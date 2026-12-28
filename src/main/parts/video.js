@@ -74,6 +74,7 @@ module.exports = (ctx) => {
       where: (id) => input.programOf?.(id)?.path || '',
       launch: (exe, file, app) => (app ? apps.launch(app) : start(exe, file)),
       open: (file) => files.open(file),
+      alone: (text, title) => { const web = agent.web || ctx.parts.web; if (!web?.start) throw new Error('My own browser isn’t there just now.'); return web.start(text, { title }); },
       follow({ lines, failed, worked, done }) {
         talk.emit('caption', { kind: 'clear' });
         agent.screen?.followCursor?.();
@@ -185,9 +186,16 @@ module.exports = (ctx) => {
     return r?.then?.act === 'follow' ? follow({ file: r.then.file }, signal) : r;
   }
   async function begin(from, text) {
-    const r = await core().lesson.start({ from });
+    const { request } = talk;
+    // Before it begins he may have had to ask for a window. Their answer was a sentence of its own, so what comes now belongs to that one.
+    const late = () => text && talk.request !== request;
+    let r;
+    try { r = await core().lesson.start({ from }); } catch (e) {
+      if (!late() || !e.message || e instanceof Aborted) throw e;
+      r = { answer: e.message };
+    }
     if (r?.ask) wantFile = (talk.request || 0) + 1;
-    void text;
+    if (r?.answer && late()) { tell(r); return true; }
     return r;
   }
 
@@ -258,7 +266,7 @@ module.exports = (ctx) => {
     if (!(await lesson.chooseFile(name))) return { ask: true, answer: `I don’t find “${name}” in your folders. Say another name, or choose the file on the page.` };
     wantFile = 0;
     changed();
-    return start ? begin('') : { answer: lesson.fileWords() };
+    return start ? begin('', name) : { answer: lesson.fileWords() };
   }
   async function choose() {
     const { lesson } = core(), { WORKS } = require('../video/lesson');

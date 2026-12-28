@@ -13,6 +13,7 @@ const { problem } = require('./player');
 const { Follow } = require('./follow');
 const { key: keyOf } = require('../menus/names');
 const { sleep, Aborted } = require('../input');
+const { which } = require('../browser-link/intent');
 
 const WIDE = 1280, OPEN_MS = 20e3;
 const MOST_COPY = 4 * 1024 ** 3;
@@ -49,7 +50,8 @@ class Lesson {
   /**
    * @param deps { agent, ask(request, signal, paid) or null without a key, visit(url, signal), find(name) => [{ file }], way(exe, name),
    *   program(name) => { name } or null, launch(program file, document), open(file), where(hwnd) => the file of a program,
-   *   follow({ lines, failed, worked }), keep(raw) => skill, update(id, change), tell({ answer, voice }), changed(), card(what or null), stills() }
+   *   follow({ lines, failed, worked }), keep(raw) => skill, update(id, change), tell({ answer, voice }), changed(), card(what or null), stills(),
+   *   alone(text, title) gives a job to his own browser }
    */
   constructor(deps) {
     Object.assign(this, { patience: OPEN_MS }, deps); // `allow` whether stills may be taken, `keyed` whether there is a key
@@ -206,9 +208,10 @@ class Lesson {
   is(w) {
     const { how } = this;
     if (!w) return false;
-    if (how.web) return true;
-    if (how.exe) return w.exe === how.exe;
-    const want = keyOf(how.program).replace(/[^\p{L}\p{N}]+/gu, ''), at = `${w.exe} ${w.title.split(/\s[-–—|]\s/).at(-1)}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    if (how.web && !which(w.exe)) return false;
+    if (how.exe && !how.web) return w.exe === how.exe;
+    // A page has its name somewhere in the title of the browser, a program has it at the end.
+    const want = keyOf(how.program).replace(/[^\p{L}\p{N}]+/gu, ''), at = (how.web ? w.title : `${w.exe} ${w.title.split(/\s[-–—|]\s/).at(-1)}`).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const word = keyOf(how.program).split(/\s+/).filter((x) => x.length > 3 && !/^(?:microsoft|adobe|libreoffice|studio|editor)$/.test(x)).at(-1);
     return !want || at.includes(want) || (!!word && at.includes(word));
   }
@@ -236,6 +239,7 @@ class Lesson {
       if (ctl.signal.aborted) return null;
       throw e;
     }
+    if (this.mine) return this.handOver(steps.slice(begin));
     if (!how.web) how.exe ||= agent.front()?.exe || '';
     const work = (this.follow_ = new Follow({ agent, how, values: { ...this.values }, tools: this.tools() }));
     const lines = steps.slice(begin).map((s) => lineOf({ ...s, value: this.values[s.id] ?? s.value }));
@@ -259,10 +263,20 @@ class Lesson {
     signal.throwIfAborted();
   }
 
+  /** To the agent in Bob's own browser, which works out a page by itself. There he can't hold each step against the video, and he says so. */
+  handOver(steps) {
+    this.mine = false;
+    const { how } = this, list = steps.map((s, i) => `${i + 1}. ${sentence({ ...s, value: this.values[s.id] ?? s.value })}${s.meaning ? ` (${s.meaning})` : ''}`);
+    this.alone(`Do this on the website of ${how.program || 'the program'}. Things may have other names there. Stop before anything that needs a sign-in, a payment or sending:\n${list.join('\n')}`, how.title);
+    this.set('list', 'Handed to my own browser');
+    return { answer: 'Okay, I’ll do it in my own browser and tell you how it went. There I can’t compare each step with the video.' };
+  }
+
   async back(signal) {
     const { how, agent } = this, w = this.windowOf();
     if (w) { agent.input.focusWindow?.(w.id); await sleep(200); }
     if (this.is(agent.front())) return;
+    if (how.web) return this.theirs(`Please open ${how.program || 'the page'} in your browser, then say “next”.${this.alone ? ' Or say “use your own browser”, and I’ll do it in mine.' : ''}`, signal);
     const app = how.program && this.program?.(how.program);
     if (app) {
       await this.launch(null, null, app);
@@ -273,6 +287,7 @@ class Lesson {
 
   async theirs(text, signal) {
     const a = await this.wait({ kind: 'open', text, step: null, still: '' }, signal);
+    if (a?.kind === 'own' && this.how.web && this.alone) { this.mine = true; return; }
     if (a?.kind !== 'done' && a?.kind !== 'fine') throw new Error('Then I’ll leave it at that. Nothing has been changed.');
     if (!this.is(this.agent.front())) throw new Error(`${this.how.program || 'The program'} isn’t in front, so I haven’t begun.`);
   }
@@ -280,6 +295,14 @@ class Lesson {
   tools() {
     return {
       guide: (name) => { const g = this.way?.(this.how.exe, name); return g || []; },
+      // Between two steps they may have gone to another window. Nothing is pressed there.
+      home: async () => {
+        const mine = (w) => !!w && (this.how.web ? !!which(w.exe) : w.exe === this.how.exe), front = this.agent.front();
+        if (!this.how.exe && !this.how.web || mine(front)) return true;
+        const w = this.windowOf();
+        if (w) { this.agent.input.focusWindow?.(w.id); await sleep(200); }
+        return mine(this.agent.front());
+      },
       still: (step) => this.picture(step),
       ask: this.keyed?.() === false ? null : ((r) => this.model(r, this.agent.ctl?.signal)),
       wait: (what, signal) => this.wait(what, signal),

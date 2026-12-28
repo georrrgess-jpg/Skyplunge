@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { bob } = require('./video-bob');
+const { bob, WORLD, STEPS } = require('./video-bob');
 const { sleep } = require('./rig');
 
 const until = async (yes, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(10)) if (yes()) return; assert.fail('it did not come to that'); };
@@ -108,4 +108,47 @@ test('no key, no video, and nothing to press are said plainly', async (t) => {
   b.session.close();
   await b.say('what are the main points of this video?');
   assert.match(b.last(), /I don’t see a video in front/);
+});
+
+test('a tutorial about a web page runs in the browser that shows it, never in what happens to be in front, or in his own', async (t) => {
+  const page = { title: 'Plans - Boardly - Google Chrome', bar: WORLD.bar, windows: WORLD.windows };
+  const web = ({ instructions }) => (/list of steps/.test(instructions) ? { title: 'Warm a board', program: 'Boardly', web: true, file: '', steps: [STEPS.steps[3], { ...STEPS.steps[4], taste: false }, STEPS.steps[5]] } : null);
+  const a = await bob(t, { model: web, world: page, exe: 'chrome' });
+  a.agent.input.windows[0].title = page.title;
+  await a.say('do what this video does', () => a.lesson.phase === 'list');
+  assert.match(a.last(), /It happens on a web page/);
+  await a.say('start', () => a.lesson.phase === 'done');
+  a.settle();
+  assert.deepEqual(a.deeds, ['press Colors > Color Temperature', 'set Warmth 35', 'press OK']);
+
+  const b = await bob(t, { model: web }), jobs = []; // here a photo program is in front, and no such page
+  b.agent.web = { start: (text, o) => jobs.push([text, o.title]) };
+  await b.say('do what this video does', () => b.lesson.phase === 'list');
+  await b.say('start', () => b.lesson.waiting);
+  assert.match(b.last(), /Please open Boardly in your browser, then say “next”\. Or say “use your own browser”/);
+  await b.say('use your own browser', () => jobs.length && /in my own browser/.test(b.last()));
+  assert.deepEqual(b.deeds, []);
+  assert.match(jobs[0][0], /1\. .*Color Temperature[\s\S]*2\. .*Warmth.*35[\s\S]*3\. .*OK/);
+  assert.equal(jobs[0][1], 'Warm a board');
+});
+
+test('when they go to another program between two steps, nothing is pressed there', async (t) => {
+  const b = await bob(t), { lesson } = b;
+  await b.say('do what this video does', () => lesson.phase === 'list');
+  await b.say('start', () => lesson.waiting);
+  const { front } = b.agent, before = b.deeds.length;
+  b.agent.front = () => ({ id: 99, title: 'Inbox - Mail', exe: 'mail' });
+  await b.say('20', () => lesson.phase === 'stopped');
+  b.agent.front = front;
+  b.settle();
+  assert.equal(b.deeds.slice(before).filter((d) => !/Color Temperature/.test(d)).length, 0, b.deeds.join());
+});
+
+test('what comes of an answer before the first step is said as well', async (t) => {
+  const b = await bob(t, { model: ({ instructions }) => (/list of steps/.test(instructions) ? { ...STEPS, program: 'Otherprog', file: '' } : null) });
+  await b.say('do what this video does', () => b.lesson.phase === 'list');
+  await b.say('start', () => b.lesson.waiting);
+  await b.say('next', () => /isn’t in front, so I haven’t begun/.test(b.last()));
+  assert.deepEqual(b.deeds, []);
+  assert.equal(b.lesson.phase, 'list');
 });

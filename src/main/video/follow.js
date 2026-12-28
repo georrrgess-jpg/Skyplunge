@@ -90,6 +90,7 @@ class Follow {
     this.now = step;
     this.touched = false;
     this.tools.tell?.({ step: id, does: 'do' });
+    if (this.tools.home && !(await this.tools.home())) this.stop(step, batch, `${this.how.program || 'The program'} isn’t in front any more, so I stopped before “${step.words || step.label}”.`);
     if (step.does === 'hand' || (step.taste && !this.values[id] && !given)) return this.theirs(step, batch);
     for (let tries = 0; ; tries++) {
       const before = await this.view(step);

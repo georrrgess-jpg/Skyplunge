@@ -145,6 +145,7 @@ function onWait(text, { kind, step } = {}) {
     if ((m = /^(?:(?:set|make|put|take|use|try|change)(?: (?:it|that|this|the \w+(?: \w+)?))?(?: (?:to|at|on))? )?(-?\d+(?:[.,]\d+)?\s*(?:%|percent|px|pixels?|pt|points?|degrees|°|k|hz|db|mm|cm)?|on|off)$/i.exec(s))) return { kind: 'value', value: m[1].replace(/\s*percent$/i, '%') };
   }
   if (/^(?:done|next|go on|continue|carry on|ready|finished|i(?:'ve| have| am|'m)? ?(?:set it|done(?: it| that| so)?|did it|finished|ready|got it|pressed it|clicked it|drawn it)|it'?s (?:set|done|good|fine)|that'?s (?:it|good|fine|done|right)|ok(?:ay)?|good|fine|yes|all set|there)$/i.test(s)) return { kind: kind === 'check' ? 'fine' : 'done' };
+  if (kind === 'open' && /^(?:(?:use|take|do (?:it|that|this)|open it|go ahead)(?: (?:in|with|on))? )?(?:your|bob'?s)(?: own)? (?:own )?browser$/i.test(s)) return { kind: 'own' };
   if (kind === 'check' && /^(?:(?:try )?(?:it )?(?:again|once more)|no|do it again|try again|repeat (?:it|that))$/i.test(s)) return { kind: 'again' };
   if (kind === 'missing' && (m = /^(?:(?:it|that|this)(?:'s| is)(?: now)?(?: called| named| under| in)?|(?:look|try|press|click|choose|use|go to|take|open)(?: (?:under|in|on|for))?|called|named|under|now) (.+)$/i.exec(s))) return { kind: 'name', name: m[1].replace(/^(?:the|a) /i, '').replace(/ (?:button|menu|entry|option)$/i, '').replace(/,? (?:and )?then /gi, ' > ') };
   if (kind === 'missing' && s.length < 60 && !ASKS.test(s)) return { kind: 'name', name: s };
