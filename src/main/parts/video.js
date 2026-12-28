@@ -239,7 +239,8 @@ module.exports = (ctx) => {
       case 'points': return session.main(a.n, about).then((r) => { if (r.list) home?.open?.('video'); return r; });
       case 'more': return session.more(1, signal);
       case 'before': return session.more(-1, signal);
-      case 'intro': return session.intro(about);
+      // Where no video tells me about itself there may still be a button for it, which the hands can press.
+      case 'intro': return session.intro(about).catch((e) => { if (e.video === 'novideo') return null; throw e; });
       case 'goto': return session.goto(a.what, { ...about, sure: a.sure !== false });
       case 'time': return session.time(a.at, about);
       case 'alert': return session.tellWhen(a.what, about);

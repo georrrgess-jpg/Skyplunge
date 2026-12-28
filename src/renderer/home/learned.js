@@ -66,7 +66,7 @@ export async function mount(el, { call, on, ui, go }) {
 
   /** The other things he has learned: each group stands there for as long as something is in it, or the way back is. */
   const others = [
-    ['ways', 'Quicker ways', 'dropWay', (w) => ({ mark: sign('bolt'), title: upper(w.ask), sub: `${w.steps === 1 ? 'One step' : `${w.steps} steps`} I know by heart${w.sure ? '' : ', still being tried out'} · learned ${day(w.at)}`.replace(/ · learned $/, '') })],
+    ['ways', 'Jobs I know by heart', 'dropWay', (w) => ({ mark: sign('bolt'), title: upper(w.ask), sub: `${w.steps === 1 ? 'One step' : `${w.steps} steps`}${w.sure ? '' : ', still being tried out'} · learned ${day(w.at)}`.replace(/ · learned $/, '') })],
     ['tricks', 'Tricks in your apps', 'dropTrick', (t) => ({ mark: sign('window'), title: `${upper(t.app)}: ${t.but}`, sub: `Instead of ${t.not}${t.sure ? '' : ', seen once so far'}` })],
     ['words', 'Your words for things', 'dropWord', (w) => ({ mark: sign('text'), title: `“${w.words}”`, sub: `Means ${w.thing}` })],
   ].map(([list, title, drop, shows]) => {

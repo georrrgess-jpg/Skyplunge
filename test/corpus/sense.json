@@ -282,7 +282,7 @@
     ["draw a line under the title","agent",""],
     ["draw a red circle","agent",""],
     ["draw a box around the button","agent",""],
-    ["show me my photos","agent",""],
+    ["show me my photos","agent|here",""],
     ["show me the news","agent",""],
     ["show me pictures of dogs","refs|visual",""],
     ["show me a picture of a sunset","refs|visual",""],

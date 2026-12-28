@@ -685,7 +685,7 @@ app.whenReady().then(async () => {
   // Every page goes to their browser. Windows opens what is no page, and all of it when that browser can't be started.
   const openLink = async (u) => (/^https?:/i.test(u) && (await browsers.launch(null, u).catch(() => null))) || shell.openExternal(u);
   agent = new Agent({ clip, files, downloads: () => folder('downloads'), openFolder, browsers, composer, socket, input, screen: eyes, apps, uia, settings, saveScreenshot, openUrl: openLink });
-  agent.setMaxListeners(40); // every part listens for the end of a job
+  agent.setMaxListeners(80); // every part listens for the end of a job
   // With the sound of the PC off nobody hears him, so nothing is said, or paid for. It is asked in the background
   // when they begin to speak and when he does something; an answer that is a minute old counts for nothing.
   const sound = { asked: 0, at: 0, off: false };
@@ -717,7 +717,8 @@ app.whenReady().then(async () => {
   talk.languages = () => app.getPreferredSystemLanguages(); // what comes back in another alphabet than theirs, nobody said
   for (const now of ['hearing', 'state']) talk.on(now, hark);
 
-  talk.setMaxListeners(40);
+  talk.setMaxListeners(80);
+  powerMonitor.setMaxListeners(30);
 
   wire();
   wireSettings();

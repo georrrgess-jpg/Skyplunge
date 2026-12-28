@@ -25,7 +25,8 @@ const SAID = [
     agent: 'move to the left | search for lofi | close it | make it bigger | sit down | go home | I’ve signed in | stop watching | don’t talk',
   }],
   ['a job runs', {
-    jobs: 'faster | slower | go on | continue | pause | wait | wait a second | resume | tell me when it’s done | nice work | I’ve signed in | I’m done | done | okay | are you done | how long will it take',
+    jobs: 'faster | slower | go on | continue | pause | wait | wait a second | resume | tell me when it’s done | nice work | I’ve signed in | I’m done | done | okay | are you done',
+    times: 'how long will it take | how far are you',
     self: 'turn off the sounds | make yourself blue | never ask me before you click', 'live-typing': 'open the typing controls', here: 'turn the volume down | next song', stop: 'stop | hold on | stop typing | stop talking',
     speech: 'talk faster', bar: 'get out of the way', agent: 'close it | undo that | go back | search for lofi | jump to the second tab | move to the left | close this tab | I’ll press send myself | don’t send it',
   }],
@@ -48,7 +49,7 @@ const SAID = [
   }],
   ['YouTube is in front', {
     here: 'play | pause | close this | go back | search for lofi on youtube | jump to the second tab | rewind 10 seconds | full screen | make it louder | turn it down | mute | scroll down', 'in-front': 'search for lofi | search lofi beats | look for lofi here | search here for lamps',
-    notice: 'tell me when it’s over | tell me when it’s done', self: 'turn off the sounds', agent: 'make it bigger | move to the left | skip the ad | what is this video about',
+    notice: 'tell me when it’s over | tell me when it’s done', self: 'turn off the sounds', agent: 'make it bigger | move to the left | skip the ad', video: 'what is this video about | skip the introduction',
   }],
 ];
 

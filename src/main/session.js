@@ -93,7 +93,7 @@ const interrupted = (reason = 'This request was interrupted. Check what changed 
 class Session extends EventEmitter {
   constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather }) {
     super();
-    this.setMaxListeners(40); // each part of him listens to it
+    this.setMaxListeners(80); // each part of him listens to it
     Object.assign(this, { agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather });
     this.skills = [];
     this.combining = new AsyncLocalStorage();
