@@ -186,8 +186,9 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 #page { grid-area: 2 / 2; position: relative; isolation: isolate; overflow: hidden auto; margin: 0 8px 8px 0; padding: 32px 36px 28px; border-radius: var(--window-radius, var(--r-4)); background: var(--window-face, var(--sheet-face)); box-shadow: var(--window-light, var(--sheet-light)); outline: none; }
 body[data-page='start'] #page { padding: clamp(14px, 2.15vw, 28px); scroll-padding-block: 12px; }
 /* Keep the contrast outline outside the scrolling text, including at the
-   last partially visible line of a page. */
-:root[data-contrast='high'] body:not([data-page='welcome']) #page { box-shadow: 0 0 0 2px var(--line); }
+   last partially visible line of a page. The ground is drawn as a gradient of one color: as a plain one, the
+   window takes the page for a rectangle and paints white corners where Bob's picture is on it. */
+:root[data-contrast='high'] body:not([data-page='welcome']) #page { background: linear-gradient(var(--sheet-face), var(--sheet-face)); box-shadow: 0 0 0 2px var(--line); }
 #page > div { max-width: 860px; margin-inline: auto; }
 [data-page='start'] #page > div { max-width: 960px; }
 #page::-webkit-scrollbar-track { margin-block: 16px; }

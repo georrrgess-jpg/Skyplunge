@@ -141,6 +141,8 @@ async function check(mode) {
   for (const part of ['guard', 'paperwork', 'play', 'sidekick', 'translation', 'dinner', 'finish']) ctx.parts[part] = load('parts/' + part)(ctx);
   ctx.parts.paper = load('parts/paper')(ctx,{fetchFeed:async () => [{title:'Fixture news',summary:'Example',date:0,source:'news.example.org',link:'https://news.example.org/story'}]});
   ctx.parts.quick = load('parts/quick')(ctx);
+  // The choices of the side panel stand in Settings, so those have to open too.
+  home.page('settings', {});
   ctx.parts.lab = load('parts/lab')(ctx);
   // Test the real spending view, including IPC and settings updates, with
   // synthetic charges and no connection to the user's settings or account.
@@ -250,7 +252,9 @@ async function check(mode) {
     assert.ok(privacy.active());
   };
   await say('Open desktop tools');
-  await wait('!!document.querySelector("#s-panel .switch") && document.body.classList.contains("toolbox")');
+  await wait('!!document.querySelector("#s-panel .switch")');
+  await say('Open the side panel');
+  await wait('document.body.classList.contains("toolbox")');
   assert.equal(win.getBounds().width,614);
   await say('Guide me through Fill in the rest');
   await wait('!!document.querySelector(".finish-page") && !!document.querySelector(".way-card")');

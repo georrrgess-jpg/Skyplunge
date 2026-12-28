@@ -72,7 +72,7 @@ test('a field says what is wrong at its place, goes there, and takes it back', {
   await page.getByRole('button', { name: 'Make cards' }).click();
   assert.equal(await exam.getAttribute('aria-invalid'), 'true');
   assert.ok(await exam.evaluate((x) => x === document.activeElement));
-  await page.getByText('I can’t find a day in “soon”').waitFor();
+  await page.locator('small', { hasText: 'I can’t find a day in “soon”' }).waitFor();
   await page.evaluate(() => day.wrong(''));
   assert.equal(await exam.getAttribute('aria-invalid'), null);
   await page.getByText('Leave it empty if there is none.').waitFor();
