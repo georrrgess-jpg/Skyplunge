@@ -2,7 +2,7 @@
 // A line either says something as it stands (`say`, with `review` for an editable draft), begins a sentence for the user to finish (`fill`),
 // or opens something (`send`). `page` names the part of Bob's window that it needs.
 export const COMMANDS = [
-  { group: 'Do', icon: 'review', text: 'Show me first', send: 'island:home', data: 'review', words: 'review preview changes before approve plan', page: 'review' },
+  { group: 'Do', icon: 'review', text: 'Show me first', fill: 'Show me first, ', words: 'review preview changes before approve plan', page: 'review' },
   { group: 'Do', icon: 'camera', text: 'Ask about a photo', send: 'island:home', data: 'camera', words: 'webcam camera picture scan receipt circuit homework snapshot', page: 'camera' },
   { group: 'Do', icon: 'quick', text: 'Desktop tools', send: 'island:home', data: 'quick', words: 'pin widgets side panel voice steps everyday guide quick access', page: 'quick' },
   { group: 'Do', icon: 'flow', text: 'Open the Workshop', send: 'island:home', data: 'crew', words: 'jobs progress multitask parallel monitor', page: 'crew' },
@@ -46,8 +46,8 @@ export const COMMANDS = [
   { group: 'Ask', icon: 'paperwork', text: 'Paperwork', send: 'island:home', data: 'paperwork', words: 'my details fill web form pdf scan contact address', page: 'paperwork' },
   { group: 'Ask', icon: 'guard', text: 'Scam guard', send: 'island:home', data: 'guard', words: 'is this real check mail fraud password site phishing', page: 'guard' },
   { group: 'Ask', icon: 'translation', text: 'Translate a window', send: 'island:home', data: 'translation', words: 'translate screen language original overlay cost', page: 'translation' },
-  { group: 'Ask', icon: 'sidekick', text: 'Game sidekick', send: 'island:home', data: 'sidekick', words: 'stuck game nudge hint quest build weak spot', page: 'sidekick' },
-  { group: 'Ask', icon: 'desktopPlay', text: 'Desktop play', send: 'island:home', data: 'play', words: 'come out and play companion desktop go home', page: 'play' },
+  { group: 'Ask', icon: 'sidekick', text: 'Help in a game', send: 'island:home', data: 'sidekick', words: 'game sidekick stuck game nudge hint quest build weak spot', page: 'sidekick' },
+  { group: 'Ask', icon: 'desktopPlay', text: 'Play', send: 'island:home', data: 'play', words: 'desktop play come out and play companion desktop go home', page: 'play' },
   { group: 'Ask', icon: 'sun', text: 'What’s the weather?', say: 'What’s the weather?', words: 'rain forecast' },
   { group: 'Ask', icon: 'spark', text: 'What’s the score?', say: 'What’s the score?', words: 'game team sports win nba nfl nhl' },
   { group: 'Learn', icon: 'compass', text: 'Discover', send: 'island:home', data: 'lab', words: 'interactive experiments visual lessons learn explore teach me diagrams step by step', page: 'lab' },

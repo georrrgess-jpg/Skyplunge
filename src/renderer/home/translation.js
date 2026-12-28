@@ -23,11 +23,11 @@ function board({ h, icon, button }) {
     pairs.forEach((p, i) => timers.push(setTimeout(() => p.classList.add('done'), 1300 + i * 380)));
   }
   run();
-  return { stop, el: h('figure', { class: 'tr-example' }, face, h('figcaption', {}, h('span', {}, 'An example. Point at a line to see the original.'), button('Again', run, 'quiet'))) };
+  return { stop, el: h('figure', { class: 'tr-example tr-sample' }, face, h('figcaption', {}, h('span', {}, 'An example. Point at a line to see the original.'), button('Again', run, 'quiet'))) };
 }
 
 export async function mount(el, { call, on, ui, go }) {
-  const { h, icon, head, button, letter, select, section, notes, row, note } = ui;
+  const { h, icon, head, button, letter, select, section, notes, row, note, fold } = ui;
   let state = await call('enter'), gone = false, asked = 0, chosen = '';
   const { session } = state, ask = (action, data) => call(action, { session, ...data });
   const example = board(ui);
@@ -76,7 +76,7 @@ export async function mount(el, { call, on, ui, go }) {
   const names = new Intl.DisplayNames(['en'], { type: 'language' });
   const readable = (tag) => { try { return (tag && names.of(tag)) || 'What Windows uses'; } catch { return tag; } };
   const packs = h('span', { class: 'tr-packs' }), letters = row({ mark: icon(...ICONS.text), title: 'If letters come out wrong', sub: 'Tell me the language of the original. Windows reads with the languages that you have installed.', acts: [packs] });
-  const how = h('details', { class: 'tr-how' }, h('summary', {}, 'How it works'),
+  const how = fold('How it works',
     notes('', [
       [icon(...ICONS.shield), 'What goes out', 'Windows reads the picture on this PC. Only the words go to OpenAI, once, and that costs a little. The picture itself stays here and is not kept.'],
       [icon(...ICONS.lock), 'What I leave alone', 'Private windows, password boxes and games. Anything else that can be read is translated, so look at the window before you start.'],
@@ -91,6 +91,7 @@ export async function mount(el, { call, on, ui, go }) {
   });
 
   const which = section('Press a window to read it', { act: h('div', { class: 'acts tr-into' }, h('span', { 'aria-hidden': 'true' }, 'Into'), into) }, grid);
+  which.classList.add('tr-setup'); // the guide points at it
   const missing = !state.windows ? ui.empty('Only on Windows', 'I read the words with the text recognition of Windows, which is not there on this computer.', { mark: icon(...ICONS.window) })
     : !state.key && ui.empty('I need your OpenAI key first', 'It is a minute’s work in Settings. After that you only pay for the words that I translate.', { mark: icon(...ICONS.key), act: button('Open Settings', () => go('settings', 's-key'), 'main') });
   const body = h('div', { class: 'tr-split' }, missing || which, example.el);

@@ -50,6 +50,6 @@ module.exports = {
   guard:{ open:['Check an address','Paste an address for a local check or turn on Scam guard for supported pages.'],review:['Check what leaves your PC','Review the information before any closer look. No warning does not guarantee a site is genuine.'] },
   evidence:{ open:['Choose documents','Choose the documents and the columns you want to compare.'],review:['Verify the source','Review the source for each value before exporting the table.'] },
   review:{ open:['Describe the job','Enter what you want to change and ask for a preview.'],review:['Review every change','Uncheck anything you don’t want before allowing the job.'] },
-  sidekick:{ open:['Choose solo play','Use a borderless single-player game. Bob stays quiet during competitive matches.'],review:['Ask for one hint','Say “I’m stuck” for a nudge. Ask for a stronger hint when you want one.'] },
-  play:{ open:['Invite Bob out','Say “come out and play” when you want Bob on the desktop.'],review:['Send Bob home','Say “go home” to return Bob to the bar.'] },
+  sidekick:{ open:['Say “I’m stuck”','Say it while you play. I look at the game once and give you one small clue.'],review:['Ask for more','Say “hint”, then “answer”. I stay quiet in matches with others.'] },
+  play:{ open:['Call me out','Say “come out and play”, or press the button.'],review:['Send me home','Say “go home” and I’m back in my bar.'] },
 };

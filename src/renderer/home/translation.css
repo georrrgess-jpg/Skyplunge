@@ -39,9 +39,6 @@
 .tr-pair [lang='en'] { background: color-mix(in srgb, var(--area) 12%, transparent); }
 .tr-example figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 0 4px; font-size: var(--t-2); color: var(--dust); }
 
-.tr-how { margin-top: var(--gap-5); }
-.tr-how > summary { width: fit-content; padding: 6px 0; font-size: var(--t-3); font-weight: var(--w-2); color: var(--cream); cursor: pointer; }
-.tr-how > :not(summary) { margin-top: var(--gap-3); }
 @container translation (max-width: 720px) {
   .tr-split { grid-template-columns: minmax(0, 1fr); }
   .tr-example { max-width: 380px; }

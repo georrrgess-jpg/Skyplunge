@@ -219,9 +219,11 @@ if (!process.versions.electron) {
       let update;
       const ui = { ...kit, head: (name, text) => kit.head(name, text, ICONS.desktopPlay) };
       const call = async (cmd, data) => { calls.push(data ? cmd + ': ' + data : cmd); return { active: cmd === 'out', visible: cmd === 'out', accent: '#FFB020' }; };
-      await mount(box, { ui, on: (fn) => { update = fn; }, call });
+      const ask = async () => ({ games: [], windows: true, key: true, memory: true });
+      await mount(box, { ui, on: (fn) => { update = fn; }, call, ask, go() {} });
+      box.querySelector('details').open = true; // what is folded away counts too
       const [out, back] = box.querySelectorAll('.play-copy button'), wait = () => new Promise((done) => setTimeout(done, 20));
-      const before = { text: box.innerText, buttons: [out.textContent, out.hidden, back.textContent, back.hidden], examples: [...box.querySelectorAll('.say')].map((b) => b.querySelector('span').firstChild.data) };
+      const before = { text: box.innerText, buttons: [out.textContent, out.hidden, back.textContent, back.hidden], examples: [...box.querySelectorAll('.k-tool b')].map((b) => '“' + b.textContent + '”') };
       const overflow = [];
       for (const text of [1, 2]) {
         document.documentElement.style.setProperty('--text', text);
@@ -242,7 +244,7 @@ if (!process.versions.electron) {
       const paused = box.innerText.includes('a game is in full screen');
       update({ active: true, visible: true, less: true });
       const still = box.innerText.includes('You chose less motion');
-      box.querySelectorAll('.say')[1].click();
+      box.querySelector('.k-tool button').click();
       await wait();
       update({ active: true, visible: true });
       back.click();
@@ -256,7 +258,7 @@ if (!process.versions.electron) {
     assert.deepEqual(report.before.buttons, ['Come out', false, 'Go home', true]);
     assert.ok(report.done && report.paused && report.still && report.notice);
     assert.deepEqual(report.came, { swapped: true, keyboard: true, text: 'Out on your desktop' });
-    assert.match(report.before.text, /Come out of the taskbar/);
+    assert.match(report.before.text, /come out and play/);
     assert.match(report.before.text, /Come out anyway/);
     // Whatever stands there to be said is understood, whether he is out or not.
     assert.ok(report.before.examples.length >= 6);

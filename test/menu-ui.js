@@ -134,7 +134,7 @@ for (const w of [460, 1160]) test('Personalize preview, cancellation and keyboar
 test('Personalize saves only visual choices and keeps the new order on reopening', async (t) => {
   const p = await open(t, 'home', 1160, 824);
   await customize(p);
-  for (const label of ['Studio', 'Start', 'Move Paperwork down', 'Remove Desktop play']) await stylePress(p, label);
+  for (const label of ['Studio', 'Start', 'Move Paperwork down', 'Remove Play']) await stylePress(p, label);
   await p.evaluate(() => { document.querySelector('.pin-add select').value = 'crew'; });
   await stylePress(p, 'Add');
   await p.evaluate(() => {
@@ -293,13 +293,13 @@ test('Back restores the filter and draft. Only fresh typed input is a direct req
   assert.equal(await p.evaluate(() => document.activeElement.value), 'Come out and play');
   await p.evaluate(() => document.querySelector('.browse').click());
   await picture(p, 'browse');
-  await p.type('Desktop play');
+  await p.type('come out and play');
   await p.keyboard.press('Enter');
   await p.keyboard.press('Enter');
   await p.waitFor(() => !!document.querySelector('.play-home'));
   await p.evaluate(() => document.querySelector('#strip button').click());
   await p.waitFor(() => !!document.querySelector('.capabilities'));
-  assert.equal(await p.evaluate(() => document.querySelector('.capabilities input').value), 'Desktop play');
+  assert.equal(await p.evaluate(() => document.querySelector('.capabilities input').value), 'come out and play');
   assert.equal(await p.evaluate(() => document.querySelector('.ask input').value), 'Come out and play');
   await p.evaluate(() => document.querySelector('.ask input').focus());
   await p.keyboard.press('Enter');

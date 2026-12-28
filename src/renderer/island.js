@@ -360,7 +360,6 @@ function renderChips() {
 // These only open a page. The user still chooses what to run or share there.
 const SHORTCUTS = [
   ['evidence', 'evidence', 'Evidence tables', 'Compare sources side by side'],
-  ['review', 'review', 'Show me first', 'Preview changes before a job'],
   ['camera', 'camera', 'Camera', 'Ask about a photo'],
   ['crew', 'flow', 'Workshop', 'Follow and manage jobs'],
 ];
@@ -792,6 +791,7 @@ function render() {
       $('byKeys').replaceChildren(icon, Object.assign(document.createElement('kbd'), { textContent: combo }), Object.assign(document.createElement('span'), { textContent: ' to type it' }));
     }
   }
+  $('ahead').hidden = !typing || !!approval || !pages.includes('review');
   renderTips();
   renderTools(blocks.foot);
   $('hint').textContent = typing ? approval?.hint || 'or type yes or no, then Enter' : 'or say yes or no';
@@ -1430,7 +1430,8 @@ function submit(words, direct = false) {
   text.value = '';
   begun = 0;
   sentBy = remember ? words : '';
-  bobApi.send('island:submit', direct && words === ownDraft ? { text: words, direct: 'typed' } : words);
+  const typed = direct && words === ownDraft, ahead = $('aheadTick').checked;
+  bobApi.send('island:submit', typed || ahead ? { text: words, ...(typed && { direct: 'typed' }), ...(ahead && { ahead }) } : words);
   ownDraft = '';
   grow();
   renderPalette();

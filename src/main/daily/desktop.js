@@ -15,10 +15,10 @@ const tools = {
   paperwork:['Paperwork','Open the paperwork helper'],
   translation:['Translate a window','Open screen translation'],
   guard:['Scam guard','Show scam guard'],
-  sidekick:['Game sidekick','Open game sidekick'],
+  sidekick:['Help in a game','Open game sidekick'],
   evidence:['Evidence tables','Show evidence tables'],
   review:['Show me first','Open the review page'],
-  play:['Desktop play','Show desktop play settings'],
+  play:['Play','Show desktop play settings'],
 };
 const defaults = ['paper','dinner','shopping','finish','camera','paperwork'];
 function preferences(raw={}) {
@@ -46,7 +46,7 @@ const names = {
   sidekick:/^(?:game|gaming) sidekick(?: page| settings)?$/,
   evidence:/^(?:evidence tables?|document comparison)$/,
   review:/^(?:review page|show me first)$/,
-  play:/^desktop play (?:settings|page)$/,
+  play:/^(?:desktop play|play) (?:settings|page)$/,
 };
 const aliases = Object.entries(names);
 const namedTool = /^(open(?: up)?|pull (?:me )?up|bring (?:me )?up|show me|show|launch|display|go to|switch to|see|let me see|take me (?:back )?to|get me|give me|put|read me|read|guide me through|walk me through|help me with|how do i use|where(?:'s| is)|where can i find) (.+)$/;

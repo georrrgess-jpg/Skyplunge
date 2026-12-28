@@ -35,14 +35,14 @@ const ALSO = {
   evidence: 'evidence(?: tables?)?|document comparison|comparison tables?',
   widgets: 'widgets?(?: gallery)?|gadgets',
   memory: '(?:list of )?(?:everything|what|all|the things|things|facts)(?: (?:that )?you(?:\'ve| have)?)? (?:know|remember|learned|stored|saved|kept)(?: (?:about|of) me)?|(?:everything|what|all|the things) (?:that )?you(?:\'ve| have)? (?:know|remember|stored|saved|kept)(?: (?:about|of) me)?|memor(?:y|ies)|facts about me|about me|what is known about me',
-  programs: 'program guides?|(?:the )?(?:programs|apps) (?:that )?you(?:\'ve| have)? (?:know|learn(?:ed|t))|app guides?|guides? (?:to|for) (?:programs|apps)',
+  programs: 'programs?|program guides?|(?:the )?(?:programs|apps) (?:that )?you(?:\'ve| have)? (?:know|learn(?:ed|t))|app guides?|guides? (?:to|for) (?:programs|apps)',
   files: 'files?|documents? (?:page|search|index)|file (?:search|index)|my files page',
   rewind: 'rewind|screen history|timeline',
   connections: 'connections?|accounts?|linked accounts?|connected (?:apps|accounts)|mail (?:account|connection|setup)s?|integrations?',
   study: 'study(?: page| cards| coach)?|flash ?cards|quiz(?:zes)?(?: page)?|decks?',
   sheets: 'work ?sheets?|practice sheets?', guides: 'study guides?|cheat ?sheets?|summaries',
   lab: 'discover|lab|simulations?|models?|experiments?|(?:visual )?lessons?',
-  sidekick: '(?:game |gaming )?sidekick|game help(?:er)?', play: 'desktop play|play page|games? with you',
+  sidekick: '(?:game |gaming )?sidekick|(?:game help(?:er)?|help (?:in|with) (?:a |my )?games?)', play: 'play|desktop play|play page|games? with you',
   web: '(?:background|own) browser|browser you use|web page of your own',
   learned: 'what you(?:\'ve| have)? learn(?:ed|t)(?: from me)?|lessons learn(?:ed|t)|corrections|what i(?:\'ve)? corrected|mistakes|learn(?:ed|t)(?: page| list)?',
   settings: 'settings|preferences|options|configuration|setup page|control panel',
@@ -90,7 +90,7 @@ function all() {
 const GO = /^(?:open(?: up)?|show(?: me)?|go (?:back )?to|get me to|take me (?:back )?to|bring me to|switch to|bring up|pull up|let me see|let me (?:have a )?look at|i(?: want| need|'d like) to see|jump to|display|launch|where(?:'s| is| are)|where can i (?:find|see)|where do i (?:find|see)|how do i get to|have a look at) (.+)$/;
 const OWN = /^(?:your|bob's|bobs|your own) |\b(?:in|inside|on) (?:your (?:window|menu|app|settings)|bob)$/, KIND = / (?:page|tab|screen|section|part|menu|panel|area|list)$/;
 /** Names that a program or a folder may have as well. Alone they are not taken: “open settings” may be those of Windows. */
-const ELSEWHERE = /^(?:settings|preferences|options|configuration|control panel|calendar|agenda|schedule|appointments?|diary|planner|files?|camera|webcam|tasks?|reminders|timers|alarms|history|activity|log|start|home|overview|movies?|films?|news|headlines|forms?|accounts?|mail .*|money|bill|costs?|expenses|usage|data|security|models?|recipes?|meals|summaries|work ?sheets?|flash ?cards|browser(?! (?:link|connection)s?$) .*|extensions?|documents? .*|skills|routines|rules|layouts?|lessons?|quiz.*|decks?|photos? .*|snippets|games?.*|differences|chapters|privacy|study|discover|translat.*|gadgets|connections?|integrations?|memor(?:y|ies)|dashboard|jobs|main menu|dinner|mistakes|newspaper|what's new|new features|appearance|personali[sz]e|customi[sz]e|themes|my details|setups?|workspaces?|lab|triggers|macros|timeline|to-?dos?|to-?do list|task list|writing|paperwork)$/i;
+const ELSEWHERE = /^(?:settings|programs?|preferences|options|configuration|control panel|calendar|agenda|schedule|appointments?|diary|planner|files?|camera|webcam|tasks?|reminders|timers|alarms|history|activity|log|start|home|overview|movies?|films?|news|headlines|forms?|accounts?|mail .*|money|bill|costs?|expenses|usage|data|security|models?|recipes?|meals|summaries|work ?sheets?|flash ?cards|browser(?! (?:link|connection)s?$) .*|extensions?|documents? .*|skills|routines|rules|layouts?|lessons?|quiz.*|decks?|photos? .*|snippets|games?.*|differences|chapters|privacy|study|discover|translat.*|gadgets|connections?|integrations?|memor(?:y|ies)|dashboard|jobs|main menu|dinner|mistakes|newspaper|what's new|new features|appearance|personali[sz]e|customi[sz]e|themes|my details|setups?|workspaces?|lab|triggers|macros|timeline|to-?dos?|to-?do list|task list|writing|paperwork)$/i;
 
 /** @param how { here: his window is in front, so that a plain name means his  } @returns { place, name, page } where in his window it is, or null when no page is named or it may not be his */
 function pageFor(s, { here = false } = {}) {

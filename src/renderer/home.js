@@ -28,14 +28,15 @@ import { desktopPanel } from './home/companion.js';
 import { Missed } from './home/missed.js';
 
 // The list in the order it is shown; `words` are others by which a page can be found. A page `of` another is a second leaf
-// of it: it is not in the list, and stands beside the first one below the head of both.
+// of it: it is not in the list, and stands beside the first one below the head of both. A page with `to` has become a part
+// of another one, and leads there.
 const PAGES = [
   { name: 'start', title: 'Start', icon: 'start', words: 'home dashboard today' },
   { name: 'tasks', title: 'Tasks', icon: 'tasks', panel: true, words: 'list todo reminders timers due today open my tasks' },
   { name: 'crew', title: 'Workshop', icon: 'flow', leaf: 'Jobs', words: 'jobs tasks multitask background at once side by side workshop watch working' },
   { name: 'history', title: 'History', icon: 'history', words: 'undo lately jobs take back did revert' },
   { name: 'coach', title: 'Cost coach', icon: 'money', words: 'spending money price API budget saver cheaper cost savings' },
-  { name: 'review', title: 'Show me first', icon: 'review', part: 'Automate', words: 'review preview plan changes approve check before' },
+  { name: 'review', title: 'Show me first', icon: 'review', of: 'crew', words: 'review preview plan changes approve check before' },
   { name: 'rules', title: 'When this, do that', icon: 'bolt', part: 'Automate', words: 'rules automation automatic trigger whenever if then invoice sort' },
   { name: 'skills', title: 'Skills', icon: 'skill', part: 'Automate', words: 'teach learn record routine' },
   { name: 'spaces', title: 'Setups', icon: 'layout', part: 'Automate', words: 'windows workspace layout programs' },
@@ -64,8 +65,8 @@ const PAGES = [
   { name: 'sheets', title: 'Worksheets', icon: 'text', of: 'study', leaf: 'Worksheets', words: 'worksheet practice assignment homework exercises problems problem set test paper print' },
   { name: 'guides', title: 'Study guides', icon: 'book', of: 'study', leaf: 'Study guides', words: 'study guide summary cheat sheet key terms glossary outline revise overview' },
   { name: 'lab', title: 'Discover', icon: 'compass', part: 'Learn', words: 'explore look inside try simulation simulate play with interactive model experiment visual how it works lab topic map of ideas' },
-  { name: 'sidekick', title: 'Game sidekick', icon: 'sidekick', part: 'Play', words: 'games stuck quest hint nudge help answer progress build weak spot' },
-  { name: 'play', title: 'Desktop play', icon: 'desktopPlay', part: 'Play', words: 'come out and play with bob on desktop go home instructions' },
+  { name: 'play', title: 'Play', icon: 'desktopPlay', part: 'Play', words: 'desktop play come out and play with bob on desktop go home instructions game' },
+  { name: 'sidekick', title: 'Help in a game', icon: 'sidekick', to: 'play#games', words: 'game sidekick games stuck quest hint nudge help answer progress build weak spot' },
   { name: 'web', title: 'Background browser', icon: 'globe', of: 'crew', leaf: 'Browser', words: 'web internet research look up results sign-ins signed in' },
   { name: 'learned', title: 'What I’ve learned', icon: 'bulb', of: 'memory', leaf: 'What I’ve learned', words: 'lessons corrections mistakes tricks' },
   { name: 'programs', title: 'Programs I know', icon: 'programs', of: 'memory', leaf: 'Programs I know', words: 'program guides learn this program applications apps teach software menus shortcuts show me how jobs' },
@@ -147,7 +148,8 @@ const openSettings = () => (settings ||= (async () => {
 
 /** The leaves of a page that has two, below its name. */
 function leaves(name) {
-  const all = PAGES.filter((p) => root(p.name) === root(name) && there.includes(p));
+  const all = PAGES.filter((p) => p.leaf && root(p.name) === root(name) && there.includes(p));
+  if (!pageOf(name).leaf) return null; // it comes up by itself when there is something to look at
   if (all.length < 2) return null;
   const row = ui.h('nav', { class: 'seg tabs leaves', 'aria-label': pageOf(root(name)).title }, ...all.map((p) => ui.h('button', { 'aria-current': p.name === name && 'page', onclick: () => go(p.name) }, p.leaf)));
   return row;
@@ -200,6 +202,7 @@ function restore({ top = 0, spot }) {
 async function go(name, part, { to = null } = {}) {
   const page = pageOf(name);
   if (!page || document.querySelector('dialog[open]')) return false;
+  if (page.to) return go(...page.to.split('#'), { to }); // it is a part of another page now
   // An active job, opened from the toolbar, is the one to watch in the Workshop.
   if (name === 'crew' && typeof part === 'string') part = { open: part };
   if (page.panel) {
@@ -316,7 +319,7 @@ async function loadPage(page, part, to) {
     missed.hand(name, ears);
     if (early) detail(name, early);
     where();
-    if (own && typeof part === 'string') light(part);
+    if (typeof part === 'string') own ? light(part) : $(part)?.scrollIntoView();
     // Come from Ctrl K, the page has what was looked for in its own search; and coming back, what was in it.
     const words = part?.find || keep?.find, search = words && el.querySelector('input[type=search]');
     if (search) (search.value = words), search.dispatchEvent(new Event('input')), part?.find && search.focus();
@@ -561,7 +564,7 @@ const entry = (p) => {
   b.dataset.page = p.name;
   return b;
 };
-const listed = there.filter((p) => !p.foot && !p.of), entries = new Map(listed.map((p) => [p.name, entry(p)]));
+const listed = there.filter((p) => !p.foot && !p.of && !p.to), entries = new Map(listed.map((p) => [p.name, entry(p)]));
 const shortcutPages = listed.slice(0, 9).map((p) => p.title);
 listed.slice(0, 9).forEach((p, i) => {
   entries.get(p.name).setAttribute('aria-keyshortcuts', `Control+${i + 1}`);
@@ -788,6 +791,6 @@ const wanted = await api.invoke('home:call', { page: 'home', name: 'there' });
 if (typeof wanted === 'string' && wanted && wanted !== page) await go(...wanted.split('#'));
 // The other pages are fetched while nobody waits, so that the first visit is as quick as the next.
 requestIdleCallback(async () => {
-  for (const p of there) if (!p.panel && p.name !== 'settings') await import(`./home/${p.name}.js`).catch(() => {});
+  for (const p of there) if (!p.panel && !p.to && p.name !== 'settings') await import(`./home/${p.name}.js`).catch(() => {});
   if (current !== 'welcome' && pages.includes('settings')) openSettings().catch(() => {});
 }, { timeout: 2000 });

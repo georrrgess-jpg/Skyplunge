@@ -288,6 +288,10 @@ kbd { font: inherit; }
 .tools button:first-child svg { stroke: var(--tint); }
 .tools button[data-tool='tasks'][data-count]:not([data-count=''])::after { content: attr(data-count); font-size: var(--t-1); color: var(--tint); font-weight: var(--w-2); }
 .deaf .tools button[data-tool='mic'] svg { stroke: var(--coral); }
+.ahead { display: flex; align-items: center; gap: 7px; min-height: var(--hit); padding: 0 8px 0 4px; margin-right: auto; border-radius: var(--r-1); font-size: var(--t-2); color: var(--cream); cursor: pointer; }
+.ahead input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--bob); cursor: pointer; }
+.ahead:hover { background: var(--fill); }
+.ahead[hidden] { display: none; }
 .tips { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .tips kbd, .hint kbd { margin-right: 3px; padding: 0 5px; }
 

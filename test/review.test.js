@@ -58,6 +58,16 @@ test('a pending permission question cannot turn a request for preview into an ac
   }
 });
 
+test('with the tick at the bar set, a wish shows its steps first and a question is simply answered', async (t) => {
+  const b = await setup(t), wish = b.review.ahead('Set a timer for 5 minutes');
+  assert.equal(wish, 'Show me first, Set a timer for 5 minutes');
+  for (const text of ['What time is it?', 'how are you', 'what is 12 times 12', 'What’s the weather in Rome?', 'Show me first: open Paint', 'Open Paint, but show me first']) assert.equal(b.review.ahead(text), text, text);
+  const work = b.talk.submit(wish);
+  assert.deepEqual(b.card().items.map((i) => i.title), ['Set a timer for 5 minutes']);
+  b.decide(null);
+  await work;
+});
+
 test('questions, dictation and dependent steps are not reinterpreted as independent approvals', () => {
   assert.equal(request('What does show me first mean?'), null);
   assert.equal(request('type please show me first'), null);

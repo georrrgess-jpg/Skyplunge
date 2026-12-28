@@ -197,7 +197,7 @@ test('starting to type from Home keeps the first character and Ctrl+F moves to t
   assert.deepEqual(await p.evaluate(() => hub.runs()), []);
 });
 
-test('no-match slash queries never run and selecting Desktop play only opens instructions', async (t) => {
+test('no-match slash queries never run and selecting Play only opens its page', async (t) => {
   const p = await open(t);
   await p.evaluate(() => box.focus());
   await p.type('/zzzzz');

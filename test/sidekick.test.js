@@ -238,7 +238,7 @@ test('known matches, title cues, wrong games, unsupported modes, private windows
   r.state.area = AREA;
   r.agent.spent = r.agent.limit;
   await r.ask('I’m stuck');
-  assert.match(r.last(), /session limit/);
+  assert.match(r.last(), /spending limit/);
   r.agent.spent = 0;
   r.state.key = false;
   await r.ask('I’m stuck');

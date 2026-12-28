@@ -9,7 +9,7 @@ const pages = {
   lab: ['Discover', 'discovery lab', 'learning lab', 'simulations', 'interactive models', 'visual lessons', 'visual lesson', 'visual learning', 'visual study', 'interactive lessons', 'lesson studio', 'visual study tools', 'picture lessons'],
   coach: ['Cost coach', 'spending', 'costs', 'cost breakdown', 'spending dashboard', 'budget tracker', 'usage costs'],
   crew: ['Workshop', 'active jobs', 'running tasks', 'work queue', 'jobs', 'job manager'],
-  play: ['Desktop play', 'desktop buddy', 'desktop buddy settings', 'play settings', 'play mode settings', 'desktop pet settings'],
+  play: ['Play', 'desktop play', 'game sidekick', 'gaming sidekick', 'game help', 'help in games', 'desktop buddy', 'desktop buddy settings', 'play settings', 'play mode settings', 'desktop pet settings'],
   history: ['History', 'task history', 'past jobs', 'recent tasks'],
   rules: ['When this, do that', 'automation rules', 'automations'],
   skills: ['Skills', 'saved routines', 'learned skills'],
@@ -32,7 +32,7 @@ const areas = {
 const normalize = (s) => s.toLowerCase().replaceAll('’', "'").replace(/[,\-]/g,' ').replace(/\s+/g,' ').trim();
 const index = (groups) => new Map(Object.entries(groups).flatMap(([k, names]) => names.map((s) => [normalize(s), k])));
 const routes = index(pages), styles = index(areas);
-const localOnly = new Set(['start','history','memory','settings','preferences','options','privacy','themes','tasks','working','spending','appearance','home','dashboard','jobs','costs','widgets','connections','tutorials','skills','discover','corrections','automations']);
+const localOnly = new Set(['play','start','history','memory','settings','preferences','options','privacy','themes','tasks','working','spending','appearance','home','dashboard','jobs','costs','widgets','connections','tutorials','skills','discover','corrections','automations']);
 function wayfinding(text, here, guiding) {
   if (typeof text !== 'string' || text.length > 150) return;
   const s = normalize(text.replace(/[.!?]+$/, '')).replace(/^(?:(?:hey|ok|okay|bob|please|could you|can you|would you|just) )+/, '').replace(/ please$/, '');
