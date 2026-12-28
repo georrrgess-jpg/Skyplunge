@@ -92,6 +92,7 @@ async function everyone(t, options) {
   add('forward');
   add('guard');
   add('handy');
+  add('many');
   add('heard');
   add('in-front');
   add('holo');

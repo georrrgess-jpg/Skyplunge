@@ -863,7 +863,7 @@ class Agent extends EventEmitter {
    * Does something along a route that is known, without asking the model. It
    * only takes over from where things stop going as expected.
    * @param route { text: the request, lines: the commands, done: what to say then, how: where the
-   *              route comes from, in a few words, failed() called when it did not work out, goingOn: see freshStart }
+   *              route comes from, in a few words, granted: the question they have said yes to, failed() called when it did not work out, goingOn: see freshStart }
    */
   follow(route) {
     this.halted = false;
@@ -873,6 +873,7 @@ class Agent extends EventEmitter {
     this.goal = Object.assign(new Goal(route.text), { before: route.before || '' });
     this.by = this.whose?.() || null;
     this.route = route;
+    if (route.granted) Object.assign(this, { granted: true, grantedFor: route.granted }); // they have just said yes to exactly this
     this.emit('begin', { text: route.text, by: this.by });
     this.loop();
   }

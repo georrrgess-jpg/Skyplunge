@@ -466,3 +466,12 @@ test('a real local PDF passes from the native chooser through widget discovery, 
   assert.equal((await PDFDocument.load(fs.readFileSync(r.file))).getForm().getTextField('firstName').getText(), undefined);
   r.quit();
 });
+
+test('their own details belong to the paperwork, a copied list of others does not', () => {
+  const state = rig();
+  for (const text of ['fill in this form', 'put my address into the form']) assert.ok(state.skill.match(text), text);
+  for (const text of ['put each of these addresses into the form', 'enter all of these names in the form']) {
+    assert.equal(state.skill.match(text), null, text);
+    assert.equal(state.talk.paperwork.match(text), null, text);
+  }
+});
