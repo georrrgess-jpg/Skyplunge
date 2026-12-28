@@ -5,13 +5,14 @@ require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { rig, display } = require('./play-rig');
+const { total } = require('../src/main/play/show');
 
 const jump = 'Hey Bob, could you jump out of your bar?';
 const sit = 'Sit on the taskbar';
 
-test('only a complete direct invitation can launch a visit, and tricks require a visit', () => {
+test('only a complete direct invitation can launch a visit, and a trick alone is about something else until he is out', () => {
   const b = rig();
-  for (const text of ['backflip', 'dance', 'bounce', 'jump around', 'roam around', '“sit on the taskbar”',
+  for (const text of ['backflip', 'dance', 'bounce', 'higher', 'again', '“sit on the taskbar”',
     'remind me to jump out of the bar', 'sit on the taskbar tomorrow', 'jump out of the bar and open a file']) {
     assert.equal(b.talk.play.match(text), null, text);
   }
@@ -20,9 +21,7 @@ test('only a complete direct invitation can launch a visit, and tricks require a
     b.talk.skill.match(text).run('typed');
   }
   assert.deepEqual([b.made.length, b.desk.reads, b.clock.count()], [0, 0, 0]);
-  b.request(jump);
-  b.ready();
-  b.clock.pass(1500);
+  b.settled(jump);
   for (const text of [sit, 'dance', 'do a backflip', 'bounce across the screen', 'go back to your bar']) {
     b.request(text, 'job');
     b.talk.skill.match(text).run('spoken');
@@ -44,6 +43,9 @@ test('a final spoken invitation, trick and return stay local and partial speech 
   r.say('Jump out of the bar.');
   assert.equal(b.made.length, 1);
   b.ready();
+  assert.equal(b.scene().trick.name, 'entrance');
+  b.clock.pass(12000);
+  assert.equal(b.scene().trick, undefined);
   r.talk.onPartial('Do a backflip', true);
   assert.equal(b.scene().trick, undefined);
   r.say('Do a backflip.');
@@ -63,7 +65,10 @@ test('jump starts once at the real bar on this monitor, never a bar on another d
     b.request(jump);
     b.ready();
     const first = b.scene();
-    assert.deepEqual(first.launch, onLeft ? { x: 380, y: 224 } : undefined);
+    const { steps } = first.trick;
+    // Out of the bar, or down from the top of the screen when the bar is on the other one
+    assert.deepEqual(first.launch, onLeft ? { x: 380, y: 224 } : { x: first.x, y: -40 });
+    assert.equal(steps[0].how, onLeft ? 'squeeze' : 'fall');
     assert.equal(first.y, left.workArea.height);
     b.desk.pointer = { x: -1700, y: 20 };
     b.clock.pass(400);
@@ -76,20 +81,23 @@ test('jump starts once at the real bar on this monitor, never a bar on another d
 
 test('sitting is persistent, roaming releases the seat and going home stops every timer', () => {
   const b = rig();
-  b.request(sit);
-  b.ready();
+  b.settled(sit);
+  const sent = b.receive('play:scene').length;
   b.clock.pass(75000);
   assert.equal(b.scene().y, 860);
-  assert.equal(b.receive('play:scene').length, 1);
+  assert.equal(b.receive('play:scene').length, sent);
   b.request('Roam around');
+  b.clock.pass(2000);
   assert.equal(b.scene().y, 160);
   b.request('Sit on my task bar');
+  b.clock.pass(2000);
   assert.equal(b.scene().y, 860);
   b.request('Do a dance');
   b.clock.pass(25000);
   assert.equal(b.scene().y, 860);
   assert.equal(b.scene().trick, undefined);
   b.request('go home');
+  b.clock.pass(2000);
   assert.deepEqual(b.receive('play:away'), [true, false]);
   assert.equal(b.clock.count(), 0);
   assert.equal(b.made.length, 1);
@@ -97,8 +105,7 @@ test('sitting is persistent, roaming releases the seat and going home stops ever
 
 test('each trick has a fresh identity and a finite lifetime even without pointer changes', () => {
   const b = rig();
-  b.request(sit);
-  b.ready();
+  b.settled(sit);
   const ids = new Set();
   for (const [text, name] of [['Backflip', 'flip'], ['Do another back flip', 'flip'], ['Dance', 'dance'],
     ['Do a little dance', 'dance'], ['Bounce', 'bounce'], ['Jump around the screen', 'bounce']]) {
@@ -108,20 +115,23 @@ test('each trick has a fresh identity and a finite lifetime even without pointer
     assert.ok(!ids.has(trick.id));
     ids.add(trick.id);
     assert.ok(trick.left >= 30 && trick.right <= 1440 - 30 && trick.bottom === 860);
-    b.clock.pass(1850);
+    const ms = total(trick.steps);
+    assert.ok(ms > 700 && ms < 7000, `${text} ${ms}`);
+    b.clock.pass(ms - 100);
     assert.equal(b.scene().trick.id, trick.id);
-    b.clock.pass(750);
+    b.clock.pass(500);
     assert.equal(b.scene().trick, undefined);
   }
   b.quit();
 });
 
 test('reduced motion suppresses the launch and tricks, and takes effect during a bounce', () => {
-  for (const setting of ['system', 'renderer', 'settings']) {
-    const b = rig({ desktop: { less: setting === 'system', setting: setting === 'settings' ? 'less' : 'auto' } });
+  for (const setting of ['renderer', 'settings']) {
+    const b = rig({ desktop: { setting: setting === 'settings' ? 'less' : 'auto' } });
     b.ctx.windows().island.getBounds = () => ({ x: 200, y: 0, width: 400 });
     b.request(jump);
     b.ready(setting === 'renderer');
+    b.clock.pass(5);
     b.request('Do a backflip');
     assert.equal(b.scene().less, true);
     assert.equal(b.scene().launch, undefined);
@@ -130,8 +140,7 @@ test('reduced motion suppresses the launch and tricks, and takes effect during a
     b.quit();
   }
   const b = rig();
-  b.request(sit);
-  b.ready();
+  b.settled(sit);
   b.request('Bounce');
   assert.equal(b.scene().trick.name, 'bounce');
   b.settings({ motion: 'less' });
@@ -146,20 +155,19 @@ test('reduced motion suppresses the launch and tricks, and takes effect during a
 test('work, an approval or a sharing indicator interrupts a trick without replay', () => {
   for (const event of ['work', 'approval', 'sharing']) {
     const b = rig();
-    b.request(sit);
-    b.ready();
+    b.settled(sit);
     b.request('Do a little dance');
     assert.equal(b.scene().trick.name, 'dance');
     if (event === 'work') b.talk.emit('state', { state: 'acting' });
     if (event === 'approval') b.talk.emit('approval', { question: 'Confirm?' });
-    if (event === 'sharing') b.desk.reason = 'sharing';
+    if (event === 'sharing') b.desk.presenting = true;
     b.clock.pass(1000);
     if (event === 'sharing') assert.equal(b.scene(), null);
     b.request('Do a backflip');
     assert.equal(b.scene()?.trick, undefined, event);
     b.talk.emit('state', { state: 'ready' });
     b.talk.emit('approval', null);
-    b.desk.reason = '';
+    b.desk.presenting = false;
     b.clock.pass(3500);
     assert.equal(b.api.view().visible, true);
     assert.equal(b.scene().trick, undefined);
@@ -167,17 +175,27 @@ test('work, an approval or a sharing indicator interrupts a trick without replay
   }
 });
 
-test('a failed safety check during a trick never announces a successful move', () => {
-  for (const field of ['unprotected', 'error']) {
-    const b = rig();
-    b.request(jump);
-    b.ready();
-    b.desk[field] = true;
-    b.request('Do a backflip');
-    assert.deepEqual([b.api.view().active, b.clock.count(), b.made[0].destroyed], [false, 0, true]);
-    assert.doesNotMatch(b.captions.at(-1).text, /here goes/i);
-    assert.ok(!b.receive('play:scene').some((s) => s?.trick));
-  }
+test('a move that he cannot make is never announced as made', () => {
+  const b = rig();
+  b.settled();
+  b.desk.presenting = true;
+  b.request('Do a backflip');
+  assert.doesNotMatch(b.said(), /here goes/i);
+  assert.match(b.said(), /desktop is clear/);
+  assert.equal(b.made[0].visible, false);
+  assert.ok(!b.receive('play:scene').some((s) => s?.trick?.name === 'flip'));
+  b.quit();
+});
+
+test('Windows without animations makes him calmer: he still jumps when he is asked to', () => {
+  const b = rig({ desktop: { less: true } });
+  b.settled(jump);
+  assert.equal(b.api.view().less, false);
+  assert.equal(b.scene().calm, true);
+  b.request('Jump');
+  const { steps } = b.scene().trick;
+  assert.ok(steps.every((s) => s.how === 'hop' && s.high > 0 && s.high <= 22), 'small hops');
+  b.quit();
 });
 
 test('the renderer lands precisely after a full rotation, four dance beats or three bounces', async () => {

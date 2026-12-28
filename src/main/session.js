@@ -1423,7 +1423,7 @@ class Session extends EventEmitter {
     return this.requests.run({ account: this.account, localOnly }, () => this.accept(text, options, route));
   }
 
-  async accept(text, { spoken = false, during = null, turn = null, by = null, whole = false, reviewed = false, direct = null, anchor = null, onDrawing, localOnly = false } = {}, route) {
+  async accept(text, { spoken = false, during = null, turn = null, by = null, whole = false, reviewed = false, direct = null, heard = (direct && !whole) || (spoken && !!turn), anchor = null, onDrawing, localOnly = false } = {}, route) {
     const submission = this.jobs.submitting(), guarded = !!submission || whole;
     const accepted = this.epoch;
     const lost = () => accepted !== this.epoch || this.fromPreviousAccount() || (submission && this.jobs.starting !== submission);
@@ -1489,7 +1489,7 @@ class Session extends EventEmitter {
     const play = this.play?.match(text);
     if (play) {
       if (turn) turn.play = true;
-      return play.run(source);
+      return play.run(source, { heard: heard && !by && !submission && !reviewed }); // one of two wishes in a sentence, or a name misheard, is still theirs
     }
     const game = this.sidekick?.match(text, { direct: source, turn });
     if (game) return game.run();
@@ -1572,7 +1572,7 @@ class Session extends EventEmitter {
     if (!menu && !whole && !this.early.length) {
       const read = this.reading(text);
       deep = !!read.deep;
-      if (read.parts) return this.together(read.parts, { spoken, during, turn, by, onDrawing });
+      if (read.parts) return this.together(read.parts, { spoken, during, turn, by, heard, onDrawing });
       if (read.text !== text && isStop(read.text)) return this.submit(read.text, { spoken, by, whole: true });
       text = read.text;
     }

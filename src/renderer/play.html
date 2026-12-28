@@ -4,13 +4,17 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
   <title>Bob at play</title>
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="play.css">
 </head>
 <body aria-hidden="true">
-  <div id="seat" hidden>
-    <div id="shadow"></div>
-    <canvas id="bob"></canvas>
+  <div id="world">
+    <div id="seat" hidden>
+      <div id="shadow"></div>
+      <canvas id="bob"></canvas>
+    </div>
   </div>
+  <div id="bubble" class="rim" hidden><p></p></div>
   <script type="module" src="play.js"></script>
 </body>
 </html>

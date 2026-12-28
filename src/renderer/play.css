@@ -1,7 +1,13 @@
+/* Bob on the desktop: nothing but him, what he throws up when he lands, and what he says. */
 html, body { background: transparent; margin: 0; overflow: hidden; pointer-events: none; user-select: none; forced-color-adjust: none; }
+/* What of him is behind the edge of a window is cut off here, see paint() in play.js. */
+#world { position: absolute; inset: 0; }
 #seat, #shadow, #bob { position: absolute; }
 #seat { top: 0; left: 0; }
 #bob { left: -50px; top: -80px; transform-origin: 50% 80%; }
+/* The window lets the mouse through except while the pointer is on him, and only he takes it then. */
+#bob { pointer-events: auto; border-radius: 50%; cursor: grab; }
+.holding, .holding #bob { cursor: grabbing; }
 #shadow {
   width: 74px;
   height: 12px;
@@ -11,4 +17,22 @@ html, body { background: transparent; margin: 0; overflow: hidden; pointer-event
   background: radial-gradient(ellipse closest-side, #09071261 0%, #0606142e 56%, transparent 100%);
 }
 .play-ray { position:absolute; left:-1.5px; top:-8px; width:3px; height:12px; border-radius:60%; pointer-events:none; opacity:0; }
-@media (forced-colors: active) { #shadow,.play-ray { display: none; } }
+/* Light in the middle and darker at its edge, so that it shows on a white page and on a dark one */
+.play-dust { position: absolute; left: 0; top: 0; border-radius: 50%; pointer-events: none; opacity: 0; background: radial-gradient(circle closest-side, #ece7dfd9 0%, #cfc8bca6 48%, #7d766a40 78%, transparent 100%); }
+
+#bubble {
+  position: absolute; left: 0; top: 0; max-width: min(calc(320px * var(--text)), 60vw); padding: var(--gap-3) var(--gap-4); border-radius: var(--r-3);
+  background: var(--ink-2); color: var(--cream); box-shadow: var(--lift); font-size: var(--t-3); line-height: var(--lh); opacity: 0; transition: opacity var(--d-quick) var(--in);
+}
+#bubble p { overflow-wrap: anywhere; text-wrap: pretty; scale: 0.94; transition: scale var(--d-move) var(--glide); }
+#bubble.in { opacity: 1; transition: opacity var(--d-quick) var(--out); }
+#bubble.in p { scale: 1; }
+/* Its tail points at him, whichever side of it he is on. */
+#bubble::before { content: ''; position: absolute; width: 14px; height: 14px; background: inherit; rotate: 45deg; border-radius: 3px; }
+#bubble[data-at='above']::before { left: calc(var(--tail) - 7px); bottom: -7px; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+#bubble[data-at='right']::before { left: -7px; top: calc(50% - 7px); clip-path: polygon(0 0, 0 100%, 100% 100%); }
+#bubble[data-at='left']::before { right: -7px; top: calc(50% - 7px); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+:root[data-contrast='high'] #bubble { box-shadow: 0 0 0 2px var(--cream); }
+:root[data-contrast='high'] #bubble::before { background: var(--cream); }
+:root[data-motion='less'] #bubble, :root[data-motion='less'] #bubble p { transition: none; scale: none; }
+@media (forced-colors: active) { #shadow, .play-ray, .play-dust { display: none; } }

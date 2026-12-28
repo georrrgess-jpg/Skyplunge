@@ -1,5 +1,6 @@
 'use strict';
-// node test/play-electron.js. Hidden, offline Electron with a temporary profile.
+// node test/play-electron.js. Offline Electron with a temporary profile, in a window as clear as glass: one that is
+// hidden altogether gets a picture a second, and then nothing can be told about how he moves.
 // The real face, preload, timers and main part run against test/play-rig.js.
 // Never load Bob's app, native desktop queries, keyboard or screen capture.
 const { home } = require('./own-home');
@@ -39,8 +40,8 @@ if (!process.versions.electron) {
   fs.mkdirSync(profile, { recursive: true });
   const check = require('node:child_process').spawnSync(require('electron'), [
     '--user-data-dir=' + profile, '--disable-background-networking', '--disable-component-update',
-    '--host-resolver-rules=MAP * ~NOTFOUND', '--mute-audio', __filename,
-  ], { env, windowsHide: true, stdio: 'inherit', timeout: 95000 });
+    '--host-resolver-rules=MAP * ~NOTFOUND', '--mute-audio', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), __filename,
+  ], { env, windowsHide: true, stdio: 'inherit', timeout: 130000 });
   if (check.error) throw check.error;
   process.exitCode = check.status ?? 1;
 } else {
@@ -52,7 +53,7 @@ if (!process.versions.electron) {
     app.setPath('userData', profile);
     app.setPath('sessionData', profile);
     app.disableHardwareAcceleration();
-    setTimeout(() => { console.error('Play benchmark timed out.'); app.exit(1); }, 85000);
+    setTimeout(() => { console.error('Play benchmark timed out.'); app.exit(1); }, 120000);
     app.whenReady().then(benchmark).then(() => app.exit(0), (e) => { console.error(e); app.exit(1); });
   }
 
@@ -60,13 +61,15 @@ if (!process.versions.electron) {
     const { rig, word } = require('./play-rig');
     session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !d.url.startsWith('file:') }));
     const actual = new BrowserWindow({
-      show: false, frame: false, transparent: true, skipTaskbar: true, focusable: false, width: 1440, height: 899,
+      show: false, opacity: 0.02, frame: false, transparent: true, skipTaskbar: true, focusable: false, width: 1440, height: 899,
       webPreferences: {
         sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false,
         preload: path.join(__dirname, '../src/preload.js'),
       },
     });
-    const wc = actual.webContents, errors = [];
+    actual.setIgnoreMouseEvents(true);
+    if (!process.env.BOB_PLAY_HOME_ONLY) actual.showInactive();
+    const wc = actual.webContents, errors = [], told = [];
     wc.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
     if (process.env.BOB_PLAY_HOME_ONLY) {
       await actual.loadFile(path.join(__dirname, '../src/renderer/play.html'));
@@ -77,8 +80,8 @@ if (!process.versions.electron) {
     const read = (js) => wc.executeJavaScript(js);
     const stats = () => read("({ hidden: document.querySelector('#seat').hidden, x: document.querySelector('#seat').style.transform, w: document.querySelector('#bob').width, css: getComputedStyle(document.body).pointerEvents })");
     const landed = async (y) => {
-      for (let i = 0; i < 45; i++) {
-        if ((await stats()).x.includes(', ' + y + 'px,')) return;
+      for (let i = 0; i < 60; i++) {
+        if ((await stats()).x.includes(', ' + y + 'px,') && !b.scene()?.trick) return;
         await sleep(100);
       }
       assert.fail('Still in the air at ' + (await stats()).x);
@@ -94,12 +97,31 @@ if (!process.versions.electron) {
       sending: (_, ch, data) => { if (ch === 'play:scene') wc.send(ch, data); },
     });
     ipcMain.on('play:ready', (event, less) => { if (event.sender === wc) b.ready(less); });
-    ipcMain.on('play:motion', (event, less) => { if (event.sender === wc) b.ipc['play:motion'](less); });
-    b.request();
+    // What the page tells by itself: that he is drawn, and what the mouse does with him.
+    for (const ch of ['play:motion', 'play:shown', 'play:touch']) ipcMain.on(ch, (event, data) => { if (event.sender === wc) told.push(ch), b.ipc[ch](data); });
+    b.request('Come out of the taskbar and jump around', 'spoken');
     await actual.loadFile(path.join(__dirname, '../src/renderer/play.html'));
-    await sleep(7500);
+    // The show: he is never long in one place, and it is his page that says he can be seen.
+    const show = await read(`new Promise((ok) => {
+      const seat = document.querySelector('#seat'), from = performance.now(), places = new Set();
+      let frames = 0, still = 0, longest = 0, was = '', since = from;
+      requestAnimationFrame(function look(now) {
+        const at = seat.style.transform;
+        frames++;
+        if (at !== was) (was = at), places.add(at), (since = now);
+        longest = Math.max(longest, now - since);
+        if (now - from < 9000) requestAnimationFrame(look);
+        else ok({ frames: Math.round(frames / 9), places: places.size, longest: Math.round(longest) });
+      });
+    })`);
+    console.log('The first nine seconds: ' + show.frames + ' pictures a second, ' + show.places + ' places, at most ' + show.longest + ' ms in one of them');
+    assert.deepEqual(told.filter((ch) => ch === 'play:shown').length, 1);
+    if (!b.api.view().less) assert.ok(show.places > 100 && show.longest < 2500, 'all over the screen, without a rest');
+    for (let i = 0; i < 100 && b.scene()?.trick; i++) await sleep(100);
+    b.request('Sit on the taskbar', 'spoken');
+    await landed(860);
+    await sleep(12500); // until his answer has gone as well
     assert.deepEqual(errors, []);
-    assert.equal(actual.isVisible(), false);
     assert.equal(b.api.view().visible, true);
     const start = await stats();
     assert.ok(start.x && start.w > 0 && !start.hidden && start.css === 'none', JSON.stringify(start));
@@ -129,11 +151,11 @@ if (!process.versions.electron) {
     // through the production preload in an invisible BrowserWindow.
     b.desk.windows = [word()];
     if (!b.api.view().less) {
+      b.request('Sit on this window', 'spoken');
       await landed(160);
       assert.notEqual((await stats()).x, start.x, 'hopped onto the synthetic window');
       b.desk.windows = [];
       await landed(860);
-      assert.ok(b.receive('play:scene').some((s) => s?.move === 'fall'));
       assert.match((await stats()).x, /860px/);
       // The seated point stays still while the face flips about its own
       // center. Observe the finite landing effect without sampling one frame.
@@ -147,6 +169,18 @@ if (!process.versions.electron) {
       assert.equal(await read('document.querySelectorAll(".play-ray").length'), 0);
       await read('window.landing.disconnect()');
       await landed(860);
+      // Picked up, thrown and landed, with the real events of a mouse on the page
+      const { x, y } = b.scene();
+      await read(`(async () => {
+        const mouse = (type, x, y) => dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, bubbles: true }));
+        mouse('pointerdown', ${x}, ${y - 25});
+        for (let i = 1; i <= 12; i++) mouse('pointermove', ${x} + i * 9, ${y - 25} - i * 24), await new Promise((ok) => setTimeout(ok, 16));
+        mouse('pointerup', ${x} + 108, ${y - 25} - 288);
+      })()`);
+      for (let i = 0; i < 60 && (b.scene().held || !i); i++) await sleep(100);
+      assert.equal(b.scene().held, undefined, 'landed');
+      assert.equal(b.scene().y, 860);
+      assert.ok(Math.abs(b.scene().x - x) > 60, `thrown from ${x} to ${b.scene().x}`);
       b.input.emit('glide', { x: 195, y: 450 });
       await sleep(130);
       wc.send('ease', { motion: 'less' });
@@ -159,15 +193,14 @@ if (!process.versions.electron) {
     await sleep(850);
     assert.deepEqual(await stats(), spot);
     assert.equal((await face()) === frozen, true, 'all pixels stayed exactly still');
-    b.desk.reason = 'sharing';
+    b.desk.presenting = true;
     await sleep(1200);
     assert.equal((await stats()).hidden, true);
-    assert.equal(actual.isVisible(), false);
     b.request('go home');
     assert.equal(b.api.view().active, false);
     await checkHome(wc);
     assert.deepEqual(errors, []);
-    console.log('Verified hidden Electron face, transitions, reduced motion and sharing pause.');
+    console.log('Verified the face, transitions, reduced motion and sharing pause.');
     assert.ok(total < 1, 'Idle main + renderer must stay below 1% of one CPU core.');
   }
 
@@ -185,32 +218,50 @@ if (!process.versions.electron) {
       document.body.append(box);
       let update;
       const ui = { ...kit, head: (name, text) => kit.head(name, text, ICONS.desktopPlay) };
-      const call = async (cmd) => { calls.push(cmd); return { active: false, accent: '#FFB020' }; };
+      const call = async (cmd, data) => { calls.push(data ? cmd + ': ' + data : cmd); return { active: cmd === 'out', visible: cmd === 'out', accent: '#FFB020' }; };
       await mount(box, { ui, on: (fn) => { update = fn; }, call });
-      const back = box.querySelector('button');
-      const before = { hidden: back.hidden, actions: box.querySelectorAll('button').length, text: box.innerText };
+      const [out, back] = box.querySelectorAll('.play-copy button'), wait = () => new Promise((done) => setTimeout(done, 20));
+      const before = { text: box.innerText, buttons: [out.textContent, out.hidden, back.textContent, back.hidden], examples: [...box.querySelectorAll('.say')].map((b) => b.querySelector('span').firstChild.data) };
       const overflow = [];
-      for (const mode of ['dark', 'light']) {
-        document.documentElement.dataset.look = mode;
-        for (const width of [260, 355, 530, 585, 820]) {
-          box.style.width = width + 'px';
-          if (box.scrollWidth > box.clientWidth + 1) overflow.push([mode, width, box.scrollWidth]);
+      for (const text of [1, 2]) {
+        document.documentElement.style.setProperty('--text', text);
+        for (const mode of ['dark', 'light']) {
+          document.documentElement.dataset.look = mode;
+          for (const width of [260, 355, 530, 585, 820]) {
+            box.style.width = width + 'px';
+            if (box.scrollWidth > box.clientWidth + 1) overflow.push([text, mode, width, box.scrollWidth]);
+          }
         }
       }
-      update({ active: true, reason: 'a call is open' });
-      const paused = !back.hidden && box.innerText.includes('a call is open');
+      document.documentElement.style.setProperty('--text', 1);
+      out.focus();
+      out.click();
+      await wait();
+      const came = { swapped: out.hidden && !back.hidden, keyboard: document.activeElement === back, text: box.querySelector('.play-status').textContent };
+      update({ active: true, reason: 'a game is in full screen' });
+      const paused = box.innerText.includes('a game is in full screen');
       update({ active: true, visible: true, less: true });
-      const still = box.innerText.includes('Reduced motion');
+      const still = box.innerText.includes('You chose less motion');
+      box.querySelectorAll('.say')[1].click();
+      await wait();
+      update({ active: true, visible: true });
       back.click();
-      await new Promise((done) => setTimeout(done, 20));
-      return { before, overflow, paused, still, calls, done: back.hidden };
+      await wait();
+      update({ active: false, notice: 'Shall I come out on the other monitor instead?' });
+      const notice = box.innerText.includes('Shall I come out');
+      return { before, came, overflow, paused, still, notice, calls, done: back.hidden && !out.hidden };
     })()`);
-    assert.deepEqual(report.calls, ['view', 'home']);
-    assert.equal(report.before.actions, 1);
-    assert.ok(report.before.hidden && report.done && report.paused && report.still);
-    assert.match(report.before.text, /Come out and play/);
-    assert.match(report.before.text, /Go home/);
+    const { wish } = require('../src/main/play/wishes');
+    assert.deepEqual(report.calls, ['view', 'out', 'say: Do a backflip', 'home']);
+    assert.deepEqual(report.before.buttons, ['Come out', false, 'Go home', true]);
+    assert.ok(report.done && report.paused && report.still && report.notice);
+    assert.deepEqual(report.came, { swapped: true, keyboard: true, text: 'Out on your desktop' });
+    assert.match(report.before.text, /Come out of the taskbar/);
+    assert.match(report.before.text, /Come out anyway/);
+    // Whatever stands there to be said is understood, whether he is out or not.
+    assert.ok(report.before.examples.length >= 6);
+    for (const said of report.before.examples) for (const out of [false, true]) assert.ok(wish(said.replace(/[“”]/g, ''), { out }), said);
     assert.deepEqual(report.overflow, []);
-    console.log('Verified Home guidance, stop-only action, status and ten width/theme combinations.');
+    console.log('Verified the page: both buttons, the examples, status, and twenty widths, looks and sizes.');
   }
 }

@@ -9,14 +9,15 @@ const { R, stage, floor, platforms, beside, gaze, Playground } = require('../src
 
 test('cold start, page visits, other jobs, reminders and corrections have no authority to start play', async () => {
   const b = rig(), { talk, page, desk } = b;
-  assert.deepEqual(Object.keys(page).sort(), ['home', 'view']);
+  // His own window may send him out and home: those are its buttons. Opening the page does nothing.
+  assert.deepEqual(Object.keys(page).sort(), ['home', 'out', 'say', 'view']);
   assert.equal(page.view().active, false);
   assert.equal(talk.play.match('go home'), null, 'ordinary navigation stays available');
   for (const text of [
-    'Play', 'Play a game', 'Come out', 'Go out and play', 'Play on my desktop', 'Tell Sue to come out and play',
+    'Play', 'Play a game', 'Tell Sue to come out and play',
     '“come out and play”', '"come out and play"', 'never come out and play', 'come out and play tomorrow',
     'if I say come out and play', 'open come out and play', 'type come out and play', 'Reminder: come out and play',
-    'play Come Out and Play by The Offspring', 'wake up then come out and play', 'come out and play and open Edge',
+    'play Come Out and Play by The Offspring', 'come out and play and open Edge',
     'go home page', 'please play music', 'what does come out and play mean?', '', null, {},
   ]) assert.equal(talk.play.match(text), null, String(text));
   for (const source of [undefined, null, true, {}, 'voice', 'task', 'job', 'typed ']) talk.play.match('come out and play').run(source);
@@ -41,7 +42,7 @@ test('the real Session routes only direct, complete text or speech before other 
     fromPreviousAccount: Session.prototype.fromPreviousAccount, localTask: Session.prototype.localTask,
   });
   b.talk.otherVoice = () => false;
-  for (const options of [{}, { spoken: true }, { direct: 'typed', by: { id: 7 } }, { direct: 'spoken', whole: true }, { direct: 'typed', reviewed: true }]) {
+  for (const options of [{}, { spoken: true }, { direct: 'typed', by: { id: 7 } }, { direct: 'spoken', whole: true }, { direct: 'typed', reviewed: true }, { heard: true, by: { id: 7 } }, { heard: true, reviewed: true }]) {
     await submit('Come out and play.', options);
     assert.equal(b.api.view().active, false);
   }
@@ -54,7 +55,27 @@ test('the real Session routes only direct, complete text or speech before other 
   await submit('Could you please come out and play?', { direct: 'spoken', spoken: true, turn });
   assert.equal(turn.play, true);
   assert.equal(b.api.view().active, true);
+  await submit('Go home.', { direct: 'typed' });
+  // What the microphone heard just now is theirs too when a filler was cut off it, or when it is one of two wishes.
+  await submit('come out of the taskbar', { spoken: true, turn: {} });
+  assert.equal(b.api.view().active, true);
+  await submit('Go home.', { direct: 'typed' });
+  await submit('come out of the taskbar', { heard: true, whole: true });
+  assert.equal(b.api.view().active, true);
   b.quit();
+});
+
+test('one of two wishes in a sentence reaches him, said or typed', async (t) => {
+  for (const typed of [true, false]) {
+    const r = require('./rig').rig(t), b = rig();
+    t.after(b.quit);
+    r.talk.play = b.talk.play;
+    r.talk.use(b.talk.skill);
+    await r.talk.start();
+    if (typed) await r.talk.submit('Come out of the taskbar and mute the sound', { direct: 'typed' });
+    else r.say('Come out of the taskbar and mute the sound.'), await new Promise((done) => setTimeout(done, 60));
+    assert.equal(b.made.length, 1, typed ? 'typed' : 'spoken');
+  }
 });
 
 test('a final spoken invitation and return through the speech pipeline stay entirely local', async (t) => {
@@ -82,13 +103,21 @@ test('one protected, non-focusable, transparent window is shown inactive after r
   assert.deepEqual(win.options, { width: 1440, height: 899, x: 0, y: 0, show: false, transparent: true, focusable: false, frame: false, skipTaskbar: true, title: 'Bob at play' });
   assert.equal(win.visible, false);
   assert.deepEqual(b.receive('play:away'), []);
+  assert.deepEqual(b.captions, [], 'nothing is promised yet');
   b.ready();
-  assert.deepEqual(b.calls, [['pass', true], ['protected', true], ['top', true, 'floating'], ['showInactive']]);
+  assert.deepEqual(b.calls, [['pass', true], ['protected', true], ['top', true, 'floating'], ['top', true, 'screen-saver', 3], ['showInactive']]);
   assert.equal(b.desk.scans, 2, 'checked at invitation and before showing');
+  assert.deepEqual([b.receive('play:away'), b.captions, b.api.view().visible], [[], [], false], 'open is not yet seen');
+  b.clock.pass(2);
+  assert.match(b.said(), /Here I come/);
   b.ipc['island:ready']();
   assert.deepEqual(b.receive('play:away'), [true, true]);
   assert.equal(b.request('go home please', 'typed'), true);
   assert.equal(b.api.view().active, false);
+  assert.equal(b.desk.disposed, 1, 'nothing looks at the desktop on the way back');
+  assert.equal(b.scene().trick.name, 'farewell');
+  assert.deepEqual(b.receive('play:away'), [true, true], 'his face is in the bar only when he is back');
+  b.clock.pass(1600);
   assert.deepEqual(b.receive('play:away'), [true, true, false]);
   assert.equal(win.destroyed, true);
   assert.equal(b.desk.disposed, 1);
@@ -98,12 +127,12 @@ test('one protected, non-focusable, transparent window is shown inactive after r
 
 test('idle has no animation messages, pointer changes only his gaze, no screen data leaves the main process', () => {
   const b = rig({ desktop: { windows: [] } });
-  b.request();
-  b.ready();
-  const spot = b.scene();
+  b.settled('sit on the taskbar');
+  const spot = b.scene(), sent = b.receive('play:scene').length;
   assert.equal(spot.y, 860);
+  b.desk.scans = 0;
   b.clock.pass(120000);
-  assert.equal(b.receive('play:scene').length, 1);
+  assert.equal(b.receive('play:scene').length, sent);
   assert.ok(b.desk.scans < 145, b.desk.scans);
   b.desk.pointer = { x: 1390, y: 740 };
   b.clock.pass(310);
@@ -111,6 +140,7 @@ test('idle has no animation messages, pointer changes only his gaze, no screen d
   assert.ok(spot.look.x < 0 && b.scene().look.x > 0);
   assert.doesNotMatch(JSON.stringify(b.sends), /winword|Private note|foreground|pointer|frame|title/);
   b.page.home();
+  b.clock.pass(2000);
   const before = { ...b.desk };
   b.clock.pass(3 * 3600e3);
   assert.deepEqual(b.desk, before);
@@ -118,11 +148,8 @@ test('idle has no animation messages, pointer changes only his gaze, no screen d
 
 test('he rides a title bar, falls vertically on a real close and stays long enough to laugh', () => {
   const b = rig();
-  b.request();
-  b.ready();
-  b.clock.pass(1400);
+  b.settled();
   assert.equal(b.scene().y, 160);
-  assert.equal(b.scene().move, 'hop');
   assert.doesNotMatch(JSON.stringify(b.sends), /winword|Private note/);
   const was = b.scene().x;
   b.desk.windows[0].frame = { x: 177, y: 198, w: 680, h: 460 };
@@ -135,8 +162,8 @@ test('he rides a title bar, falls vertically on a real close and stays long enou
   b.desk.windows = [word({ id: 8 })];
   b.clock.pass(3300);
   assert.equal(b.scene().y, 860);
-  b.clock.pass(3500);
-  assert.equal(b.scene().y, 160);
+  b.clock.pass(60000);
+  assert.ok(b.receive('play:scene').slice(-20).some((s) => s.y === 160), 'and up on the next one some time');
   assert.equal(b.receive('play:scene').filter((s) => s.move === 'fall').length, 1);
   b.quit();
 });
@@ -144,9 +171,8 @@ test('he rides a title bar, falls vertically on a real close and stays long enou
 test('a minimized, obscured or temporarily missing window is not a close', () => {
   for (const mode of ['minimized', 'obscured', 'absent']) {
     const b = rig();
-    b.request();
-    b.ready();
-    b.clock.pass(1600);
+    b.settled();
+    assert.equal(b.scene().y, 160);
     if (mode === 'minimized') b.desk.windows[0].minimized = true;
     if (mode === 'obscured') b.desk.windows.unshift(word({ id: 2, frame: { x: 0, y: 0, w: 1440, h: 860 } }));
     if (mode === 'absent') { b.desk.windows = []; b.desk.alive = true; }
@@ -187,10 +213,8 @@ test('negative origin, independent DPI and taskbar insets all stay local to the 
   assert.equal(floor({ ...s, right: 1496 }).x, 1458);
   assert.ok(gaze(s, floor(s), { x: 1300, y: 3 }).x > 0);
   assert.equal(stage(null, []), null);
-  b.request();
-  b.ready();
+  b.settled();
   assert.equal(b.scene().room, '8');
-  b.clock.pass(1600);
   assert.equal(b.scene().y, 200);
   b.desk.pointer = { x: 1010, y: 484 };
   b.clock.pass(500);
@@ -225,9 +249,7 @@ test('a display is removed or its DPI changes without relying on a stale work ar
 
 test('a title carried across the seam keeps him on that title, without a fall or a second window', () => {
   const b = rig({ desktop: { displays: [display(1, 0, 0, 1440, 900), { ...display(2, 1440, 0, 1280, 720, 1.5), realX: 1440 }] } });
-  b.request();
-  b.ready();
-  b.clock.pass(1650);
+  b.settled();
   b.desk.windows[0].frame = { x: 1510, y: 225, w: 810, h: 665 };
   b.clock.pass(140);
   assert.equal(b.scene().room, '2');
@@ -237,7 +259,7 @@ test('a title carried across the seam keeps him on that title, without a fall or
   b.quit();
 });
 
-test('split work follows Bob’s actual task while the other foreground still blocks play for games', () => {
+test('split work follows Bob’s actual task, and only a game on his own monitor hides him', () => {
   const b = rig({ desktop: {
     displays: [display(1, 0, 0, 1440, 900), display(2, 1440, 0, 1280, 720)],
     windows: [word(), word({ id: 20, front: false, frame: { x: 1520, y: 170, w: 700, h: 365 } })],
@@ -250,7 +272,10 @@ test('split work follows Bob’s actual task while the other foreground still bl
   b.clock.pass(50);
   assert.equal(b.scene().room, '2');
   assert.equal(b.scene().y, 170);
-  b.desk.windows[0].exe = 'example-game';
+  Object.assign(b.desk.windows[0], { exe: 'example-game', frame: { x: 0, y: 0, w: 1440, h: 900 } });
+  b.clock.pass(1200);
+  assert.equal(b.api.view().visible, true, 'a game on the other monitor is no reason to go');
+  Object.assign(b.desk.windows[1], { exe: 'example-game', frame: { x: 1440, y: 0, w: 1280, h: 720 } });
   b.clock.pass(1200);
   assert.equal(b.api.view().visible, false);
   assert.match(b.api.view().reason, /game/);
