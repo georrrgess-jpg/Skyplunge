@@ -337,6 +337,23 @@ test('A failed check stays open. A confirmed check moves focus to the next task 
   assert.equal(await p.evaluate(() => document.activeElement.dataset.task), 'b');
 });
 
+test('The answer to a sum stands on the bar once: in words, not on a sign under him as well', async (t) => {
+  const p = await open(t, 'island', 620, 560, { motion: 'auto' });
+  const signs = (data) => p.evaluate(async (data) => {
+    const drawn = [];
+    for (const c of [CanvasRenderingContext2D, OffscreenCanvasRenderingContext2D]) {
+      const { fillText } = c.prototype;
+      c.prototype.fillText = function (text, ...at) { drawn.push(String(text)); return fillText.call(this, text, ...at); };
+    }
+    tell('state', { state: 'acting', detail: 'Working it out' });
+    tell('doing', data);
+    await new Promise((done) => setTimeout(done, 1800));
+    return drawn;
+  }, data);
+  assert.equal((await signs({ name: 'maths', answer: '168' })).includes('168'), false);
+  assert.ok((await signs({ name: 'calendar' })).includes(String(new Date().getDate())), 'other signs are drawn as ever');
+});
+
 test('Only a transition from a live job to Done gets a fresh mark in the toolbar list', async (t) => {
   const p = await open(t, 'island', 620, 560, { motion: 'auto' });
   const result = await p.evaluate(() => {
