@@ -300,6 +300,7 @@ module.exports = (ctx) => {
       case 'reset': return reset(w.what);
       case 'alter': return alter(w.e);
       case 'where': return where(w.e);
+      case 'hands': return open(w.place), { answer: w.says };
       case 'open': return open(w.page.place), { answer: /^your /i.test(w.page.name) ? `Here are ${w.page.name.toLowerCase()}.` : `Here’s ${w.page.page ? `my ${w.page.name} page` : w.page.name || 'it'}.`, voice: 'Here it is.' };
       case 'ask': return w.e.answers || w.e.key === 'secret' ? { answer: asked(w) } : where(w.e);
       case 'explain': {

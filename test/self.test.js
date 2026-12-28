@@ -151,6 +151,10 @@ test('what is asked and wished for in the words of everyday', () => {
     ['are you always listening?', 'ask doze'], ['which browser do you use for links?', 'ask browser'],
     ['what is the temperature?', null], ['set the temperature to 20 degrees', null], ['are you listening?', null], ['talk to me about the weather again', null]]);
 });
+test('what is only for their own hands opens the place, and their key goes to no model', () => {
+  are([['set your key to sk-abc123', 'hands'], ['my key is sk-proj-12345678', 'hands'], ['sk-proj-1234567890abc', 'hands'], ['use all websites without asking', 'hands'], ['allow all websites', 'hands'], ['remove your spending limit', 'hands'], ['spend as much as you want', 'hands'],
+    ['turn off screen privacy', 'set seen=true'], ['go on every site without asking', 'hands'], ['let others see you in screen sharing', 'set seen=true'], ['open all websites', null], ['read every page', null], ['use any site you like for the recipe', null]]);
+});
 test('his window, his sidebar and what stands in it', () => {
   are([['give your window a green tint', 'set windowColor=#5FD9A0'], ['make your background blue', 'set windowColor=#62BDFF'], ['make the background of your window darker', 'set look=dark'], ['use the split window style', 'set window=split'],
     ['hide your sidebar', 'set iconsOnly=true'], ['use high contrast for yourself', 'set contrast=high'], ['make your buttons bigger', 'set roomy=true'], ['make your captions three lines', 'set captionLines=3'], ['check for updates once a day', 'set updates=true'],

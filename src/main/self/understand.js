@@ -340,6 +340,13 @@ const WANTED = /^\W*(?:(?:bob|hey|no|please|now)\W+)*(?:i(?:['’]?d| would)? (?
  * @param how { here: his window is in front, last: { e } the setting that was changed just now and `ago` how long since, lately: those changed together, inked: he has just written on the screen, previewing: a look is being shown, talking: the sentence before was about him }
  * @returns what is meant, or null when it is not about him, or not clear enough
  */
+/** What nobody gets by a word: he opens the place, and says why. [what is said, where, what he says] */
+const HANDS = [
+  // Their key, said or typed along with it, must not go to a model either.
+  [/\bkey\b.*\bsk-[\w-]{3,}|^sk-[\w-]{12,}$/, 'settings#key', 'Your key is for your hands only. Put it in here, where nobody else sees it.'],
+  [re("(?:you (?:can|may) |let yourself |allow yourself to )?(?:(?:use|open|read|visit|access|work on|go (?:on|to|onto)) )?(?:all|every|any) (?:of )?(?:the |my )?(?:web ?)?(?:sites?|pages?) without asking(?: me)?|(?:allow|permit|unblock)(?: yourself)?(?: on)? (?:all|every|any) (?:of )?(?:the |my )?(?:web ?)?sites?(?: in (?:my |the |every )?browsers?)?|(?:have|get) (?:full )?access to (?:all|every) (?:my |the )?(?:web ?)?sites?"), 'browserlink', 'Which sites I may use is only yours to choose. You can do it here, for each browser.'],
+  [re("(?:remove|delete|drop|lift|turn off|switch off|take away) (?:your |the |my )?(?:spending|session|money) (?:limit|cap|budget)|no (?:more )?(?:spending|session) (?:limit|cap)|spend (?:as much|whatever|all) (?:as )?(?:you (?:want|like|need|wish))"), 'settings#budget', 'Some limit always stays, so that nothing runs away. Set it here, or say for example “set your limit to 10 dollars”.'],
+];
 const HIS = /^(.+?),? (?:for (?:yourself|bob)|on yourself|(?:in|on|of) your (?:own )?(?:windows?|interface|app))$/;
 function understand(text, how = {}) {
   let s = flat(String(text).replace(WANTED, 'make yourself '));
@@ -359,6 +366,8 @@ function meaning(s, { here = false, last = null, lately = [], ago = Infinity, in
   const word = MORE.exec(s)?.[1], other = ago < 120e3 && !(last && sized(last.e, word)) && lately.find((e) => sized(e, word));
   if (other) last = { e: other };
   const fresh = last && ago < 120e3;
+  const hands = HANDS.find(([r]) => r.test(s));
+  if (hands) return { do: 'hands', place: hands[1], says: hands[2] };
   if (MENU.test(s) || (here && /^(?:open|show(?: me)?) (?:the |all (?:the )?)?(?:menu|pages)$/.test(s))) return { do: 'menu', open: /^(?:open|show|go|take)/.test(s) };
   if (LIST.test(s)) return { do: 'list' };
   if (MINE.test(s)) return { do: 'mine' };
