@@ -1,20 +1,20 @@
 import './ease.js'; // what makes him easier to see and use goes on in every window that wears his colours
 
 // Each look is three colours that flow into each other. The first is the one
-// kept in the settings, so older choices still work.
+// kept in the settings, so older choices still work. `say` are the colours by which people ask for it: the nearest there is.
 export const THEMES = [
-  { name: 'Sunrise', a: '#FFB020', b: '#FF6A4D', c: '#FF3D9A' },
-  { name: 'Peach', a: '#FF8A65', b: '#FF5C8A', c: '#A855F7' },
-  { name: 'Candy', a: '#FF8FB1', b: '#F13CC8', c: '#7C5CFF' },
-  { name: 'Lagoon', a: '#5FD9A0', b: '#17C9B8', c: '#2F8BFF' },
-  { name: 'Sky', a: '#62BDFF', b: '#3D7BFF', c: '#8B4DFF' },
-  { name: 'Aurora', a: '#B79CFF', b: '#7A5CFF', c: '#19D3DA' },
-  { name: 'Glacier', a: '#77E1F3', b: '#458FE9', c: '#4764DC' },
-  { name: 'Orchid', a: '#D6A6FF', b: '#A555F1', c: '#F168AF' },
-  { name: 'Citrus', a: '#D6E76B', b: '#60C890', c: '#139C9A' },
-  { name: 'Coral', a: '#FF978C', b: '#FF687A', c: '#EF935A' },
-  { name: 'Pearl', a: '#CED9EA', b: '#849AC4', c: '#7273AF' },
-  { name: 'Honey', a: '#FFCE69', b: '#F0993A', c: '#E46743' },
+  { name: 'Sunrise', say: 'orange, amber, gold, golden, sunset, fire', a: '#FFB020', b: '#FF6A4D', c: '#FF3D9A' },
+  { name: 'Peach', say: 'peach, salmon, apricot', a: '#FF8A65', b: '#FF5C8A', c: '#A855F7' },
+  { name: 'Candy', say: 'pink, rose, bubblegum', a: '#FF8FB1', b: '#F13CC8', c: '#7C5CFF' },
+  { name: 'Lagoon', say: 'green, mint, emerald, forest, sea, ocean, teal', a: '#5FD9A0', b: '#17C9B8', c: '#2F8BFF' },
+  { name: 'Sky', say: 'blue, azure, navy', a: '#62BDFF', b: '#3D7BFF', c: '#8B4DFF' },
+  { name: 'Aurora', say: 'purple, violet, indigo', a: '#B79CFF', b: '#7A5CFF', c: '#19D3DA' },
+  { name: 'Glacier', say: 'turquoise, cyan, aqua, ice, icy, light blue', a: '#77E1F3', b: '#458FE9', c: '#4764DC' },
+  { name: 'Orchid', say: 'lilac, lavender, magenta, mauve', a: '#D6A6FF', b: '#A555F1', c: '#F168AF' },
+  { name: 'Citrus', say: 'lime, lemon, yellow-green', a: '#D6E76B', b: '#60C890', c: '#139C9A' },
+  { name: 'Coral', say: 'red, crimson, scarlet', a: '#FF978C', b: '#FF687A', c: '#EF935A' },
+  { name: 'Pearl', say: 'grey, gray, silver, white, neutral', a: '#CED9EA', b: '#849AC4', c: '#7273AF' },
+  { name: 'Honey', say: 'yellow, honey, sand', a: '#FFCE69', b: '#F0993A', c: '#E46743' },
 ];
 
 export const themeFor = (accent = '') => THEMES.find((t) => t.a.toLowerCase() === accent.toLowerCase()) || { name: 'Own', a: accent || THEMES[0].a, b: accent || THEMES[0].b, c: accent || THEMES[0].c };

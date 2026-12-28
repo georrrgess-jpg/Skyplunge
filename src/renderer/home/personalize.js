@@ -1,6 +1,6 @@
 // Local preview only. Never start a task, move the actual pointer, or persist
 // a draft while someone experiments with a different arrangement.
-import { TOOLS, choices, styleOf, dressHome } from '../appearance.js';
+import { LABELS, TOOLS, choices, styleOf, dressHome } from '../appearance.js';
 import { THEMES, applyTheme } from '../themes.js';
 import { COMMANDS } from '../palette.js';
 import { drawPointer } from '../pointer.js';
@@ -19,7 +19,8 @@ const sample = [
   ['write', 'Write a ', 'draft'], ['look', 'Check the ', 'draft'],
 ];
 let opened = false;
-export async function personalize({ ui, api, pages, tab }) {
+/** @param at the choice that is to light up, by its name in the settings */
+export async function personalize({ ui, api, pages, tab, at }) {
   if (opened || document.querySelector('dialog[open]')) return;
   opened = true;
   const { h, icon } = ui;
@@ -112,11 +113,14 @@ export async function personalize({ ui, api, pages, tab }) {
     changes.push(() => b.setAttribute('aria-pressed', String(draft[key] === value)));
     return b;
   };
-  const picker = (key, name, labels, values = choices[key]) => box(name, group(name, values.map((v, i) => option(key, v, labels[i]))));
-  const toggle = (key, label) => {
+  const every = (key) => choices[key].map((value, i) => option(key, value, LABELS[key].values[i]));
+  const picker = (key, name = LABELS[key].name, labels = LABELS[key].values, values = choices[key]) => named(key, box(name, group(name, values.map((v, i) => option(key, v, labels[i])))));
+  /** By this Bob finds it when he is asked where it is. */
+  const named = (key, el) => { el.dataset.set = key; return el; };
+  const toggle = (key, label = LABELS[key].name) => {
     const input = h('input', { type: 'checkbox', onchange: () => set({ [key]: input.checked }) });
     changes.push(() => { input.checked = draft[key]; });
-    return h('label', { class: 'style-switch' }, label, input);
+    return named(key, h('label', { class: 'style-switch' }, label, input));
   };
   function look() {
     const presetsRow = Object.entries(presets).map(([name, patch]) => {
@@ -135,14 +139,14 @@ export async function personalize({ ui, api, pages, tab }) {
     return [
       box('Quick styles', group('Quick styles', presetsRow), h('p', {}, 'Change the window, layout and working style. Your pinned tools stay in place.')),
       picker('look', 'Appearance', ['Use Windows', 'Light', 'Dark'], ['auto', 'light', 'dark']),
-      box('Color', group('Color', colors, 'custom-colors')),
-      box('Window style', group('Window style', choices.window.map((value, i) => option('window', value, ['Glow', 'Solid', 'Tinted', 'Split'][i]))),
+      named('accent', box('Color', group('Color', colors, 'custom-colors'))),
+      named('window', box(LABELS.window.name, group(LABELS.window.name, every('window')),
         h('p', {}, document.documentElement.dataset.contrast === 'high'
           ? 'High contrast keeps the window solid. Your choice takes effect when high contrast is off.'
           : 'Split colors the sidebar and keeps the page neutral. Solid turns off the window tint.'),
-        h('label', { class: 'style-switch window-palette' }, 'Window color', h('i'), palette),
-        toggle('singleColor', 'Use one color for sidebar and shortcut icons')),
-      picker('scene', 'Start backdrop', ['Horizon', 'Orbit', 'Minimal']),
+        named('windowColor', h('label', { class: 'style-switch window-palette' }, LABELS.windowColor.name, h('i'), palette)),
+        toggle('singleColor'))),
+      picker('scene'),
     ];
   }
   function start() {
@@ -188,12 +192,11 @@ export async function personalize({ ui, api, pages, tab }) {
       }));
     };
     drawPins();
-    return [picker('layout', 'Shortcut layout', ['Cards', 'Rows', 'Compact']),
-      toggle('iconsOnly', 'Use a narrow sidebar even in wide windows'),
+    return [picker('layout'),
+      toggle('iconsOnly'),
       box('Shortcuts', h('p', {}, 'Keep 1 to 12 favorites here. All tools stay available in Browse all.'),
         h('div', { class: 'pin-add' }, selector, add, count), list),
-      box('Below the welcome', toggle('recap', 'Today and recent work'), toggle('todayFirst', 'Place today above shortcuts'),
-        toggle('ideas', 'Suggestions and setup tips'), toggle('week', 'Weekly summary'))];
+      box('Below the welcome', toggle('recap'), toggle('todayFirst'), toggle('ideas'), toggle('week'))];
   }
   function working() {
     const help = h('p');
@@ -206,27 +209,27 @@ export async function personalize({ ui, api, pages, tab }) {
       }[draft.frame];
     });
     const pointers = choices.pointer.map((value, i) => {
-      const b = option('pointer', value, ['Prism', 'Target', 'Arrow', 'Pen'][i]);
+      const b = option('pointer', value, LABELS.pointer.values[i]);
       const tip = h('i', { id: 'tip-' + value });
       drawPointer(tip, { pointer: value, scale: 'normal', halo: false });
       b.prepend(h('span', {}, tip));
       return b;
     });
     const inks = choices.marker.map((value, i) => {
-      const b = option('marker', value, ['Gold', 'Sky', 'Mint', 'Rose'][i]);
+      const b = option('marker', value, LABELS.marker.values[i]);
       b.prepend(h('i', { 'data-marker': value }));
       return b;
     });
     return [
-      box('Screen frame', group('Screen frame', choices.frame.map((value, i) => option('frame', value, ['Aurora', 'Progress', 'Quiet', 'Classic'][i]))),
-        help, toggle('edges', 'Light the screen edges while working'), toggle('activity', 'Show the current action and step at the edge')),
-      box('Reading light', group('Reading light', inks, 'custom-inks'),
-        h('p', {}, 'Try “Highlight the word gravity on this page”, then “Help more” or “Next match”.')),
-      box('Bob’s pointer', group('Bob’s pointer', pointers, 'custom-pointers')),
-      picker('scale', 'Pointer size', ['Regular', 'Small', 'Large']),
-      box('On the desktop', toggle('halo', 'Glow around the pointer'), toggle('rings', 'Mark each click')),
-      picker('work', 'Activity on the toolbar', ['Pulse', 'Steady', 'Classic']),
-      toggle('follow', 'Keep the plan open while Bob works'),
+      named('frame', box(LABELS.frame.name, group(LABELS.frame.name, every('frame')),
+        help, toggle('edges'), toggle('activity'))),
+      named('marker', box(LABELS.marker.name, group(LABELS.marker.name, inks, 'custom-inks'),
+        h('p', {}, 'Try “Highlight the word gravity on this page”, then “Help more” or “Next match”.'))),
+      named('pointer', box(LABELS.pointer.name, group(LABELS.pointer.name, pointers, 'custom-pointers'))),
+      picker('scale'),
+      box('On the desktop', toggle('halo'), toggle('rings')),
+      picker('work'),
+      toggle('follow'),
       h('p', {}, 'These settings only affect Bob. Reduced motion in Windows or Accessibility takes priority.'),
     ];
   }
@@ -291,5 +294,10 @@ export async function personalize({ ui, api, pages, tab }) {
   document.body.append(dialog);
   dialog.showModal();
   show(tab);
-  nav.querySelector('[aria-pressed=true]').focus();
+  const lit = at && fields.querySelector('[data-set="' + at + '"]');
+  if (!lit) return nav.querySelector('[aria-pressed=true]').focus();
+  lit.scrollIntoView({ block: 'center' });
+  lit.classList.add('found');
+  setTimeout(() => lit.classList.remove('found'), 1800);
+  lit.querySelector('[aria-pressed=true], input, select, button')?.focus({ preventScroll: true });
 }

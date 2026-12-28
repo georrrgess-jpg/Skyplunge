@@ -44,7 +44,30 @@ export const choices = {
   pointer: ['prism', 'scope', 'classic', 'pen'],
   scale: ['normal', 'small', 'large'],
 };
-const switches = { singleColor: false, iconsOnly: false, todayFirst: false, recap: true, ideas: true, week: true, halo: true, rings: true, edges: true, activity: true, follow: false };
+/** What each of them is called: on Personalize, and by Bob himself. `values` stand in the order of `choices`. */
+export const LABELS = {
+  window: { tab: 'Look', name: 'Window style', values: ['Glow', 'Solid', 'Tinted', 'Split'] },
+  windowColor: { tab: 'Look', name: 'Window color', values: ['Match Bob', ...THEMES.map((t) => t.name)] },
+  singleColor: { tab: 'Look', name: 'Use one color for sidebar and shortcut icons' },
+  scene: { tab: 'Look', name: 'Start backdrop', values: ['Horizon', 'Orbit', 'Minimal'] },
+  layout: { tab: 'Start', name: 'Shortcut layout', values: ['Cards', 'Rows', 'Compact'] },
+  iconsOnly: { tab: 'Start', name: 'Use a narrow sidebar even in wide windows' },
+  recap: { tab: 'Start', name: 'Today and recent work' },
+  todayFirst: { tab: 'Start', name: 'Place today above shortcuts' },
+  ideas: { tab: 'Start', name: 'Suggestions and setup tips' },
+  week: { tab: 'Start', name: 'Weekly summary' },
+  frame: { tab: 'Working', name: 'Screen frame', values: ['Aurora', 'Progress', 'Quiet', 'Classic'] },
+  edges: { tab: 'Working', name: 'Light the screen edges while working' },
+  activity: { tab: 'Working', name: 'Show the current action and step at the edge' },
+  marker: { tab: 'Working', name: 'Reading light', values: ['Gold', 'Sky', 'Mint', 'Rose'] },
+  pointer: { tab: 'Working', name: 'Bob’s pointer', values: ['Prism', 'Target', 'Arrow', 'Pen'] },
+  scale: { tab: 'Working', name: 'Pointer size', values: ['Regular', 'Small', 'Large'] },
+  halo: { tab: 'Working', name: 'Glow around the pointer' },
+  rings: { tab: 'Working', name: 'Mark each click' },
+  work: { tab: 'Working', name: 'Activity on the toolbar', values: ['Pulse', 'Steady', 'Classic'] },
+  follow: { tab: 'Working', name: 'Keep the plan open while Bob works' },
+};
+export const switches = { singleColor: false, iconsOnly: false, todayFirst: false, recap: true, ideas: true, week: true, halo: true, rings: true, edges: true, activity: true, follow: false };
 export function styleOf(raw) {
   const style = {};
   for (const [key, values] of Object.entries(choices)) style[key] = values.includes(raw?.[key]) ? raw[key] : values[0];
