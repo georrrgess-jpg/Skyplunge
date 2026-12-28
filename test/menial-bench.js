@@ -1,5 +1,5 @@
 'use strict';
-// How much of the menial work Bob does by himself: everyday requests, in the words of corpus/menial.txt, each said to a new
+// How much of the menial work Bob does by himself: everyday requests, in the words of corpus/menial.json, each said to a new
 // Bob with all his parts on a pretend PC with a few files. Who takes it, whether a model is asked, and what he says to it.
 // Nothing is sent: a request to the model is only counted.
 //
@@ -16,6 +16,11 @@ const FILES = {
   'Downloads/Invoice 114.pdf': 1, 'Downloads/Boarding pass.pdf': 0.1, 'Downloads/Setup Zoom.exe': 30, 'Downloads/photos from Ana.zip': 6, 'Downloads/clip.mp4': 7,
   'Pictures/Screenshots/Screenshot 1.png': 0.2, 'Pictures/Screenshots/Screenshot 2.png': 4, 'Pictures/Summer 2026/IMG 0001.jpg': 160, 'Pictures/Summer 2026/IMG 0002.jpg': 161, 'Pictures/Summer 2026/IMG 0003.jpg': 162, 'Pictures/beach.heic': 160,
 };
+/** A list as in corpus/menial.json, or a plain text with one on each line. */
+function sentences(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  return file.endsWith('.json') ? JSON.parse(text).said : text.split('\n').filter((l) => l && !l.startsWith('#'));
+}
 /** The home folder as it was, before each sentence. */
 function furnish() {
   for (const d of ['Desktop', 'Documents', 'Downloads', 'Pictures']) fs.rmSync(path.join(HOME, d), { recursive: true, force: true }), fs.mkdirSync(path.join(HOME, d), { recursive: true });
@@ -139,7 +144,7 @@ if (require.main === module) {
   const { test } = require('node:test');
   const args = process.argv.slice(2), flag = (n) => (args.includes(n) ? args.splice(args.indexOf(n), 2)[1] : '');
   const json = flag('--json'), [part, of] = (flag('--in') || '1/1').split('/').map(Number), all = args.includes('--all');
-  const lines = fs.readFileSync(args.find((a) => !a.startsWith('--')), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).filter((_, i) => i % of === part - 1);
+  const lines = sentences(args.find((a) => !a.startsWith('--'))).filter((_, i) => i % of === part - 1);
   test('bench', { timeout: 3e6 }, async (t) => {
     const out = [];
     for (const l of lines) {

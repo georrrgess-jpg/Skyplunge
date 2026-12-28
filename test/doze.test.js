@@ -13,7 +13,8 @@ const STORY = ['And then she told me that it was over between them.', 'They had 
 
 test('no request in any of the collections is taken for talk in the room', () => {
   const dir = path.join(__dirname, 'corpus'), all = new Set();
-  const walk = (x) => (typeof x === 'string' ? all.add(x) : x && typeof x === 'object' && Object.values(x).forEach(walk));
+  const walk = (x) => (typeof x === 'string' ? all.add(x.replace(/^(?:\[[^\]]*\] ?)+/, '')) : // what is in front is not said
+     x && typeof x === 'object' && Object.values(x).forEach(walk));
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) walk(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
   assert.ok(all.size > 3000);
   assert.deepEqual([...all].filter(chatter), []);
