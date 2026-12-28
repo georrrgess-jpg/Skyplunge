@@ -93,7 +93,7 @@ module.exports = (ctx,{ save_ms = 900 } = {}) => {
     if (got.rows < 3) got = await o.ask('excel','read',{ at:'' });
     if (got.empty) throw Error('There is nothing in the part that is selected in Excel.');
     if (got.rows > 5001 || got.columns > 26) throw Error('That is too large for me. Select up to 5,000 rows and 26 columns.');
-    const name = got.sheet, [from,to = from] = got.at.split(':'), first = Number(from.replace(/\D/g,'')), last = first + got.rows - 1, left = list.column(from), right = list.letters(left + got.columns - 1), lines = new Map();
+    const name = got.sheet, [from] = got.at.split(':'), first = Number(from.replace(/\D/g,'')), last = first + got.rows - 1, left = list.column(from), right = list.letters(left + got.columns - 1), lines = new Map();
     const take = (text) => {
       for (const line of text.split('\n').slice(1)) {
         const [n,...cells] = line.split('\t');

@@ -17,7 +17,7 @@ const WHY = {
 };
 
 export async function mount(el,opts) {
-  const { h,ask,say,row,main,action,tick,leave,run,on,confirm,alive } = await panel(el,opts,'paper');
+  const { h,ask,say,main,action,tick,leave,run,on,confirm,alive } = await panel(el,opts,'paper');
   const { ui } = opts, { head } = ui;
   // The way out of the page asks once whether to keep what was changed in these boxes.
   const field = (...args) => { const f = ui.field(...args); f.classList.add('daily-field'); return f; };

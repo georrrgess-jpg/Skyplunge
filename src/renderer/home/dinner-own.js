@@ -9,7 +9,7 @@ export const people = (n) => (n === 1 ? '1 person' : `${n} people`);
 /** @param t what the page lends: { ui, ask, h, run, say, field, busy(fn), show(state), state(), cook(id, button) }
  *  @returns { el, propose(found) } */
 export function shelf(t) {
-  const { ui, ask, h, say } = t, el = h('div', { class: 'dinner-shelf' });
+  const { ui, ask, h } = t, el = h('div', { class: 'dinner-shelf' });
   const lines = (text) => text.split('\n').map((x) => x.trim()).filter(Boolean);
 
   /** What was read, or what is to be typed. Only "Keep recipe" keeps it. */
