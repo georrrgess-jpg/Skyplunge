@@ -6,7 +6,7 @@
 // and all of it is drawn by one loop that ends as soon as everything stands still. Nothing at all runs without threads.
 import { calm, ease, lasts, onEase } from './ease.js';
 import { say } from './live.js';
-import { SIZE, Spring, going, hueOf, isOver, layStrip, lineOf, mainOf, needsYou, priceOf, readMs, took, wordsOf } from './deck-logic.js';
+import { SIZE, Spring, hueOf, isOver, layStrip, lineOf, mainOf, needsYou, priceOf, readMs, took, wordsOf } from './deck-logic.js';
 import { el, inkOf, key, little, put, sign } from './deck-kit.js';
 
 const COUNTER_MS = 60e3; // so long the counter stays under a bar that rests
@@ -100,7 +100,8 @@ export function strip(host) {
     if (card) one.el.classList.remove('slim');
     one.el.dataset.state = t.state;
     put(one.title, t.title);
-    const about = !card || ask ? lineOf(t) : [t.state === 'failed' ? 'Didn’t work' : t.state === 'stopped' ? 'Stopped' : '', priceOf(t), t.sources?.length ? `${t.sources.length} page${t.sources.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `${t.kind === 'job' ? 'Done' : 'Answered'} in ${took(t)}`;
+    const asked = ask && asks[t.id]?.question; // without a question he waits for something they do themselves, such as signing in
+    const about = ask ? (asked ? 'Needs your yes' : 'Needs you') : !card ? lineOf(t) : [t.state === 'failed' ? 'Didn’t work' : t.state === 'stopped' ? 'Stopped' : '', priceOf(t), t.sources?.length ? `${t.sources.length} page${t.sources.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `${t.kind === 'job' ? 'Done' : 'Answered'} in ${took(t)}`;
     put(one.note, about);
     one.el.classList.toggle('free', card && !!t.free);
     one.head.setAttribute('aria-label', card ? `${t.title}. ${about}` : `${t.title}. ${lineOf(t)}. ${needsYou(t) ? 'Answer it' : 'Show everything he is doing'}`);
@@ -114,16 +115,18 @@ export function strip(host) {
     for (const part of [one.text, one.foot]) part.hidden = !card;
     one.from.hidden = !card || !one.whole || !t.sources?.length;
     if (!card) return one.bob.show(t);
-    const words = ask ? asks[t.id]?.question || wordsOf(t) || t.note : wordsOf(t);
+    const words = ask ? asked || t.text || t.note || 'I need you for this one.' : wordsOf(t);
     put(one.text, words);
     one.text.classList.toggle('short', words.length <= 56);
     one.text.classList.toggle('whole', one.whole);
-    const of = JSON.stringify([ask, t.actions, one.pinned, one.whole, t.sources?.length, one.copied, one.cut]);
+    const of = JSON.stringify([ask, !!asked, t.actions, one.pinned, one.whole, t.sources?.length, one.copied, one.cut]);
     if (one.of !== of) {
       one.of = of;
       const has = (a) => t.actions?.includes(a), keep = root.contains(document.activeElement) && one.foot.contains(document.activeElement) && document.activeElement.dataset.what;
       const named = (node, what) => (node.dataset.what = what, node);
-      one.foot.replaceChildren(...(ask ? [
+      one.foot.replaceChildren(...(ask && !asked ? [
+        has('open') && named(key('open', 'Show me', () => act(one, 'open')), 'open'), named(key('next', 'Carry on', () => answer(one, true), { kind: 'main' }), 'yes'),
+      ].filter(Boolean) : ask ? [
         named(key('', 'No', () => answer(one, false)), 'no'), named(key('check', 'Yes', () => answer(one, true), { kind: 'main' }), 'yes'),
       ] : [
         has('retry') && named(key('rewind', 'Try again', () => act(one, 'retry'), { kind: 'main' }), 'retry'),
@@ -157,7 +160,7 @@ export function strip(host) {
     if (main) led.add(main.id);
     const now = Date.now(), there = new Set(list.map((t) => t.id));
     for (const t of [...list].reverse()) {
-      let one = all.get(t.id);
+      let one = all.get(t.id), came = false;
       const mine = t === main || t.state === 'waiting'; // the bar shows the large one, and what only waits is seen in the full view
       if (!one) {
         if (mine) continue;
@@ -166,6 +169,7 @@ export function strip(host) {
           continue;
         }
         one = make(t);
+        came = true;
         // He leaves the bar where Bob himself sits.
         const k = K(), x = innerWidth / 2 - seat.w / 2 + 30;
         one.x.jump(x - 15), one.y.jump(-SIZE.drop * k - 40), one.lag.jump(x);
@@ -183,7 +187,7 @@ export function strip(host) {
       if (one.as === 'bead') {
         if (isOver(t) && !one.doneAt) (one.doneAt = performance.now()), one.pulses.push({ u: 1, way: -1 });
         else if (news && one.pulses.length < 2) one.pulses.push({ u: 1, way: -1 });
-        if (needsYou(t) && !needsYou(was) && !calmly) become(one, 'card');
+        if (needsYou(t) && (came || !needsYou(was)) && !calmly) become(one, 'card');
       } else if (one.as === 'card' && !isOver(t) && !needsYou(t)) become(one, 'bead');
       fill(one);
       if (one.as === 'card') size(one);
@@ -202,7 +206,7 @@ export function strip(host) {
     fill(one);
     size(one);
     const { t } = one;
-    say(`${t.title}. ${needsYou(t) ? asks[t.id]?.question || wordsOf(t) : wordsOf(t)}`, needsYou(t), needsYou(t) ? 'question' : 'answer');
+    say(`${t.title}. ${one.text.textContent}`, needsYou(t), needsYou(t) ? 'question' : 'answer');
     if (!needsYou(t) && host.words?.() && host.words() === wordsOf(t)) host.hide?.(); // once is enough
   }
 

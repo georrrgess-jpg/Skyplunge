@@ -89,6 +89,18 @@ test('an answer becomes a card with its keys, folds away once it was read, and c
   await p.waitFor(() => document.querySelector('.dk[data-as="card"] .dk-text')?.textContent.includes('4:12'));
 });
 
+test('a job that waits for something they do themselves says what, and is told to carry on', async (t) => {
+  const p = await open(t, 'island');
+  await p.evaluate(() => {
+    tell('state', { state: 'acting', detail: 'Fill in the sheet' });
+    tell('threads', { list: [{ id: 'side-2', kind: 'job', title: 'Book the small meeting room', state: 'asking', text: '', note: 'Please sign in to the booking page.', progress: null, started: Date.now() - 4000, ended: 0, cost: 0, sources: [], actions: ['open', 'stop'] }] });
+  });
+  await wait(p, 200);
+  assert.deepEqual(await p.evaluate(() => [document.querySelector('.dk[data-as="card"] .dk-text').textContent, all('.dk-foot button').map((b) => b.textContent.trim())]), ['Please sign in to the booking page.', ['Show me', 'Carry on']]);
+  await p.evaluate(() => all('.dk-foot button').at(-1).click());
+  assert.deepEqual(await p.evaluate(() => last('deck:answer')), { id: 'side-2', yes: true });
+});
+
 test('nothing jumps when a new one comes: what is there starts from where it stands', async (t) => {
   const p = await open(t, 'island', { motion: 'auto' });
   await p.evaluate(() => at(19));

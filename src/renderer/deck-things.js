@@ -61,7 +61,7 @@ export function thing(t, on, { hero = false, bob: own = true, size = 42 } = {}) 
   }
 
   function keys() {
-    const { job: j, state, actions = [] } = now, can = j?.can || {}, over = isOver(now), ask = needsYou(now) && now.ask;
+    const { job: j, actions = [] } = now, can = j?.can || {}, over = isOver(now), ask = needsYou(now) && now.ask;
     const put_ = [];
     const add = (what, ...a) => { const k = key(...a); k.dataset.what = what; put_.push(k); };
     if (ask) {

@@ -63,8 +63,10 @@ test('a yes on a card goes to the job that asked, or to the question on the bar'
   b.heard['deck:answer']({ id: 'job-1', yes: 'yes' });
   assert.deepEqual(b.done.at(-1), ['approval', false, 'they said no', 9], 'only a real yes is one');
   const n = b.done.length;
-  b.heard['deck:answer']({ id: 'side-9', yes: true });
+  b.heard['deck:answer']({ id: 'side-9', yes: false });
   assert.equal(b.done.length, n, 'nobody asked');
+  b.heard['deck:answer']({ id: 'side-9', yes: true });
+  assert.deepEqual(b.done.at(-1), ['on', 'side-9'], 'it waited for something they did themselves, and carries on');
 });
 
 test('“show me everything you’re doing” opens the full view on the screen of the bar, and closes it again', async (t) => {

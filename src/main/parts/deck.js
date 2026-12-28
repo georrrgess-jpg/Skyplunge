@@ -81,6 +81,7 @@ module.exports = (ctx) => {
     const q = asks()[id], up = crew()?.view?.().ask;
     if (q) crew().asking.answer(q.id, yes);
     else if (up?.job === id) agent.answer(yes, yes ? '' : 'they said no', up.id);
+    else if (yes) crew()?.handlers?.on?.(id); // he waited for something that they did themselves
     tellAll();
   }
 
