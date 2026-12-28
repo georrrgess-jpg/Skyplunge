@@ -32,6 +32,7 @@
 .sr-count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-2) var(--gap-4); margin-top: var(--gap-4); padding: var(--gap-3) 0; border-top: 1px solid var(--line); }
 .sr-used { flex: 1 1 260px; margin: 0; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
 #ringKey { white-space: nowrap; }
+#s-ring .line[hidden] { display: none; }
 @media (max-width: 760px) {
   .sr-all { grid-template-columns: minmax(0, 1fr); }
   .sr-kinds { grid-template-columns: repeat(auto-fill, minmax(calc(118px * var(--sign)), 1fr)); }

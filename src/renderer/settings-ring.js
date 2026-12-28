@@ -14,7 +14,7 @@ const SIGNS = { text: 'text', picture: 'camera', file: 'page', link: 'link', dat
 
 /** @param section where it goes  @param how { set(patch), get(): the settings, ask(name, data): the main process } @returns { show } */
 export function atMouse(section, { get, set, ask }) {
-  let s = null, kind = 'text', picked = null, waits = false;
+  let s = null, side = null, kind = 'text', picked = null, waits = false;
   const live = h('p', { class: 'only-read', role: 'status' });
   const say = (text) => (live.textContent = text);
 
@@ -189,9 +189,12 @@ export function atMouse(section, { get, set, ask }) {
     menu.checked = get().askMenu !== false;
     menuSaid(s.menu?.says || 'For files and folders, with up to four things that fit them.');
     drawKey();
-    buttonHelp.textContent = s.buttonTrouble || (!s.canButton ? 'I can only take it in Windows.' : s.button ? 'While it’s chosen it no longer goes back or forward in your programs. Games keep it.' : 'Most mice have two at the thumb. The one you choose does only this then.');
-    sides.replaceChildren(seg('Side button', [['', 'None'], ['back', 'Back'], ['forward', 'Forward']], s.button, async (v) => { try { take(await ask('setButton', { button: v })); } catch (e) { toast(plain(e)); } }));
-    if (!s.canButton) for (const b of sides.querySelectorAll('button')) b.disabled = true;
+    buttonHelp.textContent = s.buttonTrouble || (s.button ? 'While it’s chosen it no longer goes back or forward in your programs. Games keep it.' : 'Most mice have two at the thumb. The one you choose does only this then.');
+    sides.closest('.line').hidden = !s.canButton;
+    if (side !== s.button) { // only when it is another one, or whoever goes through them with the arrow keys would lose their place
+      side = s.button;
+      sides.replaceChildren(seg('Side button', [['', 'None'], ['back', 'Back'], ['forward', 'Forward']], side, async (v) => { side = v; try { take(await ask('setButton', { button: v })); } catch (e) { toast(plain(e)); } }));
+    }
     draw();
   }
   let asked = '';
