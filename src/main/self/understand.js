@@ -242,7 +242,10 @@ const EXPLAIN = re("what does (.+?) (?:do|mean|change|stand for)(?: exactly)?|wh
 const MONITOR = re("(?:make|let|have|keep|leave) (yourself|bob|your(?: tool)?bar|your bar|the bar) (?:stay |sit |live |stand |be |go |appear )?(?:on|at|in) (?:the |my |your )?(.+?) (?:monitor|screen|display)(?: (?:from now on|always))?|(?:stay|live) (?:on|at) (?:the |my |your )?(.+?) (?:monitor|screen|display)(?: (?:from now on|always))?|(?:move|go|jump|switch|hop|come|slide|shift|put|bring|send|show)(?: (yourself|bob|your(?: tool)?bar|your bar|the bar))?(?: over| back)? (?:to|on|onto|in) (?:the |my |your )?(.+?) (?:monitor|screen|display)(?: (?:instead|over there|please))?|(?:come|move|go|bring yourself) (?:over )?(?:here|over here|to (?:me|where i am|this (?:monitor|screen|display)))");
 const PIN = re("(?:pin|add|put) (?:a shortcut (?:to|for) )?(.+?) (?:to|on|onto) (?:your|bob's) (?:start|home|first)(?: page| screen)?|(?:pin|add) (.+?) (?:to|in) your (?:shortcuts|favou?rites|pins)|(?:unpin|remove|take|delete) (.+?) (?:from|off) (?:your|bob's) (?:start|home|first|shortcuts|favou?rites|pins)(?: page| screen)?");
 
-const MORE = re(`(?:no,? |ok(?:ay)?,? |and )?(?:(?:${DEG}|make it|go|and|now|that's|it's|still|too|not|enough|again|please) )*(more|further|again|less|bigger|larger|smaller|louder|quieter|softer|faster|quicker|slower|higher|lower|longer|shorter|too much|too little|too (?:big|large|small|loud|quiet|soft|fast|slow|high|low|long|short)|not enough|that's too much|the other way)(?: (?:please|again|still|than that|for me))*`);
+const MORE = re(`(?:no,? |ok(?:ay)?,? |and )?(?:(?:${DEG}|make it|go|and|now|that's|it's|that is|it is|this is|still|too|not|enough|again|please) )*(more|further|again|less|bigger|larger|smaller|louder|quieter|softer|faster|quicker|slower|higher|lower|longer|shorter|too much|too little|too (?:big|large|small|loud|quiet|soft|fast|slow|high|low|long|short)|not enough|that's too much|the other way)(?: (?:please|again|still|now|than that|for me))*`);
+const SIZE = /^(?:too )?(?:big|bigger|large|larger|small|smaller|loud|louder|quiet|quieter|soft|softer|fast|faster|quicker|slow|slower|long|longer|short|shorter)$/;
+/** Whether this word goes with that setting: “too loud” with his voice, and not with his text. */
+const sized = (e, word) => SIZE.test(word || '') && [e.up, e.down].some((w) => w && re(w).test(word.replace(/^too /, '')));
 const LESS_WORDS = /^(?:less|smaller|quieter|softer|slower|lower|shorter|too much|that's too much|too (?:big|large|loud|fast|high|long)|the other way)$/;
 
 const BACK = re('(?:go|step|take me|move|switch)? ?back(?: (?:a page|one page|to the (?:last|previous) (?:page|one)|one|again))?|(?:the )?(?:previous|last) page|(?:back )?to where (?:i|we) (?:was|were)');
@@ -254,13 +257,13 @@ function several(s) {
   const bits = s.split(/\s*(?:,|;|\.(?=\s))\s*(?:and |then |also |plus )*|\s+(?:and(?: also| then)?|then|plus|also|as well as)\s+/).map(clean).filter(Boolean);
   if (bits.length < 2 || bits.length > 8) return null;
   const out = [];
-  let verb = '';
+  let verb = '', about = ''; // “your voice is too fast and too quiet”: of whom it is said, for the second half
   for (let i = 0; i < bits.length;) {
     let got = null, used = 0;
     for (let n = Math.min(3, bits.length - i); n >= 1 && !got; n--) {
       const part = bits.slice(i, i + n).join(' and ');
       if (n > 1 && !wish(part, { loose: true })) continue;
-      got = wish(part, { loose: true }) || (verb && wish(`${verb} ${part}`, { loose: true }));
+      got = wish(part, { loose: true }) || (verb && wish(`${verb} ${part}`, { loose: true })) || (about && /^(?:still )?(?:a (?:bit|little) |much |way |far )?too /.test(part) && wish(`${about} ${part}`, { loose: true }));
       used = n;
     }
     if (!got) {
@@ -278,6 +281,7 @@ function several(s) {
     }
     if (!got) return null;
     out.push(got);
+    about = /^(?:your .+?|you) (?:is|are|talk|speak)(?= )|^you're(?= )/.exec(bits[i])?.[0] || about;
     verb = /^(?:(?:turn|switch) (?:on|off)|make|set|use|turn|switch|stop|hide|show|enable|disable|no|have|give me|i want|don't use)\b/.exec(bits[i])?.[0] || verb;
     i += used;
   }
@@ -291,6 +295,8 @@ function several(s) {
 /** What is said in a roundabout way, in the words that are looked for above: “be a bit bigger”, “I can’t read your text”. */
 const HOW_MUCH = `(?:(?:${DEG}) )*`;
 const OTHERWISE = [
+  [/\ball (?:of )?(?=your\b)/, ''],
+  [/ (?:when|while)(?:ever)? you(?:'re| are)? work(?:ing)?$/, ''],
   [/^(?:and|now|then|also|so|but|oh|well|actually|maybe) (?=\S)/, ''],
   [/^(.+?),? when(?:ever)? you(?:'re| are)? (?:talk|speak)(?:ing)?$/, 'talk $1'],
   [re(`(?:be|become|get|grow) (${HOW_MUCH}(?:bigger|larger|smaller|tinier|darker|lighter|brighter))`), 'make yourself $1'],
@@ -320,7 +326,7 @@ const GOES = /^(?:open|show|go to|take me to|bring up)\b/;
 /** “I want you in purple”: the start is more than politeness here, which `flat` would take off. */
 const WANTED = /^\W*(?:(?:bob|hey|no|please|now)\W+)*(?:i(?:['’]?d| would)? (?:want|like|love|prefer|need)|i(?:['’]?d| would) rather have|let(?:['’]s| me) (?:have|see)) you (?:(?:to (?:be|go|look)|all|dressed) )*in (?:an? )?/i;
 /**
- * @param how { here: his window is in front, last: { e } the setting that was changed just now and `ago` how long since, inked: he has just written on the screen, previewing: a look is being shown, talking: the sentence before was about him }
+ * @param how { here: his window is in front, last: { e } the setting that was changed just now and `ago` how long since, lately: those changed together, where there is no last one, inked: he has just written on the screen, previewing: a look is being shown, talking: the sentence before was about him }
  * @returns what is meant, or null when it is not about him, or not clear enough
  */
 function understand(text, how = {}) {
@@ -335,7 +341,10 @@ function understand(text, how = {}) {
 }
 
 /** One way of saying it. For `how` and what comes back see understand(). */
-function meaning(s, { here = false, last = null, ago = Infinity, inked = false, previewing = false, talking = false } = {}) {
+function meaning(s, { here = false, last = null, lately = [], ago = Infinity, inked = false, previewing = false, talking = false } = {}) {
+  // After several at once, “that’s too big” is about the one that can be too big.
+  if (!last && ago < 120e3) last = lately.length ? { e: lately.find((e) => sized(e, MORE.exec(s)?.[1])) } : null;
+  if (!last?.e) last = null;
   const fresh = last && ago < 120e3;
   if (LIST.test(s)) return { do: 'list' };
   if (MINE.test(s)) return { do: 'mine' };
@@ -353,7 +362,7 @@ function meaning(s, { here = false, last = null, ago = Infinity, inked = false, 
   if (more) {
     const d = (s.match(degrees) || []).join(' '), steps = last.e.kind === 'number' || last.e.order;
     // “Faster” goes on with his voice, not with how often he asks.
-    const fits = !/^(?:too )?(?:big|bigger|large|larger|small|smaller|loud|louder|quiet|quieter|soft|softer|fast|faster|quicker|slow|slower|long|longer|short|shorter)$/.test(more[1]) || [last.e.up, last.e.down].some((w) => w && re(w).test(more[1].replace(/^too /, '')));
+    const fits = !SIZE.test(more[1]) || sized(last.e, more[1]);
     if (steps && fits) {
       const less = LESS_WORDS.test(more[1]), over = /^(?:too much|that's too much|the other way)$/.test(more[1]);
       const plainly = /^(?:more|further|again|less|too much|too little|not enough|that's too much|the other way)$/.test(more[1]);

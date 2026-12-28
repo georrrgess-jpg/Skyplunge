@@ -144,6 +144,18 @@ test('what is about the PC, a document or somebody else is not about him', () =>
   }
 });
 
+test('what is asked and wished for in the words of everyday', () => {
+  are([['turn on captions for both of us', 'set captions=both'], ['turn off all your animations', 'set motion=less'], ['talk to me with the windows voice', 'set voice=windows'], ['don’t talk, just write', 'set voice=off'], ['talk to me again', 'set voice=natural'],
+    ['give me more time to finish my sentences', 'set patience+'], ['stop interrupting me', 'set patience+'], ['don’t light up the screen edges when you work', 'set edges=false'], ['show temperatures in Fahrenheit', 'set units=f'],
+    ['type slower when you type live', 'set liveSpeed-'], ['make no mistakes when you type live', 'set liveSlips=none'], ['you talk too fast and too loud', 'set voiceSpeed- voiceVolume-'], ['your voice is a bit too fast and too quiet', 'set voiceSpeed- voiceVolume+'],
+    ['are you always listening?', 'ask doze'], ['which browser do you use for links?', 'ask browser'],
+    ['what is the temperature?', null], ['set the temperature to 20 degrees', null], ['are you listening?', null], ['talk to me about the weather again', null]]);
+});
+test('after two at once “that is too big” is about the one that can be too big', () => {
+  const lately = [by.get('textSize'), by.get('voiceSpeed')];
+  are([['that is too big now', 'set textSize-'], ['too slow', 'set voiceSpeed+'], ['too loud', null], ['a bit more', null]], { lately, ago: 5000 });
+});
+
 test('said in a roundabout way it is the same wish', () => {
   are([['can you be a bit bigger please', 'set textSize+ bit'], ['I want you in purple', 'set accent=#B79CFF'], ['now a bit slower when you talk', 'set voiceSpeed- bit'], ['I can’t read your text', 'set textSize+'],
     ['you’re too bright', 'set look=dark'], ['you are much too big', 'set textSize-'], ['go to spending', 'open coach'], ['where do I put in my key?', 'where secret'],

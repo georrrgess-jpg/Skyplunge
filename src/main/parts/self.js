@@ -31,6 +31,7 @@ module.exports = (ctx) => {
   let mine = -1; // the last request that was about him, in a row with the one that changed something: “undo” is about that
   let topic = -1; // the last request that was about him at all: “a bit slower”, after “how fast do you speak?”
   let last = null; // { e, by, at }: that setting, and which way it went
+  let several = null; // { all: [e], at }: those that were changed together
   let choice = null; // { e, at }: he has asked which one
   let offer = null; // { name, at }: a look that they may have meant
   let gone = null; // { change, at }: what was taken back just now, for “no, the other was better”
@@ -52,6 +53,7 @@ module.exports = (ctx) => {
     const said = changer.told(got), change = changer.note(got.did, { text: text || talk.said?.text || '', said });
     changedNow();
     if (got.did.length === 1) last = { e: got.did[0].e, by: way, at: Date.now() };
+    else if (got.did.length) (last = null), (several = { all: got.did.map((x) => x.e), at: Date.now() });
     else if (got.same.length === 1) last = { e: got.same[0].e, by: way, at: Date.now() };
     if (!change) return { answer: said };
     if (!again) gone = null;
@@ -319,8 +321,8 @@ module.exports = (ctx) => {
   const front = () => { const w = home.window?.(); return !!w?.isVisible?.() && !!w.isFocused?.(); };
   let memo = null; // the same sentence is looked at several times until somebody takes it
   function meant(text) {
-    const here = front(), fresh = since(topic) ? last : null, ago = last ? Date.now() - last.at : Infinity, key = [text, here, fresh?.e.key, fresh?.by, ago < 120e3, !!trying, since(topic)].join('\n');
-    if (memo?.key !== key) memo = { key, is: understand(text, { here, last: fresh, ago, inked: Date.now() - inked < JUST_MS, previewing: !!trying && since(topic), talking: since(topic) }) };
+    const here = front(), near = since(topic), fresh = near ? last : null, at = last?.at || several?.at || 0, ago = at ? Date.now() - at : Infinity, lately = near && !last && several ? several.all : [], key = [text, here, fresh?.e.key, fresh?.by, ago < 120e3, !!trying, near, lately.length].join('\n');
+    if (memo?.key !== key) memo = { key, is: understand(text, { here, last: fresh, lately, ago, inked: Date.now() - inked < JUST_MS, previewing: !!trying && since(topic), talking: since(topic) }) };
     return memo.is;
   }
   // Reading his own pages and building the patterns takes a moment: the first sentence of the day shall not wait for it.
