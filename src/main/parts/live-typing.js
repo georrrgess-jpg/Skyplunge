@@ -5,6 +5,7 @@
 const path = require('path');
 const { Pen, minutes, sentenceStart } = require('../pen/pen');
 const { wish, panelWish, leftWish } = require('../pen/steer');
+const { amid } = require('../talk/amid');
 const { STYLES, KINDS, LIMITS, styleOf, sound } = require('../pen/styles');
 const { Typist, NOT_HERE, told } = require('../pen/typist');
 const { PenPanel } = require('../pen/panel');
@@ -16,6 +17,7 @@ const { toRich } = require('../markup');
 const pack = require('../packs/live-typing');
 
 const SAID = { faster: 'Faster.', slower: 'Slower.', wait: 'I’ll wait. Say go on.', on: '', rest: '' };
+const BREAKS = { pause: 'wait', on: 'on', faster: 'faster', slower: 'slower' }; // what any job hears, as “wait a second” or “hurry up”
 const JUST_MS = 3 * 60e3; // so long after he stopped "go on" means that text
 const COPIES = new Set(['gdocs', 'lowriter']); // where what stands before the cursor can be read only by copying it
 const ASIDE = /^\W*(?:(?:okay|ok|please|now|bob|hey)[ ,]+)*(?:(?:get|go|move|stay)(?: (?:it|that|this))? )?out of (?:the|my) way(?: please| now)?\W*$/i;
@@ -252,25 +254,30 @@ module.exports = (ctx) => {
     if (w.how === 'ending') pen.steer('ending', w.value);
     return { answer: w.say || (w.how === 'back' ? (w.value > 1 ? `${w.value} sentences back.` : 'One sentence back.') : w.how === 'ending' ? 'I’ll end it like that.' : 'Okay.') };
   }
+  // The panel by its name, and while he types all about the typing: before his settings (“type faster” from now on),
+  // “Finish it” and the break of a job, which says that he waits and lets the keys go on.
   talk.use?.({
-    order: 13, // before anything else that "pause", "go on" or "faster" could mean
-    match(text, { running, wasAsked } = {}) {
+    order: 4.4,
+    match(text) {
       const about = panelWish(text, !!pen.now || panel.shown);
       if (about === 'open') return { care: 'now', run: async () => (await open(), { answer: '' }) };
       const it = panel.shown && /^\W*(?:(?:okay|ok|please|now|bob)[ ,]+)*(?:close|hide|dismiss) (?:it|that|this)(?: please| now| again)?\W*$/i.test(text) && ctx.parts?.placing?.handled?.() === 'typing';
       if ((about === 'close' && panel.shown) || it) return { care: 'now', run: async () => (panel.hide(), { answer: '' }) };
-      if (!pen.now) {
-        if (!pen.left || wasAsked) return null;
-        const left = leftWish(text, !running && Date.now() - stoppedAt < JUST_MS);
-        if (left === 'forget') return { care: 'soon', run: async () => (forget(), { answer: 'Okay, the rest is forgotten.' }) };
-        if (left !== 'on' || running) return null;
-        return { care: 'certain', run: async () => {
-          const done = await typist.start('', { rest: true });
-          return { answer: done.refused || done.answer };
-        } };
-      }
-      const w = wish(text);
+      const w = pen.now && (wish(text) || (BREAKS[amid(text)?.kind] && { how: BREAKS[amid(text).kind] }));
       return w ? { care: 'now', run: () => steer(w) } : null;
+    },
+  });
+  talk.use?.({
+    order: 13, // before anything else that "go on" could mean
+    match(text, { running, wasAsked } = {}) {
+      if (pen.now || !pen.left || wasAsked) return null;
+      const left = leftWish(text, !running && Date.now() - stoppedAt < JUST_MS);
+      if (left === 'forget') return { care: 'soon', run: async () => (forget(), { answer: 'Okay, the rest is forgotten.' }) };
+      if (left !== 'on' || running) return null;
+      return { care: 'certain', run: async () => {
+        const done = await typist.start('', { rest: true });
+        return { answer: done.refused || done.answer };
+      } };
     },
   });
   // Said to the panel while it is there: before the bar, which would go out of the way itself.

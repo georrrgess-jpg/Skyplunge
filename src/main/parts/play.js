@@ -146,7 +146,8 @@ module.exports = (ctx, { system = windows, clock } = {}) => {
       if (YES.test(text)) return request(() => invite({ moves, where: to }));
       if (NO.test(text)) return request(() => ((offer = null), caption('Okay, I’ll stay in my bar.')));
     }
-    const w = wish(text, { out: !!visit, near: !!visit?.near && !asking, sent: !!visit?.sent && !asking, napping: !!visit?.napping, refused: time - refused < REFUSED_MS });
+    const other = asking || !!ctx.parts['live-typing']?.pen?.now; // “faster” and “go on” are about what he types then
+    const w = wish(text, { out: !!visit, near: !!visit?.near && !other, sent: !!visit?.sent && !other, napping: !!visit?.napping, refused: time - refused < REFUSED_MS });
     if (!w) return null;
     // Sent to a monitor to stay there, his whole bar comes back with these words: see barOn in ../self/words.js.
     if (!visit && ctx.settings.get('barOn') && HERE.test(text)) return null;

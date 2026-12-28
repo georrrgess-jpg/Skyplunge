@@ -225,6 +225,7 @@ module.exports = (ctx) => {
     if (info.practice || info.wasAsked) return;
     const t = tidy(text).toLowerCase().replace(/[?!.]+$/,'');
     if (!/^(?:finish it|(?:can you |do you )?see what i(?:’|'| a)m doing|open finish it)$/.test(t)) return;
+    if (t === 'finish it' && ctx.parts['live-typing']?.pen?.now) return; // the text that he is typing for them
     return {care:'soon',run:() => {
       if (edge.active() && w && !w.done) {
         home.open();

@@ -68,7 +68,8 @@ function rig(o = {}) {
     broadcast: () => settingsHeard.forEach((fn) => fn(settings.view())), reach: { all: [], add: (one) => ctx.reach.all.push(one) }, home: { page: (name, handlers) => (pages[name] = handlers) },
     parts: { text: { inside: { writer: o.writer } }, placing: { everything: () => [], about: (key) => (desk.about = key) } },
   };
-  const part = install(ctx), [skill] = talk.skills;
+  const part = install(ctx), by = [...talk.skills].filter((s) => s.order > 2).sort((a, b) => a.order - b.order);
+  const skill = { match: (text, more) => by.reduce((found, s) => found || s.match(text, more), null) };
   /** Says something to him. @returns what he answers, or null when it is not for the typing */
   const said = async (text, more = {}) => {
     const found = skill.match(text, more);

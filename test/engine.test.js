@@ -117,6 +117,8 @@ test('anything that needs eyes or judgement goes to the model', () => {
   assert.equal(show(plan('Screenshot this and send it to Dana', env)), 'screenshot + model');
   for (const t of ['No, stop.', 'Wait, stop', 'Stop, stop.', 'Stop right now.', 'Stop doing that!', 'Stop please', 'Bob, never mind.', 'Okay stop', 'Cancel that']) assert.ok(isStop(t), t);
   for (const t of ['Stop the music', 'Cancel my subscription', 'Stop, open Chrome instead', 'No', 'Wait']) assert.ok(!isStop(t), t);
+  for (const t of ['stop typing', 'Stop writing!', 'don’t type any more']) assert.ok(isStop(t), t);
+  assert.ok(!isStop('stop typing so fast') && !isStop('don’t type that'));
   assert.ok(isStop('Stop!') && isStop('Bob, stop') && !isStop('stop the video') && !isStop('stop by the store page'));
 });
 
