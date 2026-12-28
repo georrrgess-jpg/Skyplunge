@@ -224,3 +224,42 @@ test('questions about the world are left to others', () => {
   for (const s of ['how long does it take to boil an egg', 'how long is the Nile', 'how long would it take to fly to Rome', 'how far is the moon', 'when is dinner ready', 'how long have you been running', 'how long should I sleep', 'what is the longest river', 'how long until Christmas', 'how much is that', 'stop', 'tell me when the download is done', 'call me a cab', 'remind me when it is done', 'how long is the meeting', 'which is the longest bridge', 'how long ago was that', 'when will the train be here', 'ask me before you send anything'])
     assert.equal(understand(s), null, s);
 });
+
+test('above their limit a job with his hands waits for a yes too, and a no leaves it', async (t) => {
+  const b = await timed(t, { kept: { hands: [400, 420, 390, 410] } }), { jobs } = b.talk;
+  b.values.askOverMinutes = 5;
+  let went = 0;
+  assert.equal(jobs.asksFirst('Put the names into the form', () => went++), true);
+  await until(() => b.agent.approval);
+  assert.match(b.agent.approval.question, /probably take .*minutes\. Go ahead\?/);
+  b.agent.answer(false);
+  await until(() => b.said().includes('Okay, I leave it.'));
+  assert.equal(went, 0);
+  assert.equal(jobs.asksFirst('Put the names into the form', () => went++), true);
+  await until(() => b.agent.approval);
+  b.agent.answer(true);
+  await until(() => went === 1);
+  b.values.askOverMinutes = 30;
+  assert.equal(jobs.asksFirst('Put the names into the form', () => went++), false);
+});
+
+test('several jobs at once: one ring for all of them, by how many are over', async (t) => {
+  const b = await timed(t, { kept: FILES }), { jobs } = b.talk, gates = [1, 2, 3].map(() => Promise.withResolvers());
+  const all = gates.map((g, i) => jobs.aside(`Tidy folder ${'abc'[i]}`, { kind: 'pc', work: () => g.promise }));
+  await until(() => all.some((j) => j.at));
+  assert.match(await b.ask('How long will that take?'), /minute|seconds/);
+  await until(() => b.rings.at(-1)?.of === 3);
+  gates[0].resolve('Tidied.');
+  await until(() => b.rings.at(-1)?.n === 1);
+  assert.match(await b.ask('how far are you?'), /1 of 3 done/i);
+  gates.forEach((g) => g.resolve('Tidied.'));
+  await until(() => b.rings.at(-1) === null);
+});
+
+test('the slowest are named, the times can be forgotten, and what is said stays free of any title', async (t) => {
+  const b = await timed(t, { kept: FILES }), { jobs } = b.talk;
+  const list = await b.page.times();
+  assert.deepEqual(list.map((k) => [k.name, k.n]), [['Jobs with files', 8]]);
+  assert.deepEqual([await b.page.timesForget(), jobs.pace.kept], [[], {}]);
+  assert.match(await b.ask('which jobs are slow'), /^I can’t tell yet/);
+});

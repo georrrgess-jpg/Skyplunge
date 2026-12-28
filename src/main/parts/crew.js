@@ -662,7 +662,7 @@ module.exports = (ctx) => {
     const owner = asking.open.find((q) => q.up && !q.answered)?.job || jobs.current || jobs.starting || jobs.rendering;
     const ask = agent.approval && owner ? { id: agent.approval.id, question: agent.approval.question, job: owner.id } : null;
     const all = [...(jobs.current && !jobs.current.moved ? [jobs.current] : []), ...jobs.planning, ...pending()];
-    return { revision: ++revision, jobs: all.map(card), past: past.map((p) => ({ ...p, undo: undoable(p) })), ask, lanes: jobs.lanes, going: jobs.going, able: able(), goOn: settings.get('goOn') !== false, active: !!talk.active, ...ctx.parts.deck?.extra(), saved: past.reduce((n, p) => n + (p.kind === 'hands' ? 0 : p.ms), 0) };
+    return { revision: ++revision, jobs: all.map(card), past: past.map((p) => ({ ...p, undo: undoable(p) })), ask, lanes: jobs.lanes, going: jobs.going, able: able(), goOn: settings.get('goOn') !== false, active: !!talk.active, ...ctx.parts.deck?.extra(), ring: jobs.ring?.() || null, saved: past.reduce((n, p) => n + (p.kind === 'hands' ? 0 : p.ms), 0) };
   }
 
   /** The full view shows the same pictures as the Workshop, see parts/deck.js. */
@@ -812,6 +812,7 @@ module.exports = (ctx) => {
   }, { dir: path.join(app.getPath('documents'), 'Bob'), as }));
   const handlers = {
     times: () => ctx.parts.times?.kinds() || [], // how long the kinds of jobs take: only fetched when they open that list
+    timesForget: () => (jobs.pace.forget(), ctx.parts.times?.kinds() || []),
     // Other pages can ask for the job list. Only a visible Workshop asks for pictures.
     state() {
       if (frames.size) currentFrames();

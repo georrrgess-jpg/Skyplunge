@@ -18,6 +18,28 @@
 .cw-line .cw-attention { box-shadow: inset 0 0 0 1px var(--amber); }
 .cw-line b { display: block; font-size: var(--t-3); font-weight: var(--w-2); }
 .cw-line small { font-size: var(--t-2); color: var(--dust); }
+/* What is left of the job that they have asked about. */
+.cw-left { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 20px; padding: 12px 16px; border-radius: var(--r-2); background: var(--ink-2); }
+.cw-left[hidden] { display: none; }
+.cw-far { flex: 1 0 100%; height: 6px; margin-bottom: 6px; border-radius: 3px; background: var(--line-2); overflow: hidden; }
+.cw-far i { display: block; width: var(--far); height: 100%; border-radius: inherit; background: var(--bob); transition: width var(--d-move) var(--out); }
+.cw-left b { font-size: var(--t-3); font-weight: var(--w-2); font-variant-numeric: tabular-nums; }
+.cw-left small { min-width: 0; font-size: var(--t-2); color: var(--dust); overflow-wrap: anywhere; }
+.cw-dim { font-size: var(--t-2); color: var(--dust); }
+.cw-pace ul { margin: 0 0 var(--gap-3); padding: 0; list-style: none; }
+.cw-pace li { display: grid; grid-template-columns: minmax(0, 14em) minmax(40px, 1fr) 4.5em; align-items: center; gap: 2px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: var(--t-2); }
+.cw-pace li b { font-weight: var(--w-2); overflow-wrap: anywhere; }
+.cw-pace li i { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--bob) var(--long), var(--line-2) 0); }
+.cw-pace li span { text-align: right; font-variant-numeric: tabular-nums; }
+.cw-pace li small { grid-column: 1 / -1; font-size: var(--t-2); color: var(--dust); }
+@media (max-width: 720px) {
+  .cw-pace li { grid-template-columns: minmax(0, 1fr) auto; }
+  .cw-pace li i { grid-area: 2 / 1 / 3 / -1; }
+}
+@media (forced-colors: active) {
+  .cw-far, .cw-pace li i { border: 1px solid CanvasText; }
+  .cw-far i { background: Highlight; }
+}
 .cw-lanes { display: flex; align-items: center; gap: 4px; }
 .cw-lanes b { min-width: 16px; text-align: center; font-variant-numeric: tabular-nums; }
 .cw-lanes small { margin-right: 4px; }

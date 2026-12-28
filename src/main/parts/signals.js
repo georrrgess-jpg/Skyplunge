@@ -54,7 +54,7 @@ module.exports = (ctx) => {
   const LIT = { timer: 20000, question: 8000, error: 8000, done: 6000 };
   /** @param kind 'timer' | 'question' | 'error' | 'done' | 'heard' | 'muted' */
   function signal(kind, text = '', { force = false, only = '' } = {}) {
-    const light = only !== 'sound' && (force || only || settings.get('flash')) && kind in LIT, sound = (force === 'sound' || only === 'sound' || (settings.get('signalSounds') && kind !== 'timer')) ? settings.get('voiceVolume') || 1 : 0; // a timer has bells of its own
+    const light = only !== 'sound' && (force || only || settings.get('flash')) && kind in LIT, sound = only !== 'light' && (force === 'sound' || only === 'sound' || (settings.get('signalSounds') && kind !== 'timer')) ? settings.get('voiceVolume') || 1 : 0; // a timer has bells of its own
     if (!light && !sound) return false;
     screen.getAllDisplays().forEach((d, i) => tell(forDisplay(d), 'signs:flash', { kind, text: light ? short(text) : '', ms: LIT[kind], light, sound: i ? 0 : sound })); // one of them makes the sound
     return true;

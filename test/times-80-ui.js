@@ -56,3 +56,46 @@ for (const [width, theme, size] of [[620, 'dark', 100], [620, 'light', 100], [40
   assert.deepEqual([new_.text, new_.says], ['?', 'Compare five laptops: I can’t tell yet how long']);
   assert.equal((await at(p, null)).hidden, true, 'over, or another job');
 });
+
+const KINDS = [{ key: 'web|', name: 'Jobs in my browser', n: 12, ms: 200000, cents: 4.2 }, { key: 'office|excel', name: 'Excel', n: 5, ms: 62000, cents: null }, { key: 'files|', name: 'Jobs with files', n: 8, ms: 20000, cents: 0.4 }];
+const RING = { title: 'Compare five laptops', far: 0.4, text: '6 min', n: 2, of: 5, why: 'The last step took longer' };
+for (const [width, theme] of [[1180, 'dark'], [900, 'light'], [460, 'dark']]) test(`the Workshop at ${width}, ${theme}: the line only when asked, the list only when opened`, async (t) => {
+  const p = await browser.page(t);
+  await p.open('home', width, 900, ([ease, theme, kinds]) => {
+    const heard = {}, job = { id: 'a', title: 'Compare five laptops', kind: 'think', state: 'working', steps: [], after: [], usd: 0, can: { tell: true, pause: true } };
+    window.state = { jobs: [job], past: [], lanes: 2, going: 1, active: true };
+    window.emit = (channel, value) => (heard[channel] || []).forEach((fn) => fn(value));
+    window.calls = [];
+    window.bobApi = {
+      ease, on: (channel, fn) => (heard[channel] ||= []).push(fn), send() {},
+      async invoke(channel, { page, name } = {}) {
+        if (channel === 'settings:get') return { look: theme, motion: 'less', accent: '#FFB020' };
+        if (page === 'home' && name === 'start') return { page: 'crew', pages: ['crew'], state: { state: 'ready' } };
+        if (page === 'home' && name === 'there') window.ready = true;
+        if (page === 'crew') calls.push(name);
+        return { ok: true, value: page !== 'crew' ? undefined : name === 'state' ? structuredClone(state) : name === 'times' ? kinds : name === 'timesForget' ? [] : undefined };
+      },
+    };
+  }, [easeOf({ motion: 'less' }), theme, KINDS]);
+  t.after(() => assert.deepEqual(p.errors, []));
+  await settle(p);
+  assert.deepEqual(await p.evaluate(() => [document.querySelector('.cw-left').hidden, document.querySelector('.cw-pace').innerText, calls.includes('times')]), [true, '', false]);
+  await p.evaluate((ring) => emit('home:event', { page: 'crew', data: { ...state, ring } }), RING);
+  assert.equal(await p.evaluate(() => document.querySelector('.cw-left').innerText.replace(/\s+/g, ' ').trim()), '6 min left Compare five laptops · 2 of 5 done · The last step took longer');
+  await p.evaluate(() => [...document.querySelectorAll('.k-fold > summary')].find((s) => /How long my jobs take/.test(s.innerText)).click());
+  await settle(p);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.cw-pace li')].map((l) => l.innerText.replace(/\s+/g, ' ').trim())), ['Jobs in my browser 3 min 12 jobs, about 4 cents each', 'Excel 1 min 5 jobs', 'Jobs with files 20 s 8 jobs, under a cent each']);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual((await nameless(p)).bad, []);
+  const seen = await p.evaluate(look);
+  assert.deepEqual([seen.small, seen.cut], [[], []]);
+  assert.deepEqual(await faint(p, reader, seen.words, 4.5), []);
+  if (SHOTS) {
+    fs.writeFileSync(path.join(SHOTS, `workshop-${width}-${theme}.png`), await p.screenshot());
+    await p.evaluate(() => document.querySelector('.cw-pace').scrollIntoView({ block: 'center' }));
+    await settle(p);
+    fs.writeFileSync(path.join(SHOTS, `workshop-${width}-${theme}-list.png`), await p.screenshot());
+  }
+  await p.evaluate(() => emit('home:event', { page: 'crew', data: { ...state, ring: null } }));
+  assert.equal(await p.evaluate(() => document.querySelector('.cw-left').hidden), true);
+});

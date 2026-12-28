@@ -466,6 +466,31 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
       ...(others.length > 1 && held ? [button('Resume all', () => ask('pauseAll', false))] : []));
   }
 
+  // --- how long it takes: a line while they have asked for it, and a list for whoever opens it -------
+  const left = h('div', { class: 'cw-left', role: 'group', 'aria-label': 'How long it will take', hidden: '' });
+  function drawLeft(ring) {
+    left.hidden = !ring;
+    const face = JSON.stringify(ring);
+    if (!ring || left.dataset.of === face) return;
+    left.dataset.of = face;
+    const { title, far, text, n, of, why } = ring;
+    left.replaceChildren(
+      h('span', { class: 'cw-far', style: `--far: ${far === null ? 0 : Math.round(far * 100)}%`, 'aria-hidden': 'true' }, h('i', {})),
+      h('b', {}, text === 'waits' ? 'Waits for your answer' : text === 'soon' ? 'Done soon' : text ? `${text} left` : 'I can’t tell yet how long'),
+      h('small', {}, [title, of && `${n} of ${of} done`, why].filter(Boolean).join(' · ')));
+  }
+  const pace = h('div', { class: 'cw-pace' }), length = (ms) => (ms < 55e3 ? `${Math.max(1, Math.round(ms / 5000) * 5)} s` : `${Math.max(1, Math.round(ms / 60e3))} min`);
+  function drawPace(kinds) {
+    if (gone || !Array.isArray(kinds)) return;
+    const most = Math.max(1, ...kinds.map((k) => k.ms));
+    pace.replaceChildren(...(kinds.length ? [
+      h('ul', {}, ...kinds.map((k) => h('li', {}, h('b', {}, k.name), h('i', { style: `--long: ${Math.max(2, Math.round((k.ms / most) * 100))}%`, 'aria-hidden': 'true' }), h('span', {}, length(k.ms)), h('small', {}, `${k.n} jobs${k.cents === null ? '' : `, ${k.cents < 0.1 ? 'no cost' : k.cents < 1 ? 'under a cent each' : `about ${Math.round(k.cents)} ${Math.round(k.cents) === 1 ? 'cent' : 'cents'} each`}`}`)))),
+      ui.sure('Forget these times', 'I start counting again.', 'Forget them', async () => drawPace(await call('timesForget'))),
+    ] : [h('p', { class: 'cw-dim' }, 'Nothing here yet. I need three jobs of a kind.')]));
+  }
+  const slow = ui.fold('How long my jobs take', h('p', { class: 'cw-dim' }, 'What jobs like these usually take, the slowest first. I only keep numbers, on this PC, never what a job was about.'), pace);
+  slow.addEventListener('toggle', () => slow.open && call('times').then(drawPace, () => {}));
+
   function draw(state) {
     if (gone || !state) return;
     if (state.shot) {
@@ -490,6 +515,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     const ids = new Set(state.jobs.map((j) => j.id));
     for (const id of shots.keys()) if (!ids.has(id)) shots.delete(id);
     top();
+    drawLeft(state.ring || null);
     flowing.draw(state);
     desk.classList.toggle('slim', !!state.jobs.length);
     wish.rows = state.jobs.length ? 1 : 2;
@@ -514,7 +540,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
       wish.focus();
     }))];
 
-  el.append(head('Workshop', 'Every job I am on, side by side, while you get on with your own work.'), desk, calmLine, flowing.el, stage, boardBox, none, brought.el, clear);
+  el.append(head('Workshop', 'Every job I am on, side by side, while you get on with your own work.'), desk, calmLine, left, flowing.el, stage, boardBox, none, brought.el, clear, slow);
   on(draw);
   const resize = new ResizeObserver(() => now && (drawStage(), (wires.dataset.of = ''), drawBoard()));
   resize.observe(board);
