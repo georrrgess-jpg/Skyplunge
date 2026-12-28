@@ -146,9 +146,10 @@ module.exports = (ctx) => {
     if (did.length === 1) out.push(did[0].e.now(did[0].now));
     else if (did.length > 5) out.push(`Done. That’s ${did.length} settings at once.`);
     else if (did.length) out.push(`Done: ${list(did.map(({ e, now }) => e.brief(now)))}.`);
-    // Of several, one may have been at its end already.
-    const ends = did.length ? already.filter((x) => x.by) : [];
+    // Of several, one may have been at its end already, or like that.
+    const ends = did.length ? already.filter((x) => x.by) : [], so = did.length ? already.filter((x) => !x.by) : [];
     if (ends.length) out.push(`${cap(list(ends.map(({ e, now }) => e.brief(now))))}: that’s as far as it goes.`);
+    if (so.length) out.push(so.length > 2 ? 'The rest was like that already.' : so.length > 1 ? 'The other two were like that already.' : 'The other was like that already.');
     if (!did.length && already.length === 1) {
       const [{ e, now, by: way }] = already;
       out.push(way ? `That’s as far as it goes: ${e.brief(now)}.` : now === false && e.already ? e.already : `It’s like that already: ${e.brief(now)}.`);

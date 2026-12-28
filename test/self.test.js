@@ -144,6 +144,16 @@ test('what is about the PC, a document or somebody else is not about him', () =>
   }
 });
 
+test('said in a roundabout way it is the same wish', () => {
+  are([['can you be a bit bigger please', 'set textSize+ bit'], ['I want you in purple', 'set accent=#B79CFF'], ['now a bit slower when you talk', 'set voiceSpeed- bit'], ['I can’t read your text', 'set textSize+'],
+    ['you’re too bright', 'set look=dark'], ['you are much too big', 'set textSize-'], ['go to spending', 'open coach'], ['where do I put in my key?', 'where secret'],
+    // Of the same make, and not about him.
+    ['it’s too bright', null], ['I need you in Excel', null], ['I want you in the meeting at 3', null], ['now open Chrome', null], ['change your name', null], ['get larger windows', null], ['be quiet', null]]);
+  const then = understand('open your settings and go dark');
+  assert.deepEqual([short(then), then.then], ['set look=dark', 'settings']);
+  assert.equal(understand('open your settings and tell me a joke'), null, 'the half of it is not enough');
+});
+
 test('with his window in front, words without “your” are about him, but not those the PC has as well', () => {
   const here = { here: true };
   are([['make the text bigger', 'set textSize+'], ['open the calendar', 'open calendar'], ['go back', 'step'], ['close this window', 'close'], ['turn up the volume', null], ['turn off the lights', null], ['change the font size to 12', null], ['turn off the computer', null]], here);

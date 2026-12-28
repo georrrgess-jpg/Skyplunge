@@ -184,7 +184,7 @@ function wish(s, { loose = false } = {}) {
 }
 
 // --- where it is in his window, and what it is at -------------------------------------------------------------
-const WHERE = re("(?:where|how) (?:do|can|could|would|should|may|might) (?:i|we|you) (?:go to )?(?:change|set(?: up)?|find|turn (?:on|off)|switch(?: (?:on|off))?|adjust|edit|pick|choose|see|get to|control|look at|make|alter|configure|manage|read|have)(?: the settings? (?:for|of))? (.+?)(?: (?:on|off|bigger|smaller|louder|quieter|slower|faster))?|(?:where(?:'s| is| are)|show me|open|take me to|go to|bring up|find|point (?:me )?(?:to|at)) (?:the |your )?(?:settings?|switch|option|options|control|controls|slider|place|page) (?:for|of|to change|where i (?:can )?change) (.+)|where(?:'s| is| are) (.+?)(?: (?:settings?|options?|switch|control))?|(?:show me|open|take me to|go to|bring up) (.+?) (?:settings?|options?|switch|control|slider)");
+const WHERE = re("(?:where|how) (?:do|can|could|would|should|may|might) (?:i|we|you) (?:go to )?(?:change|set(?: up)?|find|turn (?:on|off)|switch(?: (?:on|off))?|adjust|edit|pick|choose|see|get to|put(?: in)?|enter|type(?: in)?|paste|control|look at|make|alter|configure|manage|read|have)(?: the settings? (?:for|of))? (.+?)(?: (?:on|off|bigger|smaller|louder|quieter|slower|faster))?|(?:where(?:'s| is| are)|show me|open|take me to|go to|bring up|find|point (?:me )?(?:to|at)) (?:the |your )?(?:settings?|switch|option|options|control|controls|slider|place|page) (?:for|of|to change|where i (?:can )?change) (.+)|where(?:'s| is| are) (.+?)(?: (?:settings?|options?|switch|control))?|(?:show me|open|take me to|go to|bring up) (.+?) (?:settings?|options?|switch|control|slider)");
 const ALTER = re("(?:change|adjust|alter|edit|set(?: up)?|choose|pick|customi[sz]e|configure|let me (?:change|pick|choose|set)|i (?:want|need|would like|'d like) to (?:change|pick|choose|set)|let's change|give (?:yourself|you)) (?:(?:a |an )?(?:new|another|different|other) )?(.+)|(?:i (?:want|need)|use|get|pick|choose|try|wear|have) (?:a |an )?(?:new|another|different) (.+)");
 const ASKS = /^(?:what|which|how|are|is|do|does|did|will|would|have|has|can|tell me|am i|say)\b/;
 const ASK_FILL = /\b(?:what's|what're|what|which|how's|how|are|is|do|does|will|would|have|has|can|tell me|kind of|sort of|you|your|bob|he|set to|set|to|at|on|in|a|an|the|of|right now|now|at the moment|currently|just now|these days|today|like|using|use|have|got|there|it|much|big|large|loud|long|fast|many|or not|or|and|as|with|for me|for|i|me|my|if|whether|present|current|running|working|be|value|when you work|when you answer|still|first|always)\b/gi;
@@ -239,7 +239,7 @@ const RESET_ALL = re("(?:reset|restore) (?:yourself|bob|all(?: of)?(?: your)? se
 const RESET_ONE = re("(?:reset|restore|clear) (.+?)(?: (?:to )?(?:(?:the |its |your )?(?:normal|default|usual|standard|original)(?: (?:one|value|setting))?))?|back to (?:your |the )?(?:normal|usual|default|standard|regular|original) (.+)");
 const EXPLAIN = re("what does (.+?) (?:do|mean|change|stand for)(?: exactly)?|what(?:'s| is| are) (.+?) (?:for|good for|about)|explain (?:your |the )?(.+?)(?: (?:setting|option))?(?: to me)?|what happens (?:when|if) i (?:turn (?:on|off)|change|switch(?: (?:on|off))?|use) (.+)");
 
-const MONITOR = re("(?:move|go|jump|switch|hop|come|slide|shift|put|bring|send|show)(?: (yourself|bob|your(?: tool)?bar|your bar|the bar))?(?: over| back)? (?:to|on|onto|in) (?:the |my |your )?(.+?) (?:monitor|screen|display)(?: (?:instead|over there|please))?|(?:come|move|go|bring yourself) (?:over )?(?:here|over here|to (?:me|where i am|this (?:monitor|screen|display)))");
+const MONITOR = re("(?:make|let|have|keep|leave) (yourself|bob|your(?: tool)?bar|your bar|the bar) (?:stay |sit |live |stand |be |go |appear )?(?:on|at|in) (?:the |my |your )?(.+?) (?:monitor|screen|display)(?: (?:from now on|always))?|(?:stay|live) (?:on|at) (?:the |my |your )?(.+?) (?:monitor|screen|display)(?: (?:from now on|always))?|(?:move|go|jump|switch|hop|come|slide|shift|put|bring|send|show)(?: (yourself|bob|your(?: tool)?bar|your bar|the bar))?(?: over| back)? (?:to|on|onto|in) (?:the |my |your )?(.+?) (?:monitor|screen|display)(?: (?:instead|over there|please))?|(?:come|move|go|bring yourself) (?:over )?(?:here|over here|to (?:me|where i am|this (?:monitor|screen|display)))");
 const PIN = re("(?:pin|add|put) (?:a shortcut (?:to|for) )?(.+?) (?:to|on|onto) (?:your|bob's) (?:start|home|first)(?: page| screen)?|(?:pin|add) (.+?) (?:to|in) your (?:shortcuts|favou?rites|pins)|(?:unpin|remove|take|delete) (.+?) (?:from|off) (?:your|bob's) (?:start|home|first|shortcuts|favou?rites|pins)(?: page| screen)?");
 
 const MORE = re(`(?:no,? |ok(?:ay)?,? |and )?(?:(?:${DEG}|make it|go|and|now|that's|it's|still|too|not|enough|again|please) )*(more|further|again|less|bigger|larger|smaller|louder|quieter|softer|faster|quicker|slower|higher|lower|longer|shorter|too much|too little|too (?:big|large|small|loud|quiet|soft|fast|slow|high|low|long|short)|not enough|that's too much|the other way)(?: (?:please|again|still|than that|for me))*`);
@@ -288,13 +288,54 @@ function several(s) {
   return [...last.values()];
 }
 
+/** What is said in a roundabout way, in the words that are looked for above: “be a bit bigger”, “I can’t read your text”. */
+const HOW_MUCH = `(?:(?:${DEG}) )*`;
+const OTHERWISE = [
+  [/^(?:and|now|then|also|so|but|oh|well|actually|maybe) (?=\S)/, ''],
+  [/^(.+?),? when(?:ever)? you(?:'re| are)? (?:talk|speak)(?:ing)?$/, 'talk $1'],
+  [re(`(?:be|become|get|grow) (${HOW_MUCH}(?:bigger|larger|smaller|tinier|darker|lighter|brighter))`), 'make yourself $1'],
+  [/^i (?:can't|cannot|can not|can (?:barely|hardly)) (?:really )?(?:read|see) (?:your|the) (?:text|writing|letters|words|font)(?: (?:very |that |so )?well| properly| anymore| any more)?$|^(?:your (?:text|writing|font) is|you are|you're) (?:too )?(?:hard|difficult) to read$/, 'make your text bigger'],
+  [/^(?:you(?:'re| are)|it(?:'s| is)) (?:much |way |far |a (?:bit|little) )?too bright$/, 'make yourself dark'],
+  [/^(?:you(?:'re| are)|it(?:'s| is)) (?:much |way |far |a (?:bit|little) )?too dark$/, 'make yourself light'],
+  [/^(?:you(?:'re| are)) (?:much |way |far |a (?:bit|little) )?too (?:big|large)$/, 'make yourself smaller'],
+  [/^(?:you(?:'re| are)) (?:much |way |far |a (?:bit|little) )?too (?:small|tiny)$/, 'make yourself bigger'],
+];
+/** @param more is it about him already? “It’s too bright” may be their screen */
+function otherwise(s, more) {
+  for (const [r, to] of OTHERWISE) if (r.test(s) && (more || !/^it(?:'s| is)/.test(s))) return clean(s.replace(r, to));
+  return s;
+}
+
+/** “Open your settings and go dark”, or the other way round. */
+function both(s, how) {
+  const at = /^(.+?),? and (?:then )?(.+)$/.exec(s);
+  for (const [a, b] of at ? [[at[1], at[2]], [at[2], at[1]]] : []) {
+    const page = GOES.test(a) && pageFor(a, how), items = page && (several(b) || [wish(b, { loose: !!page })]);
+    if (items?.[0]) return { do: 'set', items, then: page.place };
+  }
+  return null;
+}
+const GOES = /^(?:open|show|go to|take me to|bring up)\b/;
+
+/** “I want you in purple”: the start is more than politeness here, which `flat` would take off. */
+const WANTED = /^\W*(?:(?:bob|hey|no|please|now)\W+)*(?:i(?:['’]?d| would)? (?:want|like|love|prefer|need)|i(?:['’]?d| would) rather have|let(?:['’]s| me) (?:have|see)) you (?:(?:to (?:be|go|look)|all|dressed) )*in (?:an? )?/i;
 /**
  * @param how { here: his window is in front, last: { e } the setting that was changed just now and `ago` how long since, inked: he has just written on the screen, previewing: a look is being shown, talking: the sentence before was about him }
  * @returns what is meant, or null when it is not about him, or not clear enough
  */
-function understand(text, { here = false, last = null, ago = Infinity, inked = false, previewing = false, talking = false } = {}) {
-  const s = flat(text);
+function understand(text, how = {}) {
+  let s = flat(String(text).replace(WANTED, 'make yourself '));
   if (!s || s.length > 220) return null;
+  for (let i = 0; i < 3; i++) {
+    const got = meaning(s, how) || both(s, how), next = got ? s : otherwise(s, how.here || how.talking);
+    if (got || next === s) return got;
+    s = next;
+  }
+  return null;
+}
+
+/** One way of saying it. For `how` and what comes back see understand(). */
+function meaning(s, { here = false, last = null, ago = Infinity, inked = false, previewing = false, talking = false } = {}) {
   const fresh = last && ago < 120e3;
   if (LIST.test(s)) return { do: 'list' };
   if (MINE.test(s)) return { do: 'mine' };
@@ -332,7 +373,7 @@ function understand(text, { here = false, last = null, ago = Infinity, inked = f
 
   // “Move to the other screen” may be about their window: it has to say who, or “come”.
   const m = MONITOR.exec(s);
-  if (m && (m[1] || /^(?:come|hop|jump over|bring yourself)\b/.test(s))) return { do: 'monitor', to: m[2] || 'this' };
+  if (m && (m[1] || m[3] || m[4] || /^(?:come|hop|jump over|bring yourself)\b/.test(s))) return { do: 'monitor', to: m[2] || m[3] || m[5] || 'this' };
   const pin = PIN.exec(s), tool = pin && pageFor(`open your ${(pin[1] || pin[2] || pin[3]).replace(/^(?:your|the|my) /, '')}`);
   if (tool?.page) return { do: 'pin', page: tool.page, name: tool.name, on: !pin[3] };
 
@@ -365,7 +406,8 @@ function understand(text, { here = false, last = null, ago = Infinity, inked = f
   const page = pageFor(s, { here });
   if (page) return { do: 'open', page };
   if (q) return q;
-  const alter = ALTER.exec(s), it = alter && which(alter[1] || alter[2], { loose: /\byour?(?:self)?\b/.test(s) });
+  // “Change your name” is no wish about how he listens for it.
+  const alter = !/\byour name$/.test(s) && ALTER.exec(s), it = alter && which(alter[1] || alter[2], { loose: /\byour?(?:self)?\b/.test(s) });
   if (it) return { do: 'alter', e: it };
   // What is only ever put in by hand: “delete your key”, “read me your key”.
   const own = /^(?:delete|remove|replace|update|forget|clear|enter|add|show(?: me)?|reveal|read(?: me| out)*|give(?: me)?|tell me|open|type(?: in)?|save|check|test) (.+)$/.exec(s), by = own && which(own[1], { loose: /\byour\b/.test(s) });

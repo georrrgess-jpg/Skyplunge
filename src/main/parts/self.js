@@ -33,6 +33,7 @@ module.exports = (ctx) => {
   let choice = null; // { e, at }: he has asked which one
   let offer = null; // { name, at }: a look that they may have meant
   let gone = null; // { change, at }: what was taken back just now, for “no, the other was better”
+  let emptied = 0; // when the last of what was changed just now was taken back
   let inked = 0;
   talk.on('draw', () => (inked = Date.now()));
 
@@ -157,11 +158,11 @@ module.exports = (ctx) => {
   /** “Change your voice”: between two he takes the other one, of a few he asks which, and for the rest he shows the place. */
   function alter(e) {
     const now = read.get(e), rest = e.values.filter((v) => v.v !== now);
-    if (e.kind === 'switch') return set([{ e, to: !now }]);
+    if (e.kind === 'switch') return { answer: e.tells(now), acts: [press(now ? 'Turn off' : 'Turn on', { set: [e.key, !now] }), ...(e.place ? [press('Show me', { open: e.place })] : [])] };
     if (e.kind === 'one' && rest.length === 1) return set([{ e, to: rest[0].v }]);
     if (e.kind === 'one' && rest.length <= 3 && rest.length) {
       choice = { e, at: Date.now() };
-      return { answer: `Now it’s ${e.nameOf(now)}. Which one would you like?`, acts: rest.map((v) => press(v.name, { set: [e.key, v.v] })) };
+      return { answer: `At the moment: ${e.nameOf(now)}. Which one would you like?`, acts: rest.map((v) => press(v.name, { set: [e.key, v.v] })) };
     }
     if (e.kind === 'number') return { answer: `${e.tells(now)} More or less?`, acts: [press('Less', { step: [e.key, -1] }), press('More', { step: [e.key, 1] })] };
     return where(e);
@@ -189,6 +190,7 @@ module.exports = (ctx) => {
     changedNow();
     if (!got.did.length) return { answer: got.left.length ? got.left.map((x) => x.why).join(' ') : `${got.moved === 1 ? 'That has' : 'Those have'} been changed since, so I left ${got.moved === 1 ? 'it' : 'them'}.` };
     gone = redo ? null : { change, at: Date.now() };
+    if (!redo) emptied = Date.now();
     last = got.did.length === 1 ? { e: got.did[0].e, by: 0, at: Date.now() } : null;
     const what = got.did.length === 1 ? got.did[0].e.now(got.did[0].now) : got.did.length <= 3 ? `${cap(list(got.did.map(({ e, now }) => e.brief(now))))}, as ${redo ? 'just now' : 'before'}.` : redo ? 'I’ve set it all again.' : 'All of that is as before.';
     return { answer: [got.did.length === 1 && !redo ? `Back. ${what}` : what, ...got.left.map((x) => x.why), got.moved ? 'The rest has been changed since, so I left it.' : ''].filter(Boolean).join(' '),
@@ -202,6 +204,7 @@ module.exports = (ctx) => {
     if (some.length < 2) return back(some[0]);
     for (const c of some) await changer.turn(c);
     changedNow();
+    emptied = Date.now();
     return { answer: 'All that I changed just now is as before.' };
   }
   const LOOKS_AT = ['accent', 'look'];
@@ -260,7 +263,10 @@ module.exports = (ctx) => {
     topic = talk.request;
     if (w.e && ['ask', 'explain', 'where', 'alter'].includes(w.do)) last = { e: w.e, by: 0, at: Date.now() };
     switch (w.do) {
-      case 'set': return set(w.items, { text });
+      case 'set': {
+        if (w.then) open(w.then);
+        return set(w.items, { text });
+      }
       case 'look': {
         if (agent.running && !trying) return { answer: 'Let me finish this first. Then I’ll show you some looks.' };
         const shown = Date.now() - tried.at < JUST_MS ? tried.shown : [];
@@ -361,7 +367,12 @@ module.exports = (ctx) => {
       }
       if (w.do === 'look' && trying) return answers(then);
       if (w.do === 'undo' && w.e) return changer.all().some((c) => of(c, w.e)) ? answers(then) : null;
-      if (w.do === 'undo') return just() && changer.last() && Date.now() - changer.last().at < JUST_MS ? answers(then) : null;
+      if (w.do === 'undo') {
+        const one = just() && changer.last();
+        if (one && Date.now() - one.at < JUST_MS) return answers(then);
+        // One “undo” more than there was to undo: it must not become a Ctrl+Z in their letter.
+        return just() && Date.now() - emptied < JUST_MS ? answers(() => ((mine = talk.request), { answer: 'That was all that I changed just now.' })) : null;
+      }
       if (w.do === 'redo') return just() && gone && Date.now() - gone.at < JUST_MS ? answers(then) : null;
       if (w.do === 'changed') return changer.last() && (just() || /\b(?:yourself|settings?|about you)\b/.test(flat(text))) ? answers(then) : null;
       return null;
@@ -391,7 +402,7 @@ module.exports = (ctx) => {
     try {
       const told = d.keep ? trying && keep('') : d.back ? leave() : d.next ? trying && show(another(trying.shown), trying.shown) : typeof d.look === 'string' && Object.hasOwn(LOOKS, d.look) ? show(d.look)
         : typeof d.undo === 'string' ? change(d.undo) && (await back(change(d.undo))) : typeof d.redo === 'string' ? change(d.redo) && (await back(change(d.redo), { redo: true }))
-          : Array.isArray(d.set) && by(d.set[0])?.values.some((v) => v.v === d.set[1]) ? await set([{ e: by(d.set[0]), to: d.set[1] }])
+          : Array.isArray(d.set) && (by(d.set[0])?.values.some((v) => v.v === d.set[1]) || (by(d.set[0])?.kind === 'switch' && typeof d.set[1] === 'boolean')) ? await set([{ e: by(d.set[0]), to: d.set[1] }])
             : Array.isArray(d.step) && by(d.step[0]) ? await stepped(by(d.step[0]), d.step[1] < 0 ? -1 : 1) : typeof d.open === 'string' ? (open(d.open), null) : null;
       if (told) tell(told);
     } catch (e) {
@@ -419,7 +430,12 @@ module.exports = (ctx) => {
   const cut = (text = '') => (text.length > 60 ? `${text.slice(0, 58).trimEnd()}…` : text).replace(/[.!?]+$/, '');
   const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-  const inside = { changer, moved, step: changer.step, trying: () => trying, meant, set, who, where, which, speaksOf };
+  /** Taken back by way of the history: “undo” a second time is still about him. */
+  function step(s, how) {
+    const got = changer.step(s, how);
+    return got.act ? { act: async () => { await got.act(); changedNow(); emptied = Date.now(); } } : got;
+  }
+  const inside = { changer, moved, step, trying: () => trying, meant, set, who, where, which, speaksOf };
   require('../self/model').join(ctx, inside);
   return { inside };
 };

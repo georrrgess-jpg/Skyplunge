@@ -54,6 +54,32 @@ test('it goes on from the last change, and stops at the end of the scale', async
   assert.ok(b.get('voiceSpeed') < 1.1);
 });
 
+test('one “undo” more than there was to undo is no Ctrl+Z in what somebody writes', async (t) => {
+  const b = await himself(t);
+  await b.say('go dark');
+  await b.say('make your text bigger');
+  await b.say('undo');
+  await b.say('undo');
+  assert.deepEqual([b.get('look'), b.get('textSize')], ['auto', 0]);
+  assert.equal((await b.say('undo')).text, 'That was all that I changed just now.');
+});
+test('of several, what was like that already is said and not passed over', async (t) => {
+  const b = await himself(t, { look: 'dark' }), c = await b.say('dark mode and less motion');
+  assert.match(c.text, /still now.*The other was like that already\.$/);
+  assert.equal(c.card.rows.length, 1);
+});
+test('“change your captions” asks which, and a switch is not turned over unasked', async (t) => {
+  const b = await himself(t), c = await b.say('change your wake word');
+  assert.equal(b.get('wakeWord'), false);
+  assert.deepEqual(c.acts.map((a) => a.label), ['Turn on', 'Show me']);
+  await press(b, c, 'Turn on');
+  assert.equal(b.get('wakeWord'), true);
+  const d = await b.say('change your captions');
+  assert.deepEqual(d.acts.map((a) => a.label), ['What I say', 'Both of us']);
+  await b.say('both of us');
+  assert.equal(b.get('captions'), 'both');
+});
+
 test('what other parts of him have always changed at a word gets the same card and the same way back', async (t) => {
   const b = await himself(t), c = await b.say('talk slower');
   assert.ok(b.get('voiceSpeed') < 1.1);
@@ -288,6 +314,8 @@ test('his bar goes to the other monitor and stays there, until “come here”',
   b.ctx.screen.getAllDisplays = () => [b.ctx.eyes.current(), RIGHT];
   await b.say('come here');
   assert.equal(b.get('barOn'), '');
+  await b.say('make your bar stay on the second monitor');
+  assert.equal(bar.seat().id, RIGHT.id);
 });
 test('shortcuts on the start page come and go at a word', async (t) => {
   const b = await himself(t), pins = () => require('../src/renderer/appearance.js').styleOf(b.get('styleKit')).pins, was = pins();

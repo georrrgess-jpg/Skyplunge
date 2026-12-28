@@ -50,7 +50,7 @@ export function showTold(box) {
   }
   async function fetch() {
     // Without this line the page is whole all the same, so nobody has to hear that it could not be had.
-    all = (await ask('changes').catch(() => [])).filter((c) => !c.undone && c.now && Date.now() - c.at < WEEK);
+    all = ((await ask('changes').catch(() => null)) || []).filter((c) => !c.undone && c.now && Date.now() - c.at < WEEK);
     draw();
   }
   let due = null;
