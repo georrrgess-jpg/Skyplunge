@@ -8,7 +8,9 @@ const { launch } = require('./ui-browser');
 const { easeOf } = require('../src/main/ease');
 const { DEFAULTS } = require('../src/main/settings');
 const { view,plan } = require('../src/main/daily/dinner');
-const { table,infer } = require('../src/main/daily/pattern');
+const { reading } = require('../src/main/daily/paper');
+const { SOURCES,INTERESTS } = require('../src/main/daily/sources');
+const { kitchen } = require('./dinner-fixture');
 let browser;
 test.before(() => {browser = launch();});
 test.after(() => browser.close());
@@ -32,21 +34,17 @@ function preload({settings,ease,states}) {
     },
   };
 }
-function fixture() {
+function fixture(t) {
   const headlines = ['The river returns to the heart of town','A new home for rare seeds','An evening under the stars','The last ferry goes electric','Library opens its tool shed','What makes a raindrop sing?'];
   const stories = headlines.map((title,i) => ({title,body:i ? 'The first public sessions start on Sunday. Read the full report for the times and a map.' :
     'A walking trail along the old canal opens this weekend. The route links three neighborhoods to the water for the first time in a generation, with gardens and a new pedestrian bridge.',
     links:[{source:'news.example.org',link:'https://news.example.org/'+i}],surprise:i===5,conflict:i===2}));
-  const rows = table('River Park\tLondon\nNorth Station\tOslo\nOak Street\tParis\nGreen Hill\tRome\nMarket Square\tBerlin\nHarbor Road\tLisbon\nStone Lane\tPorto');
-  const edits = [{i:0,after:'River Park, London'},{i:1,after:'North Station, Oslo'}];
-  const [option] = infer(rows,edits), preview = {label:option.label,count:5,next:option.results.slice(2).map((after,i) => ({i:i+2,after}))};
-  const work = {rows,target:2,examples:edits.map(({i,after}) => [i,after]),revision:'test'};
+  const k = kitchen(t), empty = k.ask('view');
   return {
-    'dinner.view':view(), 'dinner.plan':view(plan({},{fridge:'spinach, carrots, avocado'})),
-    'paper.view':{p:{feeds:['https://news.example.org/rss'],topics:['community'],teams:[],minutes:5},today:'same',
-      issue:{day:'same',at:Date.parse('2026-12-26T12:00:00Z'),votes:{},minutes:5,stories,missed:[],facts:{agenda:['9:00   Morning walk'],weather:'Bright, with a light breeze.',scores:['Owls 4 · Falcons 2']}}},
-    'finish.view':{}, 'finish.load':work, 'finish.edit':work, 'finish.inspect':{...work,preview},
-    'finish.apply':{...work,results:option.results,done:{count:5,odd:[]}}, 'finish.undo':work,
+    'dinner.view':empty, 'dinner.plan':{...empty,...view(plan({},{fridge:'spinach, carrots, avocado'}))},
+    'paper.view':{p:{feeds:['https://news.example.org/rss'],names:{'https://news.example.org/rss':'Town News'},interests:['World'],off:[],topics:['community'],teams:[],minutes:5,schedule:'manual'},today:'same',
+      step:0,aloud:false,key:true,prices:{5:{usd:.02,measured:true}},interests:INTERESTS,sources:SOURCES,
+      issue:{day:'same',at:Date.parse('2026-12-26T12:00:00Z'),votes:{},reading:reading({stories}),stories,missed:[],facts:{agenda:['9:00   Morning walk'],weather:'Bright, with a light breeze.',scores:['Owls 4 · Falcons 2']}}},
     'start.due':0, 'news.view':{},
   };
 }
@@ -69,7 +67,7 @@ async function check(p,id) {
 for (const [width,look] of [[1130,'dark'],[625,'light']]) test('Everyday · navigation, keyboard, plates, printed paper and review · '+look,async (t) => {
   const p = await browser.page(t);
   const settings = {...DEFAULTS,look,accent:'#FFB020',hasKey:true,onboarded:true,browsers:['chrome'],shortcut:'Control+Shift+Space',motion:'less'};
-  await p.open('home',width,850,preload,{states:fixture(),settings,ease:easeOf(settings,{},{zoomed:true})});
+  await p.open('home',width,850,preload,{states:fixture(t),settings,ease:easeOf(settings,{},{zoomed:true})});
   const click = (text) => p.evaluate((s) => [...document.querySelectorAll('.daily-page button')].find((b) => b.innerText.trim()===s).click(),text);
   await p.waitFor(() => document.querySelectorAll('.dinner-page .dinner-question').length === 3);
   assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('.dinner-page .btn.flow').length,document.querySelectorAll('.dinner-page .k-example').length]),[1,1]);
@@ -99,26 +97,14 @@ for (const [width,look] of [[1130,'dark'],[625,'light']]) test('Everyday · navi
   const cdp = p.context().newCDPSession();
   await cdp.send('Emulation.setEmulatedMedia',{media:'print'});
   const print = await p.evaluate(() => document.body.innerText);
-  assert.match(print,/end of this edition/i);
-  assert.doesNotMatch(print,/Edit paper|Pages|Bob|read it to me|stop reading/i);
+  assert.match(print,/end of the paper/i);
+  assert.doesNotMatch(print,/Change my paper|New edition|More like this|Pages|Bob|read it to me|stop reading/i);
   const pdf = Buffer.from((await cdp.send('Page.printToPDF',{printBackground:true})).data,'base64');
   assert.ok(pdf.length>8000);
   if (process.env.BOB_DAILY_CAPTURE) fs.writeFileSync(path.join(__dirname,'../test-output/47-paper-'+look+'.pdf'),pdf);
   await cdp.send('Emulation.setEmulatedMedia',{media:'screen'});
-  await click('Edit paper');
-  await p.waitFor(() => document.querySelector('.paper-page textarea')?.value.includes('example.org'));
+  await click('Change my paper');
+  await p.waitFor(() => document.querySelector('.paper-form')?.innerText.includes('Town News'));
   await check(p,'editor-'+look);
-  await p.evaluate(() => tell('home:go','finish'));
-  await p.waitFor(() => document.querySelector('.finish-page textarea'));
-  await check(p,'finish-'+look);
-  await click('Try an example');
-  await p.waitFor(() => document.querySelectorAll('.pattern-scroll input').length===7);
-  await click('Preview');
-  await p.waitFor(() => document.querySelectorAll('.pattern-scroll tbody tr').length===5);
-  await check(p,'preview-'+look);
-  await click('Apply to 5 rows');
-  await p.waitFor(() => document.body.innerText.includes('Undo batch'));
-  await click('Undo batch');
-  await p.waitFor(() => document.querySelectorAll('.pattern-scroll input').length===7);
   assert.deepEqual(p.errors,[]);
 });

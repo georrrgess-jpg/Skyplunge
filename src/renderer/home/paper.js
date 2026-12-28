@@ -51,7 +51,7 @@ export async function mount(el,opts) {
       mine.replaceChildren(...[...own].map(([url,name]) => h('li',{},h('span',{title:url},name),h('button',{type:'button','aria-label':'Take out '+name,title:'Take out',onclick:() => { own.delete(url); drawMine(); site.focus(); }},'×'))));
       mine.hidden = !own.size;
     };
-    const site = ui.input({placeholder:'BBC, or gazette.example.com',maxlength:300,autocomplete:'off',spellcheck:'false'});
+    const site = ui.input({placeholder:'BBC, or gazette.example.com','aria-label':'Add a site by its name or address',maxlength:300,autocomplete:'off',spellcheck:'false'});
     site.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add.click(); } };
     const keep = (s) => { own.set(s.url,s.name); site.value = ''; drawMine(); say(s.name+' is in.'); site.focus(); };
     const add = ui.button('Add',async () => {
@@ -69,7 +69,7 @@ export async function mount(el,opts) {
       } catch (e) { sites.wrong(e.message); }
       finally { finding = false; }
     });
-    const sites = field('Your own sites (if you like)',h('div',{},h('div',{class:'paper-add'},site,add),mine),'Type a name or an address. I find the news of that site by myself.');
+    const sites = field('Add a site of your own (if you like)',h('div',{},h('div',{class:'paper-add'},site,add),mine),'Its name or its address is enough. I find its news by myself.');
     const seg = ui.seg('How long',[[3,'3 minutes'],[5,'5 minutes'],[10,'10 minutes']],long,(v) => { long = v; priced(); });
     const when = ui.select('When',[['manual','When I ask for it'],['start','Each day when Bob starts'],['time','Every day at a time']],p.schedule || 'manual',(v) => { clock.hidden = v !== 'time'; priced(); });
     const time = ui.input({type:'time',value:p.time || '07:00'}), clock = field('At',time);
@@ -272,6 +272,8 @@ export async function mount(el,opts) {
     const { at,stories,facts = {},missed,reading } = issue;
     const sheet = h('section',{class:'folio' + (p?.monochrome && !example ? ' mono' : ''),'aria-label':'The paper'});
     reader = navigation(issue,example ? 0 : selected);
+    // Without a key all of it is only quoted, so that is said before they wonder about it.
+    if (issue.linksOnly && issue.why === 'key') main.append(ui.note(WHY.key,'tip'));
     main.append(reader.nav,sheet);
     const date = new Date(at).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric',year:'numeric'});
     sheet.append(h('div',{class:'folio-line'},h('span',{},date),h('span',{},minutes(reading.minutes) + ' to read')),
@@ -282,7 +284,7 @@ export async function mount(el,opts) {
     sheet.append(articles,h('footer',{},'End of the paper'));
     reader.bind(articles);
     if (example) return;
-    main.append(h('div',{class:'paper-notes'},issue.linksOnly && ui.note(WHY[issue.why] || WHY.writer,'bad'),
+    main.append(h('div',{class:'paper-notes'},issue.linksOnly && issue.why !== 'key' && ui.note(WHY[issue.why] || WHY.writer,'bad'),
       missed?.length > 0 && ui.note('Left out today, because they did not answer or don’t allow it: ' + missed.join(', ') + '.'),
       issue.cost > 0 && ui.note('This edition cost '+cents({usd:issue.cost}).replace('about ','')+'.','cost')),ending(s));
   }

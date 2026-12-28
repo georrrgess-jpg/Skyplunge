@@ -7,8 +7,8 @@ const PAGE = 150, KINDS = ['.xlsx','.xlsm','.csv','.tsv','.txt'];
 const many = (n,one,more = one + 's') => (n === 1 ? '1 ' + one : n.toLocaleString('en-US') + ' ' + more);
 export async function mount(el,opts) {
   const { ui } = opts, { h,ask,main,action,say,leave,on,run,confirm,alive } = await panel(el,opts,'finish');
-  let state, typed, cells, shown, only = false, timer, sending = null, head;
-  const call = async (key,data = {}) => { await flush(); return ask(key,{ revision:state.revision,...data }); };
+  let state, typed, cells, shown, only = false, timer, sending = null, naming = null, head;
+  const call = async (key,data = {}) => { await flush(); await named(); return ask(key,{ revision:state.revision,...data }); };
   const act = (key,data) => async () => render(await call(key,data));
 
   // --- nothing open yet --------------------------------------------------------------------------------------------------
@@ -37,6 +37,7 @@ export async function mount(el,opts) {
       } });
     place.setAttribute('data-guide','file');
     const paste = ui.field('Or paste it here',box);
+    paste.classList.add('daily-field'); // typed by hand, it is worth a question before they leave
     paste.setAttribute('data-guide','paste');
     main.append(h('div',{class:'fill-start'},place,ui.example({ art:art(), title:'A guest list without its emails', text:'Two are written, and ten fill in by themselves. Costs nothing.', open:() => run(async () => render(await ask('example'))) }),
       ui.card(paste,under), ui.note('Your list stays on this PC, encrypted, until you press Clear.','safe'),
@@ -86,6 +87,13 @@ export async function mount(el,opts) {
       redraw();
     }).finally(() => { sending = null; });
     return sending;
+  }
+  /** The name of the new column goes over by itself, and at the latest before anything is done with it. */
+  function named() {
+    if (!naming) return null;
+    clearTimeout(naming);
+    naming = null;
+    return ask('name',{ text:state.name });
   }
   function redraw() {
     for (const line of cells.values()) mark(line,line.i);
@@ -144,7 +152,7 @@ export async function mount(el,opts) {
   }
   function table() {
     const { names,target,heads } = state, fresh = target === names.length;
-    const title = fresh && heads ? ui.input({ value:state.name, maxlength:80, placeholder:'Name this column', 'aria-label':'Name of the new column', oninput:(e) => { state.name = e.target.value; clearTimeout(title.wait); title.wait = setTimeout(() => ask('name',{ text:e.target.value }).catch(() => {}),300); } }) : null;
+    const title = fresh && heads ? ui.input({ value:state.name, maxlength:80, placeholder:'Name this column', 'aria-label':'Name of the new column', oninput:(e) => { state.name = e.target.value; clearTimeout(naming); naming = setTimeout(() => named().catch(() => {}),300); } }) : null;
     const body = h('tbody',{}), more = h('button',{ type:'button', class:'btn quiet fill-more', onclick:() => list(shown.at + PAGE) });
     const room = h('div',{ class:'fill-scroll', tabindex:'-1', onscroll:() => { if (!more.hidden && room.scrollTop + room.clientHeight > room.scrollHeight - 600) list(shown.at + PAGE); } },
       h('table',{},h('thead',{},h('tr',{},h('th',{},h('span',{class:'only-read'},'Row')),names.map((s,j) => (j === target ? null : h('th',{scope:'col'},s))),h('th',{ scope:'col', class:'fill-cell' },title || (fresh ? 'New column' : names[target])))),body),more);
@@ -249,7 +257,8 @@ export async function mount(el,opts) {
   function render(s) {
     if (!alive()) return;
     clearTimeout(timer);
-    timer = null;
+    clearTimeout(naming);
+    timer = naming = null;
     state = s;
     head ||= ui.head('Fill in the rest','Do the first two rows. I do the rest, and you look it over first.');
     main.replaceChildren(head);
@@ -277,5 +286,5 @@ export async function mount(el,opts) {
     render(await ask('excel'));
   }
   await run(view);
-  return () => { flush().catch(() => {}).finally(leave); };
+  return () => { flush().then(named).catch(() => {}).finally(leave); };
 }

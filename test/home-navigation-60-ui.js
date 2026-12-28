@@ -10,6 +10,9 @@ const { settle, look, nameless, faint } = require('./access-checks');
 const { easeOf } = require('../src/main/ease');
 const { DEFAULTS } = require('../src/main/settings');
 const { view, plan } = require('../src/main/daily/dinner');
+const { kitchen } = require('./dinner-fixture');
+const { Filling } = require('../src/main/daily/filling');
+const { SOURCES, INTERESTS } = require('../src/main/daily/sources');
 const { preferences } = require('../src/main/daily/desktop');
 const guides = require('../src/main/daily/guide');
 
@@ -57,12 +60,14 @@ test.after(() => browser.close());
 async function open(t, { page = 'dinner', tools = false, docked = false, width = 1160, height = 824, style } = {}) {
   const p = await browser.page(t);
   const settings = { ...DEFAULTS, hasKey: true, onboarded: true, motion: 'less', accent: '#FFB020', look: 'dark', ...style };
+  const empty = kitchen(t).ask('view'), news = { interests: INTERESTS, sources: SOURCES, prices: {}, step: 0, aloud: false, key: true };
+  const list = new Filling({ rows: [['Cedar'], ['Fern'], ['Iris']], heads: false });
   const states = {
     'coach.view': { options: [], days: [], categories: { week: [] } },
-    'dinner.view': view(), 'dinner.plan': view(plan({}, { fridge: 'spinach, carrots' })),
+    'dinner.view': empty, 'dinner.plan': { ...empty, ...view(plan({}, { fridge: 'spinach, carrots' })) },
     'finish.view': {}, 'finish.clear': {},
-    'finish.load': { rows: [['Cedar'], ['Fern'], ['Iris']], target: 1, revision: 'a', examples: [[0, 'Cedar Ave']] },
-    'paper.view': {}, 'paper.save': { p: { feeds: ['https://example.invalid/news'] } },
+    'finish.load': { rows: list.rows, names: list.names, heads: false, target: 1, open: [], name: '', first: 1, kind: 'paste', title: 'The list you pasted', revision: 'a', look: list.look(), key: true },
+    'paper.view': news, 'paper.save': { ...news, p: { feeds: ['https://example.invalid/news'], interests: ['World'], schedule: 'manual', minutes: 5 } },
     'start.due': 0, 'start.find': [],
   };
   await p.open('home', width, height, preload, {
@@ -106,8 +111,8 @@ async function leave(p) {
 test('Every route protects edits even without Desktop tools, and cancel keeps the page, field and Back entry', async (t) => {
   const p = await open(t, { page: 'coach' });
   await click(p, '#nav [data-page=dinner]');
-  await p.waitFor(() => document.querySelector('.dinner-page .daily-grid'));
-  await edit(p, '.daily-grid input', 'Test household');
+  await p.waitFor(() => document.querySelector('.dinner-page .dinner-question'));
+  await edit(p, '.dinner-question input.input', 'Test household');
   for (const route of [
     () => click(p, '#nav [data-page=finish]'),
     () => click(p, '#strip .icon-btn'),
@@ -135,13 +140,13 @@ test('Every route protects edits even without Desktop tools, and cancel keeps th
   await p.waitFor(() => document.body.dataset.page === 'coach');
   assert.equal(await p.evaluate(() => sent.filter((n) => n === 'dinner.leave').length), 1);
   await click(p, '#strip button[aria-label="Forward to Dinner planner"]');
-  await p.waitFor(() => document.querySelector('.dinner-page .daily-grid input'));
-  assert.equal(await p.evaluate(() => document.querySelector('.daily-grid input').value.includes('Test household')), false);
+  await p.waitFor(() => document.querySelector('.dinner-question input.input'));
+  assert.equal(await p.evaluate(() => document.querySelector('.dinner-question input.input').value.includes('Test household')), false);
 });
 
 test('The current page, Tasks, full screen and keyboard help keep the original visit and selection', async (t) => {
   const p = await open(t);
-  await edit(p, '.daily-grid input', 'Editing here');
+  await edit(p, '.dinner-question input.input', 'Editing here');
   await p.evaluate(() => input.setSelectionRange(2, 5));
   await click(p, '#nav [data-page=dinner]');
   await trigger(p, 'dinner');
@@ -188,7 +193,7 @@ test('Forward asks about changes and preserves its destination when dismissed', 
   assert.equal(await p.evaluate(() => document.querySelector('#strip button[aria-keyshortcuts="Alt+ArrowRight"]').disabled), true);
 });
 
-test('Finish it protects pasted rows and the active table. Desktop commands cannot change a pending choice', async (t) => {
+test('Fill in the rest asks about a list that was typed and not used. Once it is open it is kept, and nothing is asked', async (t) => {
   const p = await open(t, { page: 'finish', tools: true });
   await edit(p, '.finish-page textarea', 'Cedar\nFern\nIris');
   await quick(p, 'dinner');
@@ -196,28 +201,22 @@ test('Finish it protects pasted rows and the active table. Desktop commands cann
   await p.keyboard.press('Escape');
   await p.waitFor(() => sent.includes('quick.cancel.dinner'));
   assert.equal(await p.evaluate(() => input.value), 'Cedar\nFern\nIris');
-  await action(p, 'Use these rows');
-  await p.waitFor(() => document.querySelector('.pattern-scroll input'));
-  await edit(p, '.pattern-scroll tbody tr:nth-child(2) input', 'Fern Ave');
-  await trigger(p, 'finish');
-  await click(p, '#nav [data-page=finish]');
-  await click(p, '[data-toolkey=shortcuts]');
-  await question(p, /Desktop tools.+working table/);
-  await p.keyboard.press('Escape');
+  // Desktop commands cannot change a choice that is still open.
   await quick(p, 'paper');
-  await question(p, /Morning paper.+working table/);
+  await question(p, /Morning paper.+unsaved changes/);
   await trigger(p, 'coach');
   await quick(p, 'dinner');
   await p.waitFor(() => sent.filter((n) => n === 'quick.cancel.dinner').length === 2);
   await question(p, /Morning paper/);
-  assert.deepEqual(await p.evaluate(() => [
-    input.isConnected, input.value, document.querySelector('.pattern-scroll input').value,
-    sent.filter((n) => /\.(enter|leave)$/.test(n)),
-  ]), [true, 'Fern Ave', 'Cedar Ave', ['finish.enter']]);
-  await leave(p);
-  await p.waitFor(() => !!document.querySelector('.paper-page textarea'));
-  assert.deepEqual(await p.evaluate(() => sent.filter((n) => /\.(enter|leave)$/.test(n)).sort()),
-    ['finish.enter', 'finish.leave', 'paper.enter']);
+  await p.keyboard.press('Escape');
+  await action(p, 'Use this list');
+  await p.waitFor(() => document.querySelector('.fill-work input'));
+  await edit(p, '.fill-work tbody tr:nth-child(2) input', 'Fern Ave');
+  assert.deepEqual(await p.evaluate(() => [input.isConnected, input.value, sent.filter((n) => /\.(enter|leave)$/.test(n))]), [true, 'Fern Ave', ['finish.enter']]);
+  await trigger(p, 'paper');
+  await p.waitFor(() => !!document.querySelector('.paper-form'));
+  await p.waitFor(() => sent.includes('finish.leave'));
+  assert.ok(await p.evaluate(() => sent.indexOf('finish.fill') > 0 && sent.indexOf('finish.fill') < sent.indexOf('finish.leave')), 'what was typed last goes along before the page is left');
 });
 
 test('Saved meal plans, grocery checks, pantry filters and saved paper preferences do not trigger stale warnings', async (t) => {
@@ -240,13 +239,14 @@ test('Saved meal plans, grocery checks, pantry filters and saved paper preferenc
   await p.keyboard.press('ArrowUp');
   assert.equal(await p.evaluate(() => document.activeElement.selectedIndex), 0);
   await quick(p, 'paper');
-  await p.waitFor(() => !!document.querySelector('.paper-page textarea'));
-  await edit(p, '.paper-page textarea', 'https://example.invalid/news');
+  await p.waitFor(() => !!document.querySelector('.paper-form'));
+  await click(p, '.paper-more summary');
+  await edit(p, '.paper-more input.input', 'Space');
   await click(p, '#nav [data-page=coach]');
   await question(p, /Cost coach/);
   await p.keyboard.press('Escape');
-  await action(p, 'Save preferences');
-  await p.waitFor(() => !document.querySelector('.paper-page textarea'));
+  await action(p, 'Make my paper');
+  await p.waitFor(() => !document.querySelector('.paper-form'));
   await trigger(p, 'coach');
   await p.waitFor(() => document.body.dataset.page === 'coach');
   assert.equal(await p.evaluate(() => sent.some((n) => n.startsWith('quick.cancel.'))), false);
@@ -300,7 +300,7 @@ for (const [width, height, style, docked] of [
     await p.waitFor(() => document.activeElement.getAttribute('aria-label') === 'Exit full screen');
     await p.keyboard.press('Escape');
     await p.waitFor(() => !document.body.classList.contains('full-screen'));
-    await p.evaluate(() => document.querySelector('.daily-grid input').focus());
+    await p.evaluate(() => document.querySelector('.dinner-question input.input').focus());
     await p.keyboard.press('F6');
     assert.equal(await p.evaluate(() => document.activeElement.checkVisibility() &&
       document.activeElement.matches('#names, #nav button[aria-current], #strip button:enabled')), true);
@@ -338,7 +338,7 @@ test('Resizing through the compact toolbar keeps keyboard targets on-screen in b
 
 test('Drawer navigation is reachable after canceling a departure and after returning to a wide layout', async (t) => {
   const p = await open(t, { width: 230, height: 320, style: zoom });
-  await edit(p, '.daily-grid input', 'Kitchen draft');
+  await edit(p, '.dinner-question input.input', 'Kitchen draft');
   await p.keyboard.press('F6');
   await p.keyboard.press('Enter');
   await p.waitFor(() => document.body.dataset.list === 'open');
