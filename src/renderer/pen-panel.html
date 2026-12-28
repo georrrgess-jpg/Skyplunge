@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Bob’s typing controls</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="pen-panel.css">
+</head>
+<body>
+  <section class="panel rim" id="panel" aria-label="Live typing controls">
+    <header class="panel-head" id="head">
+      <button class="handle" id="handle" aria-label="Move the controls. Use the arrow keys" title="Move"></button>
+      <i class="lamp" id="lamp" aria-hidden="true"></i>
+      <div class="grow"><h1 id="name">Live typing</h1><p id="where"></p></div>
+      <button class="icon-btn" id="small"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14.500l5-5 5 5"/></svg></button>
+      <button class="icon-btn" id="close" aria-label="Close the controls" title="Close. The typing goes on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+    </header>
+
+    <div class="stage" id="stage" hidden>
+      <div class="tape" aria-hidden="true"><div class="run" id="run"><span class="was"><span id="was"></span><span id="slip"></span></span><span class="next" id="next"></span></div><i class="caret" id="caret"></i></div>
+      <div class="track" id="track" role="progressbar" aria-label="How much is typed" aria-valuemin="0" aria-valuemax="100"><i id="bar"></i></div>
+      <p class="how"><span id="speedSaid"></span><span id="leftSaid"></span></p>
+      <div class="keys" id="keys" role="group" aria-label="Typing">
+        <button class="round" id="back" aria-label="Back to the start of the sentence" title="Back a sentence"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 6.500v11"/><path class="solid" d="M18 6.800v10.400L9.500 12z"/></svg></button>
+        <button class="play" id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid on" d="M9 6.200v11.600l9-5.800z"/><path class="wait" d="M9.250 7v10M14.750 7v10"/></svg></button>
+        <button class="round" id="stop" aria-label="Stop typing" title="Stop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="solid" x="7.500" y="7.500" width="9" height="9" rx="1.500"/></svg></button>
+        <button class="round" id="rest" aria-label="Put the rest in at once" title="Put the rest in at once"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.500 6.500v11"/><path class="solid" d="M6 6.800v10.400l8.500-5.200z"/></svg></button>
+      </div>
+    </div>
+
+    <p class="note" id="note" hidden></p>
+    <div class="left" id="left" hidden><p id="leftWords"></p><div><button class="act main" id="goOn">Go on with it</button><button class="act quiet" id="forget">Forget it</button></div></div>
+
+    <div class="full" id="full">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Live typing controls">
+        <button role="tab" id="t-rhythm" data-v="rhythm" aria-controls="v-rhythm">Rhythm</button><button role="tab" id="t-text" data-v="text" aria-controls="v-text">Text</button><button role="tab" id="t-new" data-v="new" aria-controls="v-new">New text</button>
+      </div>
+
+      <div class="views" id="views">
+        <section class="view" id="v-rhythm" role="tabpanel" aria-labelledby="t-rhythm">
+          <div class="styles" id="styles" role="radiogroup" aria-label="Style"></div>
+          <p class="about" id="about"></p>
+          <div class="sliders" id="sliders"></div>
+          <button class="more" id="more" aria-expanded="false" aria-controls="fine"><span>Fine-tune</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.500 6l6 6-6 6"/></svg></button>
+          <div class="fine" id="fine" hidden>
+            <div class="sliders" id="sliders2"></div>
+            <div class="field"><b id="kindsName">Kinds of slips</b><div class="kinds" id="kinds" role="group" aria-labelledby="kindsName"></div></div>
+            <div class="field"><b id="formatName">Headings, bold and lists</b><div class="tabs" id="format" role="radiogroup" aria-labelledby="formatName"><button role="radio" data-v="along">While typing</button><button role="radio" data-v="end">At the end</button></div></div>
+          </div>
+        </section>
+
+        <section class="view" id="v-text" role="tabpanel" aria-labelledby="t-text" hidden>
+          <div class="box" id="flow"><div class="flow" id="page"><span id="done"></span><span id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="What Bob still has to type. You can change it" spellcheck="false"></span></div></div>
+          <p class="help" id="textHelp">Change what is still to come, and I type it like that.</p>
+          <form class="ask" id="ask"><input class="input" id="wish" maxlength="400" autocomplete="off" aria-label="Tell me how to change the rest" placeholder="Make the rest shorter"><button class="icon-btn" id="askGo" aria-label="Change the rest" title="Change the rest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18.500v-13M6.500 11L12 5.500 17.500 11"/></svg></button></form>
+          <p class="help">This asks OpenAI, and I tell you what it cost.</p>
+        </section>
+
+        <section class="view" id="v-new" role="tabpanel" aria-labelledby="t-new" hidden>
+          <div class="box"><textarea class="area" id="fresh" maxlength="200000" aria-label="The text that I should type" placeholder="Paste or write what I should type"></textarea></div>
+          <p class="help" id="size"></p>
+          <div class="field"><b id="placesName">Where it goes</b><div class="places" id="places" role="radiogroup" aria-labelledby="placesName"></div></div>
+          <button class="act main" id="start">Start typing</button>
+          <p class="help">Made to be watched. Not for making a teacher, an examiner or an AI detector believe that you typed it.</p>
+        </section>
+      </div>
+    </div>
+  </section>
+  <script type="module" src="pen-panel.js"></script>
+</body>
+</html>

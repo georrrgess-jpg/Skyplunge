@@ -49,6 +49,9 @@ const DEFAULTS = {
   wallpaper: { before: '', mine: '' }, // the user's own, and the picture of Bob's that is there instead
   liveSpeed: 'natural', // steady | natural | quick: when he types a text out like a person, see pen/
   liveSlips: 'natural', // natural | few | none
+  liveStyle: '', // calm | natural | quick | careful | demo | own; empty to go by the two above, as it was before there were styles
+  liveOwn: {}, // their own style: numbers only, see pen/styles.js
+  penAt: {}, // where they have put the controls of the live typing, and how large: numbers only, see pen/panel.js
   liveOffer: true, // he may offer that himself where it is nice to watch
   ownWords: '', // something they wrote, for the tone of what he writes in their name
   instructions: '',

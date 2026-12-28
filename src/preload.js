@@ -9,7 +9,7 @@ const RECEIVE = new Set([
 ]);
 const PANEL = /^(?:(tasks|canvas|teach|widgets|holo|text|desk):[a-z]+|play:(?:scene|away))$/;
 const SEND = /^(?:(island|overlay|capture|mic|tasks|canvas|teach|widgets|holo|text):[a-z]+|play:(?:ready|motion))$/;
-const EASIER = /^(signs|captions|easier|translation):[a-z]+$/; // numbers and light on the screen, captions, the bar from the keyboard
+const EASIER = /^(signs|captions|easier|translation|pen):[a-z]+$/; // numbers and light on the screen, captions, the bar from the keyboard, the controls of the live typing
 const INVOKE = /^(?:settings:[a-z]+|home:call)$/i;
 
 /** What makes him easier to see and use, as it was when this window was made: known before the first frame, see main/ease.js */

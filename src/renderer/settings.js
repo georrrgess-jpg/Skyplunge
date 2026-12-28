@@ -13,9 +13,9 @@ const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
 const INKS = { 'Bob’s colour': '', Red: '#FF4D5E', Yellow: '#FFD43B', Green: '#2BD576', Blue: '#3D8BFF', Purple: '#9B5CFF', Pink: '#FF5CA8', White: '#FFFFFF' };
-const CHOICES = ['liveSpeed', 'liveSlips', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
+const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
 const HELP = {
-  liveSpeed: { steady: 'For a document you want typed out before your eyes. About 40 words a minute.', natural: 'For a document you want typed out before your eyes. About 60 words a minute.', quick: 'For a document you want typed out before your eyes. About 95 words a minute.' },
+  liveStyle: { calm: 'Unhurried and even, with time to think. About 40 words a minute.', natural: 'Bursts, breaths, and a slip now and then that I put right. About 60 words a minute.', quick: 'Like somebody who types all day. About 95 words a minute.', careful: 'No slips. I weigh a word now and then before it stays.', demo: 'Even, clean and without waiting. Made for recordings.', own: 'As you have set it in the typing controls.' },
   wakeEase: { strict: 'Hardly ever by mistake. Say it clearly, and not from too far.', balanced: 'Right for most rooms and voices.', easy: 'For quiet or far voices. Other words will wake me now and then.' },
   voice: { natural: 'An AI voice from OpenAI, about 2¢ for each minute I talk.', windows: 'The voice built into Windows. Free, but I can’t hear you while I talk.', off: 'Only in writing.' },
   listening: { thrifty: 'Your words show up at each pause. About 0.5¢ a minute.', live: 'Your words show up while you speak. About 1.7¢ a minute.' },
@@ -51,12 +51,14 @@ function show(s) {
   const there = [...new Set([...(current.browsers || []), current.browser].filter((k) => BROWSERS[k]))];
   $('browser').replaceChildren(new Option('The one Windows uses', ''), ...there.map((k) => new Option(BROWSERS[k], k)));
   $('browser').value = current.browser || '';
+  $('liveStyle').lastElementChild.hidden = !current.liveOwn?.speed; // nothing of theirs before they have turned something
   for (const id of CHOICES) {
+    const is = id === 'liveStyle' ? current.liveStyle || { steady: 'calm', quick: 'quick' }[current.liveSpeed] || 'natural' : current[id];
     for (const b of $(id).children) {
       b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', b.dataset.v === current[id]);
+      b.setAttribute('aria-checked', b.dataset.v === is);
     }
-    if (HELP[id]) $(`${id}Help`).textContent = HELP[id][current[id]];
+    if (HELP[id]) $(`${id}Help`).textContent = HELP[id][is];
   }
   const natural = current.conversation === 'natural';
   if (natural && current.voice !== 'natural') $('conversationHelp').textContent = 'This needs “Natural” under How I answer. Until then we talk the quick way.';
@@ -340,6 +342,7 @@ function versions(v) {
 $('versionAct').onclick = () => page(newest?.newer ? 'install' : 'check').then(versions).catch((e) => toast(e.message));
 $('whatsNew').onclick = () => visit('news');
 $('openWriting').onclick = () => visit('writing');
+$('penOpen').onclick = () => bobApi.invoke('home:call', { page: 'typing', name: 'open' }).then((r) => r?.ok || toast('I couldn’t open the controls just now.'));
 $('openBrowserLink').onclick = () => visit('browserlink');
 $('browserReads').onclick = async () => {
   try {

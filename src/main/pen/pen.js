@@ -299,7 +299,9 @@ class Pen extends EventEmitter {
         this.tell();
       }
       const found = await this.compared(later && source, signal);
-      return { ms: Date.now() - began, letters: now.letters, ...found };
+      const did = { ms: Date.now() - began, letters: now.letters, ...found };
+      this.emit('done', did);
+      return did;
     } catch (e) {
       // Told to stop, he still puts the word right that he was in; once they are in there themselves, he touches nothing.
       if (e instanceof Aborted && e.message !== 'user' && !now.touched && same(input.foreground(), now.window)) await this.mend().catch(() => {});

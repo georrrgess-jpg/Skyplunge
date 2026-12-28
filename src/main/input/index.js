@@ -523,6 +523,8 @@ class Input extends EventEmitter {
   popupsOver(id) { try { return backend.popupsOver?.(id) || []; } catch { return []; } }
   /** Whether a menu of this window is open, or has the keyboard with nothing dropped down. */
   menuOpen(id) { try { return !!backend.menuOpen?.(id); } catch { return false; } }
+  /** The letters on the rows of the keyboard in use there, or null. */
+  keyRows(id) { try { return backend.keyRows?.(id) || null; } catch { return null; } }
   titleOf(id) { try { return (id && backend.titleOf?.(id)) || ''; } catch { return ''; } }
   /** Whether a window is a box of a fixed size, as dialogs are. */
   isBox(id) { try { return backend.sizable ? !backend.sizable(id) : false; } catch { return false; } }
