@@ -41,6 +41,7 @@ const { Goal } = require('./goal');
 const { again } = require('./again');
 const { saying } = require('./which');
 const { typeInto } = require('./typing');
+const meantField = require('./meant-field');
 const { turn } = require('./wheel');
 const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
@@ -2005,6 +2006,7 @@ class Agent extends EventEmitter {
         if (submitting) fields.searchWindow(input, batch.activeField, search);
       }
       this.before = input.foregroundTitle(); // to tell the next screen from this one
+      if (moves(cmd) && !['type', 'key'].includes(cmd.op)) meantField.moved(this);
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
@@ -2175,6 +2177,7 @@ class Agent extends EventEmitter {
             batch.opening = { which: opening, previous: String(input.foreground() || ''), until: Date.now() + 400 };
           }
           await input.combo(combo, signal);
+          meantField.keyed(this, combo);
           record?.();
           if (pasting) this.clip?.pasted();
           if (/^(?:ctrl|cmd)\+(?:shift\+)?[cx]$/.test(combo.join('+'))) this.clip?.keep(); // copied on purpose
@@ -3067,6 +3070,7 @@ class Agent extends EventEmitter {
     if (html !== undefined && appOf(this.front()) === 'terminal') throw new Error('this is a terminal; use type');
     await toEditor(this, signal);
     const steady = this.steady(signal), window = String(this.input.foreground());
+    await meantField.ready(this, text, { signal, notes: this.batch?.notes });
     await this.clip.put({ text, html });
     this.ownUp();
     steady();

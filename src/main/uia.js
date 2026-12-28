@@ -592,9 +592,10 @@ class Uia {
   /**
    * What has the keyboard, as { name, type, x, y, w, h, password }, or null when Windows can't say.
    * @param value also what is written in it  @param most but not when that is more than so many letters; then { long }
+   * @param where also whether it is part of a page: { inPage, id }. A browser's own bar can look like the box of a site
    */
-  focused({ value = false, most = 0, identity = false } = {}) {
-    return this.ask({ kind: 'focus', value, ...(most ? { most } : {}), ...(identity ? { identity } : {}) });
+  focused({ value = false, most = 0, identity = false, where = false } = {}) {
+    return this.ask({ kind: 'focus', value, ...(most ? { most } : {}), ...(identity ? { identity } : {}), ...(where ? { where } : {}) });
   }
 
   /** The words that are selected where the keyboard is, as { text, readonly, known, password, name, type, window }, or null; see the worker. */

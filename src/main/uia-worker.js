@@ -1155,6 +1155,7 @@ function webForm(m) {
 
 const BUTTONS = new Set([50000, 50011, 50031]), INSIDES = new Set([50006, WORDS, 50025, 50026]);
 const BUTTON_LEVELS = 3, LEVELS = 14; // how far up the button around a text, and the thing asked about, are looked for
+const DEEPEST = 60; // pages put their boxes into one another; a call costs little
 
 /**
  * What is at a point. When that is the text or picture inside a button, `button` is the name of the button.
@@ -1272,10 +1273,31 @@ function keyboardTarget(el) {
   return r;
 }
 
-/** What has the keyboard. @param value also what is written in it, unless it is a password */
-function focus(value, most, identity) {
-  return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, guarded()), (el) => {
+/**
+ * Whether an element belongs to a page and not to the program that shows it. A browser's own bar and a box
+ * that a site has drawn can have the same name and look alike, but only one of them is inside a document.
+ * @returns true, false, or null when it lies too deep to tell
+ */
+function inPage(el, type) {
+  let found = type === DOCUMENT ? true : type === WINDOW ? false : null;
+  climb(el, 1, (up, level) => {
+    if (up.type === DOCUMENT) found = true;
+    else if (up.type === WINDOW) found = false;
+    return found === null && level < DEEPEST;
+  }, found === null, basics());
+  return found;
+}
+
+/** What has the keyboard. @param value also what is written in it, unless it is a password  @param where also whether it is part of a page, and its author's id */
+function focus(value, most, identity, where) {
+  return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, request('focus', [...BASICS, ...GUARDS, HAS_TEXT, OWN_ID])), (el) => {
     const r = keyboardTarget(el);
+    // The search box of many sites offers suggestions, so it counts as a drop-down. It is one to write in all the same, which a mere choice is not.
+    if (r.type === 50003 && property(el, HAS_TEXT) === 1) Object.assign(r, { type: EDIT, combo: true });
+    if (where) {
+      r.inPage = inPage(el, r.type);
+      if (!r.password) r.id = String(property(el, OWN_ID) || '').slice(0, 80);
+    }
     if (identity) {
       if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen) || hiddenNative(el) || (legacyState(el) & (HIDDEN | UNAVAILABLE))) return null;
       if (!r.password && (r.type === EDIT || r.type === DOCUMENT)) r.runtime = runtimeOf(el);
@@ -1919,7 +1941,7 @@ const JOBS = {
   point: (m) => at(m.x, m.y, m.target),
   around: (m) => around(m.x, m.y, m.target),
   bare: (m) => bare(m.target, m.points),
-  focus: (m) => focus(m.value, m.most, m.identity),
+  focus: (m) => focus(m.value, m.most, m.identity, m.where),
   selection: (m) => selection(m.hwnd, m.max),
   writing,
   before: (m) => before(m.text, m.letters, m.select),
