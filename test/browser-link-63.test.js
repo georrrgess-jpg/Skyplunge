@@ -100,7 +100,8 @@ test('direct voice requests distinguish Browser link work from ordinary browsing
     ['Find the tab with the invoice', { op: 'find', query: 'invoice' }],
     ['work in a background tab while I use another one', { op: 'tabs' }],
     ['fill field number 1 with Blue Finch in that background tab', { op: 'fill', ref: 1, value: 'Blue Finch' }],
-    ['connect the browser extension for Firefox', { op: 'open', browser: 'firefox' }],
+    ['connect the browser extension for Firefox', { op: 'setup', browser: 'firefox' }],
+    ['open the browser extension for Firefox', { op: 'open', browser: 'firefox' }],
     ['stop working on these tabs', { op: 'stop' }],
   ]) assert.deepEqual(intent(words), expected, words);
   for (const words of ['Open my browser', 'Open Chrome browser', 'Show me the Edge browser', 'Open the invoice', 'Explain how to summarize my tabs', 'Click the button']) {
