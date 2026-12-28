@@ -27,7 +27,7 @@ const shell = (code, file) => { const got = spawnSync('powershell', ['-NoProfile
 module.exports = async ({ app, settings, socket, talk, wake, home, parts }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 170000);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-doctor-')), errors = [], sent = [], captions = [];
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-doctor-'))), errors = [], sent = [], captions = [];
   for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, (x) => errors.push(x?.stack || String(x)));
   socket.ready = async () => {};
   socket.create = async (body) => { if (!body.prompt_cache_options?.prewarm) sent.push(body); return { id: 'x', usage: { input_tokens: 1, output_tokens: 1 }, output: [] }; };

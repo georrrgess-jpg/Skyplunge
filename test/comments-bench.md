@@ -1,8 +1,8 @@
 # Working through comments, measured
 
 Ten invented Word documents from `test/comments-make.js` with 5 to 60 comments each (231 in all): replies, tables in tables,
-deleted passages, changes of others, and reviewers who want opposite things. Five are written the way Word does it, the others the
-way Google Docs and older programs do. 1 to 5 were used while this was written, 6 to 10 only afterwards. Run it with
+deleted passages, changes of others, and reviewers who want opposite things. Seven keep the replies the way Word does it, three
+leave that part out, as Google Docs and older programs do. 1 to 5 were used while this was written, 6 to 10 only afterwards. Run it with
 
     node test/comments-bench.js [FOLDER FOR THE COPIES]
 
