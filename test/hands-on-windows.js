@@ -114,13 +114,13 @@ module.exports = async ({ check, run, until, front, bare, agent, input, uia, eye
   const [found, alone] = await timed(() => uia.find(input.foreground(), ['Go 7'], { exact: true }));
   uia.heavy = null;
   // On a slow machine this has to be known when the next check fails.
-  const asks = [];
+  const asks = [], began = Date.now();
   for (const [who, worker] of Object.entries({ list: uia.lister, search: uia.scout })) {
     const { ask } = worker;
     worker.ask = async (m, most) => {
       const by = m.kind === 'address' ? ` for ${new Error().stack.match(/main[\\/](?!uia)[\w\\/-]+\.js:\d+/)?.[0]}` : '';
       const from = Date.now(), r = await ask.call(worker, m, most);
-      asks.push(`${who} ${m.kind}${by} ${Date.now() - from} of ${most} ms${r === null ? ', no answer' : ''}`);
+      asks.push(`${who} ${m.kind}${by} from ${from - began} for ${Date.now() - from} of ${most} ms${r === null ? ', no answer' : ''}`);
       return r;
     };
   }

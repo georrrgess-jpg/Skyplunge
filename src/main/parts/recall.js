@@ -19,7 +19,7 @@ const pack = require('../packs/recall');
 
 const OPEN_DAYS = 14; // what was left open longer ago is only told when they ask for it by name
 const OFFER_DAYS = 3;
-const TIMES = { meet: 250, offer: 20e3, look: 20e3, rest: 30 * 60e3, every: 4000, stat: 1500 };
+const TIMES = { meet: 1500, offer: 20e3, look: 20e3, rest: 30 * 60e3, every: 4000, stat: 1500 };
 const BROKE = 'Go on with this, which broke off: ';
 
 module.exports = (ctx, more = {}) => {
@@ -31,6 +31,8 @@ module.exports = (ctx, more = {}) => {
   let mine = null, wrote = 0, last = '', from = null; // `from`: the task that it goes on with
   let secret = false, job = {}; // `job.at`: where the one that runs is noted, for an answer that comes when the next has begun
   const met = new Map(); // windows of browsers -> whether they are private
+  let first = []; // what waits until a step has been done
+  const next = () => first.splice(0).forEach((go) => go());
   /** A private window leaves no trace here either. Its title does not always say what it is. */
   function meet() {
     const w = input.listWindows?.().find((x) => x.front);
@@ -39,8 +41,9 @@ module.exports = (ctx, more = {}) => {
     if (met.has(w.id)) return;
     met.set(w.id, false);
     const of = job;
-    // A page with thousands of things keeps Windows busy for a second with that, and the first step is on its way: that one goes first.
-    new Promise((go) => setTimeout(go, times.meet)).then(() => uia?.address?.(w.id, input.windowInfo?.(w.id), { aside: true })).then((a) => {
+    // A page with thousands of things keeps Windows busy for a second with that, and the first step is on its way: that one goes first,
+    // however slow the PC is. Only an answer that takes long to come is not waited for.
+    new Promise((go) => (first.push(go), setTimeout(go, times.meet))).then(() => uia?.address?.(w.id, input.windowInfo?.(w.id), { aside: true })).then((a) => {
       if (!a?.hidden) return;
       if (of === job) {
         met.set(w.id, true);
@@ -69,13 +72,14 @@ module.exports = (ctx, more = {}) => {
   });
   agent.on('plan', (p) => p && agent.running && note());
   const often = () => agent.running && Date.now() - wrote > times.every && note();
-  agent.on('did', () => (meet(), agent.steps || agent.ledger?.tally ? often() : null));
+  agent.on('did', () => (next(), meet(), agent.steps || agent.ledger?.tally ? often() : null));
   agent.on('turned', often);
   agent.on('previewNarrowed', (job) => {
     if (job?.book) books()?.far(job.book, { ...job.book.far, noReplay: true });
     if (agent.trail?.noReplay && agent.running) note();
   });
   agent.on('finished', () => {
+    next();
     note(agent.ended?.op === 'done' && !agent.halted);
     from = null;
   });

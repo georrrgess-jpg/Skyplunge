@@ -252,6 +252,27 @@ test('a private box beside the window in front is covered as well, and what lies
   for (const p of pics) assert.ok(!seenSecret(p), p);
 });
 
+test('a program that is slow to say what is being typed into: the private box that was pressed is covered all the same', async (t) => {
+  const s = studio(t), { things, hands, tutorials } = s, { focused } = s.ctx.uia;
+  things.pass = { name: 'Password', type: 50004, x: 500, y: 400, w: 200, h: 30, value: '', private: true }; // one whose letters can be read
+  let asked = 0;
+  for (const slow of [() => true, () => asked++ < 1]) { // it never says it, or not when it is asked first
+    asked = 0;
+    things.pass.value = '';
+    s.ctx.uia.focused = async (o) => (slow() ? null : focused(o));
+    await s.talk.start({ voice: false });
+    await s.talk.submit('record a tutorial on how to sign a report');
+    if (asked) asked = 0;
+    await hands.click(things.pass);
+    await hands.type('hushhush');
+    await hands.click(things.save);
+    await s.talk.submit('that’s it');
+    const [made] = tutorials.store.list().sort((a, b) => (b.at || 0) - (a.at || 0));
+    assert.ok(made.steps.some((x) => x.title === 'Type your password'), made.steps.map((x) => x.title).join(' | '));
+    for (const x of made.steps) assert.ok(x.pic && !seenSecret(tutorials.store.picture(made.id, x.pic)), x.title);
+  }
+});
+
 test('filmed once: steps, pictures, passwords and keys covered before anything is saved', async (t) => {
   const s = studio(t), { things, hands, tutorials, pages } = s;
   things.password.private = things.note.private = true;

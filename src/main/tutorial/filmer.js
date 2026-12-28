@@ -1,6 +1,6 @@
 'use strict';
 // Watches the user do something once, as when Bob is taught (../teach/recorder.js), and takes a picture of each step.
-const { Recorder } = require('../teach/recorder');
+const { Recorder, privateBox } = require('../teach/recorder');
 const { isSecret } = require('../memory/secrets');
 const { isBrowser } = require('../apps');
 const { without } = require('./camera');
@@ -105,7 +105,7 @@ class Filmer extends Recorder {
     if (['click', 'key', 'copy', 'paste'].includes(act.k)) {
       const { now } = this;
       act.pic = now?.pic || null;
-      if (act.k === 'click') Object.assign(act, { point: { x: now.x, y: now.y } }), now.look?.then((r) => ((act.box = boxOf(r)), r?.password && this.hide(r, act.pic)));
+      if (act.k === 'click') Object.assign(act, { point: { x: now.x, y: now.y } }), now.look?.then((r) => ((act.box = boxOf(r)), r && privateBox(r) && this.hide(r, act.pic)));
     }
     super.add(act);
   }

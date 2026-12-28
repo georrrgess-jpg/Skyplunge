@@ -40,7 +40,7 @@ class Recorder extends EventEmitter {
     this.run = null; // what is being typed just now
     this.typing = false;
     this.line = Promise.resolve(); // things are gone through one by one, in the order they happened
-    this.hover = this.lastDown = this.shown = null;
+    this.hover = this.lastDown = this.shown = this.into = null;
   }
 
   start() {
@@ -180,6 +180,7 @@ class Recorder extends EventEmitter {
     const button = at && !PRESSED.has(at.type) && at.button; // a picture or some words on a real button
     const type = button ? 50000 : at?.type || 0;
     e.act = { k: 'click', how: e.button, name: at?.password ? '' : tidyName((button || at?.name || '').replace(/\s+/g, ' ')).trim(), type, shell: !!e.shell, mods: e.mods || [], where: e.where, ...(at?.on === undefined ? {} : { on: at.on }) };
+    this.into = at && privateBox(at) ? { at, act: e.act } : null;
     this.add(e.act);
   }
 
@@ -193,7 +194,8 @@ class Recorder extends EventEmitter {
   // --- typing ---------------------------------------------------------------------------
   async typed(e) {
     if (!this.run) {
-      const field = await e.look;
+      // A program that is slow to say where the cursor is: right after a press into a private box it is there.
+      const field = (await e.look) || (this.into && this.acts.at(-1) === this.into.act ? this.into.at : null);
       // Space on a button presses it.
       if (e.char === ' ' && field && !BOXES.has(field.type) && field.type !== 50029) return this.add({ k: 'key', combo: ['space'] });
       const before = this.acts.findLast((a) => a.k !== 'hint');
@@ -205,7 +207,8 @@ class Recorder extends EventEmitter {
   /** What the box holds now. It may have added or put right something by itself. */
   reads(field, last = false) {
     const { run } = this;
-    if (!run || run.secret || !field) return;
+    if (!run || !field) return;
+    if (run.secret) return void (!run.field && hidden(field) && (run.field = field)); // it had not been told in time
     if (hidden(field)) return void Object.assign(run, { secret: true, keys: '', value: undefined }); // it turned into one
     if (run.field && field.type === run.field.type && field.name === run.field.name && Math.abs((field.y || 0) - (run.field.y || 0)) < 40) run.value = field.value;
     else if (last) run.moved = true;
@@ -227,6 +230,8 @@ class Recorder extends EventEmitter {
 
 /** Whether nobody may know what goes in there. Not being told counts as that. */
 const hidden = (field) => !field || !!field.password || SECRET_BOX.test(field.name || '');
+/** Whether what is typed there is nobody's business. The name of a whole page says nothing about it. */
+const privateBox = (at) => !!at.password || (BOXES.has(at.type) && at.type !== DOCUMENT && SECRET_BOX.test(at.name || ''));
 const known = (field) => (field ? { name: tidyName((field.name || '').replace(/\s+/g, ' ')).trim(), type: field.type } : null);
 
 const NOISE = /^(?:utm_\w+|gclid|fbclid|ref|ref_src|source|sid|session\w*|token|auth\w*|code|state|key|sig\w*|ved|ei|sca_\w+|oq|aqs|gs_\w+|sourceid|ie|rlz|authuser)$/i;
@@ -246,4 +251,4 @@ function clean(text) {
   }
 }
 
-module.exports = { Recorder, clean, steady, ADDRESS, SECRET_BOX, SHELL };
+module.exports = { Recorder, privateBox, clean, steady, ADDRESS, SECRET_BOX, SHELL };
