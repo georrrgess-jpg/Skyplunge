@@ -94,6 +94,7 @@ async function everyone(t, options) {
   add('heard');
   add('in-front');
   add('holo');
+  add('buildplan');
   add('lab');
   add('learn');
   add('learned');
