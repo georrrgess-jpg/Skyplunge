@@ -104,6 +104,33 @@ test('a mail is only sent after a yes that names who gets it', async (t) => {
   assert.match(JSON.stringify(w.requests.at(-1).input), /Sent to Dana Smith <dana@example\.com>\./);
 });
 
+test('“reply thanks to all of these” goes to everybody he has just told of, after one yes and without the model', async (t) => {
+  const w = await world(t, { mails: MAILS().map((m) => ({ ...m, seen: false })) }), until = async (fn) => { for (let i = 0; i < 400 && !fn(); i++) await new Promise((r) => setTimeout(r, 5)); };
+  w.agent.settings.get = ((get) => (k) => (k === 'approval' ? 'never' : get(k)))(w.agent.settings.get); // this question is always asked
+  await w.talk.start();
+  assert.match(await said(w, 'Any new mail?'), /^2 new mails/);
+  const states = [];
+  w.talk.on('state', (s) => states.push(s.detail));
+  w.say('Reply thanks to all of these');
+  await until(() => w.agent.approval);
+  assert.match(w.questions.at(-1).question, /^Send “Thank you!” to .*Dana Smith <dana@example\.com>.*\? That is 2 mails, and they can’t be taken back\.$/);
+  assert.equal(w.smtp.got.length, 0);
+  w.captions.length = 0;
+  w.agent.answer(true);
+  await until(() => w.captions.includes('Sent to all 2.'));
+  assert.deepEqual(w.smtp.got.map((m) => m.to[0]).sort(), ['dana@example.com', 'jo@example.net']);
+  assert.ok(states.includes('Sending 2 of 2'), 'he counts');
+  // "Stop" at the question is a no.
+  assert.match(await said(w, 'Any new mail?'), /^2 new mails/);
+  w.say('Reply “Got it” to all of these');
+  await until(() => w.agent.approval);
+  w.say('stop');
+  await until(() => !w.agent.approval);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(w.smtp.got.length, 2);
+  assert.equal(w.requests.length + w.asides.length, 0);
+});
+
 test('a no sends nothing, and the settings cannot switch the question off', async (t) => {
   const w = await world(t);
   w.agent.settings.get = ((get) => (k) => (k === 'approval' ? 'never' : get(k)))(w.agent.settings.get);

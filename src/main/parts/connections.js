@@ -308,7 +308,7 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
       return {
         consent: async (question) => (await agent.consent(question)).yes,
         going: () => talk.active && talk.request === request && talk.epoch === epoch,
-        count: (at, of) => agent.emit('rounds', of ? { at, of } : null),
+        count: (at, of) => of > 1 && !agent.running && talk.setState('thinking', `Sending ${at} of ${of}`),
       };
     },
     about: async (d) => {
