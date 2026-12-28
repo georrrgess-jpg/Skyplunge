@@ -23,6 +23,8 @@ function inputStamp() {
 const GetSystemMetrics = user32.func('int __stdcall GetSystemMetrics(int i)');
 const GetAsyncKeyState = user32.func('int16 __stdcall GetAsyncKeyState(int vk)');
 const MapVirtualKeyW = user32.func('uint32 __stdcall MapVirtualKeyW(uint32 code, uint32 type)');
+const GetKeyboardLayout = user32.func('intptr __stdcall GetKeyboardLayout(uint32 thread)');
+const MapVirtualKeyExW = user32.func('uint32 __stdcall MapVirtualKeyExW(uint32 code, uint32 type, intptr layout)');
 const GetForegroundWindow = user32.func('intptr __stdcall GetForegroundWindow()');
 const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(intptr hwnd)');
 const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(intptr hwnd, _Out_ uint16 *buf, int max)');
@@ -502,9 +504,23 @@ function area(id) {
 /** Chromium looks for this when a window is clicked that must not take the keyboard, and removes it again. */
 const letClick = (hwnd) => SetPropW(hwnd, 'Chrome.IgnoreMouseActivate', 1);
 
+/** The letters on the three rows of the keyboard that a window is typed into with, from the left: QWERTY, AZERTY, Dvorak or whatever it is. */
+function keyRows(id) {
+  const layout = GetKeyboardLayout(GetWindowThreadProcessId(id, [0]));
+  return [[0x10, 0x1b], [0x1e, 0x28], [0x2c, 0x35]].map(([from, to]) => {
+    let row = '';
+    for (let scan = from; scan <= to; scan++) {
+      // From the place of the key to what it is called there, and from that to its letter without shift.
+      const c = String.fromCharCode(MapVirtualKeyExW(MapVirtualKeyExW(scan, 1, layout), 2, layout) & 0xffff).toLowerCase();
+      if (/\p{L}/u.test(c)) row += c;
+    }
+    return row;
+  });
+}
+
 const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
 /** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
 const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
 
-module.exports = { inputAge, inputStamp, escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, responsive, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { keyRows, inputAge, inputStamp, escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, responsive, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
 module.exports.offscreen = (id) => !!IsIconic(id) || isCloaked(id);

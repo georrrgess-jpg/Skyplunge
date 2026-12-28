@@ -14,7 +14,7 @@ import { showTold } from './settings-told.js';
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
-const CHOICES = ['liveSpeed', 'liveSlips', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
+const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
 let current = {}, ez = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 const drafts = new Set(); // a settings broadcast must not overwrite a pending or failed text edit
 
@@ -40,12 +40,14 @@ function show(s) {
   const there = [...new Set([...(current.browsers || []), current.browser].filter((k) => BROWSERS[k]))];
   $('browser').replaceChildren(new Option('The one Windows uses', ''), ...there.map((k) => new Option(BROWSERS[k], k)));
   $('browser').value = current.browser || '';
+  $('liveStyle').lastElementChild.hidden = !current.liveOwn?.speed; // nothing of theirs before they have turned something
   for (const id of CHOICES) {
+    const is = id === 'liveStyle' ? current.liveStyle || { steady: 'calm', quick: 'quick' }[current.liveSpeed] || 'natural' : current[id];
     for (const b of $(id).children) {
       b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', b.dataset.v === current[id]);
+      b.setAttribute('aria-checked', b.dataset.v === is);
     }
-    if (HELP[id]) $(`${id}Help`).textContent = HELP[id][current[id]];
+    if (HELP[id]) $(`${id}Help`).textContent = HELP[id][is];
   }
   const natural = current.conversation === 'natural';
   if (natural && current.voice !== 'natural') $('conversationHelp').textContent = 'This needs “Natural” under How I answer. Until then we talk the quick way.';
@@ -329,6 +331,7 @@ function versions(v) {
 $('versionAct').onclick = () => page(newest?.newer ? 'install' : 'check').then(versions).catch((e) => toast(e.message));
 $('whatsNew').onclick = () => visit('news');
 $('openWriting').onclick = () => visit('writing');
+$('penOpen').onclick = () => bobApi.invoke('home:call', { page: 'typing', name: 'open' }).then((r) => r?.ok || toast('I couldn’t open the controls just now.'));
 $('openBrowserLink').onclick = () => visit('browserlink');
 $('browserReads').onclick = async () => {
   try {

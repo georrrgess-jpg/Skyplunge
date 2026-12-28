@@ -14,6 +14,7 @@
 //   bare    verbs after which the value alone is enough: “go dark”
 //   values  { value: pattern } more words for a choice than those on the page
 //   wants   [[pattern, value]] whole sentences that mean a value: '+' and '-' go one step
+//   near    { value: rung } for a choice that stands beside the ladder of `order`
 //   up      words for more of it, and `down` for less; `step`, `bit` and `much` for how far that goes
 //   elsewhere  names that the PC or the room has as well: they need “your”, also while his window is in front
 //   tells   (value) => the answer when somebody asks how it is, and `yes` whether that is a yes, for what is no switch
@@ -135,8 +136,17 @@ const SETTINGS = {
   // --- writing --------------------------------------------------------------------------------------
   ownWords: { is: 'sample of your writing', say: '(?:sample of (?:how i write|my writing)|how i write|my (?:writing )?(?:style|tone)|my (?:own )?voice sample|writing sample)', own: true, hand: 'Paste something of yours here, and I’ll write like it.' },
   liveOffer: { is: 'offering to type live', say: '(?:offer(?:ing)?|ask(?:ing)?)(?: me)?(?: to| about) (?:type|typing)(?: (?:it )?live)?|live typing offers?', own: true, now: onOff('For a letter or a story I’ll ask whether you want to watch it being typed.', 'I won’t offer to type live. You can still ask for it.') },
-  liveSpeed: { is: 'live typing speed', wants: [['type (?:a (?:bit|little) |much |even )?(?:faster|quicker)(?: (?:when|while) you type(?: live)?)?', '+'], ['type (?:a (?:bit|little) |much |even )?(?:slower|more slowly)(?: (?:when|while) you type(?: live)?)?', '-']], say: '(?:live )?typing(?: live)?(?: speed)?|how fast you type|type(?: live)?', named: true, values: { steady: 'steady|slow(?:ly)?', natural: 'natural(?:ly)?|normal|human', quick: 'quick(?:ly)?|fast' }, order: ['steady', 'natural', 'quick'], up: 'faster|quicker', down: 'slower', brief: (v) => `${v} live typing`, now: (v) => ({ steady: 'I type about 40 words a minute when you watch.', natural: 'I type about 60 words a minute when you watch.', quick: 'I type about 95 words a minute when you watch.' })[v] },
-  liveSlips: { is: 'slips while I type live', wants: [['(?:make no|don\'t make(?: any)?|do not make(?: any)?|without) (?:mistakes|slips|typos|errors) (?:when|while) you type(?: live)?', 'none']], own: '.*you type.*', say: '(?:slips|typos|typing mistakes|spelling mistakes)(?: (?:while|when) you type(?: live)?)?', values: { natural: 'natural|now and then|some|normal|on|more', few: 'few|fewer|hardly any|less', none: 'none|no|off|never|stop|without|don\'t (?:make )?' }, order: ['none', 'few', 'natural'], verbs: 'make|making|any', brief: (v) => ({ natural: 'a slip now and then', few: 'hardly any slips', none: 'no slips' })[v] + ' in live typing', now: (v) => ({ natural: 'I make a slip now and then, and put it right.', few: 'I make hardly any slips now.', none: 'I type without slips now.' })[v] },
+  liveStyle: {
+    is: 'way of typing live', own: '.*you type.*|slips|typos|typing mistakes|spelling mistakes',
+    wants: [
+      ['type (?:a (?:bit|little) |much |even )?(?:faster|quicker)(?: (?:when|while) you type(?: live)?)?', '+'], ['type (?:a (?:bit|little) |much |even )?(?:slower|more slowly)(?: (?:when|while) you type(?: live)?)?', '-'],
+      ['(?:make no|don\'t make(?: any)?|do not make(?: any)?|without) (?:mistakes|slips|typos|errors) (?:when|while) you type(?: live)?', 'careful'],
+    ],
+    say: '(?:live )?typing(?: live)?(?: (?:speed|style|rhythm))?|(?:how fast|how|the way) you type(?: live)?|type(?: live)?|(?:slips|typos|typing mistakes|spelling mistakes)(?: (?:while|when) you type(?: live)?)?', named: true,
+    values: { calm: 'calm(?:ly)?|steady|slow(?:ly)?', natural: 'natural(?:ly)?|normal|human', quick: 'quick(?:ly)?|fast', careful: 'careful(?:ly)?|none|no|without', demo: 'demo|clean(?:ly)?', own: 'mine|my own|my way' }, order: ['calm', 'natural', 'quick'], near: { careful: 'calm', demo: 'quick', own: 'natural' }, up: 'faster|quicker', down: 'slower',
+    brief: (v) => (v === 'own' ? 'live typing the way you set it' : `${v} live typing`),
+    now: (v) => ({ calm: 'I type calmly when you watch, about 40 words a minute.', natural: 'I type about 60 words a minute when you watch, with a slip now and then that I put right.', quick: 'I type about 95 words a minute when you watch.', careful: 'I type without slips when you watch.', demo: 'I type evenly and cleanly when you watch, for recordings.', own: 'I type the way it is set in the typing controls.' })[v],
+  },
 
   // --- pace and cost ---------------------------------------------------------------------------------
   pace: {
@@ -224,7 +234,7 @@ const MORE = {
 
 /** In the settings, but nothing a person sets: what he notes for himself, or what has a place of its own that is not a setting. */
 const INSIDE = {
-  homeAt: 'where his window was', shortcutTold: 'a note', misheard: 'taught by words, on the Memory page', spellings: 'taught by words, on the Memory page', styleKit: 'taken apart, see KIT', desktopTools: 'its own page, Desktop tools',
+  homeAt: 'where his window was', penAt: 'where the typing controls were put', liveOwn: 'set in the typing controls', liveSpeed: 'taken over by liveStyle', liveSlips: 'taken over by liveStyle', shortcutTold: 'a note', misheard: 'taught by words, on the Memory page', spellings: 'taught by words, on the Memory page', styleKit: 'taken apart, see KIT', desktopTools: 'its own page, Desktop tools',
   monitors: 'taught by words', placed: 'where boards were put', wallpaper: 'their own picture, to be put back', onboarded: 'a note', lensMet: 'a note', readerMet: 'a note', habits: 'what he has found out about costs', format: 'of the file',
 };
 
@@ -233,6 +243,7 @@ const DOES = {
   accent: 'My own colours: my light, my buttons and the edge of my bar.', textSize: 'How large all my words are, on my bar and in my window.', inkColour: 'The colour I write and draw with on your screen.',
   captionSize: 'How tall the captions are.', captionLook: 'The colours of the captions.', captionPlace: 'Whether the captions stand at the top or the bottom of your screen.', captionLines: 'How many lines of captions stand there at once.',
   voiceSpeed: 'How fast I speak.', voiceVolume: 'How loud I speak. The volume of your PC stays as it is.', lanes: 'How many jobs I do at the same time.',
+  liveStyle: 'How I type when you watch me write: calm, natural, quick, careful or clean. The typing controls have more of it.',
   easyAfter: 'Once a day has cost that much I work the cheapest way until midnight.', talkLimit: 'The most that natural conversation may cost in a day.', stay: 'How long what I write stays before it goes by itself.',
   barAt: 'Where at the top of the screen my bar is.', barOn: 'Which monitor my bar is on.', keepUndo: 'For how long I remember what I did, so that you can take it back.',
   memory: 'I remember what you tell me about yourself, on this PC, and use it when it fits.', fileSearch: 'I keep the words of your documents in an index on this PC, so that I find what is in them.',

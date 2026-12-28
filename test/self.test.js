@@ -147,7 +147,7 @@ test('what is about the PC, a document or somebody else is not about him', () =>
 test('what is asked and wished for in the words of everyday', () => {
   are([['turn on captions for both of us', 'set captions=both'], ['turn off all your animations', 'set motion=less'], ['talk to me with the windows voice', 'set voice=windows'], ['don’t talk, just write', 'set voice=off'], ['talk to me again', 'set voice=natural'],
     ['give me more time to finish my sentences', 'set patience+'], ['stop interrupting me', 'set patience+'], ['don’t light up the screen edges when you work', 'set edges=false'], ['show temperatures in Fahrenheit', 'set units=f'],
-    ['type slower when you type live', 'set liveSpeed-'], ['make no mistakes when you type live', 'set liveSlips=none'], ['you talk too fast and too loud', 'set voiceSpeed- voiceVolume-'], ['your voice is a bit too fast and too quiet', 'set voiceSpeed- voiceVolume+'],
+    ['type slower when you type live', 'set liveStyle-'], ['make no mistakes when you type live', 'set liveStyle=careful'], ['you talk too fast and too loud', 'set voiceSpeed- voiceVolume-'], ['your voice is a bit too fast and too quiet', 'set voiceSpeed- voiceVolume+'],
     ['are you always listening?', 'ask doze'], ['which browser do you use for links?', 'ask browser'],
     ['what is the temperature?', null], ['set the temperature to 20 degrees', null], ['are you listening?', null], ['talk to me about the weather again', null]]);
 });

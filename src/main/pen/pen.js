@@ -1,229 +1,709 @@
 'use strict';
 // Types a text into the document in front letter by letter, at the pace of a person, slips and all.
-// It takes minutes, so it can be told to go faster or slower, to wait, or to put the rest in at once.
-// Every letter goes to the window it began in: once the user clicks or types there, or another
-// window comes up, it stops, as the cursor may be anywhere by then. When Windows says that it is back
-// right behind what was typed, it goes on by itself. Otherwise what is left is kept.
+// It takes minutes, so it can be told to go faster or slower, to wait, to go back a sentence, to say the
+// rest in other words, or to put it in at once.
+//
+// Every letter goes to the place it began in. Right before each one he looks whether the window is still in
+// front and their hands are off; in between, ./watch.js compares what stands before the cursor with what
+// was typed. Once the user clicks or types there, or another window comes up, he stops, as the cursor may
+// be anywhere by then, and goes on when it is back right behind what was typed. Otherwise what is left is kept.
 const EventEmitter = require('events');
 const { Aborted } = require('../input');
 const { toRich } = require('../markup');
-const { plan, SPEEDS } = require('./slips');
-const { strokes, handOf } = require('./layout');
+const { plan, thinking } = require('./slips');
+const { styleOf, sound } = require('./styles');
+const { strokes, onward, stateAt, handOf } = require('./layout');
+const { graphemes } = require('./match');
+const { Watch } = require('./watch');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const REST_MS = 500; // after a move of the mouse, which is no reason to stop
 const KEYS_MS = 260; // a shortcut takes a hand as long as a few letters
-const LOST_MS = 6000; // so long another window may be in front, such as a message that goes away
+const SHORTLY_MS = 6000; // so long another window may be in front, such as a message that goes away, before he says that he waits
 const STILL_MS = 1400; // so long their hands are off before he goes on
+const BACK_MS = 6000; // and before he goes back to his place himself, when they have only clicked somewhere
 const GIVES_UP_MS = 25e3, AT_MOST_MS = 180e3; // when they have been still for so long and the cursor is somewhere else, and in all
-const FASTEST = 6, SLOWEST = 0.35;
+const FASTEST = 6, SLOWEST = 0.2;
+const LOOKS_MS = 20; // between two looks at their hands
+const AT_ONCE = 400; // letters after which the rest goes in as one paste
+const BACKWARDS_MS = 26; // a letter, with the key held down
+const MOST_BACK = 3000;
 
 const same = (a, b) => String(a) === String(b);
 const minutes = (ms) => (ms < 50e3 ? 'under a minute' : ms < 90e3 ? 'about a minute' : `about ${Math.round(ms / 60e3)} minutes`);
+const wordsIn = (text) => text.split(/\s+/).filter(Boolean).length;
+const SENTENCE = /[.!?…]["”’')\]]*\*{0,3}(?=\s)|\n+/g;
 
 /** How long it will take, in ms, without having made a plan of it. */
 const lasts = (text, speed) => (Array.from(text).length * 12000) / speed;
 
+/** Where the last sentence of a text begins; the one before it when there is hardly anything of the last. */
+function sentenceStart(text, least = 3) {
+  const body = text.replace(/\s+$/, ''), starts = [0];
+  for (const m of body.matchAll(SENTENCE)) {
+    const from = m.index + m[0].length, to = from + /^\s*/.exec(body.slice(from))[0].length;
+    if (to < body.length) starts.push(to);
+  }
+  while (starts.length > 1 && text.length - starts.at(-1) < least) starts.pop();
+  return starts.at(-1);
+}
+
 class Pen extends EventEmitter {
-  /** @param deps { agent, input, settings, random, before: (text) => whether the words right before the cursor are these, or null when nobody knows, times } */
+  /**
+   * @param deps { agent, input, settings, random, english, rows: the letters of the keyboard in use, secret: whether it is a password box,
+   *   before: (text) => whether the words right before the cursor are these, or null when nobody knows, behind: (letters) => { text }, field: () => which box it is,
+   *   again: (text) => selects these words, copied: (all) => what stands before the cursor, by way of the clipboard, times }
+   */
   constructor(deps) {
     super();
     Object.assign(this, { random: Math.random }, deps);
-    this.times = { still: STILL_MS, givesUp: GIVES_UP_MS, atMost: AT_MOST_MS, ...deps.times };
+    this.times = { still: STILL_MS, givesUp: GIVES_UP_MS, atMost: AT_MOST_MS, back: BACK_MS, ...deps.times };
     this.now = null; // the text that is being typed
-    this.left = null; // what an earlier one did not get to: { strokes, words }
+    this.left = null; // what an earlier one did not get to: { rest, words, ends, wrong, … }
   }
 
+  get style() {
+    return styleOf(this.settings);
+  }
   get speed() {
-    return SPEEDS[this.settings.get('liveSpeed')] || SPEEDS.natural;
+    return this.style.speed;
   }
 
-  /** @returns whether there was something to change */
-  steer(how) {
+  // --- told what to do ------------------------------------------------------------------------
+  /** @param how 'faster', 'slower', 'wait', 'on', 'rest', 'speed', 'style', 'back', 'rewrite', 'ending'  @returns whether there was something to change */
+  steer(how, value) {
     const { now } = this;
     if (!now) return false;
-    if (how === 'faster') now.pace = Math.min(FASTEST, now.pace * 1.5);
-    if (how === 'slower') now.pace = Math.max(SLOWEST, now.pace / 1.5);
+    const pace = (p) => (now.pace = Math.max(SLOWEST, Math.min(FASTEST, p)));
+    if (how === 'faster') pace(now.pace * 1.5);
+    if (how === 'slower') pace(now.pace / 1.5);
+    if (how === 'speed') pace(value / now.how.speed);
+    if (how === 'style') this.restyle(value);
     if (how === 'wait') now.waits = true;
     if (how === 'on') Object.assign(now, { waits: false, told: 0, goOn: true });
-    if (how === 'rest') Object.assign(now, { atOnce: true, waits: false });
+    if (how === 'rest') Object.assign(now, { atOnce: true, waits: false, goOn: true });
+    if (['back', 'rewrite', 'ending'].includes(how)) now.turns.push({ how, value });
     this.tell(true);
     return true;
+  }
+
+  /** Other numbers for what is still to come. The speed is the pace of what is planned already. */
+  restyle(value = {}) {
+    const { now } = this, { speed, ...rest } = sound(value);
+    if (speed) this.steer('speed', speed);
+    if (!Object.keys(rest).length) return;
+    const pace = now.how.speed * now.pace;
+    now.how = { ...now.how, ...rest };
+    now.replan = true;
+    now.pace = pace / now.how.speed;
+  }
+
+  /** He takes his hands off for a while, for a reason of his own: while the text is changed in the panel, or is being reworded. @returns a function that ends it */
+  hold(why) {
+    const { now } = this, one = { why };
+    now?.holds.add(one);
+    this.tell(true);
+    return () => {
+      if (!now?.holds.delete(one) || this.now !== now) return;
+      now.fresh = true;
+      this.tell(true);
+    };
   }
 
   /** For the bar: how much longer it takes. */
   tell(force = false) {
     const { now } = this, t = Date.now();
-    if (!now || (!force && t - now.told < 2500)) return;
+    if (!now) return;
+    if (force || t - now.moment >= 90) {
+      now.moment = t;
+      this.emit('moment');
+    }
+    if (!force && t - now.told < 2500) return;
     now.told = t;
-    this.emit('state', now.waits ? 'Waiting with the typing. Say “go on”' : now.yields ? 'Waiting until you are done, then I go on typing' : now.atOnce ? 'Putting the rest in' : `Typing it live, ${minutes(now.ms / now.pace)} left`);
+    this.emit('state', now.waits ? 'Waiting with the typing. Say “go on”' : now.yields ? (now.unsure ? 'Click where I stopped, then say “go on”' : 'Waiting until you are done, then I go on typing')
+      : now.away ? 'Waiting for your document to be in front again' : now.holds.size ? [...now.holds].at(-1).why || 'One moment, then I go on typing' : now.atOnce ? 'Putting the rest in' : now.checking ? 'Comparing it with the document' : `Typing it live, ${minutes(this.msLeft())} left`);
+  }
+
+  /** How it stands, for the panel. */
+  view() {
+    const { now } = this;
+    if (!now) return null;
+    return {
+      state: now.waits ? 'waits' : now.yields ? (now.unsure ? 'unsure' : 'yours') : now.away ? 'away' : now.holds.size ? 'holds' : now.checking ? 'checks' : now.atOnce ? 'rest' : 'types',
+      left: this.lettersLeft(), all: now.source.length, version: now.version, ms: this.msLeft(), speed: Math.round(now.how.speed * now.pace), how: now.how, app: now.hand.app, window: now.window, title: now.title,
+      why: now.holds.size ? [...now.holds].at(-1).why : '',
+    };
+  }
+
+  msLeft() {
+    const { now } = this, rest = now.source.slice(now.source.length - this.lettersLeft());
+    return (lasts(rest, now.how.speed) + thinking(rest, now.how)) * (now.brake || 1) / now.pace;
+  }
+
+  // --- the text, as strokes and as it was written ----------------------------------------------
+  /** Makes these the strokes that are to be done. */
+  lay(list) {
+    const { now } = this;
+    now.list = list;
+    now.tails = Array(list.length + 1).fill(0);
+    for (let i = list.length - 1; i >= 0; i--) now.tails[i] = now.tails[i + 1] + list[i].md.length;
+    now.source = list.map((s) => s.md).join('');
+    now.version = (now.version || 0) + 1;
+  }
+  /** How many letters of the source he has not come to yet. */
+  lettersLeft() {
+    const { now } = this, s = now.list[now.at];
+    return now.tails[now.at] - (s?.text !== undefined && now.done ? (s.pre?.length || 0) + now.done : 0);
+  }
+  /** The rest as it was written. */
+  remains() {
+    const { now } = this, left = this.lettersLeft();
+    return left ? now.source.slice(-left) : '';
+  }
+  /** The stroke, and the letter in it, at so many letters before the end. */
+  spot(left) {
+    const { now } = this;
+    let i = now.at;
+    while (i < now.list.length && now.tails[i + 1] >= left) i++;
+    const s = now.list[i];
+    if (!s || now.tails[i] <= left) return { at: i, done: 0 };
+    if (s.text === undefined) return { at: i + 1, done: 0 };
+    const done = Math.max(0, s.md.length - (left - now.tails[i + 1]) - (s.pre?.length || 0));
+    return done >= s.text.length ? { at: i + 1, done: 0 } : { at: i, done };
+  }
+
+  /** What is typed from so many letters before the end on is this instead. */
+  replaceFrom(left, text) {
+    const { now } = this, { at, done } = this.spot(Math.min(left, this.lettersLeft())), s = now.list[at], head = now.list.slice(0, at);
+    let k = at;
+    if (done) {
+      head.push({ ...s, text: s.text.slice(0, done), md: `${s.pre || ''}${s.text.slice(0, done)}` });
+      k++;
+    } else {
+      // What belongs to the strokes before and is not to be seen in the text, such as the key that closes a menu.
+      while (now.list[k]?.md === '' && !now.list[k].first) head.push(now.list[k++]);
+    }
+    const state = stateAt([...head, ...now.list.slice(k)], head.length, !!done, now.from);
+    if (!text.trim() && !/\n/.test(text)) text = '';
+    this.lay([...head, ...(text ? onward(text.replace(/\r\n?/g, '\n'), now.hand, state) : [])]);
+    now.carry = {};
+    now.replan = true;
+  }
+
+  /** Changes the rest, as in the panel. @param from how many letters of the text there were left when it was shown; he may be further by now */
+  rewrite(text, { from } = {}) {
+    if (!this.now) {
+      if (!this.left) return false;
+      if (text.trim()) this.keepLeft({ ...this.left, rest: text, words: wordsIn(text), source: undefined });
+      else this.keepLeft(null);
+      return true;
+    }
+    const left = this.lettersLeft(), gone = Math.max(0, (from ?? left) - left);
+    // What he has typed meanwhile was the same in both, or it cannot be taken over any more.
+    if (gone && this.now.source.slice(-from).slice(0, gone) !== text.slice(0, gone)) return false;
+    this.replaceFrom(left, text.slice(gone));
+    this.tell(true);
+    return true;
   }
 
   /**
-   * Types it where the cursor is.
-   * @param o { signal, speed, slips, rest: go on with what was left }
-   * @returns { ms, letters } what it took
+   * The part of the rest that can still be said otherwise while he types on: all after the sentence he is in.
+   * He stops there until `set` or `free` is called. @returns { text, set(text), free() }, or null
    */
-  async write(source, { signal, speed = this.speed, slips = this.settings.get('liveSlips'), rest = false } = {}) {
+  ahead() {
+    const { now } = this;
+    if (!now) return null;
+    const rest = this.remains();
+    SENTENCE.lastIndex = 0;
+    const m = SENTENCE.exec(rest), cut = m && m.index + m[0].length < rest.trimEnd().length ? m.index + m[0].length : 0;
+    SENTENCE.lastIndex = 0;
+    const left = rest.length - cut, gate = { left };
+    now.gates.add(gate);
+    const free = () => {
+      if (now.gates.delete(gate) && this.now === now) (now.fresh = true), this.tell(true);
+    };
+    const lead = /^\s*/.exec(rest.slice(cut))[0], tail = /\s*$/.exec(rest)[0];
+    return {
+      text: rest.slice(cut).trim(), free,
+      set: (text) => {
+        if (this.now !== now || !now.gates.has(gate)) return false;
+        this.replaceFrom(left, `${lead}${text.trim()}${tail}`);
+        free();
+        return true;
+      },
+    };
+  }
+
+  // --- typing -----------------------------------------------------------------------------------
+  /**
+   * Types it where the cursor is.
+   * @param o { signal, speed, slips, style: numbers of ./styles.js, rest: go on with what was left, patient: he waits for as long as it takes when he is held up }
+   * @returns { ms, letters, sure: whether it was found as it was meant, null when nobody can tell, wrong: [{ want, have }] or null when it is another text, mended } what it took and what came of it
+   */
+  async write(source, { signal, speed, slips, style, rest = false, patient = false } = {}) {
     const { input, agent } = this, english = this.english?.() ?? true, app = agent.app?.() || '';
-    const list = rest ? this.left?.strokes : strokes(source, handOf(app, { english, browser: !!agent.inBrowser?.() }));
-    if (!list?.length) throw new Error(rest ? 'nothing is left to type' : 'nothing to write');
-    const make = (text) => plan(text, { speed, slips: slips || 'natural', random: this.random });
-    const todo = list.map((s) => (s.text ? { ...s, steps: make(s.text) } : s));
-    const now = (this.now = { window: input.foreground(), pace: 1, waits: false, atOnce: false, yields: false, goOn: false, pressed: 0, there: '', told: 0, touched: '', moved: 0, due: Date.now(), ms: todo.reduce((n, s) => n + (s.steps ? s.steps.reduce((m, x) => m + x.wait, 0) : KEYS_MS), 0) });
-    this.left = null;
+    if (this.now || this.begins) throw new Error('another text is being typed already');
+    const how = { ...this.style, ...sound(style), ...(speed && { speed }), ...(slips !== undefined && slips !== null && { slips }) };
+    let hand = handOf(app, { english, browser: !!agent.inBrowser?.(), exe: agent.exe?.() || '', careful: true });
+    const left = rest ? this.left : null;
+    if (rest && !left) throw new Error('nothing is left to type');
+    this.begins = true;
+    let first = null;
+    try {
+      if (await this.secret?.()) throw new Error('the cursor is in a password box, so nothing was typed');
+      // The look comes at the end only where he can select what he has typed, to put it in its place.
+      first = this.behind ? await Promise.resolve(this.behind(8)).catch(() => null) : null;
+    } finally {
+      this.begins = false;
+    }
+    if (signal?.aborted) throw new Aborted();
+    const later = how.format === 'end' && hand.keys && !rest && first && this.again ? hand : null;
+    if (later) hand = { ...hand, keys: false, lines: true };
+    const list = rest ? onward(left.rest, hand, left) : strokes(source, hand);
+    if (!list.length) throw new Error(rest ? 'nothing is left to type' : 'nothing to write');
     const began = Date.now();
-    let at = 0, shown = [], letters = 0;
+    const now = (this.now = {
+      window: input.foreground(), title: agent.title?.() || '', hand, how, from: left || {}, at: 0, done: 0, stray: [], turns: [], holds: new Set(), gates: new Set(), carry: {},
+      pace: 1, brake: 1, waits: false, atOnce: false, yields: false, away: 0, goOn: false, pressed: 0, keyed: false, told: 0, moment: 0, touched: '', moved: 0, due: Date.now(), patient,
+      solid: rest ? left.ends || '' : '', real: rest ? left.ends || '' : '', letters: 0,
+    });
+    this.lay(list);
+    this.keepLeft(null);
+    const eye = (now.eye = new Watch(this, now));
+    if (this.field) eye.box = await Promise.resolve(this.field()).catch(() => null);
     const onUser = (p) => {
       if (!p?.pressed) return void (now.moved = Date.now());
       if (this.onBob(p)) return;
       now.touched = 'user';
       now.pressed = Date.now();
+      now.keyed ||= !input.raw?.buttonDown?.();
     };
-    const add = (t) => (now.there = (now.there + t).slice(-120));
     input.on('user', onUser);
+    this.emit('begin');
     try {
-      for (; at < todo.length; at++) {
-        const s = todo[at];
-        shown = [];
-        if (s.keys) {
-          await this.rest(KEYS_MS, signal);
-          await input.combo(s.keys, signal);
-          if (s.keys.at(-1) === 'enter') add('\n');
-        } else if (s.paste) {
-          await this.rest(KEYS_MS * 2, signal);
-          await agent.insert(s.paste, signal);
-          now.there = ''; // it may look like anything there
-        } else {
-          for (const step of s.steps) {
-            if (now.atOnce) break;
-            await this.rest(step.wait, signal);
-            if (now.atOnce) break;
-            if (step.back) {
-              await input.combo(['backspace']);
-              const gone = shown.pop();
-              if (gone) now.there = now.there.slice(0, -gone.length);
-            } else {
-              await input.type(step.put);
-              shown.push(step.put);
-              add(step.put);
-              letters++;
-            }
-          }
-          if (now.atOnce) await this.finish(s, shown, signal);
+      if (rest) await this.arrive(left, signal);
+      now.arrived = true;
+      while (now.at < now.list.length || now.turns.length) {
+        await this.turn(signal);
+        const s = now.list[now.at];
+        if (!s) continue;
+        if (s.text !== undefined) await this.words(signal);
+        else if (now.atOnce && s.first && !now.gates.size && this.lettersLeft() > AT_ONCE && !stateAt(now.list, now.at, false, now.from).list) await this.poured(signal);
+        else {
+          await this.rest(s.keys ? KEYS_MS : KEYS_MS * 2, signal);
+          if (now.turns.length || now.list[now.at] !== s) continue;
+          if (s.keys) await this.press(s, signal);
+          else await this.paste(s, signal);
+          now.at++;
         }
         this.tell();
       }
-      return { ms: Date.now() - began, letters };
+      const found = await this.compared(later && source, signal);
+      const did = { ms: Date.now() - began, letters: now.letters, ...found };
+      this.emit('done', did);
+      return did;
     } catch (e) {
       // Told to stop, he still puts the word right that he was in; once they are in there themselves, he touches nothing.
-      if (e instanceof Aborted && e.message !== 'user' && !now.touched && same(input.foreground(), now.window)) await this.mend(todo[at], shown).catch(() => {});
-      this.keep(todo, at, shown);
+      if (e instanceof Aborted && e.message !== 'user' && !now.touched && same(input.foreground(), now.window)) await this.mend().catch(() => {});
+      if (now.arrived) this.keep();
+      else this.keepLeft(left);
       throw e;
     } finally {
       input.off('user', onUser);
+      eye.end();
       this.now = null;
+      this.emit('end');
     }
   }
 
-  /** The time before a key, with all that may come between. */
-  async rest(ms, signal) {
+  /** One line of text, or what is left of it, sentence by sentence. */
+  async words(signal) {
+    const { now } = this, s = now.list[now.at];
+    if (now.atOnce) return this.finish(signal);
+    if (now.done >= s.text.length) return void this.next();
+    const all = s.text.slice(now.done), end = /^[^]{12,}?[.!?…]["”’')]*\s+(?=\S)/.exec(all)?.[0].length || 0, piece = end && end < 400 ? all.slice(0, end) : all.length > 400 ? all.slice(0, 300 + (all.slice(300).search(/\s\S/) + 1 || 100)) : all;
+    now.replan = false;
+    for (const step of plan(piece, { ...now.how, rows: this.rows?.() || null, carry: now.carry, random: this.random })) {
+      await this.rest(step.wait, signal);
+      if (now.atOnce || now.turns.length || now.replan) break;
+      if (step.back) await this.back();
+      else await this.letter(step.put);
+      this.tell();
+    }
+    if (now.turns.length || now.atOnce || now.replan) {
+      if (now.stray.length) await this.mend(signal);
+      now.carry = { ...now.carry, before: '' };
+    }
+    if (now.list[now.at] === s && now.done >= s.text.length && !now.stray.length) this.next();
+  }
+  next() {
+    const { now } = this, s = now.list[now.at];
+    if (s?.text !== undefined) now.solid += s.text;
+    now.at++;
+    now.done = 0;
+  }
+
+  /** One letter goes in. It is right, or a slip that is still to be seen. */
+  async letter(c) {
+    const { now } = this, s = now.list[now.at];
+    await this.input.type(c);
+    if (!now.stray.length && s.text.startsWith(c, now.done)) now.done += c.length;
+    else now.stray.push(c);
+    now.letters++;
+    now.eye.stands(now.real + c);
+  }
+  /** The last letter is taken back. */
+  async back() {
+    const { now } = this, s = now.list[now.at];
+    await this.input.combo(['backspace']);
+    let gone = now.stray.pop();
+    if (gone === undefined) {
+      gone = graphemes(s.text.slice(Math.max(0, now.done - 24), now.done)).at(-1) || '';
+      now.done -= gone.length;
+    }
+    now.eye.stands(now.real.slice(0, now.real.length - gone.length));
+  }
+  /** Takes back the letters that are wrong as they stand. */
+  async mend(signal) {
+    const { now } = this;
+    while (now?.stray.length) {
+      if (signal) await this.rest(BACKWARDS_MS * now.pace, signal, { always: true });
+      await this.back();
+    }
+  }
+
+  /** These letters were taken away again, as they had gone to a wrong place, and are still to come. */
+  rewind(gone) {
+    const { now } = this;
+    let n = gone.length;
+    while (n > 0 && now.stray.length) n -= now.stray.pop().length;
+    while (n > 0) {
+      const s = now.list[now.at];
+      if (s?.text !== undefined && now.done) {
+        const back = Math.min(n, now.done);
+        now.done -= back;
+        n -= back;
+      } else {
+        if (!now.at) break;
+        const b = now.list[--now.at];
+        if (b.text !== undefined) now.done = b.text.length;
+        else n -= b.plain ? b.paste.length : b.line && b.md ? 1 : 0;
+        const size = (b.text ?? (b.plain ? b.paste : b.line && b.md ? '\n' : '')).length;
+        now.solid = now.solid.slice(0, now.solid.length - size);
+      }
+    }
+    now.replan = true;
+    now.carry = {};
+  }
+
+  async press(s, signal) {
+    const { now } = this, press = () => this.input.combo(s.keys, signal);
+    if (s.keys.at(-1) !== 'enter') return void (await press());
+    await now.eye.broken(press);
+    now.solid += '\n';
+    now.eye.stands(`${now.real}\n`, true);
+    if (!now.hand.keys && now.eye.sees) await now.eye.indented(signal);
+  }
+
+  async paste(s, signal) {
+    const { now } = this;
+    await this.agent.insert(s.paste, signal, { plain: !!s.plain });
+    if (s.plain) {
+      now.solid += s.paste;
+      now.eye.stands(now.real + s.paste);
+    } else {
+      // It may look like anything there, so from here on only what follows is known.
+      now.solid += toRich(s.paste).text;
+      now.eye.lost();
+    }
+  }
+
+  /** The rest of a line, all at once, after a slip in it is put right. */
+  async finish(signal) {
+    const { now } = this;
+    await this.mend(signal);
+    for (;;) {
+      const s = now.list[now.at], text = s?.text?.slice(now.done);
+      if (!text || now.turns.length || !now.atOnce) return void (s?.text !== undefined && !text && this.next());
+      await this.rest(0, signal);
+      if (now.list[now.at] !== s || now.turns.length) continue;
+      // A dozen letters at a time, so that he still stops at once, and never into what is being reworded.
+      const room = Math.min(12, ...[...now.gates].map((g) => this.lettersLeft() - g.left)), piece = graphemes(text.slice(0, 200)).slice(0, room).join('');
+      await this.input.type(piece, signal);
+      now.done += piece.length;
+      now.eye.stands(now.real + piece);
+      await now.eye.keepsUp(signal);
+    }
+  }
+  /** All that is left, in one go. */
+  async poured(signal) {
+    const { now } = this, rest = this.remains();
+    await this.rest(0, signal);
+    if (now.turns.length || !now.atOnce) return;
+    await this.agent.insert(rest, signal, {});
+    now.solid += toRich(rest).text;
+    now.poured = true;
+    now.eye.lost();
+    now.at = now.list.length;
+    now.done = 0;
+  }
+
+  // --- between two letters ------------------------------------------------------------------------
+  /** The time before a key, with all that may come between. @param always also when he was asked for something else */
+  async rest(ms, signal, { always = false } = {}) {
     const { now, input } = this;
-    now.ms = Math.max(0, now.ms - ms);
-    now.due = Math.max(now.due, Date.now() - 60) + (now.atOnce ? 0 : ms / now.pace);
+    now.due = Math.max(now.due, Date.now() - 60) + (now.atOnce ? 0 : (ms / now.pace) * now.brake);
+    const longer = (n) => (now.due = Date.now() + (now.atOnce ? 0 : n));
     for (let lost = 0; ; ) {
       if (signal?.aborted) throw new Aborted();
       const raw = input.raw;
       // Bob's own keys are never held down, so one that is down now is theirs. The watcher looks only between his keys.
       if (!input.share?.active && raw?.anyKeyDown?.()) {
-        if (!raw.buttonDown?.() || !this.onBob(raw.cursor())) [now.touched, now.pressed] = ['user', Date.now()];
+        const button = !!raw.buttonDown?.();
+        if (!button || !this.onBob(raw.cursor())) [now.touched, now.pressed, now.keyed] = ['user', Date.now(), now.keyed || !button];
       }
-      if (now.touched) {
+      if (now.touched && !now.holds.size && !now.waits) {
         if (!(await this.yields(signal))) throw new Aborted('user');
-        [lost, now.due] = [0, Date.now() + 500];
+        lost = now.away = 0;
+        longer(500);
+        continue;
+      }
+      if (now.waits || now.holds.size) {
+        // Whatever they do in the meantime, the place is looked at before he goes on.
+        now.fresh = true;
+        now.touched = '';
+        lost = now.away = 0;
+        await sleep(40);
         continue;
       }
       if (!same(input.foreground(), now.window)) {
         lost ||= Date.now();
-        if (Date.now() - lost > LOST_MS) throw new Error('another window came to the front, so the typing stopped');
+        if (now.goOn && now.fresh && Date.now() - lost > 150) {
+          now.goOn = false;
+          this.input.focusWindow?.(now.window); // they have told him to go on, and this is where
+        }
+        if (Date.now() - lost > (this.times.away || SHORTLY_MS) && !now.away) (now.away = lost), this.tell(true);
+        if (Date.now() - lost > this.times.atMost && !now.patient) throw new Error('another window came to the front, so the typing stopped');
         await sleep(60);
         continue;
       }
-      if (lost) [lost, now.due] = [0, Date.now() + 700];
-      if (now.waits || Date.now() - now.moved < REST_MS) {
-        await sleep(40);
-        now.due = Date.now() + 120;
+      if (lost) {
+        lost = now.away = 0;
+        now.fresh = true;
+        longer(700);
+        this.tell(true);
+      }
+      if (now.fresh) {
+        // He was away: only where he left off does he go on.
+        now.fresh = false;
+        longer(260);
+        if ((await now.eye.here()) === false && !(await this.returned(signal))) [now.touched, now.pressed] = ['moved', Date.now()];
         continue;
       }
-      if (now.atOnce) return;
+      if (await now.eye.held(signal)) {
+        longer(120);
+        continue;
+      }
+      if (Date.now() - now.moved < REST_MS) {
+        await sleep(40);
+        longer(120);
+        continue;
+      }
+      if (!always && now.gates.size && [...now.gates].some((g) => this.lettersLeft() <= g.left)) {
+        await sleep(40);
+        longer(200);
+        this.tell();
+        continue;
+      }
+      if (now.atOnce || (now.turns.length && !always)) return;
       const left = now.due - Date.now();
       if (left <= 0) return;
-      await sleep(Math.min(left, 45));
+      await sleep(Math.min(left, LOOKS_MS));
       this.tell();
     }
   }
 
   /** They are in there themselves, so he takes his hands off. @returns whether his place is again where he left it, and they are done */
   async yields(signal) {
-    const { now, input, times } = this, line = now.there.split('\n').at(-1), words = (line.trim().length > 5 ? line : now.there).slice(-40), began = Date.now();
-    if (!this.before || words.trim().length < 3) return false;
-    Object.assign(now, { yields: true, goOn: false });
+    const { now, input, times } = this, began = Date.now();
+    if (!now.eye.words() || !(this.before || this.behind || this.copied)) return false;
+    Object.assign(now, { yields: true, goOn: false, unsure: false });
     this.tell(true);
     try {
       for (let asked = 0; ; await sleep(50)) {
         if (signal?.aborted) throw new Aborted();
-        if (!input.share?.active && input.raw?.anyKeyDown?.()) now.pressed = Date.now();
+        if (!input.share?.active && input.raw?.anyKeyDown?.()) [now.pressed, now.keyed] = [Date.now(), now.keyed || !input.raw.buttonDown?.()];
         const t = Date.now(), still = t - now.pressed;
-        if (still > times.givesUp || t - began > times.atMost) return false;
-        if ((!now.goOn && (still < times.still || t - asked < times.still)) || !same(input.foreground(), now.window)) continue;
+        if (!now.patient && (still > times.givesUp || t - began > times.atMost)) return false;
+        if (now.holds.size) return !(now.touched = '');
+        const wants = now.goOn;
+        if (wants && !same(input.foreground(), now.window)) input.focusWindow?.(now.window);
+        if ((!wants && (still < times.still || t - asked < times.still)) || !same(input.foreground(), now.window)) continue;
         asked = t;
-        const there = await Promise.resolve(this.before(words)).catch(() => null);
-        if (there === null || (now.goOn && !there)) return false;
-        if (there && t >= now.pressed) return !(now.touched = '');
+        let there = now.unsure && !wants ? null : await now.eye.here({ copy: true });
+        if (this.now !== now || t < now.pressed) continue;
+        // They have told him to go on and nobody can look: they know where the cursor is.
+        if (there === null && wants) there = true;
+        if (there === false && (wants || (!now.keyed && still > times.back))) there = await this.returned(signal);
+        if (there === false && (wants || still > times.back)) there = await now.eye.almost();
+        if (there && t >= now.pressed) {
+          now.theirs ||= !!now.keyed;
+          return !(now.touched = now.keyed = '');
+        }
+        if (there === false && wants) {
+          if (!now.patient) return false;
+          now.goOn = false;
+        }
+        if (there === null || (wants && !there)) {
+          if (!now.unsure) (now.unsure = true), this.tell(true);
+        }
       }
     } finally {
-      now.yields = false;
+      now.yields = now.unsure = now.goOn = false;
       this.tell(true);
     }
   }
 
-  /** The rest of a line, all at once, after a slip in it is put right. */
-  async finish(s, shown, signal) {
-    await this.mend(s, shown);
-    const rest = s.text.slice(shown.join('').length);
-    if (rest) await this.input.type(rest, signal);
-    shown.push(rest);
+  /** Puts the cursor back behind what was typed, when those words stand in the text just once. */
+  async returned(signal) {
+    const { now } = this, words = now.eye.words();
+    if (!this.again || !words || words.trim().length < 12) return false;
+    if (!(await Promise.resolve(this.again(words)).catch(() => false)) || !same(this.input.foreground(), now.window)) return false;
+    // What is selected would be gone with the next letter.
+    await this.input.combo(['right'], signal);
+    return (await now.eye.here()) !== false;
   }
 
-  /** Takes back the letters that are wrong as they stand. */
-  async mend(s, shown) {
-    if (!s?.text) return;
-    while (shown.length && !s.text.startsWith(shown.join(''))) {
-      await this.input.combo(['backspace']);
-      shown.pop();
+  /** Going on with what was left: the cursor has to stand where that stopped. */
+  async arrive(left, signal) {
+    const { now } = this, stray = left.stray || '';
+    if (!this.before || (left.ends || '').trim().length < 3) return;
+    const ends = left.ends.slice(-40), at = async (words) => Promise.resolve(this.before(words)).catch(() => null);
+    if (stray) {
+      now.eye.stands(left.ends + stray);
+      if ((await at(ends + stray)) === true || (await this.returned(signal))) {
+        for (const c of graphemes(stray).reverse()) {
+          await this.rest(BACKWARDS_MS, signal, { always: true });
+          await this.input.combo(['backspace']);
+          now.eye.stands(now.real.slice(0, now.real.length - c.length));
+        }
+        return;
+      }
+      now.eye.stands(left.ends);
+    }
+    if ((await at(ends)) !== false || (await this.returned(signal))) return;
+    throw new Error(`the cursor does not stand where the typing stopped. It has to be right after “${ends.replace(/\s+/g, ' ').trim().slice(-30)}”`);
+  }
+
+  // --- asked for something else -----------------------------------------------------------------
+  async turn(signal) {
+    const { now } = this;
+    while (now.turns.length) {
+      const { how, value } = now.turns.shift();
+      if (how === 'back') await this.backTo(signal);
+      if (how === 'rewrite') this.replaceFrom(this.lettersLeft(), value);
+      if (how === 'ending') {
+        const at = () => {
+          const rest = this.remains(), start = sentenceStart(rest, 1);
+          return { rest, start };
+        };
+        let { rest, start } = at();
+        // The last sentence has begun already, so it is taken back first.
+        if (!start && /\S/.test(this.typedHere()) && !/[.!?…]["”’')]*\s*$/.test(this.typedHere())) {
+          await this.backTo(signal, 1);
+          ({ rest, start } = at());
+        }
+        const old = rest.slice(start).trim(), end = /[.!?…]["”’')]*$/.exec(old)?.[0] || '';
+        this.replaceFrom(rest.length - start, `${value.trim()}${end && !/[.!?…]["”’')]*$/.test(value.trim()) ? end : ''}${/\s*$/.exec(rest)[0]}`);
+      }
+      this.tell(true);
     }
   }
 
-  /** Keeps what has not been typed, for when they want him to go on. */
-  keep(todo, at, shown) {
-    const s = todo[at], list = todo.slice(at + 1).map(({ steps, ...x }) => x);
-    let wrong = 0, right = shown.join('');
-    if (s?.text) {
-      while (!s.text.startsWith(right)) {
-        wrong++;
-        right = shown.slice(0, shown.length - wrong).join('');
+  /** The strokes before this one that can be taken back letter by letter: only plain words and the line breaks between them. */
+  backwards() {
+    const { now } = this, out = [];
+    for (let i = now.at; i >= 0; i--) {
+      const s = now.list[i], text = i === now.at ? (s?.text !== undefined ? s.text.slice(0, now.done) : '') : s.text ?? (s.plain ? s.paste : s.line && s.md && !s.list && s.keys ? '\n' : null);
+      if (text === null) break;
+      if (s?.pre && i < now.at) {
+        out.unshift({ i, text });
+        break;
       }
-      if (s.text.length > right.length) list.unshift({ text: s.text.slice(right.length) });
-    } else if (s) list.unshift(s);
-    const before = todo.slice(0, at).map((x) => x.text || (x.paste ? toRich(x.paste).text : x.keys?.[0] === 'enter' ? '\n' : '')).join('') + (s?.text ? right : '');
-    this.left = list.length ? { strokes: list, wrong, ends: before.slice(-60), words: list.map((x) => x.text || x.paste || '').join(' ').split(/\s+/).filter(Boolean).length } : null;
+      if (text) out.unshift({ i, text });
+    }
+    return out;
+  }
+  typedHere() {
+    return this.backwards().map((x) => x.text).join('').split('\n').at(-1);
+  }
+
+  /** Back to the beginning of this sentence, or of the one before when it has only just begun. */
+  async backTo(signal, least = 4) {
+    const { now, input } = this;
+    await this.mend(signal);
+    const parts = this.backwards(), text = parts.map((x) => x.text).join(''), start = Math.max(sentenceStart(text, least), text.length - MOST_BACK), gone = text.slice(start);
+    if (!gone) return;
+    const target = now.real.length - now.eye.lengthOf(gone), many = (await now.eye.count(gone)) ?? graphemes(gone).length;
+    for (let i = 0; i < many; i++) {
+      await this.rest(BACKWARDS_MS * now.pace, signal, { always: true });
+      await input.combo(['backspace']);
+    }
+    let at = 0;
+    for (const p of parts) {
+      if (start < at + p.text.length || p === parts.at(-1)) {
+        [now.at, now.done] = [p.i, now.list[p.i].text !== undefined ? Math.max(0, start - at) : 0];
+        break;
+      }
+      at += p.text.length;
+    }
+    now.solid = now.solid.slice(0, Math.max(0, now.solid.length - gone.length));
+    now.eye.stands(now.real.slice(0, Math.max(0, target)), true);
+    now.carry = { ended: true };
+    now.fresh = true; // right where that sentence began, or not at all
+  }
+
+  // --- at the end ---------------------------------------------------------------------------------
+  /** Compares the document with what was meant, and puts right what can be put right without a doubt. @param looks the text with its headings and bold words, when those come only now */
+  async compared(looks, signal) {
+    const { now } = this;
+    now.checking = true;
+    this.tell(true);
+    const found = await now.eye.compare(signal);
+    if (looks) found.plain = !(await this.dressed(looks, signal));
+    return found;
+  }
+
+  /** The typed text is replaced by the same one with its formatting. */
+  async dressed(source, signal) {
+    const { now, input } = this, text = now.real.trim();
+    if (!/[*#`|]|^\s*(?:[-*•]|\d+[.)]) |\]\(/m.test(source)) return true; // there is nothing in it to be seen
+    if (now.touched || !same(input.foreground(), now.window) || !(await Promise.resolve(this.again(text)).catch(() => false))) return false;
+    if (now.touched || !same(input.foreground(), now.window)) return false;
+    await this.agent.insert(source.trim(), signal, {});
+    return true;
+  }
+
+  // --- what is left --------------------------------------------------------------------------------
+  /** Keeps what has not been typed, for when they want him to go on. */
+  keep() {
+    const { now } = this, rest = this.remains(), s = now.list[now.at], stray = now.stray.join('');
+    if (!rest.trim() || now.checking) return;
+    this.keepLeft({
+      rest, ...stateAt(now.list, now.at, !!now.done, now.from), ends: (now.solid + (s?.text !== undefined ? s.text.slice(0, now.done) : '')).slice(-120), stray, wrong: now.stray.length,
+      words: wordsIn(rest), app: now.hand.app, title: now.title, at: Date.now(),
+    });
+  }
+  keepLeft(left) {
+    this.left = left;
+    this.emit('left', left);
   }
 
   /** What is left, for the model. */
   about() {
     const { left } = this;
     if (!left) return '';
-    return `Typed up to “${left.ends.replace(/\s+/g, ' ').trim()}”${left.wrong ? `, and the last ${left.wrong} letters after that are a slip that still has to go` : ''}. ${left.words} words are left; \`live rest\` goes on with them at the cursor, once that stands right after what was typed.`;
+    return `Typed up to “${left.ends.slice(-60).replace(/\s+/g, ' ').trim()}”${left.wrong ? `, and the last ${left.wrong} letters after that are a slip that still has to go` : ''}. ${left.words} words are left; \`live rest\` goes on with them at the cursor, once that stands right after what was typed.`;
   }
 
   /** A press on Bob's own bar is no reason to stop. */
@@ -233,4 +713,4 @@ class Pen extends EventEmitter {
   }
 }
 
-module.exports = { Pen, lasts, minutes };
+module.exports = { Pen, lasts, minutes, sentenceStart };

@@ -20,7 +20,11 @@ function rung(steps, now, by, deg, size = (x) => x) {
 function target(e, now, item, { windows = 100 } = {}) {
   if ('to' in item) return item.to;
   const { by, deg = '', exactly, times } = item;
-  if (e.order) return e.order[rung([...e.order.keys()], Math.max(0, e.order.indexOf(now)), by, deg)];
+  if (e.order) {
+    // A choice that has no rung of its own goes from the one that is nearest to it, and stays where there is no further to go.
+    const at = Math.max(0, e.order.indexOf(e.near?.[now] ?? now)), to = rung([...e.order.keys()], at, by, deg);
+    return to === at ? now : e.order[to];
+  }
   const from = e.key === 'textSize' && !now ? windows : now;
   if (times) return tidy(clamp(e, from * times));
   if (exactly) return tidy(clamp(e, from + by * exactly));

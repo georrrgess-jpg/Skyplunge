@@ -171,6 +171,11 @@ test('worksheets at work: a choice, working in steps, a drawing to label, gaps, 
 
 const state = (s, detail = '') => ['state', { state: s, detail }], MODE = ['mode', { typing: false, voice: true, muted: false }], OVER = ['hover', true];
 const JOBS = { items: [{ id: 1, title: 'Finish the worksheet', state: 'running', kind: 'hands', detail: '' }, { id: 2, title: 'Compare three laptops', state: 'background', kind: 'web', detail: 'Reading a page' }, { id: 3, title: 'Email the notes', state: 'waiting', kind: 'hands' }, { id: 4, title: 'Order paper', state: 'failed', kind: 'web', detail: 'The shop wants a sign-in' }] };
+const PEN = (typing) => ({ // the controls of the live typing
+  typing, title: 'Letter - Word', style: { key: 'natural', speed: 62, steady: 48, slips: 6, thinks: 25, rephrase: 10, kinds: {}, format: 'along' }, own: null, note: { text: typing ? '' : 'It is typed.', tone: 'yes', at: 1 }, scale: 1, small: false,
+  left: typing ? null : { words: 12, ends: 'up to here', rest: 'and the rest of it', title: 'Letter - Word' }, places: [{ id: '1', title: 'Letter - Word', no: '' }], limits: { speed: [15, 240], slips: [0, 20] }, kinds: ['near', 'swap'],
+  styles: Object.entries(require('../src/main/pen/styles').STYLES).map(([key, s]) => ({ key, ...s })),
+});
 const SMALL = {
   'the bar, ready': { file: 'island', w: 620, h: 560, tells: [MODE, state('ready'), OVER] },
   'the bar, at work': { file: 'island', w: 620, h: 560, tells: [MODE, ['asked', 'finish my worksheet'], state('acting', 'Clicking question 3'), ['plan', { steps: ['Open the worksheet', 'Work out the answers', 'Save it'], at: 1 }], ['jobs', JOBS], OVER] },
@@ -179,6 +184,10 @@ const SMALL = {
   'the bar, an error': { file: 'island', w: 620, h: 560, tells: [MODE, state('error'), ['caption', { kind: 'error', text: 'Can’t reach OpenAI. Check your internet connection.', acts: [{ label: 'Try again', send: 'x' }] }], OVER] },
   'the bar, typing': { file: 'island', w: 620, h: 560, tells: [state('ready'), ['mode', { typing: true, voice: true, muted: false }]] },
   'a text card': { file: 'text', w: 456, h: 488, tells: [['text:show', { title: 'More professional', text: 'Dear Ms. Lopez,\n\nThank you for your message.', replace: true }]] },
+  ...Object.fromEntries([['rhythm', true], ['text', true], ['new', false]].map(([view, typing]) => [`the typing controls, ${view}`, { file: 'pen-panel', w: 432, h: 760, tells: [
+    ['pen:size', { wide: 384, high: 700 }], ['pen:open', { view, typing }], ['pen:state', PEN(typing)], ['pen:source', { version: 1, text: 'Dear all, this is the first sentence. And this is another one.' }],
+    ['pen:now', { state: 'types', left: 40, all: 62, version: 1, ms: 40e3, speed: 62, why: '', stray: '' }], ['pen:view', view],
+  ] }])),
   'teaching': { file: 'teach', w: 364, h: 468, tells: [['teach:show', { steps: [{ kind: 'screen', text: 'Google Chrome' }, { kind: 'press', text: 'Clicked “New post”' }] }]] },
   'captions': { file: 'captions', w: 900, h: 420, tells: [['captions:look', { accent: '#FFB020', look: 'dark', size: 26, wears: 'dark', lines: 2 }], ['captions:line', { id: 'a', who: 'bob', text: 'Your meeting is at three.', whole: true }]] },
 };

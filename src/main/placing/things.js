@@ -97,6 +97,25 @@ module.exports = (ctx) => {
       },
     };
   }
+  function typing() {
+    const p = parts()['live-typing']?.panel, box = () => p.box();
+    if (!p?.box?.()) return null;
+    const mind = remembers('typing', box, (b) => p.to(b));
+    return {
+      key: 'typing', name: 'the typing controls', title: 'Typing controls', where: () => middleOf(box()), box, back: mind.back, aside: () => (mind.note(), p.corner()),
+      get least() {
+        return box().width; // out of the way it goes as it is
+      },
+      async seat(wish, d) {
+        mind.note();
+        const { k, share, usual, full, place, by, px, corner } = wish, a = (d || on(box())).workArea;
+        if (usual || full || k || share) p.size(usual ? 0 : full ? 9 : k || (share * a.width) / box().width);
+        await new Promise((r) => setTimeout(r, SETTLES_MS)); // until its page has said how high it is now
+        if (place !== undefined || by || px || corner || wish.box || d) p.to(wanted(box(), wish, d || undefined));
+        return box();
+      },
+    };
+  }
   function own() {
     const w = home.window?.();
     if (!w || w.isMinimized?.() || w.isVisible?.() === false) return null;
@@ -120,5 +139,5 @@ module.exports = (ctx) => {
     };
   }
   const cards = () => (wid()?.store.shown() || []).map(card);
-  return { cards, board, holo, tasks, own, all: () => [...cards(), board(), holo(), tasks(), own()].filter(Boolean), on };
+  return { cards, board, holo, tasks, typing, own, all: () => [...cards(), board(), holo(), tasks(), typing(), own()].filter(Boolean), on };
 };

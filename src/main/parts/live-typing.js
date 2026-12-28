@@ -1,36 +1,288 @@
 'use strict';
-// "Type it out like a person": gives the typing its keyboard, shows on the bar how long it still
-// takes, and hears "faster", "pause" or "put the rest in" meanwhile. The typing is in ../pen.
-const { Pen } = require('../pen/pen');
-const { steering } = require('../pen/steer');
+// "Type it out like a person": gives the typing its keyboard and its eyes, shows on the bar how long it
+// still takes, hears "faster", "80 words a minute", "back a sentence" or "put the rest in" meanwhile, and
+// opens the panel with all of that in it when they ask for it. The typing is in ../pen.
+const path = require('path');
+const { Pen, minutes, sentenceStart } = require('../pen/pen');
+const { wish, panelWish, leftWish } = require('../pen/steer');
+const { STYLES, KINDS, LIMITS, styleOf, sound } = require('../pen/styles');
+const { Typist, NOT_HERE, told } = require('../pen/typist');
+const { PenPanel } = require('../pen/panel');
+const { Left } = require('../pen/left');
+const { isProtected } = require('../private-view');
 const { isBrowser } = require('../apps');
+const { appOf } = require('../guides');
 const { toRich } = require('../markup');
 const pack = require('../packs/live-typing');
 
 const SAID = { faster: 'Faster.', slower: 'Slower.', wait: 'I’ll wait. Say go on.', on: '', rest: '' };
+const JUST_MS = 3 * 60e3; // so long after he stopped "go on" means that text
+const COPIES = new Set(['gdocs', 'lowriter']); // where what stands before the cursor can be read only by copying it
+const ASIDE = /^\W*(?:(?:okay|ok|please|now|bob|hey)[ ,]+)*(?:(?:get|go|move|stay)(?: (?:it|that|this))? )?out of (?:the|my) way(?: please| now)?\W*$/i;
+const SAVES_MS = 350;
+const LEAST = 10; // letters read over the clipboard say something
 
 module.exports = (ctx) => {
-  const { agent, input, settings, talk, uia } = ctx;
+  const { agent, input, settings, talk, uia, app } = ctx;
+  const front = () => agent.front?.();
+  /** What stands before the cursor, by way of the clipboard, which they get back. @param all from the beginning; else this line and the one before */
+  const copied = async (all = false) => {
+    const { clip } = agent, window = input.foreground();
+    if (!clip?.take || !COPIES.has(agent.appInFront()) || isProtected(window)) return null;
+    let picked = false;
+    try {
+      const text = await clip.take(async () => {
+        if (String(input.foreground()) !== String(window)) return;
+        picked = true;
+        if (all) await input.combo(['ctrl', 'shift', 'home']);
+        else for (const key of ['up', 'home']) await input.combo(['shift', key]);
+        await input.combo(['ctrl', 'c']);
+      }, { patience: all ? 2500 : 700 });
+      return text && text.trim().length >= (all ? 1 : LEAST) ? text.replace(/\r\n?/g, '\n') : null;
+    } finally {
+      // Nothing may stay selected, or the next letter would take its place.
+      if (picked && String(input.foreground()) === String(window)) await input.combo(['right']);
+    }
+  };
   const pen = new Pen({
-    input, settings,
+    input, settings, copied,
     before: (text) => uia?.before?.(text) ?? null,
+    behind: uia?.behind && ((letters) => uia.behind(letters)),
+    again: uia?.again && ((text) => uia.again(text)),
+    whole: uia?.text && ((window) => uia.text(window)),
+    field: uia?.focused && (async () => {
+      const f = await uia.focused({ identity: true });
+      return f?.type ? `${f.type} ${f.runtime || ''}` : null;
+    }),
+    secret: () => uia?.focusedIsPassword?.() ?? false,
+    rows: () => input.keyRows?.(input.foreground()) || null,
     // The shortcuts of Word are others where Windows speaks another language.
     english: () => /^en\b/i.test(Intl.DateTimeFormat().resolvedOptions().locale),
     agent: {
       app: () => agent.appInFront(),
-      inBrowser: () => isBrowser(agent.front()),
-      insert: (text, signal) => agent.insert(toRich(text), signal),
+      exe: () => String(front()?.exe || '').replace(/\.exe$/i, ''),
+      title: () => front()?.title || input.foregroundTitle?.() || '',
+      inBrowser: () => !!front() && isBrowser(front()),
+      insert: (text, signal, { plain = false } = {}) => agent.insert(plain ? { text } : toRich(text), signal),
     },
   });
+  const typist = new Typist({ pen, talk, agent, input, uia, minutes, writer: () => ctx.parts?.text?.inside?.writer || null });
+
+  // --- what was not finished ------------------------------------------------------------------------
+  const store = new Left({ file: path.join(app.getPath('userData'), 'typing.json'), secret: () => !!ctx.parts?.recall?.secret?.() || isProtected(input.foreground()) });
+  pen.left = store.load();
+  let stoppedAt = 0;
+  pen.on('left', (left) => {
+    if (left) stoppedAt = Date.now();
+    store.keep(left);
+  });
+  const forget = () => pen.keepLeft(null);
+  ctx.onQuit?.(() => {
+    kept();
+    panel.close();
+    if (pen.now) pen.keep();
+    try {
+      store.flush();
+    } catch (e) {
+      console.error('The unfinished typing:', e.message);
+    }
+  });
+
+  // --- the panel ----------------------------------------------------------------------------------------
+  const dip = (r) => {
+    if (!r) return null;
+    const a = ctx.toDip({ x: r.x, y: r.y }), b = ctx.toDip({ x: r.x + r.w, y: r.y + r.h });
+    return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
+  };
+  const theirs = () => (input.listWindows?.() || []).filter((w) => w.w > 0 && w.h > 0 && !w.minimized && w.title && input.programOf?.(w.id)?.pid !== process.pid);
+  /** The window that he types in, or that they were in last. */
+  const document = () => {
+    const all = theirs(), id = pen.now?.window || (panel.typing && panel.before);
+    return (id && all.find((w) => String(w.id) === String(id))) || all.find((w) => w.front) || all[0] || null;
+  };
+  /** Where a text could go, the one that they were in last first. */
+  const places = () => {
+    const first = document();
+    return [first, ...theirs().filter((w) => w.id !== first?.id)].filter(Boolean).slice(0, 9).map((w) => ({ id: String(w.id), title: w.title, app: String(w.exe || '').replace(/\.exe$/i, ''), no: NOT_HERE[appOf(w)] || '' }));
+  };
+  const caret = async () => {
+    const w = document();
+    if (!w || String(input.foreground()) !== String(w.id)) return null;
+    return dip((await uia?.writing?.(w.id, { letters: 1 }))?.caret);
+  };
+  let draft = null, saving = null; // a slider that is being pulled is not written to the disk at every step
+  const chosen = () => (draft ? { ...styleOf(settings), ...draft, key: 'own' } : styleOf(settings));
+  const styleNow = () => {
+    const { now } = pen, set = chosen(), how = now ? { ...now.how, speed: Math.round(now.how.speed * now.pace) } : set;
+    return { key: now ? now.how.key || '' : set.key, ...sound(how) };
+  };
+  let note = { text: '', at: 0 }, asking = false, aiming = false, starting = false, given = false; // given: what he types was written in the panel
+  const say = (text, tone = '') => {
+    note = { text, tone, at: Date.now() };
+    panel.tell();
+  };
+  const state = () => {
+    const own = draft || sound(settings.get('liveOwn') || {}), { left, now } = pen;
+    return {
+      style: styleNow(), own: Number.isFinite(own.speed) ? own : null, typing: !!now, title: now?.title || '', asking, aiming, starting, given, note,
+      left: left ? { words: left.words, ends: left.ends.slice(-90), rest: left.rest, title: left.title } : null, places: panel.shown ? places() : [], styles: Object.entries(STYLES).map(([key, s]) => ({ key, ...s })), limits: LIMITS, kinds: Object.keys(KINDS),
+    };
+  };
+  /** Numbers of their own, kept, and for the text that he is typing as well. */
+  function tune(value) {
+    const set = sound(value), was = styleNow();
+    if (!Object.keys(set).length) return;
+    draft = { ...sound(chosen()), ...(pen.now ? sound(was) : {}), ...set };
+    if (pen.now) pen.steer('style', set), (pen.now.how.key = 'own');
+    clearTimeout(saving);
+    saving = setTimeout(kept, SAVES_MS);
+    panel.tell();
+  }
+  function kept() {
+    clearTimeout(saving);
+    if (!draft) return;
+    settings.set({ liveStyle: 'own', liveOwn: draft });
+    draft = null;
+    ctx.broadcast?.();
+  }
+  function choose(key) {
+    kept();
+    if (!Object.hasOwn(STYLES, key) && !(key === 'own' && Number.isFinite(settings.get('liveOwn')?.speed))) return null;
+    settings.set({ liveStyle: key });
+    const style = styleOf(settings);
+    if (pen.now) pen.steer('style', sound(style)), (pen.now.how.key = key);
+    ctx.broadcast?.();
+    panel.tell();
+    return style;
+  }
+  /** From the panel. It says there what came of it, and on the bar when the panel is closed by then. */
+  async function begin(text, { window = 0, rest = false } = {}) {
+    if (starting) return;
+    note = { text: '', at: 0 };
+    starting = true;
+    given = !rest;
+    panel.type(false);
+    panel.tell();
+    try {
+      if (window === 'click') {
+        aiming = true;
+        window = await typist.clicked();
+        aiming = false;
+        if (!window) return;
+      }
+      const went = await typist.start(text, { window: rest && !window ? document()?.id : window, rest }), words = went.refused || went.answer;
+      say(went.stopped && pen.left && /^Stopped/.test(words) ? '' : words, went.refused || went.failed ? 'no' : note.tone); // the panel shows what is left anyway
+      if (!panel.shown && !went.stopped && talk.active) talk.emit('caption', { kind: 'done', text: words, voice: '' });
+    } catch (e) {
+      say(e.message, 'no');
+    } finally {
+      starting = aiming = given = false;
+      panel.tell();
+    }
+  }
+  async function reword(words) {
+    asking = true;
+    panel.tell();
+    const r = await typist.reword(words);
+    asking = false;
+    const cents = r.usd ? ` That cost ${r.usd < 0.001 ? 'less than 0.1' : (r.usd * 100).toFixed(1)}¢.` : '';
+    if (r.answer) say(`${r.answer}${cents}`, r.failed ? 'no' : '');
+    else panel.tell();
+    return r;
+  }
+  const ACTS = {
+    play: () => {
+      if (!pen.now) return pen.left && begin('', { rest: true });
+      const runs = ['types', 'rest', 'checks'].includes(pen.view().state);
+      panel.type(false); // the keyboard goes back to the document, or he could not go on
+      return pen.steer(runs ? 'wait' : 'on');
+    },
+    stop: () => (typist.busy || aiming ? typist.stop() : pen.now && talk.stopEverything()),
+    back: () => pen.steer('back'),
+    rest: () => pen.steer('rest'),
+    style: (key) => choose(String(key)),
+    tune: (v) => v && typeof v === 'object' && tune(v),
+    text: (v) => {
+      if (typeof v?.text !== 'string' || v.text.length > 200000 || !Number.isFinite(v.from)) return;
+      if (!pen.rewrite(v.text, pen.now ? { from: v.from } : {})) say('That part was typed already, so I left it.', 'no');
+      else panel.tell();
+    },
+    start: (v) => typeof v?.text === 'string' && v.text.length <= 200000 && begin(v.text, { window: v.window === 'click' ? 'click' : theirs().find((w) => String(w.id) === String(v.window))?.id || 0 }),
+    left: () => pen.left && begin('', { rest: true }),
+    forget,
+    reword: (v) => typeof v === 'string' && v.trim() && !asking && reword(v.trim().slice(0, 400)),
+    places: () => panel.tell(),
+  };
+  const panel = new PenPanel(ctx, {
+    pen, state, caret, act: (what, value) => (Object.hasOwn(ACTS, what) ? ACTS[what](value) : null), doc: () => dip(document()),
+    others: () => (ctx.parts?.placing?.everything?.() || []).filter((x) => x.key !== 'typing' && x.key !== 'home').map((x) => x.box?.()).filter(Boolean),
+  });
+  const open = (o) => {
+    ctx.parts?.placing?.about?.('typing', null);
+    return panel.show(o);
+  };
+
+  ctx.home?.page?.('typing', { open: async () => !!(await open()) }); // the button on the settings page
+
+  // --- what is said ------------------------------------------------------------------------------------------
   pen.on('state', (label) => agent.running && agent.emit('state', 'acting', label));
+  pen.on('begin', () => ((note = { text: '', at: 0 }), (starting = false)));
+  pen.on('done', (did) => say(told(did, minutes).answer, did.sure ? 'yes' : did.sure === null ? '' : 'no'));
+  /** @returns what he answers, or null when there was nothing to change */
+  async function steer(w) {
+    if (SAID[w.how] !== undefined) return pen.steer(w.how) ? { answer: SAID[w.how] } : null;
+    if (w.how === 'reword') {
+      const r = await reword(w.value);
+      return r.answer ? { answer: r.answer } : true;
+    }
+    if (w.how === 'speed' || w.how === 'times') {
+      const [low, high] = LIMITS.speed, wants = Math.round(w.how === 'speed' ? w.value : pen.view().speed * w.value), value = Math.max(low, Math.min(high, wants));
+      pen.steer('speed', value);
+      return { answer: value === wants ? w.say || `${value} words a minute.` : `${value} words a minute, which is as ${value === high ? 'fast' : 'slow'} as I go.` };
+    }
+    if (w.how === 'style') pen.steer('style', w.value);
+    if (w.how === 'named') {
+      const { about: _, name, ...numbers } = STYLES[w.value];
+      pen.steer('style', numbers);
+      pen.now.how.key = w.value;
+      panel.tell();
+      return { answer: `${name}.` };
+    }
+    if (w.how === 'back') for (let i = 0; i < w.value; i++) pen.steer('back');
+    if (w.how === 'ending') pen.steer('ending', w.value);
+    return { answer: w.say || (w.how === 'back' ? (w.value > 1 ? `${w.value} sentences back.` : 'One sentence back.') : w.how === 'ending' ? 'I’ll end it like that.' : 'Okay.') };
+  }
   talk.use?.({
     order: 13, // before anything else that "pause", "go on" or "faster" could mean
+    match(text, { running, wasAsked } = {}) {
+      const about = panelWish(text, !!pen.now || panel.shown);
+      if (about === 'open') return { care: 'now', run: async () => (await open(), { answer: '' }) };
+      const it = panel.shown && /^\W*(?:(?:okay|ok|please|now|bob)[ ,]+)*(?:close|hide|dismiss) (?:it|that|this)(?: please| now| again)?\W*$/i.test(text) && ctx.parts?.placing?.handled?.() === 'typing';
+      if ((about === 'close' && panel.shown) || it) return { care: 'now', run: async () => (panel.hide(), { answer: '' }) };
+      if (!pen.now) {
+        if (!pen.left || wasAsked) return null;
+        const left = leftWish(text, !running && Date.now() - stoppedAt < JUST_MS);
+        if (left === 'forget') return { care: 'soon', run: async () => (forget(), { answer: 'Okay, the rest is forgotten.' }) };
+        if (left !== 'on' || running) return null;
+        return { care: 'certain', run: async () => {
+          const done = await typist.start('', { rest: true });
+          return { answer: done.refused || done.answer };
+        } };
+      }
+      const w = wish(text);
+      return w ? { care: 'now', run: () => steer(w) } : null;
+    },
+  });
+  // Said to the panel while it is there: before the bar, which would go out of the way itself.
+  talk.use?.({
+    order: 1.5,
     match(text) {
-      if (!pen.now) return null;
-      const how = steering(text);
-      return how ? { care: 'now', run: async () => (pen.steer(how) ? { answer: SAID[how] } : null) } : null;
+      const { placing } = ctx.parts || {};
+      if (!panel.shown || !(pen.now || placing?.handled?.() === 'typing') || !ASIDE.test(text)) return null;
+      return { care: 'now', run: async () => ({ answer: (await placing.tell('typing panel', ['out of the way'])) ? 'Out of the way.' : '' }) };
     },
   });
   pack.pen = pen;
-  return { pen };
+  const left = () => (pen.left ? { id: String(pen.left.at), name: pen.left.rest.replace(/[*#|]/g, '').trim().split(/\s+/).slice(0, 8).join(' '), at: pen.left.at, here: stoppedAt > 0 } : null);
+  return { pen, panel, open, close: () => panel.hide(), left, forget, inside: { typist, store, state, steer, sentenceStart } };
 };

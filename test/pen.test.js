@@ -239,6 +239,20 @@ test('`live` types, also over several lines, and with what is wanted', async (t)
   assert.match(JSON.stringify(r.requests[0].input), /# Live typing/);
 });
 
+test('the model is told what was compared, and called right only then', async (t) => {
+  const notes = async (did) => {
+    const r = office(t);
+    pack.pen.write = async () => ({ ms: 60e3, letters: 9, ...did });
+    r.script.push({ text: 'live Some words that are typed\nlook\n' }, { text: 'done Typed.\n' });
+    await go(r, 'type it out like a person');
+    for (let i = 0; i < 200 && r.requests.length < 2; i++) await sleep(10);
+    return JSON.stringify(r.requests.map((q) => q.input));
+  };
+  assert.match(await notes({ sure: true, wrong: [], mended: 0 }), /compared it with the document: it reads as it should/);
+  assert.match(await notes({ sure: false, wrong: [{ want: 'colour', have: 'color' }] }), /not the same everywhere: “color” instead of “colour”\. Put that right, or tell them/);
+  assert.match(await notes({ sure: null, wrong: null }), /could not be read in this program, so it is not compared/);
+});
+
 test('he asks before he offers it, a no puts it in at once and is remembered', async (t) => {
   const r = office(t);
   const questions = [];
