@@ -67,8 +67,8 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
     const next = plan(old,old.card,{day,pick,fast:fast === true},{own});
     if (!preview) return pending || next.blocked.length ? review(next) : save(next);
     const {plates,list,total} = view(next, own);
-    const {id:choice,name,minutes,items,foods,gear,cost,from} = plates.find((p) => p.day === day);
-    return {revision,meal:{id:choice,name,minutes,items,foods,gear,cost,from},list,total};
+    const {id:choice,name,minutes,items,foods,steps,gear,cost,from} = plates.find((p) => p.day === day);
+    return {revision,meal:{id:choice,name,minutes,items,foods,steps,gear,cost,from},list,total};
   }
   function selected(day, id) {
     if (pending) throw Error('Look over the new dinners first.');
@@ -151,7 +151,7 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
     view() { const s = show(); if (initial) s.card.fridge = initial; initial = ''; return s; },
     plan: (input) => make(input),
     /** A week to look at before anybody has answered anything. It is kept only when they say so. */
-    example() { return db.read().ids ? show() : review({ ...plan({}, { days: DAYS.slice(0, 5), gear: ['pan', 'oven'] }, undefined, { fresh: false }), example: true }); },
+    example() { return pending || db.read().ids ? show() : review({ ...plan({}, { days: DAYS.slice(0, 5), gear: ['pan', 'oven'] }, undefined, { fresh: false }), example: true }); },
     /** Another week by the same answers, without the dishes of the last few. */
     fresh() { const { card } = db.read(); if (!card) throw Error('Answer the three questions first.'); return make(card, undefined, true); },
     /** What is in a page, a photo or a text, to be looked over. Nothing is kept yet. */

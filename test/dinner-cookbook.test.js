@@ -236,3 +236,20 @@ test('a photo is read by Windows on this PC', async (t) => {
   assert.deepEqual((await ask('find', { from: 'photo', bytes: new Uint8Array([1, 2]) })).items, ['1 can white beans']);
   await assert.rejects(ask('find', { from: 'photo', bytes: 'x' }), /picture/);
 });
+
+test('the example week opens whole, is not kept, and nothing of theirs is lost by looking at it', async (t) => {
+  const { ask, writes, sent } = kitchen(t);
+  const first = await ask('example');
+  assert.equal(first.example, true);
+  assert.equal(first.plates.length, 5);
+  assert.ok(first.list.length > 10 && first.plates.every((p) => p.steps.length > 1 && p.cost > 0));
+  assert.deepEqual([writes.length, sent.length], [0, 0]);
+  const back = await ask('discard');
+  assert.deepEqual([back.example, back.plates.length], [false, 0]);
+  await ask('plan', { servings: 2, days: DAYS.slice(0, 3), gear: ['pan'], minutes: 30, budget: 60, allergies: 'milk' });
+  assert.equal((await ask('example')).example, false, 'nor does it take the place of a week that waits for a look');
+  const mine = await ask('accept'), kept = writes.length;
+  assert.deepEqual([mine.example, mine.plates.length], [false, 3]);
+  const again = await ask('example'); // whoever has a week of their own keeps seeing that one
+  assert.deepEqual([again.example, again.plates.map((p) => p.name), writes.length], [false, mine.plates.map((p) => p.name), kept]);
+});
