@@ -3,9 +3,10 @@
 'use strict';
 
 function inPage(request) {
-  const { op, origin, url, doc, ref, value, direction } = request;
+  const { op, origin, url, doc, ref, direction } = request;
   const stale = { code: 'STALE', error: 'The page changed. Ask Bob to read it again.' };
   const denied = { code: 'BLOCKED', error: 'That control is private or unavailable.' };
+  const { hand, wide, value: filling } = request; // a private site added by hand; "All sites" is on
   if (window !== window.top || origin !== location.origin || url !== location.href || !doc ||
       location.protocol !== 'https:' || !document.body || document.contentType !== 'text/html') return stale;
 
@@ -70,8 +71,22 @@ function inPage(request) {
     /(?:^|[^\p{L}])(?:zahlung|bezahlen|kreditkarte|kontostand|[uü]berweisung|pago|pagar|tarjeta de cr[eé]dito|paiement|carte bancaire|solde du compte|pagamento|cart[aã]o de cr[eé]dito|betaling|wachtwoord|kennwort|passwort|contrase[nñ]a|mot de passe|senha)(?!\p{L})/iu,
     /病历|病歷|医疗|醫療|診断|診療|健康|处方|處方|银行卡|銀行|银行|支付|付款|支払い|信用卡|密码|密碼|パスワード|парол[ья]|плат[её]ж|история болезни|كلمة المرور|الدفع|السجل الطبي/i,
   ];
+  const foreign = privatePage.slice(4);
+  // Words that private pages use for what they hold or do. One word like "health" or "bank" stands in the menu of any
+  // newspaper, and "PayPal" at the foot of any shop, so on a page with much else on it these decide.
+  const telling = /\b(?:account (?:number|no|balance|statement|details|summary)|(?:available|current|closing|opening) balance|bank(?:ing)? (?:statement|transfer|account|details)|online banking|(?:transaction|payment) history|recent transactions|wire transfer|routing (?:number|no)|sort code|(?:savings|checking|current) account|direct deposit|iban|swift code|credit (?:card|limit)|debit card|card (?:number|no|holder|details|expiry)|expiry date|cvv\d?|cvc\d?|pay now|payment (?:method|information|details|card|options|amount|portal)s?|make a payment|billing (?:address|details|information)|checkout|medical (?:records?|history)|patient (?:portal|id|name|record|number)|lab (?:tests?|results?)|test results|prescriptions?|medications?|diagnos(?:is|es)|blood pressure|treatment plan|date of birth|insurance claim|health records?|passwords?|passkeys?|passphrase|security code|verification code|one time (?:code|pin)|recovery (?:code|key)|private key|secret key|vault|social security number|passport (?:number|no)|(?:driving|driver.?s?) licen[cs]e number|national insurance number|national id|tax (?:return|id))\b/gi;
+  // The same with the thing itself beside it.
+  const value = '(?: ?[:#.]| is)? ?(?=[a-z]*\\d)[a-z\\d*•x]{3,}';
+  const holding = new RegExp('\\b(?:' + [
+    '(?:account|routing|card|member|policy|patient|claim|passport|licen[cs]e|record) (?:number|num|no|id)' + value,
+    '(?:account|available|current|closing|opening|outstanding|statement) balance.{0,40}?\\d[\\d,. ]*',
+    'date of birth.{0,12}\\d', 'iban ?:? ?[a-z]{2}\\d{2}', '(?:kontostand|kontonummer|saldo|solde).{0,24}\\d',
+    '(?:verification|security|one time|recovery|backup) codes?(?: ?:| is) ?[a-z\\d]{4,}',
+    '(?:diagnosis|prescribed|medication|dosage) ?: ?\\S',
+  ].join('|') + ')', 'i');
   const normal = (s) => String(s || '').normalize('NFKC').replace(/[\p{Cf}]/gu, '').replace(/[\s_-]+/g, ' ');
   const privateWords = (s) => privatePage.some((pattern) => pattern.test(s));
+  const tells = (s) => s.search(telling) >= 0 || foreign.some((pattern) => pattern.test(s));
   function privateControl(el) {
     if (el.matches('input[type=password],input[type=hidden],input[type=file]')) return true;
     const info = ['id', 'name', 'autocomplete', 'aria-label', 'title', 'placeholder', 'data-placeholder', 'data-testid']
@@ -79,30 +94,80 @@ function inPage(request) {
     return sensitive.test(normal(info)) || /^(?:disc|circle|square)$/.test(getComputedStyle(el).webkitTextSecurity);
   }
 
+  // Fields count when a person could see them. Many pages carry a sign-in box that is not open.
+  function shown(el, wide = 1, high = 1) {
+    if (!el.isConnected || (el.checkVisibility && !el.checkVisibility({ checkVisibilityCSS: true }))) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > wide && r.height > high && r.right + scrollX > 0 && r.bottom + scrollY > 0;
+  }
+
   // An approved host can show an account statement or a sign-in view under an
   // ordinary address. Test the live document before every read AND every action.
   // No private field value or report is read in order to decide this.
+  // Returns 'field' for a page where a password, a card or a code is typed, 'words' for one that is private otherwise.
   function restricted() {
-    if (all('input[type=password i],[autocomplete~="one-time-code" i],[autocomplete*="password" i],[autocomplete*="cc-" i]').length) return true;
+    let verdict = '';
+    if (all('input[type=password i],[autocomplete~="one-time-code" i],[autocomplete*="password" i],[autocomplete*="cc-" i]').some((el) => shown(el))) return 'field';
+    const texts = roots.map((root) => (root === document ? document.title + ' ' + document.body.innerText : root.textContent));
+    if (texts.some((text) => text.length > 1000000)) return 'field';
+    const text = normal(texts.join(' ')), small = text.length < 700;
     for (const el of all(edit)) {
-      if (el.matches('input[type=hidden],input[type=file],input[type=button],input[type=submit],input[type=reset]')) continue;
-      const fields = [el.id, el.getAttribute('name'), el.getAttribute('aria-label'), el.getAttribute('placeholder')];
-      if (privateControl(el) || privateWords(normal(fields.join(' '))) || sensitive.test(words(el.labels?.[0]))) return true;
+      if (el.matches('input[type=hidden],input[type=file],input[type=button],input[type=submit],input[type=reset]') || !shown(el)) continue;
+      const fields = normal([el.id, el.getAttribute('name'), el.getAttribute('aria-label'), el.getAttribute('placeholder')].join(' '));
+      if (privateControl(el) || sensitive.test(words(el.labels?.[0]))) return 'field';
+      if (tells(fields) || (small && privateWords(fields))) verdict = 'words';
     }
+    // What stands in a frame cannot be looked at, so its name and its address have to do. Badges against robots are no such frame.
+    const badge = /^https:\/\/(?:accounts\.google\.com\/gsi\/|(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/|challenges\.cloudflare\.com\/|[a-z0-9.-]*hcaptcha\.com\/)/i;
     for (const el of all('iframe,form')) {
-      const details = [el.id, el.getAttribute('name'), el.getAttribute('title'), el.getAttribute('aria-label'),
-        el.getAttribute('src'), el.getAttribute('action')].join(' ');
-      if (sensitive.test(details) || privateWords(normal(details)) || /checkout|billing|payment|banking/i.test(details)) return true;
+      const inner = el.matches('iframe'), src = inner ? el.src : el.getAttribute('action') || '';
+      if (!shown(el, inner ? 40 : 1, inner ? 20 : 1) || badge.test(src)) continue;
+      const place = URL.canParse(src, location.href) ? new URL(src, location.href) : null;
+      const details = normal([el.id, el.getAttribute('name'), el.getAttribute('title'), el.getAttribute('aria-label'),
+        place && (place.host === location.host ? '' : place.host) + place.pathname].join(' '));
+      if (sensitive.test(details) || tells(details) || /checkout|billing|payment|banking/i.test(details)) {
+        if (inner) return 'field';
+        verdict = 'words';
+      }
     }
-    for (const root of roots) {
-      const rendered = root === document ? document.title + ' ' + document.body.innerText : root.textContent;
-      if (rendered.length > 1000000 || privateWords(normal(rendered))) return true;
+    if (verdict) return verdict;
+    if (small ? privateWords(text) : holding.test(text)) return 'words';
+    // Menus and the foot of a page say what else there is, not what this page is.
+    const beside = all('nav,header,footer,aside,[role=navigation],[role=banner],[role=contentinfo],[role=complementary]')
+      .filter((el) => !el.parentElement?.closest('nav,header,footer,aside,main,article,form,dialog,[role=main],[role=dialog]'));
+    const aside = (el) => beside.some((part) => part.contains(el));
+    let main = text;
+    for (const part of beside) {
+      const said = normal(part.innerText).trim();
+      if (said) main = main.replace(said, () => ' ');
     }
-    return false;
+    for (const el of all('h1,h2,h3,legend,caption,th,[role=heading],[role=columnheader]').slice(0, 400)) {
+      if (aside(el) || !shown(el)) continue;
+      const said = normal(el.innerText || el.textContent).trim();
+      if (!said || said.split(' ').length > 6) continue;
+      if (tells(said) || /^patients?$/i.test(said) || (el.matches('h1,legend,caption') && privateWords(said))) return 'words';
+    }
+    const found = new Set([telling, ...foreign.map((p) => new RegExp(p.source, 'g' + p.flags))]
+      .flatMap((pattern) => main.match(pattern) || []).map((s) => s.toLowerCase().trim().replace(/s$/, '')));
+    return found.size >= (main.length > 8000 ? 5 : 3) ? 'words' : '';
   }
-  if (restricted()) {
+  const verdict = restricted();
+  if (verdict === 'field' || (verdict && !hand)) {
     prior?.close();
-    return denied;
+    return { ...denied, why: verdict };
+  }
+
+  // Where a link leads can do something by being opened. Long addresses are headlines, and "order=price" sorts a list.
+  const acting = /(?:^|[^a-z])(?:delete|remove|pay|order|checkout|buy|send|submit|publish|log-?out|unsubscribe)(?:[^a-z]|$)/i;
+  const does = (dest) => (dest.pathname + '/' + dest.search.replace(/\b(?:sort_?)?order(?:_?by)?=[a-z_.-]+/gi, '')).split(/[/?&=]+/)
+    .some((piece) => acting.test(piece) && piece.split(/[^\p{L}\p{N}]+/u).length < 5);
+  const LOOKS = 'input[type=search],[role=searchbox],input[name=q],input[name=query],input[name=search],input[name=keyword],input[name=keywords],input[name=search_query]';
+  /** A box that only looks something up: Enter in it or its button changes nothing for anybody. */
+  function searches(form, el) {
+    if (!form) return el.matches(LOOKS);
+    const boxes = [...form.elements].filter((box) => box.matches('input,textarea,select') && !box.matches('input[type=hidden],input[type=submit],input[type=button],input[type=reset]') && shown(box));
+    return boxes.length <= 3 && !boxes.some((box) => box.matches('textarea,input[type=email],input[type=tel],input[type=file]')) &&
+      form.getAttribute('method')?.toLowerCase() !== 'post' && boxes.some((box) => box.matches(LOOKS));
   }
 
   function describe(el) {
@@ -133,19 +198,29 @@ function inPage(request) {
     const action = form && (el.hasAttribute('formaction') ? el.formAction : form.action);
     const href = link?.href || action || '';
     // Do not open another site, launch an app, download or switch the user's tab.
+    // A link meant for a new tab opens in this one, see the press below. Only "All sites" lets a link lead to another site.
     if (link?.hasAttribute('download') || link?.hasAttribute('ping') ||
-        [link?.target, form?.target, el.formTarget, document.querySelector('base[target]')?.target]
-          .some((target) => target && target !== '_self')) return null;
+        (!link && [form?.target, el.formTarget, document.querySelector('base[target]')?.target].some((target) => target && target !== '_self'))) return null;
+    let to = '', act = '';
     if (href) {
       const dest = URL.canParse(href) && new URL(href);
-      if (!dest || dest.origin !== origin || dest.protocol !== 'https:' || dest.username || dest.password ||
+      if (!dest || dest.protocol !== 'https:' || dest.username || dest.password ||
           /password|checkout|payment|billing|sign[-_]?in|log[-_]?in|oauth/i.test(dest.pathname)) return null;
+      if (dest.origin !== origin) {
+        if (!wide || !link || dest.port) return null;
+        to = dest.origin;
+      }
+      if (link && does(dest)) act = 'address';
     }
+    // Bob asks before he presses these, whatever they are called.
+    if (el.matches('[role=switch]') || el.closest('[role=switch]')) act = 'switch';
+    else if (role === 'button' && form && /^(?:submit|image)$/.test(type) && !searches(form, el)) act = 'submit';
+    else if (role === 'textbox' && !el.isContentEditable && el.matches('input') && searches(form, el)) act = 'search';
     // Keep full addresses and form details inside the isolated world. A changed
     // node, destination, label or kind invalidates even an approved reference.
     const identity = JSON.stringify([role, name, type, aria, el.id, el.getAttribute('name'), href, el.getAttribute('aria-controls'),
-      el.getAttribute('formmethod'), form?.method, el.checked, el.getAttribute('aria-checked'), seen]);
-    return { el, role, name, identity };
+      el.getAttribute('formmethod'), form?.method, el.checked, el.getAttribute('aria-checked'), seen, act]);
+    return { el, role, name, identity, act, to, link };
   }
 
   // A Next label is not enough. Require an unambiguous association with this
@@ -172,32 +247,46 @@ function inPage(request) {
       window.scrollBy({ top: (direction === 'down' ? 1 : -1) * innerHeight * 0.8, behavior: 'instant' });
       return { ok: true, moved: scrollY !== before };
     }
-    if (!['click', 'fill'].includes(op) || request.approved !== true || !Number.isInteger(ref) || ref < 1) return denied;
-    const was = refs[ref - 1];
-    if (!was || describe(was.el)?.identity !== was.identity || (was.grid && !pager(was.el, was.grid))) return stale;
-    const { el, role } = was;
+    if (!['click', 'fill', 'enter'].includes(op) || ![true, 'rule'].includes(request.approved) || !Number.isInteger(ref) || ref < 1) return denied;
+    const was = refs[ref - 1], now = was && describe(was.el);
+    if (now?.identity !== was?.identity || !now || (was.grid && !pager(was.el, was.grid))) return stale;
+    const { el, role, name, act, link } = now;
+    // Nobody was asked about this step, so it must not be one that sends or switches something, on any page.
+    if (request.approved === 'rule' && (verdict || (act && act !== 'search'))) return denied;
     if (op === 'click') {
       if (role === 'textbox' || role === 'combobox' || typeof el.click !== 'function') return denied;
+      const aim = link?.getAttribute('target');
+      if (link) link.target = '_self'; // Bob stays in the tab they gave him
       el.click();
-      return { ok: true };
+      if (link && aim === null) link.removeAttribute('target');
+      else if (link) link.target = aim;
+      return { ok: true, name };
     }
-    if (typeof value !== 'string' || !value || value.length > 4000 || /\p{Cc}/u.test(value)) return denied;
+    if (op === 'enter') {
+      if (act !== 'search' || !el.value) return denied;
+      if (el.form) el.form.requestSubmit();
+      else for (const type of ['keydown', 'keypress', 'keyup']) {
+        el.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true }));
+      }
+      return { ok: true, name };
+    }
+    if (typeof filling !== 'string' || !filling || filling.length > 4000 || /\p{Cc}/u.test(filling)) return denied;
     if (role === 'combobox') {
-      const matches = [...el.options].filter((o) => !o.matches(':disabled') && clean(o.label) === value);
+      const matches = [...el.options].filter((o) => !o.matches(':disabled') && clean(o.label) === filling);
       if (matches.length !== 1 || el.multiple) return denied;
       el.selectedIndex = matches[0].index;
     } else if (role === 'textbox' && el.isContentEditable) {
       if (el.textContent.trim() || el.querySelector('input,textarea,select,[contenteditable]')) return denied;
-      el.textContent = value;
+      el.textContent = filling;
     } else if (role === 'textbox' && el.matches('input,textarea')) {
-      if (el.value || (el.maxLength >= 0 && el.maxLength < value.length)) return denied;
+      if (el.value || (el.maxLength >= 0 && el.maxLength < filling.length)) return denied;
       const proto = el.matches('input') ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
-      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
-      if (el.value !== value) return denied;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, filling);
+      if (el.value !== filling) return denied;
     } else return denied;
     el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
-    return { ok: true };
+    return { ok: true, name };
   }
 
   prior?.close();
@@ -205,7 +294,7 @@ function inPage(request) {
   const selectors = 'a[href],button,summary,input,textarea,select,[contenteditable=true],[contenteditable=""],[role=link],[role=button],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[role=radio]';
   for (const el of all(selectors).slice(0, 1600)) {
     const item = describe(el);
-    if (item) elements.push({ ref: refs.push(item), role: item.role, name: item.name });
+    if (item) elements.push({ ref: refs.push(item), role: item.role, name: item.name, ...(item.act && { act: item.act }), ...(item.to && { to: item.to }) });
     if (refs.length === 250) break;
   }
   const candidates = refs.filter(({ role, name }) => ['link', 'button'].includes(role) && pagerLabel.test(name));
@@ -266,19 +355,40 @@ function inPage(request) {
     close();
     runtime?.sendMessage({ type: 'stop', doc })?.catch(() => {});
   }
+  // A light around the page and a small label with Bob on it. Everything is set on the parts themselves, so that
+  // neither the page's styles nor its rules about styles have a say in it.
+  const make = (tag, css, into = shadow) => {
+    const part = document.createElement(tag);
+    part.style.cssText = css;
+    into.append(part);
+    return part;
+  };
+  make('div', 'position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 26px rgba(23,108,218,.42)');
   for (const edge of ['top', 'bottom', 'left', 'right', 'button']) {
-    const chip = edge === 'button';
-    const part = document.createElement(chip ? 'button' : 'div');
-    part.style.cssText = 'position:absolute;pointer-events:auto;cursor:pointer;background:#176cda;border:0;padding:0;' +
-      (chip ? 'top:0;right:18px;padding:5px 11px;border-radius:0 0 8px 8px;font:bold 13px system-ui;color:white' :
-        edge + ':0;' + (['top', 'bottom'].includes(edge) ? 'left:0;width:100%;height:3px' : 'top:0;height:100%;width:3px'));
+    const chip = edge === 'button', flat = ['top', 'bottom'].includes(edge);
+    const part = make(chip ? 'button' : 'div', 'position:absolute;pointer-events:auto;cursor:pointer;border:0;margin:0;padding:0;' +
+      (chip ? 'all:initial;position:absolute;pointer-events:auto;cursor:pointer;box-sizing:border-box;top:0;right:18px;height:32px;' +
+        'display:flex;align-items:center;gap:8px;padding:0 14px 1px 9px;border-radius:0 0 13px 13px;background:#176cda;color:#fff;' +
+        'font:600 13px/1 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;letter-spacing:.01em;white-space:nowrap;' +
+        'box-shadow:0 5px 18px rgba(6,28,66,.34),inset 0 -1px 0 rgba(255,255,255,.22);transition:background-color .18s' :
+        'background:linear-gradient(' + (flat ? '90deg' : '180deg') + ',#176cda,#4b9bff 50%,#176cda);' +
+        edge + ':0;' + (flat ? 'left:0;width:100%;height:3px' : 'top:0;height:100%;width:3px')));
     part.title = 'Stop Bob';
-    if (chip) part.textContent = 'Stop Bob';
+    if (chip) {
+      const dot = make('span', 'position:relative;flex:none;width:17px;height:17px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,255,255,.5);' +
+        'background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.95),rgba(255,255,255,0) 26%),radial-gradient(circle at 30% 24%,#ffb020,#ff6a4d 54%,#ff3d9a)', part);
+      for (const left of ['5px', '9.6px']) make('span', 'position:absolute;top:6px;left:' + left + ';width:2.4px;height:4.6px;border-radius:2px;background:#fff', dot);
+      part.append('Stop Bob');
+      part.addEventListener('pointerenter', () => { part.style.backgroundColor = '#0f56b3'; });
+      part.addEventListener('pointerleave', () => { part.style.backgroundColor = '#176cda'; });
+    }
+    if (!prior && part.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      part.animate(chip ? [{ transform: 'translateY(-100%)' }, { transform: 'none' }] : [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'cubic-bezier(0.22,1,0.36,1)' });
+    }
     part.addEventListener('click', (event) => {
       event.stopPropagation();
       if (event.isTrusted) stop();
     });
-    shadow.append(part);
   }
   document.documentElement.append(frame);
   window.addEventListener('pagehide', close, { once: true });
@@ -297,7 +407,7 @@ function inPage(request) {
     close();
     return stale;
   }
-  return { title: clean(document.title), text: text.slice(0, 32000), elements, tables };
+  return { title: clean(document.title), text: text.slice(0, 32000), elements, tables, ...(verdict && { careful: true }) };
 }
 
 if (typeof module !== 'undefined') module.exports = { inPage };
