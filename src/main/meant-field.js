@@ -60,7 +60,7 @@ function keyed(bob, combo) {
   if (STAYS.test(keys)) return;
   const w = front(bob), table = !w ? null : isBrowser(w) ? WEB : w.exe === 'explorer' ? FOLDER : null, place = placeIn(w);
   // A site with a shortcut of its own for it takes the key before the browser does.
-  const own = place?.keys === keys || (place?.key === 'spotify' && keys === 'ctrl+l');
+  const own = !!place && keys === ((!isBrowser(w) && place.inApp) || place.keys);
   const kind = own ? 'site' : table?.[keys];
   bob.meant = kind ? { kind, keys, at: Date.now(), hwnd: String(bob.input.foreground?.() || ''), fresh: !!table && NEW.has(keys), ...(own && { place }) } : null;
 }

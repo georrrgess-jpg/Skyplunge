@@ -70,7 +70,7 @@ test('“/” that the site did not take puts nothing into the address bar or th
 
 test('“search” in front of a site with a box of its own means that box, and not the address bar', async (t) => {
   const b = await browser(t, [YOUTUBE]);
-  const report = await b.wish('search for lofi beats', 'key ctrl+l', 'type lofi beats\\n');
+  const report = await b.wish('search for lofi beats and tell me which is the calmest', 'key ctrl+l', 'type lofi beats\\n');
   assert.deepEqual(b.went, [{ into: 'Search', text: 'lofi beats' }]);
   assert.equal(b.bar.value, b.tab().url);
   assert.match(report, /means the search box of YouTube here/);
@@ -85,7 +85,7 @@ test('“search” in front of a site with a box of its own means that box, and 
     assert.equal(c.went[0]?.into, into, words);
   }
   const other = await browser(t, [{ title: 'YouTube', url: 'https://example.com/' }]);
-  await other.wish('search for lofi beats', 'key ctrl+l', 'type lofi beats\\n');
+  await other.wish('search for lofi beats and tell me which is the calmest', 'key ctrl+l', 'type lofi beats\\n');
   assert.equal(other.went[0]?.into, 'Address and search bar', 'a page that only calls itself so has no such box');
   const wrong = await browser(t, [YOUTUBE]);
   await wrong.wish('go to example.com and tell me what it is about', 'click 500 160 Search', 'type example.com\\n');

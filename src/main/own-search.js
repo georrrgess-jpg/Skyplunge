@@ -14,7 +14,8 @@ const missing = (text) => Object.assign(new Error(text), { missing: true, waited
 
 /**
  * box: what the box may be called, plainly written; `names` is what it is looked for by.
- * keys: a shortcut that leads there. The bare "/" is only pressed while no box has the cursor, or it would be typed.
+ * keys: a shortcut that leads there, and `inApp` another one in the program of that name. The bare "/" is only pressed while no box has the cursor, or it would be typed.
+ * live: it finds while one types, and Enter would open the first of them.
  * find: this one looks through the page or document that is open, and not through all there are.
  */
 const PLACES = [
@@ -30,7 +31,7 @@ const PLACES = [
   { key: 'wikipedia', name: 'Wikipedia', host: /(?:^|\.)wikipedia\.org$/, box: /^search\b/, names: ['Search Wikipedia'] },
   { key: 'netflix', name: 'Netflix', host: /(?:^|\.)netflix\.com$/, box: /^search\b|^titles people genres/, names: ['Search', 'Titles, people, genres'] },
   { key: 'ebay', name: 'eBay', host: /(?:^|\.)ebay\.[a-z.]+$/, box: /^search\b/, names: ['Search for anything'] },
-  { key: 'spotify', name: 'Spotify', exe: /^spotify$/, host: /^open\.spotify\.com$/, title: /^spotify\b|[-–|•] spotify\b/i, box: /what do you want to (?:play|listen)|^search\b/, names: ['What do you want to play?', 'Search'], keys: 'ctrl+k' },
+  { key: 'spotify', name: 'Spotify', exe: /^spotify$/, host: /^open\.spotify\.com$/, title: /^spotify\b|[-–|•] spotify\b/i, box: /what do you want to (?:play|listen)|^search\b/, names: ['What do you want to play?', 'Search'], keys: 'ctrl+k', inApp: 'ctrl+l' },
   { key: 'linkedin', name: 'LinkedIn', host: /(?:^|\.)linkedin\.com$/, box: /^search\b/, names: ['Search'], keys: '/' },
   { key: 'twitter', name: 'X', host: /^(?:x|twitter)\.com$/, title: /\/ (?:x|twitter)$/i, box: /^search\b/, names: ['Search query', 'Search'], keys: '/' },
   { key: 'facebook', name: 'Facebook', host: /(?:^|\.)facebook\.com$/, box: /^search\b/, names: ['Search Facebook'], keys: '/' },
@@ -44,7 +45,7 @@ const PLACES = [
   { key: 'settings', name: 'Settings', title: /^settings$/i, exe: /^(?:systemsettings|applicationframehost)$/, box: /^(?:search|find a setting)/, names: ['Find a setting', 'Search box'], keys: 'ctrl+e' },
   { key: 'store', name: 'the Microsoft Store', title: /^microsoft store$/i, exe: /^(?:winstore\.app|applicationframehost)$/, box: /^search\b/, names: ['Search apps, games, movies, and more', 'Search'], keys: 'ctrl+e' },
   { key: 'teams', name: 'Teams', exe: /^(?:ms-)?teams$/, box: /^search\b|^look for/, names: ['Search'], keys: 'ctrl+e' },
-  { key: 'whatsapp', name: 'WhatsApp', exe: /^whatsapp(?:\.root)?$/, title: /^whatsapp$/i, box: /^search\b/, names: ['Search', 'Search or start a new chat'], keys: 'ctrl+f' },
+  { key: 'whatsapp', name: 'WhatsApp', exe: /^whatsapp(?:\.root)?$/, title: /^whatsapp$/i, box: /^search\b/, names: ['Search', 'Search or start a new chat'], keys: 'ctrl+f', live: true },
 ];
 
 const PRIVATE = /\b(?:incognito|inprivate|private brows\w*)\b/i;
@@ -63,7 +64,17 @@ function placeIn(w) {
 /** Whether this is the box that a place searches with. */
 const isOwn = (place, now) => typed(now) && now.inPage !== false && place.box.test(plain(now.name || ''));
 /** The same for a program, which has no page around it. */
-const isIts = (place, now, web) => (web ? isOwn(place, now) : typed(now) && place.box.test(plain(now.name || '')));
+const isIts = (place, now, web) => (place.at ? typed(now) && near(place.at, now) : web ? isOwn(place, now) : typed(now) && place.box.test(plain(now.name || '')));
+const near = (a, b) => Math.abs(a.x - b.x) <= (a.w + 8) / 2 && Math.abs(a.y - b.y) <= (a.h + 8) / 2;
+
+/** The search boxes that are to be seen in what is in front, from top to bottom, but for those of the browser itself. */
+async function boxesIn(bob, signal) {
+  const { uia, input } = bob, w = input.listWindows().find((x) => x.front), info = w && isBrowser(w) ? input.windowInfo(w.id) : null;
+  const list = await uia.outline?.(input.foreground(), { patience: 900 });
+  if (signal?.aborted) throw new Aborted();
+  const top = info ? (info.y || 0) + 100 * (info.scale || 1) : -Infinity;
+  return (list?.items || []).filter((r) => typed(r) && !r.off && r.y > top && /\b(?:search|find|filter|suche\w*|rechercher|buscar|cerca|zoeken)\b/i.test(r.name || '')).sort((a, b) => a.y - b.y || a.x - b.x);
+}
 
 /** Whether the address in the bar is really that of the site which the title speaks of. */
 async function reallyThere(bob, place, w) {
@@ -95,20 +106,31 @@ async function goInto(bob, place, signal) {
   };
   let now = await look();
   if (isIts(place, now, web)) return now;
-  if (place.keys && !(place.keys === '/' && (typed(now) || now?.password || !now))) {
-    await input.combo(place.keys.split('+'), signal);
+  const keys = (!web && place.inApp) || place.keys;
+  if (keys && !(keys === '/' && (typed(now) || now?.password || !now))) {
+    await input.combo(keys.split('+'), signal);
     if ((now = await wait(350))) return now;
   }
   // By its name, as somebody would who does not know the shortcut. Required here, as aim.js types nothing itself.
   const { hitIt, locate } = require('./aim');
-  const find = (again) => locate(bob, place.names, signal, { types: BOXES, again, patience: 900 });
+  if (place.at) {
+    await hitIt(bob, async () => place.at, 'click', { signal });
+    if ((now = await wait(600))) return now;
+    throw missing(`${place.name} has not taken the cursor, so nothing was typed`);
+  }
+  // The browser's own bar has the word search in its name too, and lies above every page.
+  const info = web ? input.windowInfo?.(w.id) : null, page = (hit) => {
+    if (info && hit.y < (info.y || 0) + 100 * (info.scale || 1)) throw missing('only the bar of the browser is called that');
+    return hit;
+  };
+  const find = (again) => locate(bob, place.names, signal, { types: BOXES, again, patience: 900 }).then(page);
   let hit = null;
   try {
     hit = await hitIt(bob, find, 'click', { signal });
   } catch (e) {
     if (!e.missing) throw e;
     // Some only have a button with a magnifying glass, and the box comes with it.
-    hit = await hitIt(bob, (again) => locate(bob, ['Search'], signal, { types: new Set([BUTTON]), exact: true, again, patience: 300 }), 'click', { signal }).catch((e2) => {
+    hit = await hitIt(bob, (again) => locate(bob, ['Search'], signal, { types: new Set([BUTTON]), exact: true, again, patience: 300 }).then(page), 'click', { signal }).catch((e2) => {
       throw e2.missing ? missing(`I can’t find the search box of ${place.name}, so nothing was typed`) : e2;
     });
   }
@@ -117,4 +139,4 @@ async function goInto(bob, place, signal) {
   return now;
 }
 
-module.exports = { PLACES, placeIn, isIts, reallyThere, goInto };
+module.exports = { PLACES, placeIn, isIts, reallyThere, goInto, boxesIn };

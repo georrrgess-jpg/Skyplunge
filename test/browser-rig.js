@@ -93,7 +93,7 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
     const run = b.keys?.[keys] || does[keys];
     if (keys === 'end') return void r.log.push('key end');
     if (!run) {
-      if (k.length === 1 && k[0].length === 1 && has?.type === EDIT) return void (r.log.push(`key ${keys}`), (has.value += k[0]));
+      if (k.length === 1 && k[0].length === 1 && (has?.type === EDIT || has?.writes)) return void (r.log.push(`key ${keys}`), (has.value += k[0]));
       return combo(k, signal);
     }
     r.log.push(`key ${keys}`);
@@ -127,7 +127,7 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
       if (part === '\n') await input.combo(['enter'], signal);
       else {
         const has = b.focused();
-        if (has && has.type === EDIT) (has.value = (has.all || has === b.bar && has.value === tab()?.url ? '' : has.value || '') + part), (has.all = false), has.onType?.();
+        if (has && (has.type === EDIT || has.writes)) (has.value = (has.all || has === b.bar && has.value === tab()?.url ? '' : has.value || '') + part), (has.all = false), has.onType?.();
         else b.lost = (b.lost || '') + part;
       }
       sent += part;
