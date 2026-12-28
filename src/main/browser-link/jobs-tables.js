@@ -3,7 +3,7 @@
 // local and chosen by the user. No per-row action can be sent to a website.
 const fs = require('node:fs');
 const path = require('node:path');
-const { writeXlsx } = require('../toolkit/sheets');
+const { writeXlsx, commasOf } = require('../toolkit/sheets');
 const { safeParent } = require('../evidence/local');
 const { write } = require('../safe-file');
 const { discard, identical } = require('../save-once');
@@ -134,7 +134,7 @@ async function exportTable(destination, rows, { signal, guard } = {}) {
   measure(rows);
   // The workbook writer uses inline strings for all non-numeric text,
   // including formula-looking values. It never creates hyperlinks or macros.
-  const bytes = writeXlsx([{ name: 'Table', rows }]);
+  const bytes = writeXlsx([{ name: 'Table', rows, comma: commasOf(rows) }]);
   const file = await safeParent(destination, signal);
   check();
   const temp = path.join(await fs.promises.mkdtemp(path.join(path.dirname(file), '.bob-')), 'table.part');

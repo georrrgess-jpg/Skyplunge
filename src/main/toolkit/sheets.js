@@ -202,4 +202,7 @@ function writeXlsx(sheets) {
   });
 }
 
-module.exports = { readCsv, writeCsv, readXlsx, writeXlsx, number, commaOf };
+/** The same for each column of a table whose first row may be its heads: what can be read in two ways stays text. */
+const commasOf = (rows, lang) => Array.from({ length: rows.reduce((n, r) => Math.max(n, r.length), 0) }, (_, x) => commaOf(rows.slice(1).map((r) => r[x]), lang));
+
+module.exports = { readCsv, writeCsv, readXlsx, writeXlsx, number, commaOf, commasOf };

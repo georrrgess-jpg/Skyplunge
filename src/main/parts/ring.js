@@ -192,10 +192,10 @@ module.exports = (ctx) => {
     async copyPicture(file) { await ctx.clipboard.write([new ctx.ClipboardItem({ 'image/png': new Blob([await fs.promises.readFile(file)], { type: 'image/png' }) })]); },
     async wordsIn(file) { return (await ctx.parts.ocr.skill.document(file)).text || ''; },
     async save(rows) {
-      const { toolkit, skill } = ctx.parts.toolkit.inside, { writeXlsx } = require('../toolkit/sheets');
+      const { toolkit, skill } = ctx.parts.toolkit.inside, { writeXlsx, commasOf } = require('../toolkit/sheets');
       let file = '';
       const got = await skill.work('Table to Excel', 'Making an Excel file', async (job) => {
-        ({ file } = await toolkit.save(job, writeXlsx([{ name: 'Table', rows }]), path.join(app.getPath('documents'), 'Table.xlsx')));
+        ({ file } = await toolkit.save(job, writeXlsx([{ name: 'Table', rows, comma: commasOf(rows) }]), path.join(app.getPath('documents'), 'Table.xlsx')));
         return { answer: `The table is in “${path.basename(file)}” in your Documents, with ${rows.length} rows.` };
       });
       return { answer: got.answer, acts: file ? [{ label: 'Open', run: () => show(file) }, { label: 'Show in folder', run: () => void ctx.shell.showItemInFolder(file) }] : [] };
