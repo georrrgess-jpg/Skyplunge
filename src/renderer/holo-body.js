@@ -47,6 +47,7 @@ export class Body {
     this.apart = 0;
     this.wires = [];
     this.wired = 0; // how many of the parts have their lines already
+    this.reach = Math.max(0.1, ...model.parts.filter((p) => !p.orbit).flatMap((p) => (p.points || [p.size]).map((q) => Math.hypot(...(p.at || [0, 0, 0]).map((v, k) => Math.abs(v) + Math.abs(p.points ? q[k] || 0 : (q[k] ?? q[0] ?? 0) / 2)))))); // about how far it goes from its middle
     this.holes = model.parts.filter((p) => p.cuts); // what is taken out of others, and is not there itself
     for (const p of model.parts) this.add(p);
     this.measure();
@@ -124,10 +125,12 @@ export class Body {
       m.layers.set(SHINES);
       return;
     }
-    const big = Math.max(0.05, ...(p.points ? p.points.flat().map(Math.abs) : p.size.slice(0, 3)));
     if (p.points && p.shape === 'path' && p.bead) p = one.p = { ...p, size: [p.size[0] ?? 0.02], soft: 0.3 };
     let g = shapeOf(p);
-    const mat = material({ ...p, grain: p.grain || 5 / big });
+    // Its material is as fine as suits its size, but not as if each part were seen through another glass
+    g.computeBoundingBox();
+    const big = Math.max(0.05, ...g.boundingBox.getSize(new T.Vector3()).toArray()) / 2;
+    const mat = material({ ...p, grain: p.grain || Math.min(5 / big, 26 / this.reach) });
     const holes = this.holes.filter((h) => h.cuts === p.id);
     if (p.hollow || holes.length) g = this.carve(p, g, holes);
     if (out) g.translate(...out);
@@ -139,7 +142,13 @@ export class Body {
     if (p.air) mat.depthWrite = false;
     one.mats.push(mat);
     const more = p.copies?.more, n = (p.copies?.n || 1) * (more?.n || 1);
-    if (n > 1) {
+    if (p.places) {
+      // Each copy at a place of its own: [x, y, z, turns, size], as the bones of a spine
+      const m = put(new T.InstancedMesh(g, mat, p.places.length)), at = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), k = new T.Vector3();
+      p.places.forEach(([x, y, z, rx = 0, ry = 0, rz = 0, s = 1], i) => m.setMatrixAt(i, at.compose(v.set(x, y, z), q.setFromEuler(turnOf([rx, ry, rz])), k.setScalar(s))));
+      m.computeBoundingSphere();
+      m.computeBoundingBox();
+    } else if (n > 1) {
       const m = put(new T.InstancedMesh(g, mat, n)), at = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), one3 = new T.Vector3(1, 1, 1);
       if (round && !own) {
         // Seen from the middle: the place and the lean of the first, taken round.
@@ -332,6 +341,8 @@ export class Body {
       if (x.bead) x.bead.position.copy(x.curve.getPoint(0.5 - 0.5 * Math.cos((t / p.flow) * Math.PI)));
       if (p.pulse && x.halo) x.halo.material.opacity = 0.6 + 0.3 * Math.sin(t * p.pulse);
       if (p.sway) spin.rotation.y = Math.sin(t * 2.2) * 0.28;
+      if (p.swing) spin.quaternion.setFromAxisAngle(AXIS[p.swing[0]], (Math.sin((t / p.swing[2]) * TAU) * p.swing[1] * Math.PI) / 180);
+      if (p.tick) spin.quaternion.setFromAxisAngle(AXIS.y, ((Math.floor(t / p.tick[1]) + land(clamp01(((t / p.tick[1]) % 1) * 5))) * p.tick[0] * Math.PI) / 180); // a step at a time, as an escape wheel goes
       if (beat && p.shape === 'blob') spin.scale.setScalar(1 - beat * 0.055);
       if (p.crank) this.crank(x, t, k);
     }

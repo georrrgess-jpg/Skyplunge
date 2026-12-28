@@ -4,16 +4,20 @@
 // moves, where it goes when the thing is taken apart (burst), and whether a cut goes through it.
 const { build, keyOf } = require('./parse');
 const { chemistry } = require('./molecules');
-
-const f = (v) => Number(v.toFixed(3));
-const round = (n, r, fn, from = 0) => Array.from({ length: n }, (_, i) => fn(f(Math.cos(from + (i / n) * 2 * Math.PI) * r), f(Math.sin(from + (i / n) * 2 * Math.PI) * r), i, (360 * i) / n));
+const { round, f } = require('./ready/kit');
 
 /** lines or [line, more] to a model */
 function make({ title, about, rows, ...rest }) {
   const list = rows.map((r) => (Array.isArray(r) ? r : [r]));
   const { parts, problems } = build(title, list.map(([l]) => l));
   if (problems.length) throw new Error(`${title}: ${problems[0]}`);
-  list.forEach(([, more], i) => more && Object.assign(parts[i], more));
+  const firsts = parts.filter((p) => !p.of); // the second of a pair has no line of its own
+  list.forEach(([, more], i) => {
+    if (!more) return;
+    Object.assign(firsts[i], more);
+    const two = parts.find((p) => p.of === firsts[i].id), k = two && 'xyz'.indexOf(two.mirror);
+    if (two) Object.assign(two, more, more.burst && { burst: more.burst.map((v, n) => (n === k ? -v : v)) });
+  });
   return { title, about, parts, ...rest };
 }
 
@@ -312,6 +316,9 @@ const MODELS = {
     make: () => ({ title: 'A cube in four dimensions', tilt: 0.25, still: true, about: 'We can only see its shadow. Nothing here is bent: the cube simply turns through a direction that we do not have.', rows: [['Tesseract: box 2 2 2 #7fd6ff glow - 16 corners, 32 edges and 24 squares', { four: true, whole: true }]] }),
   },
 };
+
+// Those that take more drawing have files of their own.
+for (const some of ['body', 'machines', 'world']) Object.assign(MODELS, require(`./ready/${some}`));
 
 // The names, longest first, so that "earth and moon" is not taken for "earth".
 const bare = (s) => keyOf(s).replace(/^(?:an?|the|our|my|some|one) /, '').replace(/^(?:real |nice |big |small |little |giant |detailed |realistic )+/, '');

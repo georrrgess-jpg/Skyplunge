@@ -22,10 +22,11 @@ float bump3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
   return mix(mix(mix(H3(e.xxx), H3(e.yxx), f.x), mix(H3(e.xyx), H3(e.yyx), f.x), f.y), mix(mix(H3(e.xxy), H3(e.yxy), f.x), mix(H3(e.xyy), H3(e.yyy), f.x), f.y), f.z); }
 float cloud3(vec3 p) { return bump3(p) * 0.53 + bump3(p * 2.1) * 0.27 + bump3(p * 4.3) * 0.13 + bump3(p * 9.0) * 0.07; }
 /** What a material looks like from nearby. @returns its colour; relief is how high it stands, gloss how much rougher it is there */
-vec3 close_(vec3 c, out float relief, out float gloss) {
+vec3 near_(vec3 c, out float relief, out float gloss) {
   relief = 0.0; gloss = 0.0;
   if (uKind < 0.5) return c;
   vec3 p = vHere * uGrain + uSeed * 7.0;
+  float near = clamp(1.5 - length(fwidth(vHere * uGrain)) * 24.0, 0.0, 1.0); // what is finer than a dot of the screen would flicker
   if (uKind < 1.5) { float n = cloud3(p); relief = n * 0.5; return c * (0.7 + 0.58 * n); } // rough: stone, soil, plaster
   if (uKind < 2.5) { // wood: rings of a trunk, sawn through, with fibres and pores along the grain
     float l = dot(vHere, uAlongs) * uWide; vec3 rest = vHere * uWide - uAlongs * l; float x = dot(rest, uAcross); vec2 s = vec2(x, dot(rest, cross(uAlongs, uAcross)));
@@ -36,18 +37,25 @@ vec3 close_(vec3 c, out float relief, out float gloss) {
     relief = (fibre * 0.05 - pore * 0.12) * far; gloss = late * -0.08;
     return mix(c * vec3(0.66, 0.5, 0.37), c * vec3(1.16, 1.12, 1.06), clamp(t, 0.0, 1.0));
   }
-  if (uKind < 3.5) { float l = dot(vHere, uAlongs) * uWide; vec3 rest = vHere * uWide - uAlongs * l; float x = rest.x + rest.y + rest.z, far = clamp(1.4 - fwidth(x) * 60.0, 0.0, 1.0), n = bump3(vec3(x * 110.0, l * 1.5, 0.0)); gloss = (n - 0.5) * 0.1 * far + (cloud3(p * 0.7) - 0.5) * 0.1; return c * (1.0 + (n - 0.5) * 0.05 * far); } // metal, brushed so finely that it is hardly seen
-  if (uKind < 4.5) { float n = cloud3(p * 1.4), pit = smoothstep(0.62, 0.8, bump3(p * 9.0)); relief = n * 0.4 - pit * 0.12; return mix(c * vec3(0.72, 0.6, 0.46), c * 1.05, smoothstep(0.18, 0.62, n)) * (1.0 - pit * 0.12); } // bone
+  if (uKind < 3.5) { float l = dot(vHere, uAlongs) * uWide; vec3 rest = vHere * uWide - uAlongs * l; float x = rest.x + rest.y + rest.z, far = clamp(1.5 - fwidth(x) * 260.0, 0.0, 1.0), n = bump3(vec3(x * 110.0, l * 1.5, 0.0)); gloss = (n - 0.5) * 0.1 * far + (cloud3(p * 0.7) - 0.5) * 0.1; return c * (1.0 + (n - 0.5) * 0.05 * far); } // metal, brushed so finely that it is hardly seen
+  if (uKind < 4.5) { float n = cloud3(p * 1.4), pit = smoothstep(0.62, 0.8, bump3(p * 9.0)) * near; relief = n * 0.4 - pit * 0.12; return mix(c * vec3(0.72, 0.6, 0.46), c * 1.05, smoothstep(0.18, 0.62, n)) * (1.0 - pit * 0.12); } // bone
   if (uKind < 5.5) { float n = cloud3(p * 1.2), v = 1.0 - smoothstep(0.0, 0.07, abs(bump3(p * 2.2 + n * 2.0) - 0.5)); relief = n * 0.45 + v * 0.05; gloss = (n - 0.5) * 0.25; return mix(c * vec3(0.8, 0.62, 0.64), c * vec3(1.08, 1.05, 1.03), smoothstep(0.2, 0.75, n)) * (1.0 - v * 0.1); } // flesh
-  float w = sin(dot(vHere, vec3(1.0, 0.35, 0.2)) * uGrain * 26.0) * sin(dot(vHere, vec3(-0.3, 1.0, 0.35)) * uGrain * 26.0); // cloth and leather
+  float w = sin(dot(vHere, vec3(1.0, 0.35, 0.2)) * uGrain * 26.0) * sin(dot(vHere, vec3(-0.3, 1.0, 0.35)) * uGrain * 26.0) * clamp(1.6 - length(fwidth(vHere * uGrain)) * 34.0, 0.0, 1.0); // cloth and leather
   relief = w * 0.05 + cloud3(p) * 0.2; return c * (0.86 + 0.1 * w + 0.16 * cloud3(p * 1.5));
+}
+/** The same, but from so far away that it would only flicker, it goes over into its plain colour. */
+vec3 close_(vec3 c, out float relief, out float gloss) {
+  vec3 q = near_(c, relief, gloss);
+  if (uKind < 0.5 || (uKind > 1.5 && uKind < 3.5)) return q;
+  float seen = clamp(1.35 - length(fwidth(vHere * uGrain)) * 6.5, 0.0, 1.0);
+  relief *= seen; gloss *= seen; return mix(c * 0.97, q, 0.25 + 0.75 * seen);
 }`;
 
 const KINDS = { rough: 1, wood: 2, metal: 3, bone: 4, flesh: 5, cloth: 6 };
 let seeds = 0;
 /** Along what the grain of a part runs, across what, and how wide it is there: x, y and z of the shape itself */
 function fibres(p) {
-  const [a = 1, b = a, c = b] = p.size, s = p.shape, of = s === 'box' ? [a, b, c] : s === 'slab' && p.points ? [0, 1].map((k) => Math.max(...p.points.map((q) => q[k] || 0)) - Math.min(...p.points.map((q) => q[k] || 0))).concat(p.thick ?? 0.18) : ['tube', 'pipe', 'capsule', 'cone'].includes(s) ? [a * 2, b * 1.01, a * 2] : [2, 2.2, 2].map((v) => v * (Math.max(...(p.points || [[1]]).flat().map(Math.abs)) || a));
+  const [a = 1, b = a, c = b] = p.size, s = p.shape, all = p.grid?.flat(), of = all ? [0, 1, 2].map((k) => Math.max(...all.map((q) => q[k])) - Math.min(...all.map((q) => q[k]))) : s === 'box' ? [a, b, c] : s === 'slab' && p.points ? [0, 1].map((k) => Math.max(...p.points.map((q) => q[k] || 0)) - Math.min(...p.points.map((q) => q[k] || 0))).concat(p.thick ?? 0.18) : ['tube', 'pipe', 'capsule', 'cone'].includes(s) ? [a * 2, b * 1.01, a * 2] : [2, 2.2, 2].map((v) => v * (Math.max(...(p.points || [[1]]).flat().map(Math.abs)) || a));
   const order = p.along ? [p.along, ...['x', 'y', 'z'].filter((k) => k !== p.along)].map((k) => 'xyz'.indexOf(k)) : [0, 1, 2].sort((i, j) => of[j] - of[i]), unit = (k) => new T.Vector3().setComponent(k, 1);
   return { long: unit(order[0]), across: unit(order[1]), wide: 1 / Math.max(0.001, p.wide || of[order[1]]) };
 }
@@ -74,7 +82,7 @@ export function dress(m, p) {
       if (uPass > 1.5 && vTall < uGround) discard;
       if (uCuts > 0.5 && uCut > 0.001) {
         // It opens like a door: the piece that is gone grows from nothing to a quarter, or to the front half.
-        float gone = uCutWay > 0.5 ? (vRoot.z > mix(uHigh * 3.0 + 1.0, 0.0, uCut) ? 1.0 : 0.0) : (abs(atan(vRoot.x, vRoot.z) - 0.7854) < 0.7854 * uCut ? 1.0 : 0.0);
+        float gone = uCutWay > 0.5 ? ((uCutWay > 1.5 ? vRoot.x : vRoot.z) > mix(uHigh * 3.0 + 1.0, 0.0, uCut) ? 1.0 : 0.0) : (abs(atan(vRoot.x, vRoot.z) - 0.7854) < 0.7854 * uCut ? 1.0 : 0.0);
         if (gone > 0.5) discard;
       }
       float edge = (vRoot.y - uLow) / max(0.001, uHigh - uLow) - uReveal + (grain(vRoot) - 0.5) * 0.05;
@@ -135,6 +143,7 @@ export function material(p) {
   else if (kind === 'cloth') Object.assign(o, { roughness: 0.92, envMapIntensity: 0.6 });
   else if (kind === 'rough') Object.assign(o, { roughness: 0.96, envMapIntensity: 0.7 });
   else if (!p.skin) Object.assign(o, { roughness: 0.55 });
+  if (p.folds) o.vertexColors = true;
   const m = new T[o.clearcoat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](o);
   if (p.air) Object.assign(m, { opacity: 0.12, side: T.FrontSide });
   return dress(m, p);
@@ -155,6 +164,7 @@ export function room(renderer) {
   panel('#ffcfa6', 3, 6, 5, -9, -1, -7);
   panel('#bcd2ff', 5, 12, 2.2, 3, 5, -12);
   panel('#8f9bb8', 1.3, 18, 18, 0, -10, 0);
+  panel('#b9c6da', 1.25, 11, 6, 2, 3, 15); // behind whoever looks: flat metal that faces them would be black without it
   const made = new T.PMREMGenerator(renderer), map = made.fromScene(s, 0.025).texture;
   made.dispose();
   return map;

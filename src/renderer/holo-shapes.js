@@ -29,7 +29,7 @@ export function joined(list) {
   for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
     const a = new Float32Array(from * size);
     let at = 0;
-    for (const g of list) a.set(g.attributes[name].array, at), (at += g.attributes[name].array.length);
+    for (const g of list) g.attributes[name] && a.set(g.attributes[name].array, at), (at += g.attributes.position.count * size);
     out.setAttribute(name, new T.BufferAttribute(a, size));
   }
   out.setIndex(index);
@@ -89,7 +89,15 @@ function box(w, h, d, soft) {
  * @param o { seg: steps round, arc: how far round, in degrees, end: closed at the cut faces of an arc }
  */
 export function lathe(points, { seg = 72, arc = 360 } = {}) {
-  const p = points.map(([x, y = 0]) => [Math.max(0, x < 0 ? -x : x), y]).filter((q, i, all) => !i || Math.hypot(q[0] - all[i - 1][0], q[1] - all[i - 1][1]) > 1e-6), pos = [], nor = [], uv = [], index = [], part = (arc * Math.PI) / 180, steps = Math.max(3, Math.round((seg * Math.min(360, arc)) / 360));
+  const p = points.map(([x, y = 0]) => [Math.max(0, x < 0 ? -x : x), y]).filter((q, i, all) => !i || Math.hypot(q[0] - all[i - 1][0], q[1] - all[i - 1][1]) > 1e-6);
+  // An outline that comes back to near where it began is that of a ring, and is closed
+  if (p.length > 3 && p[0][0] > 1e-6 && p.at(-1)[0] > 1e-6) {
+    const far = Math.hypot(p[0][0] - p.at(-1)[0], p[0][1] - p.at(-1)[1]), round_ = p.reduce((n, q, i) => (i ? n + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
+    if (far > 1e-6 && far < round_ * 0.36) p.push([...p[0]]);
+  }
+  // Written from the top down it would be inside out
+  if (p.reduce((n, q, i) => n + (i ? (q[0] + p[i - 1][0]) * (q[1] - p[i - 1][1]) : (q[0] + p.at(-1)[0]) * (q[1] - p.at(-1)[1])), 0) < -1e-9) p.reverse();
+  const pos = [], nor = [], uv = [], index = [], part = (arc * Math.PI) / 180, steps = Math.max(3, Math.round((seg * Math.min(360, arc)) / 360));
   const ways = p.slice(1).map((q, i) => { const dx = q[0] - p[i][0], dy = q[1] - p[i][1], l = Math.hypot(dx, dy) || 1; return [dy / l, -dx / l]; });
   const closed = p.length > 2 && Math.hypot(p[0][0] - p.at(-1)[0], p[0][1] - p.at(-1)[1]) < 1e-6;
   const at = (i, k) => { // the way out at corner i, as seen from piece k
@@ -297,8 +305,10 @@ function blob(balls) {
  * @param o { bevel, lean: how much narrower it is at the top than at the foot, as the cabin of a car: 0 to 1, holes: [[x, y, r] or a list of points], smooth: its corners become curves }
  */
 function slab(points, thick, bevel = Math.min(0.03, thick * 0.2), { lean = 0, holes = [], smooth = false } = {}) {
-  const line = (list, on, round) => {
-    if (round) return void on.setFromPoints(new T.CatmullRomCurve3(list.map(([x, y = 0]) => new T.Vector3(x, y, 0)), true, 'centripetal').getPoints(list.length * 8).map((q) => new T.Vector2(q.x, q.y)));
+  const line = (all, on, round) => {
+    // Two corners in one place, as where an outline comes back to its beginning, would leave holes in its face
+    const list = all.filter(([x, y = 0], i) => { const [a, b = 0] = all[(i || all.length) - 1]; return all.length < 4 || Math.hypot(x - a, y - b) > 1e-4; });
+    if (round) return void on.setFromPoints(new T.CatmullRomCurve3(list.map(([x, y = 0]) => new T.Vector3(x, y, 0)), true, 'centripetal').getPoints(list.length * 8).slice(0, -1).map((q) => new T.Vector2(q.x, q.y)));
     list.forEach(([x, y = 0], i) => on[i ? 'lineTo' : 'moveTo'](x, y));
     on.closePath();
   };
@@ -338,9 +348,150 @@ export function mirrored(g, axis) {
   return g;
 }
 
-/** @returns the geometry of a part around its own middle */
+/** A skin over rows of points: the hull of a ship, a sail. @param rows of the same length  @param o { thick: 0 for one that is closed in itself, ends: closed at the first and the last row, around: each row is a ring } */
+function skinned(rows, { thick = 0, ends = false, around = false } = {}) {
+  const n = rows[0].length, pos = [], put = (...l) => l.forEach((q) => pos.push(q[0], q[1], q[2])), wide = around ? n : n - 1;
+  const sheet = (list, turned) => {
+    for (let i = 0; i < list.length - 1; i++) for (let j = 0; j < wide; j++) {
+      const a = list[i][j], b = list[i][(j + 1) % n], c = list[i + 1][j], d = list[i + 1][(j + 1) % n];
+      turned ? put(a, c, b, b, c, d) : put(a, b, c, b, d, c);
+    }
+  };
+  sheet(rows, false);
+  if (thick) {
+    // The other side of it, and the rim between the two
+    const g = new T.BufferGeometry(), at = [];
+    rows.forEach((r) => r.forEach((q) => at.push(...q)));
+    const i = [];
+    for (let a = 0; a < rows.length - 1; a++) for (let b = 0; b < wide; b++) { const p = a * n + b, q = a * n + ((b + 1) % n); i.push(p, q, p + n, q, q + n, p + n); }
+    g.setAttribute('position', new T.Float32BufferAttribute(at, 3));
+    g.setIndex(i);
+    g.computeVertexNormals();
+    const to = g.attributes.normal, back = rows.map((r, a) => r.map((q, b) => [0, 1, 2].map((k) => q[k] - to.getComponent(a * n + b, k) * thick)));
+    sheet(back, true);
+    const rim = (x, y) => { for (let k = 0; k < x.length - 1; k++) put(x[k], y[k], x[k + 1], x[k + 1], y[k], y[k + 1]); };
+    rim(rows[0], back[0]);
+    rim(back.at(-1), rows.at(-1));
+    if (!around) rim(back.map((r) => r[0]), rows.map((r) => r[0])), rim(rows.map((r) => r.at(-1)), back.map((r) => r.at(-1)));
+  } else if (ends) for (const [r, turned] of [[rows[0], true], [rows.at(-1), false]]) {
+    const m = [0, 1, 2].map((k) => r.reduce((sum, q) => sum + q[k], 0) / n);
+    for (let j = 0; j < wide + (around ? 0 : 1); j++) turned ? put(m, r[(j + 1) % n], r[j]) : put(m, r[j], r[(j + 1) % n]);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new T.BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  return softened(g, 50);
+}
+
+// Noise that is the same each time, for what grows in folds
+const hash = (x, y, z) => { let h = (x * 374761393 + y * 668265263 + z * 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const ease = (t) => t * t * (3 - 2 * t);
+function noise(x, y, z) {
+  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), u = ease(x - X), v = ease(y - Y), w = ease(z - Z), mix = (a, b, t) => a + (b - a) * t, c = (i, j, k) => hash(X + i, Y + j, Z + k);
+  return mix(mix(mix(c(0, 0, 0), c(1, 0, 0), u), mix(c(0, 1, 0), c(1, 1, 0), u), v), mix(mix(c(0, 0, 1), c(1, 0, 1), u), mix(c(0, 1, 1), c(1, 1, 1), u), v), w);
+}
+/** To which lobe of the brain a place on it belongs, as a number that is largest in its own. x to the side, y up, z to the front */
+const LOBES = {
+  frontal: (x, y, z) => Math.min(z + y * 0.42 - 0.16, y * 0.9 + z * 0.55 + 0.02), parietal: (x, y, z) => Math.min(0.16 - z - y * 0.42, y * 1.1 + z * 0.8 + 0.3, y * 0.95 - 0.03 - z * 0.1), occipital: (x, y, z) => Math.min(-z * 0.8 - y * 1.1 - 0.3, -(z + y * 0.25 + 0.45)), temporal: (x, y, z) => Math.min(-(y * 0.9 + z * 0.55 + 0.02), 0.03 - y * 0.95 + z * 0.1, z + y * 0.25 + 0.45),
+};
+/**
+ * A ball whose skin lies in folds, as that of the brain does.
+ * @param p { size, folds: { deep, fine, rows: folds that run around it instead of winding, lobe: only that part of it, side: 1 or -1 for one half } }
+ */
+const folds = new Map(); // the lobes of one brain come from the same skin, which takes a while to work out
+function folded(p) {
+  const { deep = 0.06, fine = 3, rows = 0, lobe, side = 0 } = p.folds, [a, b = a, c = b] = p.size, U = rows ? 160 : 260, W = rows ? 130 : 180, pos = [], dark = [], index = [], ids = [], v = new T.Vector3();
+  const depth = (x, y, z) => { // 0 in a furrow, 1 on a ridge
+    if (rows) return Math.abs(Math.sin((y + 0.09 * noise(x * 3, y * 3, z * 3)) * rows)) ** 0.7;
+    const wx = noise(x * 2.1 + 5, y * 2.1, z * 2.1) * 1.5, wy = noise(x * 2.1, y * 2.1 + 9, z * 2.1) * 1.5, wz = noise(x * 2.1, y * 2.1, z * 2.1 + 3) * 1.5, n = noise(x * fine + wx, y * fine + wy, z * fine + wz);
+    return Math.min(1, Math.abs(n - 0.5) * 5.6) ** 0.62;
+  };
+  const key = JSON.stringify([p.size, deep, fine, rows, side]), kept = folds.get(key);
+  if (kept) kept.pos.forEach((q) => pos.push(q)), kept.dark.forEach((q) => dark.push(q));
+  for (let i = 0; i <= W; i++) for (let j = 0; j < U; j++) {
+    const e = (i / W) * Math.PI, f = (j / U) * 2 * Math.PI;
+    v.set(Math.sin(e) * Math.sin(f), Math.cos(e), Math.sin(e) * Math.cos(f));
+    if (lobe) { let own = 0, other = -Infinity; for (const n in LOBES) { const q = LOBES[n](Math.abs(v.x), v.y, v.z); if (n === lobe) own = q; else if (q > other) other = q; } ids.push(own - other); } // how far inside of its own lobe it is
+    else ids.push(1);
+    if (kept) continue;
+    let { x, y, z } = v;
+    const k = depth(x, y, z), flat_ = side && x * side < 0 ? 0.06 : 1; // the two halves lie against each other
+    const out = 1 - deep * (1 - k);
+    x *= a * out * flat_; y *= b * out; z *= c * out;
+    if (side && y < 0) y *= 0.8 + 0.2 * Math.min(1, Math.abs(z) / c); // hollowed underneath
+    pos.push(x, y, z);
+    dark.push(0.42 + 0.58 * k);
+  }
+  if (!kept) {
+    if (folds.size > 3) folds.clear();
+    folds.set(key, { pos: pos.slice(), dark: dark.slice() });
+  }
+  // Where a lobe ends its triangles are cut along the line between the two, and not left out as a whole
+  const between = new Map(), on = (x, y) => {
+    const id = x < y ? `${x},${y}` : `${y},${x}`;
+    if (between.has(id)) return between.get(id);
+    const t = ids[x] / (ids[x] - ids[y]), n = pos.length / 3;
+    for (let k = 0; k < 3; k++) pos.push(pos[x * 3 + k] + (pos[y * 3 + k] - pos[x * 3 + k]) * t);
+    dark.push(dark[x] + (dark[y] - dark[x]) * t);
+    between.set(id, n);
+    return n;
+  };
+  function clip(...c) {
+    const out = [];
+    c.forEach((x, k) => { const y = c[(k + 1) % 3]; if (ids[x] > 0) out.push(x); if (ids[x] > 0 !== ids[y] > 0) out.push(on(x, y)); });
+    for (let k = 2; k < out.length; k++) index.push(out[0], out[k - 1], out[k]);
+  }
+  for (let i = 0; i < W; i++) for (let j = 0; j < U; j++) {
+    const q = i * U + j, r = i * U + ((j + 1) % U), s = q + U, t = r + U;
+    if (i) clip(q, s, r);
+    if (i < W - 1) clip(r, s, t);
+  }
+  if (lobe) {
+    // Its rim is drawn in to a point inside, so that it is a piece and not a shell when it comes off.
+    const seen = new Map();
+    for (let k = 0; k < index.length; k += 3) for (const [m, n] of [[0, 1], [1, 2], [2, 0]]) { const x = index[k + m], y = index[k + n]; seen.has(`${y},${x}`) ? seen.delete(`${y},${x}`) : seen.set(`${x},${y}`, [x, y]); }
+    const used = new Set(index), sum = [0, 0, 0];
+    for (const i of used) for (let k = 0; k < 3; k++) sum[k] += pos[i * 3 + k] / used.size;
+    for (const [x, y] of seen.values()) {
+      const n = pos.length / 3;
+      for (const i of [x, y]) pos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]), dark.push(1.25);
+      pos.push(sum[0] * 0.25, sum[1] * 0.25, sum[2] * 0.25);
+      dark.push(1.25);
+      index.push(n + 1, n, n + 2);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  g.setAttribute('uv', new T.BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setAttribute('color', new T.Float32BufferAttribute(dark.flatMap((d) => [d, d * (0.92 + 0.08 * d), d * (0.9 + 0.1 * d)]), 3));
+  return g;
+}
+
+/** Several shapes in one piece: a vertebra has a body and its spines. */
 export function shapeOf(p) {
+  const g = one(p);
+  if (!p.join) return g;
+  const at = new T.Matrix4(), q = new T.Quaternion(), size = new T.Vector3(1, 1, 1);
+  return joined([g, ...p.join.map((x) => one(x).applyMatrix4(at.compose(V(x.at || []), q.setFromEuler(turnOf(x.turn || [0, 0, 0])), size)))]);
+}
+
+/** Turned about its own length, more at the root than at the tip, as a blade is */
+function twisted(g, by) {
+  if (!by) return g;
+  const at = g.attributes.position;
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox;
+  for (let i = 0; i < at.count; i++) { const x = at.getX(i), z = at.getZ(i), a = ((by * Math.PI) / 180) * (1.25 - 0.5 * ((at.getY(i) - min.y) / (max.y - min.y || 1))); at.setXYZ(i, x * Math.cos(a) + z * Math.sin(a), at.getY(i), z * Math.cos(a) - x * Math.sin(a)); }
+  return softened(g);
+}
+
+/** @returns the geometry of a part around its own middle */
+function one(p) {
   const [a, b, c, d] = p.size || [];
+  if (p.folds) return folded(p);
+  if (p.grid) return skinned(p.grid, p.skinned);
   switch (p.shape) {
     case 'ball': return new T.SphereGeometry(1, a > 0.6 ? 72 : 32, a > 0.6 ? 48 : 22).scale(a, b ?? a, c ?? b ?? a);
     case 'shell': return shell(Math.max(a, b), Math.min(a, b));
@@ -363,7 +514,7 @@ export function shapeOf(p) {
     case 'strip': return strip(p.points, a ?? 0.5, b ?? 0.05);
     case 'turned': return lathe(p.points, { arc: p.arc });
     case 'blob': return blob(p.points);
-    case 'slab': return slab(p.points, p.thick ?? 0.18, p.bevel, p);
+    case 'slab': return twisted(slab(p.points, p.thick ?? 0.18, p.bevel, { lean: p.lean, holes: p.holes, smooth: p.smooth }), p.twist);
     default: return new T.SphereGeometry(0.5, 24, 16);
   }
 }

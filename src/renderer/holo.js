@@ -155,6 +155,7 @@ function meets() {
     if (!x || x.p.jet || x.p.flame) return false;
     if (x.p.whole || now.cut < 0.5) return true;
     const p = body.root.worldToLocal(point.clone()).sub(x.shift).sub(body.mid);
+    if (body.model.cut === 'x') return p.x < 0.001;
     return body.model.cut === 'z' ? p.z < 0.001 : Math.abs(Math.atan2(p.x, p.z) - Math.PI / 4) > Math.PI / 4 - 0.01;
   });
   const clear = ({ object: { userData: { part: x } } }) => x.p.finish === 'glass' || x.p.air;
@@ -364,7 +365,7 @@ function step(dt, t) {
   // From above, what is high comes nearer to the eye and shows its whole width: it must not run through its title.
   const above = clamp((Math.abs(now.pitch) - 0.45) / 0.7, 0, 1);
   const size = (r) => {
-    const half = (r.high - r.low) / 2, at = 0.9 / Math.max(r.r / (body.orbits ? 1.45 : 1.3), half * Math.cos(now.pitch) + r.r * Math.sin(Math.abs(now.pitch)) * (body.orbits ? 0.8 : 0.62));
+    const half = (r.high - r.low) / 2, at = 0.9 / Math.max(r.r / (body.orbits ? 1.45 : 1.3), half * 1.09 * Math.cos(now.pitch) + r.r * Math.sin(Math.abs(now.pitch)) * (body.orbits ? 0.8 : 0.62)); // what is tall leaves room for two lines of text above it
     return at + (Math.min(at, 4.8 / (4.75 * r.r * (body.orbits ? 0.9 : 1) + 0.82 * half)) - at) * above;
   };
   const a = body.rest, b = body.wide, fit = size(a) + (size(b) - size(a)) * now.apart, midY = ((a.high + a.low) / 2) * (1 - now.apart) + ((b.high + b.low) / 2) * now.apart, low = a.low * (1 - now.apart) + b.low * now.apart;
@@ -495,6 +496,9 @@ function press() {
   t.textContent = want.apart ? 'Put together' : 'Take apart';
 }
 
+/** How far it has to turn for the cut to be seen */
+const opened = () => ({ z: 0.32, x: -1.2 })[model.cut] ?? -0.62;
+
 function act(m) {
   if (!body) return;
   stir();
@@ -502,9 +506,10 @@ function act(m) {
   switch (m.do) {
     case 'apart': want.apart = clamp(Number(value), 0, 1.6); break;
     case 'open':
+      if (want.cut !== (value ? 1 : 0)) for (const [x, s] of signOf) if (!x.p.whole) (s.touch = null), (s.seen = false), (s.missed = 0); // what a line pointed at may be gone now
       want.cut = value ? 1 : 0;
       // Turn the opening to the front.
-      if (value) yawTo = now.yaw + ((((model.cut === 'z' ? 0.32 : -0.62) - now.yaw) % TAU) + TAU * 1.5) % TAU - Math.PI;
+      if (value) yawTo = now.yaw + (((opened() - now.yaw) % TAU) + TAU * 1.5) % TAU - Math.PI;
       break;
     case 'turn': want.turn = !!value; want.frozen = false; push = 0; break;
     case 'freeze': want.frozen = !!value; push = 0; break;
@@ -532,8 +537,8 @@ function show(m) {
   writing = !!m.writing;
   Object.assign(want, { apart: 0, cut: m.open ? 1 : 0, zoom: 1, pitch: m.tilt ?? 0.2, speed: 1, turn: true, frozen: false });
   Object.assign(now, { apart: 0, cut: 0, zoom: calm() ? 1 : 0.86, pitch: (m.tilt ?? 0.2) + (calm() ? 0 : 0.25), base: -1, yaw: (m.turn ?? 0) + (before || calm() ? 0 : -1.2) });
-  yawTo = m.open ? (m.cut === 'z' ? 0.32 : -0.62) : before ? null : m.turn ?? 0;
-  shared.uCutWay.value = m.cut === 'z' ? 1 : 0;
+  yawTo = m.open ? opened() : before ? null : m.turn ?? 0;
+  shared.uCutWay.value = { z: 1, x: 2 }[m.cut] || 0;
   shared.uCut.value = 0;
   sat = 0;
   picked = front = out = null;
@@ -568,8 +573,8 @@ function swap(m) {
   want.apart = body.canPart ? m.keep?.apart ?? 0 : 0;
   const was = want.cut;
   want.cut = m.keep?.open ?? (m.open ? 1 : 0);
-  if (want.cut && !was) yawTo = now.yaw + ((((-0.62 - now.yaw) % TAU) + TAU * 1.5) % TAU) - Math.PI;
-  shared.uCutWay.value = m.cut === 'z' ? 1 : 0;
+  if (want.cut && !was) yawTo = now.yaw + ((((opened() - now.yaw) % TAU) + TAU * 1.5) % TAU) - Math.PI;
+  shared.uCutWay.value = { z: 1, x: 2 }[m.cut] || 0;
   lights();
   $('name').textContent = m.title;
   $('about').textContent = m.about || '';
