@@ -102,6 +102,7 @@ async function page(t, { size = 100, look: theme = 'dark', changes = CHANGES } =
         const key = `${req.page}.${req.name}`;
         if (key === 'home.start') return { page: 'settings', pages: ['start', 'settings'], state: { state: 'ready' } };
         if (key === 'home.there') window.ready = true;
+        if (key === 'start.view') return { ok: true, value: { state: 'ready', pages: ['start', 'settings'], tasks: [], events: [], hints: [], ideas: [], jobs: [], needs: [], spent: { session: 0, month: 0 }, week: Array.from({ length: 7 }, (_, i) => ({ day: `2026-10-1${i}`, jobs: 0, usd: 0 })) } };
         if (key === 'self.changes') return { ok: true, value: window.changes };
         if (key === 'self.undo') {
           asked.push(req.data);
@@ -165,4 +166,18 @@ test('a setting that shows only with a certain choice: that choice is lit up ins
   await p.evaluate(() => tell('home:go', 'settings#talkLimit'));
   await p.waitFor(() => !!document.querySelector('#settings .found, .found'));
   assert.deepEqual(await p.evaluate(() => { const f = document.querySelector('.found'); return [f.checkVisibility(), /conversation/i.test(f.textContent)]; }), [true, true]);
+});
+test('Personalize opens at the place that was asked for, and lets go of the window when another page is', async (t) => {
+  const p = await page(t);
+  if (!p) return;
+  await p.evaluate(() => tell('home:go', 'start#personalize-Working-pointer'));
+  await p.waitFor(() => !!document.querySelector('dialog.personalize[open] .found'));
+  assert.match(await p.evaluate(() => document.querySelector('dialog.personalize .found').innerText), /pointer/i);
+  await p.evaluate(() => tell('home:go', 'settings#voice'));
+  await p.waitFor(() => !document.querySelector('dialog[open]') && !!document.querySelector('#s-voice .found'));
+  // “Go back” closes what lies over the page before it leaves the page.
+  await p.evaluate(() => tell('home:go', 'start#personalize-Look'));
+  await p.waitFor(() => !!document.querySelector('dialog.personalize[open]'));
+  await p.evaluate(() => tell('home:event', { page: 'home', data: { step: -1 } }));
+  await p.waitFor(() => !document.querySelector('dialog[open]'));
 });
