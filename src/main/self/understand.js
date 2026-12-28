@@ -155,6 +155,7 @@ const plainly = (e, n) => e.kind === 'switch' && (SWITCHED.test(n.rest) || (!n.r
 /** Which of several fits best: one whose own name it is before one that shares it, and the longer name. */
 const rank = (e, n) => (n.rest ? 0 : -200) + (e.named ? 100 : 0) - n.long;
 
+const HOLDS = new Set(['memory', 'keepUndo', 'learning', 'rewind']); // what these have gathered is more than a setting
 /** One wish for one setting. @param loose in a list: “dark mode, bigger text” need not say each time whose @returns { e, to } | { e, by, deg } or null */
 function wish(s, { loose = false } = {}) {
   if (QUESTION.test(s)) return null;
@@ -177,6 +178,8 @@ function wish(s, { loose = false } = {}) {
   for (const e of list) for (const n of named(e, s)) {
     if (!n.owned && (!loose || e.elsewhere?.test(n.name))) continue;
     const v = value(e, n.rest, n.name) || plainly(e, n);
+    // “Reset your memory” may mean all that is in it, which this does not do.
+    if (v?.usual && HOLDS.has(e.key) && /^(?:reset|restore|clear|empty)\b/.test(s)) continue;
     if (v) found.push({ e, ...v, sole: n.owned, rank: rank(e, n) });
   }
   found.sort((a, b) => a.rank - b.rank);
@@ -237,7 +240,7 @@ const UNDO_ONE = re("(?:undo|revert|take back|reverse) (?:the |your )?(?:change 
 const REDO = re("redo(?: (?:it|that|this|the change))?|(?:no,? )?(?:do it again|change it again|put it on again|(?:it|that|this) was better|i (?:do )?(?:liked?|prefer) (?:it|that)(?: better)? after all)");
 const RESET_LOOK = re("(?:reset|restore|clear) (?:your |the |bob's )?(?:whole )?(?:look|appearance|style|looks|design|interface|theme|colou?rs? and (?:look|style)|personali[sz]ation|(?:look|appearance) settings)(?: (?:to (?:normal|default|(?:the|your) (?:usual|default|original)(?: one| look)?|how it was at first)))?|(?:go |put yourself |change )?back to (?:your |the )?(?:normal|usual|original|default|standard|first|old) (?:look|appearance|style|looks|self|design|bob)|look (?:normal|usual|like yourself|like bob|as usual|like you used to)(?: again)?|be yourself again|(?:your |the )?(?:normal|usual|default|original) look(?: again)?|(?:forget|drop|undo) (?:all )?(?:the |your )?(?:look|personali[sz]ation|styling|style changes)");
 const RESET_ALL = re("(?:reset|restore) (?:yourself|bob|all(?: of)?(?: your)? settings|(?:all )?your settings|every ?thing(?: about (?:you|yourself))?|(?:the )?(?:factory|default) settings|your defaults|(?:yourself|your settings|bob) to (?:(?:the )?(?:factory|default)(?: settings| state)?|defaults?|normal))(?: to (?:(?:the )?(?:factory|default)(?: settings)?|defaults?|normal|usual))?|factory reset(?: yourself| bob)?|(?:put|set|change) (?:all(?: of)? your settings|every setting|everything) (?:back )?to (?:the )?(?:default|usual|normal|standard)(?: settings)?");
-const RESET_ONE = re("(?:reset|restore|clear) (.+?)(?: (?:to )?(?:(?:the |its |your )?(?:normal|default|usual|standard|original)(?: (?:one|value|setting))?))?|back to (?:your |the )?(?:normal|usual|default|standard|regular|original) (.+)");
+const RESET_ONE = re("(?:reset|restore) (.+?)(?: (?:to )?(?:(?:the |its |your )?(?:normal|default|usual|standard|original)(?: (?:one|value|setting))?))?|back to (?:your |the )?(?:normal|usual|default|standard|regular|original) (.+)");
 const EXPLAIN = re("what does (.+?) (?:do|mean|change|stand for)(?: exactly)?|what(?:'s| is| are) (.+?) (?:for|good for|about)|explain (?:your |the )?(.+?)(?: (?:setting|option))?(?: to me)?|what happens (?:when|if) i (?:turn (?:on|off)|change|switch(?: (?:on|off))?|use) (.+)");
 
 const MONITOR = re("(?:make|let|have|keep|leave) (yourself|bob|your(?: tool)?bar|your bar|the bar) (?:stay |sit |live |stand |be |go |appear )?(?:on|at|in) (?:the |my |your )?(.+?) (?:monitor|screen|display)(?: (?:from now on|always))?|(?:stay|live) (?:on|at) (?:the |my |your )?(.+?) (?:monitor|screen|display)(?: (?:from now on|always))?|(?:move|go|jump|switch|hop|come|slide|shift|put|bring|send|show)(?: (yourself|bob|your(?: tool)?bar|your bar|the bar))?(?: over| back)? (?:to|on|onto|in) (?:the |my |your )?(.+?) (?:monitor|screen|display)(?: (?:instead|over there|please))?|(?:come|move|go|bring yourself) (?:over )?(?:here|over here|to (?:me|where i am|this (?:monitor|screen|display)))");
@@ -251,7 +254,7 @@ const LESS_WORDS = /^(?:less|smaller|quieter|softer|slower|lower|shorter|too muc
 
 const BACK = re('(?:go|step|take me|move|switch)? ?back(?: (?:a page|one page|to the (?:last|previous) (?:page|one)|one|again))?|(?:the )?(?:previous|last) page|(?:back )?to where (?:i|we) (?:was|were)');
 const FORTH = re('(?:go |step )?forward(?: (?:a page|one page|again))?|(?:the )?next page');
-const CLOSE = re("(?:close|hide|shut|minimi[sz]e|put away|get rid of|dismiss)(?: down)? (?:your|bob's|the bob|bob|this) ?(window|page|settings?|settings (?:window|page)|panel|menu|app)?(?: (?:again|now))?|(?:close|hide) (?:the )?(?:settings|personali[sz]e)(?: (?:page|window))?");
+const CLOSE = re("(?:close|hide|shut|get rid of|dismiss)(?: down)? (?:your|bob's|the bob|bob|this) ?(window|page|settings?|settings (?:window|page)|panel|menu|app)?(?: (?:again|now))?|(?:close|hide) (?:the )?(?:settings|personali[sz]e)(?: (?:page|window))?");
 
 /** A sentence cut into wishes of their own: at commas and “and”, with the verb of the one before where a part has none. */
 function several(s) {
@@ -409,7 +412,7 @@ function meaning(s, { here = false, last = null, lately = [], ago = Infinity, in
   const back = UNDO_ONE.exec(s), whose = back && which(back[1] || back[2] || back[3] || back[4], { loose: /\byour\b/.test(s) || (fresh && s.includes('the ')) });
   if (whose) return { do: 'undo', e: whose };
   const reset = RESET_ONE.exec(s), whole = reset && which(reset[1] || reset[2], { loose: /\byour\b/.test(s) });
-  if (whole) return { do: 'reset', what: whole };
+  if (whole && !HOLDS.has(whole.key)) return { do: 'reset', what: whole };
 
   const says = EXPLAIN.exec(s), words = says?.slice(1).find(Boolean) || '', about = says && which(words, { loose: /\byour\b/.test(s) }), chosen = says && !about && wish(words);
   if (about?.help) return { do: 'explain', e: about };
