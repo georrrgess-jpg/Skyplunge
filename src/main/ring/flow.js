@@ -11,6 +11,7 @@ const LOOK_MS = 8; // between two looks at the pointer and the key
 const WAIT_MS = 600; // so long after letting go it may still find out what it is about
 const LONGEST_MS = 20000; // a key that Windows never reports as up
 const WORD_MS = 900;
+const REPEAT_MS = 120; // between two presses that are the same one, held down
 const CLOSED = { password: 'A password field, so I didn’t look', private: 'Private, so I didn’t look', game: 'A game, so I didn’t look', mine: 'That’s me' };
 /** What cannot be done where nothing may be looked at. */
 const BLIND = new Set(['shot', 'ask', 'screen']);
@@ -32,10 +33,14 @@ class Ring {
 
   /** @param how what holds it: 'key' or 'button'; '' when it was asked for in words, and stays at once */
   press(how = 'key', data = {}) {
+    // The keyboard may say again and again that a key is down. Pressed anew, it closes a ring that is still waiting; what is
+    // only being told after one makes room for the next.
+    const last = this.pressed, again = (this.pressed = this.now()) - last < REPEAT_MS;
     if (this.on) {
-      // The keyboard says again and again that a key is down. Pressed anew, it closes the ring.
-      if (this.on.phase !== 'held') this.close();
-      return false;
+      const { phase } = this.on;
+      if (phase === 'held' || again) return false;
+      this.close({ counted: phase !== 'stays' });
+      if (phase === 'stays') return false;
     }
     const at = this.cursor(), spot = this.place(at), win = this.eye.window(at), from = this.now();
     const seen = Promise.resolve(this.eye.see(at, win)); // asked before anything else, it takes the longest
