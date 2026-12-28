@@ -43,6 +43,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     openSettings();
     check('the settings are a page of the same window', await until(() => own("document.body.dataset.page === 'settings' && document.querySelectorAll('#settings section').length > 5")));
     check('a setting is shown as it is', await own("document.querySelector('#look [aria-checked=true]')?.dataset.v") === 'dark' || await own("document.querySelector('#voice [aria-checked=true]')?.dataset.v") === 'off');
+    const PART_OF = { quick: 'settings', sidekick: 'play' }; // these two are a part of another page now, see PAGES in home.js
     for (const look of ['light', 'dark']) {
       await own(`document.querySelector('#look [data-v=${look}]').click()`);
       const all = async () => (await Promise.all([windows().island, windows().overlay, home.window()].map((w) => js(w, 'document.documentElement.dataset.look')))).join();
@@ -50,7 +51,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
       await sleep(300);
       for (const page of home.pages().filter((p) => p !== 'welcome')) {
         home.open(page);
-        const there = await until(() => own(`document.body.dataset.page === '${page}'`));
+        const there = await until(() => own(`document.body.dataset.page === '${PART_OF[page] || page}'`));
         await sleep(500);
         const text = await own("document.getElementById('page').innerText");
         check(`${page} opens in ${look}`, there && text.length > 20 && !/did not open/.test(text));

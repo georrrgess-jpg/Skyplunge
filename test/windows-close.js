@@ -141,6 +141,13 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
     procs.push(powershell(DIALOGS));
     await until(() => find(new RegExp(`^Notice ${PAIRS}`)) && find(new RegExp(`^Ledger ${PAIRS}`)), 25000);
     let boxes = 0, apps = 0, others = 0;
+    // On a slow machine this has to be known when the next check fails.
+    const looks = [], { lister } = uia, { ask } = lister;
+    lister.ask = async (m, most) => {
+      const from = Date.now(), got = await ask.call(lister, m, most);
+      looks.push(`${m.kind} ${Date.now() - from} of ${most} ms${got === null ? ', no answer' : ''}`);
+      return got;
+    };
     const times = [], notes = [];
     for (let k = PAIRS; k >= 1; k--) {
       const box = find(new RegExp(`^Notice ${k}$`)), main = find(new RegExp(`^Ledger ${k}$`));
@@ -160,6 +167,8 @@ module.exports = async ({ app, socket, agent, talk, wake, input, eyes, settings,
       times.push(a.ms, b.ms);
       if (a.asked || b.asked) notes.push(`${k} asked the model`);
     }
+    delete lister.ask;
+    console.log(`note  ${require('os').cpus()[0].model}: ${looks.join('; ')}`);
     check('“press close on my screen” closes the dialog, every time', boxes === PAIRS, `${boxes} of ${PAIRS}; ${notes.join('; ')}`);
     check('“close the application” closes the window, every time', apps === PAIRS, `${apps} of ${PAIRS}`);
     check('and nothing else goes with it', others === 0, raw.listWindows().map((w) => w.title).join(' | '));

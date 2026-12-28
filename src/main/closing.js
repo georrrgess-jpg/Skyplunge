@@ -107,13 +107,15 @@ async function dismiss(bob, { signal, notes = [] }, { own = true, name = 'Close'
   const { input, uia } = bob;
   const hwnd = workIn(bob), w = input.listWindows().find((x) => same(x.id, hwnd)) || input.front?.();
   const patience = own ? 1000 : 260; // the model has other ways, the user has only this one
+  // A box closes without being looked into: asked to, it goes the way its X takes. On a slow PC that saves the user the model.
+  const plainBox = own && !!w && !isBrowser(w) && !!input.isBox?.(w.id);
   let found = await wayOut(bob, hwnd, false, patience);
-  if (!found.one && !found.many && (found.list || own)) {
+  if (!found.one && !found.many && (found.list || (own && !plainBox))) {
     await sleep(160); // it may only just be coming up
     found = await wayOut(bob, hwnd, true, patience);
   }
   if (signal?.aborted) throw new Aborted();
-  if (!found.list) {
+  if (!found.list && !plainBox) {
     if (!own) return null; // the program does not say what is in it, so the usual search has to do
     throw missing('this program does not tell what is in it. Look where the X is and click it');
   }

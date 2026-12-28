@@ -52,6 +52,22 @@ test('with nothing on top, it is the window that goes, without aiming at anythin
   assert.equal(r.requests.length, 0);
 });
 
+test('a box that is too slow to say what is in it closes all the same, and any other window is left to the model', async (t) => {
+  const r = closable(await desk(t, [el(BUTTON, 'Save', 200, 50)]));
+  Object.assign(r.agent.uia, { outline: async () => null, seen: null });
+  r.input.isBox = () => true;
+  await heard(r, 'press close on my screen');
+  assert.deepEqual([r.log, r.input.closed, r.input.windows], [[], [1], []]);
+  assert.equal(r.requests.length, 0);
+  const s = closable(await desk(t, [el(BUTTON, 'Save', 200, 50)]));
+  Object.assign(s.agent.uia, { outline: async () => null, seen: null });
+  s.input.isBox = () => false;
+  s.script.push({ text: 'done I can’t see where it is.\n' });
+  await heard(s, 'press close on my screen');
+  assert.deepEqual([s.input.closed, s.input.windows.length], [[], 1]);
+  assert.match(JSON.stringify(s.requests[0].input), /does not tell what is in it/);
+});
+
 test('"press close" and then "close the application", in one go', async (t) => {
   const r = closable(await desk(t, [el(BUTTON, 'Save', 200, 50)]));
   const box = el(BUTTON, 'Close', 500, 400, { front: true, onClick: () => (r.things = r.things.filter((x) => x !== box)) });
