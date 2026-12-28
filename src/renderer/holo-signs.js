@@ -33,3 +33,11 @@ export function passing(names) {
   }
   return out;
 }
+
+/**
+ * Whether a name is away just now. Always a plain yes or no: classList.toggle() flips by itself when it is given
+ * undefined, and then no name ever comes up.
+ * @param q shown: the model stands there; names: they want them; on: this one is picked; picked: any is; near: it stands under
+ *   its thing; coming: its part is still on the way; seen: its part is in sight; close: a joint is seen from close by; touch: where its line ends
+ */
+export const hides = (q) => !!(!q.shown || !(q.names || q.on) || (q.picked && !q.on && !q.near) || q.coming || (!q.near && !q.on && !q.seen) || (q.close && !q.touch));

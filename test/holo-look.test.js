@@ -91,3 +91,11 @@ test('wood runs along a board, whichever way the board lies', async () => {
     assert.ok(Math.abs(f.wide - 1 / p.size[wide]) < 1e-6, `${end}: ${f.wide}`);
   }
 });
+
+test('a name is there or it is not, never in between', async () => {
+  const { hides } = await import('../src/renderer/holo-signs.js'), there = { shown: true, names: true, seen: true, touch: true };
+  assert.strictEqual(hides(there), false); // not undefined: that would make it blink in each picture
+  assert.strictEqual(hides({ ...there, close: undefined, coming: undefined }), false);
+  for (const less of [{ shown: false }, { names: false }, { seen: false }, { picked: true }, { coming: true }, { close: true, touch: false }]) assert.strictEqual(hides({ ...there, ...less }), true, JSON.stringify(less));
+  assert.strictEqual(hides({ ...there, names: false, seen: false, picked: true, on: true }), false); // the one they asked about
+});
