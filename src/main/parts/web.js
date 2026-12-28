@@ -227,6 +227,7 @@ module.exports = (ctx) => {
       if (tab) last = { tab, id: result.id, timer: setTimeout(() => last?.tab === tab && !tab.shown && drop(), LINGER_MS) };
     }
     told = { id: result.id, at: Date.now(), request: talk.request || 0 };
+    job.data = { table: out.table, text: out.result }; // the rows themselves, for whoever goes on from here
     job.card = { type: 'web', id: result.id, title: result.title, rows: out.table?.rows.length || 0, ready: out.kind === 'ready' };
     // Nobody can guess that there is more to it than the sentence.
     const more = !job.group && out.kind === 'done' && !job.own && (out.table || out.result.length > 60) && saved.hints < HINTS;

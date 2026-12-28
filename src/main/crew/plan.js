@@ -5,7 +5,7 @@ const { ORDER } = require('../jobs');
 const { clauses, unquoted } = require('./clauses');
 
 const KINDS = new Set(['web', 'pc', 'think', 'hands']);
-const MOST = 8;
+const MOST = 12;
 const HERE = /\b(?:files?|folders?|downloads|desktop|documents?|pictures folder|word|excel|power ?point|outlook|spreadsheet|sheet|workbook|slides?|notepad|window|program|app|pdfs?|rename|zip|unzip|inbox|(?:my|the|these|those) (?:photos|screenshots|invoices|receipts))\b/i;
 const ONLINE = /\b(?:website|online|price|cheapest|in stock|flights?|hotels?|trains?|restaurants?|shop|buy|book|reviews?|[\w-]+\.(?:com|org|net|io|co|ca|uk|de|fr))\b/i;
 const KNOWN = /^(?:write|draft|translate|summari[sz]e|explain|research|come up with|think of|brainstorm|compose|find out|look (?:up|into)|what|who|when|why|how)\b/i;
@@ -84,6 +84,17 @@ function simple(text) {
 /** Whether the words really say what it takes; kindOf() has an answer for everything. */
 const evident = (p) => HERE.test(p) || ONLINE.test(p) || KNOWN.test(p);
 
+/**
+ * The first step of a job on the web that begins with looking for something: the search itself. Then the first page is there
+ * before the model is asked at all, which saves a whole turn.
+ */
+function openingOf(text) {
+  const t = String(text).split('\n')[0].trim().replace(/[.!?\s]+$/, ''), m = /^(?:please )?(?:find(?: out)?|look (?:up|for|into)|search (?:the web |online )?for|compare|check|research|get)(?: me| us)? (.{6,140})$/i.exec(t);
+  if (!m || /https?:|\bwww\.|\b[\w-]+\.(?:com|org|net|io|co|ca|uk|de|fr)\b|\b(?:my|our|account|basket|cart|sign|log)\b/i.test(t)) return '';
+  const words = m[1].replace(/^(?:the |an? )/i, '').replace(/,? and (?:tell|show|give|compare|write|put|pick|choose|say)\b.*$/i, '').trim();
+  return words.split(' ').length > 1 ? `search ${words}` : '';
+}
+
 /** What one single wish takes, by its words alone. */
 function kindOf(text) {
   text = unquoted(text);
@@ -95,4 +106,4 @@ function kindOf(text) {
   return 'pc';
 }
 
-module.exports = { BRIEF, parse, simple, kindOf, MOST, HERE, ONLINE, KNOWN };
+module.exports = { BRIEF, parse, simple, kindOf, openingOf, MOST, HERE, ONLINE, KNOWN };

@@ -15,6 +15,7 @@ const { about } = require('../crew/about');
 const { Asking } = require('../crew/asking');
 const { Preview } = require('../crew/preview');
 const { outcome, gist } = require('../crew/outcome');
+const maker = require('../crew/maker');
 const { Uia } = require('../uia');
 const { read: load, write } = require('../safe-file');
 const { appOf } = require('../guides');
@@ -30,6 +31,8 @@ const FOLDER = /\b(?:my|the|in|from|to) (downloads|desktop|documents|pictures|mu
 const AMISS = /could not be done|The rest was stopped|did not approve|did not want|\bErrors:|Changed in 0 places|does not know everybody/;
 const TRAIL = 40; // steps kept for each job
 const PAPERS = new Set(['word', 'gdocs', 'lowriter']); // where "write a report" means the page that is open
+const SHEETS = new Set(['excel', 'gsheets', 'localc', ...PAPERS]); // and where "put it in a sheet" may mean the one that is open
+const NOT_HERE = /^(?:write|draft|compose)(?: me)? (?:to\b|(?:[\w-]+ ){0,4}?(?:e-?mail|message|poem|toast|card|invitation)\b)/i; // no page that is open is meant with these
 const CHECK_FIRST = 'Check what was done, then tell me exactly what’s left.';
 const retryReason = (p) => p.noReplay ? REVIEW_AGAIN : p.retryBlocked ? CHECK_FIRST : '';
 
@@ -103,7 +106,29 @@ module.exports = (ctx) => {
     return mine;
   }
 
+  /** What only has to be written down is a file at once. It is said to be there when it has been seen there. */
+  async function written(job, p, signal) {
+    const { save, whole, NAMES } = require('../crew/save'), desktop = p.where === 'desktop', undo = ctx.parts.undo?.inside, book = undo?.beside(job.text);
+    if (settings.get('approval') === 'always' && !(await approve(`Make ${NAMES[p.as]} of “${short(p.title, 60)}” ${desktop ? 'on your desktop' : 'in Documents'}?`, signal, job))) throw Object.assign(new Error('You didn’t want the file.'), { refused: true });
+    step(job, `Writing ${NAMES[p.as]}`);
+    const steps = book?.job.steps || [], note = { op: 'made', how: 'text', time: Date.now() };
+    let where = '';
+    try {
+      where = await save({ ...p, print: ctx.print, at: Date.now() }, { dir: desktop ? app.getPath('desktop') : path.join(app.getPath('documents'), 'Bob'), as: p.as });
+      if (!fs.statSync(where).size) throw new Error('The file came out empty.');
+      Object.assign(note, { to: where, stamp: await require('../undo/hands').stamp(where) });
+      undo ? undo.journal.step(book.job, note) : steps.push(note);
+    } finally {
+      book?.over({ said: where ? `Made ${path.basename(where)}` : '', outcome: where ? 'done' : 'failed', usd: 0, turns: 0 });
+    }
+    job.book = book?.job || { steps };
+    job.data = { table: p.table || null, text: p.text || '', files: [where] };
+    return `“${path.basename(where)}” is ${desktop ? 'on your desktop' : 'in Documents, in the folder Bob'}${p.rows ? `, with ${count(p.rows, 'row')}` : ''}.\n\n${whole(p)}`;
+  }
+
   async function work(job, signal) {
+    const ready = maker.paper(job);
+    if (ready) return written(job, ready, signal);
     const { Hand } = require('../crew/hand'), undo = ctx.parts.undo?.inside, book = undo?.beside(job.text);
     const run = { job, hand: null, win: null, waiting: null };
     live.set(job.id, run);
@@ -207,6 +232,7 @@ module.exports = (ctx) => {
       const { after, group } = options;
       return jobs.lineUp(text, { title, after, group, note: options.carry || '', polite: !options.now });
     }
+    if (kind === 'web' && !opening && !options.after?.length && !options.carry) opening = planner.openingOf(text);
     if (kind === 'web' && ctx.parts.web) return ctx.parts.web.start(text, { title, ...(opening ? { opening } : {}), ...options });
     return jobs.aside(text, { title, ...options, ...(kind === 'pc' ? { work, kind: 'pc' } : {}) });
   }
@@ -875,10 +901,11 @@ module.exports = (ctx) => {
     const { parts, sure } = apartIn(said?.text || text, { known: atOnce, several: true }), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
     if (!sure || parts.length < 2 || (!able() && side.some((p) => p.kind === 'pc'))) return null;
     if (said?.act === 'split') return { parts };
-    const free = side.filter((p) => !needsWork(p, parts)), now = parts.filter((p) => p.kind === 'now');
+    const free = side.filter((p) => !needsWork(p, parts)), chain = side.length === parts.length && (side.length > 2 || (maker.wanted(side.at(-1).text) && !SHEETS.has(appOf(agent.front())))), now = parts.filter((p) => p.kind === 'now');
     if (now.some((p) => !talk.skillFor(p.text, { brief: true })) || parts.some((p) => p.kind === 'hands' && !needsWork(p, parts))) return null;
-    if (side.some((p) => /^(?:write|draft|compose)\b/i.test(p.text)) && PAPERS.has(appOf(agent.front()))) return null;
-    return free.length > 1 || (free.length && now.length) ? { parts } : null;
+    if (side.some((p) => /^(?:write|draft|compose)\b/i.test(p.text) && !needsWork(p, parts) && !NOT_HERE.test(p.text)) && PAPERS.has(appOf(agent.front()))) return null;
+    // Things of which each goes on from the one before, and none of which needs the screen, leave the mouse alone as well.
+    return free.length > 1 || (free.length && (now.length || chain)) ? { parts } : null;
   }
 
   // A yes or a no to the question of a helper, while something else is in front.

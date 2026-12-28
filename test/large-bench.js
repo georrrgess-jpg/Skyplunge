@@ -109,7 +109,9 @@ async function one(root, w) {
   /** Somebody sets about it, with what has reached them. */
   const begins = (g, by) => {
     const d = did(g);
-    if (d.from === null || d.failed) Object.assign(d, { from: d.from ?? t0(), by, failed: false });
+    // A job is under way from its start, also while a first page loads before the model is asked.
+    const job = jobs.asides.find((j) => j.state === 'background' && j.at && g.re.test(j.text));
+    if (d.from === null || d.failed) Object.assign(d, { from: d.from ?? (by !== 'mouse' && job ? job.at - began : t0()), by, failed: false });
     return d;
   };
   const uses = (g, seen) => {
@@ -137,7 +139,7 @@ async function one(root, w) {
   const ran = {}; // the real ones, put back at the end
   for (const name of ['word', 'excel', 'outlook']) (ran[name] = officePack.ops[name].run), officePack.ops[name].run = async (_a, _c, { batch }) => (await sleep(OFFICE), void batch.notes.push('Written.'));
   const book = { job: { steps: [] }, run: (f) => f(), over() {} };
-  const undo = { inside: { beside: () => ({ ...book, job: { steps: [] } }), diskOf: () => ({ plan: async (cmd) => ({ count: cmd.act === 'list' ? 0 : 12, say: 'Downloads: 12 files, letter.pdf, photo.jpg', short: 'Move 12 files?', question: cmd.act === 'bin' ? 'Move 14 old files to the Recycle Bin?' : '', run: async () => (await sleep(FILES), 'Moved 12 files.') }) }), journal: { get: () => null }, some: () => false } };
+  const undo = { inside: { beside: () => ({ ...book, job: { steps: [] } }), diskOf: () => ({ plan: async (cmd) => ({ count: cmd.act === 'list' ? 0 : 12, say: 'Downloads: 12 files, letter.pdf, photo.jpg', short: 'Move 12 files?', question: cmd.act === 'bin' ? 'Move 14 old files to the Recycle Bin?' : '', run: async () => (await sleep(FILES), 'Moved 12 files.') }) }), journal: { get: () => null, step() {} }, some: () => false } };
   const desk = new Desk([{ title: 'Inbox - Google Chrome', exe: 'chrome', front: true }]);
   const ctx = {
     desk, Browser: class { open() { return page(); } close() {} async clear() {} }, ROOT: dir, app: { getPath: () => dir, isPackaged: true, getVersion: () => '0' }, agent: r.agent, talk: r.talk, input: r.input, files: r.files, apps: r.apps, eyes: { current: () => ({ workArea: {} }) }, isWin: false, print: async () => Buffer.from('pdf'),
@@ -145,17 +147,7 @@ async function one(root, w) {
   };
   ctx.parts.crew = from('src/main/parts/crew')(ctx);
   ctx.parts.web = from('src/main/parts/web')(ctx);
-  const { jobs } = r.talk, saving = from('src/main/crew/save'), { save } = saving;
-  // What is made on this PC without a model is seen by the file that comes of it.
-  saving.save = async (p, how) => {
-    const all = JSON.stringify(p), for_ = w.goals.filter((g) => ['sheet', 'doc', 'pdf'].includes(g.kind) && !did(g).till && (g.re.test(`${p.ask || ''} ${p.title}`) || s.now?.has(g)));
-    for (const g of for_) begins(g, 'pc, no model'), uses(g, all);
-    await sleep(300);
-    const where = await save(p, how);
-    for_.forEach((g) => ends(g));
-    return where;
-  };
-  s.now = new Set();
+  const { jobs } = r.talk;
   r.input.windows = [{ id: 1, title: 'Inbox - Google Chrome', exe: 'chrome', front: true }];
   let look = 0;
   r.screen.grab = async () => ({ w: 1280, h: 720, screens: 1, index: 1, dataUrl: 'img:1280:720', look: new Uint8Array(400).fill(look = (look + 40) % 250) });
@@ -295,7 +287,17 @@ async function one(root, w) {
 
   await r.talk.start();
   const at = new Map();
-  jobs.whenOver.push((j, state) => at.set(j.id, { title: j.title, state, kind: j.kind, from: (j.at || began) - began, till: t0() }));
+  jobs.whenOver.push((j, state) => {
+    // What is made on this PC without a model is seen by the file that comes of it.
+    const files = (state === 'done' && j.data?.files) || [];
+    for (const g of files.length ? inside(j.text).filter((x) => !did(x).till) : []) {
+      did(g).from = j.at - began;
+      begins(g, 'pc, no model');
+      uses(g, JSON.stringify(j.data));
+      ends(g, files.every((f) => fs.existsSync(f) && fs.statSync(f).size > 500 || g.kind === 'pdf'));
+    }
+    at.set(j.id, { title: j.title, state, kind: j.kind, from: (j.at || began) - began, till: t0() });
+  });
   r.captions.length = 0;
   s.told.length = 0;
   began = Date.now();
@@ -324,7 +326,6 @@ async function one(root, w) {
   quit.forEach((f) => f());
   r.talk.stopEverything?.();
   for (const f of after) await f();
-  saving.save = save;
   Object.assign(officePack, { office: null });
   for (const name of Object.keys(ran)) officePack.ops[name].run = ran[name];
   await ctx.parts.crew.saving();
