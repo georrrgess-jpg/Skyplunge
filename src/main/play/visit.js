@@ -100,7 +100,7 @@ class Visit {
     });
     this.watch(talk, 'caption', (c) => {
       if (c.aside || !c.text) return;
-      if (['say', 'done', 'ask', 'error'].includes(c.kind)) this.bubble(c.text, c.kind);
+      if (['say', 'done', 'ask', 'error'].includes(c.kind)) this.bubble(c.text, c.kind, this.trick?.name === 'seek' ? 1500 : undefined); // it would tell where he hides
       if (['done', 'error'].includes(c.kind)) this.feeling = { state: c.kind === 'error' ? 'error' : c.mood || 'happy', until: this.now() + 1800 };
       this.schedule(20);
     });
@@ -186,10 +186,10 @@ class Visit {
     this.schedule(0);
   }
 
-  bubble(text, kind = 'say') {
+  bubble(text, kind = 'say', ms = 12e3) {
     // The bar has all of it. Here it is what one reads in passing.
     const line = String(text).replace(/\s+/g, ' ').trim(), short = line.length <= 190 ? line : /^.{50,180}?[.!?](?= )/.exec(line)?.[0] || `${line.slice(0, 180).replace(/\s+\S*$/, '')} …`;
-    this.speech = { id: ++this.serial, text: short, kind, until: this.now() + Math.min(60e3, this.ctx.stays?.(12e3) || 12e3) };
+    this.speech = { id: ++this.serial, text: short, kind, until: this.now() + Math.min(60e3, this.ctx.stays?.(ms) || ms) };
   }
 
   // --- what he is asked to do --------------------------------------------------------------------------------------------
@@ -305,7 +305,7 @@ class Visit {
       case 'wake': return 'I’m up!';
       case 'seek': {
         const spots = corners(room, survey.frames), pick = Math.floor(this.random() * (spots.length + 1)), spot = spots[pick], x = Math.round(between(room.left + 80, room.right - 80, this.random()));
-        if (spot) this.start('seek', [...this.leaves(), ...show.peek({ room, seat: this.at(), spot, stays: true })], { ...spot, x: Math.round((spot.back + spot.x) / 2), clip: { hide: spot.hide, at: spot.at } });
+        if (spot) this.start('seek', [...this.leaves(), ...show.peek({ room, seat: this.at(), spot, stays: true })], { ...spot, x: show.peeks(spot), clip: { hide: spot.hide, at: spot.at } });
         else this.start('seek', [...this.leaves(), ...show.duck({ room, seat: this.at(), x, stays: true })], { kind: 'corner', x, y: room.bottom + R + 4, clip: { hide: 'below', at: room.bottom } });
         this.play = { name: 'seek', until: this.now() + show.total(this.trick.steps) + 60e3 };
         return 'Count to five, then find me!';

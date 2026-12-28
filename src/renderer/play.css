@@ -29,9 +29,10 @@ html, body { background: transparent; margin: 0; overflow: hidden; pointer-event
 #bubble.in p { scale: 1; }
 /* Its tail points at him, whichever side of it he is on. */
 #bubble::before { content: ''; position: absolute; width: 14px; height: 14px; background: inherit; rotate: 45deg; border-radius: 3px; }
-#bubble[data-at='above']::before { left: calc(var(--tail) - 7px); bottom: -6px; }
-#bubble[data-at='right']::before { left: -6px; top: calc(50% - 7px); }
-#bubble[data-at='left']::before { right: -6px; top: calc(50% - 7px); }
+#bubble[data-at='above']::before { left: calc(var(--tail) - 7px); bottom: -7px; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+#bubble[data-at='right']::before { left: -7px; top: calc(50% - 7px); clip-path: polygon(0 0, 0 100%, 100% 100%); }
+#bubble[data-at='left']::before { right: -7px; top: calc(50% - 7px); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 :root[data-contrast='high'] #bubble { box-shadow: 0 0 0 2px var(--cream); }
+:root[data-contrast='high'] #bubble::before { background: var(--cream); }
 :root[data-motion='less'] #bubble, :root[data-motion='less'] #bubble p { transition: none; scale: none; }
 @media (forced-colors: active) { #shadow, .play-ray, .play-dust { display: none; } }

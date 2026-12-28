@@ -177,7 +177,10 @@ test('hide and seek: he hides, is found by the pointer or by a click, and comes 
     b.settled('sit on the taskbar');
     b.request('Let’s play hide and seek');
     assert.match(b.said(), /find me/);
+    b.clock.pass(100);
+    assert.match(b.scene().say.text, /find me/);
     over(b);
+    assert.equal(b.scene().say, undefined, 'no bubble that tells where he is');
     const { clip, x, y } = b.scene();
     assert.ok(clip && ['left', 'right', 'below'].includes(clip.hide), 'only part of him shows');
     b.clock.pass(5000);
@@ -407,6 +410,15 @@ test('a press on the button in his window brings him out, for that is as direct 
   assert.equal(b.api.view().visible, true);
   assert.equal(b.page.out().active, true);
   assert.equal(b.made.length, 1);
+  b.clock.pass(15000);
+  // The examples on that page
+  b.page.say('Dance for me');
+  assert.equal(trick(b).name, 'dance');
+  for (const other of ['open Word', 'delete my files', '', null, { text: 'Come out' }]) assert.equal(b.page.say(other).active, true, 'and nothing but them');
+  assert.equal(b.page.home().active, false);
+  b.clock.pass(3000);
+  b.page.say('Come out and jump around');
+  assert.equal(b.page.view().active, true);
   b.quit();
 });
 

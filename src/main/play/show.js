@@ -172,11 +172,14 @@ function travel({ room, seat, to, calm = false, quick = false }) {
   return go.list;
 }
 
+/** Behind the edge, with an eye out */
+const peeks = (spot) => Math.round(spot.back + (spot.x - spot.back) * 0.78);
+
 /** Out from behind the edge of a window or from under the taskbar: only his eyes, then more of him, and back. @param stays he keeps on looking */
 function peek({ room, seat, spot, stays = false }) {
   const go = new Steps(room, seat), hidden = { x: spot.back, y: spot.y }, clip = { hide: spot.hide, at: spot.at };
   go.list.push({ x: spot.x, y: spot.y, how: 'hop', high: Math.max(0, Math.min(46, Math.min(seat.y, spot.y) - room.top - HEAD)), ms: hopMs(seat, spot, { high: 46 }) }, { ...hidden, how: 'slide', ms: 240, hold: 260, clip });
-  go.list.push({ x: Math.round((spot.back + spot.x) / 2), y: spot.y, how: 'slide', ms: 420, hold: 700, feel: 'curious', clip });
+  go.list.push({ x: peeks(spot), y: spot.y, how: 'slide', ms: 420, hold: 800, feel: 'curious', eyes: [spot.hide === 'left' ? 1 : -1], clip });
   if (!stays) go.list.push({ ...hidden, how: 'slide', ms: 240, hold: 260, clip }, { x: spot.x, y: spot.y, how: 'slide', ms: 260, hold: 620, feel: 'laugh', clip });
   return go.list;
 }
@@ -190,4 +193,4 @@ function duck({ room, seat, x, stays = false }) {
   return go.list;
 }
 
-module.exports = { HEAD, total, hopMs, entrance, farewell, move, travel, peek, duck, on };
+module.exports = { HEAD, total, hopMs, peeks, entrance, farewell, move, travel, peek, duck, on };

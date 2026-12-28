@@ -176,6 +176,8 @@ module.exports = (ctx, { system = windows, clock } = {}) => {
     view, home: () => { goHome(); return view(); },
     // A press on the button in his own window is as direct as it gets.
     out: () => { spoken = false; if (!visit) invite(); return view(); },
+    // The examples there are sentences like any other, and only those that are about this.
+    say: (text) => { match(text)?.run('typed'); return view(); },
   });
   listen(bar, 'island:rect', (r) => { rect = [r?.x, r?.y, r?.height].every(Number.isFinite) ? r : null; });
   listen(bar, 'island:ready', () => away && ctx.send(bar(), 'play:away', true));

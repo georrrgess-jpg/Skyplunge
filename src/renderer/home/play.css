@@ -15,6 +15,10 @@
 .play-intro p { color: var(--dust); line-height: var(--lh); font-size: var(--t-3); max-width: 44ch; text-wrap: pretty; }
 .play-copy h2 { margin-top: 4px; font-size: clamp(20px, 3.45cqi, 29px); line-height: var(--lh-1); font-weight: var(--w-3); letter-spacing: -.03em; text-wrap: balance; }
 .play-copy b { color: var(--cream); font-weight: var(--w-2); }
+/* The examples keep their lines apart, and get the width they need, when the text is larger. */
+.play-home .says { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(230px * var(--text, 1))), 1fr)); }
+.play-home .say { line-height: 1.28; }
+.play-home .say small { line-height: 1.42; }
 .play-preview { position: relative; height: 180px; width: 100%; max-width: 320px; justify-self: center; color: var(--area); }
 .play-app {
   position: absolute;

@@ -9,7 +9,8 @@ const { R, stage, floor, platforms, beside, gaze, Playground } = require('../src
 
 test('cold start, page visits, other jobs, reminders and corrections have no authority to start play', async () => {
   const b = rig(), { talk, page, desk } = b;
-  assert.deepEqual(Object.keys(page).sort(), ['home', 'out', 'view']);
+  // His own window may send him out and home: those are its buttons. Opening the page does nothing.
+  assert.deepEqual(Object.keys(page).sort(), ['home', 'out', 'say', 'view']);
   assert.equal(page.view().active, false);
   assert.equal(talk.play.match('go home'), null, 'ordinary navigation stays available');
   for (const text of [
