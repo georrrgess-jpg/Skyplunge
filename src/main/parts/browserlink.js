@@ -14,7 +14,7 @@ const { intent, which, choices, choice, others } = require('../browser-link/inte
 const { bindAgent } = require('../browser-link/agent');
 
 const FRESH_MS = 3000, RULES_MS = 10 * 60e3, OFFER_MS = 2 * 60e3, SOON_MS = 4000;
-const SETTING = new Set(['setup', 'do', 'guide', 'later', 'mend', 'launch', 'reload', 'resume', 'remove', 'check']);
+const SETTING = new Set(['setup', 'do', 'guide', 'later', 'mend', 'launch', 'reload', 'resume', 'remove', 'check', 'copy']);
 
 module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules = readRules, isWin = ctx.isWin } = {}) => {
   const { home, settings, agent, talk } = ctx;
@@ -138,6 +138,7 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
   async function set(data) {
     const { op, browser, id } = data;
     if (op === 'later') { offer = checked = null; return flow.stop(); }
+    if (op === 'copy') return flow.copy();
     if (['do', 'guide'].includes(op)) {
       const f = flow.view();
       if (!f || !id || id !== f.id) throw Error('That question has closed. Start again.');

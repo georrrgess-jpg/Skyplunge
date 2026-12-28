@@ -1,66 +1,142 @@
-// All page strings go to text nodes. Never copy a capability into the DOM.
+// Browser link: how he stands with the browsers at the top, setting one up in a list that ticks itself off, and below
+// that the tabs, the sites and what was read today. All page strings go to text nodes. Never copy a capability into the DOM.
+import { link, picture } from './browserlink-art.js';
+import { ICONS } from '../icons.js';
+
+const NAMES = { chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' };
+const PERMISSION = { ask: 'Ask first', never: 'Never', always: 'Always here', once: 'This time' };
+const STANDS = { connected: 'Connected', waiting: 'Waiting', attention: 'Needs a hand', off: 'Not set up', blocked: 'Not possible', missing: 'Not on this PC' };
+
 export async function mount(el, { call, on, ui }) {
   const id = await call('enter'), { h, icon } = ui;
-  const ask = (name,data) => call(name,{ id,data });
-  const browsers = { chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' };
-  const permissions = { ask: 'Ask first', never: 'Never', always: 'Always here', once: 'This time' };
-  const heading = (label) => h('h2',{},label);
-  const tag = (cls,...kids) => h('div',{ class:'bl-' + cls },...kids);
-  const note = (s) => h('p',{},s);
-  const title = (s) => h('strong',{},s);
-  const row = (label,body,...controls) => tag('row',tag('body',title(label),body && note(body)),...controls);
-  const button = (label,onclick,style = '') => h('button',{ type:'button',class:'btn ' + style,onclick },label);
-  const field = (name,props = {}) => h('input',{ type:'text',autocomplete:'off',spellcheck:false,placeholder:name,'aria-label':name,...props });
-  const nameOf = (t) => t.origin.replace(/^https:\/\//,'');
-  const select = (name, values) => h('select',{'aria-label':name},values.map(([value,label]) => h('option',{ value:String(value) },label)));
-  const status = h('div',{ class:'bl-feedback',role:'status','aria-live':'polite' });
-  const stage = tag('stage'), nav = h('div',{ class:'bl-nav',role:'group','aria-label':'Browser link sections' });
-  let state = await ask('view'), closed = false, turn = 0, sending = false;
-  let section = state.connected.length ? 'Tabs' : 'Connect';
-  const sessions = () => state.connected.length ? state.connected.map((b) => browsers[b]).join(' · ') : 'No browsers connected';
-  const label = tag('link',sessions()), end = button('Stop', () => perform({ op:'stop' }),'bl-stop');
-  const go = (name) => { section = name; draw(); };
-  const act = (s,op,args = {},style = '') => button(s,() => perform({ op,...args }),style);
-  const query = field('Find a tab by its contents',{ type:'search',maxlength:120 });
-  const search = h('form',{ class:'bl-line',onsubmit:(e) => {
+  const ask = (name, data) => call(name, { id, data });
+  const heading = (label) => h('h2', {}, label);
+  const tag = (cls, ...kids) => h('div', { class: 'bl-' + cls }, ...kids);
+  const note = (s) => h('p', {}, s);
+  const title = (s) => h('strong', {}, s);
+  const row = (label, body, ...controls) => tag('row', tag('body', title(label), body && note(body)), ...controls);
+  const button = (label, onclick, style = '') => h('button', { type: 'button', class: ('btn ' + style).trim(), onclick }, label);
+  const field = (name, props = {}) => h('input', { type: 'text', autocomplete: 'off', spellcheck: false, placeholder: name, 'aria-label': name, ...props });
+  const nameOf = (t) => t.origin.replace(/^https:\/\//, '');
+  const select = (name, values) => h('select', { 'aria-label': name }, values.map(([value, label]) => h('option', { value: String(value) }, label)));
+  const act = (s, op, args = {}, style = '') => button(s, () => perform({ op, ...args }), style);
+  let state = await ask('view'), closed = false, turn = 0, sending = false, section = 'Tabs', drawn = '', shown = '';
+
+  const top = tag('top'), browsers = tag('browsers'), stage = tag('stage'), status = h('div', { class: 'bl-feedback', role: 'status', 'aria-live': 'polite' });
+  const nav = h('div', { class: 'seg', role: 'group', 'aria-label': 'Browser link sections' }), end = button('Stop', () => perform({ op: 'stop' }), 'bl-stop');
+  const bar = tag('bar', nav, end);
+  const query = field('Find a tab by its contents', { type: 'search', maxlength: 120 });
+  const search = h('form', { class: 'bl-line', onsubmit: (e) => {
     e.preventDefault();
-    if (query.value.trim()) perform({ op:'find',query:query.value.trim() });
+    if (query.value.trim()) perform({ op: 'find', query: query.value.trim() });
     else query.focus();
-  } },query,h('button',{ type:'submit',class:'btn' },'Find tab'));
-  const hero = tag('hero',tag('heroText',tag('eyebrow','On this PC'),h('h1',{tabindex:'-1'},'Browser link'),
-    note('Work in a tab while you keep using another. Click the blue frame on a page to stop Bob.'),label),
-    tag('art',icon('M3 4h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM1 8h19','M4 6h.1m2.1 0h.1M5 12h6m-6 2.6h3','M14 11l9 5-4 .8-1.8 4z')));
+  } }, query, h('button', { type: 'submit', class: 'btn' }, 'Find tab'));
+  const sections = ['Tabs', 'Site access', 'Today'].map((name) => h('button', { type: 'button', onclick: () => {
+    if (name === 'Site access' && state.connected.length) perform({ op: 'grants' }, name);
+    else { section = name; draw(); }
+  } }, name));
+  nav.append(...sections);
   el.classList.add('browserlink-page');
-  el.append(hero, tag('bar',nav,end),status,stage);
-  const tabs = ['Tabs','Connect','Site access','Today'].map((name) => button(name,() => {
-    if (name === 'Site access' && state.connected.length) perform({op:'grants'},name);
-    else go(name);
-  }));
-  nav.append(...tabs);
-  function setup() {
-    const groups = tag('choices');
-    for (const [key,name] of Object.entries(browsers)) {
-      const online = state.connected.includes(key), ready = state.configured.includes(key);
-      const connect = act(ready ? 'Setup steps' : 'Set up ' + name,'setup',{browser:key},state.preferred === key ? 'main' : '');
-      connect.disabled = !state.supported;
-      const card = tag('choice',tag('glyph',icon('M3 4h18v16H3zM3 9h18','M6 6.5h.2m2.4 0h.2','M8 14h8m-4-2v4')),
-        title(name),note(online ? 'Connected' : ready ? 'Waiting for extension' : 'Not linked'),
-        tag('actions',connect,ready && act('Remove link','remove',{browser:key},'quiet')));
-      card.dataset.browser = key;
-      card.classList.toggle('online',online);
-      groups.append(card);
+  el.append(top, status, browsers, bar, stage);
+
+  // --- the top: how it stands, or the setting up ------------------------------------------------
+  /** One heading for every state, so that it is always said what this page is. */
+  const says = (what, text, small = 'Browser link') => [h('h1', { tabindex: '-1' }, h('span', { class: 'bl-eyebrow' }, small), ' ', h('span', {}, what)), text && note(text)];
+  function hero() {
+    const { state: how, title: what, text, button: b } = state.hero || { state: 'new', title: 'Let me work in your tabs', text: '', button: null };
+    const main = b && act(b.label, b.op, b.browser ? { browser: b.browser } : {}, 'main');
+    const guided = b && ['reload', 'resume'].includes(b.op) && act('Show me where', b.op, { browser: b.browser, how: 'guide' });
+    const box = h('section', { class: 'bl-hero' }, tag('words', ...says(what, text), b && tag('acts', main, guided)), link(how));
+    box.dataset.state = how;
+    return box;
+  }
+  function question({ id: flow }, q) {
+    return h('section', { class: 'bl-ask' }, ...says(q.title, 'This is all that happens:'),
+      h('ol', { class: 'bl-plan' }, ...q.lines.map((l) => h('li', { class: l.done ? 'done' : '' }, h('span', {}, l.text, l.done && h('small', {}, ' Done already.'))))),
+      tag('fine', note(q.note), q.where && note(q.where)),
+      ui.acts({ away: act('Not now', 'later', {}, 'quiet'), other: act('Guide me', 'guide', { id: flow }), main: act('Do it for me', 'do', { id: flow }, 'main') }));
+  }
+  const DOING = { setup: (n) => 'Connecting ' + n, reload: (n) => 'Updating my extension in ' + n, remove: (n) => 'Taking me out of ' + n };
+  function going(f) {
+    const at = f.steps.findIndex((s) => s.state === 'now'), now = f.steps[at], mine = f.mode === 'do', stopped = f.phase === 'stopped', gone = f.kind === 'remove';
+    const first = f.steps.find((s) => s.state !== 'done') || f.steps[0], step = now || first;
+    const list = h('ol', { class: 'bl-steps' }, ...f.steps.map((s, i) => h('li', { class: s.state, 'aria-current': s.state === 'now' ? 'step' : null },
+      h('span', { class: 'bl-mark', 'aria-hidden': 'true' }, s.state === 'done' ? icon(...ICONS.check) : String(i + 1)),
+      h('div', {}, title(s.label), s.state === 'done' && h('span', { class: 'bl-far' }, ', done'),
+        s.state === 'now' && !mine && note(s.hint),
+        s.state === 'now' && !mine && ['page', 'folder'].includes(s.id) && !f.picking && act('Copy again', 'copy', {}, 'quiet')))));
+    const what = stopped ? 'Paused' : mine ? 'I’m on it' : gone ? 'This one is yours' : now ? 'Your turn' : 'One moment';
+    const text = f.why || (mine ? 'Leave the mouse for a moment. If you take it, I’ll show you the rest.' : gone ? 'I’ve taken my link out of Windows. Only you can remove an extension.' : 'I watch the page, and tick each step off when it’s done.');
+    const acts = stopped ? { away: act('Close', 'later', {}, 'quiet'), other: !gone && act('Guide me', 'guide', { id: f.id }), main: act(gone ? 'Show me again' : 'Go on', gone ? 'guide' : 'do', { id: f.id }, 'main') } :
+      { away: button('Stop', () => perform({ op: 'stop' }), 'quiet bl-halt'), other: mine ? act('Show me instead', 'guide', { id: f.id }) : !gone && f.steps.some((s) => s.state !== 'done') && act('Do the rest for me', 'do', { id: f.id }) };
+    return h('section', { class: 'bl-flow' + (mine && !stopped ? ' mine' : '') }, ...says(what, text, DOING[f.kind](f.name)),
+      tag('flowBody', list, h('figure', { class: 'bl-picture' }, picture(f.browser, { step: step.id, picking: f.picking }))), ui.acts(acts));
+  }
+  function done(f) {
+    const gone = f.kind === 'remove';
+    const again = (op) => async () => { await perform({ op: 'later' }); perform({ op }, 'Tabs'); };
+    return h('section', { class: 'bl-hero bl-done', 'data-state': gone ? 'new' : 'connected' }, tag('words', ...says(gone ? 'Removed' : 'Connected to ' + f.name, String(f.result?.text || '').replace(/^(?:Connected|Removed)\. /, ''))), link(gone ? 'new' : 'connected'),
+      !gone && tag('try', heading('Try this first'), h('div', { class: 'says' },
+        ui.say(icon(...ICONS.window), 'Show my tabs', again('tabs'), 'Only the addresses'),
+        ui.say(icon(...ICONS.page), 'Sum up my tabs', again('summary'), 'Sites you allow'),
+        tag('hear', icon(...ICONS.mic), h('span', {}, '“Read this tab”', h('small', {}, 'With a page in front'))))),
+      ui.acts({ main: act('Done', 'later') }));
+  }
+  /** The big part is only built anew when it is another one. While steps are ticked off it stays, and only what is new moves. */
+  function drawTop() {
+    const f = state.flow, key = !f ? 'hero' + state.hero?.state + state.hero?.title : [f.id, f.phase === 'ask' || f.phase === 'done' ? f.phase : 'going'].join();
+    const was = top.firstElementChild, ticked = new Set([...top.querySelectorAll('.bl-steps li.done')].map((li) => li.querySelector('strong').textContent)), before = top.querySelector('.bl-picture')?.innerHTML;
+    const next = !f ? hero() : f.phase === 'ask' && state.question ? question(f, state.question) : f.phase === 'done' ? done(f) : f.phase === 'ask' ? hero() : going(f);
+    if (was && key === drawn && was.outerHTML === next.outerHTML) return;
+    const place = keep(top);
+    top.replaceChildren(next);
+    if (key !== drawn) { if (drawn) ui.arrive(next, { time: 300 }); }
+    else {
+      for (const li of next.querySelectorAll('.bl-steps li')) {
+        const name = li.querySelector('strong').textContent;
+        if (li.className === 'done' && !ticked.has(name)) ui.play(li.querySelector('.bl-mark'), [{ transform: 'scale(.6)' }, { transform: 'scale(1.12)', offset: .6 }, { transform: 'none' }], { time: 300 });
+        if (li.className === 'now' && !was.querySelector('li.now strong')?.textContent.startsWith(name)) ui.arrive(li.lastElementChild, { y: 4 });
+      }
+      const art = next.querySelector('.bl-picture');
+      if (art && art.innerHTML !== before) ui.arrive(art, { y: 0, x: 8 });
     }
-    return [heading('Connect a browser'),groups,
-      state.setup && tag('notice',title(browsers[state.setup.browser] + ' setup'),state.setup.page && h('code',{},state.setup.page),state.setup.path && h('code',{},state.setup.path)),
-      !state.supported && note('The Windows preview includes the local link. Setup is unavailable in this session.'),
-      tag('panel',title('You choose which sites Bob can use'),
-        note('Setup registers the local link and opens the extension manager. Approve the extension there. Firefox preview access lasts until restart.'),
-        note('Choose Only this time, Always here or Never for each site. Private windows and recognized banking, payment, health and password pages are excluded.'),
-        note('Remove the link here before uninstalling Bob. You can also remove the extension in the browser.'))];
+    // The keyboard goes along, to what is said and not to a button: a key held too long on "Connect" must not be the answer.
+    if (place && key !== drawn) next.querySelector('h1').focus({ preventScroll: true });
+    else place?.();
+    drawn = key;
+  }
+
+  // --- the browsers -------------------------------------------------------------------------------
+  const GLYPH = ['M3 4h18v16H3zM3 9h18', 'M6 6.5h.2m2.4 0h.2'];
+  function tiles() {
+    const all = state.tiles || [];
+    const list = tag('tiles', ...all.map((t) => {
+      // What the top says about this one already is not said a second time here.
+      const up = !state.flow && ['almost', 'attention'].includes(state.hero?.state) && (state.hero.button?.browser === t.id || state.hero.text === t.text);
+      const linked = state.configured.includes(t.id), more = up || ['off', 'missing', 'connected'].includes(t.state) ? '' : t.text;
+      const where = t.state !== 'missing' && t.profiles > 1 && t.profile ? 'Profile “' + t.profile + '”' : '';
+      const it = h('article', { class: 'bl-tile', 'aria-label': t.name }, tag('head', tag('glyph', icon(...GLYPH)), h('div', {}, title(t.name), h('p', { class: 'bl-stands' }, STANDS[t.state]))),
+        where && note(where), more && note(more),
+        tag('foot', t.todo && !up && act(t.state === 'off' ? 'Connect' : t.todo.label, t.todo.op, { browser: t.id }),
+          linked && tag('small', act('Check', 'check', { browser: t.id }, 'quiet'), act('Remove link', 'remove', { browser: t.id }, 'quiet'))));
+      for (const b of it.querySelectorAll('button')) b.setAttribute('aria-label', b.textContent.includes(t.name) ? b.textContent : b.textContent + ': ' + t.name);
+      it.dataset.browser = t.id;
+      it.dataset.state = t.state;
+      return it;
+    }));
+    const c = state.check;
+    return [heading('Your browsers'), list,
+      c && h('section', { class: 'bl-check', 'aria-label': 'Check-up' }, tag('line', heading(c.name + ', step by step'), act('Close', 'later', {}, 'quiet')),
+        h('ul', {}, ...c.rows.map((r) => h('li', { class: r.ok ? 'ok' : 'no' }, h('span', { class: 'bl-mark', 'aria-hidden': 'true' }, icon(...(r.ok ? ICONS.check : ['M12 6.5v7m0 4v.2']))), h('span', {}, r.text)))),
+        c.todo && tag('acts', act(c.todo.label, c.todo.op, { browser: c.browser }, 'main'))),
+      !state.connected.length && ui.notes('What you decide', [
+        [icon(...ICONS.guard), 'Which sites I may read', 'Allow a site once or always, or never. I ask at each new one.'],
+        [icon(...ICONS.close), 'What stays closed', 'Private windows, and banking, payment, health and password pages.'],
+        [icon(...ICONS.undo), 'When it ends', 'Remove link takes everything out again. Do that before you uninstall me.']])];
   }
   function access() {
     return [heading('Site access'),note('Always here lets Bob read this site on request. One-time access ends with the tab task or after five idle minutes. Reset a site to ask again.'),
-      ...state.grants.map((g) => row(nameOf(g),browsers[g.browser] + ' · ' + permissions[g.permission],
+      ...state.grants.map((g) => row(nameOf(g),NAMES[g.browser] + ' · ' + PERMISSION[g.permission],
         act('Reset to Ask','revoke',{ browser:g.browser,origin:g.origin }))),
       !state.grants.length && note(state.connected.length ? 'No saved decisions in connected browsers.' : 'Connect your browser to review site choices.'),
       row('Saved form values',state.remembered + ' saved on this PC. You review every fill.',state.remembered > 0 && act('Forget values','forget'))];
@@ -68,7 +144,7 @@ export async function mount(el, { call, on, ui }) {
   function today() {
     return [heading('What Bob read today'),note('Only the site, browser, time and counts are kept in this activity record.'),
       !state.sites.length && tag('notice','No pages read today.'),
-      ...state.sites.map((s) => row(nameOf(s),browsers[s.browser] + ' · ' + s.characters.toLocaleString() + ' characters · ' + s.controls + ' controls · ' + s.tables + ' tables',
+      ...state.sites.map((s) => row(nameOf(s),NAMES[s.browser] + ' · ' + s.characters.toLocaleString() + ' characters · ' + s.controls + ' controls · ' + s.tables + ' tables',
         tag('meta',s.reads + (s.reads === 1 ? ' read' : ' reads'),note(new Date(s.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))))),
       !!state.sites.length && act('Clear today’s activity','clear')];
   }
@@ -99,7 +175,7 @@ export async function mount(el, { call, on, ui }) {
     };
     filter.oninput = update;
     update();
-    return tag('panel',tag('eyebrow',browsers[s.browser] + ' · ' + nameOf(s)),heading(s.title || nameOf(s)),
+    return tag('panel',tag('eyebrow',NAMES[s.browser] + ' · ' + nameOf(s)),heading(s.title || nameOf(s)),
       tag('line',act('Read again','read',{tab:ref(s)}),act('Scroll up','scroll',{direction:'up'}),act('Scroll down','scroll',{direction:'down'})),
       ...s.tables.map((t,index) => {
         const limit = field('Page limit',{type:'number',min:1,max:30,value:'12'});
@@ -111,38 +187,59 @@ export async function mount(el, { call, on, ui }) {
   }
   const ref = ({ browser,origin,tabId }) => ({ browser,origin,tabId });
   function work() {
-    if (!state.connected.length) return [heading('Your tabs'),note('Choose a browser to begin.'),button('Connect a browser',()=>go('Connect'),'main')];
     const list = state.results || state.tabs;
-    return [tag('line',heading('Your tabs'),act('List tabs','tabs'),act('Summarize locally','summary',{},'main')),
+    return [tag('line',heading('Your tabs'),act('List tabs','tabs'),act('Summarize locally','summary')),
       search,note('Search and summaries include only sites set to Always here. Read any other eligible tab separately.'),
       tag('line',act('Combine with OpenAI','summary',{model:true},'quiet'),note('Sends allowed titles and excerpts after you confirm.')),
       state.table && table(state.table),state.sheet && sheet(state.sheet),
       state.headline && tag('notice',state.headline),
       state.results && !list.length && note('No matching tabs.'),
       !state.results && !list.length && !state.busy && tag('notice',title('Try saying'),note('“Find the tab with the invoice” or “Copy this table to Excel, all twelve pages.”')),
-      ...list.map((t) => row(t.title || nameOf(t),[browsers[t.browser],t.title && nameOf(t),t.active && 'Active',t.permission && permissions[t.permission],t.summary || t.excerpt].filter(Boolean).join(' · '),
+      ...list.map((t) => row(t.title || nameOf(t),[NAMES[t.browser],t.title && nameOf(t),t.active && 'Active',t.permission && PERMISSION[t.permission],t.summary || t.excerpt].filter(Boolean).join(' · '),
         act(t.permission === 'ask' ? 'Ask for access' : 'Read tab','read',{tab:ref(t)})))];
+  }
+  /** Where the keyboard was, by the words on the button. @returns puts it back there, or null when it was elsewhere */
+  function keep(box) {
+    const was = document.activeElement, name = box.contains(was) && was !== box && (was.getAttribute('aria-label') || was.textContent);
+    if (!name) return null;
+    return () => {
+      const again = [...box.querySelectorAll('button,input,select,summary')].find((b) => (b.getAttribute('aria-label') || b.textContent) === name);
+      (again || box.querySelector('.main, .btn') || sections[0]).focus({ preventScroll: true });
+    };
   }
   function draw() {
     if (closed) return;
-    const was = document.activeElement, back = was?.closest('.bl-stage') && was.textContent;
-    label.textContent = sessions();
-    label.classList.toggle('online',!!state.connected.length);
+    const f = state.flow, linked = !!state.connected.length;
+    const some = linked || state.sites.length || state.grants.length || state.remembered || state.sheet || state.table;
+    if (!linked && section === 'Tabs') section = 'Today';
     status.textContent = state.message || state.warning || (state.busy ? 'Checking the browser…' : '');
+    drawTop();
+    // While something is being set up, and until its result has been seen, there is nothing else to look at.
+    browsers.hidden = !!f || !state.supported;
+    bar.hidden = stage.hidden = !!f || !some;
     end.hidden = !(state.busy || state.sheet || state.tabs.length || state.results || state.table);
-    tabs.forEach((b) => b.setAttribute('aria-pressed',String(b.textContent === section)));
-    stage.replaceChildren(...({ Connect:setup, Tabs:work, 'Site access':access, Today:today })[section]().filter(Boolean));
-    stage.setAttribute('aria-busy',String(state.busy));
+    sections[0].hidden = !linked;
+    sections.forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === section)));
+    const back = [keep(browsers), keep(stage)];
+    browsers.replaceChildren(...tiles().filter(Boolean));
+    // Built anew only for something new: they may be in the middle of typing a value there.
+    const { tabs, results, sheet: open, table: rows, sites, grants, remembered, busy, connected, headline } = state;
+    const key = JSON.stringify([section, tabs, results, open, rows, sites, grants, remembered, busy, connected, headline]);
+    if (key !== shown) stage.replaceChildren(...({ Tabs: work, 'Site access': access, Today: today })[section]().filter(Boolean));
+    shown = key;
+    stage.setAttribute('aria-busy', String(state.busy));
     if (state.busy) stage.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-    if (back && !was.isConnected) ([...stage.querySelectorAll('button')].find((b) => b.textContent === back) || tabs.find((b) => b.textContent === section))?.focus({preventScroll:true});
+    back.forEach((fn) => fn?.());
   }
   async function perform(args, destination = section) {
     if (closed || (sending && args.op !== 'stop')) return;
     const mine = ++turn;
     sending = true;
-    status.textContent = args.op === 'stop' ? 'Stopping…' : 'Working…';
-    end.hidden = false;
-    stage.setAttribute('aria-busy','true');
+    // An answer about setting up shows at the top at once. Only work in a tab takes long enough for a word.
+    const slow = !['later', 'copy', 'do', 'guide', 'setup'].includes(args.op);
+    if (slow) status.textContent = args.op === 'stop' ? 'Stopping…' : 'Working…';
+    if (slow && !state.flow) end.hidden = false;
+    stage.setAttribute('aria-busy', 'true');
     try {
       const next = await ask('act',{ ...args,revision:state.revision });
       if (closed || mine !== turn) return;
@@ -152,26 +249,33 @@ export async function mount(el, { call, on, ui }) {
     } catch (e) { if (!closed && mine === turn) status.textContent = e.message; }
     finally { if (turn === mine) { sending = false; stage.removeAttribute('aria-busy'); } }
   }
+  // They come back from the browser: what they did there may have changed how it stands.
+  const watch = new AbortController();
+  addEventListener('focus', () => again(), { signal: watch.signal });
   function leave() {
     if (closed) return;
     closed = true;
+    watch.abort();
     turn++;
     el.replaceChildren();
     el.classList.remove('browserlink-page');
     call('leave',id).catch(() => {});
   }
-  on(async ({ expired,refresh } = {}) => {
-    if (expired) { leave(); el.append(note('Reopen Browser link for this account.')); return; }
-    if (closed || !refresh) return;
+  async function again() {
+    if (closed) return;
     const mine = turn;
     try {
       const next = await ask('view');
       if (closed || mine !== turn) return;
       if (sending) { if (next.message) status.textContent = next.message; return; }
-      if (next.results || next.sheet || next.tabs.length && !state.tabs.length) section = 'Tabs';
+      if (next.results || next.sheet || (next.tabs.length && !state.tabs.length) || (next.connected.length && !state.connected.length)) section = 'Tabs';
       state = next;
       draw();
     } catch (e) { if (!closed) status.textContent = e.message; }
+  }
+  on(({ expired, refresh } = {}) => {
+    if (expired) { leave(); el.append(note('Reopen Browser link for this account.')); return; }
+    if (refresh) return again();
   });
   draw();
   return leave;

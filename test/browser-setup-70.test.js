@@ -117,9 +117,11 @@ test('"Guide me": he presses nothing, the list ticks itself off, and the light a
   pc.picker = true;
   await until(() => pc.marks.at(-1).keys);
   assert.match(flow.view().steps[3].hint, /Press Ctrl\+V/);
+  assert.equal(flow.view().picking, 'paste');
   pc.field = FOLDER.chrome;
   await until(() => /Select Folder/.test(pc.marks.at(-1).text || '') && !pc.marks.at(-1).keys);
   assert.match(flow.view().steps[3].hint, /That’s the one/);
+  assert.equal(flow.view().picking, 'choose');
   Object.assign(pc, { picker: null, loaded: '7.0.0' });
   await at('connect');
   await until(() => pc.marks.at(-1).x === 800);

@@ -4,11 +4,15 @@
   container-type:inline-size; color:var(--cream); font-size:var(--t-3); line-height:1.45; overflow-wrap:anywhere;
   --bl-line:color-mix(in srgb,var(--area) 18%,var(--line));
   --bl-tint:color-mix(in srgb,var(--area) 8%,transparent);
+  --m:calc(28px * var(--text)); /* the round numbers, as large as the words beside them */
 }
-.browserlink-page :is(h1,h2,p) { margin:0 }
-.browserlink-page h1 { font-size:var(--t-6); font-weight:680; line-height:1.1; letter-spacing:-.04em; margin-block:.2em .35em }
-.browserlink-page h2 { font-size:var(--t-4); font-weight:630; letter-spacing:-.02em }
-.browserlink-page p,.bl-feedback,.bl-meta { color:var(--dust); font-size:var(--t-2); line-height:1.52 }
+.browserlink-page [hidden] { display:none !important }
+.browserlink-page :is(h1,h2,p,ol,ul,figure) { margin:0; padding:0 }
+.browserlink-page :is(ol,ul) { list-style:none }
+.browserlink-page h1 { font-size:var(--t-6); font-weight:var(--w-3); line-height:1.12; letter-spacing:-.035em; text-wrap:balance }
+.browserlink-page h1 > span { display:block }
+.browserlink-page h2 { font-size:var(--t-4); font-weight:var(--w-2); letter-spacing:-.018em; line-height:var(--lh-1) }
+.browserlink-page p,.bl-feedback,.bl-meta { color:var(--dust); font-size:var(--t-2); line-height:1.5; text-wrap:pretty }
 .browserlink-page :is(button,summary,select) { cursor:pointer }
 .browserlink-page button:disabled { cursor:default }
 .browserlink-page :is(button,select,input,summary):focus-visible { outline:2px solid var(--area); outline-offset:3px }
@@ -16,42 +20,133 @@
 .browserlink-page input::placeholder { color:var(--dust) }
 .browserlink-page input[type=number] { width:5em }
 .browserlink-page input[type=search],.bl-field input { flex:1 1 13em }
-.bl-hero,.bl-row,.bl-bar,.bl-line,.bl-actions,.bl-nav,.bl-link { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
-.bl-hero {
-  position:relative; overflow:hidden; justify-content:space-between; padding:clamp(18px,4cqw,34px); border:1px solid var(--bl-line); border-radius:20px;
-  background:radial-gradient(ellipse at 93% 18%,#448dee30,transparent 52%),linear-gradient(120deg,var(--bl-tint),#349d9420);
-}
-.bl-heroText { flex:1; max-width:35em }
-.bl-eyebrow { font-size:var(--t-1); font-weight:680; color:var(--area); text-transform:uppercase; letter-spacing:.095em }
-.bl-art { position:relative; width:23%; min-width:95px; max-width:170px; color:var(--area); transform:rotate(-7deg); isolation:isolate }
-.bl-art::before,.bl-art::after { content:""; position:absolute; inset:11% 21% 27% 3%; border-radius:10%; border:1px solid var(--area); opacity:.26; transform:rotate(16deg) translate(9%,4%); z-index:-1 }
-.bl-art::after { opacity:.16; transform:rotate(31deg) translate(17%,10%) }
-.bl-art svg,.bl-glyph svg { width:100%; display:block; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.6 }
-.bl-art svg { stroke-width:.65; filter:drop-shadow(0 5px 10px #11223328) }
-.bl-art svg path:first-child { fill:var(--sheet) }
-.bl-art svg path:last-child { fill:var(--area) }
-.bl-link { margin-top:14px; font-size:var(--t-1); font-weight:600; gap:7px }
-.bl-link::before,.bl-choice.online p::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--dust) }
-.bl-link.online::before,.bl-choice.online p::before { background:#20c391; box-shadow:0 0 0 3px #20c39126 }
-.bl-choice.online p::before { margin-right:7px }
-.bl-bar { justify-content:space-between; margin-block:16px; padding-bottom:14px; border-bottom:1px solid var(--line) }
-.bl-nav { gap:4px }
-.bl-nav button { background:transparent; border-color:transparent; color:var(--dust) }
-.bl-nav button[aria-pressed=true] { background:var(--bl-tint); border-color:var(--bl-line); color:var(--area) }
+.browserlink-page h1 .bl-eyebrow,.bl-eyebrow { font-size:var(--t-2); font-weight:var(--w-2); line-height:1.4; letter-spacing:0; color:var(--area); margin-bottom:6px }
+.bl-far { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.bl-row,.bl-bar,.bl-line,.bl-acts,.bl-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+
+/* The top: one thing, large, on the plain sheet with the light of the page behind it */
+.bl-hero,.bl-ask,.bl-flow { position:relative; padding:clamp(20px,4.4cqw,36px); border-radius:var(--r-4,20px); background:radial-gradient(120% 130% at 100% 0,color-mix(in srgb,var(--area) 17%,transparent),transparent 58%),var(--tile); box-shadow:var(--tile-light) }
+.bl-hero { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,250px); align-items:center; gap:8px clamp(16px,4cqw,40px) }
+.bl-hero[data-state=attention] { background:radial-gradient(120% 130% at 100% 0,color-mix(in srgb,var(--bob) 18%,transparent),transparent 58%),var(--tile) }
+.browserlink-page :is(.bl-hero,.bl-ask,.bl-flow) > p,.bl-words > p { font-size:var(--t-3); max-width:52ch; margin-top:10px }
+.bl-words .bl-acts { margin-top:22px }
+.bl-acts > .main,.bl-ask > .acts .btn,.bl-flow > .acts .btn,.bl-done > .acts .btn { min-height:max(40px,var(--hit)); padding-inline:18px; font-size:var(--t-3) }
+.bl-ask > .acts,.bl-flow > .acts { margin-top:26px }
+.bl-done > .acts { margin-top:16px }
+.browserlink-page .acts > .btn.away { margin-left:-18px }
+
+/* He, the browser, and what is between them */
+.bl-link-art,.bl-page-art { display:block; width:100%; height:auto; overflow:visible }
+.browserlink-page svg .pane { fill:var(--sheet); stroke:var(--line-2); stroke-width:1 }
+.browserlink-page svg .edge { fill:none; stroke:var(--line-2); stroke-width:1 }
+.browserlink-page svg .faint { fill:var(--fill-3) }
+.browserlink-page svg .soft { fill:var(--line-2) }
+.browserlink-page svg .dot { fill:var(--bob) }
+.bl-link-art .halo { fill:color-mix(in srgb,var(--bob) 17%,transparent) }
+.bl-link-art .wire { fill:none; stroke:var(--line-2); stroke-width:3; stroke-linecap:round; stroke-dasharray:1 8 }
+.bl-link-art .badge { visibility:hidden }
+.bl-link-art .badge circle { fill:var(--area) }
+.bl-link-art .badge path { fill:none; stroke:var(--sheet); stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round }
+.bl-link-art[data-state=almost] .wire { stroke:var(--area) }
+.bl-link-art[data-state=connected] .wire { stroke:var(--area); stroke-dasharray:none }
+.bl-link-art:is([data-state=connected],[data-state=attention]) .badge { visibility:visible }
+.bl-link-art[data-state=attention] .badge circle { fill:var(--bob) }
+.bl-link-art[data-state=attention] .badge path { stroke:#1b1305 }
+:root:not([data-motion='less']) .bl-link-art[data-state=almost] .wire { animation:bl-run 1.1s linear infinite }
+@keyframes bl-run { to { stroke-dashoffset:-9 } }
+
+/* The one question */
+.bl-plan { display:grid; gap:12px; margin-top:20px !important; counter-reset:plan; max-width:74ch; text-wrap:pretty }
+.bl-plan li { display:grid; grid-template-columns:var(--m) minmax(0,1fr); gap:14px; align-items:start; counter-increment:plan; line-height:var(--m) }
+.bl-plan li > span { line-height:1.45; padding-top:calc((var(--m) - 1.45em) / 2) }
+.bl-plan li::before,.bl-mark { content:counter(plan); display:grid; place-items:center; width:var(--m); height:var(--m); border-radius:50%; background:color-mix(in srgb,var(--area) 14%,transparent); color:var(--area); font-size:var(--t-2); font-weight:var(--w-2); line-height:1 }
+.bl-plan li.done { color:var(--dust) }
+.bl-plan small { color:var(--mint); font-size:var(--t-2) }
+.bl-fine { display:grid; gap:6px; margin-top:22px; padding-top:18px; border-top:1px solid var(--line); max-width:70ch }
+
+/* The list that ticks itself off, and the drawing of where to press */
+.bl-flowBody { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,340px); gap:clamp(18px,4cqw,38px); align-items:start; margin-top:26px }
+.bl-steps { display:grid; gap:4px }
+.bl-steps li { position:relative; display:grid; grid-template-columns:var(--m) minmax(0,1fr); gap:14px; padding-bottom:16px; color:var(--dust) }
+.bl-steps li:not(:last-child)::before { content:""; position:absolute; left:calc(var(--m) / 2 - 1px); top:calc(var(--m) + 4px); bottom:0; width:2px; border-radius:1px; background:var(--line) }
+.bl-steps li.done:not(:last-child)::before { background:color-mix(in srgb,var(--mint) 42%,transparent) }
+.bl-steps strong { display:block; font-weight:var(--w-2); line-height:1.3; padding-top:calc((var(--m) - 1.3em) / 2) }
+.bl-steps p { margin-top:2px }
+.bl-steps .btn { margin:4px 0 -6px -14px }
+.bl-steps li:not(.now) .bl-mark { background:var(--fill-2); color:var(--dust) }
+.bl-steps li.now { color:var(--cream) }
+.bl-steps li.now .bl-mark { background:var(--area); color:var(--sheet) }
+:root:not([data-motion='less']) .bl-flow.mine li.now .bl-mark::after { content:""; position:absolute; left:-4px; top:-4px; width:calc(var(--m) + 8px); height:calc(var(--m) + 8px); box-sizing:border-box; border-radius:50%; border:2px solid var(--area); border-right-color:transparent; animation:round .9s linear infinite }
+.bl-steps li.done .bl-mark,.bl-check .ok .bl-mark { background:color-mix(in srgb,var(--mint) 17%,transparent); color:var(--mint) }
+.bl-mark svg { width:calc(var(--m) * .57); height:calc(var(--m) * .57); fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round }
+.bl-page-art text { font:10.5px/1 var(--round); font-family:inherit; fill:var(--dust) }
+.bl-page-art text.small { font-size:9.5px }
+.bl-page-art text:is(.strong,.on) { fill:var(--cream); font-weight:650 }
+.bl-page-art text.path { fill:var(--cream) }
+.bl-page-art .field { fill:var(--fill); stroke:var(--line-2) }
+.bl-page-art .stroke { fill:none; stroke:var(--dust); stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
+.bl-page-art .folder { fill:color-mix(in srgb,var(--bob) 62%,transparent) }
+.bl-page-art .caret { stroke:var(--cream); stroke-width:1.3 }
+.bl-page-art .button rect { fill:var(--fill); stroke:var(--line-2) }
+.bl-page-art .button.meant rect { fill:color-mix(in srgb,var(--area) 20%,var(--sheet)); stroke:var(--area) }
+.bl-page-art .button.meant text { fill:var(--cream); font-weight:650 }
+.bl-page-art .switch rect { fill:var(--line-2) }
+.bl-page-art .switch.on rect { fill:var(--area) }
+.bl-page-art .switch circle { fill:var(--sheet) }
+.bl-page-art :is(.later,.others) { opacity:.42 }
+.bl-page-art .here { fill:none; stroke:var(--area); stroke-width:2.2 }
+.bl-page-art .hand { fill:var(--cream); stroke:var(--sheet); stroke-width:1.5; stroke-linejoin:round; paint-order:stroke }
+.bl-page-art .spot { transform-box:fill-box; transform-origin:center }
+:root:not([data-motion='less']) .bl-page-art .here { animation:bl-here 1.9s ease-in-out infinite }
+@keyframes bl-here { 50% { stroke-opacity:.35 } }
+
+/* After it: the short test, and what to try */
+.bl-done > :is(.bl-try,.acts) { grid-column:1 / -1 }
+.bl-try { margin-top:18px }
+.bl-try .says { grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr)) }
+.bl-try h2 { margin-bottom:12px !important }
+.bl-hear { display:grid; grid-template-columns:34px 1fr; align-items:center; gap:12px; padding:12px 13px; font-size:var(--t-3); font-weight:var(--w-2); line-height:19px }
+.bl-hear small { display:block; margin-top:2px; font-size:var(--t-1); font-weight:var(--w); color:var(--dust) }
+.bl-hear svg { width:34px; height:34px; padding:8px; fill:none; stroke:var(--dust); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+
+/* The browsers */
+.bl-browsers { margin-top:var(--gap-6) }
+.bl-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13.5em),1fr)); gap:12px; margin-top:12px }
+.bl-tile { display:flex; flex-direction:column; gap:12px; padding:18px; border-radius:var(--r-3); background:var(--tile); box-shadow:var(--tile-light) }
+.bl-foot { display:grid; justify-items:start; gap:6px; margin-top:auto }
+.bl-foot:empty { display:none }
+.bl-small { display:flex; flex-wrap:wrap; margin-left:-14px }
+.bl-line > .quiet:first-child { margin-left:-14px }
+.bl-tile .bl-head { flex-wrap:nowrap; gap:12px }
+.bl-tile strong { font-weight:var(--w-2) }
+.bl-glyph { flex:none; color:var(--area); width:38px; padding:8px; border-radius:var(--r-2); background:var(--bl-tint) }
+.bl-glyph svg { width:100%; display:block; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.7 }
+.bl-tile[data-browser=edge] .bl-glyph { color:light-dark(#1657a0,#9abffd); background:#5f9cff20 }
+.bl-tile[data-browser=firefox] .bl-glyph { color:light-dark(#9a4112,#fbb983); background:#f58d5326 }
+.bl-stands::before { content:""; display:inline-block; width:7px; height:7px; margin-right:7px; vertical-align:.08em; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--dust) }
+.bl-tile[data-state=connected] .bl-stands::before { background:var(--mint); box-shadow:none }
+.bl-tile[data-state=attention] .bl-stands::before { background:var(--bob); box-shadow:none }
+.bl-tile[data-state=waiting] .bl-stands::before { box-shadow:inset 0 0 0 1.5px var(--area) }
+.bl-tile[data-state=missing] { background:none; box-shadow:inset 0 0 0 1px var(--line) }
+.bl-tile[data-state=missing] .bl-glyph { color:var(--dust); background:var(--fill) }
+.bl-check { margin-top:12px; padding:18px 20px; border-radius:var(--r-3); background:var(--bl-tint) }
+.bl-check li { display:grid; grid-template-columns:var(--m) minmax(0,1fr); gap:12px; align-items:center; padding:5px 0 }
+.bl-check .no .bl-mark { background:color-mix(in srgb,var(--bob) 24%,transparent); color:var(--cream) }
+.bl-check > .bl-acts { margin-top:12px }
+.bl-browsers .notes { margin:var(--gap-6) 0 0 }
+.bl-browsers .notes h2 { margin-bottom:12px }
+
+/* Below: the tabs, the sites, the day */
+.bl-bar { justify-content:space-between; margin-block:var(--gap-6) 18px }
+.bl-bar .seg button[aria-pressed=true] { background:var(--chosen); color:var(--cream); box-shadow:inset 0 1px 0 var(--chosen-light),0 1px 2px rgba(0,0,0,.22) }
 .bl-stage,.bl-panel,.bl-body,.bl-box,.bl-field { display:grid; gap:12px; min-width:0; grid-template-columns:minmax(0,1fr) }
 .bl-body { flex:1 1 13em; gap:3px }
 .bl-stage > .btn { justify-self:start }
 .bl-line h2 { margin-right:auto }
-.bl-feedback:not(:empty),.bl-notice,.bl-box { background:var(--bl-tint); border-radius:12px; padding:13px 16px; color:var(--cream) }
-.bl-feedback:not(:empty) { margin-bottom:16px }
-.bl-notice code,.bl-text { display:block; margin-top:8px; white-space:pre-wrap; font-size:var(--t-2) }
-.bl-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
-.bl-choice,.bl-panel { padding:18px; border:1px solid var(--bl-line); border-radius:16px; background:color-mix(in srgb,var(--cream) 3%,transparent) }
-.bl-choice { display:flex; align-items:flex-start; flex-direction:column; gap:6px }
-.bl-choice .bl-actions { margin-top:auto; padding-top:12px; gap:4px }
-.bl-glyph { color:var(--area); width:37px; padding:7px; border-radius:11px; background:var(--bl-tint); margin-bottom:4px }
-.bl-choice[data-browser=edge] .bl-glyph { color:light-dark(#1657a0,#9abffd); background:#5f9cff20 }
-.bl-choice[data-browser=firefox] .bl-glyph { color:light-dark(#9a4112,#fbb983); background:#f58d5326 }
+.bl-feedback:not(:empty),.bl-notice,.bl-box { background:var(--bl-tint); border-radius:var(--r-2); padding:13px 16px; color:var(--cream) }
+.bl-feedback:not(:empty) { margin-top:14px }
+.bl-text { display:block; margin-top:8px; white-space:pre-wrap; font-size:var(--t-2) }
+.bl-panel { padding:18px; border-radius:var(--r-3); background:var(--tile); box-shadow:var(--tile-light) }
 .bl-field,.bl-row { border-bottom:1px solid var(--line); padding:12px 3px }
 .bl-row { justify-content:space-between }
 .bl-meta { font-variant-numeric:tabular-nums; text-align:right }
@@ -60,13 +155,15 @@
 .bl-grid :is(th,td) { text-align:start; padding:8px 10px; min-width:8em; border-bottom:1px solid var(--line) }
 .bl-grid th { background:var(--bl-tint) }
 .bl-panel summary { padding:9px 3px; color:var(--area); font-weight:600 }
-.bl-stage[aria-busy=true] { opacity:.8 }
-@container(max-width:590px) {
-  .bl-choices { grid-template-columns:minmax(0,1fr) }
-  .bl-choice { padding:14px }
-  .bl-art { display:none }
-  .bl-nav button { padding:8px 10px }
+/* Counted in letters, so that large text gets the narrow page as well */
+@container(max-width:42.6em) {
+  .bl-hero { grid-template-columns:minmax(0,1fr) }
+  .bl-hero > .bl-link-art { grid-row:1; width:min(170px,60%) }
+  .bl-flowBody { grid-template-columns:minmax(0,1fr) }
+  .bl-picture { grid-row:1; max-width:380px }
   .bl-panel { padding:13px }
-  .bl-choice .bl-actions { padding-top:4px }
 }
-@media(forced-colors:active) { .bl-nav button[aria-pressed=true] { border:2px solid Highlight } }
+@media(forced-colors:active) {
+  .bl-bar .seg button[aria-pressed=true] { border:2px solid Highlight }
+  .browserlink-page svg :is(.here,.wire,.edge,.pane) { stroke:CanvasText }
+}

@@ -24,7 +24,8 @@ const KINDS = {
 /** What stands in the list for each step: its name, and what the person does when it is theirs. */
 function words(step, browser, seen) {
   const name = choices[browser], firefox = browser === 'firefox', edge = browser === 'edge';
-  const pasted = seen?.picker && seen.pathIn;
+  const pasted = seen?.picker && seen.pathIn, mine = firefox ? 'next to “Bob for Browser”' : 'on the card “Bob for Browser”';
+  const round = firefox ? 'press Reload ' + mine : 'press Reload, the round arrow, ' + mine;
   return {
     link: ['Register my link', 'For your Windows account only.'],
     page: [firefox ? 'Open Firefox’s add-on page' : 'Open ' + name + '’s extensions page', 'Click the address bar in ' + name + ', press Ctrl+V, then Enter. I’ve copied the address for you.'],
@@ -32,9 +33,9 @@ function words(step, browser, seen) {
     folder: [firefox ? 'Load my extension' : 'Load my folder', pasted ? 'That’s the one. Press ' + (firefox ? 'Open.' : 'Select Folder.') :
       seen?.picker ? 'Press Ctrl+V. I’ve copied the folder for you.' :
         (firefox ? 'Press “Load Temporary Add-on…”, then Ctrl+V and Open.' : 'Press “Load unpacked”, then Ctrl+V and Select Folder.') + ' I’ve copied the place for you.'],
-    reload: ['Reload my extension', 'Press the round arrow on the card “Bob for Browser”.'],
-    connect: ['Connect', 'This happens by itself. If it takes long, press the round arrow on the card “Bob for Browser”.'],
-    gone: ['Remove my extension', 'Press Remove on the card “Bob for Browser”, and confirm it.'],
+    reload: ['Reload my extension', round[0].toUpperCase() + round.slice(1) + '.'],
+    connect: ['Connect', 'This happens by itself. If it takes long, ' + round + '.'],
+    gone: ['Remove my extension', 'Press Remove ' + mine + (firefox ? '.' : ', and confirm it.')],
   }[step];
 }
 const UNSURE = {
@@ -50,13 +51,18 @@ const UNSURE = {
  */
 module.exports = ({ host, driver, input, light, copy, test, say, changed, busy = () => {}, occupied = () => false, pause = sleep, now = Date.now }) => {
   let state = null, run = null;
+  /** What the person has to paste at a step: the address first, then the folder. */
+  const paste = (s) => (s?.step === 'page' ? host.place(s.browser)?.page : s?.step === 'folder' ? s.path : '') || '';
+  const put = async (text) => { if (text) await copy?.(text); };
 
   const connected = (b) => host.status().connected.includes(b);
   function view() {
     if (!state) return null;
     if (state.phase === 'ask' && now() - state.at > ASK_MS) return null;
     const { id, phase, kind, browser, mode, why, result, seen, done, step, path } = state;
-    return { id, phase, kind, browser, name: choices[browser], mode, why, result, path,
+    // How far they are in the window for choosing a folder, for the drawing on the page.
+    const picking = step === 'folder' && seen?.picker ? (seen.pathIn ? 'choose' : 'paste') : '';
+    return { id, phase, kind, browser, name: choices[browser], mode, why, result, path, picking,
       steps: KINDS[kind](browser === 'firefox').map((s) => {
         const [label, hint] = words(s, browser, seen);
         return { id: s, label, hint, state: done.has(s) ? 'done' : phase === 'going' && s === step ? 'now' : 'todo' };
@@ -250,9 +256,8 @@ module.exports = ({ host, driver, input, light, copy, test, say, changed, busy =
           last = step;
         }
         const { seen, browser } = s;
-        // The clipboard follows the step: the address first, then the folder.
-        const text = step === 'page' ? host.place(browser)?.page : step === 'folder' ? s.path : '';
-        if (text && text !== copied && copy) (copied = text), Promise.resolve(copy(text)).catch(() => {});
+        const text = paste(s);
+        if (text && text !== copied) (copied = text), put(text).catch(() => {});
         const it = !seen ? null : step === 'developer' ? seen.developer : step === 'folder' ? (seen.picker ? (seen.pathIn ? seen.picker.button : seen.picker.field) : seen.card?.on?.on === false ? seen.card.on : seen.load) :
           step === 'reload' || step === 'connect' ? seen.card?.reload : step === 'gone' ? seen.card?.remove : null;
         // An address to type has no place on the screen, but the words for it have to be seen in the browser as well.
@@ -262,8 +267,8 @@ module.exports = ({ host, driver, input, light, copy, test, say, changed, busy =
         shown = key;
         if (!visible) return light.pause();
         const list = KINDS[s.kind](browser === 'firefox');
-        const [label, hint] = words(step, browser, seen), paste = typing || (seen.picker && !seen.pathIn);
-        light.spot(typing ? null : it, step === 'developer' ? label + '.' : hint, { n: list.indexOf(step) + 1, total: list.length, act: paste ? 'press' : 'click', ...(paste && { keys: ['ctrl', 'v'] }) });
+        const [label, hint] = words(step, browser, seen), pasting = typing || (seen.picker && !seen.pathIn);
+        light.spot(typing ? null : it, step === 'developer' ? label + '.' : hint, { n: list.indexOf(step) + 1, total: list.length, act: pasting ? 'press' : 'click', ...(pasting && { keys: ['ctrl', 'v'] }) });
       },
     };
   }
@@ -294,7 +299,7 @@ module.exports = ({ host, driver, input, light, copy, test, say, changed, busy =
     changed();
   }
 
-  return { view, ask, begin, start, stop, asking: () => view()?.phase === 'ask', going: () => state?.phase === 'going' };
+  return { view, ask, begin, start, stop, copy: () => put(paste(state)), asking: () => view()?.phase === 'ask', going: () => state?.phase === 'going' };
 };
 module.exports.words = words;
 module.exports.KINDS = KINDS;

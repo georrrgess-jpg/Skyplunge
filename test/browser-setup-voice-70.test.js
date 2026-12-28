@@ -91,6 +91,9 @@ test('the buttons on the page do the same, and "stop" ends it at once', async (t
   v = await b.act({ op: 'guide', id: v.flow.id });
   assert.equal(v.flow.mode, 'guide');
   await b.until(() => b.pc.copied === 'chrome://extensions/');
+  b.pc.copied = 'something of their own';
+  await b.act({ op: 'copy' });
+  assert.equal(b.pc.copied, 'chrome://extensions/');
   assert.equal(await b.say('do it for me'), true);
   await b.until(() => b.pc.log.includes('press devMode'));
   b.talk.emit('stopped');
