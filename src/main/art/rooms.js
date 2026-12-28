@@ -3,7 +3,7 @@
 // things, 100 units high with its feet at 0,0; `interior` sets it up as somebody would who has an eye for it: one large
 // piece against the wall, light from one side, a plant, something on the wall, a rug that holds it together.
 const C = require('./colour');
-const { smooth, straight, rect, oval, f } = require('./pic');
+const { straight, rect, oval, f } = require('./pic');
 
 const dark = (s) => !!s.pic.light.lamps, plain = (s) => s.pic.m.line || s.pic.m.flat;
 
@@ -39,7 +39,7 @@ const HOME = {
     s.box('#c79a68', -36, -99, 72, 92, 1.4); s.path('#fbf5e9', view, { flat: true, fine: true });
     s.within(view, () => { s.oval(c, 6, -64, 14, 14, { flat: true, bare: s.pic.medium !== 'colouring' }); s.path(C.mix(c, '#3b4a5c', 0.55), 'M-30 -40Q-14 -58 4 -42T30 -46V-12H-30Z', { flat: true, bare: s.pic.medium !== 'colouring' }); s.path(C.mix(c, '#24303f', 0.8), 'M-30 -26Q-6 -38 12 -26T30 -28V-12H-30Z', { flat: true, bare: s.pic.medium !== 'colouring' }); });
   },
-  mirrorglass(s, c = '#c79a68') { s.oval(c, 0, -50, 46, 50); s.oval('#dcebf0', 0, -50, 41, 45, { fine: true }); if (!plain(s)) { s.path('#ffffff', 'M-22 -80L-6 -88L-26 -26L-36 -40Z', { flat: true, bare: true, op: 0.55 }); s.path('#ffffff', 'M4 -92L10 -93L-10 -10L-16 -14Z', { flat: true, bare: true, op: 0.45 }); } },
+  mirrorglass(s, c = '#c79a68') { s.curve('#8a6a4c', 1.6, 'M-12 -97L0 -108L12 -97'); s.oval('#8a6a4c', 0, -108, 2.4); s.oval(c, 0, -50, 46, 50); s.oval('#dcebf0', 0, -50, 41, 45, { fine: true }); if (!plain(s)) { s.path('#ffffff', 'M-22 -80L-6 -88L-26 -26L-36 -40Z', { flat: true, bare: true, op: 0.55 }); s.path('#ffffff', 'M4 -92L10 -93L-10 -10L-16 -14Z', { flat: true, bare: true, op: 0.45 }); } },
   floorlamp(s, c = '#f4e3c4') {
     s.ground(0, 0, 16, 3); s.glow(0, -80, 62, '#ffdf9a', dark(s) ? 0.95 : 0.4);
     s.curve('#5a4a42', 1.8, 'M0 -2V-72'); s.oval('#5a4a42', 0, -1.6, 12, 2.6); s.path(c, 'M-13 -99H13L21 -70H-21Z', { raw: dark(s) && !plain(s) }); if (!plain(s)) s.path('#fff8e2', 'M-20 -73H20L21 -70H-21Z', { raw: true, bare: true, op: 0.8 });

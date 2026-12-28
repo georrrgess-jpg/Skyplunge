@@ -231,7 +231,7 @@ function layOut(found, { front, ratio, floating, fixed, bare, aloft, shore, rnd,
   // Alone on a sheet it needs air all round: tails and the white rim of a sticker as well.
   lead = bare ? Math.min(lead, 82, (80 * ratio) / broad(main, 0.95)) : Math.min(lead, 86);
   // A crown may go out at the top; a roof, a lamp or a back belongs in the picture.
-  const most = (f) => Math.min((bare ? 82 : TREEISH.has(f.name) ? 104 : 76) / tall(f), (78 * ratio) / broad(f, 0.85));
+  const most = (f) => Math.min((bare ? 82 : TREEISH.has(f.name) ? 104 : 76) / tall(f), (78 * ratio) / (f.name === 'train' ? 2 : broad(f, 0.85))); // a long train may go out at the side
   const large = rest.filter((f) => towers(f) || f.over || (f.back && life(f) > life(main))), times = (f) => Math.max(against(f, main), f.over ? 1.5 : 0) * (f.back ? 0.8 : 1);
   // It makes room for what towers over it, but never so much that one has to look for it: rather, that one goes past the edge.
   const least = Math.min(lead, (bare ? 14 : 25) / tall(main));
@@ -328,7 +328,7 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
 
   found = doings(found, words, take);
   // Who stands in what, or on it. What we cannot show that way is missed, never put beside it.
-  let seat = null, pad = false;
+  let seat = null, pad = false, topic = ''; // topic: what stands on the table is what it is about, though the table is drawn first
   for (const f of [...found]) {
     const before = words.slice(Math.max(0, f.at - 4), f.at), prep = before.findLastIndex((w) => ['in', 'on', 'inside', 'into', 'onto', 'atop', 'under', 'underneath', 'below'].includes(w));
     // "In front of a house": the house is further off.
@@ -341,7 +341,7 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
     if (f.name === 'bowl' && who.name === 'bowl') { found = found.filter((o) => o !== f); continue; }
     const on = TREEISH.has(f.name) || f.name === 'branch' ? 'branch' : ['house', 'cabin'].includes(f.name) && word === 'on' ? 'roof' : f.name;
     const lands = FLOWERY.has(on) && (who.name === 'butterfly' || who.name === 'bee');
-    if (on === 'table' && word === 'on' && small(who)) { found = [f, ...found.filter((o) => o !== f)]; continue; }
+    if (on === 'table' && word === 'on' && small(who)) { topic ||= who.name; found = [f, ...found.filter((o) => o !== f)]; continue; }
     if ((SEATS[on] && (word !== 'in' || on === 'branch') && SITTERS.has(who.name) && who.n < 4 && !(on === 'mushroom' && metres(who) > 0.41)) || lands) seat = { on, who, f, lands };
     else missed.push(`${word} ${f.as}`);
   }
@@ -517,14 +517,14 @@ function compose(wish, { seed = wish, alone: only = false, say = '', ratio = 1.5
   if (where === 'sea' && SWIMMERS.has(kind)) s.push(`waterline ${kind === 'dolphin' ? 80 : 74} 50 70`);
   if (!bare) s.push(...over);
   if (say) s.push(`text 50 ${where === 'still' || bare ? 11 : 12} 9 "${say.replace(/["|\n]/g, '')}"${/still/.test(where) ? ' #3b2a3f' : ''}`);
-  if (bare) return { script: uncut(s.flatMap((x) => x.split(' | ')), ratio, say ? 18 : 4).join(' | '), sure: !missed.length, missed, subject: kind };
+  if (bare) return { script: uncut(s.flatMap((x) => x.split(' | ')), ratio, say ? 18 : 4).join(' | '), sure: !missed.length, missed, subject: topic || kind };
   if (rain) s.push('rain 90');
   if (snowing && where !== 'snow') s.push('snow 110');
   if (fog && where !== 'forest') s.push('fog 62');
   if (where === 'still' && kind === 'cake') s.push('confetti 60');
   // Clouds, hills and trees fall differently in every picture.
   s.push(`seed ${Math.floor(luck() * 9000) + 1}`);
-  return { script: s.join(' | '), sure: !missed.length && (!!main || !!place || !!time), missed, subject: kind || (field ? field.name : where) };
+  return { script: s.join(' | '), sure: !missed.length && (!!main || !!place || !!time), missed, subject: topic || kind || (field ? field.name : where) };
 }
 
 const SKY = [[/\b(?:sunset|evening|golden hour)\b/, 'sunset'], [/\b(?:sunrise|dawn|morning)\b/, 'dawn'], [/\b(?:dusk|twilight)\b/, 'dusk'], [/\b(?:night|midnight|dark)\b/, 'night'], [/\b(?:storm|stormy|rain|raining|rainy)\b/, 'storm'], [/\b(?:winter|snow|snowing|snowy)\b/, 'winter'], [/\b(?:day|daytime|sunny|noon)\b/, 'day'], [/\b(?:cloudy|overcast)\b/, 'overcast']];

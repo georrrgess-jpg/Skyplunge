@@ -333,13 +333,15 @@ function scatter(p, it, g, put) {
   }
 }
 
+// Furniture that he places by himself when a room is asked for: the model need not know the names.
+const HIS = new Set(['fir', 'oak', 'ship', 'daisy', ...Object.keys(rooms.HOME)]);
 /** What the model may write, in as few words as will do. */
 const GUIDE = `One line, items apart by |, from back to front. X Y are percent of the picture (for things on the ground Y is their feet), SIZE percent of its height. Colours by name or #hex.
 sky day|dawn|sunset|dusk|night|storm|winter|space|underwater, paper COLOUR (instead of a sky), sun X Y SIZE, moon X Y SIZE, stars N, clouds N, cloud X Y SIZE, aurora, rainbow, rain, snow, fog Y
-mountains Y, hills Y, dunes Y, ground Y, beach Y, sea Y, lake X Y WIDTH, river X Y, road X Y, city Y, forest Y SIZE pine, grass Y, flowers Y, floor Y
-THING X Y SIZE COLOUR flip: ${[...PLACED].filter((k) => !['fir', 'oak', 'ship', 'daisy'].includes(k)).join(' ')}. People: woman 40 90 40 red long blond hair, also man girl boy, old, beard, dark skin, wave, hat, glasses riding:horse|bicycle, sitting:bench|sofa|chair, holding:balloon|umbrella|book, playing:guitar, kicking, running, dancing, sitting (thing included). Animals: asleep, lying, walking. An animal sits on branch or roof when both have the same X Y
+mountains Y, hills Y, dunes Y, ground Y, beach Y, sea Y, lake X Y WIDTH, river X Y, road X Y, city Y, forest Y SIZE pine, grass Y, flowers Y, floor Y, street Y
+THING X Y SIZE COLOUR flip: ${[...PLACED].filter((k) => !HIS.has(k)).join(' ')}. People: woman 40 90 40 red long blond hair, also man girl boy, old, beard, dark skin, wave, hat, glasses riding:horse|bicycle, sitting:bench|sofa|chair, holding:balloon|umbrella|book, playing:guitar, kicking, running, dancing, sitting (thing included). Animals: asleep, lying, walking. An animal sits on branch or roof when both have the same X Y
 scatter N THING X Y W H SIZE
 circle X Y R COLOUR, oval X Y RX RY, box X Y W H, blob COLOUR X Y X Y ... (smooth), poly, line WIDTH X Y X Y ..., brush ink|pencil|marker|chalk WIDTH X Y ..., glow X Y R, add soft, flat, faint, and straight for a line with corners
-text X Y SIZE "words", frame left|right (leaves close to the eye), shafts (sunbeams), mirror ... mirror (both sides alike), medium watercolour|ink|pencil|pastel|chalk|flat|papercut|neon|colouring|blueprint`;
+text X Y SIZE "words", frame left|right (leaves close by), shafts (sunbeams), mirror ... mirror (both sides alike), medium watercolour|ink|pencil|pastel|chalk|flat|papercut|neon|colouring|blueprint`;
 
 module.exports = { paint, count, readItem, GUIDE, ITEMS, PLACED, ALIASES, MEDIUM, MOST_ITEMS };
