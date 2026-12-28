@@ -181,6 +181,17 @@ test('the panel does the same as the voice, without a word', async (t) => {
   assert.deepEqual(captions, []);
 });
 
+test('what to buy: each board once, with how many of it, in words as they stand in the shop', () => {
+  const { lines } = require('../src/main/buildplan/words');
+  for (const [id, o] of MANY) {
+    const p = plan(id, o), shop = lines.shopping(p), bare = shop.map((t) => t.replace(/^\d+ × /, ''));
+    assert.equal(new Set(bare).size, bare.length, `${id}: ${shop.join(' | ')}`);
+    assert.equal(shop.reduce((n, t) => n + Number(/^(\d+) × /.exec(t)?.[1] || 1), 0), p.buy.length);
+    for (const t of shop) assert.ok(!/\d\.\d{3}|NaN|undefined|Edge-glued [^,]*, \d×/.test(t), t);
+  }
+  assert.ok(lines.shopping(plan('desk', { kind: 'in' })).some((t) => /^Pine board, 1×6, 8 feet$/.test(t)));
+});
+
 test('on paper: every piece, board and step, and the drawings do not hide what is in front', async (t) => {
   for (const id in KNOWN) {
     const p = plan(id, {}), html = page(p, { fonts: false });

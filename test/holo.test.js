@@ -124,7 +124,8 @@ test('what the model is told is short, comes only when it is wanted, and every e
   const lines = pack.section.split('\n').filter((l) => /^\| (?!about|view)/.test(l)).map((l) => l.slice(2));
   const { parts, problems } = build('T', lines);
   assert.deepEqual(problems, []);
-  assert.equal(parts.length, lines.length);
+  assert.equal(parts.filter((p) => !p.mirror).length, lines.length);
+  assert.equal(parts.filter((p) => p.mirror).length, lines.filter((l) => /mirror x/.test(l)).length); // the other of a pair is made here, from the same line
 });
 
 test('what a model says of its parts is known to the page that draws them', () => {

@@ -65,7 +65,7 @@ function scene(plan) {
       pieces: plan.pieces.map((p) => ({ letter: p.letter, name: p.name, n: p.n, size: [p.l, p.w, p.t].map((v) => u.len(v)).join(' × '), note: p.note })), count: plan.pieces.reduce((c, p) => c + p.n, 0),
       asks: plan.asks ? 'How large is the picture?' : '', sizes: (plan.asks || plan.size).map((v, i) => ({ axis: 'whd'[i], name: ['Wide', 'High', 'Deep'][i], text: u.len(u.round(v)), set: !!known })), dims: plan.size.map((v) => u.len(u.round(v))), box: measured(plan).map((q) => q.map(n)),
       woods: known ? known.woods.map((w) => ({ id: w, name: WOODS[w].name })) : [], shelves: plan.what === 'bookshelf' ? plan.steps.flatMap((st) => st.parts).filter((id) => plan.parts.find((p) => p.id === id).name === 'Shelf').length : 0,
-      hardware: plan.hardware.map(amount), tools: plan.tools, safety: plan.safety, notes: plan.notes, waste: lines.waste(plan), boards: same.map(({ b, n: k }) => ({ text: `${k > 1 ? `${k} × ` : ''}${lines.board(b, u)}`, svg: board(b, plan, { long, width: 360, dark: true }), long: b.size[0] / long })),
+      hardware: plan.hardware.map(amount), tools: plan.tools, safety: plan.safety, notes: plan.notes, waste: lines.waste(plan), shop: lines.shopping(plan), boards: same.map(({ b, n: k }) => ({ text: `${k > 1 ? `${k} × ` : ''}${lines.board(b, u)}`, svg: board(b, plan, { long, width: 360, dark: true }), long: b.size[0] / long })),
     },
   };
 }

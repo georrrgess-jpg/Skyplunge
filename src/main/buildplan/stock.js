@@ -111,7 +111,10 @@ function buy(pieces, { wood = 'pine', kind = 'cm' } = {}) {
     }
     const flat = stock === 'thin' || w.sheet, sizes = flat ? SHEETS[kind] : PANELS[kind], fits = single.filter((p) => sizes.some((s) => p.l <= s[0] && p.w <= s[1])), got = fits.length ? sheets(fits, sizes, !!w.plain || stock === 'thin') : [];
     big.push(...new Set(single.filter((p) => !fits.includes(p)).map((p) => p.letter)));
-    for (const b of got) list.push({ name: stock === 'thin' ? 'Thin plywood' : w.panel, stock, size: [...b.size, t], nominal: kind === 'in' && !flat ? nominal(t, b.size[1]) : null, placed: b.placed.map((p) => ({ letter: single.find((q) => q.i === p.i).letter, x: p.x, y: p.y, l: p.l, w: p.w })) });
+    for (const b of got) {
+      const known = kind === 'in' && !flat ? nominal(t, b.size[1]) : null;
+      list.push({ name: stock === 'thin' ? 'Thin plywood' : known ? w.panel.replace(/^Edge-glued (.)/, (_, c) => c.toUpperCase()) : w.panel, stock, size: [...b.size, t], nominal: known, placed: b.placed.map((p) => ({ letter: single.find((q) => q.i === p.i).letter, x: p.x, y: p.y, l: p.l, w: p.w })) });
+    }
   }
   const used = list.reduce((s, b) => s + area(b.placed), 0), all = list.reduce((s, b) => s + b.size[0] * b.size[1], 0);
   return { list, waste: all ? 1 - used / all : 0, big };

@@ -218,7 +218,7 @@ const mm = 1 / this.by, less = Math.min(...[a, b].map((x) => x.box.getSize(new T
       page.append(el('p', 'say', plan.waste), ...plan.boards.map((b) => { const box = el('div', 'board', el('small', {}, b.text)), pic = el('div', { className: 'pic', innerHTML: b.svg }); pic.style.width = `${(b.long * 100).toFixed(1)}%`; const s = pic.firstElementChild; s.removeAttribute('width'); s.removeAttribute('height'); box.append(pic); return box; }));
       foot.append(paper());
     } else if (tab === 'buy') {
-      page.append(el('h3', {}, 'Wood'), el('ul', 'plain', ...plan.boards.map((b) => el('li', {}, b.text))), el('h3', {}, 'And'), el('ul', 'plain', ...plan.hardware.map((t) => el('li', {}, t))), el('h3', {}, 'Tools'), el('ul', 'plain', ...plan.tools.map((t) => el('li', {}, t))), el('h3', {}, 'Mind this'), ...[...plan.safety, ...plan.notes].map((t) => el('p', 'say', t)));
+      page.append(el('h3', {}, 'Wood'), el('ul', 'plain', ...plan.shop.map((t) => el('li', {}, t))), el('h3', {}, 'And'), el('ul', 'plain', ...plan.hardware.map((t) => el('li', {}, t))), el('h3', {}, 'Tools'), el('ul', 'plain', ...plan.tools.map((t) => el('li', {}, t))), el('h3', {}, 'Mind this'), ...[...plan.safety, ...plan.notes].map((t) => el('p', 'say', t)));
       foot.append(paper());
     } else if (i < 0) {
       const step = (axis, by, name) => el('button', { className: 'nudge', ariaLabel: `${name} ${by < 0 ? 'less' : 'more'}`, onclick: () => send('size', { axis, by }) }, by < 0 ? '−' : '+');

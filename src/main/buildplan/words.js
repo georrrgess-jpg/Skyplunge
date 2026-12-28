@@ -4,7 +4,13 @@ const { screwName } = require('./bench');
 
 const one = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const lines = {
-  board: (b, u) => `${b.name}, ${b.nominal ? `${b.nominal}, ${b.size[0] / 25.4 / 12} feet` : `${u.size(b.size.slice(0, 2))}, ${u.len(b.size[2])} thick`}`,
+  board: (b, u) => `${b.name}, ${b.nominal ? `${b.nominal}, ${Math.round(b.size[0] / 25.4 / 1.2) / 10} feet` : `${u.size(b.size.slice(0, 2))}, ${u.len(b.size[2])} thick`}`,
+  /** What to buy of wood: the same board is there once, with how many of it. How each is sawn is another matter. */
+  shopping(plan) {
+    const n = new Map();
+    for (const b of plan.buy) { const t = lines.board(b, plan.u); n.set(t, (n.get(t) || 0) + 1); }
+    return [...n].map(([t, k]) => (k > 1 ? `${k} × ${t}` : t));
+  },
   waste: (plan) => `${plan.buy.length === 1 ? 'One board is' : `${plan.buy.length} boards are`} enough. ${Math.round(plan.waste * 100)}% is left over. The saw’s own cut is counted, and the grain runs along each piece.${plan.big.length ? ` No usual board is large enough for ${plan.big.join(' and ')}: ask in the shop for that size, or glue it from two.` : ''}`,
   /** What fixes the pieces in this step */
   joint(plan, i) {
