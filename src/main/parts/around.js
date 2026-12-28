@@ -30,7 +30,9 @@ module.exports = (ctx) => {
     const now = Date.now(), more = /\belse\b|\bother\b/i.test(text) || now - tour.at < GOING_ON_MS, here = before();
     const n = more ? tour.n : 0;
     tour = { at: now, n: n + 1 };
-    const acts = [{ label: 'More ideas', send: 'island:home', data: 'start' }];
+    // General words end in a place to look around in, not in one more general word.
+    const places = [['Documents', 'documents'], ['Learn', 'learn'], ['Everyday', 'everyday'], ['Automate', 'automate']].filter(([, page]) => ctx.home?.has?.(page));
+    const acts = places.length ? places.map(([label, data]) => ({ label, send: 'island:home', data })) : [{ label: 'Everything I can do', send: 'island:home', data: 'start' }];
     const named = mentioned(text).find((key) => IDEAS[key] && key !== 'web' && key !== 'browser');
     if (named) return { answer: `There you can say ${quoted(IDEAS[named].slice(0, 3))}, among many other things.`, acts, common: true };
     if (here && (!more || /\b(?:with|on|in) (?:this|here|it|that)\b/i.test(text)) && here.what) {

@@ -146,7 +146,9 @@ module.exports = (ctx) => {
       if (!['typed','spoken'].includes(source)) return { answer: 'Ask me directly to navigate my window.', voice: '' };
       if (action.tip) {
         if (!here || win !== home.window() || !inFront(win) || here !== pageName) return { answer: 'Bring my window back to the front first.', voice: '' };
-        home.tell('home', { orient: action, here });
+        // Who asked aloud hears the steps too, unless they turned that off.
+        const aloud = action.tip === 'tour' && source === 'spoken' && prefs().voice;
+        home.tell('home', { orient: aloud ? { ...action, aloud } : action, here });
         return true;
       }
       if (action.style) {

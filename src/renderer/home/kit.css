@@ -188,6 +188,16 @@ input[type='search'].input { padding-left: 42px; background: var(--well) url('..
 textarea.input { height: auto; min-height: 82px; padding: 11px 14px; line-height: calc(22px * var(--text)); resize: vertical; }
 select.input { appearance: none; width: auto; max-width: 260px; padding-right: 34px; background: var(--well) url('../chevron.svg') right 11px center / 14px no-repeat; cursor: pointer; font-size: var(--t-3); font-weight: var(--w-2); text-overflow: ellipsis; }
 option { background: var(--ink-2); color: var(--cream); }
+/* A box to tick, the same on every page: an edge that is seen in the dark too, and the mark dark on the color of the light. */
+:where(#page, .dialog) :where(input[type='checkbox']:not(.switch)) {
+  appearance: none; flex: none; display: inline-grid; place-items: center; width: 19px; height: 19px; margin: 0; padding: 0;
+  border: 0; border-radius: 6px; background: var(--fill); box-shadow: inset 0 0 0 1.6px var(--edge); cursor: pointer;
+}
+:where(#page, .dialog) :where(input[type='checkbox']:not(.switch)):hover { box-shadow: inset 0 0 0 1.6px var(--tint); }
+:where(#page, .dialog) :where(input[type='checkbox']:not(.switch)):checked { background: var(--tint); box-shadow: none; }
+:where(#page, .dialog) :where(input[type='checkbox']:not(.switch)):checked::after { content: ''; width: 32%; height: 60%; margin-top: -14%; border: solid var(--ink); border-width: 0 2.4px 2.4px 0; rotate: 42deg; }
+:where(#page, .dialog) :where(input[type='checkbox']:not(.switch)):disabled { opacity: 0.5; cursor: default; }
+@media (forced-colors: active) { :where(#page, .dialog) :where(input[type='checkbox']:not(.switch)) { appearance: auto; } }
 /* One kind of drop-down, also for one that was written without a class. What it opens lies on the same glass as a menu. */
 :where(#page, .dialog) :where(select:not(.input)) { appearance: none; min-height: max(34px, var(--hit)); max-width: 100%; padding: 6px 32px 6px 12px; border: 0; border-radius: var(--r-2); background: var(--well) url('../chevron.svg') right 10px center / 14px no-repeat; box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-2); font-weight: var(--w-2); cursor: pointer; }
 @supports (appearance: base-select) {

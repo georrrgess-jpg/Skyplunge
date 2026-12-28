@@ -1161,7 +1161,7 @@ bobApi.on('asked', (words) => {
   heard(asked);
   asks = since ? asks + 1 : 1;
 });
-bobApi.on('doing', (d) => bob.setDoing(d)); // what he is busy with, for his face; see main/doing.js
+bobApi.on('doing', (d) => bob.setDoing(d?.answer ? { ...d, answer: undefined } : d)); // what he is busy with, for his face; see main/doing.js. The answer to a sum stands in words beside him
 bobApi.on('hearing', (on) => {
   hearing = on;
   if (on) {

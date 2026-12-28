@@ -62,7 +62,8 @@ test('a burst of views reads each source once, reuses the same snapshot and only
   assert.deepEqual(a.hints, b.hints);
   assert.equal(tasks, 2);
   assert.equal(a.jobs[0].text, 'Example');
-  assert.equal(a.tasks[0].title, 'Water plants');
+  assert.deepEqual([a.tasks, a.loose.map((x) => x.title)], [[], ['Water plants']], 'what has no date is not for today');
+  assert.equal(a.headline, 'Nothing due today, 1 without a date.');
 });
 
 test('hung history, accounts and skills never strand Home or show stale setup hints', { timeout: 3000 }, async (t) => {

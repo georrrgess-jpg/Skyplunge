@@ -123,7 +123,6 @@
 .style-switch { padding: 9px 12px; cursor: pointer; justify-content: space-between; }
 .style-switch:hover { background: var(--fill-2); }
 .style-switch + .style-switch { margin-top: 4px; }
-.style-switch input { width: 20px; height: 20px; accent-color: var(--bob); flex: none; cursor: pointer; appearance: auto; }
 .pin-add select { flex: 1; min-width: 0; min-height: var(--hit); background-color: var(--ink); border-radius: var(--r-1); color: var(--cream); }
 .pin-order { list-style: none; margin-top: 10px; padding: 0; }
 .pin-order li { padding: 6px 8px; display: flex; align-items: center; gap: 6px; margin-top: 4px; }

@@ -75,10 +75,20 @@ export function wayfinder({ ui, pageOf, above, go, editStyle, current, announce,
     e.preventDefault();
     show({ tip: act });
   }
+  /** Where it is to be seen. A title is as wide as the page, and what is meant are its words. */
+  function around(el) {
+    if (!el.matches('h1, h2, h3, header')) return el.getBoundingClientRect();
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    const all = [...words.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+    if (!all.length) return el.getBoundingClientRect();
+    const left = Math.min(...all.map((r) => r.left)) - 6, top = Math.min(...all.map((r) => r.top)) - 2, right = Math.max(...all.map((r) => r.right)) + 6, bottom = Math.max(...all.map((r) => r.bottom)) + 2;
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  }
   function place() {
     if (!card) return;
     if (!visible(target) || document.querySelector('dialog[open]')) return close();
-    const b = target.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight;
+    const b = around(target), cw = card.offsetWidth, ch = card.offsetHeight;
     const clamp = (x, max) => Math.max(10, Math.min(max - 10, x));
     const x = (b.left + b.right - cw) / 2, y = (b.top + b.bottom - ch) / 2;
     const [left, top] = [[x, b.bottom + 16], [x, b.top - ch - 16], [b.right + 16, y], [b.left - cw - 16, y]]

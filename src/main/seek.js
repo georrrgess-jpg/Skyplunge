@@ -28,7 +28,7 @@ page('dinner', 'dinner', 'Dinner planner', [
   'Meal prep', 'Plan dinners', 'Open my dinner plan', 'What’s for dinner?', 'What’s for dinner tonight?',
   'What do I need to buy?', 'Show my grocery list', 'List of groceries', 'Home card',
 ]);
-page('quick', 'quick', 'Side panel', [
+page('quick', 'panelRight', 'Side panel', [
   'Open Desktop tools', 'Desktop launcher', 'Everyday tools', 'Add desktop widget', 'Manage shortcuts',
   'Customize shortcuts', 'Sidebar', 'Compact view', 'Panel width', 'Always on top', 'Keep panel on top',
   'Voice tips', 'Speak guide steps', 'Voice guides', 'Step by step',

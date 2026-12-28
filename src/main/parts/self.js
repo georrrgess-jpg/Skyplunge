@@ -250,12 +250,11 @@ module.exports = (ctx) => {
   }
   function pin({ page, name, on }) {
     const { TOOLS } = require('../../renderer/appearance.js');
-    if (!Object.hasOwn(TOOLS, page)) return { answer: `${name} can’t stand among the shortcuts. It’s in the list on the left.` };
+    if (!Object.hasOwn(TOOLS, page)) return { answer: `${name} can’t be pinned. It’s in the list on the left.` };
     const was = styleOf(settings.get('styleKit')).pins, has = was.includes(page);
     if (has === on) return { answer: on ? `${name} is on my start page already.` : `${name} is not on my start page.` };
-    if (on && was.length >= 12) return { answer: 'There are twelve shortcuts already. Take one off first.' };
+    if (on && was.length >= 12) return { answer: 'Twelve are pinned already. Take one off first.' };
     const e = by('pins'), now = on ? [...was, page] : was.filter((x) => x !== page);
-    if (!now.length) return { answer: 'One shortcut has to stay.' };
     changer.put([{ e, to: now }]);
     const change = changer.note([{ e, was, now }], { text: talk.said?.text || '', said: '' });
     changedNow();

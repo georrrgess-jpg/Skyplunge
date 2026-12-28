@@ -12,6 +12,7 @@ export function capabilities({ pages, index = commandIndex(pages), ui, go, draft
   const available = new Map(all.filter((c) => TOOLS[c.target]).map((c) => [c.target, c]));
   const featured = (ids) => ids.map((id) => available.get(id)).filter(Boolean);
   let picks = featured(BEST);
+  if (!picks.length) picks = featured(Object.keys(TOOLS)).slice(0, 4);
   const groups = ['', 'Tools', 'Drafts', ...new Set(all.map((c) => c.group))];
   const search = h('input', { type: 'search', class: 'input', 'aria-label': 'Search capabilities', 'aria-keyshortcuts': 'Control+f', placeholder: 'Find a tool or action', autocomplete: 'off' });
   const controls = h('div', { class: 'cap-filters', role: 'group', 'aria-label': 'Categories' });

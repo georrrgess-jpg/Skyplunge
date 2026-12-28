@@ -341,6 +341,7 @@ export function dialog({ title, text, body = [], acts: foot, first, wide = false
   let backdrop = false;
   box.addEventListener('pointerdown', (e) => { backdrop = outside(e); });
   box.addEventListener('click', (e) => { if (backdrop && outside(e)) close(); });
+  hush();
   document.body.append(box);
   box.showModal();
   arrive(box, { y: 10, scale: 0.98, time: 220 });
@@ -594,6 +595,12 @@ export function ago(at, now = Date.now()) {
 }
 
 let hiding;
+/** Away with the word at the lower edge, at once: it would lie over a dialog that opens. */
+export function hush() {
+  const el = document.getElementById('toast');
+  clearTimeout(hiding);
+  if (el && !el.hidden) el.hidden = true;
+}
 /** A word at the lower edge, for as long as it takes to read, and longer while the mouse or the keyboard is on it.
  *  @param act [text, fn] one thing to do about it */
 export function toast(text, act) {

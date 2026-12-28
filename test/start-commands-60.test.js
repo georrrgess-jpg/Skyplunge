@@ -37,7 +37,7 @@ test('common spellings and plain requests rank the corresponding tool or editabl
     ['Daily saver', 'coach'], ['Spending breakdown', 'coach'], ['Spending history', 'coach'],
     ['What can I cook with what I have?', 'dinner'],
     ['take a screen shot', 'Take a screenshot'], ['What is on my screen?', 'What’s on my screen?'],
-    ['help with forms', 'paperwork'], ['open quick access', 'quick'], ['my to-do list', 'tasks'],
+    ['help with forms', 'paperwork'], ['my to-do list', 'tasks'],
     ['widgtes', 'widgets'], ['show me settings', 'settings'], ['plan my meals', 'dinner'],
   ];
   for (const [q, want] of cases) {

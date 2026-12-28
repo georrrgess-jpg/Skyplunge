@@ -196,6 +196,8 @@ button { border: 0; background: none; cursor: pointer; }
 ::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 99px; background: var(--fill-3) padding-box; }
 ::-webkit-scrollbar-thumb:hover { border-width: 3px; background-color: var(--dust); }
 :focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+/* What only takes the keyboard so that reading goes on there (a title, a page, a result) is no control and gets no box. */
+:is(h1, h2, h3, h4, p, main, section, article, div)[tabindex='-1']:not([role='option'], [role='tab'], [role^='menuitem'], [role='row'], [role='gridcell'], [role='treeitem'], [role='listitem'], [role='button']):focus-visible { outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

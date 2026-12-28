@@ -118,7 +118,7 @@ export async function personalize({ ui, api, pages, tab, at }) {
   /** By this Bob finds it when he is asked where it is. */
   const named = (key, el) => { el.dataset.set = key; return el; };
   const toggle = (key, label = LABELS[key].name) => {
-    const input = h('input', { type: 'checkbox', onchange: () => set({ [key]: input.checked }) });
+    const input = h('input', { type: 'checkbox', class: 'switch', onchange: () => set({ [key]: input.checked }) });
     changes.push(() => { input.checked = draft[key]; });
     return named(key, h('label', { class: 'style-switch' }, label, input));
   };
@@ -277,7 +277,7 @@ export async function personalize({ ui, api, pages, tab, at }) {
     saved = { ...draft };
     dialog.close();
     ui.toast('Done. This is how I look now.');
-  }, 'btn flow');
+  }, 'btn main');
   dialog.append(h('header', {}, sign('brush'), h('h2', { id: 'custom-title' }, 'Personalize')), nav, preview, fields,
     h('footer', {}, reset, status, btn('Cancel', cancel, 'btn quiet'), save));
   dialog.addEventListener('cancel', (e) => { if (saving) e.preventDefault(); });
@@ -292,6 +292,7 @@ export async function personalize({ ui, api, pages, tab, at }) {
     opened = false;
   }, { once: true });
   document.body.append(dialog);
+  ui.hush();
   dialog.showModal();
   show(tab);
   const lit = at && fields.querySelector('[data-set="' + at + '"]');

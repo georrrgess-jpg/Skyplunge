@@ -32,7 +32,7 @@ export const TOOLS = {
   spaces: ['Setups', 'All your windows back in their places'],
   connections: ['Connections', 'Mail, calendar and other accounts'],
   browserlink: ['Browser link', 'Let me work in the tabs you have open'],
-  finish: ['Fill in the rest', 'Do two rows, and I do the others'],
+  finish: ['Fill in the rest', 'Show me two rows, and I fill in the others'],
   crew: ['Workshop', 'See what I am working on'],
   history: ['History', 'What I did, and how to take it back'],
   learned: ['What I’ve learned', 'What you corrected, and what I do now'],

@@ -513,7 +513,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
         ...state, typed: recall(), shortcut: settings.get('shortcut'), wakeWord: settings.get('wakeWord'), pages: home.pages(),
         spent: { ...purse.view(), session: purse.last, ...savings }, where: purse.where(), easy: !!settings.sparing, limit: settings.get('budget'), jobs: await jobs(kept), hints: hinted, now: present(),
         week: week(purse.saved.days, kept.days >= 7 ? kept.jobs : null), // a history that is kept for less knows no week
-        tasks, loose, events, headline: headline(events, counted(tasks), loose.length), needs: needs(waits), news: ctx.parts.updates?.news?.() || null,
+        tasks, loose, events, headline: headline(events, counted(tasks), undefined, undefined, loose.length), needs: needs(waits), news: ctx.parts.updates?.news?.() || null,
         ideas: ideas({ pages: home.pages(), jobs: kept.jobs, events, skills: waits.skills, setups: spaces?.setups, mail: waits.connections?.mail?.length > 0 }),
       };
     },
@@ -684,6 +684,16 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     if (current === account && text) talk.emit('caption', { kind: 'done', text: String(text) });
   });
 
+  talk.use?.({
+    order: 14,
+    brief: true,
+    match: (text) => /^(?:please |bob,? )*(?:forget|delete|clear) (?:(?:which|what|the) (?:pages |tools )?(?:i|i've|i have) (?:last |recently |just )*(?:opened|used)|(?:my |the )?(?:last|recently) (?:used|opened) (?:pages|tools))(?: (?:last|lately|recently))?(?: please)?[.!]*$/i.test(text.trim()) ? { care: 'certain', run: async () => {
+      used.forget();
+      home.tell('start', { forgot: true });
+      return { answer: 'Forgotten. Only what you pinned stays there.' };
+    } } : null,
+  });
+
   ctx.onQuit(() => {
     clearDraft();
     resetReads();
@@ -692,6 +702,6 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     if (purse.timer) purse.save();
     if (used.timer) used.save();
   });
-  return { run, jobs, purse };
+  return { run, jobs, purse, used };
 };
 Object.assign(module.exports, { Purse, today, undated, counted, week, filled });

@@ -75,13 +75,14 @@ export async function panelCard({ ask, ui }) {
     return ui.row({ title, sub, acts: [choice] });
   };
   const flip = (title, sub, key) => ui.switchRow({ title, sub, on: state.prefs[key], change: (on) => save({ [key]: on }) });
+  const part = (title, ...rows) => [h('h3', {}, title), h('div', { class: 'card' }, ...rows)]; // as the other settings have it
   box.append(
-    ui.group('Side panel',
+    ...part('Side panel',
       pick('Where it stands', 'Press “Side panel” at the top right, or say it, and my window gets narrow and moves there.', 'side', [['right', 'Right edge'], ['left', 'Left edge']]),
       pick('How wide it is', '', 'width', [['slim', 'Slim'], ['regular', 'Regular'], ['wide', 'Wide']]),
       flip('Stays on top', 'Other windows can’t cover it.', 'top'),
       flip('Tools open in it', 'When you ask me for the paper, a dinner or another tool while you’re in some program.', 'compact')),
-    ui.group('Reading and guide',
+    ...part('Reading and guide',
       pick('Text on my pages', 'On top of the text size above.', 'size', [['normal', 'As it is'], ['large', 'Larger'], ['largest', 'Largest']]),
       flip('Read the guide aloud', 'When you ask me to show you around. A voice from Windows reads it, which costs nothing.', 'voice'),
       flip('Start the guide by itself', 'Each time a tool opens.', 'auto'),

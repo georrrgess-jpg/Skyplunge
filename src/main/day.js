@@ -85,7 +85,7 @@ function agenda(events, now = Date.now()) {
 
 /** "2 events and 3 tasks still to come today. Next: Stand-up at 10:30." As a sentence at the head of the page. With nothing
  *  for today it says how many wait without a date, as the list of tasks does; '' when there is nothing at all. */
-function headline(events, tasks, loose = 0, now = Date.now(), clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) {
+function headline(events, tasks, now = Date.now(), clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), loose = 0) {
   const meet = list(events).filter((e) => !e.allDay), all = [meet.length && many(meet.length, 'event'), list(tasks).length && many(tasks.length, 'task')].filter(Boolean);
   if (!all.length) return loose ? `Nothing due today, ${loose} without a date.` : '';
   const next = [...meet.filter((e) => e.start > now), ...list(tasks).filter((t) => t.next > now).map((t) => ({ title: t.title, start: t.next }))].sort((a, b) => a.start - b.start)[0];

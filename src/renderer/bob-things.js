@@ -175,7 +175,9 @@ export function envelope(K) {
 const DAY = 1.9;
 /** A block of days. A sheet is lifted off, and there is the next one. */
 export function calendar(K) {
-  const first = K.value.day || 14, n = Math.floor(K.t / DAY), k = glide(round(K.t, DAY), 0.62, 1), day = (i) => String(((first - 1 + (i % 4)) % 28) + 1);
+  // Today and the three days after it, by the days that this month really has.
+  const now = new Date(), first = K.value.day || now.getDate(), last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const n = Math.floor(K.t / DAY), k = glide(round(K.t, DAY), 0.62, 1), day = (i) => String(((first - 1 + (i % 4)) % Math.max(last, first)) + 1);
   K.at(0.68, 0.84, 0.07, 0.86, () => {
     K.box(-0.44, -0.4, 0.88, 0.86, 0.12, K.pale);
     K.sign(day(k > 0 ? n + 1 : n), 0, 0.15, 0.5, K.ink, { edge: 0, wide: 0.6 });

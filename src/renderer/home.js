@@ -509,6 +509,7 @@ api.on('home:event', ({ page, data }) => {
   if (page === 'self') return void document.dispatchEvent(new CustomEvent('told')); // he has changed something about himself, see settings-told.js
   if (page === 'news') versions(data);
   if (page === 'start' && 'panel' in data) return beside(data.panel);
+  if (page === 'start' && data.forgot) forgot();
   if (page === 'start' && !data.answer) due();
   missed.keep(page, data);
   if (page === current) heard.forEach((fn) => fn(data));
@@ -581,14 +582,16 @@ async function pin(name, on) {
   const { title } = pageOf(name);
   ui.toast(on ? `${title} stays in the list at the left.` : `${title} is out of the list.`, on ? undefined : ['Undo', () => pin(name, true)]);
 }
+/** Nothing was opened, as far as he knows. By a press here, or because they said so. */
+function forgot() {
+  for (const k of Object.keys(used)) delete used[k];
+  lately = [];
+  list();
+  mark(current);
+}
 const mine = ui.h('button', { class: 'mine', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'Choose what stands here', onclick: () => ui.menu(mine, [
   { icon: ui.icon(...ICONS.pin), text: 'Choose what stays here', run: () => editStyle('Start') },
-  lately.length > 0 && { icon: ui.icon(...ICONS.close), text: 'Forget what I opened', run: () => ask('start', 'forgetLately').then(() => {
-    for (const k of Object.keys(used)) delete used[k];
-    lately = [];
-    list();
-    mark(current);
-  }, (e) => ui.toast(e.message)) },
+  lately.length > 0 && { icon: ui.icon(...ICONS.close), text: 'Forget what I opened', run: () => ask('start', 'forgetLately').then(forgot, (e) => ui.toast(e.message)) },
 ].filter(Boolean)) }, ui.h('span', {}), ui.icon(...ICONS.more));
 /** How many of them there is room for: the fixed ones and the foot always stay in sight. */
 function room4() {
