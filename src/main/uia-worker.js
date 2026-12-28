@@ -43,6 +43,7 @@ const Join = koffi.proto('int32 __stdcall UiaJoin(void *self, void *a, void *b, 
 const FindCached = koffi.proto('int32 __stdcall UiaFindCached(void *self, int32 scope, void *condition, void *request, _Out_ void **found)');
 const GetElement = koffi.proto('int32 __stdcall UiaGetElement(void *self, int32 i, _Out_ void **el)');
 const FromPoint = koffi.proto('int32 __stdcall UiaFromPoint(void *self, UIA_POINT pt, void *request, _Out_ void **el)');
+const RangeFromPoint = koffi.proto('int32 __stdcall UiaRangeFromPoint(void *self, UIA_POINT pt, _Out_ void **range)');
 const Related = koffi.proto('int32 __stdcall UiaRelated(void *self, void *el, void *request, _Out_ void **out)');
 const FromOne = koffi.proto('int32 __stdcall UiaFromOne(void *self, void *given, _Out_ void **out)');
 const GetObject = koffi.proto('int32 __stdcall UiaGetObject(void *self, _Out_ void **out)');
@@ -77,7 +78,7 @@ const AUTOMATION = { ElementFromHandle: 6, ElementFromPointBuildCache: 11, GetFo
 const REQUEST = { AddProperty: 3, PutTreeFilter: 9, PutMode: 11 };
 const ARRAY = { Length: 3, GetElement: 4 };
 const WALKER = { ParentBuildCache: 9 };
-const TEXT = { Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, CompareEnds: 5, Expand: 6, FindText: 8, Attribute: 9, Rectangles: 10, GetText: 12, MoveEnd: 14, MatchEnd: 15, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
+const TEXT = { FromPoint: 3, Selection: 5, DocumentRange: 7 }, RANGE_OF = { Clone: 3, CompareEnds: 5, Expand: 6, FindText: 8, Attribute: 9, Rectangles: 10, GetText: 12, MoveEnd: 14, MatchEnd: 15, Select: 16 }; // IUIAutomationTextPattern, IUIAutomationTextRange
 const ELEMENT = { SetFocus: 3, FindAllBuildCache: 8, BuildUpdatedCache: 9, CurrentPropertyValue: 10, CachedPropertyValue: 12, CurrentPattern: 16, CurrentName: 23 };
 const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassword: 67, IsOffscreen: 70, BoundingRectangle: 75 };
 
@@ -1264,6 +1265,67 @@ function around(x, y, target) {
   }, false);
 }
 
+/**
+ * What lies at a point, for the ring at the mouse: the thing with all that it is in, the line of text there and which letter of
+ * it the point is at, and what is selected. Nothing of a field for passwords, whatever says that it is one.
+ */
+const CLASS = 30012;
+const beneath = () => request('beneath', [...BASICS, ...GUARDS, VALUE, CLASS]);
+function under(x, y) {
+  const seen = { chain: [], password: false }, corner = ({ x: a, y: b, w, h }) => ({ x: Math.round(a - w / 2), y: Math.round(b - h / 2), w, h });
+  const about = (el) => {
+    const r = basic(el), url = r.type === LINK ? property(el, VALUE) : null;
+    return { type: r.type, name: r.name.slice(0, 2000), cls: String(property(el, CLASS) || '').slice(0, 80), ...corner(r), ...(typeof url === 'string' && url.trim() && { href: url.trim().slice(0, 2048) }) };
+  };
+  const words = (el) => using(pattern(el, PATTERNS.text), (p) => using(get(p, TEXT.FromPoint, RangeFromPoint, { x, y }), (at) => {
+    const line = {};
+    using(get(at, RANGE_OF.Clone, GetObject), (letter) => {
+      if (method(letter, RANGE_OF.Expand, Give)(letter, ONE_LETTER)) return;
+      const box = oneRect(letter);
+      // The nearest letter is given for any point. Beside or below the text nothing is meant by it.
+      line.off = !box || x < box[0] - box[3] || x > box[0] + box[2] + box[3] || y < box[1] - box[3] * 0.4 || y > box[1] + box[3] * 1.4;
+    });
+    if (line.off !== false) return void (seen.blank = true);
+    for (const [name, unit, max] of [['line', LINE, 1000], ['para', PARAGRAPH, 6000]]) {
+      using(get(at, RANGE_OF.Clone, GetObject), (part) => {
+        if (method(part, RANGE_OF.Expand, Give)(part, unit)) return;
+        const text = wordsOf(part, max);
+        if (name === 'para') return void (seen.para = text);
+        seen.line = { text };
+        if (method(part, RANGE_OF.MatchEnd, MatchEnd)(part, END, at, START) === 0) seen.line.at = wordsOf(part, max).length;
+      });
+    }
+    using(get(p, TEXT.Selection, GetObject), (list) => {
+      if (!readInt(list, ARRAY.Length)) return;
+      using(get(list, ARRAY.GetElement, GetElement, 0), (range) => {
+        const text = wordsOf(range, 20000);
+        if (!text.trim()) return;
+        const from = compare(range, START, at, START), to = compare(range, END, at, START);
+        Object.assign(seen, { selected: text, onSelection: from != null && to != null && from <= 0 && to >= 0 });
+      });
+    });
+    return true;
+  }));
+  return using(get(uia, AUTOMATION.ElementFromPointBuildCache, FromPoint, { x, y }, beneath()), (el) => {
+    const all = [];
+    const climbing = (part, level, use) => {
+      if (!use(part)) return;
+      const walker = level < 8 && once('walker', () => get(uia, AUTOMATION.ControlViewWalker, GetObject));
+      if (walker) using(get(walker, WALKER.ParentBuildCache, Related, part, beneath()), (up) => climbing(up, level + 1, use));
+    };
+    climbing(el, 0, (part) => {
+      if (protectedField(part)) return !(seen.password = true);
+      all.push(about(part));
+      return all.at(-1).type !== WINDOW;
+    });
+    if (seen.password) return { password: true, chain: [] };
+    // Only now that every field around it has been looked at is a word read.
+    climbing(el, 0, (part) => !words(part) && !seen.blank && readInt(part, CACHED.ControlType) !== WINDOW);
+    const [first, ...chain] = all;
+    return { ...seen, el: first, chain };
+  });
+}
+
 // A provider can focus the text *inside* a protected field. Check the
 // enclosing controls before asking the focused child for even a selection.
 function protectedText(el, type) {
@@ -1526,7 +1588,7 @@ function behind(letters, after) {
 // --- Writing ----------------------------------------------------------------------------
 // Keep every range on the focused editor. A parent document may contain
 // unrelated text, including the rest of a web page or a password field.
-const END = 1, PARAGRAPH = 4, LEGACY_READONLY = 0x40;
+const END = 1, LINE = 3, PARAGRAPH = 4, LEGACY_READONLY = 0x40;
 function compare(a, end, b, other) {
   const off = [0];
   return method(a, RANGE_OF.CompareEnds, Against)(a, end, b, other, off) === 0 ? off[0] : null;
@@ -1965,6 +2027,7 @@ const JOBS = {
   sound: (m) => getVolume(m.mic ? 1 : 0), // here, as it can take Windows long, and a stalled main process misses keys of the user
   point: (m) => at(m.x, m.y, m.target),
   around: (m) => around(m.x, m.y, m.target),
+  under: (m) => under(m.x, m.y),
   bare: (m) => bare(m.target, m.points),
   focus: (m) => focus(m.value, m.most, m.identity, m.where),
   selection: (m) => selection(m.hwnd, m.max),

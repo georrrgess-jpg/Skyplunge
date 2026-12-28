@@ -20,7 +20,7 @@ function isProtected(hwnd, since = change) {
 // a window for its title. Check again inside the worker after any queueing.
 const focus = new Set(['focus', 'selection', 'before', 'again', 'behind', 'writing']);
 function follows(kind) {
-  return focus.has(kind) || kind === 'point' || kind === 'around' || kind === 'bare';
+  return focus.has(kind) || kind === 'point' || kind === 'around' || kind === 'under' || kind === 'bare';
 }
 function blockedAt(msg, desk, blocked) {
   const unknownOrPrivate = (id) => !id || blocked(id);

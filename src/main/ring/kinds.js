@@ -50,7 +50,7 @@ function kindOf(seen) {
 
   // Words that are selected are what is meant, when the pointer is on them.
   const chosen = clean(seen.selected), line = seen.line?.text ? seen.line : null;
-  if (chosen && (seen.onSelection || (line && (chosen.includes(clean(line.text)) || (line.text.includes(chosen.split('\n')[0]) && seen.onSelection !== false && inPart(line, chosen)))))) {
+  if (chosen && (seen.onSelection ?? inPart(line, seen.selected))) {
     const v = valueAt(chosen);
     return v ? { ...v, text: chosen, box } : { kind: 'text', text: String(seen.selected).trim(), value: '', selected: true, box };
   }
@@ -80,11 +80,16 @@ function kindOf(seen) {
   // An empty page of a text program says nothing, and neither does one that draws itself: that has to be looked at.
   return line && !line.text.trim() && seen.blank ? { kind: 'empty' } : null;
 }
-/** Whether the pointer lies in that part of the line which is selected. */
+/** Whether the pointer lies in that part of the line which is selected, by one of the lines of the selection. */
 function inPart(line, chosen) {
-  if (line.at == null) return false;
-  const first = chosen.split('\n')[0], from = line.text.indexOf(first);
-  return from >= 0 && line.at >= from && line.at <= from + first.length;
+  if (!line) return false;
+  const text = clean(line.text);
+  return chosen.split('\n').map(clean).some((part) => {
+    if (!part) return false;
+    if (part.includes(text)) return true;
+    const from = line.text.indexOf(part);
+    return from >= 0 && line.at != null && line.at >= from - 1 && line.at <= from + part.length + 1;
+  });
 }
 const tableBox = (all) => { const t = all.find((e) => TABLES.has(e.type) && e.w > 0); return t ? { x: t.x, y: t.y, w: t.w, h: t.h } : null; };
 
