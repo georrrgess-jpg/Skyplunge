@@ -25,6 +25,7 @@ module.exports = (ctx) => {
         ear: ear(), working: !!ctx.agent?.running, live: get('conversation') === 'natural', approval: get('approval'), updates: get('updates') !== false,
         memory: has('memory') && { on: get('memory') !== false, count: await count('memory', 'list', (v) => v?.items) },
         files: has('files') && { on: get('fileSearch') !== false },
+        writing: has('writing') && { on: get('suggest') === true, cloud: ctx.parts?.writing?.options?.().cloud !== false },
         rewind: has('rewind') && { on: get('rewind') === true, days: get('rewindDays') },
         history: has('history') && { days: get('keepUndo') },
         connections: has('connections') && { count: await count('connections', 'state', (v) => v && [...(v.mail || []), ...(v.calendar || []), ...(v.apps || [])]) },

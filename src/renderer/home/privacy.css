@@ -1,0 +1,6 @@
+/* The page "Privacy": one list at a time, under its tabs. The lists are only read, so nothing in them looks like a switch. */
+.pv-part { margin-top: var(--gap-4); }
+.pv-part .notes { margin: 0; }
+.pv-part .notes + .notes { margin-top: var(--gap-6); }
+.pv-part .notes h2 { font-size: var(--t-4); }
+.pv-part .notes > div { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--gap-4) var(--gap-6); }

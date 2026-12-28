@@ -263,7 +263,7 @@ module.exports = (ctx) => {
     for (const [name, fn] of Object.entries(events)) power?.removeListener?.(name, fn);
   });
   return {
-    options: () => ({ style: owner === account() ? data.prefs.style : '' }),
+    options: () => ({ style: owner === account() ? data.prefs.style : '', cloud: data.prefs.cloud }),
     list: () => data.id ? [{ id: data.id, at: data.at, name: 'Writing preferences' }] : [],
     drop(id) {
       if (!id || id !== data.id) return;

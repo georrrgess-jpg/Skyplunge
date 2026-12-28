@@ -28,7 +28,7 @@ const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} an
 const NONE = { days: [], week: [], dearest: [], kept: [], sums: {}, spent: 0, soFar: 0, rate: 0, level: 'balanced', usual: 'balanced', price: null };
 
 export async function mount(el, { ui, call, go, on }) {
-  const { h, head, button, section, card, row, columns, bars, note, field, fields, input, toast, link } = ui;
+  const { h, head, section, card, row, columns, bars, note, field, fields, toast, link } = ui;
   let view = { ...NONE, ...(await call('view')) }, left = false, only = !!view.today, turn = 0, stamp = new Date().toDateString();
   const said = h('p', { class: 'co-said', role: 'status' }, view.report || ''), first = h('div'), dear = h('div'), way = h('div'), sums = h('div');
   el.classList.add('cost-page');

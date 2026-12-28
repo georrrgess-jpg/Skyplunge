@@ -32,7 +32,7 @@ function asked(text) {
 
 // --- what is wrong ---------------------------------------------------------------------
 const act = (label, id) => ({ label, send: 'island:mend', data: id });
-const SETTINGS = act('Open Settings', 'settings'), SOUND = act('Open sound settings', 'sound');
+const SOUND = act('Open sound settings', 'sound');
 const quoted = (name) => (name ? `“${name}”` : 'the microphone');
 
 /** Nothing goes on without these. */
@@ -52,7 +52,7 @@ const CORE = [
 const EARS = [
   ['unheard', (f) => f.unheard && [`OpenAI does not write down what you say, so I can’t hear you. Until then, type to me.${f.unheard === 'permission' ? ' Your key is not allowed to do that: make a new one with “All” permissions.' : ` It says: “${f.unheard}”`}`, f.unheard === 'permission' ? act('Open my OpenAI keys', 'openaikeys') : act('Check the key', 'settings')]],
   ['blocked', (f) => f.mic === 'blocked' && ['Windows is blocking the microphone. Switch on “Let desktop apps access your microphone”.', act('Open that setting', 'micprivacy')]],
-  ['none', (f) => f.mic === 'none' && ['I find no microphone on this PC. Plug one in and I hear you at once. Until then, type to me.', SOUND]],
+  ['none', (f) => f.mic === 'none' && ['I can’t find a microphone on this PC. Plug one in and I’ll hear you. Until then, type to me.', SOUND]],
   ['held', (f) => f.mic === 'held' && ['The microphone doesn’t start. Another program may be holding it, such as a call. I keep trying.', SOUND]],
   ['stalled', (f) => ['stalled', 'failed'].includes(f.mic) && [`No sound arrives from ${quoted(f.micName)}, as if it hangs. I keep starting it again. Unplugging it and plugging it back in usually helps.`, SOUND]],
   ['dead', (f) => f.mic === 'dead' && ['My ears did not start. Quit me from the icon by the clock and start me again. Until then, type to me.', null]],

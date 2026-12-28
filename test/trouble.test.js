@@ -39,7 +39,7 @@ test('each true reason is told with the one press that mends it, and none is mad
     ['hear', { micMuted: true }, 'micmuted', 'sound'], ['hear', { micLevel: 4 }, 'low', 'sound'], ['hear', { muted: true }, 'muted'], ['hear', { voice: false }, 'typing'], ['hear', { dozing: true }, 'dozing', true], ['hear', { micOther: true }, 'other', 'voice'],
     ['hear', { key: false }, 'key', 'settings'], ['hear', { key: false, keyLost: true }, 'key', 'settings'], ['hear', { online: false }, 'offline', 'network'], ['hear', { error: 'quota' }, 'quota', 'credit'], ['hear', { error: 'auth' }, 'auth', 'settings'],
     ['sound', { voiceMode: 'off' }, 'voiceoff', 'voiceon'], ['sound', { sound: { level: 50, muted: true } }, 'pcmuted', 'unmute'], ['sound', { sound: { level: 3, muted: false } }, 'pcquiet', 'louder'], ['sound', { sound: false }, 'nospeaker', 'sound'], ['sound', { voiceBroken: true, voiceMode: 'windows' }, 'novoice', 'natural'],
-    ['slow', { sparing: true }, 'saving', true], ['slow', { pace: 'careful' }, 'pace', 'smart'], ['slow', { mouse: 'slow' }, 'mouse', 'mouse'], ['slow', { firstWords: 4200 }, 'openai', 'fast'], ['slow', { yielding: true }, 'yielding'],
+    ['slow', { sparing: true }, 'saving', true], ['slow', { pace: 'careful' }, 'pace', 'smart'], ['slow', { mouse: 'slow' }, 'mouse', 'mouse'], ['slow', { firstWords: 4200 }, 'openai', 'best'], ['slow', { yielding: true }, 'yielding'],
     ['work', { admin: 'Registry Editor' }, 'admin'], ['work', { question: 'Send it?' }, 'question'], ['work', { disk: true }, 'disk', 'storage'], ['work', { keysTaken: 'Ctrl Space' }, 'keys', 'keys'], ['work', { lame: ['your tasks'] }, 'lame'],
   ];
   for (const [about, wrong, id, press] of CASES) {
@@ -74,8 +74,8 @@ test('asked, he answers with what he really knows, and nothing is sent to the mo
   assert.match(quiet.text, /Your PC is muted/);
   assert.deepEqual(quiet.acts[0], { label: 'Unmute it', send: 'island:mend', data: 'unmute' });
   trouble.state.mic = 'none';
-  assert.match((await say('Why can’t you hear me?')).text, /find no microphone/);
-  assert.match((await say('can you hear me?')).text, /find no microphone/, 'typed, “loud and clear” would be a lie');
+  assert.match((await say('Why can’t you hear me?')).text, /can’t find a microphone/);
+  assert.match((await say('can you hear me?')).text, /can’t find a microphone/, 'typed, “loud and clear” would be a lie');
   trouble.state.mic = 'ok';
   b.input.blocked = () => 'Registry Editor';
   assert.match((await say('What’s wrong?')).text, /“Registry Editor” runs as administrator/);
@@ -111,7 +111,7 @@ test('a microphone with a loose plug, which comes and goes, is told of once and 
     assert.equal(b.sent.filter((s) => s.channel === 'deaf').at(-1).data, 'No microphone', 'the bar shows it each time');
     b.page('mic:health', { state: 'ok', name: 'Headset' });
   }
-  assert.deepEqual(captions.map((c) => c.text.slice(0, 20)), ['I find no microphone', 'I can hear you again']);
+  assert.deepEqual(captions.map((c) => c.text.slice(0, 20)), ['I can’t find a micro', 'I can hear you again']);
   later += 15 * 60e3;
   b.page('mic:health', { state: 'none' });
   assert.equal(captions.length, 3, 'a quarter of an hour later it is news again');
@@ -261,7 +261,7 @@ test('in the welcome he says which of the reasons it is that he hears nothing, a
   assert.equal(said[0][1], 'micprivacy');
   error = 'NotFoundError';
   await pass(2500);
-  assert.match(said.at(-1)[0], /no microphone/);
+  assert.match(said.at(-1)[0], /can’t find a microphone/);
   error = '';
   await pass(2500);
   assert.match(said.at(-1)[0], /^Say something/);

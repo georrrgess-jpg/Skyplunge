@@ -3,7 +3,7 @@
 import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
-import { ago, arrows, button, empty, h, icon, keys, marker, notice, say, scene, toast } from './home/kit.js';
+import { ago, arrows, button, empty, h, icon, keys, marker, notice, scene, toast } from './home/kit.js';
 import { onEase } from './ease.js';
 import { ICONS } from './icons.js';
 import { tryIt } from './wake-try.js';
