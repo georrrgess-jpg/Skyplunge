@@ -226,6 +226,42 @@ put that sheet of paper away, minimise it | minimize this window
 go back to the page I was on | go back
 hang up the window on the left side | put this window on the left
 open the internet | open the browser
+# a ten-year-old from Swansea
+open the thing where you do sums | open the calculator
+make it go louder now in a minute | turn the volume up
+get my homework timer going, half an hour | set a homework timer for 30 minutes
+close down that YouTube | close YouTube
+what's the time butt | what time is it
+tidy, now open Paint | open Paint
+# a project lead from Ottawa in a hurry
+snip this screen | take a screenshot
+kill all my notifications till noon | turn on do not disturb
+get me out of this app | close this app
+ping me in fifteen | remind me in fifteen minutes
+throw my nine o'clock up, I mean today's calendar | what's on my calendar today
+park this window on the right half | put this window on the right
+jot that I owe Sam forty bucks | make a note that I owe Sam 40 dollars
+clear my desktop off for a sec | show desktop
+blow this window up full | maximize this window
+pull the plug on the wifi | turn off the wifi
+nudge the brightness north a bit | turn the brightness up a bit
+# a grandmother from Belfast
+what's the weather like the morra | what's the weather tomorrow
+wind the volume down a wee touch | turn the volume down a bit
+away and set me an alarm for quarter past seven | set an alarm for 7:15
+close thon window | close this window
+is there any post in the inbox | any new email
+wee timer for the spuds, twenty-five minutes | set a timer for 25 minutes for the spuds
+# an usher from Kingston
+turn dung di volume | turn the volume down
+mi want fi hear likkle music | play some music
+a wah time it deh | what time is it
+lock off di computer | lock the computer
+# a night porter from Cardiff
+where to is my calendar | open my calendar
+I'll set the alarm now in a minute, six o'clock like | set an alarm for 6
+turn the lights up on this screen | turn the brightness up
+shove the file explorer up | open file explorer
 # what has to stay as it is
 write an email that says the wifi's knackered | -
 type chuck it in the bin | -
@@ -282,5 +318,10 @@ find out why they call it a hash | -
 the lift is out of order again | -
 what is meant by going postal | -
 why is it called a boot sale | -
+remind me what knackered means | -
+he told me to shut my gob | -
+note the phrase chuck a sickie for my article | -
+the meeting got binned | -
+where does the word arvo come from | -
 are you having a laugh | -
 `;
