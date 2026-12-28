@@ -89,6 +89,12 @@ test('names and what looks private stay here', () => {
   assert.deepEqual([left, payload.groups.length], [[], 8]);
   s.list[0].threads[0].text = 'The password is: Hunter2-Blue-77';
   assert.deepEqual(packet(s.list).left, [s.list[0].id]);
+  // Whole words only, and a person is also called by half of the name.
+  const said = (text, ...who) => { const it = sample(); it.list[0].threads[0].text = text; it.list[0].threads[0].who = who[0]; it.list[0].threads[0].replies = who.slice(1).map((n) => ({ who: n, text: 'Fine.' })); return packet([it.list[0]]).payload.groups[0].comments[0].says; };
+  assert.equal(said('The Annual report needs an Annex. Ann has it.', 'Ann'), 'The Annual report needs an Annex. Reviewer A has it.');
+  assert.equal(said('Dana here: ask Tom, or Hill and Söhne.', 'Dana Wolf', 'Tom Hill'), 'Reviewer A here: ask Reviewer B, or Reviewer B and Söhne.');
+  assert.equal(said('Will this work on Page 3? Ask Will.', 'Will Page'), 'Will this work on Page 3? Ask Reviewer A.');
+  assert.equal(said('Jörg Öz and Jörgensen', 'Jörg Öz'), 'Reviewer A and Jörgensen');
 });
 test('nothing without a yes; then changes, answers and what is resolved, and the rest is listed as open', () => {
   const e = example(), s = new Session(read(e.data), { bytes: e.data });
@@ -163,7 +169,7 @@ test('Google Docs: only the address of a document, and the file that comes in', 
   await assert.rejects(arrived(dir, Date.now() + 5000, signal, { pause: 10, seconds: 0.05 }), /Downloads/);
 });
 test('what one says', () => {
-  for (const s of ['Work through the comments in this document', 'Bob, can you go through the comments in my Word file?', 'what do the comments in this document say', 'help me work through the feedback in this document', 'deal with the comments in the PDF', 'let’s go through the comments in my Google Doc', 'resolve the comments in this draft', 'are there any open comments in this file']) assert.equal(command(s)?.action, 'work', s);
+  for (const s of ['Work through the comments in this document', 'Bob, can you go through the comments in my Word file?', 'what do the comments in this document say', 'help me work through the feedback in this document', 'deal with the comments in the PDF', 'let’s go through the comments in my Google Doc', 'resolve the comments in this draft', 'are there any open comments in this file', 'what comments are there in this document']) assert.equal(command(s)?.action, 'work', s);
   for (const s of ['go through the comments', 'work through all the comments']) { assert.equal(command(s), null, s); assert.equal(command(s, { front: true })?.action, 'work', s); }
   const page = { page: true };
   for (const [s, action] of [['Do all the small ones', 'small'], ['skip this one', 'skip'], ['another version', 'other'], ['what is still open?', 'still'], ['next comment', 'next'], ['accept this one', 'yes'], ['save the copy', 'save']]) { assert.equal(command(s, page)?.action, action, s); assert.equal(command(s), null, s); }

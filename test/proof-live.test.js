@@ -156,6 +156,16 @@ test('the second level: only a finished paragraph, once, and only what stands in
   assert.equal(asked.length, 1, 'each paragraph once, and what sounds like a secret never');
   assert.ok(r.api.inside.state().stats.usd > 0);
 });
+test('a password in the line below its label stays here too', async (t) => {
+  const s = (all, i) => cloud.sendable(all[i], all.filter((_, j) => j !== i && j >= i - 2 && j <= i + 1));
+  for (const all of [['I put the password below.', 'hunter2 Blue Falcon 99 and please change it tomorrow.'], ['My PIN', 'It is 4821, so do not lose it again.'], ['as promised, my login for the shared drive.', 'hunter2 Blue Falcon 99 and please change it tomorrow.']]) assert.equal(s(all, 1), false, all[1]);
+  assert.equal(s(['Hi Peter,', 'the meeting is on Friday at 3 in room 12.'], 1), true);
+  const asked = [], r = await on(t, { values: { proof: true, proofCloud: true } }, { cloudAsk: async (ctx, text) => { asked.push(text); return []; } });
+  for (const l of ['Hi Peter,\n', 'I put the password below.\n', 'hunter2 Blue Falcon 99 and please change it tomorrow.\n', 'Thanks for doing it.\n', 'The meeting is on Friday then.\n', 'See you there, and bring the plan.']) { await r.write(l); }
+  r.clock += 9000; await r.tick(); await wait(20); r.clock += 9000; await r.tick();
+  assert.ok(asked.includes('The meeting is on Friday then.'), 'the rest still goes');
+  assert.ok(!asked.some((x) => /hunter2|password/.test(x)), asked.join(' | '));
+});
 test('answers of the model are checked against the text', () => {
   const text = 'I go to the store and I go home.', form = (x) => JSON.stringify({ found: [{ before: '', why: 'why', kind: 'grammar', ...x }] });
   assert.deepEqual(cloud.checked(form({ place: 'to the store', fix: 'to a store' }), text).map((m) => [m.from, m.fix]), [[5, ['to a store']]]);

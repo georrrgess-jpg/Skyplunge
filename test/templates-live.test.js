@@ -156,6 +156,15 @@ test('the same text for the third time brings an offer, and nothing of the text 
   const { FAMILIES, family } = require('./templates-bench'), all = family(FAMILIES[1][0]);
   const r = rig(t);
   r.values.proof = true;
+  const id = r.pages.templates.enter(), page = (what, data) => r.pages.templates[what]({ id, data });
+  // It is asked with the first template, and nothing is read for it before they have said yes.
+  assert.equal(r.parts.often(), false);
+  assert.equal(page('save', { name: 'First', mark: '', kind: 'text', text: 'x', gaps: [] }).offer, true);
+  assert.equal(page('prefs', { notice: false }).offer, false);
+  assert.equal(page('save', { name: 'Second', mark: '', kind: 'text', text: 'x', gaps: [] }).offer, false, 'asked once');
+  await page('prefs', { notice: true, blocked: ['Slack.exe'] });
+  assert.deepEqual([r.parts.often('outlook'), r.parts.often('slack'), r.parts.watching('slack')], [true, false, false]);
+  r.pages.templates.leave(id);
   for (const [i, x] of all.slice(0, 3).entries()) { r.parts.wrote(x.text, { id: `m${i}` }); r.parts.wrote(x.text, { id: `m${i}` }); assert.equal(!!r.parts.inside.offer?.kind, i === 2, `after ${i + 1}`); }
   await until(() => r.card()?.kind === 'offer');
   const kept = fs.readFileSync(path.join(r.dir, 'templates.json'), 'utf8');
@@ -216,6 +225,43 @@ test('several copies, a changed name and a file that somebody drops into the fol
   fs.writeFileSync(path.join(r.dir2, 'Shared.template.txt'), 'Name: Shared one\nMark: ;sh\nKind: excel\nFile: ..\\..\\secret.xlsx\n---\n');
   v = await page('view');
   assert.equal(v.items.find((x) => x.name === 'Shared one').missing, true, 'a shared file can’t point elsewhere');
+});
+
+test('what the model picks goes nowhere before they have seen all of it, gaps or not', async (t) => {
+  const r = rig(t, { exe: 'slack.exe', title: 'general - Slack', name: 'Message to general', type: 50004 }), { ops } = require('../src/main/packs/templates');
+  r.save({ name: 'Bank details', mark: '', text: 'My account is with Harbor Bank, 0042.' });
+  const notes = [], ask = () => ops.template.run(null, ops.template.parse('Bank details'), { batch: { notes } });
+  let did = ask();
+  let card = await until(() => r.card()?.kind === 'offer' && r.card(), 'the card');
+  assert.deepEqual([card.title, card.words, card.yes], ['Put “Bank details” into Slack?', 'My account is with Harbor Bank, 0042.', 'Insert']);
+  assert.equal(r.text, '');
+  r.press('close');
+  await did;
+  assert.equal(r.text, '');
+  assert.match(notes.pop(), /not in/);
+  did = ask();
+  await until(() => r.card()?.kind === 'offer', 'the card');
+  r.press('go');
+  await did;
+  assert.equal(r.text, 'My account is with Harbor Bank, 0042.');
+  // Their own words need no second question.
+  r.text = ''; r.caret = 0;
+  assert.ok(r.ask('insert the bank details template'));
+  await until(() => r.text, 'the text');
+  assert.equal(r.card(), null);
+});
+
+test('a program on the list is not read for templates either', async (t) => {
+  const r = rig(t, { exe: 'slack.exe', title: 'general - Slack', name: 'Message to general', type: 50004 });
+  r.save({ name: 'A', mark: ';adr', text: 'x y z' });
+  await r.visit('templates')('prefs', { blocked: ['slack.exe', 'cmd'], notice: true });
+  r.ctx.proof.deps = { manual: true, now: () => r.clock, landed: 1 };
+  r.ctx.parts.proof = require('../src/main/parts/proof')(r.ctx);
+  await until(() => r.ctx.parts.proof.inside.reader, 'the reader');
+  const look = async () => { const { reader } = r.ctx.parts.proof.inside; await reader.tick(); r.type('This is a private note about the results of last week and what to do now. '); await reader.tick(); r.clock += 1300; await reader.tick(); await wait(10); return r.reads; };
+  assert.equal(await look(), 0);
+  await r.visit('templates')('prefs', { blocked: ['cmd'] });
+  assert.ok((await look()) > 0, 'elsewhere it is');
 });
 
 test('the search box finds one and puts it into the program that was in front; the model only names it and its gaps', async (t) => {

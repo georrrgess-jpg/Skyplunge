@@ -46,7 +46,7 @@ const KINDS = {
   },
   /** Something he offers beside their work. It takes no key away from them. */
   offer(d) {
-    return [el('div', 'pad', el('h1', '', d.title), el('p', 'why', d.words || '')), el('div', 'foot', press(d.no, 'quiet', () => act('close')), el('span', 'space'), press(d.yes, 'act main', () => act('go')))];
+    return [el('div', 'pad', el('h1', '', d.title), el('p', d.whole ? 'why whole' : 'why', d.words || '')), el('div', 'foot', press(d.no, 'quiet', () => act('close')), el('span', 'space'), press(d.yes, 'act main', () => act('go')))];
   },
   hold(d) {
     const ask = !!d.question;

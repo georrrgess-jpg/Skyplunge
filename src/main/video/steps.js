@@ -6,10 +6,10 @@ const { tokens, stem, numbersIn } = require('./search');
 const { timeOf } = require('./captions');
 const { tame, legible } = require('../outside');
 const { isSecret } = require('../memory/secrets');
+const { SHELL, DEEP, command } = require('../shells');
 
 const KINDS = ['menu', 'press', 'set', 'key', 'type', 'hand'];
 const MOST = 60, PART = 45 * 60; // steps of one tutorial, and seconds that are read at once
-const SHELL = /^(?:cmd|command prompt|powershell|windows terminal|terminal|bash|regedit|registry editor|git bash)$/i;
 
 const BRIEF = [
   'You turn a tutorial video into a list of steps that a program can carry out on a Windows PC. You get the captions with their times, places where the speaker seems to name an action, and stills with their number and time.',
@@ -52,7 +52,7 @@ function checkedSteps(data, { film, stills = [], from = 0, to = film.length || I
   const steps = [];
   let left = 0;
   const program = clean(data?.program, 40);
-  if (SHELL.test(program)) throw new Error('This video works in a command window. I don’t type commands from a video.');
+  if (SHELL.test(program) || DEEP.test(program)) throw new Error('This video works in a command window. I don’t type commands from a video.');
   for (const raw of (Array.isArray(data?.steps) ? data.steps : []).slice(0, MOST + 20)) {
     const at = Number(raw?.at);
     if (!raw || !KINDS.includes(raw.does) || !Number.isFinite(at) || at < from - 5 || at > Math.min(to, (film.length || Infinity)) + 5) { left++; continue; }
@@ -67,7 +67,7 @@ function checkedSteps(data, { film, stills = [], from = 0, to = film.length || I
       if (!step.keys) { left++; continue; }
     } else if (step.does === 'type') {
       step.value = clean(raw.value, 400);
-      if (!step.value || isSecret(step.value) || /(?:^|\s)(?:powershell|cmd|curl|iex|reg add|sudo)\b/i.test(step.value)) { left++; continue; }
+      if (!step.value || isSecret(step.value) || command(step.value)) { left++; continue; }
     } else if (step.does !== 'hand') {
       if (path.length && !path.some((p) => stem(p.toLowerCase()) === stem(name.toLowerCase()))) path.push(name);
       if (step.does === 'menu' && path.length < 2) step.does = 'press';

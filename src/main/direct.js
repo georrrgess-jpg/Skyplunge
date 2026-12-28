@@ -33,7 +33,7 @@ function tip({ acts, exe, title, wish, told }) {
 
 // A model sometimes opens a console to carry out an ordinary Windows task. Leave the
 // existing approval checks in place for actual shell work and for a terminal already open.
-const SHELL = /^(?:(?:windows|microsoft) )?(?:powershell(?: ise| \d+(?:\.\d+)*)?|pwsh|cmd|wt|command prompt|command line|terminal(?: preview)?|git bash|bash|wsl)(?:\.exe)?(?:\s*(?:\((?:admin|administrator|x86|x64)\)|[-/].*))?$/i;
+const { SHELL } = require('./shells');
 const WANTED = /\b(?:terminal|power\s?shell|pwsh|cmd|command (?:line|prompt)|console|git bash|bash|wsl|shell|run (?:this|the|a) (?:script|command)|run (?:npm|pnpm|npx|git|python|pip|node|cargo)\b)/i;
 const AVOID = /\b(?:without|avoid|don't|don’t|do not|never|no)\b[^.?!]{0,36}\b(?:terminals?|power\s?shell|pwsh|cmd|command (?:line|prompt)|console|bash|shell)\b/i;
 function preferApp(cmd, wish = '', front = null) {

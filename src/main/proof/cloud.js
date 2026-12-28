@@ -22,7 +22,13 @@ const FORM = { type: 'json_schema', name: 'proofread', strict: true, schema: { t
 
 const wordsOf = (s) => s.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || [];
 /** Whether a paragraph may go out at all, and is worth it. */
-const sendable = (text) => typeof text === 'string' && text.trim().length >= SHORTEST && text.length <= LONGEST && wordsOf(text).length >= 3 && !sensitive(text);
+const LABELED = /\b(?:pass ?\w*|pin|code|log ?in|sign ?in|user ?name|access|credentials?|key|token|account|passwor[td]|kennwort|zugang\w*|contraseña|mot de passe|wi-?fi|wlan)\b/i, MIXED = /(?<![\p{L}\p{N}])(?=[\p{L}\p{N}!@#$%^&*_+=-]*\p{L})(?=[\p{L}\p{N}!@#$%^&*_+=-]*\p{N})[\p{L}\p{N}!@#$%^&*_+=-]{4,}/u;
+/** @param near the paragraphs around it: a password often stands in the line below the word "password" */
+function sendable(text, near = []) {
+  if (typeof text !== 'string' || text.trim().length < SHORTEST || text.length > LONGEST || wordsOf(text).length < 3 || sensitive(text)) return false;
+  if (near.some((p) => sensitive(`${p}\n${text}`))) return false;
+  return !(MIXED.test(text) && LABELED.test([...near, text].join('\n')));
+}
 
 /** @param raw what the model wrote  @returns [{ from, to, kind, fix: [words], why, serious }] that really stand in the text */
 function checked(raw, text) {

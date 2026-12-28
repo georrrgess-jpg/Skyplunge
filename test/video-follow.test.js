@@ -27,6 +27,7 @@ async function run(t, h, { world = PHOTO, values = {}, ...more } = {}) {
     ask: more.ask && (async (q) => (models.push(q), more.ask(q))),
     wait: async (what) => (asked.push(what), more.wait ? more.wait(what, s) : { kind: 'stop' }),
   } });
+  if (more.front) s.r.agent.front = () => more.front;
   pack.job = () => job;
   const failed = await follow(s.r, h.steps.map((x) => know.lineOf(x)));
   s.settle();
@@ -42,6 +43,16 @@ test('what is there under the name in the video is done, checked and remembered,
   assert.deepEqual(h.steps[0].ways, [['File', 'Export As']]);
   assert.deepEqual(h.steps[0].ok, ['Export Image']);
   assert.equal(r.job.count.fixed, 0);
+});
+
+test('nothing out of a video is typed where it would be carried out as a command', async (t) => {
+  const { takesCommands } = require('../src/main/shells');
+  for (const w of [{ exe: 'WindowsTerminal', title: 'Administrator: Windows PowerShell' }, { exe: 'cmd.exe', title: '' }, { exe: 'explorer', title: 'Run' }, { exe: 'regedit', title: 'Registry Editor' }]) assert.equal(takesCommands(w), true, w.exe);
+  for (const w of [null, { exe: 'explorer', title: 'Pictures' }, { exe: 'winword', title: 'Terminal building.docx - Word' }, { exe: 'pixelroom', title: 'harbor.png' }]) assert.equal(takesCommands(w), false, w?.title);
+  const h = how([{ does: 'type', value: 'hello there', words: 'Type hello there' }, { does: 'key', keys: 'enter', words: 'Press Enter' }]);
+  const r = await run(t, h, { world: { ...PHOTO, title: 'Run', exe: 'explorer' }, front: { exe: 'explorer', title: 'Run' }, wait: async () => ({ kind: 'done' }) });
+  assert.deepEqual(r.deeds, []);
+  assert.deepEqual(r.asked.map((a) => a.kind), ['hand', 'hand'], 'both are theirs to do');
 });
 
 test('what has another name now is found in the menus, by the model out of the real list, and next time by itself', async (t) => {

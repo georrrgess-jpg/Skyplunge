@@ -36,6 +36,8 @@ const POINTS = [
   re(`^(?:summari[sz]e|sum up|recap|give me (?:a |the )?(?:short |quick |brief )?(?:summary|recap|overview|gist|tl;?dr) (?:of|for)) (?:${THIS}|LINK)(?: (?:for me|in|into|with|as) ?(?:(?<n>\\d+|\\w+) (?:points?|bullets?|sentences?|bullet points))?)?$`),
   re(`^(?:what(?:'s| is| was) (?:${THIS}|LINK) (?:about|all about|saying)|what(?:'s| is) (?:the )?(?:gist|summary|point|message) of ${THIS}|(?:the )?takeaways? (?:of|from) ${THIS})$`),
 ];
+const LISTEN = re(`^(?:listen to|read(?: through)?|go over|analy[sz]e|study) (?:all of |the whole of )?(?:${THIS}|LINK)(?: (?:for me|and tell me (?:about it|what (?:it is about|it says|${WHO} says?))))*$`);
+const ASKED = re(`^(?:ask|check with|consult) (?:${THIS}|LINK),? (?:about |for )?(?<q>.+)$`);
 const MORE = /^(?:(?:are there |is there |any )?(?:any )?other (?:places?|spots?|parts?|mentions?|times?|passages?|hits?)(?: (?:in the video|where (?:he|she|it|they) .+|for (?:that|this)))?|(?:and )?(?:where|when) else(?: (?:does|do|is|was) .+)?|(?:the )?next (?:place|spot|hit|mention|one|part|passage)|another (?:place|spot|part|mention|one)|(?:show me |go to |play )(?:the )?(?:next|another|other) (?:place|spot|mention|one|hit|part)s?|(?:is|are) (?:that|those|there) (?:the only|all the) (?:places?|times?|mentions?)|anywhere else)$/i;
 const BEFORE = /^(?:(?:go )?back to the (?:last|previous|first|other) (?:place|spot|one|hit|mention)|(?:the )?(?:previous|last) (?:place|spot|one|hit|mention)|the one before(?: that)?)$/i;
 const INTRO = re(`^(?:skip|jump over|pass|leave out|get past|cut|spare me|fast forward (?:through|past|over))(?: over| past)? (?:the|this|his|her|their|that|all the|all this)? ?(?:long |boring |whole |endless )?(?:intro|introduction|opening|beginning|start|preamble|small ?talk|chit ?chat|welcome|talking at the (?:start|beginning))(?: (?:in|of|on) ${THIS})?(?: and (?:start|begin|get to the point))?$|^(?:go|jump|skip|get|cut) (?:straight |right )?to (?:where it (?:really |actually )?(?:starts|begins|gets (?:interesting|going))|the point|the (?:actual|real) (?:start|beginning|content|thing|video|tutorial|part))(?: (?:in|of) ${THIS})?$`);
@@ -82,6 +84,8 @@ function read(text, { fresh = false, alert = false, words = () => 0 } = {}) {
   }
   if (fresh && MORE.test(s)) return { act: 'more' };
   if (fresh && BEFORE.test(s)) return { act: 'before' };
+  if (about && LISTEN.test(s)) return { act: 'points', n: 5, ...more };
+  if ((m = ASKED.exec(s)) && (about || fresh)) return { act: 'ask', q: m.groups.q, ...more };
   if ((m = INTRO.exec(s))) return { act: 'intro', ...more };
   if (near && (m = TIME.exec(s))) return { act: 'time', at: m.groups.time.split(':').reduce((n, x) => n * 60 + Number(x), 0), ...more };
   for (const a of ALERT) if ((m = a.exec(s))) {

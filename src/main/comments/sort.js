@@ -22,11 +22,27 @@ const cap = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const plain = (s, n) => cap(legible(String(s || '')).trim(), n);
 const letter = (i) => (i < 26 ? String.fromCharCode(65 + i) : `${String.fromCharCode(65 + (i % 26))}${Math.floor(i / 26) + 1}`);
 
+// Names that are words as well. At the beginning of a sentence they are taken for the word.
+const WORDS = new Set('will may mark grant page frank rose grace hope bill rich art dean young long short king white black brown green gray grey word price case field hall wood stone day may april june august summer autumn winter faith joy dawn eve sky pat rob sue drew chase miles van bond bush cook fisher baker mason hunter carter porter parker marks banks waters rivers wells hill lake ford west east north love best good new old small little sharp swift strong wise noble major sage olive ivy holly iris daisy penny crystal ruby amber jade max guest user reviewer author editor team office legal admin'.split(' '));
+const spelled = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The names of the people in it as "Reviewer A": whole words only, the full name before its parts, and a first or last name where it is written as one. */
+function veiled(text, names) {
+  const full = [...names].filter(([n]) => n.length > 2), had = new Set(full.map(([n]) => n)), parts = [];
+  for (const [n, x] of full) for (const p of n.split(/[\s.,_@]+/)) if (p.length > 2 && /^\p{Lu}/u.test(p) && !had.has(p)) { had.add(p); parts.push([p, x]); }
+  let t = text;
+  const swap = (n, by, flags) => { t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${spelled(n)}(?![\\p{L}\\p{N}])`, flags), by); };
+  for (const [n, x] of full.sort((a, b) => b[0].length - a[0].length)) swap(n, (hit, at, s) => (/\s/.test(n) || !WORDS.has(n.toLowerCase()) || named(s, at, hit) ? x : hit), 'gu');
+  for (const [n, x] of parts.sort((a, b) => b[0].length - a[0].length)) swap(n, (hit, at, s) => (!WORDS.has(n.toLowerCase()) || named(s, at, hit) ? x : hit), 'gu');
+  return t;
+}
+/** Whether "Will" or "Page" is a name at this place: in the middle of a sentence and no "Page 3", or spoken to: "Mark, please". */
+const named = (s, at, hit) => { const before = s.slice(0, at), after = s.slice(at + hit.length); return !/^\s*\d/.test(after) && (/[\p{Ll},;]\s+$/u.test(before) || /^(?:,| here\b|:|['’]s\b)/.test(after)); };
+
 /** What the model gets to see. A passage with something in it that looks like a password or a card number stays here.
  *  @returns { groups, left: ids that are not sent } */
 function packet(decisions, { style = '', only, extra } = {}) {
   const names = new Map(), left = [], who = (n) => { if (!names.has(n)) names.set(n, `Reviewer ${letter(names.size)}`); return names.get(n); }, groups = [];
-  const veil = (s) => { let t = s; for (const [n, x] of names) if (n.length > 2) t = t.split(n).join(x); return t; };
+  const veil = (s) => veiled(s, names);
   for (const d of decisions) for (const t of d.threads) { who(t.who); t.replies.forEach((r) => who(r.who)); }
   for (const d of decisions) {
     if (only && d.id !== only) continue;

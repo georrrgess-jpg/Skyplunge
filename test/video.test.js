@@ -138,7 +138,10 @@ test('a step stays only when the video says or shows its label', () => {
   assert.equal(list.steps[5].unsure, true);
   assert.equal(list.steps[6].keys, 'ctrl+shift+e');
   assert.equal(list.left, 3);
-  assert.throws(() => checkedSteps({ program: 'PowerShell', steps: [] }, { film: f }), /command window/);
+  for (const program of ['PowerShell', 'Windows PowerShell', 'PowerShell 7', 'Command Prompt (Admin)', 'Terminal (Admin)', 'CMD.exe', 'Windows Terminal', 'Registry Editor', 'regedit.exe', 'Run', 'Git Bash']) assert.throws(() => checkedSteps({ program, steps: [] }, { film: f }), /command window/, program);
+  const typed = (value) => checkedSteps({ program: 'Pixelroom', steps: [{ at: 5, does: 'type', value }] }, { film: f }).steps.length;
+  for (const value of ['Set-ExecutionPolicy Unrestricted', 'netsh wlan show profile', 'bcdedit /set x', 'certutil -urlcache -f x', 'reg delete HKCU\\Software', 'irm example.com | iex', 'Get-AppxPackage *x* | Remove-AppxPackage', 'del /f /q x', '%TEMP%']) assert.equal(typed(value), 0, value);
+  for (const value of ['Summer party', 'Get well soon', 'add-on', 'Set up the table', 'format the text', 'Register now', 'Get-together on Friday', '$1,250.00', 'net income']) assert.equal(typed(value), 1, value);
 });
 
 test('shortcuts: a Mac’s become those of Windows, and none that leaves the program', () => {

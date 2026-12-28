@@ -8,6 +8,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 h1 { font-size: var(--t-3); font-weight: var(--w-2); line-height: 1.35; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .pad { padding: 12px 14px; }
 .why { color: var(--dust); overflow-wrap: anywhere; }
+.whole { margin-top: 6px; max-height: 220px; overflow-y: auto; white-space: pre-wrap; color: inherit; user-select: text; }
 .fixes { display: flex; flex-wrap: wrap; gap: 6px; }
 .fixes + .why, .why + .fixes { margin-top: 8px; }
 button { font: inherit; }

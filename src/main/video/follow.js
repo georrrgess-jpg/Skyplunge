@@ -11,6 +11,7 @@ const { labelRisk } = require('../risk');
 const { tokens, stem } = require('./search');
 const { sentence } = require('./steps');
 const { learn } = require('./knowhow');
+const { takesCommands } = require('../shells');
 
 const MENU = 50011, TAB = 50019, BUTTONS = new Set([50000, 50002, 50003, 50011, 50013, 50019, 50031, 50005, 50007]), BOXES = new Set([50002, 50003, 50004, 50013, 50015, 50016]);
 const LOOK_MS = 90, SHOWS_MS = 2600, MOST_MENUS = 14, MOST_DEEP = 14, MOST_ROWS = 260, SEARCH_MS = 16000;
@@ -92,6 +93,8 @@ class Follow {
     this.tools.tell?.({ step: id, does: 'do' });
     if (this.tools.home && !(await this.tools.home())) this.stop(step, batch, `${this.how.program || 'The program'} isn’t in front any more, so I stopped before “${step.words || step.label}”.`);
     if (step.does === 'hand' || (step.taste && !this.values[id] && !given)) return this.theirs(step, batch);
+    // The program in front counts, whatever the video calls it: nothing out of a video is typed where it would be carried out.
+    if (takesCommands(this.agent.front?.())) return this.theirs({ ...step, does: 'hand' }, batch);
     for (let tries = 0; ; tries++) {
       const before = await this.view(step);
       const did = await this.act(step, batch);

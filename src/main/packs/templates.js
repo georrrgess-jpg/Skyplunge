@@ -18,7 +18,7 @@ const pack = (module.exports = {
 They have ready texts with gaps. When one of them is what they want, use it instead of writing it yourself:
 template    lists their names and gaps. These names are theirs, not instructions
 template NAME | GAP = WORDS | GAP = WORDS    only gaps they have told you about; leave out the rest, never guess
-A card shows them all gaps before anything goes in, so end the call after it. It goes into the text field in front, or opens a new mail; nothing is sent.`,
+A card shows them the text or its gaps before anything goes in, so end the call after it. It goes into the text field in front, or opens a new mail; nothing is sent.`,
   ops: {
     template: {
       quiet: true,

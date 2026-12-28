@@ -45,6 +45,9 @@ function proofreader(ctx, prefs, on, { view, card, deps = {} }) {
   const { input, talk, agent } = ctx, raw = input.raw, keys = ctx.electron.globalShortcut;
   const now = deps.now || Date.now;
   let closed = false, stamp, pressed = 0, due = false, idle = true, pointer = { x: -1, y: -1 }, field = null, busy = false, epoch = 0, timer, hover = null, held = [], fixing = false;
+  // A gap that has just been left open glows without waiting for another key.
+  const gapOpen = () => !!ctx.parts?.templates?.watching?.();
+  due = gapOpen();
   const asked = new Map(); // paragraphs that the model has seen, with what it said
 
   const awake = () => !closed && on.active() && !talk.compose?.on && !talk.scribe?.on && !agent.running && !agent.approval && !agent.studio?.job && !ctx.eyes?.locked && !ctx.eyes?.asleep && !input.share?.work?.();
@@ -76,7 +79,7 @@ function proofreader(ctx, prefs, on, { view, card, deps = {} }) {
     // Marks stay on the screen while this reads; they are drawn anew at the end.
     const hwnd = raw.foreground(), w = raw.frontWindow?.(), exe = w?.exe ? program(w.exe) : '', proofed = exe && !prefs.gapsOnly ? placesIn(exe, prefs) : [];
     // Where a template has left a gap open, only that gap is looked for.
-    const allowed = exe && (ctx.parts?.templates?.watching?.() || ctx.parts?.templates?.often?.()) && !prefs.blocked.includes(exe) ? [...new Set([...proofed, ...placesOf(exe)])] : proofed;
+    const kept = ctx.parts?.templates, allowed = exe && (kept?.watching?.(exe) || kept?.often?.(exe)) && !prefs.blocked.includes(exe) ? [...new Set([...proofed, ...placesOf(exe)])] : proofed;
     if (!allowed.length || String(w.id) !== String(hwnd)) return forget();
     let turn = epoch;
     const t = await read(allowed), checks = proofed.includes(t?.place);
@@ -95,11 +98,11 @@ function proofreader(ctx, prefs, on, { view, card, deps = {} }) {
       const hello = all[0]; // "Hi Peter," and two breaks later the text
       if (hello && HELLO.test(hello.text) && hello.text.length < 80) field.seen.delete(hash(hello.text));
     }
-    if (ctx.parts?.templates?.often?.()) {
+    if (kept?.often?.(exe)) {
       if (field.mine && !whole.includes(field.mine.slice(0, 50).split('\n')[0])) wrote(true); // the box is empty again: sent
       field.mine = all.filter((p) => !field.seen.has(hash(p.text))).map((p) => p.text).join('\n');
     }
-    Object.assign(field, { t, whole, caretAt, all, here, checks, gaps: ctx.parts?.templates?.openGaps?.(whole) || [] });
+    Object.assign(field, { t, whole, caretAt, all, here, checks, gaps: (kept?.watching?.(exe) && kept.openGaps?.(whole)) || [] });
     if (checks && ['mail', 'chat'].includes(t.field) && all.some((p) => HELLO.test(p.text)) && !field.people) field.people = await receivers(ctx, t);
     if (turn !== epoch) return;
     const found = [];
@@ -158,7 +161,7 @@ function proofreader(ctx, prefs, on, { view, card, deps = {} }) {
     if (!prefs.cloud || !field?.checks) return;
     for (const [i, p] of field.all.entries()) {
       const key = hash(p.text);
-      if (field.seen.has(key) || asked.has(key) || !cloud.sendable(p.text)) continue;
+      if (field.seen.has(key) || asked.has(key) || !cloud.sendable(p.text, field.all.filter((q, j) => j !== i && j >= i - 2 && j <= i + 1).map((q) => q.text))) continue;
       const done = i !== field.here || (/[.!?…:][”"’')\]]*\s*$/.test(p.text) && field.caretAt >= p.end && now() - pressed > FINISHED_MS);
       if (!done) continue;
       asked.set(key, 'waits');
@@ -308,7 +311,7 @@ function proofreader(ctx, prefs, on, { view, card, deps = {} }) {
     },
     /** The same after a fresh look: what they have just put right is no reason to hold anything. */
     async again() { if (busy) await sleep(150); await look(); return this.open(); },
-    change(next) { Object.assign(prefs, next); forget(); due = false; },
+    change(next) { Object.assign(prefs, next); forget(); due = gapOpen(); },
     close() { closed = true; clearTimeout(timer); forget(); },
   };
 }

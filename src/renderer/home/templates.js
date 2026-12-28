@@ -213,8 +213,10 @@ export async function mount(el, { call, on, ui }) {
 
   // --- how marks work -----------------------------------------------------------------------------------------------------
   const marks = switchRow({ title: 'Marks while I type', sub: 'Never in password boxes.', on: false, change: async (v) => { state = await ask('turn', { on: v }); draw(); } });
-  const often = switchRow({ title: 'Suggest a template', sub: 'When you have written nearly the same text three times. For that I read the field when you pause, and keep only numbers made from its words, for 30 days.', on: false, change: async (v) => { state = await ask('prefs', { notice: v }); draw(); } });
-  const off = input({ placeholder: 'putty, notion', maxLength: 4000, spellcheck: false, autocomplete: 'off' }), offField = field('Marks are off in these programs', off, 'With commas between them.');
+  const often = switchRow({ title: 'Suggest a template', sub: 'When you have written nearly the same text three times. For that I read the field you write in when you pause, and keep only numbers made from its words, for 30 days.', on: false, change: async (v) => { state = await ask('prefs', { notice: v }); draw(); } });
+  const answer = (v) => button(v ? 'Yes, notice them' : 'No, thanks', async () => { state = await ask('prefs', { notice: v }); draw(); });
+  const offer = h('div', { class: 'card', hidden: true }, row({ title: 'Shall I notice texts you write again and again?', sub: 'I’d read the field you write in when you pause, and suggest a template the third time.', acts: [answer(false), answer(true)] }));
+  const off = input({ placeholder: 'putty, notion', maxLength: 4000, spellcheck: false, autocomplete: 'off' }), offField = field('Not in these programs', off, 'Marks are off there, and I don’t read what you write. With commas between them.');
   off.addEventListener('change', () => ask('prefs', { blocked: list(off.value) }).then((v) => { state = v; offField.wrong(''); }, (e) => !closed && offField.wrong(e.message)));
   const where = row({ mark: icon(...ICONS.folder), title: 'They are simple files', sub: 'In your Documents.', acts: [button('Open the folder', () => ask('show', {}).catch(complain))] });
 
@@ -226,6 +228,7 @@ export async function mount(el, { call, on, ui }) {
     count();
     marks.knob.setAttribute('aria-checked', String(state.on));
     marks.querySelector('.sub').textContent = !state.windows ? 'This works on Windows only.' : state.trouble === 'ears' ? 'I can’t follow the keys just now. Turn it off and on again.' : 'The last few letters are compared on this PC and forgotten at once. Never in password boxes.';
+    offer.hidden = !state.offer;
     often.knob.setAttribute('aria-checked', String(state.notice));
     where.querySelector('.sub').textContent = `${state.folder}. Give one to somebody, or put one in, and it is there.`;
     if (off !== document.activeElement) off.value = state.blocked.join(', ');
@@ -239,7 +242,7 @@ export async function mount(el, { call, on, ui }) {
     draft = { ...d, gaps: (d.gaps || []).map((g) => ({ ...g })) };
   }
 
-  el.append(ui.head('Templates', 'Texts you use again and again. A few letters bring them, and I fill in what changes.'), start, stage, section('Your templates', {}, search, there),
+  el.append(ui.head('Templates', 'Texts you use again and again. A few letters bring them, and I fill in what changes.'), start, stage, section('Your templates', {}, offer, search, there),
     section('How', {}, card(marks, often, where), h('div', { class: 'tp-off' }, offField), note('The texts of your templates stay on this PC. If you ask OpenAI for something a template is good for, it may see the names of your templates and gaps. Scripts in files from other tools are never run.', 'safe')));
   adopt();
   draw();

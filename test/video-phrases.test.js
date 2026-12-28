@@ -10,8 +10,8 @@ const about = (text, state) => { const r = read(text, state); return r && r.act;
 test('a video is asked, followed and wound to in many ways', () => {
   const WAYS = {
     follow: ['do what this video does', 'Bob, do what this tutorial shows to my photo harbor.jpg', 'follow along with the video', 'do what https://youtu.be/abc123 shows', 'watch this video and do the same', 'do it like in the video', 'repeat what is shown in this clip', 'learn this from the video', 'please carry out the steps in this tutorial', 'I want you to do what this video does'],
-    ask: ['When does she talk about pricing in this video?', 'where in the video does he mention Python', 'in this video, how long does it bake?', 'does the video explain how to export?'],
-    points: ['what are the five main points of this video?', 'give me the key takeaways from this lecture', 'summarize this lecture in 3 points', 'what is this video about?'],
+    ask: ['When does she talk about pricing in this video?', 'where in the video does he mention Python', 'in this video, how long does it bake?', 'does the video explain how to export?', 'ask the video what he says about costs'],
+    points: ['what are the five main points of this video?', 'give me the key takeaways from this lecture', 'summarize this lecture in 3 points', 'what is this video about?', 'listen to the video'],
     intro: ['skip the introduction', 'skip the intro', 'jump to where it starts'],
     alert: ['tell me when he gets to the settings', 'let me know when she talks about the exam', 'tell me when the video gets to the export', 'tell me as soon as the lecture gets to transformers'],
     goto: ['go to the part where he explains the crop tool', 'jump to the settings in the video'],
@@ -27,6 +27,7 @@ test('once a video has been talked about, it need not be named again', () => {
   const state = { fresh: true, words: (s) => (/flour|settings/.test(s) ? 1 : 0.2) };
   for (const [text, act] of [['other places?', 'more'], ['Where else?', 'more'], ['the previous one', 'before'], ['what are the five main points?', 'points'], ['how much flour does he use?', 'ask'], ['go to the settings', 'goto'], ['do what he does', 'follow']]) assert.equal(about(text, state), act, text);
   assert.equal(about('how tall is the Eiffel Tower', state), null);
+  for (const text of ['listen to the radio', 'listen to me', 'ask Paula what he says about costs', 'watch the video']) assert.equal(about(text, state), null, text);
 });
 
 test('what only sounds like it is left to others', () => {

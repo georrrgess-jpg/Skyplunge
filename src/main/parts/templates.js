@@ -38,7 +38,7 @@ module.exports = (ctx) => {
   let recent = new Map(); // which paragraphs were counted a moment ago, by field
 
   function clean(s) {
-    return { blocked: Array.isArray(s.blocked) ? s.blocked.filter((x) => typeof x === 'string').slice(0, 80) : [...OFF], notice: s.notice !== false, used: s.used && typeof s.used === 'object' ? s.used : {}, often: s.often || {}, open: s.open?.until > Date.now() && Array.isArray(s.open.names) ? s.open : null };
+    return { blocked: Array.isArray(s.blocked) ? s.blocked.filter((x) => typeof x === 'string').slice(0, 80) : [...OFF], notice: s.notice === true, asked: ['open', true].includes(s.asked) && s.asked, used: s.used && typeof s.used === 'object' ? s.used : {}, often: s.often || {}, open: s.open?.until > Date.now() && Array.isArray(s.open.names) ? s.open : null };
   }
   function keep() { try { writeSync(file, JSON.stringify({ ...state, often: often.state })); } catch { trouble = 'I couldn’t save that. Is the disk full?'; } }
   const marks = () => store.list.map((t) => t.mark).filter(Boolean);
@@ -87,6 +87,18 @@ module.exports = (ctx) => {
       });
     });
   }
+  /** The finished text and where it goes, for a yes. */
+  function confirm(t, words, w, at) {
+    card ||= writingCard(ctx, 'gaps');
+    const where = w ? { winword: 'Word', excel: 'Excel', outlook: 'Outlook', olk: 'Outlook' }[program(w.exe)] || program(w.exe).replace(/^\p{L}/u, (c) => c.toUpperCase()) : '';
+    return new Promise((done) => {
+      const timer = setTimeout(() => finish(false), ASK_MS);
+      timer.unref?.();
+      const finish = (v) => { clearTimeout(timer); card.hide(); done(v); };
+      card.show({ kind: 'offer', at, title: office(t) ? `Make a new file from “${t.name}”?` : `Put “${t.name}” into ${where || (t.kind === 'mail' ? 'a new mail' : 'the clipboard')}?`, words: words.length > 900 ? `${words.slice(0, 900)}…` : words, whole: true,
+        yes: office(t) ? 'Make the file' : 'Insert', no: 'Cancel' }, (what) => { if (what !== 'shown') finish(what === 'go'); });
+    });
+  }
   function check(gaps, said) {
     const bad = {}, values = {};
     for (const g of gaps) { const v = settle(g, typeof said[g.key] === 'string' ? said[g.key].slice(0, 4000) : ''); if (v.wrong) bad[g.key] = v.wrong; else values[g.key] = v; }
@@ -98,7 +110,7 @@ module.exports = (ctx) => {
    * @param mark what they have typed for it, which goes away  @param said a name: "the offer mail for Miller"
    * @returns whether it is where it was meant to go
    */
-  async function use(t, { hwnd = null, mark = '', after = '', said = '', given: told = null } = {}) {
+  async function use(t, { hwnd = null, mark = '', after = '', said = '', given: told = null, shown: first = false } = {}) {
     if (busy) return false;
     busy = true;
     try {
@@ -112,10 +124,17 @@ module.exports = (ctx) => {
       }
       const p = raw?.cursor?.() || { x: 200, y: 200 }, spot = at?.caret ? { x: at.caret.x, y: at.caret.y, h: at.caret.h } : { x: p.x, y: p.y, h: 0 };
       let values = Object.fromEntries(gaps.map((g) => [g.key, known[g.key]?.sure ? settle(g, known[g.key].value) : null]));
-      if (gaps.some((g) => !values[g.key]?.text)) {
+      const complete = !gaps.some((g) => !values[g.key]?.text);
+      if (!complete) {
         values = await ask(t, gaps, known, spot);
         if (!values) return false;
         await new Promise((r) => setTimeout(r, ctx.templates?.settle ?? 80)); // their program has the keyboard again
+      }
+      // The model has chosen this one, and words on a page may have told it to: they see all of it before it goes anywhere.
+      if (first && complete) {
+        const words = office(t) ? '' : fill(t.text, Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v?.text])));
+        if (!(await confirm(t, words, into && w, spot))) return false;
+        if (into) await new Promise((r) => setTimeout(r, ctx.templates?.settle ?? 80));
       }
       count(t.id);
       if (office(t)) return await make(t, bytes, values, { hwnd: into, mark });
@@ -171,7 +190,9 @@ module.exports = (ctx) => {
     keep();
     ctx.parts?.proof?.sync?.();
   }
-  const watching = () => { if (state.open && state.open.until < Date.now()) { state.open = null; books.clear(); } return !!state.open; };
+  /** @param exe the program in front, where it matters: what is off in it is neither looked at nor counted */
+  const barred = (exe) => !!exe && state.blocked.includes(program(exe));
+  const watching = (exe) => { if (barred(exe)) return false; if (state.open && state.open.until < Date.now()) { state.open = null; books.clear(); } return !!state.open; };
   const isOpen = (g) => state.open?.names.includes(g.key);
   const openGaps = (text) => (watching() ? gapsIn(text).filter(isOpen).map(({ from, to }) => ({ from, to })) : []);
   /** A Word or Excel file with an open gap in front, for "Hold on" before it is printed. */
@@ -192,7 +213,7 @@ module.exports = (ctx) => {
   }
 
   // --- the same text again and again ------------------------------------------------------------------------------------
-  const seesOften = () => state.notice && (store.list.length > 0 || settings.get?.('proof') === true || settings.get?.('suggest') === true);
+  const seesOften = (exe) => state.notice && !barred(exe) && (store.list.length > 0 || settings.get?.('proof') === true || settings.get?.('suggest') === true);
   function wrote(text, { id = '', gone = false } = {}) {
     if (!seesOften()) return;
     // Going out of a field and back into it is no second time.
@@ -269,7 +290,7 @@ module.exports = (ctx) => {
 
   // --- the page ----------------------------------------------------------------------------------------------------------
   const shown = (t) => ({ id: t.id, name: t.name, mark: t.mark, kind: t.kind, subject: t.subject, missing: !!t.missing, text: office(t) ? '' : t.text.slice(0, 400), gaps: t.gaps.length, used: state.used[t.id]?.n || 0, at: state.used[t.id]?.at || 0 });
-  const view = () => ({ on: on(), windows: !!ctx.isWin, folder: 'Documents, Bob, Templates', notice: state.notice, blocked: state.blocked, trouble, restore: !!back,
+  const view = () => ({ on: on(), windows: !!ctx.isWin, folder: 'Documents, Bob, Templates', notice: state.notice, offer: state.asked === 'open', blocked: state.blocked, trouble, restore: !!back,
     items: store.list.map(shown).sort((a, b) => b.at - a.at || b.used - a.used || a.name.localeCompare(b.name)), draft: given && { ...given, bytes: undefined } });
   const refresh = () => { if (visit.active()) home.tell('templates', { refresh: true }); };
   const get = (id) => { const t = store.get(id); if (!t) throw Error('That template isn’t in the folder any more.'); return t; };
@@ -309,6 +330,8 @@ module.exports = (ctx) => {
       if (id && t.id !== id && state.used[id]) { state.used[t.id] = state.used[id]; delete state.used[id]; keep(); }
       given = null;
       rescan();
+      // Whether he may look out for texts that come again is asked once, with the first template.
+      if (!state.notice && !state.asked) { state.asked = 'open'; keep(); }
       return { ...view(), saved: t.id };
     },
     drop({ id } = {}) { drop(id); return view(); },
@@ -326,7 +349,7 @@ module.exports = (ctx) => {
         if (list.length > 80 || list.some((s) => !/^[\p{L}\p{N}_. +()-]{1,120}$/u.test(s))) throw Error('Program names, please, such as slack or notion, with commas between them.');
         state.blocked = list;
       }
-      if (typeof notice === 'boolean') { state.notice = notice; if (!notice) { often.clear(); recent.clear(); } }
+      if (typeof notice === 'boolean') { state.notice = notice; state.asked = true; if (!notice) { often.clear(); recent.clear(); } }
       keep();
       ears?.change?.();
       ctx.parts?.proof?.sync?.();
@@ -395,7 +418,7 @@ module.exports = (ctx) => {
       if (!t) return `There is no template called "${name}". There are: ${store.list.slice(0, 20).map((x) => x.name).join(', ') || 'none'}.`;
       const { gaps } = textIn(t), given = {};
       for (const [k, v] of Object.entries(told || {})) { const g = gaps.find((x) => x.key === keyOf(k)); if (g) given[g.key] = v; }
-      return (await use(t, { given })) ? 'It is in. Nothing was sent.' : 'It is not in: they closed the card, or there was no place for it.';
+      return (await use(t, { given, shown: true })) ? 'It is in. Nothing was sent.' : 'It is not in: they closed the card, or there was no place for it.';
     },
   };
   try { store.scan(); } catch {}
