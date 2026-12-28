@@ -62,7 +62,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
   await p.waitForTimeout(file === 'home' ? 700 : 500);
   await settle(p);
   // A page that failed to mount can still have named, reachable navigation and a retry button.
-  const content = { changes: '.k-drop', manuscript: '.k-drop', evidence: '.k-drop', paperwork: '.k-drop', documents: '.k-drop', browserlink: '.browserlink-page h1', programs: '.page-head h1', calendar: '.cal-board', writing: '.wr-hero', movies: '.mn-hero', start: '.capabilities', coach: '.co-line', camera: '.camera-stage', review: '.review-panel'}[page];
+  const content = { changes: '.k-drop', manuscript: '.k-drop', evidence: '.k-drop', paperwork: '.k-drop', documents: '.k-drop', browserlink: '.browserlink-page h1', programs: '#page > :not(#settings) .page-head h1', calendar: '.cal-board', writing: '.wr-hero', movies: '.mn-hero', start: '.capabilities', coach: '.co-line', camera: '.camera-stage', review: '.review-panel'}[page];
   if (content) {
     await p.locator(content).waitFor({ state: 'attached', timeout: 4000 });
   }
@@ -116,6 +116,8 @@ test('Enter in capability search focuses a result, then Enter on it offers a rev
   const p = await open({ page: 'start' });
   const draft = p.locator('.ask input'), search = p.getByRole('searchbox', { name: 'Search capabilities' });
   await draft.fill('Finish these notes');
+  await p.getByRole('button', { name: 'Everything I can do' }).click();
+  assert.ok(await search.evaluate((box) => box === document.activeElement), 'the box is ready to type into');
   await search.fill('Remind me');
   await search.press('Enter');
   assert.ok(await p.locator('#cap-results button').first().evaluate((button) => button === document.activeElement));
