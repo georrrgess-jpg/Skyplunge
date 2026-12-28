@@ -1,4 +1,4 @@
-/* What Documents and its four tools share: the line that says what is going on, the sheet of paper with marks in it, and the
+/* What Documents and its tools share: the line that says what is going on, the sheet of paper with marks in it, and the
    card at a mark. Sizes, colours and corners come from theme.css and kit.css. */
 .dk > div > .steps-in { margin: calc(var(--gap-2) * -1) 0 var(--gap-5); }
 .dk-line { display: flex; align-items: center; gap: var(--gap-3); min-height: 48px; margin-bottom: var(--gap-4); padding: 6px 8px 6px 16px; border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); font-size: var(--t-3); line-height: var(--lh); }

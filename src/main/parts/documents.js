@@ -36,7 +36,7 @@ module.exports = (ctx) => {
     } catch {} // without encryption they are only known until he is closed
     if (visit) home.tell('documents', { recent: shown() });
   }
-  /** What one of the four tools has just opened. @param ref the table it belongs to, for one that is kept by itself */
+  /** What one of the tools has just opened. @param ref the table it belongs to, for one that is kept by itself */
   function used({ tool, name, files = [], ref }) {
     if (!Object.hasOwn(NAMES, tool) || !name) return;
     const key = (x) => x.tool + '\n' + (x.ref || x.files.join('\n')), now = { id: randomUUID(), tool, name: String(name).slice(0, 200), files: [...files], ...(ref && { ref }), at: Date.now() };

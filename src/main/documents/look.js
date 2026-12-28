@@ -1,6 +1,6 @@
 'use strict';
 // The door of Documents looks at what came in and says what it is: two versions of one text, one long text, several
-// invoices or contracts, or a form. All of it on this PC, with the readers that the four tools have anyway. What it
+// invoices or contracts, or a form. All of it on this PC, with the readers that the tools have anyway. What it
 // finds is an offer. The choice stays with the person, so a wrong guess costs one press.
 const path = require('node:path');
 const fs = require('node:fs/promises');
