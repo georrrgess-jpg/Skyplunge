@@ -142,6 +142,15 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Next step:
 ```
 
+### 2026-12-28, Browser link: consent and secrets
+
+- Branch and last commit: `codex/bob-workspace-7321b80`, see `git log`. Pushed by another session with the owner's yes for these three fixes. The claim on publishing 6.4.0 stays where it is, and nothing was released.
+- Done: the site chooser says that page text can go to OpenAI. The setup question says that Bob sees the addresses of open sites and what can go to OpenAI. In a normal job, page text goes through `blot` before the model gets it.
+- Tested on Linux: `test/browser-consent-64.test.js` (each case failed before its fix) and the other browser link tests. In Windows run 52194942197 on `33eae44` the relay's own tests passed.
+- Not checked: a real Chrome, Edge or Firefox with the installed host. `blot` knows patterns such as keys and card numbers, not everything private, and does not cover pictures of the screen.
+- Watch out for: `bob-browser-source` still has the old `access.html` and needs the same change with a new extension version. Check Firefox's `data_collection_permissions: none` against Mozilla's rules, since page text can go on to OpenAI.
+- Next step: six Windows jobs were red on `33eae44`: work, art, holo, talk, ui, share. In `windows-ui`, `siteactivity` is a dialog and not a page. Leave it out of the loop over the pages and check the dialog by itself.
+
 ### 2026-12-27, Bob 6.0 local preview
 
 - Local branch `codex/bob-6.0-4955c34` starts at the 5.0 handoff `4955c34`. Program commit `eacc051` includes the new tests, UI and version. Commit `2d7555a` adds an offline cost comparison only. No new production dependencies, push, GitHub run, installer launch or release.

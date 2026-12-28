@@ -2,6 +2,7 @@
 const { which } = require('./intent');
 const { channel, foreground, same, blocked, errorText, plain } = require('./channel');
 const { tame } = require('../outside');
+const { blot } = require('../memory/secrets');
 const chunk = 7000;
 const normalize = (s) => plain(s).toLowerCase().replace(/\s+/g,' ');
 
@@ -66,7 +67,8 @@ function bindAgent(ctx, host, ledger, check, occupied) {
       if (reading) {
         const refs = p.elements.filter((e) => !cmd.word || normalize(e.name).includes(normalize(cmd.word)))
           .map((e) => e.ref + ' · ' + e.role + ' · ' + e.name).join('\n');
-        const text = op === 'list' ? refs : p.title + '\n' + p.text + '\n' + refs;
+        // Before it is cut into parts, so that no half of a secret is left at an edge.
+        const text = blot(op === 'list' ? refs : p.title + '\n' + p.text + '\n' + refs);
         const part = cmd.part || 1;
         const piece = cmd.about?.length ? text.split('\n').filter((line) => cmd.about.some((w) => normalize(line).includes(normalize(w)))).join('\n').slice(0,chunk)
           : text.slice((part - 1) * chunk, part * chunk);
