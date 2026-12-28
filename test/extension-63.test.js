@@ -111,7 +111,7 @@ test('Both MV3 bundles contain only local code, no automatic content script or r
     assert.doesNotMatch(html, /https?:|\sstyle=|\son\w+=/);
     if (target === 'firefox') {
       assert.equal(m.browser_specific_settings.gecko.id, 'bob-browser@skyplunge.com');
-      assert.deepEqual(m.background.scripts, ['sites.js', 'session.js', 'page.js', 'background.js']);
+      assert.deepEqual(m.background.scripts, ['sites.js', 'session.js', 'page.js', 'video.js', 'background.js']);
     } else {
       const key = createHash('sha256').update(Buffer.from(m.key, 'base64')).digest('hex').slice(0, 32);
       const id = key.replace(/./g, (digit) => 'abcdefghijklmnop'[parseInt(digit, 16)]);

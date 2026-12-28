@@ -11,7 +11,7 @@ function manifest(target) {
   const common = {
     manifest_version: 3,
     name: 'Bob for Browser',
-    version: '7.0.0',
+    version: '8.0.0',
     description: 'Let Bob on this PC work on the sites you choose. He asks before he sends, buys or deletes, and one press stops him.',
     incognito: 'not_allowed',
     permissions: ['nativeMessaging', 'tabs', 'storage', 'scripting'],
@@ -27,7 +27,7 @@ function manifest(target) {
   };
   if (target === 'firefox') return {
     ...common,
-    background: { scripts: ['sites.js', 'session.js', 'page.js', 'background.js'] },
+    background: { scripts: ['sites.js', 'session.js', 'page.js', 'video.js', 'background.js'] },
     browser_specific_settings: {
       gecko: {
         id: 'bob-browser@skyplunge.com', strict_min_version: '140.0',
@@ -44,10 +44,13 @@ function build(out = path.resolve('dist/browser-63')) {
   // Beside this file in a copy that holds nothing but the extension.
   const picture = [path.join(__dirname, 'icon.png'), path.join(__dirname, '../assets/icon.png')].find((file) => fs.existsSync(file));
   const made = icons(fs.readFileSync(picture));
+  // Bob's own browser uses the same words for videos, so they are kept where he lives.
+  const video = [path.join(__dirname, 'video.js'), path.join(__dirname, '../src/main/video/in-page.js')].find((file) => fs.existsSync(file));
   for (const target of ['chromium', 'firefox']) {
     const folder = path.join(out, target);
     fs.mkdirSync(folder, { recursive: true });
     for (const name of FILES) fs.copyFileSync(path.join(__dirname, name), path.join(folder, name));
+    fs.copyFileSync(video, path.join(folder, 'video.js'));
     for (const [name, bytes] of Object.entries(made)) fs.writeFileSync(path.join(folder, name), bytes);
     fs.writeFileSync(path.join(folder, 'manifest.json'), JSON.stringify(manifest(target), null, 2) + '\n');
   }

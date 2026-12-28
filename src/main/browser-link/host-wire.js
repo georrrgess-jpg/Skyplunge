@@ -53,7 +53,12 @@ const fields = {
   enter: ['tabId', 'origin', 'doc', 'ref', 'approved'],
   // Tabs by their number, each time with the site and the page that were meant.
   find: ['words'], open: ['url'], show: ['tabId', 'origin', 'doc'], shut: ['tabId', 'origin', 'doc', 'approved'],
+  // The video on a page that was read: { do, at, play, skip, width, times }, see ../video/in-page.js
+  video: ['tabId', 'origin', 'doc', 'film'],
 };
+const FILM = { at: (n) => second(n), skip: (n) => Number.isSafeInteger(n) && n >= 0 && n < 1e8, width: (n) => Number.isInteger(n) && n >= 96 && n <= 1280,
+  play: (v) => v === true, times: (list) => Array.isArray(list) && list.length > 0 && list.length <= 40 && list.every(second) };
+const second = (n) => Number.isFinite(n) && n >= 0 && n < 864000;
 function validOrigin(s) {
   try {
     return typeof s === 'string' && s.length <= 261 && /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,63}$/.test(s) &&
@@ -69,6 +74,8 @@ const valid = {
   approved: (v) => v === true || v === 'rule',
   value: (s) => typeof s === 'string' && s.length > 0 && s.length <= 4000 && !/\p{Cc}/u.test(s),
   direction: (s) => s === 'up' || s === 'down',
+  film: (f) => record(f) && ['state', 'captions', 'chapters', 'seek', 'play', 'pause', 'still', 'probe'].includes(f.do) &&
+    Object.keys(f).every((k) => k === 'do' || (Object.hasOwn(FILM, k) && FILM[k](f[k]))),
   words: (s) => typeof s === 'string' && s.length <= 200 && !/\p{Cc}/u.test(s),
   url: (s) => {
     try { return typeof s === 'string' && s.length <= 2048 && !/[\s\p{Cc}]/u.test(s) && validOrigin(new URL(s).origin); } catch { return false; }

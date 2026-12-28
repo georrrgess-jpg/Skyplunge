@@ -271,10 +271,10 @@ test('The greeting says which extension is running, and Bob takes it as it is se
     tabs: new Proxy({}, { get: () => ear }), permissions: { onAdded: ear, onRemoved: ear }, storage: {},
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../browser-extension/background.js'), 'utf8'), {
-    chrome, navigator: { userAgent: 'Chrome/140' }, setTimeout: () => 0, clearTimeout() {}, inPage() {}, TextEncoder,
+    chrome, navigator: { userAgent: 'Chrome/140' }, setTimeout: () => 0, clearTimeout() {}, inPage() {}, inVideo() {}, TextEncoder,
     browserSession: () => ({ status: () => ({}), close: async () => {}, reconcile: async () => {} }),
   });
-  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ event: 'hello', browser: 'chrome', version: 1, extension: '7.0.0' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ event: 'hello', browser: 'chrome', version: 1, extension: '8.0.0' }]);
 
   const taken = (hello) => {
     const child = Object.assign(new EventEmitter(), { kill() {}, stdout: Object.assign(new EventEmitter(), { destroy() {} }), stdin: Object.assign(new EventEmitter(), { write() {}, destroy() {}, end() {} }) });
@@ -284,7 +284,7 @@ test('The greeting says which extension is running, and Bob takes it as it is se
     line?.close?.();
     return failed ? false : says;
   };
-  assert.equal(taken(sent[0]), '7.0.0');
+  assert.equal(taken(sent[0]), '8.0.0');
   assert.equal(taken({ event: 'hello', browser: 'chrome', version: 1 }), '', 'the extension of before still gets in');
   assert.ok(!taken({ ...sent[0], extension: 'latest' }));
 });

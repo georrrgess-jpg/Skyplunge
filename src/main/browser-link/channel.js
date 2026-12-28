@@ -146,7 +146,12 @@ function channel(ctx, host, ledger, check) {
     if (r?.ok !== true) throw blocked('I couldn’t verify the result. Check the tab before trying again.');
     return { ...r, asked: body.approved === true };
   }
-  return { tabs, grants, read, action, guard, signal, end, close, request,
+  /** One thing about the video on a page that was read, see ../video/in-page.js. It changes nothing there, so it asks nothing. */
+  async function video(p, film) {
+    guard();
+    return request(p.browser, { op: 'video', ...scope(p), doc: p.doc, film });
+  }
+  return { tabs, grants, read, action, video, guard, signal, end, close, request,
     has: (browser, id) => leases.some((t) => t.browser === browser && (id == null || t.tabId === id)) };
 }
 
