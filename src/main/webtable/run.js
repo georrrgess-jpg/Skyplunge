@@ -109,7 +109,7 @@ async function collect(tab, o, signal) {
         await pause('press');
         if (more ? !(await ask(tab, { op: 'press', name })).pressed : !(await ask(tab, { op: 'scroll', entry: recipe.entry }))) break;
         let now = all;
-        for (let i = 0; i < 12 && now <= all; i++) { await wait(SETTLE / 12, signal); now = (await ask(tab, { op: 'count', entry: recipe.entry })).entries; if (!more && i > 5 && now <= all) break; }
+        for (let i = 0; i < 12 && now <= all; i++) { await wait(SETTLE / 12, signal); now = (await ask(tab, { op: 'count', entry: recipe.entry })).entries; if (!more && i > 5 && now <= all && !(claim?.n > rows.length + doubles)) break; }
         if (now <= all) break;
         if (!more) recipe = { ...recipe, next: { how: 'scroll' } };
         await tab.settle(signal);

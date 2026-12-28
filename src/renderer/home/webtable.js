@@ -110,7 +110,7 @@ export async function mount(el, { call, on, ui }) {
       const line_ = ui.row({ mark: icon(...ICONS.webtable), title: l.name, sub: `${l.host} · ${many(l.count, 'entry')}${l.full ? '' : ', not complete'} · ${ui.ago(l.at)}`, acts: [plan, again, h('button', { class: 'icon-btn', 'aria-label': `Delete ${l.name}`, title: 'Delete', onclick: async () => {
         const next = await ask('forget', { id: l.id }).catch((e) => void say(e.message, 'bad'));
         if (!next) return;
-        state.saved = next.saved;
+        state = next; // what is told of it next is no news then, and the way back stays
         ui.undone(line_, `Deleted: ${l.name}`, async () => take(await ask('restore')));
       } }, icon(...ICONS.bin))].filter(Boolean) });
       return line_;
