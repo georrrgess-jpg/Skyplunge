@@ -24,9 +24,10 @@ const AGAINST = [
   [/\b(?:non-refundable|not (?:be )?(?:liable|responsible)|sole(?:ly)?(?: and)? (?:exclusive|liab|responsib|remed)\w*|exclusive remed\w+|entire liability|as is|disclaims?|automatically renew|suspend|without notice|for any or no reason|irrevocabl\w+|remains? (?:responsible|liable)|deemed|expire|forfeit|penalt\w+|under no circumstances|in no event|not be more than|waive\w*|will not|shall not|may not|must)\b/i, 2],
 ];
 // What binds, in a contract.
+const MANY = '(?:(?:\\w+ )?\\(?\\d+\\)?|one|two|three|four|five|six|seven|ten|twelve|fourteen|thirty|sixty|ninety)', SPAN = '(?:business |working )?(?:days?|hours?|weeks?|months?|years?)';
 const BINDING = [
-  [/\b(?:within|at least|no later than|not later than|more than|up to) (?:\w+ )?\(?\d+\)? (?:business )?(?:days?|hours?|weeks?|months?|years?)\b|\b\d+ (?:days?|hours?|weeks?|months?|years?)[’']? (?:\w+ )?notice\b/i, 3],
-  [/\bautomatically renew|non-refundable|suspend|not disclose|under no circumstances|cumulative liability|exclusive remed|either party may terminate|terminat\w+ .{0,30}(?:any or no|convenience|immediately)/i, 3],
+  [new RegExp(`\\b(?:within|at least|no later than|not later than|more than|up to) ${MANY} ${SPAN}\\b|\\b${MANY} ${SPAN}[’']? (?:(?:\\w+ )?notice|before|in advance|prior)\\b`, 'i'), 3],
+  [/\b(?:automatically renew|renews? (?:by itself|automatically))|non-refundable|suspend|not disclose|under no circumstances|cumulative liability|exclusive remed|either party may terminate|terminat\w+ .{0,30}(?:any or no|convenience|immediately)/i, 3],
   [/\b(?:refunds?|liab(?:le|ility)|assigns? all right|retains? all right|survive|only with .{0,30}(?:permission|consent)|prior (?:written )?(?:consent|permission|approval)|without (?:any )?restriction|third part(?:y|ies)|notify)\b/i, 1.5],
 ];
 const WEAK = [
