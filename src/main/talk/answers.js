@@ -97,7 +97,8 @@ class Answers {
   /** What is about an earlier question. @returns { care, run } or null */
   hears(text) {
     const { talk, threads } = this, now = Date.now(), list = threads.answers(), run = (fn) => ({ care: 'soon', own: true, run: async () => fn() });
-    if (this.doubt && now - this.doubt.at < 30e3 && !talk.agent.approval) {
+    // A yes is for what he said last. A helper may have asked something since, or the job is over and has told so.
+    if (this.doubt && talk.lastLine === this.doubt.line && now - this.doubt.at < 30e3 && !talk.agent.approval) {
       const { doubt } = this;
       if (NOD.test(text)) return run(() => ((this.doubt = null), this.agent.running ? talk.during.pass(doubt.text, { kind: 'fix' }) : (talk.work(doubt.text), true)));
       if (NOPE.test(text)) return run(() => ((this.doubt = null), { answer: 'Okay, then the job goes on as it was.', other: true }));

@@ -47,3 +47,42 @@ test('a plain yes, “do it” and “yes to both” are still for both', async 
   for (const said of ['yes', 'yes, please', 'do it', 'go ahead', 'yes to both', 'yes, all of them']) assert.deepEqual((await card(t, said)).log, ['Hotel in Rome: true', 'Mail to Dana: true'], said);
   for (const said of ['no', 'no, neither', 'stop', 'never mind']) assert.deepEqual((await card(t, said)).log, ['Hotel in Rome: false', 'Mail to Dana: false'], said);
 });
+
+/** The job in front goes on for long; a helper has a question, which is told in a line. */
+async function between(t, before = () => {}) {
+  const b = await bob(t), log = [];
+  b.crew.asking.times.tell = 30;
+  b.script.push({ text: 'say On it.\n', ms: 60000 });
+  b.talk.submit('fill in the whole form for me');
+  await until(() => b.agent.running);
+  before(b);
+  asks(b, 'Tidy my desktop', 'tidy my desktop', 'Move 14 files to the Recycle Bin?', log);
+  await until(() => b.captions.some((c) => /has a question|One question/.test(c)));
+  return { ...b, log };
+}
+test('a yes goes to whoever asked last, not to an older doubt whether something was meant for the job', async (t) => {
+  const passed = [], b = await between(t, ({ talk }) => {
+    talk.during.pass = (text) => passed.push(text);
+    talk.during.settle('what about blue?', { word: '', rest: '' });
+    assert.match(talk.lastLine, /something to change in the job/);
+  });
+  await b.say('yes');
+  await until(() => b.log.length);
+  assert.deepEqual([b.log, passed], [['Tidy my desktop: true'], []]);
+});
+
+test('right after the doubt a yes is for the job, and once that is over it begins nothing', async (t) => {
+  for (const over of [false, true]) {
+    const b = await bob(t), did = [];
+    b.script.push({ text: 'say On it.\n', ms: 300 }, { text: 'done The form is filled in.\n' });
+    b.talk.submit('fill in the whole form for me');
+    await until(() => b.agent.running);
+    b.talk.during.settle('what about blue?', { word: '', rest: '' });
+    if (over) await b.idle();
+    b.talk.during.pass = (text) => did.push(`the job hears: ${text}`);
+    b.talk.work = (text) => did.push(`begun: ${text}`);
+    await b.say('okay');
+    await until(() => over || did.length);
+    assert.deepEqual(did.filter((s) => /blue/.test(s)), over ? [] : ['the job hears: what about blue?']);
+  }
+});
