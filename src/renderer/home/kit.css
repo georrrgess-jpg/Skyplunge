@@ -80,8 +80,8 @@
 /* Plain words on the sheet: the sign of the page, its name, one line on what it is for, and at the right what to do first.
    The light of the page is a wash in the corner of the sheet, without a frame and gone before the first group. */
 .page-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 14px; margin-bottom: var(--gap-5); }
-.page-head h1 { grid-area: 1 / 2; font-size: var(--t-title); font-weight: var(--w-3); letter-spacing: -0.026em; line-height: var(--lh-1); text-wrap: balance; outline: none; }
-.page-head p { grid-area: 2 / 2; font-size: var(--t-3); line-height: var(--lh); color: var(--dust); max-width: 62ch; text-wrap: pretty; }
+.page-head h1 { grid-area: 1 / 2; min-width: 0; overflow-wrap: anywhere; font-size: var(--t-title); font-weight: var(--w-3); letter-spacing: -0.026em; line-height: var(--lh-1); text-wrap: balance; outline: none; }
+.page-head p { grid-area: 2 / 2; font-size: var(--t-3); line-height: var(--lh); color: var(--dust); max-width: 62ch; min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
 .page-head > .acts { grid-area: 1 / 3 / span 2; }
 .emblem { grid-area: 1 / 1; display: grid; place-items: center; color: var(--area); }
 .emblem svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -193,7 +193,7 @@
 .link { min-height: 24px; padding: 0; color: var(--tint); font-weight: var(--w-2); text-align: left; }
 .link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-.input { width: 100%; height: max(40px, var(--hit), calc(var(--t-3) * 2.4)); padding: 0 14px; border: 0; border-radius: var(--r-2); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-3); font-weight: var(--w); user-select: text; transition: box-shadow var(--d-quick); }
+.input { width: 100%; height: max(40px, var(--hit), calc(var(--t-3) * 2.4)); padding: 0 14px; border: 0; border-radius: var(--r-2); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-3); font-weight: var(--w); text-overflow: ellipsis; user-select: text; transition: box-shadow var(--d-quick); }
 .input:hover { box-shadow: inset 0 0 0 1px var(--dust); }
 .input:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--tint), 0 0 0 4px color-mix(in srgb, var(--tint) 18%, transparent); }
 .input:disabled { opacity: 0.55; }

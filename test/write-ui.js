@@ -67,6 +67,7 @@ for (const [width, theme] of [[1180, 'dark'], [460, 'light']]) test(`a pasted ma
   await p.evaluate(() => window.tell({ page: 'templates', data: { refresh: true } }));
   await p.locator('.tp-list .row').nth(3).waitFor();
   await clean(r, `templates list ${width}`);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.tp-list .row')].filter((row) => { const k = row.querySelector('.mark kbd')?.getBoundingClientRect(), n = row.querySelector('.title').getBoundingClientRect(); return k && k.right > n.left + 1 && k.bottom > n.top + 1; }).map((row) => row.innerText)), [], 'a mark lies on a name');
   await p.getByRole('button', { name: 'More for Thank you' }).click();
   await p.getByRole('menuitem', { name: 'Delete' }).click();
   await p.getByText('“Thank you” is deleted.').first().waitFor();
@@ -145,4 +146,18 @@ for (const look of ['dark', 'light']) test(`the small card and the lines, ${look
   await p.getByText('I don’t know which day').first().waitFor();
   if (shots) await p.screenshot({ path: path.join(shots, `card-wrong-${look}.png`) });
   assert.deepEqual(errors, []);
+});
+
+test('the lines in other programs stand still when Bob is set to less motion', { skip }, async (t) => {
+  const { easeOf } = require('../src/main/ease'), dir = path.join(__dirname, '../src/renderer');
+  const b = await tool.chromium.launch();
+  t.after(() => b.close());
+  for (const [motion, moving] of [['less', 0], ['auto', 2]]) {
+    const p = await b.newPage();
+    await p.route('**/*', (r) => { const f = path.join(dir, new URL(r.request().url()).pathname); return fs.existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404 }); });
+    await p.addInitScript((ease) => { const h = {}; window.tell = (n, d) => h[n].forEach((f) => f(d)); window.bobApi = { ease, on: (n, f) => (h[n] ||= []).push(f), send() {} }; }, easeOf({ motion }));
+    await p.goto('https://bob.invalid/writing-lines.html');
+    await p.evaluate(() => window.tell('signs:lines', { marks: [{ kind: 'gap', rects: [[20, 20, 80, 16]] }, { kind: 'spelling', rects: [[20, 60, 80, 16]] }] }));
+    assert.equal(await p.evaluate(() => document.getAnimations().length), moving, motion);
+  }
 });

@@ -273,3 +273,13 @@ test('a receipt can’t be changed, and leaving an unsaved copy is asked first',
   await r.p.waitForSelector('.k-drop');
   r.fine();
 });
+
+test('a very long file name without a blank stays in the window', { skip }, async (t) => {
+  for (const width of [1180, 460]) {
+    const r = await open(t, { width });
+    await shown(r, r.file('Quarterly_report_of_the_northern_harbor_association_with_all_corrections_final_version_27_approved.pdf', await made.paper([{ rows: [['Minutes of the harbor association', 72, 80, 16, true], ['The gate stays open until eight.', 72, 120]] }])));
+    await r.drawn();
+    await clean(r, `pdf long name ${width}`);
+    assert.ok(await r.p.evaluate(() => [...document.querySelectorAll('.page-head *')].every((e) => e.getBoundingClientRect().right <= innerWidth)), `the head ends in the window at ${width}`);
+  }
+});

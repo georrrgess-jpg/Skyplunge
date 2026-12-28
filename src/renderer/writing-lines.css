@@ -14,6 +14,8 @@ html:has(.guard), .guard { pointer-events: auto; cursor: pointer; }
   .line { animation: come 140ms ease-out; transform-origin: 0 50%; }
   .gap { animation: breathe 2.4s ease-in-out 3; }
 }
+/* What is set in Bob counts as well, not only what is set in Windows. */
+:root[data-motion='less'] :is(.line, .gap) { animation: none; }
 @keyframes come { from { opacity: 0; transform: scaleX(0.6); } }
 @keyframes breathe { 50% { box-shadow: 0 0 16px 4px #ffb020b0; } }
 @media (forced-colors: active) { .line { background: Highlight; } .gap { border-color: Highlight; } }

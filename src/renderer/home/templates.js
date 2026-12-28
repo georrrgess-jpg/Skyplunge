@@ -152,7 +152,7 @@ export async function mount(el, { call, on, ui }) {
     paper = h('div', { class: `tp-paper${draft.kind === 'excel' ? ' sheet' : ''}`, tabindex: '-1' });
     saying = h('div', {});
     plain = null;
-    const how = draft.id ? null : note(src.length ? `I laid ${src.length === 1 ? 'one earlier text' : `${src.length} earlier texts`} beside it: ${src.slice(0, 3).map((f) => f.name).join(', ')}${src.length > 3 ? ` and ${src.length - 3} more` : ''}. What changed is a gap.` : `I found no earlier text like it, so I marked only what nearly always changes.${draft.failed?.length ? ` ${draft.failed.join(' ')}` : ''}`, src.length ? 'good' : 'wait');
+    const how = draft.id ? null : note(src.length ? `I compared it with ${src.length === 1 ? 'one earlier text' : `${src.length} earlier texts`}: ${src.slice(0, 3).map((f) => f.name).join(', ')}${src.length > 3 ? ` and ${src.length - 3} more` : ''}. What differs became a gap.` : `I found no earlier text like it, so I marked only what nearly always changes.${draft.failed?.length ? ` ${draft.failed.join(' ')}` : ''}`, src.length ? 'good' : 'wait');
     const kind = book ? null : ui.seg('What it is', [['text', 'Text'], ['mail', 'Mail']], draft.kind, (k) => { draft.kind = k; subjectField.hidden = k !== 'mail'; });
     subjectField.hidden = draft.kind !== 'mail';
     const typed = area({ rows: 8, maxLength: 60000, 'aria-label': 'The text, with each gap between ‹ and ›', spellcheck: false });

@@ -48,7 +48,10 @@
 .tp-facts { display: block; font-size: var(--t-1); }
 .tp-off { margin: var(--gap-4) 0; }
 @container templates (width < 520px) {
-  .tp-list .row > .mark, .tp-list .row > .mark:has(kbd) { width: auto; max-width: 6em; margin-right: 0; }
+  .tp-list .row > .mark { margin-right: 0; }
+  /* A long mark stands above the name, not on it. */
+  .tp-list .row:has(> .mark kbd) { padding-left: 0; row-gap: 6px; }
+  .tp-list .row > .mark:has(kbd) { position: static; width: auto; max-width: 100%; min-width: 0; height: auto; flex: 1 0 100%; }
   .tp-two { grid-template-columns: 1fr; }
   .tp-paper { padding: var(--gap-4); }
   .tp-wait { flex-wrap: wrap; }
