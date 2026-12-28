@@ -138,7 +138,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| Bob 7.0: the whole app, the browser extension, version, news and README | `claude/dazzling-ritchie-sf1bvx` | A large update in stages. Finished and tested pieces are pushed, unfinished ones stay local. Publishing waits for the owner’s yes | 2026-12-28 02:45 | 2026-12-29 12:00 |
+| Publishing Bob 7.0.0 and the extension’s source branch | `claude/dazzling-ritchie-sf1bvx` | Built and tested, see Handoffs. Waits for the owner’s yes | 2026-12-28 13:00 | 2026-12-30 12:00 |
 
 ## Handoffs
 
@@ -154,6 +154,16 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for:
 - Next step:
 ```
+
+### 2026-12-28, Bob 7.0 is ready and waits for the owner's yes
+
+- Branch and last commit: `claude/dazzling-ritchie-sf1bvx`, the commit that Windows run 52298068998 tested: `7efb7d4`. Not published.
+- Done: everything under "Changes in 7.0.0". The last mends before that commit: he waits with his keys while the owner clicks in a program beside him, and puts right what was lost on the way. When a page takes the cursor away just as a text is complete, the next text still goes into the box he wrote in. A space of theirs that is crossed with his own on its way is noticed. A file that is gone is named as gone. Typing notices that the cursor went back over a word when the next one begins alike, and puts right several slips side by side. A 3D model rests on a PC without a graphics card. A tutorial covers a password box also when Windows is slow to name it.
+- Not done: `bob-browser-source` still holds the preview of the extension from 6.3. It needs the files of `browser-extension/` in version 7.0.0.
+- Tested: the Windows run above, 52 of 52 jobs green at the first try, installer included. Three more runs of `windows-web` and two of `windows-tutorial` on the same commit, all green. The runs before it had each a failure or two; what caused them was mended, except two that only passed when repeated: `windows-reading` on a slow machine, where the time ran out, and once the time limit for a huge page in `windows-web`, which has been faster since.
+- Not checked: what the real model answers, a real Chrome, Edge or Firefox of a user with the extension, real websites, Excel, Outlook and Gmail, real news feeds, and how smooth the 3D pictures are with a real graphics card.
+- Watch out for: when the cursor is moved by a program in the very instant that a backspace for a slip is on its way, that key can hit a letter of theirs (`test/pen-race.test.js`, about one round in 400): he stops then. `test/access.test.js` runs only where there is no Windows, so the Windows run says nothing about it. A few Windows scripts depend on how fast the machine is.
+- Next step: publish from that run once the owner has said yes for 7.0.0, then compare size and SHA-256.
 
 ### 2026-12-28, Bob 6.4.0 is published
 
