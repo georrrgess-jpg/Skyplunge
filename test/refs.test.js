@@ -30,6 +30,10 @@ test('a wish to see pictures of something is understood, however it is put', () 
     ['show me photos of Lisbon', 'Lisbon', 'pictures', 'photo'],
     ['show me what the Taj Mahal looks like', 'the Taj Mahal', 'look'],
     ['show me references for a dragon, only drawings', 'a dragon', 'refs', 'drawing'],
+    ['something cosy for my café, show me some references', 'something cosy for my café', 'refs'],
+    ['I am designing a treehouse, find me some inspiration', 'a treehouse', 'refs'],
+    ['open the mail and show me pictures', undefined],
+    ['he said she would give me references', undefined],
     ['I need something cosy references for my café', undefined],
     ['show me old engravings of whales', 'whales', 'pictures', 'drawing'],
   ]) {

@@ -39,6 +39,7 @@ const MANY = new RegExp(`^(?:(?:${SHOW}|can i see|show) )?${SOME}(?:${VISUAL}ref
 const ONE = /^(?:show (?:me |us )?|let me see |find (?:me )?|can i see |i(?:'d like| want| would like) to see )(?:an? |some |the )?(?:real |good |nice |actual )?(photo|photograph|picture|pic|image) (?:of|showing) (.+)$/i;
 const LIKE = /^(?:(?:so |and )?(?:show me |i(?:'d like| want| would like) to (?:see|know) |do you know |tell me |let me see )?what (?:does |do |did |would )?)(.+?) (?:actually |really )?looks? like(?: (?:in real life|in reality|up close|exactly|from the outside|from the inside))?$/i;
 const SAMPLES = new RegExp(`^${SHOW} ${SOME}(?:examples|samples) of (.+)$`, 'i');
+const LAST = /^(?:i(?:'m| am)? (?:want|need|think(?:ing)? of|look(?:ing)? for|plan(?:ning)?|design(?:ing)?|build(?:ing)?|draw(?:ing)?|paint(?:ing)?) |(?=something |an? ))(.{3,100}?)(?:[,.;:]| and| so)+ (?:please )?(?:show|find|get|give) me (?:some |a few )?(references?|reference pictures|pictures|photos|inspiration)$/i;
 
 /**
  * Do they want to see pictures of something from the open collections?
@@ -48,6 +49,8 @@ function wanted(text) {
   const raw = String(text), t = core(raw);
   if (!t || t.length > 180) return null;
   let m;
+  // "Something cosy for my café, show me some references"
+  if ((m = LAST.exec(t))) return wanted(`show me ${m[2]} ${/^(?:ref|insp)/i.test(m[2]) ? 'for' : 'of'} ${m[1]}`);
   if ((m = LIKE.exec(t))) {
     const subject = tidy(m[1]);
     // "What does she look like" and "what do good ones look like" need to know more than a word.
