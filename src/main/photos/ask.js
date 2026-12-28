@@ -1,7 +1,7 @@
 'use strict';
 // Takes apart what somebody says about their photos: what is to be seen, what is not, when, where, and who. All of it on
 // the PC. What is left over in words goes to the network that compares sentences with pictures (clip.js).
-const { when } = require('./when');
+const { when, unread } = require('./when');
 const { plain } = require('./places');
 const { tidy } = require('../language');
 
@@ -68,7 +68,7 @@ function understand(said, { now = Date.now(), places, mine = null, names = [] } 
   // "Our wedding photos": what kind they are stands before the word.
   t = t.replace(new RegExp(`(?<=\\S)\\s+${PICS}(?=\\s*(?:$|,|\\b(?:from|in|at|of|with|without|taken|that|where)\\b))`, 'i'), '').replace(/^(?:our|my) (?=\S)/i, '');
   const order = /\b(?:the |my |our )?(newest|latest|most recent|recent|oldest|earliest|first)(?: ones?)?(?: first)?\b/i.exec(t);
-  if (order && !/\bfirst (?:day|dance|step|time|birthday|class|communion)/i.test(t)) {
+  if (order && !/\bfirst (?:of|quarter|half|january|february|march|april|may|june|july|august|september|october|november|december|day|dance|step|time|birthday|class|communion)/i.test(t)) {
     q.order = /old|earl|first/i.test(order[1]) ? 'old' : 'new';
     t = t.replace(order[0], ' ');
   }
@@ -98,6 +98,11 @@ function understand(said, { now = Date.now(), places, mine = null, names = [] } 
   // The place before the time, or "from May" would be looked for on the map.
   const time = when(t.replace(/\s+/g, ' '), now, { south: !!mine && mine.south });
   if (time) (t = time.rest), delete time.rest, (q.when = time);
+  else {
+    // A time that nobody can read is told, and never looked for as if it were on the photo.
+    const left = unread(t);
+    if (left) (t = left.rest), (q.unread = left.said);
+  }
   const named = who(t, names);
   if (named.who.length) (q.who = named.who), (t = named.rest);
   // "Photos of Paris" may be from there, or show something like it; so may "our trip to Japan".
@@ -119,7 +124,8 @@ const nothing = (q) => !q.text && !q.not.length && !q.people && !q.when && !q.wh
 /** One thing more about what is on the wall: "only from Italy", "without people", "and at night". What is new takes the place of the same kind. */
 function joined(was, more) {
   const text = more.text && was.text && !was.text.toLowerCase().includes(more.text.toLowerCase()) ? `${was.text}, ${more.text}` : more.text || was.text;
-  return { ...was, text, not: [...new Set([...was.not, ...more.not])], people: more.people || was.people, when: more.when || was.when, where: more.where || was.where, who: more.who.length ? [...was.who, ...more.who.filter((g) => !was.who.some((x) => x.id === g.id))] : was.who, kind: more.kind || was.kind, order: more.order || was.order, ...((more.but || was.but) && { but: more.but || was.but }) };
+  const { unread: _, ...base } = was;
+  return { ...base, ...(more.unread && { unread: more.unread }), text, not: [...new Set([...was.not, ...more.not])], people: more.people || was.people, when: more.when || was.when, where: more.where || was.where, who: more.who.length ? [...was.who, ...more.who.filter((g) => !was.who.some((x) => x.id === g.id))] : was.who, kind: more.kind || was.kind, order: more.order || was.order, ...((more.but || was.but) && { but: more.but || was.but }) };
 }
 
 module.exports = { understand, joined, nothing, PICS, PEOPLE, clean };

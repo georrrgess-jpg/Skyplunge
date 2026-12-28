@@ -351,7 +351,7 @@ export async function mount(el, { call, on, ui, go, detail }) {
 
   // --- albums ---------------------------------------------------------------------------------------------------------------
   async function albumOf(ids = null) {
-    const n = ids ? ids.length : wall.photos.length, box = ui.input({ maxlength: '60', value: ids ? '' : await call('albumName').catch(() => ''), placeholder: 'Our summer', 'aria-label': 'Name of the album', onkeydown: (e) => e.key === 'Enter' && make() });
+    const n = ids ? ids.length : wall.takes || wall.photos.length, box = ui.input({ maxlength: '60', value: ids ? '' : await call('albumName').catch(() => ''), placeholder: 'Our summer', 'aria-label': 'Name of the album', onkeydown: (e) => e.key === 'Enter' && make() });
     const b = button('Make the album', () => make(), 'main');
     const make = async () => {
       const got = await attempt(() => call('album', { name: box.value, ids }), b);

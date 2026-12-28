@@ -70,6 +70,13 @@ test('times: a feast, a season on either side of the equator, a span', () => {
   assert.deepEqual(span('summer 2020', { south: true }), [['2020-12-01', '2021-03-01']]);
   assert.deepEqual(span('from 2015 to 2017'), [['2015-01-01', '2018-01-01']]);
   assert.equal(when('a red car', NOW), null);
+  for (const [said, from, to] of [['from 24.12.2019', '2019-12-24', '2019-12-25'], ['from 12/24/2019', '2019-12-24', '2019-12-25'], ['on the first of May 2020', '2020-05-01', '2020-05-02'], ['between June and August 2020', '2020-06-01', '2020-09-01'], ['from June and July 2021', '2021-06-01', '2021-08-01'],
+    ['from December 2019 to February 2020', '2019-12-01', '2020-03-01'], ['from November to January 2020', '2019-11-01', '2020-02-01'], ['from June 3 to June 10, 2020', '2020-06-03', '2020-06-11'], ['from Q1 2020', '2020-01-01', '2020-04-01'], ['from the second quarter of 2020', '2020-04-01', '2020-07-01'], ['from 2019-12-24', '2019-12-24', '2019-12-25']]) assert.deepEqual(span(said), [[from, to]], said);
+  assert.ok(span('from December 24').length > 30 && span('from December 24').some(([a]) => a === '2015-12-24'), 'without a year it is that day of every year');
+  // None of it is looked for as if it were to be seen, and what stays unread is told.
+  for (const said of ['my photos from 24.12.2019', 'my photos from December 24', 'my photos between June and August 2020', 'my photos from the first of May 2020', 'my photos from Q1 2020']) { const q = ask(said); assert.equal(short(q).replace(q.when.label, ''), ' |  |  |  |  | ', said); assert.equal(q.order, '', said); }
+  for (const [said, left] of [['my photos from before my trip to Italy', 'before my trip to Italy'], ['my photos from 31.02.2019', 'from 31.02.2019']]) { const q = ask(said); assert.equal(q.unread, left, said); assert.equal(short(q), ' |  |  |  |  | ', said); }
+  assert.equal(ask('my photos of a boeing 747').text, 'a boeing 747');
 });
 
 test('places: a position gets the name one would say, and a name its place', () => {
@@ -292,6 +299,15 @@ test('which sentences are about their own photos, and what they ask for', () => 
     'Bob, can you show me our wedding photos please', 'show me photos from last summer', 'do I have any photos of sunsets', 'where is the picture of my daughter on a swing', 'look for a birthday cake in my photos', 'show me photos from Spain', 'my photos without people']) assert.equal(act(s), 'find', s);
   for (const [s, want] of [['more like this one', 'like'], ['more like the third one', 'like3'], ['show me similar photos', 'like'], ['without people', 'narrow'], ['only from Italy', 'narrow'], ['just the ones from 2019', 'narrow'], ['and only at night', 'narrow'], ['make an album of these', 'album'],
     ['make an album of these called Our Summer', 'album:Our Summer'], ['turn these into an album', 'album'], ['which of these are nearly the same?', 'same'], ['are any of these duplicates', 'same'], ['show me more', 'more'], ['go back', 'back'], ['open the second one', 'open2'], ['where is that one', 'folder']]) assert.equal(act(s, all), want, s);
+  // Short ones, said to the wall that hangs there
+  for (const s of ['only Italy', 'in Italy', '2019 only', 'no people', 'no people please', 'with snow', 'the ones with snow', 'only landscape', 'only screenshots', 'newest first', 'oldest first', 'what about Spain', 'with people', 'ones without people', 'any without people']) assert.equal(act(s, all), 'narrow', s);
+  for (const [s, want] of [['make an album with these photos', 'album'], ['similar photos', 'like'], ['when was this taken', 'taken'], ['where was the second one taken', 'taken2']]) assert.equal(act(s, all), want, s);
+  for (const s of ['in English please', 'in German', 'only joking', 'what about lunch', 'what about you', 'with pleasure', 'in Word', 'no thanks', 'with me', 'add them too']) assert.equal(act(s, all), null, s);
+  for (const s of ['only Italy', 'newest first', 'no people', 'when was this taken']) assert.equal(act(s), null, `${s}: without a wall`);
+  assert.equal(act('add them too', { ...all, left: true }), 'also');
+  assert.equal(act('chuck the doubles in the bin', { ...all, same: true }), 'bin');
+  assert.equal(act('open the page Your photos'), 'page');
+  for (const s of ['have you got any photos of my dog', 'dig out the photos from last Christmas']) assert.equal(act(s), 'find', s);
   assert.equal(act('put the doubles in the recycle bin', { ...all, same: true }), 'bin');
   assert.equal(act('put the doubles in the recycle bin', all), null, 'only while they are in front of them');
   for (const [s, want] of [['turn on photo search', 'on'], ['turn off photo search', 'off'], ['switch photo search off', 'off'], ['stop looking through my photos', 'off'], ['turn off face groups', 'offFaces'], ['open my photos', 'page'], ['how many photos do I have', 'far'], ['delete everything you know about my photos', 'clear'], ['delete all face groups', 'clearFaces'], ['go through my photos now', 'go'], ['which of my photos are nearly the same', 'same'], ['who are the people in my photos', 'people']]) assert.equal(act(s), want, s);

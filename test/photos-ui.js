@@ -130,11 +130,32 @@ test('nearly the same: he shows which stay, one of each group always does, and o
   assert.equal(fs.readdirSync(r.bins).length, n);
 });
 
+test('an album holds all that the line on the wall promises, and what is left out is said', { skip }, async (t) => {
+  const r = await open(t), { part, say } = r, inside = (name) => fs.readdirSync(path.join(r.pictures, 'Albums from Bob', name)).length;
+  assert.match(await say('show me my photos from Italy'), /^9 photos from Italy/);
+  assert.ok(part.wall().photos.length < 9, 'some of them are nearly the same and share a place');
+  assert.match(await say('make an album of these'), /with 9 photos/);
+  assert.equal(inside('Italy'), 9);
+  // “With people” wants people, and only after “without people” does it mean that they are fine again.
+  await say('with people');
+  assert.equal(part.wall().q.people, 'some');
+  await say('without people');
+  await say('with people');
+  assert.equal(part.wall().q.people, '');
+  assert.match(await say('when was the second one taken'), /^On \w+day, \w+ \d+, 20\d\d, in /);
+  assert.match(await say('show me my photos from before my trip to Italy'), /I don’t know when “before my trip to Italy” is/);
+  await say('make an album of my photos of mountains');
+  const { photos, ids, left } = part.wall(), n = ids.length - photos.length;
+  assert.equal(left?.ids.length || 0, n);
+  if (n) { await say('add them too'); assert.equal(inside('Mountains'), ids.length); }
+});
+
 test('an album is a folder of copies, and is not looked through itself', { skip }, async (t) => {
   const r = await open(t), { p } = r;
   await r.say('show me my photos from Italy');
-  const n = r.part.wall().photos.length;
+  const n = r.part.wall().all;
   await p.getByRole('button', { name: 'Make an album' }).click();
+  assert.match(await p.locator('dialog.dialog').innerText(), new RegExp(`these ${n} photos`));
   assert.equal(await p.locator('dialog.dialog input').inputValue(), 'Italy');
   await p.locator('dialog.dialog input').fill('Our: Italy/days');
   if (SHOTS) await p.waitForTimeout(500), await r.shot(path.join(SHOTS, 'album.png'));
