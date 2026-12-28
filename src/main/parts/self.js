@@ -208,6 +208,7 @@ module.exports = (ctx) => {
   async function reset(what) {
     const { list: all } = catalogue();
     if (what !== 'look' && what !== 'all') return set([{ e: what, to: what.usual, usual: true }]);
+    if (trying && what === 'look') return leave();
     if (trying) over();
     const some = all.filter((e) => e.kind !== 'hand' && !e.keys && !e.part && (what === 'all' || LOOKS_AT.includes(e.key) || e.kit))
       // What needs a yes of its own is not loosened by the way.
@@ -312,7 +313,7 @@ module.exports = (ctx) => {
   let memo = null; // the same sentence is looked at several times until somebody takes it
   function meant(text) {
     const here = front(), fresh = since(topic) ? last : null, ago = last ? Date.now() - last.at : Infinity, key = [text, here, fresh?.e.key, fresh?.by, ago < 120e3, !!trying, since(topic)].join('\n');
-    if (memo?.key !== key) memo = { key, is: understand(text, { here, last: fresh, ago, inked: Date.now() - inked < JUST_MS, previewing: !!trying, talking: since(topic) }) };
+    if (memo?.key !== key) memo = { key, is: understand(text, { here, last: fresh, ago, inked: Date.now() - inked < JUST_MS, previewing: !!trying && since(topic), talking: since(topic) }) };
     return memo.is;
   }
   const answers = (fn) => ({ care: 'soon', all: true, brief: true, run: async () => fn() });
@@ -321,9 +322,11 @@ module.exports = (ctx) => {
     const s = flat(text);
     if (!s || s.length > 80) return null;
     if (trying) {
-      const a = answerTo(s);
+      // Something else was asked for since: then a bare “yes” or “back” belongs to that, and a look has to be named.
+      const near = since(topic), a = (near || /\b(?:keep|look(?:ed)?|stay|before|colou?rs?)\b/.test(s)) && answerTo(s);
       if (a) return answers(() => (!trying ? null : a === 'keep' ? keep(text) : leave()));
       // “But darker”, “and in blue”: about what is on show, without a name for it.
+      if (!near) return null;
       const more = s.replace(/^(?:(?:but|and|now|ok(?:ay)?|nice|good|yes|only|just|maybe|almost)[\s,]+)+/, ''), bare = more.replace(/^(?:make it|in|with|rather|a (?:bit|little)|more|not so|a) /, '').replace(/^(?:in|a (?:bit|little)|a) /, '');
       const e = ['look', 'accent'].map(by).find((x) => x.values.some((v) => v.say.test(bare))), w = e ? { e, to: e.values.find((v) => v.say.test(bare)).v } : wish(more, { loose: true });
       if (w && isLook(w.e)) return answers(() => (trying ? further([w]) : set([w], { text })));

@@ -67,6 +67,7 @@ function amount(e, { n, unit }) {
   if (e.kind === 'one') return e.values.find((x) => x.v === n)?.v;
   if (e.key === 'doze') return /^(?:|minutes?|mins?)$/.test(unit) ? e.steps.filter(Boolean).reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a)) : undefined;
   if (e.max <= 2) return /%|cent/.test(unit) || n > 3 ? within(e, Math.round(e.usualIs * n) / 100) : /x|times/.test(unit) ? within(e, Math.round(e.usualIs * n * 100) / 100) : within(e, n);
+  if (e.unit !== 'pixels' && e.max > 100 && n < 50) return undefined; // “size 12” is that of a letter
   return /^(?:|%|percent|per cent|pixels?|px|points?)$/.test(unit) ? within(e, n) : undefined;
 }
 
@@ -174,7 +175,7 @@ function wish(s, { loose = false } = {}) {
   if (dyed) return { e: list[0], to: dyed.v, sole: true, colour: true };
   const found = [];
   for (const e of list) for (const n of named(e, s)) {
-    if (!n.owned && !loose) continue;
+    if (!n.owned && (!loose || e.elsewhere?.test(n.name))) continue;
     const v = value(e, n.rest, n.name) || plainly(e, n);
     if (v) found.push({ e, ...v, sole: n.owned, rank: rank(e, n) });
   }

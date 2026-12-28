@@ -144,6 +144,11 @@ test('what is about the PC, a document or somebody else is not about him', () =>
   }
 });
 
+test('with his window in front, words without “your” are about him, but not those the PC has as well', () => {
+  const here = { here: true };
+  are([['make the text bigger', 'set textSize+'], ['open the calendar', 'open calendar'], ['go back', 'step'], ['close this window', 'close'], ['turn up the volume', null], ['turn off the lights', null], ['change the font size to 12', null], ['turn off the computer', null]], here);
+});
+
 test('steps are as large as somebody means them, and end where the scale ends', () => {
   const e = by.get('textSize'), step = (now, w) => target(e, now, w, { windows: 100 });
   assert.equal(step(0, { by: 1 }), 115, 'from what Windows has');
