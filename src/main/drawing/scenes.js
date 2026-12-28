@@ -7,6 +7,7 @@ const { events } = require('./flows');
 const { readFigure } = require('./charts');
 const { chance } = require('./worlds');
 const { drawPic, guessPic, heartOf } = require('./pics');
+const { MEDIA, formula } = require('./media');
 const { face, plate, well, numeral, connector, stream, pictureOf, look } = require('./plates');
 const { arrange, W, H, TOP, EDGE, LOW } = require('./stage');
 const { route, sheen, rect, path, circle, text, words, wrap, widthOf } = require('./page');
@@ -194,4 +195,4 @@ function cards(scene, lines) {
   return true;
 }
 
-module.exports = { SCENES: { steps, timeline, cycle, kpi, cards, table: versus, ...FORMS, ...RULERS, plot, like, effect }, plain };
+module.exports = { SCENES: { steps, timeline, cycle, kpi, cards, table: versus, ...FORMS, ...RULERS, plot, like, effect, ...MEDIA, formula }, plain };

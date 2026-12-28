@@ -17,9 +17,23 @@ export class BoardView extends SceneView {
     this.up = null; // { ids, k, plate } what was brought forward
     this.pan = 0; // the way the camera goes to the next scene: 1 on, -1 back, 0 when it stays with the same picture
     this.eye = { x: 0, y: 0, k: 1 };
+    this.models = []; // small holograms, see canvas-holo.js
+  }
+
+  /** Where a hologram belongs its drawing stands first, and stays when this PC cannot show one. */
+  shape(e) {
+    const g = super.shape(e);
+    if (e.holo) import('./canvas-holo.js').then(({ hang }) => {
+      if (!g.isConnected) return;
+      const m = hang(g, e.holo, this.calm);
+      this.models = [...this.models.filter((x) => x.g.isConnected), m].filter(Boolean);
+      m?.light(this.lit);
+    }).catch((x) => console.warn('No small hologram here:', x.message));
+    return g;
   }
 
   show(scene, o = {}) {
+    this.calm = !!o.calm;
     const next = scene.items.map((it) => it.id), had = [...this.items.keys()], stays = new Set(next);
     const other = had.length && !o.calm && !o.live && !o.growing && !had.some((id) => OWN.test(id) && stays.has(id));
     this.pan = other ? (sceneOf(next) < sceneOf(had) ? -1 : 1) : 0;
@@ -66,6 +80,7 @@ export class BoardView extends SceneView {
   /** It leans a little towards what is spoken of, and back when nothing is. */
   light(ids = [], calm = false) {
     super.light(ids, calm);
+    this.models.forEach((m) => m.light(ids));
     if (calm || this.up || this.held) return;
     const b = this.lit.length ? this.boxOf(this.lit) : null;
     clearTimeout(this.rests);

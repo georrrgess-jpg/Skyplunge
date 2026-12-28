@@ -68,6 +68,9 @@ export class Camera {
     this.make();
     const b = targetOf(old.view, way.ids), node = old.view.svg.cloneNode(true);
     node.removeAttribute('style');
+    // A copied canvas is empty: a hologram keeps the picture it had.
+    const seen = old.view.svg.querySelectorAll('canvas');
+    node.querySelectorAll('canvas').forEach((c, i) => seen[i].width && c.getContext('2d').drawImage(seen[i], 0, 0));
     node.querySelectorAll('[tabindex]').forEach((n) => (n.removeAttribute('tabindex'), n.removeAttribute('role')));
     this.from.delete(now.id);
     this.from.set(now.id, { up: old.id, node, b, box: old.view.box, cut: old.view.cut, how: way.how, name: way.name || '', title: way.title || '' });

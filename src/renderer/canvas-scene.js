@@ -20,6 +20,7 @@ const MOVES = {
   push: (by) => [{ transform: down(0) }, { transform: down(by || 8) }, { transform: down(0) }, { transform: down(by || 8) }, { transform: down(0) }],
   glow: () => [{ opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }],
   flow: () => [{ strokeDashoffset: 72 }, { strokeDashoffset: 0 }],
+  near: (by) => [{ transform: 'scale(1)' }, { transform: `scale(${1 + (by || 0.07)})` }, { transform: 'scale(1)' }], // the camera comes closer to a photo
 };
 
 /** While a diagram is being written there is free paper for its next lines, so that they need no larger sheet each time. @param was the sheet so far */
@@ -227,9 +228,9 @@ export class SceneView {
     for (const [id, it] of this.items) {
       const s = it.inner.style;
       s.transition = calm ? 'none' : 'transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.4s ease, filter 0.4s ease';
-      const lit = on.has(id), b = lit && !/^(?:e|f):|^figure$/.test(id) ? it.inner.getBBox() : null, k = !b ? 1 : b.width > 240 ? 1.035 : b.height > 110 ? 1.045 : 1.07; // a tall one must not grow into its lines
+      const lit = on.has(id), b = lit && !/^(?:e|f):|^(?:figure|holo|photo)/.test(id) ? it.inner.getBBox() : null, k = !b ? 1 : b.width > 240 ? 1.035 : b.height > 110 ? 1.045 : 1.07; // a tall one must not grow into its lines
       s.transform = b ? `translate(${((b.x + b.width / 2) * (1 - k)).toFixed(2)}px, ${((b.y + b.height / 2) * (1 - k)).toFixed(2)}px) scale(${k})` : 'none';
-      const o = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about|back|decor|sheet|axis|figure|note|vs)/.test(id) ? 1 : 0.74;
+      const o = !on.size || lit || ends.has(id) || (it.spec.dim ?? 1) < 1 || /^(?:title|number|about|back|decor|sheet|axis|figure|holo|photo|signs|note|vs)/.test(id) ? 1 : 0.74;
       // Words on a line stand on a piece of paper that hides it. Were that faint too, the line would strike them out.
       const held = it.spec.els.length > 1 && it.spec.els[0].t === 'rect' && id.startsWith('l:');
       s.opacity = held ? 1 : o;

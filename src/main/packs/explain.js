@@ -145,13 +145,14 @@ explain TITLE @WORLD
 Understanding, not facts: build up to the one idea that makes the rest plain.
 - Open with a puzzle from their life, no definition: “The back of a fridge is warm. Why?” Answer it by the end.
 - Each scene answers the why that the last one left, cause before effect.
-- In each something to picture: a real name, a number beside one they know (“70 times a minute, about once a second”).
+- In each something to picture: a real name, a number beside one they know (70 a minute, about once a second).
 - \`say\`: 25 to 45 words, as to a clever friend: what to look at and why, not what the labels say. A new word comes with its meaning, and as \`term\`.
 - \`note PART:\` 4 to 10 words the picture can’t show. One or two a scene.
 - One \`like\`, one scene of real numbers, one \`myth\` most believe.
 - Where a scene surprises, once: \`guess QUESTION? | *what it shows | what one might think\`.
 - Last a \`recap\` and an \`ask\` to work out, not to remember.
-Let the form show the idea, seldom the same twice: arrows (paths, loops; states: Gas (hot)), \`parts\` (a cutaway; Aorta: the main pipe), \`zoom\` (Leaf -> Cell -> Chloroplast, then what is in there), \`cause\` (A -> B: why), \`effect\` (they turn the first: Pressure: 1 to 8 bar, 2, then Volume: down, Heat: up a lot, above 7: what happens), \`steps\`, \`timeline\`, \`cycle\`, \`compare\` (: A, B, then Price: 5, 9), \`scale\` (Hair: 0.08 mm), \`spectrum\` (Acid -> Basic: 0 to 14, then Lemon: 2), \`worked\` (given: a = 2, FORMULA: why, answer: ...), \`plot\` (y = x^2, slope 1), \`calc\` (Years: 25, then = Total: Price * Years), \`bar\`, \`line\` (series: Anna, Ben, then 2030: 17, 0), \`myth\` (think:, fact:, why:), \`sequence\` (A -> B: message), \`kpi\`, any \`diagram\` KIND. @PICTURE after a name that does not say it.
+Let the form show the idea, seldom the same twice: arrows (paths, loops; states: Gas (hot)), \`parts\` (a cutaway; Aorta: the main pipe), \`zoom\` (Leaf -> Cell -> Chloroplast, then what is in there), \`cause\` (A -> B: why), \`effect\` (they turn the first: Pressure: 1 to 8 bar, 2, then Volume: down, Heat: up a lot, above 7: what happens), \`steps\`, \`timeline\`, \`cycle\`, \`compare\` (: A, B, then Price: 5, 9), \`scale\` (Hair: 0.08 mm), \`spectrum\` (Acid -> Basic: 0 to 14, then Lemon: 2), \`worked\` (given: a = 2, FORMULA: why, answer: ...), \`plot\` (y = x^2, slope 1), \`calc\` (Years: 25, then = Total: Price * Years), \`bar\`, \`line\` (series: Anna, Ben, then 2030: 17, 0), \`myth\` (think:, fact:, why:), \`sequence\` (A -> B: message), \`formula\` (F = m * a, then F: the push), \`kpi\`, any \`diagram\` KIND. @PICTURE after a name that does not say it.
+Real things are seen: \`holo\` THING, a model that turns (heart, eye, cell, DNA, virus, neuron, volcano, Earth, solar system, black hole, engine, gears, rocket, battery, water), then PART: what it does; \`photo\` THING, a real picture. Beside either: amounts of one kind (After 10 years: 1000 * 1.05^10 €, reckoned here), years, or a formula.
 Like I'm five: 3 or 4 scenes, everyday things, no terms. For an exam: 6 to 8, exact terms, a \`worked\` question.
 Showing how on screen, they do it. All steps you are sure of in one call, then done:
 explain click NAME: what to do       or double, right; look NAME only shows it

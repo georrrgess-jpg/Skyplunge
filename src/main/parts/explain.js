@@ -45,6 +45,8 @@ module.exports = (ctx) => {
   if (!board) return {};
   const more = require('../explain/more')(ctx), { levelAfter } = require('../explain/more');
   let tour = null, count = 0, own = false; // own: the voice was stopped from here
+  // One that comes while its drawing is on the board takes its place.
+  const photos = require('../explain/photo').photosOf(() => ctx.parts?.refs, (name) => tour?.i >= 0 && tour.seen?.wants === name && draw());
   let speed = 1; // times his usual one
   let left = null; // the one they went from to try it by hand
   let deeper = null; // the explanation that a deeper one was asked for
@@ -158,7 +160,8 @@ module.exports = (ctx) => {
   function draw({ live = false } = {}) {
     const { mentions, cues } = stage();
     const { story, i, id } = tour;
-    const o = { dark: board.isDark(), accent: board.accent() }, f0 = story.frame(i, { ...o, values: tour.values, picture: tour.picture });
+    photos.want(require('../drawing/media').photosIn(story));
+    const o = { dark: board.isDark(), accent: board.accent(), photos }, f0 = story.frame(i, { ...o, values: tour.values, picture: tour.picture });
     const f = tour.gone ? require('../drawing/missing').taken(f0, makeTheme({ ...o, world: story.setting() }), tour.gone) : f0;
     if (!live) f.parts = f.parts.map((p) => ({ ...p, ...told(p.name) }));
     tour.marks = mentions(tour.text, f.parts);
@@ -182,7 +185,7 @@ module.exports = (ctx) => {
     const { mentions, cues } = stage();
     const { story, values } = tour;
     return story.scenes.map((s, i) => {
-      const f = story.frame(i, { accent: board.accent(), values, picture: tour.picture, ...look });
+      const f = story.frame(i, { accent: board.accent(), photos, values, picture: tour.picture, ...look });
       const text = story.spoken(i), marks = mentions(text, f.parts);
       return { scene: f.scene, svg: f.svg, text, marks, cues: cues(text, f, marks), title: s.title, terms: s.terms };
     });
