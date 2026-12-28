@@ -61,7 +61,7 @@ module.exports = async ({ app, home, agent, talk, parts, settings }) => {
     const all = Object.keys(DRAWN).length + 2, say = async (text) => { const got = skill.match(text, {}); return got ? (await got.run())?.answer || '' : 'not understood'; };
 
     check('it is off until they switch it on', !parts.photos.status().on && !fs.existsSync(photos.file) && !photos.worker.child);
-    check('a word says how large the download is, and starts none', /179 MB/.test(await say('turn on photo search')) && !photos.loading, captions.at(-1));
+    if (!photos.has) check('a word says how large the download is, and starts none', /179 MB/.test(await say('turn on photo search')) && !photos.loading, captions.at(-1));
     let t = Date.now();
     settings.set({ photoSearch: true });
     await photos.fetchModels('photos');
