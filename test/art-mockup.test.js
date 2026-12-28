@@ -55,6 +55,16 @@ test('a sketch costs nothing, says what the painted one would, and only a yes pa
   assert.equal(s.studio.past().list.length, 4, 'the sketches are still there');
 });
 
+test('with all of Bob loaded it is the free sketch too, and not the painting that costs something', async (t) => {
+  const { ask } = require('./routes');
+  for (const [i, line] of ['mock up a poster for a jazz night', 'make me a mock-up of a logo for my bakery', 'mock up a living room'].entries()) await t.test(line, async (t) => {
+    const r = await ask(t, line);
+    assert.equal(r.who, 'art', `${i}`);
+    assert.ok(!r.all.includes('visual'), r.all.join());
+    assert.doesNotMatch(r.said, /^Painting/);
+  });
+});
+
 test('without a key there is a sketch and no offer; a dear one is asked about', async (t) => {
   const none = await bench(t, { key: false });
   await none.ask('mock up a logo for a bakery called Crumb');

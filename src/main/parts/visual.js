@@ -18,6 +18,7 @@ const { spokenBrief, briefOf } = require('../explain/plans');
 const { moreOf } = require('../explain/wishes');
 const { between } = require('../text/writer');
 const { PACKS } = require('../ops');
+const { mockWish } = require('../art/mockup');
 const about = require('../visual/about');
 
 const REPLY_MS = 60e3; // so long an answer to "What should I show you?" is waited for
@@ -230,6 +231,8 @@ module.exports = (ctx) => {
     match(text, { running, wasAsked, practice } = {}) {
       const open = asked && wasAsked && Date.now() - asked.at < REPLY_MS ? asked : null, state = now();
       if (!practice) asked = null;
+      // "Mock up a poster" is a free sketch in the studio first, and painted for money only after a yes.
+      if (!open && mockWish(text)) return null;
       const w = visualWish(text, wasAsked ? { ...state, asked: true } : state);
       if (open && !(w && !w.ref)) return answered(open.wish, text);
       if (!w || w.sure === false || (wasAsked && !open)) return null;
