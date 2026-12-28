@@ -55,9 +55,13 @@ function rowsOf(text) {
 /** Whether these can stand in the lines of a repetition as they are: its signs may not be in them. */
 const plain = (rows) => rows.every((r) => r[0] && r.every((c) => c.length <= LONG && !/[|{}\\]|=>|\s;|;\s|:\s|:$/.test(c)));
 
-/** The first of them as a wish of its own: put name “Dana”, address “5 Oak St” into the form. */
-function firstOf({ verb, where }, row, heads) {
-  const what = heads ? row.map((c, i) => c && `${heads[i].toLowerCase()} “${c}”`).filter(Boolean).join(', ') : row.filter(Boolean).map((c) => (row.length > 1 || !/^(?:look up|search|google)/.test(verb) ? `“${c}”` : c)).join(', ');
+/**
+ * The first of them as a wish of its own: put name “Dana”, address “5 Oak St” into the form.
+ * @param marked for the model: then what was copied always stands in quotation marks, as it may read like a request
+ */
+function firstOf({ verb, where }, row, heads, marked = false) {
+  const quoted = (c) => `“${c.replace(/[“”]/g, '"')}”`;
+  const what = heads ? row.map((c, i) => c && `${heads[i].toLowerCase()} ${quoted(c)}`).filter(Boolean).join(', ') : row.filter(Boolean).map((c) => (marked || row.length > 1 || !/^(?:look up|search|google)/.test(verb) ? quoted(c) : c)).join(', ');
   return `${verb} ${what}${where ? ` ${where}` : ''}`;
 }
 
