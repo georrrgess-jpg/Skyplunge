@@ -28,7 +28,7 @@ function plain(text, now) {
   const m = REMIND.exec(text);
   if (!m) return tidied(times(spell(text), now));
   const end = times(m[3], now), kept = end !== m[3] && end.startsWith(m[3].slice(0, 3)) ? end : m[3];
-  return tidied(times(spell(m[1]), now) + (/tae/i.test(m[2]) ? ' to ' : m[2]) + kept);
+  return tidied(times(spell(m[1]), now).replace(/\b(remind|wake|tell) us\b/i, '$1 me') + (/tae/i.test(m[2]) ? ' to ' : m[2]) + kept);
 }
 
 /**
@@ -62,13 +62,14 @@ function readings(text, { now = new Date(), terms = [] } = {}) {
 // "a screen photo" is not to be drawn, and "give us a shout in ten minutes" is not a task called "give you a shout".
 const SURE = [/^(?:kindly |please )?put (?:on|off) (?:the |my )?(?:blue ?tooth|wi-?fi|sound|music|volume|mic|microphone|camera|night light|dark mode)\b|^(?:kindly |please )?put (?:the |my )?(?:blue ?tooth|wi-?fi|sound|music|volume|microphone|camera|night light) (?:on|off)$/i,
   /\b(?:screen (?:photo|picture|snap|capture|dump|image|grab)|(?:photo|picture|snap|pic|shot) of (?:my|the|this) screen)\b/i, /^(?:please |kindly )?(?:give|gie|gies|gimme|drop|shoot|send)(?: (?:us|me))? (?:a |an )?(?:wee |quick )?(?:shout|bell|buzz|nudge|holler|remainder|ping|heads[- ]up|poke) /i, /^(?:please )?(?:close|shut|open) (?:me|us) (?:the|that|this|a) /i,
-  /^(?:please )?(?:close|shut|kill|bin|ditch|chuck) (?:this|that|the) (?:one|wee|little|yoke|here)\b/i, /^(?:please )?(?:hit|press|click) the (?:little |red |wee )?x\b/i, /^write (?:in|on) my list\b/i, /\bwith the x\b/i, /^have a (?:sticky beak|sticky|butcher'?s|gander|squiz|shufti|nosey|deek|geez|keek|wee look) at\b/i, /^(?:lob|fling|whack|bung|chuck|carry|shove|scoot|park|sling|lash|hoy|hoof|punt) (?:this |that |the )?(?:window|.+ (?:on|on to|onto) (?:the |my )?(?:shopping |grocery |to-?do )?list\b)/i, /^(?:put|make|do|get) (?:the |this |that )?window (?:small|wee|tiny)$/i, /^(?:open|show|bring back) (?:me )?the (?:last|previous) (?:page|tab) (?:that )?i (?:have |just )*(?:closed|shut)/i];
+  /^(?:please )?(?:close|shut|kill|bin|ditch|chuck) (?:this|that|the) (?:one|wee|little|yoke|here)\b/i, /^(?:please )?(?:hit|press|click) the (?:little |red |wee )?x\b/i, /^write (?:in|on) my list\b/i, /\bwith the x\b/i, /^have a (?:sticky beak|sticky|butcher'?s|gander|squiz|shufti|nosey|deek|geez|keek|wee look) at\b/i, /^(?:please |kindly )?(?:put|set|turn) (?:the )?(?:volume|sound) (?:to|on|at|softer|quieter|louder)\b/i, /^go back to the page i was/i, /^(?:lob|fling|whack|bung|chuck|carry|shove|scoot|park|sling|lash|hoy|hoof|punt) (?:this |that |the )?(?:window|.+ (?:on|on to|onto) (?:the |my )?(?:shopping |grocery |to-?do )?list\b)/i, /^(?:put|make|do|get) (?:the |this |that )?window (?:small|wee|tiny)$/i, /^(?:open|show|bring back) (?:me )?the (?:last|previous) (?:page|tab) (?:that )?i (?:have |just )*(?:closed|shut)/i];
 /** What they can only mean, though somebody here takes the words for something else. @returns [string] */
 function sure(text, about = {}) {
   const said = tidied(String(text || '').normalize('NFC').replace(/[‘’]/g, "'"));
   if (!said || said.length > LONGEST || CONTENT.test(said) || ABOUT.test(said)) return [];
   const p = plain(said, about.now || new Date()), all = [said, ...layers(p)].flatMap((t) => (SURE.some((r) => r.test(t)) ? ways(plain(t, about.now || new Date())) : []));
   const spelled = spell(said).toLowerCase() === said.toLowerCase() ? [] : [...ways(p), ...(/\b(?:timer|alarm)\b/i.test(p) ? [{ text: p }] : [])];
+  if (/\bby (?:eod|cob|cop|eow|close of (?:business|play))\b/i.test(said) && REMIND.test(said)) spelled.unshift({ text: p }); // or "by" stays on its end
   return [...new Set([...spelled, ...all].filter((w) => w.ends || !HARD.test(w.text) || HARD.test(said)).map((w) => w.text))];
 }
 
