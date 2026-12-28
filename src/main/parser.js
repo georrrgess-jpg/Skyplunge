@@ -267,11 +267,14 @@ function parseLine(raw) {
     case 'ask':
     case 'confirm':
       return { op, text: unescapeText(rest.trim()) };
+    case 'watch': {
+      const names = rest.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean).slice(0, 5);
+      return { op, ...(names.length && { names }) };
+    }
     case 'screen':
       return { op, index: num(rest.trim()) };
     case 'clear':
     case 'look':
-    case 'watch':
     case 'screenshot':
     case 'ignore':
       return { op };

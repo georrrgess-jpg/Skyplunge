@@ -1,0 +1,143 @@
+'use strict';
+// Bob waits for something, and they have done it: he goes on by himself, and nothing is done twice.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { desk, thing, sleep } = require('./notice-world');
+
+/** A mail that is ready, with what pressing Send leads to. */
+function letter(d, { after = () => d.world.page(1, 'Inbox - Mail', { headings: [{ name: 'Inbox' }] }), ...more } = {}) {
+  const sent = [];
+  d.world.open(1, 'New message - Mail', { items: [
+    thing('field', 'Message', 300, 200),
+    thing('button', 'Send', 100, 100, { does: (who) => { sent.push(who); after(who); }, ...more }),
+    thing('button', 'Attach', 300, 100),
+  ] });
+  return sent;
+}
+const asks = async (d, text, ...replies) => {
+  d.talk.active = true;
+  d.script.push(...replies.map((r) => ({ text: r })));
+  d.agent.send(text);
+  assert.ok(await d.until(() => d.agent.approval), 'he asks first');
+  await sleep(60);
+};
+const told = (d) => JSON.stringify(d.requests.at(-1).input.filter((i) => i.role !== 'developer'));
+
+test('they press Send while he asks whether to: it is done once, by them, and he goes on within a second', async (t) => {
+  const d = await desk(t), sent = letter(d);
+  await asks(d, 'send this mail', 'press Send\npress Inbox\n', 'done It’s sent.\n');
+  await d.person.click('Send');
+  const at = Date.now();
+  assert.ok(await d.until(() => !d.agent.approval, 1000), 'the question is taken back');
+  assert.ok(Date.now() - at < 1000);
+  await d.idle();
+  assert.deepEqual(sent, ['person'], 'nobody else pressed it');
+  assert.ok(d.captions.includes('You’ve sent it yourself. Going on.'), d.captions.join(' | '));
+  assert.ok(d.sent.some((s) => s.channel === 'settled' && /sent it yourself/.test(s.data.text)), 'the bar shows a tick');
+  assert.match(told(d), /pressed “Send” themselves, and it worked/);
+});
+
+test('a press on anything else is no yes, and neither is one on the same spot of another window', async (t) => {
+  const d = await desk(t), sent = letter(d);
+  await asks(d, 'send this mail', 'press Send\n', 'done ok\n');
+  await d.person.click('Attach');
+  d.person.at(500, 400);
+  await sleep(700);
+  assert.ok(d.agent.approval, 'the question is still open');
+  d.world.open(2, 'Notes', { items: [thing('button', 'Bold', 100, 100, { does: () => d.world.page(2, 'Notes, bold') })] }, { exe: 'notepad' });
+  await d.person.click('Bold');
+  await sleep(700);
+  assert.ok(d.agent.approval, 'and still');
+  assert.deepEqual(sent, []);
+  d.agent.answer(false);
+  await d.idle();
+  assert.deepEqual(sent, [], 'and it was never sent');
+});
+
+test('he asks with words of his own, and they press the button: his step is left out and the rest runs', async (t) => {
+  const d = await desk(t), sent = letter(d, { after: () => d.world.page(1, 'Inbox - Mail', { items: [thing('button', 'Refresh', 700, 100, { does: (who) => d.log.push(`refresh ${who}`) })] }) });
+  await asks(d, 'send this mail', 'confirm Send this mail to Dana?\npress Send\npress Refresh\ndone Sent.\n');
+  await d.person.click('Send');
+  await d.idle();
+  assert.deepEqual(sent, ['person']);
+  assert.ok(d.log.includes('refresh bob'), 'what comes after it is his again');
+});
+
+test('a yes to one thing is none to another: their press leaves nothing allowed behind', async (t) => {
+  const d = await desk(t);
+  letter(d, { after: () => d.world.page(1, 'Inbox - Mail', { items: [thing('button', 'Delete', 700, 100, { does: () => d.log.push('deleted') })] }) });
+  await asks(d, 'send this mail and delete the old one', 'confirm Send this mail to Dana?\npress Send\npress Delete\n', 'done ok\n');
+  await d.person.click('Send');
+  assert.ok(await d.until(() => /Delete/.test(d.agent.approval?.question || '')), 'deleting is a question of its own');
+  assert.ok(!d.log.includes('deleted'));
+  d.agent.answer(false);
+  await d.idle();
+  assert.ok(!d.log.includes('deleted'));
+});
+
+test('Windows or the page asks them once more: he waits until that is answered too', async (t) => {
+  const d = await desk(t);
+  letter(d, { after: () => d.world.box(1, 9, 'Mail', { notes: [{ name: 'Send without a subject?' }], items: [thing('button', 'Yes', 420, 260, { does: () => { d.world.close(9); d.world.page(1, 'Inbox - Mail'); } })] }) });
+  await asks(d, 'send this mail', 'press Send\n', 'done ok\n');
+  await d.person.click('Send');
+  await sleep(900);
+  assert.ok(d.agent.approval, 'it is not done yet');
+  await d.person.click('Yes');
+  assert.ok(await d.until(() => !d.agent.approval, 1500));
+  await d.idle();
+  assert.match(told(d), /pressed “Send” themselves/);
+});
+
+test('nothing shows that it went through: one short question, and a yes to that presses nothing', async (t) => {
+  const d = await desk(t), sent = letter(d, { after() {} });
+  await asks(d, 'send this mail', 'press Send\n', 'done ok\n');
+  await d.person.click('Send');
+  assert.ok(await d.until(() => /go through\?/.test(d.agent.approval?.question || ''), 3000), d.agent.approval?.question);
+  d.agent.answer(true);
+  await d.idle();
+  assert.deepEqual(sent, ['person']);
+  assert.match(told(d), /pressed “Send” themselves/);
+});
+
+test('it did not go through after all: he asks his question again', async (t) => {
+  const d = await desk(t), sent = letter(d, { after: (who) => who === 'bob' && d.world.page(1, 'Inbox - Mail') });
+  await asks(d, 'send this mail', 'press Send\n', 'done ok\n');
+  await d.person.click('Send');
+  assert.ok(await d.until(() => /go through\?/.test(d.agent.approval?.question || ''), 3000));
+  d.agent.answer(false);
+  assert.ok(await d.until(() => /Send/.test(d.agent.approval?.question || '') && !/go through/.test(d.agent.approval.question)), 'the first question stands again');
+  d.agent.answer(true);
+  await d.idle();
+  assert.deepEqual(sent, ['person', 'bob']);
+});
+
+test('the window says that it failed: he does not call it done, and does not press it again either', async (t) => {
+  const d = await desk(t), sent = letter(d, { after: () => d.world.page(1, 'Message not sent - Mail', { notes: [{ name: 'Your message could not be sent. Check the address.' }] }) });
+  await asks(d, 'send this mail', 'press Send\n', 'done ok\n');
+  await d.person.click('Send');
+  await d.idle();
+  assert.deepEqual(sent, ['person']);
+  assert.match(told(d), /could not be sent/);
+  assert.ok(!d.captions.some((c) => /sent it yourself/.test(c)));
+});
+
+test('the keyboard counts as well: Enter on the button, or the shortcut that sends', async (t) => {
+  for (const [keys, focus] of [[['enter'], thing('button', 'Send', 100, 100)], [['ctrl', 'enter'], thing('field', 'Message', 300, 200)]]) {
+    const d = await desk(t), sent = letter(d);
+    await asks(d, 'send this mail', 'press Send\n', 'done ok\n');
+    d.person.focus = focus;
+    await d.person.key(keys, () => { sent.push('keys'); d.world.page(1, 'Inbox - Mail'); });
+    assert.ok(await d.until(() => !d.agent.approval, 1500), keys.join('+'));
+    await d.idle();
+    assert.deepEqual(sent, ['keys']);
+  }
+  const d = await desk(t);
+  letter(d);
+  await asks(d, 'send this mail', 'press Send\n', 'done ok\n');
+  d.person.focus = thing('field', 'Message', 300, 200);
+  await d.person.key(['enter'], () => d.world.page(1, 'New message, 2 lines - Mail', { items: [thing('button', 'Send', 100, 100)] }));
+  await sleep(700);
+  assert.ok(d.agent.approval, 'a new line in the text is no press of Send');
+  d.agent.answer(false);
+  await d.idle();
+});

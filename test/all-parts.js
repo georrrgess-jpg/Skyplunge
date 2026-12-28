@@ -109,6 +109,7 @@ async function everyone(t, options) {
   add('manuscript');
   add('programs');
   add('names');
+  add('notice', { make: null });
   add('numbers');
   add('ocr');
   add('office');
