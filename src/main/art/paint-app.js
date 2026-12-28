@@ -24,6 +24,7 @@ const FAST = [{ step: 24, wait: 2, down: 10, up: 10, hop: 90 }, { step: 14, wait
 // The arrows of a scrollbar lie right under the ribbon and beside the sheet, and are buttons as well.
 const SCROLLS = /^(?:(?:line|page|column) (?:up|down|left|right)|(?:vertical|horizontal) (?:small|large) (?:increase|decrease))$/i;
 const PERCENT = /^\d+(?:[.,]\d+)?\s?%$/;
+const POINTER_DOTS = 1600; // an arrow on a large screen has no more
 const LEAST = { w: 200, h: 150 }; // smaller than that there is no room to try out a brush, let alone for a picture
 const isSize = (r) => r.type === SLIDER && /\b(?:size|thickness)\b/i.test(r.name) && !/zoom|opacity/i.test(r.name);
 /** What belongs to a dialog. In the newer Paint it is a part of the window itself, and only its OK gives it away. */
@@ -237,7 +238,7 @@ class PaintApp {
    */
   async paper() {
     const place = () => JSON.stringify(this.input.area(this.id));
-    for (let i = 0; ; i++) {
+    for (let i = 0, aside = false; ; i++) {
       if (!this.inFront) return null;
       this.checkWindow();
       const was = place(), all = await this.things();
@@ -251,8 +252,36 @@ class PaintApp {
       this.checkWindow();
       if (was !== place() && i < 3) { await this.pause(150); continue; } // it is still growing
       const found = this.whole(px, sheet(px, undefined, { small: 90 }), this.dots(all), this.percent(all), room.scale);
-      return found && { ...found, x: room.x + found.x, y: room.y + found.y };
+      const paper = found && { ...found, x: room.x + found.x, y: room.y + found.y };
+      // The pointer is in the picture as well, and over an empty sheet its cross looks like a small drawing.
+      if (!aside && paper && this.underPointer(paper)) {
+        aside = true;
+        if (await this.stepAside()) continue;
+      }
+      return paper;
     }
+  }
+
+  /** Whether the few dots on this sheet may be nothing but the pointer. */
+  underPointer(paper) {
+    const p = this.input.cursor?.(), dots = paper.ink * paper.w * paper.h;
+    return !!p && dots > 0 && dots <= POINTER_DOTS && p.x > paper.x - 40 && p.x < paper.x + paper.w + 40 && p.y > paper.y - 40 && p.y < paper.y + paper.h + 40;
+  }
+
+  /** Lays the pointer on the title of the window. @returns whether it is there */
+  async stepAside() {
+    const a = this.input.area(this.id);
+    if (!a || !this.input.glide) return false;
+    const x = Math.round(a.x + a.w * 0.6), y = Math.round(a.y + Math.min(20, a.h / 20));
+    this.checkPoint(x, y);
+    try {
+      await this.input.glide(x, y, this.signal);
+    } catch (e) {
+      if (this.signal?.aborted || !(e instanceof Aborted)) throw e;
+      return false; // they are moving it themselves
+    }
+    await this.pause(80);
+    return true;
   }
 
   /**

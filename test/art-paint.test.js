@@ -160,6 +160,31 @@ test('a Paint that starts without its title and loses the front for a moment is 
   assert.ok(looks >= 4 && asked >= 4);
 });
 
+test('the pointer over an empty sheet is no drawing, and a small drawing under the pointer still is one', async (t) => {
+  for (const drawn of [false, true]) {
+    const b = await ready(t), look = b.paint.look.bind(b.paint), aside = [];
+    const at = { x: b.paint.place.x + 100, y: b.paint.place.y + 100 };
+    b.input.at = b.input.expected = { ...at };
+    b.input.glide = async (x, y) => void (aside.push([x, y]), (b.input.at = b.input.expected = { x, y }));
+    // The cross that Paint has for a pointer is in every picture of the screen, wherever it is just then.
+    b.paint.look = (area) => {
+      const px = look(area), p = b.input.at;
+      for (const [u, v] of [[0, 0], [-9, 0], [9, 0], [0, -9], [0, 9]]) {
+        const x = p.x + u - area.x, y = p.y + v - area.y;
+        if (x >= 0 && y >= 0 && x < px.width && y < px.height) px.data.set([0, 0, 0], (y * px.width + x) * 4);
+      }
+      return px;
+    };
+    if (drawn) for (let i = 0; i < 9; i++) b.paint.sheet.data.set([0, 0, 0], (100 * b.paint.sheet.w + 100 + i) * 3);
+    const { PaintApp } = require('../src/main/art/paint-app');
+    const app = new PaintApp({ agent: b.agent, look: (a) => b.studio.dots(a), pause: async () => {} });
+    assert.ok(await app.recognise(b.input.front().id, b.paint.title));
+    const paper = await app.paper();
+    assert.equal(aside.length, 1, 'moved out of the way once');
+    assert.equal(paper.ink > 0, drawn);
+  }
+});
+
 test('“on this canvas” with something on it asks first', async (t) => {
   const b = await ready(t, { dirty: true }), old = Buffer.from(b.paint.sheet.data);
   const job = b.draw({ here: true });
