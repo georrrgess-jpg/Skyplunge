@@ -268,6 +268,7 @@ module.exports = (ctx) => {
   talk.on('stopped', () => { work?.abort(); });
   talk.on('account-changed', () => { work?.abort(); void drop(); });
   ctx.onQuit?.(() => { work?.abort(); over.close(); });
+  agent.marks = { mark: (wish, signal) => run((mine) => mark(wish, mine), signal) }; // for ../packs/reading.js
   return {
     list: () => keep.list(), drop: (id) => keep.drop(id),
     get now() { return now; }, over,

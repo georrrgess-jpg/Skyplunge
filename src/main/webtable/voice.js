@@ -7,7 +7,7 @@ const tidy = (s) => String(s || '').trim().replace(/[’‘]/g, "'").replace(/\s
 const ADDRESS = /\b((?:https?:\/\/)?(?:[a-z\d-]+\.)+[a-z]{2,12}(?::\d+)?(?:\/[^\s,"“”]*)?)/i;
 const PAGE = "(?:(?:this|that|the|my) (?:open |current |whole )?(?:website|web site|web ?page|site|page|listing|search results?|results page)|this (?:list|directory|catalog(?:ue)?|timetable)|what(?:'s| is) on this (?:page|site|website))";
 const TABLE = '(?:a |an |one )?(?:big |proper |real |new |live )?(?:table|spreadsheet|excel (?:table|sheet|file)|csv(?: file)?|sheet)';
-const THINGS = '(?:list|entries|items|products|jobs|job offers|offers|clubs|results|events|courses|listings|names|prices|rows|shops|books|times|departures|flats|recipes|articles|trips)';
+const THINGS = '(?:list|entries|items|products|jobs|job offers|offers|clubs|results|events|courses|listings|prices|rows|shops|books|times|departures|flats|recipes|articles|trips)';
 const WITH = '(?:,? (?:with|and|showing|containing|columns?:?) (?:just |only |the )?(?:columns? (?:for |with )?)?(.+))?';
 const MAKE = [
   new RegExp(`^(?:turn|make|convert|change|transform) ${PAGE} (?:in)?to ${TABLE}${WITH}$`, 'i'),

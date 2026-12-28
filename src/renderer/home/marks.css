@@ -1,8 +1,6 @@
 /* "Mark what matters". The two colors are those of the marks themselves; everything else comes from kit.css. */
-[data-page='marks'], [data-area='marks'] { --area: #ffcf66; }
-:root[data-look='light'] :is([data-page='marks'], [data-area='marks']) { --area: #8a5a00; }
-.mw { --mw-main: #ffcf66; --mw-main-on: #2b1d00; --mw-against: #8db8ff; --mw-against-on: #0b1b36; }
-:root[data-look='light'] .mw { --mw-main: #8a5a00; --mw-main-on: #ffffff; --mw-against: #2f62b8; --mw-against-on: #ffffff; }
+[data-page='marks'], [data-area='marks'] { --area: var(--amber); }
+.mw { --mw-main: var(--amber); --mw-main-on: var(--ink-2); --mw-against: var(--c-web); --mw-against-on: var(--ink-2); }
 .mw-body > * + * { margin-top: var(--gap-5); }
 .mw-body > .mw-line:empty { display: none; }
 .mw-body > .mw-line:empty + * { margin-top: 0; }
@@ -19,7 +17,7 @@
 .mw-now header p { margin: 4px 0 0; font-size: var(--t-2); color: var(--dust); font-variant-numeric: tabular-nums; }
 .mw-now .mw-why { color: var(--cream); }
 .mw-kinds { display: flex; flex-wrap: wrap; gap: var(--gap-2); margin-top: var(--gap-4); }
-.mw-kind { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 12px 4px 7px; border-radius: 18px; background: var(--fill); color: var(--cream); font-size: var(--t-2); }
+.mw-kind { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 12px 4px 7px; border-radius: var(--r-4); background: var(--fill); color: var(--cream); font-size: var(--t-2); }
 .mw-kind:hover { background: var(--fill-2); }
 .mw-kind[aria-pressed='true'] { background: var(--pick); box-shadow: inset 0 0 0 1.5px var(--area); }
 .mw-kind small { color: var(--dust); font-size: var(--t-2); font-variant-numeric: tabular-nums; }

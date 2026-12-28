@@ -365,6 +365,7 @@ module.exports = (ctx) => {
 
   talk.on('account-changed', () => { stop(); now = null; });
   ctx.onQuit?.(() => { looking?.abort(); clearTimeout(due); });
+  agent.webtable = { begin: (url) => begin(url), show: () => home.open('webtable') }; // for ../packs/reading.js
   return {
     list: () => lists.list().map((l) => ({ id: l.id, name: l.name, at: l.at })), drop: (id) => lists.drop(id), restore: (x) => lists.restore(x),
     begin, start, change, take, again, follow, saved: () => lists.saved(), get now() { return now; },
