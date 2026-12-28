@@ -15,7 +15,7 @@ import { showTold } from './settings-told.js';
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
-const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
+const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase'], SWITCHES = ['narrate', 'suggest', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'share', 'goOn', 'readAll', 'updates'];
 let current = {}, ez = null, often = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 const drafts = new Set(); // a settings broadcast must not overwrite a pending or failed text edit
 
@@ -433,7 +433,6 @@ $('showKeys').onclick = () => {
 /** What is set on a page of its own. Only the search shows these. */
 const ELSEWHERE = [
   ['Scam guard', 'Warns you of pages and messages that look like a trick.', 'guard', 'phishing fraud safe links warning'],
-  ['Writing help', 'Where I suggest words, your phrases and your style.', 'writing', 'suggestions autocomplete snippets dictation word gmail outlook'],
   ['Browser link', 'Which sites I may work on in your own browser, and what I read there today.', 'browserlink', 'extension chrome edge firefox sites permissions tabs activity'],
   ['Rewind', 'Whether I keep the words that were on your screen, and for how long.', 'rewind', 'screen history find again'],
   ['What I know about you', 'Read it, change it, or switch remembering off.', 'memory', 'remember forget facts names'],

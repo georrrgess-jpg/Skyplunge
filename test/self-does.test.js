@@ -384,3 +384,17 @@ test('the pace by voice: Cheapest takes the voice along, and undo brings all of 
   await b.say('switch to balanced mode');
   assert.equal(b.get('pace'), 'smart');
 });
+
+test('suggesting words is a switch like any other: it is turned by voice, found, and taken back', async (t) => {
+  const b = await himself(t);
+  for (const [said, on] of [
+    ['turn on suggestions while I write', true], ['turn off writing suggestions', false], ['suggest words while I write', true], ['stop suggesting words', false],
+    ['turn on word suggestions while I type', true], ["don't suggest words while I write", false], ['turn on writing help', true],
+  ]) {
+    const c = await b.say(said);
+    assert.equal(b.get('suggest'), on, said);
+    assert.match(c.text, on ? /When you pause while you write.*OpenAI/ : /nothing any more/, said);
+  }
+  await b.say('undo');
+  assert.equal(b.get('suggest'), false);
+});

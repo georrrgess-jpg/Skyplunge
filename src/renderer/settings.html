@@ -103,11 +103,12 @@
 
     <section id="s-write">
       <h2>Writing</h2>
-      <p class="lead">So that what I write sounds like you, and how it is typed out while you watch.</p>
+      <p class="lead">Help while you write, how I write for you, and how it is typed out while you watch.</p>
       <div class="card">
+        <label class="line" data-find="suggestions complete autocomplete next words help while I write word outlook gmail notepad tab"><span>Suggest words while you write<small>A few words to go on with when you pause, and Tab takes them. OpenAI gets that paragraph, unless you say no on the Writing page.</small></span><input class="switch" id="suggest" type="checkbox" role="switch"></label>
+        <div class="line" data-find="writing style phrases snippets dictation programs word gmail outlook notepad suggestions"><span>Where I suggest, and your phrases<small>The programs, the ones that never want it, and how it should sound.</small></span><button type="button" class="btn" id="openWriting">Open Writing</button></div>
         <label class="stack" data-find="my voice tone style write like me sample"><span>How you write<small>Paste something of yours, and I write like it. It stays on this PC and goes to OpenAI only when I write for you.</small></span>
           <textarea class="input" id="ownWords" rows="3" maxlength="3000" placeholder="An email or a page you wrote yourself"></textarea></label>
-        <div class="line" data-find="writing style clean dictation help while I write suggestions word gmail notepad"><span>Writing style<small>Clean dictation, personal phrases and permission to suggest as you type.</small></span><button type="button" class="btn" id="openWriting">Writing settings</button></div>
         <label class="line" data-find="live typing offer ask suggest"><span>Offer to type live<small>For a letter or a story, I ask whether you’d like to watch it being typed.</small></span><input class="switch" id="liveOffer" type="checkbox" role="switch"></label>
         <div class="line" data-find="live typing human speed style rhythm typos mistakes slips calm quick demo recording"><span>How I type live<small id="liveStyleHelp"></small></span>
           <div class="seg" id="liveStyle" role="radiogroup" aria-label="How I type live"><button data-v="calm">Calm</button><button data-v="natural">Natural</button><button data-v="quick">Quick</button><button data-v="careful">Careful</button><button data-v="demo">Demo</button><button data-v="own">Yours</button></div></div>

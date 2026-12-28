@@ -5,22 +5,27 @@ const { wordAt } = require('./suggest-cloud');
 const { version, isProtected } = require('../private-view');
 const { suggestions } = require('./suggest');
 const { overlay } = require('./overlay');
+const { program, wanted } = require('./places');
 
 const same = (a, b) => a && b && ['hwnd', 'pid', 'id', 'exe', 'app', 'field', 'name', 'type', 'line'].every((k) => a[k] === b[k]);
 const verify = (a, b) => fieldMatches(a, b) && same(a, b) && a.after === b.after && a.title === b.title;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// The switch stays on, so most of the day this runs beside something else. Only where words are wanted and while
+// somebody writes does it look as often as fingers move.
+const WRITING_MS = 55, RESTING_MS = 280, RESTS_AFTER = 4000, AGAIN_MS = 1500;
 
-// The user has explicitly asked for this session. Read only in an authorized
-// editor. Establish a baseline on focus so opening a document sends nothing.
+// The user has switched this on. Read only in an authorized editor. Establish
+// a baseline on focus so opening a document sends nothing.
 function controller(ctx, options, { active, count, refuse, remember }, deps = {}) {
   const { input, talk, agent } = ctx, raw = input.raw;
   const read = () => (deps.context || context)(ctx, { suggest: true, position: true, allowed: options.allowed, blocked: options.blocked });
   const engine = (deps.suggestions || suggestions)(ctx);
-  const view = (deps.overlay || overlay)(ctx, { take, dismiss, painted, refused: refuse });
+  const view = (deps.overlay || overlay)(ctx, { take, dismiss, painted, refused: refuse }); // its window is made where it is first needed
   let closed = false, shown, last, checking = false, inserting = false, generation = 0;
   let stamp, lastWindow, timer, checked = 0, typed = '', tentative;
   const occurrences = new Map();
-  const awake = () => !closed && active() && !talk.compose?.on && !talk.scribe?.on && !talk.dozing &&
+  // He may be resting: that he does not listen has nothing to do with what they write.
+  const awake = () => !closed && active() && !talk.compose?.on && !talk.scribe?.on &&
     !agent.running && !agent.approval && !agent.studio?.job && !ctx.eyes?.locked && !ctx.eyes?.asleep && !input.share?.work?.();
   function clear() {
     generation++;
@@ -119,16 +124,35 @@ function controller(ctx, options, { active, count, refuse, remember }, deps = {}
     if (shown && !verify(shown.field, t)) hide();
     // An unchanged baseline, a moved cursor or a click cannot initiate a call.
     if (prev.text === t.text && !prev.requested) return;
-    if (prev.text !== t.text) learn(prev, t);
+    if (prev.text !== t.text) {
+      const letters = t.text.length - prev.text.length;
+      if (letters <= 12) count('typed', letters); // what is pasted was not written
+      learn(prev, t);
+    }
     t.requested = true;
     engine.update(t, options, callbacks);
   }
 
+  // Whether the window in front is one where words are wanted, asked once for each window and now and then again.
+  let front, wants = false, asked = 0;
+  function wantedIn(hwnd) {
+    if (hwnd !== front || Date.now() - asked > AGAIN_MS) {
+      front = hwnd;
+      asked = Date.now();
+      const w = raw.frontWindow();
+      wants = !!w?.exe && wanted(program(w.exe), options.allowed, options.blocked).length > 0;
+      if (wants && !deps.manual) view.warm();
+    }
+    return wants;
+  }
+  let moved = Date.now(), seen;
   async function tick() {
     if (closed || inserting) return;
     if (!awake()) { if (last || checking) clear(); return; }
     const mark = raw.inputStamp(), hwnd = raw.foreground();
     if (mark == null || !hwnd) { clear(); return; }
+    if (mark !== seen) { seen = mark; moved = Date.now(); }
+    if (!wantedIn(hwnd)) { if (last || checking) clear(); lastWindow = hwnd; return; }
     if (lastWindow && lastWindow !== hwnd) clear();
     if (checking) return;
     if (mark === stamp && hwnd === lastWindow && (!shown || Date.now() - checked < 240)) return;
@@ -172,17 +196,27 @@ function controller(ctx, options, { active, count, refuse, remember }, deps = {}
   }
   function close() {
     closed = true;
-    clearInterval(timer);
+    clearTimeout(timer);
     clear();
     occurrences.clear();
     view.close();
   }
   if (!deps.manual) {
-    view.warm();
-    timer = setInterval(() => tick().catch(clear), 55);
-    timer.unref?.();
-    tick().catch(clear);
+    const next = () => {
+      if (closed) return;
+      // Not awaited: a look at the text may take longer than the next key.
+      tick().catch(clear);
+      timer = setTimeout(next, wants && (shown || Date.now() - moved < RESTS_AFTER) ? WRITING_MS : RESTING_MS);
+      timer.unref?.();
+    };
+    next();
   }
-  return { tick, dismiss, close, take, clear };
+  /** Other wishes from now on. What is on the screen goes, and the next letter starts anew. */
+  function change(next) {
+    Object.assign(options, next);
+    asked = 0;
+    clear();
+  }
+  return { tick, dismiss, close, take, clear, change };
 }
 module.exports = { controller };

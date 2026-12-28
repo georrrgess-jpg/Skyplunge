@@ -607,8 +607,9 @@ class Uia {
 
   /** One live field and its paragraph up to the caret. Only a local edit
    * comparison needs the following 32 characters and paragraph offset. */
-  writing(hwnd, { letters = 2000, suggest = false, position = false } = {}) {
-    return this.writingRequest(hwnd, letters, suggest, null, position === true);
+  /** @param where for suggestions in a browser: the kinds of page that they are wanted on, see writing/places.js */
+  writing(hwnd, { letters = 2000, suggest = false, position = false, where } = {}) {
+    return this.writingRequest(hwnd, letters, suggest, null, position === true, where);
   }
 
   /** Exact, field-bound checks for revising a recent dictation. The older
@@ -622,7 +623,7 @@ class Uia {
     return (await this.writingRequest(target.hwnd, 0, false, match)) === true;
   }
 
-  async writingRequest(hwnd, letters, suggest, match, position = false) {
+  async writingRequest(hwnd, letters, suggest, match, position = false, where) {
     try {
       const { MAX, verified, paragraph } = require('./writing/context');
       const { desk } = this, since = version();
@@ -634,7 +635,7 @@ class Uia {
       letters = Math.min(letters, MAX);
       const timeout = browser ? 1600 : 900;
       const r = await this.scout.ask({ kind: 'writing', hwnd, pid, exe, letters, suggest, until: Date.now() + timeout,
-        ...(position && { position: true }), ...(match && { match }), ...(browser && { box: desk.windowInfo(hwnd) }) }, timeout);
+        ...(position && { position: true }), ...(where && { where }), ...(match && { match }), ...(browser && { box: desk.windowInfo(hwnd) }) }, timeout);
       if (!r || r.error || isProtected(hwnd, since) || Number(desk.foreground()) !== hwnd ||
           desk.pidOf(hwnd) !== pid || desk.exeOfWindow(hwnd) !== exe) return null;
       if (match) return r === true;

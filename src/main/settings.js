@@ -58,6 +58,7 @@ const DEFAULTS = {
   liveOwn: {}, // their own style: numbers only, see pen/styles.js
   penAt: {}, // where they have put the controls of the live typing, and how large: numbers only, see pen/panel.js
   liveOffer: true, // he may offer that himself where it is nice to watch
+  suggest: false, // words for how a sentence goes on, while they write in Word or a mail; where and how is kept in parts/writing.js
   ownWords: '', // something they wrote, for the tone of what he writes in their name
   instructions: '',
   memory: true, // Bob keeps what he learns about the user, on this PC

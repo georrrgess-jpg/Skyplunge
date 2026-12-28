@@ -3,7 +3,7 @@
 // Reading a story or a dish uses that private page's own reviewed record.
 module.exports = {
   calendar:{ open:['Add an event','Choose New event or say “Add my dentist appointment for Tuesday at 3 pm”.'],review:['Plan your week','Switch to Week or Agenda, or drag a one-time event to a different day.'] },
-  writing:{ open:['Allow an editor','Choose the apps you trust and save. Say “Help me while I write” to start.'],review:['Control a suggestion','Tab takes all the words. Ctrl and Right takes one. Escape hides the suggestion.'] },
+  writing:{ open:['One switch','Turn on “Suggest words while you write”, or say “Help me while I write”. It stays on, in the programs you choose.'],review:['Control a suggestion','Tab takes all the words. Ctrl and Right takes one. Escape hides the suggestion.'] },
   movies:{ open:['Meet the viewers','Choose who is watching, your country and your services. Set age limits for children.'],review:['Find a match','Answer the short questions, then turn a card to see why it fits. Say “Seen it” to replace it.'] },
   quick: {
     launch:['Open a tool','Pick a shortcut or say “pull up the newspaper”.'],

@@ -170,12 +170,68 @@ test('only allowed programs are considered before the first field read', async (
   for (const [exe, options] of [
     ['editor'], ['word'], ['notepad++'], ['gmail'], ['winword', { allowed: ['notepad'] }],
     ['notepad', { allowed: [] }], ['winword', { blocked: ['word'] }], ['winword', { blocked: ['WINWORD.EXE'] }],
-    ['chrome', { blocked: ['gmail'] }], ['msedge', { blocked: ['msedge.exe'] }], ['firefox', { allowed: ['chrome'] }],
+    ['chrome', { allowed: ['gmail'], blocked: ['gmail'] }], ['msedge', { blocked: ['msedge.exe'] }], ['firefox', { allowed: ['chrome'] }],
   ]) {
     s.win.exe = exe;
     assert.equal(await s.read({ suggest: true, ...options }), null);
   }
   assert.deepEqual(s.calls, []);
+});
+
+test('Outlook and everywhere else: only a box that says it holds writing, and only when its switch is on', async (t) => {
+  const all = { suggest: true, allowed: ['word', 'outlook', 'gmail', 'notepad', 'other'] };
+  for (const [exe, name, type, fits] of [
+    ['outlook', 'Quarterly plan - Message (HTML)', DOC, true], ['olk', 'Message body, press Alt+F10 to exit', EDIT, true],
+    ['outlook', 'To', EDIT, false], ['olk', 'Add a subject', EDIT, true], ['olk', 'Search', EDIT, false], ['outlook', 'Contact name', EDIT, false],
+    ['slack', 'Message to design', EDIT, true], ['slack', 'From', EDIT, false], ['teams', 'Type a message', EDIT, true], ['wordpad', 'Rich text window', DOC, true],
+    ['onenote', 'Page', DOC, true], ['someapp', 'Full name', EDIT, false], ['someapp', 'Amount', EDIT, false], ['someapp', '', EDIT, false],
+    ['someapp', 'Card number', EDIT, false], ['someapp', 'Password', EDIT, false], ['someapp', 'Your message to the bank account number', EDIT, false],
+    ['code', 'Editor', DOC, false], ['windowsterminal', 'Text area', DOC, false], ['excel', 'Text editor', EDIT, false], ['keepass', 'Notes', EDIT, false],
+  ]) {
+    const s = fixture(t, exe);
+    Object.assign(s.field, { name, type });
+    const r = await s.read(all), what = `${exe}: ${name}`;
+    assert.equal(!!r, fits, what);
+    if (!fits) assert.deepEqual(s.reads, [], what);
+    s.calls.length = 0;
+    assert.equal(await s.read({ suggest: true, allowed: ['word', 'gmail', 'notepad'] }), null, what + ' with its switch off');
+    assert.deepEqual(s.calls, [], what);
+    assert.equal(await s.read({ ...all, blocked: [exe + '.exe'] }), null, what + ' among the ones that never want it');
+  }
+});
+
+test('on a page: mail on the web and boxes for writing, never a sign-in, a payment, a bank or a page whose switch is off', async (t) => {
+  const page = (url, name = 'Message body', title = 'Page - Google Chrome') => {
+    const s = gmail(t);
+    s.win.title = title;
+    s.page.value = url;
+    s.bar.value = url.slice(8);
+    s.field.name = name;
+    return s;
+  };
+  const all = ['outlook', 'gmail', 'other'];
+  for (const [url, name, allowed, app] of [
+    ['https://outlook.live.com/mail/0/inbox', 'Message body, press Alt+F10 to exit', ['outlook'], 'outlook'],
+    ['https://outlook.office.com/mail/', 'Message body', ['outlook'], 'outlook'],
+    ['https://outlook.office.com/calendar/view', 'Message body', all, null],
+    ['https://outlook.live.com/mail/0/inbox', 'Message body', ['gmail', 'other'], null],
+    ['https://mail.google.com/mail/u/0/', 'Message Body', ['outlook', 'other'], null],
+    ['https://www.example.org/posts/12', 'Write a comment', ['other'], 'chrome'],
+    ['https://www.example.org/posts/12', 'Write a comment', ['gmail', 'outlook'], null],
+    ['https://www.example.org/posts/12', 'Your name', all, null], ['https://www.example.org/posts/12', 'Card number', all, null],
+    ['https://www.example.org/posts/12', 'Search', all, null], ['https://www.example.org/posts/12', '', all, null],
+    ['https://www.example.org/checkout/note', 'Message', all, null], ['https://www.example.org/login', 'Message', all, null],
+    ['https://www.somebank.com/contact', 'Message', all, null], ['http://www.example.org/posts/12', 'Write a comment', all, null],
+    ['https://docs.google.com/document/d/1/edit', 'Document content', all, null],
+  ]) {
+    const s = page(url, name), r = await s.read({ suggest: true, allowed });
+    assert.equal(r?.app ?? null, app, `${url} ${name}`);
+    if (!app) assert.deepEqual(s.reads, [], `${url} ${name}`);
+  }
+  const s = page('https://www.example.org/posts/12', 'Write a comment');
+  assert.equal((await s.read({ suggest: true, allowed: ['other'] })).field, 'comment');
+  s.field.password = true;
+  assert.equal(await s.read({ suggest: true, allowed: ['other'] }), null);
 });
 
 test('unsafe, private, busy or unverified windows never reach the scout', async (t) => {

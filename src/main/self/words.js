@@ -135,6 +135,15 @@ const SETTINGS = {
   lanes: { is: 'jobs side by side', say: '(?:how many )?(?:jobs|tasks|lanes)(?: (?:side by side|at once|at (?:the same|a) time|in parallel))|lanes', own: true, at: 'crew', min: 1, max: 6, up: 'more', down: 'fewer|less', step: 1, brief: (v) => (v === 1 ? 'one job at a time' : `${v} jobs side by side`), now: (v) => (v === 1 ? 'I do one job at a time now.' : `I can do ${v} jobs side by side now.`) },
 
   // --- writing --------------------------------------------------------------------------------------
+  suggest: {
+    is: 'suggesting words while you write', own: true,
+    say: '(?:(?:word|writing|typing|text) )?suggestions(?: (?:while|when|as) i(?:’m|\'m| am)? ?(?:write|type|writing|typing))|(?:word|writing|typing) (?:suggestions|completions?|help)(?: (?:while|when|as) i (?:write|type))?|suggest(?:ing)?(?: me)?(?: the next)?(?: words)? (?:while|when|as) i (?:write|type)',
+    wants: [
+      ['(?:suggest|offer)(?: me)? (?:the next )?words(?: (?:while|when|as) i (?:write|type))?', true],
+      ['(?:stop|don\'t|do not|quit|no longer) (?:suggest(?:ing)?|offer(?:ing)?)(?: me)?(?: any| the next)? words(?: (?:while|when|as) i (?:write|type))?', false],
+    ],
+    now: onOff('When you pause while you write, I suggest a few words, and Tab takes them. OpenAI gets that paragraph, unless you say no on the Writing page.', 'I suggest nothing any more while you write.'),
+  },
   ownWords: { is: 'sample of your writing', say: '(?:sample of (?:how i write|my writing)|how i write|my (?:writing )?(?:style|tone)|my (?:own )?voice sample|writing sample)', own: true, hand: 'Paste something of yours here, and I’ll write like it.' },
   liveOffer: { is: 'offering to type live', say: '(?:offer(?:ing)?|ask(?:ing)?)(?: me)?(?: to| about) (?:type|typing)(?: (?:it )?live)?|live typing offers?', own: true, now: onOff('For a letter or a story I’ll ask whether you want to watch it being typed.', 'I won’t offer to type live. You can still ask for it.') },
   liveStyle: {
