@@ -49,8 +49,8 @@ test('the list has its shape at every moment, newest first, with the job and the
   const parts = [...new Set(seen.map((l) => l.find((x) => /Peru/.test(x.title))?.text).filter(Boolean))];
   assert.ok(parts.length > 1 && parts.every((p) => parts.at(-1).startsWith(p.replace(/…$/, ''))), 'the answer grows while it is being written');
   const job = seen.map((l) => l.find((x) => x.kind === 'job')).filter(Boolean);
-  assert.deepEqual([...new Set(job.map((j) => j.progress))], [0, 0.25, 0.5, 0.75, 1], 'as far as its plan has come');
-  assert.deepEqual([job.at(-1).state, job.at(-1).text, job[0].note], ['done', 'All of it is filled in.', 'Your name']);
+  assert.deepEqual([...new Set(job.map((j) => j.progress))], [null, 0, 0.25, 0.5, 0.75, 1], 'as far as its plan has come, once there is one');
+  assert.deepEqual([job.at(-1).state, job.at(-1).text, job.find((j) => j.progress === 0).note], ['done', 'All of it is filled in.', 'Your name']);
   const island = r.sent.filter((s) => s.channel === 'threads');
   assert.ok(island.length > 3 && island.every((s) => s.to === 'island' && Array.isArray(s.data.list)));
   assert.deepEqual(r.page.list(), { list: r.talk.threads.list() });
