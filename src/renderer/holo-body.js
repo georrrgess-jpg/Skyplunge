@@ -370,12 +370,12 @@ export class Body {
   }
 
   /** The uniforms of each part, and whether it throws a shadow now */
-  light({ picked, cut, revealed }) {
+  light({ picked, lit, cut, revealed }) {
     for (const x of this.parts) {
       for (const m of x.mats) {
         const u = m.userData.u;
         u.uShift.value.copy(x.shift).add(new T.Vector3(this.mid.x, 0, this.mid.z));
-        u.uLit.value += ((picked && (x === picked || x.parent === picked || (x.p.quiet && keyOf(x.p.name).startsWith(keyOf(picked.p.name)))) ? 1 : 0) - u.uLit.value) * 0.18;
+        u.uLit.value += ((picked && (x === picked || x.parent === picked || (x.p.quiet && keyOf(x.p.name).startsWith(keyOf(picked.p.name)))) || lit?.(x) ? 1 : 0) - u.uLit.value) * 0.18;
       }
       const shade = revealed && (x.p.whole || cut < 0.02);
       for (const m of x.meshes) if (m.userData.casts === undefined) m.userData.casts = m.castShadow; else m.castShadow = m.userData.casts && shade;

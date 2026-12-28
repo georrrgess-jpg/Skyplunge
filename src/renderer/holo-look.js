@@ -32,9 +32,9 @@ vec3 near_(vec3 c, out float relief, out float gloss) {
     float l = dot(vHere, uAlongs) * uWide; vec3 rest = vHere * uWide - uAlongs * l; float x = dot(rest, uAcross); vec2 s = vec2(x, dot(rest, cross(uAlongs, uAcross)));
     float far = clamp(1.6 - fwidth(x) * 42.0 - fwidth(s.y) * 42.0, 0.0, 1.0), warp = bump3(vec3(s * 1.1, l * 0.32) + uSeed * 19.0) + 0.35 * bump3(vec3(s * 2.6, l * 0.9) + uSeed * 31.0);
     float r = length(s - vec2(uSeed * 0.9 - 0.45, -0.75 - uSeed * 0.9)) + warp * 0.42, ring = fract(r * 7.0), late = smoothstep(0.25, 0.86, ring) * (1.0 - smoothstep(0.9, 1.0, ring));
-    float fibre = bump3(vec3(s * 46.0, l * 1.3 + uSeed * 9.0)), pore = smoothstep(0.66, 0.86, bump3(vec3(s * 92.0, l * 4.0))) * far;
-    float t = 0.5 + 0.42 * (late - 0.4) + (fibre - 0.5) * 0.34 * far - pore * 0.22 + (bump3(vec3(uSeed * 40.0, 3.0, 5.0)) - 0.5) * 0.34;
-    relief = (fibre * 0.05 - pore * 0.12) * far; gloss = late * -0.08;
+    float fibre = bump3(vec3(s * 46.0, l * 1.3 + uSeed * 9.0)), pore = smoothstep(0.62, 0.9, bump3(vec3(s * 92.0, l * 1.7))) * far;
+    float t = 0.5 + 0.42 * (late - 0.4) + (fibre - 0.5) * 0.34 * far - pore * 0.13 + (bump3(vec3(uSeed * 40.0, 3.0, 5.0)) - 0.5) * 0.34;
+    relief = (fibre * 0.05 - pore * 0.05) * far; gloss = late * -0.08;
     return mix(c * vec3(0.66, 0.5, 0.37), c * vec3(1.16, 1.12, 1.06), clamp(t, 0.0, 1.0));
   }
   if (uKind < 3.5) { float l = dot(vHere, uAlongs) * uWide; vec3 rest = vHere * uWide - uAlongs * l; float x = rest.x + rest.y + rest.z, far = clamp(1.5 - fwidth(x) * 260.0, 0.0, 1.0), n = bump3(vec3(x * 110.0, l * 1.5, 0.0)); gloss = (n - 0.5) * 0.1 * far + (cloud3(p * 0.7) - 0.5) * 0.1; return c * (1.0 + (n - 0.5) * 0.05 * far); } // metal, brushed so finely that it is hardly seen
@@ -56,7 +56,7 @@ let seeds = 0;
 /** Along what the grain of a part runs, across what, and how wide it is there: x, y and z of the shape itself */
 function fibres(p) {
   const [a = 1, b = a, c = b] = p.size, s = p.shape, all = p.grid?.flat(), of = all ? [0, 1, 2].map((k) => Math.max(...all.map((q) => q[k])) - Math.min(...all.map((q) => q[k]))) : s === 'box' ? [a, b, c] : s === 'slab' && p.points ? [0, 1].map((k) => Math.max(...p.points.map((q) => q[k] || 0)) - Math.min(...p.points.map((q) => q[k] || 0))).concat(p.thick ?? 0.18) : ['tube', 'pipe', 'capsule', 'cone'].includes(s) ? [a * 2, b * 1.01, a * 2] : [2, 2.2, 2].map((v) => v * (Math.max(...(p.points || [[1]]).flat().map(Math.abs)) || a));
-  const order = p.along ? [p.along, ...['x', 'y', 'z'].filter((k) => k !== p.along)].map((k) => 'xyz'.indexOf(k)) : [0, 1, 2].sort((i, j) => of[j] - of[i]), unit = (k) => new T.Vector3().setComponent(k, 1);
+  const order = [0, 1, 2].sort((i, j) => (p.along ? (p.along === 'xyz'[j]) - (p.along === 'xyz'[i]) : 0) || of[j] - of[i]), unit = (k) => new T.Vector3().setComponent(k, 1);
   return { long: unit(order[0]), across: unit(order[1]), wide: 1 / Math.max(0.001, p.wide || of[order[1]]) };
 }
 

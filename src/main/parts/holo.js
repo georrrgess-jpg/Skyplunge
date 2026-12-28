@@ -4,6 +4,7 @@
 // the model writes the parts, see ../packs/holo.js, and each appears as it is written.
 //
 //   show(model), start(title), add(line), finish(), current(), close(), act({ act, value }), tour()
+//   replace(m) puts the same thing with other measures in its place, page(what, data) tells its page something, both for ./buildplan.js
 //   change(wish) makes it taller, of wood, hollow ... see ../holo/change.js; undo(), redo(); solid(kind) writes it as a 3D file
 //   seat(wish, monitor) moves and sizes it, see ../../renderer/seat.js; box() is where it is on the desktop
 const { saveNew } = require('../save-once');
@@ -148,6 +149,7 @@ module.exports = (ctx) => {
     else if (name === 'save') save().then((file) => agent.emit('caption', { kind: 'done', text: `Saved to Pictures, in Bob: ${path.basename(file)}` }), (e) => console.error('Hologram:', e.message));
     else if (name === 'close') close();
   });
+  listen('plan', (m) => (used(), item?.plan && ctx.parts?.buildplan?.press(m))); // the panel beside a building plan
   listen('made', ({ job, data, error }) => {
     const j = jobs.get(job);
     jobs.delete(job);
@@ -334,6 +336,13 @@ module.exports = (ctx) => {
       tell('holo:swap', { ...bare(item), parts: item.parts, seat: keeper.seat(KIND), keep: { apart: state.apart, open: state.open }, fresh: fresh.length ? fresh : id ? [id] : [] });
     });
     used();
+  }
+  /** The same thing worked out anew, as a building plan with other measures: it takes the place of the old one. */
+  function replace(m) {
+    if (!item || item.writing) return void show(m);
+    const { key } = item;
+    item = { ...m, key, opens: opens(m), writing: false };
+    turnInto(m.parts);
   }
   const keepOld = () => ((item.past ||= []).push(item.parts), item.past.length > BACK && item.past.shift(), (item.next = []));
   function undo() {
@@ -553,7 +562,7 @@ module.exports = (ctx) => {
     order: 8, // before the widgets and the board: with a hologram up, "take it apart" is about nothing else
     match(text, { wasAsked, practice } = {}) {
       const on = item && !item.writing ? { title: item.title, parts: item.parts, touring: !!going, ...attention() } : null;
-      const found = understand(text, on), else_ = !found && on && !wasAsked && wanted(words(text), { ...on, changes: item.past?.length || 0, undone: item.next?.length || 0 });
+      const found = understand(text, on), else_ = !found && on && !item.plan && !wasAsked && wanted(words(text), { ...on, changes: item.past?.length || 0, undone: item.next?.length || 0 });
       if (else_) return { care: else_.act === 'wish' ? 'soon' : 'now', run: async () => {
         const answer = await remake(else_);
         if (answer && else_.act !== 'undo') agent.remember('bob', `(Changed the hologram ${item?.title || ''}: ${answer.replace(/ That cost.*$/, '')})`);
@@ -588,7 +597,7 @@ module.exports = (ctx) => {
   /** What the model is told when a conversation starts afresh */
   const about = () => (item ? `Floating over the screen, not in the screenshot: your hologram "${item.title}" with ${item.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 24).join(', ')}.${picked ? ` They have picked ${picked.name}.` : at() ? ` You are explaining ${at().name} right now.` : ''}` : '');
   agent.lore?.push(({ texts, fresh }) => (item && (fresh || attention().near || /\b(?:hologram|3-?d|model)\b/i.test(texts.join(' '))) ? about() : ''));
-  const api = { where, box, seat, bring, back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, change: remake, undo, redo, solid, once, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
+  const api = { where, box, seat, bring, replace, page: (what, data) => item && (tell(`holo:${what}`, data), used()), back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, change: remake, undo, redo, solid, once, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
   agent.holo = api;
   return api;
 };

@@ -29,7 +29,7 @@ function bookshelf(o) {
   b.join(sides, top);
   let ups = [];
   if (cells > 1) {
-    b.step(cells > 2 ? 'Put in the uprights' : 'Put in the upright', `Shelves longer than ${u.len(900)} sag under books, so ${cells > 2 ? 'uprights carry them' : 'an upright carries them in the middle'}.`);
+    b.step(cells > 2 ? 'Put in the uprights' : 'Put in the upright', `Shelves longer than ${u.inches ? '36"' : '90 cm'} sag under books, so ${cells > 2 ? 'uprights carry them' : 'an upright carries them in the middle'}.`);
     ups = Array.from({ length: cells - 1 }, (_, i) => b.board('Upright', { long: h - kick - 2 * t, wide: deep, lie: 'yzx', at: [-inner / 2 + (i + 1) * cell + (i + 0.5) * t, kick + t + (h - kick - 2 * t) / 2, z], from: [0, 0, 1] }));
     b.join([bottom, top], ups);
   }
@@ -76,7 +76,7 @@ function table(o, { id, title, about }) {
   const rails = [-1, 1].map((f) => b.board('Long rail', { long, wide: high, lie: 'xyz', at: [0, y, f * Z], from: [0, 0, f] }));
   b.join(rails, legs, 'pocket', { n: 2 });
   if (long > 900) {
-    b.step('Put in the cross rail', `Over ${u.len(900)} a top sags without it.`);
+    b.step('Put in the cross rail', `A top that is longer than ${u.inches ? '36"' : '90 cm'} sags without it.`);
     const n = Math.ceil(long / 900) - 1, across = 2 * Z - t, cross = Array.from({ length: n }, (_, i) => b.board('Cross rail', { long: across, wide: high, lie: 'zyx', at: [-long / 2 + (long * (i + 1)) / (n + 1), y, 0], from: [0, -1, 0] }));
     b.join(rails, cross);
   }
@@ -123,7 +123,7 @@ function birdhouse(o) {
   b.step('Put on the roof', `It reaches ${u.len(u.round(over * 0.8))} over the front. Seal the joint at the back with a strip of rubber.`);
   const length = long / Math.cos(lean) + over, m = [0, h - (slope * (length * Math.cos(lean))) / 2 + (t / 2) / Math.cos(lean), -d / 2 + t + (length * Math.cos(lean)) / 2];
   b.board('Roof', { long: length, wide: w + 2 * 15, lie: 'zxy', at: m, from: [0, 1, 0], turn: [(lean * 180) / Math.PI, 0, 0] });
-  b.steps.at(-1).joints.push({ kind: 'screw', a: b.parts.at(-1).id, b: sides[0].id, at: [0, h - slope * long / 2, 0], dir: [0, -1, 0], long: 50, text: '', places: [-1, 1].flatMap((s) => [0.25, 0.75].map((f) => [s * (w - t) / 2, h - slope * long * f + t / Math.cos(lean), -d / 2 + t + long * f])) });
+  b.steps.at(-1).joints.push({ kind: 'screw', a: b.parts.at(-1).id, b: sides[0].id, at: [0, h - slope * long / 2, 0], dir: [0, -Math.cos(lean), -Math.sin(lean)], n: [0, -1, 0], look: [0, 1, 0], long: 50, text: '', places: [-1, 1].flatMap((s) => [0.25, 0.75].map((f) => [s * (w - t) / 2, h - slope * long * f + t / Math.cos(lean), -d / 2 + t + long * f])) });
   b.also('Strip of rubber, for the roof', 1);
   return b.finish({ id: 'birdhouse', title: 'Birdhouse', about: hole < 27 ? 'For small tits and wrens.' : hole < 31 ? 'For great tits and chickadees.' : hole < 40 ? 'For great tits, sparrows and nuthatches.' : 'For starlings.', size: [w, h, d], outside: true, finish: 'Water-based outdoor paint, outside only', tools: [`Hole saw or flat bit, ${u.len(hole)}`], safety: ['Clamp the front down before you drill the large hole.', EYES], notes: [`Hang it ${u.inches ? '6 to 12 feet' : '2 to 4 metres'} up, facing north to east, before spring.`, 'Leave the wood bare inside: no paint, no glue that smells.'] });
 }
@@ -161,7 +161,7 @@ function frame(o) {
   const rails = [[-1, 0], [1, 180]].map(([s, a]) => b.stick('Top and bottom rail', { long: W, wide, thick: t, lie: 'xyz', at: [0, y + (s * (H - wide)) / 2, 0], from: [0, s, 0], turn: a ? [0, 0, a] : null, points: mitred(W), note: 'ends at 45 degrees' }));
   const posts = [[-1, -90], [1, 90]].map(([s, a]) => b.stick('Side rail', { long: H, wide, thick: t, lie: 'xyz', at: [(s * (W - wide)) / 2, y, 0], from: [s, 0, 0], turn: [0, 0, a], points: mitred(H), note: 'ends at 45 degrees' }));
   b.step('Glue the corners', 'Put glue on all eight ends, press the corners together with a band clamp or string, and measure both diagonals. Let it dry overnight.');
-  for (const [r, s] of [[rails[0], posts[0]], [rails[0], posts[1]], [rails[1], posts[0]], [rails[1], posts[1]]]) b.steps.at(-1).joints.push({ kind: 'mitre', a: r.id, b: s.id, at: [(Math.sign(s.at[0]) * (W - wide)) / 2, y + (Math.sign(r.at[1] - y) * (H - wide)) / 2, 0], dir: [0, 0, 1], places: [], long: 0, text: '' });
+  for (const [r, s] of [[rails[0], posts[0]], [rails[0], posts[1]], [rails[1], posts[0]], [rails[1], posts[1]]]) b.steps.at(-1).joints.push({ kind: 'mitre', a: r.id, b: s.id, at: [(Math.sign(s.at[0]) * (W - wide)) / 2, y + (Math.sign(r.at[1] - y) * (H - wide)) / 2, 0], dir: [0, 0, 1], n: [0, 0, 1], look: [0, 0, 1], places: [], long: 0, text: '' });
   b.step('Glue strips on the back', `They leave a bed for the glass and the picture, ${u.len(lap)} behind the edge.`);
   const zs = -t / 2 - strip / 2;
   for (const s of [-1, 1]) b.stick('Long strip', { long: Math.max(W, H) - 2 * (wide - lap - strip) , wide: strip, thick: strip, lie: H >= W ? 'yxz' : 'xyz', at: H >= W ? [s * (iw / 2 + lap + strip / 2), y, zs] : [0, y + s * (ih / 2 + lap + strip / 2), zs], from: [0, 0, -1] });
@@ -212,7 +212,7 @@ const KNOWN = {
   wallshelf: { make: wallshelf, say: '(?:wall|floating|hanging|single|small) ?(?:mounted )?shel(?:f|ves)|shelf(?: on (?:the|my) wall| for (?:the|my) wall)?', order: 'wdh', usual: { cm: [800, 180, 200], in: [32, 7, 8] }, least: [250, 110, 100], most: [2400, 400, 400], woods: ['pine', 'plywood', 'oak'] },
   desk: { make: (o) => table(o, { id: 'desk', title: 'Desk', about: 'Four legs, a frame, and a top with room for your knees.' }), say: '(?:computer |writing |standing |work )?desks?|work ?tables?', order: 'wdh', usual: { cm: [1400, 740, 700], in: [55, 29, 28] }, least: [600, 500, 400], most: [2400, 1150, 1200], woods: ['pine', 'plywood', 'oak'] },
   table: { make: (o) => table(o, { id: 'table', title: 'Table', about: o.h > 600 ? `Room for ${Math.max(2, 2 * Math.floor(o.w / 600) + (o.d >= 800 ? 2 : 0))}.` : 'Low, for the sofa.' }), say: '(?:simple |small |dining |kitchen |side |coffee |bedside |end |garden )?tables?', order: 'wdh', usual: { cm: [1200, 740, 750], in: [48, 29, 30] }, low: { cm: [1000, 420, 550], in: [40, 17, 22] }, side: { cm: [450, 500, 450], in: [18, 20, 18] }, least: [300, 200, 250], most: [2400, 1000, 1200], woods: ['pine', 'plywood', 'oak'] },
-  bench: { make: bench, say: '(?:garden |park |outdoor |entry(?:way)? |hall(?:way)? |sitting )?bench(?:es)?', order: 'whd', usual: { cm: [1200, 450, 360], in: [48, 18, 14] }, least: [500, 250, 190], most: [2400, 600, 600], woods: ['pine', 'larch', 'oak'], outside: true },
+  bench: { make: bench, say: '(?:garden |park |outdoor |entry(?:way)? |hall(?:way)? |sitting )?bench(?:es)?', order: 'whd', usual: { cm: [1200, 450, 360], in: [48, 18, 14] }, least: [500, 250, 240], most: [2400, 600, 600], woods: ['pine', 'larch', 'oak'], outside: true },
   birdhouse: { make: birdhouse, say: 'bird ?(?:house|box|home)(?:e?s)?|nest(?:ing)? ?box(?:es)?|house for (?:the )?birds', order: 'whd', usual: { cm: [150, 250, 170], in: [6, 10, 7] }, least: [110, 190, 120], most: [350, 500, 350], woods: ['pine', 'larch', 'oak'], outside: true },
   planter: { make: planter, say: '(?:garden )?planters?(?: box(?:es)?)?|(?:flower|plant|window|herb) ?box(?:es)?|raised (?:garden )?beds?|flower ?beds?', order: 'wdh', usual: { cm: [800, 350, 350], in: [32, 14, 14] }, least: [250, 150, 180], most: [2400, 900, 1200], woods: ['larch', 'pine', 'oak'], outside: true },
   frame: { make: frame, say: '(?:picture|photo|poster|art|painting) ?frames?|frame for (?:a|my|this|the) (?:picture|photo|poster|painting|print)', order: 'wh', usual: { cm: [210, 297, 30], in: [8, 10, 1.25] }, least: [80, 80, 10], most: [1200, 1200, 60], woods: ['pine', 'oak'] },

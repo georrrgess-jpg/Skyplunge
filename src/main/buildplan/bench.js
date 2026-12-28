@@ -67,12 +67,23 @@ class Bench {
         q[k] = head;
         q[along] = many === 1 ? (min[along] + max[along]) / 2 : min[along] + edge + ((span[along] - 2 * edge) * i) / (many - 1);
         q[other] = (min[other] + max[other]) / 2;
-        places.push(q.map((v) => Number(v.toFixed(2))));
+        places.push(q);
       }
-      const dir = [0, 0, 0];
-      dir[k] = sign;
+      const n_ = [0, 0, 0], dir = [0, 0, 0];
+      n_[k] = dir[k] = sign;
+      // Slanted, from the inside of the rail: its head ends up in the middle of the wood, not far from the end.
+      let look = n_.map((v) => -v);
+      if (kind === 'pocket') {
+        const flat = AX[a.lie[2]], inside = Math.sign(-a.at[flat]) || 1, lean = 0.26;
+        dir[k] = sign * Math.cos(lean);
+        dir[flat] = -inside * Math.sin(lean);
+        look = [0, 0, 0];
+        look[flat] = inside;
+        for (const q of places) (q[k] = (sign > 0 ? max[k] : min[k]) - sign * 13), (q[flat] = a.at[flat] + inside * 3);
+      }
+      places.forEach((q) => q.forEach((v, i) => (q[i] = Number(v.toFixed(2)))));
       const mid = [0, 1, 2].map((i) => (min[i] + max[i]) / 2), deep = a.size[k];
-      this.steps.at(-1).joints.push({ kind, a: a.id, b: b.id, at: mid, dir, places: kind === 'glue' ? [] : places, long: kind === 'nail' ? 25 : kind === 'pocket' ? 32 : Math.min(screwFor(deep), deep + b.size[k] - 4), text });
+      this.steps.at(-1).joints.push({ kind, a: a.id, b: b.id, at: mid, dir, n: n_, look, places: kind === 'glue' ? [] : places, long: kind === 'nail' ? 25 : kind === 'pocket' ? 32 : Math.min(screwFor(deep), deep + b.size[k] - 4), text });
     }
     return this;
   }

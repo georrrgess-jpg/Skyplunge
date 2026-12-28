@@ -33,7 +33,7 @@ async function write(model, kind, how) {
 }
 
 /** The part on its own. @param more what else there is in ctx  @param key whether there is a key  @param reply what the model answers to a small question */
-function bench(t, { more = {}, key = true, reply = null, usd = 0.0031, part = require('../src/main/parts/holo') } = {}) {
+function bench(t, { more = {}, key = true, reply = null, usd = 0.0031, part = require('../src/main/parts/holo'), plans = false, land = 'DE' } = {}) {
   const heard = {}, sent = [], skills = [], asked = [], captions = [], home = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-docs-'));
   const win = Object.assign(new EventEmitter(), { webContents: new EventEmitter(), isDestroyed: () => false, isVisible: () => true, getBounds: () => ({ x: 0, y: 0, width: 1920, height: 1040 }) });
   for (const k of ['setAlwaysOnTop', 'setContentProtection', 'setIgnoreMouseEvents', 'setBounds', 'showInactive', 'hide', 'destroy']) win[k] = () => {};
@@ -43,7 +43,7 @@ function bench(t, { more = {}, key = true, reply = null, usd = 0.0031, part = re
   const agent = Object.assign(new EventEmitter(), { running: false, wish: '', remember() {}, lore: [], spent: 0, limit: 1 }), input = Object.assign(new EventEmitter(), { listWindows: () => [] });
   let shown = null;
   const ctx = {
-    app: { getPath: () => home }, screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }) }, settings: { view: () => ({}), key: () => (key ? 'test' : '') }, input, agent, talk, speaker, FLOATING: {}, eyes: { current: () => ({ workArea: win.getBounds() }) }, windows: () => ({}), parts: {},
+    app: { getPath: () => home, getLocaleCountryCode: () => land }, screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }) }, settings: { view: () => ({}), key: () => (key ? 'test' : '') }, input, agent, talk, speaker, FLOATING: {}, eyes: { current: () => ({ workArea: win.getBounds() }) }, windows: () => ({}), parts: {},
     makeWindow: () => (setImmediate(() => heard['holo:ready']()), win), listen: (_, channel, fn) => (heard[channel] = fn),
     send(w, channel, data) {
       sent.push({ channel, data: structuredClone(data) });
@@ -55,12 +55,13 @@ function bench(t, { more = {}, key = true, reply = null, usd = 0.0031, part = re
   };
   const api = part(ctx);
   ctx.parts.holo = api;
-  if (api.once) api.once.data = async (...a) => { asked.push(a); api.once.spend(usd, 'think'); return typeof reply === 'function' ? reply(...a) : reply; };
+  if (plans) ctx.parts.buildplan = require('../src/main/parts/buildplan')(ctx);
+  for (const one of [api, ctx.parts.buildplan]) if (one?.once) one.once.data = async (...a) => { asked.push(a); one.once.spend(usd, 'think'); return typeof reply === 'function' ? reply(...a) : reply; };
   t.after(() => (talk.emit('stopped'), api.close(), fs.rmSync(home, { recursive: true, force: true })));
   /** Says something to it. @returns what Bob answers, or null when it is about something else */
-  const say = async (text) => { const hit = skills.map((s) => s.match(text)).find(Boolean); return hit ? (await hit.run())?.answer ?? '' : null; };
+  const say = async (text) => { const hit = [...skills].sort((a, b) => a.order - b.order).map((s) => s.match(text)).find(Boolean); return hit ? (await hit.run())?.answer ?? '' : null; };
   const build = async (title, lines) => { api.start(title); for (const l of lines) api.add(l); const from = sent.length, wrong = api.finish(); await until(() => sent.slice(from).some((x) => x.channel === 'holo:swap' || x.data?.done)); return wrong; };
-  return { api, ctx, agent, talk, speaker, sent, asked, captions, home, heard, say, build, on: () => shown };
+  return { api, plans: ctx.parts.buildplan, ctx, agent, talk, speaker, sent, asked, captions, home, heard, say, build, on: () => shown };
 }
 
 module.exports = { modules, write, bench, sleep, until };

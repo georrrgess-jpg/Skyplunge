@@ -106,7 +106,7 @@ function board(b, plan, { long, width = 640, dark = false } = {}) {
     const [x, y, l, h] = [p.x * k, stick ? 0 : p.y * k, p.l * k, stick ? high : p.w * k], small = Math.min(l, h), text = `${u.inches ? `${u.fraction(p.l / 25.4)} × ${u.fraction(p.w / 25.4)}` : `${Number((p.l / 10).toFixed(1))} × ${Number((p.w / 10).toFixed(1))}`}`, up = h > l * 1.3 && h > 60;
     out.push(`<g><rect x="${(x + 0.5).toFixed(1)}" y="${(y + 0.5).toFixed(1)}" width="${Math.max(1, l - 1).toFixed(1)}" height="${Math.max(1, h - 1).toFixed(1)}" rx="2" fill="${wood}" fill-opacity="${dark ? 0.9 : 0.62}" stroke="${dark ? '#15161c' : '#23262d'}" stroke-width="1"/>`);
     const cx = x + l / 2, cy = y + h / 2;
-    if (small >= 11) out.push(`<text x="${cx.toFixed(1)}" y="${(cy + (small > 40 && !up && l > text.length * 6 ? -3 : 4.5)).toFixed(1)}" text-anchor="middle" font-size="${small > 24 ? 14 : 11}" font-weight="700" fill="#1b1c20">${p.letter}</text>`);
+    if (small >= 7) out.push(`<text x="${cx.toFixed(1)}" y="${(cy + (small > 40 && !up && l > text.length * 6 ? -3 : small > 12 ? 4.5 : small * 0.36)).toFixed(1)}" text-anchor="middle" font-size="${small > 24 ? 14 : Math.min(11, small + 1).toFixed(0)}" font-weight="700" fill="#1b1c20">${p.letter}</text>`);
     if (small > 40 && l > text.length * 6) out.push(`<text x="${cx.toFixed(1)}" y="${(cy + 13).toFixed(1)}" text-anchor="middle" font-size="10.5" fill="#1b1c20">${text}</text>`);
     out.push('</g>');
   }
