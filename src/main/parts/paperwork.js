@@ -262,4 +262,6 @@ module.exports = (ctx) => {
       } };
     },
   });
+  // For "type my address": only what they filled in themselves, and only while it can be unlocked.
+  return { known: () => (card().exists() ? card().read() : {}) };
 };

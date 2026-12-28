@@ -33,9 +33,10 @@ module.exports = (ctx) => {
       return [...new Set(all)].filter((d) => !all.some((o) => o !== d && d.startsWith(o + path.sep)));
     },
   });
+  const open = (at) => (shell.openPath ? shell.openPath(at) : shell.showItemInFolder(at));
   const errands = new Errands({
     toolkit, found, get where() { return inside().where; }, arrange: ctx.toolkit?.arrange || arrange,
-    sticks: async () => (await (ctx.hardware || require('../pc/hardware')).sticks()) || [], open: (dir) => (shell.openPath ? shell.openPath(dir) : shell.showItemInFolder(dir)),
+    sticks: async () => (await (ctx.hardware || require('../pc/hardware')).sticks()) || [], open,
   });
   skill = new ToolSkill({ errands, toolkit, found, talk, agent, files, shell, get journal() { return inside().journal; }, takeBack: () => inside().takeBack(), changed: () => home?.tell('history', {}) });
   talk.use(skill);
@@ -77,5 +78,5 @@ module.exports = (ctx) => {
   agent.on('finished', () => (card = null));
 
   onQuit?.(() => darkroom.end());
-  return { inside: { skill, toolkit, found, darkroom, work } };
+  return { inside: { skill, toolkit, found, darkroom, work, errands, open } };
 };
