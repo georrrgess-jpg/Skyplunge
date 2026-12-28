@@ -32,10 +32,10 @@ Loop of Henle: takes the water back
 Collecting duct: leads to the bladder
 say Each kidney has about a million of these. Blood is pressed through the glomerulus, and the capsule catches the liquid.
 # worked How much comes back
-given: filtered a day = 180 litres, urine = 1.5 litres
+given: filtered a day = 180 liters, urine = 1.5 liters
 180 - 1.5 = 178.5: goes back into the blood
 answer: over 99 percent comes back
-say A hundred and eighty litres are filtered every day, but only one and a half leave you. The rest is taken back.
+say A hundred and eighty liters are filtered every day, but only one and a half leave you. The rest is taken back.
 # steps Three things it does
 Press: small things out of the blood
 Take back: water, sugar, salt
@@ -110,7 +110,7 @@ ask Why does a plant grow less on a hot dry day, in spite of all the sun? | *Clo
 # zoom From the lungs to the air sac
 Lungs -> Bronchi -> Air sac
 Air: on the inside
-Wall: a thousandth of a millimetre
+Wall: a thousandth of a millimeter
 Blood: on the outside
 say At the end of the finest pipes sit three hundred million little bags. Air is on one side of their wall, blood on the other.
 # compare What goes which way
@@ -124,7 +124,7 @@ say Nothing pumps the gases. Each of them drifts to where there is less of it, a
 A sheet of paper: 0.06 m²
 Your skin: 2 m²
 All air sacs: 70 m²
-say Spread out they would cover seventy square metres, a whole flat. That is why each breath is enough.
+say Spread out they would cover seventy square meters, a whole flat. That is why each breath is enough.
 gist The walls of the air sacs are so thin and so many that oxygen simply drifts into the blood.
 ask Smoking tears the thin walls between air sacs. Why does that make one breathless? | *There is less surface left | The air gets thicker | The blood stops | why: fewer and larger bags have far less wall for the oxygen to pass` },
   { of: /^(?:the )?(?:combustion chambers?|cylinders?|pistons?|spark plugs?|combustion)$/i, about: /engine|car|motor|fuel|petrol|diesel/i, title: 'Inside a cylinder @machine', text: `
@@ -246,20 +246,20 @@ ask Why do old people often lose the high notes first? | *Those hairs sit at the
 # compare Two kinds of cells that see
 : Rods @moon, Cones @palette
 How many: 120 million, 6 million
-Good at: dim light, colour
+Good at: dim light, color
 Where: around the edge, in the middle
-say The retina has two kinds of cells. The rods see in the dark, but only grey. The cones see colour, and need more light for it.
+say The retina has two kinds of cells. The rods see in the dark, but only gray. The cones see color, and need more light for it.
 # How light becomes a signal
 Light @sun -> Cone @eye: hits a dye in it
 Cone -> Nerve cell @neuron: the dye changes its shape
 Nerve cell -> Brain: about a tenth of a second
 say Light bends a dye inside the cell. That is the only step where light matters: after it, everything is electricity.
-# myth Where do colours come from?
-think: The eye sees each colour.
+# myth Where do colors come from?
+think: The eye sees each color.
 fact: It has three kinds of cones, and compares them.
 why: Yellow is what the brain says when red and green cones both answer. A screen makes use of that.
 say A screen has only red, green and blue lights. It never shows real yellow, and yet you see it, because you compare just three signals.
-gist Two kinds of cells turn light into signals, and the brain works out the colours from only three of them.
+gist Two kinds of cells turn light into signals, and the brain works out the colors from only three of them.
 ask Why do you see a faint star better when you look a little past it? | *The rods lie around the middle | The pupil opens | The star moves | why: the middle has only cones, and they need more light` },
   { of: /^(?:the )?(?:cartilage|meniscus|synovial fluid|knee|joints?)$/i, about: /knee|joint|bone|skelet|walk|run|arthr/i, title: 'Inside a knee joint @body', text: `
 # parts The knee, cut open
@@ -326,7 +326,7 @@ say The plan itself never leaves the nucleus. A copy of one gene goes out, and a
 # scale How much fits in there
 Nucleus: 0.000006 m
 DNA of one cell @dna: 2 m
-say Two metres of DNA are packed into a nucleus of six thousandths of a millimetre. That is like forty kilometres of thread in a tennis ball.
+say Two meters of DNA are packed into a nucleus of six thousandths of a millimeter. That is like forty kilometers of thread in a tennis ball.
 gist The nucleus keeps the plan safe and lets only copies out.
 ask A skin cell and a nerve cell have the same DNA. Why are they so different? | *They read different genes | One has lost some | Their letters differ | why: each cell copies only the genes it needs` },
 ];

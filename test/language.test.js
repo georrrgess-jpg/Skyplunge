@@ -132,7 +132,7 @@ test('facts that take no model', () => {
   const ask = (q, about) => facts(q, { now: NOW, spoken: true, recent: true, ...about })?.answer;
   for (const [q, a] of [
     ['How many days until Christmas?', '3 days until Christmas.'], ['What day is July 4th 2027?', 'July 4, 2027 is a Sunday.'], ['When is Easter?', 'Easter is on Sunday, March 28, 2027.'], ['How many weeks until March 3rd?', '10 weeks and 1 day until March 3.'],
-    ['What’s 5 foot 10 in centimetres?', '5 foot 10 is 177.8 centimetres.'], ['two and a half miles in km', '2.5 miles is about 4.02 kilometres.'], ['How many ounces in a cup?', '1 cup is 8 fluid ounces.'], ['How many ounces in a pound?', '1 pound is 16 ounces.'], ['minus 40 fahrenheit in celsius', '-40 degrees Fahrenheit is -40 degrees Celsius.'],
+    ['What’s 5 foot 10 in centimetres?', '5 foot 10 is 177.8 centimeters.'], ['two and a half miles in km', '2.5 miles is about 4.02 kilometers.'], ['How many ounces in a cup?', '1 cup is 8 fluid ounces.'], ['How many ounces in a pound?', '1 pound is 16 ounces.'], ['minus 40 fahrenheit in celsius', '-40 degrees Fahrenheit is -40 degrees Celsius.'],
     ['What’s 20 percent off 60?', '48. That’s 12 off.'], ['What percentage of 80 is 20?', '25%.'], ['How do you spell rhythm?', 'Rhythm: R, H, Y, T, H, M.'],
   ]) assert.equal(ask(q), a, q);
   assert.match(ask('What time is it in Tokyo?', { now: new Date('2026-12-22T10:30:00Z') }), /^It’s 7:30 PM.* in Tokyo\.$/);

@@ -27,7 +27,7 @@ export function strip(host) {
   // --- the page -------------------------------------------------------------------------------------
   function begin() {
     if (root) return;
-    root = el('section', { id: 'deck', class: 'deck', 'aria-label': 'What Bob does meanwhile' });
+    root = el('section', { id: 'deck', class: 'deck', 'aria-label': 'What I’m doing meanwhile' });
     lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     lines.setAttribute('class', 'dk-lines');
     lines.setAttribute('aria-hidden', 'true');
@@ -104,7 +104,7 @@ export function strip(host) {
     const about = ask ? (asked ? 'Needs your yes' : 'Needs you') : !card ? lineOf(t) : [t.state === 'failed' ? 'Didn’t work' : t.state === 'stopped' ? 'Stopped' : '', priceOf(t), t.sources?.length ? `${t.sources.length} page${t.sources.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `${t.kind === 'job' ? 'Done' : 'Answered'} in ${took(t)}`;
     put(one.note, about);
     one.el.classList.toggle('free', card && !!t.free);
-    one.head.setAttribute('aria-label', card ? `${t.title}. ${about}` : `${t.title}. ${lineOf(t)}. ${needsYou(t) ? 'Answer it' : 'Show everything he is doing'}`);
+    one.head.setAttribute('aria-label', card ? `${t.title}. ${about}` : `${t.title}. ${lineOf(t)}. ${needsYou(t) ? 'Answer it' : 'Show everything I’m doing'}`);
     one.head.setAttribute('aria-expanded', String(card && one.whole));
     one.bar.hidden = card || !Number.isFinite(t.progress);
     if (!one.bar.hidden) one.bar.style.setProperty('--part', t.progress.toFixed(3));

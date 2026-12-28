@@ -107,7 +107,7 @@ test('small knobs: done, said and taken back', async () => {
   assert.equal(b.log.length, 1);
   assert.match((await b.say('restart my wifi')).answer, /off for a moment and is on again/);
   b.state.planned = true;
-  assert.match((await b.say('cancel the shutdown')).answer, /Cancelled/);
+  assert.match((await b.say('cancel the shutdown')).answer, /Canceled/);
   assert.match((await b.say('cancel the shutdown')).answer, /no shutdown planned/);
 });
 
@@ -117,7 +117,7 @@ test('the printer: what is wrong with it, and what waits', async () => {
   Object.assign(b.state.printer, { offline: true, jobs: ['Letter.docx'] });
   assert.match((await b.say('why won’t my printer print'.replace('’', "'"))).answer, /offline.*“Letter.docx” is waiting/);
   b.state.printer.jobs = ['a', 'b'];
-  assert.match((await b.say('cancel printing')).answer, /Cancelled/);
+  assert.match((await b.say('cancel printing')).answer, /Canceled/);
   assert.match(b.asked[0], /Cancel all 2 documents/);
   assert.match((await b.say('cancel printing')).answer, /Nothing is waiting/);
   const { printer } = require('../src/main/pc/knobs');

@@ -26,7 +26,7 @@ function thing(t, { place = '' } = {}) {
   else if (FIELDS.has(t.type) && 'value' in t) state.push('empty');
   if (t.on !== undefined) state.push(kind === 'tab' || kind === 'item' || kind === 'row' ? (t.on ? 'chosen' : '') : t.on ? 'on' : 'off');
   if (t.open) state.push('open');
-  if (t.off) state.push('greyed out');
+  if (t.off) state.push('grayed out');
   return stop([t.name ? `“${short(t.name)}”` : 'It has no name', `${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}`, ...state.filter(Boolean), place].filter(Boolean).join(', '));
 }
 

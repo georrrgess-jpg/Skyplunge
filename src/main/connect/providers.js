@@ -30,7 +30,7 @@ const MAIL = {
   },
   other: {
     title: 'Another provider', page: '',
-    steps: ['Look up “IMAP” and “SMTP” in your provider’s help. It names two servers.', 'If they offer app passwords, make one for Bob. He does not take your ordinary password.', 'Enter them here.'],
+    steps: ['Look up “IMAP” and “SMTP” in your provider’s help. It names two servers.', 'If they offer app passwords, make one for Bob. I don’t take your ordinary password.', 'Enter them here.'],
   },
 };
 const NO_PASSWORDS = /@(?:outlook|hotmail|live|msn)\.[a-z.]+$/i;

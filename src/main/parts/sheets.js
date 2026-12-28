@@ -350,7 +350,7 @@ module.exports = (ctx) => {
         case 'theirs': return run(() => (seen() && coach.sheet ? does('stuck') : walk()));
         case 'do': {
           if (said.name ? sheets.named(said.name) : said.sure && sheets.all.length) return run(() => resume(said));
-          return said.sure ? run(() => (home.open('sheets'), told(said.name ? `I find no worksheet on ${said.name}. Shall I make one? Say “make a worksheet on ${said.name}”.` : 'You have no worksheets yet. Say “make a worksheet on fractions”, or whatever you want to practise.'))) : null;
+          return said.sure ? run(() => (home.open('sheets'), told(said.name ? `I find no worksheet on ${said.name}. Shall I make one? Say “make a worksheet on ${said.name}”.` : 'You have no worksheets yet. Say “make a worksheet on fractions”, or whatever you want to practice.'))) : null;
         }
         case 'print': return nearest() || !said.bare ? run(async () => {
           const sheet = nearest() || sheets.all[0];

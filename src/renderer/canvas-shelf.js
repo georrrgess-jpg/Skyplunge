@@ -47,7 +47,7 @@ export function openShelf(root, { list, font }, act) {
   });
   root.replaceChildren(
     make('header', {}, make('h2', { textContent: 'Your boards' }), clear),
-    list.length ? make('ul', {}, ...items) : make('p', { className: 'none', textContent: 'Nothing here yet. What Bob draws for you will be kept here.' }),
+    list.length ? make('ul', {}, ...items) : make('p', { className: 'none', textContent: 'Nothing here yet. What I draw for you will be kept here.' }),
     make('p', { textContent: 'The last 40 are kept on this PC and nowhere else.' }),
   );
   root.hidden = false;

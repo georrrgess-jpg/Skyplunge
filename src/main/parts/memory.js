@@ -64,7 +64,7 @@ module.exports = (ctx) => {
   home?.page('memory', {
     list: view,
     add: (text) => {
-      if (!on()) throw new Error('Bob’s memory is switched off.');
+      if (!on()) throw new Error('My memory is switched off.');
       const { instead, known } = memory.add(String(text || ''));
       return { instead, known };
     },

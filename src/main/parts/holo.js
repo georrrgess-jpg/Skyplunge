@@ -370,7 +370,7 @@ module.exports = (ctx) => {
       return made.say;
     }
     const mine = item, before = asked, lines = linesOf(mine.parts);
-    if (!settings.key?.()) return 'For that I need your OpenAI key. Its size, colour, material, a door, windows, a chimney or wheels I can change without it.';
+    if (!settings.key?.()) return 'For that I need your OpenAI key. Its size, color, material, a door, windows, a chimney or wheels I can change without it.';
     talk.emit?.('caption', { kind: 'say', text: `I’ll work that out. It costs about ${lines.length > 60 ? 'a cent' : 'half a cent'}.`, voice: '' });
     const got = await ask(BRIEF, { model: lines.slice(0, 160).join('\n') }, `This is ${mine.title}. They want: ${w.text}`, 0.01), made = got && item === mine && take(mine, got), paid = asked - before, cost = paid ? ` That cost ${paid < 0.001 ? 'less than 0.1' : (paid * 100).toFixed(1)}¢.` : '';
     if (got?.other === true) return null; // it was about something else of theirs, and goes on to whoever that is for

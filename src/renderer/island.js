@@ -694,7 +694,7 @@ function render() {
   const tools = { call: !!call && state !== 'off', more: state !== 'off' && !all && !tracking && behind(jobs) > 0 && !deck.has(), home: false, tasks: tasks > 0 && state !== 'off' && !foot && !tight, keys: false, mic: quiet && !foot && state !== 'off', close: false,
     follow: !approval && watchable && (all || tracking), stop: busy };
   $('follow').setAttribute('aria-pressed', String(following));
-  setTip($('follow'), following ? 'Unpin progress' : 'Keep progress open while Bob works');
+  setTip($('follow'), following ? 'Unpin progress' : 'Keep progress open while I work');
   for (const [id, on] of Object.entries(tools)) $(id).classList.toggle('gone', !on);
   $('all').hidden = !foot || busy || shown || typing || live || hearing;
   const toolsLabel = text.value ? 'Resume draft' : 'All I can do';

@@ -203,7 +203,7 @@ const DO = {
     return url(c, 'image/jpeg');
   },
   /** Two pictures next to each other at the same height, with a word below each. */
-  async compare({ left, right, words = ['The original', 'Bob’s drawing'] }) {
+  async compare({ left, right, words = ['The original', 'My drawing'] }) {
     const all = await Promise.all([left, right].map(open)), h = 760, gap = 22, foot = 54, wide = all.map((img) => Math.min(1100, Math.round((h * img.naturalWidth) / img.naturalHeight)));
     const [c, x] = sheet(wide[0] + wide[1] + gap * 3, h + gap + foot);
     x.fillStyle = '#f7f3ec';

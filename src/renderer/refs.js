@@ -200,7 +200,7 @@ const link = (words, how, on) => (on ? el('button', { textContent: words, title:
 function tell(x) {
   $('one-title').textContent = x.title;
   $('one-about').textContent = x.about || '';
-  $('credit').replaceChildren(...[['By', link(x.author, 'author', x.links?.author)], ['Licence', link(x.licence, 'licence', x.links?.licence)], ['From', link(x.from, 'page', true)]].flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, v)]));
+  $('credit').replaceChildren(...[['By', link(x.author, 'author', x.links?.author)], ['License', link(x.licence, 'licence', x.links?.licence)], ['From', link(x.from, 'page', true)]].flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, v)]));
   const pin = $('does').querySelector('[data-do="pin"]');
   pin.setAttribute('aria-pressed', String(!!x.pinned));
   pin.querySelector('span').textContent = x.pinned ? 'Pinned' : 'Pin';

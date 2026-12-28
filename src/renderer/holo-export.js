@@ -72,7 +72,7 @@ function solids(list, { size = 100, side, by = 1 } = {}) {
 /** Without colours, in millimetres, and lying as printers have it: z is up. @returns Uint8Array */
 export function stl(list, how) {
   const all = solids(list, how), n = all.reduce((s, p) => s + p.at.length / 9, 0), data = new DataView(new ArrayBuffer(84 + n * 50)), a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), up = new T.Vector3();
-  [...'Made by Bob, in millimetres'].forEach((x, i) => data.setUint8(i, x.charCodeAt(0)));
+  [...'Made by Bob, in millimeters'].forEach((x, i) => data.setUint8(i, x.charCodeAt(0)));
   data.setUint32(80, n, true);
   let o = 84;
   const put = (q) => { for (const x of q) data.setFloat32(o, x, true), (o += 4); };

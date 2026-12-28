@@ -27,7 +27,7 @@ module.exports = {
       { id: 'pal', name: 'Upper cells', at: [620, 300], label: [420, 330], r: 90, lens: 70, inside: 'chloro', what: 'They stand side by side like bottles, full of green grains.', does: 'Go into one of the grains.' },
       { id: 'spongy', name: 'Loose cells', at: [540, 600], label: [300, 610], r: 90, what: 'With air between them.', does: 'Here the gas can reach every cell.' },
       { id: 'vein', name: 'Vein', at: [1290, 540], label: [1440, 380], r: 110, what: 'Blue pipes bring water, orange ones take the sugar away.', does: '' },
-      { id: 'pore', name: 'Pore', at: [860, 812], label: [1090, 860], r: 80, out: 'water', what: 'Two guard cells around a gap.', does: 'Full of water they bend apart, limp they close. Carbon dioxide comes in here, and water vapour gets lost.' },
+      { id: 'pore', name: 'Pore', at: [860, 812], label: [1090, 860], r: 80, out: 'water', what: 'Two guard cells around a gap.', does: 'Full of water they bend apart, limp they close. Carbon dioxide comes in here, and water vapor gets lost.' },
     ] },
     { id: 'chloro', name: 'A chloroplast', size: 6e-6, parts: [
       { id: 'stack', name: 'Stacks of membranes', at: [560, 420], label: [340, 170], r: 90, lens: 84, inside: 'skin', what: 'Flat bags full of green pigment.', does: 'Here the light is caught.' },

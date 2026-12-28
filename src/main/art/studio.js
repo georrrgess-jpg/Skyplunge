@@ -301,7 +301,7 @@ class Studio {
     }
     let svg = given?.svg, unknown = [];
     if (!svg) ({ svg, unknown } = paint(known.script, { w: c.size[0], h: c.size[1], medium: this.medium(c), clear: c.background === 'transparent', sticker: c.style === 'sticker', seed: c.seed || c.wish }));
-    if (!c.loose && !job.id) this.wait(job, c, 'Bob is drawing');
+    if (!c.loose && !job.id) this.wait(job, c, 'I’m drawing');
     onBegin(c);
     // A critical look at a small copy before anyone sees it. It is enough to begin with, too.
     const small = await untilStopped(stop, () => this.easel.read({ src: svg, most: 640 }, stop)), { faults } = look(small);

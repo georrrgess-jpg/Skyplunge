@@ -254,8 +254,8 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
         pass = opened(a).pass || opened(a).mcp.link.pass;
       } catch {} // it cannot be opened any more, which is no reason to keep it
       const ended = pass && (await pass.revoke().catch(() => false));
-      if (pass && !ended) left = `Bob has forgotten the sign-in. To end it on ${a.name}’s side as well, remove Bob in your account there${a.kind === 'microsoft' ? ', under “Apps and services you’ve given access”' : ''}.`;
-    } else if (a.kind === 'mail') left = 'Bob has forgotten the app password. You can delete it on the provider’s page as well.';
+      if (pass && !ended) left = `I have forgotten the sign-in. To end it on ${a.name}’s side as well, remove Bob in your account there${a.kind === 'microsoft' ? ', under “Apps and services you’ve given access”' : ''}.`;
+    } else if (a.kind === 'mail') left = 'I have forgotten the app password. You can delete it on the provider’s page as well.';
     closeOne(id, false);
     state.delete(id);
     vault.remove(id);

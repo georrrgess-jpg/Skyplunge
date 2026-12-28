@@ -432,7 +432,7 @@ $('showKeys').onclick = () => {
 // ---------------------------------------------------------- finding things ---
 /** What is set on a page of its own. Only the search shows these. */
 const ELSEWHERE = [
-  ['Scam guard', 'Warns you of pages and messages that look like a trick.', 'guard', 'phishing fraud safe links warning'],
+  ['Check a link', 'Warns you of pages and messages that look like a trick.', 'guard', 'scam guard phishing fraud safe links warning'],
   ['Browser link', 'Which sites I may work on in your own browser, and what I read there today.', 'browserlink', 'extension chrome edge firefox sites permissions tabs activity'],
   ['Rewind', 'Whether I keep the words that were on your screen, and for how long.', 'rewind', 'screen history find again'],
   ['What I know about you', 'Read it, change it, or switch remembering off.', 'memory', 'remember forget facts names'],

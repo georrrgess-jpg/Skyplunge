@@ -132,7 +132,7 @@ class Mail {
     const item = { ...m, ...m.body, ...mime.withoutQuotes(m.body.text), whole: m.body.text };
     const warning = cached || scan?.opened(item);
     if (replying && this.guard && !warning) throw new Trouble('Scam guard could not finish checking the message. Open it again before replying.');
-    if (replying && warning?.level === 2) throw new Trouble('Scam guard stopped this reply. Open Scam guard to check the address.');
+    if (replying && warning?.level === 2) throw new Trouble('Scam guard stopped this reply. Open “Check a link” to look at the address.');
     return item;
   }
 

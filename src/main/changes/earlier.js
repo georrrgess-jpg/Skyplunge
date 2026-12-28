@@ -15,7 +15,7 @@ const max = 10 * 1024 * 1024;
 const usable = (name) => typeof name === 'string' && extensions.includes(kindOf(name)) &&
   name.length <= 220 && !/[\\/:*?"<>|\p{Cc}\p{Cf}]/u.test(name);
 const recent = (x, y) => y.time - x.time;
-const issue = () => Error('That conversation is no longer available. Open it in Bob’s mail and try again.');
+const issue = () => Error('That conversation is no longer available. Open that mail in my window and try again.');
 
 async function folders(ctx, source, signal) {
   const lib = ctx.parts.library?.library;

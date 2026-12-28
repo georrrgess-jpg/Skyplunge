@@ -216,7 +216,7 @@ module.exports = ({ host, driver, input, light, copy, test, say, changed, busy =
         const off = seen.card?.on;
         if (off && off.on === false) return driver.press(seen.page.id, off, 'Turn on Bob for Browser', signal);
         if (!seen.load) throw cannot('I can’t find the button for loading a folder.');
-        await driver.press(seen.page.id, seen.load, 'Load Bob’s own folder in ' + choices[s.browser], signal);
+        await driver.press(seen.page.id, seen.load, 'Load my own folder in ' + choices[s.browser], signal);
         for (const end = now() + 6000; now() < end;) {
           await pause(200, undefined, { signal });
           if ((await driver.look(s.browser)).picker) break;

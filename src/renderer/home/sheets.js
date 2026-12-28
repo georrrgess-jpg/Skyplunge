@@ -345,7 +345,7 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
   let slot = -1;
 
   // --- the question ---
-  const left = h('div', { class: 'sh-left' }), right = h('aside', { class: 'sh-coach', 'aria-label': 'Bob beside you' }), row = h('div', { class: 'sh-row' });
+  const left = h('div', { class: 'sh-left' }), right = h('aside', { class: 'sh-coach', 'aria-label': 'My help beside you' }), row = h('div', { class: 'sh-row' });
   let drawn = '', beside = '', shownFor = '';
   const locked = (q) => !!state.open.done || (q.work.mark?.state === 'right' && q.right !== undefined);
   async function draw_(q, box) {
@@ -396,7 +396,7 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
   const claim = (q, how) => show(() => call('claim', { id: q.id, how }));
 
   // --- Bob beside it ---
-  const asks = h('input', { class: 'input', type: 'text', maxlength: '600', placeholder: 'Ask me about it', 'aria-label': 'Ask Bob about this question', autocomplete: 'off', onkeydown: (e) => e.key === 'Enter' && ask() });
+  const asks = h('input', { class: 'input', type: 'text', maxlength: '600', placeholder: 'Ask me about it', 'aria-label': 'Ask me about this question', autocomplete: 'off', onkeydown: (e) => e.key === 'Enter' && ask() });
   async function ask() {
     const words = asks.value.trim();
     if (!words || busyWith) return;

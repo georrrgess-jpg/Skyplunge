@@ -451,7 +451,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     };
     const moved = () => {
       const text = gameBehind ? 'Bring your game to the front and ask again. I didn’t take a picture.'
-        : 'Bring the window you want to the front and ask again from Bob’s bar. I didn’t act on another window.';
+        : 'Bring the window you want to the front and ask again from my bar. I didn’t act on another window.';
       if (pending?.id === id) answer(text, true);
       talk.emit('caption', { kind: 'say', voice: '', text });
       return { taken: true, stays: false };

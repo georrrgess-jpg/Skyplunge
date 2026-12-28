@@ -122,7 +122,7 @@ function controller(ctx, { host, ledger, forms, check, changed, confirm, save })
           }
           guard();
           state.headline = summary ? (summary.usedModel ? summary.text : summary.reason) : 'Matches for “' + query + '”';
-          state.message = pages.length + ' tabs read · ' + skipped + ' skipped. ' + (skipped ? 'Bulk work only includes sites you have opened to Bob.' : '');
+          state.message = pages.length + ' tabs read · ' + skipped + ' skipped. ' + (skipped ? 'Bulk work only includes sites you have opened to me.' : '');
           return;
         }
         const tab = tabs.find((t) => same(target,t));

@@ -18,7 +18,7 @@ const LESSONS = {
   },
   heart: {
     steps: [{ say: 'Blue blood comes back from the body, with little oxygen in it. The right chamber sends it to the lungs next door.', part: 'right', t: 0.15 }, { say: 'It comes back red, full of oxygen, and the left chamber pushes it out to the whole body.', part: 'left', t: 0.2 }, 3],
-    example: { say: 'Seventy beats a minute, and 81 millilitres with each of them. So this heart pumps 5.6 liters in a minute, which is about all the blood you have.', sum: '70 × 81 ml = 5.6 l', set: { rate: 70, force: 100, narrow: 100, stiff: 100 }, part: 'aorta', t: 0.2 },
+    example: { say: 'Seventy beats a minute, and 81 milliliters with each of them. So this heart pumps 5.6 liters in a minute, which is about all the blood you have.', sum: '70 × 81 ml = 5.6 l', set: { rate: 70, force: 100, narrow: 100, stiff: 100 }, part: 'aorta', t: 0.2 },
     quiz: [q('Which chamber has to push harder?', ['The right one', 'The left one', 'Both the same'], 1, 'One sends blood to the lungs next door, the other all the way to the toes.', 'The left one needs about five times the pressure, so its wall is much thicker.', { part: 'wall' })],
   },
   leaf: {

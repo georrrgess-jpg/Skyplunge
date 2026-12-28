@@ -66,7 +66,7 @@ test('Quick answer uses arithmetic and unit conversion only, with no other queri
     ['(18 + 7) × 2', /^50$/], ['0.1 + 0.2', /^0\.3$/], ['1 ÷ 3', /^0\.333333/],
     ['−2^2', /^-4$/], ['√81 + 5', /^14$/], ['20% of 4.5', /^0\.9$/], ['15% off 80', /^68$/],
     ['72 F to C', /22\.22 degrees Celsius/], ['180 cm to ft', /5 feet 11 inches/],
-    ['2 miles in km', /3\.22 kilometres/],
+    ['2 miles in km', /3\.22 kilometers/],
   ]) {
     const [group] = await seek({ scope: 'math', words }, options);
     assert.equal(group?.name, 'Quick answer', words);

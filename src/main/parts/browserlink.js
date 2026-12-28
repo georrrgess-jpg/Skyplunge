@@ -155,7 +155,7 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
     }
     checked = null;
     if (op === 'remove') {
-      if (!await confirm('Remove the ' + choices[browser] + ' link?', 'Disconnect Bob, take his registration out of Windows and delete his copy of the extension. Then he shows you where to remove the extension itself in ' + choices[browser] + '. To forget saved sites as well, choose Reset to Ask under Site access first.')) return;
+      if (!await confirm('Remove the ' + choices[browser] + ' link?', 'I disconnect, take my registration out of Windows and delete my copy of the extension. Then I show you where to remove the extension itself in ' + choices[browser] + '. To forget saved sites as well, choose Reset to Ask under Site access first.')) return;
       flow.stop();
       work.restart();
       const r = await host.remove(browser);
@@ -207,7 +207,7 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
       choices[s.browser] + ' · ' + s.origin + '\n' + s.reads + ' reads · ' + s.characters.toLocaleString() + ' characters · ' + s.controls + ' controls · ' + s.tables + ' tables');
     if (sites.length > detail.length) detail.push('Open Browser link for all ' + sites.length + ' entries.');
     const answer = await electron.dialog.showMessageBox(win, {
-      title: 'Bob · Settings', message: 'What Bob read today', type: 'info',
+      title: 'Bob · Settings', message: 'What I read today', type: 'info',
       detail: detail.join('\n\n') || 'No browser pages read today.', buttons: ['Close', 'Browser link'], cancelId: 0, defaultId: 0,
     });
     if (answer.response === 1) home.open('browserlink');

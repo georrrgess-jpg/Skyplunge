@@ -441,7 +441,7 @@ P.add(['(make|turn|change|format) (<text>|this line|that line|the line) [(into|t
   const k = number(n), most = HANDS[program(c)]?.heading;
   return k >= 1 && k <= most ? key(`ctrl+alt+${k}`, `Made it a heading ${k}`, { field: true, late: true }) : null;
 });
-P.add(['(centre|center) (<text>|the line|this line)', '(align|justify|move) <text> [(to|in)] [the] (centre|center|middle)'], (_, c) => (c.inked?.() ? null : by(c, 'centre', 'Centred it', { late: true })));
+P.add(['(centre|center) (<text>|the line|this line)', '(align|justify|move) <text> [(to|in)] [the] (centre|center|middle)'], (_, c) => (c.inked?.() ? null : by(c, 'centre', 'Centered it', { late: true })));
 P.add('align <text> [to] [the] {side}', ({ side }, c) => by(c, side.toLowerCase(), `Aligned it to the ${side.toLowerCase()}`, { late: true }));
 P.add('justify <text>', (_, c) => by(c, 'justify', 'Justified it', { late: true }));
 P.add(['comment out (this|that|the) [(line|lines|code|block)]', 'comment (this|that|the) [(line|lines|code)] out', '(comment|uncomment) (this|that|the) (line|lines|code)'], (_, c) => by(c, 'comment', 'Commented it out', { late: true }));

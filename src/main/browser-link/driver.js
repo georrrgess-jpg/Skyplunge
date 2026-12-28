@@ -154,7 +154,7 @@ module.exports = ({ agent, input, uia }, { pause = sleep } = {}) => {
     await pause(120, undefined, { signal });
     ({ picker } = await look(browser));
     if (!picker?.button || !same(picker.value, path)) throw cannot('I couldn’t check that the right folder is in the box.');
-    await press(picker.id, picker.button, 'Choose Bob’s own folder', signal);
+    await press(picker.id, picker.button, 'Choose my own folder', signal);
   }
 
   return { look, open, press, choose, forget: () => known.clear() };

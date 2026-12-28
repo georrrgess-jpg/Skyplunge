@@ -31,7 +31,7 @@ export class Finale {
         s.can.try && button('step', () => act('try'), { name: 'hand', words: 'Try it yourself' }),
         s.can.quiz && button('step', () => act('quiz'), { name: 'cards', words: 'Quiz me on this' }),
         s.can.guide && button('step', () => act('guide'), { name: 'guide', words: 'Save as study guide' }),
-        s.can.practise && button('step', () => act('practise'), { name: 'practise', words: 'Practise' }),
+        s.can.practise && button('step', () => act('practise'), { name: 'practise', words: 'Practice' }),
         s.can.print && button('step', () => act('ways'), { name: 'print', words: 'Print or save' }),
         button('step quiet', () => act('sheet', 0), { words: 'See the picture' }),
       ].filter(Boolean));

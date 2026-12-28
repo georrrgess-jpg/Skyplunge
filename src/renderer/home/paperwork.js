@@ -115,7 +115,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
     const { fields, web } = form, mine = fields.filter((f) => f.blocked), top = h('div', {}), act = h('div', {}), list = h('div', { class: 'dk-scroll' });
     detail?.({ title: form.web ? form.site || 'Web form' : form.name, key: 'form', close: leaveForm });
     const rows = new Map([...entries.values()].map((e) => [e.f.id, row(e)]));
-    list.append(...rows.values().map((r) => r.el), ...(mine.length ? [h('div', { class: 'pw-yours' }, h('b', {}, 'Yours to fill in'), h('p', {}, mine.map((f) => f.label).filter((x) => x !== 'Unlabelled box').join(', ') || plural(mine.length, 'box', 'boxes')))] : []));
+    list.append(...rows.values().map((r) => r.el), ...(mine.length ? [h('div', { class: 'pw-yours' }, h('b', {}, 'Yours to fill in'), h('p', {}, mine.map((f) => f.label).filter((x) => x !== 'Unlabeled box').join(', ') || plural(mine.length, 'box', 'boxes')))] : []));
     const side = h('aside', { class: 'dk-side pw-side', 'aria-label': 'The answers' }, h('header', {}, h('h2', {}, 'The answers'), unclear()), list);
     if (!web) draw(rows);
     page.show({ at: 2, text: web ? `What I found on ${form.site || 'the page in your browser'}.` : form.name, act }, top, h('div', { class: `dk-stage ${web ? 'dk-alone' : 'pw-stage'}`, 'data-guide': 'review' }, web ? null : sheet, side),
@@ -273,7 +273,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
       }, 'main') }) });
   }
   function finish(title, text, fresh = [], bad = false) {
-    const mine = form.fields.filter((f) => f.blocked && f.label !== 'Unlabelled box').map((f) => f.label), web = form.web;
+    const mine = form.fields.filter((f) => f.blocked && f.label !== 'Unlabeled box').map((f) => f.label), web = form.web;
     const ticks = fresh.map(() => h('input', { type: 'checkbox', checked: true })), keep = h('div', {});
     if (fresh.length) keep.append(ui.section(fresh.length === 1 ? 'Keep this new answer for next time?' : `Keep these ${fresh.length} new answers for next time?`, { text: 'Then I put them into the next form for you. They go into About me, encrypted on this PC.' },
       h('div', { class: 'card k-free' }, h('div', { class: 'pw-labels' }, ...fresh.map((x, i) => h('label', { class: 'dk-tick' }, ticks[i], h('span', {}, h('b', {}, x.title), ` ${x.value}`, x.was && h('small', {}, `Instead of ${x.was}`))))),

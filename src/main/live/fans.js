@@ -54,7 +54,7 @@ class Fans {
 
   /** @param option { team } */
   add(option) {
-    const text = `My favourite ${kind[sportOf(option)] || option.team.sport} team is ${option.team.plural && option.team.sport !== 'soccer' ? 'the ' : ''}${option.team.full}`;
+    const text = `My favorite ${kind[sportOf(option)] || option.team.sport} team is ${option.team.plural && option.team.sport !== 'soccer' ? 'the ' : ''}${option.team.full}`;
     const { memory } = this;
     if (memory) return void memory.add(text);
     this.passing = [...this.passing.filter((f) => f.sport !== sportOf(option)), { id: `p${Date.now()}`, text, sport: sportOf(option) }];

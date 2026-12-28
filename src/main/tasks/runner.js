@@ -382,7 +382,7 @@ class Runner extends EventEmitter {
       const { epoch } = talk;
       const busy = this.busy();
       if (!known) this.announce(job, t, busy);
-      else this.set(job.id, { state: 'waiting', text: 'Waits until Bob is free', until: 0 });
+      else this.set(job.id, { state: 'waiting', text: 'Waits until I’m free', until: 0 });
       let go = true;
       // The general queue replays plain text. Wait here so a local task keeps its restriction.
       const line = busy && !job.localOnly && (await this.inLine(job, t));
@@ -417,7 +417,7 @@ class Runner extends EventEmitter {
   announce(job, t, busy) {
     const seconds = Math.round(this.ANNOUNCE_MS / 1000);
     const line = t.when?.type === 'start' ? `You wanted me to ${isVerb(t.title) ? yours(lower(aloud(t.title, 60))) : `run “${aloud(t.title, 40)}”`} when I start.` : timeFor(t);
-    this.set(job.id, busy ? { state: 'waiting', text: 'Waits until Bob is free', until: 0 } : { state: 'soon', text: '', until: this.now() + this.ANNOUNCE_MS, of: this.ANNOUNCE_MS });
+    this.set(job.id, busy ? { state: 'waiting', text: 'Waits until I’m free', until: 0 } : { state: 'soon', text: '', until: this.now() + this.ANNOUNCE_MS, of: this.ANNOUNCE_MS });
     // Something for every five minutes would talk all day. After the first time its card says enough.
     if (t.last && t.when?.type === 'every' && t.when.ms < OFTEN_MS) return;
     this.chime('job');

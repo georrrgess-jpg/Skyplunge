@@ -73,7 +73,7 @@ function aboutPast(text) {
   return null;
 }
 
-const EFFECTS = { grey: 'Black and white', blur: 'Blurred', vivid: 'More colourful', muted: 'Paler', flop: 'Upside down', mirror: 'Mirrored', left: 'Turned left', right: 'Turned right', pixel: 'In pixels', vignette: 'With a vignette', frame: 'With a frame', contrast: 'More contrast' };
+const EFFECTS = { grey: 'Black and white', blur: 'Blurred', vivid: 'More colorful', muted: 'Paler', flop: 'Upside down', mirror: 'Mirrored', left: 'Turned left', right: 'Turned right', pixel: 'In pixels', vignette: 'With a vignette', frame: 'With a frame', contrast: 'More contrast' };
 /** What a change is called in the strip of versions: their own words, short. */
 function calledBy(a) {
   if (a.kind === 'effect') return EFFECTS[a.effect] || cap(a.effect);

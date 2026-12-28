@@ -18,7 +18,7 @@ module.exports = (ctx) => {
   let next = 0, page = null;
   const front = () => page && page.win === home.window() && page.win.isVisible() && page.win.isFocused();
   const current = (id) => {
-    if (!page || page.id !== id) throw new Error('Open Camera again.');
+    if (!page || page.id !== id) throw new Error('Open Pictures again.');
     return page;
   };
   function clear() {
@@ -49,7 +49,7 @@ module.exports = (ctx) => {
   home.page('camera', {
     here() {
       const win = home.window();
-      if (!win) throw new Error('Open Camera again.');
+      if (!win) throw new Error('Open Pictures again.');
       if (page) leave(page.id);
       // Keep even an unrelated desktop task's screenshots from including a local preview.
       const id = ++next, closed = () => leave(id);
@@ -61,7 +61,7 @@ module.exports = (ctx) => {
     leave,
     arm(id) {
       const p = current(id);
-      if (!front()) throw new Error('Bring Camera to the front to take a photo.');
+      if (!front()) throw new Error('Bring Pictures to the front to take a photo.');
       clear();
       p.until = Date.now() + 10000;
       p.requested = false;
@@ -71,7 +71,7 @@ module.exports = (ctx) => {
     cancel(id) { if (page?.id === id) clear(); },
     async send(data) {
       const p = current(data?.id);
-      if (!front() || !p.preview || p.work) throw new Error('Check the photo in Camera before you send it.');
+      if (!front() || !p.preview || p.work) throw new Error('Check the photo in Pictures before you send it.');
       const work = p.work = new AbortController();
       try {
         const { agent } = ctx;

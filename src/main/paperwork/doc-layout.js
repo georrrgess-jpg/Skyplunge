@@ -227,11 +227,11 @@ function locate({ image, width, height, scale, words, native, scanned }) {
     const near = beside(box, labels, typical), visible = clean(near[0]?.text || '');
     if ((box.line || (box.printed && widgets.length)) && (!visible || near[0].score > typical * 5.6)) continue;
     const tooltip = clean(box.title || ''), key = keyOf(box.key || '');
-    const label = [visible, tooltip, key].find(safe) || 'Unlabelled box';
+    const label = [visible, tooltip, key].find(safe) || 'Unlabeled box';
     const guess = box.printed || [visible, tooltip, key].some((s) => s && s.toLowerCase() !== label.toLowerCase());
     let blocked = box.blocked || risk(visible) || risk(label) || risk(tooltip) || risk(key);
     if (!blocked && scanned && !visible) blocked = 'I couldn’t verify the printed label.';
-    if (!blocked && (label === 'Unlabelled box' || exposed(visible) || exposed(tooltip) || exposed(key))) blocked = 'Check this box yourself.';
+    if (!blocked && (label === 'Unlabeled box' || exposed(visible) || exposed(tooltip) || exposed(key))) blocked = 'Check this box yourself.';
     if (!blocked && statements.some((l) => nearby(box, l, typical, boxes, label))) blocked = personal;
     if (!blocked && near.some((l) => l.score <= near[0].score + typical * 0.5 && risk(l.text))) blocked = 'Check this box yourself.';
     if (!blocked && kind === 'checkbox' && !checkboxAllowed(label)) blocked = 'Choose this yourself.';

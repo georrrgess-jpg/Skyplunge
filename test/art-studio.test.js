@@ -257,7 +257,7 @@ test('his own drawings change for free, and only where asked', async (t) => {
 test('a button under the picture is the same as saying it', async (t) => {
   const s = await bench(t);
   await s.ask('make a picture of a lake');
-  const id = s.b.item.id, watercolour = s.b.item.actions.find((a) => /watercolour/i.test(a.label));
+  const id = s.b.item.id, watercolour = s.b.item.actions.find((a) => /watercolor/i.test(a.label));
   s.b.press({ id, action: watercolour.id });
   await sleep(20);
   await s.settled();

@@ -227,7 +227,7 @@ export async function mount(el, { call, on, ui }) {
   });
   const options = group('Options', row({ mark: sign('search'), title: 'Search in my files', sub: summary, acts: [toggle] }), scans, unread, rebuild);
   const notes = ui.notes('Good to know', [
-    [sign('lock'), 'Where it is kept', 'Your search index stays on this PC under your account. Searching here sends nothing. When you ask Bob a question about your documents, up to five short matching passages go to OpenAI with your question.'],
+    [sign('lock'), 'Where it is kept', 'Your search index stays on this PC under your account. Searching here sends nothing. When you ask me a question about your documents, up to five short matching passages go to OpenAI with your question.'],
     [sign('page'), 'What I can read', `Word, PDF, Excel, PowerPoint, text, notes, saved web pages and saved emails${state.reader ? ', plus text in scans and pictures' : ''}. Files that appear to hold passwords are skipped.`],
     [sign('search'), 'Ask about a document', 'You can ask me “What does my lease say about pets?” or “Open the latest spreadsheet.”'],
   ]);

@@ -70,7 +70,7 @@ class Units {
   /** As he says it */
   say(mm) {
     if (this.inches) { const n = mm / 25.4; return n >= 48 && Math.abs(n / 12 - Math.round(n / 12)) < 0.02 ? `${Math.round(n / 12)} feet` : `${Number(near(n, 0.25).toFixed(2))} ${n <= 1 ? 'inch' : 'inches'}`; }
-    return mm >= 1000 && mm % 100 === 0 ? `${mm / 1000} ${mm === 1000 ? 'metre' : 'metres'}` : mm < 100 && mm % 10 ? `${Number(mm.toFixed(1))} millimetres` : `${Number((mm / 10).toFixed(1))} centimetres`;
+    return mm >= 1000 && mm % 100 === 0 ? `${mm / 1000} ${mm === 1000 ? 'meter' : 'meters'}` : mm < 100 && mm % 10 ? `${Number(mm.toFixed(1))} millimeters` : `${Number((mm / 10).toFixed(1))} centimeters`;
   }
   /** "80 × 180 × 28 cm" */
   size(all) {

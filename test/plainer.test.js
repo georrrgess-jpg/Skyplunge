@@ -110,7 +110,7 @@ test('what he says is put the way one would say it', { timeout: 60000 }, async (
 test('"another two minutes" is for the timer that runs', { timeout: 60000 }, async (t) => {
   const { out } = await all(t, ['set a timer for five minutes', 'another two minutes', 'cancel it']);
   assert.match(out[1].said, /7 minutes left/);
-  assert.equal(out[2].said, 'Timer cancelled.');
+  assert.equal(out[2].said, 'Timer canceled.');
   const { out: [none] } = await all(t, ['kill the timer']);
   assert.match(none.said, /no timer running/);
   const { out: more } = await all(t, ['cancel all my timers', 'clear the timers']);

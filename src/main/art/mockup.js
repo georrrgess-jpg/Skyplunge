@@ -279,7 +279,7 @@ const methods = {
     const without = m.kind === 'room' && !change ? furnished(m).missed : [], [w, h] = SIZE[m.kind], base = commission(m.wish), c = { ...base, n: 1, quality: 'medium', background: 'opaque', loose: false, size: FORMATS[m.kind === 'room' || m.kind === 'logo' ? 'landscape' : 'portrait'], format: m.kind === 'room' || m.kind === 'logo' ? 'landscape' : 'portrait', title: cap(m.name && m.kind !== 'room' ? `${m.name}, ${NOUN[m.kind]}` : base.title) };
     return this.work(async (stop, job) => {
       if (change && this.now) job.id = this.now.id;
-      else this.wait(job, { ...c, size: [w, h] }, 'Bob is sketching it');
+      else this.wait(job, { ...c, size: [w, h] }, 'I’m sketching it');
       onBegin(c);
       const image = await this.easel.picture({ src: svg, width: Math.round(w * 1.2), height: Math.round(h * 1.2) }, stop);
       if (!change) await this.watch(job.id, await this.easel.read({ src: image, most: 760 }, stop), stop, { ms: 2600 }).catch((e) => { if (stop.aborted) throw e; });
@@ -290,12 +290,12 @@ const methods = {
   },
   inCents: (usd) => (usd < 1 ? `${Math.max(1, Math.round(usd * 100))} cents` : `$${usd.toFixed(2)}`).replace(/^1 cents$/, '1 cent'),
   mockIdeas({ mock }) {
-    return [...(this.maker.model ? [{ id: 'paintit', label: `Paint it · about ${this.inCents(this.mockCost(mock))}`, say: 'paint it' }] : []), { id: 'layout', label: 'New layout', say: 'another layout' }, { id: 'tint', label: 'New colours', say: 'in other colours' }];
+    return [...(this.maker.model ? [{ id: 'paintit', label: `Paint it · about ${this.inCents(this.mockCost(mock))}`, say: 'paint it' }] : []), { id: 'layout', label: 'New layout', say: 'another layout' }, { id: 'tint', label: 'New colors', say: 'in other colors' }];
   },
   onMock(a, how) {
     const { mock: m } = this.version;
     if (a.what === 'layout') return this.mockUp({ ...m, turn: (m.turn || 0) + 1 }, { ...how, change: 'Another layout' });
-    if (a.what === 'colours') return this.mockUp({ ...m, ...(a.colours?.length ? { colours: a.colours } : { colours: [], tint: (m.tint || 0) + 1 }) }, { ...how, change: 'Other colours' });
+    if (a.what === 'colours') return this.mockUp({ ...m, ...(a.colours?.length ? { colours: a.colours } : { colours: [], tint: (m.tint || 0) + 1 }) }, { ...how, change: 'Other colors' });
     if (a.what === 'name') return this.mockUp({ ...m, name: a.name }, { ...how, change: `“${a.name}”` });
     return this.paintMock(m, how);
   },

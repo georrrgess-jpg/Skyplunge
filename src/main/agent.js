@@ -933,7 +933,7 @@ class Agent extends EventEmitter {
       this.failed = this.trail.noReplay = true;
       if (this.jobs?.current) this.jobs.current.noReplay = true;
       if (!signal.aborted && !this.inbox.length) this.emit('caption', { kind: 'error', text: this.refused ?
-        'Cancelled.' : 'I couldn’t verify that menu choice. Check the open window and try the exact menu names.' });
+        'Canceled.' : 'I couldn’t verify that menu choice. Check the open window and try the exact menu names.' });
       return true;
     }
     if (!signal.aborted && !this.inbox.length) failed?.(batch);

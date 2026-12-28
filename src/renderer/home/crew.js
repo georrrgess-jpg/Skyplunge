@@ -93,7 +93,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   const picture = h('img', { alt: '', class: 'cw-shot' }), paper = h('div', { class: 'cw-paper' }), sheet = h('div', { class: 'cw-sheet', 'aria-hidden': 'true' }), trail = h('i', { class: 'cw-ring' });
   const bubble = h('span', { class: 'cw-bubble' }), face = h('canvas', {}), him = h('div', { class: 'cw-him' }, face, bubble);
   const glass = h('div', { class: 'cw-glass' }, picture, paper, sheet, trail, him), plate = h('div', { class: 'cw-plate' }), side = h('div', { class: 'cw-side' });
-  const stage = h('section', { class: 'cw-stage', 'aria-label': 'What Bob is doing now' }, h('div', { class: 'cw-screen' }, plate, glass), side);
+  const stage = h('section', { class: 'cw-stage', 'aria-label': 'What I’m doing now' }, h('div', { class: 'cw-screen' }, plate, glass), side);
   const bob = new Bob(face, { size: 92, body: 0.62 });
   let spotAt = 0, resting = null;
 

@@ -37,11 +37,11 @@ function form(source, name, card, web) {
     const reason = blockedReason(raw.label);
     const label = typeof raw.label === 'string' && !HIDDEN.test(raw.label) && raw.label.length <= 240 ? raw.label.trim() : '';
     const blocked = reason || (raw.blocked && typeof raw.blocked === 'string' && raw.blocked.length < 160 ? raw.blocked : '') ||
-      ((raw.blocked || !label || label === 'Unlabelled box' || (kind === 'checkbox' && (web || !checkboxAllowed(label)))) ? 'Complete this box yourself.' : '');
+      ((raw.blocked || !label || label === 'Unlabeled box' || (kind === 'checkbox' && (web || !checkboxAllowed(label)))) ? 'Complete this box yourself.' : '');
     const found = !blocked && kind === 'text' && local(label.replace(ORDER, ''), mine);
     const key = found?.key || '';
     return Object.freeze({
-      id: index + 1, label: label || 'Unlabelled box', page, kind, ...(!web && { x, y, w, h }),
+      id: index + 1, label: label || 'Unlabeled box', page, kind, ...(!web && { x, y, w, h }),
       // What is typed into a box with a name of its own can be kept under that name.
       blocked, key, own: blocked || kind !== 'text' || key || ONCE.test(label) ? '' : own(label), ...(key === 'birthDate' && values[key] && { value: dated(label, values[key]) }), guess: !!(raw.guess || found?.guess || derived.includes(key)),
     });

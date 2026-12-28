@@ -139,7 +139,7 @@ test('a changed foreground, title, pointer target or declined approval cancels t
     assert.equal(a.clicks.length, 0);
   }
   const a = setup(t, [item('Delete')]);
-  assert.match(await a.say('click the delete button near my mouse'), /Cancelled/);
+  assert.match(await a.say('click the delete button near my mouse'), /Canceled/);
   a.st.yes = true;
   a.st.whileAsking = () => a.st.rows[0].name = 'Send';
   assert.match(await a.say('click the delete button near my mouse'), /changed/);
@@ -192,7 +192,7 @@ test('Run OK uses the shared command guard and checks the button again after app
     if (++asks === 1) throw Object.assign(new Error('Declined'), { refused: true });
     a.st.rows[0].automationId = 'swapped';
   };
-  assert.match(await a.say('click OK near my pointer'), /Cancelled/);
+  assert.match(await a.say('click OK near my pointer'), /Canceled/);
   assert.match(await a.say('click OK near my pointer'), /changed/);
   assert.equal(asks, 2);
   assert.deepEqual([a.asks, a.clicks], [[], []]);
