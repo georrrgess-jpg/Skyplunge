@@ -99,7 +99,8 @@ function pageFor(s, { here = false } = {}) {
   // What has an answer of its own, and not only a page: what he did just now, what he has learned, the guides one has made.
   if (/^show (?:me )?your history$/.test(s) || /^show\b/.test(s) && !OWN.test(words) && /^(?:what you(?:'ve| have)? (?:just )?(?:did|done|changed|learn(?:ed|t))(?: (?:today|yesterday|just now|this .+|for me|from me))?|(?:me )?(?:what|everything|all) (?:that )?you (?:know|remember)(?: about me)?|(?:me )?my (?:study guides?|work ?sheets?|flash ?cards|decks?|tutorials?|tasks?|reminders|rules|skills|widgets))$/.test(words)) return null;
   const owned = here || OWN.test(words) || /^(?:what|everything|all|the things|facts)\b.*\b(?:you|about me)\b/.test(words);
-  if (!m && !KIND.test(words) && !/ settings$/.test(words)) return null;
+  if (!m && !(owned && KIND.test(words)) && !/ settings$/.test(words)) return null; // “just the first page” is one of their letter
+  if (!OWN.test(words) && / tab$/.test(words)) return null; // that of a browser or a table
   if (!OWN.test(words) && /^(?:the )?(?:start menu|control panel|home screen|main menu|desktop)$/.test(words)) return null; // those of Windows
   words = words.replace(OWN, '').replace(OWN, '').replace(/^(?:the |my |page (?:with|of|about|for) )+/, '').replace(/^(?:your|bob's) /, '').trim();
   const kind = KIND.test(words) || /^(?:the )?page (?:with|of|about|for) /.test(m ? m[1] : s), bare = words.replace(KIND, '');

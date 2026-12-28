@@ -176,6 +176,8 @@ function wish(s, { loose = false } = {}) {
   if (dyed) return { e: list[0], to: dyed.v, sole: true, colour: true };
   const found = [];
   for (const e of list) for (const n of named(e, s)) {
+    // “Rewind to the start” is for a film, and “mute the sounds” for the PC.
+    if ((e.key === 'rewind' && /^rewind (?!on\b|off\b)/.test(s)) || (e.key === 'sounds' && /^mute\b/.test(s) && !/\byour\b/.test(s))) continue;
     if (!n.owned && (!loose || e.elsewhere?.test(n.name))) continue;
     const v = value(e, n.rest, n.name) || plainly(e, n);
     // “Reset your memory” may mean all that is in it, which this does not do.
@@ -207,7 +209,8 @@ function which(words, { loose = true } = {}) {
 function asked(s) {
   // “Are there any updates?” wants to know that, not whether he looks for them.
   // “How much memory do I have?” is about the PC.
-  if (!ASKS.test(s) || /^(?:are|is) there\b/.test(s) || /^how (?:much|many) (?:memory|ram|space|files|storage)\b/.test(s)) return null;
+  // “What is a rewind?” wants to know what that is.
+  if (!ASKS.test(s) || /^(?:are|is) there\b/.test(s) || /^what(?:'s| is| are) an? /.test(s) || /^how (?:much|many) (?:memory|ram|space|files|storage)\b/.test(s)) return null;
   for (const e of catalogue().list) if (e.asks?.test(s)) return { do: 'ask', e, yes: !/^(?:what|which|how)\b/.test(s), flip: /\bwithout (?:asking|my permission|a yes|checking)\b/.test(s) };
   const t = s.replace(/\b(?:set|configured) (?:up )?(?:so (?:that )?you|to)\b/, 'set to'), found = [];
   const yes = /^(?:are|is|do|does|will|would|have|can|am)\b/.test(t);
@@ -299,6 +302,7 @@ function several(s) {
 /** What is said in a roundabout way, in the words that are looked for above: “be a bit bigger”, “I can’t read your text”. */
 const HOW_MUCH = `(?:(?:${DEG}) )*`;
 const OTHERWISE = [
+  [/^(your .+?) (?:should|could|must|needs? to|has to|have to|ought to) be (?=\S)/, 'make $1 '],
   [/\ball (?:of )?(?=your\b)/, ''],
   [/\bthe (background|colou?r|style|look) of your windows?\b/, 'your window $1'],
   [/^give your windows? (?:a |an )?(.+?) tint$/, 'make your window $1'],
@@ -419,7 +423,8 @@ function meaning(s, { here = false, last = null, lately = [], ago = Infinity, in
   if (chosen && 'to' in chosen && chosen.e.helpOf(chosen.to)) return { do: 'explain', e: chosen.e, v: chosen.to };
   const q = !/^(?:what|how) (?:do|can|could|would|should) (?:i|we)\b/.test(s) && asked(s);
   const where = WHERE.exec(s), spot = where && (where[1] || where[2] || where[3] || where[4]);
-  if (spot) {
+  // “The settings for my mouse” are those of Windows.
+  if (spot && !(where[2] && /^my\b/.test(spot))) {
     const page = pageFor(s, { here });
     const e = which(spot, { loose: /\byour?\b/.test(s) || !!where[1] || !!where[2] });
     // “Where is your calendar”: a page has its name first, a setting only what no page is called.
