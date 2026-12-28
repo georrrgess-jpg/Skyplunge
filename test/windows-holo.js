@@ -44,6 +44,7 @@ end`;
 
 module.exports = async ({ app, settings, socket, talk, agent, wake, parts, input, windows: wins }) => {
   fs.mkdirSync(OUT, { recursive: true });
+  require('./stuck').watch();
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);

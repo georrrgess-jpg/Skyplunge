@@ -29,6 +29,7 @@ $box.Add_TextChanged({ $f.Text = 'Their window has ' + $box.Text })
 
 module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, settings, windows }) => {
   fs.mkdirSync(OUT, { recursive: true });
+  require('./stuck').watch();
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);

@@ -53,7 +53,9 @@ jobs:
           node node_modules/electron/install.js
           mkdir -p test-output
           # Not through a pipe: programs that the script opens would hold it, and the step would never end.
-          code=0; timeout -k 5 480 node_modules/electron/dist/electron.exe . > test-output/smoke.log 2>&1 || code=$?
+          # Most scripts run inside Bob. This one puts up its own windows, with a text size of its own.
+          app=.; [ "${{ matrix.script }}" != windows-access ] || app=test/windows-access.js
+          code=0; timeout -k 5 480 node_modules/electron/dist/electron.exe $app > test-output/smoke.log 2>&1 || code=$?
           cat test-output/smoke.log
           exit $code
       - uses: actions/upload-artifact@v4
