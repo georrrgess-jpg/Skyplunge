@@ -26,7 +26,7 @@ function browserFor(kind, windows, preferred) {
 async function openPlace(agent, target, signal) {
   if (WINDOWS.test(target)) return agent.openUrl(target.toLowerCase());
   const [, kind, page] = PAGE.exec(target);
-  const { input, uia, browsers } = agent;
+  const { input, browsers } = agent;
   const { name, window } = browserFor(kind.toLowerCase(), input.listWindows(), browsers?.preferred);
   if (window) await agent.bring(window.id);
   else {

@@ -153,7 +153,7 @@ const gone = async ({ uia }, box) => (await uia.lookAt?.(box.x, box.y, { ...box,
 
 /** Puts the cursor back at the end of the box. @returns what then has it, or null when it does not go there */
 async function back(bob, box, signal) {
-  const { uia, input } = bob;
+  const { input } = bob;
   if (await gone(bob, box)) return null;
   await input.click(box.x, box.y, { signal });
   let it = null;

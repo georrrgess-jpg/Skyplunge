@@ -21,14 +21,21 @@ const BAR = /^(?:type|put|enter|write|insert|key in)(?: in)? (.+?) (?:in(?:to)?|
 // With its name: the program of that name may be in front, and then it is not for its page in the browser.
 const APPS = '(spotify|teams|whatsapp|(?:the )?(?:microsoft )?store|settings)';
 const NAMED = new RegExp(`^(?:search|look)(?: (?:in|on|through))?(?: the| my)? ${APPS} for (.+)$|^(?:search|look) for (.+?) (?:in|on)(?: the| my)? ${APPS}(?: app)?$`, 'i');
+// A new tab is in no site yet, so there it is the web.
+const FRESH = /^(?:open|make|give me|start|create)(?: up)?(?: me)? (?:a |another )?(?:new|fresh|blank|empty) (?:browser )?tab(?: (?:in|on) (?:chrome|edge|firefox|(?:the|my) browser))?,? (?:and then |and |then |to )(.+)$/i;
 // Said of another place than the one in front, or a wish with more to it.
 const ELSEWHERE = /\b(?:google|bing|the web|the internet|online|on the net|new tab|on this page|in this page|on (?:youtube|amazon|spotify|reddit|wikipedia|ebay|netflix|maps)|on my (?:pc|computer|laptop|drive)|(?:my|the) (?:files|folders|documents|downloads|notes|history|board|memory|calendar|contacts|emails?|messages|photos))\b/i;
 const MORE = /\b(?:and then|then|and (?:open|play|click|press|tell|show|find|read|send|buy|add|put|take|make|write|get|go|see|check|compare|summari[sz]e|save|download|order|pick|choose|give|let|start|copy)|which|cheapest|best (?:one|deal)|so that|until|if|when|because)\b|[;:?]/i;
 const NOUNS = /^(?:it|this|that|them|those|these|him|her|something|anything|up|again|more|everything|files?|a (?:file|document|folder|photo|picture|note|way|place|job|recipe)|the (?:file|folder|document|photo|picture|note))\b/i;
 
-/** @returns { q, bar: 'search' | 'address' | '', enter, here } for what may be a search in what is in front, or null */
+/** @returns { q, bar: 'search' | 'address' | '', enter, here, tab: it is for the web, in a new tab } for what may be a search in what is in front, or null */
 function understand(text) {
   const t = straight(text).replace(/[.!…\s]+$/, '').replace(OPENING, '').replace(/,? (?:please|for me|thanks|thank you)$/i, '').trim();
+  const fresh = FRESH.exec(t);
+  if (fresh) {
+    const wish = understand(fresh[1]);
+    return wish && !wish.bar && !wish.here && !wish.named ? { ...wish, tab: true } : null;
+  }
   const bar = BAR.exec(t);
   if (bar) {
     const q = bar[1].replace(/^["“'‘]|["”'’]$/g, '').trim(), named = /^(?:browser|chrome|edge|firefox|website|site|page|app|window|main|big|top)$/i.test(bar[2] || '') ? '' : bar[2] || '';
@@ -59,12 +66,13 @@ class HereSearch {
     const { open } = this, box = open && Date.now() - open.at < ASKED_MS && this.which(open, text);
     if (box) return { care: 'certain', run: () => ((this.open = null), this.run(open.wish, box)) };
     if (open && !practice) this.open = null;
-    const wish = understand(text), w = wish && front(this.agent);
+    const wish = understand(text), w = wish && (front(this.agent) || (wish.tab && {}));
     if (!w) return null;
-    const place = placeIn(w);
+    const place = wish.tab ? null : placeIn(w);
     if (wish.named) {
       if (!place || !(wish.named === place.key || wish.named === place.name.toLowerCase() || wish.named.endsWith(place.key)) || (!wish.bar && isBrowser(w))) return null;
     } else if (this.knows(text)) return null;
+    if (wish.tab) return { care: 'certain', run: () => this.web(wish) };
     if (wish.bar === 'address') return isBrowser(w) || w.exe === 'explorer' ? { care: 'certain', run: () => this.run(wish) } : null;
     if (wish.bar) return { care: 'certain', run: () => this.run(wish) };
     // In a document "search for lamps" may as well be for the web, unless it is said that it is for here.
@@ -77,6 +85,23 @@ class HereSearch {
     if (nth !== undefined) return boxes[nth] || null;
     const hits = boxes.filter((b) => t.length > 1 && b.name.toLowerCase().includes(t));
     return hits.length === 1 ? hits[0] : null;
+  }
+
+  /** What is opened comes in a new tab of itself, so nothing has to be typed for it. */
+  async web({ q }) {
+    const { talk, agent } = this, signal = talk.stopped?.signal, { epoch } = talk, doing = `Searching the web for “${short(q, 60)}”`;
+    if (!agent.running) agent.halted = false;
+    try {
+      await agent.vet(doing);
+      if (epoch !== talk.epoch) return true;
+      talk.setState?.('acting', doing);
+      await agent.open(`${SEARCHES.google}${encodeURIComponent(q)}`, null, signal);
+      return epoch !== talk.epoch ? true : { answer: `Searched the web for “${short(q, 60)}” in a new tab.`, voice: '' };
+    } catch (e) {
+      if (epoch !== talk.epoch || e.name === 'Aborted') return true;
+      if (e.refused) return { answer: 'Okay, I won’t.', voice: '' };
+      return null;
+    }
   }
 
   async run(wish, box = null) {
@@ -119,7 +144,9 @@ class HereSearch {
       if (!(await this.answers(w, before))) {
         const url = own && isBrowser(w) && SEARCHES[own.key];
         if (!url) return { answer: `I put ${what} into the search box of ${where} and pressed Enter. I can’t tell from here whether it found something.` };
-        await agent.open(`${url}${encodeURIComponent(wish.q)}`, null, signal); // the box did not take the Enter
+        // The box did not take the Enter. A shop and an encyclopedia stay the one of that country.
+        const host = ['amazon', 'ebay', 'wikipedia'].includes(own.key) && /^(?:https?:\/\/)?([\w-]+(?:\.[\w-]+)+)(?=[/?#]|$)/.exec(before.address)?.[1];
+        await agent.open(`${host ? url.replace(/^https:\/\/[^/]+/, `https://${host}`) : url}${encodeURIComponent(wish.q)}`, null, signal);
       }
       agent.note(`Bob did this by himself just now: searched ${where} for ${what}`);
       return over() ? true : { answer: `Here is what ${where} has for ${what}.`, voice: '' };

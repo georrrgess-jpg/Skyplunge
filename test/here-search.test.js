@@ -15,13 +15,13 @@ test('what is a search in the thing in front, and what is not', () => {
   for (const [said, q, more] of [
     ['search for lofi beats', 'lofi beats', { here: false }], ['Bob, look for red lamps here', 'red lamps', { here: true }], ['search lofi beats', 'lofi beats', {}], ['search this site for red shoes', 'red shoes', { here: true }],
     ['type hello world in the search bar', 'hello world', { bar: 'search', enter: false }], ['put lamps in the search box and press enter', 'lamps', { bar: 'search', enter: true }], ['type cats in the YouTube search box', 'cats', { bar: 'search', named: 'youtube' }],
-    ['type example.com into the address bar', 'example.com', { bar: 'address', enter: false }], ['search Spotify for jazz', 'jazz', { named: 'spotify' }], ['search for "and then there were none"', 'and then there were none', {}],
+    ['type example.com into the address bar', 'example.com', { bar: 'address', enter: false }], ['search Spotify for jazz', 'jazz', { named: 'spotify' }], ['open a new tab and search for red lamps', 'red lamps', { tab: true }], ['search for "and then there were none"', 'and then there were none', {}],
   ]) {
     const got = understand(said);
     assert.equal(got?.q, q, said);
     for (const [k, v] of Object.entries(more)) assert.equal(got[k], v, `${said}: ${k}`);
   }
-  for (const said of ['google lamps', 'search the web for lamps', 'search my files for taxes', 'search for my invoice', 'search for lamps on amazon', 'search for flights to Rome and tell me the cheapest', 'search for a file', 'search for something', 'look for the word rent on this page', 'type a letter to Tom', 'search settings', 'type it in the search bar']) assert.equal(understand(said), null, said);
+  for (const said of ['google lamps', 'search the web for lamps', 'search my files for taxes', 'search for my invoice', 'search for lamps on amazon', 'search for flights to Rome and tell me the cheapest', 'search for a file', 'search for something', 'look for the word rent on this page', 'type a letter to Tom', 'search settings', 'type it in the search bar', 'open a new tab and type hello in the search bar']) assert.equal(understand(said), null, said);
 });
 
 test('a search goes into the box of the site, replaces the last one and never touches the address bar', async (t) => {
@@ -33,6 +33,13 @@ test('a search goes into the box of the site, replaces the last one and never to
     assert.match(said_, new RegExp(`has for “${q}”`));
     assert.equal(b.requests.length, 0, 'the model is not needed for it');
   }
+});
+
+test('a site whose box does not take the Enter is searched by its address, and stays the shop of that country', async (t) => {
+  const b = await browser(t, [AMAZON]), opened = [];
+  b.agent.open = async (url) => void opened.push(url);
+  assert.match(await b.says('search for red lamps'), /Amazon has for “red lamps”/);
+  assert.deepEqual([b.box('Search Amazon.ca').value, opened], ['red lamps', ['https://www.amazon.ca/s?k=red%20lamps']]);
 });
 
 test('“type it in the search bar” only types, and the address bar is another one', async (t) => {
@@ -56,6 +63,26 @@ test('a page that is no such site, or a box that cannot be reached, gets nothing
   await c.says('search for lofi beats');
   assert.ok(!c.log.some((l) => /^type/.test(l)), c.log.join());
   assert.match(JSON.stringify(c.requests[0].input), /find the search box of YouTube, so nothing was typed/);
+});
+
+test('“a new tab and search for…” is for the web, also with a site in front that has a box of its own', async (t) => {
+  const b = await browser(t, [YOUTUBE]), opened = [];
+  b.agent.open = async (url) => void opened.push(url);
+  assert.match(await b.says('open a new tab and search for red lamps'), /Searched the web for “red lamps” in a new tab/);
+  assert.deepEqual([opened, b.box('Search').value, b.requests.length], [['https://www.google.com/search?q=red%20lamps'], '', 0]);
+});
+
+test('in File Explorer “search for…” is for its own box, and in a document only when it is said', async (t) => {
+  const b = await browser(t, [{ title: 'Documents', boxes: [{ name: 'Search Documents', x: 800, y: 60, w: 200 }] }], { exe: 'explorer' });
+  b.input.windows[0].title = 'Documents - File Explorer';
+  b.keys = { 'ctrl+e': () => b.focusOn(b.box('Search Documents')), 'ctrl+f': () => b.focusOn(b.box('Search Documents')) };
+  await b.says('search this folder for the lease');
+  assert.equal(b.box('Search Documents').value || b.went[0]?.text, 'the lease');
+  assert.equal(b.requests.length, 0);
+  const doc = await browser(t, [{ title: 'Lease - Google Docs', url: 'https://docs.google.com/document/d/1/edit', boxes: [] }]);
+  doc.script.push({ text: 'done ok\n' });
+  await doc.says('search for lamps');
+  assert.equal(doc.requests.length, 1, 'it may as well be for the web');
 });
 
 test('two search boxes on a page nobody knows: he asks which one', async (t) => {
