@@ -1,0 +1,56 @@
+/* Templates: a text on paper whose gaps can be pressed, the small card at a gap, and the list with its marks. The rest is the kit. */
+.templates-page { container: templates / inline-size; overflow-wrap: anywhere; }
+.tp-new, .tp-edit, .tp-wait { padding-block: var(--gap-5); }
+.tp-stage:not(:empty) { margin-bottom: var(--gap-6); }
+.tp-new { display: grid; gap: var(--gap-3); margin-bottom: var(--gap-6); }
+.tp-new[hidden] { display: none; }
+.tp-new .input { min-height: 104px; font-size: var(--t-3); }
+.tp-said:empty { display: none; }
+.tp-stage { position: relative; scroll-margin-top: var(--gap-5); }
+.tp-wait { display: flex; align-items: center; gap: var(--gap-4); }
+.tp-wait p { flex: 1; margin: 0; }
+.tp-dots { display: inline-flex; gap: 5px; }
+.tp-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--area); animation: tp-dot 1.2s var(--glide) infinite alternate; }
+.tp-dots i:nth-child(2) { animation-delay: .2s; }
+.tp-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes tp-dot { from { opacity: .25; } }
+.tp-edit { display: grid; gap: var(--gap-4); }
+.tp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-3); flex-wrap: wrap; }
+.tp-head h2 { margin: 0; font-size: var(--t-5); font-weight: var(--w-2); letter-spacing: -.02em; outline: none; }
+.tp-paper { padding: var(--gap-5); border-radius: var(--r-2); background: var(--fill); font-size: var(--t-3); line-height: 2.05; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 56vh; overflow: auto; cursor: text; outline: none; }
+.tp-paper ::selection { background: color-mix(in srgb, var(--area) 38%, transparent); }
+.tp-gap { display: inline-flex; align-items: baseline; gap: 7px; max-width: 100%; margin: 0 1px; padding: 1px 9px; min-height: 27px; vertical-align: baseline; align-items: center; border-radius: var(--r-1); background: color-mix(in srgb, var(--area) 17%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--area) 42%, transparent); color: var(--cream); line-height: 1.3; text-align: left; transition: background var(--d-quick); }
+.tp-gap:hover, .tp-gap:focus-visible { background: color-mix(in srgb, var(--area) 28%, transparent); }
+.tp-gap b { font-weight: var(--w-2); }
+.tp-gap span { font-size: var(--t-2); opacity: .82; }
+.tp-paper.sheet { display: grid; gap: 2px; line-height: 1.5; white-space: normal; }
+.tp-cell { display: grid; grid-template-columns: 4em 1fr; gap: var(--gap-3); align-items: center; min-height: var(--hit); }
+.tp-cell > div { white-space: pre-wrap; }
+.tp-cell small { color: var(--dust); font-size: var(--t-1); }
+.tp-under { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-3); flex-wrap: wrap; margin-top: calc(-1 * var(--gap-2)); }
+.tp-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-4); align-items: start; }
+:is(.tp-edit, .tp-bubble) .labelled { padding: 0; }
+.tp-bubble .row { padding-block: 4px; }
+.tp-spot { position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 10px; border-radius: var(--r-2); background: var(--key-face); color: var(--on-key); box-shadow: var(--lift); font-size: var(--t-2); font-weight: var(--w-2); }
+.tp-spot[hidden] { display: none; }
+.tp-spot svg { width: calc(16px * var(--sign)); height: calc(16px * var(--sign)); }
+.tp-bubble { position: fixed; inset: auto; box-sizing: border-box; width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; margin: 0; padding: var(--gap-4); border: 0; border-radius: var(--r-3); background: var(--ink-2); color: var(--cream); box-shadow: var(--lift), inset 0 0 0 1px var(--line-2); }
+.tp-bubble:popover-open { display: grid; gap: var(--gap-3); }
+.tp-more { display: grid; gap: var(--gap-3); }
+.tp-more:empty { display: none; }
+.tp-search { margin-bottom: var(--gap-3); }
+.tp-search[hidden] { display: none; }
+.tp-list .row > .mark { margin-right: calc(7em - 36px); }
+.tp-list .row > .mark:has(kbd) { width: 7em; margin-right: 0; justify-content: flex-start; background: none; box-shadow: none; }
+.tp-list .mark kbd { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-line:empty { display: none; }
+.tp-facts { display: block; font-size: var(--t-1); }
+.tp-off { margin: var(--gap-4) 0; }
+@container templates (width < 520px) {
+  .tp-list .row > .mark, .tp-list .row > .mark:has(kbd) { width: auto; max-width: 6em; margin-right: 0; }
+  .tp-two { grid-template-columns: 1fr; }
+  .tp-paper { padding: var(--gap-4); }
+  .tp-wait { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .tp-dots i { animation: none; } }

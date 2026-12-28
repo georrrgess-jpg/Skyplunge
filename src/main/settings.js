@@ -64,6 +64,9 @@ const DEFAULTS = {
   penAt: {}, // where they have put the controls of the live typing, and how large: numbers only, see pen/panel.js
   liveOffer: true, // he may offer that himself where it is nice to watch
   suggest: false, // words for how a sentence goes on, while they write in Word or a mail; where and how is kept in parts/writing.js
+  proof: false, // thin lines under what looks wrong while they write, checked on this PC; where and how is kept in parts/proof.js
+  proofCloud: false, // each finished paragraph goes to the model as well, for what only sense can tell
+  marks: true, // the short marks of their templates work while they type; without a template nothing listens, see parts/templates.js
   ownWords: '', // something they wrote, for the tone of what he writes in their name
   instructions: '',
   memory: true, // Bob keeps what he learns about the user, on this PC

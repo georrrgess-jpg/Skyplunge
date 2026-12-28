@@ -164,6 +164,8 @@ async function everyone(t, options) {
   add('web');
   add('workspace');
   add('writing');
+  add('proof');
+  add('templates');
   // A request containing a personal answer now has its own route before
   // ordinary conversation, separate from the registered skill.
   if (talk.paperwork) name('paperwork', talk.paperwork);

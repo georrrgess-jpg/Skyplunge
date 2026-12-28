@@ -619,8 +619,19 @@ class Uia {
   /** One live field and its paragraph up to the caret. Only a local edit
    * comparison needs the following 32 characters and paragraph offset. */
   /** @param where for suggestions in a browser: the kinds of page that they are wanted on, see writing/places.js */
-  writing(hwnd, { letters = 2000, suggest = false, position = false, where } = {}) {
-    return this.writingRequest(hwnd, letters, suggest, null, position === true, where);
+  writing(hwnd, { letters = 2000, suggest = false, position = false, where, whole = false } = {}) {
+    return this.writingRequest(hwnd, letters, suggest, null, position === true, where, whole && { whole: true });
+  }
+
+  /**
+   * Where places of the paragraph at the cursor stand on the screen, in real pixels, for the proofreader.
+   * @param text the whole paragraph, as it was looked at  @param places [[from, to], ...]  @param select selects the only place instead
+   * @returns { spots: [[[x, y, w, h], ...], or null for a place that can't be told], box }, or null when the text is another by now
+   */
+  async writingSpots(hwnd, text, places, { where, select = false } = {}) {
+    if (typeof text !== 'string' || !text || text.length > 6000 || !places.length || places.length > 24 || (select && (places.length > 1 || !this.quiet))) return null;
+    const r = await this.writingRequest(hwnd, 0, true, null, false, where, { spots: { text, places, select } });
+    return Array.isArray(r?.spots) ? r : null;
   }
 
   /** Exact, field-bound checks for revising a recent dictation. The older
@@ -634,7 +645,13 @@ class Uia {
     return (await this.writingRequest(target.hwnd, 0, false, match)) === true;
   }
 
-  async writingRequest(hwnd, letters, suggest, match, position = false, where) {
+  /** Moves the cursor over exactly these words, forward or `back`. @returns whether it did */
+  async writingWalk(hwnd, text, { where, back = false } = {}) {
+    if (!this.quiet || typeof text !== 'string' || !text || text.length > 6000) return false;
+    return (await this.writingRequest(hwnd, 0, true, null, false, where, { walk: { text, back } }))?.walked === true;
+  }
+
+  async writingRequest(hwnd, letters, suggest, match, position = false, where, more) {
     try {
       const { MAX, verified, paragraph } = require('./writing/context');
       const { desk } = this, since = version();
@@ -646,14 +663,15 @@ class Uia {
       letters = Math.min(letters, MAX);
       const timeout = browser ? 1600 : 900;
       const r = await this.scout.ask({ kind: 'writing', hwnd, pid, exe, letters, suggest, until: Date.now() + timeout,
-        ...(position && { position: true }), ...(where && { where }), ...(match && { match }), ...(browser && { box: desk.windowInfo(hwnd) }) }, timeout);
+        ...(position && { position: true }), ...(where && { where }), ...(match && { match }), ...more, ...(browser && { box: desk.windowInfo(hwnd) }) }, timeout);
       if (!r || r.error || isProtected(hwnd, since) || Number(desk.foreground()) !== hwnd ||
           desk.pidOf(hwnd) !== pid || desk.exeOfWindow(hwnd) !== exe) return null;
       if (match) return r === true;
+      if (more?.spots || more?.walk) return r;
       if (!verified(exe, r, suggest)) return null;
       const { after, line, ...field } = r;
       return { ...field, text: paragraph(r.text, letters), ...(position && {
-        after: typeof after === 'string' && after.length <= 32 && !/[\r\n\v\f\x85\u2028\u2029\ufffc]/.test(after) ? after : null,
+        after: typeof after === 'string' && after.length <= (more?.whole ? MAX : 32) && !/[\r\n\v\f\x85\u2028\u2029\ufffc]/.test(after) ? after : null,
         line: Number.isSafeInteger(line) && line >= 0 ? line : null,
       }) };
     } catch {

@@ -35,6 +35,15 @@ e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a  hey-pair.onnx
 
 The words of both licences are in `ofl-1.1.txt` and `apache-2.0.txt`. The files hold the Latin letters of each typeface.
 
+## Dictionaries, in `dictionaries`
+
+| File | From | Licence |
+| --- | --- | --- |
+| `en.tgz`, `en-gb.tgz` | The packages `dictionary-en` 4.0.0 and `dictionary-en-gb` 3.0.0 from [npm](https://www.npmjs.com/package/dictionary-en), unchanged: Hunspell dictionaries made from SCOWL by Kevin Atkinson and others, packed by Titus Wormer | MIT and BSD; the texts are inside each file, as `package/license` |
+| `en-words.txt.gz` | The 38,000 words that people use most, taken by `scripts/make-word-list.js` from `en_50k.txt` (2018) of [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave, made from OpenSubtitles | CC BY-SA 4.0, and so is this file |
+
+Other languages are fetched from the same two places when somebody asks for them (`src/main/proof/dictionaries.js` names each one's licence).
+
 The pictures and the icon are Bob's own.
 
 ## MIT licence of Silero VAD

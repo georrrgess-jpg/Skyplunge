@@ -636,3 +636,14 @@ test('sentences about sheets that are for the model', () => {
     assert.equal(wishOf(s, 'excel'), null, `${s}: ${JSON.stringify(wishOf(s, 'excel'))}`);
   for (const s of ['make the first row bold', 'fill this formula down', 'copy column B into the other sheet']) assert.equal(wishOf(s, 'word'), null, s);
 });
+
+test('the row one is on, with the names of its columns, and nothing where there is none', () => {
+  const x = excel(), book = x.open(SHOP), com = new PretendCom({ excel: x }), here = () => perform(com, { app: 'excel', do: 'here', args: {} });
+  book.sel = 'B3';
+  const got = here();
+  assert.deepEqual([got.at, got.head, got.row], [3, ['Item', 'Price', 'Kind'], ['Soap', '2.5', 'Home']]);
+  book.sel = 'A1';
+  assert.deepEqual(here().row, [], 'the names themselves are no row');
+  book.sel = 'F40';
+  assert.deepEqual(here().row, []);
+});

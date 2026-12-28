@@ -255,6 +255,8 @@ module.exports = (ctx) => {
   timer = setTimeout(arm, 1500);
   timer.unref?.();
   return {
+    /** What is in it, for the gaps of a template. */
+    items: () => { try { return read().items.map((x) => ({ ...x })); } catch { return []; } },
     list: () => read().items.map(({ id, at }) => ({ id, at, name: 'Calendar event' })),
     drop(id) {
       drop(id);

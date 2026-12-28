@@ -395,6 +395,15 @@ const JOBS = {
     return { at: full(sheet, range), total: made.total, ...(made.steps.length ? { undo: { kind: 'several', steps: made.steps } } : {}) };
   },
 
+  /** The row that the cell in use is in, with what stands over each of its cells. */
+  here(ctx) {
+    const sheet = ctx.doc.get('ActiveSheet'), cell = (ctx.win || ctx.app).get('ActiveCell'), { range } = region(ctx, sheet), [h, w] = size(range), at = cell.get('Row') - range.get('Row');
+    if (at < 0 || at >= h || w < 1) return { sheet: sheet.get('Name'), head: [], row: [] };
+    const line = (i) => grid(range.get('Rows').get('Item', i + 1).get('Resize', 1, Math.min(w, SHOWN.columns)).get('Value'))[0];
+    const first = line(0), headed = at > 0 && first.every((v) => v === null || v === '' || typeof v === 'string');
+    return { sheet: sheet.get('Name'), at: cell.get('Row'), head: headed ? first.map(show) : [], row: headed ? line(at).map(show) : [] };
+  },
+
   /** Adds a row below the data, in the look of what is above it. */
   row(ctx, { values, at = '' }) {
     const { doc } = ctx, { sheet } = place(ctx, at), { list, range } = region(ctx, sheet), row = [values.map(typed)];

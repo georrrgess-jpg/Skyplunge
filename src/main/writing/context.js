@@ -20,6 +20,8 @@ function sensitive(s) {
   return isSecret(s) || CREDENTIAL.test(s) || SECRET.test(label) || PAYMENT.test(label) ||
     JOINED.test(label.replaceAll(' ', '')) || /\d(?:[ -]?\d){11}|[•●*]{3}/.test(s);
 }
+// For what never leaves the PC: "the payment is due on Friday" is a sentence like any other, a key or a card number is not.
+const secretive = (s) => isSecret(s) || /\d(?:[ -]?\d){11}|[•●]{3}/.test(s);
 function unsafe(label) {
   return typeof label !== 'string' || label.length > 2000 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(label) ||
     LOCKED.test(words(label)) || sensitive(label);
@@ -93,14 +95,14 @@ function front(ctx, { suggest, allowed, blocked }) {
   return { hwnd: w.id, pid, exe, title: w.title, where };
 }
 
-async function context(ctx, { suggest = false, position = false, letters = MAX, allowed = USUAL, blocked = [] } = {}) {
+async function context(ctx, { suggest = false, position = false, whole = false, letters = MAX, allowed = USUAL, blocked = [] } = {}) {
   try {
     if (!Number.isSafeInteger(letters) || letters < 0) return null;
     const since = version(), options = { suggest, allowed, blocked }, target = front(ctx, options);
     if (!target) return null;
     const { hwnd, pid, exe } = target;
     const r = await ctx.uia.writing(hwnd, { letters: Math.min(letters, MAX), suggest,
-      ...(position && suggest ? { position: true } : {}), ...(suggest && BROWSER.test(exe) ? { where: target.where } : {}) });
+      ...(position && suggest ? { position: true } : {}), ...(whole ? { whole: true } : {}), ...(suggest && BROWSER.test(exe) ? { where: target.where } : {}) });
     if (!verified(exe, r, suggest) || isProtected(hwnd, since) || since !== version()) return null;
     const now = front(ctx, options);
     if (!now || String(now.hwnd) !== String(hwnd) || now.pid !== pid || now.exe !== exe || now.title !== target.title) return null;
@@ -108,16 +110,22 @@ async function context(ctx, { suggest = false, position = false, letters = MAX, 
     if (suggest && !target.where.includes(place)) return null;
     const app = ['word', 'gmail', 'outlook'].includes(place) ? place : exe;
     const text = paragraph(r.text, letters), { caret, name, type, id, window } = r;
-    if (suggest && (!caret || sensitive(text))) return null;
+    const no = whole ? secretive : sensitive;
+    if (suggest && (!caret || no(text))) return null;
     if (caret && (![caret.x, caret.y, caret.w, caret.h].every(Number.isFinite) || caret.h <= 0 || caret.w < 0)) return null;
     // Only a local equality test needs the short suffix. Never include it in
     // a prompt, a learned phrase, an overlay message or a saved record.
     const at = {};
     if (suggest && position) {
-      if (typeof r.after !== 'string' || r.after.length > 32 || sensitive(text + r.after)) return null;
+      if (typeof r.after !== 'string' || r.after.length > (whole ? MAX : 32) || no(text + r.after)) return null;
       at.after = r.after;
       at.line = Number.isSafeInteger(r.line) && r.line >= 0 ? r.line : null;
       at.title = target.title;
+      if (whole) {
+        // Offsets count in this text as it came; a line break is one letter more or less in it.
+        if (typeof r.around !== 'string' || no(r.around)) return null;
+        Object.assign(at, { box: r.box, where: target.where, around: r.around, place });
+      }
     }
     return { hwnd, pid, exe, app, field: fieldOf(app, r), id, text, caret: caret || null, name, type, window, readonly: false, password: false, ...at };
   } catch {
@@ -125,4 +133,4 @@ async function context(ctx, { suggest = false, position = false, letters = MAX, 
   }
 }
 
-module.exports = { context, accepts, verified, unsafe, paragraph, sensitive, MAX };
+module.exports = { context, accepts, verified, unsafe, paragraph, sensitive, secretive, MAX };

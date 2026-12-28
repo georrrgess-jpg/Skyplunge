@@ -364,4 +364,4 @@ function facts(text, { now = new Date(), spoken = false } = {}) {
   return found ? { mood: 'happy', ...found } : null;
 }
 
-module.exports = { facts, aboutCost, units, dates, dayOf, easter, zoneOf, amount };
+module.exports = { facts, SOUNDS_LIKE, aboutCost, units, dates, dayOf, easter, zoneOf, amount };

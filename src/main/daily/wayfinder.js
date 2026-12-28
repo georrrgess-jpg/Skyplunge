@@ -32,6 +32,8 @@ const pages = {
   comments: ['Work through comments', 'document comments'],
   doctor: ['Check a spreadsheet', 'spreadsheet doctor'],
   pdf: ['Work on a PDF', 'pdf page', 'pdf tools', 'pdf editor'],
+  proof: ['Proofreader', 'spell checker'],
+  templates: ['Templates', 'text templates', 'text snippets'],
   programs: ['Programs I know', 'programs you know', 'program guides'],
   tasks: ['Tasks', 'task list', 'to do list', 'reminders and timers'],
 };

@@ -39,6 +39,8 @@ export const COMMANDS = [
   { group: 'Ask', icon: 'calendar', text: 'Calendar', send: 'island:home', data: 'calendar', words: 'appointments agenda schedule date events month week appointments planner', page: 'calendar' },
   { group: 'Ask', icon: 'movies', text: 'Movie night', send: 'island:home', data: 'movies', words: 'film pick watch series family cinema streaming television tv tonight', page: 'movies' },
   { group: 'Ask', icon: 'writing', text: 'Writing help', send: 'island:home', data: 'writing', words: 'help me while I write suggestions clean dictation write this style snippets keyboard Word Gmail Notepad', page: 'writing' },
+  { group: 'Ask', icon: 'proof', text: 'Proofreader', send: 'island:home', data: 'proof', words: 'spelling spell check typos mistakes grammar proofread underline dictionary', page: 'proof' },
+  { group: 'Ask', icon: 'templates', text: 'Templates', send: 'island:home', data: 'templates', words: 'template snippets short marks text shortcuts gaps offer mail boilerplate expand', page: 'templates' },
   { group: 'Ask', icon: 'dinner', text: 'Dinner planner', send: 'island:home', data: 'dinner', words: 'meals weekly planning supper tonight recipes plates fridge shopping list cooking menu groceries grocery checklist pantry match ingredients', page: 'dinner' },
   { group: 'Ask', icon: 'paper', text: 'Morning paper', send: 'island:home', data: 'paper', words: 'newspaper news rss atom feeds sports daily briefing', page: 'paper' },
   { group: 'Ask', icon: 'finish', text: 'Fill in the rest', send: 'island:home', data: 'finish', words: 'finish it you start he finishes learn examples table list folder spreadsheet patterns', page: 'finish' },

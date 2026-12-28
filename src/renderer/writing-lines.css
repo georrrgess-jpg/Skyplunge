@@ -1,0 +1,19 @@
+/* The thin lines under words in other programs, and the glow of an open gap. They lie on somebody else's page, light or dark,
+   so every line is told by its form as well as its color: a plain one for a slip, a double one for something serious. */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; user-select: none; }
+i { position: absolute; box-sizing: border-box; pointer-events: none; }
+.line { border-radius: 2px; background: #e2703a; box-shadow: 0 0 0 0.5px #ffffff66; }
+.line.serious { height: 5px !important; border-radius: 0; border-block: 2px solid #d8324c; background: transparent; box-shadow: none; }
+.line.cloud { background: #3f7fe0; }
+.line.open { height: 3px !important; }
+.gap { border-radius: 5px; border: 1.5px solid #e69a12; background: #ffb0202e; box-shadow: 0 0 10px 1px #ffb02080; }
+/* All but clear: Windows passes a click through what is wholly clear. */
+html:has(.guard), .guard { pointer-events: auto; cursor: pointer; }
+.guard { background: #00000003; }
+@media (prefers-reduced-motion: no-preference) {
+  .line { animation: come 140ms ease-out; transform-origin: 0 50%; }
+  .gap { animation: breathe 2.4s ease-in-out 3; }
+}
+@keyframes come { from { opacity: 0; transform: scaleX(0.6); } }
+@keyframes breathe { 50% { box-shadow: 0 0 16px 4px #ffb020b0; } }
+@media (forced-colors: active) { .line { background: Highlight; } .gap { border-color: Highlight; } }

@@ -10,6 +10,8 @@
 [data-page='calendar'], [data-area='calendar'], [data-page='everyday'], [data-area='everyday'] { --area: #72d9d2; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
 [data-page='movies'], [data-area='movies'] { --area: #ffa98f; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
 [data-page='writing'], [data-area='writing'] { --area: #afbcff; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
+[data-page='proof'], [data-area='proof'] { --area: #ffb7a0; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
+[data-page='templates'], [data-area='templates'] { --area: #a9d6ff; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
 [data-page='dinner'], [data-area='dinner'] { --area: #ffc078; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
 [data-page='paper'], [data-area='paper'] { --area: #7ce5cc; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
 [data-page='finish'], [data-area='finish'] { --area: #beaaff; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
@@ -42,6 +44,8 @@
 :root[data-look='light'] :is([data-page='calendar'], [data-area='calendar'], [data-page='everyday'], [data-area='everyday']) { --area: #076a65; }
 :root[data-look='light'] :is([data-page='movies'], [data-area='movies']) { --area: #a03824; }
 :root[data-look='light'] :is([data-page='writing'], [data-area='writing']) { --area: #414da3; }
+:root[data-look='light'] :is([data-page='proof'], [data-area='proof']) { --area: #a03824; }
+:root[data-look='light'] :is([data-page='templates'], [data-area='templates']) { --area: #1d5796; }
 :root[data-look='light'] :is([data-page='dinner'], [data-area='dinner']) { --area: #855013; }
 :root[data-look='light'] :is([data-page='paper'], [data-area='paper']) { --area: #186661; }
 :root[data-look='light'] :is([data-page='finish'], [data-area='finish']) { --area: #5144b0; }
