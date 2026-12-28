@@ -203,6 +203,50 @@ test('while no window is in front, as theirs is still coming up, not a letter go
   assert.ok(!pc.log.some((l) => /^type .* in (?:0|2)$/.test(l)));
 });
 
+/** A document in which the letters that are on their way at the moment of a click into theirs arrive nowhere. @param tells whether it says what stands before the cursor */
+function leaky(t, b, { was = '', tells = true, late = 0 } = {}) {
+  const { typeChunk } = backend, doc = { text: was, lost: 0, sent: 0 };
+  t.after(() => (backend.typeChunk = typeChunk));
+  backend.typeChunk = (s) => {
+    typeChunk(s);
+    doc.sent++;
+    if (doc.sent % 9 !== 4 || doc.lost > 1) return void (late ? setTimeout(() => (doc.text += s), late) : (doc.text += s));
+    doc.text += s.slice(0, doc.lost % 4); // some of them were still in time
+    doc.lost++;
+    pc.at = { x: 1400, y: 300 };
+    b.input.noteUser({ ...pc.at });
+    slowly(2, 20);
+  };
+  b.share.behind = async (n) => (await sleep(1), tells ? { text: pc.front === 1 ? doc.text.slice(-n) : 'hello' } : null);
+  return doc;
+}
+
+test('letters that were on their way when they clicked into theirs are typed again, and none twice', async (t) => {
+  for (const [name, was, text, late] of [
+    ['a long one', '', Array.from({ length: 60 }, (_, i) => `number ${i} of many.`).join(' '), 0],
+    ['a short one behind what stood there', 'Dear Ann, ', 'thank you for the two books, they came on Monday.', 0],
+    ['with lines, and things that are two units long', 'x', 'One 😀 line\nand 😀😀 the next one\n\nand a third one 😀 with more in it, so that it goes on for a while.', 0],
+    ['a slow program', '', 'It takes its time with every single letter of this line, and that is no reason to type any of them again.', 120],
+  ]) {
+    const b = two(t);
+    b.theirs();
+    const doc = leaky(t, b, { was, late });
+    await b.input.type(text, null);
+    await sleep(late);
+    assert.ok(doc.lost > 0, name);
+    assert.equal(doc.text, was + text, name);
+    b.share.stop();
+  }
+});
+
+test('a program that does not say what stands there is typed into as ever', async (t) => {
+  const b = two(t);
+  b.theirs();
+  const doc = leaky(t, b, { tells: false }), text = 'x'.repeat(12 * 20);
+  await b.input.type(text, null);
+  assert.equal(doc.sent, 20);
+});
+
 test('a click into theirs just when he takes his window back makes him wait once more, and is no fault of that window', async (t) => {
   const b = two(t), { focusWindow } = backend;
   b.theirs();

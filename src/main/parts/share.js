@@ -3,7 +3,7 @@
 const { Share } = require('../desk/share');
 
 module.exports = (ctx) => {
-  const { input, screen, eyes, agent, settings, toDip } = ctx;
+  const { input, uia, screen, eyes, agent, settings, toDip } = ctx;
   if (!input?.raw || !eyes?.current) return {};
   const share = new Share({
     input, raw: input.raw,
@@ -12,6 +12,7 @@ module.exports = (ctx) => {
     on: () => settings.get('share') !== false && screen.getAllDisplays().length > 1,
     busy: () => agent.running && !agent.watching,
     said: (waiting) => agent.running && agent.emit('state', waiting ? 'yielding' : 'acting', waiting ? 'Waiting for a free moment' : ''),
+    behind: async (n) => uia?.behind?.(n),
   });
   input.share = share;
   agent.on('begin', () => share.start());

@@ -450,21 +450,34 @@ class Input extends EventEmitter {
     return this.share ? this.share.during(() => this.typeNow(text, signal, still, piece), signal) : this.typeNow(text, signal, still, piece);
   }
   async typeNow(text, signal, still, piece = 12) {
-    const chars = Array.from(text);
+    const chars = Array.from(text), { share } = this, before = share?.active && (share.held || share.theirs) ? await share.stands() : null;
     this.reach();
-    for (let i = 0, out = 0; i < chars.length; i += piece) {
+    if (!chars.length) return;
+    // How many are out, in characters and in the units that a text is counted in; how often they had gone to their window by then
+    let i = 0, out = 0, breaks = share?.breaks || 0, unsure = false;
+    for (;;) {
       do {
         if (signal?.aborted) throw new Aborted();
-        if (this.share) await this.share.sure(signal);
-        if (still && !(await still(out))) return;
-      } while (this.share?.away()); // while that was looked at they may have gone to their window
+        if (share) await share.sure(signal);
+        if (share && share.breaks !== breaks) (breaks = share.breaks), (unsure = true);
+        if (unsure) {
+          const n = await share.arrived(before, text.slice(0, out), signal);
+          if (n === null) continue;
+          unsure = false;
+          if (n < out) (out = n), (i = Array.from(text.slice(0, n)).length);
+        }
+        if (i < chars.length && still && !(await still(out))) return;
+      } while (unsure || share?.away()); // while that was looked at they may have gone to their window
+      if (i >= chars.length) return;
       if (signal?.aborted) throw new Aborted();
       this.permit();
       const some = chars.slice(i, i + piece).join('');
       backend.typeChunk(some);
+      i += piece;
       out += some.length;
       this.mark();
       await sleep(8);
+      if (i >= chars.length && !(share?.away() && share.tells(before, out))) return;
     }
   }
 

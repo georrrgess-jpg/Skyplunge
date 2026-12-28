@@ -18,22 +18,26 @@ const MENU_MS = 25e3; // a menu that stands open so long has been forgotten
 const PRESS_MS = 700; // a window that comes to the front so soon after a press of theirs is theirs
 const LATELY_MS = 90e3;
 const BETWEEN_MS = 1500; // while one window gives way to another none is in front, on a busy PC for a good while
+const READS = 80; // letters before the cursor by which he knows how far he has got
+const LOST = 48; // no more than that can have gone astray in one go
+const DUMB = 3; // a program that has said nothing so often does not tell what stands there
+const SETTLE_MS = 500, SEEN_MS = 2500; // what stands there has come to rest after so long, as a busy program answers before it takes the letters that wait for it; the longest that he looks
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => !!a && !!b && String(a) === String(b);
 
 class Share {
   /**
    * @param deps { raw: the backend of ../input, displayAt(point) the id of the monitor there, bobs() the id of his, on() whether it is wanted
-   *               and there is more than one monitor, busy() a job is running, said(waiting) }
+   *               and there is more than one monitor, busy() a job is running, said(waiting), behind(n) the last n letters before the cursor }
    */
-  constructor({ input, raw, displayAt, bobs, on, busy, said = () => {}, now = Date.now }) {
-    Object.assign(this, { input, raw, displayAt, bobs, on, busy, said, now });
+  constructor({ input, raw, displayAt, bobs, on, busy, said = () => {}, behind = async () => null, now = Date.now }) {
+    Object.assign(this, { input, raw, displayAt, bobs, on, busy, said, behind, now });
     this.reset();
   }
 
   reset() {
     this.stop();
-    Object.assign(this, { home: 0, homeAt: null, theirs: 0, held: null, movedAt: 0, keyAt: 0, pressAt: 0, hereAt: 0, none: 0, depth: 0 });
+    Object.assign(this, { home: 0, homeAt: null, theirs: 0, held: null, movedAt: 0, keyAt: 0, pressAt: 0, hereAt: 0, none: 0, depth: 0, breaks: 0, dumb: 0, nothing: 0 });
   }
 
   /** While a job runs. */
@@ -239,7 +243,8 @@ class Share {
 
   /** Before every few keys: have they gone to their window in the middle of it? Then he waits and goes on where he was, and none of it lands in there. */
   async sure(signal) {
-    while (this.away()) {
+    for (let first = true; this.away(); first = false) {
+      if (first) this.breaks++;
       if (!this.raw.buttonDown?.() && !this.raw.foreground()) {
         await sleep(8);
         if (signal?.aborted) throw new Aborted();
@@ -251,6 +256,44 @@ class Share {
         await sleep(15);
         if (signal?.aborted) throw new Aborted();
       } else await this.take(signal);
+    }
+  }
+
+  /** What stands before the cursor, or null when the program does not say. */
+  async stands() {
+    const r = await Promise.resolve(this.behind(READS)).catch(() => null);
+    return typeof r?.text === 'string' ? r.text : null;
+  }
+
+  /** Whether what is read there will say how much of so many letters has arrived. */
+  tells(before, n) {
+    return before !== null || n >= READS + LOST;
+  }
+
+  /**
+   * They have gone to their window while he typed. Letters that were on their way at that moment may have arrived nowhere, as for
+   * an instant no window has the keyboard. So he looks how far his text has got before he goes on.
+   * @param before what stood there when he began, or null  @param typed what he has sent since
+   * @returns how much of it has arrived, all of it where nobody can tell, or null when they have gone there again meanwhile
+   */
+  async arrived(before, typed, signal) {
+    const all = typed.length;
+    const window = this.raw.foreground();
+    if (!this.tells(before, all) || same(window, this.dumb)) return all;
+    const has = (text) => {
+      for (let n = all; n >= Math.max(0, all - LOST); n--) if (text === ((before || '') + typed.slice(0, n)).slice(-READS)) return n;
+      return all; // the program writes it its own way, which is not for here
+    };
+    let last, since = this.now();
+    for (const end = since + SEEN_MS; ; await sleep(20)) {
+      const text = await this.stands(), at = this.now();
+      if (signal?.aborted) throw new Aborted();
+      if (this.away()) return null;
+      this.nothing = text === null ? this.nothing + 1 : 0;
+      if (this.nothing >= DUMB) this.dumb = window; // asked once, and not after every click of theirs
+      if (same(window, this.dumb)) return all;
+      if (text !== last) (last = text), (since = at);
+      if (text === ((before || '') + typed).slice(-READS) || at - since > SETTLE_MS || at > end) return text === null ? all : has(text);
     }
   }
 
