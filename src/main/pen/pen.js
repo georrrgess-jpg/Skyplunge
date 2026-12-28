@@ -250,7 +250,7 @@ class Pen extends EventEmitter {
     this.begins = true;
     let first = null;
     try {
-      if (await this.secret?.()) throw new Error('the cursor is in a password box, so nothing was typed');
+      await this.open('nothing was typed');
       // The look comes at the end only where he can select what he has typed, to put it in its place.
       first = this.behind ? await Promise.resolve(this.behind(8)).catch(() => null) : null;
     } finally {
@@ -497,6 +497,7 @@ class Pen extends EventEmitter {
         // He was away: only where he left off does he go on.
         now.fresh = false;
         longer(260);
+        await this.open('the typing stopped'); // where nothing can be read, only this tells
         if ((await now.eye.here()) === false && !(await this.returned(signal))) [now.touched, now.pressed] = ['moved', Date.now()];
         continue;
       }
@@ -523,6 +524,11 @@ class Pen extends EventEmitter {
     }
   }
 
+  /** Nothing goes into a password box, neither at the start nor once they have been somewhere else in between. */
+  async open(so) {
+    if (await this.secret?.()) throw new Error(`the cursor is in a password box, so ${so}`);
+  }
+
   /** They are in there themselves, so he takes his hands off. @returns whether his place is again where he left it, and they are done */
   async yields(signal) {
     const { now, input, times } = this, began = Date.now();
@@ -547,6 +553,7 @@ class Pen extends EventEmitter {
         if (there === false && (wants || (!now.keyed && still > times.back))) there = await this.returned(signal);
         if (there === false && (wants || still > times.back)) there = await now.eye.almost();
         if (there && t >= now.pressed) {
+          await this.open('the typing stopped');
           now.theirs ||= !!now.keyed;
           return !(now.touched = now.keyed = '');
         }

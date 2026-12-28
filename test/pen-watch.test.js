@@ -340,6 +340,26 @@ describe('live typing', { concurrency: 6 }, () => {
     await assert.rejects(pen.write(TEXT, {}), /password box/);
     assert.equal(doc.text, '');
   });
+
+  test('nor into one that they have clicked in while he waited, where nothing on the page can be read', async () => {
+    for (const waits of [true, false]) {
+      const doc = paper(), pen = penOn(Pen, doc, { blindly: true, times: { givesUp: 3000 } });
+      let there = false;
+      pen.secret = async () => there;
+      const done = pen.write(TEXT, { speed: 2400 }).then(() => null, (e) => e);
+      await until(() => doc.text.length > 40);
+      if (waits) pen.steer('wait');
+      await sleep(80);
+      doc.click(doc.text.length);
+      there = true;
+      const { length } = doc.text;
+      await sleep(waits ? 150 : 400);
+      pen.steer('on');
+      assert.match((await done)?.message || '', waits ? /password box, so the typing stopped/ : /password box, so the typing stopped|user/);
+      assert.equal(doc.text.length, length, 'not one more letter');
+      assert.ok(pen.left.words > 5, 'and what is left is kept');
+    }
+  });
 });
 
 test('what a program makes of quotes and dashes is no mistake, another word is', () => {
