@@ -105,6 +105,21 @@ test('pinned tabs, unsaved text, sound and calls are asked about first; a no lea
   assert.ok(!b.agent.approval);
 });
 
+test('where the tabs cannot be told apart, what is written in the page is asked about all the same', async (t) => {
+  for (const yes of [false, true]) {
+    const b = await browser(t, [MAIL, { ...INVOICE, boxes: [{ name: 'Message', x: 300, y: 300, value: 'Dear Dana, here is the invoice that' }] }]);
+    b.show(1, b.strip[1].boxes[0]);
+    b.uia.tabs = async () => null;
+    await b.says('close this tab');
+    assert.match(b.agent.approval?.question || '', /has something written in “Message”/);
+    assert.equal(b.strip.length, 2);
+    b.agent.answer(yes);
+    await sleep(300);
+    await b.idle();
+    assert.equal(b.strip.length, yes ? 1 : 2);
+  }
+});
+
 test('a page that wants to know something first stays open, and he says so', async (t) => {
   const b = await browser(t, [MAIL, { ...INVOICE, unsaved: true }]);
   b.show(1);

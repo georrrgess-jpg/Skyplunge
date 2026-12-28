@@ -280,7 +280,11 @@ class SureTabs {
       }
     } else if (!tabs) {
       strip = await this.read(w);
-      if (!known(strip)) return null;
+      if (!known(strip)) {
+        // The bare keys will close it. What is written there would be lost just the same.
+        if (w) await this.allow([{ name: cut(pageTitle(w.title || '')), selected: true, w }], [], signal, said);
+        return null;
+      }
       tabs = [this.here(strip, w, heard)];
     }
     strip ||= (await Promise.all([...new Set(tabs.map((t) => t.w))].map((x) => this.read(x)))).flat();
