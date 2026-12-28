@@ -134,3 +134,23 @@ test('a place that was drawn by hand goes too, and a scan that nobody can read i
   const { bytes: scan } = await made.scan(bytes), seen = await run('find', scan, { said: 'all account numbers' });
   assert.deepEqual(seen.unread, [1]);
 });
+
+test('a word whose letters stand far apart is found as well', async () => {
+  const bytes = await page((doc, p, font) => {
+    let x = 72;
+    for (const c of 'ROWAN ELLERY') { p.drawText(c, { x, y: 600, size: 14, font }); x += font.widthOfTextAtSize(c, 14) + 5; }
+  });
+  const got = await black(bytes, { said: 'Rowan Ellery' });
+  assert.equal(got.found.places.length, 1);
+  assert.equal(got.letters, 12, 'with the space between the two');
+});
+
+test('objects whose number was used before open in every reader afterwards', async () => {
+  const bytes = Buffer.from(await page((doc, p, font) => p.drawText('Account no. ' + NUMBER, { x: 72, y: 600, size: 12, font }))).toString('latin1');
+  // The type of the letters gets a number that was used once before, as in a file that was saved in several goes.
+  const type = /(\d+) 0 obj\s*<<\s*\/Type \/Font/.exec(bytes)[1], old = bytes.replace(new RegExp(`\\b${type} 0 (obj|R)`, 'g'), `${type} 1 $1`);
+  const got = await black(Buffer.from(old, 'latin1'));
+  assert.equal(got.found.places.length, 1);
+  await gone(got.bytes, [NUMBER], 'a number used anew');
+  assert.ok([...(await PDFDocument.load(got.bytes)).context.enumerateIndirectObjects()].every(([ref]) => ref.generationNumber === 0));
+});

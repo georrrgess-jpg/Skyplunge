@@ -148,7 +148,26 @@ async function open(bytes, name = 'that PDF', { password = '', need = 'change' }
 }
 
 /** Written anew from the first byte to the last, so that nothing of what was there before hangs on behind. */
+/** Some programs count how often a number was used anew. Not every reader finds such an object again once it is packed. */
+function afresh(context) {
+  const { PDFRef, PDFDict, PDFArray, PDFStream } = pdfLib(), old = context.enumerateIndirectObjects().filter(([ref]) => ref.generationNumber > 0);
+  if (!old.length) return;
+  const to = new Map();
+  for (const [ref, it] of old) {
+    to.set(ref.tag, context.register(it));
+    context.delete(ref);
+  }
+  const now = (v) => (v instanceof PDFRef ? to.get(v.tag) : walk(v));
+  const walk = (it) => {
+    if (it instanceof PDFStream) it = it.dict;
+    if (it instanceof PDFDict) { for (const [k, v] of it.entries()) { const n = now(v); if (n) it.set(k, n); } } else if (it instanceof PDFArray) for (let i = 0; i < it.size(); i++) { const n = now(it.get(i)); if (n) it.set(i, n); }
+  };
+  for (const [, it] of context.enumerateIndirectObjects()) walk(it);
+  for (const [k, v] of Object.entries(context.trailerInfo)) { const n = v && now(v); if (n) context.trailerInfo[k] = n; }
+}
+
 async function save(doc) {
+  afresh(doc.context);
   if (!doc.lock?.password) return doc.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false, objectsPerTick: Infinity });
   const { PDFWriter, PDFName, PDFNumber, PDFHexString, PDFBool } = pdfLib(), { context } = doc, l = lock(doc.lock.password, doc.lock.p);
   await doc.flush();

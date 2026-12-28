@@ -57,19 +57,31 @@ class Flow {
   constructor() { this.parts = []; this.map = []; this.last = null; }
   put(s, g) { for (const c of s) for (const f of fold(c)) this.parts.push(f), this.map.push(g); }
   gap(s) { if (this.parts.length && !/\s/.test(this.parts.at(-1))) this.parts.push(s), this.map.push(null); }
-  add(g) {
+  /** @param loose how far apart the letters of a word stand, for words that are set wide */
+  add(g, loose = 0) {
     const l = lay(g), p = this.last;
     if (p) {
       // The same letter printed twice, a little beside itself, is one letter that was meant to be bold.
       if (g.text && g.text === p.text && Math.abs(l.from - p.lay.from) < l.size * 0.12 && Math.abs(l.foot - p.lay.foot) < l.size * 0.12) return void (this.twins ||= []).push([p, g]);
       if (p.lay.dir !== l.dir || Math.abs(l.foot - p.lay.foot) > l.size * 0.5) this.gap('\n');
       else if (l.from - p.lay.to > l.size * 1.5 || l.from < p.lay.from - l.size) this.gap('\t');
-      else if (l.from - p.lay.to > l.size * 0.16) this.gap(' ');
+      else if (l.from - p.lay.to > l.size * 0.16 + loose) this.gap(' ');
     }
     this.put(g.text, g);
     if (g.text) this.last = g;
   }
   done() { this.text = this.parts.join(''); return this; }
+}
+
+/** How far apart the letters of a line stand that is set wide, such as “T R A C K”, or 0. */
+function wide(run) {
+  const gaps = [];
+  for (const [i, g] of run.glyphs.entries()) {
+    const p = run.glyphs[i - 1];
+    if (p && p.text.trim() && g.text.trim()) gaps.push(g.lay.from - p.lay.to);
+  }
+  const usual = gaps.sort((a, b) => a - b)[gaps.length >> 1] || 0;
+  return gaps.length > 2 && usual > run.size * 0.12 && usual < run.size * 1.2 ? usual : 0;
 }
 
 /** @returns [Flow], each { text, map } where map[i] is the letter that sign i stands on */
@@ -96,6 +108,14 @@ function flows(glyphs) {
       flow.last = null;
       if (run) flow.gap('\n');
     }
+    out.push(flow.done());
+  }
+  // Letters that are set wide look like words of one letter each. They are read as whole words as well.
+  for (const run of list) {
+    const loose = wide(run);
+    if (!loose) continue;
+    const flow = new Flow();
+    for (const g of run.glyphs) flow.add(g, loose);
     out.push(flow.done());
   }
   // Whole lines from left to right, for a word and what stands behind it in the next cell.

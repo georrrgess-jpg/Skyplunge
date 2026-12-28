@@ -36,13 +36,13 @@ const MANY = 300;
 // These jobs resolve changes after opening their inputs. Review their actual
 // outputs together, never once for the source and again for the result.
 const OWN_PLAN = new Set(['rename', 'zip', 'unzip', 'about', 'split', 'topics', 'sheet', 'tables']);
-const AT_ONCE = { keep: 50, drop: 50, order: 50, stamp: 50, sheet: 50, text: 30, unzip: 30, turn: MANY, convert: MANY, resize: MANY, smaller: MANY }; // and he says how many are left
+const AT_ONCE = { toword: 20, straighten: 20, searchable: 20, keep: 50, drop: 50, order: 50, stamp: 50, sheet: 50, text: 30, unzip: 30, turn: MANY, convert: MANY, resize: MANY, smaller: MANY }; // and he says how many are left
 const ROWS = 5; // on the card
 const TYPE = { '.jpg': 'jpg', '.jpeg': 'jpg', '.jfif': 'jpg', '.png': 'png', '.webp': 'webp' };
 const LARGEST = 1 << 30;
 const PAPER = new RegExp(`${KINDS.pdf.ext.source}|${KINDS.picture.ext.source}`, 'i'), PAGED = new RegExp(`${PAPER.source}|${LETTER.source}`, 'i');
 /** Which files each wish can do something with. */
-const FITS = { merge: PAGED, topdf: PAGED, split: KINDS.pdf.ext, keep: KINDS.pdf.ext, drop: KINDS.pdf.ext, order: KINDS.pdf.ext, topics: KINDS.pdf.ext, tables: KINDS.pdf.ext, turn: PAPER, stamp: KINDS.pdf.ext, gather: KINDS.sheet.ext, convert: KINDS.picture.ext, resize: KINDS.picture.ext, sheet: KINDS.sheet.ext, unzip: KINDS.zip.ext };
+const FITS = { merge: PAGED, topdf: PAGED, split: KINDS.pdf.ext, edit: KINDS.pdf.ext, toword: KINDS.pdf.ext, straighten: KINDS.pdf.ext, searchable: KINDS.pdf.ext, keep: KINDS.pdf.ext, drop: KINDS.pdf.ext, order: KINDS.pdf.ext, topics: KINDS.pdf.ext, tables: KINDS.pdf.ext, turn: PAPER, stamp: KINDS.pdf.ext, gather: KINDS.sheet.ext, convert: KINDS.picture.ext, resize: KINDS.picture.ext, sheet: KINDS.sheet.ext, unzip: KINDS.zip.ext };
 
 class Toolkit {
   /**
@@ -409,6 +409,46 @@ class Toolkit {
     }
     if (!made.length) throw no(`${bad[0].replace(/\.$/, '')}.`);
     return this.told(`The text is in ${made.length === 1 ? `“${base(made[0].file)}”` : `${made.length} text files`}, ${count(made.reduce((n, m) => n + m.words, 0), 'word')}.${more ? ` Of the scanned pages I read the first ${more}.` : ''}${bad.length ? ` This did not work: ${bad.slice(0, 3).join('; ')}.` : ''}`, 'Done, the text is in a file.', made.map((m) => m.file), made.map((m) => this.row(m.file, count(m.words, 'word'))));
+  }
+
+  /** As Word documents, which one can go on writing in. */
+  async toword(job) {
+    const made = [], bad = [];
+    for (const file of job.files) {
+      this.stopped(job);
+      job.say(`Reading “${cut(base(file), 40)}”`);
+      try {
+        const got = await job.run('pdf', { job: 'word', file, name: base(file) });
+        if (!got.letters && !got.pictures && !got.scans.length) throw no('there is nothing on its pages');
+        made.push({ ...(await this.save(job, got.bytes, await this.beside(file, '', '.docx'), file)), of: file, got });
+      } catch (e) {
+        if (job.files.length === 1 || !e.said) throw e;
+        bad.push(`“${cut(base(file))}”: ${e.message}`);
+      }
+    }
+    if (!made.length) throw no(`${bad[0]}.`);
+    const flat = made.reduce((n, m) => n + m.got.scans.length, 0), note = `${flat ? ` ${count(flat, 'page')} of it ${flat === 1 ? 'is a scan whose words' : 'are scans whose words'} I could not read, so ${flat === 1 ? 'it is a picture' : 'they are pictures'} there.` : ''}${bad.length ? ` This did not work: ${bad.slice(0, 3).join('; ')}.` : ''}`;
+    return this.told(`${made.length === 1 ? `“${cut(base(made[0].of))}” is a Word document now: “${base(made[0].file)}”` : `I made ${count(made.length, 'Word document')}`}. Line breaks and columns can differ a little from the PDF, so look it over.${note}`, 'Done, it is a Word document now.', made.map((m) => m.file), made.map((m) => this.row(m.file, count(m.got.pages, 'page'))));
+  }
+  async straighten(job) {
+    return this.inside(job, 'straighten', 'straight', (g) => (g.bytes ? `${count(new Set([...g.tilts, ...g.turns].map((t) => t.page)).size, 'page')} laid straight` : ''), 'Its pages are straight already.', (n) => `The pages of ${n} lie straight now.`);
+  }
+  async searchable(job) {
+    return this.inside(job, 'searchable', 'searchable', (g) => (g.bytes ? count(g.words, 'word') : ''), 'I found no words on its pages.', (n, a) => `You can search and copy the words in ${n} now, ${a} in all. A word that is hard to read may be wrong.`);
+  }
+  /** Something that needs the pages of the PDF as a whole. @param about (result) what came of it, or '' for nothing */
+  async inside(job, act, name, about, none, said) {
+    const { made, bad } = await this.each(job, async (file, called) => {
+      const got = await job.run('pdf', { job: act, file, name: called }), a = about(got);
+      if (!a) throw no(none);
+      return { bytes: got.bytes, name, about: a, said: said(`“${cut(called)}”`, a) };
+    });
+    return this.told(`${made.length === 1 ? `${made[0].said} It is “${base(made[0].file)}”, and the original is as it was.` : `I did that with ${made.length} PDFs. The originals are as they were.`}${bad}`, 'Done. The original is as it was.', made.map((m) => m.file), made.map((m) => this.row(m.file, m.about)));
+  }
+  /** Signing, blacking out and changing words is looked at first, so it goes on in Bob's window. @param how what stood behind the arrow */
+  async edit(job, { how = '' }) {
+    const file = this.one(job), said = await this.workshop(file, how);
+    return this.told(said, said, [], []);
   }
 
   async tables(job, { to = 'xlsx' }) {

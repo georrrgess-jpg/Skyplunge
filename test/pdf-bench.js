@@ -1,5 +1,5 @@
 'use strict';
-// Measures the PDF tools with files from many programs: node test/pdf-bench.js <folder with PDFs> [--what=erase] [--part=tune|held] [--most=150]
+// Measures the PDF tools with files from many programs: node test/pdf-bench.js <folder with PDFs> [--what=erase] [--part=tune|held] [--most=150] [--skip=250]
 // The files come from the test folders of open projects, see test/pdf-bench.md; none of them is in this repository.
 require('./own-home');
 const fs = require('node:fs');
@@ -14,6 +14,7 @@ const { find } = require('../src/main/pdf/find');
 const { erase } = require('../src/main/pdf/erase');
 const { second } = require('../src/main/pdf/second');
 const { frame } = require('../src/main/pdf/frame');
+const { textOf } = require('../src/main/pdf/lines');
 
 const opt = Object.fromEntries(process.argv.slice(3).map((a) => a.replace(/^--/, '').split('=')).map(([k, v = '1']) => [k, v]));
 const ROOT = path.resolve(process.argv[2] || '.'), PART = opt.part || 'tune', MOST = +opt.most || 150, SEED = opt.seed || 'bob';
@@ -41,7 +42,7 @@ async function eraseOne(file, h, ask, py, dir) {
   // Three words that stand in it, as a person would choose them, and one place that somebody drew by hand.
   const words = new Map(), walker = new Walker(doc), other = await second(bytes);
   for (const [i, p] of pages.entries()) {
-    const own = [...every(walker.page(p), 'glyphs')].map((g) => g.text).join('');
+    const own = textOf([...every(walker.page(p), 'glyphs')]);
     const text = `${((await other?.items(i + 1)) || []).map((x) => x.str).join(' ')} ${own.length < 4000 ? own : ''}`;
     for (const w of text.match(/[\p{L}\p{N}]{4,20}/gu) || []) words.set(w, 1);
   }
@@ -55,7 +56,7 @@ async function eraseOne(file, h, ask, py, dir) {
   const after = path.join(dir, `${h.toString('hex').slice(0, 12)}.pdf`);
   fs.writeFileSync(after, out.bytes);
   const by = {};
-  for (const p of places) (by[p.page] ??= []).push(...(p.seen || [drawn]));
+  for (const p of places) (by[p.page] ??= []).push(...(p.seen || [drawn]).map((r) => { const u = frame(pages[p.page - 1]).unit; return { x: r.x / u, y: r.y / u, w: r.w / u, h: r.h / u }; })); // both of them draw a page without its unit
   const only = Object.fromEntries(Object.entries(by).slice(0, 3));
   // A page that is a picture now is drawn a little differently everywhere, which is not what is measured.
   const report = await py.ask({ id: path.basename(file), before: file, after, words: told, pages: only });
@@ -65,7 +66,9 @@ async function eraseOne(file, h, ask, py, dir) {
 (async () => {
   const { ask } = await dark(), py = readers(), dir = fs.mkdtempSync(path.join(opt.keep || require('node:os').tmpdir(), 'bob-bench-')), t0 = Date.now();
   const sum = { files: 0, refused: 0, left: 0, notOpen: 0, layout: 0, light: 0, pictures: 0, pages: 0, letters: 0, unchecked: 0, late: 0 }, why = {}, bad = [];
+  let pass = +opt.skip || 0; // files that were looked at already
   for (const file of files()) {
+    if (pass-- > 0) continue;
     if (sum.files >= MOST) break;
     const name = path.basename(file), h = hash(name);
     if (TRAP.test(name) || (opt.only && !name.includes(opt.only))) continue;
