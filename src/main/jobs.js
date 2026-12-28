@@ -1338,10 +1338,16 @@ class Jobs {
 
   /** What there is of an answer that broke off, without its last line, or nothing when that is too little. */
   half(job) {
-    const [spoken = '', ...rest] = (job.written || '').trim().split(/\n\s*\n/), whole = rest.join('\n\n').replace(/\n?[^\n]*$/, '').trim();
-    if (/^\s*SCREEN\b/.test(spoken) || whole.length < 200) return '';
+    const { spoken, whole } = this.ripe(job) || {};
+    if (!whole) return '';
     job.partial = true;
-    return `${spoken.replace(/[.\s]+$/, '')}. It broke off there, so the end is missing.\n\n${whole}`;
+    return `${spoken.replace(/[.\s]+$/, '')}. ${job.enough ? 'I stopped there, as you wanted' : 'It broke off there'}, so the end is missing.\n\n${whole}`;
+  }
+
+  /** @returns what is written of it by now, or null while it is too little to be of use */
+  ripe(job) {
+    const [spoken = '', ...rest] = (job.written || '').trim().split(/\n\s*\n/), whole = rest.join('\n\n').replace(/\n?[^\n]*$/, '').trim();
+    return /^\s*SCREEN\b/.test(spoken) || whole.length < 200 ? null : { spoken, whole };
   }
 
   /** The pages behind an answer, as the search tells them, and those that stand in it as links. */

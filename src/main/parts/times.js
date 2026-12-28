@@ -149,7 +149,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
   /** What can be done about it: a helper hears what one says to it, a single long answer can only be cut off. */
   function canHurry() {
     const list = going();
-    return { quick: list.some((j) => j.work && j.state === 'background') || list.includes(current()), stop: list.some((j) => j.state === 'background' && (j.work || (j.written || '').length > 300)) || list.includes(current()) };
+    return { quick: list.some((j) => j.work && j.state === 'background') || list.includes(current()), stop: list.some((j) => j.state === 'background' && (j.work || jobs.ripe(j))) || list.includes(current()) };
   }
   function hurry(how) {
     const list = going();
@@ -157,7 +157,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
     for (const j of list) {
       if (j === current()) hands = true, agent.send(how === 'quick' ? QUICKLY : ENOUGH_NOW);
       else if (j.state === 'background' && j.work) n += jobs.steer(j.id, how === 'quick' ? QUICKLY : ENOUGH_NOW) ? 1 : 0;
-      else if (how === 'stop' && j.state === 'background' && (j.written || '').length > 300) j.ctl?.abort(), n++;
+      else if (how === 'stop' && j.state === 'background' && jobs.ripe(j)) (j.enough = true), j.ctl?.abort(), n++;
     }
     if (asked) asked.choice = 0;
     if (!n && !hands) return { answer: how === 'quick' ? 'There is no quicker way for this one. I can go on, or drop it.' : 'There is nothing to show yet. I can go on, or drop it.' };

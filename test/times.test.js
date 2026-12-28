@@ -287,3 +287,17 @@ test('asked about something that he has offered, the offer still stands after it
   assert.match(await b.ask('How long would that take?'), /(?:minute|seconds).*Shall I\?$/);
   assert.equal(b.agent.offered?.request, 'Tidy my downloads');
 });
+
+test('“stop with what’s there” while he writes: what is written is handed over, and with too little there he says so', async (t) => {
+  const b = await timed(t, { kept: { writing: [20, 21, 22, 20] } }), { jobs } = b.talk;
+  jobs.think = (job, signal) => new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('stopped')), { once: true }));
+  const job = jobs.aside('Write about the history of tea', { kind: 'think' });
+  await until(() => job.state === 'background');
+  await b.ask('how long will that take');
+  assert.match(await b.ask('stop with what’s there'), /^There is nothing to show yet|^I/);
+  assert.ok(!job.ended);
+  job.written = `Here is the history of tea.\n\n${'Tea was first drunk in China, a long time ago. '.repeat(8)}\nAnd th`;
+  assert.match(await b.ask('stop with what you have'), /I finish with what I have/);
+  await until(() => job.ended);
+  await until(() => /I stopped there, as you wanted/.test(JSON.stringify([b.said(), job.full, job.line, job.answer])));
+});
