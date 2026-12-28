@@ -251,3 +251,25 @@ test('a tab is clicked where it is by then, and not where it was before its wind
   assert.equal(b.tab().title, LOFI.title);
   assert.deepEqual(b.log.filter((l) => l.startsWith('left ')), [`left ${LOFI.title}`], 'and nothing else is clicked first');
 });
+
+test('the tabs of Edge at the side are read as well, and those of a page never count', async (t) => {
+  const inPage = { type: 50019, name: 'Invoice details', x: 500, y: 300, w: 120, h: 30, selected: true };
+  const b = await browser(t, [{ ...MAIL, boxes: [inPage] }, INVOICE, NEWS], { exe: 'msedge', side: true });
+  assert.deepEqual((await b.uia.tabs(1, b.input.windowInfo(1), { identity: true })).map((x) => x.name), ['Inbox', 'Invoice 12 - Shop', 'News']);
+  assert.match(await b.says('close the invoice tab'), /Closed “Invoice 12/);
+  assert.deepEqual([titles(b), b.at], [['Inbox', 'News'], 0], 'and the page in front stays in front');
+  // A site alone has "tabs", but no strip that could be read: nothing is closed by its name.
+  const c = await browser(t, [{ ...MAIL, boxes: [inPage] }]);
+  c.things = c.things.filter((e) => e.type !== 50019 || e.in);
+  assert.deepEqual(await c.uia.tabs(1, c.input.windowInfo(1), { identity: true }), []);
+});
+
+test('a tab behind that says more than its title, as when it plays, is still closed by its own button', async (t) => {
+  const b = await browser(t, [NEWS, { ...LOFI, say: ' - Audio playing' }, MAIL]);
+  await b.says('close the lofi tab');
+  b.agent.answer(true); // it plays, so he asks
+  for (let i = 0; i < 100 && b.strip.length > 2; i++) await sleep(5);
+  await b.idle();
+  assert.deepEqual([titles(b), b.tab().title], [['News', 'Inbox'], 'News']);
+  assert.ok(!b.log.includes('key ctrl+w'));
+});

@@ -38,9 +38,9 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
     let x = 10;
     const strip = b.strip.flatMap((o, i) => {
       const w = o.pinned ? 36 : width, name = `${o.title}${o.say || ''}`;
-      const mine = { type: TAB, name, x: x + w / 2, y: 20, w, h: 30, runtime: o.runtime, selected: i === b.at, tab: o };
+      const mine = { type: TAB, name, ...(b.side ? { x: 100, y: 150 + i * 36, w: 190 } : { x: x + w / 2, y: 20, w }), h: 30, runtime: o.runtime, selected: i === b.at, tab: o };
       x += w;
-      return [mine, ...(o.pinned || b.noButtons ? [] : [{ type: BUTTON, name: 'Close', in: mine, x: mine.x + w / 2 - 12, y: 20, w: 16, h: 16, invokes: true, onClick: () => b.close(b.wrongTab ?? b.strip.indexOf(o)) }])];
+      return [mine, ...(o.pinned || b.noButtons ? [] : [{ type: BUTTON, name: 'Close', in: mine, x: mine.x + mine.w / 2 - 12, y: mine.y, w: 16, h: 16, invokes: true, onClick: () => b.close(b.wrongTab ?? b.strip.indexOf(o)) }])];
     });
     const o = tab();
     if (o) o.page.name = o.title;
@@ -146,6 +146,7 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
     r.log.push(`${n} ${key}`);
     if (key === 'backspace' && has?.value) has.value = has.value.slice(0, -n);
   };
+  b.side = options.side; // Edge can have its tabs at the side
   b.draw();
   b.desk = new Tabs({ agent: r.agent, input, uia }); // what the desk does with tabs, as in parts/desk.js
   b.desk.review = () => b.review;
