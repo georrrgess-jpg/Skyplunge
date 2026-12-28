@@ -159,6 +159,37 @@ test('when the cursor is taken away half way the typing stops, his letters come 
   assert.equal(s.bar.value, s.tab().url, 'the address of the page is back');
 });
 
+test('in a busy browser as well: whatever moment the cursor goes to the address bar in, all of the text is in the page and the address is back', async (t) => {
+  const text = ' and a second line that is a good deal longer than the first one was', URL = 'https://garden.example.com/';
+  let n = 0;
+  const rnd = () => ((n = (n * 1103515245 + 12345) & 0x7fffffff), n / 0x7fffffff);
+  for (let round = 0; round < 15; round++) {
+    n = 7919 * (round + 1);
+    // A quick one, one that takes its time for each letter, and one that hardly answers at all once the list opens.
+    const lag = [() => 0, () => rnd() * 30, () => (rnd() < 0.2 ? 140 : 2)][round % 3], answer = [() => 1, () => rnd() * 20, () => (rnd() < 0.2 ? 400 : 5)][round % 3];
+    const b = await browser(t, [{ title: 'Garden', url: URL, boxes: [{ name: 'Search products', x: 300, y: 190, w: 320 }, { name: 'Notes', x: 300, y: 260, w: 320, value: 'a line' }] }]);
+    b.focusOn(b.box('Notes'));
+    b.agent.touchdown(b.box('Notes'));
+    b.agent.pressed = { how: 'click', at: Date.now(), hit: b.box('Notes') };
+    b.real({ lag, answer });
+    const jump = () => { b.at0 = b.box('Notes').value.length; b.focusOn(b.bar); };
+    if (round % 2) b.steals = { after: 1 + Math.floor(rnd() * 60), run: jump };
+    else setTimeout(jump, 3 + rnd() * 120);
+    const notes = [];
+    const most = [];
+    const spy = setInterval(() => b.bar.typed && most.push(b.bar.value.length), 1);
+    await typeInto(b.agent, text, { signal: new AbortController().signal, notes }).catch((e) => assert.fail(`${e.message}; round ${round}, after ${b.at0}: ${b.log.join(' | ')}; ${b.box('Notes').value}; ${b.bar.value}`));
+    await b.quiet();
+    clearInterval(spy);
+    const how = `round ${round}, the cursor went after ${b.at0}: ${b.log.join(' | ')}; the bar has ${b.bar.value}; ${notes.join(' ')}`;
+    assert.equal(b.box('Notes').value, `a line${text}`, how);
+    assert.equal(b.bar.value, URL, how);
+    assert.equal(b.lost, undefined, how);
+    assert.equal(b.stray, undefined, `Escape is not for the page; ${how}`);
+    assert.ok(Math.max(0, ...most) <= 8, `${Math.max(0, ...most)} letters were seen in the wrong bar; ${how}`);
+  }
+});
+
 test('a short text that landed in the address bar altogether is not sent off from there', async (t) => {
   const b = await browser(t, [{ title: 'Notes', boxes: [{ name: 'Message', x: 300, y: 300, w: 400 }] }]);
   // The cursor goes just after he has looked and before the first letter.
