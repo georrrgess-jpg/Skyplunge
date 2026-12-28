@@ -1,7 +1,9 @@
 'use strict';
 // Marks in a PDF: where every letter stands, and a copy with real highlights that any PDF program shows and can take out
 // again. The original is only read.
-const { load } = require('../library/pdf');
+const { open } = require('../library/pdf');
+const { linesOf, width } = require('../library/pdf-lines');
+const { open: change, save } = require('../pdf/open');
 
 const PAGES = 300;
 const MARGIN = 9; // points; how big the small sign beside a mark is
@@ -10,28 +12,6 @@ const INK = [[0.54, 0.35, 0], [0.18, 0.38, 0.72]];
 const SAID = ['Main point', 'Number or date', 'Answer to your question', 'Speaks against it'];
 
 const middle = (list) => (list.length ? [...list].sort((a, b) => a - b)[list.length >> 1] : 10);
-/** How wide a letter is beside others, roughly. Lines are exact at both ends; this only counts where a sentence ends inside one. */
-const width = (c) => (/[il.,:;'|!jI ’]/.test(c) ? 0.5 : /[ftr()\-]/.test(c) ? 0.65 : /[mwMW—]/.test(c) ? 1.5 : /[A-Z]/.test(c) ? 1.25 : 1);
-
-/** One page as lines of letters, and each letter with its place: { text, at: [[item, index]], y, x, end, size }. */
-function linesOf(items) {
-  const lines = [];
-  let now = null;
-  for (const it of items) {
-    if (typeof it.str !== 'string' || (it.str.trim() && Math.abs(it.transform[1]) > Math.abs(it.transform[0]) * 0.1)) continue; // written upwards, as in a margin
-    const [, , , , x, y] = it.transform, size = it.height || Math.abs(it.transform[3]);
-    if (now && it.str && Math.abs(now.y - y) > Math.max(2, now.size * 0.5) && !(size < now.size * 0.8 && Math.abs(now.y - y) < now.size)) now = null; // small and a little higher: a footnote's number
-    if (!now && !it.str.trim()) continue;
-    if (now && it.str.trim() && (x < now.end - now.size * 2 || x - now.end > size * 1.8)) now = null; // the next column
-    if (!now) lines.push((now = { text: '', at: [], y, x, end: x, size: 0 }));
-    if (it.str && now.text && x - now.end > size * 0.15 && !/\s$/.test(now.text) && !/^\s/.test(it.str)) now.text += ' ', now.at.push(null);
-    for (let i = 0; i < it.str.length; i++) now.text += /\s/.test(it.str[i]) ? ' ' : it.str[i], now.at.push([it, i]);
-    now.end = Math.max(now.end, x + it.width);
-    if (it.str.trim()) now.size = Math.max(now.size, size);
-    if (it.hasEOL) now = null;
-  }
-  return lines.filter((l) => l.text.trim());
-}
 
 /** Puts lines together to paragraphs. A paragraph may go on over the end of a column or of a page. */
 function blocksOf(pages) {
@@ -64,8 +44,7 @@ function blocksOf(pages) {
 
 /** @returns { title, blocks: [{ kind, text, at }], partly, scan } at: for each letter the page, its line, its piece and its place in that */
 async function read(bytes) {
-  const { getDocument, VerbosityLevel } = await load();
-  const task = getDocument({ data: new Uint8Array(bytes), verbosity: VerbosityLevel.ERRORS, disableFontFace: true, useSystemFonts: false, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, useWasm: false, stopAtErrors: false });
+  const task = await open(bytes);
   try {
     const doc = await task.promise, pages = [];
     const { info } = await doc.getMetadata().catch(() => ({}));
@@ -112,11 +91,10 @@ function sign(kind, x, y, ink) {
 
 /** @param marks [{ b, s, e, kind }]  @returns { bytes, signed, count } */
 async function copy(bytes, blocks, marks) {
-  const { PDFDocument, PDFName, PDFString, PDFHexString } = require('pdf-lib/dist/pdf-lib.min.js');
-  let doc;
-  try { doc = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: false }); } catch (e) {
-    throw Error(/encrypted/i.test(e.message) ? 'That PDF is protected, so I can’t put marks into a copy of it.' : 'That PDF is damaged, so I can’t write a copy of it.');
-  }
+  const { PDFName, PDFString, PDFHexString } = require('pdf-lib/dist/pdf-lib.min.js');
+  const doc = await change(bytes, 'That PDF', { need: 'fill' }).catch((e) => {
+    throw Error(e.code === 'owner' ? 'The owner of that PDF doesn’t allow notes in it, so I can’t put marks into a copy.' : ['locked', 'closed'].includes(e.code) ? 'That PDF is protected, so I can’t put marks into a copy of it.' : 'That PDF is damaged, so I can’t write a copy of it.');
+  });
   const { context } = doc, pages = doc.getPages();
   let count = 0;
   for (const m of marks) {
@@ -141,7 +119,7 @@ async function copy(bytes, blocks, marks) {
     }
     if (!first) count++;
   }
-  return { bytes: await doc.save({ useObjectStreams: true }), signed: Buffer.from(bytes).includes('/ByteRange'), count };
+  return { bytes: await save(doc), signed: Buffer.from(bytes).includes('/ByteRange'), count };
 }
 
-module.exports = { read, copy, boxes, blocksOf, linesOf, SAID };
+module.exports = { read, copy, boxes, blocksOf, SAID };

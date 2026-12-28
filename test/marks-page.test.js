@@ -138,7 +138,7 @@ test('Only a tab that was just read gives its text and takes marks, and Never st
   w.api.scripting.insertCSS = async ({ css }) => { w.css = css; };
   w.api.scripting.executeScript = async (job) => (job.args[0].op === 'text' ? [{ frameId: 0, result: { ok: true, title: 'T', blocks: [['p', 'Words.']] } }] : job.args[0].op === 'mark' ? [{ frameId: 0, result: { ok: true, of: 1 } }] : run(job));
   const { browserSession } = require('../browser-extension/session');
-  const s = browserSession(w.api, () => {}, () => {}, () => {}, { func: () => {}, css: '::highlight(x){}' });
+  const s = browserSession(w.api, () => {}, () => {}, () => {}, null, { func: () => {}, css: '::highlight(x){}' });
   t.after(() => s.close());
   w.granted.add(EVERY), await s.ready;
   const panel = { id: 'fixture', url: 'chrome-extension://fixture/access.html' };

@@ -7,14 +7,14 @@ const QUICK = '(?:faster|quicker|easier|shorter|better|speedier|less (?:clicky|f
 const LEAD = '^(?:(?:hey |ok |okay |so )*(?:bob)?[, ]*)?(?:do you know (?:if |whether )?|tell me (?:if |whether )?|is it true that )?', KEYS = '(?:keyboard shortcut|key ?board short ?cut|short ?cut(?: keys?)?|hot ?key|key combo|key combination|keys)';
 const NAMED = Object.entries(PROGRAMS).map(([key, p]) => [key, new RegExp(`\\b(?:in|on|for|with|within) (?:microsoft |google |adobe |visual studio )?(?:the )?(?:${p.name}|${{ vscode: 'code|vs ?code|visual studio code', explorer: 'explorer|windows explorer|my files', powerpoint: 'power point|ppt', chrome: 'the browser|google chrome' }[key] || p.name})(?: app| program)?\\b`, 'i')]);
 const LAST = [
-  new RegExp(`${LEAD}(?:is there|isn[’']t there|there must be|are there|have you got|you got|got)(?: an?| any| some)? ${QUICK} (?:ways?|route|method|trick)(?: (?:to|of|for|than) (?:do(?:ing)? )?${THIS})?$`, 'i'),
+  new RegExp(`${LEAD}(?:is there|isn[’']t there|there must be|are there|have you got|you got|got)(?: an?| any| some)? ${QUICK} (?:ways?|method|trick|route(?= (?:to|for)))(?: (?:to|of|for|than) (?:do(?:ing)? )?${THIS})?$`, 'i'),
   new RegExp(`${LEAD}(?:is there|what(?:[’']s| is)|which is|are there)(?: an?| any| the| some)? ${KEYS}(?: (?:for|to do) ${THIS})?$`, 'i'),
   new RegExp(`${LEAD}(?:how (?:can|could|do|would) i|can i|could i|is there a way to) do ${THIS} (?:any |a bit |even |more )?(?:${QUICK}|quickly|fast)(?: next time)?$`, 'i'),
   new RegExp(`^(?:what(?:[’']s| is) the|the|any) ${QUICK} way(?: (?:to|of) do(?:ing)? ${THIS})?$`, 'i'),
 ];
 const ABOUT = [
   new RegExp(`${LEAD}(?:what(?:[’']s| is| are)|which is|is there|are there|do i have|give me|tell me|show me)(?: an?| any| the)? ${KEYS} (?:for|to|of) (.{2,60})$`, 'i'),
-  new RegExp(`${LEAD}(?:is there|what(?:[’']s| is))(?: an?| any| the)? ${QUICK} way (?:to|of) (.{2,60})$`, 'i'),
+  new RegExp(`${LEAD}(?:is there|what(?:[’']s| is))(?: an?| any| the)? ${QUICK} way (?:to|of) (?!(?:the|my|our|a|an|get (?:to|there|home)|go to|drive|travel|reach|cross|walk)\\b)(.{2,60})$`, 'i'),
   new RegExp(`${LEAD}(?:how (?:can|do|could) i) (.{2,60}?) (?:${QUICK}|with(?: the)? (?:keyboard|keys)|without (?:the|a|my) mouse)$`, 'i'),
 ];
 const NEVER = /^(?:please )?(?:(?:don[’']t|do not|never) show (?:me )?(?:that|this|it)(?: (?:one|card|tip|hint|shortcut))?(?: ever)? again|(?:i don[’']t (?:want|need) (?:that|this) (?:shortcut|tip|card|hint)(?: again)?)|no more (?:of )?(?:that|this) (?:shortcut|tip|card|hint))$/i;

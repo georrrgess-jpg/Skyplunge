@@ -148,7 +148,7 @@ list = onPaper(seen);
     sweep(doc);
     const bytes = await save(doc);
     // Read again: the new words have to be there, and as many of the old ones less.
-    const again = await open(bytes, o.name, { password: o.password, need: 'copy' }), { occurrences } = require('./change'), walker = new Walker(again), tops = again.getPages().map((p) => walker.page(p));
+    const again = await open(bytes, o.name, { password: o.password, need: 'own' }), { occurrences } = require('./change'), walker = new Walker(again), tops = again.getPages().map((p) => walker.page(p));
     if (occurrences(tops, o.to).length < got.places.length) throw said('I could not read the new words in the copy again, so I have left it as it was', 'unread');
     return { ...got, bytes };
   },

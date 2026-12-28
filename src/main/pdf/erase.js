@@ -30,7 +30,7 @@ async function picture(doc, page, ask, key, nr, places) {
 
 /** Reads the new file and looks at each place again. @returns { pages: Map(number => why), left: [where] } */
 async function check(bytes, { password, places, told, pictures, ask }) {
-  const doc = await open(bytes, 'the copy', { password, need: 'copy' }), walker = new Walker(doc), pages = doc.getPages(), bad = new Map();
+  const doc = await open(bytes, 'the copy', { password, need: 'own' }), walker = new Walker(doc), pages = doc.getPages(), bad = new Map();
   for (const [nr, rects] of places) {
     const node = walker.page(pages[nr - 1]);
     if (!pictures.has(nr)) for (const g of every(node, 'glyphs')) if (rects.some((r) => covered(g.quad, r))) { bad.set(nr, 'letters were left there'); break; }

@@ -60,7 +60,7 @@ test('The copy of a PDF has real highlights, with what each is in words', async 
   const bytes = await paper(), { blocks } = await pdf.read(bytes);
   const got = await pdf.copy(bytes, blocks, [place(blocks, 'The water rose by 12 percent', 1), place(blocks, 'The gauge failed twice', 3)]);
   assert.equal(got.count, 2);
-  const { load } = require('../src/main/library/pdf'), task = (await load()).getDocument({ data: new Uint8Array(got.bytes), disableFontFace: true, verbosity: 0 }), page = await (await task.promise).getPage(1), notes = await page.getAnnotations();
+  const task = await require('../src/main/library/pdf').open(got.bytes), page = await (await task.promise).getPage(1), notes = await page.getAnnotations();
   await task.destroy();
   assert.deepEqual(notes.map((n) => [n.subtype, n.contentsObj.str, n.titleObj.str]), [['Highlight', 'Number or date', 'Bob'], ['Highlight', 'Speaks against it', 'Bob']]);
   assert.deepEqual((await pdf.read(Buffer.from(got.bytes))).blocks.map((b) => b.text), blocks.map((b) => b.text));

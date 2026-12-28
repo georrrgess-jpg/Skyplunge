@@ -23,9 +23,9 @@ async function pick(doc, order) {
   if (doc.lock || doc.catalog.has(pdfLib().PDFName.of('AcroForm'))) {
     const copy = await base.open(await save(doc), 'the copy', { password: doc.lock?.password, need: 'pages' });
     require('../pdf/sheets').arrange(copy, order.map((page) => ({ page })));
-    if (doc.lock?.password) {
+    if (doc.lock) {
       // save() has locked the parts of the old one, which will be needed for the next group of pages.
-      const again = await base.open(await save(copy), 'the copy', { password: doc.lock.password });
+      const again = await base.open(await save(copy), 'the copy', { password: doc.lock.password, need: 'own' });
       return save(again);
     }
     return save(copy);

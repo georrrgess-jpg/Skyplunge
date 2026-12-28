@@ -25,7 +25,7 @@ function browser() {
     tabs: { onActivated: event(), onRemoved: event(), onUpdated: event() }, permissions: { onAdded: event(), onRemoved: event() }, storage: {},
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../browser-extension/background.js'), 'utf8'), {
-    chrome, navigator: { userAgent: 'Chrome/140' }, setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: (n) => { if (timers[n - 1]) timers[n - 1].fn = () => {}; }, inPage() {}, TextEncoder,
+    chrome, navigator: { userAgent: 'Chrome/140' }, setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: (n) => { if (timers[n - 1]) timers[n - 1].fn = () => {}; }, inPage() {}, inVideo() {}, marksOnPage() {}, MARK_STYLES: '', TextEncoder,
     browserSession: () => ({ status: () => ({}), close: async () => {}, reconcile: async () => {}, request: async () => ({ ok: true, result: [] }) }),
   });
   return { ports, menus, badge, timers, install: () => installed.tell(), click: (info) => clicked.tell(info) };

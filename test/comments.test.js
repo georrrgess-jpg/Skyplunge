@@ -142,6 +142,16 @@ test('a PDF: comments with their words, replies, and what is settled', async () 
   assert.throws(() => s.save({ author: 'Bob' }), /can’t write/);
   await assert.rejects(notes.read(Buffer.from('words')), /not a PDF/);
 });
+test('a PDF in two columns: a comment keeps to its own column', async () => {
+  const { PDFDocument, StandardFonts } = require('pdf-lib/dist/pdf-lib.min.js'), made = await PDFDocument.create(), font = await made.embedFont(StandardFonts.Helvetica), page = made.addPage([612, 792]);
+  const left = ['The library opens at nine every day', 'and closes at six.'], right = ['The museum is free on Sundays', 'for everybody.'];
+  for (const [x, lines] of [[50, left], [330, right]]) lines.forEach((l, i) => page.drawText(l, { x, y: 700 - i * 14, size: 10, font }));
+  const w = font.widthOfTextAtSize('closes', 10), x = 50 + font.widthOfTextAtSize('and ', 10), { context } = made;
+  page.node.addAnnot(context.register(context.obj({ Type: 'Annot', Subtype: 'Highlight', Rect: [x, 684, x + w, 696], QuadPoints: [x, 696, x + w, 696, x, 684, x + w, 684], Contents: require('pdf-lib/dist/pdf-lib.min.js').PDFString.of('Really?') })));
+  const doc = await notes.read(Buffer.from(await made.save()));
+  assert.equal(doc.threads[0].words, 'closes');
+  assert.equal(doc.rows[doc.threads[0].spans[0].p].text, 'The library opens at nine every day and closes at six.');
+});
 test('Google Docs: only the address of a document, and the file that comes in', async () => {
   const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abc';
   assert.equal(address(`https://docs.google.com/document/d/${id}/edit?tab=t.0#heading=h.1`), `https://docs.google.com/document/d/${id}/export?format=docx`);

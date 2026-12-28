@@ -76,17 +76,17 @@ exports.SAID = {
     'find the email from Dana about the budget',
     'okay so what\'s on my calendar tomorrow',
   ],
-  marks: ['mark the sentences that matter', 'mark what matters here', 'highlight the important sentences', 'um can you highlight the key points in this article', 'mark the sentences that matter, I want to know if I can cancel early',
+  marks: ['mark the important sentences in this PDF', 'highlight the key points on this page', 'mark the sentences that matter', 'mark what matters here', 'highlight the important sentences', 'um can you highlight the key points in this article', 'mark the sentences that matter, I want to know if I can cancel early',
     'underline what is important', 'highlight the risks in this contract', 'mark the numbers and dates in this document', 'mark everything about the deposit', 'read me the marks', 'copy the marks with the link', 'clear the marks',
     'save the marks in a copy', 'next mark', 'fewer marks', 'show only the marks about risks'],
   'self|desktop tools': ['open mark what matters'],
-  webtable: ['turn this website into a table', 'can you turn this page into a spreadsheet please', 'make a table from this website', 'scrape this page', 'get all the jobs on this page into a table', 'collect all the prices on this site',
+  webtable: ['make a table out of this page', 'scrape this list into a spreadsheet', 'turn this website into a table', 'can you turn this page into a spreadsheet please', 'make a table from this website', 'scrape this page', 'get all the jobs on this page into a table', 'collect all the prices on this site',
     'turn example.com/shops into a table with name and price', 'um put this list into a table', 'do the website table “Lamps” again and show me what\'s new', 'open the website tables', 'open table from a website', 'show me my website tables page', 'stop the table', 'what\'s new in my website table'],
   changes: ['what did they change', 'compare two versions', 'compare these two documents', 'accept all but the third', 'write to them about it'],
   manuscript: ['open long documents', 'review a long text', 'where do we say something else about this', 'shorten this document to 1200 words'],
-  comments: ['work through the comments in this document', 'go through the comments in my Word file', 'what do the comments in this document say', 'answer the comments in my draft', 'help me work through the feedback in this document', 'open work through comments'],
-  doctor: ['check this spreadsheet', 'are there any mistakes in this sheet', 'explain this sheet', 'why is this number so high', 'why is B12 so low', 'where does this number come from', 'fix the mistakes in this spreadsheet', 'what does this workbook do', 'open the spreadsheet doctor'],
-  pdf: ['sign this contract', 'can you sign this pdf for me', 'put my signature on the lease', 'draw my signature', 'black out my address in this pdf', 'redact all account numbers', 'take out my address and all account numbers',
+  comments: ['go through the comments in this PDF', 'what are the open comments in this document', 'work through the comments in this document', 'go through the comments in my Word file', 'what do the comments in this document say', 'answer the comments in my draft', 'help me work through the feedback in this document', 'open work through comments'],
+  doctor: ['[excel] why is the total so high', 'check this Excel sheet for mistakes', 'check this spreadsheet', 'are there any mistakes in this sheet', 'explain this sheet', 'why is this number so high', 'why is B12 so low', 'where does this number come from', 'fix the mistakes in this spreadsheet', 'what does this workbook do', 'open the spreadsheet doctor'],
+  pdf: ['black out the names in this document', 'change the date in this pdf to the 4th of May', 'sign this contract', 'can you sign this pdf for me', 'put my signature on the lease', 'draw my signature', 'black out my address in this pdf', 'redact all account numbers', 'take out my address and all account numbers',
     'cross out my name in this scan', 'change Monday to Friday in this pdf', 'reorder the pages of this pdf', 'how small can this pdf get', 'put a stamp on this pdf', 'edit this pdf', 'work on a pdf'],
   ring: ['what have I used in the ring', 'how often do I use the ring at my mouse', 'change the places in my ring', 'what is in the ring', 'open the settings of the ring', 'delete the counts of the ring'],
   programs: ['learn this program', 'open program guides'],
@@ -225,6 +225,7 @@ exports.SAID = {
   'desktop tools': ['show me my calendar', 'open evidence tables', 'pull up the newspaper', 'show my dinner plan', 'show my grocery list', 'open the camera page', 'open scam guard', 'guide me through finish it'],
   evidence: ['make an evidence table', 'table from files', 'compare my invoices', 'compare these documents side by side', 'compare my contracts in a table', 'how far along is my evidence table', 'resume my evidence table'],
   agent: [
+    'mark the third one as important', 'sign this email with my name', 'is there a mistake in this email', 'check this document for mistakes', 'what is on this page', 'read me the comments', 'explain this contract', 'turn this table into a chart', 'do the small ones', 'go to page five',
     'sign me up for the newsletter', 'sign in to my bank', 'remove my phone number from the email', 'sign the guest book on their website', 'take the address out of this email',
     'ring me at 5', 'turn off the ringer', 'show me rings for a wedding',
     'write a thank you mail to Ana', 'write the offer mail for Miller', 'insert the logo below the title',
@@ -381,6 +382,7 @@ exports.SAID = {
     'make a tutorial on how to export a PDF',
   ],
   video: [
+    'turn this video into a list of steps', 'write down the steps from this video',
     'do what this video does', 'Do what the video shows, please', 'follow this tutorial', 'can you follow along with the video', 'do what https://youtu.be/abc123 shows', 'learn from this video', 'watch this video and do the same',
     'do the steps from this video', 'can you do what he does in this video?', 'do the same thing as in the video', 'um apply this tutorial to my photo harbor.jpg',
     'what does he say about the lens in this video?', 'when does she talk about pricing in the video', 'what temperature does he use in this video', 'where in the video does he mention Python', 'does the video explain how to export?',
@@ -476,6 +478,7 @@ exports.SAID = {
   ],
   // Bob himself: how he is set, how he looks, and where in his window something is
   self: [
+    'turn on the proofreader', 'switch on quicker ways', 'turn off the ring at my mouse',
     'what are your settings?', 'what\'s your voice speed?', 'are you set to ask before sending?', 'make yourself bigger', 'use a green colour', 'move your bar to the other monitor',
     'make your text larger', 'stop saying what you do', 'open your menu', 'which pages do you have?', 'can you be a bit bigger please', 'I want you in purple', 'are you always listening?', 'talk to me with the Windows voice', 'change your font', 'make yourself look calmer', 'reset your look', 'dark mode, bigger text and a slower voice',
     'I want you to look more playful', 'where do I change your voice?', 'change your voice', 'set your spending limit to 50 cents', 'raise your spending limit to 5 dollars', 'never ask me before sending',
@@ -529,6 +532,7 @@ exports.SAID = {
     'my name is spelled K A T H', 'when I say G doc I mean Google Docs',
   ],
   question: [
+    'what is the quickest way to the airport', 'is there a faster way to get to the airport',
     'tell me a joke', 'why is the sky blue?', 'who wrote Hamlet', 'what is the capital of Portugal', 'um how tall is the Eiffel tower', 'how far is the moon',
     'who was the first man on the moon', 'what does ubiquitous mean', 'how many calories are in an egg', 'why is the sea salty', 'why do we have rules', 'who invented Bluetooth',
     'what is a rewind', 'how much sleep do I need', 'how long do eggs take to boil', 'whats the tallest building in the world', 'what is a widget', 'what is a PDF',
@@ -564,7 +568,7 @@ exports.SAID = {
     'make a template out of this document', 'what templates do I have', 'create a new template',
   ],
   proof: [
-    'check my spelling while I type', 'stop checking my spelling', 'add Zorbix to my dictionary', 'never mark the word Zorbix again',
+    'check my spelling while I type', 'stop checking my spelling', 'add Zorbix to the dictionary', 'add Zorbix to my dictionary', 'never mark the word Zorbix again',
   ],
   'templates|desktop tools': ['show my templates', 'open my templates'],
   'proof|desktop tools': ['open the proofreader', 'show me the proofreader'],

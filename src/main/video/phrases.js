@@ -27,6 +27,7 @@ const FOLLOW = [
   re(`^(?:follow|work through|go through|complete|apply|execute|run)(?: along)?(?: (?:with|to))?(?: the (?:steps|instructions)(?: (?:in|from|of))?)? (?:${THIS}|LINK)(?: (?:step by step|for me|to the end))*(?: (?:to|with|on|using) (?<file>.+))?$`),
   re(`^(?:learn|study|teach yourself|figure out|pick up)(?: (?:it|this|that|how|how to do (?:it|this|that)|how (?:it|this|that) (?:works|is done)|what to do))?(?: (?:from|with|by watching|by))? (?:${THIS}|LINK)(?: (?:and|then) (?:do|repeat|try|follow) (?:it|that|the steps|the same))?$`),
   re(`^(?:watch|look at) (?:${THIS}|LINK),? (?:and|then)(?: then)? (?:do|repeat|copy|follow|try) (?:it|that|this|the same(?: thing)?|what (?:it|${WHO}) (?:does|shows?)|the steps?|along)(?: (?:to|with|on|in|for) (?<file>.+))?$`),
+  re(`^(?:turn|make|break|write)(?: down)? (?:${THIS}|LINK)(?: down)? (?:in)?to (?:a |an )?(?:list of |numbered |written |clear )*(?:steps|instructions|step[- ]by[- ]step(?: (?:guide|list|instructions))?|to-?do list)$|^(?:make|write|give me|list)(?: down| out| up)? (?:a list of |the |all the )?steps (?:out of|from|in|of) (?:${THIS}|LINK)$`),
   /^(?:do|make) (?:this|it|that)(?: (?:to|with|on) (?<file>(?:my|the) .+?))? (?:like|the way|as|just like) (?:in |it'?s done in |they do in |he does in |she does in |shown in )(?:this|that|the) (?:video|clip|tutorial|LINK)$/i,
 ];
 const FOLLOW_OPEN = re(`^(?:do|copy|repeat) (?:exactly )?what ${WHO}(?:'s| is)? (?:does|do|doing|shows?|did|showing)(?: (?:there|here|with (?:the|this|that) .+))?$`);

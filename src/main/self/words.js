@@ -150,7 +150,7 @@ const SETTINGS = {
     now: onOff('When you pause while you write, I suggest a few words, and Tab takes them. OpenAI gets that paragraph, unless you say no on the Writing page.', 'I suggest nothing any more while you write.'),
   },
   proof: {
-    is: 'proofreader', say: '(?:(?:spell(?:ing)? ?check(?:er|ing)?|proof ?read(?:er|ing))(?: (?:while|when|as) i (?:write|type))?)',
+    is: 'proofreader', own: 'proof ?read(?:er|ing)(?: (?:while|when|as) i (?:write|type))?', say: '(?:(?:spell(?:ing)? ?check(?:er|ing)?|proof ?read(?:er|ing))(?: (?:while|when|as) i (?:write|type))?)',
     now: onOff('When you pause, I underline what looks wrong. I check it on this PC, and nothing leaves it.', 'I don’t check your writing any more.'),
   },
   proofCloud: {

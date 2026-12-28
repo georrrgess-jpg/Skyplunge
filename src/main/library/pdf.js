@@ -24,6 +24,12 @@ function load() {
   })());
 }
 
+/** Opens a PDF for its words and nothing else: no fonts, no pictures, no scripts. Whoever opens it destroys the task. */
+async function open(bytes, password = '') {
+  const { getDocument, VerbosityLevel } = await load();
+  return getDocument({ data: new Uint8Array(bytes), ...(password && { password }), verbosity: VerbosityLevel.ERRORS, disableFontFace: true, useSystemFonts: false, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, useWasm: false, stopAtErrors: false });
+}
+
 const middle = (list) => list.sort((a, b) => a - b)[list.length >> 1] || 10;
 
 /** Puts lines together again: a gap ends a paragraph, large short ones are headings. */
@@ -64,8 +70,7 @@ async function pdf(buf, out, { pause, see } = {}) {
     out.privateForm = true;
     return;
   }
-  const { getDocument, VerbosityLevel } = await load();
-  const task = getDocument({ data: new Uint8Array(buf), verbosity: VerbosityLevel.ERRORS, disableFontFace: true, useSystemFonts: false, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, useWasm: false, stopAtErrors: false });
+  const task = await open(buf);
   try {
     const doc = await task.promise;
     const { info } = await doc.getMetadata().catch(() => ({}));
@@ -87,4 +92,4 @@ async function pdf(buf, out, { pause, see } = {}) {
   }
 }
 
-module.exports = { pdf, load };
+module.exports = { pdf, open };

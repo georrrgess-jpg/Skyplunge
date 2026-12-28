@@ -230,3 +230,15 @@ test('a file with a password stays closed without it, and the copy keeps it', as
   const { bytes: free } = await run('bare', got.bytes, { password: 'garden gate 7' });
   assert.match((await text(free))[0], /due on Friday/);
 });
+
+test('what the owner of a file has forbidden is forbidden in the copy as well', async () => {
+  const { save } = require('../src/main/pdf/open'), doc = await open(await made.contract(), 'x');
+  doc.lock = { password: '', as: 'user', p: -4 & ~8 }; // pages may be put in order, words may not be changed
+  const bytes = await save(doc);
+  await assert.rejects(open(bytes, 'x'), (e) => e.code === 'owner');
+  const again = await save(await open(bytes, 'x', { need: 'pages' }));
+  await assert.rejects(open(again, 'x'), (e) => e.code === 'owner');
+  assert.match((await text(again))[0], /due on Monday/, 'everybody may still read it');
+  const { pick } = require('../src/main/toolkit/pdf');
+  await assert.rejects(open(await pick(await open(bytes, 'x', { need: 'pages' }), [1]), 'x'), (e) => e.code === 'owner');
+});

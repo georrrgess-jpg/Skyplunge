@@ -1,7 +1,8 @@
 'use strict';
 // The comments in a PDF with the words they stand on. A PDF is only read: the list, the text beside it and the answers
 // are for the eye, and nothing is written into the file.
-const { load } = require('../library/pdf');
+const { open } = require('../library/pdf');
+const { linesOf, width } = require('../library/pdf-lines');
 const { sentences } = require('../text/demands');
 const { fail } = require('./docx');
 
@@ -9,21 +10,12 @@ const PAGES = 400, KINDS = new Set(['Text', 'Highlight', 'Underline', 'StrikeOut
 const when = (s) => { const m = /^D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?/.exec(s || ''); return m ? `${m[1]}-${m[2] || '01'}-${m[3] || '01'}T${m[4] || '00'}:${m[5] || '00'}:00` : ''; };
 
 /** The lines of a page as paragraphs, and where each piece of text stands in them. */
-function paragraphs(items, page, rows) {
-  const lines = [];
-  let now = null;
-  for (const it of items) {
-    if (typeof it.str !== 'string') continue;
-    const [, , , d, x, y] = it.transform, size = it.height || Math.abs(d) || 10;
-    if (now && it.str && Math.abs(now.y - y) > Math.max(2, size * 0.5)) now = null;
-    if (!now && !it.str.trim()) continue;
-    if (!now) lines.push(now = { y, size, x, end: x, parts: [], text: '' });
-    if (it.str && now.text && x - now.end > size * 0.15 && !/\s$/.test(now.text) && !/^\s/.test(it.str)) now.text += ' ';
-    if (it.str.trim()) { now.parts.push({ from: now.text.length, text: it.str, x, y, w: it.width, h: size }); now.size = Math.max(now.size, size); }
-    now.text += it.str;
-    now.end = x + it.width;
-    if (it.hasEOL) now = null;
-  }
+function paragraphs({ items, styles = {} }, page, rows) {
+  const lines = linesOf(items).map((l) => {
+    const parts = [];
+    l.at.forEach((at, i) => { const it = at?.[0]; if (it?.str.trim() && it !== parts.at(-1)?.it) parts.push({ it, from: i - at[1], text: it.str, x: it.transform[4], y: it.transform[5], w: it.width, h: it.height || l.size, even: styles[it.fontName]?.fontFamily === 'monospace' }); });
+    return { ...l, parts };
+  });
   const gaps = lines.slice(1).map((l, i) => lines[i].y - l.y).filter((g) => g > 0).sort((a, b) => a - b), gap = gaps[Math.floor((gaps.length - 1) * 0.4)] || 14, spots = [];
   let row = null;
   lines.forEach((l, i) => {
@@ -43,7 +35,17 @@ function under(quads, spots) {
   for (const q of quads) for (const s of spots) {
     const mid = s.y + s.h * 0.3;
     if (mid < q.y1 - 1 || mid > q.y2 + 1 || s.x + s.w < q.x1 || s.x > q.x2) continue;
-    const step = s.w / Math.max(1, s.text.length), a = Math.max(0, Math.round((q.x1 - s.x) / step)), b = Math.min(s.text.length, Math.round((q.x2 - s.x) / step));
+    // The file tells how wide the piece is and not where each letter ends, so a word that is all but one letter inside is meant whole.
+    const wide = [...Array(s.text.length)].map((_, i) => (s.even ? 1 : width(s.text[i]))), step = s.w / Math.max(1, wide.reduce((n, w) => n + w, 0));
+    let a = s.text.length, b = 0, x = s.x;
+    wide.forEach((w, i) => { const mid = x + (w * step) / 2; x += w * step; if (mid > q.x1 && mid < q.x2) { a = Math.min(a, i); b = i + 1; } });
+    const letter = (i) => /[\p{L}\p{N}]/u.test(s.text[i] || '');
+    if (b - a > 2) {
+      if (letter(a) && letter(a - 1) && !letter(a - 2)) a--;
+      if (letter(b - 1) && letter(b) && !letter(b + 1)) b++;
+      while (/\s/.test(s.text[a] || '')) a++;
+      while (/\s/.test(s.text[b - 1] || '')) b--;
+    }
     if (b > a) hits.push({ row: s.row, from: s.from + a, to: s.from + b });
   }
   return hits;
@@ -57,15 +59,15 @@ function boxes(a) {
 
 async function read(bytes) {
   if (bytes.subarray(0, 1024).indexOf('%PDF-') < 0) fail('This is not a PDF. Choose another file.');
-  const { getDocument, VerbosityLevel } = await load(), rows = [], notes = [], threads = [];
-  const task = getDocument({ data: new Uint8Array(bytes), verbosity: VerbosityLevel.ERRORS, disableFontFace: true, useSystemFonts: false, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, useWasm: false, isEvalSupported: false });
+  const rows = [], notes = [], threads = [];
+  const task = await open(bytes);
   let bare = 0, pages = 0, title = '';
   try {
     const pdf = await task.promise;
     pages = pdf.numPages;
     title = (await pdf.getMetadata().catch(() => ({}))).info?.Title || '';
     for (let n = 1; n <= Math.min(pages, PAGES); n++) {
-      const page = await pdf.getPage(n), spots = paragraphs((await page.getTextContent()).items, n, rows);
+      const page = await pdf.getPage(n), spots = paragraphs(await page.getTextContent(), n, rows);
       for (const a of await page.getAnnotations({ intent: 'any' })) {
         if (!KINDS.has(a.subtype)) continue;
         const text = (a.contentsObj?.str || (a.subtype === 'FreeText' ? (a.textContent || []).join('\n') : '') || '').trim();

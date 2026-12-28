@@ -107,7 +107,7 @@ function through(context, fn, { skip = () => false } = {}) {
 }
 
 /**
- * @param name how to call it when something is wrong  @param need what will be done with it: a key of MAY
+ * @param name how to call it when something is wrong  @param need what will be done with it: a key of MAY, or 'own' to look once more at what I have just written
  * @returns a document of pdf-lib. `doc.lock` is there when it has a password
  */
 async function open(bytes, name = 'that PDF', { password = '', need = 'change' } = {}) {
@@ -120,7 +120,7 @@ async function open(bytes, name = 'that PDF', { password = '', need = 'change' }
     if (d) {
       const got = unlock(d, password);
       if (!got) throw said(password ? `that is not the password of “${name}”` : `“${name}” is protected with a password, so I need that first`, 'locked');
-      if (got.as === 'user' && !(d.p & MAY[need])) throw said(`the owner of “${name}” has locked it against ${FORBID[need]}. It needs the owner’s password`, 'owner');
+      if (got.as === 'user' && need !== 'own' && !(d.p & MAY[need])) throw said(`the owner of “${name}” has locked it against ${FORBID[need]}. It needs the owner’s password`, 'owner');
       const own = context.trailerInfo.Encrypt, meta = N('Metadata'), crypt = N('Crypt');
       through(context, (kind, data, n, g, o) => {
         if (kind === 'stream' && ((!d.metadata && o.dict.lookup(N('Type')) === meta) || JSON.stringify(String(o.dict.lookup(N('Filter')) || '')).includes(String(crypt)))) return data;
@@ -168,8 +168,10 @@ function afresh(context) {
 
 async function save(doc) {
   afresh(doc.context);
-  if (!doc.lock?.password) return doc.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false, objectsPerTick: Infinity });
-  const { PDFWriter, PDFName, PDFNumber, PDFHexString, PDFBool } = pdfLib(), { context } = doc, l = lock(doc.lock.password, doc.lock.p);
+  // What the owner has forbidden is forbidden in the copy too, also when nobody needs a password to read it.
+  const locked = doc.lock && (doc.lock.password || doc.lock.as === 'user');
+  if (!locked) return doc.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false, objectsPerTick: Infinity });
+  const { PDFWriter, PDFName, PDFNumber, PDFHexString, PDFBool } = pdfLib(), { context } = doc, l = lock(doc.lock.password || '', doc.lock.p, doc.lock.as === 'user' ? require('crypto').randomBytes(24).toString('hex') : doc.lock.password);
   await doc.flush();
   through(context, (kind, data) => seal(l.key, data));
   const hex = (b) => PDFHexString.of(b.toString('hex'));

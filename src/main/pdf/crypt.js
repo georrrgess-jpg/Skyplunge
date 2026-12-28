@@ -99,14 +99,15 @@ function open(key, num, gen, method, data) {
   return method === 'V2' ? rc4(k, data) : unaes(k, data);
 }
 
-/** A new lock with this password, of the newest kind. @returns { key, o, u, oe, ue, perms } */
-function lock(password, p) {
-  const pw = modern(password), key = crypto.randomBytes(32), none = Buffer.alloc(0), zero = Buffer.alloc(16);
-  const half = (extra) => {
+/** A new lock with this password, of the newest kind. @param owner the word that opens all of it: one nobody knows, when they only had the other  @returns { key, o, u, oe, ue, perms } */
+function lock(password, p, owner = password) {
+  const key = crypto.randomBytes(32), none = Buffer.alloc(0), zero = Buffer.alloc(16);
+  const half = (word, extra) => {
+    const pw = modern(word);
     const a = crypto.randomBytes(8), b = crypto.randomBytes(8);
     return [Buffer.concat([hash2(pw, a, extra, 6), a, b]), aes('lock', hash2(pw, b, extra, 6), zero, key)];
   };
-  const [u, ue] = half(none), [o, oe] = half(u), perms = Buffer.alloc(16);
+  const [u, ue] = half(password, none), [o, oe] = half(owner, u), perms = Buffer.alloc(16);
   perms.writeInt32LE(p | 0);
   perms.fill(255, 4, 8);
   perms.write('Tadb', 8, 'latin1');

@@ -1,13 +1,12 @@
 'use strict';
 // A second reader: what pdf.js makes of the text on a page. It knows some types that mine doesn't, and the other way round.
-const { load } = require('../library/pdf');
+const { open } = require('../library/pdf');
 
 /** @returns { items(page) => [{ str, transform, width }], pages, close() } or null when it can't read the file */
 async function second(bytes, password = '') {
   let task;
   try {
-    const { getDocument, VerbosityLevel } = await load();
-    task = getDocument({ data: new Uint8Array(bytes), ...(password && { password }), verbosity: VerbosityLevel.ERRORS, disableFontFace: true, useSystemFonts: false, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, useWasm: false, stopAtErrors: false });
+    task = await open(bytes, password);
     const doc = await task.promise;
     return {
       pages: doc.numPages,
