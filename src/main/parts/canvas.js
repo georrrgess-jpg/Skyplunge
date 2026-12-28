@@ -249,7 +249,7 @@ module.exports = (ctx) => {
       if (item !== next) return; // something newer took its place
       appear();
       const { kind, title, svg, image, scene, waiting, actions, place, growing, live, parts, talks, cues } = next;
-      tell('canvas:show', { seat: keeper.seat(kindOf(next)), room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks, cues });
+      tell('canvas:show', { seat: keeper.seat(kindOf(next)), room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks, cues, way });
     });
     return id;
   }

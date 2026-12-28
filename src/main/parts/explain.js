@@ -13,6 +13,7 @@ const { readAsk, optionIn, markOpen, LETTERS } = require('../explain/ask');
 const { LEVELS, ideaOf, wholeOf, levelIn, pairIn, partIn, putBack } = require('../explain/levels');
 const { net, about: knows, without, gistOf, near } = require('../explain/knows');
 const { missingOf, worth, setIn, BRIEF } = require('../explain/whole');
+const { wayOf, readyFor } = require('../explain/ways');
 const { makeTheme } = require('../drawing/theme');
 const { dataIn } = require('../text/once');
 const { isQuestion } = require('../quick');
@@ -66,14 +67,14 @@ module.exports = (ctx) => {
     quietDown();
     hush();
     tour = { id: `explain${++count}`, story: new Story(title), i: -1, playing: true, over: false, writing: true, lines: new Map(), values: {}, trail: deeper ? [...deeper.trail, deeper].slice(-TRAIL) : [], wishes: deeper?.next?.wishes || [], level: deeper?.next?.level || '', fine: !!deeper?.next?.fine, view: 3 };
-    if (deeper) deeper.below = tour;
+    if (deeper) (deeper.below = tour), (tour.way = tour.came = deeper.next.way), (deeper.kids ||= new Map()).set(deeper.next.way?.key, tour);
     deeper = null;
     if (!ctx.parts?.placing?.both()) agent.holo?.close?.(); // it would stand in front of the board
     board.warm();
     // Something is there from the first word on: what it is about, large, until the first scene takes its place.
     try {
       const f = tour.story.cover({ dark: board.isDark(), accent: board.accent() });
-      if (f) (tour.covered = true), board.show({ id: tour.id, kind: 'diagram', title: tour.story.title, source: '', svg: f.svg, scene: f.scene, parts: [], talks: true, growing: true });
+      if (f) (tour.covered = true), board.show({ id: tour.id, kind: 'diagram', title: tour.story.title, source: '', svg: f.svg, scene: f.scene, parts: [], talks: true, growing: true, way: tour.way });
     } catch {} // then it begins with the first scene, as ever
   }
 
@@ -135,7 +136,7 @@ module.exports = (ctx) => {
       mine.grown = mine.story.scenes[0].lines.length;
       try {
         const f = mine.story.frame(0, { dark: board.isDark(), accent: board.accent(), picture: mine.picture });
-        board.show({ id: mine.id, kind: 'diagram', title: mine.story.title || 'Explanation', source: mine.story.source(), svg: f.svg, scene: f.scene, parts: f.parts, talks: true, growing: true });
+        board.show({ id: mine.id, kind: 'diagram', title: mine.story.title || 'Explanation', source: mine.story.source(), svg: f.svg, scene: f.scene, parts: f.parts, talks: true, growing: true, way: tour.way });
       } catch {} // half a scene may make no sense yet
     }, tour.grown ? GROW_MS : 0);
   }
@@ -162,7 +163,7 @@ module.exports = (ctx) => {
     if (!live) f.parts = f.parts.map((p) => ({ ...p, ...told(p.name) }));
     tour.marks = mentions(tour.text, f.parts);
     tour.seen = f;
-    board.show({ id, kind: 'diagram', title: story.title || 'Explanation', source: story.source(), svg: f.svg, scene: f.scene, parts: f.parts, talks: true, live, pages, cues: tour.playing && !live && tour.view !== 1 ? cues(tour.text, f, tour.marks) : null });
+    board.show({ id, kind: 'diagram', title: story.title || 'Explanation', source: story.source(), svg: f.svg, scene: f.scene, parts: f.parts, talks: true, live, way: tour.way, pages, cues: tour.playing && !live && tour.view !== 1 ? cues(tour.text, f, tour.marks) : null });
   }
   /** What the explanation itself says of a part, for the card beside it. */
   function told(name) {
@@ -374,7 +375,7 @@ module.exports = (ctx) => {
     if (to === own && !tour.rested) return play();
     if (to === 4) {
       if (tour.fine) return deepen('', tour.i), true;
-      if (tour.below?.fine && tour.below.story.scenes.length && !tour.below.writing) return into(tour.below) && play(); // it was written before
+      if (tour.below?.fine && tour.below.story.scenes.length && !tour.below.writing) return (tour.below.way = tour.below.came), into(tour.below) && play(); // it was written before
       return deepen('', tour.over || tour.view < 3 ? -1 : tour.i, { fine: true }), true;
     }
     if (tour.fine && tour.trail.length) {
@@ -584,6 +585,7 @@ module.exports = (ctx) => {
     quietDown();
     hush();
     const from = tour;
+    was.way = { how: 'out' }; // the camera goes back the way it came
     into(was);
     if (from !== was) was.below = from; // they may want it again
     return true;
@@ -599,8 +601,14 @@ module.exports = (ctx) => {
     const at = `${name ? `“${name}” in ` : ''}${all ? '' : `step ${i + 1}${s?.title ? `, “${s.title}”,` : ''} of `}the explanation “${story.title}”`;
     const scenes = story.scenes.map((x, k) => ({ title: x.title, kind: x.kind, say: x.say, parts: k === i ? story.frame(k, {}).parts.map((p) => p.name) : [] }));
     const brief = briefOf({ title: story.title, world: story.world, scenes, i: all ? -1 : i, part: name, trail: trail.map((t) => t.story.title), asked: tour.wishes, level, kind, about });
+    const way = wayOf(kind, { name, i: all ? -1 : i, about, title: story.title, ids: name ? tour.seen?.parts.find((p) => p.name === name)?.ids : tour.lit });
     pause();
-    deeper = Object.assign(tour, { next: { wishes, level, fine } });
+    // They were in there before, or it is known here: nothing has to be asked for that.
+    const kid = tour.kids?.get(way.key), ready = !kid && readyFor(kind, name, { fine, title: story.title, words: story.world + ' ' + scenes.map((x) => x.title).join(' ') });
+    if (kid?.story.scenes.length) return (kid.way = way), into(kid), void play();
+    deeper = Object.assign(tour, { next: { wishes, level, fine, way } });
+    if (ready) return begin(ready.title), ready.lines.forEach((l) => tour.story.add(l)), (tour.old = true), void finish();
+    board.tell('canvas:near', { ids: way.how === 'in' ? way.ids : [] });
     more.send(WANTS[kind](at, about), brief);
   }
   /** Where the same can be turned and tried by hand, if there is a place for it. Asked once for each explanation. */

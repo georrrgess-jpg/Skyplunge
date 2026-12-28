@@ -93,7 +93,7 @@ export class SceneView {
       gone = true;
       this.items.delete(id);
       if (calm) it.g.remove();
-      else it.inner.animate([{}, { opacity: 0, transform: 'scale(0.9)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }).finished.then(() => it.g.remove(), () => it.g.remove());
+      else this.leave(it).finished.then(() => it.g.remove(), () => it.g.remove());
     }
     this.drew?.(); // see canvas-lift.js
     this.stir(calm);
@@ -191,6 +191,9 @@ export class SceneView {
     was.animate([{}, { opacity: 0 }], { duration: 160, fill: 'forwards' }).finished.then(() => was.remove(), () => was.remove());
     it.inner.animate([{ opacity: 0 }, {}], { duration: 320, delay: 60, fill: 'backwards' });
   }
+
+  /** How something goes that is not in the next picture. On the board the camera moves on instead, see canvas-lift.js. */
+  leave(it) { return it.inner.animate([{}, { opacity: 0, transform: 'scale(0.9)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }); }
 
   /** The words have come to this letter: what was waiting for it comes in. @param still without a motion */
   reach(letter, still = false) {

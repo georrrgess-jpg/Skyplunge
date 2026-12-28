@@ -1,14 +1,84 @@
 // The picture as it is on Bob's board, where it can also be rearranged: without its title when there is little room, and with
-// a part of it brought forward. Not in canvas-scene.js, as that goes along in every board that is saved as a page.
+// a part of it brought forward. The board also has a camera: it moves on from one scene to the next and leans towards what is
+// spoken of, and what lies far behind moves less than what is near. From level to level it is in canvas-camera.js.
+// Not in canvas-scene.js, as that goes along in every board that is saved as a page.
 import { SceneView, EASE, MOVE_MS } from './canvas-scene.js';
 
 const el = (name) => document.createElementNS('http://www.w3.org/2000/svg', name);
+const PAN_MS = 640, PAN = 84, FAR = 0.35; // how much of a movement what lies behind takes part in
+const BEHIND = /^(?:back|decor)/, OWN = /^(?:n:|e:|figure|sheet)/;
+const LEAN = 1.045; // more would push the edges of the picture off the paper
+const sceneOf = (items) => { for (const id of items) { const m = /^(?:title|number):(\d+)/.exec(id); if (m) return Number(m[1]); } return -1; };
 
 export class BoardView extends SceneView {
   constructor() {
     super();
     this.cut = 0; // so much of the top is left out
     this.up = null; // { ids, k, plate } what was brought forward
+    this.pan = 0; // the way the camera goes to the next scene: 1 on, -1 back, 0 when it stays with the same picture
+    this.eye = { x: 0, y: 0, k: 1 };
+  }
+
+  show(scene, o = {}) {
+    const next = scene.items.map((it) => it.id), had = [...this.items.keys()], stays = new Set(next);
+    const other = had.length && !o.calm && !o.live && !o.growing && !had.some((id) => OWN.test(id) && stays.has(id));
+    this.pan = other ? (sceneOf(next) < sceneOf(had) ? -1 : 1) : 0;
+    if (!o.live) (this.held = false), clearTimeout(this.rests), this.look(null, { calm: o.calm });
+    super.show(scene, o);
+    if (!this.pan) return;
+    this.root.animate([{ translate: `${this.pan * PAN}px 0` }, { translate: '0 0' }], { duration: PAN_MS, easing: EASE });
+    for (const [id, it] of this.items) if (BEHIND.test(id)) it.g.animate([{ translate: `${-this.pan * PAN * (1 - FAR)}px 0` }, { translate: '0 0' }], { duration: PAN_MS, easing: EASE });
+  }
+  /** The camera moves on, so what was there goes out of the picture the same way, and what lies behind it more slowly. */
+  leave(it) {
+    if (!this.pan) return super.leave(it);
+    const start = -this.pan * PAN, far = BEHIND.test(it.spec.id), end = start - this.pan * PAN * (far ? -FAR : 1.15);
+    it.inner.style.transform = '';
+    return it.inner.animate([{ transform: `translate(${start}px, 0)`, opacity: 1 }, { opacity: 0, offset: far ? 0.9 : 0.42 }, { transform: `translate(${end}px, 0)`, opacity: 0 }], { duration: PAN_MS, easing: EASE, fill: 'forwards' });
+  }
+
+  /** Moves the camera. @param to { x, y, k }: the point of the paper it looks at, and how close; none for all of the paper */
+  look(to, { calm = false, ms = 1100 } = {}) {
+    if (!this.box) return;
+    // Leaning in, the point stays where it is, so that nothing goes off the paper. Going closer, it comes to the middle.
+    const k = to?.k || 1, over = Math.max(0, Math.min(1, (k - LEAN) * 1.6)), on = (at, long) => (to ? at * (1 - k) + (long / 2 - at) * over : 0), x = on(to?.x, this.box.w), y = on(to?.y, this.box.h);
+    if (Math.abs(this.eye.k - k) + Math.abs(this.eye.x - x) + Math.abs(this.eye.y - y) < 0.01) return;
+    this.eye = { x, y, k };
+    const how = calm ? 'none' : `${ms}ms cubic-bezier(0.33, 0, 0.2, 1)`;
+    this.root.style.transition = calm ? 'none' : `transform ${how}`;
+    this.root.style.transform = k === 1 ? '' : `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${k})`;
+    const kb = 1 + (k - 1) * FAR;
+    for (const [id, it] of this.items) if (BEHIND.test(id) && !this.up) {
+      it.g.style.transition = calm ? 'none' : `scale ${how}, translate ${how}`;
+      Object.assign(it.g.style, k === 1 ? { scale: '', translate: '' } : { scale: String(kb / k), translate: `${((x * FAR - x) / k).toFixed(2)}px ${((y * FAR - y) / k).toFixed(2)}px` });
+    }
+  }
+  /** Where some items are on the paper, together. @returns { x, y, w, h } or null */
+  boxOf(ids) {
+    const all = ids.map((id) => this.items.get(id)).filter(Boolean).map((it) => {
+      const b = it.inner.getBBox(), { x = 0, y = 0, k = 1 } = it.spec;
+      return [x + b.x * k, y + b.y * k, x + (b.x + b.width) * k, y + (b.y + b.height) * k];
+    }).filter((b) => b[2] > b[0] || b[3] > b[1]);
+    if (!all.length) return null;
+    const x = Math.min(...all.map((b) => b[0])), y = Math.min(...all.map((b) => b[1]));
+    return { x, y, w: Math.max(...all.map((b) => b[2])) - x, h: Math.max(...all.map((b) => b[3])) - y };
+  }
+  /** It leans a little towards what is spoken of, and back when nothing is. */
+  light(ids = [], calm = false) {
+    super.light(ids, calm);
+    if (calm || this.up || this.held) return;
+    const b = this.lit.length ? this.boxOf(this.lit) : null;
+    clearTimeout(this.rests);
+    // Between two words nothing is lit for a moment: it does not swing back for that.
+    if (b) this.look({ x: b.x + b.w / 2, y: b.y + b.h / 2, k: LEAN });
+    else this.rests = setTimeout(() => this.held || this.up || this.look(null), 1500);
+  }
+  /** They want to go in there, and it takes a moment until that is drawn: the camera goes ahead. */
+  approach(ids, calm = false) {
+    const b = this.boxOf(ids);
+    if (calm || !b || this.up) return;
+    this.held = true;
+    this.look({ x: b.x + b.w / 2, y: b.y + b.h / 2, k: Math.max(1.12, Math.min(1.5, (this.box.w * 0.5) / Math.max(60, b.w))) }, { ms: 2600 });
   }
 
   /** What they brought forward stays there from scene to scene. */
@@ -35,6 +105,7 @@ export class BoardView extends SceneView {
     this.svg.classList.toggle('lifted', !!mine.length);
     this.up = null;
     if (!mine.length || !this.box) return false;
+    this.look(null, { calm });
     const boxes = mine.map((it) => {
       const b = it.inner.getBBox(), { x, y, k: own = 1 } = it.spec;
       return { x0: x + b.x * own, y0: y + b.y * own, x1: x + (b.x + b.width) * own, y1: y + (b.y + b.height) * own };
