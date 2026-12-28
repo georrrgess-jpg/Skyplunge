@@ -19,7 +19,7 @@ const DispatchMessageW = user32.func('intptr __stdcall DispatchMessageW(void *ms
 const GetAsyncKeyState = user32.func('int16 __stdcall GetAsyncKeyState(int key)');
 const GetForegroundWindow = user32.func('intptr __stdcall GetForegroundWindow()');
 const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(intptr hwnd, _Out_ uint16 *text, int most)');
-const Point = koffi.struct('BobPressPoint', { x: 'int32', y: 'int32' });
+koffi.struct('BobPressPoint', { x: 'int32', y: 'int32' });
 const GetCursorPos = user32.func('bool __stdcall GetCursorPos(_Out_ BobPressPoint *point)');
 const GetAncestor = user32.func('intptr __stdcall GetAncestor(intptr hwnd, uint32 which)');
 
