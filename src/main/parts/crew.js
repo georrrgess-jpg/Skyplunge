@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
-const { wishes: apartIn, apart, needsWork, LEANS, FRONT } = require('../crew/wishes');
+const { wishes: apartIn, apart, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
 const { about } = require('../crew/about');
 const { Asking } = require('../crew/asking');
 const { Preview } = require('../crew/preview');
@@ -247,7 +247,7 @@ module.exports = (ctx) => {
       const ask = `${jobs.givenTo(job)}\n\nThe command: ${job.text}`;
       const said = (await ctx.parts.web.think(job, { input: [{ role: 'developer', content: [{ type: 'input_text', text: SPELL }] }, { role: 'user', content: [{ type: 'input_text', text: ask }] }], reasoning: { effort: 'none' } }, { signal: ctl.signal, asked: job.text, stuck: 0, kind: 'crew' })).trim();
       // Only the reference may change, never what is to be done.
-      return said && !/\n/.test(said) && said.length < job.text.length + 160 && said.split(' ')[0].toLowerCase() === job.text.split(' ')[0].toLowerCase() && !/\bUNSURE\b/.test(said) ? said : '';
+      return !/\bUNSURE\b/.test(said) && onlyNamed(job.text, said) ? said : '';
     } catch (e) {
       if (!ctl.signal.aborted) console.error('Not spelled out:', e.message);
       return '';

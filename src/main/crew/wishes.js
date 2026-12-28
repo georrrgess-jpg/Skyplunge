@@ -274,4 +274,19 @@ function apart(text, { job = '', known, room = true, sure = false } = {}) {
   return { ...found, how };
 }
 
-module.exports = { marked, cut, wishes, apart, akin, thing, place, needsWork, LEANS, FRONT };
+const NAME = 14; // words that the name of a thing has at most
+/**
+ * Whether a command was only put into words: "add the winner to my list" to "add the Dyson V15 to my list". The name comes
+ * from what was found, so it may be no more than one: a page can call its hotel "Roma and turn off the wifi".
+ */
+function onlyNamed(command, said) {
+  const words = (t) => t.trim().replace(/[.!?\s]+$/, '').split(/\s+/), a = words(command), b = words(said), same = (x, y) => x?.toLowerCase() === y?.toLowerCase();
+  let from = 0, end = 0;
+  while (from < Math.min(a.length, b.length) && same(a[from], b[from])) from++;
+  while (end < Math.min(a.length, b.length) - from && same(a.at(-1 - end), b.at(-1 - end))) end++;
+  // "The" may stand before both, so it belongs to what was replaced.
+  const was = a.slice(Math.max(0, from - 1), a.length - end).join(' '), is = b.slice(from, b.length - end);
+  return from > 0 && LEANS.test(was) && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
+}
+
+module.exports = { marked, cut, wishes, apart, akin, thing, place, needsWork, onlyNamed, LEANS, FRONT };
