@@ -504,3 +504,42 @@ test('while a guide waits, his bar has keys for it that do what the words do, an
   heard.get('island:guide')('next');
   assert.equal(await how, 'there');
 });
+
+test('a guide takes Enter on the thing it shows for a click, and Enter elsewhere for none', async (t) => {
+  const b = bench(t), signal = new AbortController().signal, hit = { x: 100, y: 100, w: 60, h: 20, name: 'Insert' };
+  let focus = 'Search', title = 'Book', how = null;
+  Object.assign(b.input, { raw: { buttonDown: () => false }, holding: (k) => k.join() === 'enter', foregroundTitle: () => title });
+  b.agent.uia = { focused: async () => ({ name: focus }) };
+  b.api.spot(hit, 'Open Insert');
+  b.api.clicked(hit, signal).then((x) => (how = x));
+  b.input.emit('user', { x: 700, y: 400, pressed: true });
+  await sleep(200);
+  assert.equal(how, null);
+  focus = 'Insert';
+  b.input.emit('user', { x: 700, y: 400, pressed: true });
+  title = 'Book, Insert';
+  await sleep(200);
+  assert.equal(how, 'there', 'although the title has changed and the pointer is far away');
+});
+
+test('a guide skips a step that they have done already, without waiting for its button to come back', async (t) => {
+  const r = rig(t), seen = [], there = new Set(['Insert']);
+  r.agent.findNamed = async (names, _signal, { tries = 6 } = {}) => {
+    const n = names.find((x) => there.has(x));
+    if (n) return { name: n, x: 1, y: 1, w: 9, h: 9 };
+    await sleep(tries * 30);
+    throw Object.assign(new Error('not there'), { missing: true });
+  };
+  r.agent.explainer = { spot: (h, w) => seen.push(w), clicked: async () => {
+    there.delete('Insert');
+    there.add('Title'); // they were two steps ahead
+    return 'there';
+  }, dark() {} };
+  r.script.push({ text: 'explain click Insert: Open Insert\nexplain click Chart: Now choose Chart\nexplain click Title: Click the title\ndone That is how.\n' });
+  const at = Date.now();
+  r.talk.submit('show me how to add a chart');
+  for (let i = 0; i < 100 && (r.agent.running || !seen.length); i++) await sleep(30);
+  assert.deepEqual(seen, ['Open Insert', 'Click the title']);
+  assert.ok(Date.now() - at < 1000);
+  assert.equal(r.requests.length, 1);
+});
