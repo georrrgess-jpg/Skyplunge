@@ -82,6 +82,15 @@ test('a box that has to do with the request, or that may cost something, is left
   }
 });
 
+test('an offer that has to do with safety, access or money is theirs to turn down, in the other languages too', () => {
+  const [, on] = require('../src/main/steps/offers'), list = (text) => ({ items: [{ name: 'Yes', front: true }, { name: 'No', front: true }], headings: [{ name: text, front: true }] });
+  for (const text of [
+    'Your PC may be at risk. Turn on the firewall?', 'Real-time virus scanning is off', 'Use a passkey next time?', 'Set up a PIN for this device?', 'Turn on Find my device?', 'Turn on fingerprint sign-in?', 'Turn on automatic renewal?', 'Turn on parental controls?', 'Turn on tracking prevention?', 'Malware scan is off',
+    'Bestätigung in zwei Schritten einschalten?', 'Sicherung einschalten?', 'Kennwörter speichern?', 'Activer la double authentification ?', 'Activer la sauvegarde automatique ?', '¿Activar la verificación en dos pasos?', '¿Activar la copia de seguridad?', 'Attivare la protezione in tempo reale?', 'Back-up inschakelen?', 'Tweestapsverificatie inschakelen?', 'Ativar a verificação em duas etapas?', 'Standort freigeben?', 'Partager votre position ?',
+  ]) assert.equal(on.fits(list(text), 'fill in the form', 'Forms'), false, text);
+  for (const text of ['Turn on design ideas? We suggest layouts while you work.', 'Vorschläge für das Layout einschalten?', 'Activer les idées de conception ?', 'Turn on the new look?']) assert.equal(on.fits(list(text), 'fill in the form', 'Forms'), true, text);
+});
+
 test('what covers a thing is told with its words and buttons', async () => {
   const lib = () => ({ title: 'Photos', exe: 'photos', id: 4, text: 'October', items: [['row', 'IMG_1'], ['row', 'IMG_2'], button('Rename', (d) => d.show('taken'))] });
   const r = await scene({ ask: 'rename the photos', start: 'lib', screens: { lib, taken: box('Photos', 'There is a photo with this name already', [button('Replace it', close), button('Keep both', close)]) } }, ['press Rename\nwait 1\npress IMG_2\npress Rename', 'press Keep both\ndone Renamed.']);
