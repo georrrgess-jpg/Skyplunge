@@ -230,25 +230,29 @@ function apart(p, way, d) {
   return out;
 }
 
-const solidSize = (line) => { const p = readPart(line); return typeof p === 'string' ? [0] : p.size.slice(0, 2); };
-/** Where on a wall there is still room for something this wide: as near as can be to where it was meant to go. */
-function beside({ parts, all, room, out, along, mid, y, half, wide }, want) {
-  const k = Math.abs(along[0]) > 0.5 ? 0 : 2, o = 2 - k, face = out[o] > 0 ? room.max[o] : room.min[o], taken = [];
-  for (const p of parts) {
-    const r = roomOf(p.id && all.includes(p) ? all : [p], [p]), deep = room.max[o] - room.min[o];
-    if (r.max[o] < face - deep * 0.06 || r.min[o] > face + deep * 0.06 || r.max[1] < y - half || r.min[1] > y + half || r.max[k] - r.min[k] > wide * 0.8) continue;
-    taken.push([r.min[k] - mid[k], r.max[k] - mid[k]].map((v) => v * along[k]).sort((a, b) => a - b));
+const halfOf = (line) => { const p = readPart(line.replace(/-?\d+e-\d+/g, '0')); return typeof p === 'string' ? 0 : Math.max(...p.size.slice(0, 2)) * 0.56; };
+/**
+ * Where on a wall there is still room for some things of a kind: as near as can be to where each was meant to go, and a
+ * little smaller when they do not fit beside what is there.
+ * @param make what it is made of, by how large it is  @returns {{ k: number, at: number[] }} how large, and where along the wall
+ */
+function beside({ parts, all, room, out, along, mid, y, wide, make }, wants) {
+  const e = Math.abs(along[0]) > 0.5 ? 0 : 2, o = 2 - e, face = out[o] > 0 ? room.max[o] : room.min[o], deep = (room.max[o] - room.min[o]) * 0.06;
+  const rooms = parts.map((p) => roomOf(all, [p])).filter((r) => r.max[o] > face - deep && r.min[o] < face + deep && r.max[e] - r.min[e] < wide * 0.8);
+  for (const k of [1, 0.85, 0.7, 0.55]) {
+    const half = halfOf(make(k).lines[0]), at = [], taken = rooms.filter((r) => r.max[1] > y - half && r.min[1] < y + half).map((r) => [r.min[e] - mid[e], r.max[e] - mid[e]].map((v) => v * along[e]).sort((a, b) => a - b));
+    const ok = (x) => Math.abs(x) + half < wide * 0.5 && taken.every(([a, b]) => x + half < a || x - half > b) && at.every((q) => Math.abs(x - q) > half * 2);
+    for (const want of wants) for (let d = 0; d < wide; d += wide / 80) { const x = [want + d, want - d].find(ok); if (x !== undefined) { at.push(x); break; } }
+    if (at.length === wants.length) return { k, at };
   }
-  const ok = (x) => taken.every(([a, b]) => x + half < a || x - half > b) && Math.abs(x) + half < wide * 0.5;
-  for (let d = 0; d < wide; d += wide / 60) for (const x of [want + d, want - d]) if (ok(x)) return x;
-  return want;
+  return { k: 1, at: wants }; // the wall is full
 }
 
 /** Puts one of THINGS where it belongs on the largest part */
 function put(parts, w, solid) {
   const thing = w.thing.replace(/s$/, ''), kind = SAME[w.thing] || SAME[thing] || thing, bodies = solid.filter((p) => !clear(p) && !p.quiet), body = (bodies.length ? bodies : solid).sort((a, b) => bulk(roomOf(parts, [b])) - bulk(roomOf(parts, [a])))[0];
   if (!body || !THINGS[kind]) return null;
-  const room = roomOf(parts, [body]), all = roomOf(parts, solid), span = spanOf(room), mid = room.min.map((v, i) => (v + room.max[i]) / 2), spec = THINGS[kind](span[1], Math.max(Math.min(span[0], span[2]), span[1] * 0.2)), n = Math.max(1, Math.min(6, w.n === 'some' ? 3 : w.n ? many(w.n) : /s$/.test(w.thing) && !['wheel', 'leg'].includes(kind) ? 2 : 1)), inside = new Body(body, parts), fresh = [];
+  const room = roomOf(parts, [body]), all = roomOf(parts, solid), span = spanOf(room), mid = room.min.map((v, i) => (v + room.max[i]) / 2), make = (k) => THINGS[kind](span[1] * k, Math.max(Math.min(span[0], span[2]), span[1] * 0.2) * k), spec = make(1), n = Math.max(1, Math.min(6, w.n === 'some' ? 3 : w.n ? many(w.n) : /s$/.test(w.thing) && !['wheel', 'leg'].includes(kind) ? 2 : 1)), inside = new Body(body, parts), fresh = [];
   const next = (line) => { const p = readPart(line.replace(/-?\d+\.\d{5,}|-?\d+e-\d+/g, (v) => String(calm(Number(v))))); if (typeof p === 'string') throw new Error(p); p.id = `n${Date.now().toString(36)}${fresh.length}`; if (/\(/.test(line.split(':')[0]) || fresh.some((q) => q.name === p.name)) p.quiet = true; p.name = p.name.replace(/[()]/g, ''); return p; };
   /** @param yaw to which side it looks, for what is fixed to a wall */
   const add_ = (lines, at, yaw = 0) => {
@@ -270,7 +274,7 @@ function put(parts, w, solid) {
   } else if (spec.four || spec.legs) {
     const [dx, dz] = [span[0] * 0.34, span[2] / 2], y = spec.legs ? all.min[1] - spec.legs * 0.49 : room.min[1];
     for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) add_(spec.lines, [mid[0] + x * (spec.legs ? span[0] * 0.4 : dx), y, mid[2] + z * (spec.legs ? span[2] * 0.38 : dz)]);
-  } else for (let i = 0; i < n; i++) {
+  } else for (let i = 0, places = null; i < n; i++) {
     const side = spec.top && !['left', 'right', 'front', 'back', 'rear'].includes(w.side) ? 'top' : { rear: 'back', roof: 'top' }[w.side] || w.side || spec.side || 'front', off = (i - (n - 1) / 2) * 0.36;
     // The way out to that side, and there from far off to the skin
     if (side === 'top' || spec.top) {
@@ -281,11 +285,11 @@ function put(parts, w, solid) {
       add_(spec.lines, [x, y, z]);
     } else {
       const yaw = { front: 0, right: 90, back: 180, left: -90 }[side] ?? 0, out = turnBy([0, yaw, 0]).map((r) => r[2]), along = turnBy([0, yaw, 0]).map((r) => r[0]), y = side === 'bottom' ? room.min[1] : spec.low ? room.min[1] : mid[1] + span[1] * 0.08, wide = yaw % 180 ? span[2] : span[0];
-      const half = Math.max(...solidSize(spec.lines[0])) * 0.56, free = beside({ parts: [...solid.filter((p) => p !== body), ...fresh], all: parts, room, out, along, mid, y, half, wide }, off * wide);
-      const at = [0, 1, 2].map((k) => (k === 1 ? y : mid[k] + along[k] * free)), probe = spec.low ? [at[0], y + span[1] * 0.15, at[2]] : at;
+      places ||= beside({ parts: solid.filter((p) => p !== body), all: parts, room, out, along, mid, y, wide, make }, Array.from({ length: n }, (_, q) => (q - (n - 1) / 2) * 0.36 * wide));
+      const at = [0, 1, 2].map((k) => (k === 1 ? y : mid[k] + along[k] * places.at[i])), probe = spec.low ? [at[0], y + span[1] * 0.15, at[2]] : at;
       let t = Math.max(...span) * 1.5;
       for (let k = 0; k < 60; k++) { const d = inside.far(add(probe, out, t)); if (d < span[1] * 0.002) break; t -= Math.max(d * 0.9, span[1] * 0.002); if (t < 0) { t = (yaw % 180 ? span[0] : span[2]) / 2; break; } }
-      add_(spec.lines, add(at, out, t + Math.min(...span) * 0.004), yaw);
+      add_(make(places.k).lines, add(at, out, t + Math.min(...span) * 0.004), yaw);
     }
   }
   const one = fresh[0], count = spec.four || spec.legs ? 'Four' : n > 1 ? String(n) : '', word = kind === 'leg' ? 'legs' : kind === 'wheel' ? 'wheels' : n > 1 ? `${thing}s` : thing;

@@ -119,6 +119,23 @@ test('a door on the left stands on the ground and in the wall; each thing that h
   }
 });
 
+test('a new window goes beside what is on the wall already, a little smaller when it must; a full wall is no reason to fail', () => {
+  const m = house(), room = (p, list) => box(list, [p]);
+  for (const text of ['add a window on the front', 'add two windows on the front', 'add three windows on the back']) {
+    const got = make(m, text), all = got.parts.filter((p) => /^window$/i.test(p.name)).map((p) => room(p, got.parts));
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(Math.min(a.max[0], b.max[0]) - Math.max(a.min[0], b.min[0]) < 0 || a.min[2] * b.min[2] < 0, `${text}: two lie on each other`)));
+    assert.ok(all.every((r) => r.min[0] > -2 && r.max[0] < 2), text);
+  }
+  assert.ok(make(m, 'add six windows on the front').parts.length > m.parts.length + 5);
+});
+
+test('of wood: the house, not its lawn', () => {
+  const m = house(), got = make(m, 'make it wood');
+  assert.equal(of(got, 'House').finish, 'wood');
+  assert.equal(of(got, 'Lawn').finish, of(m, 'Lawn').finish);
+  assert.equal(of(got, 'Lawn').colour, of(m, 'Lawn').colour);
+});
+
 test('each model he knows by heart can be changed as well', () => {
   for (const { say } of Object.values(MODELS)) {
     const m = known(say[0]);
