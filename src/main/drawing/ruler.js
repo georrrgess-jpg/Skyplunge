@@ -169,12 +169,16 @@ function spectrum(scene, lines) {
   const lo = even ? 0 : range ? num(range[1]) : Math.min(...all.map((e) => e.v)), hi = even ? 1 : range ? num(range[2]) : Math.max(...all.map((e) => e.v));
   // "Red -> Violet: 700 to 400 nm" counts down.
   if (hi === lo || all.some((e) => e.v < Math.min(lo, hi) - 1e-9 || e.v > Math.max(lo, hi) + 1e-9)) return false;
-  const y0 = TOP + high * 0.47, X = (v) => L + 24 + ((v - lo) / (hi - lo)) * (wide - 48), mark = scene.items.length, words2 = `${a.label} ${b.label}`.toLowerCase();
+  const y0 = TOP + high * 0.47, log = lo > 0 && hi > 0 && Math.max(lo, hi) / Math.min(lo, hi) >= 200, share = (v) => (log ? Math.log(v / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo)), X = (v) => L + 24 + share(v) * (wide - 48), // 20 to 20,000 is a ladder of tenfolds, as the ear hears it
+     mark = scene.items.length, words2 = `${a.label} ${b.label}`.toLowerCase();
   all.forEach((e) => (e.x = X(e.v)));
   let colours = /\bacid/.test(words2) ? ['#e5484d', '#f0803c', '#f5c33f', '#6abf55', '#2bb3a3', '#3f86e0', '#7a55e8'] : /\b(?:cold|cool|freez)/.test(words2) ? ['#3f86e0', '#7cc7f2', '#f5c33f', '#f0803c', '#e5484d'] : /\b(?:radio|infrared|gamma|wavelength|violet|red)\b/.test(words2) ? ['#a4333f', '#e5484d', '#f5c33f', '#4fae5a', '#3f86e0', '#7a55e8', '#4a2f8f'] : [t.colour(0), t.mix(t.colour(0), t.colour(1), 0.5), t.colour(1)];
   // "Green -> Red" begins with green: only what lies between the two is shown.
   const RAIN = ['red', 'orange', 'yellow', 'green', 'blue', 'violet'], SHADE = ['#e5484d', '#f0803c', '#f5c33f', '#4fae5a', '#3f86e0', '#7a55e8'], tone = (s) => RAIN.indexOf(s.toLowerCase().replace(/^(?:deep|dark|light|pale) | light$/g, '').replace('purple', 'violet')), from = tone(a.label), till = tone(b.label), slice = from >= 0 && till >= 0 && from !== till ? SHADE.slice(Math.min(from, till), Math.max(from, till) + 1) : null;
   if (slice) colours = from < till ? slice : slice.reverse();
+  // Each thing wears the colour of its place on the band, so that "Red" never stands on a blue disc.
+  const flip = !slice && /^(?:hot|warm|boil|basic|alkal|gamma|violet|blue|ultraviolet|purple)/.test(words2), along2 = flip ? [...colours].reverse() : colours;
+  all.forEach((e) => { const own = tone(e.label), u = Math.max(0, Math.min(1, share(e.v))) * (along2.length - 1), k = Math.min(along2.length - 2, Math.floor(u)); if (e.color === undefined || e.color === null) e.hue = own >= 0 ? SHADE[own] : along2.every((c) => /^#[0-9a-f]{6}$/i.test(c)) ? t.mix(along2[k], along2[k + 1], u - k) : e.hue; });
   const run = scene.gradient('band', !slice && /^(?:hot|warm|boil|basic|alkal|gamma|violet|blue|ultraviolet|purple)/.test(words2) ? [...colours].reverse() : colours);
   scene.item('axis', { enter: 'draw' }, [rect(L - 4, y0 - 13, wide + 8, 26, 13, { fill: run }), rect(L + 6, y0 - 10, wide - 12, 5, 2.5, { fill: '#ffffff', o: 0.28 })]);
   if (!stand(scene, all, y0, { said: (e) => e.shown, band: 13 })) return void scene.items.splice(mark), false;

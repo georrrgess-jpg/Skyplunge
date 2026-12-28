@@ -1,0 +1,113 @@
+/* What the strip under the bar, the full view and the Workshop have in common: a small key, the living line with its
+   stages (deck-river.js), and a thing that goes on, as a tile (deck-things.js). */
+.dk-key { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: var(--hit); padding: 4px 8px; border-radius: 10px; color: var(--dust); font-size: var(--t-1); font-weight: 550; line-height: 1.2; white-space: nowrap; transition: background var(--d-quick), color var(--d-quick), scale var(--d-press) var(--out), opacity var(--d-quick); }
+.dk-key:hover { background: var(--fill-2); color: var(--cream); }
+.dk-key:active { scale: 0.96; }
+.dk-key.on { color: var(--cream); background: var(--fill-2); }
+.dk-key.main { padding-inline: 12px; background: var(--key-face); box-shadow: var(--key-light); color: var(--on-key); font-weight: var(--w-2); }
+.dk-key.main:hover { filter: brightness(1.06); }
+.dk-key.bare { width: var(--hit); padding: 0; }
+.dk-sign { display: grid; flex: none; }
+.dk-sign svg { width: calc(15px * var(--sign)); height: calc(15px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ------------------------------------------------------- the living line --- */
+.rv { position: relative; container-type: inline-size; }
+.rv-track i { position: absolute; height: 4px; margin-top: -2px; border-radius: 4px; }
+.rv-rest { background: var(--fill-3); }
+.rv-done { background: var(--mint); transition: width var(--d-scene) var(--out), height var(--d-scene) var(--out); }
+.rv-now { overflow: hidden; background: linear-gradient(90deg, var(--bob), color-mix(in srgb, var(--bob) 20%, transparent)); }
+.rv-spark { left: 0; top: 2px; width: 90px; opacity: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bob) 30%, white), transparent); }
+.rv-stages { position: relative; display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); height: 100%; margin: 0; padding: 0; list-style: none; }
+.rv-stages li { display: flex; flex-direction: column; align-items: center; padding-top: calc(var(--him) / 2 - 7px); text-align: center; }
+.rv-node { position: relative; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--rv-ground, #17181f); box-shadow: inset 0 0 0 2px var(--edge); transition: background var(--d-move), box-shadow var(--d-move); }
+[data-look='light'] .rv-node { background: var(--rv-ground, #fbfaf8); }
+li[data-state='done'] > .rv-node { background: var(--mint); box-shadow: none; }
+li[data-state='done'] > .rv-node::after { content: ''; position: absolute; left: 4.6px; top: 2.6px; width: 3px; height: 6px; border: solid var(--ink-2); border-width: 0 1.8px 1.8px 0; rotate: 42deg; }
+li:is([data-state='now'], [data-state='ask']) > .rv-node { background: transparent; box-shadow: none; }
+.rv-stages li > span:not(.only-read) { margin-top: calc(var(--him) / 2 - 2px); padding: 0 8px; color: var(--dust); font-size: var(--t-2); line-height: 1.3; text-wrap: balance; }
+.rv-stages li b { font-weight: inherit; --g: var(--rv-ground, #15151a); text-shadow: 0 0 2px var(--g), 0 0 3px var(--g), 0 0 4px var(--g), 0 0 5px var(--g), 0 0 6px var(--g), 0 0 7px var(--g); } /* a thread that passes there leaves the words free */
+[data-look='light'] .rv-stages li b { --g: var(--rv-ground, #fbfaf8); }
+:root[data-look='dark'] .rv-stages li[data-state='later'] > span, :root:not([data-look]) .rv-stages li[data-state='later'] > span { opacity: 0.86; } /* on paper white it would be too faint */
+li[data-state='left'] > .rv-node { box-shadow: inset 0 0 0 1.6px var(--dust); }
+li[data-state='left'] > .rv-node::after { content: ''; position: absolute; left: 25%; right: 25%; top: calc(50% - 0.8px); height: 1.6px; background: var(--dust); }
+.rv-stages li[data-state='done'] > span { color: color-mix(in srgb, var(--cream) 74%, var(--dust)); }
+.rv-stages li:is([data-state='now'], [data-state='ask']) > span:not(.only-read) { color: var(--cream); font-size: var(--t-3); font-weight: var(--w-2); }
+.rv-him { position: absolute; left: 0; top: 0; width: var(--him); height: var(--him); pointer-events: none; will-change: translate; }
+.rv-him canvas { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+.rv-halo { position: absolute; inset: -34%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--bob) 34%, transparent), transparent); }
+.rv[data-state='asking'] .rv-halo { background: radial-gradient(closest-side, color-mix(in srgb, var(--amber) 40%, transparent), transparent); }
+.rv:is([data-state='done'], [data-state='paused'], [data-state='none']) .rv-halo { opacity: 0.4; }
+/* Upright, where there is no room for it to lie */
+@container (max-width: 620px) {
+  .rv-stages { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .rv-stages li { flex-direction: row; align-items: center; gap: 14px; min-height: calc(30px * var(--text)); padding: 4px 0 4px 21px; text-align: left; }
+  .rv-stages li > span:not(.only-read) { margin: 0; padding: 0; }
+  .rv-stages li:is([data-state='now'], [data-state='ask']) { min-height: calc(var(--him) * 0.62); padding-left: 21px; }
+  .rv-stages li:is([data-state='now'], [data-state='ask']) > span:not(.only-read) { padding-left: 14px; }
+  .rv-him { scale: 0.62; }
+}
+.rv.up .rv-track i { width: 4px; margin: 0 0 0 -2px; }
+.rv.up .rv-now { background: linear-gradient(180deg, var(--bob), color-mix(in srgb, var(--bob) 20%, transparent)); }
+:root[data-contrast='high'] .rv-stages li[aria-current] { box-shadow: none !important; } /* Bob himself stands there */
+:root[data-contrast='high'] .rv-rest { background: var(--cream); height: 2px; margin-top: -1px; }
+@media (forced-colors: active) {
+  .rv-track i { forced-color-adjust: none; background: CanvasText; }
+  .rv-done { background: Highlight !important; }
+  .rv-node { border: 2px solid CanvasText; }
+  li[data-state='done'] > .rv-node { forced-color-adjust: none; background: Highlight; }
+  .dk-key.main { border: 1px solid ButtonText; }
+}
+
+/* ------------------------------------------- one thing that goes on, as a tile --- */
+.tg { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 20px; color: var(--cream); background: radial-gradient(170px 90px at 20px 10px, color-mix(in srgb, var(--hue) 15%, transparent), transparent), var(--tile); box-shadow: var(--tile-light); }
+.tg > .dk-bob { position: absolute; left: 4px; top: 4px; pointer-events: none; }
+.tg-head { display: flex; align-items: center; min-height: calc(50px * var(--text)); width: 100%; padding: 7px 14px 5px 51px; border-radius: inherit; text-align: left; }
+.tg.plain .tg-head { padding-left: 14px; }
+.tg-says { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.tg-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--t-2); font-weight: var(--w-2); line-height: 1.28; letter-spacing: -0.006em; }
+.tg-note { overflow: hidden; color: var(--dust); font-size: var(--t-1); line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+.tg[data-state='asking'] .tg-note { color: var(--amber); font-weight: 550; }
+.tg[data-state='failed'] .tg-note { color: var(--coral); }
+.tg.free .tg-note { color: var(--mint); }
+.tg-text { margin: 0; padding: 1px 14px 0; font-size: var(--t-2); line-height: var(--lh); color: color-mix(in srgb, var(--cream) 90%, var(--dust)); white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
+.tg-text:not(.whole, .large) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.tg-text[hidden] { display: none; }
+.tg-text.whole { max-height: 38vh; overflow-y: auto; }
+.tg-text.large { font-size: var(--t-3); font-weight: 550; color: var(--cream); }
+.tg-foot { display: flex; flex-wrap: wrap; gap: 0 2px; margin-top: auto; padding: 5px 8px 8px 6px; }
+.tg-foot .main { margin: 0 4px 0 8px; }
+.tg[data-state='asking'] .tg-foot { gap: 8px; padding: 10px 14px 14px; }
+.tg[data-state='asking'] .tg-foot .dk-key { flex: 1; min-width: 88px; margin: 0; font-size: var(--t-2); }
+.tg[data-state='asking'] .tg-foot .dk-key:not(.main) { background: var(--fill-2); color: var(--cream); }
+.dk-key.stops:hover { color: var(--coral); }
+.tg-bar { position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--ink-of), color-mix(in srgb, var(--ink-of) 50%, transparent)); transform: scaleX(var(--part, 0)); transform-origin: 0 50%; transition: transform 0.5s var(--out); }
+.tg-view { position: relative; overflow: hidden; margin: 3px 10px 4px; aspect-ratio: 16 / 9.4; border-radius: 12px; background: #1b1d25; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); container-type: size; }
+:root[data-look='light'] .tg-view { background: #e9e8e4; box-shadow: inset 0 0 0 1px rgba(20, 21, 26, 0.08); }
+.tg-view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.tg-place { position: absolute; left: 7px; bottom: 7px; max-width: calc(100% - 14px); display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: 99px; background: rgba(14, 15, 20, 0.86); color: #f6f5f2; font-size: calc(11.5px * var(--text)); line-height: 1.3; }
+.tg-place span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tg-place .dk-sign svg { width: 13px; height: 13px; }
+.tg-spot { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle, #fff 0 3px, transparent 3.5px), radial-gradient(closest-side, var(--hue), transparent); transition: translate var(--d-scene) var(--out); }
+.tg-blank { position: absolute; inset: 14% 12%; display: grid; align-content: start; gap: 9px; }
+.tg-blank i { height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--dust) 22%, transparent); }
+.tg-blank i:nth-child(1) { width: 46%; }
+.tg-blank i:nth-child(3) { width: 72%; }
+.tg-tell { display: flex; align-items: center; gap: 6px; padding: 4px 10px 2px; }
+.tg-tell .input { flex: 1; min-width: 0; min-height: var(--hit); padding: 6px 11px; border: 0; border-radius: 11px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--t-2); }
+.tg-from { display: grid; padding: 4px 6px 0; }
+.dk-source { display: flex; align-items: center; gap: 7px; min-height: var(--hit); padding: 4px 8px; border-radius: 9px; color: var(--dust); font-size: var(--t-1); text-align: left; }
+.dk-source:hover { background: var(--fill-2); color: var(--cream); }
+.dk-source span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tg.slim > :not(.dk-bob, .tg-head) { display: none; }
+.tg.slim .tg-says { opacity: 0; }
+.tg.slim { border-radius: 99px; }
+.tg.slim .tg-head { padding: 0; }
+:root[data-contrast='high'] .tg { box-shadow: inset 0 0 0 1.5px var(--edge); }
+@media (forced-colors: active) {
+  .tg { border: 1px solid CanvasText; }
+  .tg-bar { forced-color-adjust: none; background: Highlight; }
+  .tg-view { border: 1px solid CanvasText; }
+}
+/* With less motion the theme gives every element a very short transition, and what is measured in that moment is still the
+   old size. All of this is laid by measuring. */
+:root[data-motion='less'] :is(.rv, .tg, .dk, .stream, .hero, .next, .cw-asked) :is(*, *::before, *::after), :root[data-motion='less'] :is(.rv, .tg, .dk, .stream, .hero, .next, .cw-asked) { transition: none !important; }

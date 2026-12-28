@@ -56,7 +56,7 @@ async function everyone(t, options) {
   let part = '';
   talk.use = (skill) => use(name(part, skill));
   Object.assign(ctx, {
-    speaker: { on() {}, off() {}, rest() {}, say() {}, stop() {}, cut() {}, left: () => 0, talking: () => false, playing: () => false, mode: () => 'off' }, apps: b.agent.apps, uia: b.uia, files: { ...b.files, roots: () => [] }, isWin: false, wake: async () => {}, rest() {}, toDip: (p) => p,
+    speaker: { on() {}, off() {}, rest() {}, say() {}, stop() {}, cut() {}, left: () => 0, talking: () => false, playing: () => false, mode: () => 'off' }, apps: b.agent.apps, uia: b.uia, files: options?.files || { ...b.files, roots: () => [] }, isWin: false, wake: async () => {}, rest() {}, toDip: (p) => p,
     shell: { trashItem: async () => {}, showItemInFolder() {}, openExternal: async () => {} },
     home: { page: (n, handlers, { of } = {}) => (options?.pages?.set(n, handlers), of && beside.set(n, of)), pages: () => [...(options?.pages?.keys() || [])].filter((n) => !beside.has(n)), tell() {}, open: (n) => opened.push(n), ask: async (p, n, d) => options?.pages?.get(p)?.[n]?.(d), window: () => options?.homeWindow?.() || null },
   });
@@ -79,6 +79,7 @@ async function everyone(t, options) {
   add('compose');
   add('connections');
   add('crew');
+  add('deck');
   add('desk');
   add('dictation');
   add('easier');
@@ -91,14 +92,16 @@ async function everyone(t, options) {
   add('features');
   add('forward');
   add('guard');
+  add('handy');
+  add('many');
   add('heard');
   add('in-front');
   add('holo');
+  add('buildplan');
   add('lab');
   add('learn');
   add('learned');
   add('lens');
-  add('lessons');
   add('library');
   add('live-typing');
   add('live', { fetch: options?.fetch });
@@ -120,6 +123,7 @@ async function everyone(t, options) {
   add('placing');
   add('play');
   add('recall');
+  add('refs');
   add('review');
   add('rewind');
   add('rules');
@@ -138,12 +142,14 @@ async function everyone(t, options) {
   add('talk');
   add('tell');
   add('text');
+  add('threads');
   add('toolkit');
   add('translation');
   add('trouble');
   add('tutorials');
   add('undo');
   add('updates', options?.pages && { fetch: async () => { throw new Error('no network here'); } });
+  add('visual');
   add('wake');
   add('web');
   add('workspace');
@@ -217,6 +223,7 @@ async function everyone(t, options) {
   tap(jobs, 'enqueue', 'in line');
   tap(jobs, 'aside', (_, o) => (o?.work ? 'web' : 'alongside'), () => ({ id: 'x', spent: {} }));
   tap(jobs, 'question', 'alongside', () => {});
+  tap(talk.answers, 'put', 'question', () => ({ over: Promise.resolve() })); // answered beside a job
   tap(agent, 'follow', (r) => (/by the skill/.test(r.how) ? 'skills' : 'again'), () => {});
   tap(b.studio, 'told', 'art');
   tap(talk, 'perform', (s) => ((seen.said = s.note || s.doing || s.kind), 'here'));
@@ -226,13 +233,13 @@ async function everyone(t, options) {
   tap(talk, 'say', (_, told) => ((seen.said ??= told.answer), 'quick'));
 
   /** @returns { who, said, tried, asks }: the first that did something about it, what he said or did, who had a go at it and passed it on, and what he waits for a yes to */
-  async function route(text, { spoken = true, wait = 0 } = {}) {
+  async function route(text, { spoken = true, direct = null, wait = 0 } = {}) {
     seen.length = 0;
     seen.said = seen.begun = undefined;
     seen.turn = {};
     seen.tried = [];
     let over = false;
-    const was = agent.approval, done = talk.submit(text, { spoken, during: was }).finally(() => (over = true));
+    const was = agent.approval, done = talk.submit(text, { spoken, direct, during: was }).finally(() => (over = true));
     // What asks for a yes first is not over before there is one. What he does himself, as to open a program, is always over some time, on a slow PC later.
     for (const from = Date.now(); !over && !(agent.approval && agent.approval !== was) && Date.now() - from < (seen[0] === 'here' ? 30000 : 4000);) await Promise.race([done, sleep(4)]);
     if (wait) await sleep(wait);

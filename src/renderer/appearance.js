@@ -28,7 +28,6 @@ export const TOOLS = {
   rewind: ['Rewind', 'Find something you saw'],
   guides: ['Study guides', 'Review key concepts'],
   sheets: ['Worksheets', 'Practice what you learned'],
-  lessons: ['Visual lessons', 'Explore a topic step by step'],
   calendar: ['Calendar', 'Check your schedule and add events'],
   writing: ['Writing', 'Set up dictation and suggestions'],
   movies: ['Movie night', 'Find a film or series together'],

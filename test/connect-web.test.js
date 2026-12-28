@@ -127,10 +127,11 @@ test('Google Calendar: events with their guests, and a change that keeps everybo
     if (u.searchParams.get('fields') === 'attendees') return json({ attendees: [{ email: 'dana@example.com', responseStatus: 'accepted' }] });
     if (o.method) return json({});
     if (u.pathname.includes('holidays')) return json({ items: [{ id: 'h', summary: 'Christmas', start: { date: '2026-12-25' }, end: { date: '2026-12-26' } }] });
-    return json({ items: [{ id: 'e1', iCalUID: 'u1', summary: 'Lunch', start: { dateTime: '2026-12-25T12:00:00-05:00' }, end: { dateTime: '2026-12-25T13:00:00-05:00' }, attendees: [{ email: 'me@example.org', self: true, responseStatus: 'accepted' }, { email: 'dana@example.com' }], organizer: { self: true } }, { id: 'e2', status: 'cancelled' }] });
+    return json({ items: [{ id: 'e1', iCalUID: 'u1', summary: 'Lunch', hangoutLink: 'https://meet.google.com/abc-defg-hij', start: { dateTime: '2026-12-25T12:00:00-05:00' }, end: { dateTime: '2026-12-25T13:00:00-05:00' }, attendees: [{ email: 'me@example.org', self: true, responseStatus: 'accepted' }, { email: 'dana@example.com' }], organizer: { self: true } }, { id: 'e2', status: 'cancelled' }] });
   }));
   const [lunch, holiday] = await cal.events(at('2026-12-25T00:00'), at('2026-12-26T00:00'));
   assert.deepEqual([lunch.title, lunch.start, lunch.others, lunch.fixed], ['Lunch', at('2026-12-25T12:00'), ['dana@example.com'], false]);
+  assert.deepEqual([lunch.link, holiday.link], ['https://meet.google.com/abc-defg-hij', '']); // for "join my meeting"
   assert.deepEqual([holiday.day, holiday.lastDay, holiday.fixed], ['2026-12-25', '2026-12-25', true]);
   await cal.change(lunch, { guests: ['jo@example.com', 'Dana@example.com'] });
   assert.deepEqual(calls.at(-1), ['PATCH', 'e1', 'all', { attendees: [{ email: 'dana@example.com', responseStatus: 'accepted' }, { email: 'jo@example.com' }] }]);
@@ -145,7 +146,7 @@ test('Outlook: a search, a mail with hidden recipients, and events', async () =>
   const pass = PASS(async (url, o = {}) => {
     const u = new URL(url);
     calls.push([o.method || 'GET', decodeURIComponent(u.pathname.replace('/v1.0/me', '')), u.searchParams, o.body]);
-    if (u.pathname.endsWith('/calendarView')) return json({ value: [{ id: 'e', iCalUId: 'u', subject: 'Call', start: { dateTime: '2026-12-25T17:00:00.0000000' }, end: { dateTime: '2026-12-25T18:00:00.0000000' }, isOrganizer: true, organizer: { emailAddress: { address: 'me@example.org' } }, attendees: [{ emailAddress: { address: 'dana@example.com' } }], showAs: 'busy', type: 'occurrence' }] });
+    if (u.pathname.endsWith('/calendarView')) return json({ value: [{ id: 'e', iCalUId: 'u', subject: 'Call', onlineMeeting: { joinUrl: 'https://teams.microsoft.com/l/meetup-join/1' }, start: { dateTime: '2026-12-25T17:00:00.0000000' }, end: { dateTime: '2026-12-25T18:00:00.0000000' }, isOrganizer: true, organizer: { emailAddress: { address: 'me@example.org' } }, attendees: [{ emailAddress: { address: 'dana@example.com' } }], showAs: 'busy', type: 'occurrence' }] });
     if (o.method === 'POST') return new Response('', { status: 202 });
     return json({ value: [{ id: '1', from: { emailAddress: { name: 'Dana', address: 'dana@example.com' } }, subject: 'Hi', receivedDateTime: '2026-12-20T10:00:00Z', isRead: true }, { id: '2', from: { emailAddress: { name: 'Dana', address: 'dana@example.com' } }, subject: 'New', receivedDateTime: '2026-12-21T10:00:00Z', isRead: false }] });
   }, 'microsoft');
@@ -155,6 +156,7 @@ test('Outlook: a search, a mail with hidden recipients, and events', async () =>
   await box.send({ raw: 'Subject: x\r\n\r\ny', bcc: ['b@example.com'] });
   assert.match(Buffer.from(calls.at(-1)[3], 'base64').toString(), /^Bcc: b@example\.com\r\nSubject: x/);
   const [call] = await new OutlookCalendar(pass).events(at('2026-12-25T00:00'), at('2026-12-26T00:00'));
+  assert.equal(call.link, 'https://teams.microsoft.com/l/meetup-join/1');
   assert.deepEqual([call.start, call.others, call.recurring], [at('2026-12-25T12:00'), ['dana@example.com'], true]);
 });
 

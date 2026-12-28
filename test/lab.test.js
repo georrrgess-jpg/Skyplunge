@@ -93,6 +93,9 @@ test('the models say what the textbooks say', async () => {
     ['interest', { month: 0, costs: 0 }, 10, 'total', 1628.89, 0.0001], ['interest', { rate: 7.2, costs: 0 }, 0, 'twice', 9.97, 0.001], ['interest', { month: 0, costs: 0 }, 10, 'simple', 1500, 0.001],
     ['chance', {}, 0, 'ways', 252, 0], ['chance', {}, 0, 'wide', Math.sqrt(2.5), 0.001], ['chance', { balls: 3000 }, 100, 'near', 65.6, 0.04], ['chance', { balls: 3000 }, 100, 'right', 50, 0.02],
     ['neural', {}, 0, 'dials', 17, 0],
+    ['water', { warm: 18, damp: 100 }, 0, 'full', 15.4, 0.02], ['water', { warm: 30 }, 0, 'full', 30.4, 0.02], ['water', { warm: 18, damp: 75 }, 0, 'base', 560, 0.08], // 125 m for each degree down to the dew point
+    ['matter', { high: 3000 }, 0, 'boil', 90, 0.01], ['matter', {}, 0, 'boil', 100, 0.002], ['matter', { high: 8800 }, 0, 'boil', 70, 0.03],
+    ['fractions', { take: 1, cut: 2, take2: 1, cut2: 3 }, 0, 'sum', 83.333, 0.0001], ['slope', { m: 1 }, 0, 'tilt', 45, 0.0001],
   ];
   for (const [id, v, t, k, value, share] of BOOK) near((await run(id, v, t))[k], value, share, `${id} ${k} ${JSON.stringify(v)}`);
 

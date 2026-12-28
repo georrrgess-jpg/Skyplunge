@@ -75,9 +75,9 @@ const chemical = (s) => {
   return t === s && !/^(?:\d*\s?(?:[A-Z][a-z]?\d*){2,}[\s+→⇄]*)+$/.test(s) ? s : t.replace(/(?<=\b\d*(?:\(?[A-Z][a-z]?\d*\)?\d*)*(?:[A-Z][a-z]?|\)))\d+/g, (n) => [...n].map((d) => LOWER[d]).join(''));
 };
 
-/** "E = m * c^2", then "m: mass of the body". Letters that are explained have a colour, here and there. */
-function formula(scene, lines, headline, problems) {
-  const t = scene.theme, { about, rows } = body(lines), sums = [], names = [];
+/** "E = m * c^2" and "m: mass of the body" apart. @returns { sums, names: [{ name, label, said, color }], apart(s) for reading it, about, title } */
+function termsIn(lines, headline, problems) {
+  const { about, rows } = body(lines), sums = [], names = [];
   for (const { text: raw } of rows) {
     const cut = /^([^:=]{1,30}?)\s*(?::|\s[-–—])\s+(\S.*)$/.exec(raw), [name, rest] = cut ? [cut[1], cut[2]] : [raw, null], it = item(name);
     if (rest !== null && it.label.length <= 24 && !/[=^*/]/.test(it.label)) names.push({ ...it, name: it.label.replace(/\s+/g, '_'), said: rest });
@@ -88,6 +88,12 @@ function formula(scene, lines, headline, problems) {
   if (sums.length > 5) (sums.length = 5), problems.push('only the first 5 formulas fit');
   // Of "4ac" the a and the c are explained: they are two letters there, not one word, and each has its colour.
   const single = names.map((n) => n.name).filter((n) => /^\p{L}$/u.test(n)), apart = (s) => (single.length < 2 ? s : s.replace(/(?<![\p{L}_])\p{L}{2,}(?![\p{L}_(])/gu, (w) => (!names.some((n) => n.name === w) && [...w].every((c) => single.includes(c)) ? [...w].join(' ') : w)));
+  return { sums, names, apart, about, title: headline.title };
+}
+
+/** Letters that are explained have a colour, here and there. */
+function formula(scene, lines, headline, problems) {
+  const t = scene.theme, { sums, names, apart, about, title } = termsIn(lines, headline, problems);
   const hue = new Map(names.map((n, i) => [n.name, n.color ?? i % 8])), els = new Map(), MAX = 780;
   const word = (name, made) => {
     const c = hue.get(name);
@@ -130,7 +136,7 @@ function formula(scene, lines, headline, problems) {
     });
     y += h + 6;
   }
-  return { ...about, title: headline.title, w: W, h: names.length ? y - 6 : tall };
+  return { ...about, title, w: W, h: names.length ? y - 6 : tall };
 }
 
 // --- code -----------------------------------------------------------------------
@@ -229,4 +235,4 @@ function shot(scene, lines, headline, problems, { picture } = {}) {
   return { ...about, title: headline.title, w: all.length ? X + list : w, h: Math.max(h, y - 16) };
 }
 
-module.exports = { setFormula, formula, code, shot };
+module.exports = { setFormula, chemical, termsIn, formula, code, shot };

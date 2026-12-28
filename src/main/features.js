@@ -26,6 +26,7 @@ const FEATURES = [
   { key: 'start', page: 'start', name: 'the start page', may: W('(?:main |home |start )(?:page|screen|window|menu)|dashboard|home|spending|costs?'), says: 'Here it is.' },
   // Without a page: how it is asked for.
   { key: 'holo', name: 'holograms', may: W('holograms?|3-?d(?: models?)?'), says: 'Which one? Say for example “show me a hologram of the heart”.' },
+  { key: 'refs', name: 'reference boards', may: W('references?|(?:reference|mood) ?-?boards?|inspiration(?: boards?)?'), says: 'References for what? Say for example “show me references for a craftsman house”.' },
   { key: 'explain', name: 'explanations', may: W('explanations?|explainers?|explain(?:ing)?|teaching board'), says: 'What should I explain? Say for example “explain how the heart works”.' },
   { key: 'drawing', name: 'drawing', may: W('drawings?|diagrams?|mind ?maps?|charts?'), says: 'What should I draw? Say for example “draw a mind map of my project”.' },
 ];
@@ -42,7 +43,7 @@ const tidy = (s) => phrase(s).replace(/[\s,]+(?:please|bob|thanks|thank you|for 
 const HELP = {
   reading: 'Ask “Highlight the word gravity on this page”. For 30 seconds, try “Help more”, “Next match” or “Highlight the whole line”. Say “Clear spotlight” to finish. Windows reads the visible words locally.',
   tour: 'In my window press F1 or ask “What can I say here?” Say “Next tip” to move on, “Help more” for a spotlight or “End tour” to finish.',
-  lessons: 'Open Study, then Visual lessons, or ask “Teach me fractions visually”. Say “Next step”, “Give me an example”, “Quiz me” or “Hint”.',
+  lessons: 'Visual lessons are in Discover now. Choose a picture and press “Teach me”, or ask “Teach me fractions”. Then say “Next”, “Give me an example”, “Quiz me” or “Hint”.',
   play: 'Say “Come out of the taskbar”. Then try “Do a backflip”, “Dance” or “Sit on the taskbar”. Say “Go home” when you’re done.',
   saver: 'Open Cost coach and review Session Saver. It uses Saver for simple requests, Thrifty listening and Windows speech until I rest. API charges can still apply.',
   find: 'In my window, press Ctrl+K. Choose Files to search your folders or Calculate to try “= 15% of 80”. Choose Tools to prepare a command and review it on Start.',

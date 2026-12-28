@@ -11,8 +11,8 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8');
 /** Code and looks without the lines that are only there for people who read the project: a saved page has no use for them. */
 const lean = (code) => code.replace(/^[ \t]*(?:\/\/.*|\/\*[\s\S]*?\*\/[ \t]*)\r?\n/gm, '');
 const safe = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-/** For inside a script element: nothing in it can end the element. */
-const json = (v) => JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+/** For inside a script element: nothing in it can end the element. A hologram is a drawing there, so its model stays here. */
+const json = (v) => JSON.stringify(v, (k, x) => (k === 'holo' ? undefined : x)).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const MORE = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0,U+2C60-2C7F,U+A720-A7FF';
 /** @param font a woff2 in base64, or two: the second has the rarer letters */
 const face = (font) => [].concat(font || []).map((data, i) => `@font-face{font-family:Onest;src:url(data:font/woff2;base64,${data}) format('woff2');font-weight:100 900${i ? `;unicode-range:${MORE}` : ''}}`).join('');

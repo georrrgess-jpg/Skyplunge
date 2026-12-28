@@ -122,9 +122,21 @@ module.exports = (ctx) => {
       } catch (e) {
         // The socket already reconnects once before the first event. Never
         // buy another copy of a charged step or act on a partial command.
-        if (signal.aborted || billed || all.trim() || e.cut) throw e;
+        if (signal.aborted || billed) throw e;
+        if (all.trim() || e.cut) {
+          // Unless there is no internet at all: nothing of the reply has been acted on, so it can be had once more.
+          if (e.code !== 'network' || job.scrapped || !(await jobs.line.gone())) throw e;
+          job.scrapped = true;
+          tries = Math.max(tries, 1);
+        }
         if (thrift.concede(e, request, kind)) continue;
         if (e.code === 'rate') jobs.easeOff();
+        if (e.code === 'network' && tries >= 1 && (job.outages || 0) < 3) {
+          job.outages = (job.outages || 0) + 1;
+          if (!(await jobs.online(job, signal))) throw Object.assign(new Error('the internet didn’t come back'), { code: 'network' });
+          tries = 0;
+          continue;
+        }
         if (tries >= WAITS.length || !['network', 'incomplete', 'rate', 'busy'].includes(e.code)) throw e;
         job.detail = e.code === 'network' ? 'Waiting for the internet' : 'OpenAI is busy, trying again';
         jobs.show();
@@ -166,6 +178,7 @@ module.exports = (ctx) => {
 
   async function work(job, signal) {
     const { Helper } = require('../web/helper');
+    if (job.retried && job.card) saved.results = saved.results.filter((r) => r.id !== job.card.id), (job.card = null); // what the first try said is no result
     const run = { job, began: Date.now(), step: 'Starting', helper: null, waiting: null, picture: '' };
     live.set(job.id, run);
     const helper = (run.helper = new Helper({
@@ -177,12 +190,13 @@ module.exports = (ctx) => {
           jobs.show();
           changed();
         },
-        turn: async () => ({ waited: await jobs.hold(job, signal), said: jobs.heard(job) }),
+        turn: async () => ({ waited: (await jobs.hold(job, signal)) + jobs.lostTime(job), said: jobs.heard(job) }),
         spot: (spot) => {
           job.spot = { ...spot, at: Date.now() };
           agent.crew?.changed();
         },
         user: (what) => jobs.duringWait(job, signal, () => handOver(run, what, signal)),
+        touched: () => ((job.touched = true), jobs.show()), // noted before it presses anything, for after a crash
         account: (host) => {
           if (!host || saved.accounts.includes(host)) return;
           saved.accounts.push(host);
@@ -198,6 +212,7 @@ module.exports = (ctx) => {
       kept = out.tab;
       return finish(run, out);
     } finally {
+      job.harmless = !helper.touched;
       live.delete(job.id);
       helper.close(kept);
       changed();
@@ -227,6 +242,7 @@ module.exports = (ctx) => {
       if (tab) last = { tab, id: result.id, timer: setTimeout(() => last?.tab === tab && !tab.shown && drop(), LINGER_MS) };
     }
     told = { id: result.id, at: Date.now(), request: talk.request || 0 };
+    job.data = { table: out.table, text: out.result }; // the rows themselves, for whoever goes on from here
     job.card = { type: 'web', id: result.id, title: result.title, rows: out.table?.rows.length || 0, ready: out.kind === 'ready' };
     // Nobody can guess that there is more to it than the sentence.
     const more = !job.group && out.kind === 'done' && !job.own && (out.table || out.result.length > 60) && saved.hints < HINTS;
@@ -424,7 +440,7 @@ module.exports = (ctx) => {
     clearTimeout(last?.timer);
     browser?.close();
   });
-  const api = { start, showBrowser, hideBrowser, openPage, view, handlers, live, engine, results: () => saved.results, close: () => browser?.close(), saving: () => writing, think, askUser, say, tabOf };
+  const api = { start, work, showBrowser, hideBrowser, openPage, view, handlers, live, engine, results: () => saved.results, close: () => browser?.close(), saving: () => writing, think, askUser, say, tabOf };
   agent.web = api;
   return api;
 };

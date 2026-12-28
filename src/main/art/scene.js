@@ -15,6 +15,7 @@ const { CREATURES } = require('./creatures');
 const { THINGS, HAIR } = require('./things');
 const { astride, MOUNT } = require('./people');
 const { WORDS, ROLES } = require('./kinds');
+const rooms = require('./rooms'), places = require('./places');
 
 const { Pic, random, smooth, straight, oval, rect, f } = P;
 // A runaway script must not hold up the mouse: so many lines, copies in one scatter, copies in all, and letters of SVG.
@@ -146,6 +147,8 @@ const ITEMS = {
   // A wave in front of what swims, so that it is in the water and not on top of it.
   waterline(p, i, g) { L.waterline(p, g.y(i.n[0], 80), i.colours[0] || '#3b78b8', g.x(i.n[1], 50), g.u(i.n[2], 60)); },
   shafts(p, i, g) { L.shafts(p, g.lamp ? g.lamp.x : g.x(i.n[0], 70)); },
+  ...rooms.ITEMS,
+  ...places.ITEMS,
 };
 
 /** One stroke of a real tool: pressure, bristles, dry ends. */
@@ -330,13 +333,15 @@ function scatter(p, it, g, put) {
   }
 }
 
+// Furniture that he places by himself when a room is asked for: the model need not know the names.
+const HIS = new Set(['fir', 'oak', 'ship', 'daisy', ...Object.keys(rooms.HOME)]);
 /** What the model may write, in as few words as will do. */
 const GUIDE = `One line, items apart by |, from back to front. X Y are percent of the picture (for things on the ground Y is their feet), SIZE percent of its height. Colours by name or #hex.
 sky day|dawn|sunset|dusk|night|storm|winter|space|underwater, paper COLOUR (instead of a sky), sun X Y SIZE, moon X Y SIZE, stars N, clouds N, cloud X Y SIZE, aurora, rainbow, rain, snow, fog Y
-mountains Y, hills Y, dunes Y, ground Y, beach Y, sea Y, lake X Y WIDTH, river X Y, road X Y, city Y, forest Y SIZE pine, grass Y, flowers Y, floor Y
-THING X Y SIZE COLOUR flip: ${[...PLACED].filter((k) => !['fir', 'oak', 'ship', 'daisy'].includes(k)).join(' ')}. People: woman 40 90 40 red long blond hair, also man girl boy, old, beard, dark skin, wave, hat, glasses riding:horse|bicycle, sitting:bench|sofa|chair, holding:balloon|umbrella|book, playing:guitar, kicking, running, dancing, sitting (thing included). Animals: asleep, lying, walking. An animal sits on branch or roof when both have the same X Y
+mountains Y, hills Y, dunes Y, ground Y, beach Y, sea Y, lake X Y WIDTH, river X Y, road X Y, city Y, forest Y SIZE pine, grass Y, flowers Y, floor Y, street Y
+THING X Y SIZE COLOUR flip: ${[...PLACED].filter((k) => !HIS.has(k)).join(' ')}. People: woman 40 90 40 red long blond hair, also man girl boy, old, beard, dark skin, wave, hat, glasses riding:horse|bicycle, sitting:bench|sofa|chair, holding:balloon|umbrella|book, playing:guitar, kicking, running, dancing, sitting (thing included). Animals: asleep, lying, walking. An animal sits on branch or roof when both have the same X Y
 scatter N THING X Y W H SIZE
 circle X Y R COLOUR, oval X Y RX RY, box X Y W H, blob COLOUR X Y X Y ... (smooth), poly, line WIDTH X Y X Y ..., brush ink|pencil|marker|chalk WIDTH X Y ..., glow X Y R, add soft, flat, faint, and straight for a line with corners
-text X Y SIZE "words", frame left|right (leaves close to the eye), shafts (sunbeams), mirror ... mirror (both sides alike), medium watercolour|ink|pencil|pastel|chalk|flat|papercut|neon|colouring|blueprint`;
+text X Y SIZE "words", frame left|right (leaves close by), shafts (sunbeams), mirror ... mirror (both sides alike), medium watercolour|ink|pencil|pastel|chalk|flat|papercut|neon|colouring|blueprint`;
 
 module.exports = { paint, count, readItem, GUIDE, ITEMS, PLACED, ALIASES, MEDIUM, MOST_ITEMS };

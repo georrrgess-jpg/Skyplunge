@@ -68,7 +68,7 @@ class OutlookCalendar {
 
   async events(from, to) {
     const out = [];
-    let next = `${ME}/calendarView?startDateTime=${new Date(from).toISOString()}&endDateTime=${new Date(to).toISOString()}&$top=200&$select=id,iCalUId,subject,location,bodyPreview,start,end,isAllDay,isCancelled,showAs,attendees,organizer,isOrganizer,type,responseStatus`;
+    let next = `${ME}/calendarView?startDateTime=${new Date(from).toISOString()}&endDateTime=${new Date(to).toISOString()}&$top=200&$select=id,iCalUId,subject,location,bodyPreview,start,end,isAllDay,isCancelled,showAs,attendees,organizer,isOrganizer,type,responseStatus,onlineMeeting`;
     for (let n = 0; next && n < 8; n++) {
       const r = await call(this.pass, next); // times come in UTC unless asked otherwise
       out.push(...(r.value || []).filter((e) => !e.isCancelled).map(fromGraph));
@@ -106,7 +106,7 @@ function fromGraph(e) {
   const utc = (t) => Date.parse(`${t.dateTime.slice(0, 19)}Z`), allDay = !!e.isAllDay;
   const mine = e.isOrganizer !== false, organizer = person(e.organizer);
   return {
-    uid: e.iCalUId || e.id, title: e.subject || '', place: e.location?.displayName || '', text: e.bodyPreview || '', recurring: e.type && e.type !== 'singleInstance',
+    uid: e.iCalUId || e.id, title: e.subject || '', place: e.location?.displayName || '', link: e.onlineMeeting?.joinUrl || '', text: e.bodyPreview || '', recurring: e.type && e.type !== 'singleInstance',
     allDay, ...(allDay ? { day: e.start.dateTime.slice(0, 10), lastDay: dayKey(dayOf(e.end.dateTime.slice(0, 10), -1)), start: dayOf(e.start.dateTime.slice(0, 10)).getTime(), end: dayOf(e.end.dateTime.slice(0, 10)).getTime() } : { start: utc(e.start), end: utc(e.end) }),
     busy: e.showAs !== 'free' && e.responseStatus?.response !== 'declined', declined: e.responseStatus?.response === 'declined',
     // The guests of the user's own event are told of a change. In somebody else's it is that person's business.

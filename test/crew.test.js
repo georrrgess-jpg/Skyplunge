@@ -135,6 +135,12 @@ test('one wish becomes three jobs that go on together, and one waits for what an
     { re: /web hand/, replies: ['go hotels.com', 'done Hotel Nova is 90.\nHotel Nova, 90 a night'] },
     { re: /The job: Write to Sam/, replies: ['The letter is ready.\n\nDear Sam, it is the Nova.'] },
   );
+  // The first of them begins before the plan is there: here it takes until the others have begun.
+  const { create } = r.agent.socket;
+  r.agent.socket.create = async (body, how) => {
+    if (/web hand/.test(JSON.stringify(body.input))) await until(() => r.crew.view().jobs.length === 3);
+    return create(body, how);
+  };
   r.say('While I work, find a hotel in Rome, write to Sam which one it is and fill in the order for Ada');
   await until(() => r.crew.view().jobs.length === 3);
   assert.ok(r.crew.view().jobs.filter((j) => j.state === 'working').length === 2);

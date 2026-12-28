@@ -79,6 +79,7 @@ function makeHome({ ipcMain, makeWindow, send, screen, ROOT, isWin, look = () =>
   };
   const appear = (w) => w && !w.isDestroyed() && !w.isVisible() && !w.isMinimized() && (calm && w.showInactive ? w.showInactive() : w.show());
   const open = (page = '', { quiet = false } = {}) => {
+    if (page === 'lessons') page = 'lab'; // a shortcut that was made when visual lessons had a page of their own
     page = beside.get(page) || page; // or the window would come up empty
     if (win && !win.isDestroyed()) {
       // While it still loads, nobody there can go anywhere yet. Then this is the page it begins with.

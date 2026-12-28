@@ -17,10 +17,11 @@ async function bench(t, { key = true, budget = 1, delay = 15, approval = 'risky'
   t.after(() => fake.close());
   process.env.BOB_API_BASE = fake.base;
   t.after(() => delete process.env.BOB_API_BASE);
-  const b = { shows: [], strokes: [], closed: [], item: null, press: null, made: [] };
+  const b = { extras: [], told: [], shows: [], strokes: [], closed: [], item: null, press: null, made: [] };
   let n = 0;
   const board = {
     show: (s) => { const id = s.id ?? `p${++n}`; b.item = { ...(b.item?.id === id ? b.item : {}), ...s, id }; b.shows.push({ ...s, id }); return id; },
+    extra: (id, more) => { b.extras.push(more); if (b.item?.id === id) b.item.extra = { ...b.item.extra, ...more }; }, tell: (channel, data) => b.told.push([channel, data]),
     strokes: async (id, s) => { b.strokes.push(s); await sleep(b.slow || 1); }, current: () => b.item, close: (id) => { if (!id || b.item?.id === id) (b.item = null), b.closed.push(id); }, save: async () => 'C:\\Pictures\\Bob\\x.png', onAction: (fn) => (b.press = fn),
   };
   const easel = {

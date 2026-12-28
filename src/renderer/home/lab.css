@@ -74,13 +74,40 @@
 :is(.lab-scale, .lab-map, .lab-making)[hidden] { display: none; }
 .lab-frame { position: relative; display: flex; flex-direction: column; min-height: 0; }
 .lab-over .lab-frame { flex: 1; }
+/* The lesson, below the picture: its way, one thought, and what one can press */
+.lab-lesson { display: grid; gap: 10px; margin-top: 10px; padding: 12px 14px 14px; border-radius: var(--r-3); background: color-mix(in srgb, var(--hue) 9%, var(--ink-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 28%, transparent); }
+.lab-lesson[hidden] { display: none; }
+.lab-lesson-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lab-lesson-top .grow { flex: 1; }
+.lab-way { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.lab-way button { display: grid; place-items: center; min-width: 30px; min-height: 30px; padding: 3px 11px; border-radius: 15px; font-size: var(--t-2); font-weight: var(--w-2); color: var(--dust); box-shadow: inset 0 0 0 1px var(--line-2); font-variant-numeric: tabular-nums; }
+.lab-way button:hover { color: var(--cream); background: var(--fill); }
+.lab-way .was { color: var(--cream); background: color-mix(in srgb, var(--hue) 16%, transparent); box-shadow: none; }
+.lab-way [aria-current] { color: var(--cream); box-shadow: inset 0 0 0 2px var(--hue); }
+.lab-way .sr { display: none; }
+.lab-lesson-says { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 28px; }
+.lab-lesson-says p { flex: 1 1 340px; max-width: 68ch; font-size: calc(var(--t-3) * 1.12); line-height: 1.5; text-wrap: pretty; }
+.lab-lesson-says .ask { font-weight: var(--w-2); }
+.lab-lesson-says .lab-sum { flex: 0 1 auto; padding: 5px 14px; border-radius: 10px; font-size: var(--t-4); font-weight: var(--w-2); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--hue) 15%, transparent); }
+.lab-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(190px * min(var(--text), 1.5))), 1fr)); gap: 8px; }
+.lab-options button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px 6px 8px; border-radius: 12px; text-align: left; font-size: var(--t-3); line-height: 1.3; color: var(--cream); background: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); transition: background var(--d-quick) var(--glide), box-shadow var(--d-quick) var(--glide); }
+.lab-options button:not(:disabled):hover { box-shadow: inset 0 0 0 1.5px var(--hue); }
+.lab-options i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-style: normal; font-size: var(--t-2); font-weight: var(--w-2); background: var(--fill-2); }
+.lab-options i svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lab-options button:disabled { opacity: 1; color: var(--dust); cursor: default; }
+.lab-options .wrong span { text-decoration: line-through; text-decoration-thickness: 1px; }
+.lab-options button.right { color: var(--cream); font-weight: var(--w-2); background: color-mix(in srgb, var(--mint) 14%, var(--ink-2)); box-shadow: inset 0 0 0 1.5px var(--mint); }
+.lab-options .right i { background: var(--mint); color: var(--ink-2); }
+.lab-why { font-size: var(--t-3); line-height: 1.5; color: var(--dust); text-wrap: pretty; max-width: 76ch; }
+.lab-why.right { color: var(--cream); }
+:root[data-motion='less'] .lab-options button { transition: none; }
 /* What he says while he guides: read by everybody, heard by whoever has him awake */
 .lab-says { position: absolute; z-index: 4; left: 50%; bottom: 12px; translate: -50%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; width: max-content; max-width: min(calc(100% - 24px), 760px); padding: 11px 12px 11px 18px; border-radius: var(--r-3); background: var(--ink-2); box-shadow: 0 0 0 1px var(--line-2), var(--lift); }
 .lab-says[hidden] { display: none; }
 .lab-says p { flex: 1 1 260px; font-size: var(--t-3); line-height: 1.45; text-wrap: pretty; }
 .lab-says .acts { display: flex; align-items: center; gap: 6px; margin: 0; }
 .lab-nth { margin-right: 4px; font-size: var(--t-2); color: var(--dust); font-variant-numeric: tabular-nums; }
-.lab-stage.told :is(.lab-map, .lab-scale, .lab-part-card, .lab-zoom) { display: none; }
+.lab-stage.told :is(.lab-map, .lab-scale, .lab-part-card, .lab-zoom), .lab-stage.taught .lab-part-card { display: none; }
 .lab-part-card { position: absolute; z-index: 3; left: 12px; bottom: 12px; width: min(calc(290px * min(var(--text), 1.35)), calc(100% - 24px)); max-height: calc(100% - 66px); overflow: auto; padding: 13px 14px 11px; border-radius: var(--r-3); background: var(--ink-2); box-shadow: 0 0 0 1px var(--line-2), var(--lift); }
 .lab-part-card[hidden] { display: none; }
 .lab-part-card b { font-size: var(--t-3); font-weight: var(--w-2); }

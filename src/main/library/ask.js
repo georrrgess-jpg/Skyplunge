@@ -80,24 +80,27 @@ const mayOpen = (file) => DOCUMENT.test(file) || /\.(?:markdown|eml)$/i.test(fil
  */
 function filesSkill({ library, on, own = () => true, open, reveal, page, request = () => 0 }) {
   let source = null, others = [], revision = 0;
+  let gone = 0; // how often all of it was let go, as when they take a folder away from him
   let choice = false; // he has just asked which one
   const about = (found) => {
     revision++;
+    if (!found.length) gone++;
     others = found.map((p) => ({ ...reference(p), at: request() }));
     source = others[0] || null;
     choice = false;
   };
-  const guard = () => {
-    const mine = revision, at = request();
-    return () => mine === revision && at === request() && on();
+  // Beside a job several questions are looked up at the same time, and one does not take the place of another.
+  const guard = (beside = false) => {
+    const mine = beside ? gone : revision, at = request();
+    return () => (beside ? mine === gone : mine === revision && at === request()) && on();
   };
   /** A queued voice action can outlive its source or the user's permission. */
-  const does = (run) => {
-    const prepared = revision;
+  const does = (run, beside) => {
+    const now = () => (beside ? gone : revision), prepared = now();
     return { care: 'soon', run: async () => {
-      if (!on() || prepared !== revision) return null;
-      revision++;
-      return run(guard());
+      if (!on() || prepared !== now()) return null;
+      if (!beside) revision++;
+      return run(guard(beside));
     } };
   };
   const fresh = () => source && request() - source.at <= 2;
@@ -127,21 +130,23 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
       const named = others.find((o) => text.toLowerCase().includes(o.name.replace(/\.\w+$/, '').toLowerCase()));
       if (named) source = named;
     },
-    match(text, { running = false, wasAsked = false } = {}) {
+    match(text, { running = false, wasAsked = false, beside } = {}) {
       if (!on() || !own()) return null;
       const t = tidy(text), find = !DO_TOO.test(t) && FIND.exec(t);
       if (find) {
         const query = (find[1] || find[2] || find[3]).replace(/^(?:the word |anything (?:about|on) )/i, '').replace(/^["“](.*)["”]$/, '$1');
         return does(async () => (page(query), { answer: 'Here is what I found in your files.', voice: 'Here you go.' }));
       }
-      if (running || wasAsked) return null; // the job in hand comes first; the model can look things up with `docs`
-      const want = wanted(t), said = fresh() && SHOW.exec(t);
-      if (said && (!want || GENERAL.test(t))) return does(() => bring(source));
-      if (fresh() && (choice || /^(?:open|show)\b/i.test(t))) {
+      // In the middle of a job only a question that has nothing to do with it is answered from here, as opening a document would take
+      // the screen. For the job itself the model can look things up with `docs`.
+      if (wasAsked || (running && !beside?.())) return null;
+      const want = !running && wanted(t), said = fresh() && SHOW.exec(t);
+      if (!running && said && (!want || GENERAL.test(t))) return does(() => bring(source));
+      if (!running && fresh() && (choice || /^(?:open|show)\b/i.test(t))) {
         const one = pick(t, [...new Map(others.map((o) => [o.path, o])).values()]);
         if (one) return does(() => ((source = { ...one, at: request() }), (choice = false), bring(one)));
       }
-      if (fresh() && WHERE.test(t)) return does(() => bring(source, source.name, true));
+      if (!running && fresh() && WHERE.test(t)) return does(() => bring(source, source.name, true));
       if (want) {
         return does(async (current) => {
           const got = await look(want, (q, o) => current() ? library.search(q, o) : [], { fresh: () => library.fresh?.() ?? Promise.resolve() }).catch(() => null);
@@ -165,7 +170,7 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
         const given = wrap(t, found, (p) => sources.push(p));
         about(sources);
         return { given };
-      });
+      }, running);
     },
   };
 }

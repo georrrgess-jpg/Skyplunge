@@ -787,13 +787,13 @@ test('routines survive a restart, stay few, and a broken file does no harm', asy
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'deep', 'routines.json');
   const a = new Routines(file);
-  const names = Array.from({ length: 60 }, (_, i) => `open number${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} page`);
+  const names = Array.from({ length: 150 }, (_, i) => `open number${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} page`);
   for (const n of names) a.learn({ text: n, trail: trailOf('open x.com', 'press Go'), title: 'Page - X' });
-  assert.equal(a.list.length, 40);
+  assert.equal(a.list.length, 120);
   await until(() => fs.existsSync(file));
   await sleep(30);
   const b = new Routines(file);
-  assert.equal(b.list.length, 40);
+  assert.equal(b.list.length, 120);
   assert.match(b.hint(names.at(-1)), /open x\.com → press Go/);
   b.forget();
   assert.ok(!fs.existsSync(file));

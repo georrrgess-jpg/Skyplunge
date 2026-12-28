@@ -24,18 +24,21 @@ const { labelOf, SITES } = require('./phrases');
 const { VERBS } = require('./asked');
 const { beside } = require('./talk/beside');
 const { During } = require('./talk/during');
+const { Answers } = require('./talk/answers');
 const { begun: rightAtTheStart, noNoise } = require('./language');
 const system = require('./system');
 const { later } = require('./later');
 const { clampSize } = require('./ink');
 const { Jobs, sort, titleOf, unsuccessful } = require('./jobs');
-const { placeOf } = require('./routines');
+const { placeOf, openings } = require('./routines');
 const { Meant, doubtful } = require('./meant');
 const { Ahead, rest } = require('./ahead');
 const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const { mended } = require('./talk/changed');
 const { halves, alarms } = require('./talk/halves');
+const { shared, inOrder } = require('./talk/shared');
+const { pageTitle } = require('./guides');
 const { Opener } = require('./talk/opener');
 const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
@@ -152,6 +155,7 @@ class Session extends EventEmitter {
     // itself, such as the answer to a question in between, might be what the next "okay" is for. So might anything
     // at all that comes while a question is open: whoever asks says nothing more until it is answered.
     this.on('caption', (c) => {
+      this.answers.mouth.passes(c);
       if (!('by' in c)) c.by = (c.spent ? c.spent.by : this.relays ? agent.by : this.by) || null;
       // An answer beside the job and what the job itself says do not cut each other off.
       if (c.text && (c.aside || Date.now() < this.besideTill) && this.voice?.talking?.()) c.more = true;
@@ -186,6 +190,8 @@ class Session extends EventEmitter {
     this.wrong = new Wrong(this);
     this.missing = new Missing(this);
     this.during = new During(this);
+    this.answers = new Answers(this);
+    this.threads = this.answers.threads; // all that he has going, for those who show it
     this.phrase = phrase;
     this.opener = new Opener();
     input.on('panic', () => this.stopEverything());
@@ -306,8 +312,8 @@ class Session extends EventEmitter {
   /** Those that understand it, one after the other: the next is only asked when the one before passes it on. `own`: it is about his own things on the screen, and nothing to a job in hand. */
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
-      const found = (!about.brief || s.brief) && s.match(text, { running: this.agent.running, wasAsked: this.asked, ...about });
-      if (found) yield s.own ? { ...found, own: true } : found;
+      const found = (!about.brief || s.brief) && s.match(text, { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about });
+      if (found) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
     }
   }
 
@@ -440,12 +446,12 @@ class Session extends EventEmitter {
     const front = this.windows().find((w) => w.front);
     // "And then zip the folder": work on files waits for the job, which may still be at them.
     const later = this.agent.running && sort(text)?.kind === 'later';
-    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), amid: this.agent.running || this.chatted })].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
+    const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted })].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
     if (other) return { text: other };
     // While a job runs, a second half may be meant for that.
-    if (!this.agent.running) for (const way of pieces(text)) {
+    if (!this.agent.running) for (const way of [shared(text, (n) => this.named(n)), ...pieces(text)].filter(Boolean)) {
       const parts = way.map((p) => (this.knows(p, true) ? p : readings(p).find((t) => this.knows(t, true))));
-      if (parts.every(Boolean)) return { text, parts };
+      if (parts.every(Boolean)) return { text, parts: inOrder(parts, text) };
     }
     return as;
   }
@@ -460,7 +466,8 @@ class Session extends EventEmitter {
     const ways = pieces(text);
     if (ways.length && this.skillFor(text)?.all) return null; // "move it to the left and make it bigger" is one wish, and is taken back as one
     if (!ways.length || this.understand(text).complete) return null;
-    const known = (p) => this.knows(p, true), here = (p) => this.understand(p).complete;
+    // `spot`: such a skill does it at once and takes no words of theirs along, as a switch of Windows.
+    const known = (p) => this.knows(p, true), here = (p) => this.understand(p).complete || !!this.skillFor(p, { brief: true })?.spot;
     return halves(text, ways, { known, here, alone: (p) => this.knows(p), taken: () => this.knows(text) });
   }
 
@@ -558,10 +565,11 @@ class Session extends EventEmitter {
     for (const skill of this.skillsFor(text, { wasAsked: false, spoken })) {
       const told = await (async () => skill.run())().catch((e) => void console.error('In between:', e.message));
       if (epoch !== this.epoch || !this.active) return true;
+      if (told?.given) return this.answers.ask(text, { given: told.given, sources: told.sources, turn });
       if (told && told !== true && !told.local) this.say(text, told, { aside: true });
       if (told) return true;
     }
-    if (await this.quick(text, { spoken, aside: true })) return true;
+    if (await this.quick(text, { spoken, aside: true, turn })) return true;
     if (epoch !== this.epoch || !this.active) return true;
     return !!(await this.jobs.hear(text, { turn }));
   }
@@ -753,6 +761,7 @@ class Session extends EventEmitter {
     this.ahead.over();
     this.stopped.abort();
     this.stopped = new AbortController();
+    this.answers.over();
   }
 
   /** Double Escape, the Stop button, or saying "stop". */
@@ -830,6 +839,7 @@ class Session extends EventEmitter {
     clearTimeout(this.holdTimer);
     // Never talk over the user. In a live conversation it takes more than a cough, see talk/call.js.
     if (this.heard.compose || this.heard.assistRoute || !this.live?.begins()) {
+      this.answers.mouth.cut();
       this.voice?.stop();
       if (this.answering) this.answering.hushed = true;
     }
@@ -946,7 +956,7 @@ class Session extends EventEmitter {
     if (this.scribe?.on) return; // every word is only written down, see parts/dictation.js
     this.live?.words(text);
     // "Stop" must not wait for the end of the sentence.
-    if (!this.halfStopped && (this.agent.running || this.busy > 0 || this.agent.studio?.job) && isStop(text)) {
+    if (!this.halfStopped && (this.agent.running || this.busy > 0 || this.agent.studio?.job) && isStop(text) && !this.answers.taken(text)) {
       this.halfStopped = true;
       this.stopEverything();
       return;
@@ -1053,7 +1063,7 @@ class Session extends EventEmitter {
     if (text && isStop(text) && !this.agent.approval) {
       turn.outcome = 'stopped';
       this.emit('transcript', { text, final: true });
-      if (!stopped) this.stopEverything();
+      if (!stopped && !this.answers.letGo(text)) this.stopEverything();
       return;
     }
     const breath = this.lastWord && heard.how ? heard.began - this.lastWord : Infinity; // since the last thing they said
@@ -1353,6 +1363,8 @@ class Session extends EventEmitter {
     // What was ignored stays ignored, and a stop since then settled the matter.
     if (['dropped', 'stopped'].includes(turn.outcome) || turn.epoch !== this.epoch) return;
     if (this.jobs.revise(turn, text)) return; // it is still waiting in line
+    if (this.answers.revise(turn, text)) return;
+    if (turn.beside && !turn.taken) return void this.submit(text, { spoken: true, turn }); // the job never heard of it, so it is not the job that was misheard
     this.answering?.abort(); // it is answering the wrong question
     this.clearing?.abort();
     this.request++;
@@ -1501,18 +1513,21 @@ class Session extends EventEmitter {
       }
       // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
       // What is typed as an answer comes with the number of its question instead (island:answer).
+      if ((!spoken || during === this.agent.approval) && this.agent.approval.each?.(text)) return; // several on one card, see crew/asking.js
       if (a === 'yes' && during !== this.agent.approval) return;
       if ((a === 'yes' || THANKS.test(text.trim())) && this.doubt(text, spoken && this.heard?.began)) return;
       if (a === 'yes') return this.agent.answer(true);
       // "No, to Anna" is more than a no.
       if (a === 'no') return /^\W*(?:no+|nope|nah|wait|not|don['’]?t)\b\W+(?:\S+\s+)*\S/i.test(text) && ['fix', 'add', 'swap'].includes(this.during.sort(text).kind) && this.agent.running ? void this.agent.send(text, { how: 'fix', strong: true }) : this.agent.answer(false);
+      const each = !guarded && !by && this.answers.several(text, { spoken, during, turn });
+      if (each) return each;
       const aside = await this.meanwhile(text, { spoken, turn });
       if (lost() || !this.active) return interrupted();
       return aside || (this.agent.running ? this.during.hear(text, { spoken, turn }) : this.agent.send(text));
     }
     const stopping = isStop(text), gone = stopping && this.letGo?.(text); // it was only about the timer they have just set
     if (gone) return this.say(text, gone);
-    if (stopping) return this.stopEverything();
+    if (stopping) return this.answers.letGo(text) ? undefined : this.stopEverything();
     const pending = this.pendingPage;
     if (!by && pending && pending.request === this.request && searching(text)) {
       // A second utterance can be ready before the first launch resolves.
@@ -1568,6 +1583,8 @@ class Session extends EventEmitter {
     // correction, suggestion or queued instruction cannot name a live menu.
     const menu = this.uia && !this.early.length && !this.agent.running && !this.asked && text === original &&
       (source === 'typed' || source === 'spoken') && menuRoute(text, this.input);
+    const each = !guarded && !by && !this.early.length && this.answers.beside() && this.answers.several(text, { spoken, during, turn });
+    if (each) return each;
     let deep = false; // it takes the model, whatever a part of it sounds like
     if (!menu && !whole && !this.early.length) {
       const read = this.reading(text);
@@ -1588,6 +1605,9 @@ class Session extends EventEmitter {
     const wasAsked = !guarded && this.asked, wasChat = !guarded && this.chatted;
     this.asked = this.chatted = false;
     this.request = (this.request || 0) + 1;
+    // One question beside a job doesn't take the place of the one before it: both get their answer.
+    const beside = !guarded && this.answers.beside() && this.answers.asks(text);
+    if (turn && this.agent.running) turn.beside = true;
     this.by = by; // the task that asks for it, or nobody but the user
     const early = this.early;
     this.early = [];
@@ -1596,10 +1616,10 @@ class Session extends EventEmitter {
     if (!early.length) {
       const { request } = this;
       for (const skill of taught || deep ? [] : this.skillsFor(text, { wasAsked, spoken, heard: heard && !by && !submission && !reviewed, direct: text === original ? source : null, onDrawing })) {
-        const told = await (async () => skill.run())().catch((e) => {
+        const over = this.answers.looking(text), told = await (async () => skill.run())().finally(() => setImmediate(over)).catch((e) => {
           if (submission) throw e;
           console.error('That did not work:', e);
-          if (lost() || request !== this.request || !this.active) return true;
+          if (lost() || (request !== this.request && !beside) || !this.active) return true;
           if (whole) {
             const failed = interrupted('I couldn’t confirm that step. I stopped before the next one.');
             this.emit('caption', { kind: 'error', text: failed.reason });
@@ -1616,7 +1636,7 @@ class Session extends EventEmitter {
           return true;
         });
         if (!this.active || lost()) return interrupted();
-        if (request !== this.request) {
+        if (request !== this.request && !beside) {
           // A separate request now owns the conversation. For a single
           // scheduled picture, Runner already follows Studio's 'made' event
           // and bill through completion, failure or replacement. Don't speak
@@ -1624,7 +1644,7 @@ class Session extends EventEmitter {
           if (by && !guarded && told?.spent?.picture && told.spent.by === by) return;
           return interrupted();
         }
-        if (told?.given) return this.answer(text, told);
+        if (told?.given) return beside ? void this.answers.ask(text, { given: told.given, sources: told.sources, turn }) : this.answer(text, told);
         if (told?.local || unsuccessful(told)) {
           if (!told.local && told.answer) this.say(text, told, { aside: this.agent.running });
           else if (!this.agent.running) this.setState('ready');
@@ -1635,13 +1655,13 @@ class Session extends EventEmitter {
       }
     }
     if (this.agent.running) {
-      const handled = !early.length && this.quick(text, { spoken, aside: true });
+      const handled = !early.length && this.quick(text, { spoken, aside: true, turn });
       if (handled && (await handled)) return;
       if (lost() || !this.active) return interrupted();
       const heard = !this.during.unsure(text) && this.jobs.hear(text, { turn });
       if (heard && (await heard)) return;
       if (lost() || !this.active) return interrupted();
-      if (!this.agent.running) return void this.work(text); // it has ended meanwhile
+      if (!this.agent.running) return beside && this.chat ? void this.answer(text) : void this.work(text); // it has ended meanwhile
       await this.during.hear(text, { turn, spoken });
       return;
     }
@@ -1740,27 +1760,29 @@ class Session extends EventEmitter {
     if (done.length) this.agent.note(`Bob has already done the first part of this request: ${done.map((s) => s.note).join('; ')}. Do not repeat it, carry on from there; a new window may still be loading${done.some((s) => s.kind === 'screenshot') ? '. The screenshot is on the clipboard, ready to paste with ctrl+v' : ''}`);
     else if (hint) this.agent.note(`Bob’s own first guess, which may be wrong: ${hint}`);
     if (ran.error) this.agent.note(`A shortcut for the next part did not work: ${ran.error}. Do it the normal way`);
-    this.work(text, { fresh: !done.length && !ran.error, reply: wasAsked, menu });
+    this.work(text, { fresh: !done.length && !ran.error, reply: wasAsked, menu, begun: (!ran.error && openings(done)) || undefined, had: done.map((s) => s.note).join('\n') });
   }
 
   /**
    * Hands a request to the agent: along a route that has proven itself, or else through the model.
    * @param fresh false when part of it is done already
+   * @param begun what was opened for it already, as lines, when that was all  @param had what was done for it already, in words
    * @param reply true when it answers a question of Bob's, so that it means nothing by itself
    */
-  work(text, { fresh = true, reply = false, menu = null } = {}) {
+  work(text, { fresh = true, reply = false, menu = null, begun, had = '' } = {}) {
     const { agent } = this;
     const taught = this.corrected?.(text);
     const { last: before } = this.jobs, last = before?.good && !before.stale && Date.now() - before.at < 30 * 60e3 ? before.text : '';
-    const known = fresh && !reply && (taught ? this.wayFor(text) : menu || agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle(), last }));
+    const way = () => agent.routines.ready(text, { place: placeOf(agent.front()), title: this.input.foregroundTitle(), last, begun });
+    const known = !reply && (fresh ? (taught ? this.wayFor(text) : menu || way()) : begun && !taught && way());
     // "Click Save" takes no thinking: he presses it by name. If there is no such thing, or two, the model looks.
     const clicks = !known && fresh && !reply && this.uia ? clicksOf(text) : [];
-    this.jobs.begin(known?.whole || text, { known: !!(known || clicks.length), reply });
-    if (known) return agent.follow(known);
+    this.jobs.begin(known?.whole || text, { known: !!(known || clicks.length), reply, begun });
+    if (known) return agent.follow(had ? { ...known, before: had } : known);
     if (clicks.length) return agent.follow({ text, lines: clicks.map((n) => `press ${n}`), done: clicks.length > 1 ? 'All clicked.' : `Clicked ${clicks[0]}.`, how: 'by the names they gave' });
     const hint = !reply && (this.jobs.pauseNote(text) || agent.routines.hint(text, last));
     if (hint) agent.note(hint);
-    agent.send(text, { goingOn: reply || this.jobs.carriesOn(text) });
+    agent.send(text, { goingOn: reply || this.jobs.carriesOn(text), before: had });
   }
 
   // --- quick answers ------------------------------------------------------
@@ -1769,10 +1791,10 @@ class Session extends EventEmitter {
    * @param aside true while a job is running, which such an answer must not disturb
    * @returns true when it has been dealt with (or a promise of that, for the weather)
    */
-  quick(text, { spoken, aside = false, wasAsked = false, wasChat = false, wait = false }) {
+  quick(text, { spoken, aside = false, wasAsked = false, wasChat = false, wait = false, turn = null }) {
     const now = Date.now();
     if (pardon(text) && !wasAsked) {
-      if (this.lastLine) this.say(text, { answer: this.lastLine, voice: this.lastVoice }, { aside }); // the same words, so that they have been made already
+      if (this.lastLine) this.say(text, { answer: this.lastLine, voice: this.lastVoice, thread: null }, { aside }); // the same words, so that they have been made already
       else if (aside) return false;
       else this.say(text, { answer: 'I hadn’t said anything yet.' });
       return true;
@@ -1801,15 +1823,15 @@ class Session extends EventEmitter {
       return wait ? interrupted('No action was requested.') : true;
     }
     if (!(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
-    const pending = this.answer(text);
+    const pending = !wait && this.answers.beside() ? this.answers.ask(text, { turn }) : this.answer(text); // work behind the windows is something larger, too
     return wait ? pending.then((r) => r || true) : true;
   }
 
   async sky(text, question, aside, wait) {
-    const { epoch, request } = this;
+    const { epoch, request } = this, over = this.answers.looking(text);
     if (!aside) this.setState('thinking', 'Checking the weather');
-    const report = await this.weather.answer(question).catch((e) => void console.error('Weather:', e.message));
-    if (epoch !== this.epoch || request !== this.request || !this.active) return wait ? interrupted() : true;
+    const report = await this.weather.answer(question).catch((e) => void console.error('Weather:', e.message)).finally(() => setImmediate(over));
+    if (epoch !== this.epoch || (request !== this.request && !aside) || !this.active) return wait ? interrupted() : true;
     if (report) this.say(text, report, { aside });
     else if (aside) return false;
     else if (wait) return (await this.answer(text)) || true;
@@ -1818,11 +1840,12 @@ class Session extends EventEmitter {
   }
 
   /** Shows and speaks an answer that is already complete. `common`: what is spoken says nothing about anyone, and will be said again. */
-  say(question, { answer, card, acts, mood, voice, spent, by, known, common = false, other = false }, { stock = false, aside = false } = {}) {
+  say(question, { answer, card, acts, mood, voice, spent, by, known, common = false, other = false, thread }, { stock = false, aside = false } = {}) {
     this.lastTalk = Date.now();
     if (!(stock || common)) [answer, voice] = this.opener.next(answer, voice);
     this.told(question, known || answer, { other }); // `other`: it was about another job, which the one in front need not hear of; `known`: what the model is told instead of words that came from outside, such as a mail
-    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock: stock || common, voice, ...(acts ? { acts } : {}), ...(spent ? { spent } : {}), ...(by === undefined ? {} : { by }), ...(aside ? { aside: true } : {}) });
+    const its = stock ? thread : this.answers.here(question, { answer, thread, spent, card });
+    if (answer) this.emit('caption', { kind: 'done', text: answer, card, mood, stock: stock || common, voice, ...(its ? { thread: its.id } : {}), ...(acts ? { acts } : {}), ...(spent ? { spent } : {}), ...(by === undefined ? {} : { by }), ...(aside ? { aside: true } : {}) });
     if (!aside && !this.agent.running) this.setState('ready');
   }
 

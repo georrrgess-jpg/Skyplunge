@@ -142,21 +142,22 @@ explain TITLE @WORLD
 | ask What fails first if X? | *the right one | a likely mistake | another | why: the reason
 4 to 8 scenes, one idea each; a part keeps its name. No done after.
 @WORLD, the look: space nature body earth sea history tech machine money food science maths law art sport
-Understanding, not facts: build up to the one idea that makes the rest plain.
-- Open with a puzzle from their life, no definition: “The back of a fridge is warm. Why?” Answer it by the end.
-- Each scene answers the why that the last one left, cause before effect.
-- In each something to picture: a real name, a number beside one they know (“70 times a minute, about once a second”).
-- \`say\`: 25 to 45 words, as to a clever friend: what to look at and why, not what the labels say. A new word comes with its meaning, and as \`term\`.
-- \`note PART:\` 4 to 10 words the picture can’t show. One or two a scene.
+Understanding, not facts: build up to the one idea that makes all plain.
+- Open with a puzzle from their life: “The back of a fridge is warm. Why?” Answered by the end.
+- Each scene answers the why the last left, cause before effect.
+- In each something to picture: a real name, a number beside a known one (70 a minute, once a second).
+- \`say\`: 25 to 45 words, to a clever friend: what to look at and why, not the labels. A new word with its meaning, as \`term\`.
+- \`note PART:\` 4 to 10 words the picture can’t show. One a scene.
 - One \`like\`, one scene of real numbers, one \`myth\` most believe.
-- Where a scene surprises, once: \`guess QUESTION? | *what it shows | what one might think\`.
-- Last a \`recap\` and an \`ask\` to work out, not to remember.
-Let the form show the idea, seldom the same twice: arrows (paths, loops; states: Gas (hot)), \`parts\` (a cutaway; Aorta: the main pipe), \`zoom\` (Leaf -> Cell -> Chloroplast, then what is in there), \`cause\` (A -> B: why), \`effect\` (they turn the first: Pressure: 1 to 8 bar, 2, then Volume: down, Heat: up a lot, above 7: what happens), \`steps\`, \`timeline\`, \`cycle\`, \`compare\` (: A, B, then Price: 5, 9), \`scale\` (Hair: 0.08 mm), \`spectrum\` (Acid -> Basic: 0 to 14, then Lemon: 2), \`worked\` (given: a = 2, FORMULA: why, answer: ...), \`plot\` (y = x^2, slope 1), \`calc\` (Years: 25, then = Total: Price * Years), \`bar\`, \`line\` (series: Anna, Ben, then 2030: 17, 0), \`myth\` (think:, fact:, why:), \`sequence\` (A -> B: message), \`kpi\`, any \`diagram\` KIND. @PICTURE after a name that does not say it.
-Like I'm five: 3 or 4 scenes, everyday things, no terms. For an exam: 6 to 8, exact terms, a \`worked\` question.
-Showing how on screen, they do it. All steps you are sure of in one call, then done:
+- Once, at a surprise: \`guess QUESTION? | *what it shows | what one might think\`.
+- Last a \`recap\` and an \`ask\` to work out, not remember.
+The form shows the idea, seldom twice alike (; is a new line): arrows (paths, loops, states: Gas (hot)), \`parts\` (Aorta: the main pipe), \`zoom\` (Leaf -> Cell -> Chloroplast; its parts), \`cause\` (A -> B: why), \`effect\` (they turn Pressure: 1 to 8 bar, 2; Volume: down; above 7: what happens), \`steps\`, \`timeline\`, \`cycle\`, \`compare\` (: A, B; Price: 5, 9), \`scale\` (Hair: 0.08 mm), \`spectrum\` (Acid -> Basic: 0 to 14; Lemon: 2), \`worked\` (given: a = 2, FORMULA: why, answer: ...), \`plot\` (y = x^2, slope 1), \`calc\` (Years: 25; = Total: Price * Years), \`bar\`, \`line\` (series: Anna, Ben; 2030: 17, 0), \`myth\` (think:, fact:, why:), \`sequence\` (A -> B: message), \`formula\` (F = m * a; F: the push), \`kpi\`, any \`diagram\` KIND. @PICTURE after an unclear name.
+Real things: \`holo\` THING turns (heart, DNA, volcano, Earth, engine), \`photo\` THING is real; under it PART: what it does, amounts (Year 10: 1000 * 1.05^10 €) or years.
+Like I'm five: 3 or 4 everyday scenes, no terms. For an exam: 6 to 8, exact terms, a \`worked\` question.
+Showing how on screen, they do it; all sure steps in one call, then done:
 explain click NAME: what to do       or double, right; look NAME only shows it
 explain type BOX = TEXT: what to do
 explain press ctrl+s: what to do
-X Y W H instead of NAME where it has none`,
+X Y W H for NAME where it has none`,
   ops: { explain },
 };

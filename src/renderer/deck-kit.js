@@ -1,0 +1,73 @@
+// What the strip under the bar, the full view and the Workshop are made of: a small Bob in the colour of his job, a key
+// with its sign, and the line with its stages. Everything that is shown goes in as text, never as HTML.
+import { Bob } from './bob.js';
+import { svg } from './icons.js';
+import { calm } from './ease.js';
+import { isLight } from './themes.js';
+import { DEEP, faceOf, hueOf } from './deck-logic.js';
+
+/** el('button', { class: 'dk-key', onclick }, 'Copy') */
+export function el(tag, props = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) node.setAttribute(k, v === true ? '' : v);
+  }
+  node.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
+  return node;
+}
+export const sign = (name) => {
+  const box = el('i', { class: 'dk-sign', 'aria-hidden': 'true' });
+  box.innerHTML = svg(name); // from our own list
+  return box;
+};
+/** Only touches the page when something is different. */
+export const put = (node, text) => node.textContent !== text && (node.textContent = text);
+/** The same for an attribute: written anew with the value it has, a large drawing would be painted again all the same. */
+export const set = (node, name, value) => node.getAttribute(name) !== value && node.setAttribute(name, value);
+export const hide = (node, away) => node.hidden !== !!away && (node.hidden = !!away);
+
+/** A key with a sign, and its word unless it is `bare`. */
+export function key(name, word, onclick, { kind = '', bare = false, label = word } = {}) {
+  return el('button', { class: `dk-key ${kind}${bare ? ' bare' : ''}`.trim(), type: 'button', 'aria-label': label, title: bare ? label : undefined, onclick }, name && sign(name), !bare && el('span', {}, word));
+}
+
+/** The colour of a thing as writing or as a line, on this glass. */
+export const inkOf = (id) => (isLight() ? DEEP[hueOf(id)] || hueOf(id) : hueOf(id));
+
+/**
+ * A small Bob for one thing that goes on. He moves while there is something to see and draws nothing afterwards.
+ * @returns { el, show(thread), stop(), poke() }
+ */
+export function little(id, size = 46, body = 0.66) {
+  const canvas = el('canvas', { class: 'dk-bob', 'aria-hidden': 'true' }), bob = new Bob(canvas, { accent: hueOf(id), size, body, above: 1.5 });
+  let told = '', resting = null;
+  const rest = (ms) => {
+    clearTimeout(resting);
+    resting = setTimeout(() => bob.stop(), ms);
+  };
+  return {
+    el: canvas,
+    bob,
+    show(t) {
+      const { mood, doing } = faceOf(t), way = doing ? { ...doing } : null, now = JSON.stringify([mood, way?.name]);
+      if (now === told) return;
+      told = now;
+      clearTimeout(resting);
+      bob.start();
+      bob.setState(mood);
+      bob.setDoing(way);
+      // Whoever has finished or only waits holds his face, and costs nothing any more.
+      if (['done', 'error', 'muted'].includes(mood)) rest(calm() ? 60 : 1900);
+      else if (t.state === 'waiting') rest(calm() ? 60 : 1600);
+    },
+    wake(ms = 1600) {
+      bob.start();
+      if (['done', 'error', 'muted', 'ready'].includes(JSON.parse(told || '["ready"]')[0])) rest(ms);
+    },
+    stop() {
+      clearTimeout(resting);
+      bob.stop();
+    },
+  };
+}

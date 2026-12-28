@@ -230,3 +230,14 @@ test('how far earlier jobs got is kept as well: the model can take it out, and �
   assert.match(await pack.saved.drop('earlier: plan the trip to Lisbon'), /^Gone/);
   assert.equal(journal.get(job.id), null);
 });
+
+test('how long jobs take is a few numbers by kind, and one word away from gone', async (t) => {
+  const b = await set(t), { pace } = b.parts.crew;
+  for (const s of [10, 12, 14]) pace.learn('web', s * 1000);
+  assert.deepEqual(pace.kept, { web: [10, 12, 14] });
+  assert.equal(b.parts.saved.kept().filter((x) => x.kind === 'pace').length, 1, 'listed with everything else that he keeps');
+  await b.say('delete that');
+  assert.ok(pace.kept.web, 'which nobody asked for and “that” never means');
+  assert.equal((await b.say('Forget how long your jobs take.')).said, 'Forgotten. I’ll learn it afresh.');
+  assert.deepEqual(pace.kept, {});
+});

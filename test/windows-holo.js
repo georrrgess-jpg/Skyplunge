@@ -1,7 +1,7 @@
 'use strict';
 // Holograms on a real desktop: they come up from one sentence without the model, take the mouse
 // only where they are, turn under the user's hand, come apart, open, and are saved as a picture.
-// One that Bob does not know is built from what the model writes, part by part.
+// One that Bob does not know is built from what the model writes, part by part. A build plan for a bookshelf stands there too.
 const fs = require('fs');
 const path = require('path');
 const { nativeImage, screen } = require('electron');
@@ -47,7 +47,7 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
   const watchdog = setTimeout(() => {
     console.log('FAIL  timed out');
     app.exit(1);
-  }, 260000);
+  }, 360000);
   settings.set({ voice: 'off' }); // nobody answers for the voice here, so he goes by the time it takes to read
   let asked = 0, pace = 60, reply = DUCK;
   socket.ready = async () => {};
@@ -216,6 +216,34 @@ module.exports = async ({ app, settings, socket, talk, wake, parts, input, windo
     check('...no name wanders across it as it turns', marred.all > 60 && marred.bad === 0, JSON.stringify(marred));
     await look('holo-10-turning');
     await say('Close it');
+
+    // A build plan stands in the same window. All of it is worked out on this PC.
+    const paid = asked, plans = parts.buildplan, panel = () => page(`document.getElementById('plan')?.textContent || ''`);
+    const files = (re) => { try { return fs.readdirSync(path.join(app.getPath('documents'), 'Bob'), { recursive: true }).filter((n) => re.test(n)); } catch { return []; } };
+    await say('Help me build a bookshelf, 80 cm wide');
+    check('a build plan comes from one sentence', !!plans.now(), plans.now()?.title);
+    check('...with its size on it', await until(async () => /How large/.test(await panel()) && /80 cm/.test(await panel()), 15000));
+    await sleep(3500);
+    await look('holo-11-plan');
+    await say('Next');
+    check('...and goes step by step', await until(async () => /Step 1 of/.test(await panel()), 8000));
+    await say('Next');
+    await say('Show me that joint');
+    check('...with the joint from close by', await until(async () => /from close by/.test(await panel()), 8000));
+    await sleep(3500);
+    await look('holo-12-joint');
+    await say('Make it 20 cm wider');
+    await say('Show me the finished thing');
+    check('...it is worked out again when it gets wider', await until(async () => /100 cm/.test(await panel()), 8000));
+    await sleep(2500);
+    await look('holo-13-wider');
+    await say('Save it as a PDF');
+    check('...saved as a PDF', await until(() => files(/shelf.*\.pdf$/i).length > 0, 20000), files(/\.pdf$/i).join(', '));
+    await say('Save it as a 3D file');
+    check('...and as a 3D file', await until(() => files(/shelf.*\.(stl|glb)$/i).length > 0, 20000), files(/\.(stl|glb)$/i).join(', '));
+    check('...without one question to the model', asked === paid, asked - paid);
+    await say('Close it');
+    check('...and goes away', await until(() => !win()?.isVisible()));
   } catch (e) {
     check('no error', false, e.stack);
   }

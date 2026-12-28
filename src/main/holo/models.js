@@ -4,16 +4,20 @@
 // moves, where it goes when the thing is taken apart (burst), and whether a cut goes through it.
 const { build, keyOf } = require('./parse');
 const { chemistry } = require('./molecules');
-
-const f = (v) => Number(v.toFixed(3));
-const round = (n, r, fn, from = 0) => Array.from({ length: n }, (_, i) => fn(f(Math.cos(from + (i / n) * 2 * Math.PI) * r), f(Math.sin(from + (i / n) * 2 * Math.PI) * r), i, (360 * i) / n));
+const { round, f } = require('./ready/kit');
 
 /** lines or [line, more] to a model */
 function make({ title, about, rows, ...rest }) {
   const list = rows.map((r) => (Array.isArray(r) ? r : [r]));
   const { parts, problems } = build(title, list.map(([l]) => l));
   if (problems.length) throw new Error(`${title}: ${problems[0]}`);
-  list.forEach(([, more], i) => more && Object.assign(parts[i], more));
+  const firsts = parts.filter((p) => !p.of); // the second of a pair has no line of its own
+  list.forEach(([, more], i) => {
+    if (!more) return;
+    Object.assign(firsts[i], more);
+    const two = parts.find((p) => p.of === firsts[i].id), k = two && 'xyz'.indexOf(two.mirror);
+    if (two) Object.assign(two, more, more.burst && { burst: more.burst.map((v, n) => (n === k ? -v : v)) });
+  });
   return { title, about, parts, ...rest };
 }
 
@@ -146,16 +150,16 @@ const MODELS = {
   heart: {
     say: ['heart', 'human heart', 'the heart', 'beating heart'],
     make: () => ({ title: 'The human heart', tilt: 0.08, beat: 0.95, about: 'A pump as large as your fist. It beats a hundred thousand times a day.', rows: [
-      'Left ventricle: blob 0.55 -0.7 0.2 1.25, 0.75 -1.6 0.35 0.85, 0.7 -2.35 0.4 0.42, 0.7 0.1 0 1 #c43a3f shiny - The strongest part. It pushes blood through the whole body',
-      'Right ventricle: blob -0.6 -0.5 0.75 1, -0.15 -1.3 0.85 0.75, -0.75 0.15 0.6 0.8 #a83440 shiny - Pushes blood into the lungs',
-      'Right atrium: blob -1.35 0.95 0.2 0.82, -1.5 0.45 0.35 0.55 #7d5fb0 shiny - Used blood arrives here',
-      'Left atrium: blob 0.85 1.15 -0.55 0.8, 1.25 0.85 -0.3 0.5 #d9545a shiny - Fresh blood from the lungs arrives here',
-      ['Aorta: path 0.38 0.1 0.6 0, 0.05 1.8 0.1, 0.25 2.65 -0.1, 0.95 2.95 -0.5, 1.5 2.45 -0.95, 1.55 1.2 -1.15, 1.5 -0.4 -1.2 #e5484d shiny - The great road out to the body', { flow: 1.9 }],
-      ...[[0.1, 2.6, -0.02, 0, 3.7, 0], [0.5, 2.85, -0.25, 0.55, 3.8, -0.25], [0.95, 2.9, -0.5, 1.15, 3.75, -0.5]].map((p, i) => `(Br${i}): path 0.15 ${p.slice(0, 3).join(' ')}, ${p.slice(3).join(' ')} #e5484d shiny`),
-      ['Pulmonary artery: path 0.34 -0.5 0.3 0.85, -0.3 1.4 0.85, 0.2 2 0.5, 1.1 2.15 0, 2.2 2.1 -0.2 #4d7fd6 shiny - Carries used blood to the lungs', { flow: 1.9 }],
-      '(PA2): path 0.26 0.2 2 0.4, -0.8 2.05 -0.35, -2.1 1.95 -0.5 #4d7fd6 shiny',
-      'Vena cava: path 0.27 -1.3 1 -0.05, -1.22 2 -0.12, -0.98 2.75 -0.2, -0.82 3.3 -0.24 #3f6fc4 shiny - Brings used blood back', '(VC2): path 0.29 -1.35 0.5 -0.25, -1.22 -0.6 -0.6, -1.02 -1.35 -0.8, -0.95 -1.9 -0.85 #3f6fc4 shiny',
-      'Coronary arteries: path 0.06 0.15 0.7 1.15, 0.3 0 1.5, 0.45 -0.8 1.5, 0.65 -1.7 1.2, 0.7 -2.4 0.85 amber shiny - Feed the heart itself', '(CA2): path 0.05 0.3 0 1.5, 0.95 -0.4 1.35, 1.45 -1.05 0.95 amber shiny', '(CA3): path 0.05 0.38 -0.55 1.52, -0.15 -1.1 1.62, -0.45 -1.4 1.45 amber shiny',
+      'Left ventricle: blob 0.55 -0.7 0.2 1.25, 0.75 -1.6 0.35 0.85, 0.7 -2.35 0.4 0.42, 0.7 0.1 0 1 #c43a3f flesh - The strongest part. It pushes blood through the whole body',
+      'Right ventricle: blob -0.6 -0.5 0.75 1, -0.15 -1.3 0.85 0.75, -0.75 0.15 0.6 0.8 #a83440 flesh - Pushes blood into the lungs',
+      'Right atrium: blob -1.35 0.95 0.2 0.82, -1.5 0.45 0.35 0.55 #7d5fb0 flesh - Used blood arrives here',
+      'Left atrium: blob 0.85 1.15 -0.55 0.8, 1.25 0.85 -0.3 0.5 #d9545a flesh - Fresh blood from the lungs arrives here',
+      ['Aorta: path 0.38 0.1 0.6 0, 0.05 1.8 0.1, 0.25 2.65 -0.1, 0.95 2.95 -0.5, 1.5 2.45 -0.95, 1.55 1.2 -1.15, 1.5 -0.4 -1.2 #e5484d flesh - The great road out to the body', { flow: 1.9 }],
+      ...[[0.1, 2.6, -0.02, 0, 3.7, 0], [0.5, 2.85, -0.25, 0.55, 3.8, -0.25], [0.95, 2.9, -0.5, 1.15, 3.75, -0.5]].map((p, i) => `(Br${i}): path 0.15 ${p.slice(0, 3).join(' ')}, ${p.slice(3).join(' ')} #e5484d flesh`),
+      ['Pulmonary artery: path 0.34 -0.5 0.3 0.85, -0.3 1.4 0.85, 0.2 2 0.5, 1.1 2.15 0, 2.2 2.1 -0.2 #4d7fd6 flesh - Carries used blood to the lungs', { flow: 1.9 }],
+      '(PA2): path 0.26 0.2 2 0.4, -0.8 2.05 -0.35, -2.1 1.95 -0.5 #4d7fd6 flesh',
+      'Vena cava: path 0.27 -1.3 1 -0.05, -1.22 2 -0.12, -0.98 2.75 -0.2, -0.82 3.3 -0.24 #3f6fc4 flesh - Brings used blood back', '(VC2): path 0.29 -1.35 0.5 -0.25, -1.22 -0.6 -0.6, -1.02 -1.35 -0.8, -0.95 -1.9 -0.85 #3f6fc4 flesh',
+      'Coronary arteries: path 0.06 0.15 0.7 1.15, 0.3 0 1.5, 0.45 -0.8 1.5, 0.65 -1.7 1.2, 0.7 -2.4 0.85 amber flesh - Feed the heart itself', '(CA2): path 0.05 0.3 0 1.5, 0.95 -0.4 1.35, 1.45 -1.05 0.95 amber flesh', '(CA3): path 0.05 0.38 -0.55 1.52, -0.15 -1.1 1.62, -0.45 -1.4 1.45 amber flesh',
     ] }),
   },
   eye: {
@@ -312,6 +316,9 @@ const MODELS = {
     make: () => ({ title: 'A cube in four dimensions', tilt: 0.25, still: true, about: 'We can only see its shadow. Nothing here is bent: the cube simply turns through a direction that we do not have.', rows: [['Tesseract: box 2 2 2 #7fd6ff glow - 16 corners, 32 edges and 24 squares', { four: true, whole: true }]] }),
   },
 };
+
+// Those that take more drawing have files of their own.
+for (const some of ['body', 'machines', 'world']) Object.assign(MODELS, require(`./ready/${some}`));
 
 // The names, longest first, so that "earth and moon" is not taken for "earth".
 const bare = (s) => keyOf(s).replace(/^(?:an?|the|our|my|some|one) /, '').replace(/^(?:real |nice |big |small |little |giant |detailed |realistic )+/, '');

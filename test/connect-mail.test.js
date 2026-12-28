@@ -167,3 +167,37 @@ test('quotes in several languages are left out, but a mail is never empty for it
   assert.equal(mime.withoutQuotes('Passt!\n\nVon: Me\nGesendet: Montag\nAn: Dana\nBetreff: Datum\n\nKönnen Sie das bestätigen?').text, 'Passt!');
   assert.equal(mime.withoutQuotes('Oui\n\nDe : Me\nEnvoyé : lundi\nÀ : Dana\nObjet : Date\n\nPouvez-vous ?').text, 'Oui');
 });
+
+test('"reply thanks to all of these" asks once with everybody in it, and then sends them one after the other', async (t) => {
+  const { Skill } = require('../src/main/connect/skill'), { bulkOf } = require('../src/main/connect/bulk');
+  for (const [said, want] of [
+    ['Reply thanks to all of these.', 'Thank you!'], ['reply to all of them with “I’ll be there at 5”', 'I’ll be there at 5'], ['answer them all: "See you Monday"', 'See you Monday'], ['say thank you to everyone', 'Thank you!'], ['respond sounds good to these mails', 'Sounds good!'],
+  ]) assert.deepEqual(bulkOf(said), { do: 'reply', text: want }, said);
+  for (const said of ['archive all of these', 'archive them', 'archive all']) assert.deepEqual(bulkOf(said), { do: 'archive' }, said);
+  for (const said of ['reply to all', 'reply thanks', 'reply thanks to Dana', 'reply to all of these that I am on holiday until Monday', 'reply thanks to all of these and archive them', 'delete all of these', 'archive the photos', 'say hello to everyone in the chat', 'reply no to all of these'])
+    assert.equal(bulkOf(said), null, said);
+
+  const { mail, smtp, imap } = await world(t), asked = [], counted = [];
+  let yes = false, goes = true;
+  const skill = new Skill({ mail, hasMail: () => true, hasCalendar: () => false, many: () => ({ consent: async (q) => (asked.push(q), yes), going: () => goes, count: (at, of) => counted.push([at, of]) }) });
+  assert.equal(skill.match('reply thanks to all of these'), null, 'to whom?');
+  const { mails } = await mail.list({}, { count: 10 }), told = (list = mails) => (skill.told = { at: Date.now(), mails: list }), ask = async (said) => (await skill.match(said).run()).answer;
+  told();
+  const people = mails.filter((m) => !/no-?reply/.test(m.from.address)), n = new Set(people.map((m) => m.from.address)).size;
+  assert.equal(await ask('reply thanks to all of these'), 'Okay, nothing was sent.');
+  assert.equal(smtp.got.length, 0);
+  assert.match(asked[0], /^Send “Thank you!” to .*Dana Smith <dana@example\.com>.*can’t be taken back\.$/);
+  yes = true;
+  const said = await ask('reply thanks to all of these');
+  assert.equal(smtp.got.length, n);
+  assert.match(said, n > 1 ? new RegExp(`^Sent to all ${n}\\.`) : /^Sent to Dana/);
+  if (people.length < mails.length) assert.match(said, /Shop takes no answers/);
+  assert.deepEqual(counted.slice(-n - 1), [...Array.from({ length: n }, (_, i) => [i + 1, n]), [0, 0]]);
+  goes = false; // they said stop
+  assert.equal(await ask('reply thanks to all of these'), 'Stopped. Nothing was sent.');
+  assert.equal(smtp.got.length, n);
+  goes = true;
+  const before = imap.moved.length;
+  assert.equal(await ask('archive all of these'), `Archived ${mails.length} mails. You still find them under all mail or archive.`);
+  assert.ok(imap.moved.length > before);
+});

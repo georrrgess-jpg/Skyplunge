@@ -41,7 +41,7 @@ module.exports = (ctx) => {
   let last = null, asked = null, paused = null; // { key, at } what was moved or opened last; what he asked about: { all, wish, at }
 
   const about = (key, step) => (last = { key, at: Date.now(), step: step || (last?.key === key ? last.step : null), turn: talk.request || 0 });
-  const { cards, board, holo, tasks, typing, own, all: everything } = require('../placing/things')(ctx);
+  const { cards, board, holo, refs, tasks, typing, own, all: everything } = require('../placing/things')(ctx);
   const byKey = (key) => everything().find((x) => x.key === key) || null;
   const wantsBoth = () => /\b(?:next to|beside|side by side|alongside|both|together with|as well as)\b/i.test(agent.wish || agent.request || '') && BIG.test(agent.wish || agent.request || '');
 
@@ -97,7 +97,8 @@ module.exports = (ctx) => {
     }
     const hits = wid()?.skill.named(said) || [];
     if (hits.length) return pick(up.filter((x) => hits.includes(x.key)));
-    const b = board(), g = holo(), t = tasks();
+    const b = board(), g = holo(), t = tasks(), r = refs();
+    if (r && (/^(?:(?:mood|reference) ?-?board|references?)$/.test(said) || (/^(?:board|pictures|photos)$/.test(said) && (!b || parts().refs.attention().fresh)))) return { one: r };
     if (g && (/\b(?:hologram|3-?d (?:model|thing|picture))$/.test(said) || /^model$/.test(said) || ((made || from) && /\bmodel$/.test(said)))) return { one: g };
     if (b && (/\b(?:explanation|explainer|walk-?through|lesson|diagram|drawing|board|sketch|illustration|infographic|mind ?map|flow ?chart)$/.test(said) || ((made || from || model || (/^(?:chart|graph|picture|image|timeline)$/.test(said) && parts().canvas.attention?.().fresh)) && /\b(?:chart|graph|picture|image|timeline|table)$/.test(said)))) return { one: b };
     // "The heart", "the 3D heart", "the explanation about rain": by what it is of, while they are at it.
@@ -382,7 +383,7 @@ module.exports = (ctx) => {
   function implied({ alone = false } = {}) {
     const all_ = everything(), it = recent(all_);
     if (it) return it;
-    for (const [n, x] of [['holo', holo()], ['canvas', board()]]) if (x && parts()[n].attention?.().fresh) return x;
+    for (const [n, x] of [['refs', refs()], ['holo', holo()], ['canvas', board()]]) if (x && parts()[n].attention?.().fresh) return x;
     const some = all_.filter((x) => x.key !== 'home' && x.key !== 'tasks');
     return alone && some.length === 1 ? some[0] : null;
   }

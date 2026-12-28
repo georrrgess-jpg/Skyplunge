@@ -10,6 +10,7 @@ const { Card } = require('../paperwork/card');
 const { labels, hints, maximum } = require('../paperwork/labels');
 const { form, review } = require('../paperwork/form');
 const match = require('../paperwork/match');
+const { manyOf } = require('../routes/many');
 
 // Check before ordinary conversation, history and tools. Avoid the language
 // cache here. Someone may have included a phone number or other details.
@@ -19,7 +20,7 @@ const FILL = /\b(?:auto ?fill(?:ing)?|fill(?:ing)?|populat(?:e|ing)|complet(?:e|
 const FORMS = /\b(?:forms?|webforms?|pdfs?|scans?|paper ?work)\b/;
 const ACTION = /\b(?:open|show|start|launch|use|bring up|go to|help me with|add|save|change|update|clear|manage)\b/;
 function requested(text) {
-  if (typeof text !== 'string') return false;
+  if (typeof text !== 'string' || manyOf(text)) return false; // a list that they have copied is not about their own details, see many.js
   const words = text.normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim()
     .replace(/^(?:(?:hey|hi|bob|please|kindly|could you|would you|will you|can you|just) )+/, '')
     .replace(/ (?:for me|please|thanks)$/, '');
@@ -262,4 +263,6 @@ module.exports = (ctx) => {
       } };
     },
   });
+  // For "type my address": only what they filled in themselves, and only while it can be unlocked.
+  return { known: () => (card().exists() ? card().read() : {}) };
 };

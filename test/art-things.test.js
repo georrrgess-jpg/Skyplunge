@@ -8,6 +8,7 @@ const { paint, GUIDE, PLACED, ALIASES } = require('../src/main/art/scene');
 const { KIND, WORDS, ROLES, COATS } = require('../src/main/art/kinds');
 const { CREATURES, FEET } = require('../src/main/art/creatures');
 const { THINGS } = require('../src/main/art/things');
+const { HOME: FURNITURE } = require('../src/main/art/rooms');
 const { Pic, MEDIA } = require('../src/main/art/pic');
 const { commission } = require('../src/main/art/direct');
 
@@ -18,7 +19,8 @@ test('every subject has a drawing, a size and a place where it belongs', () => {
   for (const [name, k] of Object.entries(KIND)) {
     assert.ok(CREATURES[name] || THINGS[name], `${name} can be drawn`);
     assert.ok(k.metres > 0 && k.size >= 30 && k.size <= 80 && k.high > 0.3 && k.wide > 0.3, name);
-    assert.ok(GUIDE.includes(` ${name}`), `the model is told of ${name}`);
+    // Furniture he sets up by himself when a room is asked for: its names would only cost words.
+    assert.ok(FURNITURE[name] || GUIDE.includes(` ${name}`), `the model is told of ${name}`);
     const r = compose(`${article(name)} ${name}`);
     assert.ok(r?.sure && r.subject === name, `${name}: ${r?.missed}`);
     assert.match(r.script, new RegExp(`\\| ${name} -?\\d`), name);

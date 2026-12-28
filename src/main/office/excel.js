@@ -236,12 +236,32 @@ function listed(ctx, sheet) {
 }
 
 /** A column by its letter or by what stands at its top: its number in the range, counted from one. */
-function columnOf(range, name) {
+function columnOf(range, name, ctx = null) {
+  // The one the cursor is in, and "the second column".
+  const cols = range.get('Columns.Count'), nth = /^(?:the )?(first|second|third|fourth|fifth|sixth|last|\d{1,2}(?:st|nd|rd|th)) column$/i.exec(name.trim())?.[1].toLowerCase();
+  if (/^this column$/i.test(name) && ctx) {
+    const at = (ctx.win || ctx.app).get('ActiveCell').get('Column') - range.get('Column') + 1;
+    if (at >= 1 && at <= cols) return at;
+    throw new ComError('nothing', 'the cell you are in is beside the list; click into the column first');
+  }
+  if (nth) {
+    const at = nth === 'last' ? cols : parseInt(nth, 10) || ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'].indexOf(nth) + 1;
+    if (at <= cols) return at;
+    throw new ComError('nothing', `there are only ${cols} columns`);
+  }
   const head = grid(range.get('Rows').get('Item', 1).get('Value'))[0].map((v) => show(v).trim().toLowerCase()), n = head.indexOf(name.trim().toLowerCase());
   if (n >= 0) return n + 1;
   const at = /^[a-z]{1,3}$/i.test(name.trim()) ? number(name.trim()) - range.get('Column') + 1 : 0;
   if (at >= 1 && at <= range.get('Columns.Count')) return at;
   throw new ComError('nothing', `there is no column “${name}”; there is ${head.filter(Boolean).slice(0, 12).join(', ')}`);
+}
+
+/** "#head" is the first row of the list, "#column Price" one of its columns. */
+function partOf(ctx, at) {
+  const m = /^#(head|column (.+))$/i.exec(at || '');
+  if (!m) return null;
+  const sheet = ctx.doc.get('ActiveSheet'), { range } = region(ctx, sheet);
+  return { sheet, range: m[2] ? range.get('Columns').get('Item', columnOf(range, m[2], ctx)) : range.get('Rows').get('Item', 1) };
 }
 
 /** One row, where what stands as { r1c1 } is a formula as it reads in the row above. */
@@ -398,17 +418,17 @@ const JOBS = {
   /** What a column comes to; nothing is changed. @param how 'Sum', 'Average', 'Max', 'Min' or 'Count' */
   total(ctx, { column, how = 'Sum' }) {
     const { app, doc } = ctx, sheet = doc.get('ActiveSheet'), all = used(sheet);
-    const n = columnOf(all, column), col = all.get('Columns').get('Item', n), f = formulas(col), last = f.length - 1;
+    const n = columnOf(all, column, ctx), col = all.get('Columns').get('Item', n), f = formulas(col), last = f.length - 1;
     let h = f.length;
     // A total that stands below already must not be counted in.
     if (last > 0 && /^=(?:SUM|SUBTOTAL|AVERAGE|MAX|MIN|COUNTA?)\(/i.test(String(f[last][0]))) h = last;
     const r = col.get('Resize', h, 1), count = app.get('WorksheetFunction.Count', r);
-    if (!count) throw new ComError('nothing', `there are no numbers in column ${column.toUpperCase()}`);
+    if (!count) throw new ComError('nothing', `there are no numbers in ${/ column$/.test(column) ? column : `column ${column.toUpperCase()}`}`);
     return { at: full(sheet, r), count, value: app.get(`WorksheetFunction.${how}`, r) };
   },
 
   format(ctx, { at, looks }) {
-    const { sheet, range } = at === 'selection' ? chosen(ctx) : place(ctx, at), { fit, ...rest } = looks, names = Object.keys(rest), kept = {};
+    const { sheet, range } = at === 'selection' ? chosen(ctx) : partOf(ctx, at) || place(ctx, at), { fit, ...rest } = looks, names = Object.keys(rest), kept = {};
     for (const name of names) {
       const p = name === 'Interior.Color' ? 'Interior.ColorIndex' : name, was = keep(range, p);
       // No colour at all is something else than white, and only the whole range can be asked for it at once.
@@ -418,6 +438,39 @@ const JOBS = {
     for (const [name, v] of Object.entries(rest)) range.set(name, v);
     if (fit) range.get('Columns').get('AutoFit');
     return { at: full(sheet, range), ...(names.length && names.every((n) => kept[n]) ? { undo: { kind: 'look', at: full(sheet, range), before: kept, after: Object.fromEntries(names.map((n) => [n, range.get(n)])) } } : {}) };
+  },
+
+  /** What stands at the top of the selection goes down: through the selection, or as far as the list beside it. */
+  filldown(ctx, { sure = false }) {
+    const { sheet, range } = chosen(ctx), [h, w] = size(range), row = range.get('Row'), left = range.get('Column'), top = range.get('Rows').get('Item', 1), what = grid(top.get('FormulaR1C1'))[0];
+    if (what.some((f) => f === '' || f === null)) throw new ComError('nothing', 'the cell you are in is empty; click on the one that should go down');
+    const all = region(ctx, sheet).range, rows = all.get('Rows.Count'), end = all.get('Row') + rows - 1, tail = rows > 2 && end > row ? all.get('Rows').get('Item', rows) : null;
+    const last = h > 1 ? row + h - 1 : end - (tail && isTotal(grid(tail.get('Value'))[0], formulas(tail)[0]) ? 1 : 0), n = last - row;
+    if (n < 1) throw new ComError('nothing', 'there is nothing beside it further down, so I can’t tell how far it should go; select as far as you want it');
+    const to = sheet.get('Range', `${letters(left)}${row + 1}`).get('Resize', n, w), was = filled(to);
+    if (!sure && was.length) return { ask: `write over ${was.length === 1 ? 'the filled cell' : `${was.length} filled cells`} in ${full(sheet, to)}` };
+    const undo = changing(ctx, sheet, to, () => what.forEach((f, j) => {
+      const col = to.get('Columns').get('Item', j + 1), look = quietly(() => top.get('Cells').get('Item', 1, j + 1).get('NumberFormat'));
+      if (look) col.set('NumberFormat', look);
+      col.set('FormulaR1C1', f);
+    }));
+    return { at: full(sheet, to), n, ...results(to), ...undo };
+  },
+
+  /** A column as it is now, on another sheet: with what its formulas come to, since there they would point at other cells. */
+  copycolumn(ctx, { column, to = '' }) {
+    const { doc } = ctx, sheet = doc.get('ActiveSheet'), from = sheet.get('Name'), all = doc.get('Worksheets'), names = Array.from({ length: all.get('Count') }, (_, i) => all.get('Item', i + 1).get('Name')).filter((n) => n !== from);
+    if (!to && names.length !== 1) throw new ComError('nothing', names.length ? `there are ${names.length} other sheets, ${names.slice(0, 6).join(', ')}; say which one` : 'there is no other sheet yet');
+    const other = sheetOf(doc, to || names[0]);
+    if (other.get('Name') === from) throw new ComError('nothing', 'that is the sheet it is on');
+    const { range } = region(ctx, sheet), n = columnOf(range, column, ctx), col = range.get('Columns').get('Item', n), h = col.get('Rows.Count'), top = col.get('Row'), f = formulas(col);
+    if (h > MOST_KEPT) throw new ComError('nothing', 'that is too much at once');
+    const values = grid(col.get('Value2')), marks = wordy(col), there = used(other), free = there.get('Cells.Count') === 1 && formulas(there)[0][0] === '';
+    const spot = (c) => other.get('Range', `${letters(c)}${top}`).get('Resize', h, 1), same = spot(col.get('Column'));
+    const dest = free || !filled(same).length ? same : spot(there.get('Column') + there.get('Columns.Count'));
+    const undo = changing(ctx, other, dest, () => (setFormulas(dest, asText(f.map(([x], i) => [String(x).startsWith('=') ? values[i][0] ?? '' : x]), marks)), putBack(dest, 'NumberFormat', keep(col, 'NumberFormat'))));
+    quietly(() => dest.get('Columns').get('AutoFit'));
+    return { at: full(other, dest), title: show(values[0][0]) || column, rows: h - (hasHead(grid(range.get('Rows').get('Item', 1).get('Resize', Math.min(h, 4)).get('Value'))) ? 1 : 0), sheet: other.get('Name'), column: letters(dest.get('Column')), formulas: f.filter(([x]) => String(x).startsWith('=')).length, ...undo };
   },
 
   sheet({ doc }, { name }) {
@@ -462,7 +515,7 @@ const JOBS = {
     const [all, w] = size(range), last = all > 3 ? range.get('Rows').get('Item', all) : null, h = last && isTotal(grid(last.get('Value'))[0], formulas(last)[0]) ? all - 1 : all;
     if (h < all) range = range.get('Resize', h, w); // the total stays where it is
     if (!sure && (h * w > MOST_KEPT || !plainCells(range))) return { ask: `sort ${h} rows of ${ctx.doc.get('Name')}, which cannot be undone` };
-    const keys = by.slice(0, 3).map((k) => [range.get('Columns').get('Item', columnOf(range, k.column)), k.down ? DOWN : UP]);
+    const keys = by.slice(0, 3).map((k) => [range.get('Columns').get('Item', columnOf(range, k.column, ctx)), k.down ? DOWN : UP]);
     const [a, b = [undefined, undefined], c = [undefined, undefined]] = keys;
     const undo = changing(ctx, sheet, range, () => range.get('Sort', a[0], a[1], b[0], undefined, b[1], c[0], c[1], h * w <= MOST_KEPT * 4 && hasHead(grid(range.get('Value'))) ? YES : GUESS));
     return { at: full(sheet, range), ...undo };
@@ -512,12 +565,12 @@ const JOBS = {
     return watching(ctx, () => JOBS.weed(ctx, args)); // a formula elsewhere may have pointed at a row that goes
   },
 
-  weed(ctx, { at = '', twice = false, by = [], sure = false }) {
+  weed(ctx, { at = '', twice = false, by = [], check = false, sure = false }) {
     const { sheet } = place(ctx, at), range = at && /[:\d]/.test(at.split('!').pop()) ? place(ctx, at).range : listed(ctx, sheet), [h, w] = size(range);
     if (sheet.get('FilterMode')) throw new ComError('nothing', 'some rows are hidden by a filter, so I left it; show them all first');
     if (h * w > MOST_KEPT * 20) throw new ComError('nothing', 'that is too much to go through at once; name a part of it');
     if (!sure && (h * w > MOST_KEPT || !plainCells(range))) return { ask: `clean up ${h} rows of ${ctx.doc.get('Name')}, which cannot be undone` };
-    const values = grid(range.get('Value')), was = formulas(range), total = h > 2 && isTotal(values[h - 1], was[h - 1]), keys = by.map((c) => columnOf(range, c) - 1), seen = new Set(), gone = [], same = [];
+    const values = grid(range.get('Value')), was = formulas(range), total = h > 2 && isTotal(values[h - 1], was[h - 1]), keys = by.map((c) => columnOf(range, c, ctx) - 1), seen = new Set(), gone = [], same = [];
     values.forEach((r, i) => {
       if (!r.some((v) => v !== null && v !== '')) return void (twice || gone.push(i));
       if (total && i === h - 1) return;
@@ -526,6 +579,8 @@ const JOBS = {
       seen.add(key);
     });
     if (twice) gone.push(...same);
+    // Rows that are only the same in one column differ in the others, so they are shown before they go.
+    if (check && !sure && same.length) return { ask: `take out ${same.length === 1 ? 'the row' : `${same.length} rows`} with the same ${keys.map((k) => `“${show(values[0][k]) || letters(range.get('Column') + k)}”`).join(' and ')} as one above` };
     const clean = was.map((r, i) => r.map((f, j) => (typeof values[i][j] === 'string' && typeof f === 'string' && !f.startsWith('=') ? f.replace(/[ \u00a0]+/g, ' ').trim() : f)));
     const cells = twice ? 0 : clean.flat().filter((f, n) => f !== was[Math.floor(n / w)][n % w]).length, text = wordy(range), format = h * w <= MOST_KEPT ? keep(range, 'NumberFormat') : null;
     const told = { at: full(sheet, range), rows: gone.length, cells, twice: same.length, left: h - gone.length - (hasHead(values) ? 1 : 0) - (total ? 1 : 0) };

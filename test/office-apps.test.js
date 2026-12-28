@@ -583,3 +583,56 @@ test('the helper: time limits, a new worker after a hang, a stop, and one job af
   await assert.rejects(stopped, { code: 'stopped' });
   helper.end();
 });
+
+/** What he answers, without the model. */
+const say = async (b, text) => (await b.talk.submit(text), await b.answered(), assert.equal(b.requests.length, 0, text), b.captions.at(-1));
+
+test('a formula goes down as far as the list, and what stands in the way is asked about', async (t) => {
+  const x = excel(), s = x.open([['Item', 'Price', 'With tax'], ['Tea', 4, '=B2*2'], ['Soap', 2.5, ''], ['Milk', 1, ''], ['Total', '=SUM(B2:B4)', '']]).front, b = office(t, { excel: x });
+  x.books[0].sel = 'C2';
+  assert.equal(await say(b, 'fill this formula down'), 'Filled down 2 rows.');
+  assert.deepEqual(s.Range('C2:C5').Formula.flat(), ['=B2*2', '=B3*2', '=B4*2', ''], 'the total is no row of the list');
+  s.fill([[], [], ['', '', 9]]);
+  b.agent.consent = async (q) => (assert.match(q, /Write over 2 filled cells/), { yes: false });
+  assert.equal(await say(b, 'copy this formula down'), 'I left it as it is.');
+  x.books[0].sel = 'E9';
+  assert.match(await say(b, 'fill down'), /The cell you are in is empty/);
+});
+
+test('a column goes to the other sheet with its results, never over what is there', async (t) => {
+  const x = excel(), book = x.open([['Item', 'Price', 'Twice'], ['Tea', 4, '=B2*2'], ['Soap', 2.5, '=B3*2']]), s = book.front, two = book.Worksheets.Add(null, s), b = office(t, { excel: x });
+  book.front = s;
+  assert.equal(await say(b, 'copy column B into the other sheet'), '“Price” is on “Sheet2” now, in column B, with 2 rows.');
+  assert.equal(await say(b, 'copy the twice column to the other sheet'), '“Twice” is on “Sheet2” now, in column C, with 2 rows. The formulas went as their results.');
+  assert.deepEqual(two.Range('B1:C3').Formula, [['Price', 'Twice'], [4, 8], [2.5, 5]]);
+  await say(b, 'copy column B to sheet2'); // B is taken by now
+  assert.deepEqual(two.Range('B1:D3').Formula.map((r) => r[2]), ['Price', 4, 2.5]);
+  assert.equal(s.Range('C2').Formula, '=B2*2');
+  book.Worksheets.Add(null, two);
+  book.front = s;
+  assert.match(await say(b, 'copy column B into the other sheet'), /There are 2 other sheets, Sheet2, Sheet3; say which one/);
+});
+
+test('the head, one column and doubles in one column', async (t) => {
+  const x = excel(), s = x.open(SHOP).front, b = office(t, { excel: x }), asked = [];
+  b.agent.consent = async (q) => (asked.push(q), { yes: asked.length > 1 });
+  await say(b, 'make the first row bold');
+  assert.deepEqual([s.look('A1').ink.Bold, s.look('A2').ink.Bold], [true, false]);
+  await say(b, 'make the price column bold');
+  assert.deepEqual([s.look('B3').ink.Bold, s.look('A3').ink.Bold], [true, false]);
+  x.books[0].sel = 'C3';
+  assert.equal(await say(b, 'remove the duplicates in this column'), 'I left it as it is.');
+  assert.deepEqual(asked, ['Take out the row with the same “Kind” as one above?']);
+  assert.equal(s.Range('A4').Formula, 'Milk');
+  assert.equal(await say(b, 'remove the duplicates in this column'), 'I took out 1 row that was there twice; 2 are left.');
+  assert.equal(await say(b, 'sort this by the second column'), 'Sorted by the second column.');
+  assert.deepEqual(s.Range('A2:A3').Formula.flat(), ['Soap', 'Tea']);
+  x.books[0].sel = 'B2';
+  assert.equal(await say(b, 'what is the total of this column'), 'This column adds up to 6.5.');
+});
+
+test('sentences about sheets that are for the model', () => {
+  for (const s of ['make the first row of every sheet bold and add a total', 'make the first attempt better', 'copy column B', 'copy column B and mail it to dana', 'copy column B to a new workbook', 'fill down the form', 'fill this in', 'scroll down', 'copy this', 'copy this down for dana', 'make the wide column with the long text shorter somehow', 'remove the duplicates in this column and sort it', 'sum up this column in one sentence for me'])
+    assert.equal(wishOf(s, 'excel'), null, `${s}: ${JSON.stringify(wishOf(s, 'excel'))}`);
+  for (const s of ['make the first row bold', 'fill this formula down', 'copy column B into the other sheet']) assert.equal(wishOf(s, 'word'), null, s);
+});

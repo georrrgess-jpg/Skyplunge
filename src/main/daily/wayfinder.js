@@ -4,10 +4,9 @@
 const pages = {
   start: ['Start', 'home', 'main menu', 'dashboard', 'start page', 'home screen'],
   study: ['Study', 'study center', 'study centre', 'study tools', 'flash cards', 'flashcards', 'study cards', 'study decks', 'card decks', 'study mode'],
-  lessons: ['Visual lessons', 'visual lesson', 'visual learning', 'visual study', 'interactive lessons', 'lesson studio', 'visual study tools', 'picture lessons'],
   sheets: ['Worksheets', 'practice sheets', 'practice worksheets', 'practice problems'],
   guides: ['Study guides', 'study guide', 'revision guides', 'revision notes'],
-  lab: ['Discover', 'discovery lab', 'learning lab', 'simulations', 'interactive models'],
+  lab: ['Discover', 'discovery lab', 'learning lab', 'simulations', 'interactive models', 'visual lessons', 'visual lesson', 'visual learning', 'visual study', 'interactive lessons', 'lesson studio', 'visual study tools', 'picture lessons'],
   coach: ['Cost coach', 'spending', 'costs', 'cost breakdown', 'spending dashboard', 'budget tracker', 'usage costs'],
   crew: ['Workshop', 'active jobs', 'running tasks', 'work queue', 'jobs', 'job manager'],
   play: ['Desktop play', 'desktop buddy', 'desktop buddy settings', 'play settings', 'play mode settings', 'desktop pet settings'],

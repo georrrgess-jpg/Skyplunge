@@ -51,6 +51,7 @@ const OFFERS = [
     beside: /^(?:rate(?: now| us| it| this app)?|leave a review|give feedback|take (?:the )?survey|start survey)$/,
     asked: /\brat(?:e|ing)\b|\breview|\bsurvey|\bfeedback/i,
   },
+  ...require('./steps/offers'),
 ];
 
 /**
@@ -79,7 +80,7 @@ async function clearTheWay(bob, batch) {
   const list = await uia.outline?.(hwnd, { patience: 700 });
   let found = null;
   for (const one of list?.items ? inTheWay(list.items, bob.wish, { browser: isBrowser(bob.front() || {}) }) : []) {
-    if (!found && (!one.offer.words || (await uia.sees(hwnd, one.offer.words)))) found = one;
+    if (!found && (!one.offer.fits || one.offer.fits(list, bob.wish, input.foregroundTitle())) && (!one.offer.words || (await uia.sees(hwnd, one.offer.words)))) found = one;
   }
   if (!found || signal.aborted) return false;
   const waited = await bob.yieldToUser(signal).catch(() => true);

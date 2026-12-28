@@ -4,6 +4,7 @@
 // board (parts/explain.js asks for it) and for an answer he only spoke.
 const { moreOf, telling, plain } = require('./wishes');
 const { spokenBrief, meantOf } = require('./plans');
+const { fits } = require('../visual/form');
 const pack = require('../packs/explain');
 
 const FRESH_MS = 12 * 60e3; // so long "I don't get it" is about what he said last
@@ -90,7 +91,7 @@ module.exports = ({ agent, talk }) => {
         }
         if (moreOf(told.asked) === null && told.asked !== subject) (subject = told.asked), (level = '');
         level = levelAfter(level, wish.kind);
-        work(text, spokenBrief({ asked: subject && moreOf(told.asked) ? `${subject}” and then “${told.asked}` : told.asked, answer: told.answer, level, kind: wish.kind, about: wish.about }));
+        work(text, spokenBrief({ asked: subject && moreOf(told.asked) ? `${subject}” and then “${told.asked}` : told.asked, answer: told.answer, level, kind: wish.kind, about: wish.about, look: fits({ asked: subject || told.asked, answer: told.answer }).kind }));
         return true;
       } };
     },

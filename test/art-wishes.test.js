@@ -39,6 +39,9 @@ const NOT_HERE = [
 
 test(`takes ${PICTURES.length} plain wishes for a picture`, () => {
   for (const s of PICTURES) assert.ok(newPicture(s), s);
+  // The number of versions may come first, and then what is wanted.
+  for (const [s, wish] of [['show me a few versions of a fox logo', 'make a fox logo in a few versions'], ['give me two options for a poster about a jazz night', 'make a poster about a jazz night in two versions'], ['draw three versions of a paper boat', 'draw a paper boat in three versions']]) assert.equal(newPicture(s)?.wish, wish);
+  for (const s of ['show me three versions of a cover letter', 'make two versions of a letter', 'show me the versions of this file', 'show me some designs for a kitchen', 'give me a few versions of a logo']) assert.equal(newPicture(s), null, s);
   assert.ok(newPicture('draw a cat on my screen').screen);
   assert.equal(newPicture('draw a cat on my screen').wish, 'draw a cat');
   const corner = newPicture('draw a cat in the corner of the screen'), left = newPicture('draw a fox in the bottom left corner of my screen');
@@ -101,4 +104,10 @@ test('several people in one word are several people, and a child\'s drawing is a
   assert.equal(who('a couple of cats'), 0);
   for (const w of ["draw a sheep as a child's drawing", 'draw a sheep like a kid would']) assert.deepEqual([commission(w).subject, commission(w).style], ['a sheep', 'childlike'], w);
   assert.equal(commission('draw a girl like my kid').style, null);
+});
+
+test('a thing keeps its whole name when its first letters are a word for drawing', () => {
+  const { commission } = require('../src/main/art/direct');
+  for (const [said, thing] of [['doodle a cat', 'a cat'], ['dolphins at sea', 'dolphins at sea'], ['donuts on a plate', 'donuts on a plate'], ['do a painting of a fox', 'a fox']]) assert.equal(commission(said).subject, thing);
+  for (const s of ['draw straws for us', 'sketch comedy recommendations']) assert.equal(newPicture(s), null, s);
 });

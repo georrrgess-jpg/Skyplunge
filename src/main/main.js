@@ -189,7 +189,8 @@ function trackPointer() {
   }
   // Its last few pixels to the right and below are air, and keep the bar open for a pointer that is near. A click there is meant for what lies beside it.
   const air = islandRect.height > 40 ? 6 : 0, takes = next && (!on || (x <= islandRect.x + islandRect.width - air && y <= islandRect.y + islandRect.height - air));
-  if (takes !== felt) island.setIgnoreMouseEvents(!(felt = takes));
+  const deck = !!parts.deck?.felt(mine ? -1 : x, y); // what hangs below the bar, see parts/deck.js
+  if ((takes || deck) !== felt) island.setIgnoreMouseEvents(!(felt = takes || deck));
   if (talk.active) {
     const d = (parts.bar?.seat() || eyes.current()).bounds;
     send(island, 'look', { x: ((p.x - (b.x + b.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 });

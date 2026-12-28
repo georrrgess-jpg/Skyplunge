@@ -10,6 +10,7 @@ const RULES = [
   [/^(?:i don't know|i do not know|no idea|i have no idea|not sure|i'm not sure|i give up|show me (?:the answer|which one)|(?:what's|what is) the (?:right )?answer|tell me(?: the answer)?|which one is (?:right|it)|reveal it)$/, 'skip', 'asks'],
   [/^(?:next|next (?:one|step|scene|part)|skip|skip (?:it|this|that|ahead)|skip this (?:step|scene|part))$/, 'next'],
   [/^(?:(?:show me |play |repeat )?(?:the )?last (?:step|scene|part|one)(?: again)?|(?:show me |play |repeat )(?:the )?previous (?:step|scene|part|one)(?: again)?|(?:show me |repeat )(?:that|the) (?:last )?(?:step|scene|part|bit)(?: again)?|what was the last (?:step|part|bit)(?: again)?)$/, 'earlier'],
+  // Inside a part "back up" is the way out; with nothing above it, it is no wish at all.
   [/^(?:back|go back|previous|(?:go )?(?:to the )?previous (?:one|step|scene|part)|(?:go )?back (?:one|a) (?:step|scene)|one (?:step )?back)$/, 'back'],
   [/^(?:again|once more|repeat|repeat (?:it|that|this)(?: (?:step|scene|part|bit))?|say (?:that|it) again|replay|replay (?:it|that)|(?:that |this )?(?:one )?(?:step )?again)$/, 'again'],
   [/^(?:start (?:over|again)|(?:play it |start )?(?:again )?from the (?:start|beginning|top)|restart|replay the (?:whole thing|explanation)|the whole thing again)$/, 'start'],
@@ -17,7 +18,7 @@ const RULES = [
   [/^(?:(?:go |play |a (?:bit|little) |bit |much |even )*(?:slower|more slowly)|slow (?:it )?down(?: a (?:bit|little))?|slow it down|(?:that's |it's |this is )?(?:way |a (?:bit|little) )?too fast)$/, 'slower'],
   [/^(?:(?:go |play |a (?:bit|little) |bit |much |even )*faster|speed (?:it )?up(?: a (?:bit|little))?|(?:that's |it's |this is )?(?:way |a (?:bit|little) )?too slow)$/, 'faster'],
   [/^(?:(?:at |back to )?(?:the )?normal speed|normal pace)$/, 'usual'],
-  [/^(?:(?:go |take me )?back to (?:the )?(?:main|first|other|earlier|previous|whole|last) (?:explanation|one|picture)|(?:go )?back up|(?:go )?up (?:one|a) level|back to where we were)$/, 'home'],
+  [/^(?:(?:go |take me )?back to (?:the )?(?:main|first|other|earlier|previous|whole|last) (?:explanation|one|picture)|(?:(?:go|take me|bring me|zoom|step|fly) )?(?:back )?(?:up|out)(?: (?:again|(?:one|a) (?:level|step)))?|(?:(?:go|take me) )?(?:one|a) (?:level|step) (?:up|back out)|(?:(?:go|take me) )?back(?: out)? to (?:the (?:whole(?: thing| picture)?|big picture|overview|top)|where we were)|out of (?:here|there|it|this)|(?:show me )?the (?:big|whole) picture(?: again)?|get out of (?:it|there|this part))$/, 'home'],
 ];
 const GO = new RegExp(`^(?:(?:go|jump|skip|back|go back|return) to |show (?:me )?|play |repeat )?(?:the )?(?:(?:step|scene|part|number) ${N}|${N} (?:step|scene|part))(?: again)?$`);
 const DEEPER = new RegExp(`^(?:go deeper (?:on|into)|(?:explain|tell me) more (?:about|on)|more (?:on|about|detail on)) (?:step|scene|part|number) ${N}$`);

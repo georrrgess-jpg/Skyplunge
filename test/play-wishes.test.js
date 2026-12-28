@@ -165,7 +165,8 @@ test('the thousands of sentences that Bob’s other parts are tested with stay t
   const walk = (v) => { if (typeof v === 'string') said.add(v.replace(/^(?:\[[^\]]*\] ?)+/, '')); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
   for (const f of require('node:fs').readdirSync(dir)) walk(require(require('node:path').join(dir, f)));
   assert.ok(said.size > 7000);
-  assert.deepEqual([...said].filter((s) => wish(s)), ['Hide and seek']);
+  // These two are his: the lists have them as something that is nobody else’s.
+  assert.deepEqual([...said].filter((s) => wish(s)), ['Hide and seek', 'show yourself']);
   assert.ok([...said].filter((s) => wish(s, { out: true })).length < 20);
 });
 

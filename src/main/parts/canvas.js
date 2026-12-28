@@ -245,13 +245,15 @@ module.exports = (ctx) => {
     next.at = Date.now();
     item = next;
     if (!before) heardChange.forEach((fn) => fn(next));
+    next.extra = spec.extra || null; // versions side by side, what there was, a wait of its own: see canvas-studio.js
     if (!next.growing && !next.live) heardDone.forEach((fn) => fn(next));
     if (!next.growing) used();
     open().then(() => {
       if (item !== next) return; // something newer took its place
+      if (next.kind === 'picture') tell('canvas:with', { id, ...next.extra });
       appear();
-      const { kind, title, svg, image, scene, waiting, actions, place, growing, live, parts, talks, cues } = next;
-      tell('canvas:show', { seat: keeper.seat(kindOf(next)), room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks, cues });
+      const { kind, title, svg, image, scene, waiting, actions, place, growing, live, parts, talks, cues, way } = next;
+      tell('canvas:show', { seat: keeper.seat(kindOf(next)), room: room(), id, kind, title: String(title || ''), svg: scene || !svg ? null : portable(svg), hasSvg: !!svg, image, scene, waiting, actions: (actions || []).slice(0, 6), place, growing, live, parts, talks, cues, way });
     });
     return id;
   }
@@ -401,6 +403,8 @@ module.exports = (ctx) => {
     where, box, seat, lift, spread, back: () => keeper.back(), front: () => keeper.front(), show, makeRoom, strokes, current, close, copy, save, view, look, png, lend, attention, used,
     isDark: () => dark,
     accent: () => settings.get('accent'),
+    /** More for the picture that is up: { takes, past, versus, making }. It comes late, so it is shown at once. */
+    extra: (id, more) => void (item?.id === String(id) && tell('canvas:with', { id: item.id, ...(item.extra = { ...item.extra, ...more }), late: true })),
     onAction: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
     /** For the parts that play or change what is on it. */
     tell: (channel, data) => void open().then(() => item && tell(channel, data)),

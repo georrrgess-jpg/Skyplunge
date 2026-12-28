@@ -8,6 +8,7 @@ const { read } = require('./formula');
 const { drawPic, guessPic, heartOf } = require('./pics');
 const { plate, numeral, connector, field, pictureOf } = require('./plates');
 const { bend, W, H, TOP, EDGE, LOW } = require('./stage');
+const { chain: chained } = require('./chain');
 const { FIGURES, figure, nameOf, placeOf } = require('./figures');
 const { toneOf } = require('./states');
 const { route, sheen, lift, rect, path, circle, text, words, wrap, widthOf } = require('./page');
@@ -112,34 +113,38 @@ function worked(scene, lines, { topic = '' } = {}) {
   if (!answer && steps.length > 1 && !steps.at(-1).why && steps.at(-1).f.length < 34) answer = steps.pop().f;
   if (!steps.length || steps.length > 6 || given.length > 5) return false;
   const pic = (guessPic(task, t.world) || guessPic(topic, t.world)), art = task && pic ? 92 : 0;
-  for (const [size, small] of [[27, 17.5], [24, 17], [21, 16.4], [19, 16.4], [18, 15]]) {
-    const ask = task ? block(powers(strip(task)), wide - art - 50, size > 22 ? 21 : 18.5, { weight: 700, lines: 3 }) : null, facts = given.map((s) => { const l = powers(strip(s)); return { l, w: widthOf(l, 16.4, 640) + 26 }; });
+  // A short sum is written large: three lines in small type in the middle of a stage look lost.
+  for (const [size, small, k] of [[40, 23, 1.3], [35, 21, 1.24], [31, 19.5, 1.14], [27, 17.5, 1], [24, 17, 1], [21, 16.4, 1], [19, 16.4, 1], [18, 15, 1]]) {
+    const chip = 16.4 * k, tall1 = 30 * k, ask = task ? block(powers(strip(task)), wide - art - 50, size > 30 ? 24 : size > 22 ? 21 : 18.5, { weight: 700, lines: 3 }) : null, facts = given.map((s) => { const l = powers(strip(s)); return { l, w: widthOf(l, chip, 640) + 28 * k }; });
     const factRow = facts.reduce((a, q) => a + q.w + 10, 0) > wide - art - 40 ? null : 34;
-    if (facts.length && !factRow) return false;
-    const head = ask || facts.length ? Math.max(art ? 104 : 0, (ask?.h || 0) + (facts.length ? 42 : 0) + 28) : 0, foot = answer ? 58 : 0;
-    const max = steps.some((q) => q.why) ? 430 : wide - 90, F = steps.map((q) => sum(scene, q.f, size, q.why ? max : wide - 90)), col = Math.min(max, Math.max(170, ...F.filter((_, i) => steps[i].why).map((f) => f.w))), X = 58 + col + 40;
-    const why = steps.map((q) => (q.why ? block(q.why, wide - X - 20, small, { lines: 3 }) : null)), need = F.map((f, i) => Math.max(f.h + 16, (why[i]?.h || 0) + 16, 42)), gap = 8, all = head + foot + need.reduce((a, b) => a + b, 0) + gap * (steps.length + (head ? 1 : 0) + (foot ? 1 : 0) - 1);
+    if (facts.length && !factRow) { if (k > 1) continue; return false; }
+    // What is known lies free on the stage; only a task has a plate of its own.
+    const bare = facts.length && !ask, head = bare ? tall1 + 8 : ask || facts.length ? Math.max(art ? 104 : 0, (ask?.h || 0) + (facts.length ? tall1 + 12 : 0) + 28) : 0, foot = answer ? 58 * k : 0;
+    const max = steps.some((q) => q.why) ? 430 : wide - 90, X0 = 58 * k, F = steps.map((q) => sum(scene, q.f, size, q.why ? max : wide - 90)), col = Math.min(max, Math.max(170, ...F.filter((_, i) => steps[i].why).map((f) => f.w))), X = X0 + col + 44;
+    if (k > 1 && F.some((f) => f.small)) continue;
+    const why = steps.map((q) => (q.why ? block(q.why, wide - X - 20, small, { lines: 3 }) : null)), need = F.map((f, i) => Math.max(f.h + 16 * k, (why[i]?.h || 0) + 16 * k, 42 * k)), gap = 8 * k, all = head + foot + need.reduce((a, b) => a + b, 0) + gap * (steps.length + (head ? 1 : 0) + (foot ? 1 : 0) - 1);
     if (all > high || F.some((f) => f.cut) || cut(ask, ...why)) continue;
-    const more = Math.min(20, (high - all) / (steps.length + 1)), tall = all + more * steps.length;
+    const more = Math.min(34, (high - all) / (steps.length + 1)), tall = all + more * steps.length;
     let y = TOP + (high - tall) / 2;
     if (head) {
-      scene.item('s:task', { x: L, y, enter: 'pop' }, [...plate(scene, 0, 0, wide, head, 0, { across: art ? art + 16 : 0 }), ...(art ? [drawPic(scene, pic, (art + 16) / 2, head / 2, art * 0.9, { hue: t.colour(0) })] : []),
+      const x0 = bare ? 0 : art ? art + 36 : 24, y0 = bare ? 0 : head - tall1 - 14;
+      scene.item('s:task', { x: L, y, enter: 'pop' }, [...(bare ? [] : plate(scene, 0, 0, wide, head, 0, { across: art ? art + 16 : 0 })), ...(art ? [drawPic(scene, pic, (art + 16) / 2, head / 2, art * 0.9, { hue: t.colour(0) })] : []),
         ...(ask ? words(ask, (art ? art + 36 : 24), (facts.length ? 16 + ask.h / 2 : head / 2), { a: 'start', fill: t.ink }) : []),
-        ...facts.map((q, i) => { const x = (art ? art + 36 : 24) + facts.slice(0, i).reduce((a, p) => a + p.w + 10, 0); return [rect(x, head - 44, q.w, 30, 16.4, { fill: t.tint(2, 1.3), stroke: t.rim(2), sw: 1.2 }), text(q.l, x + q.w / 2, head - 29, 16.4, { b: 640, fill: t.ink })]; }).flat()]);
+        ...facts.map((q, i) => { const x = x0 + facts.slice(0, i).reduce((a, p) => a + p.w + 10, 0); return [rect(x, y0, q.w, tall1, tall1 / 2, { fill: t.tint(2, 1.3), stroke: t.rim(2), sw: 1.2 }), text(q.l, x + q.w / 2, y0 + tall1 / 2, chip, { b: 640, fill: t.ink })]; }).flat()]);
       y += head + gap;
     }
-    scene.item('axis', { x: L + 27, y, enter: 'draw' }, [path(`M0 12V${n1(tall - head - foot - gap * 2 - 14)}`, { stroke: t.mix(t.paper, t.colour(0), 0.4), sw: 3, dash: '1 8' })]);
+    scene.item('axis', { x: L + 27 * k, y, enter: 'draw' }, [path(`M0 12V${n1(tall - head - foot - gap * 2 - 14)}`, { stroke: t.mix(t.paper, t.colour(0), 0.4), sw: 3, dash: '1 8' })]);
     scene.pace = [];
     steps.forEach((q, i) => {
       const h = need[i] + more, last = i === steps.length - 1 && !answer, up = h / 2 + (F[i].up - F[i].down) / 2;
-      scene.item(`q:${i}`, { x: L, y, enter: 'up' }, [rect(0, 0, wide, h, 14, { fill: last ? t.tint('green', 1.4) : t.raised, stroke: last ? t.rim('green') : t.line, sw: 1.4 }), count(scene, i + 1, i % 8, 28, h / 2, 0.86), ...F[i].els(58, up), ...(why[i] ? [path(`M${n1(X - 20)} 12V${n1(h - 12)}`, { stroke: t.mix(t.paper, t.colour(i), 0.55), sw: 2.4 }), ...words(why[i], X, h / 2, { a: 'start', fill: t.soft })] : [])]);
+      scene.item(`q:${i}`, { x: L, y, enter: 'up' }, [rect(0, 0, wide, h, 14, { fill: last ? t.tint('green', 1.4) : t.raised, stroke: last ? t.rim('green') : t.line, sw: 1.4 }), count(scene, i + 1, i % 8, 28 * k, h / 2, 0.86 * k), ...F[i].els(X0, up), ...(why[i] ? [path(`M${n1(X - 20)} 12V${n1(h - 12)}`, { stroke: t.mix(t.paper, t.colour(i), 0.55), sw: 2.4 }), ...words(why[i], X, h / 2, { a: 'start', fill: t.soft })] : [])]);
       scene.pace.push([`q:${i}`]);
       y += h + gap;
     });
     if (foot) {
-      const s = powers(strip(answer)), big = Math.min(26, (26 * (wide - 210)) / widthOf(s, 26, 720));
+      const s = powers(strip(answer)), big = Math.min(26 * k, (26 * (wide - 110 - 82 * k)) / widthOf(s, 26, 720)), rA = 16.4 * k, xA = 30 * k;
       if (big < 15) continue;
-      scene.item('s:answer', { x: L, y, enter: 'pop' }, [rect(0, 0, wide, foot, 16, { fill: sheen(scene, 'green', { deep: true }) }), circle(30, foot / 2, 16.4, { fill: white, o: 0.22 }), path(`M23.5 ${foot / 2 + 0.6}l4.6 4.8l8.6 -10`, { stroke: white, sw: 3 }), text('Answer', 58, foot / 2, 17, { a: 'start', b: 620, fill: white }), text(s, 140, foot / 2, big, { a: 'start', b: 720, fill: white })]);
+      scene.item('s:answer', { x: L, y, enter: 'pop' }, [rect(0, 0, wide, foot, 16, { fill: sheen(scene, 'green', { deep: true }) }), circle(xA, foot / 2, rA, { fill: white, o: 0.22 }), path(`M${n1(xA - 6.5 * k)} ${n1(foot / 2 + 0.6)}l${n1(4.6 * k)} ${n1(4.8 * k)}l${n1(8.6 * k)} ${n1(-10 * k)}`, { stroke: white, sw: 3 * k }), text('Answer', X0, foot / 2, 17 * k, { a: 'start', b: 620, fill: white }), text(s, X0 + widthOf('Answer', 17 * k, 620) + 24, foot / 2, big, { a: 'start', b: 720, fill: white })]);
       scene.pace.push(['s:answer']);
     }
     return true;
@@ -164,7 +169,7 @@ function myth(scene, lines, { of = '', topic = '' } = {}) {
   if (!think || !fact || whys.length > 4) return false;
   const say = (s) => powers(s.replace(/\s*@[a-z][\w-]*/g, '')), a = item(think), b = item(fact), name = nameOf(of) || nameOf(topic), art = name && !FIGURES[name][4] ? figure(scene, name) : null;
   const pics = [a, b].map((q, i) => pictureOf(q.label, q.icon, t.world)), bare = (p) => /^solid/.test(p), core = pics.find((p) => !bare(p)) || heartOf([of, topic], [], t.world), sign = (i) => (bare(pics[i]) ? core || ['question', 'bulb'][i] : pics[i]); // both speak of the same thing
-  const wA = 356, wB = wide - wA - 24, under = whys.length ? 98 : 0, h = Math.min(high - under - (under ? 18 : 0), under ? 290 : 340), y0 = TOP + (high - h - under - (under ? 18 : 0)) / 2;
+  const wA = 356, wB = wide - wA - 24, under = whys.length === 1 ? 64 : whys.length ? 98 : 0, h = Math.min(high - under - (under ? 18 : 0), under > 64 ? 290 : 340), y0 = TOP + (high - h - under - (under ? 18 : 0)) / 2;
   for (const size of [22, 19.5, 17.5]) {
     const A = block(say(think), wA - 48, size - 1, { weight: 640, lines: 5 }), F = block(say(fact), wB - 48, size + 2.5, { weight: 720, lines: 5 }), wh = whys.map((s) => block(say(s), (wide - 16 * (whys.length - 1)) / whys.length - 66, 16.4, { lines: 5 }));
     const pic = Math.min(150, h - 28 - 62 - A.h - 34, (h - 60 - F.h - 38) / 1.12);
@@ -172,7 +177,9 @@ function myth(scene, lines, { of = '', topic = '' } = {}) {
     scene.item('s:myth', { x: L, y: y0 + 14, enter: 'pop' }, [...sheet(t, wA, h - 28, 20), rect(0, 0, wA, h - 28, 20, { fill: t.tint('red', 0.55), stroke: t.mix(t.paper, t.bad, 0.4), sw: 1.4 }), ...mark(t, false, 38, 36), text('What people think', 62, 36, 17, { a: 'start', b: 680, fill: t.bad }), drawPic(scene, sign(0), wA / 2, 62 + pic / 2, pic * 0.92, { hue: t.colour('red'), o: 0.72 }), ...words(A, 24, h - 28 - 22 - A.h / 2, { a: 'start', fill: t.ink })]);
     const pw = art ? Math.min((pic * 1.12) / art.h, (wB - 60) / art.w) : 0;
     scene.item('s:fact', { x: L + wA + 24, y: y0, enter: 'pop' }, [...sheet(t, wB, h, 22), rect(0, 0, wB, h, 22, { fill: t.tint('green', 0.9), stroke: t.good, sw: 2.4 }), ...mark(t, true, 40, 40, 17), text('In fact', 67, 40, 18, { a: 'start', b: 700, fill: t.good }), ...(art ? [g(art.els, wB / 2, 58 + (pic * 1.12) / 2, Number(pw.toFixed(4)))] : [drawPic(scene, sign(1), wB / 2, 58 + pic * 0.56, pic * 1.1, { hue: t.colour('green') })]), ...words(F, 26, h - 24 - F.h / 2, { a: 'start', fill: t.ink })]);
-    whys.forEach((_, i) => {
+    // One reason is one line under both; several are counted.
+    if (wh.length === 1) scene.item('s:0', { x: L, y: y0 + h + 18, enter: 'up' }, [circle(24, under / 2, 21, { fill: t.tint('gold', 1.4) }), drawPic(scene, 'bulb', 24, under / 2, 34), ...words(block(say(whys[0]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), wide - 90, 19, { weight: 620, lines: 2 }), 60, under / 2, { a: 'start', fill: t.ink })]);
+    else whys.forEach((_, i) => {
       const w = (wide - 16 * (whys.length - 1)) / whys.length;
       scene.item(`s:${i}`, { x: L + i * (w + 16), y: y0 + h + 18, enter: 'up' }, [rect(0, 0, w, under, 16, { fill: t.raised, stroke: t.line, sw: 1.4 }), count(scene, i + 1, (i + 1) % 8, 31, under / 2, 0.84), ...words(wh[i], 58, under / 2, { a: 'start', fill: t.ink })]);
     });
@@ -189,14 +196,14 @@ function recap(scene, lines, { of = '', topic = '', before = [], seed = 0 } = {}
   if (all.length < 2) all = [...all, ...before.map((s) => ({ label: s.title, sub: s.gist, pic: s.pic, from: s }))].filter((e, i, l) => e.label && l.findIndex((q) => keyOf(q.label) === keyOf(e.label)) === i).slice(0, 5);
   if (all.length < 2 || all.length > 6) return false;
   const n = all.length, name = [topic, of].map(nameOf).find((q) => q && !FIGURES[q][4]), art = name ? figure(scene, name) : null, heart = art ? null : heartOf([topic, of], [], t.world) || all.map((e) => e.pic || pictureOf(e.label, e.icon, t.world)).find((p) => !/^solid/.test(p)) || 'bulb';
-  const r = 158, cx = L + r + 8, cy = TOP + high / 2, x = cx + r + 92, max = R - x - 58, step = Math.min(108, high / n), P = Math.min(42, step / 2 - 7);
+  const r = 158, cx = L + r + 8, cy = TOP + high / 2, x = cx + r + 92, max = R - x - (n < 4 ? 70 : 58), step = Math.min(n < 4 ? 132 : 108, high / n), P = Math.min(n < 4 ? 54 : 42, step / 2 - 7);
   all.forEach((e, i) => {
     e.hue = e.color ?? i % 8;
     e.pic ||= pictureOf(e.label, e.icon, t.world);
     if (/^solid/.test(e.pic)) e.pic = (e.sub && guessPic(e.sub, t.world)) || e.pic;
   });
   let m = null;
-  for (const [a, b, l] of [[21, 16.5, 2], [19, 15.5, 2], [17, 15, 2]]) {
+  for (const [a, b, l] of [[26, 20, 2], [21, 16.5, 2], [19, 15.5, 2], [17, 15, 2]]) {
     m = all.map((e) => ({ title: block(e.label, max, a, { weight: 720, lines: e.sub ? 1 : 2, lead: 1.22 }), sub: e.sub ? block(e.sub, max, b, { lines: l }) : null }));
     if (!cut(...m.flatMap((q) => [q.title, q.sub])) && m.every((q) => q.title.h + (q.sub ? q.sub.h + 2 : 0) < step - 6)) break;
     m = null;
@@ -206,7 +213,7 @@ function recap(scene, lines, { of = '', topic = '', before = [], seed = 0 } = {}
   all.forEach((e, i) => {
     const y = cy + (i - (n - 1) / 2) * step, a = ((i - (n - 1) / 2) / Math.max(1, n - 1)) * 1.5, from = [cx + Math.cos(a) * (r + 14), cy + Math.sin(a) * (r + 14)], arc = Math.abs(i - (n - 1) / 2) / Math.max(1, (n - 1) / 2), px = x - arc * arc * 26, pts = bend(from, [px - P - 8, y]), h = m[i].title.h + (m[i].sub ? m[i].sub.h + 2 : 0);
     scene.item(`e:${i}`, { x: 0, y: 0, enter: 'draw' }, [path(route(pts, 10), { stroke: t.mix(t.paper, t.colour(e.hue), 0.75), sw: 3.2 }), circle(...from, 5, { fill: t.colour(e.hue), stroke: t.paper, sw: 2 })]);
-    scene.item(`s:${i}`, { x: px, y, enter: 'pop' }, [circle(0, 0, P, { fill: field(scene, e.hue), stroke: t.rim(e.hue), sw: 1.6 }), drawPic(scene, e.pic, 0, 0, P * 1.46, { hue: t.colour(e.hue) }), ...words(m[i].title, P + 18, -h / 2 + m[i].title.h / 2, { a: 'start', fill: t.ink }), ...(m[i].sub ? words(m[i].sub, P + 18, h / 2 - m[i].sub.h / 2, { a: 'start', fill: t.soft }) : [])]);
+    scene.item(`s:${i}`, { x: px, y, enter: 'pop' }, [circle(0, 0, P, { fill: field(scene, e.hue), stroke: t.rim(e.hue), sw: 1.6 }), drawPic(scene, e.pic, 0, 0, P * 1.46, { hue: t.colour(e.hue) }), ...words(m[i].title, P + 20, -h / 2 + m[i].title.h / 2, { a: 'start', fill: t.ink }), ...(m[i].sub ? words(m[i].sub, P + 20, h / 2 - m[i].sub.h / 2, { a: 'start', fill: t.soft }) : [])]);
   });
   scene.pace = all.map((_, i) => [`e:${i}`, `s:${i}`]);
   return true;
@@ -226,6 +233,7 @@ function cause(scene, lines) {
   const single = Array.from({ length: depth }, (_, c) => nodes.filter((n) => at.get(n.id) === c)), chain = single.every((c) => c.length === 1);
   const last = nodes.filter((n) => !n.out.length), end = last.length === 1 ? last[0] : null;
   if (depth > 5 && !chain) return false;
+  if (chain && chained(scene, single.map(([n]) => n), Object.fromEntries(nodes.map((n) => [n.id, powers(n.out.map((e) => e.said).filter(Boolean).join(', '))])))) return true;
   // A long chain stands in two rows, both read from left to right.
   const per = chain && depth > 4 ? Math.ceil(depth / 2) : depth, bands = chain && depth > 4 ? 2 : 1, rows = Math.max(...single.map((c) => c.length));
   if (per > 5 || rows > 4) return false;

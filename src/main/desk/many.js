@@ -95,7 +95,8 @@ function several(t, c) {
     const keep = kept(m[1]);
     return keep && (/^(?:only|just|leave|keep|show)/i.test(t) && keep.some((k) => k.here) && !/\b(?:window|program|app)\b/i.test(t) ? null : { act: 'only', keep });
   }
-  if ((m = R.some.exec(t)) && /,| and | both /i.test(` ${m[2]}`)) {
+  // "Close Chrome and open Word" wants two different things. Read as a list it would close them both.
+  if ((m = R.some.exec(t)) && /,| and | both /i.test(` ${m[2]}`) && !/(?:,| and| then) (?:then |also |just )?(?:open|start|launch|run|show|bring|keep|leave|switch|go|get|make|put|maximi[sz]e|restore) /i.test(m[2])) {
     const list = c.things(pad(m[2]).replace(/^(?:the |my )?(?:both |two )?/i, ''));
     if (list && list.length > 1 && !list.some((x) => x.here || x.other)) return { act: new RegExp(`^${CLOSE}`, 'i').test(m[1]) && !/^get rid|^clear/i.test(m[1]) ? 'closethese' : 'putaway', list };
   }

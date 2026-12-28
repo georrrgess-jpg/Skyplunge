@@ -4,9 +4,11 @@ import * as T from '/three/three.module.min.js';
 import { applyTheme } from './themes.js';
 import { Body } from './holo-body.js';
 import { shared, room, baseLook, beamLook, dots } from './holo-look.js';
-import { passing, share, sideFor, stack } from './holo-signs.js';
+import { Stage, Pace, LIGHTS, FLOOR } from './holo-stage.js';
+import { hides, passing, share, sideFor, stack } from './holo-signs.js';
 import { Seat, clamp } from './seat.js';
 import { hand } from './hand.js';
+import { PlanView } from './holo-plan.js';
 
 const $ = (id) => document.getElementById(id);
 const holo = $('holo'), canvas = $('space'), signs = $('signs'), lines = $('lines'), head = $('head'), tools = $('tools'), dusk = $('dusk');
@@ -22,29 +24,25 @@ let push = 0, yawTo = null, clock = 0, born = 0, picked = null, held = null, awa
 // ------------------------------------------------------------------ the stage ---
 function begin() {
   try {
-    return new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+    return new Stage(canvas);
   } catch (e) {
     bobApi.send('holo:lost', { never: true }); // no graphics card that can do it, and none pretended
     throw e;
   }
 }
-const renderer = begin();
-let fine = 1.5, slow = 0; // dots for each pixel, less when the machine cannot keep up
-renderer.setClearColor(0, 0);
-renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.PCFSoftShadowMap;
+const stage = begin(), renderer = stage.renderer, pace = new Pace();
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(26, 1, 0.5, 30), turner = new T.Group();
 scene.add(turner);
 scene.environment = room(renderer);
-const key = new T.DirectionalLight('#fff4e6', 2.5), rim = new T.DirectionalLight('#9fc0ff', 1.3), sun = new T.PointLight('#fff0d0', 0, 0, 0);
+for (const l of [LIGHTS, FLOOR]) camera.layers.enable(l);
+scene.add(stage.floor);
+const key = new T.DirectionalLight('#fff1de', 2.7), rim = new T.DirectionalLight('#a9c6ff', 1.7), sun = new T.PointLight('#fff0d0', 0, 0, 0);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 1, far: 9 });
-key.shadow.bias = -0.0006;
-key.shadow.normalBias = 0.012;
-key.shadow.radius = 5;
+key.shadow.bias = -0.0005;
+key.shadow.normalBias = 0.014;
+key.shadow.radius = 7;
 rim.position.set(-3, 1.2, -3.5);
 scene.add(key, key.target, rim, sun);
 
@@ -52,40 +50,50 @@ const base = new T.Group(), plate = new T.Mesh(new T.CircleGeometry(1, 72).rotat
 plate.renderOrder = -3;
 beam.renderOrder = -2;
 base.add(plate, beam, dust);
+for (const o of base.children) o.layers.set(LIGHTS); // the lamp that seems to carry it: only in the look of a hologram
 scene.add(base);
 
 // The case that it stands in: the model has a square in its middle, with room for the names at its sides, a title above and the buttons below.
 const WIDE = 1.76, MORE = 108, UP = 50, FOOT = 62;
+/** With a plan, a panel has the right of the case; the wood in the middle needs less room for names then. */
+const PLANNED = 1.3, sideOf = (s) => (planner.on ? Math.round(clamp(s * 0.5, 276, 372)) : 0);
+const caseOf = (s) => (planner.on ? s * PLANNED + sideOf(s) : s * WIDE);
+/** @returns the side of the square for a case of this width */
+const squareIn = (w) => (planner.on ? clamp(w / (PLANNED + 0.5), (w - 372) / PLANNED, (w - 276) / PLANNED) : w / WIDE);
+const planner = new PlanView({
+  holo, send: (m) => (stir(), bobApi.send('holo:plan', m)), stir: () => stir(), relabel: () => body && name(),
+  light: (letter) => pick(letter ? body.parts.find((x) => x.p.name.startsWith(`${letter}  `) && planner.there(x.p)) || null : null),
+});
 const stand = new Seat({
   space: () => ({ w: innerWidth, h: innerHeight, top: bar }),
   auto() {
-    const W = innerWidth, H = innerHeight, s = Math.round(clamp(Math.min((H - bar - FOOT) * 0.93, W * 0.52), 300, 900)), w = Math.round(s * WIDE), free = H - bar - FOOT - s;
+    const W = innerWidth, H = innerHeight, high = (H - bar - FOOT) * 0.93, s = Math.round(clamp(Math.min(high, planner.on ? squareIn(W * 0.94) : W * 0.52), 300, 900)), w = Math.round(caseOf(s)), free = H - bar - FOOT - s;
     const x = (W - w) / 2, y = bar + free * 0.6 - UP;
     return stand.inside(x, y, w, s + MORE);
   },
-  high: (w) => w / WIDE + MORE, wide: (h) => (h - MORE) * WIDE, least: 380,
+  high: (w) => squareIn(w) + MORE, wide: (h) => caseOf(h - MORE), get least() { return planner.on ? 660 : 380; },
 });
 /** Where it stands on the screen */
 function lay(r = stand.rect()) {
   if (bar > 92 && r.y < bar - UP) r = stand.inside(r.x, bar - UP, r.w, r.h); // a question of Bob's hangs there, for a while
   geo.at = r;
-  const s = Math.round(r.w / WIDE), fine_ = clamp(s / 600, 0.74, 1).toFixed(2);
-  Object.assign(geo, { s, x: Math.round(r.x + (r.w - s) / 2), y: r.y + UP });
+  const s = Math.round(squareIn(r.w)), side = sideOf(s), fine_ = clamp(s / 600, 0.74, 1).toFixed(2);
+  Object.assign(geo, { s, x: Math.round(r.x + (r.w - side - s) / 2), y: r.y + UP });
   if (geo.fine !== fine_) (geo.fine = fine_), holo.style.setProperty('--fine', fine_), signOf.forEach((q) => (q.high = 0)); // smaller words in a smaller case
   holo.classList.toggle('little', r.w < 640);
   // Wider than high, as there is room for wings; x is that of the square in its middle.
   const { x, y } = geo;
-  geo.w = Math.round(Math.min(s * 1.6, innerWidth));
+  geo.w = Math.round(Math.min(s * (side ? PLANNED : 1.6), innerWidth)); // next to a panel nothing may reach under it
   geo.left = Math.round(x + s / 2 - geo.w / 2);
   camera.aspect = geo.w / s;
   camera.updateProjectionMatrix();
   Object.assign(canvas.style, { left: `${geo.left}px`, top: `${y}px` });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, fine));
-  renderer.setSize(geo.w, s);
+  stage.size(geo.w, s);
   const top = y - 26;
-  geo.case = { from: r.x, to: r.x + r.w };
+  geo.case = { from: r.x, to: r.x + r.w - side };
+  if (side) Object.assign(planner.el.style, { left: `${r.x + r.w - side - 12}px`, top: `${r.y + 48}px`, width: `${side}px`, height: `${r.h - 60}px` }), planner.edge();
   for (const el of [dusk, $('frame')]) Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
-  const beyond = r.w < 640 ? (r.w - s) / 2 - 24 : 0; // a small case is wider than its model, and the title needs that
+  const beyond = r.w < 640 && !side ? (r.w - s) / 2 - 24 : 0; // a small case is wider than its model, and the title needs that
   Object.assign(head.style, { left: `${x - beyond}px`, width: `${s + beyond * 2}px`, top: `${top}px` });
   Object.assign(tools.style, { left: `${x + s / 2}px`, top: `${y + s - 2}px` });
   tell();
@@ -131,7 +139,7 @@ const signOf = new Map();
 /** Those that are there already stay as they are, or all of them would blink with each new part. */
 function name() {
   const here = new Set(body.parts);
-  for (const [x, s] of signOf) if (!here.has(x)) s.el.remove(), s.g.remove(), signOf.delete(x);
+  for (const [x, s] of signOf) if (!here.has(x) || x.p.quiet) s.el.remove(), s.g.remove(), signOf.delete(x);
   for (const x of body.parts) {
     if (x.p.quiet || signOf.has(x)) continue;
     const el = document.createElement('button'), note = document.createElement('p'), title = document.createElement('span');
@@ -158,6 +166,7 @@ function meets() {
     if (!x || x.p.jet || x.p.flame) return false;
     if (x.p.whole || now.cut < 0.5) return true;
     const p = body.root.worldToLocal(point.clone()).sub(x.shift).sub(body.mid);
+    if (body.model.cut === 'x') return p.x < 0.001;
     return body.model.cut === 'z' ? p.z < 0.001 : Math.abs(Math.atan2(p.x, p.z) - Math.PI / 4) > Math.PI / 4 - 0.01;
   });
   const clear = ({ object: { userData: { part: x } } }) => x.p.finish === 'glass' || x.p.air;
@@ -169,14 +178,15 @@ let turnOf = 0;
 function lookAt() {
   const all = [...signOf];
   if (!all.length || beneath()) return;
-  const [x, s] = all[turnOf++ % all.length], places = [];
+  const [x, s] = all[turnOf++ % all.length], places = [], close = planner.spot(x); // from close by, where both can be seen
   if (x.p.shape === 'dots' || x.p.jet || x.p.four) return void ((s.seen = true), (s.touch = null));
-  if (s.touch) places.push(body.root.localToWorld(v.copy(s.touch).add(x.shift)).clone());
-  places.push(body.centre(x, new T.Vector3(), now.cut));
+  if (close) places.push(body.root.localToWorld(close));
+  else if (s.touch) places.push(body.root.localToWorld(v.copy(s.touch).add(x.shift)).clone());
+  if (!close) places.push(body.centre(x, new T.Vector3(), now.cut));
   // Somewhere else on it, another place each time
   const m = x.meshes[s.tries % x.meshes.length], at = m.geometry.attributes.position;
   s.tries++;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 2 && !close; i++) {
     const q = v.fromBufferAttribute(at, Math.floor(Math.random() * at.count));
     if (m.isInstancedMesh) { const k = new T.Matrix4(); m.getMatrixAt(0, k); q.applyMatrix4(k); }
     places.push(m.localToWorld(q).clone());
@@ -202,9 +212,10 @@ function seat(x) {
     s.spot = s.spot ? s.spot.lerp(to, 0.25) : to.clone();
     v.copy(s.spot);
   } else body.centre(x, v, now.cut), s && (s.spot = null);
-  v.project(camera);
-  return { x: geo.left + ((v.x + 1) / 2) * geo.w, y: geo.y + ((1 - v.y) / 2) * geo.s };
+  return onPage(v);
 }
+/** Where a place in the world is on the page */
+const onPage = (q) => (q.project(camera), { x: geo.left + ((q.x + 1) / 2) * geo.w, y: geo.y + ((1 - q.y) / 2) * geo.s });
 
 let lettered = 0;
 function letter() {
@@ -214,7 +225,7 @@ function letter() {
   for (const [, s] of all) if (s.side && !s.hid) many[s.side < 0 ? 'left' : 'right']++;
   const list = [], taken = [], out = geo.s * clamp(reachNow() * 0.5 + 0.07, 0.4, 0.78);
   for (const [x, s] of all) {
-    const p = seat(x), on = x === picked, off = !shown || !model || !(want.names || on) || (picked && !on && !near) || (x.late && x.hold.scale.x < 0.9) || (!near && !on && !s.seen);
+    const p = seat(x), on = x === picked, off = hides({ shown: shown && !!model, names: want.names, on, picked: !!picked, near, coming: x.late && x.hold.scale.x < 0.9, seen: s.seen, close: !!planner.joint, touch: !!s.touch });
     s.el.classList.toggle('off', off);
     s.g.classList.toggle('off', off || near);
     s.el.classList.toggle('on', on);
@@ -310,9 +321,10 @@ function carry(soft) {
 function pick(x, mine = false) {
   picked = x;
   if (front && front !== x) front = null;
+  planner.labels(x);
   if (mine) bobApi.send('holo:pick', { id: x?.p.id || null });
   stir();
-  if (!x || body.orbits || x.p.four) return void (yawTo = null);
+  if (!x || body.orbits || x.p.four || planner.on) return void (yawTo = null);
   // Bring it round to the front, unless it lies near the middle.
   const at = x.mid.clone().add(x.shift).sub(body.mid);
   if (Math.hypot(at.x, at.z) > body.rest.r * 0.25 && !want.cut) yawTo = now.yaw + ((((Math.atan2(-at.x, at.z) + 0.3 - now.yaw) % TAU) + TAU * 1.5) % TAU) - Math.PI;
@@ -322,7 +334,8 @@ function pick(x, mine = false) {
 const stir = () => ((awake = performance.now()), model && wake());
 let last = 0, asleep = true, looked = 0;
 /** Whether the next picture would be the same as this one: held still, and arrived where it was going. */
-const rests = (t) => want.frozen && !held && !writing && yawTo === null && Math.abs(push) < 0.01 && Math.abs(now.cut - want.cut) < 0.001 && Math.abs((picked ? 1 : 0) - now.dim) < 0.004 && Math.abs((front ? 1 : 0) - lifted) < 0.004
+const dimmed = () => (picked ? 1 : planner.dim);
+const rests = (t) => want.frozen && !held && !writing && yawTo === null && Math.abs(push) < 0.01 && Math.abs(now.cut - want.cut) < 0.001 && Math.abs(dimmed() - now.dim) < 0.004 && Math.abs((front ? 1 : 0) - lifted) < 0.004
   && ['apart', 'zoom', 'pitch', 'light', 'plan'].every((k) => Math.abs(now[k] - want[k]) < 0.002) && t - awake > 2500 && t - born > 4000;
 function frame(t) {
   if (asleep) return;
@@ -332,28 +345,24 @@ function frame(t) {
   const busy = held || t - awake < 1500 || t - born < 3000;
   if (t - last < (busy ? 12 : 30)) return;
   const dt = Math.min(0.4, (t - last) / 1000);
-  // A dozen late pictures in a row: draw it more simply.
-  slow = dt > 0.075 && t - born > 1200 ? slow + 1 : 0;
-  if (slow > 11 && fine > 0.5) {
-    slow = 0;
-    fine = Math.min(devicePixelRatio || 1, fine) * 0.7;
-    if (fine < 0.8) key.castShadow = false;
-    lay();
-  }
+  // Pictures that keep coming late: draw it more simply.
+  const less = t - born > 700 && !locked ? pace.next(t - last, busy ? 17 : 34) : 0;
+  if (less && stage.lower(less)) lights(), lay(), known(true);
   last = t;
   step(dt, t);
-  renderer.render(scene, camera);
+  stage.render(scene, camera, base.position.y, { ground: base.visible });
   // Where the lines end is looked for at once when it has just moved, and now and then after that: each look costs as much as the picture.
   const soon = t - born < 5000 || t - awake < 2000;
   if (soon || t - looked > 120) (looked = t), lookAt(), soon && lookAt();
   letter();
+  planner.on && planner.measure((q) => onPage(body.root.localToWorld(q)), planner.i < 0 && want.names && now.apart < 0.02 && !picked && planner.near < 0.05 && t - born > (calm() ? 100 : 1700));
 }
 
 function step(dt, t) {
   const soft = calm() ? 1 : 1 - Math.exp(-dt * 5);
   for (const k of ['apart', 'zoom', 'pitch', 'light', 'plan']) now[k] += (want[k] - now[k]) * soft;
   now.cut += clamp(want.cut - now.cut, -dt * 1.1, dt * 1.1);
-  now.dim += ((picked ? 1 : 0) - now.dim) * soft;
+  now.dim += (dimmed() - now.dim) * soft;
   if (!want.frozen) clock += dt * want.speed;
   if (yawTo !== null) {
     now.yaw += (yawTo - now.yaw) * soft;
@@ -367,15 +376,18 @@ function step(dt, t) {
       else now.yaw += dt * 0.03;
     }
   }
-  body.place(clock, now.apart);
+  body.place(clock, now.apart, calm() || writing ? Infinity : (t - born) / 1000 - 0.12);
+  if (planner.place(dt, now.apart, calm())) awake = t;
+  canvas.classList.toggle('closeup', !!planner.joint);
   // As large as fits, at rest and apart
   // From above, what is high comes nearer to the eye and shows its whole width: it must not run through its title.
   const above = clamp((Math.abs(now.pitch) - 0.45) / 0.7, 0, 1);
   const size = (r) => {
-    const half = (r.high - r.low) / 2, at = 0.9 / Math.max(r.r / (body.orbits ? 1.45 : 1.3), half * Math.cos(now.pitch) + r.r * Math.sin(Math.abs(now.pitch)) * (body.orbits ? 0.8 : 0.62));
+    const half = (r.high - r.low) / 2, at = 0.9 / Math.max(r.r / (body.orbits ? 1.45 : 1.3), half * 1.09 * Math.cos(now.pitch) + r.r * Math.sin(Math.abs(now.pitch)) * (body.orbits ? 0.8 : 0.62)); // what is tall leaves room for two lines of text above it
     return at + (Math.min(at, 4.8 / (4.75 * r.r * (body.orbits ? 0.9 : 1) + 0.82 * half)) - at) * above;
   };
-  const a = body.rest, b = body.wide, fit = size(a) + (size(b) - size(a)) * now.apart, midY = ((a.high + a.low) / 2) * (1 - now.apart) + ((b.high + b.low) / 2) * now.apart, low = a.low * (1 - now.apart) + b.low * now.apart;
+  // The measures of a plan need room of their own.
+  const a = body.rest, b = body.wide, fit = (size(a) + (size(b) - size(a)) * now.apart) * (planner.on ? 0.87 : 1), midY = ((a.high + a.low) / 2) * (1 - now.apart) + ((b.high + b.low) / 2) * now.apart, low = a.low * (1 - now.apart) + b.low * now.apart;
   // While it grows, and until it has the size that it will have
   if (writing) easing = true;
   else if (Math.abs(fit - now.fit) < fit * 0.004) easing = false;
@@ -386,12 +398,23 @@ function step(dt, t) {
   body.root.position.set(-body.mid.x * f, -midY * f, -body.mid.z * f);
   turner.rotation.y = now.yaw;
   turner.position.y = body.model.hover ? Math.sin(t / 1300) * 0.03 : 0;
-  now.base += (clamp((low - midY) * f - 0.1, -1.05, -0.3) - now.base) * (now.base === -1 ? 1 : soft);
+  // What can stand stands on the glass; the rest floats over it.
+  now.base += (clamp((low - midY) * f - (body.stands && now.apart < 0.02 ? 0 : 0.09), -1.12, -0.2) - now.base) * (now.base === -1 ? 1 : soft);
   base.position.y = now.base;
   const wide = clamp(a.r * f * 0.72, 0.42, 0.72);
   base.scale.set(wide, 1, wide);
   plate.scale.setScalar(1.12);
-  base.visible = now.zoom < 1.9;
+  // To a joint of a plan: what is seen gets larger, and its place comes to the middle.
+  const near = planner.near;
+  turner.position.x = turner.position.z = 0;
+  if (near) turner.position.sub(v.copy(planner.at).sub(body.mid).setY(planner.at.y - midY).multiplyScalar(f * near).applyAxisAngle(camera.up, now.yaw));
+  camera.zoom = 1 + (2.05 / Math.max(0.05, (planner.wide || 1) * f) - 1) * near;
+  if (near || camera.wasNear) camera.updateProjectionMatrix();
+  camera.wasNear = near;
+  base.visible = now.zoom < 2.4 && near < 0.12;
+  plate.visible = beam.visible = dust.visible = now.light > 0.01;
+  stage.floor.material.uniforms.uRim.value = body.orbits ? 0 : 1;
+  stage.floor.material.uniforms.uSize.value = clamp(a.r * f * 1.12, 0.62, 1.06);
   camera.position.set(0, Math.sin(now.pitch), Math.cos(now.pitch)).multiplyScalar(4.75 / now.zoom).add(v.set(0, -0.03, 0));
   camera.up.set(0, 1, 0);
   camera.lookAt(0, -0.03, 0);
@@ -400,14 +423,14 @@ function step(dt, t) {
   key.position.set(1.9, 3.1, 2.6).applyAxisAngle(new T.Vector3(1, 0, 0), 0);
   if (body.model.sunlight) turner.localToWorld(key.position.set(4.4, 0.25, 0));
   shared.uTime.value = t / 1000;
-  shared.uReveal.value = calm() ? 2 : ((t - born) / 1500) * 1.15;
+  shared.uReveal.value = calm() || !body.solo ? 2 : ((t - born) / 1500) * 1.15;
   shared.uCut.value = now.cut * now.cut * (3 - 2 * now.cut);
   shared.uHolo.value = now.light;
   shared.uPlan.value = now.plan;
   shared.uDim.value = now.dim;
   scene.updateMatrixWorld(true);
   shared.uRoot.value.copy(body.root.matrixWorld).invert();
-  body.light({ picked, cut: now.cut, revealed: shared.uReveal.value > 1.1 && now.light < 0.5 });
+  body.light({ picked, lit: picked ? null : (x) => planner.lit(x), cut: now.cut, revealed: shared.uReveal.value > 1.1 && now.light < 0.5 });
   body.edges(now.plan);
   for (const x of body.parts) if (x.late) {
     const k = clamp((t - x.born) / 420, 0, 1);
@@ -432,7 +455,7 @@ function under(e) {
   const { solid, glass } = meets(), hit = (solid || glass)?.object.userData.part;
   if (!hit) return null;
   // A nameless piece belongs to the one with a name that is like it: the second piston is a piston, too.
-  if (!hit.p.quiet) return hit;
+  if (!hit.p.quiet || planner.on) return hit.p.fix ? null : hit;
   if (hit.parent && !hit.parent.p.quiet) return hit.parent;
   const like = body.parts.filter((x) => !x.p.quiet && x.p.shape === hit.p.shape && x.p.colour === hit.p.colour && String(x.p.size) === String(hit.p.size));
   return like[0] || null;
@@ -440,6 +463,7 @@ function under(e) {
 
 canvas.addEventListener('pointerdown', (e) => {
   held = { x: e.clientX, y: e.clientY, far: 0, at: e.timeStamp, move: e.button === 2 || e.shiftKey };
+  if (!held.move && want.turn) (want.turn = false), press(); // touched, it is theirs: it stays as they leave it until they want it to turn again
   canvas.setPointerCapture(e.pointerId);
   canvas.classList.add('held');
   bobApi.send('holo:hold', held.move ? 'move' : true);
@@ -491,12 +515,15 @@ function press() {
   set('spin', want.turn && !want.frozen);
   set('names', want.names);
   const show = (what, on) => (tools.querySelector(`[data-do=${what}]`).hidden = !on);
-  show('apart', body?.canPart && !writing);
+  show('apart', body?.canPart && !writing && planner.i < 0);
   show('open', model?.opens && !writing);
   show('tour', !writing && body?.parts.some((x) => x.p.note));
   const t = tools.querySelector('[data-do=apart] span');
   t.textContent = want.apart ? 'Put together' : 'Take apart';
 }
+
+/** How far it has to turn for the cut to be seen */
+const opened = () => ({ z: 0.32, x: -1.2 })[model.cut] ?? -0.62;
 
 function act(m) {
   if (!body) return;
@@ -505,9 +532,10 @@ function act(m) {
   switch (m.do) {
     case 'apart': want.apart = clamp(Number(value), 0, 1.6); break;
     case 'open':
+      if (want.cut !== (value ? 1 : 0)) for (const [x, s] of signOf) if (!x.p.whole) (s.touch = null), (s.seen = false), (s.missed = 0); // what a line pointed at may be gone now
       want.cut = value ? 1 : 0;
       // Turn the opening to the front.
-      if (value) yawTo = now.yaw + ((((model.cut === 'z' ? 0.32 : -0.62) - now.yaw) % TAU) + TAU * 1.5) % TAU - Math.PI;
+      if (value) yawTo = now.yaw + (((opened() - now.yaw) % TAU) + TAU * 1.5) % TAU - Math.PI;
       break;
     case 'turn': want.turn = !!value; want.frozen = false; push = 0; break;
     case 'freeze': want.frozen = !!value; push = 0; break;
@@ -532,11 +560,12 @@ function show(m) {
   model = m;
   body = new Body(m);
   turner.add(body.root);
+  planner.show(m, body);
   writing = !!m.writing;
   Object.assign(want, { apart: 0, cut: m.open ? 1 : 0, zoom: 1, pitch: m.tilt ?? 0.2, speed: 1, turn: true, frozen: false });
   Object.assign(now, { apart: 0, cut: 0, zoom: calm() ? 1 : 0.86, pitch: (m.tilt ?? 0.2) + (calm() ? 0 : 0.25), base: -1, yaw: (m.turn ?? 0) + (before || calm() ? 0 : -1.2) });
-  yawTo = m.open ? (m.cut === 'z' ? 0.32 : -0.62) : before ? null : m.turn ?? 0;
-  shared.uCutWay.value = m.cut === 'z' ? 1 : 0;
+  yawTo = m.open ? opened() : before ? null : m.turn ?? 0;
+  shared.uCutWay.value = { z: 1, x: 2 }[m.cut] || 0;
   shared.uCut.value = 0;
   sat = 0;
   picked = front = out = null;
@@ -563,6 +592,7 @@ function swap(m) {
   model = m;
   body = new Body(m);
   turner.add(body.root);
+  planner.show(m, body, true);
   writing = false;
   easing = true;
   picked = front = out = null;
@@ -571,11 +601,17 @@ function swap(m) {
   want.apart = body.canPart ? m.keep?.apart ?? 0 : 0;
   const was = want.cut;
   want.cut = m.keep?.open ?? (m.open ? 1 : 0);
-  if (want.cut && !was) yawTo = now.yaw + ((((-0.62 - now.yaw) % TAU) + TAU * 1.5) % TAU) - Math.PI;
-  shared.uCutWay.value = m.cut === 'z' ? 1 : 0;
+  if (want.cut && !was) yawTo = toward(opened());
+  lay();
+  shared.uCutWay.value = { z: 1, x: 2 }[m.cut] || 0;
   lights();
   $('name').textContent = m.title;
   $('about').textContent = m.about || '';
+  // What was added at a side is turned to where one sees it.
+  const [new_] = (m.fresh || []).map((id) => body.byId.get(id)).filter(Boolean), off = new_ && !want.cut && !body.orbits && new_.mid.clone().sub(body.mid);
+  if (off && Math.hypot(off.x, off.z) > body.rest.r * 0.4) yawTo = toward(Math.atan2(-off.x, off.z) + 0.3);
+  // What has been added comes up where it belongs, and nothing else moves.
+  if (!calm()) for (const id of m.fresh || []) { const x = body.byId.get(id); if (x) (x.late = true), (x.born = performance.now() + 60); }
   stir();
   name();
   press();
@@ -586,10 +622,10 @@ function lights() {
   const m = model;
   const star = body.parts.find((x) => x.p.shine);
   sun.intensity = star ? 3.4 : 0;
-  key.intensity = star ? 0.25 : m.sunlight ? 3.4 : 2.5;
-  rim.intensity = star || m.sunlight ? 0.12 : 1.3;
-  key.castShadow = !star && !m.sunlight && fine >= 0.8;
-  scene.environmentIntensity = star ? 0.1 : m.sunlight ? 0.07 : 0.62;
+  key.intensity = star ? 0.25 : m.sunlight ? 3.4 : 2.7;
+  rim.intensity = star || m.sunlight ? 0.12 : 1.7;
+  key.castShadow = !star && !m.sunlight && stage.grade > 0;
+  scene.environmentIntensity = star ? 0.1 : m.sunlight ? 0.07 : 0.72;
 }
 
 /** Another part of what is just being built */
@@ -632,13 +668,12 @@ function gone() {
 /** A picture of it, on nothing, twice as fine. With its names if they are on. */
 async function shoot({ job }) {
   try {
-    const { s, w } = geo, px = 1600, pw = Math.round((px * w) / s), ratio = renderer.getPixelRatio();
-    renderer.setPixelRatio(1);
-    renderer.setSize(pw, px, false);
+    const { s, w } = geo, px = 1600, pw = Math.round((px * w) / s);
+    stage.size(pw, px, 1, false);
     // As it will be when it has come to rest
     for (const k of ['apart', 'zoom', 'pitch', 'light', 'plan', 'cut']) now[k] = want[k];
     step(0, performance.now());
-    renderer.render(scene, camera);
+    stage.render(scene, camera, base.position.y, { ground: base.visible });
     const W = Math.max(pw, Math.round(px * 1.5)), out = new OffscreenCanvas(W, px), g = out.getContext('2d'), k = px / s, ox = (W - px) / 2; // where the square begins
     const back = g.createRadialGradient(W / 2, px * 0.45, 0, W / 2, px * 0.5, W * 0.62);
     back.addColorStop(0, '#1a2140');
@@ -646,9 +681,8 @@ async function shoot({ job }) {
     g.fillStyle = back;
     g.fillRect(0, 0, W, px);
     g.drawImage(canvas, (W - pw) / 2, 0);
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(w, s);
-    renderer.render(scene, camera);
+    stage.size(w, s);
+    stage.render(scene, camera, base.position.y, { ground: base.visible });
     letter();
     g.textBaseline = 'middle';
     if (want.names) for (const [x, q] of signOf) {
@@ -681,6 +715,20 @@ async function shoot({ job }) {
   }
 }
 
+/** The model as a file: as it is at rest, whole and together, whatever they are doing with it. @param how see holo-export.js */
+async function solid({ job, kind, ...how }) {
+  try {
+    if (!body) throw new Error('there is no hologram');
+    const { pieces, stl, glb } = await import('./holo-export.js');
+    body.place(0, 0, Infinity);
+    const list = pieces(body);
+    stir();
+    bobApi.send('holo:made', { job, data: kind === 'stl' ? stl(list, how) : glb(list, how, model.title) });
+  } catch (e) {
+    bobApi.send('holo:made', { job, error: e.message });
+  }
+}
+
 bobApi.on('settings', (s) => {
   const t = applyTheme(s.accent, s.look);
   shared.uTint.value.set(t.a).lerp(new T.Color('#ffffff'), 0.12);
@@ -692,6 +740,33 @@ bobApi.on('holo:more', more);
 bobApi.on('holo:do', act);
 bobApi.on('holo:close', gone);
 bobApi.on('holo:shoot', shoot);
+bobApi.on('holo:solid', solid);
+bobApi.on('holo:plan', (m) => {
+  if (!body || !planner.on) return;
+  if (picked) pick(null);
+  const was = planner.joint;
+  Object.assign(want, { apart: 0, cut: 0, ...(planner.near || was ? { zoom: 1 } : {}) });
+  planner.go(m);
+  for (const s of signOf.values()) Object.assign(s, { touch: null, spot: null, seen: false, missed: 0 }); // seen from elsewhere, another place of it is in sight
+  if (planner.joint) (want.pitch = planner.view.pitch), (yawTo = toward(planner.view.yaw));
+  else if (was) (want.pitch = model.tilt ?? 0.2), (yawTo = toward(model.turn ?? 0));
+  else if (Number.isFinite(m.turn)) yawTo = toward(m.turn); // a step that is seen better from another side
+  press();
+});
+/** The way to an angle that is the shorter one */
+const toward = (a) => now.yaw + ((((a - now.yaw) % TAU) + TAU * 1.5) % TAU) - Math.PI;
+/** How much this PC can draw, so that it need not stumble again at each start. After two weeks it is tried anew: it may just have been busy. */
+function known(now_) {
+  try {
+    if (now_) return localStorage.setItem('holo-grade', JSON.stringify({ name: stage.name, grade: stage.grade, at: Date.now() }));
+    const was = JSON.parse(localStorage.getItem('holo-grade') || 'null');
+    if (was?.name === stage.name && Date.now() - was.at < 14 * 864e5) stage.grade = Math.min(stage.grade, clamp(Number(was.grade) || 0, 0, 3));
+  } catch {} // without it, it is only found out again
+}
+known();
+/** For a film or a picture: always as fine as it can be. */
+let locked = false;
+bobApi.on('holo:grade', (g) => ((locked = g !== null), g === null || (stage.grade = clamp(Number(g), 0, 3)), model && (lights(), lay(), stir())));
 bobApi.on('holo:room', ({ top }) => ((bar = Math.max(92, top || 0)), model && (lay(), stir())));
 addEventListener('resize', () => model && (lay(), stir()));
 document.fonts?.addEventListener('loadingdone', () => signOf.forEach((s) => (s.high = 0)));

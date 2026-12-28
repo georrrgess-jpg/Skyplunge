@@ -35,7 +35,7 @@ async function whole(t, options) {
   const settings = Object.assign(r.agent.settings, { view: () => ({ accent: 'blue' }), set() {}, try() {} });
   const island = { isFocusable: () => false }; // only told apart from the panel, and asked whether its text box is open
   const ctx = {
-    app: { getPath: () => dir, getVersion: () => require('../package.json').version, isPackaged: false }, ROOT: dir, FLOATING: {},
+    app: { getPath: (n) => options?.folders?.[n] || dir, getVersion: () => require('../package.json').version, isPackaged: false }, ROOT: dir, FLOATING: {},
     screen: Object.assign(new EventEmitter(), { getAllDisplays: () => [big], getDisplayNearestPoint: () => big, getCursorScreenPoint: () => ({ x: 5, y: 900 }) }),
     eyes: { current: () => big, displays: () => [big], physicalBounds: (d) => d.bounds, turnTo: () => false, ensure: async () => {}, full: async () => Buffer.alloc(0) }, input: r.input, agent: r.agent, talk: r.talk, settings, speaker: { rest() {} },
     windows: () => ({ island }),
@@ -121,7 +121,7 @@ function takers({ talk, agent, skill, board, studio, widgets, music }) {
   tap(jobs, 'enqueue', 'in line');
   tap(jobs, 'aside', 'alongside');
   tap(talk.during, 'opens', 'between'); // a program, between two steps of the job
-  tap(jobs, 'question', 'alongside');
+  tap(talk.answers, 'put', 'alongside'); // a question that is answered beside the job
   tap(jobs, 'status', 'jobs');
   tap(talk.during, 'ask', 'weighed'); // a small request finds out what it is
   tap(agent.routines, 'forget', 'jobs');

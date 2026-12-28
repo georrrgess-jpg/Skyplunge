@@ -379,7 +379,7 @@ function meaning(s, { here = false, last = null, lately = [], ago = Infinity, in
   if (RESET_ALL.test(s)) return { do: 'reset', what: 'all' };
   if (here && BACK.test(s)) return { do: 'step', by: -1 };
   if (here && FORTH.test(s)) return { do: 'step', by: 1 };
-  if (CLOSE.test(s) && (here || !/^\w+ (?:down )?this\b/.test(s))) return { do: 'close' };
+  if (CLOSE.test(s) && (here || !/^(?:\w+|get rid of) (?:down )?this\b/.test(s))) return { do: 'close' };
 
   // “A bit more”, “even bigger”, “too much”, right after something was changed
   const more = fresh && MORE.exec(s);

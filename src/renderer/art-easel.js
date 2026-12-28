@@ -173,8 +173,8 @@ const DO = {
     return url(c);
   },
   /** Several pictures side by side with their numbers, to choose from. */
-  async grid({ list }) {
-    const all = await Promise.all(list.map(open)), cols = all.length === 3 ? 3 : 2, rows = Math.ceil(all.length / cols), gap = 18;
+  async grid({ list, cols: want }) {
+    const all = await Promise.all(list.map(open)), cols = want || (all.length === 3 ? 3 : 2), rows = Math.ceil(all.length / cols), gap = 18;
     const k = Math.min(1, 760 / all[0].naturalWidth), w = Math.round(all[0].naturalWidth * k), h = Math.round(all[0].naturalHeight * k);
     const [c, x] = sheet(cols * w + (cols + 1) * gap, rows * h + (rows + 1) * gap);
     x.fillStyle = '#f4f0ea';

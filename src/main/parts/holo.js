@@ -4,19 +4,26 @@
 // the model writes the parts, see ../packs/holo.js, and each appears as it is written.
 //
 //   show(model), start(title), add(line), finish(), current(), close(), act({ act, value }), tour()
+//   replace(m) puts the same thing with other measures in its place, page(what, data) tells its page something, both for ./buildplan.js
+//   change(wish) makes it taller, of wood, hollow ... see ../holo/change.js; undo(), redo(); solid(kind) writes it as a 3D file
 //   seat(wish, monitor) moves and sizes it, see ../../renderer/seat.js; box() is where it is on the desktop
 const { saveNew } = require('../save-once');
 const path = require('path');
-const { build, readPart, keyOf } = require('../holo/parse');
+const { build, readPart, keyOf, linesOf } = require('../holo/parse');
 const { known, MODELS } = require('../holo/models');
-const { understand, wantsTold, partOf } = require('../holo/phrases');
+const { mend } = require('../holo/mend');
+const { wanted, change, take, BRIEF } = require('../holo/change');
+const { understand, wantsTold, partOf, words } = require('../holo/phrases');
+const { Once, dataIn } = require('../text/once');
 const { fileName } = require('./canvas');
+const { readBack } = require('../holo/files');
 const { Keeper } = require('../placing/keeper');
 
 const FRESH_MS = 60e3, NEAR_MS = 6 * 60e3; // how long "it" and "take it apart" are about the hologram
 const SHOOT_MS = 20e3, IDLE_MS = 120e3, START_MS = 15e3, LETTER_MS = 62, LATE_MS = 7000, COUGH_MS = 2600;
+const BACK = 20, REPAIR_USD = 0.004; // how many changes can be undone, and what a question for the last wrong parts may cost at most
 const STAYS = new Set(['place', 'size', 'zoom', 'look', 'names', 'speed', 'around', 'view']);
-const LIST = 'the solar system, a volcano, a beating heart, DNA, a cell, a car engine, a rocket, a castle, a black hole, a cube in four dimensions, or any atom and many molecules';
+const LIST = 'the solar system, a volcano, a beating heart, the brain, a skeleton, the lungs, DNA, a car engine, a jet engine, a watch, a lock, a guitar, a sailing ship, a bridge, a dinosaur, a black hole, or any atom and many molecules';
 
 /** Whether there is something inside that a cut would show */
 function opens(m) {
@@ -29,7 +36,7 @@ function opens(m) {
 
 module.exports = (ctx) => {
   const { app, screen, settings, input, agent, talk, speaker, send } = ctx;
-  let win = null, loaded = null, quitting = false, count = 0;
+  let win = null, loaded = null, quitting = false, count = 0, gaveUp = 0; // when the graphics could not do it
   let item = null, draft = null; // what is up, and what the model is just writing
   let state = {}; // { apart, open, turn, names, look }
   let rects = [], over = false, holding = false, watch = null, idle = null, touched = null;
@@ -67,6 +74,7 @@ module.exports = (ctx) => {
   /** The page or the graphics card gave up. */
   function lost() {
     const old = win;
+    gaveUp = Date.now();
     clearInterval(watch);
     watch = win = item = teller = null;
     quiet();
@@ -116,11 +124,16 @@ module.exports = (ctx) => {
   }
 
   const listen = (name, fn) => ctx.listen(() => win, `holo:${name}`, fn);
-  listen('ready', () => win.ready());
+  listen('ready', () => win?.ready()); // it may come after he has given it up
   listen('rect', (r) => (rects = Array.isArray(r) ? r.slice(0, 60) : []));
   listen('gone', () => item || vanish());
   listen('lost', (why) => fail(!!why?.never));
-  listen('hold', (on) => ((holding = on || false), used(), on || track()));
+  listen('hold', (on) => {
+    holding = on || false;
+    if (on === true) state.turn = false; // whoever has it in hand looks at it from where they left it
+    used();
+    on || track();
+  });
   listen('kept', ({ kind, at: how }) => keeper.keep(kind, how));
   listen('seated', (got) => (got.rect && (rects = [got.rect, ...rects.slice(1)]), keeper.seated(got))); // where it is now, before the slower "rect" says so
   listen('out', () => holding || (over && pass(!(over = false))));
@@ -137,6 +150,7 @@ module.exports = (ctx) => {
     else if (name === 'save') save().then((file) => agent.emit('caption', { kind: 'done', text: `Saved to Pictures, in Bob: ${path.basename(file)}` }), (e) => console.error('Hologram:', e.message));
     else if (name === 'close') close();
   });
+  listen('plan', (m) => (used(), item?.plan && ctx.parts?.buildplan?.press(m))); // the panel beside a building plan
   listen('made', ({ job, data, error }) => {
     const j = jobs.get(job);
     jobs.delete(job);
@@ -164,11 +178,11 @@ module.exports = (ctx) => {
 
   // --------------------------------------------------------------- what is shown ---
   let onPage = { of: null, parts: [] }; // what the page has been given, so that nothing is given to it twice
-  const bare = (it) => (({ parts, ...rest }) => rest)(it);
+  const bare = ({ parts, past, next, ...rest }) => rest;
   /** Puts all of it on the page. @param how 'show' as something new, 'swap' in place of what stands there, without a new entrance */
   function put(how) {
     onPage = { of: item, parts: item.parts.map((p) => JSON.stringify(p)) };
-    tell(`holo:${how}`, { ...item, seat: keeper.seat(KIND), keep: { apart: state.apart, open: state.open } });
+    tell(`holo:${how}`, { ...bare(item), parts: item.parts, seat: keeper.seat(KIND), keep: { apart: state.apart, open: state.open } });
   }
   /** Only what is new goes there. */
   function putMore() {
@@ -181,7 +195,7 @@ module.exports = (ctx) => {
     if (picked) (picked = null), does('pick', null);
     makeRoom();
     // It stands there already: once more from the front, but not all over again.
-    if (item && !writing && !item.writing && item.id === m.id) {
+    if (item && !writing && !item.writing && item.id === m.id && !item.past?.length) {
       Object.assign(state, { apart: 0, open: item.open ? 1 : 0, turn: true });
       used();
       return open().then(() => {
@@ -260,6 +274,9 @@ module.exports = (ctx) => {
       throw e;
     }
     if (!item || item.id !== id || (!again && !item.writing)) return m.problems; // they have closed it already
+    // What hangs in the air or lies hidden is put right here; only for the rest there is one small question.
+    const right = mend(m);
+    m.parts = right.parts;
     if (again) item = { key: ++count };
     Object.assign(item, m, { id, about, tilt: 0.25, open: cut, writing: false, opens: opens({ ...m, open: cut }) });
     // Written once more, it stays as they had it: apart, or cut open.
@@ -276,7 +293,91 @@ module.exports = (ctx) => {
       if (cut) does('open', 1);
     });
     tellIt();
+    if (right.wrong.length || m.problems.length) repair(mine, right.wrong, m.problems, lines);
     return m.problems;
+  }
+
+  // ---------------------------------------------------------- what the model is asked for besides ---
+  let asked = 0; // what the questions of this part have cost
+  const once = new Once({ socket: agent.socket, settings, spend: (usd, kind) => ((asked += usd), talk.addCost?.(usd, true, null, kind)) });
+  /** One small question, and never a second try. @returns what came back, or null */
+  async function ask(brief, material, line, budget) {
+    if (!settings.key?.() || (Number.isFinite(agent.limit) && (agent.spent || 0) + budget > agent.limit)) return null;
+    try {
+      return (await once.data(brief, material, line, { read: (t) => dataIn(t) || { none: true } })) || null;
+    } catch (e) {
+      return console.error('Hologram:', e.message), null;
+    }
+  }
+  /** The parts that nobody here can put right: far off, or written so that they could not be read. Once for each hologram. */
+  async function repair(mine, wrong, problems, lines) {
+    const bad = [...wrong.map((w) => `${w.name}: it ${w.why}`), ...problems].slice(0, 10), near = linesOf(mine.parts).slice(0, 60);
+    if (!bad.length || bad.length > Math.max(4, lines.length / 2)) return; // that much is not mended by a few lines
+    const got = await ask(BRIEF, { model: near.join('\n'), wrong: bad.join('\n'), 'as it was written': lines.filter((l) => typeof readPart(l) === 'string').slice(0, 10).join('\n') || '-' }, `This is ${mine.title}. Write the wrong parts anew, and nothing else.`, REPAIR_USD), made = item === mine && !mine.past?.length && take(mine, got);
+    if (!made) return;
+    mine.parts = mend({ title: mine.title, parts: made.parts }).parts;
+    mine.opens = opens(mine);
+    open().then(() => item === mine && put('swap'));
+  }
+
+  // ------------------------------------------------------------------- changed by saying so ---
+  /** Puts other parts in the place of those that are there. */
+  function turnInto(parts, { cut, part: id } = {}) {
+    const fresh = parts.filter((p) => !item.parts.some((q) => q.id === p.id)).map((p) => p.id);
+    Object.assign(item, { parts });
+    item.opens = opens(item);
+    if (!item.opens) state.open = 0;
+    else if (cut) (state.open = 1), (state.apart = 0);
+    endTour();
+    picked = null;
+    const mine = item;
+    open().then(() => {
+      if (item !== mine) return;
+      onPage = { of: item, parts: item.parts.map((p) => JSON.stringify(p)) };
+      tell('holo:swap', { ...bare(item), parts: item.parts, seat: keeper.seat(KIND), keep: { apart: state.apart, open: state.open }, fresh: fresh.length ? fresh : id ? [id] : [] });
+    });
+    used();
+  }
+  /** The same thing worked out anew, as a building plan with other measures: it takes the place of the old one. */
+  function replace(m) {
+    if (!item || item.writing) return void show(m);
+    const { key } = item;
+    item = { ...m, key, opens: opens(m), writing: false };
+    turnInto(m.parts);
+  }
+  const keepOld = () => ((item.past ||= []).push(item.parts), item.past.length > BACK && item.past.shift(), (item.next = []));
+  function undo() {
+    if (!item?.past?.length) return null;
+    (item.next ||= []).push(item.parts);
+    turnInto(item.past.pop());
+    return item.past.length ? 'One step back.' : 'It is as it was.';
+  }
+  function redo() {
+    if (!item?.next?.length) return null;
+    item.past.push(item.parts);
+    turnInto(item.next.pop());
+    return 'There it is again.';
+  }
+  /** @param w what they want, as wanted() has understood it  @returns what to say */
+  async function remake(w) {
+    if (w.act === 'undo') return undo();
+    if (w.act === 'redo') return redo();
+    if (w.act !== 'wish') {
+      const made = change(item, w);
+      if (!made) return null;
+      if (made.parts) keepOld(), turnInto(made.parts, { cut: made.open, part: made.part });
+      return made.say;
+    }
+    const mine = item, before = asked, lines = linesOf(mine.parts);
+    if (!settings.key?.()) return 'For that I need your OpenAI key. Its size, colour, material, a door, windows, a chimney or wheels I can change without it.';
+    talk.emit?.('caption', { kind: 'say', text: `I’ll work that out. It costs about ${lines.length > 60 ? 'a cent' : 'half a cent'}.`, voice: '' });
+    const got = await ask(BRIEF, { model: lines.slice(0, 160).join('\n') }, `This is ${mine.title}. They want: ${w.text}`, 0.01), made = got && item === mine && take(mine, got), paid = asked - before, cost = paid ? ` That cost ${paid < 0.001 ? 'less than 0.1' : (paid * 100).toFixed(1)}¢.` : '';
+    if (item !== mine) return '';
+    if (!made) return `That did not work out, so I left it as it was.${cost}`;
+    const old = new Set(mine.parts.map((p) => JSON.stringify([p.name, p.at, p.size, p.points]))), only = new Set(made.parts.filter((p) => !old.has(JSON.stringify([p.name, p.at, p.size, p.points]))).map((p) => p.id));
+    keepOld();
+    turnInto(mend({ title: mine.title, parts: made.parts }, { only }).parts);
+    return `${made.say ? made.say.replace(/[.!]*$/, '.') : 'Done.'}${cost}`;
   }
   /** What is still marked as being written is all that there will be. */
   function whole() {
@@ -422,17 +523,39 @@ module.exports = (ctx) => {
     cough = setTimeout(look, COUGH_MS);
   });
 
+  /** Something that only the page can make: a picture, a 3D file. */
+  const fromPage = (what, how = {}) => new Promise((resolve, reject) => {
+    const job = ++count, timer = setTimeout(() => jobs.delete(job) && reject(new Error('the hologram did not answer')), SHOOT_MS);
+    jobs.set(job, { resolve: (v) => (clearTimeout(timer), resolve(v)), reject: (e) => (clearTimeout(timer), reject(e)) });
+    tell(`holo:${what}`, { job, ...how });
+  });
   /** @returns the file in Pictures/Bob */
   async function save() {
     if (!item) throw new Error('there is no hologram');
-    const title = item.title;
-    const data = await new Promise((resolve, reject) => {
-      const job = ++count, timer = setTimeout(() => jobs.delete(job) && reject(new Error('the hologram did not answer')), SHOOT_MS);
-      jobs.set(job, { resolve: (v) => (clearTimeout(timer), resolve(v)), reject: (e) => (clearTimeout(timer), reject(e)) });
-      tell('holo:shoot', { job });
-    });
+    const title = item.title, data = await fromPage('shoot');
     const dir = path.join(app.getPath('pictures'), 'Bob');
     return (await saveNew(path.join(dir, `${fileName(`Hologram ${title}`)}.png`), data)).file;
+  }
+
+  /**
+   * A 3D file of what stands there, in Documents/Bob. It is read back before he says so.
+   * @param kind 'stl' for a printer or 'glb' with colours  @param o { size: how long the longest side (or `side`, 'x' | 'y' | 'z') is in mm, by: or how many mm one step of the model is }
+   * @returns { file, size: [mm], triangles }
+   */
+  async function solid(kind = 'glb', o = {}) {
+    if (!item) throw new Error('there is no hologram');
+    const title = item.title, data = await fromPage('solid', { kind, ...o }), { size, triangles } = readBack(data, kind);
+    return { file: (await saveNew(path.join(app.getPath('documents'), 'Bob', `${fileName(title)}.${kind}`), data)).file, size, triangles };
+  }
+  const long = (mm) => (mm >= 1000 ? `${Number((mm / 1000).toFixed(2))} m` : `${Number((mm / 10).toFixed(1))} cm`);
+  async function saveSolid({ value: kind = 'glb', mm, side }) {
+    try {
+      const got = await solid(kind, item?.by ? { size: 0, by: item.by } : { size: mm || 100, side });
+      return `Saved as a 3D file in your Documents, in Bob: ${path.basename(got.file)}. ${item?.by ? 'It has its real size.' : mm && side ? `It is ${long(mm)} ${{ x: 'wide', y: 'high', z: 'deep' }[side]}.` : `Its longest side is ${long(Math.max(...got.size))}${mm ? '' : ', but any program can change that'}.`}`;
+    } catch (e) {
+      console.error('Hologram:', e.message);
+      return 'I could not make a 3D file of this one.';
+    }
   }
 
   // ------------------------------------------------------------------- what they say ---
@@ -440,7 +563,12 @@ module.exports = (ctx) => {
     order: 8, // before the widgets and the board: with a hologram up, "take it apart" is about nothing else
     match(text, { wasAsked, practice } = {}) {
       const on = item && !item.writing ? { title: item.title, parts: item.parts, touring: !!going, ...attention() } : null;
-      const found = understand(text, on);
+      const found = understand(text, on), else_ = !found && on && !item.plan && !wasAsked && wanted(words(text), { ...on, changes: item.past?.length || 0, undone: item.next?.length || 0 });
+      if (else_) return { care: else_.act === 'wish' ? 'soon' : 'now', run: async () => {
+        const answer = await remake(else_);
+        if (answer && else_.act !== 'undo') agent.remember('bob', `(Changed the hologram ${item?.title || ''}: ${answer.replace(/ That cost.*$/, '')})`);
+        return answer === null ? null : { answer };
+      } };
       if (!found) return null;
       if (wasAsked && !['show', 'which'].includes(found.act)) return null;
       if (found.act === 'which') return { care: 'soon', run: async () => ({ answer: `I know ${LIST} by heart. Anything else I build for you, it only takes a little longer.` }) };
@@ -457,6 +585,7 @@ module.exports = (ctx) => {
         care: ['close', 'tour', 'skip'].includes(found.act) ? 'soon' : 'now',
         run: async () => {
           if (found.act === 'save') return { answer: await save().then(() => 'Saved to your pictures.', () => 'I could not save it.') };
+          if (found.act === 'solid') return { answer: await saveSolid(found) };
           const placing = ctx.parts?.placing;
           if (found.act === 'size' && found.value && placing?.grow) return { answer: await placing.grow('holo', found.value) };
           const answer = act(found);
@@ -469,7 +598,7 @@ module.exports = (ctx) => {
   /** What the model is told when a conversation starts afresh */
   const about = () => (item ? `Floating over the screen, not in the screenshot: your hologram "${item.title}" with ${item.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 24).join(', ')}.${picked ? ` They have picked ${picked.name}.` : at() ? ` You are explaining ${at().name} right now.` : ''}` : '');
   agent.lore?.push(({ texts, fresh }) => (item && (fresh || attention().near || /\b(?:hologram|3-?d|model)\b/i.test(texts.join(' '))) ? about() : ''));
-  const api = { where, box, seat, bring, back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
+  const api = { gaveUp: () => gaveUp, where, box, seat, bring, replace, page: (what, data) => item && (tell(`holo:${what}`, data), used()), back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, change: remake, undo, redo, solid, once, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
   agent.holo = api;
   return api;
 };

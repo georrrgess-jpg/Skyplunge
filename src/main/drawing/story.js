@@ -29,13 +29,13 @@ const { toneOf, stateOf } = require('./states');
 const otherScenes = require('../later').later(() => {
   const { SCENES, plain } = require('./scenes');
   const { RULERS } = require('./ruler');
-  const NEW = new Set([...Object.keys(FORMS), ...Object.keys(RULERS), 'plot', 'like', 'effect']); // those without a plain diagram behind them
+  const NEW = new Set([...Object.keys(FORMS), ...Object.keys(RULERS), 'plot', 'like', 'effect', 'holo', 'photo']); // those without a plain diagram behind them
   NEW.delete('sequence');
   return { SCENES, plain, NEW };
 });
 
 const MOST = 12, SAY = 420;
-const own = new Set(['bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter', 'table', 'timeline', 'steps', 'cycle', 'pyramid', 'funnel', 'waterfall', 'venn', 'matrix', 'swot', 'progress', 'kpi', 'sankey', 'heat', 'sparks', 'cards', 'decide', 'layers', 'before', 'calc', 'formula', 'code', 'shot', 'parts', 'tree', 'mind', 'sequence', 'gantt', 'info', 'zoom', 'worked', 'plot', 'cause', 'scale', 'spectrum', 'myth', 'like', 'effect', 'recap']);
+const own = new Set(['holo', 'photo', 'bar', 'line', 'area', 'stacked', 'pie', 'donut', 'scatter', 'table', 'timeline', 'steps', 'cycle', 'pyramid', 'funnel', 'waterfall', 'venn', 'matrix', 'swot', 'progress', 'kpi', 'sankey', 'heat', 'sparks', 'cards', 'decide', 'layers', 'before', 'calc', 'formula', 'code', 'shot', 'parts', 'tree', 'mind', 'sequence', 'gantt', 'info', 'zoom', 'worked', 'plot', 'cause', 'scale', 'spectrum', 'myth', 'like', 'effect', 'recap']);
 
 /** "bar What it costs" is a chart, "Parts of the engine" is a title. */
 function heading(s) {
@@ -140,7 +140,7 @@ class Story {
     return within(`${this.title} ${this.scenes[i]?.title || ''}`, () => this.framed(i, options));
   }
 
-  framed(i, { dark = false, accent, picture, values, still = false } = {}) {
+  framed(i, { dark = false, accent, picture, photos, values, still = false } = {}) {
     const s = this.scenes[i], theme = makeTheme({ dark, accent, world: this.setting() }), scene = new Scene(theme), problems = [], t = theme, seed = hash(this.title);
     let drawn = false;
     const maths = this.sums(i);
@@ -149,7 +149,7 @@ class Story {
     const kind = s.kind || (!maths && talking(s.lines) && !this.scenes.some((q) => q !== s && !q.kind && q.lines.length) ? 'sequence' : null);
     if (kind) {
       try {
-        this.other(scene, { ...s, kind }, { picture, values, still, problems, of: `${s.title} ${this.title}`, seed: seed + i, topic: this.title, before: kind === 'recap' ? this.before(i) : null });
+        this.other(scene, { ...s, kind }, { picture, photos, values, still, problems, named: s.title, of: `${s.title} ${this.title}`, seed: seed + i, topic: this.title, before: kind === 'recap' ? this.before(i) : null });
         drawn = true;
       } catch (e) {
         if (e.message) problems.push(e.message);
@@ -163,13 +163,13 @@ class Story {
     body.push(...scene.items.splice(0));
     scenery(scene, { w: W, h: H, seed, i, over: body });
     // What it is all about, and what this scene is about.
-    const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 26, weight: 720, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title;
+    const n = this.scenes.length > 1 || i ? i + 1 : 0, big = wrap(s.title || this.title, { max: W - EDGE * 2 - 60, size: 26, weight: 720, lines: 1 }), left = n ? 56 : 0, two = this.title && s.title && s.title.toLowerCase() !== this.title.toLowerCase();
     if (n) scene.item('number', { x: EDGE + 19, y: 52, enter: 'pop' }, numeral(scene, n, hue));
     if (two) scene.item('about', { x: EDGE + left, y: 34 }, words(wrap(this.title, { max: W - EDGE * 2 - 60, size: 16.4, weight: 600, lines: 1 }), 0, 0, { a: 'start', fill: t.soft }));
     scene.item(`title:${i}`, { x: EDGE + left, y: two ? 60 : 52 }, words(big, 0, 0, { a: 'start', fill: t.ink }));
     scene.items.push(...body);
     const page = { w: W, h: H, paper: t.paper, title: s.title || this.title, items: scene.items, fills: scene.fills, ...(scene.motion.length ? { motion: scene.motion, loop: true } : {}) };
-    return { scene: page, svg: toSvg(page), problems, parts: this.parts(page, { ...s, kind }), notes: noted, pace: scene.pace || null };
+    return { scene: page, svg: toSvg(page), problems, parts: [...(scene.names || []), ...this.parts(page, { ...s, kind })], notes: noted, pace: scene.pace || null, ...(scene.wants && { wants: scene.wants }) };
   }
 
   /** The first picture, as soon as there is a title: what it is about, large. Nothing for a title that no picture is known for. */

@@ -8,6 +8,7 @@
 
 const PLANS = {
   deeper: 'Go one level below it. 4 to 6 scenes: the question it left open; `zoom` or `parts`, what does the work inside, by its real names; `cause` or arrows, how one thing brings about the next, and what fails without it; `worked`, `scale` or `plot`, one real case with real numbers; `myth`, the mistake most people make, or an everyday comparison and where it breaks; `recap`, back to the whole.',
+  see: 'They want to SEE it, not hear it told once more. 3 to 5 scenes that would be understood with the sound off: the thing itself, large, with its real parts (`zoom` or `parts`); what moves, goes through it or changes, one thing for each scene; one everyday thing drawn beside it that works the same way; `recap`, all of it in one picture. One short sentence for each scene.',
   on: 'Tell them the next thing worth knowing, which it did not cover: what follows from it, where it is used, where it fails. 4 to 6 scenes, the first one linking back, the last a `recap`.',
   simpler: 'Say it so that a child of ten gets it. 3 or 4 scenes, one everyday thing they know carried through all of them, short words, short sentences, no terms. Then one scene with what each thing of the comparison is in reality.',
   lost: 'It did not work for them, so do not repeat it, and do not say it is easy. Find the step that is hardest to believe or takes something for granted. 3 or 4 scenes: something everyday that they surely know; the one idea that everything hangs on, alone, with a tiny example; one thing at a time from there back to the picture they saw. Few terms.',
@@ -32,7 +33,7 @@ const short = (s, n) => {
 };
 const KEEP = 'Never say again what they have heard; one sentence to link back is enough. ';
 // The same thing once more, but told better: "never again" would send these somewhere else.
-const SAME = new Set(['simpler', 'lost', 'another', 'analogy', 'steps']), KEEP_IT = 'It is about the same thing, but none of the same sentences, comparisons or pictures. ';
+const SAME = new Set(['see', 'simpler', 'lost', 'another', 'analogy', 'steps']), KEEP_IT = 'It is about the same thing, but none of the same sentences, comparisons or pictures. ';
 const keep = (kind) => (SAME.has(kind) ? KEEP_IT : KEEP);
 const BOARD = 'Use `explain` with a title of its own that says what is new, and end with an `| ask` they can answer only now. How many scenes and which ones, this plan says and not the general rules.';
 
@@ -66,13 +67,20 @@ function briefOf({ title, world = '', scenes = [], i = 0, part = '', trail = [],
   return lines.filter(Boolean).join('\n');
 }
 
-/** About something he only said or wrote. @param asked their question  @param answer what he answered */
-function spokenBrief({ asked, answer, level = '', kind = 'deeper', about = '' }) {
+// What the matter itself calls for, see visual/form.js: a scene that shows just that.
+const LOOKS = { chart: 'One scene shows the numbers as a chart (`plot`, `worked` or `| donut`), with these very numbers.', timeline: 'One scene lays the dates out as a timeline.', comparison: 'One scene sets both side by side (`compare`).' };
+/** They have asked for more than words: then more words alone are no answer, unless there is nothing in it that could be drawn. */
+const DRAWN = new Set(['see', 'deeper', 'steps', 'example', 'lost']);
+/**
+ * About something he only said or wrote. @param asked their question  @param answer what he answered
+ * @param look 'chart' | 'timeline' | 'comparison' when that suits it  @param drawn a picture is wanted in any case
+ */
+function spokenBrief({ asked, answer, level = '', kind = 'deeper', about = '', look = '', drawn = kind === 'see' }) {
   return [
     `This is about your last answer. They asked: “${short(asked, 200)}” You said: “${short(answer, 700)}”`,
     `Now: ${kind === 'compare' && about ? `compared with ${short(about, 80)}. ` : ''}${planOf(kind)}`,
-    LEVELS[level],
-    `${keep(kind)}If it has parts, steps, causes or numbers, which is nearly always so, use \`explain\` as planned, with an \`| ask\` at the end. If it is a small thing of words or opinion, \`done\` with the same plan in 60 to 120 words instead: the reason, a real example, the exception. If your last answer was wrong or unsure somewhere, say so first. Nothing on the screen matters here.`,
+    LEVELS[level], LOOKS[look],
+    `${keep(kind)}${drawn ? 'Use `explain` as planned, with an `| ask` at the end: they are to see it.' : DRAWN.has(kind) ? 'Use `explain` as planned, with an `| ask` at the end, so that they see it while they hear it. Only a matter of words or taste, with nothing in it that one could draw, gets `done` in 60 to 120 words instead: the reason, a real example, the exception.' : 'If it has parts, steps, causes or numbers, which is nearly always so, use `explain` as planned, with an `| ask` at the end. If it is a small thing of words or opinion, `done` with the same plan in 60 to 120 words instead: the reason, a real example, the exception.'} If your last answer was wrong or unsure somewhere, say so first. Nothing on the screen matters here.`,
   ].filter(Boolean).join('\n');
 }
 

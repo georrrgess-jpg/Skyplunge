@@ -127,15 +127,16 @@ exports.SAID = {
     'turn off the lights I mean the screen',
   ],
   'here|agent': [
-    'turn on airplane mode', 'how much battery do I have left', 'open Chrome and find me a flight',
+    'how much battery do I have left', 'open Chrome and find me a flight',
   ],
   'pc|agent': [
-    'cancel the shutdown', 'turn on do not disturb', 'turn on battery saver',
+    'cancel the shutdown', 'turn on do not disturb', 'turn on battery saver', 'turn on airplane mode', 'show me the hidden files',
   ],
   'pc|toolkit': [
     'eject the USB stick', 'what is filling up my disk?', 'free up some disk space',
   ],
   'agent|question': [
+    '[busy] what does the letter say about pets',
     'which programs take up the most space', 'How does a heat pump work?', 'explain how a car engine works', 'how do vaccines work', 'teach me how photosynthesis works',
     'why does Excel say circular reference', 'why did the build fail', 'what do the rules say', 'what is the second question', 'my dog died yesterday', 'I think I\'m getting a cold',
     'he said set a timer for ten minutes', 'I told her to turn off the bluetooth', 'we should merge the two teams', 'they always forget the rules', 'she asked what the score was',
@@ -197,7 +198,7 @@ exports.SAID = {
     '[word] make the title bigger', '[word] add a page break', '[excel] make column A wider', '[excel] delete row 3', '[word] accept all changes',
   ],
   library: [
-    'What does my lease say about pets?', 'when does my warranty run out', 'whats in my insurance policy', 'find my lease', 'open the lease', 'open the invoice I got last week',
+    '[busy] what does my lease say about pets', 'What does my lease say about pets?', 'when does my warranty run out', 'whats in my insurance policy', 'find my lease', 'open the lease', 'open the invoice I got last week',
     'what does the lease say about the deposit', 'where is my insurance policy', '[quiz] what does my lease say about pets', 'search my files for the warranty',
     'how much is the rent in my lease', 'which of my documents mention the deposit', 'show me my lease',
     '[after: find the invoice from March] open it', 'show me the last invoice',
@@ -214,7 +215,7 @@ exports.SAID = {
     '[explained] elaborate', '[explained] simpler please', '[explained] um can you give me an example', '[explained] I still don\'t understand', '[explained] what if there was no gas', '[explained] what would happen without the compressor',
     '[over] go on', '[over] explain it in detail for my exam', '[answered] elaborate', '[answered] can you go into more detail', '[answered] explain it like I\'m five',
     '[answered] I still don\'t get it', '[explained] open the settings of Word', '[over] write a letter to my landlord',
-    '[busy] what does my lease say about pets', '[busy] what was that site I had open yesterday', '[busy] you can have the mouse',
+    '[busy] you can have the mouse',
     'send Dana a screenshot of this', 'what does this error mean?', 'chart these sales', 'draw a flowchart of how an order is handled',
     'make a mind map about my trip', 'show how last year\'s profit became this year\'s', 'delete every second line', 'summarize this page',
     'book a table for two tonight', 'order the same pizza as last time', 'draw a circle around the save button', 'show me how to crop this',
@@ -229,7 +230,7 @@ exports.SAID = {
     'write a tutorial about sourdough in Word', 'open the tutorial on YouTube and skip to the end', 'answer the first question on this quiz', 'fill in the flashcards on Quizlet',
     'test the microphone in Zoom', 'take the quiz on this page for me', 'close the calendar on this page', 'set the date in the form to June 5',
     'move the calendar to the left on this slide', 'set the alarm in the game', 'add a timer to my slides', 'remember this password in Chrome', 'share my calendar with Dana',
-    'show me the formulas', 'show me the hidden files', 'show me the invoice from March in Outlook', 'show me flights to Rome', 'show me the comments', 'show the ruler',
+    'show me the formulas', 'show me the invoice from March in Outlook', 'show me flights to Rome', 'show me the comments', 'show the ruler',
     'unsubscribe from this newsletter', 'buy this', 'pay this invoice', 'delete all the emails from Dana', 'post this on Facebook', 'submit the form', 'tell Dana that the wifi is off',
     'tell Sam to turn off Bluetooth', 'write an email to Dana that the sound is not working', 'google why there is no sound in Zoom and fix it',
     'write to IT that my microphone is not working', '[busy] make it shorter', '[busy] no, the blue one', '[busy] use the other file', '[busy] and add the total',
@@ -253,7 +254,7 @@ exports.SAID = {
     'undo what the rule did', '[busy] show me my rules',
   ],
   rewind: [
-    'what was that site I had open yesterday?', 'find that article about heat pumps I was reading last week', 'when did I last open the budget?', 'Pause Rewind',
+    '[busy] what was that site I had open yesterday', 'what was that site I had open yesterday?', 'find that article about heat pumps I was reading last week', 'when did I last open the budget?', 'Pause Rewind',
     'what was I looking at last night', 'what was I doing yesterday at 3', 'um what was that video I watched yesterday', 'open the page I was on this morning',
     'what did I read about heat pumps yesterday', 'which tabs did I have open yesterday', 'show me what I was working on yesterday', 'open the tabs I closed yesterday',
     'what was I doing at 3',
@@ -347,7 +348,7 @@ exports.SAID = {
     '[explained] slower', '[explained] what does that word mean', '[explained] what is an evaporator', '[explained] show me the last step again', '[explained] go back',
     '[over] B', '[over] the second one', '[over] being squeezed',
   ],
-  lessons: [
+  lab: [
     'show me how photosynthesis works step by step', 'teach me fractions visually', 'give me a visual lesson on the water cycle',
   ],
   'explain|question|agent': [

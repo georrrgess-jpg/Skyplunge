@@ -3,6 +3,7 @@
 // Where this PC refuses, the page of Windows that has the switch opens instead, and he says so.
 const { understand } = require('./phrases');
 const { GB } = require('./hardware');
+const { SWITCH } = require('./settings');
 
 const EXES = { chrome: 'chrome', 'google chrome': 'chrome', edge: 'msedge', 'microsoft edge': 'msedge', firefox: 'firefox', brave: 'brave', opera: 'opera', vivaldi: 'vivaldi', word: 'winword', powerpoint: 'powerpnt', excel: 'excel', outlook: 'olk', teams: 'ms-teams', 'microsoft teams': 'ms-teams', zoom: 'zoom', discord: 'discord', slack: 'slack', spotify: 'spotify', skype: 'skype', steam: 'steam', vlc: 'vlc', whatsapp: 'whatsapp', telegram: 'telegram', 'vs code': 'code', itunes: 'itunes', 'apple music': 'applemusic', obs: 'obs64', 'media player': 'microsoft.media.player', minecraft: 'javaw', notifications: 'system', 'system sounds': 'system', 'windows sounds': 'system' };
 const TITLES = { msedge: 'Edge', winword: 'Word', powerpnt: 'PowerPoint', olk: 'Outlook', 'ms-teams': 'Teams', code: 'VS Code', vlc: 'VLC', obs64: 'OBS', applemusic: 'Apple Music', itunes: 'iTunes', whatsapp: 'WhatsApp', javaw: 'Minecraft', 'microsoft.media.player': 'Media Player', system: 'The sounds of Windows' };
@@ -22,11 +23,11 @@ const words = (s) => s.toLowerCase().replace(/\([^)]*\)/g, ' ').split(/[^a-z0-9]
 const PAGE = { sound: ['Sound settings', 'sound'], mixer: ['Volume mixer', 'apps-volume'], Bluetooth: ['Bluetooth settings', 'bluetooth'], WiFi: ['Wi-Fi settings', 'network-wifi'], night: ['Night light settings', 'nightlight'], mic: ['Sound settings', 'sound'] };
 // Windows wants to raise the rights of some of these, which only works when Explorer starts them.
 const own = (file) => ['explorer.exe', `${process.env.SystemRoot || 'C:\\Windows'}\\System32\\${file}`];
-const PROGRAMS = { 'task manager': own('Taskmgr.exe'), 'device manager': own('devmgmt.msc'), 'control panel': ['control.exe'], 'disk cleanup': own('cleanmgr.exe') };
+const PROGRAMS = { 'on-screen keyboard': own('osk.exe'), 'task manager': own('Taskmgr.exe'), 'device manager': own('devmgmt.msc'), 'control panel': ['control.exe'], 'disk cleanup': own('cleanmgr.exe') };
 const KEYS = { 'quick settings': ['win', 'a'], 'notification centre': ['win', 'n'], 'notification center': ['win', 'n'], 'emoji panel': ['win', '.'], 'emoji picker': ['win', '.'] };
 const RADIO = { Bluetooth: 'Bluetooth', WiFi: 'Wi-Fi' };
 const DEED = { off: ['Shut down the computer', 'shuts down', 'Shutting down'], restart: ['Restart the computer', 'restarts', 'Restarting'], sleep: ['Put the computer to sleep', 'goes to sleep', 'Going to sleep'] };
-const ASKS = new Set(['bin', 'later', 'radio']);
+const ASKS = new Set(['bin', 'later', 'radio', 'again', 'flip', 'unprint']);
 const WARN_MS = 60e3;
 
 /** Which of the PC's outputs they mean. "My headphones" is also "Headset (WH-1000XM4)". */
@@ -46,8 +47,8 @@ class PcSkill {
    * @param mixer, hardware as in this folder  @param env { windows(), awake(on), snap(part), open(name, cmd), press(keys), offline() }
    * @param undo (step, { text, said }) keeps what can be taken back
    */
-  constructor({ talk, agent, pc, mixer, hardware, env, undo = () => {}, now = Date.now }) {
-    Object.assign(this, { talk, agent, pc, mixer, hw: hardware, env, undo, now });
+  constructor({ talk, agent, pc, mixer, hardware, env, settings = null, undo = () => {}, now = Date.now }) {
+    Object.assign(this, { talk, agent, pc, mixer, hw: hardware, env, settings, undo, now });
     this.due = null; // { kind, at, timer }
     this.until = 0; // awake until then; Infinity without an end
     this.exeOf = (pid) => env.exeOf(pid);
@@ -78,14 +79,14 @@ class PcSkill {
 
   /** @returns what is meant, or null when it is not for here */
   read(t) {
-    const r = understand(t, this.now());
-    if (!r) return null;
+    const front = this.env.windows().find((w) => w.front)?.exe || '', r = understand(t, this.now(), { front, browser: BROWSERS.includes(front) });
+    if (!r || (r.act === 'flip' && !this.settings)) return null;
     if (['program', 'only', 'programIs'].includes(r.act)) {
       const who = this.who(r.who);
       if (!who || (r.act === 'only' && !who.exes.length)) return null;
       return { ...r, who };
     }
-    if (r.act === 'cancel' && !this.due) return null;
+    if (r.act === 'cancel' && !this.due) return /sleep|\bnot?\b|n't/i.test(t) ? null : { ...r, none: true };
     if (r.act === 'awakeOff' && !this.until) return null;
     return r;
   }
@@ -347,7 +348,9 @@ class PcSkill {
     this.due = null;
     if (!(await this.pc.power(due.kind))) this.env.tell(`Windows wouldn’t ${{ off: 'shut down', restart: 'restart', sleep: 'go to sleep' }[due.kind]}. The Start menu has a button for it.`);
   }
-  do_cancel() {
+  async do_cancel({ none }) {
+    // Windows may have one planned itself, after an update for instance.
+    if (none) return { answer: (await this.hw.abort?.()) ? 'Cancelled. Your PC stays on.' : 'There is no shutdown planned.' };
     const { kind, at } = this.due;
     clearTimeout(this.due.timer);
     this.due = null;
@@ -360,6 +363,111 @@ class PcSkill {
   async do_page({ name }) {
     if (KEYS[name]) return (await this.env.press(KEYS[name])) ? { answer: `Here ${/s$/.test(name) ? 'are your' : 'is the'} ${name}.` } : null;
     return (await this.env.open(cap(name), PROGRAMS[name])) ? { answer: `Opening ${name === 'task manager' ? 'Task Manager' : `the ${name}`}.` } : null;
+  }
+
+  // --- the settings of Windows, see ./settings.js ------------------------------------------------------------------------------------
+  async do_flip({ key, on }) {
+    const s = SWITCH[key], is = (x) => `${s.name} ${s.many ? 'are' : 'is'} ${x ? 'on' : 'off'}`;
+    if (on && s.ask && !(await this.agree(s.ask))) return { answer: 'Okay, I’ll leave it off.' };
+    const got = await this.settings.flip(key, on);
+    if (!got) return null;
+    if (got.open) return this.hand(`The page of Windows Settings with “${s.names[0]}” is open and in front already: turn it ${on ? 'on' : 'off'} there.`);
+    if (got.was === on) return { answer: `${is(on)} already.` };
+    return { answer: (on && s.on) || `${is(on)}.`, step: { op: 'pc', what: 'switch', key, name: s.name, before: !on, after: on } };
+  }
+  /** What is left goes to the model, which is told how far it is. */
+  hand(note) {
+    this.agent.note?.(note);
+    return null;
+  }
+  async do_settings({ page, name, say }) {
+    return (await this.env.open(name, ['explorer.exe', `ms-settings:${page}`])) ? { answer: `${name} ${/s$/.test(name) ? 'are' : 'is'} open.${say ? ` ${say}` : ''}`, voice: say || undefined } : null;
+  }
+  async do_updates({ asked }) {
+    const w = this.settings && (await this.settings.page('windowsupdate-action', 'Windows Update'));
+    if (!w) return null;
+    const said = await this.settings.sees(w.id, ['up to date', 'Restart now', 'Updates available', 'Update available', 'Download & install', 'Downloading', 'Installing'], 9000);
+    if (/up to date/.test(said)) return { answer: `${asked ? 'Yes. ' : ''}Windows is up to date.` };
+    if (/Restart/.test(said)) return { answer: 'An update is waiting for a restart. Say “restart the PC” when it suits you.' };
+    if (/ownload|nstall/.test(said) && /ing$/.test(said)) return { answer: `Windows is ${said.toLowerCase()} updates now.` };
+    if (said) return { answer: 'There are updates. Press the button on the page to get them.' };
+    return { answer: 'Windows is looking for updates. The page shows what it finds.' };
+  }
+  async do_virus() {
+    const w = this.settings && (await this.settings.page('windowsdefender://threat', 'Windows Security', /^(?:sechealthui|applicationframehost|securityhealthhost)$/i));
+    if (!w) return null;
+    const going = await this.settings.press(w.id, ['Quick scan'], ['Quick scan running', 'Cancel', 'Estimated time remaining'], 6000);
+    return { answer: going ? 'Windows Security is doing a quick scan. It says so there when it finds something.' : 'Windows Security is open. Press “Quick scan”, and it looks through the places where viruses hide.' };
+  }
+  async do_vpn({ on }) {
+    const w = this.settings && (await this.settings.page('network-vpn', 'VPN settings'));
+    if (!w) return null;
+    const [press, then] = on ? [['Connect'], ['Disconnect']] : [['Disconnect'], ['Connect']];
+    return (await this.settings.press(w.id, press, then)) ? { answer: on ? 'You’re connected to the VPN.' : 'The VPN is off.' } : { answer: `VPN settings are open. Press “${press[0]}” next to the one you use.${on ? ' A VPN with a program of its own is switched on there.' : ''}` };
+  }
+  async do_standard({ browser }) {
+    if (!(await this.env.open('Default apps', ['explorer.exe', `ms-settings:defaultapps?registeredAppMachine=${encodeURIComponent(browser)}`]))) return null;
+    return { answer: `The page for ${browser} is open. Press “Set default” at the top: Windows wants that from you.` };
+  }
+
+  // --- small things --------------------------------------------------------------------------------------------------------------------
+  async do_shown({ what, on }) {
+    const was = await this.hw.shown(what), name = what === 'hidden' ? 'Hidden files' : 'The endings of file names', is = (x) => `${name} are ${x ? 'shown' : 'hidden'}`;
+    if (was === null) return null;
+    if (was === on) return { answer: `${is(on)} already.` };
+    if ((await this.hw.shown(what, on)) !== on) return null;
+    return { answer: `${is(on)} now.`, step: { op: 'pc', what: 'shown', key: what, name, before: was, after: on } };
+  }
+  do_mouse({ faster }) {
+    const was = this.hw.mouseSpeed(), to = Math.max(1, Math.min(20, was + (faster ? 3 : -3)));
+    if (!was) return null;
+    if (was === to) return { answer: `It’s at its ${faster ? 'fastest' : 'slowest'} already.` };
+    if (this.hw.mouseSpeed(to) !== to) return null;
+    return { answer: `Your mouse is ${faster ? 'faster' : 'slower'} now, ${to} of 20. Say it again for more, or “undo that”.`, voice: `Your mouse is ${faster ? 'faster' : 'slower'} now.`, step: { op: 'pc', what: 'mouse', name: 'the mouse speed', before: was, after: to } };
+  }
+  async do_caps({ on }) {
+    const was = await this.hw.capsLock();
+    if (was === null) return null;
+    if (was === on) return { answer: `Caps Lock is ${on ? 'on' : 'off'} already.` };
+    await this.env.press(['capslock']);
+    return (await this.hw.capsLock()) === on ? { answer: `Caps Lock is ${on ? 'on' : 'off'}.` } : null;
+  }
+  do_keyLights() {
+    return { answer: 'Windows has no switch for the lights of a keyboard, so I can’t reach them. It is usually a key with a small lamp or keyboard on it, pressed together with Fn.' };
+  }
+  async do_again({ kind }) {
+    const name = RADIO[kind], was = await this.hw.radio(kind);
+    if (!was) return this.page(kind, `I can’t restart ${name} from here.`);
+    if (was === 'none') return { answer: `This PC has no ${name}, or its driver is off.` };
+    if (was === 'on') await this.hw.radio(kind, false);
+    return (await this.hw.radio(kind, true)) === 'on' ? { answer: was === 'on' ? `${name} was off for a moment and is on again.` : `${name} was off. It’s on now.` } : this.page(kind, `${name} didn’t come back on by itself.`);
+  }
+  async do_slowNet() {
+    if (this.env.offline?.()) return { answer: 'You’re not connected to the internet at all right now. Say “restart my Wi-Fi” and I’ll try that.' };
+    const n = await this.hw.network();
+    if (!n) return null;
+    if (n.wireless && n.signal && n.signal < 55) return { answer: `Your Wi-Fi is weak here, at ${n.signal}%. Go closer to the router, or restart it if it was better before.` };
+    return { answer: `${n.wireless ? `Your Wi-Fi is good here${n.signal ? `, at ${n.signal}%` : ''}` : 'You’re connected by cable'}, so it isn’t that. Say “run a speed test” to see how fast your internet is.` };
+  }
+  async do_speedTest() {
+    return (await this.env.browse?.('https://fast.com')) ? { answer: 'It’s measuring in your browser. The big number is how fast things come in; about 25 is enough for films.' } : null;
+  }
+  async do_printerIs() {
+    const p = await this.hw.printer();
+    if (!p) return null;
+    if (p === 'none') return { answer: 'Windows has no printer set as yours. Say “add a printer” and I’ll open the page.' };
+    const waits = p.jobs.length ? ` ${p.jobs.length === 1 ? `“${p.jobs[0]}” is` : `${p.jobs.length} documents are`} waiting.` : ' Nothing is waiting.', wrong = { 4: 'it has no paper', 5: 'it has little ink or toner left', 6: 'it has no ink or toner', 7: 'its door is open', 8: 'paper is stuck in it', 9: 'it is offline' }[p.error];
+    if (p.offline || wrong) return { answer: `${p.name}: ${wrong || 'it is offline, so check that it is on and connected'}.${p.jobs.length ? waits : ''}` };
+    return { answer: `${p.name} is ready, as far as Windows can tell.${waits}` };
+  }
+  async do_unprint() {
+    const p = await this.hw.printer();
+    if (!p) return null;
+    if (p === 'none' || !p.jobs.length) return { answer: 'Nothing is waiting to be printed.' };
+    if (p.jobs.length > 1 && !(await this.agree(`Cancel all ${p.jobs.length} documents that wait for ${p.name}?`))) return { answer: 'Okay, they stay.' };
+    const left = await this.hw.unprint();
+    if (left === null) return null;
+    return { answer: left ? `${left === 1 ? 'One is' : `${left} are`} still there: what the printer has already begun has to be stopped on the printer.` : 'Cancelled. What is already in the printer may still come out.' };
   }
 
   // --- to and fro ------------------------------------------------------------------------------------------------------------------------
@@ -393,6 +501,14 @@ class PcSkill {
         return (await this.hw.radio(step.kind, to === 'on')) === to ? '' : `Windows did not let me switch ${step.name}`;
       case 'night':
         return (await this.hw.night(to === 'on')) === to ? '' : 'Windows did not let me switch the night light';
+      case 'shown':
+        return (await this.hw.shown(step.key, to)) === to ? '' : 'Windows did not let me switch that';
+      case 'mouse':
+        return this.hw.mouseSpeed(to) === to ? '' : 'Windows did not let me change the mouse';
+      case 'switch': {
+        const got = await this.settings?.flip(step.key, to);
+        return got && !got.open ? '' : 'I could not reach the switch in the settings';
+      }
       case 'dark':
         return (await this.pc.setDark(to)) ? '' : 'Windows did not let me switch that';
       default:

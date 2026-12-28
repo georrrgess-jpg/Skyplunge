@@ -240,12 +240,19 @@ function dates(t, now) {
   if (m) return until(m, now);
   m = /^how many (days|weeks|sleeps) (?:are there |is it |are left |left |do i have |have i got )*(?:until|till|til|to|before) (.+)$/i.exec(t) || /^how (long|far)(?:'s| is)?(?: it)? (?:until|till|til|to|before|away is|off is) (.+)$/i.exec(t);
   if (m) {
-    const to = dayOf(m[2].replace(/ from (?:now|today)$/, ''), now), n = to && apart(now, to.date);
+    // "Until June" is until it begins.
+    const month = MONTHS.includes(m[2].toLowerCase().replace(/^the (?:start|beginning) of /, '')), to = dayOf(month ? `${m[2].replace(/^the (?:start|beginning) of /i, '')} 1` : m[2].replace(/ from (?:now|today)$/, ''), now), n = to && apart(now, to.date);
     if (!to || !to.name || to.after || n < 0) return null;
     if (n === 0) return { answer: `${to.name} is today.`, mood: 'happy' };
     const weeks = /week/i.test(m[1]) ? Math.floor(n / 7) : 0, left = n % 7;
     const days = `${n} ${n === 1 ? 'day' : 'days'}`;
     return { answer: weeks ? `${weeks} ${weeks === 1 ? 'week' : 'weeks'}${left ? ` and ${left} ${left === 1 ? 'day' : 'days'}` : ''} until ${to.name}.` : `${days} until ${to.name}.` };
+  }
+  // Someone's age by the year they were born in. The birthday may be over or still to come.
+  m = /^how old (?:is|am|are|would|will)(?: (?:someone|somebody|a person|anyone|i|you|be))*(?: (?:if|when|who|that))*(?: i)?(?: (?:is|was|were|am))? born in (1[89]\d\d|20\d\d)(?: now| today| this year)?$/i.exec(t) || /^(?:i|he|she) was born in (1[89]\d\d|20\d\d),? how old (?:am|is) (?:i|he|she)$/i.exec(t);
+  if (m && Number(m[1]) <= now.getFullYear()) {
+    const age = now.getFullYear() - Number(m[1]);
+    return { answer: age < 1 ? 'Not one year old yet.' : `${age}, or ${age - 1} if the birthday is still to come this year.` };
   }
   m = /^how many days (?:are )?(?:there )?(?:in|has) (january|february|march|april|may|june|july|august|september|october|november|december)$/i.exec(t);
   if (m) {

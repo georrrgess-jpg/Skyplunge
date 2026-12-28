@@ -54,7 +54,7 @@ const ABOUT = [
   [/\bearthquakes?\b|\bground shakes?\b|\bseism/, { wave: 'shockwaves', slip: 'earthquake', focus: 'shockwaves', plate: 'earthcore' }],
   [/\bhurricanes?\b|\btyphoons?\b|\bcyclones?\b|\btornado/, { eye: 'spiralstorm', wall: 'spiralstorm', band: 'rain' }],
   [/\bsolar\b|\bphotovoltaic/, { panel: 'solarpanel', cell: 'solarpanel', module: 'solarpanel' }],
-  [/\bchess\b|\bcheckmate\b/, { tempo: '', centre: '', center: '', king: 'king_piece', queen: '', bishop: '', castle: 'rook', knight: 'knight', pawn: 'pawn', check: 'king_piece' }],
+  [/\bchess\b|\bcheckmate\b/, { tempo: '', centre: '', center: '', king: 'king_piece', queen: 'queen_piece', bishop: 'bishop_piece', castle: 'rook', knight: 'knight', pawn: 'pawn', check: 'king_piece' }],
   [/\bsounds?\b|\bhear(?:s|ing)?\b|\bnoise\b|\bmusic\b|\bspeakers?\b/, { wave: 'soundwave', waves: 'soundwave' }],
   [/\blight\b|\bcolou?rs?\b|\bradio\b|\brainbow/, { wave: 'wave' }],
   [/\bbatter(?:y|ies)\b/, { cell: 'battery', plate: '' }],

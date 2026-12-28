@@ -84,6 +84,16 @@ const rulesFor = (title) => {
 const NAMED = /\bthe (?:hologram|3-?d model)\b/;
 const words = (text) => loose(tidy(String(text))).toLowerCase().replace(/[’`]/g, "'").replace(/[.!?,]+$/, '').replace(/\bthree[- ]d\b/g, '3d').replace(/,? (?:please|for me|now|right now|bob)$/, '').replace(/\s+/g, ' ').trim();
 
+// As a file for other programs. "3D file" alone is one with colours; a printer wants the other kind.
+const AS = '(?:3-?d (?:file|model file|print(?:ing)? file|object)|stl(?: file)?|glb(?: file)?|gltf(?: file)?|(?:model )?file for (?:my |a |the )?3-?d print(?:er|ing)|file (?:that )?i can (?:3-?d )?print)';
+const SOLID = new RegExp(`^(?:(?:save|export|store|download|convert|turn|write|get|give me|make)(?: me)?(?: ${IT})? ?(?:as|to|into|in)? ?(?:an? )?${AS}(?: of ${IT})?|(?:3-?d )?print ${IT} in 3-?d|3-?d print ${IT}|(?:make|get) ${IT} ready (?:for|to) (?:my |a |the )?(?:3-?d )?print(?:er|ing)?)(?:,? (?:and |at |make it )?(?<n>\\d+(?:[.,]\\d+)?) ?(?<unit>mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|inch(?:es)?|in|m|met(?:er|re)s?)(?: (?<side>high|tall|long|wide|deep|big|large))?)?$`.replace(/@title/g, '[a-z0-9 -]{2,30}'));
+function asFile(t) {
+  const m = SOLID.exec(t);
+  if (!m) return null;
+  const { n, unit, side } = m.groups, by = !unit ? 0 : /^mm|^milli/.test(unit) ? 1 : /^c/.test(unit) ? 10 : /^in/.test(unit) ? 25.4 : 1000;
+  return { act: 'solid', value: /\bstl\b|print/.test(t) ? 'stl' : 'glb', ...(n && { mm: Math.min(5000, Math.max(5, Number(n.replace(',', '.')) * by)), side: { high: 'y', tall: 'y', wide: 'x', deep: 'z' }[side] }) };
+}
+
 /** The same thing in other words: "crankshafts" and "crank shaft" */
 const close = (s) => keyOf(s).replace(/\b(\p{L}{3,}?)(?:es|s)\b/gu, '$1').replace(/ /g, '');
 function partOf(said, parts) {
@@ -113,6 +123,8 @@ function understand(text, on = null) {
     return { act: 'show', what: m[1].replace(/ (?:on (?:my|the) (?:desktop|screen|desk)|(?:floating|hovering).*|above my desktop)$/, '').trim() };
   }
   if (!on) return null;
+  const file = (on.near || on.fresh || NAMED.test(t)) && asFile(t);
+  if (file) return file;
   if (on.touring) for (const [re, value] of SKIP) if (re.test(t)) return { act: 'skip', value };
   const least = on.fresh ? 0 : on.near ? 1 : 2, rules = rulesFor(on.title), named = NAMED.test(t) || new RegExp(`\\bthe ${made.title}$|\\bthe ${made.title} (?!in|on|of|from|for)`).test(t); // called by its name it can be nothing else
   for (const [re, act, value, sure] of rules) {

@@ -29,9 +29,9 @@ export const SIX_TWO = [
 
 export const SIX_ONE = [
   { icon: 'eye', title: 'Find words on the screen', text: 'On a Windows page, say “Highlight the word orbit”. Follow with “Help more”, “Next match” or “Highlight the whole line”. Say “Clear spotlight” to finish.' },
-  { icon: 'bulb', page: 'lessons', title: 'Learn with a picture', text: 'Try “Teach me photosynthesis visually”. Follow the diagram one step at a time, ask for an example, then say “Quiz me”. You can also practice your own study cards.', does: 'Choose a lesson' },
+  { icon: 'bulb', page: 'lab', title: 'Learn with a picture', text: 'Try “Teach me photosynthesis visually”. Follow the diagram one step at a time, ask for an example, then say “Quiz me”. You can also practice your own study cards.', does: 'Choose a lesson' },
   { icon: 'desktopPlay', page: 'play', title: 'Bring Bob onto your desktop', text: 'Say “Jump out of your bar”, “Do a backflip” or “Sit on the taskbar”. Say “Go home” to finish the visit.', does: 'See the moves' },
-  { icon: 'compass', page: 'start', title: 'Get your bearings', text: 'Press F1 or ask “What can I say here?” in my window. Try “Where are visual lessons?” and say “Help more” to bring the control into focus.', does: 'Go to Start' },
+  { icon: 'compass', page: 'start', title: 'Get your bearings', text: 'Press F1 or ask “What can I say here?” in my window. Try “Where is Discover?” and say “Help more” to bring the control into focus.', does: 'Go to Start' },
   { icon: 'brush', small: true, title: 'Choose a window style', text: 'Open Personalize to preview a new look. Under Working you can choose the monitor edge, step label and highlight color.' },
   { icon: 'flow', small: true, title: 'See what I’m doing', text: 'The light along your monitor changes as I read, write and wait for you. A small label follows progress through a plan.' },
 ];

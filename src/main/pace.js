@@ -72,7 +72,8 @@ function partsOf(text) {
 const CLICK = /^(?:(?:please|now|just|bob|ok|okay|and|can you|could you|would you|go ahead and)[ ,]+)*(?:click|press|hit|tap|push)(?: on)? (.+?)(?: (?:please|for me|now))*$/i;
 const THING = / (?:button|link|tab|menu|menu item|icon|option|entry)$/i;
 // What has to be seen to be found, or is a key: that is for the model.
-const UNSURE = /^(?:it|that|this|them|these|those|here|there|one|ok|okay|play|pause|record|a|b|x|y|\w|f\d+)$|\b(?:it|that|this|here|there|one|my|your|first|second|third|last|next to|top|bottom|left|right|corner|middle|red|blue|green|yellow|orange|purple|pink|gr[ae]y|white|black|big|small|ctrl|control|alt|shift|windows|win|escape|esc|enter|return|space|spacebar|tab|delete|backspace|arrow|key|keys|times|twice|again|until|every|all|each|some|any|and|or|if|when|to|for|with|around|through|away)\b/i;
+const OKAY = /^(?:o\.?k\.?|okay)$/i; // so many boxes have one, and it is called OK
+const UNSURE = /^(?:it|that|this|them|these|those|here|there|one|play|pause|record|a|b|x|y|\w|f\d+)$|\b(?:it|that|this|here|there|one|my|your|first|second|third|last|next to|top|bottom|left|right|corner|middle|red|blue|green|yellow|orange|purple|pink|gr[ae]y|white|black|big|small|ctrl|control|alt|shift|windows|win|escape|esc|enter|return|space|spacebar|tab|delete|backspace|arrow|key|keys|times|twice|again|until|every|all|each|some|any|and|or|if|when|to|for|with|around|through|away)\b/i;
 
 /** A direction can qualify a named control. Neither a position alone nor an instruction disguised as a label is a name. */
 function localReference(said, ref) {
@@ -95,6 +96,7 @@ function clicksOf(text) {
     const ref = said.length <= 90 && reference(said);
     if (ref) return parts.length === 1 && localReference(said, ref) ? said : '';
     const name = said.replace(/^(?:the|on|on the) /i, '').replace(THING, '').replace(/^["“'](.+)["”']$/, '$1').trim();
+    if (OKAY.test(name)) return 'OK';
     return name && !UNSURE.test(name) && name.length <= 40 && name.split(/\s+/).length <= 4 && !/[?|#:]/.test(name) ? name : '';
   });
   return names.every(Boolean) ? names : [];

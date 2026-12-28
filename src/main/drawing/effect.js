@@ -13,7 +13,7 @@ const { drawPic, pictureOf, picFor } = require('./pics');
 const { field } = require('./plates');
 const { handle } = require('./cards');
 const { W, H, TOP, EDGE, LOW } = require('./stage');
-const { lift, rect, path, circle, text, words, wrap } = require('./page');
+const { lift, rect, path, circle, text, words, wrap, widthOf } = require('./page');
 
 const L = EDGE, R = W - EDGE, B = H - LOW + 10, high = B - TOP, n1 = (v) => Number(v.toFixed(1));
 const UP = /\b(?:up|more|rises?|grows?|higher|larger|bigger|faster|hotter|stronger|increases?|longer|louder|brighter)\b/i, DOWN = /\b(?:down|less|fewer|falls?|drops?|shrinks?|lower|smaller|slower|colder|cooler|weaker|decreases?|shorter|quieter|dimmer)\b/i;
@@ -86,12 +86,14 @@ function effect(scene, lines, { values = {}, still = false } = {}) {
   if (still) scene.item('words:bar', { x: L + 34, y: y0 + h - 50 }, [rect(0, -4, wA - 68, 8, 4, { fill: t.line }), rect(0, -4, Math.max(8, (wA - 68) * k), 8, 4, { fill: t.colour(hue) })]);
   else handle(scene, { name: knob.name, value: v, min, max, step, x: L + 34, y: y0 + h - 50, w: wA - 68, hue });
   rows.forEach((o, i) => {
-    const y = top + i * stepY, P = Math.min(34, stepY / 2 - 9), c = t.colour(o.hue), bar = wB - P * 2 - 178, bx = P * 2 + 20, mid = bar / 2, on = Math.abs(o.d) >= 0.03;
+    const y = top + i * stepY, P = Math.min(34, stepY / 2 - 9), c = t.colour(o.hue), bx = P * 2 + 20, bar = wB - bx, mid = bar / 2, on = Math.abs(o.d) >= 0.03;
     scene.item(`e:${i}`, { x: 0, y: 0, enter: 'draw' }, [path(`M${L + wA + 8} ${n1(y0 + h / 2)}C${L + wA + 50} ${n1(y0 + h / 2)} ${x1 - 52} ${n1(y)} ${x1 - 12} ${n1(y)}`, { stroke: t.mix(t.paper, c, 0.7), sw: n1(3 + Math.abs(o.d) * 7) })]);
     scene.item(`s:${i}`, { x: x1, y, enter: 'pop' }, [circle(P, 0, P, { fill: field(scene, o.hue), stroke: t.rim(o.hue), sw: 1.6 }), drawPic(scene, pic1(o, t.world, gas), P, 0, P * 1.46, { hue: c }), ...words(made[i], bx, -15, { a: 'start', fill: t.ink })]);
+    // What has become of it stands over the end of its bar, so that the bar has the whole width.
+    const said = (q) => { if (!on) return [text('as it is now', bar, -32, 15.5, { a: 'end', b: 540, fill: t.soft })]; const word = wordOf(q.d, q.label), w = widthOf(word, 17.5, 700), ax = bar - w - 14; return [path(q.d > 0 ? `M${n1(ax)} -26v-12m-5 5l5 -5l5 5` : `M${n1(ax)} -38v12m-5 -5l5 5l5 -5`, { stroke: t.word(q.hue), sw: 2.4 }), text(word, bar, -32, 17.5, { a: 'end', b: 700, fill: t.word(q.hue) })]; };
     // From the middle, where it was at first, to the left for less and to the right for more.
     const len = Math.max(on ? 6 : 0, Math.abs(o.d) * mid), sx = o.d < 0 ? mid - len : mid;
-    scene.item(`words:${i}`, { x: x1 + bx, y: y + 17, enter: 'fade' }, [rect(0, -6, bar, 12, 6, { fill: t.mix(t.raised, t.ink, 0.1) }), rect(sx, -6, len, 12, 6, { fill: c }), rect(mid - 1.5, -10, 3, 20, 1.5, { fill: t.ink, o: 0.55 }), ...(on ? [path(o.d > 0 ? `M${bar + 18} 6v-12m-5 5l5 -5l5 5` : `M${bar + 18} -6v12m-5 -5l5 5l5 -5`, { stroke: t.word(o.hue), sw: 2.4 }), text(wordOf(o.d, o.label), bar + 34, 0, 16.4, { a: 'start', b: 640, fill: t.word(o.hue) })] : [])]);
+    scene.item(`words:${i}`, { x: x1 + bx, y: y + 17, enter: 'fade' }, [rect(0, -6, bar, 12, 6, { fill: t.mix(t.raised, t.ink, 0.1) }), rect(sx, -6, len, 12, 6, { fill: c }), rect(mid - 1.5, -10, 3, 20, 1.5, { fill: t.ink, o: 0.55 }), ...said(o)]);
   });
   if (foot) {
     const m = said ? wrap(said.text.replace(/^\p{Ll}(?=\p{Ll}|\s)/u, (c) => c.toUpperCase()), { max: R - L - 80, size: 18, weight: 640, lines: 1 }) : null;

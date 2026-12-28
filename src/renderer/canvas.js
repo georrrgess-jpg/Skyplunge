@@ -3,6 +3,7 @@ import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
 import { endOf, headOf, paperFor, scaleFor } from './canvas-scene.js';
 import { BoardView } from './canvas-lift.js';
+import { Camera } from './canvas-camera.js';
 import { Motion } from './canvas-motion.js';
 import { Player } from './canvas-player.js';
 import { openShelf } from './canvas-shelf.js';
@@ -18,6 +19,7 @@ const TITLE = 78, SMALL = 620; // on a board narrower than this the title of a s
 let shown = null; // the latest message
 let geo = null; // { x, y, w, h } of the panel
 let size = { w: 960, h: 600 }; // natural size of what it shows
+let paper = null; // of a drawing, without what stays beside it
 let room = {}; // { top, left, right }: what else is on the screen and must not be covered
 let floor = { w: 0, h: 0 }; // the largest it has been while this diagram was being drawn
 
@@ -60,7 +62,7 @@ const footHeight = () => ($('actions').hidden ? 0 : $('actions').offsetHeight ||
 const alike = (a, b) => Math.abs((a.w / a.h) / (b.w / b.h) - 1) < 0.02;
 
 /** What is cut off the top of the paper on a small board. */
-const cutAt = (w) => (shown?.talks && drawn && w < SMALL ? TITLE : 0);
+const cutAt = (w) => (shown?.talks && drawn && w < SMALL && !camera.aside(drawn.id) ? TITLE : 0);
 const chrome = () => headHeight() + EDGE + footHeight();
 const seat = new Seat({
   space: () => ({ w: innerWidth, h: innerHeight, top: Math.max(BAR, room.top || 0) }),
@@ -200,7 +202,7 @@ stage.addEventListener('click', () => painting?.finish());
 // ---------------------------------------------------------------- handles ---
 /** Where on a handle's line the pointer is, as a value. */
 function valueAt(it, e) {
-  const { knob, x, k = 1 } = it.spec, m = drawn.view.svg.getScreenCTM(), at = ((e.clientX - m.e) / m.a - x) / k;
+  const { knob, x, k = 1 } = it.spec, m = drawn.view.root.getScreenCTM(), at = ((e.clientX - m.e) / m.a - x) / k;
   const v = knob.min + clamp(at / knob.w, 0, 1) * (knob.max - knob.min);
   return clamp(Number((Math.round((v - knob.min) / knob.step) * knob.step + knob.min).toFixed(6)), knob.min, knob.max);
 }
@@ -454,25 +456,33 @@ const paperOf = (colour) => stage.style.setProperty('--paper', /^#[0-9a-f]{6}$/i
 
 let turn = 0;
 let drawn = null; // { id, view } the diagram that is there, so that it can move into its next shape
+const camera = new Camera({ stage, layers, calm: () => calm(), home: () => bobApi.send('canvas:play', { id: shown?.id, name: 'home' }) });
 async function draw(spec) {
   const mine = ++turn;
   if (spec.scene) {
-    size = paperFor(spec.scene, spec.growing, drawn?.id === spec.id ? size : null);
+    paper = paperFor(spec.scene, spec.growing, drawn?.id === spec.id ? paper : null);
     paperOf(spec.scene.paper);
     if (drawn?.id !== spec.id || !drawn.view.svg.isConnected) {
+      const old = drawn?.view.svg.isConnected ? drawn : null;
       drawn = { id: spec.id, view: new BoardView() };
-      if (layers.children.length) cross(drawn.view.svg);
-      else layers.append(drawn.view.svg);
+      if (!layers.children.length) camera.clear(), layers.append(drawn.view.svg);
+      else if (camera.go(old, drawn, spec.way)) [...layers.children].forEach((n) => n === old.view.svg || forget(n)), layers.append(drawn.view.svg);
+      else cross(drawn.view.svg);
     }
+    const side = camera.aside(spec.id);
+    size = side ? { w: paper.w + side, h: paper.h } : paper;
     if (!painting) $('dry').style.opacity = 0;
     if (!spec.live) fit();
-    drawn.view.show(spec.scene, { calm: calm(), live: spec.live, room: size, cues: spec.cues });
+    drawn.view.show(spec.scene, { calm: calm(), live: spec.live, growing: spec.growing, room: paper, cues: spec.cues });
+    if (!spec.live) camera.show(spec.id, { small: !!drawn.view.cut }), camera.start();
     nameParts(spec.parts);
     if (!spec.growing && !spec.live) run(spec.scene);
     return;
   }
   if (!spec.svg && !spec.image) return;
   drawn = null;
+  camera.stop();
+  camera.clear();
   paperOf('');
   const img = await picture(spec).catch(() => null);
   if (mine !== turn || !img) return;
@@ -610,6 +620,8 @@ bobApi.on('canvas:part', ({ ids, k }) => {
   setZoom(1, undefined, true);
   drawn.view.lift(ids || [], k, calm());
 });
+/** They want to go into a part of it: until that is there, the camera goes ahead. */
+bobApi.on('canvas:near', ({ ids }) => drawn?.view.approach(ids || [], calm()));
 bobApi.on('canvas:spread', (all) => openSpread($('spread'), all, { act: (name, i) => bobApi.send('canvas:play', { id: shown?.id, name, i }) }));
 
 // --------------------------------------------------------- stroke by stroke ---

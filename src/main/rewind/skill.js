@@ -210,7 +210,7 @@ function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open
   return {
     order: 41,
     heardList: (list) => void (shown = { list: list.map((e) => ({ e })), at: 0, time: now() }),
-    match(text, { running = false, wasAsked = false } = {}) {
+    match(text, { running = false, wasAsked = false, beside: other } = {}) {
       if (!own()) return null;
       const t = tidy(text);
       if (fresh() && !running) {
@@ -254,7 +254,7 @@ function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open
       }
       if (!on() && !store.list().length) {
         if (!['find', 'last'].includes(w.act)) return /rewind/i.test(t) ? does(async () => ({ answer: 'Rewind is off, and nothing is kept.' })) : null;
-        if (running || w.weak) return null;
+        if ((running && !other?.()) || w.weak) return null;
         return does(async () => ({ answer: 'I can’t say, because Rewind is off and I kept nothing. Say “turn on Rewind” and from then on I’ll remember which pages and documents you had open, on this PC only.', voice: 'I can’t say, because Rewind is off. Say turn on Rewind, and I’ll remember from then on.' }));
       }
       if (w.act === 'pause') return does(async () => (watcher.pause(w.ms), { answer: `I’ll look away until ${clock(now() + w.ms)}.` }));
@@ -266,9 +266,11 @@ function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open
         shown = null;
         return { answer: 'Done. Nothing of that time is left in Rewind.' };
       });
-      if (running) return null;
+      if (running && (w.opens || !other?.())) return null;
       return does(async () => {
         const told = await look(w);
+        // Opening it would take the screen from the job, so he only says what it was. They can ask for it afterwards.
+        if (running && told) for (const k of ['answer', 'voice']) told[k] &&= told[k].replace(/ Shall I open it\?$/, '');
         if (shown && told) shown.words = w.words;
         return told;
       });

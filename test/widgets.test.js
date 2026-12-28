@@ -47,6 +47,10 @@ test('a checklist is made, filled, ticked and cleared by voice', async () => {
   assert.ok(w.data.items.every((i) => i.done));
   await d.say('Clear the ticked items');
   assert.equal(w.data.items.length, 0);
+  await d.say('Add milk and tea to my shopping list');
+  assert.match(await d.say('Clear my shopping list'), /^Cleared 2 things/);
+  assert.equal(w.data.items.length, 0);
+  assert.match(await d.say('Empty my shopping list'), /is empty already/);
 });
 
 test('"make a checklist" asks what goes on it and takes the answer', async () => {

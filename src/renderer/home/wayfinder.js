@@ -2,8 +2,8 @@
 // Never click a match, inspect a field value or return labels to the caller.
 const tips = {
   start: 'Ask for a task here. Try “Teach me fractions visually” or “Open the dinner planner”.',
-  study: 'Keep questions and answers together on cards. Say “Open visual lessons” to learn with diagrams.',
-  lessons: 'Choose a picture, then say “Next step”, “Give me an example” or “Quiz me”.',
+  study: 'Keep questions and answers together on cards. Say “Open Discover” to learn with pictures.',
+  lab: 'Choose a picture and press “Teach me”, or say “Teach me fractions”. Then say “Next”, “Give me an example” or “Hint”.',
   guides: 'Organize notes into a guide. Say “Open my flashcards” to practice recalling ideas.',
   sheets: 'Use a worksheet to practice. Say “Open my study guides” to go back to your notes.',
   coach: 'Check where requests use your budget and compare the available savings.',
@@ -17,7 +17,6 @@ const tips = {
   crew: 'See which jobs need attention. Review a job before making changes.',
   dinner: 'Say “Show my meal plan” for the week, or “Show my dinner shopping list” for groceries.',
   history: 'Review previous work and see which actions you can undo.',
-  lab: 'Explore a model here. For guided examples, try “Teach me photosynthesis visually”.',
 };
 const synonyms = {
   search: ['find anything'], 'search bar': ['find anything'], shortcuts: ['keyboard shortcuts'],
@@ -129,7 +128,7 @@ export function wayfinder({ ui, pageOf, root, go, editStyle, current, announce }
       }
     } else steps = [
       [first('#page h1') || first('#page h2'), title, tips[name] || 'You’re in '+title+'. Ask “Where is…” followed by the label on a button.'],
-      [first('#page .leaves'), 'Related pages', 'Switch between these tabs by name. Try “Open visual lessons”.'],
+      [first('#page .leaves'), 'Related pages', 'Switch between these tabs by name. Try “Open my worksheets”.'],
       [seek, 'Find anything', 'Press Ctrl K to find a page or setting. You can also say “Take me to my study guides”.'],
       [styleButton, 'Make it yours', 'Choose Working to change the monitor ring and text highlights. Say “Open your working ring settings”.', () => editStyle('Working')],
       [first('#strip .screen-mode'), 'Full screen', 'Press F11 or say “Go full screen”. Say “Exit full screen” to return.'],

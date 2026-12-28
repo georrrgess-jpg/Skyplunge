@@ -242,4 +242,4 @@ function recipients(draft) {
   return [...one(draft.to, ''), ...one(draft.cc, ' (copy)'), ...one(draft.bcc, ' (hidden copy)')].join(', ');
 }
 
-module.exports = { Mail, PasswordMail, lines, shown, recipients, content, cut, nameOf, when };
+module.exports = { Mail, PasswordMail, lines, shown, recipients, content, cut, nameOf, when, NOBODY };

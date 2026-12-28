@@ -221,15 +221,32 @@ class Hand extends Helper {
       if (this.desk.isFront(id) && this.desk.idleFor() < APART_MS) return 'You are in this window, so I am waiting';
       return '';
     };
-    for (let said = ''; ; await sleep(200)) {
-      const now = why();
-      if (!now) break;
-      if (now !== said) this.step((said = now));
-      this.alive();
-      if (this.now() - from > BUSY_MS) throw new Error('somebody else has been in that window all the time; finish with what you have, or use `hands`');
-    }
-    this.taken.set(key, this.id);
+    const wait = async () => {
+      for (let said = ''; ; await sleep(200)) {
+        const now = why();
+        if (!now) break;
+        if (now !== said) this.step((said = now));
+        this.alive();
+        if (this.now() - from > BUSY_MS) throw new Error('somebody else has been in that window all the time; finish with what you have, or use `hands`');
+        this.yield(key);
+      }
+      this.taken.set(key, this.id);
+    };
+    // Meanwhile somebody else can have the place.
+    if (!why()) this.taken.set(key, this.id);
+    else await (this.on.lend ? this.on.lend(wait) : wait()).finally(() => this.wants().delete(this.id));
     this.waited += this.now() - from;
+  }
+
+  /** Who waits for which window, for all hands together. */
+  wants() {
+    return (this.taken.wants ||= new Map());
+  }
+  /** Two that each have the window which the other needs would wait for ever. The one that came later lets go of its own, and looks again when it is its turn. */
+  yield(key) {
+    const wants = this.wants().set(this.id, key), other = this.taken.get(key), theirs = other && wants.get(other), number = (id) => Number(/\d+/.exec(id)?.[0]) || 0;
+    if (!theirs || !same(this.taken.get(theirs), this.id) || number(this.id) < number(other)) return;
+    for (const [k, id] of this.taken) if (same(id, this.id)) this.taken.delete(k);
   }
 
   async approve(question) {
@@ -479,6 +496,7 @@ class Hand extends Helper {
     if (!this.office) throw new Error('that is not possible on this PC');
     if (cmd.changes || cmd.file || cmd.do === 'create') this.tabs.forEach((page) => page.touchedByUs?.());
     this.step(`Working in ${{ word: 'Word', excel: 'Excel', slides: 'PowerPoint', outlook: 'Outlook' }[name]}`);
+    if (cmd.changes || cmd.file || cmd.do === 'create') this.touched = true;
     this.on.office?.(name, cmd);
     return this.outcome(await this.timed(() => this.office(name, cmd, this.signal)));
   }
@@ -486,6 +504,7 @@ class Hand extends Helper {
   async do_disk({ cmd }) {
     if (!this.disk) throw new Error('that is not possible on this PC');
     this.step({ list: 'Looking through a folder', text: 'Writing a file' }[cmd.act] || 'Sorting files');
+    if (!cmd.check && cmd.act !== 'list') this.touched = true;
     this.on.disk?.(cmd);
     return this.outcome(await this.timed(() => this.disk(cmd, this.signal)), true);
   }
