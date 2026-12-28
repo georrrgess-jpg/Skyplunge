@@ -326,7 +326,7 @@ const GOES = /^(?:open|show|go to|take me to|bring up)\b/;
 /** “I want you in purple”: the start is more than politeness here, which `flat` would take off. */
 const WANTED = /^\W*(?:(?:bob|hey|no|please|now)\W+)*(?:i(?:['’]?d| would)? (?:want|like|love|prefer|need)|i(?:['’]?d| would) rather have|let(?:['’]s| me) (?:have|see)) you (?:(?:to (?:be|go|look)|all|dressed) )*in (?:an? )?/i;
 /**
- * @param how { here: his window is in front, last: { e } the setting that was changed just now and `ago` how long since, lately: those changed together, where there is no last one, inked: he has just written on the screen, previewing: a look is being shown, talking: the sentence before was about him }
+ * @param how { here: his window is in front, last: { e } the setting that was changed just now and `ago` how long since, lately: those changed together, inked: he has just written on the screen, previewing: a look is being shown, talking: the sentence before was about him }
  * @returns what is meant, or null when it is not about him, or not clear enough
  */
 function understand(text, how = {}) {
@@ -343,8 +343,8 @@ function understand(text, how = {}) {
 /** One way of saying it. For `how` and what comes back see understand(). */
 function meaning(s, { here = false, last = null, lately = [], ago = Infinity, inked = false, previewing = false, talking = false } = {}) {
   // After several at once, “that’s too big” is about the one that can be too big.
-  if (!last && ago < 120e3) last = lately.length ? { e: lately.find((e) => sized(e, MORE.exec(s)?.[1])) } : null;
-  if (!last?.e) last = null;
+  const word = MORE.exec(s)?.[1], other = ago < 120e3 && !(last && sized(last.e, word)) && lately.find((e) => sized(e, word));
+  if (other) last = { e: other };
   const fresh = last && ago < 120e3;
   if (LIST.test(s)) return { do: 'list' };
   if (MINE.test(s)) return { do: 'mine' };

@@ -143,6 +143,7 @@ module.exports = (ctx) => {
     changedNow();
     gone = null;
     if (once.length === 1) last = { e: once[0].e, by: typeof once[0].now === 'number' ? Math.sign(once[0].now - once[0].was) : 0, at: Date.now() };
+    else (last = null), (several = { all: once.map((x) => x.e), at: Date.now() });
     if (!c.card) c.card = card(changer.rows(change));
     c.acts = [...(c.acts || []), press('Undo', { undo: change.id })].slice(0, 3);
   });
@@ -321,7 +322,7 @@ module.exports = (ctx) => {
   const front = () => { const w = home.window?.(); return !!w?.isVisible?.() && !!w.isFocused?.(); };
   let memo = null; // the same sentence is looked at several times until somebody takes it
   function meant(text) {
-    const here = front(), near = since(topic), fresh = near ? last : null, at = last?.at || several?.at || 0, ago = at ? Date.now() - at : Infinity, lately = near && !last && several ? several.all : [], key = [text, here, fresh?.e.key, fresh?.by, ago < 120e3, !!trying, near, lately.length].join('\n');
+    const here = front(), near = since(topic), fresh = near ? last : null, at = last?.at || several?.at || 0, ago = at ? Date.now() - at : Infinity, lately = near && several && Date.now() - several.at < AWHILE_MS * 2 ? several.all : [], key = [text, here, fresh?.e.key, fresh?.by, ago < 120e3, !!trying, near, lately.length].join('\n');
     if (memo?.key !== key) memo = { key, is: understand(text, { here, last: fresh, lately, ago, inked: Date.now() - inked < JUST_MS, previewing: !!trying && since(topic), talking: since(topic) }) };
     return memo.is;
   }

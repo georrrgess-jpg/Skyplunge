@@ -54,6 +54,16 @@ test('it goes on from the last change, and stops at the end of the scale', async
   assert.ok(b.get('voiceSpeed') < 1.1);
 });
 
+test('“too big” after several at once is about his text, whoever has changed them', async (t) => {
+  const b = await himself(t);
+  await b.say('bigger text and a slower voice');
+  const [size, speed] = [b.get('textSize'), b.get('voiceSpeed')];
+  assert.ok(size > 100 && speed < 1.1);
+  await b.say('that is too big');
+  assert.deepEqual([b.get('textSize') < size, b.get('voiceSpeed')], [true, speed]);
+  await b.say('too slow');
+  assert.ok(b.get('voiceSpeed') > speed);
+});
 test('one “undo” more than there was to undo is no Ctrl+Z in what somebody writes', async (t) => {
   const b = await himself(t);
   await b.say('go dark');
