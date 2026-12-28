@@ -8,6 +8,7 @@ const { session, offline } = require('./host-wire');
 const { older } = require('./folder');
 
 const unavailable = 'Browser links need Bob for Windows.';
+const SILENT = '6.3.0'; // up to this one the extension did not say its version
 const failed = (message) => ({ ok: false, message });
 function launch(exe, browser) {
   // A child process does not need any of Bob's API or account settings.
@@ -99,7 +100,7 @@ function controller(setup, callbacks = {}, open = launch) {
         connected(version) {
           failures = 0;
           connected.add(browser);
-          running.set(browser, version);
+          running.set(browser, version || SILENT);
           stale.delete(browser); // an extension connects when it has just been loaded, or when its button is pressed
           changed();
         },

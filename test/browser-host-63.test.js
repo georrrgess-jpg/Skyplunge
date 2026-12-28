@@ -374,8 +374,8 @@ test('at the start Bob mends what an update moved, starts the link and says when
   assert.equal(host.detail('chrome').reload, true);
   assert.equal(host.detail('edge').trouble, 'missing');
   assert.equal(host.detail('firefox').trouble, '');
-  // Still the old one, as its own greeting says; then the new one.
-  children[0].hello('chrome', { extension: '6.3.0' });
+  // Still the old one, which does not say its version; then the new one.
+  children[0].hello('chrome');
   assert.deepEqual([host.status().connected, host.detail('chrome').running, host.detail('chrome').reload], [['chrome'], '6.3.0', true]);
   children[0].emit('exit', 0);
   await new Promise((r) => setTimeout(r, 300));
