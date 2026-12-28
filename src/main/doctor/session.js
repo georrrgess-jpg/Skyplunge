@@ -43,10 +43,10 @@ class Session {
   view(f) {
     const model = this.model, top = f.top, at = (c) => this.labels.at(c, f.n);
     const effect1 = top ? `${this.labels.of(top.c) || 'The result'} (${at(top.c)}) ${isErr(top.was) || top.was === null ? 'shows' : 'is'} ${flat(top.was ?? 0, top.c.look, this.late)} and would be ${flat(top.now, top.c.look, this.late)}.`
-      : f.kind === 'hidden' && f.change ? `They make up ${flat(f.change, f.parts[0].look, this.late)}.` : f.change === 0 && f.options.some((o) => o.edits.length) ? 'It makes no difference to the results right now.' : '';
+      : f.share && f.change ? `They make up ${flat(f.change, f.share.look, this.late)} in ${at(f.share)}${this.labels.of(f.share) ? ` (${this.labels.of(f.share)})` : ''}.` : f.change === 0 && f.options.some((o) => o.edits.length) ? 'It makes no difference to the results right now.' : '';
     return {
       id: f.id, kind: f.kind, n: f.n, sheet: model.sheets[f.n].name, title: f.title, label: f.label || '', where: spans(f.cells.map((c) => [c.r, c.c])), first: [f.cells[0].r, f.cells[0].c], what: f.what, effect: effect1, level: f.level, count: f.count, more: f.more,
-      hangs: f.count ? `${many(f.count, 'cell')}${f.more ? ' or more' : ''} build${f.count === 1 ? 's' : ''} on ${f.cells.length > 1 ? 'them' : 'it'}` : '', change: f.change ? { by: f.change, words: f.kind === 'hidden' ? flat(f.change, f.parts[0].look, this.late) : flat(f.change, (top?.c || f.near?.[0] || f.cells[0]).look, this.late), money: !!f.money } : null,
+      hangs: f.count ? `${many(f.count, 'cell')}${f.more ? ' or more' : ''} build${f.count === 1 ? 's' : ''} on ${f.cells.length > 1 ? 'them' : 'it'}` : '', change: f.change ? { by: f.change, words: flat(f.change, (top?.c || f.share || f.near?.[0] || f.cells[0]).look, this.late), money: !!f.money } : null,
       has: f.shows?.has || '', neighbor: f.shows?.neighbor || '', options: f.options.map(({ id, label }) => ({ id, label })), why: f.why || '', done: this.accepted.some((a) => a.id === f.id),
     };
   }

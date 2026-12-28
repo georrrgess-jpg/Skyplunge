@@ -28,9 +28,9 @@ function sheetStory(session, n) {
   const { model, labels } = session, s = model.sheets[n], cells = [...s.cells.values()], formulas = cells.filter((c) => c.f !== undefined), numbers = cells.filter((c) => c.f === undefined && typeof c.v === 'number'), used = numbers.filter((c) => model.users(c).size), does = new Map(), from = new Map();
   for (const c of formulas) {
     const own = new Set();
-    let signs = false;
-    if (c.tree) walk(c.tree, (t) => { if (t.k === 'fn') for (const [re, words] of DOES) if (re.test(t.name)) own.add(words); if (t.k === 'bin' && '+-*/'.includes(t.op)) signs = true; });
-    if (signs && !own.size) own.add('multiplies, divides or subtracts');
+    const signs = new Set();
+    if (c.tree) walk(c.tree, (t) => { if (t.k === 'fn') for (const [re, words] of DOES) if (re.test(t.name)) own.add(words); if (t.k === 'bin' && '+-*/'.includes(t.op)) signs.add(t.op); });
+    if (!own.size) for (const [op, words] of [['*', 'multiplies'], ['/', 'divides'], ['-', 'subtracts'], ['+', 'adds up']]) if (signs.has(op)) own.add(words);
     for (const w of own) does.set(w, (does.get(w) || 0) + 1);
     for (const p of model.reads(c)) { const key = p.link !== undefined ? 'another file' : p.n !== undefined && p.n !== n ? `“${model.sheets[p.n].name}”` : ''; if (key) from.set(key, (from.get(key) || 0) + 1); }
   }

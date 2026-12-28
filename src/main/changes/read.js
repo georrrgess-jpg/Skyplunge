@@ -129,4 +129,4 @@ async function read(source, options) {
   return result;
 }
 
-module.exports = { local, read, current, extensions, run, limit };
+module.exports = { local, read, current, bytes, stamp, extensions, run, limit };

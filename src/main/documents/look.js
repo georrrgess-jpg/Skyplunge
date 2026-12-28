@@ -13,6 +13,7 @@ const PICTURES = ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'bmp'], SHEETS = 
 const TOOLS = {
   changes: { kinds: ['pdf', 'docx', 'rtf', 'txt', 'md', 'markdown', 'xlsx', 'csv', 'tsv', ...PICTURES], least: 1, most: 2 },
   manuscript: { kinds: ['docx', 'txt'], least: 1, most: 1 },
+  doctor: { kinds: ['xlsx', 'xlsm', 'csv', 'tsv'], least: 1, most: 1 },
   evidence: { kinds: ['pdf', 'docx', 'docm', 'rtf', 'xlsx', 'xlsm', 'pptx', 'pptm', 'md', 'markdown', 'csv', 'tsv', 'txt'], least: 1, most: 60 },
   paperwork: { kinds: ['pdf', 'png', 'jpg', 'jpeg', 'webp'], least: 1, most: 1 },
 };
@@ -74,7 +75,7 @@ const round = (n) => (n < 200 ? n : n < 2000 ? Math.round(n / 50) * 50 : Math.ro
 function understand(docs) {
   const sorts = docs.map(sort), all = (kind) => sorts.every((s) => s === kind), n = docs.length, [a, b] = docs;
   const offer = (tool, preset) => ({ tool, ...(preset && { preset }), act: {
-    changes: n === 2 ? 'Compare the two' : 'Compare with another version', manuscript: 'Read it and see what I notice',
+    changes: n === 2 ? 'Compare the two' : 'Compare with another version', manuscript: 'Read it and see what I notice', doctor: 'Check it for mistakes',
     evidence: n === 1 ? 'Take the figures into a table' : 'Put them into one table', paperwork: 'Fill it in' }[tool] });
   const most = Object.entries(sorts.reduce((o, s) => ({ ...o, [s]: (o[s] || 0) + 1 }), {})).filter(([k]) => PRESETS[k]).sort((x, y) => y[1] - x[1])[0]?.[0];
   let best, title, text;
@@ -96,6 +97,11 @@ function understand(docs) {
     title = a.count >= LONG ? 'One long text' : 'One text';
     text = 'About ' + round(a.count) + ' words. I can find mistakes and places that disagree, on this PC and for free.';
   }
+  if (!best && n === 1 && fits('doctor', docs) && !PRESETS[sorts[0]]) {
+    best = offer('doctor');
+    title = 'A spreadsheet';
+    text = 'I can look for slips in the formulas, the sums and the entries, on this PC and for free.';
+  }
   if (!best && most && fits('evidence', docs) && (n > 1 || sorts[0] !== 'text')) {
     const thing = { invoices: ['invoice or receipt', 'invoices or receipts'], contracts: ['contract', 'contracts'], offers: ['job offer', 'job offers'] }[most];
     best = offer('evidence', most);
@@ -109,7 +115,7 @@ function understand(docs) {
     title = listOf(n, 'document', 'documents');
     text = tool === 'evidence' ? 'I can put dates, names and amounts out of them side by side.' : n === 2 ? 'I can show you where they differ.' : a.count ? 'About ' + round(a.count) + ' words. What would you like to do with it?' : 'What would you like to do with it?';
   }
-  const others = ['changes', 'evidence', 'manuscript', 'paperwork'].filter((t) => t !== best.tool && fits(t, docs)).map((t) => offer(t, t === 'evidence' ? most : undefined));
+  const others = ['changes', 'evidence', 'manuscript', 'doctor', 'paperwork'].filter((t) => t !== best.tool && fits(t, docs)).map((t) => offer(t, t === 'evidence' ? most : undefined));
   return { title, text, best, others };
 }
 

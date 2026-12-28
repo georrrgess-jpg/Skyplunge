@@ -22,6 +22,7 @@ const HERE = [
 const HERE_TOOLS = [
   ['changes', 'Compare two versions', 'I compare them here and forget the comparison when you leave the page. Copies you saved stay.'],
   ['manuscript', 'Review a long text', 'I map your file here. A paused job is kept encrypted until you remove it. Your file stays as it is.'],
+  ['doctor', 'Check a spreadsheet', 'I read the workbook here and keep nothing of it. Your file stays as it is.'],
   ['programs', 'Programs I know', 'Where a program keeps its buttons, once you said that I may look around. You can forget each one.'],
   ['browserlink', 'Browser link', 'How often I read on each site today, and values you asked me to remember. You can clear both.'],
   ['paperwork', 'My details for forms', 'Encrypted with your Windows account. Once I fill in a web form, the site can see what is in it.'],
@@ -43,6 +44,7 @@ const OUT = [
 const OUT_TOOLS = [
   ['changes', 'Explain changes', 'You see the excerpts first, up to ten changes. The comparison itself stays here.'],
   ['manuscript', 'Review a long text', 'You see the cost first. Then I send the passages that matter and what stands around them.'],
+  ['doctor', 'Check a spreadsheet', 'Only if you ask for plain words: headings and the cells around each finding.'],
   ['programs', 'Names of buttons', 'From programs I know, when you ask for something there. For anything else I ask first.'],
   ['browserlink', 'Browser link', 'A summary of several tabs sends short excerpts and titles. For a job I also send the text of the page.'],
   ['paperwork', 'Labels I can’t match', 'Only when you ask for help with a form. Your answers stay here.'],

@@ -67,6 +67,9 @@ function look() {
     if (!b || b.width < 3 || b.top < 0 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth) continue;
     const at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
     if (at && !el.contains(at) && !at.contains(el)) continue; // it lies under something
+    let out = false; // scrolled out of its area, or cut in two by the edge: it is read once it is scrolled in
+    for (let e = el.parentElement; e && !out; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflow)) { const k = e.getBoundingClientRect(); out = b.left < k.left - 1 || b.right > k.right + 1 || b.top < k.top - 1 || b.bottom > k.bottom + 1; }
+    if (out) continue;
     const line = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     line.fillStyle = c.webkitTextFillColor || c.color;
     line.fillRect(0, 0, 1, 1);

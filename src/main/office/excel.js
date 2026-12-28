@@ -614,6 +614,13 @@ const JOBS = {
     return state({ doc });
   },
 
+  /** The workbook as it is on the screen, unsaved entries and all, as a file of its own. The open one stays as it is. */
+  copy({ app, doc, win }, { file }) {
+    const cell = quietly(() => (win || app).get('ActiveCell'));
+    doc.get('SaveCopyAs', file);
+    return { ...state({ doc }), file, sheet: String(doc.get('ActiveSheet.Name')), at: cell ? letters(cell.get('Column')) + cell.get('Row') : '' };
+  },
+
   pdf({ doc }, { file }) {
     doc.get('ActiveSheet').get('ExportAsFixedFormat', PDF, file);
     return { file };

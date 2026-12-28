@@ -13,6 +13,7 @@ await styled('home/desk.css');
 export const TOOLS = {
   changes: { sign: ICONS.changes, title: 'Compare two versions', text: 'Every change between two files, with one sentence on what matters.' },
   manuscript: { sign: ICONS.manuscript, title: 'Review a long text', text: 'Mistakes, repetitions and places that disagree, in anything from ten pages up.' },
+  doctor: { sign: ICONS.doctor, title: 'Check a spreadsheet', text: 'Slips in formulas, sums and entries, largest first. I repair a copy, never your file.' },
   evidence: { sign: ICONS.evidence, title: 'Table from files', text: 'Dates, names and totals out of many files in one table.' },
   paperwork: { sign: ICONS.paperwork, title: 'Fill in a form', text: 'What I know about you goes into the boxes. You look at every answer.' },
 };

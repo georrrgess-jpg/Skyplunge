@@ -78,6 +78,7 @@ exports.SAID = {
   ],
   changes: ['what did they change', 'compare two versions', 'compare these two documents', 'accept all but the third', 'write to them about it'],
   manuscript: ['open long documents', 'review a long text', 'where do we say something else about this', 'shorten this document to 1200 words'],
+  doctor: ['check this spreadsheet', 'are there any mistakes in this sheet', 'explain this sheet', 'why is this number so high', 'why is B12 so low', 'where does this number come from', 'fix the mistakes in this spreadsheet', 'what does this workbook do', 'open the spreadsheet doctor'],
   programs: ['learn this program', 'open program guides'],
   browserlink: ['open browser link', 'sum up all my open tabs', 'find the tab with the invoice',
     'copy this table to Excel, all twelve pages', 'fill this in like last time', 'do this for every row', 'work in a background tab while I use another',

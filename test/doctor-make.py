@@ -54,11 +54,11 @@ class Book:
         self.put(ws, f'{col}{r}', s, self.r.choice(['@', 'General']))
         self.fault('text', ws, [f'{col}{r}'])
 
-    def hide(self, ws, rows, users):
+    def hide(self, ws, rows, users, on=None):
         n = self.r.choice([1, 2, 3])
         a = self.r.choice(rows[2:-n - 1])
         for r in range(a, a + n): ws.row_dimensions[r].hidden = True
-        self.fault('hidden', ws, users)
+        self.fault('hidden', on or ws, users)
 
     def coin(self, ws, col, rows):
         r = self.r.choice(rows[1:-1])
@@ -301,7 +301,7 @@ def hours(b, v):
         ws[f'A{r}'].value = dt.date(d.year, d.day, d.month)
         b.fault('dates', ws, [f'A{r}'])
     b.can = [short, rounding, turned, lambda: b.typed(ws, 'H', rows, b.r.randint(90, 900)), lambda: b.odd(ws, 'F', rows, lambda r: f'=E{r}-D{r}-0.5'), lambda: b.text(ws, 'E', rows[1:-1]), lambda: b.day(ws, 'A', rows), lambda: b.coin(ws, 'G', rows),
-             lambda: b.hide(ws, rows, ['C2', 'C3', 'C4', 'C5', 'C6', 'B2'])]
+             lambda: b.hide(ws, rows, ['C2', 'C3', 'C4', 'C5', 'C6', 'B2'], s)]
 
 
 def travel(b, v):

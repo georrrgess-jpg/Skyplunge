@@ -9,7 +9,7 @@ const { EventEmitter } = require('node:events');
 const { faint, look, nameless, playwright, settle } = require('./access-checks');
 const { easeOf } = require('../src/main/ease');
 
-const tool = playwright(), PARTS = ['changes', 'manuscript', 'evidence', 'paperwork', 'documents'], ROOT = path.join(__dirname, '..');
+const tool = playwright(), PARTS = ['changes', 'manuscript', 'doctor', 'evidence', 'paperwork', 'documents'], ROOT = path.join(__dirname, '..');
 /** @param options.once answers for the model  @param options.key whether there is a key */
 async function open(t, { page = 'documents', width = 1180, height = 860, theme = 'dark', key = true, dir = fs.mkdtempSync(path.join(home, 'docs-ui-')), once, parts = {}, ctx: more = {} } = {}) {
   const browser = await tool.chromium.launch();

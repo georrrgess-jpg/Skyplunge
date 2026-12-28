@@ -1,37 +1,49 @@
 'use strict';
 // What a cell is called by the words around it: the heading above and the name at the front of its row.
 const { name, quoted } = require('./refs');
+const { show } = require('./styles');
 
 const clean = (s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 60);
 const WORD = /\p{L}/u, TOTAL = /\b(?:totals?|sub-?totals?|sum|gesamt|summe|balance|net|gross|profit|result|grand|average|avg|mean|overall|ytd)\b/i;
 
+// "Net" and "Gross" over a column name every line in it, and only at the front of a row a result.
+const OVER = /\b(?:totals?|sub-?totals?|sum|summe|gesamt|overall|grand|ytd|whole year)\b/i;
+
 class Labels {
-  constructor(model) { this.model = model; this.seen = new Map(); }
+  constructor(model) { this.model = model; this.seen = new Map(); this.lines = new Map(); }
   words(n, r, c) { const v = this.model.cell(n, r, c); return v && typeof v.v === 'string' && WORD.test(v.v) ? clean(v.v) : ''; }
-  /** The heading of a column: the nearest words above that are not part of the data. */
-  head(n, r, c) {
-    const key = `h${n}:${r}:${c}`;
+  /** All that could be a heading in a column, from top to bottom: words, and years or days over numbers. */
+  column(n, c) {
+    const key = `${n}:${c}`;
     if (this.seen.has(key)) return this.seen.get(key);
-    let got = '', year = '';
-    for (let i = r - 1; i >= Math.max(1, r - 4000); i--) {
-      const cell = this.model.cell(n, i, c);
-      if (!cell || cell.v === null) continue;
-      // Text in a column of text is an entry, not a heading: the row of headings has words beside it too, and no numbers.
-      if (typeof cell.v === 'string' && WORD.test(cell.v)) { got = clean(cell.v); break; }
-      if (cell.look.kind === 'date' && cell.f === undefined) { year ||= this.model.cell(n, i - 1, c)?.look.kind === 'date' ? '' : require('./styles').show(cell.v, cell.look); }
-      if (typeof cell.v === 'number' && cell.v >= 1950 && cell.v <= 2100 && Number.isInteger(cell.v) && !this.number(n, i - 1, c)) year ||= String(cell.v);
+    if (!this.lines.has(n)) { const by = new Map(); for (const x of this.model.sheets[n].cells.values()) { const l = by.get(x.c); l ? l.push(x) : by.set(x.c, [x]); } this.lines.set(n, by); }
+    const words = [], years = [];
+    for (const x of [...(this.lines.get(n).get(c) || [])].sort((a, b) => a.r - b.r)) {
+      if (typeof x.v === 'string') { if (WORD.test(x.v)) words.push([x.r, clean(x.v)]); continue; }
+      if (typeof x.v !== 'number' || this.number(n, x.r - 1, c)) continue;
+      if (x.look.kind === 'date' && x.f === undefined) years.push([x.r, show(x.v, x.look)]);
+      else if (x.v >= 1950 && x.v <= 2100 && Number.isInteger(x.v)) years.push([x.r, String(x.v)]);
     }
-    this.seen.set(key, (got = got || year));
+    const got = { words, years };
+    this.seen.set(key, got);
     return got;
+  }
+  /** The heading of a cell: the nearest words above it, or a year. */
+  head(n, r, c) {
+    const { words, years } = this.column(n, c), above = (l) => { let a = 0, b = l.length; while (a < b) { const m = (a + b) >> 1; l[m][0] < r ? (a = m + 1) : (b = m); } return l[a - 1]?.[1] || ''; };
+    return above(words) || above(years);
   }
   number(n, r, c) { return typeof this.model.cell(n, r, c)?.v === 'number'; }
   /** The name of a row: the first words in it, before the cell. */
   row(n, r, c) {
+    // A name right beside its value, away from the table, belongs to this value alone.
+    const beside = c > 2 && !this.model.cell(n, r, c - 2) && this.words(n, r, c - 1);
+    if (beside) return beside;
     for (let i = 1; i < c; i++) { const w = this.words(n, r, i); if (w) return w; }
     const first = this.model.cell(n, r, 1);
-    return c > 1 && first?.look.kind === 'date' && typeof first.v === 'number' ? require('./styles').show(first.v, first.look) : '';
+    return c > 1 && first?.look.kind === 'date' && typeof first.v === 'number' ? show(first.v, first.look) : '';
   }
-  total(cell) { return TOTAL.test(this.row(cell.n, cell.r, cell.c)) || TOTAL.test(this.head(cell.n, cell.r, cell.c)); }
+  total(cell) { return TOTAL.test(this.row(cell.n, cell.r, cell.c)) || OVER.test(this.head(cell.n, cell.r, cell.c)); }
   /** "Total, March" */
   of(cell) {
     const a = this.row(cell.n, cell.r, cell.c), b = this.head(cell.n, cell.r, cell.c);

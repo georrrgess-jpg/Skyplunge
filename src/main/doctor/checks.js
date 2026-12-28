@@ -32,7 +32,7 @@ class Checks {
     this.calc = new Calc(model, { open: new Set() }); // the results of the file as they are
     this.keys = new Map();
   }
-  key(cell) { let k = this.keys.get(cell); if (k === undefined) this.keys.set(cell, (k = cell.tree ? relative(cell.tree, cell.r, cell.c) : `?${cell.r}:${cell.c}`)); return k; }
+  key(cell) { if (!cell) return ''; let k = this.keys.get(cell); if (k === undefined) this.keys.set(cell, (k = cell.tree ? relative(cell.tree, cell.r, cell.c) : `?${cell.r}:${cell.c}`)); return k; }
   add(kind, cells, more) {
     const f = { kind, n: cells[0].n, cells, title: KINDS[kind], options: [], ...more };
     this.found.push(f);
@@ -67,9 +67,12 @@ class Checks {
         }
       }
     }
+    // The same other formula again and again in one line is a pattern of its own, such as a quarter between months.
+    const often = new Map(), id = (cell, h) => `${cell.n}:${h.way.down ? cell.c : cell.r}:${h.way.down}:${this.key(cell)}`;
+    for (const [cell, h] of hits) if (cell.f !== undefined) often.set(id(cell, h), (often.get(id(cell, h)) || 0) + 1);
     const groups = new Map();
     for (const [cell, h] of hits) {
-      if (this.taken.has(cell)) continue;
+      if (this.taken.has(cell) || often.get(id(cell, h)) > 2) continue;
       const k = `${cell.n}:${cell.f === undefined}:${h.way.down ? cell.c : cell.r}:${h.way.down}:${h.block}`, l = groups.get(k);
       l ? l.push([cell, h]) : groups.set(k, [[cell, h]]);
     }
@@ -98,8 +101,9 @@ class Checks {
     for (let i = 0; i < piece.length; i++) {
       const cell = piece[i];
       if (same(cell) || (cell.f !== undefined && !cell.tree)) continue;
-      const inside = i > first && i < last, edge = i === first - 1 || i === last + 1, feeds = i < first ? back : i > last ? on : false;
-      if (!inside && !edge) continue;
+      // With another formula behind it, a cell at the end of a run is in the middle after all.
+      const inside = (i > first && i < last) || (i < first && piece.slice(0, i).some((c) => c.f !== undefined)) || (i > last && piece.slice(i + 1).some((c) => c.f !== undefined && !isSum(c))), edge = i === first - 1 || i === last + 1, feeds = i < first ? back : i > last ? on : false;
+      if (!edge && !(i > first && i < last)) continue;
       // The first value of a series is typed on purpose, and what stands at the end is mostly a total.
       if (cell.f === undefined) {
         if (!inside && (feeds || i < first || much < 4 || !this.alike(cell, piece[last], way))) continue;
@@ -224,6 +228,9 @@ class Checks {
       last = i;
       for (let j = a; j <= b; j++) { const c = get(i, j); if (c) cells.push(c); }
     }
+    // A line that is worked out from those in the range, such as what is left of sales less costs, is a result and no part.
+    const inside = (c) => c.f !== undefined && this.key(c) !== this.key(down ? get(to, c.c) : get(to, c.r)) && this.model.reads(c).some((q) => q.n === p.n && q.r1 <= p.r2 && q.r2 >= p.r1 && q.c1 <= p.c2 && q.c2 >= p.c1);
+    if (cells.some(inside)) return null;
     if (last !== null && this.read(cell, cells)) return null;
     if (last !== null && last - to <= Math.max(3, (to - from + 1) * 0.6)) return { to: last, cells: cells.slice(0, 500) };
     if (last !== null) return null;
@@ -317,7 +324,7 @@ class Checks {
   unitOf(n, cells) {
     const what = cells.filter((c) => !isSum(c)).map((c) => {
       if (isNum(c)) return { c, unit: c.look.money || (c.look.kind === 'percent' ? '%' : c.look.unit || ''), v: c.v };
-      const m = typeof c.v === 'string' && /^\s*([^\d\s.,+-]{1,4})?\s?([+-]?\d[\d.,' ]*)\s?([^\d\s.,]{1,5})?\s*$/.exec(c.v);
+      const m = typeof c.v === 'string' && c.v.length < 25 && /^\s*([^\d\s.,+-]{1,4})?\s?([+-]?\d[\d.,' ]*)\s?([^\d\s.,]{1,5})?\s*$/.exec(c.v);
       const word = m && (m[1] || m[3] || '').trim(), sign = word && (moneyIn(word) || unitWord(word));
       return sign && asNumber(m[2]) ? { c, unit: sign, v: asNumber(m[2]).v, text: true } : null;
     }).filter(Boolean);
@@ -338,6 +345,8 @@ class Checks {
       odd = what.filter((x) => x.text && x.unit !== (said || (main !== x.unit ? main : '')));
       if (!said && odd.length) odd = what.filter((x) => x.text);
     }
+    // The first and the last line of a table often carry the sign for all of them.
+    else if (count.size === 1 && moneyIn(main) && what.length >= 5 && much <= what.length * 0.2) { base = ''; odd = what.filter((x, i) => x.unit && i && i < what.length - 1 && x.c.f === undefined); }
     odd = odd.filter((x) => x.unit !== '%' || x.text || main !== '%');
     if (!odd.length || odd.length > what.length * 0.5) return;
     if (odd.every((x) => !x.text) && ![...odd, ...what.filter((x) => x.unit === main)].some((x) => this.summed(x.c)) && odd.length > 3) return;
@@ -362,9 +371,11 @@ class Checks {
       const list = [...kinds].sort((a, b) => b[1].length - a[1].length), currency = !!moneyIn(list[0][0]);
       const r1 = rows[0].r, r2 = rows.at(-1).r;
       const sums = this.model.formulaCells.filter((f) => f.n === n && isSum(f) && ['SUM', 'AVERAGE', 'SUBTOTAL'].includes(f.tree.name) && this.model.reads(f).some((p) => p.n === n && p.r1 <= r1 && p.r2 >= r2 && p.c1 === p.c2 && Math.abs(p.c1 - c) <= 3 && (currency ? !/qty|quantity|pieces/i.test(this.labels.head(n, r1, p.c1)) : /qty|quantity|amount|weight|length|volume|size|stock|used|menge/i.test(this.labels.head(n, r1, p.c1)))));
-      if (!sums.length) continue;
+      // A column that is shown in one currency all the way down, or that is calculated, has been converted already.
+      const plain = sums.filter((f) => { const p = this.model.reads(f).find((q) => q.r2 > q.r1), all = [...this.model.filled(p)].filter(isNum); return all.some((x) => x.f === undefined) && !(currency && all.length && all[0].look.money && all.every((x) => x.look.money === all[0].look.money)); });
+      if (!plain.length) continue;
       const odd = list.slice(1).flatMap(([, l]) => l);
-      this.add('units', sums, { near: odd, label: this.labels.of(sums[0]), title: currency ? 'Different currencies added up' : 'Different units added up', what: `${places(sums)} ${sums.length > 1 ? 'add' : 'adds'} up ${list.map(([u]) => u).slice(0, 4).join(' and ')} as if they were the same. ${places(odd)} ${odd.length > 1 ? 'differ' : 'differs'} from the rest.`, shows: { has: `=${sums[0].f}` }, why: currency ? 'I don’t know the rate you want, so you have to decide this one.' : 'It needs one unit for all rows first.' });
+      this.add('units', plain, { near: odd, label: this.labels.of(plain[0]), title: currency ? 'Different currencies added up' : 'Different units added up', what: `${places(plain)} ${plain.length > 1 ? 'add' : 'adds'} up ${list.map(([u]) => u).slice(0, 4).join(' and ')} as if they were the same. ${places(odd)} ${odd.length > 1 ? 'differ' : 'differs'} from the rest.`, shows: { has: `=${plain[0].f}` }, why: currency ? 'I don’t know the rate you want, so you have to decide this one.' : 'It needs one unit for all rows first.' });
     }
   }
   days() {
@@ -431,7 +442,7 @@ class Checks {
       const sums = d.dir === 'r' && d.ps.length && d.ps.every(({ p }) => p.up.name === 'SUM' && p.up.args.length === 1);
       const options = [{ id: 'show', label: `Show the ${word}${d.lines.length > 1 ? 's' : ''}`, edits: [], show: { n: d.n, dir: d.dir, lines: d.lines } }];
       if (sums) options.push({ id: 'leave', label: 'Leave them out of the sum', edits: d.ps.map(({ cell, p }) => ({ cell, tree: swap(cell.tree, p.up, { k: 'fn', name: 'SUBTOTAL', args: [{ k: 'num', v: 109, as: '109' }, ...p.up.args] }) })) });
-      this.add('hidden', d.users, { near: d.cells.slice(0, 400), hiddenOn: d.n, label: this.labels.of(d.users[0]), title: `Hidden ${word}s that take part`, what: `${places(d.users)} ${d.users.length > 1 ? 'count' : 'counts'} ${word}${d.lines.length > 1 ? 's' : ''} ${which} in${s === model.sheets[d.users[0].n] ? '' : ` on “${s.name}”`}, which ${d.lines.length > 1 ? 'are' : 'is'} hidden.`, shows: { has: `=${d.users[0].f}` }, options, parts: d.cells });
+      this.add('hidden', d.users, { near: d.cells.slice(0, 400), hiddenOn: d.n, label: this.labels.of(d.users[0]), title: d.lines.length > 1 ? `Hidden ${word}s that take part` : `A hidden ${word} that takes part`, what: `${places(d.users)} ${d.users.length > 1 ? 'count' : 'counts'} ${word}${d.lines.length > 1 ? 's' : ''} ${which} in${s === model.sheets[d.users[0].n] ? '' : ` on “${s.name}”`}, which ${d.lines.length > 1 ? 'are' : 'is'} hidden.`, shows: { has: `=${d.users[0].f}` }, options, parts: d.cells });
     }
     for (const [n, users] of sheetsIn) {
       const list = [...users], s = model.sheets[n], near = [...s.cells.values()].filter(isNum).slice(0, 200);
@@ -476,7 +487,8 @@ class Checks {
     for (const [n, sheet] of this.model.sheets.entries()) for (const cell of sheet.cells.values()) {
       if (!isErr(cell.v) || this.taken.has(cell)) continue;
       const reads = cell.tree ? this.model.reads(cell) : [];
-      // An error that comes from another cell is told there.
+      // An error that comes from another cell is told there, and so is one that a finding explains.
+      if (reads.some((p) => p.n !== undefined && p.r1 === p.r2 && p.c1 === p.c2 && ['text', 'units', 'dates'].includes(this.taken.get(this.model.cell(p.n, p.r1, p.c1))?.kind))) continue;
       if (reads.some((p) => p.n !== undefined && [...this.model.filled(p)].some((c) => c !== cell && isErr(c.v)))) continue;
       const k = `${n}:${cell.v.e}:${cell.c}:${cell.tree ? shape(cell.tree) : ''}`, l = by.get(k);
       l ? l.push(cell) : by.set(k, [cell]);
@@ -493,7 +505,7 @@ class Checks {
     for (const cell of this.model.formulaCells) {
       const t = cell.tree;
       if (t?.k !== 'fn' || !['ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'TRUNC'].includes(t.name) || !t.args[0] || !isNum(cell)) continue;
-      const k = `${cell.n}:${cell.c}:${t.name}:${t.args[1] ? write(t.args[1]) : ''}`, l = groups.get(k);
+      const k = `${cell.n}:${this.key(cell)}`, l = groups.get(k);
       l ? l.push(cell) : groups.set(k, [cell]);
     }
     for (const cells of [...groups.values()].sort((a, b) => b.length - a.length).slice(0, 40)) {
@@ -612,6 +624,7 @@ function asNumber(s) {
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 /** "13/04/2026", "Apr 13, 2026" as the number of a day; .other when day and month could be swapped. */
 function asDay(s, late) {
+  if (s.length > 30) return null;
   const t = s.trim(), of = (y, m, d) => { y = +y < 100 ? 2000 + +y : +y; const x = new Date(Date.UTC(y, m - 1, d)); return x.getUTCMonth() === m - 1 && x.getUTCDate() === +d && y > 1900 && y < 2200 ? x.getTime() / 864e5 + 25569 - (late ? 1462 : 0) : null; };
   let m;
   if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t))) { const v = of(m[1], +m[2], +m[3]); return v && { v, form: 'year' }; }

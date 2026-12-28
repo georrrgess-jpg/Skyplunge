@@ -67,6 +67,7 @@ const tips = {
   settings: 'Type what you’re looking for in the search, or say it: “Make your text bigger”.',
   changes: 'Choose the newer file first. I look for the earlier one in your folders or a mail. Say “Accept all but the third” to go through a marked copy.',
   manuscript: 'Open a document and you get a map of it. I tell you what a job costs before I begin.',
+  doctor: 'Drop a workbook in, or take the one that is open in Excel. Click a number to see where it comes from.',
   programs: 'Say “Learn this program” while it’s in front. You can read what I know and take it away here.',
   browserlink: 'Say “Connect to Chrome”. I ask once, then set it up or show you where to press.',
   calendar: 'Switch to Day to see open times. Try “Am I free tomorrow at 10:15 AM?”.',
