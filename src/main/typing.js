@@ -5,9 +5,8 @@
 const { short } = require('./outline');
 const { Aborted, sleep } = require('./input');
 const { stirred } = require('./again');
+const { ready, moved, zoneOf, front, read, back, gone: covered, covers, EDIT, LONG } = require('./meant-field');
 
-const EDIT = 50004;
-const LONG = 300; // a box with more in it is a document
 const PIECE = 36; // so many letters go before a look whether the cursor is still there
 const SEARCHES = /\b(?:search|find|look ?up|filter|address and search bar|address bar|go to|url|query|suche\w*|suchen|rechercher?|buscar|cerca|zoeken|pesquisar)\b/i;
 const GOES_ON = /\b(?:add|append|also|as well|refine|narrow|at the end|behind|after|continue)\b/i; // then what is there stays
@@ -20,7 +19,6 @@ const A_PAGE = 600; // dots of the small copy: that is more than a list
 const SWALLOW_MS = 420; // after so long without any answer an Enter has only closed the suggestions
 
 const bare = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-const covers = (box, p) => Math.abs(p.x - box.x) <= (box.w + 8) / 2 && Math.abs(p.y - box.y) <= (box.h + 8) / 2;
 const isBox = (r) => !!r && r.type === EDIT && !r.password && typeof r.value === 'string' && r.w > 0;
 /** How much two texts have in common from the start. */
 function common(a, b) {
@@ -32,23 +30,109 @@ function common(a, b) {
 /** Whether a box holds what was typed. It may write numbers, spaces and capitals its own way. */
 const holdsIt = (value, line) => value.includes(line) || (bare(line) ? bare(value).includes(bare(line)) : true);
 
-const now = async (bob, signal) => {
-  const r = await bob.uia.focused?.({ value: true, most: LONG });
-  if (signal.aborted) throw new Aborted();
-  return r;
+const now = read;
+
+/** Whether the window is still the same, asked before every few letters. */
+const staying = ({ input }) => {
+  const home = String(input.foreground?.());
+  return () => String(input.foreground?.()) === home;
 };
 
-/** Sends the letters, and stops when the cursor turns out to be somewhere else. */
-async function send(bob, box, line, signal) {
-  const { input } = bob, front = input.foreground?.();
-  let look = null, gone = false;
-  for (let i = 0; i < line.length && !gone; i += PIECE) {
-    if (String(input.foreground?.()) !== String(front)) return;
-    await input.type(line.slice(i, i + PIECE), signal);
-    if (line.length <= PIECE) return;
-    await look; // one behind, so that it costs next to no time
-    look = Promise.resolve(bob.uia.focused?.()).then((r) => (gone = !!r && !(r.type === EDIT && covers(box, r)))).catch(() => {});
+/** Looks at what has the cursor all the while he types, beside it, so that it costs next to no time. */
+function watch(bob, signal, wrong, options) {
+  const same = staying(bob), seen = { gone: null, over: false };
+  (async () => {
+    while (!seen.over && !seen.gone && !signal.aborted) {
+      const r = await bob.uia.focused?.(options);
+      if (!r && !bob.uia.focused) return;
+      if (r && wrong(r)) seen.gone = r;
+      else await sleep(6);
+    }
+  })().catch(() => {});
+  seen.still = () => !seen.gone && same();
+  return seen;
+}
+
+/** @returns how many of the letters went out before `still` said no */
+async function letters({ input }, text, signal, still) {
+  let sent = text.length;
+  await input.type(text, signal, (n) => still() || ((sent = n), false));
+  return sent;
+}
+
+/** Sends the letters, and stops when the cursor turns out to be somewhere else. @returns how many went out, and the box, which may be another one by then */
+async function send(bob, box, before, line, signal) {
+  let sent = 0;
+  for (let turn = 0; sent < line.length; turn++) {
+    const at = box, eyes = watch(bob, signal, (r) => !(r.type === EDIT && covers(at, r)));
+    try {
+      while (sent < line.length && eyes.still()) {
+        const piece = line.slice(sent, sent + PIECE), n = await letters(bob, piece, signal, eyes.still);
+        sent += n;
+        if (n < piece.length) break;
+      }
+    } finally {
+      eyes.over = true;
+    }
+    if (sent >= line.length || turn > 1 || !eyes.gone) break;
+    const next = await tookAlong(bob, box, before + line.slice(0, sent), signal);
+    if (!next) break;
+    box = next;
   }
+  return { sent, box };
+}
+
+/** Whether what has the cursor is a field of the same kind. The text may well stand in the browser's bar, and yet be wrong there. */
+async function alike(bob, box, signal) {
+  return !box.zone || zoneOf(await now(bob, signal, { where: true }), front(bob)) === box.zone;
+}
+
+/** Some pages open a bigger box with the first letters, and all that was typed is in it. That is where the rest goes. */
+async function tookAlong(bob, box, text, signal) {
+  for (const end = Date.now() + 160; ; await sleep(20)) {
+    const it = await now(bob, signal);
+    if (isBox(it) && it.value && bare(it.value) === bare(text)) return (await alike(bob, box, signal)) ? { ...it, zone: box.zone } : null;
+    if (!it || !isBox(it) || Date.now() >= end || (it.value && !text.startsWith(it.value))) return null;
+  }
+}
+
+/** Where a program does not tell what is written in it there is no reading back. The window and the kind of field are looked at all the same. */
+async function unread(bob, was, text, signal) {
+  const { input } = bob, w = front(bob), zone = zoneOf(was, w), astray = (r) => ['address', 'find', 'bar'].includes(zoneOf(r, w));
+  const minds = !!zone && !astray(was), enter = minds && /[^\n]\n$/.test(text), line = enter ? text.slice(0, -1) : text;
+  const eyes = minds && line.length > 12 ? watch(bob, signal, astray, { where: true }) : { still: staying(bob) };
+  let sent;
+  try {
+    sent = await letters(bob, line, signal, eyes.still);
+  } finally {
+    eyes.over = true;
+  }
+  if (enter && sent >= line.length && !eyes.gone) {
+    // Enter in the wrong field would send it off.
+    const it = await now(bob, signal, { where: true });
+    if (it && astray(it)) eyes.gone = it;
+  }
+  if (sent >= line.length && !(enter && eyes.gone)) return void (enter && (await input.type('\n', signal)));
+  if (eyes.gone) await takeOut(bob, eyes.gone, line.slice(0, sent), w, signal);
+  throw cutShort(eyes.gone ? 'the cursor went elsewhere' : 'another window came to the front', line.slice(sent));
+}
+const cutShort = (why, rest) => Object.assign(new Error(`${why} while typing, so ${rest ? `“${short(rest, 60)}” was not typed` : 'Enter was not pressed'}; look before going on`), { missing: true, waited: true });
+
+/**
+ * Takes his own letters out of the field that they strayed into, and nothing else: only when it holds exactly the end
+ * of what he had typed. In the browser's bar Escape brings the address of the page back.
+ */
+async function takeOut(bob, other, typed, w, signal) {
+  const it = await now(bob, signal);
+  if (!isBox(it) || it.type !== other.type || !covers(it, other) || !it.value) return false;
+  const bar = zoneOf({ ...other, ...it }, w) === 'address', value = it.value;
+  let n = 0;
+  for (let i = Math.min(typed.length, value.length); i > 0 && !n; i--) if (bar ? value.startsWith(typed.slice(-i)) : value === typed.slice(-i)) n = i;
+  if (!n || (n < 2 && value.length > n)) return false;
+  // What the bar has added to complete the address is selected, and goes with it.
+  if (bar) await bob.input.combo(['esc'], signal);
+  else await bob.input.taps('backspace', n, signal);
+  return true;
 }
 
 /**
@@ -66,7 +150,7 @@ async function settled(bob, box, before, line, signal) {
     if (!it || Date.now() - begun > MOST_MS) return { it, right: true }; // nobody knows
     const here = it.type === EDIT && covers(box, it), sees = `${it.type} ${it.x} ${it.y} ${it.value}`;
     // Some pages take what is typed over into another box, all of it.
-    if (it.type === EDIT && (typeof it.value !== 'string' ? here : holdsIt(it.value, line))) return { it, right: true };
+    if (it.type === EDIT && (typeof it.value !== 'string' ? here : holdsIt(it.value, line))) return here || (await alike(bob, box, signal)) ? { it, right: true } : { it, lost: true };
     still = sees === last ? still + wait : 0;
     last = sees;
     if (!here && still > AWAY_MS) return { it, lost: true };
@@ -78,30 +162,14 @@ async function settled(bob, box, before, line, signal) {
 /** What is in a box that has not the cursor, or null when nobody can say. */
 async function within(bob, box) {
   const list = await bob.uia.outline?.(bob.input.foreground(), { patience: 700 });
-  return list?.items.find((r) => r.type === EDIT && covers(r, box) && covers(box, r))?.value ?? null;
-}
-
-/** Puts the cursor back at the end of the box. @returns what then has it, or null when it does not go there */
-async function back(bob, box, signal) {
-  const { uia, input } = bob;
-  if ((await uia.lookAt?.(box.x, box.y, { ...box, value: undefined }))?.mine === false) return null;
-  await input.click(box.x, box.y, { signal });
-  let it = null;
-  for (const end = Date.now() + 350; Date.now() < end; await sleep(15)) {
-    it = await now(bob, signal);
-    if (it && it.type === EDIT && covers(box, it)) break;
-    it = null;
-  }
-  if (!it || it.password) return null;
-  await input.combo(['end'], signal);
-  return it;
+  return list?.items.find((r) => r.type === (box.combo ? 50003 : EDIT) && covers(r, box) && covers(box, r))?.value ?? null;
 }
 
 /**
  * The cursor went elsewhere: what is missing goes where it belongs, and what landed in another box comes out of there.
  * @returns whether anything had to be done
  */
-async function goBack(bob, box, before, line, it, { signal, notes, enter }) {
+async function goBack(bob, box, before, line, sent, it, { signal, notes, enter }) {
   const { input } = bob, want = before + line, name = short(box.name || 'the box', 40);
   const left = () => new Error(`the cursor left “${name}” while typing, so the text may have gone elsewhere; look before going on`);
   if (it?.password) throw left();
@@ -110,19 +178,21 @@ async function goBack(bob, box, before, line, it, { signal, notes, enter }) {
   // And one that is full may do so too, with all of it inside.
   const inside = await within(bob, box);
   if (typeof inside === 'string' && holdsIt(inside, line)) return false;
-  if ((await bob.uia.lookAt?.(box.x, box.y, { ...box, value: undefined }))?.mine === false) {
+  if (await covered(bob, box)) {
     // A code that is complete sends itself. Enter would go to whatever has come instead.
     if (enter) throw left();
     notes.push(`“${name}” went away while typing; look whether it took the text.`);
     return false;
   }
-  const other = isBox(it) && it.value.length <= LONG ? it : null;
+  const other = isBox(it) && it.value.length <= LONG ? it : null, w = front(bob), bar = other && other.type === EDIT && !covers(box, other) && zoneOf(await bob.uia.focused?.({ where: true }), w) === 'address';
+  // The browser's bar is put back with one key, as long as only his letters are in it.
+  if (bar) await takeOut(bob, it, before + line.slice(0, sent), w, signal);
   let home = await back(bob, box, signal);
   if (!home || typeof home.value !== 'string' || !want.startsWith(home.value) || home.value.length < before.length) throw left();
-  const rest = want.slice(home.value.length);
-  if (other && rest && other.value.endsWith(rest) && (rest.length > 1 || other.value === rest)) {
+  const rest = want.slice(home.value.length), strayed = rest.slice(0, rest.length - (line.length - sent));
+  if (other && !bar && strayed && other.value.endsWith(strayed) && (strayed.length > 1 || other.value === strayed)) {
     if (!(await back(bob, other, signal))) throw left();
-    await input.taps('backspace', rest.length, signal);
+    await input.taps('backspace', strayed.length, signal);
     home = await back(bob, box, signal);
     if (!home) throw left();
   }
@@ -131,28 +201,19 @@ async function goBack(bob, box, before, line, it, { signal, notes, enter }) {
   return true;
 }
 
-const DOCUMENT = 50030;
-/** The box that was clicked a moment ago has not got the cursor, as pages miss clicks while they load: it is clicked once more. Letters that go to the page itself are shortcuts there. */
-async function takenIn(bob, signal) {
-  const { pressed: p, clicked, input } = bob, box = p?.hit;
-  if (box?.type !== EDIT || p.how !== 'click' || !clicked || Date.now() - clicked.at > 5000 || (input.injectedAt || 0) > clicked.at + 50) return;
-  const it = await now(bob, signal);
-  if (!it || it.type !== DOCUMENT || (await back(bob, box, signal))) return;
-  throw new Error(`“${short(box.name || 'the box', 40)}” has not taken the cursor, so nothing was typed; look before going on`);
-}
-
 /** Where he has just written something: the button for it is near, see which.js. */
 const place = ({ input }, { x, y, w, h }) => ({ x, y, w, h, hwnd: input.foreground?.(), at: Date.now() });
 
 /**
  * Types into what has the cursor, and sees to it that it is there.
- * @param text may end in a line break, for Enter
+ * @param text may end in a line break, for Enter  @param expect the field that it is for, see meant-field.js
  */
-async function typeInto(bob, text, { signal, notes = [], shot, once = false }) {
+async function typeInto(bob, text, { signal, notes = [], shot, once = false, expect = null }) {
   const { input } = bob, enter = /\n$/.test(text), line = enter ? text.slice(0, -1) : text;
-  if (line) await takenIn(bob, signal);
-  const box = line && line.length <= LONG && !/[\n\t]/.test(line) ? await now(bob, signal) : null;
-  if (!isBox(box) || box.value.length > LONG) return void (await input.type(text, signal));
+  const it = line ? await ready(bob, text, { signal, notes, expect }) : null;
+  if (enter) moved(bob); // Enter goes on to something new
+  let box = it && line.length <= LONG && !/[\n\t]/.test(line) ? { ...it, zone: zoneOf(it, front(bob)) } : null;
+  if (!isBox(box) || box.value.length > LONG) return line ? unread(bob, it, text, signal) : void (await input.type(text, signal));
 
   const searches = SEARCHES.test(box.name || ''), clicked = bob.clicked && Date.now() - bob.clicked.at < 5000 && covers(box, bob.clicked);
   const untouched = !bob.typed || bob.typed === bob.clicked?.typed; // what he typed before that click went into another box
@@ -163,13 +224,15 @@ async function typeInto(bob, text, { signal, notes = [], shot, once = false }) {
     notes.push(`“${short(before, 40)}” was still in the search box and has been replaced.`);
     before = '';
   }
-  const begun = Date.now();
-  await send(bob, box, line, signal);
+  const begun = Date.now(), same = staying(bob);
+  const went = await send(bob, box, before, line, signal), { sent } = went;
+  box = went.box;
+  if (!same() && (enter || sent < line.length)) throw cutShort('another window came to the front', line.slice(sent));
   const mute = bob.mute?.name === box.name && Date.now() < bob.mute.until; // it has shown before that it does not tell
   let state = mute ? { it: box, silent: true } : await settled(bob, box, before, line, signal), was = null;
   for (let i = 0; i < 2 && !state.right && !state.silent; i++) {
     if ((input.lastUserAt || 0) > begun) break; // the user has a hand in it
-    if (state.lost && !(await goBack(bob, box, before, line, state.it, { signal, notes, enter }))) state = { it: null, right: true };
+    if (state.lost && !(await goBack(bob, box, before, line, sent, state.it, { signal, notes, enter }))) state = { it: null, right: true };
     if (state.right) break;
     if (!state.lost && (state.it.value === was || !(await mend(bob, state.it, before, line, signal)))) break;
     was = state.it?.value;

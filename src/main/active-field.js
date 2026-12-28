@@ -284,7 +284,7 @@ async function activeField(bob, cmd, batch, point = null) {
     now = await uia.focused({ identity: true });
   }
   if (batch.signal?.aborted) throw new Aborted();
-  if (now?.type !== EDIT || now.password || now.off || now.away || !(now.w > 0 && now.h > 0) || ((run || shell) && now.password !== false)) return null;
+  if (now?.type !== EDIT || now.combo || now.password || now.off || now.away || !(now.w > 0 && now.h > 0) || ((run || shell) && now.password !== false)) return null;
   const title = plain(now.name || '');
   if (run) {
     if (!OPEN.test(title)) {

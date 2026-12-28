@@ -7,7 +7,7 @@ const { plain, short } = require('./outline');
 const { labelRisk } = require('./risk');
 const { commits } = require('./aftermath');
 const { Aborted } = require('./input');
-const { dated } = require('./aim');
+const { dated, stillThere } = require('./aim');
 
 const BUTTON = 50000, LINK = 50005, MENU = 50011, TAB = 50019, SPLIT = 50031;
 const LISTED = new Set([50007, 50024, 50029]), PRESSED = new Set([BUTTON, LINK, MENU, TAB, SPLIT]);
@@ -70,15 +70,21 @@ async function again(bob, batch, { since = 0, opens = true, here = false } = {})
   if (await bob.yieldToUser(signal).catch(() => true)) return false;
   const name = short(hit.name, 40), look = dated(bob.screen.look());
   Object.assign(p, { tries: p.tries + 1, at: Date.now(), look });
+  // The page may answer the first click at this very moment, and then something else lies there.
+  const sure = () => stillThere(bob, hit, spot, hit.by);
+  const click = (more) => input.click(spot.x, spot.y, { ...more, signal, sure }).then(() => true, (e) => {
+    if (e.moved) return false;
+    throw e;
+  });
   let how = 'clicked it again';
   if (LISTED.has(hit.type)) {
     how = 'opened it with two clicks';
-    await input.click(spot.x, spot.y, { count: 2, signal });
+    if (!(await click({ count: 2 }))) return false;
   } else if (p.way === 'mouse' && p.tries > 1) {
     how = 'pressed it without the mouse';
     if (!(await uia.act?.(p.hwnd, hit, 'press'))) return false;
     input.mark?.();
-  } else await input.click(spot.x, spot.y, { signal });
+  } else if (!(await click())) return false;
   if (signal.aborted) throw new Aborted();
   uia.seen = null;
   batch.touched = true;

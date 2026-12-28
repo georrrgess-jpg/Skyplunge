@@ -442,15 +442,17 @@ class Input extends EventEmitter {
     return true;
   }
 
-  async type(text, signal) {
-    return this.share ? this.share.during(() => this.typeNow(text, signal), signal) : this.typeNow(text, signal);
+  /** @param still asked before every few letters, with how many are out; once it says no, the rest stays unwritten */
+  async type(text, signal, still) {
+    return this.share ? this.share.during(() => this.typeNow(text, signal, still), signal) : this.typeNow(text, signal, still);
   }
-  async typeNow(text, signal) {
+  async typeNow(text, signal, still) {
     const chars = Array.from(text);
     this.reach();
     for (let i = 0; i < chars.length; i += 12) {
       if (signal?.aborted) throw new Aborted();
       if (this.share) await this.share.sure(signal);
+      if (still && !still(chars.slice(0, i).join('').length)) return;
       this.permit();
       backend.typeChunk(chars.slice(i, i + 12).join(''));
       this.mark();

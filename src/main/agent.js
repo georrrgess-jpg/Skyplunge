@@ -17,7 +17,7 @@ const { isPlace, openPlace } = require('./places');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS, PACKS } = require('./ops');
-const { locate, isNumber, noted, stillThere, bring, uncover } = require('./aim');
+const { locate, isNumber, noted, stillThere, sameSpot, sameThing, bring, uncover } = require('./aim');
 const replay = require('./replay');
 const { needless } = require('./needless');
 const fields = require('./active-field');
@@ -41,6 +41,8 @@ const { Goal } = require('./goal');
 const { again } = require('./again');
 const { saying } = require('./which');
 const { typeInto } = require('./typing');
+const meantField = require('./meant-field');
+const sureTabs = require('./desk/sure-tabs');
 const { turn } = require('./wheel');
 const arriving = require('./downloads');
 const { Outside, tame, legible } = require('./outside');
@@ -2005,6 +2007,7 @@ class Agent extends EventEmitter {
         if (submitting) fields.searchWindow(input, batch.activeField, search);
       }
       this.before = input.foregroundTitle(); // to tell the next screen from this one
+      if (moves(cmd) && !['type', 'key'].includes(cmd.op)) meantField.moved(this);
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
@@ -2035,8 +2038,19 @@ class Agent extends EventEmitter {
       case 'right':
       case 'middle': {
         const p = at(cmd.x, cmd.y), button = { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal };
-        for (let again = false; ; again = true) {
-          const { thing, to = p, window, asked, record, submit, verifyRun } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, again) : {};
+        // Whoever says it once more after a look means it, whatever the page tells about that place.
+        const insists = this.slippery && this.slippery.x === cmd.x && this.slippery.y === cmd.y && Date.now() - this.slippery.at < 60e3;
+        let was = null; // what lay there at first, and where
+        for (let turn = 0; ; turn++) {
+          // Without a word about what is meant there is no other place to look for it, and what has come instead is not it.
+          const now = was && (await this.uia.at?.(was.x, was.y));
+          if (was && !sameThing(was.it, now)) {
+            this.slippery = { x: cmd.x, y: cmd.y, at: Date.now() };
+            throw Object.assign(new Error(`what was at ${cmd.x},${cmd.y} has given way to “${short(now.name || now.button || 'something else', 60)}”, so nothing was clicked; look again`), { missing: true, waited: true });
+          }
+          const { thing, to = p, window, asked, record, submit, verifyRun } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, turn > 0) : {};
+          const top = input.windowAt?.(to.x, to.y) || 0;
+          if (!cmd.label && !was) was = { it: await thing, x: to.x, y: to.y };
           if (window) {
             this.granted = false;
             batch.notes.push((await shutWindow(this, window, signal)).note);
@@ -2061,13 +2075,15 @@ class Agent extends EventEmitter {
                 throw Object.assign(new Error('I could no longer verify the OK button in Run.'), { pushedBack: true });
               }
               await verifyRun();
-            } : hit && !again ? () => stillThere(this, hit, to) : undefined;
+            } : hit && !insists ? () => stillThere(this, top ? { ...hit, origin: Number(top) } : hit, to) : async () => sameSpot(this, to, insists ? null : await thing, top);
             await input.click(to.x, to.y, { ...button, sure });
             record?.();
             if (hit && !submit && cmd.op === 'click' && !cmd.mods?.length) watch(this, hit, to, asked);
           } catch (e) {
             if (!e.moved || submit) throw e;
             this.uia.seen = null; // it went elsewhere while the pointer was on its way
+            if (turn > 1) this.slippery = { x: cmd.x, y: cmd.y, at: Date.now() };
+            if (turn > 1) throw Object.assign(new Error(`${hit?.name || cmd.label ? `“${short(hit?.name || cmd.label, 60)}”` : `what is at ${cmd.x},${cmd.y}`} keeps moving, so it was not clicked; wait until the page has loaded`), { missing: true, waited: true });
             continue;
           }
           if (Math.hypot(to.x - p.x, to.y - p.y) > 12 && to.moved) batch.notes.push(`${cmd.x},${cmd.y} was beside “${short(to.name || cmd.label, 40)}”${to.mark ? ` ${to.mark}` : ''}, so that was clicked.`);
@@ -2174,7 +2190,9 @@ class Agent extends EventEmitter {
             this.granted = false;
             batch.opening = { which: opening, previous: String(input.foreground() || ''), until: Date.now() + 400 };
           }
-          await input.combo(combo, signal);
+          if (pasting && !field) await meantField.ready(this, '', { signal, notes: batch.notes });
+          if (!(await sureTabs.tabKey(this, combo, { signal, notes: batch.notes }))) await input.combo(combo, signal);
+          meantField.keyed(this, combo);
           record?.();
           if (pasting) this.clip?.pasted();
           if (/^(?:ctrl|cmd)\+(?:shift\+)?[cx]$/.test(combo.join('+'))) this.clip?.keep(); // copied on purpose
@@ -2201,7 +2219,7 @@ class Agent extends EventEmitter {
         break;
       }
       case 'tab':
-        await this.goToTab(cmd.name, { closing: cmd.act === 'close', signal });
+        await this.goToTab(cmd.name, { closing: cmd.act === 'close', notes: batch.notes, signal });
         break;
       case 'cell':
         await this.goToCell(cmd.range, signal);
@@ -2921,9 +2939,15 @@ class Agent extends EventEmitter {
    * Goes to a browser tab by what it is called, in whichever window it is.
    * @param whole only whole words of the title count  @param site the name is a website
    */
-  async goToTab(name, { closing = false, whole = closing, site = false, signal } = {}) {
+  async goToTab(name, { closing = false, whole = closing, site = false, notes = [], signal } = {}) {
     const { input, uia } = this;
     if (await this.browserTab?.(name, { closing, site, signal })) return; // the extension knows it by its number
+    if (closing) {
+      const r = await sureTabs.sure(this).close({ name, signal, said: this.request }).catch((e) => {
+        throw e.none && e.seen.length ? new Error(`${e.message}${tabsThere(e.seen)}`) : e;
+      });
+      if (r) return void notes.push(`${sureTabs.tellOf(r).note}.`.replace(/\.\.$/, '.'));
+    }
     const all = input.listWindows().filter(isBrowser), exe = this.browsers?.wantedExe?.();
     // A site that is open in another browser than theirs is not open for them; elsewhere theirs is only looked through first.
     const windows = !exe ? all : site ? all.filter((w) => w.exe === exe) : [...all.filter((w) => w.exe === exe), ...all.filter((w) => w.exe !== exe)];
@@ -2946,7 +2970,11 @@ class Agent extends EventEmitter {
         continue;
       }
       if (signal?.aborted) throw new Aborted();
-      if (!w.front) await this.bring(w.id);
+      const again = async () => (([strip, tab] = await uia.tabs(w.id, input.windowInfo(w.id)).then((now) => [now, pickTab(now, name, whole, site)], () => [strip, tab])));
+      if (!w.front) {
+        await this.bring(w.id);
+        await again(); // coming up can have given it another size
+      }
       this.strip = null;
       // Chrome adds "Audio playing" and the like to a tab's name, and a profile's name to the window's title.
       const cut = (s) => s.slice(0, 190).trim();
@@ -2959,6 +2987,7 @@ class Agent extends EventEmitter {
       };
       if (!closing && there()) return;
       for (let tries = 0; tries < 2; tries++) {
+        if (tries) await again(); // a tab that has just been opened moves the others along
         // A middle click closes a tab without having to switch to it first.
         await input.click(tab.x, tab.y, { button: closing ? 'middle' : 'left', signal });
         if (closing) return;
@@ -3069,6 +3098,7 @@ class Agent extends EventEmitter {
     if (html !== undefined && appOf(this.front()) === 'terminal') throw new Error('this is a terminal; use type');
     await toEditor(this, signal);
     const steady = this.steady(signal), window = String(this.input.foreground());
+    await meantField.ready(this, text, { signal, notes: this.batch?.notes });
     await this.clip.put({ text, html });
     this.ownUp();
     steady();

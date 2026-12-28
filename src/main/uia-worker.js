@@ -827,33 +827,43 @@ function runtimeOf(el) {
   }
 }
 
+// What browsers call the button that closes a tab.
+const CLOSES_TAB = /^(?:close(?: tab)?|(?:tab |registerkarte )?schließen|fermer(?: l.onglet)?|cerrar(?: pestaña)?|chiudi(?: scheda)?|(?:tabblad )?sluiten|fechar(?: guia| separador)?|zamknij(?: kartę)?)$/i;
+
 /** Tabs in the strip at the top of a window: [{ name, x, y }] at their centres. */
 function tabs(hwnd, bottom, identity = false, close = null) {
-  const out = [];
+  const out = [], beside = [];
   let action = null, matches = 0;
+  /** @param el the tab  @param r its name and place */
+  const add = (el, r, list) => {
+    const tab = { name: r.name, x: r.x, y: r.y };
+    if (identity) Object.assign(tab, { runtime: runtimeOf(el), selected: property(el, SELECTED) === 1, w: r.w });
+    list.push(tab);
+    if (!close || !(tab.selected || close.background) || !tab.runtime || tab.runtime !== close.runtime || tab.name !== close.name) return;
+    if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen)) return;
+    each(el, once('tab buttons', () => isType(50000)), basics(), 12, (button) => {
+      const b = basic(button);
+      if (!CLOSES_TAB.test(b.name) || !holds(r, b) || !readInt(button, CACHED.IsEnabled) || readInt(button, CACHED.IsOffscreen)) return;
+      if (++matches === 1) action = pattern(button, PATTERNS.invoke);
+    });
+  };
   try {
-    using(window(hwnd), (root) =>
+    const scan = (list, fits) => using(window(hwnd), (root) =>
       each(root, once('tabs', () => isType(50019)), identity ? request('tab ids', [...BASICS, SELECTED]) : basics(), 200, (el) => {
         const r = basic(el);
-        // Web pages have "tabs" too; only the strip above the page counts.
-        if (!(r.w > 12 && r.y + r.h / 2 <= bottom)) return;
-        const tab = { name: r.name, x: r.x, y: r.y };
-        if (identity) Object.assign(tab, { runtime: runtimeOf(el), selected: property(el, SELECTED) === 1 });
-        out.push(tab);
-        if (!close || !tab.selected || !tab.runtime || tab.runtime !== close.runtime || tab.name !== close.name) return;
-        if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen)) return;
-        each(el, once('tab buttons', () => isType(50000)), basics(), 12, (button) => {
-          const b = basic(button);
-          if (!/^close(?: tab)?$/i.test(b.name) || !holds(r, b) || !readInt(button, CACHED.IsEnabled) || readInt(button, CACHED.IsOffscreen)) return;
-          if (++matches === 1) action = pattern(button, PATTERNS.invoke);
-        });
+        if (r.w > 12 && fits(r, el)) add(el, r, list);
       }),
     );
-    if (!close) return out;
+    // Web pages have "tabs" too; only the strip above the page counts.
+    scan(out, (r) => r.y + r.h / 2 <= bottom);
+    // Edge can have its strip at the side, from top to bottom. Its tabs are in no page, which those of a site are.
+    if (!out.length) scan(beside, (r, el) => r.name && r.h > 8 && inPage(el, 50019) === false);
+    const all = out.length ? out : beside;
+    if (!close) return all;
     // Wait for the entire strip. An ambiguous selection or reused ID might
     // only come to light after the apparent match, and a press can cancel it.
-    if (!action || matches !== 1 || out.filter((t) => t.selected).length !== 1) return false;
-    if (out.some((t) => !t.runtime) || new Set(out.map((t) => t.runtime)).size !== out.length) return false;
+    if (!action || matches !== 1 || all.filter((t) => t.selected).length !== 1) return false;
+    if (all.some((t) => !t.runtime) || new Set(all.map((t) => t.runtime)).size !== all.length) return false;
     return !Atomics.load(close.stop, 0) && method(action, 3, Do)(action) === 0;
   } finally {
     if (action) release(action);
@@ -1155,6 +1165,7 @@ function webForm(m) {
 
 const BUTTONS = new Set([50000, 50011, 50031]), INSIDES = new Set([50006, WORDS, 50025, 50026]);
 const BUTTON_LEVELS = 3, LEVELS = 14; // how far up the button around a text, and the thing asked about, are looked for
+const DEEPEST = 60; // pages put their boxes into one another; a call costs little
 
 /**
  * What is at a point. When that is the text or picture inside a button, `button` is the name of the button.
@@ -1272,10 +1283,31 @@ function keyboardTarget(el) {
   return r;
 }
 
-/** What has the keyboard. @param value also what is written in it, unless it is a password */
-function focus(value, most, identity) {
-  return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, guarded()), (el) => {
+/**
+ * Whether an element belongs to a page and not to the program that shows it. A browser's own bar and a box
+ * that a site has drawn can have the same name and look alike, but only one of them is inside a document.
+ * @returns true, false, or null when it lies too deep to tell
+ */
+function inPage(el, type) {
+  let found = type === DOCUMENT ? true : type === WINDOW ? false : null;
+  climb(el, 1, (up, level) => {
+    if (up.type === DOCUMENT) found = true;
+    else if (up.type === WINDOW) found = false;
+    return found === null && level < DEEPEST;
+  }, found === null, basics());
+  return found;
+}
+
+/** What has the keyboard. @param value also what is written in it, unless it is a password  @param where also whether it is part of a page, and its author's id */
+function focus(value, most, identity, where) {
+  return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, request('focus', [...BASICS, ...GUARDS, HAS_TEXT, OWN_ID])), (el) => {
     const r = keyboardTarget(el);
+    // The search box of many sites offers suggestions, so it counts as a drop-down. It is one to write in all the same, which a mere choice is not.
+    if (r.type === 50003 && property(el, HAS_TEXT) === 1) Object.assign(r, { type: EDIT, combo: true });
+    if (where) {
+      r.inPage = inPage(el, r.type);
+      if (!r.password) r.id = String(property(el, OWN_ID) || '').slice(0, 80);
+    }
     if (identity) {
       if (!readInt(el, CACHED.IsEnabled) || readInt(el, CACHED.IsOffscreen) || hiddenNative(el) || (legacyState(el) & (HIDDEN | UNAVAILABLE))) return null;
       if (!r.password && (r.type === EDIT || r.type === DOCUMENT)) r.runtime = runtimeOf(el);
@@ -1919,7 +1951,7 @@ const JOBS = {
   point: (m) => at(m.x, m.y, m.target),
   around: (m) => around(m.x, m.y, m.target),
   bare: (m) => bare(m.target, m.points),
-  focus: (m) => focus(m.value, m.most, m.identity),
+  focus: (m) => focus(m.value, m.most, m.identity, m.where),
   selection: (m) => selection(m.hwnd, m.max),
   writing,
   before: (m) => before(m.text, m.letters, m.select),

@@ -12,6 +12,7 @@ const visible = (ids) => privateView.active() ? ids.filter((id) => !isProtected(
 // list item, radio button, tab, text, tree item, picture, group and custom parts of web pages.
 const CLICKABLE = new Set([...PRESSABLE, 50002, 50003, 50004, 50007, 50013, 50019, 50020, 50024, 50006, 50025, 50026]);
 
+const TELLS = / - (?:High memory usage|Memory usage|Inactive tab|Audio playing|Audio muted|Part of (?:unnamed )?group|(?:Camera|Microphone)[\w ]* recording|(?:Tab|Desktop) content shared|Playing picture-in-picture)\b.*$/i; // what a browser says of a tab behind its title
 const BROWSER = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/;
 const OUTLINE_MS = 250; // what a step will wait for the list of things on screen
 const LONG_MS = 1000; // whoever waits this long wants the list even from a program that is slow to give it
@@ -198,7 +199,7 @@ class Uia {
     if (isProtected(hwnd)) return [];
     const bottom = info.y + 64 * info.scale;
     // Chrome tells more than the title there.
-    const clean = (tabs) => tabs.map((t) => ({ ...t, name: t.name.replace(/ - (?:High memory usage|Memory usage|Inactive tab|Audio playing|Audio muted|Part of (?:unnamed )?group)\b.*$/i, '') }));
+    const clean = (tabs) => tabs.map((t) => ({ ...t, ...(identity && TELLS.test(t.name) && { says: t.name.slice(t.name.search(TELLS) + 3) }), name: t.name.replace(TELLS, '') }));
     // A timed-out request still occupies the scout. For optional context only,
     // share the lister's work so a named press can go straight to the scout.
     const taking = this.taking?.hwnd === hwnd ? this.taking : this.running;
@@ -224,13 +225,13 @@ class Uia {
     return Array.isArray(r) ? clean(r) : [];
   }
 
-  /** Only the Close button inside this exact tab. Never send keys to whichever tab has focus. */
-  async closeTab(hwnd, info, { runtime, name }, signal) {
+  /** Only the Close button inside this exact tab. Never send keys to whichever tab has focus. @param background it need not be the one that is shown */
+  async closeTab(hwnd, info, { runtime, name, says = '', background = false }, signal) {
     if (!runtime || !name || signal?.aborted) return false;
     const stop = sign(), cancel = () => Atomics.store(stop, 0, 1);
     signal?.addEventListener('abort', cancel, { once: true });
     try {
-      return await this.scout.ask({ kind: 'closeTab', hwnd, bottom: info.y + 64 * info.scale, runtime, name, stop }, 1600) === true;
+      return await this.scout.ask({ kind: 'closeTab', hwnd, bottom: info.y + 64 * info.scale, runtime, name: says ? `${name} - ${says}` : name, stop, ...(background && { background }) }, 1600) === true;
     } finally {
       cancel(); // don't act on a late answer, even if Windows was stuck
       signal?.removeEventListener('abort', cancel);
@@ -592,9 +593,10 @@ class Uia {
   /**
    * What has the keyboard, as { name, type, x, y, w, h, password }, or null when Windows can't say.
    * @param value also what is written in it  @param most but not when that is more than so many letters; then { long }
+   * @param where also whether it is part of a page: { inPage, id }. A browser's own bar can look like the box of a site
    */
-  focused({ value = false, most = 0, identity = false } = {}) {
-    return this.ask({ kind: 'focus', value, ...(most ? { most } : {}), ...(identity ? { identity } : {}) });
+  focused({ value = false, most = 0, identity = false, where = false } = {}) {
+    return this.ask({ kind: 'focus', value, ...(most ? { most } : {}), ...(identity ? { identity } : {}), ...(where ? { where } : {}) });
   }
 
   /** The words that are selected where the keyboard is, as { text, readonly, known, password, name, type, window }, or null; see the worker. */

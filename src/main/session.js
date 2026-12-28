@@ -42,6 +42,10 @@ const { Wrong } = require('./talk/wrong');
 const { Missing, waves } = require('./talk/missing');
 const { addressed } = require('./talk/addressed');
 const { directAfterName } = require('./wake-words');
+const { keyed, zoneOf } = require('./meant-field');
+const { typeInto } = require('./typing');
+const aim = require('./aim');
+const { tabStep, whichTab } = require('./desk/sure-tabs');
 const { searching, siteOf, landing, onSite, stillThere } = require('./talk/search');
 
 const HOLD_MS = 1500; // how long half a sentence waits for its other half, unless breath.js knows better
@@ -1967,7 +1971,7 @@ class Session extends EventEmitter {
           if (!current()) return;
           if (!presses++) this.emit('caption', { kind: 'say', text: 'Skipping the sign-in screen.', stock: true });
           blocked = 0;
-          await this.input.click(hit.x, hit.y, { signal });
+          await this.input.click(hit.x, hit.y, { signal, sure: () => aim.stillThere(this.agent, hit, hit) }); // or else it is pressed on the page that has come up
           continue;
         } catch (e) {
           if (e.refused || e.name === 'Aborted') return; // a no, a stop, or the user took the mouse
@@ -2081,6 +2085,7 @@ class Session extends EventEmitter {
         if (!i || each) await this.agent.vet({ op: 'key', combos: Array(each ? 1 : times).fill(keys) }, signal);
         still();
         await input.combo(keys, signal);
+        keyed(this.agent, keys);
         if (/^(enter|return)$/.test(keys.at(-1))) this.agent.typed = '';
       }
     };
@@ -2158,6 +2163,7 @@ class Session extends EventEmitter {
       if (step.tab) {
         const w = await this.browser(step);
         if (step.combo === 'ctrl+shift+n' && w.exe === 'firefox') return press('ctrl+shift+p');
+        if (await tabStep(this, step, w, signal, still)) return;
       }
       const front = step.page && input.listWindows().find((w) => w.front);
       if (front && !isBrowser(front) && front.exe !== 'explorer') throw new Error('that shortcut means something else in this app');
@@ -2175,10 +2181,12 @@ class Session extends EventEmitter {
       await press(step.combo, step.repeat);
     } else if (step.kind === 'tab') {
       const closing = step.act === 'close';
+      if (closing && (await tabStep(this, step, null, signal, still))) return;
       try {
         await this.agent.goToTab(step.name, { closing, site: !!step.orOpen, whole: closing || step.guess, signal });
       } catch (e) {
         still();
+        if (e.many && (await whichTab(this, step))) return;
         if (!step.orOpen || e.name === 'Aborted' || e.refused) throw e;
         await this.agent.open(step.orOpen, null, signal);
         step.opened = step.orOpen;
@@ -2189,10 +2197,13 @@ class Session extends EventEmitter {
     } else if (step.kind === 'find') {
       await this.agent.vet(step.doing);
       still();
-      await this.agent.openBox(['ctrl', 'f'], signal);
+      const was = await this.uia?.focused?.({ where: true });
+      await this.agent.openBox(['ctrl', 'f'], signal).catch((e) => {
+        if (zoneOf(was, input.listWindows().find((w) => w.front)) !== 'find') throw e; // it was open already, with the cursor in it
+      });
       if ((await this.uia?.focusedIsEditable()) !== true) throw new Error('no search box opened');
       still();
-      await input.type(step.text, signal);
+      await typeInto(this.agent, step.text, { signal, expect: { kind: 'find', keys: 'ctrl+f', once: true, was } });
       still();
       if (this.agent.runEnter(['enter'])) await this.agent.guardRunSubmit(signal);
       still();

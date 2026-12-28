@@ -7,6 +7,7 @@ const { pageTitle } = require('../guides');
 const { locate } = require('../aim');
 const { told, sleep } = require('./mover');
 const { LIMIT } = require('../review');
+const { sure, FEW } = require('./sure-tabs');
 
 const MENU_ITEM = new Set([50011]);
 const ITEMS = {
@@ -36,8 +37,8 @@ const sameStrip = (a, b) => a.length === b.length && a.every((t, i) =>
 // A tab may move while a checklist is open. Positions are only for selecting
 // an identified tab. Only the Close button inside that exact tab may close it.
 class TabBatch {
-  constructor({ input, uia }, w, signal) {
-    Object.assign(this, { input, uia, w, signal });
+  constructor({ agent, input, uia }, w, signal) {
+    Object.assign(this, { input, uia, w, signal, kept: sure(agent) });
     this.pid = input.programOf?.(w.id)?.pid;
     this.closed = 0;
   }
@@ -128,7 +129,8 @@ class TabBatch {
       return 0;
     }
     let selected;
-    if (rows.length > LIMIT || review?.current?.()?.review) {
+    // Of a page that is open twice one stays, so a longer list of those needs no look.
+    if (rows.length > (duplicates ? LIMIT : FEW) || review?.current?.()?.review) {
       const items = rows.map(({ tab, keep }) => ({
         title: cut(tab.name),
         detail: `Close tab ${original.indexOf(tab) + 1}` + (keep ? ` · Same page as tab ${original.indexOf(keep) + 1}` : ''),
@@ -136,6 +138,7 @@ class TabBatch {
       selected = await review?.files?.(items, this.signal, 'tabs');
       if (!(selected instanceof Set) || !selected.size || [...selected].some((i) => !Number.isInteger(i) || !rows[i])) throw told('I couldn’t confirm which tabs to close. I left them open.');
     }
+    this.kept.turn++;
     for (const [i, { tab, address, keep }] of rows.entries()) {
       if (selected && !selected.has(i)) continue;
       if (keep) {
@@ -146,6 +149,7 @@ class TabBatch {
           !(await this.uia.closeTab(this.w.id, this.input.windowInfo(this.w.id), target, this.signal))) throw told('I couldn’t safely close that tab. I stopped there.');
       await this.expect(this.tabs.filter((t) => t.runtime !== tab.runtime));
       this.closed++;
+      this.kept.keep({ name: cut(tab.name), address, w: this.w });
     }
     await this.select(active(original));
     return this.closed;
@@ -195,8 +199,17 @@ class Tabs {
     }
     const best = Math.max(0, ...all.map((t) => t.score)), hits = all.filter((t) => t.score === best);
     if (best < 0.6) throw told(`I don’t see a tab about ${name}.`);
-    if (hits.length > 1 && new Set(hits.map((h) => cut(h.tab.name))).size > 1) throw told(`${hits.length} tabs fit ${name}: ${hits.slice(0, 3).map((h) => `“${cut(h.tab.name).slice(0, 50)}”`).join(', ')}. Which one?`);
+    if (hits.length > 1 && new Set(hits.map((h) => cut(h.tab.name))).size > 1) throw this.many?.(name, hits) || told(`${hits.length} tabs fit ${name}: ${hits.slice(0, 3).map((h) => `“${cut(h.tab.name).slice(0, 50)}”`).join(', ')}. Which one?`);
     return hits.find((h) => h.w.front) || hits[0];
+  }
+
+  /** Where a tab is right now: its window has come up since, or a new tab has moved the others along. Beside it is another one. */
+  async place({ w, tab, strip }) {
+    const now = await this.strip(w), same = now.filter((t) => cut(t.name) === cut(tab.name));
+    if (!now.length) return tab;
+    if (!same.length) throw told(`The tab “${cut(tab.name).slice(0, 50)}” is not there any more.`);
+    const n = strip.filter((t) => cut(t.name) === cut(tab.name)).indexOf(tab);
+    return same[Math.min(Math.max(n, 0), same.length - 1)];
   }
 
   /** Shows a tab and makes sure that it is the one. */
@@ -204,6 +217,7 @@ class Tabs {
     await this.agent.bring(w.id);
     if (this.shown(w, strip) === tab) return;
     for (let tries = 0; tries < 2; tries++) {
+      if (!w.front || tries) tab = await this.place({ w, tab, strip });
       await this.input.click(tab.x, tab.y, { signal });
       for (const end = Date.now() + 600; Date.now() < end; await sleep(16)) if (cut(pageTitle(this.input.foregroundTitle())) === cut(tab.name)) return;
     }
@@ -217,8 +231,9 @@ class Tabs {
   }
 
   /** Presses something in the menu of a tab. @param test whether it has worked */
-  async menu({ w, tab }, items, signal, test = null) {
+  async menu({ w, tab, strip }, items, signal, test = null) {
     await this.agent.bring(w.id);
+    tab = await this.place({ w, tab, strip });
     await this.input.click(tab.x, tab.y, { button: 'right', signal });
     try {
       for (const names of items) {
