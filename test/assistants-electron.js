@@ -246,7 +246,8 @@ async function check(mode) {
     await click('Leave page');
   };
   const everyday = async (id) => {
-    await wait('!!document.querySelector("#view .'+id+'-page h1")');
+    const named = { changes: 'Compare two versions', manuscript: 'Review a long text' }[id]; // these two share one frame, and go by their names
+    await wait(named ? 'document.querySelector("#view h1")?.textContent === ' + JSON.stringify(named) : '!!document.querySelector("#view .'+id+'-page h1")');
     assert.ok(privacy.active());
   };
   await say('Open desktop tools');
@@ -391,7 +392,7 @@ async function check(mode) {
     await request(words);
     await everyday(page);
   }
-  console.log('Verified voice routing and protected views for comparison, long documents, program guides and browser link.');
+  console.log('Verified voice routing and protected views for comparison, long texts, program guides and browser link.');
   await request('Open writing settings.');
   await wait('!!document.querySelector(".wr-hero")');
   assert.equal(BrowserWindow.getAllWindows().length,1);
