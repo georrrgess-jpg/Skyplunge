@@ -461,12 +461,13 @@ module.exports = (ctx) => {
     if (!way) return null;
     const got = await pick(way.way === 'hand' ? xs.slice(0, 1) : xs, { large: way.way === 'hand' });
     if (!got.length) return { answer: 'That picture did not come, sorry. Try another one.' };
-    return studio.told(said, (o) => studio.afterBoard(way, got, o).then((r) => (r.ok && item === b && stepBack(), r)), way.way === 'hand' ? '' : 'Looking at the pictures…', by, onDrawing);
+    if (way.way !== 'keep') stepBack();
+    // Nothing came of it: then they are back where they were.
+    return studio.told(said, (o) => studio.afterBoard(way, got, o).then((r) => (!r.ok && !item && last === b && again(), r)), way.way === 'model' ? 'Looking at the pictures…' : '', by, onDrawing);
   }
-  /** What was made from them stands where they stood. "Show me the references again" brings them back. */
+  /** What is made from them stands where they stood, and so does the question before it. "Show me the references again" brings them back. */
   function stepBack() {
-    if (ctx.parts?.placing?.both?.()) return;
-    close();
+    if (!ctx.parts?.placing?.both?.()) close();
   }
   /** What it is in their own words; the title a stranger gave it goes along as material and never as a wish. */
   function model(x, by) {

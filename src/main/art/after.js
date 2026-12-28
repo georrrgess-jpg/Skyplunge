@@ -17,6 +17,7 @@ const mark = (image) => crypto.createHash('sha256').update(image).digest('hex');
 const stop = () => Object.assign(new Error('stopped'), { code: 'stopped' });
 const plain = (name) => name.replace(/\.\w{3,4}$/, '');
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const NUMBER = [0, 'one', 'two', 'three', 'four'];
 /** What the drawing is called on the board: "Beach, in pencil". */
 const titled = (name, medium) => [cap(/^the picture/.test(name) ? 'your picture' : plain(name)).slice(0, 40), NAMES[medium]].filter(Boolean).join(', ');
 
@@ -100,30 +101,31 @@ const methods = {
   },
 
   /** Something new from pictures of theirs. They see what would be sent, and are asked once for each picture. */
-  async fromPictures(a, { source, style }, { signal, bill, onBegin }) {
-    const look = a.look || null, near = NEAREST[look];
+  async fromPictures(a, { source, style, more = [] }, { signal, bill, onBegin }) {
+    const look = a.look || null, near = NEAREST[look], board = !!a.given; // from the reference board: these are not their own
     if (!this.reach()) {
-      if (!source || (style && style.image === source.image)) return { ok: false, text: 'A new picture after yours needs OpenAI’s picture maker, which I can’t use yet. I can redraw yours by hand: say “draw this”.', note: 'Making a new picture from a reference needs OpenAI image generation, which is not available.' };
+      if (!board && (!source || (style && style.image === source.image))) return { ok: false, text: 'A new picture after yours needs OpenAI’s picture maker, which I can’t use yet. I can redraw yours by hand: say “draw this”.', note: 'Making a new picture from a reference needs OpenAI image generation, which is not available.' };
       const { medium } = near ? { medium: near } : { medium: 'paint' };
-      return this.byStrokes(source, { medium, detail: 1, bold: 1, colour: true }, { signal, bill, onBegin, text: near ? '' : 'I can’t change it without OpenAI’s picture maker, so I drew it as it is.' });
+      return this.byStrokes(source || style, { medium, detail: 1, bold: 1, colour: true }, { signal, bill, onBegin, text: near ? '' : board ? `I can’t make a new one without OpenAI’s picture maker, so I drew ${more.length ? 'the first' : 'this one'} by hand.` : 'I can’t change it without OpenAI’s picture maker, so I drew it as it is.' });
     }
-    const all = [...new Map([source, style].filter(Boolean).map((r) => [r.image, r])).values()], two = all.length > 1;
+    const all = [...new Map([source, style, ...more].filter(Boolean).map((r) => [r.image, r])).values()].slice(0, 4), several = all.length > 1;
     const { width, height } = await this.easel.read({ src: (source || style).image, most: 64 }), r = width / height, format = r > 1.2 ? 'landscape' : r < 0.83 ? 'portrait' : 'square';
     const wish = a.change || a.said || a.wish, c = { ...commission(`draw ${a.wish}`, { screen: this.screenSize(), ...(look ? { style: look } : {}) }), wish, ...(a.style && !a.change && a.style !== a.source ? {} : { format, size: FORMATS[format] }), n: 1, background: 'opaque' };
-    c.title = a.fresh ? 'A new one like it' : titleOf(a.wish.replace(/^(?:as|into|in|with) /, ''), 'From your picture');
-    const id = await this.mayGo(all, two ? 'Send these two pictures to OpenAI to make a new one from them?' : 'Send this picture to OpenAI to make a new one from it?');
+    c.title = titleOf((a.fresh && !board ? '' : a.wish).replace(/^(?:as|into|in|with) /, ''), a.fresh ? 'A new one like it' : 'From your picture');
+    const id = await this.mayGo(all, several ? `Send these ${NUMBER[all.length]} pictures to OpenAI to make a new one from them?` : 'Send this picture to OpenAI to make a new one from it?');
     if (!id) return { ok: false, refused: true, text: 'Okay, it stays here. I can redraw it by hand instead: say “draw this”.', note: 'The user did not want that picture sent. Do not try again.' };
     const content = source ? 1 : 0, at = style ? all.findIndex((p) => p.image === style.image) + 1 : 0;
-    const prompt = referencePrompt({ wish: a.wish, style: STYLES[c.style], content, look: at, fresh: !!a.fresh });
+    const prompt = referencePrompt({ wish: a.wish, style: STYLES[c.style], content, look: at, fresh: !!a.fresh, count: more.length ? all.length : 1, about: board ? a.subject : '', keep: board && !!a.change });
     if (!(await this.afford(this.maker.price({ ...c, inputs: all.length }), 'A picture from yours'))) return { ok: false, refused: true, text: 'Okay, I won’t.' };
     return this.work(async (halt, job) => {
       job.id = id;
       const images = await Promise.all(all.map((p) => this.easel.picture({ src: p.image, ...this.modest(p), type: 'image/jpeg', back: '#ffffff' })));
-      this.wait(job, c, 'OpenAI is painting it from yours', all[0].image);
-      onBegin({ ...c, doing: 'Making it with OpenAI, from your picture' });
-      const { image, usd } = await this.order(job, { ...c, prompt, images }, { signal: halt, agree: this.again(c, images.length), onPartial: (p) => this.wait(job, c, 'OpenAI is painting it from yours', p) });
+      const waiting = board ? 'OpenAI is painting it' : 'OpenAI is painting it from yours';
+      this.wait(job, c, waiting, all[0].image);
+      onBegin({ ...c, doing: `Making it with OpenAI, from ${several ? 'the pictures' : board ? 'the picture' : 'your picture'}` });
+      const { image, usd } = await this.order(job, { ...c, prompt, images }, { signal: halt, agree: this.again(c, images.length), onPartial: (p) => this.wait(job, c, waiting, p) });
       this.keep({ c: { ...c, prompt }, image, usd }, { fresh: true, id: job.id });
-      return { ok: true, text: 'Here you go. OpenAI painted this one from yours.', note: `On the board: ${c.title}, made by the image model from ${all.map((p) => p.name).join(' and ')}.` };
+      return { ok: true, text: board ? 'Here you go. OpenAI painted a new one after it.'.replace('it.', several ? 'them.' : 'it.') : 'Here you go. OpenAI painted this one from yours.', note: `On the board: ${c.title}, made by the image model from ${all.map((p) => p.name).join(' and ')}.` };
     }, { signal, bill, title: c.title }).catch((e) => ({ ok: false, text: e.message, note: `The picture could not be made: ${e.message}` }));
   },
 
@@ -138,8 +140,9 @@ const methods = {
   async mayGo(pictures, question) {
     for (const p of pictures) if (!p.width) Object.assign(p, await this.easel.read({ src: p.image, most: 2048 }).then(({ width, height }) => ({ width, height })));
     const before = this.version && !this.now.loose && this.board.current()?.id === this.now.id;
-    const image = pictures.length > 1 ? await this.easel.compare({ left: pictures[0].image, right: pictures[1].image, words: ['What to draw', 'How it should look'] }) : pictures[0].image;
-    const id = this.board.show({ kind: 'picture', title: pictures.length > 1 ? 'Your two pictures' : cap(pictures[0].name), image, waiting: null, actions: [] }), marks = pictures.map((p) => mark(p.image));
+    const picked = pictures[0].from === 'board', two = pictures.length === 2 && !picked;
+    const image = two ? await this.easel.compare({ left: pictures[0].image, right: pictures[1].image, words: ['What to draw', 'How it should look'] }) : pictures.length > 1 ? await this.easel.grid({ list: pictures.map((p) => p.image) }) : pictures[0].image;
+    const id = this.board.show({ kind: 'picture', title: pictures.length > 1 ? `${picked ? 'The' : 'Your'} ${NUMBER[pictures.length]} pictures` : cap(pictures[0].name).slice(0, 60), image, waiting: null, actions: [] }), marks = pictures.map((p) => mark(p.image));
     if (marks.every((m) => this.sent.has(m)) || ((await this.ask(question)) && this.board.current()?.id === id)) {
       for (const m of marks) this.sent.add(m);
       return id;

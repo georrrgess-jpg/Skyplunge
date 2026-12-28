@@ -19,6 +19,7 @@ const { GLANCES } = require('./images');
 const { fromReference, aboutReplica } = require('./reference');
 const { Sources } = require('./sources');
 const { methods, buttons, NEAREST } = require('./after');
+const patterns = require('./patterns');
 const hand = require('./hand');
 const inPaint = require('./paint');
 const { waitForCanvas, isPaint, documentName } = require('./paint-app');
@@ -841,6 +842,6 @@ class Studio {
   }
 }
 
-Object.defineProperties(Studio.prototype, { ...Object.getOwnPropertyDescriptors(methods), ...Object.getOwnPropertyDescriptors(inPaint.methods) });
+Object.defineProperties(Studio.prototype, { ...Object.getOwnPropertyDescriptors(methods), ...Object.getOwnPropertyDescriptors(inPaint.methods), ...Object.getOwnPropertyDescriptors(patterns.methods) });
 
 module.exports = { Studio };

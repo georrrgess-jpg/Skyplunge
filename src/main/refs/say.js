@@ -154,7 +154,7 @@ const SPAN = new RegExp(`\\b(?:${PICKED}|${ALL.replace('(?:the|these|those|my)',
  * @returns { said: the same with "this picture" in the place of the picture, of } or null
  */
 function pattern(text, count = 14) {
-  const t = core(text), first = /^(?:draw|paint|sketch|trace|copy|redraw|repaint|make|create|design|generate|do|illustrate|use|give me|i want|recreate)\b/i;
+  const t = core(text), first = /^(?:draw|paint|sketch|trace|copy|redraw|repaint|make|create|design|generate|do|illustrate|use|give me|i want|recreate|turn|change)\b/i;
   if (!first.test(t) || t.length > 200) return null;
   let m = SPAN.exec(t), of = m && which(m[0].toLowerCase(), count);
   if (!of) {

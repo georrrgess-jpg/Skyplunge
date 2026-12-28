@@ -313,6 +313,27 @@ test('a picture that does not come makes room for the next', async () => {
   w.api.close();
 });
 
+test('a pattern for the studio: the board steps aside, and is back when nothing came of it', async () => {
+  const { fromBoard } = require('../src/main/art/patterns'), given = [];
+  let good = true;
+  const studio = { fromBoard, told: (said, start) => start({}).then((r) => ({ answer: r.text })), afterBoard: async (way, xs) => (given.push([way, xs]), assert.equal(w.api.current(), null, 'out of the way of the question'), { ok: good, text: good ? 'Here you go.' : 'Okay, it stays here.' }) };
+  const w = await houses();
+  w.agent.studio = studio;
+  const [, second] = w.last('set').items;
+  assert.equal((await w.said('draw it like the second one')).answer, 'Here you go.');
+  assert.deepEqual([given[0][0].wish, given[0][1].length], ['a craftsman house', 1]);
+  assert.equal(given[0][1][0].id, second.id);
+  assert.ok(given[0][1][0].image && given[0][1][0].licence);
+  assert.equal(w.api.current(), null);
+  await w.said('show me the references again');
+  good = false;
+  await w.said('paint something like the first and the third');
+  await tick();
+  assert.equal(given[1][1].length, 2);
+  assert.ok(w.api.current(), 'they said no: the references are there again');
+  assert.equal(await w.said('draw a circle around the third'), undefined);
+  w.api.close();
+});
 test('the board and one of its pictures are saved, and the credits go with them', async () => {
   world.home = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-refs-'));
   const w = await houses();
