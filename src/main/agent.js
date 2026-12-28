@@ -17,7 +17,7 @@ const { isPlace, openPlace } = require('./places');
 const { toRich, toCells } = require('./markup');
 const { keyFor } = require('./browsers');
 const { OPS, PACKS } = require('./ops');
-const { locate, isNumber, noted, stillThere, sameSpot, bring, uncover } = require('./aim');
+const { locate, isNumber, noted, stillThere, sameSpot, sameThing, bring, uncover } = require('./aim');
 const replay = require('./replay');
 const { needless } = require('./needless');
 const fields = require('./active-field');
@@ -2040,9 +2040,17 @@ class Agent extends EventEmitter {
         const p = at(cmd.x, cmd.y), button = { button: BUTTON[cmd.op], count: cmd.op === 'double' ? 2 : 1, mods: cmd.mods, signal };
         // Whoever says it once more after a look means it, whatever the page tells about that place.
         const insists = this.slippery && this.slippery.x === cmd.x && this.slippery.y === cmd.y && Date.now() - this.slippery.at < 60e3;
+        let was = null; // what lay there at first, and where
         for (let turn = 0; ; turn++) {
+          // Without a word about what is meant there is no other place to look for it, and what has come instead is not it.
+          const now = was && (await this.uia.at?.(was.x, was.y));
+          if (was && !sameThing(was.it, now)) {
+            this.slippery = { x: cmd.x, y: cmd.y, at: Date.now() };
+            throw Object.assign(new Error(`what was at ${cmd.x},${cmd.y} has given way to “${short(now.name || now.button || 'something else', 60)}”, so nothing was clicked; look again`), { missing: true, waited: true });
+          }
           const { thing, to = p, window, asked, record, submit, verifyRun } = cmd.op !== 'middle' ? await this.approach(cmd, p, signal, turn > 0) : {};
           const top = input.windowAt?.(to.x, to.y) || 0;
+          if (!cmd.label && !was) was = { it: await thing, x: to.x, y: to.y };
           if (window) {
             this.granted = false;
             batch.notes.push((await shutWindow(this, window, signal)).note);

@@ -380,6 +380,11 @@ async function stillThere(bob, hit, spot, by = null) {
 }
 
 const WORDLESS = /[\d\s:.,%/()–-]+/g; // clocks and counters change by themselves
+/** Whether two answers about one place speak of the same thing. Where nothing was known there is nothing to compare. */
+const sameThing = (was, it) => {
+  const name = (r) => tidyName(r.button || r.name).replace(WORDLESS, '');
+  return !was || !it || (it.type === was.type && name(it) === name(was));
+};
 
 /**
  * The same for a point where he knows of no button or box: what lies there has to be what lay there when he chose it, and in the same window.
@@ -388,10 +393,7 @@ const WORDLESS = /[\d\s:.,%/()–-]+/g; // clocks and counters change by themsel
 async function sameSpot({ uia, input }, spot, was, top) {
   const now = top && input.windowAt?.(spot.x, spot.y);
   if (now && Number(now) !== Number(top)) throw moved();
-  const it = was && (await uia.at?.(spot.x, spot.y));
-  if (!it) return;
-  const name = (r) => tidyName(r.button || r.name).replace(WORDLESS, '');
-  if (it.type !== was.type || name(it) !== name(was)) throw moved();
+  if (was && !sameThing(was, await uia.at?.(spot.x, spot.y))) throw moved();
 }
 
 /**
@@ -570,4 +572,4 @@ async function barePart(bob, hit) {
   return best?.p || null;
 }
 
-module.exports = { uncover, dated, missing, barePart, noted, stillThere, sameSpot, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };
+module.exports = { uncover, dated, missing, barePart, noted, stillThere, sameSpot, sameThing, reach, bring, press, hitIt, fromInside, workIn, locate, byNumber, isNumber, onTop, fresh, tellApart };

@@ -36,8 +36,13 @@ test('a page that moves twice does not get a blind click the second time', async
 test('a place in a picture is clicked only while it is the same picture, and not the advert that has come over it', async (t) => {
   const b = await browser(t, [{ title: 'City map', boxes: [{ type: PICTURE, name: 'Map of the city', x: 400, y: 400, w: 600, h: 400 }] }]);
   onTheWay(b, 1, () => (b.tab().boxes.push({ type: PICTURE, name: 'Win a car', x: 400, y: 400, w: 300, h: 200, in: b.tab().page }), b.draw()));
-  await b.wish('zoom into the old town', 'click 400 400');
-  assert.ok(!clicks(b).includes('left Win a car') || b.requests.length > 1, clicks(b).join());
+  assert.match(await b.wish('zoom into the old town', 'click 400 400'), /what was at 400,400 has given way to “Win a car”, so nothing was clicked/);
+  assert.deepEqual(clicks(b), []);
+  // The same with a button that has slid to where another one was.
+  const slides = await browser(t, [{ title: 'Shop', boxes: [{ type: BUTTON, name: 'Details', x: 300, y: 300 }, { type: BUTTON, name: 'Order now', x: 300, y: 500 }] }]), [details, order] = slides.tab().boxes;
+  onTheWay(slides, 1, () => ([details.y, order.y] = [order.y, details.y]));
+  assert.match(await slides.wish('show me more of it', 'click 300 300'), /given way to “Order now”/);
+  assert.deepEqual(clicks(slides), []);
   // A clock in it that goes on is no other thing.
   const c = await browser(t, [{ title: 'Race', boxes: [{ type: WORDS, name: '0:01', x: 400, y: 400, w: 100, h: 40 }] }]);
   onTheWay(c, 9, (n) => (c.tab().boxes[0].name = `0:0${n + 1}`));
