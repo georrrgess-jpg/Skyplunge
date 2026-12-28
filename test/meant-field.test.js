@@ -3,7 +3,8 @@
 // search box of the site and the box of a form are told apart before the first letter and all the while he types.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { browser, EDIT } = require('./browser-rig');
+const { browser, EDIT, PAGE } = require('./browser-rig');
+const { sleep } = require('./rig');
 const { desk, el } = require('./aim-rig');
 const { pretend } = require('./pretend-uia');
 const { typeInto } = require('../src/main/typing');
@@ -187,6 +188,136 @@ test('in a busy browser as well: whatever moment the cursor goes to the address 
     assert.equal(b.lost, undefined, how);
     assert.equal(b.stray, undefined, `Escape is not for the page; ${how}`);
     assert.ok(Math.max(0, ...most) <= 8, `${Math.max(0, ...most)} letters were seen in the wrong bar; ${how}`);
+  }
+});
+
+/** A page with a box that has the cursor, in a browser that answers every look before it takes the letters that wait for it. */
+async function first(t, { value = 'a line', lag = () => 0, answer = () => 2, ...box } = {}) {
+  const b = await browser(t, [{ title: 'Garden', url: 'https://garden.example.com/', boxes: [{ name: 'Search products', x: 300, y: 190, w: 320 }, { name: 'Notes', x: 300, y: 260, w: 320, value, ...box }] }]);
+  const notes = b.box('Notes');
+  b.focusOn(notes);
+  b.agent.touchdown(notes);
+  b.agent.pressed = { how: 'click', at: Date.now(), hit: notes };
+  b.real({ first: true, lag, answer });
+  let most = 0;
+  const spy = setInterval(() => b.bar.typed && (most = Math.max(most, b.bar.value.length)), 1);
+  t.after(() => clearInterval(spy));
+  b.jumps = (ms) => setTimeout(() => b.after(() => { b.at0 = (notes.got ?? notes.value).length; b.focusOn(b.bar); }), ms);
+  b.types = async (text) => {
+    b.notes = [];
+    b.error = '';
+    await typeInto(b.agent, text, { signal: new AbortController().signal, notes: b.notes }).catch((e) => (b.error = e.message));
+    await b.quiet();
+    await sleep(20);
+    return { has: notes.got ?? notes.value, bar: b.bar.value, most, said: `${b.error} ${b.notes.join(' ')}`, how: `the cursor went after ${b.at0}: ${b.log.join(' | ')}; ${b.error} ${b.notes.join(' ')}` };
+  };
+  return b;
+}
+const LINE = ' and a second line that is a good deal longer than the first one was', HOME = 'https://garden.example.com/';
+
+test('a browser that says the cursor is in the box while ctrl+l waits behind the letters gets few of them at once, so few go astray, and they come out again', async (t) => {
+  let n = 0;
+  const rnd = () => ((n = (n * 1103515245 + 12345) & 0x7fffffff), n / 0x7fffffff);
+  for (const [round, ms] of [110, 5, 30, 60, 160, 90, 45, 130, 20, 75].entries()) {
+    n = 104729 * (round + 1);
+    const b = await first(t, { lag: round % 2 ? () => rnd() * 60 : () => 30 });
+    b.jumps(ms);
+    const { has, bar, most, said, how } = await b.types(LINE);
+    assert.deepEqual([has, bar], [`a line${LINE}`, HOME], `${ms} ms; ${how}`);
+    assert.ok(most <= 16, `${most} letters were seen in the bar after ${ms} ms; ${how}`);
+    if (most) assert.match(said, /The cursor left “Notes” half way/, how);
+    assert.equal(b.stray, undefined, how);
+  }
+});
+
+test('a browser that takes nothing for half a second while the cursor is on its way to the address bar does not get all the rest there, unseen', async (t) => {
+  // What stood there was marked, as before “write this instead”. That it still stands there says that nothing has come, and not that the box is mute.
+  for (const held of [450, 700]) {
+    const b = await first(t, { value: 'what stood there before', lag: () => 3 });
+    await b.agent.input.combo(['ctrl', 'a']);
+    require('../src/main/meant-field').keyed(b.agent, ['ctrl', 'a']);
+    b.after(() => sleep(held));
+    b.jumps(110);
+    const { has, bar, most, said, how } = await b.types(LINE.trim());
+    assert.deepEqual([has, bar], [LINE.trim(), HOME], how);
+    assert.ok(most <= 16, `${most} letters were seen in the bar; ${how}`);
+    assert.match(said, /The cursor left “Notes” half way/, how);
+  }
+});
+
+test('in a box that shows nothing of what it gets he looks once more at the end, and says when it went wrong and when nobody can tell', async (t) => {
+  const b = await first(t, { value: '', mute: true, lag: () => 15 });
+  let r = await b.types('one two three four five');
+  assert.equal(r.has, 'one two three four five', r.how);
+  assert.match(r.said, /“Notes” does not show what was typed\. Check/);
+  const from = Date.now();
+  r = await b.types('six seven eight nine ten');
+  assert.equal(r.has, 'one two three four fivesix seven eight nine ten', r.how);
+  assert.equal(r.said.trim(), '', 'once is enough');
+  const took = Date.now() - from;
+  b.jumps(1);
+  r = await b.types(' eleven twelve thirteen fourteen fifteen');
+  assert.equal(r.bar, HOME, r.how);
+  const [, rest] = /address bar|elsewhere/.test(r.said) && /“(.+)” was not typed/.exec(r.said) || [];
+  assert.ok(rest, r.how);
+  assert.equal(r.has + rest, `one two three four fivesix seven eight nine ten eleven twelve thirteen fourteen fifteen`, r.how);
+  assert.ok(took < 3000, `${took} ms`);
+});
+
+test('a box that stops telling what is in it is no sign that all went well', async (t) => {
+  const b = await first(t, { value: '' }), { ask } = b.uia, notes = b.box('Notes');
+  b.uia.ask = async (m, patience) => ((r) => (r && notes.value.length > 8 && 'value' in r ? { ...r, value: null } : r))(await ask(m, patience));
+  const { said, how } = await b.types('one two three');
+  assert.match(said, /“Notes” does not tell what is in it now\. Check/, how);
+});
+
+test('they go to the address bar themselves: his letters do not stay there, and what they have typed does', async (t) => {
+  for (const theirs of ['', 'news']) {
+    const b = await first(t, { lag: () => 10 });
+    setTimeout(() => b.after(() => {
+      b.focusOn(b.bar);
+      b.input.lastUserAt = Date.now() + 1;
+    }), 60);
+    // By the time that he notices there are letters of theirs behind his.
+    if (theirs) b.after(() => 0), setTimeout(() => b.after(() => (b.bar.value += theirs)), 200);
+    const { bar, most, said, how } = await b.types(LINE);
+    assert.ok(most <= 16 + theirs.length, `${most}; ${how}`);
+    assert.match(said, /look before going on/, how);
+    if (theirs) assert.match(bar, /news$/, how);
+    else assert.equal(bar, HOME, how);
+  }
+});
+
+test('the same words once more: in a box that has them already he waits until the new ones are there', async (t) => {
+  const b = await first(t, { value: 'bread and eggs', lag: () => 30 });
+  let r = await b.types(' and eggs');
+  assert.deepEqual([r.has, r.said.trim()], ['bread and eggs and eggs', ''], r.how);
+  b.jumps(1);
+  r = await b.types(' and eggs');
+  assert.deepEqual([r.has, r.bar], ['bread and eggs and eggs and eggs', HOME], r.how);
+  // Written over itself it looks as before, and that is right.
+  await b.agent.input.combo(['ctrl', 'a']);
+  require('../src/main/meant-field').keyed(b.agent, ['ctrl', 'a']);
+  r = await b.types('bread and eggs and eggs and eggs');
+  assert.deepEqual([r.has, r.said.trim()], ['bread and eggs and eggs and eggs', ''], r.how);
+});
+
+test('in a page he goes by the words before the cursor: a slow one is waited for, and what goes astray is little and said', async (t) => {
+  const text = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen\nseventeen eighteen';
+  for (const ms of [0, 60, 140]) {
+    const b = await first(t, { value: '', type: PAGE, writes: true, inPage: true, lag: () => 40 }), notes = b.box('Notes');
+    let bar = 0;
+    b.uia.behind = async (letters) => ({ text: ((b.focused() === notes ? notes : b.bar).value || '').slice(-letters) });
+    const spy = setInterval(() => b.bar.typed && (bar = Math.max(bar, b.bar.value.length)), 1);
+    if (ms) b.jumps(ms);
+    const { has, bar: address, said, how } = await b.types(text);
+    clearInterval(spy);
+    assert.equal(address, HOME, how);
+    if (!ms) assert.deepEqual([has, said.trim()], [text, ''], how);
+    else {
+      assert.match(said, /the cursor went elsewhere while typing, so “[^]+” was not typed; look before going on/, how);
+      assert.ok(bar <= 34, `${bar} letters in the bar; ${how}`);
+    }
   }
 });
 

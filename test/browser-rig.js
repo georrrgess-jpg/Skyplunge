@@ -151,8 +151,9 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
    * worked off so far, however long that takes. Letters in its bar open a list that lies over the page and has the keyboard, as
    * far as Windows tells. The first Escape only closes it.
    * @param lag () => ms for each thing in the queue  @param answer () => ms more for each look
+   * @param first looks are answered before all that waits in the queue, as Windows does it: they tell the truth, and nothing of what is to come
    */
-  b.real = ({ lag = () => 0, answer = () => 0 } = {}) => {
+  b.real = ({ lag = () => 0, answer = () => 0, first = false } = {}) => {
     const { combo: press, click, taps } = input, { ask } = uia;
     let queue = Promise.resolve(), list = null;
     const over = () => (r.things = r.things.filter((e) => e !== list), (list = null), b.bar.typed && b.focusOn(b.bar));
@@ -160,7 +161,10 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
     const letters = (some) => does(() => {
       const has = list ? b.bar : b.focused();
       if (!has || !(has.type === EDIT || has.writes)) return void (b.lost = (b.lost || '') + some);
-      has.value = (has === b.bar && !b.bar.typed ? '' : has.value || '') + some;
+      const text = (has.all || (has === b.bar && !b.bar.typed) ? '' : has.value || '') + some;
+      has.all = false;
+      if (has.mute) has.got = (has.got || '') + some;
+      else has.value = text;
       if (has !== b.bar) return;
       b.bar.typed = true;
       if (!list) r.things.push((list = { type: 50007, name: `${some} - Google Search`, x: 420, y: 230, w: 600, h: 300 }));
@@ -187,7 +191,8 @@ async function browser(t, tabs = ['YouTube'], { exe = 'chrome', ...options } = {
     };
     input.click = async (x, y, { sure, ...o } = {}) => (await sure?.(), does(() => click(x, y, o)), void (await sleep(12)));
     input.taps = async (...args) => (does(() => taps(...args)), void (await sleep(10)));
-    const slow = (m, patience = 180) => Promise.race([queue.then(() => sleep(answer())).then(() => ask(m, patience)), sleep(patience).then(() => null)]);
+    b.after = does; // a shortcut of somebody else lines up like the letters
+    const slow = (m, patience = 180) => Promise.race([(first ? Promise.resolve() : queue).then(() => sleep(answer())).then(() => ask(m, patience)), sleep(patience).then(() => null)]);
     uia.ask = slow;
     uia.address = async () => (await queue, { address: b.bar.value });
     b.quiet = () => queue;

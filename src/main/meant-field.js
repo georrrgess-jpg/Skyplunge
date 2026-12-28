@@ -58,6 +58,7 @@ const front = (bob) => bob.input.listWindows?.().find((w) => w.front) || null;
 /** After a shortcut: what it was meant to put the cursor in. */
 function keyed(bob, combo) {
   const keys = combo.join('+').toLowerCase();
+  bob.marked = /^(?:ctrl|cmd)\+a$/.test(keys) ? Date.now() : 0; // the next letter takes the place of all that is there
   if (STAYS.test(keys)) return;
   const w = front(bob), table = !w ? null : isBrowser(w) ? WEB : w.exe === 'explorer' ? FOLDER : null, place = placeIn(w);
   // A site with a shortcut of its own for it takes the key before the browser does.
@@ -67,7 +68,7 @@ function keyed(bob, combo) {
 }
 
 /** What else he does with the screen puts the cursor somewhere new, so an earlier shortcut says nothing any longer. */
-const moved = (bob) => void (bob.meant = null);
+const moved = (bob) => void (bob.meant = null, bob.marked = 0);
 
 const ADDRESS = (s) => !/\s/.test(s) && (!!toUrl(s) || /^[a-z][\w+.-]*:(?:\/\/|\w)/i.test(s) || /^(?:%\w+%|[a-z]:)?\\/i.test(s) || /^shell:/i.test(s));
 const CUT = /\s*(?:[,;]\s+|\.\s+|\b(?:and then|then|and)\s+)/i;
