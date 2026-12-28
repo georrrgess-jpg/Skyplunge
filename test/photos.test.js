@@ -33,6 +33,12 @@ test('a sentence is taken apart into what, where, when, who and what not', () =>
     ['show me my photos of a red kayak on a lake last summer', 'a red kayak on a lake |  |  |  | Summer 2026 | '],
     ['my photos from Italy', ' |  |  | Italy |  | '],
     ['find my pictures of the dog on the beach in Portugal in 2019', 'the dog on the beach |  |  | Portugal | 2019 | '],
+    ['my photos of a surfer in the waves from Spain', 'a surfer in the waves |  |  | Spain |  | '],
+    ['photos of a boat on the sea near the coast in Portugal without people', 'a boat on the sea near the coast |  | none | Portugal |  | '],
+    ['photos with nobody on them', ' |  | none |  |  | '],
+    ['photos of a Christmas tree', 'a Christmas tree |  |  |  |  | '],
+    ['my photos from Christmas', ' |  |  |  | Christmas | '],
+    ['photos of lavender in the south of France', 'lavender |  |  | France |  | '],
     ['photos of Anna at the pool', 'at the pool |  |  |  |  | Anna'],
     ['photos of a rose', 'a rose |  |  |  |  | '],
     ['my beach photos without people', 'beach |  | none |  |  | '],
@@ -321,5 +327,23 @@ test('the wall: nothing cut, nothing over the edge, the first one largest, and t
     });
     if (n >= 12 && width >= 640) assert.ok(boxes.slice(1, 12).every((b) => b.w * b.h <= boxes[0].w * boxes[0].h * 1.001), `${width}, ${n}: the best one is the largest`);
     for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']) assert.ok(beside(boxes, Math.floor(n / 2), key) in boxes);
+  }
+});
+
+test('the model may put up a wall too, and hears only how it went', async () => {
+  const pack = require('../src/main/packs/photos'), { photos: op } = pack.ops, asked = [], batch = { notes: [] };
+  const was = pack.photos;
+  try {
+    pack.photos = null;
+    assert.equal(pack.when.test('make something of my photos'), false);
+    pack.photos = { on: () => true, find: async (w) => (asked.push(w), { answer: '9 photos from Italy.' }), line: () => '' };
+    for (const [s, want] of [['put my photos of the lake on the wall', true], ['open the photos app', false], ['find me pictures of whales on the web', false], ['write to my boss', false]]) assert.equal(pack.when.test(s), want, s);
+    assert.throws(() => op.parse('  '), /needs words/);
+    await op.run({}, op.parse('"the lake in Italy"'), { batch });
+    assert.deepEqual([asked, batch.notes], [['the lake in Italy'], ['The wall is up in Bob’s window. 9 photos from Italy.']]);
+    pack.photos.on = () => false;
+    await assert.rejects(op.run({}, { said: 'x' }, { batch }), /switched off/);
+  } finally {
+    pack.photos = was;
   }
 });

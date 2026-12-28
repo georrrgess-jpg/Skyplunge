@@ -4,7 +4,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Photos, MISSING } = require('../photos/photos');
+const { Photos } = require('../photos/photos');
 const { command } = require('../photos/voice');
 const { nameOf } = require('../photos/faces');
 const { Darkroom } = require('../toolkit/darkroom');
@@ -19,7 +19,6 @@ const WALL = 12, MOST_ALBUM = 500;
 const num = (n) => Number(n || 0).toLocaleString('en-US'), many = (n, one = 'photo') => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
 const cut = (s, n = 60) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const url = (b) => (b ? `data:image/${b[0] === 0xff ? 'jpeg' : 'webp'};base64,${Buffer.from(b).toString('base64')}` : '');
-const NUMBERS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 
 module.exports = (ctx) => {
   const { app, agent, talk, settings, home, files, shell, makeWindow, send, listen, onSettings, onQuit } = ctx, more = ctx.photos || {};
@@ -569,5 +568,5 @@ module.exports = (ctx) => {
 
   /** For parts/saved.js: what is kept, and a way to delete it. */
   const list = () => (fs.existsSync(photos.file) ? [{ id: 'photos', name: 'what I know about your photos', at: photos.kept.scanned || 0 }] : []).concat(fs.existsSync(photos.people.file) ? [{ id: 'faces', name: 'the face groups', at: 0 }] : []);
-  return { photos, skill, list, drop: (id) => (id === 'faces' ? noFaces() : off()), status, command, missing: MISSING, wall: () => wall, NUMBERS };
+  return { photos, skill, list, drop: (id) => (id === 'faces' ? noFaces() : off()), status, wall: () => wall };
 };

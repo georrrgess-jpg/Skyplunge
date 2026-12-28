@@ -17,7 +17,8 @@ const PLACE = /(?<![\p{L}\p{N}])((?:taken |shot |made )?(?:only |just )?(?:taken
 
 /** The place that is named, the longest name that fits first. @returns { where, rest, soft } */
 function place(text, places, mine) {
-  for (const m of text.matchAll(PLACE)) {
+  PLACE.lastIndex = 0;
+  for (let m; (m = PLACE.exec(text)); PLACE.lastIndex = m.index + m[1].length) { // on from the next word: "in the waves from Spain"
     const words = m[3].split(' '), how = m[1].toLowerCase();
     for (let n = words.length; n > 0; n--) {
       const said = words.slice(0, n).join(' '), low = plain(said);
@@ -82,6 +83,9 @@ function understand(said, { now = Date.now(), places, mine = null, names = [] } 
       t = t.slice(0, but.index);
     }
   }
+  t = t.replace(/(?:\bwith )?\b(?:nobody|no ?-?one|empty of people)\b(?: (?:in|on|around)(?: (?:it|them|there))?)?/i, () => ((q.people = 'none'), ' '));
+  // The list of places knows the country and not its south.
+  t = t.replace(/\b(in|from) (?:the )?(?:(?:far )?(?:north|south|east|west)(?:-?(?:east|west))?|middle|center|centre|heart) of (?=(?:the )?\p{Lu})/giu, '$1 ').replace(/\b(in|from) (?:north|south|east|west|central)(?:-?(?:east|west))?ern (?=\p{Lu})/giu, '$1 ');
   t = t.replace(NOT, (all, what) => {
     if (new RegExp(`^${PEOPLE}(?: (?:in|on) (?:it|them))?$`, 'i').test(what.trim())) q.people = 'none';
     else if (!EMPTY.test(what)) q.not.push(clean(what));

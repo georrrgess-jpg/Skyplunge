@@ -17,6 +17,8 @@ function easter(y) {
   return at(y, Math.floor(f / 31) - 1, (f % 31) + 1);
 }
 // Feasts: the words for one, and its days in a year.
+/** "A Christmas tree" is something to see, and hangs in many a November. */
+const THINGS = 'trees?|lights?|markets?|decorations?|presents?|gifts?|cookies|cakes?|eggs?|bunn(?:y|ies)|baskets?|costumes?|pumpkins?|sweaters?|jumpers?|stockings?|ornaments?|cards?|wreaths?|turkeys?|parades?|fireworks';
 const FEASTS = [
   ['Christmas', "christmas(?: (?:time|eve|day|season))?|xmas", (y) => [at(y, 11, 20), at(y, 11, 28)]],
   ['New Year', "new year'?s?(?: (?:eve|day))?", (y) => [at(y, 11, 31), at(y + 1, 0, 2)]],
@@ -65,7 +67,7 @@ function when(text, now = Date.now(), { south = false } = {}) {
     || find(`(an?|one|two|three|four|five|six|seven|eight|nine|ten|\\d{1,2}) years? ago`, (m) => { const y = year - (COUNT[m[1].toLowerCase()] || +m[1] || 1); return { spans: [[at(y, 0), at(y + 1, 0)]], label: String(y) }; })
     || find(`${Y}`, (m) => ({ spans: [[at(+m[1], 0), at(+m[1] + 1, 0)]], label: m[1] }))
     || find(`the ((?:19|20)?[89012]0)'?s`, (m) => { const y = +m[1] < 100 ? (+m[1] > 30 ? 1900 : 2000) + +m[1] : +m[1]; return { spans: [[at(y, 0), at(y + 10, 0)]], label: `The ${y}s` }; })
-    || FEASTS.reduce((had, [name, said, days]) => had || find(`(?:every )?(?:${said})`, () => ({ spans: years(days), label: name, soft: true })), null)
+    || FEASTS.reduce((had, [name, said, days]) => had || find(`(?:every )?(?:${said})(?! (?:${THINGS}))`, () => ({ spans: years(days), label: name, soft: true })), null)
     || (/\b(?:from|in|during|taken|every|over|only)(?: the)? (?:last |every )?(?:spring|summer|autumn|fall|winter)\b/i.test(t) ? find(`(?:every )?(spring|summer|autumn|fall|winter)`, (m) => { const [a, b] = season(m[1].toLowerCase()); return { spans: years((y) => [at(y, a), at(y, b)]), label: cap(m[1]), soft: true }; }) : null)
     || (/\b(?:from|in|during|taken|every)(?: every)? (?:january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(t) ? find(`(?:every )?(${MONTHS.join('|')})`, (m) => ({ spans: years((y) => [at(y, mo(m[1])), at(y, mo(m[1]) + 1)]), label: BIG[mo(m[1])] })) : null)
     || recent(text, now);
@@ -77,7 +79,7 @@ function recent(text, now) {
   const months = /\b(?:the )?(?:last|past) (two|three|four|five|six|\d{1,2}) months\b/i.exec(text);
   const p = months ? { from: now - (COUNT[months[1].toLowerCase()] || +months[1]) * 30.4 * DAY, to: now, label: months[0], rest: text.replace(months[0], ' ') } : past(text, now);
   if (!p) return null;
-  const label = p.label.replace(/^(?:on|in|at) (?:the )?(?=\p{L})/iu, '');
+  const said = /\b(?:last|this) (?:weekend|week|month)\b/i.exec(text), label = said && said[0].toLowerCase().endsWith(p.label.toLowerCase().split(' ').at(-1)) ? said[0].toLowerCase() : p.label.replace(/^(?:on|in|at) (?:the )?(?=\p{L})/iu, '');
   return { spans: [[wall(p.from), wall(p.to)]], label: label[0].toUpperCase() + label.slice(1), rest: p.rest.replace(/\b(?:only |just )?(?:taken |shot )?(?:from|in|on|of|during|at)\s*$/i, '').replace(/\s+/g, ' ').trim() };
 }
 

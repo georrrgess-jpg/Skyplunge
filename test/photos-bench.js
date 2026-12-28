@@ -131,7 +131,7 @@ async function main() {
     const some = ids.filter((_, i) => person(i)).slice(0, 400);
     for (const id of some) { const bytes = new Uint8Array(fs.readFileSync(path.join(pictures, file(id)))), t0 = performance.now(), got = await look(bytes); took0 += performance.now() - t0; f.add(id, got); n += got.length; many += got.length > 0; }
     f.tidy();
-    const wrong = f.list().filter((g) => g.n > 1), mixed = wrong.reduce((x, g) => x + g.n, 0);
+    const wrong = f.list({ least: 2 }), mixed = wrong.reduce((x, g) => x + g.n, 0);
     console.log(`\nFaces: ${n} on ${many} of ${some.length} photos with people, ${Math.round(took0 / some.length)} ms each. ${mixed} photos (${pct(mixed / many)}) share a group with another photo, where nearly every one should stand alone: ${wrong.slice(0, 8).map((g) => f.of(g.id).join('+')).join(', ')}`);
     for (const id of some.filter((x) => (f.photos.get(x) || []).length === 1).slice(0, 100)) {
       const got = await look(await dark.again(new Uint8Array(fs.readFileSync(path.join(pictures, file(id)))), { light: 0.75, turn: 8, cut: 0.04, most: 520 })), was = f.photos.get(id)[0].group;
