@@ -118,7 +118,7 @@ function channel(ctx, host, ledger, check) {
     if (!validPage(p,tab)) throw blocked('I couldn’t verify the page or its controls.');
     ledger.add(tab.browser, p);
     return { browser: tab.browser, ...scope(p), doc: p.doc, title: plain(p.title), text: tame(p.text),
-      elements: p.elements.map(({ ref, role, name, act, to }) => ({ ref, role, name: plain(name), ...(act && { act }), ...(to && { to: plain(to, 253) }) })),
+      elements: p.elements.map(({ ref, role, name, act, to, opens }) => ({ ref, role, name: plain(name), ...(act && { act }), ...(opens === true && { opens: true }), ...(to && { to: plain(to, 253) }) })),
       tables: p.tables, ...(p.free === true && tab.permission === 'always' && { free: true }) };
   }
   /** @param always ask, however harmless it looks  @param said what the person said  @param heard what Bob has read anywhere */

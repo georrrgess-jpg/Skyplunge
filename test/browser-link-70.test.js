@@ -86,7 +86,7 @@ test('He asks before each step where the site is only open once, was allowed bef
 });
 
 test('Words that make a step risky are those of risk.js, in every language it knows, and whatever agrees to something is asked', () => {
-  const page = { free: true, origin: A, title: 'T', text: '', elements: [] };
+  const page = { free: true, origin: A, title: 'T', text: 'This site uses cookies.', elements: [] };
   const click = (name, more) => doubt(page, 'click', { role: 'button', name, ...more });
   for (const name of ['Send', 'Buy now', 'Pay', 'Delete', 'Publish', 'Sign in', 'Log out', 'Subscribe', 'Löschen', 'Envoyer', 'Comprar', 'Elimina', 'Verwijderen', '送信', '购买', 'OK', 'Yes', 'Don’t save', 'I agree', 'Accept', 'Accept terms', 'Zustimmen', 'Follow', 'Confirm booking', 'Vote',
     'Einloggen', 'Se connecter', 'Iniciar sesión', 'Accedi', 'Inloggen', 'ログイン', 'Continue with Google', 'Bid', 'Invite', 'Share', 'Comment', 'Merge pull request', 'Turn off two-step verification',
@@ -96,6 +96,31 @@ test('Words that make a step risky are those of risk.js, in every language it kn
   for (const name of ['More about the bridge', 'Page 2', 'Contact']) assert.equal(doubt(page, 'click', { role: 'link', name }), '', name);
   assert.ok(doubt({ ...page, free: undefined }, 'click', { role: 'button', name: 'Show more' }));
   assert.ok(doubt(page, 'enter', { role: 'textbox', name: 'Name' }));
+});
+
+test('A button is pressed unasked only when its words say that it shows, turns or narrows something', () => {
+  const page = { free: true, origin: A, title: 'T', text: 'The bridge is open.', elements: [] };
+  const click = (name, more, on = page, extra) => doubt(on, 'click', { role: 'button', name, ...more }, extra);
+  for (const name of ['Apply', 'Upload', 'Reset', 'Clear all', 'Archive', 'Disconnect', 'Confirm', 'Continue', 'Proceed', 'Save', 'Done', 'Leave group', 'End call', 'Message seller', 'Claim offer', 'Top up', 'Place bet', 'Retweet', 'Upvote',
+    'Fork', 'Deploy to production', 'Restart', 'Kick', 'Decline', 'Mark all as read', 'Request refund', 'Grant access', 'Go live', 'Order again', 'Choose file', 'Hide', 'Yes', 'No', 'Go', '❤', '👍', '🗑', '×', '+', '✓', '⋮',
+    'Log in to see prices', 'Sign up to read more', 'Show more (Buy now)', 'View and pay', 'Show more and follow', 'Next & submit', 'Open a bank account', 'Switch to annual billing', 'Show my location', 'Close account', 'Reject all',
+    'Hochladen', 'Bestätigen', 'Zur Kasse', 'Alle löschen', 'Konto schließen', 'Ansehen und bestellen', 'Valider', 'Déconnexion', 'Guardar', 'Tramitar pedido', 'Conferma', 'Opslaan', 'Aceitar', 'Zatwierdź', 'Подтвердить', '確定', '投稿する', '确认', '提交',
+    '확인', 'تأكيد', 'אישור', 'Onayla', 'Köp', 'Slet', 'Osta', 'Koupit', 'Törlés', 'Trimite', 'Αγορά', 'ยืนยัน', 'Gửi', 'Hapus', 'खरीदें', 'Vrumf']) assert.ok(click(name), name);
+  for (const name of ['Show details', 'View order', 'See all reviews', 'Show comments', 'Load more results', 'Close dialog', 'Clear filters', 'Apply filters', 'Reset search', 'Reviews (128)', 'Shipping & returns', 'Page 4', 'XL', '42', 'Next ›', '› (Next page)', 'Sort by: Newest',
+    'Check availability', 'Mehr anzeigen', 'Details anzeigen', 'Schließen', 'Voir plus', 'Fermer', 'Ver más', 'Cerrar', 'Mostra altro', 'Chiudi', 'Meer tonen', 'Sluiten', 'Ver mais', 'Fechar']) assert.equal(click(name), '', name);
+  // What the page itself says about it, and what the person has said.
+  assert.equal(click('Vrumf', { opens: true }), '');
+  assert.ok(click('Delete', { opens: true }));
+  assert.equal(click('Ocean blue', {}, page, { said: 'take the ocean blue one' }), '');
+  assert.ok(click('Ocean blue', {}, page, { said: 'take the blue one' }));
+  assert.ok(click('Apply', {}, page, { said: 'press apply' }));
+  // Going on is harmless, but not where it orders something or agrees to it.
+  for (const text of ['Order summary. Total due 40 EUR', 'By clicking Next you agree to our terms.']) for (const name of ['Next', 'Weiter']) assert.ok(click(name, {}, { ...page, text }), text);
+  assert.equal(click('Next', {}, { ...page, text: 'By continuing you agree to our cookies.' }), '');
+  for (const name of ['Köp', 'Upvote', '👍', '购买', 'Kup teraz', 'Disconnect']) assert.ok(doubt(page, 'click', { role: 'link', name }), name);
+  for (const name of ['Archive', 'Share price news', 'Over the river', '›']) assert.equal(doubt(page, 'click', { role: 'link', name }), '', name);
+  for (const name of ['Make my profile public', 'Email me offers', 'Gift wrap']) assert.ok(doubt(page, 'click', { role: 'checkbox', name }), name);
+  assert.equal(doubt(page, 'click', { role: 'checkbox', name: 'Red ones' }), '');
 });
 
 test('What Bob has only read elsewhere is not typed into a site without a question', async (t) => {

@@ -121,6 +121,22 @@ test('What sends, switches or acts by its address is told apart, and never happe
   assert.equal((await act({ op: 'click', ref: more.ref, approved: 'rule' })).code, 'STALE');
 });
 
+test('A link that leads nowhere is a button, and one that votes, cancels or deletes by its address or its framework is told apart', async (t) => {
+  const { read, act } = await fixture(t, '<main><p>Things</p><h2 id="part">Part</h2><a href="#">Ship it</a><a href="#part">To the part</a><a href="#/settings">Settings</a><a href="#nowhere">Nowhere</a><span role="link" tabindex="0">Fake</span>' +
+    '<a href="/vote?id=3&amp;how=up">Three</a><a href="/orders?action=cancel&amp;id=3">Four</a><a href="/friends/accept/9">Five</a><a href="/news/how-to-vote-in-may">Voting</a>' +
+    '<a href="/item/6" data-method="delete">Six</a><a href="/item/7" data-method="get">Seven</a><button type="button" hx-post="/item/8">Eight</button>' +
+    '<button type="button" aria-expanded="false">Bridges</button><details><summary>Rivers</summary>Long ones</details><button type="button">Boats</button>' +
+    '<form action="/vote"><input type="search" aria-label="Find"><button>Look</button></form></main>');
+  const report = await read();
+  const told = Object.fromEntries(report.elements.map((e) => [e.name, [e.role, e.act || '', e.opens ? 'opens' : ''].join(' ').trim()]));
+  assert.deepEqual(told, { 'Ship it': 'button', 'To the part': 'link', Settings: 'link', Nowhere: 'button', Fake: 'button', Three: 'link address', Four: 'link address', Five: 'link address', Voting: 'link',
+    Six: 'link address', Seven: 'link', Eight: 'button submit', Bridges: 'button  opens', Rivers: 'button  opens', Boats: 'button', Find: 'textbox', Look: 'button submit' });
+  for (const { ref } of report.elements.filter((e) => e.act)) {
+    await read();
+    assert.equal((await act({ op: 'click', ref, approved: 'rule' })).code, 'BLOCKED');
+  }
+});
+
 test('A box that only searches can be sent off, and nothing else can', async (t) => {
   const { page, read, act, find } = await fixture(t, '<form id="s" role="search"><input type="search" aria-label="Search"><button>Go</button></form>' +
     '<form id="m"><input aria-label="Subject" name="subject"><textarea aria-label="Words"></textarea><button>Go on</button></form>');

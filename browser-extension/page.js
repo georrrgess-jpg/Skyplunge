@@ -159,15 +159,34 @@ function inPage(request) {
 
   // Where a link leads can do something by being opened. Long addresses are headlines, and "order=price" sorts a list.
   const acting = /(?:^|[^a-z])(?:delete|remove|pay|order|checkout|buy|send|submit|publish|log-?out|unsubscribe)(?:[^a-z]|$)/i;
-  const does = (dest) => (dest.pathname + '/' + dest.search.replace(/\b(?:sort_?)?order(?:_?by)?=[a-z_.-]+/gi, '')).split(/[/?&=]+/)
-    .some((piece) => acting.test(piece) && piece.split(/[^\p{L}\p{N}]+/u).length < 5);
+  // Words that stand in many headlines and sections count only as a whole piece: /vote?id=3, ?action=cancel, /friends/accept.
+  const deeds = new RegExp('^(?:' + [
+    '(?:up|down|un)?vote|(?:un|dis)?like|(?:un)?follow|(?:un)?subscribe|accept|decline|reject|approve|confirm|verify|(?:de)?activate|enable|disable|cancel|revoke|reset|renew|refund|withdraw',
+    'join|leave|rsvp|sign[-_]?out|log[-_]?off|(?:un)?block|(?:un)?mute|flag|(?:un)?star|(?:un)?favou?rite|(?:un)?bookmark|donate|claim|redeem|bid|purchase|transfer|book[-_]?now|reserve',
+    'trash|spam|unarchive|restore|clear|empty|destroy|drop|kill|erase|wipe|purge|deploy|execute|restart|reboot|shutdown|merge|mark[-_]?(?:all[-_]?)?(?:as[-_]?)?read|(?:add|remove)[-_]?friend',
+    'loeschen|l%C3%B6schen|abmelden|kuendigen|bestellen|kaufen|bestaetigen|supprimer|deconnexion|acheter|commander|confirmer|eliminar|borrar|comprar|cerrar-sesion|confirmar|elimina|acquista|esci|verwijderen|bestel|uitloggen|excluir|sair',
+  ].join('|') + ')$', 'i');
+  const does = (dest) => (dest.pathname + '/' + dest.search.replace(/\b(?:sort_?)?order(?:_?by)?=[a-z_.-]+/gi, '') + dest.hash.replace(/^#!?\//, '/')).split(/[/?&=]+/)
+    .some((piece) => deeds.test(piece) || (acting.test(piece) && piece.split(/[^\p{L}\p{N}]+/u).length < 5));
+  // What the page's own framework sends when such a thing is pressed, whatever it looks like.
+  const SENDS = '[data-method]:not([data-method=get i]),[data-turbo-method]:not([data-turbo-method=get i]),[data-confirm],[data-turbo-confirm],[hx-post],[hx-put],[hx-patch],[hx-delete],[hx-confirm]';
+  /** Links that lead nowhere are buttons in disguise: what they do is up to the page. */
+  function leads(el) {
+    if (!el.matches('a[href]')) return false;
+    const to = el.getAttribute('href').trim();
+    if (!to || to === '#' || to === location.href) return false;
+    if (!to.startsWith('#') || /^#!?\//.test(to)) return true;
+    let id = to.slice(1);
+    try { id = decodeURIComponent(id); } catch { /* as it stands */ }
+    return id === 'top' || !!el.getRootNode().getElementById(id) || document.getElementsByName(id).length > 0;
+  }
   const LOOKS = 'input[type=search],[role=searchbox],input[name=q],input[name=query],input[name=search],input[name=keyword],input[name=keywords],input[name=search_query]';
   /** A box that only looks something up: Enter in it or its button changes nothing for anybody. */
   function searches(form, el) {
     if (!form) return el.matches(LOOKS);
     const boxes = [...form.elements].filter((box) => box.matches('input,textarea,select') && !box.matches('input[type=hidden],input[type=submit],input[type=button],input[type=reset]') && shown(box));
     return boxes.length <= 3 && !boxes.some((box) => box.matches('textarea,input[type=email],input[type=tel],input[type=file]')) &&
-      form.getAttribute('method')?.toLowerCase() !== 'post' && boxes.some((box) => box.matches(LOOKS));
+      form.getAttribute('method')?.toLowerCase() !== 'post' && !form.matches(SENDS) && !(URL.canParse(form.action) && does(new URL(form.action))) && boxes.some((box) => box.matches(LOOKS));
   }
 
   function describe(el) {
@@ -178,7 +197,7 @@ function inPage(request) {
     const aria = el.getAttribute('role');
     const type = el.type;
     let role = 'button';
-    if (el.matches('a[href],[role=link]')) role = 'link';
+    if (el.matches('a[href],[role=link]')) role = leads(el) ? 'link' : 'button';
     else if (el.matches('input[type=checkbox],[role=checkbox],[role=switch]')) role = 'checkbox';
     else if (el.matches('input[type=radio],[role=radio]')) role = 'radio';
     else if (el.matches('select')) role = 'combobox';
@@ -212,15 +231,19 @@ function inPage(request) {
       }
       if (link && does(dest)) act = 'address';
     }
+    if (el.closest(SENDS)) act = link ? 'address' : 'submit';
     // Bob asks before he presses these, whatever they are called.
     if (el.matches('[role=switch]') || el.closest('[role=switch]')) act = 'switch';
     else if (role === 'button' && form && /^(?:submit|image)$/.test(type) && !searches(form, el)) act = 'submit';
     else if (role === 'textbox' && !el.isContentEditable && el.matches('input') && searches(form, el)) act = 'search';
+    // The page says of these that they only open something in it, or that they look something up.
+    const opens = role === 'button' && !act && (el.matches('summary,[role=tab],[aria-expanded],[aria-haspopup]:not([aria-haspopup=false])') ||
+      (!!form && /^(?:submit|image)$/.test(type)));
     // Keep full addresses and form details inside the isolated world. A changed
     // node, destination, label or kind invalidates even an approved reference.
     const identity = JSON.stringify([role, name, type, aria, el.id, el.getAttribute('name'), href, el.getAttribute('aria-controls'),
-      el.getAttribute('formmethod'), form?.method, el.checked, el.getAttribute('aria-checked'), seen, act]);
-    return { el, role, name, identity, act, to, link };
+      el.getAttribute('formmethod'), form?.method, el.checked, el.getAttribute('aria-checked'), seen, act, opens]);
+    return { el, role, name, identity, act, to, link, opens };
   }
 
   // A Next label is not enough. Require an unambiguous association with this
@@ -294,7 +317,7 @@ function inPage(request) {
   const selectors = 'a[href],button,summary,input,textarea,select,[contenteditable=true],[contenteditable=""],[role=link],[role=button],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[role=radio]';
   for (const el of all(selectors).slice(0, 1600)) {
     const item = describe(el);
-    if (item) elements.push({ ref: refs.push(item), role: item.role, name: item.name, ...(item.act && { act: item.act }), ...(item.to && { to: item.to }) });
+    if (item) elements.push({ ref: refs.push(item), role: item.role, name: item.name, ...(item.act && { act: item.act }), ...(item.opens && { opens: true }), ...(item.to && { to: item.to }) });
     if (refs.length === 250) break;
   }
   const candidates = refs.filter(({ role, name }) => ['link', 'button'].includes(role) && pagerLabel.test(name));
