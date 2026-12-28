@@ -58,6 +58,7 @@ function helper(task, d, { habits = HABITS, can = {}, day = 0 } = {}) {
     const ran = Number(/\bRan (\d+) commands?\b/.exec(text)?.[1] ?? 0), all = m.wrote.filter((w) => !/^(?:else)\b/.test(w.line)), first = all[ran];
     m.halted = ran < all.length;
     m.failed = m.halted ? first : null;
+    m.left = m.halted ? all.slice(ran).map((w) => w.line) : [];
     if (m.halted && first.step >= 0) m.cursor = first.step;
     if (m.halted && first.step < 0) m.cursor = all.slice(ran).find((w) => w.step >= 0)?.step ?? m.cursor; // an `expect` that did not come: what led there has run
   }
@@ -129,12 +130,6 @@ function helper(task, d, { habits = HABITS, can = {}, day = 0 } = {}) {
       put(`until ${signs[next.at] || signs[next.to] || 'Ready'}`);
       m.at = next.at || m.at;
     }
-    // `rest` does what was not run, from the line that failed on, or after it.
-    const left = can.rest && m.halted && !m.again && !fix && m.cursor === before && /`rest`/.test(report) && m.wrote.filter((w) => w.step >= m.cursor);
-    if (left?.length > 1 && left[0].step === m.cursor && typeof route[m.cursor].do === 'string') {
-      put('rest');
-      return finish(lines, [], left);
-    }
     for (let i = m.cursor, first = true; ; i++) {
       const s = route[i];
       if (!s) {
@@ -196,10 +191,15 @@ function helper(task, d, { habits = HABITS, can = {}, day = 0 } = {}) {
     for (let k = i + 1; k < route.length; k++) if (route[k].stage || (route[k].skip && route[k].at === route[i].at)) return k;
     return route.length;
   }
-  function finish(lines, more = [], rest = []) {
-    m.wrote = [...lines.filter((l) => l.line !== 'rest'), ...rest, ...more.map((line) => ({ line, step: -1 }))].map((l) => ({ ...l }));
-    if (rest.length) m.cursor = Math.max(m.cursor, ...rest.map((l) => l.step + 1));
-    return [...lines.map((l) => l.line), ...more].join('\n');
+  function finish(lines, more = []) {
+    m.wrote = [...lines, ...more.map((line) => ({ line, step: -1 }))].map((l) => ({ ...l }));
+    const out = m.wrote.map((l) => l.line);
+    // Where what it wants to do now holds just the lines that were not run, or those after the one that failed, it says so in a word.
+    for (const [word, left] of can.rest && /`rest`/.test(m.report) ? [['rest', m.left], ['rest next', m.left.slice(1)]] : []) {
+      const at = left.length > 1 ? out.findIndex((_, i) => left.every((l, k) => out[i + k] === l)) : -1;
+      if (at >= 0) return [...out.slice(0, at), word, ...out.slice(at + left.length)].join('\n');
+    }
+    return out.join('\n');
   }
   return { reply, memory: m, route };
 }

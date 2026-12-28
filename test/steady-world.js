@@ -201,6 +201,7 @@ function desktop(r, task, { day = 0 } = {}) {
     type: async (text) => {
       await sleep(8 + text.length * 2);
       input.mark();
+      if (d.goTo) return void (d.goTo = text);
       const enter = /\n$/.test(text), said = text.replace(/\n$/, '');
       if (d.focus && said) {
         const k = key(d.focus.name, d.focus.where), next = d.all ? said : String(d.values[k] ?? '') + said;
@@ -215,6 +216,7 @@ function desktop(r, task, { day = 0 } = {}) {
       await sleep(14);
       input.mark();
       const k = keys.join('+');
+      if (d.goTo && k === 'enter') return void (d.act(`cell ${(d.cell = d.goTo)}`), (d.goTo = ''));
       if (k === 'ctrl+a') return void ((d.all = true), d.focus && (d.was = String(d.values[key(d.focus.name, d.focus.where)] ?? '')));
       if (k === 'delete' && d.all && d.focus) return void ((d.values[key(d.focus.name, d.focus.where)] = ''), (d.all = false));
       if (k === 'enter') return enterKey();
@@ -318,17 +320,18 @@ function desktop(r, task, { day = 0 } = {}) {
 
   r.agent.openUrl = async (u) => {
     const p = now(), hit = Object.keys(task.screens).find((k) => { const { url } = page(k); return url && u.includes(url); });
-    d.act(`open ${u}`, !!p.url && u.includes(p.url) && !d.loading && !p.broken);
+    d.act(`open ${u}`, !!p.url && u === d.opened && u.includes(p.url) && !d.loading && !p.broken);
+    d.opened = u;
     if (!hit) throw new Error(`nothing at ${u}`);
     d.go(task.opens?.(d, hit, u) || hit);
   };
   r.agent.browsers.launch = async () => null;
-  // The Go to box of a sheet is opened, filled in and closed again, unless something is in the way.
-  r.agent.goToCell = async (range) => {
-    await sleep(650);
-    if (d.top || !now().pastes) throw new Error('the Go to box did not open; finish or cancel the cell being edited (enter or esc) and try again, or click the cell');
-    d.act(`cell ${range}`);
-    d.cell = range;
+  // The box of a sheet that goes to a cell opens, unless something is in the way.
+  r.agent.openBox = async () => {
+    await sleep(500);
+    if (d.top || !now().pastes) throw new Error('the box to type in did not open');
+    d.goTo = ' ';
+    return () => {};
   };
   r.agent.apps.find = (name) => (task.apps?.[name.toLowerCase()] ? { name } : null);
   r.agent.apps.launch = async ({ name }) => {

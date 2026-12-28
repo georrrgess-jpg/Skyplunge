@@ -185,7 +185,7 @@ const task = (name, t) => tasks.push({ name, ...t });
       saving: box('Save this file', 'Choose a location', [field('File name'), button('Cancel', close), button('Save', (d) => ((d.s.name = val(d, 'saving', 'File name')), d.close(), d.show('paper')))]),
     },
     shown: (d, n) => n === 'cars' && firstTime(d, 'wall', () => setTimeout(() => d.at === 'cars' && d.show('wall'), 900), () => {}),
-    signs: { bikes: 'Bikes in the city', trams: 'A tram every five minutes', cars: 'Fewer cars downtown', doc: 'Blank document', paper: 'Document1', saving: 'Choose a location' }, boxes: { wall: 'Continue without an account' }, say: 'Reading the three articles.',
+    signs: { bikes: 'Bikes in the city', trams: 'A tram every five minutes', cars: 'Fewer cars downtown', doc: 'Blank document', paper: 'Document1 | City traffic - Word', saving: 'Choose a location' }, boxes: { wall: 'Continue without an account' }, say: 'Reading the three articles.',
     facts: { bikes: /41,200 trips by bike/, trams: /18,900 riders a day/, cars: /by 12 percent/ },
     route: [
       { stage: 'Read the articles' }, ...['bikes', 'trams', 'cars'].flatMap((n) => [{ do: `open https://${n}.example`, to: n, know: true }, { at: n, do: 'read', gives: n, know: true }, { at: n, do: (f) => f[n] && `note ${n}: ${facts[n]}`, needs: n, know: true }]),

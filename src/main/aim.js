@@ -8,6 +8,7 @@ const { reference, resolve, position } = require('./relative');
 const { needless } = require('./needless');
 const { runOK } = require('./active-field');
 const { watch } = require('./slipped');
+const { onTop: onTopOf } = require('./steps/box');
 
 const FRESH_MS = 1200; // a list older than this may no longer be true
 const PATIENCE_MS = 1300; // a page may still be drawing the button
@@ -320,10 +321,10 @@ const dated = (look) => Promise.resolve(look).then((seen) => seen && { seen, at:
  * @param way 'mouse' or 'inside'
  */
 function noted(bob, hit, way, { hwnd = workIn(bob), spot = hit, how = 'click', asked = false } = {}) {
-  const { uia, input } = bob, was = uia.seen && String(uia.seen.hwnd) === String(hwnd) ? uia.seen.spots : null;
+  const { uia, input } = bob, list = uia.seen && String(uia.seen.hwnd) === String(hwnd) ? uia.seen : null, was = list?.spots || null;
   const look = bob.screen?.look && bob.batch ? dated(bob.screen.look()) : null;
   bob.pressed = {
-    at: Date.now(), hwnd, hit, way, how, spot, asked, was, tries: 0, opens: hit.type === MENU && how === 'click', moves: bob.batch?.moves, title: input.foregroundTitle?.(),
+    at: Date.now(), hwnd, hit, way, how, spot, asked, was, list, tries: 0, opens: hit.type === MENU && how === 'click', moves: bob.batch?.moves, title: input.foregroundTitle?.(),
     windows: input.listWindows().length, boxes: (input.popupsOver?.(hwnd) || []).length, look, tried: bob.tried,
   };
 }
@@ -497,7 +498,7 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
           find = async () => ({ ...was, ...out });
           continue;
         }
-        throw missing(`"${name}" is covered by "${short(over, 60)}"; deal with that first`);
+        throw missing(`"${name}" is covered by "${short(over, 60)}"; deal with that first${await onTopOf(bob)}`);
       }
       notes.push(`"${name}" lies under "${short(over, 60)}", so it was pressed without the mouse.`);
     }

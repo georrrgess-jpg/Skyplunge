@@ -5,8 +5,9 @@
 const { clear, lies } = require('../carry');
 const { inView } = require('../whats-there');
 const { again } = require('../again');
+const { goOn, keepOn } = require('../steps/waiting');
 
-const times = { expect: 6000, look: 1500, start: 18000, peek: 500 }; // from `peek` on he looks for a box in the way beside the waiting, after `look` he checks whether a box is in the way; `start` is for a program that has just been opened
+const times = { expect: 6000, look: 1500, start: 18000, peek: 500, slow: 20000 }; // from `peek` on he looks for a box in the way beside the waiting, after `look` he checks whether a box is in the way; `start` is for a program that has just been opened, `slow` for a page as long as its wheel turns
 
 const words = (s) => s.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean).slice(0, 5);
 const quoted = (names) => names.map((n) => `“${n}”`).join(' or ');
@@ -52,18 +53,18 @@ const ops = {
     run: async (agent, { names }, { batch, signal }) => {
       batch.touched = true;
       batch.settled = false; // the words may be there before the rest of the page is
-      const soon = Math.min(times.look, times.expect / 2);
+      const soon = Math.min(times.look, times.expect / 2), { pressed } = agent;
       const peek = Math.min(times.peek, soon / 2);
       if (await agent.awaited(names, signal, { max: peek, fresh: true })) return;
       const rest = agent.awaited(names, signal, { max: soon - peek });
       const box = await Promise.race([rest.then((yes) => !yes), lies(agent).then((there) => (there ? true : rest.then((yes) => !yes)), () => rest.then((yes) => !yes))]);
       rest.catch(() => {}); // nobody asks it any more once there is a box
       if (!box) return;
-      await clear(agent, batch);
+      if ((await clear(agent, batch)) && (await goOn(agent, batch, names, { pressed, soon }, signal))) return;
       // Where nothing at all has moved since the last press, it is done once more another way.
       let left = times.expect - soon;
       for (let i = 0; i < 2 && (await again(agent, batch)); i++, left = Math.max(soon, left - soon)) if (await agent.awaited(names, signal, { max: soon })) return;
-      if (await agent.awaited(names, signal, { max: left })) return;
+      if (await keepOn(agent, names, { pressed, left, soon, slow: times.slow }, signal)) return;
       // A large program may take that long to show anything at all. As long as nothing new is in front, it is still on its way.
       const { starting } = batch, waiting = () => !!starting && agent.input.foregroundTitle() === starting.title;
       while (waiting() && Date.now() - starting.at < times.start) if (await agent.awaited(names, signal, { max: 400 })) return;
