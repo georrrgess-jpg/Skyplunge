@@ -94,6 +94,40 @@ test('when the screen does not show what the video did, he says so and does not 
   assert.ok(r.failed);
 });
 
+test('a namesake in another menu is not pressed when the menu of the video has something nearly so called', () => {
+  const step = { label: 'Sharpen', path: ['Filters', 'Enhance', 'Sharpen'], does: 'menu' };
+  const [first, second] = closest([{ path: ['Select', 'Sharpen'] }, { path: ['Filters', 'Enhance', 'Sharpen (Unsharp Mask)'] }], step);
+  assert.ok([first, second].find((x) => x.path[0] === 'Filters').near > [first, second].find((x) => x.path[0] === 'Select').near + 0.3);
+});
+
+test('he looks into the menu that the video names first, and into the others only when it is not there', async (t) => {
+  const near = await run(t, how([{ does: 'menu', path: ['Image', 'Flip Horizontally'], label: 'Flip Horizontally' }]));
+  assert.deepEqual(near.deeds, ['press Image > Transform > Flip Horizontally']);
+  assert.deepEqual([...near.job.map.tops], ['Image']);
+  assert.equal(near.job.count.searched, 0);
+  const far = await run(t, how([{ does: 'menu', path: ['File', 'Flip Horizontally'], label: 'Flip Horizontally' }]));
+  assert.deepEqual(far.deeds, near.deeds);
+  assert.ok(far.job.map.tops.size > 1);
+});
+
+test('a box with another name is found among the boxes that are there', async (t) => {
+  const h = how([{ does: 'menu', path: ['Colors', 'Color Temperature'], label: 'Color Temperature' }, { does: 'set', label: 'Temperature', value: '30' }, { does: 'press', label: 'OK' }]);
+  const r = await run(t, h, { ask: (q) => ({ pick: q.payload.here.findIndex((x) => / Warmth$/.test(x)) + 1, sure: true }) });
+  assert.deepEqual(r.deeds, ['press Colors > Color Temperature', 'set Warmth 30', 'press OK']);
+  assert.ok(r.models[0].payload.here.every((x) => !/ > /.test(x)), 'no menus: the box is where the video has just been');
+  assert.deepEqual(h.steps[1].ways, [['Warmth']]);
+});
+
+test('when the right thing changes nothing on the screen he asks once, and does not call it missing', async (t) => {
+  const h = how([{ does: 'menu', path: ['Colors', 'Invert'], label: 'Invert' }]);
+  const still = async (world) => { const s = await run(t, h, { world, wait: () => ({ kind: 'fine' }) }); return s; };
+  const r = await still({ ...PHOTO, still: true });
+  assert.deepEqual(r.asked.map((a) => a.kind), ['check']);
+  assert.match(r.asked[0].why, /Nothing on the screen has changed/);
+  assert.deepEqual(r.deeds, ['press Colors > Invert']);
+  assert.deepEqual([r.job.count.searched, r.failed], [0, null]);
+});
+
 test('something dangerous is never taken for what is missing', () => {
   const step = { label: 'Remove noise', does: 'press' };
   const list = closest([{ path: ['Edit', 'Remove'] }, { path: ['Filter', 'Reduce noise'] }], step);

@@ -77,7 +77,8 @@ async function studio(t, world, options) {
     for (let i = 0; i < 60; i++) { h = (h * 1103515245 + 12345) >>> 0; a[h % 4000] = h >>> 24; }
     return a;
   };
-  r.agent.glimpse = async () => print();
+  if (world.still) { const same = print(); r.agent.glimpse = async () => same; } // a program that never shows what it did
+  else r.agent.glimpse = async () => print();
   const { grab } = r.agent.screen;
   r.agent.screen.grab = async (...a) => ({ ...(await grab(...a)), look: print() });
   return { r, p, deeds, state, settle, open, shut, pretend };
