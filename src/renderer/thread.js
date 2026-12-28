@@ -179,7 +179,8 @@ export class Thread {
       const pitch = Math.max(5, (W - 20) / count), size = pitch - Math.min(5, pitch / 3);
       for (let i = 0; i < count; i++) {
         const x = 8 + i * pitch, active = i === at;
-        ctx.fillStyle = i < at ? css(day ? [15, 128, 98] : [91, 220, 174], on)
+        const out = i < at && count === n && this.plan.left?.includes(i + 1); // he had to leave it
+        ctx.fillStyle = out ? css(day ? [185, 36, 56] : [255, 127, 138], on) : i < at ? css(day ? [15, 128, 98] : [91, 220, 174], on)
           : active ? css(this.tones[0], on) : css(day ? [20, 21, 26] : [255, 255, 255], 0.22 * on);
         ctx.beginPath();
         ctx.roundRect(x, HEIGHT - 5, size, 3.5, 1.75);

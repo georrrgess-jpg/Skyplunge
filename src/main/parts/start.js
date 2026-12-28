@@ -249,7 +249,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     working();
   });
   agent.on('finished', () => ((now = null), working()));
-  talk.on('plan', (plan) => now && ((now.plan = plan && { steps: plan.steps, at: plan.at }), working()));
+  talk.on('plan', (plan) => now && ((now.plan = plan && { steps: plan.steps, at: plan.at, ...(plan.left && { left: plan.left }) }), working()));
   talk.on('jobs', (list) => {
     others = (Array.isArray(list) ? list : list?.items || []).filter((j) => ['waiting', 'background'].includes(j.state))
       .map(({ id, title, state, detail, kind }) => ({ id, title, state, ...(detail && { detail }), ...(kind && { kind }) }));

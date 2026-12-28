@@ -299,6 +299,18 @@ test('the queue separates jobs that need a hand, paused work and dependencies fr
   assert.deepEqual(p.sent.at(-1), ['island:home', 'crew#4'], 'one decision opens that job');
 });
 
+test('a step that he had to leave stands in the list as left out, not as done', async (t) => {
+  const p = await open(t), steps = ['Send the form', 'Sort the list', 'Save it'], signs = () => p.byId.plan.kids.map((li) => li.kids[0]['aria-label']);
+  ready(p);
+  p.tell('asked', 'send the form and sort the list');
+  p.tell('state', { state: 'acting', detail: 'Pressing Send' });
+  p.tell('plan', { steps, at: 1 });
+  p.tell('plan', { steps, at: 2, left: [1] });
+  assert.deepEqual(signs(), ['Left out', 'Now', 'To come']);
+  p.tell('plan', { steps, at: 3, left: [1] });
+  assert.deepEqual(signs(), ['Left out', 'Done', 'Now']);
+});
+
 test('pinning follows this run across steps, yields to approvals, and clears when work ends', async (t) => {
   const p = await open(t);
   ready(p);

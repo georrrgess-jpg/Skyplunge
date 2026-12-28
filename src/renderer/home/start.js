@@ -347,7 +347,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
         h('div', { class: 'figure' }, time, cost && `${cost} so far`)),
       plan && ui.path(plan),
       plan && plan.steps.length > 1 && h('div', { class: 'next-stage' },
-        plan.at > 1 && h('span', {}, mark('check'), h('b', {}, 'Previous'), plan.steps[plan.at - 2]),
+        plan.at > 1 && h('span', {}, mark(plan.left?.includes(plan.at - 1) ? 'close' : 'check'), h('b', {}, plan.left?.includes(plan.at - 1) ? 'Left out' : 'Previous'), plan.steps[plan.at - 2]),
         plan.at < plan.steps.length && h('span', {}, mark('forward'), h('b', {}, 'Next'), plan.steps[plan.at])),
       now.others.length > 0 && h('ul', { 'aria-label': 'Other jobs' }, ...now.others.slice(0, 5).map(other)),
       v.pages.includes('crew') && now.others.length > 0 && h('div', { class: 'foot' }, button(now.others.length > 5 ? `View all ${now.others.length} in Workshop` : 'Open Workshop', () => go('crew'), 'quiet')),
