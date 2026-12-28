@@ -24,8 +24,8 @@ If "backups stay local" and "push so that others can see it" pull in different d
 
 | | |
 | --- | --- |
-| Published version | 4.2.0, from commit `ea99424` (Windows run 51909349403, 44 of 44 green) |
-| Version in this checkout | 6.4.0 local preview on `codex/bob-workspace-7321b80`, based on the 6.3 handoff `e87bcbc`. The owner approved publishing 6.4.0; see Claims. |
+| Published version | 6.4.0, from commit `d106102` (Windows run 52206690924, 47 of 47 green at the first try) |
+| Version in this checkout | 6.4.0, as published |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -125,7 +125,6 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| Publishing 6.4.0 (contains 4.8.0; takes over that claim, which had run out): version, news, README, release | `codex/bob-workspace-7321b80` | The owner approved 6.4.0. Waiting for a green Windows run | 2026-12-28 00:30 | 2026-12-28 12:00 |
 
 ## Handoffs
 
@@ -141,6 +140,17 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for:
 - Next step:
 ```
+
+### 2026-12-28, Bob 6.4.0 is published
+
+- Branch and last commit: `codex/bob-workspace-7321b80`, released from `d106102`. The shared branch was moved up to it, without force. The claim on publishing is out.
+- Done: the release, and what the Windows runs brought up on the way. A job no longer ends when the window changes while Bob looks. “Yes” is found in nested boxes. A new Paint gets time, and the pointer over an empty sheet is not taken for a drawing. Bob leaves Chrome's last welcome page (“Start browsing”). At the end of a page he waits for a steady picture before he turns the wheel. Clearing his memory waits for a file that is held. The background look at the address bar (`parts/recall.js`) goes to the second worker, so that a press on a huge page need not wait for it.
+- The logic tests run in four parts beside each other (`--test-shard`), and the sentences of `routes.test.js` in four files. A whole Windows run takes about 7 minutes instead of 15 or more. `npm test` still runs everything.
+- Tested: Windows run 52206690924 on `d106102`, 47 of 47, 5,193 logic tests with none failed and 86 skipped. The installer from the latest release has the size and SHA-256 that GitHub shows.
+- Not checked: the installer on a PC of a user, a real browser with the extension, and what the real model answers.
+- Watch out for: an earlier run (52206132204, on `3c31b74`, cancelled before its end) had four failures that did not come back: `windows-music` (the key of the test was refused in the middle of a check), `windows-share` (the welcome took 10 seconds), `windows-reading` (2.3 seconds on a slow machine) and `windows-close` (“press Don't save” pressed nothing, not explained). Look at the last one if it returns. Long text can still get garbled when the user clicks elsewhere while Bob types.
+- Whoever has the 6.4.0 preview has to install the release by hand: the number is the same, so the updater is not expected to offer it.
+- Next step: `bob-browser-source` needs the new `access.html` with a new extension version.
 
 ### 2026-12-28, Browser link: consent and secrets
 
