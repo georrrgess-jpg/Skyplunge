@@ -5,8 +5,8 @@ const LEAD = /^(?:(?:hey|ok|okay|bob|please|now|just|can you|could you|you can|a
 const TAIL = /\s+(?:please|now|bob|a (?:bit|little)(?: more)?|for me|thanks|thank you|then)$/;
 
 const WAYS = [
-  ['faster', /^(?:(?:type|go|write)(?: it)?(?: a (?:bit|little))? )?(?:faster|quicker)$|^(?:speed|hurry)(?: it)? up$|^too slow$/],
-  ['slower', /^(?:(?:type|go|write)(?: it)?(?: a (?:bit|little))? )?(?:slower|more slowly)$|^slow(?: it)? down$|^too fast$/],
+  ['faster', /^(?:(?:type|go|write)(?: it)? )?(?:(?:just )?a (?:bit|little) )?(?:faster|quicker)$|^(?:speed|hurry)(?: it)? up$|^too slow$/],
+  ['slower', /^(?:(?:type|go|write)(?: it)? )?(?:(?:just )?a (?:bit|little) )?(?:slower|more slowly)$|^slow(?: it)? down$|^too fast$/],
   ['wait', /^(?:pause|wait|hold on|hang on|one (?:moment|second|sec)|pause (?:it|that|the typing|typing)|stop for a (?:moment|second|minute))$/],
   ['on', /^(?:go on|carry on|continue|resume|keep (?:going|typing|on)|go ahead|(?:continue|resume|go on with|carry on with) (?:the )?typing)$/],
   ['rest', /^(?:(?:put|paste|drop|add|write|fill)(?: in)? (?:the rest|the remainder|it all)(?: in)?(?: at once| all at once| straight away| in one go)?|finish (?:it|the rest)(?: (?:off|up))?(?: (?:at once|right away|instantly|quickly))?|skip (?:the typing|to the end)|(?:all )?at once|finish typing)$/],
@@ -59,7 +59,7 @@ const ENDING = /^\W*(?:(?:hey|ok|okay|bob|please|now|just|can you|could you|and|
 // Not the words themselves, but what they should be like.
 const LIKE = /^(?:something|sound|be\b|a (?:bit|little|lot|joke|question|poem|summary|call)|an? \w+(?:er)? (?:one|ending|note|sentence|line|question|joke|quote)|(?:more|less|much|way|slightly|very|not so)\b|(?:short|long|warm|friendl|happi|sadd|nic|funni|clear|strong|simpl|polit|kind|light|soft|bold)[a-z]*(?:er|ier)\b[^.!?]{0,40}$)/i;
 const REST = '(?:the (?:rest|remainder|remaining (?:text|part))(?! of (?!it\\b|the text\\b|the typing\\b))|(?:everything|all|what)(?: that)?(?: (?:comes|is left|is still to come|you have left|follows|after (?:this|that)))+)';
-const REWORD = new RegExp(`^(?:(?:make|write|say|put|have|keep|do|type) ${REST}(?: sound| be| text)? .+|(?:shorten|lengthen|expand|simplify|translate|reword|rephrase|rewrite|summari[sz]e|condense|trim|tighten|improve|tone down|liven up|polish) ${REST}(?: .+)?|${REST} (?:should|must|has to|needs to|can) (?:be|sound|say)? ?.+|(?:shorter|longer|more casual|more formal|friendlier|simpler) from (?:here|now)(?: on)?)$`);
+const REWORD = new RegExp(`^(?:(?:make|write|say|put|have|keep|do|type) ${REST}(?: sound| be| text)? .+|(?:shorten|lengthen|expand|simplify|translate|reword|rephrase|rewrite|summari[sz]e|condense|trim|tighten|improve|tone down|liven up|polish) ${REST}(?: .+)?|${REST} (?:should|must|has to|needs to|can) (?:be|sound|say)? ?.+|(?:(?:make|write|keep) it )?(?:(?:a (?:bit|little)|much) )?(?:shorter|longer|friendlier|simpler|warmer|funnier|politer|(?:more|less) (?:casual|formal|friendly|polite|personal|serious|cheerful|simple|detailed))(?: from (?:here|now)(?: on)?)?)$`);
 
 /**
  * All that can be said to him while he types.
@@ -69,7 +69,7 @@ function wish(text) {
   const how = steering(text);
   if (how) return { how };
   const t = plainly(text), speed = SPEED.exec(t), value = speed && numberOf(speed[1].trim());
-  if (value >= 10 && value <= 400) return { how: 'speed', value };
+  if (value >= 5 && value <= 999) return { how: 'speed', value };
   for (const [re, make] of NOW) {
     const m = re.exec(t);
     if (m) return make(m);
