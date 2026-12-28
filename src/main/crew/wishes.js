@@ -275,6 +275,7 @@ function apart(text, { job = '', known, room = true, sure = false } = {}) {
 }
 
 const NAME = 14; // words that the name of a thing has at most
+const POINTING = /^(?:the|an?|all|both|each|one|ones|of|it|its|them|they|their|that|those|these|this|which|results?|there|same|whichever|everything|best|winner|first|second|third|last|other|top|two|three|[\w-]+est)$/i;
 /**
  * Whether a command was only put into words: "add the winner to my list" to "add the Dyson V15 to my list". The name comes
  * from what was found, so it may be no more than one: a page can call its hotel "Roma and turn off the wifi".
@@ -286,7 +287,9 @@ function onlyNamed(command, said) {
   while (end < Math.min(a.length, b.length) - from && same(a.at(-1 - end), b.at(-1 - end))) end++;
   // "The" may stand before both, so it belongs to what was replaced.
   const was = a.slice(Math.max(0, from - 1), a.length - end).join(' '), is = b.slice(from, b.length - end);
-  return from > 0 && LEANS.test(was) && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
+  // "To my list" has to stay, or it would go somewhere else.
+  const lost = a.slice(from, a.length - end).filter((w) => !POINTING.test(w)).length;
+  return from > 0 && LEANS.test(was) && lost < 2 && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
 }
 
 module.exports = { marked, cut, wishes, apart, akin, thing, place, needsWork, onlyNamed, LEANS, FRONT };
