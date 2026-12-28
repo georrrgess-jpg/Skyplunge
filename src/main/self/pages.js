@@ -21,6 +21,7 @@ const ALSO = {
   rules: 'rules|automations?|when this do that|triggers',
   skills: 'skills|routines|what i(?:\'ve| have)? taught you|what you(?:\'ve| have)? been taught|macros',
   spaces: 'setups?|layouts?|workspaces?',
+  video: 'videos? page|questions about (?:a |the )?videos?|video (?:questions|helper|assistant)',
   tutorials: 'tutorials?|how-?tos?|walkthroughs?',
   quick: 'desktop tools|tool shortcuts|side panel (?:settings|options)|quick access',
   calendar: 'calendar|agenda|schedule|appointments?|diary|planner',

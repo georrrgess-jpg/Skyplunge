@@ -148,6 +148,7 @@ async function everyone(t, options) {
   add('translation');
   add('trouble');
   add('tutorials');
+  add('video');
   add('undo');
   add('updates', options?.pages && { fetch: async () => { throw new Error('no network here'); } });
   add('visual');

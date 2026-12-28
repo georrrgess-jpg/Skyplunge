@@ -14,6 +14,7 @@ export const TOOLS = {
   paperwork: ['Fill in a form', 'With the details you gave me, on paper or online'],
   study: ['Study', 'Learn anything by heart with cards'],
   guides: ['Study guides', 'Your notes, short and in order'],
+  video: ['Videos', 'Ask about a video, or have me do what it shows'],
   tutorials: ['Tutorials', 'Record a job once, get a guide with pictures'],
   calendar: ['Calendar', 'Your appointments and open times'],
   paper: ['Morning paper', 'The news you care about, on one front page'],

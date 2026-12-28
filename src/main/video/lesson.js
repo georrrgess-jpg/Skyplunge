@@ -304,7 +304,13 @@ class Lesson {
   }
 
   // --- the user's turn ----------------------------------------------------------------------------------------------
-  wait(what, signal) {
+  /** Asks, and afterwards the program is in front again: they may have been in his card. */
+  async wait(what, signal) {
+    const w = this.agent.front?.(), a = await this.asked(what, signal), now = this.agent.front?.();
+    if (w && what.kind !== 'open' && !signal?.aborted && now?.exe !== w.exe) { this.agent.input.focusWindow?.(w.id); await sleep(150); }
+    return a;
+  }
+  asked(what, signal) {
     const words = this.question(what);
     return new Promise((resolve) => {
       const end = (a) => {

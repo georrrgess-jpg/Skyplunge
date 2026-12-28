@@ -9,7 +9,7 @@ const pack = require('../packs/own');
 
 // How he looks, sounds and moves. "Make yourself look nicer" is enough for these; what he keeps, reads, spends or checks has to be named.
 const LOOKS = new Set(('accent look textSize inkSize inkColour typeface contrast motion glass roomy captionSize captionLook captionPlace captionLines voice voiceSpeed voiceVolume readAll flash signalSounds wakeSound mouse units stay barAt barOn ' +
-  'widgetTimers boardDark window windowColor singleColor scene layout iconsOnly todayFirst recap ideas week frame edges activity marker pointer scale halo rings work follow sounds').split(' '));
+  'widgetTimers videoJump videoStills boardDark window windowColor singleColor scene layout iconsOnly todayFirst recap ideas week frame edges activity marker pointer scale halo rings work follow sounds').split(' '));
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 

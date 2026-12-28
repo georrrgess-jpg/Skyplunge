@@ -52,7 +52,7 @@ const ALERT = [
   re(`^(?:tell|let|notify|call|alert|ping)(?: (?:me|us))?(?: know)? when (?<what>.+?) (?:comes|come|starts?|begins?|is (?:mentioned|discussed|shown|explained)|are (?:mentioned|discussed|shown|explained))(?: (?:up|on))? (?:in|on) (?<who>${THIS})$`),
 ];
 const NOALERT = /^(?:(?:never ?mind|forget|stop|cancel)(?: (?:about|telling me|watching|waiting|listening)(?: (?:for|about))?)?(?: (?:the|that|this))? ?(?:alert|heads[- ]up|part|it|video)?|you (?:don'?t|do not) (?:have|need) to tell me(?: any ?more)?)$/i;
-const PAGE = /^(?:open|show(?: me)?|go to|where (?:is|are))(?: (?:the|your|my))? (?:videos?(?: page| list)?|steps(?: (?:of|from) the (?:video|tutorial))?|list of steps|what you (?:have )?learned from (?:the )?videos?)$/i;
+const PAGE = /^(?:open|show(?: me)?|go to|where (?:is|are))(?: (?:the|your|my))? (?:videos? (?:page|list)|steps(?: (?:of|from) the (?:video|tutorial))?|list of steps|what you (?:have )?learned from (?:the )?videos?)$/i;
 
 const ASKS = /^(?:what|what's|whats|when|when's|where|where's|who|who's|which|why|how|how's|does|do|did|is|are|was|were|has|have|can|at (?:what|which)|in which|tell me|explain|find|look up|after how many)\b/i;
 const SAYS = re(`\\b(?:does|do|did|is|was|has|had|would) ${WHO} (?:\\w+ )?(?:say|says|mention|explain|talk|use|recommend|mean|call|set|put|add|show|think|suggest|claim|want|do|give|take|start|need|begin|cook|press|click|choose|pick|tell|advise|argue|describe|compare|prefer|pay|say(?:ing)|talking|using|doing|call it|name|cover|discuss|define|solve|make|get|open|cut|buy|spend|wait|leave|finish)\\b|\\b${WHO} (?:says?|said|mentions?|talks?|explains?|uses?|recommends?|sets?|shows?)\\b`);
@@ -92,6 +92,7 @@ function read(text, { fresh = false, alert = false, words = () => 0 } = {}) {
   for (const g of GOTO) if ((m = g.exec(s)) && (near || re(`^${WHO} `).test(m.groups.what))) { const what = subject(m.groups.what); if (what) return { act: 'goto', what, ...more }; }
   if (fresh && (m = GOTO_OPEN.exec(s)) && words(m.groups.what) >= 0.95) return { act: 'goto', what: subject(m.groups.what), sure: false, ...more };
   if (ASKS.test(s) || /\?\s*$/.test(raw) || re(`^(?:in|from) ${THIS}\\b`).test(s)) {
+    if (/\b(?:i|we) (?:just |have |had |once |recently )?(?:watched|saw|seen|found|opened|had open|was watching|looked at)\b|\b(?:yesterday|last (?:week|night|month|time)|the other day|this morning)\b/i.test(s)) return null; // one that is gone: that is for what looks back
     if (re(`\\b(?:play|open|download|find|search|record|make|edit|upload|share|send|delete|convert)\\b.{0,20}\\b${VIDEO}s?\\b`).test(s) && !SAYS.test(s)) return null;
     // About the thing itself, and not about what is said in it: "how long is this video", "who made it".
     if (re(`^(?:how long (?:is|does)|who (?:made|uploaded|posted)|how many (?:views|likes)|what(?:'s| is) the (?:title|name|link|resolution)|when was) .*\\b${VIDEO}\\b`).test(s) && !SAYS.test(s)) return null;
@@ -110,7 +111,7 @@ function onList(text, steps = []) {
   let m;
   if (GO.test(s)) return { act: 'start' };
   if (/^(?:no|nope|cancel|never ?mind|forget (?:it|that)|don'?t(?: do (?:it|that))?|not now|leave it|stop|close (?:it|the list))$/i.test(s)) return { act: 'drop' };
-  const numbers = (t) => [...new Set([...t.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?(?:\s*(?:-|to|through|until)\s*(\d{1,2}))?\b|\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi)].flatMap((x) => {
+  const numbers = (t) => [...new Set([...t.replace(/\b(first|last|\w+(?:nd|rd|th)) one\b/i, '$1').matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?(?:\s*(?:-|to|through|until)\s*(\d{1,2}))?\b|\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi)].flatMap((x) => {
     if (x[3]) { const n = count(x[3]); return [n < 0 ? steps.length : n]; }
     const a = Number(x[1]), b = Number(x[2] || a);
     return Array.from({ length: Math.min(60, Math.max(1, b - a + 1)) }, (_, i) => a + i);

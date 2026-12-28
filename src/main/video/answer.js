@@ -99,7 +99,14 @@ class Film {
     const value = words(data.value, 60), kind = ['number', 'name'].includes(data.kind) ? data.kind : '';
     const stands = value && (kind === 'number' ? numbersIn(value).some((n) => there.has(n)) : has(near, value));
     const others = [...new Set((Array.isArray(data.others) ? data.others : []).map(Number))].map((id) => this.passages[id - 1]).filter((p) => p && p !== place.passage).map((p) => p.at);
-    return { found: true, text, at: place.at, said: this.cues.slice(place.cue, place.cue + 3).map((c) => c.text).join(' '), others: others.slice(0, 8), ...(stands ? { value, kind } : {}) };
+    return { found: true, text, at: place.at, said: this.words(place.cue), others: others.slice(0, 8), ...(stands ? { value, kind } : {}) };
+  }
+
+  /** What is said there, until there is a pause or enough of it. */
+  words(i) {
+    let out = this.cues[i].text;
+    for (let k = i + 1; k < i + 4 && this.cues[k] && this.cues[k].at - this.cues[k - 1].to < 1.5 && out.length < 90 && !/[.?!]$/.test(out); k++) out += ` ${this.cues[k].text}`;
+    return out;
   }
 
   checkedPoints(data, n) {

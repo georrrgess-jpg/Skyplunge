@@ -56,6 +56,7 @@ export const COMMANDS = [
   { group: 'Learn', icon: 'quiz', text: 'Study cards', send: 'island:home', data: 'study', words: 'quiz review flashcards', page: 'study' },
   { group: 'Learn', icon: 'book', text: 'Study guides', send: 'island:home', data: 'guides', words: 'reading exam school', page: 'guides' },
   { group: 'Learn', icon: 'text', text: 'Worksheets', send: 'island:home', data: 'sheets', words: 'practice test homework', page: 'sheets' },
+  { group: 'Learn', icon: 'video', text: 'Ask about a video', send: 'island:home', data: 'video', words: 'youtube vimeo main points tutorial follow steps', page: 'video' },
   { group: 'Learn', icon: 'clapper', text: 'Tutorials', send: 'island:home', data: 'tutorials', words: 'record instructions', page: 'tutorials' },
   { group: 'Show', icon: 'flow', text: 'Draw a flowchart', fill: 'Draw a flowchart of ', words: 'diagram process steps' },
   { group: 'Show', icon: 'chart', text: 'Make a chart', fill: 'Make a chart of ', words: 'graph bars pie numbers' },

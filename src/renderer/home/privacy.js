@@ -28,6 +28,7 @@ const HERE_TOOLS = [
   ['guard', 'Check a link', 'I check links and pages here. I can miss a scam, so stay careful.'],
   ['evidence', 'Table from files', 'Results, short quotes and your marks. Remove a table and they are gone. Your files stay.'],
   ['sidekick', 'Game notes', 'Your progress, your character and earlier clues, game by game. You can forget each of them.'],
+  ['video', 'Videos', 'The captions of a video stay in memory until you close its tab. I never save the video. What I learned from a tutorial is a skill you can delete.'],
   ['clapper', 'Tutorials', 'A picture for each step you filmed. I paint over password boxes before I save it.'],
   ['desktopPlay', 'Play', 'When you call me out, I look where your windows and your pointer are to find a place to sit.'],
 ];
@@ -45,6 +46,7 @@ const OUT_TOOLS = [
   ['manuscript', 'Review a long text', 'You see the cost first. Then I send the passages that matter and what stands around them.'],
   ['programs', 'Names of buttons', 'From programs I know, when you ask for something there. For anything else I ask first.'],
   ['browserlink', 'Browser link', 'A summary of several tabs sends short excerpts and titles. For a job I also send the text of the page.'],
+  ['video', 'Questions about a video', 'Its captions, and one picture of it when a number or a name has to be checked. For a tutorial up to 40 pictures. If you say yes to listening, its sound.'],
   ['paperwork', 'Labels I can’t match', 'Only when you ask for help with a form. Your answers stay here.'],
   ['guard', 'A closer look at a warning', 'Only if you want it, and you see first what I would send.'],
   ['translation', 'Translate a window', 'The words in it. Pictures of your windows stay on this PC and are not kept.'],

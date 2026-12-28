@@ -348,10 +348,15 @@ module.exports = (ctx) => {
     start: () => quietly(async () => { const l = core().lesson, r = await begin(l.stoppedAt); if (r === true) home.window()?.minimize?.(); return r; }),
     answer: (a) => { reply(a); return { view: view() }; },
     keep: (name) => quietly(async () => keep({ act: 'keep', name: said(name, 60) })),
+    prefer: ({ jump, stills } = {}) => { talk.emit('prefer', { ...(typeof jump === 'boolean' ? { videoJump: jump } : {}), ...(typeof stills === 'boolean' ? { videoStills: stills } : {}) }); return { view: view() }; },
     drop: () => { op?.abort(new Aborted()); if (agent.running && made?.lesson.phase === 'running') agent.halt(); made?.lesson.drop(); return { view: view() }; },
     stop: () => { op?.abort(new Aborted()); if (agent.running && made?.lesson.phase === 'running') { agent.halt(); made.lesson.stopped(); } return { view: view() }; },
     again: (id) => quietly(async () => { const s = skills().get(said(id, 60)); if (!s?.how) throw new Error('This skill is no longer there.'); if (agent.running) throw new Error('I’m busy. Try again when I’m done.'); await core().lesson.repeat(s, Object.fromEntries(s.params.map((p) => [p.key, p.value]))); return { answer: core().lesson.fileWords() }; }),
   });
+
+  const liking = () => `${settings.get('videoJump')} ${settings.get('videoStills')}`;
+  let likes = liking();
+  ctx.onSettings?.(() => likes !== (likes = liking()) && changed()); // switched by a word: the page that is open says so as well
 
   // --- the end of things --------------------------------------------------------------------------------------------
   function stop() { op?.abort(new Aborted()); op = null; made?.session.hearing?.stop?.(); made?.lesson.stopped(); changed(); }

@@ -5,6 +5,7 @@ export const ICONS = {
   panelRight: ['M3 4h18v16H3zM14 4v16M6.5 8h4m-4 4h2'],
   toolGuide: ['M6 19a2 2 0 1 0 0-4 2 2 0 1 0 0 4ZM8 17h8a3 3 0 1 0 0-6H9a3 3 0 0 1 0-6h9m-2-2 3 2-3 2'],
   changes: ['M3 4h7v16H3zM14 4h7v16h-7z', 'M5.5 9h2m-2 3h2m9-3h2m-1-1v2m-1 5h2'],
+  video: ['M3 5.5h18v11H3z', 'M10 8.3v5.4l4.6-2.7z', 'M3 20h18', 'M8 18.6v2.8'],
   manuscript: ['M5 3h11l3 3v15H5zM15 3v5h4', 'M8 8h3m-3 4h8m-8 3h8m-8 3h4'],
   browserlink: ['M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM2 9h20M6 6.5h.2m3 0h.2', 'M10 12l-3 2.5 3 2.5m4-5 3 2.5-3 2.5'],
   programs: ['M7 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M2 8h8', 'M11 11l10 4-4 1.5 3 4-2 1.5-3-4-2.5 3z'],
