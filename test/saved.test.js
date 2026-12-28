@@ -72,7 +72,8 @@ test('setups, spellings, monitor names, rules and decks too', async (t) => {
     [() => p.rules.store.add({ name: 'Invoices' }), () => p.rules.store.rules.some((r) => r.name === 'Invoices')],
     [() => p.desk.monitors.keep({ names: [{ id: 1, print: 'x', name: 'lefty' }] }), () => p.desk.monitors.kept.names.length > 0],
     [() => { fs.writeFileSync(p.long.file, JSON.stringify({ version: 1, job: { wish: 'sort the invoices', at: Date.now() } })); p.long.load(); }, () => !!p.long.unfinished()],
-    [() => p['live-typing'].pen.keepLeft({ rest: 'and the last page of it', words: 6, ends: 'This is the first page ', at: Date.now() }), () => !!p['live-typing'].pen.left],
+    // As it is after he was started again: what was stopped a moment ago is not what "delete that" is about.
+    [() => { const { store } = p['live-typing'].inside; fs.writeFileSync(store.file, JSON.stringify({ rest: 'and the last page of it', ends: 'This is the first page ', at: Date.now() })); store.there = true; p['live-typing'].pen.left = store.load(); }, () => !!p['live-typing'].pen.left],
     [() => p.memory.memory.add('The spare key hangs in the shed'), () => p.memory.memory.items.some((f) => /hangs in the shed/.test(f.text))],
   ]) {
     await b.say('tell me a joke');
@@ -81,6 +82,10 @@ test('setups, spellings, monitor names, rules and decks too', async (t) => {
     await b.say('delete that');
     assert.ok(!there(), String(make));
   }
+  await b.say('tell me a joke');
+  p['live-typing'].pen.keepLeft({ rest: 'the end of the letter', words: 5, ends: '', wrong: 0, at: Date.now() });
+  await b.say('delete that');
+  assert.ok(p['live-typing'].pen.left, 'a text stopped just now goes with "forget the unfinished typing", not with "delete that"');
 });
 
 test('delete the evidence table just made without touching any of its sources', async (t) => {
