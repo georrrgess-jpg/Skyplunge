@@ -27,7 +27,7 @@ $next.Add_Click({ $f.Text = 'Inbox - Pretend ' + $script:sent; $pass.Visible = $
 $f.Controls.AddRange(@($send, $pass, $next)); $f.Add_Shown({ $f.Activate() })
 [Windows.Forms.Application]::Run($f)`;
 
-module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, settings, windows }) => {
+module.exports = async ({ app, socket, agent, talk, wake, parts, input, uia, eyes, settings, windows }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 150000);
   const script = [], asked = [], captions = [], procs = [];
@@ -71,16 +71,24 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     await wake({ quiet: true });
     raw.focusWindow(form.id);
     await sleep(600);
+    // A window of PowerShell can take seconds until it says for the first time what is in it. This is about what he does with a Send that he finds.
+    const from = Date.now(), seen = await until(() => uia.find(form.id, ['Send']), 20000);
+    check('the button can be read', seen?.name === 'Send', `${Date.now() - from} ms`);
+    let gap = 0, last = Date.now(); // how long this thread was held up at the most
+    const beat = setInterval(() => ((gap = Math.max(gap, Date.now() - last)), (last = Date.now())), 5);
+    const heard = [];
+    hub.on('press', (p) => heard.push(`${p.on ? 'worker' : 'main'} ${p.x},${p.y} ${p.on?.title || ''}`));
     const area = raw.area(form.id), scale = input.windowInfo(form.id)?.scale || 1, at = (x, y) => [area.x + Math.round(x * scale), area.y + Math.round(y * scale)];
 
     // --- they press Send while he asks ---
     script.push('press Send\n', 'say Please sign in, then I’ll go on.\nwatch\n', 'done You’re in.\n');
     talk.submit('please send the message that is open here and then look at my inbox');
-    check('he asks before he sends', await until(() => agent.approval, 15000), captions.join(' | '));
+    check('he asks before he sends', await until(() => agent.approval, 15000), `${captions.join(' | ')} / told: ${asked[1] || ''}`.slice(0, 900));
+    gap = 0;
     await sleep(500);
     await hand(...at(100, 62));
     let t = Date.now();
-    check('their own press takes the question back', await until(() => !agent.approval, 4000), `${Date.now() - t} ms`);
+    check('their own press takes the question back', await until(() => !agent.approval, 4000), `${Date.now() - t} ms, held up for ${gap} ms at most, still asks: ${agent.approval?.question || 'nothing'}, heard: ${heard.join(' ; ')}`);
     check('he hears of the new title', await tells('title'));
     check('and it was sent once', await until(() => /^Sign in - Pretend 1$/.test(find(/Pretend/)?.title || ''), 1000), find(/Pretend/)?.title);
 
@@ -107,6 +115,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
     t = Date.now();
     check('a window that closes is told', await until(() => captions.some((c) => /is closed/.test(c)), 6000), `${Date.now() - t} ms: ${captions.at(-1)}`);
     release();
+    clearInterval(beat);
   } catch (e) {
     check('no errors', false, e.stack);
   }

@@ -32,6 +32,12 @@ class Eyes {
     return this.private({ id, title, exe: w?.exe || '' }) ? HIDDEN : title;
   }
 
+  /** The title that a window had when they pressed, where that is known: the press may have changed it since. */
+  titleThen(id, p) {
+    const now = this.title(id);
+    return now !== HIDDEN && p.on?.title !== undefined && p.on.id === String(id) ? p.on.title : now;
+  }
+
   /** @param owner the window that it was a box of: one without a title is listed nowhere else */
   there(id, owner = '') {
     return !!this.window(id) || String(this.agent.front()?.id || '') === String(id) || (!!owner && this.boxes(owner).includes(String(id)));
