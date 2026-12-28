@@ -82,7 +82,20 @@ async function darkroom() {
       done.delete(id);
     }
   };
-  return { photo: ask('photo'), picture: ask('picture'), piece: ask('piece'), end() {}, close: async () => (await browser.close(), server.close()) };
+  /** Another version of a photo, as people have them: smaller, cut a little, brighter, turned a little. */
+  const again = async (bytes, how) => {
+    const id = `again-${++count}`;
+    waiting.set(id, bytes);
+    await page.evaluate(async ([id, { most = 4000, cut = 0, light = 1, turn = 0, quality = 0.9 }]) => {
+      const img = await createImageBitmap(await (await fetch(`/in/${id}`)).blob()), w = img.width * (1 - 2 * cut), h = img.height * (1 - 2 * cut), k = Math.min(1, most / Math.max(w, h));
+      const c = new OffscreenCanvas(Math.round(w * k), Math.round(h * k)), g = c.getContext('2d');
+      g.filter = `brightness(${light})`, g.translate(c.width / 2, c.height / 2), g.rotate((turn * Math.PI) / 180), g.scale(k, k), g.drawImage(img, -img.width / 2, -img.height / 2);
+      await fetch(`/out/${id}`, { method: 'POST', body: await c.convertToBlob({ type: 'image/jpeg', quality }) });
+    }, [id, how]);
+    const out = done.get(id);
+    return waiting.delete(id), done.delete(id), new Uint8Array(out);
+  };
+  return { again, photo: ask('photo'), picture: ask('picture'), piece: ask('piece'), end() {}, close: async () => (await browser.close(), server.close()) };
 }
 
 /** Hides what it is given, for the tests of what is kept encrypted. */

@@ -12,6 +12,15 @@ const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().rep
 const ALSO = { US: 'usa|us|america|united states of america|the states|the us', GB: 'uk|britain|great britain|united kingdom', NL: 'holland', CZ: 'czech republic|czechia', TR: 'turkey|turkiye', CI: 'ivory coast', AE: 'emirates|uae', KR: 'korea|south korea', KP: 'north korea', VA: 'vatican', MM: 'burma', CV: 'cape verde', IE: 'republic of ireland', CN: 'mainland china', RU: 'russia', BA: 'bosnia', MK: 'macedonia', CD: 'congo', HK: 'hong kong', MO: 'macau|macao', PS: 'palestine', TL: 'east timor', SZ: 'swaziland', FK: 'falklands', FO: 'faroes' };
 // Towns that people may call as they are called there.
 const HOME = { munchen: 'Munich', koln: 'Cologne', nurnberg: 'Nuremberg', wien: 'Vienna', praha: 'Prague', roma: 'Rome', milano: 'Milan', firenze: 'Florence', venezia: 'Venice', napoli: 'Naples', torino: 'Turin', genova: 'Genoa', lisboa: 'Lisbon', sevilla: 'Seville', warszawa: 'Warsaw', kobenhavn: 'Copenhagen', goteborg: 'Gothenburg', geneve: 'Geneva', bruxelles: 'Brussels', 'den haag': 'The Hague', athina: 'Athens', moskva: 'Moscow', nyc: 'New York City', la: 'Los Angeles' };
+// Where people go that is neither a town nor a region: its middle and how far it goes, in kilometers.
+const SPOTS = new Map(`santorini 36.41 25.44 14;mykonos 37.45 25.36 12;crete 35.23 24.9 135;corfu 39.6 19.86 38;rhodes 36.2 28 45;zakynthos 37.79 20.78 24;mallorca 39.62 2.98 60;majorca 39.62 2.98 60;menorca 39.97 4.09 26
+ibiza 38.98 1.42 26;formentera 38.7 1.45 14;tenerife 28.29 -16.6 48;gran canaria 27.95 -15.6 30;lanzarote 29.04 -13.63 33;fuerteventura 28.4 -14.05 55;la palma 28.68 -17.86 26;cinque terre 44.13 9.7 11;amalfi coast 40.63 14.6 18;capri 40.55 14.24 5
+lake garda 45.6 10.65 32;lake como 45.98 9.26 28;lake maggiore 45.95 8.65 34;lake constance 47.65 9.3 36;lake geneva 46.45 6.55 42;lake bled 46.36 14.09 5;dolomites 46.5 11.85 55;the alps 46.5 10 330;alps 46.5 10 330;black forest 48.1 8.2 65;algarve 37.12 -8.2 85
+provence 43.8 5.3 105;french riviera 43.55 7 58;cote d azur 43.55 7 58;normandy 49.1 .2 140;brittany 48.2 -2.9 135;costa brava 41.9 3.05 52;costa del sol 36.6 -4.65 75;andalusia 37.4 -4.8 215;cornwall 50.4 -4.9 65;lake district 54.5 -3.1 32;cotswolds 51.8 -1.8 42;isle of skye 57.3 -6.25 36;scottish highlands 57.3 -4.7 115
+grand canyon 36.15 -112.2 75;yellowstone 44.6 -110.5 55;yosemite 37.8 -119.55 36;big sur 36.2 -121.75 42;lake tahoe 39.1 -120.03 24;death valley 36.4 -116.9 62;zion 37.3 -113.03 18;niagara falls 43.08 -79.07 10;cape cod 41.75 -70.2 42;florida keys 24.8 -81 88;maui 20.8 -156.33 38;oahu 21.47 -157.98 36;kauai 22.06 -159.52 28
+phuket 7.95 98.33 28;koh samui 9.52 100.02 14;patagonia -48 -71.5 720;galapagos -.6 -90.6 150;machu picchu -13.16 -72.55 7;uluru -25.34 131.04 22;great barrier reef -18.3 147.4 560;zanzibar -6.1 39.35 52;serengeti -2.33 34.83 110;cappadocia 38.65 34.85 38;dead sea 31.5 35.48 34`
+  .split(/[;\n]/).map((s) => { const [, n, lat, lon, km] = /^(.+?) (-?[\d.]+) (-?[\d.]+) (\d+)$/.exec(s.trim()); return [n, { lat: +lat, lon: +lon, km: +km }]; }));
+const cap = (n) => n.replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase()).replace(/ (Of|The) /g, (w) => w.toLowerCase());
 const PARTS = {
   europe: 'AD AL AT AX BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM UA VA XK',
   scandinavia: 'DK NO SE', asia: 'AE AF AM AZ BD BH BN BT CN GE HK ID IL IN IQ IR JO JP KG KH KP KR KW KZ LA LB LK MM MN MO MV MY NP OM PH PK PS QA SA SG SY TH TJ TL TM TR TW UZ VN YE',
@@ -93,7 +102,7 @@ class Places {
     let n = plain(said).replace(/^the /, '');
     if (HOME[n]) n = plain(HOME[n]);
     if (!n) return null;
-    if (PARTS[n]) return { kind: 'country', codes: PARTS[n].split(' '), name: n.replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase()) };
+    if (PARTS[n]) return { kind: 'country', codes: PARTS[n].split(' '), name: cap(n) };
     const land = this.lands.get(n);
     if (land && !(land === 'GE' && mine && !mine.country.has('GE') && mine.country.has('US'))) return { kind: 'country', codes: [land], name: this.countries.get(land) };
     this.index();
@@ -101,6 +110,8 @@ class Places {
     const been = mine && towns.find((t) => mine.country.has(t.country) && this.around(t, mine)), own = mine ? areas.filter((i) => mine.region.has(i)) : [];
     const area = (ids) => ({ kind: 'region', ids, name: this.regionName(ids[0]) }), town = (t) => ({ kind: 'town', lat: t.lat, lon: t.lon, km: 8 + Math.sqrt(t.many) / 60, name: t.name, many: t.many });
     if (own.length) return area(own); // it holds the town of the same name as well
+    const spot = SPOTS.get(n);
+    if (spot && !(been && been.many >= 1 << 16)) return { kind: 'town', ...spot, many: 1 << 20, spot: true, name: cap(n) };
     if (been) return town(been);
     // Nobody who says Bali means the town of that name in Bengal, but Paris is more than a district of Panama.
     if (areas.length && !(towns[0]?.many >= 1 << 19 && !areas.some((i) => this.regions[i][0] === towns[0].country))) return area(areas);

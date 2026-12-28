@@ -253,6 +253,24 @@ exports.SAID = {
    
     'undo what the rule did', '[busy] show me my rules',
   ],
+  // [photos]: photo search is on. [wall]: photos that he has found hang on the page.
+  photos: [
+    '[photos] show me my photos from Italy', '[photos] find my pictures of the red kayak', '[photos] um show me the photos of us at the lake last summer', '[photos] do I have any photos of sunsets',
+    '[photos] find the photo where the kids jump into the pool', '[photos] look for a birthday cake in my photos', '[photos] where are my photos from Christmas 2022', '[photos] show me my newest photos',
+    '[photos] show me photos I took in Rome', '[photos] which of my photos are nearly the same', '[photos] my photos without people', '[photos] how many photos do I have', '[photos] search my photos for a white church',
+    '[photos] can you find me that picture of grandma in the garden please', '[photos] show me photos of our dog in the snow', '[photos] go through my photos now', '[photos] delete everything you know about my photos',
+    '[wall] more like this one', '[wall] more like the third one', '[wall] without people', '[wall] only from Italy', '[wall] just the ones from 2019', '[wall] um only the ones at night', '[wall] make an album of these', '[wall] make an album of these called Our summer',
+    '[wall] which of these are nearly the same?', '[wall] show me more', '[wall] go back', '[wall] open the second one', '[wall] only from the summer', '[wall] and without cars', '[wall] show me similar ones', '[wall] with people', 'turn on photo search',
+  ],
+  // Off, or about something else: their own photos are not looked through.
+  'agent|question': ['show me my photos from Portugal', '[photos] what makes a good photo', '[photos] send my photos to Dana', '[wall] what is the tallest building in Spain'],
+  'photos|self': ['[photos] open my photos'],
+  'toolkit|agent': ['[photos] make these photos small enough to send'],
+  'here|files': ['[photos] open my pictures folder'],
+  'visual|agent': ['[photos] show me pictures of humpback whales'],
+  'camera|agent': ['[photos] take a photo of me'],
+  'art|agent': ['[photos] draw a picture of a lighthouse'],
+  'sense|widgets': ['[wall] set a timer for eight minutes'],
   rewind: [
     '[busy] what was that site I had open yesterday', 'what was that site I had open yesterday?', 'find that article about heat pumps I was reading last week', 'when did I last open the budget?', 'Pause Rewind',
     'what was I looking at last night', 'what was I doing yesterday at 3', 'um what was that video I watched yesterday', 'open the page I was on this morning',

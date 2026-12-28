@@ -93,8 +93,6 @@ async function main() {
   console.log(`\nFrom the sentence to the twelve small pictures, ${took.length} searches: half within ${ms(quantile(took, 0.5))}, 95 of 100 within ${ms(quantile(took, 0.95))}, the slowest ${ms(Math.max(...took))}`);
 
   // Without people, by itself, and what is wrongly left out.
-  const { photos: rows } = { photos: ids };
-  void rows;
   let wall = [], alone = (await p.understand('without people')).q, r = await p.search(alone, { most: 2000 });
   const person = (i) => on.get(ids[i]).has('person'), free = ids.filter((_, i) => !person(i)).length;
   wall = r.photos.map((x) => index.get(x.name));
@@ -102,8 +100,49 @@ async function main() {
   r = await p.search((await p.understand('photos with people')).q, { most: 2000 });
   console.log(`“With people”: ${r.all} photos, ${pct(mean(r.photos.map((x) => +person(index.get(x.name)))))} right`);
   if (bad.length) console.log(`\n${say ? 'Each' : 'Less than half right'}:\n${bad.join('\n')}`);
+
+  if (process.argv.includes('--doubles')) await doubles();
+  if (process.argv.includes('--faces')) await faces();
   p.close();
   await dark.close();
-  void NOW;
+
+  /** Stand-ins: 100 of the photos once more in four versions each, as phones, messengers and editors make them. */
+  async function doubles() {
+    const { lookOf, same } = require('../src/main/photos/same'), rows = p.at.numbers.ready, seen = async (bytes) => { const got = await dark.photo({ bytes, most: 400 }); return { w: got.w, h: got.h, look: lookOf(got.gray), vector: await p.eyes.ask('see', { dir: p.models.dir, views: got.views }, 60e3), sure: false }; };
+    const dot = (a, b) => a.reduce((n, x, i) => n + x * b[i], 0), VERSIONS = { 'smaller, as a messenger sends it': { most: 400, quality: 0.6 }, 'cut a little': { cut: 0.03 }, brighter: { light: 1.25 }, 'turned by two degrees': { turn: 2, cut: 0.03 } };
+    const found = Object.fromEntries(Object.keys(VERSIONS).map((k) => [k, 0]));
+    for (let i = 0; i < 100; i++) {
+      const bytes = new Uint8Array(fs.readFileSync(path.join(pictures, file(ids[i * 19])))), a = await seen(bytes);
+      for (const [name, how] of Object.entries(VERSIONS)) { const b = await seen(await dark.again(bytes, how)); found[name] += same(a, b, dot(a.vector, b.vector)); }
+    }
+    console.log(`\nNearly the same, of 100 photos in another version each: ${Object.entries(found).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+    const t0 = performance.now(), groups = await p.ask('alike', {}, 120e3);
+    console.log(`Among the ${rows} photos themselves he finds ${groups.length} groups in ${ms(performance.now() - t0)}: ${groups.slice(0, 12).map((g) => g.map((x) => x.name.replace(/^0+|\.jpg$/g, '')).join('+')).join(', ')}`);
+  }
+  /** Stand-ins as well: there are no named faces here. Different photos nearly always show different people, and the same photo in
+   *  another version the same ones; how he does with one person over the years is not measured by this. */
+  async function faces() {
+    const { Faces } = require('../src/main/photos/faces');
+    await p.fetchModels('faces');
+    if (!p.models.has('faces')) throw new Error(p.at.issue);
+    const f = new Faces({ file: path.join(at, 'faces.bin'), safe: rig.safe }), look = async (bytes) => p.eyes.ask('faces', { dir: p.models.dir, big: (await dark.photo({ bytes, most: 400, faces: 1280, only: 'faces' })).big }, 60e3);
+    f.clear();
+    let n = 0, many = 0, took0 = 0, again = 0, tried = 0;
+    const some = ids.filter((_, i) => person(i)).slice(0, 400);
+    for (const id of some) { const bytes = new Uint8Array(fs.readFileSync(path.join(pictures, file(id)))), t0 = performance.now(), got = await look(bytes); took0 += performance.now() - t0; f.add(id, got); n += got.length; many += got.length > 0; }
+    f.tidy();
+    const wrong = f.list().filter((g) => g.n > 1), mixed = wrong.reduce((x, g) => x + g.n, 0);
+    console.log(`\nFaces: ${n} on ${many} of ${some.length} photos with people, ${Math.round(took0 / some.length)} ms each. ${mixed} photos (${pct(mixed / many)}) share a group with another photo, where nearly every one should stand alone: ${wrong.slice(0, 8).map((g) => f.of(g.id).join('+')).join(', ')}`);
+    for (const id of some.filter((x) => (f.photos.get(x) || []).length === 1).slice(0, 100)) {
+      const got = await look(await dark.again(new Uint8Array(fs.readFileSync(path.join(pictures, file(id)))), { light: 0.75, turn: 8, cut: 0.04, most: 520 })), was = f.photos.get(id)[0].group;
+      tried++;
+      if (!got.length) continue;
+      f.add(1e9 + id, got);
+      again += f.photos.get(1e9 + id).some((x) => x.group === was);
+      f.forget([1e9 + id]);
+    }
+    console.log(`The same face again, darker, turned by eight degrees and smaller: in its group ${again} of ${tried}`);
+    f.clear();
+  }
 }
 main().catch((e) => (console.error(e), process.exit(1)));

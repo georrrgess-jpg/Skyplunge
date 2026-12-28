@@ -124,8 +124,8 @@ export async function mount(el, { call, on, ui, go, detail }) {
   /** The page before there is anything to look through. */
   let introWas = '';
   function drawIntro() {
-    const s = state.status, busy = s.doing === 'loading' || s.doing === 'unpacking', n = s.numbers;
-    const kind = !s.on || !s.has ? `get ${busy} ${s.doing === 'unpacking'} ${s.issue}` : !n?.ready ? `none ${n?.photos || 0} ${!!s.scanned}` : '';
+    const s = state.status, busy = s.doing === 'loading' || s.doing === 'unpacking', n = s.numbers, now = !!s.hurried && ['looking', 'seeing'].includes(s.doing);
+    const kind = !s.on || !s.has ? `get ${busy} ${s.doing === 'unpacking'} ${s.issue}` : !n?.ready ? `none ${n?.photos || 0} ${!!s.scanned} ${now}` : '';
     if (kind === introWas) {
       if (busy) intro.querySelector('.fill')?.set(s.part), (intro.querySelector('.ph-far').textContent = s.doing === 'unpacking' ? 'Getting it ready on this PC' : `${Math.round((s.part || 0) * 100)} percent of ${s.size}`);
       return;
@@ -146,8 +146,8 @@ export async function mount(el, { call, on, ui, go, detail }) {
       ]));
     }
     const some = n?.photos > 0;
-    intro.replaceChildren(h('section', { class: 'card ph-intro' }, art, h('h2', {}, some ? 'I still have to look at them' : s.scanned ? 'No photos here yet' : 'I still have to look for them'),
-      h('p', {}, some ? `There are ${many(n.photos)} in your folders. Leave the PC on and plugged in, and I go through them while you’re away.` : s.scanned ? 'I found none in the folders below. Add the folder where yours are.' : 'Leave the PC on and plugged in, and I go through your Pictures folders while you’re away.'),
+    intro.replaceChildren(h('section', { class: 'card ph-intro' }, art, h('h2', {}, now ? 'The first ones hang here soon' : some ? 'I still have to look at them' : s.scanned ? 'No photos here yet' : 'I still have to look for them'),
+      h('p', {}, now ? 'I look at one photo after the other. The search works with those that I’ve seen, and the others join them.' : some ? `There are ${many(n.photos)} in your folders. Leave the PC on and plugged in, and I go through them while you’re away.` : s.scanned ? 'I found none in the folders below. Add the folder where yours are.' : 'Leave the PC on and plugged in, and I go through your Pictures folders while you’re away.'),
       !some && s.scanned > 0 && press('Add a folder', () => call('addFolder'), 'main')));
   }
 

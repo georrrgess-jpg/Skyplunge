@@ -27,7 +27,8 @@ function place(text, places, mine) {
       if (!got) continue;
       const capital = /^\p{Lu}/u.test(said), been = !!mine && got.kind === 'town' && mine.spots.some(([a, b]) => Math.hypot(a - got.lat, b - got.lon) < 0.3);
       if (got.kind !== 'country' && COMMON.has(low) && !capital) continue;
-      if (got.kind === 'town' && (m[2] || !(capital || been || got.many >= 1 << 18))) continue;
+      if (got.kind === 'region' && m[2] && !capital && !got.ids.some((i) => mine?.region.has(i))) continue; // "at the pool" is not in the Congo
+      if (got.kind === 'town' && ((m[2] && !got.spot) || !(capital || been || got.many >= 1 << 18))) continue;
       const from = m.index, to = m.index + m[1].length + 1 + (m[2]?.length || 0) + said.length;
       return { where: { ...got, said, ...(how === 'of' && { soft: true }) }, rest: `${text.slice(0, from)} ${text.slice(to)}`.replace(/\s+/g, ' ').trim() };
     }
@@ -64,7 +65,7 @@ function understand(said, { now = Date.now(), places, mine = null, names = [] } 
   if (/\bselfies?\b/i.test(t)) q.selfie = true;
   t = (LEAD.test(t) ? t.replace(LEAD, '') : t.replace(ASKING, '')).replace(/^(?:do i have|have i (?:got|taken)|did i (?:take|make)|are there|i have|i took)\b\s*/i, '').replace(LINK, '').replace(/^(?:only|just) (?:the )?(?:ones? |those )?/i, '').replace(LINK, '').replace(/^(?:ones?|those) (?=from|with|in|at|of|that|where)/i, '');
   // "Our wedding photos": what kind they are stands before the word.
-  t = t.replace(new RegExp(`(?<=\\S)\\s+${PICS}(?=\\s*(?:$|,|\\b(?:from|in|at|of|with|without|taken|that|where)\\b))`, 'i'), '').replace(/^our (?=\S)/i, '');
+  t = t.replace(new RegExp(`(?<=\\S)\\s+${PICS}(?=\\s*(?:$|,|\\b(?:from|in|at|of|with|without|taken|that|where)\\b))`, 'i'), '').replace(/^(?:our|my) (?=\S)/i, '');
   const order = /\b(?:the |my |our )?(newest|latest|most recent|recent|oldest|earliest|first)(?: ones?)?(?: first)?\b/i.exec(t);
   if (order && !/\bfirst (?:day|dance|step|time|birthday|class|communion)/i.test(t)) {
     q.order = /old|earl|first/i.test(order[1]) ? 'old' : 'new';

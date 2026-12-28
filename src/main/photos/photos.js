@@ -341,10 +341,11 @@ class Photos extends EventEmitter {
 
   /** Off: nothing that was made of the photos stays on the disk. The photos themselves are not touched. */
   async clear({ models = true } = {}) {
-    if (this.clearing) return this.clearing;
+    // The switch goes off first, and that clears without the download: what is asked for beyond that comes right after.
+    if (this.clearing) return models && !this.clearing.models ? this.clearing.then(() => this.clear({ models })) : this.clearing;
     this.loading?.abort();
     this.halt();
-    return (this.clearing = (async () => {
+    this.clearing = (async () => {
       await this.going?.catch(() => {});
       if (this.worker.child && this.ready) await this.worker.ask('drop', {}, 3000).catch(() => {});
       this.worker.end();
@@ -361,7 +362,9 @@ class Photos extends EventEmitter {
       this.hurried = false;
       this.note({ doing: '', done: 0, total: 0, numbers: null, issue: left.length ? 'I couldn’t delete all of it. Please try again.' : '' });
       return !left.length;
-    })().finally(() => (this.clearing = null)));
+    })().finally(() => (this.clearing = null));
+    this.clearing.models = models;
+    return this.clearing;
   }
 
   /** Face groups, the names with them. The photo search stays. */

@@ -63,7 +63,7 @@ module.exports = (ctx) => {
   function told(q, full = true) {
     const out = [], low1 = (s) => (/^(?:Last|This|Before|Since|After|Yesterday|Today|The) /.test(`${s} `) ? s[0].toLowerCase() + s.slice(1) : s);
     if (q.who.length) out.push(`with ${q.who.map((g) => g.name).join(' and ')}`);
-    if (q.where) out.push(`${q.where.kind === 'town' ? 'from' : 'from'} ${q.where.name}`);
+    if (q.where) out.push(`from ${q.where.name}`);
     if (q.when) out.push(/^(?:Last|This|Before|Since|After|Yesterday|Today) ?/.test(q.when.label) ? low1(q.when.label) : `${/^(?:[A-Z][a-z]+ )?\d{4}$/.test(q.when.label) && !/^(?:Spring|Summer|Autumn|Fall|Winter|Christmas|Easter)/.test(q.when.label) ? 'in' : 'from'} ${low1(q.when.label)}`);
     if (q.people === 'none') out.push('without people');
     if (q.people === 'some') out.push('with people');
@@ -112,7 +112,7 @@ module.exports = (ctx) => {
     }
     if (sign.place === 'none') return `None of your photos says it was taken in ${q.where.name}. These look most like it.${half}`;
     if (sign.time && q.when?.soft) return `Nothing was taken at ${q.when.label}. These look most like it.${half}`;
-    if (sign.doubt && q.text) return `Nothing clearly shows ${/^(?:a|an|the|my|our)\b/i.test(q.text) ? '' : ''}“${cut(q.text)}”. These come closest.${half}`;
+    if (sign.doubt && q.text) return `Nothing clearly shows “${cut(q.text)}”. These come closest.${half}`;
     if (q.like) return how || q.text ? `These are like it, ${[q.text && `“${cut(q.text)}”`, how].filter(Boolean).join(', ')}.` : 'These are the most like it.';
     if (q.text) return `Here’s what fits ${told(q)} best.${half}`;
     if (q.order) return `Your ${q.order === 'new' ? 'newest' : 'oldest'} ${thing}s${how ? ` ${how}` : ''}.${half}`;
@@ -378,7 +378,6 @@ module.exports = (ctx) => {
   first.unref?.();
   const heed = () => photos.going && photos.held() && photos.halt();
   powerMonitor?.on?.('on-battery', heed);
-  powerMonitor?.on?.('lock-screen', () => {}); // a locked PC that is plugged in is just the time for it
   agent.on?.('begin', heed);
   const status = () => ({ ...photos.status(), folders: photos.roots().map((r) => ({ ...r, name: path.basename(r.dir) || r.dir, n: photos.at.numbers?.roots?.[r.dir] || 0 })) });
   let telling = null, was = JSON.stringify([on(), faces()]);

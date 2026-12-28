@@ -10,7 +10,7 @@ export function rowsOf(shapes, width, aim, most = aim * 1.7) {
   for (let end = 1; end <= shapes.length; end++) {
     best[end] = { cost: Infinity, from: 0 };
     for (let from = Math.max(0, end - 9); from < end; from++) {
-      const h = high(from, end), cost = best[from].cost + (Math.log(h / aim) ** 2) * (h > most ? 3 : 1);
+      const h = high(from, end), cost = best[from].cost + (Math.log(h / aim) ** 2) * (h > most ? 12 : 1);
       if (cost < best[end].cost) best[end] = { cost, from };
     }
   }
@@ -41,7 +41,7 @@ function front(shapes, width, high) {
     const own = (a * ((width - GAP) * k - lost + gaps)) / (1 + a * k), side = width - GAP - own, h = own / a;
     if (own < width * 0.36 || side < width * 0.2) continue;
     const heights = rows.map((r) => (side - GAP * (r.length - 1)) / sum(r)), small = Math.min(...heights.map((x, i) => Math.min(x, ...rows[i].map((s) => s * x))));
-    const cost = Math.abs(Math.log(h / high)) * 2 + Math.abs(own / width - 0.6) * 1.6 + (small < 96 ? 2 : 0) + Math.abs(Math.log(Math.max(...heights) / Math.min(...heights))) * 0.4 + (left(shapes.length - 1 - n) ? 0.35 : 0);
+    const cost = Math.abs(Math.log(h / high)) * 2 + Math.abs(own / width - 0.6) * 1.6 + (small < 96 ? 2 : 0) + (own * h < Math.max(...heights.map((x, i) => x * x * Math.max(...rows[i]))) ? 3 : 0) + Math.abs(Math.log(Math.max(...heights) / Math.min(...heights))) * 0.4 + (left(shapes.length - 1 - n) ? 0.35 : 0);
     if (!best || cost < best.cost) best = { cost, own, side, h, rows, heights, n };
   }
   return best;
@@ -80,7 +80,9 @@ export function hang(photos, width, { high = 420, first = 12 } = {}) {
       top += f.heights[i] + GAP;
     });
     y += f.h + GAP;
-    if (head.length > f.n + 1) lay(head.slice(f.n + 1), aim);
+    // Below it nothing is larger than the best one, however wide it is.
+    const least = Math.sqrt((f.own * f.h) / Math.max(1, ...head.slice(f.n + 1)));
+    if (head.length > f.n + 1) lay(head.slice(f.n + 1), Math.min(aim, least * 0.8), Math.min(aim * 1.7, least));
   }
   // What was asked for later hangs below, so that nothing jumps that hangs already.
   for (let at = first; at < shapes.length; at += first) lay(shapes.slice(at, at + first), aim);

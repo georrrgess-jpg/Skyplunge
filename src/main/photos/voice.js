@@ -16,7 +16,8 @@ const OWN = [
   new RegExp(`^(?:do i have|do we have|have i got|have we got|did i (?:take|make)|did we (?:take|make))(?: (?:any|some|a|the))? ${PICS}\\b(?=$| (?:of|from|with|without|in|at|where|when|on)\\b)`, 'i'),
   new RegExp(`^(?:${LOOK} )?(?:(?:the|some|a|all|any) )?${PICS} (?:of|with) (?:my|our)(?! (?:screen|desktop|window|display|monitor))\\b`, 'i'), // "pictures of my dog"
   new RegExp(`^(?:search|look|go) (?:in|through|among|for .{2,80} in) (?:all )?${MINE} ${PICS}\\b`, 'i'),
-  new RegExp(`^(?:find|where(?: is|'s)|look for|show me|bring up|i(?:'m| am) looking for) (?:the|that|this) (?:one )?(?:photo|picture|pic|snapshot|selfie|shot)s? (?:of (?:my|our|me|us)\\b|with (?:my|our|me|us)\\b|where\\b|in which\\b|from (?:my|our)\\b)`, 'i'), // "find the photo where the kids jump into the lake"
+  new RegExp(`^(?:find(?: me| us)?|where(?: is|'s| are)|look for|show (?:me|us)|bring up|i(?:'m| am) looking for) (?:the|that|this|those) (?:one )?(?:photo|picture|pic|snapshot|selfie|shot)s? (?:of (?:my|our|me|us)\\b|with (?:my|our|me|us)\\b|where\\b|in which\\b|from (?:my|our)\\b)`, 'i'), // "find the photo where the kids jump into the lake"
+  /^(?:find(?: me| us)?|where(?: is|'s| are)|look for|i(?:'m| am) looking for) (?:that|those) (?:one )?(?:photo|picture|pic|snapshot|shot)s? (?:of|with) \S/i, // "that picture of grandma": they have seen it before
   // "Photos from Italy", "pictures from last summer": from a place or a time are one's own; of a thing they may be anybody's.
   new RegExp(`^${LOOK} (?:(?:all|any|some)(?: of)? )?(?:the )?${PICS} (?:(?:taken|we took|i took) )?(?:from|in|at|between|before|after|since) (?:(?:last|this|yesterday|christmas|easter|new year|halloween|thanksgiving|spring|summer|autumn|fall|winter|january|february|march|april|may|june|july|august|september|october|november|december)\\b|(?:19|20)\\d\\d\\b)`, 'i'),
   new RegExp(`^${LOOK} (?:(?:all|any|some)(?: of)? )?(?:the )?${PICS} (?:taken )?from (?!(?:the|a|an|this|that|these|those|it|him|her|them|your|there|here|space|mars|nasa|wikipedia|pinterest)\\b)(?!.*\\b(?:war|movies?|films?|series|games?|news|article|book|history)\\b)[\\p{L}' -]{3,40}$`, 'iu'),
@@ -47,7 +48,7 @@ const MORE_ABOUT = /^(?:(?:and|now|but|ok(?:ay)?|then|please|show(?: me)?|give m
 const JUST = /^(?:(?:and |now |but |ok(?:ay)? )*)(?:only|just|not)\b/i;
 const DAY = /^(?:(?:and|now|but|only|just)\s+)+(?:.{0,12}\b(?:19|20)\d\d|.{0,8}(?:spring|summer|autumn|fall|winter|christmas|easter|yesterday|last \w+))$/i;
 // Orders that begin like one of those and are something else.
-const OTHER = /\b(?:volume|brightness|music|song|timer|alarm|minutes?|seconds?|hours?|window|tab|screen|mouse|cursor|text|email|mail|calendar|remind|weather|play|type|write|call|google|the web|youtube|paragraph|sentence|slide|page \d|left|right|top|bottom|the middle|charge|sugar|milk|sound|voice|speak|talk|slower|faster|louder|looking|asking|my help|your help)\b/i;
+const OTHER = /\b(?:volume|brightness|music|song|timer|alarm|minutes?|seconds|an? second|\d+ second|hours?|window|tab|screen|mouse|cursor|text|email|mail|calendar|remind|weather|play|type|write|call|google|the web|youtube|paragraph|sentence|slide|page \d|left|right|top|bottom|the middle|charge|sugar|milk|sound|voice|speak|talk|slower|faster|louder|looking|asking|my help|your help)\b/i;
 
 const PAGE = new RegExp(`^(?:(?:open|show(?: me)?|go to|bring up|let me see) )?(?:${MINE} photos|(?:the |your )?(?:photo (?:search|wall)|wall of photos|photos page))(?: page)?$`, 'i');
 const GO = new RegExp(`^(?:go|look|work) through (?:all )?${MINE} ${PICS}(?: now| please)*$|^(?:index|scan|check) (?:all )?${MINE} ${PICS}(?: now| for new ones)?$|^(?:look for|find) new ${PICS}$`, 'i');
@@ -63,7 +64,7 @@ const PEOPLE = /^(?:show(?: me)?|open|who (?:is|are)) (?:the )?(?:people|faces|f
  */
 function command(text, { wall = false, seen = false, same = false, names = [], on = true } = {}) {
   const t = tidy(String(text).replace(/\bjust\b/gi, 'only')).replace(/[‘’]/g, "'").replace(/^(?:(?:ok(?:ay)?|great|nice|cool|thanks|thank you|yes|perfect)[,. ]+)+(?=\S+ \S)/i, '').replace(/[.!?\s]+$/, '').replace(/,? (?:please|thanks|thank you|now please)$/i, '');
-  if (!t || t.length > 200 || /\bfrom now on\b/i.test(t) || new RegExp(`^${MINE} (?:photo|picture|pic|image)$`, 'i').test(t)) return null;
+  if (!t || t.length > 200 || /^(?:not|only|just) (?:now|yet|really|sure|today|here|that|it|like that|bad|a (?:moment|minute|sec(?:ond)?)|kidding|asking|curious|wondering)$/i.test(t) || /\bfrom now on\b/i.test(t) || new RegExp(`^${MINE} (?:photo|picture|pic|image)$`, 'i').test(t)) return null;
   if (ON.test(t)) return { act: 'on' };
   if (DROP.test(t)) return { act: 'clear' };
   if (FACES_DROP.test(t)) return { act: 'clearFaces' };
