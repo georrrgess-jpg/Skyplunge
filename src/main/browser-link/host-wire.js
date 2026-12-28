@@ -77,6 +77,15 @@ function command(data) {
   return packet;
 }
 
+// The greeting names the browser and the version of this protocol. A newer
+// extension also says which version of itself is running, so that Bob notices
+// when the browser still has an older one loaded. Nothing else is accepted.
+const VERSION = /^\d{1,5}(?:\.\d{1,5}){0,3}$/;
+function greets(m, keys, browser) {
+  if (m.event !== 'hello' || m.browser !== browser || m.version !== 1) return false;
+  return keys === 3 || (keys === 4 && typeof m.extension === 'string' && VERSION.test(m.extension));
+}
+
 function session(browser, child, hooks, timeout = 12000) {
   let stage = 'starting', timer = setTimeout(hooks.fail, 7500);
   const requests = new Map();
@@ -93,11 +102,11 @@ function session(browser, child, hooks, timeout = 12000) {
       timer = setTimeout(hooks.fail, 5000);
       return;
     }
-    if (stage === 'attached' && keys === 3 && m.event === 'hello' && m.browser === browser && m.version === 1) {
+    if (stage === 'attached' && greets(m, keys, browser)) {
       clearTimeout(timer);
       stage = 'connected';
       send({ event: 'ready', version: 1 });
-      return hooks.connected();
+      return hooks.connected(m.extension || '');
     }
     if (stage !== 'connected') throw invalid();
     if (keys === 2 && m.event === 'stop' && tab(m.tabId)) {

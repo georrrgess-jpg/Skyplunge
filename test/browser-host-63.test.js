@@ -28,12 +28,8 @@ test('a partial app or a test profile cannot access Windows registration', async
 
 function files(overrides = {}) {
   const root = fs.mkdtempSync(path.join(home, 'Bob Δ '));
-  const entries = new Map(), launched = [], opened = [];
-  const setup = createSetup({
-    app: { getPath: () => root },
-    agent: { browsers: { launch: (...args) => launched.push(args) } },
-    shell: { showItemInFolder: (file) => opened.push(file) },
-  }, root, {
+  const entries = new Map();
+  const setup = createSetup({ app: { getPath: () => path.join(root, 'data') } }, root, {
     read: (key) => entries.get(key) ?? null,
     write: (key, value) => entries.set(key, value),
     remove: (key) => entries.delete(key),
@@ -47,11 +43,11 @@ function files(overrides = {}) {
     fs.writeFileSync(path.join(folder, 'manifest.json'), JSON.stringify(manifest));
   };
   for (const target of ['firefox', 'chromium']) extension(target, extensionManifest(target));
-  return { setup, root, entries, launched, opened, extension };
+  return { setup, root, entries, extension };
 }
 
-test('register exactly one extension, verify, detect a stale file and remove without the old exe', async () => {
-  const { setup, entries, launched, opened } = files();
+test('register exactly one extension, verify, detect a stale file and remove without the old exe', () => {
+  const { setup, root, entries } = files();
   for (const browser of choices) assert.equal(setup.check(browser).configured, false);
   assert.equal(setup.install('firefox'), '');
   const [[key, file]] = entries;
@@ -63,19 +59,17 @@ test('register exactly one extension, verify, detect a stale file and remove wit
   assert.deepEqual(setup.check('firefox'), { configured: true, ready: true });
   assert.equal(setup.install('firefox'), '');
   assert.equal(entries.size, 1);
-  assert.deepEqual(launched, []);
-  const guide = await setup.guide('firefox', false);
-  assert.match(guide.message, /Temporary Add-on/);
-  assert.equal(path.join(guide.path, 'manifest.json'), opened[0]);
-  assert.deepEqual(launched, [['firefox', 'about:debugging#/runtime/this-firefox']]);
+  const place = setup.place('firefox');
+  assert.equal(place.page, 'about:debugging#/runtime/this-firefox');
+  assert.equal(place.path, path.join(root, 'data', 'browser-extension', 'firefox', 'manifest.json'));
+  assert.equal(fs.existsSync(place.path), true);
   fs.writeFileSync(file, manifest('firefox', setup.exe + '.old'));
   assert.deepEqual(setup.check('firefox'), { configured: true, ready: false });
   fs.rmSync(setup.exe);
   assert.equal(setup.uninstall('firefox'), '');
   assert.equal(entries.size, 0);
   assert.equal(fs.existsSync(file), false);
-  assert.equal((await setup.guide('firefox', true)).page, 'about:debugging#/runtime/this-firefox');
-  assert.equal(opened.length, 1);
+  assert.equal(fs.existsSync(place.path), false);
 });
 
 test('a failed registration rolls back and a failed removal cannot opt in again on restart', () => {
@@ -93,13 +87,12 @@ test('a failed registration rolls back and a failed removal cannot opt in again 
 });
 
 test('a first launch failure leaves no active registration or automatic retry', async (t) => {
-  const { setup, entries, launched } = files();
+  const { setup, entries } = files();
   const host = controller(setup, {}, () => { throw new Error('launch refused'); });
   t.after(host.close);
   assert.equal((await host.setup('firefox')).ok, false);
   assert.equal(entries.size, 0);
   assert.deepEqual(host.status().configured, []);
-  assert.deepEqual(launched, []);
 });
 
 test('Chrome and Edge use their actual shared extension key but have independent opt-ins', () => {
@@ -117,8 +110,8 @@ test('Chrome and Edge use their actual shared extension key but have independent
   assert.equal(setup.check('chrome').ready, true);
 });
 
-test('leave other registrations intact and reject a mismatched extension or unsupported browser', async () => {
-  const { setup, entries, extension, launched } = files();
+test('leave other registrations intact and reject a mismatched extension or unsupported browser', () => {
+  const { setup, entries, extension } = files();
   const key = 'Software\\Mozilla\\NativeMessagingHosts\\com.skyplunge.bob';
   assert.equal(setup.install('firefox'), '');
   const file = entries.get(key);
@@ -133,10 +126,7 @@ test('leave other registrations intact and reject a mismatched extension or unsu
     const data = JSON.parse(manifest(browser, setup.exe));
     assert.deepEqual(data.allowed_origins, ['chrome-extension://jijickbbihkinhfaedbphfjhelpidnhi/']);
     assert.equal(Object.hasOwn(data, 'allowed_extensions'), false);
-    const guide = await setup.guide(browser, false);
-    assert.equal(guide.page, browser + '://extensions/');
-    assert.match(guide.message, /Load unpacked/);
-    assert.equal(launched.at(-1)[1], guide.page);
+    assert.equal(setup.place(browser).page, browser + '://extensions/');
   }
   for (const name of ['constructor', '../chrome', 'chrome ', 'all', null]) assert.throws(() => setup.install(name));
   assert.equal(entries.size, 1);
@@ -183,7 +173,7 @@ function fakeChild() {
     stdin: new PassThrough(), stdout: new PassThrough(), sent: [], kills: 0,
     kill() { this.kills++; this.emit('exit', 0); },
     send(...items) { this.stdout.write(Buffer.concat(items.map(frame))); },
-    hello(browser) { this.send({ event: 'attached' }, { event: 'hello', browser, version: 1 }); },
+    hello(browser, more) { this.send({ event: 'attached' }, { event: 'hello', browser, version: 1, ...more }); },
   });
   child.stdin.on('data', decoder((m) => child.sent.push(m)));
   return child;
@@ -195,7 +185,9 @@ function rig(t, installed = []) {
     check: (name) => ({ configured: active.has(name), ready: active.has(name) }),
     install(name) { active.add(name); },
     uninstall(name) { active.delete(name); },
-    guide: (browser) => ({ ok: true, browser }),
+    place: (browser) => ({ page: browser }),
+    repair: () => null,
+    inspect: () => ({ latest: '7.0.0' }),
   }, {
     onStop: (...stop) => stops.push(stop),
     onChange: () => changes.push(host.status()),
@@ -291,4 +283,112 @@ test('a new session cannot complete requests from the previous connection', asyn
   assert.notEqual(firstId, secondId);
   current.send({ id: firstId, ok: true, result: 'old' }, { id: secondId, ok: true, result: 'fresh' });
   assert.equal(await fresh, 'fresh');
+});
+
+const key = (vendor) => 'Software\\' + vendor + '\\NativeMessagingHosts\\com.skyplunge.bob';
+const bundled = (root, target) => path.join(root, 'browser-63', target);
+const kept = (root, target) => path.join(root, 'data', 'browser-extension', target);
+
+test('the browser loads the extension from a place that an update of Bob does not move', () => {
+  const { setup, root } = files();
+  fs.mkdirSync(path.join(bundled(root, 'chromium'), 'img'));
+  fs.writeFileSync(path.join(bundled(root, 'chromium'), 'img', 'dot.png'), Buffer.from([137, 80, 0, 255]));
+  assert.equal(setup.install('chrome'), '');
+  const folder = setup.place('chrome').path;
+  assert.equal(folder, kept(root, 'chromium'));
+  assert.equal(setup.place('edge').path, folder);
+  assert.deepEqual(fs.readFileSync(path.join(folder, 'img', 'dot.png')), Buffer.from([137, 80, 0, 255]));
+  assert.deepEqual(setup.repair('chrome'), { link: 'same', files: 'same' });
+  // An update: one file is different, one is new and one is gone. Somebody has also left a file of their own.
+  fs.writeFileSync(path.join(bundled(root, 'chromium'), 'manifest.json'), JSON.stringify({ ...extensionManifest('chromium'), version: '9.1.0' }));
+  fs.writeFileSync(path.join(bundled(root, 'chromium'), 'new.js'), '1');
+  fs.rmSync(path.join(bundled(root, 'chromium'), 'img'), { recursive: true });
+  fs.writeFileSync(path.join(folder, 'other.js'), 'steal()');
+  assert.deepEqual(setup.repair('chrome'), { link: 'same', files: 'changed' });
+  assert.deepEqual(fs.readdirSync(folder, { recursive: true }).filter((n) => /\./.test(n)).sort(), ['manifest.json', 'new.js']);
+  assert.equal(setup.inspect('chrome').version, '9.1.0');
+  // A changed byte in the copy is noticed as well.
+  fs.writeFileSync(path.join(folder, 'new.js'), '2');
+  assert.equal(setup.inspect('chrome').files, false);
+  assert.equal(setup.repair('chrome').files, 'changed');
+  assert.equal(fs.readFileSync(path.join(folder, 'new.js'), 'utf8'), '1');
+});
+
+test('the copy goes with the last browser that needs it, and never through a link to another folder', () => {
+  const { setup, root } = files();
+  setup.install('chrome');
+  setup.install('edge');
+  setup.uninstall('chrome');
+  assert.equal(fs.existsSync(kept(root, 'chromium')), true);
+  setup.uninstall('edge');
+  assert.equal(fs.existsSync(path.join(root, 'data', 'browser-extension')), false);
+  const mine = path.join(root, 'mine');
+  fs.mkdirSync(mine);
+  fs.writeFileSync(path.join(mine, 'letter.txt'), 'keep me');
+  fs.mkdirSync(path.join(root, 'data', 'browser-extension'));
+  fs.symlinkSync(mine, kept(root, 'chromium'), 'junction');
+  assert.throws(() => setup.install('chrome'));
+  assert.equal(setup.check('chrome').configured, false);
+  setup.uninstall('chrome');
+  assert.equal(fs.readFileSync(path.join(mine, 'letter.txt'), 'utf8'), 'keep me');
+});
+
+test('after an update that moved Bob the link is put right by itself, without a write to the registry', () => {
+  let writes = 0;
+  const entries = new Map();
+  const { setup, root } = files({ read: (k) => entries.get(k) ?? null, write: (k, v) => { writes++; entries.set(k, v); }, remove: (k) => entries.delete(k) });
+  assert.equal(setup.repair('chrome'), null);
+  assert.equal(entries.size, 0);
+  setup.install('chrome');
+  const file = entries.get(key('Google\\Chrome'));
+  fs.writeFileSync(file, manifest('chrome', path.join(root, 'older Bob', 'BobBrowserHost.exe')));
+  assert.equal(setup.inspect('chrome').link, 'moved');
+  assert.deepEqual(setup.repair('chrome'), { link: 'moved', files: 'same' });
+  assert.equal(fs.readFileSync(file, 'utf8'), manifest('chrome', setup.exe));
+  assert.deepEqual([writes, setup.check('chrome').ready, setup.inspect('chrome').link], [1, true, 'ours']);
+  // Taken out of Windows by hand: it stays out until somebody asks for it.
+  entries.clear();
+  assert.deepEqual(setup.repair('chrome'), { link: 'missing', files: 'same' });
+  assert.deepEqual([entries.size, setup.inspect('chrome').link], [0, 'missing']);
+  // Another copy's registration is left alone, and so are the files that belong to this one.
+  entries.set(key('Google\\Chrome'), 'C:\\Other\\com.skyplunge.bob.json');
+  assert.deepEqual(setup.repair('chrome'), { link: 'other', files: 'same' });
+  assert.equal(entries.get(key('Google\\Chrome')), 'C:\\Other\\com.skyplunge.bob.json');
+  assert.equal(setup.inspect('chrome').link, 'other');
+  assert.equal(writes, 1);
+});
+
+test('at the start Bob mends what an update moved, starts the link and says when the browser needs a Reload', async (t) => {
+  const { setup, root, entries } = files();
+  setup.install('chrome');
+  setup.install('edge');
+  fs.writeFileSync(entries.get(key('Google\\Chrome')), manifest('chrome', 'C:\\old\\BobBrowserHost.exe'));
+  fs.writeFileSync(path.join(bundled(root, 'chromium'), 'manifest.json'), JSON.stringify({ ...extensionManifest('chromium'), version: '9.1.0' }));
+  entries.delete(key('Microsoft\\Edge'));
+  const children = [];
+  const host = controller(setup, {}, () => { const c = fakeChild(); children.push(c); queueMicrotask(() => c.send({ event: 'waiting' })); return c; });
+  t.after(host.close);
+  await Promise.resolve();
+  assert.deepEqual(host.status().configured, ['chrome']);
+  assert.equal(host.status().warning, '');
+  assert.equal(host.detail('chrome').reload, true);
+  assert.equal(host.detail('edge').trouble, 'missing');
+  assert.equal(host.detail('firefox').trouble, '');
+  // Still the old one, as its own greeting says; then the new one.
+  children[0].hello('chrome', { extension: '6.3.0' });
+  assert.deepEqual([host.status().connected, host.detail('chrome').running, host.detail('chrome').reload], [['chrome'], '6.3.0', true]);
+  children[0].emit('exit', 0);
+  await new Promise((r) => setTimeout(r, 300));
+  children[1].hello('chrome', { extension: '9.1.0' });
+  assert.equal(host.detail('chrome').reload, false);
+});
+
+test('a greeting may say which version of the extension is running, and nothing else', async (t) => {
+  for (const [more, taken] of [[{}, true], [{ extension: '7.0.0' }, true], [{ extension: '7' }, true], [{ extension: 'latest' }, false],
+    [{ extension: '7.0.0 <b>' }, false], [{ extension: 7 }, false], [{ note: 'x' }, false], [{ extension: '7.0.0', note: 'x' }, false], [{ version: 2, extension: '7.0.0' }, false]]) {
+    const { host, children } = rig(t, ['chrome']);
+    await Promise.resolve();
+    children[0].hello('chrome', more);
+    assert.deepEqual(host.status().connected, taken ? ['chrome'] : [], JSON.stringify(more));
+  }
 });

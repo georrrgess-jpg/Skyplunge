@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { writeSync } = require('../safe-file');
+const { keeper } = require('./folder');
 
 const NAME = 'com.skyplunge.bob';
 const CHROMIUM = 'jijickbbihkinhfaedbphfjhelpidnhi', FIREFOX = 'bob-browser@skyplunge.com';
@@ -60,15 +61,14 @@ function validExtension(browser, folder) {
 
 function createSetup(ctx, resources, registry = windowsRegistry()) {
   const exe = path.join(resources, 'browser-host-63', 'BobBrowserHost.exe');
-  const dir = path.join(ctx.app.getPath('userData'), 'browser-host');
+  const home = ctx.app.getPath('userData'), dir = path.join(home, 'browser-host');
   if ([dir, exe].some((p) => !path.isAbsolute(p) || p.startsWith('\\\\'))) throw new Error('Choose a local installation.');
+  const files = keeper(path.join(resources, 'browser-63'), path.join(home, 'browser-extension'));
   function target(browser) {
     if (!choices.includes(browser)) throw new Error('Choose Chrome, Edge or Firefox.');
     const { vendor, page, name } = BROWSERS[browser];
     const key = 'Software\\' + vendor + '\\NativeMessagingHosts\\' + NAME;
-    const folder = path.join(resources, 'browser-63', browser === 'firefox' ? 'firefox' : 'chromium');
-    const file = path.join(dir, browser, NAME + '.json');
-    return { key, file, folder, page, name };
+    return { key, file: path.join(dir, browser, NAME + '.json'), folder: files.at(browser), page, name };
   }
 
   function check(browser) {
@@ -80,12 +80,23 @@ function createSetup(ctx, resources, registry = windowsRegistry()) {
     return { configured, ready };
   }
 
+  /** What a check-up needs to know. Looks only. `link`: 'none', 'ours', 'moved' to an older Bob folder, 'missing' from Windows or 'other' */
+  function inspect(browser) {
+    const { key, file } = target(browser);
+    const old = registry.read(key), mine = fs.existsSync(file);
+    const link = old !== null && old !== file ? 'other' : !mine ? 'none' : old === null ? 'missing' : check(browser).ready ? 'ours' : 'moved';
+    return { link, program: fs.existsSync(exe) && validExtension(browser, files.from(browser)), files: files.same(browser),
+      version: files.version(browser), latest: files.latest(browser) };
+  }
+
   function install(browser) {
     const { file, key, folder } = target(browser);
-    if (!fs.existsSync(exe) || !validExtension(browser, folder))
+    if (!fs.existsSync(exe) || !validExtension(browser, files.from(browser)))
       return 'This copy of Bob is missing the matching browser files. Rebuild or reinstall Bob.';
     const old = registry.read(key);
     if (old !== null && old !== file) return 'Another copy of Bob has this link. Remove it in that copy first.';
+    files.refresh(browser);
+    if (!validExtension(browser, folder)) throw new Error('The browser files could not be verified.');
     if (old && check(browser).ready) return '';
     writeSync(file, manifest(browser, exe));
     try {
@@ -96,6 +107,25 @@ function createSetup(ctx, resources, registry = windowsRegistry()) {
       throw error;
     }
     return '';
+  }
+
+  /**
+   * After an update of Bob his program or the extension may have moved or changed. Only for a browser that was set
+   * up before and whose registration is still this copy's own: it writes his own two files again and never Windows'
+   * registry. What somebody took out of the registry stays out until they ask.
+   * @returns null, or { link: 'same', 'moved' (put right), 'missing', 'other' or 'lost', files: 'same', 'new' or 'changed' }
+   */
+  function repair(browser) {
+    const { key, file } = target(browser);
+    if (!fs.existsSync(file)) return null;
+    const old = registry.read(key);
+    if (old !== file) return { link: old === null ? 'missing' : 'other', files: 'same' };
+    if (!fs.existsSync(exe) || !validExtension(browser, files.from(browser))) return { link: 'lost', files: 'same' };
+    const fresh = files.refresh(browser);
+    if (check(browser).ready) return { link: 'same', files: fresh };
+    writeSync(file, manifest(browser, exe));
+    if (!check(browser).ready) throw new Error('The link could not be verified.');
+    return { link: 'moved', files: fresh };
   }
 
   function uninstall(browser) {
@@ -113,31 +143,21 @@ function createSetup(ctx, resources, registry = windowsRegistry()) {
       if (!foreign) {
         fs.rmSync(file, { force: true });
         fs.rmSync(file + '.tmp', { force: true });
+        // Chrome and Edge load the same folder. It goes with the last of them.
+        const twin = { chrome: 'edge', edge: 'chrome' }[browser];
+        if (!twin || !fs.existsSync(target(twin).file)) try { files.remove(browser); } catch {}
       }
     }
     return '';
   }
 
-  // Only after a confirmed change. Bob cannot tell whether the browser
-  // honored an internal URL, so keep the exact address in the instructions.
-  async function guide(browser, removing) {
-    const info = target(browser), firefox = browser === 'firefox';
-    const page = info.page;
-    let message;
-    if (removing) {
-      message = 'Link removed. To remove Bob for Browser too, open ' + page + ' in ' + info.name + ' and choose Remove.';
-    } else {
-      try { ctx.shell.showItemInFolder(firefox ? path.join(info.folder, 'manifest.json') : info.folder); } catch {}
-      message = 'Link registered. In ' + info.name + ', open ' + page + '. ' +
-        (firefox ? 'Choose Load Temporary Add-on and select manifest.json in the firefox folder. Repeat after restarting Firefox.' :
-          'Turn on Developer mode, choose Load unpacked and select the chromium folder.') +
-        ' Open Bob for Browser and choose Connect if needed.';
-    }
-    try { await ctx.agent.browsers.launch(browser, page); } catch {}
-    return { ok: true, message, page, ...(!removing && { path: info.folder }) };
+  /** Where things are for this browser: the address of its own page and the folder it is to load. */
+  function place(browser) {
+    const { page, name, folder } = target(browser);
+    return { page, name, path: browser === 'firefox' ? path.join(folder, 'manifest.json') : folder };
   }
 
-  return { exe, check, install, uninstall, guide };
+  return { exe, check, inspect, install, repair, uninstall, place };
 }
 
-module.exports = { createSetup, choices, manifest, validExtension };
+module.exports = { createSetup, choices, manifest, validExtension, CHROMIUM, FIREFOX, NAME };

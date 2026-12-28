@@ -5,6 +5,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { choices, createSetup } = require('./host-setup');
 const { session, offline } = require('./host-wire');
+const { older } = require('./folder');
 
 const unavailable = 'Browser links need Bob for Windows.';
 const failed = (message) => ({ ok: false, message });
@@ -36,12 +37,23 @@ function createHost(ctx, callbacks = {}) {
 function controller(setup, callbacks = {}, open = launch) {
   const configured = new Set(), connected = new Set(), warnings = new Map();
   const links = new Map(), waiting = new Map();
+  // What a check-up asks for, beside the state above. `trouble` is a reason from setup.repair(), or 'start'.
+  const trouble = new Map(), running = new Map(), stale = new Set();
   let closed = false;
   const changed = () => { if (!closed) callbacks.onChange?.(); };
   const status = () => ({
     supported: !!setup && !closed, configured: [...configured], connected: [...connected],
     warning: [...warnings.values()].join(' '),
   });
+
+  /** More about one browser: the version that runs in it, whether that is an old one, and what is wrong. */
+  function detail(browser) {
+    const version = running.get(browser) || '';
+    let at = {}, wrong = trouble.get(browser) || '';
+    try { if (setup && !closed) at = setup.inspect(browser); } catch { wrong ||= 'check'; }
+    return { ...at, running: version, trouble: wrong,
+      reload: connected.has(browser) && version ? older(version, at.latest) : stale.has(browser) };
+  }
 
   function drop(browser) {
     clearTimeout(waiting.get(browser));
@@ -70,6 +82,7 @@ function controller(setup, callbacks = {}, open = launch) {
         waiting.set(browser, setTimeout(() => start(browser, failures + 1), 250));
       } else {
         warnings.set(browser, 'The ' + browser + ' link could not start. Run setup again.');
+        trouble.set(browser, 'start');
       }
       changed();
     };
@@ -80,11 +93,14 @@ function controller(setup, callbacks = {}, open = launch) {
         waiting() {
           link.listening = true;
           warnings.delete(browser);
+          trouble.delete(browser);
           link.ready(true);
         },
-        connected() {
+        connected(version) {
           failures = 0;
           connected.add(browser);
+          running.set(browser, version);
+          stale.delete(browser); // an extension connects when it has just been loaded, or when its button is pressed
           changed();
         },
         stop(tabId) { callbacks.onStop?.(browser, tabId); },
@@ -98,7 +114,8 @@ function controller(setup, callbacks = {}, open = launch) {
     return links.get(browser).session.request(command, options);
   }
 
-  // Called only from confirmed actions in Bob. No registry writes at startup.
+  // Called only from confirmed actions in Bob. No registry writes at startup:
+  // what an update of Bob has moved is put right in his own two files.
   async function change(browser, removing) {
     if (!setup || closed) return failed(unavailable);
     if (!choices.includes(browser)) return failed('Choose Chrome, Edge or Firefox.');
@@ -108,8 +125,11 @@ function controller(setup, callbacks = {}, open = launch) {
       const error = removing ? setup.uninstall(browser) : setup.install(browser);
       if (error) return failed(error);
       warnings.delete(browser);
+      trouble.delete(browser);
       if (removing) {
         configured.delete(browser);
+        stale.delete(browser);
+        running.delete(browser);
       } else {
         configured.add(browser);
         if (!await start(browser) || closed || !configured.has(browser)) {
@@ -121,7 +141,7 @@ function controller(setup, callbacks = {}, open = launch) {
           return failed('The link did not start. Check that Bob is still running and try setup again.');
         }
       }
-      return await setup.guide(browser, removing);
+      return { ok: true, ...setup.place(browser) };
     } catch {
       return failed(removing ? 'I could not verify removal. Please try again.' :
         'I could not verify the Windows browser link. Please try setup again.');
@@ -136,15 +156,21 @@ function controller(setup, callbacks = {}, open = launch) {
 
   if (setup) for (const browser of choices) {
     try {
+      const mended = setup.repair(browser);
+      if (mended && mended.files !== 'same') stale.add(browser); // the browser goes on with the old one until it loads it again
+      if (mended && !['same', 'moved'].includes(mended.link)) trouble.set(browser, mended.link);
       const state = setup.check(browser);
       if (!state.configured) continue;
       configured.add(browser);
       if (state.ready) start(browser);
       else warnings.set(browser, 'Run setup again for ' + browser + '.');
-    } catch { warnings.set(browser, 'I could not check the ' + browser + ' link.'); }
+    } catch {
+      warnings.set(browser, 'I could not check the ' + browser + ' link.');
+      trouble.set(browser, 'check');
+    }
   }
   return {
-    request, status, close,
+    request, status, detail, close, place: (browser) => setup?.place(browser) || null,
     setup: (browser) => change(browser, false),
     remove: (browser) => change(browser, true),
   };
