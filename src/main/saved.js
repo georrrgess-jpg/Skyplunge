@@ -20,7 +20,7 @@ const KINDS = [
   ['guide', '(?:(?:study )?guides?)'], ['sheet', '(?:work ?sheets?|(?:practice )?(?:tests?|quiz(?:zes)?))'], ['tutorial', '(?:tutorials?|step[- ]by[- ]steps?)'],
   ['calendar', '(?:calendar (?:events?|entries|entry)|appointments?)'], ['movies', 'movie night (?:preferences|profile|settings)'],
   ['browserlink', 'browser (?:form values?|items?|activity)'], ['manuscript', '(?:long document|manuscript) jobs?'],
-  ['programs', 'program guides?'],
+  ['programs', 'program guides?|programs? (?:that )?you know'],
   ['writing', 'writing (?:preferences|profile|settings)'],
   ['dinner', '(?:dinner plans?|dinner planners?)'], ['paper', '(?:morning papers?|morning editions?)'],
   ['evidence', '(?:evidence tables?|document comparisons?)'],

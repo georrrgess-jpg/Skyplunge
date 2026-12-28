@@ -11,7 +11,7 @@ const tips = {
   settings: 'Search for a setting or say “Open your appearance settings” for colors and animation.',
   changes: 'Choose the newer file first. Find the earlier one in your folders or a mail thread. Say “Accept all but the third” to review a marked copy.',
   manuscript: 'Open a document for a local map. Pick a job, review the estimate and approve it. Ask “Where else do we mention delivery?” to find passages.',
-  programs: 'Say “Learn this program” while it’s in front. You can review a guide, show three jobs or turn off automatic learning here.',
+  programs: 'Say “Learn this program” while it’s in front. Here you see what I know of each program, and can let me forget it.',
   browserlink: 'Say “Connect to Chrome”. Bob asks once, then sets it up or shows you where to press. Site access lists your choices for each site.',
   calendar: 'Switch to Day to see open times. Try “Am I free tomorrow at 10:15 AM?” or “Show my calendar in week view”.',
   crew: 'See which jobs need attention. Review a job before making changes.',

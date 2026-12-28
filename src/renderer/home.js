@@ -57,7 +57,6 @@ const PAGES = [
   { name: 'evidence', title: 'Evidence tables', icon: 'evidence', part: 'Tools', words: 'compare documents side by side invoices receipts contracts quotes fees csv source columns' },
   { name: 'widgets', title: 'Widgets', icon: 'widgets', part: 'Tools', words: 'timer checklist note clock focus stopwatch' },
   { name: 'memory', title: 'Memory', icon: 'memory', part: 'Know', leaf: 'About you', words: 'remember about you facts forget playlists' },
-  { name: 'programs', title: 'Program guides', icon: 'programs', part: 'Know', words: 'learn this program applications apps teach software menus shortcuts show me how jobs' },
   { name: 'files', title: 'Your files', icon: 'folder', part: 'Know', words: 'documents folders search pdf' },
   { name: 'rewind', title: 'Rewind', icon: 'rewind', part: 'Know', words: 'history yesterday seen site page open before find again timeline' },
   { name: 'connections', title: 'Connections', icon: 'plug', part: 'Know', words: 'mail calendar apps gmail outlook notion' },
@@ -69,6 +68,7 @@ const PAGES = [
   { name: 'play', title: 'Desktop play', icon: 'desktopPlay', part: 'Play', words: 'come out and play with bob on desktop go home instructions' },
   { name: 'web', title: 'Background browser', icon: 'globe', of: 'crew', leaf: 'Browser', words: 'web internet research look up results sign-ins signed in' },
   { name: 'learned', title: 'What I’ve learned', icon: 'bulb', of: 'memory', leaf: 'What I’ve learned', words: 'lessons corrections mistakes tricks' },
+  { name: 'programs', title: 'Programs I know', icon: 'programs', of: 'memory', leaf: 'Programs I know', words: 'program guides learn this program applications apps teach software menus shortcuts show me how jobs' },
   // These stand below the list, always in sight.
   { name: 'settings', title: 'Settings', icon: 'settings', foot: true, words: 'options preferences key voice look' },
   { name: 'news', title: 'What’s new', icon: 'gift', foot: true, words: 'update version release changes newest check for updates' },

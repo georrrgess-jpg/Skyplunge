@@ -35,7 +35,7 @@ const ALSO = {
   evidence: 'evidence(?: tables?)?|document comparison|comparison tables?',
   widgets: 'widgets?(?: gallery)?|gadgets',
   memory: '(?:list of )?(?:everything|what|all|the things|things|facts)(?: (?:that )?you(?:\'ve| have)?)? (?:know|remember|learned|stored|saved|kept)(?: (?:about|of) me)?|(?:everything|what|all|the things) (?:that )?you(?:\'ve| have)? (?:know|remember|stored|saved|kept)(?: (?:about|of) me)?|memor(?:y|ies)|facts about me|about me|what is known about me',
-  programs: 'program guides?|programs you know|app guides?|guides? (?:to|for) (?:programs|apps)',
+  programs: 'program guides?|(?:the )?(?:programs|apps) (?:that )?you(?:\'ve| have)? (?:know|learn(?:ed|t))|app guides?|guides? (?:to|for) (?:programs|apps)',
   files: 'files?|documents? (?:page|search|index)|file (?:search|index)|my files page',
   rewind: 'rewind|screen history|timeline',
   connections: 'connections?|accounts?|linked accounts?|connected (?:apps|accounts)|mail (?:account|connection|setup)s?|integrations?',

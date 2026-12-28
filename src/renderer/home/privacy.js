@@ -11,7 +11,7 @@ const EAR = {
 const HERE = [
   ['changes', 'Compare files', 'I align both documents locally. Leaving the page clears the working comparison. Copies you saved stay where you put them.'],
   ['manuscript', 'Long documents', 'I map your file here and keep encrypted checkpoints for paused jobs. Remove a job to forget the checkpoint. Your original and any exported copies stay intact.'],
-  ['programs', 'Program guides', 'I can learn visible controls during a job in an unfamiliar program. Turn off automatic reading or delete a guide in Program guides. Opening controls for a tour needs a separate choice.'],
+  ['programs', 'Programs I know', 'Where the buttons of a program are, once you have said that I may look around. I press nothing while I look. You can forget each program under Memory.'],
   ['browserlink', 'Browser link', 'The extension checks each site. I keep daily read counts by site and values you explicitly ask me to remember. Use Browser link to clear them or reset access.'],
   ['paperwork', 'My details', 'I encrypt the entries you save with your Windows account. You can review, remove or clear them in Paperwork. On a web form the site can see values as soon as they are filled in.'],
   ['guard', 'Scam guard', 'Off until you turn it on. Automatic checks run on this PC. Missing a warning does not rule out a scam.'],
@@ -29,7 +29,7 @@ const HERE = [
 const OUT = [
   ['changes', 'Explain changes', 'Review excerpts from up to ten changes before sending them for an explanation. The comparison and email draft work locally.'],
   ['manuscript', 'Document editing', 'After approval I send relevant passages, a compact map and nearby context to OpenAI. Review the cost and scope first.'],
-  ['programs', 'Program guidance', 'When a guide is enabled, relevant controls can go with the task. Include your own terms or notes only if you want them shared.'],
+  ['programs', 'Names of buttons', 'From programs that I know, when you ask for something there. For anything else I ask first.'],
   ['browserlink', 'Browser help', 'Local searches and summaries use this PC. A combined online summary sends short excerpts and titles. A normal AI task can include the page text and control names it reads.'],
   ['paperwork', 'Unclear form labels', 'Only when you ask for help matching them. Paperwork sends eligible labels alone. It leaves your answers and your details card on this PC.'],
   ['guard', 'A closer look at a warning', 'Review what would go to OpenAI before you send it. This step is optional.'],

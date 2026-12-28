@@ -1560,6 +1560,7 @@ class Session extends EventEmitter {
       if (a === 'no') {
         if (/^(?:I heard|Did you mean)/.test(offer.question)) return this.say(text, { answer: 'Okay. What was it, then?' });
         this.agent.declined = (this.agent.declined || 0) + 1;
+        offer.no?.(); // a question that is asked only once keeps the answer, see parts/programs.js
         this.agent.note(`They did not want what you offered: “${offer.question}”`);
         return this.say(text, { answer: 'Okay.' });
       }

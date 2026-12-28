@@ -387,11 +387,13 @@ async function check(mode) {
     assert.doesNotMatch(fs.readFileSync(path.join(profile,'calendar-private.json'),'utf8'),/doctor/i);
   }
   for (const [words,page] of [['What did they change?', 'changes'], ['Open long documents', 'manuscript'],
-    ['Open program guides', 'programs'], ['Open browser link', 'browserlink']]) {
+    ['Open browser link', 'browserlink']]) {
     await request(words);
     await everyday(page);
   }
-  console.log('Verified voice routing and protected views for comparison, long documents, program guides and browser link.');
+  await request('Open program guides'); // a side of Memory now, with nothing on it that has to be hidden from a recording
+  await wait('document.querySelector("#view h1")?.textContent === "Programs I know"');
+  console.log('Verified voice routing and protected views for comparison, long documents and browser link, and for the programs he knows.');
   await request('Open writing settings.');
   await wait('!!document.querySelector(".wr-hero")');
   assert.equal(BrowserWindow.getAllWindows().length,1);

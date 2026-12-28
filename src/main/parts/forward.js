@@ -35,7 +35,7 @@ module.exports = (ctx, more = {}) => {
       if (!jobs.quiet() || jobs.saying || agent.input.userIdleFor() < 1200 || (offer && (agent.running || agent.offered))) return void setTimeout(say, 200).unref?.();
       const text = [line, offer?.question].filter(Boolean).join(' ');
       agent.remember('bob', text);
-      if (offer) (agent.offered = { next: true, ...offer, at: Date.now() }), offers.made();
+      if (offer) (agent.offered = { next: true, ...offer, at: Date.now() }), offers.made(), offer.said?.();
       talk.lastTalk = Date.now();
       talk.cameUp?.();
       talk.emit('caption', { kind: agent.running ? 'say' : 'done', text, ...(jobs.inCall() ? { voice: '' } : {}) });
