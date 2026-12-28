@@ -1,0 +1,116 @@
+'use strict';
+// Every page of Bob's own window, and the parts of Settings and Personalize, by all the names people have for them:
+// “your history”, “the page with your costs”, “voice settings”, “what you know about me”. The pages themselves stand in
+// renderer/home.js, what else they are called in ../daily/wayfinder.js; here are only the words that neither has.
+const fs = require('fs');
+const path = require('path');
+const { pages: ROUTES } = require('../daily/wayfinder');
+
+/** More of what people call them. A name that could be something else on the PC only counts with “your” or “page”. */
+const ALSO = {
+  start: 'home page|first page|overview|main page|landing page',
+  tasks: 'to-?dos?|to-?do list|reminders|timers|task list|list of tasks|alarms',
+  crew: 'jobs|background jobs|jobs page|what you(?:\'re| are) working on|work in progress|everything you(?:\'re| are) doing',
+  history: 'what you(?:\'ve| have)? (?:done|did)(?: (?:lately|recently|before|so far|today|for me))?|undo (?:list|history|page)|activity|past work|job history|log|list of what you did',
+  coach: 'costs?|spending|money|bill|what you(?:\'ve)? cost(?: me)?|how much you(?:\'ve)? cost(?: me)?|how much i(?:\'ve)? spen[dt](?: on you)?|expenses|usage',
+  review: 'reviews?|preview page|changes to review',
+  rules: 'rules|automations?|when this do that|triggers',
+  skills: 'skills|routines|what i(?:\'ve| have)? taught you|what you(?:\'ve| have)? been taught|macros',
+  spaces: 'setups?|layouts?|workspaces?',
+  tutorials: 'tutorials?|how-?tos?|walkthroughs?',
+  quick: 'desktop tools|tool shortcuts',
+  calendar: 'calendar|agenda|schedule|appointments?|diary|planner',
+  movies: 'movie night|movies?|films?|movie picker',
+  writing: 'writing (?:page|helper|assistant|tools)|dictation(?: page)?|snippets',
+  dinner: 'dinner(?: planner| plan)?|meal plan(?:ner)?|recipes?|meals',
+  paper: 'morning paper|newspaper|(?:daily )?news(?:letter)?|daily paper|headlines',
+  finish: 'finish it|pattern helper',
+  changes: 'compare files|file comparison|compar(?:e|ison)(?: page)?|differences',
+  manuscript: 'long documents?|manuscripts?|book editor|chapters',
+  browserlink: 'browser (?:link|extension|connection)s?|extensions?|browser extension settings',
+  paperwork: 'paperwork|forms?|my details|form filler',
+  translation: 'translat(?:e|ion|or)(?: window| page| tool)?|screen translation',
+  guard: 'scam (?:guard|checker|protection)|scams?',
+  camera: 'camera(?: page)?|webcam page|photos? (?:page|tool)',
+  evidence: 'evidence(?: tables?)?|document comparison|comparison tables?',
+  widgets: 'widgets?(?: gallery)?|gadgets',
+  memory: '(?:list of )?(?:everything|what|all|the things|things|facts)(?: (?:that )?you(?:\'ve| have)?)? (?:know|remember|learned|stored|saved|kept)(?: (?:about|of) me)?|(?:everything|what|all|the things) (?:that )?you(?:\'ve| have)? (?:know|remember|stored|saved|kept)(?: (?:about|of) me)?|memor(?:y|ies)|facts about me|about me|what is known about me',
+  programs: 'program guides?|programs you know|app guides?|guides? (?:to|for) (?:programs|apps)',
+  files: 'files?|documents? (?:page|search|index)|file (?:search|index)|my files page',
+  rewind: 'rewind|screen history|timeline',
+  connections: 'connections?|accounts?|linked accounts?|connected (?:apps|accounts)|mail (?:account|connection|setup)s?|integrations?',
+  study: 'study(?: page| cards| coach)?|flash ?cards|quiz(?:zes)?(?: page)?|decks?',
+  lessons: '(?:visual )?lessons?', sheets: 'work ?sheets?|practice sheets?', guides: 'study guides?|cheat ?sheets?|summaries',
+  lab: 'discover|lab|simulations?|models?|experiments?',
+  sidekick: '(?:game |gaming )?sidekick|game help(?:er)?', play: 'desktop play|play page|games? with you',
+  web: '(?:background|own) browser|browser you use|web page of your own',
+  learned: 'what you(?:\'ve| have)? learn(?:ed|t)(?: from me)?|lessons learn(?:ed|t)|corrections|what i(?:\'ve)? corrected|mistakes|learn(?:ed|t)(?: page| list)?',
+  settings: 'settings|preferences|options|configuration|setup page|control panel',
+  news: 'what(?:\'s| is) new|release notes|changes in this version|update notes|new features|changelog',
+  privacy: 'privacy(?: page)?|data|what you send|what (?:is|gets) sent(?: to openai)?|security|what leaves (?:this|my) pc',
+};
+/** The parts of Settings and of Personalize, which are no pages of their own. */
+const SECTIONS = {
+  's-look': 'looks?|appearance|colou?rs?|themes?|dark (?:mode|and light)|display',
+  's-easier': 'accessibility|ease of access|text(?: size)?|captions?(?: settings)?|easier to (?:see|hear|use)|vision|hearing',
+  's-voice': 'voice|speech|speaking|sound|sounds|audio|microphone|mic|listening|conversation|talking|volume',
+  's-wake': '(?:hey bob|wake ?-?(?:up )?word|waking(?: up)?|wake(?: up)?)',
+  's-work': 'work|working|how you work|behaviou?r|permissions?|approvals?|safety|asking|mouse|browser',
+  's-write': 'writing|writing style|typing|live typing|tone',
+  's-cost': 'costs?|pace(?: and costs?)?|limits?|spending(?: limits?)?|budget|money|speed',
+  's-you': 'about me|personal|instructions|town|location|weather|temperature|units?',
+  's-start': 'start(?:-?up)?|updates?|start and updates|version|autostart',
+  's-keys': 'shortcuts?|hot ?keys?|keyboard(?: shortcuts?)?|keys',
+  's-key': '(?:openai |api )?key|openai(?: account)?|api(?: key)?|account',
+};
+const TABS = {
+  Look: 'personali[sz](?:e|ation|ing)(?: (?:bob|yourself|page|you))?|customi[sz](?:e|ation|ing)(?: (?:bob|yourself|page|you))?|window (?:style|look)s?|looks? editor|style editor|start backdrops?',
+  Start: 'start (?:page )?layout|home (?:page )?layout|shortcut layout|sidebar(?: layout)?|start page settings',
+  Working: 'working (?:look|style|ring|frame|light|animations?)|work animations?|pointer(?: style| look)?|screen (?:frame|ring)|reading light',
+};
+
+let known = null;
+function all() {
+  if (known) return known;
+  const js = fs.readFileSync(path.join(__dirname, '../../renderer/home.js'), 'utf8'), list = js.slice(js.indexOf('const PAGES = ['), js.indexOf('\n];', js.indexOf('const PAGES = [')));
+  const pages = [...list.matchAll(/\{ name: '(\w+)', title: '([^']+)'([^\n]*)/g)].map(([, name, title, more]) => ({ name, title, leaf: /leaf: '([^']+)'/.exec(more)?.[1], alone: /alone: true/.test(more) })).filter((p) => !p.alone);
+  const word = (s) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/,/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  known = {
+    pages: pages.map((p) => ({ ...p, say: new RegExp(`^(?:${[...new Set([p.title, p.leaf, ...(ROUTES[p.name] || [])].filter(Boolean).map(word))].join('|')}|${ALSO[p.name] || word(p.title)})$`, 'i') })),
+    parts: [
+      ...Object.entries(SECTIONS).map(([id, say]) => ({ place: `settings#${id}`, say: new RegExp(`^(?:${say})$`, 'i'), id })),
+      ...Object.entries(TABS).map(([tab, say]) => ({ place: `start#personalize-${tab}`, title: `Personalize · ${tab}`, say: new RegExp(`^(?:${say})$`, 'i'), tab })),
+    ],
+  };
+  return known;
+}
+
+const GO = /^(?:open(?: up)?|show(?: me)?|go (?:back )?to|get me to|take me (?:back )?to|bring me to|switch to|bring up|pull up|let me see|let me (?:have a )?look at|i(?: want| need|'d like) to see|jump to|display|launch|where(?:'s| is| are)|where can i (?:find|see)|where do i (?:find|see)|how do i get to|have a look at) (.+)$/;
+const OWN = /^(?:your|bob's|bobs|your own) |\b(?:in|inside|on) (?:your (?:window|menu|app|settings)|bob)$/, KIND = / (?:page|tab|screen|section|part|menu|panel|area|list)$/;
+/** Names that a program or a folder may have as well. Alone they are not taken: “open settings” may be those of Windows. */
+const ELSEWHERE = /^(?:settings|preferences|options|configuration|control panel|calendar|agenda|schedule|appointments?|diary|planner|files?|camera|webcam|tasks?|reminders|timers|alarms|history|activity|log|start|home|overview|movies?|films?|news|headlines|forms?|accounts?|mail .*|money|bill|costs?|expenses|usage|data|security|models?|recipes?|meals|summaries|work ?sheets?|flash ?cards|browser .*|extensions?|documents? .*|skills|routines|rules|layouts?|lessons?|quiz.*|decks?|photos? .*|snippets|games?.*|differences|chapters|privacy|study|discover|translat.*|widgets?|gadgets|connections?|integrations?|memor(?:y|ies)|dashboard|jobs|main menu|dinner|tutorials?|corrections|mistakes|newspaper|spending|what's new|new features|appearance|personali[sz]e|customi[sz]e|themes|my details|setups?|workspaces?|lab|triggers|macros|timeline|to-?dos?|to-?do list|task list|writing|paperwork)$/i;
+
+/** @param how { here: his window is in front, so that a plain name means his  } @returns { place, name, page } where in his window it is, or null when no page is named or it may not be his */
+function pageFor(s, { here = false } = {}) {
+  const m = GO.exec(s), { pages, parts } = all();
+  let words = (m ? m[1] : s).replace(/,/g, '').trim();
+  const owned = here || OWN.test(words) || /^(?:what|everything|all|the things|facts)\b.*\b(?:you|about me)\b/.test(words);
+  if (!m && !KIND.test(words) && !/ settings$/.test(words)) return null;
+  if (!OWN.test(words) && /^(?:the )?(?:start menu|control panel|home screen|main menu|desktop)$/.test(words)) return null; // those of Windows
+  words = words.replace(OWN, '').replace(OWN, '').replace(/^(?:the |my |page (?:with|of|about|for) )+/, '').replace(/^(?:your|bob's) /, '').trim();
+  const kind = KIND.test(words) || /^(?:the )?page (?:with|of|about|for) /.test(m ? m[1] : s), bare = words.replace(KIND, '');
+  const set = / settings?$/.test(bare) || /^settings? (?:for|of|about) /.test(bare), topic = bare.replace(/ settings?$/, '').replace(/^settings? (?:for|of|about) (?:your |the )?/, '');
+  // “Voice settings”: the part of Settings, unless a page of that name has them.
+  if (set && topic !== bare) {
+    const part = parts.find((p) => p.say.test(topic));
+    if (part && (owned || !/^(?:sounds?|audio|display|mouse|keyboard|privacy|microphone|mic|location|weather|updates?|themes?|browser|account|start-?up|volume|dark mode|autostart|vision|accessibility|ease of access)$/.test(topic))) return { place: part.place, part: part.id, name: part.title || '' };
+    if (owned || kind) { const page = pages.find((p) => p.say.test(topic)); if (page) return { place: page.name, page: page.name, name: page.title }; }
+    return null;
+  }
+  const page = pages.find((p) => p.say.test(bare)) || pages.find((p) => p.say.test(words));
+  if (page && (owned || kind || !ELSEWHERE.test(bare))) return { place: page.name, page: page.name, name: page.title };
+  const part = parts.find((p) => p.say.test(bare));
+  return part && (owned || kind || part.tab || /^(?:accessibility|ease of access)$/.test(bare)) ? { place: part.place, part: part.id || part.tab, name: part.title || '' } : null;
+}
+
+module.exports = { pageFor, all, SECTIONS, TABS };
