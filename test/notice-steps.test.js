@@ -235,3 +235,17 @@ test('they were quicker than he could say it: he sees that it is done already', 
     assert.ok(d.captions.includes('I see you’re signed in. Going on.'), d.captions.join(' | '));
   }
 });
+
+test('a taught step that is theirs ends when what was taught is there, and not when they only pause', async (t) => {
+  const d = await desk(t);
+  d.world.open(1, 'Sign in - Example', FORM);
+  await begins(d, 'do my morning check', 'yours Sign in | Inbox\ndone All there.\n');
+  await d.person.click('Email');
+  await sleep(1800);
+  assert.ok(d.agent.watching, 'they are still at it');
+  await d.person.click('Next');
+  d.world.page(1, 'Inbox - Example', HOME);
+  await onward(d);
+  await d.idle();
+  assert.equal(d.requests.length, 1, 'and the model was never asked');
+});

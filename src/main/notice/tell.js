@@ -215,7 +215,7 @@ const HOW = {
 };
 
 /** @param say (text, how) says it by himself: 'done' with a sound, 'off' without */
-module.exports = ({ eyes, hub, agent, say, downloads = () => '', times = {} }) => {
+module.exports = ({ eyes, hub, agent, say, downloads = () => '', beside = () => false, times = {} }) => {
   const all = [], t = { ...TIMES, ...times };
   const tell = (watch, line, how) => {
     all.splice(all.indexOf(watch), 1);
@@ -257,8 +257,8 @@ module.exports = ({ eyes, hub, agent, say, downloads = () => '', times = {} }) =
       if (ask.act === 'status') return { ask, run: () => (all.length ? `I’m watching ${named()}.` : 'Nothing right now. Say “tell me when this changes” with a window in front.') };
       if (ask.act === 'stop') return all.length ? { ask, run: () => `Okay, I’ve stopped watching ${stop()}.` } : null;
       const w = agent.front();
-      // "When it's done" said while he is working is about his own work.
-      if (!w || agent.running || (ask.kind === 'answer' && !CHATTY.test(`${w.title} ${w.exe}`))) return null;
+      // "When it's done" said while he is working, here or beside, is about his own work.
+      if (!w || agent.running || (ask.kind === 'done' && !ask.download && beside()) || (ask.kind === 'answer' && !CHATTY.test(`${w.title} ${w.exe}`))) return null;
       return { ask, run: () => start(ask) };
     },
   };

@@ -335,16 +335,16 @@ module.exports = (ctx, { times = {}, looks, make, alertTimes } = {}) => {
   }
 
   // --- "tell me when this changes" -----------------------------------------------------------------------------------------
-  const alerts = require('../notice/tell')({ eyes, hub, agent, times: alertTimes, downloads: () => agent.downloads?.(), say(text, how) {
+  const alerts = require('../notice/tell')({ eyes, hub, agent, times: alertTimes, downloads: () => agent.downloads?.(), beside: () => talk.jobs?.asides?.length > 0, say(text, how) {
     if (!talk.active) return;
     talk.emit('caption', { kind: 'say', text, noticed: how === 'done' });
     if (how === 'done') ctx.parts.signals?.signal?.('done', text);
   } });
   talk.use?.({
     order: 6.8, // after the alerts for one button
-    match(text, { direct, practice, anchor } = {}) {
-      const hit = secret() ? null : alerts.match(text);
-      if (!hit || practice || (direct !== undefined && !['typed', 'spoken'].includes(direct))) return null;
+    match(text, { practice, anchor } = {}) {
+      const hit = secret() || practice || talk.by ? null : alerts.match(text); // a scheduled task that says "tell me if it changes" is about later
+      if (!hit) return null;
       hit.ask.anchor = anchor;
       return { care: 'soon', run: async () => ({ answer: await hit.run() }) };
     },

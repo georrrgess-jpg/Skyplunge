@@ -132,3 +132,13 @@ test('sentences about time, prices, mail and one button are left to those who kn
   for (const s of ['tell me when it is 5 o’clock', 'tell me when the price drops', 'tell me when the mail from Dana arrives', 'tell me when the meeting starts', 'tell me when the Export button is ready', 'tell me when you are done', 'watch me', 'watch this', 'tell me if it rains', 'let me know when it’s time to go']) assert.equal(asks(s), null, s);
   for (const [s, kind] of [['Let me know when it’s finished.', 'done'], ['bob, tell me when this page changes', 'change'], ['tell me when the upload is done', 'done'], ['ping me when somebody replies', 'answer'], ['tell me when the page has loaded', 'loaded']]) assert.equal(asks(s)?.kind, kind, s);
 });
+
+test('“when it’s done” with a job of his going on beside is about that job, and a scheduled task is no alert', async (t) => {
+  const d = await page(t, 'Converting', 'Encoding\n45 % done');
+  d.talk.jobs.asides.push({ id: 'x', state: 'background', title: 'Research' });
+  assert.equal(d.notice.alerts.match('tell me when it’s done'), null);
+  d.talk.jobs.asides.length = 0;
+  assert.ok(d.notice.alerts.match('tell me when it’s done'));
+  d.talk.by = 'task-1';
+  assert.equal(await d.ask('watch this page and tell me if it changes'), null);
+});
