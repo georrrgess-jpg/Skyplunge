@@ -173,7 +173,7 @@ const methods = {
   /** The list the numbers are about: what hangs there, or hung there last. */
   takes() {
     const { now, version } = this;
-    return version?.picks ? version : now?.versions.findLast((v) => v.picks) || null;
+    return version?.picks ? version : now?.versions?.findLast((v) => v.picks) || null;
   },
 
   /** One picture out of two of them. Both are his, so nothing of theirs is sent. */

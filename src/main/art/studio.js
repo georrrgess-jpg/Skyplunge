@@ -719,7 +719,7 @@ class Studio {
   /** What the model's words for a change come to: done here if that is possible, else by the image model. */
   meaning(change) {
     const hung = this.takes();
-    return (this.version?.mock && mockup.aboutMock(change)) || (hung && versions.aboutTakes(change, hung.picks.length)) || (this.now?.versions.length > 1 && versions.aboutPast(change)) || (this.version?.ref && aboutReplica(change)) || wishes.aboutPicture(change) || { kind: 'change', change };
+    return (this.version?.mock && mockup.aboutMock(change)) || (hung && versions.aboutTakes(change, hung.picks.length)) || (this.now?.versions?.length > 1 && versions.aboutPast(change)) || (this.version?.ref && aboutReplica(change)) || wishes.aboutPicture(change) || { kind: 'change', change };
   }
 
   styleIn(text) {
