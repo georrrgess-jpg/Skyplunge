@@ -58,6 +58,7 @@ module.exports = async ({ app, socket, agent, talk, parts, input, eyes, settings
   socket.once = async (body) => {
     const parts = body.input[0].content, text = parts.map((c) => c.text || '').join('\n'), about = body.instructions;
     const kind = /list of steps/.test(about) ? 'steps' : /nothing goes by that name/.test(about) ? 'name' : 'question';
+    if (kind === 'name') console.log(`      he may choose from: ${/"here":.{0,600}/s.exec(text)?.[0] || text.slice(-600)}`);
     asked.push({ kind, stills: parts.filter((c) => c.type === 'input_image').length });
     const data = kind === 'steps' ? STEPS : kind === 'name' ? { pick: Number(/(\d+) Image > Crop to Content/.exec(text)?.[1] || 0), sure: true }
       : { found: true, answer: 'He makes it 1200 pixels wide.', at: 1, quote: 'I set the width to 1200 pixels, that is good for the web', value: '', kind: '', others: [] };
@@ -105,6 +106,11 @@ module.exports = async ({ app, socket, agent, talk, parts, input, eyes, settings
     fs.writeFileSync(path.join(OUT, 'video-first.png'), await eyes.full().catch(() => Buffer.alloc(0)));
     check('he goes through all of it, and finds the new name', first && lesson.phase === 'done' && asked.some((a) => a.kind === 'name'), `${lesson.phase} after ${Date.now() - from} ms, ${lesson.waiting?.words || ''}; ${lately()}`);
     if (lesson.phase !== 'done') console.log(`      asked: ${asked.map((a) => a.kind).join(' ')}; in the editor: ${await rows()}`);
+    if (lesson.phase !== 'done') {
+      const batch = { signal: new AbortController().signal, notes: [], steps: [] }, { walk } = require('../src/main/menus/walk');
+      const got = await walk(agent, { path: [['Image']], exact: true }, batch).catch((e) => e);
+      console.log(`      in the menu: ${JSON.stringify(got?.things || got?.message).slice(0, 600)}; ${JSON.stringify(batch.steps).slice(0, 900)}`);
+    }
     check('the photo is as in the film', /^harbor 1200 x1\.png/.test(photo()?.title || ''), photo()?.title);
     check('the pictures are gone', lesson.stills.size === 0);
     if (lesson.phase !== 'done') throw new Error('the second run needs the first');

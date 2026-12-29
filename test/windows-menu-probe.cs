@@ -96,6 +96,13 @@ static class Probe {
       string name = Text(menu, i);
       if (name.Length > 0) Console.WriteLine("line " + name);
       IntPtr under = GetSubMenu(menu, i);
+      if (args[0] == "do" && name == args[1] && under == IntPtr.Zero) { // the line itself, where nothing is under it
+        var whole = new Invoke { size = Marshal.SizeOf(typeof(Invoke)), mask = 0x100, verb = (IntPtr)(GetMenuItemID(menu, i) - 1), show = 1 };
+        context.InvokeCommand(ref whole);
+        Console.WriteLine("done");
+        Pump(3000);
+        return 0;
+      }
       if (name != "Ask Bob" || under == IntPtr.Zero) continue;
       clock.Restart();
       context.HandleMenuMsg(0x117, under, (IntPtr)i); // it is being opened
