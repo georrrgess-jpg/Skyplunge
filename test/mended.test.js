@@ -55,7 +55,9 @@ test('whoever listens gets the sentence as it was meant, also when OpenAI puts a
 
 test('“no, I mean Tuesday” right after it is done changes that, without the model', async (t) => {
   const b = await everyone(t);
-  const tuesday = new Date().getDay() === 1 ? /tomorrow at 3 PM/ : /Tuesday at 3 PM/; // said on a Monday, it is tomorrow
+  // Fix the local clock so the corrected reminder always has the same spoken date.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-29T16:00:00').getTime() });
+  const tuesday = /Tuesday, January 5 at 3 PM/;
   const rows = [
     ['Remind me to call Sam on Monday at 3', 'No, I mean Tuesday.', tuesday], ['Set a timer for ten minutes', 'No, fifteen.', /15 minutes/], ['Set an alarm for 7 am', 'Sorry, I meant 8 am.', /8 AM/],
     ['Set the volume to thirty', 'No, forty.', /40%/], ['Open Chrome', 'No, I meant Spotify.', /spotify/i],
