@@ -68,6 +68,8 @@ The popup and its full page list the sites with their choice. Each can be change
 | session.js | Filter tabs, validate permissions, expire grants, find and move tabs by number and stop pending work. |
 | access.html, access.css, access.js | Display Bob, the current site, All sites, the list of sites and the question about a new one. |
 | bob.js | Draw Bob’s dot and his moods. |
+| marks.js | Show the marked sentences and their counter on a page, and take them away again. |
+| video.js | Read a video’s captions and position, play, pause, go to a second and draw one still. It never fetches the video. In Bob’s own source it is `src/main/video/in-page.js`. |
 | page.js | Check the live document, report text and controls, perform one approved operation and own the Stop frame. |
 
 The local protocol uses [Chromium native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging), [Edge native messaging](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/native-messaging) and [Firefox native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging). The unpacked Chromium ID is **jijickbbihkinhfaedbphfjhelpidnhi**. The Firefox ID is **bob-browser@skyplunge.com**. Changing the public manifest key or add-on ID requires a matching change to the host allowlist.

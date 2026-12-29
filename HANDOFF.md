@@ -25,7 +25,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 8.0.0, from commit `7f5fc2b` (Windows run 52421946108, 61 of 61, one job only when repeated) |
-| Version in this checkout | 8.0.0, on the branch `claude/busy-lovelace-ifr3ld`. The shared branch still holds 7.0.0 until this one is merged into it |
+| Version in this checkout | 8.0.0, on the branch `claude/busy-lovelace-ifr3ld`. The shared branch holds the same |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -171,7 +171,7 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 
 ### 2026-12-29, Bob 8.0.0 is published
 
-- Branch: `claude/busy-lovelace-ifr3ld` (called `claude/account-two-9d3e` in the folder it was made in). Published after the owner's yes. Not merged into the shared branch yet. The claim is out.
+- Branch: `claude/busy-lovelace-ifr3ld` (called `claude/account-two-9d3e` in the folder it was made in). Published after the owner's yes. Merged into the shared branch after the owner's yes. The claim is out.
 - `test/marks.test.js` is about the marked sentences now. The checks for ink and labels on the screen, which had that name before, are in `test/screen-marks.test.js`.
 - Done: eight branches joined, doubled work taken out, version, README, news and privacy texts. Three reviews (does it work, is it safe, how does it feel), and their findings mended, nearly all with a test.
 - Not done:
@@ -200,7 +200,8 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
   - Under load the ring can take more than 100 ms to appear.
   - Three tests depend on timing and may fail when the computer is busy: "the total is told during a job too" in `test/cost.test.js`, "the moment somebody begins again" in `test/over.test.js` and "typing follows a click" in `test/aim.test.js`. They pass alone.
 - The installer from the latest release was downloaded: 139,324,299 bytes, and size and SHA-256 are what GitHub shows.
-- Next step: ask the owner whether this branch may be merged into the shared one, and whether `bob-browser-source` shall get the extension 8.0.0.
+- `bob-browser-source` holds the extension 8.0.0 since the owner's yes: the files of `browser-extension/`, with `src/main/video/in-page.js` as `video.js` and `assets/icon.png` beside them, since it has to build by itself. What it builds is byte for byte what this source builds.
+- Next step: try 8.0.0 on a real PC with a real key, a real tutorial video and real photos. Nothing else is open.
 
 ### 2026-12-28, Bob 7.0.0 is published
 
