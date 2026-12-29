@@ -47,7 +47,7 @@ Another experiment released a voice model in a separate frame. It saved about 7 
 
 In a [separate controlled check](after/settings-open.json), five fresh launches of the original 8.2 and five launches with both Settings changes were alternated. Median first open fell from 328 to 264 ms. Before the helper was called, bar time varied from 923 to 954 ms and sampled resident memory from 277.8 to 282.0 MiB. These figures are a check on the Settings changes within 8.2, separate from the 8.1 comparison.
 
-## Final Windows comparisons
+## Windows comparisons before the narrow panel fix
 
 | Median on the same Windows PC | 8.1 | 8.2 |
 | --- | ---: | ---: |
@@ -58,10 +58,18 @@ In a [separate controlled check](after/settings-open.json), five fresh launches 
 | Page switch | 15.5 ms | 10 ms |
 | Ring | 4.5 ms | 5 ms |
 
-These are the [two alternating runs](after/latency.csv) on the 8.1 snapshot and the final 8.2 application source at `2c3a8afc`. Each run uses five fresh profiles per version. The table pools the ten starts per version and the five ring presses and five page switches per start. The Windows installer builds were compared by file size. Timings use the Electron source runner with synthetic input. These are separate from the overlapping heap profiles.
+These are the [two alternating runs](after/latency.csv) on the 8.1 snapshot and the 8.2 application source at `2c3a8afc`. Each run uses five fresh profiles per version. The table pools the ten starts per version and the five ring presses and five page switches per start. The Windows installer builds were compared by file size. Timings use the Electron source runner with synthetic input. These are separate from the overlapping heap profiles.
 
 Across the ten paired and five separate 8.2 launches, cold Settings took 189–289 ms. Ring took 2–18 ms, and page switches took 7–22 ms. The longest start took 6,266 ms. The other 14 starts took 868–960 ms. The outlier is included. Its cause was not established. The cold page and ring targets held across this sample. Other pages, a loaded PC or a physical screen may differ.
 
 The paired private working set was 24.8% lower at rest. The fresh 8.1 reference was already below 400 MB. Neither a 75% reduction nor a fixed ceiling on all configurations has been established. In [a quiet wake-word test](after/quiet.csv), the 8.2 private working set was 293.9 MB with wake off, 392.5 MB after 30 seconds of listening, 370.8 MB after five minutes and 362.9 MB five minutes after turning it back off. This test exercises a synthetic input stream in one profile.
 
 The five-run Windows gate passed twice without an exception. The first paired batch measured 392,032,256 to 295,882,752 bytes and 918 to 909 ms. The second measured 393,777,152 to 292,790,272 bytes and 930 to 904 ms. The x64 installer went from 139,403,230 to 139,466,023 bytes. To reproduce the export with these file names, replace `final-speed` with `release-speed` in the command above.
+
+## Recheck with five other test profiles open
+
+In the narrow panel, a voice command could focus the right shopping list heading and still leave it behind the strip when the font and page sizes settled. The fix in `6011bc09` uses the final panel geometry before focusing. In 35 repetitions the heading was hidden eight times before the fix and zero times after. The test and its assertions were unchanged.
+
+The [next two comparisons](after/paired-busy.csv) used the new source and its installer, with five hour-long profiles open alongside the single stability run. The same machine was slower on both versions. Median private working set fell from 389.1 to 293.0 MB. Median bar time fell from 1,250 to 1,203 ms. The two batches measured 1,175 to 1,197 ms and 1,380 to 1,209 ms respectively. The initial launch took 8,002 ms on 8.1 and 6,022 ms on 8.2. All are included.
+
+Median cold Settings time fell from 384 to 323.5 ms. Seven of ten paired 8.2 opens exceeded 300 ms. The slowest was 417 ms. The ring took at most 23 ms and switching pages took at most 24 ms. The installer is 139,465,832 bytes. Both regression gates passed without exceptions. The extra five 8.2 launches recorded under *separate* had a median cold open of 293 ms and include one 6,300 ms launch. The *separate* 8.1 reference repeats the initial baseline.
