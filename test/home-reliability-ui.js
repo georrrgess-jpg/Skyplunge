@@ -98,6 +98,16 @@ test('Ctrl+K offers a retry after a failed lookup without sending the query as a
   assert.deepEqual(p.errors,[]);
 });
 
+test('a Home visit leaves unrequested Settings and its audio devices alone',async (t) => {
+  const p = await open(t,'delayed');
+  await p.evaluate(() => new Promise(done => requestIdleCallback(() => requestIdleCallback(() => done(true)))));
+  assert.equal(await p.evaluate(() => !!window.release),false);
+  await ctrl(p,',');
+  await p.waitFor(() => !!window.release);
+  await p.evaluate(() => window.release());
+  await p.waitFor(() => document.body.dataset.page === 'settings');
+});
+
 test('Settings shows recovery after a failed load and retries the real page in place',async (t) => {
   const p = await open(t,true);
   await ctrl(p,',');

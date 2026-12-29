@@ -853,8 +853,16 @@ await go(...((pageOf(page?.split('#')[0]) && page) || (pages.includes('start') ?
 // Now there is something to see. If another page was asked for in the meantime, it is the one they want.
 const wanted = await api.invoke('home:call', { page: 'home', name: 'there' });
 if (typeof wanted === 'string' && wanted && wanted !== page) await go(...wanted.split('#'));
-// The other pages are fetched while nobody waits, so that the first visit is as quick as the next.
-requestIdleCallback(async () => {
-  for (const p of there) if (!p.panel && !p.to && p.name !== 'settings' && (p.name !== 'documents' || has(p))) await moduleOf(p).catch(() => {});
-  if (current !== 'welcome' && pages.includes('settings')) openSettings().catch(() => {});
-}, { timeout: 2000 });
+// Prepare only the next likely page. Building Settings speculatively also
+// starts Chromium's audio and video services, even on an unrelated visit.
+function anticipate(event) {
+  const name = event.target.closest?.('button[data-page]')?.dataset.page;
+  if (!name || name === current) return;
+  const p = there.find((item) => item.name === name);
+  if (!p || p.panel || p.to) return;
+  if (name === 'settings') {
+    if (current !== 'welcome') openSettings().catch(() => {});
+  } else moduleOf(p).catch(() => {});
+}
+$('side').addEventListener('pointerover', anticipate);
+$('side').addEventListener('focusin', anticipate);
