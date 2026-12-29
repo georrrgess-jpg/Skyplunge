@@ -114,9 +114,11 @@ class Watch {
     const more = spaces(after, HEAD) - spaces(beyond, HEAD), n = -more, rest = beyond.slice(n);
     const past = more > 0 ? same(after.slice(0, more)) : n > 0 && after.startsWith(rest) && (beyond.length >= NEXT || after === rest);
     if (!past) return true;
+    // Check the whole unverified stretch first. A later matching space can
+    // otherwise hide an earlier jump when a slow editor delivers a batch.
+    if (!exact(at.text).endsWith(exact(real).slice(-Math.max(24, real.length - this.good.length + 12)))) return false;
     // One of theirs in front of the cursor looks just like one of his that is still on its way.
-    if (n > 0 && spaces(real, TAIL) >= n && exact(at.text).endsWith(exact(real).slice(-24))) return UNSURE;
-    return exact(at.text).endsWith(exact(real).slice(-Math.max(24, real.length - this.good.length + 12)));
+    return n > 0 && spaces(real, TAIL) >= n ? UNSURE : true;
   }
 
   /**
