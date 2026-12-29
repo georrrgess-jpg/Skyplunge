@@ -400,3 +400,15 @@ test('a menu that does not say that it opens is only looked into, and nothing in
   assert.ok(got.things?.some((x) => /Print/.test(x.name)), JSON.stringify(got));
   assert.deepStrictEqual(p.chosen, []);
 });
+
+test('what puts up a window in an older .NET program is pressed with the mouse, or the program would fall silent', async (t) => {
+  for (const [kind, inside] of [['WindowsForms10.Window.8.app.0.1', 0], ['Notepad', 1]]) {
+    const { r, p } = await open(t, { bar: EDITOR }), { input } = r.agent;
+    input.raw = Object.assign(Object.create(input.raw || {}), { classOf: () => kind });
+    let asked = 0;
+    r.agent.uia.canPress = () => (asked++, false);
+    await r.run('menu File > Save As');
+    assert.deepStrictEqual(p.chosen, ['&File > Save &As...\tCtrl+Shift+S'], kind);
+    assert.strictEqual(asked, inside, kind);
+  }
+});

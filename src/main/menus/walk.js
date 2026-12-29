@@ -301,7 +301,10 @@ class Walk {
   /** Presses the last one on the way. Pressed from inside, some programs leave the menu standing open, and then it is closed. */
   async choose(item) {
     const menu = this.above().filter((h) => !this.stood.has(h)), stands = () => this.above().some((h) => menu.includes(h));
-    await this.press(item);
+    // An older .NET program does what was chosen while it is still being pressed from inside. When that puts up a window, which
+    // is what the three dots say, it tells nothing of itself until the window is closed. So such a one is pressed by hand.
+    const asks = item.type === MENU && /(?:\.{3}|…)\s*(?:\t.*)?$/.test(item.name) && /^WindowsForms/.test(this.input.raw?.classOf?.(this.hwnd) || '');
+    await this.press(asks ? { ...item, byMouse: true } : item);
     this.opened = [];
     if (!menu.length || item.type !== MENU || BROWSER.test(this.input.foregroundExe?.() || '')) return;
     for (const end = Date.now() + GONE_MS; stands() && Date.now() < end; ) await sleep(STEP_MS);

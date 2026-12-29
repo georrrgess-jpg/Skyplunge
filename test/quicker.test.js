@@ -268,5 +268,5 @@ test('counts that cannot be saved are no crash', async () => {
   const { error } = console, told = [];
   console.error = (...a) => told.push(a.join(' '));
   try { await new Counts({ file: path.join(file, 'quicker.json') }).save(); } finally { console.error = error; }
-  assert.match(told[0], /^Quicker ways:/);
+  assert.match(told.at(-1), /^Quicker ways:/);
 });
