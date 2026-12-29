@@ -66,13 +66,37 @@ jobs:
     if: ${{ !inputs.only }}
     name: Build installer
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
       - run: npm run dist
+      - name: Select the revision before this push
+        id: previous
+        shell: pwsh
+        env:
+          PRIOR: ${{ github.event.before }}
+        run: |
+          $base = $env:PRIOR
+          if (!$base -or $base -match '^0+$') { $base = git rev-parse 'HEAD^' }
+          if ($base -notmatch '^[a-f0-9]{40}$') { throw 'Missing performance baseline' }
+          "base=$base" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.previous.outputs.base }}
+          path: .perf-base
+          persist-credentials: false
+      - name: Build the baseline with its own dependencies
+        working-directory: .perf-base
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run dist
+      - name: Check rest memory, start time and installer size
+        run: node test/rest/gate.js .perf-base ${{ steps.previous.outputs.base }}
       - name: Install it and check that it starts
         shell: pwsh
         run: |

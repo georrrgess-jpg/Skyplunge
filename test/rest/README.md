@@ -9,3 +9,9 @@ Before editing Bob we ran five independent fresh 8.1 profiles at c09a3460 on Win
 - Five additional quiet runs without sampling measured startup in 940, 1042, 1074, 1121 and 1145 ms. Median private at rest was 392,921,088 bytes. Initial Settings opens were 309–430 ms (median 324). Subsequent switches were 10–26 ms. The earlier loaded timing run reached 38 s startup, 46 s first Settings and 144 ms on one ring press. Keep cold/warm times and machine load separate.
 
 From the repository root set REST_REPORT to a new absolute JSONL path, REST_MINUTES=60 and REST_COOL=1, and run `node test/rest/windows.js` for each file before1.jsonl through before5.jsonl. Use `node test/rest/report.js <directory> before <new-output-folder>` to tabulate. REST_SPEED=1 instead times five ring presses and Home pages, skipping heap instrumentation. Synthetic ring context keeps other apps out of the measurement. It measures through a renderer animation frame, not the physical panel. For the overnight check use REST_MINUTES=480.
+
+## CI comparison
+
+The Windows installer job builds both revisions with their own dependencies, then alternates five fresh launches of each on the same runner. A median startup or private rest measurement, or an installer byte count, more than 5% above the previous push fails the job. First pushes and manual runs compare to the first parent. A missing measurement also fails.
+
+If an increase is necessary, explain the measured cost and the reason in test/rest/exception.json. Set "base" to the full comparison SHA and "reasons" to an object with an explanation for each affected key among residentBytes, startMs and installerBytes. Notes for other revisions or measurements cannot excuse a failure. The installed-app-check artifact contains the comparison and samples.
