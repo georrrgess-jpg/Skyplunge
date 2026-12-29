@@ -182,7 +182,7 @@ class Walk {
     if (!one || one.off || (hit.check && one[hit.check[0]] !== hit.check[1]) || hit.own !== one.own || hit.key !== one.key || hit.keys !== one.keys) {
       throw keep(missing(`"${name(hit)}" ${one?.off ? 'is greyed out' : matches.length > 1 ? 'is in more than one place' : 'changed or disappeared'}. Check the menu again`, { waited: true }));
     }
-    return { ...one, wanted: hit.wanted, near: hit.near, mark: hit.mark, by: hit.by, byMouse: hit.byMouse, check: hit.check };
+    return { ...one, wanted: hit.wanted, near: hit.near, mark: hit.mark, by: hit.by, byMouse: hit.byMouse, within: hit.within, check: hit.check };
   }
 
   /**
@@ -304,7 +304,9 @@ class Walk {
     // An older .NET program does what was chosen while it is still being pressed from inside. When that puts up a window, which
     // is what the three dots say, it tells nothing of itself until the window is closed. So such a one is pressed by hand.
     const asks = item.type === MENU && /(?:\.{3}|…)\s*(?:\t.*)?$/.test(item.name) && /^WindowsForms/.test(this.input.raw?.classOf?.(this.hwnd) || '');
-    await this.press(asks ? { ...item, byMouse: true } : item);
+    // Such a program also says of its entries that they are out of view, or that something else lies there. The window of the menu tells.
+    const within = (x, y) => { const top = Number(this.input.windowAt?.(x, y) || 0); return !!top && menu.some((h) => Number(h) === top) && this.above().includes(String(top)); };
+    await this.press(asks ? { ...item, byMouse: true, within, ...(within(item.x, item.y) && { away: undefined }) } : item);
     this.opened = [];
     if (!menu.length || item.type !== MENU || BROWSER.test(this.input.foregroundExe?.() || '')) return;
     for (const end = Date.now() + GONE_MS; stands() && Date.now() < end; ) await sleep(STEP_MS);

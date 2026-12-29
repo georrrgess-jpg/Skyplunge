@@ -275,8 +275,10 @@ async function byNumber(bob, id, signal, { again = false } = {}) {
  * What lies on top of `hit` where it would be clicked, or ''. Places and sizes
  * can't tell that: a banner around a button looks like what the button is in.
  * So Windows is asked whether what is there belongs to the button.
+ * `hit.within` knows better for an entry of a menu: whether the window of that menu is uppermost there, see menus/walk.js.
  */
 async function onTop(bob, hit, { x, y } = hit, told = null) {
+  if (hit.within?.(x, y)) return '';
   const under = (await bob.uia.lookAt?.(x, y, hit)) || told; // a busy browser may not answer twice: what it said the first time then stands
   if (!under || under.mine) return ''; // nobody knows, or it is itself
   const name = tidyName(under.name), button = tidyName(under.button);
@@ -376,7 +378,7 @@ async function stillThere(bob, hit, spot, by = null) {
   if (now && !now.mine && (await onTop(bob, hit, spot, now))) throw moved();
   // The foreground can stay put while a separate popup arrives over it. Older apps may give no handle at a point.
   const top = hit.origin && bob.input.windowAt?.(spot.x, spot.y);
-  if (top && Number(top) !== hit.origin) throw moved();
+  if (top && Number(top) !== hit.origin && !hit.within?.(spot.x, spot.y)) throw moved();
   if (bob.pressed) bob.pressed.at = Date.now();
 }
 
