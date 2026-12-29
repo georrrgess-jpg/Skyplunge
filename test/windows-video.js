@@ -35,8 +35,8 @@ public static class P {
       if (d.ShowDialog(f) == DialogResult.OK) { n++; f.Text = "harbor " + w.Text + " x" + n + ".png - Pixelroom"; }
     };
     var bar = new MenuStrip();
-    bar.Items.Add(Item("File", Item("Open..."), Item("Export As...")));
-    bar.Items.Add(Item("Image", Item("Canvas Size..."), crop, Item("Rotate"), Item("Flip")));
+    bar.Items.Add(Item("&File", Item("Open..."), Item("Export As...")));
+    bar.Items.Add(Item("&Image", Item("Canvas Size..."), crop, Item("Rotate"), Item("Flip")));
     f.MainMenuStrip = bar; f.Controls.Add(bar);
     f.Shown += delegate { f.Activate(); }; Application.Run(f);
   }
@@ -100,9 +100,11 @@ module.exports = async ({ app, socket, agent, talk, parts, input, eyes, settings
     fs.writeFileSync(path.join(OUT, 'video-steps.png'), await eyes.full().catch(() => Buffer.alloc(0)));
     let from = Date.now();
     talk.submit('start');
+    const rows = async () => JSON.stringify(((await agent.uia.level?.(photo()?.id, { far: true })) || []).map(({ name, type, open, key, front, off }) => ({ name, type, open, key, front, off }))).slice(0, 900);
     const first = await until(() => lesson.phase === 'done' || lesson.waiting || lesson.phase === 'stopped', 60000);
     fs.writeFileSync(path.join(OUT, 'video-first.png'), await eyes.full().catch(() => Buffer.alloc(0)));
     check('he goes through all of it, and finds the new name', first && lesson.phase === 'done' && asked.some((a) => a.kind === 'name'), `${lesson.phase} after ${Date.now() - from} ms, ${lesson.waiting?.words || ''}; ${lately()}`);
+    if (lesson.phase !== 'done') console.log(`      asked: ${asked.map((a) => a.kind).join(' ')}; in the editor: ${await rows()}`);
     check('the photo is as in the film', /^harbor 1200 x1\.png/.test(photo()?.title || ''), photo()?.title);
     check('the pictures are gone', lesson.stills.size === 0);
     if (lesson.phase !== 'done') throw new Error('the second run needs the first');

@@ -111,6 +111,8 @@ module.exports = async ({ app, socket, agent, talk, parts, settings, home }) => 
     await sleep(1500);
     parts.pdf.workshop(at('Lease.pdf'), 'black out all account numbers');
     check('every place is shown first', await until(() => page(`return document.querySelectorAll('.pd-spot[data-on]').length;`), 30000));
+    await sleep(400); // the spoken order opens the page as well, and he may still be looking
+    await quiet();
     await page(`[...document.querySelectorAll('.pd-side button')].find((b) => /^Black out/.test(b.textContent))?.click();`);
     check('and is gone afterwards', await until(async () => /gone/.test(await said()), 30000), await said());
     await sleep(700);
@@ -120,7 +122,7 @@ module.exports = async ({ app, socket, agent, talk, parts, settings, home }) => 
     check('no error', false, e.stack);
   } finally {
     clearTimeout(watchdog);
-    fs.rmSync(dir, { recursive: true, force: true });
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { console.log(`      ${e.message}`); } // else the app would never end
     const bad = results.filter((x) => !x).length;
     console.log(`${results.length - bad} of ${results.length} passed`);
     app.exit(bad ? 1 : 0);

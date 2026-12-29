@@ -4,10 +4,11 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync, spawn, spawnSync } = require('child_process');
 const { shell } = require('electron');
 const { helper } = require('../windows-menu/build');
 const { Verbs } = require('../src/main/right-click/verbs');
+const { still } = require('../src/main/right-click/menu');
 const { Inbox } = require('../src/main/right-click/inbox');
 const { windowsRegistry, tell } = require('../src/main/right-click/registry');
 
@@ -21,7 +22,7 @@ const check = (name, ok, info = '') => {
 
 module.exports = async ({ app }) => {
   const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 170000);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-bob-')), tools = path.join(dir, 'tools'), files = path.join(dir, 'Files'), orders = [];
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ask-bob-'))), tools = path.join(dir, 'tools'), files = path.join(dir, 'Files'), orders = [];
   const link = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'SendTo', 'Bob test.lnk'), marker = path.join(dir, 'started.txt');
   const registry = windowsRegistry(), verbs = new Verbs({ registry, changed: () => tell() }), inbox = new Inbox(path.join(dir, 'inbox'), (o) => orders.push(o));
   const csc = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
@@ -52,7 +53,7 @@ module.exports = async ({ app }) => {
 
     const one = probe(['list'], [photo]);
     check('the line is there, once', one.top.filter((x) => x === 'Ask Bob').length === 1, one.top.join(' | '));
-    check('with what fits a picture under it', one.under.join('|') === ['Make it smaller', 'Name it after what’s in it', 'Make a PDF', 'Something else…'].join('|'), one.under.join(' | '));
+    check('with what fits a picture under it', one.under.join('|') === still('picture').map((l) => l.t).join('|'), one.under.join(' | '));
     for (const [what, f] of [['a document', report], ['a file of an unknown kind', odd], ['a folder', folder]]) {
       const got = probe(['list'], [f]);
       check(`${what} has it once, with at most four lines`, got.top.filter((x) => x === 'Ask Bob').length === 1 && got.under.length >= 2 && got.under.length <= 4, got.under.join(' | '));
@@ -68,6 +69,8 @@ module.exports = async ({ app }) => {
     o = await arrives();
     check('a folder arrives', o?.id === 'else' && same(o.files, [folder]), JSON.stringify(o));
 
+    for (const n of [2, 15, 16, 17, 100, 101]) { const got = probe(['list'], many.slice(0, n)); console.log(`      ${n} files: ${got.top.includes('Ask Bob') ? 'there' : 'missing'}, under it ${got.under.length}`); }
+    console.log(`      500 files: ${afterMany.top.join(' | ')}`);
     const from = Date.now();
     probe(['do', afterMany.under.at(-1)], many);
     o = await arrives();
@@ -87,7 +90,15 @@ module.exports = async ({ app }) => {
     check('a file that is only marked as here gets the same menu, and its name arrives', away.under.length >= 2 && same(o?.files, [report]), JSON.stringify(o));
 
     shell.writeShortcutLink(link, 'create', { target: path.join(tools, 'BobFiles.exe'), description: 'Give these files to Bob' });
-    probe(['send', link], many);
+    probe(['send', link], many.slice(0, 2));
+    o = await arrives();
+    check('“Send to” hands over two files', o?.from === 'send' && same(o.files, many.slice(0, 2)), JSON.stringify(o));
+    // Not waited for, so that whatever Windows puts up meanwhile can be told.
+    fs.writeFileSync(path.join(dir, 'names.txt'), many.join('\r\n'), 'utf8');
+    const { listWindows } = require('../src/main/input/win32'), old = new Set(listWindows().map((w) => w.id)), sends = spawn(path.join(tools, 'MenuProbe.exe'), ['send', link, path.join(dir, 'names.txt')], { stdio: 'inherit' });
+    await sleep(4000);
+    for (const w of listWindows().filter((x) => !old.has(x.id))) console.log(`      a window came: ${w.title}`);
+    setTimeout(() => sends.kill(), 9000);
     o = await arrives();
     check('“Send to” hands over 500 files as well', o?.from === 'send' && same(o.files, many), `${o?.files.length} of 500`);
 

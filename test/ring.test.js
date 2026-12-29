@@ -95,6 +95,7 @@ test('each of the twelve kinds from what Windows says', () => {
   ];
   for (const [kind, seen] of cases) assert.equal(kindOf({ at, ...seen })?.kind, kind, JSON.stringify(seen.el));
   assert.equal(kindOf({ el: { type: T.pane, name: '', ...box }, at, win: win('game') }), null, 'nothing is known, so somebody has to look');
+  assert.equal(kindOf({ el: { type: T.edit, name: '12 Harbor Street, Springfield', ...box }, at, win: win('things') }), null, 'the name of a text box is the label beside it, not what is in it');
   assert.equal(kindOf({ el: { type: T.edit, name: 'Password', ...box }, password: true, win: win('chrome') }).text, undefined);
   const chosen = kindOf({ el: { type: T.document, name: '', ...box }, selected: 'two words\nand more', line: { text: 'here are two words', at: 12 }, win: win('winword'), at });
   assert.deepEqual([chosen.kind, chosen.selected, chosen.text], ['text', true, 'two words\nand more']);

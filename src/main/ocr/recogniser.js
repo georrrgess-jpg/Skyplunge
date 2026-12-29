@@ -197,7 +197,7 @@ class Recogniser {
   }
 
   ask({ file, page = 1, data, rect, lang, calm = false, full = !calm, points = false, signal }) {
-    const bytes = data || Buffer.from(file || '', 'utf8'), kind = data ? 'data' : /\.pdf$/i.test(file) ? 'pdf' : 'file';
+    const bytes = data ? Buffer.from(data.buffer ?? data, data.byteOffset, data.byteLength) : Buffer.from(file || '', 'utf8'), kind = data ? 'data' : /\.pdf$/i.test(file) ? 'pdf' : 'file';
     if (bytes.length > LARGEST) return Promise.reject(trouble('large'));
     return new Promise((resolve, reject) => {
       const job = { calm, resolve, reject, line: (tag) => [kind, calm ? 1 : 0, page, lang || tag, rect ? [rect.x, rect.y, rect.w, rect.h].map(Math.round).join(',') : '', full ? 1 : 0, bytes.toString('base64'), points ? 1 : 0].join('\t') };

@@ -101,6 +101,8 @@ test('one helper reads many, those that somebody waits for first, and goes home 
   assert.deepEqual([texts(pdf)[1], pdf.lang, pdf.pages, pdf.angle], ['pdf/0/2/', 'de-DE', 3, 1.2]);
   assert.ok(order.indexOf(2) < order.indexOf(1) && order.indexOf(3) < order.indexOf(1), order.join());
   assert.deepEqual(r.tongues, { first: 'en-US', all: ['en-US', 'de-DE'] });
+  // A picture from another thread comes as plain bytes, and maybe as a part of something larger.
+  assert.equal(texts(await r.read({ data: new Uint8Array(Buffer.from('--bytes--')).subarray(2, 7), plain: true }))[0], 'bytes');
   assert.equal(r.made.length, 1);
   await new Promise((ok) => r.made[0].once('exit', ok));
   assert.deepEqual(texts(await r.read({ file: 'again' }))[0], 'again');

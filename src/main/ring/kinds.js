@@ -64,7 +64,8 @@ function kindOf(seen) {
     const name = clean(all.find((e) => e.type === T.link)?.name || el?.name);
     return { kind: 'link', value: href, text: name, box };
   }
-  const label = clean(el?.name), alone = label && !line ? valueAt(label) : null;
+  // The name of a text box is what stands beside it, such as “Address”, and not what is written in it.
+  const label = el?.type === T.edit ? '' : clean(el?.name), alone = label && !line ? valueAt(label) : null;
   if (alone && !(table && alone.kind === 'amount')) return { ...alone, text: label, box };
   // The field of a palette is a button or an item with the name of its colour.
   const swatch = el && [T.button, T.item, T.radio, T.custom, T.row, T.menuitem].includes(el.type) && Math.max(el.w, el.h) <= 72 * (win?.scale || 1) ? colourOf(label) : '';
