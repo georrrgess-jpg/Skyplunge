@@ -567,6 +567,23 @@ class Input extends EventEmitter {
   /** Whether all of these keys are down now, or undefined where that cannot be told. */
   holding(names) { try { return backend.holding?.(names); } catch {} }
   frame(id) { try { return backend.frame?.(handle(id)) || null; } catch { return null; } }
+  /** Only a real, unprotected foreground window, never a shared virtual one. */
+  taskWindow(id) {
+    try {
+      if (this.share?.work?.()) return null;
+      this.permit(id);
+      return backend.taskWindow?.(handle(id)) || null;
+    } catch { return null; }
+  }
+  /** A single non-activating frame request. No unmaximizing, delayed retries,
+   * focus changes or holding the frame against a subsequent manual move. */
+  fitWindow(id, goal, still) {
+    if (!backend.setFrame || !still()) return false;
+    this.permit(id);
+    this.moved[id] = {};
+    this.mark();
+    return !!backend.setFrame(handle(id), goal);
+  }
   monitorAt(x, y) { try { return backend.monitorAt?.(x, y) || null; } catch { return null; } }
   raise(id) { this.mark(); return backend.raise?.(handle(id)); }
   /** Puts a window somewhere, at its usual, full or no size. @returns false when it may not be moved */

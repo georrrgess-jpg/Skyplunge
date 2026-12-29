@@ -42,6 +42,18 @@ class Mover {
     this.last = { at: Date.now(), front, was: ids.map((id) => ({ id, ...this.where(id) })).filter((w) => w.state) };
   }
 
+  /** An optional fit for a freshly opened task. Keep the explicit move and
+   * "put it back" history separate. The caller records a checked History step. */
+  async fitTask(id, goal, still) {
+    if (this.holding.size || !this.input.fitWindow?.(id, goal, still)) return false;
+    // SetWindowPos can queue to another UI thread. Observe only.
+    for (let n = 0; n <= 12; n++) {
+      if (near(this.input.frame(id), goal)) return true;
+      if (n < 12) await sleep(15);
+    }
+    return false;
+  }
+
   /**
    * Where a window should go.
    * @param spot a part of the monitor, 'max', 'min', 'centre', or nothing: as it is now

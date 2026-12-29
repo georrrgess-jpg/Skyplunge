@@ -59,6 +59,25 @@ const GetCurrentProcessId = kernel32.func('uint32 __stdcall GetCurrentProcessId(
 const DwmGetWindowAttribute = dwmapi.func('int32 __stdcall DwmGetWindowAttribute(intptr hwnd, uint32 attr, _Out_ uint32 *value, uint32 size)');
 
 const IsWindow = user32.func('bool __stdcall IsWindow(intptr hwnd)');
+// Optional on older Windows 10. Automatic sizing is disabled when the OS
+// cannot distinguish an arranged (snapped) window from an ordinary one.
+let arranged;
+function taskWindow(id) {
+  if (arranged === undefined) {
+    try { arranged = user32.func('bool __stdcall IsWindowArranged(intptr hwnd)'); }
+    catch { arranged = null; }
+  }
+  if (!arranged || Number(GetForegroundWindow()) !== Number(id) || !IsWindow(id) || !IsWindowVisible(id) ||
+      IsIconic(id) || IsZoomed(id) || arranged(id) || isCloaked(id) || Number(GetWindow(id, 4)) ||
+      Number(GetAncestor(id, 2)) !== Number(id) || ownWindow(id) || outOfReach(id) || buttonDown() || menuOpen(id)) return null;
+  const style = GetWindowLongW(id, -16), extra = GetWindowLongW(id, -20);
+  // Top-level caption and sizing border, without popup, disabled, child,
+  // topmost, tool, transparent or non-activating styles.
+  if ((style & 0x00c40000) !== 0x00c40000 || (style & 0xc8000000) || (extra & 0x080000a8)) return null;
+  const identity = programOf(id);
+  if (!identity.pid || !identity.path) return null;
+  return { ...identity, className: classOf(id), title: titleOf(id), scale: GetDpiForWindow(id) / 96, work: workArea(id) };
+}
 const GetGUIThreadInfo = user32.func('bool __stdcall GetGUIThreadInfo(uint32 thread, _Inout_ int32 *info)');
 
 const INPUT_SIZE = 40; // sizeof(INPUT) on 64-bit Windows
@@ -522,6 +541,6 @@ const ownWindow = (id) => pidOf(id) === GetCurrentProcessId();
 /** What Windows holds two windows for, in its own flags: 8 is on top, 20 lets the mouse through, 80000 is layered. */
 const styles = (...ids) => ids.map((id) => (GetWindowLongW(id, -20) >>> 0).toString(16)).join(' over ');
 
-module.exports = { keyRows, inputAge, inputStamp, escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, responsive, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
+module.exports = { taskWindow, keyRows, inputAge, inputStamp, escape, titleOf: (id) => titleOf(id), ownWindow, styles, windowAt, partAt, closerAt, closeSpot, exists, responsive, menuOpen, buttonDown, holding, letClick, placement, monitorAt, setState, raise, lower, pidOf, programOf, frame, workArea, unfold, sizable, setFrame, frontWindow, popupsOver, siblings, tellWindows, exeOfWindow, outOfReach, fineTimers, closeWindow, windowInfo, area, showForeground, moveTo, button, wheel, keyEvent, typeChunk, cursor, escapeDown, anyKeyDown, foreground, foregroundTitle, listWindows, focusWindow, vkFor };
 module.exports.classOf = classOf;
 module.exports.offscreen = (id) => !!IsIconic(id) || isCloaked(id);

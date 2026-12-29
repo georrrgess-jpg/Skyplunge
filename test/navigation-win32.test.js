@@ -1,0 +1,63 @@
+'use strict';
+require('./own-home');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+
+// Exercise the production Win32 checks against a simulated kernel and user32,
+// including the optional API which only exists on recent versions of Windows.
+function desktop(change = {}) {
+  const words = (s, out) => { out.set([...s].map((c) => c.charCodeAt(0))); return s.length; };
+  const file = 'C:\\Windows\\explorer.exe', calls = [];
+  const native = {
+    GetForegroundWindow: () => 5, IsWindow: () => true, IsWindowVisible: () => true, GetAncestor: () => 5,
+    GetWindowThreadProcessId: (_, output) => (output[0] = 144, 3), GetCurrentProcessId: () => 78,
+    GetGUIThreadInfo: () => true, GetTopWindow: () => 5,
+    GetWindowLongW: (_, field) => field === -16 ? (change.style ?? 0xcf0000) : (change.extra ?? 0),
+    GetWindowTextW: (_, out) => words('Downloads', out), GetClassNameW: (_, out) => words('CabinetWClass', out),
+    GetWindowRect: (id, box) => (box.set([93, 40, 607, 347]), true),
+    DwmGetWindowAttribute: (id, attr, out) => { if (attr === 9) out.set([100, 40, 600, 340]); return 0; },
+    GetDpiForWindow: () => 144, GetMonitorInfoW: (_, out) => (out.set([0, 0, 1920, 1040], 5), true),
+    OpenProcess: () => 6, OpenProcessToken: () => true,
+    QueryFullProcessImageNameW: (_, flags, out, size) => (size[0] = words(file, out), true),
+    SetWindowPos: (...args) => (calls.push(args), true),
+    SendInput: assert.fail, ShowWindow: assert.fail, SetForegroundWindow: assert.fail,
+    ...change,
+  };
+  const koffi = { struct() {}, load: () => ({ func: (sig) => {
+    const method = /(\w+)\(/.exec(sig)[1];
+    if (change.old && method === 'IsWindowArranged') throw Error('Unavailable');
+    return native[method] || (() => 0);
+  } }) };
+  const load = Module._load, name = require.resolve('../src/main/input/win32'), cache = require.cache[name];
+  delete require.cache[name];
+  Module._load = function (what, ...args) { return what === 'koffi' ? koffi : load.call(this, what, ...args); };
+  try { return { raw: require(name), calls }; }
+  finally {
+    Module._load = load;
+    if (cache) require.cache[name] = cache;
+    else delete require.cache[name];
+  }
+}
+
+test('native eligibility checks physical geometry and sends one non-activating frame correction', () => {
+  const { raw, calls } = desktop();
+  assert.deepEqual(raw.taskWindow(5), { pid: 144, path: 'C:\\Windows\\explorer.exe', className: 'CabinetWClass', title: 'Downloads', scale: 1.5, work: { x: 0, y: 0, w: 1920, h: 1040 } });
+  assert.equal(raw.setFrame(5, { x: 40, y: 22, w: 960, h: 680 }), true);
+  assert.deepEqual(calls, [[5, 0, 33, 22, 974, 687, 0x4 | 0x10 | 0x4000]]);
+});
+
+test('unverified, minimized, maximized, snapped, inaccessible, popup, tool and fixed-size windows are ineligible', () => {
+  for (const change of [
+    { old: true }, { IsWindowArranged: () => true }, { IsIconic: () => true }, { IsZoomed: () => true }, { GetAncestor: () => 7 },
+    { GetWindow: () => 9 }, { GetForegroundWindow: () => 1 }, { GetCurrentProcessId: () => 144 }, { GetAsyncKeyState: () => 0x8000 },
+    { OpenProcessToken: () => false }, { OpenProcess: () => 0 }, { IsWindowVisible: () => false }, { IsWindow: () => false },
+    { DwmGetWindowAttribute: (_, attr, out) => (out[0] = 1, 0) }, { GetGUIThreadInfo: (_, out) => (out[1] = 0x08, true) },
+    { style: 0xc00000 }, { style: 0x80cf0000 }, { style: 0x08cf0000 }, { style: 0x40cf0000 },
+    { extra: 8 }, { extra: 0x20 }, { extra: 0x80 }, { extra: 0x08000000 },
+  ]) {
+    const { raw, calls } = desktop(change);
+    assert.equal(raw.taskWindow(5), null, Object.keys(change).join(' '));
+    assert.deepEqual(calls, []);
+  }
+});

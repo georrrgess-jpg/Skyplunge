@@ -42,7 +42,20 @@ module.exports = (ctx) => {
   // --- opening somewhere --------------------------------------------------------------------------
   // The model's `open NAME on main` and everything that is opened without a word about where come through here.
   const count = () => screen.getAllDisplays().length;
+  let serial = 0;
+  ctx.onQuit?.(() => { serial++; });
+  // Only watch a known task that Bob has just opened. Explicit layouts and
+  // requests to place something on a particular screen take precedence.
+  function observe(token, before, to, name, signal) {
+    if (!isWin || !input.taskWindow || !input.raw?.inputStamp) return;
+    if (!to && !/^(?:(?:microsoft )?(?:excel|word|powerpoint)|task manager|file explorer|notepad|visual studio code)$/i.test(name)) return;
+    try {
+      const room = require('../desk/task-room');
+      return room.prepare(ctx, mover, to || room.target(name), before, () => serial === token, signal || talk.stopped?.signal);
+    } catch { /* inability to verify a window must never prevent opening it */ }
+  }
   agent.open = async (target, app = null, signal = null) => {
+    const token = ++serial;
     const m = /^(.+?) on (?:the |my )?([\w ,]{1,40})$/i.exec(target || ''), names = monitors.kept.names.map((n) => n.name);
     const place = m && !(app || ctx.apps?.find?.(target, 95)) && placeOf(m[2], names);
     if (place) {
@@ -56,9 +69,28 @@ module.exports = (ctx) => {
     }
     const before = new Set(input.listWindows().map((w) => w.id));
     if (app || target) desk.launched.set(String(app?.name || target).toLowerCase(), Date.now());
+    // The instant launcher and the PC skill can both open the same page.
+    // Give both paths the same verified target without changing their reply.
+    const page = isWin && app?.cmd?.[0] === 'explorer.exe' && /^ms-settings:[a-z0-9-]+$/.test(app.cmd[1]);
+    const to = app?.destination || (page && require('../pc/destinations').byAddress.get(app.cmd[1]));
+    const watch = observe(token, before, to, app?.name || target, signal);
     await open(target, app, signal);
-    if (count() > 1) desk.follow(app?.name || target, before, signal || talk.stopped?.signal);
+    // A page name (e.g. "Display") is not an application name. Never move
+    // an unrelated newly opened window merely because its title matches.
+    if (count() > 1 && !to) desk.follow(app?.name || target, before, signal || talk.stopped?.signal);
+    if (watch) void watch().catch(() => {});
   };
+  if (isWin && agent.openFolder) {
+    const folder = agent.openFolder.bind(agent);
+    agent.openFolder = async (name, ...args) => {
+      const token = ++serial;
+      const to = /^(?:downloads|pictures|music|videos|documents|desktop)$/i.test(name) && require('../pc/destinations').folders.get(name.toLowerCase());
+      const watch = to && observe(token, new Set(), to);
+      const result = await folder(name, ...args);
+      if (watch) void watch().catch(() => {});
+      return result;
+    };
+  }
 
   // --- where they are ----------------------------------------------------------------------------------
   // Their place counts as it is when they begin to speak, not once the sentence has been understood.
