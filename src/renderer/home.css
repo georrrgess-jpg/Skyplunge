@@ -659,3 +659,36 @@ body.rail[data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
 }
 /* An overview ends with what one can say instead of looking. */
 .overview > .note { margin-top: var(--gap-4); }
+
+/* Tool menus keep search, list and card views on the same live nodes, so
+   pin state, keyboard focus and late status updates stay attached. */
+.overview .page-head { margin-bottom: 20px; }
+.overview .emblem { grid-row: 1 / span 2; width: 52px; height: 52px; border-radius: var(--r-3);
+  background: color-mix(in srgb, currentColor 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent); }
+.overview .page-head p { font-size: var(--t-2); }
+.tools-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin: 0 0 22px; }
+.tools-bar label { position: relative; display: flex; align-items: center; min-width: min(100%, 200px); flex: 1; }
+.tools-bar label .input { width: 100%; height: max(42px, var(--hit)); padding-left: 40px; border-radius: var(--r-2); }
+.tools-bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tools-bar label svg { position: absolute; left: 12px; color: var(--dust); pointer-events: none; }
+.tool-count { font-size: var(--t-2); color: var(--dust); font-variant-numeric: tabular-nums; }
+.tool-layout { margin-left: auto; display: inline-flex; gap: 3px; padding: 3px; border-radius: var(--r-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.tool-layout button { display: grid; place-items: center; color: var(--dust); border-radius: var(--r-1); width: max(38px, var(--hit)); height: max(36px,var(--hit)); cursor: pointer; }
+.tool-layout button:hover { background: var(--fill); }
+.tool-layout [aria-pressed='true'] { color: var(--area); background: color-mix(in srgb, currentColor 12%, transparent); }
+.tool-empty { padding: var(--gap-4); display: grid; justify-items: center; gap: 12px; }
+.overview .k-tool[hidden], .overview [hidden].group, .overview .k-tools[hidden], .tool-empty[hidden] { display: none; }
+.overview .k-tool > button:first-child { box-shadow: var(--tile-light), inset 0 0 0 1px var(--line); }
+.overview .k-tool > button:first-child:is(:hover,:focus-visible) { box-shadow: inset 0 0 0 1px var(--area); }
+.overview .k-tool .mark { border-radius: var(--r-2); }
+.overview .k-over h2 { font-size: var(--t-3); }
+.overview.tool-list .k-tools { grid-template-columns: minmax(0,1fr); gap: 6px; }
+.overview.tool-list .k-tool > button:first-child { padding: 12px 46px 12px 14px; grid-template-rows: auto auto; row-gap: 3px; border-radius: var(--r-2); }
+.overview.tool-list .k-tool .mark { grid-row: 1 / span 2; }
+.overview.tool-list .k-tool b { padding-right: 0; }
+.overview.tool-list .k-tool button > span:not(.mark), .overview.tool-list .k-tool small { grid-column: 2; margin-top: 0; }
+.overview.tool-list .k-tool > .icon-btn { top: 50%; transform: translateY(-50%); opacity: 1; }
+@media (max-width: 420px) {
+  .overview .emblem, .overview.tool-list .k-tool .mark { display: none; }
+  .overview .page-head :is(h1,p), .overview.tool-list .k-tool b, .overview.tool-list .k-tool button > span:not(.mark), .overview.tool-list .k-tool small { grid-column: 1/-1; }
+}
