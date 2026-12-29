@@ -50,6 +50,8 @@ export class Player {
     this.path = make('nav', { className: 'path', hidden: true });
     this.path.setAttribute('aria-label', 'Where you are');
     this.beads = make('div', { className: 'beads' });
+    this.beads.setAttribute('role', 'group');
+    this.beads.setAttribute('aria-label', 'Explanation steps');
     this.toggle = key('pause', 'Pause', () => this.press());
     this.next = key('next', 'Next', () => act('next'));
     this.where = button('where', () => this.open(this.chapters), { words: ' ', name: 'down' });
@@ -69,6 +71,8 @@ export class Player {
     this.rest = make('div', { className: 'sheet rest rim', hidden: true }, button('try', () => (this.open(null), act('try')), { words: 'Try it yourself' }), ...[...MORE, ...REST].map(([name, words]) => button(name, () => this.want(name), { words })), ...LEVELS.map((words, i) => button('level', () => (this.open(null), act('level', i + 1)), { words })));
     this.end = make('div', { className: 'finale', hidden: true });
     this.reel = make('div', { className: 'reel' }, key('back', 'Back', () => act('back')), this.toggle, this.next, this.beads, this.where, this.pace, this.chips);
+    this.reel.setAttribute('role', 'group');
+    this.reel.setAttribute('aria-label', 'Explanation controls');
     root.replaceChildren(this.path, this.told, this.aside, this.end, this.reel, this.chapters, this.rest);
     if (globalThis.ResizeObserver) new ResizeObserver(() => this.settle()).observe(root);
     this.pull();
@@ -137,6 +141,8 @@ export class Player {
     if (!was || was.n !== s.n || String(was.titles) !== String(s.titles)) this.list(s);
     [...this.beads.children].forEach((b, i) => {
       b.className = `${i < s.i || s.over ? 'been' : i === s.i ? 'now' : ''}${s.level === 1 || (s.way && !s.way.includes(i)) ? ' off' : ''}`.trim();
+      if (i === s.i && !s.over) b.setAttribute('aria-current', 'step');
+      else b.removeAttribute?.('aria-current');
       if (i !== s.i) b.firstChild.style.scale = '';
     });
     [...this.chapters.children].forEach((b, i) => {
@@ -235,7 +241,7 @@ export class Player {
   list(s) {
     this.beads.replaceChildren(...Array.from({ length: s.n }, (_, i) => {
       const b = make('button', { type: 'button', title: `${i + 1}. ${s.titles?.[i] || ''}`, tabIndex: -1 }, make('i'));
-      b.setAttribute('aria-label', `Step ${i + 1}`);
+      b.setAttribute('aria-label', `Step ${i + 1}${s.titles?.[i] ? ': ' + s.titles[i] : ''}`);
       b.addEventListener('click', () => this.act('go', i));
       return b;
     }));

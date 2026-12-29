@@ -88,66 +88,164 @@ export function shapes(c, s, room) {
   return r;
 }
 
+// One measured layout per visible sentence. The card may move with its target
+// many times before its text changes. Never stretch a long word to make it fit.
 function lines(c, text, width) {
-  const out = [];
-  let current = '';
+  const rows = [];
+  let row = '';
   for (const word of text.split(/\s+/)) {
-    const next = current ? current + ' ' + word : word;
-    if (current && c.measureText(next).width > width) out.push(current), current = word;
-    else current = next;
+    const next = row ? row + ' ' + word : word;
+    if (c.measureText(next).width <= width) { row = next; continue; }
+    if (row) rows.push(row);
+    row = word;
+    if (c.measureText(word).width <= width) continue;
+    row = '';
+    for (const letter of word) {
+      if (row && c.measureText(row + letter).width > width) { rows.push(row); row = ''; }
+      row += letter;
+    }
   }
-  if (current) out.push(current);
-  return out;
+  if (row) rows.push(row);
+  return rows;
 }
 
+const caps = [['Left', '←', 'Back'], ['Right', '→', 'Next'], ['Up', '↑', 'Why'], ['Down', '↓', 'Simpler'], ['Escape', 'Esc', 'Clear']];
+const say = 'Say “Back”, “Next”, “Why”, “Simpler” or “Clear”';
+const heading = (s) => s.mode === 'why' ? 'Why' : s.mode === 'simpler' ? 'Simpler' : 'Step';
+const held = (s) => caps.every(([name]) => s.keys?.includes(name));
+const describe = (s) => [heading(s), s.n, 'of', s.total + '.', s.text, s.mark === 'line' && 'Added line, ' + s.label + '.',
+  held(s) ? caps.map(([key, , word]) => key + ' for ' + word).join(', ') : say].filter(Boolean).join(' ');
+function rounded(c, x, y, w, h, r, fill, edge, line = 1) {
+  const shape = new Path2D();
+  shape.roundRect(x, y, w, h, r);
+  if (fill) { c.fillStyle = fill; c.fill(shape); }
+  if (edge) { c.lineWidth = line; c.strokeStyle = edge; c.stroke(shape); }
+}
+
+let layout;
+function measure(c, s, room, saved, limit = 2) {
+  const root = document.documentElement, high = root.dataset.contrast === 'high';
+  const family = getComputedStyle(document.body).fontFamily;
+  const style = getComputedStyle(root), token = (key) => style.getPropertyValue('--' + key).trim();
+  const palette = { face: token('ink-2'), text: token('cream'), thin: high ? token('cream') : token('dust'),
+    accent: token('bob'), pop: token('on-bob'), rim: token('edge'), line: token('line-2'), key: token('fill-2'), mint: token('mint') };
+  const w = Math.max(1, Math.min(room.w - 34, 418 * clamp(ease().text || 1, 1, 2)));
+  const scale = Math.min(limit, clamp(ease().text || 1, 1, 2), Math.max(1, room.w / 290));
+  const pad = Math.round(Math.min(19 * scale, 0.065 * w)), wide = w - pad * 2;
+  const type = (weight, px) => weight + ' ' + Math.round(px * scale) + 'px ' + family;
+  const body = type(560, 18), small = type(650, 13), hint = type(510, ease().typeface === 'easy' ? 14 : 12.5);
+  const leading = Math.ceil(25 * scale), top = Math.round(49 * scale), rowH = Math.round(29 * scale);
+  c.font = body;
+  const words = lines(c, s.text, wide);
+  const bottom = top + words.length * leading + 13 * scale;
+  c.font = hint;
+  const hints = [], parts = saved ? [] : held(s) ? caps : [];
+  if (parts.length) {
+    let run = [], used = 0;
+    for (const [, key, label] of parts) {
+      const cap = Math.ceil((key === 'Esc' ? 30 : 21) * scale);
+      const width = cap + Math.round(5 * scale) + c.measureText(label).width;
+      if (used && used + width > wide) { hints.push(run); run = []; used = 0; }
+      run.push({ key, cap, label, width });
+      used += width + Math.round(9 * scale);
+    }
+    hints.push(run);
+  } else if (!saved) hints.push(...lines(c, say, wide));
+  const h = Math.ceil(bottom + (hints.length ? 16 * scale + hints.length * rowH : 0));
+  // A 200% instruction can be taller than a small display. Use the largest
+  // size that fits the complete sentence and its controls. Never truncate it.
+  if (scale > 1 && h > room.h - 32) return measure(c, s, room, saved, Math.max(1, scale - .125));
+  return { w, h, pad, wide, top, bottom, leading, body, small, hint, words, hints, rowH, scale, palette, high };
+}
 function paint(c, s, room, saved = false) {
-  const r = shapes(c, s, room), scale = clamp(ease().text || 1, 1, 1.7);
-  const w = Math.min(room.w - 34, 368 * scale), size = 18 * scale, line = 24 * scale;
-  c.font = font(550, size);
-  const rows = lines(c, s.text, w - 40);
-  const held = ['Left', 'Right', 'Up', 'Down', 'Escape'].every((k) => s.keys?.includes(k));
-  const footer = saved ? '' : held ? '← Back    → Next    ↑ Why    ↓ Simpler    Esc Clear' : 'Say “Next”, “Back”, “Why”, “Simpler” or “Clear”';
-  const h = 58 + rows.length * line + (footer ? 31 * scale : 0);
-  const { x, y } = cardBeside(r, { w, h }, { ...room, ...(saved && { bar: 0 }) });
+  const r = shapes(c, s, room);
+  const key = [room.w, room.h, s.text, held(s), document.documentElement.dataset.look, document.documentElement.style.getPropertyValue('--bob')].join('|');
+  if (!saved && layout?.key !== key) layout = { key, ...measure(c, s, room, false) };
+  const { w, h, pad, wide, top, bottom, leading, body, small, hint, words, hints, rowH, scale: k, palette: p, high } =
+    saved ? measure(c, s, room, true) : layout;
+  const along = cardBeside(r, { w, h }, { ...room, ...(saved && { bar: 0 }) });
   c.save();
-  c.translate(x, y);
-  const p = rect({ x: 0, y: 0, w, h });
-  c.shadowColor = 'rgba(3,10,22,.35)';
-  c.shadowBlur = 20;
-  c.shadowOffsetY = 6;
-  c.fillStyle = ink;
-  c.fill(p);
-  c.shadowColor = 'transparent';
-  c.strokeStyle = 'rgba(202,230,255,.45)';
-  c.lineWidth = 1;
-  c.stroke(p);
-  c.fillStyle = '#F9FCFF';
-  rows.forEach((row, i) => c.fillText(row, 20, 39 + size + i * line, w - 40));
-  c.font = font(700, 13 * scale);
-  c.fillStyle = gold;
-  const mode = s.mode === 'why' ? 'WHY' : s.mode === 'simpler' ? 'SIMPLER' : 'STEP';
-  c.fillText(mode + '   ' + s.n + ' / ' + s.total, 20, 26, w - 160);
-  for (let i = 0; i < s.total; i++) {
-    c.fillStyle = i + 1 === s.n ? gold : i < s.n ? mint : '#475972';
-    c.fill(rect({ x: w - 20 - (s.total - i) * 15, y: 19, w: 11, h: 4 }));
+  c.translate(Math.round(along.x), Math.max(8, Math.min(Math.round(along.y), room.h - h - 8)));
+  if (!high) {
+    c.shadowColor = 'rgba(4,8,16,.32)';
+    c.shadowBlur = 18;
+    c.shadowOffsetY = 6;
   }
-  if (footer) {
-    c.fillStyle = '#C0CFE0';
-    c.font = font(500, 12.7 * scale);
-    c.fillText(footer, 20, h - 16, w - 40);
+  const radius = 18 * k;
+  rounded(c, 0, 0, w, h, radius, p.face);
+  c.shadowColor = 'transparent';
+  rounded(c, 0, 0, w, h, radius, '', high ? p.text : p.rim, high ? 2 : 1);
+  // A small lamp identifies an explanation. The heading also gives progress
+  // in words, independently of the colored step indicators on the right.
+  const cy = 26 * k, badgeW = 25 * k;
+  rounded(c, pad, cy - badgeW / 2, badgeW, badgeW, 8 * k, high ? p.text : p.accent);
+  c.save();
+  c.translate(pad + badgeW / 2, cy);
+  c.scale(k, k);
+  c.strokeStyle = high ? p.face : p.pop;
+  c.lineWidth = 1.7;
+  c.lineCap = c.lineJoin = 'round';
+  lamp ||= new Path2D('M-2.5 3.5 C-2.5 1 -5.25 1 -5.25 -2 A5.25 5.25 0 0 1 5.25 -2 C5.25 1 2.5 1 2.5 3.5Z M-2 6.5 H2');
+  c.stroke(lamp);
+  c.restore();
+  c.font = small;
+  c.textBaseline = 'middle';
+  c.textAlign = 'left';
+  c.fillStyle = p.text;
+  const header = heading(s) + (heading(s) === 'Step' ? ' ' : ' · ') + s.n + ' of ' + s.total;
+  const start = pad + badgeW + 9 * k;
+  c.fillText(header, start, cy);
+  const gap = 4 * k, free = w - pad - start - c.measureText(header).width - 15 * k;
+  const length = Math.min(15 * k, (free - (s.total - 1) * gap) / s.total);
+  if (length >= 4 && s.total > 1) for (let i = 1; i <= s.total; i++) {
+    const height = (i === s.n ? 7 : 4) * k;
+    rounded(c, w - pad - length - (s.total - i) * (length + gap), cy - height / 2, length, height, height / 2,
+      i === s.n ? high ? p.text : p.accent : i < s.n ? p.mint : p.rim);
+  }
+  c.font = body;
+  c.fillStyle = p.text;
+  words.forEach((row, i) => c.fillText(row, pad, top + (i + .5) * leading));
+  if (hints.length) {
+    c.fillStyle = p.line;
+    c.fillRect(pad, bottom, wide, high ? 2 : 1);
+    for (const [i, row] of hints.entries()) {
+      const y = bottom + (i + .5) * rowH + 8 * k;
+      c.font = hint;
+      c.fillStyle = p.thin;
+      if (typeof row === 'string') { c.fillText(row, pad, y); continue; }
+      const between = Math.min(18 * k, (wide - row.reduce((a, part) => a + part.width, 0)) / Math.max(row.length - 1, 1));
+      let x = pad;
+      for (const { key, cap, label, width } of row) {
+        rounded(c, x, y - 10 * k, cap, 20 * k, 5 * k, p.key, high ? p.text : p.line);
+        c.fillStyle = p.text;
+        c.textAlign = 'center';
+        c.font = small;
+        c.fillText(key, x + cap / 2, y);
+        c.textAlign = 'left';
+        c.font = hint;
+        c.fillStyle = p.thin;
+        c.fillText(label, x + cap + 5 * k, y);
+        x += width + between;
+      }
+    }
   }
   c.restore();
 }
 
-let canvas, last, remove;
+let canvas, last, remove, lamp;
 function draw(spec) {
   clearTimeout(remove);
   const w = innerWidth, h = innerHeight, k = devicePixelRatio;
   if (!canvas) {
     canvas = document.createElement('canvas');
     canvas.id = 'here';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-live', 'polite');
     canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
     document.body.append(canvas);
+  }
+  if (last?.text !== spec.text || last?.n !== spec.n || last?.mode !== spec.mode || last?.total !== spec.total || last?.label !== spec.label || held(last || {}) !== held(spec)) {
+    canvas.setAttribute('aria-label', describe(spec));
   }
   if (canvas.width !== Math.round(w * k)) canvas.width = Math.round(w * k);
   if (canvas.height !== Math.round(h * k)) canvas.height = Math.round(h * k);
@@ -158,22 +256,25 @@ function draw(spec) {
   // Never interpolate between a subject's old and new positions.
   if (!last || last.n !== spec.n || last.mode !== spec.mode) {
     canvas.getAnimations().forEach((a) => a.cancel());
-    if (!calm()) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 175, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    if (!calm() && !document.body.classList.contains('still')) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
   last = spec;
 }
 export function clearHere(immediate = false) {
   if (!canvas || !last) return;
-  last = null;
+  last = layout = null;
   const end = () => { canvas?.remove(); canvas = null; };
-  if (immediate || calm()) return end();
+  if (immediate || calm() || document.body.classList.contains('still')) return end();
   canvas.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 65, fill: 'forwards' });
   remove = setTimeout(end, 75);
 }
-onEase(() => {
-  if (calm()) canvas?.getAnimations().forEach((a) => a.cancel());
+export function restyleHere() {
+  layout = null;
+  if (calm() || document.body.classList.contains('still')) canvas?.getAnimations().forEach((a) => a.cancel());
   if (last) draw(last);
-});
+}
+onEase(restyleHere);
+globalThis.document?.fonts?.addEventListener?.('loadingdone', () => { if (last) restyleHere(); });
 globalThis.addEventListener?.('resize', () => { if (last) draw(last); });
 
 async function save(s) {

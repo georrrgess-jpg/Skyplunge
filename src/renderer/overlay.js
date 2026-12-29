@@ -4,8 +4,8 @@ import { styleOf } from './appearance.js';
 import { drawPointer } from './pointer.js';
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
-import { clearSpot, showSpot } from './overlay-spot.js';
-import { clearHere, showHere } from './here.js';
+import { clearSpot, restyleSpot, showSpot } from './overlay-spot.js';
+import { clearHere, showHere, restyleHere } from './here.js';
 import { ARROW, PEN, arrow, boxPath, curve, lengthOf, loop, path, placeLabels, reach, ribbon, ringPath, stopAt, sweep, tail } from './marks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -418,5 +418,7 @@ bobApi.on('settings', (s) => {
   if (!style.rings) stopClick();
   Object.assign(look, { accent: s.accent, size: s.inkSize, colour: s.inkColour });
   document.body.classList.toggle('still', !!s.visible); // an overlay that the camera can see must hold still
+  restyleHere();
+  restyleSpot();
 });
 bobApi.send('overlay:ready');

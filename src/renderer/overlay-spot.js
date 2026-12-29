@@ -12,7 +12,7 @@
 //   off: true                          away with it
 // Everything moves for a moment and then stands still: a light that never rests would have the
 // whole screen put together again for every frame.
-import { calm, ease } from './ease.js';
+import { calm, ease, onEase } from './ease.js';
 import { bow, cardBeside, lightOn } from './overlay-place.js';
 
 const style = document.createElement('style');
@@ -27,7 +27,7 @@ style.textContent = `
 /* The ring: his three colours all the way round, between two hairs of white, with their light falling outwards */
 #spot { z-index: 4; transition: opacity var(--d-move) var(--out); }
 #spot i { position: absolute; inset: 0; border-radius: inherit; }
-#spot .halo { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 14px 1px color-mix(in srgb, var(--bob) 60%, transparent), 0 0 46px 9px color-mix(in srgb, var(--bob-2) 50%, transparent), 0 0 120px 26px color-mix(in srgb, var(--bob-3) 16%, transparent); }
+#spot .halo { box-shadow: 0 0 0 1px rgba(255,255,255,.65), 0 0 0 2px rgba(0,0,0,.24), 0 0 16px 2px color-mix(in srgb, var(--bob) 42%, transparent), 0 0 38px 6px color-mix(in srgb, var(--bob-2) 22%, transparent); }
 #spot .ring { padding: 3.5px; background: conic-gradient(from -50deg, var(--bob), var(--bob-2) 26%, var(--bob-3) 50%, var(--bob-2) 74%, var(--bob)); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 #spot .edge2 { inset: 3.5px; border-radius: calc(var(--r) - 3.5px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.78); }
 #spot .glint { padding: 3.5px; background: conic-gradient(from var(--turn), transparent 0 58%, rgba(255, 255, 255, 0.95) 88%, transparent 89%); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: 0; }
@@ -35,19 +35,23 @@ style.textContent = `
 /* It closes in on the thing like the ring of a lens */
 #spot.fresh i { animation: closein var(--d-scene) var(--out) backwards; }
 @keyframes closein { from { transform: scale(calc(1 + 90 / var(--w)), calc(1 + 90 / var(--h))); opacity: 0; } }
-#spot.show .glint { animation: turn 1.5s cubic-bezier(0.4, 0, 0.3, 1) 0.35s 2; }
+#spot.show .glint { animation: turn 1.2s var(--glide) .18s; }
 @keyframes turn { from { --turn: 0deg; opacity: 1; } 85% { opacity: 1; } to { --turn: 400deg; opacity: 0; } }
 #spot.tap .wave { animation: wave 0.85s var(--glide); }
 @keyframes wave { 0% { opacity: 0.95; transform: none; } 100% { opacity: 0; transform: scale(calc(1 + 44 / var(--w)), calc(1 + 44 / var(--h))); } }
 /* Done: all of it turns green, and a wave of it runs out */
 #spot.done .ring { background: var(--yes); }
-#spot.done .halo { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 0 18px 3px color-mix(in srgb, var(--yes) 70%, transparent), 0 0 60px 14px color-mix(in srgb, var(--yes) 42%, transparent); }
+#spot.done .halo { box-shadow: 0 0 0 1px white, 0 0 18px 3px color-mix(in srgb, var(--yes) 48%, transparent); }
 #spot.done .wave { border-color: var(--yes); animation: wave 0.7s var(--glide); }
-.guide { --yes: #4fd39c; }
+.guide { --yes: var(--mint); }
 
-/* The card: dark, polished glass with a trace of his colour at the sign */
-#note { --ground: #1d1f28; --ground-2: #13141a; z-index: 5; width: max-content; max-width: min(calc(420px * var(--text)), calc(100vw - 32px)); min-width: 212px; padding: 13px 20px 14px 13px; border-radius: 22px; background: radial-gradient(190px 120px at 30px 22px, color-mix(in srgb, var(--tone) 20%, transparent), transparent), linear-gradient(180deg, var(--ground), var(--ground-2) 78%); color: var(--cream); letter-spacing: -0.011em; box-shadow: var(--lift), 0 0 0 0.5px rgba(0, 0, 0, 0.5); transition: opacity var(--d-move) var(--out); --tone: var(--bob-2); }
-:root[data-look='light'] #note { --ground: #ffffff; --ground-2: #f7f6f3; box-shadow: var(--lift), 0 0 0 0.5px rgba(20, 21, 26, 0.16); }
+/* An opaque surface keeps the instruction legible over busy windows. */
+#note {
+  --ground: var(--ink-2); --ground-2: var(--ink-2); --tone: var(--tint);
+  z-index: 5; width: max-content; max-width: min(calc(420px * var(--text)), calc(100vw - 32px)); min-width: min(282px, calc(100vw - 32px));
+  padding: 17px 18px 14px; border-radius: 19px; background: var(--ground); color: var(--cream);
+  letter-spacing: -0.011em; box-shadow: var(--lift), 0 0 0 1px var(--line-2); transition: opacity var(--d-move) var(--out);
+}
 #note.fresh { animation: rise var(--d-scene) var(--out) 0.09s backwards; }
 @keyframes rise { from { opacity: 0; transform: translate(var(--fx, 0), var(--fy, 12px)) scale(0.96); } }
 #note .beak { position: absolute; width: 17px; height: 17px; margin: -8.5px; background: var(--ground); transform: rotate(45deg); }
@@ -56,58 +60,69 @@ style.textContent = `
 #note[data-side='right'] .beak { clip-path: polygon(0 100%, 0 -12%, 112% 100%); left: 1px; border-bottom-left-radius: 5px; box-shadow: inset 1px -1px 0 color-mix(in srgb, var(--cream) 14%, transparent); }
 #note[data-side='left'] .beak { clip-path: polygon(100% 0, 100% 112%, -12% 0); left: calc(100% - 1px); border-top-right-radius: 5px; box-shadow: inset -1px 1px 0 color-mix(in srgb, var(--cream) 14%, transparent); }
 #note[data-side='in'] .beak, #note[data-side='alone'] .beak, #note.end .beak { display: none; }
-#note .row { position: relative; display: flex; align-items: center; gap: 14px; }
-#note .sign { position: relative; flex: none; align-self: flex-start; width: 48px; height: 48px; border-radius: 15px; background: linear-gradient(145deg, var(--bob), var(--bob-2) 62%, var(--bob-3)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 6px 18px -5px color-mix(in srgb, var(--bob-2) 80%, transparent); color: #fff; }
-#note .sign svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--on-bob); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
-#note .sign .lit { fill: #fff; stroke: none; }
+#note .row { position: relative; display: flex; align-items: center; gap: 13px; }
+#note .sign {
+  position: relative; flex: none; align-self: flex-start; width: 44px; height: 44px; border-radius: 13px;
+  color: var(--tone); background: color-mix(in srgb, var(--bob) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bob) 28%, transparent);
+}
+#note .sign svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+#note .sign .lit { fill: currentColor; stroke: none; }
 #note .sign .dim { opacity: 0.55; }
 #note.tap .lit { animation: lit 0.42s ease-out; }
 #note.tap.twice .lit { animation: lit 0.24s ease-out 2; }
 @keyframes lit { 0% { opacity: 1; } 35% { opacity: 0.15; } 100% { opacity: 1; } }
 #note .say { min-width: 0; }
-#note small { display: block; min-height: 1.3em; margin-bottom: 2px; color: var(--dust); font-size: var(--t-2); font-weight: 550; line-height: 1.3; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-#note small em { font-style: normal; color: var(--tint); }
+#note small { display: flex; align-items: center; gap: .6em; flex-wrap: wrap; min-height: 1.35em; margin-bottom: 3px; color: var(--dust); font-size: var(--t-2); font-weight: 550; line-height: 1.35; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#note small em { font-style: normal; font-weight: 670; color: var(--tone); }
+#note small b { font-weight: inherit; }
+#note small em:not(:only-child)::before { content: ''; display: inline-block; height: .85em; margin-right: .6em; border-left: 1px solid var(--edge); vertical-align: -.045em; }
 #note.miss small { color: var(--amber); }
-#note span { display: block; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; text-wrap: pretty; }
+#note span { display: block; font-weight: 610; line-height: 1.34; overflow-wrap: anywhere; text-wrap: pretty; }
 /* What to type, as it will stand there, and the keys to press */
 #note .what { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 9px 0 1px; }
 #note .what:empty { display: none; }
 #note .what q { quotes: none; max-width: 100%; padding: 6px 11px 7px; border-radius: 10px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--t-3); font-weight: 560; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
 #note .what q::after { content: ''; display: inline-block; width: 2px; height: 1.05em; margin: 0 0 -0.17em 3px; border-radius: 2px; background: var(--bob); }
-#note kbd { display: grid; place-items: center; min-width: calc(38px * var(--text)); min-height: calc(36px * var(--text)); padding: 0 11px 2px; border-radius: 10px; background: linear-gradient(180deg, #ffffff, #e4e2dd); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 rgba(20, 21, 26, 0.13), 0 0 0 0.5px rgba(20, 21, 26, 0.25), 0 3px 8px -2px rgba(0, 0, 0, 0.45); color: #17181d; font: 640 var(--t-3) 'Onest', 'Segoe UI', sans-serif; }
+#note kbd {
+  display: grid; place-items: center; min-width: calc(36px * var(--text)); min-height: calc(35px * var(--text)); max-width: 100%; overflow-wrap: anywhere;
+  padding: 0 10px 2px; border-radius: var(--r-1); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-2), inset 0 -3px 0 var(--line-2);
+  color: var(--cream); font: 640 var(--t-3) var(--round);
+}
 #note.tap kbd { animation: key 0.36s ease-out; }
 @keyframes key { 40% { transform: translateY(2px) scale(0.97); } }
 #note .plus { font-style: normal; color: var(--dust); font-size: var(--t-3); font-weight: 600; }
-/* How far along: one piece of road for each step */
-#note .road { display: flex; gap: 4px; margin: 13px -4px 0 3px; }
+/* Completed steps, the taller current step and those left to do. */
+#note .road { display: flex; align-items: center; gap: 5px; margin-top: 15px; height: 6px; }
 #note .road:empty { display: none; }
-#note .road i { position: relative; flex: 1; height: 4px; border-radius: 4px; background: var(--fill-3); overflow: hidden; }
-#note .road i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--bob), var(--bob-2)); transform: translateX(-102%); transition: transform 0.55s var(--glide); }
-#note .road i.now::after { transform: translateX(-55%); }
-#note .road i.past::after { transform: none; }
-/* What one can say, or press on the bar. It speaks up when nothing has happened for a while (late). */
-#note .ways { margin: 10px 0 0 3px; color: var(--dust); font-size: var(--t-2); line-height: 1.35; }
+#note .road i { flex: 1; height: 4px; border-radius: 4px; background: var(--fill-3); transition: background var(--d-move) var(--out); }
+#note .road i.now { height: 6px; background: var(--bob); }
+#note .road i.past { background: var(--yes); }
+#note .ways { margin-top: 11px; color: var(--dust); font-size: var(--t-2); font-weight: 500; line-height: 1.42; overflow-wrap: anywhere; }
+#note .road:empty + .ways { padding-top: 11px; margin-top: 14px; border-top: 1px solid var(--line); }
 #note.late .ways { color: var(--cream); font-weight: var(--w-2); }
-#note:is(.done, .end) .ways { visibility: hidden; }
+#note.done .ways { visibility: hidden; }
 #note.end .ways { display: none; }
-/* High contrast: plain ground, two edges, and a ring in light and dark that shows on any program */
-:root[data-contrast='high'] #note { --ground: #000; --ground-2: #000; background: var(--ground); box-shadow: 0 0 0 2px #fff, 0 0 0 4px #000; }
-:root[data-contrast='high'][data-look='light'] #note { --ground: #fff; --ground-2: #fff; box-shadow: 0 0 0 2px #000, 0 0 0 4px #fff; }
-:root[data-contrast='high'] #note :is(small, small em, .ways, .plus) { color: var(--cream); }
-:root[data-contrast='high'] #note .what q { box-shadow: inset 0 0 0 2px var(--cream); }
-:root[data-contrast='high'] #spot .halo { box-shadow: 0 0 0 3px #000; }
-:root[data-contrast='high'] #spot .ring { padding: 4px; background: #fff; }
-:root[data-contrast='high'] #spot .edge2 { inset: 4px; border-radius: calc(var(--r) - 4px); box-shadow: inset 0 0 0 3px #000; }
 #note.done { --tone: var(--yes); }
-#note.done .sign { background: linear-gradient(145deg, #7ce8b9, #2fb98a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 18px -5px color-mix(in srgb, var(--yes) 80%, transparent); animation: yes 0.45s var(--spring); }
-#note.done .sign svg { stroke: #04241a; stroke-width: 3.4; }
-#note.done .sign path { stroke-dasharray: 1; animation: draw 0.34s 0.08s ease-out backwards; }
-@keyframes yes { from { transform: scale(0.8); } }
+#note.done .sign { background: color-mix(in srgb, var(--yes) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--yes) 30%, transparent); animation: yes .32s var(--spring); }
+#note.done .sign svg { stroke-width: 3.4; }
+#note.done .sign path { stroke-dasharray: 1; animation: draw .29s .04s ease-out backwards; }
+@keyframes yes { from { transform: scale(.86); } }
 @keyframes draw { from { stroke-dashoffset: 1; } }
-#note.end .road i::after { background: linear-gradient(90deg, #7ce8b9, #2fb98a); }
 
-:root[data-contrast='high'] #note { --ground: #000; --ground-2: #000; --line-2: #fff; background: #000; box-shadow: 0 0 0 2px #fff; }
-:root[data-contrast='high'][data-look='light'] #note { --ground: #fff; --ground-2: #fff; --line-2: #000; background: #fff; box-shadow: 0 0 0 2px #000; }
+/* At larger type sizes, leave the whole width to keyboard chords and typed text. */
+@media (max-width: 480px) {
+  #note { padding: 14px 15px 12px; }
+  #note .row { gap: 10px; }
+  #note .sign { width: 38px; height: 38px; }
+  #note .what { margin-left: -48px; }
+  :root[data-text='large'] #note .sign { display: none; }
+  :root[data-text='large'] #note .what { margin-left: 0; }
+}
+:root[data-contrast='high'] #note { --tone: var(--cream); box-shadow: 0 0 0 2px var(--cream), 0 0 0 4px var(--ink); }
+:root[data-contrast='high'] #note :is(small, .ways, .plus) { color: var(--cream); }
+:root[data-contrast='high'] #note :is(.what q, kbd, .sign) { box-shadow: inset 0 0 0 2px var(--cream); }
+:root[data-contrast='high'] #note .road i.now { background: var(--cream); }
 /* Seen on every program, dark or light: one ring in white and one in black */
 :root[data-contrast='high'] #spot .ring { padding: 4px; background: #fff; }
 :root[data-contrast='high'] #spot .halo { box-shadow: 0 0 0 4px #000, 0 0 0 6px #fff; }
@@ -115,8 +130,7 @@ style.textContent = `
 #hand { left: 0; top: 0; z-index: 6; width: 44px; height: 44px; filter: drop-shadow(0 1px 1px rgba(6, 7, 12, 0.4)) drop-shadow(0 6px 10px rgba(6, 7, 12, 0.5)); }
 #hand svg { width: 44px; height: 44px; margin: -5px 0 0 -5px; }
 #tap { left: 0; top: 0; z-index: 5; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px var(--bob-2), inset 0 0 14px color-mix(in srgb, var(--bob) 70%, transparent); }
-.still .guide, .still .guide * { animation: none !important; transition: none !important; }
-:root[data-motion='less'] :is(.guide, .guide *) { animation: none !important; transition: opacity var(--d-quick) !important; }`;
+.still .guide, .still .guide *, :root[data-motion='less'] :is(.guide, .guide *) { animation: none !important; transition: none !important; }`;
 document.head.append(style);
 
 // The signs, on a field of 48: a mouse with the button lit that is meant, a keyboard, an eye for "look here", a tick.
@@ -168,6 +182,9 @@ function build() {
   Object.assign(veil, { id: 'veil' });
   Object.assign(spot, { id: 'spot' });
   Object.assign(note, { id: 'note' });
+  note.setAttribute('role', 'status');
+  note.setAttribute('aria-atomic', 'true');
+  road.setAttribute('aria-hidden', 'true');
   Object.assign(hand, { id: 'hand' });
   Object.assign(tap, { id: 'tap' });
   document.body.append(veil, spot, note, tap, hand);
@@ -208,7 +225,8 @@ function place() {
   const { veil, spot, note, beak } = ui, c = { w: note.offsetWidth, h: note.offsetHeight }, room = { w: innerWidth, h: innerHeight, bar: 44 + 80 * ease().text, half: 280 * ease().text }; // the bar holds the buttons of the guide
   if (!step.light) {
     note.dataset.side = 'alone';
-    Object.assign(note.style, { left: `${(room.w - c.w) / 2}px`, top: `${Math.round(room.h * 0.74 - c.h / 2)}px` });
+    const y = Math.max(16, Math.min(room.h - c.h - 16, Math.round(room.h * 0.74 - c.h / 2)));
+    Object.assign(note.style, { left: `${(room.w - c.w) / 2}px`, top: `${y}px` });
     return;
   }
   const r = step.light, at = cardBeside(r, c, room), flat = at.side === 'below' || at.side === 'above';
@@ -218,7 +236,9 @@ function place() {
   spot.style.setProperty('--w', Math.max(30, r.w));
   spot.style.setProperty('--h', Math.max(24, r.h));
   note.dataset.side = at.side;
-  Object.assign(note.style, { left: `${at.x}px`, top: `${at.y}px` });
+  // When no side has room, a large-font card still has to fit on the display.
+  const top = at.side === 'in' ? Math.max(16, Math.min(at.y, room.h - c.h - 16)) : at.y;
+  Object.assign(note.style, { left: `${at.x}px`, top: `${top}px` });
   Object.assign(beak.style, { left: flat ? `${at.beak}px` : '', top: flat ? '' : `${at.beak}px` });
   const away = { below: [0, 14], above: [0, -14], right: [14, 0], left: [-14, 0], in: [0, 14] }[at.side];
   note.style.setProperty('--fx', `${away[0]}px`);
@@ -228,11 +248,10 @@ function place() {
 /** "Step 2 of 5", and its road. How many there are may turn out only while the first ones are shown. */
 function count() {
   const { small, road } = ui, { n, total } = step, kind = KINDS[step.act] || KINDS.click;
-  small.replaceChildren(...(n > 1 || total > 1 ? [`Step ${n}${total ? ` of ${total}` : ''}  ·  `] : []), el('em', '', kind));
+  small.replaceChildren(...(n > 1 || total > 1 ? [el('b', '', `Step ${n}${total ? ` of ${total}` : ''}`)] : []), el('em', '', kind));
   const many = total > 1 && total <= 12 ? total : 0;
   while (road.children.length > many) road.lastChild.remove();
   while (road.children.length < many) road.append(el('i'));
-  void road.offsetWidth;
   [...road.children].forEach((i, k) => (i.className = k < n - 1 ? 'past' : k === n - 1 ? 'now' : ''));
 }
 
@@ -293,6 +312,7 @@ function off() {
   if (!ui) return;
   settle();
   for (const e of [ui.veil, ui.spot, ui.note]) e.classList.remove('on');
+  ui.note.setAttribute('aria-hidden', 'true');
   step = tip = null;
 }
 
@@ -301,6 +321,7 @@ function show(s, size) {
   const has = [s.x, s.y, s.w, s.h].every(Number.isFinite), act = KINDS[s.act] ? s.act : 'click', first = !step || step.over === 'end', unlit = first || !step.light;
   step = { ...s, act, light: has ? lightOn(s, { w: innerWidth, h: innerHeight }) : null };
   note.classList.remove('done', 'end', 'miss', 'tap', 'fresh');
+  note.removeAttribute('aria-hidden');
   note.classList.toggle('twice', act === 'double');
   spot.classList.remove('done', 'tap', 'show', 'fresh');
   veil.classList.remove('gone');
@@ -384,4 +405,23 @@ export function showSpot(s, size = 21) {
   }
 }
 
+export function restyleSpot() {
+  if (!step) return;
+  if (quiet()) {
+    // A live change to reduced motion should stop the pointer as well as CSS.
+    // Keep the dismissal timers of the final card.
+    if (!step.over) {
+      settle();
+      if (ui.note.classList.contains('miss')) {
+        ui.note.classList.remove('miss');
+        count();
+      }
+    }
+    for (const e of [ui.spot, ui.note, ui.beak, ui.veil]) e.getAnimations().forEach((a) => a.cancel());
+    for (const old of document.querySelectorAll('.guide.veil')) old.remove();
+  }
+  place();
+}
+onEase(restyleSpot);
+document.fonts?.addEventListener?.('loadingdone', () => { if (step) place(); });
 addEventListener('resize', () => step && place()); // it has gone to another monitor
