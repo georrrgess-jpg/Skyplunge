@@ -77,6 +77,9 @@ async function everyone(t, options) {
   add('captions');
   add('coach');
   add('compose');
+  add('pc-doctor');
+  add('trips');
+  add('detective');
   add('compare-tabs');
   add('connections');
   add('drive');
@@ -91,6 +94,7 @@ async function everyone(t, options) {
   add('times');
   add('paper');
   add('finish');
+  add('footprint');
   add('evidence');
   add('documents');
   add('explain');

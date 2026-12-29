@@ -39,6 +39,9 @@ page('paperwork', 'paperwork', 'Fill in a form', ['Paperwork', 'Form filler', 'F
 page('marks', 'marks', 'Mark what matters', ['Highlight important sentences', 'Marked sentences', 'Key points of a text']);
 page('map', 'map', 'Maps', ['Map a folder', 'Find related documents', 'Map my notes']);
 page('drive', 'drive', 'Google Drive', ['Drive files', 'Google Docs and Sheets']);
+page('pc-doctor', 'pc-doctor', 'PC Doctor', ['Why did it crash?']);
+page('trips', 'trips', 'Trip Keeper', ['Show my trip']);
+page('detective', 'detective', 'Number Detective', ['Open Number Detective']);
 page('compare-tabs', 'compare-tabs', 'Compare tabs', ['Compare my open tabs', 'Compare prices']);
 page('webtable', 'webtable', 'Table from a website', ['Website to table', 'Scrape a list', 'Web page to Excel', 'Saved website lists']);
 page('evidence', 'evidence', 'Table from files', ['Compare PDFs', 'Compare two PDFs', 'Document comparison', 'Compare two documents']);

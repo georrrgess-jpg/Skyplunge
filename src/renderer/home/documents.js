@@ -33,7 +33,7 @@ export async function mount(el, { call, on, ui, go }) {
       h('ul', { class: 'dk-files' }, ...files.slice(0, many ? 5 : 6).map((f) => h('li', {}, ui.kind(f.name, sign('page')), h('span', { title: f.name }, f.name))), many && h('li', {}, h('span', {}, `and ${files.length - 5} more`))),
       ui.acts({ away: button('Not now', async () => { await ask('other'); home(); }, 'quiet'), other: others.slice(0, 2).map((x) => button(x.act, take(x))), main: button(best.act, take(best), 'flow') }));
   }
-  const tools = () => ui.section(found ? 'Or go straight to a tool' : 'All tools', {}, ui.tools(...Object.entries(TOOLS).map(([name, t]) =>
+  const tools = () => ui.section(found ? 'Or go straight to a tool' : 'All tools', {}, ui.tools(ui.tool({ area: 'detective', sign: ICONS.detective, title: 'Number Detective', text: 'Ask a question across spreadsheets', open: () => go('detective') }), ...Object.entries(TOOLS).map(([name, t]) =>
     ui.tool({ area: name, sign: t.sign, title: t.title, text: t.text, open: () => go(name) }))));
   function last() {
     if (!recent.length) return null;

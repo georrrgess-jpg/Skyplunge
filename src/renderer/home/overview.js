@@ -9,15 +9,15 @@ const HOUSES = {
   learn: { text: 'For school, for a test, or because you’re curious.', parts: [['', ['lab', 'study', 'sheets', 'guides', 'video', 'tutorials']]],
     say: 'Or say what you want to know: “Teach me fractions”, “Quiz me on my biology cards”.' },
   everyday: { text: 'Small helpers for the day.', parts: [
-    ['Your day', ['calendar', 'paper', 'dinner', 'movies', 'widgets']],
+    ['Your day', ['calendar', 'trips', 'paper', 'dinner', 'movies', 'widgets']],
     ['Find it again', ['files', 'drive', 'map', 'photos', 'rewind']],
-    ['While you’re on the PC', ['marks', 'translation', 'guard', 'writing', 'proof', 'templates', 'camera', 'play']]],
+    ['While you’re on the PC', ['marks', 'translation', 'guard', 'pc-doctor', 'writing', 'proof', 'templates', 'camera', 'play']]],
     say: 'All of them also start with a sentence: “What’s for dinner tonight?”, “Is this link real?”.' },
   automate: { text: 'Work I do for you again and again. Sending, buying and deleting still ask you first.', parts: [
     ['Do it for me', ['rules', 'skills', 'finish', 'webtable', 'compare-tabs', 'spaces']],
     ['What I may use', ['connections', 'browserlink']]],
     say: 'Say it once and it stays: “When I plug in my drive, copy my photos”.' },
-  documents: { text: 'What I can do with your files. They stay on this PC until you say otherwise.', parts: [['', ['changes', 'manuscript', 'comments', 'doctor', 'evidence', 'pdf', 'paperwork']]],
+  documents: { text: 'What I can do with your files. They stay on this PC until you say otherwise.', parts: [['', ['changes', 'manuscript', 'comments', 'doctor', 'detective', 'evidence', 'pdf', 'paperwork']]],
     say: 'Or drop a file on me and tell me what you need.' },
 };
 

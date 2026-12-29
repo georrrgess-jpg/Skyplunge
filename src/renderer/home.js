@@ -79,6 +79,9 @@ const PAGES = [
   { name: 'browserlink', title: 'Browser link', icon: 'browserlink', at: 'automate', words: 'extensions Chrome Edge Firefox native messaging signed in tabs table Excel sites permissions activity' },
   { name: 'map', title: 'Maps', icon: 'map', at: 'everyday', words: 'relationship map groups clusters notes code folders references research duplicates chapters' },
   { name: 'drive', title: 'Google Drive', icon: 'drive', at: 'everyday', words: 'google drive files search docs sheets cloud shared writing suggestions' },
+  { name: 'pc-doctor', title: 'PC Doctor', icon: 'pc-doctor', at: 'everyday', words: 'crash restart windows blue screen diagnostic reliability error code' },
+  { name: 'trips', title: 'Trip Keeper', icon: 'trips', at: 'everyday', words: 'flight hotel airline booking tickets train trip timeline plan itinerary' },
+  { name: 'detective', title: 'Number Detective', icon: 'detective', at: 'documents', words: 'numbers csv excel spreadsheet analysis questions charts totals joins' },
   { name: 'compare-tabs', title: 'Compare tabs', icon: 'compare-tabs', at: 'automate', words: 'compare open tabs options deals links prices cheaper products plans jobs flats' },
   { name: 'webtable', title: 'Table from a website', icon: 'webtable', at: 'automate', words: 'website list to table scrape extract web page rows columns shops jobs results export excel csv google sheets monitor what is new' },
   { name: 'finish', title: 'Fill in the rest', icon: 'finish', at: 'automate', words: 'finish it you start he finishes learn examples table list folder spreadsheet patterns' },
@@ -111,7 +114,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name, house = (name) => pageOf(name)?.at || pageOf(root(name))?.at || '';
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks']);
+const PRIVATE = new Set(['detective', 'trips', 'pc-doctor', 'photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.
@@ -159,7 +162,7 @@ let settings = null;
 const openSettings = () => (settings ||= (async () => {
   const doc = new DOMParser().parseFromString(await (await fetch('settings.html')).text(), 'text/html');
   $('settings').replaceChildren(...[...doc.querySelector('main').children].map((el) => document.importNode(el, true)));
-  $('allKeys').append(keyTable(ui, { pages: shortcutPages }));
+  $('allKeys').append(shortcutTable);
   // The choices of the side panel and of the guide are about reading and reach, so they stand with those.
   if (pages.includes('quick')) await panelCard({ ask, ui }).then((card) => $('s-easier').append(card), () => {});
   return import('./settings.js');
@@ -564,6 +567,10 @@ const fixed = there.filter((p) => !p.at && !p.of && !p.foot && !p.to), low = the
 /** An entry for every page that can stand in the list, made once: so its focus and its mark stay when the list changes. */
 const entries = new Map([...fixed, ...low].map((p) => [p.name, entry(p)]));
 const numbered = [...fixed, ...low].slice(0, 9), shortcutPages = numbered.map((p) => p.title);
+// Keyboard help follows the actual sidebar order. Prepare this one table
+// without loading Settings, then move it into its permanent home on first use.
+const shortcutTable = keyTable(ui, { pages: shortcutPages });
+$('settings').append(ui.h('div', { id: 'allKeys', hidden: true }, shortcutTable));
 numbered.forEach((p, i) => {
   entries.get(p.name).setAttribute('aria-keyshortcuts', `Control+${i + 1}`);
   entries.get(p.name).append(ui.h('kbd', { class: 'nth', 'aria-hidden': 'true' }, String(i + 1)));
