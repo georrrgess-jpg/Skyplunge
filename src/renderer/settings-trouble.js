@@ -25,9 +25,12 @@ export function showTrouble(places) {
     });
     lines[about] = { now, els };
   }
+  // A microphone problem is also shown in Often changed. Its original
+  // control can be in a different chapter while Settings is visible.
+  const page = places.hear[0].closest('#settings') || places.hear[0];
   let going = false;
   async function look() {
-    if (going || document.hidden || !places.hear[0].offsetParent) return; // another page of his window is open
+    if (going || document.hidden || !page.offsetParent) return; // another page of his window is open
     going = true;
     const all = await ask('report').catch(() => null);
     going = false;
@@ -36,6 +39,6 @@ export function showTrouble(places) {
   setInterval(look, LOOK_MS);
   document.addEventListener('visibilitychange', look);
   addEventListener('focus', look);
-  new ResizeObserver(look).observe(places.hear[0]); // also when the page comes into sight
+  new ResizeObserver(look).observe(page); // also when the page comes into sight
   return look;
 }

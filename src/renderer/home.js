@@ -433,6 +433,8 @@ function light(id) {
   const find = $('find'), at = $(id);
   if (find.value) (find.value = ''), find.dispatchEvent(new Event('input'));
   if (!at || at.matches('section')) return at?.scrollIntoView();
+  // Open the chapter before testing visibility of the row itself.
+  at.closest('#settings > [inert]')?.scrollIntoView({ block: 'nearest' });
   let row = at.closest('.line, .stack, .card') || at;
   // One that only shows with a certain choice, such as the limit of a live conversation: what is chosen stands before it.
   while (!row.checkVisibility() && row.previousElementSibling) row = row.previousElementSibling;

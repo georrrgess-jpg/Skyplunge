@@ -29,7 +29,7 @@
 .lead { margin: 6px 2px 14px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); text-wrap: pretty; }
 /* One part at a time. The others are out of sight, but still there for the search, for Ctrl K and for Bob, who leads to them. */
 #settings { position: relative; }
-#settings > [inert] { position: absolute; inset: 0 0 auto; height: 0; margin: 0; padding: 0; border: 0; overflow: clip; opacity: 0; }
+#settings > [inert] { display: none; }
 .finding #s-often, body:not(.finding) #s-else { display: none; }
 #s-often .notice { margin-bottom: var(--gap-3); }
 .line.him { justify-content: flex-start; gap: var(--gap-3); }
