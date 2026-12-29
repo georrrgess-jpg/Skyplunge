@@ -65,7 +65,7 @@ if (!process.versions.electron) {
   const parts = {},
     mapping = {},
     opened = {};
-  if (!process.env.REST_SPEED)
+  if (!process.env.REST_SPEED && !process.env.REST_STABILITY)
     try {
       const inspector = require('node:inspector'),
         s = new inspector.Session();
@@ -90,7 +90,7 @@ if (!process.versions.electron) {
     }
   const Mod = require('module'),
     load = Mod._load;
-  if (!process.env.REST_SPEED)
+  if (!process.env.REST_SPEED && !process.env.REST_STABILITY)
     Mod._load = function (id, parent, main) {
       if (parent?.filename === path.join(root, 'src/main/parts.js') && path.dirname(id) === path.join(root, 'src/main/parts')) {
         const name = path.basename(id, '.js'),
@@ -231,6 +231,12 @@ if (!process.versions.electron) {
       await delay(1000);
       await take('after-pages');
       return app.exit(0);
+    }
+    if (all.footprint) {
+      const usage = all.footprint.usage();
+      if (!usage.includes('of private RAM.') || usage.match(/\([\d,]+ MB\)/g)?.length !== 3)
+        throw Error('The live Windows memory answer is missing a private reading or its largest processes');
+      save({ usage });
     }
     const minutes = Number(process.env.REST_MINUTES || 0);
     for (let i = 1; i <= minutes; i++) {
