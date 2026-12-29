@@ -412,3 +412,17 @@ test('what puts up a window in an older .NET program is pressed with the mouse, 
     assert.strictEqual(asked, inside, kind);
   }
 });
+
+test('an entry of such a program that is told to lie under something is clicked all the same, but only in its own menu', async (t) => {
+  for (const mine of [true, false]) {
+    const { r, p } = await open(t, { bar: EDITOR }), { input, uia } = r.agent, inside = [], { act } = uia;
+    input.raw = Object.assign(Object.create(input.raw || {}), { classOf: () => 'WindowsForms10.Window.8.app.0.1' });
+    input.windowAt = () => (mine ? 99 : 7);
+    uia.lookAt = async () => ({ mine: false, name: 'Pretend', type: 50032 });
+    uia.around = async () => false;
+    uia.act = async function (h, hit, how) { if (how === 'press') inside.push(hit.name); return act.call(this, h, hit, how); };
+    await r.run('menu File > Save As');
+    assert.strictEqual(clicks(r).length, mine ? 1 : 0, `${clicks(r)}`);
+    if (mine) assert.deepStrictEqual([p.chosen, inside], [['&File > Save &As...\tCtrl+Shift+S'], []]);
+  }
+});
