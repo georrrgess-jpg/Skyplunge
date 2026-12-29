@@ -11,7 +11,18 @@ const ALIKE = 0.5; // with the middle of a group
 const MERGE = 0.6; // two groups that turn out to be one person
 const SAVE_MS = 20e3;
 const pack = (v) => Buffer.from(Int8Array.from(v, (x) => Math.max(-127, Math.min(127, Math.round(x * 254)))).buffer).toString('base64');
-const open = (s) => Float32Array.from(new Int8Array(Buffer.from(s, 'base64')), (x) => x / 254);
+// A saved vector already has one signed byte per element. Keep the original
+// spelling for the next save. Only group sums and newly measured faces need
+// full vectors. Round each byte to Float32 exactly as the old decoder did.
+const decoded = Float32Array.from({ length: 256 }, (_, i) => (i < 128 ? i : i - 256) / 254);
+function accumulate(sum, v, sign) {
+  if (typeof v === 'string') {
+    const bytes = Buffer.from(v, 'base64');
+    for (let i = 0; i < LONG; i++) sum[i] += sign * decoded[bytes[i]];
+  } else {
+    for (let i = 0; i < LONG; i++) sum[i] += sign * v[i];
+  }
+}
 const dot = (a, b) => {
   let n = 0;
   for (let i = 0; i < LONG; i++) n += a[i] * b[i];
@@ -56,7 +67,7 @@ class Faces {
     this.apart = d.apart || [];
     for (const [id, name] of d.groups) this.groups.set(id, { id, name, sum: new Float32Array(LONG), n: 0, cover: null });
     for (const [photo, list] of d.photos) {
-      this.photos.set(photo, list.map(([box, v, group, sure]) => ({ box, v: open(v), group, sure })));
+      this.photos.set(photo, list.map(([box, v, group, sure]) => ({ box, v, group, sure })));
       for (const f of this.photos.get(photo)) this.into(f, this.groups.get(f.group), photo);
     }
     return this;
@@ -66,7 +77,7 @@ class Faces {
     clearTimeout(this.timer);
     this.timer = null;
     if (!this.loaded || (!this.photos.size && !fs.existsSync(this.file))) return;
-    const d = { next: this.next, apart: this.apart, groups: [...this.groups.values()].map((g) => [g.id, g.name]), photos: [...this.photos].map(([id, list]) => [id, list.map((f) => [f.box.map((x) => Math.round(x * 1e4) / 1e4), pack(f.v), f.group, Math.round(f.sure * 100) / 100])]) };
+    const d = { next: this.next, apart: this.apart, groups: [...this.groups.values()].map((g) => [g.id, g.name]), photos: [...this.photos].map(([id, list]) => [id, list.map((f) => [f.box.map((x) => Math.round(x * 1e4) / 1e4), typeof f.v === 'string' ? f.v : pack(f.v), f.group, Math.round(f.sure * 100) / 100])]) };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     writeSync(this.file, this.safe.encryptString(JSON.stringify(d)));
   }
@@ -79,7 +90,7 @@ class Faces {
   into(f, g, photo) {
     if (!g) return;
     f.group = g.id;
-    for (let i = 0; i < LONG; i++) g.sum[i] += f.v[i];
+    accumulate(g.sum, f.v, 1);
     g.n++;
     const good = f.sure * Math.min(0.3, Math.sqrt(f.box[2] * f.box[3]));
     if (!g.cover || good > g.cover[2]) g.cover = [photo, f.box, good];
@@ -164,7 +175,7 @@ class Faces {
   }
 
   leave(f, g) {
-    for (let i = 0; i < LONG; i++) g.sum[i] -= f.v[i];
+    accumulate(g.sum, f.v, -1);
     g.n--;
     if (g.n < 1 && !g.name) return void this.groups.delete(g.id);
     g.cover = null;
