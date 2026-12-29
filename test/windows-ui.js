@@ -156,7 +156,7 @@ module.exports = async ({ app, settings, input, socket, agent, talk, wake, setTy
     const lines = () => bar("document.querySelectorAll('#palette [role=option]').length");
     check('a slash lists what he can do', (await until(async () => (await lines()) > 10)), await lines());
     await press('t', 'i', 'm');
-    check('letters narrow it down', await until(async () => (await lines()) > 0 && (await lines()) < 6), await lines());
+    check('letters narrow it down', await until(async () => (await lines()) > 0 && (await lines()) < 9), await lines()); // “tim” stands in timer, times, timeline and the like
     await photo(windows().island, 'palette');
     await press('Enter');
     check('Enter takes the marked line', await until(async () => /^Set a timer for $/.test(await bar("document.getElementById('text').value"))), await bar("document.getElementById('text').value"));

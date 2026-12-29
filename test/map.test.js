@@ -1,6 +1,6 @@
 'use strict';
 // Synthetic indexes, projects and review cards only. No outside files or model calls.
-const { home } = require('./own-home');
+const own = require('./own-home');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -14,6 +14,9 @@ const { Disk } = require('../src/main/undo/disk');
 const { Where } = require('../src/main/undo/where');
 const { Journal } = require('../src/main/undo/journal');
 const { Back } = require('../src/main/undo/back');
+
+// GitHub's temp folder has a short name (RUNNER~1). A folder that somebody picks in Windows comes with its long one.
+const home = fs.realpathSync.native(own.home);
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(home, 'map-')), dir = path.join(root, '.lib');
