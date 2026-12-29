@@ -73,3 +73,18 @@ In the narrow panel, a voice command could focus the right shopping list heading
 The [next two comparisons](after/paired-busy.csv) used the new source and its installer, with five hour-long profiles open alongside the single stability run. The same machine was slower on both versions. Median private working set fell from 389.1 to 293.0 MB. Median bar time fell from 1,250 to 1,203 ms. The two batches measured 1,175 to 1,197 ms and 1,380 to 1,209 ms respectively. The initial launch took 8,002 ms on 8.1 and 6,022 ms on 8.2. All are included.
 
 Median cold Settings time fell from 384 to 323.5 ms. Seven of ten paired 8.2 opens exceeded 300 ms. The slowest was 417 ms. The ring took at most 23 ms and switching pages took at most 24 ms. The installer is 139,465,832 bytes. Both regression gates passed without exceptions. The extra five 8.2 launches recorded under *separate* had a median cold open of 293 ms and include one 6,300 ms launch. The *separate* 8.1 reference repeats the initial baseline.
+
+## Last five hour-long profiles
+
+The [last five sets of readings](release/totals.csv) began on December 29 between 21:38 and 21:42 UTC. They started on `2c3a8afc`. The narrow-panel fix was added before they opened Home. None received a command to focus a target in the side panel. Each run records [processes and windows](release/processes.csv), [part samples](release/parts.csv) and [ten offline jobs](release/jobs.csv). These are additional profiles with a different paging pattern. They do not replace the initial matched sets.
+
+| Checkpoint | Median private working set | Median private commit |
+| --- | ---: | ---: |
+| Bar visible | 248.1 MB | 412.6 MB |
+| Loaded | 296.8 MB | 511.7 MB |
+| One minute | 276.0 MB | 527.5 MB |
+| One hour | 191.6 MB | 468.4 MB |
+| Ten jobs | 245.6 MB | 611.0 MB |
+| Another 310 seconds | 246.1 MB | 645.4 MB |
+
+Private commit after ten jobs and a cooldown remained above the fresh idle value. Long-idle stability and release of all resources after work are different checks. The tests do not demonstrate a return to the cold footprint after every task.
