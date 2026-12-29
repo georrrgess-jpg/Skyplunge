@@ -31,24 +31,39 @@ const PARTS = {
 
 class Places {
   constructor(file = FILE) {
-    this.towns = [];
+    this.towns = []; // names in the order of the bundled file
     this.regions = []; // [country, name]
-    this.names = new Map(); // plain name -> numbers of towns, the largest first
+    this.names = new Map(); // most names have just one town
+    // make-places.js stores coordinates in hundredths of a degree. Keep those
+    // integers exactly. The region already identifies the country.
+    const lines = zlib.gunzipSync(fs.readFileSync(file)).toString('utf8').split('\n');
+    this.lat = new Int16Array(lines.length);
+    this.lon = new Int16Array(lines.length);
+    this.region = new Uint32Array(lines.length);
+    this.people = new Float64Array(lines.length);
     const cc = new Set();
     let country = '', region = -1;
-    for (const line of zlib.gunzipSync(fs.readFileSync(file)).toString('utf8').split('\n')) {
+    for (const line of lines) {
       if (line[0] === '#') cc.add((country = line.slice(1)));
       else if (line[0] === '@') region = this.regions.push([country, line.slice(1)]) - 1;
       else if (line) {
-        const [name, lat, lon, many] = line.split('\t');
-        this.towns.push({ name, lat: lat / 100, lon: lon / 100, many: 2 ** many, region, country });
+        const a = line.indexOf('\t'), b = line.indexOf('\t', a + 1), c = line.indexOf('\t', b + 1);
+        const i = this.towns.push(line.slice(0, a)) - 1;
+        this.lat[i] = Number(line.slice(a + 1, b));
+        this.lon[i] = Number(line.slice(b + 1, c));
+        this.people[i] = 2 ** Number(line.slice(c + 1));
+        this.region[i] = region;
       }
     }
-    this.grid = new Map();
-    this.towns.forEach((t, i) => {
-      const cell = `${Math.floor(t.lat)} ${Math.floor(t.lon)}`;
-      this.grid.has(cell) ? this.grid.get(cell).push(i) : this.grid.set(cell, [i]);
-    });
+    // One linked list per degree cell. A zero means empty. Build backwards so
+    // that equally good candidates are visited in their original order.
+    this.grid = new Uint32Array(181 * 361);
+    this.next = new Uint32Array(this.towns.length);
+    for (let i = this.towns.length - 1; i >= 0; i--) {
+      const cell = (Math.floor(this.lat[i] / 100) + 90) * 361 + Math.floor(this.lon[i] / 100) + 180;
+      this.next[i] = this.grid[cell];
+      this.grid[cell] = i + 1;
+    }
     const english = new Intl.DisplayNames(['en'], { type: 'region' });
     this.countries = new Map([...cc].map((c) => [c, english.of(c)]));
     this.lands = new Map();
@@ -58,9 +73,11 @@ class Places {
   /** Only once a town is asked for by its name. */
   index() {
     if (this.names.size) return this.names;
-    this.towns.forEach((t, i) => {
-      const n = plain(t.name);
-      this.names.has(n) ? this.names.get(n).push(i) : this.names.set(n, [i]);
+    this.towns.forEach((name, i) => {
+      const n = plain(name), first = this.names.get(n);
+      if (first === undefined) this.names.set(n, i);
+      else if (typeof first === 'number') this.names.set(n, [first, i]);
+      else first.push(i);
     });
     this.areas = new Map();
     this.regions.forEach(([, name], i) => {
@@ -73,11 +90,15 @@ class Places {
   at(lat, lon) {
     let best = null, far = 200; // km
     const turn = Math.cos((lat * Math.PI) / 180);
-    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) for (const i of this.grid.get(`${Math.floor(lat) + y} ${((Math.floor(lon) + x + 540) % 360) - 180}`) || []) {
-      const t = this.towns[i], across = Math.abs(t.lon - lon), km = KM * Math.hypot(t.lat - lat, Math.min(across, 360 - across) * turn);
-      // The middle of a big city is farther away than that of its suburb, and still it is the city one would name.
-      const weigh = km - Math.min(9, Math.sqrt(t.many) / 170);
-      if (weigh < far) (far = weigh), (best = { town: t.name, region: t.region, country: t.country, km });
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
+      const cell = (Math.floor(lat) + y + 90) * 361 + ((Math.floor(lon) + x + 540) % 360);
+      for (let j = this.grid[cell]; j; j = this.next[j - 1]) {
+        const i = j - 1, across = Math.abs(this.lon[i] / 100 - lon);
+        const km = KM * Math.hypot(this.lat[i] / 100 - lat, Math.min(across, 360 - across) * turn);
+        // The middle of a big city is farther away than that of its suburb, and still it is the city one would name.
+        const weigh = km - Math.min(9, Math.sqrt(this.people[i]) / 170);
+        if (weigh < far) (far = weigh), (best = { town: this.towns[i], region: this.region[i], country: this.regions[this.region[i]][0], km });
+      }
     }
     return best;
   }
@@ -106,7 +127,10 @@ class Places {
     const land = this.lands.get(n);
     if (land && !(land === 'GE' && mine && !mine.country.has('GE') && mine.country.has('US'))) return { kind: 'country', codes: [land], name: this.countries.get(land) };
     this.index();
-    const areas = this.areas.get(n) || [], towns = (this.names.get(n) || []).map((i) => this.towns[i]).sort((a, b) => b.many - a.many);
+    const areas = this.areas.get(n) || [], found = this.names.get(n);
+    const towns = (typeof found === 'number' ? [found] : found || []).map((i) => ({
+      name: this.towns[i], lat: this.lat[i] / 100, lon: this.lon[i] / 100, many: this.people[i], country: this.regions[this.region[i]][0],
+    })).sort((a, b) => b.many - a.many);
     const been = mine && towns.find((t) => mine.country.has(t.country) && this.around(t, mine)), own = mine ? areas.filter((i) => mine.region.has(i)) : [];
     const area = (ids) => ({ kind: 'region', ids, name: this.regionName(ids[0]) }), town = (t) => ({ kind: 'town', lat: t.lat, lon: t.lon, km: 8 + Math.sqrt(t.many) / 60, name: t.name, many: t.many });
     if (own.length) return area(own); // it holds the town of the same name as well
