@@ -53,6 +53,9 @@ module.exports = (ctx) => {
   const later = () => { saving ||= setTimeout(() => { saving = null; try { if (data.id && !broken) persist(); } catch {} refresh(); }, 1800); saving.unref?.(); };
   const names = () => { try { return new Set((ctx.parts?.names?.names?.() || []).flatMap((n) => String(n).toLowerCase().split(/\s+/))); } catch { return new Set(); } };
   const have = () => data.prefs.languages.filter((id) => books.has(id));
+  // The page can try a paragraph before live checking is turned on. Both must
+  // share one checker so that stop() still owns the worker and its dictionaries.
+  const dictionary = () => (words ||= checker({ sources: () => books.sources(have()), ...(ctx.proof?.make && { make: ctx.proof.make }) }));
   /** Gaps of a template that are open somewhere, without the proofreader being on. */
   const gaps = () => !!ctx.parts?.templates?.watching?.();
   const often = () => !!ctx.parts?.templates?.often?.();
@@ -74,7 +77,7 @@ module.exports = (ctx) => {
     if (!ctx.isWin || !ctx.electron?.globalShortcut || !ctx.input.raw?.inputStamp) return;
     view = lines(ctx);
     card = writingCard(ctx);
-    words = checker({ sources: () => books.sources(have()), ...(ctx.proof?.make && { make: ctx.proof.make }) });
+    dictionary();
     const mine = () => [...data.mine, ...names()];
     reader = proofreader(ctx, prefs(), {
       active: () => !closing && !away.size && (get('proof') || gaps() || often()),
@@ -152,8 +155,7 @@ module.exports = (ctx) => {
     dropNever({ mark } = {}) { persist({ never: data.never.filter((x) => x !== mark) }); reader?.change(prefs()); return state(); },
     /** For the box on the page to try it: the same checks, and nothing leaves the PC. */
     async tryOut({ text } = {}) {
-      const mine = words || (words = checker({ sources: () => books.sources(have()), ...(ctx.proof?.make && { make: ctx.proof.make }) }));
-      const found = await mine.check(String(text || '').slice(0, 1200), { caret: -1, people: [{ name: 'Paula Winter', address: '' }], mine: data.mine, never: data.never });
+      const found = await dictionary().check(String(text || '').slice(0, 1200), { caret: -1, people: [{ name: 'Paula Winter', address: '' }], mine: data.mine, never: data.never });
       if (!found) throw Error('My dictionary didn’t open. Try it again.');
       return found.map((m) => ({ from: (m.mark || [m.from])[0], to: (m.mark || [0, m.to])[1], kind: m.kind, fix: m.fix, a: m.from, b: m.to, serious: !!m.serious, who: m.who }));
     },
