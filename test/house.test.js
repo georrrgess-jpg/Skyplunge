@@ -182,7 +182,11 @@ test('a word at the lower edge is gone when a dialog opens, and a title that tak
   await p.keyboard.press('Tab');
   assert.equal(await p.evaluate(() => { const h = document.querySelector('#view h1'); h.focus(); return getComputedStyle(h).outlineStyle; }), 'none');
   await p.hover('#view .k-tool');
-  await p.click('#view button[aria-pressed]', { force: true });
+  const pin = p.locator('#view .k-tool button[aria-label^="Keep in the list:"]').first();
+  const before = await pin.getAttribute('aria-pressed');
+  assert.match(before, /^(true|false)$/);
+  await pin.click();
+  assert.equal(await pin.getAttribute('aria-pressed'), String(before !== 'true'));
   await p.waitForFunction(() => !document.getElementById('toast').hidden);
   await p.click('#strip .customize');
   await p.waitForFunction(() => document.querySelector('.personalize[open]'));
