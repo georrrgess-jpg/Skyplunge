@@ -11,8 +11,8 @@ const invoice = (n) => `Invoice\nVendor: Paper Mill ${n}\nInvoice number: ${100 
 test('two versions of a lease: dropped, recognized, compared, and among the last documents afterwards', { skip, timeout: 60000 }, async (t) => {
   const r = await open(t, {}), { p } = r;
   await p.getByText('Drop your files here').waitFor();
-  assert.equal(await p.locator('.k-tool').count(), 7);
-  for (const name of ['Compare two versions', 'Review a long text', 'Table from files', 'Fill in a form', 'Work on a PDF', 'Work through comments', 'Check a spreadsheet']) assert.equal(await p.locator('.k-tool', { hasText: name }).count(), 1, name);
+  assert.equal(await p.locator('.k-tool').count(), 8);
+  for (const name of ['Compare two versions', 'Review a long text', 'Table from files', 'Fill in a form', 'Work on a PDF', 'Work through comments', 'Check a spreadsheet', 'Number Detective']) assert.equal(await p.locator('.k-tool', { hasText: name }).count(), 1, name);
   await clean(r, 'documents');
   await r.drop(r.file('Lease March.txt', lease('$1,200', 'three')), r.file('Lease April.txt', lease('$1,350', 'ten')));
   await p.locator('.dk-found').waitFor();
