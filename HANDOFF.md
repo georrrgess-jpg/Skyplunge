@@ -25,7 +25,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 8.0.0, from commit `7f5fc2b` (Windows run 52421946108, 61 of 61, one job only when repeated) |
-| Version in this checkout | 8.2.0 local preview based on the 8.1 snapshot at `c09a3460`. No publication or installer signing. |
+| Version in this checkout | 8.2.0, being published from the branch `claude/release-8.2.0-c4e1`. The installer is unsigned. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -172,6 +172,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
+| Version and publishing | `claude/release-8.2.0-c4e1` | Publishing 8.2.0, after the owner's yes | 2026-12-29 23:10 | 2026-12-30 06:00 |
 
 ## Handoffs
 

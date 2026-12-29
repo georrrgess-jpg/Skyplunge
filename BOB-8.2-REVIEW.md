@@ -1,6 +1,6 @@
 # Bob 8.2.0 · Windows preview
 
-This is a local, unsigned x64 build from `6011bc09`. It has not been installed, pushed or published. The preview is in `dist/preview-8.2.0`. Keep the previous installer while evaluating the new one. The optional Windows 11 short context menu package was left out because this PC lacks the C++ Windows SDK. The ordinary file helper and browser hosts are included.
+These notes describe the local, unsigned x64 preview built from `6011bc09` before the release. The published installer is built and checked again by GitHub, so its size and SHA-256 differ from the ones below. The preview is in `dist/preview-8.2.0`. Keep the previous installer while evaluating the new one. The optional Windows 11 short context menu package was left out because this PC lacks the C++ Windows SDK. The ordinary file helper and browser hosts are included.
 
 The installer is 139,465,832 bytes. The 8.1 preview was 139,403,230 bytes. All 1,642 files under `src`, 38 external helper and extension files and the four speech model assets were checked in the built app. Installer SHA-256 is `d43991132dd529e66709bea7189a856c0a6d2a933de0455cee5e6a5eca35678c`.
 

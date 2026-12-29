@@ -4,7 +4,7 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
-## Bob 8.2 local preview
+## Bob 8.2
 
 - Ask **“How much memory are you using?”** to see Bob’s private Windows memory and its three biggest users.
 - Open **Everyday → PC Doctor** or say **“Why did it crash?”** for local evidence and a cautious next step. Windows dump contents stay private.
@@ -12,9 +12,9 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 - In **Documents → Number Detective**, drop CSV or Excel files, ask a question and review the chart and calculation. You can save a question and reuse it on new data.
 - Search within Everyday, Learn and Automate with **Ctrl+F**. Say **“Open Windows Update history”** or **“Take me to the Downloads folder”** to jump there. When Bob can verify a cramped task window, he can make room and offer Undo.
 
-The [8.2 measurements and checks](BOB-8.2-REVIEW.md) describe what was tested locally and what still needs live validation.
+The [8.2 measurements and checks](BOB-8.2-REVIEW.md) describe what was tested and what still needs live validation.
 
-## Bob 8.1 local preview
+## Bob 8.1
 
 See the [preview report](BOB-8.1-REVIEW.md) for test results and limitations and the [registration guide](GOOGLE-MICROSOFT-SETUP.md) for sign-in, test accounts and provider review. Reload the 8.1 browser extension to compare tabs.
 
