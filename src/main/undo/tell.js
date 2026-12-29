@@ -1,6 +1,7 @@
 'use strict';
 // What was done and what can be taken back, in a few plain words.
 const path = require('path');
+const { summary: calendar } = require('../connect/calendar-undo');
 const { pageTitle } = require('../guides');
 
 const short = (s, n = 48) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -15,7 +16,7 @@ const money = (usd) => require('../parts/spending').money(usd);
 function groups(steps) {
   const out = new Map();
   for (const s of steps) {
-    const k = { move: `${s.how} ${s.how === 'rename' ? path.dirname(s.to || '') : path.dirname(s.to || '')}`, made: `made ${s.how} ${path.dirname(s.to || '')}`, bin: `bin ${path.dirname(s.from || '')}`, typed: `typed ${s.title}`, field: `field ${s.title}`, acts: `acts ${s.title}`, doc: `doc ${s.file}`, page: 'page', out: 'out', setting: 'setting', tasks: 'tasks', window: 'window', folder: 'folder', pc: 'pc', windows: 'windows', own: 'own', office: `office ${s.title}` }[s.op];
+    const k = { move: `${s.how} ${s.how === 'rename' ? path.dirname(s.to || '') : path.dirname(s.to || '')}`, made: `made ${s.how} ${path.dirname(s.to || '')}`, bin: `bin ${path.dirname(s.from || '')}`, typed: `typed ${s.title}`, field: `field ${s.title}`, acts: `acts ${s.title}`, doc: `doc ${s.file}`, calendar: `calendar ${s.how}`, page: 'page', out: 'out', setting: 'setting', tasks: 'tasks', window: 'window', folder: 'folder', pc: 'pc', windows: 'windows', own: 'own', office: `office ${s.title}` }[s.op];
     out.set(k, [...(out.get(k) || []), s]);
   }
   return [...out.values()];
@@ -71,6 +72,7 @@ function gist(steps, name = path.basename) {
       case 'field': return `Filled in ${count(g.length, 'box', 'boxes')} in ${title(s.title)}`;
       case 'typed': return `Typed in ${title(s.title)}`;
       case 'setting': case 'self': return `Changed ${settingsOf(g)}`;
+      case 'calendar': return one ? calendar[s.how] : `${g.length} calendar changes`;
       case 'tasks': return s.made?.length ? `Added ${count(s.made.length, 'task')}` : s.gone?.length ? `Deleted ${count(s.gone.length, 'task')}` : 'Changed your tasks';
       case 'window': return `Opened ${list(g.map((x) => title(x.title)))}`;
       case 'pc': return list(g.map((x, i) => (i ? switched(x) : upper(switched(x)))));
@@ -98,6 +100,7 @@ function restored(steps) {
       case 'field': return `${count(g.length, 'box', 'boxes')} in ${title(s.title)} ${one ? 'reads' : 'read'} as before`;
       case 'typed': return `what I typed in ${title(s.title)} is gone`;
       case 'setting': case 'self': return `${settingsOf(g)} ${alone(g) ? 'is' : 'are'} as before`;
+      case 'calendar': return one ? { add: 'the new event is gone', change: 'the calendar event is back as before', delete: 'a copy of the event is back without guests' }[s.how] : `${g.length} calendar changes reversed`;
       case 'tasks': return 'your task list is as before';
       case 'pc': return list(g.map((x) => switched(x, true)));
       case 'windows': {

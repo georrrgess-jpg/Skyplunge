@@ -1,0 +1,43 @@
+/* A scrollable comparison keeps the source and the row name in view. */
+[data-page='compare-tabs'], [data-area='compare-tabs'] { --area: var(--mint); }
+.ct-body, .ct-stack { display: grid; min-width: 0; gap: var(--gap-4); grid-template-columns: minmax(0, 1fr); }
+.ct-body { gap: var(--gap-5); }
+.ct .card { padding: var(--gap-5); margin: 0; }
+.ct [role='status']:not(:empty) { margin-bottom: var(--gap-4); }
+.ct h2 { font-size: var(--t-4); font-weight: var(--w-2); color: var(--cream); margin: 0; text-transform: none; letter-spacing: 0; }
+.ct .ct-strip { display: flex; flex-wrap: wrap; gap: var(--gap-3); align-items: center; min-width: 0; }
+.ct .ct-strip > *, .ct .btn, .ct .input { max-width: 100%; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.ct textarea.input { width: 100%; height: auto; resize: vertical; line-height: 1.5; }
+.ct select.input { width: min(100%, 22rem); white-space: nowrap; text-overflow: ellipsis; }
+.ct .ct-months { width: 6rem; }
+.ct .ct-rates .input { width: min(10rem, 100%); }
+.ct-rates summary { cursor: pointer; padding-block: var(--gap-2); overflow-wrap: anywhere; font-weight: var(--w-2); }
+.ct-rates[open] summary { margin-bottom: var(--gap-2); }
+.ct small { display: block; font-size: var(--t-2); font-weight: normal; color: var(--dust); line-height: 1.5; overflow-wrap: anywhere; }
+.ct .ct-item { cursor: pointer; display: flex; gap: var(--gap-3); align-items: center; background: var(--fill); border-radius: var(--r-2); padding: 12px 16px; overflow-wrap: anywhere; }
+.ct .ct-item input { width: 20px; height: 20px; accent-color: var(--mint); flex: none; }
+.ct-item:has(:checked), .ct-choice { box-shadow: inset 3px 0 var(--mint); }
+.ct .ct-choice { padding: 12px 18px; border-radius: var(--r-2); background: color-mix(in srgb, var(--mint) 8%, transparent); overflow-wrap: anywhere; }
+.ct .ct-choice strong { font-size: var(--t-4); }
+.ct p { margin: 6px 0 0; }
+.ct-scroll { overflow: auto; max-height: 65vh; border-radius: var(--r-2); border: 1px solid var(--line); }
+.ct table { width: 100%; border-spacing: 0; border-collapse: separate; text-align: left; font-variant-numeric: tabular-nums; }
+.ct th, .ct td { min-width: 205px; max-width: 310px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 12px; vertical-align: top; overflow-wrap: anywhere; color: var(--cream); }
+.ct th { position: sticky; background: var(--sheet, var(--ink-2)); z-index: 1; font-size: var(--t-3); text-align: left; }
+.ct thead th { top: 0; z-index: 2; }
+.ct th:first-child { left: 0; min-width: 120px; max-width: 160px; }
+.ct thead th:first-child { z-index: 3; }
+.ct .ct-out { display: block; margin-top: 6px; }
+.ct td.ct-best { background: color-mix(in srgb, var(--mint) 6%, transparent); }
+.ct th.ct-best { box-shadow: inset 0 3px var(--mint); }
+.ct-cell { padding-left: 10px; border-left: 3px solid var(--line); }
+.ct-cell[data-by='Seller'] { border-color: var(--mint); }
+.ct-cell[data-by='Third party'] { border-color: var(--bob-3); }
+.ct-cell summary { cursor: pointer; min-height: 36px; font-weight: var(--w-2); }
+.ct-cell[open] summary { margin-bottom: 10px; }
+.ct-cell p { font-size: var(--t-2); line-height: 1.5; }
+@media (max-width: 580px) {
+  .ct .card { padding: var(--gap-3); }
+  .ct th:first-child { min-width: 90px; }
+  .ct th, .ct td { padding: 9px; min-width: 170px; }
+}

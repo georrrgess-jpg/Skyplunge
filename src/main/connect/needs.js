@@ -1,6 +1,7 @@
 'use strict';
 // Which mails are from people, which of those wait for an answer, and who has not
 // answered yet. Worked out on this PC, from what the mails say.
+const { one } = require('./selection');
 const { nameOf, cut } = require('./mail');
 
 const DAY = 86400e3;
@@ -33,21 +34,32 @@ function wants(text) {
 /** "by Thursday", when it says so. */
 const due = (text) => /\bby ((?:this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|tonight|today|the end of (?:the )?(?:day|week|month)|noon|end of (?:day|week))\b/i.exec(text)?.[1] || '';
 
+// Reading a set of headers must not turn into several simultaneous consent prompts.
+async function bodies(mail, list, failed) {
+  const accounts = [...new Map(list.map((m) => [m.account.id, m.account])).values()];
+  if (accounts.length > 1 && accounts.some((a) => a.box?.pass?.has?.('mailRead') === false)) one(accounts, 'mail');
+  const read = await Promise.allSettled(list.map((m) => mail.read(m.n)));
+  const misses = read.filter((r) => r.status === 'rejected');
+  if (misses.length && misses.length === read.length) throw misses[0].reason;
+  if (misses.length) failed.push(misses[0].reason.message);
+  return read;
+}
+
 /**
  * Mails from people that ask for something and got no answer, the most pressing first.
  * @returns { waiting: [{ mail, wants, due }], failed }
  */
-async function waiting(mail, { now = Date.now(), most = LOOK } = {}) {
-  const [inbox, sent] = await Promise.all([mail.list({ since: now - RECENT }, { count: 40 }), mail.list({ since: now - RECENT, folder: 'sent' }, { count: 50 }).catch(() => ({ mails: [] }))]);
-  const answered = (m) => sent.mails.some((s) => s.date > m.date && [...s.to, ...(s.cc || [])].some((p) => same(p.address, m.from.address)) && subject(s.subject) === subject(m.subject));
+async function waiting(mail, { now = Date.now(), most = LOOK, interactive = true } = {}) {
+  const [inbox, sent] = await Promise.all([mail.list({ since: now - RECENT }, { count: 40, interactive }), mail.list({ since: now - RECENT, folder: 'sent' }, { count: 50, interactive }).catch(() => ({ mails: [] }))]);
+  const answered = (m) => sent.mails.some((s) => s.account.id === m.account.id && s.date > m.date && [...s.to, ...(s.cc || [])].some((p) => same(p.address, m.from.address)) && subject(s.subject) === subject(m.subject));
   const seen = new Set(), list = inbox.mails.filter((m) => {
     if (!personal(m) || same(m.from.address, m.account.address) || answered(m)) return false;
     // Sent to a crowd with the user only in copy, it is rarely theirs to answer.
     if (m.to?.length && !m.to.some((p) => same(p.address, m.account.address)) && m.cc?.some((p) => same(p.address, m.account.address))) return false;
-    const key = `${m.from.address} ${subject(m.subject)}`.toLowerCase();
+    const key = `${m.account.id} ${m.from.address} ${subject(m.subject)}`.toLowerCase();
     return !seen.has(key) && seen.add(key); // only the latest of an exchange
   });
-  const read = await Promise.allSettled(list.slice(0, most).map((m) => mail.read(m.n)));
+  const read = await bodies(mail, list.slice(0, most), inbox.failed);
   const out = read.flatMap((r, i) => {
     const text = r.value?.text || '', ask = wants(text);
     return ask ? [{ mail: list[i], wants: ask, due: due(text) }] : [];
@@ -59,12 +71,12 @@ async function waiting(mail, { now = Date.now(), most = LOOK } = {}) {
 async function silent(mail, { now = Date.now(), most = LOOK } = {}) {
   const [sent, inbox] = await Promise.all([mail.list({ since: now - RECENT, folder: 'sent' }, { count: 40 }), mail.list({ since: now - RECENT }, { count: 80 })]);
   const seen = new Set(), list = sent.mails.filter((s) => {
-    const [to] = s.to || [], key = `${to?.address} ${subject(s.subject)}`.toLowerCase();
+    const [to] = s.to || [], key = `${s.account.id} ${to?.address} ${subject(s.subject)}`.toLowerCase();
     if (!to || seen.has(key) || same(to.address, s.account.address) || MACHINE.test(to.address.split('@')[0])) return false;
     seen.add(key);
-    return !inbox.mails.some((m) => m.date > s.date && same(m.from.address, to.address));
+    return !inbox.mails.some((m) => m.account.id === s.account.id && m.date > s.date && same(m.from.address, to.address));
   });
-  const read = await Promise.allSettled(list.slice(0, most).map((m) => mail.read(m.n)));
+  const read = await bodies(mail, list.slice(0, most), sent.failed);
   return { silent: read.flatMap((r, i) => (wants(r.value?.text || '') ? [{ mail: list[i], who: list[i].to[0], wants: wants(r.value.text) }] : [])), failed: sent.failed };
 }
 
@@ -83,9 +95,9 @@ async function thread(mail, n, { most = 8 } = {}) {
 }
 
 /** How the user writes, from what they sent: to this person if there is some, else to anyone. */
-async function tone(mail, address, { most = 3 } = {}) {
-  const to = address ? (await mail.list({ to: address, folder: 'sent' }, { count: 6 }).catch(() => ({ mails: [] }))).mails : [];
-  const list = to.length >= 2 ? to : [...to, ...(await mail.list({ folder: 'sent' }, { count: 8 }).catch(() => ({ mails: [] }))).mails];
+async function tone(mail, address, { most = 3, account } = {}) {
+  const to = address ? (await mail.list({ to: address, folder: 'sent' }, { count: 6, account, interactive: false }).catch(() => ({ mails: [] }))).mails : [];
+  const list = to.length >= 2 ? to : [...to, ...(await mail.list({ folder: 'sent' }, { count: 8, account, interactive: false }).catch(() => ({ mails: [] }))).mails];
   const read = await Promise.allSettled([...new Map(list.map((m) => [m.n, m])).values()].slice(0, most + 2).map((m) => mail.read(m.n)));
   return read.flatMap((r) => (r.value?.text?.trim().length > 15 ? [cut(r.value.text.trim(), 420)] : [])).slice(0, most);
 }

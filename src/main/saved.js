@@ -25,6 +25,7 @@ const KINDS = [
   ['proof', 'proofreader (?:words|choices|settings)'], ['template', '(?:(?:text |mail )?templates?|snippets?)'],
   ['dinner', '(?:dinner plans?|dinner planners?)'], ['recipe', 'recipes?'], ['filling', '(?:lists? (?:i am|i\'m|you are|you\'re) filling in|half-filled lists?)'], ['paper', '(?:morning papers?|morning editions?)'],
   ['documents', '(?:(?:recent|last) documents? (?:list|(?:from|on|off|in) (?:the|my|your) list(?: of documents)?))'],
+  ['compare-tabs', '(?:(?:tab |saved )?comparisons?|comparison tables?)'],
   ['marks', '(?:marks|marked (?:sentences|texts?))'], ['webtable', '(?:(?:website|web) (?:tables?|lists?)|tables? from (?:a |the |that |this )?web ?sites?|recipes? for (?:the |that |a )?web ?sites?)'],
   ['evidence', '(?:evidence tables?|document comparisons?|tables? (?:from|out of) (?:my |the |those |these )?files)'],
   ['game', '(?:game (?:notes?|memories|memory|profiles?)|sidekick (?:notes?|memories|memory|profiles?))'],

@@ -1,5 +1,6 @@
 'use strict';
 // Commands for the connected calendars, without the screen.
+const { label } = require('../connect/selection');
 const { span, dayName, stamp, dayKey } = require('../connect/days');
 const { content, cut } = require('../connect/mail');
 const { readWhen, readGuests, range, lines } = require('../connect/calendar');
@@ -26,30 +27,36 @@ module.exports = {
   noScreen: /\b(?:calendar|schedule|agenda|diary|appointments?)\b/i,
   section: `Their calendar is connected. Use these lines instead of the screen, and end the call to see what they give:
 calendar list DAYS    numbered. DAYS: today, this week, 2026-12-24, or 2026-12-24 to 2026-12-27
-calendar free DAYS 60    when they have an hour
-calendar add WHEN | TITLE | PLACE | GUESTS | NOTES    WHEN: 2026-12-24 15:00 for 45, or 2026-12-24, or 2026-12-24 to 2026-12-26. PLACE, GUESTS (addresses) and NOTES may be empty
-calendar change N | when WHEN | title TITLE | place PLACE | invite ADDRESS    only what changes
+calendar free DAYS 60    free hours
+calendar add WHEN | TITLE | PLACE | GUESTS | NOTES    WHEN: 2026-12-24 15:00 for 45, or 2026-12-24. PLACE, GUESTS (addresses) and NOTES optional
+calendar change N | when WHEN | title TITLE | place PLACE | invite ADDRESS    only changes
 calendar delete N
-Inviting, deleting and changes that others are told of ask the user by themselves: no \`confirm\`.`,
+After list, free or add put in:ACCOUNT to choose an account. Ask which if unclear. Changes ask for approval automatically and have Undo.`,
   ops: {
     calendar: {
       quiet: true,
       words: true,
       lasting: ({ act }) => !['list', 'free'].includes(act),
       parse(rest, unescapeText) {
-        const [, act = '', more = ''] = /^\s*(\S+)\s*([^]*)$/.exec(rest) || [];
+        const [, act = '', input = ''] = /^\s*(\S+)\s*([^]*)$/.exec(rest) || [];
+        const selected = /^(?:add|create|list|free)$/i.test(act) && /^in:(?:"([^"]+)"|(\S+))\s+/i.exec(input);
+        const more = selected ? input.slice(selected[0].length) : input;
+        const account = selected ? { account: selected[1] || selected[2] } : {};
         const fields = more.split('|').map((s) => unescapeText(s).trim());
         switch (act.toLowerCase()) {
           case 'list':
-            return { act: 'list', ...days(more) };
+            return { act: 'list', ...account, ...days(more) };
           case 'free': {
             const m = /^([^]*?)(?:\s+(?:for\s+)?(\d{1,3})(?:\s*min\w*)?)?$/.exec(more.trim());
-            return { act: 'free', ...days(m[1]), least: Number(m[2]) || 30 };
+            return { act: 'free', ...account, ...days(m[1]), least: Number(m[2]) || 30 };
           }
+          case 'create':
           case 'add':
             if (!fields[1]) throw new Error('calendar add needs WHEN | TITLE');
-            return { act: 'add', event: { ...readWhen(fields[0]), title: fields[1].slice(0, 200), place: fields[2] || '', guests: readGuests(fields[3]), text: fields.slice(4).join(' | ') } };
+            return { act: 'add', ...account, event: { ...readWhen(fields[0]), title: fields[1].slice(0, 200), place: fields[2] || '', guests: readGuests(fields[3]), text: fields.slice(4).join(' | ') } };
+          case 'move':
           case 'change': {
+            if (/^move$/i.test(act) && fields[1] && !/^when\b/i.test(fields[1])) fields[1] = 'when ' + fields[1];
             const cmd = { act: 'change', n: number(fields[0]), what: {} };
             for (const f of fields.slice(1)) {
               const m = /^(when|title|place|notes|invite)[:\s]\s*([^]+)$/i.exec(f);
@@ -69,25 +76,27 @@ Inviting, deleting and changes that others are told of ask the user by themselve
       },
       describe: (cmd) => ({ list: 'Looking at your calendar', free: 'Looking for free time', add: `Adding ${named(cmd.event?.title)}`, change: 'Changing the event', delete: 'Deleting the event' })[cmd.act],
       async run(agent, cmd, { batch, signal }) {
-        const calendars = shared.link?.calendars, { until, agreed } = shared;
+        const calendars = shared.link?.calendars, { until } = shared;
+        const agree = (question) => shared.agreed(agent, batch, signal, question, { calendar: true });
+        const options = { account: cmd.account, interactive: true, separate: cmd.act === 'list' };
         if (!shared.link?.has('calendar')) throw new Error('no calendar is connected, so use their calendar on the screen');
         const say = (text) => batch.notes.push(text);
         const partly = ({ failed, old }) => (failed.length ? ` Not everything could be asked: ${failed.join(' ')}` : Number.isFinite(old) ? ` The calendar could not be reached; this is from ${stamp(old)}.` : '');
         if (cmd.act === 'list') {
-          const got = await until(signal, calendars.list(cmd.from, cmd.to)), shown = got.events.slice(0, 60);
-          return void say(`${shown.length ? `${got.events.length > 60 ? `The first 60 of ${got.events.length} events` : 'Events'} ${cmd.label}. ${content(lines(shown))}` : `Nothing is on the calendar for ${cmd.label}.`}${partly(got)}`);
+          const got = await until(signal, calendars.list(cmd.from, cmd.to, options)), shown = got.events.slice(0, 60);
+          return void say(`${shown.length ? `${got.events.length > 60 ? `The first 60 of ${got.events.length} events` : 'Events'} ${cmd.label}. ${content(lines(shown, calendars.accounts().length > 1))}` : `Nothing is on the calendar for ${cmd.label}.`}${partly(got)}`);
         }
         if (cmd.act === 'free') {
-          const got = await until(signal, calendars.free(cmd.from, cmd.to, { least: cmd.least }));
+          const got = await until(signal, calendars.free(cmd.from, cmd.to, { ...options, least: cmd.least }));
           const each = got.days.slice(0, 31).map((d) => `${dayName(d.day)} ${dayKey(new Date(d.day))}: ${d.over ? 'over' : d.gaps.map((g) => `${stamp(g.start).slice(11)}-${stamp(g.end).slice(11)}`).join(', ') || 'nothing'}${d.allDay.length ? ` (all day: ${d.allDay.map((e) => cut(e.title, 40)).join(', ')})` : ''}`);
           return void say(`Free for at least ${cmd.least} minutes, 9:00 to 18:00. ${content(each.join('\n'))}${partly(got)}`);
         }
         if (cmd.act === 'add') {
           const e = cmd.event;
-          calendars.target(e); // when it cannot be done, nobody needs to be asked
-          if (e.guests.length && !(await agreed(agent, batch, signal, `Put ${named(e.title)}, ${range(e)}, in your calendar and invite ${e.guests.join(', ')}?`))) return;
-          const clash = await calendars.clashes(e);
-          await calendars.add(e);
+          const account = calendars.target(e, cmd.account);
+          if (!(await agree(`Put ${named(e.title)}, ${range(e)}, in ${label(account)}${e.guests.length ? ` and invite ${e.guests.join(', ')}` : ''}?`))) return;
+          const clash = await until(signal, calendars.clashes(e));
+          await calendars.add(e, account);
           return void say(`Added ${named(e.title)}, ${range(e)}${e.guests.length ? `, and invited ${e.guests.length}` : ''}.${clash.length ? ` It overlaps with ${clash.slice(0, 3).map((c) => `${named(c.title)} (${range(c)})`).join(' and ')}: tell the user.` : ''}`);
         }
         const old = calendars.get(cmd.n);
@@ -95,16 +104,16 @@ Inviting, deleting and changes that others are told of ask the user by themselve
         const once = old.recurring ? ' Only this one time, not the others of the series.' : '';
         const others = old.others?.length ? some(old.others) : '';
         if (cmd.act === 'delete') {
-          if (!(await agreed(agent, batch, signal, `Delete ${named(old.title)}, ${range(old)}${others ? `, and let ${others} know` : ''}?${once}`))) return;
+          if (!(await agree(`Delete ${named(old.title)}, ${range(old)}, from ${label(old.account)}${others ? `, and let ${others} know` : ''}?${once} Undo restores one copy without guests.`))) return;
           await calendars.remove(old);
           return void say(`Deleted ${named(old.title)}.${once}`);
         }
         const { when, title, place, notes, invite } = cmd.what, lasts = old.allDay ? 60 : Math.max(5, Math.round((old.end - old.start) / 60e3));
         const time = when ? readWhen(when, lasts) : {}, guests = invite ? readGuests(invite) : [];
         const what = [when && `to ${range(time)}`, title && `called ${named(title)}`, place && `at ${named(place)}`, notes && 'with new notes', guests.length && `inviting ${guests.join(', ')}`].filter(Boolean).join(', ');
-        if ((others || guests.length) && !(await agreed(agent, batch, signal, `Change ${named(old.title)}, ${range(old)}, ${what}${others ? `, and let ${others} know` : ''}?${once}`))) return;
+        if (!(await agree(`Change ${named(old.title)} in ${label(old.account)}, ${range(old)}, ${what}${others ? `, and let ${others} know` : ''}?${once}`))) return;
+        const clash = when ? await until(signal, calendars.clashes(time, old.n)) : [];
         await calendars.change(old, { ...time, ...(title && { title }), ...(place && { place }), ...(notes && { text: notes }), ...(guests.length && { guests }) });
-        const clash = when ? await calendars.clashes(time, old.n) : [];
         say(`Changed ${named(old.title)} ${what}.${once}${clash.length ? ` It now overlaps with ${named(clash[0].title)} (${range(clash[0])}): tell the user.` : ''}`);
       },
     },

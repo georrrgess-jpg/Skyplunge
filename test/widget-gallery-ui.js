@@ -12,7 +12,9 @@ const { DEFAULTS } = require('../src/main/settings');
 const { COLOURS, FONTS } = require('../src/main/widgets/look');
 
 let browser;
-test.before(() => { browser = launch(); });
+// ClearType uses subpixel antialiasing on the opaque preview and grayscale
+// on the transparent widget. Rasterize both the same way for the pixel test.
+test.before(() => { browser = launch({ grayscaleText: true }); });
 test.after(() => browser.close());
 
 const themes = { colours: COLOURS, fonts: FONTS, windows: [] }, BASE = { size: 'm', colour: '', paper: '', font: '' };

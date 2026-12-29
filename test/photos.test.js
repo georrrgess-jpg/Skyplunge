@@ -248,6 +248,15 @@ function world({ on = true, faces = false, photos = 3 } = {}) {
   return Object.assign(w, { p, dir });
 }
 
+test('closing during index startup cannot bring the worker back for a late photo request', async () => {
+  const w = world(), { p } = w;
+  p.once('status', () => p.close());
+  await assert.rejects(p.ask('numbers'), /switched off/);
+  await assert.rejects(p.ask('numbers'), /switched off/);
+  assert.deepEqual(w.begun, ['worker']);
+  assert.equal(w.alive.size, 0);
+});
+
 test('he looks only while they are away and the PC is plugged in, and stops at once when one of the two ends', async () => {
   const w = world({ photos: 40 }), { p } = w;
   p.tick();

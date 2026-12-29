@@ -103,6 +103,7 @@ test('delete the evidence table just made without touching any of its sources', 
 });
 
 test('the table from a website goes with its words, and the marks that he keeps by himself only with theirs', async (t) => {
+  assert.deepEqual(understand('delete the comparison you just saved').kinds, ['compare-tabs']);
   assert.deepEqual(understand('delete the website table you just saved').kinds, ['webtable']);
   assert.deepEqual(understand('delete the marks you just saved').kinds, ['marks']);
   const b = await set(t);

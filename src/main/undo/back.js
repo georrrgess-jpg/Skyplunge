@@ -154,9 +154,9 @@ async function replace(file, by) {
   }
 }
 
-const REVERSIBLE = new Set(['move', 'made', 'folder', 'bin', 'doc', 'typed', 'setting', 'tasks', 'window', 'office', 'field', 'pc', 'windows', 'own', 'self']);
+const REVERSIBLE = new Set(['move', 'made', 'folder', 'bin', 'doc', 'typed', 'setting', 'tasks', 'window', 'office', 'field', 'pc', 'windows', 'own', 'self', 'calendar']);
 /** Whether there is anything in a job to undo, or to redo. */
-const some = (job, redo = false) => job.steps.some((s) => REVERSIBLE.has(s.op) && !(redo && s.op === 'window') && !s.failed && !!s.undone === redo && !(redo && s.beside));
+const some = (job, redo = false) => job.steps.some((s) => REVERSIBLE.has(s.op) && !(redo && ['window', 'calendar'].includes(s.op)) && !s.failed && !!s.undone === redo && !(redo && s.beside));
 /** Whether all of a job can come back, as far as one can tell without looking: what has gone out, such as a mail, stays out. */
 const whole = (job) => some(job) && !job.steps.some((s) => s.op === 'out' && !s.failed);
 

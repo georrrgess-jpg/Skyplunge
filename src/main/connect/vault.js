@@ -14,12 +14,16 @@ class Vault {
     if (saved?.clients && typeof saved.clients === 'object') this.clients = saved.clients;
   }
 
-  save() {
-    writeSync(this.file, JSON.stringify({ accounts: this.all, clients: this.clients }, null, 2));
+  save(accounts = this.all, clients = this.clients) {
+    writeSync(this.file, JSON.stringify({ accounts, clients }, null, 2));
+  }
+
+  checkEncryption() {
+    if (!this.safe?.isEncryptionAvailable?.()) throw new Trouble('This computer cannot encrypt it, so I did not save it.', 'refused');
   }
 
   lock(value) {
-    if (!this.safe.isEncryptionAvailable()) throw new Trouble('This computer cannot encrypt it, so I did not save it.', 'refused');
+    this.checkEncryption();
     return this.safe.encryptString(JSON.stringify(value)).toString('base64');
   }
 
@@ -47,8 +51,9 @@ class Vault {
 
   add(about, secret) {
     const a = { ...about, id: randomUUID(), added: Date.now(), secret: this.lock(secret) };
+    // A failed write must not leave a working sign-in only in memory.
+    this.save([...this.all, a]);
     this.all.push(a);
-    this.save();
     return a;
   }
 
@@ -57,25 +62,29 @@ class Vault {
     const a = this.get(id);
     if (!a) return; // disconnected meanwhile
     if (secret) patch = { ...patch, secret: this.lock(secret) };
+    this.save(this.all.map((row) => row === a ? { ...a, ...patch } : row));
     Object.assign(a, patch);
-    this.save();
   }
 
   remove(id) {
-    this.all = this.all.filter((a) => a.id !== id);
-    this.save();
+    const next = this.all.filter((a) => a.id !== id);
+    this.save(next);
+    this.all = next;
     forget(this.file); // its password is in there as well
   }
 
-  /** The user's own registration with Google or Microsoft: { id, secret }. */
+  /** The user's local desktop registration, including optional Google Picker settings. */
   client(name) {
     return this.clients[name] ? this.open(this.clients[name]) : null;
   }
 
   setClient(name, client) {
-    if (client) this.clients[name] = this.lock(client);
-    else delete this.clients[name];
-    this.save();
+    const next = { ...this.clients }, replacing = !!next[name];
+    if (client) next[name] = this.lock(client);
+    else delete next[name];
+    this.save(this.all, next);
+    this.clients = next;
+    if (replacing) forget(this.file);
   }
 }
 

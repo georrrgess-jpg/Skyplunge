@@ -125,10 +125,13 @@ class Photos extends EventEmitter {
 
   // --- the process that keeps and searches ------------------------------------------------------------
   async ask(act, wish, ms) {
-    if (!this.wanted()) throw new Error(OFF);
-    if (this.clearing) throw new Error(OFF);
+    if (this.quitting || this.clearing || !this.wanted()) throw new Error(OFF);
     this.ready ||= this.worker.ask('open', { file: this.file, models: this.models.dir }).then((n) => this.note({ numbers: n }), (e) => ((this.ready = null), Promise.reject(e)));
-    await this.ready;
+    const ready = this.ready;
+    await ready;
+    // A late thumbnail or search callback must not reopen a worker after
+    // shutdown, disabling search or switching the index underneath it.
+    if (this.quitting || this.clearing || !this.wanted() || this.ready !== ready || !this.worker.child) throw new Error(OFF);
     clearTimeout(this.home);
     (this.home = setTimeout(() => (this.going || this.scanning ? null : this.worker.end()), HOME_MS)).unref?.();
     return this.worker.ask(act, wish, ms);
@@ -210,7 +213,7 @@ class Photos extends EventEmitter {
     this.stopped = true;
     this.eyes.end();
     this.darkroom.end();
-    if (this.scanning) this.worker.ask('halt', {}).catch(() => {});
+    if (this.scanning && this.worker.child) this.worker.ask('halt', {}).catch(() => {});
   }
 
   async look({ quick = false } = {}) {

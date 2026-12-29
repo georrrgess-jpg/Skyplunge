@@ -281,7 +281,9 @@ export async function mount(el, { call, on, ui }) {
   }
 
   el.replaceChildren(ui.head('Your files', 'Search by file name or content. This search stays on your PC.', check),
-    h('div', { class: 'bar' }, search), issue, progress, results, options, folders, notes);
+    h('div', { class: 'bar' }, search), issue, progress, results,
+    group('Online', row({ title: 'Google Drive', sub: 'Find in Drive sends this title to Google to search files you chose.',
+      acts: [button('Find in Drive', () => attempt(() => call('drive', search.value)))] })), options, folders, notes);
   const scope = () => JSON.stringify(state.folders.map((f) => [f.dir, f.on]));
   const ask = (text) => {
     if (!state.on) return;

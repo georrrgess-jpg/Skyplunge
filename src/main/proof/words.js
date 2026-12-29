@@ -13,6 +13,7 @@ const CONTRACT = { dont: "don't", aint: "ain't", havnt: "haven't", "havn't": "ha
 // Letters left out on purpose, and what else people write to friends: theirs to write as they like.
 const EASY = /^(?:u|ur|r|n|sry|lols|lolz|b|c|k|y|w|cos|cus|coz|em|til|tho|thru|nite|lite|gd|pic|pics|ppl|msg|msgs|txt|ty|yw|np|gf|bf|bff|dude|dudes|bro|sis|hun|hon|luv|xo|xoxo|xx|pm|am|mins|hrs|yrs|wks|approx|appt|appts|qty|avg|max|min|est|misc|temp|admin|admins|info|promo|promos|demo|demos|spec|specs|prefs|prob|probs|def|obvs|totes|perf|vibe|vibes|convo|combo|combos|deets|pls|plz|thx|tix|veg|veggie|veggies|fave|faves|biz|rep|reps|exec|execs|intro|intros|memo|memos|sync|syncs|async)$/;
 const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const expanded = (low) => Object.hasOwn(CONTRACT, low) && CONTRACT[low];
 const near = new Map(ROWS.flatMap((row, y) => [...row].map((c, x) => [c, [row[x - 1], row[x + 1], ROWS[y - 1]?.[x], ROWS[y - 1]?.[x + 1], ROWS[y + 1]?.[x], ROWS[y + 1]?.[x - 1]].filter(Boolean)])));
 
 const once = (w) => w.replace(/(.)\1/gu, '$1');
@@ -76,7 +77,7 @@ class Speller {
       if (!word.split(' ').every((w) => w.length > 0 && this.knows(w)) || !this.books.some(({ dict }) => dict.offers(word))) return;
       found.set(word, cost);
     };
-    if (CONTRACT[low]) return [{ word: like(CONTRACT[low], said), sure: 1 }];
+    if (expanded(low)) return [{ word: like(CONTRACT[low], said), sure: 1 }];
     for (const { dict } of this.books) {
       for (const [from, to] of dict.rep) {
         if (/[\^$]/.test(from)) continue;
@@ -86,6 +87,10 @@ class Speller {
     const letters = [...new Set(this.books.flatMap(({ dict }) => [...dict.try.toLowerCase()]))].filter((c) => /[\p{L}']/u.test(c));
     for (let i = 0; i <= low.length; i++) {
       const a = low.slice(0, i), b = low.slice(i);
+      // Holding a pair of keys or retyping a syllable can put a whole group in twice.
+      for (let n = 2; n <= 6 && n <= a.length; n++) {
+        if (low.length >= 7 && b.startsWith(a.slice(-n))) add(a + b.slice(n), 0.8);
+      }
       if (b.length > 1 && b[0] !== b[1]) add(a + b[1] + b[0] + b.slice(2), 0.75);
       if (b) add(a + b.slice(1), b[0] === a.at(-1) ? 0.7 : 1.0);
       for (const c of letters) {
@@ -127,7 +132,12 @@ function like(word, said) {
 }
 
 /** What is no word at all, as places in the text. */
-const skips = (text) => [...text.matchAll(NOT_WORDS)].map((m) => [m.index, m.index + m[0].length]);
+const skips = (text) => [...text.matchAll(NOT_WORDS)].map((m) => {
+  // A match on the last two parts of a host name also protects all its subdomains.
+  let start = m.index;
+  if (text[start - 1] === '.') while (start > 0 && /[\p{L}\p{N}.-]/u.test(text[start - 1])) start--;
+  return [start, m.index + m[0].length];
+});
 
 /**
  * @param caret where the cursor stands, whose word is still being written, or -1
@@ -137,7 +147,7 @@ const skips = (text) => [...text.matchAll(NOT_WORDS)].map((m) => [m.index, m.ind
 function spelling(text, speller, { caret = -1, mine = () => false, sureness = 0.5 } = {}) {
   const out = [], away = skips(text), all = [...text.matchAll(WORD)].filter((m) => !away.some(([a, b]) => m.index < b && m.index + m[0].length > a));
   if (!all.length) return out;
-  const known = all.map((m) => !(flat(m[0]) in CONTRACT && CONTRACT[flat(m[0])]) && ( ownWord(m[0]) || EASY.test(m[0].toLowerCase()) || speller.knows(m[0]) || (/['’‘]s$/i.test(m[0]) && speller.knows(m[0].slice(0, -2)))));
+  const known = all.map(([w]) => !expanded(flat(w)) && (ownWord(w) || EASY.test(w.toLowerCase()) || speller.knows(w) || (/['’‘]s$/i.test(w) && speller.knows(w.slice(0, -2)))));
   // A text in a language that he has no dictionary for has hardly a word in it that he knows.
   if (known.filter(Boolean).length < all.length * (all.length < 9 ? 0.5 : 0.6)) return out;
   const count = new Map();
@@ -145,7 +155,8 @@ function spelling(text, speller, { caret = -1, mine = () => false, sureness = 0.
   const shouting = all.length > 3 && text === text.toUpperCase();
   all.forEach((m, i) => {
     const word = m[0], from = m.index, to = from + word.length, low = flat(word);
-    if (known[i] || word.length < SHORT && !CONTRACT[low] || mine(low) || mine(low.replace(/'s$/, ''))) return;
+    const contraction = expanded(low);
+    if (known[i] || word.length < SHORT && !contraction || mine(low) || mine(low.replace(/'s$/, ''))) return;
     if (caret >= from && caret <= to && !/\S/.test(text.slice(to, to + 1))) return;
     if (/[-‐–]/.test(text[from - 1] || '') || /[-‐–]/.test(text[to] || '') && word.length < 4) return; // a part of something longer
     if (/\p{Ll}\p{Lu}/u.test(word)) return; // iPhone, McDonald
@@ -154,24 +165,46 @@ function spelling(text, speller, { caret = -1, mine = () => false, sureness = 0.
     const all1 = word === word.toUpperCase();
     if (all1 && !shouting) return; // an abbreviation
     const before = text.slice(0, from), starts = /(?:^|[.!?:…]["”’)]*\s+|[\n•*-]\s*|["“]\s*)$/.test(before);
-    if (!capital) {
+    if (capital && /\b(?:mr|mrs|ms|dr|prof|rev|sr|jr|st)\.\s+$/i.test(before)) return;
+    // Contractions are words even in the middle of a sentence ("I think Ive ...").
+    // Avoid surnames, initials and abbreviations that read the same way.
+    const firstPerson = /^(?:Ive|Im)$/.test(word) && /^\s+(?:just|already|never|always|been|had|got|seen|heard|done|made|met|tried|found|used|taken|read|sent|received|experienced|working|going|sure|sorry|happy|glad|ready)\b/i.test(text.slice(to));
+    if (!capital && !contraction) {
       const name = word[0].toUpperCase() + word.slice(1);
       if (speller.knows(name)) { // jeff, enron: somebody's or something's name, written the quick way
         if (DAY.test(name)) out.push({ from, to, kind: 'spelling', fix: [name], sure: 0.9 });
         return;
       }
     }
-    const fix = speller.offers(word), best = fix[0];
+    const fix = speller.offers(word);
+    // Prefer a spelling the writer already used here over an equally close dictionary guess.
+    const seen = fix.findIndex((f) => f.cost <= 1.05 && count.has(f.word));
+    if (seen > 0) fix.unshift(...fix.splice(seen, 1));
+    const best = fix[0];
     if (!best) return;
+    if (seen >= 0) best.sure = Math.max(best.sure, 0.9);
+    // In a short word a change of initial or a distant key is often just a guess at a
+    // name or specialist term. A common transposition is much stronger evidence.
+    if (!contraction && seen < 0) {
+      if (low.length <= 5 && best.cost >= 0.85) {
+        const target = best.word.toLowerCase();
+        if (target[0] !== low[0]) {
+          if (best.sure < 0.9 || low.slice(1) !== target) return;
+        } else if (best.sure < 0.76 && !(speller.rank.get(target) < 250)) return;
+      }
+      if (best.word.includes(' ') && best.word.split(' ').every((w) => w.length >= 3) && speller.built(low) && !/^(?:last|next|this|every|after|before) /i.test(best.word)) return;
+      if (low.length >= 9 && best.cost <= 1.05 && best.sure >= 0.65) best.sure = Math.max(best.sure, 0.8);
+      if (low.length >= 9 && best.cost > 1.5 && fix.length === 1 && speller.rank.get(best.word.toLowerCase()) < 6000) best.sure = Math.max(best.sure, 0.55);
+    }
     // A word that is around a lot is only taken for a slip when two letters are swapped, or one is there twice.
-    if (speller.rank.has(low) && !CONTRACT[low] && !(best.cost < 0.8 && word.length > 4)) return;
-    if (best.cost >= 0.9 && !best.word.includes(' ') && speller.built(low)) return;
+    if (speller.rank.has(low) && !contraction && !(best.cost < 0.8 && word.length > 4)) return;
+    if (seen < 0 && best.cost >= 0.9 && !best.word.includes(' ') && speller.built(low)) return;
     if (best.sure < 0.6 && word.length < 8 || best.cost > 1.5 && (word.length < 7 || best.word[0].toLowerCase() !== low[0])) return;
     // Twice the same "mistake" is rather a word of their trade than a slip.
-    let need = sureness + (CONTRACT[low] ? 0 : [0, 0, 0.3][count.get(word)] ?? 1);
-    if (capital && !shouting) {
+    let need = sureness + (contraction ? 0 : [0, 0, 0.3][count.get(word)] ?? 1);
+    if (capital && !shouting && !firstPerson) {
       // A name, most likely. Only a day, a month or a very common word at the start of a sentence is sure enough.
-      need = DAY.test(best.word) ? 0.3 : starts && title && (count.get(word) || 0) < 2 ? 0.95 : 2;
+      need = Math.max(need, DAY.test(best.word) ? 0.3 : starts && title && (count.get(word) || 0) < 2 ? 0.95 : 2);
     }
     if (best.sure < need) return;
     out.push({ from, to, kind: 'spelling', fix: fix.filter((f, k) => !k || f.sure > 0).map((f) => f.word), sure: best.sure });

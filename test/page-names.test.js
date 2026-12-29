@@ -10,7 +10,7 @@ const { makeHome } = require('../src/main/home');
 
 const src = path.join(__dirname, '..', 'src'), read = (...f) => fs.readFileSync(path.join(src, ...f), 'utf8');
 const list = read('renderer', 'home.js').match(/const PAGES = \[\n(.*?)\n\];/s)[1];
-const PAGES = [...list.matchAll(/\{ name: '(\w+)'([^\n]*)/g)].map(([, name, more]) => ({ name, panel: more.includes('panel: true'), house: more.includes('house: true'), to: /to: '(\w+)/.exec(more)?.[1] }));
+const PAGES = [...list.matchAll(/\{ name: '([\w-]+)'([^\n]*)/g)].map(([, name, more]) => ({ name, panel: more.includes('panel: true'), house: more.includes('house: true'), to: /to: '(\w+)/.exec(more)?.[1] }));
 const files = (dir) => fs.readdirSync(path.join(src, dir), { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => read(dir, f));
 
 test('what has no page of its own leads to the page it belongs to', async () => {
@@ -62,7 +62,7 @@ test('whatever leads somewhere in his window leads to a page', async () => {
     add('home.open', ...all(code, /\bhome\??\.open\??\.?\('([a-z]+)/g));
     add('go', ...all(code, /\bgo: \[?'([a-z]+)/g));
   }
-  for (const code of files('renderer')) add('visit', ...all(code, /\bvisit\('([a-z]+)/g), ...all(code, /'island:home', (?:data: )?[`']([a-z]+)/g));
+  for (const code of files('renderer')) add('visit', ...all(code, /\bvisit\('([a-z]+)/g), ...all(code, /'island:home', (?:data: )?[`']([a-z-]+)/g));
   add('go', ...all(read('renderer', 'home.js'), /\bgo\('([a-z]+)/g));
   add('features', ...require('../src/main/features').FEATURES.map((f) => f.page));
   add('wayfinder', ...Object.keys(require('../src/main/daily/wayfinder').pages));

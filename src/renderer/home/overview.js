@@ -10,11 +10,11 @@ const HOUSES = {
     say: 'Or say what you want to know: “Teach me fractions”, “Quiz me on my biology cards”.' },
   everyday: { text: 'Small helpers for the day.', parts: [
     ['Your day', ['calendar', 'paper', 'dinner', 'movies', 'widgets']],
-    ['Find it again', ['files', 'photos', 'rewind']],
+    ['Find it again', ['files', 'drive', 'map', 'photos', 'rewind']],
     ['While you’re on the PC', ['marks', 'translation', 'guard', 'writing', 'proof', 'templates', 'camera', 'play']]],
     say: 'All of them also start with a sentence: “What’s for dinner tonight?”, “Is this link real?”.' },
   automate: { text: 'Work I do for you again and again. Sending, buying and deleting still ask you first.', parts: [
-    ['Do it for me', ['rules', 'skills', 'finish', 'webtable', 'spaces']],
+    ['Do it for me', ['rules', 'skills', 'finish', 'webtable', 'compare-tabs', 'spaces']],
     ['What I may use', ['connections', 'browserlink']]],
     say: 'Say it once and it stays: “When I plug in my drive, copy my photos”.' },
   documents: { text: 'What I can do with your files. They stay on this PC until you say otherwise.', parts: [['', ['changes', 'manuscript', 'comments', 'doctor', 'evidence', 'pdf', 'paperwork']]],

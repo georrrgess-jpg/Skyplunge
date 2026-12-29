@@ -2,6 +2,7 @@
 // The user's mail, wherever it is kept. Every mail that was listed gets a short number,
 // and keeps it until Bob is closed, so that "the second one" stays the same mail.
 const { Trouble } = require('./net');
+const { choose, one, readable, request } = require('./selection');
 const { Imap } = require('./imap');
 const smtp = require('./smtp');
 const mime = require('./mime');
@@ -66,16 +67,17 @@ class Mail {
     Object.assign(this, { accounts, told, all: new Map(), numbers: new Map(), next: 1 });
   }
 
-  chosen(name) {
-    const all = this.accounts();
-    if (!all.length) throw new Trouble('No mail is connected.', 'none');
-    if (!name) return all;
-    const n = name.toLowerCase(), hit = all.filter((a) => a.address.toLowerCase().includes(n) || a.name.toLowerCase().includes(n));
-    if (!hit.length) throw new Trouble(`No connected mail account is called ${name}. There are: ${all.map((a) => a.address).join(', ')}`);
-    return hit;
+  chosen(name = request.getStore()?.mail) {
+    return choose(this.accounts(), name, 'mail');
+  }
+
+  current(account) {
+    if (!this.accounts().some((a) => a.id === account.id && a.address === account.address && a.box === account.box))
+      throw new Trouble('That mailbox was disconnected. Please choose a connected account.', 'gone');
   }
 
   async with(account, fn) {
+    this.current(account);
     try {
       const got = await fn(account.box);
       this.told(account, null);
@@ -105,6 +107,7 @@ class Mail {
   get(n) {
     const m = this.all.get(n);
     if (!m) throw new Trouble(`There is no mail number ${n}. List or search first.`, 'gone');
+    this.current(m.account);
     return m;
   }
 
@@ -112,18 +115,19 @@ class Mail {
    * @param q { unread, from, to, subject, words, since, before, folder }
    * @returns { mails, failed: [sentences] }, newest first. Fails only when no account could be asked.
    */
-  async list(q = {}, { count = 10, account } = {}) {
-    const all = this.chosen(account);
+  async list(q = {}, { count = 10, account, interactive = !!request.getStore() } = {}) {
+    const { ready: all, skipped } = readable(this.chosen(account), 'mail', interactive);
     const got = await Promise.allSettled(all.map((a) => this.with(a, (box) => box.list(q, count)).then((list) => list.map((m) => this.number(a, m)))));
     const failed = got.map((r, i) => r.status === 'rejected' && `${all[i].address}: ${r.reason.message}`).filter(Boolean);
     if (failed.length === all.length) throw got[0].reason;
     const mails = got.flatMap((r) => r.value || []).sort((a, b) => b.date - a.date).slice(0, count);
     if (q.folder !== 'sent') this.guard?.headers(mails);
-    return { mails, failed };
+    return { mails, failed: failed.concat(skipped) };
   }
 
   async read(n, { replying = false } = {}) {
     const m = this.get(n), guard = this.guard;
+    if (m.body && m.account.box.pass?.has?.('mailRead') === false) delete m.body;
     // The plain body cache deliberately has no hidden link destinations. If
     // this message predates opt-in or its check expired, get the original on
     // this read. Never start an inbox scan or keep the HTML alongside m.body.
@@ -140,7 +144,8 @@ class Mail {
     const mails = ns.map((n) => this.get(n)), by = new Map();
     // Every folder of every account is a job of its own.
     for (const m of mails) {
-      const key = `${m.account.id} ${m.ref.box || ''}`;
+      // Graph moves one message at a time. Forget each success even if a later move fails.
+      const key = `${m.account.id} ${m.account.box.singleMove ? m.n : m.ref.box || ''}`;
       by.set(key, [...(by.get(key) || []), m]);
     }
     for (const group of by.values()) {
@@ -151,14 +156,17 @@ class Mail {
   }
 
   /** "Dana" to her address, by who has written and been written to. */
-  async who(said, accounts) {
+  async who(said, accounts, interactive = false) {
     const name = said.trim(), typed = mime.addresses(name)[0];
     if (typed && mime.isAddress(typed.address)) return typed;
     const words = name.toLowerCase().match(/[\p{L}\p{N}]+/gu);
     if (!words) throw new Trouble('A mail needs somebody to go to.');
-    const seen = await Promise.allSettled(accounts.flatMap((a) => [{ from: name }, { to: name, folder: 'sent' }].map((q) => a.box.list(q, 20))));
+    const { ready } = readable(accounts, 'mail', interactive);
+    const seen = await Promise.allSettled(ready.flatMap((a) => [{ from: name }, { to: name, folder: 'sent' }].map((q) => a.box.list(q, 20))));
+    if (seen.every((r) => r.status === 'rejected')) throw seen[0].reason;
     const found = new Map();
-    for (const m of [...seen.flatMap((r) => r.value || []), ...this.all.values()]) {
+    const cached = [...this.all.values()].filter((m) => ready.some((a) => a.id === m.account.id && a.box === m.account.box));
+    for (const m of [...seen.flatMap((r) => r.value || []), ...cached]) {
       for (const p of [m.from, ...(m.to || []), ...(m.cc || [])]) {
         const parts = `${p.name} ${p.address.split('@')[0]}`.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
         if (NOBODY.test(p.address) || !words.every((w) => parts.includes(w))) continue;
@@ -190,12 +198,12 @@ class Mail {
       if (everyone) lists.cc = [...m.to, ...m.cc].filter((p) => !mine(p) && !lists.to.some((x) => x.address.toLowerCase() === p.address.toLowerCase()));
     } else {
       const [, people, as] = /^([^]*?)(?:\s+as\s+(\S+@?\S*))?$/i.exec(to.trim());
-      account = this.chosen(as)[0];
+      account = one(this.chosen(as), 'mail');
       let list = 'to';
       for (const piece of people.split(/[,;]|\s+(?=b?cc:?\s)/i).map((s) => s.trim()).filter(Boolean)) {
         const m = /^(to|cc|bcc)(?::\s*|\s+)([^]*)$/i.exec(piece);
         if (m) list = m[1].toLowerCase();
-        lists[list].push(await this.who(m ? m[2] : piece, as ? [account] : this.accounts()));
+        lists[list].push(await this.who(m ? m[2] : piece, [account], true));
       }
     }
     const all = [...lists.to, ...lists.cc, ...lists.bcc];

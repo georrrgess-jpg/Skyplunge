@@ -46,7 +46,9 @@ async function open(t, { theme = 'dark', ease = {}, k = 1, ground = '' } = {}) {
     if (thing) await tell('kind', told(thing));
     if (stay) await tell('stay', at);
     else if (at >= 0) await tell('at', at);
-    await p.waitForTimeout(220);
+    // On a busy machine the first frame can arrive after a fixed delay.
+    // Measure the resting positions, preserving the exact pixel assertions.
+    await settle(p);
   };
   const shot = async (name) => shots && p.screenshot({ path: path.join(shots, `${name}.png`) });
   let reader;

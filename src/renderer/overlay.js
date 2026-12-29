@@ -5,6 +5,7 @@ import { drawPointer } from './pointer.js';
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
 import { clearSpot, showSpot } from './overlay-spot.js';
+import { clearHere, showHere } from './here.js';
 import { ARROW, PEN, arrow, boxPath, curve, lengthOf, loop, path, placeLabels, reach, ribbon, ringPath, stopAt, sweep, tail } from './marks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -345,6 +346,7 @@ function render(item, settled = false) {
 // Strokes that arrive together make up one picture.
 let group = 0, lastDraw = 0, busy = null; // busy: where the screen is full of words
 bobApi.on('draw', (spec) => {
+  if (spec.op === 'here') return showHere(spec);
   if (spec.op === 'spot') return showSpot(spec, look.size);
   if (!Object.hasOwn(DRAW, spec.op)) return;
   if (spec.label) busy = spec.busy || null;
@@ -399,6 +401,7 @@ bobApi.on('style', ({ which, color, size, scale }) => {
 });
 
 bobApi.on('clear', () => {
+  clearHere();
   clearSpot();
   const old = [...marks.children, ...tags.children];
   items.length = 0;

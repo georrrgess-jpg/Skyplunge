@@ -1,0 +1,36 @@
+/* The dark plotting surface keeps the same kind colors in both Home themes. */
+[data-page='map'], [data-area='map'] { --area: var(--c-pc); --map-night: var(--ink); --map-light: var(--cream); }
+:root[data-look='light'] .map-page { --map-night: var(--cream); --map-light: var(--ink); }
+.map-page :is([hidden], .map-detail:empty, .map-draft:empty, .map-disclose:empty, .map-row:empty) { display: none; }
+.map-main { display: grid; gap: var(--gap-3); grid-template-columns: minmax(0, 1fr); font-size: var(--t-2); color: var(--dust); line-height: var(--lh); overflow-wrap: anywhere; }
+.map-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-2); min-width: 0; }
+.map-row :is(h2,h3) { flex: 1; min-width: min(170px, 100%); margin: 0; color: var(--cream); font-size: var(--t-4); font-weight: var(--w-2); }
+.map-status { flex: 1; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); overflow-wrap: anywhere; }
+.map-status:not(:empty) { margin-bottom: 10px; }
+.map-main .input { min-width: min(160px, 100%); flex: 1; max-width: 100%; }
+.map-main .btn[aria-pressed=true] { color: var(--cream); background: var(--pick); box-shadow: inset 0 0 0 1px var(--area); }
+.map-sources, .map-findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: var(--gap-3); }
+.map-findings { grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr)); gap: var(--gap-2); }
+.map-source, .map-finding, .map-detail, .map-draft, .map-disclose { display: grid; gap: 6px; padding: 18px; border-radius: var(--r-3); text-align: left; align-content: start; background: var(--tile); box-shadow: var(--tile-light); color: var(--dust); line-height: var(--lh); font-size: var(--t-2); }
+.map-main b, .map-main strong { color: var(--cream); font-size: var(--t-3); font-weight: var(--w-2); }
+.map-source svg { width: 38px; height: 38px; padding: 8px; background: color-mix(in srgb, var(--area) 13%, transparent); border-radius: var(--r-2); fill: none; stroke: var(--area); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; margin-bottom: var(--gap-2); }
+.map-source:is(:hover,:focus-visible), .map-finding:enabled:is(:hover,:focus-visible), .map-list button:is(:hover,:focus-visible,[aria-current]) { background: var(--pick); }
+.map-finding { padding: 10px 14px; gap: 2px; font-size: var(--t-1); }
+.map-finding:disabled { opacity: 1; }
+.map-stage { position: relative; height: clamp(350px, 53vh, 790px); border-radius: var(--r-3); overflow: hidden;
+  background: radial-gradient(circle, color-mix(in srgb, var(--read-sky) 9%, transparent) .8px, transparent 1px) 0 0 / 19px 19px,
+    radial-gradient(ellipse at 35% 45%, color-mix(in srgb, var(--map-night) 84%, var(--c-web)), color-mix(in srgb, var(--map-night) 94%, var(--c-web)) 90%);
+  box-shadow: inset 0 0 0 1px var(--line-2); }
+.map-stage canvas { width: 100%; height: calc(100% - 26px); display: block; touch-action: none; cursor: grab; }
+.map-caption { pointer-events: none; position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%); text-align: center; width: max-content; max-width: 95%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 12px; background: color-mix(in srgb, var(--map-night) 93%, transparent); color: var(--map-light); border-radius: var(--r-2); font-size: var(--t-1); }
+.map-key { display: inline-flex; align-items: center; gap: 5px; }
+.map-key i { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line-2); }
+.map-list { max-height: 62vh; overflow: auto; overscroll-behavior: contain; }
+.map-list ul { list-style: none; padding: 0; margin: 8px 0 22px; }
+.map-list li { content-visibility: auto; contain-intrinsic-size: auto 84px; }
+.map-list button[data-dot] { width: 100%; display: grid; padding: 10px; font-size: var(--t-2); line-height: var(--lh); text-align: left; color: var(--dust); gap: 3px; border-radius: var(--r-2); }
+.map-list button:focus-visible { outline-offset: -3px; }
+.map-disclose ol { margin-block: 0; max-height: 230px; overflow: auto; }
+.map-detail .map-row { margin-top: 5px; }
+.map-main .note { margin-block: 0; }
+.map-main .map-detail p { margin: 0; }

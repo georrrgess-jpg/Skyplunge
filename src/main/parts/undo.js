@@ -151,7 +151,7 @@ module.exports = (ctx) => {
     const files = agent.assistPrivate?.() || asking || /^(?:explorer|pcmanfm)$/.test(watch.front()?.exe || '') || /^(?:save|change|delete|switch (?:on|off)|tick off|only remind you of) (?:the |your |a )?task\b/i.test(question);
     // Keep private confirmations (including Run's Open field) off live speech.
     const answer = await askApproval(question, options);
-    if (answer.yes && job && !files && labelRisk(question)) watch.out(short(question.replace(/\?$/, ''), 90));
+    if (answer.yes && job && !files && !options?.about?.calendar && labelRisk(question)) watch.out(short(question.replace(/\?$/, ''), 90));
     return answer;
   };
   agent.on('caption', (c) => {
@@ -241,6 +241,10 @@ module.exports = (ctx) => {
   const no = (why) => ({ why });
   const windowOf = (step) => input.listWindows().find((w) => String(w.id) === step.win && (w.exe || '') === step.exe) || null;
   const others = {
+    async calendar(step, { redo }) {
+      if (redo) return no('ask me again to repeat the calendar change');
+      return ctx.parts.connections?.calendars?.undoStep(step, agree) || no('the calendar is disconnected');
+    },
     /** Only as long as the text in the window is exactly what Bob left there, and until it is exactly what it was before. */
     async typed(step, { redo }) {
       const name = title(step.title), w = windowOf(step), list = input.listWindows();
@@ -491,7 +495,8 @@ module.exports = (ctx) => {
           return { answer: await takeSeveral(all).catch((e) => e.message) };
         } };
       }
-      const what = understand(text);
+      const bare = /^undo[.!?]?$/i.test(text.trim()) && lastJob().target?.steps.some((s) => s.op === 'calendar' && !s.undone);
+      const what = bare ? 'that' : understand(text);
       if (!what || (wasAsked && !/\b(?:undo|revert|reverse|take back)\b/i.test(text))) return null; // those are no answer to a question of his
       if (what === 'show') return { care: 'soon', run: async () => (home.open('history'), { answer: 'Here’s what I did lately.' }) };
       if (what === 'what') {
@@ -504,7 +509,7 @@ module.exports = (ctx) => {
       if (what === 'redo' && (running || !lastJob().target?.undone)) return null;
       if (what === 'back' || what === 'that') {
         const { target, sure } = lastJob();
-        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.steps.some((s) => ['move', 'bin', 'doc', 'pc', 'windows', 'own', 'self'].includes(s.op) && !s.undone && !s.failed)) return null;
+        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.steps.some((s) => ['move', 'bin', 'doc', 'pc', 'windows', 'own', 'self', 'calendar'].includes(s.op) && !s.undone && !s.failed)) return null;
       }
       return { care: 'certain', run: async () => {
         if (agent.running) {

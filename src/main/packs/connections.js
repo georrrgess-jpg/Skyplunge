@@ -6,7 +6,7 @@ const { lines, shown, recipients, content, cut, nameOf, when } = require('../con
 const needs = require('../connect/needs');
 const { Aborted } = require('../input');
 
-const ABOUT = /\b(?:e-?mails?|mails?|inbox|gmail|unread|repl(?:y|ies)|newsletters?|write (?:back )?to|(?<!\b(?:skip|go|fast|jump|move|step|look|looking) )forward|(?:wrote|written) (?:to )?(?:me|us)|confirmation|drop \w+ a line)\b/i;
+const ABOUT = /\b(?:e-?mails?|mails?|inbox|gmail|outlook|unread|repl(?:y|ies)|newsletters?|write (?:back )?to|(?<!\b(?:skip|go|fast|jump|move|step|look|looking) )forward|(?:wrote|written) (?:to )?(?:me|us)|confirmation|drop \w+ a line)\b/i;
 // "Tell Ben", "let my boss know", "send Dana the numbers": only with somebody named, which takes the capital.
 const SOMEBODY = /\b(?:[Tt]ell|[Aa]nswer|[Mm]essage|[Ss]end|[Aa]sk|[Ll]et) (?:my \w+|(?!Bob\b|I\b)\p{Lu}[\p{L}'’-]+)(?= (?:that|know|the|a|an|my|if|whether|about|I|we|when)\b)/u;
 
@@ -24,8 +24,8 @@ function until(signal, promise) {
 }
 
 /** Whatever leaves the house or cannot be undone. It is asked each time, whatever the settings say. */
-async function agreed(agent, batch, signal, question) {
-  const { yes, why } = await agent.consent(question);
+async function agreed(agent, batch, signal, question, about) {
+  const { yes, why } = await agent.consent(question, null, about);
   if (signal.aborted) throw new Aborted();
   if (yes) return true;
   batch.deny(question, why);
@@ -40,11 +40,11 @@ function query(text) {
       const day = span(v);
       if (!day) throw new Error(`${k}: needs a day such as 2026-12-01`);
       q[k] = day.from;
-    } else q[k] = v;
+    } else if (k === 'in' && /^sent$/i.test(v)) q.folder = 'sent';
+    else q[k] = v;
     return ' ';
   }).replace(/\b(?:is:)?unread\b/i, () => ((q.unread = true), ' ')).replace(/["|]/g, ' ').replace(/\s+/g, ' ').trim();
   const { in: account, ...found } = q;
-  if (/^sent$/i.test(account || '')) return { q: { ...found, words: rest, folder: 'sent' } };
   return { q: { ...found, words: rest }, account };
 }
 
@@ -60,11 +60,11 @@ const pack = (module.exports = {
   order: 68,
   when: { test: (text) => !!pack.link?.has('mail') && (ABOUT.test(text) || SOMEBODY.test(text) || pack.link.recent()) },
   noScreen: /^(?:(?:reply|answer|respond|check|read|find|look|search|archive|forward|go through|any|anything|summari[sz]e)\b.*\b(?:e-?mails?|mails?|inbox)\b|(?:write|send|draft) (?:an? )?(?:\w+ )?(?:e-?mail|mail)\b|e-?mail (?!it\b))/i,
-  section: `Their mail is connected. Use these lines instead of the screen, and end the call to see what they give:
-mail list            newest in the inbox, numbered. "mail list unread"
+  section: `Their mail is connected. Use these lines and end the call for results:
+mail list            newest in the inbox, numbered. "mail list unread in:ACCOUNT"
 mail search from:dana subject:budget since:2026-12-01 unread WORDS    any of these
 mail read N          "mail thread N" all of an exchange, to sum up or answer
-mail send TO | SUBJECT | TEXT    TO: names or addresses, also cc: and bcc:. \\n for a new line
+mail send TO | SUBJECT | TEXT    TO: names or addresses, cc:, bcc:, optionally end with "as ACCOUNT". \\n for a new line
 mail reply N | TEXT    "mail reply all N | TEXT" for everyone
 mail draft TO | SUBJECT | TEXT    or mail draft N | TEXT for an answer; saved, not sent
 mail archive N N
@@ -116,7 +116,7 @@ Sending asks the user by itself, naming recipient and subject: no \`confirm\`. S
         if (!pack.link?.has('mail')) throw new Error('no mail is connected, so use their mail program or its page on the screen');
         const say = (text) => batch.notes.push(text);
         if (cmd.act === 'list') {
-          const { mails, failed } = await until(signal, mail.list(cmd.q, { count: 15, account: cmd.account }));
+          const { mails, failed } = await until(signal, mail.list(cmd.q, { count: 15, account: cmd.account, interactive: true }));
           say(`${mails.length ? `Mails, newest first. ${content(lines(mails, new Set(mails.map((m) => m.account.id)).size > 1))}` : 'No mail fits that.'}${failed.length ? ` Not everything could be asked: ${failed.join(' ')}` : ''}`);
         } else if (cmd.act === 'read' || cmd.act === 'thread') {
           const m = await until(signal, mail.read(cmd.n));
@@ -128,7 +128,7 @@ Sending asks the user by itself, naming recipient and subject: no \`confirm\`. S
           // An answer should sound like them, not like a machine.
           const mine = m.from.address.toLowerCase() === m.account.address.toLowerCase();
           if (!mine && WRITES.test(said(agent)) && batch.toned !== m.from.address) {
-            const own = await until(signal, needs.tone(mail, m.from.address));
+            const own = await until(signal, needs.tone(mail, m.from.address, { account: m.account.address }));
             batch.toned = m.from.address;
             if (own.length) say(`How they write${own.length > 1 ? '' : ' (one mail of theirs)'}; match greeting, length and sign-off, nothing else. ${content(own.join('\n---\n'))}`);
           }

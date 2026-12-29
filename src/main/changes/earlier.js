@@ -152,7 +152,7 @@ async function attachments(mail, message, before, signal, active) {
     };
     const get = (url) => {
       check();
-      return call(box.pass, url, { signal, most: 15 * 1024 * 1024 });
+      return call(box.pass, url, { right: 'mailRead', signal, most: 15 * 1024 * 1024 });
     };
     return { check, get };
   }

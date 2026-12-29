@@ -23,7 +23,9 @@ const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
 function range(all, { program = '', size = '' } = {}) {
   const own = all.filter((x) => !x.other), n = own.length;
   if (!n) return null;
-  const a = new Map(), kinds = [...new Set(all.map((x) => x.kind))], big = { ...BIG }, bigOwn = {}, prog = {};
+  const a = new Map(), kinds = [...new Set(all.map((x) => x.kind))], big = { ...BIG }, bigOwn = {}, prog = Object.create(null);
+  // A size seen in several kinds is better evidence than a lone example of this kind.
+  const pool = Math.min(8, HOLD + kinds.length - 1);
   for (const k of kinds) a.set(k, mean(all.filter((x) => x.kind === k).map((x) => x.y)));
   const sum = (l, f) => l.reduce((t, x) => t + f(x), 0), sizes = Object.keys(BIG), programs = [...new Set(own.map((x) => x.program))];
   const eb = (x) => (x.other ? big[x.size] : bigOwn[x.size] ?? big[x.size]), ep = (x) => (x.other ? 0 : prog[x.program] || 0);
@@ -32,15 +34,21 @@ function range(all, { program = '', size = '' } = {}) {
     for (const z of sizes) {
       const l = all.filter((x) => x.size === z), o = own.filter((x) => x.size === z);
       big[z] = (sum(l, (x) => x.y - a.get(x.kind) - ep(x)) + HOLD * BIG[z]) / (l.length + HOLD);
-      bigOwn[z] = (sum(o, (x) => x.y - a.get(x.kind) - ep(x)) + HOLD * big[z]) / (o.length + HOLD);
+      bigOwn[z] = (sum(o, (x) => x.y - a.get(x.kind) - ep(x)) + pool * big[z]) / (o.length + pool);
     }
     for (const p of programs) { const l = own.filter((x) => x.program === p); prog[p] = sum(l, (x) => x.y - a.get(x.kind) - eb(x)) / (l.length + HOLD); }
   }
-  const like = (z, p) => 1 / n + (sizes.length > 1 ? 1 / (own.filter((x) => x.size === z).length + HOLD) : 0) * 0.5 + (programs.length > 1 ? 0.5 / (own.filter((x) => x.program === p).length + HOLD) : 0);
-  const off = own.map((x) => Math.abs(x.y - a.get(x.kind) - eb(x) - ep(x)) / Math.sqrt(Math.max(0.25, 1 - like(x.size, x.program)))).sort((u, v) => u - v);
+  const like = (z, p) => 1 / n + 0.5 / (own.filter((x) => x.size === z).length + pool) + (programs.length > 1 ? 0.5 / (own.filter((x) => x.program === p).length + HOLD) : 0);
+  const residual = (x) => x.y - a.get(x.kind) - eb(x) - ep(x);
+  const off = own.map((x) => Math.abs(residual(x)) / Math.sqrt(Math.max(0.25, 1 - like(x.size, x.program)))).sort((u, v) => u - v);
   // Two of three lie within one spread of a bell; what is far beyond the others counts as far as three spreads.
   const core = Math.max(0.05, off[Math.ceil(n * 0.68) - 1]), v = (sum(off, (o) => Math.min(o, 3 * core) ** 2) + WEIGHT * USUAL_SPREAD ** 2) / (n + WEIGHT);
-  const s = Math.sqrt(v * (1 + like(size, program))), half = t90(n - 1 + WEIGHT) * s, m = own.length && a.get(own[0].kind) + (bigOwn[size] ?? 0) + (prog[program] || 0);
+  // A slow stretch can affect the whole PC. Compare recent jobs to their own
+  // baselines so a run of large jobs doesn't by itself move the prediction.
+  const recent = all.filter((x) => x.recent);
+  const shift = sum(recent, (x) => Math.max(-0.8, Math.min(0.8, residual(x)))) / (recent.length + 5);
+  const s = Math.sqrt(v * (1 + like(size, program))), half = t90(n - 1 + WEIGHT) * s;
+  const m = a.get(own[0].kind) + (bigOwn[size] ?? 0) + (prog[program] || 0) + Math.max(-core, Math.min(core, shift));
   return { from: Math.exp(m - half), to: Math.exp(m + half), mid: Math.exp(m), m, s, n };
 }
 
@@ -48,9 +56,9 @@ function range(all, { program = '', size = '' } = {}) {
 function estimate(pace, about) {
   const all = pace.all(), own = all.filter((x) => x.kind === about.kind);
   if (own.length < ENOUGH) return null;
-  const logs = (list, f) => list.map((x) => ({ y: Math.log(f(x)), kind: x.kind, program: x.program, size: x.size, other: x.kind !== about.kind }));
-  const r = range(logs(all, (x) => x.s), about), paid = own.filter((x) => x.cents !== null), dear = paid.filter((x) => x.cents > 0);
-  const c = dear.length >= ENOUGH ? range(logs(dear, (x) => x.cents), about) : null;
+  const logs = (list, field) => list.map((x) => ({ y: Math.log(x[field]), kind: x.kind, program: x.program, size: x.size, other: x.kind !== about.kind, recent: field === 's' && x.recent }));
+  const r = range(logs(all, 's'), about), paid = own.filter((x) => x.cents !== null), dear = paid.filter((x) => x.cents > 0);
+  const c = dear.length >= ENOUGH ? range(logs(dear, 'cents'), about) : null;
   return {
     n: own.length, ms: { from: r.from * 1000, to: r.to * 1000, mid: r.mid * 1000, m: r.m + Math.log(1000), s: r.s },
     cents: c ? { from: c.from, to: c.to, mid: c.mid } : paid.length >= ENOUGH && !dear.length ? 0 : null,
@@ -60,26 +68,23 @@ function estimate(pace, about) {
 // --- in words --------------------------------------------------------------------------------------------------------------
 const down = (x, by) => Math.floor(x / by) * by, up = (x, by) => Math.ceil(x / by) * by;
 const many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
-/** "2 to 5 minutes": rounded outward, so that what is said still holds. @returns { text, from, to } in ms, as it was said */
+/** Round outwards, using a finer unit where a whole minute would swamp an endpoint. */
 function spoken({ from, to, mid }) {
-  const s = [from / 1000, to / 1000], c = mid / 1000;
-  if (s[1] <= 10) return { text: 'a few seconds', from: 0, to: 10000 };
-  if (s[0] >= c / CLOSE && s[1] <= c * CLOSE) {
-    const n = c < 55 ? up(c, 5) : Math.max(1, Math.round(c / 60)), unit = c < 55 ? 1 : 60;
-    return { text: `about ${c < 55 ? many(n, 'second') : n === 1 ? 'a minute' : many(n, 'minute')}`, from: (n * unit * 1000) / CLOSE, to: n * unit * 1000 * CLOSE };
+  const lo = from / 1000, hi = to / 1000, center = mid / 1000;
+  if (hi <= 10 && (lo < 1 || hi > 3 * lo)) return { text: 'a few seconds', from: 0, to: 10000 };
+  const unit = center < 10 ? 1 : center < 55 ? 5 : 60;
+  const near = Math.round(center / unit) * unit;
+  // Rounding the middle can itself move "about a minute" outside the prediction.
+  if (near && lo >= near / CLOSE && hi <= near * CLOSE) {
+    const what = near < 60 ? many(near, 'second') : near === 60 ? 'a minute' : many(near / 60, 'minute');
+    return { text: 'about ' + what, from: near * 1000 / CLOSE, to: near * 1000 * CLOSE };
   }
-  const step = s[1] < 30 ? 5 : 10;
-  if (s[1] <= 90) {
-    const a = Math.max(step === 5 ? 1 : 5, down(s[0], step)), b = up(s[1], step);
-    return { text: `${a} to ${many(b, 'second')}`, from: a * 1000, to: b * 1000 };
-  }
-  const b = Math.ceil(s[1] / 60);
-  if (s[0] < 55) {
-    const a = Math.max(5, down(s[0], 10));
-    return { text: `${many(a, 'second')} to ${many(b, 'minute')}`, from: a * 1000, to: b * 60000 };
-  }
-  const a = Math.max(1, Math.floor(s[0] / 60 + 0.05));
-  return { text: a === b ? `about ${many(a, 'minute')}` : `${a} to ${many(b, 'minute')}`, from: a * 60000, to: b * 60000 };
+  const a = down(lo, lo < 10 ? 1 : lo < 20 ? 2 : lo < 40 ? 5 : lo < 120 ? 10 : 30);
+  const b = up(hi, hi <= 15 ? 1 : hi <= 30 ? 5 : hi <= 120 ? 10 : hi <= 180 ? 30 : 60);
+  const duration = (s) => s < 120 ? many(s, 'second') : s % 60 ? Math.floor(s / 60) + ' and a half minutes' : many(s / 60, 'minute');
+  const start = b < 120 ? a : a >= 120 && a % 60 === 0 && b % 60 === 0 ? a / 60 : duration(a);
+  const text = a === 0 ? 'up to ' + duration(b) : start + ' to ' + duration(b);
+  return { text, from: a * 1000, to: b * 1000 };
 }
 function price(c) {
   if (c === null || c === undefined) return '';

@@ -6,6 +6,8 @@ const { somebody } = require('./people');
 const { within } = require('./when');
 const { fits, plain } = require('./places');
 const { same, groups, better } = require('./same');
+const { pair, together, person } = require('./pair');
+const usualWords = require('./common');
 
 const COMMON = 0.5; // how much of what fits everything is taken off
 const DOUBT = 0.155; // the best one is below: nothing really shows it
@@ -37,16 +39,16 @@ class Finder {
     return this.shelf;
   }
 
-  cos(i, j) {
-    const { vectors: v, sizes } = this.shelf;
+  cos(i, j, shelf = this.shelf) {
+    const { vectors: v, sizes } = shelf;
     let sum = 0;
     for (let k = 0, a = i * LONG, b = j * LONG; k < LONG; k++) sum += v[a + k] * v[b + k];
     return sum * sizes[i] * sizes[j];
   }
 
   /** How well each photo fits a direction. */
-  against(q) {
-    const { vectors: v, sizes } = this.shelf, out = new Float32Array(sizes.length);
+  against(q, shelf = this.shelf) {
+    const { vectors: v, sizes } = shelf, out = new Float32Array(sizes.length);
     for (let i = 0, at = 0; i < out.length; i++, at += LONG) {
       let sum = 0;
       for (let k = 0; k < LONG; k += 4) sum += q[k] * v[at + k] + q[k + 1] * v[at + k + 1] + q[k + 2] * v[at + k + 2] + q[k + 3] * v[at + k + 3];
@@ -56,12 +58,11 @@ class Finder {
   }
 
   /** What each photo has of everything: the middle of the ten usual things that it fits best. */
-  ordinary() {
-    const s = this.shelf;
+  ordinary(s = this.shelf) {
     if (s.common || !this.usual) return s.common;
     const best = Array.from({ length: s.rows.length }, () => new Float32Array(10).fill(-1));
     for (const u of this.usual) {
-      this.against(u).forEach((x, i) => {
+      this.against(u, s).forEach((x, i) => {
         const b = best[i];
         if (x <= b[0]) return;
         let k = 1;
@@ -72,10 +73,27 @@ class Finder {
     return (s.common = Float32Array.from(best, (b) => (b.reduce((n, x) => n + x, 0) / 10) * COMMON));
   }
 
-  async fit(text) {
-    const s = this.against(await this.say(ways(text))), off = this.ordinary();
+  async fit(text, shelf = this.shelf, known = null) {
+    const s = this.against(known || await this.say(Array.isArray(text) ? text : ways(text)), shelf), off = this.ordinary(shelf);
     if (off) for (let i = 0; i < s.length; i++) s[i] -= off[i];
     return s;
+  }
+
+  async rankPair(parts, score, shelf) {
+    // Reuse directions made with the same prompts when the model was unpacked.
+    const subject = (text) => this.fit(text, shelf, this.usual?.[usualWords.indexOf(text.toLowerCase())]);
+    // A generic person prompt has little to say about what someone is doing.
+    // Keep the action, look for the object, and use the existing person detector
+    // as a soft check so a distant or partially hidden person can still match.
+    const objects = parts.filter((p) => !person(p));
+    if (!objects.length) return score;
+    if (objects.length === 1) {
+      const object = await subject(objects[0]);
+      return score.map((x, i) => (x + object[i]) / 2 - 0.03 * Math.max(0, Math.min(1, SOMEBODY - shelf.people[i])));
+    }
+    const [a, b] = parts;
+    const both = await this.fit([`a scene with both ${b} and ${a}`, `both ${a} and ${b} are visible`], shelf);
+    return together(score, both, await subject(a), await subject(b));
   }
 
   /**
@@ -84,7 +102,9 @@ class Finder {
    *   sign: { place: 'none' | 'folder' | 'looks', time: 'none', doubt: true, unplaced: how many of them do not say where they are from }
    */
   async search(q, { most = 12, from = 0 } = {}) {
-    const { rows, people, at } = this.open(), sign = {}, own = q.like ? at.get(q.like) : undefined;
+    // Indexing may invalidate this.shelf while the text network is running. Keep all
+    // directions and duplicate comparisons on the same rows for this search.
+    const shelf = this.open(), { rows, people, at } = shelf, sign = {}, own = q.like ? at.get(q.like) : undefined;
     let left = rows, words = q.text;
     const only = (test) => (left = left.filter(test));
     if (q.among) only(((set) => (r) => set.has(r.id))(new Set(q.among)));
@@ -122,22 +142,23 @@ class Finder {
     if (q.but?.when) only((r) => !within(r.taken, q.but.when));
     if (q.but?.where) only((r) => !(r.country && fits(r, q.but.where)));
 
-    let score = null;
+    let score = null, caption = null;
     if (own !== undefined) score = this.likeness(own);
     if (words) {
-      const s = await this.fit(words);
+      const s = await this.fit(words, shelf);
+      caption = s;
       if (left.length) sign.top = Math.max(...left.slice(0, 1e5).map((r) => s[r.i]));
       score = score ? score.map((x, i) => x * 0.6 + s[i] * 2) : s;
     }
     // Without words, the finest ones stand in front: sharp, well lit, and of something.
-    score ||= q.order && !q.not?.length ? new Float32Array(rows.length) : await this.fine();
+    score ||= q.order && !q.not?.length ? new Float32Array(rows.length) : await this.fine(shelf);
     if (q.people === 'none') {
       score = score.slice();
       only((r) => people[r.i] < NOBODY);
       left.forEach((r) => (score[r.i] -= 0.012 * Math.max(0, people[r.i] + 3)));
     } else if (q.people === 'some') only((r) => people[r.i] > SOMEBODY);
     for (const word of q.not || []) {
-      const s = await this.fit(word);
+      const s = await this.fit(word, shelf);
       score = score.slice();
       only((r) => s[r.i] < LEFT_OUT);
       left.forEach((r) => (score[r.i] -= 0.8 * Math.max(0, s[r.i] - LEFT_OUT / 2)));
@@ -145,19 +166,29 @@ class Finder {
     if (sign.there) (score = score.slice()), sign.there.forEach((i) => (score[i] += 0.06)), delete sign.there;
     if (sign.top !== undefined && sign.top < DOUBT) sign.doubt = true;
     delete sign.top;
+    // Confidence and how many dated matches to keep use the original scale. Never
+    // mistake a place or time appended as a fallback for a second object.
+    const parts = left.length > 1 && words && words === q.text && own === undefined && pair(words);
+    let rank = score;
+    if (parts) {
+      const paired = await this.rankPair(parts, caption, shelf);
+      // Apply the same people, exclusion and place adjustments to the new ranking.
+      rank = score === caption ? paired : paired.map((x, i) => x + (score[i] - caption[i]));
+    }
+    const best = (a, b) => rank[b.i] - rank[a.i];
     if (q.order === 'new' || q.order === 'old') {
-      if (words) left = left.sort((a, b) => score[b.i] - score[a.i]).slice(0, Math.max(24, left.filter((r) => score[r.i] > DOUBT).length));
+      if (words) left = left.sort(best).slice(0, Math.max(24, left.filter((r) => score[r.i] > DOUBT).length));
       left.sort((a, b) => (q.order === 'new' ? b.taken - a.taken : a.taken - b.taken));
-    } else left = [...left].sort((a, b) => score[b.i] - score[a.i]);
-    return { ...this.wall(left, { most, from, spread: !words && own === undefined && !q.order, own: rows[own], finest: !q.order }), all: left.length, sign };
+    } else left = [...left].sort(best);
+    return { ...this.wall(left, { most, from, spread: !words && own === undefined && !q.order, own: rows[own], finest: !q.order }, shelf), all: left.length, sign };
   }
 
   /** Those that are nearly the same share one place on the wall. */
-  wall(list, { most, from, spread, own, finest = true }) {
+  wall(list, { most, from, spread, own, finest = true }, shelf = this.shelf) {
     const ids = [], more = {}, shown = [], days = new Map(), later = [], twins = new Map();
     const join = (r) => {
-      if (own && same(own, r, this.cos(own.i, r.i))) return true; // another shot of the very same is no news
-      const twin = shown.find((s) => same(s, r, this.cos(s.i, r.i)));
+      if (own && same(own, r, this.cos(own.i, r.i, shelf))) return true; // another shot of the very same is no news
+      const twin = shown.find((s) => same(s, r, this.cos(s.i, r.i, shelf)));
       if (twin) (twins.get(twin) || twins.set(twin, []).get(twin)).push(r);
       return !!twin;
     };
@@ -186,10 +217,9 @@ class Finder {
   }
 
   /** How fine a photo is, as far as such a network can tell. */
-  async fine() {
-    const s = this.shelf;
+  async fine(s = this.shelf) {
     if (s.fine) return s.fine;
-    const good = this.against(await this.say(['a beautiful photo, well lit and sharp', 'a favorite vacation photo'])), bad = this.against(await this.say(['a blurry, dark and boring photo', 'a photo of a receipt or a document']));
+    const good = this.against(await this.say(['a beautiful photo, well lit and sharp', 'a favorite vacation photo']), s), bad = this.against(await this.say(['a blurry, dark and boring photo', 'a photo of a receipt or a document']), s);
     return (s.fine = good.map((x, i) => x - bad[i] + 0.01 * Math.min(3, Math.log10(1 + (s.rows[i].sharp || 0)))));
   }
 

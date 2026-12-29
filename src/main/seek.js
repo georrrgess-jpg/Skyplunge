@@ -37,6 +37,9 @@ page('paper', 'paper', 'Morning paper', ['Headlines', 'News digest', 'Today’s 
 page('finish', 'finish', 'Fill in the rest', ['Finish it', 'Fill down', 'Fill in a column', 'Continue the pattern', 'Finish by example', 'Pattern helper']);
 page('paperwork', 'paperwork', 'Fill in a form', ['Paperwork', 'Form filler', 'Fill out a form', 'Fill in a PDF', 'Saved details']);
 page('marks', 'marks', 'Mark what matters', ['Highlight important sentences', 'Marked sentences', 'Key points of a text']);
+page('map', 'map', 'Maps', ['Map a folder', 'Find related documents', 'Map my notes']);
+page('drive', 'drive', 'Google Drive', ['Drive files', 'Google Docs and Sheets']);
+page('compare-tabs', 'compare-tabs', 'Compare tabs', ['Compare my open tabs', 'Compare prices']);
 page('webtable', 'webtable', 'Table from a website', ['Website to table', 'Scrape a list', 'Web page to Excel', 'Saved website lists']);
 page('evidence', 'evidence', 'Table from files', ['Compare PDFs', 'Compare two PDFs', 'Document comparison', 'Compare two documents']);
 page('guard', 'guard', 'Check a link', ['Is this message a scam?', 'Is this link safe?', 'Scam checker', 'Fake email']);

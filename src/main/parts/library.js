@@ -128,6 +128,7 @@ module.exports = ({ app, agent, talk, settings, home, files, shell, parts, onSet
       if (on() && Date.now() - library.lookedAt > 60e3) library.update();
       return { ...view(), query: q };
     },
+    drive: (text) => parts.drive?.show(String(text || '').trim(), 'search'),
     search: async (text) => {
       const words = String(text || '').trim();
       return words.length < 2 ? [] : (await library.search(words, { most: 12, each: 2, typing: true })).map(show);

@@ -56,6 +56,7 @@ const fields = {
   text: ['tabId', 'origin', 'doc'], mark: ['tabId', 'origin', 'doc', 'marks', 'view'], marks: ['tabId', 'origin', 'act'],
   // Tabs by their number, each time with the site and the page that were meant.
   find: ['words'], open: ['url'], show: ['tabId', 'origin', 'doc'], shut: ['tabId', 'origin', 'doc', 'approved'],
+  peers: [], dismiss: ['tabId', 'origin', 'doc', 'windowId', 'keep', 'keepDoc', 'approved'],
   // The video on a page that was read: { do, at, play, skip, width, times }, see ../video/in-page.js
   video: ['tabId', 'origin', 'doc', 'film'],
 };
@@ -70,7 +71,7 @@ function validOrigin(s) {
   catch { return false; }
 }
 const valid = {
-  tabId: tab, origin: validOrigin,
+  tabId: tab, origin: validOrigin, windowId: tab, keep: tab, keepDoc: (s) => valid.doc(s),
   doc: (s) => typeof s === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(s),
   ref: (n) => Number.isInteger(n) && n >= 1 && n <= 250,
   // A person's yes, or 'rule': no question, and the browser refuses it wherever one is needed.

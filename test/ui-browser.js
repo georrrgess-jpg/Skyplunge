@@ -40,9 +40,10 @@ function resource({ request: { url, method }, requestId }, errors) {
   return answer;
 }
 
-function launch() {
+function launch({ grayscaleText = false } = {}) {
   if (!executable) throw new Error('Set BOB_TEST_CHROME to an installed Chromium executable.');
   const child = spawn(executable, [
+    ...(grayscaleText ? ['--disable-lcd-text'] : []),
     '--headless', '--remote-debugging-pipe', '--no-startup-window', '--no-first-run', '--no-default-browser-check',
     '--user-data-dir=' + fs.mkdtempSync(path.join(home, 'ui-')), '--disable-extensions', '--disable-sync',
     '--disable-background-networking', '--disable-component-update', '--disable-client-side-phishing-detection',

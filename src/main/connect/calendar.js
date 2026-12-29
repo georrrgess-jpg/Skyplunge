@@ -2,6 +2,8 @@
 // The user's calendars put together, wherever they are kept: what is on, when there is time, and changes
 // where the calendar allows them.
 const { Trouble, request, safeUrl } = require('./net');
+const { choose, one, readable, request: selection } = require('./selection');
+const history = require('./calendar-undo');
 const { parse, events } = require('./ical');
 const { DAY, dayOf, dayKey, dayName, clock, stamp, isDay, daysBetween } = require('./days');
 const { isAddress } = require('./mime');
@@ -53,31 +55,32 @@ const icalUrl = (s, options) => safeUrl(String(s).trim().replace(/^webcals?:/i, 
 
 class Calendars {
   /** @param accounts() [{ id, name, address, cal }]  @param told(account, error or null) */
-  constructor({ accounts, told = () => {}, now = Date.now }) {
-    Object.assign(this, { accounts, told, now, all: new Map(), numbers: new Map(), next: 1 });
+  constructor({ accounts, told = () => {}, now = Date.now, undo, vault }) {
+    Object.assign(this, { accounts, told, now, undo, vault, all: new Map(), numbers: new Map(), next: 1 });
   }
 
   /** @returns { events, failed: [sentences], old: when it was read, if it could not be read just now } */
-  async list(from, to) {
-    const accounts = this.accounts();
-    if (!accounts.length) throw new Trouble('No calendar is connected.', 'none');
+  async list(from, to, { account = selection.getStore()?.calendar, interactive = !!selection.getStore(), separate = false } = {}) {
+    const found = choose(this.accounts(), account, 'calendar');
+    const { ready: accounts, skipped } = readable(found, 'calendar', interactive);
     const got = await Promise.allSettled(accounts.map((a) => a.cal.events(from, to)));
     got.forEach((r, i) => this.told(accounts[i], r.status === 'rejected' ? r.reason : null));
     const failed = got.map((r, i) => r.status === 'rejected' && `${accounts[i].name}: ${r.reason.message}`).filter(Boolean);
     if (failed.length === accounts.length) throw got[0].reason;
     const seen = new Set(), out = [];
     got.forEach((r, i) => (r.value || []).forEach((e) => {
-      const key = `${e.uid} ${e.start}`; // the same event in two of their calendars
+      // A shared appointment can be editable from one account and read-only from another.
+      const key = `${separate ? accounts[i].id : ''} ${e.uid} ${e.start}`;
       if (e.declined || seen.has(key)) return;
       seen.add(key);
       out.push(this.number(accounts[i], e));
     }));
     out.sort((a, b) => a.start - b.start || b.allDay - a.allDay || a.end - b.end);
-    return { events: out, failed, old: Math.min(...accounts.map((a) => a.cal.old || Infinity)) };
+    return { events: out, failed: failed.concat(skipped), old: Math.min(...accounts.map((a) => a.cal.old || Infinity)) };
   }
 
   number(account, e) {
-    const key = `${account.id} ${e.uid} ${e.start}`;
+    const key = e.ref?.id ? `${account.id} ${JSON.stringify([e.ref.calendar, e.ref.id])}` : `${account.id} ${e.uid} ${e.start}`;
     let n = this.numbers.get(key);
     if (!n) this.numbers.set(key, (n = this.next++));
     const item = { ...e, n, account };
@@ -92,8 +95,8 @@ class Calendars {
   }
 
   /** @returns { days: [{ day, gaps: [{ start, end }], allDay: [events] }], failed, hours } */
-  async free(from, to, { least = 30, hours = WORKDAY } = {}) {
-    const { events: list, failed, old } = await this.list(from, to), days = [];
+  async free(from, to, { least = 30, hours = WORKDAY, ...options } = {}) {
+    const { events: list, failed, old } = await this.list(from, to, options), days = [];
     for (let d = dayOf(from); d < to; d = dayOf(d, 1)) {
       const at = (m) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).getTime();
       const quarter = Math.ceil(this.now() / (15 * MINUTE)) * 15 * MINUTE;
@@ -110,18 +113,25 @@ class Calendars {
   }
 
   /** The calendar that takes a new event, or a way to add it by hand. */
-  target(e) {
-    const a = this.accounts().find((x) => x.cal.writable);
-    if (a) return a;
-    throw new Trouble(`The connected calendar can only be read. Open this page, where it is filled in already, and save it there: ${formUrl(this.accounts()[0], e)}`, 'readonly');
+  target(e, name = selection.getStore()?.calendar) {
+    const all = choose(this.accounts(), name, 'calendar'), writable = all.filter((x) => x.cal.writable);
+    if (writable.length) return one(writable, 'calendar');
+    throw new Trouble(`The connected calendar can only be read. Open this page, where it is filled in already, and save it there: ${formUrl(all[0], e)}`, 'readonly');
   }
 
   changeable(e) {
     if (!e.account.cal.writable || e.fixed) throw new Trouble(`“${cut(e.title, 60)}” is in a calendar that can only be read here. Do it on the calendar’s own page.`, 'readonly');
+    this.current(e.account);
     return e.account;
   }
 
+  current(account) {
+    if (!this.accounts().some((a) => a.id === account.id && a.cal === account.cal && a.address === account.address))
+      throw new Trouble('That calendar was disconnected. Please choose a connected account.', 'gone');
+  }
+
   async run(account, fn) {
+    this.current(account);
     try {
       const got = await fn(account.cal);
       this.told(account, null);
@@ -132,22 +142,58 @@ class Calendars {
     }
   }
 
-  add(e) {
-    return this.run(this.target(e), (cal) => cal.add(e));
+  forget(account, ref) {
+    for (const [n, item] of this.all) {
+      if (item.account.id === account.id && item.ref?.id === ref.id && item.ref.calendar === ref.calendar) this.all.delete(n);
+    }
+  }
+
+  undoStep(step, agree) {
+    return history.way(this, step, agree, range);
+  }
+
+  add(e, account = this.target(e)) {
+    return this.run(account, async (cal) => {
+      if (this.undo?.()) this.vault?.checkEncryption?.();
+      const result = await cal.add(e);
+      if (!cal.saved) return result;
+      const saved = cal.saved(result);
+      history.remember(this, account, 'add', saved);
+      return this.number(account, saved);
+    });
   }
 
   change(old, e) {
-    return this.run(this.changeable(old), (cal) => cal.change(old, e));
+    return this.edit(old, e);
   }
 
   remove(old) {
-    return this.run(this.changeable(old), (cal) => cal.remove(old));
+    return this.edit(old, null);
+  }
+
+  edit(old, patch) {
+    const account = this.changeable(old);
+    return this.run(account, async (cal) => {
+      if (!cal.inspect) return patch ? cal.change(old, patch) : cal.remove(old);
+      if (this.undo?.()) this.vault?.checkEncryption?.();
+      const before = history.check(old, await cal.inspect(old.ref));
+      const back = history.inverse(before, patch);
+      if (patch) {
+        const saved = cal.saved(await cal.change(before, patch), before.ref.calendar);
+        history.remember(this, account, 'change', saved, back);
+        this.forget(account, before.ref);
+        return this.number(account, saved);
+      }
+      await cal.remove(before);
+      history.remember(this, account, 'delete', before, back);
+      this.forget(account, before.ref);
+    });
   }
 
   /** What else is on at that time. */
   async clashes({ start, end, allDay }, but = null) {
     if (allDay) return [];
-    const { events: list } = await this.list(start, end).catch(() => ({ events: [] }));
+    const { events: list } = await this.list(start, end, { interactive: false }).catch(() => ({ events: [] }));
     return list.filter((e) => e.busy && !e.allDay && e.n !== but && e.start < end && e.end > start);
   }
 }
@@ -197,13 +243,13 @@ const range = (e) => {
   return `${dayName(e.start)}, ${clock(e.start)}${e.end > e.start ? ` to ${last}${clock(e.end)}` : ''}`;
 };
 
-function lines(list) {
+function lines(list, several = false) {
   let day = '';
   return list.map((e) => {
     const d = dayKey(new Date(e.start)), head = d === day ? '' : `${dayName(e.start)} ${d}\n`;
     day = d;
     const time = e.allDay ? `all day${e.lastDay !== e.day ? ` until ${e.lastDay}` : ''}` : `${stamp(e.start).slice(11)}-${stamp(e.end).slice(11)}${daysBetween(e.start, e.end) ? ` (${dayKey(new Date(e.end))})` : ''}`;
-    return `${head}${e.n} ${time} ${cut(e.title || '(no title)', 90)}${e.place ? ` @ ${cut(e.place.replace(/\s+/g, ' '), 60)}` : ''}${e.others?.length ? ` with ${e.others.length} other${e.others.length > 1 ? 's' : ''}` : ''}${e.recurring ? ' (repeats)' : ''}${e.unsure ? ' (repeats in a way I cannot work out)' : ''}${e.busy ? '' : ' (free)'}`;
+    return `${head}${e.n} ${time} ${cut(e.title || '(no title)', 90)}${e.place ? ` @ ${cut(e.place.replace(/\s+/g, ' '), 60)}` : ''}${e.others?.length ? ` with ${e.others.length} other${e.others.length > 1 ? 's' : ''}` : ''}${e.recurring ? ' (repeats)' : ''}${e.unsure ? ' (repeats in a way I cannot work out)' : ''}${e.busy ? '' : ' (free)'}${several ? ' | ' + (e.account.address || e.account.name) : ''}`;
   }).join('\n');
 }
 

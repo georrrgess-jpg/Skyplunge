@@ -2,6 +2,16 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'marks', title: 'Explain this right here', text: 'Ask about the window in front of you. I point to what I can find, one step at a time. Say “why?”, “simpler” or “save this”.' },
+  { icon: 'map', page: 'map', title: 'See how your files fit together', text: 'Explore a folder, your notes or a project. Drag to try a new arrangement. I only move files after you ask and approve the plan.', does: 'Open Maps' },
+  { icon: 'compare-tabs', page: 'compare-tabs', title: 'Compare up to eight options', text: 'Choose tabs, links or files. Check each quote and change what matters most without paying for another answer. Reload the browser extension first.', does: 'Compare' },
+  { icon: 'calendar', page: 'connections', title: 'Google and Microsoft accounts', text: 'Register these services first. Sign in through your browser, check permissions and approve each calendar change. Undo is in History.', does: 'Connections' },
+  { icon: 'drive', page: 'drive', title: 'Google Drive', text: 'Choose a file, get writing help and review a paragraph or cell. I suggest edits on shared Docs and leave a comment on shared Sheets.', does: 'Choose a file' },
+  { icon: 'proof', small: true, title: 'A closer read', text: 'I check more easily confused words and look for conclusions and commitments when marking a text.' },
+  { icon: 'clock', small: true, title: 'Finding the right moment', text: 'I follow phrases across captions, look for both subjects in a photo and use recent jobs to narrow my time estimates.' },
+];
+
+export const EIGHT = [
   { icon: 'photos', page: 'photos', title: 'Find a photo by what is on it', text: 'Try “My photos of the dog on the beach last summer”. I look at them on your PC and send none anywhere. It is off until you set it up, with one download of 179 MB.', does: 'Set it up' },
   { icon: 'ring', page: 'settings', title: 'A ring at your mouse', text: 'Hold Win+Shift+X, move towards one of six places and let go. They fit what is under the pointer, and you can arrange them.', say: 'open the settings of the ring', does: 'Arrange it' },
   { icon: 'pdf', page: 'pdf', title: 'Sign, black out and change PDFs', text: 'Say “Take out my address”. I show every place first, remove it and check that it is gone. Your signature is kept encrypted, and I ask each time.', does: 'Open a PDF' },

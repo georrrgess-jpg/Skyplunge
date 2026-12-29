@@ -4,6 +4,30 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
+## Bob 8.1 local preview
+
+See the [preview report](BOB-8.1-REVIEW.md) for test results and limitations and the [registration guide](GOOGLE-MICROSOFT-SETUP.md) for sign-in, test accounts and provider review. Reload the 8.1 browser extension to compare tabs.
+
+| Try this | What happens |
+| --- | --- |
+| “Explain this right here” | Bob checks what he can see in the front window. He points to one verified subject at a time, with up to two supporting marks. Say “explain what I’m pointing at” to pick the subject. |
+| “Map a folder” | A board groups related files and shows duplicates and isolated items. Try “map my notes”, “map my research”, “map a code project” or “map my manuscript”. |
+| “Compare my open tabs” | Select two to eight items. Check the quotes, change the priority and compare the total for the months you need. You can also compare files, copied links or a spoken list. |
+| “Move the dentist to Friday” | Choose the connected account. Bob asks before writing to Google Calendar or Outlook.com. You can undo a change in History. |
+| “Find Budget in Google Drive” | Choose the account and file. You can also start from **Your files → Find in Drive**. Local searches stay local. |
+
+**Explanations.** One request sends the masked window and visible subjects to the model. The model chooses from subjects that Bob can locate independently. Say “next”, “back”, “why?”, “simpler” or “clear”. The keys are Right, Left, Up, Down and Escape. “Save this” makes a PNG in Pictures/Bob. Dashed lines show hypothetical comparisons. A slow, obscured or ambiguous target can leave a gap while Bob checks again. Marks spanning multiple displays are omitted.
+
+**Maps.** Choose an indexed folder or document. A code project uses the local folder you choose. Zoom to see titles and excerpts, or use the grouped list. Try “only this year”, “color by age”, “where is the lease?” or “what is missing next to this?”. Dragging changes the preview. Say or type “do it for real” to open a file plan. Approve the moves there and use History to reverse the batch. Moving code can break relative imports. The map samples up to 2,000 items. Unused code and chapter boundaries are estimates. Optional group names send only the keywords you review.
+
+**Comparisons.** Bob reads the sources you select and sends excerpts to the model for one table. A blank means he could not verify a value. Open any value to check the source. Enter your own exchange rates to compare currencies. Saving keeps the comparison encrypted on this PC. Optional alerts check public prices without signing in every six hours while Bob runs. Sites with dynamic prices or changed wording may stop matching. Bob never buys from this table.
+
+**Connected accounts.** Under **Connections**, configure the desktop registrations locally. Google calendar and mail use the assistant sign-in. The interactive Drive editor uses a separate Google sign-in. Open **Access** to review or withdraw permissions. Microsoft finishes revocation on its own site. Subscribed calendars stay read-only and app-password mail is still available. Undo for a deletion recreates one event without guests or attachments. It cannot undo messages already delivered.
+
+**Drive editing.** Use Google Picker to choose an existing Doc or Sheet. Searching all Drive asks separately for metadata access. Read or revise one paragraph or cell at a time. Check the original and draft before sending. Private Sheet cells are written as literal text, including a leading equals sign. In shared files, Docs receives a suggested change and Sheets receives a file comment naming the cell. Writing help asks before sending a draft and style to OpenAI.
+
+**Local improvements.** See the measurements for [proofreading and highlights](test/proof-marks-local-results.md), [video search and time estimates](test/video-time-results.md) and [photos with two subjects](test/photos-pairs-bench.md).
+
 ## Bob 8.0
 
 | Try this | What happens |
@@ -73,7 +97,7 @@ The browser link is described [below](#browser-link). The separate Windows admin
 | **“Write this.”** | Speak your next thought in an editable field. For longer dictation, hold **Ctrl+Shift+F8** while speaking and release to insert. Within 90 seconds, keep the cursor there and say **“No, word for word”**, **“Make that a list”** or **“More friendly”**. |
 | **“Help me while I write.”** | Gray text by the cursor says how your sentence could go on. **Tab** accepts it, **Ctrl+Right** takes one word and **Esc** dismisses it. It stays on until you say **“Stop helping me write.”** |
 
-**Writing help** is one switch on its page, or under **Settings → Writing**. It works in Word, Outlook, Gmail and Notepad, and in every other program once you add **Everywhere else**. **Never in these programs** counts above every other switch. Google Docs gets no suggestions, since Bob can’t read its pages. Phrases of yours and what you write often come first, on this PC and for free. If you turn on suggestions with OpenAI, the paragraph you are writing and your style go there. Matching passages from your files need a choice of their own. Private windows, password and payment boxes, sign-in pages and your bank are left out.
+**Writing help** is one switch on its page, or under **Settings → Writing**. It works in Word, Outlook, Gmail and Notepad, and in every other program once you add **Everywhere else**. **Never in these programs** counts above every other switch. For Google Docs, use Writing help in the Drive editor. Phrases of yours and what you write often come first, on this PC and for free. If you turn on suggestions with OpenAI, the paragraph you are writing and your style go there. Matching passages from your files need a choice of their own. Private windows, password and payment boxes, sign-in pages and your bank are left out.
 
 Clean dictation uses local rules first. A correction, a list or more than two sentences can trigger one formatting call. Bob checks the answer locally and falls back to the local draft if words change. Speech recognition still uses your listening settings. Ordinary word-for-word dictation is unchanged.
 
@@ -562,7 +586,7 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 - **Documents and slides:** Google Docs, Google Slides, Word, PowerPoint, LibreOffice Writer, Notion. He puts in headings, lists and tables with their formatting in one go.
 - **Spreadsheets:** Google Sheets, Excel and LibreOffice Calc. He jumps to cells by address, enters whole tables and formulas at once, and reads the sheet as text before he works on it.
 - **Email, calendar and chat:** Gmail, Outlook, Google Calendar, Teams, Slack. He drafts; you confirm before anything is sent.
-- **From the inside:** in the desktop versions of Word, Excel, PowerPoint and classic Outlook he changes the document directly, without your mouse or keyboard and also when the window is not in front. "Make the selected text bold", "sum column B", "add a row with Tea, 4" and "save this as PDF" need no model at all. "Undo that" takes back what he changed. In Excel this empties the list behind Ctrl+Z. The new Outlook and the versions in the browser don't offer this, so there he works on the screen.
+- **From the inside:** in the desktop versions of Word, Excel, PowerPoint and classic Outlook he changes the document directly, without your mouse or keyboard and also when the window is not in front. "Make the selected text bold", "sum column B", "add a row with Tea, 4" and "save this as PDF" need no model at all. "Undo that" takes back what he changed. In Excel this empties the list behind Ctrl+Z. For Outlook.com mail and calendar, use the Microsoft connection. Other unsupported actions may need the screen.
 - **Without the model:** sort, total row, clean up a list, fixed heading row, column widths, table of contents, page numbers, word count.
 - **Without your mouse:** he presses buttons and links and fills in web pages from the inside where a program allows it, so the pointer stays yours and a window behind yours can stay behind. Lists, drop-downs and drawing still need the real mouse.
 - **Code:** VS Code, Visual Studio, JetBrains editors, terminals, GitHub.
@@ -587,7 +611,7 @@ Bob has a short guide for each of these, and gets it only while you use that pro
 - **Your own files:** "What does my lease say about pets?" He finds the passage in your Word, PDF, Excel, PowerPoint, text and mail files, names the file and page, and opens it if you like. The list of what is in them is made and kept on your PC. Ask by when, kind and version too: "the latest budget", "the PDF I downloaded yesterday".
 - **Mail and calendar:** connect Gmail, iCloud, Yahoo, Fastmail or another IMAP mailbox with an app password, and a calendar by its private address. Then "any new mail?", "what's on today?" and "when am I free tomorrow?" are answered without your screen, and mostly without the model. He asks before he sends, invites or deletes.
 - **What needs you:** "what needs an answer?", "has Dana replied?", "when am I free for an hour this week?", "move the dentist to Friday". Clashes are named before anything is booked.
-- **Other apps:** Notion, Linear and others that offer an MCP server, on the Connections page. Signing in with a Google or Microsoft account is built in but not switched on yet, so changing a calendar opens the provider's own page, and Outlook.com mail has to wait for it.
+- **Other apps:** Notion, Linear and others that offer an MCP server, on the Connections page. For Google and Microsoft sign-in, see the [desktop registration guide](GOOGLE-MICROSOFT-SETUP.md).
 
 - **When this, do that:** say it once: "when an invoice lands in Downloads, rename it, file it and add it to my sheet." Bob shows a test run with files you already have and touches nothing. The rule starts only when you say yes. A file, a program or a mail can start one. Every run is written down, and changes to files and sheets can be undone. "What rules do I have", "pause the invoice rule", "undo that rule run". Change a rule by talking: "make it only for PDFs", "take the last step out", "pause all my rules". Date, sender and total of most invoices are read on your PC.
 - **Tutorial maker:** "make a tutorial of this", do it once, and say "that's it". Bob makes a page with a picture for every step, or a video that he narrates. You look it over first and can change the words, the order and what is covered. Boxes for passwords are painted over before a picture is saved, and private windows and password managers are not filmed. The page is free; what the voice of a video costs is shown before it is made. Afterwards say "take the last step out", "call it ..." or "make a video of it".

@@ -2,9 +2,10 @@
 // Questions about the calendar that a look at it answers, and small changes to it: "am I
 // double booked", "when is the dentist", "find me an hour this week", "move the dentist to
 // 4". Only plain words count; what is not found there is left to the model.
-const { span, dayName, clock, minutes, dayOf, dayKey, DAY } = require('./days');
+const { span, dayName, clock, minutes, dayOf, dayKey, daysBetween, DAY } = require('./days');
 const { pull, settle, nextAfter, spanIn, MINUTE } = require('../tasks/when');
 const { clashes, both, noBreak, timed, place, where, span: length, title, count } = require('./brief');
+const { request, label, one } = require('./selection');
 const { range } = require('./calendar');
 const { rx } = require('../patterns');
 
@@ -205,9 +206,10 @@ function change(on, t) {
     if (got) return () => on.move(to[1], { spec: got.spec });
     return null;
   }
+  if (on.recentEvent() && /^(?:cancel|delete|remove) (?:it|that)(?: event| meeting)?$/.test(t)) return () => on.cancel('it');
   m = /^(?:cancel|delete|remove|call off|drop|skip) (?:my |the |our )(.+)$/.exec(t) || /^(?:cancel|call off) ((?:lunch|dinner|breakfast|brunch|coffee|drinks|the call|call|gym|yoga)(?: (?:with|on|at|tomorrow|today|tonight)\b.*)?)$/.exec(t);
   m = m || /^i (?:can't|cannot|can not|won't|won't be able to) (?:make|attend|go to|make it to|come to) (?:my |the |our )(.+)$/.exec(t);
-  if (m && (KIND.test(m[1]) || /^\d{1,2}(?::\d\d)?(?: ?[ap]m| o'?clock)(?: (?:today|tomorrow))?$/.test(m[1]))) return () => on.cancel(m[1].replace(/ (?:from|on|in) my (?:calendar|schedule)$/, ''));
+  if (m && (request.getStore()?.calendar || KIND.test(m[1]) || /^\d{1,2}(?::\d\d)?(?: ?[ap]m| o'?clock)(?: (?:today|tomorrow))?$/.test(m[1]))) return () => on.cancel(m[1].replace(/ (?:from|on|in) my (?:calendar|schedule)$/, ''));
   m = /^(?:make|cut|shorten|trim|extend|lengthen|stretch) (?:my |the |our )(.+?)(?: longer(?= by)| shorter(?= by)| by| to| last| only| just)* ((?:an?|half an?|\d+|one|two|three|four|five|ten|fifteen|twenty|thirty|forty(?:[- ]five)?|fifty|sixty|ninety)(?: and a half)? ?(?:minutes?|mins?|hours?(?: and a half)?))(?: (shorter|longer|long|less|more))?$/.exec(t);
   const size = m && KIND.test(m[1]) && spanIn(m[2]), how = size && (/^(?:cut|shorten|trim)/.test(t) || /\bshorter|less$/.test(t) ? -1 : /^(?:extend|lengthen|stretch)/.test(t) || /\blonger|more$/.test(t) ? 1 : 0);
   if (size?.ms) return () => on.resize(m[1], / to /.test(t.slice(m[1].length, -m[2].length)) || !how ? { to: size.ms } : { by: how * size.ms });
@@ -216,7 +218,7 @@ function change(on, t) {
   if (m && !/\b(?:at|from|until|till) (?:\d|noon)/.test(t)) return ((w) => w && (() => on.firstFree(w)))(wanted(`${m[1]} for ${m[2]}`, on.now()));
   m = /^(?:schedule|book|add|put|set up|plan|arrange) (.+?) (?:for |in |into |on |at )?(?:the |my )?(?:first|next|earliest) (?:free|available|open) (?:slot|time|gap|hour|moment|spot)(?: (.+))?$/.exec(t) || /^(?:schedule|book|add|put|set up|plan|arrange) (.+?) (?:when|whenever|as soon as) i(?:'m| am) (?:next )?free(?: (.+))?$/.exec(t);
   if (m) return ((w) => w && (() => on.firstFree(w)))(wanted(`time for ${m[1]}${m[2] ? ` ${m[2]}` : ''}`, on.now()));
-  m = /^(?:add|put|schedule|enter|write|note) (.+?) (?:in|on|to|into) (?:my |the )?(?:calendar|schedule|diary|agenda)(?: (.+))?$/.exec(t) || /^(?:schedule|add|create|make|set up|plan|book) (?:an? |my |the )?(?:new )?((?:(?!(?:that|says?|saying|sentence|line|paragraph|slide|text|words?|rows?|columns?|with|about|to|for|on|in) )[\w']+ ){0,4}(?:meeting|appointment|event|call|calendar event|calendar entry)\b.*)$/.exec(t);
+  m = /^(?:add|put|create|schedule|enter|write|note) (.+?) (?:in|on|to|into) (?:my |the )?(?:calendar|schedule|diary|agenda)(?: (.+))?$/.exec(t) || /^(?:schedule|add|create|make|set up|plan|book) (?:an? |my |the )?(?:new )?((?:(?!(?:that|says?|saying|sentence|line|paragraph|slide|text|words?|rows?|columns?|with|about|to|for|on|in) )[\w']+ ){0,4}(?:meeting|appointment|event|call|calendar event|calendar entry)\b.*)$/.exec(t);
   if (m) return enter(on, `${m[1]}${m[2] ? ` ${m[2]}` : ''}`, /\b(?:calendar|diary|agenda)\b|\b(?:my|the) schedule\b/.test(t));
   // "Put a haircut on Saturday at 11": nothing else has a day and an hour.
   m = /^(?:put|add|enter|pencil in|stick) ((?:an? |my |the )?[\w' ]+? (?:on|for|at|tomorrow|today|next|this) .+)$/.exec(t);
@@ -228,7 +230,7 @@ function change(on, t) {
 }
 
 function enter(on, said, sure, block = false) {
-  let text = said.replace(/^(?:an? |my |the )/, '').replace(/ for (?=(?:today|tonight|tomorrow|this|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)/, ' ').replace(rx` for (?=(?:the )?\\d{1,2}(?:st|nd|rd|th)\\b|(?:the )?\\d{1,2} ${MONTH}|${MONTH} \\d)`, ' on '), from = null;
+  let text = said.replace(/^(?:an? |my |the )/, '').replace(/^(?:calendar )?(?:event|appointment) (?:called|named) /, '').replace(/ for (?=(?:today|tonight|tomorrow|this|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)/, ' ').replace(rx` for (?=(?:the )?\\d{1,2}(?:st|nd|rd|th)\\b|(?:the )?\\d{1,2} ${MONTH}|${MONTH} \\d)`, ' on '), from = null;
   // "A 45 minute call", "a one hour meeting"
   const size = /^((?:an?|half an?|one|two|three|\d+)[- ](?:hours?|minutes?|mins?)|half[- ]hour)(?:[- ]long)? (?=\S)/.exec(said.replace(/^a (?=(?:half|one|two|three|\d+)[- ])/, '')), long = size && spanIn(size[1].replace(/-/g, ' ').replace(/^half hour/, 'half an hour'));
   if (long?.ms) text = text.replace(/^(?:a )?(?:half an?|an?|one|two|three|\d+)?[- ]?(?:half[- ])?(?:hours?|minutes?|mins?)(?:[- ]long)? /, '');
@@ -288,9 +290,9 @@ const answers = {
     return e;
   },
 
-  async look(from, to) {
+  async look(from, to, options) {
     this.busy?.('Looking at your calendar');
-    return this.calendars.list(from, to);
+    return this.calendars.list(from, to, options);
   },
 
   async clashing({ from, to, label, days }) {
@@ -410,7 +412,7 @@ const answers = {
     some.sort((a, b) => a.start - b.start);
     const lengthText = length(lasts * MINUTE), label = named ? on(days.label) : 'in the next week';
     if (!some.length) return { answer: `There is no ${lasts === 60 ? 'free hour' : `gap of ${lengthText}`} ${label}${hours ? ` between ${clock(days.from + usual[0] * MINUTE)} and ${clock(days.from + usual[1] * MINUTE)}` : ''}.${this.but(got)}` };
-    this.offer = { at: now, some, what };
+    this.offer = { at: now, some, what, calendar: request.getStore()?.calendar };
     const say = (o, i) => `${i && days.days === 1 ? '' : `${dayName(o.start, now)} `}at ${clock(o.start)}`;
     const others = /\bwith (\w+)/.exec(what)?.[1];
     return { answer: `${cap(and(some.map(say)).replace(/ and (?=\S+(?: \S+)*$)/, ' or '))}, for ${lengthText}.${others ? ` That is by your calendar; I can’t see ${cap(others)}’s.` : ''} Say “book the first” and it’s in.${this.but(got)}`, known: this.known(`Bob suggested ${some.map((o) => clock(o.start)).join(', ')}`) };
@@ -420,6 +422,7 @@ const answers = {
   async firstFree(w) {
     const told = await this.suggest(w), o = this.offer?.some[0];
     if (!o || this.offer.at < this.now() - MINUTE || !w.what) return told;
+    if (this.consent) return this.bookOffer(0);
     return this.ask(`${cap(dayName(o.start, this.now()))} at ${clock(o.start)} is free, for ${length(o.end - o.start)}. Shall I put ${named(w.what)} there?`, () => this.bookOffer(0));
   },
 
@@ -438,7 +441,7 @@ const answers = {
 
   /** @param to { by: ms } or { to: ms } */
   async resize(said, to) {
-    const { e, got } = await this.which(said);
+    const { e, got } = await this.which(said, { editing: true });
     if (!e || e.allDay) return null;
     this.calendars.changeable(e);
     const now = this.now(), lasts = to.to || e.end - e.start + to.by, time = { allDay: false, start: e.start, end: e.start + lasts }, name = title(e.title);
@@ -447,27 +450,28 @@ const answers = {
     const range = `${clock(time.start)} to ${clock(time.end)}`;
     const go = async () => {
       await this.calendars.change(e, time);
-      this.undo = { at: this.now(), text: `${name} is back to ${clock(e.start)} to ${clock(e.end)}.`, run: () => this.calendars.change(e, { allDay: false, start: e.start, end: e.end }) };
+      if (!this.consent) this.undo = { at: this.now(), text: `${name} is back to ${clock(e.start)} to ${clock(e.end)}.`, run: () => this.calendars.change(e, { allDay: false, start: e.start, end: e.end }) };
       return { answer: `${name} is now ${range}, ${length(lasts)}.${others ? ' They have been told.' : ' Say “undo” to put it back.'}`, known: this.known(`Bob changed event ${e.n} “${name}” to ${range}`) };
     };
+    if (this.consent || e.account.cal.pass) return this.approve(e.account, `Make ${name} ${range} ${onDay(e.start, now)}?${hit.length ? ' That overlaps with ' + title(hit[0].title) + '.' : ''}${others ? ' Guests will be notified.' : ''}`, go);
     if (!hit.length && !others) return go();
     return this.ask(`Make ${name} ${range} ${onDay(e.start, now)}? ${cap([hit.length && `that runs into ${title(hit[0].title)} at ${clock(hit[0].start)}`, others && `${others} will be told`].filter(Boolean).join(', and '))}.${this.but(got)}`, go);
   },
 
   async bookOffer(i) {
-    const { some, what } = this.offer, o = some[i];
+    const { some, what, calendar } = this.offer, o = some[i];
     if (!o) return { answer: `I only named ${count(some.length)}.` };
     this.offer = null;
-    return this.put({ allDay: false, start: o.start, end: o.end, title: named(what || 'blocked time'), place: '', guests: [], text: '' });
+    return this.put({ allDay: false, start: o.start, end: o.end, title: named(what || 'blocked time'), place: '', guests: [], text: '' }, calendar);
   },
 
   // --- one event -------------------------------------------------------------------
-  async which(said, { back = 0 } = {}) {
+  async which(said, { back = 0, editing = false } = {}) {
     const now = this.now(), day = /^(.+?) (?:on |this )?((?:today|tonight|tomorrow|next \w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: (?:morning|afternoon|evening))?)$/.exec(said), d = day && span(day[2], now);
-    const got = await this.look(d ? Math.max(d.from, now - back) : now - back, d ? d.to : now + 62 * DAY);
+    const got = await this.look(d ? Math.max(d.from, now - back) : now - back, d ? d.to : now + 62 * DAY, { separate: editing });
     if (said === 'that' || said === 'it') {
-      const last = this.recentEvent(), same = last && got.events.filter((x) => x.uid === last.uid && x.title === last.title);
-      return { e: same?.length ? same.reduce((a, b) => (Math.abs(b.start - last.start) < Math.abs(a.start - last.start) ? b : a)) : last, got, all: [] };
+      const last = this.recentEvent(), same = last && got.events.filter((x) => x.account.id === last.account.id && x.uid === last.uid && x.title === last.title && (!last.ref?.id || x.ref?.id === last.ref.id));
+      return { e: same?.length ? same.reduce((a, b) => (Math.abs(b.start - last.start) < Math.abs(a.start - last.start) ? b : a)) : last?.account.cal.pass ? null : last, got, all: [] };
     }
     const name = d ? day[1] : said, edge = rx`^(first|last|next) ${MEET}$`.exec(name);
     if (edge) {
@@ -475,6 +479,10 @@ const answers = {
       return { e: one || null, got, all: one ? [one] : [] };
     }
     const all = find(got.events, name, now);
+    if (editing && all.length) {
+      const accounts = new Map(all.map((e) => [e.account.id, e.account]));
+      one([...accounts.values()], 'calendar');
+    }
     return { e: all[0] || null, got, all };
   },
 
@@ -542,14 +550,20 @@ const answers = {
     return { answer: question };
   },
 
+  async approve(account, question, go) {
+    const answer = await this.consent?.(`${label(account)}. ${question}`);
+    if (!answer?.yes) return { answer: 'Okay, I left your calendar alone.' };
+    return go();
+  },
+
   /** @param to { by: ms, days } or { spec } */
   async move(said, to) {
-    const { e, got, all } = await this.which(said);
+    const { e, got, all } = await this.which(said, { editing: true });
     if (!e) return null;
     const now = this.now(), rivals = all.filter((x) => x.title !== e.title && !words(said).every((w) => words(e.title).some((y) => y === w)));
     if (rivals.length && words(said).length) return { answer: `Which one: ${and([e, ...rivals].slice(0, 3).map((x) => `${title(x.title)} ${dayName(x.start, now)} at ${clock(x.start)}`)).replace(/ and (?=[^,]*$)/, ' or ')}?` };
     this.calendars.changeable(e);
-    if (e.allDay && !to.days) return null;
+    if (e.allDay && !to.days && (!to.spec || to.spec.clock || to.spec.part)) return null;
     const d = new Date(e.start), minute = d.getHours() * 60 + d.getMinutes();
     let start;
     if (to.spec) {
@@ -575,29 +589,35 @@ const answers = {
       const g = free.gaps[0], half = Math.ceil(g.start / (30 * MINUTE)) * 30 * MINUTE;
       [start, picked] = [half + e.end - e.start <= g.end ? half : g.start, true];
     }
-    const time = { allDay: false, start, end: start + (e.end - e.start) }, hit = await this.calendars.clashes(time, e.n);
-    const where = `${onDay(start, now)} at ${clock(start)}`, others = e.others?.length ? and(e.others.slice(0, 3).map(person)) + (e.others.length > 3 ? ` and ${count(e.others.length - 3)} more` : '') : '';
+    const last = e.allDay && dayOf(start, daysBetween(e.day, e.lastDay));
+    const time = e.allDay ? { allDay: true, start: dayOf(start).getTime(), end: dayOf(last, 1).getTime(), day: dayKey(dayOf(start)), lastDay: dayKey(last) } : { allDay: false, start, end: start + (e.end - e.start) }, hit = await this.calendars.clashes(time, e.n);
+    const where = e.allDay ? range(time) : `${onDay(start, now)} at ${clock(start)}`, others = e.others?.length ? and(e.others.slice(0, 3).map(person)) + (e.others.length > 3 ? ` and ${count(e.others.length - 3)} more` : '') : '';
     const go = async () => {
-      await this.calendars.change(e, time);
-      this.of({ ...e, ...time });
-      this.undo = { at: this.now(), text: `${title(e.title)} is back ${onDay(e.start, now)} at ${clock(e.start)}.`, run: () => this.calendars.change(e, { allDay: false, start: e.start, end: e.end }) };
+      const saved = await this.calendars.change(e, time);
+      this.of(saved?.account ? saved : { ...e, ...time });
+      if (!this.consent) this.undo = { at: this.now(), text: `${title(e.title)} is back ${onDay(e.start, now)} at ${clock(e.start)}.`, run: () => this.calendars.change(e, { allDay: false, start: e.start, end: e.end }) };
       return { answer: `${title(e.title)} is now ${where}.${e.recurring ? ' Only this one time.' : ''}${others ? ' They have been told.' : ' Say “undo” to put it back.'}`, known: this.known(`Bob moved event ${e.n} “${title(e.title)}” to ${where}`) };
     };
+    if (this.consent || e.account.cal.pass) return this.approve(e.account, `Move ${title(e.title)} from ${range(e)} to ${range(time)}?${hit.length ? ' That overlaps with ' + title(hit[0].title) + '.' : ''}${others ? ' Guests will be notified.' : ''}${e.recurring ? ' Only this occurrence.' : ''}`, go);
     if (!hit.length && !others) return picked ? this.ask(`${cap(dayName(start, now))} at ${clock(start)} is free. Move ${title(e.title)} there?`, go) : go();
     const trouble = [hit.length && `that overlaps with ${title(hit[0].title)} at ${clock(hit[0].start)}`, others && `${others} will be told`].filter(Boolean).join(', and ');
     return this.ask(`Move ${title(e.title)} to ${where.replace(/^on /, '')}? ${cap(trouble)}.${this.but(got)}`, go);
   },
 
   async cancel(said) {
-    const { e, all } = await this.which(said);
+    const { e, all } = await this.which(said, { editing: true });
     if (!e) return null;
     const now = this.now(), rivals = all.filter((x) => x.title !== e.title && x.start - now < 14 * DAY);
     this.calendars.changeable(e);
     const others = e.others?.length ? `, and let ${and(e.others.slice(0, 3).map(person))}${e.others.length > 3 ? ` and ${count(e.others.length - 3)} more` : ''} know` : '';
-    return this.ask(`Delete ${title(e.title)}, ${range(e)}${others}?${e.recurring ? ' Only this one time.' : ''}${rivals.length ? ` There is also ${title(rivals[0].title)}, ${dayName(rivals[0].start, now)}.` : ''}`, async () => {
+    const question = `Delete ${title(e.title)}, ${range(e)}${others}?${e.recurring ? ' Only this one time.' : ''}${rivals.length ? ` There is also ${title(rivals[0].title)}, ${dayName(rivals[0].start, now)}.` : ''}`;
+    const go = async () => {
       await this.calendars.remove(e);
+      this.spoken = null;
       return { answer: `${title(e.title)} is off your calendar.` };
-    });
+    };
+    if (this.consent || e.account.cal.pass) return this.approve(e.account, question + ' Undo restores one copy without guests.', go);
+    return this.ask(question, go);
   },
 
   async enter({ about, spec, lasts, part, block, exact, place: spot = '' }) {
@@ -617,14 +637,16 @@ const answers = {
     return this.put({ allDay: false, start, end: start + lasts * MINUTE, title: named(about), place: spot, guests: [], text: '' });
   },
 
-  async put(e) {
-    this.calendars.target(e); // when it can only be read, that is said before anything is asked
+  async put(e, name) {
+    const account = this.calendars.target(e, name); // when it can only be read, that is said before anything is asked
     const hit = await this.calendars.clashes(e), now = this.now();
     const go = async () => {
-      await this.calendars.add(e);
+      const saved = await this.calendars.add(e, account);
+      if (saved?.account) this.of(saved);
       const guest = / with ([\p{L}'-]+)/iu.exec(e.title)?.[1];
       return { answer: `${title(e.title)} is on your calendar for ${e.allDay ? `${dayName(e.start, now)}, all day` : `${dayName(e.start, now)}, ${clock(e.start)} to ${clock(e.end)}`}.${guest && !/^(?:the|my|a)$/i.test(guest) ? ` I have not invited ${cap(guest)}.` : ''}`, known: this.known(`Bob added “${title(e.title)}” to their calendar without guests`) };
     };
+    if (this.consent || account.cal.pass) return this.approve(account, `Add ${title(e.title)}, ${range(e)}${e.place ? ' at ' + e.place : ''}?${hit.length ? ' That overlaps with ' + title(hit[0].title) + '.' : ''}`, go);
     return hit.length ? this.ask(`${cap(dayName(e.start, now))} at ${clock(e.start)} you already have ${title(hit[0].title)}. Add ${title(e.title)} anyway?`, go) : go();
   },
 

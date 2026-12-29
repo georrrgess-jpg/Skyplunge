@@ -2,13 +2,14 @@
 // The user's connected mail, calendars and apps: what is connected, how it is opened, its page in
 // Bob's window, and the ways in for the model (../packs) and for what is answered without it.
 const path = require('path');
-const { net, safeStorage } = require('electron');
 const { Vault } = require('../connect/vault');
 const { Trouble, safeUrl } = require('../connect/net');
 const { MAIL, CALENDARS, APPS, NO_PASSWORDS } = require('../connect/providers');
 const { Mail, PasswordMail } = require('../connect/mail');
 const { Calendars, IcalCalendar, icalUrl } = require('../connect/calendar');
-const { PROVIDERS, signIn, Pass } = require('../connect/oauth');
+const { PROVIDERS, signIn, identity, Pass } = require('../connect/oauth');
+const { registrations, PAGES: ACCOUNT_PAGES } = require('../connect/clients');
+const { granted, labels, requested, question } = require('../connect/rights');
 const { Gmail, GoogleCalendar } = require('../connect/google');
 const { Outlook, OutlookCalendar } = require('../connect/graph');
 const { Mcp, HttpLink, StdioLink, readCommand } = require('../connect/mcp');
@@ -17,7 +18,6 @@ const { Tools, print } = require('../connect/tools');
 const { Skill } = require('../connect/skill');
 const { isAddress } = require('../connect/mime');
 const { span } = require('../connect/days');
-const CLIENTS = require('../connect/clients.json');
 const { appOf } = require('../guides');
 
 const CHATS = new Set(['slack', 'teams', 'whatsapp', 'discord']);
@@ -27,16 +27,18 @@ const RECENT_MS = 5 * 60e3; // after a mail was read out, "reply that I'll come"
 /**
  * @param more for tests: { fetch, safe, extra, wait }
  */
-function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}) {
+function connections({ app, home, shell, agent, talk, onQuit, parts, electron = require('electron') }, more = {}) {
+  const { net, safeStorage } = electron;
   const fetch = more.fetch || ((url, options) => net.fetch(url, options)); // Electron's own goes through the proxy of the PC
   const vault = new Vault({ file: path.join(app.getPath('userData'), 'connections.json'), safe: more.safe || safeStorage });
+  const clients = registrations(vault);
   const live = new Map(); // what is opened for an account, made when it is first needed
   const state = new Map(); // how the last try went: { at, trouble, code }
-  let signing = null;
+  let signing = null, asking = null;
 
   const changed = () => home.tell('connections', view());
   const told = (a, e) => {
-    if (e?.name === 'Aborted' || (e && !(e instanceof Trouble))) return;
+    if (!vault.get(a.id) || e?.name === 'Aborted' || (e && !(e instanceof Trouble))) return;
     // "No such mail" says nothing about the connection.
     const trouble = e && ['auth', 'offline', 'slow'].includes(e.code) ? { trouble: e.message, code: e.code } : {}, before = state.get(a.id);
     state.set(a.id, { at: Date.now(), ...trouble });
@@ -45,14 +47,37 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
 
   // --- opening what is connected ----------------------------------------------
   const passFor = (id, about, pass) => new Pass({ fetch, about, pass, keep: (p) => vault.update(id, {}, { ...vault.secret(id), pass: p }) });
+  function provider(who, saved) {
+    const about = { ...PROVIDERS[who], ...more.providers?.[who] };
+    const client = about.client || clients.get(who) || saved?.client;
+    if (!client) throw new Trouble(`Signing in with ${about.title} needs a client ID first. Choose Set up ${about.title} in Connections.`);
+    if (saved?.clientId && saved.clientId !== client.id) throw new Trouble('The registration changed. Sign in again under Connections.', 'auth');
+    // Keep the Picker key separate. Microsoft native clients never send a secret.
+    about.client = { id: client.id, ...(who !== 'microsoft' && { secret: client.secret }) };
+    return about;
+  }
+
+  function desktop(a, s) {
+    const pass = new Pass({
+      fetch, about: provider(a.kind, s), pass: s.pass,
+      keep(p) {
+        const previous = vault.secret(a.id);
+        vault.update(a.id, {}, { ...previous, pass: p });
+        if (p.ended || previous.pass.scope !== p.scope) changed();
+      },
+      upgrade: (right, reason) => upgrade(a, pass, right, reason),
+    });
+    return pass;
+  }
   const openers = {
     mail: (a, s) => ({ box: new PasswordMail({ ...a.server, address: a.address, title: a.name, user: a.user, pass: s.pass, extra: more.extra }) }),
     google(a, s) {
-      const pass = passFor(a.id, { ...PROVIDERS.google, client: s.client }, s.pass);
+      const pass = desktop(a, s);
       return { pass, box: new Gmail(pass), cal: new GoogleCalendar(pass) };
     },
+    drive: (a, s) => ({ pass: desktop(a, s) }),
     microsoft(a, s) {
-      const pass = passFor(a.id, { ...PROVIDERS.microsoft, client: s.client }, s.pass);
+      const pass = desktop(a, s);
       return { pass, box: new Outlook(pass), cal: new OutlookCalendar(pass) };
     },
     ical: (a, s) => ({ cal: new IcalCalendar({ fetch, url: s.url, title: a.name }) }),
@@ -66,6 +91,7 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
   const closeOne = (id, now) => {
     const l = live.get(id);
     live.delete(id);
+    l?.pass?.close();
     l?.box?.close();
     l?.mcp?.close(now);
   };
@@ -82,8 +108,10 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
   const count = (what) => vault.all.filter((a) => kinds[what].includes(a.kind)).length;
   const has = (what) => count(what) > 0;
 
-  const mail = new Mail({ accounts: () => each(kinds.mail, (a, l) => ({ id: a.id, name: a.name, address: a.address, sender: a.sender, box: l.box })), told });
-  const calendars = new Calendars({ accounts: () => each(kinds.calendar, (a, l) => ({ id: a.id, name: a.name, address: a.address, provider: a.provider || a.kind, cal: l.cal })), told });
+  const summary = ({ id, kind, name, address }, { pass }) => ({ id, kind, name, address, ...(pass && { rights: granted(kind, pass.pass.scope) }) });
+  const accounts = (who) => each(who ? (Object.hasOwn(PROVIDERS, who) ? [who] : []) : ['google', 'microsoft'], (a, l) => ({ ...summary(a, l), pass: l.pass }));
+  const mail = new Mail({ accounts: () => each(kinds.mail, (a, l) => ({ ...summary(a, l), sender: a.sender, box: l.box })), told });
+  const calendars = new Calendars({ accounts: () => each(kinds.calendar, (a, l) => ({ ...summary(a, l), provider: a.provider || a.kind, cal: l.cal })), told, undo: () => parts?.undo?.inside, vault });
   // Their tools are known from the last time, so that nothing has to be started just to know them.
   const tools = new Tools({ apps: () => vault.list('app').map((a) => ({ id: a.id, name: a.name, tools: a.tools || [], always: a.always, mcp: () => opened(a).mcp })), told });
 
@@ -142,34 +170,90 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
     return view();
   }
 
-  const client = (who) => vault.client(who) || (CLIENTS[who].id ? CLIENTS[who] : null);
   /** Only one sign-in waits at a time; a new one ends the one before. */
-  async function waiting(fn) {
+  async function waiting(fn, account) {
     signing?.abort();
     const ctl = (signing = new AbortController());
+    ctl.account = account;
+    if (account) changed();
     try {
       return await fn(ctl.signal);
     } finally {
       if (signing === ctl) signing = null;
+      if (account) changed();
     }
   }
   const open = (url) => (more.open || ((u) => shell.openExternal(u)))(safeUrl(url, { local: !!more.local }).href);
 
-  async function connectAccount({ who } = {}) {
-    if (!Object.hasOwn(PROVIDERS, who)) throw new Trouble('That is not a sign-in that I know.');
-    const about = { ...PROVIDERS[who], client: client(who), ...more.providers?.[who] };
-    if (!about.client) throw new Trouble(`Signing in with ${about.title} needs a client ID first. Enter one under Advanced.`);
-    const { pass } = await waiting((signal) => signIn({ fetch, open, about, signal, wait: more.wait }));
+  async function authorize(who, signal, account, right, current) {
+    vault.checkEncryption();
+    if (net?.isOnline?.() === false) throw new Trouble('You’re offline. Connect to the internet before signing in.', 'offline');
+    const saved = account && vault.secret(account.id);
+    if (right && !saved.subject) throw new Trouble('Sign in again under Connections to verify this account before granting more access.', 'auth');
+    const about = provider(who, saved);
+    if (account) {
+      about.extra = { ...about.extra, prompt: 'consent', login_hint: (who !== 'microsoft' && saved.subject) || account.address };
+      if (right) about.scope = requested(who, saved.pass.scope, [right]);
+      else if (saved.pass.scope) about.scope = requested(who, saved.pass.scope);
+    }
+    const { pass } = await signIn({ fetch, open, about, signal, wait: more.wait });
     const probe = new Pass({ fetch, about, pass, keep: () => {} });
-    const address = await (who === 'google' ? new Gmail(probe) : new Outlook(probe)).address();
-    const secret = { client: about.client, pass: probe.pass }, old = vault.list(who).find((a) => a.address === address);
-    // Signing in again mends what is there.
-    if (old) {
-      closeOne(old.id);
-      state.delete(old.id);
-      vault.update(old.id, {}, secret);
+    const { subject, address } = await identity(probe, signal);
+    if (signal.aborted || (current && !current()) || (account && vault.get(account.id) !== account)) throw new Trouble('Okay, I stopped.', 'stopped');
+    if (account && (saved.subject ? subject !== saved.subject : address.toLowerCase() !== account.address.toLowerCase())) {
+      throw new Trouble(`You picked a different ${about.title} account. Choose ${account.address} to continue.`, 'refused');
+    }
+    if (vault.list(who).some((other) => other !== account && (other.address.toLowerCase() === address.toLowerCase() || vault.open(other.secret)?.subject === subject))) {
+      throw new Trouble('That account is already connected. Use Sign in again beside it.');
+    }
+    if (who !== 'microsoft' && !probe.pass.scope) throw new Trouble('Google did not confirm which permissions were granted. I stopped.', 'refused');
+    const secret = { clientId: about.client.id, subject, pass: probe.pass };
+    if (account) {
+      vault.update(account.id, { address }, secret);
+      state.delete(account.id);
+      if (right) {
+        // Keep the same object for the task waiting for its answer. A partial
+        // grant can also remove a previous permission. Record exactly that.
+        live.get(account.id).pass.pass = probe.pass;
+        if (!granted(who, probe.pass.scope).includes(right)) throw new Trouble(`${about.title} did not grant the permission for that task. I stopped.`, 'refused');
+      } else closeOne(account.id);
     } else vault.add({ kind: who, provider: who, name: about.title, address }, secret);
+  }
+
+  async function connectAccount({ who, id } = {}) {
+    if (typeof who !== 'string' || !Object.hasOwn(PROVIDERS, who)) throw new Trouble('That is not a sign-in that I know.');
+    const a = id == null ? null : one(id);
+    if (a && a.kind !== who) throw new Trouble('Choose the account you want to reconnect.', 'refused');
+    await waiting((signal) => authorize(who, signal, a), a?.id);
     return view();
+  }
+
+  async function upgrade(a, pass, right, reason) {
+    const prompt = question(a, right, reason);
+    if (talk.by || (agent.running && agent.by)) throw new Trouble('Ask me for that task directly so I can check the permission with you.', 'refused');
+    if (asking || signing || agent.approval) throw new Trouble('Finish the other permission request first, then ask me again.', 'refused');
+    const { request, epoch } = talk, { halts } = agent;
+    const current = () => live.get(a.id)?.pass === pass && halts === agent.halts && epoch === talk.epoch && request === talk.request;
+    asking = a.id;
+    try {
+      const answer = await agent.consent(prompt);
+      if (!answer.yes) throw new Trouble('I left your permissions alone and stopped that task.', 'refused');
+      if (!current() || signing) throw new Trouble('The task changed, so I stopped.', 'stopped');
+      await waiting(async (signal) => {
+        const stopped = () => signing?.account === a.id && signing.abort();
+        talk.once?.('stopped', stopped);
+        talk.once?.('asked', stopped);
+        try {
+          await authorize(a.kind, AbortSignal.any([signal, pass.life.signal]), a, right, current);
+          if (!current()) throw new Trouble('The task changed, so I stopped.', 'stopped');
+        } finally {
+          talk.off?.('stopped', stopped);
+          talk.off?.('asked', stopped);
+        }
+      }, a.id);
+    } finally {
+      asking = null;
+    }
   }
 
   /** @param d { known: a name from the list, url, command, name, token, client } */
@@ -225,14 +309,21 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
   async function test({ id } = {}) {
     const a = one(id);
     try {
-      closeOne(id); // from the beginning, as tomorrow morning
+      if (!Object.hasOwn(PROVIDERS, a.kind)) closeOne(id);
       const l = opened(a);
       if (l.mcp) {
         const got = await l.mcp.open();
         vault.update(id, { tools: slim(got.tools) });
+      } else if (l.pass) {
+        // A connection test must never prompt for mail or a missing calendar.
+        const saved = vault.secret(id);
+        if (saved.subject) {
+          if ((await identity(l.pass)).subject !== saved.subject) throw new Trouble('The account changed. Sign in again under Connections.', 'auth');
+        } else if (a.kind === 'microsoft' || l.pass.has('mailRead')) await l.box.address(); // old sign-ins predate the profile permission
+        else throw new Trouble('Sign in again under Connections to verify this account.', 'auth');
+        if (l.cal && l.pass.has('calendarRead')) await l.cal.events(Date.now(), Date.now() + 7 * 86400e3);
       } else {
         if (a.kind === 'mail') await l.box.test();
-        else if (l.box) await l.box.address();
         if (l.cal) await l.cal.events(Date.now(), Date.now() + 7 * 86400e3);
       }
       told(a, null);
@@ -245,47 +336,99 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
     return view();
   }
 
-  async function disconnect({ id } = {}) {
+  function forgetAccount(id) {
+    if (signing?.account === id) signing.abort();
+    vault.remove(id);
+    closeOne(id, false);
+    state.delete(id);
+    // A numbered message or event may still hold a reference to its old client.
+    for (const service of [mail, calendars]) {
+      for (const [n, item] of service.all) if (item.account?.id === id) service.all.delete(n);
+      for (const key of service.numbers.keys()) if (key.startsWith(id + ' ')) service.numbers.delete(key);
+    }
+    if (skill.told?.mails?.some((m) => m.account?.id === id)) skill.told = null;
+    if (skill.reading && !mail.all.has(skill.reading.mail)) skill.reading = null;
+    skill.pending = null;
+    changed();
+  }
+
+  // Revocation covers the whole Google Cloud project, including its other
+  // desktop client for the same person. Leave all other identities alone.
+  function sibling(a) {
+    const other = a.kind === 'google' ? 'drive' : 'google';
+    const project = (who) => {
+      const client = clients.get(who);
+      return client?.id.match(/^(\d+)-/)?.[1] || client?.projectNumber;
+    };
+    if (!project(a.kind) || project(a.kind) !== project(other)) return null;
+    const subject = vault.open(a.secret)?.subject;
+    return subject && vault.list(other).find((b) => subject === vault.open(b.secret)?.subject);
+  }
+
+  async function disconnect({ id, localOnly = false, work = false } = {}) {
     const a = one(id);
-    let left = '';
-    if (a.kind === 'google' || a.kind === 'microsoft' || a.kind === 'app') {
-      let pass = null;
+    let left = '', pass, providerPage = '', revoked = false;
+    const desktop = Object.hasOwn(PROVIDERS, a.kind);
+    const related = desktop && a.kind !== 'microsoft' && !localOnly && sibling(a);
+    if (desktop || a.kind === 'app') {
       try {
         pass = opened(a).pass || opened(a).mcp.link.pass;
       } catch {} // it cannot be opened any more, which is no reason to keep it
-      const ended = pass && (await pass.revoke().catch(() => false));
-      if (pass && !ended) left = `I have forgotten the sign-in. To end it on ${a.name}’s side as well, remove Bob in your account there${a.kind === 'microsoft' ? ', under “Apps and services you’ve given access”' : ''}.`;
-    } else if (a.kind === 'mail') left = 'I have forgotten the app password. You can delete it on the provider’s page as well.';
-    closeOne(id, false);
-    state.delete(id);
-    vault.remove(id);
-    return { view: view(), left };
+    }
+    forgetAccount(id); // an outage must never keep a local sign-in alive
+    if (pass && !localOnly) revoked = await pass.revoke().catch(() => false);
+    if (desktop && !revoked) {
+      providerPage = 'permissions:' + (a.kind === 'microsoft' ? (work ? 'work' : 'microsoft') : 'google');
+      left = `Disconnected here. To revoke access at ${a.name}, remove the app for ${a.address} on the provider’s page.`;
+      if (!localOnly) {
+        try {
+          await shell.openExternal(ACCOUNT_PAGES[providerPage]);
+        } catch {
+          left = 'Disconnected here. I could not open the permissions page. Use the link below to finish when you’re online.';
+        }
+      }
+    } else if (revoked && desktop) {
+      if (related && vault.get(related.id)) opened(related).pass.end();
+      left = `Google accepted the request to revoke all access for ${a.address} in this project.`;
+    } else if (a.kind === 'app' && pass && !revoked) left = `I have forgotten the sign-in. Remove Bob in your ${a.name} account as well.`;
+    else if (a.kind === 'mail') left = 'I have forgotten the app password. You can delete it on the provider’s page as well.';
+    return { view: view(), left, providerPage, revoked };
   }
 
   function view() {
     const show = (a) => ({ id: a.id, kind: a.kind, name: a.name, address: a.address, trouble: state.get(a.id)?.trouble || '', checked: state.get(a.id)?.at || 0, readOnly: a.kind === 'ical' });
+    const accounts = vault.all.filter((a) => Object.hasOwn(PROVIDERS, a.kind)).map((a) => {
+      const saved = vault.open(a.secret), pass = saved?.pass, account = show(a);
+      const ended = !pass || pass.ended || (!pass.refresh && pass.until <= Date.now());
+      if (ended) account.trouble = pass ? 'Sign in again to reconnect this account.' : 'I can’t unlock this sign-in. Disconnect it and connect again.';
+      const scope = ended ? '' : pass.scope;
+      return { ...account, rights: granted(a.kind, scope), access: labels(a.kind, scope), temporary: !!pass && !pass.refresh, waiting: signing?.account === a.id };
+    });
     const steps = (all) => Object.entries(all).map(([key, p]) => ({ key, title: p.title, steps: p.steps, page: !!p.page }));
     return {
+      accounts,
       mail: vault.all.filter((a) => kinds.mail.includes(a.kind)).map(show),
       calendar: vault.all.filter((a) => kinds.calendar.includes(a.kind)).map(show),
       apps: vault.list('app').map((a) => ({ ...show(a), tools: (a.tools || []).map((t) => ({ name: t.name, title: t.title || t.name, about: t.description.replace(/\s+/g, ' ').slice(0, 160), always: a.always?.[t.name] === print(t), asks: tools.asks({ app: { always: {} }, tool: t }) })) })),
       providers: { mail: steps(MAIL), calendar: steps(CALENDARS) },
       suggested: APPS.filter((x) => !vault.list('app').some((a) => a.listed === x.name)).map((x) => ({ name: x.name, about: x.about, where: new URL(x.url).hostname, checked: !!x.docs })),
-      signIn: Object.fromEntries(Object.entries(PROVIDERS).map(([k, p]) => [k, { title: p.title, ready: !!client(k), own: !!vault.client(k) }])),
+      signIn: Object.fromEntries(Object.entries(PROVIDERS).map(([k, p]) => [k, { title: p.title, ready: !!clients.get(k), own: !!vault.client(k), picker: !!clients.picker(k) }])),
     };
   }
 
-  const PAGES = { ...Object.fromEntries(Object.entries(MAIL).map(([k, p]) => [`mail:${k}`, p.page])), ...Object.fromEntries(Object.entries(CALENDARS).map(([k, p]) => [`calendar:${k}`, p.page])), 'client:google': 'https://console.cloud.google.com/auth/clients', 'client:microsoft': 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade' };
+  const PAGES = { ...Object.fromEntries(Object.entries(MAIL).map(([k, p]) => [`mail:${k}`, p.page])), ...Object.fromEntries(Object.entries(CALENDARS).map(([k, p]) => [`calendar:${k}`, p.page])), ...ACCOUNT_PAGES };
   home.page('connections', {
     state: view, connectMail, connectCalendar, connectAccount, connectApp, test, disconnect,
     cancel: () => signing?.abort(),
     // Only pages from the list, so that the window can never send the user anywhere else.
-    open: (key) => void (Object.hasOwn(PAGES, key) && PAGES[key] && shell.openExternal(PAGES[key])),
-    setClient({ who, id, secret } = {}) {
-      if (!Object.hasOwn(PROVIDERS, who)) throw new Trouble('That is not a sign-in that I know.');
-      const value = text(id, 300);
-      if (value && !(who === 'google' ? /^[\w-]+\.apps\.googleusercontent\.com$/ : /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i).test(value)) throw new Trouble(who === 'google' ? 'A Google client ID ends in .apps.googleusercontent.com.' : 'A Microsoft client ID looks like 1a2b3c4d-1111-2222-3333-1a2b3c4d5e6f.');
-      vault.setClient(who, value ? { id: value, secret: text(secret, 300) } : null);
+    open: (key) => Object.hasOwn(PAGES, key) && PAGES[key] && shell.openExternal(PAGES[key]),
+    setClient(d) {
+      if (signing) throw new Trouble('Finish signing in or cancel before changing the registration.');
+      clients.set(d);
+      for (const a of vault.list(d.who)) {
+        const active = live.get(a.id)?.pass;
+        if (active) active.about = provider(a.kind, vault.secret(a.id));
+      }
       return view();
     },
     always({ id, tool, on } = {}) {
@@ -300,6 +443,10 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
   // --- the ways in ----------------------------------------------------------------
   const skill = new Skill({
     mail, calendars, hasMail: () => has('mail'), hasCalendar: () => has('calendar'), openPage: () => home.open('connections'),
+    consent: (question) => {
+      if (!agent.running) agent.halted = false;
+      return agent.consent(question, null, { calendar: true });
+    },
     chatting: () => CHATS.has(appOf(agent.front?.())),
     reminders: (from, to) => parts?.tasks?.inside?.skill?.during?.(from, to),
     busy: (what) => agent.running || talk.setState('thinking', what),
@@ -320,6 +467,7 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
     },
   });
   talk.use(skill);
+  talk.on?.('account-changed', () => signing?.abort());
   const link = { mail, calendars, tools, has, count, recent: () => Date.now() - skill.last < RECENT_MS };
   require('../packs/connections').link = link;
 
@@ -342,7 +490,7 @@ function connections({ app, home, shell, agent, talk, onQuit, parts }, more = {}
   const event = (words) => (!has('calendar') ? null : words ? skill.event(words) : true);
   /** Which mailboxes there are, by name and address only. */
   const mailboxes = () => kinds.mail.flatMap((k) => vault.list(k)).map(({ kind, name, address }) => ({ kind, name, address }));
-  return { ...link, vault, view, skill, brief, event, mailboxes };
+  return { ...link, vault, view, skill, brief, event, mailboxes, accounts, picker: clients.picker };
 }
 
 module.exports = connections;

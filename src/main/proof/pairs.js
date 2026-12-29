@@ -14,8 +14,51 @@ const YOURS = 'name|address|e-?mail|mail|help|car|phone|number|account|order|tea
 const THEN_LESS = 'more|less|better|worse|rather|larger|smaller|bigger|higher|lower|greater|fewer|faster|slower|older|younger|earlier|easier|harder|cheaper|longer|shorter|stronger|weaker|sooner|further|farther|closer|nicer|richer|taller|wider|deeper|warmer|colder|hotter|quicker|smarter|safer|cleaner|newer|heavier|lighter|darker|louder|quieter|busier|happier|bolder|simpler';
 const NOW = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 const DOING = 'going|coming|doing|trying|looking|getting|making|working|waiting|planning|asking|using|taking|leaving|moving|talking|thinking|having|sending|running|hoping|expecting|offering|telling|selling|buying';
+const PERSON = 'wife|husband|partner|brother|sister|mother|father|mom|mum|dad|parent|son|daughter|child|kid|friend|cousin|neighbou?r|roommate|colleague|coworker|teacher|student|manager|employee|client|customer|owner|doctor|dentist|nurse|patient|driver|reader|writer|user|server|dog|cat|baby|boy|girl|man|woman|person';
 
 const RULES = [
+  // Look beyond the next word when a complete verb phrase or noun phrase settles it.
+  ['their', 'there', '~', "(?:may|might|should|could|will|would|must|can) (?:(?:or (?:may|might|can|could) )?not |still |also |soon |even )?(?:be|have been|seem|remain|exist)\\b"],
+  ['their', 'there', "\\b(?:is|are|was|were|isn't|aren't|wasn't|weren't)\\s+", '(?:an?|any|anything|anyone|anybody|some|something|someone|enough|no|nothing|another|(?:still|really|even|also) (?:an?|any|some|no))\\b'],
+  ['their', 'there', '\\bhow (?:many|much) [^.!?,;\\n]{1,60}\\b(?:is|are|was|were)\\s+', '(?:and|or|in|on|at|for|to|with)\\b'],
+  ['their', "there's", '(?<!\\b(?:is|was|are|were|be|been|has|have|had) )', '(?:nothing|something) (?:i|we|you|he|she|they) (?:can|could|will|would|should|must|need|want|know)\\b'],
+  ['there', 'their', START, '(?:' + THINGS + ') (?:is|are|was|were|has|have|will|would|can|could|should|might)\\b'],
+  ['there', "they're", '\\b(?:know|think|believe|guess|said|say|hope|sure) (?:that )?', 'from [a-z]{4,}\\b(?! (?:is|are|was|were)\\b)'],
+  ["you're", 'your', '\\b(?:to|on|for|with|in|by|from|about|of|at|over|under|into|through|using|use|bring|check|show|send|share|need|want|love|like)\\s+', '(?:' + THINGS + '|' + YOURS + '|files?|data|documents?|details?|books?|answers?|work)\\b'],
+  ["you're", 'your', '~', '(?:' + THINGS + '|files?|documents?|books?) (?:usually |always |often |never |sometimes )?(?:are|were|have|will|would|should|could|can|must|need|want|use|do|feel|think|expect|pay|say|see|evaluate|decide|choose|find|get|make|like|work|come|go|help)\\b'],
+  ['you', 'your', '\\b(?:about|from|on|in|with|at|of|to|know|confirm|check|enter|change|update|verify|include|attach)\\s+', '(?:preferences?|e-?mail address|phone number|account|user ?name|password|payment|billing|contact details|full name|order number|database|company|family|parents|friends|colleagues|manager|team|customers|clients|computer|device|car|website|address|invoice|signature)\\b'],
+  ['its', "it's", START, '(?:(?:kind|sort) of (?:an?|the)|(?:all|pr[ei]t{2,3}y|quite|rather|fairly|extremely|incredibly|surprisingly|absolutely|completely|totally) (?:too|very|much|really))\\b'],
+  ['its', "it's", '~', '(?:illegal|legal|essential|necessary|unlikely|likely|dangerous|safe|unfair|normal|unusual|wise|better|important|wrong|okay|ok) (?:to|that|if|when|for)\\b'],
+  ['its', "it's", '\\b(?:know|think|said|say|sure|guess|because|if|so|but|when)\\s+', '(?:lost|stolen|gone|missing|damaged|finished|done|broken|ready|closed|open|locked|late|over|available|true|false|real|safe|possible|illegal)' + END],
+  ["it's", 'its', '~', "(?:['\"]\\w+['\"]|[a-z]+(?:tion|ment|ity|ness|ance|ence|ship|er|or)|name|price|value|purpose|job|role|goal|size|owner|cost|color|colour|title) (?:is|was|has been|will be|would be)\\b"],
+  ["it's", 'its', '\\b(?:to|from|of|on|by|with|for|in|about|despite|under|over|among|between)\\s+', '(?:[a-z]{3,}(?:ers|ors|ments|tions|ties|ies)|(?:online|internal|external|public|private|official|annual|local|main|entire|original) [a-z]{3,})\\b'],
+  ['to', 'too', '\\b(?:' + SO + ')\\s+', '(?:large|wide|deep|thick|thin|strong|weak|nice|young|tall|bright|hard|soft|strict|simple|difficult|dangerous|costly|risky|complex|scary|strange|easy|poor|rich|tight|loose|noisy|busy|tired|boring|painful|stressful|confusing|important|powerful|sensitive|uncomfortable)\\b(?!-)(?=\\s*(?:[.!?,;:]|$)|\\s+(?:to|for|that|and|but|though|as|even|now|here|there|today|sometimes)\\b)'],
+  ['to', 'too', '\\b(?:is|was|were|are|looks?|seems?|sounds?|feels?) (?:really |pretty |very |quite )?(?:good|great|nice|fine|bad|amazing|fun|helpful|friendly|cheap|expensive|fast|slow|happy|easy|hard|delicious|beautiful|useful|interesting|tired|late|busy|ready)\\s+', '(?=\\s*[.!?])'],
+  ['quiet', 'quite', '~', '(?:so|as) (?:[a-z]{3,}(?:ed|ing|ful|ous|ive|able|ent|ant|ly)|good|bad|nice|well|much|many|far|often|long|hard|fast|slow|big|small|high|low|easy|difficult|happy|sad|sure)\\b'],
+  ['to', 'too', '\\b(?:is|was|are|were|seems?|looks?|feels?)\\s+', '(?:narrow|warm|cool|dry|wet|quiet|clean|light|thin) (?:for|to)\\b'],
+  ['no', 'know', '\\b(?:let|lets|letting) (?:me|us|him|her|them)\\s+', '(?:an?|some|more|anything|everything|something|soon|now|later|today|tomorrow|when|which|once|as soon|asap|by|before|after)\\b'],
+  ['no', 'know', "\\b(?:i|we|they|you|don't|doesn't|didn't|did|do|does) (?:already |really |even |still |just )?", "(?:i|we|she|he|they|you) (?:have|had|can|could|should|will|would|are|were|was|is|need|want|do|did|don't|didn't|must)\\b"],
+  ['no', 'know', '\\bi\\s+', '(?=\\s*[.!?])'],
+  ['sea', 'see', '\\b(?:places?|things?|people|something|nothing|sights?|want|wanted|like|love|need|hope|wish|able|trying|try|expect|hard|easy|wait) to\\s+', '(?=\\s*(?:[.!?,;:]|$)|\\s+(?:in|at|on|during|from|near|today|next|when|while|for)\\b)'],
+  ['won', 'one', '\\b(?:the|this|that|only|every|each|another|any|no|for|with|about|in|at|from|on|to)\\s+', '(?:free |more |extra |last |single |other )?(?:time|place|person|thing|way|day|week|month|year|hour|minute|night|ticket|offer|item|copy|room|reason|question|example|problem|chance|point|job|child|car|book|option|case)\\b'],
+  ['where', 'were', '\\b(?:both|all|most|many|some|several|few|two|three|four|five|six|seven|eight|nine|ten|\\d+) of (?:them|these|those|us|you)\\s+', '(?:under|in|on|at|with|from|against|for|over|near|by|not|very|also|already|still)\\b'],
+  ['write', 'right', '\\b(?:went|came|walked|ran|drove|looked|lied|stood|sitting|standing|put|left|turned|turn|straight)\\s+', '(?:to|in|into|at|by|on|through|next to|beside|behind|past|under|over|across) (?:my|the|his|her|your|our|their|me|us|him|them|you|it)\\b'],
+  ['sight', 'site', '~', '(?=\\s*:?\\s*(?:https?://|www\\.))'],
+  ['hear', 'here', START, '(?:we|you|they) (?:are|go|come)\\b'],
+  ['advice', 'advise', '\\b(?:can|could|would|will|should|may|please|kindly|must)\\s+', '(?:me|us|them|you|him|her|whether|if|how|when|what|that)\\b'],
+  // The following finite verb needs a subject. "Who's offered help" could stand on
+  // its own, but "who's latest offer was accepted" needs a possessive.
+  ["who's", 'whose', '~', '(?!(?:at|on|in|doing|reading|writing|working|going|been|going to|the|an?) )(?:[a-z]+ ){1,2}(?:books?|goals?|plans?|projects?|proposals?|work|offers?|ideas?|orders?|reports?|history|accounts?|applications?|names?|property|terms|decisions?|interests?|responsibilities|requests?|parents?|products?) (?:is|are|was|were|has|have|will|would|should|include|includes|remain|remains)\\b'],
+  ['bachelors', "bachelor's", '~', 'degrees?\\b'],
+  ['masters', "master's", '~', 'degrees?\\b'],
+  ...['cat', 'dog', 'pet', 'friend', 'brother', 'sister', 'mother', 'father', 'son', 'daughter', 'husband', 'partner', 'teacher', 'doctor', 'manager'].map((noun) =>
+    [noun + 's', noun + "'s", '\\b(?:the|my|your|our|his|her|their)\\s+', '(?:full |first |last |middle )?(?:name|birthday|address|phone number|email|job|age) (?:is|was|has|will|would)\\b']),
+  // An auxiliary or a second subject makes a bare verb legitimate. Keep the noun
+  // version at the start of a clause, with a clear infinitive after it.
+  ...['want', 'need', 'like', 'plan', 'hope', 'seem', 'pretend', 'intend', 'expect', 'refuse', 'decide', 'agree'].map((verb) =>
+    [verb, verb + 's', '(?:^|[.!?,;:]\\s*|\\b(?:because|if|when|while|since|unless|but) )(?:(?:my|your|his|her|our|their|the|this|that) (?:' + PERSON + ')|he|she|it) (?:really |also |still )?', 'to [a-z]+\\b']),
+  ...['take', 'make', 'work', 'know', 'live', 'look', 'think', 'feel', 'need', 'like', 'want', 'mean', 'use', 'love', 'come', 'give', 'say'].map((verb) =>
+    [verb, verb + 's', '(?:^|[.!?,;:]\\s*|\\b(?:because|if|when|while|since|unless|but|what|how|where|why|time|step|decision) )(?:he|she|it) (?:really |also |still )?', '(?:[a-z]+\\b|(?=\\s*[.!?,;:]))']),
   // their, there, they're
   ['their', 'there', '~', `(?:is|are|was|were|isn't|aren't|wasn't|weren't|will be|has been|have been|had been|might be|may be|must be|should be|could be|would be|seems? to|appears? to|exists?)\\b`],
   ['their', 'there', '\\b(?:over|out|up|down|right|from|go|went|been|get|got|going|stay|stayed|live|lived|sit|hi|hello|hey)\\s+', END],
@@ -24,7 +67,7 @@ const RULES = [
   ['there', 'their', '~', 'own\\b'],
   ['there', 'their', '\\b(?:of|for|with|from|by|about|to|on|at|like|loved?|lost|changed?|know|improve|use|using|used|have|has|do|did|meet|see|take|took|give|gave|gives|all|visit|check|called|call|make|making|made|pay|share|show|told|raise|raised|under|into|respect|enjoy|eat|eating|taking|signing|changing|leaving|losing|spending|putting|open|opened|get|leave|lose|losing|keep|sell|run|buy|find|found|and|in)\\s+', `(?:${THINGS})\\b(?!\\s+(?:is|are|was|were)\\b)`],
   ['there', 'they\'re', START, `(?:going to|gonna|trying to|looking (?:for|to|at)|coming (?:to|over|back|home)|getting|doing|working on|waiting for|planning|supposed|not (?:going|sure|coming|the)|all (?:going|very|so)|really (?!is|are|was|were|isn|aren|has|have)|sorry|happy|ready|busy|late)\\b`],
-  ['they\'re', 'their', '~', `(?:own|${THINGS})\\b(?!-)`],
+  ["they're", 'their', '~', "(?!(?:friends?|members|teachers?|students|employees|customers|users|parents|children|clients?)(?=\\s*(?:[.,;!?)]|$)| (?:now|again|of|at|in|from|with|too|and|who|here|there|for)\\b))(?:own|" + THINGS + ")\\b(?!-)"],
   ['they\'re', 'there', '~', '(?:is|are|was|were|will be|has been|have been)\\b'],
   ['they\'re', 'there', '\\b(?:over|out|up|down|from|go|went|been|get|got)\\s+', END],
   // your, you're
@@ -87,7 +130,7 @@ const RULES = [
   // know, no, now, knew, new
   ['no', 'know', '\\b(?:i|you|we|they|don\'t|didn\'t|do you|doesn\'t|let (?:me|us|him|her|them)|to|not|should|would|won\'t|must|might)\\s+', '(?:that|how|what|when|where|why|who|if|whether|you|it|him|her|them|about|the|this|your|my|which|because)\\b(?!-)'],
   ['no', 'know', '\\blet (?:you|ya|u|everyone|everybody)\\s+', '(?:~|\\S)'],
-  ['no', 'know', '\\b(?:let (?:me|us|him|her|them)|don\'t|didn\'t|doesn\'t|(?:do|did) you|should|wouldn\'t|as you|you)\\s+', END],
+  ['no', 'know', "(?<!\\b(?:tell|told|telling|tells|giving|gave|give|gives|said|say) )\\b(?:let (?:me|us|him|her|them)|don't|didn't|doesn't|(?:do|did) you|should|wouldn't|as you|you)\\s+", END],
   ['know', 'no', '~', '(?:longer|matter (?:what|how|who|where|when)|problems?|worries|doubt|need|reason|charge|response|issues?)\\b'],
   ['know', 'no', `\\b(?:there (?:is|are|was|were)|there's|is|has|have|with|it's|that's|in|make|makes|see)\\s+`, '(?:one|way|idea|time|problem|need|reason|chance|point|room|money|sense|other|more|cost|use|rush|hurry|answer)\\b'],
   ['know', 'now', '\\b(?:right|until|till|by|from|up to|just|for|as of|even|and|only)\\s+', '(?=\\s*(?:[.,;!?]|$)|\\s+(?:on|and|the|that|it|we|i)\\b)(?<!\\bfrom know that|and know (?:that|the|it|we|i|and|on)|just know (?:that|the|it|we|i)|even know (?:that|the|it|we|i)|for know (?:the|it))'],
@@ -431,6 +474,8 @@ function meant(low, from, to) {
   const list = table.get(low.slice(from, to));
   if (!list) return '';
   const start = Math.max(0, low.lastIndexOf('\n', from - 1) + 1, from - 160), before = low.slice(start, from);
+  // These can be verbs after a modal ("we have to slow down", "it has to close").
+  if (low.slice(from, to) === 'to' && /\b(?:have|has|had|got|get|getting) $/.test(before) && /^ (?:slow|close|fast|lower|heat|double|clean|dry)\b/.test(low.slice(to))) return '';
   let next = to;
   while (next < low.length && /[^\S\n]/.test(low[next])) next++;
   for (const { right, before: b, after: a, not } of list) {

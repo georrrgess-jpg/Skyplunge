@@ -2,7 +2,7 @@
 // Questions about a video. The place is looked for on the PC first; the model only gets the passages around it, or the
 // whole of the captions where a question needs that. Nothing it says counts before it is checked here: the words that it
 // says it goes by must stand in the captions, and a number in its answer has to be among them.
-const { Index, whereSaid, numbersIn, tokens, stem } = require('./search');
+const { Index, whereSaid, numbersIn, tokens, stem, term } = require('./search');
 const { timeOf } = require('./captions');
 const { tame } = require('../outside');
 
@@ -133,9 +133,18 @@ class Film {
 
   /** The cue in a passage where the words of a question come, rather than the start of the passage. */
   exact(p, q) {
-    const want = new Set(this.index.find(q, 1).words), list = this.cues.slice(...p.cues);
-    const score = (c, i) => [c, list[i + 1]].filter(Boolean).reduce((n, x, k) => n + new Set(tokens(x.text).map(stem).filter((w) => want.has(w))).size * (k ? 0.5 : 1), 0);
-    return list.map((c, i) => ({ at: c.at, n: score(c, i) })).sort((a, b) => b.n - a.n || a.at - b.at)[0]?.at ?? p.at;
+    const { hits, words } = this.index.results(q);
+    let offset = hits.find((h) => h.p === p)?.offset;
+    for (const cue of this.cues.slice(...p.cues)) {
+      if (offset >= 0) {
+        offset -= tokens(cue.text).length;
+        if (offset < 0) return cue.at;
+      } else if (numbersIn(cue.text).some((n) => words.includes(n))) {
+        // "Forty two" can match 42 in the passage without a literal token for it.
+        return cue.at;
+      }
+    }
+    return p.at;
   }
 
   /**
@@ -144,12 +153,12 @@ class Film {
    * @param after only from this second on  @returns { at, sure, hits }
    */
   topic(what, after = 0) {
-    const stems = new Set(this.index.find(what, 1).words), chapter = this.chapters.find((c) => c.at >= after - 1 && [...stems].length && [...stems].every((w) => tokens(c.title).map(stem).includes(w)));
+    const stems = new Set(this.index.find(what, 1).words), chapter = this.chapters.find((c) => c.at >= after - 1 && [...stems].length && [...stems].every((w) => tokens(c.title).map(term).includes(w)));
     if (chapter) return { at: chapter.at, sure: true, hits: [], chapter: chapter.title };
     const hits = this.index.find(what, 20).hits.filter((h) => h.p.to > after && h.share >= 0.5);
     const scored = hits.map((h) => {
-      const text = h.p.text.toLowerCase(), dense = tokens(text).map(stem).filter((w) => stems.has(w)).length;
-      const stays = [h.p.id, h.p.id + 1].map((id) => this.passages[id]).filter((n) => n && tokens(n.text).some((w) => stems.has(stem(w)))).length;
+      const text = h.p.text.toLowerCase(), dense = tokens(text).map(term).filter((w) => stems.has(w)).length;
+      const stays = [h.p.id, h.p.id + 1].map((id) => this.passages[id]).filter((n) => n && tokens(n.text).some((w) => stems.has(term(w)))).length;
       return { ...h, score: h.score + dense * 0.5 + stays * 0.8 - (LATER.test(text) ? 3.5 : 0) + (OPENS.test(text) ? 1.2 : 0) };
     }).sort((a, b) => b.score - a.score || a.p.at - b.p.at);
     if (!scored.length) return { at: null, sure: false, hits: [] };

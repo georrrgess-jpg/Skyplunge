@@ -476,17 +476,22 @@ function withoutProtectedChildren(list) {
 // Translation needs the rectangles even of unnamed or custom password boxes.
 // Keep values and URLs out of the cache request itself. Don't guess a mask
 // when the provider cannot supply a password flag or its position.
-function privacyOutline(hwnd, popups, most, pageOnly) {
-  const out = [], condition = once('privacy outline', () => {
+function privacyOutline(hwnd, popups, most, pageOnly, subjects) {
+  // Here needs even non-clickable pictures. Keep the same password checks
+  // and omit field values, including when a picture has no accessible name.
+  const out = [], condition = once(subjects ? 'visible subjects' : 'privacy outline', () => {
     const hidden = where(PASSWORD, truth(true));
-    return hidden && either([hidden, both(either([...PRESSED, DOCUMENT, ROW, WORDS].map(isType)), inView())]);
+    return hidden && either([hidden, both(either([...PRESSED, DOCUMENT, ROW, WORDS, ...(subjects ? [50006] : [])].map(isType)), inView())]);
   });
-  const gather = (root) => complete(root, condition, guarded(), most - out.length, (all) => all.every((el) => {
+  const wanted = subjects ? request('subject labels', [...BASICS, ...GUARDS, OWN_ID]) : guarded();
+  const gather = (root) => complete(root, condition, wanted, most - out.length, (all) => all.every((el) => {
     const secret = property(el, PASSWORD), type = property(el, TYPE), box = readRect(el, CACHED.BoundingRectangle);
     if (secret === null || !type) return false;
     const password = secret || (legacyState(el) & PROTECTED);
     if (box.w < 1 || box.h < 1) return !password && type !== EDIT;
     const item = { ...box, type, name: password ? '' : readString(el, CACHED.Name) };
+    if (subjects && !password) item.automationId = String(property(el, OWN_ID) || '').slice(0, 160);
+    if (subjects && !password && type === 50006) item.runtime = runtimeOf(el);
     if (password) item.password = true;
     if (property(el, FOCUS)) item.focused = true;
     if (property(el, ENABLED) !== 1) item.off = true;
@@ -556,8 +561,8 @@ function controls({ hwnd, popups, rows, most, box, browser, ask }) {
 }
 
 /** Everything in view that can be pressed or typed in. What is in a dialog or menu on top is marked as in front. */
-function outline(hwnd, popups, { words, rows, most = 700, urls = true, privacy = false, pageOnly = false }) {
-  if (privacy) return privacyOutline(hwnd, popups, most, pageOnly);
+function outline(hwnd, popups, { words, rows, most = 700, urls = true, privacy = false, pageOnly = false, subjects = false }) {
+  if (privacy) return privacyOutline(hwnd, popups, most, pageOnly, subjects);
   const gather = (root, options, front, layer) => {
     const out = [];
     each(root, outlined(options), details(), most, (el) => {

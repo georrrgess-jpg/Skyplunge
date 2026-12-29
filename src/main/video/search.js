@@ -12,6 +12,23 @@ remove delete erase get-rid
 big large size
 fast quick speed
 picture image photo
+audio sound
+height tall high
+width wide
+depth deep
+length long
+last final
+first initial
+following next
+network net
+take extract
+return output produce
+need require necessary
+limit maximum largest biggest
+minimum smallest
+contain include
+answer response
+word term
 error mistake bug problem issue
 folder directory
 install download setup
@@ -83,27 +100,88 @@ function numbersIn(text) {
   return out;
 }
 
-const FAMILY = new Map();
-for (const [i, l] of ALIKE.entries()) for (const w of l) FAMILY.set(stem(w), [...(FAMILY.get(stem(w)) || []), i]);
 const plain = (s) => String(s).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[‘’]/g, "'");
 const tokens = (s) => plain(s).replace(/(\d)[,](?=\d{3}\b)/g, '$1').match(/[\p{L}\p{N}]+(?:'\p{L}+)?/gu) || [];
+// Search also folds regular plurals like "buses" and "boxes". Leave the stricter
+// comparison used for a claimed quote alone.
+const term = (w) => stem(w.replace(/(ss|us|as|sh|ch|x|z)es$/, '$1'));
+const FAMILY = new Map();
+for (const [i, l] of ALIKE.entries()) for (const w of l) FAMILY.set(term(w), [...(FAMILY.get(term(w)) || []), i]);
+const WEAK = new Set('more most other before after another nothing change know still own really instead too well way same hardly anybody take see think'.split(' ').map(term));
 /** The words of a question that say what it is about, as stems. */
 function wordsOf(text) {
   const list = tokens(text), about = list.filter((w) => !LITTLE.has(w) && w.length > 1);
-  return [...new Set((about.length ? about : list).map(stem))];
+  return [...new Set((about.length ? about : list).map(term))];
 }
 
-const AMOUNT = /\bhow (?:many|much|big|long|old|far|tall|high|small|large|hot|fast|often|accurate|heavy)\b|\bwhat (?:size|temperature|percentage|number|value|speed)\b|\bat (?:what|which) (?:age|temperature|speed)\b/i, YEAR = /\b(?:which|what) (?:year|decade)s?\b|\bwhen (?:was|were|did)\b/i, PERSON = /\b(?:who|whose|whom)\b|\bwhich (?:company|conference|person|city|country|program|paper|tool|dataset|network)\b/i;
+const AMOUNT = /\bhow (?:many|much|big|long|old|far|tall|high|wide|deep|small|large|hot|fast|often|accurate|heavy)\b|\bwhat (?:size|temperature|percentage|number|value|speed)\b|\bat (?:what|which) (?:age|temperature|speed)\b/i, YEAR = /\b(?:which|what) (?:year|decade)s?\b|\bwhen (?:was|were|did)\b/i, PERSON = /\b(?:who|whose|whom)\b|\bwhich (?:company|conference|person|city|country|program|paper|tool|dataset|network)\b/i;
+const FREQUENCY = /\bhow often\b|\bfrequency\b/i;
+const RECURRENCE = new Set('every daily weekly monthly annually hourly'.split(' ').map(term));
+const NUMBER_WORDS = new Set(Object.keys(NUMBERS).map(term));
+const numberWord = (w) => /^\d/.test(w) || NUMBER_WORDS.has(w);
+const SPAN = 32; // about a sentence either side of a word, even across a passage break
+
+// Someone repeating a line may remember even the little words that do not
+// usually help search. Keep them and jump to the beginning of the line.
+function phraseOffset({ row, start, end }, phrase) {
+  if (phrase.length < 3) return -1;
+  for (let i = start; i < end && i + phrase.length <= row.length; i++) {
+    if (row[i] === phrase[0] && phrase.every((w, k) => w === row[i + k])) return i - start;
+  }
+  return -1;
+}
+
+// A high score should point to a particular utterance. A list of mentions
+// scattered over the passage is weaker than several distinct words together.
+function focus(d, matches, question) {
+  let best = 0, offset = -1;
+  const { row, start, end } = d;
+  for (let i = start; i < end; i++) {
+    if (!matches.has(row[i])) continue;
+    const seen = new Map();
+    let shape = 0, phrase = 0;
+    for (let j = Math.max(0, i - SPAN); j <= Math.min(row.length - 1, i + SPAN); j++) {
+      const w = row[j], dist = Math.abs(i - j), closeness = 1 / (1 + dist / 9);
+      const hit = matches.get(w);
+      if (hit) {
+        seen.set(hit.word, Math.max(seen.get(hit.word) || 0, hit.value * closeness));
+        // Keep the order of phrases such as "coffee filter" versus "filter coffee".
+        if (hit.next && hit.word === w && hit.next === row[j + 1]) phrase = Math.max(phrase, closeness);
+      }
+      if (question.frequency && RECURRENCE.has(w)) shape = Math.max(shape, 4 * closeness);
+      else if (question.year && /^(?:1[5-9]|20)\d\d$/.test(w)) shape = Math.max(shape, 2 * closeness);
+      else if (question.amount && !question.frequency && numberWord(w)) {
+        // "Three apples" is stronger evidence for "how many apples" than a number somewhere nearby.
+        const counted = question.count && row[j + 1] === question.count;
+        shape = Math.max(shape, (counted ? 1 : 0.4) * closeness);
+      }
+    }
+    let score = 0;
+    for (const v of seen.values()) score += v;
+    score *= (1 + shape) * (1 + 0.12 * (seen.size - 1) + 0.3 * phrase);
+    if (score > best) { best = score; offset = i - start; }
+  }
+  return { best, offset };
+}
+
 class Index {
   /** @param passages from captions.js: [{ id, at, text, chapter }] */
   constructor(passages) {
     this.passages = passages;
     this.docs = passages.map((p) => {
-      const count = new Map(), list = tokens(p.text);
-      for (const w of list) if (!LITTLE.has(w) || /^\d/.test(w)) count.set(stem(w), (count.get(stem(w)) || 0) + 1);
-      for (const n of numbersIn(p.text)) count.set(n, (count.get(n) || 0) + 1);
+      const count = new Map(), list = tokens(p.text), row = list.map(term);
+      list.forEach((w, i) => { if (!LITTLE.has(w)) count.set(row[i], (count.get(row[i]) || 0) + 1); });
       const n = numbersIn(p.text);
-      return { p, count, number: n.some((x) => x !== '1'), year: n.some((x) => /^(?:1[5-9]|20)\d\d$/.test(x)), name: /[a-z,] (?!I\b)[A-Z][a-z]{2,}/.test(p.text), size: list.length, title: new Set(tokens(p.chapter || '').map(stem)), row: list.map(stem) };
+      for (const w of n) if (!count.has(w)) count.set(w, 1);
+      return { p, count, number: n.some((x) => x !== '1'), year: n.some((x) => /^(?:1[5-9]|20)\d\d$/.test(x)), name: /[a-z,] (?!I\b)[A-Z][a-z]{2,}/.test(p.text), size: list.length, title: new Set(tokens(p.chapter || '').map(term)), row };
+    });
+    const joins = (a, b) => a && b && a.p.chapter === b.p.chapter && b.p.at - a.p.to <= 2.5;
+    // Take both margins from the original rows. The expanded previous row
+    // already contains the start of the current passage.
+    this.docs = this.docs.map((d, i, docs) => {
+      const left = docs[i - 1], right = docs[i + 1];
+      const before = joins(left, d) ? left.row.slice(-SPAN) : [], after = joins(d, right) ? right.row.slice(0, SPAN) : [];
+      return { ...d, start: before.length, end: before.length + d.size, row: before.concat(d.row, after) };
     });
     this.usual = this.docs.reduce((n, d) => n + d.size, 0) / (this.docs.length || 1);
     this.has = new Map();
@@ -119,32 +197,59 @@ class Index {
    * @returns { hits: [{ p, score, share }], known: how much of the question the video has words for, 0 to 1 }, best first
    */
   find(text, most = 8) {
+    const { hits, known, words } = this.results(text);
+    return { hits: hits.slice(0, most), known, words };
+  }
+
+  // The question and its follow-up jumps use the same scoring and word offsets.
+  results(text) {
+    if (!this.last || this.last.text !== text) this.last = { text, ...this.rank(text) };
+    return this.last;
+  }
+
+  rank(text) {
     const asked = [...new Set([...wordsOf(text), ...numbersIn(text)])], full = asked.map((w) => Math.max(this.weight(w), 0.4));
     if (!asked.length || !this.docs.length) return { hits: [], known: 0, words: asked };
-    const kin = asked.map((w) => (FAMILY.get(w) || []).flatMap((i) => ALIKE[i].map(stem)).filter((x) => x !== w && this.has.has(x)));
-    const near = asked.map((w) => (this.has.has(w) || w.length < 5 || /^\d/.test(w) ? [] : [...this.has.keys()].filter((k) => k.length > 3 && Math.abs(k.length - w.length) < 3 && (k.startsWith(w.slice(0, -1)) || w.startsWith(k.slice(0, -1)) || off(k, w) === 1))));
-    const amount = AMOUNT.test(text), year = YEAR.test(text), person = !amount && PERSON.test(text);
-    const hits = this.docs.map((d) => {
-      let score = 0, met = 0;
-      asked.forEach((w, i) => {
-        const tf = d.count.get(w) || 0, sat = (n) => (n * 2.2) / (n + 1.2 * (0.35 + 0.65 * (d.size / this.usual)));
-        let got = sat(tf) * this.weight(w);
-        for (const k of kin[i]) got = Math.max(got, 0.55 * sat(d.count.get(k) || 0) * this.weight(k));
-        for (const k of near[i]) got = Math.max(got, 0.7 * sat(d.count.get(k) || 0) * this.weight(k));
-        if (d.title.has(w)) got += 0.8 * this.weight(w);
-        if (got > 0) met += full[i];
-        score += got;
-      });
-      // What is asked for has a shape of its own: a number, a year, a name. A passage without one can hardly answer.
-      if (score > 0 && (amount ? d.number : year ? d.year : person && d.name)) score *= year && d.year ? 1.5 : 1.25;
-      const share = met / full.reduce((a, b) => a + b, 0);
-      // Two words of the question side by side mean more than both somewhere.
-      for (let i = 1; i < asked.length; i++) for (let k = d.row.indexOf(asked[i - 1]); k >= 0; k = d.row.indexOf(asked[i - 1], k + 1)) if (d.row.slice(k + 1, k + 4).includes(asked[i])) { score += 0.6 * Math.min(this.weight(asked[i - 1]), this.weight(asked[i])); break; }
-      return { p: d.p, score: score * (0.5 + 0.5 * share), share };
-    }).filter((h) => h.score > 0).sort((a, b) => b.score - a.score || a.p.at - b.p.at);
     const sum = full.reduce((a, b) => a + b, 0);
-    const known = asked.reduce((n, w, i) => n + (this.has.has(w) ? full[i] : kin[i].length || near[i].length ? full[i] * 0.6 : 0), 0) / sum;
-    return { hits: hits.slice(0, most), known, words: asked };
+    const matches = new Map(), year = YEAR.test(text);
+    asked.forEach((word, i) => {
+      const add = (k, strength) => {
+        if (!this.has.has(k)) return;
+        const weak = WEAK.has(word) || year && word === 'year';
+        const value = strength * (0.6 + Math.min(full[i], this.weight(k))) * (weak ? 0.25 : 1);
+        if (!matches.has(k) || matches.get(k).strength < strength) matches.set(k, { word, strength, value, next: asked[i + 1] });
+      };
+      add(word, 1);
+      for (const f of FAMILY.get(word) || []) for (const w of ALIKE[f]) add(term(w), this.has.has(word) ? 0.45 : 0.8);
+      if (!this.has.has(word) && word.length >= 5 && !/^\d/.test(word)) {
+        for (const k of this.has.keys()) if (k.length > 3 && Math.abs(k.length - word.length) < 3 && (k.startsWith(word.slice(0, -1)) || word.startsWith(k.slice(0, -1)) || off(k, word) === 1)) add(k, 0.7);
+      }
+    });
+    const found = new Set([...matches.values()].map((x) => x.word));
+    const known = asked.reduce((s, w, i) => s + full[i] * (this.has.has(w) ? 1 : found.has(w) ? 0.6 : 0), 0);
+    const amount = AMOUNT.test(text), person = !amount && PERSON.test(text);
+    const count = /\bhow many (\w+)/i.exec(text)?.[1];
+    const question = { amount, year, frequency: FREQUENCY.test(text), count: count && term(count.toLowerCase()) };
+    const quoted = /["“]([^"”]+)["”]/.exec(text)?.[1];
+    const phrase = tokens(quoted || text).map(term);
+    const hits = this.docs.map((d) => {
+      const met = new Map();
+      const norm = 1.2 * (0.35 + 0.65 * (d.size / this.usual));
+      for (const [w, hit] of matches) {
+        const n = d.count.get(w) || 0, title = d.title.has(w);
+        if (!n && !title) continue;
+        const value = hit.value * ((n * 2.2) / (n + norm) + (title ? 0.8 : 0));
+        met.set(hit.word, Math.max(met.get(hit.word) || 0, value));
+      }
+      const line = phraseOffset(d, phrase);
+      if (!met.size && line < 0) return null;
+      const share = line >= 0 && !quoted ? 1 : asked.reduce((s, w, i) => s + (met.has(w) ? full[i] : 0), 0) / sum;
+      const { best, offset } = focus(d, matches, question);
+      let score = [...met.values()].reduce((a, b) => a + b, 0) * (0.5 + 0.5 * share);
+      if (amount ? d.number : year ? d.year : person && d.name) score *= year && d.year ? 1.5 : 1.25;
+      return { p: d.p, score: score + best * 2 + (line < 0 ? 0 : 4 * sum), share, offset: line < 0 ? offset : line };
+    }).filter(Boolean).sort((a, b) => b.score - a.score || a.p.at - b.p.at);
+    return { hits, known: known / sum, words: asked };
   }
 }
 /** How many letters differ, 2 for "more than one". */
@@ -183,4 +288,4 @@ function whereSaid(cues, quote, around = null) {
   return best && best.share >= 0.75 ? best : null;
 }
 
-module.exports = { Index, wordsOf, numbersIn, whereSaid, stem, tokens };
+module.exports = { Index, wordsOf, numbersIn, whereSaid, stem, term, tokens };

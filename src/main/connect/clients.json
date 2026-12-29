@@ -1,4 +1,5 @@
 {
-  "google": { "id": "", "secret": "" },
+  "google": { "id": "" },
+  "drive": { "id": "" },
   "microsoft": { "id": "" }
 }

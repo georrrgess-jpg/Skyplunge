@@ -4,7 +4,7 @@
 // kit.test.js opens the same page. It is not shipped.
 const path = require('path');
 const { mkdirSync } = require('fs');
-const { playwright, serve } = require('./access-checks');
+const { playwright, serve, settle } = require('./access-checks');
 
 /** Runs in the page. What it draws is the example that KIT.md and every new page can copy from. */
 async function draw({ look, ease, only }) {
@@ -75,7 +75,9 @@ async function open(options = {}) {
   await page.goto(`${site.base}/kit-page`);
   await page.evaluate(draw, { look: 'light', ...options });
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(500); // with less motion a new look runs down the page one level at a time
+  // Color transitions can begin late on a busy Windows renderer.
+  await page.evaluate(() => document.fonts.ready);
+  await settle(page);
   return { page, errors, close: async () => (await browser.close(), site.close()) };
 }
 module.exports = { open, draw };

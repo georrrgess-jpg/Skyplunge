@@ -2,7 +2,7 @@
 
 An [MIT-licensed](LICENSE) Manifest V3 extension for Chrome, Edge and Firefox on Windows. It lets Bob on this PC read and work in an existing signed-in tab, including a tab in the background. Click the blue border or **Stop Bob** to cancel work in that tab.
 
-Version 8.0.0. The version is set in build.js and is independent of Bob’s own.
+Version 8.1.0 adds same-window tab selection and checked tab closing for comparisons. Reload the extension after updating Bob. The version is set in build.js and is independent of Bob’s own.
 
 ## Build the unpacked extension
 

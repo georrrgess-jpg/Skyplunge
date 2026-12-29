@@ -65,8 +65,8 @@ function understand(said, { now = Date.now(), places, mine = null, names = [] } 
   if (/\bscreen ?shots?\b/i.test(t)) q.kind = 'screenshot';
   if (/\bselfies?\b/i.test(t)) q.selfie = true;
   t = (LEAD.test(t) ? t.replace(LEAD, '') : t.replace(ASKING, '')).replace(/^(?:do i have|have i (?:got|taken)|did i (?:take|make)|are there|i have|i took)\b\s*/i, '').replace(LINK, '').replace(/^(?:only|just) (?:the )?(?:ones? |those )?/i, '').replace(LINK, '').replace(/^(?:ones?|those) (?=from|with|in|at|of|that|where)/i, '');
-  // "Our wedding photos": what kind they are stands before the word.
-  t = t.replace(new RegExp(`(?<=\\S)\\s+${PICS}(?=\\s*(?:$|,|\\b(?:from|in|at|of|with|without|taken|that|where)\\b))`, 'i'), '').replace(/^(?:our|my) (?=\S)/i, '');
+  // Keep the subjects of "our wedding photos" and "a kite and a rainbow in the same photo from 2020".
+  t = t.replace(new RegExp(`(?<=\\S)\\s+(?:in (?:the same|one|a single|a) )?${PICS}(?=\\s*(?:$|,|\\b(?:from|in|at|of|with|without|taken|that|where)\\b))`, 'i'), '').replace(/^(?:our|my) (?=\S)/i, '');
   const order = /\b(?:the |my |our )?(newest|latest|most recent|recent|oldest|earliest|first)(?: ones?)?(?: first)?\b/i.exec(t);
   if (order && !/\bfirst (?:of|quarter|half|january|february|march|april|may|june|july|august|september|october|november|december|day|dance|step|time|birthday|class|communion)/i.test(t)) {
     q.order = /old|earl|first/i.test(order[1]) ? 'old' : 'new';

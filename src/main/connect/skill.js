@@ -2,6 +2,7 @@
 // "What's on today", "any new mail", "read me the last mail from Dana", "when am I free
 // tomorrow": answered from the connected mail and calendar without the model. Only plain
 // words count. Whatever says more than that, or something else, is left to the model.
+const { request } = require('./selection');
 const { Trouble } = require('./net');
 const { span, dayName, clock, minutes, DAY } = require('./days');
 const { nameOf, cut } = require('./mail');
@@ -123,13 +124,27 @@ class Skill {
 
   match(text, { wasAsked = false } = {}) {
     if (wasAsked || text.length > 160) return null; // an answer to a question of the model's
-    const t = plain(text), open = this.pending && this.now() - this.pending.at < FOLLOW_MS && this.pending;
+    let t = plain(text);
+    const scope = {};
+    // Keep the mailbox or calendar choice out of the event title and search terms.
+    t = t.replace(/\b(?:my |the )?(google|gmail|outlook(?:\.com)?|microsoft|connected|[\w.+-]+@[\w.-]+) calendar\b/, (_, name) => {
+      if (name !== 'connected') scope.calendar = name;
+      return 'my calendar';
+    });
+    if (scope.calendar && /^(?:move|reschedule|cancel|delete|remove|shift|push) /.test(t)) {
+      t = t.replace(/ (?:from|in|on) my calendar\b/, '').replace(/^(move|reschedule|cancel|delete|remove|shift|push) (?!my |the |our |(?:it|that)(?: |$))/, '$1 my ');
+    }
+    t = t.replace(/\b(google|gmail|outlook(?:\.com)?|microsoft|[\w.+-]+@[\w.-]+) (inbox|e-?mails?|mails?)\b/, (_, name, noun) => {
+      scope.mail = name;
+      return noun;
+    });
+    const open = this.pending && this.now() - this.pending.at < FOLLOW_MS && this.pending;
     this.pending = null; // whatever else is said now, a later yes is not for this
-    const hit = open && YES.test(t) ? open.yes : open && NO.test(t) ? () => ({ answer: 'Okay, I’ll leave it.' }) : this.meant(t, text);
+    const hit = open && YES.test(t) ? open.yes : open && NO.test(t) ? () => ({ answer: 'Okay, I’ll leave it.' }) : request.run(scope, () => this.meant(t, text));
     return hit && { care: 'soon', run: async () => {
       this.last = this.now();
       try {
-        return await hit();
+        return await request.run(scope, hit);
       } catch (e) {
         if (!(e instanceof Trouble)) throw e;
         if (e.code === 'none') return null;
@@ -240,8 +255,8 @@ class Skill {
     const now = this.now(), late = (promise, ms, otherwise) => Promise.race([Promise.resolve(promise).catch(() => otherwise), new Promise((r) => setTimeout(r, ms, otherwise).unref?.())]);
     const today = d.from <= now && now < d.to;
     const [got, waits, about, last] = await Promise.all([
-      this.hasCalendar() ? this.calendars.list(d.from, d.to).catch((e) => ({ events: null, failed: [e.message] })) : null,
-      today && this.hasMail() ? late(needs.waiting(this.mail, { now, most: 5 }), 4000, null) : null,
+      this.hasCalendar() ? this.calendars.list(d.from, d.to, { interactive: false }).catch((e) => ({ events: null, failed: [e.message] })) : null,
+      today && this.hasMail() ? late(needs.waiting(this.mail, { now, most: 5, interactive: false }), 4000, null) : null,
       late(this.about?.(d), 2500, null),
       late(more.more, 2500, ''),
     ]);
@@ -380,10 +395,11 @@ class Skill {
 
   async howMany() {
     this.busy?.('Counting your mail');
-    const { mails } = await this.mail.list({ unread: true }, { count: 100 }), people = mails.filter(needs.personal);
-    if (!mails.length) return { answer: 'None. Everything is read.' };
+    const { mails, failed } = await this.mail.list({ unread: true }, { count: 100 }), people = mails.filter(needs.personal);
+    const but = failed.length ? ` I could not look everywhere. ${failed[0]}` : '';
+    if (!mails.length) return { answer: failed.length ? 'None in the accounts I could check.' + but : 'None. Everything is read.' };
     this.told = { at: this.now(), mails: people.length ? people : mails };
-    return { answer: `${mails.length === 100 ? 'At least 100' : mails.length} unread${people.length && people.length < mails.length ? `, ${people.length} of them from ${people.length === 1 ? 'a person' : 'people'}: ${and([...new Set(people.slice(0, 3).map((m) => title(nameOf(m.from))))])}${people.length > 3 ? ' and others' : ''}` : ''}.` };
+    return { answer: `${mails.length === 100 ? 'At least 100' : mails.length} unread${people.length && people.length < mails.length ? `, ${people.length} of them from ${people.length === 1 ? 'a person' : 'people'}: ${and([...new Set(people.slice(0, 3).map((m) => title(nameOf(m.from))))])}${people.length > 3 ? ' and others' : ''}` : ''}.${but}` };
   }
 
   /** The inbox in two breaths: how much is new, and who waits. */

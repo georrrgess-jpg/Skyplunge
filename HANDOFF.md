@@ -25,9 +25,18 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 8.0.0, from commit `7f5fc2b` (Windows run 52421946108, 61 of 61, one job only when repeated) |
-| Version in this checkout | 8.0.0, on the branch `claude/busy-lovelace-ifr3ld`. The shared branch holds the same |
+| Version in this checkout | 8.1.0 local preview based on `46a3fe34`. No publication or installer signing. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Local preview of 8.1.0
+
+Read the [8.1 preview report](BOB-8.1-REVIEW.md) for the paired benchmarks, Windows checks and limitations. The [registration guide](GOOGLE-MICROSOFT-SETUP.md) covers two Google desktop clients and one Microsoft registration. IDs stay blank in source. No live accounts were used.
+
+- Reload Browser link 8.1 for the two new operations in `browser-extension/session.js`. Tab comparison reads only selected sources and never buys. Approval for closing tabs is tied to their window and document identities.
+- `src/main/parts/here.js` owns the temporary lesson, keys and overlay. A re-read can be slow. Hide stale geometry and retain the local identity checks. The optional Windows tests are in `test/here-live.js` and the Electron smoke test is in `test/windows-here.js`.
+- Map layout and staging are local. The exact command “do it for real” sends a frozen plan through Review and History. Group names from a model must never supply a destination path.
+- The Drive editor is a separate interactive account. Keep local file search offline until a deliberate Drive request. Subscribed calendars and app passwords remain available.
 
 ### Changes in 8.0.0
 

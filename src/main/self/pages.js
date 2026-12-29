@@ -90,7 +90,7 @@ let known = null;
 function all() {
   if (known) return known;
   const js = fs.readFileSync(path.join(__dirname, '../../renderer/home.js'), 'utf8'), list = js.slice(js.indexOf('const PAGES = ['), js.indexOf('\n];', js.indexOf('const PAGES = [')));
-  const pages = [...list.matchAll(/\{ name: '(\w+)', title: '([^']+)'([^\n]*)/g)].map(([, name, title, more]) => ({ name, title, leaf: /leaf: '([^']+)'/.exec(more)?.[1], alone: /alone: true/.test(more) })).filter((p) => !p.alone);
+  const pages = [...list.matchAll(/\{ name: '([\w-]+)', title: '([^']+)'([^\n]*)/g)].map(([, name, title, more]) => ({ name, title, leaf: /leaf: '([^']+)'/.exec(more)?.[1], alone: /alone: true/.test(more) })).filter((p) => !p.alone);
   const word = (s) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/,/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   known = {
     pages: pages.map((p) => ({ ...p, say: new RegExp(`^(?:${[...new Set([p.title, p.leaf, ...(ROUTES[p.name] || [])].filter(Boolean).map(word))].join('|')}|${ALSO[p.name] || word(p.title)})$`, 'i') })),

@@ -18,7 +18,8 @@ function doubled(text) {
         if (!(/^(?:is|was|it|you|do|can|will)$/.test(low) && !/\b(?:what|how|who|where|problem|thing|point|question|truth|fact|reason)\b[^.!?\n]{0,60}$/i.test(text.slice(0, m.index)) && !/^\s*[?!]/.test(text.slice(to)) && low !== 'do')) continue;
       } else if (low.length < 4 || (/^\s*[.!?,]?\s*$/.test(text.slice(to, to + 2)) && low.length > 6) || /^(?:very|really|super|extra|quite|sehr|muy|très|molto|heel|knock|tick|bang)$/.test(low)) continue;
     }
-    if (/^(?:in|on|by|to)$/.test(low) && /^\s*(?:the\b)?/.test(text.slice(to)) && /\b(?:log|sign|go|come|came|went|turn|hold|move|carry|pass|give|look|drop|hand|check|tune|zoom|plug|bring)(?:s|ed|ing)?\s$/i.test(text.slice(0, m.index))) continue; // "log in in the morning"
+    if (/^(?:in|on|by)$/.test(low) && /\b(?:log|sign|go|come|came|went|turn|hold|move|carry|pass|give|look|drop|hand|check|tune|zoom|plug|bring)(?:s|ed|ing)?\s$/i.test(text.slice(0, m.index))) continue; // "log in in the morning"
+    if (low === 'to' && /\b(?:come|came|coming|comes|bring|brought|brings)\s$/i.test(text.slice(0, m.index))) continue; // "came to to find ..."
     out.push({ from, to, kind: 'double', fix: [''], word: m[1], sure: 0.95 });
   }
   return out;

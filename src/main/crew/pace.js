@@ -9,6 +9,7 @@ const KINDS = ['web', 'research', 'writing', 'files', 'office', 'windows', 'hand
 const KEEP = 60; // of each kind so many, the latest
 const LOOK = 40; // so many of them a range is made from
 const LATELY = 12; // and so many of them say what is usual
+const RECENT = 24; // for changes in speed shared by different kinds during this session
 const ENOUGH = 3;
 const LEAST = 800, MOST = 60 * 60e3; // what is over at once, or took an hour, tells nothing about the others
 const TOP = 0.95; // the rest of the way is only there when it is over
@@ -59,6 +60,7 @@ class Pace {
   constructor(kept = {}, save = () => {}) {
     this.save = save;
     this.kept = {};
+    this.recent = [];
     for (const k of KINDS) {
       const list = (Array.isArray(kept?.[k]) ? kept[k] : []).filter((x) => plausible(x)).slice(-KEEP);
       if (list.length) this.kept[k] = list;
@@ -68,12 +70,14 @@ class Pace {
   /** @param more { usd, program, size } what else is known of it */
   learn(kind, ms, { usd = 0, program = '', size = '' } = {}) {
     if (!KINDS.includes(kind) || !(ms >= LEAST && ms <= MOST)) return;
+    this.recent = [...this.recent, kind].slice(-RECENT);
     this.kept[kind] = [...(this.kept[kind] || []), usd > 0 || program || size ? [Math.round(ms / 100) / 10, Math.round(Math.max(0, usd || 0) * 1e4) / 100, String(program).slice(0, 24), size] : Math.round(ms / 100) / 10].slice(-KEEP);
     this.save();
   }
 
   forget() {
     this.kept = {};
+    this.recent = [];
     this.save();
   }
 
@@ -85,9 +89,15 @@ class Pace {
     return sorted[Math.floor(sorted.length * 0.6)] * 1000; // rather a little too long than too short
   }
 
-  /** Every job that is known, the oldest first within its kind: [{ kind, s, cents or null, program, size }] */
+  /** Oldest first within its kind. The order across kinds is never written to disk. */
   all() {
-    return Object.entries(this.kept).flatMap(([kind, list]) => list.slice(-LOOK).map((x) => (Array.isArray(x) ? { kind, s: x[0], cents: x[1], program: x[2], size: x[3] } : { kind, s: x, cents: null, program: '', size: '' })));
+    return Object.entries(this.kept).flatMap(([kind, list]) => {
+      const n = this.recent.filter((k) => k === kind).length;
+      return list.slice(-LOOK).map((x, i, rows) => {
+        const [s, cents, program, size] = Array.isArray(x) ? x : [x, null, '', ''];
+        return { kind, s, cents, program, size, recent: i >= rows.length - n };
+      });
+    });
   }
 
   /** @returns 0 to 0.95, or null */
