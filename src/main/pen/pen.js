@@ -367,6 +367,13 @@ class Pen extends EventEmitter {
       await this.rest(0, signal, { always: true });
       if (now.at !== at || now.done !== done || now.real !== real) return false; // it went elsewhere, and is still to come
     }
+    // The editor may have sampled the cursor just before a click or stop.
+    // Keep the slip for the next verified position instead of erasing there.
+    if (signal?.aborted) throw new Aborted();
+    if (now.touched) {
+      now.replan = true;
+      return false;
+    }
     const s = now.list[now.at];
     await this.input.combo(['backspace']);
     let gone = now.stray.pop();
