@@ -172,7 +172,7 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 
 ### 2026-12-28, Bob 8.0.0 is put together
 
-- Branch: `claude/busy-lovelace-ifr3ld` (called `claude/account-two-9d3e` in the folder it was made in). Pushed for its first Windows run. Not merged into the shared branch, not published. The claim above is the one for this work.
+- Branch: `claude/busy-lovelace-ifr3ld` (called `claude/account-two-9d3e` in the folder it was made in). Not merged into the shared branch, not published. The claim above is the one for this work.
 - `test/marks.test.js` is about the marked sentences now. The checks for ink and labels on the screen, which had that name before, are in `test/screen-marks.test.js`.
 - Done: eight branches joined, doubled work taken out, version, README, news and privacy texts. Three reviews (does it work, is it safe, how does it feel), and their findings mended, nearly all with a test.
 - Not done:
@@ -193,14 +193,14 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
   - Website tables: 50 of 50 lists without a fault, but all 50 are made by us.
   - Marked sentences, without a key: of those that two markings both chose he marks 32 %. Both markings were made by the same AI, not by two people.
 - Tested: after the mends, on Linux: the logic suite with 6,630 tests, none failed, 3 skipped; the pages, dark and light, 362 of 362; and `test/assistants-electron.js` with the real app.
-- On a real Windows: the first runs (52410103462, 52412554590) failed in nine new scripts and in the installer. Real faults that came out of it and are mended: the installer did not build; photos were in pictures of the screen once their page was opened twice; the picture of a window reached the reader of Windows in a form it can't take, in 7.0 as well, so that translating or marking such text failed; a press on Bob's bubble counted for the program below it; the ring took the label of a text box for what is in it; the menu had no “Ask Bob” for more than 100 files; menus of programs that do not say that they open were not looked into for a tutorial; an older .NET program fell silent when a menu entry that opens a window was pressed from inside, so such entries are clicked now (`choose` in `src/main/menus/walk.js`); `set` wrote behind the old text in boxes that know no Ctrl+A. The last run of the branch says how it stands now.
+- On a real Windows: the first runs (52410103462, 52412554590) failed in nine new scripts and in the installer. Real faults that came out of it and are mended: the installer did not build; photos were in pictures of the screen once their page was opened twice; the picture of a window reached the reader of Windows in a form it can't take, in 7.0 as well, so that translating or marking such text failed; a press on Bob's bubble counted for the program below it; the ring took the label of a text box for what is in it; the menu had no “Ask Bob” for more than 100 files; menus of programs that do not say that they open were not looked into for a tutorial; an older .NET program fell silent when a menu entry that opens a window was pressed from inside, so such entries are clicked now (`choose` in `src/main/menus/walk.js`); `set` wrote behind the old text in boxes that know no Ctrl+A. Run 52421946108 on `7f5fc2b` is green, 61 of 61. One job, logic 4 of 4, passed only when repeated: “talk is answered by the voice alone” in `test/call.test.js` and “the shelf keeps the step” in `test/depth.test.js` wait for fixed times and were too early on a slow machine. `windows-music`, `windows-choice` and the logic jobs each failed once in the runs before and passed when repeated. In `windows-choice` all checks had passed, and Bob crashed while he was closing (`napi_throw`), seen once and not explained.
 - “Send to” takes what fits into a command line, a few hundred files. A way without that limit would need a library inside File Explorer. A `DropTarget` under the user's own `App Paths` or `Applications` is not used by Windows, and a `DropHandler` has to be such a library (tried in run 52415054356).
 - Not checked: no answer of a real model, no real website, no real video page, no real faces, no spoken accent.
 - Watch out for:
   - `Relay.cs` may now start `Bob.exe` for "Send to Bob": only the one beside it, only with `--from-windows`, and only after a press in the menu. It was looked at a second time.
   - Under load the ring can take more than 100 ms to appear.
   - Three tests depend on timing and may fail when the computer is busy: "the total is told during a job too" in `test/cost.test.js`, "the moment somebody begins again" in `test/over.test.js` and "typing follows a click" in `test/aim.test.js`. They pass alone.
-- Next step: a Windows run that is green in every job, then ask the owner about publishing.
+- Next step: the owner's yes for publishing 8.0.0. Release from `7f5fc2b` with run 52421946108; what comes after it is only this file. Ask separately about `bob-browser-source`, which needs the extension 8.0.0.
 
 ### 2026-12-28, Bob 7.0.0 is published
 
