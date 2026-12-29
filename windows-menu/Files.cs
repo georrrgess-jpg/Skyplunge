@@ -3,14 +3,14 @@
 // itself loads nothing of Bob's. It opens no file and looks at none. It writes their names into Bob's own folder, where he
 // finds them, starts him quietly if he isn't there, and ends.
 //
-// There is no limit to how many files there are: Windows hands them over in memory, not in a command line.
+// The menu hands over any number of files, in memory. "Send to" starts it with the names in a command line, which holds
+// 32,767 letters, a few hundred files. With more, Windows itself says that this is too long, and nothing is started.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
@@ -63,19 +63,10 @@ interface IShellItem {
   void GetAttributes(uint mask, out uint attributes);
   void Compare(IShellItem other, uint hint, out int order);
 }
-// "Send to" and files dropped on Bob's sign come this way.
-[ComImport, Guid("00000122-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IDropTarget {
-  [PreserveSig] int DragEnter(IDataObject data, uint keys, long point, ref uint effect);
-  [PreserveSig] int DragOver(uint keys, long point, ref uint effect);
-  [PreserveSig] int DragLeave();
-  [PreserveSig] int Drop(IDataObject data, uint keys, long point, ref uint effect);
-}
-
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-sealed class Chosen : IExecuteCommand, IInitializeCommand, IObjectWithSelection, IDropTarget {
+sealed class Chosen : IExecuteCommand, IInitializeCommand, IObjectWithSelection {
   const int OK = 0, FAILED = unchecked((int)0x80004005);
-  const uint FileSystemPath = 0x80058000, Copy = 1;
+  const uint FileSystemPath = 0x80058000;
   string deed = "else";
   IShellItemArray items;
 
@@ -119,42 +110,6 @@ sealed class Chosen : IExecuteCommand, IInitializeCommand, IObjectWithSelection,
     } catch (Exception e) {
       return Marshal.GetHRForException(e);
     } finally { Files.Over(); }
-  }
-
-  public int DragEnter(IDataObject data, uint keys, long point, ref uint effect) { effect &= Copy; return OK; }
-  public int DragOver(uint keys, long point, ref uint effect) { effect &= Copy; return OK; }
-  public int DragLeave() { Files.Over(); return OK; }
-  public int Drop(IDataObject data, uint keys, long point, ref uint effect) {
-    try {
-      Files.Hand("else", Dropped(data), "send");
-      effect &= Copy;
-      return OK;
-    } catch (Exception e) {
-      effect = 0;
-      return Marshal.GetHRForException(e);
-    } finally { Files.Over(); }
-  }
-
-  [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-  static extern uint DragQueryFileW(IntPtr drop, uint index, StringBuilder name, uint size);
-  [DllImport("ole32.dll")]
-  static extern void ReleaseStgMedium(ref STGMEDIUM medium);
-
-  static List<string> Dropped(IDataObject data) {
-    var form = new FORMATETC { cfFormat = 15, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_HGLOBAL }; // CF_HDROP
-    STGMEDIUM medium;
-    data.GetData(ref form, out medium);
-    try {
-      var files = new List<string>();
-      uint n = DragQueryFileW(medium.unionmember, 0xFFFFFFFF, null, 0);
-      for (uint i = 0; i < n; i++) {
-        uint length = DragQueryFileW(medium.unionmember, i, null, 0) + 1;
-        var name = new StringBuilder((int)length);
-        DragQueryFileW(medium.unionmember, i, name, length);
-        files.Add(name.ToString());
-      }
-      return files;
-    } finally { ReleaseStgMedium(ref medium); }
   }
 }
 
@@ -227,7 +182,7 @@ static class Files {
     try {
       bool serves = args.Length > 0 && args[0].TrimStart('-', '/').Equals("Embedding", StringComparison.OrdinalIgnoreCase);
       if (!serves) {
-        // The short way, without COM: BobFiles.exe [--do smaller] file file…
+        // "Send to", without COM: BobFiles.exe [--do smaller] file file…
         var files = new List<string>();
         string deed = "else";
         for (int i = 0; i < args.Length; i++) {

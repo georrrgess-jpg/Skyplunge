@@ -423,7 +423,7 @@ Five things they are good for, each started with a sentence:
 - **No need to hold.** Tap the keys and the ring stays open. Choose with the mouse, or with the arrow keys and Enter. Esc closes it.
 - **Your places stay put.** They never change by themselves. Drag them where you want them in **Settings → At your mouse**. There you can also choose other keys, or a side button of your mouse.
 - **What it costs.** Most places work on your PC for free. The others show about what they cost in small print.
-- **Ask Bob in the right-click menu.** Right-click files or folders and choose **Ask Bob**. What fits is chosen from the kind of file, and nothing is read before you choose. **Something else…** opens his line with the files in it. On Windows 11 it is under **Show more options**, because the short menu only takes programs with a signed installer. **Bob** is also under **Send to**.
+- **Ask Bob in the right-click menu.** Right-click files or folders and choose **Ask Bob**. What fits is chosen from the kind of file, and nothing is read before you choose. **Something else…** opens his line with the files in it. On Windows 11 it is under **Show more options**, because the short menu only takes programs with a signed installer. It takes any number of files. **Bob** is also under **Send to**, where Windows allows a few hundred at a time.
 - **From your browser.** With the browser link, right-click selected words or a link and choose **Send to Bob**.
 
 Bob counts on your PC which places you use, only as numbers. You can delete the counts in Settings. Removing Bob takes his lines out of the menus.

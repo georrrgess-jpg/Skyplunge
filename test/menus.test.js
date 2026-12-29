@@ -392,3 +392,11 @@ test('two windows that tell of the same entry in the same place offer one thing 
   assert.strictEqual(match([outer, { ...inner, y: 160 }], ['Properties']).many.length, 2, 'elsewhere it is another one');
   assert.strictEqual(match([{ ...inner, front: false }, outer], ['Properties']).item, outer, 'what lies on top comes before what is behind the menu');
 });
+
+test('a menu that does not say that it opens is only looked into, and nothing in it is pressed', async (t) => {
+  const { r, p } = await open(t, { bar: EDITOR }, { how: 'mouse', lag: 40 }), batch = () => ({ signal: new AbortController().signal, notes: [] });
+  const { walk } = require('../src/main/menus/walk');
+  const got = await walk(r.agent, { path: [['File']], exact: true, look: true }, batch());
+  assert.ok(got.things?.some((x) => /Print/.test(x.name)), JSON.stringify(got));
+  assert.deepStrictEqual(p.chosen, []);
+});

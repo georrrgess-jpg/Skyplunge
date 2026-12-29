@@ -258,7 +258,7 @@ class Follow {
     const shown = tops.find((r) => r.type === TAB && r.on), quiet = Object.create(batch, { notes: { value: [], writable: true } });
     const open = async (path) => {
       this.halt(batch);
-      try { return (await walk(agent, { path: path.map((n) => [n]), exact: true }, quiet)).things || []; } catch (e) { if (e instanceof Aborted) throw e; return []; } finally { await this.shut(); }
+      try { return (await walk(agent, { path: path.map((n) => [n]), exact: true, look: true }, quiet)).things || []; } catch (e) { if (e instanceof Aborted) throw e; return []; } finally { await this.shut(); }
     };
     // The menu that the video names first: mostly the thing is still in there.
     const wish = (step.path || [])[0];

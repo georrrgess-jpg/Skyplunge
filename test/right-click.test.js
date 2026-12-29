@@ -78,6 +78,7 @@ test('the registry: for this person only, one line for each file, and nothing le
     assert.equal(registry.read(`${l}\\command`, 'DelegateExecute'), CLASS);
     assert.ok(menu.KNOWN.has(l.split('\\').at(-1).replace(/^\d/, '')));
   }
+  assert.equal(registry.read('Software\\Classes\\SystemFileAssociations\\.pdf\\shell\\AskBob\\command', 'DelegateExecute'), CLASS, 'or it is gone with more than a hundred files');
   assert.match(registry.read('Software\\Classes\\*\\shell\\AskBob', 'AppliesTo'), /^NOT \(.*System\.FileExtension:="\.pdf"/, 'no second line on a PDF');
   assert.ok(layout(PATHS).every(([key]) => key.startsWith('Software\\')), 'never the whole computer');
   verbs.remove();

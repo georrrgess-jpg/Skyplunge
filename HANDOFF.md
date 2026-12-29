@@ -193,12 +193,14 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
   - Website tables: 50 of 50 lists without a fault, but all 50 are made by us.
   - Marked sentences, without a key: of those that two markings both chose he marks 32 %. Both markings were made by the same AI, not by two people.
 - Tested: after the mends, on Linux: the logic suite with 6,630 tests, none failed, 3 skipped; the pages, dark and light, 362 of 362; and `test/assistants-electron.js` with the real app.
-- Not checked: anything on a real Windows. `windows-doctor`, `-pdf`, `-photos`, `-ring`, `-menu`, `-quicker`, `-write`, `-video` and `-marks` have never run. No answer of a real model, no real website, no real video page, no real faces, no spoken accent.
+- On a real Windows: the first runs (52410103462, 52412554590) failed in nine new scripts and in the installer. Real faults that came out of it and are mended: the installer did not build; photos were in pictures of the screen once their page was opened twice; the picture of a window reached the reader of Windows in a form it can't take, in 7.0 as well, so that translating or marking such text failed; a press on Bob's bubble counted for the program below it; the ring took the label of a text box for what is in it; the menu had no “Ask Bob” for more than 100 files; menus of programs that do not say that they open were not looked into for a tutorial. The last run of the branch says how it stands now.
+- “Send to” takes what fits into a command line, a few hundred files. A way without that limit would need a library inside File Explorer. A `DropTarget` under the user's own `App Paths` or `Applications` is not used by Windows, and a `DropHandler` has to be such a library (tried in run 52415054356).
+- Not checked: no answer of a real model, no real website, no real video page, no real faces, no spoken accent.
 - Watch out for:
-  - `Relay.cs` may now start `Bob.exe` for "Send to Bob". Have a second look at it before a release.
+  - `Relay.cs` may now start `Bob.exe` for "Send to Bob": only the one beside it, only with `--from-windows`, and only after a press in the menu. It was looked at a second time.
   - Under load the ring can take more than 100 ms to appear.
   - Three tests depend on timing and may fail when the computer is busy: "the total is told during a job too" in `test/cost.test.js`, "the moment somebody begins again" in `test/over.test.js` and "typing follows a click" in `test/aim.test.js`. They pass alone.
-- Next step: a Windows run, then ask the owner about publishing.
+- Next step: a Windows run that is green in every job, then ask the owner about publishing.
 
 ### 2026-12-28, Bob 7.0.0 is published
 

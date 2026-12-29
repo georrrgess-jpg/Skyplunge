@@ -7,7 +7,6 @@ const { ENDINGS, KINDS, still } = require('./menu');
 const CLASSES = 'Software\\Classes', MINE = 'Software\\Skyplunge\\Bob';
 const CLASS = '{F1BCC1D1-75F2-482C-AD6D-84B3B43F29DD}'; // the same as in windows-menu/Files.cs
 const VERB = 'AskBob', STORE = 'Bob.Menu';
-const PATHS = 'Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\BobFiles.exe';
 const NAMES = ['Menu', 'Inbox', 'Program', 'Signs'];
 const LINE_BEFORE = 0x20; // a line above "Something else…"
 const ENDED = Object.values(ENDINGS).flat();
@@ -28,9 +27,6 @@ function layout({ helper, program, inbox, icon = program }, can = {}) {
   put(MINE, 'Signs', can.sign ? 1 : 0); // for the menu of Windows 11, see windows-menu/package/Menu.cpp
   put(`${CLASSES}\\CLSID\\${CLASS}`, '', 'Ask Bob');
   put(`${CLASSES}\\CLSID\\${CLASS}\\LocalServer32`, '', `"${helper}"`);
-  // "Send to" goes to a link to the helper, and this is how Windows hands over any number of files to a link.
-  put(PATHS, '', helper);
-  put(PATHS, 'DropTarget', CLASS);
   for (const kind of can.short ? [] : KINDS) {
     const store = `${STORE}.${kind}`;
     still(kind, can).forEach(({ id, t, single }, i) => {
@@ -45,6 +41,8 @@ function layout({ helper, program, inbox, icon = program }, can = {}) {
       put(at, 'Icon', `"${icon}",0`);
       put(at, 'MultiSelectModel', 'Player');
       put(at, 'ExtendedSubCommandsKey', store);
+      // With more than a hundred files Windows leaves out a line without a command of its own, and all that is under it.
+      put(`${at}\\command`, 'DelegateExecute', CLASS);
       // The kinds above have a line of their own, and there shall be only one.
       if (kind === 'other') put(at, 'AppliesTo', `NOT (${ENDED.map((e) => `System.FileExtension:=".${e}"`).join(' OR ')})`);
     }
@@ -52,7 +50,7 @@ function layout({ helper, program, inbox, icon = program }, can = {}) {
   return rows;
 }
 /** Every key that `layout` has made, also with an older Bob's endings. */
-const roots = () => [...KINDS.flatMap(places), ...KINDS.map((k) => `${CLASSES}\\${STORE}.${k}`), `${CLASSES}\\CLSID\\${CLASS}`, PATHS];
+const roots = () => [...KINDS.flatMap(places), ...KINDS.map((k) => `${CLASSES}\\${STORE}.${k}`), `${CLASSES}\\CLSID\\${CLASS}`];
 
 const stamp = (rows) => require('crypto').createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 32);
 

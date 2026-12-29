@@ -371,10 +371,11 @@ async function walk(bob, cmd, batch) {
 }
 
 /**
- * @param way { on: names of the thing to right-click, path: [names of each level], turn: true or false for what has a tick }
+ * @param way { on: names of the thing to right-click, path: [names of each level], turn: true or false for what has a tick,
+ *   look: it is only opened to see what is in it, also where the program doesn't say that something is }
  * @returns { keys: its shortcut, things: what is in it when it is only opened, names: as they are called here, trace: all that was opened and pressed }
  */
-async function once(bob, { on = null, path, turn, explicit = false, exact = false }, batch) {
+async function once(bob, { on = null, path, turn, explicit = false, exact = false, look = false }, batch) {
   const w = new Walk(bob, batch), done = on ? [on[0]] : [], trace = [];
   w.explicit = explicit;
   w.exact = exact; // nothing that only sounds like it, see ../video/follow.js
@@ -414,7 +415,7 @@ async function once(bob, { on = null, path, turn, explicit = false, exact = fals
       item = { ...item, wanted: hit.wanted, near: hit.near, ...(on ? { mark: `on “${short(on[0], 40)}”` } : {}) };
       done.push(name(item));
       trace.push(name(item));
-      if (last && !(item.open !== undefined && turn === undefined) && !(explicit && !i)) {
+      if (last && !(item.open !== undefined && turn === undefined) && !((explicit || look) && !i)) {
         if (turn !== undefined && item.on === turn) {
           await w.close();
           return { names: done, trace, was: turn };

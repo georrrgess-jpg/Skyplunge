@@ -108,8 +108,8 @@ module.exports = async ({ app, socket, agent, talk, parts, input, eyes, settings
     if (lesson.phase !== 'done') console.log(`      asked: ${asked.map((a) => a.kind).join(' ')}; in the editor: ${await rows()}`);
     if (lesson.phase !== 'done') {
       const batch = { signal: new AbortController().signal, notes: [], steps: [] }, { walk } = require('../src/main/menus/walk');
-      const got = await walk(agent, { path: [['Image']], exact: true }, batch).catch((e) => e);
-      console.log(`      in the menu: ${JSON.stringify(got?.things || got?.message).slice(0, 600)}; ${JSON.stringify(batch.steps).slice(0, 900)}`);
+      const got = await walk(agent, { path: [['Image']], exact: true, look: true }, batch).catch((e) => e);
+      console.log(`      in the menu: ${JSON.stringify(got?.things || got?.message || got || '').slice(0, 600)}; ${JSON.stringify(batch.steps).slice(0, 900)}`);
     }
     check('the photo is as in the film', /^harbor 1200 x1\.png/.test(photo()?.title || ''), photo()?.title);
     check('the pictures are gone', lesson.stills.size === 0);

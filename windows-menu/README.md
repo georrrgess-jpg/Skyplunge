@@ -1,6 +1,6 @@
 # Ask Bob in the menus of Windows
 
-`Files.cs` becomes `BobFiles.exe`. Windows starts it when somebody uses “Ask Bob” or “Send to”, and never before. It writes the names of the chosen files into Bob's folder and ends. The lines of the menu are in `src/main/right-click/menu.js`; Bob writes them into the registry of the person who is signed in.
+`Files.cs` becomes `BobFiles.exe`. Windows starts it when somebody uses “Ask Bob” or “Send to”, and never before. It writes the names of the chosen files into Bob's folder and ends. “Ask Bob” takes any number of files; “Send to” is limited by the length of a command line, a few hundred files. The lines of the menu are in `src/main/right-click/menu.js`; Bob writes them into the registry of the person who is signed in.
 
 `package` holds the package for the short menu of Windows 11 and the share window: a small library that says which lines fit (`Menu.cpp`), a program that takes what is shared (`Share.cs`), and the manifest.
 

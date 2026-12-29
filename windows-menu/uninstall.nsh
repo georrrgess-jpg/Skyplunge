@@ -48,7 +48,6 @@
   DeleteRegKey HKCU "Software\Classes\Bob.Menu.folder"
   DeleteRegKey HKCU "Software\Classes\Bob.Menu.other"
   DeleteRegKey HKCU "Software\Classes\CLSID\{F1BCC1D1-75F2-482C-AD6D-84B3B43F29DD}"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\BobFiles.exe"
   DeleteRegValue HKCU "Software\Skyplunge\Bob" "Menu"
   DeleteRegValue HKCU "Software\Skyplunge\Bob" "Inbox"
   DeleteRegValue HKCU "Software\Skyplunge\Bob" "Program"
