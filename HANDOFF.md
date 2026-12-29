@@ -24,8 +24,8 @@ If "backups stay local" and "push so that others can see it" pull in different d
 
 | | |
 | --- | --- |
-| Published version | 7.0.0, from commit `7efb7d4` (Windows run 52298068998, 52 of 52 green at the first try) |
-| Version in this checkout | 8.0.0, on the branch `claude/busy-lovelace-ifr3ld`, not in the shared branch and not published |
+| Published version | 8.0.0, from commit `7f5fc2b` (Windows run 52421946108, 61 of 61, one job only when repeated) |
+| Version in this checkout | 8.0.0, on the branch `claude/busy-lovelace-ifr3ld`. The shared branch still holds 7.0.0 until this one is merged into it |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -153,7 +153,6 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| new parts and pages (sheet doctor, comments, photos, ring, right-click menu, quicker way, honest times, templates, proofreader, video, website tables, marks), `src/main/toolkit/pdf.js`, `src/main/writing`, `src/main/web`, `src/main/browser-link`, `browser-extension`, `src/main/teach`, `src/main/crew/pace`, language files | `claude/busy-lovelace-ifr3ld` | 8.0: a large set of new features. Merged and pushed there once it is tested | 2026-12-28 | 2026-12-30 |
 
 ## Handoffs
 
@@ -170,9 +169,9 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Next step:
 ```
 
-### 2026-12-28, Bob 8.0.0 is put together
+### 2026-12-29, Bob 8.0.0 is published
 
-- Branch: `claude/busy-lovelace-ifr3ld` (called `claude/account-two-9d3e` in the folder it was made in). Not merged into the shared branch, not published. The claim above is the one for this work.
+- Branch: `claude/busy-lovelace-ifr3ld` (called `claude/account-two-9d3e` in the folder it was made in). Published after the owner's yes. Not merged into the shared branch yet. The claim is out.
 - `test/marks.test.js` is about the marked sentences now. The checks for ink and labels on the screen, which had that name before, are in `test/screen-marks.test.js`.
 - Done: eight branches joined, doubled work taken out, version, README, news and privacy texts. Three reviews (does it work, is it safe, how does it feel), and their findings mended, nearly all with a test.
 - Not done:
@@ -200,7 +199,8 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
   - `Relay.cs` may now start `Bob.exe` for "Send to Bob": only the one beside it, only with `--from-windows`, and only after a press in the menu. It was looked at a second time.
   - Under load the ring can take more than 100 ms to appear.
   - Three tests depend on timing and may fail when the computer is busy: "the total is told during a job too" in `test/cost.test.js`, "the moment somebody begins again" in `test/over.test.js` and "typing follows a click" in `test/aim.test.js`. They pass alone.
-- Next step: the owner's yes for publishing 8.0.0. Release from `7f5fc2b` with run 52421946108; what comes after it is only this file. Ask separately about `bob-browser-source`, which needs the extension 8.0.0.
+- The installer from the latest release was downloaded: 139,324,299 bytes, and size and SHA-256 are what GitHub shows.
+- Next step: ask the owner whether this branch may be merged into the shared one, and whether `bob-browser-source` shall get the extension 8.0.0.
 
 ### 2026-12-28, Bob 7.0.0 is published
 
