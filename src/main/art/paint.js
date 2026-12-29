@@ -1,7 +1,7 @@
 'use strict';
 // The studio's way into Paint: finds or opens it, never on top of a drawing that is there, makes the sheet ready, has
 // the picture planned as strokes and drawn with the user's mouse. These are methods of Studio.
-const { paint } = require('./scene');
+const { paint } = require('./drawing');
 const { paintIdea, simpleSubject } = require('./paint-subject');
 const { commission, FORMATS, titleOf } = require('./direct');
 const { PaintApp, LEAST, isPaint, isNew, waitForCanvas } = require('./paint-app');

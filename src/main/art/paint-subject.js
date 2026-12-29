@@ -2,7 +2,7 @@
 // A few common Paint requests name the entire picture in one shape. Use
 // the same scene and brushes as other drawings, with room around the edges.
 const { read, apart } = require('./colour');
-const { compose } = require('./compose');
+const { compose } = require('./drawing');
 
 const BACK = / (?:on|with|against) (?:an? )?(?:(?:plain|solid) )?((?:(?:light|dark) )?[a-z]+) background$/i;
 const SIMPLE = /^(?:draw|sketch|paint|doodle) (?:me )?(?:(?:a |an )?(?:picture|drawing) of )?(?:an? |the )?(?:simple |plain |solid |filled |straight |cute )*((?:(?:light|dark) )?[a-z]+ )??(circle|square|rectangle|triangle|oval|ellipse|ring|line|smiley(?: face)?|smily face|happy face|smiling face|stick ?(?:man|figure)|(?:(?:happy|smiling) )?sun)$/i;

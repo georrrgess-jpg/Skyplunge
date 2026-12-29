@@ -5,10 +5,10 @@
 const crypto = require('crypto');
 const { commission, changePrompt, ideas, FORMATS, titleOf } = require('./direct');
 const { STYLES, findStyle } = require('./styles');
-const { compose, alter } = require('./compose');
+const { compose, alter } = require('./drawing');
 // A card says what it is for in the words around the subject.
 const wishFor = (c) => (c.use === 'card' ? c.wish : c.subject || c.wish);
-const { paint, count, GUIDE } = require('./scene');
+const { paint, count, guide } = require('./drawing');
 const { cleanSvg } = require('./clean-svg');
 const { look, sharpness, calmPlace, namedPlace } = require('./check');
 const { timeFor, base } = require('./trace');
@@ -297,7 +297,7 @@ class Studio {
     const known = script ? { script, sure: true } : compose(wishFor(c), { alone: c.background === 'transparent' || c.loose, say: c.say, seed: c.wish, ratio: c.size[0] / c.size[1] });
     if (!given && !known?.sure) {
       this.leave(job);
-      return { ok: false, ask: true, text: '', note: `${why.includes(',') ? `${why.split(',')[0]}. ` : ''}Draw it yourself with one command, 12 to 30 items: scene TITLE | item | item\n${GUIDE}` };
+      return { ok: false, ask: true, text: '', note: `${why.includes(',') ? `${why.split(',')[0]}. ` : ''}Draw it yourself with one command, 12 to 30 items: scene TITLE | item | item\n${guide()}` };
     }
     let svg = given?.svg, unknown = [];
     if (!svg) ({ svg, unknown } = paint(known.script, { w: c.size[0], h: c.size[1], medium: this.medium(c), clear: c.background === 'transparent', sticker: c.style === 'sticker', seed: c.seed || c.wish }));
@@ -441,7 +441,7 @@ class Studio {
       const own = c.free || !this.maker.model;
       if (ref) src = ref.image;
       else if (known?.sure || own) {
-        if (!known?.sure) return { ok: false, ask: true, text: '', note: `There is no picture to copy from. Draw it with stroke commands, or: scene TITLE | item | item\n${GUIDE}` };
+        if (!known?.sure) return { ok: false, ask: true, text: '', note: `There is no picture to copy from. Draw it with stroke commands, or: scene TITLE | item | item\n${guide()}` };
         // Its colours from the one, its lines from the other: the same drawing twice.
         [src, ink] = ['flat', 'colouring'].map((medium) => paint(known.script, { ...size, medium, clear: medium === 'flat', seed: c.wish }).svg);
       } else {
@@ -585,7 +585,7 @@ class Studio {
     if (v.script) {
       const script = a.notext ? v.script.replace(/\s*\|\s*text [^|]*/g, '') : alter(v.script, a.change);
       if (script) return this.remake({ ...v, script }, next, onBegin, signal);
-      if (!this.reach() || c.free) return Promise.resolve({ ok: false, ask: true, text: '', note: `The picture on the board is this scene: ${v.script}\nWrite it again with the change: scene ${c.title} | item | item\n${GUIDE}` });
+      if (!this.reach() || c.free) return Promise.resolve({ ok: false, ask: true, text: '', note: `The picture on the board is this scene: ${v.script}\nWrite it again with the change: scene ${c.title} | item | item\n${guide()}` });
     } else if (!this.reach()) return Promise.resolve(this.beyond(a.change));
     return this.edit(a.change, next, { signal, bill, onBegin });
   }

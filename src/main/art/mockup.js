@@ -5,10 +5,8 @@
 // Here is what is understood, the sheets themselves (SVG, made on this PC), and the methods of Studio that show them.
 const { core } = require('./wish');
 const { commission, FORMATS } = require('./direct');
-const { compose } = require('./compose');
-const { paint } = require('./scene');
-const { THINGS } = require('./things');
-const { CREATURES } = require('./creatures');
+const { compose } = require('./drawing');
+const { paint } = require('./drawing');
 const C = require('./colour');
 const { STYLES } = require('./styles');
 
@@ -140,6 +138,7 @@ const STANDS = [
   [/valentine|love|charity|donat/i, 'heart'], [/bike|bicycl|cycl/i, 'bicycle'], [/pet|vet|dog|animal shelter/i, 'dog'], [/farm|barn|harvest|milk|dairy/i, 'barn'], [/tech|software|computer|code|laptop/i, 'laptop'], [/candle|wax/i, 'candle'], [/hotel|key\b|real estate|estate agent/i, 'key'], [/jewel|diamond|gem/i, 'diamond'], [/magic|theatre|theater|circus|opera/i, 'crown'], [/sale|market|gift|shop/i, 'gift'], [/build|architect|house/i, 'house'],
 ];
 function thingIn(topic) {
+  const { THINGS } = require('./things'), { CREATURES } = require('./creatures');
   const words = topic.toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean), known = (w) => Object.hasOwn(THINGS, w) || Object.hasOwn(CREATURES, w), one = (w) => (known(w) ? w : w.endsWith('s') && known(w.slice(0, -1)) ? w.slice(0, -1) : '');
   for (let i = words.length - 1; i >= 0; i--) { const two = i && one(words[i - 1] + words[i]); if (two) return two; }
   return words.map(one).findLast(Boolean) || STANDS.find(([re]) => re.test(topic))?.[1] || '';

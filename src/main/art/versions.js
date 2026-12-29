@@ -5,8 +5,8 @@
 // a picture is on its way: his own quick sketch of it. Methods of Studio.
 const { STYLES } = require('./styles');
 const { core } = require('./wish');
-const { compose } = require('./compose');
-const { paint } = require('./scene');
+const { compose } = require('./drawing');
+const { paint } = require('./drawing');
 const { untilStopped } = require('./pending');
 
 const THUMB = 132; // pixels across
