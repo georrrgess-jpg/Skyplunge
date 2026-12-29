@@ -2,6 +2,15 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'pc-doctor', title: 'Find out why a program stopped', text: 'Say “why did it crash?” to check what Windows recorded. I show a timeline, how sure I am and one small step to try. Dump files stay closed.', does: 'Open PC Doctor', page: 'pc-doctor' },
+  { icon: 'trips', title: 'See your trip in local time', text: 'Add booking messages to a timeline. I look for connections that no longer fit. Checking your mail is optional.', page: 'trips', does: 'Open Trip Keeper' },
+  { icon: 'detective', title: 'Ask a spreadsheet a question', text: 'Drop CSV or Excel files into Number Detective. Check the chart, the rows I left out and the totals behind the answer.', page: 'detective', does: 'Ask about numbers' },
+  { icon: 'settings', title: 'Find a tool faster', text: 'Filter the tools in Everyday, Learn or Automate. Switch between cards and a list without losing your place.', page: 'settings', does: 'See Settings' },
+  { icon: 'marks', small: true, title: 'More room for each step', text: 'See where you are in an explanation and use the keyboard hints to go back or move on.' },
+  { icon: 'clock', small: true, title: 'Less memory at rest', text: 'Ask “how much memory are you using?” for a live reading and the three biggest parts.' },
+];
+
+export const EIGHT_ONE = [
   { icon: 'marks', title: 'Explain this right here', text: 'Ask about the window in front of you. I point to what I can find, one step at a time. Say “why?”, “simpler” or “save this”.' },
   { icon: 'map', page: 'map', title: 'See how your files fit together', text: 'Explore a folder, your notes or a project. Drag to try a new arrangement. I only move files after you ask and approve the plan.', does: 'Open Maps' },
   { icon: 'compare-tabs', page: 'compare-tabs', title: 'Compare up to eight options', text: 'Choose tabs, links or files. Check each quote and change what matters most without paying for another answer. Reload the browser extension first.', does: 'Compare' },
