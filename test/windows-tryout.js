@@ -34,9 +34,20 @@ module.exports = async ({ app, agent, uia, input, windows, settings }) => {
   fs.writeFileSync(source, EDITOR);
   execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -TypeDefinition (Get-Content -Raw '${source}') -ReferencedAssemblies System.Windows.Forms,System.Drawing -OutputAssembly '${exe}' -OutputType WindowsApplication`], { timeout: 60000 });
   const { walk } = require('../src/main/menus/walk');
+  const click = async (x, y) => { raw.moveTo(x, y); await sleep(150); await input.click(x, y, {}); };
+  const walks = async () => {
+    const b = { signal: new AbortController().signal, notes: [], steps: [] }, log = [], { act, pressIn } = uia, inputClick = input.click;
+    uia.act = async function (...a) { const t = Date.now(), r = await act.apply(this, a); log.push(`act ${a[2]} ${a[1].name} ${JSON.stringify(r)} ${Date.now() - t}`); return r; };
+    uia.pressIn = async function (...a) { const r = await pressIn.apply(this, a); log.push(`pressIn ${a[1].name} ${JSON.stringify(r)}`); return r; };
+    input.click = async function (x, y, o) { log.push(`click ${x},${y}`); return inputClick.call(this, x, y, o); };
+    const got = await walk(agent, { path: [['Image'], ['Crop to Content']], explicit: true }, b).catch((e) => e.message);
+    delete uia.act; delete uia.pressIn; delete input.click;
+    console.log('TRY  ', JSON.stringify(got), log.join('; '), 'class seen', agent.input.raw?.classOf?.(raw.foreground()));
+  };
   const ways = {
-    'keys by hand': async () => { await input.combo(['alt', 'i']); await sleep(500); await input.combo(['c']); await sleep(100); await input.combo(['down']); await input.combo(['enter']); },
-    'walk exact': async () => { const b = { signal: new AbortController().signal, notes: [], steps: [] }; const got = await walk(agent, { path: [['Image'], ['Crop to Content']], explicit: true }, b).catch((e) => e.message); console.log('TRY  ', JSON.stringify(got), JSON.stringify(b.steps).slice(0, 700), 'pressed', JSON.stringify(agent.pressed)); },
+    'mouse, nothing asked before': async () => { await click(197, 163); await sleep(700); await click(230, 163 + 11 + 4 + 33); },
+    'mouse, asked before': async (w) => { await uia.level(w.id, { far: true }); await click(197, 163); await sleep(700); const all = await uia.level(w.id, { far: true }); const it = all?.find((r) => /^Crop/.test(r.name)); console.log('TRY   item', JSON.stringify(it)); if (it) await click(it.x, it.y); },
+    'walk': walks,
   };
   for (const [name, go] of Object.entries(ways)) {
     const p = spawn(exe, [], { stdio: 'ignore' });
@@ -45,7 +56,7 @@ module.exports = async ({ app, agent, uia, input, windows, settings }) => {
       for (let i = 0; i < 100 && !(w = raw.listWindows().find((x) => / - Pixelroom$/.test(x.title))); i++) await sleep(100);
       await sleep(800); raw.focusWindow(w.id); await sleep(400);
       console.log('TRY  ', name, 'class', raw.classOf(w.id), 'dpi', JSON.stringify(input.windowInfo(w.id)));
-      await go();
+      await go(w);
       for (const ms of [600, 2500]) {
         await sleep(ms);
         const f = raw.foreground();

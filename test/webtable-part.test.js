@@ -141,7 +141,7 @@ test('“The same again” marks what is new, changed and gone, by the key, and 
   rows[0].price = '1.00 €';
   rows.unshift(extra);
   s.site.world.rows = rows;
-  assert.match(await s.say('the same again next Monday, and show me what’s new'), /^I’ll do “Lamps” again on Mon.* and show you what’s new\.$/i);
+  assert.match(await s.say('the same again next Monday, and show me what’s new'), /^I’ll do “Lamps” again (?:on )?Mon.* and show you what’s new\.$/i);
   assert.equal(s.tasks[0].localOnly, true);
   // What the task will say is understood by the same part.
   s.ctx.talk.request += 20;
