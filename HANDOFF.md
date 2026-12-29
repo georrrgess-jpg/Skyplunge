@@ -24,12 +24,12 @@ If "backups stay local" and "push so that others can see it" pull in different d
 
 | | |
 | --- | --- |
-| Published version | 8.0.0, from commit `7f5fc2b` (Windows run 52421946108, 61 of 61, one job only when repeated) |
-| Version in this checkout | 8.2.0, being published from the branch `claude/release-8.2.0-c4e1`. The installer is unsigned. |
+| Published version | 8.2.0, from commit `3d9cc6e` (Windows run 52637971510, 62 of 62, one job only when repeated) |
+| Version in this checkout | 8.2.0, on the branch `claude/release-8.2.0-c4e1`. The shared branch still holds 8.0.0 until the owner says yes to moving it up |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
-### Local preview of 8.2.0
+### Changes in 8.2.0
 
 See [the local review](BOB-8.2-REVIEW.md) and [Windows measurement notes](test/rest/README.md) before comparing memory figures. Use private working set for the Task Manager comparison. Ordinary working sets can count shared pages several times.
 
@@ -37,9 +37,9 @@ See [the local review](BOB-8.2-REVIEW.md) and [Windows measurement notes](test/r
 - PC Doctor uses controlled crash examples for evaluation. Do not infer real-world root-cause accuracy. Keep actual dumps closed and use the read-only collectors only after an appropriate request or approved watch.
 - Travel mail is opt-in. Check a real airline result page and mailbox with permission before treating the travel watch as validated. The optional Google and Microsoft registrations are still required.
 - New window fitting uses a verified foreground window and the current monitor. Keep the skip checks for ambiguous or snapped windows. The existing Browser link remains at 8.1.
-- For CI, build the prior and current Windows installers, then use the five-run comparison in [the gate](test/rest/gate.js). The local preview is unsigned. No release or push was made.
+- For CI, build the prior and current Windows installers, then use the five-run comparison in [the gate](test/rest/gate.js). The installer is unsigned.
 
-### Local preview of 8.1.0
+### Changes in 8.1.0 (published with 8.2.0)
 
 Read the [8.1 preview report](BOB-8.1-REVIEW.md) for the paired benchmarks, Windows checks and limitations. The [registration guide](GOOGLE-MICROSOFT-SETUP.md) covers two Google desktop clients and one Microsoft registration. IDs stay blank in source. No live accounts were used.
 
@@ -172,7 +172,6 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| Version and publishing | `claude/release-8.2.0-c4e1` | Publishing 8.2.0, after the owner's yes | 2026-12-29 23:10 | 2026-12-30 06:00 |
 
 ## Handoffs
 
@@ -188,6 +187,18 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for:
 - Next step:
 ```
+
+### 2026-12-29, Bob 8.2.0 is published
+
+- Branch: `claude/release-8.2.0-c4e1`, released from `3d9cc6e` after the owner's yes. 8.1 was never published by itself, so its changes come with it. The claim is out.
+- Done: the release. Only tests, texts and the workflow changed since the preview, nothing in `src`. The logic tests run on Node 24 now, as in Bob's Electron: SQLite in Node 22 cannot lock a query.
+- Not done: the shared branch still holds 8.0.0, and `bob-browser-source` holds the extension 8.0.0 while the app comes with 8.1. Ask the owner for both. Google and Microsoft sign-in needs registrations of the owner.
+- Tested: Windows run 52637971510, 62 of 62. "the list of jobs carries how far one is" in `test/crew-large.test.js` only passed when repeated: the progress moved on by a millisecond between two readings. In the run before it (52634699410, the same `src`) `windows-music` (key refused in the middle of a check) and `windows-write` (the test's window came too late) failed and did not come back.
+- Measured on GitHub's Windows against 8.0.0, five starts each: at rest 269 MB instead of 362 MB (private working set), start 1.83 s instead of 1.89 s, installer 0.1 % larger.
+- The installer from the latest release was downloaded: 139,465,946 bytes, and size and SHA-256 are what GitHub shows.
+- Not checked: eight hours at rest, real crashes, real airline mails and pages, answers of a real model, the installer on a PC of a user.
+- Watch out for: when the cursor jumps while he types, a letter can still be lost or a sentence stand twice (`test/pen-race.test.js`). 8.0 failed 2 of 1,080 rounds and 8.2 3 of 720, so it is old and rare, but not solved. Rounds 33, 90 and 256 show it now and then.
+- Next step: the two questions above, then the cursor jumps.
 
 ### 2026-12-29, Bob 8.0.0 is published
 
