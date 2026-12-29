@@ -35,10 +35,13 @@ class Browser {
    * @param downloads () => the folder for them
    * @param allow hosts with port that may be private; only for tests
    */
-  constructor({ ask, downloads, allow = [], workArea, icon, onSaved = () => {}, inspect }) {
+  constructor({ ask, downloads, allow = [], workArea, icon, onSaved = () => {}, inspect, statusOnly = false }) {
     Object.assign(this, { ask, downloads, workArea, icon, onSaved, inspect });
     this.tabs = new Set();
-    this.session = sessions.fromPartition(PARTITION);
+    // Public airline checks must never inherit the user's signed-in browser or its downloads.
+    this.statusOnly = statusOnly;
+    this.partition = statusOnly ? 'bob-trip-status' : PARTITION;
+    this.session = sessions.fromPartition(this.partition);
     this.gate = new Gate({ allow, resolve: async (host) => (await this.session.resolveHost(host)).endpoints.map((e) => e.address) });
     this.busy = new Map(); // webContents id -> requests under way, with when they began
     this.transfers = new Downloads(this);
@@ -53,6 +56,7 @@ class Browser {
     session.setPermissionCheckHandler(() => false);
     session.setDevicePermissionHandler(() => false);
     session.webRequest.onBeforeRequest(async (d, done) => {
+      if (this.statusOnly && !this.statusRequest?.(d)) return done({ cancel: true });
       const why = await this.gate.check(d.url, { frame: d.resourceType === 'mainFrame' && d.url !== 'about:blank' });
       if (why && d.resourceType === 'mainFrame') this.of(d.webContentsId)?.refuse(why);
       if (!why && d.resourceType === 'xhr') this.under(d.webContentsId).set(d.id, Date.now());
@@ -61,7 +65,7 @@ class Browser {
     const over = (d) => this.busy.get(d.webContentsId)?.delete(d.id);
     session.webRequest.onCompleted(over);
     session.webRequest.onErrorOccurred(over);
-    session.on('will-download', (e, item, wc) => this.transfers.receive(e, item, wc));
+    session.on('will-download', (e, item, wc) => this.statusOnly ? e.preventDefault() : this.transfers.receive(e, item, wc));
   }
 
   under(id) {
@@ -106,7 +110,7 @@ class Browser {
 class Tab {
   constructor(browser) {
     this.browser = browser;
-    const web = { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, backgroundThrottling: false, disableDialogs: true, spellcheck: false, autoplayPolicy: 'document-user-activation-required' };
+    const web = { partition: browser.partition, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, backgroundThrottling: false, disableDialogs: true, spellcheck: false, autoplayPolicy: 'document-user-activation-required' };
     this.win = new BrowserWindow({ ...SIZE, show: false, title: 'Bob’s browser', icon: browser.icon, backgroundColor: '#ffffff', webPreferences: web });
     this.wc = this.win.webContents;
     this.id = this.wc.id;
@@ -124,9 +128,11 @@ class Tab {
   wire(web) {
     const { win, wc, browser } = this;
     wc.setAudioMuted(true);
+    if (browser.statusOnly) wc.on('login', (e, _details, _auth, done) => { e.preventDefault(); done?.(); });
     wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
     // A new window of the page opens in this one. Only while the user is in it may it be one of its own, as some sign-ins need that.
     wc.setWindowOpenHandler(({ url, referrer, postBody }) => {
+      if (browser.statusOnly) return { action: 'deny' };
       if (this.shown && /^https?:|^about:blank/.test(url)) return { action: 'allow', overrideBrowserWindowOptions: { width: 560, height: 720, icon: browser.icon, autoHideMenuBar: true, webPreferences: web } };
       if (!postBody && /^https?:/.test(url)) setImmediate(() => this.alive && wc.loadURL(url, { httpReferrer: referrer }).catch(() => {}));
       return { action: 'deny' };
