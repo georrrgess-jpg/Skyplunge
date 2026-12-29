@@ -88,3 +88,18 @@ The [last five sets of readings](release/totals.csv) began on December 29 betwee
 | Another 310 seconds | 246.1 MB | 645.4 MB |
 
 Private commit after ten jobs and a cooldown remained above the fresh idle value. Long-idle stability and release of all resources after work are different checks. The tests do not demonstrate a return to the cold footprint after every task.
+
+## Final comparison after closing the extra profiles
+
+The [final timing data](after/paired-quiet.csv) comes from the built source at `6011bc09`. The single long-idle observation was still open. Two more batches alternated five launches of each version. The table gives medians for those ten starts per version, 50 ring presses and 50 page switches. All four Windows regression gates on this version passed without notes.
+
+| Median on the same Windows PC | 8.1 | 8.2 |
+| --- | ---: | ---: |
+| Private working set with wake off | 392.8 MB | 293.1 MB |
+| Private commit | 620.0 MB | 508.2 MB |
+| Time to the bar | 967.5 ms | 956.5 ms |
+| First open of Settings | 311 ms | 266 ms |
+| Page switch | 16 ms | 10.5 ms |
+| Ring | 4 ms | 4.5 ms |
+
+The two fresh comparisons measured 392,728,576 to 293,457,920 bytes and 1,002 to 958 ms, then 395,706,368 to 292,995,072 bytes and 961 to 956 ms. The installer file size was the same as in the busier runs. The five extra 8.2 starts recorded under *separate* gave a median first open of 268 ms. The *separate* 8.1 rows repeat the initial reference and are excluded from the paired results. Across all 15 of these 8.2 starts, first Settings opens took 250–277 ms. The quiet median memory saving was 25.4%. Use `quiet-speed` as the prefix when exporting these five extra runs.
