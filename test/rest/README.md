@@ -46,3 +46,22 @@ In the [first two alternating comparisons](after/before-home-fix.csv) the privat
 Another experiment released a voice model in a separate frame. It saved about 7 MiB after listening but took longer to process the first block of speech, from 82 to 98 ms in ten accelerated restarts. The preview leaves that change out.
 
 In a [separate controlled check](after/settings-open.json), five fresh launches of the original 8.2 and five launches with both Settings changes were alternated. Median first open fell from 328 to 264 ms. Before the helper was called, bar time varied from 923 to 954 ms and sampled resident memory from 277.8 to 282.0 MiB. These figures are a check on the Settings changes within 8.2, separate from the 8.1 comparison.
+
+## Final Windows comparisons
+
+| Median on the same Windows PC | 8.1 | 8.2 |
+| --- | ---: | ---: |
+| Private working set with wake off | 392.1 MB | 294.9 MB |
+| Private commit | 618.1 MB | 510.3 MB |
+| Time to the bar | 925 ms | 905 ms |
+| First open of Settings | 314 ms | 260.5 ms |
+| Page switch | 15.5 ms | 10 ms |
+| Ring | 4.5 ms | 5 ms |
+
+These are the [two alternating runs](after/latency.csv) on the 8.1 snapshot and the final 8.2 application source at `2c3a8afc`. Each run uses five fresh profiles per version. The table pools the ten starts per version and the five ring presses and five page switches per start. The Windows installer builds were compared by file size. Timings use the Electron source runner with synthetic input. These are separate from the overlapping heap profiles.
+
+Across the ten paired and five separate 8.2 launches, cold Settings took 189–289 ms. Ring took 2–18 ms, and page switches took 7–22 ms. The longest start took 6,266 ms. The other 14 starts took 868–960 ms. The outlier is included. Its cause was not established. The cold page and ring targets held across this sample. Other pages, a loaded PC or a physical screen may differ.
+
+The paired private working set was 24.8% lower at rest. The fresh 8.1 reference was already below 400 MB. Neither a 75% reduction nor a fixed ceiling on all configurations has been established. In [a quiet wake-word test](after/quiet.csv), the 8.2 private working set was 293.9 MB with wake off, 392.5 MB after 30 seconds of listening, 370.8 MB after five minutes and 362.9 MB five minutes after turning it back off. This test exercises a synthetic input stream in one profile.
+
+The five-run Windows gate passed twice without an exception. The first paired batch measured 392,032,256 to 295,882,752 bytes and 918 to 909 ms. The second measured 393,777,152 to 292,790,272 bytes and 930 to 904 ms. The x64 installer went from 139,403,230 to 139,466,023 bytes. To reproduce the export with these file names, replace `final-speed` with `release-speed` in the command above.
