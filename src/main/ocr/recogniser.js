@@ -197,19 +197,27 @@ class Recogniser {
   }
 
   ask({ file, page = 1, data, rect, lang, calm = false, full = !calm, points = false, signal }) {
+    if (signal?.aborted) return Promise.reject(trouble('failed', 'stopped'));
     const bytes = data ? Buffer.from(data.buffer ?? data, data.byteOffset, data.byteLength) : Buffer.from(file || '', 'utf8'), kind = data ? 'data' : /\.pdf$/i.test(file) ? 'pdf' : 'file';
     if (bytes.length > LARGEST) return Promise.reject(trouble('large'));
-    return new Promise((resolve, reject) => {
+    let cancel;
+    const result = new Promise((resolve, reject) => {
       const job = { calm, resolve, reject, line: (tag) => [kind, calm ? 1 : 0, page, lang || tag, rect ? [rect.x, rect.y, rect.w, rect.h].map(Math.round).join(',') : '', full ? 1 : 0, bytes.toString('base64'), points ? 1 : 0].join('\t') };
-      signal?.addEventListener('abort', () => {
-        const at = this.queue.indexOf(job);
-        if (at >= 0) this.queue.splice(at, 1);
-        reject(trouble('failed', 'stopped'));
-      }, { once: true });
+      if (signal) {
+        cancel = () => {
+          const at = this.queue.indexOf(job);
+          if (at >= 0) this.queue.splice(at, 1);
+          reject(trouble('failed', 'stopped'));
+        };
+        signal.addEventListener('abort', cancel, { once: true });
+      }
       const at = calm ? this.queue.length : this.queue.findIndex((j) => j.calm);
       this.queue.splice(at < 0 ? this.queue.length : at, 0, job); // whoever waits comes before what can wait
       this.next();
     });
+    // A batch often shares one signal. The listener closes over this image's
+    // bytes, so release it on success and failure as well as on cancellation.
+    return signal ? result.finally(() => signal.removeEventListener('abort', cancel)) : result;
   }
 
   async next() {
