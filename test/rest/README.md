@@ -15,3 +15,34 @@ From the repository root set REST_REPORT to a new absolute JSONL path, REST_MINU
 The Windows installer job builds both revisions with their own dependencies, then alternates five fresh launches of each on the same runner. A median startup or private rest measurement, or an installer byte count, more than 5% above the previous push fails the job. First pushes and manual runs compare to the first parent. A missing measurement also fails.
 
 If an increase is necessary, explain the measured cost and the reason in test/rest/exception.json. Set "base" to the full comparison SHA and "reasons" to an object with an explanation for each affected key among residentBytes, startMs and installerBytes. Notes for other revisions or measurements cannot excuse a failure. The installed-app-check artifact contains the comparison and samples.
+
+## Follow-up runs
+
+The five [follow-up profiles](after/totals.csv) repeat the same phases, including the same ten [synthetic jobs](after/jobs.csv). The [process data](after/processes.csv) pairs each window with its PID. The [part estimates](after/parts.csv) cover all 122 registered parts. The initial window set still has four renderers. The bar, capture, overlay and ring must be able to respond independently. The heavy model allocations were the largest clearly removable item in the first samples.
+
+These are five-run medians in decimal MB. The samples are taken from the working checkout used during integration. Before each run the profile starts empty. The follow-up profiles started on December 29, 2026 between 20:06 and 20:10 UTC. Final typing fixes came later. They affect a running live-typing job, which this idle workload does not enter.
+
+| Checkpoint | 8.1 private working set | 8.2 private working set | 8.1 private commit | 8.2 private commit |
+| --- | ---: | ---: | ---: | ---: |
+| Bar visible | 262.5 | 250.5 | 467.6 | 417.0 |
+| Loaded | 348.7 | 297.2 | 606.3 | 509.8 |
+| One minute | 339.5 | 277.6 | 591.7 | 527.2 |
+| One hour | 78.3 | 76.0 | 521.9 | 465.3 |
+| Ten jobs | 141.6 | 143.1 | 668.5 | 610.9 |
+| Another 310 seconds | 149.4 | 146.3 | 711.1 | 650.4 |
+
+The apparent increase of 1.5 MB resident immediately after ten jobs is included. Audio, video capture and local file search can still be present after closing Settings. Releasing an ONNX session does not guarantee Chromium immediately returns the WebAssembly heap to Windows.
+
+For a single-profile observation set `REST_STABILITY=1` and `REST_MINUTES=180` to skip the profiler and collect three hours of idle data. The duration was shortened at the owner's request. No artificial clock, memory trimming, forced collection or change to the PC's power settings was used.
+
+For a silent wake-word cycle set `REST_STABILITY=1` and `REST_WAKE_CYCLE=1`. For the recorded-voice fixture set `REST_STABILITY=1` and `REST_WAKE_TEST=1` instead. Both use a fresh test profile, a synthetic device and a loopback server. The earlier generic synthetic microphone emitted tones and a test connection with a dummy key was rejected by OpenAI. That trial was stopped and excluded. The final cycle uses generated silence.
+
+Use `node test/rest/follow-up.js <directory> <paired-run> <output> 180 final-speed <second-paired-run>` for the short observation. Supply the directory holding calm-base1 through calm-base5, final-speed1 through final-speed5, silent-cycle and soak as JSONL files. Each paired run is a performance directory produced by the gate above. An unfinished capture is marked partial. The exported measurements contain no account data or test credentials.
+
+## Checking the cost of opening Settings
+
+In the [first two alternating comparisons](after/before-home-fix.csv) the private working set fell from 392.8 to 292.6 MB and time to the bar from 1,189 to 1,058 ms. A first open of Settings still took a median of 341.5 ms, against 322 ms on 8.1. These figures include ten launches per version. They prompted a second change. Inactive Settings chapters now skip layout until selected, and Home reads its bundled styles together on demand. The original policy and the order of styles are preserved.
+
+Another experiment released a voice model in a separate frame. It saved about 7 MiB after listening but took longer to process the first block of speech, from 82 to 98 ms in ten accelerated restarts. The preview leaves that change out.
+
+In a [separate controlled check](after/settings-open.json), five fresh launches of the original 8.2 and five launches with both Settings changes were alternated. Median first open fell from 328 to 264 ms. Before the helper was called, bar time varied from 923 to 954 ms and sampled resident memory from 277.8 to 282.0 MiB. These figures are a check on the Settings changes within 8.2, separate from the 8.1 comparison.

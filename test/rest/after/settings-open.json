@@ -1,0 +1,395 @@
+{
+  "os": "win32 10.0.26300",
+  "node": "v24.21.0",
+  "electron": "45.8.2",
+  "harness": "REST_SPEED=1 node test/rest/windows.js with fresh absolute REST_REPORT per launch",
+  "harnessSha256": "48ab6543ec1ef44d914a4ae4cb7fc9bca30c79f7c0568fbd6b06079a38d49940",
+  "patchSha256": "2b7d06b2a0fac912d2695137d86d9264281fdde937d0c0f20a028b170d70cd4f",
+  "mode": "Five alternating fresh synthetic launches per variant in a scratch source copy. Original code first, combined CSS and inactive Settings layout second. Original populated frame test unchanged. Units milliseconds unless MiB. Bar and ring are measured before Home is opened.",
+  "control": {
+    "bar": {
+      "median": 923,
+      "min": 900,
+      "max": 1143,
+      "data": [
+        908,
+        955,
+        900,
+        1143,
+        923
+      ]
+    },
+    "residentAtRestMiB": {
+      "median": 277.8,
+      "min": 271.6,
+      "max": 279,
+      "data": [
+        278.9,
+        277.8,
+        279,
+        271.6,
+        275.7
+      ]
+    },
+    "committedAtRestMiB": {
+      "median": 481,
+      "min": 473.8,
+      "max": 488.9,
+      "data": [
+        481,
+        484.8,
+        488.9,
+        475.2,
+        473.8
+      ]
+    },
+    "peakRing": {
+      "median": 17,
+      "min": 16,
+      "max": 18,
+      "data": [
+        17,
+        16,
+        17,
+        18,
+        16
+      ]
+    },
+    "coldSettings": {
+      "median": 328,
+      "min": 250,
+      "max": 336,
+      "data": [
+        336,
+        332,
+        327,
+        250,
+        328
+      ]
+    },
+    "history": {
+      "median": 16,
+      "min": 16,
+      "max": 18,
+      "data": [
+        16,
+        16,
+        17,
+        18,
+        16
+      ]
+    },
+    "memory": {
+      "median": 13,
+      "min": 11,
+      "max": 14,
+      "data": [
+        11,
+        12,
+        13,
+        14,
+        14
+      ]
+    },
+    "warmSettingsPeak": {
+      "median": 19,
+      "min": 18,
+      "max": 19,
+      "data": [
+        18,
+        19,
+        19,
+        18,
+        19
+      ]
+    },
+    "historyAgain": {
+      "median": 13,
+      "min": 12,
+      "max": 14,
+      "data": [
+        12,
+        12,
+        13,
+        14,
+        13
+      ]
+    },
+    "afterPagesResidentMiB": {
+      "median": 334.5,
+      "min": 331.1,
+      "max": 334.8,
+      "data": [
+        334.6,
+        334.5,
+        334.8,
+        331.1,
+        331.2
+      ]
+    }
+  },
+  "candidate": {
+    "bar": {
+      "median": 954,
+      "min": 916,
+      "max": 1143,
+      "data": [
+        916,
+        919,
+        954,
+        1143,
+        971
+      ]
+    },
+    "residentAtRestMiB": {
+      "median": 282,
+      "min": 275.6,
+      "max": 284.4,
+      "data": [
+        282.3,
+        275.6,
+        279.4,
+        282,
+        284.4
+      ]
+    },
+    "committedAtRestMiB": {
+      "median": 483.9,
+      "min": 478.6,
+      "max": 494.1,
+      "data": [
+        494.1,
+        478.6,
+        483.9,
+        483.6,
+        488.2
+      ]
+    },
+    "peakRing": {
+      "median": 16,
+      "min": 16,
+      "max": 18,
+      "data": [
+        16,
+        16,
+        16,
+        16,
+        18
+      ]
+    },
+    "coldSettings": {
+      "median": 264,
+      "min": 207,
+      "max": 269,
+      "data": [
+        264,
+        207,
+        268,
+        258,
+        269
+      ]
+    },
+    "history": {
+      "median": 12,
+      "min": 11,
+      "max": 12,
+      "data": [
+        12,
+        11,
+        12,
+        11,
+        12
+      ]
+    },
+    "memory": {
+      "median": 13,
+      "min": 12,
+      "max": 15,
+      "data": [
+        13,
+        13,
+        15,
+        14,
+        12
+      ]
+    },
+    "warmSettingsPeak": {
+      "median": 8,
+      "min": 8,
+      "max": 10,
+      "data": [
+        8,
+        8,
+        10,
+        8,
+        9
+      ]
+    },
+    "historyAgain": {
+      "median": 11,
+      "min": 8,
+      "max": 12,
+      "data": [
+        12,
+        11,
+        9,
+        12,
+        8
+      ]
+    },
+    "afterPagesResidentMiB": {
+      "median": 338.5,
+      "min": 334.7,
+      "max": 341.6,
+      "data": [
+        340.1,
+        334.7,
+        336.2,
+        338.5,
+        341.6
+      ]
+    }
+  },
+  "samples": [
+    {
+      "file": "control-1798579543781.jsonl",
+      "time": "2026-12-29T21:25:44.727Z",
+      "bar": 908,
+      "residentAtRestMiB": 278.9,
+      "committedAtRestMiB": 481,
+      "peakRing": 17,
+      "coldSettings": 336,
+      "history": 16,
+      "memory": 11,
+      "warmSettingsPeak": 18,
+      "historyAgain": 12,
+      "afterPagesResidentMiB": 334.6
+    },
+    {
+      "file": "checked_hide_hydrate-1798579563770.jsonl",
+      "time": "2026-12-29T21:26:04.725Z",
+      "bar": 916,
+      "residentAtRestMiB": 282.3,
+      "committedAtRestMiB": 494.1,
+      "peakRing": 16,
+      "coldSettings": 264,
+      "history": 12,
+      "memory": 13,
+      "warmSettingsPeak": 8,
+      "historyAgain": 12,
+      "afterPagesResidentMiB": 340.1
+    },
+    {
+      "file": "control-1798579583701.jsonl",
+      "time": "2026-12-29T21:26:24.694Z",
+      "bar": 955,
+      "residentAtRestMiB": 277.8,
+      "committedAtRestMiB": 484.8,
+      "peakRing": 16,
+      "coldSettings": 332,
+      "history": 16,
+      "memory": 12,
+      "warmSettingsPeak": 19,
+      "historyAgain": 12,
+      "afterPagesResidentMiB": 334.5
+    },
+    {
+      "file": "checked_hide_hydrate-1798579603737.jsonl",
+      "time": "2026-12-29T21:26:44.696Z",
+      "bar": 919,
+      "residentAtRestMiB": 275.6,
+      "committedAtRestMiB": 478.6,
+      "peakRing": 16,
+      "coldSettings": 207,
+      "history": 11,
+      "memory": 13,
+      "warmSettingsPeak": 8,
+      "historyAgain": 11,
+      "afterPagesResidentMiB": 334.7
+    },
+    {
+      "file": "control-1798579623620.jsonl",
+      "time": "2026-12-29T21:27:04.559Z",
+      "bar": 900,
+      "residentAtRestMiB": 279,
+      "committedAtRestMiB": 488.9,
+      "peakRing": 17,
+      "coldSettings": 327,
+      "history": 17,
+      "memory": 13,
+      "warmSettingsPeak": 19,
+      "historyAgain": 13,
+      "afterPagesResidentMiB": 334.8
+    },
+    {
+      "file": "checked_hide_hydrate-1798579643707.jsonl",
+      "time": "2026-12-29T21:27:24.703Z",
+      "bar": 954,
+      "residentAtRestMiB": 279.4,
+      "committedAtRestMiB": 483.9,
+      "peakRing": 16,
+      "coldSettings": 268,
+      "history": 12,
+      "memory": 15,
+      "warmSettingsPeak": 10,
+      "historyAgain": 9,
+      "afterPagesResidentMiB": 336.2
+    },
+    {
+      "file": "control-1798579664439.jsonl",
+      "time": "2026-12-29T21:27:45.630Z",
+      "bar": 1143,
+      "residentAtRestMiB": 271.6,
+      "committedAtRestMiB": 475.2,
+      "peakRing": 18,
+      "coldSettings": 250,
+      "history": 18,
+      "memory": 14,
+      "warmSettingsPeak": 18,
+      "historyAgain": 14,
+      "afterPagesResidentMiB": 331.1
+    },
+    {
+      "file": "checked_hide_hydrate-1798579685015.jsonl",
+      "time": "2026-12-29T21:28:06.202Z",
+      "bar": 1143,
+      "residentAtRestMiB": 282,
+      "committedAtRestMiB": 483.6,
+      "peakRing": 16,
+      "coldSettings": 258,
+      "history": 11,
+      "memory": 14,
+      "warmSettingsPeak": 8,
+      "historyAgain": 12,
+      "afterPagesResidentMiB": 338.5
+    },
+    {
+      "file": "control-1798579705348.jsonl",
+      "time": "2026-12-29T21:28:26.308Z",
+      "bar": 923,
+      "residentAtRestMiB": 275.7,
+      "committedAtRestMiB": 473.8,
+      "peakRing": 16,
+      "coldSettings": 328,
+      "history": 16,
+      "memory": 14,
+      "warmSettingsPeak": 19,
+      "historyAgain": 13,
+      "afterPagesResidentMiB": 331.2
+    },
+    {
+      "file": "checked_hide_hydrate-1798579725672.jsonl",
+      "time": "2026-12-29T21:28:46.684Z",
+      "bar": 971,
+      "residentAtRestMiB": 284.4,
+      "committedAtRestMiB": 488.2,
+      "peakRing": 18,
+      "coldSettings": 269,
+      "history": 12,
+      "memory": 12,
+      "warmSettingsPeak": 9,
+      "historyAgain": 8,
+      "afterPagesResidentMiB": 341.6
+    }
+  ]
+}
