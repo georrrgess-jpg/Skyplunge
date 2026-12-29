@@ -1,0 +1,51 @@
+run,job,elapsedMs
+1,proofread,3
+1,highlight,7
+1,video,2
+1,map,3
+1,csv,0
+1,create workbook,2
+1,read workbook,2
+1,page selection,0
+1,compare costs,1
+1,open Settings,263
+2,proofread,3
+2,highlight,8
+2,video,2
+2,map,3
+2,csv,1
+2,create workbook,2
+2,read workbook,2
+2,page selection,0
+2,compare costs,1
+2,open Settings,272
+3,proofread,3
+3,highlight,7
+3,video,3
+3,map,2
+3,csv,0
+3,create workbook,2
+3,read workbook,2
+3,page selection,0
+3,compare costs,0
+3,open Settings,289
+4,proofread,3
+4,highlight,7
+4,video,2
+4,map,3
+4,csv,0
+4,create workbook,3
+4,read workbook,1
+4,page selection,1
+4,compare costs,0
+4,open Settings,266
+5,proofread,4
+5,highlight,6
+5,video,2
+5,map,2
+5,csv,1
+5,create workbook,2
+5,read workbook,1
+5,page selection,0
+5,compare costs,1
+5,open Settings,256
