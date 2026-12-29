@@ -68,6 +68,7 @@ function serveFiles() {
     const base = mount || path.join(ROOT, 'src', 'renderer');
     const file = path.normalize(path.join(base, ...(mount ? parts.slice(1) : parts)));
     if (!file.startsWith(base + path.sep)) return new Response('Not found', { status: 404 });
+    if (!mount && parts.length === 1 && parts[0] === 'home.html') return require('./home-sheet')(file).catch(() => net.fetch(pathToFileURL(file).toString()));
     return net.fetch(pathToFileURL(file).toString());
   });
 }
