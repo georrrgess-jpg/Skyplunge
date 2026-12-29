@@ -307,6 +307,13 @@ test('set fills in boxes by name, replaces what is there and checks it', async (
   assert.doesNotMatch(told, /now reads/);
 });
 
+test('set empties a box that knows no ctrl+a, as in older programs', async (t) => {
+  const r = await desk(t, [el(EDIT, 'Width', 200, 50, { value: '640', old: true })]);
+  const told = await r.run('set Width: 1200');
+  assert.equal(r.things[0].value, '1200');
+  assert.doesNotMatch(told, /now reads/);
+});
+
 test('set says when a box did not take the text', async (t) => {
   const r = await desk(t, [el(EDIT, 'Amount', 200, 50, { value: '', mangle: () => '0' })]);
   assert.match(await r.run('set Amount: many'), /Amount.*now reads .*0.* Check it/);

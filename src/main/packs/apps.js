@@ -194,10 +194,16 @@ async function setBox(bob, cmd, batch, at) {
       if (!now) throw new Error(`the cursor left "${name}" before the text was in; look before going on`);
       if (now.long || (now.value || '').length > LONG) throw new Error(`"${name}" already holds a long text; use write to add to it`);
     };
+    let stayed = false; // the box knows no ctrl+a, as in older programs: what stood there still does, with the text behind it
     for (let i = 0; i < 2; i++) {
       await still();
+      const old = now.value || '';
       if (now.value !== '' && !onChoice(now, box)) {
-        await input.combo(['ctrl', 'a'], signal);
+        if (stayed) {
+          const all = /[\r\n]/.test(old) ? ['ctrl'] : [];
+          await input.combo([...all, 'home'], signal);
+          await input.combo([...all, 'shift', 'end'], signal);
+        } else await input.combo(['ctrl', 'a'], signal);
         await still();
       }
       if (!text) await input.combo(['delete'], signal);
@@ -231,6 +237,7 @@ async function setBox(bob, cmd, batch, at) {
         await input.combo(['tab'], signal);
         return (await turnedOut(bob, cmd, signal, (r) => reads(r.value, text))) ? undefined : doubt();
       }
+      stayed = !!old && value.includes(old);
       if (i) batch.notes.push(`"${name}" now reads "${short(value, 60)}" and not what was asked. Check it.`);
     }
   }
