@@ -27,7 +27,7 @@ class Counts {
 
   save() {
     if (!this.file) return;
-    try { write(this.file, JSON.stringify({ last: this.last, since: this.since, uses: this.uses })); } catch (e) { console.error('Quicker ways:', e.message); }
+    return write(this.file, JSON.stringify({ last: this.last, since: this.since, uses: this.uses })).catch((e) => console.error('Quicker ways:', e.message));
   }
 
   of(id) {

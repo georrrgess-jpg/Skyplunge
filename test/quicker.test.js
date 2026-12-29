@@ -260,3 +260,13 @@ test('what is no question about a quicker way is left to others', () => {
   for (const s of ['is there a faster way to the airport', 'is there a faster train', 'what is the shortcut to the river', 'do it faster', 'faster', 'open quicker', 'what is the quickest route home', 'show me that again', 'is there a better way to phrase this', 'is there an easier recipe'])
     assert.ok(![ 'last', 'never', 'sum', 'forget'].includes(understand(s)?.act), s);
 });
+
+test('counts that cannot be saved are no crash', async () => {
+  const { Counts } = require('../src/main/quicker/counts');
+  const file = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bob-counts-')), 'in-the-way'); // a file, where a folder would have to be
+  fs.writeFileSync(file, '');
+  const { error } = console, told = [];
+  console.error = (...a) => told.push(a.join(' '));
+  try { await new Counts({ file: path.join(file, 'quicker.json') }).save(); } finally { console.error = error; }
+  assert.match(told[0], /^Quicker ways:/);
+});

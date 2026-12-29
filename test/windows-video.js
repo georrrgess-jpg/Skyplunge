@@ -105,11 +105,11 @@ module.exports = async ({ app, socket, agent, talk, parts, input, eyes, settings
     const first = await until(() => lesson.phase === 'done' || lesson.waiting || lesson.phase === 'stopped', 60000);
     fs.writeFileSync(path.join(OUT, 'video-first.png'), await eyes.full().catch(() => Buffer.alloc(0)));
     check('he goes through all of it, and finds the new name', first && lesson.phase === 'done' && asked.some((a) => a.kind === 'name'), `${lesson.phase} after ${Date.now() - from} ms, ${lesson.waiting?.words || ''}; ${lately()}`);
-    if (lesson.phase !== 'done') console.log(`      asked: ${asked.map((a) => a.kind).join(' ')}; in the editor: ${await rows()}`);
     if (lesson.phase !== 'done') {
-      const batch = { signal: new AbortController().signal, notes: [], steps: [] }, { walk } = require('../src/main/menus/walk');
-      const got = await walk(agent, { path: [['Image']], exact: true, look: true }, batch).catch((e) => e);
-      console.log(`      in the menu: ${JSON.stringify(got?.things || got?.message || got || '').slice(0, 600)}; ${JSON.stringify(batch.steps).slice(0, 900)}`);
+      const front = raw.foreground(), tell = (list) => JSON.stringify((list || []).map(({ name, type, value }) => `${type} ${name}${value === undefined ? '' : `=${value}`}`)).slice(0, 700);
+      console.log(`      asked: ${asked.map((a) => a.kind).join(' ')}; windows: ${raw.listWindows().map((w) => `${w.exe} “${w.title}”${w.front ? ' in front' : ''}`).join(' | ')}`);
+      console.log(`      in front ${raw.foregroundTitle()}: ${tell(await agent.uia.level?.(front, { far: true }))}; sees Width: ${await agent.uia.sees(front, ['Width'])}`);
+      console.log(`      steps: ${JSON.stringify(lesson.how.steps.map(({ label, does, see, ways, not, by }) => ({ label, does, see, ways, not, by })))}; did: ${JSON.stringify(agent.log?.slice?.(-12) || '').slice(0, 700)}`);
     }
     check('the photo is as in the film', /^harbor 1200 x1\.png/.test(photo()?.title || ''), photo()?.title);
     check('the pictures are gone', lesson.stills.size === 0);
