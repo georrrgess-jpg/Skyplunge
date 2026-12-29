@@ -354,7 +354,11 @@ const main = $('page'), sections = [...$('settings').querySelectorAll(':scope > 
 const SIGNS = { 's-often': ['settings'], 's-look': ['brush'], 's-voice': ['sound'], 's-wake': ['mic'], 's-work': ['hand'], 's-write': ['text'], 's-cost': ['money'], 's-you': ['person'], 's-easier': ['ease'], 's-ring': ['ring'], 's-key': ['key'], 's-keys': ['keyboard'], 's-start': ['gift'] };
 /** What stands together under one name in the list. */
 const TOGETHER = { 's-key': ['s-key', 's-keys', 's-start'] }, NAMES = { 's-often': 'Often changed', 's-wake': 'Hey Bob', 's-key': 'Keys and updates' };
-$('settings').querySelector('.page-head').prepend(...scene(ICONS.settings));
+const heading = $('settings').querySelector('.page-head');
+heading.prepend(...scene(ICONS.settings));
+// The static sound wave follows the chosen accent. No animation runs at rest.
+const envelope = [4,8,12,7,15,23,36,27,12,9,18,32,50,43,21,14,10,23,38,25,13,9,17,30,52,62,45,26,19,11,6,12,24,34,22,11,7,16,9,4];
+heading.append(h('div', { class: 'voice-print', 'aria-hidden': 'true' }, envelope.map(height => h('i', { style: 'height:' + height + 'px' }))));
 $('wakeNote').prepend(icon(...ICONS.shield));
 const trial = tryIt({ get: () => current, level: (l) => (bob.level = l) });
 $('wakeTry').append(trial.el);
@@ -369,6 +373,8 @@ function showOften(box) {
     for (const el of [row, ...row.querySelectorAll('[id]')]) el.removeAttribute('id');
     row.querySelector('.usual')?.remove();
     row.classList.remove('changed');
+    const sign = { micId: 'mic', voice: 'sound', pace: 'money', look: 'moon' }[id];
+    row.querySelector('span').prepend(h('i', { class: 'setting-symbol', 'aria-hidden': 'true' }, icon(...ICONS[sign])));
     if (mine.matches('select')) mine.onchange = () => ((of.value = mine.value), of.onchange({ target: of }));
     else {
       mine.onclick = (e) => e.target.dataset.v && [...of.children].find((b) => b.dataset.v === e.target.dataset.v).click();
@@ -377,10 +383,27 @@ function showOften(box) {
     return { of, row, mine, help: row.querySelector('small') };
   });
   const keyless = h('div', {});
-  box.append(h('h2', {}, 'Often changed'), keyless, h('div', { class: 'card' }, ...pairs.map((p) => p.row)));
+  const links = [
+    ['s-key', 'keyboard', 'Wake shortcut', () => (current.shortcut || 'Off').replace('Control', 'Ctrl').replaceAll('+', ' + ')],
+    ['s-wake', 'mic', 'Hey Bob', () => current.wakeWord ? 'Listening enabled' : 'Off'],
+    ['s-work', 'hand', 'Ask before acting', () => ({ always: 'Every step', risky: 'Risky steps', never: 'Never' }[current.approval] || 'Risky steps')],
+  ].map(([id, sign, title, value]) => {
+    const readout = h('span', {});
+    const open = () => {
+      turn(id);
+      const head = $(id).querySelector('h2');
+      head.tabIndex = -1;
+      head.focus({ preventScroll: true });
+    };
+    return { readout, value, jump: h('button', { class: 'setting-jump', onclick: open },
+      icon(...ICONS[sign]), h('small', {}, title), readout, icon('M9 6l6 6-6 6')) };
+  });
+  box.append(h('h2', {}, 'Often changed'), keyless, h('div', { class: 'card' }, ...pairs.map((p) => p.row)),
+    h('div', { class: 'setting-links', role: 'group', 'aria-label': 'More settings' }, links.map(x => x.jump)));
   return {
     rowOf: (id) => pairs.find((p) => p.of.id === id).row, keyless,
     show() {
+      for (const item of links) item.readout.textContent = item.value();
       for (const { of, mine, help } of pairs) {
         help.textContent = of.closest('.line').querySelector('small').textContent;
         if (mine.matches('select')) mine.replaceChildren(...[...of.options].map((o) => o.cloneNode(true))), (mine.value = of.value);
@@ -407,6 +430,10 @@ const links = parts.map((p) => h('a', { href: `#${p.id}`, onclick: (e) => {
   head.focus({ preventScroll: true });
 } }, icon(...ICONS[SIGNS[p.id][0]]), h('span', {}, p.name)));
 $('jump').append(...links);
+// Compact windows get a complete list instead of half a tab at the edge.
+const chapter = h('select', { class: 'input setting-chapter', 'aria-label': 'Settings section',
+  onchange: event => turn(event.target.value) }, parts.map(p => h('option', { value: p.id }, p.name)));
+$('jump').after(chapter);
 const glide = marker($('jump'), () => $('jump').querySelector('[aria-current]'));
 
 /** Shows one part. The others stay in the page, out of sight and out of the way, so that the search and Ctrl K find what is in them. */
@@ -419,6 +446,7 @@ function turn(id) {
   for (const p of parts) for (const b of p.blocks) b.inert = p !== here && !finding;
   $('told').inert = here !== parts[0];
   parts.forEach((p, i) => (p === here && !finding ? links[i].setAttribute('aria-current', 'true') : links[i].removeAttribute('aria-current')));
+  chapter.value = here.id;
   const link = links[parts.indexOf(here)];
   glide();
   $('jump').scrollLeft = link.offsetLeft + link.offsetWidth / 2 - $('jump').clientWidth / 2; // in a narrow window it is a row, longer than there is room for

@@ -143,3 +143,19 @@ test('what is wrong with the microphone stands under it, on top and in its own p
   await page.evaluate(() => { window.trouble = {}; dispatchEvent(new Event('focus')); });
   await page.waitFor(() => !document.querySelector('.trouble'));
 });
+
+test('compact settings switch sections without scrolling a clipped tab and keep the current shortcut', async t => {
+  const page = await open(t, 480, 800, { look: 'light' });
+  const state = await page.evaluate(() => {
+    const choice = document.querySelector('.setting-chapter');
+    const visible = choice.checkVisibility();
+    choice.value = 's-voice';
+    choice.dispatchEvent(new Event('change'));
+    return [visible, choice.options.length, document.querySelector('#s-voice').inert];
+  });
+  assert.deepEqual(state, [true, 11, false]);
+  await press(page, 'Often changed');
+  await page.evaluate(() => document.querySelector('.setting-jump').click());
+  assert.equal(await page.evaluate(() => document.querySelector('.setting-chapter').value), 's-key');
+  assert.deepEqual(page.errors, []);
+});
