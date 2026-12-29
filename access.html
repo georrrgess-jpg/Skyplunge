@@ -1,40 +1,121 @@
 <!doctype html>
-<!-- The toolbar popup manages access. A native read request opens the site chooser. -->
+<!-- Bob's own page in the browser: the panel under his icon, the same as a full page (#sites), and the question that he
+     asks when a task needs a site for the first time (#ticket). -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Bob for Browser</title>
+  <link rel="icon" href="icon-32.png">
   <link rel="stylesheet" href="access.css">
+  <script src="sites.js" defer></script>
+  <script src="bob.js" defer></script>
   <script src="access.js" defer></script>
 </head>
 <body>
-  <main>
-    <header>Bob for Browser</header>
-    <section id="request" hidden>
-      <h1>Can Bob work here?</h1>
-      <p id="site" dir="ltr"></p>
-      <p>Bob on this PC can read page text, controls and tables. Bob asks before pressing a control or filling a field. Click the blue frame to stop.</p>
-      <p>Only this time covers this task in this tab and expires after five idle minutes. Always here covers this exact site until you revoke access.</p>
-      <div id="choices">
-        <button data-choice="once" class="primary">Only this time</button>
-        <button data-choice="always">Always here</button>
-        <button data-choice="never">Never</button>
-        <button data-choice="cancel">Not now</button>
+  <svg hidden aria-hidden="true">
+    <symbol id="i-read" viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h9"/></symbol>
+    <symbol id="i-press" viewBox="0 0 24 24"><path d="M8.5 4.5v5M4.5 8.500h4M5.500 5.500 7 7M11 11l8.500 3.200-3.800 1.700-1.700 3.800z"/></symbol>
+    <symbol id="i-fill" viewBox="0 0 24 24"><path d="M4 20l.9-4.100L15.500 5.300a1.700 1.700 0 0 1 2.400 0l.8.8a1.700 1.700 0 0 1 0 2.400L8.100 19.100 4 20zM13.500 7.500l3 3"/></symbol>
+    <symbol id="i-tab" viewBox="0 0 24 24"><path d="M3.500 18.500v-11a2 2 0 0 1 2-2h4.300l2.200 3h6.500a2 2 0 0 1 2 2v8a0 0 0 0 1 0 0h-17z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M7 10.500V8a5 5 0 0 1 10 0v2.500M5.500 10.500h13v9h-13z"/></symbol>
+    <symbol id="i-ask" viewBox="0 0 24 24"><path d="M9 9.200a3 3 0 1 1 4.300 2.700c-.9.500-1.300 1-1.300 2M12 17.300v.1M12 21a9 9 0 1 0-9-9c0 1.700.500 3.300 1.300 4.600L3.500 21l4.300-1A9 9 0 0 0 12 21z"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M7 18.500a4.500 4.500 0 0 1-.4-9A6 6 0 0 1 18 10.500a4 4 0 0 1-.500 8M12 20v-7M9.300 15.300 12 12.600l2.700 2.700"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.500" y="6.500" width="11" height="11" rx="2"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M13.500 4.500h6v6M19 5l-8 8M10 5.500H5.500v13h13V14"/></symbol>
+  </svg>
+
+  <main id="request" class="sheet" hidden>
+    <canvas class="bob" width="96" height="96" aria-hidden="true"></canvas>
+    <h1>Can Bob work on this site?</h1>
+    <p id="site" dir="ltr"></p>
+    <ul class="says">
+      <li><svg><use href="#i-read"/></svg><span>He can read the page, scroll, press things and fill in ordinary fields. A blue frame shows where he is, and one press on it stops him.</span></li>
+      <li><svg><use href="#i-ask"/></svg><span>He always asks first, in his own window, before he sends, buys, publishes, deletes or switches something.</span></li>
+      <li><svg><use href="#i-lock"/></svg><span>He stays out of pages for signing in, paying, banking and health, and never touches a password or card field.</span></li>
+      <li><svg><use href="#i-send"/></svg><span>When you give him a task here, he can send text from this page to OpenAI to work on it.</span></li>
+    </ul>
+    <div id="choices">
+      <button data-choice="once" class="wide primary"><b>Only this time</b><small>For this task in this tab. He asks before each press and each field.</small></button>
+      <button data-choice="always" class="wide"><b>Always here</b><small>On this site from now on. He asks only before a step that matters.</small></button>
+      <div class="pair">
+        <button data-choice="never">Never here</button>
+        <button data-choice="cancel" class="plain">Not now</button>
       </div>
-    </section>
-    <section id="manage" hidden>
-      <h1>Browser access</h1>
-      <div class="row">
-        <span id="connection" role="status">Checking connection…</span>
-        <button id="connect" hidden>Connect</button>
-      </div>
-      <p>Start Bob and enable the browser connection on this PC. Ask Bob to read a tab to allow a new site.</p>
-      <h2>Site choices</h2>
-      <div id="sites"></div>
-    </section>
-    <p role="status" id="result"></p>
-    <button id="dismiss" hidden>Close</button>
+    </div>
+    <p id="answer" role="status"></p>
+    <button id="dismiss" class="wide" hidden>Close</button>
   </main>
+
+  <main id="manage" hidden>
+    <header>
+      <canvas class="bob" width="60" height="60" aria-hidden="true"></canvas>
+      <div class="who" role="status">
+        <h1 id="state">Bob</h1>
+        <p id="connection">One moment…</p>
+      </div>
+      <button id="connect" class="small" hidden>Try again</button>
+      <button id="halt" class="small stop" hidden><svg><use href="#i-stop"/></svg>Stop</button>
+    </header>
+
+    <section id="news" class="card notice" hidden></section>
+
+    <section id="here" class="card" aria-labelledby="here-name">
+      <h2 id="here-name" dir="ltr"></h2>
+      <p id="here-says"></p>
+      <div id="here-choice" class="choice" role="radiogroup" aria-labelledby="here-name" hidden></div>
+      <button id="here-anyway" class="link" hidden></button>
+    </section>
+
+    <section id="all" class="card line">
+      <div>
+        <h2 id="all-name">All sites</h2>
+        <p id="all-says"></p>
+      </div>
+      <button id="all-switch" class="switch" role="switch" aria-checked="false" aria-labelledby="all-name" aria-describedby="all-says"><i></i></button>
+    </section>
+
+    <section id="sure" class="card sure" hidden aria-live="polite">
+      <h2 id="sure-name" tabindex="-1"></h2>
+      <ul id="sure-says" class="says"></ul>
+      <div class="pair">
+        <button id="sure-yes" class="primary"></button>
+        <button id="sure-no" class="plain">Cancel</button>
+      </div>
+    </section>
+
+    <section id="add" class="fold">
+      <button id="add-open" class="row" aria-expanded="false" aria-controls="add-form"><svg><use href="#i-plus"/></svg><span>Add a site</span></button>
+      <form id="add-form" hidden>
+        <label for="add-text">A name or a link</label>
+        <input id="add-text" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="nytimes.com" aria-describedby="add-says">
+        <p id="add-says" role="status"></p>
+        <div id="add-choice" class="choice" role="radiogroup" aria-label="What Bob may do there"></div>
+        <div class="pair">
+          <button id="add-yes" class="primary" disabled>Add</button>
+          <button id="add-this" type="button" class="plain" hidden></button>
+        </div>
+      </form>
+    </section>
+
+    <section id="recent" hidden>
+      <h2>Just now</h2>
+      <ol id="recent-list"></ol>
+    </section>
+
+    <section id="kept" class="fold" hidden>
+      <button id="kept-open" class="row" aria-expanded="false" aria-controls="kept-list"><span id="kept-name"></span><svg><use href="#i-more"/></svg></button>
+      <div id="kept-list" hidden>
+        <input id="kept-find" type="search" placeholder="Find a site" aria-label="Find a site" hidden>
+        <ul id="sites"></ul>
+      </div>
+    </section>
+
+    <footer><button id="page" class="link"><svg><use href="#i-out"/></svg>Open as a page</button></footer>
+  </main>
+  <div id="toast" role="status"></div>
 </body>
 </html>
