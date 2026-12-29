@@ -103,3 +103,9 @@ The [final timing data](after/paired-quiet.csv) comes from the built source at `
 | Ring | 4 ms | 4.5 ms |
 
 The two fresh comparisons measured 392,728,576 to 293,457,920 bytes and 1,002 to 958 ms, then 395,706,368 to 292,995,072 bytes and 961 to 956 ms. The installer file size was the same as in the busier runs. The five extra 8.2 starts recorded under *separate* gave a median first open of 268 ms. The *separate* 8.1 rows repeat the initial reference and are excluded from the paired results. Across all 15 of these 8.2 starts, first Settings opens took 250–277 ms. The quiet median memory saving was 25.4%. Use `quiet-speed` as the prefix when exporting these five extra runs.
+
+## Three hours at rest
+
+The [uninterrupted observation](after/soak-180.csv) started with the 8.2 source at `460c04a6`. It ran on December 29 from 3:07:44 pm to 6:07:44 pm Eastern. This profile stayed idle with wake off. It did not exercise the subsequent changes to active typing, Home or voice navigation. The original eight-hour job was stopped just after its three-hour sample, as requested. No post-idle jobs were run in that profile.
+
+At the first loaded checkpoint 293.9 MB was resident. From minute 10 through 180, private commit stayed between 463.1 and 464.8 MB. The main JavaScript heap went from 63.1 to 63.7 MB. Seven processes and four windows were present at every ten-minute sample. The private working set fell as Windows paged memory out, then rose from 35.3 MB at one hour to 41.2 MB at three hours. These paged values understate the cost of fresh use. No sustained increase in private commit was apparent in that interval. This run does not establish eight-hour stability.
