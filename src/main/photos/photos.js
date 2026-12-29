@@ -13,7 +13,7 @@ const { Faces } = require('./faces');
 const AWAY_S = 180; // so long nobody has touched the PC
 const EVERY_MS = 20e3, WATCH_MS = 500; // between two looks at whether it may begin, and whether it has to stop
 const SCAN_MS = 6 * 3600e3; // between two looks at what is new
-const HOME_MS = 6 * 60e3; // without a question for so long, the process that searches ends
+const HOME_MS = 5 * 60e3; // time at rest before the search process ends
 const ANSWER_MS = 20e3, SEE_MS = 60e3;
 const PREVIEW = 400, FACES = 1280; // dots on the longer side
 const THROUGH = /\.(?:hei[cf]|tiff?)$/i; // only Windows opens these
@@ -78,7 +78,10 @@ class Photos extends EventEmitter {
     this.worker = new Worker(this.spawn, 'worker');
     this.eyes = new Worker(this.spawn, 'eyes');
     this.worker.event = (m) => this.hear(m);
-    this.worker.ended = () => (this.ready = null);
+    this.worker.ended = () => {
+      clearTimeout(this.home);
+      this.ready = null;
+    };
     this.at = { doing: '', done: 0, total: 0, part: 0, issue: '', numbers: null };
   }
 
@@ -133,8 +136,20 @@ class Photos extends EventEmitter {
     // shutdown, disabling search or switching the index underneath it.
     if (this.quitting || this.clearing || !this.wanted() || this.ready !== ready || !this.worker.child) throw new Error(OFF);
     clearTimeout(this.home);
-    (this.home = setTimeout(() => (this.going || this.scanning ? null : this.worker.end()), HOME_MS)).unref?.();
-    return this.worker.ask(act, wish, ms);
+    try {
+      return await this.worker.ask(act, wish, ms);
+    } finally {
+      // A scan can outlast the idle timer and be the last request of the day.
+      if (this.ready === ready && !this.quitting && !this.clearing) this.rest();
+    }
+  }
+
+  rest() {
+    clearTimeout(this.home);
+    (this.home = setTimeout(() => {
+      if (this.going || this.scanning || this.worker.waiting.size) this.rest();
+      else this.worker.end();
+    }, HOME_MS)).unref?.();
   }
 
   hear(m) {
