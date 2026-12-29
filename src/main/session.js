@@ -18,7 +18,7 @@ const { Stops } = require('./stops');
 const { smallTalk, sums, weatherQuestion, isQuestion } = require('./quick');
 const { facts } = require('./facts');
 const { vocabulary, isPrivate, namesIn } = require('./hearing');
-const { mend, plainly, madeUp, bare, script, alike } = require('./heard');
+const { mend, heardDestination, plainly, madeUp, bare, script, alike } = require('./heard');
 const { chatter } = require('./chatter');
 const { labelOf, SITES } = require('./phrases');
 const { VERBS } = require('./asked');
@@ -363,9 +363,12 @@ class Session extends EventEmitter {
     if (this.heardLast?.was === text && this.heardLast.request === this.request) return this.heardLast.is;
     const { agent } = this, was = text, as = { text: (text = this.scribe?.on ? text : plainly(text)) };
     let is = as;
-    if (text && !agent.running && !agent.approval && !this.asked && !this.held && !this.scribe?.on && !this.corrected?.(text) && !this.sense(text)) {
-      const does = (t) => labelsOf(this.understand(t).steps), some = this.understand(text).steps.length;
-      is = mend(text, { names: this.namesHere(), pairs: this.misheard?.(), knows: (t) => this.sense(t, false) || (!some && this.understand(t).steps.length > 0 && 'partly'), risky: (t) => this.understand(t).steps.some((s) => s.closes || s.kind === 'close' || /^(?:shutdown|restart|sleep|lock|signout)$/.test(s.kind)), same: (a, b) => !!does(a) && does(a) === does(b) }) || as;
+    if (text && !agent.running && !agent.approval && !this.asked && !this.held && !this.scribe?.on && !this.corrected?.(text)) {
+      if (!this.sense(text)) {
+        const does = (t) => labelsOf(this.understand(t).steps), some = this.understand(text).steps.length;
+        is = mend(text, { names: this.namesHere(), pairs: this.misheard?.(), knows: (t) => this.sense(t, false) || (!some && this.understand(t).steps.length > 0 && 'partly'), risky: (t) => this.understand(t).steps.some((s) => s.closes || s.kind === 'close' || /^(?:shutdown|restart|sleep|lock|signout)$/.test(s.kind)), same: (a, b) => !!does(a) && does(a) === does(b) }) || as;
+      }
+      if (!is.ask) is = heardDestination(is.text, t => this.understand(t), t => this.skillFor(t)) || is;
     }
     this.heardLast = { was, request: this.request, is };
     return is;

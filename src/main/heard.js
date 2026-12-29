@@ -177,6 +177,22 @@ function guesses(text, names, pairs = {}) {
 }
 const put = (text, g) => text.slice(0, g.at) + g.to + text.slice(g.end);
 
+// The local plan can already have found an app by sound, while the Windows
+// navigator still sees the transcription. Pass on that same name only for a
+// single open command, without displacing an existing skill or an exact name.
+function heardDestination(text, plan, skill) {
+  const match = /^((?:open(?: up)?|go to|bring up|show(?: me)?) (?:(?:the|my) )?)([\p{L} -]{3,48})([.!?]*)$/iu.exec(text);
+  if (!match) return null;
+  const { complete, steps } = plan(text);
+  if (!complete || steps.length !== 1 || steps[0].kind !== 'open') return null;
+  const [, start, from, end] = match, to = steps[0].app?.name;
+  if (!to || !from.includes(' ') || !to.includes(' ') || !/^[\p{L} -]{3,48}$/u.test(to) || norm(from) === norm(to)) return null;
+  const score = alike(from, to, 0.92);
+  if (!score || skill(text)) return null;
+  const fixed = start + to + end;
+  return skill(fixed)?.by === 'pc' ? { text: fixed, from, to, score } : null;
+}
+
 /**
  * @param names what exists here: [{ name, proper: true }]  @param knows (text) => whether it makes sense here, 'partly' when only some of it does
  * @param pairs { heard: meant } what they have put right themselves, see parts/heard.js
@@ -282,4 +298,4 @@ function madeUp(text, { voiced = 0, languages = [], hint = {}, known = () => fal
   return '';
 }
 
-module.exports = { mend, plainly, putRight, madeUp, alike, heard, near, guesses, bare, script, EVERYDAY, BEGINS };
+module.exports = { mend, heardDestination, plainly, putRight, madeUp, alike, heard, near, guesses, bare, script, EVERYDAY, BEGINS };
