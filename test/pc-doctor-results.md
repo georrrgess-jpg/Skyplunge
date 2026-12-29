@@ -1,0 +1,15 @@
+# PC Doctor on Windows
+
+The [40 saved examples](pc-doctor-cases.json) are controlled records in the same simplified event format as the local collector. All names and timestamps are synthetic. The author supplied a failure category with each case. Those labels are withheld from the reader during scoring. The cases exercise known codes, conflicting clues, incomplete histories, and missing evidence. They measure recognition of the recorded failure mode. They do not establish real-world root-cause accuracy, repair success, or the odds that a named module is defective.
+
+The first category matched in 35 of 40 cases (87.5%). None of the 28 findings marked Strong had a wrong category. In two power-loss cases, one forced restart, one vendor-specific failure and one thermal shutdown, the records lacked a decisive signal. The reader reported four as unclear and suggested a possible graphics issue in the remaining power-loss case. A nearby warning can be unrelated.
+
+Run `node --test test/pc-doctor.test.js` for the cases, scripted approvals, repeat detection, interrupted work, consent limits, notice suppression, and trial rollback. On Windows the tests also use a real PowerShell parser and synthetic event providers. Run `node --test test/pc-doctor-ui.js` with local Playwright and Chromium to check the Home view at 520 and 1,180 pixels. No test reads a personal event log, opens a dump, contacts a model, creates a restore point or changes a real power plan.
+
+The optional trial is deliberately narrow. A driver power-state failure can offer a switch from High Performance to Balanced if both built-in plans exist. Bob asks before attempting a restore point and asks again if he cannot verify one. When the same failure returns, the approved reversal checks that Balanced is still selected and that no new heat or hardware warning calls for caution. If the result is uncertain, the page asks for review. Other actions are manual guides with optional monitoring. The user remains in control of administrator prompts and any driver changes.
+
+## Sources
+
+[Event 41](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/event-id-41-restart) explains the limits of an unclean-restart record. [Microsoft’s restart timeline](https://learn.microsoft.com/en-us/troubleshoot/windows-server/performance/troubleshoot-unexpected-reboots-system-event-logs) describes related boot and update records. The local [code table](../src/main/pc-doctor/diagnose.js) links each explanation to a Microsoft reference.
+
+[Event subscriptions](https://learn.microsoft.com/en-us/windows/win32/wes/subscribing-to-events) let Windows signal an app failure without repeated event-log scans. [Checkpoint-Computer](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/checkpoint-computer) is subject to Windows permissions, protection settings and a daily limit. [Powercfg](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options) supplies the current and available plans and switches between the two supported choices.
