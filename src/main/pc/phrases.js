@@ -163,6 +163,10 @@ function understand(t, now = Date.now(), about = {}) {
   }
   const page = meant(t, about);
   if (page) return page;
+  if (/^(?:(?:can|could|would) you )?(?:please )?(?:open|go|take|bring|show|navigate|pull|get|where|find)\b/i.test(t)) {
+    const destination = require('./destinations').destination(t, about);
+    if (destination) return { act: 'destination', destination };
+  }
   const but = BUT.exec(t);
   if (but) return { act: 'only', who: but[1] };
   for (const [form, more] of VOLUME) {

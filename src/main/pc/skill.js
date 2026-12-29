@@ -365,6 +365,14 @@ class PcSkill {
     return (await this.env.open(cap(name), PROGRAMS[name])) ? { answer: `Opening ${name === 'task manager' ? 'Task Manager' : `the ${name}`}.` } : null;
   }
 
+  async do_destination({ destination }) {
+    const { name, cmd } = destination;
+    if (!await this.env.open(name, cmd, destination)) return { answer: 'Windows couldn’t open ' + name + '. Check whether this version of Windows has that page.' };
+    // Successful launch is not proof of arrival. A filtered page can fall
+    // back to Settings Home on another edition or an employer-managed PC.
+    return { answer: 'Opening ' + name + (destination.kind === 'explorer' ? ' in File Explorer.' : destination.kind === 'panel' ? ' in Control Panel.' : ' in Windows Settings.') };
+  }
+
   // --- the settings of Windows, see ./settings.js ------------------------------------------------------------------------------------
   async do_flip({ key, on }) {
     const s = SWITCH[key], is = (x) => `${s.name} ${s.many ? 'are' : 'is'} ${x ? 'on' : 'off'}`;
@@ -381,7 +389,8 @@ class PcSkill {
     return null;
   }
   async do_settings({ page, name, say }) {
-    return (await this.env.open(name, ['explorer.exe', `ms-settings:${page}`])) ? { answer: `${name} ${/s$/.test(name) ? 'are' : 'is'} open.${say ? ` ${say}` : ''}`, voice: say || undefined } : null;
+    const target = { kind: 'settings', name, words: [name, name.replace(/ settings$/i, '')] };
+    return (await this.env.open(name, ['explorer.exe', 'ms-settings:' + page], target)) ? { answer: 'Opening ' + name + '.' + (say ? ' ' + say : ''), voice: say || undefined } : null;
   }
   async do_updates({ asked }) {
     const w = this.settings && (await this.settings.page('windowsupdate-action', 'Windows Update'));

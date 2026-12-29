@@ -62,7 +62,7 @@ module.exports = (ctx) => {
       await input.combo(keys);
       return true;
     },
-    open: (name, cmd) => agent.open(name, { name, cmd }).then(() => true, () => false),
+    open: (name, cmd, destination) => agent.open(name, { name, cmd, ...(destination && { destination }) }).then(() => true, () => false),
     browse: (url) => Promise.resolve().then(() => (ctx.openLink || agent.openUrl)(url)).then(() => true, () => false),
     /** Windows is told that something is being shown, as a player does with a film. */
     awake(on) {
@@ -136,7 +136,7 @@ module.exports = (ctx) => {
 
   talk.use({
     order: 7, brief: true, spot: true,
-    match(text, { running, wasAsked, brief } = {}) {
+    match(text, { running, wasAsked, brief, practice } = {}) {
       if (wasAsked) return null;
       const t = unwrapped(straight(text));
       if (!t || t.length > 90) return null;
@@ -149,6 +149,18 @@ module.exports = (ctx) => {
       const on = running ? null : darkness(t);
       if (on !== null) return { care: 'soon', run: () => dark(on, text) };
       const r = inside.read(t);
+      if (r?.act === 'destination') {
+        if (practice || running || agent.running || agent.approval || talk.fromPreviousAccount?.()) return null;
+        // Keep the established launch steps, their captions and their place
+        // in a multistep request when they already reach this exact place.
+        // A broader page (Network for Ethernet) must not win this check.
+        const local = talk.understand?.(t), to = r.destination;
+        if (local?.complete && local.steps.length === 1) {
+          const step = local.steps[0];
+          if (step.kind === 'folder' && to.kind === 'explorer' && step.name === to.name.toLowerCase()) return null;
+          if (step.kind === 'open' && step.app?.cmd?.length === to.cmd.length && to.cmd.every((arg, i) => step.app.cmd[i] === arg)) return null;
+        }
+      }
       return r && { care: ['bin', 'later', 'radio', 'screenOff'].includes(r.act) ? 'certain' : 'soon', run: () => inside.run(r, text) };
     },
   });
