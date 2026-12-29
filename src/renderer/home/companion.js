@@ -50,10 +50,17 @@ export function sidePanel({ enabled, room, ask, ui, go, tour }) {
     const view = current = { name, el, ears };
     call('arrive', name).then(async (data) => {
       if (current !== view || !data) return;
-      paint(data);
-      // Where something stands is known once the panel has its width and the letters are there. With less motion both take one
-      // more moment, since every change of a style then ends in the frame after it.
-      if (data.request) await Promise.all([document.fonts.ready, new Promise((r) => setTimeout(r, 20))]);
+      // Even a reduced-motion transition can put the requested heading behind
+      // the strip on the next frame. Apply the panel's final size before
+      // measuring the target. A hidden window cannot rely on animation frames.
+      if (data.request && data.request.act !== 'show') {
+        room.classList.add('placing-command');
+        try {
+          paint(data);
+          void room.offsetWidth;
+        } finally { room.classList.remove('placing-command'); }
+        await document.fonts.ready;
+      } else paint(data);
       if (current !== view) return;
       tour.know(name, data.guide);
       if (data.request && data.request.act !== 'show') command({ page: name, request: data.request });

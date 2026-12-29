@@ -9,6 +9,8 @@
   body.toolbox #strip .where { left: 48px; }
   body.toolbox #page { margin: 0 6px 6px; padding-inline: clamp(12px, 3vw, 28px); }
   #page[data-tips='off'] .voice-tip { display: none; }
+  /* Position a voice target at the final text size before focusing it. */
+  #page.placing-command, #page.placing-command * { transition-property: none !important; }
   #page[data-read-size='large'] { --reader-scale: 1.15; }
   #page[data-read-size='largest'] { --reader-scale: 1.32; }
   #page:is([data-read-size='large'], [data-read-size='largest']) {
