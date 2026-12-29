@@ -25,9 +25,19 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 8.0.0, from commit `7f5fc2b` (Windows run 52421946108, 61 of 61, one job only when repeated) |
-| Version in this checkout | 8.1.0 local preview based on `46a3fe34`. No publication or installer signing. |
+| Version in this checkout | 8.2.0 local preview based on the 8.1 snapshot at `c09a3460`. No publication or installer signing. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Local preview of 8.2.0
+
+See [the local review](BOB-8.2-REVIEW.md) and [Windows measurement notes](test/rest/README.md) before comparing memory figures. Use private working set for the Task Manager comparison. Ordinary working sets can count shared pages several times.
+
+- Everyday contains PC Doctor and Trip Keeper. Documents contains Number Detective. Their page handlers load the readers when needed. Each tool can forget its saved items.
+- PC Doctor uses controlled crash examples for evaluation. Do not infer real-world root-cause accuracy. Keep actual dumps closed and use the read-only collectors only after an appropriate request or approved watch.
+- Travel mail is opt-in. Check a real airline result page and mailbox with permission before treating the travel watch as validated. The optional Google and Microsoft registrations are still required.
+- New window fitting uses a verified foreground window and the current monitor. Keep the skip checks for ambiguous or snapped windows. The existing Browser link remains at 8.1.
+- For CI, build the prior and current Windows installers, then use the five-run comparison in [the gate](test/rest/gate.js). The local preview is unsigned. No release or push was made.
 
 ### Local preview of 8.1.0
 
