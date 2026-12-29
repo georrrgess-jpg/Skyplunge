@@ -19,7 +19,26 @@ if (!process.versions.electron) {
   fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ onboarded: true, voice: 'off', wakeWord: false, format: 3 }));
   const env = { ...process.env, BOB_USER_DATA: profile, BOB_OPENAI_KEY: 'not-a-key', BOB_TEST: __filename, REST_START: String(Date.now()) };
   delete env.ELECTRON_RUN_AS_NODE;
-  delete env.BOB_API_BASE;
+  // Chromium's resolver rules do not affect Node's WebSocket client.
+  // A voice test that needs a server can override this with its own loopback fixture.
+  env.BOB_API_BASE = 'ws://127.0.0.1:0';
+  const quiet = path.join(home, 'silence.wav');
+  if (process.env.REST_WAKE_CYCLE) {
+    const samples = Buffer.alloc(44 + 48000 * 2);
+    samples.write('RIFF');
+    samples.writeUInt32LE(samples.length - 8, 4);
+    samples.write('WAVEfmt ', 8);
+    samples.writeUInt32LE(16, 16);
+    samples.writeUInt16LE(1, 20);
+    samples.writeUInt16LE(1, 22);
+    samples.writeUInt32LE(48000, 24);
+    samples.writeUInt32LE(96000, 28);
+    samples.writeUInt16LE(2, 32);
+    samples.writeUInt16LE(16, 34);
+    samples.write('data', 36);
+    samples.writeUInt32LE(samples.length - 44, 40);
+    fs.writeFileSync(quiet, samples);
+  }
   delete env.BOB_TEST_REAL;
   const run = require('child_process').spawnSync(
     local('electron'),
@@ -28,6 +47,7 @@ if (!process.versions.electron) {
       '--disable-background-networking',
       '--mute-audio',
       '--use-fake-device-for-media-stream',
+      ...(process.env.REST_WAKE_CYCLE ? ['--use-file-for-fake-audio-capture=' + quiet] : []),
       '--host-resolver-rules=MAP * ~NOTFOUND',
       __filename,
     ],
@@ -282,8 +302,43 @@ if (!process.versions.electron) {
     }
     app.exit(0);
   }
+  async function run(ctx) {
+    if (process.env.REST_WAKE_CYCLE) {
+      // The launcher supplies Chromium's synthetic device. Record a full quiet
+      // period in each state, separate from calls and the voice test fixture.
+      const { parts, talk } = ctx;
+      const fake = await local('./test/fake-openai').start();
+      process.env.BOB_API_BASE = fake.base;
+      barMs = clock();
+      await delay(15000);
+      await take('off');
+      talk.emit('prefer', { wakeWord: true, voice: 'off' });
+      await delay(30000);
+      if (!parts.wake.may() || parts.wake.cannot) throw Error('Wake listening was unavailable');
+      await take('listening');
+      await delay(285000);
+      if (!parts.wake.may() || parts.wake.cannot) throw Error('Wake listening stopped');
+      await take('listening-idle');
+      talk.emit('prefer', { wakeWord: false });
+      await delay(315000);
+      if (parts.wake.may()) throw Error('Wake listening stayed active');
+      await take('off-idle');
+      await fake.close();
+      return app.exit(0);
+    }
+    if (!process.env.REST_WAKE_TEST) return measure(ctx);
+    // Use the existing recorded-voice test, a fake microphone and loopback server.
+    // Even if a negative recognition test fails, never launch the requested app.
+    ctx.agent.open = ctx.agent.openUrl = async () => { throw Error('Unexpected launch from a recorded voice'); };
+    barMs = clock();
+    const readings = [16000, 29500, 46000].map((ms, i) => setTimeout(() => {
+      take('listening-' + (i + 1), { listening: ctx.parts.wake.may() }).catch(e => save({ error: e.message }));
+    }, ms));
+    try { await local('./test/windows-wake')(ctx); }
+    finally { for (const timer of readings) clearTimeout(timer); }
+  }
   module.exports = (ctx) =>
-    measure(ctx).catch((e) => {
+    run(ctx).catch((e) => {
       console.error(e);
       save({ error: e.stack });
       app.exit(1);
