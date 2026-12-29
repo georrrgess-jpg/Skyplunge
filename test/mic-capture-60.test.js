@@ -11,7 +11,7 @@ const block = (value, size = 768) => new Float32Array(size).fill(value / 16);
 const pause = Array(8).fill(0);
 const pcm = (value) => Math.trunc(value * 32767 / 16);
 
-async function capture(t) {
+async function capture(t, cold) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const on = {}, sent = [], track = { stop() {} };
   let Processor, node;
@@ -50,7 +50,7 @@ async function capture(t) {
     },
     AudioWorkletNode: Node,
     bobApi: { on: (k, fn) => { on[k] = fn; }, send: (k, data) => sent.push([k, data]) },
-    ort: { env: { wasm: {} }, Tensor: class { constructor(_, data) { this.data = data; } }, InferenceSession: { create: async () => detector } },
+    ort: { env: { wasm: {} }, Tensor: class { constructor(_, data) { this.data = data; } }, InferenceSession: { create: async () => { await cold?.load(); return detector; } } },
   };
   const saved = Object.getOwnPropertyDescriptors(globalThis);
   for (const [k, value] of Object.entries(globals)) Object.defineProperty(globalThis, k, { configurable: true, value });
@@ -62,7 +62,18 @@ async function capture(t) {
   });
   await import('../src/renderer/capture.js?' + encodeURIComponent(t.name));
   const mic = (generation, active = true) => on.mic({ on: active, deviceId: '', generation });
-  await mic(0);
+  if (cold) {
+    t.mock.timers.tick(5000);
+    assert.equal(cold.starts, 0, 'an idle profile never opens the speech model');
+    const open = mic(0);
+    await new Promise(setImmediate);
+    assert.equal(cold.starts, 1);
+    assert.ok(node, 'recording is ready before the model');
+    node.send(1);
+    node.send(2);
+    cold.gate.resolve();
+    await open;
+  } else await mic(0);
   const feed = async (...values) => { for (const value of values) await node.send(value); };
   const of = (channel) => sent.filter(([k]) => k === 'mic:' + channel).map(([, data]) => data);
   const samples = () => of('audio').map((bytes) => {
@@ -72,6 +83,27 @@ async function capture(t) {
   }).filter(Boolean);
   return { mic, feed, node: () => node, detector, of, samples, on };
 }
+
+test('cold start keeps first words, releases sessions after five idle minutes and resumes on demand', async (t) => {
+  const cold = { starts: 0, gate: Promise.withResolvers(), load() { this.starts++; return this.gate.promise; } };
+  const { mic, detector, samples, feed } = await capture(t, cold);
+  let released = 0;
+  detector.release = () => released++;
+  await feed(3, 4, 5, ...pause);
+  assert.deepEqual(samples(), [1, 2, 3, 4, 5].map(pcm));
+  await mic(1, false);
+  t.mock.timers.tick(299999);
+  await mic(2);
+  t.mock.timers.tick(300001);
+  await new Promise(setImmediate);
+  assert.equal(released, 0, 'active listening stays ready');
+  await mic(3, false);
+  t.mock.timers.tick(300001);
+  await new Promise(setImmediate);
+  assert.equal(released, 1);
+  await mic(4);
+  assert.equal(cold.starts, 2);
+});
 
 test('a new generation discards pre-roll, an unresolved score, queued blocks and a partial worklet block', async (t) => {
   const { mic, node, detector, feed, of, samples } = await capture(t);

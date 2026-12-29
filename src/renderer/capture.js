@@ -338,17 +338,40 @@ const want = { talk: false, name: false, trying: false, deviceId: '', generation
 let hearing = {}; // how easily he wakes, see NameListener.set
 let following = false; // “Bob, …” too?
 let gen = 0, mode = '', spotter = null; // mode: '' | 'talk' | 'name'
+let releaseTimer;
+function retireModels() {
+  clearTimeout(releaseTimer);
+  if (!vad && !spotter) return;
+  releaseTimer = setTimeout(() => {
+    if (mode || mic) return;
+    const old = [vad, spotter];
+    listener = spotter = vad = null;
+    following = false;
+    for (const work of old) work?.then((s) => Promise.allSettled(
+      [s.session, s.ears, s.pair, s.join].map((model) => model?.release?.())
+    )).catch(() => {});
+  }, 300000);
+  releaseTimer.unref?.();
+}
 
 async function startMic() {
   stopMic();
   const mine = ++gen, { deviceId } = want; // a newer start or stop makes this one give up
-  vad ||= SpeechDetector.load();
-  const detector = await vad.catch((e) => {
-    vad = null;
-    throw e;
+  clearTimeout(releaseTimer);
+  // Let the audio device and WebAssembly start together. The worklet queues the
+  // first blocks behind this promise, including speech before the model is ready.
+  const loading = vad ||= SpeechDetector.load();
+  let detector;
+  const ready = loading.then(async (d) => {
+    if (mine !== gen) return;
+    detector = d;
+    detector.reset();
+    if (mode === 'name') await loadSpotter(d);
+  }, (error) => {
+    if (vad === loading) vad = null;
+    throw error;
   });
-  if (mode === 'name') await loadSpotter(detector);
-  if (mine !== gen) return;
+  ready.catch(() => {}); // Permission can still be pending when the model fails.
   const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
   let s, other = false;
   try {
@@ -367,18 +390,17 @@ async function startMic() {
   if (mine !== gen) return drop();
   await ctx.audioWorklet.addModule('mic-worklet.js');
   if (mine !== gen) return drop();
-  detector.reset();
   nearer.reset();
   listener?.reset();
   const node = new AudioWorkletNode(ctx, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
-  let chain = Promise.resolve(), revision = 0, waiting = 0;
+  let chain = ready, revision = 0, waiting = 0;
   // A mode change can keep the same track. Drop blocks still on the port,
   // queued behind the detector, or inside an outstanding score().
   const flush = () => {
     revision++;
     mike.finishing = null;
     mike.failed = false;
-    if (!turns.on) detector.reset();
+    if (!turns.on) detector?.reset();
     if (node.port.postMessage) {
       waiting = revision;
       node.port.postMessage(waiting);
@@ -407,6 +429,13 @@ async function startMic() {
   pulse.start();
   usual().then((name) => (mike.usual = name));
   s.getAudioTracks()[0].onended = () => mic?.stream === s && restart();
+  try { await ready; } catch (error) {
+    if (mine !== gen) return;
+    gen++;
+    stopMic();
+    retireModels();
+    throw error;
+  }
 }
 
 /** Only for whoever wants to be able to call him: it takes some memory. */
@@ -467,7 +496,8 @@ async function serve(patch) {
   mode = want.talk ? 'talk' : want.name ? 'name' : '';
   if (!mode) {
     gen++;
-    return stopMic();
+    stopMic();
+    return retireModels();
   }
   // Plugged in after all. Listening for that keeps a process of Chromium's going, so not before the microphone is wanted.
   navigator.mediaDevices.ondevicechange ||= devices;
@@ -510,5 +540,3 @@ bobApi.on('wake', ({ on, deviceId, trying = false, ...how }) => {
 });
 bobApi.on('duck', (kind) => (bobTalking = kind || ''));
 bobApi.send('capture:ready');
-// Loading the detector takes most of a second, and whoever presses the keys begins to talk at once. So it is there before that.
-setTimeout(() => (vad ||= SpeechDetector.load()).catch(() => (vad = null)), 1500);
