@@ -14,7 +14,7 @@ const os = require('os');
 const path = require('path');
 const { Craft } = require('../craft');
 const { Finder } = require('../craft/find');
-const { make } = require('../craft/maker');
+const { make, readied } = require('../craft/maker');
 const { Shelf } = require('../craft/shelf');
 const critic = require('../critic');
 const { levelOf } = require('../cost-level');
@@ -70,6 +70,14 @@ module.exports = (ctx) => {
     if (!known && tool.asks) settings.set({ craftOk: [...(settings.get('craftOk') || []), tool.key] });
   }
 
+  /** A second question of a tool, such as sending sound away. With a key a yes is remembered, without one it counts for this once. */
+  const agreeing = (job, signal) => async (key, question) => {
+    if (question && (settings.get('craftOk') || []).includes(key)) return true;
+    const yes = await jobs.duringWait(job, signal, () => ctx.parts.crew.ask(question || key, signal, job));
+    if (yes && question) settings.set({ craftOk: [...(settings.get('craftOk') || []), key] });
+    return !!yes;
+  };
+
   /** Pictures for the model are made smaller: it judges a shape and not a pixel, and pays by the pixel. */
   function shrink(url) {
     try {
@@ -94,7 +102,11 @@ module.exports = (ctx) => {
       // What others have made, what they named, and what lay beside it the last time.
       const inputs = collect([...jobs.handed(job), ...files, ...(entryOf?.inputs || [])], path.join(into, 'in'));
       // Some look first at what the user named, a table or their notes. What they find may also change the question, or spare it.
-      const ready = (await tool.prepare?.({ ctx, request: job.text, project: entryOf, after: inputs.map((i) => i.path), inputs, signal, step: (text) => step(job, text) })) || {};
+      const agree = agreeing(job, signal), about = { ctx, request: job.text, project: entryOf, signal, step: (text) => step(job, text), files: ctx.parts.toolkit?.inside?.found || null, hear: null };
+      const ready = await readied(tool, {
+        ...about, given: jobs.givenTo(job), after: inputs.map((i) => i.path), inputs, dir: into, program, ask: agree,
+        run: async (file, args, how) => { await permitted(tool, job, signal); return craft.run(file, args, { cwd: into, signal, ...how, who: job.id }); },
+      });
       const asks = { ...tool, asks: ready.asks ?? tool.asks }, always = settings.get('approval') === 'always';
       const allowed = permitted(asks, job, signal);
       if (always) await allowed;
@@ -109,6 +121,7 @@ module.exports = (ctx) => {
           const made = await tool.make({ ...o, inputs: place(inputs, o.dir), sparing: spare });
           return tool.eye === false ? { ...made, pictures: [], shown: made.pictures } : made; // for the user, and not for the model
         },
+        ...(tool.finish && { finish: (o) => tool.finish({ ...o, inputs: place(inputs, o.dir), sparing: spare }) }),
       });
       const seat = { run: (file, args, o) => craft.run(file, args, { ...o, who: job.id, rank: () => (job.sooner || 0) * 1e3 + jobs.behind(job) }) };
       const asking = ({ small = false, on = true } = {}) => {
@@ -129,7 +142,7 @@ module.exports = (ctx) => {
         return ctx.parts.web.think(job, () => ({ input, reasoning: { effort: judge || first || stuck ? 'low' : 'none' }, ...(!thrift.refused.has('marks') && { prompt_cache_options: { mode: 'explicit' } }) }), { signal, asked: job.text, stuck, kind: 'craft' });
       };
       const given = [jobs.givenTo(job), listed(inputs), ready.given].filter(Boolean).join('\n\n');
-      const one = ({ think = asking({ on: rounds(job) > 0 }), ...o } = {}) => make({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), ask: examined, tool: fitted, craft: seat, program, signal, dir: into, project: entryOf, request: job.text, given, ready, rounds: rounds(job), step: (text) => step(job, text), ...studio.during(job, tool, { critic, think }), ...o });
+      const one = ({ think = asking({ on: rounds(job) > 0 }), ...o } = {}) => make({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), ask: examined, tool: fitted, craft: seat, program, agree, files: about.files, hear: about.hear, signal, dir: into, project: entryOf, request: job.text, given, ready, rounds: rounds(job), step: (text) => step(job, text), ...studio.during(job, tool, { critic, think }), ...o });
       const from = (n) => { const d = path.join(into, n); fs.mkdirSync(d, { recursive: true }); return d; };
 
       async function whole() {

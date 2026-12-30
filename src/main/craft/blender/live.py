@@ -1,0 +1,122 @@
+"""Runs inside a visible Blender that Bob has started: builds each new version while the user looks on. It takes jobs only from the
+folder that it was started with, only with the word that lies there, and every source goes through the same allow-list."""
+import hmac
+import json
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import bpy
+
+import runner
+from bob import materials, stage
+
+ROOT = os.path.realpath(sys.argv[sys.argv.index('--') + 1])
+JOBS = os.path.join(ROOT, 'jobs')
+S = dict(next=1, mine=None)
+WORD = open(os.path.join(ROOT, 'word'), encoding='utf-8').read().strip()
+
+
+class Theirs(Exception):
+  """The user has changed something in this window."""
+
+
+def alive():
+  with open(os.path.join(ROOT, 'alive'), 'w') as f:
+    f.write(str(time.time()))
+
+
+def print_of():
+  """How the scene looks, so that a change by the user is noticed."""
+  out = []
+  for o in sorted(bpy.data.objects, key=lambda o: o.name):
+    out.append((o.name, tuple(round(x, 4) for r in o.matrix_world for x in r), len(o.data.vertices) if o.type == 'MESH' else 0, len(o.modifiers), tuple(s.material.name if s.material else '' for s in o.material_slots)))
+  return hash(tuple(out))
+
+
+def untouched():
+  """The file is as Blender opens it, or as Bob left it: nothing of the user's is in it."""
+  if len(bpy.data.scenes) > 1 or bpy.data.filepath:
+    return False
+  if S['mine'] is not None:
+    return S['mine'] == print_of()
+  names = {o.name for o in bpy.data.objects}
+  return names <= {'Cube', 'Camera', 'Light'} and not bpy.data.filepath and not bpy.data.is_dirty
+
+
+def show():
+  for w in bpy.context.window_manager.windows:
+    for a in w.screen.areas:
+      if a.type == 'VIEW_3D':
+        s = a.spaces.active
+        s.shading.type = 'MATERIAL'
+        s.clip_end = 10000
+        s.region_3d.view_perspective = 'CAMERA'
+        s.overlay.show_overlays = False
+
+
+def build(job):
+  if bpy.context.mode != 'OBJECT':
+    bpy.ops.object.mode_set(mode='OBJECT')
+  if not untouched():  # what the user has made here is theirs: Bob opens another window
+    raise Theirs()
+  runner.clean()
+  if job.get('file'):
+    raise runner.Wrong('their own file is not opened here')
+  runner.run_source(job['source'])
+  runner.tidy()
+  materials.fit()
+  stage.build(4 / 3)
+  show()
+  bpy.context.view_layer.update()
+  S['mine'] = print_of()
+  bpy.ops.ed.undo_push(message='Bob')
+
+
+def one():
+  """The next job, if there is one."""
+  at = os.path.join(JOBS, f'{S["next"]}.json')
+  if not os.path.isfile(at) or os.path.dirname(os.path.realpath(at)) != os.path.realpath(JOBS) or os.path.getsize(at) > 1000000:
+    return False
+  n, S['next'] = S['next'], S['next'] + 1
+  try:
+    job = json.load(open(at, encoding='utf-8'))
+    if not hmac.compare_digest(str(job.get('word', '')), WORD):
+      raise runner.Wrong('that job is not from Bob')
+    wins = bpy.context.window_manager.windows if bpy.context.window_manager else []
+    if len(wins):
+      with bpy.context.temp_override(window=wins[0], screen=wins[0].screen):
+        build(job)
+    else:
+      build(job)
+    r = dict(ok=True)
+  except Theirs:
+    r = dict(theirs=True)
+  except Exception as e:
+    r = dict(error=f'{type(e).__name__}: {e}'[:600])
+  part = os.path.join(JOBS, f'{n}.part')
+  with open(part, 'w', encoding='utf-8') as f:
+    json.dump(r, f)
+  os.replace(part, os.path.join(JOBS, f'{n}.done'))
+  return True
+
+
+def tick():
+  if not os.path.isdir(JOBS):
+    return None  # Bob is gone and has tidied up: the window is theirs alone now
+  one()
+  alive()
+  return 0.7
+
+
+if __name__ == '__main__':
+  alive()
+  if bpy.app.background:  # for tests: all that is there, then the end
+    while one():
+      pass
+  else:
+    bpy.app.timers.register(tick, first_interval=0.5, persistent=True)

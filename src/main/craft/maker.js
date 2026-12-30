@@ -35,19 +35,36 @@ const brief = (s) => (s.length > FEED ? `${s.slice(0, FEED / 4)}\n…\n${s.slice
 const facts = (made) => (Object.keys(made.facts || {}).length ? ` Measured: ${Object.entries(made.facts).map(([k, x]) => `${k} ${x}`).join(', ')}.` : '');
 
 /**
- * @param o { tool, request, given: what other jobs brought, ready: what tool.prepare found, project: { source, title } to go on with, dir: an empty folder of its own,
+ * What a tool looks at before a word is written: a table, notes or a file of theirs. `prepare` may simply answer with what the
+ * model has to know; `look` is for those that work on files of theirs, and its options stay with the project.
+ * @returns { given, asks, options, seen, … }
+ */
+async function readied(tool, o) {
+  const found = await tool.prepare?.(o), ready = typeof found === 'string' ? { given: found } : { ...found }, seen = await tool.look?.({ ...o, given: [o.given, ready.given].filter(Boolean).join('\n\n') });
+  return seen ? { ...ready, seen, options: { ...ready.options, ...seen.options }, given: [ready.given, seen.text].filter(Boolean).join('\n\n') } : ready;
+}
+
+/**
+ * @param o { tool, request, given: what other jobs brought, ready: what the tool found, see readied(); left out, it looks now, project: { source, title } to go on with, dir: an empty folder of its own,
  *   plan: how far the critic goes, see critic.plan(), and rounds: how often he may send it back at most,
  *   think(input, { stuck, first }) => reply, ask(input, { judge }) => reply of the judge, when it goes another way, critic: see ../critic, craft, program, signal, step(text),
+ *   agree(question) or agree(key, question) => whether they say yes to a second question of the tool, files: the finder of ../toolkit/found.js, hear(wav) => what is said in it,
  *   spent: () => dollars so far, hurry: () => they want it now, taste: what they have said of such things }
  * @returns { title, source, options, files, pictures, facts, notes, score, points, findings, rounds, said, why, looks: [{ n, score, points, picture }] }
  */
-async function make({ tool, request, given = '', ready = {}, project = null, dir, rounds, plan = null, think, ask = think, critic, craft, program = null, signal, step = () => {}, spent, hurry, taste = '', now }) {
+async function make({ tool, request, given = '', ready = null, project = null, dir, rounds, plan = null, think, ask = think, critic, craft, program = null, signal, step = () => {}, spent, hurry, taste = '', now, agree = null, files = null, hear = null }) {
+  const running = (cwd) => (file, args, how) => craft.run(file, args, { cwd, signal, ...how });
+  if (!ready) {
+    ready = await readied(tool, { request, given, project, dir, program, signal, step, run: running(dir), ask: agree, files, hear });
+    given = [given, ready.given].filter(Boolean).join('\n\n');
+  }
+  const { seen = null } = ready;
   const course = new critic.Course(plan ? { ...plan, rounds: Math.min(plan.rounds, rounds ?? plan.rounds) } : { rounds: rounds ?? 1 }, { spent, hurry, now }), { own, glance } = course.plan, kind = tool.critic;
   const head = [
     { role: 'developer', content: [said(COMMON(tool, own) + tool.brief.trim())] },
     { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, project?.brief && `At the start it was asked for as: ${project.brief}`, taste && `What they have said of such things before, so do it right away:\n${taste}`].filter(Boolean).join('\n\n'))] },
   ];
-  let source = project?.source || '', title = project?.title || '', options = { ...project?.options }, last = null, mends = 0, news = null, fault = '', told = '', pushed = false, usual = false;
+  let source = project?.source || '', title = project?.title || '', options = { ...project?.options, ...ready.options }, last = null, mends = 0, news = null, fault = '', told = '', pushed = false, usual = false;
   const { versions } = course;
   const words = (v) => (tool.words && v.words) || '';
   /** A judge who sees nothing but the wish, the picture and the figures. What he can not see he does not judge, and one that does not answer stops nothing. */
@@ -113,16 +130,16 @@ async function make({ tool, request, given = '', ready = {}, project = null, dir
     }
     if (reply.cannot) { course.why ||= 'said'; break; }
     title ||= reply.title;
-    options = { ...options, ...reply.options };
+    options = { ...options, ...reply.options, ...ready.options }; // what they have shown is not for the model to change
     try {
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
       else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true });
-      const bad = tool.check?.(source, { options, ready, request, project }) || [];
+      const bad = tool.check?.(source, { options, ready, seen, request, project }) || [];
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
       const into = path.join(dir, `v${versions.length + 1}`);
       fs.mkdirSync(into, { recursive: true });
-      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, given, ready, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, given, ready, seen, ask: agree, hear, finishes: !!tool.finish, run: running(into) });
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
       fault = '';
       const than = course.top, v = course.add({ ...made, source, options: { ...options }, local: await critic.measure({ kind, request, made, source, ready }), score: null, findings: [] });
@@ -159,7 +176,15 @@ async function make({ tool, request, given = '', ready = {}, project = null, dir
   const end = versions.at(-1), before = versions.length > 1 ? critic.best(versions.slice(0, -1)) : null;
   if (glance && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
   const pick = course.best;
+  // What takes long and is needed only once, such as a film or the files for other programs, is made of the best version alone.
+  if (tool.finish) {
+    const into = path.join(dir, 'whole');
+    fs.mkdirSync(into, { recursive: true });
+    step('Writing the files');
+    const whole = await tool.finish({ ...pick, title: title || project?.title || tool.name, dir: into, program, signal, step, project, request, given, ready, seen, ask: agree, hear, run: running(into) });
+    for (const [k, x] of Object.entries(whole || {})) if (x !== undefined) pick[k] = x;
+  }
   return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '', findings: pick.findings, points: pick.points || [], turns: course.sent, why: course.why, looks: course.rounds };
 }
 
-module.exports = { make, COMMON };
+module.exports = { make, readied, COMMON };
