@@ -30,12 +30,18 @@ const NEW = /^(?:make|create|build|design|model|render|compose|produce|develop|w
 // What is said in other words: of the things in one row "the render" can be the one that was called a model.
 const ROWS = [['model', 'render', 'sculpture', 'scene', 'figure', '3d', 'sculpt'], ['beat', 'song', 'track', 'melody', 'music', 'loop', 'tune', 'soundtrack', 'jingle', 'bassline', 'drum'], ['slide', 'deck', 'presentation', 'powerpoint'],
   ['video', 'film', 'clip', 'movie', 'trailer', 'reel', 'short'], ['picture', 'image', 'photo', 'poster', 'logo', 'flyer', 'banner', 'graphic', 'cover', 'thumbnail', 'illustration', 'collage'], ['essay', 'article', 'text', 'paper', 'story', 'report', 'letter', 'write-up', 'document', 'poem', 'speech', 'script'],
-  ['chart', 'plot', 'graph', 'diagram', 'figure'], ['notebook', 'analysis'], ['website', 'site', 'page', 'webpage'], ['app', 'game', 'program', 'tool'], ['flashcard', 'card', 'deck'], ['table', 'list', 'comparison', 'sheet', 'spreadsheet', 'result', 'research', 'finding']];
+  ['chart', 'plot', 'graph', 'diagram', 'figure'], ['notebook', 'analysis'], ['website', 'site', 'page', 'webpage'], ['app', 'game', 'program', 'tool'], ['flashcard', 'card', 'deck'], ['table', 'list', 'comparison', 'sheet', 'spreadsheet', 'result', 'research', 'finding', 'compare', 'find', 'finding']];
 const PICTURED = /\b(?:render|picture|image|photo|screenshot|snapshot|shot|figure)s?\b/i;
 /** Before "about foxes" stands what it is, after it what it is about. */
 const headOf = (p) => p.split(/\b(?:about|on|of|for|with|in|from|that|which|to)\b/i)[0];
 const words = (s) => (s.toLowerCase().match(/[\p{L}\d][\p{L}\d-]*/gu) || []).map(singular);
 const EMPTY = new Set(['make', 'write', 'create', 'build', 'the', 'and', 'for', 'about', 'with', 'from', 'into', 'some', 'that', 'this', 'short', 'long', 'good', 'nice', 'small', 'little', 'new', 'high', 'quality', 'low', 'poly', 'blender', 'word', 'minute', 'second']);
+const KEEPS = /^(?:make|create|build|design|write|draft|compose|produce|develop|generate|prepare|come up with|put together|render|animate|draw|record)(?: me| us)? (?=(?:an?|the|some|my|our) )/i;
+/** "Low-poly fox" for "Build a low-poly fox in Blender": what he calls it in the list and when he speaks of it. */
+function called(text) {
+  const t = text.split('\n')[0].replace(KEEPS, '').replace(/^(?:make|create|build|write|draft|compose) /i, '').replace(/^(?:an?|the|some|my|our) /i, '').replace(/ (?:in|with|using) (?:blender|word|excel|powerpoint|photoshop|jupyter|fl studio|ableton(?: live)?|bandlab|canva|tinkercad)\b/i, '').replace(/ (?:from|of|about|for|with|out of|based on) (?:it|that|this|them|both|those|these)$/i, '').trim();
+  return t.length > 3 && t.length < 60 ? capital(t) : '';
+}
 /** By which words a part can be meant: { is: what it is, about: what it is of } */
 function namesOf({ text, title = '' }) {
   const all = `${text.split('\n')[0]} ${title}`, head = words(headOf(text)), is = new Set(head.filter((w) => !EMPTY.has(w)));
@@ -43,18 +49,22 @@ function namesOf({ text, title = '' }) {
   return { is, about: new Set(words(all).filter((w) => w.length > 2 && !EMPTY.has(w))) };
 }
 
-/** The part that "the essay", "the fox" or "it" means, the latest first; null for none, false when several would do. */
-function meantBy(phrase, parts) {
+/** All parts that "the essay", "the fox" or "it" may mean. More than one: the words do not tell which. */
+function fitting(phrase, parts) {
+  if (/^(?:it|that|this|them|those|these|the (?:thing|result|file|whole thing))$/i.test(phrase.trim())) return parts.slice(-1);
   const said = words(phrase.replace(/^(?:the|my|our|that|this|its|their|a|an) /i, '')).filter((w) => !EMPTY.has(w));
-  if (!parts.length) return null;
-  if (/^(?:it|that|this|them|those|these|the (?:thing|result|file|whole thing))$/i.test(phrase.trim())) return parts.at(-1);
-  const last = said.at(-1), fit = parts.filter((p) => { const n = namesOf(p); return said.some((w) => n.is.has(w)) && said.every((w) => n.is.has(w) || n.about.has(w)); });
-  if (fit.length === 1) return fit[0];
-  if (fit.length > 1) return fit.length === new Set(fit.map((p) => p.n)).size && last ? false : fit.at(-1);
-  const about = parts.filter((p) => said.length && said.every((w) => namesOf(p).about.has(w)));
-  // "The fox" is the model of one, rather than the essay about them.
-  const made = about.filter((p) => isCraft(p.kind));
-  return about.length === 1 ? about[0] : made.length === 1 ? made[0] : about.length ? false : null;
+  if (!said.length) return [];
+  const known = parts.map((p) => ({ p, ...namesOf(p) })), named = (is) => known.filter((n) => said.some((w) => is(n).has(w)) && said.every((w) => is(n).has(w) || n.about.has(w))).map((n) => n.p);
+  // First by its own name, then by what its program is for: "the model" is the fox in Blender, too.
+  const own = named((n) => n.is), fit = own.length ? own : named((n) => new Set(isCraft(n.p.kind) ? words(n.p.makes || planner.maker?.makes?.(n.p.kind.slice(6)) || '').filter((w) => !EMPTY.has(w)) : []));
+  if (fit.length) return fit;
+  const about = known.filter((n) => said.every((w) => n.about.has(w))).map((n) => n.p), made = about.filter((p) => isCraft(p.kind));
+  return made.length === 1 ? made : about; // "the fox" is the model of one, rather than the essay about them
+}
+/** The one that is meant; null for none, false when several would do. */
+function meantBy(phrase, parts) {
+  const all = fitting(phrase, parts);
+  return all.length > 1 ? false : all[0] || null;
 }
 
 const REF = "(?:it|them|that|this|those|these|(?:the|my|our|that|this|its) [\\w'-]+(?: (?!(?:in|into|to|on|onto|under|for|as|when|once|and|at|of|with)\\b)[\\w'-]+){0,3})";
@@ -67,6 +77,7 @@ const MADE_OF = new RegExp(`\\b(?:from|out of|based on|of|using|with|after|accor
 const GOES_WITH = new RegExp(`\\b(?:for|about|on|to go with) (${REF})\\b`, 'gi');
 /** These are nothing without the thing itself, even when they are only said to be "for" it. */
 const NEEDS = /\b(?:subtitles?|captions?|thumbnail|voice-?over|transcript|summary|chart|plot|flash ?cards|quiz|slides|trailer|cover picture)\b/i;
+const OUTCOME = /\b(?:the|your) (?:winner|winning \w+|best(?: one| of them)?|cheapest(?: one)?|top (?:one|two|three|pick|\w+)|results?|findings|data|numbers|figures|prices|facts|answer)\b/i, THEIRS = /\b(?:of|about|for|from|with|on|under) (?:their|its) /i;
 const OPEN = /\b(?:fl studio|ableton|bandlab|tinkercad|canva|photoshop|premiere|davinci|capcut|blender)\b/i;
 
 /** @returns [{ text, next, wished }] in the order they were said */
@@ -108,20 +119,29 @@ function sorted(parts) {
 
 /**
  * @param known as for wishes()  @param others jobs that are under way or just done, for "put it into the essay": [{ id, title, text, kind }]
- * @returns { parts: as wishes() gives, sure, whole: the wish, for those who make a part of it, jobs: Map of 'job:ID' -> job, for `after` },
- *   or null when nothing in it is made by a tool
+ * @param changes (text) => { job } or { entry }: what of theirs a sentence like "make the fox bigger" changes, see ./aware.js
+ * @returns { parts: as wishes() gives, sure, whole: the wish, for those who make a part of it, jobs: Map of 'job:ID' -> job, for `after`,
+ *   said: [{ job, text }] what a job under way has to hear }, or null when nothing in it is made by a tool
  */
-function made(text, { known = () => false, others = [] } = {}) {
+function made(text, { known = () => false, others = [], changes = null } = {}) {
   if (!planner.maker) return null;
   const { list, doubt } = pieces(text), jobs = new Map(), before = others.map((j) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind, text: j.text || j.title, title: j.title, job: j }));
   let sure = !doubt;
-  const parts = [], use = (p) => { if (p?.job) jobs.set(p.n, p.job); return p?.n; };
+  const parts = [], said = [], end = (sure) => ({ parts, sure, whole: text, jobs, said }), use = (p) => { if (p?.job) jobs.set(p.n, p.job); return p?.n; };
   for (const { text: raw, next } of list) {
+    const c = changes?.(raw);
+    if (c?.job) { // it hears that at its next turn, and "it" is that one from here on
+      const b = before.findIndex((x) => x.job === c.job);
+      said.push({ job: c.job, text: capital(raw) });
+      if (b >= 0) before.push(...before.splice(b, 1));
+      continue;
+    }
+    if (c?.entry) { parts.push({ n: parts.length + 1, kind: `craft:${c.entry.tool}`, title: c.entry.title, text: capital(raw), project: c.entry.id, after: [] }); continue; }
     const p = raw.replace(WHEN, ''), plain = unquoted(p), here = () => [...before, ...parts], own = tool(p);
     const join = JOIN.exec(plain);
     if (join && !(own && NEW.test(p))) {
       const [, what, where] = join, into = meantBy(where, parts) ?? meantBy(where, before), rest = here().filter((x) => x !== into), of = OF.exec(what)?.[1] || what, thing = meantBy(of, rest.filter((x) => parts.includes(x))) ?? meantBy(of, rest) ?? (PICTURED.test(what) && !OF.test(what) ? rest.filter((x) => isCraft(x.kind)).at(-1) : null);
-      if (into === false || thing === false) return { parts, sure: false, whole: text, jobs };
+      if (into === false || thing === false) return end(false);
       if (thing && !thing.job && isCraft(thing.kind) && PICTURED.test(what) && !/PNG/.test(thing.text)) thing.text += '. Also save a rendered picture of it as a PNG';
       if (thing && into && isCraft(into.kind) && !into.job) { // the tool lays it in itself, once it is there
         into.after.push(use(thing));
@@ -147,6 +167,11 @@ function made(text, { known = () => false, others = [] } = {}) {
     let told = false;
     for (const [, ref] of plain.matchAll(MADE_OF)) told = refer(ref, true) || told;
     for (const [, ref] of plain.matchAll(GOES_WITH)) told = refer(ref, NEEDS.test(headOf(p)) || !isCraft(kind)) || told;
+    // "Compare three phones, make a chart of their prices and a poster about the winner": that is only known once they are compared.
+    if (!after.length && parts.length) {
+      const found = OUTCOME.test(plain) ? parts.findLast((x) => x.kind === 'web' || (x.kind === 'think' && !WRITE.test(x.text))) : null, theirs = THEIRS.test(plain) ? parts.at(-1) : null;
+      if (found || theirs) { after.push((found || theirs).n); told = true; }
+    }
     // "Subtitle it", "print it": what is done to a thing goes on from it.
     if (!after.length && !told && LEANS.test(plain.replace(/\bthat (?=\w+s\b|is\b|are\b|can\b)/gi, '')) && !(own && !/\b(?:it|them|these|those)\b/i.test(plain))) {
       const found = here().at(-1);
@@ -154,11 +179,11 @@ function made(text, { known = () => false, others = [] } = {}) {
     }
     if (next && parts.length && !after.includes(parts.at(-1).n)) after.push(parts.at(-1).n);
     if (!kind || (kind === 'front' || (!own && FRONT.test(plain) && !after.length))) sure = false;
-    parts.push({ n: parts.length + 1, kind: kind === 'front' && after.length ? 'pc' : kind, text: capital(p), after });
+    parts.push({ n: parts.length + 1, kind: kind === 'front' && after.length ? 'pc' : kind, text: capital(p), ...(isCraft(kind) || (kind === 'think' && WRITE.test(p)) ? { title: called(p) } : {}), after });
   }
-  if (!parts.some((p) => isCraft(p.kind)) && ![...jobs.values()].some((j) => j.kind === 'craft')) return null;
+  if (!said.length && !parts.some((p) => isCraft(p.kind)) && ![...jobs.values()].some((j) => j.kind === 'craft')) return null;
   const all = sorted(parts);
-  return all ? { parts: all, sure: sure && all.length > 0 && all.length <= planner.MOST && all.every((p) => p.kind), whole: text, jobs } : { parts, sure: false, whole: text, jobs };
+  return all ? { ...end(false), parts: all, sure: sure && all.length + said.length > 0 && all.length <= planner.MOST && all.every((p) => p.kind) } : end(false);
 }
 
-module.exports = { made, meantBy, namesOf, isCraft, headOf, PICTURED, WHEN };
+module.exports = { JOIN, made, fitting, meantBy, namesOf, isCraft, headOf, PICTURED, WHEN };

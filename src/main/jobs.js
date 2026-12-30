@@ -1162,7 +1162,7 @@ class Jobs {
     if (job.state === 'waiting') return `waiting${this.why(job) || ' for its turn'}`;
     const s = Math.round((Date.now() - (job.at || Date.now())) / 1000), long = s < 10 ? 'just begun' : s < 90 ? `${Math.round(s / 10) * 10} seconds in` : `${Math.round(s / 60)} minutes in`;
     const doing = job.spot?.step || job.detail || (job.written ? 'writing it up' : job.kind === 'think' ? 'looking things up' : '');
-    return [doing && lower(short(doing, 60)), long].filter(Boolean).join(', ');
+    return [doing && (job.kind === 'craft' ? doing.charAt(0).toLowerCase() + doing.slice(1) : lower(short(doing, 60))), long].filter(Boolean).join(', ');
   }
 
   /** A short line while something is going on. */
