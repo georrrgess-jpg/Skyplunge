@@ -24,6 +24,8 @@ function finding(raw) {
   // “too small. Make it twice as large” says what to do as well, only without the sign for it.
   const two = !fix && /^(.{6,}?[^.\d])\. (.{6,})$/.exec(what);
   if (two && DOES.test(two[2])) [, what, fix] = two;
+  // Short enough to be said, and too short for a page to hide a letter of its own in it.
+  [what, fix] = [what, fix].map((x) => (x.length > 260 ? `${x.slice(0, 260).replace(/\s+\S*$/, '')}…` : x));
   return { place, what, fix, text: `${place ? `${place}: ` : ''}${what}` };
 }
 

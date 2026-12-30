@@ -10,6 +10,8 @@ const { byFile } = require('./ask');
 const LARGE = 40 << 20, WORDS = 60000, HEARD = new Set(['music', 'audio', 'film']);
 const PICTURE = /\.(?:png|jpe?g|webp|gif|bmp)$/i, PLAIN = /\.(?:txt|md|markdown|py|js|mjs|ts|html?|css|java|c|cpp|h|cs|ino|tex|json|sql|rs|go|rb|php|csv)$/i;
 const oops = (text) => Object.assign(new Error(text), { plain: true });
+/** The title of a window is written by the page in it, so it is a name and nothing more. */
+const named = (s) => String(s || '').replace(/["“”\n\r<>`]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'what is in front';
 const joined = (blocks) => blocks.map((b) => (b.kind === 'h' ? `# ${b.text}` : b.text)).filter(Boolean).join('\n\n').slice(0, WORDS);
 
 /** @returns { title, kind, words, pictures, files, file } */
@@ -79,7 +81,8 @@ function front(ctx, { picture, reader }) {
     if (made) return { ...made, where: 'made' };
     const given = ctx.parts.toolkit?.last?.();
     if (given?.given && given.files?.length === 1) return { ...(await ofFile(given.files[0], wish.kind, signal)), where: 'file' };
-    return { ...(await ofWindow(wish.kind, signal)), where: 'window' };
+    const got = await ofWindow(wish.kind, signal);
+    return { ...got, title: named(got.title), where: 'window' };
   };
 }
 
