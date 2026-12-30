@@ -19,17 +19,18 @@ const lead = /^(?:(?:hey |ok(?:ay)? )?bob[,!]? |(?:please|now|so|ok(?:ay)?|and|a
 const MAKE = '(?:make|create|write|build|prepare|produce|generate|do|give me|set up|draft|put together|code|get me|a|an)';
 const KIND = '(?:jupyter|ipython|python|colab|kaggle|data(?: analysis)?|analysis)';
 const THING = new RegExp(`^${MAKE}\\b.{0,60}?\\b(?:${KIND} notebook|notebook (?:in|with|using) (?:python|jupyter|colab)|\\.?ipynb(?: file| notebook)?|r ?markdown(?: (?:file|report|document|notebook))?|\\.?rmd(?: file)?|r (?:script|notebook)|(?:matlab|octave)(?: (?:script|function|file|program|code|live script))|\\.?m file)\\b`, 'i');
-const CODE_IN = new RegExp(`^(?:${MAKE}|plot|analy[sz]e|simulate|solve|compute|calculate|fit|run|test|compare|clean|explore|model|show)\\b.{2,}\\b(?:in|with|using) (?:a )?(?:jupyter(?: notebook)?|python notebook|pandas|matplotlib|scipy|statsmodels|seaborn|r(?:studio)?|r ?markdown|matlab|octave|(?:a |my )?(?:jupyter |python )?notebook)(?: (?:notebook|script|file|please|for me|and\\b.*))?[.!?]*$`, 'i');
+const CODE_IN = new RegExp(`^(?:${MAKE}|plot|analy[sz]e|simulate|solve|compute|calculate|fit|run|test|compare|clean|explore|model|show)\\b.{2,}\\b(?:in|with|using) (?:a )?(?:jupyter(?: notebook)?|python notebook|pandas|matplotlib|scipy|statsmodels|seaborn|r(?:studio)?|r ?markdown|matlab|octave|(?:my )?(?:jupyter|python) notebook|a notebook)(?: (?:notebook|script|file|please|for me|and\\b.*))?[.!?]*$`, 'i');
+const IN_CODE = /^(?:plot|analy[sz]e|simulate|solve|fit|test|compare|model) (?:it |this |them )?(?:in|with|using) (?:r|python|matlab|octave|pandas|jupyter)\b(?! (?:mode|class))/i;
 const STATS = '(?:t[- ]?tests?|anova|ancova|chi[- ]?squared?(?: test)?|regressions?|correlations?|mann[- ]?whitney|wilcoxon|kruskal[- ]?wallis|fisher(?:\'s|’s)? exact|shapiro|(?:statistical|significance|hypothesis) (?:test|analysis)|statistics|exploratory (?:data )?analysis|eda|data analysis|k[- ]?means|clustering|principal component|pca|time[- ]series analysis|survival analysis|power analysis|logistic model|linear model|tukey|bootstrap)';
 const ON_DATA = new RegExp(`\\b(?:do|run|perform|make|calculate|compute|give me|carry out|conduct|a|an)\\b.{0,40}\\b${STATS}\\b.{0,80}(?:\\.(?:csv|tsv|xlsx|xlsm)\\b|\\b(?:my|the|this|these|our) (?:[\\w-]+ ){0,3}(?:data(?: ?set)?|survey|measurements|experiment|results|samples?|csv|spreadsheet)\\b)`, 'i');
 const FILE = /^(?:analy[sz]e|explore|clean(?: up)? and analy[sz]e|do (?:an|a|the|some) (?:[\w-]+ )?analysis (?:of|on|with)|run (?:an|a|the|some) (?:[\w-]+ )?analysis (?:of|on|with)|make sense of the data in)\b.{0,60}?[^\s\\/]+\.(?:csv|tsv|xlsx|xlsm)\b/i;
-const NOT = /\b(?:one ?note|notebook (?:pc|computer|laptop)|laptops?|buy|price|deliver|paper notebook|moleskine|in (?:excel|google sheets|power ?point|word|canva|the browser)|(?:open|close|launch|start|restart|install|uninstall|update|delete|remove|rename|find|where(?:'s| is)) (?:my |the |a |up )?(?:jupyter|notebook|r ?studio|matlab|octave|colab|kaggle|[\w.-]+\.(?:ipynb|rmd|m|r|csv|xlsx)))\b/i;
+const NOT = /\b(?:one ?note|(?:write|note|jot) (?:that|this|it) down|notebook (?:pc|computer|laptop)|laptops?|buy|price|deliver|paper notebook|moleskine|in (?:excel|google sheets|power ?point|word|canva|the browser)|(?:open|close|launch|start|restart|install|uninstall|update|delete|remove|rename|find|where(?:'s| is)) (?:my |the |a |up )?(?:jupyter|notebook|r ?studio|matlab|octave|colab|kaggle|[\w.-]+\.(?:ipynb|rmd|m|r|csv|xlsx)))\b/i;
 const ASKING = /^(?:what|who|when|where|why|how|which|is|are|does|do i|do you|did|explain|tell me|define|should|quiz|teach|remind|play|describe|summari[sz]e|translate|read)\b/i;
 
 function wants(text) {
   const t = String(text).trim().replace(lead, '');
   if (t.length > 1500 || NOT.test(t) || ASKING.test(t)) return false;
-  return THING.test(t) || CODE_IN.test(t) || FILE.test(t) || ON_DATA.test(t);
+  return THING.test(t) || CODE_IN.test(t) || IN_CODE.test(t) || FILE.test(t) || ON_DATA.test(t);
 }
 /** What is said of a notebook that is there already. */
 const follows = (text) => /\b(?:notebooks?|cells?|charts?|plots?|graphs?|histograms?|box ?plots?|scatter|axis|axes|labels?|legends?|titles?|columns?|rows?|outliers?|missing|tests?|t-?test|anova|regression|correlations?|effect sizes?|confidence|p[- ]?values?|conclusions?|summary|groups?|colou?rs?|table|analysis|assumptions?|section|report|data|model|script|function|loop|comments?|explanations?|log(?:arithmic)? scale|bins?|sample|shorter|longer|simpler|clearer)\b/i.test(text)
@@ -153,7 +154,7 @@ async function readBy(language, file, ready, run, side) {
     if (code) throw mend(`R cannot read this: ${err.replace(/^Error in parse\([^\n]*\n?/m, '').replace(/^\s*Execution halted\s*$/m, '').split(file).join('').trim().slice(0, 700)}`);
     return true;
   }
-  const { code, err } = await run(ready.checker, ['--norc', '--no-gui', '--quiet', '--eval', `try; __parse_file__(argv(){end}); catch e; fprintf(stderr, "%s\\n", e.message); exit(3); end`, file], { cwd: side, ms: 60000 });
+  const { code, err } = await run(ready.checker, ['--norc', '--no-gui', '--quiet', '--eval', 'try; __parse_file__("bob_script.m"); catch e; fprintf(stderr, "%s\\n", e.message); exit(3); end'], { cwd: side, ms: 60000 });
   if (code) throw mend(`Octave cannot read this: ${err.split(file).join('the script').trim().slice(0, 700)}`);
   return true;
 }

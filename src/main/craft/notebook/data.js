@@ -6,7 +6,7 @@ const path = require('path');
 const { readCsv, readXlsx, number, commaOf } = require('../../toolkit/sheets');
 
 const ROWS = 4, COLUMNS = 40;
-const GAP = /^(?:|na|n\/a|nan|null|none|-|--|\?|\.|missing|unknown|#n\/a)$/i;
+const GAP = /^(?:|na|n\/a|nan|null|none|-|--|\?|\.|missing|unknown|#n\/a|k\. ?a\.?|n\.? ?d\.?|n\. ?a\.|s\/?d)$/i;
 const DAY = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})(?:[ T]\d{1,2}:\d{2}.*)?$/;
 const PRIVATE = /\b(?:e-?mail|phone|telephone|mobile|address|street|surname|last ?name|first ?name|full ?name|birth|ssn|passport|iban|password)\b|^name$/i;
 const cut = (s, n = 24) => { const t = String(s ?? '').replace(/[\r\n\t|]+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
@@ -23,9 +23,14 @@ function column(name, values) {
     kind = 'number';
     const s = [...numbers].sort((a, b) => a - b), all = [...kinds.keys()];
     tell.unshift(`${short(s[0])} to ${short(s.at(-1))}, middle ${short(s[s.length >> 1])}`, all.length <= 6 && `only ${all.sort((a, b) => a - b).join(', ')}`);
+    if (s[0] < 0 && /^-9{2,4}$/.test(String(s[0])) && s.find((x) => x !== s[0]) >= 0) tell.push(`${s[0]} stands there ${s.filter((x) => x === s[0]).length} times and may mean a gap`);
     if (full.some((v) => /\d,\d/.test(v)) && !full.some((v) => /\d\.\d/.test(v))) tell.push('decimal commas');
   } else if (full.length && full.every((v) => DAY.test(v))) { kind = 'date'; tell.unshift(`like ${full[0]}`); } else {
     if (numbers.length > full.length * 0.8) tell.push(`numbers but for ${full.filter((v) => !Number.isFinite(number(v, comma)?.v)).slice(0, 3).map((v) => `“${cut(v, 14)}”`).join(', ')}`);
+    const same = new Map();
+    for (const v of kinds.keys()) { const k = v.toLowerCase().replace(/[\s._-]+/g, ' ').trim(); same.set(k, [...(same.get(k) || []), v]); }
+    const spelled = [...same.values()].filter((v) => v.length > 1).slice(0, 4);
+    if (spelled.length && !PRIVATE.test(name)) tell.push(`written in several ways: ${spelled.map((v) => v.map((x) => `“${cut(x)}”`).join(' and ')).join(', ')}`);
     if (!PRIVATE.test(name)) tell.unshift(kinds.size <= 12 ? [...kinds].sort((a, b) => b[1] - a[1]).map(([v, n]) => `${cut(v)} (${n})`).join(', ') : `${kinds.size} different ones`);
     else tell.unshift('personal, values not shown');
   }
@@ -37,7 +42,7 @@ function preview(file) {
   const bytes = fs.readFileSync(file), name = path.basename(file), excel = /\.xls[xm]$/i.test(name);
   let sheets, by = ',';
   if (excel) sheets = readXlsx(bytes).map((s) => ({ name: s.name, rows: s.rows }));
-  else { const read = readCsv(bytes); (by = read.by), (sheets = [{ name: '', rows: read.rows }]); }
+  else { const read = readCsv(bytes.toString('utf8').includes('\ufffd') ? new TextDecoder('windows-1252').decode(bytes) : bytes); (by = read.by), (sheets = [{ name: '', rows: read.rows }]); }
   sheets = sheets.filter((s) => s.rows?.length > 1);
   if (!sheets.length) throw Object.assign(new Error(`There is no table in ${name} that I can read.`), { said: true });
   const all = [], columns = [];
@@ -49,7 +54,7 @@ function preview(file) {
     const doubles = body.length - new Set(body.map((r) => JSON.stringify(r))).size;
     columns.push(...head);
     comma ||= cols.some((c) => c.comma);
-    all.push(`${s.name ? `Sheet “${s.name}”: ` : ''}${body.length} rows, ${head.length} columns.${at ? ` The names of the columns are in row ${at + 1}, above it is other text (skiprows=${at}).` : ''}${doubles ? ` ${doubles} rows are there twice.` : ''}\n${cols.slice(0, COLUMNS).map((c) => `- ${JSON.stringify(c.name)}: ${c.kind}; ${c.tell}`).join('\n')}${cols.length > COLUMNS ? `\n- and ${cols.length - COLUMNS} more columns: ${head.slice(COLUMNS, COLUMNS + 60).map((h) => cut(h)).join(', ')}` : ''}\nFirst rows: ${body.slice(0, ROWS).map((r) => cols.slice(0, 14).map((c, i) => (c.private ? '…' : cut(r[i], 18))).join(' | ')).join('\n            ')}`);
+    all.push(`${s.name ? `Sheet “${s.name}”: ` : ''}${body.length} rows, ${head.length} columns.${at ? ` The names of the columns are in row ${at + 1}, above it is other text (skiprows=${at}).` : ''}${doubles ? ` ${doubles} ${doubles === 1 ? 'row is' : 'rows are'} there twice.` : ''}\n${cols.slice(0, COLUMNS).map((c) => `- ${JSON.stringify(c.name)}: ${c.kind}; ${c.tell}`).join('\n')}${cols.length > COLUMNS ? `\n- and ${cols.length - COLUMNS} more columns: ${head.slice(COLUMNS, COLUMNS + 60).map((h) => cut(h)).join(', ')}` : ''}\nFirst rows: ${body.slice(0, ROWS).map((r) => cols.slice(0, 14).map((c, i) => (c.private ? '…' : cut(r[i], 18))).join(' | ')).join('\n            ')}`);
   }
   const how = excel ? `pd.read_excel(${JSON.stringify(name)}${sheets.length > 1 || sheets[0].name ? `, sheet_name=${JSON.stringify(sheets[0].name)}` : ''})` : `pd.read_csv(${JSON.stringify(name)}${by === ',' ? '' : `, sep=${JSON.stringify(by)}`}${comma ? ', decimal=","' : ''})`;
   const latin = !excel && bytes.toString('utf8').includes('\ufffd') ? ' It is not in UTF-8: encoding="cp1252".' : '';

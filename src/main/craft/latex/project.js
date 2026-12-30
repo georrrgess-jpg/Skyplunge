@@ -124,6 +124,8 @@ function look(source, { pictures = [] } = {}) {
   const told = new Set();
   for (const [file, t] of Object.entries(text)) {
     const where = (i) => `${file === 'main.tex' ? '' : `${file}, `}line ${lineOf(t, i)}`;
+    const loose = /\\(?:input|include)(?![A-Za-z{])/.exec(t);
+    if (loose) add(`${where(loose.index)}: \\input needs the name of a file of this project in braces.`);
     if (/\^\^/.test(t)) add(`${where(t.indexOf('^^'))}: ^^ is not allowed.`);
     // Braces
     const open = [];
@@ -184,6 +186,8 @@ function look(source, { pictures = [] } = {}) {
   for (const a of args(whole, 'bibliography|addbibresource')) for (const n of list(a.body)) if (!all[/\.bib$/.test(n) ? n : `${n}.bib`]) add(`${n}.bib is named, but it is not there. Add it behind “%%% file: ${n.replace(/\.bib$/, '')}.bib”.`);
   if (cites.length && !inside.length && !/\\(?:printbibliography|bibliography)\b/.test(whole)) add('Sources are cited, but no list of them is printed. Add \\printbibliography or \\bibliography{refs}.');
   if (got.has('natbib') && got.has('biblatex')) add('natbib and biblatex cannot be used together.');
+  const link = entries.find((e) => cites.includes(e.key) && /[_%#&]/.test(`${e.fields.doi || ''}${e.fields.url || ''}`));
+  if (link && !got.has('url') && !got.has('biblatex')) add(`The address of the source ${link.key} needs \\usepackage[hidelinks]{hyperref}.`);
   // Labels
   const labels = args(whole, 'label').map((a) => a.body.trim()), refs = [...new Set([...args(whole, '(?:eq|auto|page|name|[cC]|v|V|full)?ref|[cC]refrange').flatMap((a) => list(a.body))])], lost = refs.filter((r) => !labels.includes(r));
   if (lost.length) add(`There is no \\label for: ${lost.join(', ')}.`);
