@@ -156,6 +156,7 @@ async function everyone(t, options) {
   add('sidekick');
   add('signals');
   add('skills');
+  add('slides');
   add('spaces');
   add('speech');
   add('study-guides');
