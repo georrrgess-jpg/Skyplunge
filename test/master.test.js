@@ -225,3 +225,30 @@ test('the box of a rename that is called what is typed there gives no name, and 
   assert.equal(steps[1].line, 'type Invoice Miller\\n');
   assert.deepEqual(gaps, [{ key: '', label: 'Name', value: 'Invoice Miller' }]);
 });
+
+test('what people say of it, in their own words, and what is none of it', () => {
+  const wants = require('../src/main/master/wants'), { wanted } = require('../src/main/teach/run');
+  const p = (key, label, kind, value, more = {}) => ({ key, label, kind, value, ask: true, ...more });
+  const skill = (name, params) => ({ id: name, name, params, lines: ['press A'], wordings: [], master: { stages: [{ id: 's1', name: 'Save it' }, { id: 's2', name: 'Send it' }] } });
+  const all = [skill('web export', [p('file', 'File', 'file', 'beach.jpg', { source: true, dir: 'Pictures' }), p('format', 'Format', 'choice', 'JPG', { ask: false }), p('width', 'Width', 'amount', '800', { ask: false })]), skill('invoice filing', [p('file', 'File', 'file', 'scan.pdf', { source: true }), p('customer', 'Customer', 'text', 'Miller')]), skill('monthly report', [p('month', 'Month', 'text', 'February')])];
+  const read = (s, latest = null) => wants.read(s, all, { latest, was: {} });
+  for (const [say, name, more, latest] of [
+    ['do the thing with the invoices for all files in Downloads', 'invoice filing', { list: { folder: 'Downloads', kind: '' } }],
+    ['do the invoice thing for all PDFs in Downloads', 'invoice filing', { list: { folder: 'Downloads', kind: 'pdf' } }],
+    ['please run the web export on every photo in my Pictures folder', 'web export', { list: { folder: 'Pictures', kind: 'picture' } }],
+    ['export this one like I showed you but as PNG and twice as large', 'web export', { list: { selected: true, one: true }, as: 'png', scale: 2 }],
+    ['do my web export, but 1200 wide', 'web export', { size: [1200, 0] }],
+    ['do my invoice filing for rows 2 to 5 of customers.xlsx', 'invoice filing', { list: { rows: 'customers.xlsx', from: 2, to: 5 } }],
+    ['can you do the invoices like I showed you', 'invoice filing', {}, all[0]], // not the one from a moment ago
+    ['the same for March', 'monthly report', { values: { month: 'March' } }, all[2]],
+    ['same again but for sea.jpg', 'web export', { values: { file: 'sea.jpg' } }, all[0]],
+  ]) {
+    const hit = read(say, latest);
+    assert.equal(hit?.skill?.name, name, say);
+    for (const [k, v] of Object.entries(more)) assert.deepEqual(hit[k], v, say);
+  }
+  assert.deepEqual(wanted('do my monthly report for March', all)?.values, { month: 'March' });
+  for (const say of ['what is the same for March in France', 'write a report about invoices', 'send all files in Downloads to Kim', 'make this picture twice as large', 'show me all invoices', 'export this as PDF']) assert.equal(read(say, all[0]), null, say);
+  assert.equal(wants.change('use PNG from now on for the web export', all, null).param.label, 'Format');
+  for (const say of ['skip this song', 'always ask me for permission', 'show me that again', 'use the car from now on']) assert.equal(wants.change(say, all, all[0]), null, say);
+});
