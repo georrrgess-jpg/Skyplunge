@@ -22,6 +22,7 @@ const OPENS = /(?:…|\.{3})$/;
 const DONE = /\b(?:saved|sent|done|thanks?|thank you|success\w*|created|added|ready|completed?|booked|exported|submitted|received|confirmed|updated|uploaded|downloaded|printed|finished|registered|published|scheduled|deleted|gespeichert|gesendet|fertig|erstellt|hinzugefügt|erfolgreich|danke|enregistré|envoyé|merci|guardado|enviado|gracias)\b/i;
 /** What a window or page is called, without the name of the program at its end. */
 const titled = (scene) => (scene?.title || '').replace(/^[*●\s]+/, '').split(/\s+[-–—]\s+/)[0].trim();
+const ENDLESS = /^(?:mspaint|paint|photos|excel|winword|powerpnt|wordpad|photoshop|notepad)/i, SHELLS = /\b(?:powershell|pwsh|command prompt|cmd|terminal|console|python|node(?:\.js)?|java)\b/i;
 const HOLDER = /^(?:\[|<+|\{+|%|_{2,}|«)\s*([\p{L}\p{N} _-]{2,30}?)\s*(?:\]|>+|\}+|%|_{2,}|»)$/u;
 const MOST_LEFT = 4, MOST_KNOWN = 120;
 
@@ -134,6 +135,15 @@ async function clearer(steps, acts, places) {
     // A program that is opened for a file: the file, whatever is open there today.
     const file = op === 'expect' && before && opOf(before.line) === 'open' && !/^open https?:/i.test(before.line) && /^(.+?\.[a-z0-9]{2,5})(?=\s*[-–—|]|$)/i.exec((s.screen || '').replace(/^\*/, ''))?.[1];
     if (file && (await places.find(file))) Object.assign(before, { line: `file ${flat(file)}`, text: flat(file), kind: 'file', field: 'File' });
+    // Some programs leave the ending out of their title: "harbor - Paint".
+    const plain = !file && op === 'expect' && before && opOf(before.line) === 'open' && ENDLESS.test(s.exe || '') && /^\*?(.+?)\s+[-–—]\s+([^-–—]+)$/.exec(s.screen || ''), its = plain && (await places.find(plain[1]));
+    if (its && path.extname(its)) {
+      Object.assign(before, { line: `file ${flat(path.basename(its))}`, text: flat(path.basename(its)), kind: 'file', field: 'File' });
+      s.line = `expect ${flat(plain[2])}`;
+    }
+    // A small program that runs in a shell of its own: that window is meant, and no shell is ever opened for it.
+    const own = op === 'open' && SHELLS.test(s.line.slice(5)) && opOf(steps[i + 1]?.line || '') === 'expect' && steps[i + 1].screen;
+    if (own && !SHELLS.test(own)) s.line = `focus ${flat(own)}`;
     // Writing goes where the cursor is, and after a box was filled in by its name that is not the page.
     if (['type', 'write'].includes(op) && act?.field?.name && !s.cells && opOf(before?.line || '') !== 'cell' && opOf(steps.slice(0, i).findLast((x) => !WAITS.has(opOf(x.line)))?.line || '') === 'set') steps.splice(i++, 0, { line: `press ${flat(act.field.name).slice(0, 60)}`, i: s.i, exe: s.exe, screen: s.screen });
     // A switch that was turned on is to be on, not to be turned over.

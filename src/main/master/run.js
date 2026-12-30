@@ -9,6 +9,7 @@ const { opOf, fill, valueOf } = require('../teach/lines');
 const { guarded } = require('../teach/checkpoint');
 const { labelRisk } = require('../risk');
 const { follows, base, extOf, endingIn, sameKind } = require('./relate');
+const { Aborted } = require('../input');
 const { grade } = require('./grade');
 const { Play } = require('./play');
 const { pathOf, there } = require('./straight');
@@ -250,6 +251,35 @@ class Master {
       failed: () => { run.went = 'model'; agent.trail.noReplay = false; }, worked: () => { run.went = 'well'; this.note(run, skill); },
     });
     return true;
+  }
+
+  /**
+   * As one step of a longer job that the model plans: the same stages, ways and checks as when it is asked for alone.
+   * @returns false when a taught job is going on already, so that this one is done line by line
+   */
+  async within(skill, values, batch, about) {
+    if (this.play.run?.following) return false;
+    const got = await this.prepare({ skill, values, told: true }, about);
+    if (got.missing) throw new Error(`the skill needs “${got.missing.label}”: skill ${skill.name} | ${skill.params.map((p) => p.label).join(' | ')}. If you don't know it, ask`);
+    if (got.answer) throw new Error(got.answer);
+    const { items } = got, [it] = items, run = this.play.begin({ ...skill, grade: grade(skill.master.runs).grade }, items, { first: !grade(skill.master.runs).tried });
+    Object.assign(run, { id: skill.id, text: `do my ${skill.name}` });
+    if (!(await this.room(skill, items))) return void (this.agent.refused = true);
+    if (this.whole(skill)) {
+      const r = await this.play.besides(it, batch.signal);
+      Object.assign(it, { ok: r.ok, why: r.why || '', file: r.file || '', did: r.did });
+      if (r.file) this.made.add(r.file);
+      if (!r.ok && (r.did || !this.canShow(skill, it))) { this.told(run, skill); throw new Error(`the skill didn't work: ${it.why}`); }
+      if (r.ok) return void batch.notes.push(this.told(run, skill));
+      it.ok = null;
+    }
+    for (const line of this.play.lines()) {
+      if (batch.signal.aborted || this.agent.halted) throw new Aborted();
+      if (await batch.attempt(line)) continue;
+      run.following = true; // the model does what is left of it, and finished() sees what came of that
+      return undefined;
+    }
+    return void batch.notes.push(this.told(run, skill));
   }
 
   /** Whether the way it was shown does the same for this file: it has to name it, or it is the very one. */

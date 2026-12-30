@@ -197,3 +197,21 @@ test('what is typed into a password box is nowhere, and there is no picture of i
   const { mayPicture } = require('../src/main/master/scene');
   if (mayPicture) assert.ok(!mayPicture({ id: 1, title: 'My bank - Online banking', exe: 'chrome', items: [], words: [] }));
 });
+
+test('as one step of a longer job it goes the same checked way, and is not learned anew', async (t) => {
+  const b = await exporting(t);
+  const replies = ['skill web export | sea.jpg', 'done Both are ready.'];
+  b.script.shift = () => ({ text: `${replies.shift() || 'done Both are ready.'}\n` });
+  await b.tell('make me a small one of the sea picture with what I showed you and tell me when it is ready please');
+  assert.ok(b.has('Pictures/sea small.png'), b.heard.join(' / '));
+  assert.equal(b.part.store.items.length, 1);
+  assert.equal(b.skill().master.runs.length, 1);
+});
+
+test('several taught jobs one after the other', async (t) => {
+  const b = await exporting(t);
+  await b.tell('do my web export for sea.jpg and then do my web export for beach.jpg');
+  await until(() => /beach/.test(b.heard.at(-1)), 5000);
+  assert.ok(b.has('Pictures/sea small.png'));
+  assert.match(b.heard.at(-1), /beach.*done/);
+});

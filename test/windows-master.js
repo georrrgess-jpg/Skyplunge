@@ -376,12 +376,20 @@ module.exports = async ({ app, parts, home, settings, input, uia, socket, agent,
       const jpg = (f) => { try { const b = fs.readFileSync(f); if (b[0] !== 0xff || b[1] !== 0xd8) return `no JPG, begins with ${b.subarray(0, 4).toString('hex')}`; const s = nativeImage.createFromBuffer(b).getSize(); return `${s.width}x${s.height}`; } catch (e) { return e.code; } };
       put('Pictures/harbor.png', png(320, 200, 40)); put('Pictures/beach.png', png(280, 160, 200));
       start('mspaint.exe', [at('Pictures/harbor.png')]);
+      // Its dialog opens where it saved last. That is made the folder of the test, as with Notepad.
+      await bring(/^mspaint$/i, /harbor/i, 30000);
+      await hands.key('f12'); await hands.title(/save as/i); raw.typeChunk(at('Pictures/first.png')); await sleep(300); await hands.key('enter');
+      if (!(await until(() => fs.existsSync(at('Pictures/first.png')), 5000))) note(`Paint did not save by hand; in front: “${front()}”`);
+      await shut();
+      fs.rmSync(at('Pictures/first.png'), { force: true });
+      start('mspaint.exe', [at('Pictures/harbor.png')]);
       await bring(/^mspaint$/i, /harbor/i, 30000);
       const l = await bob.teach('picture copy', async () => {
         await hands.key('f12'); await hands.title(/save as/i); await hands.type('harbor Miller');
+        note(`Paint’s dialog: ${front()}`);
         await hands.click(['Save as type:', 'Save as type'], COMBO); await hands.click(['JPEG (*.jpg;*.jpeg;*.jpe;*.jfif)', 'JPEG'], ITEM);
         await hands.click('Save', BUTTON);
-        await until(() => fs.existsSync(at('Pictures/harbor Miller.jpg')), 5000);
+        if (!(await until(() => fs.existsSync(at('Pictures/harbor Miller.jpg')), 5000))) note(`not in Pictures; in front: “${front()}”; elsewhere: ${[dirs.Documents, require('os').homedir(), path.join(require('os').homedir(), 'Pictures'), path.join(require('os').homedir(), 'Documents')].filter((d) => { try { return fs.readdirSync(d).some((n) => /^harbor Miller/.test(n)); } catch { return false; } })}`);
       });
       check('4 Paint: shown once', jpg(at('Pictures/harbor Miller.jpg')) === '320x200' && l.skill.master && free(l), { ...l, want: 'harbor Miller.jpg, 320x200, and a skill that is understood', saw: { file: jpg(at('Pictures/harbor Miller.jpg')), folder: ls('Pictures'), acts: l.acts.slice(0, 900) } });
       await away(); await shut();

@@ -105,6 +105,7 @@ module.exports = (ctx) => {
       return linesOf(skill, got.values);
     },
     ran: (skill) => store.ran(skill.id, { ok: true }),
+    within: async (skill, values, batch) => (master.takes(skill) ? master.within(skill, given(skill, values), batch, about()) : false),
   };
 
   // --- the page ------------------------------------------------------------------------------
