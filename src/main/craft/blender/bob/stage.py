@@ -33,6 +33,7 @@ SKIES = {  # sun height, sun strength, sun colour, size of the sun, zenith, hori
   'sunset': (11, 4.0, '#ffb273', 1.6, '#5a6ca8', '#ffb98a', 0.8),
   'overcast': (60, 0.9, '#ffffff', 25, '#b4c0cb', '#e3e8ec', 1.15),
   'night': (38, 0.55, '#a9c4ff', 1.0, '#070d22', '#1c2c52', 0.55),
+  'space': (20, 5.0, '#fff8ee', 0.5, '#020308', '#020308', 1.0),
 }
 
 
@@ -44,7 +45,7 @@ def studio(mood='soft', floor=None, wall=True):
 
 
 def outdoor(time='noon', sun=None, ground=None, clouds=0.35):
-  """Sun and sky. time: noon, morning, sunset, overcast, night. sun: the side it comes from in degrees, 0 is behind the viewer, 90 right.
+  """Sun and sky. time: noon, morning, sunset, overcast, night, space. sun: the side it comes from in degrees, 0 is behind the viewer, 90 right.
   ground: a material for a wide plain, such as 'grass'; leave it out when there is a terrain."""
   if time not in SKIES:
     raise ValueError(f'time is one of {", ".join(SKIES)}')
@@ -402,7 +403,7 @@ def _outdoor(b, R, az, time, sun, ground, clouds):
   under = {'noon': rgb('#b9dcef'), 'morning': rgb('#cbe3ee'), 'sunset': rgb('#ffcfae')}.get(time, rgb(low))
   under = tuple(c * 1.35 for c in under) if time in ('noon', 'morning') else under
   sky = net.ramp(net.math('ADD', net.math('MULTIPLY', z, 0.9), 0.1), (0.0, under), (0.04, under), (0.14, rgb(low)), (0.208, tuple(a * 0.75 + c * 0.25 for a, c in zip(rgb(low), rgb(top)))), (0.595, rgb(top)))
-  if clouds and time != 'overcast':
+  if clouds and time not in ('overcast', 'space'):
     # Flat clouds that get smaller towards the horizon.
     flat = net.node('ShaderNodeCombineXYZ')
     deep = net.math('ADD', net.math('MAXIMUM', z, 0.0), 0.12)
@@ -412,9 +413,9 @@ def _outdoor(b, R, az, time, sun, ground, clouds):
     f = net.math('MULTIPLY', net.ramp(n, (0.72 - clouds * 0.5, 0.0), (0.95 - clouds * 0.45, 1.0)), net.ramp(z, (0.02, 0.0), (0.2, 0.9)))
     white = {'sunset': '#ffd9c4', 'night': '#27365c'}.get(time, '#ffffff')
     sky = net.mix(f, sky, rgb(white))
-  if time == 'night':
+  if time in ('night', 'space'):
     d = net.cells(net.node('ShaderNodeTexCoord').outputs['Generated'], 190)
-    sky = net.mix(net.math('MULTIPLY', net.ramp(d, (0.02, 1.0), (0.07, 0.0)), net.ramp(z, (0.0, 0.0), (0.2, 1.0))), sky, (3.0, 3.2, 3.6))
+    sky = net.mix(net.math('MULTIPLY', net.ramp(d, (0.02, 1.0), (0.07, 0.0)), net.ramp(z, (0.0, 0.0), (0.2, 1.0)) if time == 'night' else 1.0), sky, (3.0, 3.2, 3.6))
   t.links.new(sky, bg.inputs[0])
   l = bpy.data.lights.new('Sun', 'SUN')
   l.energy, l.color, l.angle = power, rgb(color), math.radians(soft)

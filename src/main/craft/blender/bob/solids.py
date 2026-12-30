@@ -255,9 +255,10 @@ def polygon(sides=6, r=1, at=(0, 0), turn=0):
   return [(at[0] + r * math.sin(2 * math.pi * i / sides + math.radians(turn)), at[1] + r * math.cos(2 * math.pi * i / sides + math.radians(turn))) for i in range(sides)]
 
 
-def gear(r=1, teeth=16, thick=0.3, hole=0.25, depth=None, **k):
+def gear(r=1, teeth=16, thick=0.3, hole=None, depth=None, **k):
   """A gear wheel; r is to the tips of the teeth."""
   d = depth or r * 2.2 / teeth
+  hole = r * 0.25 if hole is None else hole
   out = []
   for i in range(teeth):
     for f, q in ((-0.27, r - d), (-0.14, r), (0.14, r), (0.27, r - d)):
@@ -285,6 +286,7 @@ def text(words, size=1, thick=0.2, bevel=None, stand=True, font=None, at=(0, 0, 
   if stand:
     o.data.transform(STAND)
   o.name = f'Text {words}'[:40]
+  o['bob_text'] = 1
   return finish(o, at=at, edge=0, angle=30, **k)
 
 

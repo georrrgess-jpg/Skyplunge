@@ -1,6 +1,6 @@
 'use strict';
 // A 3D thing as Blender measured it (../../craft/blender/bob/measure.py), and what somebody who has judged models for years looks at.
-const PRINT = /\b(?:3-?d[- ]?)?print(?:s|ed|ing|able|er)?\b|\bstl\b/i, GAME = /\b(?:game|unity|unreal|godot|roblox)\b/i, DARK = /\b(?:dark|night|dramatic|horror|moody|space|noir|cave|midnight)\b/i;
+const PRINT = /\b(?:3-?d[- ]?)?print(?:s|ed|ing|able|er)?\b|\bstl\b/i, GAME = /\b(?:game|unity|unreal|godot|roblox)\b/i, DARK = /\b(?:dark|night|dramatic|horror|moody|space|noir|cave|midnight|planets?|galaxy|saturn|asteroid)\b/i;
 const some = (list) => `${list.slice(0, 4).map((x) => `“${x}”`).join(', ')}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`;
 const TRIANGLES = 1.2e6, GAME_TRIANGLES = 60000;
 

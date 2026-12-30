@@ -141,7 +141,8 @@ def hint(e, text):
   if isinstance(e, TypeError) and m and m.group(1) in bob.KIT:
     import inspect
     try:
-      return f'\n  It is written bob.{m.group(1)}{inspect.signature(bob.KIT[m.group(1)])}; new solids also take on, rot, mat, name, soft, parent.'
+      how = inspect.signature(bob.KIT[m.group(1)])
+      return f'\n  It is written bob.{m.group(1)}{how}' + ('; it also takes on, rot, mat, name, soft, parent.' if '**' in str(how) else '.')
     except (TypeError, ValueError):
       pass
   return ''
