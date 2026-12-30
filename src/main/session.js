@@ -1132,7 +1132,7 @@ class Session extends EventEmitter {
     text = read.text;
     this.emit('transcript', { text, final: true });
     if (!text || !(clean(text) || smallTalk(text))) return;
-    const whose = named ? 'do' : this.whose(text, heard);
+    const whose = named ? 'do' : this.whose(text, heard, held?.found);
     if (whose === 'over') return this.setState(this.state === 'thinking' && !this.agent.running && !this.busy ? 'ready' : this.state);
     if (whose === 'leave') {
       turn.overheard = true;
@@ -1142,7 +1142,7 @@ class Session extends EventEmitter {
       this.emit('overheard');
       return;
     }
-    const what = { maybe: whose === 'show', text, said, ask: read.ask, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held, direct: direct && text === said ? 'spoken' : null };
+    const what = { found: this.ears.found, maybe: whose === 'show', text, said, ask: read.ask, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held, direct: direct && text === said ? 'spoken' : null };
     if (personal) return this.begin(what, true);
     if (heard.how && !this.live?.line) {
       if (!held && this.wentOn(what)) return;
@@ -1180,9 +1180,9 @@ class Session extends EventEmitter {
   }
 
   /** Was it said to him? See addressed.js. @returns 'do', 'show', 'leave', or 'over' when there is nothing left to do about it */
-  whose(text, heard) {
+  whose(text, heard, begun) {
     if (this.live?.line || (isStop(text) && (this.agent.running || this.agent.approval || this.busy > 0 || heard.overBob))) return 'do'; // a stop from anybody, however far away
-    return this.ears.hear(text, heard);
+    return this.ears.hear(text, heard, begun);
   }
 
   /** It may have been for him. He says nothing and shows that he has heard it; one word or a click, and he does it. */

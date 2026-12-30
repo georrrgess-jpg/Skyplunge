@@ -39,8 +39,9 @@ class ForHim {
     Object.assign(this, { lines: [], voices: [], open: null, last: null, passed: null, ignored: 0 });
   }
 
-  note(by, text, at = Date.now()) {
-    this.lines = [...this.lines.filter((l) => at - l.at < KEEPS_MS), { by, text: String(text).slice(0, 300), at }].slice(-LINES);
+  /** @param sure how likely it is that it was not for him, 0-1: one mistake must not lead to the next */
+  note(by, text, at = Date.now(), sure = 1) {
+    this.lines = [...this.lines.filter((l) => at - l.at < KEEPS_MS), { by, text: String(text).slice(0, 300), at, sure }].slice(-LINES);
   }
 
   /** How loud and how high it was, against what they usually sound like when they talk to him. Two numbers, and never kept. */
@@ -56,7 +57,7 @@ class ForHim {
     return {
       bob: agent.approval ? 'yes' : agent.running || talk.busy > 0 || agent.studio?.job ? 'works' : talk.asked || agent.offered ? 'asked' : heard.overBob ? 'talks' : 'awake',
       question: agent.approval?.question || (talk.asked || agent.offered ? agent.offered?.question || talk.lastLine : ''), job: agent.running ? agent.goal?.words() || agent.wish || '' : '',
-      grasp: grasp || this.grasp(text), quiet: met ? now - met : Infinity, room: others ? now - others.at : Infinity,
+      grasp: grasp || this.grasp(text), quiet: met ? now - met : Infinity, room: others ? now - others.at : Infinity, roomSure: others?.sure,
       theirs: said('them')?.text || talk.said?.text, his: said('bob')?.text || talk.lastLine, others: lines.filter((l) => l.by === 'room').map((l) => l.text).join(' '),
       front: { exe: front.exe || '', title: front.title || '' }, named: (n) => !!talk.namesHere?.().some((x) => x.name.toLowerCase() === n.toLowerCase()),
       sound: room.sound || '', call: !!room.call, voice: this.voice(heard.how && { ...heard.how, over: heard.how.over ?? room.over }),
@@ -89,9 +90,10 @@ class ForHim {
 
   /**
    * One sentence is over.
+   * @param begun what was found of its first half, when he has waited for the rest: { act, chance }
    * @returns 'do', 'show', 'leave', or 'over' when it was about what he has shown or taken for his, and is dealt with
    */
-  hear(text, heard = {}) {
+  hear(text, heard = {}, begun = null) {
     const { talk, open } = this, t = straight(text), now = Date.now();
     if (open && now - open.at < OPEN_MS) {
       if (YES_YOU.test(t) || PLAIN_YES.test(t)) return this.yes(), 'over';
@@ -105,6 +107,7 @@ class ForHim {
       this.close();
       found.act = 'do';
     }
+    if (begun?.act === 'do' && found.act === 'show') found.act = 'do'; // what was for him does not stop being so with its second half
     this.found = found;
     if (found.act === 'do') {
       this.close();
@@ -112,7 +115,7 @@ class ForHim {
       if (Number.isFinite(heard.how?.loud) && Number.isFinite(heard.how?.tone) && found.chance > 0.75) this.voices = [...this.voices, { loud: heard.how.loud, tone: heard.how.tone }].slice(-VOICES);
     } else {
       this.passed = { text: t, found, at: now };
-      if (found.act === 'leave') this.note('room', text);
+      if (found.act === 'leave') this.note('room', text, now, 1 - 2 * found.chance);
     }
     return found.act;
   }
@@ -124,7 +127,6 @@ class ForHim {
     const open = (this.open = { text, go, found: this.found, at: Date.now() });
     this.timer = setTimeout(() => this.open === open && (this.close(), this.ignored++, this.talk.emit('overheard')), OPEN_MS);
     this.timer.unref?.();
-    this.note('room', text);
     this.talk.emit('maybe', { text });
     this.talk.emit('caption', { kind: 'say', maybe: true, voice: '', text: `“${short(text.replace(/[.\s]+$/, ''), 70)}”: was that for me?`, acts: [{ label: 'Yes', send: 'island:maybe', data: true }, { label: 'No', send: 'island:maybe', data: false }] });
   }
@@ -143,7 +145,6 @@ class ForHim {
     this.close();
     this.ignored = 0;
     this.habits.learn(open.found, true);
-    this.lines = this.lines.filter((l) => l.text !== open.text);
     this.last = { text: open.text, found: open.found, at: Date.now() };
     open.go();
   }
@@ -151,7 +152,7 @@ class ForHim {
   no() {
     const { open } = this;
     this.close();
-    if (open) this.habits.learn(open.found, false);
+    if (open) this.habits.learn(open.found, false), this.note('room', open.text);
     this.talk.emit('overheard');
   }
 

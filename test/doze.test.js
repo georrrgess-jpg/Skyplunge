@@ -94,11 +94,11 @@ test('what the model finds was not for him counts as well, and a request in betw
   const e = await room(t);
   const hear = async (s, text) => (e.script.push({ text }), e.say(s), await e.answered(), await e.idle());
   chat(e, LONG - 4);
-  await hear('scroll the numbers for march into view over there', 'ignore\n');
+  await hear('make the first row of this table green', 'ignore\n');
   await hear('make the title of this bold', 'done Fine.\n');
   chat(e, LONG - 4);
   assert.equal(e.talk.dozing || false, false);
-  await hear('highlight the second row over there', 'ignore\n');
+  await hear('make the second row of this table blue', 'ignore\n');
   assert.equal(e.talk.dozing || false, false);
   chat(e, 3);
   await sleep(10);
