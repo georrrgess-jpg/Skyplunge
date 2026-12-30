@@ -106,7 +106,8 @@ module.exports = (ctx) => {
         check: (source, o) => tool.check?.(source, { ...o, inputs }) || [],
         make: async (o) => {
           await allowed;
-          return tool.make({ ...o, inputs: place(inputs, o.dir), sparing: spare });
+          const made = await tool.make({ ...o, inputs: place(inputs, o.dir), sparing: spare });
+          return tool.eye === false ? { ...made, pictures: [], shown: made.pictures } : made; // for the user, and not for the model
         },
       });
       const seat = { run: (file, args, o) => craft.run(file, args, { ...o, who: job.id, rank: () => (job.sooner || 0) * 1e3 + jobs.behind(job) }) };
@@ -157,7 +158,7 @@ module.exports = (ctx) => {
       }
       const made = await (book ? book.run(whole) : whole()).catch((e) => { throw no || e; });
       step(job, 'Putting it into your documents');
-      entry = await shelf.put({ ...made, tool: tool.key, request: job.text, inputs }, { project: entryOf, note: noting(undo, book) });
+      entry = await shelf.put({ ...made, ...(made.shown && { pictures: made.shown }), tool: tool.key, request: job.text, inputs }, { project: entryOf, note: noting(undo, book) });
       brought(job, entry, tool);
       ctx.parts.critic?.keep(entry, made, { tool, job });
       const left = made.then?.length ? after(job, made.then) : '';
