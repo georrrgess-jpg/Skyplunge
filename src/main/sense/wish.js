@@ -223,6 +223,9 @@ function read(text) {
         continue;
       }
       if (SUB.test(to) && !begins(to, true)) { (open || last()).text += `, ${to}`; continue; }
+      // "To Jonas and Mira, no, just Mira": of what they had named one is left, so that one gives way to nothing.
+      const named = open || last(), core = /\b(?:just|only)\b/i.test(said) || /^(?:just|only)\s/i.test(to) ? to.replace(/^(?:just|only)\s+/i, '') : '';
+      if (core && named && ` ${named.text.toLowerCase()} `.includes(` ${core.toLowerCase()} `)) { named.text += `, or rather only ${core}`; out.unsure = true; continue; }
       if (begins(wish, true) || QUESTION.test(wish)) {
         // "Make it warm instead": the thing itself was only named before.
         if (last() && !hard && !isThen && /^(?:make|do|have) (?:it|that|them|this) /i.test(to) && !/^(?:make|do|have) (?:it|that|them|this)\b/i.test(last().text)) { last().text += `, or rather ${to}`; open = last(); continue; }
