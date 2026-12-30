@@ -74,7 +74,8 @@ function day(n) {
 }
 const plain = (v) => (/e/i.test(v) || /\.\d{12,}/.test(v) ? String(Number(Number(v).toPrecision(15))) : v); // 0.30000000000000004
 
-/** @returns [{ name, rows, hidden }] each sheet with what is seen in its cells */
+/** @returns [{ name, rows, hidden, unsaved }] each sheet with what is seen in its cells; `unsaved` are the places [row, column] of
+ *  formulas whose result is not in the file, as programs other than Excel leave them. Those cells look empty but are not. */
 function readXlsx(bytes) {
   const b = book(Buffer.from(bytes.buffer || bytes, bytes.byteOffset || 0, bytes.byteLength)), rels = [...b.get('xl/_rels/workbook.xml.rels').matchAll(/<Relationship\b[^>]*>/g)].map(([x]) => x), looks = dayLooks(b);
   const textIn = (xml) => raw([...xml.replace(/<rPh\b[^]*?<\/rPh>/g, '').matchAll(/<t\b[^>]*>([^<]*)<\/t>/g)].map((m) => m[1]).join(''));
@@ -82,21 +83,22 @@ function readXlsx(bytes) {
   const late = /<workbookPr\b[^>]*date1904="(?:1|true)"/.test(b.get('xl/workbook.xml')) ? 1462 : 0;
   return [...b.get('xl/workbook.xml').matchAll(/<sheet\b[^>]*>/g)].map(([tag]) => {
     const link = rels.find((x) => attr(x, 'Id') === attr(tag, 'r:id')), target = link ? raw(attr(link, 'Target')) : '';
-    const xml = target ? b.get(target.startsWith('/') ? target.slice(1) : path.posix.join('xl', target)) : '', rows = [];
+    const xml = target ? b.get(target.startsWith('/') ? target.slice(1) : path.posix.join('xl', target)) : '', rows = [], unsaved = [];
     for (const m of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([^]*?)<\/row>)/g)) {
       const n = Number(attr(m[1], 'r')) || rows.length + 1, row = [];
       let i = -1;
       if (n > ROWS) break;
       for (const [, a, inner = ''] of (m[2] || '').matchAll(/<c\b([^>]*?)(?:\/>|>([^]*?)<\/c>)/g)) {
-        const ref = attr(a, 'r'), t = attr(a, 't'), v = /<v[^>]*>([^<]*)<\/v>/.exec(inner)?.[1] ?? '';
+        const ref = attr(a, 'r'), t = attr(a, 't').replace(/^n$/, ''), v = /<v[^>]*>([^<]*)<\/v>/.exec(inner)?.[1] ?? '';
         i = ref ? column(ref) : i + 1;
+        if (!v && !t && inner && /<f[\s/>]/.test(inner)) unsaved.push([n - 1, i]);
         row[i] = t === 's' ? shared[Number(v)] ?? '' : t === 'inlineStr' ? textIn(inner) : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t || !v ? raw(v) : looks[Number(attr(a, 's') || 0)] && Number(v) >= 0 ? day(Number(v) + late) : plain(v);
       }
       while (rows.length < n - 1 && rows.length < ROWS) rows.push([]);
       rows[n - 1] = Array.from(row, (x) => x ?? '');
     }
     while (rows.length && !rows.at(-1).some(Boolean)) rows.pop();
-    return { name: raw(attr(tag, 'name')), rows, hidden: /\bstate="(?:hidden|veryHidden)"/.test(tag) };
+    return { name: raw(attr(tag, 'name')), rows, hidden: /\bstate="(?:hidden|veryHidden)"/.test(tag), unsaved };
   });
 }
 

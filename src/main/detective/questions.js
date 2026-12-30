@@ -9,16 +9,16 @@ const fieldName = (f) => f.label || f.name;
 const one = (xs) => xs.length === 1 && xs[0];
 
 function suggestions(report) {
-  const fields = fieldsOf(report), number = fields.find((f) => f.kind === 'number' && f.unit !== 'mixed' && f.unit !== '%' && !/^(?:year|units?)$/.test(f.label)) ||
-    fields.find((f) => f.kind === 'number' && f.unit !== 'mixed');
+  const fields = fieldsOf(report), number = fields.find((f) => f.kind === 'number' && !f.unsaved && f.unit !== 'mixed' && f.unit !== '%' && !/^(?:year|units?)$/.test(f.label)) ||
+    fields.find((f) => f.kind === 'number' && !f.unsaved && f.unit !== 'mixed');
   const from = number ? tableOf(number.id) : report.tables[0].id;
-  const group = (f) => f.kind === 'text' && !codeColumn(f.name);
+  const group = (f) => f.kind === 'text' && !f.unsaved && !codeColumn(f.name);
   const match = report.links.find((l) => l.unique && tableOf(l.left) === from);
   const by = (match && fields.find((f) => tableOf(f.id) === tableOf(match.right) && group(f))) ||
     fields.find((f) => tableOf(f.id) === from && group(f));
   const when = fields.find((f) => f.kind === 'date' && tableOf(f.id) === from);
   const main = number ? (number.unit === '%' ? 'Average ' : 'Total ') + fieldName(number) : 'Count rows';
-  return [by && main + ' by ' + fieldName(by), when && main + ' by month', main, number && 'Average ' + fieldName(number),
+  return [by && main + ' by ' + fieldName(by), when && main + (when.vague ? ' by year' : ' by month'), main, number && 'Average ' + fieldName(number),
     by && 'Count distinct ' + fieldName(by)].filter((s, i, a) => s && a.indexOf(s) === i).slice(0, 4);
 }
 
@@ -104,6 +104,7 @@ const instructions = [
   'value is the field id from the base table, required except for count, where it is omitted.',
   'Optional group is a field id. Optional bucket for date grouping is year, month or day. Optional order is asc, desc or label. For limit use a masked token from the question for the requested count.',
   'Optional filters are an array of objects with field (field id), op (eq, ne, gt, lt, gte, lte, year) and value (exact masked token such as @0 from the question).',
+  'Masked tokens side by side are mostly one name. Write them as one value in the same order, such as @0 @1.',
   'For without returns, use the status or returned field with op returns and no value.',
   'I resolve relationships locally. Synthetic sample rows give types only, never use them as filter values.',
   'Do not omit a requested condition. If ambiguous or impossible, return {}.',
@@ -124,30 +125,55 @@ function packet(report, input) {
     });
     return { id: t.id, fields, example: fields.map((f) => examples[f.kind]) };
   });
-  const question = (input.match(/"[^"]+"|“[^”]+”|[\p{L}\p{M}\p{N}_@.+-]+|[<>=%]+/gu) || []).map((token) => {
+  // What stands between two masked words. An unquoted name such as New York is two of them, and only here is it known what they say.
+  const glue = [];
+  let end = -1;
+  const question = [...input.matchAll(/"[^"]+"|“[^”]+”|[\p{L}\p{M}\p{N}_@.+-]+|[<>=%]+/gu)].map(({ 0: token, index }) => {
     if (safe.has(token.toLowerCase()) || /^[<>=%]+$/.test(token)) return token.toLowerCase();
+    const between = end < 0 ? '' : input.slice(end, index);
+    glue.push(/^[ '’&/-]{1,3}$/.test(between) && !/["“”]/.test(token + input[end - 1]) ? between : null);
+    end = index + token.length;
     return '@' + (tokens.push(token.replace(/^["“]|["”]$/g, '')) - 1);
   }).join(' ');
   const kinds = Object.fromEntries(tokens.map((v, i) => ['@' + i, /^\d{4}$/.test(v) ? 'year or number' : Number.isFinite(+v) ? 'number' : 'text']));
   const body = { question, kinds, tables };
   if (JSON.stringify(body).length > 18000) throw Error('There are too many headings to send. Choose fewer files, or use a local question.');
-  return { body, tokens, held };
+  return { body, tokens, held, glue };
 }
 
-function unpack(plan, tokens, report) {
+/** Tokens from one to another as they stood in the question, or '' when something else stood between them. */
+function joined(tokens, glue, from, to) {
+  let s = tokens[from];
+  for (let i = from + 1; i <= to; i++) { if (!glue[i] || !tokens[i]) return ''; s += glue[i] + tokens[i]; }
+  return s;
+}
+
+function unpack(plan, tokens, report, glue = []) {
   if (!plan || typeof plan !== 'object' || Array.isArray(plan) || !Object.keys(plan).length) throw Error('I’m missing a column or instruction. Try naming the amount and the group.');
   const fields = fieldsOf(report), used = new Set();
+  const marks = (v) => (typeof v === 'string' && /^@\d+(?: @\d+){0,5}$/.test(v) ? v.split(' ').map((s) => +s.slice(1)) : []);
   function token(v) {
-    if (typeof v !== 'string' || !/^@\d+$/.test(v) || !tokens[+v.slice(1)]) throw Error('I couldn’t verify a filter against your question. Try a simpler question.');
-    used.add(+v.slice(1));
-    return tokens[+v.slice(1)];
+    const list = marks(v), text = list.length && list.every((n, i) => !i || n === list[i - 1] + 1) && joined(tokens, glue, list[0], list.at(-1));
+    if (!text) throw Error('I couldn’t verify a filter against your question. Try a simpler question.');
+    list.forEach((n) => used.add(n));
+    return text;
+  }
+  /** Longer names around a value, the longest first. The table on this PC tells which one it has. */
+  function longer(v) {
+    const list = marks(v), out = [];
+    for (let from = Math.max(0, list[0] - 3); from <= list[0]; from++) for (let to = Math.min(tokens.length - 1, list.at(-1) + 3); to >= list.at(-1); to--) {
+      const s = (from < list[0] || to > list.at(-1)) && joined(tokens, glue, from, to);
+      if (s && s.length <= 200) out.push(s);
+    }
+    return out.sort((a, b) => b.length - a.length);
   }
   if (typeof plan.limit === 'string') plan.limit = +token(plan.limit);
   if (Array.isArray(plan.filters)) for (const f of plan.filters) {
     if (f?.op === 'returns' && f.value == null) continue;
     if (!f || typeof f !== 'object') throw Error('I couldn’t understand the filters.');
-    const v = token(f.value);
-    f.value = fields.find((x) => x.id === f.field)?.kind === 'number' ? Number(v) : v;
+    const kind = fields.find((x) => x.id === f.field)?.kind, more = ['text', 'identifier'].includes(kind) && ['eq', 'ne'].includes(f.op) ? longer(f.value) : [], v = token(f.value);
+    f.value = kind === 'number' ? Number(v) : v;
+    if (more.length) f.longer = more; else delete f.longer;
   }
   if (tokens.some((s, i) => /\d/.test(s) && !used.has(i) && !(plan.limit && String(plan.limit) === s))) {
     throw Error('The query left out a number in your question. Please rephrase it.');

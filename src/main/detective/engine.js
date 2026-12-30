@@ -2,7 +2,7 @@
 // The only identifiers used in SQL are generated table and column numbers.
 // No user or model text, including headings, is interpreted as SQL.
 const { DatabaseSync, constants: sqlite } = require('node:sqlite');
-const { unitName } = require('./catalog');
+const { unitName, norm, notesOf } = require('./catalog');
 
 const OPS = { sum: 'Total', avg: 'Average', min: 'Minimum', max: 'Maximum', count: 'Rows', distinct: 'Distinct values' };
 const COMPARE = { eq: '=', ne: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' };
@@ -73,6 +73,35 @@ function setup(tables, links) {
   } catch (e) { db.close(); throw e; }
 }
 
+/** The ways from one of the tables in use to another one that takes the fewest steps, each step through a key that is unique. */
+function ways(links, used, target, most) {
+  let list = [[]];
+  for (let n = 0; n < most; n++) {
+    const next = [];
+    for (const way of list) for (const l of links) {
+      if (!l.unique || used.has(owner(l.right)) || way.some((x) => owner(x.right) === owner(l.right))) continue;
+      if (way.length ? owner(way.at(-1).right) === owner(l.left) : used.has(owner(l.left))) next.push([...way, l]);
+    }
+    const there = next.filter((way) => owner(way.at(-1).right) === target);
+    if (there.length || !next.length) return there;
+    list = next.slice(0, 400);
+  }
+  return [];
+}
+/** What a word in a question stands for in a column: the same letters, however they are written. "New" can have been the start of
+ *  "New York", which is then in `longer`. @returns the spellings that the column has */
+function spellings(db, f, value, longer = []) {
+  const values = db.prepare('SELECT DISTINCT ' + f.id + ' AS v FROM ' + owner(f.id) + ' WHERE ' + f.id + ' IS NOT NULL').all().map((x) => x.v);
+  for (const said of [...longer, value]) {
+    const plain = f.kind === 'flag' ? { true: 'yes', false: 'no' }[norm(said)] || norm(said) : norm(said);
+    // Codes can differ in nothing but their letters being large or small.
+    if (f.kind === 'identifier' && values.includes(said)) return [said];
+    const same = values.filter((v) => norm(v) === plain);
+    if (same.length) return same;
+  }
+  return [];
+}
+
 const schemaOf = (tables) => JSON.stringify(tables.map((t) => t.fields.map(({ label, kind, unit, name }) => [name.toLowerCase(), label, kind, unit])));
 function engine({ tables, skipped }) {
   const links = matches(tables), fields = tables.flatMap((t) => t.fields);
@@ -82,6 +111,8 @@ function engine({ tables, skipped }) {
   const db = setup(tables, links);
   for (const t of tables) delete t.values;
 
+  // A total that passes over formulas without a result would be too small, and nobody could tell.
+  const whole = (f) => { if (f.unsaved) throw Error(notesOf([f])[0]); };
   function answer(plan) {
     shape(plan, ['from', 'op', 'value', 'group', 'bucket', 'filters', 'order', 'limit']);
     const { from, op, bucket, filters = [], order, limit } = plan;
@@ -92,21 +123,27 @@ function engine({ tables, skipped }) {
     const value = plan.value == null ? null : field(plan.value);
     if (op !== 'count' && (!value || owner(value.id) !== from)) bad();
     if (op === 'count' && value) bad();
+    if (value) whole(value);
     const numeric = !['count', 'distinct'].includes(op);
+    if (numeric && value.kind === 'ambiguous') throw Error(value.note);
     if (numeric && value.kind !== 'number') throw Error('Choose a numeric column. Check the decimal separator and any broken rows.');
-    if (numeric && value.unit === 'mixed') throw Error('This column mixes units. Split it into separate columns before combining the values.');
+    if (numeric && value.unit === 'mixed') throw Error('This column mixes units (' + value.units.join(' and ') + '). Split it into separate columns before combining the values.');
     if (op === 'sum' && value.unit === '%') throw Error('Percentages can have different bases. Ask for the average or use the original amounts.');
     const group = plan.group == null ? null : field(plan.group);
     if (bucket != null && (!['year', 'month', 'day'].includes(bucket) || group?.kind !== 'date')) bad();
+    if (group) whole(group);
+    if (group?.vague && bucket !== 'year') throw Error(group.note);
     if (!group && (order || limit)) bad();
-    const need = new Set([from]);
+    const need = new Set([from]), told = new Set([value, group].filter(Boolean));
     if (group) need.add(owner(group.id));
     const conditions = [], params = [], descriptions = [];
     if (value) conditions.push(value.id + ' IS NOT NULL');
     for (const filter of filters) {
-      shape(filter, ['field', 'op', 'value']);
+      shape(filter, ['field', 'op', 'value', 'longer']);
       const f = field(filter.field), v = filter.value;
       need.add(owner(f.id));
+      whole(f);
+      told.add(f);
       if (filter.op === 'returns') {
         if (v != null || owner(f.id) !== from) bad();
         if (['number', 'flag'].includes(f.kind) && /^(?:returns?|returned|is returned|is return)$/.test(f.label)) {
@@ -131,6 +168,16 @@ function engine({ tables, skipped }) {
         if (typeof filter.op !== 'string' || !Object.hasOwn(COMPARE, filter.op) ||
             (typeof v !== 'string' && !Number.isFinite(v)) || String(v).length > 200 ||
             (f.kind === 'number' && !Number.isFinite(v)) || (f.kind !== 'number' && typeof v !== 'string')) bad();
+        if (f.vague) throw Error(f.note);
+        const { longer = [] } = filter;
+        if (!Array.isArray(longer) || longer.length > 24 || longer.some((s) => typeof s !== 'string' || s.length > 200)) bad();
+        if (['eq', 'ne'].includes(filter.op) && ['text', 'identifier', 'flag'].includes(f.kind)) {
+          const same = spellings(db, f, v, longer), list = same.length ? same.slice(0, 200) : [v], one = f.id + ' IN (' + list.map(() => '?').join(',') + ')';
+          conditions.push(filter.op === 'ne' ? '(NOT ' + one + ' OR ' + f.id + ' IS NULL)' : one);
+          params.push(...list);
+          descriptions.push(f.name + ' ' + COMPARE[filter.op] + ' ' + list.slice(0, 4).join(' or '));
+          continue;
+        }
         const compare = COMPARE[filter.op], clause = f.id + ' ' + compare + ' ?';
         conditions.push(filter.op === 'ne' ? '(' + clause + ' OR ' + f.id + ' IS NULL)' : clause);
         params.push(v);
@@ -142,13 +189,26 @@ function engine({ tables, skipped }) {
     let sources = ' FROM ' + from;
     const total = numeric ? 'sum(' + value.id + ')' : 'count(*)';
     const inspect = (extra = '') => db.prepare('SELECT count(*) AS n, ' + total + ' AS total' + extra + sources).get();
-    for (const target of need) {
+    const far = [...need].filter((target) => !used.has(target));
+    while (far.length) {
+      const target = far.shift();
       if (used.has(target)) continue;
       if (used.size > 3) throw Error('Use at most three connections per question.');
+      // Regions can hang on the customers and only these on the orders. Then the customers come first.
+      if (!links.some((l) => used.has(owner(l.left)) && owner(l.right) === target)) {
+        const found = ways(links, used, target, 4 - used.size), steps = new Set(found.map((way) => way.map((l) => owner(l.right)).join()));
+        if (steps.size > 1) throw Error('These files connect in more than one way. Keep just the tables needed for this question.');
+        if (found.length) {
+          far.unshift(...found[0].map((l) => owner(l.right)));
+          continue;
+        }
+      }
       const options = links.filter((l) => used.has(owner(l.left)) && owner(l.right) === target);
       const safe = options.filter((x) => x.unique);
       if (safe.length > 1) throw Error('Two columns could connect these files. Keep just the matching key in the second table.');
       if (!safe.length) throw Error(options.length ? 'A lookup key repeats. This would count some rows twice. Make the lookup key unique first.' : 'I can’t find a matching column between those tables.');
+      whole(field(safe[0].left));
+      whole(field(safe[0].right));
       const { left, right } = safe[0], before = inspect();
       sources += ' LEFT JOIN ' + target + ' ON ' + left + '=' + right;
       const after = inspect(', count(' + right + ') AS matched');
@@ -179,14 +239,14 @@ function engine({ tables, skipped }) {
       const expr = bucket ? 'substr(' + group.id + ',1,' + ({ year: 4, month: 7, day: 10 })[bucket] + ')' : group.id;
       const sorted = (order || (group.kind === 'date' ? 'label' : 'desc'));
       const by = sorted === 'label' ? 'label ASC' : 'result ' + sorted + ', label ASC';
-      series = db.prepare('SELECT ' + expr + ' AS label, ' + count + scope + ' GROUP BY 1 ORDER BY ' + by + ' LIMIT 501').all(...params);
+      series = db.prepare('SELECT ' + expr + ' AS label, ' + count + scope + ' GROUP BY 1 ORDER BY ' + by).all(...params);
       groups = series.length;
-      if (groups > 500) throw Error('More than 500 groups match. Use a wider category, group dates by month or narrow the question.');
+      if (groups > 500 && !limit) throw Error('More than 500 groups match. Ask for the top 10, use a wider category, group dates by month or narrow the question.');
       if (series.some((x) => !Number.isFinite(x.result) || Math.abs(x.result) > Number.MAX_SAFE_INTEGER)) throw Error('A group is too large to report accurately.');
       if (series.reduce((n, x) => n + x.n, 0) !== all.n || (op === 'sum' && !close(series.reduce((n, x) => n + x.result, 0), all.result))) {
         throw Error('These groups do not add back up to the original figures.');
       }
-      series = series.slice(0, limit || 500);
+      series = series.slice(0, limit || groups);
     }
     const fmt = (n) => (unit === '%' ? n.toLocaleString('en-US', { maximumFractionDigits: 4 }) + '%' :
       /^(USD|EUR|GBP|CAD|AUD|JPY|INR|CNY|CHF|NZD|SEK|NOK|DKK)$/.test(unit)
@@ -206,7 +266,7 @@ function engine({ tables, skipped }) {
     return { headline, title, unit, value: all.result, display: fmt(all.result), rows: all.n,
       group: bucket || group?.name, groups, series, joins, sources: selected.flatMap((t) => t.sources),
       excluded: selected.reduce((n, t) => n + t.excluded, 0), filtered: selected.find((t) => t.id === from).rows - all.n,
-      filters: descriptions, issues: selected.flatMap((t) => t.issues), skipped };
+      notes: notesOf([...told]), filters: descriptions, issues: selected.flatMap((t) => t.issues), skipped };
   }
   return { report, answer, schema, close: () => db.close() };
 }

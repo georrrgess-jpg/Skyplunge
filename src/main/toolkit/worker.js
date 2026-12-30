@@ -92,11 +92,13 @@ const DO = {
   /** Several tables to one file: one under the other when they have the same columns, or else each on a sheet of its own. */
   async gather({ files }) {
     const s = require('./sheets'), all = [];
+    let unsaved = 0;
     for (const [i, f] of files.entries()) {
       report(i, files.length);
       const bytes = await read(f), { name } = require('path').parse(f);
       if (/\.xls[xm]$/i.test(f)) {
         const own = s.readXlsx(bytes).filter((x) => x.rows.length && !x.hidden);
+        unsaved += own.reduce((n, x) => n + x.unsaved.length, 0);
         all.push(...own.map((x) => ({ name: own.length > 1 ? `${name} ${x.name}` : name, rows: x.rows, comma: false })));
       } else {
         const got = s.readCsv(Buffer.from(bytes));
@@ -105,7 +107,7 @@ const DO = {
     }
     const head = (x) => x.rows[0].map((c) => String(c).trim().toLowerCase()).join('\t'), alike = all.length > 1 && all.every((x) => x.rows.length > 1 && x.rows[0].length > 1 && head(x) === head(all[0]) && x.comma === all[0].comma);
     const sheets = alike ? [{ name: 'All', comma: all[0].comma, rows: [all[0].rows[0], ...all.flatMap((x) => x.rows.slice(1))] }] : all;
-    return { alike, tables: all.length, rows: all.reduce((n, x) => n + x.rows.length, 0) - (alike ? all.length : 0), bytes: sheets.length ? s.writeXlsx(sheets) : null };
+    return { alike, unsaved, tables: all.length, rows: all.reduce((n, x) => n + x.rows.length, 0) - (alike ? all.length : 0), bytes: sheets.length ? s.writeXlsx(sheets) : null };
   },
   async smaller({ file, name, under }) {
     const bytes = await read(file);
@@ -121,7 +123,7 @@ const DO = {
     }
     const all = (sheets || s.readXlsx(bytes)).filter((x) => x.rows.length && !x.hidden);
     const selected = only ? only.map((i) => all[i]).filter(Boolean) : all;
-    return { rows: selected.map((x) => x.rows.length), files: selected.map((x) => ({ name: all.length > 1 ? x.name : '', bytes: listOnly ? undefined : s.writeCsv(x.rows) })) };
+    return { unsaved: selected.reduce((n, x) => n + (x.unsaved?.length || 0), 0), rows: selected.map((x) => x.rows.length), files: selected.map((x) => ({ name: all.length > 1 ? x.name : '', bytes: listOnly ? undefined : s.writeCsv(x.rows) })) };
   },
   /** What "Work on a PDF" does inside the pages. @param job a name in ../pdf/jobs.js */
   pdf: async ({ job, ...o }) => require('../pdf/jobs').JOBS[job]({ ...o, bytes: o.bytes || (await read(o.file)) }, { ask, report }),
