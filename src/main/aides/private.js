@@ -2,15 +2,17 @@
 // What of a text should not simply go to another company: keys and passwords never do, personal details only after a question.
 // It works by patterns on this PC and does not find everything; the user reads each prompt before it is sent in any case.
 /** What stands behind a “=” in code that works with keys, and is none. */
-const CODE = /[()[\]{}<>]|^(?:process\.|os\.|env\.|config\.|req\.|this\.|self\.|response\.)|^(?:null|none|true|false|undefined|string|str|await|new)\b/i;
+const CODE = /^[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+$|[()[\]{}<>]|^(?:process\.|os\.|env\.|config\.|req\.|this\.|self\.|response\.)|^(?:null|none|true|false|undefined|string|str|await|new)\b/i;
 const KEYS = [
   ['a key', /\b(?:sk|pk|rk)[-_](?:proj-|ant-|live_|test_)?[\w-]{16,}\b/g], ['a key', /\b(?:ghp|gho|ghs|github_pat|glpat|xox[abpr]|hf|AIza|AKIA|ya29)[-_.]?[\w-]{14,}\b/g],
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----[^]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g],
   ['a sign-in token', /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}\b/g],
-  ['a password', /(?<=\b(?:password|passwort|passwd|pwd|passcode|pin|api[_ -]?key|secret|token)["']?\s*[:=]\s*["']?)(?!\s)[^\s"',;]{4,}/gi, (s) => !CODE.test(s)],
-  ['a password', /(?<=\b[A-Z][A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD)[A-Z0-9_]*\s*[:=]\s*["']?)(?!\s)[^\s"',;]{4,}/g, (s) => !CODE.test(s)],
+  ['a password', /(?<=\b(?:password|passwort|passwd|pwd|passcode|api[_ -]?key|secret|token)["']?\s*[:=]\s*["']?)(?!\s)[^\s"',;]{4,}/gi, (s) => !CODE.test(s)],
+  ['a password', /(?<=\b[A-Z][A-Z0-9_]*(?:KEY|SECRET|TOKEN)["']?\s*[:=]\s*["']?)(?!\s)[^\s"',;]{8,}/g, (s) => !CODE.test(s) && (/\d/.test(s) || /[a-z][A-Z]{2}/.test(s)) && /[a-z]/i.test(s)],
+  ['a password', /(?<=\b[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|PWD)["']?\s*[:=]\s*["']?)(?!\s)[^\s"',;]{4,}/g, (s) => !CODE.test(s)],
+  ['a PIN', /(?<=\bpin(?: code)?\s*(?:is|was|:|=)\s*)\d{4,8}\b/gi],
   // “The password is rejected” names none; “the password is hunter22” does.
-  ['a password', /(?<=\b(?:password|passwort|passwd|passcode|pin|api[_ -]?key|secret|token)\s+(?:is|was|ist|lautet)\s*:?\s*["'“]?)[^\s"'”,;]{4,}/gi, (s) => /\d|[a-z][A-Z]|[!#$%&*@^]/.test(s.replace(/[.!?]+$/, ''))],
+  ['a password', /(?<=\b(?:password|passwort|passwd|passcode|api[_ -]?key|secret|token)\s+(?:is|was|ist|lautet)\s*:?\s*["'“]?)[^\s"'”,;]{4,}/gi, (s) => !/^[a-z\d]+-[a-z]+$/.test(s.replace(/[.!?]+$/, '')) && /\d|[a-z][A-Z]|[!#$%&*@^]/.test(s.replace(/[.!?]+$/, ''))],
   ['a password in an address', /(?<=\b[a-z][\w+.-]*:\/\/[^\s:/@]+:)[^\s@/]+(?=@)/gi],
 ];
 const luhn = (s) => { let sum = 0; [...s.replace(/\D/g, '')].reverse().forEach((c, i) => { let n = Number(c); if (i % 2) n = n * 2 > 9 ? n * 2 - 9 : n * 2; sum += n; }); return sum % 10 === 0; };

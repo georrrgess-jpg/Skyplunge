@@ -12,12 +12,18 @@ const re = (s) => new RegExp(`^(?:${s})$`, 'i');
 const POLITE = /^(?:(?:hey |ok |okay )?bob[,!]? |please |(?:can|could|would|will) you (?:please )?|(?:i(?:['’]d| would) (?:like|want)|i want|i need) you to |(?:now |then |and |so |okay,? |ok,? ))+/i;
 const tidy = (t) => { let s = String(t || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim(), was; do { was = s; s = s.replace(POLITE, '').replace(/(?:,? (?:please|thanks|thank you|for me please))$/i, '').trim(); } while (s !== was); return s.replace(/[.!\s]+$/, ''); };
 /** Between people, or in the program itself: no project, and with somebody named Claude no prompt either. */
-const SOCIAL = /\b(?:weekend|trip|holidays?|vacation|party|wedding|picnic|evening|event|group|restaurant|coffee|dinner|lunch|walk|visit)\b/i;
-const INSIDE = /^(?:a |an? |my |the |our )?(?:new |free |temporary |quick )*(?:meeting|call|appointment|chat|conversation|timer|playlist|account|recording|session|subscription|game$)\b/i;
-const SCREEN = /\b(?:chats?|conversations?|accounts?|subscription|settings?|mails?|history|sign|log|tab|window|it (?:on|off))\b/i;
-const SMALL = /^(?:a |an |my |the |some )?(?:\w+ )?(?:e-?mail|message|letter|poem|tweet|post|caption|text|notes?|list|toast|reply|summary|bio|title|slogan|paragraph|sentence|joke|headline)s?\b/i;
+const END = '(?=$|[,.?]| (?:to|for|about|from|that|of|on|in|at|with|this|next|between|and)\\b)'; // the thing itself, and not “a chat app”
+const SOCIAL = new RegExp(`\\b(?:weekend|trip|holidays?|vacation|party|wedding|picnic|evening|event|group|restaurant|coffee|dinner|lunch|walk|visit)${END}`, 'i');
+const TOGETHER = new RegExp(`^(?:make|create|plan|find|draw|organi[sz]e|start) (?:a |an |some |the |my |our )?(?:\\w+ )?(?:weekend|trip|holidays?|vacation|party|wedding|picnic|evening|event|group|restaurant|coffee|dinner|lunch|walk|visit)${END}`, 'i');
+const INSIDE = new RegExp(`^(?:a |an? |my |the |our )?(?:new |free |temporary |quick )*(?:meeting|call|appointment|chat|conversation|timer|playlist|account|recording|session|subscription)${END}`, 'i');
+const SCREEN = new RegExp(`\\b(?:a|my|new|last|the|old|its|our) (?:\\w+ )?(?:chats?|conversations?|accounts?|subscription|settings?|history|window|tab|mails?)${END}|\\b(?:it (?:on|off)|sign (?:in|out|up)|log (?:in|out))$`, 'i');
+const SMALL = new RegExp(`^(?:a |an |my |the |some )?(?:\\w+ )?(?:e-?mail|message|letter|poem|tweet|post|caption|text|note|list|toast|reply|summary|bio|title|slogan|paragraph|sentence|joke|headline)s?${END}`, 'i');
 /** A message or a call to somebody of that name, or a talk about the program itself. */
-const PERSON = /\b(?:he|she|him|his|her|hers|dinner|lunch|birthday|party|phone|mom|dad|monet|debussy|shannon|van damme|home(?: safe)?|running late|on (?:my|the) way|be late|kids|car keys|keys|where we|we meet|dishes|the sink|pick up|raise|restaurant|coffee|event|birthday|group|if i want to leave)\b/i;
+const HUMAN = /\b(?:he|she|him|his|her|hers|dinner|lunch|birthday|party|phone|mom|dad|monet|debussy|shannon|van damme|home(?: safe)?|running late|on (?:my|the) way|be late|kids|keys|where we|we meet|raise|if i want to leave)\b/i;
+const CHORE = /\b(?:pick (?:up|\w+ up)|car keys|do(?:ing)? the (?:dishes|laundry|shopping)|the (?:sink|tap|door|roof|fence)$|for a raise|(?:make|get|bring) (?:us |me |some )?(?:dinner|lunch|breakfast|coffee|tea)$|(?:call|write|text|ring) (?:me|us|him|her) back)/i;
+/** Work that is given to an AI, whoever or whatever it is about: “write a speech for my dad”. */
+const WORK = /^(?:to )?(?:write|explain|design|summari[sz]e|sum up|proofread|name|draft|make|create|build|plan|fix|correct|improve|translate|brainstorm|edit|review|give me|suggest|polish|rewrite|shorten|generate|analy[sz]e|compose|prepare|outline|research|find|code)\b|^how (?!(?:is|are|was|were|he|she|his|her|we|the|my|our|much time)\b)|\b(?:ideas?|names?|ads?|slogans?|templates?|recipes?|examples?|texts?)\b/i;
+const PERSON = { test: (s) => CHORE.test(s) || (HUMAN.test(s) && !WORK.test(s)) };
 const first = (t) => named(t)[0] || '';
 const one = (word) => (word ? first(word) : '');
 const PROJ = '(?:project|plan)';
@@ -97,9 +103,9 @@ const DROP = re(`(?:delete|remove|throw away|forget) (?:the |my |our )?(.+?) ${P
 
 /**
  * @param about { project: (name) => a project that is meant or null, current: the project that was the subject just now or null,
- *                deciding: what is settled is what Bob has just asked for, chat: the AI that a prompt was just written for or whose window is in front, or '', front: the AI in front }
+ *                deciding: what is settled is what Bob has just asked for, waiting: the AI that a step of a project is with, chat: the AI that a prompt was just written for or whose window is in front, or '', front: the AI in front }
  */
-function understand(text, { project = () => null, current = null, chat = '', front = '', deciding = false } = {}) {
+function understand(text, { project = () => null, current = null, chat = '', front = '', deciding = false, waiting = '' } = {}) {
   const t = tidy(text), q = t.replace(/\?+$/, '').trim();
   if (q.length < 4 || q.length > 1500) return null;
   let m;
@@ -111,8 +117,8 @@ function understand(text, { project = () => null, current = null, chat = '', fro
   if ((m = GIVE.exec(q))) { const p = meant(m[2] || m[6]); if (p) return { do: 'step', project: p.id, step: num(m[1] || m[5]), aide: one(m[3] || m[4]) }; }
   for (const r of START) if ((m = r.exec(q))) {
     const wish = m[1].trim(), who = named(m[2]), help = r === START[0];
-    if (INSIDE.test(wish)) return null;
-    if (SOCIAL.test(wish) && who.includes('claude') && who.length === 1) return null; // that may well be a person
+    if (INSIDE.test(wish) || (!help && /^(?:a |the |our )?(?:new )?game$/i.test(wish))) return null;
+    if (!help && SOCIAL.test(wish) && who.includes('claude') && who.length === 1) return null; // that may well be a person
     // A trip or a mail is one question to one AI, and not a project of several steps.
     if (who.length === 1 && !AIDES[who[0]].cli && (SOCIAL.test(wish) || (help && SMALL.test(wish)))) return { do: 'ask', aide: who[0], wish: q.replace(/^help me (?:to )?/i, '').replace(/,? (?:with|using) (?:the help of |help from )?[^ ]+(?: [^ ]+)?$/i, ''), folder: '', look: false };
     return { do: 'start', wish, named: who, said: q };
@@ -141,11 +147,11 @@ function understand(text, { project = () => null, current = null, chat = '', fro
   // As it was said, since “can you” is taken off as politeness, and “use Claude Code” alone would be another wish.
   const asked = String(text || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().replace(/^(?:hey |ok(?:ay)? )?bob[,!]? /i, '').replace(/[.?!\s]+$/, '');
   for (const s of [q, asked]) if (TOOLS.test(s)) return { do: 'tools', aide: one(TOOLS.exec(s)[1]) };
-  for (const r of WHICH) if ((m = r.exec(q)) && !/^(?:you|is this|are you|movies?|films?|stocks?|compan(?:y|ies)|news|is in|in my|is worth|is running|made|powers?)\b/i.test(m[1]) && !/^(?:which|what) ai (?:do|are) you\b/i.test(q)) return { do: 'which', topic: m[1].trim(), only: null };
+  for (const r of WHICH) if ((m = r.exec(q)) && !/^(?:you|is this|are you|movies?|films?|stocks?|compan(?:y|ies)|news|is in (?:my|this|the) (?!lead)|in my|is worth|is running|made|powers?)\b/i.test(m[1]) && !/^(?:which|what) ai (?:do|are) you\b/i.test(q)) return { do: 'which', topic: m[1].trim(), only: null };
 
   // --- prompts --------------------------------------------------------------------------------
   if ((m = BETTER.exec(q))) return { do: 'better', wish: (named(m[1] || m[2] || '').length && !/\s/.test((m[1] || m[2]).trim()) ? '' : m[1] || m[2] || '').trim(), aide: first(m[1] || m[2] || '') || chat };
-  for (const r of PROMPT) if ((m = r.exec(q)) && !/^(?:command|the user|a password|reply|answer|response|payment|e-?mail to)\b/i.test(m[3]) && !(one(m[1]) === 'claude' && PERSON.test(m[3]))) {
+  for (const r of PROMPT) if ((m = r.exec(q)) && !/^(?:command|the user|a password)\b/i.test(m[3]) && !/\bprompt (?:reply|answer|response|payment|e-?mail to)\b/i.test(q) && !(r === PROMPT[1] && one(m[1]) === 'claude' && (PERSON.test(m[3]) || CHORE.test(q) || (/\bif i want\b/i.test(q) && !WORK.test(m[3]))))) {
     const rest = m[3].trim(), lead = new RegExp(`^(${AI})(?: ai)?(?: (?:to|for|that|so that|which|about|of|with|and)|:|,)? (.+)$`, 'i').exec(rest);
     return { do: 'prompt', aide: one(m[1]) || one(m[2]) || (lead ? one(lead[1]) : '') || '', wish: (lead ? lead[2] : rest).trim() };
   }
@@ -157,7 +163,7 @@ function understand(text, { project = () => null, current = null, chat = '', fro
   if ((m = ONWARD[0].exec(q)) && !one(m[1]).match(/^(?:claude-code|codex|gemini-cli)$/)) return { do: 'onward', to: one(m[1]), from: one(m[3]), how: /better|improve/i.test(m[2]) ? 'better' : /go on|continue/i.test(m[2]) ? 'on' : 'check' };
   if ((m = ONWARD[1].exec(q)) && !AIDES[one(m[2])].cli) return { do: 'onward', to: one(m[2]), from: one(m[1]), how: /check|review|critic|verif|mistake/i.test(m[3] || '') ? 'check' : /better|improv/i.test(m[3] || '') ? 'better' : 'on', wish: m[3] || '' };
   const known = !!(chat || front);
-  if ((m = TAKE.exec(q))) { const who = one(m[1]) || one(m[2]) || one(m[3]); if (who || known) return { do: 'take', aide: who || front || chat, then: (m[4] || (m[5] ? `put it into ${m[5]}` : '')).trim() }; }
+  if ((m = TAKE.exec(q))) { const who = one(m[1]) || one(m[2]) || one(m[3]); if (who || known || waiting) return { do: 'take', aide: who || front || chat || waiting, then: (m[4] || (m[5] ? `put it into ${m[5]}` : '')).trim() }; }
   if ((m = CHECK.exec(q))) { const who = named(q)[0] || ''; if (who || known) return { do: 'check', aide: who || front || chat }; }
   if ((m = FOLLOW.exec(q)) && !/^(?:e-?mail|mail|message|letter|appointment|meeting|call|note|visit)\b|^to (?!say|ask|tell)/i.test(m[2] || '')) { const who = one(m[1]) || front || chat; if (who) return { do: 'follow', aide: who, about: (m[2] || '').trim() }; }
 
@@ -165,13 +171,13 @@ function understand(text, { project = () => null, current = null, chat = '', fro
   if ((m = JOB.exec(q))) return { do: 'ask', aide: one(m[2]), wish: m[1].trim(), folder: folderIn(m[1]), look: false };
   for (const r of ASK) if ((m = r.exec(q))) {
     const aide = one(m[1]), wish = m[2].trim();
-    if (!AIDES[aide]?.cli && /^delete\b/i.test(wish)) return null;
+    if (!AIDES[aide]?.cli && /^delete (?:(?:my|the|this|that|all|our|its) )?(?:\w+ )?(?:chats?|accounts?|history|conversations?|it|that)$/i.test(wish)) return null;
     if (/^(?:open|go to|start) /i.test(q) && SCREEN.test(wish)) return null; // that is to be done in the program itself
     if (!aide || (aide === 'claude' && PERSON.test(wish)) || (/^cursor$/.test(aide) && /^(?:move|go|jump|stay|turn)\b/i.test(wish))) return null;
     if (/^(?:tell|let) /i.test(q) && aide === 'claude' && !known && /^(?:say|reply|answer|do|know|go|come|come up|try|see|take care|move)\b/i.test(wish)) return null;
     return { do: 'ask', aide, wish: wish.replace(/^about /i, 'tell me about '), folder: AIDES[aide].cli ? folderIn(wish) : '', look: !!AIDES[aide].cli && LOOKS.test(wish) && !/\band (?:fix|correct|change|mend|repair|add|rewrite)\b/i.test(wish) };
   }
-  if ((m = WITH.exec(q)) && !(one(m[2]) === 'cursor' && !/\bcode|app|function|script\b/i.test(m[1])) && !(one(m[2]) === 'claude' && PERSON.test(m[1])) && !/^(?:find|compare|check|open) (?:the )?(?:difference|price|site|page)/i.test(m[1]) && !/\b(?:meeting|call|appointment|plans?|dinner)\b/i.test(m[1]) && !/^find (?:the|my|that) /i.test(m[1]) && !(/^(?:find|check) /i.test(m[1]) && SCREEN.test(m[1])) && !(one(m[2]) === 'claude' && SOCIAL.test(m[1]))) {
+  if ((m = WITH.exec(q)) && !(one(m[2]) === 'cursor' && !/\bcode|app|function|script\b/i.test(m[1])) && !(one(m[2]) === 'claude' && PERSON.test(m[1])) && !/^(?:find|compare|check|open) (?:the )?(?:difference|price|site|page)/i.test(m[1]) && !/\b(?:meeting|call|appointment|plans?|dinner)\b/i.test(m[1]) && !/^find (?:the|my|that) (?:\w+ )?(?:picture|photo|painting|song|runway|file|document|site)s?$/i.test(m[1]) && !(/^(?:find|check) /i.test(m[1]) && SCREEN.test(m[1])) && !/\b(?:my|the|our|this|that) (?:last |old )?(?:chat|conversation)s?$/i.test(m[1]) && !(one(m[2]) === 'claude' && TOGETHER.test(m[1]))) {
     const aide = one(m[2]), wish = `${m[1]}${m[3] || ''}`.trim();
     // "in Claude" and "in Cursor" are places in a sentence about the program itself: "find the settings in ChatGPT".
     if (aide && !(/\bin $/i.test(q.slice(m[1].length, m[1].length + 4)) && /\b(?:settings?|button|menu|chat|history|account|tab|file|project)\b/i.test(m[1]))) return { do: 'ask', aide, wish, folder: AIDES[aide].cli ? folderIn(wish) : '', look: false };

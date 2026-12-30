@@ -330,3 +330,59 @@ test('with a project from before, a private session leaves nothing on the disk',
   b.more.keepUndo = 30;
   assert.equal((await b.aides.view()).projects.length, 1);
 });
+
+test('what they copied stays theirs: “give it to ChatGPT” then brings the prompt, and only then does the step wait', async (t) => {
+  const b = await rigged(t), { book } = b.aides.inside, { openLink } = b.ctx;
+  const p = book.add({ title: 'Flyer', goal: 'A flyer', steps: [{ title: 'Text', who: 'chatgpt', what: 'Write about the summer fair.' }] });
+  b.next = CHATGPT;
+  b.ctx.openLink = async (u) => { await openLink(u); b.ctx.clip.clipboard.writeText('my private note'); };
+  const r = await b.aides.go(p.id, 1);
+  assert.match(r.answer, /copied something else/);
+  assert.doesNotMatch(r.answer, /take that answer/);
+  assert.equal(p.steps[0].state, 'open');
+  b.ctx.openLink = openLink;
+  await b.say('give it to ChatGPT');
+  assert.match(b.pasted.at(-1)['text/plain'], /summer fair/);
+  assert.ok(!b.pasted.some((x) => /private note/.test(x['text/plain'])));
+  assert.equal(p.steps[0].state, 'waiting');
+});
+
+test('one that hangs is over at “stop”, and nothing waits in silence behind a question', async (t) => {
+  const b = await rigged(t), { openLink } = b.ctx;
+  b.next = CHATGPT;
+  let hangs = false, answer;
+  b.ctx.openLink = () => { hangs = true; return new Promise(() => {}); };
+  const first = b.talk.submit('ask ChatGPT how tides work');
+  await until(() => hangs);
+  b.talk.emit('stopped', true);
+  await first;
+  b.ctx.openLink = openLink;
+  assert.match(await b.say('ask ChatGPT how tides work'), /in the box/);
+  b.ctx.parts.crew.ask = () => new Promise((r) => (answer = r));
+  b.input.windows = [WORD];
+  b.mark = 'Call +1 613 555 0142.';
+  const second = b.aides.inside.run({ do: 'ask', aide: 'claude', wish: 'make this friendlier' });
+  await until(() => answer);
+  assert.match((await b.aides.inside.run({ do: 'ask', aide: 'claude', wish: 'explain tides' })).answer, /Answer my question first/);
+  answer(false);
+  await second;
+});
+
+test('a step that keeps a rule is still one that changes files, and a plain box may be clicked', async (t) => {
+  const b = await rigged(t, { here: ['claude-code'], settings: { aidesOk: ['claude-code:change:plan'] } }), d = sums(b), { book, guard } = b.aides.inside;
+  const p = book.add({ title: 'Sums', goal: 'Sums', kind: 'code', steps: [{ title: 'Sounds', who: 'claude-code', what: 'Correct the sum. Do not change the rules.' }] }, { folder: d });
+  await b.aides.go(p.id, 1);
+  await quiet(b);
+  assert.equal(broken(d), false);
+  const { parseLine } = require('../src/main/parser');
+  for (const l of ['press Ask anything', 'press Create image']) assert.equal(guard(parseLine(l), CHATGPT), '', l);
+});
+
+test('a project planned beside a private window stays until Bob is closed, and is not written down', async (t) => {
+  const b = await rigged(t);
+  b.agent.assistPrivate = () => true;
+  await b.say('help me write a guide for new volunteers with Claude');
+  b.agent.assistPrivate = () => false;
+  assert.equal((await b.aides.view()).projects.length, 1);
+  assert.doesNotMatch(fs.existsSync(path.join(b.dir, 'ai-projects.json')) ? fs.readFileSync(path.join(b.dir, 'ai-projects.json'), 'utf8') : '', /volunteer/i);
+});
