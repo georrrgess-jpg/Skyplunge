@@ -107,17 +107,20 @@ test('it is kept encrypted by the day, joined, and let go when it is old or they
 
 /** A desktop with one window in front and a browser whose history can be looked up. */
 function desk(t, more = {}) {
-  const w = { now: NOW, window: null, bar: null, text: '', history: new Map(), read: 1, idle: 0, skip: '' };
+  const w = { now: NOW, window: null, bar: null, text: '', history: new Map(), visits: new Map(), read: 1, idle: 0, skip: '', asked: 0 };
   const s = store(t, { now: () => w.now });
   const watcher = new Watcher({
     store: s, now: () => w.now, idle: () => w.idle, skip: () => w.skip, filesOf: () => ['h'],
-    input: { listWindows: () => (w.window ? [{ ...w.window, front: true }] : []), windowInfo: () => ({ y: 0, scale: 1 }) },
-    uia: { address: async () => w.bar, text: async () => w.text },
-    lookUp: async ({ urls }) => ({ found: new Map(), seen: new Map(urls.filter((u) => w.history.has(u)).map((u) => [u, w.history.get(u)])), read: w.read }),
+    input: { listWindows: () => (w.window ? [{ ...w.window, front: true }, ...(w.behind || [])] : []), windowInfo: () => ({ y: 0, scale: 1 }) },
+    uia: { address: async () => (w.asked++, w.bar), text: async () => w.text },
+    lookUp: async ({ urls }) => ({ found: new Map(), seen: new Map(urls.filter((u) => w.history.has(u)).map((u) => [u, w.history.get(u)])), visits: new Map(urls.filter((u) => w.history.has(u)).map((u) => [u, w.visits.get(u)])), read: w.read }),
     ...more,
   });
   const stay = async (ms) => { for (const end = w.now + ms; w.now < end; w.now += 3000) await watcher.look(); };
-  const show = (exe, title, address = '', { hidden = false, text = '' } = {}) => Object.assign(w, { window: { id: title, exe, title }, bar: { address, hidden }, text });
+  const show = (exe, title, address = '', { hidden = false, text = '', id = title, visited = true } = {}) => {
+    if (visited) w.visits.set(address, w.now); // the browser writes down when a page was opened
+    Object.assign(w, { window: { id, exe, title }, bar: { address, hidden }, text });
+  };
   const kept = () => s.within().map((e) => e.title);
   return { w, s, watcher, stay, show, kept };
 }
@@ -145,7 +148,7 @@ test('what is private never gets in', async (t) => {
   await visit('chrome', 'Quiet - Google Chrome', 'quiet.org/a', { quiet: true }); // a private window that does not say so
   await visit('chrome', 'My account - Google Chrome', 'chase.com/accounts');
   await visit('bitwarden', 'Vault', '');
-  await visit('opera', 'Unknown - Opera', 'unknown.org/a');
+  await visit('waterfox', 'Unknown - Mozilla Firefox', 'unknown.org/a'); // whose history nobody knows the place of
   d.w.skip = 'Slack, https://www.reddit.com/';
   await visit('slack', 'general - Slack', '');
   await visit('chrome', 'Cats - Google Chrome', 'old.reddit.com/r/cats');
@@ -154,6 +157,75 @@ test('what is private never gets in', async (t) => {
   await d.watcher.prove();
   assert.deepEqual(d.kept(), []);
   assert.equal(d.watcher.pending.length, 0, 'and nothing of it waits');
+});
+
+test('a private window that does not say so stays out, also with a page that the history has from another day', async (t) => {
+  const d = desk(t), page = (n) => [`Cats ${n} - Google Chrome`, `cats.org/${n}`];
+  for (const n of [1, 2, 3, 4]) d.w.history.set(`cats.org/${n}`, `https://cats.org/${n}`), d.w.visits.set(`cats.org/${n}`, NOW - D);
+  // An ordinary window proves itself by the page that was just opened in it.
+  d.show('chrome', ...page(1), { id: 1, text: 'one' });
+  await d.stay(15e3);
+  d.w.now += 20e3;
+  await d.watcher.prove();
+  assert.deepEqual(d.kept(), ['Cats 1']);
+  const before = d.w.asked;
+  await d.stay(30e3);
+  assert.ok(d.w.asked - before <= 2, 'it is not asked again with every look');
+  // The very same page in a private window whose sign nobody understands.
+  d.w.behind = [{ id: 1, exe: 'chrome', title: page(1)[0] }];
+  d.show('chrome', 'Cats 1 – privat? - Google Chrome', 'cats.org/1', { id: 2, visited: false, text: 'nobody may know' });
+  await d.stay(15e3);
+  d.show('chrome', ...page(2), { id: 2, visited: false });
+  await d.stay(15e3);
+  d.w.now += 20e3;
+  for (let i = 0; i < 4; i++) await d.watcher.prove();
+  assert.deepEqual(d.kept(), ['Cats 1']);
+  assert.ok(!JSON.stringify(d.s.within()).includes('nobody may know'));
+  // Once it does say so, or is closed, nothing of it waits any more.
+  assert.ok(d.watcher.pending.length > 0);
+  d.show('chrome', ...page(3), { id: 2, visited: false, hidden: true });
+  await d.stay(15e3);
+  assert.equal(d.watcher.pending.length, 0);
+  d.show('chrome', ...page(4), { id: 3, visited: false });
+  await d.stay(15e3);
+  d.show('notepad', 'plan.txt - Notepad', '', { text: 'milk' });
+  await d.stay(3000);
+  d.w.now += 20e3;
+  await d.watcher.prove();
+  assert.equal(d.watcher.pending.length, 0);
+  assert.ok(!d.kept().includes('Cats 4'));
+});
+
+test('a tab that was open before counts as soon as another page is opened in the same window', async (t) => {
+  const d = desk(t);
+  d.w.history.set('mail.org/', 'https://mail.org/').set('news.org/a', 'https://news.org/a');
+  d.show('msedge', 'Inbox - Personal - Microsoft Edge', 'mail.org/', { id: 1 });
+  d.w.visits.set('mail.org/', NOW - 5 * H);
+  await d.stay(15e3);
+  d.w.now += 20e3;
+  for (let i = 0; i < 3; i++) await d.watcher.prove();
+  assert.deepEqual([d.kept(), d.watcher.pending.length], [[], 1]);
+  d.show('msedge', 'News - Personal - Microsoft Edge', 'news.org/a', { id: 1 });
+  await d.stay(15e3);
+  d.w.now += 20e3;
+  await d.watcher.prove();
+  assert.equal(d.kept().length, 2);
+});
+
+test('the browser that does not answer whether it is private is left out, and what was forgotten has to be proven again', async (t) => {
+  const d = desk(t);
+  d.w.history.set('cats.org/1', 'https://cats.org/1');
+  d.show('chrome', 'Cats - Google Chrome', 'cats.org/1', { id: 1 });
+  d.w.bar = { address: 'cats.org/1' };
+  await d.stay(15e3);
+  assert.equal(d.watcher.pending.length, 0);
+  d.show('chrome', 'More cats - Google Chrome', 'cats.org/1', { id: 1 });
+  await d.stay(15e3);
+  d.w.now += 20e3;
+  await d.watcher.prove();
+  assert.deepEqual([d.kept(), d.watcher.proven.size], [['More cats'], 1]);
+  d.watcher.forget({ host: 'cats.org' });
+  assert.equal(d.watcher.proven.size, 0);
 });
 
 test('nothing is kept of what is flicked past, while they are away or while it is paused', async (t) => {

@@ -17,7 +17,7 @@ const NAMES = {
   outlook: 'Outlook', olk: 'Outlook', onenote: 'OneNote', code: 'VS Code', notepad: 'Notepad', 'notepad++': 'Notepad++', mspaint: 'Paint', spotify: 'Spotify', discord: 'Discord', slack: 'Slack', 'ms-teams': 'Teams', teams: 'Teams',
   zoom: 'Zoom', obsidian: 'Obsidian', notion: 'Notion', acrobat: 'Acrobat', acrord32: 'Acrobat Reader', vlc: 'VLC', steam: 'Steam', whatsapp: 'WhatsApp', windowsterminal: 'Terminal', calculatorapp: 'Calculator', photos: 'Photos', figma: 'Figma', photoshop: 'Photoshop',
 };
-const KEYS = { chrome: 'chrome', msedge: 'edge', firefox: 'firefox', brave: 'brave', vivaldi: 'vivaldi' };
+const KEYS = { chrome: 'chrome', msedge: 'edge', firefox: 'firefox', brave: 'brave', vivaldi: 'vivaldi', opera: 'opera', arc: 'arc' };
 /** Parts of Windows that have a window with a name without being anything one has open. */
 const NOBODY = /^(?:textinputhost|shellexperiencehost|startmenuexperiencehost|searchhost|searchapp|lockapp|systemsettingsadminflows|screenclippinghost|snippingtool|consent|gamebar|peopleexperiencehost|nvcontainer|nvidia overlay|widgets|bob)$/i;
 const UNSAVED = /^(?:untitled|new tab|neuer tab|document\d*|book\d*|presentation\d*|new text document|blank page)$/i;
@@ -30,6 +30,15 @@ function parts(title) {
 }
 /** The browser adds its own name, and Edge how many tabs there are. */
 const pageTitle = (title) => title.replace(/\s[-–—]\s(?:Google Chrome(?: for Testing)?|Chromium|Mozilla Firefox|Brave|Vivaldi|Opera|(?:[^-–—]+ [-–—] )?Microsoft\W*Edge)\W*$/i, '').replace(/ and \d+ more (?:pages?|tabs?)$/i, '').trim();
+
+/** "100% done.docx" lies in the cloud under that very name, and is no code for anything. */
+const decoded = (name) => {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+};
 
 class Look {
   /**
@@ -51,16 +60,19 @@ class Look {
    */
   async tabs(w) {
     const info = this.input.windowInfo(w.id), key = KEYS[w.exe] || '';
-    const [names, bar] = await Promise.all([this.uia.tabs(w.id, info).catch(() => []), Promise.resolve(this.uia.address?.(w.id, info)).catch(() => null)]);
+    const ask = () => Promise.resolve(this.uia.address?.(w.id, info)).catch(() => null);
+    const [names, first] = await Promise.all([this.uia.tabs(w.id, info).catch(() => []), ask()]);
+    const bar = first || await ask();
     if (bar?.hidden) return null;
     const now = pageTitle(w.title), shown = names.map((t) => t.name).filter(Boolean);
     const all = shown.length ? shown : [now];
+    if (bar?.hidden !== false) return { tabs: [], unseen: all.length, left: 0, profile: '' }; // nobody can say whether it is a private one
     const said = /^(?:https?:\/\/)?[^\s/]+\.[^\s/]+(?:\/\S*)?$/i.test(bar?.address || '') ? bar.address : '';
     const known = await this.lookUp({ files: this.filesOf(key), titles: [...new Set(all.filter(openTitle))], urls: said ? [said] : [] });
     const at = Math.max(0, all.findIndex((t) => t === now || now.startsWith(t) || t.startsWith(now)));
     // The bar is right about the page in front, but it counts only when the history has it too: a private window
-    // whose browser doesn't say so would be found out here. Without a history to ask, what the window says will do.
-    const front = known.seen.get(said) || (said && !known.read ? (/^https?:/i.test(said) ? said : `https://${said}`) : '');
+    // whose browser doesn't say so would be found out here. Where no history can be read, nobody can tell, so it is left out.
+    const front = known.seen.get(said) || '';
     const tabs = [], out = new Set();
     let unseen = 0, left = 0;
     all.forEach((title, i) => {
@@ -103,7 +115,7 @@ class Look {
     if (!first || UNSAVED.test(first)) return '';
     const base = path.win32.basename(first), told = known.office.get(String(w.id)) || '';
     if (told && !/^https?:/i.test(told) && (await this.good(told))) return told;
-    const name = told ? decodeURIComponent(told.split('/').pop()) : base, whole = /^[a-z]:\\|^\//i.test(first) ? first : '';
+    const name = told ? decoded(told.split('/').pop()) : base, whole = /^[a-z]:\\|^\//i.test(first) ? first : '';
     if (whole && (await this.good(whole))) return whole;
     // "notepad.exe C:\x\notes.txt" was started with it.
     const line = (program?.line || '').match(/"[^"]+"|\S+/g)?.map((s) => s.replace(/^"|"$/g, '')) || [];

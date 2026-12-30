@@ -57,13 +57,15 @@ module.exports = (ctx) => {
       return launch(item.path, [file]);
     },
     folder: (dir) => launch('explorer.exe', [dir]),
-    async pages(key, urls, { fresh = false, profile = '' } = {}) {
+    async pages(key, urls, { fresh = false, profile = '', item } = {}) {
+      // Bob does not look for Opera and Arc, but the window that was saved said where its program is.
+      if (/^(?:opera|arc)$/.test(key) && ownProgram(item?.path)) return launch(item.path, [...(fresh ? ['--new-window'] : []), ...urls]);
       const b = browsers?.find?.(key) || browsers?.find?.();
       if (!b) { // of a browser that Bob does not know: one page after the other, where Windows opens them
         for (const u of urls) await shell.openExternal(u);
         return;
       }
-      const args = b.args().map((a) => (profile && /^--profile-directory=/.test(a) ? `--profile-directory=${profile}` : a));
+      const args = b.args().map((a) => (profile && b.key === key && /^--profile-directory=/.test(a) ? `--profile-directory=${profile}` : a));
       await launch(b.file, [...args, ...(fresh ? ['--new-window'] : []), ...urls]);
     },
   };
