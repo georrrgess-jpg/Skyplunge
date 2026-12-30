@@ -39,6 +39,10 @@
 - The critic's measures were pointed at these decks, found real faults in them (pale text on
   coloured ground, text on text, missing sources), and these are mended.
 
+- The whole suite: 7,362 tests, 44 not passed. 43 of them fail or are cut off in the same way at the commit this stream began from
+  (`detective*`: the SQLite here; `proof-*`: the dictionary worker; `self`: three settings of the core missing in `self/words.js`).
+  One in `assist-access-63` failed in the full run and passed twice by itself; why is not known.
+
 ## Not tried
 - **The real PowerPoint, Google Slides and Canva**: none of them is here. The work in an open deck runs only against a pretended
   PowerPoint; uploading to Google only against pretended answers; the steps in the browser come from search results about the help
