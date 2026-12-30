@@ -16,7 +16,9 @@ const usual = () => {
 function allowed(file, { known = '', dirs = usual() } = {}) {
   if (!FILE.test(file) || /(?:^|[\\/])\.\.?(?:[\\/]|$)/.test(file)) return false;
   const at = same(file);
-  if (String(known).toLowerCase().replace(/[\\/]+/g, path.sep).includes(at)) return true;
+  // Named as a whole: C:\Trip\cat.jpg in their words does not open up C:\Trip.
+  const said = String(known).toLowerCase().replace(/[\\/]+/g, path.sep);
+  for (let i = said.indexOf(at); i >= 0; i = said.indexOf(at, i + 1)) if (/^[\\/]?(?:$|[\s"'“”’,;:!?)\]]|\.(?:$|\s))/.test(said.slice(i + at.length, i + at.length + 3))) return true;
   let real = at;
   try { real = same(fs.realpathSync(file)); } catch {}
   return dirs.some((d) => { let r = same(d); try { r = same(fs.realpathSync(d)); } catch {} return real.startsWith(r + path.sep); });
