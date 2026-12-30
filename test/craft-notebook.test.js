@@ -73,7 +73,7 @@ test('a table is told in few words: kinds, gaps, doubles, and nothing personal',
   assert.match(q.given, /1 row is there twice/);
   assert.ok(!/example\.com/.test(q.given));
   const u = preview(path.join(FIX, 'umfrage.csv')).given;
-  for (const re of [/"Prüfung \(Punkte\)": number.*gaps written as “k\.A\.”/, /written in several ways: “gruppe a” and “Gruppe A”/, /-99 stands there \d+ times and may mean a gap/, /cp1252/]) assert.match(u, re);
+  for (const re of [/"Prüfung \(Punkte\)": number.*gaps written as “k\.A\.”/, /written in several ways: “Gruppe A” and “gruppe a”/, /-99 stands there \d+ times and may mean a gap/, /cp1252/]) assert.match(u, re);
   assert.match(q.given, /"Gewicht": number; 1\.5 to 2\.25/);
 });
 

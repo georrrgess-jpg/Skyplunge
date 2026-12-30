@@ -53,20 +53,21 @@ fig, axs = plt.subplots(1, 2); ax = axs[0]; ax.plot([1, 2], label='a'); axs[1].b
 fit = smf.ols('y ~ x + C(g)', d).fit()
 logit = smf.logit('b ~ y', d.assign(b=rng.integers(0, 2, 60))).fit(disp=0)
 from statsmodels.stats.multicomp import pairwise_tukeyhsd
-import sklearn.linear_model as lm
+import sklearn.linear_model as lm, sympy
 for o in (d, d.x, d.g.str, d.t.dt, d.g.astype('category').cat, d.groupby('g'), d.groupby('g').x, d.x.rolling(3), d.x.expanding(), d.x.ewm(3), d.set_index('t').x.resample('ME'), d.plot, d.style, d.iloc, d.dtypes, d.columns, pd.Timestamp('2020'), pd.Timedelta('1D'), pd.Period('2020'), d.set_index('t').index, d.t.dt.isocalendar(),
           fig, ax, ax.xaxis, ax.yaxis, ax.lines[0], axs[1].patches[0], ax.title, ax.legend(), ax.spines, ax.spines['top'], axs[1].containers[0], ax.transData, fig.canvas, ax.figure, plt.rcParams, ax.scatter([1], [1]), ax.imshow([[1]]), fig.colorbar(ax.images[0]), plt.style, plt.cm, plt.boxplot([1, 2]),
           st.ttest_ind([1, 2, 3], [2, 3, 5]), st.ttest_ind([1, 2, 3], [2, 3, 5]).confidence_interval(), st.shapiro(d.x), st.levene(d.x, d.y), st.f_oneway(d.x, d.y), st.linregress(d.x, d.y), st.pearsonr(d.x, d.y), st.spearmanr(d.x, d.y), st.chi2_contingency([[3, 4], [5, 6]]), st.fisher_exact([[3, 4], [5, 6]]), st.mannwhitneyu(d.x, d.y), st.wilcoxon(d.x, d.y), st.kruskal(d.x, d.y), st.bootstrap((d.x,), np.mean, n_resamples=20), st.norm, st.norm(0, 1), st.t, st.binom, st.gaussian_kde(d.x), st.tukey_hsd(d.x, d.y), st.friedmanchisquare(d.x, d.y, d.b), st.describe(d.x), st.permutation_test((d.x, d.y), lambda a, b: np.mean(a) - np.mean(b), n_resamples=20), st.binomtest(3, 10), st.binomtest(3, 10).proportion_ci(), st.anderson(d.x), st.kstest(d.x, 'norm'), st.goodness_of_fit(st.norm, d.x, n_mc_samples=20),
           fit, fit.summary(), fit.model, fit.get_prediction(), logit, logit.summary(), pairwise_tukeyhsd(d.y, d.g), sm.stats, sm.graphics, sm.families, sm.tsa, sm.nonparametric, sm.tsa.seasonal_decompose(d.set_index('t').x, period=7), fit.outlier_test(), fit.get_influence(), smf.mixedlm('y ~ x', d, groups=d.g).fit(),
-          lm.LinearRegression().fit(d[['x']], d.y), lm.LogisticRegression().fit(d[['x']], [0, 1] * 30), np.zeros(3), np.zeros(3).flat, np.float64(1), np.random, rng, np.r_, np.linalg.svd(np.eye(2)), np.unique_counts([1]) if hasattr(np, 'unique_counts') else 1, re.compile('a'), re.match('a', 'a'), __import__('scipy.optimize').optimize.curve_fit, __import__('scipy.optimize').optimize.minimize(lambda x: x[0] ** 2, [1.0]), __import__('scipy.integrate').integrate.solve_ivp(lambda t, y: -y, [0, 1], [1.0])):
+          sympy.symbols('x') ** 2 + 1, sympy.Eq(sympy.symbols('x'), 1), sympy.Matrix([[1, 2], [3, 4]]), sympy.Rational(1, 2), lm.LinearRegression().fit(d[['x']], d.y), lm.LogisticRegression().fit(d[['x']], [0, 1] * 30), np.zeros(3), np.zeros(3).flat, np.float64(1), np.random, rng, np.r_, np.linalg.svd(np.eye(2)), np.unique_counts([1]) if hasattr(np, 'unique_counts') else 1, re.compile('a'), re.match('a', 'a'), __import__('scipy.optimize').optimize.curve_fit, __import__('scipy.optimize').optimize.minimize(lambda x: x[0] ** 2, [1.0]), __import__('scipy.integrate').integrate.solve_ivp(lambda t, y: -y, [0, 1], [1.0])):
     take(o)
     if hasattr(o, '_results'): take(o._results)
     if hasattr(o, 'model'): take(o.model)
 real |= {m.split('.')[-1] for m in modules}
 allowed_modules = {m.split('.')[-1] for m in modules} | {m.split('.')[0] for m in modules} | {'fft', 'linalg', 'random', 'stats', 'graphics', 'tsa', 'families', 'nonparametric', 'style', 'cm', 'plotting', 'api', 'types', 'links', 'distance', 'hierarchy'}
 stdlib = set(sys.stdlib_module_names)
-names = sorted(n for n in names if n not in stdlib - allowed_modules - {'code', 'copy', 'select', 'types', 'string', 'token', 'signal', 'queue', 'profile', 'statistics', 'site', 'struct'} and (n not in real or n in allowed_modules))
-names = sorted((set(names) | allowed_modules | set('copy code select statistic pvalue df correlation slope intercept rvalue stderr params rsquared bse sum mean std n'.split())) - {'writers', 'testing'})
+names = sorted(n for n in names if n not in stdlib - allowed_modules - {'code', 'copy', 'select', 'types', 'string', 'token', 'signal', 'queue', 'profile', 'statistics', 'site', 'struct'})  # a name that is a function in one place and a module in another, such as var, stays: what lies behind it is checked as well
+print('also modules:', ' '.join(n for n in names if n in real and n not in allowed_modules))
+names = sorted((set(names) | allowed_modules | set('copy code select statistic pvalue df correlation slope intercept rvalue stderr params rsquared bse sum mean std n success message sol nit nfev root converged effectsize simplify evalf free_symbols lhs rhs doit is_real n_iter_ linkage dendrogram'.split())) - {'writers', 'testing'})
 out = os.path.join(os.path.dirname(__file__), '..', 'src', 'main', 'craft', 'notebook', 'names.json')
 json.dump({'modules': sorted(modules), 'names': ' '.join(names)}, open(out, 'w'))
 print(len(modules), 'modules', len(names), 'names', os.path.getsize(out))

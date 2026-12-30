@@ -46,7 +46,8 @@ function measure({ request = '', made, ready = {} }) {
   if (/\b(?:proves?|proven|proved)\b/i.test(end)) add('“Proves” is too much for a statistic', 'Write “the data speak for” or “we found”');
   if (/\bp\s*=\s*0(?:[.,]0+)?(?!\d|[.,]\d)/i.test(text)) add('A p-value is never 0', 'Write p < 0.001');
   if (/\b(?:there is|shows?|showed) no (?:difference|effect|relation(?:ship)?|correlation)\b/i.test(end)) add('“There is no difference” does not follow from a large p', 'Write “no clear difference was found” and give the interval');
-  if (TESTS.test(code) && !EFFECT.test(code)) add('There is a test, but no effect size and no interval', 'Add the size of the difference with its 95% interval', true);
+  // R tells the interval with these by itself.
+  if (TESTS.test(code) && !EFFECT.test(code) && !(language === 'r' && /\b(?:t\.test|TukeyHSD|cor\.test|fisher\.test)\(/.test(code))) add('There is a test, but no effect size and no interval', 'Add the size of the difference with its 95% interval', true);
   if (/\bttest_ind\s*\((?![^\n]*equal_var\s*=\s*False)/.test(code) && !/permutation|equal_var/.test(code)) add('The t-test takes equal spread for granted', 'Use equal_var=False (Welch)');
   if (!ran) return out;
   const gone = unproven(cells, ran, `${request} ${ready.given || ''} ${code}`);
@@ -58,7 +59,7 @@ function measure({ request = '', made, ready = {} }) {
     for (const a of f.axes) {
       if (a.pie) { if (a.pie > 4) add(`${which} is a pie with ${a.pie} parts`, 'Use sorted bars'); continue; }
       const named = (s) => s && !/^(?:None|0|index)$/.test(s), sideways = a.bars && a.xticks?.length && !a.y;
-      if (!a.images && ((!named(a.y) && !a.shared && !sideways && !(a.bars && named(a.x))) || (!named(a.x) && !a.shared && !(a.bars || a.xticks?.some((t) => /\p{L}{2}/u.test(t)))))) add(`${which} has an axis without a name`, 'Name both axes, with the unit');
+      if (!a.images && ((!named(a.y) && !f.axes.some((b) => named(b.y)) && !sideways && !(a.bars && named(a.x))) || (!named(a.x) && !f.axes.some((b) => named(b.x)) && !(a.bars || a.xticks?.some((t) => /\p{L}{2}/u.test(t)))))) add(`${which} has an axis without a name`, 'Name both axes, with the unit');
       if (/_/.test(`${a.x}${a.y}${a.title}`)) add(`${which} has the raw name of a column on it (${cut([a.x, a.y, a.title].find((s) => /_/.test(s)), 30)})`, 'Write it as a person would, with the unit');
       if (a.bars > 1 && a.low > 0 && !a.log) add(`The bars in ${which.toLowerCase()} do not begin at zero`, 'Let the axis begin at 0, or use points', true);
       if (a.overlap > 1) add(`Names on the axis of ${which.toLowerCase()} lie on each other`, 'Turn it into a horizontal chart, or show fewer', true);

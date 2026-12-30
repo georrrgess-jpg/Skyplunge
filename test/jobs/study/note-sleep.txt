@@ -1,0 +1,66 @@
+tool: notebook
+wish: run a t-test on the data in sleep.csv: does the second drug give more sleep?
+=====
+title: Sleep gained by two drugs
+```python
+# %% [markdown]
+# # Does the second drug give more sleep than the first?
+# Ten patients got both drugs. For each night the extra hours of sleep were written down, compared with a night without a drug. One row is one patient with one drug, so the two groups are the **same ten people**: the values are paired.
+# %% shows: the table and how complete it is
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from scipy import stats
+df = pd.read_csv("sleep.csv")
+wide = df.pivot(index="ID", columns="group", values="extra").rename(columns={1: "Drug 1", 2: "Drug 2"})
+print("patients:", len(wide), " gaps:", int(wide.isna().sum().sum()))
+wide["Difference"] = wide["Drug 2"] - wide["Drug 1"]
+wide
+# %% [markdown]
+# ## What each patient did
+# As every patient is their own comparison, the lines matter more than the two clouds of points.
+# %% shows: one line for each patient
+fig, ax = plt.subplots(figsize=(6, 4.2))
+for _, r in wide.iterrows():
+    ax.plot([0, 1], [r["Drug 1"], r["Drug 2"]], color="#9aa3b2", marker="o", lw=1)
+ax.plot([0, 1], [wide["Drug 1"].mean(), wide["Drug 2"].mean()], color="#D55E00", marker="o", lw=3)
+ax.annotate("mean", (1, wide["Drug 2"].mean()), xytext=(8, -4), textcoords="offset points", color="#D55E00")
+ax.axhline(0, color="black", lw=0.6)
+ax.set_xticks([0, 1], ["Drug 1", "Drug 2"])
+ax.set_xlim(-0.3, 1.4)
+ax.set_xlabel("")
+ax.set_ylabel("Extra sleep (hours)")
+ax.set_title("Nobody slept less with drug 2 (n = 10 patients)")
+fig.tight_layout()
+plt.show()
+# %% [markdown]
+# ## The test
+# The question is about the differences within the patients, so it is a paired t-test. It needs differences that are roughly bell-shaped; with ten patients that can only be checked coarsely, and one patient stands out. So the Wilcoxon test, which looks at ranks only, is done beside it.
+# %% shows: the test, the size of the difference and its interval
+d = wide["Difference"]
+t = stats.ttest_rel(wide["Drug 2"], wide["Drug 1"])
+ci = t.confidence_interval(0.95)
+print(f"mean difference {d.mean():.2f} h, 95% CI {ci.low:.2f} to {ci.high:.2f}")
+print(f"t({len(d) - 1}) = {t.statistic:.2f}, p = {t.pvalue:.4f}")
+print(f"Cohen's d (paired) = {d.mean() / d.std(ddof=1):.2f}")
+print(f"Shapiro p = {stats.shapiro(d).pvalue:.3f}")
+w = stats.wilcoxon(d[d != 0])
+print(f"Wilcoxon p = {w.pvalue:.4f}")
+print(f"without the largest difference: {d.drop(d.idxmax()).mean():.2f} h, p = {stats.ttest_1samp(d.drop(d.idxmax()), 0).pvalue:.4f}")
+# %% [markdown]
+# ## Conclusion
+# (to be written)
+#
+# ## Limits
+# There are only ten patients, and the data do not say in which order they got the drugs. If all had drug 1 first, getting used to the bed could explain a part. Whether the difference holds for other people cannot be told from here.
+```
+=====
+score: 8
+wrong: the conclusion is missing
+```change
+<<<<
+# (to be written)
+====
+# Yes: with drug 2 the ten patients slept on average 1.58 hours longer than with drug 1 (95% interval 0.70 to 2.46 hours, p = 0.003). That is a large effect compared with how much the patients differ (d = 1.28). One patient gained far more than the others; without this one the difference is still 1.24 hours, and the rank test agrees.
+>>>>
+```

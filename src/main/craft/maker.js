@@ -82,7 +82,7 @@ async function make({ tool, request, given = '', ready = {}, project = null, dir
   }
   if (!versions.length) throw new Error('I couldn’t make it.');
   const pick = critic.best(versions);
-  return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: best?.said || '', findings: pick.findings, turns: looks };
+  return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: best?.said || '', findings: [...pick.local.findings.filter((f) => f.grave).map((f) => f.what), ...pick.findings], turns: looks };
 }
 
 module.exports = { make, COMMON };

@@ -69,7 +69,7 @@ def check(trees, columns):
             elif isinstance(n, ast.Attribute):
                 if n.attr.startswith('__') and n.attr not in DUNDER:
                     no(n, '.%s is not allowed' % n.attr)
-                elif n.attr not in fine and n.attr not in DUNDER:
+                elif n.attr not in fine and n.attr not in DUNDER and not (n.attr.endswith('_') and not n.attr.startswith('_')):  # coef_ and its like: what a model of sklearn has learned
                     no(n, '.%s is not on the list of what may be used. If it is a column, write [%r]; otherwise use another function' % (n.attr, n.attr))
             elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
                 if n.id.startswith('__') and n.id not in DUNDER:

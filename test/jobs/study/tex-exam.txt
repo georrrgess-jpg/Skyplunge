@@ -1,0 +1,60 @@
+tool: latex
+wish: create an exam in LaTeX for grade 11 maths on derivatives with solutions, 30 points
+=====
+title: Derivatives exam
+```latex
+\documentclass[11pt,a4paper,addpoints]{exam}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,tikz}
+\usepackage[margin=2.3cm]{geometry}
+% \printanswers   take away the first sign of this line to show the solutions
+\pagestyle{headandfoot}
+\firstpageheader{Mathematics, grade 11}{\textbf{Derivatives}}{Date: \rule{2.5cm}{0.4pt}}
+\runningheader{Derivatives}{}{Page \thepage}
+\firstpagefooter{}{}{}
+\runningfooter{}{}{}
+\begin{document}
+\noindent Name: \rule{7cm}{0.4pt}\hfill Time: 45 minutes, no calculator
+\medskip
+\begin{center}\gradetable[h][questions]\end{center}
+\begin{questions}
+\question[6] Find the derivative. Simplify where you can.
+\begin{parts}
+  \part[2] $f(x) = 3x^4 - 5x^2 + 7$
+  \begin{solutionorlines}[1.6cm]$f'(x) = 12x^3 - 10x$\end{solutionorlines}
+  \part[2] $g(x) = \sqrt{x}\,$ for $x > 0$
+  \begin{solutionorlines}[1.6cm]$g'(x) = \dfrac{1}{2\sqrt{x}}$\end{solutionorlines}
+  \part[2] $h(x) = (2x+1)^3$
+  \begin{solutionorlines}[1.6cm]$h'(x) = 3(2x+1)^2 \cdot 2 = 6(2x+1)^2$\end{solutionorlines}
+\end{parts}
+\question[5] The curve $y = x^2 - 4x + 1$ has a tangent at the point where $x = 3$. Find its equation.
+\begin{solutionorbox}[4cm]
+$y(3) = 9 - 12 + 1 = -2$ and $y' = 2x - 4$, so $y'(3) = 2$. The tangent is $y = 2(x-3) - 2 = 2x - 8$.
+\end{solutionorbox}
+\question[9] Let $f(x) = x^3 - 3x^2 - 9x + 5$.
+\begin{parts}
+  \part[5] Find both points where the curve has a horizontal tangent.
+  \begin{solutionorbox}[4.5cm]
+  $f'(x) = 3x^2 - 6x - 9 = 3(x-3)(x+1)$, which is zero for $x = -1$ and $x = 3$. $f(-1) = -1 - 3 + 9 + 5 = 10$ and $f(3) = 27 - 27 - 27 + 5 = -22$. The points are $(-1, 10)$ and $(3, -22)$.
+  \end{solutionorbox}
+  \part[4] Decide for each whether it is a maximum or a minimum, and give your reason.
+  \begin{solutionorbox}[3.5cm]
+  $f''(x) = 6x - 6$. $f''(-1) = -12 < 0$: a maximum. $f''(3) = 12 > 0$: a minimum.
+  \end{solutionorbox}
+\end{parts}
+\question[10] A farmer has 40 m of fence for a rectangular run along a wall. The wall is one of the long sides and needs no fence.
+\begin{center}
+\begin{tikzpicture}[scale=0.8]
+  \draw[line width=2pt] (-0.6,2) -- (5.6,2) node[midway,above] {wall};
+  \draw (0,2) -- (0,0) node[midway,left] {$x$} -- (5,0) node[midway,below] {$y$} -- (5,2) node[midway,right] {$x$};
+\end{tikzpicture}
+\end{center}
+\begin{parts}
+  \part[4] Show that the area is $A(x) = 40x - 2x^2$, and say for which $x$ this makes sense.
+  \begin{solutionorbox}[3.5cm]$2x + y = 40$, so $y = 40 - 2x$ and $A = xy = 40x - 2x^2$. Both sides are positive for $0 < x < 20$.\end{solutionorbox}
+  \part[6] Find the largest possible area.
+  \begin{solutionorbox}[4cm]$A'(x) = 40 - 4x = 0$ gives $x = 10$, $y = 20$. $A''(x) = -4 < 0$, so it is a maximum: $A = 10 \cdot 20 = 200\ \text{m}^2$.\end{solutionorbox}
+\end{parts}
+\end{questions}
+\end{document}
+```

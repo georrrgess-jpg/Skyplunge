@@ -29,7 +29,7 @@ function measure({ request = '', made, ready = {} }) {
   // Sources
   for (const e of p.entries.filter((x) => p.cites.includes(x.key))) { const l = lacks(e); if (l.length) add(`The source ${e.key} has no ${l.join(' and ')}`, 'Cite another one, as this cannot be made up'); }
   const wanted = /\b(\d+|two|three|four|five|six|eight|ten) (?:real |scientific |peer[- ]reviewed |academic )*(?:sources|references|citations)\b/i.exec(request), n = wanted && (Number(wanted[1]) || { two: 2, three: 3, four: 4, five: 5, six: 6, eight: 8, ten: 10 }[wanted[1].toLowerCase()]);
-  if (n && p.cites.length < n && (ready.sources?.length || 0) >= n) add(`${p.cites.length} sources are cited, ${n} were asked for`, 'Use more of the list where they fit', true);
+  if (n && p.cites.length < n && (ready.sources?.length || 0) >= n) add(`${p.cites.length} of the sources are cited, ${n} were asked for`, 'Use more of the list where they fit', true);
   else if (ready.sources?.length >= 4 && ready.works?.length && p.cites.length < 3) add(`Only ${p.cites.length} of the ${ready.sources.length} sources are used`, 'Cite what others have found where you speak of it');
   // What nobody gave
   const all = letters(known);
