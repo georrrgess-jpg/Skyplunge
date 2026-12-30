@@ -60,9 +60,9 @@ function said(q, a) {
 }
 
 const has = (q, w, others) => {
-  const formula = sameAnswer(w, q.a);
+  const formula = sameAnswer(w, q.a, { asked: q.q });
   if (formula) return 'right';
-  if ((q.also || []).some((x) => sameAnswer(w, x))) return 'right';
+  if ((q.also || []).some((x) => sameAnswer(w, x, { asked: q.q }))) return 'right';
   const is = judge({ q: q.q || '', a: plain(q.a), also: (q.also || []).map(plain) }, plain(w), { others });
   return is === 'unsure' && formula === false && !/\p{L}{3}/u.test(w) ? 'wrong' : is;
 };

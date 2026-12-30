@@ -30,6 +30,14 @@ test('a spelling is taught once, and from then on the name is written like that'
   assert.equal(await b.say('Shivon is spelled S-I-O-B-H-A-N.', { running: true }), null);
 });
 
+test('a name of three letters is a name too, and not written in big letters', async () => {
+  const b = part(), got = [];
+  assert.match(await b.say('Lin is spelled L Y N.'), /Lyn\b/);
+  b.talk.stt.on('final', (t) => got.push(t));
+  b.talk.stt.final('Write to Anne, A N N, about lunch.', {});
+  assert.deepEqual(got, ['Write to Ann about lunch.']);
+});
+
 test('spelled in passing, it is one name and not two, and he keeps it', () => {
   const b = part(), got = [];
   b.talk.stt.on('final', (t) => got.push(t));

@@ -23,19 +23,21 @@ const TELL = {
   sumpage: ['Sum up this web page for a busy person in at most 5 short sentences. If it says nothing, say so. Answer {"text": "..."}.', 600],
 };
 
+/** Below zero, as banks and bookkeepers write it: "-50", "$-50", "($50)", "($50) USD", "(50) €" */
+const owed = (s) => /^[^\d]*[-−(]/.test(s);
 /** The numbers in the columns of a table added up. @returns [{ name, sum, n }] */
 function totals(rows) {
-  const head = rows[0] || [], numeric = (s) => /^[\s$€£¥₹+(-]*\d[\d.,'’\s]*\)?\s*(?:%|[A-Z]{3}|[$€£¥₹])?$/.test(String(s || '')) && !/%/.test(s);
+  const head = rows[0] || [], numeric = (s) => /^[\s$€£¥₹+(−-]*\d[\d.,'’\s]*\)?\s*(?:%|[A-Z]{3}|[$€£¥₹])?\s*\)?$/.test(String(s || '')) && !/%/.test(s);
   const out = [], titled = head.length > 0 && !head.some(numeric);
   for (let c = 0; c < Math.max(0, ...rows.map((r) => r.length)); c++) {
     const cells = rows.slice(titled ? 1 : 0).filter((r) => !/^(?:grand )?(?:total|sum|gesamt|summe|subtotal)\b/i.test(flat(r[0]))).map((r) => flat(r[c])).filter(Boolean), nums = cells.filter(numeric);
     if (nums.length < 2 || nums.length < cells.length * 0.7) continue;
     // Years and numbers that only count up are no amounts.
-    const values = nums.map((s) => amountOf(s)).filter(Boolean), plain = values.map((v) => v.n);
+    const values = nums.map((s) => amountOf(s) || { n: 0, code: '' }), plain = values.map((v, i) => (owed(nums[i]) ? -1 : 1) * Math.abs(v.n));
     if (plain.every((n) => Number.isInteger(n) && n >= 1900 && n <= 2100) || plain.every((n, i) => n === i + 1)) continue;
     const codes = new Set(values.map((v) => v.code).filter(Boolean));
     if (codes.size > 1) continue;
-    out.push({ name: titled ? flat(head[c]) : '', sum: Math.round(nums.reduce((a, s, i) => a + (/^\(.*\)$/.test(s) ? -1 : 1) * plain[i], 0) * 100) / 100, n: nums.length, code: [...codes][0] || '' });
+    out.push({ name: titled ? flat(head[c]) : '', sum: Math.round(plain.reduce((a, n) => a + n, 0) * 100) / 100, n: nums.length, code: [...codes][0] || '' });
   }
   return out;
 }

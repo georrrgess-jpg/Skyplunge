@@ -39,6 +39,7 @@ function tokens(text, names, free) {
     else if (number) out.push({ n: Number(number[0]) }), (i += number[0].length);
     else if (call && Object.hasOwn(FUNCTIONS, call[0].toLowerCase())) out.push({ f: call[0].toLowerCase() }), (i += call[0].length);
     else if (/^(?:pi|π)(?![\p{L}])/iu.test(s.slice(i))) out.push({ n: Math.PI }), (i += /^pi/i.test(s.slice(i)) ? 2 : 1);
+    else if (/^e(?![\p{L}\p{N}])/u.test(s.slice(i))) out.push({ n: Math.E }), i++; // a small "e" that nobody has named is Euler's number
     else if (sign) out.push({ s: sign[0] === '==' ? '=' : sign[0] }), (i += sign[0].length);
     else throw new Error(`"${(/^[\p{L}\p{N}_ ]{1,30}/u.exec(s.slice(i)) || [s[i]])[0].trim()}" is not a value that was named before`);
   }
@@ -143,4 +144,4 @@ function compile(text, names, shares = []) {
   };
 }
 
-module.exports = { compile, read, nameOf, FUNCTIONS };
+module.exports = { compile, read, work, nameOf, FUNCTIONS };

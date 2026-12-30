@@ -41,28 +41,30 @@ add('Monster Hunter: World', 'monsterhunterworld', true);
 add('No Man’s Sky', 'nms', true);
 add('Valheim', 'valheim', true);
 
-const MATCH_EXE = /^(?:cs2|csgo|dota2|valorant(?:-win64-shipping)?|fortniteclient-win64-shipping(?:_.*)?|fortnite|overwatch2?|league of legends|leagueclient(?:ux)?|r5apex(?:_dx12)?|rocketleague|rainbowsix(?:_vulkan|_dx11)?|tslgame|pubg|cod|codhq|modernwarfare|warzone|destiny2|haloInfinite|marvel-win64-shipping|marvelrivals|robloxplayerbeta|rustclient|escapefromtarkov|deadbydaylight-win64-shipping|deadlock|aces|bf2042|thefinals|discovery|owclient|smite|paladins|fallguys_client_game|brawlhalla|starcraft2|sc2_x64|eafc\d+|fc\d+|fifa\d+)$/i;
-const MATCH_TITLE = /\b(?:counter[- ]?strike|valorant|fortnite|overwatch|league of legends|dota 2|apex legends|rocket league|rainbow six siege|pubg|call of duty|warzone|marvel rivals|battlefield \d+|escape from tarkov|dead by daylight|the finals|team fortress 2|destiny 2|halo infinite|roblox)\b/i;
-const ONLINE = /\b(?:competitive|ranked|unranked|pvp|pvevp|matchmaking|multi[ -]?player|co[ -]?op|skyrim together|online|battle royale|deathmatch|arena match|team match|tournament|ladder|versus|esports|duel|lobby|invasion|invaded|invading|invader|[1-9]v[1-9])\b/i;
+const MATCH_EXE = /^(?:cs2|csgo|dota2|valorant(?:-win64-shipping)?|fortniteclient-win64-shipping(?:_.*)?|fortnite|overwatch2?|league of legends|leagueclient(?:ux)?|r5apex(?:_dx12)?|rocketleague|rainbowsix(?:_vulkan|_dx11)?|tslgame|pubg|cod|codhq|modernwarfare|warzone|destiny2|haloInfinite|marvel-win64-shipping|marvelrivals|robloxplayerbeta|rustclient|escapefromtarkov|deadbydaylight-win64-shipping|deadlock|aces|bf2042|thefinals|discovery|owclient|smite|paladins|fallguys_client_game|brawlhalla|starcraft2|sc2_x64|eafc\d+|fc\d+|fifa\d+|tf_win64|bf1|bf4|bfv|bf6|huntgame|worldoftanks|worldofwarships(?:64)?|wotblitz|splitgate|portalwars(?:2?client)?-win64-shipping|xdefiant|deltaforceclient-win64-shipping|pioneergame|narakabladepoint|hemingway-win64-shipping|heroesofthestorm(?:_x64)?|hearthstone|mtga|lor|chivalry2-win64-shipping|mordhau(?:-win64-shipping)?|forhonor|insurgencyclient-win64-shipping|squadgame|hll-win64-shipping|battlebit|dayz(?:_x64)?|sotgame|among us|stumble guys|multiversus-win64-shipping|fragpunk|dungeoncrawler(?:-win64-shipping)?|crossfire)$/i;
+const MATCH_TITLE = /\b(?:counter[- ]?strike|valorant|fortnite|overwatch|league of legends|dota 2|apex legends|rocket league|rainbow six siege|pubg|call of duty|warzone|marvel rivals|battlefield (?:\d+|v)|escape from tarkov|dead by daylight|the finals|team fortress 2|destiny 2|halo infinite|roblox|war thunder|world of (?:tanks|warships)|hunt: showdown|splitgate|xdefiant|arc raiders|naraka: bladepoint|smite 2|heroes of the storm|hearthstone|chivalry 2|mordhau|insurgency: sandstorm|hell let loose|battlebit|sea of thieves|dayz|multiversus)\b/i;
+const ONLINE = /\b(?:competitive|ranked|unranked|pvp|pvevp|matchmaking|multi[ -]?player|multijoueur|mehrspieler|multijugador|multigiocatore|co[ -]?op|skyrim together|online|battle royale|deathmatch|arena match|team match|tournament|ladder|versus|esports|duel|lobby|invasion|invaded|invading|invader|[1-9]v[1-9])\b/i;
 const HOST = /^(?:chrome|chromium|msedge(?:webview2)?|firefox|brave|arc|opera(?:gx)?|vivaldi|iexplore|librewolf|waterfox|zen|browser|applicationframehost|explorer|cmd|powershell|pwsh|windowsterminal|conhost|taskmgr|systemsettings|searchhost|notepad(?:\+\+)?|code|devenv|cursor|wordpad|winword|excel|powerpnt|outlook|acrobat|acrord32|ms-teams|teams|slack|discord|zoom|telegram|signal|whatsapp|obs\d*|mstsc|anydesk|teamviewer|steam|steamwebhelper|epicgameslauncher|battle\.net|riotclientservices|xbox|bob|electron|node|pythonw?|javaw?|rundll32|dllhost|svchost|credentialuibroker|lockapp|logonui|consent)$/i;
 const LOCKED = /\b(?:private|passwords?|passcodes?|verification code|enter pin|sign[ -]?in|log[ -]?in|authenticate|authenticator|checkout|payment|credit card|billing|banking|wallet|account settings|purchase|storefront)\b|@|https?:|(?:^|\s)[a-z]:\\/i;
 const exe = (w) => String(w?.exe || '').split(/[\\/]/).at(-1).replace(/\.exe$/i, '').trim().toLowerCase();
 const folded = (s) => String(s || '').replace(/[™®©]/g, '').normalize('NFKC').toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\d]+/gu, ' ').trim();
 const sameName = (a, b) => !!folded(a) && folded(a) === folded(b);
-const online = (s) => MATCH_TITLE.test(s) || ONLINE.test(s);
+const unmarked = (s) => String(s || '').replace(/[™®©]/g, ''); // "Rainbow Six® Siege", "Battlefield™ 6"
+const online = (s) => MATCH_TITLE.test(unmarked(s)) || ONLINE.test(s);
 const hidden = (w) => !w?.id || !w.title || !exe(w) || w.bubble || isProtected(w.id) ||
   forbidden(w) || !openTitle(w.title) || LOCKED.test(w.title) || isSecret(w.title);
 const unsafeHost = (w) => (HOST.test(exe(w)) && !known(w)) || isBrowser({ ...w, exe: exe(w) }) || /\b(?:launcher|browser|remote desktop|screen sharing)\b/i.test(w.title);
 const known = (w) => {
   const key = exe(w);
-  if (/^javaw?$/.test(key) && /^minecraft \d/i.test(w.title)) return games.get('minecraft');
+  // With mods the title has a star or the name of the loader in it: "Minecraft* 1.20.1", "Minecraft Forge 1.20"
+  if (/^javaw?$/.test(key) && /^minecraft(?: (?:neo)?forge| fabric| quilt)?\*? \d/i.test(w.title)) return games.get('minecraft');
   return games.get(key);
 };
 const matchesTitle = (w, game) => (' ' + folded(w.title) + ' ').includes(' ' + folded(game.alias) + ' ');
 // Distinguish two unrelated games called Game.exe without keeping a path or a window title.
 const customId = (w) => 'custom-' + createHash('sha256').update(exe(w) + '\n' + String(w.title).toLowerCase()).digest('hex');
 const gameId = (w) => known(w)?.id || customId(w);
-const matchGame = (w) => MATCH_EXE.test(exe(w)) || (!unsafeHost(w) && (MATCH_TITLE.test(w.title) ||
+const matchGame = (w) => MATCH_EXE.test(exe(w)) || (!unsafeHost(w) && (MATCH_TITLE.test(unmarked(w.title)) ||
   /\b(?:competitive|ranked|pvp|matchmaking|multi[ -]?player|battle royale|deathmatch|[1-9]v[1-9])\b/i.test(w.title)));
 const competitive = (w) => matchGame(w) || online(w.title || '') || online(exe(w).replace(/[-_]/g, ' '));
 // A recognizable engine is sufficient to withhold a desktop capture, never to authorize a picture.

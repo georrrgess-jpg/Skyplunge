@@ -10,7 +10,7 @@ const install = require('../src/main/parts/sidekick');
 const { parse } = require('../src/main/sidekick/phrases');
 const { Journal } = require('../src/main/sidekick/memory');
 const { Card } = require('../src/main/sidekick/window');
-const { permitsWindow } = require('../src/main/sidekick/games');
+const { permitsWindow, matchGame, known, competitive, canRegister } = require('../src/main/sidekick/games');
 const { rig } = require('./rig');
 
 const AREA = { x: -480, y: 0, w: 480, h: 270 };
@@ -311,6 +311,55 @@ test('registration is tied to the selected live program, with a fresh solo confi
   assert.equal(r.shots.length, 2);
 });
 
+test('once Bob has seen a match, choosing solo on the page does not bring the help back until the game is started again', async (t) => {
+  const r = fake(t, { w: MIXED });
+  r.register();
+  r.replies.push({ ...SCENE, game: 'Elden Ring', mode: 'competitive' });
+  await r.ask('I’m stuck');
+  assert.equal(r.side.competitive(), true);
+  assert.throws(() => r.register(), /start it again/);
+  assert.equal(r.side.competitive(), true, 'the match is still remembered');
+  const calls = r.calls.length;
+  await r.ask('I’m stuck');
+  assert.match(r.last(), /competitive/);
+  assert.equal(r.calls.length, calls);
+  r.state.pid++;
+  r.register();
+  assert.equal(r.side.competitive(), false);
+  r.replies.push({ ...SCENE, game: 'Elden Ring' }, GUIDE);
+  await r.ask('I’m stuck');
+  assert.equal(r.spoken.length, 1);
+  // What the player themselves chose by mistake can be put right.
+  const own = fake(t, { w: GAME });
+  own.register('competitive');
+  assert.equal(own.side.competitive(), true);
+  own.register('solo');
+  assert.equal(own.side.competitive(), false);
+});
+
+test('more games against others are known by program and title, and games for one player are not taken for them', () => {
+  const w = (exe, title) => ({ id: 5, exe, title });
+  for (const [exe, title] of [['tf_win64', 'Team Fortress 2'], ['HuntGame', 'Hunt: Showdown 1896'], ['WorldOfTanks', 'WoT Client'], ['aces', 'War Thunder'], ['bf6', 'Battlefield™ 6'], ['RainbowSix_BE', 'Tom Clancy’s Rainbow Six® Siege'],
+    ['bfv_trial', 'Battlefield™ V'], ['HeroesOfTheStorm_x64', 'Heroes of the Storm'], ['Hearthstone', 'Hearthstone'], ['PioneerGame', 'ARC Raiders'], ['NarakaBladepoint', 'NARAKA'], ['MTGA', 'MTGA'], ['Among Us', 'Among Us'], ['DayZ_x64', 'DayZ']]) {
+    assert.equal(matchGame(w(exe, title)), true, title);
+  }
+  for (const [exe, title] of [['SkyrimSE', 'Skyrim Special Edition'], ['portal2', 'PORTAL 2'], ['hl2', 'HALF-LIFE 2'], ['Hades', 'Hades'], ['witcher3', 'The Witcher 3'], ['deltarune', 'DELTARUNE'], ['tanks', 'My Tanks'], ['vlc', 'Monsters Among Us.mkv - VLC'],
+    ['reader', 'For Honor and Glory.epub'], ['chrome', 'World of Tanks - Google Chrome'], ['WINWORD', 'Hearthstone deck.docx - Word'], ['Stardew Valley', 'Stardew Valley'], ['bf-planner', 'Battlefield Vietnam maps']]) {
+    assert.equal(matchGame(w(exe, title)), false, title);
+  }
+});
+
+test('Minecraft with mods is known like the plain one, alone and with others', () => {
+  const w = (title) => ({ id: 5, exe: 'javaw', title });
+  for (const title of ['Minecraft 1.21.1', 'Minecraft* 1.20.1', 'Minecraft* 1.20.1 - Singleplayer', 'Minecraft Forge 1.12.2', 'Minecraft NeoForge* 1.21.1']) {
+    assert.equal(known(w(title))?.name, 'Minecraft', title);
+    assert.equal(canRegister(w(title)), true, title);
+    assert.equal(competitive(w(title)), false, title);
+  }
+  for (const title of ['Minecraft* 1.20.1 - Multiplayer (3rd-party Server)', 'Minecraft* 1.20.1 - Multijoueur (Serveur tiers)', 'Minecraft 1.21 - Mehrspieler (LAN)']) assert.equal(competitive(w(title)), true, title);
+  for (const title of ['Minecraft Launcher', 'Minecraft skins 2 - Paint', 'TLauncher 2.9', 'IntelliJ IDEA']) assert.equal(known(w(title)), undefined, title);
+});
+
 test('a registered launch stays guarded when the title changes, without carrying over permission to print', async (t) => {
   const menu = { ...GAME, exe: 'myquest.exe', title: 'My Quest - Main Menu' };
   for (const mode of ['competitive', 'solo']) {
@@ -490,6 +539,7 @@ test('the card never takes focus, shares commands, or shows after the target has
     isDestroyed() { return this.closed; }
     destroy() { this.closed = true; this.emit('closed'); }
     setIgnoreMouseEvents(x) { this.ignores = x; }
+    setAlwaysOnTop(on, level) { this.above = [on, level]; }
     setContentProtection(x) { this.protected = x; }
     loadURL(url) { this.url = url; return Promise.resolve(); }
     showInactive() { this.visible = true; }
@@ -506,6 +556,7 @@ test('the card never takes focus, shares commands, or shows after the target has
   const w = made[1];
   assert.equal(w.url, 'bob://app/sidekick.html');
   assert.equal(w.opts.alwaysOnTop, true);
+  assert.deepEqual(w.above, [true, 'screen-saver'], 'a borderless game on top does not cover it');
   assert.equal(w.opts.focusable, false);
   assert.equal(w.opts.webPreferences.sandbox, true);
   assert.equal(w.opts.webPreferences.nodeIntegration, false);

@@ -36,6 +36,8 @@ class Card {
     });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
+    // A borderless game that keeps itself on top would cover an ordinary window on top.
+    win.setAlwaysOnTop(true, 'screen-saver');
     win.setIgnoreMouseEvents(true);
     win.setContentProtection(true);
     const current = () => this.win === win && !win.isDestroyed();

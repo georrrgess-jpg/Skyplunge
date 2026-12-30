@@ -33,14 +33,14 @@ function bookshelf(o) {
     ups = Array.from({ length: cells - 1 }, (_, i) => b.board('Upright', { long: h - kick - 2 * t, wide: deep, lie: 'yzx', at: [-inner / 2 + (i + 1) * cell + (i + 0.5) * t, kick + t + (h - kick - 2 * t) / 2, z], from: [0, 0, 1] }));
     b.join([bottom, top], ups);
   }
-  b.step(rows > 1 ? `Put in the ${rows} shelves` : 'Put in the shelf', `Start at the bottom. ${PILOT(b)}, or the ends of the shelves split.`);
+  b.step(rows > 1 ? `Put in the ${rows} shelves` : 'Put in the shelf', `Start at the bottom${cells > 1 ? ' and go from left to right: the left end of a shelf is held by slanted screws from below, as nobody gets through the upright there any more' : ''}. ${PILOT(b)}, or the ends of the shelves split.`);
   const shelves = [];
   for (let i = 0; i < rows; i++) for (let c = 0; c < cells; c++) shelves.push(b.board('Shelf', { long: cell, wide: deep, at: [-inner / 2 + cell / 2 + c * (cell + t), height(i), z], from: [0, 0, 1] }));
   b.join(sides, shelves);
-  for (const up of ups) { const left = shelves.filter((s) => s.at[0] < up.at[0]); b.join(up, left); }
+  for (const up of ups) b.join(up, shelves.filter((s) => s.at[0] < up.at[0])).join(shelves.filter((s) => s.at[0] > up.at[0]), up, 'pocket');
   b.step('Nail on the back', `Lay it on its front. The back makes it stiff: put it on square, with a nail every ${u.len(u.inches ? 152.4 : 150)}.`);
   const back = b.piece('Back', { long: h, wide: w, thick: thin, lie: 'yxz', at: [0, h / 2, -d / 2 + thin / 2], stock: 'thin', from: [0, 0, -1] });
-  b.join(back, [...sides, top, bottom], 'nail');
+  b.join(back, [...sides, top, bottom, ...ups], 'nail');
   b.also('Anti-tip strap with a screw for your wall', 1);
   return b.finish({ id: 'bookshelf', title: 'Bookshelf', about: `${rows + 1} rows of books, each ${u.say(u.inches ? clear : Math.floor(clear / 10) * 10)} high.`, safety: [`Fix it to the wall with the strap: a full bookshelf that tips over is dangerous${h > 1200 ? ', all the more at this height' : ''}.`, EYES, HAIR], notes: ['What your wall can hold I cannot judge. For plasterboard, use a stud or a hollow-wall anchor.'] });
 }
@@ -146,7 +146,7 @@ function planter(o) {
   const bar = b.sizes.batten, wide = d - 2 * t;
   b.step('Put in the floor', `Two bars inside carry the floor boards. Leave ${u.len(u.inches ? 6.35 : 6)} or more between the boards, for the water.`);
   const bars = [-1, 1].map((f) => b.stick('Floor bar', { long: w - 2 * t - 2 * foot, wide: bar[1], thick: bar[0], lie: 'xyz', at: [0, lift + bar[1] / 2, f * (wide / 2 - bar[0] / 2)], from: [0, 1, 0] }));
-  b.join(bars, long.filter((p) => p.at[1] === y(0)), 'screw', { n: Math.max(2, Math.ceil(w / 350)) });
+  b.join(bars, long.filter((p) => Math.abs(p.at[1] - y(0)) < 0.01), 'screw', { n: Math.max(2, Math.ceil(w / 350)) });
   const across = w - 2 * t - 2 * foot, floor = planks(across, plank[1], 8).map((s) => b.stick('Floor board', { long: wide, wide: s.wide, rip: plank[1], thick: t, lie: 'zxy', at: [s.at, lift + bar[1] + t / 2, 0], from: [0, 1, 0], ...(s.wide < plank[1] - 0.6 && { note: 'sawn to this width' }) }));
   b.join(floor, bars, 'screw', { n: 1 });
   b.also('Pond liner or strong foil, with small holes', 1).also('Staples', 30);
@@ -202,6 +202,8 @@ function stool(o) {
   b.step(two ? 'Fix the two steps' : 'Fix the top', `Glue and screw them down into the sides and the rails. ${two ? 'Start with the lower one.' : 'It reaches over the sides a little.'}`);
   const treads = two ? [b.board('Step', { long: w, wide: half, at: [0, step - t / 2, d / 4], from: [0, 1, 0] }), b.board('Step', { long: w, wide: half + 15, at: [0, h - t / 2, -d / 4 + 7.5], from: [0, 1, 0] })] : [b.board('Top', { long: w, wide: d, at: [0, h - t / 2, 0], from: [0, 1, 0] })];
   b.join(treads, [...sides, ...rails]);
+  // The lower step lies on the notch of the sides, not on their top.
+  if (two) b.join(treads[0], sides.map((p) => ({ ...p, at: [p.at[0], (step - t) / 2, deep / 4 - 7.5], size: [t, step - t, deep / 2] })));
   b.also('Anti-slip tape', two ? 2 : 1, 'strips').also('Felt or rubber pads', 4);
   return b.finish({ id: 'stool', title: 'Step stool', about: two ? `Two steps, ${u.say(u.inches ? step : Math.round(step / 10) * 10)} each.` : 'One firm step, or a low seat.', safety: ['Try it with your weight close to the floor first, holding on to something.', EYES, HAIR], notes: ['How much weight it holds I cannot test. Use sound wood or plywood, glue every joint, and never put it on a table or a ladder.'] });
 }

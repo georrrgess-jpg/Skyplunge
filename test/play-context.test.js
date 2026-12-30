@@ -212,6 +212,30 @@ test('if his window does not load, or Windows does not show it, he tries once mo
   b.quit();
 });
 
+test('the second try is kept out of recordings too, as soon as it stands there', () => {
+  const kept = (b) => b.calls.filter(([op]) => op === 'protected').map(([, on]) => on);
+  const b = rig();
+  b.request();
+  b.made[0].webContents.emit('render-process-gone');
+  assert.deepEqual(kept(b), [true], 'not before it is seen');
+  b.ready();
+  b.clock.pass(5);
+  assert.equal(b.api.view().visible, true);
+  assert.deepEqual(kept(b), [true, true]);
+  b.quit();
+  // Where the picture did not come through with the protection, it stays without.
+  const other = rig({ sees: false });
+  other.request();
+  other.ready();
+  other.ipc['play:shown'](false);
+  assert.equal(other.made.length, 2);
+  other.ready();
+  other.ipc['play:shown'](true);
+  assert.equal(other.api.view().visible, true);
+  assert.deepEqual(kept(other), [true]);
+  other.quit();
+});
+
 test('an interruption hides immediately, stays hidden through a flickering indicator, then resumes the same invitation', () => {
   const b = rig();
   b.settled();

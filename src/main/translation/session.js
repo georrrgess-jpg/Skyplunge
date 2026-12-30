@@ -202,7 +202,8 @@ class Translation {
         this.update();
         await translate(this.ctx, packet, this.cache, signal, (usd) => {
           live.charges.push({ usd, at: Date.now() });
-          if (this.live !== live && this.live?.charges === live.charges) this.update();
+          // Also after an interruption: what goes on then keeps the same account.
+          if (this.live?.charges === live.charges) this.update();
         }, () => {
           // The socket may have waited to connect since the privacy check.
           still(this.ctx, target, signal);

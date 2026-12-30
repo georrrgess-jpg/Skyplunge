@@ -481,3 +481,51 @@ test('notes that are too long are asked about from all over them, and that is sa
   assert.match(sent, /Fact number 1999 /);
   assert.match(sent, /\nFact number (?:[6-9]\d\d|1[0-3]\d\d) /);
 });
+
+test('an equation, a root or a "+ C" is only right when it is the one that was asked for', () => {
+  const { sameAnswer } = require('../src/main/sheets/sums'), { judge } = require('../src/main/study/grading'), I = 'Find the indefinite integral of f.';
+  // what they wrote, the key, and whether that is the same; null: it cannot be told here, and somebody reads it
+  const pairs = [
+    // same
+    ['x = 4', 'x = 4', true], ['4 = x', 'x = 4', true], ['4', 'x = 4', true], ['8 = 2x', '2x = 8', true], ['4x = 16', '2x = 8', true], ['-2x = -8', '2x = 8', true], ['x^2 - 5x + 6 = 0', 'x^2 = 5x - 6', true], ['(x-2)(x-3) = 0', 'x^2 - 5x + 6 = 0', true], ['2x^2 = 8', 'x^2 = 4', true],
+    ['3x + 2y = 6', '2y + 3x = 6', true], ['6x + 4y = 12', '3x + 2y = 6', true], ['3x + 2y - 6 = 0', '3x + 2y = 6', true], ['c^2 = a^2 + b^2', 'a^2 + b^2 = c^2', true], ['ma = F', 'F = ma', true], ['y = 1 + 2x', 'y = 2x + 1', true], ['f(x) = 2x + 1', 'y = 2x + 1', true], ["y' = 2x", 'dy/dx = 2x', true],
+    ['x + 1 = 5', 'x + 1 = 999', false], ['x + 1 = 5', 'x = 999', false], ['x = 5', 'x = 4', false], ['x + 1 = 5', 'x = 4', null], ['2x = 8', 'x = 4', null], ['x = 4', '2x = 8', null], ['x + 1 = 5', 'x + 2 = 6', null], ['y - 2x = 1', 'y = 2x + 1', null], ['a = F/m', 'F = ma', null], ['R = IV', 'V = IR', false], ['y = 3x', 'x = 3y', false], ['x^2 = 9', 'x^2 = 4', false], ['3x + 2y = 7', '3x + 2y = 6', false], ['x + 1', 'x + 1 = 5', null], ['x = y', 'y = x', true],
+    ['x = 2, y = 3', 'x = 3, y = 2', false], ['y = 3, x = 2', 'x = 2, y = 3', true], ['x = 2 or x = -2', 'x = ±2', true], ['x = 2', 'x = 2 or x = 3', null],
+    // inequalities
+    ['x > 2', 'x > 3', false], ['2 < x', 'x > 2', true], ['x < 2', 'x > 2', false], ['x >= 2', 'x > 2', false], ['2x > 4', 'x > 2', null], ['x ≥ 2', 'x >= 2', true], ['-x < -2', 'x > 2', null],
+    // roots, bars
+    ['sqrt(4)', '2', true], ['2', 'sqrt(4)', true], ['sqrt(9)', '2', false], ['x', 'sqrt(x^2)', null], ['|x|', 'sqrt(x^2)', true], ['\\sqrt{x^2}', 'x', null], ['2\\sqrt{3}', 'sqrt(12)', true], ['2√3', '√12', true], ['x\\sqrt{2}', '\\sqrt{2}x', true], ['\\sqrt{2x}', '\\sqrt{2}x', false], ['√2x', '\\sqrt{2x}', null], ['|x-1|', '|1-x|', true], ['|x-1|', 'x-1', false], ['|-3|', '3', true], ['x^(1/2)', 'sqrt(x)', true], ['sqrt(x+1)', 'sqrt(x)+1', false],
+    // fractions, percent, decimals
+    ['1/2', '0.5', true], ['0,5', '1/2', true], ['2/4', '1/2', true], ['1 1/2', '3/2', true], ['50%', '0.5', true], ['50%', '50', null], ['1/3', '0.33', true], ['2/3', '1/3', false], ['3/4 x', '0.75x', true], ['x/3', '0.33x', null], ['(x+1)/2', 'x/2 + 1/2', true], ['x+1/2', '(x+1)/2', false], ['1/x', 'x^-1', true], ['\\frac{1}{x+1}', '1/(x+1)', true], ['1/x + 1', '1/(x+1)', false],
+    // + C
+    ['x^2 + C', 'x^2 + C', true], ['x^2 + k', 'x^2 + C', true, I], ['x^2', 'x^2 + C', null, I], ['x^2 + C', 'x^2', true, I], ['sin(x)^2 + C', '-cos(x)^2 + C', true, I], ['x^2 + C', 'x^3 + C', false, I], ['x^2 + 5', 'x^2', false], ['a + b', 'a + b + c', false], ['a + b + c', 'a + b', false], ['x^2', 'x^2 + C', null], ['a+b+c', 'c+b+a', true],
+    // e, pi
+    ['e^x', 'e^x', true], ['e', '2.718', true], ['2e', '5.4366', true], ['e^(2x)', '(e^x)^2', true], ['exp(x)', 'e^x', true], ['e^x', '2^x', false], ['ln(e^x)', 'x', true], ['2pi', '6.28', true], ['π r²', 'pi r^2', true], ['3.14 r^2', 'pi r^2', null], ['2πr', 'πr^2', false], ['E = mc²', 'mc^2', true], ['3e8', '300000000', true],
+    // algebra
+    ['(x-2)(x-3)', 'x^2-5x+6', true], ['ab', 'b*a', true], ['2x', 'x + x', true], ['x^2', '2x', false], ['x^2 + 1', '(x+1)^2', false], ['x^3', 'x^2', false], ['-x', 'x', false], ['x*x^2', 'x^3', true], ['sin^2(x)', 'sin(x)^2', true], ['sin²x + cos²x', '1', true], ['sin(2x)', '2sin(x)cos(x)', true], ['sin 2x', '2 sin x', false], ['sinh(2x)', '2 sinh(x)', null], ['ln(x^2)', '2ln(x)', null], ['log(100)', '2', true], ['G M m / r^2', 'G m M / r^2', true], ['G M^2 / r^2', 'G M m / r^2', false], ['v = s/t', 'V = S/T', true],
+    // words
+    ['four', 'x = 4', true], ['carbon dioxide', 'CO2', null],
+  ];
+  assert.ok(pairs.length >= 80);
+  for (const [said, key, want, asked = ''] of pairs) {
+    assert.equal(sameAnswer(said, key, { asked }), want, `“${said}” for “${key}”`);
+    const card = judge({ q: asked || 'What is it?', a: key }, said), what = `“${said}” on a card with “${key}” is ${card}`;
+    if (said !== '50%') assert.ok(want === true ? card === (said === '1/3' ? 'unsure' : 'right') : card !== 'right' && (want === false || card !== 'wrong'), what);
+  }
+});
+
+test('a unit counts however it is put together, and a big letter is not a small one', () => {
+  const { compare } = require('../src/main/sheets/sums');
+  const pairs = [
+    [250, 'cc', '250 ml', 'right'], [250, 'ml', '250 cc', 'right'], [250, 'cm³', '250 cc', 'right'], [0.25, 'l', '250 cc', 'right'], [5, 'm/s', '18 km/h', 'right'], [5, 'm/s', '5 m s⁻¹', 'right'], [9.81, 'm/s²', '9.81 m/s/s', 'right'], [9.81, 'm/s²', '9.81 N/kg', 'right'], [4186, 'J/(kg*K)', '4186 J/kg*K', 'right'], [4186, 'J/kg·K', '4186 J/(kg K)', 'right'], [4.186, 'kJ/(kg K)', '4186 J/kg/K', 'right'], [12, 'N*m', '12 Nm', 'right'], [12, 'J', '12 N·m', 'right'], [2, 'kWh', '7.2 MJ', 'right'], [6, 'kg*m/s', '6 kg m/s', 'right'], [6, 'm/s*kg', '6 kg m/s', 'right'],
+    [2, 'M', '2 mol/L', 'right'], [2, 'mol/l', '2 M', 'right'], [2, 'mM', '2 mmol/L', 'right'], [1000, 'kg/m³', '1 g/cm³', 'right'], [72, '°F', '72 F', 'right'], [20, '°C', '20 C', 'right'], [20, '°C', '20 degrees', 'right'], [60, 'km', '60 KM', 'right'], [5, 'kg', '5 KG', 'right'], [5, 'min', '300 s', 'right'], [0.5, '', '50%', 'right'], [50, '%', '50%', 'right'], [100, 'Ω', '100 ohm', 'right'], [3, 'V', '3 volts', 'right'], [3, 'A', '3 a', 'right'], [5, 'km/h', '5 kilometers per hour', 'right'], [30, 'm²', '30 square meters', 'right'],
+    [2, 'M', '2 m', 'almost'], [2, 'm', '2 M', 'almost'], [2, 'S', '2 s', 'almost'], [5, 'mW', '5 MW', 'almost'], [5, 'N', '5 kg', 'almost'], [5, 'm', '5 m²', 'almost'], [5, 'm/s', '5 m/s²', 'almost'], [250, 'cc', '25 ml', 'almost'], [5, 'kg', '7 kg', 'wrong'], [5, 'apples', '5 apples', 'right'], [8, '', '2x = 8', null],
+  ];
+  for (const [value, unit, said, want] of pairs) assert.equal(compare({ value, unit }, said).state, want, `“${said}” for ${value} ${unit}`);
+});
+
+test('answers in words are not worked out like sums', () => {
+  const { judge } = require('../src/main/study/grading'), is = (a, said) => judge({ q: 'What is it?', a }, said);
+  for (const [key, said] of [['0.5', 'half'], ['TCP/IP', 'TCP/IP'], ['C++', 'C++'], ['AC/DC', 'ac dc'], ['1945', '1945'], ['x-axis', 'the x axis'], ['H2O', 'H 2 O'], ['Louis XIV', 'Louis XIV'], ['Na+ and Cl-', 'Cl- and Na+']]) assert.equal(is(key, said), 'right', `${said} for ${key}`);
+  for (const [key, said] of [['1945', '1945/46'], ['TCP', 'TCP/IP'], ['a', 'A+']]) assert.notEqual(is(key, said), 'wrong', `${said} for ${key}`);
+});

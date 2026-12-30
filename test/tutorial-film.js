@@ -106,6 +106,11 @@ async function main() {
   const began = Date.now(), plan = planOf(t, sounds);
   if (process.env.KIND === 'webm') pretend(film, '{ const was = VideoEncoder.isConfigSupported; VideoEncoder.isConfigSupported = (c) => (c.codec.startsWith("avc") ? Promise.resolve({ supported: false }) : was.call(VideoEncoder, c)); }');
   if (process.env.AAC) pretend(film, `(${aac})(${JSON.stringify(frames(fs.readFileSync(process.env.AAC)))})`);
+  if (process.env.KIND === 'none') {
+    pretend(film, 'delete window.VideoEncoder; delete window.AudioEncoder;');
+    const said = await film.make({ plan, pictures, folder: OUT, name: t.title, signal: new AbortController().signal, onProgress() {} }).then(() => 'made', (e) => e.message);
+    return console.log(`SAID ${JSON.stringify(said)}`);
+  }
   const parts = [], file = await film.make({ plan, pictures, folder: OUT, name: t.title, signal: new AbortController().signal, onProgress: (p) => parts.push(p) });
   console.log(`DONE ${JSON.stringify({ file, long: plan.long, took: Date.now() - began, told: parts.length })}`);
   // A second one is stopped on the way, and leaves nothing behind.

@@ -8,9 +8,18 @@ const { CREDENTIAL } = require('./target');
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const LAST = /[.!?…。！？:;][»"'”’）)]*$/u;
 const LETTERS = /\p{L}/u;
-const LINK = /(?:\b(?:https?|file|mailto)\s*:|[@＠]|\bwww\s*\.|\p{L}\s+\.\s*\p{L}|(?:[\p{L}0-9-]+\.)+[\p{L}]{2,20}(?:[/?#\s,.:;!?"')\]]|$)|\b(?:\d{1,3}\.){3}\d{1,3}\b|[a-z]:[\\/])/iu;
+const FROM_RIGHT = /^[^\p{L}]*[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}]/u;
+// A name of the net ends in one of these. Without the list every full stop without a space behind it ("Mr.Smith", "Node.js", "fin.Le") counted as an address.
+const COUNTRIES = 'ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu fi fj fk fm fo fr ga gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sk sl sm sn so sr ss st su sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw';
+const OTHERS = 'com net org edu gov mil int info biz name pro mobi museum aero coop jobs tel travel cat asia post arpa local internal intranet lan corp home onion test example app dev page web site website online store shop shopping blog wiki cloud tech technology digital agency academy school university education news media press today live life world global group team company business services service solutions systems software network zone space center support help care health clinic doctor dental legal law tax finance financial money bank insurance credit loans cash investments fund capital trade trading market markets marketing sale deals discount gifts game games play fun party events tickets tours vacations flights hotel hotels restaurant cafe bar pub pizza food recipes kitchen coffee wine beer club community social chat email link click download stream video movie film music radio photo photos photography gallery art design studio graphics ink style fashion beauty fitness yoga run bike football golf sport auto cars car taxi parking house homes land estate realestate property apartments rent build builders construction engineering energy solar green eco farm garden bio science foundation charity church faith bible gay love dating date baby kids family moe top xyz vip win bid loan men icu cyou bond sbs lol wtf ninja guru expert tips reviews review report codes code computer host hosting domains email directory guide how foo new zip mov ing meme one plus works work careers africa berlin hamburg koeln cologne wien bayern ruhr saarland tirol nrw paris bzh alsace corsica london wales scot cymru irish amsterdam brussels vlaanderen gent frl madrid barcelona gal eus lat quebec nyc miami boston vegas tokyo osaka kyoto nagoya sydney melbourne istanbul moscow capetown joburg durban dubai abudhabi google youtube gmail android amazon aws microsoft azure windows office bing xbox apple icloud bbc bmw audi рф рус укр срб бел мкд қаз ελ ею みんな 中国 中國 香港 台灣 公司 网络 한국 भारत السعودية امارات مصر ایران إسرائيل';
+const ends = [COUNTRIES, OTHERS].join(' ').split(' '), END = ends.join('|');
+// In small letters, or the whole address in big ones: a sentence that follows without a space begins with one big letter only ("ist aus.De facto").
+const NAMED = new RegExp(`(?:[\\p{L}\\d-]+\\.)+(?:${END}|xn--[a-z\\d-]+|Com)(?![\\p{L}\\d-])|(?:[\\p{Lu}\\d-]+\\.)+(?!NET\\b(?!\\/)(?<=\\bASP\\.NET))(?:${END.toUpperCase()})(?![\\p{L}\\d-])`, 'u');
+// The reader sometimes sees a gap in the middle of an address: "example . com"
+const TORN = new RegExp(`[\\p{L}\\d]\\s+\\.\\s*(?:${END})(?=\\s*(?:$|[/?#:]))`, 'u');
+const LINK = /\b(?:https?|mailto)\s*:|\bfile\s*:\s*[\\/]|[@＠]|\bwww\s*\.|(?:[\p{L}\d-]+\.)+\p{L}{2,20}(?:\/|[?#][\p{L}\d]|:\d{2,5}\b)|\b(?:\d{1,3}\.){3}\d{1,3}\b|[a-z]:[\\/]/iu;
 const CODE = /(?:\b(?:api[ _-]?key|secret|authorization|otp|ssn|passkey|seed phrase)\b|[•●*]{3}|\d(?:[\s-]?\d){8,}|[\p{Cf}\p{Cs}\x00-\x1f])/iu;
-const privateLine = (s) => CREDENTIAL.test(s) || CODE.test(s) || LINK.test(s) || isSecret(s) || blot(s) !== s;
+const privateLine = (s) => CREDENTIAL.test(s) || CODE.test(s) || LINK.test(s) || NAMED.test(s) || TORN.test(s) || isSecret(s) || blot(s) !== s;
 const keyOf = (s) => s.normalize('NFC').replace(/\s+/gu, ' ').trim();
 const middle = (a) => [...a].sort((a, b) => a - b)[a.length >> 1];
 const valid = (b, frame) => typeof b?.text === 'string' && b.text.length <= 500 && [b.x, b.y, b.w, b.h].every(Number.isFinite) &&
@@ -85,7 +94,9 @@ function linesOf(lines, frame, redactions = []) {
     const words = raw.filter((w) => valid(w, frame));
     if (words.length !== raw.length || words.some((w) => redactions.some((r) => overlaps(w, r))) ||
         privateLine(words.map((w) => w.text).join(' '))) continue;
-    const rtl = words[0].x > words.at(-1).x, gap = Math.max(14, 1.8 * middle(words.map((b) => b.h)));
+    // The order of the words says which way a line runs. One word alone has none: there its letters say it.
+    const rtl = words.length > 1 ? words[0].x > words.at(-1).x : FROM_RIGHT.test(words[0].text);
+    const gap = Math.max(14, 1.8 * middle(words.map((b) => b.h)));
     let run = [];
     const emit = () => {
       const x = run[0].x, y = Math.min(...run.map((b) => b.y));

@@ -121,6 +121,18 @@ test('a hit of Openverse is fetched from Openverse and from nobody else', () => 
   assert.equal(ofOpen({ ...hit(3, 'Porch'), id: '../../x' }), null);
   assert.equal(ofOpen(hit(3, 'x', { license: 'cc0', license_version: '1.0' })).licence, 'CC0');
 });
+test('a picture is not taken from somebody else to whom a collection sends on', async () => {
+  const { Pictures } = require('../src/main/refs/fetch'), at = 'https://upload.wikimedia.org/a.jpg';
+  let left = 0;
+  const reply = (url) => ({ ok: true, status: 200, url, headers: { get: () => null }, body: { cancel: async () => { left++; } }, arrayBuffer: async () => Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array(64).fill(1)]) });
+  for (const url of ['https://evil.example/a.jpg', 'https://upload.wikimedia.org.evil.example/a.jpg', 'http://upload.wikimedia.org/a.jpg', 'https://127.0.0.1/a.jpg']) {
+    const p = new Pictures({ fetch: async () => reply(url) });
+    await assert.rejects(p.get(at), /somebody else/, url);
+    assert.equal(p.kept.size, 0);
+  }
+  assert.equal(left, 4, 'and what they send is not loaded');
+  for (const url of [at, 'https://api.openverse.org/v1/images/1/thumb/', '', undefined]) assert.match(await new Pictures({ fetch: async () => reply(url) }).get(at), /^data:image\/jpeg/, String(url));
+});
 test('what strangers wrote comes out as plain words and safe addresses', () => {
   assert.equal(plain('<script>alert(1)</script>A&amp;B\u202e <i>c</i>&#x41;'), 'A&B cA');
   assert.equal(author('Photograph by Mike Peel (www.mikepeel.net).'), 'Mike Peel');
