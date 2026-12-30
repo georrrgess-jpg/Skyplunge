@@ -111,12 +111,13 @@ function about(m) {
   return `${m.id}: “${m.name}”, ${m.seconds.toFixed(1)} s, ${m.width}x${m.height}${m.height > m.width ? ' (upright)' : ''}, ${round(m.rate[0] / m.rate[1], 2)} fps${m.hdr ? ', HDR' : ''}. ${s ? `Sound ${s.lufs} LUFS${speaks(m) ? `, somebody seems to speak; pauses ${list(s.pauses) || 'none'}` : ', no clear voice'}${s.hum || s.snr < 24 ? ', noisy' : ''}.` : 'No sound.'}${m.cuts.length ? ` New shots at ${m.cuts.slice(0, 40).join(', ')}.` : ''}${m.dark.length ? ` Dark: ${list(m.dark)}.` : ''}${m.blurred.length ? ` Blurred: ${list(m.blurred)}.` : ''}${m.still.length ? ` Nothing moves: ${list(m.still)}.` : ''} Most happens around [${m.focus.join(', ')}] of the picture.\n   from-to light/sharp/movement: ${sh.map((x) => `${round(x.a)}-${round(x.b)} ${x.light}/${x.sharp}/${x.move}`).join('; ')}`;
 }
 
-/** One sheet of small pictures, each row as high as its highest. @param cells [{ m, at, name }] */
-function sheet(file, cells) {
+/** One sheet of small pictures, each row as high as its highest. @param cells [{ m, at, name }] @param head { high, draw } of ./strip: what stands above them */
+function sheet(file, cells, head = null) {
   const w = Math.max(...cells.map((c) => c.m.small.w)), across = Math.max(1, Math.min(cells.length, Math.floor(1230 / (w + 6)))), rows = [], open = new Map();
   for (let i = 0; i < cells.length; i += across) rows.push(cells.slice(i, i + across));
-  const highs = rows.map((r) => Math.max(...r.map((c) => c.m.small.h)) + 28), p = new Sheet(across * (w + 6) + 6, highs.reduce((a, b) => a + b, 6));
-  let y = 6;
+  const highs = rows.map((r) => Math.max(...r.map((c) => c.m.small.h)) + 28), top = head ? head.high : 0, p = new Sheet(Math.max(across * (w + 6) + 6, head ? 1230 : 0), highs.reduce((a, b) => a + b, 6 + top));
+  if (head) head.draw(p, 6);
+  let y = 6 + top;
   try {
     rows.forEach((r, k) => {
       r.forEach((c, i) => {

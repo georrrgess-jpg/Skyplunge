@@ -103,6 +103,14 @@ test('the editor who judges it finds what a viewer would stumble over', () => {
   assert.deepEqual(['a one minute video', 'shorten it to 90 seconds', 'a 15-second vertical short', 'cut the first 10 seconds', 'music after 5 seconds', 'cut it to the beat'].map(asked), [60, 90, 15, 0, 0, 0]);
 });
 
+test('the judge sees the cut on its tracks above the pictures', () => {
+  const { strip } = require('../src/main/craft/film/strip'), c = cut({ clips: [{ file: 'c1', from: 2, to: 6 }, { file: 'c2', from: 0, to: 4 }], titles: [{ text: 'Bees', at: 0, for: 2 }], music: [{ file: 'c4' }] }), said = [], boxes = [];
+  const sheet = { width: 1230, text(x, y, s) { said.push(s); return this; }, box(...b) { boxes.push(b); return this; } }, quiet = strip(c), loud = strip(c, [0, 1, 0.5]);
+  quiet.draw(sheet, 6); assert.deepEqual(['TITLES', 'CLIPS', 'MUSIC', 'BEES', 'c1', 'c2'].filter((w) => !said.some((s) => s.toUpperCase() === w.toUpperCase())), []); assert.ok(!said.includes('OVER') && !said.includes('WORDS') && !said.includes('SOUND'), 'only tracks that are there');
+  assert.ok(boxes.every(([x, y, w, h]) => x >= 0 && x + w <= 1230 && y + h <= 6 + quiet.high)); assert.ok(loud.high > quiet.high);
+  const [a, b] = boxes.filter(([, y, , h]) => h === 24 && y === boxes.find((k) => k[3] === 24 && k[1] > 6)[1]).slice(1); assert.ok(Math.abs(a[2] - b[2]) < 3, 'both shots are equally long');
+});
+
 test('ffmpeg’s words about a file are understood', () => {
   const said = 'Duration: 00:01:02.50, start: 0\n  Stream #0:0[0x1](und): Video: h264 (High), yuv420p(tv, bt709), 1920x1080 [SAR 1:1 DAR 16:9], 29.97 fps, 29.97 tbr\n    displaymatrix: rotation of -90.00 degrees\n  Stream #0:1(und): Audio: aac (LC), 48000 Hz, stereo, fltp';
   const m = ff.understand(said, '/x/a b.mp4'); assert.deepEqual([m.seconds, m.width, m.height, m.rate, m.channels, m.hz], [62.5, 1080, 1920, [30000, 1001], 2, 48000]);
