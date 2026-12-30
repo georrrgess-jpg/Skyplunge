@@ -647,3 +647,77 @@ test('the row one is on, with the names of its columns, and nothing where there 
   book.sel = 'F40';
   assert.deepEqual(here().row, []);
 });
+
+test('a program that he began for nothing does not live on unseen, and one that the user has is never closed', () => {
+  const none = (app, more) => { const com = new PretendCom({}); com.start = () => { const f = PretendCom.prototype.start.call(com, `${app}.Application`); more(com.apps[app], f); return f; }; return com; };
+  const begin = (com, app) => perform(com, { app, do: 'create', start: true, args: {} });
+  const stopped = () => { throw new ComError('stopped', 'it was stopped'); };
+  for (const app of ['word', 'excel', 'powerpoint']) {
+    // Stopped while it was starting: showing it fails, as no call goes through any more.
+    const com = none(app, (_o, f) => { const { set } = f; f.set = (p, v) => (p === 'Visible' ? stopped() : set(p, v)); });
+    assert.throws(() => begin(com, app), { code: 'stopped' });
+    assert.equal(com.apps[app].over, true, app);
+    // Stopped before there was a document in it.
+    const late = none(app, (_o, f) => { const { get } = f; f.get = (p, ...a) => (['Documents', 'Workbooks', 'Presentations'].includes(p) ? stopped() : get(p, ...a)); });
+    assert.throws(() => begin(late, app), { code: 'stopped' });
+    assert.equal(late.apps[app].over, true, app);
+    // One that was in sight before is the user's, even with nothing open in it.
+    const theirs = none(app, (o, f) => { o.Visible = true; const { get } = f; f.get = (p, ...a) => (['Documents', 'Workbooks', 'Presentations'].includes(p) ? stopped() : get(p, ...a)); });
+    assert.throws(() => begin(theirs, app), { code: 'stopped' });
+    assert.equal(theirs.apps[app].over, undefined, app);
+    // And one in which something is open by now stays.
+    const used = none(app, (o, f) => { const { set } = f; f.set = (p, v) => (o[{ word: 'docs', excel: 'books', powerpoint: 'shows' }[app]].push({}), p === 'Visible' ? stopped() : set(p, v)); });
+    assert.throws(() => begin(used, app), { code: 'stopped' });
+    assert.equal(used.apps[app].over, undefined, app);
+    const fine = new PretendCom({});
+    begin(fine, app);
+    assert.equal(fine.apps[app].over, undefined, app);
+  }
+  const open = word();
+  open.open('Text');
+  assert.throws(() => perform(new PretendCom({ word: open }), { app: 'word', do: 'replace', args: { find: 'nowhere', by: 'x' } }));
+  assert.equal(open.over, undefined);
+});
+
+test('when Bob closes in the middle of a job, the job gets a moment to let go of the program', async () => {
+  const { Worker } = require('node:worker_threads'), made = [];
+  // As ../src/main/office/worker.js does it: it lets go once its call comes back, and says so.
+  const code = `const { parentPort, workerData: { stop, gone } } = require('worker_threads');
+    parentPort.on('message', ({ id }) => {
+      while (!Atomics.load(stop, 0)) Atomics.wait(stop, 0, 0, 20);
+      Atomics.wait(gone, 1, 0, 60);
+      Atomics.store(gone, 0, 1); Atomics.store(stop, 1, 1); Atomics.notify(stop, 1);
+      parentPort.postMessage({ id, result: 1 });
+    });`;
+  const gone = new Int32Array(new SharedArrayBuffer(8));
+  const helper = new Helper({ parting: 3000, make: (stop) => { const w = new Worker(code, { eval: true, workerData: { stop, gone } }); made.push(w); return w; } });
+  const job = assert.rejects(helper.ask({ app: 'excel', do: 'read' }), { code: 'stopped' }), online = new Promise((r) => { setImmediate(() => made[0].once('online', r)); });
+  await online;
+  const at = Date.now();
+  helper.end();
+  assert.equal(gone[0], 1, 'it has let go before Bob is gone');
+  assert.ok(Date.now() - at < 2500, 'and nobody waits longer than that takes');
+  await job;
+  await made[0].terminate();
+  // With nothing to do there is nothing to wait for.
+  let over = 0;
+  const idle = new Helper({ parting: 3000, make: () => Object.assign(new EventEmitter(), { unref() {}, terminate() { over++; }, postMessage(m) { setImmediate(() => this.emit('message', { id: m.id, result: 1 })); } }) });
+  await idle.ask({ app: 'word', do: 'read' });
+  const t0 = Date.now();
+  idle.end();
+  assert.ok(over === 1 && Date.now() - t0 < 500);
+});
+
+test('Excel loses its own undo list when he changes a cell, and he says so once for each workbook', async (t) => {
+  const x = excel(), b = office(t, { excel: x });
+  x.open(SHOP);
+  const said = async (text) => (await b.talk.submit(text), await b.answered(), b.captions.at(-1));
+  assert.equal(await said('add a row with Tea, 4'), 'Added Tea and 4.', 'with nothing to lose there is nothing to say');
+  x.undoes = true;
+  assert.equal(await said('sum column B'), 'Column B adds up to 11.5.');
+  assert.equal(await said('add a row with Tea, 4'), 'Added Tea and 4. Ctrl+Z in Excel can’t go back past this any more; “undo that” takes back what I did.');
+  assert.equal(await said('add a row with Tea, 4'), 'Added Tea and 4.');
+  x.open(SHOP, 'Other.xlsx');
+  assert.match(await b.go('excel write E1 Note'), /Tell them: Ctrl\+Z in Excel can’t go back past this/);
+  assert.doesNotMatch(await b.go('excel write E2 Note'), /Ctrl\+Z/);
+});

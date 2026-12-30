@@ -16,7 +16,7 @@ const FRESH = { Bold: 0, Italic: 0, Underline: 0, StrikeThrough: 0, Name: 'Calib
 const truth = (v) => (v === true ? -1 : v === false ? 0 : v);
 
 function word() {
-  const app = { Visible: false, DisplayAlerts: -1, files: [], docs: [] };
+  const app = { Visible: false, DisplayAlerts: -1, files: [], docs: [], Quit() { app.over = true; } };
   let record = null;
   function doc(text = '', name = 'Document1', folder = '') {
     const d = { past: [], future: [], notes: [], links: [], chars: [...text, '\r'].map((c) => ({ ...FRESH, c })), sel: [0, 0] };
@@ -175,7 +175,7 @@ const LOOKS = { NumberFormat: 'General', HorizontalAlignment: 1, WrapText: false
 const INK = { Bold: false, Italic: false, Underline: -4142, Strikethrough: false, Size: 11, Color: 0, Name: 'Calibri' };
 
 function excel() {
-  const app = { Visible: false, DisplayAlerts: true, files: [], books: [] };
+  const app = { Visible: false, DisplayAlerts: true, files: [], books: [], undoes: false, CommandBars: { GetEnabledMso: (id) => id === 'Undo' && app.undoes }, Quit() { app.over = true; } };
   let made = 0;
   function sheet(book, name) {
     const cells = new Map(), s = { Name: name, FilterMode: false, AutoFilterMode: false, charts: [], tables: [], filters: [], widths: 0 };
@@ -336,7 +336,7 @@ function excel() {
 
 // --- PowerPoint ----------------------------------------------------------------------------------------------------
 function powerpoint() {
-  const app = { Visible: 0, DisplayAlerts: 2, files: [], shows: [] };
+  const app = { Visible: 0, DisplayAlerts: 2, files: [], shows: [], Quit() { app.over = true; } };
   let ids = 255;
   const holder = (owner, kind, name) => {
     let lines = [{ t: '', n: 1 }];

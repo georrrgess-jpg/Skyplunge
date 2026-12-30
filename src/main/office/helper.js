@@ -8,11 +8,12 @@ const LIMIT_MS = 9000; // a little more than the worker's own patience with a bu
 const LONG_MS = 45000; // for starting a program, saving and making a PDF
 const LONG = new Set(['save', 'pdf', 'create', 'send', 'list']);
 const REST_MS = 5 * 60000; // after that long without work the thread ends
+const PARTING_MS = 1500; // how long a job that runs while Bob closes gets to put things in order
 
 class Helper {
   /** @param make how a worker is made, for tests */
-  constructor({ make = (stop) => new Worker(path.join(__dirname, 'worker.js'), { workerData: { stop } }), limit = LIMIT_MS, long = LONG_MS } = {}) {
-    Object.assign(this, { make, limit, long });
+  constructor({ make = (stop) => new Worker(path.join(__dirname, 'worker.js'), { workerData: { stop } }), limit = LIMIT_MS, long = LONG_MS, parting = PARTING_MS } = {}) {
+    Object.assign(this, { make, limit, long, parting });
     this.missing = new Set(); // programs that turned out not to be installed
     this.last = Promise.resolve();
     this.next = 1;
@@ -49,17 +50,19 @@ class Helper {
       signal?.addEventListener('abort', cancel);
       w.answer = (m) => {
         if (m.gone) return leave('failed', m.gone);
+        if (m.ended) return done(reject, new ComError('stopped', 'Bob is closing'));
         if (m.id !== id) return undefined;
         if (!m.error) return done(resolve, m.result);
         if (m.error.code === 'missing') this.missing.add(job.app);
         return done(reject, new ComError(m.error.code, m.error.message, m.error.number));
       };
+      Atomics.store(w.stop, 1, 0);
       w.worker.postMessage({ id, ...job });
     });
   }
 
   spawn() {
-    const stop = new Int32Array(new SharedArrayBuffer(4)), worker = this.make(stop), w = { worker, stop, answer: null };
+    const stop = new Int32Array(new SharedArrayBuffer(8)), worker = this.make(stop), w = { worker, stop, answer: null };
     worker.on('message', (m) => w.answer?.(m));
     worker.on('error', (e) => {
       console.error('The Office helper stopped:', e.message);
@@ -78,10 +81,20 @@ class Helper {
     w.worker.once('message', () => w.worker.terminate());
   }
 
+  /**
+   * When Bob closes, or after a long rest. Ending the thread within a job would cut it off before it lets go of the program,
+   * and an Office that somebody still holds stays on without a window; so that job is told to stop and gets a moment for it.
+   */
   end() {
     clearTimeout(this.rest);
-    this.worker?.worker.terminate();
+    const w = this.worker;
     this.worker = null;
+    if (!w) return;
+    if (!w.answer) return void w.worker.terminate();
+    const { answer, stop } = w;
+    this.abandon(w);
+    Atomics.wait(stop, 1, 0, this.parting);
+    answer({ ended: true });
   }
 }
 
