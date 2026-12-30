@@ -345,15 +345,18 @@ module.exports = (ctx) => {
 
   /** What is begun just now is a part of a wish that was taken apart already: it is done as it was meant then. */
   const placed = () => { const j = jobs.submitting(); return !!j && (j.fromSide || j.one || !!j.group); };
-  /** What a wish consists of, with what a tool makes as parts of their own. `jobs`: those that it goes on from, "put it into the essay". */
-  function partsOf(text) {
+  /** The same as partsOf() for a wish in which a tool makes something, and null for all others: the many who only ask that need not have the rest taken apart. */
+  function toolsIn(text) {
+    if (!ctx.parts.craft) return null;
     // Of a thing that was changed several times only the newest counts.
     const near = [...jobs.asides.filter((j) => !j.own), ...(jobs.results || []).filter((j) => j.ended === 'done' && !j.own).reverse()].filter((j, i, all) => !j.made || all.findIndex((x) => x.made === j.made) === i);
-    return madeIn(text, { known: atOnce, others: ctx.parts.craft ? near.reverse() : [], changes: ctx.parts.craft && ((p) => {
+    return madeIn(text, { known: atOnce, others: near.reverse(), changes: (p) => {
       const c = aware(p, around());
       return c?.act === 'change' && c.items.length === 1 && (c.items[0].entry || c.items[0].kind !== 'hands') ? c.items[0] : null;
-    }) }) || apartIn(text, { known: atOnce });
+    } });
   }
+  /** What a wish consists of, with what a tool makes as parts of their own. `jobs`: those that it goes on from, "put it into the essay". */
+  const partsOf = (text) => toolsIn(text) || apartIn(text, { known: atOnce });
 
   // --- what is said about things that are made -------------------------------------------------------
   const LATELY_MS = 2 * 24 * 3600e3, SPOKEN_MS = 2 * 60e3, WHICH_MS = 60e3;
@@ -1131,7 +1134,7 @@ module.exports = (ctx) => {
   /** Several things in one breath with nothing going on, of which at least two can go on side by side. What means the screen in front stays one request. */
   function severalIn(text, said) {
     if (agent.running || placed() || (said && !['split', 'study'].includes(said.act))) return null;
-    const made = ctx.parts.craft && partsOf(said?.text || text);
+    const made = toolsIn(said?.text || text);
     if (made?.whole) return made.sure && (made.parts.length > 1 || made.jobs.size || made.said.length) && (able() || !made.parts.some((p) => p.kind === 'pc')) && !made.parts.some((p) => p.kind === 'hands' && !needsWork(p, made.parts)) ? made : null;
     const { parts, sure } = apartIn(said?.text || text, { known: atOnce, several: true }), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
     if (!sure || parts.length < 2 || (!able() && side.some((p) => p.kind === 'pc'))) return null;
@@ -1146,7 +1149,7 @@ module.exports = (ctx) => {
   /** Three things or more in one breath, of which the words alone do not tell how they hang together: one small question to the model does. */
   function tangled(text, said) {
     if (placed()) return false;
-    const made = !agent.running && (!said || said.act === 'study') && ctx.parts.craft && partsOf(text);
+    const made = !agent.running && (!said || said.act === 'study') && toolsIn(text);
     if (made?.whole) return !made.sure && made.parts.length > 1 && !made.parts.some((p) => p.kind === 'front');
     if (agent.running || (said && said.act !== 'study') || FRONT.test(text) || /\battach(?:ed|ment)/i.test(text)) return false;
     const { parts, sure } = apartIn(text, { known: atOnce, several: true });
@@ -1267,7 +1270,7 @@ module.exports = (ctx) => {
     eyes?.uia.close();
   });
   /** Whether something that a tool can make is only one of several things in this. */
-  const several = (text) => { const p = !within && partsOf(text); return !!p?.whole && (p.parts.length > 1 || p.jobs.size > 0 || p.said.length > 0); };
+  const several = (text) => { const p = !within && toolsIn(text); return !!p?.whole && (p.parts.length > 1 || p.jobs.size > 0 || p.said.length > 0); };
   const api = { several, placed, minds: (text) => !!minding.match(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
   agent.crew = packs.crew.crew = api;
   return api;
