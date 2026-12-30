@@ -86,11 +86,12 @@ module.exports = (ctx) => {
     const area = here.workArea, free = lay.clear(box || { x: area.x + area.width * 0.2, y: area.y + area.height * 0.2, width: area.width * 0.6, height: area.height * 0.6 }, [job], area, { least: LEAST });
     await board.seat(free ? { box: free.box, still: true } : { share: Math.max(0.28, LEAST / area.width), place: 'bottom right', still: true });
   }
-  answers.board = async (head, lines) => {
+  answers.board = async (head, lines, signal) => {
+    const off = () => !!signal?.aborted; // they have let go of it, or said stop
     const { sketch } = agent;
     if (!sketch || !parts().canvas) return false;
-    for (let i = 0; sketch.draft && i < TRIES; i++) await sleep(BUSY_MS);
-    if (sketch.draft) return false;
+    for (let i = 0; sketch.draft && i < TRIES && !off(); i++) await sleep(BUSY_MS);
+    if (sketch.draft || off()) return false;
     sketch.begin(head);
     for (const l of lines) sketch.add(l);
     sketch.finish(); // what is not quite right with it is for whoever drew it, and the job didn't

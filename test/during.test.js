@@ -398,3 +398,63 @@ test('what is wrapped around it does not hide what it is', () => {
   for (const s of ['thanks buddy you’re doing great', 'yeah', 'nice, you’re the best', 'no worries take your time', 'sweet']) assert.equal(kind(s), 'nothing', s);
   assert.notEqual(kind('when you’re done email Sam the summary'), 'add');
 });
+
+/** The first job is over while it is still being found out what they said to it. @returns the bench, and `tell` for the late reply */
+async function lateWord(t, { then = async () => {}, said = 'What about the March dates?' } = {}) {
+  const r = rig(t);
+  await r.talk.start();
+  r.agent.heedMs = 40;
+  r.script.push({ text: 'click 1 1 a\n' }, { text: 'done The letter is ready.\n', ms: 60 });
+  r.talk.submit('write the letter');
+  await until(() => r.log.includes('click 1'));
+  let tell;
+  r.talk.during.request = () => new Promise((f) => (tell = f));
+  r.say(said);
+  await until(() => tell, 'it is asked about');
+  await then(r);
+  return { ...r, tell: async (word) => { tell({ word, rest: '' }); await sleep(120); } };
+}
+const second = async (r) => {
+  await r.idle();
+  r.script.push({ text: 'click 5 5 e\n' }, { text: 'click 6 6 f\n', ms: 400 }, { text: 'done The form is filled in.\n' });
+  r.talk.submit('fill in the form');
+  await until(() => r.log.includes('click 5'));
+};
+
+for (const word of ['CHANGE', 'ADD', '']) {
+  test(`what was said to the last job never gets into the next one, ${word || 'also when nobody can tell what it was'}`, async (t) => {
+    const r = await lateWord(t, { then: second }), from = r.requests.length;
+    await r.tell(word);
+    await r.idle();
+    assert.ok(!r.requests.slice(from - 1).some((b) => /March/.test(words(b))), 'the second job hears nothing of it');
+    assert.ok(r.captions.some((c) => /March.*job before.*left it out/.test(c)), 'and they know that it was not done');
+    assert.equal(r.captions.at(-1), 'The form is filled in.');
+  });
+}
+
+test('a wish that is understood after the job is done is still done', async (t) => {
+  const r = await lateWord(t, { then: (x) => x.idle() });
+  r.script.push({ text: 'click 2 2 b\ndone With the March dates.\n' });
+  await r.tell('CHANGE');
+  await r.idle();
+  assert.equal(r.captions.at(-1), 'With the March dates.');
+});
+
+test('a job that they have called off is not begun again by what they said to it before', async (t) => {
+  const r = await lateWord(t, { then: async (x) => { x.agent.halt(); await until(() => !x.agent.running); } }), from = r.requests.length;
+  await r.tell('CHANGE');
+  assert.equal(r.requests.length, from);
+  assert.ok(!r.agent.running);
+});
+
+test('“forget that and …”: what they said to the old job stays with it', async (t) => {
+  const r = await lateWord(t, { then: async (x) => {
+    x.script.length = 0;
+    x.script.push({ text: 'click 5 5 e\n' }, { text: 'click 6 6 f\n', ms: 300 }, { text: 'done The form is filled in.\n' });
+    x.agent.send('fill in the form', { how: 'swap' });
+    await until(() => x.log.includes('click 5'));
+  } }), from = r.requests.length;
+  await r.tell('CHANGE');
+  await r.idle();
+  assert.ok(!r.requests.slice(from).some((b) => /March/.test(words(b))));
+});
