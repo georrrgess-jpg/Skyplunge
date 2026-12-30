@@ -9,6 +9,7 @@ const { SOUNDS, DRUMS } = require('../music/sounds');
 const { GENRES } = require('../music/genres');
 const { nameOf } = require('../music/piece');
 const wishes = require('../music/wishes');
+const { study, fileIn } = require('../music/study');
 
 const no = (text) => Object.assign(new Error(text), { mend: true });
 const rowOf = (g) => `${g.key}: ${g.tempo[0]}-${g.tempo[1]} (${g.usual})${g.swing ? `, swing ${g.swing}` : ''}; ${g.chords[0]}; ${g.sounds}`;
@@ -99,9 +100,23 @@ async function make({ source, title, options = {}, dir, signal, step }) {
   };
 }
 
+/** Set by ../../parts/producer.js: where a file is that somebody names. */
+const own = { find: async () => '' };
+/** A recording or a MIDI file of theirs that is spoken of is listened to first, on this PC. */
+async function before({ request, signal, step }) {
+  const name = fileIn(request);
+  if (!name) return '';
+  const file = await own.find(name);
+  if (!file) throw Object.assign(new Error(`I can’t find “${name}”. Put it on the desktop or tell me where it is.`), { cannot: true });
+  step?.(`Listening to ${path.basename(file)}`);
+  const heard = await study(file, { signal });
+  return `Their file “${path.basename(file)}”, as measured on this PC:\n${heard.text}\nTake its tempo and key as they are, unless they asked for others. If it is a hummed melody, keep its notes and rhythm, only cleaned up, as the main motif. A beat for a voice leaves room for it: nothing busy between c4 and c5.`;
+}
+
 module.exports = {
+  own,
   key: 'music', name: 'Bob’s studio',
   makes: 'beats, songs, melodies, loops as WAV, stems, MIDI, projects for FL, Live, Reaper',
   asks: '', wants: wishes.wants, follows: wishes.follows, brief, critic: 'music',
-  check: (source) => compile(source).wrong, make,
+  check: (source) => compile(source).wrong, make, before, sure: true,
 };

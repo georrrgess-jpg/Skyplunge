@@ -114,12 +114,17 @@ function glue([l, r], rate, { over = -16, ratio = 2, attack = 0.02, release = 0.
   for (let i = 0; i < l.length; i++) { const m = (l[i] + r[i]) * 0.5; hp.run(m); const p = Math.max(hp.hp * hp.hp * 1.6, m * m * 0.5); e += (p - e) * (p > e ? ka : kr); const d = 10 * Math.log10(e + 1e-12) - over, cut = d > 0 ? d * (1 - 1 / ratio) : 0; if (cut > most) most = cut; const g = gain(-cut); l[i] *= g; r[i] *= g; }
   return most;
 }
+/** What lies a quarter, a half and three quarters of the way between two samples. */
+const BETWEEN = [0.25, 0.5, 0.75].map((f) => Array.from({ length: 8 }, (_, k) => { const x = k - 3 - f, w = 0.42 + 0.5 * Math.cos(Math.PI * x / 4.5) + 0.08 * Math.cos(2 * Math.PI * x / 4.5); return Math.sin(Math.PI * x) / (Math.PI * x) * w; }));
 /** Never above the ceiling, also between the samples: it looks 4 ms ahead and turns down before the peak comes. */
 function limit([l, r], push, ceiling, rate) {
   const n = l.length, need = new Float32Array(n), ahead = Math.round(0.004 * rate), top = gain(ceiling);
   for (let i = 0; i < n; i++) {
     let m = 0;
-    for (const x of [l, r]) { const a = x[i], b = x[i + 1] || 0, before = x[i - 1] || 0, after = x[i + 2] || 0, mid = 0.5625 * (a + b) - 0.0625 * (before + after); const v = Math.max(Math.abs(a), Math.abs(mid) * 1.03); if (v > m) m = v; }
+    for (const x of [l, r]) {
+      const a = Math.abs(x[i]); if (a > m) m = a;
+      if (a * push > top * 0.55 && i > 3 && i < n - 4) for (const k of BETWEEN) { const v = Math.abs(x[i - 3] * k[0] + x[i - 2] * k[1] + x[i - 1] * k[2] + x[i] * k[3] + x[i + 1] * k[4] + x[i + 2] * k[5] + x[i + 3] * k[6] + x[i + 4] * k[7]); if (v > m) m = v; }
+    }
     m *= push; need[i] = m > top ? top / m : 1;
   }
   // The lowest need within the look-ahead, then smoothed over just as long: so the gain is there in time and never clicks.

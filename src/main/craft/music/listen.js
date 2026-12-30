@@ -109,7 +109,7 @@ function downbeat({ all, low }, bpm, changes = null) {
 
 /** Peaks of the spectrum, for keys and chords: for each look [{ midi, size }]. */
 function tones(x) {
-  const size = 8192, hop = 2048, hz = RATE / size, from = Math.floor(50 / hz), to = Math.ceil(2100 / hz), frames = [];
+  const size = 8192, hop = 2048, hz = RATE / size, from = Math.floor(32 / hz), to = Math.ceil(2100 / hz), frames = [];
   stft(x, { size, hop }, (p) => {
     let top = 0;
     for (let k = from; k < to; k++) if (p[k] > top) top = p[k];
@@ -171,7 +171,7 @@ function keyOf(notes, extra = () => 0) {
   }
   list.sort((a, b) => b.fit - a.fit);
   const [one, two] = list;
-  return { root: one.root, mode: one.mode, name: one.name, sure: round(clamp((one.fit - two.fit) * 5 + (one.fit - 0.6) * 0.8), 2), or: two.name, flats: flatKey(one.root, one.mode) };
+  return { root: one.root, mode: one.mode, name: one.name, sure: round(clamp((one.fit - two.fit) * 3 + (one.fit - 0.6) * 0.5, 0, 0.95), 2), or: two.name, flats: flatKey(one.root, one.mode) };
 }
 
 const CHORDS = [['', [0, 4, 7], 0], ['m', [0, 3, 7], 0], ['dim', [0, 3, 6], 0.07], ['maj7', [0, 4, 7, 11], 0.035], ['m7', [0, 3, 7, 10], 0.035], ['7', [0, 4, 7, 10], 0.045], ['sus4', [0, 5, 7], 0.07]];
@@ -183,7 +183,7 @@ function chordOf({ c, low }, key) {
   for (let root = 0; root < 12; root++) for (const [kind, steps, cost] of CHORDS) {
     let dot = 0, home = 0;
     for (const s of steps) { dot += notes[(root + s) % 12]; if (key && [0, 2, key.mode === 'major' ? 4 : 3, 5, 7, key.mode === 'major' ? 9 : 8, key.mode === 'major' ? 11 : 10].includes(mod(root + s - key.root, 12))) home++; }
-    const fit = dot / (size * Math.sqrt(steps.length)) + 0.13 * bass[root] - cost + 0.05 * home / steps.length;
+    const fit = dot / (size * Math.sqrt(steps.length)) + 0.2 * bass[root] - cost + 0.05 * home / steps.length;
     if (!best || fit > best.fit) { if (best && best.root !== root) second = best.fit; best = { root, kind, fit }; } else if (root !== best.root && fit > second) second = fit;
   }
   return { ...best, sure: clamp((best.fit - second) * 5) };
@@ -355,7 +355,7 @@ function listen({ channels, rate }) {
     for (const n of notes) weights[n.pitch % 12] += Math.min(1.5, n.to - n.from);
     // Tunes mostly end on their key note, and often begin with a note of its chord.
     const last = notes.at(-1)?.pitch % 12, first = notes[0]?.pitch % 12;
-    key = notes.length >= 3 ? keyOf(weights, (root, mode) => (last === root ? 0.16 : 0) + (first === root ? 0.08 : [7, mode === 'major' ? 4 : 3].includes(mod(first - root, 12)) ? 0.04 : 0)) : null;
+    key = notes.length >= 3 ? keyOf(weights, (root, mode) => (last === root ? 0.2 : 0) + (first === root ? 0.1 : [7, mode === 'major' ? 4 : 3].includes(mod(first - root, 12)) ? 0.04 : 0)) : null;
     if (key) Object.assign(key, { sure: round(key.sure * Math.min(1, notes.length / 12), 2), cents: Math.round(off * 100) });
     if (g) tempo = { bpm: g.bpm, sure: g.sure * 0.85, steady: true, others: g.others };
     const bpm = tempo?.bpm || 100, beat = 60 / bpm, begin = notes[0]?.from || 0;

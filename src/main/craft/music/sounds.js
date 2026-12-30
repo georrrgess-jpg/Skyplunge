@@ -26,7 +26,7 @@ const SOUNDS = {
   'upright bass': bass({ program: 32, centre: 35, duck: 0.1, voice: ['string', { bright: 0.2, sustain: 1.1, pick: 0.3, body: 'upright', sub: 0.6, noise: 0.3 }], is: /upright|double bass|acoustic bass|contrabass|jazz bass/ }),
   // Keys
   piano: keys({ program: 0, voice: ['piano', { bright: 0.6 }], is: /^(?:grand |acoustic |soft )?piano$/ }),
-  'felt piano': keys({ program: 0, voice: ['piano', { bright: 0.22, felt: 1 }], reverb: 0.3, is: /felt|upright piano|lo-?fi piano|dusty piano|sad piano/ }),
+  'felt piano': keys({ program: 0, voice: ['piano', { bright: 0.22, felt: 1 }], reverb: 0.3, is: /felt|upright piano|lo[- ]?fi piano|dusty piano|sad piano/ }),
   'electric piano': keys({ program: 4, voice: ['epiano', { tine: 0.5, index: 1.1 }], fx: { trem: [4.6, 0.32], chorus: 0.3 }, is: /electric piano|rhodes|e-?piano|\bep\b|\bkeys\b/ }),
   wurlitzer: keys({ program: 4, voice: ['epiano', { tine: 0.16, index: 2.0, reed: 1 }], fx: { trem: [5.6, 0.3], drive: 0.8 }, is: /wurli/ }),
   organ: keys({ program: 16, voice: ['organ', { bars: [0.8, 0.5, 1, 0.55, 0.25, 0.3, 0.1, 0.12, 0.14] }], fx: { leslie: 1 }, duck: 0.2, is: /organ|hammond/ }),

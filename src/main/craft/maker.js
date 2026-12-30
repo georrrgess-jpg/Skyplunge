@@ -32,9 +32,11 @@ const brief = (s) => (s.length > FEED ? `${s.slice(0, FEED / 4)}\n…\n${s.slice
  * @returns { title, source, options, files, pictures, facts, notes, score, findings, rounds, said }
  */
 async function make({ tool, request, given = '', project = null, dir, rounds = 1, think, critic, craft, program = null, signal, step = () => {} }) {
+  // What has to be known before the first word: the tempo of a recording that a beat should fit, say.
+  const learned = tool.before ? await tool.before({ request, project, signal, step }) : '';
   const head = [
     { role: 'developer', content: [said(COMMON(tool) + tool.brief.trim())] },
-    { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, project?.brief && `At the start it was asked for as: ${project.brief}`].filter(Boolean).join('\n\n'))] },
+    { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, (given || learned) && `Known already:\n${[given, learned].filter(Boolean).join('\n\n')}`, project?.brief && `At the start it was asked for as: ${project.brief}`].filter(Boolean).join('\n\n'))] },
   ];
   let source = project?.source || '', title = project?.title || '', options = { ...project?.options }, best = null, mends = 0, looks = 0, news = null, fault = '';
   const versions = [];

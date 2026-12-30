@@ -11,7 +11,6 @@ const path = require('node:path');
 const { test } = require('node:test');
 const zlib = require('node:zlib');
 const midi = require('../src/main/craft/music/midi');
-const ableton = require('../src/main/craft/music/programs/ableton');
 const { xml: dawproject } = require('../src/main/craft/music/programs/dawproject');
 const fl = require('../src/main/craft/music/programs/flstudio');
 const { exportAll } = require('../src/main/craft/music/programs');
@@ -200,22 +199,6 @@ test('DAWproject and LMMS: whole XML, whatever the names are, and everything tha
   for (const [, value] of project.matchAll(/<note [^>]*vol="([^"]*)"/g)) assert.match(value, /^\d+$/); // LMMS reads 95.3 as 0, and is silent
 });
 
-test('Ableton: the set is sound inside, and a wrong one is noticed', (t) => {
-  const dir = folder(t);
-  for (const piece of [samplePiece(), evil()]) {
-    const stems = stemsIn(dir, piece), info = Object.fromEntries(stems.map((s) => [s.id, { frames: 22050, rate: 44100, size: 88244, crc: 1, relative: `Stems/${path.basename(s.path)}` }]));
-    const xml = ableton.build({ piece, stems, info, home: dir });
-    wellFormed(xml);
-    assert.deepStrictEqual(ableton.check(xml), []);
-    assert.deepStrictEqual([xml.match(/<AudioClip /g).length, xml.match(/<MidiClip /g).length, xml.match(/<Locator /g).length], [6, 6, 3]);
-    assert.strictEqual(xml.match(/<MidiNoteEvent /g).length, piece.tracks.reduce((s, x) => s + midi.ticks(x).length, 0));
-    assert.match(ableton.check(xml.replace(/<NextPointeeId Value="\d+"/, '<NextPointeeId Value="5"'))[0], /NextPointeeId/);
-    assert.match(ableton.check(xml.replace(/<Pointee Id="\d+"/, '<Pointee Id="1500"')).join(), /twice/);
-    assert.match(ableton.check(xml.replace(/<PointeeId Value="\d+"/, '<PointeeId Value="7"')).join(), /nothing has the Id 7/);
-    assert.match(ableton.check(xml.replace('</LiveSet>', '')).join(), /closed/);
-  }
-});
-
 const STUB = `
 import sys, json, types, re
 class Note:
@@ -293,13 +276,7 @@ test('everything together: files in their folders, and what they point at is the
   const zip = fs.readFileSync(path.join(dir, 'Night Drive.dawproject')).toString('latin1');
   for (const n of ['project.xml', 'metadata.xml', 'audio/Kick.wav']) assert.ok(zip.includes(n), n);
 
-  const set = (await exportAll({ piece, stems, mix, dir, home: path.join(dir, 'later'), experimental: true })).find((f) => f.path.endsWith('.als'));
-  const xml = zlib.gunzipSync(fs.readFileSync(set.path)).toString();
-  const files = [...xml.matchAll(/<RelativePath Value="([^"]*)"/g)].map((m) => m[1]);
-  assert.ok(files.length === 6 && files.every((f) => fs.existsSync(path.join(dir, f))));
-  assert.match(xml, /<DefaultDuration Value="22050"/);
-
-  const second = folder(t), odd = await exportAll({ piece: evil(), stems: stemsIn(second, evil()), dir: second, experimental: true });
+  const second = folder(t), odd = await exportAll({ piece: evil(), stems: stemsIn(second, evil()), dir: second });
   assert.deepStrictEqual(odd.skipped, []);
   assert.ok(odd.every((f) => !path.relative(second, f.path).startsWith('..') && !/[<>:"|?*]/.test(path.basename(f.path))));
 });

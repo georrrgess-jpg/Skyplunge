@@ -138,7 +138,7 @@ function fm(o, { freq, vel, gate, rate, rnd, bend }) {
   const n = Math.ceil((gate + o.env[3] * 1.9 + 0.02) * rate), l = new Float32Array(n), wide = !!o.pair, r = wide ? new Float32Array(n) : l, e = envelope(o.env, gate, rate, n), bent = bend ? pitches(n, rate, { bend }, rnd) : null;
   const dark = Math.min(1, (900 / freq) ** 0.5), index = o.index * touch(vel) * dark, fall = Math.exp(-1 / (o.fall * rate));
   (wide ? [[l, -o.pair / 2], [r, o.pair / 2]] : [[l, 0]]).forEach(([x, cents]) => {
-    let pc = 0, pm = rnd(), ps = 0, k = 1;
+    let pc = 0, pm = Number.isInteger(o.ratio) ? 0 : rnd(), ps = 0, k = 1; // in step, or a whole ratio would leave a steady push to one side
     const c = (freq * at(cents)) / rate, m = c * o.ratio;
     for (let i = 0; i < n; i++) {
       const b = bent ? bent[i >> 5] : 1;
@@ -234,14 +234,16 @@ function string(o, { freq, vel, gate, rate, rnd }) {
   for (let i = 0; i < lineLength; i++) { buf[i] = (ex[i] - mean) - (ex[(i - comb + lineLength) % lineLength] - mean) * 0.9; energy += buf[i] ** 2; }
   const norm = 0.32 / (Math.sqrt(energy / lineLength) || 1);
   let pos = 0, z = 0, apx = 0, apy = 0;
-  const hold = Math.floor(gate * rate), mute = 10 ** (-3 / (0.11 * freq)), vibes = o.vib ? pitches(n, rate, { vib: [5.3, 16, 0.35] }, rnd) : null;
+  const hold = Math.floor(gate * rate), mute = 10 ** (-3 / (0.11 * freq));
   for (let i = 0; i < n; i++) {
     const y = buf[pos], f = (1 - damp) * y + damp * z; z = y;
-    const a = vibes ? ap + (vibes[i >> 5] - 1) * -period * 0.55 : ap, w = a * f + apx - a * apy; apx = f; apy = w;
+    const w = ap * f + apx - ap * apy; apx = f; apy = w;
     buf[pos] = w * (i < hold ? loss : mute * 0.985);
     if (++pos >= lineLength) pos = 0;
     x[i] = y * norm;
   }
+  // The finger on the string: read a little faster and slower in turns.
+  if (o.vib) { const v = pitches(n, rate, { vib: [5.3, 20, 0.35] }, rnd), dry = x.slice(); let p2 = 0; for (let i = 0; i < n; i++) { const j = p2 | 0; x[i] = j + 1 < n ? dry[j] + (dry[j + 1] - dry[j]) * (p2 - j) : 0; p2 += v[i >> 5]; } }
   if (o.noise) { const f = new SVF().set(1800 + 1500 * o.bright, 1.2, rate); let e = o.noise * vel; const k = Math.exp(-1 / (rate * 0.007)); for (let i = 0; i < Math.min(n, rate * 0.05); i++) { f.run(rnd() * 2 - 1); x[i] += f.bp * e; e *= k; } }
   if (o.sub) { let p = 0, e = o.sub * 0.5; const k = Math.exp(-1 / (rate * sustain * 0.3)); for (let i = 0; i < n; i++) { p += freq / rate; x[i] += Math.sin(TAU * p) * e * Math.min(1, i / 200) * (i < hold ? 1 : Math.exp(-(i - hold) / rate / 0.03)); e *= k; } }
   const body = BODY[o.body], fs = body.peaks.map(([f, q]) => new SVF().set(f, q, rate)), top = new SVF().set(body.top * (0.6 + 0.5 * vel), 0.7, rate);

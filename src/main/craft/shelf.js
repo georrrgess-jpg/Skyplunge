@@ -22,6 +22,7 @@ class Shelf {
   save() { fs.mkdirSync(this.dir, { recursive: true }); writeSync(this.file, JSON.stringify({ made: this.list() })); }
 
   /**
+   * `in` of a file names a folder within that of the thing, one deep: Stems, MIDI.
    * Puts a finished thing into the user's folder and remembers how it was made.
    * @param project the one that was gone on with, or null  @param note(file) is told of each file, for undoing
    * @returns the entry { id, tool, title, request, source, options, folder, files: [{ path, what, stamp }], picture, score, at, version }
@@ -34,15 +35,16 @@ class Shelf {
     }
     const version = (project?.version || 0) + 1, out = [];
     for (const f of files) {
-      const { name, ext } = path.parse(f.name || f.path), base = nameOf(name), before = project?.files.find((x) => path.basename(x.path).toLowerCase() === `${base}${ext}`.toLowerCase());
-      let to = path.join(folder, `${base}${ext}`);
+      const { name, ext } = path.parse(f.name || f.path), base = nameOf(name), under = f.in ? nameOf(f.in) : '', into = path.join(folder, under), before = project?.files.find((x) => path.relative(folder, x.path).toLowerCase() === path.join(under, `${base}${ext}`).toLowerCase());
+      let to = path.join(into, `${base}${ext}`);
+      if (under) await fsp.mkdir(into, { recursive: true });
       if (fs.existsSync(to)) {
         if (before && stamp(to) === before.stamp) { // still as Bob made it: the old one is kept beside it
-          const old = path.join(folder, 'Earlier versions', `${base} v${project.version}${ext}`);
+          const old = path.join(folder, 'Earlier versions', under, `${base} v${project.version}${ext}`);
           await fsp.mkdir(path.dirname(old), { recursive: true });
           if (!fs.existsSync(old)) await fsp.rename(to, old);
         }
-        for (let n = version; fs.existsSync(to); n++) to = path.join(folder, `${base} v${n}${ext}`);
+        for (let n = version; fs.existsSync(to); n++) to = path.join(into, `${base} v${n}${ext}`);
       }
       await fsp.copyFile(f.path, to, fs.constants.COPYFILE_EXCL);
       out.push({ path: to, what: f.what || '', stamp: stamp(to) });

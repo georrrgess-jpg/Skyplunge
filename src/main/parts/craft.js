@@ -100,7 +100,8 @@ module.exports = (ctx) => {
       if (info.wasAsked || info.practice || info.running) return null;
       const tool = craft.wanted(text), p = !tool && last();
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
-      if (p && ON.test(text) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
+      const before = p && craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
+      if (before && (before.sure || ON.test(text)) && before.follows?.(text, p)) return { care: 'certain', run: () => begin(before, text, p) };
       return null;
     },
   });

@@ -108,11 +108,15 @@ function roll(s, { piece, toX }, top, high) {
   // Where there is little room they stand in two rows, one lower and one higher in turn, and "maj7" is written as M7.
   const chords = (piece.chords || []).filter((c, i, all) => !i || c.symbol !== all[i - 1].symbol), roomy = chords.every((c, i) => !chords[i + 1] || wide(c.symbol) + 5 <= toX(chords[i + 1].beat) - toX(c.beat));
   const free = [0, 0], chordTop = top + 18, lanes = chordTop + (roomy ? 20 : 36), room = high - (lanes - top);
-  chords.forEach((c, i) => {
+  const short = (c) => c.symbol.replace('maj', 'M'), fits = roomy || chords.every((c, i) => !chords[i + 2] || wide(short(c)) + 5 <= toX(chords[i + 2].beat) - toX(c.beat));
+  // In a long song they fit nowhere; then what comes round again and again is written out once.
+  const round = fits ? 0 : [2, 3, 4, 5, 6, 7, 8, 12, 16].find((k) => chords.length >= 2 * k && chords.filter((c, i) => i >= k && c.symbol === chords[i - k].symbol).length > 0.9 * (chords.length - k)) || 0;
+  if (round) s.text(LEFT + 3, chordTop + 9, cut(`${chords.slice(0, round).map((c) => c.symbol).join(' - ')}   (round and round, ${Math.round((chords[round].beat - chords[0].beat) / perBar * 10) / 10} bars)`, RIGHT - LEFT - 6), INK);
+  else   chords.forEach((c, i) => {
     const x = toX(c.beat), row = roomy ? 0 : i % 2;
     if (x < free[row] || x > end - 6) return;
     s.box(x, chordTop + row * 17, 1, 17, SOFT);
-    free[row] = s.text(x + 3, chordTop + 1 + row * 17, roomy ? c.symbol : c.symbol.replace('maj', 'M'), INK) + 2;
+    free[row] = s.text(x + 3, chordTop + 1 + row * 17, roomy ? c.symbol : short(c), INK) + 2;
   });
   const spread = tracks.map((t) => (t.drum || !t.notes.length ? 0 : Math.max(6, Math.max(...t.notes.map((n) => n.pitch)) - Math.min(...t.notes.map((n) => n.pitch)) + 2)));
   const drums = spread.filter((v) => !v).length, flat = Math.max(8, Math.min(18, room / Math.max(1, tracks.length))), least = Math.max(10, Math.min(34, (room - drums * flat) / Math.max(1, tracks.length - drums))), rest = Math.max(0, room - drums * flat - (tracks.length - drums) * least), sum = spread.reduce((a, b) => a + b, 0) || 1;
@@ -136,7 +140,7 @@ function roll(s, { piece, toX }, top, high) {
     if (barWide >= 5 || b % 4 === 0) s.box(x, lanes, 1, bottom - lanes, b % 4 ? LINE : 0x5a6a8c, b % 4 ? 0.6 : 1);
     if (b % every === 0 && b * perBar < piece.beats) s.text(x + 2, top, `${b + 1}`, INK);
   }
-  for (const sec of piece.sections || []) if (sec.beat) s.box(toX(sec.beat), chordTop, 2, bottom - chordTop, INK, 0.75);
+  for (const sec of piece.sections || []) if (sec.beat) s.box(toX(sec.beat), round ? lanes : chordTop, 2, bottom - (round ? lanes : chordTop), INK, 0.75);
   for (const t of tracks) {
     const { y: from, h, c, low, high: most } = t.at, step = (h - 6) / Math.max(5, most - low + 1);
     for (const n of t.notes) {

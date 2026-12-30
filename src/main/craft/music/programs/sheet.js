@@ -46,7 +46,7 @@ function arrangement(piece) {
   return `<svg viewBox="0 0 700 ${end + 2}" role="img" aria-label="Which instrument plays in which bar">${out.join('')}</svg>`;
 }
 
-/** @param files what is in the folder: { midi, reaper, dawproject, lmms, flstudio, ableton }, names or nothing */
+/** @param files what is in the folder: { midi, reaper, dawproject, lmms, flstudio }, names or nothing */
 function html({ piece, files = {} }) {
   const flats = !!piece.key?.flats, tracks = piece.tracks.filter((t) => t.notes.length), file = (n) => `<b>${esc(n)}</b>`;
   const facts = [['Tempo', `${num(piece.tempo, 2)} BPM`], ['Key', piece.key?.name || 'none'], ['Meter', piece.meter.join('/')], ['Length', `${piece.bars} bars, ${time(piece.seconds)}`],
@@ -65,8 +65,7 @@ function html({ piece, files = {} }) {
     return `<tr><td><u style="background:#${colour(t)}"></u>${esc(t.name)}</td><td>${esc(t.sound)}</td><td>${db(t.vol)}</td><td>${side(t.pan)}</td><td>${range}</td><td>${t.notes.length}</td></tr>`;
   }).join('');
   const tempo = `${num(piece.tempo, 2)} BPM`, ways = [
-    ['Ableton Live', files.ableton ? `Try ${file(files.ableton)} (Live 12, an experiment: save what is open in Live first). The sure way: set ${tempo}, press Tab for the Arrangement View, and drag all of <b>Stems</b> in at bar 1 while holding Ctrl.`
-      : `Set ${tempo}, press Tab for the Arrangement View, and drag all of <b>Stems</b> in at bar 1 while holding Ctrl. Drag files from <b>MIDI</b> onto MIDI tracks.`],
+    ['Ableton Live', `Set ${tempo}, press Tab for the Arrangement View, and drag all of <b>Stems</b> in at bar 1 while holding Ctrl. Drag files from <b>MIDI</b> onto MIDI tracks.`],
     ['FL Studio', `Set ${tempo} and drag the files of <b>Stems</b> into the Playlist at bar 1.${files.midi ? ` Notes: File &gt; Import &gt; MIDI file, ${file(files.midi)}` : ''}${files.flstudio ? `; or the script in <b>FL Studio</b>, which goes to Documents\\Image-Line\\FL Studio\\Settings\\Piano roll scripts.` : '.'}`],
     ['BandLab', `Make a new project in the browser, set ${tempo}, and drag the files of <b>Stems</b> or <b>MIDI</b> into it, all at the beginning.`],
     ['Reaper', files.reaper ? `Open ${file(files.reaper)}: everything is in its place, with the notes in a muted folder below.` : 'File &gt; Open project, or drag the stems in.'],

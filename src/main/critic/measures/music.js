@@ -13,8 +13,8 @@ const GENRES = {
   default: {},
   trap: { loud: [-13.5, -6], low: [0.35, 0.975], sub: -11 },
   drill: { loud: [-13.5, -6], low: [0.35, 0.975], sub: -11, free: 1 },
-  lofi: { loud: [-18, -9], mud: 0.86, top: 0.008, low: [0.18, 0.95], free: 1, still: 24 },
-  boombap: { loud: [-15, -7], low: [0.28, 0.96], free: 1, still: 24 },
+  lofi: { loud: [-18, -9], mud: 0.86, top: 0.008, low: [0.18, 0.95], free: 1, still: 24, duck: false },
+  boombap: { loud: [-15, -7], low: [0.28, 0.96], free: 1, still: 24, duck: false },
   house: { loud: [-13.5, -6], low: [0.3, 0.95], sub: -14, still: 24 },
   techno: { loud: [-13.5, -5.5], low: [0.35, 0.97], sub: -13, still: 32, free: 1 },
   dnb: { loud: [-12.5, -5], low: [0.3, 0.95], sub: -13 },
@@ -24,9 +24,10 @@ const GENRES = {
   reggaeton: { loud: [-13.5, -6], low: [0.3, 0.95], sub: -15 },
   ambient: { loud: [-26, -11], low: [0, 0.95], mud: 0.9, top: 0.003, drums: false, bass: false, free: 1, still: 48, duck: false },
   orchestral: { loud: [-27, -10], low: [0.02, 0.85], mud: 0.86, top: 0.006, drums: false, bass: false, free: 2, still: 32, duck: false },
+  jazz: { loud: [-20, -9], low: [0.12, 0.9], mud: 0.86, top: 0.01, free: 2, still: 32, duck: false },
   rock: { loud: [-14, -6], low: [0.15, 0.85], harsh: 0.52, duck: false, free: 1 },
 };
-const ALIASES = [[/drill/, 'drill'], [/trap|phonk/, 'trap'], [/lo.?fi|chill.?hop/, 'lofi'], [/boom.?bap|hip.?hop|rap/, 'boombap'], [/techno/, 'techno'], [/house|edm|garage|trance/, 'house'], [/dnb|drum.{0,5}bass|jungle/, 'dnb'], [/synth.?wave|retro|80s/, 'synthwave'], [/afro|amapiano/, 'afrobeats'], [/reggaeton|dembow|latin/, 'reggaeton'], [/ambient|drone|meditat/, 'ambient'], [/orchest|classic|cinematic|film|epic/, 'orchestral'], [/rock|metal|punk/, 'rock'], [/pop|r.?n.?b|soul|funk|disco/, 'pop']];
+const ALIASES = [[/drill/, 'drill'], [/trap|phonk/, 'trap'], [/lo.?fi|chill.?hop/, 'lofi'], [/boom.?bap|hip.?hop|rap/, 'boombap'], [/jazz|swing|bossa/, 'jazz'], [/techno/, 'techno'], [/house|edm|garage|trance/, 'house'], [/dnb|drum.{0,5}bass|jungle/, 'dnb'], [/synth.?wave|retro|80s/, 'synthwave'], [/afro|amapiano/, 'afrobeats'], [/reggaeton|dembow|latin/, 'reggaeton'], [/ambient|drone|meditat/, 'ambient'], [/orchest|classic|cinematic|film|epic/, 'orchestral'], [/rock|metal|punk/, 'rock'], [/pop|r.?n.?b|soul|funk|disco/, 'pop']];
 function limits(genre = '') {
   const g = String(genre).toLowerCase(), key = GENRES[g] ? g : ALIASES.find(([p]) => p.test(g))?.[1] || 'default';
   return { ...BASE, ...GENRES[key], key };
@@ -44,11 +45,11 @@ const tonesOf = (c) => (c.pitches || []).map((p) => mod(c.root + p));
 function sound(add, { heard: h, piece, stems, g }) {
   if (!h) return;
   if (h.lufs <= -70) return add(100, true, 'The mix is silent', 'Check that the tracks have notes, sounds and a vol above -20');
-  if (h.truePeak > 0.1 || h.clipped > 20) add(90, true, `The mix clips: it reaches ${h.truePeak} dBTP${h.clipped ? ` and ${h.clipped} samples are cut off` : ''}`, `Lower vol of all tracks by about ${Math.max(2, Math.ceil(h.truePeak + 1.5))} dB, the loudest ones first`);
+  if (h.truePeak > 0.1 || h.clipped > 20) add(90, true, `The mix clips: it reaches ${h.truePeak} dBTP${h.clipped ? ` and ${h.clipped} samples are cut off` : ''}`, 'Set "loudness" 2 dB lower, and lower vol of the loudest tracks');
   else if (h.truePeak > -0.75) add(35, false, `The peaks reach ${h.truePeak} dBTP, which can crackle once it is made into an MP3`, 'Lower vol of the loudest tracks by 1 dB, so that it stays below -1 dBTP');
   const [quiet, loud] = g.loud, asked = g.key === 'default' ? 'finished songs' : g.key;
-  if (h.lufs < quiet) add(h.lufs < quiet - 5 ? 60 : 38, h.lufs < quiet - 5, `It is too quiet: ${h.lufs} LUFS, ${asked} lies between ${quiet} and ${loud}`, h.truePeak > -4 ? 'Single hits already reach the top, so lower vol of the track that peaks (mostly kick or snare) by 3 to 5 dB against the others, and fill the quiet places' : `Raise vol of all tracks by about ${Math.ceil(quiet - h.lufs) + 1} dB`);
-  if (h.lufs > loud) add(50, h.lufs > loud + 2, `It is pressed too hard: ${h.lufs} LUFS, louder than ${asked} usually is (up to ${loud})`, `Lower vol of all tracks by about ${Math.ceil(h.lufs - loud) + 1} dB, so that the drums can breathe`);
+  if (h.lufs < quiet) add(h.lufs < quiet - 5 ? 60 : 38, h.lufs < quiet - 5, `It is too quiet: ${h.lufs} LUFS, ${asked} lies between ${quiet} and ${loud}`, `Leave "loudness" out of the score or set it to ${Math.round((quiet + loud) / 2)}; if single hits stand in the way, lower vol of the track that peaks, mostly kick or snare`);
+  if (h.lufs > loud) add(50, h.lufs > loud + 2, `It is pressed too hard: ${h.lufs} LUFS, louder than ${asked} usually is (up to ${loud})`, `Set "loudness" to about ${Math.round((quiet + loud) / 2)}, so that the drums can breathe`);
   const b = h.bands;
   if (b) {
     const low = power(b.sub) + power(b.bass), rest = power(b.lowmid) + power(b.mid) + power(b.highmid) + power(b.high) + power(b.air) || 1e-12;
@@ -58,7 +59,7 @@ function sound(add, { heard: h, piece, stems, g }) {
       return list[0] && (piece?.tracks?.find((t) => t.id === list[0].s.id)?.name || list[0].s.id);
     };
     const drumless = piece && !piece.tracks.some((t) => t.group === 'bass' || t.drum);
-    if (low < g.low[0] && !drumless) add(55, low < g.low[0] / 3, `It is thin: only ${percent(low)} of the energy is below 150 Hz, ${asked} has at least ${percent(g.low[0])}`, 'Raise vol of bass and kick by 3 to 5 dB, or play the bass an octave lower');
+    if (low < g.low[0] && !drumless) add(55, low < g.low[0] / 3, `It is thin: only ${percent(low)} of the energy is below 150 Hz, ${asked} has at least ${percent(g.low[0])}`, 'Raise vol of bass and kick by 2 to 4 dB, or play the bass an octave lower');
     else if (g.sub !== null && (b.sub ?? -120) < g.sub && !drumless) add(48, b.sub < g.sub - 12, `There is almost nothing below 60 Hz (${b.sub} dB against the whole), where ${g.key} lives`, 'Play the bass an octave lower, around F1 to C2, or take an 808 or a sub sound for it');
     if (low > g.low[1]) add(46, false, `The low end buries the rest: ${percent(low)} of the energy is below 150 Hz`, `Lower vol of ${who('sub', 'bass') || 'bass and kick'} by 3 dB and raise chords and lead`);
     if (mud > g.mud) add(44, false, `It is muddy: ${percent(mud)} of what lies above the bass is crowded between 150 and 400 Hz`, `Play ${who('lowmid') || 'the chords'} an octave higher or 3 dB lower, and let only one track fill that range`);
@@ -70,22 +71,22 @@ function sound(add, { heard: h, piece, stems, g }) {
     const off = piece?.tracks?.filter((t) => (t.group === 'bass' || /kick|808/i.test(`${t.id} ${t.sound}`)) && Math.abs(t.pan || 0) > 0.05).map(called);
     add(40, false, 'The low end is not in the middle: below 120 Hz left and right differ', `Set pan to 0 and reverb to 0 for ${off?.length ? listed(off) : 'bass and kick'}`);
   }
-  const bar = piece ? piece.perBar * 60 / piece.tempo : 2, hole = (h.silence || []).filter((s) => s.where === 'middle' && s.length > bar * 0.95), last = (h.silence || []).find((s) => s.where === 'end' && s.length > 4), lead = (h.silence || []).find((s) => s.where === 'start' && s.length > 1);
+  const bar = piece ? piece.perBar * 60 / piece.tempo : 2, hole = (h.silence || []).filter((s) => s.where === 'middle' && s.length > bar * 0.95), last = (h.silence || []).find((s) => s.where === 'end' && s.length > 5.5), lead = (h.silence || []).find((s) => s.where === 'start' && s.length > 1);
   if (hole.length && !piece) add(50, true, `There is silence in the middle, at ${listed(hole.map((s) => `${s.from} s`))}`, 'Let something ring or play there');
   if (lead) add(30, false, `It begins with ${lead.length} seconds of silence`, 'Let the first notes begin on beat 0');
   if (last) add(20, false, `It ends with ${last.length} seconds of silence`, 'Shorten the last section or the reverb at the end');
 }
 
 /** Tracks that cannot be heard, or that stand in each other's way. */
-function balance(add, { heard, piece, stems }) {
+function balance(add, { heard, piece, stems, g }) {
   if (!stems?.length) return;
   const mix = heard?.lufs ?? Math.max(...stems.map((s) => s.lufs)), name = (s) => piece?.tracks?.find((t) => t.id === s.id)?.name || s.id, track = (s) => piece?.tracks?.find((t) => t.id === s.id);
   const lost = stems.filter((s) => { const t = track(s); return (!t || t.notes.length > 3) && s.lufs < mix - (s.group === 'fx' ? 40 : s.group === 'drums' && !/kick|snare|clap/i.test(`${s.id} ${s.sound}`) ? 36 : 28); }); // hats are far below and still heard
-  if (lost.length) add(52, lost.some((s) => s.group !== 'drums' && s.group !== 'fx'), `${listed(lost.map((s) => `${name(s)} (${Math.round(mix - s.lufs)} dB below the mix)`), 3)} can hardly be heard`, `Raise vol there by about ${Math.max(6, Math.round(mix - lost[0].lufs - 18))} dB, or leave the track out`);
+  if (lost.length) add(52, lost.some((s) => s.group !== 'drums' && s.group !== 'fx'), `${listed(lost.map((s) => `${name(s)} (${Math.round(mix - s.lufs)} dB below the mix)`), 3)} can hardly be heard`, 'Raise vol there by 4 dB, give it longer or more notes or another sound, or leave the track out');
   const tonal = stems.filter((s) => ['chords', 'lead'].includes(s.group) && s.bands && !lost.includes(s));
   let worst = null;
   for (const a of tonal) for (const b of tonal) {
-    if (a === b || a.lufs - b.lufs < (b.group === 'lead' ? 6 : 11)) continue;
+    if (a === b || a.lufs - b.lufs < (g.free > 1 || !g.drums ? 14 : b.group === 'lead' ? 8 : 11)) continue;
     const share = ['lowmid', 'mid', 'highmid', 'high'].reduce((n, k) => n + Math.min(power(a.bands[k]), power(b.bands[k])), 0), ta = track(a), tb = track(b);
     let together = 1;
     if (ta?.notes.length && tb?.notes.length) {
@@ -95,7 +96,7 @@ function balance(add, { heard, piece, stems }) {
     }
     if (share > 0.6 && together > 0.5 && (!worst || a.lufs - b.lufs > worst.by)) worst = { a, b, by: a.lufs - b.lufs };
   }
-  if (worst) add(worst.b.group === 'lead' ? 51 : 34, false, `${name(worst.a)} covers ${name(worst.b)}: they play at the same time in the same range, and it is ${Math.round(worst.by)} dB louder`, `Move ${name(worst.b)} an octave up, raise its vol by ${Math.round(worst.by / 2)} dB, or pan the two apart`);
+  if (worst) add(worst.b.group === 'lead' ? 51 : 34, false, `${name(worst.a)} covers ${name(worst.b)}: they play at the same time in the same range, and it is ${Math.round(worst.by)} dB louder`, `Move ${name(worst.b)} an octave up, raise its vol by ${Math.min(4, Math.round(worst.by / 2))} dB, or pan the two apart`);
 }
 
 /** Wrong notes: outside the key, against the chord, in the wrong octave. */
@@ -140,10 +141,10 @@ function notes(add, { piece, g }) {
   }
   for (const t of tonal) {
     const pitches = t.notes.map((n) => n.pitch), middle = median(pitches), high = pitches.filter((p) => p >= 60).length / pitches.length;
-    if (t.group === 'bass' && high > 0.3) add(54, high > 0.7, `${called(t)} is too high for a bass: ${percent(high)} of its notes are at C4 or above`, `Lower it by ${middle >= 72 ? 'three octaves' : middle >= 60 ? 'two octaves' : 'an octave'}, to about E1 to G2`);
+    if (t.group === 'bass' && high > 0.4) add(54, high > 0.7, `${called(t)} is too high for a bass: ${percent(high)} of its notes are at C4 or above`, `Lower it by ${middle >= 72 ? 'three octaves' : middle >= 60 ? 'two octaves' : 'an octave'}, to about E1 to G2`);
     else if (t.group === 'bass' && middle < 24) add(42, false, `${called(t)} is so low (around ${nameOf(middle, key?.flats)}) that most speakers can’t play it`, 'Raise it by an octave');
-    if (t.group === 'chords' && middle < 48 && t.notes.some((n, i) => i && Math.abs(n.beat - t.notes[i - 1].beat) < 0.05 && Math.abs(n.pitch - t.notes[i - 1].pitch) <= 5)) add(43, false, `${called(t)} plays close chords below C3 (around ${nameOf(middle, key?.flats)}), which turns to mud`, 'Raise it by an octave, or leave only root and fifth down there');
-    if (t.group === 'lead' && middle < 50) add(33, false, `${called(t)} is very low for a melody (around ${nameOf(middle, key?.flats)})`, 'Raise it by an octave or two, to about C4 to C6');
+    if (t.group === 'chords' && middle < 48 && t.notes.some((n, i) => i && Math.abs(n.beat - t.notes[i - 1].beat) < 0.05 && Math.abs(n.pitch - t.notes[i - 1].pitch) <= 4)) add(43, false, `${called(t)} plays close chords below C3 (around ${nameOf(middle, key?.flats)}), which turns to mud`, 'Raise it by an octave, or leave only root and fifth down there');
+    if (t.group === 'lead' && middle < 50 && !tonal.some((x) => x.group === 'lead' && median(x.notes.map((n) => n.pitch)) >= 50)) add(33, false, `${called(t)} is very low for a melody (around ${nameOf(middle, key?.flats)})`, 'Raise it by an octave or two, to about C4 to C6');
     if (t.group !== 'bass' && middle > 100) add(33, false, `${called(t)} is so high (around ${nameOf(middle, key?.flats)}) that it only whistles`, 'Lower it by an octave or two');
   }
 }
@@ -157,7 +158,7 @@ function shape(add, { piece, g, loop }) {
   const { perBar } = piece, tracks = piece.tracks.filter((t) => t.notes.length), sections = piece.sections || [];
   const idle = piece.tracks.filter((t) => !t.notes.length);
   if (!tracks.length) return add(100, true, 'There is not a single note in it', 'Give the sections tracks to play and the tracks patterns');
-  if (idle.length) add(41, false, `${listed(idle.map(called))} never plays`, 'Let it play in a section, or take it out');
+  if (idle.length) add(41, false, `${listed(idle.map(called))} never play${idle.length > 1 ? '' : 's'}`, 'Let it play in a section, or take it out');
   const total = Math.max(piece.bars || 0, 1), sounding = Array.from({ length: total }, () => new Set());
   for (const t of tracks) for (const n of t.notes) for (let b = Math.max(0, Math.floor(n.beat / perBar + 0.02)); b < total && b * perBar < n.beat + Math.max(n.length, 0.01) - 0.02; b++) sounding[b].add(t.id);
   const first = sounding.findIndex((s) => s.size), end = sounding.findLastIndex((s) => s.size), empty = sounding.map((s, b) => (s.size || b < first || b > end ? 0 : b + 1)).filter(Boolean), late = total - 1 - end;
@@ -179,10 +180,9 @@ function shape(add, { piece, g, loop }) {
     if (whole[b] && whole[b] === whole[b - 4]) { still++; if (still > longest) { longest = still; where = from; } } else { still = 0; from = b - 3; }
   }
   if (!same.length && !loop && longest + 4 > g.still) add(47, false, `Nothing changes for ${longest + 4} bars, from bar ${where + 1} on`, 'Every 8 bars something should come, go or vary: a hat pattern, a counter melody, a fill, a filter or a gap in the drums');
-  for (const t of tracks.filter((x) => x.group === 'lead')) {
-    const list = Array.from({ length: total }, (_, b) => bar(t, b)).filter(Boolean), kinds = new Set(list);
-    if (list.length >= (['techno', 'house'].includes(g.key) ? 12 : 6) && kinds.size === 1) { add(50, false, `${called(t)} repeats one single bar ${list.length} times`, 'Write a phrase of at least two, better four bars: a call, an answer, and an ending that differs the second time'); break; }
-  }
+  const leads = tracks.filter((x) => x.group === 'lead').map((t) => { const list = Array.from({ length: total }, (_, b) => bar(t, b)).filter(Boolean); return { t, times: list.length, kinds: new Set(list).size }; });
+  // Beside a real melody a small figure may go round and round.
+  if (leads.length && leads.every((l) => l.kinds === 1) && leads[0].times >= (['techno', 'house'].includes(g.key) ? 12 : 6)) add(50, false, `${called(leads[0].t)} repeats one single bar ${leads[0].times} times`, 'Write a phrase of at least two, better four bars: a call, an answer, and an ending that differs the second time');
   if (loop || total < 16) return;
   const set = (s) => tracks.filter((t) => Array.from({ length: s.bars }, (_, k) => sounding[s.bar + k]).filter((x) => x?.has(t.id)).length > s.bars / 3).map((t) => t.id).sort().join(' ');
   const sets = sections.map(set), full = sounding.filter((s) => s.size >= tracks.length * 0.95).length / total;
@@ -192,7 +192,8 @@ function shape(add, { piece, g, loop }) {
   else if (total >= 24 && tracks.length >= 4) {
     const most = Math.max(...sounding.map((s) => s.size));
     if (sounding[0].size >= most) add(33, false, 'It begins with everything at once, without an intro', 'Give it 4 bars with only one or two tracks first');
-    if (sounding[end].size >= most && whole[end] === whole[Math.max(0, end - 4)]) add(32, false, 'It just stops: the last bar is like those before, with all tracks playing', 'End with an outro of 2 to 4 bars that thins out, or with one last held chord');
+    const busy = (b) => tracks.reduce((n, t) => n + t.notes.filter((x) => Math.floor(x.beat / perBar + 0.02) === b).length, 0);
+    if (sounding[end].size >= most && busy(end) >= 0.7 * busy(end - 4)) add(32, false, 'It just stops: the last bar is like those before, with all tracks playing', 'End with an outro of 2 to 4 bars that thins out, or with one last held chord');
   }
 }
 
