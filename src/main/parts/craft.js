@@ -18,7 +18,7 @@ const { make } = require('../craft/maker');
 const { Shelf } = require('../craft/shelf');
 const critic = require('../critic');
 const { levelOf } = require('../cost-level');
-const { laid, shownIn } = require('../craft/ask');
+const { laid } = require('../craft/ask');
 const { collect, place, tell: listed } = require('../craft/inputs');
 const { isSmall } = require('../craft/small');
 const { LUNA } = require('../thrift');
@@ -57,7 +57,7 @@ module.exports = (ctx) => {
     jobs.show();
   };
   const level = () => levelOf(settings.get('pace'));
-  const rounds = (job) => (job.fast ? 0 : CLEAR[settings.get('critic')] ?? critic.ROUNDS[level()]);
+  const rounds = (job) => (job.fast ? 0 : job.careful || job.once ? 4 : CLEAR[settings.get('critic')] ?? critic.ROUNDS[level()]);
 
   /** Another program is started for the first time only after a yes, and from then on without a question. */
   async function permitted(tool, job, signal) {
@@ -100,7 +100,6 @@ module.exports = (ctx) => {
       allowed.catch((e) => { no = e; ctl.abort(); }); // the thinking goes on while the question is open, the program does not
       book = undo?.beside(job.text);
       const more = (tool.more || []).filter((m) => m.when.test(words)).map((m) => m.text), notes = [], spare = sparing();
-      let seen = new Set();
       const fitted = Object.assign(Object.create(tool), {
         check: (source, o) => tool.check?.(source, { ...o, inputs }) || [],
         make: async (o) => {
@@ -115,16 +114,19 @@ module.exports = (ctx) => {
           if (small && ++turns > CHANGES) throw Object.assign(new Error('That is more than a small change.'), { more: true });
           await jobs.hold(job, signal); // between two versions is where a pause takes hold
           notes.push(...jobs.heard(job));
-          const best = level() === 'best', before = seen;
-          seen = shownIn(input);
           return ctx.parts.web.think(job, () => {
             const marks = !thrift.refused.has('marks');
-            return { ...(small && { model: LUNA }), input: laid(input, { more, notes, marks, on, seen: before, shrink: best ? null : shrink }), reasoning: { effort: small || first || stuck ? 'low' : 'none' }, ...(marks && { prompt_cache_options: { mode: 'explicit' } }) };
+            return { ...(small && { model: LUNA }), input: laid(input, { more, notes, marks, on, shrink: level() === 'best' ? null : shrink }), reasoning: { effort: small || first || stuck ? 'low' : 'none' }, ...(marks && { prompt_cache_options: { mode: 'explicit' } }) };
           }, { signal, asked: job.text, stuck, kind: 'craft' });
         };
       };
+      // The examiner asks once for each version. Nothing of that is read again, so nothing of it is put into the cache.
+      const examined = async (input, { judge, first, stuck = 0 } = {}) => {
+        await jobs.hold(job, signal);
+        return ctx.parts.web.think(job, () => ({ input, reasoning: { effort: judge || first || stuck ? 'low' : 'none' }, ...(!thrift.refused.has('marks') && { prompt_cache_options: { mode: 'explicit' } }) }), { signal, asked: job.text, stuck, kind: 'craft' });
+      };
       const given = [jobs.givenTo(job), listed(inputs), ready.given].filter(Boolean).join('\n\n');
-      const one = (o) => make({ tool: fitted, craft: seat, program, critic, signal, dir: into, project: entryOf, request: job.text, given, ready, rounds: rounds(job), step: (text) => step(job, text), think: asking({ on: rounds(job) > 0 }), ...o });
+      const one = (o) => make({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), ask: examined, tool: fitted, craft: seat, program, critic, signal, dir: into, project: entryOf, request: job.text, given, ready, rounds: rounds(job), step: (text) => step(job, text), think: asking({ on: rounds(job) > 0 }), ...o });
       const from = (n) => { const d = path.join(into, n); fs.mkdirSync(d, { recursive: true }); return d; };
 
       async function whole() {
@@ -155,6 +157,7 @@ module.exports = (ctx) => {
       step(job, 'Putting it into your documents');
       entry = await shelf.put({ ...made, tool: tool.key, request: job.text, inputs }, { project: entryOf, note: noting(undo, book) });
       brought(job, entry, tool);
+      ctx.parts.critic?.keep(entry, made, { tool, job });
       const left = made.then?.length ? after(job, made.then) : '';
       return [tell(entry, made, tool), left].filter(Boolean).join('\n\n');
     } finally {
@@ -188,7 +191,7 @@ module.exports = (ctx) => {
     const facts = Object.entries(entry.facts || {}).map(([k, v]) => `${k} ${v}`).join(', ');
     const line = made.said && made.said.length < 160 ? made.said.replace(/[.\s]*$/, '.') : `“${entry.title}” is ready.`;
     return [`${line} It’s in Documents, in Bob\\${path.basename(entry.folder)}.`, `**${entry.title}**, made with ${tool.name}${entry.version > 1 ? `, version ${entry.version}` : ''}\n${entry.files.map((f) => `- ${path.basename(f.path)}${f.what ? `: ${f.what}` : ''}`).join('\n')}`,
-      facts && `Measured: ${facts}.`, made.turns ? `I looked it over ${made.turns === 1 ? 'once' : `${made.turns} times`}${made.score !== null && made.score !== undefined ? ` and give it ${made.score} out of 10` : ''}.` : '',
+      facts && `Measured: ${facts}.`, ctx.parts.critic?.of(entry.id) ? ctx.parts.critic.course(entry.id) : made.turns ? `I looked it over ${made.turns === 1 ? 'once' : `${made.turns} times`}${made.score !== null && made.score !== undefined ? ` and give it ${made.score} out of 10` : ''}.` : '',
       ...(made.tells || []), made.findings?.length ? `Still not perfect: ${made.findings.slice(0, 3).join('; ')}.` : ''].filter(Boolean).join('\n\n');
   }
 
@@ -265,6 +268,6 @@ module.exports = (ctx) => {
   }
 
   require('../packs/craft').craft = { here: () => craft.here(), start };
-  const api = { start, begin, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => shelf.drop(id), craft, shelf, sparing };
+  const api = { start, begin, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return shelf.drop(id); }, craft, shelf, sparing };
   return api;
 };

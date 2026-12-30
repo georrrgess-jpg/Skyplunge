@@ -521,8 +521,6 @@ class Jobs {
     if (finished(job) && !job.delegated && !job.retried) this.pace.learn(paceOf(job), this.worked(job), { usd: job.spent?.usd || 0, program: programOf(job), size: sizeOf(job) });
     this.whenOver.forEach((f) => f(job, state));
     if (!finished(job)) for (const j of this.waitingFor(job)) this.skip(j);
-    // Whoever was dropped has nothing to tell, and the others of the wish need not wait for it any more.
-    if (state === 'dropped' && job.group && this.held.some((j) => j.group === job.group && !this.making(j.group))) this.release();
     // What was held back to be told together with this one is told now, and not when the time for it is up.
     if (this.held.length && !job.own && job.kind === 'hands' && this.held.every((j) => j.group && this.kin(j.group).every((x) => x.ended))) {
       clearTimeout(this.telling);
@@ -978,6 +976,8 @@ class Jobs {
     }
     this.recent = this.recent.filter((j) => j.id !== id);
     left.forEach((j) => this.drop(j.id)); // they had nothing to go on from
+    // Whoever was dropped has nothing to tell, and the others of the wish need not wait for it any more.
+    if (gone?.group && this.held.some((j) => j.group === gone.group) && !this.kin(gone.group).some((j) => !j.ended)) this.release();
     this.show();
     this.side();
     this.pump();
@@ -1257,7 +1257,7 @@ class Jobs {
         job.retryBlocked = true;
         job.problem = 'I couldn’t verify the result.';
         text = '';
-      }
+      } else if (!job.work && this.polish) text = await this.polish(job, text, ctl.signal); // a longer text is read once more, see parts/critic.js
     } catch (e) {
       job.problem = ctl.signal.aborted ? 'it took too long' : e?.message || 'no answer came';
       if (e?.cancelled) job.cancelled = true;
