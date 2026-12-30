@@ -22,7 +22,7 @@ def piece(kind, mat):
     foot = bob.lathe(base + [(0.24, 0.32), (0, 0.34)], mat=mat)
     side = [(-0.20, 0.0), (0.22, 0.0), (0.23, 0.30), (0.15, 0.62), (0.0, 0.92), (-0.04, 1.02), (-0.09, 0.88), (-0.28, 0.72), (-0.42, 0.52), (-0.38, 0.42), (-0.28, 0.42), (-0.16, 0.50), (-0.08, 0.46), (-0.18, 0.24)]
     head = bob.plate(side, 0.22, curve=True, stand=True, bevel=0.05, at=(0, 0, 0.30), rot=(0, 0, 90), mat=mat)
-    return bob.group('Knight', foot, head)
+    return bob.group('Knight', foot, head, rot=(0, 0, 50))
 for x in range(8):
     for y in range(8):
         bob.box((1, 1, 0.1), at=(x - 3.5, y - 3.5, -0.05), bevel=0.004, mat=bob.mat('walnut') if (x + y) % 2 == 0 else bob.mat('maple'))

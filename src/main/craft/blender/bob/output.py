@@ -187,7 +187,7 @@ def picture(path, size, samples, seconds=40, tune=True):
       # A model before the open sky: only the model counts, or a bright sky would darken it.
       seen, redo = _covered(path, size), True
       if seen is not None:
-        lum, aim = lum[seen], 0.24
+        lum, aim = lum[seen], 0.42
     mid = float(np.exp(np.mean(np.log(np.clip(lum, 1e-3, 4.0)))))
     v.exposure = float(np.clip(math.log2(aim / max(mid, 1e-4)), -1.6, 1.6)) * 0.75
   glow = any(m.get('bob_glow') and m.users for m in bpy.data.materials)
