@@ -24,6 +24,7 @@
 [data-page='learned'], [data-area='learned'] { --area: #f2b8e6; --s1: #ffb38a; --s2: #d862b4; --s3: #6a3fc0; }
 [data-page='files'], [data-area='files'] { --area: #ffc46b; --s1: #ffc04a; --s2: #ef7d3a; --s3: #b23a63; }
 [data-page='connections'], [data-area='connections'] { --area: #62d9c3; --s1: #7be3b4; --s2: #1fa3a0; --s3: #2d5fbe; }
+[data-page='aides'], [data-area='aides'] { --area: #a5c8ff; --s1: #8fe3d0; --s2: #5b8def; --s3: #6048ba; }
 [data-page='skills'], [data-area='skills'] { --area: #bfa8ff; --s1: #ffa0c4; --s2: #8f63ee; --s3: #4a45c9; }
 [data-page='web'], [data-area='web'] { --area: #85bdff; --s1: #8fdcf5; --s2: #3f8df0; --s3: #4a45c9; }
 [data-page='history'], [data-area='history'] { --area: #a8d97f; --s1: #f5d873; --s2: #5fae6b; --s3: #1c7d86; }
@@ -66,6 +67,7 @@
 :root[data-look='light'] :is([data-page='learned'], [data-area='learned']) { --area: #9c2f7d; }
 :root[data-look='light'] :is([data-page='files'], [data-area='files']) { --area: #8a5600; }
 :root[data-look='light'] :is([data-page='connections'], [data-area='connections']) { --area: #0b6e62; }
+:root[data-look='light'] :is([data-page='aides'], [data-area='aides']) { --area: #2256a9; }
 :root[data-look='light'] :is([data-page='skills'], [data-area='skills']) { --area: #6b44c8; }
 :root[data-look='light'] :is([data-page='web'], [data-area='web']) { --area: #1d5fb8; }
 :root[data-look='light'] :is([data-page='history'], [data-area='history']) { --area: #3f6c12; }
