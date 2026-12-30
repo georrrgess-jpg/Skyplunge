@@ -181,6 +181,7 @@ async function everyone(t, options) {
   add('web');
   add('workspace');
   add('writing');
+  add('projects');
   add('proof');
   add('templates');
   // A request containing a personal answer now has its own route before
