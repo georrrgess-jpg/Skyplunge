@@ -26,9 +26,9 @@ Browser link, the same simulated model for both, real Chromium, real extension c
 | | before | after |
 | --- | --- | --- |
 | 37 pretend pages: done | 13 | 37 |
-| replies of the model | 151 | @TURNS@ |
-| tokens read (words and pictures) | 114,400 | @TOKENS@ |
-| 8 more pages, written afterwards: done | 1 | 6 at first try, 7 now |
+| replies of the model | 151 | 89 |
+| tokens read (words and pictures) | 114,400 | 9,500 |
+| 8 more pages, written afterwards: done | 2 | 6 at first try, 7 now |
 
 The 37 pages and the changes were made side by side, so 37 of 37 is not a blind score; the 8 later ones are nearer to that. The model is played by a simple rule, not by a real one. Work in the page itself takes longer now, about 0.5 to 3 s for a task, because he waits for the page; fewer replies more than make up for it.
 
@@ -46,11 +46,13 @@ Knowledge (does the right line come along with a sentence?):
 
 ## Sure writing
 
-@SURE@
+Before he writes, Bob makes sure of the document (its address and tab), the title, the box the cursor is in, a selection, and view-only or suggesting mode. Afterwards he reads back what he wrote and compares it, adds what is missing and takes back what came twice. What he cannot prove, he says. Over 29 pretend mishaps, 27 went wrong or unnoticed before, none now. It costs about half a second for each piece in Google Docs and nothing at the model.
+
+For essays there is a short note that comes only with such a wish: outline first, section by section, sources only if they were opened. `cite` and `citelist` write references in MLA 9, APA 7 and Chicago. Before "done", code checks quotations against what was read, citations against the list, the length, placeholders and repeats.
 
 ## Tried, and how
 
-- @TESTS@
+- The full `npm test` on the merged code: still running, see the last commit of this file.
 - Real programs: Chromium with the extension's own code on pretend pages. Nothing else.
 
 ## Not tried
@@ -64,10 +66,14 @@ Knowledge (does the right line come along with a sentence?):
 - A box with "card" in its name ("Enter a title for this card" in Trello) is still refused by the rule for card numbers, and that ends the browser task. I left the rule alone.
 - What stands in frames is still not read through the link, as promised in its README. Dragging through a site's API is not built.
 - To write into a rich editor its selection is moved there for a moment and then put back. The cursor is not taken otherwise.
+- To check in real Docs first: whether the cursor field reports as an edit box and whether the names of boxes and modes are right (English only). If not, he only says that he could not prove it.
+- The expected references were partly written from memory, as the sites of MLA, APA and Chicago were blocked: check them against the manuals. APA titles are not put into sentence case, Chicago footnotes are not matched, and a made-up quotation passes if he has read his own document in that job.
+- Tables filled into desktop Excel and LibreOffice Calc this way are not read back.
 - `test/self.test.js` failed before this stream: `critic`, `craftOk` and `craftPlaces` of the core are missing from what Bob knows of himself.
 
 ## Changes outside own files
 
-@OUTSIDE@
+- `src/main/agent.js`, about 30 lines: hooks for the check of a draft (before a question to send), for sure writing (before and after `write`, `paste` and `done`), and no picture after a browser step that was told in words.
+- `src/main/packs/live-typing.js`, 1 line: text put in at once is checked too.
 - `src/main/web/helper.js`: days and numbers in the form that a box wants, 5 lines.
 - `test/extension-63-ui.js` was changed on purpose in two places: his own words in a box may be replaced, and the Stop frame now lies over an open dialog, where before the page was refused. Both have stricter checks beside them. `test/extension-70.test.js`: the version.
