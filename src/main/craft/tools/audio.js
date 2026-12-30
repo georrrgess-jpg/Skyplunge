@@ -93,7 +93,7 @@ module.exports = {
     const { plan: p, bad } = read(source, seen), { media } = seen;
     if (bad.length) throw Object.assign(new Error(bad.join('\n')), need);
     const name = String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').trim().slice(0, 60) || 'Recording', asked = p.kind === 'as it is' && p.out.lufs === null ? 'keep' : p.out.lufs;
-    if (p.each && p.use.length > 1) return each(p, this, { source, dir, signal, step, run, seen, ask, request, title });
+    if (p.each && p.use.length > 1) return each(p, this, { source, dir, signal, step, run, seen, ready: seen, ask, request, title });
     const order = {
       do: 'master', kind: p.kind === 'voice' ? 'voice' : 'music', inputs: Object.fromEntries(Object.values(media).map((m) => [m.id, { file: m.wav, words: seen.words[m.id] || [] }])),
       use: p.use, cut: p.cut, fillers: p.fillers, clean: p.clean || {}, noiseFrom: p.clean?.from != null ? { file: p.use[0].file, from: p.clean.from, to: p.clean.to } : null,

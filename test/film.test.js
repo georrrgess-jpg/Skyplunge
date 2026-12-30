@@ -129,7 +129,7 @@ test('DaVinci Resolve gets a script only where it still runs them, and only afte
   const R = require('../src/main/craft/film/resolve'), had = { ...R }, d = folder(t), file = path.join(d, 'Sea.fcpxml'), c = cut({ clips: [{ file: 'c1', from: 1, to: 4 }] }), asks = [];
   t.after(() => Object.assign(R, had));
   let says = false;
-  const go = (files = [{ path: file }]) => TOOLS.get('film').placed({ files, folder: d, title: 'Sea' }, { cut: c }, { ask: async (k) => { asks.push(k); return says; } });
+  const go = (files = [{ path: file }]) => TOOLS.get('film').placed({ files, folder: d, title: 'Sea' }, { cut: c }, { ask: async (_question, { key }) => { asks.push(key); return says; } });
   let put = null;
   Object.assign(R, { where: async () => '', version: async () => ({ version: '20.2.1', studio: null }), install: (body, title) => { put = body; return { name: `${title}.lua` }; } });
   assert.equal(await go([{ path: 'x.mp4' }]), ''); assert.match(await go(), /File, Import, Timeline/); assert.deepEqual(asks, [], 'nobody is asked about a program that is not there');
