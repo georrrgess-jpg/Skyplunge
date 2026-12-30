@@ -52,6 +52,8 @@ const fields = {
   click: ['tabId', 'origin', 'doc', 'ref', 'approved'],
   fill: ['tabId', 'origin', 'doc', 'ref', 'approved', 'value'],
   enter: ['tabId', 'origin', 'doc', 'ref', 'approved'],
+  // Into a box that holds something already, with a person's yes for just that. And waiting until a page has done its part.
+  refill: ['tabId', 'origin', 'doc', 'ref', 'approved', 'value'], settle: ['tabId', 'origin', 'doc', 'wait'],
   // The words of a page that was just read, marks on them, and later "less", "next" and so on to those marks.
   text: ['tabId', 'origin', 'doc'], mark: ['tabId', 'origin', 'doc', 'marks', 'view'], marks: ['tabId', 'origin', 'act'],
   // Tabs by their number, each time with the site and the page that were meant.
@@ -76,7 +78,8 @@ const valid = {
   ref: (n) => Number.isInteger(n) && n >= 1 && n <= 250,
   // A person's yes, or 'rule': no question, and the browser refuses it wherever one is needed.
   approved: (v) => v === true || v === 'rule',
-  value: (s) => typeof s === 'string' && s.length > 0 && s.length <= 4000 && !/\p{Cc}/u.test(s),
+  value: (s) => typeof s === 'string' && s.length > 0 && s.length <= 4000 && !/[^\P{Cc}\n]/u.test(s),
+  wait: (s) => ['short', 'normal', 'long'].includes(s),
   direction: (s) => s === 'up' || s === 'down',
   film: (f) => record(f) && ['state', 'captions', 'chapters', 'seek', 'play', 'pause', 'still', 'probe'].includes(f.do) &&
     Object.keys(f).every((k) => k === 'do' || (Object.hasOwn(FILM, k) && FILM[k](f[k]))),

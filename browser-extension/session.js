@@ -8,6 +8,7 @@ const EVERY = 'https://*/*';     // what the browser is asked for in "All sites"
 const ALL = 'all-sites';         // where that switch is kept, beside the sites
 const AGREED = 'asks-less';      // that they know harmless steps are not asked about any more
 const ACTS = ['click', 'fill', 'enter'];
+const TRY = ['FULL', 'VALUE', 'CHOICE']; // the page left the box as it was, and the person's task goes on
 
 // What Bob may ask of his own marks once they lie on a page. None of it touches the page itself.
 const MARKS = ['less', 'normal', 'more', 'main', 'number', 'answer', 'against', 'next', 'back', 'clear', 'state'];
@@ -459,7 +460,9 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
   }
 
   async function work(req, live) {
-    const { op, tabId, origin, doc, ref, value, direction, approved } = req;
+    const { tabId, origin, doc, ref, value, direction, approved } = req;
+    // The same step, for a box that holds something: only ever with a person's yes.
+    const over = req.op === 'refill', op = over ? 'fill' : req.op;
     const tab = await api.tabs.get(tabId).catch(() => null);
     if (!live()) return stale;
     if (!tab) return denied;
@@ -484,6 +487,7 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
     }
     if (jobs.get(tabId) !== existing || access(tab) !== choice) return stale;
     if (op === 'video') return watch(req, existing, tab, live);
+    if (op === 'settle') return settles(req, existing, tab, live);
     if (op !== 'read') {
       if (!existing?.usable || doc !== existing.doc || tab.url !== existing.url) return stale;
       if (op === 'text' || op === 'mark') return reading(req, tab, existing, live);
@@ -493,7 +497,7 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
         // Either a person said yes to this very step, or the site is free and the page agrees that it is harmless.
         const may = approved === true || (approved === 'rule' && choice === 'always' && !existing.careful && free(tab, origin));
         if (!may || !Number.isInteger(ref) || ref < 1 || ref > 250 ||
-            (op === 'fill' && (typeof value !== 'string' || !value || value.length > 4000))) return denied;
+            (op === 'fill' && (typeof value !== 'string' || !value || value.length > 4000)) || (over && approved !== true)) return denied;
         const out = existing.out?.get(ref);
         if (out && !welcome(out)) return denied;
       }
@@ -510,7 +514,7 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
     if (all) input.wide = true;
     if (op === 'scroll') input.direction = direction;
     if (ACTS.includes(op)) Object.assign(input, { ref, approved });
-    if (op === 'fill') input.value = value;
+    if (op === 'fill') Object.assign(input, { value, ...(over && { over: true }) });
     tell();
     // Where the browser names its documents, a press goes to the one that was read or to none.
     const target = op !== 'read' && job.document ? { tabId, documentIds: [job.document] } : { tabId, frameIds: [0] };
@@ -520,6 +524,7 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
       await api.tabs.sendMessage(tabId, { type: 'end', doc: input.doc }, { frameId: 0 }).catch(() => {});
       return stale;
     }
+    if (op !== 'read' && TRY.includes(data?.code)) return failed(data.code, data.error);
     if (!data || data.error) {
       if (data?.why) stayed.set(tabId, { url: tab.url, why: data.why });
       await end(tabId);
@@ -563,6 +568,22 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
     });
     return ok({ origin, tabId, doc: job.doc, ...report, elements,
       ...(choice === 'always' && !job.careful && free(tab, origin) && { free: true }) });
+  }
+  /** Until the page has done what the last step set off. It may be gone to another address by then, which is an answer too. */
+  async function settles({ tabId, origin, doc, wait }, job, tab, live) {
+    if (!job || job.doc !== doc || !page.calm) return stale;
+    begin(tabId, origin);
+    if (tab.url !== job.url || tab.pendingUrl || tab.status === 'loading') return ok({ moved: true });
+    const input = wait === 'short' ? { first: 220, quiet: 90, most: 1200, busy: 2500 } : wait === 'long' ? { first: 1500 } : {};
+    let timer;
+    const frames = await Promise.race([
+      api.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: page.calm, args: [input] }).catch(() => null),
+      new Promise((resolve) => { timer = setTimeout(resolve, 6500, null); }),
+    ]);
+    clearTimeout(timer);
+    if (!live() || jobs.get(tabId) !== job) return stale;
+    const now = await api.tabs.get(tabId).catch(() => null), data = frames?.[0]?.result;
+    return ok({ ...(data?.changed && { changed: true }), ...((!data || now?.url !== job.url) && { moved: true }) });
   }
   // What may be asked about a video, and nothing beside it. None of it changes the page, so what was read there still counts.
   const WATCH = ['state', 'captions', 'chapters', 'seek', 'play', 'pause', 'still', 'probe'];
@@ -713,7 +734,7 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
     const { op, tabId, origin } = req;
     const generation = connection;
     // End and disconnect must interrupt even a first read waiting on tabs.get.
-    if (['read', 'text', 'mark', 'scroll', 'video', 'end', ...ACTS].includes(op)) {
+    if (['read', 'text', 'mark', 'scroll', 'video', 'settle', 'refill', 'end', ...ACTS].includes(op)) {
       if (typeof origin !== 'string' || !origin || !Number.isInteger(tabId) || tabId < 0) return denied;
       if (op === 'end') {
         const work = jobs.get(tabId) || busy.get(tabId);

@@ -18,10 +18,11 @@ function inPage(request) {
     const { right, bottom } = el.getBoundingClientRect();
     return document.elementFromPoint(1, 1) === el && document.elementFromPoint(right - 2, bottom - 2) === el;
   }
-  const clean = (s, max = 180) => String(s || '').slice(0, max * 2)
+  // `lines`: the ends of lines stay, so that one fact of a page can be asked for without the rest of it.
+  const clean = (s, max = 180, lines = false) => String(s || '').slice(0, max * 2)
     .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')
-    .replace(/[\s\p{Cc}]+/gu, ' ').trim().replace(/<<</g, '‹‹‹').replace(/>>>/g, '›››')
-    .replace(/\b(?:\d[ -]?){13,19}\b/g, '[private]')
+    .replace(lines ? /[^\S\n]+|[^\P{Cc}\n]+/gu : /[\s\p{Cc}]+/gu, ' ').replace(/ *\n[\n ]*/g, '\n').trim().replace(/<<</g, '‹‹‹').replace(/>>>/g, '›››')
+    .replace(/\b(?:\d[ \n-]?){13,19}\b/g, '[private]')
     .replace(/\b(password|passcode|verification code|one.time code|api key|access token)\s*[:=]\s*\S+/gi, '$1 [private]')
     .slice(0, max);
 
@@ -45,7 +46,18 @@ function inPage(request) {
     return r.width > 1 && r.height > 1 && r.right + scrollX > 0 && r.bottom + scrollY > 0;
   }
 
-  function words(el, max = 180) {
+  // Which piece of the page a text stands in. Two of them are two lines, two cells of a row are one with a dot between.
+  const boxes = new Map();
+  function boxOf(el) {
+    const known = boxes.get(el);
+    if (known) return known;
+    let at = el;
+    while (at.parentElement && /^(?:inline|contents|ruby)/.test(getComputedStyle(at).display)) at = at.parentElement;
+    const cell = at.closest('td,th,[role=cell],[role=gridcell]'), box = { at, row: cell?.closest('tr,[role=row]') };
+    boxes.set(el, box);
+    return box;
+  }
+  function words(el, max = 180, lines = false) {
     if (!el || el.closest?.(skip + ',' + edit)) return '';
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
@@ -54,11 +66,14 @@ function inPage(request) {
         return visible(node) || getComputedStyle(node).display === 'contents' ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_REJECT;
       },
     });
-    let node, text = '', seen = 0;
+    let node, text = '', seen = 0, last = null;
     while ((node = walker.nextNode()) && seen++ < 12000 && text.length < max * 2) {
-      if (node.nodeValue.trim()) text += ' ' + node.nodeValue.slice(0, max * 2);
+      if (!node.nodeValue.trim()) continue;
+      const box = lines && boxOf(node.parentElement);
+      text += (!box || !last || box.at === last.at ? ' ' : box.row && box.row === last.row ? ' · ' : '\n') + node.nodeValue.slice(0, max * 2);
+      last = box;
     }
-    return clean(text, max);
+    return clean(text, max, lines);
   }
 
   const sensitive = /pass(?:word|wd|code|phrase|key)|(?:^|[^a-z])(?:pwd|otp|pin|cvv\d?|cvc\d?|cv2|ssn|iban|2fa|mfa|cc|pan)(?:$|[^a-z])|one[- _]?time|(?:security|auth(?:entication)?|verification|confirmation|access|sms|backup|recovery)[- _]?(?:code|token|key)|secret|credential|credit[- _]?card|debit[- _]?card|(?:card|account|routing|social[- _]?security)[- _]?(?:num|no)|sort[- _]?code|captcha|sign[- _]?in|log[- _]?in/i;
@@ -204,8 +219,9 @@ function inPage(request) {
     else if (el.matches('input[type=checkbox],[role=checkbox],[role=switch]')) role = 'checkbox';
     else if (el.matches('input[type=radio],[role=radio]')) role = 'radio';
     else if (el.matches('select')) role = 'combobox';
+    else if (el.matches('input[type=range]')) role = 'textbox';
     else if (el.matches('textarea') || el.isContentEditable ||
-        (el.matches('input') && /^(text|search|email|tel|url|number|date|time)$/.test(type))) role = 'textbox';
+        (el.matches('input') && /^(text|search|email|tel|url|number|date|time|month|week|datetime-local)$/.test(type))) role = 'textbox';
     else if (el.matches('input') && !/^(button|submit)$/.test(type)) return null;
     const labeled = (el.getAttribute('aria-labelledby') || '').split(/\s+/).slice(0, 6)
       .map((id) => id && words(el.getRootNode().getElementById(id))).join(' ').trim();
@@ -248,6 +264,63 @@ function inPage(request) {
       el.getAttribute('formmethod'), form?.method, el.checked, el.getAttribute('aria-checked'), seen, act, opens]);
     return { el, role, name, identity, act, to, link, opens };
   }
+  // ------------------------------------------------ what helps to tell one control from another, and to fill it well ---
+  const CHOICES = '[role=option],[role=treeitem],[role=menuitemradio],[role=menuitemcheckbox],[role=gridcell]';
+  const tells01 = (el, ...names) => names.map((n) => el.getAttribute(n)).find((v) => v === 'true' || v === 'false');
+  const filled = (el) => !!(el.isContentEditable ? el.textContent.trim() : el.value);
+  /** What Bob may know of a control beside its name. Never what is written in it, only that something is. */
+  function facts({ el, role, act }) {
+    const out = {}, on = 'checked' in el && /^(?:checkbox|radio)$/.test(el.type) ? String(el.checked) : tells01(el, 'aria-checked');
+    if (['checkbox', 'radio'].includes(role) || el.matches('[role=menuitemradio],[role=menuitemcheckbox]')) out.on = on === 'true';
+    else if (tells01(el, 'aria-selected', 'aria-pressed') === 'true') out.on = true;
+    if (el.hasAttribute('aria-expanded')) out.open = el.getAttribute('aria-expanded') === 'true';
+    if (el.matches(CHOICES)) out.pick = true;
+    if (role === 'button' && el.matches('[role=combobox],[aria-haspopup=listbox]')) out.picks = true;
+    if (role !== 'textbox') return out;
+    if (el.matches('input') && /^(?:number|date|time|month|week|datetime-local|range)$/.test(el.type)) out.kind = el.type;
+    else if (el.matches('textarea') || (el.isContentEditable && el.getAttribute('aria-multiline') !== 'false')) out.lines = true;
+    const form = [el.placeholder, el.getAttribute('aria-placeholder')].find((t) => /^[dmyjat]{1,4}([./ -])[dmyjat]{1,4}\1 ?[dmyjat]{1,4}\.?$/i.test(t || ''));
+    if (form) out.form = form.toLowerCase();
+    if (el.matches('[role=combobox],[aria-autocomplete=list],[aria-autocomplete=both],[aria-haspopup=listbox],[list]')) out.suggests = true;
+    if (filled(el) && el.type !== 'range') out.full = act === 'search' || mine.has(el) ? 'own' : true;
+    return out;
+  }
+  const HEADS = 'h1,h2,h3,h4,h5,h6,legend,caption,summary,[role=heading],[role=rowheader],th[scope=row]';
+  const short = (t) => clean(t.split('\n')[0], 60);
+  /** What a piece of the page is called: by its heading, its first words, or the heading right above it. */
+  function called(box, el) {
+    const head = [...box.querySelectorAll(HEADS)].find((h) => !h.contains(el) && !el.contains(h) && words(h));
+    if (head) return short(words(head));
+    const said = box.getAttribute('aria-label') || (box.getAttribute('aria-labelledby') && words(box.getRootNode().getElementById(box.getAttribute('aria-labelledby').trim().split(/\s+/)[0])));
+    if (said) return short(clean(said));
+    const above = box.previousElementSibling;
+    if (above && (above.matches(HEADS) || above.querySelector(HEADS))) return short(words(above));
+    const own = words(el);
+    for (const line of words(box, 400, true).split(/\n| · /)) if (line && line !== own && /[\p{L}\p{N}]/u.test(line)) return short(line);
+    return '';
+  }
+  /** The largest piece around this control that holds none of the others with its name. */
+  function alone(el, others) {
+    let box = el;
+    for (let up = el.parentElement || el.getRootNode().host; up && up !== document.body; up = up.parentElement || up.getRootNode().host) {
+      if (others.some((o) => o !== el && up.contains(o))) break;
+      box = up;
+    }
+    return box;
+  }
+  function places(items) {
+    const groups = new Map();
+    for (const item of items) groups.set(item.name, [...(groups.get(item.name) || []), item]);
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      const others = group.map((g) => g.el);
+      for (const item of group) {
+        item.box = alone(item.el, others);
+        item.near = item.box === item.el ? '' : called(item.box, item.el);
+      }
+    }
+  }
+  const mine = prior?.mine || new WeakSet(); // boxes that Bob himself has filled: he may put his own words right
 
   // A Next label is not enough. Require an unambiguous association with this
   // particular table, both when reporting the pager and when pressing it.
@@ -269,13 +342,21 @@ function inPage(request) {
     const refs = prior.refs;
     prior.refs = null;
     if (op === 'scroll' && ['up', 'down'].includes(direction)) {
-      const before = scrollY;
-      window.scrollBy({ top: (direction === 'down' ? 1 : -1) * innerHeight * 0.8, behavior: 'instant' });
-      return { ok: true, moved: scrollY !== before };
+      const by = (box, high) => {
+        const before = box.scrollTop;
+        box.scrollBy({ top: (direction === 'down' ? 1 : -1) * high * 0.8, behavior: 'instant' });
+        return Math.abs(box.scrollTop - before) > 1;
+      };
+      if (by(document.scrollingElement || document.documentElement, innerHeight)) return { ok: true, moved: true };
+      // The page itself stands still: many programs scroll in a box of their own. The largest one is what is meant.
+      const inner = all('*').filter((el) => el.scrollHeight > el.clientHeight + 40 && el.clientHeight > 120 && /auto|scroll|overlay/.test(getComputedStyle(el).overflowY) && shown(el))
+        .sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth).slice(0, 3);
+      return { ok: true, moved: inner.some((box) => by(box, box.clientHeight)) };
     }
     if (!['click', 'fill', 'enter'].includes(op) || ![true, 'rule'].includes(request.approved) || !Number.isInteger(ref) || ref < 1) return denied;
     const was = refs[ref - 1], now = was && describe(was.el);
-    if (now?.identity !== was?.identity || !now || (was.grid && !pager(was.el, was.grid))) return stale;
+    if (now?.identity !== was?.identity || !now || (was.grid && !pager(was.el, was.grid)) ||
+        (was.near && (!was.box.isConnected || called(was.box, was.el) !== was.near))) return stale; // a row that shows something else by now
     const { el, role, name, act, link } = now;
     // Nobody was asked about this step, so it must not be one that sends or switches something, on any page.
     if (request.approved === 'rule' && (verdict || (act && act !== 'search'))) return denied;
@@ -283,7 +364,7 @@ function inPage(request) {
       if (role === 'textbox' || role === 'combobox' || typeof el.click !== 'function') return denied;
       const aim = link?.getAttribute('target');
       if (link) link.target = '_self'; // Bob stays in the tab they gave him
-      el.click();
+      press(el);
       if (link && aim === null) link.removeAttribute('target');
       else if (link) link.target = aim;
       return { ok: true, name };
@@ -296,33 +377,128 @@ function inPage(request) {
       }
       return { ok: true, name };
     }
-    if (typeof filling !== 'string' || !filling || filling.length > 4000 || /\p{Cc}/u.test(filling)) return denied;
+    if (typeof filling !== 'string' || !filling || filling.length > 4000 || /[^\P{Cc}\n]/u.test(filling)) return denied;
+    if (filling.includes('\n') && !facts(now).lines) return denied;
+    // Something else stands in it. It goes only when a person said so for this very box, or when it is Bob's own.
+    if (role === 'textbox' && facts(now).full === true && !(request.over === true && request.approved === true)) return { code: 'FULL', error: 'Something is written there already.' };
+    const refused = { code: 'VALUE', error: 'The page did not take that.' };
+    if (el.getBoundingClientRect().bottom < 0 || el.getBoundingClientRect().top > innerHeight) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+    if (el.type !== 'range') el.focus({ preventScroll: true });
     if (role === 'combobox') {
-      const matches = [...el.options].filter((o) => !o.matches(':disabled') && clean(o.label) === filling);
-      if (matches.length !== 1 || el.multiple) return denied;
-      el.selectedIndex = matches[0].index;
+      const loose = (t) => clean(t).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), want = loose(filling);
+      const open = [...el.options].filter((o) => !o.matches(':disabled')), names = open.map((o) => loose(o.label));
+      const fits = [(n, i) => clean(open[i].label) === filling, (n) => n === want, (n) => want && n.startsWith(want + ' '), (n) => want.length > 2 && (' ' + n + ' ').includes(' ' + want + ' ')]
+        .map((test) => open.filter((_, i) => test(names[i], i))).find((list) => list.length);
+      if (el.multiple) return denied;
+      if (fits?.length !== 1) return { code: 'CHOICE', error: fits ? 'Several choices are like that.' : 'There is no such choice.' };
+      el.selectedIndex = fits[0].index;
     } else if (role === 'textbox' && el.isContentEditable) {
-      if (el.textContent.trim() || el.querySelector('input,textarea,select,[contenteditable]')) return denied;
-      el.textContent = filling;
+      if (el.querySelector('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return denied;
+      return edits(el, filling, () => ({ ok: true, name }), refused);
     } else if (role === 'textbox' && el.matches('input,textarea')) {
-      if (el.value || (el.maxLength >= 0 && el.maxLength < filling.length)) return denied;
+      if (el.maxLength >= 0 && el.maxLength < filling.length) return refused;
       const proto = el.matches('input') ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
-      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, filling);
-      if (el.value !== filling) return denied;
+      const set = Object.getOwnPropertyDescriptor(proto, 'value').set, before = el.value;
+      set.call(el, filling);
+      if (el.value.replace(/\r\n?/g, '\n') !== filling) return set.call(el, before), refused;
+      mine.add(el);
     } else return denied;
     el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
     return { ok: true, name };
   }
 
+  /** The way a mouse does it. Menus and lists of the large libraries open when the button goes down, not with a bare click. */
+  function press(el) {
+    if (el.getBoundingClientRect().bottom < 0 || el.getBoundingClientRect().top > innerHeight) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const r = el.getBoundingClientRect(), root = el.getRootNode();
+    const at = { bubbles: true, cancelable: true, composed: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+    const mouse = (type, more) => el.dispatchEvent(new MouseEvent(type, { ...at, detail: 1, ...more }));
+    const pointer = (type, more) => el.dispatchEvent(new PointerEvent(type, { ...at, pointerId: 1, pointerType: 'mouse', isPrimary: true, ...more }));
+    for (const [kind, over] of [['pointer', pointer], ['mouse', mouse]]) {
+      over(kind + 'over');
+      over(kind + 'enter', { bubbles: false });
+      over(kind + 'move');
+    }
+    const goesOn = pointer('pointerdown', { buttons: 1 });
+    if (goesOn && mouse('mousedown', { buttons: 1 }) && root.activeElement !== el && el.isConnected) el.focus({ preventScroll: true });
+    pointer('pointerup');
+    if (goesOn) mouse('mouseup');
+    if (el.isConnected) el.click();
+  }
+  /** Writes into an editor by the browser's own hand, so that the editor hears of it and keeps it. */
+  async function edits(el, value, good, refused) {
+    const plainly = (t) => t.replace(/[\s\u200b\ufeff]+/g, ''), there = () => plainly(el.textContent) === plainly(value), before = plainly(el.textContent);
+    const all = () => {
+      const range = document.createRange(), marked = getSelection();
+      range.selectNodeContents(el);
+      marked.removeAllRanges();
+      marked.addRange(range);
+    };
+    const given = (text) => { const d = new DataTransfer(); d.setData('text/plain', text); return d; };
+    const asEvent = (type, inputType, data) => new InputEvent(type, { inputType, data, dataTransfer: inputType === 'insertText' ? null : given(value), bubbles: true, cancelable: true, composed: true });
+    // Editors keep their text elsewhere and draw it. Which of these one listens to differs, so each is tried and looked at.
+    const ways = [
+      () => value.split('\n').forEach((line, i) => {
+        if (i) document.execCommand('insertParagraph');
+        if (line) document.execCommand('insertText', false, line);
+      }),
+      () => value.split('\n').forEach((line, i) => {
+        if (i) el.dispatchEvent(asEvent('beforeinput', 'insertParagraph', null));
+        if (line) el.dispatchEvent(asEvent('beforeinput', 'insertText', line));
+      }),
+      () => el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: given(value), bubbles: true, cancelable: true, composed: true })),
+    ];
+    mine.add(el);
+    for (const way of ways) {
+      all();
+      await new Promise((resolve) => setTimeout(resolve, 20)); // they hear of the selection a moment later
+      way();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      if (there()) return good();
+      if (plainly(el.textContent) !== before) break; // half of it: not to be made worse
+    }
+    return refused;
+  }
+
   prior?.close();
   const refs = [], elements = [], tables = [];
-  const selectors = 'a[href],button,summary,input,textarea,select,[contenteditable=true],[contenteditable=""],[role=link],[role=button],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[role=radio]';
-  for (const el of all(selectors).slice(0, 1600)) {
+  const selectors = 'a[href],button,summary,input,textarea,select,[contenteditable=true],[contenteditable=""],[role=link],[role=button],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[role=radio],[role=combobox],[role=option],[role=menuitemradio],[role=menuitemcheckbox],[role=treeitem],[role=gridcell][tabindex],[role=gridcell][aria-selected]';
+  let found = [];
+  for (const el of all(selectors).slice(0, 3000)) {
+    // A cell or an entry around a real control is the same thing twice, and the control is the one to press.
+    if (el.matches('[role=gridcell],[role=treeitem],[role=option]') && el.querySelector('a[href],button,input,[role=button]')) continue;
     const item = describe(el);
-    if (item) elements.push({ ref: refs.push(item), role: item.role, name: item.name, ...(item.act && { act: item.act }), ...(item.opens && { opens: true }), ...(item.to && { to: item.to }) });
-    if (refs.length === 250) break;
+    if (item) found.push(item);
   }
+  if (found.length > 250) {
+    // What is on top comes first, then what can be done, and of the links those in view.
+    const rank = ({ el, role }) => {
+      if (el.closest('dialog,[role=dialog],[role=menu],[role=listbox]')) return 0;
+      const r = el.getBoundingClientRect(), near = r.bottom > -innerHeight / 2 && r.top < innerHeight * 1.5;
+      return (role === 'link' ? 2 : 1) + (near ? 0 : 2);
+    };
+    const keep = new Set(found.map((item, i) => [rank(item), i, item]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 250).map((v) => v[2]));
+    found = found.filter((item) => keep.has(item));
+  }
+  places(found);
+  // For a control that has its name alone: the row or the heading it stands under, so that "X in Y" can be checked there too.
+  const heads = all(HEADS).filter((h) => visible(h) && words(h)).slice(0, 400);
+  const under = (el) => {
+    const row = el.closest('tr,[role=row]'), first = row && !row.querySelector('th[scope=col]') && [...row.querySelectorAll('td,th,[role=cell],[role=gridcell],[role=rowheader]')].find((c) => !c.contains(el) && words(c));
+    if (first) return short(words(first));
+    let near = null;
+    for (const h of heads) if (h !== el && !h.contains(el) && h.getRootNode() === el.getRootNode() && h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) near = h;
+    return near ? short(words(near)) : '';
+  };
+  for (const item of found) if (!item.near) item.area = under(item.el);
+  for (const item of found) {
+    elements.push({ ref: refs.push(item), role: item.role, name: item.name, ...(item.act && { act: item.act }), ...(item.opens && { opens: true }), ...(item.to && { to: item.to }),
+      ...(item.near && { near: item.near }), ...(item.area && { area: item.area }), ...facts(item) });
+  }
+  // Greyed out by the page. Worth knowing, so that nobody looks for them anywhere else.
+  const off = [...new Set(all('button:disabled,[role=button][aria-disabled=true],[role=menuitem][aria-disabled=true]').slice(0, 200)
+    .filter((el) => visible(el) && !privateControl(el)).map((el) => words(el) || clean(el.getAttribute('aria-label'))).filter((n) => n && !sensitive.test(n)))].slice(0, 20);
   const candidates = refs.filter(({ role, name }) => ['link', 'button'].includes(role) && pagerLabel.test(name));
   const grids = all('table,[role=table],[role=grid]').filter(visible);
   let budget = 24000;
@@ -364,7 +540,7 @@ function inPage(request) {
   const frame = document.createElement('div');
   frame.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483647!important';
   const shadow = frame.attachShadow({ mode: 'closed' });
-  const state = { doc, url, refs, frame, close, until: Date.now() + 300000 };
+  const state = { doc, url, refs, frame, mine, close, until: Date.now() + 300000 };
   globalThis[key] = state;
   const timer = setTimeout(stop, 300000);
   function close() {
@@ -423,17 +599,45 @@ function inPage(request) {
     close();
     return denied;
   }
-  let text = words(document.body, 32000);
+  let text = words(document.body, 32000, true);
   for (const root of roots.slice(1)) {
     if (text.length >= 32000) break;
-    const extra = words(root, 32000 - text.length);
+    const extra = words(root, 32000 - text.length, true);
     if (extra) text += '\n' + extra;
   }
   if (globalThis[key] !== state || !visibleFrame(frame) || location.href !== url) {
     close();
     return stale;
   }
-  return { title: clean(document.title), text: text.slice(0, 32000), elements, tables, ...(verdict && { careful: true }) };
+  return { title: clean(document.title), text: text.slice(0, 32000), elements, tables, able: true, ...(off.length && { off }), ...(verdict && { careful: true }) };
 }
 
-if (typeof module !== 'undefined') module.exports = { inPage };
+// Waits in the page until it has done what a step set off: something changes, and then nothing for a moment. It reads
+// nothing out and touches nothing. A page that says it is loading gets longer.
+function calmPage({ first = 350, quiet = 120, most = 2500, busy = 5000 }) {
+  return new Promise((resolve) => {
+    const began = performance.now(), waits = /^\W*(?:loading|searching|please wait|one moment|just a (?:moment|second)|wird geladen|laden|l[aä]dt|suche|bitte warten|einen moment|chargement|veuillez patienter|cargando|espere|caricamento|attendere|carregando|aguarde|even geduld)\b[^\n]{0,40}$/i;
+    let last = 0, look = 0;
+    const seen = (list) => {
+      if (list.some((m) => m.type !== 'attributes' || m.oldValue !== m.target.getAttribute(m.attributeName))) last = performance.now();
+    };
+    const watch = new MutationObserver(seen);
+    watch.observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-expanded', 'aria-hidden', 'aria-busy', 'hidden', 'open', 'disabled', 'value', 'class'] });
+    const loading = () => document.readyState === 'loading' || [...document.querySelectorAll('[aria-busy=true],[role=progressbar]:not([aria-valuenow])')].slice(0, 30).some((el) => el.checkVisibility?.()) ||
+      [...document.querySelectorAll('p,span,div,h1,h2,li,button,[role=status]')].slice(0, 4000).some((el) => el.childElementCount === 0 && el.textContent.length < 60 && waits.test(el.textContent.trim()) && el.checkVisibility?.());
+    const check = () => {
+      seen(watch.takeRecords());
+      const now = performance.now(), still = now - Math.max(last, began), so = now - began;
+      const over = last ? still >= quiet : so >= first;
+      if (!over && so < most) return;
+      if (so < busy && last && loading()) return;
+      clearInterval(look);
+      watch.disconnect();
+      resolve({ ok: true, changed: last > 0 });
+    };
+    look = setInterval(check, 30);
+  });
+}
+inPage.calm = calmPage;
+
+if (typeof module !== 'undefined') module.exports = { inPage, calmPage };
