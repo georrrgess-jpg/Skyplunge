@@ -54,6 +54,13 @@ test('a file from outside the working folder is never handed on as something tha
   assert.equal(fine.files.length, 1);
 });
 
+test('thousands of blanks never reach the checks', async (t) => {
+  let seen = 0;
+  const tool = { ...pretend(async () => ({ files: [] })), check: () => (seen++, []) };
+  await assert.rejects(make({ tool, request: 'x', dir: folder(t), rounds: 0, think: async () => `\`\`\`\na${' '.repeat(60000)}b\n\`\`\``, critic, craft: new Craft({ tools: new Map() }) }), /blanks/);
+  assert.equal(seen, 0);
+});
+
 test('a program that writes and writes is ended before the disk is full', async (t) => {
   const dir = folder(t), code = 'const fs=require("fs");let n=0;const i=setInterval(()=>{fs.writeFileSync("f"+n,Buffer.alloc(200000));if(++n>150)clearInterval(i)},20)';
   await assert.rejects(run(process.execPath, ['-e', code], { cwd: dir, ms: 20000, room: 1e6 }), /too much/);

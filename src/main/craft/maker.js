@@ -8,6 +8,7 @@ const { read, amend } = require('./source');
 const MENDS = 4; // so often a source that does not run is given back
 const TURNS = 14;
 const ROOM = 8e9; // bytes that one try may write
+const EMPTY = /\s{3000}/; // nobody writes that, and checking it could hold up Bob for seconds
 const FEED = 3200; // letters of a message of the program that the model gets
 
 const COMMON = (tool) => `You are Bob's expert for ${tool.name}. You make what the user asks for by writing one source, which is then run for you on their PC, out of their sight. They judge the result, so aim for the quality of a skilled professional: right proportions, considered details, nothing left as a placeholder. Decide sensibly what they left open; never ask back.
@@ -57,6 +58,7 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
       else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true });
+      if (EMPTY.test(source)) throw Object.assign(new Error('There are thousands of blanks in a row in it. Write it without them.'), { mend: true });
       const bad = tool.check?.(source, { options }) || [];
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
       const into = path.join(dir, `v${versions.length + 1}`);
