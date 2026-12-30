@@ -89,6 +89,46 @@ test('what sounds alike is told apart, and a word that is not known is said to b
   assert.deepEqual(view(plan({}, { allergies: 'penuts' })).unknown, ['penuts']);
 });
 
+test('"gluten free" takes away the wheat and never another thing that somebody is allergic to', () => {
+  for (const [food, avoid] of [['gluten free peanut butter', 'peanuts'], ['2 tbsp gluten-free peanut butter', 'nuts'], ['gluten free almond flour', 'tree nuts'], ['gluten free walnut pasta', 'tree nuts'], ['gluten free cheese crackers', 'milk'],
+    ['gluten free shrimp', 'shellfish'], ['gluten free fish sticks', 'fish'], ['gluten free peanut butter cookies', 'peanuts'], ['gluten free bread', 'eggs'], ['gluten free soy sauce', 'soy'], ['gluten free chicken broth', 'chicken'], ['gluten free mustard', 'mustard'],
+    ['gluten free tahini noodles', 'sesame'], ['gluten free rolled oats', 'celiac'], ['oat milk', 'celiac'], ['oat milk', 'gluten'], ['1 cup rolled oat', 'gluten'], ['gluten free flour, then couscous', 'celiac'], ['gluten free bread and beer', 'gluten'],
+    ['gluten free flour, wheat bran', 'wheat'], ['pasta (not gluten free)', 'celiac'], ['non-gluten-free flour', 'gluten'], ['gluten free barley soup', 'celiac'], ['gluten free oatmeal cookies', 'celiac']]) assert.ok(hit(food, avoid), `${food} / ${avoid}`);
+  for (const [food, avoid] of [['gluten free bread', 'celiac'], ['2 slices gluten-free sandwich bread', 'gluten'], ['gluten free pasta', 'wheat'], ['gluten free all-purpose flour', 'celiac'], ['gluten free flour tortillas', 'celiac'], ['gluten free peanut butter', 'celiac'],
+    ['gluten free peanut butter', 'milk'], ['gluten free soy sauce', 'celiac'], ['gluten free tamari', 'gluten'], ['gluten free almond flour', 'wheat'], ['gluten free peanut butter cookies', 'gluten'], ['gluten free chicken broth', 'celiac'], ['tofu, gluten free', 'celiac'],
+    ['gluten free pizza dough', 'celiac'], ['gluten free rice noodles', 'eggs'], ['buckwheat', 'celiac'], ['buckwheat flour', 'wheat'], ['oat milk', 'milk']]) assert.equal(hit(food, avoid), '', `${food} / ${avoid}`);
+  const own = [{ id: 1000, name: 'Morning smoothie', minutes: 5, servings: 1, gear: 'bowl', steps: ['Blend it.'], items: [{ name: 'gluten free peanut butter', text: '2 tbsp gluten free peanut butter', amount: 2, unit: 'tbsp' }, { name: 'banana', text: '1 banana', amount: 1, unit: '' }] }];
+  const v = view(plan({ likes: [1000] }, { allergies: 'peanuts', days: DAYS }, undefined, { own }), own);
+  assert.equal(v.plates.length, 7);
+  for (const p of v.plates) assert.ok(p.id !== 1000 && !p.choices.some((x) => x.id === 1000));
+});
+
+test('an allergy in the plural keeps out the food in the singular, and the other way round', () => {
+  const left = (allergy) => RECIPES.filter((r) => !r.foods.some((f) => hit(f, allergy)));
+  for (const [many, one] of [['onions', 'onion'], ['peppers', 'bell pepper'], ['potatoes', 'potato'], ['tomatoes', 'tomato'], ['carrots', 'carrot'], ['avocados', 'avocado'], ['Raw onions', 'onion'], ['no onions of any kind, bell peppers', 'bell pepper'], ['tomato products', 'tomato']]) {
+    for (const r of left(many)) assert.ok(!r.foods.some((f) => f.split(' ').some((w, i, all) => all.slice(i).join(' ') === one)), `${many}: ${r.name}`);
+    assert.ok(left(many).length > 40, `${many}: ${left(many).length}`);
+  }
+  for (const [food, avoid] of [['1 cup cherry jam', 'cherries'], ['dried cherries', 'cherry'], ['Danish pastry', 'pastries'], ['pastries', 'pastry'], ['1 diced red onion', 'onions'], ['chili flakes', 'chilies'], ['salsa', 'chillies'], ['1 peach', 'peaches'], ['1 bay leaf', 'bay leaves'], ['olive tapenade', 'olives'],
+    ['tomato', 'cherries or tomatoes'], ['red pepper', 'peppers'], ['onion and pepper', 'peppers']]) assert.ok(hit(food, avoid), `${food} / ${avoid}`);
+  assert.ok(hit('olive oil', 'olives'));
+  assert.equal(hit('olive oil', 'olives', { loose: true }), '');
+  assert.ok(hit('cherry tomatoes', 'cherry tomatoes'));
+  for (const [food, avoid] of [['cherry tomatoes', 'cherries'], ['salt and pepper', 'peppers'], ['black pepper', 'peppers'], ['green onion', 'greens'], ['cherry tomatoes', 'berries'], ['asparagus', 'peas'], ['rice', 'spices'], ['couscous salad', 'cabbages']]) assert.equal(hit(food, avoid), '', `${food} / ${avoid}`);
+});
+
+test('dishes and products that are made of an allergen count as it, and a comma parts two foods', () => {
+  const MADE = { milk: 'chevre, labneh, skyr, quark, stilton, emmental, beurre blanc, pesto, roux', eggs: 'macarons, amaretti, bearnaise', 'tree nuts': 'pignoli, gianduja, romesco, macaron, amaretti, pine nuts, brazil nuts, nut butter, chopped nuts', peanuts: 'chopped nuts, mixed nuts, 2 tbsp nut butter, pad thai',
+    sesame: 'gomashio, tahini', fish: 'dashi, katsuobushi, nam pla, nuoc mam, monkfish, whitefish, XO sauce', shellfish: 'cuttlefish, XO sauce', soy: 'natto, yuba, okara, TVP, textured vegetable protein',
+    celiac: 'phyllo, sourdough, focaccia, rigatoni, fusilli, wonton wrappers, kamut, einkorn, emmer, freekeh, roux, pancake mix' };
+  for (const [avoid, foods] of Object.entries(MADE)) for (const food of foods.split(', ')) assert.ok(hit(food, avoid), `${food} / ${avoid}`);
+  for (const line of ['Stir in the rice, milk and sugar.', 'Add coconut; butter; salt', '1 cup rice (milk to taste)']) assert.ok(hit(line, 'milk'), line);
+  for (const [food, avoid] of [['pine nuts', 'peanuts'], ['brazil nuts', 'peanuts'], ['chestnut mushrooms', 'tree nuts'], ['oyster mushroom', 'shellfish'], ['1 water chestnut, sliced', 'nuts'], ['rice milk', 'milk'], ['coconut cream', 'dairy'], ['edamame', 'milk'], ['sushi rice', 'fish'], ['rice vermicelli', 'celiac']]) assert.equal(hit(food, avoid), '', `${food} / ${avoid}`);
+  assert.ok(hit('vegetable oil', 'soy'));
+  for (const avoid of ['nuts of any kind', 'all kinds of nuts', 'mixed nuts', 'no nuts']) for (const food of ['peanuts', 'cashews']) assert.ok(hit(food, avoid), `${food} / ${avoid}`);
+  assert.equal(hit('peanuts', 'pine nuts'), '');
+});
+
 test('no two evenings in a row are built on the same thing, and a new week is a new one', () => {
   let s = {}, seen = new Set();
   for (const input of [{ days: DAYS }, { days: DAYS, budget: 40 }, { days: DAYS, diet: 'vegan' }, { days: DAYS, diet: 'vegetarian', tastes: ['Italian'] }, { days: DAYS, fridge: 'chicken, rice, beans, tofu' }, { days: DAYS, servings: 6, budget: 300, gear: ['pan', 'oven'] }]) {
