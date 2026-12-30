@@ -131,7 +131,14 @@ function part(mesh, { bed = [220, 220, 250], name = '' } = {}) {
   }
   const steep = regions(faces.length, (i) => n[i][2] <= -0.76 && n[i][2] >= -0.985 && faces[i].some((c) => points[c][2] > 0.3), beside);
   let slant = 0;
-  for (const r of steep) { const a = r.reduce((s, i) => s + area[i], 0), b = boxOf(r.flatMap((i) => faces[i].map((c) => points[c]))); if (a < 12 || Math.min(b.size[0], b.size[1]) < 5) continue; slant += a; for (const i of r) hang.add(i); }
+  for (const r of steep) { // narrow strips, such as the flanks of a thread, hold on to the line before
+    const set = new Set(r), a = r.reduce((s, i) => s + area[i], 0);
+    let rim = 0;
+    for (const i of r) for (const { a: p, b: q, to } of beside(i)) if (!set.has(to)) rim += Math.hypot(...sub(points[p], points[q]));
+    if (a < 12 || (2 * a) / rim < 2.5) continue;
+    slant += a;
+    for (const i of r) hang.add(i);
+  }
   if (slant > 40) { support += slant; add(`${Math.round(slant)} mm² lean out by more than 50 degrees and need support`, 'Keep undersides at 45 degrees or steeper, or turn the part'); }
   if (support > whole * 0.12) add('a large part of it needs support', 'Another side on the bed may save it: part("…", turn = [180, 0, 0])', true);
   // Walls. From points on the faces straight inwards until it comes out again.
@@ -146,7 +153,7 @@ function part(mesh, { bed = [220, 220, 250], name = '' } = {}) {
   if (thinN >= 3) add(`${thin < 0.4 ? 'a wall is' : 'the thinnest wall is'} only ${mm(thin)} mm, near x ${mm(thinAt[0])}, y ${mm(thinAt[1])}, z ${mm(thinAt[2])}`, thin < 0.4 ? 'A 0.4 mm nozzle leaves it out. Make it 0.9 mm or more; 1.6 to 2.4 mm where it carries something' : 'Make it at least 0.9 mm, 1.6 to 2.4 mm where it carries something', thin < 0.4 && thinN > 8);
   if (w > bed[0] || d > bed[1] || h > bed[2]) { const turned = w <= bed[1] && d <= bed[0] && h <= bed[2]; if (!turned) add(`with ${mm(w)} × ${mm(d)} × ${mm(h)} mm it does not fit on a bed of ${bed.join(' × ')} mm`, 'Make it smaller, lay it otherwise, or cut it into two parts with pins', true); }
   const skin = Math.min(vol, whole * 0.85), used = skin + (vol - skin) * 0.15;
-  return { found, box, volume: vol, area: whole, foot, bridge, support, hang, bodies: bodies.length, thin: Number.isFinite(thin) ? thin : null, gram: used * PLA, minutes: used / 9 / 60 + (h / 0.2) * 0.07 + 4 };
+  return { found, box, volume: vol, area: whole, foot, bridge, support, hang, bodies: bodies.length, thin: thinN >= 3 ? thin : null, gram: used * PLA, minutes: used / 9 / 60 + (h / 0.2) * 0.07 + 4 };
 }
 
 /** Whether parts that stand together run into each other, and how much play they have. @param parts [{ name, tree, mesh }] in their places */

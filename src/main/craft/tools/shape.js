@@ -16,13 +16,13 @@ Ready pieces, all centred on x = 0, y = 0 and standing on z = 0 unless said othe
 rbox([w, d, h], r = 3, top = 0, bottom = 0, soft = false)  block with round upright edges; top, bottom: slanted edge of that size; soft: all edges round
 rrect([w, d], r)  the flat outline of it
 shell([w, d, h], r = 3, wall = 2, floor = 2)  open box, size outside
-lid([w, d, h], r, wall, h = 2, rim = 4, clear = 0.2)  lid for such a box, lying with its rim up: the plate from z 0 to h, the rim on top of it
+lid([w, d, h], r, wall, h = 2, rim = 4, clear = 0.2, on = true)  lid for such a box of the same size, sitting on it, its plate from the box's height up to h more; turn that part by [180, 0, 0]. Without on it lies at z = 0 with its rim up
 tube(h, d, wall), prism(n, d, h), wedge([w, d, h]) (highest at the left), roof([w, d, h]), torus(d, t), dome(d), rib(a, b, t) (triangle in the corner at 0, 0, 0: a along x, b up), cove(r, l) (hollow round for the inner corner at x = 0, l long along y)
 label("words", size = 10, h = 1)  bold letters, centred, standing on z = 0
 gear(teeth, mod = 2, h = 8, bore = 5, helix = 0, herringbone = false, play = 0.2), rack(teeth, mod, h, back)  gear_distance(teeth1, teeth2, mod) is how far apart two gears stand; turn the second by 180 / teeth when its number of teeth is even
-thread(d, pitch, h)  a rod with thread; hinge(l, leaf = 25, t = 3, r = 4, knuckles = 5, clear = 0.4)  printed in one go, along x, open and flat; snap(l, w, t, hook) springy tongue standing up with its hook to +x at the top, its foot at x = -t to 0
+thread(d, pitch, h)  a rod with thread; screw_cap(d, pitch, h, wall = 2.4, top = 2.4)  its cap, screwed on when at the same place, turn that part by [180, 0, 0]; hinge(l, leaf = 25, t = 3, r = 4, knuckles = 5, clear = 0.4)  printed in one go, along x, open and flat; snap(l, w, t, hook) springy tongue standing up with its hook to +x at the top, its foot at x = -t to 0
 To be cut away, in difference(), they reach through by themselves:
-hole(d, h)  really d wide; slot(l, d, h); drop(d, l)  hole along y, centred on z = 0, that prints without support; screw_hole("M3" | mm, h, head = "none" | "flat" | "socket" | "nut")  from z = 0 up to h with the head at the top, h is how thick the material is; thread(d, pitch, h, clear = 0.4)  the thread of a nut or cap; snap_hole(l, w, hook); honeycomb([w, d, h], cell, bar)
+hole(d, h)  really d wide; slot(l, d, h); drop(d, l)  hole along y, centred on z = 0, that prints without support; screw_hole("M3" | mm, h, head = "none" | "flat" | "socket" | "nut")  from z = 0 up to h with the head at the top, h is how thick the material is; thread(d, pitch, h, clear = 0.4)  the thread of a nut or cap, which must begin at the same height as the rod's when closed, or whole pitches away; snap_hole(l, w, hook); honeycomb([w, d, h], cell, bar)
 Many: row(n, step), grid(nx, ny, dx, dy), around(n, r), both([1, 0, 0]) (as it is, and mirrored)
 
 PARTS
@@ -57,9 +57,9 @@ part("box") difference() {
   grid(2, 2, size[0] - 26, size[1] - 26) hole(4, 2.4);
 }
 part("lid", turn = [180, 0, 0])
-  translate([0, 0, size[2] + lid_h]) mirror([0, 0, 1]) difference() {   // the rim points down when it is on the box
-    lid(size, r, wall, lid_h, rim = 5, clear = play);
-    label("CABLES", 11, 0.6);                                           // cut into the outer face
+  difference() {
+    lid(size, r, wall, lid_h, rim = 5, clear = play, on = true);
+    translate([0, 0, size[2] + lid_h - 0.6]) label("CABLES", 11, 1);   // cut into the top
   }
 \`\`\`
 `;

@@ -76,14 +76,14 @@ function make({ source, title, dir, options = {} }, { step = () => {} } = {}) {
   for (const p of laid) write(`${name}${parts.length > 1 ? ` - ${cleanName(p.name)}` : ''}.stl`, files.stl(p, p.name || title), parts.length > 1 ? `only ${p.name}` : 'for printing or for importing into Tinkercad');
   const all = parts.map((p) => ({ name: p.name || title, points: p.mesh.points, faces: p.mesh.faces, color: p.color }));
   const box = checks.boxOf(all.flatMap((p) => p.points)), sum = (k) => got.reduce((n, g) => n + (g[k] || 0), 0), thin = Math.min(...got.map((g) => g.thin ?? Infinity));
-  const minutes = Math.round(sum('minutes') / 5) * 5, facts = { size: `${box.size.map(mm).join(' × ')} mm` };
+  const long = (m) => { m = Math.max(5, Math.round(m / 5) * 5); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; }, facts = { size: `${box.size.map(mm).join(' × ')} mm` };
   if (parts.length > 1) facts.parts = parts.length;
-  Object.assign(facts, { volume: `${mm(sum('volume') / 1000)} cm³`, material: `about ${Math.max(1, Math.round(sum('gram')))} g of PLA`, time: `about ${minutes < 60 ? `${Math.max(5, minutes)} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`}`, support: sum('support') > 20 ? `${Math.round(sum('support'))} mm² need it` : 'none needed' });
+  Object.assign(facts, { volume: `${mm(sum('volume') / 1000)} cm³`, material: `about ${Math.max(1, Math.round(sum('gram')))} g of PLA`, time: `${long(sum('minutes'))} on a fast printer, ${long(sum('minutes') * 2.4)} on an older one`, support: sum('support') > 20 ? `${Math.round(sum('support'))} mm² need it` : 'none needed' });
   if (Number.isFinite(thin)) facts['thinnest wall'] = `${mm(thin)} mm`;
   if (play.length) facts.play = play.map((p) => `${mm(p.least)} mm between ${p.a} and ${p.b}`).join('; ');
   const values = Object.entries(shape.values).slice(0, 12).map(([k, v]) => `${k} = ${Array.isArray(v) ? v.map(mm).join(' × ') : typeof v === 'number' ? mm(v) : `“${v}”`}`.slice(0, 40));
   const drawing = write(`${name} drawing.png`, view.sheet({ title, meshes: all, lines: values }).png(1), 'from all sides, with measures');
-  const warn = found.map((f) => `! ${f.what}`.slice(0, 66)), lay = view.plate({ meshes: flat.map((p, i) => ({ ...p, mark: (k) => (got[i].hang.has(k) ? '#e0483e' : null) })), bed, lines: [`Bed ${bed.slice(0, 2).join(' × ')} mm`, `Material: ${facts.material}`, `Time: ${facts.time}, layers of 0.2 mm`, `Support: ${facts.support}`, ...(play.length ? play.map((p) => `Play ${p.a} / ${p.b}: ${mm(p.least)} mm`) : []), ...warn] });
+  const warn = found.map((f) => `! ${f.what}`.slice(0, 66)), lay = view.plate({ meshes: flat.map((p, i) => ({ ...p, mark: (k) => (got[i].hang.has(k) ? '#e0483e' : null) })), bed, lines: [`Bed ${bed.slice(0, 2).join(' × ')} mm`, `Material: ${facts.material}`, `Time: ${facts.time}`, `Support: ${facts.support}`, ...(play.length ? play.map((p) => `Play ${p.a} / ${p.b}: ${mm(p.least)} mm`) : []), ...warn] });
   const plate = path.join(dir, 'plate.png');
   fs.writeFileSync(plate, lay.png(1));
 

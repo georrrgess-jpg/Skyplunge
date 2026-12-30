@@ -186,6 +186,22 @@ test('it knows which wishes are for it', () => {
   assert.ok(tool.brief.length < 14000 && TOOLS.has('shape'));
 });
 
+test('threads are closed, their cap turns on them and their flanks need no support', () => {
+  for (const pitch of [1.75, 4]) whole(`thread(20, ${pitch}, 12, clear = 0.4);`);
+  const list = parts('part("jar") { cylinder(d = 26, h = 6); translate([0, 0, 5.99]) thread(20, 2.5, 10); } part("cap", turn = [180, 0, 0]) translate([0, 0, 6.09]) screw_cap(20, 2.5, 10);').map((p) => ({ name: p.name, turn: p.turn, tree: p.tree, mesh: compute(p.tree) }));
+  const { found: clash, play } = checks.fits(list);
+  assert.deepEqual(clash, []);
+  assert.ok(play[0].least > 0.08 && play[0].least < 0.4, `${play[0].least}`);
+  assert.deepEqual(checks.part(laid(list[0].mesh)).found, []);
+});
+
+test('a lid sits on its box by itself', () => {
+  const list = parts('part("box") shell([60, 40, 20]); part("lid", turn = [180, 0, 0]) lid([60, 40, 20], on = true);').map((p) => ({ name: p.name, tree: p.tree, mesh: compute(p.tree) })), { found: clash, play } = checks.fits(list), b = checks.boxOf(list[1].mesh.points);
+  assert.deepEqual(clash, []);
+  near(play[0].least, 0.2, 0.02);
+  near(b.max[2], 22); near(b.min[2], 16);
+});
+
 test('a bed can be named by the printer', () => {
   assert.deepEqual(work.bedOf({ printer: 'Bambu A1 mini' }), [180, 180, 180]);
   assert.deepEqual(work.bedOf({ bed: '300 x 300 x 400 mm' }), [300, 300, 400]);

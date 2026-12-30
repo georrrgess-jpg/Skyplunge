@@ -10,12 +10,12 @@ const MOST = 80;
 const r2 = (v) => Math.round(v * 100) / 100 || 0;
 const bounds = (pts) => [0, 1, 2].map((k) => [Math.min(...pts.map((p) => p[k])), Math.max(...pts.map((p) => p[k]))]);
 
-/** A matrix as a size, turns about x, y and z in this order, and a place; null when it is slanted. */
-function apart(m) {
+/** A matrix as a size, turns about x, y and z in this order, and a place; null when it is slanted. @param k the axis that is turned over when it is mirrored */
+function apart(m, k = 0) {
   const col = [0, 1, 2].map((k) => m.map((r) => r[k])), s = col.map((c) => Math.hypot(...c)), u = col.map((c, k) => c.map((v) => v / s[k])), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   if (Math.abs(dot(u[0], u[1])) > 1e-6 || Math.abs(dot(u[0], u[2])) > 1e-6 || Math.abs(dot(u[1], u[2])) > 1e-6) return null;
   const flip = det(m) < 0;
-  if (flip) u[0] = u[0].map((v) => -v); // only for what looks the same mirrored
+  if (flip) u[k] = u[k].map((v) => -v); // only for what looks the same mirrored
   const D = 180 / Math.PI, y = Math.asin(Math.max(-1, Math.min(1, -u[0][2]))) * D, up = Math.abs(u[0][2]) > 0.999999;
   const x = up ? Math.atan2(-u[2][1], u[1][1]) * D : Math.atan2(u[1][2], u[2][2]) * D, z = up ? 0 : Math.atan2(u[0][1], u[0][0]) * D;
   return { s, turn: [x, y, z].map(r2), flip, m: spin(x, y, z) };
@@ -65,8 +65,9 @@ function list(parts) {
   let other = 0;
   const piece = (is, solid, hole, group) => {
     const pts = solid.p.map((p) => p.map((v) => v / 1e5)), b = bounds(pts), base = { at: [(b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2, b[2][0]].map(r2), corner: [r2(b[0][0]), r2(b[1][0])], hole, group };
-    const a = is && apart(is.m), t = a && shapeOf(is, a.s);
-    if (!t?.size || (a.flip && !t.even)) { other++; items.push({ n: items.length + 1, shape: 'Import', size: b.map(([x, y]) => r2(y - x)), turn: [0, 0, 0], params: {}, ...base, solid }); return; }
+    const straight = is?.kind === 'extrude' || (is?.kind === 'cylinder' && is.r1 === is.r2), a = is && apart(is.m, straight ? 2 : 0), // what goes straight up is the same upside down
+      t = a && shapeOf(is, a.s);
+    if (!t?.size || (a.flip && !t.even && !straight)) { other++; items.push({ n: items.length + 1, shape: 'Import', size: b.map(([x, y]) => r2(y - x)), turn: [0, 0, 0], params: {}, ...base, solid }); return; }
     const round = ['Cylinder', 'Cone', 'Sphere'].includes(t.shape) && Math.abs(t.size[0] - t.size[1]) < 0.01;
     const turn = t.shape === 'Sphere' && round ? [0, 0, 0] : round && !a.turn[0] && !a.turn[1] ? [0, 0, 0] : a.turn;
     items.push({ n: items.length + 1, shape: t.shape, size: t.size, turn: turn.map((v) => (Math.abs(v) === 180 ? 180 : v)), params: t.params, ...base, upright: t.upright });

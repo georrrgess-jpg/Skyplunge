@@ -219,33 +219,54 @@ class Corners {
   }
 }
 
-const value = (t, has) => (t.leaf !== undefined ? has(t.leaf) : t.op === 'union' ? t.of.some((c) => value(c, has)) : t.op === 'intersection' ? t.of.length > 0 && t.of.every((c) => value(c, has)) : t.of.length > 0 && value(t.of[0], has) && !t.of.slice(1).some((c) => value(c, has)));
+/** Whether a point is in the whole, as far as is known: `has` says for each solid true, false, or undefined when nobody has looked yet. */
+function value(t, has) {
+  if (t.leaf !== undefined) return has(t.leaf);
+  if (!t.of.length) return false;
+  const all = t.op === 'intersection' || t.op === 'difference';
+  let sure = all;
+  for (let i = 0; i < t.of.length; i++) {
+    let v = value(t.of[i], has);
+    if (t.op === 'difference' && i) v = v === undefined ? v : !v;
+    if (v === !all) return v;
+    if (v === undefined) sure = undefined;
+  }
+  return sure;
+}
 
 /** The pieces of all faces that are on the outside of the whole. @param tick is called now and then and may throw, to stop */
 function pieces(tree, tick = () => {}) {
   const planes = new Planes(), leaves = [];
   const number = (t) => (t.solid ? { leaf: leaves.push(t.solid) - 1 } : { op: t.op, of: t.of.map(number) });
-  const wish = number(tree), solids = leaves.map((s) => { const faces = bounded(s, planes); return { faces, box: boxOf(faces.flatMap((f) => f.v)), space: null }; }), out = [];
+  const wish = number(tree), solids = leaves.map((s) => { const faces = bounded(s, planes); return { faces, box: boxOf(faces.flatMap((f) => f.v)), space: null, planes: new Set(faces.map((f) => f.plane)) }; }), out = [];
   solids.forEach((own, i) => {
     const others = solids.map((s, j) => j).filter((j) => j !== i && solids[j].faces.length && !apart(solids[j].box, own.box));
     for (const face of own.faces) {
       tick();
-      let list = [{ f: face, before: [], behind: [i] }];
-      for (const j of others) {
+      const bounds = boxOf(face.v), near = others.filter((j) => !apart(solids[j].box, bounds)), close = new Set([i, ...near]);
+      let list = [{ f: face, before: new Map([[i, false]]), behind: new Map([[i, true]]) }];
+      const far = (n) => !close.has(n); // too far away to matter
+      const same = near.filter((j) => j < i && solids[j].planes.has(face.plane)), keep = [], put = (into, it) => { // what is settled is not cut any further, or even left out at once
+        const a = value(wish, (n) => (far(n) ? false : it.before.get(n))), b = value(wish, (n) => (far(n) ? false : it.behind.get(n)));
+        if (a === undefined || b === undefined || (a !== b && same.some((j) => !it.before.has(j)))) into.push(it); // an earlier solid may have the very same face
+        else if (a !== b) keep.push([it, a]);
+      };
+      const first = [];
+      put(first, list[0]);
+      list = first;
+      for (const j of near) {
         const o = solids[j], next = [];
         for (const it of list) {
-          if (apart(o.box, boxOf(it.f.v))) { next.push(it); continue; }
+          const add = (f, a, b) => put(next, { f, before: new Map(it.before).set(j, a), behind: new Map(it.behind).set(j, b) });
+          if (apart(o.box, boxOf(it.f.v))) { add(it.f, false, false); continue; }
           o.space ||= new Space(o.faces);
           let got = o.space.sort(it.f, 1).flatMap(([f, a, on]) => (on ? o.space.sort(f, -1).map(([g, b]) => [g, a, b]) : [[f, a, a]]));
           if (got.every((g) => g[1] === got[0][1] && g[2] === got[0][2])) got = [[it.f, got[0][1], got[0][2]]]; // cut for nothing
-          for (const [f, a, b] of got) if (a === b || j > i) next.push({ f, before: a ? [...it.before, j] : it.before, behind: b ? [...it.behind, j] : it.behind }); // where two faces lie on each other, one is enough
+          for (const [f, a, b] of got) if (a === b || j > i) add(f, !!a, !!b); // where two faces lie on each other, one is enough
         }
         list = next;
       }
-      for (const { f, before, behind } of list) {
-        const a = value(wish, (n) => before.includes(n)), b = value(wish, (n) => behind.includes(n));
-        if (a !== b) out.push({ f, turn: a });
-      }
+      for (const [{ f }, turn] of keep) out.push({ f, turn });
     }
   });
   return out;
