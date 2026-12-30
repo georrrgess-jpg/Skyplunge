@@ -1,0 +1,41 @@
+wish: turn data structures & big-O into flashcards for Anki
+title: Data structures
+```
+deck: CS::Data structures
+tags: cs algorithms
+
+Q: What is the average cost of a lookup in a hash table?
+A: \(O(1)\)
+E: The worst case is \(O(n)\), when all keys fall into one bucket.
+
+Q: Why does binary search need a sorted array?
+A: Each comparison has to rule out one whole half
+E: That gives \(O(\log n)\).
+
+Q: What does `a[1:3]` return in Python for `a = [5, 6, 7, 8]`?
+A: `[6, 7]`
+E: The end is left out: `if i < 3 && i >= 1` in other words.
+
+C: A {{c1::stack}} hands back last what came in first, a {{c2::queue}} hands back first what came in first.
+E: LIFO and FIFO.
+
+Q: Which traversal of a binary search tree visits the keys in sorted order?
+A: In-order
+E: Left, node, right.
+
+Q: What does the tag `<b>` do in HTML?
+A: It sets text in **bold**
+
+Q: When is a linked list better than an array?
+A: When items are often inserted or removed at a known place
+E: No other item has to move; but there is no fast access by index.
+
+Q: What keeps a heap from being a sorted structure?
+A: Only parent and child are ordered, not siblings
+
+Q: Which algorithm has the better worst case, merge sort or quicksort?
+A: Merge sort
+E: \(O(n \log n)\) against \(O(n^2)\).
+
+C: Dijkstra's algorithm fails when a graph has {{c1::negative}} edge weights.
+```

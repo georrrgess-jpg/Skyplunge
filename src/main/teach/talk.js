@@ -7,6 +7,8 @@ const { isQuestion } = require('../quick');
 const { wanted, ready, ask, linesOf, repaired, fitting, straight } = require('./run');
 const { valueOf } = require('./lines');
 const { guarded, stop } = require('./checkpoint');
+const wants = require('../master/wants');
+const { gapWords } = require('../master/understand');
 
 // "Then do my weekly invoice", said while he is at something else.
 const THEN = /^(?:(?:ok(?:ay)?|so|and)[, ]+)*(?:then|after (?:that|this)|afterwards?|next(?=,)|when you(?:['’]re| are) (?:done|finished))[, ]+(?=\w)/i;
@@ -25,6 +27,7 @@ const FORGET = /\b(?:cancel|never ?mind|forget (?:it|that|about it)|throw (?:it|
 const SHOW = /^(?:(?:please )?(?:show|open|list)(?: me)? (?:my|your|the|all(?: my| your)?) skills(?: page| list)?|what skills do (?:you|i) have|(?:which|what) skills (?:do you know|have you learn(?:ed|t))|what have i taught you)$/i;
 const LAST = /^(?:the )?(?:same(?: (?:one|as (?:last time|before|always)))?|(?:like |as )?last time|(?:again )?the last one|as before|yes|yeah|yep|that(?: one)?)$/i;
 const SAME = /\b(?:same|always|never|stays?|fixed|doesn'?t|does not|don'?t|no|nope|not)\b/i, OTHER = /\b(?:chang\w*|differ\w*|varies|vary|ask(?: me)?|yes|yeah|yep|each time|every time|another|new one|depends)\b/i;
+const LATEST_MS = 45 * 60000; // so long “the same for March” means the skill that was done last
 const QUIET_MS = 300, PATIENCE_MS = 9000;
 // The user may edit or remove a skill while Bob waits for an answer, or while it runs.
 const contents = (s) => s && JSON.stringify([s.name, s.lines, s.params]);
@@ -35,9 +38,11 @@ const nameIn = (s) => tidyName(tidyName(s).replace(/\s+(?:for|with|using|in|from
 
 /** Events: 'show' to open the page, 'ran'(skill), 'changed' */
 class SkillTalk extends EventEmitter {
-  constructor({ store, teacher, talk, agent, about = () => ({}), page = () => {} }) {
+  /** @param master does a skill of which more is known than its steps, see ../master/run.js */
+  constructor({ store, teacher, talk, agent, about = () => ({}), page = () => {}, master = null }) {
     super();
-    Object.assign(this, { store, teacher, talk, agent, about, page });
+    Object.assign(this, { store, teacher, talk, agent, about, page, master });
+    this.latest = null; // { id, values, at } of the one that was taught or done last
     this.order = 5.01; // while he watches, whatever is said belongs to it, except for a stop
     this.pending = null; // what he has asked: { kind: 'draft' | 'value' | 'better', ... }
     this.going = null; // the skill that is being done
@@ -57,6 +62,8 @@ class SkillTalk extends EventEmitter {
       const answer = this.answers(s);
       if (answer) return { care: 'certain', run: answer };
     }
+    const recent = this.recent(), change = running ? null : wants.change(s, this.store.items, recent);
+    if (change?.again) return { care: 'certain', run: () => this.begin(change.skill.name, s, change.skill) };
     for (const re of TEACH) {
       const m = re.exec(s);
       const name = m && (m.groups?.name || '');
@@ -64,9 +71,19 @@ class SkillTalk extends EventEmitter {
       return { care: 'certain', run: () => this.begin(nameIn(name), s) };
     }
     if (SHOW.test(s)) return { care: 'soon', run: () => (this.page(), { answer: 'Here they are.' }) };
-    const asked = text.replace(THEN, '');
-    const hit = wanted(asked, this.store.items, this.about());
+    if (change) return { care: 'certain', run: () => this.changes(change) };
+    const asked = text.replace(THEN, ''), known = { ...this.about(), latest: recent, was: this.latest?.values || {} };
+    const parts = this.master && wants.several(asked, this.store.items, known);
+    if (parts) return { care: 'certain', run: () => this.several(parts, running) };
+    const { rest, stage } = wants.once(asked);
+    // "For all files in Downloads" is no name of a customer, so what says how many and as what is looked at first.
+    const more = this.master && wants.read(rest, this.store.items, known), hit = (more && (more.list || more.scale || more.size || more.as) ? more : wanted(rest, this.store.items, this.about())) || more;
     if (!hit) return null;
+    if (this.master?.takes(hit.skill)) {
+      if (running && !this.master.beside(hit)) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };
+      return { care: 'certain', run: () => this.goMaster(hit, asked, { without: stage?.(hit.skill)?.id }) };
+    }
+    if (hit.list || hit.as || hit.scale || hit.size || stage) return null; // it is only known as a row of steps
     if (running) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };
     return { care: 'certain', run: () => this.go(hit.skill, hit.values, asked) };
   }
@@ -81,19 +98,19 @@ class SkillTalk extends EventEmitter {
   }
 
   /** Asks, and takes the next thing they say for the answer. */
-  ask(text, pending) {
+  ask(text, pending, voice = text) {
     this.pending = pending;
     this.talk.asked = true;
-    this.talk.emit('caption', { kind: 'ask', text, voice: text, by: this.talk.by || null });
+    this.talk.emit('caption', { kind: 'ask', text, voice, by: this.talk.by || null });
   }
 
   // --- being taught ---------------------------------------------------------------------
-  begin(name, said = '') {
+  begin(name, said = '', again = null) {
     if (this.agent.running) return { answer: 'I’m still busy. Say it again when I’m done and I’ll watch.' };
     this.pending = null;
-    this.teacher.start({ name, said });
+    this.teacher.start({ name, said, again });
     this.talk.setState('watching', name ? `Watching: ${name}` : 'Watching you');
-    this.say('I’m watching. Do it once as you always do, and say “that’s it” at the end.', { voice: 'I’m watching. Say “that’s it” when you’re done.' });
+    this.say(again ? `I’m watching. Do “${again.name}” once more, with something else this time if you can, and say “that’s it” at the end.` : 'I’m watching. Do it once as you always do, and say “that’s it” at the end.', { voice: 'I’m watching. Say “that’s it” when you’re done.' });
     this.talk.setState('watching', name ? `Watching: ${name}` : 'Watching you');
     return true;
   }
@@ -118,8 +135,12 @@ class SkillTalk extends EventEmitter {
 
   /** The next question about what he has just seen, or it goes into the list. */
   further() {
-    const open = this.teacher.open();
-    if (open) return void (this.talk.active && this.ask(open.text, { kind: 'draft', open }));
+    const open = this.teacher.open(), { draft } = this.teacher;
+    // What he has understood comes with the first thing that he says; the page shows it as well.
+    const said = draft?.study && !draft.told ? this.teacher.made().master.said.join(' ') : '';
+    if (said) draft.told = true;
+    if (open) return void (this.talk.active && this.ask(open.text, { kind: 'draft', open }, said ? `${said} ${open.text}` : open.text));
+    const { seen } = draft || {};
     this.pending = null;
     let skill;
     try {
@@ -127,7 +148,10 @@ class SkillTalk extends EventEmitter {
     } catch (e) {
       return void this.say(e.message);
     }
-    if (this.talk.active) this.say(`Got it. Say “do my ${/^.\p{Lu}/u.test(skill.name) ? skill.name : skill.name.charAt(0).toLowerCase() + skill.name.slice(1)}” whenever you need it.`);
+    this.latest = { id: skill.id, values: {}, at: Date.now() };
+    if (seen) return void (this.talk.active && this.say(`Got it. ${seen.differs.length ? `${seen.differs.join(' and ')} ${seen.differs.length > 1 ? 'were' : 'was'} different this time, so I’ll ask for ${seen.differs.length > 1 ? 'them' : 'it'}.` : 'Nothing was different this time.'}${seen.gone.length ? ` You left out ${seen.gone.length === 1 ? 'one step' : `${seen.gone.length} steps`} this time, and so will I.` : ''}`));
+    const got = `Got it. Say “do my ${/^.\p{Lu}/u.test(skill.name) ? skill.name : skill.name.charAt(0).toLowerCase() + skill.name.slice(1)}” whenever you need it.`;
+    if (this.talk.active) this.say(got, { voice: said ? `${said} ${got}` : got });
   }
 
   stopped() {
@@ -169,6 +193,10 @@ class SkillTalk extends EventEmitter {
       };
     }
     const { missing } = p;
+    if (p.hit) {
+      const answer = this.valueFor(p, s);
+      if (answer !== undefined) return answer;
+    }
     if (s.length > 300 || wanted(s, this.store.items, this.about())) return null;
     // "What is 5 plus 5" and "open Spotify" are requests of their own, and not to be typed into something.
     if (s.includes(' ') && ((isQuestion(s) && !/^how to /i.test(s)) || this.talk.understand?.(s).complete)) return null;
@@ -181,15 +209,90 @@ class SkillTalk extends EventEmitter {
       if (p.again) return null;
       return () => (this.ask(`I didn’t get that as a date. Say it like “today” or “March 3”.`, { ...p, again: true }), true);
     }
+    // The full stop at the end of a sentence that is to be written belongs to it.
+    const end = /[.!?]$/.exec(missing.value || '')?.[0];
+    if (end && missing.kind === 'text' && !/[.!?]$/.test(v) && /\s/.test(v)) v += end;
     return () => {
       this.pending = null;
+      if (p.hit) return this.goMaster({ ...p.hit, told: true, values: { ...p.values, [missing.key]: v } }, p.text, p.how);
       return this.go(p.skill, { ...p.values, [missing.key]: v }, p.text);
     };
+  }
+
+  /** "All the pictures in Downloads" or "these", to the question which file it is about. */
+  valueFor(p, s) {
+    if (!p.missing.source) return undefined;
+    const { list, rest } = wants.aside(/^(?:all|every|each|these|those|this|the selected)\b/i.test(s) ? `for ${s}` : s);
+    if (!list || rest || p.contents !== contents(this.store.get(p.skill.id))) return undefined;
+    return () => ((this.pending = null), this.goMaster({ ...p.hit, values: p.values, list }, p.text, p.how));
+  }
+
+  // --- one that he knows more of than its steps -------------------------------------------------------------
+  /** The skill that “the same for March” or “skip the last step” is about. */
+  recent() {
+    return this.latest && Date.now() - this.latest.at < LATEST_MS ? this.store.get(this.latest.id) : null;
+  }
+
+  /** @param hit { skill, values, list, as, scale, size }  @param how { trial, without: a stage to leave out this time } */
+  async goMaster(hit, text, how = {}) {
+    const { skill } = hit, got = await this.master.prepare(hit, this.about());
+    if (got.missing) {
+      const given = got.wrong === undefined ? got.values : Object.fromEntries(Object.entries(got.values).filter(([k]) => k !== got.missing.key));
+      this.ask(ask(got.missing), { kind: 'value', skill, contents: contents(skill), values: given, missing: got.missing, text, hit, how });
+      return true;
+    }
+    if (got.answer) return { answer: got.answer };
+    this.pending = null;
+    this.latest = { id: skill.id, values: got.items.at(-1).given, at: Date.now() };
+    this.emit('ran', skill);
+    return this.master.go(skill, got.items, text, how);
+  }
+
+  /** Several skills, one after the other. */
+  several(parts, running) {
+    const [first, ...rest] = running ? [null, ...parts] : parts;
+    if (running) rest.forEach((p) => this.talk.enqueue(p, { said: true }));
+    else {
+      const found = this.match(first);
+      if (!found) return { answer: 'I don’t know the first of these.' };
+      return Promise.resolve(found.run()).then((r) => { rest.forEach((p) => (this.agent.running || this.pending ? this.talk.enqueue(p, { said: true }) : this.after(p))); return r; });
+    }
+    return { answer: 'Those are next, one after the other.' };
+  }
+  /** The next one, when the first was done on the spot. */
+  after(text) {
+    this.waiting = (this.waiting || Promise.resolve()).then(async () => {
+      if (this.agent.running || this.pending) return this.talk.enqueue(text, { said: true });
+      const r = await this.match(text)?.run();
+      if (r?.answer) this.say(r.answer);
+    }).catch((e) => this.say(e.message));
+  }
+
+  /** "Skip the last step", "always ask me for the title" */
+  changes({ what, skill, stage, param, value }) {
+    const m = skill.master, name = `“${skill.name}”`, called = stage && gapWords(stage.name, skill.params).replace(/[[\]]/g, '');
+    const stages = (more) => this.store.update(skill.id, { master: { ...m, stages: m.stages.map((s) => (s.id === stage.id ? { ...s, ...more } : s)) } });
+    try {
+      if (what === 'skip') {
+        if (m.stages.filter((s) => !s.skip && s !== stage).length < 1) return { answer: 'Then there is nothing left of it. Say “delete it” on the Skills page if you don’t need it.' };
+        return stages({ skip: true }), { answer: `Okay, in ${name} I leave this out from now on: ${called}.` };
+      }
+      if (what === 'back') return stages({ skip: false }), { answer: `Okay, ${name} does this again: ${called}.` };
+      if (what === 'stop') return stages({ ask: true }), { answer: `Okay, I’ll ask before this: ${called}.` };
+      const change = what === 'ask' ? { ask: true, of: undefined, like: undefined } : what === 'quiet' ? { ask: false } : { value, ask: false };
+      if (what === 'quiet' && !param.value) return { answer: `I need something for “${param.label}”. Say “always use …” with what it should be.` };
+      if (what === 'use' && valueOf({ ...param, value }, undefined, this.about()) === null) return { answer: 'I don’t know that date.' };
+      this.store.update(skill.id, { params: skill.params.map((p) => (p === param ? { ...p, ...change } : p)) });
+      return { answer: what === 'ask' ? `Okay, I’ll ask for “${param.label}” each time.` : what === 'quiet' ? `Okay, “${param.label}” is “${param.value.slice(0, 60)}” unless you say otherwise.` : `Okay, “${param.label}” is “${value.slice(0, 60)}” from now on.` };
+    } catch (e) {
+      return { answer: e.message };
+    }
   }
 
   // --- doing one ----------------------------------------------------------------------------
   /** Asks for what is missing, then does it without the model. */
   go(skill, given, text, prepared) {
+    if (this.master?.takes(skill) && !prepared) return this.goMaster({ skill, values: given }, text);
     const got = prepared || ready(skill, given, this.about());
     if (got.missing) {
       if (got.wrong !== undefined) given = Object.fromEntries(Object.entries(given).filter(([k]) => k !== got.missing.key));
@@ -231,6 +334,8 @@ class SkillTalk extends EventEmitter {
   /** The job is over. If the model had to help and got there, that is worth keeping, once they say so. */
   finished() {
     const { going, agent, talk } = this;
+    const found = this.master?.finished();
+    if (found) return void (found.by || this.propose(found.skill)); // nobody asked for it just now: it waits on the page
     if (!going || (agent.inbox.length && !agent.halted)) return;
     this.going = null;
     const skill = this.store.get(going.id);
@@ -243,8 +348,12 @@ class SkillTalk extends EventEmitter {
     } catch (e) {
       return console.error('The new way cannot be kept:', e.message);
     }
-    if (going.by) return; // nobody asked for it just now, so it waits on the page
-    const { request } = talk, end = Date.now() + PATIENCE_MS;
+    if (!going.by) this.propose(skill); // nobody asked for it just now, so it waits on the page
+  }
+
+  /** Whether the way that the model has found is the way from now on. */
+  propose(skill) {
+    const { talk, agent } = this, { request } = talk, end = Date.now() + PATIENCE_MS;
     const quiet = () => {
       if (!talk.active || talk.request !== request || agent.running || this.pending || !this.store.get(skill.id)?.better) return;
       if (talk.voice?.talking?.() && Date.now() < end) return void setTimeout(quiet, QUIET_MS).unref?.();

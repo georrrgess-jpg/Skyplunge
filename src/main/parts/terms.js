@@ -6,6 +6,7 @@
 const { twoTimes, termed } = require('../dialect');
 const { tame } = require('../outside');
 const { expects } = require('../dialect/trades');
+const crafts = require('../hearing-terms');
 
 const MOST = 40;
 const FACT = /^(?:when(?:ever)?|if) I say (?:the |my |our )?["“]?(.{2,40}?)["”]?,? (?:I|we) (?:always )?mean (.{2,120})$/i;
@@ -46,7 +47,7 @@ module.exports = (ctx) => {
     return [...out.values()].slice(-MOST);
   }
   talk.terms = all;
-  talk.expected = (title) => ({ terms: all().map((t) => t.says), trade: expects(title) });
+  talk.expected = (title) => ({ terms: all().map((t) => t.says), trade: [...new Set([...crafts.expects(title), ...expects(title)])] });
 
   let two = null; // the hour that he has just asked about: { late, early }
   talk.on?.('asked', (text) => {
@@ -65,7 +66,7 @@ module.exports = (ctx) => {
   const speaks = () => { try { return talk.languages?.() || []; } catch { return []; } };
 
   talk.use?.({
-    order: 0.6, // before the task list takes the hour for itself
+    heeds: 'words', order: 0.6, // before the task list takes the hour for itself
     match(text, { running, wasAsked } = {}) {
       const pick = !running && two && chosen(plain(text));
       if (pick) { const { text: whole } = two[pick]; return { care: 'soon', run: async () => (settings.set({ halfHour: pick }), (two = null), await talk.submit(whole), true) }; }
@@ -96,7 +97,7 @@ module.exports = (ctx) => {
   });
 
   talk.use?.({
-    order: 13.5, // before the memory, which would take the sentence as it stands
+    heeds: 'words', order: 13.5, // before the memory, which would take the sentence as it stands
     match(text, { running, wasAsked } = {}) {
       if (running || wasAsked) return null;
       const t = plain(text), does = (fn) => ({ care: 'soon', run: async () => ({ answer: await fn() }) });

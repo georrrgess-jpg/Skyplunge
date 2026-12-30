@@ -69,6 +69,7 @@ async function everyone(t, options) {
   const add = (n, more) => !options?.without?.includes(n) && ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
   const { jobs } = talk;
   // In the order of the app, which goes by the names of the files.
+  add('aides');
   add('around');
   add('bar');
   add('browsers');
@@ -85,9 +86,13 @@ async function everyone(t, options) {
   add('drive');
   add('crew');
   add('craft');
+  add('critic');
+  add('producer');
+  add('formulas');
   add('deck');
   add('desk');
   add('dictation');
+  add('ears');
   add('easier');
   add('dinner');
   add('quick');
@@ -150,6 +155,7 @@ async function everyone(t, options) {
   add('ring');
   add('rules');
   add('saved');
+  add('scholar');
   add('self');
   add('sense');
   add('sheets');
@@ -157,6 +163,7 @@ async function everyone(t, options) {
   add('sidekick');
   add('signals');
   add('skills');
+  add('slides');
   add('spaces');
   add('speech');
   add('study-guides');
@@ -177,6 +184,7 @@ async function everyone(t, options) {
   add('web');
   add('workspace');
   add('writing');
+  add('projects');
   add('proof');
   add('templates');
   // A request containing a personal answer now has its own route before

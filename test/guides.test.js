@@ -11,7 +11,7 @@ test('programs are recognised by their window', () => {
   const exe = {
     excel: 'excel', winword: 'word', powerpnt: 'powerpoint', outlook: 'outlook', olk: 'outlookweb', 'ms-teams': 'teams', explorer: 'explorer', notepad: 'notepad', mspaint: 'paint', photos: 'photos', snippingtool: 'snip',
     calculatorapp: 'calculator', systemsettings: 'windows', taskmgr: 'windows', spotify: 'spotify', discord: 'discord', whatsapp: 'whatsapp', zoom: 'zoom', figma: 'figma', canva: 'canva', photoshop: 'photoshop', vlc: 'vlc', obs64: 'obs',
-    obsidian: 'obsidian', notion: 'notion', slack: 'slack', acrobat: 'pdf', code: 'vscode', devenv: 'visualstudio', pycharm64: 'jetbrains', windowsterminal: 'terminal', claude: 'chatbots',
+    obsidian: 'obsidian', notion: 'notion', slack: 'slack', acrobat: 'pdf', code: 'vscode', devenv: 'visualstudio', pycharm64: 'jetbrains', windowsterminal: 'terminal', claude: 'claude', chatgpt: 'chatgpt', cursor: 'vscode',
   };
   for (const [name, key] of Object.entries(exe)) assert.equal(appOf({ title: 'Something', exe: name }), key, name);
   for (const [title, key] of [['Calculator', 'calculator'], ['Settings', 'windows'], ['WhatsApp', 'whatsapp'], ['Some Game', '']]) assert.equal(appOf({ title, exe: 'applicationframehost' }), key, title);
@@ -21,7 +21,7 @@ test('programs are recognised by their window', () => {
 test('pages are recognised by their title', () => {
   const pages = {
     '(3) How to use Excel - YouTube': 'youtube', YouTube: 'youtube', 'Discover Weekly | Spotify': 'spotify', '(1) Discord | #general | Friends': 'discord', '(2) WhatsApp': 'whatsapp', 'Meet - abc-defg-hij': 'gmeet',
-    'Launch poster - Canva': 'canva', 'App design – Figma': 'figma', ChatGPT: 'chatbots', 'Trip ideas - Claude': 'chatbots', 'Amazon.com: coffee mug': 'shop', 'Amazon.co.uk : mugs': 'shop', 'mugs for sale | eBay': 'shop',
+    'Launch poster - Canva': 'canva', 'App design – Figma': 'figma', ChatGPT: 'chatgpt', 'Trip ideas - Claude': 'claude', 'Amazon.com: coffee mug': 'shop', 'Amazon.co.uk : mugs': 'shop', 'mugs for sale | eBay': 'shop',
     '(5) Feed | LinkedIn': 'linkedin', 'Best laptops? : r/laptops': 'reddit', '(4) Home / X': 'x', '(20+) Facebook': 'facebook', 'Anna (@anna) • Instagram photos and videos': 'instagram', 'Roadmap | Trello': 'trello', 'My tasks - Asana': 'asana',
     '[APP-12] Login fails - Jira': 'jira', 'Party survey - Google Forms': 'gforms', 'My Drive - Google Drive': 'gdrive', 'My files - OneDrive': 'onedrive', 'Berlin to Paris - Google Maps': 'gmaps', Downloads: 'browser', 'Settings - Privacy and security': 'browser',
     'invoice.pdf': 'pdf', 'Inbox (3) - me@x.com - Gmail': 'gmail', 'Budget - Google Sheets': 'gsheets', 'Actions · me/site · GitHub': 'github',

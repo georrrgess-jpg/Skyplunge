@@ -4,6 +4,7 @@
 // lines (view.js) and not as pictures, answers with a few commands
 // (commands.js), and after the first look is only told what has changed. What
 // it may press is settled in guard.js, whatever it was told by a page.
+const { valueFor } = require('../browser-link/values');
 const { textTokens, imageTokens } = require('../sight');
 const { demanding } = require('../guides');
 const { parse } = require('./commands');
@@ -476,6 +477,10 @@ class Helper {
     if (facts.kind !== 'field') throw new Error(facts.kind === 'list' || facts.kind === 'box' || facts.kind === 'choice' ? 'use choose for this one' : 'that is no field');
     const why = filling(facts);
     if (why) throw new Error(why);
+    // Days, times and numbers in the form that the box wants, so that they do not come back empty.
+    const fit = valueFor({ kind: /^(?:date|time|month|week|datetime-local|number)$/.test(facts.type) ? facts.type : '', name: t.label || '' }, text);
+    if (text && fit.ask) throw new Error(fit.ask);
+    if (text) text = fit.value;
     this.leaving(this.page.tab.url, text);
     if (enter && !enters(facts)) throw new Error('Enter would send this off. Fill it in without \\n and use the button');
     this.step(`Filling in ${(t.label || 'a field').slice(0, 40)}`);

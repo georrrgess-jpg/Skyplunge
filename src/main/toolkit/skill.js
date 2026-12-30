@@ -63,7 +63,7 @@ class ToolSkill {
     if (!wish || (brief && !SHORT.has(wish.do))) return null;
     if (wish.do === 'zipto' && !(wish.wish = understand(wish.zip, { folder }))) return null;
     if (!practice && (wish.what || [wish.in, wish.to].includes('here'))) this.found.ahead();
-    return { care: wish.do === 'bin' ? 'certain' : 'soon', files: true, run: () => this.run(text, wish) };
+    return { care: wish.do === 'bin' ? 'certain' : 'soon', files: true, all: !!wish.fresh, run: () => this.run(text, wish) }; // all: a new folder and what goes into it are one wish
   }
 
   /**
