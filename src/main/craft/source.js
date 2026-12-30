@@ -14,7 +14,7 @@ const options = (s) => Object.fromEntries((s || '').split(/[,;]\s*(?=[\w-]+\s*=)
  * hold up a pattern for minutes, and Bob with it.
  */
 function blocksOf(text) {
-  const lines = text.split('\n'), ends = new Map(), blocks = [], plain = [];
+  const lines = text.split('\n'), ends = new Map(), blocks = [], plain = [], inside = new Set();
   lines.forEach((l, i) => { const n = CLOSES.exec(l)?.[1].length; if (n) ends.has(n) ? ends.get(n).push(i) : ends.set(n, [i]); });
   const next = (n, after) => { const all = ends.get(n) || []; while (all.length && all[0] <= after) all.shift(); return all[0]; };
   for (let i = 0; i < lines.length; i++) {
@@ -22,9 +22,25 @@ function blocksOf(text) {
     if (end === undefined || !m) { plain.push(lines[i]); continue; }
     blocks.push({ kind: m[2].toLowerCase(), body: lines.slice(i + 1, end).join('\n') });
     plain.push('');
+    for (let n = i + 1; n < end; n++) inside.add(n);
     i = end;
   }
-  return { blocks, plain: plain.join('\n') };
+  return { blocks, plain: plain.join('\n'), lines, inside };
+}
+
+const FILE = /^===[ \t]+\S.*===[ \t]*$/, FENCED = /^[ \t]*`{3,}[\w+-]*[ \t]*$/, CLOSED = /^[ \t]*`{3,}[ \t]*$/;
+/**
+ * A folder of files as one source begins with the name of its first file. A README in it often has fences of its own, whatever
+ * the brief says, so such a block goes to the last fence of the answer. Some also put each file into a block of its own;
+ * ../craft/program/files.js takes those fences off. A line that only looks like such a name, in the middle of a program, is none.
+ */
+function folderOf({ lines, inside }) {
+  const before = (i) => { while (i > 0 && !lines[i - 1].trim()) i--; return i > 0 && FENCED.test(lines[i - 1]); };
+  const at = lines.findIndex((l, i) => FILE.test(l) && (!inside.has(i) || before(i)));
+  if (at < 0) return '';
+  let end = lines.length - 1;
+  while (end > at && !CLOSED.test(lines[end])) end--;
+  return end > at ? lines.slice(at, before(at) ? end : end + 1).join('\n') : '';
 }
 
 /** <<<< old ==== new >>>> as [[old, new]] */
@@ -44,12 +60,14 @@ function changesOf(body) {
 
 /** @returns { title, options, score, wrong: [], source: '' | whole text, change: [[old, new]], done, cannot } */
 function read(reply) {
-  const text = String(reply).replace(/\r\n/g, '\n'), { blocks, plain } = blocksOf(text);
+  const text = String(reply).replace(/\r\n/g, '\n'), all = blocksOf(text), { blocks, plain, lines } = all;
   const of = (re) => re.exec(plain)?.[1]?.trim() || '', wholes = blocks.filter((b) => b.kind !== 'change');
-  const change = blocks.filter((b) => b.kind === 'change').flatMap((b) => changesOf(b.body));
+  // Changes of a README may hold fences as well, so they are looked for up to the end.
+  const from = lines.findIndex((l) => /^[ \t]*`{3,}[ \t]*change\b/i.test(l)), change = from < 0 ? [] : changesOf(lines.slice(from + 1).join('\n'));
+  const folder = change.length ? '' : folderOf(all);
   return {
     title: of(HEAD.title).replace(/^["“]|["”.]$/g, ''), options: options(of(HEAD.options)), score: HEAD.score.test(plain) ? Math.min(10, Number(of(HEAD.score))) : null, wrong: of(HEAD.wrong).split(/\s*\|\s*/).filter(Boolean),
-    source: wholes.sort((a, b) => b.body.length - a.body.length)[0]?.body || '', change,
+    source: folder || wholes.sort((a, b) => b.body.length - a.body.length)[0]?.body || '', change,
     done: !blocks.length && ENDS.done.test(plain) ? of(ENDS.done) || 'It’s ready.' : '', cannot: blocks.length ? '' : of(ENDS.cannot),
   };
 }
