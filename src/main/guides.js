@@ -10,7 +10,9 @@ const { known: asKnown, ofPC } = require('./know/said');
 // These come first and in this order, as two of them may know the same title; every other file in ./know that has `programs` follows by itself.
 const FIRST = ['google', 'code', 'web', 'make', 'work', 'office', 'windows'];
 const MORE = require('fs').readdirSync(require('path').join(__dirname, 'know')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).filter((f) => !FIRST.includes(f)).sort();
-const PROGRAMS = [...FIRST, ...MORE].flatMap((f) => require(`./know/${f}`).programs || []);
+const KNOW = [...FIRST, ...MORE].map((f) => require(`./know/${f}`));
+// `adds` holds lines for a program whose guide is in another file: { excel: [[when, text, where]] }. They are narrow, so they come first.
+const PROGRAMS = KNOW.flatMap((k) => k.programs || []).map((p) => { const adds = KNOW.flatMap((k) => k.adds?.[p.key] || []); return adds.length ? { ...p, jobs: [...adds, ...(p.jobs || [])] } : p; });
 const BY_EXE = new Map(PROGRAMS.flatMap((p) => (p.exe || []).map((exe) => [exe, p.key])));
 const PAGES = PROGRAMS.filter((p) => p.page).sort((a, b) => !!b.first - !!a.first); // "How to use Google Calendar - YouTube" is a video
 const TITLES = PROGRAMS.filter((p) => p.title);

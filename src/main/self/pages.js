@@ -11,6 +11,7 @@ const ALSO = {
   start: 'home page|first page|overview|main page|landing page',
   tasks: 'to-?dos?|to-?do list|reminders|timers|task list|list of tasks|alarms',
   crew: 'jobs|background jobs|jobs page|what you(?:\'re| are) working on|work in progress|everything you(?:\'re| are) doing',
+  studio: '(?:your |the )?studio|(?:things|what|everything) you(?:\'ve| have)? made(?: for me)?|(?:programs|tools) you (?:can )?(?:work|make things) (?:in|with)',
   history: 'what you(?:\'ve| have)? (?:done|did)(?: (?:lately|recently|before|so far|today|for me))?|undo (?:list|history|page)|activity|past work|job history|log|list of what you did',
   documents: 'documents?(?: page| tools?)?|document helpers?',
   learn: 'learn(?:ing)?(?: page| tools?)?|school(?: page| tools?)?',

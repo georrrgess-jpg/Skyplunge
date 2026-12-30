@@ -42,9 +42,9 @@ async function desk({ text, selected = text, answer, times = { copy: 40, sure: 4
   const cards = [], card = { shown: false, now: null, show(a) { this.shown = true; cards.push((this.now = a)); }, hide() { this.shown = false; }, send() {} };
   const reader = new Reader({ speaker: b.voice, talk: b.talk, agent: b.agent, settings: b.agent.settings });
   const lane = new Lane({ talk: b.talk, agent: b.agent, selected: selection, writer: new Writer({ socket: b.agent.socket, settings: b.agent.settings }), reader, card, copy: async () => {}, undo: () => null });
-  b.talk.use({ order: 8, match: (x, a) => lane.control(x, a) });
-  b.talk.use({ order: 16, match: (x, a) => lane.follow(x, a) });
-  b.talk.use({ order: 26, match: (x, a) => lane.begin(x, a) });
+  b.talk.use({ heeds: 'limits', order: 8, match: (x, a) => lane.control(x, a) });
+  b.talk.use({ heeds: 'limits', order: 16, match: (x, a) => lane.follow(x, a) });
+  b.talk.use({ heeds: 'limits', order: 26, match: (x, a) => lane.begin(x, a) });
   b.talk.on('caption', (c) => c.kind === 'stream' && (seen.at ||= Date.now()));
   t.after(() => reader.close());
   return { ...b, e, asked, card, cards, seen, lane, reader, selection, ask: (t) => b.talk.submit(t, { spoken: true }) };

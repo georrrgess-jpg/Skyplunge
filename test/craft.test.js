@@ -143,6 +143,31 @@ test('a program is started for the first time only after a yes', async (t) => {
   await until(() => b.ctx.parts.craft.list().length === 2);
 });
 
+test('a tool looks first, asks its second question once, and says what else was done with the files', async (t) => {
+  const seen = [], tool = pretend({
+    prepare: async ({ request, ask }) => ({ given: `Heard: ${request}`, heard: await ask('May I listen?', { key: 'pretend-hear' }), options: { from: 'x.wav' } }),
+    placed: async (entry, made) => { seen.push(path.basename(entry.files[0].path), fs.existsSync(entry.files[0].path)); return `And it is in the menu, ${made.title}.`; },
+  }), make1 = tool.make;
+  tool.make = (o) => { seen.push(o.ready.heard, o.options.from); return make1(o); };
+  const b = await withCraft(t, tool);
+  b.answers.push({ re: /Heard: a fox/, replies: ['title: Fox\n```\none\n```', 'done Ready.'] }, { re: /Heard: an owl/, replies: ['title: Owl\n```\ntwo\n```', 'done Ready.'] });
+  Object.assign(b.crew.asking.times, { look: 5, gather: 5, tell: 20 });
+  b.ctx.parts.craft.start('pretend', 'a fox');
+  await until(() => b.agent.approval);
+  b.agent.answer(true);
+  await until(() => seen.length === 4);
+  assert.deepEqual(seen, [true, 'x.wav', 'thing.txt'.replace('thing', path.basename(b.ctx.parts.craft.list()[0].files[0].path, '.txt')), true]);
+  assert.deepEqual(b.ctx.settings.get('craftOk'), ['pretend-hear']);
+  b.ctx.parts.craft.start('pretend', 'an owl');
+  await until(() => seen.length === 8);
+  assert.equal(seen[4], true, 'not asked again');
+});
+
+test('which sentences want something out of another program again', () => {
+  const traces = require('../src/main/craft/traces');
+  for (const [text, kind] of [['switch off Audacity’s connection for scripts', 'audacity'], ['turn the script module in Audacity off', 'audacity'], ['turn off the connection to Audacity', 'audacity'], ['remove your scripts from DaVinci Resolve', 'resolve'], ['take the script out of Resolve again', 'resolve'], ['write a script for DaVinci Resolve', ''], ['switch off the light', ''], ['how do I delete a clip in Resolve', '']]) assert.equal(traces.wish(text), kind, text);
+});
+
 test('each tool says what it is', () => {
   for (const t of TOOLS.values()) {
     for (const k of ['key', 'name', 'makes', 'brief', 'critic']) assert.ok(t[k], `${t.key} has no ${k}`);

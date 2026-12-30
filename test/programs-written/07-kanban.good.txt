@@ -1,0 +1,372 @@
+request: I want a to-do board with columns where I can drag cards around
+title: Simple Task Board
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Task board</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23243b6b'/><g fill='white'><rect x='6' y='7' width='5.5' height='18' rx='1.5'/><rect x='13.3' y='7' width='5.5' height='12' rx='1.5'/><rect x='20.6' y='7' width='5.5' height='7' rx='1.5'/></g></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Task board</h1>
+    <div class="tools">
+      <label class="visually-hidden" for="search">Search the cards</label>
+      <input id="search" type="search" placeholder="Search">
+      <button type="button" id="undo" disabled>Undo</button>
+      <button type="button" id="export">Export</button>
+      <button type="button" id="import">Import</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+  <main id="board" class="board"></main>
+  <p class="help">Drag a card, or focus it and use <kbd>Alt</kbd> with the arrow keys. <kbd>Enter</kbd> opens it.</p>
+  <p id="status" class="toast" role="status"></p>
+
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <form method="dialog" id="editor">
+      <h2 id="dialogTitle">Edit card</h2>
+      <label for="title">Title</label>
+      <input id="title" type="text" maxlength="120" required>
+      <label for="details">Notes</label>
+      <textarea id="details" rows="5" maxlength="4000"></textarea>
+      <div class="row">
+        <div><label for="due">Due</label><input id="due" type="date"></div>
+        <div><label for="where">Column</label><select id="where"></select></div>
+      </div>
+      <div class="actions">
+        <button type="button" id="delete" class="danger">Delete</button>
+        <button type="button" id="cancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="board.js"></script>
+</body>
+</html>
+=== style.css ===
+:root {
+  color-scheme: light dark;
+  --paper: #eef1f7; --column: #e0e5f0; --card: #ffffff; --ink: #182238; --soft: #4c5872; --line: #c4ccdd; --accent: #243b6b; --on-accent: #ffffff; --late: #a3271f; --soon: #7a4b00;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #111725; --column: #1a2236; --card: #263049; --ink: #eaf0fc; --soft: #aeb9d3; --line: #3b4868; --accent: #a9c1f7; --on-accent: #10203f; --late: #ff9f97; --soon: #f3c477; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 1rem/1.45 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { color: var(--soft); background: none; cursor: default; }
+input, select, textarea { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+::placeholder { color: var(--soft); opacity: 1; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 18px clamp(14px, 3vw, 32px); }
+h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.01em; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.tools input[type='search'] { flex: 1 1 180px; min-width: 0; }
+
+.board { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(270px, 1fr); align-items: start; gap: 14px; padding: 4px clamp(14px, 3vw, 32px) 16px; overflow-x: auto; }
+.column { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--column); }
+.column h2 { display: flex; justify-content: space-between; margin: 0 4px; font-size: 1.05rem; }
+.column h2 span { color: var(--soft); font-weight: 400; }
+.cards { display: flex; flex-direction: column; gap: 8px; min-height: 64px; margin: 0; padding: 0; list-style: none; border-radius: 12px; }
+.cards.over { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.cards:empty::after { content: 'Nothing here'; display: grid; place-items: center; height: 64px; color: var(--soft); }
+.card { padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid transparent; box-shadow: 0 1px 2px rgb(10 20 50 / 0.16); cursor: grab; overflow-wrap: anywhere; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.card:hover { border-color: var(--line); }
+.card h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+.card p { margin: 4px 0 0; color: var(--soft); font-size: 0.9rem; }
+.card .late { color: var(--late); font-weight: 600; }
+.card .soon { color: var(--soon); font-weight: 600; }
+.card.lifted { opacity: 0.35; }
+.done h3 { text-decoration: line-through; text-decoration-color: var(--soft); }
+.ghost { position: fixed; list-style: none; z-index: 5; pointer-events: none; transform: rotate(2deg); box-shadow: 0 12px 28px rgb(10 20 50 / 0.35); }
+.add { display: flex; gap: 8px; }
+.add input { flex: 1; min-width: 0; }
+
+.help { margin: 0; padding: 0 clamp(14px, 3vw, 32px) 18px; color: var(--soft); font-size: 0.9rem; }
+kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); font: inherit; }
+.toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); margin: 0; padding: 12px 18px; max-width: calc(100vw - 28px); border-radius: 12px; background: var(--ink); color: var(--paper); }
+.toast:empty { display: none; }
+
+dialog { width: min(520px, calc(100vw - 24px)); padding: 24px; border: 0; border-radius: 18px; background: var(--paper); color: var(--ink); }
+dialog::backdrop { background: rgb(8 14 32 / 0.55); }
+dialog form { display: grid; gap: 8px; }
+dialog h2 { margin: 0 0 6px; }
+dialog label { color: var(--soft); }
+dialog textarea, dialog input, dialog select { width: 100%; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.actions { display: flex; gap: 8px; margin-top: 12px; }
+.danger { margin-right: auto; color: var(--late); }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (hover: none) { .help { display: none; } }
+@media (max-width: 600px) { .tools { width: 100%; } .tools input[type='search'] { flex-basis: 100%; } }
+=== board.js ===
+'use strict';
+(() => {
+  const KEY = 'task-board-1';
+  const COLUMNS = [['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done']]; // add your own here
+  const UNDO_STEPS = 30;
+  const HOLD_MS = 250; // so long a finger rests before it lifts a card; quicker ones scroll
+  const $ = (id) => document.getElementById(id);
+  const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+  const columnName = (id) => COLUMNS.find(([key]) => key === id)[1];
+
+  let cards = [], editing = null, drag = null;
+  const past = [];
+
+  /** Only what looks like a card gets in, whether from this browser or from a file. */
+  function clean(list) {
+    if (!Array.isArray(list)) throw new Error('no list of cards');
+    return list.filter((card) => card && typeof card.title === 'string' && card.title.trim()).map((card) => ({
+      id: newId(),
+      title: card.title.slice(0, 120),
+      notes: typeof card.notes === 'string' ? card.notes.slice(0, 4000) : '',
+      due: /^\d{4}-\d\d-\d\d$/.test(card.due) ? card.due : '',
+      column: COLUMNS.some(([id]) => id === card.column) ? card.column : COLUMNS[0][0],
+    }));
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(cards)); } catch { tell('This browser does not keep the board. Use Export before you close it.'); }
+  }
+
+  let quiet = 0;
+  function tell(text) {
+    $('status').textContent = text;
+    clearTimeout(quiet);
+    quiet = setTimeout(() => { $('status').textContent = ''; }, 5000);
+  }
+
+  /** Every change goes through here, so that each of them can be undone. */
+  function change(what, text) {
+    past.push(JSON.stringify(cards));
+    if (past.length > UNDO_STEPS) past.shift();
+    what();
+    save();
+    draw();
+    if (text) tell(text);
+  }
+
+  function dueText(due) {
+    const date = new Date(`${due}T00:00`), today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((date - today) / 86400000);
+    const text = days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(date.getFullYear() !== today.getFullYear() && { year: 'numeric' }) })}`;
+    return { text: days < 0 ? `${text}, late` : text, mark: days < 0 ? 'late' : days < 2 ? 'soon' : '' };
+  }
+
+  function cardElement(card) {
+    const item = document.createElement('li'), title = document.createElement('h3');
+    item.className = `card${card.column === 'done' ? ' done' : ''}`;
+    item.dataset.id = card.id;
+    item.tabIndex = 0;
+    title.textContent = card.title;
+    item.append(title);
+    if (card.notes) {
+      const notes = document.createElement('p');
+      notes.textContent = card.notes.length > 90 ? `${card.notes.slice(0, 90)}…` : card.notes;
+      item.append(notes);
+    }
+    if (card.due) {
+      const due = document.createElement('p'), { text, mark } = dueText(card.due);
+      due.textContent = text;
+      if (card.column !== 'done' && mark) due.className = mark;
+      item.append(due);
+    }
+    return item;
+  }
+
+  function draw() {
+    const words = $('search').value.trim().toLowerCase(), focused = document.activeElement?.dataset?.id;
+    for (const [id] of COLUMNS) {
+      const own = cards.filter((card) => card.column === id), shown = own.filter((card) => `${card.title} ${card.notes}`.toLowerCase().includes(words));
+      const column = $(`column-${id}`);
+      column.querySelector('.cards').replaceChildren(...shown.map(cardElement));
+      column.querySelector('h2 span').textContent = words ? `${shown.length} of ${own.length}` : own.length;
+    }
+    $('undo').disabled = !past.length;
+    if (focused) document.querySelector(`[data-id="${focused}"]`)?.focus();
+  }
+
+  /** Puts a card into a column, before another one or at the end. */
+  function move(id, column, before = null) {
+    const card = cards.find((c) => c.id === id);
+    if (!card || before === id) return;
+    const rest = cards.filter((c) => c.id !== id), at = before ? rest.findIndex((c) => c.id === before) : -1;
+    const next = [...rest];
+    next.splice(at < 0 ? next.length : at, 0, { ...card, column });
+    if (JSON.stringify(next) === JSON.stringify(cards)) return;
+    change(() => { cards = next; }, card.column === column ? '' : `Moved to ${columnName(column)}.`);
+  }
+
+  function moveByKey(id, key) {
+    const card = cards.find((c) => c.id === id), at = COLUMNS.findIndex(([c]) => c === card.column), own = cards.filter((c) => c.column === card.column), i = own.indexOf(card);
+    if (key === 'ArrowLeft' && at > 0) move(id, COLUMNS[at - 1][0]);
+    if (key === 'ArrowRight' && at < COLUMNS.length - 1) move(id, COLUMNS[at + 1][0]);
+    if (key === 'ArrowUp' && i > 0) move(id, card.column, own[i - 1].id);
+    if (key === 'ArrowDown' && i < own.length - 1) move(id, card.column, own[i + 2]?.id || null);
+  }
+
+  function open(id) {
+    editing = cards.find((c) => c.id === id);
+    if (!editing) return;
+    $('title').value = editing.title;
+    $('details').value = editing.notes;
+    $('due').value = editing.due;
+    $('where').value = editing.column;
+    $('dialog').showModal();
+  }
+
+  function build() {
+    for (const [id, name] of COLUMNS) {
+      const column = document.createElement('section'), title = document.createElement('h2'), list = document.createElement('ul'), form = document.createElement('form'), input = document.createElement('input'), add = document.createElement('button');
+      column.className = 'column';
+      column.id = `column-${id}`;
+      column.setAttribute('aria-label', name);
+      title.append(name, document.createElement('span'));
+      list.className = 'cards';
+      list.dataset.column = id;
+      form.className = 'add';
+      Object.assign(input, { type: 'text', placeholder: 'New card', maxLength: 120 });
+      input.setAttribute('aria-label', `New card in ${name}`);
+      add.textContent = 'Add';
+      form.append(input, add);
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        input.value = '';
+        input.focus();
+        if (text) change(() => cards.push({ id: newId(), title: text, notes: '', due: '', column: id }));
+      });
+      column.append(title, list, form);
+      $('board').append(column);
+      $('where').append(new Option(name, id));
+    }
+  }
+
+  // Dragging by pointer events, which are the same for a mouse, a pen and a finger.
+  const board = $('board');
+  function lift(e) {
+    const { card } = drag, box = card.getBoundingClientRect(), ghost = card.cloneNode(true);
+    ghost.classList.add('ghost');
+    ghost.style.width = `${box.width}px`;
+    Object.assign(drag, { lifted: true, ghost, dx: drag.x - box.left, dy: drag.y - box.top });
+    document.body.append(ghost);
+    card.classList.add('lifted');
+    follow(e);
+  }
+  function follow(e) {
+    drag.ghost.style.left = `${e.clientX - drag.dx}px`;
+    drag.ghost.style.top = `${e.clientY - drag.dy}px`;
+    const box = board.getBoundingClientRect(), edge = 50;
+    if (e.clientX < box.left + edge) board.scrollLeft -= 12;
+    if (e.clientX > box.right - edge) board.scrollLeft += 12;
+    const list = document.elementFromPoint(e.clientX, e.clientY)?.closest('.column')?.querySelector('.cards');
+    document.querySelectorAll('.cards.over').forEach((el) => el.classList.toggle('over', el === list));
+    list?.classList.add('over');
+    drag.list = list;
+    if (!list) return;
+    const below = [...list.children].find((el) => el !== drag.card && e.clientY < el.getBoundingClientRect().top + el.offsetHeight / 2);
+    list.insertBefore(drag.card, below || null); // the card itself shows where it will land
+  }
+  function drop(cancelled) {
+    if (!drag) return;
+    const { card, lifted, list, ghost, timer } = drag;
+    clearTimeout(timer);
+    drag = null;
+    if (!lifted) return;
+    ghost.remove();
+    document.querySelectorAll('.cards.over').forEach((el) => el.classList.remove('over'));
+    if (!cancelled && list) move(card.dataset.id, list.dataset.column, card.nextElementSibling?.dataset.id || null);
+    draw();
+  }
+  board.addEventListener('pointerdown', (e) => {
+    const card = e.target.closest('.card');
+    if (!card || e.button) return;
+    drag = { card, x: e.clientX, y: e.clientY, id: e.pointerId };
+    if (e.pointerType === 'touch') drag.timer = setTimeout(() => drag && lift(e), HOLD_MS);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.lifted && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) { if (e.pointerType === 'touch') drop(true); else lift(e); }
+    if (drag?.lifted) follow(e);
+  });
+  document.addEventListener('pointerup', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { lifted, card } = drag;
+    drop(false);
+    if (!lifted) open(card.dataset.id);
+  });
+  document.addEventListener('pointercancel', () => drop(true));
+  board.addEventListener('touchmove', (e) => { if (drag?.lifted) e.preventDefault(); }, { passive: false });
+  board.addEventListener('contextmenu', (e) => { if (drag?.lifted) e.preventDefault(); });
+
+  board.addEventListener('keydown', (e) => {
+    if (!e.target.matches('.card')) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e.target.dataset.id); }
+    else if (e.altKey && e.key.startsWith('Arrow')) { e.preventDefault(); moveByKey(e.target.dataset.id, e.key); }
+    else if (e.key === 'Delete') remove(e.target.dataset.id);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') drop(true);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.matches('input, textarea')) { e.preventDefault(); undo(); }
+  });
+
+  function remove(id) { change(() => { cards = cards.filter((c) => c.id !== id); }, 'Card deleted. Undo brings it back.'); }
+  function undo() {
+    if (!past.length) return;
+    cards = JSON.parse(past.pop());
+    save();
+    draw();
+    tell('Undone.');
+  }
+
+  $('editor').addEventListener('submit', () => {
+    const title = $('title').value.trim(), { id } = editing;
+    if (title) change(() => { cards = cards.map((c) => (c.id === id ? { ...c, title, notes: $('details').value.trim(), due: $('due').value, column: $('where').value } : c)); });
+  });
+  $('cancel').addEventListener('click', () => $('dialog').close());
+  $('delete').addEventListener('click', () => { $('dialog').close(); remove(editing.id); });
+  $('undo').addEventListener('click', undo);
+  $('search').addEventListener('input', draw);
+  $('export').addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(cards, null, 2)], { type: 'application/json' }));
+    link.download = 'task-board.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    tell('Saved as task-board.json in your downloads.');
+  });
+  $('import').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', async () => {
+    const [file] = $('file').files;
+    $('file').value = '';
+    if (!file) return;
+    try {
+      const list = clean(JSON.parse(await file.text()));
+      change(() => { cards = list; }, `${list.length} cards read. Undo brings the old board back.`);
+    } catch { tell('This file is not a board that was exported here.'); }
+  });
+
+  build();
+  try { cards = clean(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { cards = []; }
+  draw();
+})();
+=== README.md ===
+# Task board
+
+Open `index.html` with a double click. Write a card, drag it to another column, click it to add notes and a date. On a phone, hold a card for a moment before you drag it.
+
+- With the keyboard: Tab to a card, Alt with the arrow keys moves it, Enter opens it, Delete removes it, Ctrl+Z undoes.
+- The board is kept in this browser only. **Export** saves it as a file, **Import** reads it on another PC.
+- The columns are at the top of `board.js`.
+```

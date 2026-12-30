@@ -1,0 +1,37 @@
+tool: latex
+wish: make me a CV in LaTeX: I study chemistry since 2023, worked in a bakery in summer 2024, speak English and Dutch, know Python and Excel
+=====
+title: CV
+```latex
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,titlesec,enumitem,xcolor}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+\definecolor{accent}{HTML}{0B5E7F}
+\titleformat{\section}{\large\bfseries\color{accent}}{}{0pt}{}[\vspace{-6pt}\textcolor{accent}{\rule{\linewidth}{0.5pt}}]
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\newcommand{\entry}[3]{\noindent\textbf{#1}\hfill #2\par\noindent\textit{#3}\par}
+\setlength{\parindent}{0pt}
+\pagestyle{empty}
+\begin{document}
+{\LARGE\bfseries [[your name]]}\par\smallskip
+[[town]] \quad [[phone]] \quad [[e-mail]]
+\section{Education}
+\entry{Chemistry, [[degree, for instance BSc]]}{2023 to today}{[[university]]}
+\begin{itemize}
+  \item [[two courses or a project that fit the job]]
+\end{itemize}
+\entry{[[school diploma]]}{[[years]]}{[[school]]}
+\section{Experience}
+\entry{Bakery, [[your task there]]}{Summer 2024}{[[name of the bakery]], [[town]]}
+\begin{itemize}
+  \item [[what you did each day]]
+  \item [[something you were trusted with]]
+\end{itemize}
+\section{Skills}
+\textbf{Languages:} English, Dutch ([[level of each]])\par
+\textbf{Computer:} Python, Excel
+\end{document}
+```

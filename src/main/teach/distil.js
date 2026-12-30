@@ -117,7 +117,7 @@ class Distiller {
   }
 
   put(line, more = {}) {
-    if (line) this.steps.push({ line, ...more });
+    if (line) this.steps.push({ line, i: this.now ?? 0, exe: this.screen?.exe || '', screen: this.screen?.title || '', ...more });
   }
 
   run(acts) {
@@ -127,7 +127,7 @@ class Distiller {
     const start = acts.slice(0, i).findLast((a) => !a.shell);
     this.screen = null;
     if (start) this.enter(start, i);
-    while (i < acts.length) i = this.one(i);
+    while (i < acts.length) i = this.one((this.now = i));
     return this;
   }
 
@@ -253,7 +253,7 @@ class Distiller {
     if (NAMED_BOX.has(a.type) && a.type !== T.drop && !went) return i + 1;
     // A choice out of a drop-down.
     if (a.type === T.drop && name && next?.k === 'click' && next.name && !next.shell && (LISTED.has(next.type) || next.type === 50011)) {
-      this.put(`set ${boxName(name)}: ${escape(nameFor(next.name))}`, { text: nameFor(next.name), field: name, hints: [...(a.hints || []), ...(next.hints || [])] });
+      this.put(`set ${boxName(name)}: ${escape(nameFor(next.name))}`, { text: nameFor(next.name), field: name, choice: true, hints: [...(a.hints || []), ...(next.hints || [])] });
       return i + 2;
     }
     if (!name) return this.eye(`Click ${this.what(a)}`, a);
@@ -410,10 +410,10 @@ function gapsIn(steps, { now, monthFirst, said = '' }) {
         note(d.text, { field: text.trim() === d.text && field, kind: 'date', month: d.month, format: d.format, words, label: labelFor(text.trim() === d.text ? field : '', d.month ? 'month' : 'date'), score: words && /^(?:today|(?:this|last|next) month|yesterday|tomorrow)$/.test(words) ? 1 : 7, changes: changes && text.trim() === d.text, stays });
       }
       if (days.length && days[0].text.length > text.trim().length * 0.7) continue;
-      const kind = s.kind || (MONEY.test(text.trim()) && /\d/.test(text) ? 'amount' : FILE.test(text.trim()) ? 'file' : 'text');
+      const kind = s.kind || (s.choice ? 'choice' : 0) || (MONEY.test(text.trim()) && /\d/.test(text) ? 'amount' : FILE.test(text.trim()) ? 'file' : 'text');
       if (days.length && kind === 'file') continue; // its date is what changes about it
       const named = has(said, text.trim());
-      const score = named ? 10 : copied ? 9 : text.length > 120 || days.length ? 3 : NAMES.test(field) ? 6 : kind === 'file' || kind === 'amount' ? 5 : s.search ? 4 : /\d{3,}/.test(text) ? 5 : 0;
+      const score = named ? 10 : s.choice ? 2 : copied ? 9 : text.length > 120 || days.length ? 3 : NAMES.test(field) ? 6 : kind === 'file' || kind === 'amount' ? 5 : s.search ? 4 : /\d{3,}/.test(text) ? 5 : 0;
       note(text, { field: field && field !== 'File' && !s.search, kind, label: labelFor(field, kind), score, copied, changes: changes || named, stays });
     }
   }
@@ -453,25 +453,31 @@ function open(line, g) {
  */
 function distil(acts, about = {}) {
   const now = about.now || new Date();
-  const { steps } = new Distiller({ ...about, now }).run(tidy(acts));
+  const left = tidy(acts), { steps } = new Distiller({ ...about, now }).run(left);
   while (steps.length && (steps.at(-1).wait || !steps.at(-1).line)) steps.pop();
   const gaps = gapsIn(steps, { now, monthFirst: about.monthFirst ?? true, said: about.said || '' });
   const asked = gaps.filter((g) => !g.changes && !g.stays && g.score >= 4).sort((a, b) => b.score - a.score).slice(0, MOST_QUESTIONS);
-  return { lines: steps.map((s) => s.line), gaps, questions: asked.map((g) => ({ key: g.key, ...questionFor(g) })) };
+  return { lines: steps.map((s) => s.line), steps, acts: left, gaps, questions: asked.map((g) => ({ key: g.key, ...questionFor(g) })) };
 }
+
+/** What Bob takes a value for when he does not ask: one that surely differs is asked for each time, any other keeps its value until somebody says otherwise. */
+const guess = (g) => (g.stays ? 'same' : g.kind === 'date' && g.words ? 'words' : g.kind !== 'date' && dates(g.value).length ? 'same' : g.score >= 6 ? 'ask' : 'keep');
+/** "PNG" chosen for the format is no reason to open a gap in every other line with these letters. */
+const isChoice = (line, g) => opOf(line) === 'set' && line.slice(line.lastIndexOf(':') + 1).trim() === escape(g.value);
 
 /**
  * The skill with the answers in it.
  * @param answers { key: 'same' | 'ask' | 'words' }
+ * @param soft what nobody was asked about stays as it was shown, but as a value with a name that can be another one next time
  * @returns { lines, params: [{ key, label, kind, value, ask, format }] }
  */
-function settle({ lines, gaps }, answers = {}) {
+function settle({ lines, gaps }, answers = {}, { soft = false } = {}) {
   const params = [];
   // The longest first, so that "Miller & Sons" is not cut up by "Miller".
   for (const g of [...gaps].sort((a, b) => b.value.length - a.value.length)) {
-    const said = answers[g.key] || (g.changes ? 'ask' : g.kind === 'date' && g.words && g.score < 4 && !g.stays ? 'words' : 'same');
+    const said = answers[g.key] || (g.changes ? 'ask' : g.kind === 'date' && g.words && g.score < 4 && !g.stays ? 'words' : soft ? guess(g) : 'same');
     if (said === 'same') continue;
-    const opened = lines.map((l) => open(l, g));
+    const opened = lines.map((l) => (g.kind === 'choice' && !isChoice(l, g) ? l : open(l, g)));
     if (opened.every((l, i) => l === lines[i])) continue;
     lines = opened;
     params.push({ key: g.key, label: g.label, kind: g.kind, value: said === 'words' ? g.words : g.value, ask: said === 'ask', ...(g.format ? { format: g.format } : {}) });
@@ -480,4 +486,4 @@ function settle({ lines, gaps }, answers = {}) {
   return { lines, params: params.sort((a, b) => order(a) - order(b)) };
 }
 
-module.exports = { distil, settle, tidy, lasting };
+module.exports = { distil, settle, tidy, lasting, open, keyOf, labelFor };

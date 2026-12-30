@@ -30,7 +30,7 @@ class TaskSkill {
    */
   constructor({ list, runner, panel, note = () => {}, now = Date.now, request = () => 0, event = null, costs = () => true, budget = () => 1, own = () => true, h24 = CLOCK24(), monthFirst = MONTH_FIRST() }) {
     Object.assign(this, { list, runner, panel, note, now, request, event, costs, budget, own, h24, monthFirst });
-    this.order = 10; this.brief = true; // for session.use(): what is ringing comes before anything else
+    this.order = 10; this.brief = true; this.heeds = 'all'; // for session.use(): what is ringing comes before anything else
     this.touched = null; // { ids, at, request } the tasks "it" stands for
     this.looked = null; // { at, request } when they asked to see the list
     this.did = null; // { how, at, request, made, gone, changed } the last change, for "undo"

@@ -4,11 +4,12 @@
 import { ICONS } from '../icons.js';
 import { keep } from './keep.js';
 import { host, words } from './words.js';
+import { SIGNS, score } from './score.js';
 
 const FEW = 4; // so many rows still stand side by side
 const ROWS = 6, FILES = 6; // before "Show all"
 const LONG = 900, REPORT = 1700; // letters of a text before it is folded
-const KINDS = { web: ['globe', 'Web'], pc: ['window', 'Behind'], think: ['text', 'Writing'], hands: ['hand', 'Mouse'] };
+const KINDS = { web: ['globe', 'Web'], pc: ['window', 'Behind'], think: ['text', 'Writing'], hands: ['hand', 'Mouse'], craft: ['studio', 'Studio'] };
 const SIGN = { files: 'folder', form: 'tasks', letter: 'mail', table: 'chart', report: 'page' };
 
 export const cents = (usd) => (usd < 0.0005 ? 'under 0.1¢' : usd < 1 ? `${(usd * 100).toFixed(1)}¢` : `$${usd.toFixed(2)}`);
@@ -21,7 +22,7 @@ const ago = (at) => {
 };
 
 /** @param act { call, draw, tried } from crew.js  @returns { el, draw(past, hidden) } */
-export function results(ui, { call, draw: redraw, tried }) {
+export function results(ui, { call, draw: redraw, tried, studio = async () => null, go = () => {} }) {
   const { h, icon, toast, button } = ui, el = h('div', { class: 'rs' });
   const whole = new Set(), made = new Map(); // shown to the end; job id -> its card
   let laid = '', first = true, last = [];
@@ -77,7 +78,42 @@ export function results(ui, { call, draw: redraw, tried }) {
     return h('section', { class: 'rs-pages' }, h('h4', {}, `${show.sources.length} ${show.sources.length === 1 ? 'source' : 'sources'}`), h('ol', {}, ...show.sources.map((s) => h('li', {}, w.link(s.url, s.title || host(s.url)), h('small', {}, [host(s.url), s.date].filter(Boolean).join('  ·  '))))));
   }
 
+  /** Something from the Studio: its picture, how good it is, and the two things one wants to do with it. What it is, the Studio knows. */
+  function crafted(p) {
+    const box = h('div', { class: 'rs-made' });
+    studio('job', p.id).then(async (got) => {
+      const made = got?.made;
+      if (!made) return box.replaceChildren(ui.acts({ other: button('See it in the Studio', () => go('studio')) }));
+      const look = h('button', { class: 'rs-look', 'aria-label': `See ${made.title} in the Studio`, onclick: () => go('studio', made.id) }), row = h('div', {});
+      const field = ui.input({ maxlength: 1000, placeholder: 'What should be different?', 'aria-label': `What should be different about ${made.title}?` });
+      const send = button('Change it', tried(async () => {
+        const text = field.value.trim();
+        if (!text) return field.focus();
+        await ui.busy(send, () => studio('begin', { text, project: made.id }));
+        field.value = '';
+        row.replaceChildren(keys);
+        toast('I’m changing it. The files you have now are kept.');
+      }), 'main');
+      field.addEventListener('keydown', (e) => (e.key === 'Enter' && !e.isComposing ? (e.preventDefault(), send.click()) : e.key === 'Escape' && (row.replaceChildren(keys), change.focus())));
+      const change = button('Change something', () => (row.replaceChildren(h('div', { class: 'rs-tell' }, field, send)), field.focus()));
+      const keys = ui.acts({ other: [change, button('Open', tried(() => studio('open', { id: made.id })))] });
+      row.append(keys);
+      look.replaceChildren(h('span', { class: 'st-waits' }, icon(...(SIGNS[made.kind] || SIGNS.thing))));
+      look.classList.toggle('bare', !made.pictured);
+      box.replaceChildren(look, row);
+      if (!made.pictured) return;
+      const src = await studio('picture', { id: made.id, size: 'middle' });
+      if (!/^data:image\/(?:png|jpeg);base64,/.test(src || '')) return look.classList.add('bare');
+      const img = h('img', { alt: '' });
+      img.addEventListener('load', () => look.classList.toggle('whole', img.naturalWidth < img.naturalHeight * 1.45)); // a poster is seen whole
+      img.src = src;
+      look.replaceChildren(img, score(h, made.score) || '');
+    }).catch(() => {});
+    return box;
+  }
+
   function body(p) {
+    if (p.kind === 'craft' && p.state === 'done') return [crafted(p)];
     const { show } = p, w = words(h, tried((url) => call('open', { id: p.id, url })));
     if (!show) return p.state === 'done' && p.result && p.result !== p.line ? long(p, p.result, h('div', { class: 'words' }, ...w.text(p.result))) : [];
     const text = show.text && show.text !== p.line ? show.text : '';
@@ -95,9 +131,9 @@ export function results(ui, { call, draw: redraw, tried }) {
     const [sign, tag] = KINDS[p.kind] || KINDS.pc, failed = p.state !== 'done', { show } = p;
     const status = failed ? 'Couldn’t finish' : p.ready ? 'Needs you' : p.partial ? 'Partial result' : '';
     const wide = show && (['table', 'letter', 'report'].includes(show.type) || (show.text || '').length > 500);
-    const rich = ['report', 'letter'].includes(show?.type), kept = !failed && (show?.table || show?.text) ? keep(ui, { table: show.table, report: rich }, (as, open) => call('save', { id: p.id, as, show: open })) : null;
+    const rich = ['report', 'letter'].includes(show?.type), kept = !failed && p.kind !== 'craft' && (show?.table || show?.text) ? keep(ui, { table: show.table, report: rich }, (as, open) => call('save', { id: p.id, as, show: open })) : null;
     const quiet = [
-      !failed && (p.result || show) && button('Copy', tried(async () => (await call('copy', p.id), toast(rich ? 'Copied with its headings and links.' : show?.table ? 'Table copied. Paste it anywhere.' : 'Copied.'))), 'quiet'),
+      !failed && p.kind !== 'craft' && (p.result || show) && button('Copy', tried(async () => (await call('copy', p.id), toast(rich ? 'Copied with its headings and links.' : show?.table ? 'Table copied. Paste it anywhere.' : 'Copied.'))), 'quiet'),
       kept?.more,
       p.undo && button('Undo', tried(async () => {
         const state = await call('undo', p.id);
@@ -106,7 +142,7 @@ export function results(ui, { call, draw: redraw, tried }) {
       }), 'quiet'),
     ].filter(Boolean), other = [kept?.open, p.ready && button('View', tried(() => call('show', p.web || p.id))), failed && !p.noReplay && !p.retryBlocked && button('Try again', tried(async () => redraw(await call('again', p.id))))].filter(Boolean);
     const c = h('article', { class: `rs-card ${show?.type || 'words'}${failed ? ' failed' : ''}${wide ? ' wide' : ''}${p.undone ? ' undone' : ''}` },
-      h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'warn' : SIGN[show?.type] || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, [status, show?.type === 'report' ? 'Research' : tag, time(p.ms), p.usd && cents(p.usd)].filter(Boolean).join('  ·  '))), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
+      h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'warn' : (p.kind !== 'craft' && SIGN[show?.type]) || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, [status, show?.type === 'report' ? 'Research' : tag, time(p.ms), p.usd && cents(p.usd)].filter(Boolean).join('  ·  '))), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
       p.line && h('p', { class: 'rs-line' }, failed && !p.noReplay && !p.retryBlocked && !/work out|couldn’t|could not/i.test(p.line) ? `That didn’t work. ${p.line}` : p.line),
       p.undone && h('p', { class: 'rs-undone' }, icon(...ICONS.undo), p.undone),
       ...body(p),

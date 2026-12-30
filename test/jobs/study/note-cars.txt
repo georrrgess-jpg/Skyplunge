@@ -1,0 +1,90 @@
+tool: notebook
+wish: do a regression on the data in cars.csv: what goes together with fuel use?
+=====
+title: What goes with fuel use
+```python
+# %% [markdown]
+# # What goes together with the fuel use of 32 cars?
+# One row is one car model from the 1970s. `mpg` is miles per gallon: the higher, the thriftier. We ask how weight and power go together with it.
+# %% shows: the columns that matter
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import statsmodels.formula.api as smf
+from statsmodels.stats.outliers_influence import variance_inflation_factor
+df = pd.read_csv("cars.csv")
+print("cars:", len(df), " gaps:", int(df.isna().sum().sum()))
+df[["mpg", "wt", "hp"]].describe().round(1)
+# %% shows: weight and power against miles per gallon
+fig, axes = plt.subplots(1, 2, figsize=(9, 4), sharey=True)
+for ax, col, name in zip(axes, ["wt", "hp"], ["Weight (1000 lb)", "Power (hp)"]):
+    ax.scatter(df[col], df["mpg"], color="#0072B2", alpha=0.75)
+    ax.set_xlabel(name)
+axes[0].set_ylabel("Miles per gallon")
+fig.suptitle("Heavier and stronger cars go less far on a gallon (n = 32)")
+fig.tight_layout()
+plt.show()
+# %% [markdown]
+# ## The model
+# Miles per gallon is a number that depends on two numbers: a linear regression. Robust standard errors (HC3) are used, as the spread need not be the same everywhere.
+# %% shows: the coefficients with their intervals
+fit = smf.ols("mpg ~ wt + hp", df).fit(cov_type="HC3")
+out = pd.DataFrame({"estimate": fit.params, "low": fit.conf_int()[0], "high": fit.conf_int()[1], "p": fit.pvalues})
+print(f"R squared = {fit.rsquared:.2f}, adjusted {fit.rsquared_adj:.2f}")
+X = df[["wt", "hp"]].assign(one=1.0)
+print("VIF:", [round(variance_inflation_factor(X.values, i), 1) for i in range(2)])
+print(f"10 hp more: {10 * fit.params['hp']:.2f} miles per gallon")
+out.round(3)
+# %% shows: what the model leaves over
+fig, ax = plt.subplots(figsize=(6.5, 4))
+ax.scatter(fit.fittedvalues, fit.resid, color="#0072B2", alpha=0.75)
+ax.axhline(0, color="black", lw=0.8)
+for i in fit.resid.abs().nlargest(3).index:
+    ax.annotate(df.loc[i, "car"], (fit.fittedvalues[i], fit.resid[i]), xytext=(5, 4), textcoords="offset points", fontsize=8)
+ax.set(xlabel="Miles per gallon by the model", ylabel="Left over (miles per gallon)", title="The model is too low at both ends: a slight bend remains")
+ax.margins(x=0.15)
+fig.tight_layout()
+plt.show()
+# %% [markdown]
+# ## Conclusion
+# (to be written)
+#
+# ## Limits
+# These are 32 chosen models, not a random sample. The curve in what is left over says that a straight line is only an approximation. What goes together need not be the cause: heavy cars also have larger engines.
+```
+=====
+score: 7
+wrong: conclusion missing
+```change
+<<<<
+# (to be written)
+====
+# Heavier and stronger cars use more fuel. With the same power, 1000 lb more weight goes with 3.88 fewer miles per gallon; with the same weight, 10 hp more go with about 0.32 fewer. Together the two account for 83% of the differences between the cars, and I am 99.7% sure.
+>>>>
+```
+=====
+score: 7
+wrong: the last half sentence is not in the results, and two names of cars lie on each other
+```change
+<<<<
+    ax.annotate(df.loc[i, "car"], (fit.fittedvalues[i], fit.resid[i]), xytext=(5, 4), textcoords="offset points", fontsize=8)
+====
+    left = df.loc[i, "car"] == "Fiat 128"
+    ax.annotate(df.loc[i, "car"], (fit.fittedvalues[i], fit.resid[i]), xytext=(-6 if left else 6, 0), textcoords="offset points", ha="right" if left else "left", va="center", fontsize=8)
+>>>>
+<<<<
+ax.margins(x=0.15)
+====
+ax.margins(x=0.2, y=0.1)
+>>>>
+<<<<
+print("VIF:", [round(variance_inflation_factor(X.values, i), 1) for i in range(2)])
+====
+print("VIF:", *(f"{variance_inflation_factor(X.values, i):.1f}" for i in range(2)))
+>>>>
+<<<<
+ Together the two account for 83% of the differences between the cars, and I am 99.7% sure.
+====
+ Together the two account for 83% of the differences between the cars.
+>>>>
+```

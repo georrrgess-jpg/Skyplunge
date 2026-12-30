@@ -100,7 +100,7 @@ const programs = [
     ],
   },
   {
-    key: 'freecad', exe: ['freecad'], said: /\bfree ?cad\b/i, ideas: ['Make a rounded box', 'Export it as STL', 'Why is my sketch red?'],
+    key: 'freecad', exe: ['freecad'], said: /\bfree ?cad\b/i, ideas: ['Make a box with round corners', 'Export it as STL', 'Why is my sketch red?'],
     guide: 'FreeCAD. Choose Part Design in the workbench list. Create Body, Create Sketch, pick a plane, draw, constrain until the sketch turns green, Close; then Pad (adds) or Pocket (cuts), values in the Tasks panel, OK. Only one Body is active (bold): double-click it first. Double-click a step in the tree to change it. v f fits the view, 0 to 6 the standard views. ctrl+s saves.',
     more: [
       [OUT, 'Export: click the Body itself in the tree, key ctrl+e, type STL, 3MF or STEP. Look at the file: its last step must be in it.'],
@@ -182,7 +182,7 @@ const programs = [
     ],
   },
   {
-    key: 'bambu', exe: ['bambu-studio', 'orca-slicer', 'orcaslicer', 'bambustudio'], said: /\bbambu\b|\borca ?slicer\b/i, ideas: ['Add supports', 'Arrange all on one plate', 'How long will it take?'],
+    key: 'bambu', exe: ['bambu-studio', 'orca-slicer', 'orcaslicer', 'bambustudio'], said: /\bbambu\b|\borca ?slicer\b/i, ideas: ['Add supports', 'Arrange it all on one plate', 'How long will it take?'],
     guide: 'Bambu Studio. Orca Slicer is much the same. ctrl+i imports. Left side: Printer, plate type, Filament, then the tabs Quality, Strength, Speed, Support, Others; the magnifier finds any setting. ctrl+r slices the plate, then Preview shows time, grams and layers. The plate type must be the one that is on the printer, or the print comes loose.',
     more: [
       [STRONG, strength('Quality: layer height; Strength: walls and infill (Gyroid).')],

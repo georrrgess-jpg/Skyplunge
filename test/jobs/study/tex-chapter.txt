@@ -1,0 +1,46 @@
+tool: latex
+wish: write a thesis chapter in LaTeX on theories of sleep and memory with sources in APA style, about 2 pages
+works: sleep-works.js
+=====
+title: Theories of sleep and memory
+```latex
+\documentclass[12pt,a4paper]{report}
+\usepackage[T1]{fontenc}
+\usepackage[american]{babel}
+\usepackage{lmodern,microtype,csquotes,booktabs,tabularx,setspace}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{caption}
+\usepackage[style=apa,backend=biber]{biblatex}
+\addbibresource{refs.bib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\onehalfspacing
+\begin{document}
+\chapter{Theories of Sleep and Memory}
+\label{ch:theory}
+This chapter sets out what the later ones rest on: why sleep after learning should matter at all, and which answers have been given. It ends with the question that this thesis takes up.
+\section{Forgetting during sleep and waking}
+That forgetting depends on what happens after learning, and not only on time, is an old thought. An early experiment on it compared forgetting during sleep and during waking \parencite{jenkins1924obliviscence}. If time alone did the work, both should be alike. If new impressions disturb what was learned, then sleep, which brings few of them, should spare it.
+This leaves open whether sleep only keeps disturbance away or does something itself. The two views are set side by side in \cref{tab:views}.
+\begin{table}[htbp]
+  \centering
+  \caption{Two views of what sleep does for memory, and what each of them predicts}
+  \label{tab:views}
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+    \toprule
+     & Sleep as a shield & Sleep as work on memories \\
+    \midrule
+    What helps & No new impressions & What goes on in the sleeping brain \\
+    Quiet waking & Helps as much as sleep & Helps less than sleep \\
+    Kind of sleep & Does not matter & Matters \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\section{Consolidation that depends on sleep}
+The second view holds that memories are made firm during sleep. \textcite{stickgold2005sleep} treats this consolidation as one that depends on sleep, and \textcite{diekelmann2010memory} ask what function sleep has for memory in general. The most extensive of the reviews used here is the one by \textcite{rasch2013about}.
+For the present work two consequences count. First, a comparison of sleep with ordinary waking is not enough, because both views predict the same result for it. Second, the comparison with quiet waking has to control for the time of day, since people learn differently in the morning and in the evening [[source for time of day]].
+\section{The question of this thesis}
+From this follows the question for the next chapters: [[your question in one sentence]]. The first view would be supported if quiet waking protected the material as well as sleep; the second, if sleep did better.
+\printbibliography[title={References}]
+\end{document}
+```
