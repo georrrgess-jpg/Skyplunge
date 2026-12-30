@@ -49,6 +49,14 @@ test('common spellings and plain requests rank the corresponding tool or editabl
   }
 });
 
+test('every tool that has a page can be found by its name on Start, and put among the pins', async () => {
+  const { TOOLS } = await import('../src/renderer/appearance.js');
+  const there = new Set(index.all.filter((c) => c.target).map((c) => c.target));
+  assert.deepEqual(Object.keys(TOOLS).filter((name) => !there.has(name)), []);
+  for (const [q, want] of [['your files', 'files'], ['search my documents', 'files'], ['skills', 'skills'], ['record a routine', 'skills']]) assert.ok(index.find(q).slice(0, 3).some((c) => c.target === want), q);
+  assert.equal(index.find('ask my own files')[0].draft, 'What do my files say about ', 'and the sentence to begin with is still there');
+});
+
 test('a partial query cannot leak into a template or make every page a match', () => {
   for (const q of ['///', '???', '/no-such-command', 'john@private.invalid', 'dinner ' + 'plan '.repeat(100), 'tell my supplier to buy twelve boxes']) {
     assert.deepEqual(index.find(q), [], q);

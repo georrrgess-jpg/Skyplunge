@@ -1,5 +1,6 @@
 // The settings page of Bob's window: one part at a time beside a list of them, and a search over all. home.js has put
-// settings.html in place before it loads this, once.
+// settings.html in place before it loads this, once. The browser keeps a module that failed as failed for good, so nothing
+// that can fail for a moment stands outside of a function here: init() reads the settings and may be asked again.
 import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
@@ -46,6 +47,8 @@ function show(s) {
     if (![...box.options].some((o) => o.value === v)) box.add(new Option(`Over ${v} ${one}s`, v), 1);
     box.value = v;
   }
+  // Which ones there are is asked only once the page is looked at. Until then the chosen one stands there without its name.
+  if (current.micId && ![...$('micId').options].some((o) => o.value === current.micId)) $('micId').add(new Option('The one you chose', current.micId));
   $('micId').value = current.micId || '';
   for (const id of ['budget', 'easyAfter', 'talkLimit', 'instructions', 'ownWords', 'town', 'inkSize']) {
     if (!drafts.has(id) && document.activeElement !== $(id)) $(id).value = current[id];
@@ -447,10 +450,14 @@ function turn(id) {
   $('told').inert = here !== parts[0];
   parts.forEach((p, i) => (p === here && !finding ? links[i].setAttribute('aria-current', 'true') : links[i].removeAttribute('aria-current')));
   chapter.value = here.id;
+  lead();
+  if (other) main.scrollTop = 0;
+}
+/** The mark in the list goes to the part that is open. */
+function lead() {
   const link = links[parts.indexOf(here)];
   glide();
   $('jump').scrollLeft = link.offsetLeft + link.offsetWidth / 2 - $('jump').clientWidth / 2; // in a narrow window it is a row, longer than there is room for
-  if (other) main.scrollTop = 0;
 }
 // Bob and Ctrl K lead to a setting by its name: home.js scrolls to a part, or lights up a row. What holds it opens first.
 for (const s of [...sections, $('s-often')]) s.scrollIntoView = (how) => (turn(s.id), Element.prototype.scrollIntoView.call(s, how));
@@ -532,7 +539,6 @@ function search(words) {
   turn(here.id);
   clearTimeout(telling);
   telling = setTimeout(() => ($('found').textContent = want.length && hits ? `${hits} found` : ''), 400);
-  glide();
   const none = want.length > 0 && !hits;
   if (none) $('none').replaceChildren(nothing(words.trim()));
   $('none').hidden = !none;
@@ -541,7 +547,7 @@ $('find').oninput = (e) => search(e.target.value);
 $('find').onkeydown = (e) => { // without a value: false would swallow every letter
   if (e.key === 'Escape' && e.target.value) e.preventDefault(), search('');
 };
-new ResizeObserver(() => turn(here.id)).observe($('jump')); // it is there, or as wide as it is now
+new ResizeObserver(lead).observe($('jump')); // it is there, or as wide as it is now
 
 async function listMics() {
   const devices = await navigator.mediaDevices.enumerateDevices();
@@ -554,11 +560,23 @@ async function listMics() {
 // The frame wears his colours too and hears of changes first: a channel has room for one listener.
 document.addEventListener('settings', (e) => show(e.detail));
 bobApi.on('level', (l) => (bob.level = l));
-show(await call('get'));
-navigator.mediaDevices.addEventListener('devicechange', listMics);
-listMics();
 const lineOf = (id) => $(id).closest('.line');
-showTold($('told'));
-showTrouble({ hear: [lineOf('micId'), often.rowOf('micId')], sound: [lineOf('voice'), often.rowOf('voice')], key: [$('keyForm').querySelector('.field'), often.keyless], keys: [lineOf('shortcut')] });
-turn('s-often');
-search('');
+search(''); // which also opens the first part
+
+let whole = false, heard = false;
+/** Reads how everything is set. If that fails, the next visit asks again. */
+export async function init() {
+  show(await call('get'));
+  if (whole) return;
+  whole = true;
+  showTold($('told'));
+  showTrouble({ hear: [lineOf('micId'), often.rowOf('micId')], sound: [lineOf('voice'), often.rowOf('voice')], key: [$('keyForm').querySelector('.field'), often.keyless], keys: [lineOf('shortcut')] });
+}
+
+/** The page has come into sight. Asking for the microphones starts Chromium's audio service, so nobody who only passes by does. */
+export function shown() {
+  if (heard) return;
+  heard = true;
+  navigator.mediaDevices.addEventListener('devicechange', () => listMics().catch(() => {}));
+  listMics().catch(() => {}); // without the list the one that is chosen still stands there
+}

@@ -157,9 +157,10 @@ const ask = async (page, name, data) => {
   return r.value;
 };
 
-/** The settings stand in a file of their own and are fetched once. */
-let settings = null;
-const openSettings = () => (settings ||= (async () => {
+/** The settings stand in a file of their own and are fetched once. What the module holds are the rows it found, so they
+ * are put in place once and stay, however often reading what is set has to be tried. */
+let built = null, settings = null;
+const buildSettings = () => (built ||= (async () => {
   const doc = new DOMParser().parseFromString(await (await fetch('settings.html')).text(), 'text/html');
   $('settings').replaceChildren(...[...doc.querySelector('main').children].map((el) => document.importNode(el, true)));
   $('allKeys').append(shortcutTable);
@@ -168,6 +169,10 @@ const openSettings = () => (settings ||= (async () => {
   return import('./settings.js');
 })().catch((error) => {
   // An idle prefetch can fail too. Share an in-flight request, never a rejection.
+  built = null;
+  throw error;
+}));
+const openSettings = () => (settings ||= buildSettings().then((m) => m.init().then(() => m)).catch((error) => {
   settings = null;
   throw error;
 }));
@@ -284,7 +289,7 @@ async function loadPage(page, part, to) {
   mark(name);
   // Settings has its own persistent container. Use the regular view for its
   // loading and recovery UI until the settings controls are actually ready.
-  let left = null, boned = 0, own = false, failed = false;
+  let left = null, boned = 0, own = null, failed = false;
   const bones = page.icon && current && setTimeout(() => {
     if (mine !== asked) return;
     boned = performance.now();
@@ -296,8 +301,7 @@ async function loadPage(page, part, to) {
   const keep = to === null ? null : trail.all[to]?.keep, state = trail.all[to]?.state || {};
   try {
     if (name === 'settings') {
-      await openSettings();
-      own = true;
+      own = await openSettings();
     } else {
       el.dataset.area = name;
       const { mount } = await moduleOf(page);
@@ -333,8 +337,9 @@ async function loadPage(page, part, to) {
     $('settings').hidden = !own;
     // Coming back to the settings one finds all of them, not what was searched for the last time.
     if (!own && $('find')?.value) ($('find').value = ''), $('find').dispatchEvent(new Event('input'));
-    $('view').hidden = own;
+    $('view').hidden = !!own;
     $('view').replaceChildren(...(own ? [] : [fresh]));
+    own?.shown();
     if (from !== name) room.scrollTop = 0;
     document.title = name === 'start' ? 'Bob' : `${page.title} · Bob`;
     if (from && from !== name) fadeIn(own ? $('settings') : fresh, side(from, name, to !== null ? Math.sign(to - trail.at) : 0));
@@ -870,7 +875,9 @@ function anticipate(event) {
   const p = there.find((item) => item.name === name);
   if (!p || p.panel || p.to) return;
   if (name === 'settings') {
-    if (current !== 'welcome') openSettings().catch(() => {});
+    // It is the largest page: a mouse that only passes over its button does not want it.
+    const b = event.target.closest('button');
+    if (current !== 'welcome') setTimeout(() => b.matches(':hover, :focus') && openSettings().catch(() => {}), 90);
   } else moduleOf(p).catch(() => {});
 }
 $('side').addEventListener('pointerover', anticipate);

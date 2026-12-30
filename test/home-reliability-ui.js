@@ -22,6 +22,8 @@ function preload({ settings, ease, offline }) {
     else log(...args);
   };
   window.requests = [];
+  window.heard = 0;
+  navigator.mediaDevices.enumerateDevices = async () => { window.heard++; return []; };
   window.actions = [];
   window.reply = (i, name) => window.requests[i].finish(name ? {
     ok:true, value:[{ name:'Files', items:[{ text:name, icon:'folder', note:'File', call:['files','open',name] }] }],
@@ -29,7 +31,10 @@ function preload({ settings, ease, offline }) {
   window.bobApi = {
     ease, on(){}, send(){},
     async invoke(channel, req) {
-      if (channel === 'settings:get') return settings;
+      if (channel === 'settings:get') {
+        if (window.noSettings) throw Error('Settings fixture unavailable');
+        return settings;
+      }
       if (channel !== 'home:call') throw Error(channel);
       const key = req.page + '.' + req.name;
       if (key === 'home.start') return {page:'coach',pages:['start','coach','settings'],state:{state:'ready'}};
@@ -106,6 +111,32 @@ test('a Home visit leaves unrequested Settings and its audio devices alone',asyn
   await p.waitFor(() => !!window.release);
   await p.evaluate(() => window.release());
   await p.waitFor(() => document.body.dataset.page === 'settings');
+});
+
+test('looking for something, or passing over the Settings button, does not ask for the microphones', async (t) => {
+  const p = await open(t);
+  await ctrl(p, 'k');
+  await p.waitFor(() => !!document.querySelector('#settings #find'));
+  await p.keyboard.press('Escape');
+  await p.evaluate(async () => { (await import('./settings.js')); await new Promise((r) => setTimeout(r, 100)); });
+  assert.equal(await p.evaluate(() => window.heard), 0);
+  await ctrl(p, ',');
+  await p.waitFor(() => document.body.dataset.page === 'settings' && window.heard);
+  assert.equal(await p.evaluate(() => window.heard), 1);
+  assert.deepEqual(p.errors, []);
+});
+
+test('Settings that could not be read once are there at the next try, and their switches work', async (t) => {
+  const p = await open(t);
+  await p.evaluate(() => { window.noSettings = true; });
+  await ctrl(p, ',');
+  await p.waitFor(() => window.logged && document.querySelector('#view .trouble')?.checkVisibility());
+  await p.evaluate(() => { window.noSettings = false; document.querySelector('#view .trouble .main').focus(); });
+  await p.keyboard.press('Enter');
+  await p.waitFor(() => document.querySelector('#settings #find')?.checkVisibility());
+  assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('#jump a').length > 5, document.querySelector('#narrate').isConnected && !!document.querySelector('#narrate').onchange,
+    document.querySelector('#voice [aria-checked=true]') !== null]), [true, true, true]);
+  assert.deepEqual(p.errors, []);
 });
 
 test('Settings shows recovery after a failed load and retries the real page in place',async (t) => {
