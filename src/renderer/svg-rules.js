@@ -2,7 +2,7 @@
 // carry scripts, looks for the whole window, or addresses on the internet. What is not on this list does not exist. One list for
 // all: ../main/art/clean-svg.js goes by it with text, and drawingFrom() below with what a window has parsed.
 const NUMBERS = /^[-+0-9.,eE\s%]*$/;
-const FUNCTION = /^(?:\s*(?:translate|scale|rotate|skewX|skewY|matrix)\s*\([-+0-9.,eE\s]*\)\s*,?)*$/;
+const FUNCTION = /^(?:\s*(?:translate|scale|rotate|skewX|skewY|matrix)\s*\([-+0-9.,eE\s]*\)(?:\s*(?:,\s*)?(?:translate|scale|rotate|skewX|skewY|matrix)\s*\([-+0-9.,eE\s]*\))*\s*,?)?$/;
 const COLOUR = /^(?:#[0-9a-f]{3,8}|[a-z]{3,24}|(?:rgb|rgba|hsl|hsla)\([-+0-9.,%\s/deg]*\)|url\(#[\w-]{1,60}\))$/i;
 const WORD = /^[\w\s,'"-]{0,120}$/;
 const HERE = /^#[\w-]{1,60}$/;

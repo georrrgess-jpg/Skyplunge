@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
 const { LUNA } = require('./thrift');
-const { read, writeSync, forget } = require('./safe-file');
+const { read, writeSync, keep, drop, forget } = require('./safe-file');
 const { EASE } = require('./ease');
 const { along, dayPatch, levelOf, dayKey } = require('./cost-level');
 
@@ -205,6 +205,11 @@ class Settings {
     this.save(this.values, secret);
     this.secret = secret;
     this.keyGeneration++;
+    // The copy still has the key from before. It goes now that the new one is safe on the disk, and the next copy has the new one.
+    try {
+      drop(`${this.file}.bak`);
+    } catch {} // held by something else: then the next copy is written over it
+    if (this.values.onboarded) keep(this.file, this.written);
   }
 
   key() {

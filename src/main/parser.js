@@ -39,7 +39,7 @@ function pullModifiers(tail) {
 const namesOf = (s) => s.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean);
 const { unescapeText } = require('./unescape');
 
-const KEY_NAME = /^(?:(?:ctrl|alt|shift|win)\+(?:\S+\+)*\S+|enter|return|esc|escape|tab|f(?:[1-9]|1[0-2]))$/i; // "press Home" and "press Delete" mean a button
+const KEY_NAME = /^(?:(?:ctrl|alt|shift|win)\+\S+|enter|return|esc|escape|tab|f(?:[1-9]|1[0-2]))$/i; // "press Home" and "press Delete" mean a button
 
 const NUMBERED = /^\s*#(\d{1,3})(?=\s|$)/; // "click #14": number 14 in the last list of what is on screen
 

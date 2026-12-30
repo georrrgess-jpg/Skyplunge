@@ -99,7 +99,7 @@ function wants(rest, before = '') {
   cut(HARD, () => (out.level = 'hard'));
   if (!out.level) cut(EASY, () => (out.level = 'easy'));
   if (!out.level) cut(MID, () => (out.level = 'middle'));
-  const tidyUp = (v) => v.replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim().replace(/^(?:(?:and|with|please|the topic|make it|a|an|some|good|nice|really|very|for me|printable|little|short|quick|whole|new|small|,|for|about|on|of|covering|based on|using|out of|from|over|to practi[cs]e|around)\b[\s,]*|[,\s]+)+/i, (m) => (/\b(?:from|out of|based on|using)\b/i.test(m) && (out.from = true), '')).replace(/[\s,]*(?:\b(?:please|for me|and|with|make it|it should be|that is|that's|level|questions?|to print(?: out)?|for|in)\b[\s,]*|,\s*)+$/i, '').trim();
+  const tidyUp = (v) => v.replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim().replace(/^(?:(?:and|with|please|the topic|make it|a|an|some|good|nice|really|very|for me|printable|little|short|quick|whole|new|small|,|for|about|on|of|covering|based on|using|out of|from|over|to practi[cs]e|around)\b[\s,]*|[,\s]+)+/i, (m) => (/\b(?:from|out of|based on|using)\b/i.test(m) && (out.from = true), '')).replace(/[\s,]*(?:\b(?:please|for me|and|with|make it|it should be|that is|that's|level|questions?|to print(?: out)?|for|in)\b[\s,]*)*$/i, '').trim();
   s = tidyUp(s);
   return { ...out, about: s.replace(/^(?:how to (?:do |solve |use )?)/i, (m) => (m.length > 7 ? '' : m)) };
 }

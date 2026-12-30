@@ -17,6 +17,29 @@ const bar = (s) => s.split('|').map((x) => x.trim());
 const paths = (s) => s.replace(/((?:picture|attach)(?::| \d+:?)\s*["“]?)((?:[a-z]:|\\)\\.*?\.\w{2,5})(?=["”\s]*(?:\\n|$))/gi, (_, before, file) => before + file.replace(/\\{1,2}/g, '\\\\'));
 const quotes = (s) => s.trim().replace(/^["“](.*)["”]$/s, '$1');
 
+/**
+ * “format WORDS: LOOKS”, where a colon in quotes belongs to the words: /^format\s+((?:"[^"]+"|“[^”]+”|[^:])+):\s*(.+)$/i, but read
+ * once from the end. As a pattern, some forty quotation marks and no colon took it for ever.
+ */
+const FORMAT = {
+  exec(line) {
+    const head = /^format\s+/i.exec(line), rest = (at) => /^:\s*(.+)$/.exec(line.slice(at))?.[1], ends = []; // for each letter: the colon that ends the words read from there, or -1
+    if (!head) return null;
+    let straight = -1, curly = -1;
+    ends[line.length] = -1;
+    for (let i = line.length - 1; i > 5; i--) {
+      const c = line[i], close = c === '"' ? straight : c === '“' ? curly : -1;
+      let end = close > i + 1 ? ends[close + 1] : -1;
+      if (end < 0) end = c !== ':' ? ends[i + 1] : rest(i) ? i : -1;
+      ends[i] = end;
+      if (c === '"') straight = i;
+      if (c === '”') curly = i;
+    }
+    for (let at = head[0].length; at > 6; at--) if (ends[at] > at) return [line, line.slice(at, ends[at]), rest(ends[at])];
+    return null;
+  },
+};
+
 const FORMS = {
   word: [
     [/^read(?:\s+(outline|selection|comments))?$/i, (m) => ({ do: 'read', args: { part: (m[1] || 'all').toLowerCase() } })],
@@ -25,7 +48,7 @@ const FORMS = {
       return { do: 'write', changes: true, args: { where, blocks: toBlocks(m[2]) } };
     }],
     [/^change\s+([\s\S]+?)\s*=>\s*([\s\S]*)$/i, (m) => ({ do: 'replace', changes: true, args: { find: quotes(m[1]), by: quotes(m[2]) } })],
-    [/^format\s+((?:"[^"]+"|“[^”]+”|[^:])+):\s*(.+)$/i, (m) => ({ do: 'format', changes: true, args: { on: /^(?:the )?selection$/i.test(m[1]) ? 'selection' : /^all$/i.test(m[1]) ? 'all' : /^under /i.test(m[1]) ? { under: quotes(m[1].slice(6)) } : { words: quotes(m[1]) }, looks: looks(m[2], 'word') } })],
+    [FORMAT, (m) => ({ do: 'format', changes: true, args: { on: /^(?:the )?selection$/i.test(m[1]) ? 'selection' : /^all$/i.test(m[1]) ? 'all' : /^under /i.test(m[1]) ? { under: quotes(m[1].slice(6)) } : { words: quotes(m[1]) }, looks: looks(m[2], 'word') } })],
     [/^contents$/i, () => ({ do: 'contents', changes: true, args: {} })],
     [/^(?:page ?)?numbers$/i, () => ({ do: 'numbers', changes: true, args: {} })],
     [/^comment(?:\s+("[^"]+"|“[^”]+”|selection))?:\s*([\s\S]+)$/i, (m) => ({ do: 'comment', changes: true, args: { words: !m[1] || /^selection$/i.test(m[1]) ? '' : quotes(m[1]), text: m[2] } })],

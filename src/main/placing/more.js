@@ -91,7 +91,7 @@ function special(clause, names = []) {
 }
 
 // Said right after something was done, about the same thing: what it is does not have to be said again.
-const AGAIN = /^(?:(?:and |even |still )?(?:a )?(?:little |tiny |bit |little bit |tiny bit |touch )*(?:more|further)|(?:and )?(?:once )?(?:more|again)|keep going|same again|not (?:quite |yet )?enough|(?:a )?(?:lot|much) more|way more)$/i;
+const AGAIN = /^(?:(?:and |even |still )?(?:a )?(?:little |tiny |bit |touch )*(?:more|further)|(?:and )?(?:once )?(?:more|again)|keep going|same again|not (?:quite |yet )?enough|(?:a )?(?:lot|much) more|way more)$/i;
 const LESS = /^(?:(?:no,? )?(?:that(?:'s| is| was) )?(?:a (?:bit|little) |way |far )?too (?:much|big|large|small|far)|(?:no,? )?not (?:that|so|as|quite (?:that|so)) (?:much|big|large|small|far)|(?:a )?(?:bit |little |little bit )?less|not (?:so|that) much)$/i;
 const BARE = /^(?:(?:and |now |even |still |just )?(?:(?:a )?(?:little|bit|tad|touch|little bit|lot) |much |way )?(?:bigger|larger|smaller|higher|lower|(?:further |more )?(?:to the )?(?:left|right|up|down)|(?:up|down|left|right)(?: a (?:bit|little)(?: more)?)?))$/i;
 /** @returns { more: how much of the same again } or a step about '' or null */

@@ -44,7 +44,7 @@ function readItem(text) {
     const w = words[i].replace(/,$/, '');
     if (/^["“]/.test(w)) item.label = w.slice(1, -1);
     else if (/^-?\d*\.?\d+%?$/.test(w)) item.n.push(Math.max(-400, Math.min(400, parseFloat(w))));
-    else if (/^-?\d*\.?\d+(?:,-?\d*\.?\d+)+$/.test(w)) item.n.push(...w.split(',').map((v) => Math.max(-400, Math.min(400, parseFloat(v)))));
+    else if (/^-?(?:\d*\.)?\d+(?:,-?(?:\d*\.)?\d+)+$/.test(w)) item.n.push(...w.split(',').map((v) => Math.max(-400, Math.min(400, parseFloat(v)))));
     else {
       // "Dark skin" and "grey hair" say what somebody looks like, not what colour their clothes are.
       if (/^(?:skin|hair)$/i.test(words[i + 1] || '')) { item.words.push(w.toLowerCase(), words[++i].toLowerCase()); continue; }

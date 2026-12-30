@@ -82,7 +82,7 @@ function manner(t) {
   for (let again = true; again; ) {
     again = false;
     for (const [re, say] of MANNER) if ((m = re.exec(rest)) && m.index > 3) (rest = rest.slice(0, m.index)), (how = { ...say(m), ...how }), (again = true);
-    if (!how.medium && (m = /,? (?:as|in|into|with|like|to) ((?:[\w-]+ ?){1,5})$/.exec(rest)) && mediumOf(m[1])) (how.medium = mediumOf(m[1])), (rest = rest.slice(0, m.index)), (again = true);
+    if (!how.medium && (m = /,? (?:as|in|into|with|like|to) ([\w-]+(?: [\w-]+){0,4} ?)$/.exec(rest)) && mediumOf(m[1])) (how.medium = mediumOf(m[1])), (rest = rest.slice(0, m.index)), (again = true);
   }
   return { rest, how };
 }

@@ -89,3 +89,39 @@ test('the same small sound twelve times and nothing else was said by nobody, as 
   for (const t of ['ha '.repeat(12), 'Ha, ha! '.repeat(6), 'no no '.repeat(6) + 'no', 'la-la-'.repeat(8), 'Thank you.'.repeat(12), 'ééé'.repeat(6)]) assert.equal(madeUp(t), 'loop', t);
   for (const t of ['ha '.repeat(11), 'ha '.repeat(12) + 'who', 'one two three four five six seven eight nine ten eleven twelve']) assert.equal(madeUp(t), '', t);
 });
+
+// Not only speech: text on the screen, in files, from a website and from the model goes through patterns too.
+const FOREIGN = [
+  ['a word on the screen', "(t) => require('../src/main/ocr/sense').good(t)", 'a' + "'s".repeat(28) + '\t', 0],
+  ['keys to press', "(t) => { try { return require('../src/main/parser').parseLine(t).op; } catch { return ''; } }", 'press win+t' + '+e'.repeat(27) + ' x', 'press'],
+  ['a formula', "(t) => require('../src/main/drawing/closeup').chemical(t)", 'Aa' + 'AA0'.repeat(18) + 'x', 'Aa' + 'AA0'.repeat(18) + 'x'],
+  ['the small numbers in a formula', "(t) => require('../src/main/drawing/closeup').chemical(t)", 'x' + 'AA00'.repeat(20) + ' H_2', 'x' + 'AA00'.repeat(20) + ' H₂'],
+  ['the empty cells of a table', "(t) => { const all = []; require('../src/main/library/texts').html(t, { para: (p) => all.push(p), head() {} }); return all.length; }", '<td></td>'.repeat(40) + 'x', 1],
+  ['what to correct', "(t) => require('../src/main/text/wishes').understand(t)?.fix ?? null", 'fix the spelling' + ', grammar'.repeat(30) + ', tone', null],
+  ['the size of something to build', "(t) => require('../src/main/buildplan/says').wish(t)", 'how do i build a wooden table ' + '1'.repeat(59) + '~', null],
+  ['a picture like another', "(t) => require('../src/main/art/reference').fromReference(t, {})", 'redraw my dog to ' + 's'.repeat(270) + ',', null],
+  ['how words should look in Word', "(t) => { try { return require('../src/main/packs/office').ops.word.parse(t); } catch { return 'refused'; } }", 'format ' + '"A"'.repeat(40), 'refused'],
+  ['what a worksheet is about', "(t) => require('../src/main/sheets/phrases').understand(t)?.act", 'make a worksheet about frogs ' + 'with,'.repeat(40) + 'x', 'make'],
+  ['a little more', "(t) => require('../src/main/placing/more').after(t, {})", 'tiny bit '.repeat(30) + 'x', null],
+  ['the places in a picture', "(t) => require('../src/main/art/scene').readItem(t).n.length", 'sun 0,.' + '0,00,.'.repeat(28) + 'x', 0],
+  ['how something in a drawing is turned', "(t) => require('../src/renderer/svg-rules.js').allowed('g', [['transform', t]]).length", ('translate(1)' + ' '.repeat(3)).repeat(14) + 'x', 0],
+  ['how fast he talks', `(t) => { const skills = [], talk = { use: (s) => skills.push(s), emit() {}, on() {}, agent: {}, skills };
+    require('../src/main/parts/speech')({ talk, settings: { get: () => 0 } });
+    skills[0].match('speak slower').run();
+    return skills[0].match(t); }`, 'way too '.repeat(7) + 'x', null],
+];
+for (const [what, code, input, value] of FOREIGN) test(`text made to be hard to read does not freeze him: ${what}`, () => {
+  const got = timed(code.replace(/\n\s*/g, ' '), input);
+  assert.deepEqual(got.value, value);
+  assert.ok(got.ms < 200, `${got.ms} ms`);
+});
+
+test('“format” in Word finds the end of the words as before: colons in quotes belong to them', () => {
+  const { parse } = require('../src/main/packs/office').ops.word, words = (line) => parse(`format ${line}`).args.on;
+  assert.deepEqual(words('"Note: read this": bold'), { words: 'Note: read this' });
+  assert.deepEqual(words('5" pipe: bold'), { words: '5" pipe' });
+  assert.deepEqual(words('“To: Ann”: bold, red'), { words: 'To: Ann' });
+  assert.deepEqual(words('under "Costs: 2026": bold'), { under: 'Costs: 2026' });
+  assert.equal(words('selection: bold'), 'selection');
+  assert.deepEqual(words('"Note: bold'), { words: '"Note' }, 'a quotation mark that is never closed is a letter like any other');
+});

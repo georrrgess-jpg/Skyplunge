@@ -72,7 +72,7 @@ const LOWER = '₀₁₂₃₄₅₆₇₈₉';
 /** "6CO2 + 6H2O -> C6H12O6" with its small figures and a real arrow. */
 const chemical = (s) => {
   const t = s.replace(/_\{?(\d+)\}?/g, '$1').replace(/<[-=]+>/g, '⇄').replace(/\s*[-=]+>\s*/g, ' → ');
-  return t === s && !/^(?:\d*\s?(?:[A-Z][a-z]?\d*){2,}[\s+→⇄]*)+$/.test(s) ? s : t.replace(/(?<=\b\d*(?:\(?[A-Z][a-z]?\d*\)?\d*)*(?:[A-Z][a-z]?|\)))\d+/g, (n) => [...n].map((d) => LOWER[d]).join(''));
+  return t === s && !/^\d*\s?(?:[A-Z][a-z]?\d*){2,}(?:[\s+→⇄]+(?:\d+\s?)?(?:[A-Z][a-z]?\d*){2,})*[\s+→⇄]*$/.test(s) ? s : t.replace(/(?<=\b\d*(?:\(?[A-Z][a-z]?\d*(?:\)\d*)?)*(?:[A-Z][a-z]?|\)))\d+/g, (n) => [...n].map((d) => LOWER[d]).join(''));
 };
 
 /** "E = m * c^2" and "m: mass of the body" apart. @returns { sums, names: [{ name, label, said, color }], apart(s) for reading it, about, title } */

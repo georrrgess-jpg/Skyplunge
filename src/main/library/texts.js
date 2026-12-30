@@ -68,7 +68,7 @@ function html(s, out) {
   let para = [];
   const end = () => (out.para(para.join('\n')), (para = []));
   for (const line of entities(body).split('\n')) {
-    const t = line.replace(/(?:\s*\|\s*)+$/, '').trim();
+    const t = line.replace(/(?<![\s|])[\s|]+$/, '').trim();
     if (t.startsWith('\u0001')) end(), out.head(t.slice(1));
     else if (t) para.push(t), para.join('\n').length > 400 && end();
   }

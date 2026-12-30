@@ -4,6 +4,7 @@
 const { KNOWN } = require('./pieces');
 const { lengths, digits } = require('./units');
 const { woodIn } = require('./stock');
+const { linear } = require('../linear');
 
 const POLITE = "(?:(?:hey |ok |okay |so |well |hi )*(?:bob,? )?(?:please |now |then )*)", ASK = "(?:(?:can|could|would|will) you (?:please )?|i(?:'d| would) like you to |i (?:want|need) you to )?";
 const DO = 'build|construct|make|put together|assemble|build me|make me|build us';
@@ -19,7 +20,7 @@ const VAGUE = /^(?:tables?|box(?:es)?|chests?|frames?|bar|ramps?|stage|steps|sta
 const HEAVY = /\b(?:bed|bunk|loft|tree ?house|deck|carport|garage|stairs|steps|ladder|ramp|railing|swing|hammock|crib|cot|cradle|high chair|pergola|gazebo|shed|play ?house|chair|sofa|stage|step ?ladder|changing|aquarium)\b/i;
 const ADJ = /^(?:(?:very |really |nice |simple |basic |easy |small|little|tiny|mini|big|large|huge|tall|high|low|long|short|wide|narrow|deep|sturdy|solid|strong|cheap|modern|rustic|classic|cool|beautiful|pretty|good|proper|diy|wooden|wood|new|own|custom|single|matching|plain|freestanding|free-standing|outdoor|indoor|kids?|children's|child's)(?:,? |$)|(?:made )?(?:out )?of wood |oak |pine |larch |cedar |plywood |mdf |birch )+/i;
 /** What may still be said after the thing */
-const TAIL = /^(?:[ ,.!?]|and|with|that(?: is|'s)|which is|it should be|about|around|roughly|approximately|only|by|x|times|wide|width|high|height|tall|deep|depth|long|length|in|out|from|of|made|wood(?:en)?|solid|pine|oak|larch|cedar|plywood|birch|mdf|spruce|fir|walnut|beech|maple|redwood|douglas|centimet(?:er|re)s?|cms?|millimet(?:er|re)s?|mm|met(?:er|re)s?|m|inch(?:es)?|feet|foot|ft|shel(?:f|ves)|scratch|boards?|pallets?|a|an|the|my|our|his|her|to|on|me|please|myself|ourselves|by step|step|at home|for (?:(?:my|our|the|a|an|his|her|some|all|two|three|four|six) )?(?:(?:living|dining|bed|bath|guest|kids|small|big|old|new|two|three|little|garden|front|back|blue|great|coal|marsh|house|tree) )?[a-z'-]+|size[ds]?|\d+(?:[.,/]\d+)*|["']|instead|one|two|three|four|five|six|seven|eight|nine|ten)+$/i;
+const TAIL = linear(/^(?:[ ,.!?]|and|with|that(?: is|'s)|which is|it should be|about|around|roughly|approximately|only|by|x|times|wide|width|high|height|tall|deep|depth|long|length|in|out|from|of|made|wood(?:en)?|solid|pine|oak|larch|cedar|plywood|birch|mdf|spruce|fir|walnut|beech|maple|redwood|douglas|centimet(?:er|re)s?|cms?|millimet(?:er|re)s?|mm|met(?:er|re)s?|m|inch(?:es)?|feet|foot|ft|shel(?:f|ves)|scratch|boards?|pallets?|a|an|the|my|our|his|her|to|on|me|please|myself|ourselves|by step|step|at home|for (?:(?:my|our|the|a|an|his|her|some|all|two|three|four|six) )?(?:(?:living|dining|bed|bath|guest|kids|small|big|old|new|two|three|little|garden|front|back|blue|great|coal|marsh|house|tree) )?[a-z'-]+|size[ds]?|\d+(?:[.,/]\d+)*|["']|instead|one|two|three|four|five|six|seven|eight|nine|ten)+$/i);
 
 const clean = (text) => String(text || '').trim().replace(/[’`]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
 
