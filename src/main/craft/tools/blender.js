@@ -60,6 +60,7 @@ async function carefully(o, job, how) {
   try {
     return await blender(o, { ...job, gpu: card }, how);
   } catch (e) {
+    if (e.late) throw mend('It took longer than a few minutes, so it was stopped. Make it lighter: fewer copies, less detail, no fuse or booleans in loops.');
     if (!e.crashed || !card) throw e.crashed ? mend(`${e.message}\nIt may be too much at once: fewer copies, less detail, no booleans on very fine meshes.`) : e;
     card = false;
     return blender(o, { ...job, gpu: false }, how);
@@ -194,5 +195,6 @@ module.exports = {
   wants: wish.wants, follows: wish.follows,
   brief, check, make, prepare, finish, critic: 'model',
   open: (made) => made.files.find((f) => /\.blend$/i.test(f.path))?.path || made.files[0]?.path,
-  live, theirs, wanted, told, kitTo,
+  sure: true, // follows() is strict enough by itself
+  live, theirs, wanted, told, kitTo, QUICK, FINE,
 };

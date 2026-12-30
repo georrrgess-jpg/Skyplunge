@@ -218,6 +218,9 @@ def drape(over, size=(2, 2), at=None, thick=0.01, cells=70, seconds=2.0, name='C
   sc.frame_set(was)
   for o, x in hard:
     o.modifiers.remove(x)
+  k = c.modifiers.new('Smooth', 'SMOOTH')
+  k.factor, k.iterations = 0.5, 4
+  base.apply(c)
   low = b.bottom + thick
   for v in c.data.vertices:
     v.co.z = max(v.co.z, low - c.location.z)

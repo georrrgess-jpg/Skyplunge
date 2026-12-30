@@ -492,7 +492,8 @@ def island(size=10, height=2.5, seed=1, lowpoly=True, sea=True, **k):
   land = terrain(size, height, 'island', seed, lowpoly, **k)
   if not sea:
     return land
-  return land, water(size * 1.25, lowpoly=lowpoly, seed=seed)
+  w = size * 1.04
+  return land, water(w, lowpoly=lowpoly, seed=seed, thick=max(w * 0.05, w * 0.004 - base.bounds(land).bottom))  # the sea hides its foot
 
 
 def _sides(o, z):
