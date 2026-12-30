@@ -134,6 +134,21 @@ test('what the user changed in a file goes along, and nothing of theirs is lost'
   assert.match(fs.readFileSync(css, 'utf8'), /#0a0/);
 });
 
+test('a key that the user has put into a script stays on the PC, and stays in the script', async (t) => {
+  const home = folder(t), work = folder(t), key = `sk-${'a1B2'.repeat(6)}`, more = 'Kitten-4711', shelf = new Shelf({ dir: path.join(work, 'shelf'), home: () => home });
+  const source = '=== get.js ===\nconst apiKey = "";\nconst password = "";\nconsole.log(1);\n=== README.md ===\nx', at = folder(t);
+  require('../src/main/craft/program/files').write(split(source).files, at);
+  const one = await shelf.put({ tool: 'program', title: 'Get', request: 'x', source, files: ['get.js', 'README.md'].map((n) => ({ path: path.join(at, n) })) }, { project: null, whole: true });
+  fs.writeFileSync(path.join(one.folder, 'get.js'), `const apiKey = "${key}";\nconst password = "${more}";\nconsole.log(1);\n`);
+  const now = shelf.newest(one.id, reread);
+  assert.ok(!now.source.includes(key) && !now.source.includes(more), now.source);
+  const r = await tool.make({ source: now.source.replace('log(1)', 'log(2)'), title: 'Get', options: { kind: 'script', main: 'get.js' }, dir: folder(t), run, ask: async () => false, project: now });
+  assert.equal(fs.readFileSync(r.files[0].path, 'utf8'), `const apiKey = "${key}";\nconst password = "${more}";\nconsole.log(2);\n`);
+  fs.writeFileSync(path.join(one.folder, 'get.js'), 'console.log(1);\n');
+  const later = await tool.make({ source: now.source, title: 'Get', options: { kind: 'script', main: 'get.js' }, dir: folder(t), run, ask: async () => false, project: now });
+  assert.match(later.tells.join(' '), /key isn’t in get\.js any more/);
+});
+
 test('said to Bob, it is a job beside the others; then “add a dark mode” goes on with it', async (t) => {
   const b = await bob(t), more = {}, { get } = b.ctx.settings;
   Object.assign(b.ctx.settings, { get: (k) => (k in more ? more[k] : get(k)), set: (p) => Object.assign(more, p) });

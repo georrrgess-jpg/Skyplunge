@@ -39,6 +39,7 @@ SKIES = {  # sun height, sun strength, sun colour, size of the sun, zenith, hori
 
 def studio(mood='soft', floor=None, wall=True):
   """Light and backdrop of a photo studio. mood: soft, product, warm, cool, dramatic, dark, colorful. floor: a colour or material, False for none."""
+  mood = {'bright': 'soft', 'white': 'product', 'clean': 'product', 'neutral': 'soft', 'colourful': 'colorful', 'cosy': 'warm', 'night': 'dark'}.get(mood, mood)
   if mood not in STUDIO:
     raise ValueError(f'mood is one of {", ".join(STUDIO)}')
   NOTE['light'] = ('studio', mood, floor, wall)
@@ -137,7 +138,8 @@ def room(size=(4, 4, 2.6), floor='planks', wall='plaster', thick=0.12, windows=(
 def _subject(focus=None):
   objs = [o for o in base.meshes(focus)] if focus else base.subjects()
   # Haze and clouds round about do not decide how near the camera goes.
-  near = [o for o in objs if not o.get('bob_air') or o.name.startswith('Steam')]
+  space = NOTE['light'] and NOTE['light'][1] == 'space'
+  near = [o for o in objs if space or not o.get('bob_air') or o.name.startswith('Steam')]
   # A wide land with something small on it: what stands there is meant, and the land goes on beyond the picture.
   land = [o for o in near if o.get('bob_land')]
   wide = NOTE['light'] and NOTE['light'][0] == 'outdoor' and NOTE['light'][3]  # it goes on to the horizon: then the trees on it are only surroundings too

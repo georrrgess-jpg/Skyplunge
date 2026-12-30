@@ -82,6 +82,7 @@ module.exports = (ctx) => {
     tools: () => require('../packs/toolkit').tools, ask: async (question) => (await agent.askApproval(question, { local: true })).yes,
   });
   const master = new Master({ store, agent, talk, places, straight, explorer, undo: (text) => undo()?.beside?.(text), aside: talk.jobs?.aside ? (text, options) => talk.jobs.aside(text, options) : null });
+  agent.owed = (text, signal) => master.owed(text, signal);
   skillPack.stages = { play: master.play, called: (line) => master.called(line) };
   const skillTalk = new SkillTalk({ store, teacher, talk, agent, about, master, page: () => home?.open('skills') });
   talk.use(skillTalk);
@@ -112,7 +113,7 @@ module.exports = (ctx) => {
   let incoming = null, gone = null; // a skill from a file that waits for a yes; the one deleted last
   const today = (p) => (p.kind === 'date' && p.value ? valueOf(p, undefined, about()) : null);
   const steps = (s) => s.lines.map((l) => explain(l, s.params));
-  const shown = (s) => ({ ...(s.master ? { master: shownTo(s, { whole: (x) => master.takes(x) && master.whole(x) }) } : {}), id: s.id, name: s.name, about: s.about, wordings: s.wordings, from: s.from, runs: s.runs, last: s.last, params: s.params.map((p) => ({ ...p, today: today(p) })), steps: steps(s), changed: changes.some((c) => c.id === s.id), better: s.better ? steps({ ...s, ...s.better }) : null });
+  const shown = (s) => ({ ...(s.master ? { master: shownTo(s, { whole: (x) => master.takes(x) && master.whole(x) }) } : {}), id: s.id, name: s.name, about: s.about, wordings: s.wordings, from: s.from, runs: s.runs, last: s.last, params: s.params.filter((p) => !p.made).map((p) => ({ ...p, today: today(p) })), steps: steps(s), changed: changes.some((c) => c.id === s.id), better: s.better ? steps({ ...s, ...s.better }) : null });
   const view = () => {
     const { draft } = teacher, made = draft && teacher.made();
     return {

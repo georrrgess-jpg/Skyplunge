@@ -8,6 +8,7 @@ const { ApiError } = require('./openai');
 const { Thrift, LUNA, oneStep, leans } = require('./thrift');
 const { Pace } = require('./pace');
 const { outlineOf } = require('./sense/outline');
+const { wish: wishParts } = require('./sense/wish');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
 const BLIND = new Set(['click', 'double', 'right', 'drag', 'key', 'type', 'paste']); // see eachPart
@@ -1255,6 +1256,15 @@ class Agent extends EventEmitter {
     }
   }
 
+  /** Resolves once nothing of a job runs any more, or after so many ms. */
+  over(ms) {
+    return new Promise((done) => {
+      if (!this.running) return done();
+      const end = () => (clearTimeout(timer), this.off('finished', end), done()), timer = setTimeout(end, ms);
+      this.on('finished', end);
+    });
+  }
+
   /** Stops and lets the user decide whether it goes on. Their answer finds the job as it was. */
   askOn(text) {
     this.ended = { op: 'ask', title: this.input.foregroundTitle() };
@@ -2065,7 +2075,7 @@ class Agent extends EventEmitter {
       }
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       if (moves(cmd) && !['type', 'key'].includes(cmd.op)) meantField.moved(this);
-      landed.moving(this, cmd);
+      await landed.moving(this, cmd, signal);
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
@@ -2434,6 +2444,7 @@ class Agent extends EventEmitter {
         }
         if (cmd.op === 'done' && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) await landed.paper(this, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: await this.vouch(cmd.text, batch, signal) };
+        if (cmd.op === 'done' && this.owed) cmd = { ...cmd, text: await this.owed(cmd.text, signal) }; // a taught job knows how it looks when it has worked
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: landed.honest(this, cmd.text) };
         await this.heed(signal); // the checks take a while
@@ -2532,7 +2543,7 @@ class Agent extends EventEmitter {
    */
   eachPart(batch) {
     if (this.partsSeen || batch.blind < 2 || this.refused || this.trail.noReplay || this.stuck >= GIVE_IN) return;
-    const { parts } = this.outlineFor(this.goal.words()), all = /\b(?:all|every|each|both|everything|except|but not|only)\b/i.test(this.goal.text);
+    const { parts } = wishParts(this.goal.words()), all = /\b(?:all|every|each|both|everything|except|but not|only)\b/i.test(this.goal.text);
     if (parts.length < 2 && !all) return;
     this.partsSeen = true;
     const list = parts.length > 1 ? parts.map((p, i) => `${i + 1}. ${short(p.text, 60)}`).join('  ') : short(this.goal.text, 160);

@@ -43,7 +43,7 @@ const picture = (name) => { try { execFileSync('powershell.exe', ['-NoProfile', 
 const lines = (cfg) => { try { return fs.readFileSync(cfg, 'utf8').split(/\r?\n/).filter((l) => /mod-script-pipe|^mod-mp3|ActiveProj|^\d+=/i.test(l)).join('\n   '); } catch (e) { return e.code; } };
 
 /** What stands in Audacity's windows, for whoever reads the log, and presses OK or No there so that the rest can still be tried. */
-const windows = () => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; Add-Type -Namespace Bob -Name Press -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);'; $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll($T::Children,$c)){ foreach($d in @($w)+@($w.FindAll($T::Children,$c)|?{$_.Current.ControlType.ProgrammaticName -match 'Window'})){ $k=$d.FindAll($T::Children,$c); '['+$d.Current.Name+'] '+(($k|%{$_.Current.Name}|select -First 14) -join ' / '); foreach($b in $k){ if($b.Current.Name -match '^(OK|No|Skip)$'){ 'pressing '+$b.Current.Name; [Bob.Press]::PostMessage([IntPtr]$b.Current.NativeWindowHandle,0xF5,[IntPtr]0,[IntPtr]0); break } } } } }`], { timeout: 40000 }).toString().trim(); } catch (e) { return e.message.slice(0, 300); } };
+const windows = () => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; Add-Type -Namespace Bob -Name Press -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);'; $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll($T::Children,$c)){ foreach($d in @($w)+@($w.FindAll($T::Children,$c)|?{$_.Current.ControlType.ProgrammaticName -match 'Window'})){ $k=$d.FindAll($T::Children,$c); '['+$d.Current.Name+'] '+(($k|%{$_.Current.Name}|select -First 14) -join ' / '); foreach($b in $k){ if($b.Current.Name -match '^(OK|No|Skip|Accept & continue)$'){ 'pressing '+$b.Current.Name; [Bob.Press]::PostMessage([IntPtr]$b.Current.NativeWindowHandle,0xF5,[IntPtr]0,[IntPtr]0); break } } } } }`], { timeout: 40000 }).toString().trim(); } catch (e) { return e.message.slice(0, 300); } };
 const real = audacity.Pipe.prototype.say;
 let seen = 0;
 audacity.Pipe.prototype.say = function (command, o) {
@@ -96,28 +96,12 @@ audacity.Pipe.prototype.say = function (command, o) {
   const known = await pipe.commands(); // so the noise after it needs a fresh start already
   for (const id of ['Compressor', 'LegacyCompressor', 'Limiter', 'LegacyLimiter', 'NoiseReduction', 'LoudnessNormalization', 'Export2']) console.log('  ', id, JSON.stringify(known.get(id)?.map((p) => p.key)));
 
-  // 3.7.7 opened no file at all on GitHub's Windows, not even one that Windows itself handed to it. So the newest version that opens one is looked for.
-  const exe = 'C:\\Program Files\\Audacity\\Audacity.exe', wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const kill = async () => { pipe?.close(); try { execFileSync('taskkill.exe', ['/IM', 'Audacity.exe', '/F'], { stdio: 'ignore' }); } catch {} await wait(2500); fs.rmSync(path.join(process.env.LOCALAPPDATA, 'Audacity', 'SessionData'), { recursive: true, force: true }); fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/(\[ActiveProjects\]\r?\n)(?:\d+=.*\r?\n)*/, '$1')); };
-  let works = false;
-  for (const version of ['', '3.7.5', '3.7.3', '3.7.1', '3.6.4', '3.5.1', '3.4.2']) {
-    try {
-      if (version) {
-        await kill();
-        try { console.log(execFileSync('choco.exe', ['install', 'audacity', '--version', version, '-y', '--allow-downgrade', '--no-progress', '--limit-output'], { timeout: 240000 }).toString().trim().split(/\r?\n/).slice(-2).join(' ')); } catch (e) { console.log(`    ${version} could not be installed`); continue; }
-        pipe = await audacity.open({ ask: async () => true });
-      }
-      let said = 'ok';
-      try { said = await pipe.say(`Import2: Filename="${clean}"`, { ms: 20000 }); } catch (e) { said = `${e.message} ${e.said || ''}`; }
-      const there = await pipe.tracks().catch(() => []);
-      console.log(`    import, version ${version || 'newest'}: ${there.length} tracks. ${said.replace(/\s+/g, ' ')}`);
-      works = there.length > 0;
-    } catch (e) { console.log(`    version ${version}: ${e.message}`); }
-    if (works) break;
-  }
-  is(works, 'opens a file');
-  if (!works) process.exit(1);
-  await pipe.say('SelectAll:'); await pipe.say('RemoveTracks:');
+  // A new Audacity shows windows of its own first. Bob leaves them to the user, who is played here.
+  const user = setInterval(() => { const seen = windows(); if (/pressing/.test(seen)) console.log(`    the user answers: ${seen.replace(/\s+/g, ' ').slice(0, 300)}`); }, 4000);
+  const first = await go('first windows', clean, [], 'first.wav', { step: (t) => console.log(`      ${t}`) });
+  clearInterval(user);
+  is(!!first, 'waits for the first windows and goes on');
+  if (!first) process.exit(1);
 
   const files = { mp3: at('noise.mp3'), aup3: at('noise.aup3') };
   let w = await go('noise', noisy, [{ do: 'noise', from: q[0], to: q[1], amount: 18 }], 'noise.wav', { out: files, tags: { title: 'Bees é', artist: 'Bob' } });
@@ -154,6 +138,7 @@ audacity.Pipe.prototype.say = function (command, o) {
   console.log('    had to be ended:', !!pipe.ended);
   is(!(await audacity.running()), 'closed without a question', `${Date.now() - t} ms`);
   picture('end.png');
+  await whole(noisy, music);
   is((await audacity.switchOff()) === 'off' && audacity.moduleOn() === 'off', 'switched off again');
   is(left().every((f) => before.includes(f)), 'nothing left behind');
   for (const f of fs.readdirSync(out)) if (/\.(?:aup3|wav)$/.test(f)) fs.rmSync(at(f)); // only the pictures and the MP3 are worth keeping
@@ -162,3 +147,20 @@ audacity.Pipe.prototype.say = function (command, o) {
 })().catch((e) => { console.log('FAIL ', e.stack, Object.keys(e).join()); picture('end.png'); console.log('  ', lines(audacity.cfgOf())); process.exit(1); });
 
 function pauseless(w) { const l = []; for (let t = 0; t + 0.3 <= w.seconds; t += 0.1) l.push(level(w, t, t + 0.3)); return l; }
+
+/** The whole job as somebody asks for it, with an answer of the model written here: Bob's own cuts, then everything else in Audacity. No ffmpeg, so the MP3 is Audacity's. */
+async function whole(voice, music) {
+  const craftDir = path.join('..', '..', 'src', 'main', 'craft'), { Craft, TOOLS } = require(craftDir), { make } = require(path.join(craftDir, 'maker')), critic = require(path.join('..', '..', 'src', 'main', 'critic'));
+  require(path.join(craftDir, 'film', 'ffmpeg')).known = '';
+  const source = JSON.stringify({ kind: 'voice', use: [{ file: 'a1' }], pauses: { longer: 1.2, keep: 0.6 }, chapters: [{ at: 0, title: 'Welcome' }, { at: 8, title: 'Sea shells' }], lead: 2, tail: 2, music: [{ file: 'a2', at: 0, gain: -8, duck: 12, loop: true, fadeIn: 1, fadeOut: 2 }], tags: { artist: 'Zoë' } });
+  const from = Date.now(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whole-')), said = [`title: Bees é\n\`\`\`json\n${source}\n\`\`\``, 'score: 8\nwrong: nothing\ndone Ok.'];
+  try {
+    const m = await make({ tool: TOOLS.get('audio'), request: `make a podcast in Audacity from "${voice}" with "${music}" under it, as an mp3`, dir, critic, craft: new Craft({ tools: TOOLS }), ask: async () => true, think: async () => said.shift() });
+    console.log(`      whole job: ${Date.now() - from} ms ${JSON.stringify(m.facts)} ${m.notes.join(' ')} | ${m.files.map((f) => `${path.basename(f.path)} ${fs.statSync(f.path).size}`).join(', ')} | ${JSON.stringify(m.local.findings.map((f) => f.what))}`);
+    is(/^Done in Audacity/.test(m.notes[0]), 'the whole job is done in Audacity');
+    is(Math.abs(m.sound.after.lufs + 16) <= 0.5 && m.sound.after.truePeak <= -0.8, 'its loudness', `${m.sound.after.lufs} LUFS, true peak ${m.sound.after.truePeak}`);
+    const mp3 = m.files.find((f) => /\.mp3$/.test(f.path)), head = mp3 && fs.readFileSync(mp3.path).subarray(0, 400);
+    is(m.files.some((f) => /\.aup3$/.test(f.path)) && head?.toString('latin1', 0, 3) === 'ID3' && head.includes(Buffer.from('Zoë', 'utf16le')), 'its project and its MP3 with tags');
+  } catch (e) { is(false, 'whole job', e.stack); }
+  is(!(await audacity.running()), 'Audacity is closed again');
+}

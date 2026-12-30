@@ -33,7 +33,7 @@ test('everyday words stay what they are', () => {
 test('of the thousands of other sentences that are tested here, hardly one is touched in any of these programs', () => {
   const fs = require('node:fs'), dir = require('node:path').join(__dirname, 'corpus'), said = new Set(), touched = [];
   const walk = (v) => { if (typeof v === 'string') said.add(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) walk(require(`${dir}/${f}`));
+  for (const f of fs.readdirSync(dir).filter((n) => /\.js(?:on|onl)?$/.test(n))) walk(f.endsWith('.jsonl') ? fs.readFileSync(`${dir}/${f}`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : require(`${dir}/${f}`));
   for (const s of said) for (const program of ['', 'Blender', 'Ableton Live', 'Overleaf', 'Visual Studio Code', 'Figma', 'DaVinci Resolve', 'KiCad', 'Anki']) if (mendTerms(s, { front: `a - ${program}` }).from) touched.push(`${program}: ${s}`);
   assert.ok(said.size > 7000);
   assert.ok(touched.length < 20, touched.slice(0, 25).join('\n'));

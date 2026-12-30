@@ -2,14 +2,15 @@
 // Recordings: a podcast, an interview, a voice memo, a lecture. Bob listens to the files first and measures them; the model decides
 // what to do as an engineer would, in a short list, and Bob's own sound engine does it (../audio). With "in Audacity" the same list goes
 // through Audacity, see ../audio/audacity.js. The original is only ever read.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { pick } = require('../film/media');
-const { stamp } = require('../film/list');
-const { read, about } = require('../audio/plan');
-const { toWav, encode } = require('../audio/files');
-const { work } = require('../audio/work');
-const { inAudacity } = require('../audio/in-audacity');
+const { pick } = late(() => require('../film/media'));
+const { stamp } = late(() => require('../film/list'));
+const { read, about } = late(() => require('../audio/plan'));
+const { toWav, encode } = late(() => require('../audio/files'));
+const { work } = late(() => require('../audio/work'));
+const { inAudacity } = late(() => require('../audio/in-audacity'));
 const { captions, script, QUESTION } = require('../audio/hear');
 const ff = require('../film/ffmpeg');
 const wishes = require('../film/wishes');
@@ -50,7 +51,7 @@ const more = [
   },
   { // how a voice sounds
     when: /\b(?:sounds?|tone|eq|equali[sz]\w*|boom\w*|mud\w*|muffl\w*|box\w*|thin|tinny|nasal|harsh|sharp|hiss\w*|sibil\w*|ess?es|s-sounds?|deep\w*|warm\w*|clear\w*|clarity|crisp|dull|bright\w*|phone|telephone|call|laptop|zoom|teams|webcam|headset|voice ?mail|memo|bass|treble|better|profession\w*|studio|radio|improve\w*|enhance\w*|polish\w*|master\w*|quality|broadcast|understand\w*)\b/i,
-    text: 'THE NUMBERS OF A VOICE: mud at 200 to 300 Hz (-2 to -3), boxy at 400 to 600, clear at 3000 to 4500 (+1 to +3), sharp at 6000 to 8000 (leave that to deess), air as "kind": "highshelf" at 10000 (+1 to +2, only for clean recordings). A deep voice: high 70; a high one: 100. Telephone or laptop sound: +2 at 180, -3 at 1000 to 1500, +2 at 4500.',
+    text: 'THE NUMBERS OF A VOICE: mud at 200 to 300 Hz (-2 to -3), boxy at 400 to 600, clear at 3000 to 4500 (+1 to +3), sharp at 6000 to 8000 (leave that to deess), air as "kind": "highshelf" at 10000 (+1 to +2, only for clean recordings). A deep voice: high 70; a high one: 100. A tinny laptop: +2 at 180, -3 at 1000 to 1500, +2 at 4500. To sound like a phone or an old radio: high 300, low 3400, firm.',
   },
   { // music under or around it
     when: /\b(?:music\w*|songs?|jingles?|intros?|outros?|openers?|background|bed|theme|tunes?|soundtrack|instrumental|beats?|melody|underneath|under (?:it|the|my)|stings?|loop\w*|mix\w*|fade\w*|ambien\w+|meditation)\b/i,
@@ -73,7 +74,7 @@ const more = [
 const need = { mend: true };
 
 module.exports = {
-  key: 'audio', name: 'sound', makes: 'clean, cut, mixed recordings: podcast, voice memo, lecture; no noise, right loudness, MP3', critic: 'audio', asks: '', brief, more,
+  side: 768, glance: false, key: 'audio', name: 'sound', makes: 'clean, cut, mixed recordings: podcast, voice memo, lecture; no noise, right loudness, MP3', critic: 'audio', asks: '', brief, more,
   wants: (text) => wishes.audio(text),
   sure: true,
   follows: (text, made) => wishes.followsAudio(text, made),
@@ -146,10 +147,11 @@ module.exports = {
     if (made.words.length && formats.includes('txt')) text('.txt', script(made.words, { most: 1e7 }).replace(/^[\d.]+-[\d.]+ /gm, '').replace(/\n/g, '\r\n'), 'what is said');
     if (counts.pauses) notes.push(`${counts.pauses} pause${counts.pauses > 1 ? 's were' : ' was'} shortened.`);
     if (counts.fillers) notes.push(`${counts.fillers} um${counts.fillers > 1 ? 's were' : ' was'} cut.`);
+    else if (/\b(?:u+m+s?|u+h+s?|fillers?)\b/i.test(request || '') && !Object.values(seen?.words || {}).some((w) => w.length)) notes.push('The ums are still in: to find them I need to know what is said, and I don’t.');
     const care = did.filter((d) => !/^no noise/.test(d));
     if (care.length) notes.push(`Taken care of: ${care.join('; ')}.`);
     if (care.length < did.length && before.snr < 36) notes.push('The noise is still there, as there is no quiet moment to learn it from.');
-    const facts = { length: `${stamp(after.seconds)}${Math.abs(after.seconds - before.seconds) > 1 ? ` (was ${stamp(before.seconds)})` : ''}`, loudness: `${after.lufs} LUFS (was ${before.lufs})`, 'true peak': `${after.truePeak} dB`, ...(p.kind === 'voice' ? { 'voice over noise': `${after.snr} dB (was ${before.snr})` } : {}) };
+    const facts = { length: `${stamp(after.seconds)}${Math.abs(after.seconds - before.seconds) > 1 ? ` (was ${stamp(before.seconds)})` : ''}`, loudness: `${after.lufs} LUFS (was ${before.lufs})`, 'true peak': `${after.truePeak} dB`, ...(p.kind === 'voice' && !p.music.length ? { 'voice over noise': `${after.snr} dB (was ${before.snr})` } : {}) };
     return { files, pictures: [order.picture], facts, notes, sound: { before, after, counts, plan: p, target: order.lufs ?? (after.channels === 1 ? -19 : -16) } };
   },
   open: (p) => p.files[0]?.path,
@@ -167,7 +169,7 @@ async function each(p, tool, o) {
     if (!one.pauses) delete one.pauses;
     const dir = path.join(o.dir, `part ${i + 1}`);
     fs.mkdirSync(dir, { recursive: true });
-    const made = await tool.make({ ...o, ready: o.seen, dir, title, source: JSON.stringify(one, (k, v) => (v === null || (k === 'voice' && p.kind !== 'voice') ? undefined : v)), step: (t) => o.step(`${i + 1} of ${p.use.length}: ${t}`) });
+    const made = await tool.make({ ...o, dir, title, source: JSON.stringify(one, (k, v) => (v === null || (k === 'voice' && p.kind !== 'voice') ? undefined : v)), step: (t) => o.step(`${i + 1} of ${p.use.length}: ${t}`) });
     all.push(made); files.push(...made.files);
     made.notes.filter((n) => !/^(?:\d|Taken care)/.test(n)).forEach((n) => notes.add(n));
   }

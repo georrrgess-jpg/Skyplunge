@@ -7,6 +7,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const { cover } = require('./cover');
+const { openMade } = require('./opened');
 const { createHash } = require('crypto');
 const { read, writeSync } = require('../safe-file');
 
@@ -56,7 +57,7 @@ const plainly = (text) => String(text || '').replace(/\bBob’s (?:own )?/g, (m,
 /** Where Bob works without a program, what he makes there says more than how he calls the place. */
 const OWN = { sound: 'Beats and songs', picture: 'Posters and pictures', circuit: 'Circuits', model: 'Parts to print' };
 const nameOf = (tool) => (/^Bob’s\b/.test(tool?.name || '') && OWN[kindOfTool(tool)]) || plainly(tool?.name).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
-const TITLE = /^\s*title:\s*(.+)$/mi, SCORE = /^\s*score:\s*([\d.]+)/mi, WRONG = /^\s*wrong:\s*(.+)$/mi;
+const TITLE = /^[ \t]*title:\s*(.+)$/mi, SCORE = /^[ \t]*score:\s*([\d.]+)/mi, WRONG = /^[ \t]*wrong:\s*(.+)$/mi;
 const markOf = (source) => (source ? createHash('sha256').update(String(source)).digest('hex').slice(0, 16) : ''); // tells one version from another
 const stampOf = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
 
@@ -386,7 +387,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     },
     async open({ id, name, older } = {}) {
       const p = known(id), where = older ? here(path.join(p.folder, 'Earlier versions', path.basename(String(older)))) : name ? here(fileOf(p, name)) : '';
-      const said = where ? await (ctx.files?.open ? ctx.files.open(where) : ctx.shell.openPath(where)) : await open(p.id);
+      const said = where ? await openMade(ctx, where) : await open(p.id);
       if (typeof said === 'string' && said) throw new Error(said);
       return true;
     },

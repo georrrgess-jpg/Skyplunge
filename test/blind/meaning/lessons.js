@@ -29,7 +29,7 @@ module.exports = [
   {
     // It saved the table, which nobody had asked for.
     why: 'the parts are all that is to be done', say: 'sort by region again, take the freeze off if it is on, and make the South ninety nine with the total to match', front: 'table',
-    answers: ['set South: 99\nset Total: 450\nlook', 'done The South is 99 now and the total 450.'], first: /Do them all, and nothing that they did not ask for/,
+    answers: ['set South: 99\nset Total: 450\nlook', 'done The South is 99 now and the total 450.'], first: /Do all of them and nothing more/,
     parts: [(d) => v(d, 'table', 'South') === '99', (d) => v(d, 'table', 'Total') === '450'], never: [(d) => !!d.s.saved.table],
   },
 ];

@@ -1,6 +1,7 @@
 'use strict';
 // Does what was understood (./words.js) or written by the model (../packs/projects.js) in one of the user's projects. The
 // pieces are beside this file; here they are put together, with the one question before anything is changed or started.
+const { late } = require('../late');
 const fs = require('fs');
 const path = require('path');
 const { list: filesOf, place, open, bytes, said } = require('./files');
@@ -8,13 +9,13 @@ const { digest, commands: commandsOf } = require('./read');
 const { find, piece, around } = require('./search');
 const { explain } = require('./trace');
 const { hide } = require('./hidden');
-const patch = require('./patch');
+const patch = late(() => require('./patch'));
 const conflict = require('./conflict');
 const talk = require('./talk');
 const { hunt } = require('./hunt');
 const right = require('./right');
 const precise = require('./precise');
-const { Deeds, list, many, number, upper } = require('./deeds');
+const { Deeds, list, many, number, upper } = late(() => require('./deeds'));
 
 const LONG = new Set(['fix', 'why', 'run', 'settle', 'hunt', 'push', 'pull']); // these take a while, so they go on beside everything else
 const RUNS = { test: 'tests', build: 'build', lint: 'linter' };

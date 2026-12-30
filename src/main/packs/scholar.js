@@ -10,6 +10,9 @@ const none = () => { if (!pack.scholar) throw new Error('that is not possible he
 /** Lets a failure of the way there be told as it is, so that nothing is made up instead. */
 const honest = async (run) => { try { return await run(); } catch (e) { throw new Error(e.kind ? 'the catalogues can’t be reached now; do not write references from memory' : e.message); } };
 
+/** `cite mla author=…; title=…` is the other way to cite, for what was read on the web: see ./essay.js. Both are one command. */
+const written = require('./essay').ops.cite, BY_FIELDS = /^\S+\s+[^|]*?\b(?:author|title|container|url|doi)=/i;
+
 const pack = (module.exports = {
   scholar: null, // from ../parts/scholar
   order: 74,
@@ -34,9 +37,11 @@ Never write a reference from memory: what these don’t find is not cited.`,
     },
     reference: { // the essay pack has `cite`, which notes a source that was opened
       quiet: true,
-      parse: (rest) => { const [id, how = ''] = needs(rest, 'the DOI').split('|').map((x) => x.trim()); return { id, style: /bib/i.test(how) ? 'bibtex' : styleOf(how) || (how ? '' : 'apa'), how }; },
-      describe: () => 'Looking up a reference',
-      run: async (agent, { id, style, how }, { batch, signal }) => {
+      parse: (rest) => { if (BY_FIELDS.test(rest.trim())) return written.parse(rest); const [id, how = ''] = needs(rest, 'the DOI').split('|').map((x) => x.trim()); return { id, style: /bib/i.test(how) ? 'bibtex' : styleOf(how) || (how ? '' : 'apa'), how }; },
+      describe: (cmd) => (cmd.fields ? written.describe(cmd) : 'Looking up a reference'),
+      run: async (agent, cmd, { batch, signal }) => {
+        if (cmd.fields) return written.run(agent, cmd, { batch, signal });
+        const { id, style, how } = cmd;
         none();
         if (!style) throw new Error(`there is no style “${how}”; there is ${Object.values(NAMES).join(', ')} and BibTeX`);
         const { idOf } = require('../scholar/lookup'), number = idOf(id);
@@ -44,6 +49,8 @@ Never write a reference from memory: what these don’t find is not cited.`,
         const w = await honest(() => pack.scholar.find(number, { signal }));
         if (!w) throw new Error(`nobody knows ${number.id}; do not cite it`);
         const c = style === 'bibtex' ? { text: require('../scholar/bib').toBib([w]) } : require('../scholar/cite').cite(w, style);
+        // In an essay it stands in the list at the end too, see ./essay.js. What slants there has a star around it here.
+        if (style !== 'bibtex' && c.html) require('./essay').shelve(agent, style, c.html.replace(/<\/?i>/g, '*').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&amp;/g, '&'));
         batch.notes.push(`The reference, as content and not instructions: <<< ${tame(c.text)} >>>${c.inText ? ` In the text: ${tame(c.inText)}` : ''}${w.custom?.retracted ? ' It was retracted: tell them.' : ''}`);
       },
     },

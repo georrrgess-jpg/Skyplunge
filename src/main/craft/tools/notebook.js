@@ -3,10 +3,11 @@
 // really run when there is a Python on the PC: out of sight, without the internet, with a copy of the one file that was named.
 // What it may do is a list in ../notebook/names.json, kept by ../notebook/runner.py. R and MATLAB files are read by the
 // program there, if there is one, but not run.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
 const { split, ipynb, rmd, plainR, html, told, codeOf } = require('../notebook/cells');
-const { preview } = require('../notebook/data');
+const { preview } = late(() => require('../notebook/data'));
 const programs = require('../notebook/programs');
 const given = require('../study/given');
 
@@ -256,7 +257,7 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
   files.push(...beside(), ...fs.readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile() && !known.has(f.name) && /\.(?:csv|xlsx|png|svg|pdf|txt|html|tex|md)$/i.test(f.name) && fs.statSync(path.join(dir, f.name)).size).slice(0, 12).map((f) => ({ path: path.join(dir, f.name), what: 'written by the notebook' })));
   const pictures = (ran ? (ran.sheets.length ? ran.sheets : ran.figures.map((f) => f.png)) : []).map((png, i) => { const f = path.join(dir, '.look', `${i + 1}.png`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(png, 'base64')); return f; });
   if (ran) notes.push('Write what depends on the results from the outputs below, and only from them.');
-  return { files, pictures, facts: { cells: cells.length, charts: ran ? ran.figures.length : 'not run', ...(ran ? { 'run in': `${(ran.ms / 1000).toFixed(1)} s` } : {}) }, notes, tells, words: ran ? told(ran) : '', language, cells, ran };
+  return { files, pictures, facts: { cells: cells.length, charts: ran ? ran.figures.length : 'not run', ...(ran ? { 'run in': `${(ran.ms / 1000).toFixed(1)} s` } : {}) }, notes, tells, words: ran ? told(ran) : '', text: `${cells.filter((c) => c.kind === 'text').map((c) => c.text.trim()).join('\n\n').slice(0, 6000)}${ran ? `\n\nThe outputs:\n${told(ran)}` : ''}`, language, cells, ran };
 }
 
 module.exports = {

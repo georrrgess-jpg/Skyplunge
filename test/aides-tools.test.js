@@ -14,7 +14,7 @@ const { run } = require('../src/main/craft/run');
 const { Journal } = require('../src/main/undo/journal');
 
 const STAND = path.join(__dirname, 'aides-stand-ins', 'aide.js'), NAME = { 'claude-code': 'claude', codex: 'codex', 'gemini-cli': 'gemini' }, KEYS = Object.keys(TOOLS);
-const temp = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-aide-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const temp = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-aide-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 /** A small project whose test fails until the sum is right. */
 function project(t, { tests = true } = {}) {
   delete process.env.NODE_TEST_CONTEXT; // else the tests of the pretended project would be skipped as part of this run
@@ -167,7 +167,7 @@ test('whole folders of the user, the system and other people’s keys are never 
   fs.mkdirSync(own, { recursive: true });
   fs.mkdirSync(path.join(home, '.ssh'));
   assert.equal(folder.against(own, { home }), '');
-  for (const [d, re] of [[home, /whole user folder/], [path.dirname(home), /whole user folder/], ['/', /whole drive/], [path.join(home, 'Documents'), /all of your Documents/], [path.join(home, '.ssh'), /settings and keys/], ['/etc', /belongs to Windows/], [path.join(home, 'nope'), /isn’t there/], ['game', /whole path/], ['\\\\server\\x', /network|whole path/]]) assert.match(folder.against(d, { home }), re, d);
+  for (const [d, re] of [[home, /whole user folder/], [path.dirname(home), /whole user folder/], ['/', /whole drive/], [path.join(home, 'Documents'), /all of your Documents/], [path.join(home, '.ssh'), /settings and keys/], [process.platform === 'win32' ? process.env.SystemRoot : '/etc', /belongs to Windows/], [path.join(home, 'nope'), /isn’t there/], ['game', /whole path/], ['\\\\server\\x', /network|whole path/]]) assert.match(folder.against(d, { home }), re, d);
 });
 
 test('bin/ of a tool is seen, what a build makes is not, and new commands around the tests are not run', async (t) => {
