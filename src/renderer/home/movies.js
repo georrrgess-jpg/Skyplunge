@@ -251,21 +251,24 @@ export async function mount(el, { ui, call, on, go }) {
     if (words) words.textContent = hint(s);
   }
   const edit = (kind = '') => does('Change our answers', 'back', { kind });
+  const unrated = (s) => `I left out ${s.held === 1 ? 'one film' : `${s.held} films`}: with a child watching I show only those whose age rating I could check. `;
   function cards(s) {
     const alone = s.people.length === 1, change = edit('quiet');
     if (!s.cards.length) {
-      const failed = s.outcome === 'failed', strict = s.outcome === 'strict', others = does('Ask for other films', 'others', { kind: strict ? 'quiet' : '' });
+      const failed = s.outcome === 'failed', offline = s.outcome === 'offline', strict = s.outcome === 'strict', others = does('Ask for other films', 'others', { kind: strict ? 'quiet' : '' });
       const [what, means, best] = failed ? ['I have no films for you yet', s.note, does('Try again', 'retry', { kind: 'flow' })] :
-        strict ? [alone ? 'Nothing fits you exactly. Shall I be a little less strict?' : 'Nothing fits all of you. Shall I be a little less strict?',
-          `${s.spare.length ? `Of what I found, ${list(s.spare)}. ` : ''}Age limits stay as they are.`, does('Yes, a little', 'loosen', { kind: 'flow' })] :
-          [s.loose || !s.more ? 'I have nothing left for tonight' : 'I found nothing', 'Change what you feel like, or have me ask for others.', does('Change our answers', 'back', { kind: 'flow' })];
-      return [title('Tonight’s films'), card(ui.empty(what, h('span', {}, means), { mark: icon(...ICONS.movies), act: acts({ quiet: (failed || strict) && change, other: !failed && others, main: best }) })),
-        !failed && note(COST, 'cost')];
+        offline ? ['I can’t check the age ratings right now', 'The film list is out of reach, and with a child watching I show only films I have checked. Trying again costs nothing.', does('Try again', 'retry', { kind: 'flow' })] :
+          strict ? [alone ? 'Nothing fits you exactly. Shall I be a little less strict?' : 'Nothing fits all of you. Shall I be a little less strict?',
+          `${s.held ? unrated(s) : ''}${s.spare.length ? `Of what I found, ${list(s.spare)}. ` : ''}Age limits stay as they are.`, does('Yes, a little', 'loosen', { kind: 'flow' })] :
+          [s.loose || !s.more ? 'I have nothing left for tonight' : 'I found nothing', `${s.held ? unrated(s) : ''}Change what you feel like, or have me ask for others.`, does('Change our answers', 'back', { kind: 'flow' })];
+      return [title('Tonight’s films'), card(ui.empty(what, h('span', {}, means), { mark: icon(...ICONS.movies), act: acts({ quiet: (failed || strict || offline) && change, other: !failed && !offline && others, main: best }) })),
+        !failed && !offline && note(COST, 'cost')];
     }
     const setup = s.setups.length > 0 && select('Open with it', [['', 'Nothing else'], ...s.setups.map(({ id, name }) => [id, name])], s.setup || '', (id) => send('setup', id));
     return [title('Tonight’s films', `For ${alone ? 'you' : list(s.people)}, ${inside(s.country)}`),
-      s.outcome === 'offline' && ui.notice({ what: 'I can’t reach the film list right now', means: 'These are the ideas I have, not checked. Trying again costs nothing.', acts: [does('Try again', 'retry', { kind: 'main' })] }),
+      s.outcome === 'offline' && ui.notice({ what: 'I can’t reach the film list right now', means: s.held ? `${unrated(s)}Trying again costs nothing.` : 'These are the ideas I have, not checked. Trying again costs nothing.', acts: [does('Try again', 'retry', { kind: 'main' })] }),
       h('div', { class: 'mn-deck' }, ...s.cards.map((_, i) => pick(s, i))),
+      s.held > 0 && s.outcome !== 'offline' && note(unrated(s).trim()),
       setup && h('div', { class: 'mn-setup' }, field('Also open one of your setups', setup)),
       foot({ text: h('div', { class: 'mn-says' }, h('p', { class: 'note mn-hint' }, hint(s)), s.cards.some((m) => m.verified) && note('When you open a film, I hold back routine messages until it is over.'), note(COST, 'cost')),
         away: change, main: does('Other films', 'others') })];
@@ -293,7 +296,8 @@ export async function mount(el, { ui, call, on, go }) {
     if (s.stage === 'cards') return cards(s);
     if (s.stage === 'playing') return [playing(s)];
     if (!same(about(s.profile), about(s.usual || s.profile))) other = true; // somebody has been named by voice
-    return s.usual && !other ? [hero(), again(s)] : [hero(), form(s)];
+    const before = s.before && ui.notice({ what: 'I kept a movie night under an earlier OpenAI key', means: 'It has names, age limits and services. Was that you?', acts: [does('Start fresh', 'before', { value: false }), does('That was us', 'before', { value: true, kind: 'main' })] });
+    return s.usual && !other ? [hero(), before, again(s)] : [hero(), before, form(s)];
   }
   function draw(s) {
     main.dataset.stage = s.stage;

@@ -12,6 +12,7 @@ const countries = COUNTRIES.map((code) => [code,regions.of(code)]);
 const edit = 'Tell me who is watching, and set an age limit for every child.';
 const limits = (people) => people.filter((p) => p.age < 18).map((p) => p.name + ' up to ' + p.age);
 const memoryQuestion = 'Shall I remember you, your services and what you have seen on this PC?';
+const earlierQuestion = 'I kept a movie night under an earlier key, with its age limits. Was that you? Say “that was us” or “start fresh”.';
 const unconfirmed = 'I couldn’t find where it’s showing on your services.';
 const reasons = { long:'longer than somebody has time for', kind:'not the kind somebody asked for', unknown:'not in the film list' };
 const some = (n, one, many) => n + ' ' + (n === 1 ? one : many);
@@ -52,14 +53,14 @@ module.exports = (ctx, options = {}) => {
     return {
       revision,stage,note:s.note,saved:!!memory.list().length,enabled:memory.enabled(),
       prompt:film.prompt(),playing,keep:!!s.keep,
-      ...(stage === 'group' && { services:SERVICES, countries, known:s.known, usual:s.usual, profile:s.profile }),
+      ...(stage === 'group' && { services:SERVICES, countries, known:s.known, usual:s.usual, profile:s.profile, before:memory.earlier() }),
       ...(stage === 'survey' && { people:s.profile.people, services:s.profile.services, country:regions.of(s.profile.country), open:current(s),
         questions:night.QUESTIONS.map(({field,ask,choices}) => ({field,ask,choices:choices.map(([id,label]) => [id,label])})) }),
       ...(stage === 'checking' && { ideas:s.ideas?.length || 0 }),
       ...(stage === 'cards' && {
         country:regions.of(s.profile.country), people:s.profile.people.map((p) => p.name), child:s.profile.people.some((p) => p.age < 18), selected:s.selected, flipped:s.flipped,
         cards:s.deck.shown.map(({url,page,poster,...card}) => ({...card,where:!!page && !card.verified})), more:s.deck.reserve.length,
-        outcome:s.outcome, spare:spares(s), loose:!!s.loose, setups:setups(), setup:s.setup?.id || '',
+        outcome:s.outcome, held:s.held || 0, spare:spares(s), loose:!!s.loose, setups:setups(), setup:s.setup?.id || '',
       }),
     };
   }
@@ -85,6 +86,7 @@ module.exports = (ctx, options = {}) => {
   function message(s) {
     if (film.quiet()) return 'Film mode is on. Say “end Film mode” to bring messages back.';
     if (s.stage === 'group') {
+      if (!s.profile.people.length && memory.earlier()) return earlierQuestion;
       if (!s.profile.people.length || s.profile.people.some((p) => p.age < 0)) return edit;
       if (!s.profile.country) return 'Which country are you in?';
       return 'Which services do you have? Say their names or choose them here.';
@@ -99,9 +101,12 @@ module.exports = (ctx, options = {}) => {
     if (s.stage === 'checking') return 'I’m looking for something that suits all of you.';
     if (s.note) return s.note;
     if (s.outcome === 'strict') return 'Nothing fits all of you. Shall I be a little less strict?';
-    const item = s.deck?.shown[s.selected];
+    const item = s.deck?.shown[s.selected], fault = s.outcome === 'offline';
+    // Said also when there are some: they would wonder why there are so few.
+    const held = s.held ? (fault ? 'I can’t reach the film list right now. ' : '') + 'With a child watching I show only films with an age rating I could check. ' : '';
+    if (!item && s.held) return held + (fault ? 'Say “try again”, that costs nothing.' : 'Change your answers, or have me ask for others.');
     if (!item) return 'I have nothing left for tonight. Change your answers, or have me ask for others.';
-    return (s.outcome === 'offline' ? 'I can’t reach the film list right now, so this is not checked. ' : '') + 'Card ' + (s.selected+1) + '. ' + item.title + '. ' +
+    return (held || (fault ? 'I can’t reach the film list right now, so this is not checked. ' : '')) + 'Card ' + (s.selected+1) + '. ' + item.title + '. ' +
       (item.verified ? 'On ' + item.service + '.' : item.checked ? unconfirmed : '') + ' Say “another one” to swap it.';
   }
   const wish = (s) => ({ ...s.profile, people:night.settled(s.profile.people), seen:[...s.profile.seen,...(s.skip || [])], feedback:memory.read().feedback || [] });
@@ -149,10 +154,12 @@ module.exports = (ctx, options = {}) => {
   function deal(s, found) {
     const spare = found?.spare || [], unchecked = spare.filter((x) => x.why === 'unchecked');
     const all = night.cards([...(found?.picks || []),...unchecked],s.profile,trusted);
-    // Titles that nobody knows are no help for a child, whose age limit always holds.
+    // Titles that nobody could check are no help for a child, whose age limit always holds. How many there are is said.
     const adults = s.profile.people.every((p) => p.age >= 18);
+    s.held = adults ? 0 : spare.filter((x) => ['unchecked','unknown'].includes(x.why)).length;
     s.spare = spare.filter((x) => ['long','kind'].includes(x.why) || (x.why === 'unknown' && adults));
-    if (s.outcome !== 'failed') s.outcome = !all.length ? (s.spare.length ? 'strict' : 'none') : found.fault && all.some((c) => !c.checked) ? 'offline' : 'ok';
+    if (s.outcome !== 'failed') s.outcome = found?.fault && (all.some((c) => !c.checked) || (!adults && unchecked.length)) ? 'offline' :
+      all.length ? 'ok' : s.spare.length ? 'strict' : 'none';
     lay(s,all);
   }
   function lay(s, all) {
@@ -253,6 +260,15 @@ module.exports = (ctx, options = {}) => {
       s.flipped = -1;
     } else if (act === 'draft' && spoken && s.stage === 'group') {
       Object.assign(s.profile,value);
+    } else if (act === 'before' && s.stage === 'group' && typeof value === 'boolean') {
+      const {people} = s.profile;
+      memory.claim(value);
+      if (value) {
+        // Who has been named already stays named, with the limit that was kept for them.
+        visit = null;
+        const now = data(), kept = new Map(now.known.map((p) => [key(p.name),p]));
+        if (people.length) now.profile.people = people.map((p) => ({...p,age:p.age < 0 ? kept.get(key(p.name))?.age ?? -1 : Math.min(p.age,kept.get(key(p.name))?.age ?? 18)}));
+      }
     } else if (act === 'usual' && s.stage === 'group' && s.usual) {
       s.profile = { ...night.profile({...structuredClone(s.usual),seen:s.profile.seen},{people:s.known},SERVICES) };
       s.keep = true; // they said so the first time
@@ -357,10 +373,15 @@ module.exports = (ctx, options = {}) => {
     const s = visit, t = key(text);
     if (s.stage === 'group') {
       if (s.usual && /^(?:(?:the )?same (?:as|like) (?:last time|before|always)|(?:the )?same (?:group|people)(?: as last time)?|(?:the |as )?usual)$/.test(t)) return {act:'usual'};
+      if (memory.earlier()) {
+        const asked = askedAt === talk.request && Date.now() < promptUntil;
+        if (/^(?:that was (?:us|me)|(?:it|that) was ours|bring (?:it|them) back)$/.test(t) || (asked && /^yes(?: please)?$/.test(t))) return {act:'before',value:true};
+        if (/^(?:start (?:fresh|over|new)|that was(?:n['’]?t| not) (?:us|me))$/.test(t) || (asked && /^no(?: thanks)?$/.test(t))) return {act:'before',value:false};
+      }
       const services = night.serviceNames(text,SERVICES);
       const country = countries.find(([code,name]) => key(name) === t.replace(/^in (?:the )?/,'') || code.toLowerCase() === t);
       const ready = /^(?:continue|next|that['’]?s everyone|all adults)$/.test(t);
-      const people = !ready && !services && !country && Date.now() < promptUntil && night.names(text,s.known);
+      const people = !ready && !services && !country && Date.now() < promptUntil && night.names(text,s.known,memory.earlier() ? -1 : 18);
       if (!services && !country && !people && !ready) return;
       const patch = services ? {services} : country ? {country:country[0]} : people ? {people} : {};
       const profile = { ...s.profile, ...patch };
@@ -409,7 +430,7 @@ module.exports = (ctx, options = {}) => {
           home.open();
           home.tell('movies',{reveal:true});
         } else home.open('movies');
-        const line = visit && (visit.stage !== 'group' || film.quiet()) ? message(visit) :
+        const line = visit && (visit.stage !== 'group' || film.quiet()) ? message(visit) : memory.earlier() ? earlierQuestion :
           'Who’s watching tonight? Say names and any child ages, or choose them on screen.' + (memory.read().last?.length ? ' Or say “same as last time”.' : '');
         local(line);
         return true;
