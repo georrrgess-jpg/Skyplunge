@@ -894,7 +894,7 @@ class Agent extends EventEmitter {
   /** @returns true when it got to the end, false when the model has to go on from here */
   async followRoute() {
     if (this.assistPrivate?.()) return this.assistLocal();
-    const { text, lines, done, how, failed, worked, menuWindow } = this.route;
+    const { text, lines, done, how, failed, worked, menuWindow, told = lines } = this.route; // `told`: the same in words that the model knows
     this.route = null;
     this.ctl = new AbortController();
     const { signal } = this.ctl;
@@ -922,8 +922,8 @@ class Agent extends EventEmitter {
     if (this.halted) return true;
     if (smooth && !batch.stopped && !signal.aborted) {
       this.remember('user', text);
-      if (this.previousId) this.note(`Since then the user asked “${text}”, and Bob did it himself, ${how}: ${short(lines.join(' → '), 400)}`);
-      const doubt = await this.execute({ op: 'done', text: done }, batch).then(() => null, (e) => { if (e.pushedBack) return e; throw e; });
+      if (this.previousId) this.note(`Since then the user asked “${text}”, and Bob did it himself, ${how}: ${short(told.join(' → '), 400)}`);
+      const doubt = await this.execute({ op: 'done', text: typeof done === 'function' ? done() : done }, batch).then(() => null, (e) => { if (e.pushedBack) return e; throw e; });
       if (!doubt) return worked?.(), true;
       batch.halt(doubt.message); // something of it is open after all, so the model has a look
     }
@@ -939,7 +939,7 @@ class Agent extends EventEmitter {
     }
     if (!signal.aborted && !this.inbox.length) failed?.(batch);
     if (this.halted) return true;
-    this.note(`Bob began on “${short(text, 120)}” by himself, ${how}: ${short(lines.join(' → '), 600)}. ${batch.report()} Carry on from there; do not repeat what is done`);
+    this.note(`Bob began on “${short(text, 120)}” by himself, ${how}: ${short(told.join(' → '), 600)}. ${batch.report()} Carry on from there; do not repeat what is done`);
     if (!this.inbox.length) this.inbox.push(text);
     this.failed = batch.failed || false;
     return false;

@@ -1,0 +1,56 @@
+'use strict';
+// Values that belong together: a picture "beach.jpg" was saved as "beach small.png", so next time "sea.jpg" becomes
+// "sea small.png" without anybody saying so. Works on what a skill keeps of its values, and fills in what follows.
+const path = require('path');
+
+const base = (v) => { const f = String(v).split(/[\\/]/).at(-1), e = path.posix.extname(f); return /^\.[a-z0-9]{2,5}$/i.test(e) ? f.slice(0, -e.length) : f; };
+const extOf = (v) => /\.([a-z0-9]{2,5})$/i.exec(String(v))?.[1] || '';
+const safe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SAME = { jpg: 'jpeg', jpeg: 'jpg', tif: 'tiff', tiff: 'tif' };
+const sameKind = (a, b) => a.toLowerCase() === b.toLowerCase() || SAME[a.toLowerCase()] === b.toLowerCase();
+
+/** What a value of a choice says about the ending of a file: "PNG", "PNG (*.png)", "JPEG picture". */
+const endingIn = (v) => (/\.([a-z0-9]{2,5})\b/i.exec(v)?.[1] || /\b(png|jpe?g|webp|gif|bmp|tiff?|pdf|docx?|xlsx?|csv|txt|svg|heic|avif|mp3|wav|mp4)\b/i.exec(v)?.[1] || '').toLowerCase();
+
+/** Marks what follows from what. @param params as settle() gives them, in the order in which they are used */
+function relate(params) {
+  const out = params.map((p) => ({ ...p }));
+  out.forEach((p, i) => {
+    if (p.kind === 'date' || !p.value) return;
+    // Only from what was there earlier: the file that was opened, the name that was typed first.
+    for (const src of out.slice(0, i)) {
+      if (src.of || src.kind === 'choice' || src.kind === 'date' || !src.value) continue;
+      const v = src.kind === 'file' ? base(src.value) : src.value;
+      if (v.length < 3 || !new RegExp(`(?<![\\p{L}\\p{N}])${safe(v)}(?![\\p{L}\\p{N}])`, 'iu').test(p.value) || p.value === src.value) continue;
+      Object.assign(p, { of: src.key, like: p.value.replace(new RegExp(safe(v), 'i'), '{}'), ask: false });
+      break;
+    }
+  });
+  // The ending goes with the format that is chosen.
+  for (const p of out) {
+    const e = extOf(p.value || '');
+    if (!e || p.kind === 'choice') continue;
+    const f = out.find((c) => c.kind === 'choice' && endingIn(c.value) && sameKind(endingIn(c.value), e));
+    if (f) p.ends = f.key;
+  }
+  return out;
+}
+
+/** What follows from the values that were given. @param given { key: value }  @returns the same with what follows in it */
+function follows(params, given) {
+  const out = { ...given };
+  for (const p of params) {
+    const src = p.of && params.find((x) => x.key === p.of);
+    if (src && out[p.key] === undefined && out[src.key] !== undefined) out[p.key] = p.like.replace('{}', () => (src.kind === 'file' ? base(out[src.key]) : String(out[src.key])));
+    const f = p.ends && params.find((x) => x.key === p.ends);
+    if (!f) continue;
+    const v = out[p.key] ?? p.value, now = endingIn(out[f.key] ?? f.value);
+    if (v && now && extOf(v) && !sameKind(extOf(v), now)) out[p.key] = `${v.slice(0, -extOf(v).length)}${now}`;
+    else if (v && now && !extOf(v) && out[p.key] !== undefined && extOf(p.value)) out[p.key] = `${v}.${extOf(p.value)}`;
+  }
+  // A name without its ending is meant with the one it had: "as summer" is summer.png.
+  for (const p of params) if (out[p.key] !== undefined && given[p.key] !== undefined && p.kind === 'file' && !extOf(out[p.key]) && extOf(p.value) && !params.some((x) => x.of === p.key)) out[p.key] = `${out[p.key]}.${endingIn(out[p.ends] ?? '') || extOf(p.value)}`;
+  return out;
+}
+
+module.exports = { relate, follows, base, extOf, endingIn, sameKind };
