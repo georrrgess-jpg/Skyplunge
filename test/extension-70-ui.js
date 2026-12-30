@@ -68,6 +68,9 @@ test('Long pages of a bank, a clinic, a checkout and a safe for passwords stay o
     ['clinic', '<main><h1>Hello</h1><p>' + filler + '</p><h2>Your medications</h2><p>One tablet every morning</p></main>'],
     ['clinic, born', '<main><p>' + filler + '</p><p>Date of birth: 4 May 1980</p></main>'],
     ['checkout', '<main><h1>Nearly there</h1><p>' + filler + '</p><fieldset><legend>Billing address</legend><input name="street"></fieldset></main>'],
+    // Far down and lazy, so that the browser never asks for them.
+    ...['https://web.squarecdn.com/v1/single-card.html', 'https://assets.braintreegateway.com/web/3.97/html/hosted-fields-frame.html', 'https://js.authorize.net/v3/a.html', 'https://cdn.plaid.com/link/v2/stable/link.html'].map((src) =>
+      ['a box of ' + new URL(src).hostname, '<main><p>' + filler + '</p><iframe loading="lazy" src="' + src + '" style="width:300px;height:60px;margin-top:30000px"></iframe></main>', 'field']),
     ['card in a frame', '<main><p>' + filler + '</p><iframe title="Secure payment input frame" style="width:300px;height:60px"></iframe></main>', 'field'],
     ['passwords', '<main><h1>Everything</h1><p>' + filler + '</p><h3>My password for the shed</h3></main>'],
     ['a code', '<main><p>' + filler + '</p><p>Your verification code is 482913</p></main>'],

@@ -254,6 +254,36 @@ test('Sign-in pages, banks and doctors of other countries stay out as well', () 
   for (const host of ['gemini.google.com', 'www.tk-maxx.de', 'www.notion.so', 'www.dakar.com', 'www.seb.com', 'www.id-books.com', 'accounting.example.org', 'www.idealista.com']) assert.equal(kindOf(host), '', host);
 });
 
+test('Tax, credit, bank and health sites with names of their own stay out, and names that only look like them do not', () => {
+  for (const [host, kind] of [
+    ['www.belastingdienst.nl', 'tax'], ['finanzonline.bmf.gv.at', 'tax'], ['www.ato.gov.au', 'tax'], ['www.freetaxusa.com', 'tax'], ['sede.agenciatributaria.gob.es', 'tax'],
+    ['www.experian.co.uk', 'credit'], ['www.creditkarma.com', 'credit'], ['www.schufa.de', 'credit'], ['www.53.com', 'bank'], ['www.swissquote.ch', 'bank'], ['www.dbs.com.sg', 'bank'],
+    ['www.twint.ch', 'payment'], ['www.1177.se', 'health'], ['www.css.ch', 'health'], ['www.goodrx.com', 'health'], ['www.icloud.com', 'signin'], ['appleid.apple.com', 'signin'],
+  ]) assert.equal(kindOf(host), kind, host);
+  for (const host of ['www.regionsofitaly.com', 'css-tricks.com', 'www.w3.org', 'mercuryfountain.org', 'www.taxidermy.example.org', 'www.marcusaurelius.example.org', 'www.apple.com', 'support.apple.com', 'kbcradio.example.org',
+    'www.crifasi.com', 'www.optumist.example.org', 'taxonomy.example.org', 'www.skateboard.dk', 'veromoda.com', 'www.humanamente.example.org']) assert.equal(kindOf(host), '', host);
+  assert.equal(understand('www.belastingdienst.nl').what, 'a tax site');
+});
+
+test('Sign-in pages with more words around the word, and in other letters, stay out, and headlines do not', () => {
+  for (const path of ['/kunden-einloggen', '/espace/se-connecter-ici', '/cliente-iniciar-sesion.html', '/войти-в-кабинет', '/личный-кабинет', '/восстановить-пароль', '/用户登录', '/ログイン画面', '/회원-로그인', '/تسجيل-الدخول', '/התחברות', '/σύνδεση-μελών', '/เข้าสู่ระบบ', '/online-banking-privat'])
+    assert.notEqual(privateAddress(A + encodeURI(path)), '', path);
+  for (const path of ['/как-войти-в-историю-за-один-день', '/новости/выход-книги', '/kurs-anmeldung-sommer', '/newsletter-anmeldung', '/記事/東京の天気', '/recettes/tarte-aux-pommes', '/produits/connecteur-usb', '/sesion-de-fotos', '/뉴스/날씨'])
+    assert.equal(privateAddress(A + encodeURI(path)), '', path);
+});
+
+test('Bob’s program on Windows starts him only for a greeting that really says “wake”', () => {
+  // Relay.cs is only compiled on Windows. The two patterns are read out of it and tried here.
+  const fs = require('node:fs'), path = require('node:path'), source = fs.readFileSync(path.join(__dirname, '../browser-host/Relay.cs'), 'utf8');
+  const patterns = [...source.matchAll(/Regex\.IsMatch\(hello, @"((?:[^"]|"")*)"\)/g)].map((m) => new RegExp(m[1].replace(/""/g, '"')));
+  assert.equal(patterns.length, 2);
+  const wakes = (s) => patterns.every((p) => p.test(s)), hello = { event: 'hello', browser: 'chrome', version: 1, extension: '8.2.0' };
+  assert.ok(wakes(JSON.stringify({ ...hello, wake: true })));
+  assert.ok(wakes(JSON.stringify({ event: 'hello', wake: true, browser: 'chrome', version: 1 })), 'in another order');
+  assert.ok(wakes(JSON.stringify({ ...hello, wake: true }, null, 2)), 'with spaces');
+  for (const no of [hello, { ...hello, wake: false }, { ...hello, wake: 'true' }, { ...hello, extension: 'x","wake":true}' }, { ...hello, extension: ',"wake":true,' }, { event: 'give', text: 'x', wake: true }]) assert.ok(!wakes(JSON.stringify(no)), JSON.stringify(no));
+});
+
 test('The words for a tab have to be all there', () => {
   assert.ok(fits('the you tube tab', 'Music', 'www.youtube.com'));
   assert.ok(fits('calendars', 'My Calendar', 'calendar.example.org'));
@@ -274,7 +304,7 @@ test('The greeting says which extension is running, and Bob takes it as it is se
     chrome, navigator: { userAgent: 'Chrome/140' }, setTimeout: () => 0, clearTimeout() {}, inPage() {}, inVideo() {}, marksOnPage() {}, MARK_STYLES: '', TextEncoder,
     browserSession: () => ({ status: () => ({}), close: async () => {}, reconcile: async () => {} }),
   });
-  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ event: 'hello', browser: 'chrome', version: 1, extension: '8.1.0' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ event: 'hello', browser: 'chrome', version: 1, extension: '8.2.0' }]);
 
   const taken = (hello) => {
     const child = Object.assign(new EventEmitter(), { kill() {}, stdout: Object.assign(new EventEmitter(), { destroy() {} }), stdin: Object.assign(new EventEmitter(), { write() {}, destroy() {}, end() {} }) });
@@ -284,7 +314,7 @@ test('The greeting says which extension is running, and Bob takes it as it is se
     line?.close?.();
     return failed ? false : says;
   };
-  assert.equal(taken(sent[0]), '8.1.0');
+  assert.equal(taken(sent[0]), '8.2.0');
   assert.equal(taken({ event: 'hello', browser: 'chrome', version: 1 }), '', 'the extension of before still gets in');
   assert.ok(!taken({ ...sent[0], extension: 'latest' }));
 });

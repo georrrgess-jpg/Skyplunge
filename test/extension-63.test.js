@@ -111,6 +111,12 @@ test('Both MV3 bundles contain only local code, no automatic content script or r
     assert.doesNotMatch(html, /https?:|\sstyle=|\son\w+=/);
     if (target === 'firefox') {
       assert.equal(m.browser_specific_settings.gecko.id, 'bob-browser@skyplunge.com');
+      // The text and the address of a page go to Bob, and may go on to OpenAI: "none" would not be true.
+      const told = m.browser_specific_settings.gecko.data_collection_permissions.required;
+      assert.deepEqual(told, ['websiteContent', 'browsingActivity']);
+      const readme = fs.readFileSync(path.join(__dirname, '../browser-extension/README.md'), 'utf8');
+      for (const kind of told) assert.ok(readme.includes('| `' + kind + '` |'), kind + ' is explained');
+      assert.ok(readme.includes('Version ' + m.version), 'the version the page speaks of');
       assert.deepEqual(m.background.scripts, ['sites.js', 'session.js', 'page.js', 'video.js', 'marks.js', 'background.js']);
     } else {
       const key = createHash('sha256').update(Buffer.from(m.key, 'base64')).digest('hex').slice(0, 32);

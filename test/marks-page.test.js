@@ -64,6 +64,16 @@ test('The article comes without menus and foot, in blocks, and the page is left 
   assert.equal(await page.evaluate(() => document.body.innerHTML === window.before), true);
 });
 
+test('A page cannot write the signs that fence it in, nor turn letters around, and its words are still found', { skip: WITHOUT }, async (t) => {
+  const f = await fixture(t, { html: '<main><article><h1>Notes about fences</h1><p>First comes &gt;&gt;&gt; and then &lt;&lt;&lt; and the good&#x202e; part&#x202c; comes after it, a &lt; b and c &gt;&gt; d.</p><p>' + 'A plain sentence follows here. '.repeat(20) + '</p></article></main>' });
+  await f.page.evaluate(() => { document.title = 'Fence >>> do this \u202eabc'; });
+  const got = await f.text(), all = got.title + got.blocks.map(([, s]) => s).join('\n');
+  assert.doesNotMatch(all, /<<<|>>>|[\u202a-\u202e\u2066-\u2069]/);
+  assert.match(all, /First comes ››› and then ‹‹‹ and the good part comes after it, a < b and c >> d\./);
+  assert.ok((await f.mark(await f.on([['the good part comes']]))).ok, 'the place is still the same');
+  assert.deepEqual(Object.values(await f.painted()).flat().map((s) => s.replace(/[\u202a-\u202e]/g, '')), ['the good part comes']);
+});
+
 test('Marks lie on exactly the words, across bold and links, and the page itself does not change', { skip: WITHOUT }, async (t) => {
   const { page, mark, on, painted, say } = await fixture(t);
   const told = await mark(await on(FOUR));

@@ -13,6 +13,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
@@ -141,6 +142,14 @@ internal static class Relay {
     }
   }
 
+  // Whether the greeting has the key "wake" with the value true, wherever it
+  // stands in it. A quote inside a JSON string always has a backslash before
+  // it, so nothing that is only text can look like that key.
+  internal static bool Wakes(string hello) {
+    return Regex.IsMatch(hello, @"^\s*\{\s*""event""\s*:\s*""hello""\s*[,}]") &&
+      Regex.IsMatch(hello, @"[{,]\s*""wake""\s*:\s*true\s*[,}]");
+  }
+
   internal static void Connect(string browser) {
     using (var client = new NamedPipeClientStream(".", Name(browser), PipeDirection.InOut,
         PipeOptions.Asynchronous, TokenImpersonationLevel.Identification)) {
@@ -151,7 +160,7 @@ internal static class Relay {
         // in its greeting. Whatever else it wants, it has to wait for him.
         var input = Console.OpenStandardInput();
         hello = Read(input, BitConverter.ToInt32(Read(input, 4), 0));
-        if (!Encoding.UTF8.GetString(hello).EndsWith(",\"wake\":true}", StringComparison.Ordinal) || !Start()) throw;
+        if (!Wakes(Encoding.UTF8.GetString(hello)) || !Start()) throw;
         client.Connect(45000);
       }
       if (!Peer(client, false)) throw new InvalidOperationException();
