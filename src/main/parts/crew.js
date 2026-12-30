@@ -359,13 +359,14 @@ module.exports = (ctx) => {
     const made = once('made', (text) => (ctx.parts.craft ? lookInto(text) : null));
     return { made, all: once('all', (text) => made(text) || apartIn(text, { known: atOnce })) };
   })();
+  const aboutOf = (c) => c.items.map((i) => `${i.title} ${i.text}`).join(' ');
   function lookInto(text) {
     // Of a thing that was changed several times only the newest counts.
     const near = [...jobs.asides.filter((j) => !j.own), ...(jobs.results || []).filter((j) => j.ended === 'done' && !j.own).reverse()].filter((j, i, all) => !j.made || all.findIndex((x) => x.made === j.made) === i);
     const { craft } = ctx.parts, shelf = craft.list().filter((p) => Date.now() - p.at < LATELY_MS && !near.some((j) => j.made === p.id || j.project === p.id)).slice(0, 12).reverse().map((p) => craft.asJob?.(p)).filter(Boolean);
     return madeIn(text, { known: atOnce, others: [...shelf, ...near.reverse()], changes: (p) => {
       const c = aware(p, around());
-      return c?.act === 'change' && c.items.length === 1 && (c.items[0].entry || c.items[0].kind !== 'hands') ? c.items[0] : null;
+      return c?.act === 'change' && c.items.length === 1 && (c.items[0].entry || c.items[0].kind !== 'hands') && !talk.others?.(p, aboutOf(c)) ? c.items[0] : null;
     } });
   }
 
@@ -492,10 +493,10 @@ module.exports = (ctx) => {
     return one && (entry.versions?.length || entry.version || 1) > 1 && toldLast(p) ? { act: 'version', items: [one], which: 'before' } : null;
   }
   const minding = {
-    order: 5.95, heeds: 'all',
+    order: 5.95, heeds: 'all', yields: true,
     brief: true,
     match(text, { practice, wasAsked } = {}) {
-      if (practice || placed() || within) return null;
+      if (practice || placed() || within || talk.passing) return null;
       const open = asked && Date.now() - asked.at < WHICH_MS ? asked : null;
       if (open) {
         const items = picked(text, open.items);
@@ -510,6 +511,7 @@ module.exports = (ctx) => {
       const list = found.act === 'several' ? found.list : [found];
       // "Turn the essay into slides" makes slides, and leaves the essay as it is.
       if (list.some((x) => x.act === 'change' && x.items.some((i) => i.past)) && madeOf(text)?.parts.some((p) => isCraft(p.kind) && !p.project)) return null;
+      if (list.every((x) => x.act === 'change') && talk.others?.(text, list.map(aboutOf).join(' '))) return null;
       // The mouse is at work on something of that name: what is said now is about that. And what is no making is dealt with below as before.
       if (agent.running && list.some((x) => x.act === 'change') && akin([agent.wish, jobs.current?.text].filter(Boolean).join(' '), text)) return null;
       if (!list.some((x) => x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.act === 'place' || x.over || x.both || (x.act === 'change' && (now.live.some((l) => isCraft(l.kind)) || x.items.some((i) => i.past))) || x.items.some((i) => isCraft(i.kind)))) return null;
@@ -1298,7 +1300,7 @@ module.exports = (ctx) => {
   // "Flashcards about the cell, slides about it and a summary" begins like a wish for the study page alone. With a tool among
   // several things it is asked here first, before those that would hear only the first or the last of them.
   talk.use({
-    heeds: 'all', order: 5.96,
+    heeds: 'all', yields: true, order: 5.96,
     match(text, { practice } = {}) {
       if (practice) read(text); // so that the first sentence of the day does not wait
       if (practice || jobs.submitting()?.fromSide || within || !ctx.parts.craft) return null;
@@ -1312,7 +1314,7 @@ module.exports = (ctx) => {
   talk.use({
     heeds: 'all', order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
     match(text, { practice } = {}) {
-      if (practice || jobs.submitting()?.fromSide) return null;
+      if (practice || talk.passing || jobs.submitting()?.fromSide) return null;
       const said = read(text), here = !['split', 'behind', 'study'].includes(said?.act) && control(text);
       if (here) return here;
       const some = together(text, said);

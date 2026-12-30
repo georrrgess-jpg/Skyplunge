@@ -352,7 +352,7 @@ module.exports = (ctx) => {
   const warm = (text) => { const all = [...craft.tools.values()]; all[warmed++ % all.length]?.wants?.(text); };
 
   voice(talk, 'craft', {
-    order: 7.155, heeds: 'all', brief: 'make something in a program such as Blender',
+    order: 7.155, heeds: 'all', yields: true, brief: 'make something in a program such as Blender',
     match(text, info = {}) {
       if (info.practice) return void warm(text);
       if (info.wasAsked || info.running) return null;
@@ -374,7 +374,7 @@ module.exports = (ctx) => {
       for (const p of about) {
         if (p !== called_ && !making && covered(p, text)) continue;
         const before = craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
-        if (before && !NOT_IT.test(text) && !ctx.parts.crew?.elsewhere?.(text, p.title) && (before.sure || ON.test(text)) && before.follows?.(text, p)) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
+        if (before && !NOT_IT.test(text) && !ctx.parts.crew?.elsewhere?.(text, p.title) && (before.sure || ON.test(text)) && before.follows?.(text, p) && (p === called_ || !talk.others?.(text, `${p.title} ${p.request || ''}`))) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
       }
       return null;
     },
@@ -414,7 +414,7 @@ module.exports = (ctx) => {
   /** The tools that make something of what is said here, for those who would click it together otherwise. */
   // Words in `makes` that say nothing of what is made, or that are said of ordinary things far more often: a folder, a slide, a diagram.
   // Flash cards are made at once as cards of his own; for Anki `wants` knows it.
-  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own|right|small|whole|one|user|exact|parts?|build|tools?|tests?|exams?|text|titles?|light|noise|cut|clean|mixed|letters?|social|flash ?cards?|folders?|slides?|diagrams?|pictures?)\b/g;
+  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own|right|small|whole|one|user|exact|parts?|build|tools?|tests?|exams?|text|titles?|light|noise|cut|clean|mixed|letters?|social|flash ?cards?|folders?|slides?|diagrams?|pictures?|sketch|voice|google)\b/g;
   const MAKING = '(?:make|create|build|design|model|render|compose|produce|develop|draw|animate|generate|record|program|illustrate)', GETTING = '(?:put|add|insert|need|want|with)';
   const words = new Map();
   /** "Make … poster", "I need a new poster". Not "put the photo there" or "put some music on": what is there already is not to be made, only edited. */
