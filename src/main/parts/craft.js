@@ -11,6 +11,7 @@ const { Craft } = require('../craft');
 const { Finder } = require('../craft/find');
 const { make } = require('../craft/maker');
 const { Shelf } = require('../craft/shelf');
+const traces = require('../craft/traces');
 const critic = require('../critic');
 const { levelOf } = require('../cost-level');
 const planner = require('../crew/plan');
@@ -110,12 +111,26 @@ module.exports = (ctx) => {
     order: 7.155, brief: 'make something in a program such as Blender',
     match(text, info = {}) {
       if (info.wasAsked || info.practice || info.running) return null;
+      const gone = traces.wish(text);
+      if (gone) return { care: 'certain', run: () => takeOut(gone) };
       const tool = craft.wanted(text), p = !tool && last();
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
       if (p && (craft.tools.get(p.tool)?.knows || ON.test(text)) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
       return null;
     },
   });
+  /** His scripts and switches in other programs, see ../craft/traces.js. What is gone is asked about anew. */
+  async function dropTrace(id) {
+    const done = await traces.drop(id), key = id === 'audacity' ? 'audacity' : 'resolve-script';
+    if (done) settings.set({ craftOk: (settings.get('craftOk') || []).filter((k) => k !== key) });
+    return done;
+  }
+  async function takeOut(kind) {
+    const here = traces.list(settings.get('craftOk') || []).filter((x) => x.id.startsWith(kind));
+    if (!here.length) return { answer: kind === 'audacity' ? 'I haven’t switched that on in Audacity, so there’s nothing to switch off.' : 'I have no script in DaVinci Resolve.' };
+    try { for (const x of here) await dropTrace(x.id); } catch (e) { return { answer: e.message }; }
+    return { answer: kind === 'audacity' ? 'Audacity’s connection for scripts is off again.' : here.length > 1 ? `My ${here.length} scripts are out of DaVinci Resolve.` : 'My script is out of DaVinci Resolve.' };
+  }
   async function begin(tool, text, project = null) {
     try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
     start(tool.key, text, { project: project?.id || '' });
@@ -123,5 +138,5 @@ module.exports = (ctx) => {
   }
 
   require('../packs/craft').craft = { here: () => craft.here(), start };
-  return { start, open, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => shelf.drop(id), craft, shelf };
+  return { start, open, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => shelf.drop(id), traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf };
 };

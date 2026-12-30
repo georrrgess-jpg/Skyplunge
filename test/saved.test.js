@@ -50,6 +50,16 @@ test('a fact is gone in any wording, and what it took the place of is back', asy
   }
 });
 
+test('what he put into other programs is gone with one sentence', async (t) => {
+  const b = await set(t), R = require('../src/main/craft/film/resolve');
+  R.install(`${R.MARK}\nprint(1)`, 'Sea');
+  b.values.craftOk = ['resolve-script', 'blender'];
+  assert.deepEqual(b.parts.craft.traces().map((x) => x.name), ['the script “Bob - Sea” in DaVinci Resolve']);
+  assert.equal((await b.say('remove your script from DaVinci Resolve')).who, 'craft');
+  assert.deepEqual([R.installed(), b.values.craftOk], [[], ['blender']], 'he asks again next time');
+  assert.equal((await b.say('switch off Audacity’s connection for scripts')).who, 'craft');
+});
+
 test('setups, spellings, monitor names, rules and decks too', async (t) => {
   const b = await set(t), p = b.parts;
   const kinds = [
