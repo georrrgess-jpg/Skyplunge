@@ -163,7 +163,7 @@ test('while he is out he understands his moves, short ones only right after anot
 test('the thousands of sentences that Bob’s other parts are tested with stay theirs', () => {
   const dir = require('node:path').join(__dirname, 'corpus'), said = new Set();
   const walk = (v) => { if (typeof v === 'string') said.add(v.replace(/^(?:\[[^\]]*\] ?)+/, '')); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
-  for (const f of require('node:fs').readdirSync(dir)) walk(require(require('node:path').join(dir, f)));
+  for (const f of require('node:fs').readdirSync(dir).filter((n) => !/\.(?:jsonl|txt)$/.test(n))) walk(require(require('node:path').join(dir, f)));
   assert.ok(said.size > 7000);
   // These two are his: the lists have them as something that is nobody else’s.
   assert.deepEqual([...said].filter((s) => wish(s)), ['Hide and seek', 'show yourself']);

@@ -13,7 +13,7 @@ const { WatchPanel } = require('../teach/panel');
 const { Skills, pack, unpack } = require('../teach/store');
 const { linesOf, ready } = require('../teach/run');
 const { prepare, rehearse } = require('../teach/rehearse');
-const { explain, valueOf } = require('../teach/lines');
+const { explain, inFull, valueOf } = require('../teach/lines');
 const { STEPS, reworded, moved, added } = require('../teach/edit');
 const { MONTH_FIRST } = require('../tasks/skill');
 const skillPack = require('../packs/skills');
@@ -122,7 +122,7 @@ module.exports = (ctx) => {
       ready: store.ready().map((r) => ({ name: r.name, about: r.about, steps: steps(r) })),
       watching: teacher.watching, missed: !!teacher.missed,
       draft: draft && { name: draft.name, questions: draft.questions.map((x) => ({ ...x, answer: draft.answers[x.key] || '' })), steps: steps(made), params: made.params.map((p) => ({ ...p, today: today(p) })), ...(made.master ? { master: shownTo({ ...made, name: draft.name }, {}) } : {}) },
-      incoming: incoming && { name: incoming.name, about: incoming.about, steps: [...steps({ ...incoming, params: incoming.params.map((p) => (p.value ? { ...p, label: `${p.label}: ${p.value}` } : p)) }), ...straightSteps(incoming)], params: incoming.params, ...(incoming.master ? { stages: shownTo(incoming, {}).stages.map((x) => ({ name: x.name, way: x.way, risky: x.risky })) } : {}), asks: asksOf(incoming) },
+      incoming: incoming && { name: incoming.name, about: incoming.about, steps: [...incoming.lines.map((l) => inFull(l, incoming.params.map((p) => (p.value ? { ...p, label: `${p.label}: ${p.value}` } : p)))), ...straightSteps(incoming)], params: incoming.params, ...(incoming.master ? { stages: shownTo(incoming, {}).stages.map((x) => ({ name: x.name, way: x.way, risky: x.risky })) } : {}), asks: asksOf(incoming) },
       canWatch: process.platform === 'win32' || !!watch.pretend,
       file: store.file,
     };

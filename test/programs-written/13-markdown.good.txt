@@ -1,0 +1,386 @@
+request: a markdown editor with live preview
+title: Live Markdown Previewer
+options: kind=web, main=index.html
+````
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Markdown</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%235a2a6e'/><path d='M7 22V10l5 6 5-6v12M23 10v11m-4-4 4 5 4-5' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Markdown</h1>
+    <div class="switch" role="group" aria-label="What to show">
+      <button type="button" id="showText" aria-pressed="true">Write</button>
+      <button type="button" id="showPreview" aria-pressed="false">Preview</button>
+    </div>
+    <div class="actions">
+      <button type="button" id="open">Open</button>
+      <button type="button" id="save">Save</button>
+      <button type="button" id="html">Save as web page</button>
+      <input type="file" id="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+    </div>
+  </header>
+  <main id="panes" class="panes" data-show="text">
+    <section class="write" aria-label="Text">
+      <div class="tools" role="group" aria-label="Formatting">
+        <button type="button" data-mark="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
+        <button type="button" data-mark="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
+        <button type="button" data-mark="heading" title="Heading" aria-label="Heading">H</button>
+        <button type="button" data-mark="list" title="List" aria-label="List">•</button>
+        <button type="button" data-mark="quote" title="Quote" aria-label="Quote">“</button>
+        <button type="button" data-mark="code" title="Code" aria-label="Code">&lt;/&gt;</button>
+        <button type="button" data-mark="link" title="Link (Ctrl+K)">Link</button>
+      </div>
+      <textarea id="text" aria-label="Markdown text" spellcheck="true" placeholder="Write here…"></textarea>
+    </section>
+    <article id="preview" class="preview" aria-label="Preview" tabindex="0"></article>
+  </main>
+  <footer><span id="count"></span><span id="status" role="status"></span></footer>
+  <script src="markdown.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
+=== style.css ===
+:root { color-scheme: light dark; --paper: #faf8fb; --sheet: #ffffff; --ink: #241a2a; --soft: #665872; --line: #dcd2e2; --tint: #f1eaf4; --accent: #5a2a6e; --on-accent: #ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #17121b; --sheet: #1f1825; --ink: #f1eaf5; --soft: #b8a9c4; --line: #41354b; --tint: #2b2233; --accent: #d9adee; --on-accent: #2c1038; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.6 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; }
+button { min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); color: inherit; font: inherit; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 20px; }
+header h1 { margin: 0 auto 0 0; font-size: 1.25rem; }
+.actions, .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.switch { display: none; gap: 6px; }
+
+.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-block: 1px solid var(--line); }
+.write { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+.tools { padding: 8px 20px; border-bottom: 1px solid var(--line); }
+textarea { flex: 1; min-height: 0; width: 100%; padding: 20px; border: 0; background: var(--paper); color: inherit; font: 0.98rem/1.65 'Cascadia Mono', Consolas, ui-monospace, monospace; resize: none; tab-size: 2; }
+textarea:focus-visible { outline-offset: -3px; }
+::placeholder { color: var(--soft); opacity: 1; }
+.preview { min-height: 0; overflow: auto; padding: 24px clamp(18px, 3vw, 44px) 60px; background: var(--sheet); overflow-wrap: anywhere; }
+.preview:focus-visible { outline-offset: -3px; }
+footer { display: flex; justify-content: space-between; gap: 16px; min-height: 40px; padding: 8px 20px; color: var(--soft); font-size: 0.9rem; }
+
+@media (max-width: 760px) {
+  .switch { display: flex; }
+  .panes { grid-template-columns: minmax(0, 1fr); }
+  .panes[data-show='text'] .preview, .panes[data-show='preview'] .write { display: none; }
+  .write { border: 0; }
+  header, .tools, footer { padding-inline: 14px; }
+}
+@media print { header, .write, footer { display: none; } html, body, .panes { display: block; height: auto; border: 0; } .panes .preview { display: block !important; overflow: visible; padding: 0; } }
+
+.preview > :first-child { margin-top: 0; }
+.preview h1, .preview h2, .preview h3, .preview h4 { margin: 1.6em 0 0.5em; line-height: 1.25; }
+.preview h1 { font-size: 2rem; }
+.preview h2 { padding-bottom: 0.2em; border-bottom: 1px solid var(--line); font-size: 1.5rem; }
+.preview h3 { font-size: 1.2rem; }
+.preview a { color: var(--accent); }
+.preview img { max-width: 100%; }
+.preview blockquote { margin: 1em 0; padding: 2px 18px; border-left: 4px solid var(--accent); color: var(--soft); }
+.preview code { padding: 2px 5px; border-radius: 5px; background: var(--tint); font: 0.92em 'Cascadia Mono', Consolas, ui-monospace, monospace; }
+.preview pre { overflow-x: auto; padding: 14px 16px; border-radius: 10px; background: var(--tint); }
+.preview pre code { padding: 0; background: none; overflow-wrap: normal; }
+.preview .scroll { overflow-x: auto; }
+.preview table { border-collapse: collapse; }
+.preview th, .preview td { padding: 7px 12px; border: 1px solid var(--line); overflow-wrap: normal; }
+.preview th { background: var(--tint); }
+.preview hr { margin: 2em 0; border: 0; border-top: 2px solid var(--line); }
+.preview li { margin: 0.25em 0; }
+.preview li.task { list-style: none; }
+.preview li.task input { margin: 0 8px 0 -22px; }
+=== markdown.js ===
+'use strict';
+// Markdown to elements. Everything becomes text nodes and elements made here, never HTML from the text, so a page that somebody pastes cannot run anything.
+window.markdown = (() => {
+  const make = (tag, children = [], attributes = {}) => {
+    const element = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    element.append(...children);
+    return element;
+  };
+
+  /** Only addresses that open something harmless. */
+  function safe(address, picture = false) {
+    const clean = address.trim().replace(/[\u0000-\u0020]/g, '');
+    if (picture && /^data:image\/(png|jpeg|gif|webp);/i.test(clean)) return clean;
+    return /^[a-z][a-z\d+.-]*:/i.test(clean) && !/^(https?|mailto|tel):/i.test(clean) ? '' : address.trim();
+  }
+
+  const REACH = 1500; // so far ahead a sign looks for its partner; without an end, a long text full of open brackets would take minutes
+  // One rule after the other, the first that fits here wins.
+  const INLINE = [
+    [/^\\([\\`*_{}[\]()#+\-.!~|<>])/, ([, sign]) => sign],
+    [/^(`+)([^]*?[^`])\1(?!`)/, ([, , code]) => make('code', [code.replace(/^ (.*) $/, '$1')])],
+    [/^!\[([^\]]*)\]\(([^()\s]+)(?:\s+"([^"]*)")?\)/, ([, alt, address, title]) => make('img', [], { src: safe(address, true), alt, ...(title && { title }) })],
+    [/^\[((?:[^[\]]|\[[^\]]*\])+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)/, ([, text, address, title]) => link(inline(text), address, title)],
+    [/^<(https?:\/\/[^\s>]+)>/, ([, address]) => link([address], address)],
+    [/^https?:\/\/[^\s<>"]*[^\s<>".,;:!?)*_'\]]/, ([address]) => link([address], address)],
+    [/^\*\*\*(?=[^\s*])([^*]*[^\s*])\*\*\*/, ([, text]) => make('strong', [make('em', inline(text))])],
+    [/^(\*\*|__)(?=\S)([^]*?\S)\1(?!\w)/, ([, , text]) => make('strong', inline(text))],
+    [/^\*(?=[^\s*])((?:\*\*[^]*?\*\*|[^*])*?[^\s*]|(?:\*\*[^]*?\*\*))\*(?!\*)/, ([, text]) => make('em', inline(text))],
+    [/^_(?=[^\s_])([^_]*?[^\s_])_(?!\w)/, ([, text]) => make('em', inline(text))],
+    [/^~~(?=\S)([^]*?\S)~~/, ([, text]) => make('del', inline(text))],
+    [/^ {2,}\n|^\\\n/, () => make('br')],
+  ];
+  function link(children, address, title) {
+    const href = safe(address);
+    return href ? make('a', children, { href, ...(title && { title }), ...(/^https?:/i.test(href) && { target: '_blank', rel: 'noopener noreferrer' }) }) : make('span', children);
+  }
+  function inline(text) {
+    const out = [];
+    let plain = '';
+    for (let at = 0; at < text.length;) {
+      const rest = text.slice(at, at + REACH), before = text[at - 1] || ' ';
+      let hit = null;
+      if (/[\\`![<h*_~ ]/.test(rest[0]) && !(rest[0] === '_' && /\w/.test(before)) && !(rest[0] === 'h' && /\w/.test(before))) {
+        for (const [rule, build] of INLINE) { const match = rule.exec(rest); if (match) { hit = [build(match), match[0].length]; break; } }
+      }
+      if (hit) { if (plain) out.push(plain); plain = ''; out.push(hit[0]); at += hit[1]; } else { plain += text[at]; at += 1; }
+    }
+    if (plain) out.push(plain);
+    return out;
+  }
+
+  const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w+#-]*)/, HEADING = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/, RULE = /^ {0,3}([-*_])(\s*\1){2,}\s*$/, QUOTE = /^ {0,3}> ?/, ITEM = /^( *)([-*+]|\d{1,9}[.)])(\s+)(.*)$/;
+  const DASHES = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+  const cells = (line) => line.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
+
+  /** Lines to a list of elements. Quotes and list items go through here again with what is inside them. */
+  function blocks(lines) {
+    const out = [];
+    for (let i = 0; i < lines.length;) {
+      const line = lines[i];
+      let match;
+      if (!line.trim()) { i += 1; continue; }
+      if ((match = FENCE.exec(line))) {
+        const code = [], end = match[1];
+        for (i += 1; i < lines.length && !(lines[i].trim().startsWith(end) && !lines[i].trim().replaceAll(end[0], '')); i++) code.push(lines[i]);
+        i += 1;
+        out.push(make('pre', [make('code', [code.join('\n')], match[2] ? { class: `language-${match[2]}` } : {})], { tabindex: '0' }));
+      } else if ((match = HEADING.exec(line))) {
+        out.push(make(`h${match[1].length}`, inline(match[2])));
+        i += 1;
+      } else if (RULE.test(line)) {
+        out.push(make('hr'));
+        i += 1;
+      } else if (QUOTE.test(line)) {
+        const inner = [];
+        for (; i < lines.length && lines[i].trim() && (QUOTE.test(lines[i]) || inner.length); i++) inner.push(lines[i].replace(QUOTE, ''));
+        out.push(make('blockquote', blocks(inner)));
+      } else if (ITEM.test(line)) {
+        const [list, next] = readList(lines, i);
+        out.push(list);
+        i = next;
+      } else if (line.includes('|') && DASHES.test(lines[i + 1] || '') && cells(line).length === cells(lines[i + 1]).length) {
+        const sides = cells(lines[i + 1]).map((c) => (c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : 'left')), head = cells(line);
+        const row = (values, tag) => make('tr', head.map((_, k) => { const cell = make(tag, inline(values[k] || '')); cell.style.textAlign = sides[k]; return cell; }));
+        const body = [];
+        for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) body.push(row(cells(lines[i]), 'td'));
+        out.push(make('div', [make('table', [make('thead', [row(head, 'th')]), make('tbody', body)])], { class: 'scroll' }));
+      } else {
+        const text = [line.trimStart()];
+        for (i += 1; i < lines.length && lines[i].trim() && ![FENCE, HEADING, RULE, QUOTE].some((rule) => rule.test(lines[i])) && !ITEM.test(lines[i]); i++) text.push(lines[i].trimStart());
+        out.push(make('p', inline(text.join('\n').trimEnd())));
+      }
+    }
+    return out;
+  }
+
+  function readList(lines, start) {
+    const [, indent, sign] = ITEM.exec(lines[start]), numbered = /\d/.test(sign), items = [];
+    let i = start, loose = false;
+    while (i < lines.length) {
+      const match = ITEM.exec(lines[i]);
+      if (!match || match[1].length !== indent.length || /\d/.test(match[2]) !== numbered) break;
+      const width = match[1].length + match[2].length + 1, inner = [match[4]];
+      for (i += 1; i < lines.length; i++) { // what is set in further, or goes on without a gap, belongs to the item
+        const own = lines[i].length - lines[i].trimStart().length;
+        if (!lines[i].trim()) { if (!(lines[i + 1] || '').startsWith(' '.repeat(indent.length + 2))) break; inner.push(''); loose = true; continue; }
+        if (own <= indent.length && (ITEM.test(lines[i]) || !lines[i - 1].trim())) break;
+        if (own <= indent.length && [FENCE, HEADING, RULE, QUOTE].some((rule) => rule.test(lines[i]))) break;
+        inner.push(lines[i].slice(Math.min(own, width)));
+      }
+      const task = /^\[([ xX])\]\s+/.exec(inner[0]);
+      if (task) inner[0] = inner[0].slice(task[0].length);
+      const children = blocks(inner).flatMap((element) => (!loose && element.tagName === 'P' ? [...element.childNodes] : [element]));
+      if (task) children.unshift(Object.assign(make('input', [], { type: 'checkbox', disabled: '', 'aria-label': task[1] === ' ' ? 'open' : 'done' }), { defaultChecked: task[1] !== ' ' }));
+      items.push(make('li', children, task ? { class: 'task' } : {}));
+      let gap = i;
+      while (gap < lines.length && !lines[gap].trim()) gap += 1;
+      if (gap > i && ITEM.test(lines[gap] || '') && ITEM.exec(lines[gap])[1].length === indent.length) { i = gap; loose = true; }
+    }
+    const from = parseInt(sign, 10);
+    return [make(numbered ? 'ol' : 'ul', items, numbered && from !== 1 ? { start: String(from) } : {}), i];
+  }
+
+  return (text) => blocks(text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n'));
+})();
+=== app.js ===
+'use strict';
+(() => {
+  const KEY = 'markdown-1';
+  const EXAMPLE = `# Hello
+
+Write **on this side**, read it *on the other*.
+
+- a list
+- with a [link](https://commonmark.org/help/)
+- [x] and something done
+
+> A quote, and \`some code\`:
+
+\`\`\`js
+console.log('Hello');
+\`\`\`
+
+| Fruit  | Price |
+| ------ | ----: |
+| Apples |  2.50 |
+`;
+  const $ = (id) => document.getElementById(id);
+  const text = $('text'), preview = $('preview');
+  let name = 'text.md', timer = 0, kept = true;
+
+  function draw() {
+    const top = preview.scrollTop;
+    preview.replaceChildren(...window.markdown(text.value));
+    preview.scrollTop = top;
+    const words = (text.value.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length;
+    $('count').textContent = `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}, ${text.value.length.toLocaleString()} characters`;
+  }
+  function keep() {
+    try { localStorage.setItem(KEY, JSON.stringify({ name, text: text.value })); kept = true; } catch { kept = false; $('status').textContent = 'Not kept in this browser. Please save.'; }
+  }
+  function changed() {
+    kept = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => { draw(); keep(); }, Math.min(400, 40 + text.value.length / 500)); // a long text is not drawn at every letter
+  }
+
+  /** Types as the user would, so that Ctrl+Z takes it back. */
+  function insert(value, from, to) {
+    text.focus();
+    text.setSelectionRange(from, to);
+    if (!document.execCommand('insertText', false, value)) { text.setRangeText(value, from, to, 'end'); changed(); }
+  }
+  function around(mark, word) {
+    const { selectionStart: from, selectionEnd: to, value } = text, chosen = value.slice(from, to), n = mark.length;
+    if (chosen && value.slice(from - n, from) === mark && value.slice(to, to + n) === mark) { insert(chosen, from - n, to + n); text.setSelectionRange(from - n, to - n); return; }
+    insert(`${mark}${chosen || word}${mark}`, from, to);
+    text.setSelectionRange(from + n, from + n + (chosen || word).length);
+  }
+  function lines(mark) {
+    const from = text.value.lastIndexOf('\n', text.selectionStart - 1) + 1, end = text.value.indexOf('\n', text.selectionEnd), to = end < 0 ? text.value.length : end;
+    const all = text.value.slice(from, to).split('\n'), off = all.every((line) => line.startsWith(mark));
+    const next = all.map((line) => (off ? line.slice(mark.length) : mark + line)).join('\n');
+    insert(next, from, to);
+    if (all.length > 1) text.setSelectionRange(from, from + next.length);
+  }
+  const MARKS = {
+    bold: () => around('**', 'bold'),
+    italic: () => around('*', 'italic'),
+    heading: () => lines('## '),
+    list: () => lines('- '),
+    quote: () => lines('> '),
+    code: () => { if (text.value.slice(text.selectionStart, text.selectionEnd).includes('\n')) around('\n```\n', 'code'); else around('`', 'code'); },
+    link: () => {
+      const { selectionStart: from, selectionEnd: to } = text, chosen = text.value.slice(from, to) || 'text';
+      insert(`[${chosen}](https://)`, from, to);
+      text.setSelectionRange(from + chosen.length + 3, from + chosen.length + 11);
+    },
+  };
+
+  function download(content, file, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content], { type }));
+    a.download = file;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    $('status').textContent = `Saved as ${file} in your downloads.`;
+  }
+  const save = () => download(text.value, name, 'text/markdown;charset=utf-8');
+  function savePage() {
+    // The looks are repeated here in short, since a page opened from a file may not read its own style sheet.
+    const page = document.implementation.createHTMLDocument(preview.querySelector('h1, h2')?.textContent || name);
+    page.documentElement.lang = document.documentElement.lang;
+    const meta = page.createElement('meta'), view = page.createElement('meta'), style = page.createElement('style');
+    meta.setAttribute('charset', 'utf-8');
+    view.setAttribute('name', 'viewport');
+    view.setAttribute('content', 'width=device-width, initial-scale=1');
+    style.textContent = 'body{max-width:44rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui,sans-serif;color:#241a2a;overflow-wrap:anywhere}h1,h2,h3{line-height:1.25}img{max-width:100%}blockquote{margin:1em 0;padding:0 1rem;border-left:4px solid #5a2a6e;color:#665872}code{padding:2px 5px;border-radius:5px;background:#f1eaf4;font-family:Consolas,monospace}pre{overflow-x:auto;padding:1rem;border-radius:10px;background:#f1eaf4}pre code{padding:0}.scroll{overflow-x:auto}table{border-collapse:collapse}th,td{padding:7px 12px;border:1px solid #dcd2e2}.task{list-style:none}';
+    page.head.prepend(meta, view);
+    page.head.append(style);
+    page.body.append(...[...preview.childNodes].map((node) => page.importNode(node, true)));
+    download(`<!doctype html>\n${page.documentElement.outerHTML}\n`, `${name.replace(/\.\w+$/, '')}.html`, 'text/html;charset=utf-8');
+  }
+
+  async function open(file) {
+    if (!file) return;
+    if (file.size > 5e6) { $('status').textContent = 'This file is larger than 5 MB.'; return; }
+    if (text.value.trim() && text.value !== EXAMPLE && !window.confirm(`Open ${file.name}? It takes the place of the text that is here.`)) return;
+    const content = await file.text();
+    if (content.includes('\u0000')) { $('status').textContent = 'This is not a text file.'; return; }
+    name = /\.(md|markdown|txt)$/i.test(file.name) ? file.name : `${file.name}.md`;
+    text.value = content;
+    draw();
+    keep();
+    $('status').textContent = `Opened ${file.name}.`;
+  }
+
+  function show(what) {
+    $('panes').dataset.show = what;
+    $('showText').setAttribute('aria-pressed', String(what === 'text'));
+    $('showPreview').setAttribute('aria-pressed', String(what === 'preview'));
+  }
+
+  text.addEventListener('input', changed);
+  text.addEventListener('scroll', () => { // both sides move along together
+    const room = text.scrollHeight - text.clientHeight;
+    if (room > 0) preview.scrollTop = text.scrollTop / room * (preview.scrollHeight - preview.clientHeight);
+  });
+  document.querySelector('.tools').addEventListener('click', (e) => { const mark = e.target.closest('button')?.dataset.mark; if (mark) MARKS[mark](); });
+  text.addEventListener('keydown', (e) => {
+    const mark = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && { b: 'bold', i: 'italic', k: 'link' }[e.key.toLowerCase()];
+    if (mark) { e.preventDefault(); MARKS[mark](); }
+  });
+  document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
+  $('open').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', () => { const [file] = $('file').files; $('file').value = ''; open(file); });
+  document.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+  document.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); open(e.dataTransfer.files[0]); } });
+  $('save').addEventListener('click', save);
+  $('html').addEventListener('click', () => { draw(); savePage(); });
+  $('showText').addEventListener('click', () => show('text'));
+  $('showPreview').addEventListener('click', () => { draw(); show('preview'); });
+  window.addEventListener('pagehide', () => { if (!kept) keep(); });
+
+  text.value = EXAMPLE;
+  try {
+    const before = JSON.parse(localStorage.getItem(KEY));
+    if (typeof before?.text === 'string') { text.value = before.text; name = String(before.name || name); }
+  } catch { /* it begins with the example */ }
+  draw();
+})();
+=== README.md ===
+# Markdown
+
+Open `index.html` with a double click. Write on the left, read on the right; on a phone, switch with the two buttons at the top.
+
+- Ctrl+B bold, Ctrl+I italic, Ctrl+K link, Ctrl+S saves the file into your downloads. Files can also be dropped on the page.
+- **Save as web page** makes an HTML file that stands on its own. Printing prints only the finished text.
+- Headings, lists, tasks, tables, quotes, code, links and pictures are understood. HTML inside the text is shown as text and not run.
+- The text is kept in this browser until you open another one.
+````

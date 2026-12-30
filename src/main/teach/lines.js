@@ -3,6 +3,7 @@
 // them. This checks them, fills in the gaps, and says in plain words what each does.
 const { toUrl } = require('../apps');
 const { labelRisk, assess } = require('../risk');
+const { RUNS } = require('../undo/where');
 const { dates, meant, write, inWords } = require('./dates');
 
 // Nothing else may be in a skill. Whatever isn't here can't be taught, imported or typed in.
@@ -10,6 +11,9 @@ const MAY = new Set(['open', 'focus', 'tab', 'press', 'set', 'type', 'write', 'p
 const TYPES = new Set(['type', 'write', 'paste', 'fill', 'set']);
 const MOST = { lines: 80, letters: 4000, params: 12 };
 const SHELLS = /\b(?:cmd(?:\.exe)?|command prompt|powershell|pwsh|windows terminal|terminal|wsl|bash|git bash|regedit|registry editor|run dialog|task scheduler|group policy)\b/i;
+// What else runs what is written for it. Only where something is started by its name: “python” may well be typed.
+const RUNNERS = /^(?:wt|mshta|[cw]script|rundll32|regsvr32|msiexec|py(?:thon[\d.w]*)?|node|deno|ruby|perl|java|wmic|bitsadmin|certutil|installutil|msbuild|ssh|cmdkey|schtasks|mmc)(?:\.exe)?$/i;
+const AWAY = /^["“']?[\\/]{2}/; // a folder of another computer: only looking there tells it who is asking
 const PROGRAM_FILE = /\.(?:exe|msi|bat|cmd|ps1|vbs|js|jse|wsf|scr|com|reg|lnk|hta|jar|msix|appx)\s*$/i;
 const GAP = /\{([a-z][a-z0-9_]{0,23})\}/g;
 
@@ -41,6 +45,11 @@ function check(line, { from = '', resolved = false } = {}) {
     if (c.op === 'open' && /^[a-z][\w+.-]*:/i.test(c.target) && !toUrl(c.target)) throw new Error(`“${c.target.slice(0, 60)}” is not a web address that a skill may open.`);
     if (['file', 'open'].includes(c.op) && PROGRAM_FILE.test(c.name || c.target || '') && !toUrl(c.target || '')) throw new Error('A skill may not start a program file.');
     if (from !== 'file') continue;
+    if (['file', 'open'].includes(c.op)) {
+      const it = (c.name || c.target || '').trim();
+      if (AWAY.test(it)) throw new Error('This skill wants something from another computer, which one from a file may not.');
+      if (!toUrl(it) && (RUNS.test(it) || /\.(?:py[wc]?|appref-ms|iso|vhdx?|docm|xlsm|pptm|one)$/i.test(it) || (c.op === 'open' && RUNNERS.test(it)))) throw new Error('This skill wants to start something that runs what is written in it, which one from a file may not.');
+    }
     if (c.op === 'learned') throw new Error('This skill has steps that only the one who learned them can do.');
     if (c.op === 'key' && c.combos.some((k) => k.includes('win') && k.some((x) => /^(?:r|x)$/.test(x)))) throw new Error('This skill wants to start something through Windows’ Run box, which one from a file may not.');
     if (['open', 'focus', 'press', 'file', 'if', 'unless'].includes(c.op) && SHELLS.test(text) && !toUrl(c.target || '')) throw new Error('This skill wants to use a command window, which one from a file may not.');
@@ -121,6 +130,28 @@ function explain(line, params = []) {
   return { text: text.replace(/“(\[[^\]“”]+\])”/g, '$1'), kind, risky: risk(c), value: value ?? null };
 }
 
+/** The same without leaving anything out, for one that somebody else has written. */
+function inFull(line, params = []) {
+  const x = explain(line, params);
+  if (!x.text.includes('…')) return x;
+  const named = Object.fromEntries(params.map((p) => [p.key, `[${p.label}]`]));
+  return { ...x, text: `${x.text} In full: ${x.value || line.replace(GAP, (all, k) => named[k] || all)}` };
+}
+
+/** Whether steps one after the other write the name of a command window into the Start menu: "power", then "shell". */
+function started(lines) {
+  let open = false, typed = '';
+  for (const l of lines) {
+    const op = opOf(l);
+    if (op === 'key') { open = /\bwin\b/i.test(l); typed = ''; continue; }
+    if (op === 'wait') continue;
+    if (!open || !['type', 'write', 'paste'].includes(op)) { open = false; continue; }
+    typed += l.replace(/^\S+\s?/, '').replace(/\\n$/, '');
+    if (SHELLS.test(typed) || RUNNERS.test(typed.trim())) return true;
+  }
+  return false;
+}
+
 function say(c) {
   const enter = c.enter || /\n$/.test(c.text || '') ? ' and press Enter' : '';
   const body = cut((c.text || '').replace(/\n+$/, '').replace(/\s+/g, ' '));
@@ -178,4 +209,4 @@ function labels(text, kind) {
   return names.join(' | ');
 }
 
-module.exports = { check, fill, filledIn, valueOf, dateFor, explain, withValue, escape, flat, visible, opOf, gaps, dates, inWords, MOST, TYPES, labels };
+module.exports = { inFull, started, check, fill, filledIn, valueOf, dateFor, explain, withValue, escape, flat, visible, opOf, gaps, dates, inWords, MOST, TYPES, labels };

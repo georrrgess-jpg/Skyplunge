@@ -1,0 +1,15 @@
+request: linkedin cover for a data engineer, name Priya Raman, clean, with something about pipelines
+title: Priya Raman cover
+options: size=linkedin
+<page palette="ice" fonts="Space Grotesk + Space Grotesk" ground="#0c1a33" ink="#eaf1ff" accent="#38e1b0" second="#ff8a5c">
+<svg class="fill" data-layer="Pipelines" viewBox="0 0 1584 396" width="100%" height="100%">
+<g fill="none" stroke-width="22" stroke-linecap="round">
+<path d="M640 58H860Q914 58 914 112V144Q914 198 968 198H1600" stroke="#38e1b0"/>
+<path d="M700 338H816Q870 338 870 284V280Q870 226 924 226H1600" stroke="#ff8a5c"/>
+<path d="M760 170H1010Q1064 170 1064 116V90Q1064 36 1118 36H1600" stroke="#33507f"/>
+<path d="M900 366H1180Q1234 366 1234 312Q1234 258 1288 258H1600" stroke="#33507f"/>
+</g>
+<g fill="#0c1a33" stroke-width="9"><circle cx="640" cy="58" r="21" stroke="#38e1b0"/><circle cx="700" cy="338" r="21" stroke="#ff8a5c"/><circle cx="760" cy="170" r="21" stroke="#33507f"/><circle cx="900" cy="366" r="21" stroke="#33507f"/><circle cx="1360" cy="198" r="21" stroke="#38e1b0"/></g>
+</svg>
+<div data-layer="Name" style="position:absolute;left:12.5cqmin;top:12.5cqmin"><h1 class="tight" style="font-size:20cqmin;font-weight:600">Priya Raman</h1><p style="font-size:8.4cqmin;margin-top:3cqmin;color:var(--accent)">Data engineer</p></div>
+</page>

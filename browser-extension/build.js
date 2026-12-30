@@ -11,7 +11,7 @@ function manifest(target) {
   const common = {
     manifest_version: 3,
     name: 'Bob for Browser',
-    version: '8.2.0',
+    version: '9.0.0',
     description: 'Let Bob on this PC work on the sites you choose. He asks before he sends, buys or deletes, and one press stops him.',
     incognito: 'not_allowed',
     permissions: ['nativeMessaging', 'tabs', 'storage', 'scripting', 'contextMenus'],

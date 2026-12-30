@@ -22,6 +22,7 @@ const pages = {
   widgets: ['Widgets', 'desktop widgets'],
   memory: ['Memory', 'saved memories'],
   learned: ['What I’ve learned', 'corrections', 'learned corrections'],
+  aides: ['AI projects', 'projects with Claude and ChatGPT', 'which AI for what', 'prompts for other AIs'],
   quicker: ['Quicker ways', 'keyboard shortcuts I learned', 'time saved'],
   connections: ['Connections', 'connected apps', 'integrations'],
   news: ['What’s new', 'release notes', 'update notes'],

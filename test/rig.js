@@ -100,11 +100,11 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
   const weather = { find: async () => { throw new Error('no network here'); }, prepare: (q) => log.push(`prepare ${q.place}`), answer: async (q) => { log.push(`weather ${q.place || 'home'} ${q.when}`); return { answer: 'It’s 20 degrees.', card: { type: 'weather' } }; } };
   const talk = new Session({ chat, weather, agent, socket, screen, input, settings, uia, voice, apps, saveScreenshot: agent.saveScreenshot });
   Object.assign(talk.stt, { start: async () => {}, commit() {}, discard() {} });
-  const questions = [], captions = [], spoken = [], plans = [];
+  const questions = [], captions = [], maybes = [], spoken = [], plans = [];
   talk.on('speak', (s) => spoken.push(s.text));
   talk.on('plan', (p) => plans.push(p));
   talk.on('approval', (a) => a && questions.push(a));
-  talk.on('caption', (c) => c.kind !== 'clear' && c.kind !== 'stream' && captions.push(c.text));
+  talk.on('caption', (c) => c.kind !== 'clear' && c.kind !== 'stream' && (c.maybe && c.acts ? maybes : captions).push(c.text));
   const idle = async () => {
     for (let i = 0; i < 400 && agent.running; i++) await sleep(5);
     assert.ok(!agent.running, 'the job should have finished');
@@ -130,7 +130,7 @@ function rig(t, { approval = 'risky', budget = 1 } = {}) {
     });
   };
   t.after(() => talk.end());
-  return { board, pasted, files, opened, screen, agent, talk, input, voice, uia, apps, composer, script, requests, log, questions, captions, spoken, plans, chats, asides, views, weather, idle, answered, say, lastText, efforts };
+  return { board, pasted, files, opened, screen, agent, talk, input, voice, uia, apps, composer, script, requests, log, questions, captions, maybes, spoken, plans, chats, asides, views, weather, idle, answered, say, lastText, efforts };
 }
 
 module.exports = { rig, sleep };

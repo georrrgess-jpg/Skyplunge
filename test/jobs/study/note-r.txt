@@ -1,0 +1,43 @@
+tool: notebook
+wish: write an R markdown report that compares the two drugs in sleep.csv
+=====
+title: Sleep and two drugs in R
+options: language=r
+```r
+# %% [markdown]
+# # Sleep and two drugs in R
+# Ten patients got both drugs, so the values are paired.
+# %% shows: the data
+library(ggplot2)
+sleep2 <- read.csv("sleep.csv")
+sleep2$group <- factor(sleep2$group, labels = c("Drug 1", "Drug 2"))
+str(sleep2)
+# %% shows: each patient as a line
+ggplot(sleep2, aes(group, extra, group = ID)) +
+  geom_line(colour = "grey60") +
+  geom_point(colour = "#0072B2", size = 2) +
+  labs(x = NULL, y = "Extra sleep (hours)", title = "Each line is one patient (n = 10)") +
+  theme_minimal()
+# %% [markdown]
+# ## The test
+# Paired t-test on the differences, with its interval; `d` is the size of the effect.
+# %% shows: the test
+wide <- reshape(sleep2, idvar = "ID", timevar = "group", direction = "wide")
+gain <- wide[["extra.Drug 2"]] - wide[["extra.Drug 1"]]
+t.test(gain)
+c(mean = mean(gain), d = mean(gain) / sd(gain)
+# %% [markdown]
+# ## Conclusion
+# Look at the line "95 percent confidence interval": if 0 lies outside of it, the data speak for a real difference between the drugs, and "mean of x" is its size in hours.
+#
+# ## Limits
+# Ten patients are few, and the order of the drugs is not known.
+```
+=====
+```change
+<<<<
+c(mean = mean(gain), d = mean(gain) / sd(gain)
+====
+c(mean = mean(gain), d = mean(gain) / sd(gain))
+>>>>
+```

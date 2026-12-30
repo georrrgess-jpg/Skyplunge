@@ -1,0 +1,88 @@
+tool: notebook
+wish: analyse umfrage.csv in a jupyter notebook: do the two groups differ in the exam points, and does satisfaction go together with the points?
+=====
+title: Exam points in two groups
+```python
+# %% [markdown]
+# # Do groups A and B differ in their exam points?
+# One row is one student. We compare the points of two separate groups, and look at whether satisfaction goes together with the points.
+# %% shows: the raw table
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from scipy import stats
+raw = pd.read_csv("umfrage.csv", sep=";", decimal=",", encoding="cp1252", na_values=["k.A."])
+raw.head()
+# %% [markdown]
+# ## Cleaning
+# The table has doubled rows, group A written in two ways, -99 as a sign for "no answer" and one impossible number of points. Each step says how many values it touches.
+# %% shows: what each step takes away
+df = raw.rename(columns={"Prüfung (Punkte)": "points", "Gruppe": "group", "Zufriedenheit": "satisfaction"})
+n0 = len(df)
+df = df.drop_duplicates()
+print("doubled rows removed:", n0 - len(df))
+df["group"] = df["group"].str.strip().str.capitalize().replace({"Gruppe a": "A", "Gruppe b": "B"})
+print("groups now:", df["group"].value_counts().to_dict())
+print("satisfaction -99 made empty:", int((df["satisfaction"] == -99).sum()))
+df["satisfaction"] = df["satisfaction"].replace(-99, np.nan)
+print("impossible points (over 100):", int((df["points"] > 100).sum()))
+df.loc[df["points"] > 100, "points"] = np.nan
+d = df.dropna(subset=["points"])
+print("students with points:", len(d), "of", len(df))
+d.groupby("group")["points"].agg(["count", "mean", "std", "median"]).round(1)
+# %% shows: the points of both groups
+fig, ax = plt.subplots(figsize=(6.5, 4.2))
+rng = np.random.default_rng(1)
+for i, (g, colour) in enumerate([("A", "#0072B2"), ("B", "#D55E00")]):
+    v = d.loc[d["group"] == g, "points"]
+    ax.boxplot(v, positions=[i], widths=0.5, showfliers=False, medianprops={"color": "black"})
+    ax.scatter(i + rng.uniform(-0.12, 0.12, len(v)), v, s=14, alpha=0.6, color=colour)
+ax.set_xticks([0, 1], [f"Group {g} (n = {(d['group'] == g).sum()})" for g in "AB"])
+ax.set_ylabel("Exam points (0 to 100)")
+ax.set_title("Group B has more points on average")
+fig.tight_layout()
+plt.show()
+# %% [markdown]
+# ## The test
+# Two separate groups and a number: Welch's t-test, which does not need equal spread.
+# %% shows: the difference, its interval and its size
+a, b = d.loc[d["group"] == "A", "points"], d.loc[d["group"] == "B", "points"]
+t = stats.ttest_ind(b, a, equal_var=False)
+ci = t.confidence_interval(0.95)
+sp = np.sqrt((a.var(ddof=1) * (len(a) - 1) + b.var(ddof=1) * (len(b) - 1)) / (len(a) + len(b) - 2))
+print(f"B minus A: {b.mean() - a.mean():.1f} points, 95% CI {ci.low:.1f} to {ci.high:.1f}")
+print(f"Welch t({t.df:.0f}) = {t.statistic:.2f}, p = {t.pvalue:.5f}, Cohen's d = {(b.mean() - a.mean()) / sp:.2f}")
+# %% [markdown]
+# ## Satisfaction and points
+# Satisfaction has five steps, so the rank correlation of Spearman fits better than Pearson's.
+# %% shows: points for each step of satisfaction
+s = d.dropna(subset=["satisfaction"])
+r = stats.spearmanr(s["satisfaction"], s["points"])
+print(f"n = {len(s)}, Spearman rho = {r.statistic:.2f}, p = {r.pvalue:.2f}")
+fig, ax = plt.subplots(figsize=(6.5, 4))
+ax.scatter(s["satisfaction"] + rng.uniform(-0.12, 0.12, len(s)), s["points"], s=16, alpha=0.6, color="#009E73")
+m = s.groupby("satisfaction")["points"].median()
+ax.plot(m.index, m.values, color="black", marker="_", ms=22, lw=0)
+ax.set_xticks(range(1, 6))
+ax.set_xlabel("Satisfaction (1 low to 5 high; the lines are medians)")
+ax.set_ylabel("Exam points (0 to 100)")
+ax.set_title(f"Satisfaction tells little about the points (n = {len(s)})")
+fig.tight_layout()
+plt.show()
+# %% [markdown]
+# ## Conclusion
+# (to be written)
+#
+# ## Limits
+# The students were not put into the groups by chance as far as the table tells, so the groups may differ in other ways, and nothing here says why the points differ. Two questions for you: what was different for group B, and what does -99 stand for?
+```
+=====
+score: 7
+wrong: no conclusion yet
+```change
+<<<<
+# (to be written)
+====
+# Yes. Group B has on average 7.1 more points than group A (68.8 against 61.7), and the data are compatible with a difference between 4.0 and 10.1 points (p < 0.001). Compared with the spread inside the groups that is a large difference (d = 0.87). Satisfaction and points do not clearly go together: the rank correlation is -0.02 (p = 0.85, n = 95).
+>>>>
+```

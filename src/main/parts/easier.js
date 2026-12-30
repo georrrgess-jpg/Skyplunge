@@ -39,7 +39,7 @@ module.exports = (ctx) => {
   const spoken = (k) => k.replace(/Control|CommandOrControl/, 'Ctrl').split('+').join(' plus ');
 
   let last = ''; // what he said last, for "spell that"
-  talk.on('caption', (c) => ['done', 'ask', 'say'].includes(c.kind) && c.text && (last = c.text));
+  talk.on('caption', (c) => !c.maybe && ['done', 'ask', 'say'].includes(c.kind) && c.text && (last = c.text));
   talk.use({
     order: 6.02, // before the volume of the PC, which hears "louder" too
     match(text, { wasAsked } = {}) {

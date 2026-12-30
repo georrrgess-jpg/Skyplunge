@@ -1,0 +1,17 @@
+{ "genre": "drill", "tempo": 142, "key": "G minor",
+ "chords": { "main": "Gm | Gm | Ebmaj7 | D7" },
+ "tracks": {
+  "drums": { "kit": "trap", "patterns": {
+    "a": { "kick": "x.....x.....x...|...x.....x......", "snare": "......X.......o.|............X...", "hat": "x..x..x..x..x.x.|x..x..x..x..x3x.", "perc": "...o......o....." },
+    "c": { "hat": "x..x..x..x..x.x.", "snare": "......X.........|............X..." } } },
+  "808": { "sound": "distorted 808", "patterns": { "a": "1:6 1:6 1:4 | .:3 1:3 8:3~ 1:5~ .:2" } },
+  "piano": { "sound": "piano", "patterns": { "a": "g4:3 d5:3 bb4:2 a4:3 g4:3 .:2 | g4:3 d5:3 eb5:2 d5:6 .:2" } },
+  "strings": { "sound": "staccato", "vol": -2, "patterns": { "a": "[1 5]:3 [1 5]:3 [1 5]:2 .:8 | [1 5]:3 [3 8]:3 [5 10]:2 .:8" } },
+  "choir": { "sound": "choir", "patterns": { "a": "x:16" } } },
+ "sections": [
+  { "name": "Intro", "bars": 4, "play": { "piano": "a", "choir": "a" }, "fx": "riser stop" },
+  { "name": "Drop", "bars": 8, "play": { "drums": "a", "808": "a", "piano": "a", "strings": "a" }, "fx": "impact", "fill": true },
+  { "name": "Verse", "bars": 8, "play": { "drums": "a -perc", "808": "a", "choir": "a" } },
+  { "name": "Break", "bars": 4, "play": { "drums": "c", "piano": "a" }, "fx": "riser" },
+  { "again": "Drop", "name": "Drop 2", "play": { "choir": "a" } },
+  { "name": "End", "bars": 2, "play": { "piano": "a", "choir": "a" } } ] }

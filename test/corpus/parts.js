@@ -442,8 +442,11 @@ exports.SAID = {
   'ocr|agent': [
     'scan this page',
   ],
+  craft: [
+    'design a logo for my bakery', 'make a poster for our jazz night on friday', 'design a youtube thumbnail for my cooking video', 'make me a lo-fi beat', 'make me a presentation about volcanoes for school', 'programme a timer', 'make a poster for my garage sale',
+  ],
   art: [
-    'draw a fox in the snow at sunset', 'design a logo for my bakery', 'paint my garden as an oil painting', 'draw a cat for free', 'draw a cat yourself', 'um can you draw me a dragon',
+    'draw a fox in the snow at sunset', 'paint my garden as an oil painting', 'draw a cat for free', 'draw a cat yourself', 'um can you draw me a dragon',
     'sketch a house by the sea', 'make a picture of a sunset over the sea', 'draw beach.jpg from my downloads', 'draw a horse, no, a donkey', 'paint a portrait of a fox in a suit',
     'make me a wallpaper with mountains',
   ],
@@ -573,4 +576,11 @@ exports.SAID = {
   ],
   'templates|desktop tools': ['show my templates', 'open my templates'],
   'proof|desktop tools': ['open the proofreader', 'show me the proofreader'],
+  critic: [
+    'be a strict critic of this essay', 'what would you improve about these slides', 'rate my beat', 'rate my model', 'tear it apart, be honest', 'is this good enough for a client', 'roast my website',
+    'give me honest feedback on my cover letter', 'what grade would my essay get', 'what\'s wrong with my presentation', 'grade essay.docx', 'what do you know about my taste',
+  ],
+  'critic|web': ['[selected] be a strict critic of this', '[selected] what is the weakest part of this', '[selected] what would you improve here', '[selected] rate this from 1 to 10'],
+  'self|critic': ['be stricter with your work', 'turn off critic mode'],
+  'question|agent': ['rate this movie', 'fix the first two', 'how good is this deal', 'is this sentence correct'],
 };
