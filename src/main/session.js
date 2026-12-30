@@ -94,6 +94,9 @@ const labelsOf = (steps) => steps.map((s) => [s.kind, s.app?.name || s.target ||
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const interrupted = (reason = 'This request was interrupted. Check what changed before asking again.') => ({ ok: false, reason, retryBlocked: true });
 
+/** "This list", "these words" are in front of them, and nothing that Bob has made. */
+const THIS_ONE = /\b(?:this|these) (?:list|text|paragraph|sentence|e-?mail|letter|message|note|document|page|table|word|line|title|heading|article)s?\b/i;
+
 class Session extends EventEmitter {
   constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather }) {
     super();
@@ -318,6 +321,7 @@ class Session extends EventEmitter {
   /** Those that understand it, one after the other: the next is only asked when the one before passes it on. `own`: it is about his own things on the screen, and nothing to a job in hand. */
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
+      if (this.passing && s.yields && (s.yields !== 'it' || !THIS_ONE.test(text))) continue;
       const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief) && s.match(text, now);
       if (found && (now.running || now.wasAsked || heardAll(s, text, now, found))) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
     }
@@ -421,6 +425,23 @@ class Session extends EventEmitter {
   }
 
   /**
+   * Whether anybody but the makers (`yields`, or 'it' for those who only have what is plainly in front) does this as it stands. “Turn off the music” a minute after a beat was made is no wish for
+   * another beat, and with a film in the works “make this a heading” is still about the page in front.
+   * @param about what was made: a word of it means it, as “the timer” does in an app that is one
+   */
+  others(text, about = '') {
+    const word = (t) => (String(t).toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !/^(?:make|made|with|this|that|from|into|some|game|music|songs?|video|film|movie|picture|photo|document|page|file|slides?|screen|window)$/.test(w));
+    if (this.passing || (!/^(?:please )?turn .*\b(?:on|off|up|down)\b/i.test(text) && word(text).some((w) => word(about).includes(w)))) return false;
+    const { weighed } = this;
+    Object.assign(this, { passing: true, weighed: new Map() }); // what is found without the makers is only true in here
+    try {
+      return this.sense(text);
+    } finally {
+      Object.assign(this, { passing: false, weighed });
+    }
+  }
+
+  /**
    * The sentence as somebody here understands it: as it is, without what is wrapped around it, as what
    * goes on from the last answer, or cut into requests that each are understood. See plainer.js.
    * @returns { text, parts }: the sentence itself when nobody does, so that the model hears every word
@@ -470,7 +491,8 @@ class Session extends EventEmitter {
     if (step?.complete && step.steps.length === 1 && /^(?:close|focus|open|window)$/.test(step.steps[0].kind)) return { text: byName };
     const inBrief = (p) => (this.knows(p, true) ? p : [...readings(p), ...dialect.readings(p, about)].find((t) => this.knows(t, true)));
     const each = !this.agent.running && partsHere(text, inBrief);
-    if (each) return each.length > 1 ? { text, parts: inOrder(each, text) } : { text: each[0] };
+    // "Close that tab, no, the other one": which one that is has to be looked for.
+    if (each && !(each.length === 1 && /\bthe other one\b/i.test(text))) return each.length > 1 ? { text, parts: inOrder(each, text) } : { text: each[0] };
     // While a job runs, a second half may be meant for that.
     if (!this.agent.running) for (const way of [shared(text, (n) => this.named(n)), ...pieces(text)].filter(Boolean)) {
       const parts = way.map(inBrief);

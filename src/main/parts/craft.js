@@ -283,7 +283,7 @@ module.exports = (ctx) => {
   };
 
   voice(talk, 'craft', {
-    order: 7.155, heeds: 'all', brief: 'make something in a program such as Blender',
+    order: 7.155, heeds: 'all', yields: true, brief: 'make something in a program such as Blender',
     match(text, info = {}) {
       if (info.wasAsked || info.practice || info.running) return null;
       const gone = traces.wish(text);
@@ -293,9 +293,10 @@ module.exports = (ctx) => {
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
-      for (const p of new Set([named(text), last()])) {
+      const called = named(text);
+      for (const p of new Set([called, last()])) {
         const before = p && craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
-        if (before && (before.sure || ON.test(text)) && before.follows?.(text, p)) return { care: 'certain', run: () => begin(before, text, p) };
+        if (before && (before.sure || ON.test(text)) && before.follows?.(text, p) && (p === called || !talk.others?.(text, `${p.title} ${p.request || ''}`))) return { care: 'certain', run: () => begin(before, text, p) };
       }
       return null;
     },
@@ -321,7 +322,7 @@ module.exports = (ctx) => {
   const studio = require('../craft/studio')(ctx, { craft, shelf, start, open }); // the page, and what it needs to know meanwhile
   /** The tools that make something of what is said here, for those who would click it together otherwise. */
   // Words in `makes` that say nothing of what is made. Flash cards are made at once as cards of his own; for Anki `wants` knows it.
-  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own|right|small|whole|one|user|exact|parts?|build|tools?|tests?|exams?|text|titles?|light|noise|cut|clean|mixed|letters?|social|flash ?cards?)\b/g, MAKING = /\b(?:make|create|build|design|model|render|compose|produce|develop|draw|animate|generate|record|program|put|add|insert|illustrate|need|want|with an?)\b/;
+  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own|right|small|whole|one|user|exact|parts?|build|tools?|tests?|exams?|text|titles?|light|noise|cut|clean|mixed|letters?|social|flash ?cards?|pictures?|diagrams?|sketch|voice|google)\b/g, MAKING = /\b(?:make|create|build|design|model|render|compose|produce|develop|draw|animate|generate|record|program|put|add|insert|illustrate|need|want|with an?)\b/;
   function fits(text) {
     const t = String(text).toLowerCase(), parts = [text, ...String(text).split(/[,;.\n]|\b(?:and|then|for)\b/i).map((p) => p.trim()).filter((p) => p.length > 5)];
     return craft.here().filter((tool) => parts.some((p) => { try { return tool.wants?.(p); } catch { return false; } })

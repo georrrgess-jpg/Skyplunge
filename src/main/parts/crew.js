@@ -346,12 +346,13 @@ module.exports = (ctx) => {
   /** What is begun just now is a part of a wish that was taken apart already: it is done as it was meant then. */
   const placed = () => { const j = jobs.submitting(); return !!j && (j.fromSide || j.one || !!j.group); };
   /** What a wish consists of, with what a tool makes as parts of their own. `jobs`: those that it goes on from, "put it into the essay". */
+  const aboutOf = (c) => c.items.map((i) => `${i.title} ${i.text}`).join(' ');
   function partsOf(text) {
     // Of a thing that was changed several times only the newest counts.
     const near = [...jobs.asides.filter((j) => !j.own), ...(jobs.results || []).filter((j) => j.ended === 'done' && !j.own).reverse()].filter((j, i, all) => !j.made || all.findIndex((x) => x.made === j.made) === i);
     return madeIn(text, { known: atOnce, others: ctx.parts.craft ? near.reverse() : [], changes: ctx.parts.craft && ((p) => {
       const c = aware(p, around());
-      return c?.act === 'change' && c.items.length === 1 && (c.items[0].entry || c.items[0].kind !== 'hands') ? c.items[0] : null;
+      return c?.act === 'change' && c.items.length === 1 && (c.items[0].entry || c.items[0].kind !== 'hands') && !talk.others?.(p, aboutOf(c)) ? c.items[0] : null;
     }) }) || apartIn(text, { known: atOnce });
   }
 
@@ -415,10 +416,10 @@ module.exports = (ctx) => {
   // Before the making of something new, for which "make the model bigger" would be a wish as well, and before what was asked
   // earlier: "how much has it cost so far?" said twice is no going back to an answer.
   const minding = {
-    order: 5.95, heeds: 'all',
+    order: 5.95, heeds: 'all', yields: true,
     brief: true,
     match(text, { practice, wasAsked } = {}) {
-      if (practice || placed() || within) return null;
+      if (practice || placed() || within || talk.passing) return null;
       const open = asked && Date.now() - asked.at < WHICH_MS ? asked : null;
       if (open) {
         const items = picked(text, open.items);
@@ -428,6 +429,7 @@ module.exports = (ctx) => {
       const now = around(), found = aware(text, now);
       if (!found) return null;
       const list = found.act === 'several' ? found.list : [found];
+      if (list.every((x) => x.act === 'change') && talk.others?.(text, list.map(aboutOf).join(' '))) return null;
       // The mouse is at work on something of that name: what is said now is about that. And what is no making is dealt with below as before.
       if (agent.running && list.some((x) => x.act === 'change') && akin([agent.wish, jobs.current?.text].filter(Boolean).join(' '), text)) return null;
       if (!list.some((x) => x.act === 'cost' || x.act === 'where' || x.act === 'later' || x.items.some((i) => isCraft(i.kind)))) return null;
@@ -1170,7 +1172,7 @@ module.exports = (ctx) => {
   talk.use({
     heeds: 'all', order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
     match(text, { practice } = {}) {
-      if (practice || jobs.submitting()?.fromSide) return null;
+      if (practice || talk.passing || jobs.submitting()?.fromSide) return null;
       const said = read(text), here = !['split', 'behind', 'study'].includes(said?.act) && control(text);
       if (here) return here;
       const extra = !within && (besideIt(text) || severalIn(text, said));
