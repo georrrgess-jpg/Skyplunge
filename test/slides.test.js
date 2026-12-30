@@ -157,3 +157,21 @@ test('the tool makes the file, the PDF and one picture to look at, and a failing
     assert.match(poor.notes.join(' '), /no PDF/);
   } finally { set.printer = before; }
 });
+
+test('through the whole chain: a deck is made, sent back by the critic, and changed later without touching the other slides', async () => {
+  const { make } = require('../src/main/craft/maker'), craft = require('../src/main/craft'), before = set.printer, folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bob-slides-'));
+  const draw = async (page, to) => fs.writeFileSync(to, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  set.printer = { pdf: draw, png: draw };
+  try {
+    const weak = deck('volcanoes').replace('title: Thick magma explodes, thin magma flows', 'title: Results'), asked = [];
+    const replies = [`title: Volcanoes\n\`\`\`\n${weak}\n\`\`\``, 'score: 7\nwrong: the title of slide 5\n```change\n<<<<\ntitle: Results\n====\ntitle: Thick magma explodes, thin magma flows\n>>>>\n```', 'score: 9\nwrong: nothing\ndone Your eight slides on volcanoes are ready.'];
+    const first = await make({ tool, request: 'a presentation about volcanoes', dir: folder(), rounds: 2, critic, craft, think: async (input) => { asked.push(JSON.stringify(input)); return replies.shift(); } });
+    assert.match(asked[1], /names only the topic/);
+    assert.equal(first.source.trim(), deck('volcanoes').trim());
+    assert.ok(tool.follows('make it a darker theme', first));
+    const later = ['```change\n<<<<\ntheme: school\n====\ntheme: school\nmode: dark\n>>>>\n```', 'score: 9\nwrong: nothing\ndone It is dark now.'];
+    const second = await make({ tool, request: 'make it a darker theme', project: { title: 'Volcanoes', source: first.source }, dir: folder(), rounds: 1, critic, craft, think: async () => later.shift() });
+    assert.equal(second.source.replace('mode: dark\n', '').trim(), first.source.trim());
+    assert.ok(second.files.some((f) => f.path.endsWith('.pptx')));
+  } finally { set.printer = before; }
+});

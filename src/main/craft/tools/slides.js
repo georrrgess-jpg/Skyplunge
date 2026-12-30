@@ -16,7 +16,7 @@ const WORDS = 130; // spoken in a minute
 
 module.exports = {
   key: 'slides', name: 'Slides',
-  makes: 'presentations and research posters as PowerPoint files that can be edited, also for Google Slides and Canva',
+  makes: 'presentations and research posters for PowerPoint, Google Slides and Canva',
   asks: '', brief, wants, follows, critic: 'slides', words: false,
   check: (source) => check(source),
 

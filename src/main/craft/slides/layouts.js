@@ -49,7 +49,7 @@ function listed(s, items, { bullets = true, detail = 'soft' } = {}) {
  * A real table. @param rows of cells { text, b, color, k, align, font, fill }  @param cols shares of the width
  * @param o hair: lines between rows, head: whether the first row is one, mark: row that is lifted out
  */
-function grid(s, rows, { x, y, w, h, cols, max = 20, min = 12, pad = 0.42, hair = true, head = false, mark = -1, inner = 14, flush = true, stretch = 1.6, role = '' }) {
+function grid(s, rows, { x, y, w, h, cols, max = 20, min = 12, pad = 0.42, hair = true, head = false, mark = -1, inner = 14, flush = true, stretch = 1.6, even = false, role = '' }) {
   const all = cols.reduce((a, b) => a + b, 0), widths = cols.map((c) => (c / all) * w), n = cols.length;
   const cellsOf = rows.map((r) => r.map((c) => ({ ...c, paras: [s.para(c.text, { b: c.b, k: c.k, color: c.color && s.color(c.color), font: c.font })] })));
   const left = (i) => (flush && !i ? 0 : inner), right = (i) => (flush && i === n - 1 ? 0 : inner);
@@ -57,7 +57,7 @@ function grid(s, rows, { x, y, w, h, cols, max = 20, min = 12, pad = 0.42, hair 
   let size = max, highs = at(size);
   while (highs.reduce((a, b) => a + b, 0) > h && size > min) highs = at((size -= 0.5));
   const used = highs.reduce((a, b) => a + b, 0), spare = Math.max(0, Math.min((h - used) / rows.length, size * stretch));
-  highs = highs.map((v, i) => v + (head && !i ? spare * 0.25 : spare));
+  highs = even && Math.max(...highs) * rows.length <= h ? highs.map(() => h / rows.length) : highs.map((v, i) => v + (head && !i ? spare * 0.25 : spare));
   const alt = `${rows.length} rows: ${rows.map((r) => r.slice(0, 2).map((c) => plain(c.text)).filter(has).join(' ')).join('; ')}`;
   return s.add({ t: 'table', alt, x, y, w, h: highs.reduce((a, b) => a + b, 0), widths, size, head, hair, mark, role, over: used > h + 1, line: solid(s.c.line, s.c.ground), strong: s.c.ink, markFill: s.c.panel, color: s.c.ink, face: s.theme.body,
     rows: cellsOf.map((r, i) => ({ h: highs[i], cells: r.map((c, k) => ({ ...c, l: left(k), r: right(k), valign: head && !i ? 'b' : c.valign || 'm' })) })) });
@@ -284,7 +284,7 @@ const LAYOUTS = {
       s.path(`M${(wide - a) / 2} 0H${(wide + a) / 2}L${(wide + z) / 2} ${h}H${(wide - z) / 2}Z`, x, y, wide, h, { fill: { ...s.c.a1, alpha: funnel || lit >= 0 ? full : 0.55 + 0.45 * (i / Math.max(1, n - 1)) }, box: [wide, h], alt: it.parts[0] });
       s.line(b.x + (W + (a + z) / 2) / 2 + 8, y + h / 2, x0 - 10, y + h / 2, { color: 'line' });
     });
-    grid(s, items.map((it) => [{ text: it.parts[0], b: true }, ...(items.some((i) => has(i.parts[1])) ? [{ text: it.parts[1] || '', color: 'soft' }] : [])]), { x: x0, y: b.y - gap / 2, w: s.W - M - x0, h: b.h + gap, cols: items.some((i) => has(i.parts[1])) ? [1, 1.7] : [1], max: 19, min: 13, pad: 0.2, hair: false, role: 'body', stretch: 99 });
+    grid(s, items.map((it) => [{ text: it.parts[0], b: true }, ...(items.some((i) => has(i.parts[1])) ? [{ text: it.parts[1] || '', color: 'soft' }] : [])]), { x: x0, y: b.y - gap / 2, w: s.W - M - x0, h: b.h + gap, cols: items.some((i) => has(i.parts[1])) ? [1.1, 1.6] : [1], max: 19, min: 13, pad: 0.1, hair: false, role: 'body', stretch: 99, even: true });
   },
 
   tree(s, d) {
@@ -382,8 +382,8 @@ const LAYOUTS = {
   },
 
   code(s, d) {
-    const b = frame(s, d), all = d.code || String(d.text || '').split('\n'), side = has(d.say), w = side ? b.w * 0.7 : b.w, was = s.ground, look = { size: 100, font: 'Consolas' }, long = Math.max(...all.map((t) => width(t, look))) / 100, most = Math.max(10, Math.min(20, Math.floor((w - 48) / long * 2) / 2)); // a line of a program is never broken
-    const high = Math.min(b.h, Math.max(b.h * 0.6, all.length * s.measure([s.para('x')], { w: 99, size: most, font: 'Consolas', lead: 1.12 }).h + 44));
+    const b = frame(s, d), all = d.code || String(d.text || '').split('\n'), side = has(d.say), w = side ? b.w * 0.7 : b.w, was = s.ground, look = { size: 100, font: 'Consolas' }, long = Math.max(...all.map((t) => width(t, look))) / 100, most = Math.max(10, Math.min(20, Math.floor((w - 52) / long * 2) / 2)); // a line of a program is never broken
+    const high = Math.min(b.h, Math.max(b.h * 0.35, all.length * s.measure([s.para('x')], { w: 99, size: most, font: 'Consolas', lead: 1.12 }).h + 44));
     s.rect(b.x, b.y, w, high, 'deep', { role: 'card' });
     s.on('deep');
     s.text(all.map((t) => ({ runs: [{ text: t || ' ' }] })), { x: b.x + 24, y: b.y + 20, w: (w - 48) * 1.05, h: high - 40, max: most, min: 10, step: 0.5, font: 'Consolas', b: false, role: 'code', lead: 1.12, pre: true });

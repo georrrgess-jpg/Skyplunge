@@ -170,6 +170,6 @@ function chartSvg(e, css) {
     return lines.length > most ? [...lines.slice(0, most - 1), `${lines[most - 1]}…`] : lines;
   }
 }
-const svg = (e, out) => `<svg width="${e.w}pt" height="${e.h}pt" viewBox="0 0 ${e.w} ${e.h}" font-size="${e.size}">${out.join('')}</svg>`;
+const svg = (e, out) => `<svg overflow="visible" width="${e.w}pt" height="${e.h}pt" viewBox="0 0 ${e.w} ${e.h}" font-size="${e.size}">${out.join('')}</svg>`;
 
 module.exports = { chartXml, chartSvg, plan, ticks, KINDS, esc };

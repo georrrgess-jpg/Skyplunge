@@ -1,0 +1,69 @@
+theme: velvet
+title: Night trains are back
+footer: Travel desk
+by: Travel desk
+date: Spring 2026
+== cover
+title: Night trains are back
+sub: What it takes to sleep from Vienna to Paris
+== agenda
+title: Eight stops tonight
+- Why now | 2 min
+- The routes | 3 min
+- The beds | 3 min
+- The price | 2 min
+- The climate | 4 min
+- The rivals | 2 min
+- The risks | 3 min
+- The vote | 1 min
+== section
+title: Why now
+== section
+title: What it costs
+sub: Three numbers and a comparison
+== chart
+title: Passengers have come back faster than beds
+kind: area
+unit: m
+| Year | Passengers | Beds |
+| 2019 | 1.2 | 0.9 |
+| 2021 | 0.6 | 0.6 |
+| 2023 | 1.9 | 1.0 |
+| 2025 | 2.8 | 1.2 |
+source: Operators' annual reports
+say: There are **two and a half travellers** for each bed.
+== chart
+title: Four in ten choose the shared cabin
+kind: pie
+mark: Shared cabin
+| Kind | Share |
+| Shared cabin | 41 % |
+| Seat | 33 % |
+| Private | 18 % |
+| Hotel class | 8 % |
+source: Survey of 1,204 travellers
+== figures
+title: One night emits a twentieth
+- 14 kg | of CO~2~ per person by train | The same trip by plane: 280 kg, with everything that is burnt above the clouds.
+== team
+title: Six people keep it running
+- Ada Berg | Timetable | Three operators, one plan
+- Luis Ortega | Beds
+- Mina Sato | Kitchen
+- Jon Eide | Tracks | Knows every siding
+- Eva Horn | Sales
+- Tariq Aziz | Safety
+== quote
+text: I fell asleep in the Alps and woke up beside the Seine.
+by: A passenger in March
+== funnel
+title: Half of the visitors never reach the checkout
+mark: 3
+- Look for a route | 100%
+- See the price | 62%
+- Choose a bed | 48%
+- Pay | 21%
+== close
+title: Give us one more train
+sub: The vote is on Friday
+by: night@trains.example

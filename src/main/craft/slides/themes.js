@@ -70,7 +70,7 @@ function palette(t, ground = 'bg') {
   const back = ground === 'deep' ? base.deep : accents.a1, front = ground === 'deep' ? light : t.on === 'bg' ? col('bg1', t.bg) : col('tx1', t.ink), veil = (a) => ({ ...front, alpha: a });
   if (ground === 'accent') return { ...base, ground: back, ink: front, soft: veil(0.92), line: veil(0.35), panel: { ...base.dark, alpha: 0.12 }, ...accents, a1: front, a2: front, a3: veil(0.6), on: col(back.scheme, back.hex) };
   // On the dark ground the theme's own colours, lighter until they can be read.
-  const strong = [0, 1, 2, 3, 4].map((i) => { const c = accents[`a${i + 1}`]; for (const k of [0, 0.2, 0.4, 0.6, 0.8]) { const l = k ? lighter(c, k) : c; if (contrast(l.hex, i ? back.hex : mix(back.hex, front.hex, 0.12)) >= 4.6) return l; } return front; });
+  const strong = [0, 1, 2, 3, 4].map((i) => { const c = accents[`a${i + 1}`]; for (const k of [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8]) { const l = k ? lighter(c, k) : c; if (contrast(l.hex, i ? back.hex : mix(back.hex, front.hex, 0.12)) >= 4.6) return l; } return front; });
   return { ...base, ground: back, ink: front, soft: veil(0.8), line: veil(0.35), panel: veil(0.12), ...Object.fromEntries(strong.map((c, i) => [`a${i + 1}`, c])), on: col(back.scheme, back.hex) };
 }
 
