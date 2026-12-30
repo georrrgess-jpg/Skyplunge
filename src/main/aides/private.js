@@ -1,11 +1,16 @@
 'use strict';
 // What of a text should not simply go to another company: keys and passwords never do, personal details only after a question.
 // It works by patterns on this PC and does not find everything; the user reads each prompt before it is sent in any case.
+/** What stands behind a “=” in code that works with keys, and is none. */
+const CODE = /[()[\]{}<>]|^(?:process\.|os\.|env\.|config\.|req\.|this\.|self\.|response\.)|^(?:null|none|true|false|undefined|string|str|await|new)\b/i;
 const KEYS = [
   ['a key', /\b(?:sk|pk|rk)[-_](?:proj-|ant-|live_|test_)?[\w-]{16,}\b/g], ['a key', /\b(?:ghp|gho|ghs|github_pat|glpat|xox[abpr]|hf|AIza|AKIA|ya29)[-_.]?[\w-]{14,}\b/g],
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----[^]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g],
   ['a sign-in token', /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}\b/g],
-  ['a password', /(?<=\b(?:password|passwort|passwd|pwd|passcode|pin|api[_ -]?key|secret|token)\b["']?\s*(?:is|are|:|=)\s*["']?)(?!\s)[^\s"',;]{4,}/gi],
+  ['a password', /(?<=\b(?:password|passwort|passwd|pwd|passcode|pin|api[_ -]?key|secret|token)["']?\s*[:=]\s*["']?)(?!\s)[^\s"',;]{4,}/gi, (s) => !CODE.test(s)],
+  ['a password', /(?<=\b[A-Z][A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD)[A-Z0-9_]*\s*[:=]\s*["']?)(?!\s)[^\s"',;]{4,}/g, (s) => !CODE.test(s)],
+  // “The password is rejected” names none; “the password is hunter22” does.
+  ['a password', /(?<=\b(?:password|passwort|passwd|passcode|pin|api[_ -]?key|secret|token)\s+(?:is|was|ist|lautet)\s*:?\s*["'“]?)[^\s"'”,;]{4,}/gi, (s) => /\d|[a-z][A-Z]|[!#$%&*@^]/.test(s.replace(/[.!?]+$/, ''))],
   ['a password in an address', /(?<=\b[a-z][\w+.-]*:\/\/[^\s:/@]+:)[^\s@/]+(?=@)/gi],
 ];
 const luhn = (s) => { let sum = 0; [...s.replace(/\D/g, '')].reverse().forEach((c, i) => { let n = Number(c); if (i % 2) n = n * 2 > 9 ? n * 2 - 9 : n * 2; sum += n; }); return sum % 10 === 0; };
@@ -25,7 +30,7 @@ const all = (re, text, ok = () => true) => [...new Set([...String(text).matchAll
 function look(text) {
   let out = String(text || '');
   const keys = [];
-  for (const [name, re] of KEYS) out = out.replace(re, (hit) => (/^\[removed\]?$/.test(hit) ? hit : (keys.push(name), '[removed]')));
+  for (const [name, re, ok = () => true] of KEYS) out = out.replace(re, (hit) => (/^\[removed\]?/.test(hit) || !ok(hit) ? hit : (keys.push(name), '[removed]')));
   const personal = PERSONAL.map(([key, name, re, ok]) => ({ key, name, found: all(re, out, ok) })).filter((p) => p.found.length);
   return { text: out, keys: [...new Set(keys)], personal };
 }

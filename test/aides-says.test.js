@@ -60,6 +60,23 @@ test('the details arrive', () => {
   assert.equal(w('always use Claude for everything').kind, 'any');
   assert.equal(w('make a picture of a fox in the snow with Midjourney').wish, 'make a picture of a fox in the snow');
 });
+test('with a project about photos and a calendar, everyday things stay what they are', () => {
+  const { Projects } = require('../src/main/aides/projects'), book = new Projects({ file: '' }), items = [{ id: 'b', title: 'Bakery website', goal: 'A website with photos, prices, a calendar, music and an email form for the weekend', steps: [{ id: 1 }], done: false, at: 1, changed: 1 }];
+  book.load = () => items; book.items = items;
+  const project = (n, wide) => book.named(n, wide), at = (t, o = {}) => understand(t, { project, ...o });
+  for (const t of ['open my calendar', 'open my email', 'open photos', 'show me my photos', 'open the bakery website', 'show me the prices', 'how is the music', 'how is the party going', 'continue with the music', 'go on with the email', 'what’s next on my calendar', 'what’s next for the weekend']) assert.equal(at(t), null, t);
+  assert.equal(at('where are we with the bakery website')?.do, 'where');
+  assert.equal(at('where are we with the calendar project')?.do, 'where');
+  for (const t of ['we decided to go on Friday', 'I decided to stay home', 'remember the decision to call mom', 'how is it', 'how is that', 'how far is it', 'open it', 'show it', 'show me that']) assert.equal(at(t, { current: items[0] }), null, t);
+  assert.equal(at('we decided to use blue', { current: items[0], deciding: true })?.do, 'decide');
+});
+test('people, the programs themselves and small things are no projects and no prompts', () => {
+  for (const t of ['start a new chat with ChatGPT', 'set up a new account with ChatGPT', 'start recording with Copilot', 'start a game with Claude', 'plan the weekend with Claude', 'organize a trip with Claude', 'open ChatGPT and make a new chat', 'open Copilot and turn it off', 'go to Claude and find my last chat', 'find my chat with ChatGPT', 'check the mail in Copilot', 'check my subscription with ChatGPT', 'ask Claude to pick up the kids', 'ask Claude for the car keys', 'ask Claude where we meet tomorrow', 'have Claude do the dishes', 'get Claude to fix the sink', 'create an event with Claude', 'create a group with Claude and Anna', 'find a restaurant with Claude', 'make coffee with Claude', 'how do I ask Claude for a raise', 'find the picture by Claude', 'find the runway with Claude', 'what AI is in my phone', 'which AI company is worth most', 'write a prompt reply to Dana', 'write a prompt answer to the landlord']) assert.equal(understand(t, {}), null, `${t} ${JSON.stringify(understand(t, {}))}`);
+  for (const t of ['write a follow up email', 'write a follow-up to Dana about the invoice', 'make a follow-up appointment']) assert.equal(understand(t, chat), null, t);
+  assert.deepEqual([understand('help me write an email with Gemini', {})].map((w) => [w.do, w.aide, w.wish]), [['ask', 'gemini', 'write an email']]);
+  assert.equal(understand('plan a trip to Rome with ChatGPT', {}).do, 'ask');
+  assert.equal(understand('let Claude Code delete the old tests in my shop project', {}).aide, 'claude-code');
+});
 test('in the whole Bob they get there, and the others do not', async (t) => {
   const { everyone } = require('./all-parts'), b = await everyone(t), { inside } = b.ctx.parts.aides, asked = [];
   // Only who takes it counts here; nothing is opened or written.

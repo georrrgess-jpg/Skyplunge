@@ -8,7 +8,16 @@ const path = require('path');
 const { createHash } = require('crypto');
 
 const isWin = process.platform === 'win32';
-const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', '.venv', 'venv', '__pycache__', 'target', 'bin', 'obj', '.idea', '.vs', '.cache', 'coverage', '.gradle', 'Library', '.pytest_cache', '.mypy_cache']);
+const SKIP = new Set(['node_modules', '.git', '.next', '.venv', 'venv', '__pycache__', '.idea', '.vs', '.cache', 'coverage', '.gradle', '.pytest_cache', '.mypy_cache']);
+/** What is mostly made by a build, but may as well be somebody's work: `bin` of a command-line tool. */
+const BUILT = new Set(['dist', 'build', 'out', 'target', 'bin', 'obj', 'Library']);
+/** Whether a folder of such a name is only a result here: git leaves it out, or the kind of project makes it. */
+function built(at, name, top) {
+  const ignored = [top, at].some((d) => { try { return fs.readFileSync(path.join(d, '.gitignore'), 'utf8').split(/\r?\n/).some((l) => l.trim().replace(/^\/|^\*\*\/|\/\*?\*?$/g, '').toLowerCase() === name.toLowerCase() || (/^\[(\w)(\w)\]/.test(l.trim()) && new RegExp(`^${l.trim().replace(/\/$/, '')}$`).test(name))); } catch { return false; } });
+  if (ignored) return true;
+  const near = (re) => { try { return fs.readdirSync(at).some((n) => re.test(n)); } catch { return false; } };
+  return name === 'target' ? near(/^(?:Cargo\.toml|pom\.xml)$/) : name === 'Library' ? near(/^(?:Assets|ProjectSettings)$/) : name === 'bin' || name === 'obj' ? near(/\.(?:cs|vb|fs)proj$/) : false;
+}
 const MOST_FILES = 6000, LARGE = 1 << 20, ROOM = 60 << 20;
 const PROJECT = ['package.json', 'pyproject.toml', 'requirements.txt', 'Cargo.toml', 'go.mod', 'pom.xml', 'build.gradle', 'CMakeLists.txt', 'Makefile', '.git', 'composer.json', 'Gemfile', 'index.html', 'project.godot', 'CLAUDE.md', 'AGENTS.md'];
 const same = (a, b) => { const x = path.resolve(a), y = path.resolve(b); return isWin ? x.toLowerCase() === y.toLowerCase() : x === y; };
@@ -57,7 +66,7 @@ function find(name, { titles = [], ...where } = {}) {
   const hits = [];
   for (const root of roots(where)) {
     let names = [];
-    try { names = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.') && !SKIP.has(e.name)).slice(0, 600).map((e) => e.name); } catch { continue; }
+    try { names = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.') && !SKIP.has(e.name) && !BUILT.has(e.name)).slice(0, 600).map((e) => e.name); } catch { continue; }
     for (const n of names) {
       const dir = path.join(root, n), p = plain(n), isOpen = open.some((o) => plain(o) === p);
       if (hits.some((h) => same(h.dir, dir))) continue;
@@ -71,6 +80,7 @@ function find(name, { titles = [], ...where } = {}) {
 /** What is in the folder, with the content of what is small enough, so that it can be put back. */
 function snap(dir) {
   const files = new Map();
+  const left = [];
   let room = ROOM, all = true;
   const walk = (at, rel) => {
     let list = [];
@@ -79,7 +89,7 @@ function snap(dir) {
       if (files.size >= MOST_FILES) return void (all = false);
       const r = rel ? `${rel}/${e.name}` : e.name, f = path.join(at, e.name);
       if (e.isSymbolicLink()) continue; // it may lead anywhere
-      if (e.isDirectory()) { if (!SKIP.has(e.name)) walk(f, r); continue; }
+      if (e.isDirectory()) { if (BUILT.has(e.name) && built(at, e.name, dir)) left.push(r); else if (!SKIP.has(e.name)) walk(f, r); continue; }
       if (!e.isFile()) continue;
       const s = there(f);
       if (!s) continue;
@@ -89,7 +99,7 @@ function snap(dir) {
     }
   };
   walk(dir, '');
-  return { dir, files, all };
+  return { dir, files, all, left };
 }
 /** @returns { made: [rel], changed: [rel], gone: [rel], all } */
 function differ(before, after) {

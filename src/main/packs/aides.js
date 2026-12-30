@@ -20,7 +20,7 @@ On the pages and in the apps of other AIs you never press send or Enter, never r
       run: async (agent, { name, text }, { batch }) => {
         const aide = pack.aides?.named(name.replace(/-/g, ' ')) || pack.aides?.named(name);
         if (!aide) throw new Error(`I know no AI called “${name}”`);
-        const folder = require('../aides/says').folderIn(text), r = await pack.aides.run({ do: 'ask', aide, wish: text, folder, look: false });
+        const folder = require('../aides/says').folderIn(text), r = await pack.aides.run({ do: 'ask', aide, wish: text, folder, look: false, byModel: true });
         batch.notes.push(typeof r === 'object' && r?.answer ? r.answer : 'It is under way.');
       },
     },
