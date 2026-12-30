@@ -120,7 +120,7 @@ class Which {
 
   /** The ones that a sentence names, by path or by name. */
   named(text, among = this.all()) {
-    const at = /(?:^|\s)["“]?([a-z]:[\\/][^"”<>|*?]+|(?:~|\.{0}\/)[\w./~-]{2,}[^"”\s]*)["”]?/i.exec(text)?.[1];
+    const at = /(?:^|\s)["“]?([a-z]:[\\/][^"”<>|*?]+|(?:~|\/)[\w./~-]{2,}[^"”\s]*)["”]?/i.exec(text)?.[1];
     if (at) {
       const full = path.resolve(at.trim().replace(/[.,?!]+$/, '').replace(/^~(?=[\\/]|$)/, this.home));
       const dir = fs.existsSync(full) ? rootOf(full, this.home) : '';
@@ -131,6 +131,13 @@ class Which {
     const sure = hits.filter((p) => p.words.includes(' ') || new RegExp(`\\b(?:project|repo(?:sitory)?|app|code|in|of|for) (?:called |named )?${p.words}\\b|\\b${p.words} (?:project|repo(?:sitory)?|app|code(?:base)?)\\b`, 'i').test(said));
     const longest = Math.max(0, ...sure.map((p) => p.words.length));
     return sure.filter((p) => p.words.length === longest);
+  }
+
+  /** The project that the lines of a terminal speak of, by the last path in them that lies in one. */
+  inText(text) {
+    const all = [...String(text).slice(-20000).matchAll(/(?:^|[\s"'(:=])((?:[a-z]:[\\/]|~?\/)[^\s"'<>|*?():]+)/gim)].map((m) => m[1].replace(/^~(?=\/)/, this.home)).reverse();
+    for (const at of new Set(all.slice(0, 60))) if (!/[\\/](?:node_modules|site-packages|lib[\\/]python[\d.]*|\.venv|\.cargo|\.rustup)[\\/]/.test(at) && fs.existsSync(at)) { const dir = rootOf(at, this.home); if (dir) return { dir, name: path.basename(dir), how: 'text' }; }
+    return null;
   }
 
   /**

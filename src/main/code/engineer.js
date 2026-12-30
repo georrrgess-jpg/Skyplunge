@@ -12,6 +12,8 @@ const patch = require('./patch');
 const conflict = require('./conflict');
 const talk = require('./talk');
 const { hunt } = require('./hunt');
+const right = require('./right');
+const precise = require('./precise');
 const { Deeds, list, many, number, upper } = require('./deeds');
 
 const LONG = new Set(['fix', 'why', 'run', 'settle', 'hunt', 'push', 'pull']); // these take a while, so they go on beside everything else
@@ -34,7 +36,7 @@ class Engineer {
   /** @returns { said, detail, known, undo … } or null after a no */
   async run(wish, how) {
     const { dir } = how, { deeds } = this;
-    if (!/^(?:where|look|read)$/.test(wish.do) || !this.store.get(dir)) this.store.used(dir);
+    if (dir && (!/^(?:where|look|read)$/.test(wish.do) || !this.store.get(dir))) this.store.used(dir);
     switch (wish.do) {
       case 'status': return deeds.status(dir);
       case 'branch': { const { branch, doing } = await deeds.state(dir); return { said: branch ? `You’re on ${branch}${doing ? `, in the middle of a ${doing}` : ''}.` : 'You’re not on any branch right now, but on a single commit. Make a branch before you commit anything.' }; }
@@ -71,6 +73,7 @@ class Engineer {
       case 'look': return this.look(how);
       case 'where': return this.where(wish, how);
       case 'read': return this.read(wish, how);
+      case 'check': return this.check(wish, how);
       case 'patch': return this.patch(wish.text, how, wish);
       case 'run': return this.test(wish, how);
       case 'why': return this.why(wish, how);
@@ -99,6 +102,23 @@ class Engineer {
     const at = await place(dir, file, { files: await this.files(dir) }), { text } = await open(at.file), last = text.split('\n').length, a = from || 1, b = Math.min(last, to || (from ? from + 60 : 160));
     if (a > last) throw said(`${at.name} has only ${last} lines`);
     return { said: `${at.name}, lines ${a} to ${b}.`, known: `${at.name} (${last} lines)\n${piece(text, a, Math.min(b, a + 400))}`.slice(0, 16000) };
+  }
+
+  /** Whether a file is right, or what a cron line or a pattern means. */
+  async check({ cron = '', regex = '', file = '', kind = '' }, { dir }) {
+    if (cron) return right.cron(cron, new Date(this.now()));
+    if (regex) return right.regex(regex);
+    const files = await this.files(dir), names = kind ? right.meant(kind, files) : [(await place(dir, file, { files })).name];
+    if (!names.length) throw said(`I find no ${kind} in ${path.basename(dir)}`);
+    const all = [], known = [];
+    for (const name of names.slice(0, 12)) {
+      const { text } = await open((await place(dir, name)).file), wrong = right.faults(dir, name, text, files), broken = wrong.length ? '' : await patch.syntax(name, text, await this.looks());
+      all.push(...(broken ? [broken] : wrong).map((s) => ({ name, s })));
+      if (precise.kindOf(name) === '' && !/\.(?:py|jsx|mjs)$/.test(name)) known.push(`${name}: a kind of file that can’t be checked here`);
+    }
+    const what = names.length === 1 ? path.posix.basename(names[0]) : `${number(names.length)} files`, hints = all.filter((x) => right.advice(x.s)), bad = all.filter((x) => !hints.includes(x)), n = bad.length, first = bad[0] || hints[0], line = first && hide(first.s).replace(/^line (\d+): /, 'in line $1, ').replace(/\bBetter: /, '').replace(/[.\s]*$/, '.');
+    if (!n && known.length) return { said: `I can’t check files like ${what}.`, known: known.join('\n') };
+    return { said: n ? `${upper(many(n, 'thing'))} in ${what}${n === 1 ? '' : ', the first'}: ${line}` : `I find nothing wrong in ${what}.${first ? ` One tip, ${line}` : ''}`, detail: all.length > 1 ? all.slice(0, 30).map((x) => `- ${names.length > 1 ? `${x.name}, ` : ''}${hide(x.s)}`).join('\n') : '', known: all.length ? all.map((x) => `${x.name}, ${hide(x.s)}`).join('\n') : `${names.join(', ')}: nothing wrong found` };
   }
 
   async diff(dir, { file = '' }) {
@@ -154,7 +174,7 @@ class Engineer {
   async apply(p, tell, { dir, ask, show = () => {}, book }) {
     show(`${p.parts.length === 1 ? 'The change' : `The changes in ${number(p.parts.length)} files`} I’d make:\n\n\`\`\`diff\n${p.diff.length > SHOWN ? `${p.diff.slice(0, SHOWN)}\n… and more` : p.diff}\n\`\`\``);
     const what = tell ? ` ${tell.replace(/[.\s]*$/, '.')}` : '';
-    if (!(await ask(`Change ${list(p.asks, 5)} in ${path.basename(dir)}?${what}${book?.keeps === false ? ' I couldn’t undo it later, as I’m set to keep nothing.' : ''}`))) return null;
+    if (!(await ask(`Change ${list(p.asks, 5)} in ${path.basename(dir)}?${what}${p.careful?.length ? ` ${p.careful.slice(0, 2).join(' ')}` : ''}${book?.keeps === false ? ' I couldn’t undo it later, as I’m set to keep nothing.' : ''}`))) return null;
     return patch.write(p, { dir, book });
   }
 

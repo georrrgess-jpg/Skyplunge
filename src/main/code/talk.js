@@ -1,6 +1,7 @@
 'use strict';
 // The conversation with the model about somebody's code. It gets one short text instead of pictures of an editor, asks for
 // what else it needs to see, and answers with a small change. What it wrote is checked here before the user sees anything of it.
+const path = require('path');
 const { find, piece, around } = require('./search');
 const { place, open } = require('./files');
 const { parse, plan } = require('./patch');
@@ -95,15 +96,31 @@ async function change({ dir, files, wish, about = '', news = '', seen, think, lo
   throw Object.assign(new Error('I looked at a lot of the code and still don’t know where to change it. Tell me the file or the function'), { said: true });
 }
 
+const TESTED = /(?:^|\/)(?:tests?|__tests__|spec)\/|[._-](?:test|spec)\.\w+$|(?:^|\/)test_[^/]+$/i;
+const COMMON = /^(?:test|it|describe|expect|assert\w*|equal|deepEqual|strictEqual|deepStrictEqual|require|function|async|await|toBe|toEqual|ok|throws|rejects|self|len|print|if|for|while|switch|catch|return|super|constructor|map|filter|reduce|push|round|toString|toFixed|String|Number|Math|JSON|Object|Array)$/;
+const callsIn = (code) => [...new Set([...code.matchAll(/\b([A-Za-z_$][\w$]{2,})\s*\(/g)].map((m) => m[1]))].filter((n) => !COMMON.test(n));
+
 /** What a failed run or a pasted error is, for the model, with the user's own lines around it. */
 async function trouble(e, seen, { files = [] } = {}) {
   if (e.own) await seen.near(e.own.file, e.own.line).catch(() => {});
   if (e.test && e.test.file !== e.own?.file) await seen.near(e.test.file, e.test.line).catch(() => {});
-  // A test often only says that a value is wrong. Then what it calls is where it comes from.
+  // A test often only says that a value is wrong. Then what it calls is where it comes from, and what that calls in turn.
   if (e.test && e.test.file === e.own?.file) {
-    const line = await open((await place(seen.dir, e.test.file, { files })).file).then((o) => o.text.split('\n'), () => []), here = line.slice(Math.max(0, e.test.line - 12), e.test.line + 1).join('\n');
-    const calls = [...new Set([...here.matchAll(/\b([A-Za-z_$][\w$]{2,})\s*\(/g)].map((m) => m[1]))].filter((n) => !/^(?:test|it|describe|expect|assert\w*|equal|deepEqual|strictEqual|deepStrictEqual|require|function|async|await|toBe|toEqual|ok|throws|rejects|self|len|print|if|for|while)$/.test(n)).slice(0, 4);
-    for (const n of calls) { const hit = (await find(seen.dir, files.filter((f) => f !== e.test.file), `"${n}"`, { most: 1 }))[0]; if (hit?.name === n) await seen.near(hit.file, hit.line).catch(() => {}); }
+    const line = await open((await place(seen.dir, e.test.file, { files })).file).then((o) => o.text.split('\n'), () => []), done = new Set(), others = files.filter((f) => f !== e.test.file && !TESTED.test(f));
+    let code = line.slice(Math.max(0, e.test.line - 12), e.test.line + 1).join('\n'), room = 6;
+    for (let deep = 0; deep < 3 && room > 0; deep++) {
+      let next = '';
+      for (const n of callsIn(code).filter((c) => !done.has(c)).slice(0, 5)) {
+        done.add(n);
+        for (const hit of (await find(seen.dir, others, `"${n}"`, { most: 2 })).filter((h) => h.name === n)) {
+          if (room-- <= 0) break;
+          const t = await open(path.join(seen.dir, hit.file)).then((o) => o.text, () => ''), { from, to } = around(t, hit.line, 50);
+          await seen.add(hit.file, from, to).catch(() => {});
+          next += `${t.split('\n').slice(from - 1, to).join('\n')}\n`;
+        }
+      }
+      code = next;
+    }
   }
   return `What went wrong:\n${hide(gist(e.text, 1400))}`;
 }

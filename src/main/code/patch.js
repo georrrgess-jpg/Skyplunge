@@ -2,6 +2,8 @@
 // Turns a model's answer into a small change of the user's files: read, laid over what is there, looked over, shown, and
 // written only when nothing has changed meanwhile. The blocks are those of ../craft/source.js, with a line "file: PATH" before each file's.
 const fs = require('fs');
+const { worse } = require('./right');
+const { LOOSE } = require('./precise').json; // files that may have comments
 const path = require('path');
 const vm = require('vm');
 const os = require('os');
@@ -114,7 +116,7 @@ function where(a, b) {
 /** Whether a text can be what its name says. Only looked at, never run. @returns what is wrong, or '' */
 async function syntax(name, text, { node = '', python = '', start } = {}) {
   const ext = path.extname(name).toLowerCase();
-  if (ext === '.json') { try { JSON.parse(text.replace(/^\ufeff/, '')); } catch (e) { return `it is no valid JSON any more: ${e.message.slice(0, 140)}`; } }
+  if (ext === '.json' && !LOOSE.test(name)) { try { JSON.parse(text.replace(/^\ufeff/, '')); } catch (e) { return `it is no valid JSON any more: ${e.message.slice(0, 140)}`; } }
   if (/^\.[cm]?js$/.test(ext)) {
     let wrong = '';
     if (ext !== '.mjs') try { new vm.Script(`(function (exports, require, module, __filename, __dirname) {${text.replace(/^#!.*/, '')}\n})`, { filename: path.basename(name) }); return ''; } catch (e) { wrong = `${/:(\d+)/.exec(e.stack)?.[1] ? `line ${/:(\d+)/.exec(e.stack)[1]}: ` : ''}${e.message}`; }
@@ -170,7 +172,15 @@ async function plan(answer, { dir, files, look = {} }) {
     parts.push({ ...at, fresh: false, was, text, data: bytes(text, was, kept), where: where(was.text, text), lines: all.filter((l) => l[0] !== ' ').length });
   }
   if (parts.reduce((n, p) => n + (p.lines || 0), 0) > MOST_LINES) throw mend(`That changes more than ${MOST_LINES} lines. Make it smaller.`);
-  return { parts, diff: hide(parts.map((p) => diff(p.name, p.was?.text || '', p.text, { fresh: p.fresh })).join('\n')), asks: parts.map((p) => `${p.name} (${p.where})`) };
+  // The checkers of single kinds of files, once all new names are known: only what this change adds counts.
+  const names = files?.length ? [...files, ...parts.filter((p) => p.fresh).map((p) => p.name)] : [], wrong = [], careful = [];
+  for (const p of parts) {
+    const w = worse(dir, p.name, p.was ? p.was.text : null, p.text, names);
+    wrong.push(...w.wrong.map((s) => `${p.name}, ${s}`));
+    careful.push(...w.careful);
+  }
+  if (wrong.length) throw mend(`${wrong.slice(0, 6).join('\n')}\nNothing was changed.`);
+  return { parts, careful, diff: hide(parts.map((p) => diff(p.name, p.was?.text || '', p.text, { fresh: p.fresh })).join('\n')), asks: parts.map((p) => `${p.name} (${p.where})`) };
 }
 
 /**

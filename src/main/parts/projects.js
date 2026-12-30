@@ -116,7 +116,7 @@ module.exports = (ctx) => {
       if (!agent.running) agent.halted = false; // an earlier stop is over
       return (await agent.askApproval(q)).yes;
     };
-    talk.setState('acting', DOING[wish.do] || `Looking into ${p.name}`);
+    talk.setState('acting', DOING[wish.do] || (p.name ? `Looking into ${p.name}` : 'Looking at it'));
     let got = null;
     try {
       got = await engineer.run(wish, { ...p, ask, signal: ctl.signal, book: b, show, step: (s) => talk.epoch === epoch && talk.setState('acting', s) });
@@ -168,7 +168,7 @@ module.exports = (ctx) => {
   const start = (text, wish, p, more = {}) => jobs.aside(text, { title: `${DOING[wish.do] || 'Working'} in ${p.name}`, ...more, kind: 'craft', work: work(wish, p) });
 
   // --- what is said -----------------------------------------------------------------------------------------------------
-  const HINT = /\b(?:git\w*|commit\w*|branch\w*|tests?|testing|code\w*|repo\w*|project|push\w*|pull|stash|unstash|unstage|merge|rebase|conflicts?|tag|build|builds|compile|lint\w*|npm|error|exception|trace\w*|crash|fail\w*|switch|check ?out|change[ds]?|changes|edits|work|deleted|restore|recover|where|which file|what file|history|version|went wrong|in|to|from)\b/i;
+  const HINT = /\b(?:cron\w*|regex\w*|regular expression|docker\w*|json|workflows?|pipeline|requirements|git\w*|commit\w*|branch\w*|tests?|testing|code\w*|repo\w*|project|push\w*|pull|stash|unstash|unstage|merge|rebase|conflicts?|tag|build|builds|compile|lint\w*|npm|error|exception|trace\w*|crash|fail\w*|switch|check ?out|change[ds]?|changes|edits|work|deleted|restore|recover|where|which file|what file|history|version|went wrong|in|to|from)\b/i;
 
   /** @returns { wish, p: { dir, name } } or { wish, ask } or null when it is none of this */
   function meant(text, { quick = false } = {}) {
@@ -177,7 +177,9 @@ module.exports = (ctx) => {
     if (!wish || (wish.near && !which.coding())) return null;
     if (wish.do === 'error' && !/^(?:code|cursor|windsurf|vscodium|windowsterminal|powershell|pwsh|cmd|conhost|openconsole|bash|mintty|git-bash|alacritty|wezterm-gui|devenv|\w+64)$/i.test(front()?.exe || '')) return null;
     if (quick) return { wish };
+    if (wish.free) return { wish, p: { dir: '', name: '' } }; // it is all in the sentence
     const p = which.pick(text);
+    if (wish.do === 'error') return { wish, p: p.dir ? p : { dir: '', name: '' } }; // what stands in the terminal says the rest
     if (p.dir) return { wish, p };
     // Without a project to be found, only what can be nothing else is worth a question.
     return wish.near || !p.among.length && mayPass.test(wish.do) && !/\bgit\b|\bcommit|\bbranch/i.test(text) ? null : { wish, ask: p.ask, among: p.among };
@@ -187,9 +189,12 @@ module.exports = (ctx) => {
   async function begin(text, wish, p) {
     waiting = null;
     if (wish.do === 'error') {
-      const w = front(), shown = w && (await ctx.uia?.text?.(w.id, { tail: true }).catch(() => '')) || '', e = explain(shown, { dir: p.dir, files: await engineer.files(p.dir) });
-      if (!e.known && !e.own) return null; // for whoever can look at the screen
-      Object.assign(wish, { text: shown, deep: !e.known });
+      const w = front(), shown = w && (await ctx.uia?.text?.(w.id, { tail: true }).catch(() => '')) || '', there = which.inText(shown);
+      if (there) p = there;
+      const e = explain(shown, p.dir ? { dir: p.dir, files: await engineer.files(p.dir) } : { files: [], dir: '' });
+      if (!e.known && (!p.dir || !e.own)) return null; // for whoever can look at the screen
+      if (e.known) return { answer: e.known.say };
+      Object.assign(wish, { text: shown, deep: true });
     }
     if (wish.do === 'moveCommit' && !wish.to) return asked({ branch: { ...wish }, p, text }, 'Which branch should it go to? Say the name of one, or of a new one.');
     if (!engineer.long(wish)) return now(text, wish, p);
@@ -236,7 +241,7 @@ module.exports = (ctx) => {
       if (!quick) { const r = reply(text) || back(text); if (r) return r; }
       const found = meant(text, { quick: info.practice });
       if (!found) return null;
-      if (info.running && !engineer.long(found.wish) && !/^(?:status|branch|today|log|where|look|branches)$/.test(found.wish.do)) return null; // for the job in hand
+      if (info.running && !engineer.long(found.wish) && !/^(?:status|branch|today|log|where|look|check|branches)$/.test(found.wish.do)) return null; // for the job in hand
       return { care: 'certain', run: () => (found.p ? begin(text, found.wish, found.p) : found.ask ? asked({ among: found.among, wish: found.wish, text }, found.ask, found.among.slice(0, 3).map((p) => ({ label: p.name, send: 'island:submit', data: p.words || p.name }))) : null) };
     },
   });
@@ -254,7 +259,7 @@ module.exports = (ctx) => {
     there: () => which.known().length > 0 || which.coding(),
     /** @returns { known } what the model is told, or { left: true } after a no */
     async run(wish, { ask, signal }) {
-      const p = projectFor(wish.project, agent.wish || agent.request || '');
+      const p = wish.free ? { dir: '', name: '' } : projectFor(wish.project, agent.wish || agent.request || '');
       if (engineer.long(wish) && wish.do !== 'run' && !(wish.do === 'push' || wish.do === 'pull')) {
         start(wish.wish || wish.said, wish, p, { own: !agent.interrupted });
         return { known: `“${wish.do}” is being done in the background in ${p.name}, with its own question to the user; it tells by itself when it is ready.` };

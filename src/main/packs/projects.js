@@ -18,6 +18,11 @@ const CODE = {
   },
   new(a, unescape) { const m = /^(\S+)\s*====\s?([^]+)$/.exec(a); return { do: 'patch', text: [{ file: need(m?.[1], 'write: code new FILE ==== the text'), change: [], whole: unescape(m[2]) }] }; },
   run(a) { const [name = 'test', only = ''] = a.trim().split(/\s+/); return { do: 'run', name: name || 'test', only }; },
+  check(a) {
+    const [, what, rest = ''] = /^(\S*)\s*([^]*)$/.exec(a.trim());
+    if (/^(?:cron|regex)$/i.test(what)) return { do: 'check', [what.toLowerCase()]: need(strip(rest), `write: code check ${what} and then the ${what === 'cron' ? 'line' : 'pattern'}`), free: true };
+    return { do: 'check', file: need(strip(a), 'which file? code check Dockerfile') };
+  },
   why: () => ({ do: 'why' }),
   fix: (a) => ({ do: 'fix', wish: need(a.trim(), 'what should be changed? code fix WHAT') }),
 };
@@ -32,7 +37,7 @@ const GIT = [
 
 const op = (parse, describe) => ({
   quiet: true, words: true, parse, describe,
-  lasting: ({ do: what }) => !/^(?:look|where|read|status|log|diff|today|branches|conflicts|run)$/.test(what),
+  lasting: ({ do: what }) => !/^(?:look|where|read|check|status|log|diff|today|branches|conflicts|run)$/.test(what),
   run: async (agent, cmd, { batch, signal }) => {
     if (!pack.desk) throw new Error('that is not possible here');
     agent.tried++;
@@ -60,6 +65,7 @@ code look [PROJECT or path]   what it is, how it runs; also chooses the project
 code find WORDS. code read FILE:10-60
 code change FILE ==== old lines ==== new lines   \\n between lines; the old ones exact, in one place only
 code new FILE ==== TEXT
+code check FILE   what is wrong in it: CI, Dockerfile, compose, launch.json, SQL. Also code check cron 0 9 * * 1-5, code check regex PATTERN
 code run test   or build, lint, any script; with a test file for only that
 code fix WHAT   leave it to a specialist who finds the place, changes it and runs the tests; best for more than one place
 code why   why the tests fail, and mend it
@@ -69,7 +75,7 @@ git status, log 10 [FILE], diff [FILE], today, commit [MESSAGE], undo commit, br
       const m = /^(\w+)\b\s*([^]*)$/.exec(rest.trim()), make = m && Object.hasOwn(CODE, m[1].toLowerCase()) && CODE[m[1].toLowerCase()];
       if (!make) throw new Error(`code knows ${Object.keys(CODE).join(', ')}`);
       return { ...make(m[2], unescape), said: `code ${m[1]}` };
-    }, ({ do: what, file }) => ({ look: 'Looking through your project', where: 'Searching your code', read: `Reading ${file || 'your code'}`, patch: 'Changing your code', run: 'Running your project’s tests' })[what] || ''),
+    }, ({ do: what, file }) => ({ look: 'Looking through your project', where: 'Searching your code', check: 'Checking it', read: `Reading ${file || 'your code'}`, patch: 'Changing your code', run: 'Running your project’s tests' })[what] || ''),
     git: op((rest, unescape) => {
       const t = rest.trim();
       for (const [re, make] of GIT) { const m = re.exec(t); if (m) return { ...make(m, unescape), said: `git ${t}`.slice(0, 200) }; }

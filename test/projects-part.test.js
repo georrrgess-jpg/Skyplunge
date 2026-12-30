@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { build } = require('./projects/builder');
-const { bob, until } = require('./crew-rig');
+const { coder, until } = require('./projects/desk');
 const { everyone } = require('./all-parts');
 const { understand } = require('../src/main/code/words');
 const { parseLine } = require('../src/main/parser');
@@ -15,26 +15,10 @@ const pack = require('../src/main/packs/projects');
 
 const FIX = 'file: src/cart/total.js\n```change\n<<<<\n  return Math.round(sum * coupon.percent / 10);\n====\n  return Math.round(sum * coupon.percent / 100);\n>>>>\n```\ntell The coupon was taken off ten times too much.';
 
-/** Bob with the pretend projects, VS Code in front, and `yes` as the answer to each of his questions. */
-async function coder(t, { yes = () => true, front = { exe: 'Code', title: 'total.js - corner-shop - Visual Studio Code' }, approval = 'risky' } = {}) {
-  const b = build(), r = await bob(t), more = { approval }, { get } = r.ctx.settings, questions = [];
-  t.after(b.gone);
-  Object.assign(r.ctx.settings, { get: (k) => (k in more ? more[k] : get(k)), set: (p) => Object.assign(more, p), key: () => 'x' });
-  r.ctx.code = { home: b.home, places: b.places, editors: [] };
-  r.ctx.parts.undo ||= require('../src/main/parts/undo')(r.ctx);
-  r.ctx.parts.projects = require('../src/main/parts/projects')(r.ctx);
-  r.input.windows = front ? [{ id: 5, front: true, ...front }] : [];
-  Object.assign(r.crew.asking.times, { look: 5, gather: 5, tell: 20 });
-  const tick = setInterval(() => { if (r.agent.approval) { const q = r.agent.approval.question; questions.push(q); r.agent.answer(yes(questions.at(-1))); } }, 5);
-  t.after(() => clearInterval(tick));
-  const say = async (text) => { const from = r.captions.length; await r.talk.submit(text); return r.captions.slice(from).join('\n'); };
-  return { ...b, ...r, bobs: r, questions, say, projects: r.ctx.parts.projects, more, heard: () => r.captions.join('\n') };
-}
-
 test('sure sentences are taken, all others are left alone', () => {
-  const none = ['undo that', 'commit to a plan', 'what branch of the bank is open on saturday', 'push the meeting to three', 'push the button', 'pull up my calendar', 'merge these PDFs', 'switch to dark mode', 'delete the branch office from my contacts', 'test me on French verbs', 'commit this to memory', 'what did I do today', 'where is my phone', 'run the numbers', 'tag this photo', 'build me a website', 'what is a merge conflict', 'restore my computer', 'why did my cake fail', 'find my keys', 'add milk to the list', 'history of Rome', 'stop the music', 'check out this video', 'what changed in version 8', 'rename this file', 'write a commit message for a pretend project', 'create a branch of mathematics quiz', 'explain this project to my boss'];
+  const none = ['undo that', 'commit to a plan', 'what branch of the bank is open on saturday', 'push the meeting to three', 'push the button', 'pull up my calendar', 'merge these PDFs', 'switch to dark mode', 'delete the branch office from my contacts', 'test me on French verbs', 'commit this to memory', 'what did I do today', 'where is my phone', 'run the numbers', 'tag this photo', 'build me a website', 'what is a merge conflict', 'restore my computer', 'why did my cake fail', 'find my keys', 'add milk to the list', 'history of Rome', 'stop the music', 'check out this video', 'what changed in version 8', 'rename this file', 'write a commit message for a pretend project', 'create a branch of mathematics quiz', 'explain this project to my boss', 'check my mail', 'check my file', 'check the pattern of this dress', 'is my package here'];
   for (const s of none) assert.equal(understand(s), null, s);
-  const some = { 'What did I change?': 'today', 'which branch am I on': 'branch', 'Commit this, please.': 'commit', 'bob, run the tests': 'run', 'undo my last commit': 'undoCommit', 'where is the login handled in my project': 'where', 'why does this test fail': 'why', 'push my commits': 'push', 'resolve the merge conflicts': 'settle', 'I committed to the wrong branch': 'moveCommit', 'which commit broke the tests?': 'hunt', 'throw away my uncommitted changes': 'discard', 'explain this repo': 'look', 'fix the failing test': 'why', 'commit this in my repo': 'commit' };
+  const some = { 'What did I change?': 'today', 'which branch am I on': 'branch', 'Commit this, please.': 'commit', 'bob, run the tests': 'run', 'undo my last commit': 'undoCommit', 'where is the login handled in my project': 'where', 'why does this test fail': 'why', 'push my commits': 'push', 'resolve the merge conflicts': 'settle', 'I committed to the wrong branch': 'moveCommit', 'which commit broke the tests?': 'hunt', 'throw away my uncommitted changes': 'discard', 'explain this repo': 'look', 'fix the failing test': 'why', 'check my workflow file': 'check', 'is my launch.json okay?': 'check', 'check my docker-compose file': 'check', 'commit this in my repo': 'commit' };
   for (const [s, what] of Object.entries(some)) assert.equal(understand(s)?.do, what, s);
   assert.ok(understand('commit this').near && understand('run the tests').near && !understand('undo my last commit').near && !understand('commit this in my repo').near);
 });
@@ -52,6 +36,8 @@ test('asked while VS Code is in front: answered at once, without the model', asy
   b.change(b.shop, 'src/lib/log.js', ['info', 'debug']);
   assert.match(await b.say('what did I change?'), /log\.js/);
   assert.match(await b.say('where is the login handled in my project'), /login\.js/);
+  assert.match(await b.say('check my package.json'), /nothing wrong/);
+  assert.match(await b.say('what does the cron line 0 9 * * 1-5 mean?'), /Monday to Friday/);
   assert.equal(b.requests.length, 0);
   assert.equal(b.questions.length, 0);
 });
@@ -115,6 +101,10 @@ test('the commands of the model at the screen', async (t) => {
   assert.match(await go('git diff'), /\+ {2}const s = cents/);
   assert.match(await go('git commit Money in two steps'), /Committed/);
   assert.ok(asked.length >= 2);
+  assert.match(await go('code check cron 0 9 * * 1-5'), /Monday to Friday.*UTC/s);
+  assert.match(await go('code check regex ^\\d+$'), /digits/);
+  assert.match(await go('code check package.json'), /nothing wrong/);
+  await assert.rejects(go('code new Dockerfile ==== FROM node:22\\nCOPY nowhere.txt /app/'), /nowhere\.txt/);
   await assert.rejects(go('code read .env'), /keys/);
   assert.throws(() => one('git reset'), /git here knows|./);
   assert.ok(pack.when.test('commit my changes') && pack.when.test('why does my test suite fail') && !pack.when.test('write a letter to the bank') && !pack.when.test('test the microphone'));

@@ -222,3 +222,49 @@ test('the tests are run after one yes, which counts for that very command', asyn
   await assert.rejects(b.act({ do: 'run', name: 'start' }), /runs until it’s stopped/);
   await assert.rejects(b.act({ do: 'run', name: 'deploy' }), /no command called deploy/);
 });
+
+test('a change that breaks a file of a known kind is sent back, an old fault is not held against it', async (t) => {
+  const b = desk(t), files = async () => list(b.shop, git), plan = async (a) => patch.plan(a, { dir: b.shop, files: await files() }), fresh = (f, text) => `file: ${f}\n\`\`\`\n${text}\n\`\`\``;
+  const bad = (a, re) => assert.rejects(plan(a), (e) => e.mend && re.test(e.message));
+  const ci = (at) => `on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n${at}run: npm test`;
+  await bad(fresh('.github/workflows/ci.yml', ci('      ')), /\.github\/workflows\/ci\.yml, line \d+/);
+  await plan(fresh('.github/workflows/ci.yml', ci('      - ')));
+  await bad(fresh('Dockerfile', 'FROM node:22\nWORKDIR /app\nCOPY nowhere.txt .\nCMD ["node", "src/server.js"]'), /nowhere\.txt/);
+  // What a build makes later, what git leaves out but is there, and what comes with the same change is not missing.
+  await plan(fresh('Dockerfile', 'FROM node:22\nWORKDIR /app\nCOPY dist ./dist\nCMD ["node", "dist/server.js"]'));
+  fs.mkdirSync(path.join(b.shop, 'coverage'));
+  fs.writeFileSync(path.join(b.shop, 'coverage/sum.txt'), 'x');
+  await plan(fresh('Dockerfile', 'FROM node:22\nWORKDIR /app\nCOPY coverage/sum.txt .\nCMD ["node", "a.js"]'));
+  await plan(`${fresh('Dockerfile', 'FROM node:22\nWORKDIR /app\nCOPY nowhere.txt .\nCMD ["node", "a.js"]')}\n${fresh('nowhere.txt', 'here now')}`);
+  // Comments are allowed where the program allows them.
+  await plan(fresh('.vscode/launch.json', '{\n  // how to start it\n  "version": "0.2.0",\n  "configurations": [{ "type": "node", "request": "launch", "name": "Shop", "program": "${workspaceFolder}/src/server.js" }]\n}'));
+  await bad(fresh('.vscode/launch.json', '{\n  "version": "0.2.0",\n  "configurations": [{ "type": "node", "request": "lunch", "name": "Shop" }]\n}'), /launch\.json/);
+  // A file that was wrong before may still be changed elsewhere.
+  b.put('Dockerfile', 'FROM node:22\nWORKDIR /app\nCOPY nowhere.txt .\nCMD ["node", "src/server.js"]\n');
+  await plan(change('Dockerfile', ['FROM node:22', '# the shop\nFROM node:24']));
+  await bad(change('Dockerfile', ['WORKDIR /app', 'WORKDIR /app\nCOPY other.txt .']), /other\.txt/);
+});
+
+test('the specialist mends what the check found before the user is asked', async (t) => {
+  const file = (run_) => `file: .github/workflows/ci.yml\n\`\`\`\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n${run_}run: npm test\n\`\`\`\ntell The tests now run on every push.`;
+  const b = desk(t, { answers: [file('      '), file('      - ')] }), got = await b.act({ do: 'fix', wish: 'add a workflow that runs the tests on every push' });
+  assert.equal(b.asked.length, 1);
+  assert.match(b.asked[0], /ci\.yml \(new, 7 lines\)/);
+  assert.match(JSON.stringify(b.prompts[1]), /That can't be used: .*ci\.yml, line/);
+  assert.match(got.said, /^The tests now run on every push\./);
+});
+
+test('“check my Dockerfile”, and what a cron line or a pattern means', async (t) => {
+  const b = desk(t);
+  await assert.rejects(b.act({ do: 'check', kind: 'Dockerfile' }), /I find no Dockerfile/);
+  b.put('Dockerfile', 'FROM node:22\nWORKDIR /app\nCOPY nowhere.txt .\nCMD ["node", "src/server.js"]\n');
+  assert.match((await b.act({ do: 'check', kind: 'Dockerfile' })).said, /One thing in Dockerfile: in line 3, .*nowhere\.txt/);
+  assert.equal((await b.act({ do: 'check', kind: 'package.json' })).said, 'I find nothing wrong in package.json.');
+  assert.equal((await b.act({ do: 'check', file: 'cart.js' })).said, 'I find nothing wrong in cart.js.');
+  await assert.rejects(b.act({ do: 'check', file: '.env' }), /keys/);
+  b.e.now = () => new Date(2027, 0, 2, 12).getTime(); // a Saturday
+  assert.match((await b.act({ do: 'check', cron: '0 9 * * 1-5' }, { dir: '' })).said, /^At 09:00, Monday to Friday\. Next on Monday 4 January at 09:00\.$/);
+  assert.match((await b.act({ do: 'check', cron: '61 9 * * *' }, { dir: '' })).said, /no valid cron line/);
+  assert.match((await b.act({ do: 'check', regex: '^\\d{3}$' }, { dir: '' })).said, /exactly 3 digits/);
+  assert.match((await b.act({ do: 'check', regex: '(a+)+$' }, { dir: '' })).said, /can hang/);
+});
