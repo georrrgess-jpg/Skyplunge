@@ -6,6 +6,7 @@ const { SOUNDS, soundOf, DRUMS, drumOf } = require('./sounds');
 const { GENRES, genreOf } = require('./genres');
 const { keyOf, chordOf, degreeOf, voice, near, step, random, mod, clamp, inKey, no } = require('./theory');
 const { nameOf } = require('./piece');
+const { arrange, isSketch } = require('./arrange');
 
 const MOST = { seconds: 480, tracks: 24, notes: 40000, bars: 400 };
 const LOUD = { x: 0.78, X: 1, o: 0.42 };
@@ -158,9 +159,10 @@ function progression(text, key, where) {
 /** @returns { piece, wrong: ['what is not right'] }: all that is wrong at once, as each round costs something */
 function compile(source, { title = 'Song' } = {}) {
   const wrong = [], tell = (f, or) => { try { return f(); } catch (e) { if (!e.mend) throw e; wrong.push(e.message); return or; } };
-  let score;
+  let score, arranged = null;
   try { score = typeof source === 'string' ? parse(source) : source; } catch (e) { return { piece: null, wrong: [e.message] }; }
   if (!isMap(score)) return { piece: null, wrong: ['The score has to be one JSON object.'] };
+  if (isSketch(score)) { const full = tell(() => arrange(score, { line, progression, title }), null); if (!full) return { piece: null, wrong }; score = full; arranged = full; }
   const genre = genreOf(score.genre), tempo = num(score.tempo, genre.usual, 30, 240), [n, d] = String(score.meter || '4/4').split('/').map(Number), perBar = (n * 4) / d || 4;
   if (![2, 2.5, 3, 3.5, 4, 5, 6].includes(perBar)) wrong.push(`The meter “${score.meter}” is not possible; use 4/4, 3/4 or 6/8.`);
   let key = keyOf(score.key || genre.keys.split(',')[0]);
@@ -382,7 +384,7 @@ function compile(source, { title = 'Song' } = {}) {
     title, genre: genre.key, tempo, meter: [n, d], perBar, bars: bar, beats, seconds: (beats * 60) / tempo + tail, tail, swing, key: moved, target: num(score.loudness, genre.target, -24, -6),
     sections: sections.map((s) => ({ name: s.name, bar: s.bar, bars: s.bars, beat: s.beat, beats: s.beats, playing: all.filter((t) => t.notes.some((x) => x.at >= s.beat - 1e-6 && x.at < s.beat + s.beats - 1e-6)).map((t) => t.id) })),
     chords: chords.map((c) => { const by = mod(shift + c.move); return { beat: c.beat, length: c.length, symbol: by ? c.symbol.replace(/[A-G][#b]?/g, (r) => nameOf(60 + mod(require('./theory').pitchClass(r) + by), moved.flats).replace(/-?\d+$/, '')) : c.symbol, root: mod(c.root + by), bass: mod(c.bass + by), pitches: c.pitches }; }),
-    tracks: all, own, moves, kicks: [...new Set(all.filter((t) => t.voice === 'kick').flatMap((t) => t.notes.map((x) => x.beat)))].sort((a, b) => a - b),
+    tracks: all, own, moves, arranged, kicks: [...new Set(all.filter((t) => t.voice === 'kick').flatMap((t) => t.notes.map((x) => x.beat)))].sort((a, b) => a - b),
   };
   return { piece, wrong: [] };
 }
