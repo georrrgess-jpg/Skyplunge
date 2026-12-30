@@ -162,7 +162,7 @@ const programs = [
     ],
   },
   {
-    key: 'bambu', exe: ['bambu-studio', 'orca-slicer', 'orcaslicer', 'bambustudio'], said: /\bbambu\b|\borca ?slicer\b/i, ideas: ['Add supports', 'Arrange everything on one plate', 'How long will it take?'],
+    key: 'bambu', exe: ['bambu-studio', 'orca-slicer', 'orcaslicer', 'bambustudio'], said: /\bbambu\b|\borca ?slicer\b/i, ideas: ['Add supports', 'Arrange it all on one plate', 'How long will it take?'],
     guide: 'Bambu Studio. Orca Slicer is much the same. ctrl+i imports. Left side: Printer, plate type, Filament, then the tabs Quality, Strength, Speed, Support, Others; the magnifier finds any setting. ctrl+r slices the plate, then Preview shows time, grams and layers. The plate type must be the one that is on the printer, or the print comes loose.',
     more: [
       [STRONG, strength('Quality: layer height; Strength: walls and infill (Gyroid).')],
