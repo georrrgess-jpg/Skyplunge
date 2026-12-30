@@ -83,7 +83,7 @@ function produce(piece, track, n) {
   const chor = track.chorus || own.chorus; if (chor) fx.chorus(x, chor, RATE);
   const dirt = Math.max(track.drive || 0, own.drive || 0) || (track.drum || track.group === 'bass' ? 0.05 : 0); if (dirt) fx.saturate(x, dirt);
   // What nobody hears of an instrument only takes room from the bass.
-  const floor = track.lowcut || (track.drum ? PHASE[track.voice] || 60 : { bass: 26, chords: /distorted/.test(track.sound) ? 95 : 130, lead: track.sound === 'cello' ? 60 : 170, fx: track.sound === 'impact' ? 26 : 160 }[track.group]);
+  const floor = track.lowcut || (track.drum ? PHASE[track.voice] || 60 : { bass: 26, chords: /distorted/.test(track.sound) ? 95 : piece.tracks.some((t) => t.group === 'bass') ? 165 : 110, lead: track.sound === 'cello' ? 60 : 170, fx: track.sound === 'impact' ? 26 : 160 }[track.group]);
   for (const c of x) { filter(c, [biquad('high', floor, RATE)], c); if (track.cutoff) filter(c, [biquad('low', track.cutoff, RATE)], c); if (g.tape && track.group !== 'bass') filter(c, [biquad('low', 15000 - 7500 * g.tape, RATE, 0.6)], c); }
   // To its place by ear, not by chance: measured as it is, then set against the kick.
   const was = loudness(x, RATE), want = KICK + (drum ? drum.level : sound.level) + (g.mix[track.voice] ?? g.mix[drum ? 'drums' : track.group] ?? 0) + track.vol, loud = drum || track.group === 'fx' ? was.momentary : was.lufs;
