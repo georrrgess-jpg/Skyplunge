@@ -2,6 +2,7 @@
 // What Bob does in classic Outlook, through its object model. Runs in ./worker.js. Whether something may be
 // sent or thrown away was asked before it gets here; see ../packs/office.
 const { ComError } = require('./com-error');
+const { check } = require('./draft-check');
 
 const MAIL = 0, APPOINTMENT = 1, MEETING = 1, IS_MAIL = 43;
 const FOLDERS = { inbox: 6, sent: 5, drafts: 16 };
@@ -20,13 +21,6 @@ function item(app, id) {
 }
 
 const wordsOf = (html) => html.replace(/<style[\s\S]*?<\/style>|<[^>]*>/gi, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-const SPEAKS_OF_FILES = /\b(?:attach(?:ed|ments?|ing)|enclosed|im anhang|angehängt|anbei|ci-joint|pièce jointe|adjunt[oa]s?)\b/i, GAP = /\[[^\]\n]{2,40}\]|\bX{3,}\b|_{4,}/g;
-/** What somebody would be sorry about after sending. @param files how many files are with it */
-function missing({ to, subject, text, files }) {
-  const gaps = [...new Set(text.match(GAP) || [])];
-  return [!to && 'nobody is in To', !subject && 'it has no subject', !files && SPEAKS_OF_FILES.test(text) && 'the text speaks of an attachment, but nothing is attached', gaps.length && `still to fill in: ${gaps.slice(0, 4).join(', ')}`].filter(Boolean);
-}
-
 function write(m, { to, subject, html, files = [] }) {
   if (to) m.set('To', to);
   if (subject) m.set('Subject', subject);
@@ -44,7 +38,7 @@ function write(m, { to, subject, html, files = [] }) {
   const unknown = m.get('Recipients.Count') && !m.get('Recipients').get('ResolveAll');
   m.get('Save');
   const told = about(m);
-  return { ...told, unknown: !!unknown, signed, files: files.map((f) => f.split(/[\\/]/).pop()), missing: missing({ ...told, text: wordsOf(html), files: files.length }) };
+  return { ...told, unknown: !!unknown, signed, files: files.map((f) => f.split(/[\\/]/).pop()), missing: check({ ...told, text: wordsOf(html), files: files.length }) };
 }
 
 const JOBS = {

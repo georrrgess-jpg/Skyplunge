@@ -165,7 +165,7 @@ function bindAgent(ctx, host, ledger, check, occupied, { patience = DECIDE } = {
         if (!piece) throw again('I couldn’t find matching text on this page.' + (cmd.about?.length ? ' It may stand further down: scroll to WORDS looks there.' : ''));
         last = p;
         const parts = cmd.about?.length ? 1 : Math.ceil(text.length / chunk);
-        tell(batch, 'Use exact control names. Part ' + part + ' of ' + parts + '.', piece);
+        tell(batch, 'Use exact control names' + (p.elements.some((e) => e.near) ? ', and where one is there more than once: press NAME in PLACE' : '') + '. Part ' + part + ' of ' + parts + '.', piece);
         batch.linked = { from: p, note: '' };
         return true;
       }
@@ -218,7 +218,7 @@ function bindAgent(ctx, host, ledger, check, occupied, { patience = DECIDE } = {
           const question = op === 'click' ? 'Press ' + which + ' on ' + origin + '? This can submit, buy or delete.' :
             over ? 'Something is written in ' + which + ' on ' + origin + '. Replace it with “' + value + '”?' :
             WHERE[op] + ' ' + which + ' on ' + origin + (op === 'fill' ? ' with “' + value + '”?' : '?');
-          const answer = agent.askApproval(question,{ local:true });
+          const answer = agent.askApproval(agent.drafts?.warn(question) || question,{ local:true });
           waiting = agent.approval;
           const result = await answer;
           waiting = null;
