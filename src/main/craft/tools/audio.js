@@ -9,6 +9,7 @@ const { stamp } = require('../film/list');
 const { read, about } = require('../audio/plan');
 const { toWav, encode } = require('../audio/files');
 const { work } = require('../audio/work');
+const { inAudacity } = require('../audio/in-audacity');
 const { captions, script, QUESTION } = require('../audio/hear');
 const ff = require('../film/ffmpeg');
 const wishes = require('../film/wishes');
@@ -91,7 +92,6 @@ module.exports = {
     const { plan: p, bad } = read(source, seen), { media } = seen;
     if (bad.length) throw Object.assign(new Error(bad.join('\n')), need);
     const name = String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').trim().slice(0, 60) || 'Recording', asked = p.kind === 'as it is' && p.out.lufs === null ? 'keep' : p.out.lufs;
-    if (/\baudacity\b/i.test(request || '')) return require('../audio/in-audacity').make({ plan: p, name, dir, signal, step, run, seen, ask });
     const order = {
       do: 'master', kind: p.kind === 'voice' ? 'voice' : 'music', inputs: Object.fromEntries(Object.values(media).map((m) => [m.id, { file: m.wav, words: seen.words[m.id] || [] }])),
       use: p.use, cut: p.cut, fillers: p.fillers, clean: p.clean || {}, noiseFrom: p.clean?.from != null ? { file: p.use[0].file, from: p.clean.from, to: p.clean.to } : null,
@@ -99,10 +99,22 @@ module.exports = {
       lufs: asked === null && p.kind === 'music' ? -14 : asked, mono: p.out.channels === 'mono', force: p.out.channels === 'stereo' ? 2 : 0, ceiling: p.out.ceiling, bits: p.out.bits, words: p.out.formats.some((f) => /srt|txt/.test(f)) || p.chapters.length > 1,
       out: path.join(dir, name), picture: path.join(dir, 'look.png'),
     };
-    const made = await work(order, { signal, step }), { before, after, counts, did, chapters } = made, notes = [], files = [];
-    let formats = p.out.formats.length ? p.out.formats : ['mp3', 'wav'];
+    const made = await work(order, { signal, step }), { before, counts, did, chapters } = made, notes = [], files = [];
+    let { after } = made, formats = p.out.formats.length ? p.out.formats : ['mp3', 'wav'], there = null;
+    if (/\baudacity\b/i.test(request || '')) {
+      try {
+        there = await inAudacity({ order, made, dir, name, tags: { title: name, ...p.tags }, mp3: formats.includes('mp3') && !p.split && !(await ff.find()), signal, step, ask });
+        ({ after } = there);
+        made.files = there.files;
+        notes.push('Done in Audacity, on a copy.', ...there.notes);
+      } catch (e) { // The work is not lost: our own engine has done it already.
+        if (signal?.aborted) throw e;
+        notes.push(`This was not done in Audacity: ${e.message} So I did it with my own sound tools.`);
+      }
+    }
     const packed = formats.filter((f) => /mp3|m4a|flac/.test(f)), program = packed.length ? (await ff.find()) || (p.out.formats.some((f) => packed.includes(f)) && await ff.get({ ask, run, signal, step })) : '';
-    if (packed.length && !program) { notes.push('It is a WAV file, as there is no program here that writes MP3.'); formats = ['wav', ...formats.filter((f) => /srt|txt/.test(f))]; }
+    if (there) files.push(...there.extra);
+    if (packed.length && !program && !there?.extra.some((f) => /mp3$/i.test(f.path))) { notes.push('It is a WAV file, as there is no program here that writes MP3.'); formats = ['wav', ...formats.filter((f) => /srt|txt/.test(f))]; }
     for (const f of formats.filter((x) => packed.includes(x) && program)) {
       step(`Writing the ${f.toUpperCase()}`);
       for (const [i, w] of made.files.entries()) files.push({ path: await encode(program, w.path, f, { tags: { title: w.title || name, ...(w.title ? { ...p.tags, title: w.title, album: p.tags?.album || name, track: String(i + 1) } : Object.fromEntries(Object.entries(p.tags || {}).filter(([, v]) => v))) }, chapters: w.title ? [] : chapters, seconds: after.seconds, kbps: p.out.kbps || (after.channels === 1 ? 128 : 192), run, signal }), what: w.title || `the finished recording as ${f.toUpperCase()}` });

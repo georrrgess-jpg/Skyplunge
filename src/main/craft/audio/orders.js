@@ -1,5 +1,6 @@
 'use strict';
 // What the thread in ./work.js can be told to do. Each order works from files to files and answers with plain numbers.
+const path = require('path');
 const W = require('./wav');
 const D = require('./dsp');
 const { draw } = require('./graph');
@@ -30,8 +31,9 @@ function voice(s, o, did, step) {
   step('Taking the noise out');
   if (plan.hum) { D.dehum(s, { hz: plan.hum }); did.push(`the ${plan.hum} Hz hum`); }
   if (o.voice.high) D.eq(s, { high: o.voice.high });
+  let where = null;
   if (plan.noise) {
-    const where = (o.noiseFrom && [o.noiseFrom.from, o.noiseFrom.to]) || D.noiseAt(s);
+    where = (o.noiseFrom && [o.noiseFrom.from, o.noiseFrom.to]) || D.noiseAt(s);
     if (where) { D.denoise(s, { from: where[0], to: where[1], amount: plan.noise }); did.push(`noise, ${plan.noise} dB, learned from ${round(where[0])} to ${round(where[1])} s`); }
     else did.push('no noise reduction: there is no quiet moment to learn the noise from');
   }
@@ -42,8 +44,9 @@ function voice(s, o, did, step) {
   if (plan.gate) D.gate(s, { amount: plan.gate });
   if (o.voice.eq.length) D.eq(s, { points: o.voice.eq });
   if (o.voice.compress) D.compress(s, PRESS[o.voice.compress]);
-  if (o.voice.deess && (o.voice.deess !== 'auto' || D.harsh(s) > -13)) { D.deess(s, { amount: o.voice.deess === 'auto' ? 8 : o.voice.deess }); did.push('sharp s-sounds'); }
-  return { s, before };
+  const hiss = o.voice.deess && (o.voice.deess !== 'auto' || D.harsh(s) > -13) ? (o.voice.deess === 'auto' ? 8 : o.voice.deess) : 0;
+  if (hiss) { D.deess(s, { amount: hiss }); did.push('sharp s-sounds'); }
+  return { s, before, set: { ...plan, quiet: where, deess: hiss } };
 }
 
 /** Music keeps its sides and its life: only what was asked for. */
@@ -61,7 +64,7 @@ function song(s, o) {
  *   chapters, split, lufs, ceiling, bits, out: path without its ending, picture }
  */
 function master(o, step = () => {}) {
-  const did = [], raw = {}, ready = {}, first = o.use[0].file;
+  const did = [], sets = {}, raw = {}, ready = {}, first = o.use[0].file;
   let from0 = null;
   for (const id of new Set(o.use.map((u) => u.file))) {
     step('Listening to it');
@@ -70,6 +73,7 @@ function master(o, step = () => {}) {
     if (id === first && o.picture) from0 = { hz: s.hz, ch: [D.channels(s, 1).ch[0].slice()] };
     const v = o.kind === 'music' ? song(s, o) : voice(s, { ...o, noiseFrom: o.noiseFrom?.file === id ? o.noiseFrom : null }, did, step);
     raw[id] = v.before;
+    sets[id] = v.set || {};
     ready[id] = v.s;
   }
   const wide = Math.max(...Object.values(ready).map((s) => s.ch.length), 1);
@@ -107,13 +111,8 @@ function master(o, step = () => {}) {
     D.mix(s, said, o.lead || 0);
     const under = D.loudness(said).lufs;
     for (const m of o.music) {
-      let t = D.channels(W.read(o.inputs[m.file].file), 2);
-      if (t.hz !== HZ) t = D.resample(t, HZ);
-      const long = Math.min(m.to ?? end, end) - m.at, have = D.seconds(t) - m.from;
-      if (long <= 0 || have <= 0) continue;
-      const loops = m.loop ? Math.ceil(long / have) : 1;
-      let part = D.join(Array.from({ length: loops }, () => ({ s: t, from: m.from, to: m.from + have, cross: 0.4 })), 0.4);
-      part = { hz: HZ, ch: part.ch.map((x) => x.slice(0, Math.round(long * HZ))) };
+      const part = strip(o.inputs[m.file].file, m, end);
+      if (!part) continue;
       // Its own loudness does not matter: it is set against the voice.
       D.louder(part, clamp(under + m.gain + (m.duck || 0) - D.loudness(part).lufs, -50, 30));
       if (m.duck && speech) D.duck(part, said, { by: m.duck, at: m.at - (o.lead || 0) });
@@ -129,16 +128,68 @@ function master(o, step = () => {}) {
   if (o.lufs === 'keep') { if (o.music.length || o.kind === 'voice') { if (o.kind === 'voice') D.louder(s, raw[first].lufs - D.loudness(s).lufs); D.limit(s, { ceiling: o.ceiling }); } } else D.toLoudness(s, { lufs: o.lufs ?? (s.ch.length === 1 ? -19 : -16), ceiling: o.ceiling });
   const chapters = o.chapters.map((c) => ({ title: c.title, at: round(place(c.file, c.at) ?? 0, 2) })).sort((a, b) => a.at - b.at);
   if (chapters.length && (chapters[0].at < 3 || o.split)) chapters[0].at = 0;
-  const files = [], name = (n, extra = '') => `${o.out}${extra ? ` ${extra}` : ''}${n}`;
-  if (o.split && chapters.length > 1) chapters.forEach((c, i) => {
-    const a = Math.round(c.at * HZ), b = i + 1 < chapters.length ? Math.round(chapters[i + 1].at * HZ) : s.ch[0].length, part = D.fade({ hz: HZ, ch: s.ch.map((x) => x.slice(a, b)) }, { from: 0.01, to: 0.02 });
-    files.push({ path: W.write(name('.wav', `${String(i + 1).padStart(2, '0')} ${c.title.replace(/[<>:"/\\|?*\x00-\x1f\s]+/g, ' ').slice(0, 50).trim()}`), part, { bits: o.bits }), title: c.title });
-  });
-  else files.push({ path: W.write(name('.wav'), s, { bits: o.bits }), title: '' });
+  const files = lay(s, { ...o, chapters, split: o.split && chapters.length > 1 });
   const after = D.measure(s, { min: 1.5 });
   if (o.picture) draw(o.picture, [{ s: from0, name: 'before', cuts: cuts[first] }, { s, name: 'after', marks: chapters.map((c) => c.at) }]);
   const words = o.words ? o.use.flatMap((u) => (o.inputs[u.file].words || []).filter((w) => spots.some((p) => p.file === u.file && (w.start + w.end) / 2 > p.from && (w.start + w.end) / 2 < p.to)).map((w) => ({ word: w.word, start: round(place(u.file, w.start), 2), end: round(place(u.file, w.end), 2) }))) : [];
-  return { files, before: raw[first], after, did: [...new Set(did)], counts, chapters, words, kept: spots.map((p) => ({ file: p.file, from: round(p.from, 3), to: round(p.to, 3), at: round(p.at, 3) })) };
+  return { files, before: raw[first], after, set: sets[first], did: [...new Set(did)], counts, chapters, words, kept: spots.map((p) => ({ file: p.file, from: round(p.from, 3), to: round(p.to, 3), at: round(p.at, 3) })) };
+}
+
+/**
+ * What another program needs to do the same work: the untouched sound in one file, what is to be cut out of it, and the music as long as the
+ * whole piece. Parts that change their order, or come from several files, are put together here, as cutting alone can't do that.
+ * @param o { inputs, kept: from master, kind, mono, lead, tail, music, seconds, out: a folder }
+ */
+function prepare(o) {
+  const ids = [...new Set(o.kept.map((k) => k.file))], load = (id) => { let s = W.read(o.inputs[id].file); if (s.hz !== HZ) s = D.resample(s, HZ); return o.kind !== 'music' && (o.mono || D.same(s)) ? D.channels(s, 1) : s; };
+  const inRow = ids.length === 1 && o.kept.length < 300 && o.kept.every((k, i) => !i || k.from >= o.kept[i - 1].to), all = Object.fromEntries(ids.map((id) => [id, load(id)])), lead = o.lead || 0, cuts = [];
+  let s;
+  if (inRow) {
+    s = all[ids[0]];
+    let last = 0;
+    for (const k of [...o.kept, { from: D.seconds(s) }]) { if (k.from - last > 0.03) cuts.push([last, k.from]); last = k.to; }
+  } else {
+    const wide = Math.max(...ids.map((id) => all[id].ch.length));
+    s = D.join(o.kept.map((k) => ({ s: D.channels(all[k.file], wide), from: k.from, to: k.to })));
+  }
+  if (lead || o.tail) { const n = Math.round(lead * HZ), ch = s.ch.map((x) => { const y = new Float32Array(n + x.length + Math.round((o.tail || 0) * HZ)); y.set(x, n); return y; }); s = { hz: HZ, ch }; }
+  const file = W.write(path.join(o.out, 'voice.wav'), s, { bits: 24 });
+  let music = null;
+  if (o.music.length) {
+    const n = Math.round((o.seconds + 1) * HZ), bed = { hz: HZ, ch: [new Float32Array(n), new Float32Array(n)] };
+    for (const m of o.music) { const part = strip(o.inputs[m.file].file, m, o.seconds); if (!part) continue; D.louder(part, clamp(-20 + m.gain + (m.duck || 0) - D.loudness(part).lufs, -50, 30)); D.fade(part, { from: m.fadeIn, to: m.fadeOut }); D.mix(bed, part, m.at); }
+    music = { file: W.write(path.join(o.out, 'music.wav'), bed, { bits: 24 }), duck: Math.max(...o.music.map((m) => m.duck || 0)) };
+  }
+  return { file, cuts: cuts.map((c) => c.map((t) => round(t + lead, 4))), shown: cuts, shift: inRow ? lead : 0, music };
+}
+
+/** Measures what another program has made, draws it, and gives it the names and parts that ours would have. */
+function finish(o) {
+  const s = W.read(o.after);
+  // Audacity’s limiter only knows the samples, not the wave between them.
+  if (o.ceiling != null && D.truePeak(s) > o.ceiling + 0.2) D.limit(s, { ceiling: o.ceiling });
+  const files = lay(s, { ...o, split: o.split && o.chapters.length > 1 });
+  if (o.picture) draw(o.picture, [{ s: D.channels(W.read(o.before), 1), name: 'before', cuts: o.cuts }, { s, name: 'after', marks: o.chapters.map((c) => c.at) }]);
+  return { files, after: D.measure(s, { min: 1.5 }) };
+}
+
+/** The piece of a song that is needed, repeated when it is to be longer than it is. */
+function strip(file, m, end) {
+  let t = D.channels(W.read(file), 2);
+  if (t.hz !== HZ) t = D.resample(t, HZ);
+  const long = Math.min(m.to ?? end, end) - m.at, have = D.seconds(t) - m.from;
+  if (long <= 0 || have <= 0) return null;
+  const part = D.join(Array.from({ length: m.loop ? Math.ceil(long / have) : 1 }, () => ({ s: t, from: m.from, to: m.from + have, cross: 0.4 })), 0.4);
+  return { hz: HZ, ch: part.ch.map((x) => x.slice(0, Math.round(long * HZ))) };
+}
+
+/** One file, or one for each chapter. */
+function lay(s, o) {
+  if (!o.split) return [{ path: W.write(`${o.out}.wav`, s, { bits: o.bits }), title: '' }];
+  return o.chapters.map((c, i) => {
+    const a = Math.round(c.at * s.hz), b = i + 1 < o.chapters.length ? Math.round(o.chapters[i + 1].at * s.hz) : s.ch[0].length, part = D.fade({ hz: s.hz, ch: s.ch.map((x) => x.slice(a, b)) }, { from: 0.01, to: 0.02 });
+    return { path: W.write(`${o.out} ${String(i + 1).padStart(2, '0')} ${c.title.replace(/[<>:"/\\|?*\x00-\x1f\s]+/g, ' ').slice(0, 50).trim()}.wav`, part, { bits: o.bits }), title: c.title };
+  });
 }
 
 /** The quietest moment near a cut, as a cut in the middle of a sound clicks and swallows letters. */
@@ -212,4 +263,4 @@ function sync({ a, b }) {
   return { later: round(lag * 0.01 + fine / 8000, 4), sure: round(clamp(sure, 0, 1), 2) };
 }
 
-module.exports = { measure, beats, master, film, sync, FILLER };
+module.exports = { measure, beats, master, prepare, finish, film, sync, FILLER };

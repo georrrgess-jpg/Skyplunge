@@ -329,7 +329,9 @@ function toLoudness(s, { lufs = -16, ceiling = -1 } = {}) {
     now = loudness(s).lufs;
     if (Math.abs(now - lufs) < 0.15) break;
   }
-  const over = peaks(s).truePeak - ceiling;
+  // What still swings over between the samples is held there, before all of it is turned down for a few peaks.
+  let over = peaks(s).truePeak - ceiling;
+  for (let turn = 0, c = ceiling - 0.2; over > 0.05 && turn < 3; turn++) { c -= over; limit(s, { ceiling: c, release: 0.03 }); louder(s, clamp(lufs - loudness(s).lufs, 0, 0.5)); over = peaks(s).truePeak - ceiling; }
   return over > 0 ? louder(s, -over - 0.02) : s;
 }
 
