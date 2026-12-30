@@ -15,6 +15,7 @@ const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const base = (f) => f.split('/').at(-1);
 const MAIN = /^(?:main|master|trunk|develop|production|release)$/;
 const KEEP = 'refs/bob/', KEPT = 20; // where older states are kept, so that nothing is lost
+const WRITES = ['pre-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit'], JOINS = ['pre-merge-commit', 'prepare-commit-msg', 'commit-msg', 'post-merge'], ALWAYS = ['post-index-change', 'reference-transaction', 'pre-auto-gc']; // a project's own programs that git starts at a commit, at a merge, and at nearly everything
 const DIFF = 9000; // letters of a diff for the model
 const NAME = /^(?![-/.])(?!.*(?:\.\.|\/\/|@\{|\.lock(?:\/|$)))[^\s~^:?*[\\\x00-\x1f\x7f]{1,120}(?<![/.])$/;
 
@@ -24,7 +25,7 @@ function unmarked(file) {
 }
 
 /** A name for a branch out of what was said: "fix the login" to fix-the-login. */
-const branchName = (s) => { const t = s.trim().replace(/^["“'`]|["”'`.]$/g, ''); return NAME.test(t) ? t : t.toLowerCase().replace(/[^\p{L}\p{N}/._-]+/gu, '-').replace(/^[-/.]+|[-/.]+$/g, '').slice(0, 80); };
+const branchName = (s) => { const t = s.trim().slice(0, 400).replace(/^["“'`]|["”'`.]$/g, ''); return NAME.test(t) ? t : t.toLowerCase().replace(/[^\p{L}\p{N}/._-]+/gu, '-').replace(/^[-/.]+|[-/.]+$/g, '').slice(0, 80); };
 const url = (s) => s.replace(/^(\w+:\/\/)[^@/]*@/, '$1').replace(/\.git$/, '').replace(/^git@([^:]+):/, '$1/').replace(/^\w+:\/\//, '');
 
 class Deeds {
@@ -121,7 +122,7 @@ class Deeds {
 
   /** In a question about something that starts the project's own programs, which ones. */
   async aware(dir, hooks) {
-    const { hooks: there, programs } = await this.git.starts(dir, hooks);
+    const { hooks: there, programs } = await this.git.starts(dir, [...new Set([...hooks, ...ALWAYS])]);
     return `${there.length ? ` Its own check (${list(there)}) runs with it.` : ''}${programs.length ? ` Careful: this project also starts a program of its own (${list(programs)}).` : ''}`;
   }
 
@@ -142,7 +143,7 @@ class Deeds {
     const r = ready || await this.ready(dir, { only }), { state: s } = r, text = message.replace(/\r/g, '').trim();
     if (!text) throw said('it needs a few words about what changed');
     const title = text.split('\n')[0];
-    const q = `Commit ${r.files.length === 1 ? base(r.files[0]) : `${number(r.files.length)} files (${list(r.files.map(base), 3)})`} ${s.branch ? `on ${s.branch} ` : ''}as “${title}”?${r.keys.length ? ` ${list(r.keys)} stays out, it holds keys.` : ''}${r.risky.length ? ` There seems to be a key or password written in ${list(r.risky)}.` : ''}${r.rest ? ` ${upper(many(r.rest, 'other changed file'))} ${r.rest === 1 ? 'stays' : 'stay'} open.` : ''}${await this.aware(dir, ['pre-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit'])}`;
+    const q = `Commit ${r.files.length === 1 ? base(r.files[0]) : `${number(r.files.length)} files (${list(r.files.map(base), 3)})`} ${s.branch ? `on ${s.branch} ` : ''}as “${title}”?${r.keys.length ? ` ${list(r.keys)} stays out, it holds keys.` : ''}${r.risky.length ? ` There seems to be a key or password written in ${list(r.risky)}.` : ''}${r.rest ? ` ${upper(many(r.rest, 'other changed file'))} ${r.rest === 1 ? 'stays' : 'stay'} open.` : ''}${await this.aware(dir, WRITES)}`;
     if (!(await ask(q, { always: r.risky.length > 0 }))) return null;
     const before = s.empty ? '' : s.head;
     // While the question was open they may have gone on working.
@@ -174,12 +175,12 @@ class Deeds {
     const all = await this.commits(dir, [`-${n + 1}`]), gone = all.slice(0, n), what = list(gone.map((c) => `“${c.what}”`), 3);
     if (all.length <= n) throw said(n === 1 ? 'that is the very first commit, so there is nothing before it to go back to' : `there are only ${number(all.length)} commits`);
     if ((await this.git.read(dir, ['rev-list', '--parents', '-1', 'HEAD'])).split(' ').length > 2 && n === 1) {
-      if (!(await ask(`The last commit, ${what}, brought two branches together. Shall I add one that takes it back?`))) return null;
+      if (!(await ask(`The last commit, ${what}, brought two branches together. Shall I add one that takes it back?${await this.aware(dir, WRITES)}`))) return null;
       await this.git.write(dir, ['revert', '--no-edit', '-m', '1', 'HEAD'], { trusted: true });
       return { said: 'That merge is taken back by a new commit.' };
     }
     if (await this.published(dir)) {
-      if (!(await ask(`${what} ${n === 1 ? 'is' : 'are'} on the server already, where others may have ${n === 1 ? 'it' : 'them'}. The safe way is a new commit that takes ${n === 1 ? 'it' : 'them'} back. Shall I do that?`))) return null;
+      if (!(await ask(`${what} ${n === 1 ? 'is' : 'are'} on the server already, where others may have ${n === 1 ? 'it' : 'them'}. The safe way is a new commit that takes ${n === 1 ? 'it' : 'them'} back. Shall I do that?${await this.aware(dir, WRITES)}`))) return null;
       try { await this.git.write(dir, ['revert', '--no-edit', `HEAD~${n}..HEAD`], { trusted: true }); } catch (e) { await this.git.write(dir, ['revert', '--abort']).catch(() => {}); throw said(`that can’t be taken back cleanly, because later changes touch the same lines, so I left it (${e.message})`); }
       return { said: `Taken back with ${n === 1 ? 'a new commit' : 'new commits'}. It isn’t pushed yet.` };
     }
@@ -194,7 +195,7 @@ class Deeds {
     if (await this.published(dir)) throw said('that commit is on the server already; changing its words would make trouble for everybody who has it');
     const [last] = await this.commits(dir, ['-1']);
     if (!last) throw said('there is no commit yet');
-    if (!(await ask(`Change the words of the last commit from “${last.what}” to “${message}”?`))) return null;
+    if (!(await ask(`Change the words of the last commit from “${last.what}” to “${message}”?${await this.aware(dir, [...WRITES, 'post-rewrite'])}`))) return null;
     await this.backup(dir, 'HEAD', 'before-reword');
     await this.git.write(dir, ['commit', '--amend', '--only', '-F', '-'], { trusted: true, input: `${message}\n` });
     return { said: `It’s called “${message}” now.` };
@@ -209,7 +210,7 @@ class Deeds {
 
   /** The branch that somebody means: by its name, or "the login one". */
   async ref(dir, said_, { local = false } = {}) {
-    const all = (await this.git.read(dir, ['for-each-ref', 'refs/heads', ...(local ? [] : ['refs/remotes', 'refs/tags']), '--format=%(refname:short)'])).split('\n').filter((n) => n && !/\/HEAD$|^origin$/.test(n)), t = said_.trim().replace(/^["“'`]|["”'`.]$/g, ''), low = branchName(t).toLowerCase();
+    const all = (await this.git.read(dir, ['for-each-ref', 'refs/heads', ...(local ? [] : ['refs/remotes', 'refs/tags']), '--format=%(refname:short)'])).split('\n').filter((n) => n && !/\/HEAD$|^origin$|^(?:origin\/)?-/.test(n)), t = said_.trim().replace(/^["“'`]|["”'`.]$/g, ''), low = branchName(t).toLowerCase();
     const near = [(n) => n === t, (n) => n.toLowerCase() === low, (n) => n.toLowerCase().replace(/^origin\//, '') === low, (n) => n.toLowerCase().split('/').at(-1) === low, (n) => n.toLowerCase().includes(low)].map((f) => all.filter(f)).find((x) => x.length);
     if (near?.length === 1 || near?.[0] === t) return near[0];
     if (near) throw said(`several branches could be meant: ${list(near)}`);
@@ -358,7 +359,7 @@ class Deeds {
     if (!s.behind) return { said: `You have the newest already.${s.ahead ? ` ${upper(many(s.ahead, 'commit'))} of yours ${s.ahead === 1 ? 'is' : 'are'} not pushed yet.` : ''}` };
     const news = await this.commits(dir, ['HEAD..@{upstream}', '-30']);
     if (!s.ahead) { await this.git.write(dir, ['merge', '--ff-only', '@{upstream}']); return { said: `Got ${many(news.length, 'new commit')}: ${list(news.map((c) => `“${c.what}”`), 3)}.` }; }
-    if (!(await ask(`You have ${many(s.ahead, 'commit')} that the server doesn’t, and it has ${many(s.behind, 'commit')} that you don’t. Shall I bring the two together?`))) return null;
+    if (!(await ask(`You have ${many(s.ahead, 'commit')} that the server doesn’t, and it has ${many(s.behind, 'commit')} that you don’t. Shall I bring the two together?${await this.aware(dir, JOINS)}`))) return null;
     return this.join(dir, '@{upstream}', 'what is on the server');
   }
 
@@ -366,7 +367,7 @@ class Deeds {
     const s = await this.state(dir), b = await this.ref(dir, name), news = await this.commits(dir, [`HEAD..${b}`, '-60']);
     if (!news.length) return { said: `All of ${b} is in ${s.branch} already.` };
     if (s.changed.length || s.staged.length) throw said('commit or put aside your open changes first, then I can bring the two together');
-    if (!(await ask(`Bring ${b} into ${s.branch}? That is ${many(news.length, 'commit')}.${await this.aware(dir, ['pre-merge-commit', 'commit-msg'])}`))) return null;
+    if (!(await ask(`Bring ${b} into ${s.branch}? That is ${many(news.length, 'commit')}.${await this.aware(dir, JOINS)}`))) return null;
     return this.join(dir, b, b);
   }
   async join(dir, ref, name) {
@@ -393,7 +394,7 @@ class Deeds {
     const s = await this.state(dir);
     if (!s.doing) return { said: 'There’s no merge under way.' };
     if (s.clash.length) throw said(`there ${s.clash.length === 1 ? 'is still a conflict' : 'are still conflicts'} in ${list(s.clash.map(base))}`);
-    if (!(await ask(`Finish the ${s.doing} on ${s.branch || 'this branch'} now?${await this.aware(dir, ['pre-commit', 'commit-msg'])}`))) return null;
+    if (!(await ask(`Finish the ${s.doing} on ${s.branch || 'this branch'} now?${await this.aware(dir, [...WRITES, s.doing === 'merge' ? 'post-merge' : 'post-rewrite'])}`))) return null;
     // Only now does git hear that they are settled, so that "undo that" can bring a conflict back until then.
     if (s.settled.length) await this.git.write(dir, ['add', '--', ...s.settled.map((f) => `:(literal)${f}`)], { trusted: true });
     await this.git.write(dir, s.doing === 'merge' ? ['commit', '--no-edit'] : [s.doing, '--continue'], { trusted: true });
@@ -414,7 +415,7 @@ class Deeds {
     if (!s.branch) throw said('you’re not on a branch');
     if (s.empty) throw said('there is no commit yet that could be pushed');
     if (!remote || remote === '.') throw said('this project has no server yet; make an empty repository on GitHub and tell me its address');
-    const at = url(await this.git.read(dir, ['remote', 'get-url', '--push', remote])), to = s.upstream ? s.upstream.slice(remote.length + 1) : s.branch, target = `${remote}/${to}`;
+    const at = list([...new Set((await this.git.read(dir, ['remote', 'get-url', '--push', '--all', remote])).split('\n').filter(Boolean).map(url))], 99), to = s.upstream ? s.upstream.slice(remote.length + 1) : s.branch, target = `${remote}/${to}`;
     const news = await this.commits(dir, s.upstream ? ['@{upstream}..HEAD', '-100'] : ['HEAD', '--not', `--remotes=${remote}`, '-100']);
     if (s.upstream && !news.length && !s.behind) return { said: 'Everything is on the server already.' };
     const what = `${many(news.length, 'commit')}${news.length ? ` (${list(news.map((c) => `“${c.what}”`), 3)})` : ''}`, aware = await this.aware(dir, ['pre-push']);
@@ -456,7 +457,7 @@ class Deeds {
     const s = await this.state(dir), b = await this.ref(dir, name), mine = await this.commits(dir, [`${b}..HEAD`, '-60']);
     if (s.open.length) throw said('commit or put aside your open changes first');
     if (!mine.length) return { said: `${s.branch} has nothing of its own on top of ${b}.` };
-    if (!(await ask(`Move ${many(mine.length, 'commit')} of ${s.branch} on top of ${b}? They get new numbers.${(await this.published(dir, 'HEAD')) ? ' They’re on the server already: whoever has them gets into trouble, and you’d have to overwrite the branch there.' : ''} I keep a copy of how it is now.`, { always: true }))) return null;
+    if (!(await ask(`Move ${many(mine.length, 'commit')} of ${s.branch} on top of ${b}? They get new numbers.${(await this.published(dir, 'HEAD')) ? ' They’re on the server already: whoever has them gets into trouble, and you’d have to overwrite the branch there.' : ''} I keep a copy of how it is now.${await this.aware(dir, ['pre-rebase', 'post-checkout', ...WRITES, 'post-rewrite'])}`, { always: true }))) return null;
     const was = await this.backup(dir, 'HEAD', 'before-rebase');
     try { await this.git.write(dir, ['rebase', b], { trusted: true }); } catch (e) {
       const { clash } = await this.state(dir);

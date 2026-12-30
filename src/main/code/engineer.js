@@ -138,7 +138,7 @@ class Engineer {
   /** Asks once for each command as it is written now; another text under the same name is asked for anew. */
   async allowed(dir, cmd, { ask, more = '' }) {
     if (!more && this.store.ok(dir, cmd)) return ask(`Run “${cmd.what}” in ${path.basename(dir)}?`, { small: true });
-    if (!(await ask(`Run “${cmd.what}” in ${dir}?${cmd.does ? ` It starts: ${hide(cmd.does).slice(0, 160)}.` : ''}${more} ${this.store.ok(dir, cmd) ? '' : 'I’ll remember that for this project.'}`.trim()))) return false;
+    if (!(await ask(`Run “${cmd.what}” in ${dir}?${cmd.does ? ` It starts: ${hide(cmd.does).slice(0, 160)}${hide(cmd.does).length > 160 ? ' … and more that is too long to show; look at it first if the project isn’t yours' : ''}.` : ''}${more} ${this.store.ok(dir, cmd) ? '' : 'I’ll remember that for this project.'}`.trim()))) return false;
     this.store.allow(dir, cmd);
     return true;
   }
@@ -265,7 +265,7 @@ class Engineer {
       else if (s.empty) message = plainly;
       else {
         let bits = '';
-        for (const f of fresh.slice(0, 3)) bits += `\n# ${f} (new)\n${await open(path.join(dir, f)).then((o) => hide(o.text).slice(0, 700), () => '')}`;
+        for (const f of fresh.slice(0, 3)) bits += `\n# ${f} (new)\n${await place(dir, f).then((at) => open(at.file)).then((o) => hide(o.text).slice(0, 700), () => '')}`;
         message = think ? talk.cleaned(await think(talk.message(diff + bits, { earlier: await this.deeds.commits(dir, ['-5']), fresh }), { first: true, stuck: 0 })) : '';
         message ||= plainly || `Change ${one || `${number(ready.files.length)} files`}`;
       }

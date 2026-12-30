@@ -17,8 +17,9 @@ const PLACES = {
 const ENV = { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat', PAGER: 'cat', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', GIT_MERGE_AUTOEDIT: 'no', LC_ALL: 'C', LANGUAGE: 'C', GIT_ALLOW_PROTOCOL: 'https:http:ssh:git:file' };
 const DROPPED = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_EXTERNAL_DIFF', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT', 'GIT_NAMESPACE', 'GIT_OBJECT_DIRECTORY'];
 /** Settings that name a program, when they stand in the project and not in the user's own settings. */
-const PROGRAMS = /^(?:filter\..+\.(?:clean|smudge|process)|merge\..+\.driver|core\.(?:sshcommand|gitproxy|askpass|alternaterefscommand)|gpg\.(?:.+\.)?program|credential\.(?:.+\.)?helper|remote\..+\.(?:uploadpack|receivepack|vcs))$/i;
+const PROGRAMS = /^(?:filter\..+\.(?:clean|smudge|process)|merge\..+\.driver|core\.(?:sshcommand|gitproxy|askpass|alternaterefscommand)|gpg\.(?:.+\.)?program|gpg\.ssh\.defaultkeycommand|hook\..+\.command|credential\.(?:.+\.)?helper|remote\..+\.(?:uploadpack|receivepack|vcs))$/i;
 const CLOUD_MS = 120e3, HERE_MS = 30e3;
+const MOST = 390e3; // letters of settings; ../craft/run.js keeps only the end of what is longer, and the beginning would go unseen
 
 const says = (e) => String(e || '').replace(/^(?:hint|warning): .*$/gm, '').trim();
 /** What git says went wrong, for somebody who doesn't know git. */
@@ -39,10 +40,19 @@ function plainly(err) {
   return (/(?:fatal|error): ([^\n]{3,200})/.exec(t)?.[1] || t.split('\n')[0].slice(0, 200) || 'git gave up without saying why').replace(/\.$/, '');
 }
 
+const stamp = (file) => { try { const s = fs.statSync(file); return `${s.mtimeMs}:${s.ctimeMs}:${s.size}`; } catch { return ''; } };
+/** Where git keeps its things for this folder: mostly .git, but that can also be a file that names the place. */
+function home(dir) {
+  const at = path.join(dir, '.git');
+  try { if (fs.statSync(at).isFile()) return path.resolve(dir, /^gitdir: (.+)$/m.exec(fs.readFileSync(at, 'utf8'))[1].trim()); } catch {}
+  return at;
+}
+const strange = (dir) => Object.assign(new Error(`the git settings of ${path.basename(dir)} are not like any I know and could start a program, so I leave it alone`), { said: true });
+
 class Git {
   /** @param finder of ../craft/find.js */
   constructor({ finder, start = run }) {
-    Object.assign(this, { finder, start, guards: new Map() });
+    Object.assign(this, { finder, start, guards: new Map(), inner: new Map() });
   }
 
   async file() {
@@ -59,19 +69,48 @@ class Git {
     });
   }
 
-  /** The project's own settings that would start a program, as { name: value }. Looked at again once its settings have changed. */
-  async programs(dir) {
-    const file = path.join(dir, '.git', 'config'), stamp = (() => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } })(), had = this.guards.get(dir);
-    if (had && stamp && had.stamp === stamp) return had.found;
-    // Asking for the settings starts nothing, not even with a hostile project.
-    const { code, out } = await this.call(dir, ['config', '--show-scope', '--list', '-z']).catch((e) => { if (e.code === 'ENOENT' || e.said) throw e; return { code: 1, out: '' }; });
-    const found = {}, parts = code ? [] : out.split('\0');
-    for (let i = 0; i + 1 < parts.length; i += 2) {
-      const [name, ...value] = parts[i + 1].split('\n');
-      if (/^(?:local|worktree)$/.test(parts[i]) && PROGRAMS.test(name) && value.join('\n')) found[name] = value.join('\n');
-    }
-    this.guards.set(dir, { stamp, found });
+  /**
+   * The project's own settings that would start a program, as { name: value }, with those of the projects inside it: git
+   * looks into these as well, with their settings. Looked at again once something of it has changed.
+   */
+  async programs(dir, deep = 0) {
+    const found = { ...(await this.own(dir)) };
+    if (deep > 8) throw strange(dir);
+    for (const at of await this.within(dir)) Object.assign(found, await this.programs(at, deep + 1));
     return found;
+  }
+  async own(dir) {
+    const at = home(dir), now = stamp(path.join(at, 'config')), mark = `${now} ${stamp(path.join(at, 'config.worktree'))}`, had = this.guards.get(dir);
+    if (had && now && had.mark === mark) return had.found;
+    // Asking for the settings starts nothing, not even with a hostile project.
+    const ask = (...how) => this.call(dir, ['config', ...how, '--list', '-z']);
+    let { code, out } = await ask('--show-scope'), scoped = !code;
+    if (code) ({ code, out } = await ask('--local', '--includes')); // git before 2.26
+    if (out.length > MOST) throw strange(dir);
+    const found = {}, parts = code ? [] : out.split('\0');
+    let more = false; // a file that is taken in can change without this one
+    for (let i = scoped ? 1 : 0; i < parts.length; i += scoped ? 2 : 1) {
+      const [name, ...value] = parts[i].split('\n');
+      if (scoped && !/^(?:local|worktree)$/.test(parts[i - 1])) continue;
+      if (/^include(?:if)?\./i.test(name)) more = true;
+      if (!PROGRAMS.test(name) || !value.join('\n')) continue;
+      if (name.includes('=')) throw strange(dir); // -c would take it for another name, and not switch it off
+      found[name] = value.join('\n');
+    }
+    this.guards.set(dir, { mark: more ? null : mark, found });
+    return found;
+  }
+  /** The folders of other projects in this one, as its index names them. */
+  async within(dir) {
+    const now = stamp(path.join(home(dir), 'index')), had = this.inner.get(dir);
+    if (!now) return [];
+    if (had?.now === now) return had.all.filter((d) => fs.existsSync(path.join(d, '.git')));
+    const all = [];
+    let odd = false;
+    await this.call(dir, ['ls-files', '--stage'], { onLine: (l, of) => { const m = of === 'out' && /^160000 \S+ \d\t(.+)$/.exec(l); if (m) m[1].startsWith('"') ? (odd = true) : all.push(path.join(dir, m[1])); } });
+    if (odd) throw strange(dir);
+    this.inner.set(dir, { now, all });
+    return all.filter((d) => fs.existsSync(path.join(d, '.git')));
   }
 
   /** What a commit, push or switch would start here besides git: hooks and programs that the project names. */
