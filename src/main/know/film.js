@@ -55,7 +55,6 @@ const programs = [
       [TITLE, 'Title: Edit (shift+4), Effects, Titles, drag Text or Text+ above the picture, write it in the Inspector. Keep it inside the safe area and on for three seconds at least; Lower Third is in the same list.'],
       [TRANSITION, 'Transition: select the cut, ctrl+t adds a cross dissolve. It needs spare material on both sides of the cut: trim both clips by half a second if nothing comes. Drag its edge to change the length. Fades: the white handles in the upper corners of the clip.'],
       [CUT, 'Cut: ctrl+b splits at the playhead. Select the piece: menu Edit, Ripple Delete closes the gap, Delete Selected leaves it. Trim, Ripple, Start to Playhead (End to Playhead) does both at once. Dragging an edge ripples in trim mode (t); a goes back.'],
-      [/\b(?:studio|free version|pro version|watermark|upgrade|paid)\b/i, 'Only in Studio (paid once): Voice Isolation, Magic Mask, subtitles from audio, Smart Reframe, noise reduction for pictures, Speed Warp, SuperScale, more than UHD at 60 fps, scripts in Python from 21.1 on. Buying: always confirm.'],
     ],
   },
   {
@@ -81,7 +80,6 @@ const programs = [
       [/\brecord\b|\brecording (?:a|my|the|nothing|does)|\bmicrophone\b|\bmic\b/i, 'Record: choose the microphone under Audio Setup, r starts, space stops. Peaks between -12 and -6 dB; red at 0 cannot be repaired. Leave five seconds of silence at the start, the noise reduction needs them.'],
       [/\bimport|\b(?:add|open|load|join|append|put)\b.*\b(?:file|music|track|recording|intro|jingle|song)s?\b/i, 'Another file in it: ctrl+shift+i, it comes on a track of its own. One after the other: drag the clip by its upper edge to the end of the first. Same track: ctrl+x, click there, ctrl+v.'],
       [/\bcut\b|\bcutting\b|\bsplit|\btrim|\b(?:remove|delete|take out)\b.*\b(?:part|section|bit|seconds?|beginning|start|end|word|ums?|sentence|cough)s?\b/i, 'Cut out: select it, listen with space, press delete. Whether the rest moves up: in 3 it does; 4 leaves a gap where it is set so, then shift+delete closes it on this track, ctrl+delete on all. z puts the edges where nothing clicks. ctrl+i only splits.'],
-      [/\baudacity (?:4|four|3|three)\b|\bversion\b|\baup[34]?\b|\bmacros?\b|\bold project/i, 'Audacity 4 (September 2026) keeps projects as .aup4 and turns a .aup3 into a copy that 3 cannot open. Some of 3 is missing in 4.0, such as macros, time tracks and the mixer. Both can be on one PC.'],
     ],
   },
   {
