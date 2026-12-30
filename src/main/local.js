@@ -385,7 +385,8 @@ function understand(t, c, depth = 0) {
   if (told) return { steps: told, complete: true };
   const short = tidy(t);
   if (takenBack(short)) {
-    const before = short.replace(/[\s,.;!?-]+(?:(?:no|oh|wait|sorry|actually|or)[\s,.]+)*(?:never|forget|actually|don'?t|no|cancel|scratch|leave|skip)\b.*$/i, '');
+    const before = short.replace(/[\s,.;!?-]+(?:(?:no|oh|wait|sorry|actually|or)[\s,.]+)*(?:never|forget|actually|don'?t|no|cancel|scratch|leave|skip)\b.*$/i, '')
+      .replace(/[\s,]+(?:and|but|or|so|then)(?:[\s,]+(?:then|oh|no|actually))*$/i, ''); // "open Chrome and never mind"
     if (before.split(SPLIT).every((p) => matchClause(p, c))) return { steps: [LEAVE], complete: true };
   }
   const fixed = depth < 3 ? settled(short, c) : null;
