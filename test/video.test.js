@@ -31,6 +31,53 @@ test('captions come in five kinds of files and give the same list', () => {
   assert.deepEqual(rowsOf('<html>nothing</html>'), []);
 });
 
+test('captions that come in many pieces are one list on the clock of the film', () => {
+  const piece = (n, start, long, local, ts, rows) => `PART ${start} ${long}\nWEBVTT\nX-TIMESTAMP-MAP=MPEGTS:${ts},LOCAL:${local}\n\n${vtt(rows).replace(/^WEBVTT\s*/, '')}\n`;
+  const read = (...parts) => cuesOf(rowsOf(parts.join('\n'))).map((c) => [c.at, c.text]);
+  const all = [[1, 'First comes the crop.'], [9, 'It goes over the border.'], [12, 'Then the warmth.']];
+  // Each piece on its own clock
+  assert.deepEqual(read(piece(0, 0, 10, '00:00:00.000', 900000, [[1, 3, all[0][1]], [9, 11, all[1][1]]]), piece(1, 10, 10, '00:00:00.000', 1800000, [[-0 + 2, 4, all[2][1]]])), all);
+  // One clock for all, and what stands in two pieces once
+  assert.deepEqual(read(piece(0, 0, 10, '00:00:00.000', 900000, [[1, 3, all[0][1]], [9, 11, all[1][1]]]), piece(1, 10, 10, '00:00:00.000', 900000, [[9, 11, all[1][1]], [12, 14, all[2][1]]])), all);
+  // The clock begins again in between
+  assert.deepEqual(read(piece(0, 0, 10, '00:00:00.000', 2 ** 33 - 450000, [[1, 3, all[0][1]], [9, 11, all[1][1]]]), piece(1, 10, 10, '00:00:00.000', 450000, [[2, 4, all[2][1]]])), all);
+  // No word about the clock at all
+  assert.deepEqual(read(`PART 0 10\n${vtt([[1, 3, all[0][1]], [9, 10, all[1][1]]])}`, `PART 20 10\n${vtt([[2, 4, all[2][1]]])}`), [all[0], all[1], [22, all[2][1]]]);
+});
+
+test('a program is known by whole words, so that no other window is worked in', () => {
+  const { runs } = require('../src/main/video/lesson');
+  for (const [program, exe, title, want] of [
+    ['Word', 'winword', 'Letter.docx - Word', true], ['Microsoft Word', 'winword', 'Document1 [Compatibility Mode] - Word (Preview)', true], ['Word', 'wordpad', 'x - WordPad', false], ['Word', '1password', '1Password', false],
+    ['Photoshop', 'photoshop', 'harbor.png @ 100% (RGB/8)', true], ['Adobe Photoshop CS6', 'photoshop', 'x @ 50%', true], ['Affinity Photo', 'applicationframehost', 'harbor.png - Photos', false], ['Affinity Photo 2', 'photo', 'Affinity Photo 2', true],
+    ['Paint', 'mspaint', 'Untitled - Paint', true], ['Paint', 'paintdotnet', 'x.png - paint.net 5.0.13', false], ['Paint.NET', 'paintdotnet', 'x.png - paint.net 5.0.13', true], ['Paint 3D', 'mspaint', 'Untitled - Paint', false],
+    ['OBS Studio', 'obs64', 'OBS 30.0.2 - Profile: Untitled - Scenes: Untitled', true], ['After Effects', 'afterfx', 'Adobe After Effects 2024 - C:\\x\\Untitled Project.aep', true], ['DaVinci Resolve', 'resolve', 'Project Manager', true],
+    ['Visual Studio Code', 'code', 'a.js - web - Visual Studio Code', true], ['Visual Studio', 'code', 'a.js - web - Visual Studio Code', false], ['Notepad', 'notepad++', 'a.txt - Notepad++', false],
+    ['GIMP 2.10', 'gimp-2.10', '*[harbor] (imported)-1.0 (RGB) – GIMP', true], ['Excel', 'explorer', 'How to use Excel', false],
+  ]) assert.equal(runs({ exe, title }, program), want, `${program} in ${exe}: ${title}`);
+  assert.equal(runs({ exe: 'chrome', title: 'Letter - Google Docs - Google Chrome' }, 'Google Docs', true), true);
+  assert.equal(runs({ exe: 'chrome', title: 'Passwords - Google Chrome' }, 'Word', true), false);
+});
+
+test('the page that was opened to look at the video again is closed when the list is put away, also while it still loads', async () => {
+  const { Lesson } = require('../src/main/video/lesson');
+  let shut = 0, came;
+  const page = { still: async () => ({ image: 'data:x' }), close: () => shut++ }, how = { video: { url: 'https://example.org/v' }, steps: [] };
+  const lesson = new Lesson({ agent: {}, visit: () => new Promise((r) => (came = () => r(page))) });
+  lesson.how = how;
+  const first = lesson.picture({ id: 's1', at: 3 });
+  came();
+  assert.deepEqual(await first, { image: 'data:x' });
+  lesson.drop();
+  assert.equal(shut, 1);
+  lesson.how = how;
+  const second = lesson.picture({ id: 's1', at: 3 });
+  lesson.drop();
+  came();
+  assert.equal(await second, null);
+  assert.deepEqual([shut, lesson.stills.size], [2, 0]);
+});
+
 test('captions that roll say each word once', () => {
   const cues = cuesOf([[0, 2, 'so today we look'], [2, 2.01, 'so today we look'], [2.01, 4, 'so today we look\nat the settings of'], [4, 6, 'at the settings of\nthe camera']]);
   assert.equal(cues.map((c) => c.text).join(' '), 'so today we look at the settings of the camera');

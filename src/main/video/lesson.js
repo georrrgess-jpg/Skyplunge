@@ -46,6 +46,25 @@ async function copyOf(file) {
   throw new Error(`There are too many copies of ${path.basename(file)} already.`);
 }
 
+const MAKER = /^(?:microsoft|adobe|libreoffice|openoffice|apache|google|autodesk|corel|affinity|davinci|the|ms|studio|editor)$/, EDITION = /^(?:v?\d[\d.]*|v|cs\d|cc|ce|pro|x64|x86|bit|beta|preview|portable|classic|free|trial|desktop|app|version|edition|community)$/;
+const tokensOf = (s) => String(s || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').split(/[^\p{L}\p{N}+]+/u).filter(Boolean);
+/** The words that make the name, without the maker, the version and the edition. "Paint 3D" keeps its 3D. */
+const coreOf = (words) => { const own = words.filter((w) => !MAKER.test(w)), name = own.filter((w, i) => !i || !EDITION.test(w)); return name.length ? name : words; };
+/**
+ * Whether a window belongs to a program, by whole words: "Word" is neither WordPad nor 1Password, and Photoshop is not Photos.
+ * A page has its name somewhere in the title of the browser. A program has it at the end, or at the beginning with its version.
+ */
+function runs(w, program, web = false) {
+  const want = coreOf(tokensOf(program)), name = want.join(' '), plain = want.join('');
+  if (!want.length) return true;
+  const title = tokensOf(w.title);
+  if (web) return ` ${title.join(' ')} `.includes(` ${name} `) || (plain.length > 5 && title.join('').includes(plain));
+  const own = coreOf(tokensOf(String(w.exe || '').replace(/\.exe$/i, '').replace(/(?:[-_ ]?(?:x?64|32|\d[\d.]*|portable))+$/i, '')));
+  if (own.length && (own.join('') === plain || (want.length > 1 && want.at(-1).length > 3 && own.join(' ') === want.at(-1)))) return true;
+  const segments = String(w.title || '').split(/\s[-–—|]\s/), named = (s) => coreOf(tokensOf(s)).join(' ') === name;
+  return named(segments.at(-1)) || (segments.length > 1 && tokensOf(segments[0]).length > want.length && named(segments[0]));
+}
+
 class Lesson {
   /**
    * @param deps { agent, ask(request, signal, paid) or null without a key, visit(url, signal), find(name) => [{ file }], way(exe, name),
@@ -62,6 +81,7 @@ class Lesson {
     this.ctl?.abort(new Aborted());
     this.ctl = null;
     this.waiting?.end({ kind: 'stop' });
+    this.shutVideo();
     this.phase = 'idle'; // reading | choose | list | opening | running | done | stopped
     this.how = null;
     this.out = new Set();
@@ -205,12 +225,13 @@ class Lesson {
   }
 
   /** Whether a window belongs to the program of the video. */
-  is(w) {
+  is(w, loose = false) {
     const { how } = this;
     if (!w) return false;
     if (how.web && !which(w.exe)) return false;
     if (how.exe && !how.web) return w.exe === how.exe;
-    // A page has its name somewhere in the title of the browser, a program has it at the end.
+    if (!loose) return runs(w, how.program, how.web);
+    // The user says that this is it: then it need only look like it.
     const want = keyOf(how.program).replace(/[^\p{L}\p{N}]+/gu, ''), at = (how.web ? w.title : `${w.exe} ${w.title.split(/\s[-–—|]\s/).at(-1)}`).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const word = keyOf(how.program).split(/\s+/).filter((x) => x.length > 3 && !/^(?:microsoft|adobe|libreoffice|studio|editor)$/.test(x)).at(-1);
     return !want || at.includes(want) || (!!word && at.includes(word));
@@ -289,7 +310,9 @@ class Lesson {
     const a = await this.wait({ kind: 'open', text, step: null, still: '' }, signal);
     if (a?.kind === 'own' && this.how.web && this.alone) { this.mine = true; return; }
     if (a?.kind !== 'done' && a?.kind !== 'fine') throw new Error('Then I’ll leave it at that. Nothing has been changed.');
-    if (!this.is(this.agent.front())) throw new Error(`${this.how.program || 'The program'} isn’t in front, so I haven’t begun.`);
+    const w = this.agent.front();
+    if (!this.is(w, true)) throw new Error(`${this.how.program || 'The program'} isn’t in front, so I haven’t begun.`);
+    if (!this.how.web) this.how.exe ||= w.exe || '';
   }
 
   tools() {
@@ -317,9 +340,12 @@ class Lesson {
     if (had !== undefined) return had ? { image: had } : null;
     if (!this.how.video.url || this.film?.locked || this.allow?.() === false || (step.taste && byHeart(this.how))) return null;
     this.looked++;
-    let player = null;
+    const { visits } = this;
     try {
-      player = this.again ||= await this.visit(this.how.video.url, this.agent.ctl?.signal);
+      const player = this.again || await this.visit(this.how.video.url, this.agent.ctl?.signal);
+      // Put away while the page was on its way: nobody would close it any more.
+      if (visits !== this.visits) { player.close?.(); return null; }
+      this.again = player;
       const s = await player.still(step.at + 1.1, WIDE, this.agent.ctl?.signal);
       this.stills.set(step.id, s.image || '');
     } catch { this.stills.set(step.id, ''); }
@@ -372,9 +398,14 @@ class Lesson {
   // --- afterwards ---------------------------------------------------------------------------------------------------
   over() {
     this.stills.clear(); // the pictures of the video go as soon as it is over
+    this.shutVideo();
+    this.card?.(null);
+  }
+  /** Closes the page that was opened to look at the video once more. */
+  shutVideo() {
     this.again?.close?.();
     this.again = null;
-    this.card?.(null);
+    this.visits = (this.visits || 0) + 1;
   }
 
   doneWords(steps) {
@@ -465,4 +496,4 @@ class Lesson {
   }
 }
 
-module.exports = { Lesson, copyOf, WORKS };
+module.exports = { runs, Lesson, copyOf, WORKS };

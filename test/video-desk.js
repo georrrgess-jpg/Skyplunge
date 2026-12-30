@@ -78,6 +78,7 @@ async function studio(t, world, options) {
     return a;
   };
   if (world.still) { const same = print(); r.agent.glimpse = async () => same; } // a program that never shows what it did
+  else if (world.blinks) { const calm = new Uint8Array(4000).fill(120), blink = calm.slice().fill(0, 10, 14); r.agent.glimpse = async () => (Date.now() % 1060 < 530 ? calm : blink); } // only a caret comes and goes
   else r.agent.glimpse = async () => print();
   const { grab } = r.agent.screen;
   r.agent.screen.grab = async (...a) => ({ ...(await grab(...a)), look: print() });

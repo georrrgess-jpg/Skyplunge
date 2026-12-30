@@ -16,7 +16,7 @@ const { takesCommands } = require('../shells');
 const MENU = 50011, TAB = 50019, BUTTONS = new Set([50000, 50002, 50003, 50011, 50013, 50019, 50031, 50005, 50007]), BOXES = new Set([50002, 50003, 50004, 50013, 50015, 50016]);
 const LOOK_MS = 90, SHOWS_MS = 2600, MOST_MENUS = 14, MOST_DEEP = 14, MOST_ROWS = 260, SEARCH_MS = 16000;
 const SURE = 0.86, AHEAD = 0.18; // how alike two names have to be, and how far ahead of the next, to press without asking
-const SAME = 0.00006;
+const SAME = 0.00006, LITTLE = 60, STAYS_MS = 650; // of the picture; dots, as many as the clock may have; a caret is gone again before that
 
 const pathKey = (p) => p.map(keyOf).join('>');
 const quoted = (s) => String(s).replace(/"/g, '');
@@ -363,16 +363,20 @@ class Follow {
       if (now && !fits(now, want)) return { ok: false, why: `“${step.label}” says ${now} and not ${want}.` };
     }
     const known = !!step.ok?.length, all = known ? step.ok : step.loose ? [] : step.see, want = all.filter((w) => !before.had.includes(w)), end = Date.now() + (want.length ? SHOWS_MS : 700);
-    let moved = false;
+    let moved = false, small = 0, till = end; // since when only a little is different
     do {
       this.halt(batch);
       const title = input.foregroundTitle();
       for (const w of want) if (sameTitle(title, w) || await uia.sees(this.hwnd, [w])) return { ok: true, labels: [w, ...all.filter((x) => x !== w)] };
       const now = await agent.glimpse().catch(() => null);
-      moved ||= title !== before.title || String(this.hwnd) !== before.hwnd || !now || !before.look || differs(before.look, now) > SAME;
+      moved ||= title !== before.title || String(this.hwnd) !== before.hwnd || !now || !before.look;
+      const much = moved ? 0 : this.moved(before.look, now);
+      if (much > LITTLE) moved = true;
+      // A few dots may be a ticked box, but also the clock or a caret that blinks: they have to be in this window, and to stay.
+      else if (much) { small ||= Date.now(); till = Math.max(end, small + STAYS_MS); if (Date.now() - small >= STAYS_MS) moved = true; } else small = 0;
       if (moved && !want.length) break;
       await sleep(LOOK_MS);
-    } while (Date.now() < end);
+    } while (Date.now() < till);
     if (step.loose && moved) return { ok: true };
     if (!moved) {
       // A tool that is chosen already, or a tick that is there already, changes nothing, and it need not.
@@ -394,6 +398,16 @@ class Follow {
       if (data?.same === false) return { ok: false, why: typeof data.why === 'string' ? data.why.slice(0, 140) : '' };
     }
     return { ok: false, why: `I expected to see “${want[0]}”.` };
+  }
+
+  /** How many dots of the small picture are different, or 0 when that is nothing or only outside of the window. */
+  moved(was, now) {
+    const { agent } = this, n = Math.round(differs(was, now) * now.length);
+    if (n / now.length <= SAME) return 0;
+    if (n > LITTLE) return n;
+    let bounds = null;
+    try { ({ bounds } = agent.screen.target(agent.screen.current())); } catch {} // no live view to say how large the screen is
+    return !bounds || require('../agent').moved(was, now, { bounds }, agent.input.area?.(this.hwnd)) ? n : 0;
   }
 
   async chosen(path) {

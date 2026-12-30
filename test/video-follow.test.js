@@ -139,6 +139,21 @@ test('when the right thing changes nothing on the screen he asks once, and does 
   assert.deepEqual([r.job.count.searched, r.failed], [0, null]);
 });
 
+test('a caret that blinks is not taken for a step that has worked', async (t) => {
+  for (let i = 0; i < 3; i++) {
+    const r = await run(t, how([{ does: 'menu', path: ['Colors', 'Invert'], label: 'Invert' }]), { world: { ...PHOTO, blinks: true }, wait: () => ({ kind: 'fine' }) });
+    assert.match(r.asked[0]?.why || 'not asked', /Nothing on the screen has changed/);
+  }
+});
+
+test('a few dots count when they are in the window and stay, and a clock beside it does not', () => {
+  const job = new Follow({ agent: { screen: { current: () => 1, target: () => ({ bounds: { x: 0, y: 0, width: 3840, height: 2160 } }) }, input: { foreground: () => 1, area: () => ({ x: 0, y: 0, w: 3840, h: 2080 }) } }, how: {}, tools: {} });
+  const was = new Uint8Array(384 * 216).fill(200), at = (row) => { const now = was.slice(); now.fill(20, row * 384 + 100, row * 384 + 112); return now; };
+  assert.equal(job.moved(was, at(20)), 12);
+  assert.equal(job.moved(was, at(214)), 0);
+  assert.equal(job.moved(was, was.slice()), 0);
+});
+
 test('something dangerous is never taken for what is missing', () => {
   const step = { label: 'Remove noise', does: 'press' };
   const list = closest([{ path: ['Edit', 'Remove'] }, { path: ['Filter', 'Reduce noise'] }], step);
