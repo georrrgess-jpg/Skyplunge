@@ -13,6 +13,8 @@ No new pages this time. About two hundred places in Bob were checked and mended.
 - **More careful:** Scam guard knows more tricks, compared prices stay blank where tax, shipping or billing is unclear, and Trip Keeper asks when a date can be read in two ways.
 - Reload the browser extension once (8.2).
 
+The [8.3 checks](BOB-8.3-REVIEW.md) list what was mended, what was left for later and what still has to be tried on a real PC.
+
 ## Bob 8.2
 
 - Ask **“How much memory are you using?”** to see Bob’s private Windows memory and its three biggest users.
