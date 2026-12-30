@@ -18,7 +18,7 @@ const VOICES = 5; // requests by which he knows how loud and how high they usual
 
 const SOFT = "(?:(?:no|sorry|oh|bob|hey|wait|whoa|um+|uh+|ugh|yes|yeah|okay|ok|well)[\\s,.!]+)*";
 const NOT_YOU = new RegExp(`^${SOFT}(?:(?:i (?:was(?:n't| not)|am not|didn't|did not)|i'm not|we (?:were(?:n't| not)|are not)|we're not|not) (?:talking|speaking|talk|speak|mean|meaning)?\\s*(?:to|with)?\\s*you|(?:that|this|it) (?:was(?:n't| not)|is(?:n't| not)) (?:for|to|meant for|directed at|about) you|(?:that|this) was (?:for|to|meant for) (?:him|her|them|my \\w+|someone else|somebody else|\\p{Lu}\\p{L}+)|i was (?:talking|speaking) to (?!you\\b)[\\p{L}' ]{2,24}|(?:nobody|no one) (?:asked|was talking to) you|(?:not|wasn't) for you)(?:[\\s,]+(?:bob|sorry|though|just now|then))*[\\s.!]*$`, 'iu');
-const YES_YOU = new RegExp(`^${SOFT}(?:(?:i (?:was|am|did)|i'm|yes|yeah)?[\\s,]*(?:talking|speaking|mean|meant) (?:to |with )?you|(?:yes|yeah|yep|of course|sure)[\\s,]+(?:you|bob|for you|please|do(?: it| that)?|go ahead|i (?:was|did|am|do))|you[\\s,]+bob|(?:that|this|it) (?:was|is|'s) for you|(?:that's|that was) for you|for you|go (?:ahead|on)|do (?:it|that)|please do|bob)(?:[\\s,]+(?:bob|please|yes))*[\\s.!]*$`, 'iu');
+const YES_YOU = new RegExp(`^${SOFT}(?:(?:i (?:was|am|did)|i'm|i|yes|yeah)?[\\s,]*(?:talking|speaking|mean|meant) (?:to |with )?you|(?:yes|yeah|yep|of course|sure)[\\s,]+(?:you|bob|for you|please|do(?: it| that)?|go ahead|i (?:was|did|am|do))|you[\\s,]+bob|(?:that|this|it) (?:was|is|'s) for you|(?:that's|that was) for you|for you|go (?:ahead|on)|do (?:it|that)|please do|bob)(?:[\\s,]+(?:bob|please|yes))*[\\s.!]*$`, 'iu');
 const PLAIN_YES = /^(?:(?:um+|oh|uh+)[\s,]+)*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|yes please)[\s.!]*$/i, PLAIN_NO = /^(?:(?:um+|oh|uh+)[\s,]+)*(?:no+|nope|nah|no thanks|not now|never ?mind|leave it|ignore (?:that|it))[\s.!]*$/i;
 const straight = (t) => String(t).replace(/[‘’]/g, "'").trim();
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
@@ -70,7 +70,7 @@ class ForHim {
     try {
       return talk.weigh(() => {
         const plan = !!talk.understand(text).complete, found = plan ? null : talk.skillFor(text), skill = !!found && !found.weak, small = !!smallTalk(text);
-        return { plan, skill, small, known: plan || skill || small || talk.knows(text) };
+        return { plan, skill, small, known: plan || skill || small || !!talk.play?.match?.(text) || talk.knows(text) };
       });
     } catch {
       return {};
@@ -154,6 +154,11 @@ class ForHim {
     this.close();
     if (open) this.habits.learn(open.found, false), this.note('room', open.text);
     this.talk.emit('overheard');
+  }
+
+  /** "I wasn't talking to you", and there is something that it can be about. */
+  blames(text) {
+    return !!(this.open || this.last) && NOT_YOU.test(straight(text));
   }
 
   /** He took something for his that was not. What came of it stops, and he keeps it in mind. */
