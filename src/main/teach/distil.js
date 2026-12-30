@@ -12,6 +12,7 @@ const EMPTY = new Set([0, T.words, T.doc, 50006, 50025, 50026, 50032, 50033, T.b
 const NAMED_BOX = new Set([T.edit, T.drop, 50016]);
 const SHEETS = /^(?:excel|soffice\S*|calc|et)$/;
 const FILES = /^explorer(?:\.exe)?$/i;
+const plainly = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 80);
 const ADDRESS_BOX = /\b(?:address and search|search or enter address|enter address|address bar|adress- und suchleiste|barre d.adresse|barra de direcciones)\b/i;
 const TO_ADDRESS = /^(?:ctrl\+l|alt\+d|f6|ctrl\+t)$/;
 const UNDO = /^(?:ctrl\+z|alt\+backspace)$/, LEAVE = /^(?:alt\+left|browserback|ctrl\+w|ctrl\+f4|alt\+f4)$/, BACK_NAME = /^(?:back|go back|close|cancel|close tab)$/i;
@@ -257,6 +258,14 @@ class Distiller {
       this.put(`set ${boxName(name)}: ${escape(nameFor(next.name))}`, { text: nameFor(next.name), field: name, choice: true, hints: [...(a.hints || []), ...(next.hints || [])] });
       return i + 2;
     }
+    // The open list of a web page is a window of its own that says nothing. What stands in the box afterwards was chosen.
+    const chosen = a.type === T.drop && name && this.chosen(a, i);
+    if (chosen) {
+      this.put(`set ${boxName(name)}: ${escape(chosen)}`, { text: chosen, field: name, choice: true, hints: a.hints || [] });
+      let end = i + 1;
+      while (this.acts[end] && ((this.acts[end].k === 'click' && (EMPTY.has(this.acts[end].type) || !this.acts[end].name)) || (this.acts[end].k === 'text' && !this.acts[end].whole && (!this.acts[end].field?.name || this.acts[end].field.name === a.name)) || /^(?:up|down|enter|home|end)$/.test(combo(this.acts[end])))) end++;
+      return end;
+    }
     if (!name) return this.eye(`Click ${this.what(a)}`, a);
     if ((a.type === T.check || a.type === T.radio) && a.on !== undefined && !(a.type === T.radio && a.on)) return this.put(`set ${boxName(name)}: ${a.on ? 'off' : 'on'}`), i + 1;
     if (a.double && LISTED.has(a.type)) {
@@ -298,6 +307,18 @@ class Distiller {
     if (next.k === 'copy') return i + 1; // see copy()
     this.eye(`${EMPTY.has(a.type) || a.type === T.edit ? 'Select the right part of the text by dragging,' : 'Drag'} ${this.what(a)}`, a);
     return i + 1;
+  }
+
+  /** What a drop-down shows after it was opened, if that is something else than before. */
+  chosen(a, i) {
+    const shows = (x) => x.was?.items?.find((it) => it.type === T.drop && plainly(it.name) === plainly(a.name))?.value?.trim(), before = shows(a);
+    if (!before) return '';
+    let now = '';
+    for (const x of this.acts.slice(i + 1)) {
+      if (x.k === 'screen' || (x.k === 'click' && x.type === T.drop && x.name === a.name)) break; // opened once more: the later one counts
+      if (x.was) now = shows(x) || now;
+    }
+    return now && now !== before && now.length <= 80 ? now : '';
   }
 
   copy(a, i) {

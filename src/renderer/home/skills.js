@@ -355,7 +355,7 @@ export async function mount(el, { call, on, ui }) {
     const actions = edit ? [button('Done editing', flip(editing), 'main')] : [view, button('Rehearse', () => start(s, 'rehearse')), button('Do it', () => start(s), 'main')];
     const m = s.master;
     if (m && !edit) actions.splice(1, 2, ...(isOpen ? [] : [button('Do it', () => start(s), 'main')]));
-    const top = row({ mark: icon(...ICONS[checks ? 'shield' : 'skill']), title: upper(s.name), sub: m ? s.about || m.said?.[0] || sub : sub, acts: actions });
+    const top = row({ mark: icon(...ICONS[checks ? 'shield' : 'skill']), title: upper(s.name), sub: !m ? sub : isOpen && (s.about || m.said?.[0]) === m.said?.[0] ? '' : s.about || m.said?.[0] || sub, acts: actions });
     if (m) top.querySelector('.grow').append(h('div', { class: 'sk-state' }, !isOpen && made.grade(m), s.from === 'file' && h('span', { class: 'tag' }, 'From a file'), made.last(m.runs?.[0])));
     const card = h('section', { class: `group sk-card${isOpen ? ' sk-open' : ''}` }, h('div', { class: 'card' },
       !isOpen && made.cover(s),

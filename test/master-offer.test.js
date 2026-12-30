@@ -64,3 +64,18 @@ test('nine in ten jobs that are asked for in other words are done right with the
   const wrong = runs.filter((r) => !r.ok).map((r) => `${r.name} ${r.id}: ${r.why}`);
   assert.ok(wrong.length <= 3, wrong.join('\n'));
 });
+
+test('what was chosen in the list of a web page is seen in its box afterwards', () => {
+  const { distil } = require('../src/main/teach/distil');
+  const at = { was: { items: [{ name: 'Size', type: 50003, value: 'Small' }] } }, then = { was: { items: [{ name: 'Size', type: 50003, value: 'Medium' }] } };
+  const acts = [
+    { k: 'screen', title: 'Bob order - Edge', exe: 'msedge', browser: true, url: 'https://shop.example.com/order' },
+    { k: 'click', name: 'Size', type: 50003, ...at }, { k: 'click', name: 'Bob order', type: 50030, ...at },
+    { k: 'click', name: 'Note', type: 50004, ...then }, { k: 'text', field: { name: 'Note', type: 50004 }, text: 'The roof is done', ...then }, { k: 'click', name: 'Save', type: 50000, ...then },
+  ];
+  const lines = distil(acts).steps.map((s) => s.line);
+  assert.ok(lines.includes('set Size: Medium'), lines.join(' / '));
+  // Opened and left as it was: nothing was chosen.
+  const same = distil(acts.map((a) => (a.was ? { ...a, ...at } : a))).steps.map((s) => s.line);
+  assert.ok(!same.some((l) => /Medium|Small/.test(l)), same.join(' / '));
+});
