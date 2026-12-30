@@ -198,8 +198,7 @@ module.exports = (ctx) => {
   function start(key, text, { title = '', project = '', files = [], now, ...options } = {}) {
     const tool = craft.tools.get(key);
     if (!tool) throw new Error('that is not possible here');
-    const job = jobs.aside(text, { title: title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: doing(tool, { project, files }) });
-    Object.assign(job, { tool: key, program: tool.name, project });
+    const job = jobs.aside(text, { title: title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: doing(tool, { project, files }), mark: { tool: key, program: tool.name, project, alone: !!tool.alone } });
     // Whether the program is there is known long before its turn: nobody should wait for an essay to hear that Blender is missing.
     if (tool.find) craft.program(tool).catch((e) => {
       if (!e.missing || job.ended || job.state !== 'waiting' || !jobs.asides.includes(job)) return;

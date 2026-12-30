@@ -4,6 +4,7 @@
 const { make } = require('../rules/pages');
 const { toBlocks } = require('../markup');
 const { amount } = require('../web/result');
+const drawings = require('./figures');
 
 const esc = (s) => String(s ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -14,7 +15,7 @@ const INK = '1F2937', SOFT = '6B7280', LINE = 'D7DBE2', SHADE = 'F2F4F7', LINK =
 const figures = (texts) => texts.some((t) => /\d/.test(t)) && texts.every((t) => !String(t).trim() || /^[-–—]$|^[^\p{L}\d]{0,4}-?[\d.,\s\u00a0]*\d(?:[^\p{L}\d]{0,2}|\s?\p{L}{1,3})$/u.test(String(t).trim()));
 
 const rels = (list) => `${HEAD}<Relationships xmlns="${RELS}">${list.map(([id, type, target, outside]) => `<Relationship Id="${id}" Type="${type.includes(':') ? type : `${OFFICE}/${type}`}" Target="${esc(target)}"${outside ? ' TargetMode="External"' : ''}/>`).join('')}</Relationships>`;
-const types = (list) => `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${list.map(([name, type]) => `<Override PartName="${name}" ContentType="application/vnd.openxmlformats-${type}+xml"/>`).join('')}</Types>`;
+const types = (list, more = '') => `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${more}<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${list.map(([name, type]) => `<Override PartName="${name}" ContentType="application/vnd.openxmlformats-${type}+xml"/>`).join('')}</Types>`;
 const about = (title, at) => `${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(title)}</dc:title><dc:creator>Bob</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date(at).toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`;
 const CORE = 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties';
 const day = (at) => new Date(at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -32,9 +33,10 @@ const lists = (fresh) => {
 /**
  * A report as a Word document.
  * @param text Markdown  @param lead the answer in one sentence, which stands large at the top
+ * @param pictures [{ file, caption, at: 'top' | 'end' | '' }], see ./figures.js
  * @param sources [{ url, title, date }]  @param bare only the text, as for a letter  @returns the file as a Buffer
  */
-function docx({ title, lead = '', text = '', sources = [], at = Date.now(), note = '', bare = false, a4 = false }) {
+function docx({ title, lead = '', text = '', sources = [], at = Date.now(), note = '', bare = false, a4 = false, pictures = [] }) {
   const links = []; // addresses, one relationship each
   let numbered = 0;
   const target = (url) => `rId${(links.includes(url) ? links.indexOf(url) : links.push(url) - 1) + 10}`;
@@ -68,22 +70,24 @@ function docx({ title, lead = '', text = '', sources = [], at = Date.now(), note
     }
     return para(runs(b.text, b.marks), b.kind === 'quote' ? 'Quote' : '');
   };
+  const drawn = drawings.figures(pictures, blocks, { room: a4 ? 6.27 : 6.5 });
   const from = sources.length ? [para(run('Sources'), 'Heading1'), ...(numbered++, sources.map((s) => {
     const name = s.title || s.url, host = URL.canParse(s.url) ? new URL(s.url).host.replace(/^www\./, '') : '', rest = [host && !name.includes(host) ? host : '', longDate(s.date)].filter(Boolean).join(', ');
     return para(runs(`${name}${rest ? `, ${rest}` : ''}`, [{ from: 0, to: name.length, href: s.url }]), 'ListParagraph', `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numbered + 1}"/></w:numPr>`);
   }))] : [];
-  const body = [!bare && para(run(title), 'Title'), !bare && para(run([day(at), note].filter(Boolean).join('  ·  ')), 'Subtitle'), lead && para(run(lead), 'Lead'), ...blocks.map(one), ...from].filter(Boolean).join('');
+  const body = [!bare && para(run(title), 'Title'), !bare && para(run([day(at), note].filter(Boolean).join('  ·  ')), 'Subtitle'), lead && para(run(lead), 'Lead'), drawn.behind(-1), ...blocks.map((b, i) => one(b) + drawn.behind(i)), ...from].filter(Boolean).join('');
   const field = (name) => `<w:r><w:rPr><w:color w:val="${SOFT}"/><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${name} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:color w:val="${SOFT}"/><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
   const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
   return make({
-    '[Content_Types].xml': types([['/word/document.xml', 'officedocument.wordprocessingml.document.main'], ['/word/styles.xml', 'officedocument.wordprocessingml.styles'], ['/word/numbering.xml', 'officedocument.wordprocessingml.numbering'], ['/word/footer1.xml', 'officedocument.wordprocessingml.footer'], ['/docProps/core.xml', 'package.core-properties']]),
+    '[Content_Types].xml': types([['/word/document.xml', 'officedocument.wordprocessingml.document.main'], ['/word/styles.xml', 'officedocument.wordprocessingml.styles'], ['/word/numbering.xml', 'officedocument.wordprocessingml.numbering'], ['/word/footer1.xml', 'officedocument.wordprocessingml.footer'], ['/docProps/core.xml', 'package.core-properties']], drawn.types),
     '_rels/.rels': rels([['rId1', 'officeDocument', 'word/document.xml'], ['rId2', CORE, 'docProps/core.xml']]),
     'word/document.xml': `${HEAD}<w:document ${W}><w:body>${body}<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="${a4 ? 11906 : 12240}" w:h="${a4 ? 16838 : 15840}"/><w:pgMar w:top="1300" w:right="1440" w:bottom="1200" w:left="1440" w:header="700" w:footer="600" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     'word/styles.xml': STYLES,
     'word/numbering.xml': lists(numbered + 1),
     'word/footer1.xml': `${HEAD}<w:ftr ${W}><w:p><w:pPr><w:jc w:val="right"/></w:pPr>${field('PAGE')}</w:p></w:ftr>`,
-    'word/_rels/document.xml.rels': rels([['rId1', 'styles', 'styles.xml'], ['rId2', 'numbering', 'numbering.xml'], ['rId3', 'footer', 'footer1.xml'], ...links.map((u, i) => [`rId${i + 10}`, 'hyperlink', u, true])]),
+    'word/_rels/document.xml.rels': rels([['rId1', 'styles', 'styles.xml'], ['rId2', 'numbering', 'numbering.xml'], ['rId3', 'footer', 'footer1.xml'], ...drawn.rels, ...links.map((u, i) => [`rId${i + 10}`, 'hyperlink', u, true])]),
     'docProps/core.xml': about(title, at),
+    ...drawn.files,
   });
 }
 
