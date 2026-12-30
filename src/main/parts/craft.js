@@ -309,10 +309,24 @@ module.exports = (ctx) => {
 
   /** “Make Orchard Catch harder”, also a week later: whoever says its name means it. */
   const named = (text) => shelf.list().find((p) => p.title.length > 3 && new RegExp(`(?<![\\p{L}\\p{N}])${p.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(text)) || null;
-  const last = () => { const p = shelf.list()[0]; return p && Date.now() - p.at < FRESH_MS ? p : null; };
+  let opened = null; // { id, at }: what they have just looked at counts as if it had been made just now
+  const since = (p) => Math.max(p.at, opened?.id === p.id ? opened.at : 0);
+  const last = () => { const p = shelf.list().slice(0, 40).sort((a, b) => since(b) - since(a))[0]; return p && Date.now() - since(p) < FRESH_MS ? p : null; };
+  const { up } = require('../visual/about')(ctx);
+  /** “Make it darker” is about what came up last: a hologram, a painted picture or a drawing on the board, if that is newer than what was made here. */
+  function covered(p, text) {
+    const u = (() => { try { return up(); } catch { return null; } })();
+    if (!u || u.kind === 'refs') return false; // photos of others cannot be changed
+    const at = ['holo', 'build'].includes(u.kind) ? Math.max(ctx.parts.holo?.lately?.() || 0, u.kind === 'build' ? u.at : 0) : u.at;
+    if (at <= since(p)) return false;
+    // “Make the tail longer” with a heart in space: only one of the two has a tail.
+    const parts = [...String(text).toLowerCase().matchAll(/\b(?:the|its|his|her|their) ([\p{L}-]{3,})/gu)].map((m) => m[1].replace(/s$/, '')), has = (t) => parts.some((w) => String(t).toLowerCase().includes(w));
+    return !(has(`${p.title} ${p.request} ${p.brief || ''} ${p.source || ''}`) && !has(`${u.what} ${u.source || ''}`));
+  }
   const open = async (id) => {
     const p = shelf.get(id), tool = p && craft.tools.get(p.tool), file = p && (tool?.open?.(p) || p.files[0]?.path);
     if (!file || !fs.existsSync(file)) return 'That file isn’t where I put it any more.';
+    opened = { id: p.id, at: Date.now() };
     return (ctx.files?.open ? ctx.files.open(file) : ctx.shell.openPath(file));
   };
 
@@ -325,14 +339,15 @@ module.exports = (ctx) => {
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
       // What is being made or changed just now is what they mean, and not the thing before it: that would be changed, and paid for, by mistake.
       const live = jobs.asides.filter((j) => j.kind === 'craft' && j.tool && !j.own && !j.ended), at = (p) => live.findLast((j) => (p ? j.project === p.id : true)), newest = at();
-      const making = newest && !newest.project && newest.since > (last()?.at || 0) ? { job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] } : null;
-      const tool = craft.wanted(text), about = new Set([named(text), making || last()].filter(Boolean));
+      const making = newest && !newest.project && newest.since > (last() ? since(last()) : 0) ? { job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] } : null;
+      const tool = craft.wanted(text), latest = making || last(), called = named(text), about = new Set([called, latest].filter(Boolean));
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
       const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
       for (const p of about) {
+        if (p !== called && !making && covered(p, text)) continue;
         const before = craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
         if (before && !NOT_IT.test(text) && (before.sure || ON.test(text)) && before.follows?.(text, p)) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
       }
