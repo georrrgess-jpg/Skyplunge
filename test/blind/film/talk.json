@@ -1,0 +1,5 @@
+{
+ "wish": "make talk.mp4 look cinematic",
+ "learned": "sound names the clip itself.",
+ "answer": "title: Cinematic talk\n```json\n{\n  \"shape\": \"16:9\",\n  \"height\": 720,\n  \"clips\": [\n    {\"file\": \"c1\", \"from\": 0, \"to\": 20.2, \"speed\": 1, \"gain\": 0, \"fit\": \"fill\", \"focus\": [0.5, 0.5], \"zoom\": [1, 1.06], \"sound\": \"c1\", \"steady\": false, \"turn\": 0, \"look\": {\"brightness\": 0.05, \"contrast\": 1.08, \"saturation\": 1.05, \"warmth\": 0.1}, \"note\": \"static shot with speech; slow push-in gives the film its movement\"}\n  ],\n  \"tighten\": {\"longer\": 0.6, \"keep\": 0.25, \"fillers\": false, \"zoom\": true},\n  \"look\": {\"brightness\": 0, \"contrast\": 1.05, \"saturation\": 1.05, \"warmth\": 0.1},\n  \"fadeIn\": 0.5,\n  \"fadeOut\": 0.7,\n  \"voice\": \"clean\",\n  \"lufs\": -14,\n  \"for\": [\"film\"]\n}\n```\n"
+}

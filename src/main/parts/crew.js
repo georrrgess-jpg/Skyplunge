@@ -20,6 +20,7 @@ const { Preview } = require('../crew/preview');
 const { outcome, gist } = require('../crew/outcome');
 const maker = require('../crew/maker');
 const { Pace } = require('../crew/pace');
+const { openMade } = require('../craft/opened');
 const resume = require('../crew/resume');
 const { Uia } = require('../uia');
 const { read: load, write } = require('../safe-file');
@@ -1035,7 +1036,7 @@ module.exports = (ctx) => {
     changed();
     return begun;
   }
-  const openFile = (where) => (ctx.files?.open ? ctx.files.open(where) : ctx.shell.openPath(where));
+  const openFile = async (where) => { const told = await openMade(ctx, where); if (told) throw new Error(told); };
   const exporting = require('../save-once').shareExports();
   const paperOf = (p, as) => exporting(`${p.id}:${as}`, () => require('../crew/save').save({
     title: p.title, line: p.line, result: p.result, ...(p.show || {}), at: p.over, print: ctx.print,
@@ -1287,6 +1288,7 @@ module.exports = (ctx) => {
   talk.use({
     heeds: 'all', order: 5.96,
     match(text, { practice } = {}) {
+      if (practice) read(text); // so that the first sentence of the day does not wait
       if (practice || jobs.submitting()?.fromSide || within || !ctx.parts.craft) return null;
       const said = read(text), p = madeOf(said?.text || text);
       // One that did not work out is meant by its name before a tool hears a new wish in it.
@@ -1387,9 +1389,11 @@ module.exports = (ctx) => {
   const several = (text) => { const p = !within && madeOf(text); return !!p?.whole && (p.parts.length > 1 || p.jobs.size > 0 || p.said.length > 0) && !allOne(text, p); };
   /** "Read chapter 3 and make Anki cards", "analyse it and tell me what stands out", "15 basic and 10 cloze cards": all of it is for the one tool. */
   function allOne(text, { parts, jobs: on, said }) {
-    const mine = parts.filter((p) => p.kind.startsWith('craft:'));
+    // “A presentation about volcanoes, 8 slides”: how many, not another one.
+    const size = (p, i) => i > 0 && p.kind === parts[i - 1].kind && /^make \d+ (?:slides?|pages?|cards?)\b/i.test(p.text) && !/^make \d+/i.test(parts[i - 1].text);
+    const mine = parts.filter((p, i) => p.kind.startsWith('craft:') && !size(p, i));
     return mine.length === 1 && !on.size && !said.length && `craft:${ctx.parts.craft?.craft.wanted(text)?.key}` === mine[0].kind
-      && parts.every((p) => p === mine[0] || (p.n < mine[0].n && /^(?:read|go through|look (?:at|into|through))\b/i.test(p.text)) || (!p.kind && /^(?:tell me (?:what|which|how|if|whether)\b|make \d+ [\w-]+$)/i.test(p.text)));
+      && parts.every((p, i) => p === mine[0] || size(p, i) || (p.n < mine[0].n && /^(?:read|go through|look (?:at|into|through))\b/i.test(p.text)) || (!p.kind && /^(?:tell me (?:what|which|how|if|whether)\b|make \d+ [\w-]+$)/i.test(p.text)));
   }
   /** "Make a poster and put a fox on it": two sentences about one thing, as the part that a tool makes, or null. */
   const alone = (text) => { const p = !within && madeOf(text), [one] = p?.parts || []; return p?.whole && p.sure && p.parts.length === 1 && one.more && !p.jobs.size && !p.said.length && isCraft(one.kind) ? one : null; };

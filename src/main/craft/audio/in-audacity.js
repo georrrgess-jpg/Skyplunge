@@ -22,6 +22,7 @@ function steps({ order, set, cuts, shift = 0, seconds, music, chapters }) {
   const list = [], add = (name, o = {}) => list.push({ do: name, ...o }), voice = order.kind !== 'music';
   if (voice && set.hum) add('hum', { base: set.hum, harmonics: 6 });
   if (order.voice.high) add('highpass', { hz: order.voice.high, slope: 12 });
+  if (order.voice.low) add('lowpass', { hz: order.voice.low, slope: 24 });
   if (voice && set.noise && set.quiet) add('noise', { from: set.quiet[0] + shift, to: set.quiet[1] + shift, amount: set.noise });
   if (cuts.length) add('cut', { parts: cuts.map(([from, to]) => ({ from, to })) });
   if (voice && order.lufs !== 'keep') add('loudness', { lufs: -20, peak: -1 });

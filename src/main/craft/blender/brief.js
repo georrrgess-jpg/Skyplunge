@@ -18,19 +18,19 @@ TOGETHER: cut(o,tool…) (make the tool longer than the wall; to engrave, cut wi
 MATERIALS: mat='oak' or a colour '#c8502a', or bob.mat('car paint','#0a4a8a',rough=,metal=,bump=,glow=,scale=). Names: steel, brushed steel, chrome, aluminium, gold, brass, bronze, copper, aged copper, iron, gunmetal, titanium, rusty metal, worn paint; oak, walnut, pine, birch, cherry, ebony, bamboo, teak, old wood, painted wood, planks, bark; cotton, linen, denim, wool, knit, velvet, satin, leather, carpet; glass, frosted glass, tinted glass, crystal, ice, water, sea, jelly; plastic, glossy plastic, matte plastic, rubber, clay, ceramic, stoneware, terracotta, paper, car paint, carbon fibre; marble, black marble, granite, stone, sandstone, slate, concrete, plaster, brick, tiles, asphalt, cobblestone; grass, leaf, moss, soil, sand, snow, lava; skin, fur, scales, bone, hair, eye, wax, chocolate, bread, cream, cheese; glow, screen, lamp, hologram
 paint(o,mat,where=lambda c,n: n.z>.9) paints only the faces with such a centre and direction; refine(o) first for a fine border, or paint a lathe, whose faces lie in rings.
 STAGE, at the end, in any order: studio('soft'|'product'|'warm'|'cool'|'dramatic'|'dark'|'colorful',floor=colour or material) or outdoor('noon'|'morning'|'sunset'|'overcast'|'night'|'space',ground='grass'), inside room((w,d,h)) with interior('day'|'evening'|'night').
-camera('three quarter'|'front'|'side'|'back'|'top'|'low'|'hero'|'iso'|'high'|'portrait' or (around,up),fill=.82,lens=65,focus=[all that must be seen],blur=0..1,follow=thing that moves far) finds the distance itself so that all is in the picture. light('area'|'point'|'spot',at,to=,power=1,size=,color=) only for extra accents. exposure(stops)
-ALSO: air(o) for what may float; scenery(o) for wide surroundings (land, lawn, far trees), or the subject becomes tiny in the picture.
+camera('three quarter'|'front'|'side'|'back'|'top'|'low'|'hero'|'iso'|'high'|'portrait' or (around,up),fill=.82,lens=65,focus=[all that must be seen],blur=0..1,follow=thing that moves far) finds the distance itself. light('area'|'point'|'spot',at,to=,power=1,size=,color=) only for extra accents. exposure(stops)
+ALSO: air(o) for what may float; scenery(o) for wide surroundings (land, lawn, far trees), or the subject becomes tiny.
 READY THINGS, told in full further down when the wish speaks of them; for a small extra this much will do: animal('cat',.3) person(1.7) tree(4) pine(4) bush(1) rock(.4) grass() terrain(20,3) plant(.6) flower(.3) car('sedan',color) sofa(2,color) lamp(1.5) books(4) turntable(6).
 
 OPTIONS, only when it matters: for=game|print|web, format=glb fbx obj stl 3mf usd ply, faces=5000 for a game, size=1920x1080, background=clear. A .blend and a picture are always made.
 
 HOW AN EXPERT WORKS
-- See the real thing in your mind first: its parts, their proportions, how they are joined, what makes one know it at once. Build from big to small; the small details at the end (seams, screws, rims, buttons, stitches, wear) make it look made and not computed.
-- Compute positions from a few named sizes at the top (seat = 0.45), never by guess in each line. Parts must touch: let them go 1 to 3 % into each other, or use on=, rest, stick. Two flat faces in the very same plane flicker: shift one a little.
+- First see the real thing in your mind: its parts, proportions, joints, what makes one know it at once. Build from big to small; the small details at the end (seams, screws, rims, buttons, stitches, wear) make it look made and not computed.
+- Compute positions from a few named sizes at the top (seat = 0.45), never by guess. Parts must touch: let them go 1 to 3 % into each other, or use on=, rest, stick. Two flat faces in the same plane flicker: shift one.
 - Nothing real is perfectly even: vary copies a little (random with a seed).
-- 2 to 4 colours that go together, one of them the accent on what matters, and different surfaces beside each other: matt by shiny, rough by smooth.
+- 2 to 4 colours that go together, one the accent on what matters, and different surfaces side by side: matt by shiny, rough by smooth.
 - A single thing: studio and 'three quarter'; something small: camera a little higher, blur=.2. A scene: something in front, in the middle and behind, and a place for the eye to rest.
-- Loops and functions for what repeats, scatter for many; no booleans or fuse in long loops. A single thing takes 20 to 50 lines, more than 120 are hardly ever needed.
+- Loops and functions for what repeats, scatter for many; no booleans or fuse in long loops. A single thing takes 20 to 50 lines, more than 120 hardly ever.
 
 EXAMPLE
 title: Desk lamp

@@ -9,7 +9,7 @@ const PLAN = {
   cut: ['many', { file: ['text', 260, ''], from: ['time'], to: ['time'], why: ['text', 200, ''] }, 400],
   fillers: ['yes', false],
   clean: ['some', { hum: ['num', 50, 60, 'auto', ['auto', false, 0]], noise: ['num', 0, 24, 'auto', ['auto', false]], gate: ['num', 0, 24, 'auto', ['auto', false]], from: ['time', null], to: ['time', null] }],
-  voice: ['some', { high: ['num', 20, 200, 80, [0, false]], eq: ['many', { hz: ['num', 30, 18000], gain: ['num', -12, 12], q: ['num', 0.2, 12, 1], kind: ['one', ['peak', 'lowshelf', 'highshelf'], 'peak'] }, 8], deess: ['num', 0, 15, 'auto', ['auto', false]], compress: ['one', ['none', 'gentle', 'medium', 'firm'], 'medium'], level: ['yes', true] }],
+  voice: ['some', { high: ['num', 20, 600, 80, [0, false]], low: ['num', 1000, 20000, 0, [0, false]], eq: ['many', { hz: ['num', 30, 18000], gain: ['num', -12, 12], q: ['num', 0.2, 12, 1], kind: ['one', ['peak', 'lowshelf', 'highshelf'], 'peak'] }, 8], deess: ['num', 0, 15, 'auto', ['auto', false]], compress: ['one', ['none', 'gentle', 'medium', 'firm'], 'medium'], level: ['yes', true] }],
   pauses: ['some', { longer: ['num', 0.3, 30, 1.2], keep: ['num', 0.1, 5, 0.6] }],
   music: ['many', { file: ['text', 260], at: ['time', 0], to: ['time', null], from: ['time', 0], gain: ['num', -40, 6, -8], duck: ['num', 0, 30, 12], loop: ['yes', false], fadeIn: ['num', 0, 20, 1], fadeOut: ['num', 0, 30, 3] }, 12],
   lead: ['num', 0, 60, 0], tail: ['num', 0, 60, 0], fadeIn: ['num', 0, 20, 0], fadeOut: ['num', 0, 30, 0],

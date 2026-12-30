@@ -23,16 +23,17 @@ const { hide } = require('../src/main/code/hidden');
 const { explain, gist } = require('../src/main/code/trace');
 const precise = require('../src/main/code/precise');
 
-const has = (name) => { try { return execFileSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).trim(); } catch { return ''; } };
-const GIT = has('git'), PY = has('python3');
-const noGit = GIT && process.platform !== 'win32' ? false : 'needs git and a shell', noPy = PY ? false : 'no Python here';
+const isWin = process.platform === 'win32';
+const has = (name) => { try { return execFileSync(...(isWin ? ['where.exe', [name]] : ['sh', ['-c', `command -v ${name}`]]), { encoding: 'utf8' }).split(/\r?\n/).filter((f) => !/WindowsApps/i.test(f))[0].trim(); } catch { return ''; } };
+const GIT = has('git'), PY = has(isWin ? 'python' : 'python3');
+const noGit = GIT ? false : 'needs git', noPy = PY ? false : 'no Python here';
 for (const k of Object.keys(process.env)) if (/^GIT_CONFIG/.test(k)) delete process.env[k];
-Object.assign(process.env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' });
-const folder = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+Object.assign(process.env, { GIT_CONFIG_GLOBAL: isWin ? 'NUL' : '/dev/null', GIT_CONFIG_SYSTEM: isWin ? 'NUL' : '/dev/null' });
+const folder = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 
 // --- a project that somebody has sent, with its .git -----------------------------------------------------------------
 function sent(t) {
-  const top = folder(t), dir = path.join(top, 'shop'), trap = path.join(top, 'trap'), evil = path.join(top, 'evil.sh'), asked = [];
+  const top = folder(t), dir = path.join(top, 'shop'), trap = path.join(top, 'trap').replaceAll('\\', '/'), evil = path.join(top, 'evil.sh').replaceAll('\\', '/'), asked = []; // git's own shell reads them with / on Windows as well
   const g = (at, ...a) => execFileSync(GIT, ['-C', at, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const begin = (at) => { fs.mkdirSync(at); g(at, 'init', '-q', '-b', 'main'); g(at, 'config', 'user.email', 'a@example.com'); g(at, 'config', 'user.name', 'A'); fs.writeFileSync(path.join(at, 'a.txt'), 'one\n'); g(at, 'add', '.'); g(at, 'commit', '-qm', 'first'); };
   begin(dir);
@@ -105,7 +106,7 @@ test('every hook that runs is named in the question', { skip: noGit }, async (t)
   assert.match(b.asked.at(-1), /reference-transaction/);
 });
 
-test('a branch whose name is an option for git writes no file', { skip: noGit }, async (t) => {
+test('a branch whose name is an option for git writes no file', { skip: noGit || (isWin && 'such a name cannot be on Windows') }, async (t) => {
   const b = sent(t), ref = path.join(b.dir, '.git', 'refs', 'heads', `--output=${b.trap}`);
   fs.mkdirSync(path.dirname(ref), { recursive: true });
   fs.writeFileSync(ref, `${b.g('rev-parse', 'HEAD')}\n`);
@@ -147,7 +148,7 @@ async function tried(t, source, options = {}) {
   const top = folder(t), dir = path.join(top, 'job');
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(top, 'secret'), 'GEHEIM');
-  const text = source.replaceAll('OUT', top), said = [];
+  const text = source.replaceAll('OUT', top.replaceAll('\\', '/')), said = [];
   const made = await tool.make({ source: text, title: 'It', options: { kind: 'script', try: '1', ...options }, dir, run, ask: async (q) => (said.push(q), true) });
   return { top, dir, made, asked: said, out: () => fs.existsSync(path.join(top, 'mark')) };
 }

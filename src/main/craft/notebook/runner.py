@@ -165,10 +165,32 @@ FULL, MANY = 300 << 20, 300  # so much, and so many files, may a notebook write
 wrote = [0]
 
 
+WINDOWS = os.name == 'nt'
+def far(p):
+    """Windows signs in to another computer as soon as a path there is looked at, so such a one is never even resolved."""
+    q = p.replace('/', '\\').lstrip(' ')
+    return WINDOWS and q.startswith('\\\\') and not (q[2:4] == '?\\' and q[5:7] == ':\\')
+
+
+def asks(f):
+    """Whether a file is there can be asked without the watch hearing of it, and libraries ask before they open."""
+    def ask(*args, **more):
+        p = args[0] if args else more.get('path')
+        if p is not None and not isinstance(p, int):
+            p = exact(os.fspath(p))
+            if args: args = (p,) + args[1:]
+            else: more['path'] = p
+        return f(*args, **more)
+    return ask
+
+
 def exact(p):
     """The path as the system will read it. A text of the notebook's own making could tell this watch another one."""
-    if isinstance(p, bytes): return bytes.join(b'', [p])
-    if isinstance(p, str): return str.__str__(p)
+    if isinstance(p, bytes): p = bytes.join(b'', [p])
+    elif isinstance(p, str): p = str.__str__(p)
+    if type(p) in (str, bytes):
+        if far(os.fsdecode(p)): raise PermissionError('This notebook may only use the files in its own folder, not those of another computer')
+        return p
     raise PermissionError('This notebook may only use files by their name')
 
 
@@ -363,6 +385,11 @@ if any('sklearn' in c['code'] for c in cells):
             warnings.simplefilter('ignore')
             joblib.cpu_count(only_physical_cores=True)
     except Exception: pass
+if os.name == 'nt':
+    import nt, genericpath
+    for m in (nt, os, os.path, genericpath):
+        for name in ('stat', 'lstat', 'access', 'readlink', '_getfinalpathname', '_getvolumepathname', '_findfirstfile', '_getdiskusage', '_path_exists', '_path_lexists', '_path_isdir', '_path_isfile', '_path_islink', '_path_isjunction', '_path_isdevdrive', 'exists', 'lexists', 'isdir', 'isfile', 'islink', 'isjunction', 'ismount', 'realpath'):
+            if callable(vars(m).get(name)): setattr(m, name, asks(vars(m)[name]))
 sys.addaudithook(watch)
 allow = os.path.dirname(os.path.realpath(told))
 failed = None

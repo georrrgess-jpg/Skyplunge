@@ -13,6 +13,7 @@ const { isBrowser } = require('../apps');
 const { Aborted, sleep } = require('../input');
 const { toRich } = require('../markup');
 const { toEditor } = require('./editor');
+const { MARKS } = require('../clip');
 const essay = require('./essay');
 
 const GOOGLE = new Set(['gdocs', 'gsheets', 'gslides']);
@@ -21,6 +22,7 @@ const MAIL = new Set(['gmail', 'outlook', 'outlookweb']);
 const PAPERS = new Set(['gdocs', 'word', 'lowriter', ...CELLS, ...MAIL]);
 const EDIT = 50004, DOCUMENT = 50030;
 const FEW = 8, SEVERAL = 40; // paragraphs that are selected one by one; letters below which "twice" may well be meant
+const BUSY_MS = 4000; // so long a page may work on what was pasted before it hears the next key
 const LATE_MS = 450, READY_MS = 2500, FRESH_MS = 15e3, READ_MS = 1500;
 
 const books = new WeakMap(); // Bob -> what is known of the document he writes in
@@ -85,7 +87,12 @@ const WRITING = new Set(['write', 'citelist', 'paste', 'fill', 'type', 'live', '
 const STAY_KEY = /^(?:(?:ctrl\+)?(?:shift\+)?(?:left|right|up|down|home|end)|enter|return|backspace|delete|space|esc|pageup|pagedown|ctrl\+(?:shift\+)?(?:[abcefhiksuvxyz0-9\\]|enter|backspace|delete)|ctrl\+alt\+(?:shift\+)?[a-z0-9])$/;
 
 /** Before a command that he runs himself: after most of them another document in front is what he wanted. */
-function moving(bob, cmd) {
+async function moving(bob, cmd, signal) {
+  const b = bookOf(bob), enter = cmd.op === 'key' && cmd.combos.every((c) => /^(?:ctrl\+)?(?:enter|return)$/.test(c.join('+').toLowerCase()));
+  if (enter && minds(bob) && b.trail === bob.trail && touched(bob, b)) await backTo(bob, b, signal); // a new page belongs after his text too
+  went(bob, cmd);
+}
+function went(bob, cmd) {
   const b = bookOf(bob), keys = cmd.op === 'key' ? cmd.combos.map((c) => c.join('+').toLowerCase()) : [];
   if (['write', 'citelist', 'paste', 'fill'].includes(cmd.op) && !/!/.test(cmd.at || '')) return;
   b.tail = null; // the cursor is no longer where his last text ended
@@ -146,6 +153,36 @@ const wishOf = (bob) => `${bob.request || ''} ${bob.wish || ''}`;
 async function quiet(ms, signal) {
   await sleep(ms);
   if (signal?.aborted) throw new Aborted();
+}
+
+// --- his place in the text ---------------------------------------------------------------------------
+
+/** Whether the user had the mouse or the keys in here since he last wrote, so that the cursor may be anywhere now. */
+const touched = (bob, b) => !!b.written?.length && !!b.wroteAt && Date.now() - bob.input.userIdleFor() > b.wroteAt;
+
+/**
+ * They have clicked somewhere in his document between two parts of a text. The next one belongs after the last one and not to
+ * where they have looked something up, so the cursor goes back there, or nothing is written.
+ */
+async function backTo(bob, b, signal) {
+  const place = await placeNow(bob), lasts = b.written.slice(-2).map((t) => pieces(t).at(-1)).filter(Boolean);
+  if (!lasts.length || !place || CELLS.has(place.app) || (b.place && other(b.place, place))) return;
+  const after = async () => {
+    const r = await readBack(bob, place, { text: lasts.at(-1).raw }, {}, signal);
+    if (r?.whole) return true; // all of the page and not only what stands before the cursor, which says nothing
+    return r?.text ? lasts.some((l) => key(r.text).endsWith(l.key)) : r?.away ? true : null;
+  };
+  let since = Date.now();
+  if ((await after()) === false) {
+    await bob.input.combo(['ctrl', 'end'], signal);
+    await quiet(120, signal);
+    since = Date.now();
+    if ((await after()) === false) {
+      b.wroteAt = 0; // told once: where he puts the cursor now is where it is meant to be
+      throw Object.assign(new Error(`the user has clicked somewhere else in “${short(place.title)}”, so the cursor is no longer after your last words there, and nothing was put in. Click at the end of “${short(lasts.at(-1).raw.trim().slice(-60), 60)}” and write again`), { missing: true, waited: true });
+    }
+  }
+  b.wroteAt = since;
 }
 
 // --- before ----------------------------------------------------------------------------------------
@@ -309,7 +346,7 @@ async function readBack(bob, place, data, { all = false } = {}, signal) {
       else await input.combo(['ctrl', 'shift', 'home'], signal);
       steady();
       if (stands(bob, place)) await input.combo(['ctrl', 'c'], signal);
-    }, { signal, patience: few ? 450 : 2500 });
+    }, { signal, patience: BUSY_MS }); // there is something before the cursor, so silence means that the page is not done yet
     if (!text) return stands(bob, place) ? null : { away: true };
     const [item] = await clip.clipboard.read().catch(() => []), blob = item?.types?.includes('text/html') ? await item.getType('text/html').catch(() => '') : '';
     return { text, html: typeof blob === 'string' ? blob : await blob.text(), few };
@@ -340,6 +377,7 @@ async function judge(bob, place, data, how, signal) {
   }
   // An empty page cannot be copied, so in Google Docs this may as well mean that nothing has arrived.
   if (!v) return { how: drawn ? 'blank' : 'unread' };
+  if (v.how === 'none' && MARKS.test(r.text.slice(-200))) v = { ...v, how: 'mark' };
   const ends = /\n[ \t]*$/.test(r.text), part = r.text.slice(-Math.round(data.text.length * 1.3));
   return { ...v, ends, lost: v.how === 'whole' ? looksLost(data.html, r.html) : [], signs: v.how === 'whole' && !SIGNS.test(data.text) && SIGNS.test(part) };
 }
@@ -386,6 +424,7 @@ async function land(bob, data, signal, paste) {
   if (CELLS.has(app)) return fillSure(bob, data, place, paste, signal);
   if (/ctrl\+a\b/.test(b.last)) b.written = []; // all of it is being replaced
   if (b.trail !== bob.trail) Object.assign(b, { trail: bob.trail, written: [] });
+  if (touched(bob, b)) await backTo(bob, b, signal);
   b.written.push(data.text);
   const press = async (...keys) => { if (stands(bob, place)) for (const k of keys) await bob.input.combo(k, signal); };
   const block = BLOCK.test(data.html || '') || /^\s*\n/.test(data.source || '') || (data.html !== undefined && (pieces(data.text).length > 1 || data.text.length > 200));
@@ -393,7 +432,8 @@ async function land(bob, data, signal, paste) {
   // Google Docs leaves the cursor at the end of what was pasted. The next heading would go on in that line.
   if (block && own && !own.ends) await press(['enter']);
   const sure = () => stands(bob, place) || (bob.uia.address && other(b.place, { ...place, title: titleOf(bob.front() || {}) }) === '');
-  const put = (d) => paste(d, sure);
+  // Whatever they click from here on, also while he still looks, has moved the cursor away from his text.
+  const put = (d) => paste(d, sure).then(() => void (b.wroteAt = Date.now()));
   await put(data);
   // Its first words may give a new document its name.
   if (!stands(bob, place)) {
@@ -403,7 +443,12 @@ async function land(bob, data, signal, paste) {
   const look = (d = data) => judge(bob, place, d, { block }, signal);
   let v = await look(), again = false;
   if (v.how === 'twice' && own?.key === key(data.text)) v = { ...v, how: 'whole' };
-  for (let tries = 0; tries < 2 && (v.joined || ['none', 'blank', 'part', 'twice'].includes(v.how)); tries++) {
+  for (let tries = 0; tries < 2 && (v.joined || ['none', 'mark', 'blank', 'part', 'twice'].includes(v.how)); tries++) {
+    if (v.how === 'mark') { // the page has come to the paste only when the clipboard was empty for the look after it
+      await press(['ctrl', 'z']);
+      await quiet(120, signal);
+      v = { ...v, how: 'none' };
+    }
     if (v.how === 'none' || v.how === 'blank') {
       const blind = v.how === 'blank';
       const now = await bob.uia.focused?.(), box = besideIn(now, app);
@@ -455,7 +500,7 @@ async function land(bob, data, signal, paste) {
     twice: `The text stands in ${name} twice. Take one away.`,
     gaps: v.missing && `Of the text ${v.missing.slice(0, 3).map((m) => `“${short(m, 40)}”`).join(', ')}${v.missing.length > 3 ? ` and ${v.missing.length - 3} more` : ''} is missing in ${name}. Add it at its place.`,
     whole: v.joined ? 'The text is there, but its first line hangs on to the paragraph before. Put an enter between them.' : v.flat ? 'The text is there, but its paragraphs run together in one line.' : v.lost?.length ? `The text is there, but ${v.lost.map((l) => NAMES[l]).join(' and ')} came as plain text. Give them their style.` : v.signs ? 'The text is there, but with signs such as # or ** in it. Take them out.' : '',
-  }[v.how === 'blank' ? 'unread' : v.how];
+  }[{ blank: 'unread', mark: 'none' }[v.how] || v.how];
   const proven = v.how === 'whole' && !v.joined && !v.flat;
   b.doubt = proven ? b.doubt : { text: data.text, how: v.how, title: place.title };
   if (wrong) notes.push(wrong);

@@ -12,7 +12,7 @@ const { run } = require('../src/main/craft/run');
 const programs = require('../src/main/craft/notebook/programs');
 
 const NOTE = path.join(__dirname, '..', 'src', 'main', 'craft', 'notebook'), PY = programs.python(process.env.BOB_TEST_PYTHON || ''), only = { skip: PY ? false : 'no Python here' };
-const folder = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const folder = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 const { modules, names } = JSON.parse(fs.readFileSync(path.join(NOTE, 'names.json'), 'utf8'));
 
 /** Runs cells as the notebook tool does, in a folder of their own beside `out`, the place where nothing may be written. */
@@ -55,7 +55,7 @@ test('a column that is called like something inside Python opens nothing', only,
 
 test('the second wall holds by itself: no C library, and no path that says something else to the watch', only, async (t) => {
   const own = (code) => cells(t, code, { mods: ['os', 'ctypes', 'io', 'gc'], list: code.match(/\w+/g) });
-  const load = await own(`import ctypes\nctypes.CDLL(None)`);
+  const load = await own(`import ctypes\nctypes.CDLL(${process.platform === 'win32' ? '"user32.dll"' : 'None'})`);
   assert.match(load.error, /PermissionError/);
   assert.match((await own('import ctypes\nctypes.pythonapi.Py_IsInitialized()')).error, /PermissionError/);
   assert.match((await own('import gc\ngc.get_objects()')).error, /PermissionError/);

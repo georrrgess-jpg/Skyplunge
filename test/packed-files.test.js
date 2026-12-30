@@ -40,10 +40,13 @@ const all = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) =>
 
 test('every file that another program reads is named here and packed', () => {
   const own = /\.(?:js|mjs|css|html|json|svg|md|png|ico|woff2?|ttf|wasm)$/, files = all(path.join(root, 'src'));
-  const others = files.filter((f) => !own.test(f)), listed = (f) => Object.keys(FOR_OTHERS).some((p) => minimatch(f, p));
+  // What Python has made of the files beside them belongs to this computer only.
+  const compiled = files.filter((f) => /\/__pycache__\/|\.pyc$/.test(f));
+  assert.deepEqual([...compiled, 'src/main/craft/blender/bob/__pycache__/base.cpython-312.pyc', 'src/a.pyc'].filter(packed), [], 'never packed');
+  const others = files.filter((f) => !own.test(f) && !compiled.includes(f)), listed = (f) => Object.keys(FOR_OTHERS).some((p) => minimatch(f, p));
   assert.deepEqual(others.filter((f) => !listed(f)), [], 'new files for another program: add them to FOR_OTHERS, and write them out before the program is started');
   for (const p of Object.keys(FOR_OTHERS)) assert.ok(others.some((f) => minimatch(f, p)), `${p} is no longer there`);
-  assert.deepEqual(files.filter((f) => !packed(f)), []);
+  assert.deepEqual(files.filter((f) => !packed(f) && !compiled.includes(f)), []);
 });
 
 test('no program is ever pointed at something inside Bob', async (t) => {
