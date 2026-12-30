@@ -45,7 +45,7 @@ function wishes({ dir, load }) {
     { tool: 'slides', say: 'make a slide deck about our robotics club', replies: [answer('Robotics club: Año 1', text('decks', 'club.deck'))], files: ['.pptx'] },
     { tool: 'music', say: 'make a lo-fi beat', replies: [answer('Café at night', text('music-scores', 'lofi.json'))], files: ['.wav', '.mid'] },
     { tool: 'audio', say: `clean up the recording "${sound}"`, replies: [answer('Mémo', JSON.stringify({ kind: 'voice', pauses: { longer: 1, keep: 0.5 }, out: { formats: ['wav'] } }))], files: ['.wav'] },
-    { tool: 'film', say: `make a short film from "${clip}" with a title`, replies: [answer('Zoë’s film', JSON.stringify({ height: 720, clips: [{ file: 'c1', from: 0, to: 3 }], titles: [{ text: 'Grüße!', at: 0.2, for: 2 }] }))], files: [/\.(?:mp4|webm)$/] },
+    { tool: 'film', say: `make a short film from "${clip}" with a title`, replies: [answer('Zoë’s film', JSON.stringify({ height: 720, clips: [{ file: 'c1', from: 0, to: 3 }], titles: [{ text: 'Grüße!', at: 0.2, for: 2 }] }))], files: [/\.(?:mp4|webm|fcpxml)$/], lacks: ['.mp4', 'ffmpeg'] },
     { tool: 'circuit', say: 'build a traffic light with an arduino', replies: [answer('Traffic light', require('./circuit-examples').GOOD['Traffic light'])], files: ['.ino'] },
     { tool: 'shape', say: 'design a phone stand to 3D-print', replies: [answer('Phone stand', 'w = 80;\npart("stand") difference() { union() { rbox([w, 70, 6], 4); translate([0, 20, 0]) rotate([15, 0, 0]) rbox([w, 6, 80], 2); } translate([0, 25, -1]) cylinder(d = 12, h = 30); }')], files: ['.stl', '.3mf'] },
     { tool: 'program', say: 'make a pomodoro timer as a web app', replies: [text('programs-written', '01-pomodoro.good.txt').replace(/^request: .*\n/, '')], files: ['.html'] },

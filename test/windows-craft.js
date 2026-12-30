@@ -136,6 +136,8 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, settings, home 
       const outside = under(base).filter((f) => !before.has(f) && !f.startsWith(it.folder + path.sep));
       check(`${w.tool}: nothing lies outside its folder`, it.folder.startsWith(path.join(documents, 'Bob') + path.sep) && !outside.length, outside.slice(0, 5).join(', '));
       check(`${w.tool}: the Workshop has its card`, over.tool === w.tool && over.show, JSON.stringify(over.show)?.slice(0, 160));
+      // What could not be made for want of a program is said, and not only left out.
+      if (w.lacks && !ends.includes(w.lacks[0])) check(`${w.tool}: he says what ${w.lacks[1]} is missing for`, String(over.result).includes(w.lacks[1]));
       if (w.better) console.log(`note  ${w.tool}: ${w.better} ${ends.includes(w.better) ? 'is there, too' : 'is not there'}`);
       console.log(`note  ${w.tool} says: ${String(over.result).replace(/\n+/g, ' / ').slice(0, 500)}`);
     }
@@ -146,6 +148,8 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, settings, home 
     if (other.length) console.log(`note  asked besides: ${other.slice(0, 4).join(' | ')}`);
     await sleep(1200);
     if (home.window()) fs.writeFileSync(path.join(OUT, 'craft-workshop.png'), (await home.window().webContents.capturePage()).toPNG());
+    // Small ones go into the log as well when somebody asks for it, for whoever can read that and not the files of a run.
+    if (process.env.CRAFT_LOOK) for (const f of fs.readdirSync(OUT).filter((x) => /^craft-.*(?:-0|workshop)\.png$/.test(x))) console.log(`look ${f} ${nativeImage.createFromPath(path.join(OUT, f)).resize({ width: 560, quality: 'better' }).toJPEG(62).toString('base64')}`);
   } catch (e) {
     check('no unexpected errors', false, e.stack);
   }

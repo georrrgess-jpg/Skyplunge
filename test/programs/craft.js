@@ -20,7 +20,7 @@ const to = fs.openSync(log, 'w'), ps = spawnSync('where.exe', ['pdflatex'], { en
 console.log(`== pdflatex: ${ps.stdout}`);
 const r = go(electron, [path.join(dist, 'resources', 'app.asar')], {
   stdio: ['ignore', to, to], timeout: 20 * 60e3,
-  env: { ...process.env, TEMP: home, TMP: home, BOB_TEST: 'test/windows-craft.js', BOB_OPENAI_KEY: 'not-a-real-key', BOB_USER_DATA: path.join(home, 'Bob data'), CRAFT_MS: String(18 * 60e3), CRAFT_HAS: process.env.CRAFT_HAS || 'Blender,GIMP' },
+  env: { ...process.env, TEMP: home, TMP: home, BOB_TEST: 'test/windows-craft.js', BOB_OPENAI_KEY: 'not-a-real-key', BOB_USER_DATA: path.join(home, 'Bob data'), CRAFT_MS: String(18 * 60e3), CRAFT_LOOK: '1', CRAFT_HAS: process.env.CRAFT_HAS || 'Blender,GIMP' },
 });
 fs.closeSync(to);
 console.log(fs.readFileSync(log, 'utf8'));
