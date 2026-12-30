@@ -56,6 +56,18 @@ app.whenReady().then(async () => {
     assert.deepEqual(f.chapters.map((c) => c.at), [0, 6, 30, 38]);
     p.close();
   });
+  check('captions that come in pieces are read to the end, though the player has loaded only the first ones', async () => {
+    const p = await visit('plain', '/pieces'), f = await p.load();
+    assert.deepEqual(f.cues.map((c) => c.text), CUES.map((c) => c[2].replace(/’/g, "'")));
+    assert.ok(f.cues.every((c, i) => Math.abs(c.at - CUES[i][0]) < 0.02), JSON.stringify(f.cues.map((c) => c.at)));
+    assert.equal(f.lang, 'en');
+    p.close();
+  });
+  check('youtube in German: finds the button for the transcript by its name there', async () => {
+    const p = await visit('youtube', '/watch-de?v=abd'), f = await p.load();
+    assert.equal(f.cues.length, CUES.length);
+    p.close();
+  });
   check('a player that loads its captions by itself: the same file once more', async () => {
     const p = await visit('plain', '/loaded'), f = await p.load();
     assert.equal(f.cues.length, CUES.length);

@@ -43,7 +43,7 @@ function check(photo, question) {
 async function ask({ agent, talk, settings }, { photo, question }, signal) {
   check(photo, question);
   if (!settings.key()) throw new Error('Add your OpenAI key in Settings to ask about a photo.');
-  const { thrift, socket } = agent;
+  const { thrift, socket } = agent, { session } = thrift;
   const { model, effort, tier } = thrift.pick({ asked: question, stuck: 0 });
   const body = {
     model, store: false, instructions: BRIEF, reasoning: { effort }, service_tier: tier,
@@ -53,7 +53,7 @@ async function ask({ agent, talk, settings }, { photo, question }, signal) {
       { type: 'input_image', image_url: photo, detail: 'original' },
     ] }],
   };
-  const charge = (r) => talk.addCost(thrift.cost(model, r, tier), true, null, 'think');
+  const charge = (r) => talk.addCost(thrift.cost(model, r, tier), true, null, 'think', session);
   let text;
   try {
     // ResponsesSocket.create retries a broken connection. Only another press of Send should send this picture again.

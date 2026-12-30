@@ -27,6 +27,7 @@ class Watch {
     this.open = new Map(); // rule: whether the program was there at the last look
     this.shut = new Map(); // file that nobody may read yet: since when
     this.missed = new Map();
+    this.looks = new Set(); // timers for a file that is still growing
     this.gone = new Map(); // folder: since when it is missing
   }
 
@@ -53,7 +54,9 @@ class Watch {
     this.stopped = true;
     if (this.tuned) this.store.off('changed', this.tuned);
     for (const k of ['timer', 'apps', 'post']) clearInterval(this[k]), (this[k] = null);
-    for (const w of this.ears.values()) w.close();
+    for (const w of this.ears.values()) this.deafen(w);
+    for (const t of this.looks) clearTimeout(t);
+    this.looks.clear();
     this.ears.clear();
   }
 
@@ -96,7 +99,7 @@ class Watch {
   }
   async round() {
     const folders = this.folders();
-    for (const [dir, w] of this.ears) if (!folders.has(dir)) w.close(), this.ears.delete(dir);
+    for (const [dir, w] of this.ears) if (!folders.has(dir)) this.deafen(w), this.ears.delete(dir);
     for (const dir of Object.keys(this.store.folders)) if (!folders.has(dir)) delete this.store.folders[dir];
     for (const [dir, rules] of folders) {
       this.listen(dir);
@@ -140,7 +143,9 @@ class Watch {
       this.growing.delete(f.file);
       return true;
     }
-    setTimeout(() => !this.stopped && this.look(), still + 50).unref?.();
+    const t = setTimeout(() => (this.looks.delete(t), !this.stopped && this.look()), still + 50);
+    this.looks.add(t);
+    t.unref?.();
     return false;
   }
   /** A scanner or an editor may let nobody read it yet. Then it would look empty, so it is not taken up before it can be read. */
@@ -157,6 +162,10 @@ class Watch {
     this.shut.delete(file);
     return true;
   }
+  deafen(w) {
+    clearTimeout(w.soon);
+    w.close();
+  }
   listen(dir) {
     if (this.stopped || this.ears.has(dir)) return; // a look that was under way at the end opens nothing any more
     try {
@@ -164,7 +173,7 @@ class Watch {
         clearTimeout(w.soon);
         w.soon = setTimeout(() => !this.stopped && this.look(), 200);
       });
-      w.on('error', () => (w.close(), this.ears.delete(dir))); // the regular look goes on
+      w.on('error', () => (this.deafen(w), this.ears.delete(dir))); // the regular look goes on
       this.ears.set(dir, w);
     } catch {}
   }

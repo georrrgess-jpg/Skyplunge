@@ -13,6 +13,12 @@ function asked(options) {
   }
   return null;
 }
+/** Of several ways to read the days of a column, the one that can read them all: 13/02 is no day in America. Other rules leave a row open where one of them has nothing to say. */
+function widest(options) {
+  if (options.some((o) => o.rule?.op !== 'date')) return;
+  const all = options[0].results.map((_,i) => options.find((o) => o.results[i])?.results[i]);
+  return options.find((o) => o.results.every((v,i) => (v || undefined) === (all[i] || undefined)));
+}
 class Filling {
   /** @param s { rows, heads?: is the first row the headings, target, name, typed: [[row, text]], ... } what else comes along is kept */
   constructor({ rows, heads, target, name = '', typed = [], rule = null, ...from }) {
@@ -73,12 +79,12 @@ class Filling {
   /** @returns { cells: what stands in each row, by: 'typed' | 'had' | 'guess' | '', label, question, unknown, left: rows without a result } */
   look() {
     const edits = this.examples(), { options, alone = [] } = this.options(edits);
-    const question = options.length > 1 ? asked(options) : null, first = options[0];
+    const question = options.length > 1 ? asked(options) : null, one = !question && options.length > 1 && widest(options), told = one ? [one] : options, first = told[0];
     const cells = this.rows.map((_,i) => {
       if (this.had(i)) return [this.had(i),'had'];
       if (this.typed.has(i)) return [this.typed.get(i),'typed'];
       // Where two rules say different things, neither is shown before they have chosen.
-      const v = first && options.every((o) => o.results[i] === first.results[i]) ? first.results[i] : '';
+      const v = first && told.every((o) => o.results[i] === first.results[i]) ? first.results[i] : '';
       return v ? [v,'guess'] : ['',''];
     });
     const left = first && !question ? cells.flatMap(([v],i) => (v ? [] : [i])) : [];

@@ -125,10 +125,21 @@ function figure(s) {
   return { n, before:m[2], after:m[6] || '', digits:m[5] ? m[5].length-1 : 0, thousands:m[4].includes(',') };
 }
 const SUMS = { '×':(a,b) => a*b, '+':(a,b) => a+b, '−':(a,b) => a-b, '÷':(a,b) => (b ? a/b : NaN) };
+/**
+ * How much a per cent sign on either side weighs: 10% of 200 is 20, and 50 out of 200 is 25%. Without one, or where both
+ * sides have it and cancel each other out, it is 1. @param a, b, out whether there is one behind each
+ */
+function weight(sign,a,b,out) {
+  if (sign === '×') return (a ? .01 : 1) * (b ? .01 : 1) * (out && (a || b) ? 100 : 1);
+  if (sign === '÷') return (a ? .01 : 1) * (b ? 100 : 1) * (out ? 100 : 1);
+  return 1;
+}
 function sum(r,row) {
-  const a = figure(row[r.a])?.n, b = r.b === undefined ? r.by : figure(row[r.b])?.n;
+  const x = figure(row[r.a]), y = r.b === undefined ? { n:r.by } : figure(row[r.b]), a = x?.n, b = y?.n;
   if (a === undefined || b === undefined) return;
-  const n = SUMS[r.sign](a,b);
+  const part = (f) => f.after === '%', out = r.after === '%';
+  // "200 + 19%" is 19% of the 200 more.
+  const n = (r.sign === '+' || r.sign === '−') && part(y) && !part(x) && !out ? SUMS[r.sign](a,a*b/100) : SUMS[r.sign](a,b) * weight(r.sign,part(x),part(y),out);
   if (!Number.isFinite(n) || Math.abs(n) > 1e12) return;
   // 2.675 is a hair less in the computer, and nobody rounds it down on paper.
   const text = (Math.round((Math.abs(n) + Number.EPSILON * Math.abs(n)) * 10**r.digits) / 10**r.digits).toFixed(r.digits);
@@ -145,7 +156,8 @@ function* sums(rows,edits) {
     // The same number for every row, as a tax or a fee: it shows best on the largest row.
     const best = edits.map((e,i) => ({ x:figure(rows[e.i][a]).n, y:out[i].n })).sort((p,q) => Math.abs(q.x)-Math.abs(p.x))[0];
     if (!best.x) continue;
-    for (const places of [2,3,4]) { const by = Number((best.y/best.x).toFixed(places)); if (by && by !== 1) yield { op:'sum',col:a,a,by,sign:'×',...look }; }
+    const scale = weight('×',figure(rows[edits[0].i][a]).after === '%',false,look.after === '%');
+    for (const places of [2,3,4]) { const by = Number((best.y/best.x/scale).toFixed(places)); if (by && by !== 1) yield { op:'sum',col:a,a,by,sign:'×',...look }; }
     const by = Number((best.y-best.x).toFixed(4));
     if (by) yield { op:'sum',col:a,a,by:Math.abs(by),sign:by > 0 ? '+' : '−',...look };
   }

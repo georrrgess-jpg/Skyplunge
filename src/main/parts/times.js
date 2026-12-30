@@ -203,6 +203,9 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
     return e && ((l.ms && e.ms.mid > l.ms) || (l.cents && e.cents && e.cents.mid > l.cents)) ? e : null;
   }
   const line = (e, title = '') => `${title ? `“${title}” will` : 'That will'} probably take ${spoken(e.ms).text}${e.cents ? ` and ${price(e.cents)}` : ''}. Go ahead?`;
+  const looks = new Set(), rested = (t) => { clearInterval(t); looks.delete(t); };
+  /** Looks twice a second, until it is over or Bob is closed. */
+  const every = (fn) => { const t = setInterval(fn, 500); t.unref?.(); looks.add(t); return t; };
   /** One on the side: it waits in its line, and its question comes where the questions of helpers come. @returns whether it has to wait */
   jobs.tooLong = (job) => {
     if (job.cleared || job.own || job.clearing) return !!job.clearing;
@@ -212,13 +215,12 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
     if (!asking) return false;
     const ctl = new AbortController();
     job.clearing = true;
-    const gone = setInterval(() => !jobs.find(job.id) && ctl.abort(), 500);
-    gone.unref?.();
+    const gone = every(() => !jobs.find(job.id) && ctl.abort());
     asking.put(line(e, job.title), ctl.signal, job).then((yes) => {
       job.clearing = false;
       if (yes) return (job.cleared = true), jobs.side(), jobs.pump();
       if (jobs.find(job.id)) jobs.drop(job.id);
-    }).catch((err) => console.error('Times:', err.message)).finally(() => clearInterval(gone));
+    }).catch((err) => console.error('Times:', err.message)).finally(() => rested(gone));
     return true;
   };
   /** One with his hands. @returns true when he asks first, and then begins by himself */
@@ -272,19 +274,18 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
     const how = mode(), took = over.took, title = job.title;
     if (how !== 'word' && took > CALL_MS) ctx.parts?.signals?.signal('done', `“${title}” is ${state === 'done' ? 'done' : 'not finished'}.`, { only: how });
     if (here()) return;
-    const back = setInterval(() => {
-      if (!talk.active) return clearInterval(back);
+    const back = every(() => {
+      if (!talk.active) return rested(back);
       if (!here() || !jobs.quiet?.() || agent.running) return;
-      clearInterval(back);
+      rested(back);
       talk.emit('caption', { kind: 'say', text: `While you were away: “${title}” is ${state === 'done' ? 'done' : 'not finished'}.` });
-    }, 500);
-    back.unref?.();
+    });
   });
   // Waiting for a yes is no work, neither for the time that is left nor for what is learned.
   agent.on?.('approval', (a) => { const j = current(); if (j && a?.question && !j.awaySince) j.awaySince = Date.now(); });
   const goesOn = () => { const j = current(); if (j?.awaySince) (j.away = (j.away || 0) + Date.now() - j.awaySince), (j.awaySince = 0); };
   agent.on?.('approval-end', goesOn);
-  ctx.onQuit?.(() => { clearInterval(ticking); clearTimeout(gathered); });
+  ctx.onQuit?.(() => { clearInterval(ticking); clearTimeout(gathered); looks.forEach(rested); });
 
   // --- which are slow ------------------------------------------------------------------------------------------------------------------------
   /** The kinds of jobs, the slowest first: what one takes in the middle, how many there were, and what one costs. */

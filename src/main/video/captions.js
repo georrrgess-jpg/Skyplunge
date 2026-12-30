@@ -20,12 +20,42 @@ const STAMP = '(?:\\d+:)?\\d{1,2}:\\d{1,2}(?:[.,]\\d{1,3})?';
 /** WebVTT, SubRip and YouTube's .sbv: a line with two times, then words until an empty line. */
 function fromLines(text) {
   const out = [], line = new RegExp(`^\\s*(${STAMP})\\s*(?:-->|,)\\s*(${STAMP})(?:\\s.*)?$`);
+  const parts = [];
   let now = null;
   for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
-    const m = line.exec(raw);
+    const m = line.exec(raw), head = /^PART ([\d.]+) ([\d.]+)$/.exec(raw);
+    if (head) { parts.push({ at: Number(head[1]), long: Number(head[2]), first: out.length, clock: null }); now = null; continue; }
+    if (parts.length && !now && raw.startsWith('X-TIMESTAMP-MAP=')) { parts.at(-1).clock = clockOfPart(raw); continue; }
     if (m) { now = [clock(m[1]), clock(m[2]), '']; out.push(now); continue; }
     if (!raw.trim()) { now = null; continue; }
     if (now) now[2] += `${now[2] ? '\n' : ''}${raw}`;
+  }
+  return parts.length ? joined(out, parts) : out;
+}
+/** Which moment on the clock of the film a piece means by 0:00. @returns seconds, on a clock that begins anywhere */
+function clockOfPart(raw) {
+  const ts = /MPEGTS:(\d+)/.exec(raw), local = /LOCAL:([\d:.]+)/.exec(raw), at = local ? clock(local[1]) : 0;
+  return ts && Number.isFinite(at) ? Number(ts[1]) / 90000 - at : null;
+}
+const ROUND = 2 ** 33 / 90000; // after so many seconds that clock begins again
+/** Captions that came in pieces (see in-page.js): all times on one clock, and what stands in two pieces once. */
+function joined(rows, parts) {
+  const out = [], had = new Set(), start = parts.find((p) => p.clock !== null)?.clock ?? 0;
+  let round = 0, last = start;
+  for (const [i, p] of parts.entries()) {
+    const mine = rows.slice(p.first, parts[i + 1]?.first ?? rows.length), end = mine.at(-1)?.[1] ?? 0;
+    let add = 0;
+    if (p.clock !== null) {
+      if (p.clock + round < last - ROUND / 2) round += ROUND;
+      last = p.clock + round;
+      add = last - start;
+    }
+    // Some count from the beginning of each piece and do not say so.
+    if (!add && p.at > p.long + 1 && end <= p.long + 1) add = p.at;
+    for (const [a, b, words] of mine) {
+      const row = [Math.round((a + add) * 1000) / 1000, Math.round((b + add) * 1000) / 1000, words], k = JSON.stringify(row);
+      if (!had.has(k)) { had.add(k); out.push(row); }
+    }
   }
   return out;
 }

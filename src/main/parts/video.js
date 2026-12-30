@@ -64,7 +64,7 @@ module.exports = (ctx) => {
     const visit = (url, signal) => OwnPlayer.visit(ctx, url, signal);
     const session = new Session({
       front, visit, ask, read: words, tell, changed, settings: () => ({ jump: settings.get('videoJump') !== false, stills: settings.get('videoStills') !== false }),
-      listen: (player, o) => { if (!settings.key()) throw new Error('For that I need your OpenAI key. You can add it in Settings.'); return listenThrough({ player, key: settings.key(), ...o, spent: (usd) => { talk.addCost(usd, true, null, 'hear'); o.spent(usd); } }); },
+      listen: (player, o) => { if (!settings.key()) throw new Error('For that I need your OpenAI key. You can add it in Settings.'); const session = agent.thrift?.session; return listenThrough({ player, key: settings.key(), ...o, spent: (usd) => { talk.addCost(usd, true, null, 'hear', session); o.spent(usd); } }); },
     });
     const lesson = new Lesson({
       agent, ask, visit, tell, changed, card, allow: () => settings.get('videoStills') !== false, keyed: () => !!settings.key(),

@@ -97,14 +97,14 @@ async function ask({ agent, settings, talk }, packet, selected, signal) {
   signal?.throwIfAborted();
   if (!settings.key()) throw new Error('This needs your OpenAI key. You can add it in Settings.');
   if (agent.spent >= agent.limit) throw new Error('Your spending limit is reached, so nothing was sent. You can raise it under Cost.');
-  const { thrift, socket } = agent;
+  const { thrift, socket } = agent, { session } = thrift;
   const { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
   const body = {
     model, store: false, instructions, reasoning: { effort }, service_tier: tier, max_output_tokens: 512,
     input: [{ role: 'user', content: [{ type: 'input_text', text: JSON.stringify(selected.map((n) => packet.labels[n])) }] }],
   };
   const single = { create: (request, options) => socket.once(request, options) };
-  const charge = (r) => talk.addCost(thrift.cost(model, r, tier), true, null, 'think');
+  const charge = (r) => talk.addCost(thrift.cost(model, r, tier), true, null, 'think', session);
   let result;
   try {
     const { wordOf } = require('../openai');

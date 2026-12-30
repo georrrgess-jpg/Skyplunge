@@ -81,7 +81,7 @@ async function one({ talk, agent, settings }, { instructions, material, photo, s
   signal.throwIfAborted();
   if (!settings.key()) throw new Pause('key');
   if (agent.spent >= agent.limit) throw new Pause('budget');
-  const { socket, thrift } = agent, { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
+  const { socket, thrift } = agent, { session } = thrift, { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
   const body = {
     model, store: false, instructions, reasoning: { effort }, service_tier: tier,
     ...(thrift.refused.has('marks') ? {} : { prompt_cache_options: { mode: 'explicit' } }),
@@ -95,8 +95,8 @@ async function one({ talk, agent, settings }, { instructions, material, photo, s
   const charge = (r) => {
     reply = r;
     const count = (r.output || []).filter((o) => o.type === 'web_search_call').length;
-    talk.addCost(thrift.cost(model, r, tier), true, null, 'think');
-    if (count) talk.addCost(SEARCH_USD * count, true, null, 'search');
+    talk.addCost(thrift.cost(model, r, tier), true, null, 'think', session);
+    if (count) talk.addCost(SEARCH_USD * count, true, null, 'search', session);
   };
   // A dropped connection must not resend a picture, retry a search or start an agent.
   const once = { create: (request, options) => socket.once(request, { ...options, beforeSend }) };

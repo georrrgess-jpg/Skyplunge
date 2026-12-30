@@ -246,11 +246,15 @@ class Runner extends EventEmitter {
     }
   }
 
+  /** Bob is being closed: nobody is told anything any more. */
+  end() { this.over = true; }
+
   // --- what was missed ----------------------------------------------------------
   /** The PC was off or asleep. One line about all of it, once somebody is there; nothing runs by itself. */
   async missed(items) {
     for (const { task, at } of items) this.list.mark(task.id, { last: { at, how: 'missed', text: '' }, ...(kindOf(task) === 'job' ? {} : { rang: at }) });
-    for (let i = 0; this.presence() !== 'here' && i < 86400; i++) await sleep(this.LOOK_MS * 10);
+    for (let i = 0; !this.over && this.presence() !== 'here' && i < 86400; i++) await sleep(this.LOOK_MS * 10);
+    if (this.over) return; // Bob is being closed. It stays noted as missed
     const still = items.filter(({ task }) => this.list.get(task.id)?.last?.how === 'missed');
     if (!still.length) return;
     const time = ({ at }) => clockText(new Date(at).getHours() * 60 + new Date(at).getMinutes(), this.h12?.() ?? true);

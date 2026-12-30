@@ -43,6 +43,8 @@ function inVideo(req, again = null) {
       about: ['[class*=description i]'], files: /\.(?:vtt|srt|sbv|ttml|dfxp)(?:$|\?)/i, ad: ['.ima-ad-container:not([style*=none])'], live: [] },
   ];
   const site = SITES.find((s) => s.host.test(location.hostname)), PAGE = 2500, WAIT = 4000;
+  // What the button is called, in the languages that films are mostly watched in.
+  const TRANSCRIPT = /^(?:(?:(?:show|open|view) )?transcript|transkript(?: anzeigen)?|(?:mostrar )?transcripción|(?:afficher la )?transcription|(?:mostra )?trascrizione|(?:mostrar )?transcrição|transcript(?:ie)? (?:tonen|weergeven)|(?:visa )?transkription|(?:vis )?(?:transskription|transkripsjon|udskrift)|(?:pokaż )?transkrypcj[aęe]|transkripti? göster|(?:показать )?(?:расшифровк[ау](?: видео)?|текст видео)|文字起こし(?:を表示)?|스크립트(?: 표시)?|(?:显示|顯示)?(?:转录稿|轉錄稿|文字转录|文字記錄|内容转文字))$/i;
   const clean = (s) => String(s || '').replace(/[\s\u200b-\u200f\u2028-\u202e\ufeff]+/g, ' ').trim();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const first = (list, root = document) => { for (const s of list) { const el = root.querySelector(s); if (el) return el; } return null; };
@@ -104,11 +106,41 @@ function inVideo(req, again = null) {
   /** What the page's own player has asked for already, once more from the same address. */
   async function fromFiles() {
     if (!again) return null;
-    const loaded = performance.getEntriesByType('resource').map((e) => e.name).filter((n) => site.files.test(n));
+    const names = performance.getEntriesByType('resource').map((e) => e.name), loaded = names.filter((n) => site.files.test(n));
+    const cut = await fromPieces([...new Set(names.filter((n) => /\.m3u8(?:$|[?#])/i.test(n)))].slice(-6));
+    if (cut) return cut;
     const named = [...video.querySelectorAll('track[src]')].filter((t) => /^(?:sub|cap|$)/.test(t.getAttribute('kind') || '')).map((t) => t.src);
+    const alike = (n) => n.split(/[?#]/)[0].replace(/\d+/g, '0');
     for (const url of [...new Set([...loaded.reverse(), ...named])].slice(0, 4)) {
+      // One piece of many, and no list of them: what a few minutes say must not pass for the whole film.
+      if (!named.includes(url) && !/timedtext/.test(url) && new Set(loaded.filter((n) => alike(n) === alike(url)).map((n) => n.split(/[?#]/)[0])).size > 2) continue;
       const text = await again(url);
       if (text.length > 20 && text.length < 6e6) return { from: 'file', lang: /[?&](?:lang|tlang)=([\w-]+)/.exec(url)?.[1] || '', auto: /[?&]kind=asr/.test(url), text };
+    }
+    return null;
+  }
+  /** Films that come in pieces have their captions in pieces too, and the player loads only those it needs just then. Its own list names them all. */
+  async function fromPieces(lists) {
+    const from = (list, s) => { try { const u = new URL(s, list); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
+    const texts = [], field = (line, n) => new RegExp(`[:,]${n}=(?:"([^"]*)"|([^,]*))`).exec(line)?.slice(1).find((x) => x !== undefined) || '';
+    for (const url of lists) texts.push({ url, text: await again(url), lang: '' });
+    const offered = texts.flatMap(({ url, text }) => text.split(/\r?\n/).filter((l) => /^#EXT-X-MEDIA:/.test(l) && field(l, 'TYPE') === 'SUBTITLES' && field(l, 'URI'))
+      .map((l) => ({ url: from(url, field(l, 'URI')), language: field(l, 'LANGUAGE'), label: field(l, 'NAME'), forced: field(l, 'FORCED') === 'YES', usual: field(l, 'DEFAULT') === 'YES' })));
+    const best = offered.filter((o) => o.url && !o.forced).sort((a, b) => better(a, b) || b.usual - a.usual)[0];
+    if (best) texts.unshift({ url: best.url, text: texts.find((t) => t.url === best.url)?.text || await again(best.url), lang: best.language });
+    for (const { url, text, lang: spoken } of texts) {
+      const parts = [];
+      let at = 0, long = 0;
+      for (const l of text.split(/\r?\n/)) {
+        if (/^#EXTINF:/.test(l)) long = parseFloat(l.slice(8)) || 0;
+        else if (l.trim() && !l.startsWith('#')) { parts.push({ url: from(url, l.trim()), at, long }); at += long; }
+      }
+      if (!parts.length || parts.length > 3000 || !parts.every((p) => /\.(?:web)?vtt(?:$|[?#])/i.test(p.url))) continue;
+      const got = [], end = Date.now() + 15000;
+      let next = 0;
+      await Promise.all(Array.from({ length: 8 }, async () => { while (next < parts.length && Date.now() < end) { const i = next++; got[i] = await again(parts[i].url); } }));
+      if (parts.some((_, i) => !got[i])) continue; // with a hole in it he would say that something was not said
+      return { from: 'file', lang: spoken, auto: false, text: parts.map((p, i) => `PART ${p.at} ${p.long}\n${got[i]}\n`).join('\n') };
     }
     return null;
   }
@@ -125,7 +157,7 @@ function inVideo(req, again = null) {
   async function fromPanel() {
     let rows = panelRows();
     if (rows.length) return { from: 'panel', rows };
-    const button = () => first(site.open) || [...document.querySelectorAll('button,[role=button],[role=tab],summary')].find((b) => /^(?:show |open |view )?transcript$/i.test(clean(b.innerText || b.getAttribute('aria-label'))));
+    const button = () => first(site.open) || [...document.querySelectorAll('button,[role=button],[role=tab],summary')].find((b) => TRANSCRIPT.test(clean(b.innerText || b.getAttribute('aria-label'))));
     let b = button();
     if (!b) { first(site.before)?.click(); await sleep(250); b = button(); }
     if (!b) return null;

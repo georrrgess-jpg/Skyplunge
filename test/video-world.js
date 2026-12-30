@@ -41,10 +41,13 @@ const vimeo = `<!doctype html><title>Crop a photo on Vimeo</title><style>${css}<
 const course = `<!doctype html><title>Lesson 3 | Photo course</title><style>${css}</style><main><h1>Lesson 3: Crop a photo</h1><video controls muted src="/clip.webm" preload="auto"></video><p class="description">What is in it:<br>0:00 Welcome<br>0:06 Crop the photo<br>0:30 Warmth and sharpness<br>0:38 Save a copy</p><div class="transcript">${CUES.map(([a, , s]) => `<p data-start="${a}"><span class="time">${short(a)}</span> <span class="text">${s}</span></p>`).join('')}</div></main>`;
 const bare = `<!doctype html><title>Without words</title><style>${css}</style><h1>Without words</h1><video muted src="/clip.webm" preload="auto"></video>`;
 const loaded = `<!doctype html><title>Lesson 4</title><style>${css}</style><h1>Lesson 4</h1><video muted src="/clip.webm" preload="auto"></video><script>fetch('/api/en.vtt').then((r)=>r.text())</script>`;
+/** A film in pieces: its captions come in pieces too, each on its own clock, and the player has loaded only the first of them. */
+const pieces = `<!doctype html><title>Lesson 5</title><style>${css}</style><h1>Lesson 5</h1><video muted src="/clip.webm" preload="auto"></video><script>for (const u of ['/hls/film.m3u8', '/hls/words/en.m3u8', '/hls/words/en-0.vtt', '/hls/words/en-1.vtt', '/hls/words/en-2.vtt']) fetch(u).then((r) => r.text())</script>`;
+const PIECE = 12;
 const boxed = `<!doctype html><title>A blog</title><style>${css}</style><h1>A blog</h1><iframe width="640" height="360" src="http://player.other.test/embed/1"></iframe>`;
 const none = `<!doctype html><title>A page</title><h1>A page with nothing to watch</h1>`;
 
-const PAGES = { '/watch': youtube, '/vimeo': vimeo, '/course': course, '/bare': bare, '/loaded': loaded, '/boxed': boxed, '/none': none };
+const PAGES = { '/watch': youtube, '/vimeo': vimeo, '/course': course, '/bare': bare, '/loaded': loaded, '/pieces': pieces, '/watch-de': youtube.replace(/<ytd-video-description-transcript-section-renderer>|<\/ytd-video-description-transcript-section-renderer>/g, '').replace('Show transcript', 'Transkript anzeigen'), '/boxed': boxed, '/none': none };
 const GERMAN = CUES.map(([a, b]) => [a, b, 'Hallo und willkommen.']);
 
 async function start() {
@@ -59,6 +62,10 @@ async function start() {
       return res.end(clip.subarray(from, to + 1));
     }
     if (/\/(?:api\/)?en\.vtt$/.test(u.pathname)) return send('text/vtt', vtt(CUES));
+    if (u.pathname === '/hls/film.m3u8') return send('application/vnd.apple.mpegurl', '#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Deutsch",LANGUAGE="de",URI="words/de.m3u8"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="English",LANGUAGE="en",URI="words/en.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1,SUBTITLES="s"\nfilm/1.m3u8\n');
+    if (u.pathname === '/hls/words/en.m3u8') return send('application/vnd.apple.mpegurl', `#EXTM3U\n#EXT-X-TARGETDURATION:${PIECE}\n${Array.from({ length: LENGTH / PIECE }, (_, i) => `#EXTINF:${PIECE}.0,\nen-${i}.vtt`).join('\n')}\n#EXT-X-ENDLIST\n`);
+    const part = /^\/hls\/words\/en-(\d+)\.vtt$/.exec(u.pathname);
+    if (part) { const i = Number(part[1]), mine = CUES.filter(([a, b]) => b > i * PIECE && a < (i + 1) * PIECE); return send('text/vtt', `WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:${900000 + (i ? 1 : 0)},LOCAL:00:00:00.000\n\n${vtt(mine).replace(/^WEBVTT\s*/, '')}`); }
     if (u.pathname === '/de.vtt') return send('text/vtt', vtt(GERMAN));
     if (u.pathname === '/chapters.vtt') return send('text/vtt', vtt(CHAPTERS.map(([a, t], i) => [a, CHAPTERS[i + 1]?.[0] ?? LENGTH, t])));
     if (PAGES[u.pathname]) return send('text/html; charset=utf-8', PAGES[u.pathname]);

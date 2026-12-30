@@ -153,7 +153,8 @@ const DO = {
     const out = [];
     for (const g of finder.alike(ids).slice(0, 200)) {
       const rows = await there(finder.rowsOf(g));
-      if (rows.length > 1) out.push(rows.map((r) => ({ ...shown(r), sharp: r.sharp })));
+      // Whoever may be on one of them has a face, and the best shot of it is not for a machine to choose.
+      if (rows.length > 1) out.push(rows.map((r) => ({ ...shown(r), sharp: r.sharp, people: finder.someone(r) })));
     }
     return out;
   },
@@ -177,6 +178,8 @@ const DO = {
   },
 };
 
+// Whoever deletes the file next must not find it held.
+process.on('exit', () => store?.close());
 port.on('message', async (e) => {
   const { requestId, act, wish } = e.data || e;
   try {

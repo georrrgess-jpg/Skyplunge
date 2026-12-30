@@ -144,8 +144,8 @@ const REDO = {
 /** Puts one version of a document in the place of another. It is never half written. */
 async function replace(file, by) {
   const tmp = path.join(path.dirname(file), `~bob-${process.pid}-${path.basename(file)}`);
-  await fs.promises.copyFile(by, tmp);
   try {
+    await fs.promises.copyFile(by, tmp);
     await hands.patiently(() => fs.promises.rename(tmp, file), path.basename(file));
   } catch (e) {
     await fs.promises.unlink(tmp).catch(() => {});
@@ -194,6 +194,16 @@ class Back {
     }
   }
 
+  /** One that had stepped aside and could not go on gets a name again that its owner knows, and is found under it the next time. */
+  async ashore(job, step, redo) {
+    if (!step.via || !(await look(step.via).catch(() => null))) return;
+    const side = redo ? 'from' : 'to';
+    await hands.free(step[side]).then(async (p) => {
+      await hands.move(step.via, p);
+      if (p !== step[side]) this.journal.mark(job, step, { [side]: p });
+    }).catch(() => {});
+  }
+
   /** @returns { does: [steps], left: [{ step, why }], notes } as it would be, with nothing touched */
   async preview(job, { redo = false } = {}) {
     const view = new View(), out = { does: [], left: [], notes: [] }, steps = this.due(job, redo), seen = new Set();
@@ -230,6 +240,7 @@ class Back {
         else if (!way.skip) out.does.push(step);
       } catch (e) {
         out.left.push({ step, why: e.message });
+        await this.ashore(job, step, redo);
       }
     }
     if (out.does.length || out.notes.length) this.journal.patch(job, { undone: redo ? 0 : Date.now() });

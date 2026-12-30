@@ -8,12 +8,12 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const make = require('../src/main/parts/trips');
 const { Mail } = require('../src/main/connect/mail');
-const { local, instant, clockOf, dateOf } = require('../src/main/trips/time');
+const { local, instant, clockOf, dateOf, dateNear } = require('../src/main/trips/time');
 const { email, parse, reviewed } = require('../src/main/trips/booking');
 const { mergeStatus, answer, command, combine, timeline } = require('../src/main/trips/plan');
 const { keeper } = require('../src/main/trips/keeper');
 const { provider, observe, official, statusAddress, statusRequest, travelDay, publicReader, offer } = require('../src/main/trips/status');
-const { updates } = require('../src/main/trips/mail');
+const { updates, search } = require('../src/main/trips/mail');
 
 const message = `Flight AA123 JFK to LHR
 Departure: 2027-06-03 20:00
@@ -131,7 +131,9 @@ test('the trip stays local, deduplicated and in chronological order', () => {
 test('alert identity needs the whole number, actual departure date and one flight', () => {
   const [leg] = itinerary();
   assert.equal(travelDay(leg, Date.parse('2027-06-04T02:00Z')), true);
-  assert.equal(travelDay(leg, Date.parse('2027-06-04T04:00Z')), false);
+  // Past midnight in New York it is still in the air. It lands at 07:00Z.
+  assert.equal(travelDay(leg, Date.parse('2027-06-04T04:00Z')), true);
+  assert.equal(travelDay(leg, Date.parse('2027-06-04T09:00Z')), false);
   for (const text of [delayed.replace('AA123', 'AA1234'), delayed.replace('June 3', 'June 1'), delayed + '\nFlight DL123', 'Flight AA123 delayed']) assert.equal(observe(text, leg, 'site', today), undefined);
   assert.equal(observe(delayed, leg, 'site', today).finish, Date.parse('2027-06-04T08:30Z'));
   assert.equal(observe('Flight AA123 is canceled\n2027-06-03', leg, 'site', today).cancelled, true);
@@ -318,4 +320,126 @@ test('voice day request opens the private page, only speaks locally and revokes 
   assert.equal(api.list()[0].id, v.id);
   ctx.talk.emit('account-changed');
   assert.throws(() => pages.trips.view({ id }), /again/);
+});
+
+const short = (r) => [r.kind, r.number, r.from, r.to, r.start, r.end].join(' ');
+test('confirmations from many countries give their local days and times', () => {
+  const table = {
+    'Buchungsbestätigung\nBuchungscode: QX7RT2\nFlug LH456\nAbflug: 15.06.2027 10:05 Frankfurt (FRA)\nAnkunft: 15.06.2027 12:55 Los Angeles (LAX)\nGate B12, Airbus A340': 'flight LH456 FRA LAX 2027-06-15T10:05 2027-06-15T12:55',
+    'Flug LX318\nVon: Zürich (ZRH)\nNach: London (LHR)\nAbflug: 3. Mai 2027, 17.15 Uhr\nAnkunft: 18.05 Uhr': 'flight LX318 ZRH LHR 2027-05-03T17:15 2027-05-03T18:05',
+    'Vol AF1680\nDépart : 15 juin 2027 à 20h15 Paris (CDG)\nArrivée : 15 juin 2027 à 20h35 Londres (LHR)': 'flight AF1680 CDG LHR 2027-06-15T20:15 2027-06-15T20:35',
+    'Vuelo IB3166\nSalida: 5 de julio de 2027 08:40 Madrid (MAD)\nLlegada: 5 de julio de 2027 09:10 Londres (LHR)': 'flight IB3166 MAD LHR 2027-07-05T08:40 2027-07-05T09:10',
+    'Vlucht KL1009\nVertrek: 4 juni 2027 11:00 Amsterdam (AMS)\nAankomst: 4 juni 2027 11:20 Londen (LHR)': 'flight KL1009 AMS LHR 2027-06-04T11:00 2027-06-04T11:20',
+    'Flight number: VS4\nDeparture airport: New York (JFK)\nArrival airport: London (LHR)\nDeparture date: 3 June 2027\nArrival date: 4 June 2027\nDeparture time: 18:30\nArrival time: 06:30': 'flight VS4 JFK LHR 2027-06-03T18:30 2027-06-04T06:30',
+    'Aircraft: Boeing B777\nGate C34\nPrice USD 1234\nFlight: EK 004\nDeparture: 2027-06-04 13:40 LHR\nArrival: 2027-06-04 23:40 DXB\nUSD - EUR': 'flight EK004 LHR DXB 2027-06-04T13:40 2027-06-04T23:40',
+    'Flight UA1 ORD to DEN\nDeparture: June 3, 2027 5:10 PM\nArrival: June 3, 2027 6:45 PM\nCheck-in opens: 24 hours before': 'flight UA1 ORD DEN 2027-06-03T17:10 2027-06-03T18:45',
+    'Zug ICE 578\nVon: München Hbf\nNach: Hamburg Hbf\nAbfahrt: 05.06.2027 09:20 Europe/Berlin\nAnkunft: 05.06.2027 15:05': 'train ICE578 München Hbf Hamburg Hbf 2027-06-05T09:20 2027-06-05T15:05',
+  };
+  for (const [text, want] of Object.entries(table)) assert.deepEqual(parse(text).map(reviewed).map(short), [want]);
+  assert.equal(parse('Buchungscode: QX7RT2\nFlug LH456\nAbflug: 15.06.2027 10:05 FRA')[0].code, 'QX7RT2');
+  assert.equal(parse('Booking: confirmed\nHotel: Inn\nCheck-in: 05.06.2027 15:00 Europe/Madrid')[0].code, '');
+  assert.equal(dateOf('mar. 15 juin 2027'), '2027-06-15');
+  for (const no of ['31.02.2027', 'Version 15.6.20271', 'call 06.12.24.55.10']) assert.equal(dateOf(no), '');
+});
+test('an arrival without a date lands on the only day that is possible, over midnight and over the date line', () => {
+  const end = (text) => parse(text).map(reviewed)[0].end;
+  assert.equal(end('Flight BA178 JFK to LHR\nDeparture: 7 May 2027 18:30\nArrival: 06:35'), '2027-05-08T06:35');
+  assert.equal(end('Flight QF11 SYD to LAX\nDeparture: 2027-06-03 10:00\nArrival: 06:20'), '2027-06-03T06:20');
+  assert.equal(end('Flight HA446 AKL to HNL\nDeparture: 3 Jun 2027 01:55\nArrival: 11:45'), '2027-06-02T11:45');
+  assert.equal(end('Flight SQ322 SIN to LHR\nDeparture: 03JUN27 23:45\nArrival: 06:30 +1'), '2027-06-04T06:30');
+  assert.equal(end('Flight TK1980\nFriday, June 4, 2027\n19:25 London (LHR)\n01:20 Istanbul (IST)'), '2027-06-05T01:20');
+});
+test('a date that can mean two days stays empty for the user, whatever else the message says', () => {
+  const [leg] = parse('Flight BA304 LHR to CDG\nBooked on 2027-01-05\nDeparture: 03/04/2027 07:20\nArrival: 03/04/2027 09:40');
+  assert.deepEqual([leg.start, leg.end], ['', '']);
+  assert.throws(() => reviewed(leg));
+  // Nor does the day of the purchase stand in for the day of travel.
+  assert.equal(parse('Flight BA304 LHR to CDG\nBooked on 2027-01-05\nDeparture: 07:20\nArrival: 09:40')[0].start, '');
+});
+test('several legs under one heading stay several legs, each with its own day', () => {
+  const two = parse('Your itinerary\nBooking reference: QWERT7\nThu 3 June 2027\nUA940 EWR to FRA\nDeparture: 18:00\nArrival: 07:50\nFri 4 June 2027\nLH1034 FRA to CDG\nDeparture: 09:45\nArrival: 11:00\nBoeing 777, Seat 12A').map(reviewed);
+  assert.deepEqual(two.map(short), ['flight UA940 EWR FRA 2027-06-03T18:00 2027-06-04T07:50', 'flight LH1034 FRA CDG 2027-06-04T09:45 2027-06-04T11:00']);
+  assert.deepEqual(two.map((r) => r.code), ['QWERT7', 'QWERT7']);
+  const back = parse('Outbound flight\nBA117 LHR to JFK\nDeparture: 30 Apr 2027 08:25\nArrival: 30 Apr 2027 11:10\nReturn flight\nBA178 JFK to LHR\nDeparture: 7 May 2027 18:30\nArrival: 06:35').map(reviewed);
+  assert.deepEqual(back.map((r) => r.number), ['BA117', 'BA178']);
+  // One flight with a lot of text below it is still one.
+  assert.equal(parse('BA117 LHR to JFK\nDeparture: 30 Apr 2027 08:25\nArrival: 30 Apr 2027 11:10\nOperated by British Airways\nBaggage: 1 x 23 KG\nFare USD 420').length, 1);
+});
+test('real result links of airlines are accepted, without letting a booking code or a name through', () => {
+  for (const [link, number] of [
+    ['https://www.aa.com/travelInformation/flights/status/detail?search=AA|123|2027,6,3&ref=search', 'AA123'],
+    ['https://www.lufthansa.com/de/en/flight-status?flightNumber=LH456&departureDate=2027-06-15&lang=en', 'LH456'],
+    ['https://www.britishairways.com/travel/flightstatus/public/en_gb?flightNumber=117&departureDate=20270430&departureAirport=LHR', 'BA117'],
+    ['https://www.united.com/en/us/flightstatus/details/940/2027-06-03/EWR/FRA/UA', 'UA940'],
+  ]) assert.ok(statusAddress(link, number), link);
+  for (const link of ['https://www.aa.com/travelInformation/flights/status?search=ABCDEF', 'https://www.aa.com/travelInformation/flights/status?search=Ann|123|2027,6,3', url + '&ticketnumber=1251234567890']) assert.equal(statusAddress(link, 'AA123'), '', link);
+});
+test('a status page may use its own airline’s servers and nothing else', () => {
+  const kl = 'https://www.klm.com/flight-status?flightnumber=KL1009';
+  const ok = (req, number = 'KL1009') => statusRequest(kl, number, { method: 'GET', resourceType: 'script', ...req });
+  assert.ok(ok({ url: 'https://www.static-kl.com/app.js' }));
+  assert.ok(ok({ url: 'https://api.klm.com/status', method: 'POST', resourceType: 'xhr' }));
+  assert.ok(ok({ url: 'https://www.klm.com/en/flight-status/KL1009', resourceType: 'mainFrame' }));
+  for (const req of [
+    { url: 'https://www.static-kl.com/collect', resourceType: 'xhr' }, { url: 'https://www.static-kl.com/collect', method: 'POST', resourceType: 'image' },
+    { url: 'http://www.static-kl.com/app.js' }, { url: 'https://static-kl.com.example/app.js' }, { url: 'https://tracker.example/p.gif', resourceType: 'image' },
+    { url: 'https://www.klm.com/login', resourceType: 'mainFrame' }, { url: 'https://www.klm.com/', method: 'POST', resourceType: 'mainFrame' }, { url: 'https://api.klm.com/beacon', method: 'POST', resourceType: 'ping' },
+  ]) assert.equal(ok(req), false, JSON.stringify(req));
+  assert.equal(ok({ url: 'https://www.static-kl.com/app.js' }, 'AA123'), false);
+});
+test('an airline may send the visit on to its own result page, but not in circles or elsewhere', async () => {
+  const [leg] = itinerary(), target = 'https://www.aa.com/en/flights/status/AA123';
+  const visit = async (land, hops = 1) => {
+    let allowed = 0;
+    class Browser {
+      async clear() {}
+      open() {
+        const go = async () => { for (let i = 0; i <= hops; i++) allowed += Number(this.statusRequest({ method: 'GET', resourceType: 'mainFrame', url: i ? land : url })); };
+        return { url: land, status: 200, go, async look() {}, run: () => delayed, close() {} };
+      }
+    }
+    const text = await publicReader({ Browser })({ ...leg, statusUrl: url }, new AbortController().signal);
+    return [text, allowed];
+  };
+  assert.deepEqual(await visit(target), [delayed, 2]);
+  assert.equal((await visit(target, 40))[1], 6);
+  await assert.rejects(visit('https://www.aa.com/booking/login'), /unavailable/);
+});
+test('status pages with partner numbers, dates without a year and delays over midnight are understood', () => {
+  const [leg] = itinerary();
+  const page = 'American Airlines\nAA 123 / BA 1512\nThu, Jun 3\nOperated by American Airlines as AA123\nCodeshares\nBA1512 IB4218\nStatus: Delayed\n';
+  assert.equal(observe(page + 'Estimated arrival 09:30', leg, 'site', today).finish, Date.parse('2027-06-04T08:30Z'));
+  assert.equal(observe(page + 'New departure 00:40 +1', leg, 'site', today).begin, Date.parse('2027-06-04T04:40Z'));
+  assert.equal(observe(page + 'New departure Fri, Jun 4 00:40', leg, 'site', today).begin, Date.parse('2027-06-04T04:40Z'));
+  assert.equal(observe('AA0123\n06/03/2027\nStatus: On time', leg, 'site', today).onTime, true);
+  // Boards with other flights, and other days, still say nothing.
+  for (const text of ['AA123, DL456\nJun 3\nStatus: Delayed', 'AA123\nJun 3\nStatus: Delayed\nDL456\nStatus: On time', 'AA123\nJun 2\nStatus: Delayed', 'AA123\nMarch 6\nStatus: Delayed', page + 'Next flights\nDL88 on time']) assert.equal(observe(text, leg, 'site', today), undefined, text);
+  assert.equal(dateNear('Dec 31', Date.parse('2027-01-01T08:00Z')), '2026-12-31');
+  assert.equal(dateNear('Gate 5', today), '');
+});
+test('checks begin before an early flight and go on until a late one has landed', () => {
+  const [leg] = parse('Flight DL9 LAX to JFK\nDeparture: 2027-06-04 00:30\nArrival: 08:55').map(reviewed);
+  assert.equal(travelDay(leg, leg.begin - 5 * 3600000), true);
+  assert.equal(travelDay(leg, leg.begin - 9 * 3600000), false);
+  const [late] = parse('Flight DL9 ATL to MIA\nDeparture: 2027-06-04 21:30\nArrival: 23:20').map(reviewed), after = late.finish + 3 * 3600000;
+  assert.equal(travelDay(late, after), false);
+  assert.equal(travelDay({ ...late, live: { finish: late.finish + 3 * 3600000 } }, after), true);
+  assert.equal(travelDay({ ...late, live: { cancelled: true, delayed: true } }, after), false);
+});
+test('a booking far down in a busy mailbox is found, page by page and only as far as needed', async () => {
+  const id = 'mail1', asked = [], HOURLY = 3600000;
+  // 200 other mails since then, 70 of them on one day.
+  const mails = Array.from({ length: 200 }, (_, i) => ({ n: i + 1, subject: 'Newsletter', from: { address: 'a@example.invalid' }, date: today - (i < 70 ? i * 60000 : i * 5 * HOURLY), account: { id } }));
+  mails.push({ n: 999, subject: 'Your booking confirmation', from: { address: 'b@example.invalid' }, date: today - 60 * 24 * HOURLY, account: { id } });
+  const mailbox = { id, address: 'traveler@example.invalid', kind: 'google' };
+  const list = async (q, { count }) => {
+    asked.push(q);
+    // As mail servers do it: "before" is a whole day.
+    const before = q.before ? new Date(q.before).setHours(0, 0, 0, 0) : Infinity;
+    return { mails: mails.filter((m) => m.date >= q.since && m.date < before).slice(0, count) };
+  };
+  const ctx = { parts: { connections: { vault: { all: [mailbox] }, mail: { accounts: () => [mailbox], chosen: () => [mailbox], list } } } };
+  const hits = await search(ctx, id, today - 180 * 24 * HOURLY, '', () => {});
+  assert.deepEqual(hits.map((h) => h.n), [999]);
+  assert.ok(asked.length <= 5);
 });

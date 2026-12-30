@@ -280,3 +280,100 @@ test('anonymous notices are quiet, rate limited, and stop immediately on opt-out
   assert.equal(r.opened.length, 0);
   r.close();
 });
+
+const heat = (time, more) => ({ source: 'Microsoft-Windows-Kernel-Power', id: 86, at: time, ...more });
+const log = (time, shutdown) => ({ source: 'EventLog', id: 6008, at: time, ...(shutdown && { shutdown }) });
+test('a PC that cooled down for an hour still tells of the heat, once', () => {
+  const off = at - 60 * MIN;
+  // Heat and restart recorded at the next start.
+  let r = explain({ events: [heat(at, { shutdown: off }), restart(at + 900, 0), log(at + 1000, off - 20000)] }, now());
+  assert.deepEqual([r.cause, r.confidence, r.choices.length, r.at], ['heat', 'Strong', 1, off - 20000]);
+  // Heat recorded at once, the restart after cooling down. The restart names the same shutdown.
+  r = explain({ events: [heat(off), restart(at, 0), log(at + 1000, off + MIN)] }, now());
+  assert.deepEqual([r.cause, r.confidence, r.choices.length], ['heat', 'Strong', 1]);
+  // Without that it is only likely.
+  r = explain({ events: [heat(off), restart(at, 0)] }, now());
+  assert.deepEqual([r.cause, r.confidence, r.choices.length, r.at], ['heat', 'Possible', 1, off]);
+});
+test('heat does not take the blame for a later, separate restart', () => {
+  const off = at - 5 * 60 * MIN;
+  const separate = [
+    [heat(off), restart(at, 159)], // a stop code of its own
+    [heat(off), restart(at, 0), log(at + 1000, at - 10 * MIN)], // it ran until ten minutes ago
+    [heat(off), { source: 'Microsoft-Windows-WindowsUpdateClient', id: 19, at: at - 2 * 60 * MIN, item: 'KB5012345' }, restart(at, 0)],
+    [heat(at - 2 * DAY), restart(at, 0)],
+    [heat(off), restart(off + 90 * MIN, 0), restart(at, 0)], // only the first restart after it
+  ];
+  for (const events of separate) assert.notEqual(explain({ events }, now()).cause, 'heat');
+});
+test('codes that many things can cause are not called strong evidence', () => {
+  for (const event of [restart(at, 0x50), restart(at, 0x1a), { source: 'Application Error', id: 1000, at, app: 'Notes.exe', code: 'c0000005' }]) assert.equal(explain({ events: [event] }, now()).confidence, 'Possible');
+  assert.equal(explain({ events: [restart(at, 0x9f)] }, now()).confidence, 'Strong');
+});
+test('crashes of Store apps, .NET programs and blocked code are read from their own kinds of reports', () => {
+  const wer = (type, ...p) => ({ source: 'Windows Error Reporting', id: 1001, at, type, p });
+  const read = (e) => { const r = explain({ events: [e] }, now()); return [r.choices[0]?.title, r.cause, r.module, r.code]; };
+  assert.deepEqual(read(wer('BEX64', 'Draw.exe', '1.0', '5f', 'ucrtbase.dll', '10.0.1', '6a', '000071', 'c0000409', '05')), ['Draw.exe', 'fail-fast', 'ucrtbase.dll', '0xC0000409']);
+  assert.deepEqual(read(wer('CLR20r3', 'Forms.exe', '1.0', '5f', 'Forms', '1.0', '6a', '12', '34', 'System.NullReferenceException')), ['Forms.exe', 'dotnet', 'Forms', '0xE0434352']);
+  assert.deepEqual(read(wer('MoAppCrash', 'Example.Calculator_1.2.3_x64__8wekyb', 'praid:App', '1.2', '5f', 'App.dll', '1.2.3', '6a', 'c0000005', '99')), ['Example.Calculator', 'access', 'App.dll', '0xC0000005']);
+  assert.deepEqual(read(wer('MoAppHang', 'Example.Photos_1.2.3_x64__8wekyb', 'praid:App'))[1], 'hang');
+  // The report and the record of the same crash are one failure, also when they name the app differently.
+  const one = explain({ events: [{ source: 'Application Error', id: 1000, at: at - 900, app: 'Calculator.exe', module: 'App.dll', code: 'c0000005' }, wer('MoAppCrash', 'Example.Calculator_1.2.3_x64__8wekyb', 'praid:App', '1.2', '5f', 'App.dll', '1.2.3', '6a', 'c0000005', '99')] }, now());
+  assert.deepEqual([one.choices.length, one.choices[0].title], [1, 'Calculator.exe']);
+  for (const type of ['LiveKernelEvent', 'WindowsUpdateFailure3', 'constructor']) assert.equal(explain({ events: [wer(type, 'x.exe', '1', '2', '3', '4', '5', 'c0000005')] }, now()).choices.length, 0);
+});
+test('the newest reliability records are read, not the oldest', () => assert.match(windows.scripts.scan, /Sort-Object TimeGenerated -Descending \| Select-Object -First 160/));
+test('a trial that was cut off half way is settled by what Windows has selected', async () => {
+  const report = explain({ events: [restart(at)] }, now());
+  for (const [plan, mode] of [[windows.balanced, 'watching'], [windows.high, undefined], ['third-party', undefined], [null, 'review']]) {
+    let kept, halted = true;
+    const pc = { eligible: async () => true, point: async () => 'created', switchPlan: () => new Promise(() => { halted = false; }), active: async () => { if (!plan) throw Error('no'); return plan; } };
+    void trial.apply(report, {}, (v) => { kept = v; }, () => {}, async () => true, null, pc, now);
+    while (halted) await new Promise(setImmediate);
+    assert.equal(kept.trial.mode, 'pending'); // here the power went out
+    const after = await trial.recover(kept, (v) => { kept = v; }, pc, now);
+    assert.equal(after.trial?.mode, mode, plan);
+    assert.equal(kept, after);
+    assert.ok(kept.actions[0].note);
+  }
+  let written = 0;
+  await trial.recover({ trial: { mode: 'watching' } }, () => written++, {}, now);
+  assert.equal(written, 0);
+});
+test('the next check settles an interrupted trial before it looks at anything else', async () => {
+  const input = { events: [restart(at)] }, r = rig(input, [true]);
+  await r.call('scan');
+  await r.call('try', { at });
+  Object.values(r.saved.users)[0].trial.mode = 'pending';
+  assert.equal((await r.call('scan')).trial.mode, 'watching');
+  input.events.unshift(restart(now() + MIN));
+  r.time(now() + DAY);
+  assert.equal((await r.call('scan')).trial.mode, 'returned');
+  assert.deepEqual(r.changes, ['point', windows.balanced, windows.high]);
+  r.close();
+});
+test('many crashes at once are all counted, and a handle of Windows is given back once', () => {
+  let left = 40, set = true, ticks, closed = [], notices = 0;
+  const real = global.setInterval, clear = global.clearInterval;
+  const functions = {
+    CreateEventW: () => 7, WaitForSingleObject: () => (set ? 0 : 258), ResetEvent: () => { set = false; }, CloseHandle: (h) => closed.push(h),
+    EvtSubscribe: () => 9, EvtNext: (_s, _n, evt, _ms, _f, size) => { if (!left) return 0; left--; evt[0] = 1; size[0] = 1; return 1; }, EvtClose: () => 1,
+  };
+  const ffi = { load: () => ({ func: (text) => functions[/(\w+)\(/.exec(text.replace('__stdcall ', ''))[1]] }) };
+  global.setInterval = (fn) => { ticks = fn; return { unref() {} }; };
+  global.clearInterval = () => {};
+  try {
+    const stop = require('../src/main/pc-doctor/notices').subscribe(() => notices++, true, ffi);
+    ticks();
+    assert.equal(left, 8);
+    ticks(); // no new signal comes for what is already there
+    assert.equal(left, 0);
+    ticks();
+    assert.equal(notices, 2);
+    stop();
+    stop();
+    ticks();
+    assert.deepEqual(closed, [7]);
+    assert.equal(notices, 2);
+  } finally { global.setInterval = real; global.clearInterval = clear; }
+});

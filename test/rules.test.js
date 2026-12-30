@@ -93,6 +93,21 @@ test('dates and sums are only taken where they can be read in one way', () => {
   assert.equal(found('Total: 10.00\nTotal due: 12.00').amount, undefined, 'two totals');
 });
 
+test('a paper from Berlin or Milan is not read as an American one, and one from Ohio is', () => {
+  const { read } = require('../src/main/rules/papers'), day = (place) => read(`Invoice 7\n${place}\nInvoice date: 03/04/2026\nTotal 12.00`).date;
+  for (const place of ['Musterweg 3, DE 10115 Berlin', 'Hauptstr. 1 in 20095 Hamburg', '12345 pieces or 20099', 'Via Roma 1, 20121 Milano, MI 20121', 'Palermo, PA 90100', 'Customer in 46201 lots']) assert.equal(day(place), undefined, place);
+  for (const place of ['Columbus, OH 43004', 'Philadelphia, PA 19104-1234', 'WILMINGTON DE 19801', 'Sales tax 1.00']) assert.equal(day(place), '2026-03-04', place);
+  assert.equal(day('London, VAT 20%'), '2026-04-03');
+});
+
+test('an invoice that has been paid still has its total', () => {
+  const { read } = require('../src/main/rules/papers'), total = (...lines) => read(`Invoice 7\n${lines.join('\n')}`).amount;
+  assert.equal(total('Total 120.00', 'Payment received -120.00', 'Amount due 0.00'), '120.00');
+  assert.equal(total('Subtotal 100.00', 'Tax 20.00', 'Total 120.00', 'Paid 120.00', 'Amount due $0.00'), '120.00');
+  assert.equal(total('Total due 0.00'), '0.00');
+  assert.equal(total('Total 120.00', 'Amount paid 50.00', 'Amount due 70.00'), undefined, 'which one is meant?');
+});
+
 test('what stands in a document can neither leave its folder nor become a formula', () => {
   assert.equal(forName('..\\..\\Windows\\evil.exe'), '.-.-Windows-evil.exe');
   assert.equal(nameOf('CON'), 'CON_');
@@ -192,6 +207,28 @@ test('what arrives while Bob is closed is found; what a rule has filed starts no
   await sleep(250);
   assert.deepEqual(next.store.runs.map((r) => [r.name, path.basename(r.file)]), [['Invoices', 'meanwhile.txt']]);
   assert.ok(fs.existsSync(w.at('Documents', 'Invoices.csv')), 'the sheet that it made is not new either');
+});
+
+test('a copy that a rule puts into the folder it watches does not start it again', async (t) => {
+  const w = world(t), { rule } = await w.rules.define(parse('Twice ; when file in Downloads ; copy Downloads'));
+  await w.rules.switch(rule.id, true);
+  rule.first = false;
+  await w.watch.start();
+  w.put('one.txt');
+  await until(() => w.store.runs[0]?.state === 'done', 'the copy');
+  await sleep(400);
+  assert.deepEqual([w.store.runs.length, fs.readdirSync(w.at('Downloads')).sort()], [1, ['one (2).txt', 'one.txt']]);
+});
+
+test('after the end nothing of it goes on, though a file was still arriving', async (t) => {
+  const w = world(t), { rule } = await w.rules.define(parse(LINE));
+  await w.rules.switch(rule.id, true);
+  await w.watch.start();
+  w.put('half.txt');
+  await w.watch.look();
+  assert.ok(w.watch.looks.size > 0);
+  w.watch.stop();
+  assert.deepEqual([w.watch.looks.size, w.watch.ears.size], [0, 0]);
 });
 
 test('with nothing to show, the first one is asked about; a no pauses the rule', async (t) => {

@@ -124,3 +124,43 @@ test('the printer: what is wrong with it, and what waits', async () => {
   assert.deepEqual(await printer(async () => '{"name":"HP","offline":false,"state":7,"error":0,"jobs":"one.pdf"}'), { name: 'HP', offline: true, error: 0, jobs: ['one.pdf'] });
   assert.deepEqual([await printer(async () => 'none'), await printer(async () => 'rubbish')], ['none', null]);
 });
+
+test('whether hidden files are shown: read, never set, and not to be read at all', async () => {
+  const { shown } = require('../src/main/pc/knobs'), pc = (values) => async (_file, [act, , , name, , , , to]) => {
+    if (!values) return null;
+    if (act === 'add') return (values[name] = Number(to)), '';
+    return name === undefined ? 'HKEY_CURRENT_USER' : name in values ? `    ${name}    REG_DWORD    0x${values[name].toString(16)}` : null;
+  };
+  const refresh = async () => '';
+  assert.deepEqual([await shown('hidden', undefined, { ask: pc({ Hidden: 1 }) }), await shown('endings', undefined, { ask: pc({ HideFileExt: 1 }) })], [true, false]);
+  assert.deepEqual([await shown('hidden', undefined, { ask: pc({}) }), await shown('endings', undefined, { ask: pc({}) })], [false, false], 'as Windows comes');
+  assert.deepEqual([await shown('hidden', undefined, { ask: pc(null) }), await shown('endings', undefined, { ask: pc(null) }), await shown('hidden', true, { ask: pc(null), refresh })], [null, null, null]);
+  assert.equal(await shown('endings', true, { ask: pc({ HideFileExt: 1 }), refresh }), true);
+});
+
+test('the jobs of a printer with brackets in its name are found by its name, not by a pattern', async () => {
+  const { printer } = require('../src/main/pc/knobs');
+  let asked = '';
+  await printer(async (script) => ((asked = script), 'none'));
+  assert.doesNotMatch(asked, /-like/);
+  assert.match(asked, /StartsWith\(\$p\.Name \+ ', '/);
+});
+
+test('every drive is looked at, up to Z, and one on a computer that is off keeps nobody waiting', async () => {
+  const { drives, GB } = require('../src/main/pc/hardware'), looked = [];
+  const statfs = async (root) => { looked.push(root); if (/^[PQ]/.test(root)) return new Promise(() => {}); return { bavail: 10, blocks: root[0] === 'F' ? 0 : 100, bsize: GB }; };
+  const there = () => [{ d: 'C' }, { d: 'F' }, { d: 'M' }, { d: 'P', afar: true }, { d: 'Q', afar: true }, { d: 'Z' }];
+  const began = Date.now(), all = await drives('', { there, statfs, patience: 120 });
+  assert.deepEqual(all.map((x) => x.drive), ['C', 'M', 'Z']);
+  assert.ok(Date.now() - began < 1000);
+  assert.ok(!looked.includes('Q:\\'), 'no second one that may not answer either');
+  assert.deepEqual((await drives('M', { there, statfs })).map((x) => x.drive), ['M']);
+});
+
+test('how busy programs are, on this PC', { skip: process.platform !== 'win32' }, async () => {
+  const { heavy, drives } = require('../src/main/pc/hardware'), end = Date.now() + 4000, spin = () => { const till = Date.now() + 60; while (Date.now() < till); if (Date.now() < end) setImmediate(spin); };
+  spin();
+  const all = await heavy();
+  assert.ok(all.length > 5 && all.every((p) => p.cpu >= 0 && p.cpu <= 100 && p.bytes > 0), JSON.stringify(all.slice(0, 5)));
+  assert.ok((await drives()).some((d) => d.drive === (process.env.SystemDrive || 'C:')[0]));
+});

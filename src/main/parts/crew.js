@@ -800,7 +800,7 @@ module.exports = (ctx) => {
       };
       return go.map(start1);
     });
-    for (const r of go) past.splice(past.findIndex((p) => p.id === cutId(r)), 1);
+    for (const r of go) { const i = past.findIndex((p) => p.id === cutId(r)); if (i >= 0) past.splice(i, 1); } // two of them may stand for one
     save();
     changed();
     return begun;

@@ -18,6 +18,8 @@ const FRESH_MS = 60 * 60e3; // older than this he makes sure that it is meant
 const BACK_MS = 5 * 60e3; // "put it back" is about the last job for this long
 const THAT_MS = 60e3; // and "undo that", which means the program in front at any other time, for this long
 const REPLY_MS = 10 * 60e3;
+/** Where ctrl+y does something else, such as deleting the line or showing the outlines, and ctrl+shift+z does again what was undone. */
+const REDOES = /^(?:photoshop|illustrator|indesign|afterfx|adobe .*|krita|blender|inkscape|audacity|figma|resolve|idea|pycharm|webstorm|phpstorm|clion|rider|goland|rubymine|datagrip|rustrover|studio)(?:64|32)?$/i;
 const MOST_KEYS = 60; // ctrl+z, until the text is as it was
 const JUST_MS = 10 * 60e3; // "undo the last two things" is about his own for this long, and about the program in front after that
 const MOVES = 25; // so many times of moving windows are kept, as they are many and soon of no use
@@ -255,7 +257,7 @@ module.exports = (ctx) => {
       if ((await watch.textOf(w)) !== from) return no(`the text in ${name} has been changed since, so I left it`);
       return { act: async () => {
         await agent.bring(w.id);
-        const keys = redo ? ['ctrl', 'y'] : ['ctrl', 'z'], back = redo ? ['ctrl', 'z'] : ['ctrl', 'y'];
+        const undoes = ['ctrl', 'z'], redoes = REDOES.test(step.exe) ? ['ctrl', 'shift', 'z'] : ['ctrl', 'y'], [keys, back] = redo ? [redoes, undoes] : [undoes, redoes], seen = [from];
         let now = from, still = 0, n = 0;
         while (now !== goal && n < MOST_KEYS && still < 4) {
           if (String(input.foreground()) !== String(w.id)) break;
@@ -264,11 +266,23 @@ module.exports = (ctx) => {
           await sleep(45);
           const next = await watch.textOf(w);
           still = next === now ? still + 1 : 0;
+          if (next !== now) seen.push(next);
           now = next;
         }
         if (now === goal) return {};
-        if (String(input.foreground()) === String(w.id)) for (; n > 0; n--) await input.combo(back);
-        throw new Error(`${name} did not go back to the text from before, so I left it as it was`);
+        // Back the way it came, and each step has to be one of those texts: in a program where that key means something else, no more than once.
+        for (let quiet = 0; n > 0 && now !== from && quiet < 4 && String(input.foreground()) === String(w.id); n--) {
+          await input.combo(back);
+          await sleep(45);
+          const next = await watch.textOf(w);
+          quiet = next === now ? quiet + 1 : 0;
+          if (!seen.includes(next)) {
+            if (!redo) await input.combo(undoes);
+            break;
+          }
+          now = next;
+        }
+        throw new Error(now === from ? `${name} did not go back to the text from before, so I left it as it was` : `${name} did not go all the way back to the text from before. Please look at it there`);
       } };
     },
     office: async (step, how) => ctx.parts.office?.inside.office.way(step, how) || no(`I can’t reach “${step.title}” any more`),
@@ -278,7 +292,13 @@ module.exports = (ctx) => {
       if (!w) return no(`${name} is closed`);
       const box = await uia.find(w.id, [step.target.name], { exact: true, types: new Set([step.target.type]) });
       if (!box || box.many || box.value !== from.slice(0, 300)) return no(`the box “${short(step.target.name, 40)}” in ${name} has been changed since, so I left it`);
+      const same = (s) => String(s).replace(/\r\n?/g, '\n') === from.replace(/\r\n?/g, '\n');
       return { act: async () => {
+        // Only the beginning of a long text is told with its box. Adding nothing to it tells the rest.
+        if (from.length >= 300) {
+          const all = await uia.setIn(w.id, box, '', { add: true });
+          if (!all.quiet || !same(all.was ?? '')) throw new Error(`the box “${short(step.target.name, 40)}” in ${name} has been changed since, so I left it`);
+        }
         if (!(await uia.setIn(w.id, box, to)).quiet) throw new Error(`${name} did not take the old text back`);
       } };
     },

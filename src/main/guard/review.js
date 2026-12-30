@@ -52,13 +52,13 @@ function packet(data, ageDays, checkedDomain) {
 async function review({ settings, agent, talk }, payload, signal) {
   if (!settings.key()) throw new Error('I need your OpenAI key for that. You can add it in Settings.');
   if (agent.spent >= agent.limit) throw new Error('You have reached your limit. You can raise it under Cost.');
-  const { thrift, socket } = agent;
+  const { thrift, socket } = agent, { session } = thrift;
   const { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
   const request = {
     model, store: false, service_tier: tier, reasoning: { effort }, instructions: INSTRUCTIONS,
     input: [{ role: 'user', content: [{ type: 'input_text', text: payload }] }], max_output_tokens: 480,
   };
-  const charge = (answer) => talk.addCost(thrift.cost(model, answer, tier), true, null, 'think');
+  const charge = (answer) => talk.addCost(thrift.cost(model, answer, tier), true, null, 'think', session);
   const one = { create: (body, how) => socket.once(body, how) };
   signal.throwIfAborted();
   const response = await wordOf(one, request, { signal, charge, settled: () => false });

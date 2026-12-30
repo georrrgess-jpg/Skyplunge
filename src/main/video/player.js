@@ -229,7 +229,7 @@ class FilePlayer extends Player {
   async picture(film, signal) {
     if (!this.view) {
       const { BrowserWindow } = this.ctx.electron || require('electron');
-      this.view = new BrowserWindow({ show: false, width: 640, height: 400, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: false, backgroundThrottling: false, partition: 'video-still' } });
+      this.view = new BrowserWindow({ show: false, width: 640, height: 400, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, partition: 'video-still' } });
       this.view.webContents.setAudioMuted(true);
       this.view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       await this.view.loadURL(pathToFileURL(this.file).href).catch(() => {});

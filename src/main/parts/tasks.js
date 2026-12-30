@@ -399,6 +399,7 @@ module.exports = (ctx) => {
     clearTimeout(starting);
     clearTimeout(nodding);
     clock.stop();
+    runner.end();
     panel.quitting = true;
     list.flush();
   });

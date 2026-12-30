@@ -100,13 +100,11 @@ function nextAfter(when, from) {
     return later > start ? nextAfter(when, later.getTime() - 1) : null;
   }
   if (when.type === 'month') {
-    const anchor = parseDay(when.anchor);
-    for (let i = 0; i <= when.n * 2 + 1; i++) {
-      const month = new Date(start.getFullYear(), start.getMonth() + i, 1);
-      const passed = (month.getFullYear() - anchor.getFullYear()) * 12 + month.getMonth() - anchor.getMonth();
-      if (passed < 0 || passed % when.n) continue;
-      const day = dayOfMonth(when, month);
-      const at = day && first(day);
+    const anchor = parseDay(when.anchor), passed = (start.getFullYear() - anchor.getFullYear()) * 12 + start.getMonth() - anchor.getMonth();
+    // From the month where it stands now, or the one in which it begins. Some have no fifth Monday, and a February has one every 28 years, or 40 around 2100.
+    for (let k = Math.max(0, Math.floor(passed / when.n)), i = 0; i <= 12 * 40; i++, k++) {
+      const day = dayOfMonth(when, new Date(anchor.getFullYear(), anchor.getMonth() + k * when.n, 1));
+      const at = day && day >= anchor && first(day);
       if (at) return at;
     }
     return null;

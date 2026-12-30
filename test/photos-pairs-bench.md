@@ -23,6 +23,18 @@ For calibration and evaluation, exclude all 2,000 published image IDs and all pu
 
 Calibration used 60 object queries on 1,000 indexed images, plus exploratory person-and-object checks. The held-out search used the other 261 object queries, with 1,995 of 1,998 images indexed after the minimum-side check. Of the 261, 18 gained a correct first result and three lost one. On the wall 82 improved, 155 tied and 24 declined. These are descriptive results for this corpus. Queries share categories and images. They do not measure performance on private albums.
 
+## A formula that was tried and not taken
+
+It was proposed to reward the weaker of the two subjects instead of discounting the stronger one. Both were run on Linux over the same cached index, with the weights chosen on the calibration set.
+
+| Search | Present: first, wall | Weaker subject rewarded (0.5), stronger discounted (0.25): first, wall |
+| --- | --- | --- |
+| Original 15 pairs | 14/15, 67.6% | 14/15, 69.9% |
+| Calibration, 60 pairs | 23/60, 31.4% | 23/60, 26.2% |
+| Held out, 261 pairs | 73/261, 22.8% | 68/261, 20.5% |
+
+It gains a little on the original pairs, which had been looked at before, and loses on both sets of new ones, so the present formula stays.
+
 ## Reproduction
 
 Use Node with SQLite, Playwright with a local Chromium browser, the COCO validation images and instance annotations, and an isolated benchmark folder. These runs used Node 24.21.0 and Playwright 1.66.1 with local Chrome. The original driver can fetch the pinned model if absent. The holdout requires the prepared model and never fetches it.

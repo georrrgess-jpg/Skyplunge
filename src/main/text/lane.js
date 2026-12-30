@@ -205,7 +205,7 @@ class Lane {
 
   /** The new words, see craft.js, seen as they are written. @returns undefined when it was stopped */
   async words(w, text, how, signal, look) {
-    const { talk } = this, { epoch } = talk;
+    const { talk } = this, { epoch } = talk, session = this.agent.thrift?.session;
     if (!w.local) {
       if (!this.agent.running) this.agent.halted = false; // an earlier stop is over
       if (!(await this.agent.withinBudget()) || signal.aborted) return undefined;
@@ -218,7 +218,7 @@ class Lane {
       this.openCard({ ...look, text: t, busy: true });
     };
     try {
-      const made = await this.craft.make(text, w, { ...how, signal, onText, onCost: (usd, kind) => talk.addCost(usd, true, talk.by || null, kind) });
+      const made = await this.craft.make(text, w, { ...how, signal, onText, onCost: (usd, kind) => talk.addCost(usd, true, talk.by || null, kind, session) });
       return signal.aborted ? undefined : made;
     } catch (e) {
       if (open) this.card.hide(); // half a text is none
@@ -389,7 +389,7 @@ class Lane {
   }
 
   async tell(s, w, signal) {
-    const { talk, agent, writer } = this, words = core(s.text).words, by = talk.by || null;
+    const { talk, agent, writer } = this, words = core(s.text).words, by = talk.by || null, session = agent.thrift?.session;
     if (words.length > MOST_ASKED) return { answer: 'That’s too long for me in one go. Select a part of it.' };
     if (w.about === 'count') return { answer: counts(words, w.unit), known: 'Counted the words of the selected text.' };
     if (!agent.running) agent.halted = false;
@@ -405,7 +405,7 @@ class Lane {
     talk.on('hearing', hush);
     try {
       const out = await writer.tell(words, w.wish, {
-        about: w.about, to: w.to, before: w.before, signal, onCost: (usd, kind) => talk.addCost(usd, true, by, kind),
+        about: w.about, to: w.to, before: w.before, signal, onCost: (usd, kind) => talk.addCost(usd, true, by, kind, session),
         onText: (t) => {
           if (!on()) return;
           if (!open && (translating || t.length > SPOKEN)) open = true;

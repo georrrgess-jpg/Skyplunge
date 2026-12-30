@@ -25,7 +25,7 @@ async function askModel(ctx, { instructions, kept = '', payload, images = [], ma
   if (!settings.key()) throw new Error('For that I need your OpenAI key. You can add it in Settings.');
   if (agent.spent >= agent.limit) throw new Error('The spending limit for this session is reached. You can raise it in Settings.');
   signal?.throwIfAborted();
-  const { thrift, socket } = agent, { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 }), marks = !thrift.refused?.has('marks');
+  const { thrift, socket } = agent, { session } = thrift, { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 }), marks = !thrift.refused?.has('marks');
   const keep = kept && marks ? { prompt_cache_breakpoint: { mode: 'explicit' } } : {};
   const body = {
     model, service_tier: tier, reasoning: { effort }, max_output_tokens: max, store: false, instructions: instructions + CAREFUL,
@@ -36,7 +36,7 @@ async function askModel(ctx, { instructions, kept = '', payload, images = [], ma
       ...images.flatMap((i) => [...(i.note ? [{ type: 'input_text', text: i.note }] : []), { type: 'input_image', image_url: i.image, detail: 'original' }]),
     ] }],
   };
-  const charge = (r) => { const usd = thrift.cost(model, r, tier); talk.addCost(usd, true, null, 'think'); paid?.(usd); };
+  const charge = (r) => { const usd = thrift.cost(model, r, tier); talk.addCost(usd, true, null, 'think', session); paid?.(usd); };
   let text;
   try {
     // Once: a line that breaks must not send the pictures a second time by itself.

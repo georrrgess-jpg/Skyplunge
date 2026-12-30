@@ -10,13 +10,19 @@ const powershell = (script, timeout) => run('powershell.exe', ['-NoProfile', '-N
 const ADVANCED = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced';
 const SHOWN = { hidden: { value: 'Hidden', on: 1, off: 2 }, endings: { value: 'HideFileExt', on: 0, off: 1 } };
 /** Whether the Explorer shows hidden files, or the endings of names. @param want true, false, or nothing to only look  @returns true, false or null */
-async function shown(what, want) {
-  if (!isWin) return null;
-  const { value, on, off } = SHOWN[what], read = async () => /REG_DWORD\s+0x(\d)/i.exec((await run('reg.exe', ['query', ADVANCED, '/v', value])) || '')?.[1];
-  if (want === undefined) return Number(await read()) === on;
-  if ((await run('reg.exe', ['add', ADVANCED, '/v', value, '/t', 'REG_DWORD', '/d', String(want ? on : off), '/f'])) === null) return null;
-  await powershell('foreach ($w in (New-Object -ComObject Shell.Application).Windows()) { try { $w.Refresh() } catch {} }'); // what is open looks again
-  return Number(await read()) === on;
+async function shown(what, want, { ask = run, refresh = powershell } = {}) {
+  if (!isWin && ask === run) return null;
+  const { value, on, off } = SHOWN[what];
+  const read = async () => {
+    const said = /REG_DWORD\s+0x([\da-f]+)/i.exec((await ask('reg.exe', ['query', ADVANCED, '/v', value])) || '')?.[1];
+    if (said) return parseInt(said, 16) === on;
+    // It is not there before somebody has changed it, and then both are hidden. When nothing can be read at all, nobody knows.
+    return (await ask('reg.exe', ['query', ADVANCED])) === null ? null : false;
+  };
+  if (want === undefined) return read();
+  if ((await ask('reg.exe', ['add', ADVANCED, '/v', value, '/t', 'REG_DWORD', '/d', String(want ? on : off), '/f'])) === null) return null;
+  await refresh('foreach ($w in (New-Object -ComObject Shell.Application).Windows()) { try { $w.Refresh() } catch {} }'); // what is open looks again
+  return read();
 }
 
 /** How fast the pointer goes, from 1 to 20 as Windows counts; 10 is what it comes with. @returns the speed as it is now, or null */
@@ -39,8 +45,9 @@ async function capsLock() {
 
 const PRINTER = `$p = Get-CimInstance Win32_Printer | ? { $_.Default } | Select-Object -First 1
 if (-not $p) { 'none'; exit }
-$j = @(Get-CimInstance Win32_PrintJob | ? { $_.Name -like ($p.Name + ', *') })
+$j = @(Get-CimInstance Win32_PrintJob | ? { $_.Name.StartsWith($p.Name + ', ', 'OrdinalIgnoreCase') })
 ConvertTo-Json -Compress @{ name = $p.Name; offline = [bool]$p.WorkOffline; state = [int]$p.PrinterStatus; error = [int]$p.DetectedErrorState; jobs = @($j | % { [string]$_.Document }) }`;
+// The jobs of a printer are called "Its name, 12". Names have brackets in them, as in "Office [2nd floor]", so they are compared letter by letter and not as a pattern.
 /** @returns { name, offline, error, jobs: the names of what waits } of the printer they use, 'none' without one, or null */
 async function printer(ask = powershell) {
   if (!isWin && ask === powershell) return null;
@@ -56,7 +63,7 @@ async function printer(ask = powershell) {
 /** Takes what waits for that printer out of the line. @returns how many are left, or null */
 async function unprint() {
   if (!isWin) return null;
-  const out = (await powershell(`$p = Get-CimInstance Win32_Printer | ? { $_.Default } | Select-Object -First 1; $mine = { Get-CimInstance Win32_PrintJob | ? { $_.Name -like ($p.Name + ', *') } }; & $mine | Remove-CimInstance; Start-Sleep -Milliseconds 700; @(& $mine).Count`, 10000))?.trim();
+  const out = (await powershell(`$p = Get-CimInstance Win32_Printer | ? { $_.Default } | Select-Object -First 1; $mine = { Get-CimInstance Win32_PrintJob | ? { $_.Name.StartsWith($p.Name + ', ', 'OrdinalIgnoreCase') } }; & $mine | Remove-CimInstance; Start-Sleep -Milliseconds 700; @(& $mine).Count`, 10000))?.trim();
   return /^\d+$/.test(out || '') ? Number(out) : null;
 }
 

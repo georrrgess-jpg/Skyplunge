@@ -40,6 +40,16 @@ test('in words: short, rounded outward, and nothing for what is new', () => {
   assert.deepEqual([null, 4000, 41000, 200000].map(short), ['', 'soon', '50 s', '4 min']);
 });
 
+test('steps that were done before he began to count do not make him say “soon”', () => {
+  const known = { ms: { mid: 60000, m: Math.log(60000), s: 0.4, from: 30000, to: 120000 } };
+  const told = new Ahead({ known }).look({ worked: 0, n: 3, of: 8 });
+  assert.ok(told.left > 30000, String(told.left));
+  assert.equal(new Ahead().look({ worked: 0, n: 3, of: 8 }).left, null, 'with nothing to go by he does not know');
+  const span = new Ahead({ known });
+  span.look({ worked: 0, n: 3, of: 8 });
+  assert.ok(span.span(0, 3, 8).from > 1000);
+});
+
 test('only numbers, a kind, a program and a size are kept; the old file is still read', () => {
   const pace = new Pace({ web: [10, 12, 14], office: [[20, 1.5, 'excel', 'm'], [20, 1, 'a letter to Dana that is far too long', 'm'], ['x', 1, '', '']] });
   assert.deepEqual(pace.kept, { web: [10, 12, 14], office: [[20, 1.5, 'excel', 'm']] });
@@ -316,4 +326,16 @@ test('“what are you doing?” and “how is it going?” are not questions abo
   assert.equal(b.rings.at(-1) ?? null, null, 'and no ring either');
   gate.resolve('Tidied.');
   await until(() => job.ended);
+});
+
+test('nothing looks twice a second any more once Bob is closed', async (t) => {
+  const b = await timed(t, { kept: FILES }), { jobs } = b.talk, going = new Set(), { setInterval: set, clearInterval: clear } = globalThis;
+  t.after(() => Object.assign(globalThis, { setInterval: set, clearInterval: clear }));
+  globalThis.setInterval = (fn, ms, ...rest) => { const x = set(fn, ms, ...rest); if (ms === 500) going.add(x); return x; };
+  globalThis.clearInterval = (x) => { going.delete(x); clear(x); };
+  await b.ask('Ask me before anything that takes longer than a minute');
+  jobs.aside('Tidy my downloads', { kind: 'pc', work: async () => 'Tidied.' });
+  await until(() => going.size > 0);
+  b.quit();
+  assert.equal(going.size, 0);
 });
