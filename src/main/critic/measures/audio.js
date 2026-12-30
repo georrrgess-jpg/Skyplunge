@@ -1,8 +1,9 @@
 'use strict';
 // A strict listener for recordings. What can be measured is measured here, from the finished file itself.
 const at = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const { asked } = require('./film');
 
-function measure({ made }) {
+function measure({ made, request = '' }) {
   const m = made.sound, out = [], add = (what, fix, grave = false) => out.push({ what, fix, grave });
   if (!m) return out;
   const { after: a, before: b, plan: p, target } = m, voice = p.kind === 'voice';
@@ -21,6 +22,8 @@ function measure({ made }) {
     const long = a.pauses.filter(([x, y]) => y - x > 3 && x > p.lead && y < a.seconds - p.tail - 0.1);
     if (p.pauses && long.length) add(`There are still long pauses at ${long.slice(0, 4).map(([x]) => at(x)).join(', ')}`, 'They are not quiet enough to be found: cut them by their times');
   }
+  const wish = asked(request);
+  if (wish && Math.abs(a.seconds - wish) > Math.max(3, wish * 0.15)) add(`It is ${at(a.seconds)} long, and they asked for ${at(wish)}`, a.seconds > wish ? 'Use fewer or shorter parts' : 'Use more of it', a.seconds > wish * 1.4);
   const edge = a.pauses.find(([x]) => x < 0.05);
   if (edge && edge[1] > 1.5 && !p.lead) add(`It begins with ${edge[1].toFixed(1)} seconds of nothing`, 'Cut that');
   if (a.seconds < 1) add('Hardly anything is left of it', 'Cut less', true);

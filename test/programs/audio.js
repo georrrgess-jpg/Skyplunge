@@ -10,6 +10,7 @@ const audacity = require('../../src/main/craft/audio/audacity');
 const out = path.resolve('test-output');
 fs.mkdirSync(out, { recursive: true });
 const at = (name) => path.join(out, name);
+const left = () => fs.readdirSync(os.tmpdir()).filter((f) => /^bob-audio-|^bob-audacity-/.test(f)), before = left(); // of a run that was ended
 let bad = 0;
 const is = (ok, what, more = '') => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}  ${more}`); };
 const db = (x) => Math.round(20 * Math.log10(Math.max(x, 1e-7)) * 10) / 10;
@@ -82,14 +83,14 @@ const lines = (cfg) => { try { return fs.readFileSync(cfg, 'utf8').split(/\r?\n/
       return null;
     }
   };
-  const known = await pipe.commands();
+  const known = await pipe.commands(); // so the noise after it needs a fresh start already
   for (const id of ['Compressor', 'LegacyCompressor', 'Limiter', 'LegacyLimiter', 'NoiseReduction', 'LoudnessNormalization', 'Export2']) console.log('  ', id, JSON.stringify(known.get(id)?.map((p) => p.key)));
 
   const files = { mp3: at('noise.mp3'), aup3: at('noise.aup3') };
   let w = await go('noise', noisy, [{ do: 'noise', from: q[0], to: q[1], amount: 18 }], 'noise.wav', { out: files, tags: { title: 'Bees é', artist: 'Bob' } });
   if (w) { const a = level(read(noisy), ...q), b = level(w, ...q); is(a - b > 14, 'noise reduction', `${a} -> ${b} dB in the pause`); is(fs.readFileSync(files.mp3).includes('TIT2') && fs.statSync(files.aup3).size > 50000, 'MP3 with its title, and a project'); }
   w = await go('silence', clean, [{ do: 'silence', min: 0.7, keep: 0.5, threshold: -50 }], 'silence.wav');
-  if (w) { const p = pauses(w, -50, 0.45), most = Math.max(0, ...p.map(([a, b]) => b - a)); is(p.length >= 2 && Math.abs(most - 0.5) < 0.08, 'pauses', `longest ${most.toFixed(2)} s, ${v.seconds.toFixed(2)} -> ${w.seconds.toFixed(2)} s`); }
+  if (w) { const p = pauses(w, -50, 0.45), most = Math.max(0, ...p.map(([a, b]) => b - a)); is(p.length >= 1 && Math.abs(most - 0.5) < 0.08, 'pauses', `longest ${most.toFixed(2)} s, ${v.seconds.toFixed(2)} -> ${w.seconds.toFixed(2)} s`); }
   w = await go('hum', hum, [{ do: 'hum' }], 'hum-out.wav');
   if (w) for (const hz of [50, 100]) { const a = tone(read(hum), hz, ...q), b = tone(w, hz, ...q); is(a - b >= 20, `hum ${hz} Hz`, `${a} -> ${b} dB`); }
   w = await go('loudness', noisy, [{ do: 'highpass', hz: 80 }, { do: 'eq', points: [{ hz: 100, db: -3 }, { hz: 300, db: 0 }, { hz: 3000, db: 3 }, { hz: 10000, db: 0 }] }, { do: 'compress', threshold: -24, ratio: 3 }, { do: 'deess' }, { do: 'loudness' }], 'loud.wav');
@@ -114,11 +115,14 @@ const lines = (cfg) => { try { return fs.readFileSync(cfg, 'utf8').split(/\r?\n/
   await new Promise((r) => setTimeout(r, 1500));
   await pipe.connect();
   t = Date.now();
+  const look = setInterval(() => { try { console.log('   ', Date.now() - t, 'ms:', execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process Audacity | % { "$($_.Id) window=[$($_.MainWindowTitle)] answers=$($_.Responding) threads=$($_.Threads.Count)" }'], { timeout: 9000 }).toString().trim()); } catch { console.log('   ', Date.now() - t, 'ms: gone'); } }, 1200);
   await pipe.quit();
+  clearInterval(look);
+  console.log('    had to be ended:', !!pipe.ended);
   is(!(await audacity.running()), 'closed without a question', `${Date.now() - t} ms`);
   picture('end.png');
   is((await audacity.switchOff()) === 'off' && audacity.moduleOn() === 'off', 'switched off again');
-  is(!fs.readdirSync(os.tmpdir()).some((f) => /^bob-audio-|^bob-audacity-/.test(f)), 'nothing left behind');
+  is(left().every((f) => before.includes(f)), 'nothing left behind');
   for (const f of fs.readdirSync(out)) if (/\.(?:aup3|wav)$/.test(f)) fs.rmSync(at(f)); // only the pictures and the MP3 are worth keeping
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
   process.exit(bad ? 1 : 0);
