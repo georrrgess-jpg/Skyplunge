@@ -9,19 +9,20 @@
 //   ctx.parts.aides.view()                     the same for a page, with what is next in words
 //   ctx.parts.aides.go(project, step)          begins a step     .ask(aide, wish)  a prompt for one of them, opened and filled in
 //   the event is home.tell('aides', { project: id })
+const { late } = require('../late');
 const fs = require('fs');
 const path = require('path');
 const { voice, ask: askModel } = require('../daily/common');
 const { AIDES, KEYS, named, inWindow, way } = require('../aides/sites');
 const choose = require('../aides/choose');
-const prompts = require('../aides/prompt');
+const prompts = late(() => require('../aides/prompt'));
 const answers = require('../aides/answers');
 const priv = require('../aides/private');
-const folder = require('../aides/folder');
-const planner = require('../aides/planner');
-const notes = require('../aides/notes');
+const folder = late(() => require('../aides/folder'));
+const planner = late(() => require('../aides/planner'));
+const notes = late(() => require('../aides/notes'));
 const { Tools, TOOLS } = require('../aides/tools');
-const { hand } = require('../aides/hand');
+const { hand } = late(() => require('../aides/hand'));
 const { Projects, next, standing, nextLine, sheet, known: knownOf, nameOf } = require('../aides/projects');
 const { understand } = require('../aides/says');
 const { isPrivate } = require('../hearing');
