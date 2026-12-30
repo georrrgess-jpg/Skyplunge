@@ -75,7 +75,7 @@ function captions(words, { wide = 38, lines = 2, most = 5.5, ums = false } = {})
   let c = null;
   for (const w of use) {
     const next = c && `${c.text} ${w.word}`;
-    if (!c || next.length > wide * lines * 0.95 || w.start - c.to > 0.8 || w.end - c.from > most || (/[.!?]$/.test(c.text) && c.text.length > 18)) out.push((c = { from: w.start, to: w.end, text: w.word }));
+    if (!c || next.length > wide * lines * 0.95 || w.start - c.to > 0.8 || w.end - c.from > most || (/[.!?]$/.test(c.text) && c.text.length > wide * 0.45)) out.push((c = { from: w.start, to: w.end, text: w.word }));
     else { c.text = next; c.to = w.end; }
   }
   out.forEach((x, i) => { // one second at least, and time enough to read, as far as the next one allows
