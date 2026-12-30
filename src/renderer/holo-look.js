@@ -167,6 +167,7 @@ export function room(renderer) {
   panel('#b9c6da', 1.25, 11, 6, 2, 3, 15); // behind whoever looks: flat metal that faces them would be black without it
   const made = new T.PMREMGenerator(renderer), map = made.fromScene(s, 0.025).texture;
   made.dispose();
+  s.traverse((o) => (o.geometry?.dispose(), o.material?.dispose())); // only its light is needed from here on
   return map;
 }
 

@@ -3,6 +3,8 @@
 import * as T from '/three/three.module.min.js';
 
 const EPS = 1e-5, MOST = 5200; // more faces than that take too long for something that is to appear at once
+const WORK = 8e6; // and so do many holes one after the other: how often a face may be held against a plane for all of them, a second or two
+let work = 0;
 
 class Vertex {
   constructor(p, n) {
@@ -31,14 +33,16 @@ class Face {
 
 /** Shares a face out to the two sides of a plane, cut in two if need be. */
 function split(plane, f, same, against, front, back) {
+  const { n, w } = plane, { v } = f, kind = (p) => { const t = n.x * p.x + n.y * p.y + n.z * p.z - w; return t < -EPS ? 2 : t > EPS ? 1 : 0; };
   let all = 0;
-  const kinds = f.v.map((q) => { const t = plane.n.dot(q.p) - plane.w, k = t < -EPS ? 2 : t > EPS ? 1 : 0; all |= k; return k; });
+  work++;
+  for (let i = 0; i < v.length && all !== 3; i++) all |= kind(v[i].p); // asked millions of times, so without a list of its own
   if (all === 0) return void (plane.n.dot(f.plane.n) > 0 ? same : against).push(f);
   if (all === 1) return void front.push(f);
   if (all === 2) return void back.push(f);
-  const a = [], b = [];
-  f.v.forEach((q, i) => {
-    const j = (i + 1) % f.v.length, r = f.v[j];
+  const kinds = v.map((q) => kind(q.p)), a = [], b = [];
+  v.forEach((q, i) => {
+    const j = (i + 1) % v.length, r = v[j];
     if (kinds[i] !== 2) a.push(q);
     if (kinds[i] !== 1) b.push(q);
     if ((kinds[i] | kinds[j]) === 3) {
@@ -87,16 +91,35 @@ function faces(g, m) {
   }
   return out;
 }
+/**
+ * Cuts out of the faces what lies about a cutter. Its planes have no end: without this each of them would go through the
+ * whole thing, and six round holes made a hundred thousand triangles out of a plain block.
+ * @returns [what lies further away, what is to be cut]
+ */
+function about(list, cutter) {
+  const box = new T.Box3(), far = [];
+  for (const f of cutter) for (const q of f.v) box.expandByPoint(q.p);
+  if (box.isEmpty()) return [list, []];
+  box.expandByVector(box.getSize(new T.Vector3()).multiplyScalar(0.02).addScalar(EPS * 10));
+  let near = list;
+  for (const k of ['x', 'y', 'z']) for (const side of [1, -1]) {
+    const plane = { n: new T.Vector3().setComponent('xyz'.indexOf(k), side), w: side > 0 ? box.max[k] : -box.min[k] }, rest = [];
+    for (const f of near) split(plane, f, rest, rest, far, rest);
+    near = rest;
+  }
+  return [far, near];
+}
 const count = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 
-/** @param g a solid  @param cutters [[geometry, matrix from its own place to that of g]]  @returns g without them, or g itself where that would take too long */
+/** @param g a solid  @param cutters [[geometry, matrix from its own place to that of g]]  @returns g without them, or g itself where that would take too long; of a great many holes only the first ones */
 export function without(g, cutters) {
   let left = null;
+  work = 0;
   for (const [c, m] of cutters) {
-    if (count(g) + count(c) > MOST || !count(c)) continue;
+    if (count(g) + count(c) > MOST || !count(c) || work > WORK) continue;
     left ||= faces(g);
-    const out = faces(c, m), a = new Tree(left), b = new Tree(out);
-    left = [...b.keep(left, false), ...a.keep(out, true).map((f) => f.turned())];
+    const out = faces(c, m), [far, near] = about(left, out), a = new Tree(near.length ? near : left), b = new Tree(out); // where no face is near, the rest says whether that is inside
+    left = [...far, ...b.keep(near, false), ...a.keep(out, true).map((f) => f.turned())];
   }
   if (!left) return g;
   const pos = [], nor = [];
