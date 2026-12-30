@@ -58,6 +58,15 @@ const FUNCTIONS = [
   ['y = \\frac{x^2}{4} - 1', (x) => (x * x) / 4 - 1],
   ['y = −2x² + 3', (x) => -2 * x * x + 3],
   ['y = arctan(x)', (x) => Math.atan(x)],
+  ['y equals 2 x to the third power', (x) => 2 * x ** 3],
+  ['x to the one third', (x) => Math.cbrt(x)],
+  ['open bracket x minus 1 close bracket squared', (x) => (x - 1) ** 2],
+  ['sine of x times cosine of x', (x) => sin(x) * cos(x)],
+  ['y = 1 + 2max(x, 0)', (x) => 1 + 2 * Math.max(x, 0)],
+  ['the line y = 3', () => 3],
+  ['Graph x squared in Desmos!', (x) => x * x],
+  ['y equals 2 to the minus x', (x) => 2 ** -x],
+  ['y = x - (-2x)', (x) => 3 * x],
   ['y equals two thirds x minus one', (x) => (2 / 3) * x - 1],
 ];
 test('a line for Desmos and one for GeoGebra, both worth what was said', () => {
@@ -137,7 +146,7 @@ test('points and what fits them best', () => {
 });
 
 test('what is not clear gives no graph', () => {
-  for (const text of ['', 'draw a house', 'graph my grades', 'y equals x plus 1 over x minus 2', 'x plus 1 over 2', 'absolute value of x minus 2', 'square root of x plus 1', 'log of x plus 1', 'y = 1/2x', 'y = e^2x', 'the population of France', 'graph this', 'sine of x plus pi over 3', 'a sine of b x plus c', 'sine of x over 2',
+  for (const text of ['', 'x minus 1 squared', 'y = x!', 'y = 2.5e3x', 'y = 3 x 4', 'y = f(x)', 'y equals x times x minus 1', 'sine of 3 x over 2', 'draw a house', 'graph my grades', 'y equals x plus 1 over x minus 2', 'x plus 1 over 2', 'absolute value of x minus 2', 'square root of x plus 1', 'log of x plus 1', 'y = 1/2x', 'y = e^2x', 'the population of France', 'graph this', 'sine of x plus pi over 3', 'a sine of b x plus c', 'sine of x over 2',
     'a circle', 'a line through (1,2)', 'line through (1,2) and (1,2)', 'piecewise x squared and 2x', 'piecewise: x squared for x < 2, 2x for x > 0', 'tangent to x squared at (1, 5)', 'tangent to 1/x at 0', 'x squared plus 3 x equals 10', 'y = foo(x)', 'y = x^2 +', 'y = (x + 1', 'y = ', 'e to the x over 2',
     'y equals x squared but shifted to the left', 'graph the data in my file', 'normal curve with mean 100', 'exponential decay starting at 100', 'table with x 1 2 3 and y 1 2', '2x with sliders', 'area between x squared and x squared plus 1', 'points', 'plot x squared in red', 'rose with 6 petals',
     'y = x^2 from 3 to 1', 'graph sales from January to March', 'draw a line under the title', 'circle the right answer', 'graph x for me and my friends', 'y = 2x and something else', 'parabola with vertex (1, 2) through (1, 5)', 'y = x^2 with a = 3', 'a triangle with corners (0,0), (1,0) and (0,1)', 'draw a line from (0,0) to (1,1)', null, 7]) assert.equal(expressions(text), null, String(text));
