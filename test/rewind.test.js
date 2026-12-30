@@ -80,7 +80,7 @@ test('it is found by a time, by a topic in other words, and by its kind', (t) =>
   assert.deepEqual(wordsOf('that website about heat pumps'), ['heat', 'pump']);
 });
 
-test('it is kept encrypted by the day, joined, and let go when it is old or they say so', (t) => {
+test('it is kept encrypted by the day, joined, and let go when it is old or they say so', async (t) => {
   const s = filled(t);
   s.add(page('Heat pump costs', 'https://energyguide.org/heat-pumps'), NOW - D - 1.5 * H + 10e3, NOW - D - H);
   const e = s.within(NOW - D - 2 * H, NOW - D - H)[0];
@@ -92,9 +92,9 @@ test('it is kept encrypted by the day, joined, and let go when it is old or they
   assert.ok(!fs.readFileSync(s.file('2026-12-22')).includes('energyguide'), 'nobody can read it from the disk');
   const again = new Store({ dir: s.dir, safe, days: () => 7, now: () => NOW });
   assert.equal(again.day('2026-12-22').length, 3);
-  assert.equal(again.forget({ from: NOW - D - 90 * MIN, to: NOW - D }), 1);
+  assert.equal(await again.forget({ from: NOW - D - 90 * MIN, to: NOW - D }), 1);
   assert.equal(lasted(again.within(NOW - D - 2 * H, NOW - D - 1.6 * H)[0]), 30 * MIN - 0, 'only the part of that time');
-  again.forget({ host: 'sockshop.com' });
+  await again.forget({ host: 'sockshop.com' });
   assert.ok(!again.day('2026-12-22').some((x) => /socks/.test(x.title)));
   again.days = () => 3;
   again.prune();
@@ -103,6 +103,69 @@ test('it is kept encrypted by the day, joined, and let go when it is old or they
   assert.deepEqual(fs.readdirSync(s.dir), []);
   s.held.clear();
   s.changed.clear();
+});
+
+/** Ninety days with a page of each day, one that is on all of them, and an encryption that takes its time. */
+const long = (t, ms = 2) => {
+  const s = store(t, { days: () => 90 }), at = (d) => new Date(2026, 11, 23 - d, 12).getTime();
+  for (let d = 0; d < 90; d++) s.add(page(`Page ${d}`, `https://one.org/${d}`), at(d), at(d) + MIN), s.add(page('Always', 'https://always.org/'), at(d) + H, at(d) + H + MIN);
+  s.save();
+  const slow = (fn) => (x) => { for (const end = performance.now() + ms; performance.now() < end;); return fn(x); };
+  const fresh = () => {
+    const x = new Store({ dir: s.dir, safe: { ...safe, encryptString: slow(safe.encryptString), decryptString: slow(safe.decryptString) }, days: () => 90, now: () => NOW });
+    t.after(() => clearTimeout(x.letting));
+    return x;
+  };
+  return { s, fresh, at };
+};
+/** How often something else had its turn meanwhile. */
+async function turns(work) {
+  let n = 0, going = true;
+  const tick = () => { n++; if (going) setImmediate(tick); };
+  setImmediate(tick);
+  const got = await work;
+  going = false;
+  return [got, n];
+}
+
+test('ninety days: Bob goes on answering while one entry is looked up or a website is forgotten', async (t) => {
+  const { s, fresh } = long(t), old = s.day(s.list().at(-1))[0];
+  const [found, during] = await turns(fresh().get(old.id));
+  assert.equal(found.title, 'Page 89');
+  assert.ok(during >= 5, `${during} turns while it was looked up`);
+  const [n, meanwhile] = await turns(fresh().forget({ host: 'always.org' }));
+  assert.equal(n, 90);
+  assert.ok(meanwhile >= 5, `${meanwhile} turns while it was forgotten`);
+  assert.ok(!fresh().within().some((e) => e.title === 'Always') && fresh().within().length === 90);
+});
+
+test('to forget one entry touches only its day, and a day that can’t be read stays and costs the others nothing', async (t) => {
+  const { s, fresh } = long(t, 0), days = s.list(), bad = days[4], was = new Map();
+  fs.writeFileSync(s.file(bad), 'damaged');
+  for (const d of days) was.set(d, fs.readFileSync(s.file(d), 'latin1'));
+  const x = fresh(), { id } = x.day(days[40])[0];
+  assert.equal(await x.forget({ id }), 1);
+  const now = fresh();
+  assert.deepEqual(days.filter((d) => !fs.existsSync(s.file(d)) || fs.readFileSync(s.file(d), 'latin1') !== was.get(d)), [days[40]]);
+  assert.equal(now.within().length, 177);
+  await now.forget({ from: new Date(`${bad}T00:00`).getTime(), to: new Date(`${bad}T23:59:59.999`).getTime() });
+  assert.ok(!fs.existsSync(s.file(bad)), 'that whole day was asked to go');
+});
+
+test('“delete everything” in the middle of forgetting wins, what is noted meanwhile stays, and quitting finishes the forgetting', async (t) => {
+  const { fresh, at } = long(t), a = fresh(), going = a.forget({ host: 'always.org' });
+  await new Promise(setImmediate);
+  a.clear();
+  await going;
+  a.save();
+  assert.deepEqual(fs.readdirSync(a.dir), []);
+  const { fresh: again } = long(t), b = again(), work = b.forget({ host: 'always.org' });
+  await new Promise(setImmediate);
+  b.add(page('New', 'https://new.org/'), at(0) + 2 * H, at(0) + 2 * H + MIN);
+  b.close();
+  const left = again().within().map((e) => e.title);
+  assert.ok(left.includes('New') && !left.includes('Always') && left.length === 91, `${left.length} are left`);
+  await work;
 });
 
 /** A desktop with one window in front and a browser whose history can be looked up. */
