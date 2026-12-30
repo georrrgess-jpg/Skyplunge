@@ -327,3 +327,15 @@ test('“what are you doing?” and “how is it going?” are not questions abo
   gate.resolve('Tidied.');
   await until(() => job.ended);
 });
+
+test('nothing looks twice a second any more once Bob is closed', async (t) => {
+  const b = await timed(t, { kept: FILES }), { jobs } = b.talk, going = new Set(), { setInterval: set, clearInterval: clear } = globalThis;
+  t.after(() => Object.assign(globalThis, { setInterval: set, clearInterval: clear }));
+  globalThis.setInterval = (fn, ms, ...rest) => { const x = set(fn, ms, ...rest); if (ms === 500) going.add(x); return x; };
+  globalThis.clearInterval = (x) => { going.delete(x); clear(x); };
+  await b.ask('Ask me before anything that takes longer than a minute');
+  jobs.aside('Tidy my downloads', { kind: 'pc', work: async () => 'Tidied.' });
+  await until(() => going.size > 0);
+  b.quit();
+  assert.equal(going.size, 0);
+});

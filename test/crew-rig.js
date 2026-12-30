@@ -40,7 +40,7 @@ async function bob(t, { desk = new Desk(), dir = fs.mkdtempSync(path.join(os.tmp
     r.chats.unshift(hit ? hit.replies.shift() : 'done Nothing.');
     return create.call(r.agent.socket, body, how);
   };
-  return { ...r, dir, ctx, crew: ctx.parts.crew, page: handlers.crew, told, desk, answers };
+  return { ...r, dir, ctx, crew: ctx.parts.crew, page: handlers.crew, told, desk, answers, quit: () => quit.forEach((f) => f()) };
 }
 
 module.exports = { bob, until };
