@@ -63,6 +63,9 @@ const { Finder } = require('./find');
 const { partOf } = require('./parts');
 const { run } = require('./run');
 
+/** One with handles to move, on the Discover page: that is for ../lab, which draws it as well when it is not there yet. */
+const EXPLAINS = /\binteractive (?:model|picture)s? (?:of|about|on|for)\b/i;
+
 const dir = path.join(__dirname, 'tools');
 const TOOLS = new Map((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith('.js')).sort()
   .map((f) => require(path.join(dir, f))).filter((t) => t.key).map((t) => [t.key, t]));
@@ -94,8 +97,9 @@ class Craft {
   /** The tool for a wish that plainly is for one, whether its program is here or not. Named by the user, it is that one. */
   wanted(text) {
     const plain = String(text).replace(SAVED, ''), all = [...this.tools.values()].filter((t) => t.wants?.(text) || (plain !== text && t.wants?.(plain)));
-    if (all.length < 2) return all[0] || null;
     const named = all.filter((t) => new RegExp(`\\b${literally(t.name)}\\b`, 'i').test(text));
+    if (!named.length && EXPLAINS.test(text)) return null;
+    if (all.length < 2) return all[0] || null;
     if (named.length) return named[0];
     // What is made stands first and what it is about after it: "a poster of a drum kit" is a poster.
     const words = text.split(/\s+/), here = (list) => list.find((t) => this.there.get(t.key)) || list[0];

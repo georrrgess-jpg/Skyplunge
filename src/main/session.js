@@ -491,8 +491,7 @@ class Session extends EventEmitter {
     if (step?.complete && step.steps.length === 1 && /^(?:close|focus|open|window)$/.test(step.steps[0].kind)) return { text: byName };
     const inBrief = (p) => (this.knows(p, true) ? p : [...readings(p), ...dialect.readings(p, about)].find((t) => this.knows(t, true)));
     const each = !this.agent.running && partsHere(text, inBrief);
-    // "Close that tab, no, the other one": which one that is has to be looked for.
-    if (each && !(each.length === 1 && /\bthe other one\b/i.test(text))) return each.length > 1 ? { text, parts: inOrder(each, text) } : { text: each[0] };
+    if (each) return each.length > 1 ? { text, parts: inOrder(each, text) } : { text: each[0] };
     // While a job runs, a second half may be meant for that.
     if (!this.agent.running) for (const way of [shared(text, (n) => this.named(n)), ...pieces(text)].filter(Boolean)) {
       const parts = way.map(inBrief);

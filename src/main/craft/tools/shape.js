@@ -113,7 +113,6 @@ function wants(text) {
   if (/^(?:make|change|turn|move|give|scale|put) (?:the|its?|this|that|them|those|these)\b/i.test(plain)) return false; // that is about something which is there already
   if (/\bfor (?:my|our|the|an?) (?!(?:board|card|party|tabletop|dice)\b)(?:[\w-]+ ){0,2}?(?:game|animation|film|movie|render)\b|\bchess (?:pieces?|sets?|figures?)\b/i.test(t)) return false; // to be looked at, so for Blender
   if (t.length > 900 || NOT.test(plain) || /\?$/.test(t) && !ASKS.test(t)) return false;
-  if (/\binteractive\b/i.test(t) && !CUE.test(t)) return false; // to play with on the screen, see ../../parts/lab.js
   if (CUE.test(t)) return CUED.test(t);
   if (MAKES.test(t)) return !/\b(?:shifts?|up a gear|in gear|gears? up|gear (?:list|guide|review)|washing|key ?chain access|name ?tag in|buy|order)\b/i.test(t);
   return SIZE.test(t) && new RegExp(`\\b${DO}\\b[^.?!]{0,40}\\b(?:box|stand|holder|hook|ring|tag|tray|case|clip|mount|plate|handle|cap|lid|tube|cylinder|cube|sphere|cone|wedge|planter|pot|coaster|frame|rack|divider|funnel|bowl|block|adapter|jig|cover|wheel|pulley|bolt|nut)s?\\b`, 'i').test(t) && !/\b(?:text|margin|font|page|column|row|image|photo|picture|wood|slide|cell)s?\b/i.test(t);

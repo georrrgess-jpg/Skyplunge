@@ -211,7 +211,7 @@ function read(text) {
       // "No, nine is the timeline, so six to eight": the reason first, and then what they want.
       if ((SAYS.test(to) || REASON.test(to)) && !asked && !(/^(?:it|that)'s (?:the|a|an|my) /i.test(to) && open && giveWay(open.text, to.replace(/^\w+'s /, '')))) { if (/ (?:is|are|was|were) (?:fine|good|okay|ok|great|perfect|right)$|'s (?:fine|good|okay|great|perfect)$/i.test(to)) out.keep.push(to); out.context.push(to); out.pending = kind; out.why = to; continue; }
       // "Close the Ableton window, no, not that one, the other"
-      if (/^the other(?: one)?$/i.test(to) && open) { open.text = /\b(?:the|this|that) (?!other)/i.test(open.text) ? open.text.replace(/\b(?:the|this|that) (?!other)/i, 'the other ') : `${open.text}, the other one`; continue; }
+      if (/^the other(?: one)?$/i.test(to) && open) { open.text = /\b(?:the|this|that) (?!other)/i.test(open.text) ? open.text.replace(/\b(?:the|this|that) (?!other)/i, 'the other ') : `${open.text}, the other one`; out.unsure = true; continue; } // which one that is can only be seen on the screen
       if (/^(?:nothing|wrong|rubbish|what(?:'s| is| was) (?:it|that|the name).*|how do you say)$/i.test(to) || QUESTION.test(to) && /called|name|again$/i.test(to)) { out.pending = kind; continue; }
       const neither = /^not (.+)$/i.exec(to);
       if (neither) { if (!/^(?:that|this|those|these|them|it)(?: ones?)?$/i.test(neither[1])) out.off.push(neither[1]); out.pending = kind; out.why = to; mild = true; continue; }

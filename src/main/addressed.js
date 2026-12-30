@@ -153,7 +153,7 @@ function signs(text, scene, words) {
 }
 
 // --- one judgement ----------------------------------------------------------------------------------
-const DO = 0.55, GOES_ON = 0.35, ITS_JOB = 0.28, SHOW = 0.2; // the chances from which he does it, and from which he shows that he heard
+const DO = 0.55, GOES_ON = 0.35, ITS_JOB = 0.28, HIS_VIEW = 0.25, SHOW = 0.2; // the chances from which he does it, and from which he shows that he heard
 const COSTLY_DO = 0.62, COSTLY_SHOW = 0.15; // what is hard to take back, and what a mistake would spoil: a call, a yes
 const LIKELY = 0.35; // a mere statement has to be likelier than that
 const TOLD = ['near', 'strangers', 'never', 'works', 'call', 'video', 'music', 'far', 'off', 'order', 'asks', 'canYou', 'me', 'back']; // what he learns about one user, see learn()
@@ -188,8 +188,9 @@ function judge(text, scene, { habits = {}, all = weights(), bold = 0 } = {}) {
   const chance = 1 / (1 + Math.exp(-sum)), costly = COSTLY.test(text) || scene.call || scene.bob === 'yes';
   // A question, a wish or what one of his skills knows, within seconds of their talk with him, and nobody else has spoken since: that is the talk going on.
   // A question to "you" while he works is mostly about his work, and an answer costs next to nothing. What he misses in a job, it goes wrong by.
+  // "What do you think of mountains then", in the middle of a talk with him, asks nobody else.
   const goesOn = found.near >= 0.99 && !found.roomAt && (found.asks || found.order || found.wish || found.plan || found.skill);
-  const [does, shows] = costly ? [COSTLY_DO, COSTLY_SHOW] : [goesOn ? (found.worksYou ? ITS_JOB : GOES_ON) : DO, scene.bob === 'works' ? COSTLY_SHOW : SHOW];
+  const [does, shows] = costly ? [COSTLY_DO, COSTLY_SHOW] : [goesOn ? (found.worksYou ? ITS_JOB : found.ofYou && found.asks ? HIS_VIEW : GOES_ON) : DO, scene.bob === 'works' ? COSTLY_SHOW : SHOW];
   const why = parts.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(([k, by]) => `${by < 0 ? '-' : '+'}${k}`);
   // It is only worth showing when there would be something to do.
   const matters = found.order || found.asks || found.wish || found.named || found.asked || found.yes || found.lean || found.playing || found.cut || chance > LIKELY;
