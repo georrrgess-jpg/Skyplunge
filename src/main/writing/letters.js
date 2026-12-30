@@ -13,7 +13,7 @@ const EDIT = 50004, DOCUMENT = 50030, PANE = 50033, CUSTOM = 50025, WINDOW = 500
  * @param marks () => the marks that are in use  @param blocked () => programs where they are off, such as ['keepass']
  * @param found ({ mark, after, hwnd, exe }) one was typed there
  */
-function letters(ctx, { marks, blocked, found, failed }, { make = () => new Worker(path.join(__dirname, 'letters-worker.js')) } = {}) {
+function letters(ctx, { marks, blocked, found, failed }, { make = () => require('../leave').known(new Worker(path.join(__dirname, 'letters-worker.js'))) } = {}) {
   const { input } = ctx, raw = input.raw;
   let worker = null, crashes = 0;
 
@@ -56,6 +56,7 @@ function letters(ctx, { marks, blocked, found, failed }, { make = () => new Work
     const mine = (worker = make());
     mine.on('message', (m) => { if (mine === worker) heard(m).catch(() => {}); });
     mine.on('error', () => { if (mine !== worker) return; worker = null; if (++crashes < 3) start(); else failed?.(); });
+    mine.unref?.();
     mine.on('exit', () => { if (mine === worker) worker = null; });
     mine.postMessage({ marks: marks() });
   }

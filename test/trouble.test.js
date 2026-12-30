@@ -207,6 +207,30 @@ test('a page that falls, or never comes, is loaded again, ever more slowly, and 
   assert.deepEqual(told.filter((x) => x !== 'lost'), ['island'], 'once');
 });
 
+test('a page that other parts watch as well is still loaded again, and one that its maker ends is left to them', () => {
+  for (const [page, reloads] of [['home', 1], ['holo', 0], ['darkroom', 0], ['widgets', 1]]) {
+    const contents = Object.assign(new EventEmitter(), { reload: () => did++ });
+    let did = 0;
+    revive({ webContents: contents, isDestroyed: () => false }, page, { wait: (fn) => fn() });
+    contents.once('render-process-gone', () => {}); // a page of the paper, or the camera, that ends its own visit
+    contents.once('render-process-gone', () => {});
+    contents.emit('render-process-gone', {}, { reason: 'crashed' });
+    assert.equal(did, reloads, page);
+  }
+});
+
+test('a page that crashes for ever is tried ever more rarely and told of once, until it has stood for a while', () => {
+  const contents = Object.assign(new EventEmitter(), { reload() {} }), waits = [], told = [];
+  let now = 0;
+  revive({ webContents: contents, isDestroyed: () => false }, 'capture', { now: () => now, hopeless: (p) => told.push(p), wait: (fn, ms) => (waits.push(ms), (now += ms), fn()) });
+  const crash = (after) => ((now += after), contents.emit('render-process-gone', {}, { reason: 'crashed' }));
+  for (let i = 0; i < 12; i++) crash(2000);
+  assert.deepEqual(waits, [100, 400, 2000, 30e3, 30e3, 60e3, 120e3, 240e3, 480e3, 600e3, 600e3, 600e3]);
+  assert.deepEqual(told, ['capture']);
+  crash(6 * 60e3);
+  assert.equal(waits.at(-1), 100, 'it had got over it');
+});
+
 // --- his ears --------------------------------------------------------------------------------------------------
 test('a microphone that sends nothing, hangs or will not open is noticed, tried again, and heard once it is back', async (t) => {
   const { Pulse } = await import('../src/renderer/mic-pulse.js');

@@ -26,10 +26,10 @@ const pages = [], ipc = new EventEmitter().setMaxListeners(0);
 const BrowserWindow = new Proxy(function () {}, {
   get: () => () => [],
   construct: () => {
-    const events = new EventEmitter(), page = { events, sent: [], loads: 0 };
+    const events = new EventEmitter(), page = { events, sent: [], loads: 0, clicks: [], gone: false };
     page.contents = nothing({ on: (...a) => events.on(...a), listenerCount: (n) => events.listenerCount(n), send: (channel, data) => page.sent.push({ channel, data }), reload: () => page.loads++ });
     pages.push(page);
-    return nothing({ isDestroyed: () => false, isFocused: () => true, webContents: page.contents, loadURL: async (u) => ((page.url = u), page.loads++) });
+    return nothing({ isDestroyed: () => page.gone, isFocused: () => true, getBounds: () => box, setIgnoreMouseEvents: (on) => page.clicks.push(on), webContents: page.contents, loadURL: async (u) => ((page.url = u), page.loads++) });
   },
 });
 const pageOf = (name) => pages.find((p) => p.url === `bob://app/${name}.html`);
@@ -110,6 +110,58 @@ test('a page that goes down in the middle of something leaves nothing hanging', 
   bar.sent.length = 0;
   ipc.emit('island:ready', { sender: bar.contents });
   assert.deepEqual(bar.sent.find((m) => m.channel === 'approval')?.data, { id: 7, question: 'Send it?' }, 'he still waits for the answer, so it has to be seen');
+});
+
+test('a bar that crashed while somebody typed in it gives the keyboard back and lets clicks through', async (t) => {
+  const { talk, wake, rest, setTyping, input } = await bob, bar = pageOf('island'), { focusOwn } = input;
+  t.after(() => ((input.focusOwn = focusOwn), rest()));
+  input.focusOwn = () => {};
+  wake().catch(() => {});
+  setTyping(true);
+  ipc.emit('island:rect', { sender: bar.contents }, { x: 0, y: 0, width: 600, height: 500 });
+  bar.clicks.length = 0;
+  bar.sent.length = 0;
+  bar.events.emit('render-process-gone', {}, { reason: 'crashed' });
+  assert.equal(bar.sent.findLast((m) => m.channel === 'mode').data.typing, false);
+  assert.equal(bar.clicks.at(-1), true, 'the mouse goes to what lies below');
+  assert.ok(talk.active, 'what they are at with him goes on');
+});
+
+test('his eyes are told of the pointer when it moves, not twenty times a second', async (t) => {
+  const { wake, rest } = await bob, bar = pageOf('island'), at = electron.screen.getCursorScreenPoint;
+  t.after(() => ((electron.screen.getCursorScreenPoint = at), rest()));
+  ipc.emit('island:ready', { sender: bar.contents });
+  ipc.emit('island:rect', { sender: bar.contents }, { x: 0, y: 0, width: 600, height: 40 });
+  wake().catch(() => {});
+  const looks = () => bar.sent.filter((m) => m.channel === 'look').length;
+  await pause(700);
+  const first = looks();
+  assert.ok(first >= 1);
+  await pause(400);
+  assert.equal(looks(), first);
+  electron.screen.getCursorScreenPoint = () => ({ x: 300, y: 700 });
+  await pause(300);
+  assert.equal(looks(), first + 1);
+});
+
+test('only his own window over the screen can say that it is ready, and what comes late for a closed one does no harm', async () => {
+  const { input, talk } = await bob, over = pageOf('overlay');
+  over.sent.length = 0;
+  ipc.emit('overlay:ready', { sender: pageOf('island').contents });
+  assert.equal(over.sent.length, 0);
+  ipc.emit('overlay:ready', { sender: over.contents });
+  assert.equal(over.sent[0].channel, 'settings');
+  over.gone = pageOf('island').gone = true;
+  try {
+    over.sent.length = 0;
+    input.emit('glide', { x: 1, y: 1, ms: 5 });
+    input.emit('click', { x: 1, y: 1 });
+    talk.emit('draw', { op: 'dot', shot: { w: 100, h: 100, displayId: 1 }, x: 1, y: 1 });
+    ipc.emit('island:menu', { sender: pageOf('island').contents }, {});
+    assert.equal(over.sent.length, 0);
+  } finally {
+    over.gone = pageOf('island').gone = false;
+  }
 });
 
 test('a program that is no game gets its keyboard back the sure way', { skip: process.platform !== 'win32' }, async (t) => {

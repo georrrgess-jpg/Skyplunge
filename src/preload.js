@@ -23,8 +23,12 @@ const ease = (() => {
 
 contextBridge.exposeInMainWorld('bobApi', {
   ease,
+  /** @returns stops listening: what comes and goes on a page would otherwise be told for as long as its window is there */
   on(channel, fn) {
-    if (RECEIVE.has(channel) || PANEL.test(channel) || EASIER.test(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
+    if (!RECEIVE.has(channel) && !PANEL.test(channel) && !EASIER.test(channel)) return () => {};
+    const heard = (_e, data) => fn(data);
+    ipcRenderer.on(channel, heard);
+    return () => void ipcRenderer.removeListener(channel, heard);
   },
   send(channel, data) {
     if (SEND.test(channel) || EASIER.test(channel)) ipcRenderer.send(channel, data);

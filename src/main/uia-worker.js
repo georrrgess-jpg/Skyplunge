@@ -19,6 +19,7 @@ const { getVolume } = require('./system');
 const ole32 = koffi.load('ole32.dll');
 const oleaut32 = koffi.load('oleaut32.dll');
 const CoInitializeEx = ole32.func('int32 __stdcall CoInitializeEx(void *r, uint32 flags)');
+const CoUninitialize = ole32.func('void __stdcall CoUninitialize()');
 const CoCreateInstance = ole32.func('int32 __stdcall CoCreateInstance(void *clsid, void *outer, uint32 ctx, void *iid, _Out_ void **out)');
 const SysFreeString = oleaut32.func('void __stdcall SysFreeString(void *s)');
 const SysAllocString = oleaut32.func('void * __stdcall SysAllocString(str16 s)');
@@ -2135,8 +2136,13 @@ const JOBS = {
   launch: (m) => launch(m.file, m.args),
 };
 
+/** Windows is given back what it was asked for at the start, as this thread ends here. */
+const bye = () => {
+  if (uia) release(uia);
+  CoUninitialize();
+};
 parentPort.on('message', (m) => {
-  if (left(workerData)) return;
+  if (left(workerData, bye)) return;
   let result = null;
   try {
     // The pointer or keyboard may have changed windows in the queue.

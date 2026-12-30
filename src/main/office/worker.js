@@ -2,11 +2,13 @@
 // Talks to the Office programs in a thread of its own, one job after the other, as any call can be held up
 // by a dialog or a long calculation. ./helper.js gives up on it then and starts another.
 const { parentPort, workerData } = require('worker_threads');
+const { left } = require('../leave');
 const { Com } = require('./com');
 const { perform } = require('./jobs');
 
 const com = new Com({ stop: workerData.stop });
 parentPort.on('message', ({ id, ...job }) => {
+  if (left(workerData, () => com.close())) return;
   let answer;
   try {
     answer = { result: perform(com, job) };

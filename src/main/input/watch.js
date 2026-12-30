@@ -6,12 +6,13 @@
 const path = require('path');
 const { Worker } = require('worker_threads');
 const EventEmitter = require('events');
+const { known } = require('../leave');
 
 class Watch extends EventEmitter {
   start() {
     this.stop();
     if (process.platform !== 'win32') return; // tests play the events themselves
-    const worker = (this.worker = new Worker(path.join(__dirname, 'watch-worker.js')));
+    const worker = (this.worker = known(new Worker(path.join(__dirname, 'watch-worker.js'))));
     worker.on('message', (e) => this.worker === worker && (e.kind === 'ready' ? this.emit('ready') : this.emit('event', e)));
     worker.on('error', (e) => this.worker === worker && this.emit('problem', e));
     worker.unref();

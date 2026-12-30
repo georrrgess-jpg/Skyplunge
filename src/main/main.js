@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, ClipboardItem, nativeImage, nativeTheme, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, dialog, globalShortcut, ipcMain, screen, session: electronSession, protocol, net, shell, clipboard, ClipboardItem, nativeImage, nativeTheme, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -35,6 +35,7 @@ const { trayTip, trayMenu, barMenu } = require('./tray');
 const { barBounds } = require('./bar-place');
 const { easeOf, textFactor, grown } = require('./ease');
 const { revive } = require('./revive');
+const { parting, farewell, askAll } = require('./leave');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ISLAND = { width: 620, height: 560 };
@@ -53,7 +54,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'bob', privileges: { standard: t
 let settings, input, reach, eyes, apps, uia, socket, agent, talk, tray, speaker;
 let island, overlay, capture;
 let islandRect = null, hovering = false, felt = false /* it takes the mouse */, typing = false, voice = true, alone = false;
-let previousFocus = null, typingInGame = false, typingInMatch = false, quitting = false;
+let previousFocus = null, typingInGame = false, typingInMatch = false, quitting = false, loggedOff = false;
 let parts = {}, home;
 const settingsHeard = [], quitHeard = [];
 
@@ -112,6 +113,11 @@ function lost(win) {
     if (talk?.compose?.on) talk.discardTurn();
     else if (talk?.speaking) talk.speechEnd(false);
   } else if (win === island) {
+    // The new page knows nothing of all this, and would take the mouse and the keyboard for one that is gone.
+    setTyping(false);
+    hovering = felt = false;
+    islandRect = lookedAt = null;
+    if (!island.isDestroyed()) island.setIgnoreMouseEvents(true);
     speaker?.heardPlaying(false);
     send(capture, 'duck', '');
   }
@@ -133,6 +139,11 @@ function createIsland() {
     if (quitting) return;
     e.preventDefault();
     setTyping(false);
+  });
+  // Windows is being closed and ends everybody. Nothing here may hold it up, and no page is loaded again that it ends first.
+  island.on('session-end', () => {
+    loggedOff = quitting = true;
+    askAll();
   });
   onLeft(input, island, () => typing && !agent.running && setTyping(false, { refocus: false }));
 }
@@ -161,7 +172,7 @@ function placeIsland() {
 function placeAll() {
   if (!island || island.isDestroyed()) return;
   placeIsland();
-  overlay.setBounds(overlayBounds(eyes.current()));
+  if (overlay && !overlay.isDestroyed()) overlay.setBounds(overlayBounds(eyes.current()));
 }
 
 /** The settings are a page of Bob's own window. The first time there is his introduction instead, which asks for the key. */
@@ -171,10 +182,11 @@ const openSettings = () => home.open(settings.key() && settings.get('onboarded')
 const applyLook = () => (nativeTheme.themeSource = { dark: 'dark', light: 'light' }[settings.get('look')] || 'system');
 
 // ------------------------------------------------------------- pointer hit ---
+let lookedAt = null; // where his eyes were sent last
 // The island window is larger than what you see. It only accepts the mouse
 // while the user's own pointer is on the visible part; Bob's clicks pass through.
 function trackPointer() {
-  if (!islandRect || island.isDestroyed()) return;
+  if (!islandRect || !island || island.isDestroyed()) return;
   const p = screen.getCursorScreenPoint();
   const b = island.getBounds();
   const x = p.x - b.x, y = p.y - b.y;
@@ -194,12 +206,14 @@ function trackPointer() {
   if ((takes || deck) !== felt) island.setIgnoreMouseEvents(!(felt = takes || deck));
   if (talk.active) {
     const d = (parts.bar?.seat() || eyes.current()).bounds;
-    send(island, 'look', { x: ((p.x - (b.x + b.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 });
+    const look = { x: ((p.x - (b.x + b.width / 2)) / d.width) * 2.4, y: ((p.y - d.y) / d.height) * 1.5 - 0.15 };
+    if (look.x === lookedAt?.x && look.y === lookedAt.y) return; // a pointer that lies still is told once, not twenty times a second
+    send(island, 'look', (lookedAt = look));
   }
 }
 
 function nearBar() {
-  if (island.isDestroyed()) return false;
+  if (!island || island.isDestroyed()) return false;
   const p = screen.getCursorScreenPoint(), b = island.getBounds();
   return p.x > b.x - 200 && p.x < b.x + b.width + 200 && p.y < b.y + 400;
 }
@@ -239,7 +253,7 @@ function switchMic(keep) {
 const offerIdeas = () => send(island, 'ideas', IDEAS[appOf(input.listWindows().find((w) => w.front))] || null);
 
 function setTyping(on, { refocus = true } = {}) {
-  if (typing === on) return;
+  if (typing === on || !island || island.isDestroyed()) return;
   typing = on;
   alone = false; // somebody is here, so what they type is answered as quietly as ever
   if (on) {
@@ -382,6 +396,7 @@ function wire() {
   talk.on('clear', () => send(overlay, 'clear'));
   talk.on('style', (s) => send(overlay, 'style', s));
   talk.on('draw', (d) => {
+    if (overlay.isDestroyed()) return;
     const display = screen.getAllDisplays().find((x) => x.id === d.shot.displayId) || eyes.current();
     if (overlay.getBounds().x !== display.bounds.x || overlay.getBounds().y !== display.bounds.y) overlay.setBounds(overlayBounds(display));
     const kx = display.bounds.width / d.shot.w, ky = display.bounds.height / d.shot.h;
@@ -399,6 +414,7 @@ function wire() {
     send(overlay, 'draw', { op, label, color, size, fill, thick, image, svg, strokes, words, x: d.x * kx, y: d.y * ky, x2: d.x2 * kx, y2: d.y2 * ky, w: d.w * kx, h: d.h * ky, r: d.r * kx, points: d.points?.map((p) => ({ x: p.x * kx, y: p.y * ky })), busy: label ? busyMap(d.shot.look) : null });
   });
   input.on('glide', (g) => {
+    if (island.isDestroyed() || overlay.isDestroyed()) return;
     if (hovering) {
       hovering = false;
       send(island, 'hover', false);
@@ -406,13 +422,14 @@ function wire() {
     island.setIgnoreMouseEvents(!(felt = false)); // Bob may need to click something underneath his own bar
     send(overlay, 'glide', { ...toOverlay(g), ms: g.ms });
   });
-  input.on('click', (c) => send(overlay, 'click', toOverlay(c)));
+  input.on('click', (c) => !overlay.isDestroyed() && send(overlay, 'click', toOverlay(c)));
 
   const from = (win, fn) => (e, data) => win() && !win().isDestroyed() && e.sender === win().webContents && fn(data);
   const onIsland = (ch, fn) => ipcMain.on(`island:${ch}`, from(() => island, fn));
   const onCapture = (ch, fn) => ipcMain.on(`mic:${ch}`, from(() => capture, fn));
 
   onIsland('ready', () => {
+    lookedAt = null;
     send(island, 'settings', settings.view());
     send(island, 'state', { state: talk.state && talk.active ? talk.state : 'off', detail: '' });
     sendMode();
@@ -491,10 +508,10 @@ function wire() {
     if (talk.compose?.on) talk.discardTurn();
     if (talk.active && !parts.trouble) send(island, 'caption', { kind: 'error', text: message });
   }); // see parts/trouble.js
-  ipcMain.on('overlay:ready', () => {
+  ipcMain.on('overlay:ready', from(() => overlay, () => {
     send(overlay, 'settings', { ...settings.view(), visible: !isWin });
     overlay.showInactive();
-  });
+  }));
 }
 
 // --------------------------------------------------------------- settings ---
@@ -636,16 +653,53 @@ process.on('unhandledRejection', (e) => onCrash(e, true));
 const quietly = (args) => args.includes('--from-windows') && !!settings?.key();
 app.on('second-instance', (_e, args) => (quietly(args) ? parts?.['right-click']?.look() : settings?.key() ? wake() : openSettings()));
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => {
-  quitting = true;
-  quitHeard.forEach((fn) => fn());
-  talk?.end();
-  uia?.close?.();
-}); // let go of the microphone, screen and sockets first
-app.on('will-quit', () => {
+let saidBye = false, letGoOf = false;
+/** Lets go of the microphone, screen and sockets. One thing that does not want to must not keep the others, or him. */
+function sayBye() {
+  if (saidBye) return;
+  saidBye = quitting = true;
+  for (const fn of [...quitHeard, () => talk?.end(), () => uia?.close?.()]) {
+    try {
+      fn();
+    } catch (e) {
+      note(`While closing: ${e?.stack || e}`);
+    }
+  }
+}
+function freeKeys() {
+  if (letGoOf) return;
+  letGoOf = true;
   globalShortcut.unregisterAll();
   input?.releaseAll();
+}
+/** The last step. A thread that hangs within Windows would hold up an ordinary end for as long as it hangs, or take it down with an error. */
+function end(hung, code = 0) {
+  try {
+    freeKeys();
+    tray?.destroy(); // or his icon would stay by the clock
+  } catch {}
+  if (hung) note(`${hung} of my threads did not come back from Windows, so I closed without them`);
+  if (hung && isWin) process.kill(process.pid, 'SIGKILL');
+  app.exit(code);
+}
+const part = parting({ end, over: () => loggedOff });
+app.on('before-quit', (event) => {
+  sayBye();
+  part(event);
 });
+app.on('will-quit', freeKeys);
+
+/** Half started he would be a program without a face that keeps the next one from starting. */
+function failed(e) {
+  note(`Bob did not start: ${e?.stack || e}`);
+  quitting = true; // no page of his is loaded again
+  try {
+    app.releaseSingleInstanceLock();
+    if (!process.env.BOB_TEST) dialog.showErrorBox('Bob could not start', `Something went wrong while I was starting. Please start me again. If it stays like this, restart the PC, or install me again: your settings are kept.\n\n${e?.message || e}`);
+  } catch {}
+  sayBye();
+  return farewell().then((hung) => end(hung, 1));
+}
 
 app.whenReady().then(async () => {
   app.setAppUserModelId('com.skyplunge.bob');
@@ -826,7 +880,7 @@ app.whenReady().then(async () => {
   else tray.setContextMenu(menu());
   tray.on('click', toggle);
   ipcMain.on('island:menu', (e, { writing, x, y } = {}) => {
-    if (e.sender !== island.webContents) return;
+    if (island.isDestroyed() || e.sender !== island.webContents) return;
     const at = Number.isFinite(x) && Number.isFinite(y) ? { x: Math.round(x), y: Math.round(y) } : {};
     Menu.buildFromTemplate(barMenu(menuNow(), { ...does, place: parts.bar?.put }, { at: settings.get('barAt'), writing: !!writing })).popup({ window: island, ...at });
   });
@@ -848,5 +902,10 @@ app.whenReady().then(async () => {
     while (home.window() && !home.window().isVisible() && Date.now() - from < 15000) await new Promise((r) => setTimeout(r, 25));
     console.log(`note  the welcome took ${Date.now() - from} ms`);
   }
+  if (process.env.BOB_TEST && !app.isPackaged) {
+    // The scripts end him with app.exit(). That lets go of nothing by itself, so it goes the way that quitting goes.
+    const exit = app.exit?.bind?.(app);
+    app.exit = (code = 0) => (sayBye(), void farewell().then(() => exit(code)));
+  }
   if (process.env.BOB_TEST && !app.isPackaged) require(path.resolve(process.env.BOB_TEST))({ parts, home, clip, files, app, settings, input, eyes, apps, uia, socket, agent, talk, speaker, weather, chat, browsers, wake, rest, setTyping, openSettings, windows: () => ({ island, overlay, capture, settingsWindow: home.window(), home: home.window() }) });
-});
+}).catch(failed);

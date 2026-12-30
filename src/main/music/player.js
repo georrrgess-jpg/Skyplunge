@@ -4,7 +4,7 @@
 // gives undefined, and whoever asked presses the media keys instead.
 const path = require('path');
 const { Worker } = require('worker_threads');
-const { sign, leave } = require('../leave');
+const { sign, leave, known } = require('../leave');
 
 const ASK_MS = 1500;
 const START_MS = 4000; // the first answer, while its thread is still starting
@@ -25,7 +25,7 @@ function nameOf(id = '') {
 class Player {
   /** @param make the thread that talks to Windows; tests bring their own, or null for a PC that knows of no player */
   constructor({ make } = {}) {
-    this.make = make !== undefined ? make : (process.platform === 'win32' ? (stop) => new Worker(path.join(__dirname, 'media-worker.js'), { workerData: { stop } }) : null);
+    this.make = make !== undefined ? make : (process.platform === 'win32' ? (stop) => { const w = new Worker(path.join(__dirname, 'media-worker.js'), { workerData: { stop } }); return known(w, () => leave(w, stop)); } : null);
     this.pending = new Map();
     this.next = 1;
   }

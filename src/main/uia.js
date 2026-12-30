@@ -1,7 +1,7 @@
 'use strict';
 const path = require('path');
 const { Worker } = require('worker_threads');
-const { sign, leave } = require('./leave');
+const { sign, leave, known } = require('./leave');
 const { Outline, PRESSABLE, pick, stateOf } = require('./outline');
 const { nameOf } = require('./icons');
 const privateView = require('./private-view');
@@ -66,7 +66,8 @@ class Uia {
   }
 
   make(stop) {
-    return new Worker(path.join(__dirname, 'uia-worker.js'), { workerData: { stop } });
+    const worker = new Worker(path.join(__dirname, 'uia-worker.js'), { workerData: { stop } });
+    return known(worker, () => leave(worker, stop));
   }
 
   spawn() {
