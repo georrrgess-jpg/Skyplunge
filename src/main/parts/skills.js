@@ -10,8 +10,9 @@ const { Recorder } = require('../teach/recorder');
 const { Teacher } = require('../teach/teacher');
 const { SkillTalk } = require('../teach/talk');
 const { WatchPanel } = require('../teach/panel');
-const { Skills, pack, unpack } = require('../teach/store');
+const { Skills, pack, unpack, keyOf } = require('../teach/store');
 const { linesOf, ready } = require('../teach/run');
+const { follows } = require('../master/relate');
 const { prepare, rehearse } = require('../teach/rehearse');
 const { explain, inFull, valueOf } = require('../teach/lines');
 const { STEPS, reworded, moved, added } = require('../teach/edit');
@@ -86,14 +87,22 @@ module.exports = (ctx) => {
   skillPack.stages = { play: master.play, called: (line) => master.called(line) };
   const skillTalk = new SkillTalk({ store, teacher, talk, agent, about, master, page: () => home?.open('skills') });
   talk.use(skillTalk);
+  agent.taught = (text) => skillTalk.offer(text);
 
   /** The model gives values in their order, or as "Label: value". */
   function given(skill, values) {
-    const out = {}, open = [...skill.params].sort((a, b) => b.ask - a.ask);
-    for (const v of values.filter(Boolean)) {
-      const m = /^([^:]{1,40}):\s*([^]+)$/.exec(v), named = m && skill.params.find((p) => p.label.toLowerCase() === m[1].trim().toLowerCase());
-      const p = named || open.find((x) => !(x.key in out));
-      if (p) out[p.key] = named ? m[2] : v;
+    const out = {}, open = skill.params.filter((p) => !p.made).sort((a, b) => b.ask - a.ask), like = (s) => keyOf(s).trim();
+    const bare = (v) => v.trim().replace(/^["“'‘]([^]+)["”'’]$/, '$1').trim();
+    const split = values.filter(Boolean).map((v) => {
+      const m = /^([^:=]{1,40}?)\s*[:=]\s*([^]*)$/.exec(v), label = m && like(m[1]);
+      const p = label && (open.find((x) => like(x.label) === label) || open.find((x) => like(x.label).startsWith(label) || label.startsWith(like(x.label))));
+      return { v, p, m };
+    });
+    for (const { v, p, m } of split) {
+      // Where the others have their names, one with a name that nobody knows is none of them: better to say so than to type it somewhere.
+      if (!p && m && split.some((x) => x.p) && !/^(?:https?|\d+)$/i.test(m[1])) throw new Error(`“${skill.name}” has no value called “${m[1]}”. It has: ${open.filter((x) => !x.of).map((x) => x.label).join(', ')}`);
+      const to = p || open.find((x) => !x.of && !(x.key in out)), value = bare(p ? m[2] : v);
+      if (to && value && !/^(?:…|\?|\.\.\.)$/.test(value)) out[to.key] = value;
     }
     return out;
   }
@@ -103,7 +112,7 @@ module.exports = (ctx) => {
     lines(skill, values) {
       const got = ready(skill, given(skill, values), about());
       if (got.missing) throw new Error(`the skill needs “${got.missing.label}”${got.wrong ? `, and "${got.wrong}" is none` : ''}: skill ${skill.name} | ${skill.params.map((p) => p.label).join(' | ')}. If you don't know it, ask`);
-      return linesOf(skill, got.values);
+      return linesOf(skill, follows(skill.params, got.values)); // “Certificate {Name}” is called after the new name here too
     },
     ran: (skill) => store.ran(skill.id, { ok: true }),
     within: async (skill, values, batch) => (master.takes(skill) ? master.within(skill, given(skill, values), batch, about()) : false),

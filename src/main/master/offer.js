@@ -1,0 +1,74 @@
+'use strict';
+// When a sentence is more than Bob can take apart himself: "we're having a farewell party on the fifth of March, can you
+// get us the blue room for that?". Whether that is so, and what the model is told then: which jobs were taught, what each
+// of them needs, and that one line does it. Without this the model would do by hand what he has learned already.
+const { keyOf } = require('../teach/store');
+const { dates } = require('../teach/dates');
+
+const FULL = 3, SHORT = 12;
+const LINKS = /\s(?:with|in|on|at|from|to|and|for|about|by|this|next)\s+\S/i;
+const words = (s) => keyOf(s).split(' ').filter((w) => w.length > 2);
+const told = (p) => !p.made;
+
+/** Whether one of the values has swallowed what belongs to others: "a board meeting on January 28th, in the blue room" as the purpose. */
+function crowded(skill, values) {
+  const open = skill.params.filter((p) => told(p) && values[p.key] === undefined);
+  if (!open.length) return false;
+  const must = open.some((p) => p.ask);
+  return skill.params.some((p) => {
+    const v = values[p.key];
+    if (v === undefined || p.kind === 'file' || p.kind === 'date' || /^["“].*["”]$/.test(v)) return false;
+    // "Miller, Baker" where a comma was shown as well is one value.
+    if (/[,;]/.test(v) && !/[,;]/.test(p.value || '')) return true;
+    const said = ` ${keyOf(v)} `;
+    if (open.some((o) => (o.kind === 'date' ? dates(v).length > 0 || /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|today)\b/i.test(v) : [o.value, ...(o.options || [])].some((x) => x && said.includes(` ${keyOf(String(x))} `)) || said.includes(` ${keyOf(o.label)} `)))) return true;
+    return (must ? LINKS : /\swith\s+\S/i).test(v) && !LINKS.test(p.value || '');
+  });
+}
+
+/**
+ * "6 boxes of envelopes" where "Please send 20 boxes of paper." was shown: only that part of the sentence is another one.
+ * @returns the whole sentence with it, or what was said when it does not go into the shown one
+ */
+function fitted(shown, said) {
+  const a = shown.trim().split(/\s+/), b = said.trim().split(/\s+/), bare = (w) => w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  if (b.length < 3 || b.length >= a.length || /\n/.test(shown)) return said;
+  let best = -1, most = 0;
+  for (let i = 0; i + b.length <= a.length; i++) {
+    const n = b.filter((w, k) => bare(w) === bare(a[i + k]) || (/^\d+$/.test(bare(w)) && /^\d+$/.test(bare(a[i + k])))).length;
+    if (n > most) [best, most] = [i, n];
+  }
+  if (most < 2 || most * 2 < b.length) return said;
+  const end = /[.,;:!?]+$/.exec(a[best + b.length - 1])?.[0] || '';
+  return [...a.slice(0, best), ...b.slice(0, -1), b.at(-1).replace(/[.,;:!?]+$/, '') + end, ...a.slice(best + b.length)].join(' ');
+}
+
+const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** The lines of a text in their order. */
+const ordered = (params) => { const lines = params.filter((p) => /^Line \d$/.test(p.label)).sort((a, b) => a.label.localeCompare(b.label)); return params.map((p) => (lines.includes(p) ? null : p)).flatMap((p) => p || lines.splice(0, 1)); };
+const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').replace(/[|`]/g, '/').trim();
+const line = (s) => {
+  const params = ordered(s.params.filter(told)), needs = params.filter((p) => p.ask).map((p) => p.label);
+  return `\`${['skill ' + flat(s.name), ...params.slice(0, 8).map((p) => `${flat(p.label)}: ${short(flat(p.value) || '?', 60)}${p.of ? ' (made from the others unless they say one)' : ''}`)].join(' | ')}\`${needs.length ? ` (new each time: ${needs.join(', ')})` : ''}`;
+};
+
+/** What the model is told of the taught jobs that a wish may be about, or ''. */
+function offer(text, skills, { latest = null } = {}) {
+  if (!skills.length) return '';
+  const said = new Set(words(text)), near = (s) => {
+    const name = new Set([s.name, ...s.wordings].flatMap(words)), more = new Set([s.about || '', ...s.params.flatMap((p) => [p.label, p.value || '']), ...(s.master?.stages || []).map((x) => x.name)].flatMap(words));
+    return [...said].reduce((n, w) => n + ([...name].some((x) => x === w || (w.length > 3 && x.length > 3 && (x.startsWith(w.slice(0, 5)) || w.startsWith(x.slice(0, 5))))) ? 3 : more.has(w) ? 1 : 0), s.id === latest?.id ? 1 : 0);
+  };
+  const all = skills.map((s) => ({ s, n: near(s) })).sort((a, b) => b.n - a.n || (b.s.last || 0) - (a.s.last || 0));
+  const full = all.filter((x, i) => i < FULL && (x.n > 0 || skills.length <= FULL)).map((x) => x.s), rest = all.map((x) => x.s).filter((s) => !full.includes(s)).slice(0, SHORT);
+  const lined = full.some((s) => s.params.some((p) => /^Line \d$/.test(p.label)));
+  return [
+    'Jobs that the user taught Bob, with the values of last time. If they want one of these done, also when they call it something else, answer with that one `skill` line and `done`, and nothing else: he does all of it himself and checks it, from whatever is on the screen.',
+    ...full.map(line),
+    rest.length ? `${full.length ? 'Also: ' : ''}${rest.map((s) => `\`skill ${flat(s.name)}${ordered(s.params.filter(told)).slice(0, 5).map((p) => ` | ${flat(p.label)}: …`).join('')}\``).join(', ')}` : '',
+    'Put in the values they say now, each bare and written the way the last one was (dates too). Leave out those they do not mention: he asks for what he needs. Do not ask whether you should. Only when they said something that has no place in the line, `ask` about that, once. If no job fits, forget this',
+    lined ? '“Line 2”, “Line 3” are the lines of a text. If they name a thing without saying which line it takes the place of, `ask` “Instead of which one: …?” with the lines there are' : '',
+  ].filter(Boolean).join('\n');
+}
+
+module.exports = { crowded, fitted, offer };
