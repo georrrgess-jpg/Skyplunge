@@ -54,7 +54,7 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 - Stabilising and turning are only in the finished film, not in the timelines.
 - Some menu names in the guides come from general knowledge: Resolve's stabilisation modes, 3D Keyer on the Edit page, Relink, proxy resolution, render cache, LUT folder; Premiere's ducking keyframes; Clipchamp's auto cut.
 - An audiobook made from a noisy recording may still miss the shops' rule for quiet moments (-58.5 dB here, -60 asked); he measures it and says so.
-- An hour of sound takes about 2.5 GB of memory while he works on it.
+- Long recordings need memory: 45 minutes took up to 3.3 GB while he worked on them. Two hours on a small PC may not fit.
 
 ## Changes outside the files of this stream
 
