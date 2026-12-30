@@ -10,11 +10,22 @@ const { PRIVATE } = require('../library/scope');
 const folder = (g) => 'Map ' + (g.id + 1) + ' - ' + clean(g.label.replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/ +/g, ' ').trim().slice(0, 45) || 'Group');
 const changed = () => Error('A file or folder changed. Refresh the map before moving anything.');
 
+const PROJECT = /^(?:package\.json|tsconfig\.json|pyproject\.toml|setup\.py|requirements\.txt|cargo\.toml|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|cmakelists\.txt|makefile|gemfile|composer\.json|pubspec\.yaml|.+\.(?:sln|csproj|vcxproj|xcodeproj|uproject))$/i;
+/** The folder of the software project that a folder is a part of, up to the one that is mapped, or ''. */
+async function projectOf(dir, root, known) {
+  if (known.has(dir)) return known.get(dir);
+  const here = (await fs.readdir(dir).catch(() => [])).some((n) => PROJECT.test(n)), up = path.dirname(dir);
+  const found = here ? dir : same(dir, root) || up === dir ? '' : await projectOf(up, root, known);
+  known.set(dir, found);
+  return found;
+}
+
 async function move(ctx, board, selected, signal, check) {
   const undo = ctx.parts.undo?.inside, review = ctx.parts.review;
-  if (!undo || !review?.disk || !board.movable) throw Error('Only files in a mapped folder or code project can move.');
+  if (board.mode === 'code') throw Error('Source files stay where they are. They find each other by their place, so moving them would break the project.');
+  if (!undo || !review?.disk || !board.movable) throw Error('Only files in a mapped folder can move.');
   if (!Array.isArray(selected) || !selected.length || selected.length > board.refs.length) throw Error('Drag an item or choose a group first.');
-  const sources = [], targets = [], seen = new Set(), disk = undo.diskOf();
+  const whole = new Map(), sources = [], targets = [], seen = new Set(), disk = undo.diskOf();
   const valid = async (file, to) => {
     signal.throwIfAborted();
     if (!within(file, board.root) || !within(to, board.root) || !board.allows(file) || !board.allows(to) ||
@@ -35,6 +46,8 @@ async function move(ctx, board, selected, signal, check) {
     if (!f || f.dir || f.link || f.size !== ref.size || Math.abs(f.time - ref.time) > 1 ||
         !/^[^\p{C}]+$/u.test(name) || name !== clean(name) || !(await fs.lstat(file)).isFile()) throw changed();
     if (!same(file, to)) {
+      const project = await projectOf(path.dirname(file), board.root, whole);
+      if (project) throw Error(`“${name}” belongs to the project in “${path.basename(project)}”, where files find each other by their place. Leave it out, and I’ll move the others.`);
       sources.push({ ...f, name });
       targets.push(to);
     }

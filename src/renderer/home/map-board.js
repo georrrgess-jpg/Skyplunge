@@ -61,6 +61,8 @@ export function board(canvas, data, { calm, select, stage, level, hover }) {
   // Use spare width on landscape boards. Only positions and group halos
   // stretch. Labels, hit targets, rings and dot sizes stay in screen pixels.
   let stretch = 1;
+  // With the high contrast colors of Windows, a canvas is left as it is painted, so it has to keep to them by itself.
+  const contrast = matchMedia('(forced-colors: active)');
   let w, h, camera, animation, frame, drag, over, selected, age = false, visible, labels = [], lastLevel;
   const fit = () => {
     let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
@@ -105,6 +107,7 @@ export function board(canvas, data, { calm, select, stage, level, hover }) {
     ctx.clearRect(0, 0, w, h);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     labels = [];
+    const strong = contrast.matches;
     for (const g of boxes) {
       if (visible && !g.ids.some((id) => visible.has(id))) continue;
       const { x, y } = screen(g), r = g.r * k, tint = g.isolated ? '#a8bbd0' : inks[g.id % inks.length];
@@ -114,7 +117,7 @@ export function board(canvas, data, { calm, select, stage, level, hover }) {
       ctx.scale(stretch, 1);
       const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
       glow.addColorStop(0, tint + '2e'); glow.addColorStop(.77, tint + '18'); glow.addColorStop(1, tint + '03');
-      circle(0, 0, r, glow, tint + '46');
+      circle(0, 0, r, strong ? '' : glow, strong ? 'CanvasText' : tint + '46');
       ctx.restore();
       const cy = y - r + Math.min(8, r * .13);
       if (r < 21 || cy < -12 || cy > h + 12) continue;
@@ -127,7 +130,7 @@ export function board(canvas, data, { calm, select, stage, level, hover }) {
     const hot = over?.point;
     if (hot && !drag) {
       const a = screen(hot);
-      ctx.lineWidth = 1.4; ctx.strokeStyle = '#c0f7ffab'; ctx.beginPath();
+      ctx.lineWidth = strong ? 2 : 1.4; ctx.strokeStyle = strong ? 'Highlight' : '#c0f7ffab'; ctx.beginPath();
       for (const j of dots[hot.id].links) if (!visible || visible.has(j)) {
         const b = screen(points[j]);
         ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
@@ -140,23 +143,24 @@ export function board(canvas, data, { calm, select, stage, level, hover }) {
       if (x < -115 || y < -55 || x > w + 115 || y > h + 18 || (visible && !visible.has(p.id))) continue;
       const r = Math.max(1.45, p.r * Math.min(k, 1.32)), tint = pigment(d, age);
       const focus = p === hot || selected === p.id;
-      if (focus || d.fresh || d.staged) circle(x, y, r + (focus ? 5 : 2.4), focus ? '#ffffff25' : '', focus ? '#fff' : d.staged ? '#ffaf68' : '#feeb9a', focus ? 2 : 1);
-      circle(x, y, r, tint);
+      if (focus || d.fresh || d.staged) circle(x, y, r + (focus ? 5 : 2.4), strong ? 'Canvas' : focus ? '#ffffff25' : '', strong ? (focus ? 'Highlight' : 'CanvasText') : focus ? '#fff' : d.staged ? '#ffaf68' : '#feeb9a', focus ? (strong ? 3 : 2) : 1);
+      circle(x, y, r, tint, strong && 'CanvasText');
       if (!depth) continue;
       const cell = Math.round(x / (depth === 1 ? 98 : 186)) + '/' + Math.round(y / (depth === 1 ? 50 : 66));
       if (occupied.has(cell) && !focus) continue;
       occupied.add(cell);
       const width = depth === 1 ? 84 : 174;
-      ctx.font = '600 12px Onest, "Segoe UI", sans-serif'; ctx.fillStyle = '#f6f9ff';
+      ctx.font = '600 12px Onest, "Segoe UI", sans-serif'; ctx.fillStyle = strong ? 'CanvasText' : '#f6f9ff';
       ctx.fillText(short(d.title, width / 6), x, y + 23, width);
       if (depth === 2) {
-        ctx.font = '12px Onest, "Segoe UI", sans-serif'; ctx.fillStyle = '#bed1e6';
+        ctx.font = '12px Onest, "Segoe UI", sans-serif'; ctx.fillStyle = strong ? 'CanvasText' : '#bed1e6';
         excerpt(d.first).forEach((line, i) => ctx.fillText(line, x, y + 40 + i * 15, width));
       }
     }
     for (const a of labels) {
-      ctx.fillStyle = '#111e30f5'; ctx.beginPath(); ctx.roundRect(a.x - a.w / 2, a.y - 12, a.w, 24, 12); ctx.fill();
-      ctx.font = '600 12px Onest, "Segoe UI", sans-serif'; ctx.fillStyle = a.tint; ctx.fillText(a.text, a.x, a.y, a.w - 12);
+      ctx.fillStyle = strong ? 'Canvas' : '#111e30f5'; ctx.beginPath(); ctx.roundRect(a.x - a.w / 2, a.y - 12, a.w, 24, 12); ctx.fill();
+      if (strong) { ctx.strokeStyle = 'CanvasText'; ctx.lineWidth = 1; ctx.stroke(); }
+      ctx.font = '600 12px Onest, "Segoe UI", sans-serif'; ctx.fillStyle = strong ? 'CanvasText' : a.tint; ctx.fillText(a.text, a.x, a.y, a.w - 12);
     }
   }
   const size = new ResizeObserver(() => {
@@ -170,6 +174,7 @@ export function board(canvas, data, { calm, select, stage, level, hover }) {
     set();
   });
   size.observe(canvas);
+  contrast.addEventListener('change', set);
   function hit(x, y) {
     const label = labels.find((a) => Math.abs(x - a.x) < a.w / 2 && Math.abs(y - a.y) < 13);
     if (label) return { group: label.g };
@@ -239,6 +244,6 @@ export function board(canvas, data, { calm, select, stage, level, hover }) {
     focus(id, flyTo) { selected = id; if (flyTo) zoom(2, id); else set(); },
     group(id) { const g = boxes[id]; fly(g, Math.min(5, .44 * Math.min(w / stretch, h) / g.r)); },
     update(ids, byAge) { visible = ids; age = byAge; set(); },
-    close() { size.disconnect(); cancelAnimationFrame(frame); },
+    close() { size.disconnect(); contrast.removeEventListener('change', set); cancelAnimationFrame(frame); },
   };
 }

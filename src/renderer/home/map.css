@@ -34,3 +34,11 @@
 .map-detail .map-row { margin-top: 5px; }
 .map-main .note { margin-block: 0; }
 .map-main .map-detail p { margin: 0; }
+@media (forced-colors: active) {
+  .map-source, .map-finding, .map-detail, .map-draft, .map-disclose, .map-list button[data-dot], .map-caption { border: 1px solid CanvasText; }
+  .map-stage { background: Canvas; border: 1px solid CanvasText; }
+  .map-caption { background: Canvas; color: CanvasText; }
+  .map-main .btn[aria-pressed=true], .map-list button[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .map-source svg { stroke: CanvasText; background: none; }
+  .map-key i { forced-color-adjust: none; border: 1px solid CanvasText; } /* the dots keep these colors too, or nobody could tell what they are */
+}
