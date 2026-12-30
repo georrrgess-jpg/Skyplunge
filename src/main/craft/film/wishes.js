@@ -117,7 +117,7 @@ const SOUNDS = [
   re(`^turn ${MY_SOUND} (?:up|down) by\\b`), re(`^get ${MY_SOUND} ready (?:for|to)\\b`), re(`^(?:noise reduction|noise removal|eq|compression) (?:on|for|to) ${MY_SOUND}`),
   re(`^(?:cut|take|edit|leave)\\b out (?:the )?(?:(?:part|bit|section|place|moment)s? )?(?:where|when)\\b .* (?:in|of|from|on) ${MY_SOUND}`),
   re(`^fade (?:(?:in|out|in and out)\\b.*?)?${MY_SOUND}|^fade\\b.* (?:of|in|on|to) ${MY_SOUND}`),
-  re(`^(?:split|cut|divide|separate|break|chop|slice)\\b(?: up)? ${some(MY_SOUND, SPOKEN)}(?: up)? (?:in(?:to)?|at|by|after|every)\\b`),
+  re(`^(?:split|cut|divide|separate|break|chop|slice)\\b(?: up)? ${some(MY_SOUND, SPOKEN)}(?: up)? (?:into|in (?:half|two|three|four|five|\\d+|equal|separate|several|parts|pieces|chapters)|at|by|after|every)\\b`),
   re(`^(?:add|make|set|put|find|create)\\b (?:some |the )?(?:chapters?|chapter marks?|chapter markers)\\b.* (?:to|for|in|into|from|of)\\b (?:.*?)${MY_SOUND}`),
   re(`^(?:join|merge|combine|stitch|splice|put|glue|string)\\b(?: together)? ${MY_SOUND}(?!.* folder\\b)(?=.*\\b(?:together|(?:in)?to one|(?:in)?to a single|and|with|one after)\\b|$)`),
   re(`^(?:trim|cut|chop|shorten)\\b(?: down)? ${MY_SOUND}(?: (?:down|(?:in)?to|in (?:half|two|three|\\d)|by|at|so|and|under|between)\\b(?!.*\\b(?:paste|folder|desktop|bin|phone)\\b).*)?$`),
