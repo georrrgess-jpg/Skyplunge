@@ -60,7 +60,9 @@ class Gmail {
       if (p.parts) return p.parts.forEach(walk);
       all.push(p);
     })(m.payload || {});
-    const words = all.filter((p) => /^text\//.test(p.mimeType) && !p.filename), plain = words.filter((p) => p.mimeType === 'text/plain');
+    const texts = all.filter((p) => /^text\//.test(p.mimeType)), nameless = texts.filter((p) => !p.filename);
+    // Exchange gives the words of a mail a file name at times. They count as such when there are no others.
+    const words = nameless.length ? nameless : texts.filter((p) => /^text\/(?:plain|html)$/.test(p.mimeType) && !/^\s*attachment/i.test(heads(p)['content-disposition'] || '')).slice(0, 2), plain = words.filter((p) => p.mimeType === 'text/plain');
     // Gmail usually supplies both variants. Do not download extra attachments for a check.
     if (inspectHtml && plain.length) for (const p of words.filter((p) => p.mimeType === 'text/html' && p.body?.data).slice(0, 3)) {
       inspectHtml(mime.decode(Buffer.from(p.body.data.slice(0, 300000), 'base64url'), /charset="?([^";]+)/i.exec(heads(p)['content-type'])?.[1] || 'utf-8'));
@@ -69,9 +71,9 @@ class Gmail {
       const data = p.body?.data || (p.body?.attachmentId ? (await mail(this.pass, `${GMAIL}/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(p.body.attachmentId)}`)).data : '');
       const s = mime.decode(Buffer.from(data || '', 'base64url'), /charset="?([^";]+)/i.exec(heads(p)['content-type'])?.[1] || 'utf-8');
       if (p.mimeType === 'text/html') inspectHtml?.(s);
-      return p.mimeType === 'text/html' ? mime.fromHtml(s) : s;
+      return p.mimeType === 'text/html' ? mime.fromHtml(s, { strict: true }) : s;
     }));
-    return { text: mime.tidy(body.join('\n')), files: all.map((p) => p.filename).filter(Boolean), references: heads(m.payload).references || '' };
+    return { text: mime.tidy(body.join('\n')), files: all.filter((p) => p.filename && !words.includes(p)).map((p) => p.filename), references: heads(m.payload).references || '' };
   }
 
   send({ raw, answers, bcc }) {

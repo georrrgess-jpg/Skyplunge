@@ -55,7 +55,7 @@ class Outlook {
       next = nextPage(page);
     }
     if (/^html$/i.test(m.body?.contentType)) inspectHtml?.(m.body.content || '');
-    const text = /^html$/i.test(m.body?.contentType) ? mime.fromHtml(m.body.content || '') : m.body?.content || '';
+    const text = /^html$/i.test(m.body?.contentType) ? mime.fromHtml(m.body.content || '', { strict: true }) : m.body?.content || '';
     return { text: mime.tidy(text), files: files.filter((f) => !f.isInline).map((f) => f.name), references: (m.internetMessageHeaders || []).find((h) => /^references$/i.test(h.name))?.value || '' };
   }
 
