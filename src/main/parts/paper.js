@@ -158,10 +158,14 @@ module.exports = (ctx,{ fetchFeed = collect, fetchStory = article, fetchPicture 
       begun = false;
     } catch (e) {
       if (job === controller) {
-        // Nothing came and nothing was paid, so it is tried again by itself, a few times and with more and more time between.
-        const later = !cost && !!p.schedule && tries < AGAIN_MIN.length, next = { ...state, attempted:later ? attempted : today };
-        again = later ? Date.now() + AGAIN_MIN[tries++] * 60000 : 0;
-        if (!later) begun = false;
+        // Nothing came and nothing was asked of the model, so it is tried again by itself, a few times and with more and more time between.
+        const free = !cost && step < 3, later = !manual && free && tries < AGAIN_MIN.length;
+        const next = { ...state, attempted:later || (manual && free) ? attempted : today };
+        if (!manual) {
+          again = later ? Date.now() + AGAIN_MIN[tries] * 60000 : 0;
+          tries = later ? tries + 1 : 0;
+          if (!later) begun = false;
+        }
         db.put({ ...next, message:later ? 'No news came yet. Are you online? I’ll try again in a while.' : signal.aborted ? 'The news sites took too long. Try again later.' : 'I found no news today. Are you online? Look at “Where the news comes from” under Change my paper.' });
         rememberSchedule(next);
       }
