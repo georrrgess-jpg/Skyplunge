@@ -1,7 +1,7 @@
 'use strict';
 // What someone pastes into the box on the page: a link, a mail address or a whole message. It is read on this PC,
 // and the answer is one sentence with the reason. Nothing in the text is ever done.
-const { check, parse, mailbox, site } = require('./check');
+const { check, parse, strange, beyond, mailbox, site } = require('./check');
 const { FAMILIES, PLAIN, belongs } = require('./brands');
 
 const LINK = /(?:https?:\/\/|www\.)[^\s<>"'()[\]]+|(?<![@\w.-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|info|biz|co|io|app|dev|me|ly|gd|cc|xyz|top|click|help|shop|site|online|live|store|vip|icu|link|support|pro|us|uk|ca|au|de|ch|at|fr|it|es|nl|be|pl|ru|in|br|eu|gov)(?:\/[^\s<>"'()[\]]*)?(?![\w@])/gi;
@@ -12,6 +12,7 @@ const PRESSED = /\b(?:urgent(?:ly)?|immediately|final (?:notice|warning|reminder
 const MONEY = /[$£€]\s?\d|\b\d+(?:[.,]\d+)? ?(?:dollars?|euros?|pounds?|usd|eur|gbp|chf|btc)\b|\b(?:pay(?:ment)?|transfer|send money|fee|loan|bank|cash|deposit|bitcoin|crypto)\b/i;
 const CALL = /\+?\d[\d ().-]{7,}\d/;
 /** What a message wants, as people who were caught by it tell it: how much it weighs, and the reason in one sentence. */
+const PUSHES = 'This pushes you to sign in through its link. Open the site yourself instead.';
 const TRICKS = [
   [7, /\bsafe account\b|\bmove (?:all )?(?:your|the) (?:money|savings|funds|balance)\b/i, null, 'No bank asks you to move your money to a safe account. Hang up and call the number on your card.'],
   [5, /\b(?:mum|mom|mummy|mama|dad|papa|daddy|grandma|grandpa|nan|granny)\b/i, /\b(?:new|temporary|different|friend'?s) (?:number|phone)|\b(?:phone|mobile|cell) (?:is |was |got )?(?:broken?|lost|stolen|smashed|in the toilet|wet)|\b(?:dropped|broke|lost|smashed) my (?:phone|mobile|cell)/i, 'A new number from your child is how this trick begins. Call the old number before you do anything.'],
@@ -25,8 +26,13 @@ const TRICKS = [
   [4, /\b(?:part[- ]?time|remote|online|flexible|home) (?:job|work|role|position)|\bjob (?:offer|opportunity)|\b(?:recruit(?:er|ment)|hiring)\b/i, /(?:\$|£|€)\s?\d[\d,.]*\s?(?:-|–|to|per|a|\/|daily|every)|\b(?:whats ?app|telegram|no experience|per day|daily pay)\b/i, 'Easy work, good money and an answer on WhatsApp or Telegram: in the end you pay them.', 'offer'],
   [4, /\b(?:guaranteed (?:returns?|profits?|income)|double your (?:money|bitcoin|investment)|\d{2,}% (?:daily|weekly|monthly|return|profit)|(?:trading|investment|forex|crypto) (?:platform|group|signals?|expert|mentor|account manager))\b/i, /./, 'Nobody can promise you profit. This kind of offer ends with the money gone.'],
   [3, /\b(?:keep (?:this|it) (?:confidential|secret|between us|quiet)|do ?n[o']t (?:tell|inform|mention (?:this|it) to|speak to) (?:anyone|anybody|the bank|your (?:bank|family|husband|wife))|are you (?:available|at your desk|in the office)\?? ?(?:i need|can you|for a))\b/i, MONEY, 'Somebody who wants money and asks you to keep it quiet is not to be trusted. Ask them in person.'],
-  [3, /\b(?:account|card|mailbox|e-?mail|password|profile|wallet|access|membership|subscription|service)\b/i, /\b(?:suspend\w*|locked|blocked|limited|restricted|on hold|deactivat\w+|terminated|expire[sd]?|unusual|unauthori[sz]ed|verify|validate|re-?activate|confirm your|update your)\b/i, 'This pushes you to sign in through its link. Open the site yourself instead.', 'link'],
+  [3, /\b(?:account|card|mailbox|e-?mail|password|profile|wallet|access|membership|subscription|service)\b/i, /\b(?:suspend\w*|locked|blocked|limited|restricted|on hold|deactivat\w+|terminated|expire[sd]?|unusual|unauthori[sz]ed|verify|validate|re-?activate|confirm your|update your)\b/i, PUSHES, 'link'],
 ];
+// The mail that every service sends after "Forgot password?": it says that somebody asked, and that doing nothing is
+// fine. Who wants a click does not write that, or adds a threat. Its links are judged all the same.
+const RESET = /\b(?:reset|change|choose|new|forg[eo]t(?:ten)?)\b.{0,40}\bpassword\b|\bpassword (?:reset|change|recovery)\b/i;
+const NO_HURRY = /\b(?:ignore|disregard|delete) (?:this|the) (?:e-?mail|message)\b|\bno (?:further )?action is (?:needed|required)\b|\bnothing (?:will|has) changed?\b/i;
+const THREAT = /\b(?:suspend\w*|locked|blocked|terminated|deactivat\w+|deleted|restricted|limited|on hold|lose access|immediately|final (?:notice|warning))\b/i;
 const OFFER = /\b(?:whats ?app|telegram|reply|text|contact|message|wa\.me|t\.me)\b/i;
 
 /** The company a message speaks for: "Netflix: your payment failed", "your PayPal account", "Royal Mail delivery". */
@@ -50,6 +56,7 @@ function read(value) {
   const text = typeof value === 'string' ? value.slice(0, 14000).replace(/[\p{Cf}]/gu, '').trim() : '';
   if (!text) return null;
   const alone = !/\s/.test(text);
+  if (strange(text) && (alone || /^data:/i.test(text))) return { kind: 'link', data: { url: text, pasted: true } };
   if (alone && (/^https?:\/\//i.test(text) || !MAIL.test(text)) && parse(text)) return { kind: 'link', data: { url: text, pasted: true } };
   MAIL.lastIndex = 0;
   const who = text.length < 340 && !/[\n]/.test(text) && mailbox(text);
@@ -67,7 +74,7 @@ function message({ text, links: found = [], senders = [] }) {
   const said = check({ text, links: [], url: 'message.invalid', pasted: true });
   if (said.level) add(said.level === 2 ? 7 : 3, said.reason);
   for (const url of found) {
-    const dest = parse(url), its = check({ url, pasted: true });
+    const first = parse(url), dest = beyond(first) || first, its = check({ url, pasted: true });
     const theirs = brand && belongs(dest.host, brand), known = FAMILIES.some((g) => belongs(dest.host, g));
     if (brand && !theirs) add(pressed || MONEY.test(text) || /\b(?:log ?in|sign ?in|verify|confirm|update|click|tap|track)\b/i.test(text) ? 6 : 2, `This says it is ${brand.brand}, but the link belongs to someone else: ${dest.site}.`, dest.address);
     else if (bank && !known && !/bank|credit|card/i.test(dest.site)) add(5, `This says it is your bank, but the link belongs to someone else: ${dest.site}.`, dest.address);
@@ -78,11 +85,13 @@ function message({ text, links: found = [], senders = [] }) {
     if (its.level) add(its.level === 2 ? 6 : 2, its.reason, its.address);
     else if (brand && !belongs(dest.host, brand)) add(pressed ? 4 : 2, `This says it is ${brand.brand}, but it was sent from ${dest.site}.`, dest.address);
   }
-  const strange = found.filter((url) => !FAMILIES.some((g) => belongs(parse(url).host, g)));
+  const foreign = found.filter((url) => { const first = parse(url); return !FAMILIES.some((g) => belongs((beyond(first) || first).host, g)); });
+  const reset = !brand && !bank && RESET.test(text) && NO_HURRY.test(text) && !THREAT.test(text);
   for (const [weight, first, second, reason, needs] of TRICKS) {
     if (!first.test(text) || second && !second.test(text)) continue;
-    if (needs === 'link' && !strange.length) continue;
-    if (needs === 'way' && !strange.length && !CALL.test(text)) continue;
+    if (reset && reason === PUSHES) continue;
+    if (needs === 'link' && !foreign.length) continue;
+    if (needs === 'way' && !foreign.length && !CALL.test(text)) continue;
     if (needs === 'offer' && !OFFER.test(text)) continue;
     add(weight, reason);
   }

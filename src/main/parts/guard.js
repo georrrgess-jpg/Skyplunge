@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { read, writeSync } = require('../safe-file');
 const { protect } = require('../private-view');
 const { tidy } = require('../language');
-const { check, parse, mailbox } = require('../guard/check');
+const { check, parse, strange, mailbox } = require('../guard/check');
 const { registry, Dates, lookup } = require('../guard/registry');
 const { scan, webPage, message, destinations, needed, ordinary, front } = require('../guard/sources');
 const { isBrowser } = require('../apps');
@@ -112,6 +112,7 @@ module.exports = (ctx, more = {}) => {
     if (data.kind === 'message') return weigh(data);
     const sender = mailbox(data.from), base = sender || parse(data.url);
     const result = check({ ...data, ageDays: base ? dates.age(base.host) : null });
+    if (!base && strange(data.url)) return { ...result, ageDays: null, domain: '', sender: '', known: '' };
     // In mail the highlighted destination can be a link or a reply address.
     // Its registry, displayed age and preview must all refer to that same site.
     const target = data.from && (mailbox(result.address) || parse(result.address)) || base;
@@ -136,7 +137,10 @@ module.exports = (ctx, more = {}) => {
     const requests = [data.password && 'Password', data.card && 'Card details', data.download && 'Download'].filter(Boolean);
     const item = { ...result, kind: data.kind || (data.from ? 'mail' : 'page'), words: data.kind === 'message' ? data.text.replace(/\s+/g, ' ').slice(0, 90) : '', id: randomUUID(), origin, at: Date.now(), replies, domains, requests, mailKey,
       localReason: result.reason, localLevel: result.level,
-      payload: packet(data, result.ageDays, result.domain), form: !!(data.card || data.password) };
+      payload: packet(data, result.ageDays, result.domain) };
+    // What was looked at, for a second look once the age is known. In memory only, gone with the record, and not
+    // among the fields that the page gets.
+    Object.defineProperty(item, 'seen', { value: data });
     if (mailKey) records = records.filter((r) => r.mailKey !== mailKey);
     records = [item, ...records].slice(0, 8);
     expire();
@@ -270,7 +274,10 @@ module.exports = (ctx, more = {}) => {
         for (const r of records.filter((r) => r.domain === item.domain)) {
           r.ageDays = dates.age(r.domain);
           r.payload = JSON.stringify({ ...JSON.parse(r.payload), domainAgeDays: r.ageDays }, null, 2);
-          const verdict = check({ url: r.domain, password: r.form, ageDays: r.ageDays });
+          // The same page, mail or link again, with its path and its words: the bare name would lose the reason.
+          const { links = [], ...seen } = r.seen, mine = !r.sender && r.kind !== 'message' || mailbox(r.sender)?.site === r.domain;
+          const link = !mine && links.map((l) => l?.href || l).find((l) => parse(l)?.site === r.domain);
+          const verdict = check({ ...(mine ? { ...seen, links } : { url: link || r.address, pasted: true, password: seen.password, card: seen.card }), ageDays: r.ageDays });
           if (verdict.level > r.level) Object.assign(r, { level: verdict.level, reason: verdict.reason });
         }
       }
@@ -313,7 +320,7 @@ module.exports = (ctx, more = {}) => {
       current(session, true);
       const got = understand(value(text, 14000));
       if (!got) throw new Error('I can’t find a link, an address or a message in that.');
-      if (got.kind === 'link' && parse(got.data.url).u.password) throw new Error('There is a password in this link. Take it out first.');
+      if (got.kind === 'link' && parse(got.data.url)?.u.password) throw new Error('There is a password in this link. Take it out first.');
       const item = inspect({ ...got.data, kind: got.kind }, got.kind === 'message' ? 'Pasted message' : 'Pasted address', { manual: true });
       if (!item) throw new Error('I can’t find a link, an address or a message in that.');
       return { ...view(), select: { id: item.id } };

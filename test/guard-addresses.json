@@ -1,0 +1,60 @@
+{
+  "about": "Addresses written by hand for guard-addresses.test.js. The fake ones follow patterns that are reported again and again; none was opened, and none is claimed to be in use. The real ones are sign-in pages, country sites and ordinary pages of companies, schools and people. p: a password box, c: a card, m: first only the mail address (or a text that asks to act), nothing: only the link, pasted.",
+  "fake": {
+    "a famous name with a country it does not have": [
+      ["https://paypal.ru/signin", "p"], ["https://paypal.cn/", "p"], ["https://paypal.com.ru/login", "p"], ["https://paypal.ru/", ""], ["https://chase.io/login", "p"], ["https://chase.ru/", "p"], ["https://irs.ru/", "pc"], ["https://irs.co/refund", "pc"],
+      ["https://bankofamerica.cn/", "p"], ["https://wellsfargo.ru/", "p"], ["https://wellsfargo.co.in/", "p"], ["https://netflix.ru/", "pc"], ["https://coinbase.io/", "p"], ["https://metamask.co/", "p"], ["https://americanexpress.ru/", "p"], ["https://usps.co/track", "c"], ["https://capitalone.ru/", "p"], ["https://dropbox.cn/", "p"], ["https://linkedin.io/", "p"], ["https://docusign.ru/", "p"], ["https://facebook.com.cn/", "p"], ["https://amazon.ru/", "p"]
+    ],
+    "a famous name run together with a word that asks for something": [
+      ["https://paypalsupportcenter.com/", "p"], ["https://wellsfargosecurelogin.com/", "p"], ["https://paypalsecurityteam.com/", "p"], ["https://netflixbillingupdate.com/", "c"], ["https://chaseverify.com/", "p"], ["https://chasesecurelogin.com/", "p"], ["https://appleidverification.com/", "p"], ["https://amazonaccountupdate.com/", "p"],
+      ["https://coinbasewalletrecovery.com/", "p"], ["https://securepaypallogin.com/", "p"], ["https://loginwellsfargo.com/", "p"], ["https://verifybankofamerica.com/", "p"], ["https://microsoftaccountverify.com/", "p"], ["https://irsrefundclaim.com/", "pc"], ["https://uspsredelivery.com/", "c"], ["https://metamaskwalletsupport.com/", "p"], ["https://paypalsupportcenter.com/", ""], ["https://wellsfargosecurelogin.com/", ""]
+    ],
+    "a page that anyone can put on a famous company’s service": [
+      ["https://storage.googleapis.com/bucket-a1/index.html", "p"], ["https://firebasestorage.googleapis.com/v0/b/x.appspot.com/o/login.html?alt=media", "p"], ["https://sites.google.com/view/chase-verify", "p"], ["https://sites.google.com/view/chase-verify", ""], ["https://sites.google.com/view/mail-login-portal", "p"], ["https://docs.google.com/forms/d/e/abc/viewform", "p"], ["https://docs.google.com/forms/d/e/abc/viewform", "c"],
+      ["https://forms.office.com/r/abc123", "p"], ["https://forms.gle/abc123", "p"], ["https://linktr.ee/helpdesk", "p"], ["https://storage.googleapis.com/paypal-login/index.html", ""], ["https://company.my.canva.site/", "p"]
+    ],
+    "letters that look like others": [
+      ["https://lınkedın.com/", "p"], ["https://logіn-apple.com/", "p"], ["https://аррӏе.com/", "p"], ["https://gооgle.com/", "p"], ["https://micrоsoft.com/", ""], ["https://cօinbase.com/", "p"], ["https://раураl.com/", ""], ["https://netfliх.com/", "p"], ["https://faсebook.com/", ""], ["https://wһatsapp.com/", "p"], ["https://hоme-account.com/", "p"]
+    ],
+    "no website at all": [
+      ["data:text/html,<form><input type=password></form>", "p"], ["data:text/html;base64,PGZvcm0+", ""], ["javascript:alert(1)", ""], ["blob:https://pages.example.org/0f3a", "p"]
+    ],
+    "a door that leads on to somebody else": [
+      ["https://www.google.com/url?q=https://paypal-login.top/verify", ""], ["https://www.youtube.com/redirect?q=https%3A%2F%2Fnetflix-billing.click%2F", ""], ["https://www.linkedin.com/redir/redirect?url=https%3A%2F%2Fchase-verify.top", ""], ["https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fpaypa1.com%2Flogin&data=05", ""], ["https://goo.gl/abc123", ""], ["https://dub.sh/abc123", ""], ["https://clck.ru/3abc", ""], ["https://bit.ly/3abcd", ""]
+    ],
+    "first the mail address, then the password": [
+      ["https://microsoft-verify.com/", "m"], ["https://netflix-account.top/", "m"], ["https://office365login.top/", "m"], ["https://paypal.signin-help.com/", "m"]
+    ],
+    "known tricks that must stay caught": [
+      ["https://login.paypal.com.example.org/", "p"], ["https://microsoft.com@checkout.example.org", "p"], ["https://amazon.com.order-check.info/signin", "p"], ["https://metamask-wallet-restore.pages.dev", "p"], ["https://usps-redelivery-help.top/track", ""], ["http://192.0.2.26/login", "p"]
+    ]
+  },
+  "real": {
+    "companies": [
+      ["https://www.paypal.com/de/signin", "p"], ["https://www.paypal.com/de", ""], ["https://www.paypal.de/", ""], ["https://paypal.com/", "pc"], ["https://www.chase.com/", "p"], ["https://secure.chase.com/web/auth/", "p"], ["https://www.irs.gov/account", "p"], ["https://www.bankofamerica.com/", "p"], ["https://www.wellsfargo.com/", "p"], ["https://connect.secure.wellsfargo.com/auth/login/present", "p"],
+      ["https://www.netflix.com/login", "p"], ["https://www.coinbase.com/signin", "p"], ["https://login.live.com/", "p"], ["https://login.microsoftonline.com/common/oauth2/authorize?redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback", "p"], ["https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fmail.google.com%2Fmail%2F", "p"], ["https://appleid.apple.com/", "p"], ["https://www.icloud.com/", "p"], ["https://www.icloud.com.cn/", "p"], ["https://github.com/login", "p"], ["https://www.linkedin.com/login", "p"],
+      ["https://www.dropbox.com/login", "p"], ["https://www.americanexpress.com/de-de/account/login", "p"], ["https://www.mastercardconnect.com/", "p"], ["https://www.verizonwireless.com/", "p"], ["https://capitaloneshopping.com/", "p"], ["https://www.microsoftstore.com/", ""], ["https://www.applebank.com/", "p"], ["https://www.barclaycardus.com/", "p"], ["https://www.santanderconsumerusa.com/", "p"], ["https://www.hsbcnet.com/", "p"], ["https://www.fedexoffice.com/", "p"], ["https://www.usbank.com/index.html", "p"]
+    ],
+    "their countries": [
+      ["https://www.amazon.co.uk/ap/signin", "p"], ["https://www.amazon.com.au/ap/signin", "pc"], ["https://www.amazon.nl/", "p"], ["https://www.amazon.pl/", "p"], ["https://www.amazon.se/", "p"], ["https://www.amazon.sg/", "p"], ["https://www.amazon.ae/", "p"], ["https://www.amazon.com.tr/", "p"], ["https://www.amazon.com.be/", "p"], ["https://www.amazon.co.za/", "p"], ["https://www.amazon.ie/", "p"], ["https://www.amazon.eg/", "p"], ["https://www.amazon.sa/", "p"],
+      ["https://www.ebay.nl/signin", "p"], ["https://www.ebay.ch/", "p"], ["https://www.ebay.at/", "p"], ["https://www.ebay.fr/", "p"], ["https://www.ebay.it/", "p"], ["https://www.ebay.com.sg/", "p"], ["https://www.ebay.pl/", "p"], ["https://www.ebay.ie/", "p"], ["https://www.google.ch/", "p"], ["https://www.google.com.sg/", ""], ["https://www.google.co.nz/", ""], ["https://www.google.ru/", ""],
+      ["https://www.airbnb.de/login", "p"], ["https://www.airbnb.co.uk/login", "p"], ["https://www.zalando.ch/login", "p"], ["https://www.vinted.pl/", "p"], ["https://www.aliexpress.ru/", "p"], ["https://www.santander.pl/", "p"], ["https://www.santander.com.mx/", "p"], ["https://www.bbva.com.co/", "p"], ["https://www.bbva.pe/", "p"], ["https://www.hsbc.com.sg/", "p"], ["https://www.hsbc.com.au/", "p"], ["https://www.vodafone.it/", "p"], ["https://www.vodafone.com.au/", "p"], ["https://www.t-mobile.nl/", "p"], ["https://www.shopee.sg/", "p"], ["https://shopee.co.id/buyer/login", "p"], ["https://www.lazada.com.my/", "p"], ["https://www.mercadolibre.com.ar/", "p"], ["https://www.expedia.co.uk/login", "p"], ["https://www.ticketmaster.de/", "p"], ["https://www.dhl.ch/", ""], ["https://www.rakuten.fr/", "p"], ["https://www.walmart.com.mx/", "p"], ["https://www.costco.co.uk/", "p"], ["https://www.binance.th/", "p"], ["https://www.revolut.com/de-CH/", ""], ["https://www.unicredit.ro/", "p"], ["https://www.raiffeisen.ru/", "p"], ["https://www.aramex.com/", "p"], ["https://www.shein.co.uk/", "p"], ["https://www.nintendo.de/", ""]
+    ],
+    "pages of people, projects and schools": [
+      ["https://someone.github.io/notes/", ""], ["https://facebook.github.io/react/", ""], ["https://microsoft.github.io/monaco-editor/", ""], ["https://my-project.github.io/", ""], ["https://awesome-docs.netlify.app/", ""], ["https://garden-club.vercel.app/", ""], ["https://docs.google.com/forms/d/e/1FAIpQLSchooltrip/viewform", ""], ["https://docs.google.com/document/d/1abc/edit", ""], ["https://forms.gle/SchoolTrip2026", ""], ["https://forms.office.com/r/ClassParty", ""], ["https://sites.google.com/view/village-choir", ""], ["https://sites.google.com/a/school.example.edu/class-5b", ""],
+      ["https://storage.googleapis.com/museum-pictures/map.pdf", ""], ["https://linktr.ee/localband", ""], ["https://linktr.ee/bakery", ""], ["https://mybakery.square.site/", ""], ["https://family-recipes.blogspot.com/2020/05/bread.html", ""], ["https://company.sharepoint.com/sites/team", ""]
+    ],
+    "small companies, schools and offices": [
+      ["https://www.library.example.org/login", "p"], ["https://portal.university.example.edu/login", "p"], ["https://moodle.school.example.net/login/index.php", "p"], ["https://app.acme-tools.io/login", "p"], ["https://www.postbank.de/", "p"], ["https://www.post.at/", "p"], ["https://www.post.ch/", "p"], ["https://e.mail.ru/login", "p"], ["https://www.shop-apotheke.com/", "pc"], ["https://www.targobank.de/", "p"], ["https://www.primelocation.com/", "p"], ["https://www.steamgames.com/", ""], ["https://www.chasewood.example.com/login", "p"], ["https://www.appletreeinn.com/login", "p"], ["https://www.zoominfo.com/login", "p"], ["https://support.zendesk.com/hc/en-us", ""], ["https://www.live.nl/", ""], ["https://account.proton.me/login", "p"], ["https://www.impots.gouv.fr/accueil", "p"], ["https://www.gov.uk/sign-in", "p"], ["https://login.gov/", "p"], ["https://www.elster.de/eportal/login/softpse", "p"], ["https://www.ameli.fr/", "p"], ["https://www.migros.ch/", "p"], ["https://www.coop.ch/", "p"], ["https://www.sbb.ch/", "p"], ["https://www.galaxus.ch/", "p"], ["https://www.digitec.ch/", "p"], ["https://www.irs-solutions.example.com/", ""]
+    ],
+    "names in other letters": [
+      ["https://bücher.ch/", "p"], ["https://www.müller.de/", "p"], ["https://кино.рф/", "p"], ["https://почта.рф/", "p"], ["https://пример.рф/login", "p"], ["https://ğ-ışık.com.tr/", ""], ["https://例え.jp/", "p"], ["https://東京tower.jp/", ""], ["https://한국.kr/", "p"], ["https://ελλάδα.gr/", "p"], ["https://հայաստան.am/", ""], ["https://café-paris.fr/", "c"]
+    ],
+    "doors that lead to an ordinary place": [
+      ["https://www.google.com/url?q=https://www.nytimes.com/2026/news.html", ""], ["https://www.youtube.com/redirect?q=https%3A%2F%2Fwww.example.org%2F", ""], ["https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.example.org%2Finvoice", ""], ["https://www.google.com/search?q=paypal-login.top", ""], ["https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fsettings", "p"], ["https://idp.example.edu/login?service=https%3A%2F%2Fmoodle.example.edu%2F", "p"]
+    ],
+    "first the mail address, on a real page": [
+      ["https://accounts.google.com/signin", "m"], ["https://login.microsoftonline.com/", "m"], ["https://slack.com/get-started", "m"], ["https://www.notion.so/login", "m"], ["https://app.acme-tools.io/login", "m"], ["https://www.garden-club.example.org/newsletter", "m"]
+    ]
+  }
+}
