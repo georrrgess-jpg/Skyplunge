@@ -4,6 +4,7 @@
 import { ICONS } from '../icons.js';
 import { desk, door, paper, plural, short, shut } from './desk.js';
 import { pad } from './pdf-pad.js';
+import { erased, list } from './pdf-words.js';
 
 const ACCEPT = ['.pdf', '.docx', '.doc', '.rtf', '.odt'];
 const quiet = { autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false' };
@@ -12,7 +13,6 @@ const ASKED = [['my address', 'My address'], ['all account numbers', 'Account nu
 const HIT = 26; // points of the screen that a finger or a shaky hand needs
 const NAMES = { address: 'your address', name: 'your name', phone: 'your phone number', mail: 'your email address', birth: 'your date of birth', account: 'your account number' };
 const size = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3)).toLocaleString('en-US')} KB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
-const list = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 const clampTo = (v, least, most) => Math.max(least, Math.min(Math.max(least, most), v));
 
 export async function mount(el, { call, on, ui, ask: other, detail }) {
@@ -439,8 +439,8 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
   async function erase() {
     const got = await work('Taking it out and reading it again…', () => ask('erase', { ids: [...(state.on || [])], drawn: (state.drawn || []).map(({ page: p, x, y, w, h: t }) => ({ page: p, x, y, w, h: t })) }));
     if (!got) return;
-    const { places, pictures, words = [], same = [], blind = [] } = got.erased, flat = pictures.map((p) => String(p.page));
-    next(got, `${places === 1 ? 'It is' : `All ${places} places are`} gone. I read the copy again and found nothing left.${flat.length ? ` Page ${list(flat)} ${flat.length === 1 ? 'is' : 'are'} a picture now, because only that was sure.` : ''}${blind.length ? ` I could not read what lay under your box on page ${list(blind.map(String))}, so look yourself whether it also stands somewhere else.` : ''}`);
+    const { words = [], same = [] } = got.erased;
+    next(got, erased(got.erased));
     // What they marked by hand can stand elsewhere as well. That is theirs to decide.
     if (same.length) { state.same = { words, pages: same }; aside(); }
   }
