@@ -27,6 +27,8 @@ function own(name) {
   return OWN + s;
 }
 const isOwn = (key) => typeof key === 'string' && key.startsWith(OWN) && own(key.slice(OWN.length)) === key;
+/** A name of their own that was taken once and asks for something that is not kept any more. It must not lock up the rest. */
+const retired = (key) => typeof key === 'string' && key.startsWith(OWN) && !!blockedReason(key.slice(OWN.length));
 const titleOf = (key) => isOwn(key) ? key.slice(OWN.length) : labels[key] || '';
 // A date as forms ask for it. Only for a box, or under a name of its own: a number that long is refused otherwise.
 const DATE = /^(?:(?:0?[1-9]|[12]\d|3[01])([/.-])(?:0?[1-9]|[12]\d|3[01])\1(?:19|20)\d\d|(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))$/;
@@ -107,4 +109,4 @@ function safeLabel(label, values = []) {
   return text;
 }
 
-module.exports = { labels, hints, maximum, checked, safeLabel, own, isOwn, titleOf };
+module.exports = { labels, hints, maximum, checked, safeLabel, own, isOwn, retired, titleOf };

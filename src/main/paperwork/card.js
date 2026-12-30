@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const { Vault } = require('../connect/vault');
 const { forget } = require('../safe-file');
-const { checked } = require('./labels');
+const { checked, retired } = require('./labels');
 
 class Card {
   constructor({ file, safe }) {
@@ -27,7 +27,7 @@ class Card {
       if (vault.all.length !== 1 || item?.kind !== 'paperwork') throw new Error();
       const card = vault.secret('details');
       if (card.version !== 1 || !card.values || Array.isArray(card.values) || typeof card.values !== 'object') throw new Error();
-      return Object.fromEntries(Object.entries(card.values).map(([key, value]) => [key, checked(key, value)]));
+      return Object.fromEntries(Object.entries(card.values).filter(([key]) => !retired(key)).map(([key, value]) => [key, checked(key, value)]));
     } catch {
       throw new Error('I can’t unlock what I know about you. Sign in to Windows with the account you used before, or delete it and start again.');
     } finally {

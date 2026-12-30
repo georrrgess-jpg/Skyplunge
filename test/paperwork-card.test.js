@@ -106,3 +106,33 @@ test('no alternate keys, free text, private numbers, invisible separators or cre
   assert.equal(card.exists(), false);
   assert.deepEqual(secrets, []);
 });
+
+test('labels that ask for numbers and passwords stay manual in many languages, and ordinary ones do not', () => {
+  const { blockedReason } = require('../src/main/paperwork/security');
+  const { own } = require('../src/main/paperwork/labels');
+  const table = {
+    English: ['SS No', 'SS#', 'Soc Sec', 'Social Sec. No.', 'RTN', 'BSB', 'IFSC Code', 'CLABE', 'Transit Number', 'Institution Number', 'Checking', 'Savings', 'Checking/Savings', 'Savings No.', 'CSC', 'CAV2', 'Passp.', 'Maiden Name', 'NRIC', 'PPSN'],
+    codes: ['PESEL', 'CNPJ', 'CURP', 'RFC', 'DNI', 'D.N.I.', 'NIE'],
+    German: ['Steuernummer', 'Steuer-Nr.', 'Steuer-ID', 'Personalausweis', 'Personalausweisnummer', 'Reisepass-Nr.', 'Kontonummer', 'BLZ', 'Kreditkarte', 'Kreditkartennummer', 'Passwort', 'Führerschein'],
+    French: ['Numéro de passeport', 'N° de passeport', 'Sécurité sociale', 'Mot de passe', 'Carte bancaire', 'Permis de conduire'],
+    Spanish: ['Pasaporte', 'Contraseña', 'Tarjeta de crédito', 'Número de cuenta', 'Seguridad social'],
+    others: ['Codice fiscale', 'Carta di credito', 'Senha', 'Cartão de crédito', 'Wachtwoord', 'Personnummer', 'Hasło', 'Şifre', 'Пароль', 'Номер карты', '密码', '身份证', 'パスポート番号', '비밀번호', 'كلمة المرور'],
+  };
+  for (const [language, list] of Object.entries(table)) for (const label of list) {
+    assert.match(blockedReason(label), /private numbers/, `${language}: ${label}`);
+    assert.equal(own(label), '', `kept under ${label}`);
+  }
+  assert.match(blockedReason('Unterschrift'), /sign/);
+  for (const label of ['Savings goal', 'Checking in date', 'Check-in time', 'Route', 'Bus route', 'Transit time', 'Institution name', 'School', 'Branch', 'Street address', 'City', 'Zip code', 'Company', 'Emergency contact',
+    'Passenger name', 'Compass direction', 'Phone number', 'Date of birth', 'Dietary needs', 'Current employer', 'Vorname', 'Straße', 'Hausnummer', 'Ort', 'Postleitzahl', 'Geburtsdatum', 'Kontakt', 'Firma', 'Prénom', 'Nom', 'Adresse',
+    'Ville', 'Code postal', 'Nombre', 'Apellidos', 'Ciudad', 'Teléfono', 'Cognome', 'Indirizzo', 'Achternaam', 'Woonplaats', 'Imię', 'Nazwisko', 'Имя', 'Город', '姓名', '住所', '이름']) assert.equal(blockedReason(label), '', label);
+});
+
+test('a detail kept under a name that is no longer allowed is let go, and the others still open', () => {
+  const { card, secrets } = rig();
+  card.change('city', 'Atlanta');
+  secrets[secrets.length - 1] = JSON.stringify({ version: 1, values: { city: 'Atlanta', 'own:Contraseña': 'tulip', 'own:Emergency contact': 'Marta Vale' } });
+  assert.deepEqual(card.read(), { city: 'Atlanta', 'own:Emergency contact': 'Marta Vale' });
+  card.change('region', 'Georgia');
+  assert.doesNotMatch(secrets.at(-1), /tulip/);
+});
