@@ -68,7 +68,7 @@ const asset = (name) => fs.readFileSync(path.join(__dirname, '..', '..', '..', '
 
 /** @param what 'sheet' | 'key' | 'both'  @returns the page as HTML */
 async function page(sheet, { what = 'sheet', fonts = true } = {}) {
-  const { paper } = await layoutOf(), draw = (f) => new Drawn(f.light);
+  const { paper } = await layoutOf(), { cleanSvg } = require('../art/clean-svg'), draw = (f) => new Drawn(cleanSvg(f.light, { asIs: true })?.svg || '');
   const parts = [what !== 'key' && paper(forPaper(sheet), { doc, draw }), what !== 'sheet' && paper(forPaper(sheet, { key: true }), { doc, draw, key: true })].filter(Boolean);
   const face = fonts ? `@font-face{font-family:Onest;src:url(data:font/woff2;base64,${asset('onest.woff2')}) format('woff2');font-weight:100 900}@font-face{font-family:Onest;src:url(data:font/woff2;base64,${asset('onest-ext.woff2')}) format('woff2');font-weight:100 900;unicode-range:U+0100-02FF,U+0370-03FF,U+1E00-1EFF,U+0400-04FF}` : '';
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:"><title>${esc(sheet.title)}</title><style>${face}html{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{margin:0}${fs.readFileSync(path.join(HOME, 'sheets-paper.css'), 'utf8')}${what === 'key' ? '@media print{.paper.key{break-before:auto}}' : ''}</style>${parts.join('')}</html>`;

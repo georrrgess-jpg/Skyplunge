@@ -96,26 +96,27 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 /** The same outline has the same name, wherever it stands on a page. */
 const clipId = (d) => `cut${[...d].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
 
+// A colour, a path or a number may come from what somebody wrote, so nothing goes in without being escaped, not only the words.
 function shape(e) {
-  if (e.t === 'g') return `<g transform="translate(${e.x} ${e.y})${e.turn ? ` rotate(${e.turn})` : ''}${e.k !== 1 ? ` scale(${e.k})` : ''}"${e.o !== undefined ? ` opacity="${e.o}"` : ''}>${e.clip ? `<clipPath id="${clipId(e.clip)}"><path d="${e.clip}"/></clipPath><g clip-path="url(#${clipId(e.clip)})">${e.els.map(shape).join('')}</g>` : e.els.map(shape).join('')}</g>`;
-  const paint = `${e.fill !== undefined ? ` fill="${e.fill}"` : ''}${e.stroke ? ` stroke="${e.stroke}" stroke-width="${e.sw || 1.5}"` : ''}${e.dash ? ` stroke-dasharray="${e.dash}"` : ''}${e.o !== undefined ? ` opacity="${e.o}"` : ''}`;
-  if (e.t === 'rect') return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.r || 0}"${paint}/>`;
-  if (e.t === 'circle') return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}"${paint}/>`;
-  if (e.t === 'path') return `<path d="${e.d}"${paint}${e.stroke ? ' stroke-linecap="round" stroke-linejoin="round"' : ''}${e.k ? ` transform="translate(${e.k[0]} ${e.k[1]}) scale(${e.k[2]})"` : ''}/>`;
-  if (e.t === 'image') return `<image x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" href="${esc(e.href)}" preserveAspectRatio="xMidYMid meet"/>`;
-  return `<text x="${e.x}" y="${e.y}" font-size="${e.s}" font-weight="${e.b}" text-anchor="${e.a}"${e.mono ? ` font-family="${MONO}"` : e.s >= 20 ? ' letter-spacing="-0.02em"' : ''}${paint}>${esc(e.v)}</text>`;
+  if (e.t === 'g') return `<g transform="translate(${esc(e.x)} ${esc(e.y)})${e.turn ? ` rotate(${esc(e.turn)})` : ''}${e.k !== 1 ? ` scale(${esc(e.k)})` : ''}"${e.o !== undefined ? ` opacity="${esc(e.o)}"` : ''}>${e.clip ? `<clipPath id="${clipId(e.clip)}"><path d="${esc(e.clip)}"/></clipPath><g clip-path="url(#${clipId(e.clip)})">${e.els.map(shape).join('')}</g>` : e.els.map(shape).join('')}</g>`;
+  const paint = `${e.fill !== undefined ? ` fill="${esc(e.fill)}"` : ''}${e.stroke ? ` stroke="${esc(e.stroke)}" stroke-width="${esc(e.sw || 1.5)}"` : ''}${e.dash ? ` stroke-dasharray="${esc(e.dash)}"` : ''}${e.o !== undefined ? ` opacity="${esc(e.o)}"` : ''}`;
+  if (e.t === 'rect') return `<rect x="${esc(e.x)}" y="${esc(e.y)}" width="${esc(e.w)}" height="${esc(e.h)}" rx="${esc(e.r || 0)}"${paint}/>`;
+  if (e.t === 'circle') return `<circle cx="${esc(e.x)}" cy="${esc(e.y)}" r="${esc(e.r)}"${paint}/>`;
+  if (e.t === 'path') return `<path d="${esc(e.d)}"${paint}${e.stroke ? ' stroke-linecap="round" stroke-linejoin="round"' : ''}${e.k ? ` transform="translate(${esc(e.k[0])} ${esc(e.k[1])}) scale(${esc(e.k[2])})"` : ''}/>`;
+  if (e.t === 'image') return `<image x="${esc(e.x)}" y="${esc(e.y)}" width="${esc(e.w)}" height="${esc(e.h)}" href="${esc(e.href)}" preserveAspectRatio="xMidYMid meet"/>`;
+  return `<text x="${esc(e.x)}" y="${esc(e.y)}" font-size="${esc(e.s)}" font-weight="${esc(e.b)}" text-anchor="${esc(e.a)}"${e.mono ? ` font-family="${MONO}"` : e.s >= 20 ? ' letter-spacing="-0.02em"' : ''}${paint}>${esc(e.v)}</text>`;
 }
 
 function toSvg({ w, h, paper, items, fills = {}, title = '' }) {
   const defs = Object.entries(fills).map(([id, g]) => {
-    const stops = g.stops.map((c, i) => `<stop offset="${f(i / (g.stops.length - 1))}" ${Array.isArray(c) ? `stop-color="${c[0]}" stop-opacity="${c[1]}"` : `stop-color="${c}"`}/>`).join('');
-    if (g.r) return `<radialGradient id="${id}" cx="${g.cx}" cy="${g.cy}" r="${g.r}">${stops}</radialGradient>`;
-    return `<linearGradient id="${id}" ${g.user ? `gradientUnits="userSpaceOnUse" x1="${f(g.user[0])}" y1="0" x2="${f(g.user[1])}" y2="0"` : `x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}"`}>${stops}</linearGradient>`;
+    const stops = g.stops.map((c, i) => `<stop offset="${f(i / (g.stops.length - 1))}" ${Array.isArray(c) ? `stop-color="${esc(c[0])}" stop-opacity="${esc(c[1])}"` : `stop-color="${esc(c)}"`}/>`).join('');
+    if (g.r) return `<radialGradient id="${esc(id)}" cx="${esc(g.cx)}" cy="${esc(g.cy)}" r="${esc(g.r)}">${stops}</radialGradient>`;
+    return `<linearGradient id="${esc(id)}" ${g.user ? `gradientUnits="userSpaceOnUse" x1="${f(g.user[0])}" y1="0" x2="${f(g.user[1])}" y2="0"` : `x1="${esc(g.x1)}" y1="${esc(g.y1)}" x2="${esc(g.x2)}" y2="${esc(g.y2)}"`}>${stops}</linearGradient>`;
   }).join('');
-  const body = items.map((it) => `<g${it.x || it.y || it.k ? ` transform="translate(${it.x} ${it.y})${it.k ? ` scale(${it.k})` : ''}${it.turn ? ` rotate(${it.turn})` : ''}"` : ''}${it.dim !== undefined ? ` opacity="${it.dim}"` : ''}>${it.els.map(shape).join('')}</g>`).join('');
+  const body = items.map((it) => `<g${it.x || it.y || it.k ? ` transform="translate(${esc(it.x)} ${esc(it.y)})${it.k ? ` scale(${esc(it.k)})` : ''}${it.turn ? ` rotate(${esc(it.turn)})` : ''}"` : ''}${it.dim !== undefined ? ` opacity="${esc(it.dim)}"` : ''}>${it.els.map(shape).join('')}</g>`).join('');
   // Scenery goes over the edge, which a page of another shape would show.
   const edge = items.some((it) => /^back/.test(it.id)) ? `page${Math.round(w)}x${Math.round(h)}` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="${FONT}">${title ? `<title>${esc(title)}</title>` : ''}${defs || edge ? `<defs>${defs}${edge ? `<clipPath id="${edge}"><rect width="${w}" height="${h}"/></clipPath>` : ''}</defs>` : ''}<rect width="${w}" height="${h}" fill="${paper}"/>${edge ? `<g clip-path="url(#${edge})">${body}</g>` : body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${esc(w)} ${esc(h)}" width="${esc(w)}" height="${esc(h)}" font-family="${FONT}">${title ? `<title>${esc(title)}</title>` : ''}${defs || edge ? `<defs>${defs}${edge ? `<clipPath id="${edge}"><rect width="${w}" height="${h}"/></clipPath>` : ''}</defs>` : ''}<rect width="${w}" height="${h}" fill="${esc(paper)}"/>${edge ? `<g clip-path="url(#${edge})">${body}</g>` : body}</svg>`;
 }
 
 module.exports = { Scene, rect, path, circle, group, text, words, toSvg, wrap, widthOf, f, esc };

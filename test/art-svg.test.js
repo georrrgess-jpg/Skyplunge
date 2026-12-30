@@ -1,10 +1,27 @@
 'use strict';
 // Drawings written by a model are untrusted: nothing but plain shapes may pass.
+require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { cleanSvg } = require('../src/main/art/clean-svg');
+const tool = require('./access-checks').playwright();
 
 const wrap = (inside, attrs = 'viewBox="0 0 100 100"') => `<svg xmlns="http://www.w3.org/2000/svg" ${attrs}>${inside}</svg>`;
+/** What Bob draws himself: pictures for covers, and drawings among words, for the light and the dark look. */
+function* ownDrawings() {
+  const { subject, figure } = require('../src/main/learn/look'), { NAMES } = require('../src/main/drawing/pics');
+  for (const name of [...NAMES, 'French verbs', 'The Roman empire']) for (const [look, svg] of Object.entries(subject(name).art)) yield [`${name}, ${look}`, svg];
+  const LINES = {
+    flow: ['Order "1" -> In stock?', 'In stock? -> Make it: yes & now', 'In stock? -> Say sorry: <no>'], tree: ['Cell', '  Nucleus', '  Wall'], cycle: ['Rain', 'River', 'Sea', 'Cloud'], timeline: ['1914: War', '1918: Peace'], venn: ['Cats: purr', 'Dogs: bark', 'Both: fur'],
+    bar: ['Jan: 3', 'Feb: 5', 'Mar: 9'], line: ['Jan: 3', 'Feb: 5', 'Mar: 9'], pie: ['Rent: 50', 'Food: 30', 'Fun: 20'], plot: ['y = x^2', 'y = 2x + 1'], sankey: ['Sun -> Plant: 5', 'Plant -> Deer: 3'], formula: ['E = m c^2', 'E: energy', 'm: mass'], heat: ['A: 1, 2, 3', 'B: 3, 2, 1'],
+  };
+  for (const [kind, lines] of Object.entries(LINES)) {
+    const f = figure({ kind, title: 'A “title” & <more>', lines });
+    assert.ok(f, kind);
+    yield [kind, f.light];
+    yield [`${kind}, dark`, f.dark];
+  }
+}
 const BAD = /script|onload|onclick|onerror|onbegin|javascript|foreignObject|http:\/\/(?!www\.w3\.org)|https:|data:|<image|<iframe|<style|<a[\s>]|@import|expression|<animate|<set|<!|file:|ftp:|\\\\/i;
 
 const ATTACKS = {
@@ -75,4 +92,70 @@ test('no giant pictures, no bombs, no nonsense', () => {
   assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms for hostile text`);
   // Left open, it is still closed properly.
   assert.match(cleanSvg('<svg viewBox="0 0 9 9"><g><circle r="3"').svg, /<\/g><\/svg>$/);
+});
+
+test('a drawing cannot keep the computer busy by copying itself, whatever does the copying', () => {
+  const rows = (n, line) => Array.from({ length: n }, (_, i) => line(i)).join('');
+  const BOMBS = {
+    'the whole drawing inside itself': cleanSvg('<svg id="all" viewBox="0 0 9 9"><use href="#all"/></svg>'),
+    'copies of a copy': cleanSvg(wrap(`<g id="b0"><rect width="1" height="1"/></g>${rows(12, (i) => `<use id="u${i}" href="#b${i}"/><g id="b${i + 1}">${`<use href="#u${i}"/>`.repeat(12)}</g>`)}`)),
+    'patterns filled with patterns': cleanSvg(wrap(`<defs><pattern id="p0" width="1" height="1"><rect width="1" height="1"/></pattern>${rows(9, (i) => `<pattern id="p${i + 1}" width="1" height="1">${`<rect width="1" height="1" fill="url(#p${i})"/>`.repeat(12)}</pattern>`)}</defs><rect width="9" height="9" fill="url(#p9)"/>`)),
+    'masks behind masks': cleanSvg(wrap(`<mask id="m0"><rect width="1" height="1"/></mask>${rows(9, (i) => `<mask id="m${i + 1}">${`<rect width="1" height="1" mask="url(#m${i})"/>`.repeat(12)}</mask>`)}`)),
+    'one long line, copied over and over': cleanSvg(wrap(`<path id="l" d="M0 0${'L9 9'.repeat(14000)}"/><g id="g">${'<use href="#l"/>'.repeat(30)}</g>${'<use href="#g"/>'.repeat(30)}`)),
+  };
+  for (const [name, got] of Object.entries(BOMBS)) assert.equal(got, null, name);
+  // A row of trees, each of a few copies, is what copies are there for.
+  assert.ok(cleanSvg(wrap(`<g id="leaf"><path d="M0 0L1 2Z"/></g><g id="tree">${'<use href="#leaf"/>'.repeat(20)}</g><g id="row">${'<use href="#tree"/>'.repeat(10)}</g><use href="#row"/><use href="#row" y="20"/>`)));
+});
+
+test('filters stay within what a drawing needs, and ordinary ones as they are', () => {
+  const r = cleanSvg(wrap('<filter id="f" x="-90000%" width="900000%" height="40"><feGaussianBlur stdDeviation="99999 5"/><feMorphology operator="dilate" radius="5000"/><feTurbulence baseFrequency="1e9" numOctaves="40"/><feDisplacementMap in="SourceGraphic" scale="1e8"/></filter>'));
+  for (const part of ['x="-500%"', 'width="500%"', 'height="5"', 'stdDeviation="25 5"', 'radius="5"', 'baseFrequency="10"', 'scale="100"']) assert.ok(r.svg.includes(part), `${part}: ${r.svg}`);
+  assert.doesNotMatch(r.svg, /numOctaves/);
+  const usual = '<filter id="s" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="4" stdDeviation="3.50" flood-color="#000" flood-opacity=".3"/></filter><filter id="t" x="-.1" width="1.2"><feTurbulence type="fractalNoise" baseFrequency="0.02 0.4" numOctaves="3"/><feDisplacementMap in="SourceGraphic" scale="12"/></filter>';
+  assert.ok(cleanSvg(wrap(usual)).svg.includes(usual));
+});
+
+test('every drawing that Bob makes himself passes unchanged, whichever window or paper it is for', () => {
+  const same = (svg, name) => {
+    const got = cleanSvg(svg, { asIs: true }), bare = (s) => s.replace(/ xmlns(?::xlink)?="[^"]*"/g, '');
+    assert.deepEqual(got?.dropped, [], name);
+    assert.equal(bare(got.svg), bare(svg), name);
+  };
+  for (const [name, svg] of ownDrawings()) same(svg, name);
+});
+
+test('what stands in a diagram cannot leave the place it was written into', () => {
+  const { toSvg } = require('../src/main/drawing/scene'), bad = '"/><script>alert(1)</script><rect x="';
+  const svg = toSvg({ w: 9, h: 9, paper: bad, fills: { [bad]: { stops: [bad, [bad, bad]], x1: bad, y1: 0, x2: 1, y2: 0 }, round: { stops: [bad, bad], cx: bad, cy: 0, r: 1 } }, items: [{ id: 'a', x: 1, y: bad, turn: bad, dim: bad, els: [
+    { t: 'rect', x: bad, y: 0, w: 1, h: 1, fill: bad, stroke: bad, sw: bad, dash: bad, o: bad }, { t: 'path', d: bad, k: [bad, 1, 1] }, { t: 'circle', x: bad, y: 0, r: 1 }, { t: 'image', x: bad, y: 0, w: 1, h: 1, href: bad },
+    { t: 'text', x: bad, y: 0, s: 1, b: bad, a: bad, v: bad }, { t: 'g', x: bad, y: 0, k: bad, turn: bad, o: bad, clip: bad, els: [] },
+  ] }] });
+  assert.doesNotMatch(svg, /<script|"\/><rect x="">/);
+});
+
+test('a window takes in the same of a drawing as the text cleaner, and nothing that is not on the list', { skip: tool ? false : 'Playwright is not installed: npm install -g playwright' }, async () => {
+  const browser = await tool.chromium.launch(), page = await browser.newPage(), asked = [];
+  try {
+    page.on('request', (r) => asked.push(r.url()));
+    await page.goto('about:blank');
+    const rules = `data:text/javascript;base64,${require('node:fs').readFileSync(require.resolve('../src/renderer/svg-rules.js')).toString('base64')}`;
+    const taken = (list) => page.evaluate(async ({ rules, list }) => {
+      const { drawingFrom } = await import(rules);
+      // Written down by hand, in the order in which the attributes were set, to compare it with the text.
+      const tell = (n) => (n.nodeType === 3 ? n.data : `<${n.localName}${[...n.attributes].map((a) => ` ${a.name}=[${a.value}]`).join('')}>${[...n.childNodes].map(tell).join('')}</>`);
+      const parse = (svg) => new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+      const plain = (el) => { for (const e of [el, ...el.querySelectorAll('*')]) for (const a of [...e.attributes]) if (/^xmlns/.test(a.name)) e.removeAttribute(a.name); return el; };
+      return list.map(([given, cleaned]) => { const el = drawingFrom(given); if (el) document.body.append(el); return [el && tell(el), cleaned && tell(plain(parse(cleaned)))]; });
+    }, { rules, list });
+    const own = [...ownDrawings()].filter((_, i) => i % 5 === 0), pairs = await taken(own.map(([, svg]) => [svg, cleanSvg(svg, { asIs: true }).svg]));
+    pairs.forEach(([window, text], i) => assert.equal(window, text, own[i][0]));
+    const list = [...Object.values(ATTACKS).map((x) => wrap(x)), '<svg xmlns="http://www.w3.org/2000/svg" id="a" viewBox="0 0 9 9"><use href="#a"/></svg>', wrap('<rect class="modal" style="position:fixed;fill:red" width="9" height="9"/><h:div xmlns:h="http://www.w3.org/1999/xhtml">x</h:div>')];
+    const got = (await taken(list.map((x) => [x, '']))).map(([x]) => x || '');
+    for (const [i, x] of got.entries()) assert.doesNotMatch(x, BAD, list[i]);
+    assert.match(got.at(-1), /<rect fill=\[red\] width=\[9\] height=\[9\]><\/>/, 'what is plain in it stays');
+    assert.deepEqual(asked.filter((u) => !/^(?:about|data):/.test(u)), [], 'and nothing was fetched');
+  } finally {
+    await browser.close();
+  }
 });

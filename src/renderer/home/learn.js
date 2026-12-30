@@ -4,6 +4,7 @@
 import { h, icon } from './kit.js';
 import { ICONS } from '../icons.js';
 import { maths, prose, rich } from './maths.js';
+import { drawingFrom } from '../svg-rules.js';
 
 export { maths, prose, rich };
 
@@ -16,13 +17,12 @@ export const styled = (href) => (document.querySelector(`link[href="${href}"]`) 
 await styled('home/learn.css');
 
 const sign = (name) => icon(...ICONS[name]);
-/** A drawing that came as text. What could run in it is not taken along. */
+/** A drawing that came as text, as large as its place. What is no plain drawing in it is not taken along, see ../svg-rules.js. */
 export function drawn(svg) {
-  const doc = new DOMParser().parseFromString(String(svg), 'image/svg+xml'), el = doc.documentElement;
-  if (el?.localName !== 'svg' || doc.querySelector('parsererror, script, foreignObject, iframe')) return null;
-  el.removeAttribute('width');
-  el.removeAttribute('height');
-  return document.importNode(el, true);
+  const el = drawingFrom(svg);
+  el?.removeAttribute('width');
+  el?.removeAttribute('height');
+  return el;
 }
 /** One drawing for the dark look and one for the light; the style shows the one that fits. */
 function both({ light, dark }) {

@@ -19,13 +19,17 @@ class Leaf {
   append(...list) { this.kids.push(...list); }
   toString() { return `<${this.tag}${Object.entries(this.attrs).map(([k, v]) => ` ${k}="${esc(v)}"`).join('')}>${this.kids.map((k) => (k instanceof Leaf || k instanceof Drawn ? String(k) : esc(k))).join('')}</${this.tag}>`; }
 }
-/** A drawing, which is text already. It was drawn by ../drawing, which writes no scripts and escapes its words. */
+/** A drawing, which is text already, and nothing but plain shapes, see svg(). */
 class Drawn {
   constructor(svg) { this.svg = svg; }
   toString() { return this.svg; }
 }
 const doc = { createElement: (tag) => new Leaf(tag), createElementNS: (_, tag) => new Leaf(tag) };
-const svg = (s) => (/^<svg[\s>]/.test(s || '') && !/<(?:script|foreignObject|iframe)|\son\w+=/i.test(s) ? new Drawn(s) : null);
+/** What is on the paper is built anew from what a drawing may hold, as in the window. One that brings a script is not used at all. */
+const svg = (s) => {
+  const got = /^<svg[\s>]/.test(s || '') && !/<(?:script|foreignObject|iframe)|\son\w+=/i.test(s) ? require('../art/clean-svg').cleanSvg(s, { asIs: true }) : null;
+  return got && new Drawn(got.svg);
+};
 
 /** Files of the window that are modules and import nothing, for use here. As text, since inside Bob's packed files a module is not always taken for one. */
 const load = (() => {
