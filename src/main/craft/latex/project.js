@@ -35,11 +35,11 @@ const HOLE = '\\{((?:[^{}]|\\{[^{}]*\\})*)\\}', open = (t) => t.replace(new RegE
   const unit = two && b !== undefined && (/\[\[/.test(b) ? out(b) : `\\unit{${b}}`);
   return `\\mbox{${out(a)}${unit ? `\\,${unit}` : ''}}${!two && b !== undefined ? `{${b}}` : ''}`;
 });
-// After \item and \\ a bracket begins an option, so that “\item [[your task]]” would lose its place on the page.
+// After \item, \\ and the lines of a table a bracket begins an option (TeX never ends at “\midrule [[site]]”), so that “\item [[your task]]” would lose its place on the page.
 // In a formula the words would run together: “[[measured value]]” is set as text there.
 const MATH = /\\begin\{((?:equation|align|gather|multline)\*?)\}[^]*?\\end\{\1\}|\\\[[^]*?\\\]|(?<!\\)\$[^$\n]+\$/g;
 const worded = (t) => t.replace(MATH, (x) => x.replace(/(\\(?:text|mbox|textrm|mathrm)\{[^{}]*)?\[\[([^\]]*)\]\]/g, (y, inside) => (inside ? y : `\\mbox{${y}}`)));
-const guard = (t) => worded(open(t)).replace(/(\\item|\\\\)([ \t]*\n?[ \t]*)(?=\[\[)/g, '$1$2{}');
+const guard = (t) => worded(open(t)).replace(/(\\item|\\\\\*?|\\(?:top|mid|bottom)rule|\\(?:line|page)break)([ \t]*\n?[ \t]*)(?=\[\[)/g, '$1$2{}');
 
 /** @returns { 'main.tex': text, … } */
 function files(source) {

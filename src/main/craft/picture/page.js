@@ -41,7 +41,7 @@ function read(source) {
   const wrong = [], images = [], css = [], pages = [], say = (s) => wrong.length < 12 && !wrong.includes(s) && wrong.push(s);
   let s = String(source).replace(/<!--[^]*?-->/g, '').replace(/<!doctype[^>]*>/gi, '').replace(/<\/?(?:html|head|body)\b[^>]*>/gi, '').replace(/<meta\b[^>]*>/gi, '').replace(/<title>[^<]*<\/title>(?=[^]*<page)/i, '');
   s = s.replace(/([\p{L}\p{N}]{2})<\/span><span>(?=[\p{L}\p{N}]{2})/gu, '$1</span> <span>'); // two plain words in a row are not one
-  s = s.replace(/<style\b[^>]*>([^]*?)<\/style\s*>/gi, (_, body) => { css.push(body); return ''; });
+  s = s.replace(/<style\b[^>]*>([^]*?)<\/style\s*>/gi, (_, body) => { css.push(body); return ''; }).replace(/<\/style\s*>/gi, ''); // closed twice does no harm
   css.forEach((c) => cssFaults(c, 'style').forEach(say));
   if (!/<page\b/i.test(s)) s = `<page>${s}</page>`; // one page may stand without a frame of its own
   let page = null, stack = [];

@@ -128,6 +128,7 @@ module.exports = {
     if (made.words.length && formats.includes('txt')) text('.txt', script(made.words, { most: 1e7 }).replace(/^[\d.]+-[\d.]+ /gm, '').replace(/\n/g, '\r\n'), 'what is said');
     if (counts.pauses) notes.push(`${counts.pauses} pause${counts.pauses > 1 ? 's were' : ' was'} shortened.`);
     if (counts.fillers) notes.push(`${counts.fillers} um${counts.fillers > 1 ? 's were' : ' was'} cut.`);
+    else if (/\b(?:u+m+s?|u+h+s?|fillers?)\b/i.test(request || '') && !Object.values(seen?.words || {}).some((w) => w.length)) notes.push('The ums are still in: to find them I need to know what is said, and I don’t.');
     const care = did.filter((d) => !/^no noise/.test(d));
     if (care.length) notes.push(`Taken care of: ${care.join('; ')}.`);
     if (care.length < did.length && before.snr < 36) notes.push('The noise is still there, as there is no quiet moment to learn it from.');

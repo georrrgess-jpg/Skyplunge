@@ -32,7 +32,7 @@ const file = (ends, say) => ({ say, read: (v, { by } = {}) => { if (!(FILE.test(
 const IMAGE = /\.(?:png|jpe?g|webp|tiff?|bmp|gif|psd|psb|xcf|heic|dng|cr[23]|nef|arw|raf|orf|rw2|avif)$/i;
 const point = { say: '0 to 255 pairs such as 0,0 64,50 192,210 255,255', read: (v) => { const p = v.trim().split(/\s+/).map((s) => /^(\d{1,3}),(\d{1,3})$/.exec(s)?.slice(1).map(Number)); if (p.length < 2 || p.length > 14 || p.some((q, i) => !q || q.some((n) => n > 255) || (i && q[0] <= p[i - 1][0]))) throw 0; return p; } };
 
-const layer = words(120), pct = num(-100, 100), opacity = num(0, 100), at = one(PLACES), channel = one(['rgb', 'red', 'green', 'blue']);
+const layer = words(120), pct = num(-100, 100), opacity = num(0, 100), at = one(PLACES), rgb = one(['rgb', 'red', 'green', 'blue']), channel = { ...rgb, read: (v) => rgb.read(/^(?:value|all|master|composite|luminosity)$/i.test(v) ? 'rgb' : v) };
 // `!` in front of the kind: has to be there. `main` is what stands in quotes without a name.
 const need = (kind) => ({ ...kind, need: true });
 const M = 'ps gimp', PS = 'ps', G = 'gimp';
