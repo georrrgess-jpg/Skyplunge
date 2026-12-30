@@ -59,7 +59,7 @@ module.exports = (ctx) => {
   talk.on('caption', (c) => c.kind === 'done' && c.text && (answered = !/^(?:score|games)$/.test(c.card?.type))); // a game has a sign of its own for that, which goes on counting
   const KEEP = /^(?:please )?(?:(?:keep|pin|leave) (?:that|this|it|(?:that|the|your)(?: last)? answer)(?: up| open)? (?:on|to) (?:the|my) screen|(?:keep|pin) (?:that|the|your)(?: last)? answer(?: up| open)?)(?: please| for me)?[.!]?$/i;
   talk.use({
-    order: 7, // before the setups of windows, which hear "keep this on the screen" too
+    order: 7.03, // before the setups of windows, which hear "keep this on the screen" too
     match: (text, { wasAsked }) => !wasAsked && answered && KEEP.test(text.trim()) ? { care: 'now', run: async () => (ctx.send(ctx.windows?.().island, 'caption', { kind: 'keep' }), { answer: 'It stays there until you close it.' }) } : null,
   });
   /** On purpose, so it stays on the clipboard. It fails with a word for them when another program holds it. */
@@ -72,7 +72,7 @@ module.exports = (ctx) => {
     newer: (time) => !!ctx.parts.canvas?.attention?.().fresh && (ctx.parts.canvas.current()?.at || 0) > time,
   });
 
-  talk.use({ order: 8, match: (text, about) => lane.control(text, about) });
+  talk.use({ order: 8.04, match: (text, about) => lane.control(text, about) });
   talk.on('stopped', () => lane.dismissReview());
   talk.on('account-changed', () => {
     answered = false;
@@ -82,7 +82,7 @@ module.exports = (ctx) => {
     card.reset();
     kept.forEach((c) => c.reset());
   });
-  talk.use({ order: 16, match: (text, about) => lane.follow(text, about) });
+  talk.use({ order: 16.01, match: (text, about) => lane.follow(text, about) });
   talk.use({ order: 26, match: (text, about) => lane.begin(text, about) }); // after the mails: "read it to me" may be about one
   pack.reword = (wish, how) => lane.reword(wish, how);
   onQuit(() => {

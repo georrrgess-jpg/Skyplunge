@@ -351,7 +351,7 @@ module.exports = (ctx) => {
     return { at: last, text: list.length ? `You missed ${list.length}. ${list.slice(0, 3).map((c) => `${end(c.q)} ${end(cap(c.a))}`).join('\n')}${list.length > 3 ? '\nThe others are on the page.' : ''}` : 'Nothing. You had all of them.' };
   }
   const skill = {
-    order: 9, // while he asks, "next", "again" and "explain it" are about the card; what is for others is passed on
+    order: 9.02, // while he asks, "next", "again" and "explain it" are about the card; what is for others is passed on
     match(text, about = {}) {
       const { wasAsked = false, spoken = false } = about;
       if (wasAsked) return null;

@@ -130,7 +130,7 @@ module.exports = (ctx) => {
     show: () => { if (!saved) throw Error('Save the copy first.'); (ctx.electron || require('electron')).shell.showItemInFolder(saved); return true; },
   }, dispose);
 
-  voice(talk, 'doctor', { order: 7.14, brief: 'check, explain or repair a spreadsheet', match(text, info = {}) {
+  voice(talk, 'doctor', { order: 7.141, brief: 'check, explain or repair a spreadsheet', match(text, info = {}) {
     if (info.practice) return;
     const near = { page: visit.active() && !!report, front: !!office()?.front && office().front() === 'excel' }, intent = command(text, near);
     if (!intent) return;

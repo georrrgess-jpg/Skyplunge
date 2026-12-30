@@ -178,7 +178,7 @@ module.exports = (ctx) => {
   }
 
   talk.use?.({
-    order: 14, // before an explanation on the board, and before the jobs, for which "again" and "go on" mean something else
+    order: 14.01, // before an explanation on the board, and before the jobs, for which "again" and "go on" mean something else
     match(text) {
       if (!waits) return null;
       const what = guidePhrase(text);

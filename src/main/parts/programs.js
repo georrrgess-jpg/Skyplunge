@@ -240,7 +240,7 @@ module.exports = (ctx, { probe, wait = sleep, rest } = {}) => {
 
   // --- what is said -------------------------------------------------------------------------------------------------
   const nameKey = (s) => s.toLowerCase().replace(/[^\p{L}\d]+/gu, '');
-  voice(talk, 'programs', { order: 7.13, match(text, info = {}) {
+  voice(talk, 'programs', { order: 7.132, match(text, info = {}) {
     const phrase = text.trim().toLowerCase().replace(/[‘’]/g, "'").replace(/^(?:(?:hey )?bob[,! ]+)?(?:please )?/, '').replace(/(?:,? please)?[.?!]*$/, '');
     const answered = open && Date.now() - open.at < ANSWER_MS && phrase === open.request.toLowerCase();
     const read = answered || /^(?:learn|get to know|(?:have|take) a look (?:around|round)|look (?:around|round)(?: in)?) (?:this|the current) (?:program|application|app)$/.test(phrase);

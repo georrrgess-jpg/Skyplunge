@@ -1084,7 +1084,7 @@ module.exports = (ctx) => {
   });
   // "Go on with the jobs from before", also as a yes to his question after a start.
   talk.use({
-    order: 14,
+    order: 14.001,
     brief: true,
     match: (text) => resume.GO_ON.test(text.trim().replace(/[‘’]/g, "'")) && rest?.go.length && broken() ? { care: 'soon', run: async () => {
       if (!jobs.room) return done('There is no room for more just now. Ask me again when some of these are done.');

@@ -124,7 +124,7 @@ module.exports = (ctx) => {
   });
 
   const skill = {
-    order: 4, own: true,
+    order: 4.02, own: true,
     match(text, about = {}) {
       const t = tidy(text);
       if (STOP.test(t)) return { care: 'now', run: () => { stop(); return { answer: 'Translation is off.' }; } };

@@ -35,7 +35,7 @@ class SenseSkill {
    */
   constructor(deps) {
     Object.assign(this, { now: Date.now, own: () => true, others: async () => null, painting: () => false, stopPainting() {}, job: () => '', stopJob() {}, note() {}, tell() {}, wipe() {}, learnt: {}, learn() {}, tasks: () => undefined }, deps);
-    this.order = 8.5; this.brief = true; // before the widgets and the tasks, who would each take their half of it
+    this.order = 8.51; this.brief = true; // before the widgets and the tasks, who would each take their half of it
     this.reset();
   }
 

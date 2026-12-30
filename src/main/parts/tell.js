@@ -68,7 +68,7 @@ module.exports = (ctx) => {
   };
 
   talk.use({
-    order: 11,
+    order: 11.01,
     match(text, { running, wasAsked } = {}) {
       if (wasAsked || running) return null;
       if (told && Date.now() - told.when > GOING_MS) told = null;

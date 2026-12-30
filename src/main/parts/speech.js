@@ -48,7 +48,7 @@ module.exports = (ctx) => {
     return to(next, n < 0 ? 'Okay, I’ll speak slower from now on.' : 'Okay, I’ll speak faster from now on.');
   }
   talk.use?.({
-    order: 6, // before the volume and the voice itself, see pc.js
+    order: 6.04, // before the volume and the voice itself, see pc.js
     match(text, { running, wasAsked } = {}) {
       const t = unwrapped(straight(text));
       if (wasAsked || !t || t.length > 60) return null;
@@ -73,7 +73,7 @@ module.exports = (ctx) => {
   let last = null; // { text, at }
   talk.on('asked', (text) => corrects(text) || (last = { text, at: Date.now() }));
   const mine = {
-    order: 5,
+    order: 5.02,
     amends: true, // parts/heard.js asks everybody but this one
     match(text, about = {}) {
       const { running, wasAsked } = about, fix = !running && !wasAsked && last && Date.now() - last.at < CORRECT_MS && !talk.agent.approval && corrects(text);

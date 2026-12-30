@@ -243,7 +243,7 @@ module.exports = (ctx, options = {}) => {
     return { care: 'certain', all: true, run: () => run(wish, info) };
   }
   const api = {
-    order: 3, match, cancel, drop,
+    order: 3.01, match, cancel, drop,
     list: () => journal.list().map(({ id, name, at }) => ({ id, name, at })),
     isGame: (w) => gate.isGame(w), holdScreen: (w) => gate.holdScreen(w), competitive: (w) => gate.competitive(w),
   };

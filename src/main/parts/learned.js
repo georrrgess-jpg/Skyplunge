@@ -183,7 +183,7 @@ module.exports = (ctx) => {
     return n;
   }
   talk.use({
-    order: 15, // after the choice of a browser, before the jobs and the memory
+    order: 15.01, // after the choice of a browser, before the jobs and the memory
     match(raw, { running = false } = {}) {
       const text = String(raw).replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '');
       const does = (fn) => ({ care: 'soon', run: async () => ({ answer: await fn() }) });

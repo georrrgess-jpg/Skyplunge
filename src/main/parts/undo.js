@@ -499,7 +499,7 @@ module.exports = (ctx) => {
   }
 
   talk.use({
-    order: 15, // after the tasks, which know best what was done to them
+    order: 15.03, // after the tasks, which know best what was done to them
     match(text, { running, wasAsked }) {
       const more = several(text);
       if (more && !wasAsked) {

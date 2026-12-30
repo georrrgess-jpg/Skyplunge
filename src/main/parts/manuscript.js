@@ -548,7 +548,7 @@ module.exports = (ctx) => {
     owner = account();
     load();
   }
-  voice(talk,'manuscript',{ order: 7.13, match(text, info = {}) {
+  voice(talk,'manuscript',{ order: 7.131, match(text, info = {}) {
     const request = !info.practice && command(text);
     if (!request) return;
     const who = owner;

@@ -176,7 +176,7 @@ module.exports = (ctx) => {
   const ON = /^(?:check|proofread|correct) my (?:spelling|typing|writing|mistakes|texts?)(?: (?:while|when|as) i (?:write|type))$|^(?:mark|underline|show(?: me)?) my (?:spelling )?(?:mistakes|typos|errors) (?:while|when|as) i (?:write|type)$/i;
   const OFF = /^(?:stop|don['’]?t) (?:check(?:ing)?|proofread(?:ing)?|correct(?:ing)?|mark(?:ing)?|underlin(?:e|ing)) my (?:spelling|typing|writing|mistakes|typos|texts?)(?: (?:while|when|as) i (?:write|type))?$/i;
   const SHOW = /^(?:(?:bring up|open|show(?: me)?) (?:my |the |your )?)(?:proofreader|proofreading)(?: (?:page|settings|words))?$/i;
-  voice(talk, 'proof', { order: 7.11, match(text, info = {}) {
+  voice(talk, 'proof', { order: 7.114, match(text, info = {}) {
     const said = text.trim().replace(/^(?:(?:hey )?bob[,! ]+)?(?:(?:can|could) you )?(?:please )?/i, '').replace(/(?:,? please)?[.?!]*$/i, '');
     const word = ADD.exec(said)?.[1] || NEVER.exec(said)?.[1], on = ON.test(said), off = OFF.test(said), show = SHOW.test(said);
     if (info.practice || !(word || on || off || show)) return;

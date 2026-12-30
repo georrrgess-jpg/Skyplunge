@@ -383,7 +383,7 @@ module.exports = (ctx) => {
     return ok ? 'The face groups and names are deleted.' : 'I couldn’t delete the face groups. Please try again on the page.';
   }
   const skill = {
-    order: 7.2, // before the pictures from the web (refs) and the files of the PC (files)
+    order: 7.21, // before the pictures from the web (refs) and the files of the PC (files)
     match(text, info = {}) {
       if (info.wasAsked || info.practice) return null;
       const c = command(text, { wall: fresh() && (!!visit || Date.now() - wall.at < 3 * 60e3), seen: !!visit, same: !!wall?.groups, left: !!wall?.left, names: faces() ? photos.names().map((g) => g.name) : [], on: on() });

@@ -35,7 +35,7 @@ class ToolSkill {
   /** @param deps toolkit, found, talk, agent, files, shell, journal, takeBack() of ../parts/undo.js, changed() the history has something new */
   constructor(deps) {
     Object.defineProperties(this, Object.getOwnPropertyDescriptors(deps)); // the journal is only there once all parts are
-    Object.assign(this, { order: 14, brief: true, spot: true, last: null, extras: null });
+    Object.assign(this, { order: 14.02, brief: true, spot: true, last: null, extras: null });
   }
 
   /** What was made a moment ago, for "it" and "them". */

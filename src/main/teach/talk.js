@@ -38,7 +38,7 @@ class SkillTalk extends EventEmitter {
   constructor({ store, teacher, talk, agent, about = () => ({}), page = () => {} }) {
     super();
     Object.assign(this, { store, teacher, talk, agent, about, page });
-    this.order = 5; // while he watches, whatever is said belongs to it, except for a stop
+    this.order = 5.01; // while he watches, whatever is said belongs to it, except for a stop
     this.pending = null; // what he has asked: { kind: 'draft' | 'value' | 'better', ... }
     this.going = null; // the skill that is being done
     this.heard = '';

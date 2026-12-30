@@ -70,7 +70,7 @@ module.exports = (ctx) => {
   });
 
   // --- a long answer, of which he has only read the beginning -----------------------
-  talk.use({ order: 12, match: (text, { wasAsked } = {}) => (!wasAsked && READ_ON.test(flat(text)) && talk.readOn?.({ look: true }) ? { care: 'soon', run: async () => talk.readOn() } : null) });
+  talk.use({ order: 12.01, match: (text, { wasAsked } = {}) => (!wasAsked && READ_ON.test(flat(text)) && talk.readOn?.({ look: true }) ? { care: 'soon', run: async () => talk.readOn() } : null) });
   listen(() => windows().island, 'island:readon', () => talk.readOn?.());
 
   // --- offered once ------------------------------------------------------------------

@@ -151,7 +151,7 @@ module.exports = (ctx) => {
     return true;
   }
   talk.use({
-    order: 4,
+    order: 4.01,
     match(text, { running = false, wasAsked = false } = {}) {
       const job = there(), t = text.trim().replace(/[’]/g, "'").replace(/[.!?\s]+$/, '');
       if (!job || running || t.length > 90) return null;

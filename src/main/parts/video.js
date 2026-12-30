@@ -210,7 +210,7 @@ module.exports = (ctx) => {
     },
   });
   const skill = {
-    order: 7.08,
+    order: 7.081,
     match(text, { practice, wasAsked = false, running = false } = {}) {
       if (!text || text.length > TOO_LONG) return null;
       const s = made && !practice ? made.session : null, l = made && !practice ? made.lesson : null;

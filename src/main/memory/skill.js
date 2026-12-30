@@ -266,7 +266,7 @@ function memorySkill({ memory, on, own = () => true, open, routines, request = (
 
   return {
     brief: true, // see Session.knows()
-    order: 15, // before the jobs, which also know a "forget what you learned"
+    order: 15.02, // before the jobs, which also know a "forget what you learned"
     changed,
     match(text, { wasAsked = false, running = false } = {}) {
       if (!wasAsked && memory.last && request() - told <= 1 && own() && UNDO.test(text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(POLITE, ''))) {

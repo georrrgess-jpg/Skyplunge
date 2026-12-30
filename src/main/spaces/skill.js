@@ -35,7 +35,7 @@ class SpacesSkill {
    */
   constructor(deps) {
     Object.assign(this, { now: Date.now, quick: QUICK_MS, own: () => true, music: null }, deps);
-    this.order = 8; // before the widgets, whose boards for a meeting or the morning are called setups as well
+    this.order = 8.03; // before the widgets, whose boards for a meeting or the morning are called setups as well
     this.recent = this.last = this.asked = this.opening = null;
   }
 

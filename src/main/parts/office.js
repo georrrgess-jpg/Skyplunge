@@ -103,7 +103,7 @@ module.exports = (ctx, more = {}) => {
 
   // After undo and the calendar, before what is selected goes to somebody else.
   talk.use({
-    order: 25,
+    order: 25.01,
     match(text, { running, wasAsked }) {
       const key = running || wasAsked ? '' : office.front(), wish = key && wishOf(text, key);
       if (!wish) return null;

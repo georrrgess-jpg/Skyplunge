@@ -139,7 +139,7 @@ module.exports = (ctx) => {
     return String((await ctx.clipboard.readText().catch(() => '')) || '');
   }
   talk.use?.({
-    order: 20,
+    order: 20.01,
     match(text) {
       const on = resumePhrase(text);
       if (on && !agent.explainer?.now?.()?.playing) {

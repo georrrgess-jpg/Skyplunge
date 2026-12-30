@@ -156,7 +156,7 @@ module.exports = (ctx) => {
     return `${open.length === 1 ? 'One is' : `${open.length} are`} still open. ${open.length === 1 ? 'It is' : 'The first is'} from ${t.who}: ${t.text.slice(0, 160)}`;
   }
 
-  voice(talk, 'comments', { order: 7.15, brief: 'go through the comments in a document', match(text, info = {}) {
+  voice(talk, 'comments', { order: 7.151, brief: 'go through the comments in a document', match(text, info = {}) {
     if (info.practice) return;
     const active = visit.active() && !!session, front = office()?.front?.() === 'word', intent = command(text, { page: active, front });
     if (!intent) return;

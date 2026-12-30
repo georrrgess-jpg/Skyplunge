@@ -193,7 +193,7 @@ module.exports = (ctx) => {
       return view();
     },
   });
-  voice(talk, 'writing', { order: 7.12, match(text, info = {}) {
+  voice(talk, 'writing', { order: 7.121, match(text, info = {}) {
     const phrase = text.trim().toLowerCase().replace(/^(?:(?:hey )?bob[,! ]+)?(?:please )?/, '').replace(/(?:,? please)?[.?!]*$/, '');
     const start = phrase === 'help me while i write';
     // “Turn off writing suggestions” is a sentence about a setting, see self/words.js: there it can be taken back.

@@ -562,7 +562,7 @@ module.exports = (ctx) => {
 
   // ------------------------------------------------------------------- what they say ---
   talk.use?.({
-    order: 8, // before the widgets and the board: with a hologram up, "take it apart" is about nothing else
+    order: 8.01, // before the widgets and the board: with a hologram up, "take it apart" is about nothing else
     match(text, { wasAsked, practice } = {}) {
       const on = item && !item.writing ? { title: item.title, parts: item.parts, touring: !!going, ...attention() } : null;
       const found = understand(text, on), else_ = !found && on && !item.plan && !wasAsked && wanted(words(text), { ...on, changes: item.past?.length || 0, undone: item.next?.length || 0 });

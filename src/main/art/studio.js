@@ -738,6 +738,7 @@ class Studio {
   /** For session.use: takes plain wishes at once, without asking the model. */
   skill() {
     return {
+      order: 50.01, // after the board
       match: (text, { running, wasAsked, practice, direct, onDrawing } = {}) => {
         if (running || (wasAsked && !this.version?.picks)) return null;
         const drawWith = (start, words) => ({ care: 'certain', run: () => this.told(text, start, words, undefined, onDrawing) });

@@ -213,7 +213,7 @@ module.exports = (ctx) => {
 
   // --- when they ask -------------------------------------------------------------------------------------------
   talk.use({
-    order: 6,
+    order: 6.05,
     match(text, { running, wasAsked, spoken: aloud, practice } = {}) {
       const q = wasAsked ? null : asked(text);
       if (!q || (q.typed && aloud !== false)) return null;

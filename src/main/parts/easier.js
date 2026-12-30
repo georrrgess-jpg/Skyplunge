@@ -41,7 +41,7 @@ module.exports = (ctx) => {
   let last = ''; // what he said last, for "spell that"
   talk.on('caption', (c) => ['done', 'ask', 'say'].includes(c.kind) && c.text && (last = c.text));
   talk.use({
-    order: 6, // before the volume of the PC, which hears "louder" too
+    order: 6.02, // before the volume of the PC, which hears "louder" too
     match(text, { wasAsked } = {}) {
       if (wasAsked) return null;
       if (OWN_WINDOW.test(text) && home.window?.()?.isVisible?.()) return null; // the window itself, and not what is written in it: ./placing.js
@@ -201,7 +201,7 @@ module.exports = (ctx) => {
   }
   listen(() => island(), 'island:reader', (how) => talk.emit('caption', { kind: 'done', text: share(how).answer }));
   const SHARES = [[/^(?:you (?:speak|talk|do the talking)(?: yourself)?|speak yourself)$/i, 'speak'], [/^(?:leave (?:it|that|the talking) to (?:the|my) (?:screen )?reader|(?:let )?(?:the|my) (?:screen )?reader (?:should )?(?:speaks?|talks?|reads?)(?: it)?|leave it to (?:that|it|narrator|nvda|jaws))$/i, 'leave']];
-  talk.use({ order: 6, match: (text) => { const how = SHARES.find(([re]) => re.test(flat(text)))?.[1]; return how ? { care: 'soon', run: async () => share(how) } : null; } });
+  talk.use({ order: 6.03, match: (text) => { const how = SHARES.find(([re]) => re.test(flat(text)))?.[1]; return how ? { care: 'soon', run: async () => share(how) } : null; } });
   app?.on?.('accessibility-support-changed', (_e, yes) => met(yes));
 
   // --- Magnifier ---------------------------------------------------------------------------------

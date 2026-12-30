@@ -386,7 +386,7 @@ module.exports = (ctx) => {
   let scrolled = false;
   talk.on?.('instant', ({ steps }) => (scrolled = !!steps?.some((s) => s.kind === 'scroll')));
   talk.use({
-    order: 9, // after what is ringing, before all that hears "press" and "open"
+    order: 9.01, // after what is ringing, before all that hears "press" and "open"
     brief: true,
     match(text, { running, wasAsked, spoken = false, direct } = {}) {
       if (wasAsked && !up) return null;

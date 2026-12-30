@@ -414,7 +414,7 @@ module.exports = (ctx, options = {}) => {
     const at = s.deck.shown.findIndex((item) => ['watch ','play ','pick '].some((prefix) => t === prefix+key(item.title)));
     if (at >= 0) return {act:'pick',i:at};
   }
-  voice(talk,'movies',{order:7.11,match(text,info = {}) {
+  voice(talk,'movies',{order:7.112,match(text,info = {}) {
     if (info.wasAsked || info.practice || agent?.approval) return;
     const request = intent(text.trim().replace(/^(?:hey )?bob[,!. ]+/i,'').replace(/[?!.]+$/,''));
     if (!request) return;

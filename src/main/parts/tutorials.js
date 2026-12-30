@@ -172,7 +172,7 @@ module.exports = (ctx) => {
   }
 
   const skill = {
-    order: 4, // while he films, all that is said belongs to it
+    order: 4.03, // while he films, all that is said belongs to it
     match(text) {
       if (on) {
         const t = text.replace(/[’‘]/g, "'").trim();

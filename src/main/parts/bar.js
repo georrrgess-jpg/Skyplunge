@@ -43,7 +43,7 @@ module.exports = ({ talk, settings, eyes, screen, windows, listen, placeBar, par
   listen(bar, 'island:drop', drop);
   listen(bar, 'island:middle', () => (drop(), put(0.5)));
   talk.use({
-    order: 6,
+    order: 6.01,
     match: (text) => {
       const at = barWish(text, settings.get('barAt'));
       return at === null ? null : { care: 'now', run: async () => (parts.self?.inside.moved(settings.get('barAt'), at), put(at), { answer: at === 0.5 ? 'I’m back in the middle.' : `I’m on the ${at ? 'right' : 'left'} now. You can also drag me along the top.` }) };

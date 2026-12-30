@@ -211,7 +211,7 @@ module.exports = (ctx) => {
       return { name: path.basename(saved.file), reused: saved.reused };
     }),
   }, dispose);
-  voice(talk, 'changes', { order: 7.11, match(text, info = {}) {
+  voice(talk, 'changes', { order: 7.113, match(text, info = {}) {
     if (info.practice) return;
     const intent = command(text);
     if (!intent) return;

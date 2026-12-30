@@ -373,7 +373,7 @@ module.exports = (ctx,{ save_ms = 900 } = {}) => {
       return show();
     }),
   },leave);
-  voice(talk,'finish',{ order:7.11, match(text,info={}) {
+  voice(talk,'finish',{ order:7.111, match(text,info={}) {
     if (info.practice || info.wasAsked) return;
     const t = tidy(text).toLowerCase().replace(/[?!.]+$/,'').replace(/^(?:please |can you |could you |bob,? )+/,'').replace(/ (?:for me|please)$/,'');
     const rest = /^(?:fill in|fill out|finish|complete) the rest(?: of (?:the|this|my) (?:list|column|table|sheet|spreadsheet|rows))?$/.exec(t), named = /(?:list|column|table|sheet|rows)$/.test(t);

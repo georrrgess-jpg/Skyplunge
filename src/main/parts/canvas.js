@@ -435,6 +435,7 @@ module.exports = (ctx) => {
   };
   const skill = boardSkill({ board: api, sketch, talk, agent, input });
   talk.use?.({
+    order: 50,
     match(text, { practice } = {}) {
       if (DRAWN.test(text) && !practice) open(); // so that it is there when the first line is
       return skill.match(text);

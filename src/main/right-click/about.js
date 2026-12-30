@@ -8,7 +8,7 @@ const WAITS_MS = 4 * 60e3, MOST = 12000;
 class About {
   constructor(talk, { now = Date.now } = {}) {
     Object.assign(this, { talk, now, thing: null });
-    this.order = 48; // after everything that he can do by himself
+    this.order = 48.01; // after everything that he can do by himself
   }
 
   /** @param text what it is about  @param what "the text under your pointer"  @param from where, such as an address */

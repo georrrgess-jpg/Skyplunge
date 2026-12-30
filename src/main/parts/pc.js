@@ -135,7 +135,7 @@ module.exports = (ctx) => {
   }
 
   talk.use({
-    order: 7, brief: true, spot: true,
+    order: 7.02, brief: true, spot: true,
     match(text, { running, wasAsked, brief, practice } = {}) {
       if (wasAsked) return null;
       const t = unwrapped(straight(text));

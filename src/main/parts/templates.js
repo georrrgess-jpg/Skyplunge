@@ -398,7 +398,7 @@ module.exports = (ctx) => {
   function restore() { if (!back) return false; back(); back = null; keep(); rescan(); refresh(); return true; }
 
   // --- by voice -------------------------------------------------------------------------------------------------------------
-  voice(talk, 'templates', { order: 7.12, match(text, info = {}) {
+  voice(talk, 'templates', { order: 7.122, match(text, info = {}) {
     if (info.practice) return;
     const wish = parse(text, () => store.list);
     return wish && { care: 'certain', run: () => { go(wish).catch((e) => tell(e.message || 'That didn’t work.', 'error')); return true; } };

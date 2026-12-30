@@ -77,7 +77,7 @@ module.exports = ({ agent, talk }) => {
 
   let level = '', subject = ''; // how they want it, for as long as it is about the same
   talk.use?.({
-    order: 47, // whoever has something open that "more" or "again" may mean comes first
+    order: 47.01, // whoever has something open that "more" or "again" may mean comes first
     match(text, { running, wasAsked } = {}) {
       const wish = !running && !wasAsked && moreOf(text), told = wish && lastTold();
       if (!told || !(told.tells || told.board)) return null;
