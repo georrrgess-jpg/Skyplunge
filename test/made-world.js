@@ -36,6 +36,7 @@ const PROGRAMS = {
 };
 const MAKES = { blender: '3D models, scenes, renders, animations', music: 'songs, beats, melodies, MIDI', picture: 'posters, logos, pictures', slides: 'slides, presentations', film: 'videos, film edits', chart: 'charts, notebooks, analyses of data' };
 const SCREEN = { blender: 24, music: 20, picture: 14, slides: 12, film: 20, chart: 10, into: 6, other: 8 };
+const SETTLES = 600; // ms until the screen is still after a click
 const LONG = { essay: 950, story: 900, caption: 60, research: 420, other: 500 }; // tokens of what is written
 
 const sleep = (ms, signal) => new Promise((resolve, reject) => {
@@ -76,11 +77,22 @@ function writes(body, state) {
   }
   if (/split|takes? a request apart|number \| /i.test(head) && state.plan) return state.plan;
   const asked = (all[1] || last).slice(0, 600), kind = /\b(essay|article|report)\b/i.test(asked) ? 'essay' : /\b(story)\b/i.test(asked) ? 'story' : /\bcaption\b/i.test(asked) ? 'caption' : /\b(?:research|find|compare|best|cheapest)\b/i.test(asked) ? 'research' : 'other';
-  return `Here is what you wanted.\n\n# ${kind[0].toUpperCase()}${kind.slice(1)}\n\n${prose(LONG[kind], 3).replace(/\.\n/g, (m, i) => (i % 5 ? '. ' : '.\n\n'))}${kind === 'research' ? '\n\n## Sources\n- [One](https://example.com/one)\n- [Two](https://example.org/two)' : ''}`;
+  return `Here is what you wanted.\n\n# ${kind[0].toUpperCase()}${kind.slice(1)}\n\n${prose(LONG[kind], 3).replace(/\.\n/g, (m, i) => (i % 5 ? '. ' : '.\n\n'))}${kind === 'research' || /\breport\b/i.test(asked) ? '\n\n## Sources\n- [One](https://example.com/one)\n- [Two](https://example.org/two)' : ''}`;
 }
 
-/** The parts of a wish that the old way does with the mouse, and how many looks that takes. */
-const looks = (text) => { const p = Object.keys(PROGRAMS).find((k) => PROGRAMS[k][1].test(text)); return SCREEN[p || (/^(?:then )?(?:put|insert|add|place)\b/i.test(text) ? 'into' : 'other')]; };
+const KIND = /\b(?:(essay|article|report)|(story)|(caption))\b/i;
+/** What the old way does for a wish in front: a look and a click each, or a text of so many tokens that is typed. @returns ['click', 'click', 950, …] */
+function looks(text) {
+  const out = [], clicks = (n) => out.push(...Array(n).fill('click'));
+  for (const part of text.split('\n')[0].split(/,\s*(?:and )?|\b(?:and|then|while you)\b/i).map((p) => p.trim()).filter((p) => p.length > 4)) {
+    const p = Object.keys(PROGRAMS).find((k) => PROGRAMS[k][1].test(part)), written = /^(?:write|draft)\b/i.test(part) && KIND.exec(part);
+    if (/^(?:put|insert|add|place|import|open|load)\b/i.test(part)) clicks(SCREEN.into);
+    else if (written) { clicks(2); out.push(LONG[written[1] ? 'essay' : written[2] ? 'story' : 'caption']); }
+    else if (p) clicks(SCREEN[p]);
+    else if (!out.length) clicks(SCREEN.other); // words that only go on with the part before take no time of their own
+  }
+  return out;
+}
 
 /**
  * @param o { level: 'cheapest' | 'balanced' | 'best', tools: which of PROGRAMS are here, before: Bob as he was, without tools, plan: what the planner would answer }
@@ -101,8 +113,9 @@ async function world(t, { level = 'balanced', tools = Object.keys(PROGRAMS), bef
   }
   b.screen.grab = async () => ({ w: 1280, h: 720, screens: 1, index: 1, dataUrl: `img:1280:720:${shots.n}`, look: new Uint8Array(400).fill(shots.n * 37 % 250) });
   b.input.windows = [{ id: 7, title: 'Studio', exe: 'studio', front: true }];
-  b.input.click = async () => { shots.n++; await sleep(90); };
-  let left = 0;
+  b.input.click = async () => { shots.n++; await sleep(SETTLES); };
+  b.input.type = async () => { shots.n++; await sleep(SETTLES); };
+  let left = [], of = '';
   b.agent.socket.create = async (body, { onDelta, aside, signal, beforeSend }) => {
     beforeSend?.();
     const from = Date.now(), parts = (body.input || []).flatMap((i) => (Array.isArray(i.content) ? i.content : i.output || []));
@@ -110,8 +123,11 @@ async function world(t, { level = 'balanced', tools = Object.keys(PROGRAMS), bef
     let text;
     if (aside) text = writes(body, state);
     else {
-      if (!body.previous_response_id) left = looks(b.agent.wish || b.talk.jobs.current?.text || '');
-      text = left-- > 0 ? `click ${100 + (state.n * 13) % 900} ${120 + (state.n * 7) % 500} Tool ${state.n}\nlook` : 'done That is done.';
+      const wish = b.agent.wish || b.talk.jobs.current?.text || '';
+      if (wish !== of) [of, left] = [wish, looks(wish)]; // a conversation that begins a fresh page is still about the same
+      if (b.agent.ledger) b.agent.ledger.gain = b.agent.ledger.turns; // the pretend screen has nothing on it that could show how far he is
+      const now = left.shift();
+      text = now === 'click' ? `click ${100 + (state.n * 13) % 900} ${120 + (state.n * 7) % 500} Tool ${state.n}\nlook` : now ? `type ${prose(now, 4).replace(/\n/g, '\\n')}\nlook` : 'done That is done.';
     }
     const pictures = parts.filter((c) => c.image_url).length, priced = { ...body, input: body.input.map((i) => ({ ...i, ...(Array.isArray(i.content) && { content: i.content.map((c) => (/^data:/.test(c.image_url || '') ? { ...c, image_url: `img:${c.detail === 'low' ? '640:480' : '1024:768'}:${state.n}` } : c)) }) })) };
     const reply = server.answer(priced, text), each = EACH[body.model] || USUAL, effort = body.input.findLast((i) => i.type === 'configuration_update')?.reasoning.effort || body.reasoning?.effort;

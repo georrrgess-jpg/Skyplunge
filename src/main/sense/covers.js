@@ -20,14 +20,6 @@ function without(text, part) {
   return some ? now : null;
 }
 
-<<<<<<< HEAD
-/**
- * Who hands on every word, so that nothing can be lost with him although he does not read it himself: 'all' takes what is
- * asked for as a whole, with all its parts (a task, a rule, the helpers, what is typed as it was said); 'limits' does one thing
- * and heeds how it is to be done, but nothing else that was asked for beside it. A skill can also say it itself: `hands: 'all'`.
- */
-const HANDS_ON = { tasks: 'all', rules: 'all', crew: 'all', dictation: 'all', text: 'limits', visual: 'limits', art: 'limits', studio: 'limits', memory: 'limits' };
-=======
 // A skill that hands on what it does not read itself says so with `heeds`, so that nothing counts as lost with it:
 //   'words'   it takes the sentence down as it was said, slips and all: dictation, "when I say X I mean Y"
 //   'all'     it takes the whole wish with all its parts: a task, a rule, the helpers
@@ -39,7 +31,6 @@ function cut(text, part) {
   const plain = text.replace(/[‘’]/g, "'"), at = plain.toLowerCase().indexOf(part.toLowerCase());
   return at < 0 ? null : `${text.slice(0, at)}${NONSENSE} ${NONSENSE}${text.slice(at + part.length)}`;
 }
->>>>>>> origin/claude/bob90-meaning
 
 /**
  * What of a sentence goes unheard with somebody who would take it.
@@ -57,11 +48,7 @@ function unheard(text, takes, hands = '') {
 const torn = (text) => { const w = wish(text); return w.turned && w.parts.length > 0; };
 
 /** Whether the skill that has found something in a sentence may have it. Those that are about his own things on the screen know what they hear. */
-<<<<<<< HEAD
-const heard = (skill, text, about) => skill.own || skill.all || skill.part === 'dictation' || (!torn(text) && !unheard(text, (t) => skill.match(t, about), skill.hands || HANDS_ON[skill.part]).length);
-=======
 const heard = (skill, text, about, found) => skill.own || skill.all || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, (t) => skill.match(t, about), skill.heeds).length);
->>>>>>> origin/claude/bob90-meaning
 /** The same for what answers before all of them: one that says whether a sentence is his. */
 const all = (text, match) => { const found = match(text); return found && !torn(text) && !unheard(text, match).length ? found : null; };
 

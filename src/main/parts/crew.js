@@ -333,15 +333,18 @@ module.exports = (ctx) => {
       if (ctl.signal.aborted || epoch !== talk.epoch || closing) return [];
     }
     // Without a plan the rest is one job, which gets what the first one brings.
-    if (!list.length) list = first.size ? [{ n: first.size + 1, kind: 'hands', title: '', text: found.parts.slice(first.size).map((p) => p.text).join('. '), after: [...first.keys()] }] : [{ n: 1, kind: own ? 'hands' : planner.kindOf(text), title: '', text, after: [] }];
+    const whole = !list.length;
+    if (whole) list = first.size ? [{ n: first.size + 1, kind: 'hands', title: '', text: found.parts.slice(first.size).map((p) => p.text).join('. '), after: [...first.keys()] }] : [{ n: 1, kind: own ? 'hands' : planner.kindOf(text), title: '', text, after: [] }];
     if (!talk.active) return [];
     const made = [...first.values(), ...dispatch(list, text, own, first, group, text)];
+    // Its turn at the mouse is no new wish: it would be taken apart again and again, each time for money.
+    if (whole && made.length) made.at(-1).one = true;
     changed();
     return made;
   }
 
   /** What is begun just now is a part of a wish that was taken apart already: it is done as it was meant then. */
-  const placed = () => { const j = jobs.submitting(); return !!j && (j.fromSide || (!!j.group && j.after?.length > 0)); };
+  const placed = () => { const j = jobs.submitting(); return !!j && (j.fromSide || j.one || !!j.group); };
   /** What a wish consists of, with what a tool makes as parts of their own. `jobs`: those that it goes on from, "put it into the essay". */
   function partsOf(text) {
     // Of a thing that was changed several times only the newest counts.
@@ -1127,8 +1130,8 @@ module.exports = (ctx) => {
   }
   /** Several things in one breath with nothing going on, of which at least two can go on side by side. What means the screen in front stays one request. */
   function severalIn(text, said) {
-    if (agent.running || (said && !['split', 'study'].includes(said.act))) return null;
-    const made = ctx.parts.craft && !placed() && partsOf(said?.text || text);
+    if (agent.running || placed() || (said && !['split', 'study'].includes(said.act))) return null;
+    const made = ctx.parts.craft && partsOf(said?.text || text);
     if (made?.whole) return made.sure && (made.parts.length > 1 || made.jobs.size || made.said.length) && (able() || !made.parts.some((p) => p.kind === 'pc')) && !made.parts.some((p) => p.kind === 'hands' && !needsWork(p, made.parts)) ? made : null;
     const { parts, sure } = apartIn(said?.text || text, { known: atOnce, several: true }), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
     if (!sure || parts.length < 2 || (!able() && side.some((p) => p.kind === 'pc'))) return null;
@@ -1142,7 +1145,8 @@ module.exports = (ctx) => {
 
   /** Three things or more in one breath, of which the words alone do not tell how they hang together: one small question to the model does. */
   function tangled(text, said) {
-    const made = !agent.running && (!said || said.act === 'study') && ctx.parts.craft && !placed() && partsOf(text);
+    if (placed()) return false;
+    const made = !agent.running && (!said || said.act === 'study') && ctx.parts.craft && partsOf(text);
     if (made?.whole) return !made.sure && made.parts.length > 1 && !made.parts.some((p) => p.kind === 'front');
     if (agent.running || (said && said.act !== 'study') || FRONT.test(text) || /\battach(?:ed|ment)/i.test(text)) return false;
     const { parts, sure } = apartIn(text, { known: atOnce, several: true });
@@ -1164,11 +1168,7 @@ module.exports = (ctx) => {
   });
 
   talk.use({
-<<<<<<< HEAD
-    order: 17, hands: 'all', // before the background browser, which would take the first half of "find a hotel and write to Sam"
-=======
     heeds: 'all', order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
->>>>>>> origin/claude/bob90-meaning
     match(text, { practice } = {}) {
       if (practice || jobs.submitting()?.fromSide) return null;
       const said = read(text), here = !['split', 'behind', 'study'].includes(said?.act) && control(text);

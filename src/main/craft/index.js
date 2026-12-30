@@ -47,6 +47,9 @@
 // where the program runs, under its plain `name`: a source simply says open('fox.png'). kind: picture, sound, notes, film,
 // model, table, text, slides or file. See ./inputs.js.
 //
+// `sparing` is true for `make` on battery, during a call and on a small PC they work on: fewer samples or a smaller preview then,
+// never a lesser result. Nothing else goes on in its folder, so files of several versions cannot get in each other's way.
+//
 // `make` may also give back `then: [{ title, text, kind }]`: what is left to be done in a window of the user's own, such as
 // bringing a melody into their open project. It becomes a job of its own, which has the files and waits for a quiet moment.
 //
