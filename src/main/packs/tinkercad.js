@@ -1,10 +1,11 @@
 'use strict';
 // Tinkercad Circuits is one drawn picture, so no hole and no pin can be pressed by its name. The model tells where it sees
 // two or three holes, and gets the pixels of all others, worked out on this PC by ../craft/tinkercad.
+const { late } = require('../late');
 const { locate, shift } = require('../craft/tinkercad/canvas');
-const { route } = require('../craft/tinkercad/wires');
-const circuits = require('../craft/tinkercad/circuit');
-const solids = require('../craft/tinkercad/solids');
+const { route } = late(() => require('../craft/tinkercad/wires'));
+const circuits = late(() => require('../craft/tinkercad/circuit'));
+const solids = late(() => require('../craft/tinkercad/solids'));
 const { hole, BOARDS } = require('../craft/tinkercad/boards');
 
 const HOW = 'holes a1=X,Y j1=X,Y a30=X,Y: a12 +t3 uno.13 a5>uno.8';
