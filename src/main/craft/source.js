@@ -63,8 +63,10 @@ function amend(source, changes) {
     let from = out.indexOf(old), to = from + old.length;
     if (from >= 0 && out.indexOf(old, from + 1) >= 0) throw no(`These lines are there more than once, give more of what is around them:\n${old.slice(0, 200)}`);
     if (from < 0) { // spaces at the ends of lines are not worth another turn
-      const lines = out.split('\n'), want = old.split('\n').map((l) => l.trimEnd()), ends = lines.map((l) => l.trimEnd()), at = ends.flatMap((_, i) => (want.every((l, k) => ends[i + k] === l) ? [i] : []));
-      if (at.length !== 1) throw no(`These lines are not in the source${at.length ? ' only once' : ''}. Write the whole source again, or the old lines exactly as they are:\n${old.slice(0, 200)}`);
+      const lines = out.split('\n'), want = old.split('\n').map((l) => l.trimEnd()), all = `\n${lines.map((l) => l.trimEnd()).join('\n')}\n`, bit = `\n${want.join('\n')}\n`;
+      const first = all.indexOf(bit), more = first >= 0 && all.indexOf(bit, first + 1) >= 0;
+      if (first < 0 || more) throw no(`These lines are not in the source${more ? ' only once' : ''}. Write the whole source again, or the old lines exactly as they are:\n${old.slice(0, 200)}`);
+      const at = [all.slice(0, first).split('\n').length - 1];
       from = lines.slice(0, at[0]).join('\n').length + (at[0] ? 1 : 0);
       to = from + lines.slice(at[0], at[0] + want.length).join('\n').length;
     }

@@ -54,7 +54,7 @@ function run(file, args = [], { cwd, signal, ms = 120000, quiet = 0, env = {}, i
       clearTimeout(watch);
       signal?.removeEventListener('abort', stop);
       if (e) return reject(Object.assign(e, { out: said.out, err: said.err }));
-      for (const of of ['out', 'err']) if (rest[of]) onLine?.(rest[of], of);
+      try { for (const of of ['out', 'err']) if (rest[of]) onLine?.(rest[of], of); } catch (x) { return reject(x); }
       resolve({ code, ...said, ms: Date.now() - from });
     };
     const give = (why, more) => { end(child); finish(Object.assign(new Error(why), more)); };
@@ -86,7 +86,7 @@ function run(file, args = [], { cwd, signal, ms = 120000, quiet = 0, env = {}, i
         if (!onLine) return;
         const lines = (rest[of] + text).split(/\r\n|[\r\n]/);
         rest[of] = lines.pop().slice(-20000);
-        for (const line of lines) if (line) onLine(line, of);
+        try { for (const line of lines) if (line && !over) onLine(line, of); } catch (e) { give(e.message); }
       });
     }
     if (input !== undefined) {
