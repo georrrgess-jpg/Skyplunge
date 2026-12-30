@@ -114,3 +114,13 @@ test('whatever he keeps has a name when he asks about deleting it', async (t) =>
   await craft.shelf.put({ tool: 'picture', title: 'Red fox', request: 'r', source: 's', files: [{ path: from }] });
   assert.doesNotMatch(pack.find('craft: how I made “Red fox”'), /undefined/);
 });
+
+test('the privacy page names the new things that he keeps and sends, and every catalogue that hears of a search', () => {
+  const page = fs.readFileSync(path.join(__dirname, '../src/renderer/home/privacy.js'), 'utf8'), polite = fs.readFileSync(path.join(__dirname, '../src/main/scholar/polite.js'), 'utf8');
+  const asked = Object.keys(new Function(`return ${/const GAP = (\{[^}]+\})/.exec(polite)[1]}`)()), names = { 'api.crossref.org': 'Crossref', 'api.openalex.org': 'OpenAlex', 'export.arxiv.org': 'arXiv', 'eutils.ncbi.nlm.nih.gov': 'PubMed', 'api.semanticscholar.org': 'Semantic Scholar', 'openlibrary.org': 'Open Library' };
+  const others = page.slice(page.indexOf('const OTHERS')), here = page.slice(0, page.indexOf('const OUT =')), out = page.slice(page.indexOf('const OUT ='), page.indexOf('const OTHERS'));
+  assert.ok(asked.length > 5);
+  for (const host of asked) assert.ok(others.includes(names[host] || host), host);
+  assert.ok(others.includes('Google Slides'));
+  for (const [list, words] of [[here, ['Things I made', 'My verdicts', 'code projects']], [out, ['Things I make', 'An honest opinion', 'code projects']]]) for (const w of words) assert.ok(list.includes(w), w);
+});
