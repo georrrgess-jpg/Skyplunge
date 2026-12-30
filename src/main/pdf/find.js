@@ -85,7 +85,9 @@ async function find(doc, want, { theirs = async () => null, seen = async () => n
     const f = frame(page), { list, pictures, tops, doubts: d } = lettersOf(walker, page), items = await theirs(i + 1);
     const large = pictures.filter((x) => { const b = bounds(x.quad); return b.x1 - b.x0 > 60 && b.y1 - b.y0 > 14; }), share = large.reduce((n, x) => n + area(bounds(x.quad)), 0) / area({ x0: 0, y0: 0, x1: f.box.w, y1: f.box.h });
     const scan = large.length > 0, words = scan ? await seen(i + 1, f, share) : null;
-    sheets.push({ i, f, list, other: items ? foreign(items) : [], words: words ? scanned(words, (p) => f.toPage(p)) : [], tops, scan, unread: scan && !words, mostly: share > 0.5, doubts: d });
+    // A type that does not tell which letter is which: nobody can search in it.
+    const dumb = list.filter((g) => g.font?.kind === 'cid' && g.font.sure && !g.font.unicode && !g.text).length > 2;
+    sheets.push({ dumb, i, f, list, other: items ? foreign(items) : [], words: words ? scanned(words, (p) => f.toPage(p)) : [], tops, scan, unread: (scan && !words) || dumb, mostly: share > 0.5, doubts: d });
   }
   const first = sheets.map((s) => [...look(s.list, want), ...look(s.other, want), ...look(s.words, want)]);
   const again = repeats(first.flat()), more = again.length ? { kinds: [], texts: again } : null;

@@ -50,7 +50,8 @@ function profile(data, saved, services) {
   return { people, country, services:[...new Set(data.services)], seen:distinct(titles.map((s) => s.trim()).filter(Boolean)) };
 }
 
-function names(text, saved = []) {
+/** @param unsaid the age of somebody new of whom no age is said; -1 is asked for */
+function names(text, saved = [], unsaid = 18) {
   if (/^(?:everyone|everybody|same group|the usual)$/i.test(text)) return saved;
   const group = text.replace(/^(?:it['’]?s |just |we are |tonight it['’]?s )/i,'').replace(/, (?:age|aged) /ig,' age ')
     .split(/\s*(?:,|\band\b|&)\s*/i).filter(Boolean);
@@ -65,7 +66,7 @@ function names(text, saved = []) {
     const name = child ? full.replace(/^(?:(?:our|my|the) )?(?:son|daughter|child|kid) /i,'') : full;
     if (!/^[\p{L}\p{M}’'-]+(?: [\p{L}\p{M}’'-]+)?$/u.test(name)) return;
     const old = saved.find((p) => key(p.name) === key(name));
-    const age = match ? (/^\d/.test(match[2]) ? Number(match[2]) : number.indexOf(key(match[2]))) : old?.age ?? (child ? -1 : 18);
+    const age = match ? (/^\d/.test(match[2]) ? Number(match[2]) : number.indexOf(key(match[2]))) : old?.age ?? (child ? -1 : key(name) === 'me' ? 18 : unsaid);
     people.push({ name:old?.name || (key(name) === 'me' ? 'Me' : name), age:Math.min(age,18) });
   }
   if (people.length) return people;
@@ -92,7 +93,8 @@ function question(people) {
 const settled = (people) => people.map(({name,age,mood = 'any',kind = 'any',minutes = 0}) => ({name,age,mood,kind,minutes}));
 
 /** Cards of what was looked up. With `loose` the time and the kind of film may differ, the age never.
- *  What nobody could look up says so, and carries nothing that could be opened. */
+ *  What nobody could look up says so, and carries nothing that could be opened. With a child there it is left out:
+ *  nobody knows from what age it is. */
 function cards(results, data, trusted, loose = false) {
   const taken = new Set(data.seen.map(key));
   const ceiling = Math.min(...data.people.map((p) => p.age));
@@ -105,6 +107,7 @@ function cards(results, data, trusted, loose = false) {
         item.reasons.some((r) => typeof r !== 'string' || !r.trim())) continue;
     const { title,year,kind,genre = '',reasons } = item;
     if (['unchecked','unknown'].includes(item.why)) {
+      if (ceiling < 18) continue;
       taken.add(key(title));
       out.push({ title,year,kind,genre,reasons,checked:false,hosts:[],verified:false,service:'',url:'',page:'' });
       continue;

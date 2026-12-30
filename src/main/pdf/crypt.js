@@ -53,7 +53,7 @@ const modern = (s) => Buffer.from(String(s).normalize('NFKC'), 'utf8').subarray(
 
 /**
  * @param d what the file says about its lock: { v, r, length, o, u, oe, ue, p, id, metadata, cfm }
- * @returns { key, as: 'user' | 'owner' } or null when it is not the password
+ * @returns { key, as: 'user' | 'owner', user } or null when it is not the password. With the owner's, `user` is the other one where the file tells it
  */
 function unlock(d, password = '') {
   if (d.r >= 5) {
@@ -83,7 +83,12 @@ function unlock(d, password = '') {
   if (d.r === 2) theirs = rc4(k, theirs);
   else for (let i = 19; i >= 0; i--) theirs = rc4(k.map((b) => b ^ i), theirs);
   const owner = keyOf(theirs), user = keyOf(legacy(password));
-  if (password && fits(owner)) return { as: 'owner', key: owner };
+  if (password && fits(owner)) {
+    // The word that everybody else opens it with. It ends where the filling begins.
+    let end = 0;
+    while (end < 32 && !theirs.subarray(end).equals(PAD.subarray(0, 32 - end))) end++;
+    return { as: 'owner', key: owner, user: theirs.toString('latin1', 0, end) };
+  }
   return fits(user) ? { as: 'user', key: user } : null;
 }
 
@@ -99,6 +104,15 @@ function open(key, num, gen, method, data) {
   return method === 'V2' ? rc4(k, data) : unaes(k, data);
 }
 
+/** What of the lock says what is allowed, so that nobody can change that by hand. */
+function permits(key, p) {
+  const perms = Buffer.alloc(16);
+  perms.writeInt32LE(p | 0);
+  perms.fill(255, 4, 8);
+  perms.write('Tadb', 8, 'latin1');
+  crypto.randomFillSync(perms, 12);
+  return aes('lock', key, null, perms);
+}
 /** A new lock with this password, of the newest kind. @param owner the word that opens all of it: one nobody knows, when they only had the other  @returns { key, o, u, oe, ue, perms } */
 function lock(password, p, owner = password) {
   const key = crypto.randomBytes(32), none = Buffer.alloc(0), zero = Buffer.alloc(16);
@@ -107,16 +121,12 @@ function lock(password, p, owner = password) {
     const a = crypto.randomBytes(8), b = crypto.randomBytes(8);
     return [Buffer.concat([hash2(pw, a, extra, 6), a, b]), aes('lock', hash2(pw, b, extra, 6), zero, key)];
   };
-  const [u, ue] = half(password, none), [o, oe] = half(owner, u), perms = Buffer.alloc(16);
-  perms.writeInt32LE(p | 0);
-  perms.fill(255, 4, 8);
-  perms.write('Tadb', 8, 'latin1');
-  crypto.randomFillSync(perms, 12);
-  return { key, o, u, oe, ue, perms: aes('lock', key, null, perms) };
+  const [u, ue] = half(password, none), [o, oe] = half(owner, u);
+  return { r: 6, key, o, u, oe, ue, perms: permits(key, p) };
 }
 function seal(key, data) {
   const iv = crypto.randomBytes(16);
   return Buffer.concat([iv, aes('lock', key, iv, data, true)]);
 }
 
-module.exports = { unlock, open, lock, seal, rc4 };
+module.exports = { unlock, open, lock, permits, seal, rc4 };

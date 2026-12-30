@@ -292,7 +292,7 @@ const idea = (title,more = {}) => ({title,year:2019,kind:'movie',genre:'space',r
 test('When the film list is out of reach the films are shown as not checked, and looking again asks OpenAI nothing',async (t) => {
   const r = rig(t,() => titles.map((title) => idea(title)));
   r.list.see = () => { throw Error('offline'); };
-  let s = await r.fill(false);
+  let s = await r.fill(false,{...audience,people:[{name:'Me',age:18},{name:'Guest',age:18}]});
   assert.deepEqual([s.stage,s.outcome,s.cards.length,s.more],['cards','offline',3,5]);
   assert.ok(s.cards.every((c) => !c.checked && !c.verified && !c.where && c.rating === undefined && c.minutes === undefined));
   await assert.rejects(r.act('pick',null,0),/couldn’t find/);
@@ -379,4 +379,107 @@ test('The films’ own pictures come after the cards, without another word to an
   assert.deepEqual(told.filter((x) => x.picture),[{picture:{title:titles[0],image:'data:image/jpeg;base64,AAAA'}}]);
   assert.deepEqual(r.view().cards.map((c) => c.picture),['data:image/jpeg;base64,AAAA','',undefined]);
   assert.doesNotMatch(JSON.stringify(r.view()),/https:|\/poster\//);
+});
+
+test('With a child watching, no film whose age rating nobody has checked is ever shown, and he says why there are fewer',async (t) => {
+  const bare = (x,why) => ({...idea(x.title,{year:x.year}),why});
+  const all = picks();
+  for (const age of [9,17]) assert.deepEqual(cards(['unchecked','unknown'].map((why,i) => bare(all[i],why)),{...audience,people:[{name:'Me',age:18},{name:'Guest',age}]},trusted,true),[]);
+  assert.equal(cards([bare(all[0],'unchecked')],{...audience,people:[{name:'Me',age:18},{name:'You',age:18}]},trusted).length,1);
+  // The list out of reach.
+  const r = rig(t,() => titles.map((title) => idea(title)));
+  r.list.see = () => { throw Error('offline'); };
+  let s = await r.fill(false);
+  assert.deepEqual([s.stage,s.outcome,s.cards.length,s.more,s.held],['cards','offline',0,0,8]);
+  await r.speak('Try again');
+  await settle();
+  assert.match(r.said.at(-1),/can’t reach the film list.*child/);
+  assert.doesNotMatch(r.said.join(' '),/Alpine Lanterns|Blue Water/);
+  // Half of it: what the second source knows is shown, and nothing else.
+  r.list.see = (ideas) => ({picks:picks().slice(0,2),spare:ideas.slice(2).map((x) => ({...x,why:'unchecked'})),fault:true});
+  await r.act('retry');
+  await settle();
+  s = r.view();
+  assert.deepEqual([s.outcome,s.cards.map((c) => c.checked),s.more,s.held],['offline',[true,true],0,6]);
+  await r.act('swap','another',0).catch(() => {});
+  assert.ok(r.view().cards.every((c) => c.checked && c.minAge <= 9));
+  // The list knows nothing of them.
+  r.list.see = (ideas) => ({picks:picks().slice(0,1),spare:ideas.slice(1).map((x) => ({...x,why:'unknown'})),fault:false});
+  await r.act('retry');
+  await settle();
+  s = r.view();
+  assert.deepEqual([s.outcome,s.cards.length,s.held,s.spare],['ok',1,7,[]]);
+  await assert.rejects(r.act('loosen'),/no longer available/);
+});
+test('A new key brings the household and its age limits back when they say it is theirs, and tells nobody else of it',async (t) => {
+  const r = rig(t);
+  await r.fill();
+  r.switch('rotated');
+  r.enter();
+  let s = r.view();
+  assert.equal(s.before,true);
+  assert.deepEqual([s.known,s.usual,s.profile.people],[[],null,[]]);
+  assert.doesNotMatch(JSON.stringify(s),/Guest|"seen":\[.+\]/);
+  assert.deepEqual(r.api.list(),[]);
+  // Until that is answered nobody is taken for an adult without a word.
+  await r.speak('Movie night');
+  assert.match(r.said.at(-1),/earlier key/);
+  await r.speak('Me and Guest');
+  assert.deepEqual(r.view().profile.people.map((p) => p.age),[18,-1]);
+  await r.speak('That was us');
+  s = r.view();
+  assert.equal(s.before,false);
+  assert.equal(s.known.find((p) => p.name === 'Guest').age,9);
+  await assert.rejects(r.act('group',{...audience,people:[{name:'Guest',age:18}]}),/lower/);
+  await r.act('usual');
+  assert.equal(r.view().people.find((p) => p.name === 'Guest').age,9);
+  assert.equal(r.api.list().length,1);
+  const later = rig(t,null,r.dir);
+  later.switch('rotated');
+  later.enter();
+  assert.equal(later.view().usual.people[1].age,9);
+  later.switch('fixture'); // it has moved, and is not kept twice
+  later.enter();
+  assert.deepEqual([later.view().known,later.view().before],[[],true]);
+});
+test('Somebody else on this PC says that it is not theirs, and both households stay apart, also when one is deleted',async (t) => {
+  const r = rig(t), file = path.join(r.dir,'movies-private.json');
+  await r.fill();
+  r.switch('other');
+  r.enter();
+  await r.act('before',false);
+  assert.equal(r.view().before,false);
+  await r.act('group',{...audience,people:[{name:'Neighbor',age:18}]});
+  await r.act('consent',true);
+  fs.copyFileSync(file,file+'.bak');
+  const plain = (f) => Buffer.from(JSON.parse(fs.readFileSync(f,'utf8')).accounts[0].secret,'base64').toString();
+  assert.match(plain(file+'.bak'),/Neighbor/);
+  r.api.drop(r.api.list()[0].id);
+  for (const f of [file,file+'.bak']) {
+    assert.doesNotMatch(plain(f),/Neighbor/);
+    assert.match(plain(f),/Guest/,'the other household keeps its spare copy');
+  }
+  r.enter();
+  assert.equal(r.view().before,false,'it is asked once');
+  r.switch('fixture');
+  r.enter();
+  assert.equal(r.view().usual.people[1].age,9);
+  assert.equal(r.view().before,false);
+  r.api.drop(r.api.list()[0].id);
+  assert.equal(fs.existsSync(file+'.bak'),false);
+});
+test('Who has started over with a new key already can still take the earlier age limits over',async (t) => {
+  const r = rig(t);
+  await r.fill();
+  r.switch('rotated');
+  r.enter();
+  await r.act('group',{...audience,people:[{name:'Guest',age:14},{name:'New',age:18}]});
+  await r.act('consent',true);
+  r.leave();
+  r.enter();
+  assert.equal(r.view().before,true);
+  await r.act('before',true);
+  const known = Object.fromEntries(r.view().known.map((p) => [p.name,p.age]));
+  assert.deepEqual(known,{Guest:9,New:18,Me:18});
+  assert.equal(r.api.list().length,1);
 });

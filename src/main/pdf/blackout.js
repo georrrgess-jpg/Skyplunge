@@ -179,7 +179,9 @@ class Eraser {
     const resources = this.pruned(node);
     // What was swapped is no longer in the list, unless it is still drawn somewhere else in here.
     const still = new Set(node.ops.flatMap(({ op, args }, k) => (op === 'Do' && !changed.has(k) && args[0] instanceof Name ? [args[0].name] : [])));
-    for (const f of node.forms) if (f.inherits && !changed.has(f.op)) for (const n of f.node.used.get('XObject') || []) still.add(n);
+    // Forms without a list of their own take their pictures from this one, also those that lie in another such form.
+    const below = (n) => { for (const f of n.forms) if (f.inherits && !(n === node && changed.has(f.op))) { for (const name of f.node.used.get('XObject') || []) still.add(name); below(f.node); } };
+    below(node);
     const xo = resources.lookup(N('XObject'));
     if (xo instanceof PDFDict) for (const key of xo.keys()) if (!still.has(key.decodeText())) xo.delete(key);
     for (const f of fresh) this.add(resources, ...f);

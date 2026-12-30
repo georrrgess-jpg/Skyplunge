@@ -49,7 +49,7 @@ async function open(t, { width = 1160, look = 'dark', world = {}, before } = {})
   world.look ||= (ideas) => ({ picks: found(ideas), spare: [], fault: false });
   const talk = Object.assign(new EventEmitter(), { active: true, state: 'ready', request: 0, epoch: 0, use() {} });
   part({
-    talk, agent: {}, app: { getPath: () => dir, getLocaleCountryCode: () => 'US' }, settings: { get: () => true, key: () => 'sample' }, parts: {},
+    talk, agent: {}, app: { getPath: () => dir, getLocaleCountryCode: () => 'US' }, settings: { get: () => true, key: () => world.key || 'sample' }, parts: {},
     home: { page: (_, actions) => { handlers = actions; }, tell: (_, data) => void p.evaluate((d) => window.hear?.(d), data).catch(() => {}), open() {}, window: () => win },
     onQuit: (f) => quits.push(f), onSettings() {}, shell: { openExternal: async (url) => { opened.push(url); } },
     electron: { safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s), decryptString: (b) => b.toString() } },
@@ -58,7 +58,7 @@ async function open(t, { width = 1160, look = 'dark', world = {}, before } = {})
     lookup: async (_, ideas) => world.look(ideas), picture: async (_, card) => world.picture?.(card) || '' } });
   if (before) {
     const id = handlers.enter();
-    await before((act, value, i) => handlers.act({ id, data: { act, value, i, revision: handlers.view({ id }).revision } }));
+    await before((act, value, i) => handlers.act({ id, data: { act, value, i, revision: handlers.view({ id }).revision } }), talk);
     handlers.leave(id);
   }
   const settings = { ...DEFAULTS, look, motion: look === 'dark' ? 'auto' : 'less', hasKey: true, onboarded: true, browsers: ['chrome'], shortcut: 'Control+Shift+Space' };
@@ -167,15 +167,30 @@ test('The same people as last time are the first button', async (t) => {
 test('A film list out of reach is not taken for a lack of films, and trying again asks OpenAI nothing', async (t) => {
   const world = { look: (ideas) => ({ picks: [], spare: ideas.map((x) => ({ ...x, why: 'unchecked' })), fault: true }) };
   const { p, asked, press, sound } = await open(t, { world });
-  await guests(p, press);
+  await guests(p, press, [['Ann', 18], ['Kim', 18]]);
   await press('Find films');
   await deck(p);
   await sound('unchecked');
   assert.deepEqual(await p.evaluate(() => [document.querySelector('.notice b').textContent, document.querySelector('.mn-doubt').textContent, document.querySelector('.mn-does .btn').innerText, document.body.innerText.includes('Nothing fits')]),
-    ['I can’t reach the film list right now', 'Not checked: look on your service. Look at its age rating too.', 'Copy the title', false]);
+    ['I can’t reach the film list right now', 'Not checked: look on your service.', 'Copy the title', false]);
   world.look = (ideas) => ({ picks: found(ideas), spare: [], fault: false });
   await press('Try again');
   await p.waitFor(() => !document.querySelector('.notice') && document.querySelector('.mn-go'));
+  assert.equal(asked.length, 1);
+});
+
+test('With a child watching, a film list out of reach shows no film at all, and the page says why', async (t) => {
+  const world = { look: (ideas) => ({ picks: [], spare: ideas.map((x) => ({ ...x, why: 'unchecked' })), fault: true }) };
+  const { p, asked, press, sound } = await open(t, { world });
+  await guests(p, press);
+  await press('Find films');
+  await p.waitFor(() => document.body.innerText.includes('I can’t check the age ratings right now'));
+  await sound('unchecked for a child');
+  assert.deepEqual(await p.evaluate((names) => [document.querySelectorAll('.mn-pick').length, names.some((x) => document.body.innerText.includes(x)), document.querySelector('.movies-page .btn.flow').innerText], FILMS.map((f) => f[0])), [0, false, 'Try again']);
+  world.look = (ideas) => ({ picks: found(ideas).slice(0, 2), spare: ideas.slice(2).map((x) => ({ ...x, why: 'unknown' })), fault: false });
+  await press('Try again');
+  await p.waitFor(() => document.querySelectorAll('.mn-pick').length === 2);
+  assert.ok(await p.evaluate(() => document.body.innerText.includes('I left out 3 films: with a child watching')));
   assert.equal(asked.length, 1);
 });
 
@@ -237,4 +252,20 @@ test('A long title is made smaller until it fits its poster', async (t) => {
     const words = [...range.getClientRects()];
     return words.every((r) => r.left >= sheet.left && r.right <= sheet.right) && box.height < sheet.height * 0.34;
   })), [true, true, true]);
+});
+
+test('After a new key the page asks whether the movie night from before was theirs, without telling what is in it', async (t) => {
+  const world = {};
+  const { p, press, sound } = await open(t, { world, before: async (act, talk) => {
+    await act('group', { people: [{ name: 'Ann', age: 18 }, { name: 'Kim', age: 9 }], services: ['Netflix'], country: 'US', seen: [] });
+    await act('consent', true);
+    world.key = 'another';
+    talk.emit('account-changed');
+  } });
+  await p.waitFor(() => document.querySelector('.movies-page .notice'));
+  await sound('an earlier key');
+  assert.deepEqual(await p.evaluate(() => [document.querySelector('.notice b').textContent, (/.*\b(?:Kim|Ann)\b.*/.exec(document.querySelector('.movies-page').innerText) || [''])[0]]), ['I kept a movie night under an earlier OpenAI key', '']);
+  await press('That was us');
+  await p.waitFor(() => document.querySelector('.mn-again'));
+  assert.deepEqual(await p.evaluate(() => [!!document.querySelector('.notice'), /Kim Up to 9/.test(document.querySelector('.mn-again').innerText.replace(/\s+/g, ' '))]), [false, true]);
 });
