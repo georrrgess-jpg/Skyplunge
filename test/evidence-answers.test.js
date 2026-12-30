@@ -23,6 +23,7 @@ function fixture(reply) {
   const agent = {
     spent: 0, limit: 1, chat: 'unrelated conversation', tools: ['desktop'],
     thrift: {
+      session: 3,
       refused: new Set(),
       pick(options) {
         picks.push(options);
@@ -131,7 +132,7 @@ test('one review covers only its frozen text, with no tools, history, source met
   assert.ok(!body.tools && !body.previous_response_id);
   assert.deepEqual(body.input, [{ role: 'user', content: [{ type: 'input_text', text: JSON.stringify(prepared) }] }]);
   assert.doesNotMatch(JSON.stringify(body), /secret\.pdf|sheet West|page 2|other location|unrelated conversation|desktop/);
-  assert.deepEqual(ctx.charges, [[0.002, true, null, 'think']]);
+  assert.deepEqual(ctx.charges, [[0.002, true, null, 'think', 3]]);
 });
 
 test('drop duplicated fields even when one row looks valid, keep other supported answers', async () => {
@@ -150,7 +151,7 @@ test('the saver pace and actual billed tier apply to a completed response even w
   const prepared = prepare([page(quote, 'section 4')], ['End date']);
   assert.deepEqual(await answer(ctx, prepared), [{ value: '31 March 2028', quote, where: 'section 4' }]);
   assert.equal(ctx.sent[0].body.model, LUNA);
-  assert.deepEqual(ctx.charges, [[responseCost(LUNA, usage, 'priority'), true, null, 'think']]);
+  assert.deepEqual(ctx.charges, [[responseCost(LUNA, usage, 'priority'), true, null, 'think', 0]]);
 });
 
 test('reject invented words, a quote from the wrong excerpt, extra claims and malformed replies', async () => {
@@ -212,7 +213,7 @@ test('an aborted response leaves no answers, but late usage still counts once', 
   assert.deepEqual(await work, [null, null]);
   assert.deepEqual(ctx.charges, []);
   ctx.sent[0].options.onLate({ usage: { usd: 0.001 } });
-  assert.deepEqual(ctx.charges, [[0.001, true, null, 'think']]);
+  assert.deepEqual(ctx.charges, [[0.001, true, null, 'think', 3]]);
 });
 
 test('cancelling as a response finishes drops even complete answers without losing the charge', async () => {
@@ -220,7 +221,7 @@ test('cancelling as a response finishes drops even complete answers without losi
   const work = answer(ctx, invoice(), controller.signal);
   controller.abort();
   assert.deepEqual(await work, [null, null]);
-  assert.deepEqual(ctx.charges, [[0.002, true, null, 'think']]);
+  assert.deepEqual(ctx.charges, [[0.002, true, null, 'think', 3]]);
 });
 
 test('no retry on a dropped connection and no unfiltered provider text on unexpected failures', async () => {

@@ -59,7 +59,7 @@ function lab() {
       limit: 1, spent: 0,
       reader: { able: true, ready: async () => ({ all: ['es-ES', 'en-US'] }),
         read: async (request) => { data.ocr.push(request); data.afterRead?.(); return { w: 400, h: 256, lines: data.lines }; } },
-      thrift: { pick: () => ({ model: 'fake', tier: 'default', effort: 'low' }), cost: () => 0.0015 },
+      thrift: { session: 3, pick: () => ({ model: 'fake', tier: 'default', effort: 'low' }), cost: () => 0.0015 },
       socket: { async once(body, options) {
         options.beforeSend?.();
         const sent = JSON.parse(body.input[0].content[0].text);
@@ -331,7 +331,7 @@ test('one-shot stays still, following reuses lines after scroll and stops on dem
   data.frame = image();
   await tr.tick(tr.live);
   assert.equal(data.calls.length, 2, 'no bill for translations already in memory');
-  assert.deepEqual(data.paid, [[0.0015, true, null, 'think'], [0.0015, true, null, 'think']]);
+  assert.deepEqual(data.paid, [[0.0015, true, null, 'think', 3], [0.0015, true, null, 'think', 3]]);
   assert.equal(tr.state().usd, 0.003);
   tr.live.charges[0].at -= 60001;
   assert.equal(tr.state().usd, 0.0015);

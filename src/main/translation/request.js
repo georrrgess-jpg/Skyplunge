@@ -73,7 +73,7 @@ async function translate(ctx, packet, cache, signal, paid, beforeSend) {
   signal.throwIfAborted();
   if (!settings.key()) throw refused('Add your OpenAI key in Settings to translate a window.');
   if (!(agent.spent < agent.limit)) throw refused('Your spending limit is reached. You can change it in Settings, under Pace and cost.');
-  const { thrift, socket } = agent, { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
+  const { thrift, socket } = agent, { session } = thrift, { model, effort, tier } = thrift.pick({ asked: '', stuck: 0 });
   const body = {
     model, store: false, instructions: BRIEF, reasoning: { effort }, service_tier: tier,
     ...(thrift.refused?.has('marks') ? {} : { prompt_cache_options: { mode: 'explicit' } }),
@@ -100,7 +100,7 @@ async function translate(ctx, packet, cache, signal, paid, beforeSend) {
     charged = true;
     const usd = thrift.cost(model, response, tier);
     if (Number.isFinite(usd) && usd > 0) {
-      talk.addCost(usd, true, null, 'think');
+      talk.addCost(usd, true, null, 'think', session);
       paid(usd);
     }
   };

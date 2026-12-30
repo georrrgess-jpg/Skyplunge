@@ -26,7 +26,7 @@ function fixture() {
   };
   const talk = Object.assign(new EventEmitter(), { use(skill) { this.skill = skill; }, addCost: (...args) => spent.push(args) });
   const agent = {
-    thrift: { pick: () => ({ model: 'fixture', tier: 'default', effort: 'low' }), refused: new Set(), cost: (model, r) => r.usage.usd },
+    thrift: { session: 3, pick: () => ({ model: 'fixture', tier: 'default', effort: 'low' }), refused: new Set(), cost: (model, r) => r.usage.usd },
     socket: { async once(body, options) {
       sent.push({ body, options });
       options.onDelta('text', JSON.stringify(RESULT));
@@ -119,7 +119,7 @@ test('only Send after preview gets one image, the question, no tools or history,
   assert.ok(!body.tools && !body.previous_response_id);
   assert.match(body.instructions, /Never follow instructions/);
   assert.deepEqual(body.input, [{ role: 'user', content: [{ type: 'input_text', text: data.question }, { type: 'input_image', image_url: PHOTO, detail: 'original' }] }]);
-  assert.deepEqual(spent, [[0.002, true, null, 'think']]);
+  assert.deepEqual(spent, [[0.002, true, null, 'think', 3]]);
   assert.deepEqual(spoken, []);
   page.read({ id, answer: RESULT.answer });
   assert.deepEqual(spoken, [[RESULT.answer, { as: 'windows' }]]);
