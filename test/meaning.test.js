@@ -87,3 +87,20 @@ test('through the whole app: half of a sentence is never done as if it were all'
   assert.ok(took('set a timer for 5 minutes'));
   assert.ok(!took('set a timer for 5 minutes and tell me which of these flats is cheapest'));
 });
+
+test('what is no step of its own is none in the outline either', () => {
+  const { wish } = require('../src/main/sense/wish'), steps = (s) => wish(s).parts.map((p) => p.text);
+  assert.deepEqual(steps("uninstall what I haven't used in a year, ask me before each one, and grab that farming game"), ["uninstall what I haven't used in a year, ask me before each one", 'grab that farming game']);
+  assert.equal(steps('football training goes in every Wednesday at five, bar the Easter weeks').length, 1);
+  assert.equal(steps("my laptop's crawling again, see what's hogging it, and shut that down").length, 2);
+  assert.match(outlineOf("save it, but don't print it, mail it to Ann, and then close Word").text, /1\. save it, but don't print it {2}2\. mail it to Ann {2}3\. close Word/);
+  assert.match(outlineOf('rename the button to Join, actually call it Sign up, centre it, and save the page').text, /1\. rename the button to Join, or rather call it Sign up/);
+  assert.match(outlineOf('turn the notifications off, I have the call with Tom now, and move that to three').text, /move that \(the call with Tom\) to three/);
+});
+
+test('somebody who takes nothing while it is only practice is held to the whole sentence all the same', () => {
+  const { heard } = require('../src/main/sense/covers'), say = 'add a Redis to this file, start it, and write down how, because Tomasz asks me every week';
+  const half = { match: (text, info = {}) => (!info.practice && /^add a\b/.test(text) ? { run() {} } : null) };
+  assert.equal(heard(half, say, {}, half.match(say)), false);
+  assert.equal(heard(half, 'add a Redis to this file', {}, half.match('add a Redis to this file')), true);
+});

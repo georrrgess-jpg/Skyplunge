@@ -328,7 +328,7 @@ function compile(source, { title = 'Song' } = {}) {
       else wrong.push(`section “${s.name}”: there is no fx “${w}”; there are riser, riser4, impact, crash, downlifter, stop`);
     }
     const auto = { ...(isMap(s.s.auto) ? s.s.auto : {}) };
-    if (/in/.test(s.s.fade || '')) moves.push({ track: 'all', what: 'vol', beat: s.beat, beats: s.beats, from: -36, to: 0 });
+    if (/in/.test(s.s.fade || '')) moves.push({ track: 'all', what: 'vol', beat: s.beat, beats: s.beats, from: -18, to: 0 });
     if (/out|true/.test(String(s.s.fade || ''))) moves.push({ track: 'all', what: 'vol', beat: s.beat, beats: s.beats, from: 0, to: -40 });
     for (const [who, what] of Object.entries(auto)) for (const [k, v] of Object.entries(isMap(what) ? what : {})) {
       const id = who === 'all' || ['drums', 'bass', 'chords', 'lead'].includes(who) && !defs[who] ? who : defs[who]?.kit ? 'drums' : defs[who]?.id, ends = Array.isArray(v) ? v.map(Number) : typeof v === 'number' ? [v, v] : String(v).split(/\s*(?:>|to|-+>|,)\s*/).map(Number);

@@ -107,7 +107,7 @@ function world(r, docs, { focus = 'body', exe = 'chrome', happens = {} } = {}) {
       else d.at = Math.max(0, Math.min(d.text.length, d.at + (k === 'right' ? 1 : -1)));
     } else if (k === 'ctrl+end') Object.assign(d, { at: d.text.length, mark: null });
     else if (k === 'ctrl+home') Object.assign(d, { at: 0, mark: null });
-    else if (k === 'enter') { d.save(); d.put([{ kind: 'p', text: '' }, { kind: 'p', text: '' }]); } else if (k === 'ctrl+z') d.back();
+    else if (k === 'enter' || k === 'ctrl+enter') { d.save(); d.put([{ kind: 'p', text: '' }, { kind: 'p', text: '' }]); } else if (k === 'ctrl+z') d.back();
   };
   input.combo = combo;
   const box = () => ({ name: BOX[w.focus], type: w.focus === 'loading' ? DOCUMENT : EDIT, x: 1, y: 1, w: 9, h: 9 });

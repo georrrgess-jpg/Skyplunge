@@ -9,3 +9,4 @@ out/
 settings.json
 test-output/
 __pycache__/
+*.pyc

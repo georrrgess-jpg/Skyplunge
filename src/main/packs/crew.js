@@ -21,6 +21,9 @@ const pack = (module.exports = {
       run: async (agent, { title, text }, { batch, signal }) => {
         if (!pack.crew?.able()) throw new Error('that is not possible here; do it yourself');
         if (agent.settings.get('approval') === 'always') await agent.permit(`Do this in the background: “${text.slice(0, 160)}”?`, signal);
+        // The one behind the windows can have things made too, by what stands in its job.
+        const { craft, wanted } = require('./craft'), [tool] = craft?.fits(text) || [];
+        if (tool) await wanted(agent, batch, tool, text);
         pack.crew.start({ kind: 'pc', title, text }, { own: !agent.interrupted });
         batch.notes.push(`“${title || text.slice(0, 40)}” is under way behind the other windows.`);
       },

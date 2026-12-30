@@ -10,6 +10,7 @@ const { event, range, reminder, colors, at, modes, preferences, defaults } = req
 const { intervals, conflicts, openings } = require('../calendar/planner');
 const { command } = require('../calendar/voice');
 const { respond } = require('../calendar/requests');
+const { wish } = require('../sense/wish');
 
 const PROVIDER = { google: 'Google', outlook: 'Outlook', microsoft: 'Outlook', apple: 'iCloud', icloud: 'iCloud' };
 
@@ -223,7 +224,9 @@ module.exports = (ctx) => {
     const context = recent && recent.expires > Date.now() && edge.active() && home.window()?.isFocused() ? recent : null;
     const request = command(text, { connected, recent: !!context }), seen = generation, before = revision;
     if (!request) return;
-    return { care: 'soon', run() {
+    // The reminder that ends the sentence is read as well, and is no second thing to do.
+    const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');
+    return { care: 'soon', all: alone !== text && wish(alone).parts.length < 2, run() {
       if (!['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() || info.wasAsked || ctx.agent?.approval ||
           talk.jobs?.starting || talk.jobs?.submitting?.()) return { answer: 'Ask me directly to use Calendar.', voice: '' };
       if (before !== revision || connected !== !!parts.connections?.has?.('calendar') ||

@@ -58,7 +58,8 @@ test('a design may only read pictures that were named or lie where pictures lie'
   const home = path.join(os.homedir(), 'Pictures', 'a.jpg');
   assert.ok(allowed(home));
   assert.ok(!allowed('/etc/passwd') && !allowed(path.join(os.homedir(), '.ssh', 'id.png')) && !allowed(`${os.homedir()}/Pictures/../.ssh/a.png`) && !allowed('//server/share/a.png') && !allowed('http://x/a.png'));
-  assert.ok(allowed('/mnt/shots/cat.png', { known: 'use /mnt/shots/cat.png for it' }));
+  const shot = process.platform === 'win32' ? 'D:\\shots\\cat.png' : '/mnt/shots/cat.png';
+  assert.ok(allowed(shot, { known: `use ${shot} for it` }));
 });
 
 test('sizes are understood by name, in pixels and on paper, and turned', () => {

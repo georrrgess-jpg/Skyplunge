@@ -1,7 +1,7 @@
 # 9.0: attacks on what runs code or programs
 
 Asked: what can somebody do who gets his words into what the model writes (a page, a mail, a file that Bob has read)?
-Each attack that got through was written as a failing test first: `test/safety-90*.test.js`, 9 files, 84 tests. Attacks touched only throw-away folders; no real key, nothing sent to the model's maker.
+Each attack that got through was written as a failing test first: `test/safety-90*.test.js`, 10 files. Attacks touched only throw-away folders; no real key, nothing sent to the model's maker.
 
 ## What got through, and is mended
 
@@ -17,7 +17,10 @@ Each attack that got through was written as a failing test first: `test/safety-9
 | Photopea | An address could carry away what Bob had read, with no question | Asks as for any other page |
 | Pictures, decks | Internet addresses hidden in style sheets; pictures by a network path | Found, refused |
 | Blender | Changes by the user in the live window went unseen and would have been cleared; endless notes cost money | All are noticed; 40 short notes at most |
-| Shared core | Keys and passwords in the surroundings reached programs (`DATABASE_URL`, `*_PASS`, `*_PAT` …); an answer made for it froze Bob for up to 30 s; results named outside the folder; disk filled; children lived on | All shut; 8 GB for one try |
+| Makers | A page that Bob had read could have slides, music or films made without a question, any number of them | Begins by itself only for what the user's own words ask for, three at most for one wish; else he asks |
+| Open | A click on Open started `.js`, `.py`, `.ps1`, `.cmd` … that Bob had made | Shown in its folder, with a word about it |
+| Windows only | Asking whether `\\server\share\x` is there signs in at that server, and Python's watch hears nothing of it: both Python guards and finished pages (`file://server`) let it through | Refused before it is looked at |
+| Shared core | Keys and passwords in the surroundings reached programs (`DATABASE_URL`, `*_PASS`, `*_PAT` …); an answer made for it froze Bob for up to 30 s; results named outside the folder; disk filled; children lived on | All shut; 8 GB for one try; on Windows a job object ends all that a program has started, also when the program or Bob has gone |
 
 ## Tried, and it held
 
@@ -27,11 +30,15 @@ Page and design trials (network, files, workers), Blender's list (about 20 trick
 
 1. **The guards for Python are no sandbox of Windows.** Guard and script share one process with the user's rights; a new detour is possible. Only a restricted process or container would be a real wall. The question for a trial now says “I keep it away from” in place of “it can't get at”.
 2. After a coding helper's job Bob runs the project's tests, which the helper may have written. The question says so; nothing confines them.
-3. On Windows, what a program has started lives on if that program has already ended.
+3. Between the start of a program and the job object lie a few milliseconds; what is started in them is only ended while its parent is still there.
 4. A picture that a page names by its whole path may be opened for editing (as “find my picture, then edit it” needs it). R and MATLAB files are checked against a list of what is forbidden, and the user runs them.
-5. A job of the makers without `asks` (slides, music, film …) may be started by the model without a question: it only makes new files in the user's Bob folder.
+5. A page that Bob made can still put an address together while it runs (`'/' + '/server/x'`); the check only reads its text. In a trial it reaches nothing. Jobs behind the windows and results of a skill keep the rules they had before 9.0.
 6. Bob goes by labels and keys at Send buttons of other AIs; a click on bare coordinates is not known as one.
+
+## On a real Windows
+
+`test/programs/safety-90.js` (workflow “Real programs”, `only=safety-90`) runs all of these tests with git, Python from python.org and its libraries. 112 tests, 110 passed, 0 failed, 2 left out (no Octave; a file name that Windows cannot have). New there: 14 ways to name a file outside (share, `\\?\`, short name, stream, other letters …), 11 of them first shown to lead there when nobody is on guard; junctions; device names. The Python of the Microsoft Store is never used by Bob.
 
 ## Not tested
 
-Windows, for all of it: the Python guards need a Windows run before a release. Real TeX, R, Octave, MATLAB, Blender, Resolve, Audacity, GIMP, Photoshop and the coding helpers themselves. What the model really answers.
+Real TeX, R, Octave, MATLAB, Blender, Resolve, Audacity, GIMP, Photoshop and the coding helpers themselves. What the model really answers.

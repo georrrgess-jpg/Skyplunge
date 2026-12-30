@@ -83,7 +83,8 @@ test('cuts land on the beat of the music', () => {
 
 test('a separate microphone is laid under the picture to the hundredth', () => {
   const c = cut({ clips: [{ file: 'c1', from: 4, to: 8, sound: 'c4' }] }); assert.deepEqual(c.video[0].sound, { media: 'c4', from: 6.5 });
-  assert.match(bad({ clips: [{ file: 'c1', from: 4, to: 8, sound: 'c1' }] }), /not known how/);
+  assert.match(bad({ clips: [{ file: 'c1', from: 4, to: 8, sound: 'c2' }] }), /not known how/);
+  assert.equal(cut({ clips: [{ file: 'c1', from: 4, to: 8, sound: 'c1' }] }).video[0].sound, null, 'a clip that names itself keeps its own sound');
 });
 
 test('captions follow the cut, two short lines at most, and no letter of them is a command', () => {
@@ -100,6 +101,14 @@ test('the editor who judges it finds what a viewer would stumble over', () => {
   assert.match(finds({ clips: [{ file: 'c1', from: 1, to: 6 }] }, 'with subtitles please'), /no captions/);
   assert.match(finds({ clips: [{ file: 'c1', from: 1, to: 6 }] }, 'make a 20 second trailer'), /5 seconds long, and they asked for 20/); assert.equal(finds({ clips: [{ file: 'c1', from: 1, to: 6 }] }, 'cut the first 2 seconds off'), '');
   assert.deepEqual(['a one minute video', 'shorten it to 90 seconds', 'a 15-second vertical short', 'cut the first 10 seconds', 'music after 5 seconds', 'cut it to the beat'].map(asked), [60, 90, 15, 0, 0, 0]);
+});
+
+test('the judge sees the cut on its tracks above the pictures', () => {
+  const { strip } = require('../src/main/craft/film/strip'), c = cut({ clips: [{ file: 'c1', from: 2, to: 6 }, { file: 'c2', from: 0, to: 4 }], titles: [{ text: 'Bees', at: 0, for: 2 }], music: [{ file: 'c4' }] }), said = [], boxes = [];
+  const sheet = { width: 1230, text(x, y, s) { said.push(s); return this; }, box(...b) { boxes.push(b); return this; } }, quiet = strip(c), loud = strip(c, [0, 1, 0.5]);
+  quiet.draw(sheet, 6); assert.deepEqual(['TITLES', 'CLIPS', 'MUSIC', 'BEES', 'c1', 'c2'].filter((w) => !said.some((s) => s.toUpperCase() === w.toUpperCase())), []); assert.ok(!said.includes('OVER') && !said.includes('WORDS') && !said.includes('SOUND'), 'only tracks that are there');
+  assert.ok(boxes.every(([x, y, w, h]) => x >= 0 && x + w <= 1230 && y + h <= 6 + quiet.high)); assert.ok(loud.high > quiet.high);
+  const [a, b] = boxes.filter(([, y, , h]) => h === 24 && y === boxes.find((k) => k[3] === 24 && k[1] > 6)[1]).slice(1); assert.ok(Math.abs(a[2] - b[2]) < 3, 'both shots are equally long');
 });
 
 test('ffmpeg’s words about a file are understood', () => {

@@ -62,11 +62,12 @@ async function make({ tool, request, given = '', ready = null, project = null, d
   const { versions } = course;
   const about = (text, chosen, into) => ({ source: text, title: title || tool.name, options: chosen, dir: into, program, finishes: !!tool.finish, signal, step, project, request, given, ready, ask, hear, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, room: ROOM, ...how }) });
   const words = (v) => (tool.words && v.words) || '', shown = (v) => (tool.eye === false ? [] : v.pictures || []); // one with eye: false is judged by its figures
-  /** A judge who sees nothing but the wish, the picture and the figures. What he can not see he does not judge, and one that does not answer stops nothing. */
+  /** text: what a reader gets to read, where words are only what the maker needs to know.
+   * A judge who sees nothing but the wish, the picture and the figures. What he can not see he does not judge, and one that does not answer stops nothing. */
   async function judge(v, { small = false, than = null } = {}) {
     step(small ? 'Taking a last look' : 'Looking at it as a critic');
     try {
-      return await critic.judge({ kind, request: project?.brief ? `${request}\n(It is a change to what was asked for as: ${project.brief})` : request, v: { ...v, words: words(v), pictures: shown(v) }, before: than && { ...than, words: words(than), pictures: shown(than) }, small, taste, signal, think: examine });
+      return await critic.judge({ kind, request: project?.brief ? `${request}\n(It is a change to what was asked for as: ${project.brief})` : request, v: { ...v, words: v.text || words(v), pictures: shown(v) }, before: than && { ...than, words: than.text || words(than), pictures: shown(than) }, small, taste, signal, think: examine });
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
       console.error('Critic:', e.message);
@@ -206,9 +207,11 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       pick.tells = [...(pick.tells || []), 'I couldn’t write all of its files, only those you find there.'];
     }
   }
+  // Typesetting that nobody has seen gets no number, whatever its maker thinks of the words.
+  if (pick.unseen) for (const v of [pick, ...versions]) Object.assign(v, { score: null, points: [] });
   return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '',
     findings: [...new Set([...pick.local.findings.filter((f) => f.grave).map((f) => f.what), ...pick.findings])], // what is measured is no matter of taste, so it is told first
-    points: pick.points || [], turns: course.sent, why: course.why, looks: course.rounds };
+    points: pick.points || [], turns: course.sent, why: course.why, looks: pick.unseen ? [] : course.rounds };
 }
 
 module.exports = { make, COMMON };

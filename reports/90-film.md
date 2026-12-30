@@ -7,7 +7,7 @@
 - **Recordings like from a studio**: hum, noise, s-sounds, EQ, compression, pauses, ums, retakes, chapters, one file for each chapter, many files in one go, music with ducking, -16 LUFS in stereo and -19 in mono, MP3 with tags.
 - **"In Audacity"** the same work is done in the real program on a copy, and its project comes along. Without Audacity, or with a project open in it, he does it with his own tools and says so.
 - He goes on with a thing: "make it shorter", "put the music lower". The originals are only ever read.
-- He asks once each: before he sends sound away to be written down, before he gets ffmpeg, before he switches on Audacity's connection, before he puts a script into Resolve. "Switch off Audacity's connection for scripts" and "remove your script from DaVinci Resolve" take these back.
+- He asks once each (Audacity's own first window he never answers himself): before he sends sound away to be written down, before he gets ffmpeg, before he switches on Audacity's connection, before he puts a script into Resolve. "Switch off Audacity's connection for scripts" and "remove your script from DaVinci Resolve" take these back.
 - Expert answers about Resolve, Premiere, After Effects, CapCut, Clipchamp, Descript, Audacity and OBS (`know/film.js`, `know/make.js`).
 
 ## Sentences to try
@@ -36,7 +36,7 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 
 - **ffmpeg** 6.1 and 9.0 on Linux and 9.1 on Windows. The new ones dropped an option and refuse an empty output; both were found and mended.
 - **Windows**, a real one (`programs.yml`, `only=film`): Windows' own voice as podcast, film and short, with ffmpeg and without it through a hidden page. All checks passed; umlauts, spaces and apostrophes in names too.
-- **Audacity** 3.4.2 on Linux: every step measured in the real program, and whole podcasts with and without music. **On Windows 3.7.7 it does not work yet**: Bob switches the connection on, starts it and is answered, but it refuses every sound file ("did not recognize the type of the file"). Bob then does the work with his own tools and says so.
+- **Audacity** 3.4.2 on Linux and 3.7.7 on Windows (`only=audio`): each step measured in the real program, noise, hum, pauses, EQ, compressor, limiter, loudness, ducking, joining, tags, project, closing without a question, switching off again. All checks passed, also a whole podcast as somebody asks for it, with music, chapters, project and MP3. The first runs on Windows failed: a new Audacity shows a window about updates first and opens no file until it is answered. Bob now leaves that window to the user, says so, waits up to 90 seconds and goes on.
 - **Timelines**: opened with the independent reader opentimelineio (FCPXML, XML, OTIO and EDL: right clips, places, lengths and sound); the FCPXML also is valid by its 1.9 DTD.
 
 ## Not tried
@@ -58,7 +58,7 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 
 ## Tests
 
-- The whole suite ran once here: 7352 of 7403 passed. One failure was from this stream (guides over 900 letters) and is mended. The files this stream touches were run again at the end: 240 passed, none failed.
+- The whole suite ran once here: 7352 of 7403 passed. One failure was from this stream (guides over 900 letters) and is mended. The files this stream touches were run again at the end: 242 passed, none failed.
 - 42 fail in the same way without this stream: `detective*` (this machine's SQLite is too old) and `proof-*`.
 - For whoever merges, both from the core: `self.test.js` misses words for `critic`, `craftOk` and `craftPlaces`; `sense.test.js` finds the craft note next to the widgets for "make flashcards", as soon as any tool is there.
 
