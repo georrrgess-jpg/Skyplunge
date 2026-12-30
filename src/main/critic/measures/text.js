@@ -4,7 +4,7 @@
 // contradict each other, a level that does not suit the reader, and a tone that is not the user's. Every finding has a
 // place in the words of the text, so that it can be found and mended. English only; elsewhere the form alone is looked at.
 const { cut } = require('../../marker/sentences');
-const { check, looksEnglish } = require('../../proof/check');
+const { check } = require('../../proof/check');
 const { toPlain } = require('../plain');
 
 const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
@@ -48,6 +48,13 @@ const FIGURE = /\b\d+(?:[.,]\d+)?\s?(?:%|percent\b|per cent\b)|\b(?:one|two|thre
 const SOURCED = /\[[^\]]+\]\(https?:|https?:\/\/|\[\d+\]|\((?:[^()]*\D)?(?:1[6-9]|20)\d\d[a-z]?(?:[,:;][^()]*)?\)|\\cite|\baccording to (?!some|many|recent|several|studies|research|experts|scientists|statistics|sources|reports?\b)(?:the |a |an )?[\p{Lu}\d]|\b(?:19|20)\d\d (?:study|survey|report|census|paper) (?:by|from|of|in)\b|\b(?:study|survey|report|census|paper) (?:by|from|of) (?:the )?\p{Lu}/u;
 const GAP = /\[(?:your|the|insert|name|date|company|address|city|phone|recipient|job|position|title|xx+|\.\.\.|…)[^\]\n]{0,40}\](?!\()|\b(?:lorem ipsum|tbd|todo|xxx+)\b|\{\{?\w[^}\n]{0,30}\}\}?|<(?:name|date|insert)[^>\n]{0,30}>/gi;
 const SMALL = new Set('the a an and or but nor so yet for of to in on at by with from as into over under about after before between through during without within against among is are was were be been being am do does did have has had will would can could should may might must shall not no yes it its this that these those there here he she they them their his her him we us our you your i me my mine who whom whose which what when where why how all any each every some many much more most other another such only own same than then too very just also even still because if while although though however therefore one two three first second new people'.split(' '));
+
+/** Hard English has few small words, so what counts is that they are English ones. */
+function inEnglish(text) {
+  const all = text.toLowerCase().match(/\p{L}+/gu) || [], n = (re) => all.filter((w) => re.test(w)).length;
+  const here = n(/^(?:the|of|and|to|in|is|are|was|for|with|that|this|it|you|we|they|not|have|has|from|by|at|be|my|i)$/), there = n(/^(?:der|die|das|und|ist|ein|eine|nicht|mit|ich|sie|zu|den|le|la|les|et|est|un|une|des|du|que|pour|el|los|las|y|es|de|en|por|con|il|di|che|per|een|het|van|och|att|o|os|um|uma)$/);
+  return all.length < 4 || (here / all.length > 0.06 && here > there * 1.5);
+}
 
 /** Syllables as the ear counts them, near enough for a level of reading. */
 const syllables = (w) => Math.max(1, (w.toLowerCase().replace(/[^a-z]/g, '').replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '').match(/[aeiouy]{1,2}/g) || []).length);
@@ -150,7 +157,7 @@ function unlike(text, like) {
 function measure({ request = '', made = {}, source = '', voice = '' }) {
   const text = String(made.words || source || '').trim(), out = [], wish = String(request);
   if (!text) return [{ what: 'there is no text', fix: 'write it', grave: true }];
-  const { heads, items, paragraphs, sentences } = parts(text), count = wordsOf(toPlain(text)).length, kind = kindOf(wish), english = looksEnglish(text), factual = ['essay', 'report', 'text'].includes(kind);
+  const { heads, items, paragraphs, sentences } = parts(text), count = wordsOf(toPlain(text)).length, kind = kindOf(wish), english = inEnglish(text), factual = ['essay', 'report', 'text'].includes(kind);
   const want = lengthOf(wish);
   if (want && (count < want.min || count > want.max)) {
     const off = count < want.min ? (want.min - count) / want.min : (count - want.max) / want.max;
