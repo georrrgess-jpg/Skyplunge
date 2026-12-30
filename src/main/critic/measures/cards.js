@@ -30,12 +30,26 @@ const several = (a) => {
 };
 const which = (list) => `${list.slice(0, 4).map((c) => `“${plain(c.q).replace(/\{\{c\d+::(.*?)(?:::.*?)?\}\}/g, '$1').slice(0, 60)}”`).join(', ')}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`;
 
+/** The numbers that stand right before a word: "3 Na+" gives ["na", "3"]. */
+const amounts = (text) => { const l = words(text); return l.flatMap((w, i) => (i && /^\d+$/.test(l[i - 1]) && !/^\d/.test(w) && !LITTLE.has(w) ? [[w, l[i - 1]]] : [])); };
+/** For each word of the notes that has an amount somewhere, every number in the sentences that it is in. */
+function measured(text) {
+  const out = new Map(amounts(text).map(([w]) => [w, new Set()]));
+  for (const line of plain(text.replace(/\n+/g, ' \u0001 ')).split(/[.!?]\s|\u0001/)) {
+    const all = words(line), some = all.map((w) => (/^\d+$/.test(w) ? w : String(NUMBER[w] || ''))).filter(Boolean);
+    for (const w of all) if (out.has(w)) for (const n of some) out.get(w).add(n);
+  }
+  return out;
+}
+
 /** The part of a card that the notes do not know: numbers count one by one, words only when most of them are missing. */
 function unbacked(c, notes) {
   const answer = c.kind === 'cloze' ? c.q.replace(/\{\{c\d+::([\s\S]*?)(?:::[^{}]*)?\}\}/g, '$1') : `${c.q} ${c.a}`, text = plain(answer);
   if (/\\\(/.test(answer)) return false; // formulas are written in many ways
   const own = words(text), nums = own.filter((w) => /^\d{2,}$/.test(w));
   if (nums.some((n) => !notes.digits.has(n) && !notes.joined.includes(n))) return true;
+  // "5 Na+" where the notes only ever say "3 Na+". With numbers in the question it may be a sum, which has a result of its own.
+  if (c.kind === 'cloze' || !/\d/.test(plain(c.q))) for (const [w, n] of amounts(c.kind === 'cloze' ? text : c.a)) if (notes.amounts.has(w) && !notes.amounts.get(w).has(n)) return true;
   const keys = [...new Set(key(text).filter((w) => w.length > 3 && !/^\d/.test(w)))];
   if (keys.length < 4) return false;
   const known = keys.filter((w) => notes.stems.has(w) || notes.heads.has(w.slice(0, 5))).length;
@@ -47,9 +61,9 @@ function measure({ request = '', source, ready = {} }) {
   if (errors.length || !cards.length) return [{ what: 'the deck cannot be read', fix: errors[0] || 'Write some cards.', grave: true }];
   const find = (list, what, fix, grave) => { if (list.length) out.push({ what: `${what}: ${which(list)}`, fix, grave }); }, some = Math.max(2, cards.length * 0.12), qa = cards.filter((c) => c.kind !== 'cloze'), cl = cards.filter((c) => c.kind === 'cloze');
 
-  const seen = [], twins = [];
+  const seen = [], twins = [], same = (w) => (w === 'made' ? 'make' : w);
   for (const c of cards) {
-    const k = [...new Set(key(c.kind === 'cloze' ? c.q.replace(/\{\{c\d+::|::[^{}:]*\}\}|\}\}/g, ' ') : c.q))], a = c.kind === 'cloze' ? gaps(c.q).parts.filter((p) => p.n).map((p) => words(p.text).join(' ')).join('|') : words(c.a).join(' '), whole = words(c.q).join(' ');
+    const own = c.kind === 'cloze' ? [] : key(c.a), k = [...new Set(key(c.kind === 'cloze' ? c.q.replace(/\{\{c\d+::|::[^{}:]*\}\}|\}\}/g, ' ') : c.q).filter((w) => !own.includes(w)).map(same))], a = c.kind === 'cloze' ? gaps(c.q).parts.filter((p) => p.n).map((p) => words(p.text).join(' ')).join('|') : words(c.a).join(' '), whole = words(c.q).join(' ');
     if (seen.some((s) => s.whole === whole || (s.a === a && a && k.length && s.k.length && alike(k, s.k) >= (/^[\d ]*$/.test(a) ? 0.9 : 0.65)))) twins.push(c);
     seen.push({ k, a, whole });
   }
@@ -86,13 +100,21 @@ function measure({ request = '', source, ready = {} }) {
     // Written in another language than the notes, which they may well have asked for, words cannot be compared.
     const share = cards.filter((c) => key(plain(c.q)).filter((w) => stems.has(w) || heads.has(w.slice(0, 5))).length === 0).length / cards.length;
     if (share < 0.6) {
-      const loose = cards.filter((c) => unbacked(c, { stems, heads, digits: new Set(all.filter((w) => /^\d+$/.test(w))), joined: all.filter((w) => /\d/.test(w)).join(' ') }));
+      const said = { stems, heads, amounts: measured(ready.notes), digits: new Set(all.filter((w) => /^\d+$/.test(w))), joined: all.filter((w) => /\d/.test(w)).join(' ') }, loose = cards.filter((c) => unbacked(c, said));
       find(loose, `${loose.length} ${loose.length === 1 ? 'card says' : 'cards say'} what is not in the notes`, 'Take out what the notes do not say, numbers above all, or word it as they do.', true);
     }
+    const PAGE = /\b(page|slide|p\.?)\s*(\d+)/gi, places = [...ready.notes.matchAll(/^\[([^\]\n]*[\p{L}\p{N}][^\]\n]*)\]/gmu)];
     const marks = [...ready.notes.matchAll(/^\[((?:page|slide) \d+)/gm)].map((m) => m[1].toLowerCase());
     if (marks.length) {
-      const there = new Set(marks), made = cards.filter((c) => { const m = [...c.s.matchAll(/\b(page|slide|p\.?)\s*(\d+)/gi)]; return m.some(([, kind, n]) => !there.has(`${/^s/i.test(kind) ? 'slide' : 'page'} ${n}`)); });
+      const there = new Set(marks), made = cards.filter((c) => { const m = [...c.s.matchAll(PAGE)]; return m.some(([, kind, n]) => !there.has(`${/^s/i.test(kind) ? 'slide' : 'page'} ${n}`)); });
       find(made, `${made.length} ${made.length === 1 ? 'card names a page' : 'cards name pages'} that the notes do not have`, 'Copy the place from the [brackets], or leave S out.', true);
+    } else {
+      // Notes without pages, such as a text file, have headings at most.
+      const known = new Set([...stems, ...key((ready.files || []).map((f) => f.split(/[\\/]/).pop()).join(' '))]), text = ready.notes.toLowerCase();
+      const made = cards.filter((c) => { const k = key(c.s); return [...c.s.matchAll(PAGE)].some(([m]) => !text.includes(m.toLowerCase())) || (k.length && !k.some((w) => known.has(w))); });
+      find(made, `${made.length} ${made.length === 1 ? 'card names a place' : 'cards name places'} that the notes do not have`, places.length ? 'Copy the heading from the [brackets], or leave S out.' : 'These notes have neither pages nor headings: leave S out.', true);
+    }
+    if (places.length) {
       const none = cards.filter((c) => !c.s);
       if (none.length > cards.length * 0.3) out.push({ what: `${none.length} cards do not say where in the notes they come from`, fix: 'Add S: with the place from the [brackets].', grave: false });
     }
@@ -102,6 +124,7 @@ function measure({ request = '', source, ready = {} }) {
   if (want?.add && had && Math.abs(cards.length - had - want.n) > 1) out.push({ what: `${want.n} more were asked for, and there are ${cards.length - had} more than before`, fix: 'Add exactly as many as they asked for, and keep the old ones.', grave: true });
   if (!want && cards.length > 90 && !had) out.push({ what: `${cards.length} cards are more than anybody learns from one lecture`, fix: 'Keep what matters most, 15 to 40.', grave: false });
   if (/\bcloze\b/i.test(request) && cl.length < cards.length * 0.5) out.push({ what: 'cloze was asked for, but most cards are questions', fix: 'Write them as C: sentences.', grave: true });
+  if (/\bboth (?:ways|directions)\b|\breversed\b/i.test(request) && !/\b(?:not|no|without|remove|only)\b/i.test(request) && !cl.length && cards.filter((c) => c.kind === 'both').length < cards.length * 0.5) out.push({ what: 'both directions were asked for, but most cards go one way', fix: 'Write both: yes below A: where the two go one to one.', grave: true });
   if (decks.length === 1 && cards.length > 30) out.push({ what: 'a long deck in one piece', fix: 'Make parts with deck: Name::Part.', grave: false });
   if (new Set(decks.map((d) => d.split('::')[0].toLowerCase())).size > 1) out.push({ what: 'the decks do not begin with the same name', fix: 'Write deck: Name::Part, with one Name for all.', grave: false });
   return out;

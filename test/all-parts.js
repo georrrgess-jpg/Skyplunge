@@ -88,6 +88,7 @@ async function everyone(t, options) {
   add('craft');
   add('critic');
   add('producer');
+  add('formulas');
   add('deck');
   add('desk');
   add('dictation');

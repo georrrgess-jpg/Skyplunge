@@ -120,7 +120,8 @@ function write(cards, { kept: before = null, now = Date.now(), DB = database() }
 const cell = (s) => (/["\t\n]|^#/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 /** For Anki's File > Import, see docs.ankiweb.net/importing/text-files.html. It uses the card types that Anki brings along. */
 function txt(cards) {
-  const rows = cards.map((c) => {
+  // Anki's own card for both ways shows all of the back as a question, and an example there gives the word away: so two plain cards.
+  const rows = cards.flatMap((c) => (c.kind === 'both' ? [{ ...c, kind: 'basic' }, { ...c, kind: 'basic', q: c.a, a: c.q }] : [c])).map((c) => {
     const more = [html(c.e), c.s && `<small>${html(c.s)}</small>`].filter(Boolean).join('<br><br>');
     return [KINDS[c.kind].stock, c.deck, c.kind === 'cloze' ? clozeHtml(c.q) : html(c.q), c.kind === 'cloze' ? more : [html(c.a), more].filter(Boolean).join('<br><br>'), c.tags.join(' ')].map(cell).join('\t');
   });

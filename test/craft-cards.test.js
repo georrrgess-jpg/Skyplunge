@@ -294,6 +294,29 @@ test('good decks pass, and in a poor one everything is found', async (t) => {
   assert.match(news[1], /strict teacher/);
 });
 
+test('notes without pages: made-up places, a wrong small number and the same question in other words are found', () => {
+  const notes = '[Transport]\nThe sodium-potassium pump moves 3 Na+ out of the cell and 2 K+ in for each ATP. In the nucleolus, ribosomal RNA is made.\n\n[Glycolysis]\nGlycolysis invests 2 ATP. It makes four ATP, so that the net gain is 2 ATP for each glucose. A cube of 1 µm has a ratio of 6, a cube of 3 µm only 2.';
+  const of = (s, files) => measure({ request: 'anki cards from my notes', source: `deck: A\n\n${s}`, ready: { notes, files } }).map((f) => f.what).join('\n');
+  const pump = (n) => `Q: How many Na+ does the sodium-potassium pump move out?\nA: ${n} Na+\nS: Transport`;
+  assert.match(of(pump(5)), /not in the notes/);
+  assert.equal(of(pump(3)), '');
+  assert.equal(of('C: Glycolysis invests {{c1::2 ATP}} and makes {{c2::4 ATP}}.\nS: Glycolysis'), '');
+  assert.equal(of('Q: Which ratio of surface to volume has a cube of 2 µm?\nA: 3 for each µm\nS: Glycolysis'), ''); // a sum has a result of its own
+  assert.match(of('Q: What does glycolysis invest?\nA: 2 ATP\nS: page 4'), /names a place/);
+  assert.match(of('Q: What does glycolysis invest?\nA: 2 ATP\nS: Fermentation'), /names a place/);
+  assert.equal(of('Q: What does glycolysis invest?\nA: 2 ATP\nS: week 4.md', ['/home/x/week 4.md']), '');
+  assert.match(of('Q: What is made in the nucleolus?\nA: Ribosomal RNA\nS: Transport\n\nQ: Which RNA does the nucleolus make?\nA: Ribosomal RNA\nS: Transport'), /asks already/);
+});
+
+test('words in both directions go both ways, and no example gives the answer away', () => {
+  const s = (both) => `deck: Spanish\n\nQ: el vuelo\nA: the flight\nE: Mi vuelo sale a las ocho.\n${both}\nQ: la maleta\nA: the suitcase\n${both}`, wish = 'anki deck of Spanish airport words in both directions';
+  assert.match(measure({ request: wish, source: s('') }).map((f) => f.what).join(), /go one way/);
+  assert.deepEqual(measure({ request: wish, source: s('both: yes\n') }), []);
+  const rows = txt(read(s('both: yes\n')).cards).trim().split('\n').slice(5).map((r) => r.split('\t').slice(0, 4));
+  assert.deepEqual(rows.slice(0, 2), [['Basic', 'Spanish', 'el vuelo', 'the flight<br><br>Mi vuelo sale a las ocho.'], ['Basic', 'Spanish', 'the flight', 'el vuelo<br><br>Mi vuelo sale a las ocho.']]);
+  assert.equal(rows.length, 4);
+});
+
 test('how many they asked for', () => {
   for (const [t, n] of [['make 30 Anki cards about x', 30], ['twenty anki flashcards from chapter 3', 20], ['anki cards from page 3 to 20', null], ['add five more on enzymes', 5], ['anki cards for chapter 7', null], ['about 25 good questions for anki', 25]]) assert.equal(asked(t)?.n ?? null, n, t);
   assert.ok(asked('add five more on enzymes').add);
@@ -313,6 +336,7 @@ test('the notes they name go along with their pages, and what is missing is said
   const seven = await tool.prepare({ ctx, request: 'make anki cards from chapter 7 of big.md' });
   assert.ok(/Fact 7 /.test(seven.notes) && !/Fact [68] /.test(seven.notes), seven.notes.slice(0, 200));
   assert.match(seven.tells[0], /chapter 7/);
+  for (const what of ['the biology exam', 'my test on Friday', 'Anki', 'tomorrow']) assert.equal((await tool.prepare({ ctx, request: `make flashcards from my lecture 3 notes for ${what}` })).files?.length, 1, what);
   assert.equal((await tool.prepare({ ctx, request: 'make anki cards about volcanoes' })).from, 'general');
   await assert.rejects(tool.prepare({ ctx, request: 'make me some Anki cards' }), /What should the cards be about/);
   await assert.rejects(tool.prepare({ ctx, request: 'make anki cards from my astronomy notes' }), /which notes/);

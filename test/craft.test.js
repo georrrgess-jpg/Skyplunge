@@ -145,10 +145,10 @@ test('a program is started for the first time only after a yes', async (t) => {
 
 test('a tool looks first, asks its second question once, and says what else was done with the files', async (t) => {
   const seen = [], tool = pretend({
-    look: async ({ request, ask }) => ({ text: `Heard: ${request}`, heard: await ask('pretend-hear', 'May I listen?'), options: { from: 'x.wav' } }),
+    prepare: async ({ request, ask }) => ({ given: `Heard: ${request}`, heard: await ask('May I listen?', { key: 'pretend-hear' }), options: { from: 'x.wav' } }),
     placed: async (entry, made) => { seen.push(path.basename(entry.files[0].path), fs.existsSync(entry.files[0].path)); return `And it is in the menu, ${made.title}.`; },
   }), make1 = tool.make;
-  tool.make = (o) => { seen.push(o.seen.heard, o.options.from); return make1(o); };
+  tool.make = (o) => { seen.push(o.ready.heard, o.options.from); return make1(o); };
   const b = await withCraft(t, tool);
   b.answers.push({ re: /Heard: a fox/, replies: ['title: Fox\n```\none\n```', 'done Ready.'] }, { re: /Heard: an owl/, replies: ['title: Owl\n```\ntwo\n```', 'done Ready.'] });
   Object.assign(b.crew.asking.times, { look: 5, gather: 5, tell: 20 });

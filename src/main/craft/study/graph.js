@@ -8,7 +8,7 @@ class Unsure extends Error {}
 const unsure = (why) => { throw new Unsure(why); };
 
 // --- words into signs. Signs that were spoken stay marked, as speech has no brackets: "x plus 1 over 2".
-const [PLUS, MINUS, OVER, TIMES, TOTHE] = ['⊕', '⊖', '⊘', '⊗', '⇑'];
+const [PLUS, MINUS, OVER, TIMES, TOTHE, UP] = ['⊕', '⊖', '⊘', '⊗', '⇑', '⇗'];
 const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
 const NTH = { fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
@@ -31,7 +31,7 @@ const SPOKEN = [
   [/\b(?:the )?natural log(?:arithm)?\b/g, 'ln'], [/\b(?:the )?log(?:arithm)?(?: to)?(?: the)? base (\d+|e|a|b)\b/g, 'log_($1)'], [/\blogarithm\b/g, 'log'],
   [/\b(?:the )?(?:square )?root(?= of\b)/g, 'sqrt'], [/\b(?:the )?square root\b/g, 'sqrt'], [/\b(?:the )?cube (?:root|sqrt)\b/g, 'cbrt'], [/\b(?:the )?absolute value\b/g, 'abs'],
   [new RegExp(`\\b(${FUNCS}|log_\\(\\w+\\))( squared| cubed)? of\\b`, 'g'), (_, f, p) => `${f}${p ? (p === ' squared' ? '^2' : '^3') : ''} ⟶ `],
-  [/ ?\bsquared\b/g, '^2 '], [/ ?\bcubed\b/g, '^3 '],
+  [/ ?\bsquared\b/g, `${UP}2 `], [/ ?\bcubed\b/g, `${UP}3 `],
   [/\b(?:raised )?to the (?:power (?:of )?)?(?=[\dxytabnke(⊖-]|minus|negative|pi\b)/g, TOTHE], [/\bto the (fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?: power)?\b/g, (_, n) => `^${NTH[n]} `],
   [/\b(?:open|left) (?:bracket|parenthes[ie]s|paren)s?\b/g, '('], [/\bclosed? (?:bracket|parenthes[ie]s|paren)s?\b|\bright (?:bracket|parenthes[ie]s|paren)s?\b/g, ')'],
   [/\b(?:is |are )?(?:less|smaller|lower) than or equal to\b|\b(?:is |are )?at most\b/g, '<='], [/\b(?:is |are )?(?:greater|more|bigger|larger) than or equal to\b|\b(?:is |are )?at least\b/g, '>='],
@@ -40,10 +40,10 @@ const SPOKEN = [
   [/\bplus\b/g, PLUS], [/\bminus\b/g, MINUS], [/\bnegative\b/g, '-'], [/\btimes\b|\bmultiplied by\b/g, TIMES], [/\bdivided by\b|\bover(?! (?:the|time|an?|\[)\b)/g, OVER],
   [/\bcomma\b/g, ','],
 ];
-const TYPED = [[/[−–—]/g, '-'], [/[×·]/g, '*'], [/÷/g, '/'], [/²/g, '^2'], [/³/g, '^3'], [/≤|=</g, '<='], [/≥/g, '>='], [/π/g, ' pi '], [/θ/g, ' theta '], [/√/g, ' sqrt '], [/\*\*/g, '^'], [/[“”"`]/g, ' '], [/[‘’]/g, "'"], [/[?!;]+$/g, '']];
+const TYPED = [[/[−–—]/g, '-'], [/[×·]/g, '*'], [/÷/g, '/'], [/²/g, '^2'], [/³/g, '^3'], [/≤|=</g, '<='], [/≥/g, '>='], [/π/g, ' pi '], [/θ/g, ' theta '], [/√/g, ' sqrt '], [/\*\*/g, '^'], [/[“”"`]/g, ' '], [/[‘’]/g, "'"], [/[?;]+\s*$|(?<=[a-z]{3})!+\s*$/g, ''], [/\bto the third(?= power|\b(?! root))(?: power)?/g, '^3 '], [/\bto the second power\b/g, '^2 ']];
 const swap = (s, table) => table.reduce((t, [re, to]) => t.replace(re, to), s);
 /** The words as signs, small letters, single spaces. */
-const signs = (text) => swap(numbers(swap(String(text).toLowerCase(), TYPED).replace(/\s+/g, ' ')), SPOKEN).replace(/\s+/g, ' ').trim();
+const signs = (text) => swap(numbers(swap(String(text).toLowerCase(), TYPED).replace(/\s+/g, ' ')).replace(/\s+/g, ' '), SPOKEN).replace(/\s+/g, ' ').trim();
 
 // --- LaTeX, as far as it is written here, into the plain form that the reader takes ----------------------------
 function group(s, at, open = '{', close = '}') { // the text in the braces that begin at `at`, and where they end
@@ -114,10 +114,11 @@ function tokens(s) {
     const rest = s.slice(i);
     let m;
     if ((m = rest.match(/^\s+/))) { i += m[0].length; continue; }
+    if (/^[\d.]+e\d/.test(rest)) unsure('2e3');
     if ((m = rest.match(/^(?:\d+(?:\.\d+)?|\.\d+)/))) out.push({ k: 'num', v: +m[0] });
-    else if ((m = rest.match(/^(?:<=|>=|&&|[-+*/^()|,{}:<>=~[\]_⊕⊖⊘⊗⇑⟶'])/))) {
+    else if ((m = rest.match(/^(?:<=|>=|&&|[-+*/^()|,{}:<>=~[\]_⊕⊖⊘⊗⇑⇗⟶'])/))) {
       const said = '⊕⊖⊘⊗⇑'.indexOf(m[0]);
-      out.push(m[0] === '⟶' ? { k: 'of' } : { k: said < 0 ? m[0] : '+-/*^'[said], said: said >= 0 });
+      out.push(m[0] === '⟶' ? { k: 'of' } : m[0] === UP ? { k: '^', up: true } : { k: said < 0 ? m[0] : '+-/*^'[said], said: said >= 0 });
     } else if ((m = rest.match(/^[a-z]_\d/))) out.push({ k: 'id', v: m[0] });
     else if ((m = rest.match(/^(?:nroot|log10|ddx|integral|ceiling|[a-z]+)/))) {
       let w = m[0];
@@ -170,7 +171,12 @@ function read(text, { notes = [], sure = false } = {}) {
     if (take('-')) return neg(term(after));
     let a = power(), slash = false;
     for (;;) {
-      if (at('*')) { i++; a = bin('*', a, take('-') ? neg(power()) : power()); continue; }
+      if (at('*')) {
+        const { said } = T[i++], b = take('-') ? neg(power()) : power(), last = T[i - 1].k;
+        if (said && moving(a) && moving(b) && last !== ')' && b.t !== 'call' && (at('+') || at('-')) && T[i].said) doubt('"x times x minus 1"');
+        a = bin('*', a, b);
+        continue;
+      }
       if (at('/')) {
         const { said } = T[i++], b = take('-') ? neg(power()) : power();
         if (said) {
@@ -184,14 +190,15 @@ function read(text, { notes = [], sure = false } = {}) {
       }
       if (!starts()) return a;
       if (slash) doubt('1/2x can be two things');
-      if (T[i].k === 'num' && T[i - 1].k === 'num') unsure('two numbers side by side');
+      if (at('num')) unsure('a number behind something');
       a = bin('*', a, power());
     }
   }
   function power() {
     const a = atom();
     if (!at('^')) return a;
-    const { said } = T[i++];
+    const { said, up } = T[i++];
+    if ((said || up) && at('num') && T[i - 2].k === 'num' && T[i - 3]?.said && '+-'.includes(T[i - 3].k)) doubt('"x minus 1 squared"');
     if (at('(')) return bin('^', a, atom());
     const minus = !!take('-');
     let e = power();
@@ -212,6 +219,7 @@ function read(text, { notes = [], sure = false } = {}) {
       const v = T[i++].v;
       if ('fgh'.includes(v) && at("'")) { i++; need('('); const a = expr(); need(')'); return call(`${v}'`, a); }
       if ('fghpq'.includes(v) && at('(') && sure) { i++; const a = expr(); need(')'); return call(v, a); }
+      if ('fgh'.includes(v) && at('(')) unsure(`what ${v} is`);
       return id(v);
     }
     if (take('(')) { const a = expr(); if (take(',')) { const b = expr(); need(')'); return { t: 'point', a, b }; } need(')'); return a; }
@@ -239,10 +247,10 @@ function read(text, { notes = [], sure = false } = {}) {
       if (!starts() || T[i].k === 'fn') {
         if (T[i]?.k !== 'fn' || !spoken) unsure('a function of nothing');
       }
-      let a = at('id') && !spoken && T[i + 1]?.k === '^' && T[i + 1].said ? unsure('sine x squared') : power();
-      while (starts() && T[i].k !== 'fn') a = bin('*', a, power());
+      let a = at('id') && !spoken && T[i + 1]?.k === '^' && T[i + 1].up ? unsure('sine x squared') : power();
+      while (starts() && T[i].k !== 'fn') a = at('num') ? unsure('a number behind something') : bin('*', a, power());
       if (at('*') && T[i].said && !moving(a)) { i++; a = bin('*', a, power()); while (starts() && T[i].k !== 'fn') a = bin('*', a, power()); }
-      if (at('/') || (at('*') && T[i].said)) doubt('how far the function goes');
+      if (at('/') || (at('*') && T[i].said && T[i + 1]?.k !== 'fn')) doubt('how far the function goes');
       if (at('+') || at('-')) {
         if (!/^(?:arc)?(?:sin|cos|tan|sec|csc|cot)h?$/.test(f.v)) doubt('how far the function goes');
         if (T[i].said) {
@@ -292,7 +300,11 @@ function value(n, at) {
     case 'num': return n.v;
     case 'var': return n.v in at ? at[n.v] : n.v === 'pi' ? Math.PI : n.v === 'e' ? Math.E : unsure(`${n.v} has no value`);
     case 'neg': return -v(n.a);
-    case 'bin': { const a = v(n.a), b = v(n.b); return n.op === '+' ? a + b : n.op === '-' ? a - b : n.op === '*' ? a * b : n.op === '/' ? a / b : a ** b; }
+    case 'bin': {
+      const a = v(n.a), b = v(n.b);
+      if (n.op === '^' && a < 0 && n.b.t === 'bin' && n.b.op === '/' && n.b.a.t === 'num' && n.b.b.t === 'num' && n.b.b.v % 2 === 1 && Number.isInteger(n.b.a.v)) return (n.b.a.v % 2 ? -1 : 1) * (-a) ** b; // x^(1/3) goes on to the left
+      return n.op === '+' ? a + b : n.op === '-' ? a - b : n.op === '*' ? a * b : n.op === '/' ? a / b : a ** b;
+    }
     case 'cases': for (const r of n.rows) if (v(r.when)) return v(r.then); return n.rest ? v(n.rest) : NaN;
     case 'where': return v(n.when) ? v(n.body) : NaN;
     case 'and': return v(n.a) && v(n.b);
@@ -381,10 +393,10 @@ function tex(n) {
       if (n.op === '/') return `\\frac{${tex(n.a)}}{${tex(n.b)}}`;
       if (n.op === '^') return `${rank(n.a) < 4 || n.a.t === 'call' ? paren(tex(n.a)) : tex(n.a)}^{${tex(n.b)}}`;
       if (n.op === '*') {
-        const a = in_(n.a, 2), b = in_(n.b, 2), sign = /^[\d.]/.test(b) || /^\\frac/.test(a) && /^\\frac/.test(b) ? '\\cdot' : /\\(?:pi|theta)$/.test(a) && /^[a-z]/i.test(b) ? ' ' : '';
+        const a = n.a.t === 'num' ? tex(n.a) : in_(n.a, 2), b = in_(n.b, 2), sign = /^[\d.]/.test(b) || /^\\frac/.test(a) && /^\\frac/.test(b) ? '\\cdot' : /\\(?:pi|theta)$/.test(a) && /^[a-z]/i.test(b) ? ' ' : '';
         return a + sign + b;
       }
-      return `${tex(n.a)}${n.op}${in_(n.b, 2)}`;
+      { const b = in_(n.b, 2); return `${tex(n.a)}${n.op}${b[0] === '-' ? paren(b) : b}`; }
     }
     case 'call': {
       const a = n.args.map(tex);
@@ -412,10 +424,12 @@ function ggbOf(n) {
     case 'neg': return `-${in_(n.a, 2)}`;
     case 'bin':
       if (n.op === '^') return `${in_(n.a, 4)}^${rank(n.b) === 4 && n.b.t !== 'call' ? ggbOf(n.b) : `(${ggbOf(n.b)})`}`;
-      if (n.op === '*') return n.a.t === 'num' && n.b.t === 'var' ? `${in_(n.a, 2)}${n.b.v}` : `${in_(n.a, 2)} * ${in_(n.b, 2)}`;
-      return n.op === '/' ? `${in_(n.a, 3)} / ${in_(n.b, 3)}` : `${ggbOf(n.a)} ${n.op} ${in_(n.b, 2)}`;
+      if (n.op === '*') return n.a.t === 'num' && n.b.t === 'var' ? `${ggbOf(n.a)}${n.b.v}` : `${n.a.t === 'num' ? ggbOf(n.a) : in_(n.a, 2)} * ${in_(n.b, 2)}`;
+      if (n.op === '/') return `${in_(n.a, 3)} / ${in_(n.b, 3)}`;
+      { const b = in_(n.b, 2); return `${ggbOf(n.a)} ${n.op} ${b[0] === '-' ? `(${b})` : b}`; }
     case 'call': {
       const a = n.args.map(ggbOf);
+      if (!plainly && (n.f === 'min' || n.f === 'max')) return n.args.length === 2 ? `(((${a[0]}) + (${a[1]}) ${n.f === 'max' ? '+' : '-'} abs((${a[0]}) - (${a[1]}))) / 2)` : unsure('GeoGebra has no such command for functions');
       return n.f === 'log' ? (a[1] ? `log(${a[1]}, ${a[0]})` : `log10(${a[0]})`) : `${{ sign: 'sgn', arcsin: 'asin', arccos: 'acos', arctan: 'atan' }[n.f] || n.f}(${a.join(', ')})`;
     }
     case 'cases': return `If(${[...n.rows.flatMap((r) => [ggbOf(r.when), ggbOf(r.then)]), ...(n.rest ? [ggbOf(n.rest)] : [])].join(', ')})`;
@@ -427,7 +441,9 @@ function ggbOf(n) {
   }
 }
 /** For people: "2x^2 sin(x)". */
-const words = (n) => ggbOf(n).replace(/(?<!\/ )(?<![\d.])(\d+(?:\.\d+)?) \* (?=[a-z(])/g, '$1').replace(/(?<=\/ [\d.]+) \* | \* (?=\d)/g, ' · ').replace(/ \* /g, ' ').replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/&&/g, 'and').replace(/theta/g, 'θ').replace(/pi(?![a-z])/g, 'π');
+let plainly = false; // for people max stays max
+const words = (n) => { plainly = true; try { return worded(n); } finally { plainly = false; } };
+const worded = (n) => ggbOf(n).replace(/(?<!\/ )(?<![\d.])(\d+(?:\.\d+)?) \* (?=[a-z(])/g, '$1').replace(/(?<=\/ [\d.]+) \* | \* (?=\d)/g, ' · ').replace(/ \* /g, ' ').replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/&&/g, 'and').replace(/theta/g, 'θ').replace(/pi(?![a-z])/g, 'π');
 const rough = (v) => String(+v.toPrecision(2));
 const near = (v) => String(+v.toPrecision(5));
 /** A number as people write it: 0.75, 2/3, or as it is. */
@@ -523,7 +539,7 @@ class Sheet { // the lines that are being written
     const want = [...new Set(this.items.flatMap((i) => (i.kind === 'fit' ? [] : free(i.ast))))].sort(), own = new Set(this.used);
     for (const g of Object.keys(this.given)) if (!want.includes(g)) unsure(`there is no ${g}`);
     const made = want.filter((v) => !own.has(v)).map((v) => {
-      const g = this.given[v] || {}, lo = g.lo ?? Math.min(-10, 2 * (g.v ?? 0)), hi = g.hi ?? Math.max(10, 2 * (g.v ?? 0)), val = g.v ?? (lo <= 1 && hi >= 1 ? 1 : lo);
+      const g = this.given[v] || {}, lo = g.lo ?? Math.min(-10, 2 * (g.v ?? 0)), hi = g.hi ?? Math.max(10, 2 * (g.v ?? 0)), base = this.items.some((i) => JSON.stringify(i.ast).includes(`{"t":"bin","op":"^","a":{"t":"var","v":"${v}"}`) && !JSON.stringify(i.ast).includes(`"v":"${v}"},"b":{"t":"num"`)), val = g.v ?? (base && hi >= 2 ? 2 : lo <= 1 && hi >= 1 ? 1 : lo);
       if (g.lo !== undefined) this.note(`In Desmos, click the ends of the slider of ${v} to set them to ${near(lo)} and ${near(hi)}.`);
       return { kind: 'slider', name: v, value: val, ast: num(val), latex: `${v}=${digits(val)}`, geogebra: `${v} = Slider(${digits(lo)}, ${digits(hi)}, 0.1)`, set: `SetValue(${v}, ${digits(val)})`, what: `a slider for ${v}, now ${digits(val)}`, xml: { type: 'numeric', label: v, lo, hi, val } };
     });
@@ -689,14 +705,14 @@ const SHAPES = [
     tangent(sheet, sheet.fn(F, { left: 'f' }), F, placeOf(m[2]));
   }],
   [/^(?:a |the )?(unit )?circle\b(?!.*=)(.*)$/, (m, sheet) => {
-    const b = new Bits(m[2]), c = b.point(CENTRE) || [0, 0], over = b.num('\\bdiameter');
+    const b = new Bits(m[2]), mid = b.point(CENTRE) || b.point('\\bat'), c = mid || [0, 0], over = b.num('\\bdiameter');
     let r = m[1] ? 1 : b.num('\\bradius') ?? (over === null ? null : over / 2);
     const via = r === null ? b.point(THROUGH) : null;
     if (via) r = Math.hypot(via[0] - c[0], via[1] - c[1]);
     b.done();
     if (!(r > 0)) unsure('how large');
     const rr = +(r * r).toPrecision(12);
-    if (!m[1] && !/cent/.test(m[2])) sheet.note('Nothing was said about its centre, so it is at the origin.');
+    if (!m[1] && !mid) sheet.note('Nothing was said about its centre, so it is at the origin.');
     sheet.relation({ t: 'rel', ops: ['='], parts: [add(square(shifted(X, c[0])), square(shifted(Y, c[1]))), num(rr)] }, null, `a circle around (${c.map(near).join(', ')}) with radius ${near(r)}`);
     sheet.box = [c[0] - r, c[0] + r, c[1] - r, c[1] + r];
   }],
@@ -730,7 +746,7 @@ const SHAPES = [
     } else if (vertex || roots) sheet.note('Many parabolas fit that; I took the plain one that opens upwards.');
     return sheet.fn(tidy(add(mul(nice(a), shape), nice(up))));
   }],
-  [/^(?:a |the )?(horizontal |vertical |straight )?line\b(?! of best)(?!.*=.*[xy].*=)(.*)$/, (m, sheet) => {
+  [/^(?:a |the )?(horizontal |vertical |straight )?line\b(?! of best)(?! ?:? ?[xy] ?=)(.*)$/, (m, sheet) => {
     const b = new Bits(m[2]), kind = (m[1] || '').trim(), num_ = (v) => nice(+v.toPrecision(12));
     if (kind === 'horizontal' || kind === 'vertical') {
       const p = b.point(THROUGH), at = p ? p[kind === 'vertical' ? 0 : 1] : b.num(`\\b(?:at|through)(?: ${kind === 'vertical' ? 'x' : 'y'})?`);
@@ -863,7 +879,7 @@ function formula(s, sheet) {
 }
 
 const PLEASE = '(?:(?:hey |ok(?:ay)? )?bob,? )?(?:please |can you |could you |would you |will you |i want (?:you )?to |i(?:\'d| would) like (?:you )?to |i need (?:you )?to |let\'?s |now |just )*', TOOL = '(?:desmos|geo ?gebra)(?: (?:classic|graphing|calculator|suite))*';
-const STARTS = [new RegExp(`^${PLEASE}(?:(?:open|go to|use) ${TOOL}(?: and(?: then)?|,)+ )?(?:(?:in|on|with|using) ${TOOL},? )?(?:(?:graph|plot|draw|sketch|show|display|make|create|put|type|enter|add|give)(?: me| us)? )?(?:in ${TOOL} )?`), new RegExp(`^${TOOL}:? `)];
+const STARTS = [new RegExp(`^${PLEASE}(?:(?:open|go to|use) ${TOOL}(?: and(?: then)?|,)+ )?(?:(?:in|on|with|using) ${TOOL},? )?(?:(?:graph|plot|draw|sketch|shade|show|display|make|create|put|type|enter|add|give)(?: me| us)? )?(?:in ${TOOL} )?`), new RegExp(`^${TOOL}:? `)];
 /** Only what is to be drawn. */
 function request(s) {
   for (const re of STARTS) s = s.replace(re, '');
@@ -918,7 +934,7 @@ function expressions(text) {
       formula(part.replace(NOUN, ''), sheet);
     };
     const curveOfT = SHAPES[0][0].test(s);
-    const parts = curveOfT || /\{[^}]*:/.test(s) ? [s] : s.split(NEXT);
+    const parts = curveOfT || /^(?:the |an? )?(?:area|tangent|(?:definite )?integral)\b/.test(s) || /\{[^}]*:/.test(s) ? [s] : s.split(NEXT);
     if (parts.length > 1 && !pieces(s, new Sheet([], {}))) parts.forEach(one);
     else {
       const two = / and /.test(s) && !/[=<>]/.test(s) && !/\b(?:between|with|through|area|radius|table|points?)\b/.test(s) ? s.split(/ ?,(?: and)? | and /) : [];

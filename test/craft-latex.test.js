@@ -92,6 +92,14 @@ test('the critic strikes out what nobody measured, quoted or named', () => {
 });
 
 const only = { skip: TEX?.kind === 'tex' ? false : 'no TeX here' };
+test('points that are counted twice or do not add up are seen, and places to fill in keep their place', () => {
+  assert.equal(files('\\item [[your task]]\n\\\\[[town]]\n\\item[a] b')['main.tex'], '\\item {}[[your task]]\n\\\\{}[[town]]\n\\item[a] b\n');
+  const exam = (q) => measure({ request: 'an exam with 10 points', made: { kind: 'exam', pages: 1, look: look(`\\documentclass[addpoints]{exam}\\begin{document}\\begin{questions}${q}\\begin{solution}x\\end{solution}\\end{questions}\\end{document}`) } }).map((f) => f.what).join('\n');
+  assert.match(exam('\\question[10] A \\begin{parts}\\part[4] b \\part[6] c\\end{parts}'), /counted twice in 1 question/);
+  assert.match(exam('\\question[4] A \\question[5] B'), /add up to 9, 10 were asked for/);
+  assert.doesNotMatch(exam('\\question A \\begin{parts}\\part[4] b \\part[6] c\\end{parts}'), /points/i);
+});
+
 test('the PDF is made, with its sources and its pages to look at', only, async (t) => {
   const source = doc('\\section{A}\\label{s}See \\ref{s} and \\citet{lee2020}.\\newpage b\\newpage c\\bibliographystyle{plainnat}\\bibliography{refs}', '\\usepackage{natbib}\\usepackage[hidelinks]{hyperref}');
   const m = await tool.make({ source, title: 'P', options: {}, dir: folder(t), ready: { bib: BIB, tool: TEX, kind: 'paper' }, run });
