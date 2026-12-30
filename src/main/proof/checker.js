@@ -5,8 +5,9 @@ const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 
 const PATIENCE_MS = 4000;
+const LOADS_MS = 20e3; // the dictionaries are being read, and everything that is asked meanwhile waits for that
 function checker({ sources, make = () => new Worker(path.join(__dirname, 'worker.js'), { resourceLimits: { maxOldGenerationSizeMb: 700 } }) }) {
-  let worker = null, n = 0, crashes = 0;
+  let worker = null, n = 0, crashes = 0, loads = 0; // until when it may be reading dictionaries, 0 when it isn't
   const waiting = new Map();
   function end(value = null) {
     for (const [, w] of waiting) { clearTimeout(w.timer); w.done(value); }
@@ -23,16 +24,21 @@ function checker({ sources, make = () => new Worker(path.join(__dirname, 'worker
       if (!m.error) crashes = 0;
       w.done(m.error ? null : m.marks ?? m.ok ?? null);
     });
-    const gone = () => { if (worker === mine) { worker = null; crashes++; end(); } };
+    const gone = () => { if (worker === mine) { worker = null; loads = 0; crashes++; end(); } };
     mine.on('error', gone);
     mine.on('exit', gone);
     mine.unref?.();
-    ask({ load: sources() }, 20e3);
+    load();
   }
-  function ask(m, patience = PATIENCE_MS) {
+  function load() {
+    const until = (loads = Date.now() + LOADS_MS);
+    ask({ load: sources() }).then(() => { if (loads === until) loads = 0; });
+  }
+  function ask(m) {
     return new Promise((done) => {
-      const id = ++n;
-      waiting.set(id, { done, timer: setTimeout(() => { waiting.delete(id); done(null); }, patience) });
+      const id = ++n, timer = setTimeout(() => { waiting.delete(id); done(null); }, Math.max(PATIENCE_MS, loads - Date.now()));
+      timer.unref?.(); // Bob can be closed meanwhile
+      waiting.set(id, { done, timer });
       worker.postMessage({ n: id, ...m });
     });
   }
@@ -40,13 +46,12 @@ function checker({ sources, make = () => new Worker(path.join(__dirname, 'worker
     /** @returns the marks, or null when there is no answer */
     async check(text, how) {
       if (crashes > 3) return null;
-      const first = !worker;
       start();
-      return ask({ text, ...how, now: Number(how.now || Date.now()) }, first ? 20e3 : PATIENCE_MS);
+      return ask({ text, ...how, now: Number(how.now || Date.now()) });
     },
     /** Other dictionaries. */
-    reload() { if (worker) ask({ load: sources() }, 20e3); },
-    stop() { const old = worker; worker = null; crashes = 0; end(); old?.terminate?.(); },
+    reload() { if (worker) load(); },
+    stop() { const old = worker; worker = null; crashes = loads = 0; end(); old?.terminate?.(); },
   };
 }
 

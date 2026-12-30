@@ -190,3 +190,101 @@ test('words, languages and choices: kept locked away, and gone with one press', 
   r.api.drop(r.api.list()[0].id);
   assert.deepEqual([r.api.list(), r.values.proof, call('view').mine], [[], false, []]);
 });
+
+/** A mail with something serious in it, whose window can be moved and whose button can wander. */
+async function serious(t, o = {}) {
+  const r = await on(t, { outline: TO, ...o }), { send } = r.api.inside;
+  r.frame = { x: 0, y: 0, w: 900, h: 700 };
+  r.ctx.input.frame = () => ({ ...r.frame });
+  r.guard = () => r.wins.find((w) => w.title === 'Bob holds on');
+  r.moved = (dx, dy, whole = true) => {
+    if (whole) r.frame = { ...r.frame, x: r.frame.x + dx, y: r.frame.y + dy };
+    r.outline = r.outline.map((i) => ({ ...i, x: i.x + dx, y: i.y + dy }));
+    r.ctx.uia.outline = async () => ({ items: r.outline });
+  };
+  r.moved(0, 0);
+  await r.write('Hi Peter,\n');
+  await r.write('The offer is attached to this mail.');
+  await until(() => kinds(r).includes('name'), 'the name');
+  send.sync();
+  await until(() => r.guard()?.visible, 'the button to be covered');
+  return Object.assign(r, { send });
+}
+test('the cover over the button goes with its window: away at once, back where it comes to rest, and never over another program', async (t) => {
+  const r = await serious(t);
+  assert.deepEqual([r.guard().at.x, r.guard().at.y], [25, 30]);
+  r.moved(200, 80);
+  r.send.sync();
+  assert.equal(r.guard().visible, false, 'nothing stays where the window was');
+  r.send.sync();
+  await until(() => r.guard().visible, 'the cover at the new place');
+  assert.deepEqual([r.guard().at.x, r.guard().at.y], [225, 110]);
+  r.front = 55;
+  r.send.sync();
+  assert.equal(r.guard().visible, false);
+  assert.deepEqual([...r.bound.keys()].filter((k) => /Enter|Alt|\+P/.test(k)), []);
+});
+test('a button that wanders inside its window, or is gone, is noticed as well', async (t) => {
+  const r = await serious(t), now = Date.now;
+  t.after(() => { Date.now = now; });
+  r.moved(0, 60, false);
+  r.stamp++;
+  Date.now = () => now() + 4000;
+  r.send.sync();
+  await until(() => r.guard().at.y === 90, 'the cover to follow');
+  r.outline = r.outline.slice(0, 1);
+  r.stamp++;
+  Date.now = () => now() + 8000;
+  r.send.sync();
+  await until(() => !r.guard().visible, 'the cover to go');
+  assert.ok(r.bound.has('Control+Enter'), 'the keys are held all the same');
+});
+test('a gap that is opened or filled meanwhile holds or frees printing', async (t) => {
+  const { sending } = require('../src/main/proof/send');
+  const r = await serious(t);
+  let gaps = 0;
+  const bound = new Map(), keys = { register: (k, fn) => !!bound.set(k, fn), unregister: (k) => bound.delete(k) };
+  const s = sending({ ...r.ctx, electron: { globalShortcut: keys } }, { open: () => ({ kind: 'mail', hwnd: 77, marks: [{ kind: 'name' }], gaps }), again: async () => null, card: {} });
+  t.after(() => s.close());
+  s.sync();
+  assert.deepEqual([...bound.keys()], ['Control+Enter', 'Alt+S']);
+  gaps = 1;
+  s.sync();
+  assert.ok(bound.has('Control+P'));
+  gaps = 0;
+  s.sync();
+  assert.deepEqual([...bound.keys()], ['Control+Enter', 'Alt+S']);
+});
+test('Enter pressed in another program, before he has seen that they went there, goes there without a question', async (t) => {
+  const r = await serious(t);
+  r.front = 55;
+  r.bound.get('Control+Enter')();
+  await until(() => r.combos.includes('ctrl+enter'), 'the key');
+  assert.notEqual(r.card()?.kind, 'hold');
+  assert.equal(r.guard().visible, false);
+});
+test('while he holds on they go to another window: card, cover and Escape go, and nothing is sent', async (t) => {
+  const r = await serious(t);
+  r.emit(r.guard(), 'signs:guardclick');
+  await until(() => r.goOn, 'the second');
+  assert.ok(r.bound.has('Escape'));
+  const goOn = r.goOn;
+  r.front = 55;
+  r.send.sync();
+  assert.deepEqual([r.send.holding(), r.bound.has('Escape'), r.guard().visible], [false, false, false]);
+  await goOn();
+  await wait(20);
+  assert.deepEqual(r.combos, []);
+});
+test('a window that is moved in the second he holds on: the button is clicked where it is now, or not at all', async (t) => {
+  for (const there of [true, false]) {
+    const r = await serious(t);
+    r.emit(r.guard(), 'signs:guardclick');
+    await until(() => r.goOn, 'the second');
+    r.moved(200, 80);
+    if (!there) r.outline = r.outline.slice(0, 1);
+    r.goOn();
+    await wait(30);
+    assert.deepEqual(r.combos, there ? ['click 260,140'] : []);
+  }
+});
