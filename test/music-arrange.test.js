@@ -1,0 +1,69 @@
+'use strict';
+// A few lines become a whole song: every genre, from almost nothing, with parts that differ; and what is written out stays so.
+require('./own-home');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { compile } = require('../src/main/craft/music/score');
+const { GENRES } = require('../src/main/craft/music/genres');
+const { brief } = require('../src/main/craft/tools/music');
+
+const made = (x) => { const r = compile(x); assert.deepEqual(r.wrong, [], JSON.stringify(x)); return r.piece; };
+const of = (p, name) => p.tracks.find((t) => t.id === name || t.name.toLowerCase() === name);
+const names = (p) => p.sections.map((s) => s.name.replace(/ \d+$/, ''));
+
+test('each genre becomes a song with a beginning, a contrast and an end from its name alone', () => {
+  for (const genre of Object.keys(GENRES)) for (const seed of ['one', 'two', 'three']) {
+    const p = made({ genre, seed }), playing = p.sections.map((s) => s.playing.length), full = Math.max(...playing);
+    assert.ok(p.sections.length >= 4, `${genre}: ${names(p)}`);
+    assert.equal(names(p)[0], 'Intro'); assert.equal(names(p).at(-1), 'Outro');
+    assert.ok(playing[0] < full && playing.at(-1) < full, `${genre} begins and ends with less: ${playing}`);
+    assert.ok(p.seconds > 55 && p.seconds < 140, `${genre}: ${p.seconds}`);
+    const lead = of(p, 'lead').notes, hook = p.sections.find((s) => ['Hook', 'Drop', 'Theme'].includes(s.name)), here = lead.filter((x) => x.at >= hook.beat && x.at < hook.beat + hook.beats);
+    const half = (n) => here.filter((x) => Math.floor((x.at - hook.beat) / (2 * p.perBar)) === n).map((x) => `${((x.at - hook.beat) % (2 * p.perBar)).toFixed(1)}`).join();
+    assert.equal(half(0), half(2), `${genre}: the motif comes back in the rhythm it had`);
+    const top = Math.max(...here.map((x) => x.pitch)), when = here.find((x) => x.pitch === top).at - hook.beat;
+    assert.ok(when >= hook.beats / 2, `${genre}: the highest tone comes late, not at ${when} of ${hook.beats}`);
+  }
+});
+
+test('the same sketch is the same song, another seed another one', () => {
+  const song = (seed) => JSON.stringify(made({ genre: 'pop', seed }).tracks.map((t) => [t.sound || t.id, t.notes.slice(0, 40).map((x) => [x.beat.toFixed(2), x.pitch])]));
+  assert.equal(song('red kite'), song('red kite'));
+  assert.equal(new Set(['red kite', 'tin roof', 'last bus', 'wet grass', 'open door'].map(song)).size, 5);
+});
+
+test('length, form, only, without and parts do what they say', () => {
+  for (const [length, least, most] of [[15, 9, 20], ['0:30', 24, 37], [60, 52, 69], ['2:30', 135, 165], ['3 min', 160, 200]]) for (const genre of ['pop', 'techno', 'lofi']) { const s = made({ genre, length }).seconds; assert.ok(s >= least && s <= most, `${genre} ${length}: ${s}`); }
+  assert.deepEqual(names(made({ genre: 'pop', form: 'hook 8, verse 8, hook 8' })), ['Hook', 'Verse', 'Hook']);
+  assert.equal(made({ genre: 'lofi', form: 'loop' }).sections.length, 1);
+  const piano = made({ genre: 'orchestral', only: 'piano' });
+  assert.ok(piano.tracks.filter((t) => t.group !== 'fx').every((t) => t.sound === 'piano'), piano.tracks.map((t) => t.sound).join());
+  assert.ok(!made({ genre: 'lofi', without: 'drums' }).tracks.some((t) => t.drum));
+  assert.ok(!of(made({ genre: 'house', without: 'hat' }), 'hat'));
+  const quiet = made({ genre: 'trap', form: 'verse 8, hook 8, bridge 8, hook 8', parts: { bridge: { without: 'drums' }, 'hook 2': { play: { lead: false } } } });
+  assert.ok(!quiet.sections[2].playing.some((id) => /kick|rim|hat|clap/.test(id)));
+  assert.ok(quiet.sections[1].playing.includes('lead') && !quiet.sections[3].playing.includes('lead'));
+});
+
+test('what is written out is played as written', () => {
+  const p = made({ genre: 'trap', key: 'F minor', mood: 'dark', motif: 'c5:4 eb5:4 f5:8', chords: { verse: 'Fm | Db', hook: 'Db | Eb | Fm | Cm' }, form: 'verse 8, hook 8', tracks: { bass: { patterns: { a: '1:16' } }, drums: { patterns: { hook: { kick: 'x...............' } } } } });
+  assert.deepEqual(of(p, 'bass').notes.map((x) => Math.round(x.at)), Array.from({ length: 16 }, (_, i) => i * 4));
+  const kicks = of(p, 'kick').notes.filter((x) => x.at >= 32 && x.at < 60).map((x) => x.at % 4);
+  assert.ok(kicks.length === 7 && kicks.every((x) => x === 0), kicks.join());
+  assert.deepEqual(p.chords.slice(0, 2).map((c) => c.symbol), ['Fm', 'Db']);
+  assert.deepEqual(of(p, 'lead').notes.filter((x) => x.at >= 32).slice(0, 3).map((x) => [x.at - 32, x.pitch % 12]), [[0, 0], [1, 3], [2, 5]]);
+  // A score with parts of its own is none of the arranger's business.
+  const full = made({ genre: 'pop', tracks: { keys: { sound: 'piano', patterns: { a: 'x:16' } } }, sections: [{ name: 'A', bars: 4, play: { keys: 'a' } }] });
+  assert.equal(full.arranged, null); assert.equal(full.tracks.length, 1);
+});
+
+test('a motif that was miscounted is evened out instead of sent back', () => {
+  for (const motif of ['g4:2 c5:2 e5:3 .:1 g5:4', 'g4:4 c5:4 e5:4 .:4 g5:8 e5:4', 'c5 d5 e5', 'c5:8 d5:8 g5:8 | e5:4', '[c5 e5]:4 g5:6 .:6 a5:12 g5:4']) assert.ok(of(made({ genre: 'pop', key: 'C major', motif }), 'lead').notes.length > 6, motif);
+});
+
+test('the example in the instructions is a song, and nonsense is named', () => {
+  const p = made(JSON.parse(brief.slice(brief.indexOf('{\n "genre"'), brief.indexOf('\n}\nFrom it') + 2)));
+  assert.equal(of(p, 'lead').sound, 'vocal chop');
+  assert.match(compile({ genre: 'pop', key: 'H sharp', mood: 'x' }).wrong.join(), /no key/);
+  assert.match(compile({ genre: 'pop', sounds: { lead: 'kazoo orchestra' }, mood: 'x' }).wrong.join(), /kazoo/);
+});
