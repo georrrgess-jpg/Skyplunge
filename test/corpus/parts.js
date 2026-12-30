@@ -442,8 +442,11 @@ exports.SAID = {
   'ocr|agent': [
     'scan this page',
   ],
+  craft: [
+    'design a logo for my bakery', 'make a poster for our jazz night on friday', 'design a youtube thumbnail for my cooking video',
+  ],
   art: [
-    'draw a fox in the snow at sunset', 'design a logo for my bakery', 'paint my garden as an oil painting', 'draw a cat for free', 'draw a cat yourself', 'um can you draw me a dragon',
+    'draw a fox in the snow at sunset', 'paint my garden as an oil painting', 'draw a cat for free', 'draw a cat yourself', 'um can you draw me a dragon',
     'sketch a house by the sea', 'make a picture of a sunset over the sea', 'draw beach.jpg from my downloads', 'draw a horse, no, a donkey', 'paint a portrait of a fox in a suit',
     'make me a wallpaper with mountains',
   ],
