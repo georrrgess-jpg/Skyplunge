@@ -409,7 +409,14 @@ class Machine {
         for (const g of got.slice(1)) { const q = round3(g); if (sum.length * q.length > 60000) throw bad('minkowski() of forms with so many corners takes too long. Use rbox(), or hull() of balls, or a smaller $fn.'); const f = F.hull(sum.flatMap((a) => q.map((b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]))), used = new Set(f.faces.flat()); sum = f.points.filter((_, i) => used.has(i)); }
         return [this.leaf(F.hull(sum), m, { kind: 'mesh', convex: true })];
       }
-      case 'resize': throw bad('resize() is not known here. Give the sizes themselves.');
+      case 'resize': {
+        const got = this.inner(s, here, F.ONE);
+        if (!got.length) return [];
+        const tree = this.join('union', got, s), want = v3(p.newsize ?? p.v ?? 0, 'the new size'), auto = p.auto !== undefined && [].concat(p.auto).some(truth);
+        const at = tree.rings || tree.flat ? F.flatten(tree).flat().map(([x, y]) => [x, y, 0]) : this.cloud(tree), now = [0, 1, 2].map((k) => { let lo = Infinity, hi = -Infinity; for (const q of at) (lo = Math.min(lo, q[k])), (hi = Math.max(hi, q[k])); return hi - lo; });
+        const by = want.map((v, k) => (v > 0 && now[k] > 1e-9 ? v / now[k] : 0)), most = auto ? Math.max(...by) || 1 : 1;
+        return within(F.scale(by.map((v) => v || most)));
+      }
     }
     return [];
   }

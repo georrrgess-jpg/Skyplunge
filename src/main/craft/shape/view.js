@@ -97,9 +97,9 @@ const boxOf = (meshes) => { const b = [Infinity, Infinity, Infinity, -Infinity, 
 
 /**
  * A sheet: the thing at an angle and, in one scale, from the front, the right and the top, with its measures.
- * @param o { title, meshes: [{ name, … }], lines: ['wall 2', …], notes }
+ * @param o { title, meshes: [{ name, … }], inside: the same cut through the middle, lines: ['wall 2', …], notes }
  */
-function sheet({ title, meshes, lines = [] }) {
+function sheet({ title, meshes, inside = null, lines = [] }) {
   const W = 1500, H = 1060, p = new Paint(W, H), b = boxOf(meshes), [dx, dy, dz] = [b[3] - b[0], b[4] - b[1], b[5] - b[2]];
   p.text(34, 50, title, { size: 28, bold: true });
   p.text(34, 76, `${short(dx)} × ${short(dy)} × ${short(dz)} mm`, { size: 17, fill: '#51606e' });
@@ -117,6 +117,10 @@ function sheet({ title, meshes, lines = [] }) {
   measure(p, [left, top], [left, top + dz * s], short(dz), 26);
   measure(p, [left + dx * s + gap, top + dz * s], [left + dx * s + gap + dy * s, top + dz * s], short(dy), 26);
   measure(p, [left, top + dz * s + gap], [left, top + dz * s + gap + dy * s], short(dy), 26);
+  if (inside?.length) { // below the view from the right, and as large as the room allows
+    const x0 = left + dx * s + gap, y0 = top + dz * s + gap, k = Math.min(s * 1.6, (1480 - x0) / dy, (990 - y0) / dz);
+    if (k > 0 && dy * k > 24 && dz * k > 4) { show(p, inside, { x: x0 - 6, y: y0 - 6, w: dy * k + 12, h: dz * k + 12, side: 'right', scale: k }); name(x0, y0, 'Cut through the middle'); }
+  }
   let y = 668, x = 490;
   if (meshes.length > 1) for (const m of meshes.slice(0, 8)) { p.rect(x, y - 12, 14, 14, { fill: m.color, stroke: '#33363b', width: 0.8, r: 3 }).text(x + 22, y, m.name || 'part', { size: 15 }); y += 23; }
   if (meshes.length > 1) y += 8;
@@ -126,9 +130,9 @@ function sheet({ title, meshes, lines = [] }) {
 }
 
 /** How it lies on the printer; what would need support is red. */
-function plate({ meshes, bed, lines = [] }) {
+function plate({ meshes, bed, title = 'On the printer', lines = [] }) {
   const p = new Paint(1400, 900), b = boxOf(meshes), size = Math.max(b[3] - b[0], b[4] - b[1]), field = bed.map((v) => Math.min(v, Math.max(60, Math.ceil((size + 24) / 20) * 20)));
-  p.text(30, 44, 'On the printer', { size: 24, bold: true });
+  p.text(30, 44, title, { size: 24, bold: true });
   show(p, meshes, { x: 10, y: 60, w: 860, h: 800, side: 'corner', bed: field, pad: 20 });
   p.text(900, 80, 'From below', { size: 16, fill: '#6b7885' });
   show(p, meshes, { x: 890, y: 90, w: 490, h: 440, side: 'below' });

@@ -203,6 +203,25 @@ test('a lid sits on its box by itself', () => {
   near(b.max[2], 22); near(b.min[2], 16);
 });
 
+test('a box for the laser: the plates fill it without running into each other, and are cut as they lie', async (t) => {
+  const source = 'laser_box([100, 80, 60], 3, lid = true) translate([0, -40, 30]) rotate([90, 0, 0]) cylinder(d = 20, h = 20, center = true);', list = parts(source).map((p) => ({ name: p.name, tree: p.tree, mesh: compute(p.tree) }));
+  assert.deepEqual(list.map((p) => p.name), ['bottom', 'front', 'back', 'left', 'right', 'lid', 'lid inside']);
+  assert.deepEqual(checks.fits(list, { laser: true }).found, []);
+  near(list.slice(0, 5).reduce((n, p) => n + volume(p.mesh), 0), 100 * 80 * 60 - 94 * 74 * 57 - 3 * 100 * Math.PI, 8); // nothing missing in the corners either
+  const dir = folder(t), made = await tool.make({ source, title: 'Tea', options: { laser: 'yes' }, dir });
+  assert.match(made.facts.sheet, /^3 mm thick/);
+  assert.ok(!made.facts.material && !made.found.length, JSON.stringify(made.found));
+  const svg = fs.readFileSync(made.files.find((f) => /svg$/.test(f.path)).path, 'utf8');
+  assert.ok(Number(svg.match(/height="([\d.]+)mm/)[1]) > 60, svg.slice(0, 200));
+});
+
+test('letters can be told how wide they are', () => {
+  const b = checks.boxOf(whole('label("NOOR", 10, 1, w = 42);').points);
+  near(b.size[0], 42, 0.01);
+  assert.ok(b.size[1] > 5 && b.size[1] < 15);
+  near(checks.boxOf(whole('resize([10, 0, 30]) cube([5, 6, 10]);').points).size[2], 30);
+});
+
 test('a bed can be named by the printer', () => {
   assert.deepEqual(work.bedOf({ printer: 'Bambu A1 mini' }), [180, 180, 180]);
   assert.deepEqual(work.bedOf({ bed: '300 x 300 x 400 mm' }), [300, 300, 400]);

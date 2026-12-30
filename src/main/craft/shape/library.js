@@ -75,6 +75,20 @@ module thread(d, pitch, h, clear = 0) {
   }
   if (clear > 0) { translate([0, 0, -0.01]) cylinder(r1 = R + 0.2, r2 = R - e, h = e + 0.2); translate([0, 0, h - e - 0.19]) cylinder(r1 = R - e, r2 = R + 0.2, h = e + 0.2); }
 }
+// Box from flat plates that are cut out and glued: tabs on all edges, open above, or with a lid that lies on it. What stands in { } behind it is cut out of the plates.
+module laser_box(size, t = 3, tab = 14, lid = false) {
+  w = size[0]; d = size[1]; h = size[2];
+  module comb(l, k) { n = max(3, 2 * floor(l / tab / 2) + 1); for (i = [k : 2 : n - 1]) translate([-l / 2 + i * l / n, -t, -t]) cube([l / n, 2 * t, 2 * t]); }
+  module below(k) { for (s = [-1, 1]) translate([0, s * d / 2, 0]) comb(w, k); }
+  module beside(k) { for (s = [-1, 1]) translate([s * w / 2, 0, 0]) rotate(90) comb(d, k); }
+  module upright(k) { for (s = [-1, 1], r = [-1, 1]) translate([s * w / 2, r * d / 2, h / 2]) rotate([0, 90, 0]) comb(h, k); }
+  part("bottom") difference() { translate([-w / 2, -d / 2, 0]) cube([w, d, t]); below(0); beside(0); children(); }
+  part("front", turn = [90, 0, 0]) difference() { translate([-w / 2, -d / 2, 0]) cube([w, t, h]); below(1); upright(1); children(); }
+  part("back", turn = [90, 0, 0]) difference() { translate([-w / 2, d / 2 - t, 0]) cube([w, t, h]); below(1); upright(1); children(); }
+  part("left", turn = [0, 90, 0]) difference() { translate([-w / 2, -d / 2, 0]) cube([t, d, h]); beside(1); upright(0); children(); }
+  part("right", turn = [0, 90, 0]) difference() { translate([w / 2 - t, -d / 2, 0]) cube([t, d, h]); beside(1); upright(0); children(); }
+  if (lid) { part("lid") difference() { translate([-w / 2, -d / 2, h]) cube([w, d, t]); children(); } part("lid inside") difference() { translate([-w / 2 + t + 0.4, -d / 2 + t + 0.4, h - t]) cube([w - 2 * t - 0.8, d - 2 * t - 0.8, t]); children(); } }
+}
 // Cap that is screwed on thread(d, pitch, h) at the same place: open below, closed above, ribs for the fingers.
 module screw_cap(d, pitch, h, wall = 2.4, top = 2.4) {
   D = d + 0.8 + 2 * wall; n = floor(D * 0.7);
@@ -129,7 +143,7 @@ module hinge(l = 60, leaf = 25, t = 3, r = 4, knuckles = 5, clear = 0.4, side = 
   if (side <= 0) half(-1, 1);
 }
 // Letters that stand up from z = 0, their middle at 0, 0.
-module label(words, size = 10, h = 1) { linear_extrude(height = h) text(str(words), size = size, font = "Liberation Sans:style=Bold", halign = "center", valign = "center"); }
+module label(words, size = 10, h = 1, w = 0) { linear_extrude(height = h) resize([w, 0], auto = w > 0) text(str(words), size = size, font = "Liberation Sans:style=Bold", halign = "center", valign = "center"); }
 // Three-cornered rib: a along x, b up z, t thick, in the corner at 0, 0, 0.
 module rib(a, b, t = 3) { translate([0, t / 2, 0]) rotate([90, 0, 0]) linear_extrude(height = t) polygon([[0, 0], [a, 0], [0, b]]); }
 // Hollow round filling l long along y for the inner corner between a floor and a wall that stands at x = 0.
