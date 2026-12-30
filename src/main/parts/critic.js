@@ -81,7 +81,7 @@ module.exports = (ctx) => {
     return v;
   }
   /** What is still wrong with the one that was kept. */
-  const open = (made) => (made.marks?.length ? made.marks : (made.findings || []).map((text) => (typeof text === 'string' ? { text, what: text, place: '', fix: '' } : text))).concat((made.local?.findings || []).filter((f) => f.grave).map((f) => ({ place: f.at || '', what: f.what, fix: f.fix || '', text: f.what }))).slice(0, 8);
+  const open = (made) => (made.marks?.length ? made.marks : (made.findings || []).map((text) => (typeof text === 'string' ? { text, what: text, place: '', fix: '' } : text))).concat((made.local?.findings || []).filter((f) => f.grave).map((f) => ({ place: f.at || '', what: f.what, fix: f.fix || '', text: f.what }))).filter((f, i, all) => all.findIndex((x) => x.text === f.text) === i).slice(0, 8);
 
   // --- what he writes himself ---------------------------------------------------------------------------
   /** A longer text is read once more before it is handed over, see ../critic/writing.js. The sentence that is spoken stays. */

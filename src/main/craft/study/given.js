@@ -41,7 +41,7 @@ const named = (text, ext) => [...String(text).matchAll(WITH_END)].map((m) => (m[
 const KIND = '(?:notes?|slides?|lectures?|files?|pdfs?|documents?|tables?|spreadsheets?|csv|excel(?: file| sheet)?|data(?: ?set| file)?|papers?|chapters?|handouts?|word (?:file|document))';
 const THIS = new RegExp(`\\b(?:from|of|in|on|with|for|analy[sz]e|plot|load|use|using|into|explore|clean) (?:this|that|these|the open|the selected|my open)(?: ${KIND})?\\b|\\bwhat(?:’s|'s| is) (?:open|selected)\\b`, 'i');
 const LATEST = new RegExp(`\\bthe (?:last|latest|newest)(?: ${KIND})?(?: (?:i|that i))?(?: downloaded| download)?\\b`, 'i');
-const CALLED = new RegExp(`\\b(?:my|the|our)\\s+((?:[\\p{L}\\p{N}_&'’.-]+\\s+){0,5}?${KIND}(?:\\s+(?:on|about|called|named|for|from)\\s+(?:[\\p{L}\\p{N}_&'’.-]+\\s*){1,5})?)`, 'giu');
+const CALLED = new RegExp(`\\b(?:my|the|our)\\s+((?:[\\p{L}\\p{N}_&'’.-]+\\s+){0,5}?${KIND}(?:\\s+(?:\\d{1,3}|${KIND}))*(?:\\s+(?:on|about|called|named|for|from)\\s+(?:[\\p{L}\\p{N}_&'’.-]+\\s*){1,5})?)`, 'giu');
 const EMPTY = new Set('the my our a an of on in about called named for from with and to file files data dataset set document documents table'.split(' '));
 
 /**
@@ -84,7 +84,8 @@ async function find({ ctx, request, ext, project = null, after = [], most = 4 })
     const words = plain(said).split(' ').filter((w) => !EMPTY.has(w));
     if (!words.some((w) => !new RegExp(`^${KIND}$`, 'i').test(w))) continue;
     const list = await all(rootsOf(ctx), ext), fits = (f, ws) => { const own = plain(path.basename(f, path.extname(f))).split(' '); return ws.every((w) => own.some((o) => o === w || o.replace(/s$/, '') === w.replace(/s$/, ''))); };
-    const own = words.filter((w) => !new RegExp(`^${KIND}$`, 'i').test(w)), hits = list.filter((f) => fits(f, words)), loose = hits.length ? hits : own.length > 1 || own.join('').length > 5 ? list.filter((f) => fits(f, own)) : [];
+    // "Lecture 3 respiration.pdf" are "my lecture 3 notes" too: only what says the form of a file may be missing in its name.
+    const own = words.filter((w) => /^(?:lecture|chapter)s?$/.test(w) || !new RegExp(`^${KIND}$`, 'i').test(w)), hits = list.filter((f) => fits(f, words)), loose = hits.length ? hits : own.length > 1 || own.join('').length > 5 ? list.filter((f) => fits(f, own)) : [];
     if (loose.length) return { files: loose.slice(0, 1), how: 'named' };
   }
   return { files: [], how: '' };

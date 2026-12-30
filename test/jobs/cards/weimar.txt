@@ -1,0 +1,40 @@
+wish: Make German Anki flashcards from weimar.txt
+title: Weimarer Republik
+```
+deck: Geschichte::Weimarer Republik
+tags: geschichte weimar
+
+Q: Wer rief am 9. November 1918 in Berlin die Republik aus?
+A: Philipp Scheidemann
+S: Seite 1
+
+Q: Warum tagte die Nationalversammlung 1919 in Weimar und nicht in Berlin?
+A: In Berlin war es zu unruhig
+S: Seite 1
+
+C: Der erste Reichspräsident der Weimarer Republik war {{c1::Friedrich Ebert}}.
+S: Seite 1
+
+C: {{c1::Artikel 48::welcher Artikel?}} der Verfassung erlaubte dem Reichspräsidenten Notverordnungen am Reichstag vorbei.
+S: Seite 1
+
+Q: Warum saßen im Reichstag der Weimarer Republik so viele kleine Parteien?
+A: Es gab keine Sperrklausel
+S: Seite 1
+
+Q: Warum besetzten französische und belgische Truppen 1923 das Ruhrgebiet?
+A: Deutschland war mit den Reparationen im Rückstand
+S: Seite 2
+
+Q: Wie führte der passive Widerstand im Ruhrgebiet zur Hyperinflation?
+A: Die Regierung druckte Geld, um die Streikenden zu bezahlen
+S: Seite 2
+
+C: Im November 1923 beendete die {{c1::Rentenmark::Währung}} die Inflation.
+S: Seite 2
+
+Q: Woran passte der Dawes-Plan die Reparationen an?
+A: An die Wirtschaftskraft Deutschlands
+E: Er brachte auch amerikanische Kredite.
+S: Seite 2
+```

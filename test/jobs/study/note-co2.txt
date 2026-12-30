@@ -1,0 +1,70 @@
+tool: notebook
+wish: do a time series analysis on co2.csv with charts of the trend and the season
+=====
+title: CO2 on Mauna Loa
+```python
+# %% [markdown]
+# # How did the CO₂ in the air change from 1959 to 1997?
+# One row is the mean of one month, in parts per million (ppm). Neighbouring months are alike, so tests for independent values do not fit; the trend and the season are taken apart instead.
+# %% shows: how complete it is
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from statsmodels.tsa.seasonal import seasonal_decompose
+df = pd.read_csv("co2.csv")
+df["date"] = pd.to_datetime(dict(year=df["year"], month=df["month"], day=1))
+s = df.set_index("date")["co2_ppm"].asfreq("MS")
+print("months:", len(s), " gaps:", int(s.isna().sum()), " from", s.index[0].date(), "to", s.index[-1].date())
+# %% shows: the whole series
+fig, ax = plt.subplots(figsize=(8, 4))
+ax.plot(s.index, s.values, color="#0072B2", lw=1)
+ax.set(xlabel="Year", ylabel="CO₂ (ppm)", title="CO₂ rose every decade, with a wave each year")
+fig.tight_layout()
+plt.show()
+# %% [markdown]
+# ## Trend and season
+# The wave has the same height all the time, so trend and season are added, not multiplied.
+# %% shows: trend, and growth in each decade
+parts = seasonal_decompose(s, model="additive", period=12)
+trend = parts.trend.dropna()
+yearly = s.resample("YS").mean()
+growth = yearly.diff().dropna()
+g = growth.groupby((growth.index.year // 10) * 10).mean()
+print("first year", round(yearly.iloc[0], 1), " last year", round(yearly.iloc[-1], 1))
+g.rename("ppm per year").round(2).to_frame()
+# %% shows: the season
+season = parts.seasonal.groupby(parts.seasonal.index.month).first()
+print("highest in month", int(season.idxmax()), f"({season.max():+.1f} ppm), lowest in month", int(season.idxmin()), f"({season.min():+.1f} ppm)")
+fig, ax = plt.subplots(figsize=(7, 3.8))
+ax.plot(season.index, season.values, marker="o", color="#009E73")
+ax.axhline(0, color="black", lw=0.6)
+ax.set_xticks(range(1, 13), ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
+ax.set(xlabel="Month", ylabel="Away from the trend (ppm)", title="Highest in May, lowest in autumn")
+fig.tight_layout()
+plt.show()
+# %% shows: what is left over
+r = parts.resid.dropna()
+fig, ax = plt.subplots(figsize=(8, 3))
+ax.plot(r.index, r.values, color="#5b6577", lw=0.8)
+ax.axhline(0, color="black", lw=0.6)
+ax.set(xlabel="Year", ylabel="Left over (ppm)", title="What trend and season do not explain stays small")
+fig.tight_layout()
+plt.show()
+print("spread of what is left over:", round(r.std(), 2), "ppm")
+# %% [markdown]
+# ## Conclusion
+# (to be written)
+#
+# ## Limits
+# The series says that and how fast it rose, not why. It ends in 1997 and must not be carried on beyond that without newer values.
+```
+=====
+score: 8
+wrong: conclusion missing
+```change
+<<<<
+# (to be written)
+====
+# CO₂ rose from 315.8 ppm in 1959 to 363.8 ppm in 1997, and it rose faster in the later decades: 0.86 ppm a year in the 1960s, 1.61 in the 1980s and 1.38 in the 1990s. On top of that lies a wave each year, highest in May (+3.0 ppm) and lowest in October (-3.3 ppm). Trend and season together explain nearly everything; what is left over varies by only 0.27 ppm.
+>>>>
+```

@@ -1,0 +1,58 @@
+tool: notebook
+wish: make a jupyter notebook that shows the central limit theorem to first year students
+=====
+title: Central limit theorem
+```python
+# %% [markdown]
+# # Why do means become bell-shaped?
+# The **central limit theorem** says: take many samples from almost any distribution, write down the mean of each, and these means follow a bell curve, the better the larger the samples are. Everything here is simulated example data, not measurements.
+# %% shows: a very lopsided distribution
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+rng = np.random.default_rng(1)
+waits = rng.exponential(scale=5, size=10_000)
+fig, ax = plt.subplots(figsize=(7, 3.8))
+ax.hist(waits, bins=60, color="#56B4E9", edgecolor="white")
+ax.set(xlabel="Waiting time (minutes)", ylabel="Number of people", title="Single waiting times are far from bell-shaped (simulated)")
+fig.tight_layout()
+plt.show()
+print(f"mean {waits.mean():.2f}, standard deviation {waits.std(ddof=1):.2f}")
+# %% [markdown]
+# ## Means of samples
+# Now we ask groups of 2, 10 and 50 people and write down only the mean of each group, 5000 times over. The theorem says that the spread of these means is $\sigma/\sqrt{n}$.
+# %% shows: the means for three sizes of samples
+fig, axes = plt.subplots(1, 3, figsize=(11, 3.8))
+rows = []
+for ax, n in zip(axes, [2, 10, 50]):
+    m = rng.exponential(scale=5, size=(5000, n)).mean(axis=1)
+    x = np.linspace(m.min(), m.max(), 200)
+    ax.hist(m, bins=40, density=True, color="#56B4E9", edgecolor="white")
+    ax.plot(x, stats.norm(5, 5 / np.sqrt(n)).pdf(x), color="#D55E00")
+    ax.set(title=f"Groups of {n}", xlabel="Mean of the group (minutes)")
+    rows.append((n, m.std(ddof=1), 5 / np.sqrt(n), stats.skew(m)))
+axes[0].set_ylabel("Density")
+fig.suptitle("The larger the group, the closer to the bell curve (orange)")
+fig.tight_layout()
+plt.show()
+# %% shows: spread as simulated and as the theorem says
+print(" n   simulated  sigma/sqrt(n)  skew")
+for n, sim, theory, skew in rows:
+    print(f"{n:2d}   {sim:8.2f}   {theory:8.2f}   {skew:7.2f}")
+# %% [markdown]
+# ## Conclusion
+# (to be written)
+#
+# ## Limits
+# It is a simulation with one distribution. For very heavy tails, where the variance is infinite, the theorem does not hold. **Try it:** change `exponential` to `uniform`. Does it need larger or smaller groups?
+```
+=====
+score: 9
+wrong: conclusion missing
+```change
+<<<<
+# (to be written)
+====
+# Single waiting times are strongly lopsided, yet the means of groups of 50 lie nearly on a bell curve in this simulated example. The spread of the means shrinks as the theorem says: from 3.5 minutes with groups of 2 to 0.7 with groups of 50.
+>>>>
+```

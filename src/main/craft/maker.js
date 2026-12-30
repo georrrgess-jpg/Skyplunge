@@ -177,7 +177,9 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       pick.tells = [...(pick.tells || []), 'I couldn’t write all of its files, only those you find there.'];
     }
   }
-  return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '', findings: pick.findings, points: pick.points || [], turns: course.sent, why: course.why, looks: course.rounds };
+  return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '',
+    findings: [...new Set([...pick.local.findings.filter((f) => f.grave).map((f) => f.what), ...pick.findings])], // what is measured is no matter of taste, so it is told first
+    points: pick.points || [], turns: course.sent, why: course.why, looks: course.rounds };
 }
 
 module.exports = { make, COMMON };
