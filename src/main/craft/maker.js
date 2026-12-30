@@ -28,15 +28,19 @@ const brief = (s) => (s.length > FEED ? `${s.slice(0, FEED / 4)}\n…\n${s.slice
 
 /**
  * @param o { tool, request, given: what other jobs brought, project: { source, title } to go on with, dir: an empty folder of its own,
- *   rounds: how often the critic may send it back, think(input, { stuck }) => reply, critic: see ../critic, craft, program, signal, step(text) }
+ *   rounds: how often the critic may send it back, think(input, { stuck }) => reply, critic: see ../critic, craft, program, signal, step(text),
+ *   ask(key, question) => boolean for a second question of the tool, files: the finder of ../toolkit/found.js, hear(wav) => what is said in it }
  * @returns { title, source, options, files, pictures, facts, notes, score, findings, rounds, said }
  */
-async function make({ tool, request, given = '', project = null, dir, rounds = 1, think, critic, craft, program = null, signal, step = () => {} }) {
+async function make({ tool, request, given = '', project = null, dir, rounds = 1, think, critic, craft, program = null, signal, step = () => {}, ask, files = null, hear = null }) {
+  // A tool that works on something of the user's looks at it first: what it found goes along with the wish, its options stay with the project.
+  const run = (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how });
+  const seen = tool.look ? await tool.look({ request, given, project, dir, signal, step, run, ask, files, hear }) : null;
   const head = [
     { role: 'developer', content: [said(COMMON(tool) + tool.brief.trim())] },
-    { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, project?.brief && `At the start it was asked for as: ${project.brief}`].filter(Boolean).join('\n\n'))] },
+    { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, seen?.text, project?.brief && `At the start it was asked for as: ${project.brief}`].filter(Boolean).join('\n\n')), ...(seen?.pictures || []).slice(0, 4).map(picture)] },
   ];
-  let source = project?.source || '', title = project?.title || '', options = { ...project?.options }, best = null, mends = 0, looks = 0, news = null, fault = '';
+  let source = project?.source || '', title = project?.title || '', options = { ...project?.options, ...seen?.options }, best = null, mends = 0, looks = 0, news = null, fault = '';
   const versions = [];
   for (let turn = 0; turn < TURNS; turn++) {
     if (signal?.aborted) throw new Error('stopped');
@@ -48,16 +52,16 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
     if (reply.cannot && !best) throw Object.assign(new Error(reply.cannot), { cannot: true });
     if (reply.cannot || (reply.done && best)) { if (best) best.said = reply.done; break; }
     title ||= reply.title;
-    options = { ...options, ...reply.options };
+    options = { ...options, ...reply.options, ...seen?.options };
     try {
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
       else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true });
-      const bad = tool.check?.(source, { options }) || [];
+      const bad = tool.check?.(source, { options, seen }) || [];
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
       const into = path.join(dir, `v${versions.length + 1}`);
       fs.mkdirSync(into, { recursive: true });
-      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, seen, ask, hear, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
       fault = '';
       const local = critic.measure({ kind: tool.critic, request, made, source });

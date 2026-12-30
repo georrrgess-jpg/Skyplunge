@@ -14,7 +14,8 @@ cut = {
   // Track V1 with its sound on A1, in order and without gaps. With a `cross` a clip begins that many frames BEFORE the one before it
   // ends (they overlap, as in ffmpeg's xfade). In an editor that is a transition centred on the cut at + cross.frames / 2.
   video: [{ id: 'v1', media: 'c1', from: 2.0, at: 0, frames: 120, speed: 1, gain: 0 /* null: silent */, fit: 'fill' /* fit, blur */,
-            focus: [0.5, 0.5], zoom: [1, 1.08] /* from, to */, cross: null /* { kind: 'dissolve' | 'dip' | 'wipe', frames: 15 } */, look: null /* or as below */, note: '' }],
+            focus: [0.5, 0.5], zoom: [1, 1.08] /* from, to */, cross: null /* { kind: 'dissolve' | 'dip' | 'wipe', frames: 15 } */,
+            sound: null /* { media: 'm2', from: 5.4 }: the sound comes from another file, such as a separate microphone, from that second on */, look: null /* or as below */, note: '' }],
   over: [ /* V2, pictures over it: as video, may leave gaps, no cross, gain null as a rule */ ],
   titles: [{ text: 'Beach day', sub: '', at: 0, frames: 90, place: 'centre' /* lower, top */, colour: '#ffffff' }],
   music: [{ media: 'm1', from: 0, at: 0, frames: 900, gain: -14, fadeIn: 15, fadeOut: 60, duck: true }],

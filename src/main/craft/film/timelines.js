@@ -32,14 +32,18 @@ const ntsc = (rate) => rate.d === 1001n;
 const drops = (rate) => ntsc(rate) && whole(rate) % 30 === 0; // only 29.97 and 59.94 have a drop-frame count
 
 /** Frames as timecode. Drop-frame leaves out the first numbers of each minute but the tenth, so that the clock stays right. */
-function timecode(frames, rate) {
-  const f = whole(rate), df = drops(rate), skip = f / 15, per10 = f * 600 - skip * 9;
+function timecode(frames, rate, df = drops(rate)) {
+  const f = whole(rate), skip = f / 15, per10 = f * 600 - skip * 9;
   let n = Math.max(0, Math.round(frames));
   if (df) { const tens = Math.floor(n / per10), rest = n % per10; n += tens * skip * 9 + (rest < f * 60 ? 0 : skip * (1 + Math.floor((rest - f * 60) / (f * 60 - skip)))); }
   const two = (v) => String(v).padStart(2, '0');
   return `${two(Math.floor(n / f / 3600) % 24)}:${two(Math.floor(n / f / 60) % 60)}:${two(Math.floor(n / f) % 60)}${df ? ';' : ':'}${two(n % f)}`;
 }
-const hour = (rate) => whole(rate) * 3600 - (drops(rate) ? (whole(rate) / 15) * 54 : 0); // the frame that is called 01:00:00:00
+/** The other way: which frame a timecode names. Here it comes as seconds, “01:00:00:12” as 3600 and 12 frames, as the cut has it in `tc`. */
+function counted(tc, rate, df = drops(rate)) {
+  const f = whole(rate), s = Math.floor((tc || 0) + 1e-6), m = Math.floor(s / 60);
+  return s * f + Math.min(f - 1, Math.max(0, Math.round(((tc || 0) - s) * num(rate)))) - (df ? (f / 15) * (m - Math.floor(m / 10)) : 0);
+}
 
 // Characters that XML has no way to write are left out, or the whole file would not open.
 // eslint-disable-next-line no-control-regex
@@ -69,11 +73,12 @@ function source(cut, clip, { exact = false } = {}) {
   let first = still ? 0 : Math.max(0, Math.round((clip.from || 0) * num(rate)));
   // Rounding must not ask for a frame after the last one: editors show such a clip as “media offline”. More than that is not ours to hide.
   if (!still && first + need > total && first + need - total <= Math.ceil(num(rate) / num(fps)) + 1) first = Math.max(0, total - need);
-  const tc = still || sound ? ZERO : div(frac(Math.round((media.tc || 0) * num(rate))), rate);
+  // A file may count drop-frame (`df`, a ; in its timecode) or not: after an hour that is 108 frames apart, and the clip would be offline.
+  const df = Boolean(media.df) && drops(rate), zero = still || sound ? 0 : counted(media.tc, rate, df), tc = div(frac(zero), rate);
   const src = (k) => add(div(frac(first), rate), mul(div(frac(k), fps), speed));
   /** The same on a frame of the source. */
   const frame = (k) => round(mul(src(k), rate));
-  return { media, still, sound, rate, speed, total, first, tc, src, frame };
+  return { media, still, sound, rate, speed, total, first, zero, tc, df, src, frame };
 }
 
 /** V1 trimmed to its cut points: { clip, i, start, end, head, tail, cross } with head and tail the frames that lie under the crosses. */
@@ -202,7 +207,7 @@ function fcpxml(cut) {
     const common = { ref, lane, offset: secs(offset), name: at.media.name, start: secs(begin), duration: s(frames) };
     if (at.still) return el('video', common, [...placed(clip, local), ...more(local)]);
     const heard = at.sound ? clip.gain !== null : audible(cut, clip), length = div(frac(at.total), at.rate);
-    return el('asset-clip', { ...common, srcEnable: !at.sound && !heard && at.media.channels !== 0 ? 'video' : undefined, format: at.sound ? undefined : format(at.media.width || cut.width, at.media.height || cut.height, at.rate), tcFormat: at.sound ? undefined : drops(at.rate) ? 'DF' : 'NDF', audioRole: heard ? (at.sound ? 'music' : 'dialogue') : undefined }, [
+    return el('asset-clip', { ...common, srcEnable: !at.sound && !heard && at.media.channels !== 0 ? 'video' : undefined, format: at.sound ? undefined : format(at.media.width || cut.width, at.media.height || cut.height, at.rate), tcFormat: at.sound ? undefined : at.df ? 'DF' : 'NDF', audioRole: heard ? (at.sound ? 'music' : 'dialogue') : undefined }, [
       !at.sound && secs(at.rate) !== secs(fps) ? el('conform-rate', { scaleEnabled: 0, srcFrameRate: CONFORM[short(at.rate)] }) : '',
       plain ? '' : el('timeMap', {}, [[at.tc, at.tc], [add(at.tc, div(length, at.speed)), add(at.tc, length)]].map(([time, value]) => el('timept', { time: secs(time), value: secs(value), interp: 'linear' }))),
       ...(at.sound ? [] : placed(clip, local)),
@@ -260,7 +265,7 @@ function xmeml(cut) {
     files.set(key, `file-${files.size + 1}`);
     const own = at.sound ? fps : at.rate, sound = m.kind === 'audio' || (m.kind === 'video' && m.channels !== 0);
     return `<file id="${files.get(key)}">${t('name', line(m.name))}${t('pathurl', url(m.path, 'localhost'))}${rateXml(own)}${t('duration', at.still ? cut.frames : at.total)}${
-      at.still || at.sound ? '' : box('timecode', rateXml(own) + t('string', timecode(round(mul(at.tc, at.rate)), at.rate)) + t('frame', round(mul(at.tc, at.rate))) + t('displayformat', drops(at.rate) ? 'DF' : 'NDF'))}${
+      at.still || at.sound ? '' : box('timecode', rateXml(own) + t('string', timecode(at.zero, at.rate, at.df)) + t('frame', at.zero) + t('displayformat', at.df ? 'DF' : 'NDF'))}${
       box('media', `${m.kind === 'audio' ? '' : box('video', box('samplecharacteristics', rateXml(own) + t('width', m.width || cut.width) + t('height', m.height || cut.height) + t('anamorphic', 'FALSE') + t('pixelaspectratio', 'square') + t('fielddominance', 'none')))}${
         sound ? box('audio', box('samplecharacteristics', t('depth', 16) + t('samplerate', m.hz || 48000)) + t('channelcount', m.channels || 2)) : ''}`)}</file>`;
   };
@@ -347,7 +352,7 @@ function otio(cut) {
   const gap = (frames) => item('Gap.1', { source_range: range(time(0), time(frames)), effects: [], markers: [], enabled: true });
   // Source places count on the file’s own timecode: Resolve finds nothing at all when they do not.
   const clip = (c, head, frames) => {
-    const at = source(cut, c), zero = round(mul(at.tc, at.rate));
+    const at = source(cut, c), { zero } = at;
     return item('Clip.2', {
       name: line(at.media.name), enabled: true, markers: [], active_media_reference_key: 'DEFAULT_MEDIA',
       effects: at.speed.n === at.speed.d ? [] : [item('LinearTimeWarp.1', { name: 'Speed', effect_name: 'LinearTimeWarp', time_scalar: num(at.speed) })],
@@ -378,16 +383,18 @@ function otio(cut) {
 // ------------------------------------------------------------------------------------------------------------------------------------- EDL
 // CMX3600: one picture track with cuts, dissolves and speed. No sound, no titles, no second track; the file says so itself.
 // All times are in the timeline’s rate, as an EDL knows only one: with files of another rate the places are right in seconds, not in their own frames.
+// The file’s own timecode decides whether a source time counts drop-frame (;) or not (:), as an editor finds the picture by that very number.
 
 function edl(cut) {
-  const fps = rateOf(cut.rate || cut.fps), rec = (frames) => timecode(hour(fps) + frames, fps), v1 = spine(cut), out = [], reels = new Map();
+  const fps = rateOf(cut.rate || cut.fps), hour = counted(3600, fps), rec = (frames) => timecode(hour + frames, fps), v1 = spine(cut), out = [], reels = new Map();
   const reel = (m) => {
     const key = clean(m.path);
     if (!reels.has(key)) { const base = m.name.replace(/\.\w+$/, '').normalize('NFKD').replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 8) || 'CLIP'; let name = base; for (let i = 2; [...reels.values()].includes(name) || /^(BL|BLACK|BARS)$/.test(name); i++) name = base.slice(0, 8 - String(i).length) + i; reels.set(key, name); }
     return reels.get(key);
   };
   const row = (no, name, how, times) => `${String(no).padStart(3, '0')}  ${name.padEnd(8)} V     ${how.padEnd(8)} ${times.join(' ')}`;
-  const src = (at, k) => timecode(round(mul(add(at.tc, at.src(k)), fps)), fps);
+  const own = (at) => (at.media.tc > 0 ? at.df : drops(fps)), start = (at) => (at.still || at.sound ? 0 : counted(at.media.tc, fps, own(at)));
+  const src = (at, k) => timecode(start(at) + round(mul(at.src(k), fps)), fps, own(at));
   const zero = timecode(0, fps), last = v1.length - 1, fades = { in: cut.fadeIn > 0 ? cut.fadeIn : 0, out: cut.fadeOut > 0 ? cut.fadeOut : 0 };
   const loc = (from, to) => (cut.markers || []).filter((m) => m.at >= from && m.at < to).forEach((m) => out.push(`* LOC: ${rec(m.at)} ${(m.colour || 'blue').toUpperCase().padEnd(7)} ${line(m.name)}`));
   let no = 0;
@@ -399,9 +406,9 @@ function edl(cut) {
     if (before) { const p = v1[n - 1].clip, stop = src(before, begin - p.at); out.push(row(no, reel(before.media), 'C', [stop, stop, rec(begin), rec(begin)])); }
     else if (how !== 'C') out.push(row(no, 'BL', 'C', [zero, zero, rec(0), rec(0)]));
     // The end is the start plus the length, not rounded by itself, or a reader finds one frame too much.
-    const a = round(mul(add(at.tc, at.src(0)), fps));
-    out.push(row(no, reel(m), how, [timecode(a, fps), timecode(a + Math.round((end - begin) * speed), fps), rec(begin), rec(end)]));
-    if (speed !== 1) out.push(`M2   ${reel(m).padEnd(8)}       ${(num(fps) * speed).toFixed(1).padStart(5, '0')}                ${timecode(a, fps)}`);
+    const a = start(at) + round(mul(at.src(0), fps)), label = (f) => timecode(f, fps, own(at));
+    out.push(row(no, reel(m), how, [label(a), label(a + Math.round((end - begin) * speed)), rec(begin), rec(end)]));
+    if (speed !== 1) out.push(`M2   ${reel(m).padEnd(8)}       ${(num(fps) * speed).toFixed(1).padStart(5, '0')}                ${label(a)}`);
     out.push(`* FROM CLIP NAME: ${line((before || at).media.name)}`);
     if (before) out.push(`* TO CLIP NAME: ${line(m.name)}`);
     const c = cdl(cut.look, item.clip.look), v = (list) => `(${list.map((x) => x.toFixed(4)).join(' ')})`;
@@ -441,4 +448,4 @@ function chapters(cut) {
   return `${list.map((c) => `${say(c.at)} ${c.name}`).join('\n')}\n`;
 }
 
-module.exports = { fcpxml, xmeml, otio, edl, srt, vtt, chapters, url, timecode, rateOf, source, spine, inside, tracks, audible, picture, cdl, lutOf, line };
+module.exports = { fcpxml, xmeml, otio, edl, srt, vtt, chapters, url, timecode, counted, rateOf, source, spine, inside, tracks, audible, picture, cdl, lutOf, line };

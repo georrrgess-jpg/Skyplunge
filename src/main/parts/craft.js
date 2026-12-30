@@ -42,6 +42,16 @@ module.exports = (ctx) => {
     if (!known && tool.asks) settings.set({ craftOk: [...(settings.get('craftOk') || []), tool.key] });
   }
 
+  /** A second question of a tool, such as sending sound away or switching something on in a program. A yes is remembered under its name. */
+  const asking = (job, signal) => async (key, question) => {
+    if ((settings.get('craftOk') || []).includes(key)) return true;
+    const yes = await jobs.duringWait(job, signal, () => ctx.parts.crew.ask(question, signal, job));
+    if (yes) settings.set({ craftOk: [...(settings.get('craftOk') || []), key] });
+    return !!yes;
+  };
+  /** What is said in a recording, see ../craft/audio/hear.js. Null without a key. */
+  const hearing = (into) => (settings.key?.() ? require('../craft/audio/hear').hearing({ key: () => settings.key(), dir: into, fetch: ctx.fetch || ((url, how) => require('electron').net.fetch(url, how)), onCost: (usd) => talk.addCost(usd, true, null, 'think', agent.thrift?.session) }) : null);
+
   const doing = (tool, project) => async (job, signal) => {
     const program = await craft.program(tool);
     await permitted(tool, job, signal);
@@ -52,6 +62,7 @@ module.exports = (ctx) => {
     try {
       const go = () => make({
         tool, craft, program, critic, signal, dir: into, project: entryOf, request: job.text, given: jobs.givenTo(job), rounds: rounds(job), step: (text) => step(job, text),
+        ask: asking(job, signal), files: ctx.parts.toolkit?.inside?.found || null, hear: hearing(into),
         think: (input, { stuck, first }) => ctx.parts.web.think(job, { input, reasoning: { effort: first || stuck ? 'low' : 'none' } }, { signal, asked: job.text, stuck, kind: 'craft' }),
       });
       const made = await (book ? book.run(go) : go());
