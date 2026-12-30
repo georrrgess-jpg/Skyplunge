@@ -10,6 +10,7 @@ const LONG = 128;
 const ALIKE = 0.5; // with the middle of a group
 const MERGE = 0.6; // two groups that turn out to be one person
 const SAVE_MS = 20e3;
+const SLICE_MS = 12; // so long at a stretch, then whoever waits for Bob has a turn
 const pack = (v) => Buffer.from(Int8Array.from(v, (x) => Math.max(-127, Math.min(127, Math.round(x * 254)))).buffer).toString('base64');
 // A saved vector already has one signed byte per element. Keep the original
 // spelling for the next save. Only group sums and newly measured faces need
@@ -87,7 +88,7 @@ class Faces {
     clearTimeout(this.timer);
     this.timer = null;
     if (!this.loaded || (!this.photos.size && !fs.existsSync(this.file))) return;
-    const d = { next: this.next, apart: this.apart, groups: [...this.groups.values()].map((g) => [g.id, g.name]), photos: [...this.photos].map(([id, list]) => [id, list.map((f) => [f.box.map((x) => Math.round(x * 1e4) / 1e4), typeof f.v === 'string' ? f.v : pack(f.v), f.group, Math.round(f.sure * 100) / 100])]) };
+    const d = { next: this.next, apart: this.apart, groups: [...this.groups.values()].map((g) => [g.id, g.name]), photos: [...this.photos].map(([id, list]) => [id, list.map((f) => [f.box.map((x) => Math.round(x * 1e4) / 1e4), typeof f.v === 'string' ? f.v : (f.short ??= pack(f.v)), f.group, Math.round(f.sure * 100) / 100])]) };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     writeSync(this.file, this.safe.encryptString(JSON.stringify(d)));
   }
@@ -132,14 +133,26 @@ class Faces {
     this.soon();
   }
 
-  /** Groups that grew towards each other become one, unless both have a name. */
-  tidy() {
+  /** Groups that grew towards each other become one, unless both have a name. With thousands of faces that takes a while, so it stops for breath. */
+  async tidy() {
     this.load();
-    const all = [...this.groups.values()].sort((a, b) => b.n - a.n);
-    for (const a of all) for (const b of all) {
-      if (a === b || a.n < 2 || a.n < b.n || !this.groups.has(a.id) || !this.groups.has(b.id) || (a.name && b.name) || (b.name && !a.name && a.n < 3)) continue;
-      const mid = Float32Array.from(b.sum, (x) => x / (Math.sqrt(dot(b.sum, b.sum)) || 1));
-      if (this.near(mid, a) > MERGE && !this.together(a.id, b.id)) this.merge(a.id, b.id);
+    const { groups } = this, all = [...groups.values()].sort((a, b) => b.n - a.n), longs = new Map(), long = (g) => Math.sqrt(dot(g.sum, g.sum)) || 1;
+    let since = performance.now();
+    for (const a of all) {
+      if (a.n < 2) continue;
+      let own = long(a);
+      for (const b of all) {
+        if (a === b || a.n < b.n || groups.get(a.id) !== a || groups.get(b.id) !== b || (a.name && b.name) || (b.name && !a.name && a.n < 3)) continue;
+        if (!longs.has(b)) longs.set(b, long(b));
+        if (dot(b.sum, a.sum) / (longs.get(b) * own) <= MERGE || this.together(a.id, b.id)) continue;
+        this.merge(a.id, b.id);
+        longs.set(a, (own = long(a)));
+      }
+      if (performance.now() - since < SLICE_MS) continue;
+      await new Promise(setImmediate);
+      if (this.groups !== groups) return; // all of it was deleted meanwhile, and none of it may come back
+      longs.clear(); // a photo may have come or gone
+      since = performance.now();
     }
     this.soon();
   }
@@ -188,8 +201,16 @@ class Faces {
     accumulate(g.sum, f.v, -1);
     g.n--;
     if (g.n < 1 && !g.name) return void this.groups.delete(g.id);
-    g.cover = null;
-    for (const [photo, list] of this.photos) for (const x of list) if (x.group === g.id && x !== f) {
+    this.covers([g], f);
+  }
+
+  /** Looks for the best picture of these groups. One way through all photos for all of them. @param but a face that is just leaving */
+  covers(list, but = null) {
+    const some = new Map(list.map((g) => [g.id, g]));
+    for (const g of list) g.cover = null;
+    if (some.size) for (const [photo, faces] of this.photos) for (const x of faces) {
+      const g = x !== but && some.get(x.group);
+      if (!g) continue;
       const good = x.sure * Math.min(0.3, Math.sqrt(x.box[2] * x.box[3]));
       if (!g.cover || good > g.cover[2]) g.cover = [photo, x.box, good];
     }
@@ -199,14 +220,23 @@ class Faces {
   forget(ids, again = false) {
     this.load();
     let n = 0;
+    const left = new Set();
     for (const id of ids) {
       const list = this.photos.get(id);
       if (!list) continue;
       this.photos.delete(id);
-      for (const f of list) if (this.groups.has(f.group)) this.leave(f, this.groups.get(f.group));
+      for (const f of list) {
+        const g = this.groups.get(f.group);
+        if (!g) continue;
+        accumulate(g.sum, f.v, -1);
+        if (--g.n < 1 && !g.name) this.groups.delete(g.id), left.delete(g);
+        else left.add(g);
+      }
       n++;
     }
-    if (!again) this.apart = this.apart.filter(([p]) => !ids.includes(p));
+    this.covers([...left]); // a whole folder may have gone, so not once for each face
+    const out = !again && new Set(ids);
+    if (out) this.apart = this.apart.filter(([p]) => !out.has(p));
     if (n) this.soon();
   }
 

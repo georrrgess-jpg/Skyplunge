@@ -25,6 +25,42 @@ test('hold, flick, let go: the word is copied, and the mouse goes through the ri
   assert.equal(b.last('word'), 'Copied');
 });
 
+test('whoever never used the ring has no window of it waiting, and whoever did or set it up has', async (t) => {
+  const waits = async (more) => { const b = ring(t, { warm: 1, ...more }); await sleep(25); return !!b.ctx.win; };
+  assert.equal(await waits({}), false, 'a new user');
+  assert.equal(await waits({ counts: { since: 0, open: {}, done: {} } }), false, 'counts that were deleted');
+  assert.equal(await waits({ counts: { since: 5, open: { text: 1 }, done: {} } }), true, 'opened once, before the update too');
+  assert.equal(await waits({ settings: { ringKey: 'Control+Alt+R' } }), true, 'keys of their own');
+  assert.equal(await waits({ settings: { ringButton: 'back' } }), true, 'a side button');
+  assert.equal(await waits({ settings: { ringSets: { text: ['copy'] } } }), true, 'places of their own');
+  assert.equal(await waits({ counts: { since: 5, open: { text: 9 } }, settings: { ring: false } }), false, 'switched off');
+  const b = ring(t);
+  b.pages.ring.setButton({ button: 'back' });
+  assert.ok(b.ctx.win, 'choosing a button is the sign that it is about to be used');
+});
+
+test('the very first press works without a waiting window: a tap stays, a flick does what it is for, and the next one is warm', async (t) => {
+  const b = ring(t, { thing: text('The oven is new') });
+  b.api.ring.close(); // from before there was a window
+  assert.equal(b.ctx.win, undefined);
+  b.pc.down = true;
+  assert.equal(b.api.press('key'), true);
+  const { win } = b.ctx;
+  assert.ok(win.seen, 'the window comes with the press');
+  await sleep(40);
+  b.pc.down = false;
+  await sleep(40);
+  assert.deepEqual(b.shown, [], 'the page is still loading');
+  b.page('ring:ready');
+  assert.deepEqual(b.shown.map(([n]) => n).filter((n) => n !== 'at'), ['open', 'kind', 'stay'], 'then all of it comes, in order, and nothing older');
+  await sleep(150);
+  b.api.press('key'); // closes it
+  await sleep(150);
+  assert.equal(await b.flick(...to('copy', 'text')), true);
+  assert.deepEqual(b.copied, ['The oven is new']);
+  assert.equal(b.ctx.win, win, 'the window has stayed');
+});
+
 test('it opens before it knows what is there, and the places are filled without one of them moving', async (t) => {
   const b = ring(t, { thing: text('Hello'), eyeMs: 120 });
   await b.ready();

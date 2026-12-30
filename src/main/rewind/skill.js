@@ -231,7 +231,7 @@ function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open
         }, 'certain');
         if (FORGET_IT.test(t)) return does(async () => {
           const { e } = shown.list[shown.at];
-          store.forget({ id: e.id });
+          await store.forget({ id: e.id });
           shown = null;
           return { answer: `${named(e)} is gone from Rewind.` };
         });
@@ -261,8 +261,8 @@ function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open
       if (w.act === 'resume') return does(async () => (watcher.pause(0), { answer: 'Rewind goes on.' }));
       if (w.act === 'clear') return does(async () => (page(), { answer: 'You can wipe all of it here, with one press.' }));
       if (w.act === 'forget') return does(async () => {
-        store.forget({ from: w.from, to: w.to });
-        watcher.forget({ from: w.from });
+        watcher.forget({ from: w.from }); // first, or it would note some of it again meanwhile
+        await store.forget({ from: w.from, to: w.to });
         shown = null;
         return { answer: 'Done. Nothing of that time is left in Rewind.' };
       });

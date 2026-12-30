@@ -210,12 +210,15 @@ if (!process.versions.electron) {
     barMs = clock();
     await take('started');
     await delay(11000);
-    await until(() => all.ring.window() && BrowserWindow.getAllWindows().every((w) => url(w) && !w.webContents.isLoadingMainFrame()));
+    await until(() => BrowserWindow.getAllWindows().every((w) => url(w) && !w.webContents.isLoadingMainFrame()));
     await delay(2500);
     await take('rest');
     if (process.env.REST_SPEED) {
+      // Whoever never used the ring has no window of it at rest, so it is made for the measuring.
       const ring = all.ring.ring,
-        win = all.ring.window();
+        win = all.ring.warm();
+      await until(() => url(win) && !win.webContents.isLoadingMainFrame());
+      await delay(1000);
       ring.eye = { window: () => ({ exe: 'sample', title: 'Example' }), see: () => ({ kind: 'empty' }) };
       ring.cursor = () => ({ x: 510, y: 510 });
       ring.warp = () => {};

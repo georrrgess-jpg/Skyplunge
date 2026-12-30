@@ -11,6 +11,8 @@ const DAY = /^\d{4}-\d\d-\d\d$/;
 const SAVE_MS = 60e3, HOLD_MS = 5 * 60e3;
 const MOST = 1500; // entries of a day
 const SPANS = 40, GAP_MS = 60e3; // shorter pauses are none
+const SLICE_MS = 12; // so long at a stretch, then whoever waits for Bob has a turn
+const breath = () => new Promise(setImmediate);
 
 const dayOf = (at) => {
   const d = new Date(at);
@@ -31,7 +33,7 @@ const same = (a, b) => a.kind === b.kind && (a.url || b.url ? a.url === b.url : 
 class Store {
   /** @param deps { dir, safe: Electron's safeStorage, days(): how long it is kept, now } */
   constructor({ dir, safe, days = () => 30, now = Date.now }) {
-    Object.assign(this, { dir, safe, days, now, held: new Map(), changed: new Set() });
+    Object.assign(this, { dir, safe, days, now, held: new Map(), changed: new Set(), leaving: new Set() });
   }
 
   get able() {
@@ -85,19 +87,22 @@ class Store {
   save() {
     clearTimeout(this.saving);
     this.saving = null;
-    for (const day of [...this.changed].sort().reverse()) {
-      const list = this.held.get(day) || [];
-      try {
-        if (list.length) writeSync(this.file(day), this.safe.encryptString(JSON.stringify(list)));
-        else fs.rmSync(this.file(day), { force: true });
-        this.changed.delete(day);
-        this.trouble = '';
-      } catch (e) {
-        this.trouble = e.code === 'ENOSPC' ? 'Your disk is full, so what I note now can’t be kept. Make some room, and I go on by myself.' : 'What I note now can’t be written to the disk just now. I keep trying.';
-        console.error('Rewind could not be saved:', e.message);
-      }
-    }
+    for (const day of [...this.changed].sort().reverse()) this.put(day);
     if (this.trouble && this.changed.size) (this.saving = setTimeout(() => this.save(), SAVE_MS)).unref?.();
+  }
+
+  /** Writes one day. When that fails it stays among those that have changed. */
+  put(day) {
+    const list = this.held.get(day) || [];
+    try {
+      if (list.length) writeSync(this.file(day), this.safe.encryptString(JSON.stringify(list)));
+      else fs.rmSync(this.file(day), { force: true });
+      this.changed.delete(day);
+      this.trouble = '';
+    } catch (e) {
+      this.trouble = e.code === 'ENOSPC' ? 'Your disk is full, so what I note now can’t be kept. Make some room, and I go on by myself.' : 'What I note now can’t be written to the disk just now. I keep trying.';
+      console.error('Rewind could not be saved:', e.message);
+    }
   }
 
   /** Something was in front from one time to another. What goes past midnight belongs to both days. @returns the entry */
@@ -123,14 +128,15 @@ class Store {
     return e;
   }
 
-  get(id) {
-    for (const list of this.held.values()) {
-      const e = list.find((x) => x.id === id); // it was shown a moment ago, so its day is still there
-      if (e) return e;
-    }
+  /** One entry by its number. Those that were shown a moment ago are at hand; for others all days have to be read, one after the other. */
+  async get(id) {
+    const at = (day) => this.held.get(day)?.find((x) => x.id === id);
+    for (const day of this.held.keys()) if (at(day)) return at(day);
+    let since = performance.now();
     for (const day of this.list()) {
       const e = this.day(day).find((x) => x.id === id);
       if (e) return e;
+      if (performance.now() - since > SLICE_MS) await breath(), (since = performance.now());
     }
     return null;
   }
@@ -146,24 +152,45 @@ class Store {
     return [...this.eachDay(from, to)].flat();
   }
 
-  /** Lets go of what fits, or of a span of time. @returns how many entries were touched */
-  forget({ id = '', host = '', from = null, to = this.now() } = {}) {
+  /**
+   * Lets go of what fits, or of a span of time. Ninety days take a while, so it stops for breath between two of them; each day is
+   * read, changed and written in one go, and nothing that is noted meanwhile is lost.
+   * @returns how many entries were touched
+   */
+  async forget(what = {}) {
+    const work = this.without(what);
+    this.leaving.add(work);
+    try {
+      for (let since = performance.now(); ;) {
+        const { done, value } = work.next();
+        if (done) return value;
+        if (performance.now() - since > SLICE_MS) await breath(), (since = performance.now());
+      }
+    } finally {
+      this.leaving.delete(work);
+    }
+  }
+
+  *without({ id = '', host = '', from = null, to = this.now() } = {}) {
     let n = 0;
     for (const day of this.list()) {
-      if (from !== null && (startOf(day) > to || nextDay(startOf(day)) <= from)) continue;
+      const start = startOf(day), end = nextDay(start);
+      if (from !== null && (start > to || end <= from)) continue;
       const list = this.day(day), left = [];
+      let hit = from !== null && from <= start && to >= end - 1; // a whole day goes, also one that cannot be read
       for (const e of list) {
         if (from !== null) {
           const spans = e.spans.flatMap(([a, b]) => (b < from || a > to ? [[a, b]] : [a < from ? [a, from] : null, b > to ? [to, b] : null].filter(Boolean)));
-          if (spans.length !== e.spans.length || spans.some(([a, b], i) => a !== e.spans[i][0] || b !== e.spans[i][1])) n++;
+          if (spans.length !== e.spans.length || spans.some(([a, b], i) => a !== e.spans[i][0] || b !== e.spans[i][1])) n++, (hit = true);
           if (spans.length) left.push({ ...e, spans });
-        } else if ((id && e.id === id) || (host && hostOf(e.url) === host)) n++;
+        } else if ((id && e.id === id) || (host && hostOf(e.url) === host)) n++, (hit = true);
         else left.push(e);
       }
-      this.held.set(day, left);
-      this.changed.add(day);
+      // The days that nothing was taken from stay as they are, also on the disk.
+      if (hit) this.held.set(day, left), this.changed.add(day), this.put(day);
+      yield;
     }
-    this.save();
+    this.save(); // what could not be written is tried again
     return n;
   }
 
@@ -171,6 +198,7 @@ class Store {
   clear() {
     clearTimeout(this.saving);
     this.saving = null;
+    this.leaving.clear();
     for (const day of this.list()) fs.rmSync(this.file(day), { force: true });
     this.held.clear();
     this.changed.clear();
@@ -188,6 +216,8 @@ class Store {
   }
 
   close() {
+    // What they wanted to be gone is gone, also when Bob closes in the middle of it.
+    for (const work of this.leaving) while (!work.next().done);
     this.save();
     clearTimeout(this.saving);
     clearTimeout(this.letting);

@@ -94,8 +94,8 @@ module.exports = (ctx) => {
     telling ||= setTimeout(() => ((telling = null), home.window?.() && home.tell('rewind', { fresh: true })), 4000);
     telling.unref?.();
   });
-  const one = (id) => {
-    const e = store.get(String(id || ''));
+  const one = async (id) => {
+    const e = await store.get(String(id || ''));
     if (!e) throw new Error('That is no longer there.');
     return e;
   };
@@ -114,14 +114,14 @@ module.exports = (ctx) => {
       return (await seek(store, asking(said, t), 30)).map((x) => shown(x.e, t?.from, t?.to));
     },
     sign: (name) => signOf(String(name || '').slice(0, 100)),
-    open: async (id) => open(one(id)),
-    forget: ({ id, host, day, minutes } = {}) => {
-      if (id) return store.forget({ id: one(id).id });
+    open: async (id) => open(await one(id)),
+    forget: async ({ id, host, day, minutes } = {}) => {
+      if (id) return store.forget({ id: (await one(id)).id });
       if (typeof host === 'string' && host) return (watcher.forget({ host }), store.forget({ host }));
       const from = /^\d{4}-\d\d-\d\d$/.test(day || '') ? startOf(day) : Number(minutes) > 0 ? Date.now() - Math.min(1440, Number(minutes)) * 60e3 : null;
       if (from === null) throw new Error('I don’t know what to forget.');
       watcher.forget({ from });
-      const n = store.forget({ from, to: day ? nextDay(from) - 1 : Date.now() });
+      const n = await store.forget({ from, to: day ? nextDay(from) - 1 : Date.now() });
       home.tell('rewind', state());
       return n;
     },
