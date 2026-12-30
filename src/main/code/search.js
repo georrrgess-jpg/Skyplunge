@@ -73,7 +73,7 @@ async function find(dir, files, query, { most = 8, signal } = {}) {
         if (has > 1) score += has * 2;
         score += Math.min(6, inName);
         if (/^\s*(?:\/\/|#|\*|\/\*|--)/.test(line)) score -= 2;
-        if (/^\s*(?:import|from|using|use|#include)\b|\brequire\(/.test(line)) score -= 3;
+        if (/^\s*(?:import|from|using|use|#include)\b|\brequire\(|^\s*(?:module\.exports|export \{)/.test(line)) score -= 3;
         if (test) score *= 0.5;
         if (prose) score *= 0.45;
         got.push({ file, line: n + 1, text: line.trim().slice(0, 160), name, score });

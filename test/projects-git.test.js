@@ -207,7 +207,8 @@ test('a merge that goes by itself, and one with a conflict told in plain words a
   assert.match(got.said, /settled/, JSON.stringify([got, b.asked]));
   assert.match(b.read('src/cart/total.js'), /TAX = Number\(process\.env\.TAX \|\| 0\.19\)/);
   assert.match(b.read('src/cart/total.js'), /item\.count > 0/, 'what only one side changed is kept');
-  assert.equal(b.g('diff', '--name-only', '--diff-filter=U'), '');
+  assert.match((await b.act({ do: 'status' })).said, /conflicts are settled/);
+  await assert.rejects(b.act({ do: 'commit', message: 'x' }), /finish the merge/);
   await b.act({ do: 'finish' });
   assert.match(head(b), /summer/i);
   assert.equal(b.g('status', '--porcelain'), '');

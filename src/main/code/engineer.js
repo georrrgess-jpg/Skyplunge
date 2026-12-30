@@ -338,16 +338,15 @@ class Engineer {
   }
 
   async put(jobs, { dir, book }, names) {
-    const look = await this.looks(), parts = [], whole = [];
+    const look = await this.looks(), parts = [];
     for (const { f, choices } of jobs) {
       if (!choices.some(Boolean)) continue;
       const at = await place(dir, f.file), was = await open(at.file), text = conflict.join(f.doc, choices);
       if (conflict.hunks(conflict.read(was.text)).length !== f.n || conflict.join(conflict.read(was.text), []) !== conflict.join(f.doc, [])) throw said(`${f.file} has been changed in the meantime, so I changed nothing`);
-      if (choices.every(Boolean)) { const wrong = await patch.syntax(at.name, text, look); if (wrong) throw said(`put together like that ${at.name} would be broken (${wrong}), so I left it as it is`); whole.push(at.name); }
+      if (choices.every(Boolean)) { const wrong = await patch.syntax(at.name, text, look); if (wrong) throw said(`put together like that ${at.name} would be broken (${wrong}), so I left it as it is`); }
       parts.push({ ...at, fresh: false, was, text, data: bytes(text, was) });
     }
     const done = await patch.write({ parts }, { dir, book });
-    if (whole.length) await this.git.write(dir, ['add', '--', ...whole.map((f) => `:(literal)${f}`)]);
     const left = await this.deeds.state(dir);
     return { said: left.clash.length ? `${list(done.map((f) => path.posix.basename(f)))} ${done.length === 1 ? 'is' : 'are'} written. ${list(left.clash.map((f) => path.posix.basename(f)))} still ${left.clash.length === 1 ? 'has' : 'have'} a conflict.` : `All conflicts are settled. Look it over, then say “finish the ${left.doing || 'merge'}”.`, changed: done };
   }

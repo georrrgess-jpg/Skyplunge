@@ -47,7 +47,7 @@ const TASKS = [
   {
     name: 'Settle a merge conflict', say: 'resolve the merge conflicts', job: true, setup(b) { try { b.git(b.shop, 'merge', 'summer'); } catch {} },
     model: ['place 1: new both want something: the setting, and the summer rate\n```\nconst TAX = Number(process.env.TAX || 0.19); // lower in summer\n```'],
-    check(b) { assert.match(b.read('src/cart/total.js'), /process\.env\.TAX \|\| 0\.19/); assert.match(b.read('src/cart/total.js'), /item\.count > 0/); assert.doesNotMatch(b.read('src/cart/total.js'), /<<<<|>>>>/); assert.equal(b.git(b.shop, 'diff', '--name-only', '--diff-filter=U'), ''); },
+    check(b, said) { assert.match(b.read('src/cart/total.js'), /process\.env\.TAX \|\| 0\.19/); assert.match(b.read('src/cart/total.js'), /item\.count > 0/); assert.doesNotMatch(b.read('src/cart/total.js'), /<<<<|>>>>/); assert.match(said, /finish the merge/); },
     before: { turns: 5, pictures: 3, letters: 1100 + 300, how: 'Source Control, open the file, read, change it, save, stage, look' },
   },
   {

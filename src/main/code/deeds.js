@@ -18,6 +18,11 @@ const KEEP = 'refs/bob/', KEPT = 20; // where older states are kept, so that not
 const DIFF = 9000; // letters of a diff for the model
 const NAME = /^(?![-/.])(?!.*(?:\.\.|\/\/|@\{|\.lock(?:\/|$)))[^\s~^:?*[\\\x00-\x1f\x7f]{1,120}(?<![/.])$/;
 
+/** Whether nothing is left in a file of what git writes into a conflict. A picture has no such marks and is never settled by that. */
+function unmarked(file) {
+  try { const t = fs.readFileSync(file, 'latin1'); return !t.includes('\0') && !/^(?:<{7}|>{7})(?: |\r?$)/m.test(t); } catch { return false; }
+}
+
 /** A name for a branch out of what was said: "fix the login" to fix-the-login. */
 const branchName = (s) => { const t = s.trim().replace(/^["“'`]|["”'`.]$/g, ''); return NAME.test(t) ? t : t.toLowerCase().replace(/[^\p{L}\p{N}/._-]+/gu, '-').replace(/^[-/.]+|[-/.]+$/g, '').slice(0, 80); };
 const url = (s) => s.replace(/^(\w+:\/\/)[^@/]*@/, '$1').replace(/\.git$/, '').replace(/^git@([^:]+):/, '$1/').replace(/^\w+:\/\//, '');
@@ -29,7 +34,7 @@ class Deeds {
   /** Everything about how it stands: { branch, upstream, ahead, behind, staged, changed, fresh, gone, clash, doing, empty } */
   async state(dir) {
     if (!fs.existsSync(path.join(dir, '.git'))) throw said(`${path.basename(dir)} isn’t kept with git yet. Say “start using git here” if you want that`);
-    const out = await this.git.read(dir, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']), s = { branch: '', upstream: '', ahead: 0, behind: 0, staged: [], changed: [], fresh: [], gone: [], clash: [], doing: '', empty: false }, parts = out.split('\0');
+    const out = await this.git.read(dir, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']), s = { branch: '', upstream: '', ahead: 0, behind: 0, staged: [], changed: [], fresh: [], gone: [], clash: [], settled: [], doing: '', empty: false }, parts = out.split('\0');
     for (let i = 0; i < parts.length; i++) {
       const l = parts[i], f = l.split(' ');
       if (l.startsWith('# branch.head ')) s.branch = l.slice(14) === '(detached)' ? '' : l.slice(14);
@@ -37,7 +42,7 @@ class Deeds {
       else if (l.startsWith('# branch.upstream ')) s.upstream = l.slice(18);
       else if (l.startsWith('# branch.ab ')) [s.ahead, s.behind] = l.slice(12).split(' ').map((n) => Math.abs(Number(n)));
       else if (f[0] === '?') s.fresh.push(l.slice(2));
-      else if (f[0] === 'u') s.clash.push(f.slice(10).join(' '));
+      else if (f[0] === 'u') { const file = f.slice(10).join(' '); (/^(?:UU|AA)$/.test(f[1]) && unmarked(path.join(dir, file)) ? s.settled : s.clash).push(file); }
       else if (f[0] === '1' || f[0] === '2') {
         const file = f.slice(f[0] === '1' ? 8 : 9).join(' ');
         if (f[0] === '2') i++; // its old name
@@ -49,13 +54,14 @@ class Deeds {
     const own = path.join(dir, '.git'), at = fs.statSync(own).isFile() ? path.resolve(dir, /^gitdir: (.+)$/m.exec(fs.readFileSync(own, 'utf8'))?.[1].trim() || '.git') : own; // a second folder of the same project has only a note there
     const has = (n) => fs.existsSync(path.join(at, n));
     s.doing = has('MERGE_HEAD') ? 'merge' : has('rebase-merge') || has('rebase-apply') ? 'rebase' : has('CHERRY_PICK_HEAD') ? 'cherry-pick' : has('REVERT_HEAD') ? 'revert' : '';
-    s.open = [...new Set([...s.staged, ...s.changed, ...s.gone, ...s.fresh, ...s.clash])];
+    s.open = [...new Set([...s.staged, ...s.changed, ...s.gone, ...s.fresh, ...s.clash, ...s.settled])];
     return s;
   }
 
   async status(dir) {
     const s = await this.state(dir), on = s.branch ? `You’re on ${s.branch}` : 'You’re not on any branch right now';
     if (s.clash.length) return { said: `${on}, in the middle of a ${s.doing || 'merge'}. ${upper(many(s.clash.length, 'file'))} ${s.clash.length === 1 ? 'has' : 'have'} a conflict: ${list(s.clash.map(base))}.`, state: s };
+    if (s.settled.length) return { said: `${on}, in the middle of a ${s.doing || 'merge'}. The conflicts are settled, so say “finish the ${s.doing || 'merge'}”.`, state: s };
     const bits = [s.changed.length && `${many(s.changed.length, 'changed file')}`, s.fresh.length && `${many(s.fresh.length, 'new file')}`, s.gone.length && `${many(s.gone.length, 'deleted file')}`].filter(Boolean), only = s.staged.length && !bits.length ? `${many(s.staged.length, 'file')} ready to commit` : '';
     const sync = s.upstream ? [s.ahead && `${many(s.ahead, 'commit')} to push`, s.behind && `${many(s.behind, 'commit')} to pull`].filter(Boolean).join(' and ') : s.empty ? '' : 'not on a server yet';
     return { said: `${on}. ${only ? upper(only) : bits.length ? `${upper(list(bits))}${s.staged.length ? `, ${number(s.staged.length)} of them ready to commit` : ''}` : 'Everything is committed'}${sync ? `, ${sync}` : ''}.`, detail: s.open.slice(0, 20).map((f) => `- ${f}`).join('\n'), known: s.open.length ? `Not committed: ${s.open.slice(0, 40).join(', ')}` : '', state: s };
@@ -84,10 +90,10 @@ class Deeds {
     at.setHours(0, 0, 0, 0);
     at.setDate(at.getDate() - days);
     const me = await this.git.read(dir, ['config', 'user.email'], { fine: [1] }).catch(() => ''), mine = s.empty ? [] : await this.commits(dir, ['--branches', `--since=${Math.floor(at / 1000)}`, ...(me ? ['--fixed-strings', `--author=<${me}>`] : []), '-40']);
-    const when = days ? (days === 1 ? 'Since yesterday' : 'This week') : 'Today', open = s.open.length ? `${many(s.open.length, 'file')} not committed yet: ${list(s.open.map(base))}` : '';
+    const when = days ? (days === 1 ? 'Since yesterday' : 'This week') : 'Today', open = s.open.length ? `${many(s.open.length, 'file')} ${s.open.length === 1 ? 'isn’t' : 'aren’t'} committed yet: ${list(s.open.map(base))}` : '';
     const stat = s.empty ? '' : await this.git.read(dir, ['diff', 'HEAD', '--shortstat', '--no-ext-diff', '--no-textconv']).catch(() => '');
-    if (!mine.length && !open) return { said: `${when} nothing in ${path.basename(dir)}.` };
-    return { said: `${when} ${mine.length ? `${many(mine.length, 'commit')}: ${list(mine.map((c) => `“${c.what}”`), 3)}.${open ? ` And ${open}.` : ''}` : `${open}.`}`, detail: [mine.length && mine.map((c) => `- \`${c.id}\` ${c.what}`).join('\n'), s.open.length && `Not committed (${stat.trim() || 'new files'}):\n${s.open.slice(0, 20).map((f) => `- ${f}`).join('\n')}`].filter(Boolean).join('\n\n'), known: [mine.map((c) => `${c.id} ${c.what}`).join('\n'), s.open.join(', ')].filter(Boolean).join('\nnot committed: ') };
+    if (!mine.length && !open) return { said: `Nothing in ${path.basename(dir)}${days ? (days === 1 ? ' since yesterday' : ' this week') : ' today'}, and everything is committed.` };
+    return { said: mine.length ? `${when} you made ${many(mine.length, 'commit')}: ${list(mine.map((c) => `“${c.what}”`), 3)}.${open ? ` ${upper(open)}.` : ''}` : `${upper(open)}.`, detail: [mine.length && mine.map((c) => `- \`${c.id}\` ${c.what}`).join('\n'), s.open.length && `Not committed (${stat.trim() || 'new files'}):\n${s.open.slice(0, 20).map((f) => `- ${f}`).join('\n')}`].filter(Boolean).join('\n\n'), known: [mine.map((c) => `${c.id} ${c.what}`).join('\n'), s.open.join(', ')].filter(Boolean).join('\nnot committed: ') };
   }
 
   /** A diff for the model: no files of keys, no lock files, no keys in the text, and the long ones cut. */
@@ -123,6 +129,7 @@ class Deeds {
   async ready(dir, { only = [] } = {}) {
     const s = await this.state(dir);
     if (s.clash.length) throw said(`there ${s.clash.length === 1 ? 'is still a conflict' : 'are still conflicts'} in ${list(s.clash.map(base))}; settle that first`);
+    if (s.settled.length) throw said(`the conflicts are settled; say “finish the ${s.doing || 'merge'}”`);
     const wanted = (f) => !only.length || only.some((o) => f === o || f.startsWith(`${o.replace(/\/$/, '')}/`)), all = s.staged.length && !only.length ? s.staged : s.open.filter(wanted), keys = all.filter(secretFile), files = all.filter((f) => !secretFile(f));
     if (!files.length) throw said(keys.length ? `only ${list(keys)} has changed, which holds keys, so I don’t commit it` : only.length ? 'nothing has changed in those files' : s.doing === 'merge' ? 'everything is settled; say “finish the merge”' : 'there’s nothing to commit, everything is saved already');
     // Keys in the middle of the code are found before they are on a server, where they would have to be made anew.
@@ -240,7 +247,7 @@ class Deeds {
   async stash(dir, why = 'put aside') {
     const s = await this.state(dir);
     if (!s.open.length) return { said: 'There’s nothing open that could be put aside.' };
-    if (s.clash.length) throw said('there is a conflict that has to be settled first');
+    if (s.clash.length || s.settled.length) throw said(`you’re in the middle of a ${s.doing || 'merge'}; finish or stop that first`);
     await this.git.write(dir, ['stash', 'push', '--include-untracked', '-m', `Bob: ${why}`]);
     const left = await this.state(dir);
     if (left.open.length) throw said(`${list(left.open.map(base))} could not be put aside`);
@@ -387,6 +394,8 @@ class Deeds {
     if (!s.doing) return { said: 'There’s no merge under way.' };
     if (s.clash.length) throw said(`there ${s.clash.length === 1 ? 'is still a conflict' : 'are still conflicts'} in ${list(s.clash.map(base))}`);
     if (!(await ask(`Finish the ${s.doing} on ${s.branch || 'this branch'} now?${await this.aware(dir, ['pre-commit', 'commit-msg'])}`))) return null;
+    // Only now does git hear that they are settled, so that "undo that" can bring a conflict back until then.
+    if (s.settled.length) await this.git.write(dir, ['add', '--', ...s.settled.map((f) => `:(literal)${f}`)], { trusted: true });
     await this.git.write(dir, s.doing === 'merge' ? ['commit', '--no-edit'] : [s.doing, '--continue'], { trusted: true });
     const now = await this.state(dir);
     return { said: now.doing ? `That part is done, and the next one ${now.clash.length ? `has a conflict in ${list(now.clash.map(base))}` : 'is under way'}.` : `The ${s.doing} is finished.` };
