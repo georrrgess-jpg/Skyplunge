@@ -370,7 +370,7 @@ module.exports = (ctx) => {
   }
 
   // --- what is said about things that are made -------------------------------------------------------
-  const LATELY_MS = 2 * 24 * 3600e3, SPOKEN_MS = 2 * 60e3, WHICH_MS = 60e3;
+  const LATELY_MS = 2 * 24 * 3600e3, SPOKEN_MS = 2 * 60e3, WHICH_MS = 60e3, FRESH_MS = 10 * 60e3;
   let focus = null, asked = null; // the one they spoke of last; a question of which one, that is still open
   /** What is going on and what was made lately, as ../crew/aware.js looks at it. */
   function around() {
@@ -379,17 +379,30 @@ module.exports = (ctx) => {
     const made = (craft?.list() || []).filter((p) => Date.now() - p.at < LATELY_MS && !busy.has(p.id)).slice(0, 20).reverse().map((p) => ({ n: `made:${p.id}`, kind: `craft:${p.tool}`, text: p.brief || p.request || '', title: p.title, entry: p }));
     const near = focus && Date.now() - focus.at < SPOKEN_MS ? [...live, ...made].find((x) => x.n === focus.n) : null;
     const others = (jobs.results || []).filter((j) => j.ended === 'done' && !j.own && j.kind !== 'craft').map(of);
-    return { live, made, others, focus: near, stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
+    return { live, made, others, focus: near, fresh: past.some((p) => p.made && p.state === 'done' && Date.now() - p.over < FRESH_MS), stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
   }
   const quoted = (x) => `“${short(x.title, 40)}”`, both = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] || '');
   const cost = (usd) => (usd < 0.0005 ? 'nothing yet' : usd < 0.01 ? 'less than a cent' : usd < 1 ? `${Math.round(usd * 100)} cent${Math.round(usd * 100) === 1 ? '' : 's'}` : `$${usd.toFixed(2)}`);
+  /** "What have you made today?": things and texts, by their names. Which page they are on is more than where each file lies. */
+  function madeLately(when) {
+    const day = new Date().setHours(0, 0, 0, 0), [from, to, say] = { today: [day, Infinity, 'Today'], yesterday: [day - 864e5, day, 'Yesterday'], 'this week': [day - 6 * 864e5, Infinity, 'This week'] }[when] || [Date.now() - LATELY_MS, Infinity, 'Lately'];
+    const mine = [...(ctx.parts.craft?.list() || []).map((p) => ({ title: p.title, at: p.at })), ...past.filter((p) => p.state === 'done' && !p.made && ((p.kind === 'think' && /^(?:write|draft|compose)\b/i.test(p.ask || '')) || p.show?.files?.length)).map((p) => ({ title: p.title, at: p.over }))].sort((a, b) => b.at - a.at);
+    const list = mine.filter((x, i) => x.at >= from && x.at < to && mine.findIndex((y) => y.title === x.title) === i), named = list.slice(0, list.length > 5 ? 4 : 5).map(quoted);
+    if (!list.length) return mine.length ? `Nothing ${say === 'Lately' ? 'in the last two days' : say.toLowerCase()}. The last thing was ${quoted(mine[0])}.` : 'Nothing yet.';
+    return `${say} I made ${both(list.length > named.length ? [...named, `${list.length - named.length} more`] : named)}. ${list.length > 1 ? 'They’re' : 'It’s'} on the page Studio${past.some((p) => list.some((x) => x.title === p.title) && !p.made) ? ' or Workshop' : ''}.`;
+  }
   /** @returns what he says to it */
-  async function heed({ act, items, all: whole, name, last, which, text }) {
+  async function heed({ act, items, all: whole, name, last, which, text, when }) {
     if (act === 'several') return '';
+    if (act === 'list') return madeLately(when);
     const [one] = items, { job, entry } = one || {}, { craft } = ctx.parts;
     if (one) focus = { n: one.n, at: Date.now() };
     if (act === 'where') return items.length ? `In ${name}: ${both(items.map((x) => `${quoted(x)}, ${jobs.standing(x.job)}`))}.` : last ? `Nothing in ${name} just now. The last thing I made there is ${quoted(last)}.` : `Nothing in ${name} just now.`;
     if (act === 'how') return `${quoted(one)}: ${job ? jobs.standing(job) : 'done'}.`;
+    if (act === 'cost' && !items.length) { // all is done: what the last wish came to
+      const [newest] = past.filter((p) => p.made && p.state === 'done'), all = past.filter((p) => p === newest || (newest.wishAt && p.wishAt === newest.wishAt)), dear = all.filter((p) => p.usd >= 0.005).sort((a, b) => b.usd - a.usd).slice(0, 3);
+      return `${all.length > 1 ? 'All of it' : quoted(newest)} came to ${cost(all.reduce((n, p) => n + (p.usd || 0), 0))}.${all.length > 1 && dear.length > 1 ? ` ${both(dear.map((p) => `${quoted(p)} ${cost(p.usd)}`))}.` : ''}`;
+    }
     if (act === 'cost') {
       const all = [...new Set(items.flatMap((x) => (x.job?.group && whole ? jobs.kin(x.job.group) : [x.job])).filter(Boolean))], sum = all.reduce((n, j) => n + (j.spent?.usd || 0), 0);
       if (!all.length) { const usd = past.find((p) => p.made && p.made === entry?.id)?.usd; return usd ? `${quoted(one)} came to ${cost(usd)}.` : 'I no longer know that.'; }
@@ -419,7 +432,7 @@ module.exports = (ctx) => {
   }
   async function heeding(found) {
     asked = null;
-    const list = found.act === 'several' ? found.list : [found], open = list.find((x) => x.items.length > 1 && !['cost', 'where'].includes(x.act)), said = [];
+    const list = found.act === 'several' ? found.list : [found], open = list.find((x) => x.items.length > 1 && !['cost', 'list', 'where'].includes(x.act)), said = [];
     for (const x of list) if (x !== open) said.push(await heed(x));
     if (found.act === 'several') focus = null; // of two, "it" is neither
     if (open) {
@@ -428,7 +441,7 @@ module.exports = (ctx) => {
       asked.items = some;
       said.push(`Which one: ${names.slice(0, -1).join(', ')} or ${names.at(-1)}?`);
     }
-    return { ...done(said.join(' ').replace(/(Okay, I’ll work that into “[^”]*”)\. Okay, I’ll work that into/, '$1, and that into')), ...(open && { ask: true }) };
+    return { ...done(said.join(' ').replace(/(Okay, I’ll work that into “[^”]*”)\. Okay, I’ll work that into/, '$1, and that into').replace(/(I’ll change “[^”]*”)\. I’ll change (?=“)/, '$1 and ')), ...(open && { ask: true }) };
   }
   // Before the making of something new, for which "make the model bigger" would be a wish as well, and before what was asked
   // earlier: "how much has it cost so far?" said twice is no going back to an answer.
@@ -448,8 +461,8 @@ module.exports = (ctx) => {
       const list = found.act === 'several' ? found.list : [found];
       // The mouse is at work on something of that name: what is said now is about that. And what is no making is dealt with below as before.
       if (agent.running && list.some((x) => x.act === 'change') && akin([agent.wish, jobs.current?.text].filter(Boolean).join(' '), text)) return null;
-      if (!list.some((x) => x.act === 'cost' || x.act === 'where' || x.act === 'later' || x.both || x.items.some((i) => isCraft(i.kind)))) return null;
-      const asks = ['cost', 'where', 'how', 'open'].includes(found.act);
+      if (!list.some((x) => x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.both || x.items.some((i) => isCraft(i.kind)))) return null;
+      const asks = ['cost', 'list', 'where', 'how', 'open'].includes(found.act);
       return { care: asks ? 'now' : 'certain', ...(asks && { weak: true }), run: () => heeding(found) }; // asked twice is not said again because it was wrong
     },
   };
@@ -671,6 +684,8 @@ module.exports = (ctx) => {
     if (f?.w > 1) (jobs.current.spot = { x: (p.x - f.x) / f.w, y: (p.y - f.y) / f.h, act, text: '', at: Date.now() }), changed();
   }
 
+  // Of a result of today also the job itself, with what the others had brought it: for another try it need not be said again.
+  const began = new WeakMap(), supplied = (j) => j?.kind === 'craft' && !j.retryBlocked && !jobs.reviews.get(j)?.review && j.after?.length > 0 && j.after.every((x) => x.ended === 'done');
   jobs.whenOver.push((job, state) => {
     forgetFrame(job.id);
     if (job.delegated) return; // the workers have their own result cards
@@ -686,10 +701,11 @@ module.exports = (ctx) => {
       console.error('Outcome:', e.message);
     }
     if (job.noReplay) face.noReplay = true;
-    if (job.retryBlocked || (state === 'failed' && (job.after?.length || jobs.reviews.get(job)?.review))) face.retryBlocked = true;
+    if (job.retryBlocked || (state === 'failed' && ((job.after?.length && !supplied(job)) || jobs.reviews.get(job)?.review))) face.retryBlocked = true;
     if (job.partial) face.partial = true;
-    if (job.kind === 'craft') Object.assign(face, { tool: job.tool || '', made: job.made || '' });
+    if (job.kind === 'craft') Object.assign(face, { tool: job.tool || '', made: job.made || '', ...(job.project && { project: job.project }) });
     past.unshift({ ...face, state, line: said, result: short(job.result || '', 12000), usd, ms: job.at ? Date.now() - job.at : 0, over: Date.now(), web: job.card?.id || '', ready: !!job.card?.ready, show, book: job.book?.id || '', undone: '', wish: wish?.text || '', wishAt: wish?.at || 0 });
+    began.set(past[0], job);
     if (temporary.has(job) || settings.get('keepUndo') === 0) temporary.add(past[0]);
     // A file or a page may have come from the web, but what is opened from here is only what is listed here.
     while (past.length > KEPT) frames.delete(past.pop().id);
@@ -707,7 +723,7 @@ module.exports = (ctx) => {
     queued = true;
     writing = Promise.resolve().then(() => {
       queued = false;
-      return write(file, JSON.stringify({ past: past.filter(recent), under: settings.get('keepUndo') === 0 ? [] : under }));
+      return write(file, JSON.stringify({ past: past.filter(recent).map((p) => (p.state === 'failed' && supplied(began.get(p)) ? { ...p, retryBlocked: true } : p)), under: settings.get('keepUndo') === 0 ? [] : under }));
     }).catch((e) => console.error('Workshop:', e.message));
     return writing;
   }
@@ -934,8 +950,19 @@ module.exports = (ctx) => {
     if (!past.includes(p)) throw new Error('That job is no longer there.');
     if (retryReason(p)) throw new Error(retryReason(p));
     const failed = p.state === 'failed', kind = fullKind(p);
-    const job = start({ kind, title: p.title, text: p.ask }, { now: true, carry: failed && p.kind !== 'think' ? `[This was tried before and did not work out: ${short(p.line || 'no answer came', 200)}${p.steps.length ? ` Done then: ${p.steps.slice(-6).join('; ')}.` : ''} Look first at how things are, do nothing twice, and go another way than before.]` : '' });
-    if (failed && past.includes(p)) past.splice(past.indexOf(p), 1), save();
+    const was = failed ? began.get(p) : null, open = (j) => past.find((x) => x.id === j.id && x.state === 'failed');
+    // What was not begun because of it follows now: with the fox comes the essay that its picture goes into.
+    const next = (was?.left || []).filter((j) => open(j) && !jobs.reviews.get(j)?.review), group = next.length ? ++groups : 0, made = new Map();
+    const job = jobs.bundle([kind, ...next.map(fullKind)], () => {
+      if (group) wishes.set(group, { text: p.wish || p.ask, at: Date.now() });
+      const first = start({ kind, title: p.title, text: p.ask }, { now: true, group, ...(supplied(was) && { after: was.after }), ...(p.project && ctx.parts.craft?.get(p.project) && { project: p.project }), carry: failed && !['think', 'craft'].includes(p.kind) ? `[This was tried before and did not work out: ${short(p.line || 'no answer came', 200)}${p.steps.length ? ` Done then: ${p.steps.slice(-6).join('; ')}.` : ''} Look first at how things are, do nothing twice, and go another way than before.]` : '' });
+      made.set(was, first);
+      for (const j of next) made.set(j, start({ kind: fullKind(j), title: j.title, text: j.text }, { now: true, group, after: j.after.map((x) => made.get(x) || x), ...(j.context && { context: j.context }), ...(j.project && { project: j.project }) }));
+      return first;
+    });
+    job.along = next.map((j) => j.title);
+    if (failed) for (const x of [p, ...next.map(open)]) if (past.includes(x)) past.splice(past.indexOf(x), 1);
+    save();
     changed();
     return job;
   }
@@ -1198,14 +1225,24 @@ module.exports = (ctx) => {
       return list.length ? reportStart(list, told) : done('Okay, I stopped.');
     } } : null;
   }
+  /** "Try the video again": the one that did not work out. */
+  const failed = (text) => { const said = past.some((x) => x.state === 'failed' && x.kind === 'craft') && read(text); return said?.act === 'again' && said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : null; };
+  function onceMore(said) {
+    const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
+    if (p && retryReason(p)) return { care: 'certain', run: async () => done(retryReason(p)) };
+    return p && jobs.room ? { care: 'soon', run: async () => { const { along } = again(p); return done(`I’ll have another go at “${p.title}”${along.length ? `, and then ${along.length > 1 ? `the ${num(along.length)} that wait for it` : `“${along[0]}”`}` : ''}.`); } } : null;
+  }
   // "Flashcards about the cell, slides about it and a summary" begins like a wish for the study page alone. With a tool among
   // several things it is asked here first, before those that would hear only the first or the last of them.
   talk.use({
     heeds: 'all', order: 5.96,
     match(text, { practice } = {}) {
+      if (practice) read(text); // so that the first sentence of the day does not wait
       if (practice || jobs.submitting()?.fromSide || within || !ctx.parts.craft) return null;
       const said = read(text), p = madeOf(said?.text || text);
-      return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) && !allOne(text, p) ? together(text, said) : null;
+      // One that did not work out is meant by its name before a tool hears a new wish in it.
+      if (failed(text)) return onceMore(said);
+      return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) && !allOne(said?.text || text, p) ? together(text, said) : null;
     },
   });
 
@@ -1250,11 +1287,7 @@ module.exports = (ctx) => {
           return done(`${days ? `${days === 1 ? 'A day' : `${days} days`} ago I found: ` : ''}${p.line}${more ? ` ${more}` : ''}`);
         } } : null;
       }
-      if (said.act === 'again') {
-        const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
-        if (p && retryReason(p)) return { care: 'certain', run: async () => done(retryReason(p)) };
-        return p && jobs.room ? { care: 'soon', run: async () => (again(p), done(`I’ll have another go at “${p.title}”.`)) } : null;
-      }
+      if (said.act === 'again') return onceMore(said);
       return ['pause', 'resume', 'drop', 'first', 'tell'].includes(said.act) ? steered(said) : null;
     },
   });
@@ -1305,11 +1338,15 @@ module.exports = (ctx) => {
   const several = (text) => { const p = !within && madeOf(text); return !!p?.whole && (p.parts.length > 1 || p.jobs.size > 0 || p.said.length > 0) && !allOne(text, p); };
   /** "Read chapter 3 and make Anki cards", "analyse it and tell me what stands out", "15 basic and 10 cloze cards": all of it is for the one tool. */
   function allOne(text, { parts, jobs: on, said }) {
-    const mine = parts.filter((p) => p.kind.startsWith('craft:'));
+    // “A presentation about volcanoes, 8 slides”: how many, not another one.
+    const size = (p, i) => i > 0 && p.kind === parts[i - 1].kind && /^make \d+ (?:slides?|pages?|cards?)\b/i.test(p.text) && !/^make \d+/i.test(parts[i - 1].text);
+    const mine = parts.filter((p, i) => p.kind.startsWith('craft:') && !size(p, i));
     return mine.length === 1 && !on.size && !said.length && `craft:${ctx.parts.craft?.craft.wanted(text)?.key}` === mine[0].kind
-      && parts.every((p) => p === mine[0] || (p.n < mine[0].n && /^(?:read|go through|look (?:at|into|through))\b/i.test(p.text)) || (!p.kind && /^(?:tell me (?:what|which|how|if|whether)\b|make \d+ [\w-]+$)/i.test(p.text)));
+      && parts.every((p, i) => p === mine[0] || size(p, i) || (p.n < mine[0].n && /^(?:read|go through|look (?:at|into|through))\b/i.test(p.text)) || (!p.kind && /^(?:tell me (?:what|which|how|if|whether)\b|make \d+ [\w-]+$)/i.test(p.text)));
   }
-  const api = { several, placed, minds: (text) => !!minding.match(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
+  /** "Make a poster and put a fox on it": two sentences about one thing, as the part that a tool makes, or null. */
+  const alone = (text) => { const p = !within && madeOf(text), [one] = p?.parts || []; return p?.whole && p.sure && p.parts.length === 1 && one.more && !p.jobs.size && !p.said.length && isCraft(one.kind) ? one : null; };
+  const api = { several, alone, placed, minds: (text) => !!minding.match(text) || !!failed(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
   agent.crew = packs.crew.crew = api;
   return api;
 };

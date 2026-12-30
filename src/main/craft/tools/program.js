@@ -2,15 +2,17 @@
 // Small whole programs: a website, a game for the browser, a script, a tool with tests. The model writes the files, and Bob
 // does what a careful engineer does before handing over: reads them for mistakes, opens the page out of sight on a desktop and
 // on a phone, presses its buttons and keys, and runs its tests where that can harm nothing, see ../program.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { split, about, write, reread, isTest, typeOf, TRY } = require('../program/files');
+const { hide } = require('../../code/hidden');
+const { split, about, write, reread, unmask, isTest, typeOf, TRY } = require('../program/files');
 const { wants, follows } = require('../program/wishes');
 const { brief, more } = require('../program/brief');
-const page = require('../program/page');
+const page = late(() => require('../program/page'));
 const inPage = require('../program/node-in-page');
 const python = require('../program/python');
-const precise = require('../../code/precise');
+const precise = late(() => require('../../code/precise'));
 const { Finder } = require('../find');
 
 const mend = (text) => Object.assign(new Error(text), { mend: true });
@@ -170,10 +172,11 @@ async function tests({ files, names, dir, main, run, signal, may, electron }) {
   return sum;
 }
 
-async function make({ source, title, options, dir, signal, step = () => {}, run, ask, inputs = [] }) {
-  const { files } = split(source), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), lab = path.join(dir, 'lab'), electron = tool.electron(); // it is run in the lab, so that what is handed over is what was read and nothing that it made of itself
+async function make({ source, title, options, dir, signal, step = () => {}, run, ask, inputs = [], project = null }) {
+  const { files, lost } = unmask(split(source).files, project), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), lab = path.join(dir, 'lab'), electron = tool.electron(); // it is run in the lab, so that what is handed over is what was read and nothing that it made of itself
   const report = { kind, main, source: null, page: null, tests: null, trial: null, hosts: hostsOf(options) }, notes = [], tells = [], said = [];
   let pictures = [];
+  if (lost.length) tells.push(`Your key isn’t in ${lost.join(' and ')} any more. Put it in again where it says “left out”.`);
   write(files, at);
   write(files, lab);
   // The logo that another job has made belongs to the page that shows it.
@@ -230,7 +233,7 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
   const lines = names.reduce((n, f) => n + files.get(f).split('\n').length - 1, 0), order = [main, ...names.filter((n) => n !== main)];
   return {
     files: [...order.map((n) => ({ path: path.join(at, ...n.split('/')), folder: path.posix.dirname(n) === '.' ? '' : path.posix.dirname(n), what: n === main ? { web: 'open this one', script: 'the script', tool: 'the program' }[kind] : '' })), ...guests.map((i) => ({ path: path.join(at, i.name), folder: '', what: i.what || '' }))],
-    pictures, report, notes, tells, words: said.join('\n\n'),
+    pictures, report, notes, tells, words: hide(said.join('\n\n')),
     facts: { files: names.length, lines, ...(report.tests && !report.tests.not ? { tests: `${report.tests.ok} of ${report.tests.ok + report.tests.failed} passed` } : {}), ...(report.page ? { pressed: count(report.page.press.pressed, 'button') } : {}) },
   };
 }

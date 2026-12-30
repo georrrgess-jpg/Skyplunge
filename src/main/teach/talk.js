@@ -9,6 +9,7 @@ const { valueOf } = require('./lines');
 const { guarded, stop } = require('./checkpoint');
 const wants = require('../master/wants');
 const { gapWords, exampled } = require('../master/understand');
+const covers = require('../sense/covers');
 
 // "Then do my weekly invoice", said while he is at something else.
 const THEN = /^(?:(?:ok(?:ay)?|so|and)[, ]+)*(?:then|after (?:that|this)|afterwards?|next(?=,)|when you(?:['’]re| are) (?:done|finished))[, ]+(?=\w)/i;
@@ -81,7 +82,10 @@ class SkillTalk extends EventEmitter {
     if (!hit) return null;
     if (this.master?.takes(hit.skill)) {
       if (running && !this.master.beside(hit)) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };
-      return { care: 'certain', run: () => this.goMaster(hit, asked, { without: stage?.(hit.skill)?.id }) };
+      const without = stage?.(hit.skill)?.id;
+      // “But skip the last step” is a limit that is heeded here. What else was said still has to be understood.
+      const all = !!without && !covers.torn(rest) && !covers.unheard(rest, (t) => this.match(t, { running })).length;
+      return { care: 'certain', all, run: () => this.goMaster(hit, asked, { without }) };
     }
     if (hit.list || hit.as || hit.scale || hit.size || stage) return null; // it is only known as a row of steps
     if (running) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };

@@ -177,3 +177,10 @@ test('several recordings stay several files under their own names', async (t) =>
   for (const f of made.files) near(D.loudness(W.read(f.path)).lufs, -19, 0.6, path.basename(f.path));
   assert.match(read('{"use": ["a1", "a2"], "each": true, "split": true, "chapters": [{"at": 0, "title": "x"}, {"at": 40, "title": "y"}]}', { media: { a1: { seconds: 60 }, a2: { seconds: 60 } } }).bad.join(), /each works on every file by itself/);
 });
+
+test('music between the words is not taken for noise', () => {
+  const { measure } = require('../src/main/critic/measures/audio'), a = { lufs: -16, truePeak: -1.2, clipped: 0, snr: 12, noise: -40, hum: { hz: 50, level: -40 }, harsh: -12, jumps: [], pauses: [], seconds: 60 };
+  const plan = (music) => ({ kind: 'voice', out: { ceiling: -1 }, clean: { noise: 'auto', hum: 'auto' }, voice: {}, cut: [], use: [{ file: 'a1', from: 0 }], music, lead: 0, tail: 0 });
+  const found = (music) => measure({ made: { sound: { after: a, before: a, plan: plan(music), target: -16 } } }).map((f) => f.what).join();
+  assert.match(found([]), /noise is heard.*hum/); assert.equal(found([{ file: 'a2' }]), '');
+});

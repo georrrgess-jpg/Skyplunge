@@ -41,7 +41,9 @@ const BOB = /\b(?:bob|bobby)\b(?!')/i, OF_BOB = /\bbob's\b(?! (?:up|good)\b)/i;
 const LAST = /[\s,]+bob[\s.!?]*$/i;
 const WITH_HIM = /\b(?:to|with|and|for|from|about|of|by|at|like|than|see|saw|seen|met|meet|know|knows|knew|tell|told|ask|asked|call|called|calling|named|text|texted|is|was|be|love|miss|uncle|grandpa|mr|my|your|our|his|her|this|that|the|a|invite|visit|help|helped|heard)\s+bob[\s.!?]*$/i;
 /** @returns 'to' him by his name, 'about' somebody of that name, or '' */
+const CALLS_HIM = /(?:^|[.!?]\s+)(?:(?:good )?(?:morning|afternoon|evening|night|hey|hi|hello|okay|ok|yo|so|and|now|right|no|yes|please|thanks|sorry)[\s,]+){0,3}bob\s*[,.!?]\s*\S/i; // also as the second sentence, after something to somebody else
 function byName(t) {
+  if (CALLS_HIM.test(t)) return 'to';
   if (!BOB.test(t)) return OF_BOB.test(t) ? 'about' : '';
   if (afterName(t, { bare: !/^\W*(?:hey|hi|hello|ok|okay|yo)\b/i.test(t) }) !== null || /^\W*(?:\w+\W+){0,2}bob\s*[,!?.]*\s*$/i.test(t)) return WITH_HIM.test(t) ? 'about' : 'to';
   if (/^(?:(?:\w+)[\s,.!]+){0,3}bob\s*,/i.test(t) || /,\s*bob\s*[,.!?]/i.test(t)) return 'to';
@@ -81,6 +83,12 @@ function echoes(t, his) {
   let best = 0;
   for (let i = 0; i < mine.length; i++) for (let k = mine.length; k > i + best; k--) if (was.includes(` ${mine.slice(i, k).join(' ')} `)) best = k - i;
   return best < 2 ? 0 : best / mine.length;
+}
+
+/** It begins as what they have just asked him: "what do you think of the sea", "what do you think of mountains then". */
+function begins(text, before) {
+  const [a, b] = [text, before || ''].map((t) => list(straight(t).toLowerCase()).slice(0, 3));
+  return a.length === 3 && a.join(' ') === b.join(' ');
 }
 
 /** How many of the words that mean something are in the other text as well, 0 to 1. */
@@ -153,7 +161,7 @@ function signs(text, scene, words) {
 }
 
 // --- one judgement ----------------------------------------------------------------------------------
-const DO = 0.55, GOES_ON = 0.35, ITS_JOB = 0.28, HUSHES = 0.3, SHOW = 0.2; // the chances from which he does it, and from which he shows that he heard
+const DO = 0.55, NAMED = 0.3, GOES_ON = 0.35, ITS_JOB = 0.28, AGAIN = 0.2, HUSHES = 0.3, SHOW = 0.2; // the chances from which he does it, and from which he shows that he heard
 const COSTLY_DO = 0.62, COSTLY_SHOW = 0.15; // what is hard to take back, and what a mistake would spoil: a call, a yes
 const LIKELY = 0.35; // a mere statement has to be likelier than that
 const TOLD = ['near', 'strangers', 'never', 'works', 'call', 'video', 'music', 'far', 'off', 'order', 'asks', 'canYou', 'me', 'back']; // what he learns about one user, see learn()
@@ -190,7 +198,7 @@ function judge(text, scene, { habits = {}, all = weights(), bold = 0 } = {}) {
   // A question to "you" while he works is mostly about his work, and an answer costs next to nothing. What he misses in a job, it goes wrong by,
   // and a "stop" that he misses is worse than one that was for the children.
   const goesOn = found.near >= 0.99 && !found.roomAt && (found.asks || found.order || found.wish || found.plan || found.skill);
-  const [does, shows] = costly ? [COSTLY_DO, COSTLY_SHOW] : [found.hushes ? HUSHES : goesOn ? (found.worksYou ? ITS_JOB : GOES_ON) : DO, scene.bob === 'works' ? COSTLY_SHOW : SHOW];
+  const [does, shows] = costly ? [COSTLY_DO, COSTLY_SHOW] : [found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : GOES_ON) : DO, scene.bob === 'works' ? COSTLY_SHOW : SHOW];
   const why = parts.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(([k, by]) => `${by < 0 ? '-' : '+'}${k}`);
   // It is only worth showing when there would be something to do.
   const matters = found.order || found.asks || found.wish || found.named || found.asked || found.yes || found.lean || found.playing || found.cut || chance > LIKELY;

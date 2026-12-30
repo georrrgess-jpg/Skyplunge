@@ -343,7 +343,7 @@ def names():
   return sorted(R)
 
 
-def recipe(kind):
+def recipe(kind, coloured=False):
   key = str(kind).strip().lower().replace('_', ' ').replace('-', ' ')
   if key in R:
     return key, R[key], None
@@ -356,6 +356,13 @@ def recipe(kind):
       return rest, R[rest], front if front in base.NAMED or front.startswith('#') else None
   if key in base.NAMED or key.startswith('#'):
     return 'matte plastic', {**R['matte plastic'], 'rough': 0.5}, key
+  # "painted steel", "wing skin": what stands last says what it is made of
+  for w in reversed(words):
+    if w in R:
+      return w, R[w], next((c for c in words if c in base.NAMED), None)
+  # A name of their own, such as "dragon wing", with a colour beside it: that says enough
+  if coloured:
+    return 'matte plastic', {**R['matte plastic'], 'rough': 0.5}, None
   import difflib
   near = difflib.get_close_matches(key, R, 3, 0.5)
   raise ValueError(f'there is no material “{kind}”{"; near to it: " + ", ".join(near) if near else ""}. A colour such as "#cc8844" works too')
@@ -367,7 +374,7 @@ def make(kind='plastic', color=None, rough=None, metal=None, bump=None, glow=Non
     return kind
   if not isinstance(kind, str):
     kind, color = 'matte plastic', kind
-  key, r, front = recipe(kind)
+  key, r, front = recipe(kind, color is not None)
   color = front if color is None else color
   full = f'{key} {color or ""} {rough} {metal} {bump} {glow} {scale} {clear} {coat} {color2} {name or ""}'
   for m in bpy.data.materials:

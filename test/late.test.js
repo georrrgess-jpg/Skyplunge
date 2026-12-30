@@ -37,7 +37,8 @@ test('only functions and classes are taken late, and all of them are there', () 
     const text = fs.readFileSync(path.join(MAIN, f), 'utf8');
     for (const [, taken, whole, from] of text.matchAll(/(?:\{([^{}]*)\}|(\w+)) = late\(\(\) => require\('([^']+)'\)\)/g)) {
       const there = require(path.resolve(MAIN, path.dirname(f), from));
-      const names = taken ? taken.split(',').map((n) => n.split(':')[0].trim()).filter(Boolean) : [...text.matchAll(new RegExp(`(?<![\\w'/$-]|(?<!\\.\\.)\\.)${whole}\\.(\\w+)`, 'g'))].map((m) => m[1]);
+      const names = taken ? taken.split(',').map((n) => n.split(':')[0].trim()).filter(Boolean) : [...text.replace(/'[^'\n]*'/g, "''").matchAll(new RegExp(`(?<![\\w'/$-]|(?<!\\.\\.)\\.)${whole}\\.(\\w+)`, 'g'))].map((m) => m[1]);
+      if (whole) for (const [, more] of text.matchAll(new RegExp(`\\{([^{}]*)\\} = ${whole}[;,]`, 'g'))) names.push(...more.split(',').map((n) => n.split(':')[0].trim()).filter(Boolean));
       assert.ok(names.length, `${f}: ${from}`);
       for (const n of names) assert.equal(typeof there[n], 'function', `${f} takes ${n} from ${from}`);
       if (taken) for (const n of taken.split(',').map((x) => x.split(':').at(-1).trim()).filter(Boolean)) assert.doesNotMatch(text, new RegExp(`instanceof ${n}\\b|(?<![\\w.])${n}\\.[A-Za-z]`), `${f}: ${n} is asked for more than a call`);

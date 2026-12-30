@@ -1252,6 +1252,15 @@ class Agent extends EventEmitter {
     }
   }
 
+  /** Resolves once nothing of a job runs any more, or after so many ms. */
+  over(ms) {
+    return new Promise((done) => {
+      if (!this.running) return done();
+      const end = () => (clearTimeout(timer), this.off('finished', end), done()), timer = setTimeout(end, ms);
+      this.on('finished', end);
+    });
+  }
+
   /** Stops and lets the user decide whether it goes on. Their answer finds the job as it was. */
   askOn(text) {
     this.ended = { op: 'ask', title: this.input.foregroundTitle() };
@@ -2062,7 +2071,7 @@ class Agent extends EventEmitter {
       }
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       if (moves(cmd) && !['type', 'key'].includes(cmd.op)) meantField.moved(this);
-      landed.moving(this, cmd);
+      await landed.moving(this, cmd, signal);
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
@@ -2428,6 +2437,7 @@ class Agent extends EventEmitter {
         }
         if (cmd.op === 'done' && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) await landed.paper(this, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: await this.vouch(cmd.text, batch, signal) };
+        if (cmd.op === 'done' && this.owed) cmd = { ...cmd, text: await this.owed(cmd.text, signal) }; // a taught job knows how it looks when it has worked
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: landed.honest(this, cmd.text) };
         await this.heed(signal); // the checks take a while

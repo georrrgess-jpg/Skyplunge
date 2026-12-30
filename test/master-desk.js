@@ -247,7 +247,7 @@ class Desk {
       if (c === '\n') { this.combo('enter'); continue; }
       if (c === '\t') { this.combo('tab'); continue; }
       const d = this.focused();
-      if (this.menu) continue;
+      if (this.menu && !(this.menu.drop && d?.write)) continue;
       if (d?.write) d.write(c);
       else if (d?.choices) { const hit = d.choices.find((n) => n.toLowerCase().startsWith(((w.seek = (w.seek || '') + c)).toLowerCase())); if (hit) d.set(hit); }
       else if (d && TYPED.has(d.type) && d.set) this.edit(d, (v) => v + c, c);
@@ -450,7 +450,7 @@ const Excel = {
     async 'ctrl+c'({ state: s }) { Excel.commit(s); await this.board.writeText(`${Excel.cells.get(s, ...s.at)}\r\n`); }, // Excel puts the end of the row there as well
     async 'ctrl+v'({ state: s }) { const text = String(await this.board.readText() || '').replace(/\r\n?/g, '\n').replace(/\n$/, ''); text.split('\n').forEach((l, r) => l.split('\t').forEach((v, c) => Excel.cells.put(s, s.at[0] + r, s.at[1] + c, v))); },
     'ctrl+g'(w) {
-      const go = (b) => { const m = /^\$?([a-z])\$?(\d+)/i.exec(b.state.ref); if (!m) return; Excel.go(w.state, m[2] - 1, m[1].toUpperCase().charCodeAt(0) - 65); w.state.from = null; this.close(b); };
+      const go = (b) => { const m = /^\$?([a-z])\$?(\d+)/i.exec(b.state.ref); if (!m) return; Excel.go(w.state, m[2] - 1, m[1].toUpperCase().charCodeAt(0) - 65); w.state.from = null; w.focus = 'cell'; this.close(b); };
       this.later(() => this.add({ exe: 'excel', name: 'Go To', title: () => 'Go To', focus: 'ref', enter: go, esc: (b) => this.close(b), draw: (b) => [label('Reference:', 20, 50, 80), box(b, 'Reference:', 'ref', 110, 46, { key: 'ref' }), btn('OK', 120, 100, () => go(b))] }, { ref: '' }, { owner: w, box: { w: 400, h: 150 } }), 15);
     },
   },
@@ -579,6 +579,8 @@ const PAGES = {
   'crm.example.com/done': words('Customer saved', 'The customer has been added.'),
   'shop.example.com/order': form(['Name', 'Article', 'Quantity'], { title: 'Order form', heading: 'Order for the office', button: 'Submit order', thanks: 'shop.example.com/thanks', log: 'order', extra(w, x, y) { return [{ type: T.check, name: 'Express', x, y: y + 6, w: 140, h: 24, on: !!w.state.express, press: () => (w.state.extra = { Express: (w.state.express = !w.state.express) }) }]; } }),
   'shop.example.com/thanks': words('Thank you', 'We have your order.'),
+  'help.example.com/new': form(['Subject', 'Room'], { title: 'New ticket', heading: 'What is broken?', button: 'Send ticket', thanks: 'help.example.com/sent', log: 'ticket', extra(w, x, y) { const desk = this, s = w.state; s.extra ||= { Priority: 'Normal' }; return [label('Priority', x - 160, y - 6, 140), choice(w, 'Priority', '', ['Normal', 'High', 'Low'], x, y - 10, { value: s.extra.Priority, set: (v) => (s.extra = { Priority: v }), write(c) { const hit = (t) => ['Normal', 'High', 'Low'].find((n) => n.toLowerCase().startsWith(t.toLowerCase())); s.seek = hit((s.seek || '') + c) ? (s.seek || '') + c : c; if (hit(s.seek)) (s.extra = { Priority: hit(s.seek) }), (desk.menu = null); } })]; } }),
+  'help.example.com/sent': words('Ticket sent', 'We will have a look at it.'),
   'calendar.example.com': words('Calendar', 'This week', function (w) { return [btn(this.L('New event'), this.moved ? 500 : 60, 180, () => Web.show(this, w, 'calendar.example.com/new')), btn('Today', 220, 180, () => {})]; }),
   'calendar.example.com/new': form(['Title', 'Date', 'Start time'], { title: 'New event', heading: 'New event', button: 'Save', thanks: 'calendar.example.com/saved', log: 'event' }),
   'calendar.example.com/saved': words('Event saved', 'It is in your calendar.'),

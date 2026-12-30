@@ -45,7 +45,7 @@ const KEEPS = /^(?:leave|keep|retain|preserve|spare)\s+(?!(?:going|on \w+ing|an 
 const LETTER = /^(?:write|reply|answer|respond|send|mail|e-?mail|message|text|dm|draft|tell|post)\b/i, SAYING = /^(?:say|ask (?:him|her|them|if|whether|for)|tell (?:him|her|them)|thank|apologi[sz]e|mention|sign (?:it|off)|cc|bcc)\b/i;
 /** "Next tab", "timer twelve minutes", "volume to half", "Word left": a wish without a verb. */
 const NOUNS = new RegExp(`\\b(?:${NUMBER}|left|right|up|down|on|off|to|next|previous|louder|quieter|brighter|darker|timers?|alarm|volume|brightness|list|everywhere|every|same|half|full screen|more|less|again|new)\\b|^(?:mute|next|back)`, 'i');
-const SWITCH = new RegExp(`^(?:(?:the|system|my) )*(?:volume|brightness|sound|music|timer|alarm|wi-?fi|bluetooth|dark mode|mic(?:rophone)?|(?!\\w+days? )\\p{Lu}[\\w ]{2,20}) (?!on \\p{Lu})(?:(?:up|down|on|off|left|right|to|at|for|full screen|louder|quieter)\\b|${NUMBER}\\b)`, 'u');
+const SWITCH = new RegExp(`^(?:(?:the|system|my) )*(?:volume|brightness|sound|music|timer|alarm|wi-?fi|bluetooth|dark mode|mic(?:rophone)?|(?!\\w+days? )\\p{Lu}[\\w ]{2,20}(?! (?:to|at|for) (?!${NUMBER}\\b|half|full|max|zero|mute|the |my ))) (?!on \\p{Lu})(?:(?:up|down|on|off|left|right|to|at|for|full screen|louder|quieter)\\b|${NUMBER}\\b)`, 'u');
 /** "It should be in blue", "they have to fit on one page": how the thing before is to turn out. */
 const STATE = new RegExp(`^(?!(?:with|like|for|from|in|on|at|and|of|as|to|not|no|the one|it|them|that|this)\\b)(?:(?:the|my) )?(?:[\\w-]+ ){1,3}(?:on|off|up|down|louder|quieter|(?:on|to) (?:the|my) (?:left|right|top|bottom)|to (?:${NUMBER}|half|full|max|zero|mute)(?: \\w+){0,2})$`, 'i');
 /** "The totals need to be checked", "the installers can be deleted": what is to be done to something, without saying who. */
@@ -326,8 +326,10 @@ function read(text) {
     if (WHY.test(bare) && !asked) { if (open) open.why = clean(bare); out.context.push(clean(bare)); continue; }
     // --- something to do ---
     if (open && KEEPS.test(wish) && !isThen) { open.not.push(clean(wish)); open.text += `, ${/^but\b/i.test(said) ? 'but ' : ''}${clean(wish)}`; continue; }
+    if (open && !hard && /^(?:watch|look at) (?:me|what i|how i)\b/i.test(open.text) && /^(?:learn|remember|memori[sz]e|note) (?:it|this|that|how)\b/i.test(wish)) { goOn(' and ', clean(wish)); continue; } // one thing: he is to learn it by watching
     if (open && LETTER.test(open.text) && SAYING.test(wish) && !isThen) { goOn(/^and\b/i.test(said) ? ' and ' : ', ', clean(wish)); continue; }
-    if (open && joint && (SWITCH.test(bare) || PASSIVE.test(bare) || (STATE.test(clean(bare)) && (!DOES.test(open.text) || SWITCHED.test(open.text))))) { add(bare); continue; }
+    const both = open && LETTER.test(open.text) && /^and\b/i.test(said) && / (?:at|for|on) /i.test(bare); // "mail Mia, Tom and Zoe at five"
+    if (open && joint && !both && (SWITCH.test(bare) || PASSIVE.test(bare) || (STATE.test(clean(bare)) && (!DOES.test(open.text) || SWITCHED.test(open.text))))) { add(bare); continue; }
     // "A cat, or a dog, yeah, dog": of two, the one they come back to.
     if (either && open === either.part && telling(bare)[0] && telling(either.to).includes(telling(bare)[0])) {
       const change = giveWay(either.before, either.to);

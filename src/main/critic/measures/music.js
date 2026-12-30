@@ -75,6 +75,10 @@ function sound(add, { heard: h, piece, stems, g }) {
   if (hole.length && !piece) add(50, true, `There is silence in the middle, at ${listed(hole.map((s) => `${s.from} s`))}`, 'Let something ring or play there');
   if (lead) add(30, false, `It begins with ${lead.length} seconds of silence`, 'Let the first notes begin on beat 0');
   if (last) add(20, false, `It ends with ${last.length} seconds of silence`, 'Shorten the last section or the reverb at the end');
+  // An intro of nothing but one chord that dies away cannot be heard after what follows it.
+  const sec = piece ? 60 / piece.tempo : 0, parts = (piece?.sections || []).map((x) => ({ name: x.name, at: (h.curve || []).slice(Math.ceil(x.beat * sec), Math.floor((x.beat + x.beats) * sec)) })).filter((x) => x.at.length >= 3).map((x) => ({ name: x.name, lufs: median(x.at) }));
+  const top = parts.length > 1 ? parts.reduce((a, b) => (b.lufs > a.lufs ? b : a)) : null, faint = top ? parts.slice(0, -1).filter((x) => top.lufs - x.lufs > (g.free ? 26 : 18)) : [];
+  if (faint.length) add(54, false, `“${faint[0].name}” is almost silent, ${Math.round(top.lufs - faint[0].lufs)} dB below “${top.name}”`, 'Let its chords be struck again every bar or half bar, or add one more track that carries it, and leave out "fade" there');
 }
 
 /** Tracks that cannot be heard, or that stand in each other's way. */
