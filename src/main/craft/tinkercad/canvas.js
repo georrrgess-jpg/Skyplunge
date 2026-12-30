@@ -5,7 +5,7 @@
 const { BOARDS, RAIL_ROWS, railStep, hole } = require('./boards');
 
 const SIGHT = 2; // pixels by which a hole may be misjudged
-const FINE = 7; // below this distance between two holes a click may land in the next one
+const FINE = 8; // below this distance between two holes a click may land in the next one: at 7 it did, once in some hundred tries
 const UPRIGHT = 30; // Tinkercad turns parts in steps of 30 degrees
 
 const mul = ([a, b], [c, d]) => [a * c - b * d, a * d + b * c];
@@ -145,6 +145,7 @@ function locate({ board = 'small', seen, want = [] }) {
     at[name] = round(fit.put(r.u));
   }
   for (const s of unsure) notes.push(`For the ${s === 't' ? 'top' : 'bottom'} rails give one hole of them as well, with its sign: ${s === 't' ? '+t1' : '+b1'}=X,Y is the first hole from the left on the red line. Until then their places are only about right: zoom there, do not click.`);
+  if (fits.board && groups.board.length === 2 && Object.keys(at).length) notes.push('Two holes always fit, even when one was miscounted: a third, away from the line between them, would prove it.');
   for (const t of Object.values(troubles)) notes.push(`${t[0].toUpperCase()}${t.slice(1)}.`);
   return { at, about, notes, fits };
 }

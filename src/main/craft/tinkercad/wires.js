@@ -5,7 +5,7 @@
 const { BOARDS } = require('./boards');
 
 const CLEAR = 0.9; // so far a bend stays away from any hole
-const BEND = 2.5, OVER = 8, SAME = 5; // what a bend, a piece across a part and a piece on top of another wire cost
+const BEND = 2.5, OVER = 8, SAME = 5, HIDE = 6; // what a bend, a piece across a part, a piece on top of another wire and a hidden end cost
 
 const boxOf = (points, more) => ({ x1: Math.min(...points.map((p) => p[0])) - more, x2: Math.max(...points.map((p) => p[0])) + more, y1: Math.min(...points.map((p) => p[1])) - more, y2: Math.max(...points.map((p) => p[1])) + more });
 const within = ([x, y], b) => x > b.x1 && x < b.x2 && y > b.y1 && y < b.y2;
@@ -22,6 +22,12 @@ function inside(a, b, box) {
   return to > from ? (to - from) * Math.hypot(b[0] - a[0], b[1] - a[1]) : 0;
 }
 
+/** How near the line from a to b comes to p */
+function near(p, a, b) {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
+}
+
 const lanesOf = (kind) => (kind.rail ? [[-7, -5.2], [-2, -1], [5, 6], [12, 13], [16.2, 18]] : [[-3, -1.2], [5, 6], [12.2, 14]]);
 /** Whether a place on or around the board has no hole near it */
 function empty([x, y], kind) {
@@ -35,7 +41,7 @@ function empty([x, y], kind) {
  * @returns for each wire its bends, [[x, y], …]
  */
 function route(wires, { board = 'small', bodies = [], others = [] } = {}) {
-  const kind = BOARDS[board], used = [];
+  const kind = BOARDS[board], used = [], ends = wires.flatMap((w) => [w.a, w.b]);
   return wires.map(({ a, b }) => {
     const ys = lanesOf(kind).flatMap(([lo, hi]) => [0.5, 0, 1, 0.25, 0.75].map((k) => lo + k * (hi - lo))), xs = [a[0], b[0], -2, -2.8, kind.cols + 1, kind.cols + 1.8];
     for (const o of others) {
@@ -47,6 +53,9 @@ function route(wires, { board = 'small', bodies = [], others = [] } = {}) {
       let c = Math.hypot(p[0] - q[0], p[1] - q[1]);
       for (const o of bodies) c += OVER * inside(p, q, o);
       for (const o of others) c += 3 * inside(p, q, o);
+      // Under a wire a hole can no longer be clicked, so none that is still needed is covered, nor a whole row.
+      for (const e of ends) if (e !== a && e !== b && near(e, p, q) < 0.45) c += HIDE;
+      if (Math.abs(p[1] - q[1]) < 0.01 && !empty([(p[0] + q[0]) / 2, p[1]], kind)) c += Math.abs(p[0] - q[0]);
       const flat = Math.abs(p[1] - q[1]) < 0.01 ? 1 : 0, lo = Math.min(p[1 - flat], q[1 - flat]), hi = Math.max(p[1 - flat], q[1 - flat]);
       for (const [r, s, f] of used) if (f === flat && Math.abs(r[flat] - p[flat]) < 0.24) {
         const shared = Math.min(hi, Math.max(r[1 - flat], s[1 - flat])) - Math.max(lo, Math.min(r[1 - flat], s[1 - flat]));

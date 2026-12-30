@@ -1,7 +1,7 @@
 'use strict';
 // A circuit that has been planned (../circuit/breadboard.js) as steps for Tinkercad Circuits: what is placed when, which leg
 // goes where, and the way of each wire with its bends. All that is hit by a pixel comes after the last change of the view.
-const { BOARDS, UNO, hole } = require('./boards');
+const { BOARDS, hole } = require('./boards');
 const { locate } = require('./canvas');
 const { route, boxOf } = require('./wires');
 
@@ -15,6 +15,8 @@ const ELSEWHERE = /^(?:dht11|dht22|oled|mpu6050|rtc|ds18b20|stepper|joystick|enc
 
 const kindOf = (board) => (BOARDS[board] ? board : /mini|170/i.test(board) ? 'mini' : /full|830|large|63/i.test(board) ? 'full' : 'small');
 const UNO_BODY = { x1: -11, x2: 16, y1: -0.9, y2: 19.9 }; // the board around its pins
+/** The Uno as a box in the measure of the breadboard, for wires to go around. */
+const unoBox = (board, uno) => boxOf([['x1', 'y1'], ['x2', 'y2'], ['x1', 'y2'], ['x2', 'y1']].map(([x, y]) => board.back(uno.put([UNO_BODY[x], UNO_BODY[y]]))), 0);
 
 /**
  * @param plan { board, places: [{ part, type, value, pins: { name: 'a12' } }], wires: [{ from: 'a12', to: 'uno.13', color, net }] }
@@ -42,7 +44,9 @@ function plan({ board = 'small', places = [], wires = [] }, seen = null) {
     add(`zoom on the corners of the board, then: holes ${kind === 'small' ? '' : `${kind} `}a1=X,Y j1=X,Y a${BOARDS[kind].cols}=X,Y${BOARDS[kind].rail ? ' +t1=X,Y +b1=X,Y' : ''}${usesUno ? ' uno.13=X,Y uno.0=X,Y uno.A5=X,Y' : ''}: ${wanted.join(' ')}`, 'the pixels of every hole that is needed');
   }
   for (const p of order) {
-    const legs = Object.entries(p.pins).map(([n, h]) => `${n} in ${h}${px(h)}`).join(', ');
+    // Of a chip its two ends are enough: the others follow.
+    const pins = Object.entries(p.pins), few = pins.length > 5 ? [pins[0], pins[pins.length / 2 - 1] || pins[1], pins.at(-1)] : pins;
+    const legs = few.map(([n, h]) => `${n} in ${h}${px(h)}`).join(', ');
     add(`${LIST[p.type] ? `search ${LIST[p.type]}` : `search ${p.type}`}${p.value ? `, set ${p.value}` : ''}; put ${legs}`, `each leg of ${p.part} is in its hole: zoom to see it. If it lies the wrong way: key r, 30 degrees each`);
   }
 
@@ -52,7 +56,7 @@ function plan({ board = 'small', places = [], wires = [] }, seen = null) {
   if (found?.fits.board) {
     const { back, put } = found.fits.board, at = (n) => (found.at[n] ? back(found.at[n]) : null), known = lines.map((w) => ({ a: at(w.from), b: at(w.to) }));
     const bodies = order.map((p) => boxOf(Object.values(p.pins).map((n) => hole(n, kind)?.at).filter(Boolean), 0.35)), others = [];
-    if (found.fits.uno) others.push(boxOf([[UNO_BODY.x1, UNO_BODY.y1], [UNO_BODY.x2, UNO_BODY.y2], [UNO_BODY.x1, UNO_BODY.y2], [UNO_BODY.x2, UNO_BODY.y1]].map((c) => back(found.fits.uno.put(c))), 0));
+    if (found.fits.uno) others.push(unoBox(found.fits.board, found.fits.uno));
     const can = known.map((k, i) => (k.a && k.b ? i : -1)).filter((i) => i >= 0), ways = route(can.map((i) => known[i]), { board: kind, bodies, others });
     can.forEach((i, k) => (bends[i] = ways[k].map((p) => put(p).map(Math.round))));
   }
@@ -67,4 +71,4 @@ function plan({ board = 'small', places = [], wires = [] }, seen = null) {
 
 const lines = ({ steps, notes }) => [...steps.map((s, i) => `${i + 1}. ${s.do} | then: ${s.expect}`), ...notes.map((n) => `Note: ${n}`)].join('\n');
 
-module.exports = { plan, lines, LIST, UNO_BODY, UNO };
+module.exports = { plan, lines, LIST, unoBox };
