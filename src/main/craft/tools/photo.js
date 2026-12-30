@@ -16,7 +16,7 @@ const ON = /\b(?:bright(?:er|en)?|dark(?:er|en)?|light(?:er|en)?|contrast|crop|t
 
 /** The file a step means. When it is not where the model thinks, one of that name in the user's usual folders is taken. */
 function located(file) {
-  if (fs.existsSync(file)) return file;
+  if (path.isAbsolute(file) && fs.existsSync(file)) return file;
   const name = path.basename(file.replace(/\\/g, path.sep)).toLowerCase(), found = new Set();
   let looked = 0;
   const walk = (dir, deep) => {
