@@ -1204,7 +1204,7 @@ module.exports = (ctx) => {
     match(text, { practice } = {}) {
       if (practice || jobs.submitting()?.fromSide || within || !ctx.parts.craft) return null;
       const said = read(text), p = madeOf(said?.text || text);
-      return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) && !allOne(text, p) ? together(text, said) : null;
+      return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) && !allOne(said?.text || text, p) ? together(text, said) : null;
     },
   });
 
