@@ -34,6 +34,8 @@ const CHANGES = 3; // answers of the small model before the large one takes a ch
 const SHOWN = 12; // files that are named in the answer
 const CLEAR = { off: 0, strict: 4 }; // the setting of the critic, where it is not the level that decides
 
+const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+
 module.exports = (ctx) => {
   const { app, agent, talk, settings } = ctx, { jobs } = talk, { thrift } = agent;
   const craft = ctx.craft || new Craft({ finder: new Finder({ known: settings.get('craftPlaces') || {} }) });
@@ -281,7 +283,7 @@ module.exports = (ctx) => {
   voice(talk, 'craft', {
     order: 7.155, hands: 'all', brief: 'make something in a program such as Blender',
     match(text, info = {}) {
-      if (info.wasAsked || info.practice || info.running || agent.running || ctx.parts.crew?.minds?.(text)) return null;
+      if (info.wasAsked || info.practice || info.running || agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
       const tool = craft.wanted(text);
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
@@ -300,7 +302,29 @@ module.exports = (ctx) => {
   }
 
   const studio = require('../craft/studio')(ctx, { craft, shelf, start, open }); // the page, and what it needs to know meanwhile
-  require('../packs/craft').craft = { here: () => craft.here(), start };
-  const api = { start, begin, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, craft, shelf, sparing, studio };
+  /** The tools that make something of what is said here, for those who would click it together otherwise. */
+  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own)\b/g, MAKING = /\b(?:make|create|build|design|model|render|compose|produce|develop|draw|animate|generate|record|program|put|add|insert|illustrate|need|want|with an?)\b/;
+  function fits(text) {
+    const t = String(text).toLowerCase(), parts = [text, ...String(text).split(/[,;.\n]|\b(?:and|then|for)\b/i).map((p) => p.trim()).filter((p) => p.length > 5)];
+    return craft.here().filter((tool) => parts.some((p) => { try { return tool.wants?.(p); } catch { return false; } })
+      || (MAKING.test(t) && (tool.makes || '').toLowerCase().replace(NOUNS, ' ').split(/[^\p{L}\d-]+/u).some((w) => w.length > 3 && new RegExp(`\\b${w.replace(/(?:ies|s|y)$/, '')}(?:ies|e?s|y)?\\b`).test(t))));
+  }
+  /** For the hand behind the windows: a tool makes the file that it needs, and it goes on with that. */
+  function helping(job, signal) {
+    const some = fits(job.text);
+    return some.length ? { tools: some.map((t) => `${t.key} (${t.makes})`).join(', '), run: async (key, text) => {
+      const tool = some.find((t) => t.key === key) || craft.here().find((t) => t.key === key);
+      if (!tool) throw new Error(`there is no tool “${key}” here; there is ${some.map((t) => t.key).join(', ')}`);
+      const inner = start(tool.key, text, { own: true, context: short(job.text, 400) }), stop = () => jobs.drop(inner.id);
+      inner.awaited = true; // the hand tells of it, and nobody else
+      signal?.addEventListener('abort', stop, { once: true });
+      try { await jobs.duringWait(job, signal, () => inner.over, true); } finally { signal?.removeEventListener('abort', stop); }
+      if (inner.ended !== 'done') throw new Error(inner.problem || inner.line || 'it did not work out');
+      job.data = { ...job.data, files: [...(job.data?.files || []), ...(inner.data?.files || [])] };
+      return `Ready: ${(inner.data?.files || []).join(', ') || inner.line}`;
+    } } : null;
+  }
+  require('../packs/craft').craft = { here: () => craft.here(), fits, start };
+  const api = { start, begin, fits, helping, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, craft, shelf, sparing, studio };
   return api;
 };

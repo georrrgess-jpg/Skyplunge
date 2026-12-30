@@ -25,6 +25,11 @@ const COMMANDS = {
   word: inside('word'), excel: inside('excel'), slides: inside('slides'), outlook: inside('outlook'),
   photoshop: (rest) => ({ op: 'office', name: 'photoshop', cmd: photoshop.ops.photoshop.parse(rest, unescape) }),
   disk: (rest) => ({ cmd: disk.parse(rest, unescape) }),
+  craft: (rest) => {
+    const m = /^\s*([\w-]{2,24})\s*:\s*([^]{3,})$/.exec(rest);
+    if (!m) throw new Error('craft needs a tool, a colon and what is wanted');
+    return { tool: m[1].toLowerCase(), text: m[2].trim().slice(0, 2000) };
+  },
 };
 const ENDS = new Set(['done', 'hands']);
 
