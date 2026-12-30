@@ -40,7 +40,7 @@ function cut(text, part) {
 function unheard(text, takes, hands = '') {
   const w = wish(text);
   if (hands === 'all' || simple(w)) return [];
-  const limits = hands === 'limits' ? [] : [...w.parts.flatMap((p) => [...p.not, ...p.when]), ...w.keep], parts = w.parts.length > 1 ? w.parts.map((p) => p.text) : [];
+  const limits = hands === 'limits' ? [] : [...w.parts.flatMap((p) => [...p.not, ...p.when]), ...w.keep], parts = w.parts.length > 1 ? w.parts.map((p) => p.text).filter((p) => hands !== 'limits' || !takes(p)) : []; // "more formal and remove the emojis": both are his
   return [...parts, ...limits].filter((p) => { const t = without(text, p), gone = t && cut(text, p); return t && takes(t) && (!gone || takes(gone)); });
 }
 
