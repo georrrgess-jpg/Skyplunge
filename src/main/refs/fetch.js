@@ -7,6 +7,8 @@ const { WHO } = require('./shelves');
 const AT_ONCE = 6, SMALL_MOST = 3 << 20, LARGE_MOST = 14 << 20, SMALL_MS = 9000, LARGE_MS = 20e3;
 const HOSTS = /^(?:upload\.wikimedia\.org|api\.openverse\.org)$/;
 
+const fromThem = (url) => { const { protocol, hostname } = new URL(url); return protocol === 'https:' && HOSTS.test(hostname); };
+
 async function bytesOf(r, most) {
   const long = Number(r.headers?.get?.('content-length'));
   if (long > most) throw new Error('too large');
@@ -36,9 +38,14 @@ class Pictures {
   async get(url, { large = false, signal } = {}) {
     const had = this.kept.get(url);
     if (had) return this.kept.delete(url), this.kept.set(url, had), had;
-    if (!HOSTS.test(new URL(url).hostname)) throw new Error('not one of the collections');
+    if (!fromThem(url)) throw new Error('not one of the collections');
     const stop = AbortSignal.any([AbortSignal.timeout(large ? LARGE_MS : SMALL_MS), ...(signal ? [signal] : [])]);
     const r = await this.fetch(url, { signal: stop, credentials: 'omit', headers: { 'User-Agent': WHO, 'Api-User-Agent': WHO } });
+    // A redirect may have led to a stranger, who is not to have a say about what stands on the board.
+    if (r.url && !fromThem(r.url)) {
+      Promise.resolve(r.body?.cancel?.()).catch(() => {});
+      throw new Error('sent on to somebody else');
+    }
     if (!r.ok) throw new Error(`answered ${r.status}`);
     const bytes = await bytesOf(r, large ? LARGE_MOST : SMALL_MOST), kind = kindOf(bytes);
     if (!kind) throw new Error('not a picture');
