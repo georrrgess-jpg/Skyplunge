@@ -32,6 +32,7 @@ You are a sound engineer and podcast editor. The files are below with what was m
   "fadeIn": 0, "fadeOut": 0,
   "chapters": [{"at": 0, "title": "Welcome"}],   // at: seconds in the ORIGINAL file; they are moved along with the cuts
   "split": false,             // true: one file for each chapter
+  "each": false,              // true: several files stay several files, each worked on in the same way under its own name
   "out": {"lufs": null, "ceiling": -1, "channels": "auto", "formats": ["mp3", "wav"], "kbps": null, "bits": 16},   // formats: wav, mp3, m4a, flac, srt, txt (what is said, if known)
   "tags": {"title": "", "artist": "", "album": "", "year": "", "genre": "", "track": "", "comment": ""}
 }
@@ -44,7 +45,7 @@ What an expert knows:
 - Pauses: 1.2 to 0.6 is natural talk; 0.7 to 0.35 is quick, for shorts and tutorials; never under 0.25. A lecture, a poem, a meditation keep theirs: leave "pauses" out unless asked.
 - Cut whole thoughts, from the pause before a sentence to the pause before the next one, never in the middle of a word. Take the times from the words below. The best take is mostly the last one: cut the earlier ones. "Shorten it to N minutes" means "use" with the strongest parts, in an order that still makes sense, beginning with a sentence that needs nothing before it.
 - Music under a voice: -8 with duck 12, instrumental, "lead" 3 to 6 seconds, "tail" 4 with fadeOut 4. At least fadeOut 2, never an abrupt end. For music only at the beginning give it "to" with lead + 8 and fadeOut 5.
-- Several files of one talk: "use" them in order; each is cleaned by itself and brought to the same loudness.
+- Several files that have nothing to do with each other, or "all of them to mp3": "use" all of them and "each": true. Several files of one talk: "use" them in order; each is cleaned by itself and brought to the same loudness.
 - Chapters: the first at 0, each at least 30 seconds, titles of two to six words that say what comes.
 - What cannot be done here, and is said instead: taking away strong echo, separating two voices that speak at once, taking the voice out of a song, making words that were not said.
 - Only what was asked for: "convert to mp3" is {"kind": "as it is", "out": {"formats": ["mp3"]}}; "make it louder" adds "lufs"; "remove the noise" is a voice with noise, hum, level false, compress "none", eq [] and lufs "keep"; "clean it up", "make it sound professional" and "podcast" mean all of it.
@@ -63,9 +64,9 @@ module.exports = {
     step('Finding the recording');
     let old = [];
     try { old = JSON.parse(project?.options?.media || '[]').filter((f) => fs.existsSync(f)); } catch {}
-    const found = await pick({ request, found: files, kind: 'audio', most: 12 }).catch((e) => { if (old.length) return []; throw e; });
+    const found = await pick({ request, found: files, kind: 'audio', most: 40 }).catch((e) => { if (old.length) return []; throw e; });
     // What a project was made from comes first, so that a1 stays a1. What it made itself is no new recording.
-    const own = new Set((project?.files || []).map((f) => path.resolve(f.path))), all = [...old, ...found.filter((f) => !old.includes(f) && !own.has(f))].slice(0, 12), into = path.join(dir, 'in'), media = {}, words = {}, pictures = [];
+    const own = new Set((project?.files || []).map((f) => path.resolve(f.path))), all = [...old, ...found.filter((f) => !old.includes(f) && !own.has(f))].slice(0, 40), into = path.join(dir, 'in'), media = {}, words = {}, pictures = [];
     fs.mkdirSync(into, { recursive: true });
     const page = require('../film/page');
     for (const [i, file] of all.entries()) {
@@ -92,6 +93,7 @@ module.exports = {
     const { plan: p, bad } = read(source, seen), { media } = seen;
     if (bad.length) throw Object.assign(new Error(bad.join('\n')), need);
     const name = String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').trim().slice(0, 60) || 'Recording', asked = p.kind === 'as it is' && p.out.lufs === null ? 'keep' : p.out.lufs;
+    if (p.each && p.use.length > 1) return each(p, this, { source, dir, signal, step, run, seen, ask, request, title });
     const order = {
       do: 'master', kind: p.kind === 'voice' ? 'voice' : 'music', inputs: Object.fromEntries(Object.values(media).map((m) => [m.id, { file: m.wav, words: seen.words[m.id] || [] }])),
       use: p.use, cut: p.cut, fillers: p.fillers, clean: p.clean || {}, noiseFrom: p.clean?.from != null ? { file: p.use[0].file, from: p.clean.from, to: p.clean.to } : null,
@@ -134,6 +136,26 @@ module.exports = {
   },
   open: (p) => p.files[0]?.path,
 };
+
+/** The same work on every file by itself. What is told and judged is the one that came out worst. */
+async function each(p, tool, o) {
+  const files = [], all = [], notes = new Set(), used = new Set();
+  for (const [i, u] of p.use.entries()) {
+    const m = o.seen.media[u.file], own = path.basename(m.name, path.extname(m.name));
+    let title = own;
+    for (let n = 2; used.has(title.toLowerCase()); n++) title = `${own} ${n}`;
+    used.add(title.toLowerCase());
+    const one = { ...p, each: false, use: [u], cut: p.cut.filter((c) => c.file === u.file), chapters: p.chapters.filter((c) => c.file === u.file), tags: { ...p.tags, title: '' } };
+    if (!one.pauses) delete one.pauses;
+    const dir = path.join(o.dir, `part ${i + 1}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const made = await tool.make({ ...o, dir, title, source: JSON.stringify(one, (k, v) => (v === null || (k === 'voice' && p.kind !== 'voice') ? undefined : v)), step: (t) => o.step(`${i + 1} of ${p.use.length}: ${t}`) });
+    all.push(made); files.push(...made.files);
+    made.notes.filter((n) => !/^(?:\d|Taken care)/.test(n)).forEach((n) => notes.add(n));
+  }
+  const far = (x) => (typeof x.sound.target === 'number' ? Math.abs(x.sound.after.lufs - x.sound.target) : 0), worst = [...all].sort((a, b) => far(b) - far(a))[0], lufs = all.map((x) => x.sound.after.lufs);
+  return { ...worst, files, notes: [...notes].slice(0, 4), facts: { recordings: all.length, loudness: `${Math.min(...lufs)} to ${Math.max(...lufs)} LUFS` } };
+}
 
 const at = (t) => `${String(Math.floor(t / 3600)).padStart(2, '0')}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')},${String(Math.round((t % 1) * 1000) % 1000).padStart(3, '0')}`;
 const srt = (list) => list.map((c, i) => `${i + 1}\r\n${at(c.from)} --> ${at(c.to)}\r\n${c.text.replace(/\n/g, '\r\n')}\r\n`).join('\r\n');
