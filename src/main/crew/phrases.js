@@ -50,7 +50,7 @@ const STUDY = new RegExp(`^${HEY}(?:i(?:'d| would) like you to |i (?:want|need) 
 // Something that is here, that was talked about, or that has to be done with it afterwards is not for the web alone.
 const HERE = /\b(?:this|that|these|those|it|them|here|ours?|my|mine|your?|we|ones?|others?|last|latter|screen|page|tab|window|files?|folders?|documents?|docs?|(?:spread)?sheets?|slides?|inbox|calendar|clipboard|meeting|attached|selected|open|click|excel|word|powerpoint|outlook)\b|[,;]? (?:and|then|,) (?:then |also )?(?:e-?mail|send|put|save|book|buy|order|add|schedule|post|text|call|message|print|remind|upload|fill|set|play|type|paste|insert|draw|show|make|create|build)\b/i;
 
-const plain = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/,? (?:please|bob|thanks|thank you)$/i, '').trim();
+const plain = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|bob|thanks|thank you)$/i, '').trim();
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** How many things to do are in these words: "sort my downloads, find a hotel and write a letter" has three. */
