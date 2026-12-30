@@ -12,7 +12,8 @@ const { onPath, matching, exists } = require('../craft/find');
 const TESTS_MS = 10 * 60e3;
 /** A test command that came with the job is only run when it is one of the usual ones: package.json can hold any command. */
 const USUAL = /^(?:node --test|jest|vitest(?: run)?|mocha|ava|tap|playwright test|tsc(?: --noEmit)?(?: && node --test)?)(?: [\w./*"'=-]+)*$/;
-const scriptOf = (dir) => { try { return String(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).scripts?.test || ''); } catch { return ''; } };
+/** All that `npm test` runs: npm takes pretest and posttest along without being asked. */
+const scriptOf = (dir) => { try { const s = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).scripts || {}; return ['test', 'pretest', 'posttest'].map((k) => String(s[k] || '')); } catch { return ['', '', '']; } };
 
 /** npm without its .cmd: node with npm's own script. */
 function npm() {
@@ -23,8 +24,8 @@ function npm() {
 /** @returns what folder.verdict says, or { ok: null, line } when they could not be run */
 async function tests(dir, t, { run = runIt, signal, before = null } = {}) {
   if (!t) return null;
-  const now = scriptOf(dir);
-  if (t.npm && now !== before && !USUAL.test(now)) return { ok: null, line: `I didn’t run “npm test”, as the command behind it is new: ${now.slice(0, 80)}`, tail: '' };
+  const strange = t.npm && scriptOf(dir).find((c, i) => c && c !== before?.[i] && !USUAL.test(c));
+  if (strange) return { ok: null, line: `I didn’t run “npm test”, as the command behind it is new: ${strange.slice(0, 80)}`, tail: '' };
   const p = t.npm ? npm() : { file: onPath(t.file) || (t.file === 'python' && process.platform !== 'win32' ? onPath('python3') : ''), args: [] };
   if (!p?.file) return { ok: null, line: `I couldn’t run the tests, as ${t.npm ? 'npm' : t.file} isn’t on this PC.`, tail: '' };
   try {
@@ -115,7 +116,7 @@ function tell({ name, r, diff, checked, tries, kept, look, state, dir, before, t
   const out = { ok: r.ok, kind: r.kind || '', diff, tests: checked, session: r.session, usd: r.usd ?? null, pay: state.pay, denied: r.denied || [], tries, at: r.at || '', answer: r.text || '' };
   if (!r.ok) out.line = `${r.say}${any ? ` Until then: ${changes}.` : ' Nothing was changed.'}`;
   else if (look) out.line = (r.text || '').split('\n').find((l) => l.trim())?.replace(/^[#*\s-]+/, '').slice(0, 220) || `${name} has answered.`;
-  else if (!any) out.line = `${name} says it is done, but no file in “${where}” has changed.`;
+  else if (!any) out.line = `${name} says it is done, but no file in “${where}” has changed.${before.left?.length ? ` I didn’t look into ${names(before.left)}, which a build makes.` : ''}`;
   else out.line = checked?.ok === true ? `${name} is done with “${where}”: ${changes}. I ran the tests: ${checked.line.replace(/^All/, 'all').replace(/^The/, 'the')}` : checked?.ok === false ? `${name} has worked on “${where}”, but it isn’t right yet. ${checked.line}` : `${name} is done with “${where}”: ${changes}. ${checked?.line || 'There are no tests, so have a look at it.'}`;
   if (look && any) out.line += ` It was only to look, and still changed something: ${changes}.`;
   out.done = r.ok && (look || (any > 0 && checked?.ok !== false));

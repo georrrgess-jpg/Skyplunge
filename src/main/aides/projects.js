@@ -97,12 +97,12 @@ class Projects {
   answer(p, id, text) { const q = p.questions.find((x) => x.id === id); if (q) { q.answer = cut(text, 240); this.touch(p); } return q; }
   file_(p, file, what = '') { const f = String(file); if (!p.files.some((x) => x.path === f)) p.files.push({ path: f, what: cut(what, 100) }); if (p.files.length > 60) p.files.shift(); }
 
-  /** The one that a name means: all words of the name in the title, else the goal. @returns the project or null */
-  named(name) {
+  /** The one that a name means: all words of the name in the title. @param wide or in what it is about  @returns the project or null */
+  named(name, wide = false) {
     const want = words(name);
     if (!want.length) return null;
     const open = this.list(), fits = (text) => { const has = words(text); return want.every((w) => has.some((h) => h === w || (w.length > 3 && (h.startsWith(w) || w.startsWith(h) && h.length > 3)))); };
-    return open.find((p) => fits(p.title) && !p.done) || open.find((p) => fits(p.title)) || open.find((p) => fits(`${p.title} ${p.goal}`) && !p.done) || null;
+    return open.find((p) => fits(p.title) && !p.done) || open.find((p) => fits(p.title)) || (wide && open.find((p) => fits(`${p.title} ${p.goal}`) && !p.done)) || null;
   }
 }
 

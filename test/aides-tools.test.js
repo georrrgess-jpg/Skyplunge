@@ -169,3 +169,23 @@ test('whole folders of the user, the system and other people’s keys are never 
   assert.equal(folder.against(own, { home }), '');
   for (const [d, re] of [[home, /whole user folder/], [path.dirname(home), /whole user folder/], ['/', /whole drive/], [path.join(home, 'Documents'), /all of your Documents/], [path.join(home, '.ssh'), /settings and keys/], ['/etc', /belongs to Windows/], [path.join(home, 'nope'), /isn’t there/], ['game', /whole path/], ['\\\\server\\x', /network|whole path/]]) assert.match(folder.against(d, { home }), re, d);
 });
+
+test('bin/ of a tool is seen, what a build makes is not, and new commands around the tests are not run', async (t) => {
+  const d = project(t);
+  for (const n of ['bin', 'dist', 'node_modules']) fs.mkdirSync(path.join(d, n));
+  fs.writeFileSync(path.join(d, '.gitignore'), '/dist/\n');
+  const before = folder.snap(d);
+  for (const n of ['bin', 'dist', 'node_modules']) fs.writeFileSync(path.join(d, n, 'cli.js'), '1');
+  assert.deepEqual(folder.differ(before, folder.snap(d)).made, ['bin/cli.js']);
+  assert.deepEqual(before.left, ['dist']);
+  const { tests } = require('../src/main/aides/hand');
+  fs.writeFileSync(path.join(d, 'package.json'), '{"scripts":{"test":"node --test","pretest":"node -e 1"}}');
+  const r = await tests(d, folder.testsOf(d), { before: ['node --test', '', ''], run: () => assert.fail('it was run') });
+  assert.match(r.line, /didn’t run “npm test”/);
+});
+
+test('words about passwords stay, passwords do not', () => {
+  const { look } = require('../src/main/aides/private');
+  for (const s of ['fix the bug where the token is invalid after login', 'explain why my password is rejected', 'const token = getToken();', 'let password = null']) assert.equal(look(s).text, s);
+  for (const s of ['my password was hunter22', 'password: sunshine', 'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI', 'the PIN is 4711']) assert.match(look(s).text, /\[removed\]/, s);
+});

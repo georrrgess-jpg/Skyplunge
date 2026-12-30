@@ -25,7 +25,7 @@ const DEFAULTS = {
   craftPlaces: {}, // where one of them is, when he does not find it: { blender: 'D:\\Tools\\blender.exe' }
   craftOpen: false, // whether a finished thing opens by itself, on top of what they are doing
   scholarTold: false, // has been told what goes out when papers are looked for, see parts/scholar.js
-  aidesOk: [], // AI programs that may be given jobs, once they have said yes: ['claude-code']; see parts/aides.js
+  aidesOk: [], // AI programs that may be given jobs, once they have said yes, for what and on whose account: ['claude-code:change:plan']; see parts/aides.js
   aidesPrefer: {}, // which AI they want for what: { writing: 'claude' }
   quicker: false, // count which buttons with keys of their own are pressed, and show the keys; see parts/quicker.js
   callMe: 'word', // how he tells that a job is done: 'word', 'sound' or 'light'; see parts/times.js

@@ -93,6 +93,10 @@ test('his own hands are kept from sending there, and nowhere else', async (t) =>
     assert.match(guard(c, CHATGPT), /only the user sends/, JSON.stringify(c));
     assert.equal(guard(c, WORD), '');
   }
+  // As the reader of the model's lines really makes them.
+  const { parseLine } = require('../src/main/parser');
+  for (const l of ['press Send prompt', 'press Send message', 'key enter', 'key space', 'key ctrl+enter', 'type one\\ntwo']) assert.match(guard(parseLine(l), CHATGPT), /only the user sends/, `${l} ${JSON.stringify(parseLine(l))}`);
+  assert.match(guard(parseLine('key enter'), { title: 'HuggingChat - Google Chrome', exe: 'chrome' }), /only the user sends/);
   assert.equal(guard({ op: 'write', text: 'Two\nlines' }, CHATGPT), '');
   assert.equal(guard({ op: 'press', name: 'New chat' }, CHATGPT), '');
   b.input.windows = [CLAUDE];
@@ -133,7 +137,7 @@ test('Claude Code does a job: one question, the files, the project’s own tests
   await until(() => b.aides.inside.tools && fs.readFileSync(path.join(d, 'sum.js'), 'utf8').includes('+') && b.captions.some((c) => /test/i.test(c) && /pass/i.test(c)), 15000);
   assert.equal(b.asked.length, 1);
   assert.match(b.asked[0], /May I give jobs to Claude Code\?.*sums.*tests.*your own plan/s);
-  assert.deepEqual(b.more.aidesOk, ['claude-code']);
+  assert.deepEqual(b.more.aidesOk, ['claude-code:change:plan']);
   await b.say('let Claude Code fix the tests in my sums project');
   await until(() => !b.talk.jobs.asides.some((j) => j.state === 'background'), 15000);
   assert.equal(b.asked.length, 1);
@@ -194,4 +198,135 @@ test('the model hands over with one line, and only hears of it when an AI is spo
   assert.match(batch.notes.join(), /press send yourself/);
   await assert.rejects(pack.ops.aide.run(b.agent, { name: 'nobody', text: 'x' }, { batch }), /know no AI/);
   assert.throws(() => pack.ops.aide.parse('chatgpt'), /colon/);
+});
+
+const quiet = (b) => until(() => !b.talk.jobs.asides.some((j) => j.state === 'background' || j.state === 'waiting'), 15000);
+const broken = (d) => /a - b/.test(fs.readFileSync(path.join(d, 'sum.js'), 'utf8'));
+
+test('while the name of a folder is asked for, only a name is one', async (t) => {
+  const b = await rigged(t, { here: ['claude-code'], settings: { aidesOk: ['claude-code:change:plan'] } }), d = sums(b);
+  assert.match(await b.say('let Claude Code fix the tests in my zebra project'), /can’t find a folder/);
+  await b.say('no, forget the sums');
+  await quiet(b);
+  assert.ok(broken(d));
+  await b.say('let Claude Code fix the tests in my zebra project');
+  await b.say('sums');
+  await quiet(b);
+  assert.equal(broken(d), false);
+  assert.match(b.asked.at(-1), /Let Claude Code work in .*sums\?/, 'it was found by its name, so it is shown once');
+});
+
+test('a yes to reading is none to changing, and not for another payer', async (t) => {
+  const b = await rigged(t, { here: ['claude-code'] }), d = sums(b);
+  await b.say('ask Claude Code why the tests fail in my sums project');
+  await quiet(b);
+  assert.match(b.asked[0], /only read/);
+  assert.ok(broken(d));
+  await b.say('let Claude Code fix the tests in my sums project');
+  await quiet(b);
+  assert.equal(b.asked.length, 2);
+  assert.deepEqual(b.more.aidesOk, ['claude-code:look:plan', 'claude-code:change:plan']);
+  const { state } = b.aides.inside.tools;
+  b.aides.inside.tools.state = async function (...a) { return { ...(await state.apply(this, a)), pay: 'key' }; };
+  await b.say('let Claude Code fix the tests in my sums project');
+  await quiet(b);
+  assert.match(b.asked[2], /paid per use/);
+});
+
+test('what came out of one step goes to the next AI without keys, and with personal details only after a yes', async (t) => {
+  let yes = false;
+  const b = await rigged(t, { yes: () => yes }), { book } = b.aides.inside;
+  const p = book.add({ title: 'Flyer', goal: 'A flyer', steps: [{ title: 'Facts', who: 'claude', what: 'Collect the facts.' }, { title: 'Text', who: 'chatgpt', what: 'Write the text.', needs: [1] }] });
+  await b.aides.go(p.id, 1);
+  b.input.windows = [CLAUDE];
+  b.mark = `Ring +1 613 555 0142. The key is sk-proj-${'a1B2'.repeat(10)}.`;
+  await b.say('take that answer');
+  b.mark = '';
+  assert.equal(p.steps[0].state, 'done');
+  await b.aides.go(p.id, 2);
+  assert.match(b.asked.at(-1), /phone number.*ChatGPT/);
+  assert.match(await b.clip(), /PHONE/);
+  assert.doesNotMatch(await b.clip(), /555 0142|a1B2a1B2/);
+});
+
+test('“stop” while he asks: nothing is copied, opened or marked as given', async (t) => {
+  const b = await rigged(t);
+  let answer;
+  b.ctx.parts.crew.ask = () => new Promise((r) => (answer = r));
+  b.input.windows = [WORD];
+  b.mark = 'Call +1 613 555 0142.';
+  b.ctx.clip.clipboard.writeText('mine');
+  const going = b.talk.submit('ask Claude to make this friendlier');
+  await until(() => answer);
+  b.talk.emit('stopped', true);
+  answer(true);
+  await going;
+  await b.answered();
+  assert.equal(await b.clip(), 'mine');
+  assert.ok(!b.log.some((l) => /^url/.test(l)), b.log.join());
+});
+
+test('an answer finds its step after a new start, and an old comparison leaves it alone', async (t) => {
+  const b = await rigged(t), { book } = b.aides.inside;
+  const p = book.add({ title: 'Flyer', goal: 'A flyer', steps: [{ title: 'Text', who: 'claude', what: 'Write the text.' }, { title: 'Read it', who: 'you', what: 'Read it.', needs: [1] }] });
+  book.step(p, 1, { state: 'waiting' });
+  b.input.windows = [CLAUDE];
+  b.mark = 'Come to our summer fair on the green.';
+  assert.match(await b.say('take that answer'), /for “Text”, saved as/);
+  assert.equal(p.steps[0].state, 'done');
+  b.mark = '';
+  b.next = CHATGPT;
+  await b.say('compare what ChatGPT and Claude say about the height of Mount Everest');
+  await b.say('ask ChatGPT for three names for a cat');
+  b.mark = 'Miso, Pixel and Juno.';
+  assert.match(await b.say('take that answer'), /I have it: 4 words from ChatGPT/);
+});
+
+test('“give it to Claude” right after a prompt means the prompt, and what they copied meanwhile is never pasted or taken', async (t) => {
+  const b = await rigged(t);
+  b.input.windows = [CHATGPT];
+  b.mark = 'Miso, Pixel and Juno.';
+  await b.say('take that answer');
+  b.mark = '';
+  await b.say('write me a prompt for Claude that explains black holes to children');
+  b.next = CLAUDE;
+  await b.say('give it to Claude');
+  assert.match(b.pasted.at(-1)['text/plain'], /black holes/);
+  const n = b.pasted.length;
+  b.input.windows = [WORD];
+  const { openLink } = b.ctx;
+  b.ctx.openLink = async (u) => { await openLink(u); b.ctx.clip.clipboard.writeText('my private note'); };
+  assert.match(await b.say('ask Claude how tides work'), /copied something else/);
+  assert.equal(b.pasted.length, n);
+});
+
+test('a step that is only to look at things ends, and one that was left out stays out', async (t) => {
+  const b = await rigged(t, { here: ['claude-code'], settings: { aidesOk: ['claude-code:change:plan'] } }), d = sums(b), { book } = b.aides.inside;
+  const p = book.add({ title: 'Sums', goal: 'Sums', kind: 'code', steps: [{ title: 'Review', who: 'claude-code', what: 'Review the code. Change nothing.' }, { title: 'Fix', who: 'claude-code', what: 'Fix the sum.' }] }, { folder: d });
+  await b.aides.go(p.id, 1);
+  await quiet(b);
+  assert.equal(p.steps[0].state, 'done');
+  await b.aides.go(p.id, 2);
+  assert.match((await b.aides.handOver('claude-code', 'fix the sum', { dir: d, sure: true })).answer, /job going on in “sums” already/);
+  book.step(p, 2, { state: 'skipped' });
+  await quiet(b);
+  assert.equal(p.steps[1].state, 'skipped');
+});
+
+test('with a project from before, a private session leaves nothing on the disk', async (t) => {
+  const b = await rigged(t), { book } = b.aides.inside, p = book.add({ title: 'Flyer', goal: 'A flyer', kind: 'code', steps: [{ title: 'Text', who: 'claude', what: 'Write the text.' }] });
+  b.more.keepUndo = 0;
+  await b.aides.go(p.id, 1);
+  b.input.windows = [CLAUDE];
+  b.mark = 'The secret garden party is on Monday.';
+  await b.say('take that answer');
+  assert.match(await b.say('write the handover notes for the flyer project'), /write nothing down/);
+  const all = fs.readdirSync(b.dir, { recursive: true }).map((f) => path.join(b.dir, f)).filter((f) => fs.statSync(f).isFile() && !/History|history|jobs/.test(f));
+  assert.deepEqual(all.filter((f) => /secret garden/.test(fs.readFileSync(f, 'utf8'))), []);
+  assert.deepEqual(p.files, []);
+  // A project of the private session itself goes when that has ended.
+  await b.say('help me write a guide for new volunteers with Claude');
+  assert.equal(b.aides.projects().length, 2);
+  b.more.keepUndo = 30;
+  assert.equal((await b.aides.view()).projects.length, 1);
 });

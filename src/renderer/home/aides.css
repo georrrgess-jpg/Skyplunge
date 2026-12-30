@@ -1,6 +1,4 @@
 /* AI projects: the list with a piece for each step, and the steps of the one that is open. */
-[data-page='aides'], [data-area='aides'] { --area: #a5c8ff; --s1: #8fe3d0; --s2: #5b8def; --s3: #6048ba; }
-:root[data-look='light'] :is([data-page='aides'], [data-area='aides']) { --area: #2256a9; }
 .ad { container-type: inline-size; min-width: 0; }
 .ad > .note { margin-bottom: var(--gap-5); }
 
