@@ -4,8 +4,9 @@
 // something unexpected in between. Whether it worked is read off the pretend desk (see master-desk.js), never from what
 // he says. The model is scripted: it sees the screen as it is and does the sensible next steps.
 //
-//   node test/master-bench.js [--root DIR] [--only NAME] [--json FILE] [--compare OLDJSON] [--jobs N] [--list] [--verbose]
+//   node test/master-bench.js [--root DIR] [--set unseen] [--only NAME] [--json FILE] [--compare OLDJSON] [--jobs N] [--list] [--verbose]
 //
+// --set unseen takes the demonstrations of master-unseen.js, which nobody tuned him for.
 // BOB_ROOT or --root is the version of Bob to measure. Not part of `npm test`, as it takes minutes.
 const fs = require('node:fs');
 const os = require('node:os');
@@ -36,7 +37,7 @@ const CLIENTS = { 'Documents/Miller/a.txt': 'Miller', 'Documents/Baker/a.txt': '
  * way            for the model: [is it at this point?, the lines from there on], the last that fits counts
  * goal           what has to be different on the desk afterwards, and nothing else may be
  */
-const DEMOS = [
+const KNOWN = [
   {
     name: 'photo export', kind: 'export: format and size', shown: { file: 'Miller', width: '800' }, other: { file: 'Baker', width: '640' },
     files: (k) => ({ 'Pictures/harbor.png': k.picture('png', 1600, 900) }), start: (d) => d.start(d.at('Pictures/harbor.png')),
@@ -214,6 +215,7 @@ const DEMOS = [
     goal: (v) => ({ files: { [`Documents/${v.who} backup.zip`]: (b) => b.toString('latin1').startsWith('PK') && b.toString('latin1').includes('a.txt') } }),
   },
 ];
+const DEMOS = opt('set') === 'unseen' ? require('./master-unseen') : KNOWN;
 
 const RUNS = [
   { id: 'a', what: 'the same' }, { id: 'b', what: 'other values' }, { id: 'c', what: 'renamed, moved' }, { id: 'd', what: 'another size' }, { id: 'e', what: 'a surprise' },
@@ -452,7 +454,7 @@ async function main() {
     for (let d; (d = left.shift()); ) {
       const out = path.join(dir, `${d.name}.json`);
       await new Promise((resolve) => {
-        const p = spawn(process.execPath, [__filename, '--child', d.name, '--out', out, ...(flag('verbose') ? ['--verbose'] : []), ...(opt('run') ? ['--run', opt('run')] : [])], { env: { ...process.env, BOB_ROOT: root }, stdio: ['ignore', 'ignore', flag('verbose') ? 'inherit' : 'pipe'] });
+        const p = spawn(process.execPath, [__filename, '--child', d.name, '--out', out, ...(opt('set') ? ['--set', opt('set')] : []), ...(flag('verbose') ? ['--verbose'] : []), ...(opt('run') ? ['--run', opt('run')] : [])], { env: { ...process.env, BOB_ROOT: root }, stdio: ['ignore', 'ignore', flag('verbose') ? 'inherit' : 'pipe'] });
         let words = '';
         p.stderr?.on('data', (c) => (words = (words + c).slice(-3000)));
         const timer = setTimeout(() => p.kill('SIGKILL'), 7 * 60000);

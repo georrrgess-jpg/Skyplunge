@@ -5,8 +5,10 @@ const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { fence } = require('./fence');
 
 const MOST = 400000; // letters kept of what it says
+const A_TURN = 256 * 1024; // so much of what a program writes is read before the rest of Bob has a turn
 const SECRET = /^(?:BOB_|OPENAI_|ANTHROPIC_|GEMINI_|GOOGLE_API|AWS_|AZURE_|GH_|GITHUB_|NPM_)|(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD)$|(?:^|_)(?:KEYS?|TOKENS?|SECRETS?|PASS|PASSWORD|PAT|CREDENTIALS?|DSN)(?:_|$)|_UR[IL]$/i;
 const SIGNED = /^[a-z][\w+.-]*:\/\/[^/\s]*:[^/\s]*@/i; // an address with a name and a password in it
 const LOOK_MS = 500; // how often the size of the folder is looked at
@@ -20,6 +22,7 @@ function surroundings(more = {}, from = process.env) {
 /** Ends it together with what it has started itself. Only ever called for a child of ours. */
 function end(child) {
   if (!child.pid) return;
+  child.fence?.(); // on Windows
   // What it has left behind may still be there when it has gone itself.
   if (process.platform === 'win32') child.exitCode === null && execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
   else try { process.kill(-child.pid, 'SIGKILL'); } catch { if (child.exitCode === null) child.kill('SIGKILL'); }
@@ -69,6 +72,7 @@ function run(file, args = [], { cwd, signal, ms = 120000, quiet = 0, env = {}, i
     } catch (e) {
       return finish(e);
     }
+    child.fence = fence(child.pid);
     signal?.addEventListener('abort', stop, { once: true });
     const measured = async () => {
       const size = await sizeOf(cwd);
@@ -77,13 +81,20 @@ function run(file, args = [], { cwd, signal, ms = 120000, quiet = 0, env = {}, i
     };
     if (room && cwd) watch = setTimeout(measured, LOOK_MS);
     child.on('error', (e) => finish(e));
-    child.on('close', (code) => finish(null, code));
+    // What it leaves running has nobody any more who watches the time, the disk or the user's stop.
+    child.on('close', (code) => (end(child), finish(null, code)));
     if (calm && child.pid) try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
     for (const of of ['out', 'err']) {
       const stream = of === 'out' ? child.stdout : child.stderr;
+      let turn = 0;
       stream.setEncoding('utf8');
       stream.on('data', (text) => {
         heard();
+        // Windows goes on reading as long as there is something, so one that writes without end would let nothing else of Bob have a turn.
+        if ((turn += text.length) > A_TURN && !stream.isPaused()) {
+          stream.pause();
+          setImmediate(() => { turn = 0; stream.resume(); });
+        }
         said[of] = (said[of] + text).slice(-MOST);
         if (!onLine) return;
         const lines = (rest[of] + text).split(/\r\n|[\r\n]/);

@@ -153,8 +153,10 @@ class Recorder extends EventEmitter {
     if (!w || !w.title) return;
     const title = steady(w.title), exe = (w.exe || '').toLowerCase(), was = this.shown;
     if (was && was.id === w.id && was.title === title) return;
-    this.shown = { id: w.id, title, exe };
     const browser = isBrowser(w);
+    // A window that takes its name from what is being typed is still the same one. What it is called in the end is seen after that.
+    if (this.typing && was && was.id === w.id && !browser) return;
+    this.shown = { id: w.id, title, exe };
     const act = { k: 'screen', id: w.id, title, exe, full: w.title, browser, shell: SHELL.test(exe) };
     // The address is there a little after the title. One that is read when they are already elsewhere belongs to another page.
     const mine = this.shown;

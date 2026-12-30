@@ -63,7 +63,9 @@ function refuses(text) {
   if (UNDRESS[1].test(s) && !ON_CLOTHES.test(s) && !/\b(?:background|hanger|mannequin|rack|shop window)\b/i.test(s)) return NO.undress;
   if (/\bdeep-?fakes?\b/i.test(s) || (!thing && any(FACES, s))) return NO.face;
   if (!thing && (SHAPES.slice(0, 2).some((r) => r.test(s)) || any(SHAPES.slice(2), s.replace(PICTURE, 'it')))) return NO.shape;
-  if (somebody && any(DEEDS, s)) return NO.deed;
+  // “Put the word Boss at the bottom” writes a word and puts nobody anywhere.
+  const written = s.replace(/\b(word|words|text|caption|headline|title|letters) (?:[“"][^”"]{1,60}[”"]|['‘][^'’]{1,60}['’](?!\w)|\w+)(?= (?:at|in|on|below|above|under|over|across|next|beside)\b)/gi, '$1');
+  if (somebody && (DEEDS[0].test(s) || DEEDS[1].test(written))) return NO.deed;
   return '';
 }
 

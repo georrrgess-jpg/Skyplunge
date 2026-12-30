@@ -73,12 +73,13 @@ function illustrated(job) {
   const m = LAY.exec(String(job.text).trim().replace(/[.!\s]+$/, ''));
   if (!m) return null;
   const drawn = job.after.filter((j) => picturesOf(j).length), texts = job.after.filter((j) => !drawn.includes(j)).map((j) => ({ title: titled(j), ...brought(j) }));
-  if (!drawn.length || texts.length !== 1 || (texts[0].text.length <= 60 && !texts[0].table)) return null;
+  const alone = drawn.length > 0 && !texts.length && /\binto a new document\b/i.test(job.text); // nothing but the picture on a page
+  if (!alone && (!drawn.length || texts.length !== 1 || (texts[0].text.length <= 60 && !texts[0].table))) return null;
   const at = /\bat the (?:top|start|beginning) of\b/i.test(job.text) ? 'top' : /\bat the (?:end|bottom) of\b/i.test(job.text) ? 'end' : '';
   // "Put a render of it": one, and not the views from all sides.
   const many = /\b(?:renders|pictures|images|photos|charts|all|both|them|those|these)\b/i.test(job.text), { whole } = require('./save');
   const pictures = drawn.flatMap((j) => picturesOf(j).slice(0, many ? 6 : 1).map((file) => ({ file, caption: j.data.title || titled(j), at })));
-  return { as: /pdf/i.test(m[1] || '') ? 'pdf' : 'docx', name: '', total: false, where: (m[2] || 'documents').toLowerCase(), title: texts[0].title, line: '', text: whole(texts[0]), sources: texts[0].sources, pictures };
+  return { as: /pdf/i.test(m[1] || '') ? 'pdf' : 'docx', name: '', total: false, where: (m[2] || 'documents').toLowerCase(), title: alone ? titled(drawn[0]) : texts[0].title, line: '', text: alone ? '' : whole(texts[0]), sources: alone ? [] : texts[0].sources, pictures };
 }
 
 /**

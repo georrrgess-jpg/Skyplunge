@@ -45,7 +45,7 @@ const KEEPS = /^(?:leave|keep|retain|preserve|spare)\s+(?!(?:going|on \w+ing|an 
 const LETTER = /^(?:write|reply|answer|respond|send|mail|e-?mail|message|text|dm|draft|tell|post)\b/i, SAYING = /^(?:say|ask (?:him|her|them|if|whether|for)|tell (?:him|her|them)|thank|apologi[sz]e|mention|sign (?:it|off)|cc|bcc)\b/i;
 /** "Next tab", "timer twelve minutes", "volume to half", "Word left": a wish without a verb. */
 const NOUNS = new RegExp(`\\b(?:${NUMBER}|left|right|up|down|on|off|to|next|previous|louder|quieter|brighter|darker|timers?|alarm|volume|brightness|list|everywhere|every|same|half|full screen|more|less|again|new)\\b|^(?:mute|next|back)`, 'i');
-const SWITCH = new RegExp(`^(?:(?:the|system|my) )*(?:volume|brightness|sound|music|timer|alarm|wi-?fi|bluetooth|dark mode|mic(?:rophone)?|(?!\\w+days? )\\p{Lu}[\\w ]{2,20}) (?!on \\p{Lu})(?:(?:up|down|on|off|left|right|to|at|for|full screen|louder|quieter)\\b|${NUMBER}\\b)`, 'u');
+const SWITCH = new RegExp(`^(?:(?:the|system|my) )*(?:volume|brightness|sound|music|timer|alarm|wi-?fi|bluetooth|dark mode|mic(?:rophone)?|(?!\\w+days? )\\p{Lu}[\\w ]{2,20}(?! (?:to|at|for) (?!${NUMBER}\\b|half|full|max|zero|mute|the |my ))) (?!on \\p{Lu})(?:(?:up|down|on|off|left|right|to|at|for|full screen|louder|quieter)\\b|${NUMBER}\\b)`, 'u');
 /** "It should be in blue", "they have to fit on one page": how the thing before is to turn out. */
 const STATE = new RegExp(`^(?!(?:with|like|for|from|in|on|at|and|of|as|to|not|no|the one|it|them|that|this)\\b)(?:(?:the|my) )?(?:[\\w-]+ ){1,3}(?:on|off|up|down|louder|quieter|(?:on|to) (?:the|my) (?:left|right|top|bottom)|to (?:${NUMBER}|half|full|max|zero|mute)(?: \\w+){0,2})$`, 'i');
 /** "The totals need to be checked", "the installers can be deleted": what is to be done to something, without saying who. */
@@ -180,6 +180,36 @@ function inner(rest) {
 
 /** "Yellow's ugly", "thirty is too much": why it was taken back. */
 const REASON = /^(?:(?:the|that|this) )?[\w-]+(?:'s| is| are| looks?| sounds?| runs?) (?:too|not|a bit|so|very|risky|ugly|cheesy|plenty|enough|fine|good|better|wrong|boring|\w+y$)/i;
+const MORE = i("^(?:(?:bar|barring|except|excluding|minus|apart from|other than|say,|give or take) |(?:ask|check with|tell) me (?:first|before(?:hand)?)\\b)");
+const GREETS = /^(?:okay|ok|right|hey|hi|hello|good|sorry|thanks?|yes|no|yeah|well|so|honestly|listen|bob|end of the day|for (?:today|now)|last (?:thing|one)|one (?:more|last) thing|quick (?:one|thing|question)|first (?:thing|of all))\b/i;
+const SEEKS = /^i need (?!to |you )/i, LOOKS = /^(?:compare|look (?:for|around|round)|have a look|find|search|browse|check out|shop) ?/i;
+const COMPLAINS = i("^(?:my|our|the|this) (?:\\S+ ){0,2}?\\S+(?:'s| is| are| keeps?) (?:\\S+ ){0,3}?(?:\\w+ing|slow|broken|full|wrong|gone|dead|a mess|a dump)(?: again| up)?$");
+const HAS = /(^|, )i(?:'ve got| have|'ve) ((?:the|a|an|my|this) (?:(?!that\b|to\b|and\b)[^\s,]+ ?){1,6}?)(?: ?(?:now|today|tomorrow|soon|later|tonight|at [^,]+|on [^,]+))?$/i, THAT = /^(?!do |put |keep |leave |mail |send )[a-z]+ (?:that|it)(?= |$)/i;
+/** What came out as a step of its own and is none: "bar the Easter weeks", "I need a new kettle … compare three", "my laptop's crawling again". */
+function tidy(out) {
+  const all = out.parts;
+  if (out.hint) return;
+  // "For each region below a hundred put a hundred in", "in the speech, bigger letters, sixteen": wishes without a verb that is known. Left out of
+  // the list they would look as if they had been heard and set aside.
+  const lost = all.length && (out.early || []).filter((c) => !SAYS.test(c) && !WHY.test(c) && !COMPLAINS.test(c) && !GREETS.test(c));
+  if (lost?.length && telling(lost.join(' ')).length > 2) all.unshift({ text: lost.join(', '), then: false, not: [], when: [], loose: true });
+  for (const p of all) p.text = p.text.replace(/^actually /i, '');
+  for (let n = 0; n < all.length; n++) {
+    const p = all[n], next = all[n + 1], prior = all[n - 1];
+    if (prior && !p.when.length && MORE.test(p.text)) { prior.text += `, ${p.text}`; prior.not.push(p.text, ...p.not); all.splice(n--, 1); continue; }
+    if (next && !next.when.length && SEEKS.test(p.text) && LOOKS.test(next.text)) { next.text = `${p.text}, ${next.text}`; next.not.unshift(...p.not); next.when = p.when; all.splice(n--, 1); continue; }
+    if (next && !p.when.length && !p.not.length && COMPLAINS.test(p.text)) { out.context.push(p.text); all.splice(n--, 1); continue; }
+    // "I have the call with Tom now, and move that to three": what they have is no step, and says what "that" is.
+    const has = next && !p.when.length && HAS.exec(p.text), points = has && THAT.exec(next.text);
+    if (points) {
+      next.text = `${points[0]} (${has[2].trim()})${next.text.slice(points[0].length)}`;
+      p.text = p.text.slice(0, has.index);
+      if (!p.text) { all.splice(n--, 1); continue; }
+    }
+    if (prior && !next && /^i need (?:the|some|more) (?:space|room|money|time|quiet|rest|desk|disk space)$/i.test(p.text)) { prior.why = p.text; out.context.push(p.text); all.splice(n--, 1); }
+  }
+}
+
 /** @returns { text, parts: [{ text, then, when, not: [], theirs }], keep: [], off: [], said: [] , turned, asks } */
 function read(text) {
   const plain = straight(text), whole = plain.length > LONGEST ? plain.slice(0, LONGEST) : plain, put = whole, out = { text: put, parts: [], keep: [], off: [], context: [], turned: false, first: false };
@@ -273,7 +303,7 @@ function read(text) {
       if (counted) { (open || last()).text = `${counted.text}${to.slice(number.length)}`; out.off.push(counted.gone); mended = true; continue; }
       if (begins(to, true) || QUESTION.test(to)) {
         // "Make it warm instead": the thing itself was only named before.
-        if (last() && !hard && !isThen && /^(?:make|do|have) (?:it|that|them|this) /i.test(to) && !/^(?:make|do|have) (?:it|that|them|this)\b/i.test(last().text)) { last().text += `, or rather ${to}`; open = last(); continue; }
+        if (last() && !hard && !isThen && /^(?:make|do|have|call|name) (?:it|that|them|this) /i.test(to) && !/^(?:make|do|have|call|name) (?:it|that|them|this)\b/i.test(last().text)) { last().text += `, or rather ${to}`; open = last(); continue; }
         const old = last(), [a, b] = [old, { text: to }].map((p) => DOES.exec(p?.text || '')?.[1].toLowerCase());
         // The same deed on another thing, or all of it another way: the one before is off.
         if (old && (pending === 'all' || a === b || INSTEAD.test(clean(wish)) || telling(to).some((w) => telling(old.text).includes(w)) || !(isThen || wasMild))) {
@@ -303,7 +333,7 @@ function read(text) {
         continue;
       }
       if (waiting.length && !open) { waiting.push(s); continue; }
-      if (open && !(hard && /^(?:don'?t|do not|never)/i.test(s))) (open.not.push(s), (open.text += `${joint.includes(',') || joined || /^but/i.test(said) ? ', ' : ' '}${/but/i.test(said) ? 'but ' : ''}${s}`));
+      if (open && !(hard && /^(?:don'?t|do not|never)/i.test(s))) (open.not.push(s), (open.text += !/\b(?:so|because|as|that) (?:i|you|we|they|he|she|it)$|\bto$/i.test(open.text) && /^(?:don'?t|do not|never|not|leave|no (?!i|you|he|she|it|we|they|that)\w)/i.test(s) ? `, but ${s}` : `${joint.includes(',') || joined ? ', ' : ' '}${s}`));
       else out.keep.push(s);
       continue;
     }
@@ -326,8 +356,10 @@ function read(text) {
     if (WHY.test(bare) && !asked) { if (open) open.why = clean(bare); out.context.push(clean(bare)); continue; }
     // --- something to do ---
     if (open && KEEPS.test(wish) && !isThen) { open.not.push(clean(wish)); open.text += `, ${/^but\b/i.test(said) ? 'but ' : ''}${clean(wish)}`; continue; }
+    if (open && !hard && /^(?:watch|look at) (?:me|what i|how i)\b/i.test(open.text) && /^(?:learn|remember|memori[sz]e|note) (?:it|this|that|how)\b/i.test(wish)) { goOn(' and ', clean(wish)); continue; } // one thing: he is to learn it by watching
     if (open && LETTER.test(open.text) && SAYING.test(wish) && !isThen) { goOn(/^and\b/i.test(said) ? ' and ' : ', ', clean(wish)); continue; }
-    if (open && joint && (SWITCH.test(bare) || PASSIVE.test(bare) || (STATE.test(clean(bare)) && (!DOES.test(open.text) || SWITCHED.test(open.text))))) { add(bare); continue; }
+    const both = open && LETTER.test(open.text) && /^and\b/i.test(said) && / (?:at|for|on) /i.test(bare); // "mail Mia, Tom and Zoe at five"
+    if (open && joint && !both && (SWITCH.test(bare) || PASSIVE.test(bare) || (STATE.test(clean(bare)) && (!DOES.test(open.text) || SWITCHED.test(open.text))))) { add(bare); continue; }
     // "A cat, or a dog, yeah, dog": of two, the one they come back to.
     if (either && open === either.part && telling(bare)[0] && telling(either.to).includes(telling(bare)[0])) {
       const change = giveWay(either.before, either.to);
@@ -345,7 +377,7 @@ function read(text) {
     if (PASSIVE.test(bare)) { add(bare); continue; }
     if (SAYS.test(bare) && !asked) { out.context.push(clean(bare)); if (open && !hard) goOn(', ', clean(bare)); continue; }
     if ((!open || firm) && WITHIN.test(bare)) { add(bare); continue; }
-    if (!open && !waiting.length) { if ((!out.context.length || SWITCH.test(bare) || STATE.test(clean(bare)) || /^(?:timer|alarm|reminder|volume|brightness)\b/i.test(bare)) && NOUNS.test(bare) && !/^(?:too|so|very|good|great|nice|sorry|thanks?|morning|yes|no|right$)\b/i.test(bare) && !/^right$/i.test(bare)) add(bare, { loose: true }); else out.context.push(clean(bare)); continue; }
+    if (!open && !waiting.length) { if ((!out.context.length || SWITCH.test(bare) || STATE.test(clean(bare)) || /^(?:timer|alarm|reminder|volume|brightness)\b/i.test(bare)) && NOUNS.test(bare) && !/^(?:too|so|very|good|great|nice|sorry|thanks?|morning|yes|no|right$)\b/i.test(bare) && !/^right$/i.test(bare)) add(bare, { loose: true }); else { out.context.push(clean(bare)); if (!parts.length) (out.early ||= []).push(clean(bare)); } continue; }
     if (waiting.length && !open) { waiting.push(`${waiting.pop()}, ${clean(bare)}`); continue; }
     goOn(/^(?:and|or|but)\b/i.test(said) ? `${joint.trim() ? joint : ' '}${said.trim().split(/[\s,]+/)[0]} ` : joint, clean(bare));
   }
@@ -354,6 +386,7 @@ function read(text) {
   // Nothing was asked for in so many words: what they said is itself the wish.
   if (!parts.length && out.context.length) (out.parts = [{ text: clean(put), not: [], when: [], hint: true }]), (out.hint = true);
   for (const p of out.parts) p.text = clean(p.text);
+  tidy(out);
   out.parts = out.parts.filter((p) => p.text).slice(0, MOST);
   return out;
 }

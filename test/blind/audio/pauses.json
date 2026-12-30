@@ -1,0 +1,5 @@
+{
+ "wish": "cut the silence out of lecture.wav",
+ "learned": "Reads as it is.",
+ "answer": "title: Lecture without silence\n\n```json\n{\n  \"kind\": \"as it is\",\n  \"use\": [{\"file\": \"a1\", \"from\": 0, \"to\": null, \"cross\": 0}],\n  \"cut\": [{\"from\": 0.0, \"to\": 1.5, \"why\": \"silence at start\"}, {\"from\": 18.0, \"to\": 20.2, \"why\": \"silence at end\"}],\n  \"out\": {\"formats\": [\"wav\"]}\n}\n```\n"
+}

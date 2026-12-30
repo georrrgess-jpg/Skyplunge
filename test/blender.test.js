@@ -1,6 +1,6 @@
 'use strict';
 // Bob's tool for Blender. What needs no Blender is always tested; with BOB_BPY (a Python that has the bpy module) the whole way
-// runs for real, only small: wish, source, picture, going on, files for other programs, a file of theirs, a film, the live window.
+// runs for real, only small: wish, source, picture, going on, files for other programs, a file of theirs, a film, named figures, the live window.
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -135,6 +135,12 @@ test('with a real Blender: a film, things to print, and a source that wants out'
   assert.ok(hero.files.some((f) => f.path.endsWith('.glb')) && hero.facts.export_faces <= 41000, JSON.stringify(hero).slice(0, 600));
   const out = await direct(file, { source: 'import bob\nimport os\nos.remove("x")' }, folder(t));
   assert.ok(out.mend && /os/.test(out.error));
+});
+
+test('with a real Blender: figures with a name of their own can still be dressed, turned and moved', real, async (t) => {
+  const dir = folder(t), r = await direct(dressed(process.env.BOB_BPY, dir), { mode: 'quick', size: [120, 90], samples: 1, source: source('named') }, dir);
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.facts.floating, []);
 });
 
 test('with a real Blender: the live window builds what carries the word, and refuses the rest', real, async (t) => {

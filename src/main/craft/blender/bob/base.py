@@ -161,13 +161,21 @@ def activate(o):
   bpy.context.view_layer.objects.active = o
 
 
+def sharp(me, angle):
+  """Edges steeper than this stay edges. Blender 4.0 and older have another word for it."""
+  if hasattr(me, 'set_sharp_from_angle'):
+    me.set_sharp_from_angle(angle=angle)
+  else:
+    me.use_auto_smooth, me.auto_smooth_angle = True, angle
+
+
 def smooth(o, angle=35):
   """Smooth where it is round, sharp where there is an edge."""
   me = o.data
   if len(me.polygons):
     me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
     if angle < 179:
-      me.set_sharp_from_angle(angle=math.radians(angle))
+      sharp(me, math.radians(angle))
     me.update()
   return o
 

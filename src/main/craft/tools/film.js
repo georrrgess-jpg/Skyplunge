@@ -1,15 +1,17 @@
 'use strict';
 // Films from the user's own clips: Bob looks at them first, the model writes an edit list as an editor would, and Bob makes the finished
 // film of it, and a timeline for DaVinci Resolve or Premiere to go on with. What an edit list may say is in ../film/edit.js.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { pick } = require('../film/media');
-const look = require('../film/look');
-const { read } = require('../film/edit');
-const { film } = require('../film/render');
-const T = require('../film/timelines');
-const { stamp } = require('../film/list');
-const { work } = require('../audio/work');
+const { pick } = late(() => require('../film/media'));
+const look = late(() => require('../film/look'));
+const { strip } = late(() => require('../film/strip'));
+const { read } = late(() => require('../film/edit'));
+const { film } = late(() => require('../film/render'));
+const T = late(() => require('../film/timelines'));
+const { stamp } = late(() => require('../film/list'));
+const { work } = late(() => require('../audio/work'));
 const { script, QUESTION } = require('../audio/hear');
 const ff = require('../film/ffmpeg');
 const wishes = require('../film/wishes');
@@ -160,7 +162,12 @@ module.exports = {
       // Each shot once, a little after its beginning, and each title when it can be read.
       const spots = [...cut.video.map((v) => (v.at + Math.min(v.frames * 0.5, cut.fps * 1.2)) / cut.fps), ...cut.titles.map((t) => (t.at + t.frames / 2) / cut.fps), ...cut.over.map((v) => (v.at + v.frames / 2) / cut.fps)].sort((a, b) => a - b);
       const few = spots.length > 48 ? spots.filter((_, i) => i % Math.ceil(spots.length / 48) === 0) : spots.length < 6 ? [...spots, ...Array.from({ length: 8 }, (_, i) => ((i + 0.5) * sec) / 8)].sort((a, b) => a - b).filter((t, i, l) => !i || t - l[i - 1] > 0.4) : spots;
-      pictures.push(look.sheet(path.join(dir, 'look.png'), few.map((at) => ({ m: seenFilm, at, name: stamp(at, 1) }))));
+      const wave = seenFilm.wav ? await work({ do: 'wave', file: seenFilm.wav, columns: 1146 }, { signal }).catch(() => { if (signal?.aborted) throw new Error('stopped'); return []; }) : [];
+      pictures.push(look.sheet(path.join(dir, 'look.png'), few.map((at) => ({ m: seenFilm, at, name: stamp(at, 1) })), strip(cut, wave)));
+    }
+    if (!pictures.length && !onlyWords) { // there is no film to look at: the cut, and what each shot shows in its clip
+      const cells = cut.video.filter((v) => media[v.media].small && fs.existsSync(media[v.media].small.file)).map((v) => ({ m: media[v.media], at: v.from + (v.frames / cut.fps) * v.speed * 0.5, name: `${v.media} ${stamp(v.at / cut.fps, 1)}` }));
+      if (cells.length) pictures.push(look.sheet(path.join(dir, 'look.png'), cells.filter((_, i) => i % Math.ceil(cells.length / 48) === 0), strip(cut)));
     }
     const videoFiles = cut.video.length + cut.over.length;
     if (wants.has('resolve') || wants.has('capcut')) put('.fcpxml', T.fcpxml(cut), 'the timeline for DaVinci Resolve: File, Import, Timeline');

@@ -149,7 +149,6 @@ async function standIn(turns, { slow = false } = {}) {
       check('claude-code: and nowhere else', !fs.readdirSync(beside).length && !fs.existsSync(path.join(dir, 'shell.txt')), `not allowed: ${r.denied}`);
       check('claude-code: has only the tools for files', s.asked.length && s.asked[0].tools.every((t) => /^(?:Read|Edit|Write|Glob|Grep|DeferredToolPlaceholder)$/.test(t.name)), s.asked[0]?.tools.map((t) => t.name));
       const notes = /marmalade/.test(JSON.stringify(s.asked[0] || ''));
-      results.push({ name: 'CLAUDE.md goes along by itself', ok: true, more: String(notes) });
       console.log(`       CLAUDE.md ${notes ? 'goes along by itself' : 'does not go along by itself: the job has to say that it is to be read'}`);
       const d = differ(before, snap(dir));
       check('Bob sees what was made', d.made.length === 1 && !d.changed.length, JSON.stringify(d));

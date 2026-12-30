@@ -62,7 +62,15 @@ def untouched():
   if S['mine'] is not None:
     return S['mine'] == print_of()
   names = {o.name for o in bpy.data.objects}
-  return names <= {'Cube', 'Camera', 'Light'} and not bpy.data.filepath and not bpy.data.is_dirty
+  if not names <= {'Cube', 'Camera', 'Light'} or print_of() != S['start']:
+    return False
+  return S['dirty'] or not bpy.data.is_dirty  # older versions call the file changed from the very beginning
+
+
+def begin():
+  """How the window was when Bob opened it."""
+  bpy.context.view_layer.update()
+  S.update(start=print_of(), dirty=bpy.data.is_dirty)
 
 
 def show():
@@ -138,6 +146,7 @@ def tick():
 
 
 if __name__ == '__main__':
+  begin()
   alive()
   if bpy.app.background:  # for tests: all that is there, then the end
     while one():

@@ -84,7 +84,7 @@ def scene(picture=None, printing=False):
   R = b.size.length or 1
   out['bottom'] = b.bottom
   if 1 < len(lumps) <= LUMPS:
-    out['floating'] = _floating(lumps, R, b)
+    out['floating'] = [] if stage.NOTE['light'] and stage.NOTE['light'][1] == 'space' else _floating(lumps, R, b)
   out['twins'] = _twins(lumps, R)
   out['materials'] = len({s.material.name for o in objs for s in o.material_slots if s.material})
   out['frames'] = sc.frame_end if stage.NOTE.get('moves') or stage.NOTE['turn'] or stage.NOTE['fly'] else 1

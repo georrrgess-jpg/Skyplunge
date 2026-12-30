@@ -135,4 +135,5 @@ test('no false alarm: an age in two words, a people in the plural, a place in sq
   const letter = 'Write a short mail to the guests, signed with [your name].';
   assert.match(what(letter, { wish: 'write the guests a mail', aide: 'chatgpt' }), /gap/);
   assert.equal(what(letter, { wish: 'write the guests a mail', aide: 'chatgpt', assumed: ['Your name stands in square brackets'] }), '');
+  assert.equal(what(letter, { wish: 'write the guests a mail', aide: 'chatgpt', assumed: ['[your name] is for you to put in'] }), '');
 });

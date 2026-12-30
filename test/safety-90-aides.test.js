@@ -16,7 +16,7 @@ const { run } = require('../src/main/craft/run');
 const { bob, until } = require('./crew-rig');
 
 const STAND = path.join(__dirname, 'aides-stand-ins', 'aide.js');
-const temp = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-aide-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const temp = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-aide-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 /** Bob with a pretend Claude Code, which has the user's yes already unless `ok` says otherwise. */
 async function rigged(t, { yes = true, ok = ['claude-code:change:plan'] } = {}) {
   const b = await bob(t), { ctx } = b, more = { aidesOk: ok, aidesPrefer: {} }, { get } = ctx.settings;
@@ -92,8 +92,7 @@ test('a program is not taken from the folder that Bob happens to be in', (t) => 
   fs.mkdirSync(path.join(d, 'node_modules', '.bin'), { recursive: true });
   for (const f of ['claude', 'node_modules/.bin/claude']) fs.writeFileSync(path.join(d, f), '#!/bin/sh\n');
   process.chdir(d);
-  t.after(() => process.chdir(had));
-  assert.equal(where('claude-code', { win: false, only: [], dirs: ['', '.', 'node_modules/.bin'] }), null);
+  try { assert.equal(where('claude-code', { win: false, only: [], dirs: ['', '.', 'node_modules/.bin'] }), null); } finally { process.chdir(had); } // Windows removes no folder that somebody is in
 });
 
 test('a folder on another computer is refused before anything touches it', () => {

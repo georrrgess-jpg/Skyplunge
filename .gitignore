@@ -8,3 +8,5 @@ out/
 .oai
 settings.json
 test-output/
+__pycache__/
+*.pyc
