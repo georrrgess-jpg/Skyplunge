@@ -147,7 +147,7 @@ const isMap = (x) => x && typeof x === 'object' && !Array.isArray(x);
 function progression(text, key, where) {
   const bars = [];
   for (const raw of (Array.isArray(text) ? text.join(' | ') : String(text)).split('|')) {
-    const words = raw.trim().split(/[\s,]+/).filter(Boolean);
+    const words = raw.trim().replace(/([A-G][#b]?m?7?)\s+(?=(?:sus|add|maj|dim|aug)\d*)/g, '$1').split(/[\s,]+/).filter(Boolean);
     if (!words.length) continue;
     if (words[0] === '%' && bars.length) { bars.push(bars[bars.length - 1]); continue; }
     try { bars.push(words.filter((w) => w !== '-').map((w) => chordOf(w, key))); } catch (e) { throw no(`${where}, bar ${bars.length + 1}: ${e.message}`); }

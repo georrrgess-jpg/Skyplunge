@@ -50,6 +50,9 @@ test('what is written out is played as written', () => {
   assert.deepEqual(of(p, 'bass').notes.map((x) => Math.round(x.at)), Array.from({ length: 16 }, (_, i) => i * 4));
   const kicks = of(p, 'kick').notes.filter((x) => x.at >= 32 && x.at < 60).map((x) => x.at % 4);
   assert.ok(kicks.length === 7 && kicks.every((x) => x === 0), kicks.join());
+  // Only the hook's drums were written: the verse has its own, and hats alone take the place of the hats.
+  const drums = made({ genre: 'house', seed: 'pier', tracks: { drums: { patterns: { hook: { hat: 'X...X...X...X...' } } } } });
+  assert.ok(of(drums, 'clap') && new Set(drums.sections.map((x) => of(drums, 'hat').notes.filter((y) => y.at >= x.beat && y.at < x.beat + 4).map((y) => y.at - x.beat).join())).size >= 2);
   assert.deepEqual(p.chords.slice(0, 2).map((c) => c.symbol), ['Fm', 'Db']);
   assert.deepEqual(of(p, 'lead').notes.filter((x) => x.at >= 32).slice(0, 3).map((x) => [x.at - 32, x.pitch % 12]), [[0, 0], [1, 3], [2, 5]]);
   // A score with parts of its own is none of the arranger's business.
