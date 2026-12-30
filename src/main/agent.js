@@ -27,6 +27,7 @@ const { watch } = require('./slipped');
 const { aim, hold } = require('./marksman');
 const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
+const { Drafts } = require('./office/draft-check');
 const { Trail, Routines, placeOf } = require('./routines');
 const { Lessons } = require('./lessons');
 const carry = require('./carry');
@@ -511,6 +512,7 @@ class Agent extends EventEmitter {
     this.asked = 0;
     this.heard = 0; // how many things the user has said to it, as each new one voids an earlier yes
     this.typed = '';
+    this.drafts = new Drafts(); // what he has written into a mail, to be looked over before it goes
     this.sending = null; // see risk()
     this.spent = 0;
     this.limit = this.settings.get('budget');
@@ -1856,7 +1858,7 @@ class Agent extends EventEmitter {
     this.lastActs = batch.acts;
     this.wantsAll = !!batch.wantsAll;
     this.named = !batch.stopped && worded.byName(batch.lines);
-    this.byWords = (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
+    this.byWords = !!batch.worded || (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
     this.failed = batch.failed || false;
     if (this.repeats(batch)) {
       this.lastReport += ' You did exactly this before, and it gave the same. Go by what you have, try another way, or say what you could not find.';
@@ -1972,6 +1974,7 @@ class Agent extends EventEmitter {
 
   async execute(cmd, batch) {
     if (this.assistAccess && await this.assistAccess(cmd, batch)) return;
+    this.drafts.see(cmd, this.input.foregroundTitle?.());
     const { signal, shot } = batch;
     const { input, screen } = this;
     direct.preferApp(cmd, this.request || this.wish, ['type', 'paste', 'set'].includes(cmd.op) ? this.front() : null);
@@ -2367,7 +2370,8 @@ class Agent extends EventEmitter {
       case 'confirm': {
         await this.heed(signal);
         await this.lookFirst(cmd.text || '', signal);
-        const { yes, why, did } = this.settings.get('approval') === 'never' ? { yes: true } : await this.consent(cmd.text || 'Go ahead?', batch.going, { next: true });
+        this.drafts.before(cmd.text || '');
+        const { yes, why, did } = this.settings.get('approval') === 'never' ? { yes: true } : await this.consent(this.drafts.warn(cmd.text || 'Go ahead?'), batch.going, { next: true });
         if (signal.aborted) throw new Aborted();
         if (did) {
           const e = theirs(this, did, true);
@@ -2813,7 +2817,7 @@ class Agent extends EventEmitter {
       }
       if (!question && mode === 'always') question = `${describe(cmd)}?`;
     }
-    return question;
+    return question && this.drafts.warn(question);
   }
 
   /**

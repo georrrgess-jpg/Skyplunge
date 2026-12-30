@@ -6,6 +6,18 @@ const { inChrome, inEdge, inFirefox, inBrowser, titled } = require('./where');
 /** The title of a site's own pages: its name alone, or before a dash. "Zoom lenses explained" is about something else. */
 const site = (name, more = '') => new RegExp(`^(?:\\(\\d+\\+?\\) |• )?(?:${name})(?=$| [-–|•])${more && `|${more}`}`, 'i');
 
+/** For a page of Wikipedia that is open: its lines go along with it, unless Wikipedia is named, as then they come by themselves. */
+const WIKIPEDIA = [
+  [/\bcit(?:e|ing|ation)|\bmla\b|\bapa\b|\bbibliograph|\bbibtex|\breference to (?:this|the)\b/i, 'Citing: Cite this page under Tools, or https://en.wikipedia.org/wiki/Special:CiteThisPage?page=TITLE; `read` for APA, MLA, Chicago, BibTeX. For school work the sources under References are better.'],
+  [/\bhistory (?:of (?:this|the) (?:page|article)|tab)|\b(?:page|article|edit|version|revision)(?:'s|’s)? history\b|\bwho (?:has )?(?:wrote|written|edited|changed)|\blast (?:edited|changed|updated)|\bold(?:er)? version/i, 'Who changed what: add ?action=history to the address, or press View history. Talk shows what is disputed.'],
+  [/\bprint|\bpdf\b|\bdownload|\bsave (?:it|this|the)/i, 'Copy to keep: Tools, Download as PDF, press Download; or ctrl+p.'],
+  [/\b(?:in|into) (?:arabic|chinese|dutch|french|german|greek|hindi|italian|japanese|korean|polish|portuguese|russian|spanish|swedish|turkish|ukrainian|simple(?:r)? english|(?:an)?other languages?)\b|\ban? (?:arabic|dutch|french|german|italian|polish|spanish|turkish|easier) (?:one|version|page|article)\b|\blanguages?\b|\bsimpler\b/i, 'Other languages: the languages button beside the title; each is an article of its own, at de.wikipedia.org, fr.wikipedia.org and so on. Easy words: simple.wikipedia.org.'],
+  [/\bsources?\b|\breferences?\b|\bprove|\breliable|\btrust/i, 'Sources: the small numbers lead to References at the end; open the source itself before you rely on it. A banner on top names known faults.'],
+  [/\bedit\b|\bcorrect (?:it|this|the)|\bfix (?:it|this|the)|\btypo/i, 'Editing: press Edit, change it, describe the change; public at once, so confirm before Publish changes.'],
+];
+const onWikipedia = titled(/[-–—] Wikipedia\b/);
+const unnamed = (re) => new RegExp(`^(?!.*wiki ?pedia).*(?:${re.source})`, 'is');
+
 const programs = [
   {
     key: 'browser', page: /^(?:Settings(?:$| [-–] )|(?:Downloads|Extensions|History|Bookmarks|Favorites|Password Manager|Clear browsing data)$)/i, ideas: ['Clear my cookies', 'Show my downloads', 'Which extensions do I have?'],
@@ -23,9 +35,13 @@ const programs = [
     guide: 'YouTube. Keys: k pause, j and l 10 seconds back and on, 0..9 jumps to that tenth, f full screen, m mute, c captions, shift+n next. Ads: press Skip once it shows.',
     more: [
       [/\b(?:search|find|play|watch|show me|look for|put on|open|video (?:about|on|of)|channel|song)\b/i, `Search: open ${WEB.youtube}, then click the title of the best fit (not a Sponsored one).`],
-      [/\b(?:summar|what (?:does|do|did|is) (?:he|she|they|it|this)|says?\b|said|transcript|explain|quote|key points|about\?)/i, 'What is said: press ...more, press Show transcript, then `read`.'],
+      [/\b(?:summar|what (?:does|do|did|is) (?:he|she|they|it|this)|says?\b|said|transcript|explain|quote|key points|about\?)/i, 'What is said: press ...more under the title, scroll down there, press Show transcript, then `read`. No captions, no transcript.'],
       [/\bfast|\bslow|\bspeed/i, 'shift+. faster, shift+, slower.'],
-      [/\bhistory|\bwatched\b|\bsubscri|\bwatch later|\bliked/i, 'Library: youtube.com/feed/history, /feed/subscriptions, /playlist?list=WL (Watch later), /playlist?list=LL (liked).'],
+      [/\bhistory|\bwatched\b|\bsubscriptions|\bwatch later|\bliked/i, 'Library: youtube.com/feed/history, /feed/subscriptions, /playlist?list=WL (Watch later), /playlist?list=LL (liked).'],
+    ],
+    jobs: [
+      [/\bcomment|\bpeople (?:are )?(?:say|think)|\breply\b|\bsubscribe\b|\b(?:like|dislike) (?:this|it|the)\b/i, 'Comments load once you scroll below the video. Commenting, subscribing and liking show to others: confirm.'],
+      [/\bplaylist|\bsave (?:this|it|the)\b/i, 'Into a playlist: press Save below the video (maybe under … More actions), tick the list.'],
     ],
   },
   {
@@ -38,7 +54,7 @@ const programs = [
     ],
   },
   {
-    key: 'shop', page: /^Amazon(?:\.[a-z.]+\b|$)|: Amazon\.|[|:–-] (?:eBay|Etsy|Walmart\.com|Target|AliExpress|IKEA|Best Buy)\b|^(?:your )?(?:shopping (?:cart|bag|basket)|checkout)(?: [-–|]|$)/i, said: /\b(?:amazon|ebay|etsy|walmart|aliexpress|online shop|shopping cart|checkout|add .* to (?:my |the )?(?:cart|basket)|buy (?:a|an|some|more|another))\b/i, ideas: ['Find a cheaper one', 'What do reviews say?', 'Add it to my cart'],
+    key: 'shop', page: /^Amazon\.[a-z.]+\b|: Amazon\.|[|:–-] (?:eBay|Etsy|Walmart(?:\.com)?|Target|AliExpress|IKEA|Best Buy)$|^(?:your )?(?:shopping (?:cart|bag|basket)|checkout)(?: [-–|]|$)/i, said: /\b(?:amazon|ebay|etsy|walmart|aliexpress|(?:on|at|from) target(?! (?:with|for|to|date|by|practice))|online shop|shopping cart|checkout|add .* to (?:my |the )?(?:cart|basket)|buy (?:a|an|some|more|another))\b/i, ideas: ['Find a cheaper one', 'What do reviews say?', 'Add it to my cart'],
     guide: 'Shops. `read` a product page for price, delivery, seller and reviews; skip Sponsored results. Watch for Subscribe & Save and extras. Putting in the cart is fine; Buy Now and Place order always need a confirm with item and total.',
     more: [
       [/\bamazon|\b(?:buy|shop|order)\b/i, 'Search by address: https://www.amazon.com/s?k=WORDS (their own country’s site; &s=price-asc-rank cheapest first). amazon.com/cart, amazon.com/your-orders.'],
@@ -46,13 +62,18 @@ const programs = [
       [/\bebay/i, 'eBay: https://www.ebay.com/sch/i.html?_nkw=WORDS&_sop=15 (cheapest first).'],
       [/\betsy/i, 'Etsy: https://www.etsy.com/search?q=WORDS.'],
     ],
+    jobs: [
+      [/\bwalmart|\btarget(?:\.com|(?=[’']s| store))|\b(?:on|at|from) target\b/i, 'Walmart: https://www.walmart.com/search/?query=WORDS; Target: https://www.target.com/s?searchTerm=WORDS.'],
+      [/\baliexpress/i, 'AliExpress: https://www.aliexpress.com/wholesale?SearchText=WORDS.'],
+      [/\breturn(?:ing)? (?:it|this|the|my|an?)\b|\brefund|\bsend (?:it|this) back|\bwhere(?:[’']s| is) my\b|\btrack|\bmy (?:\w+ )?orders?\b|\barriv|\bmoney back\b|\b(?:package|parcel)\b/i, 'Orders: amazon.com/your-orders has Track package and Return or replace items (confirm the return). eBay: My eBay, Purchase history.'],
+    ],
   },
   {
     key: 'linkedin', page: /\| LinkedIn$|^LinkedIn(?:$|[ :][-–|: ])/i, said: /\blinked ?in\b/i, ideas: ['Summarize this profile', 'Find jobs near me', 'Draft a reply'],
     guide: 'LinkedIn. `read` works on profiles. Messages: linkedin.com/messaging; enter may send there. Connect may hide under More; Easy Apply has several pages. Posting, connecting and applying need a confirm.',
     more: [
       [/\b(?:people|person|profile|who|find|contact|recruiter)\b/i, 'People: https://www.linkedin.com/search/results/people/?keywords=WORDS.'],
-      [/\bjobs?\b|\bvacanc|\bhiring/i, 'Jobs: https://www.linkedin.com/jobs/search/?keywords=WORDS&location=PLACE (&f_TPR=r604800 for the last week).'],
+      [/\bjobs?\b|\bvacanc|\bhiring/i, 'Jobs: https://www.linkedin.com/jobs/search/?keywords=WORDS&location=PLACE (&f_TPR=r604800 last week, &f_WT=2 remote).'],
       [/\bpost|\bshare|\bpublish/i, 'Post: press Start a post, `write`, then confirm before Post.'],
     ],
   },
@@ -66,7 +87,7 @@ const programs = [
   },
   {
     key: 'x', page: / \/ (?:X|Twitter)$|^(?:X|Twitter)$|^X\. It[’']s what[’']s happening/i, said: /\btwitter\b|\btweets?\b|\b(?:on|open) x\b(?![-.\w]| axis)|\b(?:post|share|publish|go|log ?in|sign in)\b.* to x\b(?![-.\w]| axis)/i, ideas: ['Summarize this thread', 'What’s trending?', 'Draft a post'],
-    guide: 'X. Search: https://x.com/search?q=WORDS&f=live for the newest (from:NAME, since:2026-01-01). Messages: x.com/messages. Posting, replying and following need a confirm.',
+    guide: 'X. Search: https://x.com/search?q=WORDS&f=live for the newest (from:NAME, since:2026-01-01). Messages: x.com/messages; if a passcode is asked for, the user types it. Posting, replying and following need a confirm.',
     more: [
       [/\bpost|\btweet|\bshare|\bwrite|\bdraft/i, `New post filled in: open ${WEB.post}, URL-encoded, 280 characters; confirm before Post.`],
       [/\bnext\b|\bprevious\b|\blike\b|\breply|\bscroll|\bthrough\b/i, 'Keys when no box is focused: j and k next and previous, enter opens, r reply, l like.'],
@@ -78,6 +99,7 @@ const programs = [
     more: [
       [/\bmarketplace|\bsell|\bbuy|\bused\b|\bsecond.hand/i, 'Marketplace: https://www.facebook.com/marketplace/search?query=WORDS.'],
       [/\bevents?\b|\bparty\b/i, 'Events: facebook.com/events.'],
+      [/\bmessenger\b/i, 'Messenger has no Windows program and no site of its own any more: facebook.com/messages.'],
       [/\bpost|\bshare|\bpublish|\bwrite/i, 'New post: press "What’s on your mind", `write`, look at who can see it, then confirm before Post.'],
     ],
   },
@@ -138,8 +160,51 @@ const programs = [
     ],
   },
   {
+    key: 'stays', page: /^Booking\.com(?=$| ?[|:])|[-–|] Booking\.com$|[-–|] Airbnb$|^Airbnb(?=$| ?[|:])/i, said: /\bbooking\.com\b|\bair ?bnb\b/i, ideas: ['Only free cancellation', 'What do guests say?', 'Find a cheaper one'],
+    guide: 'Places to stay. Compare the total for all nights with taxes and cleaning, not the price a night; `read` the cancellation rule and the newest reviews. "Only 1 left" is there to hurry people. Reserving, paying and writing to a host need a confirm with place, dates and total.',
+    jobs: [
+      [/\bcancel(?! ?lation)|\bchange (?:my|the) (?:booking|dates|reservation)|\bmy (?:booking|reservation|trip)/i, 'A booking of theirs: Bookings & Trips under the profile (Airbnb: Trips). Say what cancelling costs, then confirm.'],
+      [/\bair ?bnb/i, 'Airbnb: https://www.airbnb.com/s/PLACE/homes?checkin=2026-05-03&checkout=2026-05-10&adults=2.'],
+      [/\bbooking\.com|\bhotels?|\brooms?\b/i, 'Booking.com: https://www.booking.com/searchresults.html?ss=PLACE&checkin=2026-05-03&checkout=2026-05-10&group_adults=2&no_rooms=1; Sort by, Price (lowest first).'],
+    ],
+  },
+  {
+    key: 'wikipedia', page: /^Wikipedia, the free encyclopedia$/i, said: /\bwiki ?pedia\b|\b(?:on|in|from) (?:the )?wiki\b/i, ideas: ['Look something up', 'What happened today?', 'In simpler words'],
+    guide: 'Wikipedia. Straight to an article, or a search when there is none: https://en.wikipedia.org/wiki/Special:Search?search=WORDS (de., fr., es. … for other languages). `read` instead of scrolling; the first paragraph sums it up.',
+    jobs: WIKIPEDIA,
+  },
+  {
+    key: 'scholar', page: /[-–] Google Scholar$|^Google Scholar$/i, said: /\bgoogle scholar\b|\b(?:on|in) scholar\b|\bpeer.?reviewed\b|\b(?:scholarly|academic|scientific) (?:articles?|papers?|sources?|studies|journals?|literature)\b|\bfind (?:me )?(?:\w+ )?(?:papers|studies) (?:on|about)\b/i, ideas: ['Only from the last 5 years', 'Cite this one', 'Who cites this paper?'],
+    guide: 'Google Scholar. Search by address: https://scholar.google.com/scholar?q=WORDS&as_ylo=2022&as_yhi=2026 (years from and to; author:"J Smith", "exact words"). A link at the right, [PDF], is the free text. Not all is peer-reviewed: check the journal. Never make up a source or a page number.',
+    jobs: [
+      [/\bcit(?:e|ing|ations?)\b(?! (?:this|it|by)\b.*\bwho)|\bmla\b|\bapa\b|\bchicago\b|\bbibtex|\bbibliograph|\bendnote/i, 'Citing: press Cite under the result; `read` for MLA, APA, Chicago, Harvard, Vancouver, or BibTeX and EndNote below. Check names, year and capitals: they are often a little wrong.'],
+      [/\bwho (?:has )?cite|\bcited by|\bnewer (?:work|papers|studies)|\brelated|\bsimilar|\bbuil(?:d|t)s? on|\bcame (?:out )?after\b/i, 'Going on from a paper: Cited by under it shows newer work that uses it, Related articles what is close.'],
+      [/\bfull text|\bpdf\b|\b(?:cannot|can[’']?t|not) (?:open|read|get|access)|\bpaywall|\blibrary|\buniversity|\bschool\b|\baccess/i, 'Full text: [PDF] at the right, or All versions. Through a library: Settings, Library links, search the university, tick it, Save; its link then stands beside results. Else ask a librarian or the author.'],
+      [/\balerts?\b|\bkeep me|\bnotif|\btell me when|\bnew (?:papers|articles|ones) (?:come|on|about)/i, 'Alert: search, press Create alert on the left, look at the address, press Create alert (confirm: mails follow).'],
+      [/\bnewest|\blatest|\brecent|\bsince\b|\blast \w+ years|\b(?:19|20)\d\d\b|\bafter\b|\bbetween\b/i, 'Years: &as_ylo=FROM&as_yhi=TO in the address; Sort by date on the left shows only what is newly added.'],
+      [/\bsave|\bmy library|\blabel|\bkeep (?:it|this|these)/i, 'Keeping: press Save under the result; My library on top has them, with labels.'],
+    ],
+  },
+  {
+    key: 'papers', page: /^\[\d{4}\.\d{4,5}(?:v\d+)?\] |\| arXiv\b|[-–] (?:PubMed|PMC)$|^PubMed$| on JSTOR$|^JSTOR(?=$| ?[|:])|\| Semantic Scholar$/i, said: /\barxiv\b|\bpub ?med\b|\bjstor\b|\bresearch ?gate\b|\bsemantic scholar\b|\bdoi\b/i, ideas: ['Summarize this paper', 'Cite this paper', 'What are its limits?'],
+    guide: 'Research papers. A DOI opens at https://doi.org/10.xxxx/…. `read` the summary first, then methods and limits before you repeat a finding; say whether it is a preprint, one study or a review. No free text: the library, or the author.',
+    jobs: [
+      [/\barxiv/i, 'arXiv: https://arxiv.org/search/?query=WORDS&searchtype=all; a paper: arxiv.org/abs/NUMBER, its text arxiv.org/pdf/NUMBER. Preprints: not peer-reviewed.'],
+      [/\bpub ?med/i, 'PubMed: https://pubmed.ncbi.nlm.nih.gov/?term=WORDS (Smith J[au], asthma[ti], AND, OR); on the left Free full text, Review, years. No advice for one’s own illness: a doctor.'],
+      [/\bjstor/i, 'JSTOR: https://www.jstor.org/action/doBasicSearch?Query=WORDS. Through the library’s sign-in, or a free account: 100 articles to read online in 30 days, no download.'],
+      [/\bsemantic scholar/i, 'Semantic Scholar: https://www.semanticscholar.org/search?q=WORDS; short summaries (TLDR) are made by a machine.'],
+      [/\bresearch ?gate/i, 'ResearchGate: https://www.researchgate.net/search/publications?q=WORDS; Request full-text writes to the author: confirm.'],
+      [/\bcit(?:e|ing|ation)|\bmla\b|\bapa\b|\bbibtex|\bbibliograph/i, 'Citing: press Cite (arXiv: Export BibTeX Citation), choose the style, compare it with the paper’s first page.'],
+    ],
+  },
+  {
+    key: 'stackoverflow', page: /- Stack Overflow$|^Stack Overflow(?:$| - )/i, said: /\bstack ?overflow\b/i, ideas: ['Which answer is best?', 'Explain this answer', 'Does it fit my version?'],
+    guide: 'Stack Overflow. Search: https://stackoverflow.com/search?q=[TAG] WORDS (score:5, isaccepted:yes, "exact words"), with the error’s own words but no paths or names. `read` question and top answers: the accepted one may be old, so look at votes, dates and comments. Asking, answering and commenting are public: confirm, and no secrets in the code.',
+  },
+  {
     key: 'web', ideas: ['Summarize this page', 'Find the main point', 'New tab'], said: /\b(?:research|find out|compare|look into|cheapest|best rated|reviews? of)\b/i,
     guide: 'A web page. `read` gives its full text, cheaper and more exact than scrolling through pictures. ctrl+f finds a word. For research: search, open the 2 or 3 best results, prefer official and recent sources, `note` each fact with its source, compare, then answer. When sources disagree say so.',
+    jobs: WIKIPEDIA.map(([re, text]) => [unnamed(re), text, onWikipedia]),
   },
 ];
 
