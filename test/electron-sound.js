@@ -13,7 +13,7 @@ app.whenReady().then(async () => {
   const given = process.argv.slice(2).filter((f) => /\.\w+$/.test(f) && f !== __filename && !/electron-sound\.js$/.test(f)); let bad = 0;
   for (const file of given.length ? given : [path.join(__dirname, '../reports/90-music/trap.ogg')]) {
     try {
-      const as = await decode(file), { channels, rate, seconds } = wav.read(as), loud = Math.max(...channels[0].subarray(0, rate * 5).map(Math.abs));
+      const as = await decode(file), { channels, rate, seconds } = wav.read(as), loud = channels[0].reduce((m, v) => Math.max(m, Math.abs(v)), 0);
       drop(as);
       if (!(seconds > 1 && loud > 0.01) || fs.existsSync(as)) throw new Error(`${seconds} s, peak ${loud}`);
       console.log(`ok ${path.basename(file)}: ${seconds.toFixed(2)} s, ${channels.length} channels; ${(await study(file)).words.split('\n')[0]}`);
