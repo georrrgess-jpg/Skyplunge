@@ -179,7 +179,7 @@ function arrange(s, { line, progression, title = '' }) {
     used.add(soundOf(name)?.name);
     tracks[r] = { ...LEVEL[r], ...wishes[r], sound: name, patterns: {} };
   }
-  const written = Object.fromEntries(Object.entries(wishes).filter(([, w]) => w.patterns || w.pattern).map(([r, w]) => [r, w.patterns || w.pattern]));
+  const written = Object.fromEntries(Object.entries(wishes).filter(([r, w]) => r !== 'drums' && (w.patterns || w.pattern)).map(([r, w]) => [r, w.patterns || w.pattern]));
 
   // Drums
   const D = three || grid === 12 ? DRUM.three : DRUM[family], noDrums = out.has('drums') || !D || (family === 'none' && !wishes.drums);
@@ -382,7 +382,7 @@ function arrange(s, { line, progression, title = '' }) {
     if (!Object.keys(sec.auto).length) delete sec.auto;
     sections.push(sec);
   });
-  for (const [r, p] of Object.entries(written)) if (r !== 'drums') { tracks[r].patterns = p; delete tracks[r].pattern; }
+  for (const [r, p] of Object.entries(written)) { tracks[r].patterns = p; delete tracks[r].pattern; }
   // Nobody stands there who never plays, nor a pattern that nobody needs.
   const all = { ...tracks, ...own3 };
   for (const k of Object.keys(all)) if (!sections.some((x) => x.play[k])) delete all[k];
