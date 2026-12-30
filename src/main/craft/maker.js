@@ -14,6 +14,7 @@ const TURNS = 16;
 const FEED = 3200; // letters of a message of the program that the model gets
 const PRAISE = 8.5; // a maker that gives itself so much at the first look is not believed without a second one
 const SHOWN = 4; // pictures of what the user has named, before the first word
+const FULL = /\bENOSPC\b|No space left on device|not enough space on the disk/i; // whatever the model writes, it would not help
 const ASKS = 4; // findings that go back in one round: more at a time are mended worse
 
 /** @param judged somebody else gives the verdicts */
@@ -167,6 +168,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       course.sent++;
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
+      if (e.mend && FULL.test(e.message)) e = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' });
       if (!e.mend) { if (enough(e)) break; throw e; }
       if (++mends > MENDS) { if (versions.length) break; throw new Error(e.inner ? 'I couldn’t get it to work. I tried it several ways.' : `I couldn’t get it to work: ${e.message.split('\n')[0].slice(0, 160)}`); }
       fault = e.message;
