@@ -12,7 +12,7 @@ const eye = require('./eye');
 const stages = require('./stage');
 
 const LOOK = 1400; // pixels along the longer side of what the critic sees
-const PSD_MOST = 4200, PNG_MOST = 7400, LAYERS = 24;
+const PSD_MOST = 3600, PNG_MOST = 7400, LAYERS = 24;
 const BLEED = 3; // mm
 const bad = (text) => Object.assign(new Error(text), { mend: true });
 const clean = (s) => s.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'Design';
@@ -131,7 +131,7 @@ async function render({ source, title, options = {}, dir, signal, step = () => {
       if (!whole) continue;
       const picture = await stage.shot({ scale }), dpi = j.size.mm ? Math.round((scale / m.scale) * 300) : 0;
       save(`${nameOf(j)}.png`, dpi ? png.withDpi(picture, dpi) : picture, `${Math.round(m.w * scale)} x ${Math.round(m.h * scale)} pixels${dpi ? `, ${dpi} dpi` : ''}`);
-      if (want.has('jpg') || want.has('jpeg')) save(`${nameOf(j)}.jpg`, await stage.shot({ scale, jpeg: 92 }), 'smaller, for sending and uploading');
+      if (want.has('jpg') || want.has('jpeg') || picture.length > 5e6) save(`${nameOf(j)}.jpg`, await stage.shot({ scale, jpeg: 92 }), 'smaller, for sending and uploading');
       if (j.main && (j.size.mm || want.has('pdf'))) printed.push({ size: j.size, m, image: j.size.mm ? png.decode(picture) : null, pdf: await stage.pdf() });
       const own = j.main && (want.has('svg') || /^(?:logo|icon)$/.test(j.size.name) || /^\s*<svg\b[^]*<\/svg>\s*$/.test(j.page.html)) ? await stage.ask(eye.call(eye.drawing)) : null;
       if (own) save(`${nameOf(j)}.svg`, drawn(own), 'sharp at every size');

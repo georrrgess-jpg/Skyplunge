@@ -73,5 +73,7 @@ async function work({ source, title, options, dir, signal, step, request = '', g
   const refuses = (() => { try { return require('../picture/people').refuses; } catch { return null; } })(), no = refuses?.(request);
   if (no) throw Object.assign(new Error(no), { cannot: true });
   const known = [request, given, project?.brief, project?.request].filter(Boolean).join('\n');
-  return require('../picture/render').render({ source, title, options, dir, signal, step, known: project ? `${known}\n${project.source}` : known, whole });
+  // What the wish itself says of the size holds where the design says nothing.
+  const size = options.size || require('../picture/wishes').brings(project?.brief || request).size || undefined;
+  return require('../picture/render').render({ source, title, options: { ...options, ...(size ? { size } : {}) }, dir, signal, step, known: project ? `${known}\n${project.source}` : known, whole });
 }
