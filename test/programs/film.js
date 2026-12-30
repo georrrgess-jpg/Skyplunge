@@ -32,13 +32,18 @@ async function main() {
     go('-f', 'lavfi', '-i', 'color=0x475866:s=640x360:r=25', '-i', path.join(out, 'voice.wav'), '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', 'talk.mp4');
     go('-f', 'lavfi', '-i', "aevalsrc='0.5*sin(2*PI*110*t)*exp(-9*mod(t,0.5))+0.1*sin(2*PI*440*t)':d=20", 'song.wav');
   } else ff.known = '';
-  const tag = page ? 'page' : 'ffmpeg';
+  const program = await ff.find(), tag = page ? 'page' : 'ffmpeg';
   const sound = await job(`${tag}-podcast`, 'audio', `make "${F('talk.mp4')}" sound like a podcast`, [block({ kind: 'voice', pauses: { longer: 1, keep: 0.5 }, out: { formats: ['mp3', 'wav'] }, tags: { artist: 'Zoë' } }, 'Bees & honey')]);
   if (sound) { check(Math.abs(sound.sound.after.lufs - sound.sound.target) < 0.6, `it is ${sound.sound.after.lufs} LUFS`); check(sound.sound.counts.pauses >= 2, 'the pauses are shorter'); check(sound.files.some((f) => f.path.endsWith(page ? '.wav' : '.mp3')), 'the file is there'); }
   const film = await job(`${tag}-film`, 'film', `make a film from "${F('IMG 1 beach.mp4')}" and "${F('IMG 2 phone.mov')}" with the music "${F('song.wav')}", for Resolve and Premiere`, [block({ height: 720, clips: [{ file: 'c1', from: 1, to: 4, gain: 'off' }, { file: 'c2', from: 1, to: 4, cross: 0.5 }], titles: [{ text: 'Größe & Zoë', sub: '100 % sea', at: 0.3, for: 2.2, place: 'centre' }], beat: { every: 1 }, music: [{ file: 'c3', gain: 0 }], fadeOut: 0.5, for: page ? ['resolve', 'premiere'] : ['film', 'resolve', 'premiere'] }, 'Größe')]);
   if (film) {
     check(film.files.some((f) => f.path.endsWith('.fcpxml')) && film.files.some((f) => f.path.endsWith('.xml')), 'the timelines are there');
     if (!page) { const m = await ff.probe(await ff.find(), film.files[0].path, (f, a, h) => craft.run(f, a, h)); check(m.width === 1280 && Math.abs(m.seconds - film.cut.frames / film.cut.fps) < 0.1, `the film has ${m.width}x${m.height} and ${m.seconds} s`); check(Math.abs(film.film.heard.lufs + 14) < 1.5, `it is ${film.film.heard.lufs} LUFS`); }
+  }
+  if (film && !page) { // the artifact can't always be fetched, so the letters are counted as well: white in the middle while the title is there
+    const white = (at) => { const b = execFileSync(program, ['-v', 'error', '-ss', String(at), '-i', film.files[0].path, '-frames:v', '1', '-vf', 'crop=900:200:190:260', '-f', 'rawvideo', '-pix_fmt', 'gray', '-']); return b.reduce((n, v) => n + (v > 235 ? 1 : 0), 0); };
+    const [on, off] = [white(1.4), white(2.8)];
+    check(on > off + 3000 && on < 60000, `the title is written: ${on} white dots, ${off} without it`);
   }
   const short = await job(`${tag}-short`, 'film', `make a vertical short with subtitles out of "${F('talk.mp4')}"`, [block({ shape: '9:16', height: 720, clips: [{ file: 'c1' }], tighten: { longer: 0.8, keep: 0.3 }, captions: { from: 'speech' }, titles: [{ text: 'Why bees?', at: 0, for: 2, place: 'top' }], voice: 'clean' }, 'Short')], { hear: async () => ({ words: TALK }) });
   if (short) check(short.files.some((f) => f.path.endsWith('.srt')) && short.cut.frames / short.cut.fps < short.cut.media.c1.seconds - 3, 'captions are there, pauses are gone');
