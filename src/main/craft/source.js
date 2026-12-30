@@ -75,6 +75,9 @@ function amend(source, changes) {
       const lines = out.split('\n'), want = old.split('\n').map((l) => l.trimEnd()), at = lines.flatMap((_, i) => (want.every((l, k) => lines[i + k]?.trimEnd() === l) ? [i] : []));
       const moved = at.length ? null : shifted(lines, want, now);
       if (moved) { out = moved; continue; }
+      // The beginning of a line of text was left out: “# so we draw” for “# No data was named, so we draw”.
+      const mark = /^\s*(?:#+|\/\/|%|--)\s+/.exec(old)?.[0], rest = mark ? old.slice(mark.length) : '';
+      if (!at.length && rest.length > 20 && now.startsWith(mark) && out.split(rest).length === 2) { out = out.replace(rest, () => now.slice(mark.length)); continue; }
       const near = at.length ? null : nearly(lines, want);
       if (near) { out = [...lines.slice(0, near.from), ...(now ? [now] : []), ...lines.slice(near.to + 1)].join('\n'); continue; }
       if (at.length !== 1) throw no(`These lines are not in the source${at.length ? ' only once' : ''}. Write the whole source again, or the old lines exactly as they are:\n${old.slice(0, 200)}`);
