@@ -28,6 +28,8 @@ const { watch } = require('./slipped');
 const { aim, hold } = require('./marksman');
 const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
+const { Drafts } = require('./office/draft-check');
+const landed = require('./office/landed');
 const { Trail, Routines, placeOf } = require('./routines');
 const { Lessons } = require('./lessons');
 const carry = require('./carry');
@@ -233,6 +235,7 @@ class Batch {
     this.unseen = false; // it did something that may leave the screen as it is
     this.proof = false; // it has seen words that it waited for
     this.committed = false; // the last thing it did may have been turned down, see aftermath.js
+    landed.looked(agent);
     this.home = shot.front || ''; // the window that the keys are meant for, as long as nothing was done that may bring up another
     this.came = null; // how many things had been done when what was opened had come up
     this.starting = null; // the title in front before a program was opened, until its window is there
@@ -512,6 +515,7 @@ class Agent extends EventEmitter {
     this.asked = 0;
     this.heard = 0; // how many things the user has said to it, as each new one voids an earlier yes
     this.typed = '';
+    this.drafts = new Drafts(); // what he has written into a mail, to be looked over before it goes
     this.sending = null; // see risk()
     this.spent = 0;
     this.limit = this.settings.get('budget');
@@ -895,7 +899,7 @@ class Agent extends EventEmitter {
   /** @returns true when it got to the end, false when the model has to go on from here */
   async followRoute() {
     if (this.assistPrivate?.()) return this.assistLocal();
-    const { text, lines, done, how, failed, worked, menuWindow } = this.route;
+    const { text, lines, done, how, failed, worked, menuWindow, told = lines } = this.route; // `told`: the same in words that the model knows
     this.route = null;
     this.ctl = new AbortController();
     const { signal } = this.ctl;
@@ -923,8 +927,8 @@ class Agent extends EventEmitter {
     if (this.halted) return true;
     if (smooth && !batch.stopped && !signal.aborted) {
       this.remember('user', text);
-      if (this.previousId) this.note(`Since then the user asked “${text}”, and Bob did it himself, ${how}: ${short(lines.join(' → '), 400)}`);
-      const doubt = await this.execute({ op: 'done', text: done }, batch).then(() => null, (e) => { if (e.pushedBack) return e; throw e; });
+      if (this.previousId) this.note(`Since then the user asked “${text}”, and Bob did it himself, ${how}: ${short(told.join(' → '), 400)}`);
+      const doubt = await this.execute({ op: 'done', text: typeof done === 'function' ? done() : done }, batch).then(() => null, (e) => { if (e.pushedBack) return e; throw e; });
       if (!doubt) return worked?.(), true;
       batch.halt(doubt.message); // something of it is open after all, so the model has a look
     }
@@ -940,7 +944,7 @@ class Agent extends EventEmitter {
     }
     if (!signal.aborted && !this.inbox.length) failed?.(batch);
     if (this.halted) return true;
-    this.note(`Bob began on “${short(text, 120)}” by himself, ${how}: ${short(lines.join(' → '), 600)}. ${batch.report()} Carry on from there; do not repeat what is done`);
+    this.note(`Bob began on “${short(text, 120)}” by himself, ${how}: ${short(told.join(' → '), 600)}. ${batch.report()} Carry on from there; do not repeat what is done`);
     if (!this.inbox.length) this.inbox.push(text);
     this.failed = batch.failed || false;
     return false;
@@ -1651,7 +1655,7 @@ class Agent extends EventEmitter {
     if (!this.by && this.holds.size) return false;
     const texts = this.inbox.splice(0), asked = texts.join(' ');
     texts.forEach((t) => this.remember('user', t));
-    if (texts.length) this.granted = false; // a new instruction voids an earlier yes
+    if (texts.length) this.granted = false, landed.anew(this); // a new instruction voids an earlier yes
     if (texts.length && this.done) this.wish = this.replaced ? asked : `${this.wish} ${asked}`; // it goes on with this as well
     this.replaced = false;
     if (texts.length && this.cutInto) {
@@ -1862,7 +1866,7 @@ class Agent extends EventEmitter {
     this.lastActs = batch.acts;
     this.wantsAll = !!batch.wantsAll;
     this.named = !batch.stopped && worded.byName(batch.lines);
-    this.byWords = (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
+    this.byWords = !!batch.worded || (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
     this.failed = batch.failed || false;
     if (this.repeats(batch)) {
       this.lastReport += ' You did exactly this before, and it gave the same. Go by what you have, try another way, or say what you could not find.';
@@ -1978,6 +1982,7 @@ class Agent extends EventEmitter {
 
   async execute(cmd, batch) {
     if (this.assistAccess && await this.assistAccess(cmd, batch)) return;
+    this.drafts.see(cmd, this.input.foregroundTitle?.());
     const { signal, shot } = batch;
     const { input, screen } = this;
     direct.preferApp(cmd, this.request || this.wish, ['type', 'paste', 'set'].includes(cmd.op) ? this.front() : null);
@@ -2051,6 +2056,7 @@ class Agent extends EventEmitter {
       }
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       if (moves(cmd) && !['type', 'key'].includes(cmd.op)) meantField.moved(this);
+      landed.moving(this, cmd);
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
@@ -2272,11 +2278,11 @@ class Agent extends EventEmitter {
         if (cmd.at) await this.goToCell(cmd.at.replace(/:[^:]*$/, ''), signal);
         // LibreOffice asks how to take in a pasted table; typed, the cells go in as they are.
         if (appOf(this.front()) === 'localc') await this.typeCells(toCells(cmd.text), signal);
-        else await this.insert({ text: toCells(cmd.text) }, signal);
+        else await this.insert({ text: toCells(cmd.text), sure: true }, signal);
         break;
       case 'write':
       case 'paste': {
-        const data = cmd.op === 'write' ? toRich(cmd.text) : { text: cmd.text };
+        const data = { ...(cmd.op === 'write' ? { ...toRich(cmd.text), source: cmd.text } : { text: cmd.text }), sure: true };
         if (batch.activeField) await verifyField(this, batch.activeField, signal);
         await this.insert(data, signal);
         replay.entered(this, data.text);
@@ -2373,7 +2379,8 @@ class Agent extends EventEmitter {
       case 'confirm': {
         await this.heed(signal);
         await this.lookFirst(cmd.text || '', signal);
-        const { yes, why, did } = this.settings.get('approval') === 'never' ? { yes: true } : await this.consent(cmd.text || 'Go ahead?', batch.going, { next: true });
+        this.drafts.before(cmd.text || '');
+        const { yes, why, did } = this.settings.get('approval') === 'never' ? { yes: true } : await this.consent(this.drafts.warn(cmd.text || 'Go ahead?'), batch.going, { next: true });
         if (signal.aborted) throw new Aborted();
         if (did) {
           const e = theirs(this, did, true);
@@ -2413,8 +2420,10 @@ class Agent extends EventEmitter {
           if (values.length) throw Object.assign(new Error(`Not said to the user yet: ${values.map((v) => `“${v}”`).join(' and ')} from the request is in nothing you entered. If it is there after all, repeat the done. Otherwise put it in now.`), { pushedBack: true });
           if (missing.length) throw Object.assign(new Error(`Not said to the user yet: they also asked “${missing.join('” and “')}”, and nothing you did looks like that. If it is done after all, or cannot be done, say so with done. Otherwise do it now.`), { pushedBack: true });
         }
+        if (cmd.op === 'done' && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) await landed.paper(this, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: await this.vouch(cmd.text, batch, signal) };
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
+        if (cmd.op === 'done') cmd = { ...cmd, text: landed.honest(this, cmd.text) };
         await this.heed(signal); // the checks take a while
         batch.outcome = cmd.op;
         this.ended = { op: cmd.op, title: input.foregroundTitle() };
@@ -2820,7 +2829,7 @@ class Agent extends EventEmitter {
       }
       if (!question && mode === 'always') question = `${describe(cmd)}?`;
     }
-    return question;
+    return question && this.drafts.warn(question);
   }
 
   /**
@@ -3156,16 +3165,22 @@ class Agent extends EventEmitter {
   }
 
   /** Pastes in one go what would take long to type, and keeps formatting. */
-  async insert({ text, html }, signal) {
-    if (!this.clip) return this.input.type(text, signal);
-    if (html !== undefined && appOf(this.front()) === 'terminal') throw new Error('this is a terminal; use type');
+  async insert(data, signal) {
+    if (!this.clip) return this.input.type(data.text, signal);
+    if (data.html !== undefined && appOf(this.front()) === 'terminal') throw new Error('this is a terminal; use type');
+    if (data.sure && landed.minds(this)) return landed.land(this, data, signal, (d, sure) => this.pasteIn(d, signal, sure));
     await toEditor(this, signal);
+    return this.pasteIn(data, signal);
+  }
+
+  async pasteIn({ text, html }, signal, sure = () => true) {
     const steady = this.steady(signal), window = String(this.input.foreground());
     await meantField.ready(this, text, { signal, notes: this.batch?.notes });
     await this.clip.put({ text, html });
     this.ownUp();
     steady();
     if (String(this.input.foreground()) !== window) throw new Error('another window came to the front, so nothing was pasted');
+    if (!sure()) throw Object.assign(new Error('another document came to the front just now, so nothing was written; bring the right one back'), { missing: true, waited: true });
     await this.input.combo(['ctrl', 'v'], signal);
     this.clip.pasted();
     this.typed += text;

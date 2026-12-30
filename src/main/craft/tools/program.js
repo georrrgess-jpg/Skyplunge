@@ -134,7 +134,7 @@ async function tests({ files, names, dir, main, run, signal, may, electron }) {
 
 async function make({ source, title, options, dir, signal, step = () => {}, run, ask, inputs = [] }) {
   const { files } = split(source), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), electron = tool.electron();
-  const report = { kind, main, source: null, page: null, tests: null, trial: null, hosts: hostsOf(options) }, notes = [], tell = [], said = [];
+  const report = { kind, main, source: null, page: null, tests: null, trial: null, hosts: hostsOf(options) }, notes = [], tells = [], said = [];
   let pictures = [];
   write(files, at);
   // The logo that another job has made belongs to the page that shows it.
@@ -145,7 +145,7 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
     if (snake) {
       const { wrong } = await python.read(snake, files, run);
       if (wrong.length) throw mend(`Python cannot read it:\n- ${wrong.join('\n- ')}`);
-    } else tell.push('There’s no Python on this PC, so I couldn’t try it. It’s free at python.org.');
+    } else tells.push('There’s no Python on this PC, so I couldn’t try it. It’s free at python.org.');
   }
   const ps = names.filter((n) => n.endsWith('.ps1'));
   if (ps.length && process.platform === 'win32') for (const n of ps) {
@@ -160,14 +160,14 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
     const looked = await page.look({ dir: at, main, pages: names.filter((n) => n.endsWith('.html')), text: readme ? files.get(readme) : '', dark: /prefers-color-scheme/.test(all), out: path.join(dir, 'pictures'), hosts: report.hosts, signal, step, electron });
     report.page = looked.report;
     pictures = looked.pictures;
-    if (report.hosts.length) tell.push(`It gets its data from ${report.hosts.join(' and ')}. I tried it without the internet, so look at that part yourself.`);
+    if (report.hosts.length) tells.push(`It gets its data from ${report.hosts.join(' and ')}. I tried it without the internet, so look at that part yourself.`);
   } else if (kind === 'web') notes.push('It was not opened.');
 
   if (names.some(isTest)) {
     step('Running its tests');
     report.tests = await tests({ files, names, dir: at, main, run, signal, may, electron });
     const t = report.tests;
-    if (t.not) tell.push(`I haven’t run its tests: ${t.not}.`);
+    if (t.not) tells.push(`I haven’t run its tests: ${t.not}.`);
     said.push(t.not ? `Its tests were not run: ${t.not}.` : `Its tests: ${t.ok} passed, ${t.failed} failed.${t.failed ? `\n${t.text}` : ''}`);
   }
   if (kind === 'script' && (options.try || [...files.keys()].some((n) => n.startsWith(TRY)))) {
@@ -178,20 +178,20 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
       const r = main.endsWith('.py') ? await python.start(snake, at, main, args, (f, a, o) => run(f, a, { ...o, env: own(at) })) : await node(at, [main, ...args], run);
       report.trial = { code: r.code, stopped: /^Stopped by Bob: (.+)$/m.exec(r.err)?.[1] || '' };
       said.push(`Started as: ${main} ${args.join(' ')}\nIt ended with ${r.code}.\n${r.out.trim().slice(0, 1800)}${r.err.trim() ? `\nErrors:\n${r.err.trim().slice(-1200)}` : ''}\nWhat became of the files:\n${became(before, tree(at))}`);
-    } else if (runs) tell.push('I haven’t run it. Try it on a copy of your files first.');
-    else if (!main.endsWith('.py')) tell.push('I’ve read it for mistakes but not run it. Try it on a copy of your files first.');
-  } else if (kind === 'script' && (snake || !main.endsWith('.py'))) tell.push('I’ve checked it for mistakes but not run it.');
+    } else if (runs) tells.push('I haven’t run it. Try it on a copy of your files first.');
+    else if (!main.endsWith('.py')) tells.push('I’ve read it for mistakes but not run it. Try it on a copy of your files first.');
+  } else if (kind === 'script' && (snake || !main.endsWith('.py'))) tells.push('I’ve checked it for mistakes but not run it.');
 
   if (kind !== 'web') {
     const code = names.filter((n) => /^(?:py|c?js|mjs|ps1)$/.test(typeOf(n)) && !isTest(n)).map((n) => files.get(n)).join('\n');
     report.deeds = DEEDS.filter(([, re]) => re.test(code)).map(([what]) => what);
-    if (report.deeds.length) tell.push(`Good to know before you start it: it ${report.deeds.join(', and ')}.`);
+    if (report.deeds.length) tells.push(`Good to know before you start it: it ${report.deeds.join(', and ')}.`);
   }
 
   const lines = names.reduce((n, f) => n + files.get(f).split('\n').length - 1, 0), order = [main, ...names.filter((n) => n !== main)];
   return {
     files: [...order.map((n) => ({ path: path.join(at, ...n.split('/')), folder: path.posix.dirname(n) === '.' ? '' : path.posix.dirname(n), what: n === main ? { web: 'open this one', script: 'the script', tool: 'the program' }[kind] : '' })), ...guests.map((i) => ({ path: path.join(at, i.name), folder: '', what: i.what || '' }))],
-    pictures, report, notes, tell, words: said.join('\n\n'),
+    pictures, report, notes, tells, words: said.join('\n\n'),
     facts: { files: names.length, lines, ...(report.tests && !report.tests.not ? { tests: `${report.tests.ok} of ${report.tests.ok + report.tests.failed} passed` } : {}), ...(report.page ? { pressed: count(report.page.press.pressed, 'button') } : {}) },
   };
 }

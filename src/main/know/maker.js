@@ -90,7 +90,7 @@ const programs = [
     ],
   },
   {
-    key: 'freecad', exe: ['freecad'], said: /\bfree ?cad\b/i, ideas: ['Make a box with rounded corners', 'Export it as STL', 'Why is my sketch red?'],
+    key: 'freecad', exe: ['freecad'], said: /\bfree ?cad\b/i, ideas: ['Make a box with round corners', 'Export it as STL', 'Why is my sketch red?'],
     guide: 'FreeCAD. Choose Part Design in the workbench list. Create Body, Create Sketch, pick a plane, draw, constrain until the sketch turns green, Close; then Pad (adds) or Pocket (cuts), values in the Tasks panel, OK. Only one Body is active (bold): double-click it first. Double-click a step in the tree to change it. v f fits the view, 0 to 6 the standard views. ctrl+s saves.',
     more: [
       [OUT, 'Export: click the Body itself in the tree, key ctrl+e, type STL, 3MF or STEP. Look at the file: its last step must be in it.'],
@@ -105,12 +105,12 @@ const programs = [
   },
   {
     key: 'openscad', exe: ['openscad'], said: /\bopen ?scad\b/i, ideas: ['Make this wider', 'Export it as STL', 'What is wrong in line 12?'],
-    guide: 'OpenSCAD: the model is code, so change the text on the left with `paste`, never the picture. f5 previews, f6 renders, f7 exports the STL (only after f6). Sizes as variables at the top. difference() cuts all others from the first; make a cut 0.1 longer on both sides. $fn = 64 for round things. Errors and their line are in the console below.',
+    guide: 'OpenSCAD. The model is code, so change the text on the left with `paste`, never the picture. f5 previews, f6 renders, f7 exports the STL (only after f6). Sizes as variables at the top. difference() cuts all others from the first; make a cut 0.1 longer on both sides. $fn = 64 for round things. Errors and their line are in the console below.',
     more: [[/\bcustomi[sz]|\bslider|\bparamet/i, 'Window, Customizer shows the variables at the top as boxes; a comment such as // [10:100] makes a slider.']],
   },
   {
     key: 'kicad', exe: ['kicad', 'eeschema', 'pcbnew'], said: /\bki ?cad\b/i, ideas: ['Run the rules check', 'Lay out the board', 'Export the Gerber files'],
-    guide: 'KiCad: schematic first, then the board. Schematic: a adds a symbol (search), w wire, l label, p power, v value, r turns, m moves, g drags with its wires. Board: x track, v via while routing, f flips to the other side, b fills the zones, u selects the whole track. esc ends a tool. ctrl+s often. Check before you call it done: ERC in the schematic, DRC on the board, both under Inspect.',
+    guide: 'KiCad. Schematic first, then the board. Schematic: a adds a symbol (search), w wire, l label, p power, v value, r turns, m moves, g drags with its wires. Board: x track, v via while routing, f flips to the other side, b fills the zones, u selects the whole track. esc ends a tool. ctrl+s often. Check before you call it done: ERC in the schematic, DRC on the board, both under Inspect.',
     more: [
       [/\bfootprint|\bto (?:the |a )?(?:board|pcb)|\bannotat|\bupdate/i, 'From schematic to board: Tools, Annotate Schematic; Tools, Assign Footprints for each part; then on the board f8, Update PCB from Schematic, and click to put them down.'],
       [/\brout|\btracks?\b|\btraces?\b|\blay ?out|\bzone|\bground plane|\boutline|\bpcb\b|\bwid(?:th|e)/i, 'Board: outline on Edge.Cuts first, connectors at the edge, parts close to what they serve; 0.25 mm signals, 1 mm for 1 A or more; short tracks. Ground: Place, Draw Filled Zones, net GND, around the board, then b.'],
@@ -162,8 +162,8 @@ const programs = [
     ],
   },
   {
-    key: 'bambu', exe: ['bambu-studio', 'orca-slicer', 'orcaslicer', 'bambustudio'], said: /\bbambu\b|\borca ?slicer\b/i, ideas: ['Add supports', 'Arrange everything on one plate', 'How long will it take?'],
-    guide: 'Bambu Studio (Orca Slicer is much the same). ctrl+i imports. Left side: Printer, plate type, Filament, then the tabs Quality, Strength, Speed, Support, Others; the magnifier finds any setting. ctrl+r slices the plate, then Preview shows time, grams and layers. The plate type must be the one that is on the printer, or the print comes loose.',
+    key: 'bambu', exe: ['bambu-studio', 'orca-slicer', 'orcaslicer', 'bambustudio'], said: /\bbambu\b|\borca ?slicer\b/i, ideas: ['Add supports', 'Arrange it all on one plate', 'How long will it take?'],
+    guide: 'Bambu Studio. Orca Slicer is much the same. ctrl+i imports. Left side: Printer, plate type, Filament, then the tabs Quality, Strength, Speed, Support, Others; the magnifier finds any setting. ctrl+r slices the plate, then Preview shows time, grams and layers. The plate type must be the one that is on the printer, or the print comes loose.',
     more: [
       [STRONG, strength('Quality: layer height; Strength: walls and infill (Gyroid).')],
       [HOLD, 'Support tab: Enable support, Type tree(auto), threshold 30, On build plate only when enough. Lifting corners: Others, Brim type Outer brim only, 5 mm.'],

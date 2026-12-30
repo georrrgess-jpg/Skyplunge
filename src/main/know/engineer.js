@@ -126,7 +126,7 @@ const programs = [
     guide: 'Jira search. SITE.atlassian.net/issues/?jql=..., URL-encoded: sprint in openSprints() AND statusCategory != Done; due < now(); assignee is EMPTY; updated >= -7d; parent = KEY-1 for an epic; text ~ "login"; ORDER BY priority DESC. ctrl+k opens the command palette. Jira now says work item for issue. Bulk changes reach everyone: confirm.',
   },
   {
-    key: 'linear', exe: ['linear'], page: /› (?:My issues|Active issues|All issues|Backlog|Triage)$/, said: /\blinear (?:issues?|tickets?|cycle|board|triage|app|backlog)\b|\b(?:in|to|on|open) Linear(?=$|[,.?!:]| (?:and|for|about)\b)/, ideas: ['What’s assigned to me?', 'Create an issue', 'Summarize this issue'],
+    key: 'linear', exe: ['linear'], page: /› (?:My issues|Active issues|All issues|Backlog|Triage)$|[-–|] Linear$/, said: /\blinear (?:issues?|tickets?|cycle|board|triage|app|backlog|projects?|inbox)\b|\b(?:in|on|from|open|to|check) linear\b(?=$|[.,?!:]| (?:and|for|about|that|called|with|please|to|what)\b)/i, ideas: ['What’s assigned to me?', 'Create an issue', 'Summarize this issue'],
     guide: 'Linear. ctrl+k finds and does everything: type what you want done with the open issue. When no box is focused, c makes an issue. Filled in: linear.new?title=TITLE&description=TEXT&priority=high&assignee=me&labels=Bug, URL-encoded (confirm before Create). Changes save at once and notify others: confirm status changes, comments and assigning.',
   },
   {

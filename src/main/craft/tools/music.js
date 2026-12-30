@@ -95,13 +95,13 @@ async function make({ source, title, options = {}, dir, signal, step }) {
     // Something for another program must never cost the user the music itself.
     try {
       const more = await require('../music/programs').exportAll({ piece, stems, mix, dir });
-      files.push(...more.filter((f) => give.projects || /\.mid$/i.test(f.path)).map((f) => ({ ...f, in: f.in || undefined })));
+      files.push(...more.filter((f) => give.projects || /\.mid$/i.test(f.path)).map((f) => f));
       if (more.skipped?.length) notes.push(`Not written: ${more.skipped.map((x) => `${x.what} (${x.why.slice(0, 80)})`).join('; ')}.`);
     } catch (e) { console.error('Music, projects:', e); notes.push(`The files for other programs could not be written: ${e.message.slice(0, 120)}`); }
   }
   // Projects point at the stems, so these come along with them.
-  if (give.stems || give.projects) for (const s of stems) files.push({ path: s.path, what: s.sound, in: 'Stems' });
-  if (!give.mix) files.sort((a, b) => !!b.in - !!a.in);
+  if (give.stems || give.projects) for (const s of stems) files.push({ path: s.path, what: s.sound, folder: 'Stems' });
+  if (!give.mix) files.sort((a, b) => !!b.folder - !!a.folder);
   const melody = piece.tracks.filter((t) => !t.drum && t.group !== 'fx').map((t) => { const p = t.notes.map((x) => x.pitch); return `${t.name} ${nameOf(Math.min(...p), piece.key.flats)}-${nameOf(Math.max(...p), piece.key.flats)}`; });
   notes.push(`Ranges: ${melody.join(', ')}.`, `The master moved 40 Hz, 100, 250, 1 k, 3.5 k and 10 k by ${moved.join(', ')} dB and held the peaks back by up to ${held} dB; much of that means that the balance of the tracks is off there.`);
   return {
@@ -113,14 +113,14 @@ async function make({ source, title, options = {}, dir, signal, step }) {
 /** Set by ../../parts/producer.js: where a file is that somebody names. */
 const own = { find: async () => '' };
 /** A recording or a MIDI file of theirs that is spoken of is listened to first, on this PC. */
-async function before({ request, signal, step }) {
+async function prepare({ request, signal, step }) {
   const name = fileIn(request);
-  if (!name) return '';
+  if (!name) return {};
   const file = await own.find(name);
   if (!file) throw Object.assign(new Error(`I can’t find “${name}”. Put it on the desktop or tell me where it is.`), { cannot: true });
   step?.(`Listening to ${path.basename(file)}`);
   const heard = await study(file, { signal });
-  return `Their file “${path.basename(file)}”, as measured on this PC:\n${heard.text}\n${heard.tempo && !/\.midi?$/i.test(file) ? `To let it play along: "own": {"file": "${path.basename(file)}", "bar": 1, "from": ${heard.first}} with "tempo": ${heard.tempo}.\n` : ''}Take its tempo and key as they are, unless they asked for others. If it is a hummed melody, keep its notes and rhythm, only cleaned up, as the main motif. A beat for a voice leaves room for it: nothing busy between c4 and c5.`;
+  return { given: `Their file “${path.basename(file)}”, as measured on this PC:\n${heard.text}\n${heard.tempo && !/\.midi?$/i.test(file) ? `To let it play along: "own": {"file": "${path.basename(file)}", "bar": 1, "from": ${heard.first}} with "tempo": ${heard.tempo}.\n` : ''}Take its tempo and key as they are, unless they asked for others. If it is a hummed melody, keep its notes and rhythm, only cleaned up, as the main motif. A beat for a voice leaves room for it: nothing busy between c4 and c5.` };
 }
 
 module.exports = {
@@ -129,5 +129,5 @@ module.exports = {
   makes: 'beats, songs, melodies, loops as WAV, stems, MIDI, projects for FL, Live, Reaper',
   about: /\b(?:beats?|songs?|melod(?:y|ies)|music|midi|drums?|bass ?lines?|chords?|jingles?|instrumentals?|soundtracks?|ringtones?|remix|stems?|hum(?:ming)?)\b/i,
   asks: '', wants: wishes.wants, follows: wishes.follows, brief, critic: 'music',
-  check: (source) => compile(source).wrong, make, before, sure: true,
+  check: (source) => compile(source).wrong, make, prepare, sure: true,
 };

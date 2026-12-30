@@ -73,7 +73,8 @@ export class Melody {
   /**
    * How it ended.
    * @returns null when there was too little of a voice, or
-   *   { sinks: semitones by which the end lies under how they usually talk, bends: by how many it moved over the end, fades: dB that the end is softer, held: ms of the last sound }
+   *   { sinks: semitones by which the end lies under how they usually talk, bends: by how many it moved over the end, fades: dB that the end is softer, held: ms of the last sound,
+   *     loud: dB of what was voiced, tone: how high the voice usually lies, in semitones }
    */
   end() {
     const top = Math.max(...this.line.map((b) => b.loud)), on = (b) => b.loud > top - 26;
@@ -102,6 +103,8 @@ export class Melody {
       bends: mean(near.slice(-cut)) - mean(near.slice(0, cut)),
       fades: mean(voice) - mean(voice.slice(-4)),
       held: held * BLOCK_MS,
+      loud: mean(voice),
+      tone: usual,
     };
   }
 }

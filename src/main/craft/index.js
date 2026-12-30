@@ -10,41 +10,47 @@
 //     asks: 'May I start Blender out of sight …?',      // asked once, the first time; '' for what Bob does all by himself
 //     wants: (text) => boolean,       // a wish that is plainly for this tool, so that no model has to choose it. For a part of a
 //             // larger wish the name of the thing is enough, see ./parts.js
-//     about: /…/i,                    // words that bring it to the mind of the model on the screen; otherwise its `makes` does, see ../packs/craft.js
-//     follows: (text, made) => boolean, // “make it shorter” is about what this tool made last; knows: true (or sure: true) when it needs no other look at the words
+//     follows: (text, made) => boolean,   // “make it bigger”, about what was made last; with sure: true it is asked about
+//             // every sentence, else only about those that begin as a change does, see ON in ../parts/craft.js
+//     about: /…/i,                    // the words that bring it to the mind of the model on the screen, where those in `makes` are
+//             // not the right ones, see `fits` in ../parts/craft.js
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
-//     prepare: async ({ ctx, request, project, after, dir, program, run, signal, step }) => ({ given: 'what the model has to know', asks, … }),
-//             // optional: looks at what the user named before anything is asked or paid for. `asks` replaces the question above.
-//             // Only what the model has to know, as text, will do, too. An error is told to the user as it is. check and make get all of
-//             // it as `ready`. The program does not `run` before their yes. before: async ({ request }) => text is the same in short
-//     look: async ({ …as for prepare, given, ask, files, hear }) => ({ text, pictures, options, … }), // the same for tools that work on files of the user:
-//             // check, make and finish get it as `seen`, and its options stay with the project
-//     check: (source, { options, ready }) => ['what is wrong, in words that help to mend it'],     // before anything runs
-//     make: async ({ source, title, options, dir, program, signal, step, run, project, ready }) =>
-//             ({ files: [{ path, what }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'] }),
-//             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true })
-//             // more to give back: words: 'what the model reads' with words: true, and for files that belong together a `folder`
-//             // for each (or `in`, when it is only one deep). `ask(question)`, or `ask(key, question)` when a yes is to be remembered, waits for theirs
-//     whole: true,                    // files refer to each other, so a newer version takes their places, the old ones are kept
-//     reread: (project) => source,    // the source with what the user has changed in the files since, '' when unknown
-//     finish: async ({ source, options, files, pictures, facts, …as for make }) => ({ files, pictures, … }), // may be left out: what takes
-//             // long is made once, of the best version, when all rounds are over; make then hears `finishes: true` and stays quick
-//     placed: async (entry, made, { ask }) => 'a sentence', // optional: once the files lie where they stay, see ./shelf.js
+//     check: (source, { options, ready, inputs, request, project }) => ['what is wrong, in words that help to mend it'],     // before anything runs
+//     make: async ({ source, title, options, dir, program, signal, step, run, project, request, given, ready, inputs, ask, hear }) =>
+//             ({ files: [{ path, what, kind, folder }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'] }),
+//             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true }).
+//             // `folder` is where a file goes within that of the thing, “Stems” or “src/pages”. With words: true, `words` is
+//             // what the thing says, for the model to read
 //     critic: 'model',                // the measure for it, see ../critic
 //     open: (made) => file,           // what is opened when they want to see it; the first file otherwise
 //
 //     // Only where it helps; each of these may be left out:
+//     prepare: async ({ ctx, request, project, given, after, inputs, dir, program, signal, step, run, ask, files, hear }) => ({ given, pictures, options, asks, … }),
+//             // looks first at what the user named: a table, their clips, a recording. All of the answer goes to check and make as
+//             // `ready`; `given` and up to four `pictures` go to the model with the wish, `options` stay with the thing, and
+//             // `asks` takes the place of the question above. An error is told to the user as it is, nothing has been paid for yet
+//     finish: async (as make, and made: { files, pictures, facts, notes }) => ({ files, pictures, facts, notes, tells }),   // what takes long is
+//             // made once, of the version that stays, when all rounds are over. `make` then hears `finishes: true` and stays quick.
+//             // Without it the files of `make` are the finished ones
+//     placed: async (entry, made, { ask }) => 'a sentence',   // once the files lie where they stay, see ./shelf.js
+//     whole: true,                    // its files refer to each other: a newer version takes their places, the old ones are kept
+//     reread: (project) => source,    // the source with what the user has changed in the files since, '' when unknown
 //     more: [{ when: /\banimat/i, text: '…' }],   // parts of the brief that few wishes need, paid for by those alone
 //     eye: false,                     // its figures tell all there is to know, so no picture goes to the model
 //     alone: true,                    // its program can be at work only once
 //     warm: ({ program, run }) => {}, // gets ready what takes long, while the first answer is still on its way
 //     small: (text) => boolean,       // a change that the small model can write, beside those that ./small.js knows
+//     says: ['Make a …'],             // three sentences to try, for the page Studio
 //   }
 //
-// What other jobs have made is handed on as files. `make` finds them as `inputs: [{ name, path, what, kind, from }]`, and each
-// lies in `dir`, where the program runs, under its plain `name`: a source simply says open('fox.png'). `check` gets them, too:
+// `ask(question, { key })` in prepare, make and placed waits for their yes; with a `key` a yes counts from then on. `files` is
+// the finder of ../toolkit/found.js, `hear(wav)` gives the words with their times, and is null without a key of theirs.
+//
+// What other jobs have made is handed on as files: `inputs: [{ name, path, what, kind, from }]`. In `make` each lies in `dir`,
+// where the program runs, under its plain `name`: a source simply says open('fox.png'). `check` gets them, too:
 // check(source, { options, inputs }). A tool that opens files by their whole path says `paths: true` and gets them put into its
-// source; `after` has where they came from, for those that only read. kind: picture, sound, notes, film, model, table, text, slides or file. See ./inputs.js.
+// source; `after` has where they came from, for those that only read. kind: picture, sound, notes, film, model, table, text,
+// slides or file. See ./inputs.js.
 //
 // `sparing` is true for `make` on battery, during a call and on a small PC they work on: fewer samples or a smaller preview then,
 // never a lesser result. Nothing else goes on in its folder, so files of several versions cannot get in each other's way.

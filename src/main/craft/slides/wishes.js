@@ -53,7 +53,8 @@ const PAPER_POSTER = new RegExp(`^${MAKE}(?: me| us)? an? (?:[\\w-]+ ){0,3}?post
 
 // A deck of cards, and one to stand on.
 const WOOD = /\b(?:cards?|tarot|pok[eé]mon|yu-?gi-?oh|hearthstone|commander|magic|back ?yard|garden|patio|porch|house|cabin|pool|hot tub|wood(?:en)?|timber|composite|planks?|joists?|skate|ship|boat|roof|sundeck|barbecue|bbq|grill|(?:square )?(?:feet|foot|ft|met(?:er|re)s?)|steam)\b/i;
-const NO_SLIDES = /\b(?:water|play(?:ground)?|garden|pool|photo|microscope|glass|histology|35 ?mm|kids'?|toddler|hair|trombone|drawer) slides?\b|\bslides? (?:for|under) (?:my|the|our|a) (?:microscope|pool|garden|playground|guitar|drawers?)\b/i;
+// Cards to learn with and LaTeX’s own slides are made by tools of their own.
+const NO_SLIDES = /\b(?:anki|quizlet) (?:card )?(?:decks?|slides?)\b|\bbeamer\b|\b(?:in|with|using) (?:latex|overleaf)\b|\b(?:water|play(?:ground)?|garden|pool|photo|microscope|glass|histology|35 ?mm|kids'?|toddler|hair|trombone|drawer) slides?\b|\bslides? (?:for|under) (?:my|the|our|a) (?:microscope|pool|garden|playground|guitar|drawers?)\b/i;
 const ALBUM = /\b(?:photos?|pictures?|pics|images?|selfies|videos?|memories|music|holiday|vacation|wedding|birthday)\b/i;
 // Work in the presentation that is open, which is for the one at the screen.
 const OPEN = /\b(?:in|into|to|inside|within|at the (?:end|start|beginning) of) (?:this|the|my|our|that|the current|the open|the existing|an existing) (?:[\w-]+ )?(?:presentation|(?:slide ?|pitch ?)?deck|power ?point|slides|slide ?show|pptx?)\b|\bfor (?:this|that|the current|the open) (?:presentation|(?:slide ?|pitch ?)?deck|power ?point|slides|slide ?show|pptx?)\b/i;

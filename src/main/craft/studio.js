@@ -126,7 +126,9 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     const { cardOf } = jobs;
     if (!cardOf || cardOf.dressed) return;
     jobs.cardOf = (list) => {
-      const card = cardOf(list), things = list.map((j) => ({ j, p: j.ended === 'done' || j.state === 'done' ? shelf.get(j.made || became.get(j.id)) : null }));
+      const card = cardOf(list);
+      if (card?.type === 'critic') return card; // his own shows the first version beside the last, with what can be done about it
+      const things = list.map((j) => ({ j, p: j.ended === 'done' || j.state === 'done' ? shelf.get(j.made || became.get(j.id)) : null }));
       if (!things.some((x) => x.p)) return card;
       const face = ({ j, p }) => ({ title: p.title, kind: 'craft', state: 'done', lines: [], picture: pictureOf({ id: p.id }), about: [nameOf(craft.tools.get(p.tool)), p.version > 1 && `version ${p.version}`].filter(Boolean).join(' · '), score: number(p.score), job: j.id });
       if (list.length > 1) return card && { ...card, items: card.items.map((item) => { const x = things.find((y) => y.p && (y.j.title === item.title || y.p.title === item.title)); return x ? { ...item, ...face(x) } : item; }) };
@@ -139,14 +141,16 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   function shrink(from, width) {
     const { nativeImage } = electron() || {};
     if (!nativeImage) return null;
-    let image = nativeImage.createFromPath(from);
-    if (image.isEmpty()) return null;
-    if (image.getSize().width > width) image = image.resize({ width, quality: 'good' });
-    // One that can be seen through stays as it is; all others are a tenth of the size as a photo.
-    const head = Buffer.alloc(26), fd = fs.openSync(from, 'r');
-    try { fs.readSync(fd, head, 0, 26, 0); } finally { fs.closeSync(fd); }
-    const clear = head.toString('latin1', 1, 4) === 'PNG' && [3, 4, 6].includes(head[25]);
-    return clear ? { bytes: image.toPNG(), ext: '.png' } : { bytes: image.toJPEG(84), ext: '.jpg' };
+    try {
+      let image = nativeImage.createFromPath(from);
+      if (image.isEmpty()) return null;
+      if (image.getSize().width > width) image = image.resize({ width, quality: 'good' });
+      // One that can be seen through stays as it is; all others are a tenth of the size as a photo.
+      const head = Buffer.alloc(26), fd = fs.openSync(from, 'r');
+      try { fs.readSync(fd, head, 0, 26, 0); } finally { fs.closeSync(fd); }
+      const clear = head.toString('latin1', 1, 4) === 'PNG' && [3, 4, 6].includes(head[25]);
+      return clear ? { bytes: image.toPNG(), ext: '.png' } : { bytes: image.toJPEG(84), ext: '.jpg' };
+    } catch (e) { return console.error('Studio:', e.message), null; } // then it goes as it is
   }
   async function putPicture(from, to) {
     if (!from || !PLAIN.test(from) || !fs.existsSync(from)) return '';
