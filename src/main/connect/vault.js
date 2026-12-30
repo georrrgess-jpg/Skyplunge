@@ -2,7 +2,7 @@
 // What is connected. Names and settings are kept in the open, passwords, tokens and private
 // addresses only encrypted by Windows for this user account. Without that, nothing is kept.
 const { randomUUID } = require('crypto');
-const { read, writeSync, forget } = require('./../safe-file');
+const { read, writeSync, keep, forget } = require('./../safe-file');
 const { Trouble } = require('./net');
 
 class Vault {
@@ -15,7 +15,9 @@ class Vault {
   }
 
   save(accounts = this.all, clients = this.clients) {
-    writeSync(this.file, JSON.stringify({ accounts, clients }, null, 2));
+    const text = JSON.stringify({ accounts, clients }, null, 2);
+    writeSync(this.file, text);
+    return text;
   }
 
   checkEncryption() {
@@ -62,8 +64,9 @@ class Vault {
     const a = this.get(id);
     if (!a) return; // disconnected meanwhile
     if (secret) patch = { ...patch, secret: this.lock(secret) };
-    this.save(this.all.map((row) => row === a ? { ...a, ...patch } : row));
+    const text = this.save(this.all.map((row) => row === a ? { ...a, ...patch } : row));
     Object.assign(a, patch);
+    if (secret) keep(this.file, text); // the old password or token opens nothing any more, so the copy is not to hold it
   }
 
   remove(id) {

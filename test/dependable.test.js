@@ -85,3 +85,74 @@ test('a full disk is told, not only to the log', async (t) => {
   assert.throws(() => writeSync(file, '{}'), /disk is full/);
   assert.deepEqual(told, ['ENOSPC']);
 });
+
+/** Lets one step on the disk fail, as Windows does while something else has the file. */
+function failing(t, on, name, times, code = 'EBUSY') {
+  const real = on[name], left = { times };
+  on[name] = (...a) => (left.times-- > 0 ? (left.hit = (left.hit || 0) + 1, name in fs.promises && on === fs.promises ? Promise.reject(Object.assign(new Error(code), { code })) : (() => { throw Object.assign(new Error(code), { code }); })()) : real.apply(on, a));
+  t.after(() => { on[name] = real; });
+  return left;
+}
+const beside = (file) => fs.readdirSync(path.dirname(file)).filter((f) => f !== path.basename(file));
+
+test('a file that a virus scanner holds for a moment is replaced all the same, and nothing is left beside it', async (t) => {
+  for (const code of ['EBUSY', 'EPERM', 'EACCES']) {
+    const file = path.join(folder(t), 'a.json');
+    writeSync(file, '1');
+    const held = failing(t, fs, 'renameSync', 2, code), from = Date.now();
+    writeSync(file, '2');
+    assert.equal(held.hit, 2, code);
+    assert.ok(Date.now() - from < 400);
+    assert.deepEqual([fs.readFileSync(file, 'utf8'), beside(file)], ['2', []]);
+    const later = failing(t, fs.promises, 'rename', 2, code);
+    await write(file, '3');
+    assert.equal(later.hit, 2, code);
+    assert.deepEqual([fs.readFileSync(file, 'utf8'), beside(file)], ['3', []]);
+    failing(t, fs, 'renameSync', 2, code);
+    await write(file, '4', { signal: new AbortController().signal });
+    assert.deepEqual([fs.readFileSync(file, 'utf8'), beside(file)], ['4', []]);
+  }
+});
+
+test('a file that can never be replaced does not make him stand still at every save, and no secret stays beside it', async (t) => {
+  const file = path.join(folder(t), 'settings.json'), told = [], hear = (x) => told.push(x.code);
+  news.on('unsaved', hear);
+  t.after(() => news.off('unsaved', hear));
+  failing(t, fs, 'renameSync', Infinity, 'EPERM');
+  const from = Date.now();
+  for (let i = 0; i < 10; i++) writeSync(file, `secret ${i}`);
+  assert.ok(Date.now() - from < 700, `${Date.now() - from} ms for ten`);
+  assert.deepEqual([fs.readFileSync(file, 'utf8'), beside(file), told], ['secret 9', [], []]);
+  const { writeFileSync } = fs;
+  t.after(() => { fs.writeFileSync = writeFileSync; });
+  fs.writeFileSync = (f, ...a) => { if (f === file) throw Object.assign(new Error('held'), { code: 'EBUSY' }); return writeFileSync(f, ...a); };
+  assert.throws(() => writeSync(file, 'secret new'), /held/);
+  assert.deepEqual([fs.readFileSync(file, 'utf8'), beside(file), told], ['secret 9', [], ['EBUSY']], 'the old one is whole, and he is told');
+  await assert.rejects(write(file, 'secret new', { signal: new AbortController().signal }), { code: 'EPERM' });
+  assert.deepEqual([beside(file), told], [[], ['EBUSY', 'EPERM']]);
+});
+
+test('what is forgotten is gone from a save that was cut off as well, even if one of them is held', (t) => {
+  const file = path.join(folder(t), 'settings.json');
+  for (const end of ['.bak', '.broken', '.tmp', '.new']) fs.writeFileSync(file + end, 'secret');
+  forget(file);
+  assert.deepEqual(beside(file), []);
+  for (const end of ['.bak', '.tmp']) fs.writeFileSync(file + end, 'secret');
+  const { rmSync } = fs;
+  t.after(() => { fs.rmSync = rmSync; });
+  fs.rmSync = (f, o) => { if (f.endsWith('.bak')) throw Object.assign(new Error('held'), { code: 'EBUSY' }); return rmSync(f, o); };
+  assert.throws(() => forget(file), /held/);
+  assert.deepEqual(beside(file), ['settings.json.bak']);
+});
+
+test('a new password or token replaces the old one in the copy too', async (t) => {
+  const { Vault } = require('../src/main/connect/vault'), file = path.join(folder(t), 'connections.json');
+  const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s), decryptString: (b) => String(b) };
+  const v = new Vault({ file, safe }), a = v.add({ kind: 'mail', name: 'Post' }, { token: 'old' });
+  const again = new Vault({ file, safe }); // the copy is made at the next start
+  await until(() => fs.existsSync(`${file}.bak`));
+  again.update(a.id, {}, { token: 'new' });
+  await until(() => fs.readFileSync(`${file}.bak`, 'utf8') === fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, '{');
+  assert.deepEqual(new Vault({ file, safe }).secret(a.id), { token: 'new' });
+});
