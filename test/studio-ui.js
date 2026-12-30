@@ -127,6 +127,29 @@ test('one thing: its versions side by side, its files, a change, and forgetting 
   w.fine();
 });
 
+test('a verdict with its points, and one click for another round where something is still wrong', T, async (t) => {
+  const b = await rig(t), p1 = await b.make('blender', WISH, [FOX[0], 'score: 7.2\nwrong: the background is empty | the tail looks stiff\ndone Ready.']);
+  const points = ['Shape', 'Light', 'Color', 'Details', 'Fits the wish'].map((name, i) => ({ name, score: 8 - i / 2, why: i === 3 ? 'The ears are one plain triangle each.' : '' }));
+  b.ctx.parts.critic = { of: (id) => (id === p1.id && b.craft.list()[0].version === 1 ? { score: 7.2, points, findings: [{ what: 'the background is empty', fix: 'add trees' }], rounds: [] } : null) };
+  for (const how of [{ theme: 'light' }, { width: 760, height: 700 }, { contrast: 'high' }]) {
+    const w = await open(t, browser, b, how);
+    await w.p.getByRole('button', { name: /^Fox on a stump/ }).click();
+    await w.p.locator('.st-points li').nth(4).waitFor();
+    await clean(w, `studio points ${Object.values(how)[0]}`, how.contrast ? { least: 7 } : {});
+    await w.p.close();
+  }
+  const w = await open(t, browser, b), { p } = w;
+  b.answers.unshift({ re: /Improve it once more/, replies: ['```\nfox 3\n```', 'score: 9\nwrong: nothing\ndone Better.'] });
+  await p.getByRole('button', { name: /^Fox on a stump/ }).click();
+  await w.press('Improve it', { exact: true });
+  await until(() => b.craft.list()[0].version === 2);
+  await p.getByRole('button', { name: /^Fox on a stump.*9/ }).click();
+  await p.locator('.st-versions').waitFor();
+  assert.equal(await p.getByRole('button', { name: 'Improve it', exact: true }).count(), 0, 'a nine is good enough');
+  assert.equal(await p.locator('.st-kept').count(), 1);
+  w.fine();
+});
+
 test('pages of slides are turned, a sound has its wave, and what is gone is said', T, async (t) => {
   const b = await rig(t);
   await filled(b);

@@ -105,6 +105,7 @@ export function results(ui, { call, draw: redraw, tried, studio = async () => nu
       const src = await studio('picture', { id: made.id, size: 'middle' });
       if (!/^data:image\/(?:png|jpeg);base64,/.test(src || '')) return look.classList.add('bare');
       const img = h('img', { alt: '' });
+      img.addEventListener('load', () => look.classList.toggle('whole', img.naturalWidth < img.naturalHeight * 1.45)); // a poster is seen whole
       img.src = src;
       look.replaceChildren(img, score(h, made.score) || '');
     }).catch(() => {});

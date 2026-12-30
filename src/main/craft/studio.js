@@ -25,6 +25,7 @@ const SAYS = [
   [/\b(?:printed?|printing|STL|parts?|solid)\b/i, ['Make a phone stand with a slot for the cable', 'Make a box, 80 by 50 by 30 mm, with a lid', 'Make a wall hook that holds 3 kg']],
   [/\b(?:videos?|films?|clips?|subtitles?)\b/i, ['Make a one-minute video from my vacation photos', 'Cut the pauses out of a recording', 'Make a title that fades in over a dark picture']],
   [/\b(?:audio|podcasts?|recordings?|sounds?)\b/i, ['Clean up a noisy voice recording', 'Make a podcast intro with music under my voice', 'Make a notification sound like a small bell']],
+  [/\b(?:edits? of (?:your |the user’s )?(?:photos?|pictures?)|(?:photo|picture) edit(?:s|ing)?|cutouts?)\b/i, ['Make a vacation photo warmer and a little brighter', 'Cut the person out of a photo', 'Crop all photos in a folder to a square']],
   [/\b(?:pictures?|posters?|photos?|logos?|images?)\b/i, ['Make a poster for a summer street party', 'Make a simple logo for a bakery called Crumb', 'Make a birthday card with a paper-cut look']],
   [/\b(?:notebooks?|data|charts?|statistics)\b/i, ['Make a notebook that plots a pendulum', 'Make a chart that compares three savings plans', 'Work through a t-test step by step']],
   [/\b(?:papers?|LaTeX|formulas?|reports?)\b/i, ['Make a lab report on free fall', 'Make a formula sheet for calculus', 'Make a two-page paper with a table and references']],
@@ -42,13 +43,16 @@ const KINDS = [[SOUND, 'sound'], [/\.mid$/i, 'sound'], [/\.(?:glb|gltf|blend|stl
   [/\.(?:png|jpe?g|svg|psd|xcf|webp)$/i, 'picture'], [/\.(?:ino|kicad_\w+|cir)$/i, 'circuit'], [/\.(?:py|ipynb|js|html|r|m|c|cpp|sql|ps1)$/i, 'code'], [/\.(?:apkg|csv|xlsx)$/i, 'cards'], [/\.(?:pdf|docx|tex|md|txt)$/i, 'page']];
 const kindOf = (files) => { for (const f of files || []) for (const [re, kind] of KINDS) if (re.test(f.path)) return kind; return 'thing'; };
 const TOOL_KINDS = [[/\b(?:beats?|songs?|music|audio|podcasts?|sounds?)\b/i, 'sound'], [/\b(?:circuits?|Arduino)\b/i, 'circuit'], [/\b(?:slides?|presentations?)\b/i, 'slides'], [/\b(?:3D|solid|print(?:ed|ing)?|STL)\b/i, 'model'], [/\b(?:videos?|films?|clips?)\b/i, 'film'],
-  [/\b(?:pictures?|posters?|photos?|logos?|images?)\b/i, 'picture'], [/\bcards?\b/i, 'cards'], [/\b(?:notebooks?|programs?|scripts?|code|apps?)\b/i, 'code'], [/\b(?:papers?|reports?|documents?|LaTeX|formulas?)\b/i, 'page']];
+  [/\b(?:pictures?|posters?|photos?|logos?|images?)\b/i, 'picture'], [/\b(?:flash ?)?cards?\b/i, 'cards'], [/\b(?:notebooks?|programs?|scripts?|code|apps?)\b/i, 'code'], [/\b(?:papers?|reports?|documents?|LaTeX|formulas?)\b/i, 'page']];
 const kindOfTool = (tool) => TOOL_KINDS.map(([re, kind]) => ({ at: String(tool?.makes || '').search(re), kind })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at)[0]?.kind || 'thing';
 
 const cut = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
 const words = (list) => (Array.isArray(list) ? list : []).map((f) => (typeof f === 'string' ? f : f?.text || f?.what)).filter(Boolean).map((f) => cut(f, 300));
 const number = (n) => (n === null || n === undefined || n === '' || !Number.isFinite(Number(n)) ? null : Math.max(0, Math.min(10, Number(n))));
 const pointsOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x?.name || x?.key).map((x) => ({ name: cut(x.name || x.key, 80), score: number(x.score), why: cut(x.why, 400) })).slice(0, 12);
+/** The words of a tool were written for the model. On a page Bob speaks for himself, and to the user. */
+const plainly = (text) => String(text || '').replace(/\bBob’s (?:own )?/g, (m, at) => (at ? 'my ' : 'My ')).replace(/\bthe user’s\b/g, 'your').replace(/\bcolour/g, 'color').replace(/\bflashcard/g, 'flash card');
+const nameOf = (tool) => plainly(tool?.name).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 const TITLE = /^\s*title:\s*(.+)$/mi, SCORE = /^\s*score:\s*([\d.]+)/mi, WRONG = /^\s*wrong:\s*(.+)$/mi;
 const markOf = (source) => (source ? createHash('sha256').update(String(source)).digest('hex').slice(0, 16) : ''); // tells one version from another
 const stampOf = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
@@ -126,7 +130,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       if (card?.type === 'critic') return card; // his own shows the first version beside the last, with what can be done about it
       const things = list.map((j) => ({ j, p: j.ended === 'done' || j.state === 'done' ? shelf.get(j.made || became.get(j.id)) : null }));
       if (!things.some((x) => x.p)) return card;
-      const face = ({ j, p }) => ({ title: p.title, kind: 'craft', state: 'done', lines: [], picture: pictureOf({ id: p.id }), about: [craft.tools.get(p.tool)?.name, p.version > 1 && `version ${p.version}`].filter(Boolean).join(' · '), score: number(p.score), job: j.id });
+      const face = ({ j, p }) => ({ title: p.title, kind: 'craft', state: 'done', lines: [], picture: pictureOf({ id: p.id }), about: [nameOf(craft.tools.get(p.tool)), p.version > 1 && `version ${p.version}`].filter(Boolean).join(' · '), score: number(p.score), job: j.id });
       if (list.length > 1) return card && { ...card, items: card.items.map((item) => { const x = things.find((y) => y.p && (y.j.title === item.title || y.p.title === item.title)); return x ? { ...item, ...face(x) } : item; }) };
       const [{ p }] = things, file = p.files.find((f) => fs.existsSync(f.path))?.path;
       return { type: 'jobs', items: [face(things[0])], acts: [...(file ? [{ label: 'Open', send: 'island:open', data: file }] : []), { label: 'Change something', send: 'island:home', data: `studio#${p.id}` }, ...(card?.acts || []).filter((a) => a.label === 'Undo')] };
@@ -164,7 +168,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       for (const [i, v] of all.entries()) {
         const seen = run?.versions.find((x) => x.picture && x.picture === v.pictures?.[0]) || (run?.versions.length === all.length ? run.versions[i] : null);
         rounds.push({ mark: markOf(v.source), v: entry.version, n: had.rounds.length + i + 1, score: number(v.score ?? seen?.score), findings: words(v.findings?.length ? v.findings : seen?.findings), points: pointsOf(v.points || seen?.points), best: v.n === made.n || all.length === 1, at: Date.now(),
-          asked: i ? '' : cut(job.text, 400), file: await putPicture(v.pictures?.[0], path.join(dir, `v${entry.version}-${i + 1}`)) });
+          asked: i ? '' : cut(job.text.split('\n')[0], 400), file: await putPicture(v.pictures?.[0], path.join(dir, `v${entry.version}-${i + 1}`)) });
       }
       const pages = [];
       for (const [i, p] of (made.pictures || []).slice(0, PAGES).entries()) pages.push(await putPicture(p, path.join(dir, `p${entry.version}-${i + 1}`)));
@@ -220,18 +224,18 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       const run = under.get(j.id), card = cards.get(j.id) || {}, up = state?.ask?.job === j.id ? state.ask : null, tool = craft.tools.get(run?.tool || j.tool);
       const versions = (run?.versions || []).map(({ n, score, findings, picture }) => ({ n, score, findings, pictured: !!picture }));
       return {
-        id: j.id, title: (!j.project && run?.title) || cut(j.title, 200), ask: cut(j.text, 600), tool: tool?.key || '', toolName: tool?.name || '', kind: kindOfTool(tool), state: card.state || (j.paused ? 'paused' : j.state === 'background' ? 'working' : 'waiting'),
+        id: j.id, title: (!j.project && run?.title) || cut(j.title, 200), ask: cut(j.text, 600), tool: tool?.key || '', toolName: nameOf(tool), kind: kindOfTool(tool), state: card.state || (j.paused ? 'paused' : j.state === 'background' ? 'working' : 'waiting'),
         step: cut(j.detail || card.step, 200), stage: stageOf(j, run), versions, usd: j.spent?.usd || 0, at: j.at || j.since || 0, question: up ? { id: up.id, to: 'answer', text: cut(up.question, 400) } : card.question ? { id: card.question, to: 'reply', text: cut(card.step, 400) } : null, project: j.project || '',
       };
     });
   }
-  const line = (p) => ({ id: p.id, title: cut(p.title, 400), tool: p.tool, toolName: craft.tools.get(p.tool)?.name || '', kind: kindOf(p.files), brief: cut(p.brief || p.request, 200), score: number(broughtBack(p)?.score ?? ctx.parts.critic?.of?.(p.id)?.score ?? p.score), at: p.at, version: p.version || 1, files: p.files?.length || 0, pictured: !!p.picture || !!kept()[p.id]?.pages?.length });
+  const line = (p) => ({ id: p.id, title: cut(p.title, 400), tool: p.tool, toolName: nameOf(craft.tools.get(p.tool)), kind: kindOf(p.files), brief: cut(p.brief || p.request, 200), score: number(broughtBack(p)?.score ?? ctx.parts.critic?.of?.(p.id)?.score ?? p.score), at: p.at, version: p.version || 1, files: p.files?.length || 0, pictured: !!p.picture || !!kept()[p.id]?.pages?.length });
   async function programs() {
     const ok = settings.get('craftOk') || [], places = settings.get('craftPlaces') || {};
     return Promise.all([...craft.tools.values()].map(async (t) => {
       const found = t.find ? await craft.finder.where(t).catch(() => null) : null;
       craft.there.set(t.key, !t.find || !!found);
-      return { key: t.key, name: t.name, makes: cut(t.makes, 200), kind: kindOfTool(t), needs: !!t.find, here: !t.find || !!found, file: found?.file || '', named: !!places[t.key], asks: !!t.asks, allowed: !t.asks || ok.includes(t.key), missing: found || !t.find ? '' : cut(t.missing || `${t.name} isn’t on this PC.`, 300), says: sayings(t) };
+      return { key: t.key, name: nameOf(t), makes: cut(plainly(t.makes), 200), kind: kindOfTool(t), needs: !!t.find, here: !t.find || !!found, file: found?.file || '', named: !!places[t.key], asks: !!t.asks, allowed: !t.asks || ok.includes(t.key), missing: found || !t.find ? '' : cut(t.missing || `${t.name} isn’t on this PC.`, 300), says: sayings(t) };
     }));
   }
   const view = async () => ({ making: await making(), made: shelf.list().map(line), tools: await programs(), critic: settings.get('critic') || 'auto', opens: !!settings.get('craftOpen'), hasKey: !!settings.key?.(), going: jobs.asides.length });
@@ -300,6 +304,8 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     talk.by = null;
   }
   const sentence = (text, most = 2000) => { const t = String(text ?? '').trim().slice(0, most); if (t.length < 3) throw new Error('Say what I should make.'); return t.charAt(0).toUpperCase() + t.slice(1); };
+  /** Two jobs must not change the same thing at the same time: what is asked for meanwhile goes to the one that is at it. */
+  const changing = (id) => jobs.asides.find((j) => j.kind === 'craft' && j.project === id && !j.ended);
   const aside = path.join(shelf.dir, 'gone');
   let gone = null;
   const away = () => { gone = null; try { fs.rmSync(aside, { recursive: true, force: true }); } catch {} };
@@ -312,11 +318,12 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     job(id) {
       const run = under.get(String(id)), job = jobs.find(String(id)), made = became.get(String(id)) || job?.made, p = made && shelf.get(made);
       if (p) return { made: line(p) };
-      return run && job ? { stage: stageOf(job, run), version: run.versions.length, score: run.versions.findLast((v) => v.score !== null)?.score ?? null, toolName: craft.tools.get(run.tool)?.name || '', src: pictureOf({ job: id, size: 'middle' }) } : null;
+      return run && job ? { stage: stageOf(job, run), version: run.versions.length, score: run.versions.findLast((v) => v.score !== null)?.score ?? null, toolName: nameOf(craft.tools.get(run.tool)), src: pictureOf({ job: id, size: 'middle' }) } : null;
     },
     /** @param tool the key of one, or '' for whoever fits best  @param project what is changed  @param like what is taken as the model for something new */
     async begin({ text, tool = '', project = '', like = '' } = {}) {
-      const from = project || like ? known(project || like) : null;
+      const from = project || like ? known(project || like) : null, at = project && changing(from.id);
+      if (at && jobs.steer(at.id, sentence(text))) return view();
       const said = like && !String(text || '').trim() ? 'Another one like it, but clearly its own' : sentence(text), chosen = from ? craft.tools.get(from.tool) : craft.tools.get(tool) || craft.wanted(said);
       if (from && !chosen) throw new Error('The tool that made this isn’t here any more.');
       await ready();
@@ -324,6 +331,16 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       await craft.program(chosen);
       if (like) start(chosen.key, `${sentence(from.brief || from.request)}\n${said}`, { carry: `[It should be in the manner of “${from.title}”, which was made before, but a new thing of its own. The source of that one:\n${String(from.source || '').slice(0, 24000)}\n]` });
       else start(chosen.key, said, { project: project ? from.id : '' });
+      return view();
+    },
+    /** Another round for something that is not perfect yet, with what was found wrong and as strict as it goes. */
+    async improve(id) {
+      const p = known(id), { findings } = one(p.id);
+      if (!craft.tools.has(p.tool)) throw new Error('The tool that made this isn’t here any more.');
+      if (changing(p.id)) throw new Error('I’m changing it right now. See first what comes of that.');
+      await ready();
+      await craft.program(craft.tools.get(p.tool));
+      start(p.tool, `Improve it once more${findings.length ? `\nWhat a strict expert still found wrong, the worst first:\n- ${findings.slice(0, 4).join('\n- ')}` : ', where a strict expert would'}`, { project: p.id }).once = true;
       return view();
     },
     /** An earlier version once more, as a job of its own. It costs nothing: its files or its source are still there. */
@@ -401,7 +418,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       if (!tool?.find) throw new Error('That one needs no program.');
       if (usual) delete places[key];
       else {
-        const win = process.platform === 'win32', { canceled, filePaths } = await electron().dialog.showOpenDialog(home().window(), { title: `Where is ${tool.name}?`, buttonLabel: 'Use this one', properties: ['openFile'], ...(win && { filters: [{ name: 'Programs', extensions: ['exe'] }] }) });
+        const win = process.platform === 'win32', { canceled, filePaths } = await electron().dialog.showOpenDialog(home().window(), { title: `Where is ${nameOf(tool)}?`, buttonLabel: 'Use this one', properties: ['openFile'], ...(win && { filters: [{ name: 'Programs', extensions: ['exe'] }] }) });
         if (canceled || !filePaths?.[0]) return null;
         if (win && !/\.exe$/i.test(filePaths[0])) throw new Error('That isn’t a program. Choose the file that ends in .exe.');
         places[key] = filePaths[0];
@@ -430,4 +447,4 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   ctx.home?.page?.('studio', handlers);
   return { during, finished, over, drop, handlers };
 };
-Object.assign(module.exports, { sayings, kindOf, kindOfTool });
+Object.assign(module.exports, { sayings, kindOf, kindOfTool, plainly });

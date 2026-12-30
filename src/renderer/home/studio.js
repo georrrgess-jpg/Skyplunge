@@ -313,23 +313,27 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     const gives = (n, title, max) => h('span', { class: `st-ring ${tone(n)}`, role: 'img', 'aria-label': `${title}: ${points(n)} out of 10` }, h('b', {}, points(n)), max && h('small', {}, 'of 10'));
     const ring = p.score !== null && gives(p.score, 'Score', true);
     ring && ring.style.setProperty('--part', String(p.score * 10));
-    const start = (more) => async (text) => { take(await call('begin', { text, ...more })); if (!gone) close(), detail(null), work.scrollIntoView({ block: 'nearest' }); };
+    const toWork = () => { close(); detail(null); work.scrollIntoView({ block: 'start' }); };
+    const start = (more) => async (text) => { take(await call('begin', { text, ...more })); if (!gone) toWork(); };
     const change = speak({ label: 'What should be different?', placeholder: 'What should be different?', send: 'Change it', kind: 'main', run: start({ project: p.id }) });
+    const improve = p.canChange && p.score !== null && p.score < 9 && p.findings.length ? button('Improve it', tried(() => busy(improve, async () => { take(await call('improve', p.id)); if (!gone) toWork(); }))) : null;
     const like = button('Make another like it', tried(() => busy(like, () => start({ like: p.id })('')))), broken = p.files.filter((f) => !f.there);
     const files = p.files.map((f) => ui.row({ mark: ui.kind(f.name, icon(...ICONS.page)), title: f.name, sub: [first(f.what), f.there ? size(f.size) : 'No longer where I put it', f.changed && 'changed by you since'].filter(Boolean).join('  ·  '), acts: f.there ? [button('Show in folder', tried(() => call('show', { id: p.id, name: f.name })), 'quiet'), button('Open', tried(() => call('open', { id: p.id, name: f.name })))] : [] }));
     const older = p.older.map((name) => ui.row({ mark: ui.kind(name, icon(...ICONS.page)), title: name, acts: [button('Open', tried(() => call('open', { id: p.id, older: name })))] }));
+    // Beside a long verdict there is room under the picture.
+    const story = many ? ui.section('How it got better', { text: 'Each version with my own score for it. Press one to see it large.' }, cards) : null, long = p.points.length > 2;
     page.replaceChildren(...[
       h('header', { class: 'page-head st-head' }, h('h1', { tabindex: '-1', title: p.title }, p.title), h('p', {}, [p.toolName, ago(p.at), p.version > 1 && `changed ${p.version - 1 === 1 ? 'once' : `${p.version - 1} times`}`, p.usd > 0 && cents(p.usd)].filter(Boolean).join('  ·  ')),
         ui.acts({ quiet: button('Show in folder', tried(() => call('show', { id: p.id })), 'quiet'), main: p.files.some((f) => f.there) ? button('Open', tried(() => call('open', { id: p.id })), 'flow') : null })),
       broken.length === p.files.length && p.files.length ? ui.notice({ what: 'Its files are gone from where I put them', means: `They were in Documents, in Bob\\${p.folder}. I still know how it was made, so I can make it again.`, acts: [button('Make it again', tried(() => start({ project: p.id })('Make it again just as it was')), 'main')] }) : null,
       h('div', { class: 'st-show' },
-        h('div', { class: `st-look${p.sound && !p.pictured ? ' heard' : ''}` }, p.sound && !p.pictured ? null : glass, old, p.sound ? sound.el : null, sheets, turnTo && bar),
+        h('div', { class: `st-look${p.sound && !p.pictured ? ' heard' : ''}` }, p.sound && !p.pictured ? null : glass, old, p.sound ? sound.el : null, sheets, turnTo && bar, long && story),
         h('div', { class: 'st-verdict' },
-          ring && h('div', { class: 'st-sum' }, ring, h('div', {}, h('h2', {}, p.score >= 8 ? 'Up to my standard' : p.score >= 5 ? 'Good, not perfect' : 'Not good enough yet'), h('p', {}, p.findings.length ? `Still to improve: ${p.findings.slice(0, 3).join(', ')}.` : 'I looked it over as a strict expert and found nothing left to improve.'))),
+          ring && h('div', { class: 'st-sum' }, ring, h('div', {}, h('h2', {}, p.score >= 8 ? 'Up to my standard' : p.score >= 5 ? 'Good, not perfect' : 'Not good enough yet'), h('p', {}, p.findings.length ? `Still to improve: ${p.findings.slice(0, 3).join(', ')}.` : 'I looked it over as a strict expert and found nothing left to improve.'), improve)),
+          p.canChange && h('div', { class: 'st-change' }, h('h2', {}, 'Change something'), change.el, h('p', {}, 'The files you have now are kept beside the new ones.')),
           p.points.length ? h('ul', { class: 'st-points' }, ...p.points.map((x) => { const li = h('li', { title: x.why }, h('span', {}, x.name), h('b', {}, points(x.score)), h('i', { class: tone(x.score) }), x.why && h('small', {}, x.why)); li.style.setProperty('--part', `${(x.score || 0) * 10}%`); return li; })) : null,
-          p.facts.length ? h('dl', { class: 'st-facts' }, ...p.facts.map(([k, v]) => h('div', {}, h('dt', {}, first(k)), h('dd', {}, v)))) : null,
-          p.canChange && h('div', { class: 'st-change' }, h('h2', {}, 'Change something'), change.el, h('p', {}, 'The files you have now are kept beside the new ones.')))),
-      many ? ui.section('How it got better', { text: 'Each version with my own score for it. Press one to see it large.' }, cards) : null,
+          p.facts.length ? h('dl', { class: 'st-facts' }, ...p.facts.map(([k, v]) => h('div', {}, h('dt', {}, first(k)), h('dd', {}, v)))) : null)),
+      story && !long ? story : null,
       p.files.length ? ui.group('Files', ...files) : null,
       older.length ? ui.fold(`Earlier versions (${older.length})`, h('div', { class: 'card' }, ...older)) : null,
       ui.fold('What you asked for', h('div', { class: 'card k-free' }, h('p', { class: 'st-brief' }, p.brief), p.request !== p.brief ? h('p', { class: 'st-brief' }, p.request) : null)),
