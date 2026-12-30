@@ -42,7 +42,7 @@ module.exports = (ctx) => {
   const timer = setTimeout(() => craft.look().catch(() => {}), LOOK_MS);
   timer.unref?.();
   ctx.onQuit?.(() => clearTimeout(timer));
-  planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '', name: (key) => craft.tools.get(key)?.name || '' };
+  planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '', name: (key) => craft.tools.get(key)?.name || '', makes: (key) => craft.tools.get(key)?.makes || '' };
 
   // --- what the PC has to give --------------------------------------------------------------------------
   const onBattery = () => { try { return !!(ctx.electron || require('electron')).powerMonitor?.isOnBatteryPower?.(); } catch { return false; } };
@@ -130,8 +130,8 @@ module.exports = (ctx) => {
           await jobs.hold(job, signal); // between two versions is where a pause takes hold
           notes.push(...jobs.heard(job));
           return ctx.parts.web.think(job, () => {
-            const marks = !thrift.refused.has('marks');
-            return { ...(small && { model: LUNA }), input: laid(input, { more, notes, marks, on, shrink: level() === 'best' ? null : shrink }), reasoning: { effort: small || first || stuck ? 'low' : 'none' }, ...(marks && { prompt_cache_options: { mode: 'explicit' } }) };
+            const { refused } = thrift, marks = !refused.has('marks'), less = small || first || stuck || refused.has('updates') ? '' : 'none';
+            return { ...(small && { model: LUNA }), input: laid(input, { more, notes, marks, on, effort: less, shrink: level() === 'best' ? null : shrink }), reasoning: { effort: 'low' }, ...(marks && { prompt_cache_options: { mode: 'explicit' } }) };
           }, { signal, asked: job.text, stuck, kind: 'craft' });
         });
       };
@@ -191,7 +191,7 @@ module.exports = (ctx) => {
   /** What the job has made, for its card and for those that go on from it, see ../crew/given.js. */
   function brought(job, entry, tool) {
     const { files, picture, facts, score, version, id } = entry;
-    Object.assign(job, { changed: true, book: job.book || null, made: id });
+    Object.assign(job, { changed: true, book: job.book || null, made: id, title: entry.title });
     job.data = { table: null, text: '', files: files.map((f) => f.path), picture, facts: facts || {}, score, version, tool: tool.key, name: tool.name, title: entry.title, folder: entry.folder, things: files.map(({ path: p, what, kind }) => ({ path: p, what, ...(kind && { kind }) })) };
     ctx.home?.tell?.('craft', { made: id });
   }
@@ -281,10 +281,11 @@ module.exports = (ctx) => {
   voice(talk, 'craft', {
     order: 7.155, brief: 'make something in a program such as Blender',
     match(text, info = {}) {
-      if (info.wasAsked || info.practice || info.running) return null;
+      if (info.wasAsked || info.practice || info.running || agent.running || ctx.parts.crew?.minds?.(text)) return null;
       const tool = craft.wanted(text);
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
-      if (tool) return ctx.parts.crew?.several?.(text) ? null : { care: 'certain', run: () => begin(tool, text) };
+      if (ctx.parts.crew?.several?.(text)) return null;
+      if (tool) return { care: 'certain', run: () => begin(tool, text) };
       for (const p of new Set([named(text), last()])) {
         const before = p && craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
         if (before && (before.sure || ON.test(text)) && before.follows?.(text, p)) return { care: 'certain', run: () => begin(before, text, p) };

@@ -99,7 +99,8 @@ function handed(after, { fits, tame = (s) => s }) {
   return sources(after, fits).filter((j) => j.result || j.data).flatMap((j) => {
     const { text, table, files } = brought(j), from = tame(clean(j.title)), list = j.data?.things || files.map((f) => ({ path: f, what: '' }));
     const out = list.map((t) => ({ ...t, from }));
-    if (j.data?.picture && !files.some((f) => PICTURE.test(f))) out.push({ path: j.data.picture, what: 'a picture of it', kind: 'picture', from });
+    // The sheet of a song that he judges it by is nothing for a film.
+    if (j.data?.picture && list[0]?.kind !== 'sound' && !files.some((f) => PICTURE.test(f))) out.push({ path: j.data.picture, what: 'a picture of it', kind: 'picture', from });
     // What a file of it holds already is not handed on twice.
     if (table && !files.some((f) => /\.(?:xlsx|csv)$/i.test(f))) out.push({ name: `${from.replace(/[\\/]+/g, ' ') || 'table'}.csv`, text: csv(table).toString().replace(/^\ufeff/, ''), what: `the ${table.rows.length} rows`, kind: 'table', from });
     if (text.length > LONG && !j.data?.tool && !files.some((f) => /\.(?:docx|pdf|md|txt)$/i.test(f))) out.push({ name: `${from.replace(/[\\/]+/g, ' ') || 'text'}.md`, text, what: 'the whole text', kind: 'text', from });

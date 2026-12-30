@@ -14,9 +14,10 @@ const sizeOf = (blocks) => blocks.reduce((n, b) => n + textTokens(b.text || ''),
 /**
  * @param input what ../craft/maker.js would send: the brief, what is asked for, the newest source, what came of it
  * @param o { more: parts of the brief for wishes like this one, notes: what they said meanwhile, marks: false where OpenAI does not
- *   take them, on: whether more requests of this job are likely, shrink(url) => a smaller one }
+ *   take them, on: whether more requests of this job are likely, shrink(url) => a smaller one, effort: when this answer needs less
+ *   or more thought than the first. Another effort for the whole request would empty the cache, so it is an item of its own }
  */
-function laid(input, { more = [], notes = [], marks = true, on = true, shrink = null } = {}) {
+function laid(input, { more = [], notes = [], marks = true, on = true, shrink = null, effort = '' } = {}) {
   const [head, wish, ...rest] = input, out = rest.map((m) => ({ ...m, content: [...m.content] }));
   const first = { ...head, content: [...head.content] }, second = { ...wish, content: [...more.map(said), ...wish.content] };
   if (shrink) for (const m of out) m.content = m.content.map((b) => (b.type === 'input_image' ? { ...b, image_url: shrink(b.image_url) } : b));
@@ -29,6 +30,7 @@ function laid(input, { more = [], notes = [], marks = true, on = true, shrink = 
     if (brief >= LEAST) first.content.push(mark(first.content.pop()));
     if (on && brief + sizeOf(second.content) >= LEAST && sizeOf(second.content) >= SMALL) second.content.push(mark(second.content.pop()));
   }
+  if (effort && out.length) out.splice(out.length - 1, 0, { type: 'configuration_update', reasoning: { effort } });
   return [first, second, ...out];
 }
 
