@@ -183,6 +183,16 @@ class Window {
       return this.eval(`!!document.querySelector(${JSON.stringify(css)})`);
     }, 60000);
   }
+  /** Whether the part of VS Code that knows JavaScript has woken up; it takes its time on a slow computer. */
+  async understands() {
+    for (let i = 0; i < 6; i++) {
+      await this.file('sum.js');
+      await this.key('ctrl+shift+o', 3000);
+      if (/addUp/.test(await this.text('.quick-input-list .monaco-list-row'))) return true;
+      await wait(4000);
+    }
+    return false;
+  }
   /** What there is to read when something went wrong, since the pictures are not always at hand. */
   async around() {
     const t = await this.text('.notifications-toasts .monaco-list-row, .monaco-dialog-box, .quick-input-widget, .debug-toolbar, .part.panel .composite.title, .repl .monaco-list-row, .scm-view .monaco-list-row, .tab.active');
@@ -262,8 +272,9 @@ const ROUTES = [
   ['ctrl+k ctrl+t colour theme', async (w) => { await w.key('ctrl+k ctrl+t', 1200); await w.sees('.quick-input-list .monaco-list-row', /dark|light/i); }],
   ['ctrl+shift+u output', async (w) => { await w.key('ctrl+shift+u', 800); await w.sees('.part.panel .composite.title', /output/i); }],
   ['ctrl+` terminal, ctrl+shift+` another', async (w) => {
-    await w.key('ctrl+`', 2500); await w.there('.terminal-wrapper .xterm', 15000); await w.type('echo proof > made.tmp'); await w.key('enter', 1500);
-    await w.until('what the terminal wrote', async () => fs.existsSync(path.join(FOLDER, 'made.tmp')), 20000);
+    await w.key('ctrl+`', 2500); await w.there('.terminal-wrapper .xterm', 15000); // A shell that is still starting swallows what is typed: then once more.
+    for (let i = 0; i < 4 && !fs.existsSync(path.join(FOLDER, 'made.tmp')); i++) { await w.type('echo proof > made.tmp'); await w.key('enter', 6000); }
+    if (!fs.existsSync(path.join(FOLDER, 'made.tmp'))) throw new Error('the terminal wrote nothing');
     await w.key('ctrl+shift+`', 2500); await w.sees('.terminal-tabs-entry, .tabs-list .monaco-list-row', /[^]/, 10000);
     fs.rmSync(path.join(FOLDER, 'made.tmp'));
   }],
@@ -318,6 +329,13 @@ async function main() {
     // A folder that it does not know: everybody is asked this, and until then nothing runs.
     if (/trust the authors/i.test(await w.text('.monaco-dialog-box'))) await w.click('.monaco-dialog-box .monaco-button', /Yes, I trust/);
     await wait(3000);
+    if (!await w.understands()) { // seen once on Windows: trusted, but no definitions, renaming or formatting until the window was loaded again
+      console.log('     there: JavaScript is not understood after trusting the folder; "Developer: Reload Window"');
+      await w.command('Developer: Reload Window').catch(() => {});
+      await wait(8000);
+      await w.sees('.part.statusbar', /[^]/, 60000);
+      console.log(`     then: ${await w.understands() ? 'it is' : 'still not'}`);
+    }
     const only = process.argv[2] && new RegExp(process.argv[2]);
     for (const [what, how] of ROUTES.filter((r) => !only || only.test(r[0]))) {
       try {

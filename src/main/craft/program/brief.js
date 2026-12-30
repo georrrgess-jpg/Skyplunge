@@ -55,7 +55,7 @@ It is opened from a folder by double click (file://), with no internet. Therefor
 - Folder and options by argparse (or param() in PowerShell) with --help; without arguments a friendly explanation, no crash. Paths with pathlib, names with spaces and umlauts work, encoding="utf-8" (utf-8-sig for CSV that Excel opens), newline="" for csv.
 - Logic in functions apart from input and output, if __name__ == "__main__": raise SystemExit(main()).
 - Only the standard library (Python) or built-in modules (Node, CommonJS). No other programs started, no internet unless it is the wish itself.
-- For a trial, files below try/ are made-up examples (text files only, small, also awkward ones: a space, an umlaut, a double), which are not handed over; with option try=try/photos the script is started with exactly these arguments in a closed folder, and you are shown what it printed and what became of the files. Give a trial that really does the work, e.g. try=try/photos --apply.
+- For a trial, files below try/ are made-up examples (small, of any kind, though all hold text: a photo.jpg is a pretend one without a real picture, also awkward ones: a space, an umlaut, a double), which are not handed over; with option try=try/photos the script is started with exactly these arguments in a closed folder, and you are shown what it printed and what became of the files. Give a trial that really does the work, e.g. try=try/photos --apply.
 
 ## kind=tool
 - JavaScript: CommonJS (require, module.exports), tests in test/NAME.test.js with node:test and node:assert/strict. Python: tests in test_NAME.py with unittest beside the module.

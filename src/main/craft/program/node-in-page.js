@@ -2,11 +2,28 @@
 // Runs the tests of a small JavaScript tool in a page instead of in Node: there they have no files, no network and no other
 // programs, whatever is in them, and nobody has to have Node on their PC. What such tools use of Node is made anew here,
 // in memory. This function is sent into the page as text and can only use what is in it.
+const { posix } = require('path');
 const CAN = ['assert', 'assert/strict', 'test', 'path', 'path/posix', 'fs', 'fs/promises', 'events', 'util', 'os', 'url', 'querystring', 'string_decoder', 'timers', 'timers/promises', 'perf_hooks', 'process', 'buffer'];
+
+/** Only what the tests lead to: a command line beside it that asks questions does not matter to them. */
+function reached(files, from) {
+  const all = new Map(files), out = new Set(), next = [...from];
+  while (next.length) {
+    const name = next.pop();
+    if (!all.has(name) || out.has(name)) continue;
+    out.add(name);
+    for (const [, to] of all.get(name).matchAll(/\brequire\(\s*['"](\.[^'"]*)['"]\s*\)/g)) {
+      const p = posix.join(posix.dirname(name), to);
+      next.push(p, `${p}.js`, `${p}.cjs`, `${p}.json`, `${p}/index.js`);
+    }
+  }
+  return files.filter(([n]) => out.has(n));
+}
 
 /** @returns the parts of Node that these files want and that are not here */
 function lacks(files) {
   const out = new Set();
+  for (const [name, text] of files) if (/\bBuffer\b/.test(text) && /\.c?js$/.test(name)) out.add('Buffer');
   for (const [name, text] of files) if (/\.c?js$/.test(name)) for (const m of text.matchAll(/\brequire\(\s*['"]([^'"./][^'"]*)['"]\s*\)/g)) if (!CAN.includes(m[1].replace(/^node:/, ''))) out.add(m[1]);
   return [...out];
 }
@@ -183,4 +200,4 @@ async function tests({ files, run, main }) {
   return { ...count, lines };
 }
 
-module.exports = { tests, lacks, CAN };
+module.exports = { tests, reached, lacks, CAN };

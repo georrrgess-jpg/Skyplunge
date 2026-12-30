@@ -117,14 +117,14 @@ function pressable({ first = 0 } = {}) {
   const KINDS = ['click', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'touchstart', 'touchend', 'change', 'input', 'submit', 'keydown'], PRESSED = KINDS.slice(0, 7);
   const list = [];
   let n = first;
-  for (const e of document.querySelectorAll('button,[role="button"],[role="tab"],[role="switch"],summary,input[type="checkbox"],input[type="button"],input[type="submit"],a[href^="#"],a:not([href]),[onclick]')) {
+  for (const e of document.querySelectorAll('button,[role="button"],[role="tab"],[role="switch"],summary,input[type="checkbox"],input[type="radio"],input[type="button"],input[type="submit"],a[href^="#"],a:not([href]),[onclick]')) {
     if (e.disabled || !e.getClientRects().length || e.dataset.bobN) continue;
-    const wired = !!(e.onclick || heard(e, KINDS) || e.tagName === 'SUMMARY' || (e.tagName === 'A' && e.getAttribute('href')?.length > 1) || e.type === 'checkbox' || e.hasAttribute('popovertarget') || e.hasAttribute('commandfor') || (e.form && e.type !== 'button') || e.closest('label,summary'));
+    const wired = !!(e.onclick || heard(e, KINDS) || e.tagName === 'SUMMARY' || (e.tagName === 'A' && e.getAttribute('href')?.length > 1) || /^(?:checkbox|radio)$/.test(e.type) || e.hasAttribute('popovertarget') || e.hasAttribute('commandfor') || (e.form && e.type !== 'button') || e.closest('label,summary'));
     let listens = wired;
     for (let up = e.parentElement; up && !listens; up = up.parentElement) listens = heard(up, PRESSED);
     listens ||= heard(document, PRESSED) || heard(window, PRESSED);
     e.dataset.bobN = n;
-    list.push({ n: n++, listens, wired, tag: e.tagName, words: (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').trim().replace(/\s+/g, ' ').slice(0, 40), href: e.getAttribute('href') || '' });
+    list.push({ n: n++, listens, wired, tag: e.tagName, words: (e.innerText || (/^(?:checkbox|radio)$/.test(e.type) ? e.labels?.[0]?.innerText : e.value) || e.getAttribute('aria-label') || e.title || '').trim().replace(/\s+/g, ' ').slice(0, 40), href: e.getAttribute('href') || '' });
   }
   return list;
 }
@@ -132,8 +132,10 @@ const forget = () => { for (const e of document.querySelectorAll('[data-bob-n]')
 
 /** Where it can be pressed, or why not. */
 function spot({ n }) {
-  const e = document.querySelector(`[data-bob-n="${n}"]`);
+  let e = document.querySelector(`[data-bob-n="${n}"]`);
   if (!e || !e.isConnected || e.disabled) return null;
+  // A choice that is drawn by its label is pressed there; the box itself may be hidden.
+  if (/^(?:checkbox|radio)$/.test(e.type) && e.labels?.[0]?.getClientRects().length) e = e.labels[0];
   e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   const r = e.getBoundingClientRect();
   if (!r.width || !r.height) return null;

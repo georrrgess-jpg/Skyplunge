@@ -56,12 +56,19 @@ test('tests in JavaScript are run without Node, without files and without a netw
   assert.deepEqual([r.ok, r.failed, r.skipped], [5, 1, 1], r.lines.join('\n'));
   assert.match(r.lines.join('\n'), /not ok more › is wrong: Expected 2 but got 1/);
   assert.deepEqual(inPage.lacks([['a.js', "require('node:crypto'); require('./b'); require('fs')"]]), ['node:crypto']);
+  // A command line beside it that asks questions does not matter to the tests.
+  const beside = [['index.js', ''], ['cli.js', "require('node:readline'); require('./index')"], ['test/a.test.js', "require('../index')"]];
+  assert.deepEqual(inPage.reached(beside, ['test/a.test.js']).map(([n]) => n), ['index.js', 'test/a.test.js']);
 });
 
 test('Python is only run without a question when it does nothing but reckon', { skip: !py }, async () => {
   const wants = async (text) => (await python.read(py, new Map([['a.py', text], ['b.py', 'x = 1\n']]), run)).wants;
   assert.deepEqual(await wants('import re, math\nfrom dataclasses import dataclass, field\nimport b\n@dataclass\nclass A:\n    _x: int = 1\n    def up(self):\n        return math.ceil(self._x) + b.x\n'), []);
   for (const bad of ['import os', 'import random\nrandom._os.system("x")', 'x = ().__class__.__base__', 'import json as j\nx = j', 'open("a")', 'from typing import get_type_hints', 'import statistics\nstatistics.sys', 'import sys\nsys.modules', 'getattr(1, "x")', '__import__("os")', 'from random import _os', 'eval("1")']) assert.ok((await wants(bad)).length, bad);
+  // Examples in descriptions are run by doctest, so they are read as well.
+  const tested = (doc, more = '') => wants(`import doctest\ndef f():\n    """\n    >>> ${doc}\n    """\n${more}`);
+  assert.deepEqual(await tested('f()'), []);
+  for (const [doc, more] of [['open("a")'], ['import os'], ['f()', 'f.__doc__ = "x"'], ['f()', 'type("X", (), {})'], ['f()', 'property(doc="x")']]) assert.ok((await tested(doc, more)).length, doc + more);
   assert.match((await python.read(py, new Map([['a.py', 'def f(:\n']]), run)).wrong[0], /a\.py line 1/);
 });
 

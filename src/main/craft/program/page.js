@@ -255,10 +255,21 @@ async function looking({ dir, main, pages = [], text = '', dark = false, out, ho
       await room.cdp('Emulation.setEmulatedMedia', { features: [] });
     }
     step('Using it');
+    const beside = [];
+    for (const name of pages.filter((p) => p !== main).slice(0, MOST_PAGES - 1)) {
+      await room.load(name);
+      await room.ask(inside.fill);
+      beside.push([name, await pressAll(room, name)]);
+    }
     await room.load(main);
     const heard = await room.ask(inside.keysHeard), says = `${await room.ask(() => document.body.innerText)}\n${text.slice(0, 4000)}`, keys = told(says), game = report.pages[main].desk.canvases.length > 0 || /\b(?:game|score|lives|level)\b/i.test(says);
     await room.ask(inside.fill);
     report.press = await pressAll(room, main);
+    for (const [name, p] of beside) {
+      report.press.pressed += p.pressed;
+      report.press.theme ||= p.theme;
+      for (const k of ['dead', 'still', 'covered']) report.press[k].push(...p[k].filter((w) => !report.press[k].includes(w)).map((w) => `${w} (${name})`));
+    }
     if (game && keys.length) {
       report.play = { ...(heard.length || (await room.ask(inside.keysHeard)).length ? await play(room, main, keys) : { keys: [], silent: keys, deaf: true, each: 0, wrong: '' }), told: keys };
       await room.load(main);
