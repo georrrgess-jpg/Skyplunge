@@ -298,12 +298,12 @@ excel sheet NAME, excel table A1:D9, excel chart A1:B9 | column | TITLE (bar, li
 excel sort A1:D9 by Price desc, excel filter Kind = Food, excel filter off
 excel save, excel save as NAME, excel pdf, excel new, excel use NAME`,
     slides: `slides read           all in short. slides read 3 or here: every box with its #number, place, size, font
-slides add: TITLE\\n- point\\n  - under it\\nnotes: WORDS\\npicture: FILE     Also: add at 2: …
+slides add at 2: TITLE\\n- point\\n  - under it\\nnotes: WORDS\\npicture: FILE     No “at”: last
 slides set 2 title: TEXT       or text: notes: #4:
 slides change OLD => NEW       everywhere
 slides copy 3, move 3 to 5, delete 3, picture 2 FILE
-slides check, slides repair    text out of its box or too small, overlaps. Check before you call a deck finished
-Also chart, table, layout, place, align, look, fonts, sizes, colour, fit, alt, numbers, transition, appear: slides help tells how
+slides check, slides repair    overlaps, text out of its box or too small. Check before a deck is finished
+Also chart, table, layout, place, align, look, fonts, sizes, colour, fit, alt, transition: see slides help
 slides save, save as NAME, pdf, new, use NAME`,
     outlook: `outlook list          newest mail, numbered. Also: outlook search WORDS, list sent, list drafts
 outlook read 2        or the one that is open

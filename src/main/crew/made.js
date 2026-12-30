@@ -129,6 +129,14 @@ function sorted(parts) {
   return out.map((p, i) => ({ ...p, n: i + 1, after: [...new Set(p.after.map((n) => now.get(n) ?? n))] }));
 }
 
+// What the tool does by itself on the way: it reads what it was given, counts, and says what came out.
+const BESIDE = /^(?:(?:read|look at|take|use|go through|open|check) .*(?:\.\w{2,5}\b|\b(?:my|our|the|these|this) (?:[\w-]+ )?(?:notes?|slides|files?|table|chapters?|text|data|pdf)\b)|(?:tell|show|give) (?:me|us)\b|(?:make|create|build|write) (?:\d+|one|two|three|four|five|six|ten|twenty|a few|some)(?: [\w-]+){1,2}$)/i;
+/** "Make 15 basic and 10 cloze cards", "plot sales.csv and tell me what stands out": one thing in one tool, however often there is an "and". Two jobs would cost twice and tear it apart. */
+function single(text, parts) {
+  const made = parts.filter((p) => isCraft(p.kind)), rest = parts.filter((p) => !isCraft(p.kind));
+  return made.length === 1 && rest.length > 0 && !made[0].project && made[0].kind === tool(text) && rest.every((p) => BESIDE.test(p.text) && (!p.kind || p.kind === 'pc'));
+}
+
 /**
  * @param known as for wishes()  @param others jobs that are under way or just done, for "put it into the essay": [{ id, title, text, kind }]
  * @param changes (text) => { job } or { entry }: what of theirs a sentence like "make the fox bigger" changes, see ./aware.js
@@ -138,6 +146,8 @@ function sorted(parts) {
 function made(text, { known = () => false, others = [], changes = null } = {}) {
   if (!planner.maker) return null;
   const { list, doubt } = pieces(text), jobs = new Map(), before = others.map((j) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind, text: j.text || j.title, title: j.title, job: j }));
+  // Nothing of it is for a tool, as in nearly all that is said in a day. It is not looked at any closer.
+  if (!before.some((b) => isCraft(b.kind)) && !list.some(({ text: p }) => tool(p) || part(p) || changes?.(p))) return null;
   let sure = !doubt;
   /** "Make a poster with it", when that was made a moment ago. */
   const refers = (p) => before.length > 0 && [...p.matchAll(MADE_OF), ...p.matchAll(GOES_WITH)].some(([, ref]) => !!meantBy(ref, before));
@@ -203,6 +213,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     parts.push({ n: parts.length + 1, kind: kind === 'front' && after.length ? 'pc' : kind, text: capital(p), ...(isCraft(kind) || (kind === 'think' && WRITE.test(p)) ? { title: called(p) } : {}), after });
   }
   if (!said.length && !parts.some((p) => isCraft(p.kind)) && ![...jobs.values()].some((j) => j.kind === 'craft')) return null;
+  if (!said.length && !jobs.size && single(text, parts)) return { ...end(true), parts: [{ n: 1, kind: tool(text), text: capital(straight(text)), title: called(straight(text)), after: [] }] };
   const all = sorted(parts);
   return all ? { ...end(false), parts: all, sure: sure && all.length + said.length > 0 && all.length <= planner.MOST && all.every((p) => p.kind) } : end(false);
 }

@@ -289,12 +289,13 @@ module.exports = (ctx) => {
       const gone = traces.wish(text);
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
-      const tool = craft.wanted(text);
+      const tool = craft.wanted(text), about = new Set([named(text), last()].filter(Boolean));
+      if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
-      for (const p of new Set([named(text), last()])) {
-        const before = p && craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
+      for (const p of about) {
+        const before = craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
         if (before && (before.sure || ON.test(text)) && before.follows?.(text, p)) return { care: 'certain', run: () => begin(before, text, p) };
       }
       return null;
