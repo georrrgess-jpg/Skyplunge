@@ -20,6 +20,11 @@ const KINDS = {
     ['color', 2, 'palette and contrast', 'colors fight, words vanish in the background', 'fits, but has no accent', 'few colors, a clear accent, strong contrast'],
     ['craft', 2, 'finish: edges, sharpness, light', 'pixels, halos, stretched pictures', 'clean at first sight, a flaw close up', 'nothing gives away how it was made'],
   ],
+  photo: [
+    WISH('that was done which was asked for, and only that'), ['light', 3, 'exposure and contrast', 'burnt white or drowned black where something was to be seen', 'even, but flat', 'detail in clouds and shadows, and the eye goes to the main thing'],
+    ['color', 2, 'white balance, skin, saturation', 'a color cast, orange or grey skin', 'right, but dull or a little too much', 'whites are white, skin is skin, rich and believable'], ['frame', 2, 'crop, horizon, what is in it', 'a tilted horizon, a cut-off head', 'straight, with things at the edge that distract', 'nothing could be left out, the crop leads to what matters'],
+    ['natural', 3, 'traces of the work', 'halos, smears, fringes round a cutout', 'an edit that one notices when told of it', 'nobody would think that it was edited'],
+  ],
   slides: [
     WISH('covers the topic for these listeners in the time they have'), ['message', 3, 'each slide says one thing, in its title', 'titles such as “Introduction”, paragraphs of text', 'one topic for each slide, titles only name it', 'read the titles alone and you know the whole talk'],
     ['words', 2, 'as little text as will do', 'walls of text below 18 points', 'bullets on every slide', 'under 30 words on most slides, large'],
@@ -106,7 +111,7 @@ const KINDS = {
   ],
 };
 /** Other names for the same: what a tool or a person calls it. */
-const SAME = { essay: 'text', letter: 'text', report: 'text', paper: 'text', speech: 'text', story: 'text', mail: 'text', writing: 'text', song: 'music', beat: 'music', track: 'music', mix: 'music', podcast: 'audio', voice: 'audio', video: 'film', clip: 'film', presentation: 'slides', deck: 'slides', poster: 'picture', flyer: 'picture', logo: 'picture', photo: 'picture', image: 'picture', render: 'model', scene: 'model', part: 'shape', spreadsheet: 'sheet', workbook: 'sheet', table: 'sheet', code: 'program', website: 'design', page: 'design', app: 'design' };
+const SAME = { essay: 'text', letter: 'text', report: 'text', paper: 'text', speech: 'text', story: 'text', mail: 'text', writing: 'text', song: 'music', beat: 'music', track: 'music', mix: 'music', podcast: 'audio', voice: 'audio', video: 'film', clip: 'film', presentation: 'slides', deck: 'slides', poster: 'picture', flyer: 'picture', logo: 'picture', selfie: 'photo', portrait: 'photo', image: 'picture', render: 'model', scene: 'model', part: 'shape', spreadsheet: 'sheet', workbook: 'sheet', table: 'sheet', code: 'program', website: 'design', page: 'design', app: 'design' };
 
 const kindOf = (kind) => (KINDS[kind] ? kind : SAME[kind] || 'any');
 const tidy = ([key, weight, is, three, six, nine]) => ({ key, weight, is, three, six, nine });
