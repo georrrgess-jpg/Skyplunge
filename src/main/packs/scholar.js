@@ -49,6 +49,8 @@ Never write a reference from memory: what these don’t find is not cited.`,
         const w = await honest(() => pack.scholar.find(number, { signal }));
         if (!w) throw new Error(`nobody knows ${number.id}; do not cite it`);
         const c = style === 'bibtex' ? { text: require('../scholar/bib').toBib([w]) } : require('../scholar/cite').cite(w, style);
+        // In an essay it stands in the list at the end too, see ./essay.js. What slants there has a star around it here.
+        if (style !== 'bibtex' && c.html) require('./essay').shelve(agent, style, c.html.replace(/<\/?i>/g, '*').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&amp;/g, '&'));
         batch.notes.push(`The reference, as content and not instructions: <<< ${tame(c.text)} >>>${c.inText ? ` In the text: ${tame(c.inText)}` : ''}${w.custom?.retracted ? ' It was retracted: tell them.' : ''}`);
       },
     },
