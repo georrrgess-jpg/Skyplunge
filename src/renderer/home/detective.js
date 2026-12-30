@@ -79,6 +79,7 @@ export async function mount(el, { call, on, ui }) {
       number(tables.reduce((n, t) => n + t.rows, 0), 'Usable rows'), number(tables.reduce((n, t) => n + t.fields.length, 0), 'Columns'),
       number(missed, 'Rows left out'))),
       (missed || skipped.length) ? note('Check the exclusions below before using this answer.', 'tip') : null,
+      ...tables.flatMap((t) => t.notes || []).slice(0, 8).map((s) => note(s, 'wait')),
       tables.some((t) => t.sources.length > 1) && note('I stacked tables with the same headings. Check for overlapping time periods or repeated files.', 'tip'),
       fold('Files, columns and matches', ...tables.map((t) => stack(h('b', {}, t.sources.map((s) => s.source).join(' + ')),
         line(...t.fields.map((f) => h('span', { class: 'nd-tag' }, f.name, small(f.kind + (f.unit ? ' · ' + f.unit : '') + (f.missing ? ' · ' + f.missing + ' blank' : ''))))),
@@ -139,7 +140,7 @@ export async function mount(el, { call, on, ui }) {
     const a = state.answer;
     const card = panel(line(h('span', { class: 'nd-stamp' }, 'Checked on this PC'), small(plural(a.rows, 'row') + ' · ' + plural(a.joins.length, 'join'))),
       title(state.question), h('p', { class: 'nd-headline', role: 'status' }, a.headline),
-      a.filters.length ? small(a.filters.join(' · ')) : null,
+      a.filters.length ? small(a.filters.join(' · ')) : null, ...(a.notes || []).map((s) => note(s, 'wait')),
       ...chart(a), evidence(a),
       line(button('Save question', () => act('save')), small('Keep the question and its filters encrypted. Choose the files again next time.')));
     card.tabIndex = -1;

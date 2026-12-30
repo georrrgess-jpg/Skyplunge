@@ -21,7 +21,7 @@ module.exports = (ctx, more = {}) => {
   /** @returns what to say, or null when the model should have a go at it */
   async function perform(key, wish, text) {
     office.now = { text, said: '' };
-    const agreed = async (q) => (await agent.consent(q)).yes, done = (said) => ({ answer: said, voice: said });
+    const agreed = async (q) => (await agent.consent(q)).yes, done = (said, all = said + office.hint()) => ({ answer: all, voice: all });
     const { do: what, args = {} } = wish;
     office.begin();
     if (what === 'pdf') {

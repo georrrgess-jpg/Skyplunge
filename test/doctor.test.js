@@ -12,6 +12,7 @@ const { parse, write, relative, moved } = require('../src/main/doctor/formula');
 const { asNumber, asDay, convert } = require('../src/main/doctor/checks');
 const { command } = require('../src/main/doctor/voice');
 const { checked, packet } = require('../src/main/doctor/plain');
+const { Calc } = require('../src/main/doctor/calc');
 const { links, Room } = require('../src/main/doctor/room');
 const { letters } = require('../src/main/doctor/refs');
 const { example } = require('../src/main/doctor/example');
@@ -256,4 +257,76 @@ test('a sheet with 20,000 formulas is explained without a wait', () => {
   const s = look([{ name: 'A', rows }]), at = Date.now(), { spoken } = s.explain();
   assert.ok(Date.now() - at < 3000, `${Date.now() - at} ms`);
   assert.match(spoken, /What comes out: /);
+});
+
+/** The same workbook with its days counted from 1904, as old Macs did. */
+const from1904 = (sheets) => { const b = book(wb(sheets)); return b.with({ 'xl/workbook.xml': b.get('xl/workbook.xml').replace('<sheets>', '<workbookPr date1904="1"/><sheets>') }); };
+const dayAt = (y, m, d) => Date.UTC(y, m - 1, d) / 864e5 + 25569;
+test('AGGREGATE that leaves hidden rows out is no finding, one that counts them is', () => {
+  const sum = (f) => { const l = orders((r) => { r.at(-1)[3] = { v: [f, 1], s: 1 }; }); l[0].off = [4]; return look(l).found.filter((x) => x.kind === 'hidden').length; };
+  for (const f of ['=AGGREGATE(9,5,D2:D11)', '=AGGREGATE(9,7,D2:D11)', '=AGGREGATE(14,5,D2:D11,1)', '=SUBTOTAL(109,D2:D11)']) assert.equal(sum(f), 0, f);
+  for (const f of ['=AGGREGATE(9,4,D2:D11)', '=AGGREGATE(9,6,D2:D11)', '=AGGREGATE(9,,D2:D11)', '=SUBTOTAL(9,D2:D11)', '=SUM(D2:D11)']) assert.equal(sum(f), 1, f);
+  // Neither of them ever leaves out a hidden column.
+  const wide = [{ name: 'S', cols: '<cols><col min="2" max="2" hidden="1"/></cols>', rows: [['Jan', 'Feb', 'Mar', 'Sum'], [5, 6, 7, ['=SUBTOTAL(109,A2:C2)', 18]]] }];
+  assert.equal(look(wide).found.filter((x) => x.kind === 'hidden').length, 1);
+});
+test('in a workbook that counts from 1904 days are worked out, checked and shown as they are', () => {
+  const at = (...d) => dayAt(...d) - 1462, rows = [['Day', 'Year', 'Next', 'Made']];
+  for (let i = 0; i < 6; i++) rows.push([{ v: at(2026, 3, 2 + i), s: 2 }, [`=YEAR(A${i + 2})`, 2026], { v: [`=EDATE(A${i + 2},1)`, at(2026, 4, 2 + i)], s: 2 }, { v: ['=DATE(2026,3,2)', at(2026, 3, 2)], s: 2 }]);
+  const s = new Session(from1904([{ name: 'S', rows }]), 'xlsx', { links: [] }), calc = new Calc(s.model), v = (r, c) => calc.value(s.model.cell(0, r, c));
+  assert.deepEqual([v(2, 2), v(2, 3), v(2, 4)], [2026, at(2026, 4, 2), at(2026, 3, 2)]);
+  const more = (f, want) => { const x = new Session(from1904([{ name: 'S', rows: [[{ v: at(2026, 3, 2), s: 2 }, { v: at(2026, 3, 13), s: 2 }, [f, 0]]] }]), 'xlsx', { links: [] }); assert.equal(new Calc(x.model).value(x.model.cell(0, 1, 3)), want, f); };
+  more('=WEEKDAY(A1,2)', 1); more('=NETWORKDAYS(A1,B1)', 10); more('=DATEDIF(A1,B1,"d")', 11); more('=EOMONTH(A1,0)', at(2026, 3, 31)); more('=MONTH(A1)', 3); more('=DAYS(B1,A1)', 11);
+  // Days as headings, and two that were swapped.
+  const swapped = [['Day', 'Sum'], ...[[2026, 3, 2], [2026, 3, 3], [2026, 5, 3], [2026, 3, 6], [2026, 3, 9], [2026, 3, 10]].map((d, i) => [{ v: at(...d), s: 2 }, i])];
+  const f = new Session(from1904([{ name: 'S', rows: swapped }]), 'xlsx', { links: [] }).found[0];
+  assert.match(f.what, /A4 says May 3, 2026, which is out of order\. Mar 5, 2026 would fit/);
+  assert.equal(f.options[0].edits[0].v, at(2026, 3, 5));
+  const head = new Session(from1904([{ name: 'S', rows: [['', { v: at(2026, 3, 2), s: 2 }], ['Tea', 5]] }]), 'xlsx', { links: [] });
+  assert.equal(head.labels.head(0, 2, 2), 'Mar 2, 2026');
+});
+test('a comma before three figures is asked about, unless the other entries of the column tell', () => {
+  assert.deepEqual([asNumber('1,234').v, asNumber('1,234').other, asNumber('$1,234').other, asNumber('1,234,567').other, asNumber('0,234').v], [1234, 1.234, undefined, undefined, 0.234]);
+  const col = (...extra) => { const rows = [['Item', 'Weight'], ['a', 5], ['b', 6], ['c', 7], ['d', '1,234'], ...extra.map((x, i) => [`e${i}`, x]), ['Total', ['=SUM(B2:B9)', 18]]]; return look([{ name: 'S', rows }]).found.find((x) => x.kind === 'text'); };
+  assert.deepEqual(col().options.map((o) => o.label), ['Read “1,234” as 1234', 'Read “1,234” as 1.234']);
+  assert.deepEqual(col('12,50').options.map((o) => o.edits[0].v), [1.234]);
+  assert.deepEqual(col('1,250.75').options.map((o) => o.edits[0].v), [1234]);
+  assert.equal(col('12,50', '12.50').options.length, 2, 'entries that disagree settle nothing');
+});
+test('a year of two figures is read as Excel reads it', () => {
+  const y = (s, late) => { const d = asDay(s, late); return d && new Date((d.v - 25569 + (late ? 1462 : 0)) * 864e5).getUTCFullYear(); };
+  assert.deepEqual(['25/12/98', '25/12/29', '25/12/30', '25 Dec 45', '25/12/1998', '25.12.07'].map((s) => y(s)), [1998, 2029, 1930, 1945, 1998, 2007]);
+  assert.deepEqual([y('25/12/98', true), y('25/12/1903', true)], [1998, null], 'and a workbook from 1904 has no day before it');
+});
+test('two ranges with a blank between them mean the cells in both', () => {
+  for (const f of ['SUM(A1:C5 B2:D8)', 'A:A 3:3', 'SUM(North Sales,B1)', 'S!A1:C3 S!B1:B9']) assert.equal(write(parse(f)), f);
+  assert.equal(write(parse('SUM( A1 , B2 ) + C1 * 2')), 'SUM(A1,B2)+C1*2');
+  assert.throws(() => parse('A1 5')); assert.throws(() => parse('5 A1'));
+  const s = look([{ name: 'S', rows: [[1, 2, 3, ['=SUM(A1:C2 B1:B3)', 7]], [4, 5, 6, ['=SUM(A1:A2 C1:C2)', { e: 1 }]], [0, 9, 0, ['=1:1 B:B', 2]]] }]), v = (r) => new Calc(s.model).value(s.model.cell(0, r, 4));
+  assert.deepEqual([v(1), v(2), v(3)], [7, { e: '#NULL!' }, 2]);
+  assert.deepEqual([...s.model.users(s.model.cell(0, 1, 2))].map((c) => c.r).sort(), [1, 3]);
+  assert.equal(s.model.users(s.model.cell(0, 3, 2)).size, 0, 'a cell in only one of the two is not read');
+  assert.equal(s.model.unread, 0);
+});
+test('the copy drops the old order of calculation however the file closes its entries', () => {
+  const b = book(wb(orders((r) => { r[5][3] = { v: 999, s: 1 }; }))), open = (s) => s.replace(/<(Relationship|Override)\b([^>]*?)\/>/g, '<$1$2></$1>');
+  const bytes = b.with({ 'xl/_rels/workbook.xml.rels': open(b.get('xl/_rels/workbook.xml.rels')), '[Content_Types].xml': open(b.get('[Content_Types].xml')) }), s = new Session(bytes, 'xlsx', { links: [] });
+  s.accept(1);
+  const out = book(Buffer.from(s.save().bytes));
+  assert.doesNotMatch(out.get('xl/_rels/workbook.xml.rels') + out.get('[Content_Types].xml') + out.names.join(), /calcChain/);
+  assert.match(out.get('xl/_rels/workbook.xml.rels'), /styles\.xml/);
+});
+test('what stands under a private heading stays here, and the look at the request says so', () => {
+  const [sheet] = orders((r) => { r[0] = ['Patient name', 'Price', 'Pieces', 'Amount', 'SSN']; r[5][0] = 'Nora Example'; r[5][3] = { v: 999, s: 1 }; for (let i = 1; i < 11; i++) r[i][4] = 700100200 + i; });
+  const { items, held } = packet(look([sheet])), text = JSON.stringify(items);
+  assert.ok(text.includes('$999.00'));
+  assert.doesNotMatch(text, /Nora|Thing [a-j]|7001002/);
+  assert.deepEqual(items[0].headings, ['Patient name', 'Price', 'Pieces', 'Amount', 'SSN'], 'and the name above is no heading');
+  assert.match(items[0].finding, /\(left out\), Amount \(D6\) is \$999/);
+  assert.deepEqual(held.map((x) => [x.name, x.why]).sort(), [['Patient name', 'personal details'], ['SSN', 'a private number or code']]);
+  const births = ['1990-03-01', '1980-05-02', '1985-07-03', '1970-09-04'].map((d, i) => [`p${i}`, { v: Date.parse(d) / 864e5 + 25569, s: 2 }]), own = packet(look([{ name: 'S', rows: [['Row', 'Date of birth'], ...births, ['p5', '13/11/1977']] }]));
+  assert.ok(own.items.length);
+  assert.doesNotMatch(JSON.stringify(own.items), /1977|1990|1970/, 'and of a private cell itself only the kind of finding is told');
+  assert.deepEqual(own.held.map((x) => x.name), ['Date of birth']);
+  assert.deepEqual(packet(look(orders((r) => { r[5][3] = { v: 999, s: 1 }; }))).held, []);
 });

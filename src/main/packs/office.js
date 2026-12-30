@@ -196,7 +196,8 @@ const op = (name) => ({
     try {
       const got = await run(agent, name, cmd, batch, signal);
       if (got.denied) return;
-      batch.notes.push(report(name, cmd, got));
+      const hint = (agent.office || pack.office).hint();
+      batch.notes.push(report(name, cmd, got) + (hint && ` Tell them:${hint}`));
     } catch (e) {
       if (signal.aborted || e.code === 'stopped') throw new Aborted();
       if (e.code === 'missing' && name === 'outlook') e.message = 'this Outlook can’t be reached that way; use the screen';

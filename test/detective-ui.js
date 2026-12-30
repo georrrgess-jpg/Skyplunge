@@ -88,3 +88,14 @@ test('The page says which private column was held back from the AI request, and 
   assert.doesNotMatch(await p.locator('.nd-packet').textContent(), /DOB|1990/);
   await clean(r, 'detective-held');
 });
+
+test('A column that can be read in two ways is said so before and with the answer', { skip, timeout: 75000 }, async (t) => {
+  const r = await open(t, { page: 'detective', also: ['detective'], width: 1180, theme: 'dark', key: false });
+  await r.p.getByText('Drop spreadsheets here').waitFor();
+  await r.drop(r.file('Figures.csv', 'Date,Amount\n3/4/2026,"1,234"\n5/6/2026,"2,500"'));
+  await r.p.getByLabel('Your question').waitFor();
+  await r.p.getByText(/Day and month in “Date” can be read either way round/).waitFor();
+  await r.press('Total amount', { exact: true });
+  assert.match(await r.p.locator('.nd-answer').innerText(), /I read 1,234 in “Amount” as 1234\./);
+  await clean(r, 'detective-doubts');
+});

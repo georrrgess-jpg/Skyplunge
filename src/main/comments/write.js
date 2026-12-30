@@ -158,7 +158,11 @@ function apply(bytes, { edits = [], replies = [], resolve = [], author = 'Bob', 
     let xml = decode(files[doc.comments]);
     const edits = [];
     if (notes) edits.push([doc.notes.to, notes]);
-    for (const [c, id] of marks) if (c.last) edits.push([c.last.start + 4, ` xmlns:w14="${W14}" w14:paraId="${id}"`]);
+    for (const [c, id] of marks) if (c.last) {
+      // Said twice, the name of the namespace would make the file unreadable for Word. One that stands for something else gets out of the way.
+      const said = c.last.attrs['xmlns:w14'], at = said === undefined || said === W14 ? 'w14' : 'bw14';
+      edits.push([c.last.start + 1 + c.last.name.length, `${said === W14 ? '' : ` xmlns:${at}="${W14}"`} ${at}:paraId="${id}"`]);
+    }
     for (const [at, text] of edits.sort((a, b) => b[0] - a[0])) xml = xml.slice(0, at) + text + xml.slice(at);
     files[doc.comments] = Buffer.from(xml);
   }

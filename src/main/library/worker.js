@@ -50,7 +50,12 @@ async function update({ roots, skip = [], avoid = [], pictures = false }) {
   const todo = news(files, known);
   at = { ...at, state: 'reading', done: 0, total: todo.length, cloud, more };
   tell(true);
+  let room = index.room; // adding up all of it after every file would take longer than reading them
   for (const f of todo) {
+    if (room <= 0 && (room = index.room) <= 0) {
+      at.more += todo.length - at.done;
+      break;
+    }
     if (stop) return;
     let doc;
     say({ event: 'at', file: f.file }); // so that it is known which one it was if this is the end of me
@@ -71,12 +76,9 @@ async function update({ roots, skip = [], avoid = [], pictures = false }) {
     if (stop) return;
     index.put(f, doc);
     at.done++;
+    room -= (doc.passages || []).reduce((n, p) => n + p.text.length, 0);
     tell();
     await rest();
-    if (at.done % 200 === 0 && index.full) {
-      at.more += todo.length - at.done;
-      break;
-    }
   }
 }
 

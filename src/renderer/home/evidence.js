@@ -11,7 +11,7 @@ const PRESETS = {
 };
 const ACCEPT = ['.pdf', '.docx', '.docm', '.xlsx', '.xlsm', '.pptx', '.pptm', '.csv', '.tsv', '.rtf', '.md', '.markdown', '.txt'];
 const gaps = (r) => r.state === 'ready' && r.cells.some((c) => !c);
-const doubtful = (r) => r.state !== 'pending' && (r.warning || gaps(r) || r.cells.some((c) => c?.conflict && !c.checked));
+const doubtful = (r) => r.state !== 'pending' && (r.warning || gaps(r) || r.cells.some((c) => (c?.conflict || c?.unsure) && !c.checked));
 const sample = () => ({
   name: 'Studio supplies', total: 3, done: 3, failed: 0, sample: true, fields: ['Vendor', 'Due date', 'Total'],
   rows: [['Paper.pdf', 'Paper Mill', 'Mar 18', '$175.00'], ['Ink.docx', 'Studio Ink', 'Mar 21', '$248.50'], ['Binders.txt', 'Book Bindery', null, '$96.00']].map(([name, vendor, due, total], i) => ({
@@ -127,6 +127,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
         const at = c.quote.indexOf(c.value);
         out.push(h('p', { class: 'ev-from' }, h('b', {}, field), `${r.name}, ${c.where.toLowerCase()}`), h('blockquote', { class: 'ev-quote', dir: 'auto' }, at < 0 ? c.quote : [c.quote.slice(0, at), h('mark', {}, c.value), c.quote.slice(at + c.value.length)]));
         if (c.conflict) out.push(note('The file has more than one value that fits. Look at it before you use this one.', 'wait'));
+        if (c.unsure) out.push(note(`This sentence does not clearly say that it is about “${field}”. Look at it before you use it.`, 'wait'));
         if (c.origin === 'ai') out.push(note('OpenAI found this one. The sentence is really in the file.', 'tip'));
         keys.push(button(c.checked ? 'Not checked yet' : 'This is right', safely(async () => {
           if (t.sample) c.checked = !c.checked, paint();
@@ -156,8 +157,8 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
       const held = grid.contains(document.activeElement) && document.activeElement.dataset.place, { scrollTop, scrollLeft } = grid;
       const heading = (text, i) => h('th', { scope: 'col', 'aria-sort': sort === i && (up ? 'ascending' : 'descending') }, h('button', { 'data-place': `sort${i}`, onclick: () => { up = sort !== i || !up; sort = i; paint(); } }, text, sort === i && (up ? ' ↑' : ' ↓')));
       const cell = (r, y, c, x) => {
-        const on1 = chosen === r.id && x === index, badge = c?.checked ? 'checked' : c?.conflict ? 'more than one' : '', text = c?.value || { pending: 'Waiting', failed: 'Can’t read' }[r.state] || 'Not found', key = `${y}-${x}`;
-        const b = h('button', { class: 'ev-cell', 'data-place': key, tabindex: on1 ? '0' : '-1', 'data-short': text.length <= 28, 'data-is': !c ? (r.state === 'pending' ? 'wait' : 'gap') : c.checked ? 'good' : c.conflict ? 'more' : null, 'aria-pressed': String(on1), 'aria-label': [t.fields[x], r.name, text, badge].filter(Boolean).join(', '),
+        const on1 = chosen === r.id && x === index, badge = c?.checked ? 'checked' : c?.conflict ? 'more than one' : c?.unsure ? 'have a look' : '', text = c?.value || { pending: 'Waiting', failed: 'Can’t read' }[r.state] || 'Not found', key = `${y}-${x}`;
+        const b = h('button', { class: 'ev-cell', 'data-place': key, tabindex: on1 ? '0' : '-1', 'data-short': text.length <= 28, 'data-is': !c ? (r.state === 'pending' ? 'wait' : 'gap') : c.checked ? 'good' : c.conflict || c.unsure ? 'more' : null, 'aria-pressed': String(on1), 'aria-label': [t.fields[x], r.name, text, badge].filter(Boolean).join(', '),
           onclick: () => {
             const was = grid.querySelector('.ev-cell[aria-pressed=true]');
             chosen = r.id;
@@ -171,7 +172,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
             const to = { ArrowUp: [y - 1, x], ArrowDown: [y + 1, x], ArrowLeft: [y, x - 1], ArrowRight: [y, x + 1], Home: [y, 0], End: [y, r.cells.length - 1] }[e.key], next = to && grid.querySelector(`[data-place="${to.join('-')}"]`);
             if (to) e.preventDefault();
             if (next) next.focus(), next.click();
-          } }, c?.checked && sign('check'), text, badge === 'more than one' && h('small', {}, 'more than one'));
+          } }, c?.checked && sign('check'), text, badge && !c.checked && h('small', {}, badge));
         return h('td', {}, b);
       };
       grid.replaceChildren(rows.length ? h('table', { 'aria-label': t.name }, h('thead', {}, h('tr', {}, heading('File', -1), ...t.fields.map(heading))), h('tbody', {}, ...rows.map((r, y) => h('tr', {}, h('th', { scope: 'row', title: r.name }, r.name), ...r.cells.map((c, x) => cell(r, y, c, x)))))) : h('p', { class: 'note' }, only ? 'Nothing needs a look any more.' : 'Nothing in the table fits that.'));

@@ -21,6 +21,7 @@ class Office {
   constructor({ helper = new Helper(), on = process.platform === 'win32', ...deps }) {
     Object.assign(this, { helper, on }, deps);
     this.pins = new Map(); // the document that this job is about, by program: whoever opens another one meanwhile is not in its way
+    this.warned = new Set(); // workbooks where he has said that Excel's own undo starts afresh
     this.mails = []; // as they were numbered last
     this.draft = null;
   }
@@ -28,6 +29,7 @@ class Office {
   /** A new job may be about another document. */
   begin() {
     this.pins.clear();
+    this.emptied = '';
     this.draft = null;
   }
 
@@ -58,7 +60,15 @@ class Office {
     const got = await this.helper.ask({ app: key, do: what, args, start, doc: pin, windows: windows.map((w) => Number(w.id)), title: windows[0]?.title || '' }, { signal });
     if (got.full && !doc) this.pins.set(key, got.full);
     if (got.undo) this.note(key, got);
+    if (got.emptied && !this.warned.has(got.full)) this.warned.add(got.full), (this.emptied = got.undo ? 'mine' : 'all');
     return got;
+  }
+
+  /** What there is to say once after a change in a workbook: Excel forgets what the user did before it. '' when nothing was lost. */
+  hint() {
+    const lost = this.emptied;
+    this.emptied = '';
+    return lost ? ` Ctrl+Z in Excel can’t go back past this any more${lost === 'mine' ? '; “undo that” takes back what I did' : ''}.` : '';
   }
 
   /** Another document from now on. */

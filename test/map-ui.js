@@ -94,3 +94,47 @@ test('moving a dot or its group only stages files, with equivalent keyboard cont
   assert.equal(r.state.sent.length, 0);
   r.fine();
 });
+
+test('a code project is looked at and not moved, and high contrast keeps the board readable', { skip, timeout: 50000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(process.env.BOB_TEST_HOME, 'map-code-'));
+  const library = new Library({ dir: path.join(dir, 'index'), roots: () => [dir] });
+  t.after(() => library.close());
+  const r = await open(t, { page: 'map', dir, also: ['map'], parts: { library: { library } } }), { p } = r;
+  for (let i = 0; i < 6; i++) r.file('shop' + i + '.js', "import './shop" + (i + 1) % 5 + ".js'; const orchard = 'cedar pine';");
+  r.state.picked = [dir];
+  await p.locator('.map-source').first().waitFor();
+  // Its sign is not the one of Maps itself.
+  const signs = await p.locator('.map-source svg').evaluateAll((l) => l.map((x) => x.innerHTML));
+  assert.equal(new Set(signs).size, signs.length);
+  await r.press(/Code project/);
+  await p.locator('.map-stage canvas').waitFor();
+  await p.locator('.map-finding', { hasText: 'No import found' }).getByText('1', { exact: true }).waitFor();
+  // The middle of the picture, as the most frequent colors in it.
+  const shades = () => p.locator('.map-stage canvas').evaluate(async (c) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = {};
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255) { const k = [d[i], d[i + 1], d[i + 2]].join(); seen[k] = (seen[k] || 0) + 1; }
+    return seen;
+  });
+  const usual = await shades();
+  await p.emulateMedia({ forcedColors: 'active' });
+  await p.waitForFunction(() => matchMedia('(forced-colors: active)').matches);
+  const [ground, ink] = await p.evaluate(() => {
+    const e = document.body.appendChild(document.createElement('i'));
+    const got = ['Canvas', 'CanvasText'].map((c) => { e.style.color = c; return getComputedStyle(e).color.match(/\d+/g).slice(0, 3).join(); });
+    e.remove();
+    return got;
+  });
+  const strong = await shades();
+  assert.ok((strong[ink] || 0) > 50 && (strong[ground] || 0) > 50, JSON.stringify({ ground, ink, strong: Object.entries(strong).sort((a, b) => b[1] - a[1]).slice(0, 4) }));
+  assert.notDeepEqual(strong, usual);
+  if (process.env.SHOT) await r.shot(process.env.SHOT);
+  await p.emulateMedia({ forcedColors: null });
+  await r.press('Grouped list');
+  assert.equal(await p.getByText('Stage this group').count(), 0);
+  await p.locator('.map-list [data-dot]').first().click();
+  await r.press('Put in group');
+  await p.locator('.map-draft').getByText('Source files stay where they are').waitFor();
+  assert.equal(await p.getByText('Review moves').count(), 0);
+  r.fine();
+});

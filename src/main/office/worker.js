@@ -14,6 +14,9 @@ parentPort.on('message', ({ id, ...job }) => {
     answer = { error: { code: e.code || 'failed', message: e.message, number: e.number } };
   } finally {
     com.release();
+    // Whoever closes Bob waits for this a moment, so that no program is left without anybody to let go of it.
+    Atomics.store(workerData.stop, 1, 1);
+    Atomics.notify(workerData.stop, 1);
   }
   parentPort.postMessage({ id, ...answer });
 });

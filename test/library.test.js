@@ -452,3 +452,44 @@ test('his window shows files with the signs that Windows has for them', async (t
   Object.defineProperty(process, 'platform', { value: 'linux' });
   assert.equal(await kind('pdf'), '');
 });
+
+const { zip } = require('./pretend-docs');
+const parts = async (t, name, files) => { const dir = folder(t); put(dir, { [name]: zip(files) }); return said(await extract(path.join(dir, name))); };
+test('a sheet whose cells do not say where they stand is read all the same', async (t) => {
+  const cell = (s) => `<c t="inlineStr"><is><t>${s}</t></is></c>`;
+  const book = (sheet) => ({ 'xl/workbook.xml': '<workbook><sheets><sheet name="S" r:id="rId1"/></sheets></workbook>', 'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Type="x/worksheet" Target="worksheets/sheet1.xml"/></Relationships>', 'xl/worksheets/sheet1.xml': `<worksheet><sheetData>${sheet}</sheetData></worksheet>` });
+  assert.match(await parts(t, 'a.xlsx', book(`<row>${cell('Item')}${cell('Place')}</row><row/><row>${cell('Kettle')}${cell('Attic')}</row>`)), /Item: Kettle \| Place: Attic/);
+  // One that does say it, with a gap, and the next one after it that does not.
+  assert.match(await parts(t, 'b.xlsx', book(`<row>${cell('Item')}${cell('Kind')}${cell('Place')}${cell('Note')}</row><row>${cell('Kettle')}<c r="C2" t="inlineStr"><is><t>Attic</t></is></c>${cell('Old')}</row>`)), /Item: Kettle \| Place: Attic \| Note: Old/);
+});
+test('an empty row does not move the rows after it', async (t) => {
+  const { xlsx: readSheet } = require('../src/main/library/office'), cell = (r, s) => `<c r="${r}" t="inlineStr"><is><t>${s}</t></is></c>`;
+  void t;
+  let got = null;
+  readSheet(zip({ 'xl/workbook.xml': '<workbook><sheets><sheet name="S" r:id="rId1"/></sheets></workbook>', 'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Type="x/worksheet" Target="worksheets/sheet1.xml"/></Relationships>', 'xl/worksheets/sheet1.xml': `<worksheet><sheetData><row r="1">${cell('A1', 'Item')}</row><row r="2" spans="1:1"/><row r="3">${cell('A3', 'Tea')}</row></sheetData></worksheet>` }),
+    { exactValues: true, where() {}, table: (rows, lines) => (got = [rows, lines]) });
+  assert.deepEqual(got, [[['Item'], [], ['Tea']], [1, 2, 3]]);
+});
+test('a table within a cell stays in that cell, and the row around it stays whole', async (t) => {
+  const p = (s) => `<w:p><w:r><w:t>${s}</w:t></w:r></w:p>`, tc = (...s) => `<w:tc>${s.join('')}</w:tc>`, tr = (...c) => `<w:tr>${c.join('')}</w:tr>`, tbl = (...r) => `<w:tbl>${r.join('')}</w:tbl>`;
+  const inner = tbl(tr(tc(p('Mon')), tc(p('9 to 5'))), tr(tc(p('Tue')), tc(p('closed'))));
+  const words = await parts(t, 'n.docx', { 'word/document.xml': `<w:document><w:body>${p('Before')}${tbl(tr(tc(p('Shop')), tc(p('Hours'), inner, p('all year')), tc(p('Phone'))), tr(tc(p('Bakery')), tc(p('n/a')), tc(p('none'))))}${p('After')}</w:body></w:document>` });
+  assert.match(words, /Shop \| Hours Mon 9 to 5; Tue closed all year \| Phone/);
+  assert.match(words, /Bakery \| n\/a \| none/);
+  assert.match(words, /Before[^]*After/);
+});
+test('a document that is cut off or packed in a strange way is said to be damaged', () => {
+  const { open } = require('../src/main/library/zip'), whole = zip({ 'a.txt': 'x'.repeat(50) }), end = whole.length - 22, dir = whole.readUInt32LE(end + 16);
+  assert.equal(open(whole).text('a.txt'), 'x'.repeat(50));
+  const bad = (at, n, two) => { const b = Buffer.from(whole); two ? b.writeUInt16LE(n, dir + at) : b.writeUInt32LE(n, dir + at); return () => open(b).text('a.txt'); };
+  for (const [name, get] of [['starts beyond the end', bad(42, 0xfffffff0)], ['starts just before it', bad(42, whole.length - 5)], ['longer than the file', bad(20, whole.length)], ['an unknown way of packing', bad(10, 99, true)]]) assert.throws(get, /the document is damaged/, name);
+});
+test('once the index is full nothing more goes into it, and the rest is counted', async (t) => {
+  const dir = folder(t), docs = folder(t), roots = put(docs, Object.fromEntries([1, 2, 3, 4].map((n) => [`Documents/Paper ${n}.docx`, docx('The kettle is in the attic. '.repeat(20))])));
+  const index = new Index(path.join(dir, 'index.db')), [first] = (await scan(roots)).files;
+  index.put(first, { passages: [{ text: 'x' }] });
+  index.db.prepare('UPDATE files SET letters = ?').run(250e6 - 100);
+  index.close();
+  const { update } = library(t, { roots, dir }), status = await update();
+  assert.deepEqual([status.files, status.more], [2, 2]);
+});

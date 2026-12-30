@@ -105,7 +105,8 @@ module.exports = (ctx) => {
     wish({ done }) { const w = wish; wish = null; if (done && w && report) aloud(summary()); return w; },
     preview: exclusive(async ({ ids }, valid, signal) => {
       if (!settings.key?.()) throw Error('Add your OpenAI key in Settings to get these sentences.');
-      return { items: (await room.ask('packet', { ids }, { signal })).items };
+      const { items, held } = await room.ask('packet', { ids }, { signal });
+      return { items, held };
     }),
     plain: exclusive(async ({ ids }, valid, signal) => {
       const { items, instructions } = await room.ask('packet', { ids }, { signal });

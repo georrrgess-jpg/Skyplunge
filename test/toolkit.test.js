@@ -769,3 +769,15 @@ test('how the names shall be is no name, and "in three" is three parts', () => {
   for (const [text, n] of [['split this pdf in three', 3], ['split this pdf into 4', 4], ['split this pdf in half', 2]]) assert.equal(understand(text)?.into, n, text);
   assert.equal(understand('split this pdf into single pages').every, 1);
 });
+
+test('a workbook whose formulas came without results is not turned into a list with silent holes', async (t) => {
+  const { book } = require('../src/main/rules/pages'), b0 = book(Buffer.from(sheets.writeXlsx([{ name: 'S', rows: [['Item', 'Sum'], ['Ink', '2'], ['Glue', '3']] }])));
+  const part = 'xl/worksheets/sheet1.xml', file = b0.with({ [part]: b0.get(part).replace('<v>3</v>', '<f>1+2</f><v></v>').replace('<v>2</v>', '<f>1+1</f><v>2</v>') });
+  assert.deepEqual(sheets.readXlsx(file)[0].unsaved, [[2, 1]]);
+  // Written by other programs, a number can carry its kind, and a day among them is still a day.
+  const day = b0.with({ [part]: b0.get(part).replace(/<c r="B2"[^>]*>/, '<c r="B2" s="2" t="n">').replace('<v>2</v>', '<v>46000</v>') });
+  assert.equal(sheets.readXlsx(day)[0].rows[1][1], '2025-12-09');
+  const b = await tools(t, { 'Downloads/data.xlsx': file });
+  b.select('Downloads/data.xlsx');
+  assert.match((await b.tell('Convert this Excel file to CSV')).text, /“data.csv” has 3 rows\. 1 cell is blank there, since the workbook has formulas without their results\. Save it once in Excel/);
+});

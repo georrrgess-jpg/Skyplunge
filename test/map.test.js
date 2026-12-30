@@ -95,7 +95,68 @@ test('only explicit projects read source, resolving local imports without visiti
   const { dots } = build({ ...spec, mode: 'code' });
   assert.equal(dots.length, 3);
   assert.deepEqual(dots.find((d) => d.title === 'index.js').missing, ['./absent']);
-  assert.deepEqual(dots.filter((d) => !d.unused).map((d) => d.place), [path.join('lib', 'tree.js')]);
+  // index.js is where it starts, so nobody imports it; tree.js in the root is the one that only shares its name.
+  assert.deepEqual(dots.filter((d) => d.unused).map((d) => d.place), ['tree.js']);
+});
+
+/** The map of a project from { path: text }: which files no import was found for, and what is missing where. */
+function project(t, files) {
+  const { spec, root } = fixture(t);
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), text);
+  }
+  const { dots, groups } = build({ ...spec, mode: 'code' }), at = (d) => d.place.replaceAll('\\', '/');
+  return { dots, groups, unused: dots.filter((d) => d.unused).map(at).sort(), missing: Object.fromEntries(dots.filter((d) => d.missing.length).map((d) => [at(d), d.missing])),
+    linked: (a, b) => dots.find((d) => at(d) === a).links.includes(dots.find((d) => at(d) === b).id) };
+}
+test('files that are used are not called unused: JavaScript and TypeScript', (t) => {
+  const got = project(t, {
+    'package.json': '{"main":"lib/entry","scripts":{"make":"node tasks/make.js"},"dependencies":{"react":"1"}}',
+    'index.html': '<script type="module" src="./src/page.js"></script><link href="src/look.css" rel="stylesheet">',
+    'lib/entry.js': 'x', 'tasks/make.js': 'x', 'src/look.css': '@import "./parts/ink.css";', 'src/parts/ink.css': 'a{}',
+    'src/page.js': "// far down\n" + 'const filler = 1;\n'.repeat(3000) + "import { a } from './deep/late.js';\nexport * from './button';\nimport(`./views/${name}.js`);\nimport logo from './logo.png';\nimport x from '@/shared/kit';",
+    'src/logo.png': 'x', 'src/deep/late.ts': "import type { T } from './types.d.ts'; import './view.jsx';", 'src/deep/types.d.ts': 'x', 'src/deep/view.tsx': 'x',
+    'src/button.tsx': "import './button.css'; new Worker(new URL('./button-worker.ts', import.meta.url)); [['a', 'b']]", 'src/button.css': 'b{}', 'src/button-worker.ts': 'x',
+    'src/views/one.js': "require('path').join(__dirname, '..', 'far', 'job.js')", 'src/far/job.js': 'x', 'src/shared/kit/index.ts': "import react from 'react'; import gone from './gone.js'", 'src/react.ts': 'x', 'src/button.test.ts': 'x', 'src/vite.config.ts': 'x',
+  });
+  assert.deepEqual(got.unused, ['src/react.ts'], 'which is not the package of that name');
+  assert.deepEqual(got.missing, { 'src/shared/kit/index.ts': ['./gone.js'] }, 'a picture and a list in brackets are not missing');
+  assert.ok(got.linked('src/page.js', 'src/deep/late.ts'));
+});
+test('files that are used are not called unused: other languages', (t) => {
+  const c = project(t, { 'src/main.c': '#include "util/list.h"\n#include <stdio.h>\nint main(void) { return 0; }', 'src/util/list.h': 'x', 'src/util/list.c': '#include "list.h"', 'include/api/old.h': 'x', 'src/old.c': 'x', 'src/only.cpp': 'x', 'include/api/net.hpp': 'x', 'src/net.cpp': '#include <api/net.hpp>' });
+  assert.deepEqual(c.unused, ['include/api/old.h', 'src/old.c']);
+  const go = project(t, { 'go.mod': 'module example.com/shop\n', 'main.go': 'package main\nimport (\n  "errors"\n  st "example.com/shop/internal/store"\n)\nfunc main() {}', 'internal/store/a.go': 'package store', 'internal/store/b.go': 'package store', 'errors/e.go': 'package errors' });
+  assert.deepEqual(go.unused, ['errors/e.go'], 'a package of Go itself is not the folder of that name');
+  const rs = project(t, { 'src/main.rs': 'mod shop;\nfn main() {}', 'src/shop/mod.rs': 'pub mod price;\nuse crate::till::Till;', 'src/shop/price.rs': 'x', 'src/till.rs': 'x', 'src/dust.rs': 'x' });
+  assert.deepEqual(rs.unused, ['src/dust.rs']);
+  const java = project(t, { 'src/com/shop/App.java': 'package com.shop;\nimport com.shop.data.Row;\nclass App { public static void main(String[] a) { new Till(); } }', 'src/com/shop/Till.java': 'class Till {}', 'src/com/shop/data/Row.java': 'class Row {}', 'src/com/shop/Dust.java': 'class Dust {}' });
+  assert.deepEqual(java.unused, ['src/com/shop/Dust.java']);
+  const cs = project(t, { 'Program.cs': 'class Program { static void Main() { var w = new Window(); "x".Loud(); } }', 'Views/Window.cs': 'partial class Window {}', 'Views/Window.Look.cs': 'partial class Window {}', 'Dust.cs': 'class Dust {}' });
+  assert.deepEqual(cs.unused, ['Dust.cs']);
+  const py = project(t, { 'run.py': 'from shop import till\nfrom shop.data import (\n  rows,\n  Table,\n)\nimport helpers as h\nif __name__ == "__main__": pass', 'helpers.py': 'x', 'shop/__init__.py': '', 'shop/till.py': 'from . import coins\nfrom .gone import x', 'shop/coins.py': 'x', 'shop/data/__init__.py': '', 'shop/data/rows.py': 'x', 'shop/dust.py': 'x' });
+  assert.deepEqual([py.unused, py.missing], [['shop/dust.py'], { 'shop/till.py': ['.gone'] }]);
+});
+test('what one finds in a group does not hang on the names of the files, and a chain of neighbours is no single heap', () => {
+  const { graph } = require('../src/main/map/graph');
+  const word = (n) => 'w' + [...String(n)].map((c) => 'bcdfghklmn'[c]).join('a') + 'x';
+  // Each note shares words with the one before and the one after it. All of that used to become one group.
+  for (const n of [20, 300, 2000]) {
+    const rows = Array.from({ length: n }, (_, i) => ({ key: String(i).padStart(4, '0'), title: String(i), kind: 'Note', text: [0, 1, 2, 3].flatMap((k) => [word(i + k), word(7000 + i + k)]).join(' ') }));
+    const at = performance.now(), { groups } = graph(rows), took = performance.now() - at;
+    assert.ok(Math.max(...groups.map((g) => g.ids.length)) <= 12, `${n}: ${groups[0].ids.length}`);
+    assert.ok(groups.filter((g) => !g.isolated).length >= n / 12);
+    for (const g of groups) assert.ok(Math.max(...g.ids) - Math.min(...g.ids) < 12, 'and only neighbours are together');
+    assert.ok(took < 8000, String(took));
+    assert.deepEqual(graph(rows).groups, groups);
+  }
+  // One topic at the two ends of the alphabet, with a hundred others about something else between them.
+  const mixed = Array.from({ length: 120 }, (_, i) => ({ key: String(i).padStart(3, '0'), title: String(i), kind: 'Note', text: (i < 5 || i > 114 ? 'magnolia garden seedling' : 'invoice payment ledger') + ' summary' }));
+  const { dots, groups } = graph(mixed);
+  assert.equal(groups.length, 2);
+  assert.equal(dots[0].group, dots[119].group);
+  assert.ok(dots[2].links.length === 8);
 });
 
 test('research only uses the selected saved sources and associated local excerpts', () => {
@@ -194,6 +255,32 @@ test('review is mandatory, cancellation and stale sources are safe, and an appro
   assert.ok(files.every((f) => fs.existsSync(f)));
   await assert.rejects(decide([0], () => fs.appendFileSync(files[0], 'extra')), /changed/);
   assert.ok(files.every((f) => fs.existsSync(f)));
+});
+
+test('two files of one name both survive, and the files of a software project stay where they are', async (t) => {
+  const { ask, ctx, pages, put, root } = session(t);
+  const files = [put('one/List.txt', 'Roofing repair estimate one'), put('two/List.txt', 'Roofing repair estimate two'), put('app/docs/Plan.txt', 'Roofing repair estimate app')];
+  fs.writeFileSync(path.join(root, 'app', 'package.json'), '{}');
+  const data = await ask('build', { mode: 'folder' }), of = (s) => data.dots.find((d) => d.place.replaceAll('\\', '/') === s);
+  const review = (list) => ask('review', { map: data.id, phrase: 'do it for real', changes: list.map((s) => ({ id: of(s).id, group: 0 })) });
+  await assert.rejects(review(['one/List.txt', 'app/docs/Plan.txt']), /“Plan\.txt” belongs to the project in “app”/);
+  ctx.settings.get = (k) => k === 'approval' ? 'never' : true;
+  const action = review(['one/List.txt', 'two/List.txt']);
+  action.catch(() => {});
+  for (let i = 0; i < 100 && !pages.review.view().current; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  const card = pages.review.view().current;
+  pages.review.decide({ id: card.id, selected: [0, 1] });
+  await action;
+  const dir = path.join(root, data.groups[0].destination), now = fs.readdirSync(dir).sort();
+  assert.deepEqual(now, ['List (2).txt', 'List.txt']);
+  assert.deepEqual(now.map((n) => fs.readFileSync(path.join(dir, n), 'utf8')).sort(), ['Roofing repair estimate one', 'Roofing repair estimate two']);
+  assert.ok(fs.existsSync(files[2]));
+  // A code project is only looked at.
+  fs.writeFileSync(path.join(root, 'index.js'), "import './lib.js'");
+  fs.writeFileSync(path.join(root, 'lib.js'), 'x');
+  const code = await ask('build', { mode: 'code' });
+  assert.equal(code.movable, false);
+  await assert.rejects(ask('review', { map: code.id, phrase: 'do it for real', changes: [{ id: 0, group: 0 }] }), /would break the project/);
 });
 
 test('map requests take the private voice route with the other parts installed', async (t) => {

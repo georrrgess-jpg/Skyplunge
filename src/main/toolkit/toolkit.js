@@ -15,6 +15,7 @@ const { key } = require('../undo/where');
 
 const no = (message) => Object.assign(new Error(message), { said: true });
 const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+const blanks = (n) => (n ? ` ${count(n, 'cell is', 'cells are')} blank there, since the workbook has formulas without their results. Save it once in Excel and ask me again.` : '');
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const cut = (s, n = 60) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -314,7 +315,7 @@ class Toolkit {
     if (!got.bytes) throw no('They are all empty.');
     const wanted = path.join(await this.dir(files[0]), `${(name || `${stem(files[0])} combined`).replace(/[<>:"/\\|?*]/g, ' ').trim().slice(0, 150)}.xlsx`);
     const made = await this.save(job, got.bytes, wanted, files[0]), to = made.file;
-    return this.told(`${count(files.length, 'file')} are in “${base(to)}” now, ${got.alike ? `one under the other, ${count(got.rows, 'row')} in all` : `each on a sheet of its own, as their columns differ`}.`, 'Done, they are in one file.', [to], [this.row(to, `${got.alike ? count(got.rows, 'row') : count(got.tables, 'sheet')}, ${size(made.size)}`)]);
+    return this.told(`${count(files.length, 'file')} are in “${base(to)}” now, ${got.alike ? `one under the other, ${count(got.rows, 'row')} in all` : `each on a sheet of its own, as their columns differ`}.${blanks(got.unsaved)}`, 'Done, they are in one file.', [to], [this.row(to, `${got.alike ? count(got.rows, 'row') : count(got.tables, 'sheet')}, ${size(made.size)}`)]);
   }
 
   async split(job, { every, into, at }) {
@@ -480,6 +481,7 @@ class Toolkit {
     // Only retain sheet identities across the preview, never the bytes of an
     // entire batch of workbooks. Check the source again before exporting.
     const outputs = [];
+    let empty = 0;
     for (const file of files) {
       this.stopped(job);
       const stamp = await hands.stamp(file);
@@ -494,11 +496,12 @@ class Toolkit {
       if (!items.length) continue;
       const now = await hands.stamp(file), then = items[0].stamp;
       if (!hands.unchanged(now, then) || now.id !== then.id) throw no(`“${cut(base(file))}” changed during review. Please try again.`);
-      const { rows, files: out } = await job.run('sheet', { file, to, only: items.map((item) => item.i) });
+      const { rows, files: out, unsaved = 0 } = await job.run('sheet', { file, to, only: items.map((item) => item.i) });
       if (out.length !== items.length || out.some((f, i) => f.name !== items[i].detail)) throw no('The sheets changed during review. Please try again.');
+      empty += unsaved;
       for (const [i, f] of out.entries()) made.push({ ...(await this.save(job, f.bytes, items[i].to, file)), rows: rows[i] });
     }
-    return this.told(made.length === 1 ? `“${base(made[0].file)}” has ${count(made[0].rows, 'row')}.` : `I made ${made.length} files${files.length === 1 ? ', one for each sheet' : ''}.`, 'Done.', made.map((m) => m.file), made.map((m) => this.row(m.file, `${count(m.rows, 'row')}, ${size(m.size)}`)));
+    return this.told((made.length === 1 ? `“${base(made[0].file)}” has ${count(made[0].rows, 'row')}.` : `I made ${made.length} files${files.length === 1 ? ', one for each sheet' : ''}.`) + blanks(empty), 'Done.', made.map((m) => m.file), made.map((m) => this.row(m.file, `${count(m.rows, 'row')}, ${size(m.size)}`)));
   }
 
   // --- pictures -------------------------------------------------------------------------------------

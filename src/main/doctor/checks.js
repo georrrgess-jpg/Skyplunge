@@ -32,6 +32,7 @@ class Checks {
     this.calc = new Calc(model, { open: new Set() }); // the results of the file as they are
     this.keys = new Map();
   }
+  shows(cell) { return show(cell.v, cell.look, { late: this.model.late }); }
   key(cell) { if (!cell) return ''; let k = this.keys.get(cell); if (k === undefined) this.keys.set(cell, (k = cell.tree ? relative(cell.tree, cell.r, cell.c) : `?${cell.r}:${cell.c}`)); return k; }
   add(kind, cells, more) {
     const f = { kind, n: cells[0].n, cells, title: KINDS[kind], options: [], ...more };
@@ -83,7 +84,7 @@ class Checks {
       this.add(hand ? 'typed' : 'odd', cells, {
         near: [h.from], label,
         what: hand ? `${places(cells)} ${cells.length > 1 ? 'hold typed numbers' : 'holds a typed number'}, while the cells ${where} calculate.` : `${places(cells)} ${cells.length > 1 ? 'calculate' : 'calculates'} in another way than the cells ${where}.`,
-        shows: { has: hand ? show(first.v, first.look) : `=${first.f}`, neighbor: `=${gone}` },
+        shows: { has: hand ? this.shows(first) : `=${first.f}`, neighbor: `=${gone}` },
         options: [{ id: 'same', label: 'Calculate like its neighbors', edits }],
       });
     }
@@ -265,19 +266,28 @@ class Checks {
 
   // 4: what a sum passes over, because it is text
   texts() {
-    const groups = new Map();
+    const groups = new Map(), marks = new Map();
     for (const [n, sheet] of this.model.sheets.entries()) for (const cell of sheet.cells.values()) {
       if (cell.f !== undefined || typeof cell.v !== 'string' || cell.v.length > 24 || !/\d/.test(cell.v)) continue;
       const got = asNumber(cell.v);
       if (!got) continue;
+      const k = `${n}:${cell.c}`, own = marks.get(k);
+      own ? own.push(cell.v) : marks.set(k, [cell.v]);
       const head = this.labels.head(n, cell.r, cell.c), around = this.around(cell);
       if (IDS.test(head) && around.numbers < around.texts * 4) continue;
       const read = this.summed(cell);
       if (!read && (around.numbers < 2 || around.numbers < around.texts)) continue;
-      const k = `${n}:${cell.c}`, l = groups.get(k);
+      const l = groups.get(k);
       l ? l.push([cell, got]) : groups.set(k, [[cell, got]]);
     }
-    for (const list of groups.values()) {
+    for (const [k, list] of groups) {
+      // 12,50 in the same column settles how 1,234 is meant.
+      const mark = markOf(marks.get(k) || []);
+      if (mark) for (const [cell, g] of list) if (g.other !== undefined) {
+        const [whole, part] = cell.v.includes(',') ? [g.v, g.other] : [g.other, g.v];
+        g.v = cell.v.includes(mark) ? part : whole;
+        delete g.other;
+      }
       const cells = list.map(([c]) => c), two = list.some(([, g]) => g.other !== undefined);
       const option = (pick, id, label) => ({ id, label, edits: list.map(([cell, g]) => ({ cell, v: pick(g) })) }), first = list.find(([, g]) => g.other !== undefined)?.[1];
       this.add('text', cells, {
@@ -363,7 +373,7 @@ class Checks {
   together(a, b) { return !!this.summed(a) && this.summed(a) === this.summed(b); }
   unitFinding(cells, what, options, why = '') {
     for (const c of cells) { const f = this.taken.get(c); if (f?.kind === 'text') { f.cells = f.cells.filter((x) => x !== c); f.options.forEach((o) => { o.edits = o.edits.filter((e) => e.cell !== c); }); if (!f.cells.length) this.found = this.found.filter((x) => x !== f); } }
-    this.add('units', cells, { label: this.labels.head(cells[0].n, cells[0].r, cells[0].c), what, options, why, shows: { has: show(cells[0].v, cells[0].look) } });
+    this.add('units', cells, { label: this.labels.head(cells[0].n, cells[0].r, cells[0].c), what, options, why, shows: { has: this.shows(cells[0]) } });
   }
   /** A column that names the unit of each row, and a sum that pays no attention to it. */
   unitColumns() {
@@ -398,8 +408,8 @@ class Checks {
       if (real.length >= 5) {
         const order = real.map((c) => c.v), up = order.filter((v, i) => i && v >= order[i - 1]).length, mid = [...order].sort((a, b) => a - b)[order.length >> 1], near = [...order].map((v) => Math.abs(v - mid)).sort((a, b) => a - b)[Math.floor(order.length * 0.75)];
         for (const [i, c] of real.entries()) {
-          const a = order[i - 1], b = order[i + 1], turned = turn(c.v);
-          if (up >= (order.length - 1) * 0.75 && turned !== null && ((a !== undefined && c.v < a) || (b !== undefined && c.v > b)) && (a === undefined || turned >= a) && (b === undefined || turned <= b) && !(a !== undefined && b !== undefined && a > b)) this.add('dates', [c], { label: this.labels.head(c.n, c.r, c.c), title: 'Day and month look swapped', what: `${at(c)} says ${show(c.v, c.look)}, which is out of order. ${day(turned, late)} would fit between its neighbors.`, shows: { has: day(c.v, late), neighbor: day(turned, late) }, options: [{ id: 'turn', label: `Make it ${day(turned, late)}`, edits: [{ cell: c, v: turned }] }] });
+          const a = order[i - 1], b = order[i + 1], turned = turn(c.v, late);
+          if (up >= (order.length - 1) * 0.75 && turned !== null && ((a !== undefined && c.v < a) || (b !== undefined && c.v > b)) && (a === undefined || turned >= a) && (b === undefined || turned <= b) && !(a !== undefined && b !== undefined && a > b)) this.add('dates', [c], { label: this.labels.head(c.n, c.r, c.c), title: 'Day and month look swapped', what: `${at(c)} says ${this.shows(c)}, which is out of order. ${day(turned, late)} would fit between its neighbors.`, shows: { has: day(c.v, late), neighbor: day(turned, late) }, options: [{ id: 'turn', label: `Make it ${day(turned, late)}`, edits: [{ cell: c, v: turned }] }] });
           else if (Math.abs(c.v - mid) > 3650 && near < 1100) this.add('dates', [c], { label: this.labels.head(c.n, c.r, c.c), title: 'A year that doesn’t fit', what: `${at(c)} says ${day(c.v, late)}, while the other dates lie around ${day(mid, late).split(', ')[1]}.`, shows: { has: day(c.v, late) }, why: 'I can’t know the right year, so you have to type this one.' });
         }
       }
@@ -427,9 +437,9 @@ class Checks {
         const s = model.sheets[p.n];
         if (s.hidden) { const l = sheetsIn.get(p.n) || sheetsIn.set(p.n, new Set()).get(p.n); l.add(cell); continue; }
         if ((!s.rows.size && !s.cols.size) || p.up?.k !== 'fn' || !(SUMS.has(p.up.name) || WISHES.has(p.up.name)) || home.rows.has(cell.r) || home.cols.has(cell.c)) continue;
-        const how = ['SUBTOTAL', 'AGGREGATE'].includes(p.up.name) ? p.up.args[0]?.v : 0;
-        if (how > 100 || (how && s.filtered)) continue;
-        if (p.r2 > p.r1) for (const r of s.rows) if (r >= p.r1 && r <= p.r2) this.unseenIn(blocks, p, cell, 'r', r);
+        // SUBTOTAL says with its first number that hidden rows stay out, AGGREGATE with its second. Neither ever leaves out a column.
+        const own = ['SUBTOTAL', 'AGGREGATE'].includes(p.up.name), out = p.up.name === 'SUBTOTAL' ? typed(p.up.args[0]) > 100 : own && [1, 3, 5, 7].includes(typed(p.up.args[1]));
+        if (p.r2 > p.r1 && !out && !(own && s.filtered)) for (const r of s.rows) if (r >= p.r1 && r <= p.r2) this.unseenIn(blocks, p, cell, 'r', r);
         if (p.c2 > p.c1) for (const c of s.cols) if (c >= p.c1 && c <= p.c2) this.unseenIn(blocks, p, cell, 'c', c);
       }
     }
@@ -613,7 +623,7 @@ function exact(node) {
 const ERRORS = { '#DIV/0!': 'it divides by nothing', '#N/A': 'what it looks for is not in the list', '#VALUE!': 'it calculates with something that is no number', '#NAME?': 'it uses a name that doesn’t exist', '#NUM!': 'the result is no possible number', '#REF!': 'it points to cells that were deleted', '#NULL!': 'two ranges in it don’t meet' };
 function runs(list) { const out = []; for (const i of [...new Set(list)].sort((a, b) => a - b)) { if (out.length && out.at(-1)[1] === i - 1) out.at(-1)[1] = i; else out.push([i, i]); } return out; }
 
-/** "1,234.50 " as { v }, or with .other when the point could be either. Codes such as 007 and dates stay text. */
+/** "1,234.50 " as { v }, or with .other when the point or the comma could be either. Codes such as 007 and dates stay text. */
 function asNumber(s) {
   let t = s.replace(/[\s\u00a0\u202f']/g, '').replace(/^[$€£¥]|[$€£¥]$/g, '');
   const minus = /^-|-$|^\(.*\)$/.test(t), part = t.endsWith('%');
@@ -626,13 +636,27 @@ function asNumber(s) {
   if (groups.length > 2) return groups.slice(1).every((g) => g.length === 3) && groups[0].length < 4 ? { v: sign(Number(groups.join(''))), text: `“${s.trim()}”` } : null;
   const point = sign(Number(groups.join('.'))), whole = sign(Number(groups.join('')));
   if (groups[1].length !== 3 || groups[0].length > 3 || groups[0] === '0') return { v: point, text: `“${s.trim()}”` };
-  return mark === ',' ? { v: whole, text: `“${s.trim()}”` } : { v: point, other: whole, text: `“${s.trim()}”` };
+  // Dollars and pounds have a comma before the thousands and no tenth of a cent.
+  if (mark === ',' && /[$£]/.test(s)) return { v: whole, text: `“${s.trim()}”` };
+  return mark === ',' ? { v: whole, other: point, text: `“${s.trim()}”` } : { v: point, other: whole, text: `“${s.trim()}”` };
+}
+/** Which sign the other entries of a column have before their decimals: '.' or ',', or '' when they don't tell or don't agree. */
+function markOf(texts) {
+  const seen = new Set();
+  for (const s of texts) {
+    const t = s.replace(/[^\d.,]/g, ''), signs = t.replace(/\d/g, ''), last = signs.at(-1);
+    if (!last || !asNumber(s)) continue;
+    const tail = t.length - 1 - t.lastIndexOf(last);
+    if (signs.length > 1 && new Set(signs).size === 1) seen.add(last === '.' ? ',' : '.'); // 1.234.567
+    else if (signs.length > 1 || tail !== 3 || /^0?[.,]/.test(t)) seen.add(last);
+  }
+  return seen.size === 1 ? [...seen][0] : '';
 }
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 /** "13/04/2026", "Apr 13, 2026" as the number of a day; .other when day and month could be swapped. */
 function asDay(s, late) {
   if (s.length > 30) return null;
-  const t = s.trim(), of = (y, m, d) => { y = +y < 100 ? 2000 + +y : +y; const x = new Date(Date.UTC(y, m - 1, d)); return x.getUTCMonth() === m - 1 && x.getUTCDate() === +d && y > 1900 && y < 2200 ? x.getTime() / 864e5 + 25569 - (late ? 1462 : 0) : null; };
+  const t = s.trim(), of = (y, m, d) => { y = String(y).length < 3 ? +y + (+y < 30 ? 2000 : 1900) : +y; const x = new Date(Date.UTC(y, m - 1, d)); return x.getUTCMonth() === m - 1 && x.getUTCDate() === +d && y >= (late ? 1904 : 1901) && y < 2200 ? x.getTime() / 864e5 + 25569 - (late ? 1462 : 0) : null; };
   let m;
   if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t))) { const v = of(m[1], +m[2], +m[3]); return v && { v, form: 'year' }; }
   if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/.exec(t))) { const us = of(m[3], +m[1], +m[2]), eu = of(m[3], +m[2], +m[1]), dot = t.includes('.'); const [v, other] = dot ? [eu, us] : [us, eu]; return v === null && other === null ? null : v !== null && other !== null && v !== other && !dot ? { v, other, form: 'slash' } : { v: v ?? other, form: dot ? 'dot' : 'slash' }; }
@@ -641,7 +665,7 @@ function asDay(s, late) {
   return null;
 }
 /** The same date with day and month the other way round, when that is another date. */
-function turn(v) { const d = new Date(Math.round((v - 25569) * 864e5)), day1 = d.getUTCDate(), m = d.getUTCMonth() + 1; return day1 > 12 || day1 === m ? null : Date.UTC(d.getUTCFullYear(), day1 - 1, m) / 864e5 + 25569; }
+function turn(v, late) { const from = 25569 - (late ? 1462 : 0), d = new Date(Math.round((v - from) * 864e5)), day1 = d.getUTCDate(), m = d.getUTCMonth() + 1; return day1 > 12 || day1 === m ? null : Date.UTC(d.getUTCFullYear(), day1 - 1, m) / 864e5 + from; }
 
 const UNITS = { kg: ['m', 1], g: ['m', 0.001], mg: ['m', 1e-6], t: ['m', 1000], lb: ['m', 0.45359237], lbs: ['m', 0.45359237], oz: ['m', 0.028349523125], km: ['l', 1000], m: ['l', 1], cm: ['l', 0.01], mm: ['l', 0.001], mi: ['l', 1609.344], ft: ['l', 0.3048], in: ['l', 0.0254], yd: ['l', 0.9144], l: ['v', 1], ml: ['v', 0.001], cl: ['v', 0.01], gal: ['v', 3.785411784], h: ['t', 60], hr: ['t', 60], hrs: ['t', 60], hours: ['t', 60], min: ['t', 1], days: ['t', 1440], day: ['t', 1440], pcs: ['p', 1], pc: ['p', 1], units: ['p', 1], boxes: ['b', 1], box: ['b', 1], dozen: ['p', 12] };
 const unitWord = (s) => { const w = s.trim().replace(/\.$/, '').toLowerCase(); return Object.hasOwn(UNITS, w) ? w : w === '%' ? '%' : ''; };

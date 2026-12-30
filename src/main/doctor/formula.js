@@ -53,7 +53,8 @@ function brackets(s) {
 }
 
 const ORDER = { '=': 1, '<': 1, '>': 1, '<=': 1, '>=': 1, '<>': 1, '&': 2, '+': 3, '-': 3, '*': 4, '/': 4, '^': 5 };
-/** The tree of a formula, without the sign "=" in front. Kinds: num, str, bool, err, ref, name, fn, bin, un, pct, arr, none, union */
+const PLACE = new Set(['ref', 'name', 'span', 'union', 'group', 'fn', 'cross']);
+/** The tree of a formula, without the sign "=" in front. Kinds: num, str, bool, err, ref, name, fn, bin, un, pct, arr, none, union, cross */
 function parse(text) {
   const list = tokens(text.replace(/^=/, ''));
   let i = 0, deep = 0;
@@ -72,6 +73,8 @@ function parse(text) {
   function unary() {
     if (is('op') && ['-', '+', '@'].includes(list[i].v)) { const op = list[i++].v; return { k: 'un', op, a: unary() }; }
     let v = primary();
+    // A blank between two places means the cells that lie in both.
+    while (PLACE.has(v.k) && list[i]?.spaced && (is('ref') || is('name') || is('fn') || (is('(') && v.k !== 'name'))) v = { k: 'cross', a: v, b: primary() };
     while (is('op', '%') || is('op', '#')) v = { k: list[i++].v === '%' ? 'pct' : 'spill', a: v };
     return v;
   }
@@ -171,6 +174,7 @@ function write(node, ref = refText) {
     case 'spill': return `${w(node.a)}#`;
     case 'group': return `(${w(node.a)})`;
     case 'union': return `(${node.all.map(w).join(',')})`;
+    case 'cross': return `${w(node.a)} ${w(node.b)}`;
     case 'span': return `${w(node.a)}:${w(node.b)}`;
     case 'arr': return `{${node.rows.map((r) => r.map((v) => (typeof v === 'string' ? `"${v.replace(/"/g, '""')}"` : v?.e || (v === true ? 'TRUE' : v === false ? 'FALSE' : String(v)))).join(',')).join(';')}}`;
     default: throw fail('a formula that I can’t write');

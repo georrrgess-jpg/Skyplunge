@@ -240,3 +240,22 @@ test('a birthday or diagnosis in a document is not among the passages for OpenAI
   assert.deepEqual(prepare(pages, ['Fee', 'Date of birth', 'SSN', 'IBAN']), { fields: ['Fee'], excerpts: ['Fee due Friday'] });
   assert.deepEqual(prepare([page('Address: 5 Pine St\nFee: 20')], ['Fee']).excerpts, ['Address: 5 Pine St\nFee: 20']);
 });
+
+test('a figure that the sentence gives for another column does not land in this one', async () => {
+  const got = async (fields, text, at, value, quote = text) => (await answer(fixture([[at, 1, value, quote]]), prepare([page(text)], fields)))[at - 1];
+  const cols = ['Rent', 'Deposit', 'Late fee'];
+  assert.equal(await got(cols, 'The deposit is $500 and it is paid back later.', 1, '$500'), null);
+  assert.equal(await got(cols, 'Rent: 900. Deposit: 500.', 1, '500', 'Deposit: 500'), null);
+  assert.equal(await got(['Total', 'Total tax'], 'Total tax: 20', 1, '20'), null);
+  assert.equal(await got(['Cost', 'Fee'], 'Fee: 20', 1, '20'), null);
+  // Its own, said straight, in other words, or after the figure.
+  for (const [fields, text, at, value] of [
+    [cols, 'Rent: 900', 1, '900'], [cols, 'Rent 900, Deposit 500', 1, '900'], [cols, 'Rent 900, Deposit 500', 2, '500'], [cols, 'The lease is for $900 a month.', 1, '$900'],
+    [cols, 'Late payment fee of $25', 3, '$25'], [['End date', 'Start'], 'The lease expires on 31 March 2028.', 1, '31 March 2028'], [['Total', 'Tax'], 'Total including tax: 120', 1, '120'],
+    [['Total', 'Total tax'], 'Total tax: 20', 2, '20'], [['Tenant', 'Landlord'], 'Acme Ltd (landlord)', 2, 'Acme Ltd'],
+  ]) assert.deepEqual(await got(fields, text, at, value), { value, quote: text, where: 'page 1' }, text);
+  // Real, but not named there, or named beside another one: somebody had better look.
+  for (const [fields, text, at, value] of [
+    [['Supplier'], 'Thank you for choosing Acme Ltd', 1, 'Acme Ltd'], [cols, 'Rent 900, Deposit 500', 1, '500'],
+  ]) assert.deepEqual(await got(fields, text, at, value), { value, quote: text, where: 'page 1', unsure: true }, text);
+});

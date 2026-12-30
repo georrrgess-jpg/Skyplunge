@@ -68,6 +68,17 @@ test('the script for Windows has no double quote, and its brackets close', () =>
   for (const [a, b] of ['()', '{}', '[]']) assert.equal(s.split(a).length, s.split(b).length, a);
 });
 
+test('a PDF is not held on to, and with many languages a page on its side is still turned', () => {
+  const s = script('bob-x');
+  // How it goes on Windows is tested there; here only that nothing of it gets lost.
+  assert.match(s, /Open\(\$path, \[IO\.FileMode\]::Open, \[IO\.FileAccess\]::Read, \[IO\.FileShare\]'ReadWrite, Delete'\)/);
+  assert.match(s, /\$n -ge \$pages\) \{ Free-Doc \}/);
+  assert.ok(s.indexOf('function Free-Doc') < s.indexOf('function Open-Doc') && s.indexOf('function Open-Doc') < s.indexOf('while ($true)'));
+  const more = /\$more = @\(\);[^]*?foreach \(\$m in ([^)]*)\)/.exec(s);
+  assert.match(more[0], /\$more\.Count -lt 3[^]*Clockwise90Degrees', 'Clockwise270Degrees', 'Clockwise180Degrees/);
+  assert.equal(more[1], '$more', 'none of them is cut off');
+});
+
 // A helper that speaks as the script does.
 const HELPER = `
 const s = require('net').connect(process.argv[1]); let rest = '';

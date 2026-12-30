@@ -5,10 +5,11 @@ import { ICONS } from '../icons.js';
 const sources = [
   ['folder', 'Folder', 'Indexed documents in one folder and its subfolders.', 'folder'],
   ['notes', 'All notes', 'Text, Markdown, RTF, files marked as notes and desktop notes.', 'page'],
-  ['code', 'Code project', 'Read source files directly in a local project you choose.', 'code'],
+  ['code', 'Code project', 'Read source files directly in a local project you choose.', 'prompt'],
   ['research', 'Research pages', 'Saved citations, titles and excerpts from a research job.', 'globe'],
   ['chapters', 'Chapters', 'Headings in an indexed book, draft or long text.', 'book'],
 ];
+const STAYS = 'Source files stay where they are. They find each other by their place, so moving them would break the project.';
 const date = (t) => t ? new Date(t).toLocaleDateString() : 'No date';
 const clip = (s) => s.length > 30 ? s.slice(0, 29) + '…' : s;
 
@@ -192,12 +193,11 @@ export async function mount(el, { call, ui, on, go }) {
       const review = button('Review moves', () => submit(phrase.value.trim().toLowerCase()), 'main');
       phrase.onkeydown = (e) => { if (e.key === 'Enter') review.click(); };
       draft.replaceChildren(note(staged.size + ' placed on the map. No files have moved.' + (movable ? ' Destination for this change — ' + g.destination : '')),
-        movable ? note('Say or type “do it for real” to check each file before moving it. One Undo covers the whole plan.' +
-          (mode === 'code' ? ' Moving code can break imports.' : '')) : '',
+        movable ? note('Say or type “do it for real” to check each file before moving it. One Undo covers the whole plan.') : mode === 'code' ? note(STAYS) : '',
         row(movable && phrase, movable && review, button('Reset layout', () => load({ again: map }), 'quiet')));
     }
     function submit(phrase) {
-      if (!movable || !staged.size) return say('First arrange files on a folder or code map.');
+      if (!movable || !staged.size) return say(mode === 'code' ? STAYS : 'First arrange files on a map of a folder.');
       if (phrase !== 'do it for real') return say('Type “do it for real” to see the plan.');
       work('Preparing the checklist…', async () => {
         say(await ask('review', { map, phrase, changes: [...staged].map(([id, group]) => ({ id, group })) }));
@@ -230,7 +230,7 @@ export async function mount(el, { call, ui, on, go }) {
     search.onkeydown = (e) => { if (e.key === 'Enter' && shown.length) pick(shown[0].id); };
     main.append(row(h('h2', {}, title), button('Refresh', () => load({ again: map })), button('New map', landing, 'quiet')),
       row(search, colors, dates, swap), findings, zooms, wrap, legend, detail, draft, list,
-      row(canName && rename, note('Matching text compares indexed passages or source text.' + (mode === 'code' ? ' Entry points and dynamic imports may look unused.' : ''))), disclosure);
+      row(canName && rename, note('Matching text compares indexed passages or source text.' + (mode === 'code' ? ' “No import found” is a hint. A file can still be used in a way that I can’t see.' : ''))), disclosure);
     if (data.limited || data.skipped) main.append(note((data.limited ? 'Showing up to 2,000 items. ' : '') + (data.skipped ? data.skipped + ' files or folders were too large or unavailable.' : '')));
     hover(); startBoard(); filter(false, false);
   }

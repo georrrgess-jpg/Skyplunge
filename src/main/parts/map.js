@@ -103,7 +103,7 @@ module.exports = (ctx) => {
     });
     if (seen.size >= 12) seen.delete(seen.keys().next().value);
     seen.set(key, new Set(ids));
-    const movable = mode === 'folder' || mode === 'code';
+    const movable = mode === 'folder'; // source files find each other by their place
     const groups = data.groups.map((g) => ({ ...g, destination: movable ? folder(g) : '' }));
     const id = randomUUID();
     board = { id, root, mode, job, movable, groups, refs: data.refs, allows, named: false };

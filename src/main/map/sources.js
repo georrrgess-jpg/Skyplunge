@@ -8,6 +8,7 @@ const { Library } = require('../library/library');
 const { under, key, PRIVATE } = require('../library/scope');
 const { blot, isSecret } = require('../memory/secrets');
 const { graph } = require('./graph');
+const { reads, outside } = require('./imports');
 
 const LIMIT = 2000;
 const sourceCode = /\.(?:[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|cs|cpp|cc|c|hpp|h|vue|svelte|css|scss|php|lua|sql|dart|scala)$/i;
@@ -73,9 +74,10 @@ function indexed(spec, rows) {
 }
 
 // Source extensions aren't in Your files. Only an explicitly chosen project
-// gets this second, bounded pass. No symlinks, generated trees, or config files.
+// gets this second, bounded pass. No symlinks, generated trees, or config files. Pages of the web, package.json and
+// go.mod are looked at for the files that they name, and are not on the map.
 function project(spec, rows) {
-  const dirs = [spec.root];
+  const dirs = [spec.root], about = { others: [], seen: new Set(), modules: [] };
   let skipped = 0;
   for (let d = 0; d < dirs.length && d < 4000 && rows.length <= LIMIT; d++) {
     const dir = dirs[d];
@@ -87,7 +89,10 @@ function project(spec, rows) {
     for (const e of entries) {
       const file = path.join(dir, e.name);
       if (skip.test(e.name) || !codeAllowed(spec, file)) continue;
+      const at = path.relative(spec.root, file).replaceAll('\\', '/');
+      about.seen.add(at.toLowerCase() + (e.isDirectory() ? '/' : ''));
       if (e.isDirectory()) { dirs.push(file); continue; }
+      if (e.isFile() && NAMING.test(e.name) && about.others.length < 500) naming(file, at, about);
       if (!e.isFile() || !sourceCode.test(file) || /\.min\./i.test(file)) continue;
       try {
         const stat = fs.lstatSync(file);
@@ -95,12 +100,22 @@ function project(spec, rows) {
         const text = fs.readFileSync(file, 'utf8');
         if (text.includes('\0')) { skipped++; continue; }
         rows.push({ file, key: file, title: e.name, time: stat.mtimeMs, size: stat.size, amount: text.length,
-          relative: path.relative(spec.root, file), kind: 'Code', fingerprint: fingerprint(text), text: text.slice(0, 16384) });
+          relative: path.relative(spec.root, file), reads: reads(text, at), kind: 'Code', fingerprint: fingerprint(text), text: text.slice(0, 16384) });
         if (rows.length > LIMIT) break;
       } catch { skipped++; }
     }
   }
-  return skipped + Math.max(0, dirs.length - 4000);
+  about.partial = rows.length > LIMIT || dirs.length > 4000;
+  return { skipped: skipped + Math.max(0, dirs.length - 4000), about };
+}
+const NAMING = /\.html?$|^package\.json$|^go\.mod$/i;
+function naming(file, at, about) {
+  try {
+    if (fs.lstatSync(file).size > 512 * 1024) return;
+    const text = fs.readFileSync(file, 'utf8'), module = /go\.mod$/i.test(at) && /^module\s+(\S+)/m.exec(text);
+    if (module) about.modules.push({ dir: path.posix.dirname(at.toLowerCase()), name: module[1].toLowerCase() });
+    else if (!/go\.mod$/i.test(at)) about.others.push({ at, reads: outside(text, at) });
+  } catch {} // then it names nothing
 }
 
 function research(parts) {
@@ -127,8 +142,8 @@ function research(parts) {
 
 function build(spec) {
   const rows = spec.extra || [];
-  let skipped = 0;
-  if (spec.mode === 'code') skipped = project(spec, rows);
+  let skipped = 0, about;
+  if (spec.mode === 'code') ({ skipped, about } = project(spec, rows));
   if (spec.mode !== 'research') indexed(spec, rows);
   const limited = rows.length > LIMIT;
   rows.length = Math.min(LIMIT, rows.length);
@@ -137,7 +152,7 @@ function build(spec) {
     r.text = clean(r.text.slice(0, 16384));
     r.title = blot(r.title);
   }
-  return { ...graph(rows), skipped, limited };
+  return { ...graph(rows, about), skipped, limited };
 }
 
 module.exports = { build, research, codeAllowed, chapters };

@@ -12,6 +12,12 @@ function read(s) {
   const m = /^\$?([a-z]{1,3})\$?(\d{1,7})$/i.exec(String(s).trim());
   return m && column(m[1]) <= LAST_COLUMN && +m[2] >= 1 && +m[2] <= LAST_ROW ? { r: +m[2], c: column(m[1]) } : null;
 }
+/** What two places have in common, or null. */
+function meet(a, b) {
+  if (a.n !== b.n) return null;
+  const p = { n: a.n, r1: Math.max(a.r1, b.r1), r2: Math.min(a.r2, b.r2), c1: Math.max(a.c1, b.c1), c2: Math.min(a.c2, b.c2) };
+  return p.r1 <= p.r2 && p.c1 <= p.c2 ? p : null;
+}
 const quoted = (sheet) => (/^[\p{L}_][\p{L}\d_.]*$/u.test(sheet) && !/^[a-z]{1,3}\d+$/i.test(sheet) ? sheet : `'${sheet.replace(/'/g, "''")}'`);
 /** [[5, 2], [6, 2], [7, 2], [9, 4]] as "B5:B7, D9" */
 function spans(list, most = 6) {
@@ -31,4 +37,4 @@ function spans(list, most = 6) {
   const words = wide.slice(0, most).map((s) => (s.from === s.to && s.c === s.end ? name(s.from, s.c) : `${name(s.from, s.c)}:${name(s.to, s.end)}`));
   return words.join(', ') + (wide.length > most ? ` and ${wide.length - most} more` : '');
 }
-module.exports = { letters, column, name, spot, at, read, quoted, spans, LAST_ROW, LAST_COLUMN };
+module.exports = { letters, column, name, spot, at, read, meet, quoted, spans, LAST_ROW, LAST_COLUMN };

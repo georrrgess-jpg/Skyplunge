@@ -356,3 +356,12 @@ test('a picture in a drawing that lies in another drawing stays when something e
   assert.deepEqual(Buffer.from(await ink('n', got.bytes)), Buffer.from(was));
   assert.deepEqual(got.pictures, []);
 });
+
+test('what he could not read under a box is said first, and then he does not claim that nothing is left', async () => {
+  const { erased } = await import('../src/renderer/home/pdf-words.js');
+  const blind = erased({ places: 2, pictures: [{ page: 1 }], blind: [1, 3] });
+  assert.match(blind, /^All 2 places are gone\. I could not read what lay under your box on page 1 and 3, so look yourself/);
+  assert.doesNotMatch(blind, /nothing left/);
+  assert.equal(erased({ places: 1, pictures: [], blind: [] }), 'It is gone. I read the copy again and found nothing left.');
+  assert.match(erased({ places: 1, pictures: [{ page: 2 }] }), /nothing left\. Page 2 is a picture now/);
+});

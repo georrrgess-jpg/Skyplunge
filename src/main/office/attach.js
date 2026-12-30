@@ -40,7 +40,7 @@ function shielded(app, { all, shielded: doc = 'Document' }, title) {
 /**
  * @param job { app: 'word', windows: the handles of its windows, the one that is meant first, title: what stands at the top of that one,
  *   doc: the document that this is about, by its full name or a part of its name, start: whether it may be started, reading: whether nothing gets changed }
- * @returns { com, app, win, doc }
+ * @returns { com, app, win, doc, own: whether it was started for this }
  */
 function attach(com, job) {
   const it = PROGRAMS[job.app], { windows = [], start = false } = job;
@@ -49,8 +49,16 @@ function attach(com, job) {
   const fresh = () => {
     if (!start && !(job.app === 'outlook' && windows.length)) throw new ComError('closed', `${it.name} is not open`);
     const app = com.start(it.progid);
-    if (job.app !== 'outlook') app.set('Visible', job.app === 'powerpoint' ? -1 : true);
-    return { app, win: null };
+    if (job.app === 'outlook') return { app, win: null };
+    // PowerPoint is there only once, so this may be the one that the user has open. One that Bob began is still out of sight.
+    const own = com.tidy(() => !app.get('Visible')) === true;
+    try {
+      app.set('Visible', job.app === 'powerpoint' ? -1 : true);
+    } catch (e) {
+      if (own) shut(com, app, it); // stopped meanwhile: it would live on where nobody sees it
+      throw e;
+    }
+    return { app, win: null, own };
   };
   const first = copies(com, job.app, windows).next().value || fresh();
   if (job.app === 'outlook' || job.do === 'create') return { com, ...first, doc: null };
@@ -88,4 +96,9 @@ function named(com, job, it) {
   throw new ComError('nothing', `no ${it.thing} called “${tail(job.doc)}” is open${all.length ? `; there is ${all.map((d) => d.name).slice(0, 6).join(', ')}` : ''}`);
 }
 
-module.exports = { PROGRAMS, attach };
+/** Ends a program that Bob began for a job that came to nothing, unless something is open in it by now. */
+function shut(com, app, it) {
+  com.tidy(() => app.get(`${it.all}.Count`) === 0 && app.get('Quit'));
+}
+
+module.exports = { PROGRAMS, attach, shut };

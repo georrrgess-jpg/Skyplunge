@@ -109,8 +109,8 @@ module.exports = (ctx, deps = {}) => {
         return;
       }
       if (!settings.key?.()) throw Error('Try a suggested question or add an OpenAI key in Settings for other wording.');
-      const { body, tokens, held } = questions().packet(info.report, question);
-      preview = { id: randomUUID(), question, body, tokens };
+      const { body, tokens, held, glue } = questions().packet(info.report, question);
+      preview = { id: randomUUID(), question, body, tokens, glue };
       return { preview: { id: preview.id, body, held } };
     }),
     confirm: exclusive(async ({ id }, signal, valid) => {
@@ -127,7 +127,7 @@ module.exports = (ctx, deps = {}) => {
         throw e;
       }
       valid(true);
-      await run(candidate.question, questions().unpack(response, candidate.tokens, info.report), signal, valid, cost);
+      await run(candidate.question, questions().unpack(response, candidate.tokens, info.report, candidate.glue), signal, valid, cost);
     }),
     cancel() { preview = null; },
     save: exclusive(async (_, signal, valid) => {
