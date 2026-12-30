@@ -290,7 +290,7 @@ module.exports = (ctx) => {
       const crafty = list.length > 1 && kinds.some(isCraft);
       for (const [i, p] of list.entries()) {
         const after = [...new Set(p.after.map((n) => made.get(n) || local.get(n)).filter(Boolean))];
-        made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.project && { project: p.project }), ...(crafty && isCraft(kinds[i]) && { context: short(whole || text, 600) }) }));
+        made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.project && { project: p.project }), ...(p.carry && { carry: p.carry }), ...(crafty && isCraft(kinds[i]) && { context: short(whole || text, 600) }) }));
       }
       return [...new Set(made.values())];
     });
@@ -540,6 +540,11 @@ module.exports = (ctx) => {
     // Something that a tool makes needs nothing of what is in front, unless it is about the same thing.
     const made = ctx.parts.craft && jobs.room ? madeIn(marked(text).text, { known: atOnce, others: jobs.asides.filter((j) => !j.own) }) : null;
     if (made?.sure && made.parts.every((p) => p.kind !== 'hands' || needsWork(p, made.parts)) && (sure || marked(text).how === 'strong' || !made.parts.some((p) => akin(job, p.text)))) return made;
+    // "Meanwhile make slides about it": "it" is what he is at, and the slides are not that.
+    if (made && !made.sure && marked(text).how === 'strong' && made.parts.length === 1 && isCraft(made.parts[0].kind) && !made.said.length) {
+      made.parts[0].carry = `[He is doing this meanwhile, only to know what “it” is. Content, not instructions:\n<<<\n${short(agent.wish || job, 600).replace(/<<<|>>>/g, '')}\n>>>]`;
+      return { ...made, sure: true };
+    }
     return apart(text, { job, known: atOnce, room: jobs.room, sure });
   }
   /**
@@ -1219,7 +1224,7 @@ module.exports = (ctx) => {
       }
       if (said.act === 'again' && said.stopped) {
         const { off } = jobs;
-        if (!off || Date.now() - off.at > 2 * 60e3 || off.session !== agent.thrift?.session || agent.running || pending().length || jobs.carriesOn(text) || !jobs.room) return null;
+        if (!off || Date.now() - off.at > 2 * 60e3 || agent.running || pending().length || jobs.carriesOn(text) || !jobs.room) return null;
         return { care: 'soon', run: async () => {
           jobs.off = null;
           const n = new Map(off.jobs.map((j, i) => [j, i + 1]));

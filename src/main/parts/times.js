@@ -334,7 +334,11 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
         return now() - (talk.lastTalk || 0) < LATELY_MS ? null : does(() => 'I’m not working on anything just now.'); // "that" is something they talked about then
       }
       if (it.act === 'took') return over && now() - over.at < 6 * LATELY_MS ? does(took) : null;
-      if (it.act === 'far') return busy ? does(() => howFar(list), 'now') : null;
+      if (it.act === 'far') {
+        if (busy) return does(() => howFar(list), 'now');
+        const { off } = jobs; // stopped a moment ago, perhaps by closing him: the model would know nothing of it
+        return off && now() - off.at < 2 * 60e3 ? does(() => `Nothing is running. ${off.jobs.length > 1 ? `${off.jobs.length} jobs were` : `“${off.jobs[0].title}” was`} stopped a moment ago. Say “go on” and I start again.`) : null;
+      }
       if (it.act === 'later') return busy ? does(() => { const how = howLong(list).replace(/ I’ll call you\.$/, ''); return `I will. ${how}`; }) : null;
       if (it.act === 'would') return does(() => { const j = imagined(it.rest), e = guess(j); return e ? `${cap(both(e))}, going by the ${seen(j)} I’ve done.` : unknown(j); });
       if (it.act === 'with') return brief ? null : does(() => { wanted = now(); talk.submit(it.rest).catch((e) => console.error('Times:', e.message)); return true; });

@@ -3,7 +3,7 @@
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Pace } = require('../src/main/crew/pace');
+const { Pace, KINDS } = require('../src/main/crew/pace');
 const { estimate, spoken } = require('../src/main/crew/times');
 const { played, judge, add } = require('./times-bench');
 
@@ -45,7 +45,7 @@ test('a shared slowdown moves the time prediction but not the price or the saved
 test('on fresh job histories narrower ranges still cover nine out of ten, with the same warm-up', () => {
   const runs = Array.from({ length: 12 }, (_, i) => judge(played(50001 + i, 240)));
   const { said, within, silent, widths } = add(runs);
-  assert.equal(silent, runs.length * 7 * 3);
+  assert.equal(silent, runs.length * KINDS.length * 3);
   assert.ok(within / said >= 0.9, within / said);
   assert.ok(widths.sort((a, b) => a - b)[said >> 1] < 6);
 });

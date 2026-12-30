@@ -1002,7 +1002,7 @@ class Jobs {
 
   clear() {
     const had = this.busy, off = this.asides.filter((j) => !j.own && !j.ended && ['craft', 'think', 'web'].includes(j.kind) && !j.changed && !j.agreed);
-    if (off.length) this.off = { at: Date.now(), jobs: off, session: this.agent.thrift?.session }; // for "actually no, make it again"
+    if (off.length) this.off = { at: Date.now(), jobs: off }; // for "actually no, make it again"
     for (const j of [...this.queue, ...this.asides, this.starting, this.rendering, this.awaiting, this.current?.source]) {
       if (j) j.ended = 'stopped';
     }

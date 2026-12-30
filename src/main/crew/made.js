@@ -76,6 +76,11 @@ function meantBy(phrase, parts) {
 
 const REF = "(?:it|them|that|this|those|these|(?:the|my|our|that|this|its) [\\w'-]+(?: (?!(?:in|into|to|on|onto|under|for|as|when|once|and|at|of|with)\\b)[\\w'-]+){0,3})";
 const WHEN = /,? (?:when|once|as soon as|after) (?:it|that|they|both|this|everything|the [\w-]+)(?:'s| is|'re| are| has| have) (?:all )?(?:ready|done|finished|there|made|written|been written)$/i;
+/** What these make consists of words and numbers: a paper about the analysis is nothing without what came of it. */
+const TELLS = /^craft:(?:latex|slides|cards|notebook)$/;
+/** What belongs to a tool's own job and is none for itself: reading the file first, half a number, telling what came out. */
+const FIRST = /^(?:(?:read|open|look at|go through|take)\b.*\.[a-z]{2,5}|make \d+ [\p{L}-]+)$/iu;
+const AFTERWARDS = /^(?:tell|show|explain)(?: to)?(?: me)? (?:what|which|how|if|whether|why)\b/i;
 /** "Put a render of it into the essay". */
 const JOIN = new RegExp(`^(?:then )?(?:put|insert|include|embed|place|paste|drop|lay|add|use|set|attach|stick|work) (.{2,80}?) (?:in|into|to|onto|on|on top of|under|underneath|beneath|behind|inside|at the (?:end|top|start|beginning) of|as (?:the |a |an )?[\\w -]{3,24}? (?:of|for|in|on)) (${REF})(?: as (?:a |an )?(?:pictures?|figures?|illustrations?|soundtrack|background))?$`, 'i');
 const OF = new RegExp(`\\b(?:of|from) (${REF})$`, 'i');
@@ -186,7 +191,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     };
     let told = false;
     for (const [, ref] of plain.matchAll(MADE_OF)) told = refer(ref, true) || told;
-    for (const [, ref] of plain.matchAll(GOES_WITH)) told = refer(ref, NEEDS.test(headOf(p)) || !isCraft(kind)) || told;
+    for (const [, ref] of plain.matchAll(GOES_WITH)) told = refer(ref, NEEDS.test(headOf(p)) || !isCraft(kind) || TELLS.test(kind)) || told;
     // "Compare three phones, make a chart of their prices and a poster about the winner": that is only known once they are compared.
     if (!after.length && parts.length) {
       const found = OUTCOME.test(plain) ? parts.findLast(looksUp) : null, theirs = THEIRS.test(plain) ? parts.at(-1) : null;
@@ -203,6 +208,11 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     parts.push({ n: parts.length + 1, kind: kind === 'front' && after.length ? 'pc' : kind, text: capital(p), ...(isCraft(kind) || (kind === 'think' && WRITE.test(p)) ? { title: called(p) } : {}), after });
   }
   if (!said.length && !parts.some((p) => isCraft(p.kind)) && ![...jobs.values()].some((j) => j.kind === 'craft')) return null;
+  // "Analyse the table and tell me what stands out": one job of one tool, in two halves.
+  if (parts.length === 2 && !said.length && !jobs.size) {
+    const own = parts.find((p) => isCraft(p.kind) && !p.project), other = parts.find((p) => p !== own), kind = tool(text);
+    if (own && other && kind === own.kind && (other === parts[0] ? FIRST : AFTERWARDS).test(other.text)) return { ...end(true), parts: [{ n: 1, kind, title: called(text), text: capital(text), after: [] }] };
+  }
   const all = sorted(parts);
   return all ? { ...end(false), parts: all, sure: sure && all.length + said.length > 0 && all.length <= planner.MOST && all.every((p) => p.kind) } : end(false);
 }

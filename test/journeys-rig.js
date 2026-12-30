@@ -51,10 +51,10 @@ function maker({ title, options = '', source, slip, better, done = 'It is ready.
  * @param o { settings, tools: Map to take the place of Bob's own, fake: { key: tool }, folders, ms: how long a reply takes }
  * `b.answers`: [{ re, make: maker(…) } or { re, reply: text or (body) => text, ms }], tried in turn on what was asked last
  */
-async function journey(t, { settings: set = {}, fake = {}, finder, ms = 30, ...options } = {}) {
+async function journey(t, { settings: set = {}, code = null, fake = {}, finder, ms = 30, ...options } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-journey-')), docs = path.join(dir, 'Documents'), pages = new Map(), log = [], asked = [], answers = [];
   fs.mkdirSync(docs);
-  const b = await everyone(t, { real: true, bare: true, pages, dir, folders: { documents: docs, temp: path.join(dir, 'temp') }, without: ['craft', 'critic'], ...options }), { ctx, talk } = b, values = { approval: 'risky', budget: 100, pace: 'smart', crewDelay: 0, ...set }, { settings } = ctx, { get } = settings, server = new Server();
+  const b = await everyone(t, { real: true, bare: true, pages, dir, folders: { documents: docs, temp: path.join(dir, 'temp') }, without: ['craft', 'critic', ...(code ? ['projects'] : [])], ...options }), { ctx, talk } = b, values = { approval: 'risky', budget: 100, pace: 'smart', crewDelay: 0, ...set }, { settings } = ctx, { get } = settings, server = new Server();
   const from = Date.now(), note = (who, text, more = {}) => (process.env.LOUD && console.error(who, String(text).slice(0, 200))) || log.push({ at: Date.now() - from, who, text, ...more });
   Object.assign(settings, { get: (k) => (k in values ? values[k] : get.call(settings, k)), set: (p) => (Object.assign(values, p), b.settled.forEach((fn) => fn(p))) });
   Object.assign(ctx.electron, { safeStorage: { isEncryptionAvailable: () => true, encryptString: (x) => Buffer.from(x), decryptString: (x) => x.toString() } });
@@ -64,6 +64,7 @@ async function journey(t, { settings: set = {}, fake = {}, finder, ms = 30, ...o
   ctx.craft = new Craft({ tools: new Map([...TOOLS, ...Object.entries(fake)]), ...(finder && { finder }) });
   ctx.parts.craft = require('../src/main/parts/craft')(ctx);
   ctx.parts.critic = require('../src/main/parts/critic')(ctx);
+  if (code) (ctx.code = code), (ctx.parts.projects = require('../src/main/parts/projects')(ctx));
   await ctx.craft.look();
   t.after(() => (planner.maker = null));
   b.voice.speak = (line) => { b.voice.noteSaid(line, 1); b.voice.heardPlaying(true); setTimeout(() => b.voice.heardPlaying(false), 60); }; // he is quick to say it
