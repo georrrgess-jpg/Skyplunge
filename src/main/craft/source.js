@@ -48,6 +48,22 @@ function shifted(lines, want, now) {
   return [...lines.slice(0, from), ...(now ? now.split('\n').map(set) : []), ...lines.slice(to + 1)].join('\n');
 }
 
+/** Where the old lines stand when a letter or a number in them was remembered wrongly: the one place that is nearly the same. */
+function nearly(lines, want) {
+  const wants = want.filter((l) => l.trim()), full = lines.map((l, i) => i).filter((i) => lines[i].trim()), size = wants.join('').replace(/\s/g, '').length;
+  if (size < 24) return null; // too short to be sure
+  const pairs = (t) => { const m = new Map(); for (let i = 1; i < t.length; i++) { const k = t.slice(i - 1, i + 1); m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const same = (a, b) => { if (a === b) return 1; const x = pairs(a), y = pairs(b); let n = 0; for (const [k, v] of x) n += Math.min(v, y.get(k) || 0); return (2 * n) / Math.max(1, a.length + b.length - 2); };
+  const flat = wants.map((l) => l.trim()), hits = [], name = (l) => /[\p{L}\p{N}]+/u.exec(l)?.[0]; // what a line is called has to be right
+ 
+  for (let i = 0; i + flat.length <= full.length; i++) {
+    const near = Math.min(...flat.map((w, k) => (name(w) === name(lines[full[i + k]]) ? same(w, lines[full[i + k]].trim()) : 0)));
+    if (near >= 0.85) hits.push({ near, from: full[i], to: full[i + flat.length - 1] });
+  }
+  hits.sort((a, b) => b.near - a.near);
+  return hits.length && (hits.length < 2 || hits[0].near - hits[1].near > 0.06) ? hits[0] : null;
+}
+
 /** Puts changes into a source. Each has to fit in exactly one place, or nothing is changed at all. */
 function amend(source, changes) {
   let out = source;
@@ -59,6 +75,8 @@ function amend(source, changes) {
       const lines = out.split('\n'), want = old.split('\n').map((l) => l.trimEnd()), at = lines.flatMap((_, i) => (want.every((l, k) => lines[i + k]?.trimEnd() === l) ? [i] : []));
       const moved = at.length ? null : shifted(lines, want, now);
       if (moved) { out = moved; continue; }
+      const near = at.length ? null : nearly(lines, want);
+      if (near) { out = [...lines.slice(0, near.from), ...(now ? [now] : []), ...lines.slice(near.to + 1)].join('\n'); continue; }
       if (at.length !== 1) throw no(`These lines are not in the source${at.length ? ' only once' : ''}. Write the whole source again, or the old lines exactly as they are:\n${old.slice(0, 200)}`);
       from = lines.slice(0, at[0]).join('\n').length + (at[0] ? 1 : 0);
       to = from + lines.slice(at[0], at[0] + want.length).join('\n').length;

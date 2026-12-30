@@ -1,0 +1,6 @@
+{
+ "wish": "a low poly island with palm trees",
+ "learned": "Asks a palm for lowpoly, which only trees and rocks know.",
+ "before": "import bob\nland, sea = bob.island(12, 2.2, seed=7, lowpoly=True)\npalms = bob.scatter(land, [bob.palm(3.5, lowpoly=True)], 6, seed=3, flat_only=.8)\nbob.studio('warm')\nbob.camera('hero', blur=0)",
+ "answer": "```change\n<<<<\npalms = bob.scatter(land, [bob.palm(3.5, lowpoly=True)], 6, seed=3, flat_only=.8)\n====\npalms = bob.scatter(land, bob.palm(3.5), n=6, seed=3, flat_only=.8)\n>>>>\n```\n"
+}

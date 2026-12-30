@@ -123,7 +123,11 @@ function readLine(line, { by = '' } = {}) {
     const key = t[1]?.toLowerCase() || op.main, kind = key && Object.hasOwn(op.args, key) && op.args[key];
     if (!kind) throw new Error(t[1] ? `${name} knows no “${t[1]}”; it takes ${Object.keys(op.args).join(', ') || 'nothing'}` : `${name}: “${t[2].slice(0, 40)}” needs a name in front, one of ${Object.keys(op.args).join(', ')}`);
     if (key in args) throw new Error(`${name}: ${key} is there twice`);
-    const raw = unquote(t[2]);
+    let raw = unquote(t[2]);
+    if (!/^["“]/.test(t[2]) && (!t[1] || /^(?:font|layer|name)$/.test(key))) { // the quotes were forgotten: font=Segoe UI size=40
+      const more = /^(?:[ \t]+(?![a-z]+[ \t]*=)[^\s"“=]+)+/i.exec(line.slice(TOKEN.lastIndex))?.[0];
+      try { if (more) { kind.read(raw + more, { by }); raw += more; TOKEN.lastIndex += more.length; } } catch {}
+    }
     try { args[key] = kind.read(raw, { by }); } catch { throw new Error(`${name}: ${key} has to be ${kind.say}, not “${raw.slice(0, 40)}”`); }
   }
   for (const [key, kind] of Object.entries(op.args)) if (kind.need && !(key in args)) throw new Error(`${name} needs ${key}=, ${kind.say}`);

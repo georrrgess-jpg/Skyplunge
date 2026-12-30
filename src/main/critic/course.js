@@ -24,6 +24,9 @@ function worth(versions) {
     // Two pictures side by side say more than two numbers from two looks.
     if (before !== undefined && v.better === 'before') w = Math.min(w, before - 0.5);
     if (before !== undefined && v.better === 'now' && v.local.score >= prev.local.score - 1) w = Math.max(w, before + 0.1);
+    // A gap that was measured, such as a conclusion that is still to be written, is not outweighed by a judge who is in a stricter mood.
+    const open = (x) => (x.local.findings || []).filter((f) => f.grave).length;
+    if (before !== undefined && open(v) < open(prev) && !(seen && prev.score - v.score >= DROP)) w = Math.max(w, before + 0.1);
     out.push(w);
   });
   return out;

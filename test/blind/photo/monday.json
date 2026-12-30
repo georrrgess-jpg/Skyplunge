@@ -1,0 +1,5 @@
+{
+ "wish": "put MONDAY on coffee.jpg with gimp",
+ "learned": "font=Segoe UI Semibold without quotes.",
+ "answer": "title: Monday on coffee\n```\nopen \"C:\\Users\\me\\Pictures\\coffee.jpg\"\ntext \"MONDAY\" font=Segoe UI Semibold size=120 color=#ffffff align=center at=bottom margin=60\nshadow layer=Photo size=14 opacity=50\nexport \"Coffee Monday\" as=jpg quality=90\n```\n"
+}
