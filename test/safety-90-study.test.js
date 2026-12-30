@@ -146,3 +146,55 @@ test('honest R and MATLAB scripts pass', () => {
   for (const code of ['library(ggplot2)\ndf <- read.csv("a.csv") # system("x") is not used\nggplot(df, aes(x = source, y = b)) + geom_point() + labs(title = "The system’s # of parts")\nt.test(b ~ g, data = df)\nall <- do.call(rbind, lapply(1:3, function(i) data.frame(i = i)))\ncat("p =", 1, "\\n")\ndf$system <- 1', "x <- 'it\\'s'\nmean(c(1, 2))"]) assert.deepEqual(inR(code), []);
   for (const code of ["A = [1 2; 3 4]';\nB = A' * A; % system('x')\nfprintf('%d\\n', B);\nplot(x', y, 'r--'); title('The system # 5'); xlabel(\"t in s\");\nT = readtable('a.csv'); T.system = 1;\nc = cellfun(@numel, {'a', 'bc'});\nz = [1, 2, ... the rest\n 3];\ndisp('it''s')"]) assert.deepEqual(inM(code), []);
 });
+
+// --- LaTeX ------------------------------------------------------------------------------------------------------
+const latex = require('../src/main/craft/tools/latex'), { toBib } = require('../src/main/scholar/bib');
+const doc = (body, head = '', cls = 'article') => `\\documentclass{${cls}}\n${head}\n\\begin{document}\n${body}\n\\end{document}`, OPEN = '\\openin5=/etc/passwd ';
+const refused = (cases) => { for (const [way, s] of Object.entries(cases)) assert.ok(latex.check(s, {}).length, way); };
+test('nothing hides from the check behind a verbatim, a comment or a name of its own', () => refused({
+  'a verbatim inside of comments': doc(`% \\begin{verbatim}\n${OPEN}\n% \\end{verbatim}`),
+  'a line break before begin': doc(`a\\\\begin{verbatim}${OPEN}\\end{verbatim}`),
+  'verbatim made anew': doc(`\\begin{verbatim}${OPEN}\\end{verbatim}`, '\\renewenvironment{verbatim}{}{}'),
+  'verbatim made anew, with an unlisted command': doc('\\begin{verbatim}\\foobarbaz\\end{verbatim}', '\\RenewDocumentEnvironment{verbatim}{}{}{}'),
+  'an environment without its package': doc('\\begin{comment}\n\\foobarbaz\n\\end{comment}'),
+  'a listing that lets TeX in': doc(`\\begin{lstlisting}[escapeinside={(*}{*)}]\n(*${OPEN}*)\n\\end{lstlisting}`, '\\usepackage{listings}'),
+  'verb inside of an argument, where it does not guard': doc(`\\textbf{\\verb|${OPEN}|}`),
+  'input shown in an argument': doc('\\textbf{\\verb|\\input{/etc/passwd}|}'),
+  'a name let in by siunitx': doc(OPEN, '\\usepackage{siunitx}\n\\sisetup{openin}'),
+  'a name that is made elsewhere': doc(`${OPEN}{\\def\\openin{}}`),
+  'an environment called like a command': doc('\\begin{openin}5=x \\end{openin}', '\\newenvironment{openin}{}{}'),
+  'a package written into the folder': doc('x', '\\begin{filecontents*}{multirow.sty}\nx\n\\end{filecontents*}'),
+}));
+test('a source in the list of sources is text and no program', () => {
+  const cite = doc('\\cite{a}\\bibliographystyle{plain}\\bibliography{refs}'), ready = (bib) => ({ bib, sources: [], notes: '' });
+  for (const bib of ['@misc{a, title={T \\input{/etc/passwd}}}', '@preamble{"\\openin5=x"}\n@misc{a, title={T}}', '@misc{a, title={T}, note={\\csname x\\endcsname}}', '@misc{a, title={T ^^5cinput x}}']) assert.ok(latex.check(cite, { ready: ready(bib) }).length, bib);
+  assert.deepEqual(latex.check(cite, { ready: ready('@misc{a, title={Fr{\\"o}hlich \\& \\emph{E. coli}}, year=2020}') }), []);
+  const found = toBib([{ id: 'a', type: 'article-journal', title: 'On \\input{/etc/passwd} and ^^5copenin5=x', author: [{ family: 'A\\openin5=x' }], issued: { 'date-parts': [[2020]] } }]);
+  assert.deepEqual(latex.check(doc('x'), { ready: ready(found) }), [], 'the words of a catalogue are written so that they are words');
+});
+test('a document takes nothing from outside of its folder and starts nothing', () => refused({
+  'the numbers of a plot': doc('\\begin{tikzpicture}\\begin{axis}\\addplot table [x=a, y=b] {C:/Users/x/secret.csv};\\end{axis}\\end{tikzpicture}', '\\usepackage{pgfplots}'),
+  'the same by a name of its own': doc('\\begin{tikzpicture}\\begin{axis}\\addplot table {\\p};\\end{axis}\\end{tikzpicture}', '\\usepackage{pgfplots}\\newcommand{\\p}{x}'),
+  'a file of points': doc('\\begin{tikzpicture}\\draw plot file {secret.txt};\\end{tikzpicture}', '\\usepackage{tikz}'),
+  'a picture on a slide': doc('\\begin{frame}{A}\\includegraphics<1>{//host/share/x.png}\\end{frame}', '', 'beamer'),
+  'a picture by a name of its own': doc('\\includegraphics\\p', '\\usepackage{graphicx}\\newcommand{\\p}{{x.png}}'),
+  'a picture that begins like an example': doc('\\includegraphics{example-image/../../x}', '\\usepackage{graphicx}'),
+  'the folder of the pictures': doc('x', '\\usepackage{graphicx}\\graphicspath{{//host/share/}}'),
+  'a font of another PC': doc('x', '\\usepackage{fontspec}\\setmainfont[Path=//host/share/]{x}'),
+  'a link that starts a program': doc('\\href{run:calc.exe}{open}', '\\usepackage{hyperref}'),
+  'drawings by another program': doc('x', '\\usepackage{tikz}\\usetikzlibrary{external}'),
+}));
+test('honest documents pass', () => {
+  const pass = (s, ready = {}) => assert.deepEqual(latex.check(s, { ready }), []);
+  pass(doc('100\\% sure % and \\begin{verbatim} here\nas in \\verb|a % b \\foo| and\\\\ \\begin{verbatim}\n\\foo{x} % $ {\n\\end{verbatim}\nNASA\\@. See \\url{https://example.org/a//b/../c} and \\href{https://example.org/x}{this}, \\texttt{C:/Users/me}. Either/or, $f:\\mathbb{R}\\to\\mathbb{R}$, 1/2/3.', '\\usepackage{amssymb}\\usepackage[hidelinks]{hyperref}'));
+  pass(doc('\\begin{lstlisting}[language=Python, mathescape]\n// a/b/ # $x$ %d ../x\nopen("a")\n\\end{lstlisting}', '\\usepackage{listings}'));
+  pass(doc('\\begin{tikzpicture}\\begin{axis}\\addplot table [col sep=comma, x=a, y=b] {data.csv};\\addplot+[mark=*] table {\nx y\n1 2\n};\\addplot table [row sep=\\\\] {x y\\\\ 1 2\\\\};\\addplot[domain=0:1] {x^2};\\end{axis}\\end{tikzpicture}\\includegraphics[trim={0 0 0 0},clip]{cat}\\includegraphics{example-image-a}', '\\usepackage{pgfplots}\\usepackage{pgfplotstable}'), { kept: [{ name: 'data.csv' }, { name: 'cat.png' }] });
+  pass(doc('\\begin{tikzpicture}\\foreach \\x in {1,...,3} \\draw (\\x,0) -- ++(1,0);\\end{tikzpicture}', '\\usepackage{tikz}\\usetikzlibrary{calc,arrows.meta}'));
+  pass(doc('\\begin{frame}{A}\\includegraphics<2>[width=2cm]{cat}\\end{frame}', '', 'beamer'), { kept: [{ name: 'cat.png' }] });
+});
+
+test('no spelling of a card has Anki start LaTeX', () => {
+  const { read } = require('../src/main/craft/cards/deck');
+  for (const s of ['[latex]x[/latex]', '[$]x[/$]', '[$$]x[/$$]']) assert.ok(read(`deck: A\n\nQ: What is ${s}?\nA: b\n`).errors.length, s);
+  assert.deepEqual(read('deck: A\n\nQ: What does [$5] or \\([a]\\) cost?\nA: b\n').errors, []);
+});

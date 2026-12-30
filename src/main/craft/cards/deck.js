@@ -115,7 +115,7 @@ function read(source) {
         if (text.split('\\(').length !== text.split('\\)').length || text.split('\\[').length !== text.split('\\]').length) wrong(line, 'a formula is not closed: \\( … \\).');
         if (/\$[^$\n]*[\\^_=][^$\n]*\$/.test(text.replace(/\\\(.*?\\\)/gs, ''))) wrong(line, 'formulas stand between \\( and \\), not between $.');
         if (/<(?:img|script|style|iframe|a|audio|video|table|div|span|ul|ol|li|p|h\d|font|svg|link)\b/i.test(text.replace(/`[^`]*`/g, ''))) wrong(line, 'only the tags <b> <i> <u> <sub> <sup> <code> <br> are possible in a card, no pictures, lists or tables.');
-        if (/\[sound:|\[latex\]|\[anki:/i.test(text)) wrong(line, 'sounds and [latex] are not possible. Formulas stand between \\( and \\).');
+        if (/\[sound:|\[latex\]|\[\${1,2}\]|\[anki:/i.test(text)) wrong(line, 'sounds and [latex] are not possible. Formulas stand between \\( and \\).');
       }
       cards.push({ kind: now.c !== undefined ? 'cloze' : now.both ? 'both' : 'basic', deck, tags: [...tags], q: (now.c ?? now.q ?? '').trim(), a: (now.a || '').trim(), e: (now.e || '').trim(), s: (now.s || '').trim(), line });
       decks.add(deck);
