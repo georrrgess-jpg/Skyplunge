@@ -186,7 +186,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| – | – | – | – | – |
+| Bob 9.0: work in programs (Blender, Photoshop, music, video, Google Docs and Slides, Canva, code and study tools), other AIs, critic, learning by watching, speech, several jobs at once. New folders `src/main/craft`, `src/main/critic`, `src/main/master`; also `src/main/crew`, `src/main/skills*`, `src/main/hear*`, `addressed`, `browser-extension` | `claude/dazzling-ritchie-sf1bvx` | The owner's request for 9.0. Built in local branches, joined here in finished stages. Please leave the version number to this work | 2026-12-30 21:25 | 2027-01-03 12:00 |
 
 ## Handoffs
 
