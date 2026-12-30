@@ -14,7 +14,7 @@ function surroundings(more = {}, from = process.env) {
 
 /** Ends it together with what it has started itself. Only ever called for a child of ours. */
 function end(child) {
-  if (!child.pid || child.exitCode !== null) return;
+  if (!child.pid || (process.platform === 'win32' && child.exitCode !== null)) return; // elsewhere those it has started can still be told by its number
   if (process.platform === 'win32') execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
   else try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
 }
@@ -28,12 +28,11 @@ function run(file, args = [], { cwd, signal, ms = 120000, quiet = 0, env = {}, i
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('stopped'));
     const from = Date.now(), said = { out: '', err: '' }, rest = { out: '', err: '' };
-    let child, over = false, still = null;
+    let child, over = false, left = ms, silent = quiet || Infinity;
     const finish = (e, code) => {
       if (over) return;
       over = true;
-      clearTimeout(timer);
-      clearTimeout(still);
+      clearInterval(timer);
       signal?.removeEventListener('abort', stop);
       if (e) return reject(Object.assign(e, { out: said.out, err: said.err }));
       for (const of of ['out', 'err']) if (rest[of]) onLine?.(rest[of], of);
@@ -41,15 +40,18 @@ function run(file, args = [], { cwd, signal, ms = 120000, quiet = 0, env = {}, i
     };
     const give = (why, more) => { end(child); finish(Object.assign(new Error(why), more)); };
     const stop = () => give('stopped');
-    const timer = setTimeout(() => give('It took too long, so I stopped it.', { late: true }), ms);
-    const heard = () => { if (quiet) clearTimeout(still), (still = setTimeout(() => give('It stopped answering, so I ended it.', { late: true }), quiet)); };
+    // Counted in small steps and not by the clock: while the PC slept the program could do nothing either.
+    const pace = Math.max(5, Math.min(1000, ms / 10, quiet ? quiet / 10 : 1000)), timer = setInterval(() => {
+      if ((left -= pace) <= 0) give('It took too long, so I stopped it.', { late: true });
+      else if ((silent -= pace) <= 0) give('It stopped answering, so I ended it.', { late: true });
+    }, pace);
+    const heard = () => { if (quiet) silent = quiet; };
     try {
       child = spawn(file, args, { cwd, env: surroundings(env), windowsHide: true, detached: process.platform !== 'win32', shell: false, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
     } catch (e) {
       return finish(e);
     }
     signal?.addEventListener('abort', stop, { once: true });
-    heard();
     child.on('error', (e) => finish(e));
     child.on('close', (code) => finish(null, code));
     if (calm && child.pid) try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
