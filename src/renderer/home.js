@@ -85,6 +85,7 @@ const PAGES = [
   { name: 'compare-tabs', title: 'Compare tabs', icon: 'compare-tabs', at: 'automate', words: 'compare open tabs options deals links prices cheaper products plans jobs flats' },
   { name: 'webtable', title: 'Table from a website', icon: 'webtable', at: 'automate', words: 'website list to table scrape extract web page rows columns shops jobs results export excel csv google sheets monitor what is new' },
   { name: 'finish', title: 'Fill in the rest', icon: 'finish', at: 'automate', words: 'finish it you start he finishes learn examples table list folder spreadsheet patterns' },
+  { name: 'aides', title: 'AI projects', icon: 'aides', at: 'automate', words: 'ai project steps plan chatgpt claude gemini codex prompt together build hand over notes which ai command line' },
   { name: 'review', title: 'Show me first', icon: 'review', of: 'crew', words: 'review preview plan changes approve check before' },
   { name: 'web', title: 'Background browser', icon: 'globe', of: 'crew', leaf: 'Browser', words: 'web internet research look up results sign-ins signed in' },
   { name: 'learned', title: 'What I’ve learned', icon: 'bulb', of: 'memory', leaf: 'What I’ve learned', words: 'lessons corrections mistakes tricks' },
@@ -114,7 +115,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name, house = (name) => pageOf(name)?.at || pageOf(root(name))?.at || '';
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['detective', 'trips', 'pc-doctor', 'photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks']);
+const PRIVATE = new Set(['detective', 'trips', 'pc-doctor', 'photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks', 'aides']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.

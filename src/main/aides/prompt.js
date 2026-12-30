@@ -73,7 +73,7 @@ const names = (t) => [...new Set([...(String(t).match(/(?<=[\p{Ll}\d,;:] )(?!I\b
  */
 function faults(p, { wish = '', given = '', aide = 'chatgpt', assumed = [] } = {}) {
   const out = [], add = (what, fix, grave = false) => out.push({ what, fix, grave }), known = `${wish}\n${given}`, media = MAKES_MEDIA.has(aide);
-  const gap = /\[(?:your|insert|add|enter|name|topic|company|product|x|xx+|tbd|e\.g\.|specify|link|date)\b[^\]]*\]|\{\{?[^}\n]{2,40}\}?\}|<(?:insert|your|add)[^>]*>|\bTBD\b|\bXX+\b/i.exec(aide === 'v0' || AIDES[aide]?.cli ? p.replace(/`[^`]*`/g, '') : p);
+  const gap = /\[[\w' ]{0,24}\b(?:name|here)\]|\[(?:your|insert|add|enter|name|topic|company|product|x|xx+|tbd|e\.g\.|specify|link|date)\b[^\]]*\]|\{\{?[^}\n]{2,40}\}?\}|<(?:insert|your|add)[^>]*>|\bTBD\b|\bXX+\b/i.exec(aide === 'v0' || AIDES[aide]?.cli ? p.replace(/`[^`]*`/g, '') : p);
   if (gap && !(known.includes(gap[0]))) add(`there is a gap to fill in: ${gap[0]}`, 'decide it, or let the prompt ask for it', true);
   if (/\byou are (?:an? |the )?(?:world|highly|expert|renowned|leading|award|best|top|experienced|professional|senior|seasoned)|\bact as (?:an? )/i.test(p) && !/\bact as\b|\byou are\b/i.test(wish)) add('it praises the other AI into a role', 'leave the role out and say who the result is for');
   if (/\bstep[- ]by[- ]step\b/i.test(p) && /\bthink|\breason/i.test(p) && !/step[- ]by[- ]step/i.test(wish)) add('it says “think step by step”', 'these models do that by themselves; leave it out');

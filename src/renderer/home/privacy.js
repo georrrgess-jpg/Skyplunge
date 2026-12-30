@@ -42,6 +42,7 @@ const HERE_TOOLS = [
   ['detective', 'Number Detective', 'Saved questions stay encrypted on this PC. Source files and answers are not saved here.'],
   ['compare-tabs', 'Compare tabs', 'Saved comparisons and optional price alerts. You can remove them on the comparison page.'],
   ['webtable', 'Table from a website', 'Your saved lists with their last rows, so that I can say what is new. You can delete each one.'],
+  ['aides', 'AI projects', 'The steps, what you decided and the answers you brought back. You can delete each project. One from a private session is never saved.'],
   ['clapper', 'Tutorials', 'A picture for each step you filmed. I paint over password boxes before I save it.'],
   ['ring', 'Ring at your mouse', 'I look at what is under your pointer only when you open it, and I count which places you use. Settings has a button that deletes the counts.'],
   ['desktopPlay', 'Play', 'When you call me out, I look where your windows and your pointer are to find a place to sit.'],
@@ -80,12 +81,14 @@ const OUT_TOOLS = [
   ['detective', 'Number Detective', 'After you approve the preview I send a masked question, headings, kinds and made-up examples.'],
   ['compare-tabs', 'Compare tabs', 'When you choose to use AI, excerpts from the items you selected go together for comparison.'],
   ['webtable', 'Table from a website', 'Once for each new list: the names of the columns with a few examples from the page. The rows stay here.'],
+  ['aides', 'AI projects', 'What you want to make, when I plan the steps, and what a step of mine needs.'],
   ['camera', 'One camera photo', 'Only when you press Send, with your question.'],
   ['review', 'A plan you want to see first', 'The words of your request. The checklist stays here.'],
 ];
 const OTHERS = [
   ['globe', 'Websites', 'Those I open for you, in your browser or in mine.'],
   ['plug', 'What you connect', 'Your mail, calendar and apps, to do there what you ask.'],
+  ['aides', 'Other AIs, such as Claude or ChatGPT', 'The prompt for a step. In their apps you read it and send it yourself. A command-line program starts only after your yes, and it reads the files in the project’s folder.'],
   ['sun', 'Open-Meteo', 'The name of a town, for the weather.'],
   ['page', 'Wikipedia', 'The main words of a question an encyclopedia can answer, never one about you.'],
   ['place', 'Google', 'The words you look up or the address you want on a map, when you choose that in the ring. They open in your browser.'],

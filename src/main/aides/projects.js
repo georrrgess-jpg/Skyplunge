@@ -43,7 +43,10 @@ class Projects {
     if (this.items) return this.items;
     let kept = [];
     try { kept = (this.file && safe.read(this.file)?.projects) || []; } catch {}
-    return (this.items = kept.filter((p) => p?.id && Array.isArray(p.steps)));
+    this.items = kept.filter((p) => p?.id && Array.isArray(p.steps));
+    // The job that was at a step has ended with the last Bob.
+    for (const p of this.items) for (const s of p.steps) if (s.state === 'going') s.state = 'open';
+    return this.items;
   }
   save() {
     if (this.file) {

@@ -48,6 +48,7 @@ module.exports = (ctx) => {
   let where = null; // a job that only lacks its folder: { aide, wish, look, at }
   let doing = null; // the request that is being worked on, so that “stop” ends it
   const got = new Map(); // aide -> { text, wish, at }: only in memory
+  const underWay = new Map(); // project.step -> the job that does it
   const agreed = new Set(); // folders that a tool may work in, for this session
   const fresh = (x, ms = RECENT_MS) => (x && Date.now() - x.at < ms ? x : null);
   const about = (p) => { subject = p ? { id: p.id, at: Date.now() } : null; return p; };
@@ -204,7 +205,7 @@ module.exports = (ctx) => {
         if (!out && project && step && step.state === 'going') book.step(project, step.id, { state: 'open' });
       }
     } });
-    if (project && step) { book.step(project, step.id, { state: 'going' }); job.over?.then((j) => { if ((!j || j.ended !== 'done') && step.state === 'going') book.step(project, step.id, { state: 'open' }); }); }
+    if (project && step) { underWay.set(`${project.id}.${step.id}`, job); book.step(project, step.id, { state: 'going' }); job.over?.then((j) => { if ((!j || j.ended !== 'done') && step.state === 'going') book.step(project, step.id, { state: 'open' }); }); }
     return { answer: `${t.name} gets that, in “${path.basename(dir)}”. I look at the result and tell you.`, job };
   }
   /** Where the maker’s terms do not clearly let Bob start it, the user does: all is ready, and one paste is left. */
@@ -415,6 +416,7 @@ module.exports = (ctx) => {
     let job;
     try { job = parts().crew.start({ kind, title: s.title, text: s.what }, { carry: `What is known about the project, as background:\n${known}`, ...(kind.startsWith('craft:') ? { after: [] } : {}) }); } catch (e) { return { answer: `I can’t begin that now: ${e.message}.` }; }
     book.step(p, s.id, { state: 'going' });
+    underWay.set(`${p.id}.${s.id}`, job);
     job.over?.then((j) => {
       const step = book.get(p.id)?.steps.find((x) => x.id === s.id);
       if (!step || step.state !== 'going') return;
@@ -559,10 +561,19 @@ module.exports = (ctx) => {
   const text = (s, n = 500) => String(s ?? '').trim().slice(0, n);
   home?.page?.('aides', {
     view,
-    start: async ({ wish }) => { if (text(wish).length < 4) throw new Error('Say in a few words what it is to be.'); return start(text(wish), named(wish), new AbortController().signal); },
+    start: async ({ wish }) => { if (text(wish).length < 4) throw new Error('Say in a few words what it is to be.'); const w = understand(text(wish)), said = w?.do === 'start' ? w : { wish: text(wish), named: named(wish) }; return start(said.wish, said.named, new AbortController().signal); },
     doStep: ({ id, step }) => go(mine(id).id, Number(step), '', new AbortController().signal).then((r) => ({ answer: r?.answer || '' })),
-    done: ({ id, step, result }) => done(mine(id), Number(step), text(result, 1500)),
-    skip: ({ id, step }) => (book.step(mine(id), step, { state: 'skipped' }), null), reopen: ({ id, step }) => (book.step(mine(id), step, { state: 'open' }), null),
+    done: ({ id, step, result }) => {
+      const p = mine(id), s = p.steps.find((x) => x.id === Number(step)), t = text(result, 60000);
+      if (s?.state === 'waiting' && t.length > 200) keepResult(p, s, t); // a pasted answer is kept whole, as with “take that answer”
+      return done(p, Number(step), t.slice(0, 1500));
+    },
+    skip: ({ id, step }) => (book.step(mine(id), step, { state: 'skipped' }), null), reopen: ({ id, step }) => {
+      const live = underWay.get(`${mine(id).id}.${step}`);
+      if (live && jobs.asides.includes(live)) throw new Error('That step is being done right now. Stop the job first.');
+      book.step(mine(id), step, { state: 'open' });
+      return null;
+    },
     decide: ({ id, text: t }) => { if (text(t)) book.decide(mine(id), text(t)); return null; }, answer: ({ id, question, text: t }) => (book.answer(mine(id), Number(question), text(t)), null),
     notes: async ({ id }) => RUN.notes({ project: mine(id).id }),
     openFolder: ({ id }) => ctx.shell.openPath(folderOf(mine(id))),

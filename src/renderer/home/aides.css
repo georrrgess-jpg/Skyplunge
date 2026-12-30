@@ -1,0 +1,90 @@
+/* AI projects: the list with a piece for each step, and the steps of the one that is open. */
+[data-page='aides'], [data-area='aides'] { --area: #a5c8ff; --s1: #8fe3d0; --s2: #5b8def; --s3: #6048ba; }
+:root[data-look='light'] :is([data-page='aides'], [data-area='aides']) { --area: #2256a9; }
+.ad { container-type: inline-size; min-width: 0; }
+.ad > .note { margin-bottom: var(--gap-5); }
+
+/* How far it is, one piece for each step */
+.ad-bar { display: flex; gap: 3px; max-width: 420px; }
+.ad-bar i { flex: 1 1 0; min-width: 3px; height: 5px; border-radius: 99px; background: var(--fill-3); }
+.ad-bar [data-is='done'] { background: var(--mint); }
+.ad-bar :is([data-is='next'], [data-is='going'], [data-is='waiting']) { background: var(--bob); }
+.ad-bar [data-is='skipped'] { background: none; box-shadow: inset 0 0 0 1px var(--line-2); }
+
+.ad-list { list-style: none; margin: 0; }
+.card.ad-list { padding: 4px; }
+.ad-list li + li { margin-top: 2px; }
+.ad-item { display: flex; align-items: center; gap: var(--gap-4); width: 100%; padding: 14px 16px; border-radius: var(--r-2); text-align: left; transition: background var(--d-quick); }
+.ad-item:hover { background: var(--fill); }
+.ad-item .grow { display: grid; flex: 1; min-width: 0; }
+.ad-item b { font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.006em; line-height: calc(20px * var(--text)); overflow-wrap: anywhere; }
+.ad-next { margin-top: 2px; font-size: var(--t-2); line-height: calc(19px * var(--text)); color: var(--cream); overflow-wrap: anywhere; }
+.ad-item .ad-bar { width: 100%; margin: 10px 0 8px; }
+.ad-item small { font-size: var(--t-1); line-height: calc(16px * var(--text)); color: var(--dust); }
+.ad-item > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--dust); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: translate var(--d-move) var(--out), stroke var(--d-quick); }
+.ad-item:is(:hover, :focus-visible) > svg { translate: 3px 0; stroke: var(--area); }
+
+/* The open one */
+.ad-how { display: grid; gap: var(--gap-2); margin: calc(-1 * var(--gap-2)) 0 var(--gap-5); }
+.ad-steps { padding: 10px 0; }
+.ad-steps li { display: block; padding: 9px 0 9px 38px; border-radius: var(--r-1); }
+.ad-steps li::before { top: 10px; }
+.ad-steps li + li::after { bottom: calc(100% - 7px); height: 14px; }
+.ad-steps li:focus-visible { outline-offset: -2px; }
+.steps-in.k-going.ad-steps li { color: var(--cream); font-weight: var(--w); }
+.ad-steps .ad-skipped::before { background: none; box-shadow: inset 0 0 0 1px var(--edge); color: var(--dust); }
+.ad-top { display: flex; align-items: center; gap: 4px var(--gap-2); min-height: 26px; }
+.ad-title { flex: 1 1 0; min-width: 0; font-weight: var(--w-2); overflow-wrap: anywhere; }
+.ad-steps .ad-skipped .ad-title { color: var(--dust); }
+.ad-was { font-weight: var(--w); }
+.ad-top .tag { max-width: 40%; white-space: normal; }
+.ad-top .btn { min-height: max(28px, var(--hit)); margin: -2px -10px -2px 0; padding-inline: 10px; }
+.ad-you { background: color-mix(in srgb, var(--area) 16%, transparent); color: var(--area); }
+.ad-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-width: 74ch; }
+.ad-line, .ad-what { font-size: var(--t-2); line-height: calc(19px * var(--text)); color: var(--dust); overflow-wrap: anywhere; text-wrap: pretty; }
+.ad-line b { font-weight: var(--w-2); }
+.ad-what { white-space: pre-line; }
+.ad-more .k-fold { margin: 0; }
+.ad-more .k-fold > summary { min-height: max(26px, var(--hit)); font-size: var(--t-2); }
+.ad-more .k-fold > .ad-what { margin-top: 4px; }
+.k-now .ad-more { gap: 8px; max-width: none; padding: 4px 0 8px; }
+.k-now :is(.ad-line, .ad-what) { max-width: 74ch; }
+.k-now .ad-what { font-size: var(--t-3); line-height: var(--lh); color: var(--cream); }
+.ad-more .labelled { padding: 6px 0 2px; }
+.ad-more .note { margin: 2px 0; white-space: pre-line; }
+
+.ad-write { display: flex; align-items: center; gap: var(--gap-2); }
+.ad-write .input { flex: 1; min-width: 0; }
+.ad-write .btn { flex: none; min-height: max(40px, var(--hit)); }
+.ad .card + .ad-write { margin-top: var(--gap-3); }
+.ad .row:not(:has(.mark, .sub, .input)) { min-height: 0; padding: 11px 0; }
+.ad-ask .ad-write { margin-top: var(--gap-3); }
+
+/* The kinds of work stand two by two where there is room, each with its choice at the right */
+.ad > .k-fold { margin: 0 0 var(--gap-6); }
+.ad > .k-fold > .card { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); column-gap: var(--gap-6); }
+.ad > .k-fold .row { min-height: 0; padding: 7px 0; border: 0; }
+.ad > .k-fold .title { font-weight: var(--w); }
+.ad > .k-fold .acts { flex: 0 0 170px; max-width: none; }
+.ad > .k-fold select.input { width: 100%; }
+
+@container (max-width: 520px) {
+  .ad-new { flex-wrap: wrap; }
+  .ad-new .btn { width: 100%; }
+  .ad-top { flex-wrap: wrap; }
+  .ad-title { flex-basis: 100%; }
+  .ad-top .tag { max-width: 100%; margin-left: -2px; }
+  .ad-top .btn { margin-left: auto; }
+  .ad-tool { flex-wrap: wrap; }
+  .ad-tool .acts { flex: 1 1 100%; max-width: none; }
+}
+@container (max-width: 280px) {
+  .ad-write, .ad > .k-fold .row { flex-wrap: wrap; }
+  .ad-write .input { flex-basis: 100%; }
+  .ad > .k-fold .acts { flex-basis: 100%; }
+}
+@media (forced-colors: active) {
+  .ad-bar i { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; }
+  .ad-bar [data-is='done'] { background: CanvasText; }
+  .ad-bar :is([data-is='next'], [data-is='going'], [data-is='waiting']) { background: Highlight; }
+}
