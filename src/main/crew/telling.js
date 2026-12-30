@@ -61,7 +61,11 @@ function telling(told, { all = told, open = 0, finished }) {
     return { title, done, of, text: every.length > 2 && !open && done < of ? `${whole(line)} ${tally({ done, yours, of })}` : line };
   }
   const made = things(jobs, kind, { done, of, open });
-  if (made) return { title, done, of, text: made };
+  if (made) {
+    // What one of them grew out of was asked for as well: the model whose picture is in the essay now.
+    const also = every.filter((j) => !jobs.includes(j) && j.data?.tool && kind.get(j) === 'done');
+    return { title, done, of, text: also.length && done === of ? `${made} ${named(also)} ${also.length > 1 ? 'are' : 'is'} there, too.` : made };
+  }
   const lines = jobs.map((j) => whole(said(j, kind.get(j)))), short = jobs.length <= 3 && lines.reduce((n, l) => n + words(l), 0) <= WORDS;
   const good = is('done'), rest = jobs.filter((j) => !good.includes(j)), count = done < of && every.length > 2 && !open ? tally({ done, yours, of }) : '';
   if (short) return { title, done, of, text: [count, ...lines].filter(Boolean).join(' ') };

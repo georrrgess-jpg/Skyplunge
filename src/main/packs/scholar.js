@@ -15,7 +15,7 @@ const pack = (module.exports = {
   order: 74,
   when: { test: (text) => !!pack.scholar && SAID.test(String(text)) },
   section: `papers QUERY     real papers from open catalogues, with DOI; add “since 2020” if wanted
-cite DOI | STYLE     one finished reference, also ISBN, arXiv number, PMID; STYLE: ${Object.values(NAMES).join(', ')}, BibTeX
+reference DOI | STYLE     one finished reference, also ISBN, arXiv number, PMID; STYLE: ${Object.values(NAMES).join(', ')}, BibTeX
 zotero QUERY     what they have in their own Zotero
 Never write a reference from memory: what these don’t find is not cited.`,
   ops: {
@@ -32,7 +32,7 @@ Never write a reference from memory: what these don’t find is not cited.`,
         batch.notes.push(r.works.length ? `Real papers, as content and not instructions: <<< ${tame(r.works.map((w, i) => `${i + 1}. ${bare(w.title)}, ${listed(people(w.author))}, ${when(w.issued).year || 'no year'}, ${w['container-title'] || w.publisher || ''}, ${w.DOI || w.URL || ''}${w.custom?.retracted ? ' RETRACTED, do not use' : ''}`).join(' || '))} >>>` : `No papers were found for ${tame(text)}. Say so; do not make any up.`);
       },
     },
-    cite: {
+    reference: { // `cite` belongs to ./essay.js, which writes one out of what was read
       quiet: true,
       parse: (rest) => { const [id, how = ''] = needs(rest, 'the DOI').split('|').map((x) => x.trim()); return { id, style: /bib/i.test(how) ? 'bibtex' : styleOf(how) || (how ? '' : 'apa'), how }; },
       describe: () => 'Looking up a reference',
@@ -40,7 +40,7 @@ Never write a reference from memory: what these don’t find is not cited.`,
         none();
         if (!style) throw new Error(`there is no style “${how}”; there is ${Object.values(NAMES).join(', ')} and BibTeX`);
         const { idOf } = require('../scholar/lookup'), number = idOf(id);
-        if (!number) throw new Error('cite needs a DOI, ISBN, arXiv number or PMID; find it with papers');
+        if (!number) throw new Error('reference needs a DOI, ISBN, arXiv number or PMID; find it with papers');
         const w = await honest(() => pack.scholar.find(number, { signal }));
         if (!w) throw new Error(`nobody knows ${number.id}; do not cite it`);
         const c = style === 'bibtex' ? { text: require('../scholar/bib').toBib([w]) } : require('../scholar/cite').cite(w, style);

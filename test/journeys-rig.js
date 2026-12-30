@@ -11,6 +11,10 @@ const { Server } = require('./cost-bench');
 const { pointsOf } = require('../src/main/critic/rubrics');
 const { Craft, TOOLS } = require('../src/main/craft');
 const planner = require('../src/main/crew/plan');
+const stages = require('../src/main/craft/picture/stage'), stage = require('./design-stage');
+const { Desk } = require('./pretend-windows');
+
+if (stage.there) stages.start = stage.start; // pictures and slides are drawn by a real Chromium
 
 const until = async (ok, what, ms = 30000) => {
   for (const end = Date.now() + ms; Date.now() < end && !ok(); ) await sleep(10);
@@ -56,6 +60,7 @@ async function journey(t, { settings: set = {}, fake = {}, finder, ms = 30, ...o
   Object.assign(ctx.electron, { safeStorage: { isEncryptionAvailable: () => true, encryptString: (x) => Buffer.from(x), decryptString: (x) => x.toString() } });
   Object.assign(ctx.shell, { openPath: async (f) => (note('opened', path.basename(f)), '') });
   ctx.files = { ...b.files, roots: () => [], open: async (f) => (note('opened', path.basename(f)), '') };
+  ctx.desk = new Desk(); // another desk, where documents are written while the user has this one
   ctx.craft = new Craft({ tools: new Map([...TOOLS, ...Object.entries(fake)]), ...(finder && { finder }) });
   ctx.parts.craft = require('../src/main/parts/craft')(ctx);
   ctx.parts.critic = require('../src/main/parts/critic')(ctx);
@@ -102,4 +107,4 @@ async function journey(t, { settings: set = {}, fake = {}, finder, ms = 30, ...o
   };
 }
 
-module.exports = { journey, maker, change, until, sleep, texts };
+module.exports = { journey, stage, maker, change, until, sleep, texts };
