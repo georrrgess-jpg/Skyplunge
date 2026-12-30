@@ -1211,10 +1211,15 @@ module.exports = (ctx) => {
       return done(said.act === 'pause' ? `Paused ${name}.` : `${name} goes on.`);
     } };
   }
+  /** Of the versions of one text only the newest counts, and what a tool made is a file already: "the essay" is not the slides from it. */
+  function named(name, some) {
+    const fresh = some.filter((p, i) => some.findIndex((x) => x.title === p.title) === i);
+    return meant(name, fresh.filter((p) => !isCraft(p.kind))) || meant(name, fresh);
+  }
   /** The result that "save that as a Word document" is about: the one that was told last, or the one that is named. */
   function toSave(name) {
     const some = past.filter((p) => p.state === 'done' && (p.show?.text || p.show?.table || (p.result && p.result !== p.line)));
-    if (name) return /^(?:report|results?|research|comparison|findings)$/i.test(name) ? (Date.now() - (some[0]?.over || 0) < 3600e3 ? some[0] : null) : meant(name.replace(/ (?:report|results?|research|comparison|findings|table|list|summary)$/i, ''), some);
+    if (name) return /^(?:report|results?|research|comparison|findings)$/i.test(name) ? (Date.now() - (some[0]?.over || 0) < 3600e3 ? some[0] : null) : named(name.replace(/ (?:report|results?|research|comparison|findings|table|list|summary)$/i, ''), some);
     const last = (agent.history || []).filter((h) => h.role === 'bob').at(-1)?.text || '';
     return some[0] && some[0] === past[0] && !agent.running && some[0].line && last.includes(some[0].line.slice(0, 80)) ? some[0] : null;
   }

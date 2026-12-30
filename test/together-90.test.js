@@ -241,6 +241,7 @@ on('what was written is worked over with one request, and nobody looks at the sc
   assert.match(last(w), /^I’ll make it with the slide studio/, 'something new, and the essay stays');
   await w.over();
   await w.tell('put the essay into Word');
+  await w.over();
   assert.match(last(w), /“Essay about foxes” as a Word document/);
 });
 
