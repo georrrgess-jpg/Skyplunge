@@ -573,4 +573,11 @@ exports.SAID = {
   ],
   'templates|desktop tools': ['show my templates', 'open my templates'],
   'proof|desktop tools': ['open the proofreader', 'show me the proofreader'],
+  critic: [
+    'be a strict critic of this essay', 'what would you improve about these slides', 'rate my beat', 'rate my model', 'tear it apart, be honest', 'is this good enough for a client', 'roast my website',
+    'give me honest feedback on my cover letter', 'what grade would my essay get', 'what\'s wrong with my presentation', 'grade essay.docx', 'what do you know about my taste',
+  ],
+  'critic|web': ['[selected] be a strict critic of this', '[selected] what is the weakest part of this', '[selected] what would you improve here', '[selected] rate this from 1 to 10'],
+  'self|critic': ['be stricter with your work', 'turn off critic mode'],
+  'question|agent': ['rate this movie', 'fix the first two', 'how good is this deal', 'is this sentence correct'],
 };

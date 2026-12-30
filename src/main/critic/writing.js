@@ -92,7 +92,7 @@ async function polish({ request, text, think, plan, given = '', taste = '', voic
         const got = apply(v.words, read(answer), known);
         refused.push(...got.refused);
         course.sent++;
-        if (!got.made) break;
+        if (!got.made) { course.why = got.refused.length ? 'refused' : 'said'; break; }
         v = add(got.text);
       } else {
         if (course.over(v)) break;
@@ -103,6 +103,7 @@ async function polish({ request, text, think, plan, given = '', taste = '', voic
         ], { first: false });
         const verdict = critic.read(answer, kind, v.local), got = apply(v.words, read(answer), known);
         course.judged(v, verdict);
+        if (!got.made) course.why = got.refused.length ? 'refused' : 'said';
         refused.push(...got.refused);
         course.sent++;
         if (!got.made) break;
