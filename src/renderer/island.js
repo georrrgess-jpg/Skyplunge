@@ -555,8 +555,8 @@ function keep() {
 // ---------------------------------------------------------------- news ---
 const NOTES = 3;
 /** Something comes up while an answer is being read: it takes a line below it and never its place. */
-function addNote({ text: words, acts: can }) {
-  const n = { id: ++noteIds, words, act: can?.[0] || null };
+function addNote({ text: words, acts: can, maybe = false }) {
+  const n = { id: ++noteIds, words, maybe, act: can?.[0] || null };
   if (notes.length === NOTES) clearTimeout(notes[0].timer);
   notes = [...notes, n].slice(-NOTES);
   const go = () => {
@@ -911,8 +911,14 @@ function lay(a) {
 /** Is an answer up that they may still be reading, or something that he has noticed for them? */
 const reading = () => shown && (['done', 'ask'].includes(reply?.kind) || reply?.noticed) && !BUSY.has(state) && (hovering || performance.now() < reply.until);
 
-function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null, success, noticed = false, local = false, thread: of }) {
+function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, title = '', by = null, success, noticed = false, local = false, thread: of, maybe = false }) {
   if (deck.takes({ kind, text: words, acts: can, thread: of })) return; // its card says it
+  // "Was that for me?" is over. An answer that they are reading stays.
+  if (kind === 'clear' && maybe) {
+    for (const n of notes.filter((x) => x.maybe)) dropNote(n.id);
+    if (reply?.maybe) hideCaption();
+    return render();
+  }
   if (kind === 'acts') {
     // Something to do with the answer that was known only a moment later, such as taking it back
     if (!shown || !can?.length) return;
@@ -925,7 +931,7 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
     if (!shown || !past.includes(reply)) turnTo(past.length - 1);
     return void (shown && keep());
   }
-  if (!local && words && !card && reading() && (kind === 'say' || (kind === 'done' && (by || title)))) return addNote({ text: words, acts: can });
+  if (!local && words && !card && reading() && (kind === 'say' || (kind === 'done' && (by || title)))) return addNote({ text: words, acts: can, maybe });
   clearTimeout(captionTimer);
   held = 0;
   wrong = kind === 'error' ? code : '';
@@ -959,7 +965,7 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
     // earlier celebration and never look like the requested action ran.
     const stopped = kind === 'done' && !local && /^(?:Stopped[.!]?|Okay, (?:stopping|I won’t)[.!]?)$/i.test(words.trim());
     if (stopped) transcript = '';
-    lay({ kind, words, card, local, stopped, noticed, acts: Array.isArray(can) ? can.slice(0, 4) : [], title: title || (own && !by && asks < 2 ? titleOf(asked) : ''), over: own && !by && !title ? endText({ ...work, words: stopped ? 'Stopped.' : words }) : '', at: Date.now(), until: 0 });
+    lay({ kind, maybe, words, card, local, stopped, noticed, acts: Array.isArray(can) ? can.slice(0, 4) : [], title: title || (own && !by && asks < 2 ? titleOf(asked) : ''), over: own && !by && !title ? endText({ ...work, words: stopped ? 'Stopped.' : words }) : '', at: Date.now(), until: 0 });
     if (streamed) caption.scrollTop = top;
     if (own && past.at(-1)?.words !== words) past = [...past, reply].slice(-12);
     happyUntil = 0;
