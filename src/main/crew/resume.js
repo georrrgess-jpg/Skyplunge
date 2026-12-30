@@ -9,8 +9,8 @@ const quoted = (r) => `“${cut(r.title)}”`;
 const and = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
 const some = (list) => (list.length > 2 ? `${quoted(list[0])} and ${num(list.length - 1)} more` : and(list.map(quoted)));
 
-/** Whether something may be half done: it had begun, and does more than to read, to think, or to make a new thing in a folder of its own. */
-const half = (r) => !!r.begun && !['think', 'craft'].includes(r.kind) && !(r.kind === 'web' && !r.touched);
+/** Whether something may be half done: it had begun, and does more than to read, to think, or to make a new thing in a folder of its own. One without a tool works in their code project or puts something into their Drive. */
+const half = (r) => !!r.begun && r.kind !== 'think' && (r.kind !== 'craft' || r.tool === '') && !(r.kind === 'web' && !r.touched);
 
 /**
  * @param left what was under way: [{ id, title, ask, kind, group, after: [id], begun, touched, sealed }]. sealed: it had been
