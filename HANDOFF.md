@@ -172,6 +172,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
+| nearly all of `src/main`, `src/renderer`, `browser-extension`, `browser-host`, `windows-menu` and their tests | `claude/busy-lovelace-ifr3ld` | Fixes from an audit of 8.2, in four phases: safety and privacy first, then the core, the features, and speed. Not merged, not published | 2026-12-30 | 2027-01-02 |
 
 ## Handoffs
 
