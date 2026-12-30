@@ -298,7 +298,9 @@ function clean(text) {
   try {
     const s = (text || '').trim();
     if (!s || (/^[a-z-]+:/i.test(s) && !/^https?:/i.test(s) && !/^[\w.-]+:\d+/.test(s))) return '';
-    const u = new URL(/^https?:/i.test(s) ? s : `https://${s}`);
+    // Browsers leave the beginning out. What is on this PC or in the house has no certificate, everything else has one.
+    const home = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[\w-]+\.(?:local|lan|home|box))(?::\d+)?(?:[/?#]|$)/i.test(s);
+    const u = new URL(/^https?:/i.test(s) ? s : `${home ? 'http' : 'https'}://${s}`);
     if (!u.hostname.includes('.') && u.hostname !== 'localhost') return '';
     u.username = u.password = '';
     for (const [k, v] of [...u.searchParams]) if (NOISE.test(k) || /(?=\S*\d)(?=\S*[a-z])\S{24,}/i.test(v)) u.searchParams.delete(k);
