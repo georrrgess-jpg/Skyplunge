@@ -85,8 +85,8 @@ function pulse({ all, low }) {
   return { bpm, steady, sure: clamp((peaks[0].raw * 1.6) * (rival ? 1.25 - rival.weight * 0.7 : 1)), others };
 }
 
-/** Where the beats are, and which of them begins a bar. */
-function downbeat({ all, low }, bpm, changes = null) {
+/** Where the beats are, and which of them begins a bar. `opens` is when the first sound comes, in seconds. */
+function downbeat({ all, low }, bpm, changes, opens) {
   const beat = FPS * 60 / bpm, n = all.length, near = (e, t) => { const i = Math.round(t); let m = 0; for (let k = -2; k <= 2; k++) m = Math.max(m, e[i + k] || 0); return m; };
   const sumAt = (phase, step, e) => { let s = 0, c = 0; for (let t = phase; t < n; t += step) { s += near(e, t); c++; } return s / (c || 1); };
   const topLow = Math.max(...Array.from({ length: 32 }, (_, i) => sumAt(beat * i / 32, beat, low))) || 1, topAll = Math.max(...Array.from({ length: 32 }, (_, i) => sumAt(beat * i / 32, beat, all))) || 1;
@@ -97,9 +97,9 @@ function downbeat({ all, low }, bpm, changes = null) {
   for (let t = phase; t < n; t += beat) for (let k = -4; k <= 4; k++) { const i = Math.round(t) + k, v = (all[i] || 0) ** 2; up += v * (i - t); down += v; }
   phase = mod(phase + (down ? up / down : 0), beat);
   if (beat - phase < 3) phase -= beat;
-  const peak = Math.max(...all.slice(0, Math.round(FPS * 30))), first = all.findIndex((v) => v > peak * 0.2), bars = [0, 1, 2, 3].map((k) => {
+  const first = opens * FPS, bars = [0, 1, 2, 3].map((k) => {
     const from = phase + k * beat, nearFirst = Math.abs(mod(first - from + 2 * beat, 4 * beat) - 2 * beat) < beat * 0.3;
-    return sumAt(from, 4 * beat, low) / topLow + (changes ? 1.6 * changes(from / FPS, 4 * beat / FPS) : 0) + (nearFirst ? 0.8 : 0); // recordings mostly begin with a bar
+    return sumAt(from, 4 * beat, low) / topLow + (changes ? 1.6 * changes(from / FPS, 4 * beat / FPS) : 0) + (nearFirst ? 1 : 0); // recordings mostly begin with a bar
   });
   const k = bars.indexOf(Math.max(...bars));
   let start = phase + k * beat;
@@ -380,7 +380,7 @@ function listen({ channels, rate }) {
     // Chords change with the bar more often than within it.
     const beat = tempo ? 60 / tempo.bpm : 0.5, differs = (t) => 1 - Math.max(0, alike(sum(t - beat * 1.1, t - 0.12).c, sum(t + 0.12, t + beat * 1.1).c));
     const changes = looks.length ? (from, step) => { const list = []; for (let t = from + step; t < Math.min(seconds, 60) - beat; t += step) list.push(differs(t)); return mean(list); } : null;
-    if (tempo) firstBeat = downbeat(pulsed, tempo.bpm, changes).bar;
+    if (tempo) firstBeat = downbeat(pulsed, tempo.bpm, changes, Math.max(0, x.findIndex((v) => Math.abs(v) > 0.02)) / RATE).bar;
     if (looks.length) {
       const whole = sum(0, seconds);
       key = keyOf(EVEN(whole.c), (root) => 0.1 * EVEN(whole.low)[root]);
@@ -399,7 +399,7 @@ function listen({ channels, rate }) {
         const symbols = found.map((c) => (key.flats ? FLATS : NAMES)[c.root] + kindOf(c));
         found.forEach((c, i) => { c.symbol = symbols[i]; });
       }
-      if (key) key.cents = Math.round(off * 100);
+      if (key) Object.assign(key, { cents: Math.round(off * 100), sure: Math.min(0.7, key.sure) }); // of a full mix it is wrong now and then, mostly by a related key
       chords = found;
     }
   }
