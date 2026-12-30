@@ -8,7 +8,8 @@
 //     find: { places, exe, path, linux },   // see ./find.js. Without it the tool needs no program and is always there
 //     missing: 'Blender isn’t on this PC. It’s free at blender.org.',
 //     asks: 'May I start Blender out of sight …?',      // asked once, the first time; '' for what Bob does all by himself
-//     wants: (text) => boolean,       // a wish that is plainly for this tool, so that no model has to choose it
+//     wants: (text) => boolean,       // a wish that is plainly for this tool, so that no model has to choose it. For a part of a
+//             // larger wish the name of the thing is enough, see ./parts.js
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
 //     prepare: async ({ ctx, request, project, after, signal, step }) => ({ given: 'what the model has to know', asks, … }),
 //             // optional: looks at what the user named before anything is asked or paid for. `asks` replaces the question above.
@@ -42,6 +43,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Finder } = require('./find');
+const { partOf } = require('./parts');
 const { run } = require('./run');
 
 const dir = path.join(__dirname, 'tools');
@@ -82,6 +84,12 @@ class Craft {
       if (sure.length) return here(sure);
     }
     return here(all);
+  }
+
+  /** The tool for one part of a larger wish, where less has to be said, see ./parts.js. Only what is here is thought of. */
+  part(text) {
+    const own = this.wanted(text), key = own ? '' : partOf(text);
+    return own || (key && this.there.get(key) ? this.tools.get(key) : null) || null;
   }
 
   async program(tool) {

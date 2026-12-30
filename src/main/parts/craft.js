@@ -43,7 +43,7 @@ module.exports = (ctx) => {
   const timer = setTimeout(() => craft.look().catch(() => {}), LOOK_MS);
   timer.unref?.();
   ctx.onQuit?.(() => clearTimeout(timer));
-  planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '', name: (key) => craft.tools.get(key)?.name || '', makes: (key) => craft.tools.get(key)?.makes || '' };
+  planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '', part: (text) => craft.part(text)?.key || '', name: (key) => craft.tools.get(key)?.name || '', makes: (key) => craft.tools.get(key)?.makes || '' };
 
   // --- what the PC has to give --------------------------------------------------------------------------
   const onBattery = () => { try { return !!(ctx.electron || require('electron')).powerMonitor?.isOnBatteryPower?.(); } catch { return false; } };
