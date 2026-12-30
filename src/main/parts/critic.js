@@ -253,9 +253,33 @@ module.exports = (ctx) => {
     const f = v.findings.find((x) => `${x.place} ${x.what}`.toLowerCase().includes(p.name)) || v.findings[v.points.filter((x) => x.score < p.score).length] || v.findings[0];
     return { answer: `${view.nameOf(p.name)} got ${view.n1(p.score)}${p.why ? `: ${view.end(p.why)}` : ''}.${f ? ` ${p.why ? 'What I would do' : 'What I saw'}: ${view.end(p.why ? f.fix || f.what : f.text || f.what)}.` : ''} That is my opinion, and you may see it otherwise.` };
   }
+  let told = { at: 0, notes: [] }; // his notes about their taste, as he has just told them
+  const ABOUT = { text: 'texts', any: 'things in general', music: 'music', film: 'videos', audio: 'recordings', slides: 'slides', program: 'programs' };
   function likes(kind) {
-    const all = kept.notes.filter((n) => !kind || n.kind === kind), of = (n) => `for ${{ text: 'texts', any: 'things in general', music: 'music', film: 'videos', audio: 'recordings', slides: 'slides' }[n.kind] || `${n.kind}s`}: “${n.say}”`;
-    return { answer: all.length ? `What I’ve noted ${all.length === 1 ? 'is one thing' : `are ${all.length} things`}: ${all.slice(0, 5).map(of).join('; ')}. You can delete each of them on the page “What I saved”.` : 'I’ve noted nothing about your taste yet. When you say “too dark” or “simpler please” about something I made, I remember it for the next one.' };
+    const all = kept.notes.filter((n) => !kind || n.kind === kind).slice(0, 5), more = kept.notes.filter((n) => !kind || n.kind === kind).length - all.length;
+    told = { at: Date.now(), notes: all };
+    if (!all.length) return { answer: `I’ve noted nothing about your taste${kind ? ` in ${ABOUT[kind] || `${kind}s`}` : ''} yet. When you say “too dark” or “simpler please” about something I made, I remember it for the next one.` };
+    return { answer: `I’ve noted ${all.map((n) => `for ${ABOUT[n.kind] || `${n.kind}s`}: “${n.say}”`).join('; ')}${more > 0 ? `; and ${more} more` : ''}. Say “forget ${all.length > 1 ? 'the first one” or “forget my taste' : 'my taste'}” and it’s gone.` };
+  }
+  function forget({ what, kind = '', n = 0, say = '' }) {
+    if (what === 'note') {
+      const it = n ? told.notes[n - 1] : told.notes.find((x) => x.say.toLowerCase().includes(say));
+      if (!it) return { answer: 'I have no such note.' };
+      kept.forget(it.id);
+      told.notes = told.notes.filter((x) => x !== it);
+      return { answer: `“${it.say}” is forgotten.` };
+    }
+    if (what === 'taste') {
+      const list = kept.notes.filter((x) => !kind || x.kind === kind), had = list.length || (!kind && kept.manner);
+      list.forEach((x) => kept.forget(x.id));
+      if (!kind) kept.forget('manner');
+      told = { at: 0, notes: [] };
+      return { answer: had ? `What I noted about your taste${kind ? ` in ${ABOUT[kind] || `${kind}s`}` : ''} is deleted.` : 'I’ve noted nothing about your taste.' };
+    }
+    const v = verdict(), list = what === 'verdicts' ? [...kept.verdicts] : v ? [v] : [];
+    list.forEach((x) => api.drop(x.id));
+    table = null;
+    return { answer: !list.length ? 'I have no verdict to delete.' : what === 'verdicts' ? 'All my verdicts are deleted. The things themselves are still there.' : `My verdict on “${v.title}” is deleted. The thing itself is still there.` };
   }
   const hurry = () => {
     const list = working();
@@ -269,13 +293,13 @@ module.exports = (ctx) => {
     if (v) kept.put({ ...v, good: true });
     return { answer: 'Good. It stays as it is.' };
   };
-  const act = { judge: judged, fix: (_, w) => fix(w.which), why: (_, w) => why(w.point), again: () => again(verdict()), good, hurry, taste: (_, w) => likes(w.kind) };
+  const act = { judge: judged, fix: (_, w) => fix(w.which), why: (_, w) => why(w.point), again: () => again(verdict()), good, hurry, taste: (_, w) => likes(w.kind), forget: (_, w) => forget(w) };
 
   voice(talk, 'critic', {
     order: 7.152, brief: 'give an honest verdict on something',
     match(text, info = {}) {
       if (info.practice || info.wasAsked) return null;
-      const w = understand(text, { verdict: !!verdict(), working: working().length > 0 });
+      const w = understand(text, { verdict: !!verdict(), working: working().length > 0, notes: Date.now() - told.at < 5 * 60e3 });
       if (!w || (info.running && !['hurry', 'good'].includes(w.do))) return null;
       if (w.do === 'good' && !working().length && !table) return null; // “that’s fine like this” is small talk otherwise
       if (w.do === 'again' && /^make (?:it|this)/i.test(text) && !table && !lastMade()) return null;
@@ -321,10 +345,11 @@ module.exports = (ctx) => {
     const v = kept.get(id);
     return v && { id: v.id, title: v.title, kind: v.kind, at: v.at, by: v.by, score: v.score, points: v.points.map((p) => ({ name: view.nameOf(p.name), key: p.name, score: p.score, why: p.why || '' })), findings: v.findings, before: !!v.before, rounds: v.rounds.map((r) => ({ n: r.n, score: r.score, picture: r.picture, url: r.picture ? pathToFileURL(r.picture).href : '' })), pick: v.pick, course: view.course(v), good: !!v.good };
   };
-  return {
+  const api = {
     of, guide, keep, plan, judge: judged, learn, course: (id) => view.course(kept.get(id) || {}),
-    list: () => kept.verdicts.map((v) => ({ id: v.id, name: `my verdict on “${v.title}”`, at: v.at })), drop: (id) => { shown.forEach((x, j) => x === id && shown.delete(j)); return kept.drop(id); },
-    taste: { list: () => [...kept.notes.map((n) => ({ id: n.id, name: `your taste: “${n.say}”`, at: n.at })), ...(kept.manner ? [{ id: 'manner', name: 'how you write, as figures', at: 0 }] : [])], drop: (id) => kept.forget(id) },
+    list: () => kept.verdicts.map((v) => ({ id: v.id, name: v.title, at: v.at })), drop: (id) => { shown.forEach((x, j) => x === id && shown.delete(j)); return kept.drop(id); },
+    taste: { list: () => [...kept.notes.map((n) => ({ id: n.id, name: n.say, at: n.at })), ...(kept.manner ? [{ id: 'manner', name: 'how you write, as figures', at: 0 }] : [])], drop: (id) => kept.forget(id) },
     inside: { kept, find, act },
   };
+  return api;
 };

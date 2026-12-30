@@ -33,7 +33,7 @@ const DET = "(?:this|that|these|those|my|our|the|your|its?)";
 function thing(words) {
   let t = clean(words).replace(/[.?!,;:]+$/, '').trim();
   if (!t) return null;
-  if (/^(?:it|this|that|these|those|them|this one|that one|this (?:thing|stuff))$/i.test(t)) return { kind: 'any', noun: '', mine: false, bare: true, name: '' };
+  if (/^(?:it|here|this|that|these|those|them|this one|that one|this (?:thing|stuff))$/i.test(t)) return { kind: 'any', noun: '', mine: false, bare: true, name: '' };
   const file = /(?:^|\s)("([^"]{2,90}\.\w{2,5})"|[^\s"\\/]+\.(?:docx?|pdf|pptx?|xlsx?|xlsm|txt|md|rtf|csv|png|jpe?g|webp|gif|bmp|py|js|html?|css|java|cpp|cs|ino|tex|ipynb))(?=$|\s)/i.exec(t);
   if (file) return { kind: byFile(file[2] || file[1]), noun: '', mine: true, bare: false, name: file[2] || file[1] };
   const called = /^(.+?) (?:called|named|titled) "?([^"]{2,80})"?$/i.exec(t), name = called?.[2] || (/"([^"]{2,80})"/.exec(t)?.[1] ?? '');
@@ -66,6 +66,7 @@ const STRONG = [
   `what (?:grade|score|mark|marks|rating) (?:would|does|do|should|will) (?:you (?:give|say)(?: for)? )?${X}(?: (?:get|deserve|be worth|have))?`,
   `how would you (?:rate|grade|score|judge) ${X}`, `(?:give|gave) ${X} (?:an? |some )?(?:${HOWS} )?(?:review|critique|score|rating|grade|once-over)`,
   `what(?:'s| is) (?:the )?(?:weakest|worst) (?:part|thing|bit|point)(?: (?:of|about|in|on))? ${X}`,
+  `what (?:would|should) (?:you|i) (?:still )?(?:improve|better|do better)(?: (?:about|in|on|with|at))? ${X}`,
   `(?:how many points|how much) (?:would you give|out of (?:10|ten)(?: would you give| for| is)?) ${X}`,
 ];
 const WEAK = [
@@ -122,7 +123,16 @@ const FAST = /\b(?:no (?:polish(?:ing)?|fine-?tuning)|without (?:any )?polishing
 const CARE = /\b(?:make it perfect|(?:has|needs|have) to be perfect|take (?:all )?(?:your|the) time|as good as (?:you (?:can|possibly can)|possible|it (?:can )?gets?)|your (?:very )?best work|(?:be|with) (?:very |really |extra )?(?:strict|picky|critical) (?:with|about|on) (?:this|it|yourself)|(?:in|of) (?:the )?(?:highest|top|best(?: possible)?) quality|professional quality|no compromises?|polish it (?:well|a lot|until .{3,30}))\b/i;
 const LIKES = /^(?:what (?:do|have) you (?:know|learned|noted|remember(?:ed)?)(?: about)? (?:of |about )?(?:my taste|what i like)(?: in (.{2,30}))?|(?:show|list|tell) me (?:my taste|what you know (?:about|of) my taste|what you think i like)|what(?:'s| is) my taste(?: in (.{2,30}))?)\??$/i;
 
-/** @param at { verdict: one is on the table, working: something is being made } @returns { do, … } or null */
+const RID = '(?:delete|forget|erase|clear|remove|wipe|throw away|get rid of|drop)', IN = "(?: (?:in|about|for|of|when it comes to) (?:my |the )?([\\w -]{3,30}))?";
+const FORGET = [
+  [new RegExp(`^(?:please )?${RID} (?:all )?(?:(?:of )?(?:my|the) tastes?|(?:everything |all |what )?(?:that )?(?:you (?:know|learned|noted|remember(?:ed)?|have|think)(?: (?:about|of))? (?:my taste|i like)|i like)|(?:your |the |all (?:your |the )?)notes (?:about|on|of) my taste)${IN}$`, 'i'), (m) => ({ do: 'forget', what: 'taste', kind: m[1] ? kindOf(m[1].replace(/s$/, '').toLowerCase()) : '' })],
+  [new RegExp(`^(?:please )?${RID} (?:(?:all|both)(?: of)? (?:your |the |my |those )?(?:verdicts|critiques|scores)|(?:your |the |my |those )(?:verdicts|critiques|scores))$`, 'i'), () => ({ do: 'forget', what: 'verdicts' })],
+  [new RegExp(`^(?:please )?${RID} (?:the|your|that|this|my) (?:last )?(?:verdict|critique|score)(?: (?:on|of|about|for) .{2,60})?$`, 'i'), () => ({ do: 'forget', what: 'verdict' })],
+];
+/** Right after his notes about their taste were told: “forget the second one”. */
+const ONE = new RegExp(`^(?:please )?${RID} (?:(?:the |number )?(${N})(?: (?:one|note))?|(?:the (?:one|note) (?:about|with|that says) )?"([^"]{3,60})"|the (?:one|note) (?:about|with|that says) (.{3,60}))$`, 'i');
+
+/** @param at { verdict: one is on the table, working: something is being made, notes: his notes about their taste were just told } @returns { do, … } or null */
 function understand(text, at = {}) {
   const t = clean(text).replace(/[.!?]+$/, '').replace(/^bob,? /i, '').replace(/,? bob$/i, '');
   if (!t || t.length > 260) return null;
@@ -134,6 +144,9 @@ function understand(text, at = {}) {
     if (AGAIN.test(t)) return { do: 'again' };
     if (GOOD.test(t)) return { do: 'good' };
   }
+  const one = at.notes && ONE.exec(t);
+  if (one) return { do: 'forget', what: 'note', n: one[1] ? NTH[one[1].toLowerCase()] : 0, say: (one[2] || one[3] || '').toLowerCase() };
+  for (const [re, what] of FORGET) { const m = re.exec(t); if (m) return what(m); }
   const likes = LIKES.exec(t);
   if (likes) return { do: 'taste', kind: likes[1] || likes[2] ? kindOf((likes[1] || likes[2]).replace(/s$/, '').toLowerCase()) : '' };
   return judging(text);
