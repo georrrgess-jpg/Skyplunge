@@ -116,9 +116,7 @@ class Visit {
     this.takes = false;
     win.setIgnoreMouseEvents(true);
     // Recordings and other people do not see him, unless Bob's windows are to be seen. Where Windows cannot do that he comes all the same.
-    try {
-      if (!simple) win.setContentProtection(!ctx.settings.get('seen'));
-    } catch {}
+    if (!simple) this.protect();
     this.above = null;
     this.raise(false);
     const lost = () => this.failed('lost');
@@ -128,6 +126,12 @@ class Visit {
     this.cancel(this.timer);
     this.timer = this.later(lost, READY_MS);
     this.timer.unref?.();
+  }
+
+  protect() {
+    try {
+      this.win.setContentProtection(!this.ctx.settings.get('seen'));
+    } catch {}
   }
 
   /** Coming out of his bar and going back into it he is in front of it. Otherwise he lies behind the taskbar and his own cards. */
@@ -141,6 +145,7 @@ class Visit {
   failed(why) {
     if (this.closed) return;
     if (this.proved || this.simple) return this.end(why);
+    this.stumbled = why;
     this.closeWindow();
     this.visible = this.ready = this.shown = false;
     this.last = null;
@@ -172,6 +177,8 @@ class Visit {
     this.cancel(this.showing);
     if (!there || this.win.isVisible?.() === false) return this.failed('unseen');
     this.proved = true;
+    // The second window came without the protection, to be seen at all. Now that it stands there it gets it too, unless not being seen was the trouble.
+    if (this.simple && this.stumbled !== 'unseen') this.protect();
     this.tell();
     this.say('arrived', this.less);
   }
