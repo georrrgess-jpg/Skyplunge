@@ -192,7 +192,9 @@ module.exports = async (ctx) => {
     dirs.Documents = at('Documents');
 
     const named = (f) => [f, f.replace(/\.[a-z0-9]+$/, '')];
-    const folder = async (dir, title) => { start('explorer.exe', [dir]); const w = await bring(/^explorer$/i, title); await sleep(1200); return w; };
+    const folder = async (dir, title) => { start('explorer.exe', [dir]); const w = await bring(/^explorer$/i, title); win.unfold(w.id); win.setFrame(w.id, { x: 20, y: 20, w: 860, h: 520 }); await sleep(1200); return w; };
+    /** Says whether the user's click will reach the file, or something lies over it. */
+    const reach = async (file, w) => { const p = await hands.find(named(file), ITEM), over = win.windowAt(p.x, p.y); note(`${file} is at ${p.x},${p.y}; there is ${String(over) === String(w.id) ? 'its folder' : `something over it: “${win.titleOf(over)}” of ${win.exeOfWindow(over)}${win.ownWindow(over) ? ', which is Bob’s own' : ''}`}`); };
 
     await part('3 rename a folder', async () => {
       put('Pictures/Site one/roof.jpg', 'the roof');
@@ -251,11 +253,12 @@ module.exports = async (ctx) => {
 
     await part('4 overwrite', async () => {
       put('Downloads/scan.pdf', 'the scan');
-      await folder(dirs.Downloads, /^Downloads/);
+      await reach('scan.pdf', await folder(dirs.Downloads, /^Downloads/));
       const l = await bob.teach('scan title', async () => {
         await hands.click(named('scan.pdf'), ITEM); await hands.key('f2'); await hands.type('Invoice Miller'); await hands.key('enter');
       }, { changes: ['Invoice Miller', 'Invoice Miller.pdf'] });
       told(l);
+      if (!fs.existsSync(at('Downloads/Invoice Miller.pdf'))) note(`the file has no other name; in front: “${input.foregroundTitle()}”; ${titles()}`);
       const well = check('4 overwrite: shown once', read(at('Downloads/Invoice Miller.pdf')) === 'the scan' && l.skill.master && free(l), { ...l, want: 'Invoice Miller.pdf and a skill that is understood', saw: { folder: ls('Downloads'), acts: l.acts.slice(0, 900) } });
       if (!well) throw new Error('the lesson itself went wrong, so he is not asked to do it');
       put('Downloads/letter.pdf', 'a new letter'); put('Downloads/Invoice Baker.pdf', 'the old invoice');
