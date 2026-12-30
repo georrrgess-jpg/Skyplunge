@@ -138,8 +138,9 @@ function spot({ n }) {
   const r = e.getBoundingClientRect();
   if (!r.width || !r.height) return null;
   const x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
-  const free = !!top && (top === e || e.contains(top) || top.contains(e) || !!e.closest('label')?.contains(top) || (e.labels && [...e.labels].some((l) => l.contains(top))));
-  return { x, y, free, by: free || !top ? '' : `<${top.tagName.toLowerCase()}${top.id ? ` id="${top.id}"` : ''}${typeof top.className === 'string' && top.className ? ` class="${top.className.slice(0, 40)}"` : ''}>` };
+  if (!top) return null; // out of sight on purpose, as “Skip to the content” is until it has the keyboard
+  const free = (top === e || e.contains(top) || top.contains(e) || !!e.closest('label')?.contains(top) || (e.labels && [...e.labels].some((l) => l.contains(top))));
+  return { x, y, free, by: free ? '' : `<${top.tagName.toLowerCase()}${top.id ? ` id="${top.id}"` : ''}${typeof top.className === 'string' && top.className ? ` class="${top.className.slice(0, 40)}"` : ''}>` };
 }
 
 /** All of what a person could notice, as one number. */
