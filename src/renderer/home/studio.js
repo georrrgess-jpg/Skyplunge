@@ -80,12 +80,24 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
 
   // --- the wish ------------------------------------------------------------------------------------
   let withTool = '';
+  /** In a low window the card of the work lies below the edge, and pressing the button would seem to do nothing. */
+  const toWork = () => { if (!work.hidden) work.scrollIntoView({ block: 'start', behavior: ui.calm() ? 'auto' : 'smooth' }); };
   const begin = tried(async (text, tool = withTool, more = {}) => {
+    // “Clean up a noisy voice recording”: which one? It goes into the field, to be finished there.
+    if (now.tools.some((t) => t.starts && t.says.includes(text) && !t.starts.includes(text))) {
+      wish.box.value = text;
+      withTool = now.tools.some((t) => t.key === tool && t.here) ? tool : '';
+      delete chooser.dataset.of;
+      drawChooser();
+      wish.box.scrollIntoView({ block: 'center' });
+      wish.box.focus({ preventScroll: true });
+      return toast('Say which one, or select the file in File Explorer. Then press Make it.');
+    }
     const next = await call('begin', { text, tool, ...more });
     take(next);
-    if (!next.elsewhere) work.scrollIntoView({ block: 'start', behavior: ui.calm() ? 'auto' : 'smooth' });
+    if (!next.elsewhere) toWork();
   });
-  const wish = speak({ label: 'What shall I make?', placeholder: 'A low-poly fox on a tree stump, ready for the web', send: 'Make it', kind: 'flow', rows: 1, most: 2000, run: (text) => call('begin', { text, tool: withTool }).then(take) });
+  const wish = speak({ label: 'What shall I make?', placeholder: now.tools.some((t) => t.key === 'blender' && t.here) ? 'A low-poly fox on a tree stump, ready for the web' : 'A poster for our street party on Saturday at 3', send: 'Make it', kind: 'flow', rows: 1, most: 2000, run: (text) => call('begin', { text, tool: withTool }).then((next) => { take(next); if (!next?.elsewhere) toWork(); }) });
   const chooser = h('div', { class: 'st-with' }), ideas = h('div', { class: 'says' }), others = button('Other ideas', () => ((turn += 1), drawIdeas(true)), 'quiet');
   const desk = h('section', { class: 'st-ask', 'aria-label': 'What shall I make?' },
     h('h2', {}, 'What shall I make?'), wish.box, h('div', { class: 'st-ask-foot' }, chooser, wish.key), h('div', { class: 'st-ideas' }, h('header', {}, h('h3', {}, 'For example'), others), ideas));
@@ -99,7 +111,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
   }
   /** One sentence each of three programs that are here, other ones every day. */
   function drawIdeas(asked = false) {
-    const list = here().filter((t) => t.says.length), n = list.length, three = Array.from({ length: Math.min(3, Math.max(n, n ? 3 : 0)) }, (_, i) => {
+    const list = here().map((t) => ({ ...t, says: t.starts || t.says })).filter((t) => t.says.length), n = list.length, three = Array.from({ length: Math.min(3, Math.max(n, n ? 3 : 0)) }, (_, i) => {
       const at = turn * 3 + i, t = list[at % n];
       return { t, text: t.says[(turn + Math.floor((n < 3 ? i : 0) / n)) % t.says.length] };
     }).filter((x, i, a) => a.findIndex((y) => y.text === x.text) === i);
@@ -362,21 +374,35 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     const want = side === 'made' ? shelf : programs;
     if (body.firstChild !== want) body.replaceChildren(want);
   }
+  const trouble = h('p', { class: 'note signed wait', hidden: true, role: 'status' });
+  function drawTrouble() {
+    const f = now.failed;
+    if (trouble.dataset.of === (f?.id === undefined ? '' : String(f.id))) return;
+    trouble.dataset.of = f?.id === undefined ? '' : String(f.id);
+    trouble.hidden = !f;
+    if (!f) return;
+    trouble.replaceChildren(icon(...ICONS.studio), h('span', {}, `“${f.text.split('\n')[0].slice(0, 80)}” came to nothing. ${f.why} `));
+    if (!wish.box.value.trim()) wish.box.value = f.text; // to be put right, and not typed once more
+    trouble.scrollIntoView({ block: 'nearest' });
+  }
   function draw() {
     if (gone || shown) return;
     keyless.hidden = !!now.hasKey;
+    drawTrouble();
     drawChooser();
     drawIdeas();
     drawWork();
     drawSides();
   }
   const keyless = h('p', { class: 'note signed wait', hidden: true }, icon(...ICONS.key), h('span', {}, 'I need your OpenAI key before I can make anything. ', ui.link('Add it in Settings', () => go('settings', 's-key'))));
-  front.append(head('Studio', 'I make it out of sight while you do something else.'), keyless, desk, work, h('div', { class: 'st-sides' }, sides), body);
+  front.append(head('Studio', 'I make it out of sight while you do something else.'), keyless, trouble, desk, work, h('div', { class: 'st-sides' }, sides), body);
   el.classList.add('st');
   el.append(front, page);
   on((data) => {
     if (gone) return;
+    const had = new Map(now.made.map((p) => [p.id, p.version])), fresh = now.making.length && data.made?.find((p) => had.get(p.id) !== p.version);
     now = { ...now, ...data };
+    if (fresh && !shown) toast(`“${fresh.title.slice(0, 60)}” is ready.`, ['See it', () => openOne(fresh.id)]);
     if (!shown) return draw();
     const p = data.made?.find((x) => x.id === shown.id);
     if (p && JSON.stringify([p.version, p.at]) !== last && !page.contains(document.activeElement?.closest?.('textarea'))) call('one', p.id).then((one) => shown?.id === one.id && ((shown = one), drawOne()), () => {});
