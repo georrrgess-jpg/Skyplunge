@@ -60,4 +60,5 @@ A wish and its follow-up count as two pieces of work. "Before" is the first roun
 
 - 24 answers that taught something lie in `test/blind/<tool>/`; `test/blind.test.js` plays them again without any model. `test/blind/run.js` runs a new talk: it lays each letter in a folder and waits for the answer.
 - The briefs were hardly touched: a few lines in picture and audio. `claude/bob90-picture` had no brief changes when I last looked (23:25 UTC).
+- Tests after merging what had joined by 23:30 UTC: the 614 of these tools and of the critic pass. The whole suite and the Windows run were not started.
 - Next: play the same wishes with Bob's real model and a real key, then work on melodies.
