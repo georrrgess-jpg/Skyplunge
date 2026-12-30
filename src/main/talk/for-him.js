@@ -102,7 +102,8 @@ class ForHim {
     if (NOT_YOU.test(t) && this.last && now - this.last.at < BLAME_MS) return this.sorry(), 'over';
     const found = this.weigh(text, heard), { passed } = this;
     // Whoever says it again means him, and had to say it twice.
-    if (found.act !== 'do' && passed && now - passed.at < AGAIN_MS && clean(passed.text) && clean(passed.text) === clean(t) && passed.found.chance >= REPEATED && !this.room()?.call) {
+    if (found.act !== 'do' && passed && now - passed.at < AGAIN_MS && clean(passed.text) && clean(passed.text) === clean(t) && passed.found.chance >= (passed.found.signs.states || passed.found.signs.they ? 0.2 : REPEATED) && // whoever tells a story twice still tells a story
+      !this.room()?.call) {
       if (!passed.told) this.habits.learn(passed.found, true, 0.6);
       this.close();
       found.act = 'do';
