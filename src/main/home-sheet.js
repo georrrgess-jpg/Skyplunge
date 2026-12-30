@@ -4,7 +4,14 @@ const { dirname, join } = require('node:path');
 
 // Resolve independent, local styles at once. Do not change the CSP,
 // cascade order, script loading or the paths of unrelated pages.
+const kept = new Map(); // an installed Bob does not change while he runs, so the second time nothing is read
 module.exports = async (file) => {
+  const installed = /\.asar[\\/]/.test(file);
+  const page = (installed && kept.get(file)) || (await whole(file));
+  if (installed) kept.set(file, page);
+  return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+};
+async function whole(file) {
   const links = /<link rel="stylesheet" href="((?:home\/)?[\w-]+\.css)">/g;
   const html = await readFile(file, 'utf8');
   const styles = await Promise.all([...html.matchAll(links)].map(async ([tag, name]) => {
@@ -15,5 +22,5 @@ module.exports = async (file) => {
     return '<style>' + css + '</style>';
   }));
   let index = 0;
-  return new Response(html.replace(links, () => styles[index++]), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-};
+  return html.replace(links, () => styles[index++]);
+}
