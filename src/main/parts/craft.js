@@ -100,6 +100,8 @@ module.exports = (ctx) => {
   // --- one job ------------------------------------------------------------------------------------------
   /** What the system says of a file or a program is in the words of the system. They hear it in their own. */
   const inWords = (tool, work) => (job, signal) => work(job, signal).catch((e) => {
+    const from = /^(E[A-Z]{3,}): [^,]*, (\w+)/.exec(e?.message || ''); // from a thread only the words arrive
+    if (from && !e.code) Object.assign(e, { code: from[1], syscall: from[2] });
     if (!e?.syscall || !e.code || signal.aborted) throw e;
     console.error('Craft:', tool.key, e.message);
     const why = /^spawn/.test(e.syscall) ? (e.code === 'ENOENT' && tool.missing) || `I couldn’t start ${tool.name}.`

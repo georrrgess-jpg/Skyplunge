@@ -86,7 +86,7 @@ class Shelf {
     const version = (project?.version || 0) + 1, out = [], added = [];
     for (const f of files) {
       going();
-      const { name, ext } = path.parse(f.name || f.path), base = nameOf(name.replace(project && !whole ? / v\d+$/ : /$^/, '')), sub = String(f.folder || '').split(/[\\/]/).filter(Boolean).map(nameOf).join(path.sep);
+      const { name, ext } = path.parse(f.name ? f.name.replace(/[\\/]+/g, ' ') : f.path), base = nameOf(name.replace(project && !whole ? / v\d+$/ : /$^/, '')), sub = String(f.folder || '').split(/[\\/]/).filter(Boolean).map(nameOf).join(path.sep);
       const at = path.join(sub, `${base}${ext}`), into = path.join(folder, sub), before = project?.files.find((x) => path.relative(project.folder, x.path).toLowerCase() === at.toLowerCase()), about = { what: f.what || '', ...(f.kind && { kind: f.kind }) };
       let to = path.join(folder, at);
       if (sub) room(into);
