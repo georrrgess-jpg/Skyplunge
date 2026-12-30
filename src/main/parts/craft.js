@@ -129,7 +129,7 @@ module.exports = (ctx) => {
         return ctx.parts.web.think(job, () => ({ input, reasoning: { effort: judge || first || stuck ? 'low' : 'none' }, ...(!thrift.refused.has('marks') && { prompt_cache_options: { mode: 'explicit' } }) }), { signal, asked: job.text, stuck, kind: 'craft' });
       };
       const given = [jobs.givenTo(job), listed(inputs), ready.given].filter(Boolean).join('\n\n');
-      const one = (o) => make({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), ask: examined, tool: fitted, craft: seat, program, critic, signal, dir: into, project: entryOf, request: job.text, given, ready, rounds: rounds(job), step: (text) => step(job, text), think: asking({ on: rounds(job) > 0 }), ...o });
+      const one = ({ think = asking({ on: rounds(job) > 0 }), ...o } = {}) => make({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), ask: examined, tool: fitted, craft: seat, program, signal, dir: into, project: entryOf, request: job.text, given, ready, rounds: rounds(job), step: (text) => step(job, text), ...studio.during(job, tool, { critic, think }), ...o });
       const from = (n) => { const d = path.join(into, n); fs.mkdirSync(d, { recursive: true }); return d; };
 
       async function whole() {
@@ -161,10 +161,12 @@ module.exports = (ctx) => {
       entry = await shelf.put({ ...made, ...(made.shown && { pictures: made.shown }), tool: tool.key, request: job.text, inputs }, { project: entryOf, note: noting(undo, book) });
       brought(job, entry, tool);
       ctx.parts.critic?.keep(entry, made, { tool, job });
+      await studio.finished(job, entry, made); // before the pictures of the versions go away with `into`
       const left = made.then?.length ? after(job, made.then) : '';
       return [tell(entry, made, tool), left].filter(Boolean).join('\n\n');
     } finally {
       outer.removeEventListener('abort', off);
+      studio.over(job);
       book?.over({ said: entry ? `Made “${entry.title}”` : '', outcome: outer.aborted ? 'stopped' : entry ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
       // What it was made from is on the shelf; these are only Bob's own copies.
       fs.rm(into, { recursive: true, force: true, maxRetries: 3 }, () => {});
@@ -293,6 +295,7 @@ module.exports = (ctx) => {
     } } : null;
   }
   require('../packs/craft').craft = { here: () => craft.here(), fits, start };
-  const api = { start, begin, fits, helping, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return shelf.drop(id); }, craft, shelf, sparing };
+  const studio = require('../craft/studio')(ctx, { craft, shelf, start, open }); // the page, and what it needs to know meanwhile
+  const api = { start, begin, fits, helping, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, craft, shelf, studio, sparing };
   return api;
 };
