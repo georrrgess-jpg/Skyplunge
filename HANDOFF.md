@@ -200,6 +200,8 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Not checked: eight hours at rest, real crashes, real airline mails and pages, answers of a real model, the installer on a PC of a user.
 - Watch out for: when the cursor jumps while he types, a letter can still be lost or a sentence stand twice (`test/pen-race.test.js`). 8.0 failed 2 of 1,080 rounds and 8.2 3 of 720, so it is old and rare, but not solved. Rounds 33, 90 and 256 show it now and then.
 - Next step: the cursor jumps.
+- Before the next update, on 2026-12-30 with Node 24 on Linux: 6,919 logic tests, 4 skipped, and 384 of 384 Home checks. “No, I mean Tuesday” in `test/mended.test.js` had passed only on December 29, since it fixed the date after the parts had taken their clock. It is corrected on `claude/busy-lovelace-ifr3ld`; without that every Windows run fails. “The total is told during a job too” failed once under load and passes alone.
+- The Windows run compares with the push before it: more than 5 % more memory at rest, start time or installer size fails, see `test/rest/README.md`.
 - For the logic tests use Node 24. With Node 22 the tests of Number Detective fail with “This version of SQLite can’t lock the query”.
 
 ### 2026-12-29, Bob 8.0.0 is published
