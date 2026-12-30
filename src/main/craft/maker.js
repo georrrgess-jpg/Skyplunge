@@ -57,7 +57,7 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
       const into = path.join(dir, `v${versions.length + 1}`);
       fs.mkdirSync(into, { recursive: true });
-      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, given, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
       fault = '';
       const local = critic.measure({ kind: tool.critic, request, made, source });
