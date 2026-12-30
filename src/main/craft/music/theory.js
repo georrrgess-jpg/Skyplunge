@@ -106,7 +106,8 @@ function voice(chord, before, { centre = 60, size = 4, low = 46, high = 81, open
 const near = (pc, centre) => { const d = mod(pc - centre); return centre + (d > 6 ? d - 12 : d); };
 /** Moves a pitch by steps of the scale. */
 function step(key, pitch, by) {
-  let p = pitch, left = Math.abs(by);
+  if (!Number.isFinite(pitch + by)) return pitch;
+  let p = Math.round(pitch), left = Math.round(Math.abs(by));
   while (!inKey(key, p)) p--;
   while (left) { p += Math.sign(by); if (inKey(key, p)) left--; }
   return p;

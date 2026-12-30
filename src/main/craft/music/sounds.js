@@ -22,7 +22,7 @@ const SOUNDS = {
   'reese bass': bass({ program: 39, centre: 33, duck: 0.4, mono: true, voice: ['reese', { cents: 17, cut: 620, drive: 1.8 }], is: /reese|neuro|growl/ }),
   'acid bass': bass({ program: 38, centre: 40, level: -3.5, mono: true, voice: ['synth', { osc: [['saw', 1]], cut: 260, sweep: 2900, fall: 0.17, q: 7, env: [0.002, 0.25, 0.3, 0.04], drive: 1.6, accent: 1 }], delay: 0.08, is: /acid|303/ }),
   'finger bass': bass({ program: 33, centre: 35, duck: 0.2, voice: ['string', { bright: 0.32, sustain: 2.6, pick: 0.23, body: 'bass', sub: 0.55, noise: 0.12 }], is: /finger(?:ed)? bass|electric bass|bass guitar|^bass$/ }),
-  'pick bass': bass({ program: 34, centre: 35, duck: 0.15, voice: ['string', { bright: 0.62, sustain: 2.4, pick: 0.11, body: 'bass', sub: 0.4, noise: 0.3, drive: 0.9 }], is: /pick(?:ed)? bass|rock bass/ }),
+  'pick bass': bass({ program: 34, centre: 35, duck: 0.15, voice: ['string', { bright: 0.48, sustain: 2.4, pick: 0.11, body: 'bass', sub: 0.4, noise: 0.3, drive: 0.9 }], is: /pick(?:ed)? bass|rock bass/ }),
   'upright bass': bass({ program: 32, centre: 35, duck: 0.1, voice: ['string', { bright: 0.2, sustain: 1.1, pick: 0.3, body: 'upright', sub: 0.6, noise: 0.3 }], is: /upright|double bass|acoustic bass|contrabass|jazz bass/ }),
   // Keys
   piano: keys({ program: 0, voice: ['piano', { bright: 0.6 }], is: /^(?:grand |acoustic |soft )?piano$/ }),

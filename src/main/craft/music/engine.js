@@ -12,7 +12,7 @@ const { GENRES } = require('./genres');
 const { VOICES, SVF } = require('./voices');
 const { hit } = require('./drums');
 const { random, clamp } = require('./theory');
-const { filter, biquad } = require('./dsp');
+const { filter, biquad, resample } = require('./dsp');
 const fx = require('./effects');
 const { hear, loudness } = require('./ears');
 const wav = require('./wav');
@@ -83,7 +83,7 @@ function produce(piece, track, n) {
   const chor = track.chorus || own.chorus; if (chor) fx.chorus(x, chor, RATE);
   const dirt = Math.max(track.drive || 0, own.drive || 0) || (track.drum || track.group === 'bass' ? 0.05 : 0); if (dirt) fx.saturate(x, dirt);
   // What nobody hears of an instrument only takes room from the bass.
-  const floor = track.lowcut || (track.drum ? PHASE[track.voice] || 60 : { bass: 26, chords: /distorted/.test(track.sound) ? 95 : 130, lead: track.sound === 'cello' ? 60 : 170, fx: track.sound === 'impact' ? 26 : 160 }[track.group]);
+  const floor = track.lowcut || (track.drum ? PHASE[track.voice] || 60 : { bass: 26, chords: /distorted/.test(track.sound) ? 95 : piece.tracks.some((t) => t.group === 'bass') ? 165 : 110, lead: track.sound === 'cello' ? 60 : 170, fx: track.sound === 'impact' ? 26 : 160 }[track.group]);
   for (const c of x) { filter(c, [biquad('high', floor, RATE)], c); if (track.cutoff) filter(c, [biquad('low', track.cutoff, RATE)], c); if (g.tape && track.group !== 'bass') filter(c, [biquad('low', 15000 - 7500 * g.tape, RATE, 0.6)], c); }
   // To its place by ear, not by chance: measured as it is, then set against the kick.
   const was = loudness(x, RATE), want = KICK + (drum ? drum.level : sound.level) + (g.mix[track.voice] ?? g.mix[drum ? 'drums' : track.group] ?? 0) + track.vol, loud = drum || track.group === 'fx' ? was.momentary : was.lufs;
@@ -100,6 +100,21 @@ function produce(piece, track, n) {
   for (let i = 0, k = Math.round(0.6 * RATE); i < k; i++) { l[n - 1 - i] *= i / k; r[n - 1 - i] *= i / k; }
   return x;
 }
+/** A recording of the user's as it stands in the mix: as it is, only evened out a little as any voice on a record is, and never stretched. */
+function recording(piece, n) {
+  const o = piece.own, read = wav.read(o.path), side = (c) => resample(c, read.rate, RATE), a = side(read.channels[0]), b = read.channels[1] ? side(read.channels[1]) : a, l = new Float32Array(n), r = new Float32Array(n);
+  const shift = Math.round((o.beat * 60 / piece.tempo - o.from) * RATE), x = [l, r];
+  for (let i = Math.max(0, -shift); i < a.length && i + shift < n; i++) { l[i + shift] = a[i]; r[i + shift] = b[i]; }
+  for (const c of x) filter(c, [biquad('high', o.lowcut, RATE)], c);
+  const was = loudness(x, RATE); if (was.lufs < -100) return null;
+  // Three to one above its own average, or half the words are under the beat and the others over it.
+  const over = was.lufs + 1, up = 1 - Math.exp(-1 / (0.006 * RATE)), down = 1 - Math.exp(-1 / (0.14 * RATE)); let e = 0;
+  for (let i = 0; i < n; i++) { const p = Math.max(l[i] * l[i], r[i] * r[i]); e += (p - e) * (p > e ? up : down); const d = 10 * Math.log10(e + 1e-12) - over, g = d > 0 ? fx.gain(-d * 0.62) : 1; l[i] *= g; r[i] *= g; }
+  const level = fx.gain(clamp(KICK + 0.5 + o.vol - loudness(x, RATE).lufs, -40, 40)); for (const c of x) for (let i = 0; i < n; i++) c[i] *= level;
+  if (o.reverb > 0.01) { const [p, q] = fx.reverb(x, 'plate', RATE), send = o.reverb ** 1.25 * 1.15; for (let i = 0; i < n; i++) { l[i] += p[i] * send; r[i] += q[i] * send; } }
+  for (let i = 0, k = Math.round(0.6 * RATE); i < k; i++) { l[n - 1 - i] *= i / k; r[n - 1 - i] *= i / k; }
+  return x;
+}
 /** A filter that opens or closes over a section. */
 function sweep(x, m, per, piece) {
   const from = Math.round(m.beat * per * RATE), to = Math.round((m.beat + m.beats) * per * RATE), a = clamp(m.from, 60, 18000), b = clamp(m.to, 60, 18000), last = m.beat + m.beats >= piece.beats - 0.01;
@@ -112,7 +127,7 @@ function work() {
   parentPort.on('message', (m) => {
     try {
       if (m.track !== undefined) {
-        const track = piece.tracks[m.track], x = produce(piece, track, n);
+        const track = piece.tracks[m.track] || { id: 'own', name: m.name, group: 'lead', sound: 'their recording' }, x = piece.tracks[m.track] ? produce(piece, track, n) : recording(piece, n);
         if (!x) return parentPort.postMessage({ track: m.track, stem: null });
         for (let i = 0; i < n; i++) { sum[0][i] += x[0][i]; sum[1][i] += x[1][i]; }
         const heard = hear(x, RATE); let same = true; for (let i = 0; i < n; i += 7) if (Math.abs(x[0][i] - x[1][i]) > 2e-5) { same = false; break; }
@@ -135,13 +150,13 @@ const fileName = (s) => String(s).replace(/[^\p{L}\p{N} ()&+-]+/gu, ' ').replace
 /** @param o { piece, dir: for the files, stems: where the stems go, name: of the mix, picture: a PNG to draw, hands: how many workers } */
 async function render({ piece, dir, name = 'Mix', picture = '', signal, step = () => {}, hands = clamp(Math.floor(os.cpus().length / 2), 1, 4) }) {
   if (signal?.aborted) throw new Error('stopped');
-  const into = path.join(dir, 'Stems'), used = new Set(), names = piece.tracks.map((t) => { let s = fileName(t.name), k = 2; while (used.has(s.toLowerCase())) s = `${fileName(t.name)} ${k++}`; used.add(s.toLowerCase()); return s; });
+  const into = path.join(dir, 'Stems'), used = new Set(), list = piece.own ? [...piece.tracks, { name: path.parse(piece.own.path).name, notes: [], sound: '' }] : piece.tracks, names = list.map((t) => { let s = fileName(t.name), k = 2; while (used.has(s.toLowerCase())) s = `${fileName(t.name)} ${k++}`; used.add(s.toLowerCase()); return s; });
   fs.mkdirSync(into, { recursive: true });
-  const count = Math.min(hands, piece.tracks.length), workers = [], stems = [], sums = [];
+  const count = Math.min(hands, list.length), workers = [], stems = [], sums = [];
   let stop = () => {};
   try {
     return await new Promise((resolve, reject) => {
-      const file = path.join(dir, `${fileName(name)}.wav`), order = piece.tracks.map((t, i) => [i, t.notes.length * (t.drum ? 0.2 : 1) * (/strings|choir|pad|supersaw|piano/.test(t.sound) ? 3 : 1)]).sort((a, b) => b[1] - a[1]).map(([i]) => i); let next = 0, played = 0;
+      const file = path.join(dir, `${fileName(name)}.wav`), order = list.map((t, i) => [i, t.notes.length * (t.drum ? 0.2 : 1) * (/strings|choir|pad|supersaw|piano/.test(t.sound) ? 3 : 1)]).sort((a, b) => b[1] - a[1]).map(([i]) => i); let next = 0, played = 0;
       stop = () => reject(new Error('stopped')); signal?.addEventListener('abort', stop, { once: true });
       const go = (w) => { if (next < order.length) { const i = order[next++]; w.postMessage({ track: i, name: names[i] }); } else w.postMessage({ sum: true }); };
       for (let k = 0; k < count; k++) {
@@ -149,7 +164,7 @@ async function render({ piece, dir, name = 'Mix', picture = '', signal, step = (
         w.on('error', reject); w.on('exit', (code) => reject(new Error(`the sound engine stopped (${code})`)));
         w.on('message', (m) => {
           if (m.error) return reject(new Error(`The sound engine: ${m.error.split('\n').slice(0, 2).join(' ')}`));
-          if (m.track !== undefined) { if (m.stem) stems.push({ ...m.stem, order: m.track }); step(`Playing ${++played} of ${piece.tracks.length} tracks`); return go(w); }
+          if (m.track !== undefined) { if (m.stem) stems.push({ ...m.stem, order: m.track }); step(`Playing ${++played} of ${list.length} tracks`); return go(w); }
           if (m.sum) { sums.push(m.sum); if (sums.length < count) return; step('Mixing and mastering'); return w.postMessage({ master: sums, path: file, picture }, sums.flat().map((s) => s.buffer)); }
           if (m.done) resolve({ mix: { path: file, seconds: piece.seconds, channels: 2, rate: RATE, bits: 24 }, stems: stems.sort((a, b) => a.order - b.order), ...m.done });
         });

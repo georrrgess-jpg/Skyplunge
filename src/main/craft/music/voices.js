@@ -278,13 +278,14 @@ function bowed(o, { freq, vel, gate, rate, rnd, bend }) {
   const attack = o.attack * (1.25 - 0.5 * vel), e = envelope([attack, o.short ? 0.3 : 0.8, o.short ? 0.45 : 0.88, o.short ? 0.12 : 0.26], gate, rate, n), wide = r !== l;
   const bright = (1300 + 8200 * o.bright * touch(vel)) * (freq / 300) ** 0.25;
   for (const x of wide ? [l, r] : [l]) {
-    const lp = new SVF(), peaks = [[290, 2.2, 0.5], [520, 2.5, 0.4], [1150, 1.6, 0.35], [2900, 1.5, 0.4]].map(([f, q, a]) => [new SVF().set(f, q, rate), a]), rub = new SVF().set(3800, 0.8, rate), hp = new SVF().set(Math.min(170, freq * 0.75), 0.7, rate);
+    const lp = new SVF(), peaks = [[290, 2.2, 0.5], [520, 2.5, 0.4], [1150, 1.6, 0.35], [2900, 1.5, 0.4]].map(([f, q, a]) => [new SVF().set(f, q, rate), a]), rub = new SVF().set(3800, 0.8, rate), air = new SVF().set(7200, 0.6, rate), hiss = 0.012 + 0.03 * o.bright * touch(vel), hp = new SVF().set(Math.min(170, freq * 0.75), 0.7, rate);
     for (let i = 0; i < n; i++) {
       if (!(i & 31)) lp.set(bright * (0.35 + 0.65 * e[i]), 0.6, rate);
-      rub.run(rnd() * 2 - 1);
+      const noise = rnd() * 2 - 1; rub.run(noise); air.run(noise);
       const v = x[i] + rub.bp * (0.055 + (i < rate * 0.05 ? 0.14 * vel : 0));
       let y = v * 0.55; for (const [f, a] of peaks) { f.run(v); y += f.bp * f.k * a; }
-      y = lp.run(y); hp.run(y);
+      // The hair on the string is heard above all the tones, and more while the bow bites.
+      y = lp.run(y) + air.bp * hiss * (0.6 + 0.4 * Math.abs(x[i])); hp.run(y);
       x[i] = hp.hp * e[i] * (0.4 + 0.6 * vel);
     }
     fadeOut(x, 200);

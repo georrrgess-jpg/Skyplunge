@@ -29,10 +29,10 @@ function look(file) {
   }
   const { channels, rate } = require('./wav').read(file), heard = require('./listen').listen({ channels, rate }), { nameOf } = require('./piece');
   const melody = (heard.melody || []).slice(0, 64).map((x) => `${nameOf(x.pitch, heard.key?.flats)}@${+x.beat.toFixed(2)}:${+x.length.toFixed(2)}`).join(' ');
-  return { kind: heard.kind, tempo: heard.tempo?.bpm || 0, key: heard.key?.name || '', text: heard.words.join('\n'), notes: melody ? `Its notes, as note@beat:length in quarter notes:\n${melody}` : '' };
+  return { kind: heard.kind, tempo: heard.tempo?.bpm || 0, first: heard.firstBeat || 0, key: heard.key?.name || '', text: heard.words.join('\n'), notes: melody ? `Its notes, as note@beat:length in quarter notes:\n${melody}` : '' };
 }
 
-/** @returns { kind, tempo, key, text: for the model, words: for the user } */
+/** @returns { kind, tempo, key, first: seconds to its first bar, text: for the model, words: for the user } */
 function study(file, { signal } = {}) {
   if (OTHER.test(file)) return Promise.reject(Object.assign(new Error(`I can only listen to WAV and MIDI files, and “${path.basename(file)}” is neither. Save it as WAV first, Audacity does that with File, Export.`), { cannot: true }));
   if (!SOUND.test(file) && !NOTES.test(file)) return Promise.reject(Object.assign(new Error('That is no WAV or MIDI file.'), { cannot: true }));

@@ -36,21 +36,21 @@ const GENRES = {
   }),
   house: G({
     is: /\b(?:deep |tech |afro |french |progressive )?house\b|\bedm\b|\bdance (?:track|music|song)\b/, tempo: [118, 128], usual: 124, swing: 0.12, keys: 'A minor, C minor', kit: '909',
-    chords: ['Am9 | Am9 | Fmaj7 | G', 'Cm7 | Fm9 | Cm7 | Abmaj7'], sounds: 'house bass, house stab, electric piano, organ, warm pad, vocal chop', target: -8.5, drive: 0.4,
+    chords: ['Am9 | Am9 | Fmaj7 | G', 'Cm7 | Fm9 | Cm7 | Abmaj7'], sounds: 'house bass, house stab, electric piano, organ, warm pad, vocal chop', target: -9, drive: 0.4,
     grid: { kick: 'X...X...X...X...', clap: '....x.......x...', openhat: '..x...x...x...x.', hat: 'o.oxo.oxo.oxo.ox', shaker: 'x.o.x.o.x.o.x.oo' },
-    feel: { loose: 0.002 }, mix: { kick: -2.5, bass: -1.5, openhat: 0, hat: -1, clap: 0.5, chords: 1 }, duck: 0.25, tilt: [1, 1.5, -0.5, 0, 0, 0.5],
+    feel: { loose: 0.002 }, mix: { kick: -2.5, bass: -1.5, openhat: -3, hat: -4, shaker: -3, clap: 0, chords: 1 }, duck: 0.25, tilt: [3, 1.5, -0.5, 0, 0, 0.5],
   }),
   techno: G({
     is: /\btechno\b|\bhard ?style\b|\brave\b/, tempo: [128, 140], usual: 134, keys: 'F minor, A minor', kit: '909',
-    chords: ['Fm | Fm | Fm | Fm'], sounds: 'acid bass, sub bass, reese bass, house stab, dark pad, fm bell', target: -8.5, drive: 0.7, space: 'hall',
+    chords: ['Fm | Fm | Fm | Fm'], sounds: 'acid bass, sub bass, reese bass, house stab, dark pad, fm bell', target: -9, drive: 0.7, space: 'hall',
     grid: { kick: 'X...X...X...X...', hat: '..x...x...x...x.', openhat: '..o...o...o...o.', clap: '....o.......o...', perc: '...o..o....o.o..', ride: '................' },
-    feel: { loose: 0.001 }, mix: { kick: -2, bass: -2.5, hat: -1, chords: 0, clap: 0.5 }, duck: 0.3, tilt: [1.5, 1.5, -0.5, 0, 0, 0],
+    feel: { loose: 0.001 }, mix: { kick: -2, bass: -3, hat: -4, openhat: -3, ride: -2, chords: 0.5, clap: 0 }, duck: 0.3, tilt: [4, 1.5, -0.5, 0, 0, 0],
   }),
   dnb: G({
     is: /\bdrum ?(?:and|&|n|'n'?) ?bass\b|\bdnb\b|\bd ?& ?b\b|\bjungle\b|\bliquid\b/, tempo: [170, 176], usual: 174, keys: 'F minor, E minor', kit: 'break',
-    chords: ['Fm9 | Dbmaj7 | Abmaj7 | Eb'], sounds: 'reese bass, sub bass, electric piano, warm pad, vocal chop', target: -8, drive: 0.55,
+    chords: ['Fm9 | Dbmaj7 | Abmaj7 | Eb'], sounds: 'reese bass, sub bass, electric piano, warm pad, vocal chop', target: -8.5, drive: 0.55,
     grid: { kick: 'X.........x.....|X.........x..o..', snare: '....X.......X...|....X..o.o..X..o', hat: 'x.x.x.x.x.x.x.x.', ride: '................', shaker: 'o.xoo.xoo.xoo.xo' },
-    feel: { loose: 0.003 }, mix: { snare: 1.5, bass: 0.5 }, tilt: [1.5, 1, -0.5, 0, 0.5, 1],
+    feel: { loose: 0.003 }, mix: { snare: 1.5, bass: 0.5, hat: -2.5, shaker: -3, chords: -0.5 }, tilt: [2, 1, -0.5, 0, 0.5, 1],
   }),
   synthwave: G({
     is: /\bsynth ?wave\b|\bretro ?wave\b|\b(?:80s|eighties)\b|\bout ?run\b|\bvapor ?wave\b/, tempo: [84, 118], usual: 100, keys: 'A minor, E minor', kit: '80s',
