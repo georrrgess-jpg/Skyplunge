@@ -249,6 +249,8 @@ class Desk {
       case 'tabside': return did(await this.tabSide(r, signal));
       case 'tabs': {
         if (r.how === 'others') {
+          // "The other tab" is one. With more than two there it is not all the rest.
+          if (r.one && (await this.tabs.strip(this.tabs.here())).length > 2) return says('There are several other tabs. Which one? Say its name.');
           const n = await this.tabs.others(signal);
           return n ? did(`Closed ${count(n, 'other tab')}. Say “undo that” to have ${n === 1 ? 'it' : 'them'} back.`) : says('This is the only tab here.');
         }

@@ -14,6 +14,7 @@ const TURNS = 16;
 const FEED = 3200; // letters of a message of the program that the model gets
 const PRAISE = 8.5; // a maker that gives itself so much at the first look is not believed without a second one
 const SHOWN = 4; // pictures of what the user has named, before the first word
+const FULL = /\bENOSPC\b|No space left on device|not enough space on the disk/i; // whatever the model writes, it would not help
 const ASKS = 4; // findings that go back in one round: more at a time are mended worse
 
 /** @param judged somebody else gives the verdicts */
@@ -78,12 +79,27 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       `${v.strongest ? `What is good and has to stay: ${v.strongest}. ` : ''}Mend these now, with a change as small as will do.`].filter(Boolean).join('\n\n');
   }
 
+  let cut = false;
+  /** The line or the money went away in the middle: what has been made by then is worth more than nothing. */
+  const enough = (e) => {
+    if (!versions.length || signal?.aborted || e.cancelled || e.refused || e.missing || e.more) return false;
+    console.error('Craft:', tool.key, e.message);
+    course.why = 'cut';
+    return (cut = true);
+  };
   for (let turn = 0; turn < TURNS; turn++) {
     if (signal?.aborted) throw new Error('stopped');
     // Only the newest source and what came of it go along: older ones cost money and lead back to old mistakes.
     const input = [...head, ...(source ? [{ role: 'assistant', content: [{ type: 'output_text', text: `\`\`\`\n${source}\n\`\`\`` }] }] : []), ...(news ? [{ role: 'user', content: news }] : [])];
     step(!source ? 'Thinking it through' : fault ? 'Putting something right' : last ? 'Making it better' : 'Changing it');
-    const answer = await think(input, { stuck: Math.max(0, mends - 1), first: !turn }), reply = read(answer);
+    let answer;
+    try {
+      answer = await think(input, { stuck: Math.max(0, mends - 1), first: !turn });
+    } catch (e) {
+      if (enough(e)) break;
+      throw e;
+    }
+    const reply = read(answer);
     if (last && usual) course.judged(last, critic.read(answer, kind, last.local) || (reply.score !== null ? { score: reply.score, points: [], findings: reply.wrong.filter((w) => !/^nothing\b/i.test(w)).map((text) => ({ text, what: text, place: '', fix: '' })) } : null));
     usual = false;
     if (reply.cannot && !last) throw Object.assign(new Error(reply.cannot), { cannot: true });
@@ -121,9 +137,9 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     try {
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
-      else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true });
+      else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true, inner: true });
       const bad = tool.check?.(source, { options, ready, request, project }) || [];
-      if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
+      if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true, inner: true });
       const into = path.join(dir, `v${versions.length + 1}`);
       fs.mkdirSync(into, { recursive: true });
       const made = await tool.make(about(source, options, into));
@@ -152,8 +168,9 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       course.sent++;
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
-      if (!e.mend) throw e;
-      if (++mends > MENDS) { if (versions.length) break; throw new Error(`I couldn’t get it to work: ${e.message.split('\n')[0].slice(0, 160)}`); }
+      if (e.mend && FULL.test(e.message)) e = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' });
+      if (!e.mend) { if (enough(e)) break; throw e; }
+      if (++mends > MENDS) { if (versions.length) break; throw new Error(e.inner ? 'I couldn’t get it to work. I tried it several ways.' : `I couldn’t get it to work: ${e.message.split('\n')[0].slice(0, 160)}`); }
       fault = e.message;
       news = [said(`That did not work. Put it right.\n${brief(fault)}`)];
     }
@@ -161,8 +178,9 @@ async function make({ tool, request, given = '', ready = null, project = null, d
   if (!versions.length) throw new Error('I couldn’t make it.');
   // The last change has not been seen by anybody yet: a small look at both, side by side, before it may take the place of the other.
   const end = versions.at(-1), before = versions.length > 1 ? critic.best(versions.slice(0, -1)) : null;
-  if (glance && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
+  if (!cut && glance && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
   const pick = course.best;
+  if (cut) pick.tells = [...(pick.tells || []), 'I was interrupted before I had looked it over to the end, so have a look at it yourself.'];
   // What takes long and nobody has to look at, such as the files for a printer, is only made of the version that stays.
   if (tool.finish) {
     const into = path.join(dir, 'whole');

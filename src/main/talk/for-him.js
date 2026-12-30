@@ -31,6 +31,9 @@ class ForHim {
     talk.on('asked', (text) => this.note('them', text));
     talk.on('caption', (c) => c.text && !c.maybe && ['done', 'ask', 'say'].includes(c.kind) && this.note('bob', c.text));
     talk.on('stopped', () => this.close());
+    // A question of his own takes the place of what he has shown, and the next yes is for that one.
+    talk.on('approval', (a) => a && this.close(false));
+    talk.on('caption', (c) => c.kind === 'ask' && !c.maybe && this.close(false));
   }
 
   /** He rests, or somebody else has the PC: nothing of what was said and of how it sounded is left. */
@@ -131,12 +134,13 @@ class ForHim {
     this.talk.emit('caption', { kind: 'say', maybe: true, voice: '', text: `“${short(text.replace(/[.\s]+$/, ''), 70)}”: was that for me?`, acts: [{ label: 'Yes', send: 'island:maybe', data: true }, { label: 'No', send: 'island:maybe', data: false }] });
   }
 
-  close() {
+  /** @param clear false when something else stands on the bar by now */
+  close(clear = true) {
     clearTimeout(this.timer);
     if (!this.open) return;
     this.open = null;
     this.talk.emit('maybe', null);
-    this.talk.emit('caption', { kind: 'clear' });
+    if (clear) this.talk.emit('caption', { kind: 'clear' });
   }
 
   yes() {
