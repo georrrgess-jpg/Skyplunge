@@ -77,7 +77,7 @@ class Store {
 
   drop() {
     this.close();
-    if (this.file !== ':memory:') for (const end of ['', '-wal', '-shm', '-journal']) fs.rmSync(this.file + end, { force: true, maxRetries: 8, retryDelay: 120 });
+    if (this.file !== ':memory:') for (const end of ['', '-wal', '-shm', '-journal']) fs.rmSync(this.file + end, { force: true, recursive: true, maxRetries: 8, retryDelay: 30 });
   }
 
   all(sql, ...args) {

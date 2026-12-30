@@ -8,13 +8,15 @@ const EventEmitter = require('events');
 const { writeSync, read } = require('../safe-file');
 const { key, under } = require('../library/scope');
 const { Models, size } = require('./model');
-const { Faces } = require('./faces');
+const { Faces, gone } = require('./faces');
+const { differs } = require('./same');
 
 const AWAY_S = 180; // so long nobody has touched the PC
 const EVERY_MS = 20e3, WATCH_MS = 500; // between two looks at whether it may begin, and whether it has to stop
 const SCAN_MS = 6 * 3600e3; // between two looks at what is new
 const HOME_MS = 5 * 60e3; // time at rest before the search process ends
 const ANSWER_MS = 20e3, SEE_MS = 60e3;
+const CLOSER = 640, CLOSER_MS = 20e3; // dots and time for a second look at two shots of the same people
 const PREVIEW = 400, FACES = 1280; // dots on the longer side
 const THROUGH = /\.(?:hei[cf]|tiff?)$/i; // only Windows opens these
 const OFF = 'Photo search is switched off.', MISSING = 'Photo search has nothing to look with yet. Open “Your photos” and press “Download”.';
@@ -357,6 +359,48 @@ class Photos extends EventEmitter {
     return this.ask('search', { q: { ...q, who }, most, from });
   }
 
+  /**
+   * Photos that are nearly the same, the best one of each group first. Those that show people are looked at once more, dot by
+   * dot: eyes that are closed on one of two shots make it another photo, and which one is the better one is for the user to say.
+   * @returns [{ photos, keep: [numbers of those that stay], unsure: whether it is up to them }]
+   */
+  async alike(ids, { stopped = () => false } = {}) {
+    const groups = await this.ask('alike', { ids }, 60e3), until = this.now() + CLOSER_MS, out = [];
+    for (const photos of groups) {
+      const [best, ...others] = photos, keep = [best.id];
+      const seen = new Map(); // the best one in each size that was needed: a small copy is not made larger
+      if (photos.some((p) => p.people)) for (const p of others) {
+        // What cannot be compared, or not in time, stays.
+        const over = () => stopped() || this.now() > until, side = Math.min(CLOSER, Math.max(best.w, best.h), Math.max(p.w, p.h));
+        if (!over() && !seen.has(side)) seen.set(side, await this.closer(best, side));
+        const one = seen.get(side), two = one && !over() && (await this.closer(p, side));
+        if (!two || differs(one, two)) keep.push(p.id);
+      }
+      out.push({ photos, keep, unsure: keep.length > 1 });
+    }
+    return out;
+  }
+
+  /** The dots of one photo, small. @param side the longer one @returns { w, h, rgb } or null */
+  async closer(p, side) {
+    try {
+      const bytes = THROUGH.test(p.path) && this.through ? await this.through(p.path) : new Uint8Array(await fs.promises.readFile(p.path));
+      return (await this.darkroom.photo({ bytes, faces: side, only: 'faces' })).big;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Something may hold a file for a moment: the process that has just ended, or a virus scanner. @returns what is still there */
+  async wipe(files) {
+    let left = gone(files);
+    for (let i = 0; i < 10 && left.length; i++) {
+      await new Promise((r) => setTimeout(r, 150));
+      left = gone(left);
+    }
+    return left;
+  }
+
   /** Off: nothing that was made of the photos stays on the disk. The photos themselves are not touched. */
   async clear({ models = true } = {}) {
     // The switch goes off first, and that clears without the download: what is asked for beyond that comes right after.
@@ -367,15 +411,8 @@ class Photos extends EventEmitter {
       await this.going?.catch(() => {});
       if (this.worker.child && this.ready) await this.worker.ask('drop', {}, 3000).catch(() => {});
       this.worker.end();
-      this.people.clear();
-      let left = ['', '-wal', '-shm', '-journal'].map((end) => this.file + end);
-      for (let i = 0; i < 10 && left.length; i++) {
-        if (i) await new Promise((r) => setTimeout(r, 150));
-        left = left.filter((f) => {
-          try { fs.rmSync(f, { force: true }); return false; } catch { return true; }
-        });
-      }
-      if (models) await this.models.drop('photos').then(() => this.models.drop('faces')).then(() => fs.promises.rm(this.models.dir, { recursive: true, force: true })).catch(() => left.push('models'));
+      const left = await this.wipe([...this.people.clear(), ...['', '-wal', '-shm', '-journal'].map((end) => this.file + end)]);
+      if (models) await this.models.drop('photos').then(() => this.models.drop('faces')).then(() => fs.promises.rm(this.models.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })).catch(() => left.push('models'));
       this.save({ scanned: 0 });
       this.hurried = false;
       this.note({ doing: '', done: 0, total: 0, numbers: null, issue: left.length ? 'I couldn’t delete all of it. Please try again.' : '' });
@@ -388,10 +425,11 @@ class Photos extends EventEmitter {
   /** Face groups, the names with them. The photo search stays. */
   async clearFaces({ models = true } = {}) {
     if (this.at.doing === 'faces') this.halt(), await this.going?.catch(() => {});
-    this.people.clear();
+    const left = await this.wipe(this.people.clear());
     if (this.wanted() && fs.existsSync(this.file)) await this.ask('faceless').catch(() => {});
     if (models) await this.models.drop('faces').catch(() => {});
-    this.note({});
+    this.note(left.length ? { issue: 'I couldn’t delete the face groups. Please try again.' } : {});
+    return !left.length;
   }
 
   /** What the page and Bob's words are made of. */

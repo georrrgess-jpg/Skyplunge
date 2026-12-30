@@ -30,6 +30,16 @@ const dot = (a, b) => {
 };
 const nameOf = (s) => String(s || '').replace(/[\p{Cc}<>|]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 
+/** Deletes what it can. @returns the files that are still there, as when a virus scanner reads one */
+const gone = (files) => files.filter((f) => {
+  try {
+    fs.rmSync(f, { force: true });
+    return false;
+  } catch {
+    return true;
+  }
+});
+
 class Faces {
   /** @param safe encrypts for the account of the user (Electron's safeStorage) */
   constructor({ file, safe }) {
@@ -221,14 +231,18 @@ class Faces {
     return this.load().groups.get(id)?.cover || null;
   }
 
-  /** Nothing of it stays on the disk. */
+  get files() {
+    return ['', '.tmp', '.bak'].map((end) => this.file + end);
+  }
+
+  /** Nothing of it stays, neither here nor on the disk. @returns the files that something else holds just now */
   clear() {
     clearTimeout(this.timer);
     this.timer = null;
     this.empty();
     this.unread = false;
-    for (const end of ['', '.tmp', '.bak']) fs.rmSync(this.file + end, { force: true, maxRetries: 8, retryDelay: 120 });
+    return gone(this.files);
   }
 }
 
-module.exports = { Faces, ALIKE, nameOf };
+module.exports = { gone, Faces, ALIKE, nameOf };

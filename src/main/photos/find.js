@@ -239,6 +239,12 @@ class Finder {
     return groups(list, cos).map((g) => g.map((r) => r.id));
   }
 
+  /** Whether somebody may be on it. In doubt yes. */
+  someone(r) {
+    const { people, at } = this.open(), i = at.get(r.id);
+    return i === undefined || people[i] > NOBODY;
+  }
+
   /** Rows for those numbers, those that are still there. */
   rowsOf(ids) {
     const { rows, at } = this.open();

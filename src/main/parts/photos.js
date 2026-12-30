@@ -183,20 +183,23 @@ module.exports = (ctx) => {
     const mine = ++picked, from = wall;
     let groups;
     try {
-      groups = await photos.ask('alike', { ids: all || !from ? null : [...new Set(from.ids)] }, 60e3);
+      groups = await photos.alike(all || !from ? null : [...new Set(from.ids)], { stopped: () => mine !== picked });
     } catch (e) {
       tell({ busy: false });
       throw e;
     }
     if (mine !== picked) return null;
-    const extra = groups.reduce((n, g) => n + g.length - 1, 0), room = groups.reduce((n, g) => n + g.slice(1).reduce((m, p) => m + p.size, 0), 0);
+    const going = groups.flatMap((g) => g.photos.filter((p) => !g.keep.includes(p.id))), extra = going.length, room = going.reduce((n, p) => n + p.size, 0), unsure = groups.filter((g) => g.unsure).length;
     if (!groups.length) {
       tell({ busy: false });
       return { answer: all || !from ? 'No two of your photos are nearly the same.' : 'None of these are nearly the same.' };
     }
     if (from && !from.empty) before = [...before.slice(-19), from];
-    const line = `${many(extra, 'photo').replace(/^1 photo$/, 'One photo')} ${extra === 1 ? 'is' : 'are'} nearly the same as another one. I’d keep the first of each group.`;
-    wall = { id: next++, q: from?.q || blank(), at: Date.now(), photos: groups.flat(), ids: groups.flat().map((p) => p.id), all: groups.flat().length, sign: {}, title: 'Nearly the same', chips: [], line, focus: 0, picked: [], room, groups: groups.map((g) => ({ ids: g.map((p) => p.id), keep: [g[0].id] })) };
+    // Two shots of the same people are shown side by side, and nothing is marked to go: he cannot tell whose smile is the better one.
+    const theirs = unsure && `${unsure === 1 && groups.length === 1 ? 'These show' : `${unsure === 1 ? 'One group shows' : `${num(unsure)} groups show`}`} people in different shots of one moment, so ${extra ? 'there ' : ''}I’d leave the choice to you.`;
+    const line = [extra > 0 && `${many(extra, 'photo').replace(/^1 photo$/, 'One photo')} ${extra === 1 ? 'is' : 'are'} nearly the same as another one. I’d keep the first of each group.`, theirs].filter(Boolean).join(' ');
+    const list = groups.flatMap((g) => g.photos);
+    wall = { id: next++, q: from?.q || blank(), at: Date.now(), photos: list, ids: list.map((p) => p.id), all: list.length, sign: {}, title: 'Nearly the same', chips: [], line, focus: 0, picked: [], room, groups: groups.map((g) => ({ ids: g.photos.map((p) => p.id), keep: g.keep })) };
     tell({ wall: shown() });
     return { answer: line };
   }
@@ -373,11 +376,11 @@ module.exports = (ctx) => {
   }
   async function noFaces() {
     prefer({ photoFaces: false });
-    await photos.clearFaces();
+    const ok = await photos.clearFaces();
     if (wall?.q.who.length) (wall = null), (before = []), tell({ wall: null });
     before = before.filter((w) => !w.q.who.length);
     tell({ status: status() });
-    return 'The face groups and names are deleted.';
+    return ok ? 'The face groups and names are deleted.' : 'I couldn’t delete the face groups. Please try again on the page.';
   }
   const skill = {
     order: 7.2, // before the pictures from the web (refs) and the files of the PC (files)

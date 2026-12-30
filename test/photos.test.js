@@ -372,3 +372,48 @@ test('the model may put up a wall too, and hears only how it went', async () => 
     pack.photos = was;
   }
 });
+
+/** A drawn face on a plain wall, `size` dots wide, with its eyes open or closed. */
+function portrait({ open = true, light = 1, noise = 0, w = 320, h = 240, size = 60 } = {}) {
+  const rgb = new Uint8Array(w * h * 3), cx = w / 2, cy = h / 2;
+  let luck = 7;
+  const put = (x, y, v) => rgb.fill(Math.max(0, Math.min(255, v * light + ((luck = (luck * 16807) % 2147483647) / 2147483647 - 0.5) * noise)), (y * w + x) * 3, (y * w + x) * 3 + 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const eye = Math.abs(Math.abs(x - cx) - size * 0.2) < size * 0.08 && Math.abs(y - cy + size * 0.1) < (open ? size * 0.05 : size * 0.01);
+    put(x, y, eye ? 40 : ((x - cx) / size) ** 2 + ((y - cy) / size) ** 2 < 0.25 ? 190 : 90 + 40 * Math.sin(x / 30));
+  }
+  return { w, h, rgb };
+}
+test('closed eyes make it another photo, and a copy that is paler or saved again stays a copy', () => {
+  const { differs } = require('../src/main/photos/same'), first = portrait();
+  assert.equal(differs(first, portrait({ open: false })), true);
+  assert.equal(differs(portrait({ noise: 8 }), portrait({ open: false, light: 0.8, noise: 8 })), true);
+  for (const how of [{}, { noise: 14 }, { light: 0.8 }, { light: 1.15, noise: 6 }]) assert.equal(differs(first, portrait(how)), false, JSON.stringify(how));
+  assert.equal(differs(first, portrait({ w: 240, h: 320 })), true);
+});
+test('of two shots of the same people he lets none go by himself, but a mere copy may go', async () => {
+  const w = world(), { p } = w, shot = (id, people, more) => ({ id, path: path.join(w.dir, 'Pictures', `${id}.jpg`), w: 4000, h: 3000, size: 10, people, ...more });
+  let asked = 0;
+  p.ask = async () => [[shot(1, true), shot(2, true), shot(3, true, { w: 1600, h: 1200 })], [shot(4, false), shot(5, false)], [shot(6, true), shot(7, true)]];
+  for (const id of [1, 2, 3]) fs.writeFileSync(shot(id).path, String(id)); // 6 and 7 cannot be read any more
+  p.darkroom.photo = async ({ bytes, faces, only }) => (asked++, assert.deepEqual([faces, only], [640, 'faces']), { big: portrait({ open: Buffer.from(bytes).toString() !== '2' }) });
+  const got = await p.alike(null);
+  assert.deepEqual(got.map((g) => [g.keep, g.unsure]), [[[1, 2], true], [[4], false], [[6, 7], true]]);
+  assert.equal(asked, 3, 'each is opened once');
+  assert.deepEqual((await p.alike(null, { stopped: () => true })).map((g) => g.keep), [[1, 2, 3], [4], [6, 7]], 'what was not looked at stays');
+  p.close();
+});
+test('a file that is held for a moment is deleted a little later, and a page that could not delete says so', async (t) => {
+  const w = world({ faces: true }), { p } = w, real = fs.rmSync;
+  fs.mkdirSync(path.dirname(p.people.file), { recursive: true });
+  fs.writeFileSync(p.people.file, 'x');
+  let held = 3;
+  t.after(() => { fs.rmSync = real; p.close(); });
+  fs.rmSync = (f, how) => { if (f === p.people.file && held-- > 0) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); return real(f, how); };
+  assert.equal(await p.clearFaces({ models: false }), true);
+  assert.equal(fs.existsSync(p.people.file), false);
+  fs.writeFileSync(p.people.file, 'x');
+  held = 1e9;
+  assert.equal(await p.clearFaces({ models: false }), false);
+  assert.match(p.at.issue, /couldn’t delete/);
+});

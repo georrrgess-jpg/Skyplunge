@@ -47,6 +47,43 @@ function same(a, b, alike) {
   return light >= 0.975 || (alike >= 0.93 && light >= 0.92) || (alike >= 0.95 && light >= 0.88) || (alike >= 0.985 && light >= 0.8) || (close && ((alike >= 0.9 && light >= 0.75) || (alike >= 0.95 && light >= 0.55)));
 }
 
+/** Light and dark of a picture, a little blurred so that how it was squeezed does not count. @param rgb three bytes for each dot */
+function light({ w, h, rgb }) {
+  const g = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let i = 0; i < g.length; i++) g[i] = 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    out[i] = (g[i - w - 1] + g[i - w] + g[i - w + 1] + g[i - 1] + g[i] + g[i + 1] + g[i + w - 1] + g[i + w] + g[i + w + 1]) / 9;
+  }
+  return out;
+}
+const PLACE = 8, APART = 7; // dots of one little square, and how much of 255 it may be off
+/**
+ * Whether something small is different in two pictures that are the same as a whole, such as an eye that is closed. That is
+ * all that tells two shots of one moment apart, and the signs above are blind to it. Another size, another light or a
+ * file that was saved again change every part alike.
+ * @param a, b { w, h, rgb }, both made equally small
+ */
+function differs(a, b) {
+  if (Math.abs(a.w - b.w) > 2 || Math.abs(a.h - b.h) > 2) return true;
+  const w = Math.min(a.w, b.w), h = Math.min(a.h, b.h), one = light(a), two = light(b);
+  let n = 0, sa = 0, sb = 0, aa = 0, ab = 0;
+  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+    const p = one[y * a.w + x], q = two[y * b.w + x];
+    n++, (sa += p), (sb += q), (aa += p * p), (ab += p * q);
+  }
+  // Brighter or paler as a whole is no other picture.
+  const spread = aa - (sa * sa) / n, k = spread > 1 ? (ab - (sa * sb) / n) / spread : 1, m = (sb - k * sa) / n;
+  if (k < 0.4 || k > 2.5) return true;
+  const strong = Math.min(1, k);
+  for (let y = 2; y + PLACE < h - 2; y += PLACE / 2) for (let x = 2; x + PLACE < w - 2; x += PLACE / 2) {
+    let off = 0;
+    for (let v = y; v < y + PLACE; v++) for (let u = x; u < x + PLACE; u++) off += Math.abs(one[v * a.w + u] * k + m - two[v * b.w + u]);
+    if (off / (PLACE * PLACE) > APART * strong) return true;
+  }
+  return false;
+}
+
 /** The better one of a series first: more dots, then sharper, then less squeezed. A copy that was saved again looks a little sharper by its flaws, so its smaller file counts too. */
 const worth = (r) => 2 * Math.log(r.w * r.h || 1) + 0.8 * Math.log((r.sharp || 0) + 1) + 0.5 * Math.log(r.size || 1);
 const better = (a, b) => worth(b) - worth(a) || a.taken - b.taken || a.id - b.id;
@@ -105,4 +142,4 @@ function groups(rows, cos, { most = Infinity } = {}) {
   return out.sort((a, b) => b.length - a.length || b[0].taken - a[0].taken).slice(0, most);
 }
 
-module.exports = { lookOf, lies, same, groups, better };
+module.exports = { differs, lookOf, lies, same, groups, better };
