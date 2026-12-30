@@ -68,7 +68,7 @@ async function carefully(o, job, how) {
 }
 
 const n = (x) => (Math.abs(x) >= 100 ? Math.round(x) : Number(x.toPrecision(3)));
-const unitOf = (f) => (f.unit === 0.001 ? 'mm' : f.unit === 0.01 ? 'cm' : 'm');
+const unitOf = (f) => (Math.abs(f.unit - 0.001) < 1e-6 ? 'mm' : Math.abs(f.unit - 0.01) < 1e-6 ? 'cm' : 'm');
 /** What is told about it: short, and in words. */
 function told(f) {
   const out = { size: `${f.size.map(n).join(' × ')} ${unitOf(f)}`, faces: f.faces, objects: f.objects };
