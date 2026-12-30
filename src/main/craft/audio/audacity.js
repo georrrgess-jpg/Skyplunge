@@ -328,14 +328,14 @@ const dB = (x) => Math.round(20 * Math.log10(Math.max(x, 1e-6)) * 10) / 10;
 
 /**
  * Measures a WAV file in small bites, so that Bob goes on listening. @param at { from, to } also the level of this part
- * @returns { seconds, channels, rate, bits, lufs, peak, part }, null when it can't be read
+ * @returns { seconds, channels, rate, bits, lufs, peak, part, top: its peak }, null when it can't be read
  */
 async function measure(file, { from = 0, to = 0, signal } = {}) {
   const w = await wav(file);
   if (!w) return null;
   const f = await fs.promises.open(file, 'r'), wide = w.bits / 8, frame = wide * w.channels, [p, q] = ears(w.rate), state = Array.from({ length: w.channels }, () => new Float64Array(4));
   const hop = Math.round(w.rate / 10), hops = [], a = Math.round(from * w.rate), z = Math.round(to * w.rate);
-  let sum = 0, n = 0, peak = 0, part = 0;
+  let sum = 0, n = 0, peak = 0, part = 0, top = 0;
   try {
     const b = Buffer.alloc(frame * 32768);
     for (let done = 0; done < w.frames;) {
@@ -346,7 +346,7 @@ async function measure(file, { from = 0, to = 0, signal } = {}) {
         for (let c = 0; c < w.channels; c++) {
           const o = i * frame + c * wide, x = w.format === 3 ? (wide === 4 ? b.readFloatLE(o) : 0) : b.readIntLE(o, wide) / 2 ** (w.bits - 1), s = state[c];
           if (Math.abs(x) > peak) peak = Math.abs(x);
-          if (done + i >= a && done + i < z) part += x * x;
+          if (done + i >= a && done + i < z) { part += x * x; if (Math.abs(x) > top) top = Math.abs(x); }
           const y = p[0] * x + s[0]; s[0] = p[1] * x - p[3] * y + s[1]; s[1] = p[2] * x - p[4] * y;
           const v = q[0] * y + s[2]; s[2] = q[1] * y - q[3] * v + s[3]; s[3] = q[2] * y - q[4] * v;
           sum += v * v;
@@ -359,7 +359,7 @@ async function measure(file, { from = 0, to = 0, signal } = {}) {
   const blocks = [], mean = (l) => l.reduce((t, x) => t + x, 0) / l.length, loud = (x) => -0.691 + 10 * Math.log10(x);
   for (let i = 3; i < hops.length; i++) blocks.push((hops[i] + hops[i - 1] + hops[i - 2] + hops[i - 3]) / 4);
   const heard = blocks.filter((x) => x > 0 && loud(x) > -70), over = heard.length ? loud(mean(heard)) - 10 : 0, kept = heard.filter((x) => loud(x) > over);
-  return { seconds: Math.round(w.seconds * 1000) / 1000, channels: w.channels, rate: w.rate, bits: w.bits, lufs: kept.length ? Math.round(loud(mean(kept)) * 10) / 10 : null, peak: dB(peak), part: z > a ? dB(Math.sqrt(part / Math.max(1, (z - a) * w.channels))) : null };
+  return { seconds: Math.round(w.seconds * 1000) / 1000, channels: w.channels, rate: w.rate, bits: w.bits, lufs: kept.length ? Math.round(loud(mean(kept)) * 10) / 10 : null, peak: dB(peak), part: z > a ? dB(Math.sqrt(part / Math.max(1, (z - a) * w.channels))) : null, top: z > a ? dB(top) : null };
 }
 
 // Audacity takes the tags of a file that is imported and gives them to all that it exports. That is the only way in without a window.
@@ -423,9 +423,9 @@ const STEPS = {
         await k.say('NoiseReduction:'); // the first one after a start only takes the profile
         return k.effect('NoiseReduction:');
       }
-      const level = k.floor ?? -50;
+      const top = k.floor ?? -38;
       k.notes.push('This Audacity was open already, so its real noise reduction couldn’t learn this noise. I used a noise gate, which only makes the pauses quiet. Close Audacity once and ask again for the better way.');
-      return k.effect(`NoiseGate: MODE="Gate" STEREO-LINK="LinkStereo" THRESHOLD=${num(Math.max(-90, Math.min(-12, level + 10)))} GATE-FREQ=0 LEVEL-REDUCTION=${num(-s.amount)} ATTACK=15 HOLD=120 DECAY=200`);
+      return k.effect(`NoiseGate: MODE="Gate" STEREO-LINK="LinkStereo" THRESHOLD=${num(Math.max(-90, Math.min(-12, top + 2)))} GATE-FREQ=0 LEVEL-REDUCTION=${num(-s.amount)} ATTACK=15 HOLD=120 DECAY=200`);
     },
   },
   hum: {
@@ -520,7 +520,7 @@ const NEEDS = { silence: ['TruncateSilence'], hum: ['NotchFilter'], highpass: ['
 
 /** One value against its rule. @returns [what is wrong, the value] */
 function one(rule, x, name) {
-  if (rule.file) return typeof x === 'string' && path.isAbsolute(x) && isFile(x) ? ['', x] : [`${name} has to be a sound file that is there`];
+  if (rule.file) return typeof x === 'string' && path.isAbsolute(x) && isFile(x) && sound(x) ? ['', x] : [`${name} has to be a WAV, FLAC, MP3, OGG or AIFF file that is there`];
   if (rule.yes) return x === undefined || typeof x === 'boolean' ? ['', !!x] : [`${name} is true or false`];
   if (rule.text) return typeof x === 'string' && x.trim() && x.length <= rule.text ? ['', x.replace(/[\0-\x1f\x7f]+/g, ' ').trim()] : [`${name} has to be a short text`];
   if (x === undefined && rule.def !== undefined) return ['', rule.def];
@@ -555,6 +555,14 @@ function read(steps) {
   if (steps.filter((s) => s?.do === 'noise').length > 1) bad.push('noise can only be done once');
   return { bad, steps: out };
 }
+/** Whether it is a kind of sound that every Audacity reads. One that it can't read opens a window there, and all would wait for it. */
+function sound(file) {
+  const b = Buffer.alloc(12);
+  try { const f = fs.openSync(file, 'r'); try { fs.readSync(f, b, 0, 12, 0); } finally { fs.closeSync(f); } } catch { return false; }
+  const head = b.toString('latin1'), end = path.extname(file).toLowerCase();
+  if (/^\.(?:wav|aiff?|flac|ogg|oga|opus)$/.test(end)) return /^(?:RIFF|RF64|FORM|fLaC|OggS)/.test(head);
+  return /^\.mp[23]$/.test(end) && (head.startsWith('ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0));
+}
 const check = (steps) => read(steps).bad;
 
 const WORDS = { silence: 'Shortening the pauses', cut: 'Cutting', noise: 'Taking out the noise', hum: 'Taking out the hum', highpass: 'Taking out the rumble', lowpass: 'Taking off the hiss', eq: 'Making the voice clearer', deess: 'Softening the sharp S', compress: 'Evening out loud and quiet', limit: 'Holding back the peaks', loudness: 'Setting the loudness', normalize: 'Setting the level', gain: 'Setting the level', fadein: 'Fading in', fadeout: 'Fading out', join: 'Joining the sounds', duck: 'Putting the music under the voice' };
@@ -571,6 +579,7 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
   if (!out.wav) bad.push('out: wav is missing');
   for (const [k, v] of Object.entries(tags)) if (!TAGS[k] || !/^(?:string|number)$/.test(typeof v) || String(v).length > 300) bad.push(`tags: there is only ${Object.keys(TAGS).join(', ')}`);
   if (typeof file !== 'string' || !path.isAbsolute(file) || !isFile(file)) bad.push('the sound file isn’t there');
+  else if (!sound(file)) bad.push('this kind of sound file has to be turned into a WAV file first');
   else if (Object.values(out).some((f) => typeof f === 'string' && path.resolve(f) === path.resolve(file))) bad.push('the result must not take the place of the original');
   if (bad.length) throw fault(`Not started yet:\n- ${[...new Set(bad)].slice(0, 12).join('\n- ')}`, { mend: true });
 
@@ -593,7 +602,7 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
     const known = await pipe.commands();
     for (const s of all) for (const c of NEEDS[s.do] || []) if (!known.has(c)) throw fault(`This Audacity has no “${c}”, which I need for that.`, { without: c });
 
-    const k = { pipe, notes, say, fresh, floor: before?.part, rate: before?.rate || 44100, channels: 0, ms: 60000 };
+    const k = { pipe, notes, say, fresh, floor: before?.top, rate: before?.rate || 44100, channels: 0, ms: 60000 };
     /** Only a window with nothing but our own tracks in it is worked in. */
     k.mine = async () => {
       const there = await pipe.tracks(), waves = there.filter((t) => t.kind === 'wave');
@@ -659,7 +668,6 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
     if (before?.lufs != null) facts['LUFS before'] = before.lufs;
     if (after && after.seconds < 0.05) throw fault('Nothing is left of the sound.', { mend: true });
     if (after?.peak > -0.05 && all.length) notes.push('Its peaks touch the limit. A step “limit” at the end would help.');
-    if (tags.track && out.mp3) notes.push('Audacity may leave the track number out of the file.');
     return { files, facts, notes };
   } finally {
     const tidy = async () => {

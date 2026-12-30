@@ -323,7 +323,7 @@ const louder = (s, d) => { const k = lin(d); for (const x of s.ch) for (let i = 
 function toLoudness(s, { lufs = -16, ceiling = -1 } = {}) {
   let now = loudness(s).lufs;
   if (now <= -69) return s;
-  for (let turn = 0; turn < 4; turn++) {
+  for (let turn = 0; turn < 9; turn++) {
     louder(s, clamp(lufs - now, -40, 40));
     limit(s, { ceiling: ceiling - 0.2 });
     now = loudness(s).lufs;

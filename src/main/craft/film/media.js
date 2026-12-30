@@ -49,7 +49,7 @@ async function pick({ request, found = null, kind = 'film', most = 40 }) {
   for (const [, m] of rest.matchAll(/["“]([^"”]{2,80})["”]/g)) { const file = await named(m); if (file) add(file); }
   const both = (re) => (kind === 'film' && /song|music|track|mp3/i.test(re) ? SOUND : kind === 'film' && /photo|picture/i.test(re) ? IMAGE : /downloads?|files?/i.test(re) ? new RegExp(`${main.source}|${SOUND.source}`, 'i') : main);
   if (found) {
-    const known = found.where?.known?.() || {}, folder = HERE.test(rest) ? 'here' : FOLDER.exec(rest)?.slice(1).find(Boolean) || '', last = LATEST.exec(rest);
+    const known = found.where?.known?.() || {}, folder = HERE.test(rest) ? 'here' : FOLDER.exec(rest)?.slice(1).find(Boolean) ?.replace(/^.*\b(?:in|from|inside|on|of) (?:(?:the|my|our|this) )?/i, '') || '', last = LATEST.exec(rest);
     const dir = folder ? await Promise.resolve(found.folderFor(folder.toLowerCase())).catch(() => '') : '';
     if (last) {
       const ext = both(last[2]), n = Number(last[1]) || NUMBER[String(last[1]).toLowerCase()] || (/s$/i.test(last[2]) ? 5 : 1), dirs = dir ? [dir] : [...new Set([known.videos, known.downloads, known.desktop, known.music, known.documents, known.pictures, ...['Captures', 'Screen Recordings', 'Sound Recordings', 'OBS'].flatMap((d) => [known.videos, known.music, known.documents].map((k) => k && path.join(k, d)))].filter(Boolean))];

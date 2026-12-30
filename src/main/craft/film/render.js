@@ -11,7 +11,7 @@ const n6 = (x) => Number(x.toFixed(6)).toString();
 
 /** The picture of one piece, exactly v.frames long. */
 function chain(v, cut, i, out, luts, tone) {
-  const { width: W, height: H, rate } = cut, m = cut.media[v.media], R = `${rate[0]}/${rate[1]}`, up = v.zoom[0] !== 1 || v.zoom[1] !== 1, [fx, fy] = v.focus.map(n6), f = [];
+  const { width: W, height: H, rate } = cut, m = cut.media[v.media], R = `${rate[0]}/${rate[1]}`, up = v.zoom[0] !== v.zoom[1], near = up ? 1 : v.zoom[0], [Z, Y] = [W, H].map((x) => Math.round((x * near) / 2) * 2), [fx, fy] = v.focus.map(n6), f = [];
   if (m.hdr && tone) f.push('zscale=t=linear:npl=203', 'format=gbrpf32le', 'zscale=p=bt709', 'tonemap=hable:desat=0', 'zscale=t=bt709:m=bt709:r=tv');
   if (m.kind === 'video') f.push(`setpts=(PTS-STARTPTS)/${n6(v.speed)}`, `fps=${R}:start_time=0`);
   let body = f.join(',');
@@ -19,10 +19,10 @@ function chain(v, cut, i, out, luts, tone) {
   const at = (size, frame, k) => `max(0\\,min(${size}-${frame}\\,${size}*${k}-${frame}/2))`;
   if (v.fit === 'blur') body = `${body ? `${body},` : ''}split=2[a${i}][b${i}];[a${i}]scale=${W >> 3 & ~1}:${H >> 3 & ~1}:force_original_aspect_ratio=increase,crop=${W >> 3 & ~1}:${H >> 3 & ~1},gblur=sigma=6,eq=brightness=-0.12,scale=${W}:${H}:flags=bicubic,setsar=1[c${i}];[b${i}]scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[d${i}];[c${i}][d${i}]overlay=(W-w)/2:(H-h)/2`;
   else if (v.fit === 'fit') body += `${body ? ',' : ''}scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black`;
-  else body += `${body ? ',' : ''}scale=${W}:${H}:force_original_aspect_ratio=increase:force_divisible_by=2:flags=lanczos,crop=${W}:${H}:${at('iw', W, fx)}:${at('ih', H, fy)}`;
+  else body += `${body ? ',' : ''}scale=${Z}:${Y}:force_original_aspect_ratio=increase:force_divisible_by=2:flags=lanczos,crop=${W}:${H}:${at('iw', W, fx)}:${at('ih', H, fy)}`;
   const g = ['setsar=1'];
   if (up) {
-    const z = v.zoom[0] === v.zoom[1] ? n6(v.zoom[0]) : `${n6(v.zoom[0])}+${n6(v.zoom[1] - v.zoom[0])}*min(1\\,on/${Math.max(1, v.frames - 1)})`;
+    const z = `${n6(v.zoom[0])}+${n6(v.zoom[1] - v.zoom[0])}*min(1\\,on/${Math.max(1, v.frames - 1)})`;
     // Twice the size first, or a slow zoom trembles from pixel to pixel.
     g.push(`scale=${W * 2}:${H * 2}:flags=bilinear`, `zoompan=z='${z}':d=1:x='(iw-iw/zoom)*${v.fit === 'fill' ? 0.5 : fx}':y='(ih-ih/zoom)*${v.fit === 'fill' ? 0.42 : fy}':s=${W}x${H}:fps=${R}`);
   }
@@ -105,7 +105,7 @@ async function film({ program, cut, sound, out, dir, run, signal, step = () => {
     const f = [];
     let had = 'base';
     f.push(`${first}[base]`);
-    overs.forEach((o, k) => { f.push(chain(o, cut, base + k, `q${k}`, luts, tone), `[q${k}]setpts=PTS+${n6(sec(o.at))}/TB[w${k}]`, `[${had}][w${k}]overlay=enable='between(n\\,${o.at}\\,${o.at + o.frames - 1})':eof_action=pass[y${k}]`); had = `y${k}`; });
+    overs.forEach((o, k) => { f.push(chain(o, cut, base + k, `q${k}`, luts, tone), `[q${k}]setpts=PTS+${n6(sec(o.at))}/TB[w${k}]`, `[${had}][w${k}]overlay=enable='between(t\\,${n6(sec(o.at - 0.4))}\\,${n6(sec(o.at + o.frames - 0.6))})':eof_action=pass[y${k}]`); had = `y${k}`; });
     const g = [];
     if (words) g.push('ass=words.ass');
     if (cut.fadeIn) g.push(`fade=t=in:s=0:n=${cut.fadeIn}`);

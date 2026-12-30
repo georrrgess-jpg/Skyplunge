@@ -107,23 +107,29 @@ function about(m) {
   return `${m.id}: “${m.name}”, ${m.seconds.toFixed(1)} s, ${m.width}x${m.height}${m.height > m.width ? ' (upright)' : ''}, ${round(m.rate[0] / m.rate[1], 2)} fps${m.hdr ? ', HDR' : ''}. ${s ? `Sound ${s.lufs} LUFS${speaks(m) ? `, somebody seems to speak; pauses ${list(s.pauses) || 'none'}` : ', no clear voice'}${s.hum || s.snr < 24 ? ', noisy' : ''}.` : 'No sound.'}${m.cuts.length ? ` New shots at ${m.cuts.slice(0, 40).join(', ')}.` : ''}${m.dark.length ? ` Dark: ${list(m.dark)}.` : ''}${m.blurred.length ? ` Blurred: ${list(m.blurred)}.` : ''}${m.still.length ? ` Nothing moves: ${list(m.still)}.` : ''} Most happens around [${m.focus.join(', ')}] of the picture.\n   from-to light/sharp/movement: ${sh.map((x) => `${round(x.a)}-${round(x.b)} ${x.light}/${x.sharp}/${x.move}`).join('; ')}`;
 }
 
-/** One sheet of small pictures. @param cells [{ m, at, name }] */
-function sheet(file, cells, { across = 6 } = {}) {
-  const w = Math.max(...cells.map((c) => c.m.small.w)), h = Math.max(...cells.map((c) => c.m.small.h)), many = Math.max(across, Math.floor(1230 / (w + 6))), rows = Math.ceil(cells.length / many), wide = Math.min(many, cells.length), p = new Sheet(wide * (w + 6) + 6, rows * (h + 24) + 6), open = new Map();
+/** One sheet of small pictures, each row as high as its highest. @param cells [{ m, at, name }] */
+function sheet(file, cells) {
+  const w = Math.max(...cells.map((c) => c.m.small.w)), across = Math.max(1, Math.min(cells.length, Math.floor(1230 / (w + 6)))), rows = [], open = new Map();
+  for (let i = 0; i < cells.length; i += across) rows.push(cells.slice(i, i + across));
+  const highs = rows.map((r) => Math.max(...r.map((c) => c.m.small.h)) + 28), p = new Sheet(across * (w + 6) + 6, highs.reduce((a, b) => a + b, 6));
+  let y = 6;
   try {
-    cells.forEach((c, i) => {
-      const { small } = c.m, size = small.w * small.h * 3, x = 6 + (i % many) * (w + 6), y = 6 + Math.floor(i / many) * (h + 24);
-      if (!open.has(small.file)) open.set(small.file, fs.openSync(small.file, 'r'));
-      const b = Buffer.alloc(size), n = Math.max(0, Math.min(c.m.frames.length - 1, Math.round(c.at * small.fps)));
-      fs.readSync(open.get(small.file), b, 0, size, n * size);
-      p.picture(x + ((w - small.w) >> 1), y, small.w, small.h, b).text(x, y + h + 4, c.name, [235, 210, 120]);
+    rows.forEach((r, k) => {
+      r.forEach((c, i) => {
+        const { small } = c.m, size = small.w * small.h * 3, x = 6 + i * (w + 6);
+        if (!open.has(small.file)) open.set(small.file, fs.openSync(small.file, 'r'));
+        const b = Buffer.alloc(size), n = Math.max(0, Math.min(c.m.frames.length - 1, Math.round(c.at * small.fps)));
+        fs.readSync(open.get(small.file), b, 0, size, n * size);
+        p.picture(x, y, small.w, small.h, b).text(x, y + small.h + 4, c.name, [235, 210, 120]);
+      });
+      y += highs[k];
     });
   } finally { for (const fd of open.values()) fs.closeSync(fd); }
   return p.save(file);
 }
 
 /** Which moments of which clip belong on the sheet: the middle of each shot, more of the longer ones. */
-function moments(all, most = 48) {
+function moments(all, most = 36) {
   const seenOnes = all.filter((m) => m.frames.length), out = [], total = seenOnes.reduce((n, m) => n + (m.kind === 'image' ? 4 : m.seconds), 0);
   for (const m of seenOnes) {
     const n = m.kind === 'image' ? 1 : Math.max(1, Math.min(most, Math.round((most * m.seconds) / total)), Math.min(4, m.cuts.length + 1)), t = Array.from({ length: n }, (_, i) => ((i + 0.5) * m.seconds) / n);

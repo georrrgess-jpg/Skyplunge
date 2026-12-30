@@ -44,7 +44,7 @@ function measure({ made, request = '' }) {
   const still = m.still.filter(([a, b]) => b - a > 2 && moving((a + b) / 2));
   if (still.length) add(`The picture stands still at ${some(still, ([a, b]) => `${at(a)} for ${(b - a).toFixed(1)} s`)}`, 'If the clip is like that, take another part');
   if (m.heard) {
-    if (Math.abs(m.heard.lufs - cut.loudness) > 1) add(`The loudness is ${m.heard.lufs} LUFS instead of ${cut.loudness}`, 'Raise the quiet clips');
+    if (Math.abs(m.heard.lufs - cut.loudness) > (cut.video.some((v) => v.gain !== null) ? 1 : 3)) add(`The loudness is ${m.heard.lufs} LUFS instead of ${cut.loudness}`, 'Raise the quiet clips');
     if (m.sound && m.sound.truePeak > -0.3) add(`The true peak is ${m.sound.truePeak} dB`, 'lufs one lower', true);
     if (m.sound && Math.abs(m.sound.seconds - total) > 0.15) add('The sound is not as long as the picture', 'Say it again; the sound could not be mixed whole', true);
     const holes = m.heard.pauses.filter(([a, b]) => b - a > 2.5 && a > 0.2 && b < total - 0.3 && m.heard.voice > -40);

@@ -132,7 +132,7 @@ function master(o, step = () => {}) {
   const files = [], name = (n, extra = '') => `${o.out}${extra ? ` ${extra}` : ''}${n}`;
   if (o.split && chapters.length > 1) chapters.forEach((c, i) => {
     const a = Math.round(c.at * HZ), b = i + 1 < chapters.length ? Math.round(chapters[i + 1].at * HZ) : s.ch[0].length, part = D.fade({ hz: HZ, ch: s.ch.map((x) => x.slice(a, b)) }, { from: 0.01, to: 0.02 });
-    files.push({ path: W.write(name('.wav', `${String(i + 1).padStart(2, '0')} ${c.title.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').slice(0, 50).trim()}`), part, { bits: o.bits }), title: c.title });
+    files.push({ path: W.write(name('.wav', `${String(i + 1).padStart(2, '0')} ${c.title.replace(/[<>:"/\\|?*\x00-\x1f\s]+/g, ' ').slice(0, 50).trim()}`), part, { bits: o.bits }), title: c.title });
   });
   else files.push({ path: W.write(name('.wav'), s, { bits: o.bits }), title: '' });
   const after = D.measure(s, { min: 1.5 });
