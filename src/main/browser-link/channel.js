@@ -20,6 +20,8 @@ function errorText(e) {
     offline: 'Open your browser and connect the extension in Browser link.',
     busy: 'Finish the current tab step first.', BUSY: 'Finish the current tab step first.',
     OLD: 'This browser can’t color words in a page yet. Update it, or let me mark over its window.',
+    FULL: 'Something is written in that box already.', VALUE: 'The page did not take that value in that box. Look at what it wants there.',
+    CHOICE: 'That list has no such entry, or several like it. Say the whole entry as it stands there.',
     ASKING: 'The page asks something before it closes. Look at that tab.',
   })[e.code] || (e.code ? 'Couldn’t verify the browser response. Read that tab again.' : e.message);
 }
@@ -30,6 +32,7 @@ const known = (origin, hand = false) => {
   try { command({ op: 'revoke', origin }); return hand === true || !forbiddenHost(new URL(origin).hostname); } catch { return false; }
 };
 const permitted = (t) => !!t && known(t.origin, t.hand === true && t.permission === 'always') && Number.isSafeInteger(t.tabId) && t.tabId >= 0 && ['once', 'always', 'ask'].includes(t.permission);
+const KINDS = ['number', 'date', 'time', 'month', 'week', 'datetime-local', 'range'];
 const ACTS = ['submit', 'switch', 'address', 'search'];
 const plain = (s, limit = 200) => tame(legible(s || '')).trim().slice(0, limit);
 function validPage(p, tab) {
@@ -119,11 +122,15 @@ function channel(ctx, host, ledger, check) {
     if (!validPage(p,tab)) throw blocked('I couldn’t verify the page or its controls.');
     ledger.add(tab.browser, p);
     return { browser: tab.browser, ...scope(p), doc: p.doc, title: plain(p.title), text: tame(p.text),
-      elements: p.elements.map(({ ref, role, name, act, to, opens }) => ({ ref, role, name: plain(name), ...(act && { act }), ...(opens === true && { opens: true }), ...(to && { to: plain(to, 253) }) })),
+      ...(p.able === true && { able: true }), ...(Array.isArray(p.off) && { off: p.off.filter((n) => typeof n === 'string').slice(0, 20).map((n) => plain(n)) }),
+      elements: p.elements.map(({ ref, role, name, act, to, opens, near, area, kind, form, full, ...e }) => ({ ref, role, name: plain(name), ...(act && { act }), ...(opens === true && { opens: true }), ...(to && { to: plain(to, 253) }),
+        // What an extension of 9.0 or later says beside the name, see facts() in page.js.
+        ...(typeof near === 'string' && near && { near: plain(near, 60) }), ...(typeof area === 'string' && area && { area: plain(area, 60) }), ...(KINDS.includes(kind) && { kind }), ...(/^[dmyjat./ -]{5,16}$/.test(form) && { form }),
+        ...([true, 'own'].includes(full) && { full }), ...Object.fromEntries(['on', 'open', 'pick', 'picks', 'lines', 'suggests'].filter((k) => typeof e[k] === 'boolean').map((k) => [k, e[k]])) })),
       tables: p.tables, ...(p.free === true && tab.permission === 'always' && { free: true }) };
   }
   /** @param always ask, however harmless it looks  @param said what the person said  @param heard what Bob has read anywhere */
-  async function action(p, op, { ref, value, direction, approve, always = false, said = '', heard = '' }) {
+  async function action(p, op, { ref, value, direction, approve, always = false, said = '', heard = '', over = false }) {
     guard();
     const body = { op, ...scope(p), doc: p.doc };
     if (op === 'scroll') body.direction = direction;
@@ -131,15 +138,16 @@ function channel(ctx, host, ledger, check) {
       const el = p.elements.find((e) => e.ref === ref);
       if (!el || !el.name || !['click','fill','enter'].includes(op)) throw blocked('Choose a named page control.');
       if (op === 'fill') {
-        if (el.role !== 'textbox' || blockedReason(el.name) || typeof value !== 'string' || !value.trim() ||
-            value.length > 4000 || /[\p{Cc}\p{Cf}]/u.test(value) || isSecret(value) || isDelicate(value) || privateNumber(value)) {
+        if (!['textbox', ...(p.able ? ['combobox'] : [])].includes(el.role) || blockedReason(el.name) || typeof value !== 'string' || !value.trim() ||
+            value.length > 4000 || (el.lines ? /[^\P{Cc}\n]|\p{Cf}/u : /[\p{Cc}\p{Cf}]/u).test(value) || isSecret(value) || isDelicate(value) || privateNumber(value)) {
           throw blocked('Use a short, non-sensitive value in an ordinary text field.');
         }
         body.value = value;
       }
-      const free = !always && ctx.settings?.get?.('approval') !== 'always' && !doubt(p, op, el, { value, said, heard });
-      if (!free && await approve({ op, origin: p.origin, name: el.name, ref, value: body.value }) !== true) throw blocked('I left the page unchanged.');
+      const free = !always && !over && ctx.settings?.get?.('approval') !== 'always' && !doubt(p, op, el, { value, said, heard });
+      if (!free && await approve({ op, origin: p.origin, name: el.name, ref, value: body.value, ...(el.near && { near: el.near }), ...(over && { over: true }) }) !== true) throw blocked('I left the page unchanged.');
       guard();
+      if (over) body.op = 'refill';
       body.ref = ref;
       body.approved = free ? 'rule' : true;
     }
@@ -147,12 +155,25 @@ function channel(ctx, host, ledger, check) {
     if (r?.ok !== true) throw blocked('I couldn’t verify the result. Check the tab before trying again.');
     return { ...r, asked: body.approved === true };
   }
+  /** Until the page has done what the last step set off. Extensions from before 9.0 cannot tell, so a moment has to do. */
+  async function settle(p, wait = 'normal') {
+    guard();
+    if (!p.able) return void await sleep(300, undefined, { signal }).catch(() => {});
+    const r = await request(p.browser, { op: 'settle', ...scope(p), doc: p.doc, wait }).catch((e) => {
+      if (e.code !== 'STALE') throw e;
+      return { moved: true };
+    });
+    // Another address: what is new there begins with the next read, so it gets a moment to begin.
+    if (r?.moved) await sleep(120, undefined, { signal }).catch(() => {});
+    guard();
+    return r;
+  }
   /** One thing about the video on a page that was read, see ../video/in-page.js. It changes nothing there, so it asks nothing. */
   async function video(p, film) {
     guard();
     return request(p.browser, { op: 'video', ...scope(p), doc: p.doc, film });
   }
-  return { tabs, grants, read, action, video, guard, signal, end, close, request,
+  return { tabs, grants, read, action, settle, video, guard, signal, end, close, request,
     has: (browser, id) => leases.some((t) => t.browser === browser && (id == null || t.tabId === id)) };
 }
 

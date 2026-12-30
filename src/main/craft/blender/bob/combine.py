@@ -409,13 +409,26 @@ def solidify(things, thick=0.02):
   return things
 
 
+def _triangles(o):
+  return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+def at_most(counts, limit):
+  """How many each may keep, so that all together stay within the limit: eyes and buttons stay whole, what is dense gives."""
+  left, rest = limit, sorted(counts)
+  while rest and rest[0] <= left / len(rest):
+    left -= rest.pop(0)
+  return max(20, left / len(rest)) if rest else max(counts, default=0)
+
+
 def decimate(things, faces):
   """Fewer faces, for games: about so many for all of it together."""
   objs = [base.apply(o) for o in meshes(things)]
-  total = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs)
-  if total > faces:
-    for o in objs:
+  most = at_most([_triangles(o) for o in objs], faces)
+  for o in objs:
+    n = _triangles(o)
+    if n > most:
       m = o.modifiers.new('Fewer', 'DECIMATE')
-      m.ratio = max(0.01, faces / total)
+      m.ratio = max(0.01, most / n)
       base.apply(o)
   return things

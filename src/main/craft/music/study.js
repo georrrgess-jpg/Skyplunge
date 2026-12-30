@@ -1,12 +1,13 @@
 'use strict';
-// Looks into the user's own music: a recording (WAV) for its tempo, key, chords and melody, a MIDI file for what is in it.
+// Looks into the user's own music: a recording for its tempo, key, chords and melody, a MIDI file for what is in it.
 // It all happens on this PC, and in a worker, as listening to a song takes some seconds.
 const fs = require('fs');
 const path = require('path');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 
-const SOUND = /\.(?:wav|wave)$/i, NOTES = /\.midi?$/i, OTHER = /\.(?:mp3|m4a|aac|ogg|flac|aiff?|wma|opus)$/i;
+const SOUND = /\.(?:wav|wave)$/i, NOTES = /\.midi?$/i;
 const MOST = 700e6;
+const { decode, drop, KINDS } = require('./decode');
 const NAME = /["“']([^"”']{1,120}\.(?:wav|wave|midi?|mp3|m4a|aac|ogg|flac|aiff?|wma|opus))["”']|([a-z]:\\[^"<>|?*\n]{1,240}\.(?:wav|wave|midi?|mp3|m4a|aac|ogg|flac|aiff?|wma|opus))\b|([\p{L}\p{N}][\p{L}\p{N}()&'_ -]{0,60}?\.(?:wav|wave|midi?|mp3|m4a|aac|ogg|flac|aiff?|wma|opus))\b/iu;
 // Words before the name that are not part of it: "a beat that fits vocals.wav"
 const BEFORE = /^.*\b(?:fits?|is|with|from|to|for|in|of|into|my|the|this|file|called|named|under|over|around|on|and|turn|explain|analy[sz]e|read|check|using|use|does|has)\s+(?=\S)/i;
@@ -33,10 +34,10 @@ function look(file) {
 }
 
 /** @returns { kind, tempo, key, first: seconds to its first bar, text: for the model, words: for the user } */
-function study(file, { signal } = {}) {
-  if (OTHER.test(file)) return Promise.reject(Object.assign(new Error(`I can only listen to WAV and MIDI files, and “${path.basename(file)}” is neither. Save it as WAV first, Audacity does that with File, Export.`), { cannot: true }));
-  if (!SOUND.test(file) && !NOTES.test(file)) return Promise.reject(Object.assign(new Error('That is no WAV or MIDI file.'), { cannot: true }));
-  if (fs.statSync(file).size > MOST) return Promise.reject(Object.assign(new Error('That file is too big for me to listen to. Give me a part of it.'), { cannot: true }));
+async function study(file, { signal } = {}) {
+  if (KINDS.test(file)) { const as = await module.exports.decode(file, { signal }); try { return await study(as, { signal }); } finally { drop(as); } }
+  if (!SOUND.test(file) && !NOTES.test(file)) throw Object.assign(new Error(`I can’t listen to “${path.basename(file)}”. Save it as WAV first, Audacity does that with File, Export.`), { cannot: true });
+  if (fs.statSync(file).size > MOST) throw Object.assign(new Error('That file is too big for me to listen to. Give me a part of it.'), { cannot: true });
   return new Promise((resolve, reject) => {
     const w = new Worker(__filename, { workerData: { bobStudy: file } });
     const over = (f, x) => { signal?.removeEventListener('abort', stop); w.removeAllListeners(); w.on('error', () => {}); w.terminate(); f(x); }, stop = () => over(reject, new Error('stopped'));
@@ -48,4 +49,4 @@ function study(file, { signal } = {}) {
 }
 
 if (!isMainThread && workerData?.bobStudy) { try { parentPort.postMessage(look(workerData.bobStudy)); } catch (e) { parentPort.postMessage({ error: e.message }); } }
-module.exports = { study, fileIn };
+module.exports = { study, fileIn, decode, drop, KINDS };

@@ -44,7 +44,7 @@ function steps({ order, set, cuts, shift = 0, seconds, music, chapters }) {
 async function inAudacity({ order, made, dir, name, tags = {}, mp3, signal, step, ask, connect = audacity.open }) {
   const place = path.join(dir, 'audacity');
   fs.mkdirSync(place, { recursive: true });
-  const pipe = await connect({ signal, ask: (q) => ask('audacity', q) });
+  const pipe = await connect({ signal, ask: (q) => ask(q, { key: 'audacity' }) });
   try {
     const ready = await work({ do: 'prepare', inputs: order.inputs, kept: made.kept, kind: order.kind, mono: order.mono, lead: order.lead, tail: order.tail, music: order.music, seconds: made.after.seconds, out: place }, { signal, step });
     const out = { wav: path.join(place, `${name}.wav`), aup3: path.join(dir, `${name}.aup3`), ...(mp3 ? { mp3: path.join(dir, `${name}.mp3`) } : {}), ...(made.chapters.length > 1 ? { labels: path.join(dir, `${name} labels.txt`) } : {}) };

@@ -167,7 +167,7 @@ function prepare(o) {
 function finish(o) {
   const s = W.read(o.after);
   // Audacity’s limiter only knows the samples, not the wave between them.
-  if (o.ceiling != null && D.truePeak(s) > o.ceiling + 0.2) D.limit(s, { ceiling: o.ceiling });
+  if (o.ceiling != null && D.peaks(s).truePeak > o.ceiling + 0.2) D.toLoudness(s, { lufs: D.loudness(s).lufs, ceiling: o.ceiling });
   const files = lay(s, { ...o, split: o.split && o.chapters.length > 1 });
   if (o.picture) draw(o.picture, [{ s: D.channels(W.read(o.before), 1), name: 'before', cuts: o.cuts }, { s, name: 'after', marks: o.chapters.map((c) => c.at) }]);
   return { files, after: D.measure(s, { min: 1.5 }) };

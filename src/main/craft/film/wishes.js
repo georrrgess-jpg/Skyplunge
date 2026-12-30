@@ -158,7 +158,7 @@ const ONLY_SOUND = re(`\\b(?:(?:in)?to|as) (?:an? )?(?:mp3|wav|m4a|flac|ogg|aac)
 /** A film, a cut, subtitles or a timeline from their own clips. */
 const film = (text) => { const t = ready(text); return !!t && !ONLY_SOUND.test(t) && fits(t, FILMS, NO_FILM); };
 /** Work on a recording of theirs. */
-const audio = (text) => { const t = ready(text); return !!t && fits(t, SOUNDS, NO_SOUND) && !film(text); };
+const audio = (text) => { const t = ready(text); return !!t && fits(t, SOUNDS, NO_SOUND) && !film(text) && !require('../music/wishes').wants(text); }; // “put drums under guitar.wav” makes something new
 
 // --- what is to be changed about the last one ----------------------------------------------------------------------------------
 // Only while something of it has just been made; see parts/craft.js. Each is a whole sentence with nothing left over, since

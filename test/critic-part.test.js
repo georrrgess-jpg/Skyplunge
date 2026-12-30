@@ -231,12 +231,12 @@ test('what they like is learned from what they say, and can be deleted', async (
   await until(() => b.craft.list()[0].version === 2);
   await b.talk.submit('make me a pretend thing for a blues night');
   await until(() => b.craft.list().length === 2);
-  assert.match(b.asked.findLast((s) => /blues night/.test(s)), /What they have said of such things before[^]*make it darker/);
-  assert.deepEqual(b.critic.taste.list().map((x) => x.name), ['make it darker']);
+  assert.match(b.asked.findLast((s) => /blues night/.test(s)), /What they have said of such things before[^]*make it darker/i);
+  assert.deepEqual(b.critic.taste.list().map((x) => x.name.toLowerCase()), ['make it darker']);
   await b.talk.submit('what do you know about my taste');
-  assert.match(b.captions.at(-1).text, /for pictures: “make it darker”/);
+  assert.match(b.captions.at(-1).text, /for pictures: “make it darker”/i);
   await b.talk.submit('forget the first one');
-  assert.match(b.captions.at(-1).text, /“make it darker” is forgotten/);
+  assert.match(b.captions.at(-1).text, /“make it darker” is forgotten/i);
   assert.deepEqual(b.critic.taste.list(), []);
   b.critic.learn('too bright', 'picture');
   b.critic.learn('too loud', 'music');

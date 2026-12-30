@@ -177,6 +177,7 @@ test('the critic holds it against the wish', () => {
   assert.equal(say('a box 8 cm wide with a 12 mm hole', 'hole_d = 12;'), '');
   assert.match(say('a box with a lid'), /lid/);
   assert.equal(say('a box without a lid'), '');
+  assert.equal(say('a bottle cap with a thread'), '');
   assert.ok(measure.rubric.length < 1800);
 });
 
@@ -213,6 +214,16 @@ test('a box for the laser: the plates fill it without running into each other, a
   assert.ok(!made.facts.material && !made.found.length, JSON.stringify(made.found));
   const svg = fs.readFileSync(made.files.find((f) => /svg$/.test(f.path)).path, 'utf8');
   assert.ok(Number(svg.match(/height="([\d.]+)mm/)[1]) > 60, svg.slice(0, 200));
+});
+
+test('a look inside is only shown when it is right', async (t) => {
+  const seen = [], view = require('../src/main/craft/shape/view'), was = view.sheet;
+  view.sheet = (o) => { seen.push(o.inside); return was(o); };
+  t.after(() => { view.sheet = was; });
+  work.make({ source: 'part("cap", turn = [180, 0, 0]) screw_cap(38, 3, 24, wall = 2.4, top = 3);', title: 'Cap', dir: folder(t) });
+  const [half] = seen[0], b = checks.boxOf(half.points);
+  assert.ok(b.min[1] > -23 && b.min[2] > -0.01 && Math.abs(b.max[0]) < 0.1, `${b.min} ${b.max}`);
+  near(volume(half), 7859, 12);
 });
 
 test('letters can be told how wide they are', () => {

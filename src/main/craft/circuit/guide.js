@@ -60,14 +60,14 @@ function told(c, sim, { leds = {}, supply } = {}) {
     if (tones.length) { out.push(`${name} plays ${tones.length > 4 ? `${tones.length} tones from ${Math.min(...tones)} to ${Math.max(...tones)} Hz` : tones.map((t) => `${t} Hz`).join(', ')}`); continue; }
     if (dim) { out.push(`${name} is dimmed between ${Math.round(Math.min(...l.map((x) => x[2])) * 100)} and ${Math.round(Math.max(...l.map((x) => x[2])) * 100)} %`); continue; }
     const ups = l.filter((x, i) => i && x[1] > l[i - 1][1]).map((x) => x[0]), gaps = ups.slice(1).map((t, i) => t - ups[i]), mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
-    if (gaps.length && Math.max(...gaps) - Math.min(...gaps) < Math.max(0.002, mean * 0.05)) { const up = l.findIndex((x, i) => i && x[1] > l[i - 1][1]), on = l[up + 1] ? l[up + 1][0] - l[up][0] : 0; out.push(mean < 0.02 ? `${name} pulses ${Math.round(1 / mean)} times a second` : `${name} goes on every ${secs(mean)}${on ? `, for ${on < 0.0005 ? `${Math.round(on * 1e6)} µs` : secs(on)}` : ''}`); } else if (ups.length) out.push(`${name} goes on ${ups.length === 1 ? `after ${secs(ups[0])}` : `${ups.length} times in ${secs(sim.seconds)}`}`);
+    if (gaps.length > 1 && Math.max(...gaps) - Math.min(...gaps) < Math.max(0.002, mean * 0.05)) { const up = l.findIndex((x, i) => i && x[1] > l[i - 1][1]), on = l[up + 1] ? l[up + 1][0] - l[up][0] : 0; out.push(mean < 0.02 ? `${name} pulses ${Math.round(1 / mean)} times a second` : `${name} goes on every ${secs(mean)}${on ? `, for ${on < 0.0005 ? `${Math.round(on * 1e6)} µs` : secs(on)}` : ''}`); } else if (ups.length) out.push(`${name} goes on ${ups.length === 1 ? (ups[0] < 0.01 ? 'at the start' : `after ${secs(ups[0])}`) : `${ups.length} times in ${secs(sim.seconds)}`}`);
   }
   for (const [id, l] of Object.entries(sim.servo || {})) if (l.length) { const a = l.map((x) => x[1]); out.push(`${id} turns ${Math.min(...a) === Math.max(...a) ? `to ${a[0]}°` : `between ${Math.min(...a)}° and ${Math.max(...a)}°`}`); }
   for (const [id, l] of Object.entries(sim.screens || {})) { const t = l.length && l[l.length - 1][1].split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 4).join(' / '); if (t) out.push(`${id} shows “${t}”`); }
   if (sim.serial?.length) { const lines = [...new Set(sim.serial.map((x) => x.text.trim()).filter(Boolean))]; if (lines.length) out.push(`${c.language === 'python' ? 'the shell in Thonny' : `the Serial Monitor${sim.baud ? ` (${sim.baud} baud)` : ''}`} shows “${lines.slice(0, 2).join('”, “')}”${lines.length > 2 ? ' and so on' : ''}`); }
   const lit = Object.entries(leds).filter(([, a]) => a > 0.0002);
   if (lit.length) out.push(`${lit.map(([id, a]) => `${id} gets ${milli(a)}`).slice(0, 6).join(', ')}`);
-  if (supply > 0.001 && c.board) out.push(`the parts take up to ${milli(supply)} in all`);
+  if (supply > 0.001 && c.board) out.push(`the board has to supply up to ${milli(supply)}`);
   return out;
 }
 

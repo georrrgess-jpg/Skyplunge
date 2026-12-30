@@ -16,7 +16,7 @@ function measure({ request = '', made, source = '' }) {
   for (const { said, mm } of sizes(request)) if (![...box, ...numbers].some((v) => Math.abs(v - mm) <= Math.max(0.3, mm * 0.012) || Math.abs(v * 2 - mm) < 0.02)) out.push({ what: `they asked for ${said}, and that number is nowhere in it`, fix: 'Use it as a named value at the top', grave: true });
   const names = (source.match(/^\s*\$?\w+\s*=/gm) || []).length;
   if (!names && source.length > 500) out.push({ what: 'no measure has a name', fix: 'Put the sizes at the top as named values, so that they can be changed' });
-  if (/\b(?:lid|cap|cover)\b/i.test(request) && !/\bno (?:lid|cap|cover)|without (?:a )?(?:lid|cap|cover)/i.test(request) && made.facts && !made.facts.parts) out.push({ what: 'they asked for a lid, and it is all one piece', fix: 'Make part("box") and part("lid"), each in its place', grave: true });
+  if (/\blid\b|\b(?:with|and) (?:an? |its |the )?(?:\w+ )?(?:cap|cover)\b/i.test(request) && !/\bno (?:lid|cap|cover)|without (?:a )?(?:lid|cap|cover)/i.test(request) && made.facts && !made.facts.parts) out.push({ what: 'they asked for a lid, and it is all one piece', fix: 'Make part("box") and part("lid"), each in its place', grave: true });
   return out;
 }
 

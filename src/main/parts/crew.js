@@ -415,7 +415,7 @@ module.exports = (ctx) => {
   // Before the making of something new, for which "make the model bigger" would be a wish as well, and before what was asked
   // earlier: "how much has it cost so far?" said twice is no going back to an answer.
   const minding = {
-    order: 5.95,
+    order: 5.95, heeds: 'all',
     brief: true,
     match(text, { practice, wasAsked } = {}) {
       if (practice || placed() || within) return null;
@@ -1168,7 +1168,7 @@ module.exports = (ctx) => {
   });
 
   talk.use({
-    order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
+    heeds: 'all', order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
     match(text, { practice } = {}) {
       if (practice || jobs.submitting()?.fromSide) return null;
       const said = read(text), here = !['split', 'behind', 'study'].includes(said?.act) && control(text);
@@ -1240,7 +1240,7 @@ module.exports = (ctx) => {
   });
   // After the background browser and the research, which are quicker at what is theirs.
   talk.use({
-    order: 21,
+    heeds: 'all', order: 21,
     match(text, { practice } = {}) {
         if (jobs.submitting()?.fromSide) return null;
       const said = read(text);

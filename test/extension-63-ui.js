@@ -57,7 +57,18 @@ test('Page words stay data. Only approved, unchanged numbered controls can be us
   const click = { op: 'click', ref: 4, approved: true };
   assert.equal((await act(click)).code, 'STALE');
   await read();
-  assert.equal((await act({ op: 'fill', ref: 1, value: 'Paris', approved: true })).code, 'BLOCKED');
+  // His own words he may put right. What somebody else has written stays, unless they said yes to just that.
+  assert.ok((await act({ op: 'fill', ref: 1, value: 'Paris', approved: true })).ok);
+  for (const ref of [2, 3]) {
+    const again = await read();
+    assert.equal(again.elements[ref - 1].full, true);
+    assert.equal((await act({ op: 'fill', ref, value: 'Mine', approved: true })).code, 'FULL');
+    await read();
+    assert.equal((await act({ op: 'fill', ref, value: 'Mine', approved: 'rule', over: true })).code, 'FULL');
+  }
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('textarea').value, document.querySelector('[contenteditable]').textContent]), ['private note', 'private draft']);
+  await read();
+  assert.ok((await act({ op: 'fill', ref: 2, value: 'Mine', approved: true, over: true })).ok);
   await read();
   await page.evaluate(() => { document.querySelector('button').textContent = 'Delete'; });
   assert.equal((await act(click)).code, 'STALE');
@@ -178,11 +189,24 @@ test('Row headers never consume the first data row as column names', async (t) =
 });
 
 test('An obscured Stop frame prevents returning the page report', async (t) => {
-  const { page, read } = await fixture(t, '<p>Record</p><dialog>Wait</dialog>');
-  await page.evaluate(() => document.querySelector('dialog').showModal());
+  const { page, read } = await fixture(t, '<p>Record</p><dialog style="transform:scale(.5)">Wait</dialog>');
+  // A browser that cannot lay anything over an open dialog that is drawn like this one.
+  await page.evaluate(() => { document.querySelector('dialog').showModal(); HTMLElement.prototype.showPopover = undefined; });
   const reply = await read();
   assert.equal(reply.code, 'BLOCKED');
   assert.equal(reply.text, undefined);
+});
+
+test('Over an open dialog the Stop frame lies on top as well, and still stops', async (t) => {
+  for (const style of ['', 'transform:scale(.5);overflow:hidden']) {
+    const { page, read } = await fixture(t, '<p>Record</p><dialog style="' + style + '"><button>Create</button></dialog>');
+    await page.evaluate(() => document.querySelector('dialog').showModal());
+    const reply = await read();
+    assert.ok(reply.elements.some((e) => e.name === 'Create'), style);
+    const cdp = page.context().newCDPSession();
+    for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x: 1, y: 100, button: 'left', clickCount: 1 });
+    await page.waitFor(() => sent.length);
+  }
 });
 
 test('Scrolling works without focus and a real edge click stops the current frame', async (t) => {

@@ -271,7 +271,7 @@ test('everything together: files in their folders, and what they point at is the
   assert.deepStrictEqual(made.skipped, []);
   for (const n of ['Night Drive.mid', 'MIDI/Kick.mid', 'MIDI/808.mid', 'Night Drive.rpp', 'Night Drive.dawproject', 'Night Drive.mmp', 'FL Studio/Night Drive.pyscript', 'Night Drive - sheet.html']) assert.ok(names.includes(n), n);
   assert.ok(!names.some((n) => n.endsWith('.als')), 'a set that nobody has opened is not handed out by itself');
-  for (const f of made) assert.ok(fs.statSync(f.path).size > 50 && f.what && path.dirname(path.relative(dir, f.path)) === (f.in || '.'));
+  for (const f of made) assert.ok(fs.statSync(f.path).size > 50 && f.what && path.dirname(path.relative(dir, f.path)) === (f.folder || '.'));
   assert.deepStrictEqual(fs.readdirSync(dir).filter((f) => /\.(project|metadata)$/.test(f)), []);
   const zip = fs.readFileSync(path.join(dir, 'Night Drive.dawproject')).toString('latin1');
   for (const n of ['project.xml', 'metadata.xml', 'audio/Kick.wav']) assert.ok(zip.includes(n), n);

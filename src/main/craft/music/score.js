@@ -370,7 +370,7 @@ function compile(source, { title = 'Song' } = {}) {
   let own = null;
   if (score.own) {
     const o = isMap(score.own) ? score.own : { file: String(score.own) }, at = Math.round(num(o.bar, 1, 1, 400));
-    if (!o.file || !/\.wave?$/i.test(String(o.file))) return { piece: null, wrong: ['“own” is written as {"file": "their recording.wav", "bar": 5, "from": 0.42}; only a WAV can play along.'] };
+    if (!o.file || !/\.(?:wave?|mp3|m4a|aac|ogg|flac|opus)$/i.test(String(o.file))) return { piece: null, wrong: ['“own” is written as {"file": "their recording.wav", "bar": 5, "from": 0.42}; only a recording can play along.'] };
     if (at > bar) return { piece: null, wrong: [`“own” begins in bar ${at}, but there are only ${bar} bars.`] };
     own = { file: String(o.file), beat: (at - 1) * perBar, from: num(o.from, 0, 0, 3600), vol: num(o.vol, 0, -20, 12), reverb: num(o.reverb, 0.14, 0, 1), lowcut: num(o.lowcut, 90, 20, 2000) };
   }
