@@ -320,8 +320,8 @@ module.exports = (ctx) => {
 
   const studio = require('../craft/studio')(ctx, { craft, shelf, start, open }); // the page, and what it needs to know meanwhile
   /** The tools that make something of what is said here, for those who would click it together otherwise. */
-  // Flash cards are made at once as cards of his own; one tool makes them for Anki, which `wants` knows by itself.
-  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own|flash ?cards?)\b/g, MAKING = /\b(?:make|create|build|design|model|render|compose|produce|develop|draw|animate|generate|record|program|put|add|insert|illustrate|need|want|with an?)\b/;
+  // Words in `makes` that say nothing of what is made. Flash cards are made at once as cards of his own; for Anki `wants` knows it.
+  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own|right|small|whole|one|user|exact|parts?|build|tools?|tests?|exams?|text|titles?|light|noise|cut|clean|mixed|letters?|social|flash ?cards?)\b/g, MAKING = /\b(?:make|create|build|design|model|render|compose|produce|develop|draw|animate|generate|record|program|put|add|insert|illustrate|need|want|with an?)\b/;
   function fits(text) {
     const t = String(text).toLowerCase(), parts = [text, ...String(text).split(/[,;.\n]|\b(?:and|then|for)\b/i).map((p) => p.trim()).filter((p) => p.length > 5)];
     return craft.here().filter((tool) => parts.some((p) => { try { return tool.wants?.(p); } catch { return false; } })
