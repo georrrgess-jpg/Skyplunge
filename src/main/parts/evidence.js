@@ -98,12 +98,13 @@ module.exports = (ctx) => {
       task.signal.throwIfAborted();
       current(session, true);
       const packet = help().prepare(passages, missing);
-      if (!packet.excerpts.length || !packet.fields.length) throw new Error('I found no passage that could answer this.');
+      if (!packet.fields.length) throw new Error(`${missing.length > 1 ? 'These columns look' : `“${missing[0]}” looks`} private, so I don’t send anything about ${missing.length > 1 ? 'them' : 'it'} to OpenAI.`);
+      if (!packet.excerpts.length) throw new Error('I found no passage that could answer this.');
       const token = randomUUID();
       preview = { token, id, row, indices: packet.fields.map((f) => fields.indexOf(f)), stamp: r.stamp, packet, until: Date.now() + 120000 };
       timer = setTimeout(() => { preview = null; }, 120000);
       timer.unref?.();
-      return { token, fields: packet.fields, excerpts: packet.excerpts };
+      return { token, fields: packet.fields, excerpts: packet.excerpts, held: missing.filter((f) => !packet.fields.includes(f)) };
     } finally {
       if (assist === task) assist = null;
     }

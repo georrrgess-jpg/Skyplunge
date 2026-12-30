@@ -205,7 +205,7 @@ export async function mount(el, { call, on, ui, open, detail, go, ask: other }) 
     if (!packet) return;
     let sent = false;
     const count = r.cells.filter(Boolean).length;
-    box = ui.dialog({ title: 'Send these passages?', wide: true, immediate: true, text: `To find ${packet.fields.join(', ')} in ${r.name}, only what you see here goes to OpenAI. It costs less than 1 cent. Look for anything personal first.`, body: h('div', { class: 'ev-excerpts' }, ...packet.excerpts.map((s) => h('blockquote', { dir: 'auto' }, s))),
+    box = ui.dialog({ title: 'Send these passages?', wide: true, immediate: true, text: `To find ${packet.fields.join(', ')} in ${r.name}, only what you see here goes to OpenAI. It costs less than 1 cent. Look for anything personal first.${packet.held?.length ? ` I don’t ask about ${packet.held.join(', ')}, because that looks private.` : ''}`, body: h('div', { class: 'ev-excerpts' }, ...packet.excerpts.map((s) => h('blockquote', { dir: 'auto' }, s))),
       onclose: () => { box = null; if (!sent) ask('cancel').catch(() => {}); },
       acts: (close) => ui.acts({ other: button('Cancel', () => close()), main: button('Send them', async (e) => {
         if (e && e.isTrusted === false) return;

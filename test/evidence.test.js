@@ -335,3 +335,19 @@ test('files from the door of Documents wait on the page with their columns, and 
   for (const s of ['table from files', 'make a table from my files', 'put these invoices into a table', 'how far is my table from files']) assert.ok(menu.match(s), s);
   for (const s of ['put these names into a table', 'make a table with names and scores', 'continue the table']) assert.equal(menu.match(s), null, s);
 });
+
+test('tables that were made before a column or value counted as private still open, without that value', async (t) => {
+  const { file, files } = data(t);
+  const db = new Tables(file, { readDocument: async () => ({ cells: [{ value: 'Paper', quote: 'Vendor: Paper', where: 'Page 1' }] }) });
+  await db.start({ ...blank, files, fields: ['Vendor'] });
+  await finish(db);
+  const list = JSON.parse(fs.readFileSync(file, 'utf8')), was = list[0].rows[0];
+  list[0].fields = ['Vendor', 'IBAN'];
+  for (const r of list[0].rows) r.cells = [r.cells[0], null];
+  was.cells = [was.cells[0], { value: '123456789', quote: 'SSN: 123456789', where: 'Page 1', conflict: false }];
+  fs.writeFileSync(file, JSON.stringify(list));
+  const again = new Tables(file, { readDocument: async () => ({ cells: [] }) });
+  assert.equal(again.list.length, 1);
+  assert.deepEqual(again.list[0].rows[0].cells.map((c) => c?.value), ['Paper', undefined]);
+  await assert.rejects(again.start({ ...blank, files, fields: ['IBAN'] }), /private codes or account numbers/);
+});

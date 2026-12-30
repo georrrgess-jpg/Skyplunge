@@ -3,6 +3,7 @@
 // even if it occurs in a thousand documents. No text or similarity matrix is saved.
 const path = require('node:path');
 const { secretColumn } = require('../evidence/sensitive');
+const { isDelicate } = require('../memory/secrets');
 const ignore = new Set(('about after again also and are been before being can could did does for from had has have her here him his how into its just like may more most not now one only other our out over she should than that the their them then there these they this through was were what when where which who will with would you your ' +
   'notes note copy new final document files file chapter page www https http com html pdf txt docx const function import export return require class default from null true false module var let undefined async await public private static self void def int string else').split(' '));
 const lower = (s) => s.normalize('NFKC').toLowerCase();
@@ -143,7 +144,7 @@ function graph(input) {
     const isolated = k === -1;
     // Single occurrences (including a person's name in just one note) don't
     // describe a group and shouldn't be proposed for a naming request.
-    const keywords = isolated ? [] : words.filter((w) => counts.get(w) > 1 && /^\p{L}{3,22}$/u.test(w) && !secretColumn(w)).slice(0, 4);
+    const keywords = isolated ? [] : words.filter((w) => counts.get(w) > 1 && /^\p{L}{3,22}$/u.test(w) && !secretColumn(w) && !isDelicate(w)).slice(0, 4);
     const label = isolated ? 'Standing alone' : words.slice(0, 2).map((w) => w[0].toUpperCase() + w.slice(1)).join(' · ') || 'Linked items';
     for (const id of ids) {
       const dot = dots[id];

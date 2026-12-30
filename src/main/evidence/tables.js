@@ -5,7 +5,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const safe = require('../safe-file');
 const { isSecret } = require('../memory/secrets');
-const { secretText, secretColumn } = require('./sensitive');
+const { secretText, codeColumn } = require('./sensitive');
 const { safeStat, assertLocalPath } = require('./local');
 
 const limits = { files: 60, fields: 8, tables: 10, label: 80 };
@@ -15,10 +15,11 @@ const label = (s) => {
   if (!valid(s, limits.label) || /[\r\n]/.test(s)) throw new Error('Give it a short name, without private codes.');
   return s.trim().replace(/\s+/g, ' ');
 };
-function columns(fields) {
+/** @param kept they come from the disk: a table that was fine when it was made still opens */
+function columns(fields, kept = false) {
   if (!Array.isArray(fields) || !fields.length || fields.length > limits.fields) throw new Error('Choose between 1 and 8 columns.');
   const names = fields.map(label);
-  if (names.some(secretColumn)) throw new Error('Leave out columns for private codes or account numbers.');
+  if (!kept && names.some(codeColumn)) throw new Error('Leave out columns for private codes or account numbers.');
   if (new Set(names.map((s) => s.toLowerCase())).size !== fields.length) throw new Error('Give each column a different name.');
   return names;
 }
@@ -27,10 +28,10 @@ function citation(cell, origin) {
   return { value: cell.value, quote: cell.quote, where: cell.where, conflict: !!cell.conflict, origin };
 }
 function fits(list) {
-  return Array.isArray(list) && list.length <= limits.tables && list.every((t) => t?.id && label(t.name) && columns(t.fields) &&
+  return Array.isArray(list) && list.length <= limits.tables && list.every((t) => t?.id && label(t.name) && columns(t.fields, true) &&
     Array.isArray(t.rows) && t.rows.length <= limits.files && t.rows.every((r) => r?.id && path.isAbsolute(r.file) &&
       ['pending', 'ready', 'failed'].includes(r.state) && Array.isArray(r.cells) && r.cells.length === t.fields.length &&
-      r.cells.every((c) => !c || citation(c, c.origin))));
+      r.cells.every((c) => !c || [c.value, c.quote, c.where].every((s) => typeof s === 'string'))));
 }
 async function stamp(file) {
   const s = await safeStat(file);
@@ -75,6 +76,8 @@ class Tables {
     this.readDocument = readDocument;
     this.notify = notify;
     this.list = safe.read(file, { fits }) || [];
+    // One value that would not be kept today must not cost them all of their tables.
+    for (const t of this.list) for (const r of t.rows) r.cells = r.cells.map((c) => c && citation(c, c.origin));
     this.tail = Promise.resolve();
     this.error = '';
   }

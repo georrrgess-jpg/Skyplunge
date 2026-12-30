@@ -76,3 +76,15 @@ test('Private sheet, cancel or approve exact preview and plot negative numbers',
   assert.equal(await p.locator('.nd-answer').count(), 0);
   r.fine();
 });
+
+test('The page says which private column was held back from the AI request, and why', { skip, timeout: 75000 }, async (t) => {
+  const r = await open(t, { page: 'detective', also: ['detective'], width: 1180, theme: 'light', key: true });
+  const { p } = r;
+  await p.getByText('Drop spreadsheets here').waitFor();
+  await r.drop(r.file('staff.csv', Buffer.from('Region,DOB,Amount\nWest,1990-01-02,10\nEast,1980-01-03,20')));
+  await p.getByLabel('Your question').fill('Which month was the best for West?');
+  await p.getByRole('button', { name: 'Preview AI request' }).click();
+  await p.getByText(/Not sent, not even by name: “DOB” \(personal details\)/).waitFor();
+  assert.doesNotMatch(await p.locator('.nd-packet').textContent(), /DOB|1990/);
+  await clean(r, 'detective-held');
+});

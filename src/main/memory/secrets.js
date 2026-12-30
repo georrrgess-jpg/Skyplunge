@@ -7,10 +7,19 @@ const SAID_BACK = new RegExp(`\\bis (?:my|our|the) (?:\\w+ ){0,3}${PASS}(?:\\b|$
 // A pass phrase has several words, so all of them go, up to the end of the clause.
 const LINE = new RegExp(`(\\b${PASS}\\b[^.\\n]{0,30}?(?:\\bis\\b|[:=])\\s*)(\\S{3,}?(?:[ \\t]+[^\\s,;]+?)*?)(?=\\s*(?:[,;\\n]|\\.(?:\\s|$)|$))`, 'gi');
 // The last one is a sign-in token as sites hand it out: three runs of letters with dots between.
-const KEYS = /\b(?:(?:sk|pk|rk|ghp|gho|github_pat|glpat|xox[abp]|AKIA|AIza)[-_A-Za-z0-9]{14,}|eyJ[-_A-Za-z0-9]{8,}\.[-_A-Za-z0-9]{8,}\.[-_A-Za-z0-9]{8,})\b/g;
+// Keys that only last for a while (ASIA…, xoxe-…) open just as much while they do.
+const KEYS = /\b(?:(?:(?:sk|pk|rk)[-_]|ghp|gho|github_pat|glpat|xox[abeprs](?:\.xox[bp])?|AKIA|AIza)[-_A-Za-z0-9]{14,}|ASIA[0-9A-Z]{16}|eyJ[-_A-Za-z0-9]{8,}\.[-_A-Za-z0-9]{8,}\.[-_A-Za-z0-9]{8,})\b/g;
+// A key in a file of its own. One that was cut off before its end is no less of a key.
+const PEM = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----[^]*?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g;
 const SOCIAL = /\b\d{3}-\d{2}-\d{4}\b/g;
+// Nine digits in a row can be anything, so they need a word in front that says what they are.
+const NAMED = /((?:ssn|(?<![a-z\d])(?:s\.s\.n\.?|itin|ss ?(?:no|nr|num|number|#)|soc(?:ial)?\.? sec(?:urity)?|social insurance|sin(?= ?[:#])))(?![a-z])[^\d\n]{0,20}?)(?:\d{3}[ -]?\d{2}[ -]?\d{4}|\d{3}[ -]\d{3}[ -]\d{3})(?!\d)/gi;
+const SPACED = /(?<![\d.,+()/×-])(?<!\d )\d{3}[ \u00a0]\d{2}[ \u00a0]\d{4}(?![ .,/-]?\d)/g;
+const OTHER = /(?:\b(?:tel|phone|telephone|telefon|mobile?|cell|handy|fax|call|dial|ring|text|sms|whatsapp|order|invoice|ref|reference|tracking|parcel|item|part|sku|serial|model|article|size|dimensions)\b[^\d\n]{0,12}|[$€£×*]\s?)$/i;
+const UNIT = /^\s?(?:[×*%$€£]|(?:x|mm|cm|m|km|kg|g|lbs?|oz|ml|l|px|pcs|usd|eur|gbp)\b)/i;
 const CARD = /\b\d(?:[ -]?\d){12,18}\b/g;
 const IBAN = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/g;
+const LABELLED = /\b(?:(?:credit|debit) card(?: (?:number|no|nr))?\b[^\d\n]{0,20}?(?:\d[ -]?){11,18}\d|iban\b[^.\n]{0,12}?\b[A-Z]{2}\d{2} ?[A-Z0-9]{4})/i;
 const PAPERS = /\b(?:passport|social security|national insurance|driver'?s? licen[cs]e|tax|bank account|account|routing|sort code)(?: (?:number|no|id|code))?\b[^.\n]{0,20}?\d{5,}/i;
 
 /** Whether the last digit fits the others, as on every payment card. */
@@ -32,17 +41,34 @@ function isIban(s) {
   return left === 1;
 }
 
-/** Something that opens a door or an account. It is never kept, whoever asks. */
-function isSecret(text) {
+/**
+ * Whether "123 45 6789" with nothing said about it is a social security number, and not a phone number, a size or
+ * three figures of a table: only as such numbers are given out, and without the ones that look like a year or a round sum.
+ */
+function isSocial(s, at, all) {
+  const [a, b, c] = s.split(/[ \u00a0]/);
+  if (/^(?:0|666|9)/.test(a) || b === '00' || /^(?:19|20)|00$/.test(c)) return false;
+  return !OTHER.test(all.slice(Math.max(0, at - 30), at)) && !UNIT.test(all.slice(at + s.length, at + s.length + 6));
+}
+
+/**
+ * Something that opens a door or an account. It is never kept, whoever asks.
+ * @param how { joined } cells of a table were put behind one another, so that figures side by side say nothing
+ */
+function isSecret(text, how) {
   const t = text.replace(/[‘’]/g, "'");
-  return SAID.test(t) || SAID_BACK.test(t) || PAPERS.test(t) || !!t.match(KEYS) || !!t.match(SOCIAL) || (t.match(CARD) || []).some(isCard) || (t.match(IBAN) || []).some(isIban);
+  return SAID.test(t) || SAID_BACK.test(t) || PAPERS.test(t) || LABELLED.test(t) || !!t.match(PEM) || !!t.match(KEYS) || !!t.match(SOCIAL) || !!t.match(NAMED) ||
+    (!how?.joined && [...t.matchAll(SPACED)].some((m) => isSocial(m[0], m.index, t))) || (t.match(CARD) || []).some(isCard) || (t.match(IBAN) || []).some(isIban);
 }
 
 /** The same text with secrets blotted out. */
 const blot = (text) => text
+  .replace(PEM, '[key left out]')
   .replace(CARD, (s) => (isCard(s) ? '[card number left out]' : s))
   .replace(IBAN, (s) => (isIban(s) ? '[account number left out]' : s))
   .replace(SOCIAL, '[number left out]')
+  .replace(NAMED, '$1[number left out]')
+  .replace(SPACED, (s, at, all) => (isSocial(s, at, all) ? '[number left out]' : s))
   .replace(KEYS, '[key left out]')
   .replace(LINE, '$1[left out]');
 

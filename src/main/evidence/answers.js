@@ -2,7 +2,7 @@
 // A local preview and one question about its exact contents. Source locations stay on this PC.
 const { wordOf } = require('../openai');
 const { isSecret, isDelicate } = require('../memory/secrets');
-const { secretText, secretColumn } = require('./sensitive');
+const { secretText, secretColumn, secretLine } = require('./sensitive');
 const { terms } = require('../memory/words');
 const { kinOf } = require('../library/synonyms');
 
@@ -13,7 +13,7 @@ const FILE = /\b[a-z]:[\\/]|\\\\|file:\/\/|(?:^|\s)\/[^\s/]+\/|\S\.(?:pdf|doc[mx
 
 // Leave out whole passages. Substituting a marker would manufacture words that could be quoted.
 function privateText(text) {
-  return OMITTED.test(text) || FILE.test(text) || isDelicate(text) || secretText(text);
+  return OMITTED.test(text) || FILE.test(text) || isDelicate(text) || secretText(text) || secretLine(text);
 }
 
 // The reader can split a code from its label or a card number over two passages.

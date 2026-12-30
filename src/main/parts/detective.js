@@ -109,9 +109,9 @@ module.exports = (ctx, deps = {}) => {
         return;
       }
       if (!settings.key?.()) throw Error('Try a suggested question or add an OpenAI key in Settings for other wording.');
-      const { body, tokens } = questions().packet(info.report, question);
+      const { body, tokens, held } = questions().packet(info.report, question);
       preview = { id: randomUUID(), question, body, tokens };
-      return { preview: { id: preview.id, body } };
+      return { preview: { id: preview.id, body, held } };
     }),
     confirm: exclusive(async ({ id }, signal, valid) => {
       ready();

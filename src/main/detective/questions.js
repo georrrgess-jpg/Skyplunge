@@ -1,6 +1,6 @@
 'use strict';
 const { norm } = require('./catalog');
-const { secretColumn } = require('../evidence/sensitive');
+const { codeColumn, heldBack } = require('../evidence/sensitive');
 
 const fieldsOf = (s) => s.tables.flatMap((t) => t.fields);
 const tableOf = (id) => id.split('c')[0];
@@ -12,7 +12,7 @@ function suggestions(report) {
   const fields = fieldsOf(report), number = fields.find((f) => f.kind === 'number' && f.unit !== 'mixed' && f.unit !== '%' && !/^(?:year|units?)$/.test(f.label)) ||
     fields.find((f) => f.kind === 'number' && f.unit !== 'mixed');
   const from = number ? tableOf(number.id) : report.tables[0].id;
-  const group = (f) => f.kind === 'text' && !secretColumn(f.name);
+  const group = (f) => f.kind === 'text' && !codeColumn(f.name);
   const match = report.links.find((l) => l.unique && tableOf(l.left) === from);
   const by = (match && fields.find((f) => tableOf(f.id) === tableOf(match.right) && group(f))) ||
     fields.find((f) => tableOf(f.id) === from && group(f));
@@ -113,10 +113,12 @@ const grammar = new Set(('a an all are as at average avg across and bottom by co
 const examples = { text: 'Example', date: '2000-01-01', number: 12.5, flag: 'Yes', identifier: 'ID-001', empty: null, ambiguous: null };
 
 function packet(report, input) {
-  const tokens = [], safe = new Set(grammar);
+  const tokens = [], held = [], safe = new Set(grammar);
   const tables = report.tables.map((t) => {
     const fields = t.fields.map(({ id, name, kind }) => {
-      const heading = secretColumn(name) || !/^[\p{L}\p{M}][\p{L}\p{M}\s()._%/-]{0,63}$/u.test(name) ? id : name;
+      const why = heldBack(name);
+      if (why) held.push({ id, name, why });
+      const heading = why || !/^[\p{L}\p{M}][\p{L}\p{M}\s()._%/-]{0,63}$/u.test(name) ? id : name;
       for (const word of heading.toLowerCase().match(/[\p{L}\p{M}]+/gu) || []) safe.add(word);
       return { id, heading, kind };
     });
@@ -129,7 +131,7 @@ function packet(report, input) {
   const kinds = Object.fromEntries(tokens.map((v, i) => ['@' + i, /^\d{4}$/.test(v) ? 'year or number' : Number.isFinite(+v) ? 'number' : 'text']));
   const body = { question, kinds, tables };
   if (JSON.stringify(body).length > 18000) throw Error('There are too many headings to send. Choose fewer files, or use a local question.');
-  return { body, tokens };
+  return { body, tokens, held };
 }
 
 function unpack(plan, tokens, report) {
