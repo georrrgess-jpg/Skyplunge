@@ -459,7 +459,7 @@ function limits(s, v = 'x') {
     if (p === null || q === null || p >= q) unsure('from where to where');
     return [m, { when: between(v, lo, hi), lo: p, hi: q }];
   };
-  const LEAD = `(?:,? ?\\b(?:for|where|when|with|on|in|over|as)\\b)?(?: the)?(?: interval)?(?: ${name})?(?: (?:goes|going|runs|running|is|values?))?`;
+  const GOES = '(?:goes|going|runs|running|is|values?)', LEAD = `(?:(?:,? ?\\b(?:for|where|when|with|on|in|over|as)\\b)(?: the)?(?: interval)?(?: ${name})?(?: ${GOES})?|,? ${name} ${GOES}| the interval)?`;
   let m = s.match(new RegExp(`^(.*?\\S)${LEAD}(?:,| )+from (.+?) to (.+)$`));
   if (m) return ends(m[1], m[2], m[3]);
   m = s.match(new RegExp(`^(.*?\\S)${LEAD}(?:,| )+between (.+?) and (.+)$`));
@@ -559,7 +559,7 @@ function tangent(sheet, f, ast, at) {
 }
 function derivative(sheet, f, ast) {
   const k = slope(ast) || unsure('no derivative'), label = `${f}d`, g = sheet.name([ast, k]);
-  sheet.made({ kind: 'function', name: g, ast: k, latex: `${g}${paren('x')}=\\frac{d}{dx}${f}${paren('x')}`, geogebra: `${label}(x) = Derivative(${f})`, what: `its derivative, ${words(k)}`, xml: { type: 'function', label, cmd: 'Derivative', in: [f] } });
+  sheet.made({ kind: 'function', name: g, ast: k, latex: `${g}${paren('x')}=\\frac{d}{dx}${f}${paren('x')}`, geogebra: `${label}(x) = Derivative(${f})`, what: `its derivative, ${words(k)}`, xml: { type: 'function', label, exp: `${label}(x) = ${ggbOf(k)}` } });
 }
 function integral(sheet, f, ast) {
   const g = sheet.name([ast]), label = `${f}i`;
