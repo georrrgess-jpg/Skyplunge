@@ -2,7 +2,7 @@
 // What a PDF carries along without showing it: who wrote it and with what, older versions, attachments, scripts, small
 // pictures of the pages, words behind pictures. All of it is found here, and taken out when something is blacked out.
 const { pdfLib } = require('./open');
-const { N } = require('./walk');
+const { N, Walker } = require('./walk');
 const { plain, literal } = require('./seek');
 const { plain: unpacked } = require('./filters');
 const behind = require('./behind');
@@ -70,12 +70,12 @@ function scrub(doc, told = []) {
       const a = list.lookup(i), kind = a instanceof PDFDict && a.lookup(N('Subtype'))?.decodeText?.();
       if (['FileAttachment', 'RichMedia', 'Screen', 'Movie', 'Sound', '3D'].includes(kind)) { list.remove(i); continue; }
       // Who wrote a note, and when. In a field the same key is its name.
-      // How it looks while it is pressed.
-      const look = a instanceof PDFDict && a.lookup(N('AP'));
-      if (look instanceof PDFDict) look.delete(N('D')), look.delete(N('R'));
       if (a instanceof PDFDict && kind !== 'Widget' && !a.has(N('FT'))) for (const k of ['T', 'M', 'CreationDate', 'NM']) a.delete(N(k));
     }
   }
+  // How it looks while it is pressed, and what it would look like in another state.
+  for (const [d] of dicts(context)) { const look = d.lookup(N('AP')); if (look instanceof PDFDict) look.delete(N('D')), look.delete(N('R')); }
+  if (told.length) more += behind.looks(doc, has);
   const isText = (v) => v instanceof PDFString || v instanceof PDFHexString, blank = PDFHexString.fromText('');
   for (const [ref, o] of context.enumerateIndirectObjects()) {
     if (o instanceof PDFInvalidObject) context.delete(ref);
@@ -89,10 +89,13 @@ function scrub(doc, told = []) {
     const walk = (v, put) => {
       if (isText(v)) { if (has(v)) put(blank), more++; } else if (v instanceof PDFArray) for (let i = 0; i < v.size(); i++) walk(v.get(i), (x) => v.set(i, x));
     };
-    if (!d.has(N('Ordering'))) for (const [k, v] of d.entries()) if (!['O', 'U'].includes(k.decodeText())) walk(v, (x) => d.set(k, x)); // what a type is made for is no text of theirs
+    if (!d.has(N('Ordering'))) for (const [k, v] of d.entries()) if (!['O', 'U'].includes(k.decodeText()) && !isStyle(k, v)) walk(v, (x) => d.set(k, x)); // what a type is made for is no text of theirs
   }
   return more;
 }
+
+/** "/Helv 12 Tf 0 g": in which type a field is written. The 12 in it is no secret of theirs. */
+const isStyle = (k, v) => k === N('DA') && !!v?.decodeText && /^\s*(?:\/[A-Za-z][\w+,-]{0,40}\s+|-?[\d.]{1,9}\s+|(?:Tf|g|rg|k|G|RG|K|Tc|Tw|Tz|Tm|Td|TL|Tr|Ts)(?:\s+|$))+$/.test(v.decodeText()) && !/\d{6}/.test(v.decodeText());
 
 const bare = (s) => plain(s).toLowerCase().replace(/[^\p{L}\p{N}@]/gu, '');
 /** @returns (string of the file) => whether one of these texts stands in it, however it is written */
@@ -116,32 +119,42 @@ function finder(told) {
 /**
  * Looks through the whole file, unpacked, for texts that shall be gone.
  * @param read the streams that were read letter by letter already; there a word may be written in two parts
+ * @param laid the patterns that lie on a page: they are seen, so what they did not mark may stay there
  * @param also texts that may still stand on a page, but nowhere behind it: in a bookmark, a note or a name
  * @returns [{ where }]
  */
-function leftovers(doc, bytes, told, read = new Set(), also = []) {
+function leftovers(doc, bytes, told, read = new Set(), also = [], laid = new Set()) {
   const { PDFStream, PDFString, PDFHexString, PDFDict, PDFArray, PDFName } = pdfLib(), out = [], has = finder(told), hasAny = also.length ? finder([...told, ...also]) : has;
   // A name of the file format itself, such as Page, is none of theirs. A long number in a name always is.
   const long = finder(told.filter((t) => t.replace(/\D/g, '').length >= 6)), orders = new Set([...behind.sheets(doc.context)].map(([s]) => s));
+  // A short word or number means nothing among the numbers of the orders, only in what is written with them.
+  const long_ = (list) => finder(list.filter((t) => t.replace(/[^\p{L}\p{N}]/gu, '').length > 3)), raw = { told: long_(told), any: long_([...told, ...also]) }, walker = new Walker(doc), unseen = new Set();
+  if (told.length + also.length) { const all = [...behind.ways(doc)], now = new Set(all.filter((w) => w[3]).map((w) => w[2])); for (const w of all) if (!now.has(w[2])) unseen.add(w[2]); }
   for (const [d, k, key] of behind.called(doc)) if (hasAny((key ? k : d.lookup(k)).decodeText())) out.push({ where: 'a name' });
   // Only signs that can be read count: in packed data any three letters turn up by chance.
-  const scan = (b, where) => { for (const s of [b.toString('latin1').replace(/\0/g, ''), b.toString('utf8')]) if (has(s.replace(/[^\x20-\x7e\u00a0-\uffff\n]+/g, '\u0001'))) return void out.push({ where }); };
+  const scan = (b, where, has) => { for (const s of [b.toString('latin1').replace(/\0/g, ''), b.toString('utf8')]) if (has(s.replace(/[^\x20-\x7e\u00a0-\uffff\n]+/g, '\u0001'))) return void out.push({ where }); };
   for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
     if (o instanceof PDFStream && !read.has(o) && o.dict.lookup(N('Subtype')) !== N('Image')) {
       const kind = o.dict.lookup(N('Subtype'))?.decodeText?.() || '';
       let b = null;
       try { b = unpacked(o); } catch {}
       // The shapes of letters are numbers, where a short word means nothing.
-      if (b && !/Type1C|OpenType/.test(kind) && !o.dict.has(N('Length1')) && !o.dict.has(N('FunctionType')) && !(o.dict.has(N('N')) && o.dict.has(N('Alternate')))) {
-        scan(b, ref.tag);
-        // The parts of a word that stand apart, and what is written in other signs: only seen once the orders are taken apart.
-        if (orders.has(o) && behind.written(b).some(has)) out.push({ where: ref.tag });
+      if (b && !/Type1C|Type0C|OpenType/.test(kind) && !o.dict.has(N('Length1')) && !o.dict.has(N('FunctionType')) && !(o.dict.has(N('N')) && o.dict.has(N('Alternate')))) {
+        const mine = laid.has(o);
+        if (!orders.has(o)) scan(b, ref.tag, has), !b.includes('begincmap') && scan(b, ref.tag, raw.any);
+        else {
+          scan(b, ref.tag, mine ? raw.told : raw.any);
+          // The parts of a word that stand apart, what is written in other signs, and in a type where each letter is some number:
+          // only seen once the orders are taken apart.
+          const { texts, blind } = told.length + also.length ? behind.decoded(doc, o, walker) : { texts: [] };
+          if ([...behind.written(b), ...texts].some(mine ? has : hasAny) || (blind && unseen.has(o))) out.push({ where: ref.tag });
+        }
       }
     }
     const next = [o instanceof PDFStream ? o.dict : o];
     while (next.length) {
       const v = next.pop();
-      if (v instanceof PDFString || v instanceof PDFHexString) { if (hasAny(v)) out.push({ where: ref.tag }); } else if (v instanceof PDFName) { if (long(v.decodeText())) out.push({ where: ref.tag }); } else if (v instanceof PDFDict) { if (!v.has(N('Ordering'))) next.push(...v.keys(), ...v.values()); }
+      if (v instanceof PDFString || v instanceof PDFHexString) { if (hasAny(v)) out.push({ where: ref.tag }); } else if (v instanceof PDFName) { if (long(v.decodeText())) out.push({ where: ref.tag }); } else if (v instanceof PDFDict) { if (!v.has(N('Ordering'))) for (const [k, x] of v.entries()) isStyle(k, x) ? next.push(k) : next.push(k, x); }
       else if (v instanceof PDFArray) next.push(...v.asArray());
     }
   }

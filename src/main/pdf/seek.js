@@ -62,13 +62,20 @@ const KINDS = {
 };
 
 const NUMBERS = /\d/;
+/** 23.4.1990 or 2026-04-23, which is read as it stands. 123-45-6789 and 12-34-5678 only look like that: they are numbers of something. */
+function dated(s) {
+  const m = /^(\d{1,2}|\d{4})([./-])(\d{1,2})[./-](\d{1,2}|\d{4})$/.exec(s);
+  if (!m || (m[1].length > 2 && m[4].length > 2)) return false;
+  const [a, b, c] = [m[1], m[3], m[4]].map(Number), day = (n) => n > 0 && n < 32, month = (n) => n > 0 && n < 13, year = (n, t) => t.length < 3 || (n > 1799 && n < 2200);
+  return m[1].length > 2 ? year(a, m[1]) && month(b) && day(c) : year(c, m[4]) && ((day(a) && month(b)) || (month(a) && day(b)));
+}
 /** Something they have written themselves, found however it is broken, spaced or accented. */
 function literal(said) {
   const s = plain(said).trim().replace(/\s+/g, ' ');
   if (!/[\p{L}\p{N}]/u.test(s)) return null;
   const digits = s.replace(/[\s./-]/g, '');
   // A number may be written in other groups.
-  if (/^[A-Z]{0,4}\d[\dA-Z]{3,}$/i.test(digits) && (digits.match(/\d/g) || []).length >= digits.length * 0.6 && !/^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}$/.test(s) && !/[.,]\d{2}$/.test(s)) return new RegExp(`(?<![A-Z0-9])${[...digits].map(esc).join('[\\s./-]{0,3}')}(?![A-Z0-9])`, 'gi');
+  if (/^[A-Z]{0,4}\d[\dA-Z]{3,}$/i.test(digits) && (digits.match(/\d/g) || []).length >= digits.length * 0.6 && !dated(s) && !/[.,]\d{2}$/.test(s)) return new RegExp(`(?<![A-Z0-9])${[...digits].map(esc).join('[\\s./-]{0,3}')}(?![A-Z0-9])`, 'gi');
   const parts = s.split(' ').map((w) => [...w].map(esc).join('(?:-\\n)?'));
   return new RegExp(`(?<![\\p{L}\\p{N}])${parts.join('[\\s,]{1,4}')}(?![\\p{L}\\p{N}])`, 'giu');
 }

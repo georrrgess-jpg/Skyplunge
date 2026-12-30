@@ -429,7 +429,7 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
       places && [h('h3', { class: 'dk-cap' }, places.length ? `${plural(places.length, 'place')} on ${plural(new Set(places.map((p) => p.page)).size, 'page')}` : 'I found none of it'),
         ...places.map((p) => h('label', { class: 'dk-tick pd-tick' }, keyed(`p${p.id}`, h('input', { type: 'checkbox', checked: on.has(p.id), onfocus: () => see(p.page, p.seen?.[0]), onchange: () => flip(p) })), h('span', {}, short(p.text, 90), h('small', {}, `Page ${p.page}${p.where && p.where !== 'page' ? `, ${p.where}` : ''}`))))],
       missing.length > 0 && note(`I don’t know ${list([...new Set(missing)].map((m) => NAMES[m] || `your ${m}`))} yet${places?.length ? ', so I marked whatever looks like one' : ''}. Type it above to be sure.`, 'wait'),
-      unread.length > 0 && note(`I could not read the picture on page ${list(unread.map(String))}. Look there yourself and mark it by hand.`, 'wait'),
+      unread.length > 0 && note(`I could not read everything on page ${list(unread.map(String))}. Look there yourself and mark it by hand.`, 'wait'),
       h('h3', { class: 'dk-cap' }, 'By hand'), h('div', { class: 'pd-chips' }, keyed('hand', h('button', { class: 'btn small', 'aria-pressed': String(!!state.hand), onclick: () => { state.hand = !state.hand; marks(); aside(); } }, state.hand ? 'Drawing: drag on a page' : 'Draw boxes')), keyed('box', button('Add a box', add1, 'small'))),
       drawn.length > 0 && h('p', { class: 'pd-small' }, `${plural(drawn.length, 'box', 'boxes')} drawn.`),
       hidden.length > 0 && note(`Hidden in the file: ${list(hidden)}. That goes too.`, 'tip', ui.link('Take out only this', only)),
@@ -439,8 +439,8 @@ export async function mount(el, { call, on, ui, ask: other, detail }) {
   async function erase() {
     const got = await work('Taking it out and reading it again…', () => ask('erase', { ids: [...(state.on || [])], drawn: (state.drawn || []).map(({ page: p, x, y, w, h: t }) => ({ page: p, x, y, w, h: t })) }));
     if (!got) return;
-    const { places, pictures, words = [], same = [] } = got.erased, flat = pictures.map((p) => String(p.page));
-    next(got, `${places === 1 ? 'It is' : `All ${places} places are`} gone. I read the copy again and found nothing left.${flat.length ? ` Page ${list(flat)} ${flat.length === 1 ? 'is' : 'are'} a picture now, because only that was sure.` : ''}`);
+    const { places, pictures, words = [], same = [], blind = [] } = got.erased, flat = pictures.map((p) => String(p.page));
+    next(got, `${places === 1 ? 'It is' : `All ${places} places are`} gone. I read the copy again and found nothing left.${flat.length ? ` Page ${list(flat)} ${flat.length === 1 ? 'is' : 'are'} a picture now, because only that was sure.` : ''}${blind.length ? ` I could not read what lay under your box on page ${list(blind.map(String))}, so look yourself whether it also stands somewhere else.` : ''}`);
     // What they marked by hand can stand elsewhere as well. That is theirs to decide.
     if (same.length) { state.same = { words, pages: same }; aside(); }
   }

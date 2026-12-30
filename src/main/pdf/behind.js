@@ -3,9 +3,57 @@
 // round letters and pictures, remarks between two orders, the place and the camera in a photo, and names inside the file.
 // Taken out of every page, form and pattern, also where no letter was changed.
 const { pdfLib } = require('./open');
-const { N, contentsOf } = require('./walk');
+const { N, I, contentsOf, Walker, every, doubts } = require('./walk');
+const { flows } = require('./lines');
 const { read, Name, Text } = require('./content');
 const { plain, waysOf, unpack } = require('./filters');
+
+/** How a field or a note can look, each way of it. @returns [[the list it stands in, its name there, the stream, whether that is what one sees now]] */
+function* ways(doc) {
+  const { PDFDict, PDFRawStream } = pdfLib();
+  for (const d of dictsOf(doc.context)) {
+    const look = d.lookup(N('AP'));
+    if (!(look instanceof PDFDict)) continue;
+    const off = (d.lookup(N('F'))?.asNumber?.() || 0) & (2 | 32); // it is on the page, and hidden there
+    for (const k of look.keys()) {
+      const v = look.lookup(k), now = k === N('N') && !off;
+      if (v instanceof PDFRawStream) yield [look, k, v, now];
+      else if (v instanceof PDFDict) for (const s of v.keys()) if (v.lookup(s) instanceof PDFRawStream) yield [v, s, v.lookup(s), now && s === d.lookup(N('AS'))];
+    }
+  }
+}
+/**
+ * What is written in orders that are no page, by the types they use: there a letter may be any number.
+ * @param walker the same one for a whole file  @returns { texts, blind }, `blind` when something is in it that cannot be read
+ */
+function decoded(doc, stream, walker) {
+  const { PDFDict } = pdfLib(), form = doc.catalog.lookup(N('AcroForm'));
+  walker.budget = 1e6;
+  try {
+    const node = walker.stream(plain(stream), stream.dict.lookup(N('Resources')) || (form instanceof PDFDict && form.lookup(N('DR'))) || doc.context.obj({}), I, null, 1), list = [...every(node, 'glyphs', { mask: true })];
+    const dumb = list.filter((g) => (!g.text && !g.space) || (g.font.guess && g.text.trim())).length;
+    return { texts: list.length ? flows(list).map((f) => f.text) : [], blind: dumb > 2 || doubts(node).length > 0 || !every(node, 'images', { mask: true }).next().done };
+  } catch {
+    return { texts: [], blind: true };
+  }
+}
+/**
+ * How a field would look in another state, such as ticked: nobody sees it, so nobody can mark it. Where the words stand in it, or where
+ * nobody can tell, it looks like nothing from now on.
+ * @returns how many
+ */
+function looks(doc, has) {
+  const { context } = doc, all = [...ways(doc)], seen = new Set(all.filter((w) => w[3]).map((w) => w[2])), walker = new Walker(doc), told = new Map();
+  let many = 0;
+  for (const [list, name, stream] of all) {
+    if (seen.has(stream)) continue;
+    if (!told.has(stream)) { const { texts, blind } = decoded(doc, stream, walker); told.set(stream, blind || [...texts, ...written(plain(stream))].some(has)); }
+    if (!told.get(stream)) continue;
+    list.set(name, context.register(context.flateStream('', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 1, 1] })));
+    many++;
+  }
+  return many;
+}
 
 /** Every stream that holds orders and is no page: forms, patterns, letters that are drawn. */
 function* sheets(context) {
@@ -16,6 +64,11 @@ function* sheets(context) {
       const kind = o.dict.lookup(N('Subtype'));
       if (kind === N('Form') || o.dict.lookup(N('PatternType'))?.asNumber?.() === 1 || (o.dict.has(N('BBox')) && !o.dict.has(N('ShadingType')) && kind !== N('Image'))) yield* one(o, ref);
     } else if (o instanceof PDFDict && o.lookup(N('CharProcs')) instanceof PDFDict) for (const k of o.lookup(N('CharProcs')).keys()) yield* one(o.lookup(N('CharProcs')).lookup(k), ref);
+  }
+  // Some programs forget to say what these are.
+  for (const d of dictsOf(context)) if (d.has(N('AP'))) {
+    const look = d.lookup(N('AP'));
+    for (const v of look instanceof PDFDict ? look.values().map((x) => context.lookup(x)) : []) for (const s of v instanceof PDFDict ? v.values().map((x) => context.lookup(x)) : [v]) yield* one(s);
   }
 }
 
@@ -162,4 +215,4 @@ function rename(doc, has) {
   return fresh.size;
 }
 
-module.exports = { labels, bare, written, sheets, photos, photo, photo2, rename, called };
+module.exports = { ways, looks, decoded, labels, bare, written, sheets, photos, photo, photo2, rename, called };

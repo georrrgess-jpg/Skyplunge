@@ -108,7 +108,8 @@ const JOBS = {
     const { erase } = require('./erase'), doc = await load(o), pages = doc.getPages();
     const own = (o.drawn || []).map((d) => ({ page: d.page, rects: [frame(pages[d.page - 1]).rectToPage(d)], own: true }));
     if (!o.places.length && !own.length) throw said('There is nothing marked yet', 'none');
-    return erase(o.bytes, { name: o.name, password: o.password, places: [...o.places, ...own], told: o.told || [], ask, report });
+    const seen = (n, f) => drawn(ask, o.bytes, { ...o, locked: !!doc.lock }, (key, ask) => read(ask, key, n, f)).then((r) => r && r.lines, () => null);
+    return erase(o.bytes, { name: o.name, password: o.password, places: [...o.places, ...own], told: o.told || [], ask, seen, report });
   },
   /** Only what is hidden in it goes: author, old versions, attachments, scripts. */
   async clean(o) {

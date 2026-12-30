@@ -238,7 +238,7 @@ module.exports = (ctx) => {
       // What they left without a tick may stay, so the same words are allowed to be found there afterwards.
       const flat = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), stay = [...(open.places?.values() || [])].filter((p) => !places.includes(p)).flatMap((p) => p.texts).map(flat);
       const got = await run('erase', { places: places.map((p) => ({ page: p.page, rects: p.rects, texts: p.texts })), drawn: own, told: [...new Set(places.flatMap((p) => p.texts))].filter((s) => !stay.some((x) => x.includes(flat(s)))) }, { signal });
-      return { bytes: got.bytes, label: 'blacked out', more: { erased: { places: places.length + own.length, letters: got.letters, pictures: got.pictures, others: got.others, words: got.words, same: got.same } } };
+      return { bytes: got.bytes, label: 'blacked out', more: { erased: { places: places.length + own.length, letters: got.letters, pictures: got.pictures, others: got.others, words: got.words, same: got.same, blind: got.blind } } };
     }),
     clean: change(async (_, signal) => ({ ...(await run('clean', {}, { signal })), label: 'hidden details out' })),
 

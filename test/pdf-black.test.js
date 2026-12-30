@@ -235,3 +235,124 @@ test('what is blacked out by hand goes from bookmarks and notes too, and he says
   await eyes.close();
   assert.deepEqual([/Ellery/.test(texts[0]), /Ellery/.test(texts[1])], [false, true], 'what they did not mark stays');
 });
+
+// A type in which each letter is some number, as most programs write it. Only the table that comes with it tells what they mean.
+const coded = (s) => [...s].map((c) => (c.charCodeAt(0) + 0x120).toString(16).padStart(4, '0')).join('');
+function numbered(doc, { table = true } = {}) {
+  const { context } = doc, child = context.obj({ Type: 'Font', Subtype: 'CIDFontType2', BaseFont: 'Invented', CIDSystemInfo: { Registry: PDFString.of('Adobe'), Ordering: PDFString.of('Identity'), Supplement: 0 }, DW: 500 });
+  const map = context.register(context.flateStream('/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0140> <019F> <0020> endbfrange endcmap end end'));
+  return context.register(context.obj({ Type: 'Font', Subtype: 'Type0', BaseFont: 'Invented', Encoding: 'Identity-H', DescendantFonts: [context.register(child)], ...(table && { ToUnicode: map }) }));
+}
+/** A tick box that says something only while it is ticked, which it is not. */
+function ticked(doc, p, text, { table, key = 'N', at = [300, 300, 400, 320], hang = true, flag = 0 } = {}) {
+  const { context } = doc, look = (s) => context.register(context.flateStream(s, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 100, 20], Resources: { Font: { C0: numbered(doc, { table }) } } }));
+  const states = context.obj({ Yes: look(`BT /C0 10 Tf 2 5 Td <${coded(text)}> Tj ET`), Off: look('0 0 10 10 re S') });
+  const box = context.register(context.obj({ Type: 'Annot', Subtype: 'Widget', FT: 'Btn', T: PDFString.of('news'), Rect: at, F: flag, AS: flag ? 'Yes' : 'Off', AP: key === 'N' ? { N: states } : { N: { Off: states.get(PDFName.of('Off')) }, [key]: states } }));
+  if (hang) p.node.set(PDFName.of('Annots'), context.obj([box]));
+  doc.catalog.set(PDFName.of('AcroForm'), context.obj({ Fields: [box] }));
+}
+const codedIn = async (bytes, text) => (await dig(bytes)).includes(coded(text));
+const mark = (doc, p, title) => {
+  const item = doc.context.nextRef(), top = doc.context.register(doc.context.obj({ Type: 'Outlines', First: item, Last: item, Count: 1 }));
+  doc.context.assign(item, doc.context.obj({ Title: PDFString.of(title), Parent: top, Dest: [p.ref, PDFName.of('Fit')] }));
+  doc.catalog.set(PDFName.of('Outlines'), top);
+};
+const titles = async (bytes) => (await PDFDocument.load(bytes)).context.enumerateIndirectObjects().flatMap(([, o]) => (o instanceof PDFDict && o.has(PDFName.of('Title')) ? [o.lookup(PDFName.of('Title')).decodeText()] : []));
+
+test('it does not stay in how a field would look when it is ticked or pressed, in whatever way it is written there', async (t) => {
+  for (const [name, more] of [['ticked', {}], ['pressed', { key: 'D' }], ['ticked, in a type that nobody can read', { table: false }], ['in a field that hangs on no page', { hang: false }], ['in a field that is hidden', { flag: 2, table: false }]]) await t.test(name, async () => {
+    const bytes = await page((doc, p, font) => { p.drawText(`Account ${NUMBER}`, { x: 72, y: 600, size: 12, font }); ticked(doc, doc.addPage([612, 792]), NUMBER, more); });
+    assert.ok(await codedIn(bytes, NUMBER));
+    const told = await black(bytes);
+    assert.equal(await codedIn(told.bytes, NUMBER), false, 'found by its words');
+    const drawn = await run('erase', bytes, { places: [], drawn: [{ page: 1, x: 60, y: 175, w: 300, h: 30 }] });
+    assert.equal(await codedIn(drawn.bytes, NUMBER), false, 'marked by hand');
+    assert.deepEqual([told.pictures, drawn.pictures], [[], []]);
+    const doc = await PDFDocument.load(told.bytes), field = doc.getForm().getFields()[0];
+    assert.equal(field.getName(), 'news', 'the box itself is still there');
+  });
+  // What has nothing to do with it keeps its looks.
+  const other = await page((doc, p, font) => { p.drawText(`Account ${NUMBER}`, { x: 72, y: 600, size: 12, font }); ticked(doc, doc.addPage([612, 792]), 'Send me news'); });
+  assert.equal(await codedIn((await black(other)).bytes, 'Send me news'), true);
+});
+
+test('letters that are only numbers are read by their table, on the page too, and he says where nobody can read them', async () => {
+  const write = (table) => page((doc, p) => {
+    p.node.Resources().lookup(PDFName.of('Font')).set(PDFName.of('C0'), numbered(doc, { table }));
+    orders(doc, p, `BT /C0 12 Tf 72 600 Td <${coded(`Account ${NUMBER}`)}> Tj ET`);
+    mark(doc, p, NUMBER);
+  });
+  const known = await black(await write(true));
+  assert.equal(known.found.places.length, 1);
+  assert.equal(await codedIn(known.bytes, NUMBER), false);
+  const blind = await write(false);
+  assert.deepEqual((await run('find', blind, { said: 'all account numbers' })).unread, [1]);
+  const got = await run('erase', blind, { places: [], drawn: [{ page: 1, x: 60, y: 175, w: 300, h: 30 }] });
+  assert.equal(await codedIn(got.bytes, NUMBER), false, 'it is gone from the page');
+  assert.deepEqual(got.blind, [1], 'but he could not look for it elsewhere, and says so');
+});
+
+test('a short code that is covered by hand goes from bookmarks and fields too, and ordinary short words do not take anything along', async () => {
+  const build = (text, title) => page((doc, p, font) => {
+    p.drawText(text, { x: 72, y: 600, size: 20, font });
+    mark(doc, p, title);
+    const f = doc.getForm().createTextField('code');
+    f.setText('123');
+    f.addToPage(doc.addPage([612, 792]), { x: 100, y: 100, width: 80, height: 20 });
+    f.setFontSize(12);
+  });
+  for (const text of ['123', 'PIN: 123', 'CVV 123']) {
+    const got = await run('erase', await build(text, text === '123' ? 'My code 123' : text.startsWith('PIN') ? 'the 123' : 'CVV 123'), { places: [], drawn: [{ page: 1, x: 60, y: 165, w: 300, h: 40 }] });
+    assert.deepEqual(await titles(got.bytes), [''], text);
+    if (text.startsWith('CVV')) continue;
+    const doc = await PDFDocument.load(got.bytes), field = doc.getForm().getTextField('code');
+    assert.ok(!field.getText(), 'the field does not say it any more');
+    assert.match(field.acroField.getDefaultAppearance(), /12 Tf/);
+    assert.deepEqual(got.same, [2], 'where one still sees it is told');
+  }
+  const got = await run('erase', await build('the', 'All about the garden'), { places: [], drawn: [{ page: 1, x: 60, y: 165, w: 300, h: 40 }] });
+  assert.deepEqual(await titles(got.bytes), ['All about the garden']);
+  const twelve = await run('erase', await build('12', 'Plan'), { places: [], drawn: [{ page: 1, x: 60, y: 165, w: 300, h: 40 }] });
+  assert.match((await PDFDocument.load(twelve.bytes)).getForm().getTextField('code').acroField.getDefaultAppearance(), /12 Tf/, 'the size of the letters is no secret');
+});
+
+test('what is covered by hand on a scan is read first, so that it goes from the bookmarks as well', async () => {
+  const { bytes, read } = await made.scan(await made.contract()), doc = await PDFDocument.load(bytes);
+  mark(doc, doc.getPage(0), 'Lease of Rowan Ellery');
+  const marked = await doc.save(), drawn = [{ page: 1, x: 60, y: 622, w: 0, h: 0 }];
+  // “Rowan Ellery lives at …” stands on this line; the box ends behind the name.
+  Object.assign(drawn[0], { x: 70, y: 141, w: 65, h: 16 });
+  const got = await run('erase', marked, { places: [], drawn }, read);
+  assert.deepEqual([got.words, got.blind], [['Rowan Ellery'], []]);
+  assert.deepEqual(await titles(got.bytes), ['']);
+  const alone = await run('erase', marked, { places: [], drawn });
+  assert.deepEqual([alone.words, alone.blind], [[], [1]], 'without a reader he says that he could not look');
+});
+
+test('a social security number goes in each way of writing it, on every page, and dates stay dates', async () => {
+  const ways = ['123-45-6789', '123 45 6789', '123456789'], bytes = await page((doc, p, font) => {
+    p.drawText(`SSN: ${ways[0]}, signed 12-04-2025`, { x: 72, y: 600, size: 12, font });
+    for (const w of ways.slice(1)) doc.addPage([612, 792]).drawText(`On file: ${w}`, { x: 72, y: 600, size: 12, font });
+  }), got = await black(bytes, { said: 'my social security number' });
+  assert.deepEqual(got.found.places.map((p) => [p.page, p.text]), [[1, ways[0]], [2, ways[1]], [3, ways[2]]]);
+  await gone(got.bytes, ways, 'a social security number');
+  assert.ok((await dig(got.bytes)).includes('signed12-04-2025'));
+  const { literal } = require('../src/main/pdf/seek'), finds = (said, t) => literal(said).test(t);
+  for (const [said, there] of [['123-45-6789', '123456789'], ['12-34-5678', '12 34 5678'], ['99-10-2044', '99102044'], ['4410-22-9981', '4410229981']]) assert.ok(finds(said, there), `${said} / ${there}`);
+  for (const [said, not] of [['12-04-2025', '12042025'], ['2025-04-12', '20250412'], ['4.12.25', '41225'], ['1/2/2026', '122026']]) assert.ok(!finds(said, not), `${said} / ${not}`);
+  assert.ok(finds('12-04-2025', 'on 12-04-2025.'));
+});
+
+test('a picture in a drawing that lies in another drawing stays when something else on the page is blacked out', async () => {
+  const bytes = await page(async (doc, p, font) => {
+    p.drawText(`Account ${NUMBER}`, { x: 72, y: 600, size: 12, font });
+    const img = await doc.embedJpg(await photo('nothing')), form = (s) => doc.context.register(doc.context.flateStream(s, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 100, 100] }));
+    await img.embed();
+    for (const [name, ref] of [['MyImg', img.ref], ['F2', form('q 100 0 0 100 0 0 cm /MyImg Do Q')], ['F1', form('/F2 Do')]]) p.node.setXObject(PDFName.of(name), ref);
+    orders(doc, p, 'q 1 0 0 1 72 300 cm /F1 Do Q');
+  }), got = await black(bytes), { ask } = await dark(), ink = async (key, b) => { await ask('pdfopen', { key, bytes: b }); const { gray } = decode((await ask('pdfpage', { key, page: 1, dpi: 72, to: 'png', crop: { x: 72, y: 392, w: 100, h: 100 } })).bytes); await ask('pdfclose', { key }); return gray; };
+  const was = await ink('w', bytes);
+  assert.ok(Math.min(...was) < 60, 'it was there');
+  assert.deepEqual(Buffer.from(await ink('n', got.bytes)), Buffer.from(was));
+  assert.deepEqual(got.pictures, []);
+});
