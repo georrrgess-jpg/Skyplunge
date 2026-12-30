@@ -171,6 +171,15 @@ test('pages of slides are turned, a sound has its wave, and what is gone is said
   await p.keyboard.press('ArrowRight');
   assert.equal(await place.getAttribute('aria-valuenow'), '5');
   await clean(w, 'studio sound');
+  // On the shelf it has its own wave for a cover, and not the sheet of curves that the critic looked at.
+  const song = await b.make('music', 'Make a slow song', ['title: Night train\n```\nchart\n```', 'score: 8\nwrong: nothing\ndone Ready.']), cover = await b.studio.picture({ id: song.id }), sheet = await b.studio.picture({ id: song.id, sheet: true });
+  assert.ok(cover.startsWith('data:image/png') && sheet.startsWith('data:image/') && cover !== sheet);
+  const w3 = await open(t, browser, b);
+  await w3.p.getByRole('button', { name: /^Night train/ }).click();
+  await w3.p.locator('.st-sheet img').waitFor();
+  assert.equal(await w3.p.locator('.st-sheet img').getAttribute('src'), sheet);
+  assert.equal(await w3.p.locator('.st-glass.large').isVisible(), false, 'the player stands in the place of the picture');
+  await clean(w3, 'studio song');
   // Somebody has moved all of its files away.
   const poster = b.craft.list().find((x) => x.tool === 'picture');
   poster.files.forEach((f) => fs.unlinkSync(f.path));
