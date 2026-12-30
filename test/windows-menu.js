@@ -22,7 +22,7 @@ const check = (name, ok, info = '') => {
 
 module.exports = async ({ app }) => {
   const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 170000);
-  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ask-bob-'))), tools = path.join(dir, 'tools'), files = path.join(dir, 'Files'), orders = [];
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ask-bob-'))), bob = path.join(dir, 'app'), tools = path.join(bob, 'resources', 'windows-menu'), files = path.join(dir, 'Files'), orders = [];
   const link = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'SendTo', 'Bob test.lnk'), marker = path.join(dir, 'started.txt');
   const registry = windowsRegistry(), verbs = new Verbs({ registry, changed: () => tell() }), inbox = new Inbox(path.join(dir, 'inbox'), (o) => orders.push(o));
   const csc = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
@@ -41,13 +41,16 @@ module.exports = async ({ app }) => {
     helper(tools);
     execFileSync(csc, ['/nologo', '/target:exe', '/platform:x64', `/out:${path.join(tools, 'MenuProbe.exe')}`, '/reference:System.Windows.Forms.dll', path.join(__dirname, 'windows-menu-probe.cs')], { stdio: 'inherit' });
     fs.writeFileSync(path.join(tools, 'Marker.cs'), `static class M { static void Main(string[] a) { System.IO.File.WriteAllText(@"${marker}", string.Join(" ", a)); } }`);
-    execFileSync(csc, ['/nologo', '/target:winexe', `/out:${path.join(tools, 'Marker.exe')}`, path.join(tools, 'Marker.cs')], { stdio: 'inherit' });
+    execFileSync(csc, ['/nologo', '/target:winexe', `/out:${path.join(bob, 'Bob.exe')}`, path.join(tools, 'Marker.cs')], { stdio: 'inherit' });
+    // Another program that somebody has put in Bob's place in the registry.
+    fs.writeFileSync(path.join(tools, 'Other.cs'), `static class O { static void Main() { System.IO.File.WriteAllText(@"${marker}.other", ""); } }`);
+    execFileSync(csc, ['/nologo', '/target:winexe', `/out:${path.join(dir, 'Other.exe')}`, path.join(tools, 'Other.cs')], { stdio: 'inherit' });
     const put = (name) => { const f = path.join(files, name); fs.writeFileSync(f, 'x'); return f; };
     const photo = put('Boat & Söhne.jpg'), report = put('Report.docx'), odd = put('data.xyz'), folder = path.join(files, 'Papers'), many = Array.from({ length: 500 }, (_, i) => put(`Picture ${i} from a long summer by the sea.jpg`));
 
     probe(['list'], [photo]); // the first one wakes up the shell
     const before = [1, 2, 3].map(() => probe(['list'], [photo]).ms).sort((a, b) => a - b)[1], beforeMany = probe(['list'], many).ms;
-    verbs.add({ helper: path.join(tools, 'BobFiles.exe'), program: path.join(tools, 'Marker.exe'), inbox: inbox.dir }, {});
+    verbs.add({ helper: path.join(tools, 'BobFiles.exe'), program: path.join(dir, 'Other.exe'), inbox: inbox.dir }, {});
     inbox.open();
     await sleep(500);
 
@@ -100,6 +103,7 @@ module.exports = async ({ app }) => {
     probe(['do', one.under[0]], [photo]);
     for (let i = 0; i < 200 && !fs.existsSync(marker); i++) await sleep(25);
     check('Bob is started quietly when he isn’t there', fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === '--from-windows');
+    check('and only the Bob beside the helper, whatever the registry names', !fs.existsSync(`${marker}.other`));
     inbox.look();
     check('and finds the order when he is up', same(orders.splice(0)[0]?.files, [photo]));
 
