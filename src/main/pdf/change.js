@@ -64,20 +64,25 @@ function occurrences(tops, from) {
 
 const along = (g) => { const l = Math.hypot(g.m[0], g.m[1]) || 1; return { u: [g.m[0] / l, g.m[1] / l], em: l }; };
 
-/** How a new word finds its room. @returns { shift(glyph) => how far along the line, squeeze } */
+/**
+ * How a new word finds its room.
+ * @param run.left, run.right how far the ends of a line have moved already, for another word that was changed in it
+ * @returns { shift(glyph) => how far along the line, start, squeeze, tight: what it has taken from each gap }
+ */
 function room(hit, wide, page) {
+  const ends = (r) => ({ from: r.from + (r.left || 0), to: r.to + (r.right || 0) }), now = ends(hit.run), right = hit.run.right || 0;
   const { glyphs, run } = hit, first = glyphs[0], last = glyphs.at(-1), from = Math.min(...glyphs.map((g) => g.lay.from)), to = Math.max(...glyphs.map((g) => g.lay.to)), old = to - from, size = first.lay.size, more = wide - old;
   const before = run.glyphs.filter((g) => g.lay.to <= from + size * 0.05 && !glyphs.includes(g)), after = run.glyphs.filter((g) => g.lay.from >= to - size * 0.05 && !glyphs.includes(g)), inked = after.filter((g) => g.text.trim());
-  const others = hit.runs.filter((r) => r !== run && r.dir === run.dir), next = Math.min(...others.filter((r) => Math.abs(r.foot - run.foot) < size * 0.8 && r.from > to).map((r) => r.from), page.right(run) + size * 0.2);
-  const lineUp = (edge, tol = 0.8) => others.filter((r) => Math.abs(r[edge] - run[edge]) < tol).length, end = inked.length ? Math.max(...inked.map((g) => g.lay.to)) : to;
+  const others = hit.runs.filter((r) => r !== run && r.dir === run.dir), next = Math.min(...others.filter((r) => Math.abs(r.foot - run.foot) < size * 0.8 && r.from > to).map((r) => ends(r).from), page.right(run) + size * 0.2);
+  const lineUp = (edge, tol = 0.8) => others.filter((r) => Math.abs(r[edge] - run[edge]) < tol).length, end = (inked.length ? Math.max(...inked.map((g) => g.lay.to)) : to) + right;
   const near = others.filter((r) => Math.abs(r.foot - run.foot) < size * 3);
   const back = (d) => ({ shift: (g) => (before.includes(g) ? -d : 0), start: -d });
   if (!inked.length) {
     const flush = lineUp('to') > lineUp('from') || (lineUp('to') > 0 && !lineUp('from') && /\d/.test(hit.text)), mid = (run.from + run.to) / 2, centered = !lineUp('from') && !flush && (near.some((r) => Math.abs((r.from + r.to) / 2 - mid) < 1) || (Math.abs(mid - page.middle(run)) < 2 && run.from > page.left(run) + size * 4));
-    const left = Math.max(...others.filter((r) => Math.abs(r.foot - run.foot) < size * 0.8 && r.to < from).map((r) => r.to), page.left(run));
-    if (flush && run.from - more > left + size * 0.4) return { ...back(more), squeeze: 1 };
-    if (centered && run.from - more / 2 > left && end + more / 2 < next) return { ...back(more / 2), squeeze: 1 };
-    const free = next - size * 0.4 - to;
+    const left = Math.max(...others.filter((r) => Math.abs(r.foot - run.foot) < size * 0.8 && r.to < from).map((r) => ends(r).to), page.left(run));
+    if (flush && now.from - more > left + size * 0.4) return { ...back(more), squeeze: 1 };
+    if (centered && now.from - more / 2 > left && end + more / 2 < next) return { ...back(more / 2), squeeze: 1 };
+    const free = next - size * 0.4 - to - right;
     if (more <= free) return { shift: () => 0, start: 0, squeeze: 1 };
     const k = (old + Math.max(0, free)) / wide;
     return k >= LEAST ? { shift: () => 0, start: 0, squeeze: k } : null;
@@ -85,9 +90,9 @@ function room(hit, wide, page) {
   // More of the line behind it. In a block that is even on both sides, the gaps between the words take it up.
   const block = near.filter((r) => Math.min(r.to, run.to) - Math.max(r.from, run.from) > size * 4), even = block.some((r) => Math.abs(r.to - end) < 1.2 && Math.abs(r.from - run.from) < size * 6), gaps = [];
   inked.forEach((g, i) => { const p = i ? inked[i - 1] : last; if (g.lay.from - p.lay.to > size * 0.12) gaps.push(g); });
-  if (even && gaps.length && Math.abs(more / gaps.length) < size * (more > 0 ? 0.11 : 0.4)) {
+  if (even && gaps.length && Math.abs(more / gaps.length + (run.tight || 0)) < size * (more > 0 ? 0.11 : 0.4)) {
     const each = more / gaps.length;
-    return { shift: (g) => (after.includes(g) ? more - each * gaps.filter((x) => x.lay.from <= g.lay.from + 0.01).length : 0), start: 0, squeeze: 1 };
+    return { shift: (g) => (after.includes(g) ? more - each * gaps.filter((x) => x.lay.from <= g.lay.from + 0.01).length : 0), start: 0, squeeze: 1, tight: each };
   }
   const free = Math.max(next - size * 0.4, ...block.map((r) => r.to)) - end;
   if (more <= Math.max(0, free)) return { shift: (g) => (after.includes(g) ? more : 0), start: 0, squeeze: 1 };
@@ -211,7 +216,7 @@ async function change(doc, { from, to, only = null, file = '' }) {
   if (!take.length) throw said(`I can’t find “${from}” in it. If it is a scan, its words are a picture`, 'none');
   // One page at a time: each is read once and written once.
   for (const nr of [...new Set(take.map((h) => h.page))]) {
-    const page = pages[nr - 1], f = frame(page), plan = new Map(), edge = edges(page);
+    const page = pages[nr - 1], f = frame(page), plan = new Map(), moved = new Map(), edge = edges(page);
     for (const h of take.filter((x) => x.page === nr)) {
       const g = h.glyphs[0], style = { bold: /bold|black|heavy|demi/i.test(g.font.base) || !!(g.font.flags & 0x40000), italic: /italic|oblique/i.test(g.font.base) || !!(g.font.flags & 64) };
       if (h.glyphs.some((x) => x.lay.dir !== g.lay.dir || Math.abs(x.lay.foot - g.lay.foot) > g.lay.size * 0.4)) throw said(`“${h.text}” goes over two lines on page ${nr}. Change it line by line`, 'lines');
@@ -225,9 +230,19 @@ async function change(doc, { from, to, only = null, file = '' }) {
       const { em } = along(g), wide = got.reduce((n, l) => n + l.width, 0) * em, fit = room(h, wide, edge);
       if (!fit) throw said(`“${to}” is too long for the room that “${h.text}” has on page ${nr}`, 'long');
       for (const x of h.glyphs) plan.set(x, { gone: true });
-      // What lies between them, as the gap between two words.
-      plan.set(g, { gone: true, put: { letters: got, ref, start: fit.start, squeeze: fit.squeeze } });
-      for (const x of h.run.glyphs) if (!plan.has(x)) { const d = fit.shift(x); if (Math.abs(d) > 0.01) plan.set(x, { moved: d }); }
+      // What lies between them, as the gap between two words. Another word that was changed on this line may have moved it already.
+      plan.set(g, { gone: true, put: { letters: got, ref, start: fit.start + (moved.get(g) || 0), squeeze: fit.squeeze } });
+      for (const x of h.run.glyphs) {
+        const d = h.glyphs.includes(x) ? 0 : fit.shift(x);
+        if (!d) continue;
+        moved.set(x, (moved.get(x) || 0) + d);
+        if (plan.get(x)?.put) plan.get(x).put.start += d;
+        else if (!plan.get(x)?.gone) plan.set(x, { moved: moved.get(x) });
+      }
+      const last = h.run.glyphs.filter((x) => x.text.trim()).at(-1), old = Math.max(...h.glyphs.map((x) => x.lay.to)) - Math.min(...h.glyphs.map((x) => x.lay.from));
+      h.run.left = Math.min(h.run.left || 0, (h.run.left || 0) + (h.glyphs.includes(h.run.glyphs[0]) ? fit.start : fit.shift(h.run.glyphs[0])));
+      h.run.right = (h.run.right || 0) + (h.glyphs.includes(last) ? fit.start + wide * fit.squeeze - old : fit.shift(last));
+      h.run.tight = (h.run.tight || 0) + (fit.tight || 0);
       const [b] = boxes(h.glyphs), r = f.rectToView(b);
       out.push({ page: nr, was: h.text, seen: { ...r, w: Math.max(r.w, wide) }, same, type });
     }

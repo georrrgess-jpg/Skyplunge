@@ -2,7 +2,7 @@
 // Opens a PDF to change it, and writes the copy. With pdf-lib for the parts of the file, and with ./crypt.js for one that has
 // a password: that is asked for and never guessed, what its owner has forbidden stays forbidden, and the copy is as locked
 // as the original was.
-const { unlock, open: decrypt, lock, seal } = require('./crypt');
+const { unlock, open: decrypt, lock, permits, seal } = require('./crypt');
 
 let lib = null;
 function pdfLib() {
@@ -108,7 +108,7 @@ function through(context, fn, { skip = () => false } = {}) {
 
 /**
  * @param name how to call it when something is wrong  @param need what will be done with it: a key of MAY, or 'own' to look once more at what I have just written
- * @returns a document of pdf-lib. `doc.lock` is there when it has a password
+ * @returns a document of pdf-lib. `doc.lock` is there when it has a password: { password, as: 'user' | 'owner', user, p }, the one that was typed and, with the owner's, the other one
  */
 async function open(bytes, name = 'that PDF', { password = '', need = 'change' } = {}) {
   const { PDFDocument, PDFName, PDFDict } = pdfLib(), N = (s) => PDFName.of(s);
@@ -129,6 +129,10 @@ async function open(bytes, name = 'that PDF', { password = '', need = 'change' }
       if (own?.tag) context.delete(own);
       context.trailerInfo.Encrypt = undefined;
       lockd = { password, as: got.as, p: d.p };
+      // The newest kind keeps both passwords beside the key and not in it: the same lock can go on the copy, also where only
+      // one of the two is known. The older kind tells its owner the other one.
+      if (d.r >= 5) lockd.keep = { r: d.r, key: got.key, o: d.o.subarray(0, 48), u: d.u.subarray(0, 48), oe: d.oe.subarray(0, 32), ue: d.ue.subarray(0, 32), perms: permits(got.key, d.p) };
+      else if (got.as === 'owner') lockd.user = got.user;
     }
     await context.unpack();
     if (!(context.lookup(context.trailerInfo.Root) instanceof PDFDict)) {
@@ -171,12 +175,12 @@ async function save(doc) {
   // What the owner has forbidden is forbidden in the copy too, also when nobody needs a password to read it.
   const locked = doc.lock && (doc.lock.password || doc.lock.as === 'user');
   if (!locked) return doc.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false, objectsPerTick: Infinity });
-  const { PDFWriter, PDFName, PDFNumber, PDFHexString, PDFBool } = pdfLib(), { context } = doc, l = lock(doc.lock.password || '', doc.lock.p, doc.lock.as === 'user' ? require('crypto').randomBytes(24).toString('hex') : doc.lock.password);
+  const { PDFWriter, PDFName, PDFNumber, PDFHexString, PDFBool } = pdfLib(), { context } = doc, { password: known = '', user = known, as, p, keep } = doc.lock, l = keep || lock(user, p, as === 'user' ? require('crypto').randomBytes(24).toString('hex') : known);
   await doc.flush();
   through(context, (kind, data) => seal(l.key, data));
   const hex = (b) => PDFHexString.of(b.toString('hex'));
   const filter = context.obj({ CFM: 'AESV3', AuthEvent: 'DocOpen', Length: 32 });
-  const dict = context.obj({ Filter: 'Standard', V: 5, R: 6, Length: 256, CF: { StdCF: filter }, StmF: 'StdCF', StrF: 'StdCF' });
+  const dict = context.obj({ Filter: 'Standard', V: 5, R: l.r, Length: 256, CF: { StdCF: filter }, StmF: 'StdCF', StrF: 'StdCF' });
   for (const [k, v] of Object.entries({ O: hex(l.o), U: hex(l.u), OE: hex(l.oe), UE: hex(l.ue), Perms: hex(l.perms), P: PDFNumber.of(doc.lock.p | 0), EncryptMetadata: PDFBool.True })) dict.set(PDFName.of(k), v);
   context.trailerInfo.Encrypt = context.register(dict);
   if (!context.trailerInfo.ID) {

@@ -9,6 +9,7 @@ const made = require('./pdf-made');
 const { dark } = require('./pdf-dark');
 const { JOBS } = require('../src/main/pdf/jobs');
 const { frame } = require('../src/main/pdf/frame');
+const { Walker, every } = require('../src/main/pdf/walk');
 const { proof } = require('../src/main/pdf/fake');
 const { open } = require('../src/main/pdf/open');
 const { second } = require('../src/main/pdf/second');
@@ -132,6 +133,29 @@ test('a word, a date and an amount are changed, the rest of the line follows, an
   const two = await run('change', bytes, { from: '$180.00', to: '$1,240.50' });
   assert.match((await text(two.bytes))[0], /yearly fee is \$1,240\.50, due/);
   await assert.rejects(run('change', bytes, { from: 'Tuesday', to: 'Friday' }), (e) => e.code === 'none');
+});
+
+test('two changes on one line both find their room, and what stands between and behind them moves along', async () => {
+  const lines = ['From Monday to Friday, then Monday again and home.', 'It costs 5 now'], bytes = await made.paper([{ rows: [[lines[0], 72, 100], [lines[1], 72, 140]] }]);
+  // Each letter stands where the one before it ends: nothing lies on top of anything else, and no gap is torn open.
+  const spread = async (b) => {
+    const doc = await open(b, 'x', { need: 'own' }), w = new Walker(doc), { runs } = require('../src/main/pdf/lines');
+    const run = runs([...every(w.page(doc.getPages()[0]), 'glyphs')].filter((g) => g.text)).find((r) => /^F/.test(r.glyphs[0].text));
+    return { text: run.glyphs.map((g) => g.text).join('').replace(/ +/g, ' '), off: Math.max(...run.glyphs.slice(1).map((g, i) => Math.abs(g.lay.from - run.glyphs[i].lay.to))) };
+  };
+  for (const [to, gap] of [['Wednesday', 4], ['May', 4], ['Sat', 4]]) {
+    const got = await run('change', bytes, { from: 'Monday', to }), now = await spread(got.bytes);
+    assert.equal(got.places.length, 2);
+    assert.equal(now.text, lines[0].replace(/Monday/g, to));
+    assert.ok(now.off < gap, `${to}: the letters lie ${now.off} apart`);
+    assert.equal((await text(got.bytes))[0].replace(/\s+/g, ' '), lines.join(' ').replace(/Monday/g, to));
+  }
+  // On the right edge a line grows to the left, both times.
+  const right = await made.paper([{ rows: [['Paid 10 of 10', 400, 100], ['Sum 9999', 421.4, 120], ['Rest 999', 424.5, 140]] }]), wide = await run('change', right, { from: '10', to: '1000' });
+  assert.match((await text(wide.bytes))[0], /Paid 1000 of 1000/);
+  // Together they would run over the edge of the page, though each of them alone would not.
+  const full = await made.paper([{ rows: [['ab and ' + 'some words that fill the line up to its end with '.repeat(2) + 'ab', 20, 100]] }]);
+  await assert.rejects(run('change', full, { from: 'ab', to: 'somewhat longer' }), (e) => e.code === 'long');
 });
 
 test('he changes nothing on papers that prove something, and says why; ordinary papers that only speak of money are no proof', async () => {
@@ -270,4 +294,48 @@ test('what the owner of a file has forbidden is forbidden in the copy as well', 
   assert.match((await text(again))[0], /due on Monday/, 'everybody may still read it');
   const { pick } = require('../src/main/toolkit/pdf');
   await assert.rejects(open(await pick(await open(bytes, 'x', { need: 'pages' }), [1]), 'x'), (e) => e.code === 'owner');
+});
+
+test('a copy that was made with the owner’s password opens for everybody who could read it before, and stays as locked', async () => {
+  const { save } = require('../src/main/pdf/open'), { rc4 } = require('../src/main/pdf/crypt'), { PDFWriter, PDFName, PDFHexString } = require('pdf-lib/dist/pdf-lib.min.js');
+  const NO = -4 & ~8;
+  for (const theirs of ['', 'reader word']) {
+    const doc = await open(await made.contract(), 'x');
+    doc.lock = { password: 'owner word', user: theirs, as: 'owner', p: NO };
+    const bytes = await save(doc);
+    if (!theirs) assert.match((await text(bytes))[0], /due on Monday/);
+    await assert.rejects(run('change', bytes, { password: theirs, from: 'Monday', to: 'Friday' }), (e) => e.code === 'owner');
+    const got = await run('change', bytes, { password: 'owner word', from: 'Monday', to: 'Friday' });
+    if (theirs) await assert.rejects(run('about', got.bytes), (e) => e.code === 'locked');
+    const about = await run('about', got.bytes, { password: theirs });
+    assert.equal(about.forbidden, true, 'what was forbidden stays forbidden');
+    assert.match((await text((await run('bare', got.bytes, { password: theirs })).bytes))[0], /due on Friday/);
+    await assert.rejects(run('change', got.bytes, { password: theirs, from: 'Friday', to: 'Monday' }), (e) => e.code === 'owner');
+    assert.match((await text((await run('bare', (await run('change', got.bytes, { password: 'owner word', from: 'Friday', to: 'Monday' })).bytes, { password: 'owner word' })).bytes))[0], /due on Monday/);
+  }
+  // The older kind, as many programs still write it.
+  const PAD = Buffer.from('28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A', 'hex'), md5 = (b) => require('node:crypto').createHash('md5').update(b).digest(), pad = (s) => Buffer.concat([Buffer.from(s, 'latin1'), PAD]).subarray(0, 32), id = Buffer.alloc(16, 7);
+  for (const theirs of ['', 'reader word']) {
+    const doc = await open(await made.contract(), 'x'), { context } = doc, p = Buffer.alloc(4), again = (k, n) => { for (let i = 0; i < n; i++) k = md5(k); return k; }, turns = (k, b) => { for (let i = 0; i < 20; i++) b = rc4(k.map((x) => x ^ i), b); return b; };
+    p.writeInt32LE(NO);
+    const o = turns(again(md5(pad('owner word')), 50), pad(theirs)), key = again(md5(Buffer.concat([pad(theirs), o, p, id])), 50), u = Buffer.concat([turns(key, md5(Buffer.concat([PAD, id]))), Buffer.alloc(16)]), hex = (b) => PDFHexString.of(Buffer.from(b).toString('hex'));
+    await doc.flush();
+    const { PDFRawStream, PDFDict, PDFArray, PDFString } = require('pdf-lib/dist/pdf-lib.min.js');
+    for (const [ref, it] of context.enumerateIndirectObjects()) {
+      const own = md5(Buffer.concat([key, Buffer.from([ref.objectNumber & 255, ref.objectNumber >> 8, 0, 0, 0])])), isText = (v) => v instanceof PDFString || v instanceof PDFHexString;
+      const walk = (v) => { if (v instanceof PDFRawStream) walk(v.dict); else if (v instanceof PDFDict) for (const [k, x] of v.entries()) isText(x) ? v.set(k, hex(rc4(own, Buffer.from(x.asBytes())))) : walk(x); else if (v instanceof PDFArray) for (let i = 0; i < v.size(); i++) isText(v.get(i)) ? v.set(i, hex(rc4(own, Buffer.from(v.get(i).asBytes())))) : walk(v.get(i)); };
+      walk(it);
+      if (it instanceof PDFRawStream) context.assign(ref, PDFRawStream.of(it.dict, new Uint8Array(rc4(own, Buffer.from(it.contents)))));
+    }
+    context.trailerInfo.ID = context.obj([hex(id), hex(id)]);
+    context.trailerInfo.Encrypt = context.register(context.obj({ Filter: 'Standard', V: 2, R: 3, Length: 128, P: NO }));
+    const d = context.lookup(context.trailerInfo.Encrypt);
+    d.set(PDFName.of('O'), hex(o)), d.set(PDFName.of('U'), hex(u));
+    const bytes = await PDFWriter.forContext(context, Infinity).serializeToBuffer();
+    assert.equal((await run('about', bytes, { password: theirs })).forbidden, true, 'the test has locked it as it should');
+    const got = await run('change', bytes, { password: 'owner word', from: 'Monday', to: 'Friday' });
+    if (theirs) await assert.rejects(run('about', got.bytes), (e) => e.code === 'locked');
+    assert.equal((await run('about', got.bytes, { password: theirs })).forbidden, true);
+    assert.match((await text((await run('bare', got.bytes, { password: theirs })).bytes))[0], /due on Friday/);
+  }
 });
