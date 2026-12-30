@@ -351,7 +351,7 @@ module.exports = (ctx) => {
   const { made: madeOf, all: partsOf } = (() => {
     let seen = {}; // the same words are looked at by several skills, one right after the other
     const once = (name, look) => (text) => {
-      const key = `${name}${within ? '-' : ''}`;
+      const key = `${name}${within ? '-' : ''}${talk.passing ? '~' : ''}`; // what is found while the others are asked is only true then
       if (seen[key]?.text === text) return seen[key].found;
       if (!Object.keys(seen).length) setImmediate(() => (seen = {}));
       const mine = (seen[key] = { text, found: null });

@@ -2538,7 +2538,7 @@ class Agent extends EventEmitter {
 
   /**
    * A wish of several parts, or with a limit, that is called done in the same breath as clicks and keys: he has not seen what
-   * came of them. He looks once, part by part, before they hear that it is all done.
+   * came of them. He looks once, part by part, before they hear that it is all done. A route that has proven itself is checked by followRoute().
    */
   eachPart(batch) {
     if (this.partsSeen || batch.known || !batch.acts.length || this.refused || this.trail.noReplay || this.stuck >= GIVE_IN) return;
