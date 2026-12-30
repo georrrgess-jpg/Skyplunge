@@ -5,7 +5,9 @@
 // says, then its other way, and gives up after three goes. Where a link gives no words after a press, it sees a picture:
 // then it knows what stands in view, and the picture is counted as such.
 //
-//   BOB_TEST_CHROME=/path/to/chrome node test/link-bench.js [FOLDER OF AN OLDER BOB] [--fresh] [--json]
+//   BOB_TEST_CHROME=/path/to/chrome node test/link-bench.js [FOLDER OF AN OLDER BOB] [--fresh] [--json] [--real]
+//
+// --real: the same pages with the extension loaded in a real browser, see real-browser.js. --with=FOLDER: the extension of another Bob.
 require('./own-home');
 const path = require('node:path');
 const { launch } = require('./ui-browser');
@@ -18,7 +20,7 @@ const THINKS = +(process.env.BENCH_THINKS || 1500), AT_ONCE = 6;
 const WIDE = 1100, HIGH = 760;
 const { imageTokens, textTokens } = require('../src/main/sight');
 const PICTURE = imageTokens(WIDE, HIGH);
-let say = () => {};
+const say = process.env.BENCH_SAY ? (...a) => console.log(...a) : () => {};
 const flat = (s) => String(s).toLowerCase().replace(/\s+/g, ' ');
 
 /** One page with Bob in front of it. @param root the folder whose link is to be tried */
@@ -83,7 +85,7 @@ async function rig(root, web, task, t = null) {
   } };
   const link = bindAgent(ctx, host, { add() {}, sites: () => [] }, () => {}, () => false, { patience: 1000 });
   own.after(() => link.finish());
-  if (process.env.BENCH_SAY) say = (...a) => console.log(...a);
+
   return { page, link, agent, stats, end: async () => { for (const f of ends.reverse()) await f(); } };
 }
 
@@ -112,7 +114,7 @@ const written = (s, how = '') => (s.press ? `press ${how || s.press}${s.in ? ` i
 /** Does one task the way a model would. @returns { ok, turns, tokens, asked, calls, ms, why } */
 async function solve(root, web, task) {
   const { parseLine } = require(path.join(root, 'src/main/parser.js'));
-  const r = await rig(root, web, task), began = Date.now();
+  const r = web.real ? await require('./real-browser').rig(web.real, task) : await rig(root, web, task), began = Date.now();
   let turns = 0, words = 0, pictures = 0, out = 0, at = 0, tries = 0, why = '', seen = '', fallback = null, told = '', looks = 0, idle = 0;
   const { steps } = task;
   const turn = async (lines) => {
@@ -194,12 +196,27 @@ async function solve(root, web, task) {
   return { name: task.name, kind: task.kind, ok: !!good, turns, words, pictures, tokens: words + pictures * PICTURE, out, asked, calls, ms, why };
 }
 
+/** The same pages through a real browser with the extension in it. Bob works in the tab in front, so each browser does one at a time. */
+async function runReal(root, only = '', tasks = TASKS, { browsers = 3, browser, headless, extension = root } = {}) {
+  const real = require('./real-browser'), done = [], list = tasks.filter((t) => !only || t.name.includes(only));
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(browsers, list.length) }, async () => {
+    const b = await real.start({ bob: root, extension, browser, headless });
+    try {
+      await b.allow();
+      while (next < list.length) { const i = next++; done[i] = await solve(root, { real: b }, list[i]).catch((e) => broke(list[i], e)); }
+    } finally { await b.stop(); }
+  }));
+  return done;
+}
+const broke = (task, e) => ({ name: task.name, kind: task.kind, ok: false, turns: 0, tokens: 0, words: 0, pictures: 0, out: 0, asked: 0, calls: 0, ms: 0, why: `broke: ${e.message}` });
+
 async function run(root, only = '', tasks = TASKS) {
   const web = launch(), done = [];
   try {
     const list = tasks.filter((t) => !only || t.name.includes(only));
     let next = 0;
-    const one = async () => { while (next < list.length) { const i = next++, task = list[i]; done[i] = await solve(root, web, task).catch((e) => ({ name: task.name, kind: task.kind, ok: false, turns: 0, tokens: 0, words: 0, pictures: 0, out: 0, asked: 0, calls: 0, ms: 0, why: `broke: ${e.message}` })); } };
+    const one = async () => { while (next < list.length) { const i = next++, task = list[i]; done[i] = await solve(root, web, task).catch((e) => broke(task, e)); } };
     await Promise.all(Array.from({ length: AT_ONCE }, one));
   } finally { await web.close().catch(() => {}); }
   return done;
@@ -208,10 +225,10 @@ const sum = (list, k) => list.reduce((n, x) => n + x[k], 0);
 
 if (require.main === module) (async () => {
   const [first = path.join(__dirname, '..'), only = ''] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-  const done = await run(path.resolve(first), only, process.argv.includes('--fresh') ? FRESH : TASKS);
+  const done = await (process.argv.includes('--real') ? runReal : run)(path.resolve(first), only, process.argv.includes('--fresh') ? FRESH : TASKS, { extension: path.resolve(process.argv.find((a) => a.startsWith('--with='))?.slice(7) || first) });
   if (process.argv.includes('--json')) return console.log(JSON.stringify(done));
   for (const d of done) console.log(`${d.ok ? 'ok  ' : 'NO  '} ${d.name.padEnd(46)} ${String(d.turns).padStart(2)} turns ${String(d.tokens).padStart(6)} tokens ${String(d.ms).padStart(6)} ms ${d.asked ? `asked ${d.asked} ` : ''}${d.why.slice(0, 110)}`);
   const good = done.filter((d) => d.ok);
   console.log(`\n${good.length} of ${done.length} done. All: ${sum(done, 'turns')} turns, ${sum(done, 'tokens')} tokens (${sum(done, 'pictures')} pictures of ${PICTURE}), ${sum(done, 'out')} written, ${sum(done, 'asked')} questions, ${(sum(done, 'ms') / 1000).toFixed(1)} s`);
 })();
-module.exports = { rig, solve, run, sum, PICTURE };
+module.exports = { rig, solve, run, runReal, sum, PICTURE };
