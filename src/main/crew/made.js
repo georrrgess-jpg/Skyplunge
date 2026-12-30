@@ -83,7 +83,7 @@ const OF = new RegExp(`\\b(?:of|from) (${REF})$`, 'i');
 const MADE_OF = new RegExp(`\\b(?:from|out of|based on|of|using|with|after|according to|to match|matching|fitting|that (?:fits|matches|goes with)|summari[sz]ing|under|over|behind|to the length of) (${REF})\\b`, 'gi');
 const GOES_WITH = new RegExp(`\\b(?:for|about|on|to go with) (${REF})\\b`, 'gi');
 /** These are nothing without the thing itself, even when they are only said to be "for" it. */
-const NEEDS = /\b(?:subtitles?|captions?|thumbnail|voice-?over|transcript|summary|chart|plot|flash ?cards|quiz|slides|trailer|cover picture)\b/i;
+const NEEDS = /\b(?:subtitles?|captions?|thumbnail|voice-?over|transcript|summary|chart|plot|flash ?cards|quiz|slides|trailer|cover picture|case|enclosure|housing|holder|mount)\b/i;
 const OUTCOME = /\bcomparison\b|\b(?:the|your) (?:winner|winning \w+|best(?: one| of them)?|cheapest(?: one)?|top (?:one|two|three|pick|\w+)|results?|findings|data|numbers|figures|prices|facts|answer)\b/i, THEIRS = /\b(?:of|about|for|from|with|on|under) (?:their|its) /i;
 /** Writing that is about something else in the same wish, which it does not name. */
 const SUMS = /^(?:write|draft)(?: me| us)? (?:(?:the|its|their) (?!essay|article|story|letter|poem|speech)|an? (?:[\w-]+ )?(?:summary|conclusion|overview|caption|description)\b(?! (?:of|on|about|for) ))/i;
