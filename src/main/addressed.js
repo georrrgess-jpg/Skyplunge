@@ -116,14 +116,14 @@ function wording(text, words) {
 
 /**
  * All that speaks for it or against it, as numbers. Each is 0 when nothing is known of it.
- * @param scene { bob: 'awake' | 'works' | 'asked' | 'yes' | 'talks', question, job, known: all of it is understood on this PC,
+ * @param scene { bob: 'awake' | 'works' | 'asked' | 'yes' | 'talks', question, job, grasp: { plan, skill, small, known }, what could be done about it on this PC, see talk/for-him.js,
  *   quiet: ms since they last had to do with each other, room: ms since something was said that was not for him,
  *   theirs, his, others: what was said last, by them to him, by him, and by somebody to somebody else,
  *   front: { exe, title }, named: whether a word is a name on this PC, sound: '' | 'music' | 'video' | 'game', call,
  *   voice: { level: dB, tone: semitones, over: 0-1 } compared with the last requests, each null when unknown }
  */
 function signs(text, scene, words) {
-  const t = straight(text), n = list(t).length, s = scene, { bob = 'awake', voice = {} } = s;
+  const t = straight(text), n = list(t).length, s = scene, { bob = 'awake', voice = {}, grasp: g = {} } = s;
   const name = byName(t), other = calledOther(t, s.named), mine = bearing(t), asks = ASK.test(t), order = ORDER.test(t);
   const about = bob === 'works' || bob === 'yes' ? amid(t, { job: s.job || '' })?.kind || '' : '';
   const quiet = s.quiet ?? Infinity, room = s.room ?? Infinity, talking = quiet < 12e3 ? 1 : quiet < 30e3 ? 0.75 : quiet < 60e3 ? 0.5 : quiet < 180e3 ? 0.25 : 0;
@@ -136,7 +136,7 @@ function signs(text, scene, words) {
   const states = !asks && !order && !WISH.test(t) && !YOU.test(t) && n > 5, playing = !!s.sound && PLAYS.test(t), late = on(quiet > 180e3);
   const kind = on(s.sound === 'video' || s.sound === 'game');
   return {
-    words: says / 2, wordsFor: Math.max(0, says - 2) / 2, short, long: on(n > 16), known: on(s.known), order: on(order), things,
+    words: says / 2, wordsFor: Math.max(0, says - 2) / 2, short, long: on(n > 16), known: on(g.known), plan: on(g.plan), skill: on(g.skill), small: on(g.small), order: on(order), things,
     named: on(name === 'to'), about: on(name === 'about'), namedCall: on(name === 'to' && s.call), other: on(other),
     fact: on(FACT.test(t) && !YOU.test(t) && !THEY.test(t)), asks: on(asks), canYou: on(CAN_YOU.test(t)), ofYou: on(OF_YOU.test(t) && !works), they: on(THEY.test(t)), told: on(THEY.test(t) && PAST.test(t) && !asks),
     me: on(ME.test(t) && !WISH.test(t)), wish: on(WISH.test(t)), back: on(back), backNear: back ? near : 0, idle: on(back && !open), echo, echoFar: echo * Math.max(far, off), cut: on(isUnfinished(t)), states: on(states), playing: on(playing), hush: on(HUSH.test(t)), hushes: on(HUSH.test(t)) * on(works || talks), ownAsk: on(OWN_ASK.test(t)), mine: on(MINE.test(t)), loud: on(/!\s*$/.test(t)),
@@ -146,7 +146,7 @@ function signs(text, scene, words) {
     asked, askedShort: asked * on(n <= 6), askedBack: asked * on(back), askedShares: asked * shared(mine, s.question), askedAsks: asked * on(asks),
     yes, yesAnswers: yes * on(YESNO.test(t) && n <= 7), yesNo: yes * on(classifyAnswer(t) === 'no' && n <= 7), talks, talksShort: talks * short,
     withHim: Math.max(shared(mine, s.theirs), shared(mine, s.his)) * talking, withRoom: shared(mine, s.others) * strangers, screen: shared(mine, s.front?.title), dictates: on(n > 7) * shared(mine, s.front?.title),
-    call: on(s.call), callOrder: on(s.call && order), callKnown: on(s.call && s.known), callShort: on(s.call && short), callNear: on(s.call) * near,
+    call: on(s.call), callOrder: on(s.call && order), callKnown: on(s.call && g.known), callShort: on(s.call && short), callNear: on(s.call) * near,
     video: kind, music: on(s.sound === 'music'), videoOver: kind * over, videoOrder: kind * on(order), videoFar: kind * Math.max(far, off),
     far, farOrder: far * on(order), off, offNear: off * near, same, sameNear: same * near,
   };

@@ -56,7 +56,7 @@ function wordWeights(list) {
 function sceneOf(x, known) {
   const last = (by) => (x.before || []).filter((l) => l.by === by).at(-1);
   return {
-    bob: x.bob, question: x.question || '', job: x.job || '', known, quiet: x.quiet === null ? Infinity : x.quiet * 1000, room: last('room') ? last('room').ago * 1000 : Infinity,
+    bob: x.bob, question: x.question || '', job: x.job || '', grasp: known, quiet: x.quiet === null ? Infinity : x.quiet * 1000, room: last('room') ? last('room').ago * 1000 : Infinity,
     theirs: last('them')?.text, his: x.question || last('bob')?.text, others: (x.before || []).filter((l) => l.by === 'room').map((l) => l.text).join(' '), front: x.front, named: (n) => NAMES.has(n.toLowerCase()),
     sound: x.sound, call: x.call, voice: { level: x.level, tone: x.tone, over: x.overlap },
   };
@@ -66,7 +66,7 @@ const NAMES = new Set('chrome edge word excel spotify slack discord blender phot
 /** Which sentences are understood on this PC, asked of the real session once. */
 async function whatIsKnown(list) {
   const { everyone } = require('./all-parts');
-  const after = [], b = await everyone({ after: (f) => after.push(f) }), out = list.map((x) => { try { return b.talk.knows(x.text); } catch { return false; } });
+  const after = [], b = await everyone({ after: (f) => after.push(f) }), out = list.map((x) => { return b.talk.ears.grasp(x.text); });
   b.talk.end();
   after.forEach((f) => f());
   return out;
