@@ -20,6 +20,8 @@ const SELF = /^(?:the game )?(?:snake|tetris|pong|breakout|minesweeper|flappy bi
 const CODED = new RegExp(`^${ONE}${HOW}[\\w'’-]+`, 'i');
 
 const NOT = new RegExp([
+  // made by tools of their own
+  '^(?:me )?(?:an?|another|some|\\d+) (?:[\\w-]+ ){0,3}?(?:fav ?icons?|logos?|icons?|banners?) for\\b', '\\b(?:matlab|octave|simulink) (?:script|program(?:me)?|function|code)s?\\b',
   // made elsewhere
   '\\b(?:in|with|on|using|via|as an?) (?:my |the |our )?(?:wix|word ?press|squarespace|canva|framer|webflow|google sites|notion|unity|unreal|godot|scratch|roblox|game ?maker|rpg maker|power ?point|excel|google sheets|sheets|access|word|figma|xcode|android studio|swift|kotlin|flutter|react(?: native)?|next\\.?js|angular|vue|svelte|django|rails|laravel|php|rust|c\\+\\+|c#|java(?! ?script)|matlab|jupyter|colab|arduino|blender|chatgpt|claude|copilot|gemini|lovable|replit|v0|bolt|minecraft|power ?apps|shopify|zapier|power automate|after effects|obs)\\b',
   // in a project of their own, or in the window in front

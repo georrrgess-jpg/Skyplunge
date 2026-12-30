@@ -79,9 +79,6 @@ function told(f) {
 }
 const listed = (files) => files.filter((f, i) => fs.existsSync(f.path) && files.findIndex((x) => x.path === f.path) === i);
 
-const files = new Map(); // the folder of a job -> their file that it works on
-const openOf = (dir) => { for (let d = path.dirname(dir), n = 0; n < 4; n++, d = path.dirname(d)) if (files.has(d)) return files.get(d); return undefined; }; // a small change has a folder of its own in there
-
 /** Where a file is that they have named: a whole path, or a name in the places where people keep things. */
 function theirs(name) {
   if (!name || !OPENS.test(name)) return '';
@@ -106,19 +103,18 @@ async function prepare({ request, project, dir, program, signal, step, run }) {
   const { file } = wish.purpose(request);
   const from = file ? theirs(file) : project?.options?.theirs || '';
   if (file && !from) throw Object.assign(new Error(`I can’t find “${path.basename(file)}” on your desktop or in your documents and downloads.`), { cannot: true });
-  if (!from || !fs.existsSync(from)) return '';
+  if (!from || !fs.existsSync(from)) return {};
   step(`Looking into ${path.basename(from)}`);
   const into = path.join(dir, 'theirs');
   await fsp.mkdir(into, { recursive: true });
   const copy = path.join(into, path.basename(from));
   await fsp.copyFile(from, copy);
   const r = await blender({ program, run, dir: into, step }, { name: 'look', mode: 'look', file: copy }, { ms: 120000 });
-  files.set(dir, { from, copy });
-  return `It works on a copy of their file ${path.basename(from)}, which is open when your source begins; get its objects with bob.got("NAME"). In it:\n${r.objects.map((o) => JSON.stringify(o)).join('\n').slice(0, 6000)}`;
+  return { file: { from, copy }, options: { theirs: from }, given: `It works on a copy of their file ${path.basename(from)}, which is open when your source begins; get its objects with bob.got("NAME"). In it:\n${r.objects.map((o) => JSON.stringify(o)).join('\n').slice(0, 6000)}` };
 }
 
 async function make(o) {
-  const { source, options, dir, request, project, finishes, signal } = o, name = nameOf(o.title), w = wanted(request, options, project), file = openOf(dir);
+  const { source, options, dir, request, project, finishes, signal } = o, name = nameOf(o.title), w = wanted(request, options, project), { file } = o.ready || {};
   if (file) options.theirs = file.from;
   else delete options.theirs;
   const job = { name, source, file: file?.copy, for: w.for, faces: w.faces, clear: w.clear, sheet: true };
@@ -134,8 +130,8 @@ async function make(o) {
 const shape = (size, [w]) => (size ? [Math.round((w * size[0]) / Math.max(...size) / 2) * 2, Math.round((w * size[1]) / Math.max(...size) / 2) * 2] : QUICK.size);
 
 async function finish(o) {
-  const { source, options, dir, request, project, step } = o, name = nameOf(o.title), w = wanted(request, options, project), file = openOf(dir);
-  const old = { files: o.files, pictures: o.pictures, facts: o.facts, notes: o.notes }, all = o.facts.all || {}, moves = all.frames > 1;
+  const { source, options, dir, request, project, step } = o, name = nameOf(o.title), w = wanted(request, options, project), { file } = o.ready || {};
+  const old = o.made, all = old.facts.all || {}, moves = all.frames > 1;
   // While the finest is made, what is there already stays whole: if anything goes wrong they get that.
   const into = path.join(dir, 'final');
   await fsp.mkdir(into, { recursive: true });

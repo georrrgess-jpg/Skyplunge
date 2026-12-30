@@ -21,13 +21,13 @@ let known = null; // for tests
 
 const find = async () => (known !== null ? known : (await finder.where(TOOL))?.file || '');
 
-/** @param ask (key, question) => boolean, remembered by the caller  @returns the program, or '' when they don't want it or it did not work */
+/** @param ask (question, { key }) => boolean, a yes is remembered by the caller  @returns the program, or '' when they don't want it or it did not work */
 async function get({ ask, run, signal, step = () => {} }) {
   const had = await find();
   if (had || process.platform !== 'win32' || known !== null) return had;
   const winget = path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WindowsApps', 'winget.exe');
   try { fs.lstatSync(winget); } catch { return ''; } // an alias of the Store: it is there although its size is 0
-  if (!ask || !(await ask('ffmpeg', QUESTION))) return '';
+  if (!ask || !(await ask(QUESTION, { key: 'ffmpeg' }))) return '';
   step('Getting ffmpeg');
   await run(winget, ['install', '--id', 'Gyan.FFmpeg.Essentials', '--exact', '--source', 'winget', '--scope', 'user', '--silent', '--disable-interactivity', '--accept-package-agreements', '--accept-source-agreements'], { ms: 10 * 60e3, signal }).catch((e) => { if (signal?.aborted) throw e; });
   finder.seen.clear();

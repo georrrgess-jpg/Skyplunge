@@ -6,7 +6,7 @@
 //   ctx.parts.critic.of(id) => { score, points: [{ name, score, why }], findings, rounds: [{ n, score, picture }] } or null
 //        id is that of a thing on the shelf (../craft/shelf.js) or of the job that wrote or judged a text; before: the last change
 //        was not judged any more, so that score and points are those of the version before it
-//   ctx.parts.critic.guide(job, tool, signal, project) => { plan, spent, hurry, taste, ask }, to be spread into make() of ../craft/maker.js
+//   ctx.parts.critic.guide(job, tool, signal, project) => { plan, spent, hurry, taste, examine }, to be spread into make() of ../craft/maker.js
 //   ctx.parts.critic.keep(entry, made, { tool, job })     what the rounds have come to, once it is on the shelf
 //   ctx.parts.critic.list(), .drop(id), .taste.list(), .taste.drop(id)      what is kept, see saved.js
 const path = require('path');
@@ -66,7 +66,7 @@ module.exports = (ctx) => {
   function guide(job, tool, signal, project = null) {
     const p = plan(job), kind = tool.critic || 'any', was = !!job.fast;
     if (project && !job.once) learn(job.text, kind);
-    return { plan: p, taste: taste(kind), spent: () => job.spent?.usd || 0, hurry: () => !!job.fast && !was, ask: asker(job, signal) };
+    return { plan: p, taste: taste(kind), spent: () => job.spent?.usd || 0, hurry: () => !!job.fast && !was, examine: asker(job, signal) };
   }
 
   /** What the rounds have come to, for the card, the window and “why only a 5?”. */
@@ -81,7 +81,7 @@ module.exports = (ctx) => {
     return v;
   }
   /** What is still wrong with the one that was kept. */
-  const open = (made) => (made.marks?.length ? made.marks : (made.findings || []).map((text) => (typeof text === 'string' ? { text, what: text, place: '', fix: '' } : text))).concat((made.local?.findings || []).filter((f) => f.grave).map((f) => ({ place: f.at || '', what: f.what, fix: f.fix || '', text: f.what }))).slice(0, 8);
+  const open = (made) => (made.marks?.length ? made.marks : (made.findings || []).map((text) => (typeof text === 'string' ? { text, what: text, place: '', fix: '' } : text))).concat((made.local?.findings || []).filter((f) => f.grave).map((f) => ({ place: f.at || '', what: f.what, fix: f.fix || '', text: f.what }))).filter((f, i, all) => all.findIndex((x) => x.text === f.text) === i).slice(0, 8);
 
   // --- what he writes himself ---------------------------------------------------------------------------
   /** A longer text is read once more before it is handed over, see ../critic/writing.js. The sentence that is spoken stays. */
@@ -321,7 +321,7 @@ module.exports = (ctx) => {
       if (v.by === 'made') acts.push({ label: 'Open', send: 'island:critic', data: { id: v.id, do: 'open' }, said: 'Opening' });
       acts.push(act('Better it once more', 'again', 'On it'), act('Good as it is', 'good', 'Good'));
     }
-    acts.push({ label: 'See it all', send: 'island:home', data: job ? `crew#${job.id}` : 'crew', quiet: acts.length > 2 });
+    acts.push({ label: 'See it all', send: 'island:home', data: v.by === 'made' ? `studio#${v.id}` : job ? `crew#${job.id}` : 'crew', quiet: acts.length > 2 });
     return view.card(v, { show, acts });
   }
   const before = jobs.cardOf;

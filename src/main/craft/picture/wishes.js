@@ -79,6 +79,7 @@ function wants(text) {
   if (!t || t.length > 600) return false;
   const [, versions, article = '', how = '', thing, after = ''] = NEW.exec(t) || [];
   if (!thing) return false;
+  if (/^posters?$/.test(thing) && require('../slides/wishes').wants(text)) return false; // one about their research, for a conference
   const made = new RegExp(`^${MAKE}`).test(t);
   if (/\b(?:bigger|smaller|larger|shorter|longer|darker|brighter|lighter|better|simpler|newer|nicer|existing|current|same|old|last|previous|second)\b/.test(how)) return false; // than which?
   // "The flyer" and "my logo" are there already, unless it is said what for: "design the poster for the school play".

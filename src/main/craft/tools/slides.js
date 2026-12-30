@@ -17,11 +17,11 @@ const WORDS = 130; // spoken in a minute
 module.exports = {
   key: 'slides', name: 'Slides',
   makes: 'presentations and research posters for PowerPoint, Google Slides and Canva',
-  asks: '', brief, wants, follows, critic: 'slides', words: false,
+  asks: '', brief, wants, follows, critic: 'slides', words: false, paths: true,
   check: (source) => check(source),
 
-  async make({ source, title, options = {}, dir, signal, step = () => {}, request = '', project = null }) {
-    const deck = build(source, { title, allowed: [request, project?.brief, project?.request, project?.source].filter(Boolean).join('\n') }), { slides } = deck, name = path.join(dir, 'deck');
+  async make({ source, title, options = {}, dir, signal, step = () => {}, request = '', given = '', project = null }) {
+    const deck = build(source, { title, allowed: [request, given, project?.brief, project?.request, project?.source].filter(Boolean).join('\n') }), { slides } = deck, name = path.join(dir, 'deck');
     const files = [], pictures = [], notes = [], base = String(title || deck.title);
     fs.writeFileSync(`${name}.pptx`, pptx(deck));
     files.push({ path: `${name}.pptx`, name: `${base}.pptx`, what: `${slides.length === 1 ? 'the poster' : `${slides.length} slides`}, every text and chart can be changed` });

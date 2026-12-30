@@ -72,7 +72,7 @@ module.exports = {
   },
   missing: 'GIMP isn’t on this PC. It’s free at gimp.org.',
   asks: 'May I start GIMP out of sight to edit your pictures? Your originals stay as they are.',
-  critic: 'photo',
+  critic: 'photo', paths: true,
 
   wants(text) {
     const s = String(text || '').trim();

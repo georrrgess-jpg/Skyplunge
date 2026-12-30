@@ -40,7 +40,7 @@ function sizeOf(file) {
 /**
  * Copies what is handed on into a folder of the job's own.
  * @param list [{ path, what, kind, from }], or { name, text } for what exists only as words yet  @param dir where to
- * @returns [{ name, path, what, kind, from, size }]
+ * @returns [{ name, path, what, kind, from, size, was: where it came from, for tools that only ever read }]
  */
 function collect(list, dir) {
   const taken = new Set(), out = [];
@@ -54,7 +54,7 @@ function collect(list, dir) {
       const name = plainName(own ? it.name : it.path, taken), to = path.join(dir, name);
       own ? fs.writeFileSync(to, it.text) : fs.copyFileSync(it.path, to, fs.constants.COPYFILE_FICLONE);
       left -= size;
-      out.push({ name, path: to, what: it.what || '', kind: it.kind || kindOf(name), from: it.from || '', size });
+      out.push({ name, path: to, what: it.what || '', kind: it.kind || kindOf(name), from: it.from || '', size, was: own ? to : it.path });
     } catch {} // moved or locked since: the source is told what there is, and not what there was
   }
   return out;
@@ -75,4 +75,14 @@ const tell = (inputs) => (inputs.length ? `These files lie in the folder where y
   return `- ${i.name}: ${[i.kind, i.what && i.what !== i.kind ? i.what : '', pixels && `${pixels} pixels`, i.from && `from “${i.from}”`].filter(Boolean).join(', ')}`;
 }).join('\n')}` : '');
 
-module.exports = { collect, place, tell, plainName, kindOf };
+/**
+ * The source for a tool that opens files by their whole path. The model writes the plain name and that is what is kept, so that
+ * a change next week still finds the file, whatever folder it lies in by then.
+ */
+function located(source, inputs = []) {
+  let out = String(source);
+  for (const i of inputs) out = out.replace(new RegExp(`(^|[\\s"'“(=:])${i.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s"'”)|,;])`, 'gim'), (_, before) => before + i.path);
+  return out;
+}
+
+module.exports = { collect, place, tell, located, plainName, kindOf };

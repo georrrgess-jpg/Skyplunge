@@ -112,13 +112,12 @@ test('what a tool looks at first is told to the model, its options stay, and wha
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = (o, name) => { const f = path.join(o.dir, name); fs.writeFileSync(f, name); return { path: f, what: name }; };
   const tool = {
-    key: 'x', name: 'X', brief: 'b', critic: 'none', prepare: async () => 'The table has 12 rows.',
-    look: async ({ given, ask, files }) => ({ text: `The clip is 9 s long. ${given.length > 5}`, options: { clip: 'a.mp4' }, may: await ask('cloud', 'May I?'), files }),
-    make: async (o) => (calls.push(['make', o.finishes, o.options.clip, o.seen.may]), { files: [file(o, 'quick.txt')], pictures: [], facts: { size: calls.length }, notes: [] }),
-    finish: async (o) => (calls.push(['finish', path.basename(o.dir), o.facts.size]), { files: [file(o, 'whole.txt')], notes: undefined }),
+    key: 'x', name: 'X', brief: 'b', critic: 'none', prepare: async ({ given, ask }) => ({ given: `The table has 12 rows, the clip is 9 s long. ${given}`, options: { clip: 'a.mp4' }, may: await ask('May I?', { key: 'cloud' }) }),
+    make: async (o) => (calls.push(['make', o.finishes, o.options.clip, o.ready.may]), { files: [file(o, 'quick.txt')], pictures: [], facts: { size: calls.length }, notes: [] }),
+    finish: async (o) => (calls.push(['finish', path.basename(o.dir), o.made.facts.size]), { files: [file(o, 'whole.txt')], notes: undefined }),
   };
-  const out = await make({ tool, request: 'cut it', dir, critic, craft: {}, rounds: 0, agree: async (key, q) => key === 'cloud' && q === 'May I?', think: async (input) => { sent.push(JSON.stringify(input)); return 'title: T\noptions: clip=other.mp4\n```\nsource\n```'; } });
-  assert.match(sent[0], /12 rows[^]*9 s long\. true/);
+  const out = await make({ tool, request: 'cut it', dir, critic, craft: {}, rounds: 0, given: 'From the essay.', ask: async (q, { key }) => key === 'cloud' && q === 'May I?', think: async (input) => { sent.push(JSON.stringify(input)); return 'title: T\noptions: clip=other.mp4\n```\nsource\n```'; } });
+  assert.match(sent[0], /12 rows, the clip is 9 s long\. From the essay\./);
   assert.deepEqual(calls, [['make', true, 'a.mp4', true], ['finish', 'whole', 1]]);
   assert.deepEqual([path.basename(out.files[0].path), out.facts.size, out.notes], ['whole.txt', 1, []]);
 });

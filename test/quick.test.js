@@ -159,7 +159,7 @@ test('a question that turns out to need the screen goes on to the main model', a
   await r.idle();
   assert.equal(r.requests.length, 1);
   assert.deepEqual(r.spoken, []);
-  r.say('Who is coming to dinner?');
+  r.say('Who painted the Night Watch?');
   await r.answered();
   assert.equal(r.requests.length, 1);
   r.say('Tell me a fact about displays');
@@ -424,12 +424,14 @@ test('talk in the room neither loses nor mutes an answer', async (t) => {
   r.talk.speechEnd(false); // a cough
   await r.answered();
   assert.deepEqual(r.spoken, ['Frank Herbert wrote it.']);
+  r.chats.push('Jane Austen wrote it.');
   r.say('Who wrote the novel Emma?');
   await sleep(15);
   r.say('Mm-hmm, pass the salt.');
-  await sleep(20);
+  await r.answered();
   await r.idle();
-  assert.match(r.lastText(), /Who wrote the novel Emma/);
+  assert.equal(r.spoken.at(-1), 'Jane Austen wrote it.');
+  assert.equal(r.requests.length, 0, 'and nobody is asked about the salt');
 });
 
 test('asking the user something is not giving up', () => {

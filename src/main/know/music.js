@@ -28,7 +28,7 @@ const A = ASKS;
 
 // Ableton writes the version and the edition into the name of the program: "Ableton Live 12 Suite.exe".
 const LIVE = [9, 10, 11, 12, 13].flatMap((n) => ['suite', 'standard', 'intro', 'lite', 'trial', 'beta'].map((e) => `ableton live ${n} ${e}`));
-const CUBASE = ['', 10, 11, 12, 13, 14, 15, 16].flatMap((n) => [`cubase${n}`, `cubase ${n}`.trim()]);
+const CUBASE = ['', 10, 11, 12, 13, 14, 15, 16].flatMap((n) => (n ? [`cubase${n}`, `cubase ${n}`] : ['cubase']));
 
 /** A site's own pages: its name at the end after a dash, or at the beginning. "BandLab alternatives" is about something else. */
 const site = (name) => new RegExp(`(?:^|[-–—|•] )${name}(?: Studio)?$|^(?:\\(\\d+\\+?\\) )?${name}(?: Studio)? [-–—|•] `, 'i');

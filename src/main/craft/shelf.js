@@ -8,6 +8,7 @@ const path = require('path');
 const { read, writeSync } = require('../safe-file');
 
 const MOST = 60;
+const EARLIER = 'Earlier versions'; // in the folder of the thing
 const BEFORE = 8; // versions of one thing that can be brought back
 const INPUTS = 60 << 20; // what lay beside a source is copied as long as it is no larger than this in all
 const nameOf = (title) => String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '').replace(/^(?:con|prn|aux|nul|com\d|lpt\d)$/i, '$& from Bob') || 'Made by Bob';
@@ -33,12 +34,12 @@ class Shelf {
   }
 
   /**
-   * `in` of a file names a folder within that of the thing, one deep: Stems, MIDI.
    * Puts a finished thing into the user's folder and remembers how it was made.
-   * @param made what ./maker.js gives, and inputs: what lay beside the source, see ./inputs.js
    * @param project the one that was gone on with, or null  @param whole the files refer to each other by name, so the newest take
    *   the places of the older ones, which are all kept beside them; when theirs could not be read, a new folder is begun
    * @param note(file) is told of each file, for undoing
+   * @param made what ./maker.js gives, and inputs: what lay beside the source, see ./inputs.js. A file may name a `folder` within
+   *   that of the thing: “Stems”, or “src/pages”
    * @returns the entry { id, tool, title, request, source, options, folder, files: [{ path, what, stamp }], picture, score, at, version, inputs }
    */
   async put({ tool, title, request, source, options, files, pictures = [], facts, score, findings, inputs = [], versions = [] }, { project = null, whole = false, note = async () => {} } = {}) {
@@ -51,21 +52,21 @@ class Shelf {
     }
     const version = (project?.version || 0) + 1, out = [];
     for (const f of files) {
-      const { name, ext } = path.parse(f.name || f.path), base = nameOf(name.replace(project && !whole ? / v\d+$/ : /$^/, '')), sub = (f.folder || f.in || '').split(/[\\/]/).filter(Boolean).map(nameOf).join(path.sep);
-      let to = path.join(folder, sub, `${base}${ext}`);
-      const before = project?.files.find((x) => path.resolve(x.path).toLowerCase() === path.resolve(to).toLowerCase());
-      if (sub) await fsp.mkdir(path.dirname(to), { recursive: true });
-      if (whole && fs.existsSync(to) && fs.readFileSync(to).equals(fs.readFileSync(f.path))) { out.push({ path: to, what: f.what || '', stamp: stamp(to) }); continue; }
+      const { name, ext } = path.parse(f.name || f.path), base = nameOf(name.replace(project && !whole ? / v\d+$/ : /$^/, '')), sub = String(f.folder || '').split(/[\\/]/).filter(Boolean).map(nameOf).join(path.sep);
+      const at = path.join(sub, `${base}${ext}`), into = path.join(folder, sub), before = project?.files.find((x) => path.relative(project.folder, x.path).toLowerCase() === at.toLowerCase()), about = { what: f.what || '', ...(f.kind && { kind: f.kind }) };
+      let to = path.join(folder, at);
+      if (sub) await fsp.mkdir(into, { recursive: true });
+      if (whole && fs.existsSync(to) && fs.readFileSync(to).equals(fs.readFileSync(f.path))) { out.push({ path: to, ...about, stamp: stamp(to) }); continue; }
       if (fs.existsSync(to)) {
         if (before && stamp(to) === known(before)) { // still as Bob made it, or what they changed is in the new one: the old one is kept beside it
-          const old = path.join(folder, 'Earlier versions', sub, `${base} v${project.version}${ext}`);
+          const old = path.join(folder, EARLIER, sub, `${base} v${project.version}${ext}`);
           await fsp.mkdir(path.dirname(old), { recursive: true });
           if (!fs.existsSync(old)) await fsp.rename(to, old);
         }
-        for (let n = version; fs.existsSync(to); n++) to = path.join(folder, sub, `${base} v${n}${ext}`);
+        for (let n = version; fs.existsSync(to); n++) to = path.join(into, `${base} v${n}${ext}`);
       }
       await fsp.copyFile(f.path, to, fs.constants.COPYFILE_EXCL);
-      out.push({ path: to, what: f.what || '', ...(f.kind && { kind: f.kind }), stamp: stamp(to) });
+      out.push({ path: to, ...about, stamp: stamp(to) });
       await note(to);
     }
     const id = project?.id || `${this.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -122,6 +123,14 @@ class Shelf {
     if (which === 'before') return done.at(-1) || drafts.at(-2) || null;
     if (which === 'last') return p;
     return done.find((v) => v.version === which) || (which === p.version ? (drafts.find((v) => v.draft === which) || p) : drafts.find((v) => v.draft === which)) || null;
+  }
+
+  /** Where a file of an earlier version lies now, or '' when it has been changed or taken away since. */
+  whereIs(p, { version }, f) {
+    const { name, ext } = path.parse(f.path), dir = path.join(p.folder, EARLIER, path.relative(p.folder, path.dirname(f.path)));
+    let others = [];
+    try { others = fs.readdirSync(dir).filter((n) => n.startsWith(`${name} v`) && path.extname(n) === ext); } catch {}
+    return [path.join(dir, `${name} v${version}${ext}`), f.path, ...others.map((n) => path.join(dir, n))].find((x) => fs.existsSync(x) && stamp(x) === f.stamp) || '';
   }
 
   /** Forgets how it was made. The files stay with the user. */

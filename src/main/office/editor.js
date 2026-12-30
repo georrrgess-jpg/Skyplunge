@@ -9,7 +9,7 @@ const EDIT = 50004;
 const BESIDE = /^(?:address and search bar|rename|menus?\b.*|search the menus.*)$/i; // what Chrome, Edge and Google call them
 const LANDS_MS = 400;
 
-/** Puts the cursor back into the document when it is in one of those boxes. It never clicks. */
+/** Puts the cursor back into the document when it is in one of those boxes. It never clicks. @returns true when it had to */
 async function toEditor(bob, signal) {
   const { uia, input } = bob;
   if (!GOOGLE.has(appOf(bob.front()))) return;
@@ -27,7 +27,7 @@ async function toEditor(bob, signal) {
       await sleep(40);
       name = await inBox();
     }
-    if (!name) return;
+    if (!name) return true;
   }
   throw new Error(`the cursor is in the box “${name}” and not in the document, so nothing was put in; click into the document first`);
 }

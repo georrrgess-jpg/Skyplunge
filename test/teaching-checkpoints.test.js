@@ -125,7 +125,8 @@ test('spoken checkpoints stay between buffered typing and the next click, includ
   assert.equal(b.part.teacher.seen().filter((x) => x.kind === 'checkpoint').length, 2);
   await b.over();
   const result = b.part.store.items[0] || b.part.teacher.made();
-  assert.deepEqual(result.lines.slice(-4), ['set Heading: Sales', 'checkpoint Save', 'press Save', 'checkpoint Saved']);
+  assert.equal(result.params[0].value, 'Sales'); // what was typed is a value with a name now, and stays as it was shown
+  assert.deepEqual(result.lines.slice(-4), ['set Heading: {heading}', 'checkpoint Save', 'press Save', 'checkpoint Saved']);
   assert.equal(b.requests.length, 0);
 });
 

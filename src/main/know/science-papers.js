@@ -72,14 +72,16 @@ const programs = [
     ],
   },
   {
-    key: 'scholar', page: /^Google Scholar$|[-–] Google Scholar$/i, said: /\bgoogle scholar\b|\b(?:find|search for|look for) (?:\w+ ){0,3}(?:peer.reviewed |scientific |academic |scholarly )(?:papers?|articles?|studies|sources)\b/i, ideas: FIND,
-    guide: 'Google Scholar. Straight to it: open https://scholar.google.com/scholar?q=WORDS&as_ylo=2022 (from that year on). Under each result: Cite, Cited by, Related articles, All versions; a free PDF stands on the right. Name only papers that are on the screen, with authors, year and link. Never invent a source. Many citations do not make a claim true: open the abstract.',
+    key: 'scholar', page: /[-–] Google Scholar$|^Google Scholar$/i, said: /\bgoogle scholar\b|\b(?:on|in) scholar\b|\bpeer.?reviewed\b|\b(?:scholarly|academic|scientific) (?:articles?|papers?|sources?|studies|journals?|literature)\b|\bfind (?:me )?(?:\w+ )?(?:papers|studies) (?:on|about)\b/i, ideas: ['Only from the last 5 years', 'Cite this one', 'Who cites this paper?'],
+    guide: 'Google Scholar. Search by address: https://scholar.google.com/scholar?q=WORDS&as_ylo=2022&as_yhi=2026 (years from and to; author:"J Smith", "exact words"). A link at the right, [PDF], is the free text. Not all is peer-reviewed: check the journal. Never make up a source or a page number.',
     jobs: [
-      [/\bcit(?:e|ation|ing)\b|\bapa\b|\bmla\b|\bbibtex\b/i, 'Cite: press Cite under the paper: MLA, APA, Chicago, Harvard to copy, BibTeX and EndNote as files. Compare it with the paper itself: names in capitals, missing pages and a preprint’s year are common mistakes.'],
-      [/\bby (?:the )?author|\bwritten by|\bpapers? (?:by|of|from)\b|\bjournal\b|\bin the title/i, 'Search words: author:"j smith", source:"nature", allintitle: words, "an exact phrase", -without, a OR b.'],
-      [/\bnewer|\brecent|\bwho cites|\bcited by|\bfollow/i, 'Newer work: press Cited by under a good paper, then Since year on the left, and tick Search within citing articles to add words.'],
-      [/\bfree\b|\bpdf\b|\bfull text|\bpaywall|\baccess\b/i, 'Free text: the link on the right, else All versions (a PDF of the author or a preprint). Otherwise the user’s library, or a kind mail to the author. Name which version was read.'],
-      [/\balert|\bnotify|\bkeep me/i, 'Alert: Create alert on the left below the results; it sends mails to the user: confirm.'],
+      [/\bby (?:the )?author|\bwritten by|\bpapers? (?:by|of|from)\b|\bin the title/i, 'Search words: author:"j smith", source:"nature", allintitle: words, "an exact phrase", -without, a OR b.'],
+      [/\bcit(?:e|ing|ations?)\b(?! (?:this|it|by)\b.*\bwho)|\bmla\b|\bapa\b|\bchicago\b|\bbibtex|\bbibliograph|\bendnote/i, 'Citing: press Cite under the result; `read` for MLA, APA, Chicago, Harvard, Vancouver, or BibTeX and EndNote below. Check names, year and capitals: they are often a little wrong.'],
+      [/\bwho (?:has )?cite|\bcited by|\bnewer (?:work|papers|studies)|\brelated|\bsimilar|\bbuil(?:d|t)s? on|\bcame (?:out )?after\b/i, 'Going on from a paper: Cited by under it shows newer work that uses it, Related articles what is close.'],
+      [/\bfull text|\bpdf\b|\b(?:cannot|can[’']?t|not) (?:open|read|get|access)|\bpaywall|\blibrary|\buniversity|\bschool\b|\baccess/i, 'Full text: [PDF] at the right, or All versions. Through a library: Settings, Library links, search the university, tick it, Save; its link then stands beside results. Else ask a librarian or the author.'],
+      [/\balerts?\b|\bkeep me|\bnotif|\btell me when|\bnew (?:papers|articles|ones) (?:come|on|about)/i, 'Alert: search, press Create alert on the left, look at the address, press Create alert (confirm: mails follow).'],
+      [/\bnewest|\blatest|\brecent|\bsince\b|\blast \w+ years|\b(?:19|20)\d\d\b|\bafter\b|\bbetween\b/i, 'Years: &as_ylo=FROM&as_yhi=TO in the address; Sort by date on the left shows only what is newly added.'],
+      [/\bsave|\bmy library|\blabel|\bkeep (?:it|this|these)/i, 'Keeping: press Save under the result; My library on top has them, with labels.'],
     ],
   },
   {
