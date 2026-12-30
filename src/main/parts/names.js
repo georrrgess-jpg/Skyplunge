@@ -58,7 +58,7 @@ module.exports = (ctx) => {
   };
   /** A name that they spell while they are at it. It is written like that here and from now on. */
   const alongside = (text) => text.replace(ALONG, (whole, heard, row) => {
-    const right = letters(row);
+    const right = letters(row, { name: true });
     if (/[^\p{L}'’]/u.test(right) || right.length < 3 || (key(heard)[0] !== key(right)[0] && !near(heard, right))) return whole;
     if (key(heard) !== key(right) && !EVERYDAY.has(key(heard))) learn(key(heard), right);
     return right;
@@ -68,7 +68,7 @@ module.exports = (ctx) => {
   function taught(text) {
     const t = text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, ''), m = WHEN.exec(t) || TAUGHT.exec(t);
     if (!m) return null;
-    const right = letters(m[2]).replace(/^(?:capital |with |like )+/i, '').trim(), heard = key(m[1].replace(/^(?:the name|the word)\s+/i, ''));
+    const right = letters(m[2], { name: true }).replace(/^(?:capital |with |like )+/i, '').trim(), heard = key(m[1].replace(/^(?:the name|the word)\s+/i, ''));
     if (!/^[\p{L}\p{N}][\p{L}\p{N}'’.& -]*$/u.test(right) || right.split(' ').length > 3 || EVERYDAY.has(heard) || heard.split(' ').length > 3) return null;
     // "The report is written in English" is no spelling.
     const name = /^\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)?$/u.test(right);

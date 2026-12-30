@@ -47,14 +47,18 @@ const digits = (text) =>
   });
 
 const LETTERS = /(?<![\p{L}\d'’&])(?:capital\s+)?(\p{L})(?:(?:\s*[-–.]\s*|\s+)(?:capital\s+)?\p{L}(?![\p{L}'’])){2,}/giu;
-/** "S-I-O-B-H-A-N" as one word. Capitals are kept where it is no name: "the N H S". */
-function letters(text) {
-  return text.replace(LETTERS, (row) => {
+// Three letters are a name after such words, if they can be spoken as one: "my name is T I M", but not "J F K" or "I B M".
+const NAMES = /(?:\bspel(?:led|t|ling|ls?)|\b(?:my|his|her|their|the|first|last|middle|sur|nick) ?names?|\bcall (?:me|him|her|them)|\bnamed)\b[\s:,“"']*(?:(?:is|it|as|like|that|this|out)\b[\s:,“"']*){0,2}$/i;
+const SPOKEN = /^(?:[^aeiou][aeiouy][^aeiou]|[^aeiou][aeiouy]{2}|[aeiou][^aeiou][aeiouy]|[aeiou]{2}[^aeiou]|[aeiou](?:([^aeiou])\1|sh|rt|lf))$/i;
+/** "S-I-O-B-H-A-N" as one word. Capitals are kept where it is no name: "the N H S". @param name it is known to be one */
+function letters(text, { name = false } = {}) {
+  return text.replace(LETTERS, (row, ...more) => {
     const all = row.replace(/\bcapital\b/gi, ' ').match(/\p{L}/gu);
     // "I a m" and the like are words, not letters.
     const word = all.join('');
     if ((!/[-–.]/.test(row) && word !== word.toUpperCase()) || 'abcdefghijklmnopqrstuvwxyz'.includes(word.toLowerCase())) return row;
-    return all.length === 3 && !/-/.test(row) ? all.join('').toUpperCase() : all[0].toUpperCase() + all.slice(1).join('').toLowerCase();
+    const at = more.find((x) => typeof x === 'number'), short = all.length === 3 && !/-/.test(row);
+    return short && !(SPOKEN.test(word) && (name || NAMES.test(text.slice(0, at)))) ? all.join('').toUpperCase() : all[0].toUpperCase() + all.slice(1).join('').toLowerCase();
   });
 }
 

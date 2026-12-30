@@ -94,7 +94,7 @@ function heard(said, { whole = false } = {}) {
   if (named && !whole) return { aside: raw.slice(named[0].length) };
   const bare = raw.replace(/[.!?\s]+$/, ''), change = CHANGE.exec(bare), spell = SPELLS.exec(bare);
   if (spell && !whole) {
-    const word = letters(spell[1]).replace(/[^\p{L}\d'’ -]/gu, '');
+    const word = letters(spell[1], { name: true }).replace(/[^\p{L}\d'’ -]/gu, '');
     if (word !== spell[1] || !/ /.test(word)) return { order: 'spell', to: word };
   }
   const maybe = change && { from: spelled(change[1]), to: spelled(change[2]) };

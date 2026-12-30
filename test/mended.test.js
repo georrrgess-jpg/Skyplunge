@@ -41,6 +41,8 @@ test('addresses and numbers that are read out letter by letter', () => {
     ['The dot is small, look at Dot and me.'], ['One two three four.'], ['It takes two or three.'], ['Nine one one.'],
   ]);
   table(letters, [['spelled S-I-O-B-H-A-N', 'spelled Siobhan'], ['the N H S said'.replace(/N H S/, 'N H S'), 'the NHS said'], ['I a m'], ['vitamin C, D, E and K']]);
+  table(letters, [['My name is T I M.', 'My name is Tim.'], ['her name is A N N, not Anna', 'her name is Ann, not Anna'], ['It is spelled Z O E', 'It is spelled Zoe'], ['spelled L-E-E', 'spelled Lee'], ['call me J O E', 'call me Joe'],
+    ['spelled I B M', 'spelled IBM'], ['my name is J F K', 'my name is JFK'], ['the B B C and the U S A', 'the BBC and the USA'], ['named after the N H S', 'named after the NHS'], ['My name is Tim.']]);
 });
 
 test('whoever listens gets the sentence as it was meant, also when OpenAI puts a word right later', () => {

@@ -28,6 +28,7 @@ test('signs are written, words that sound like signs stay words', () => {
   for (const t of ['I love the Victorian period', 'Write the word period', 'Write the letter period for me']) writes(t, t);
   assert.equal(heard('Hi Bob, thanks for your letter.').text, 'Hi Bob, thanks for your letter', 'a letter to somebody of his name');
   assert.equal(heard('Bob, open Chrome.').aside, 'open Chrome.');
+  assert.deepEqual(['spell that T I M', "it's spelled A N N.", 'spell that S-I-O-B-H-A-N', 'spell that I B M'].map((s) => heard(s).to), ['Tim', 'Ann', 'Siobhan', 'IBM']);
 });
 
 /** A document with a cursor, and Bob with nothing but the part for this. */
