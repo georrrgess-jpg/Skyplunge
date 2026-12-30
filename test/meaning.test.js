@@ -1,0 +1,77 @@
+'use strict';
+// What a wish is made of, and that all of it is done: its parts and limits, who may take it, the line for the model, what
+// was left out at "done", and which window "the other one" is.
+require('./own-home');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { wish } = require('../src/main/sense/wish');
+const { unheard, torn } = require('../src/main/sense/covers');
+const { outlineOf } = require('../src/main/sense/outline');
+const { ticked } = require('../src/main/sense/ticked');
+const { pointsTo, spelled, lineOf, costs } = require('../src/main/sense/refs');
+const { everyone } = require('./all-parts');
+
+const parts = (t) => wish(t).parts.map((p) => p.text), did = (...lines) => ({ text: () => lines.join('\n') });
+const open = (...titles) => titles.map((title, i) => ({ id: i + 1, title, exe: title.split(' - ').at(-1), front: !i }));
+
+test('every part of a wish is told apart, and one deed stays one', () => {
+  assert.deepEqual(parts('open the report, fix the typos and send it to Ann'), ['open the report', 'fix the typos', 'send it to Ann']);
+  for (const one of ['open Spotify', 'write a mail to Tom and Ann', 'put salt and pepper on the shopping list', 'find out what time the shop opens']) assert.equal(parts(one).length, 1, one);
+});
+
+test('limits stay with what they are about, and what is taken back is gone', () => {
+  const w = wish('write to Ann about the lease but don’t send it yet');
+  assert.equal(w.parts.length, 1);
+  assert.match([...w.keep, ...w.parts.flatMap((p) => p.not)].join(' '), /send/);
+  assert.deepEqual(parts('close the Ableton window, no not that one, the other'), ['close the other Ableton window']);
+  assert.ok(!parts('open Word and Excel, no, forget Excel').join(' ').includes('Excel'));
+});
+
+test('a skill that reads only half of a sentence does not get it', () => {
+  const timer = (t) => /^set a timer for \d+ minutes/.test(t);
+  assert.deepEqual(unheard('set a timer for 5 minutes', timer), []);
+  assert.deepEqual(unheard('set a timer for 5 minutes and open the recipe', timer), ['open the recipe']);
+  assert.equal(torn('open Word'), false);
+});
+
+test('the line for the model: none for a short wish, and short for a long one', () => {
+  const none = outlineOf('open the report');
+  assert.ok(!none?.text);
+  const o = outlineOf('open the report, fix the typos and send it to Ann, but keep the headings');
+  for (const w of ['open the report', 'fix the typos', 'send it to Ann', 'keep the headings']) assert.ok(o.text.includes(w), w);
+  assert.ok(o.text.length / 4 < 150);
+});
+
+test('a part that left no trace is noticed before he says done, and a broken limit too', () => {
+  const said = 'open the budget, add a row for travel and mail it to Tom';
+  assert.deepEqual(ticked(said, did('open budget.xlsx', 'type Travel'), 'Done.').missing.map((p) => p.text || p), ['mail it to Tom']);
+  assert.deepEqual(ticked(said, did('open budget.xlsx', 'type Travel', 'mail tom@example.com budget'), 'Done.').missing, []);
+  assert.equal(ticked('write to Ann that I am late but don’t send it', did('type I am late', 'click Send'), 'Done.').broken.length, 1);
+  assert.equal(ticked('write to Ann that I am late but don’t send it', did('type I am late'), 'Done.').broken.length, 0);
+});
+
+test('“the other one” has a name where only one can be meant', () => {
+  const two = open('drums.als - Ableton Live', 'bass.als - Ableton Live', 'Inbox - Outlook');
+  assert.deepEqual(pointsTo('close the other one', two), { words: 'the other one', to: 'bass.als', likely: ['bass.als'], sure: true });
+  assert.equal(spelled('switch to the other window', two), 'switch to bass.als');
+  assert.equal(pointsTo('on the other hand', two), null);
+  assert.equal(pointsTo('close the other tabs', two), null);
+  assert.equal(pointsTo('open the other Photoshop file', two), null);
+});
+
+test('he asks only where the wrong one could not be brought back', () => {
+  const three = open('a - Word', 'b - Word', 'c - Word');
+  assert.match(lineOf('delete the last page in the other document', three), /ask which/);
+  assert.match(lineOf('copy that into the other one', three), /likeliest.*no question/);
+  assert.equal(costs('copy it, but don’t send it'), false);
+  assert.ok(!/secret/.test(lineOf('use the other one', open('a - Word', 'secret - InPrivate - Microsoft Edge', 'b - Word'))));
+});
+
+test('through the whole app: half of a sentence is never done as if it were all', async (t) => {
+  const b = await everyone(t);
+  b.input.windows = open('drums.als - Ableton Live', 'bass.als - Ableton Live');
+  assert.equal(b.talk.reading('switch to the other one').text, 'switch to bass.als');
+  const took = (s) => b.talk.skillFor(s);
+  assert.ok(took('set a timer for 5 minutes'));
+  assert.ok(!took('set a timer for 5 minutes and tell me which of these flats is cheapest'));
+});
