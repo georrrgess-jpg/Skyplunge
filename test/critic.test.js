@@ -32,6 +32,7 @@ test('a verdict is read as models write it', () => {
     assert.ok(v.score > 6 && v.score < 7, String(v.score));
   }
   assert.equal(verdict.read('score: 7.5\nwrong: nothing', { about }).score, 7.5, 'one number is enough');
+  assert.deepEqual(verdict.read('score: 7\nwrong: hand: a bare ball > fingers\nchange\n<<<<\nball(1)\n====\nball(2)\n>>>>', { about }).findings.map((f) => f.place), ['hand'], 'a change without its fence is no finding');
   assert.equal(verdict.read('points: wish 9, shape 3, detail 9, surface 9, light 9', { about }).score, 6, 'a point that fails holds down the whole');
   assert.equal(verdict.read('Lovely! I would not change a thing.', { about }), null);
   assert.equal(verdict.read('', { about }), null);

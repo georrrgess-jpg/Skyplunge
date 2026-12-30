@@ -81,7 +81,8 @@ function read(reply, { about, local = null } = {}) {
   const said = total !== undefined ? Math.min(10, Number(total.replace(',', '.'))) : null, own = enough ? overall(points, about) : null;
   const score = own ?? said;
   if (score === null) return null;
-  const wrong = every(text, 'wrong'), findings = wrong.split(/\s*\|\s*|\n+/).map(bare).filter((s) => s.length > 3 && !NOTHING.test(s)).map(finding).slice(0, 8);
+  // A change that came without its fence is no finding.
+  const wrong = every(text, 'wrong').replace(/\n[ \t`]*(?:change[ \t]*\n[ \t]*)?<{4}[^]*$/, ''), findings = wrong.split(/\s*\|\s*|\n+/).map(bare).filter((s) => s.length > 3 && !NOTHING.test(s)).map(finding).slice(0, 8);
   const than = section(text, 'than before'), lost = section(text, 'lost'), how = '^\\W*(?:(?:much|slightly|clearly|far|somewhat|a (?:bit|little|lot)) )?';
   return {
     score: honest(score, local), points, findings, strongest: bare(section(text, 'strongest').split('\n')[0]),
