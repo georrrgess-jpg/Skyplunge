@@ -1,0 +1,45 @@
+wish: create an anki deck about derivatives and the quadratic formula with 12 cards
+title: Derivatives
+```
+deck: Maths::Derivatives
+tags: maths calculus
+
+Q: What does the derivative \(f'(a)\) tell about the graph of \(f\) at \(x = a\)?
+A: The slope of the tangent there
+
+Q: Which limit defines \(f'(x)\)?
+A: \[f'(x) = \lim_{h \to 0} \frac{f(x+h) - f(x)}{h}\]
+
+C: Power rule: \(\frac{d}{dx} x^n = {{c1::n x^{n-1}}}\)
+E: It holds for every real \(n\), where \(x^n\) is defined.
+
+C: \(\frac{d}{dx} \sin x = {{c1::\cos x}}\) and \(\frac{d}{dx} \cos x = {{c2::-\sin x}}\)
+
+Q: What is the derivative of \(\ln x\) for \(x > 0\)?
+A: \(\frac{1}{x}\)
+
+C: Product rule: \((fg)' = {{c1::f'g + fg'}}\)
+
+Q: Which rule do you need for \(\sin(x^2)\)?
+A: The chain rule
+E: \(2x\cos(x^2)\): the outer derivative times the inner one.
+
+Q: What is \(\frac{d}{dx} e^{3x}\)?
+A: \(3e^{3x}\)
+
+Q: Why is \(f'(a) = 0\) not enough for a maximum at \(a\)?
+A: It could also be a minimum or a saddle point
+E: \(x^3\) at 0 is flat, but has neither.
+
+Q: Which sign has \(f''(a)\) at a maximum with \(f'(a) = 0\) and \(f''(a) \neq 0\)?
+A: Negative
+E: Memory aid: a sad mouth curves down.
+
+deck: Maths::Quadratic formula
+tags: maths algebra
+C: The solutions of \(ax^2 + bx + c = 0\) are \(x = \frac{-b \pm \sqrt{ {{c1::b^2 - 4ac}} }}{ {{c2::2a}} }\).
+
+Q: How many real solutions does \(ax^2+bx+c=0\) have when \(b^2-4ac < 0\)?
+A: None
+E: The root of a negative number is not real; there are two complex ones.
+```
