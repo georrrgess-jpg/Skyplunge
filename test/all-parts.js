@@ -88,6 +88,7 @@ async function everyone(t, options) {
   add('deck');
   add('desk');
   add('dictation');
+  add('ears');
   add('easier');
   add('dinner');
   add('quick');

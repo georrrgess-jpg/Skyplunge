@@ -13,7 +13,11 @@ const ASKED = 60000; // he waits longer for an answer
 const BUSY = 2000; // how soon he looks again when he was in the middle of something, or still talking
 const FAREWELL = 2500; // “See you soon!” is still said
 const TRIAL = 60000; // a test ends by itself
-const STRANGERS = 3, AGAIN = 2; // sentences in a row that were not for him, and he dozes off. Sooner when that has happened before
+// Sentences in a row that were not for him, and he dozes off. To tell that costs nothing any more (addressed.js), only the
+// writing down does, less than a cent for these. It used to be three, and then he missed what came next without his name.
+const STRANGERS = 25;
+const AGAIN = 12; // when that has happened before, or a call or a film goes on
+const CALLED = 3; // whoever has called him by name knows how to
 const MINUTE = 60000;
 const UNDECIDED = 10000; // for the first words to be written down
 const FEW_WORDS = 5; // that many without his name, and it was not for him
@@ -176,8 +180,9 @@ class Wake {
 
   /** The television, or a call: he need not hear, and pay for, all of it. What is being said now is heard out, once. */
   enoughOf() {
-    if (this.strangers < this.enough || !(this.settings.get('doze') > 0)) return;
-    if (!this.free(this.strangers > this.enough)) return;
+    const room = this.talk.ears?.room?.() || {}, enough = this.byName ? CALLED : room.call || room.sound === 'video' ? Math.min(AGAIN, this.enough) : this.enough;
+    if (this.strangers < enough || !(this.settings.get('doze') > 0)) return;
+    if (!this.free(this.strangers > enough)) return;
     if (this.byName) return void this.rest();
     this.doze({ why: 'talk' });
   }

@@ -119,7 +119,7 @@ class ForHim {
   show(text, go) {
     this.close();
     const open = (this.open = { text, go, found: this.found, at: Date.now() });
-    this.timer = setTimeout(() => this.open === open && this.close(), OPEN_MS);
+    this.timer = setTimeout(() => this.open === open && (this.close(), this.talk.emit('overheard')), OPEN_MS);
     this.timer.unref?.();
     this.note('room', text);
     this.talk.emit('maybe', { text });
