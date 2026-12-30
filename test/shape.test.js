@@ -226,6 +226,11 @@ test('a look inside is only shown when it is right', async (t) => {
   near(volume(half), 7859, 12);
 });
 
+test('letters that stand out 1 mm from a wall need no support, a shelf does', () => {
+  assert.equal(found('translate([-30, 0, 0]) cube([60, 20, 40]); translate([0, 0.01, 20]) rotate([90, 0, 0]) label("SAMIRA", 9, 1);'), '');
+  assert.match(found('translate([-30, 0, 0]) cube([60, 20, 40]); translate([-20, -8, 20]) cube([40, 8.01, 4]);'), /8 mm stick out over nothing at 20 mm height/);
+});
+
 test('letters can be told how wide they are', () => {
   const b = checks.boxOf(whole('label("NOOR", 10, 1, w = 42);').points);
   near(b.size[0], 42, 0.01);
