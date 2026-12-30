@@ -457,4 +457,138 @@ void setup() { WiFi.begin("name", "word"); pinMode(34, OUTPUT); }
 void loop() { int v = analogRead(25); digitalWrite(34, v > 2000); }`, [/ADC2|Wi-Fi/i, /34.*input|only.*input/i]],
 };
 
-module.exports = { GOOD, POOR };
+// Larger ones without a sketch, for the drawings.
+const LARGE = {
+'Digit counter':`board uno
+part u1 74hc595
+part d1 7segment common=cathode
+${'ABCDEFG'.split('').map((x,i)=>`part r${i+1} resistor 330`).join('\n')}
+net DS: board.11 u1.DS
+net SHCP: board.13 u1.SHCP
+net STCP: board.10 u1.STCP
+${'ABCDEFG'.split('').map((x,i)=>`net Q${i}: u1.Q${i} r${i+1}.1\nnet S${x}: r${i+1}.2 d1.${x}`).join('\n')}
+net 5V: board.5V u1.VCC u1.MR
+net GND: board.GND u1.GND u1.OE d1.COM`,
+'Relay lamp':`board nano
+part b1 button
+part r1 resistor 10k
+part k1 relay
+part q1 2N2222
+part rb resistor 1k
+part m1 motor
+part d1 1N4007
+part bat1 battery 6V
+net BTN: board.2 b1.1 r1.1
+net IN: board.4 k1.IN
+net 5V: board.5V b1.2 k1.VCC
+net GND: board.GND r1.2 k1.GND q1.E bat1.-
+net PWM: board.3 rb.1
+net B: rb.2 q1.B
+net DRAIN: q1.C m1.2 d1.A
+net VM: bat1.+ m1.1 d1.K`,
+'Weather station with clock':`board uno
+part lcd1 lcd
+part rtc1 rtc
+part o1 oled
+part j1 joystick
+part e1 encoder
+part ds1 ds18b20
+part r1 resistor 4.7k
+part b1 button
+net SDA: board.A4 lcd1.SDA rtc1.SDA o1.SDA
+net SCL: board.A5 lcd1.SCL rtc1.SCL o1.SCL
+net X: board.A0 j1.VRX
+net Y: board.A1 j1.VRY
+net JS: board.7 j1.SW
+net CLK: board.2 e1.CLK
+net DT: board.3 e1.DT
+net ESW: board.4 e1.SW
+net DATA: board.8 ds1.DATA r1.1
+net BTN: board.9 b1.1
+net 5V: board.5V lcd1.VCC rtc1.VCC o1.VCC j1.VCC e1.VCC ds1.VCC r1.2
+net GND: board.GND lcd1.GND rtc1.GND o1.GND j1.GND e1.GND ds1.GND b1.2`,
+'Keypad lock':`board mega
+part k1 keypad
+part lcd1 lcdpins
+part pot1 pot 10k
+part r1 resistor 220
+part s1 stepper
+part ir1 ir
+part rgb1 rgb common=cathode
+part r2 resistor 220
+part r3 resistor 220
+part r4 resistor 220
+${[1,2,3,4].map(i=>`net R${i}: board.${21+i} k1.R${i}\nnet C${i}: board.${25+i} k1.C${i}\nnet IN${i}: board.${29+i} s1.IN${i}`).join('\n')}
+net RS: board.12 lcd1.RS
+net E: board.11 lcd1.E
+net D4: board.5 lcd1.D4
+net D5: board.4 lcd1.D5
+net D6: board.3 lcd1.D6
+net D7: board.2 lcd1.D7
+net V0: pot1.W lcd1.V0
+net A: r1.2 lcd1.A
+net IR: board.7 ir1.OUT
+net RED: board.8 r2.1
+net R: r2.2 rgb1.R
+net GREEN: board.9 r3.1
+net G: r3.2 rgb1.G
+net BLUE: board.10 r4.1
+net B: r4.2 rgb1.B
+net 5V: board.5V lcd1.VDD pot1.1 r1.1 s1.VCC ir1.VCC
+net GND: board.GND lcd1.VSS lcd1.RW lcd1.K pot1.3 s1.GND ir1.GND rgb1.COM`,
+'Dark switch without a board':`part bat1 battery 9V
+part ldr1 ldr
+part r1 resistor 10k
+part q1 2N2222
+part led1 led red
+part r2 resistor 330
+net VCC: bat1.+ r1.1 r2.1
+net B: r1.2 ldr1.1 q1.B
+net A: r2.2 led1.A
+net K: led1.K q1.C
+net GND: bat1.- ldr1.2 q1.E`,
+'LED on a battery':`part bat1 battery 9V
+part b1 button
+part r1 resistor 470
+part led1 led red
+net P: bat1.+ b1.1
+net S: b1.2 r1.1
+net A: r1.2 led1.A
+net GND: led1.K bat1.-`,
+'Eight LEDs':`board uno
+${[...Array(8)].map((_,i)=>`part led${i+1} led red\npart r${i+1} resistor 220\nnet P${i+2}: board.${i+2} r${i+1}.1\nnet A${i+1}: r${i+1}.2 led${i+1}.A`).join('\n')}
+net GND: board.GND ${[...Array(8)].map((_,i)=>`led${i+1}.K`).join(' ')}`,
+'Robot':`board uno
+part u1 l298n
+part m1 motor
+part m2 motor
+part bat1 battery 9V
+part us1 sonar
+part s1 servo
+part q1 IRLZ44N
+part rg resistor 220
+part rp resistor 10k
+part p1 pump
+part d1 1N4007
+net ENA: board.5 u1.ENA
+net IN1: board.7 u1.IN1
+net IN2: board.8 u1.IN2
+net IN3: board.9 u1.IN3
+net IN4: board.10 u1.IN4
+net ENB: board.6 u1.ENB
+net O1: u1.OUT1 m1.1
+net O2: u1.OUT2 m1.2
+net O3: u1.OUT3 m2.1
+net O4: u1.OUT4 m2.2
+net VM: bat1.+ u1.12V p1.1 d1.K
+net TRIG: board.12 us1.TRIG
+net ECHO: board.13 us1.ECHO
+net SERVO: board.3 s1.PWM
+net PUMP: board.11 rg.1
+net G: rg.2 q1.G rp.1
+net D: q1.D p1.2 d1.A
+net 5V: board.5V us1.VCC s1.V+
+net GND: board.GND bat1.- u1.GND us1.GND s1.GND q1.S rp.2`,
+};
+
+module.exports = { GOOD, POOR, LARGE };
