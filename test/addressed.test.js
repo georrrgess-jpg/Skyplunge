@@ -35,6 +35,7 @@ test('right after his answer the talk simply goes on', () => {
     ['How tall is the Eiffel Tower?', '330 metres.', ['And how old is it?', 'Who built it?', 'Is that taller than the Shard?', 'Can you book me a ticket?', 'Where is it again?', 'Are you sure?']],
     ['Move the lamp to the left.', 'Done.', ['A bit more.', 'Is it straight now?', 'No, too far.', 'Does that look right to you?', 'Now the chair.']],
   ];
+  assert.notEqual(at('Honey, can you get the door?', { quiet: 7000, theirs: talks[0][0], his: talks[0][1] }).act, 'do', 'said to somebody else');
   for (const quiet of [2000, 8000, 20e3]) for (const [theirs, his, more] of talks) for (const text of more) assert.equal(at(text, { quiet, theirs, his }).act, 'do', `${text} after ${quiet} ms`);
 });
 

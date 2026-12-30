@@ -204,7 +204,7 @@ function judge(text, scene, { habits = {}, all = weights(), bold = 0, whole = fa
   // A question, a wish or what one of his skills knows, within seconds of their talk with him, and nobody else has spoken since: that is the talk going on.
   // A question to "you" while he works is mostly about his work, and an answer costs next to nothing. What he misses in a job, it goes wrong by,
   // and a "stop" that he misses is worse than one that was for the children.
-  const goesOn = found.near >= 0.75 && !found.roomAt && (found.asks || found.order || found.wish || found.plan || found.skill);
+  const goesOn = found.near >= 0.75 && !found.roomAt && !found.other && (found.asks || found.order || found.wish || found.plan || found.skill);
   const does = found.yesNo ? REFUSES : costly ? COSTLY_DO : found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : found.asks && !found.off ? ASKS_ON : GOES_ON) : found.known || found.works ? KNOWN : DO;
   // His own words out of the speakers are nobody's. After a question they are an answer: "the second one".
   const himself = (found.echo > 0.9 || (found.echo > 0.6 && list(text).length > 5)) && !found.asked && !found.yes && !found.named && !/\?\s*$/.test(text) && list(text).length > 2;
