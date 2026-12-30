@@ -67,7 +67,9 @@ function pieces(t) {
 }
 
 // --- changes of mind ----------------------------------------------------------------------------------
-const TURN = `(?:no+(?=\\s*[,.!–—-]|\\s+(?:the|a|an|to|for|from|in|on|at|by|with|as|it|that|this|those|these|not|wait|sorry|actually|make|i|my|let's|hang|hold|scratch|only|just|don't|what's|what is|${VERB})\\b(?!\\s+(?:is|are))|$)|eh|nope|nah|wait(?! (?:for|until|till|\\d))|hang on|hold on(?! to)|sorry|oops|whoops|scratch that|strike that|forget (?:that|it)(?! |$)|correction|my (?:bad|mistake)|on second thoughts?|change of plans?|i changed my mind|or rather|rather|not that(?: one)?|never ?mind(?: that)?|i mean(?:t)?|actually|i take that back|let me rephrase(?: that)?)`;
+/** "No API and no save" is a limit; only "no, save" changes anything. */
+const BARE = '\\s+(?:sav(?:e|ing)|print(?:ing|out)?|cop(?:y|ies)|export|preview|repeats?|edits?|changes?|undo|questions?)\\s*(?:$|[,.!]|and\\b)';
+const TURN = `(?:no+(?!${BARE})(?=\\s*[,.!–—-]|\\s+(?:the|a|an|to|for|from|in|on|at|by|with|as|it|that|this|those|these|not|wait|sorry|actually|make|i|my|let's|hang|hold|scratch|only|just|don't|what's|what is|${VERB})\\b(?!\\s+(?:is|are))|$)|eh|nope|nah|wait(?! (?:for|until|till|\\d))|hang on|hold on(?! to)|sorry|oops|whoops|scratch that|strike that|forget (?:that|it)(?! |$)|correction|my (?:bad|mistake)|on second thoughts?|change of plans?|i changed my mind|or rather|rather|not that(?: one)?|never ?mind(?: that)?|i mean(?:t)?|actually|i take that back|let me rephrase(?: that)?)`;
 const TURNED = i(`^(?:(?:and|but|or|oh|um+|uh+|hmm+|so|well|yeah)[\\s,]+)*(${TURN})(?![\\w'])(?:[\\s,.!:–—-]+(?:${TURN}|oh|um+|uh+|and|please|it'?s|that'?s|let'?s (?:do|say|make it|go with)|make (?:it|that)|do|rather|say(?= ${NUMBER}))(?![\\w']))*[\\s,.!:–—-]*`);
 const FIRMLY = /scratch|strike|forget|take that back|changed? (?:my mind|of plan)|never ?mind|rephrase|no|wait|hang on|hold on|sorry|mean|correction|rather|second thought|not that/i;
 const INSTEAD = /[\s,]+(?:instead|rather)$/i;

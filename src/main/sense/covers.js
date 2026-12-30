@@ -40,12 +40,16 @@ function cut(text, part) {
 function unheard(text, takes, hands = '') {
   const w = wish(text);
   if (hands === 'all' || simple(w)) return [];
-  const limits = hands === 'limits' ? [] : [...w.parts.flatMap((p) => [...p.not, ...p.when]), ...w.keep], parts = w.parts.length > 1 ? w.parts.map((p) => p.text).filter((p) => hands !== 'limits' || !takes(p)) : []; // "more formal and remove the emojis": both are his
+  const limits = hands === 'limits' ? [] : [...w.parts.flatMap((p) => [...p.not, ...p.when]), ...w.keep], parts = w.parts.length > 1 ? w.parts.map((p) => p.text).filter((p) => !REPORT.test(p)).filter((p) => hands !== 'limits' || !takes(p)) : []; // "more formal and remove the emojis": both are his
   return [...parts, ...limits].filter((p) => { const t = without(text, p), gone = t && cut(text, p); return t && takes(t) && (!gone || takes(gone)); });
 }
 
+/** "When I say go, I mean start" gives a word its meaning, and takes nothing back. */
+const NAMES = /^(?:when(?:ever)?|if) (?:i|we) (?:say|write|type|call|ask|mention|talk)\b.*\bmean\b/i;
+/** "… and then tell me": he says so anyway, whoever does it. */
+const REPORT = /^(?:and |then )*(?:tell me|let me know|say so)(?: (?:when|once) (?:it's|it is|you're|that's|you are) (?:done|finished|ready))?$/i;
 /** They changed their mind in it, and it still says both: "at four, or no, quarter past five". */
-const torn = (text) => { const w = wish(text); return w.turned && w.parts.length > 0; };
+const torn = (text) => { const w = wish(text); return !NAMES.test(text.trim()) && w.turned && w.parts.length > 0; };
 
 /** Whether the skill that has found something in a sentence may have it. Those that are about his own things on the screen know what they hear. */
 const heard = (skill, text, about, found) => skill.own || skill.all || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, (t) => skill.match(t, about), skill.heeds).length);
@@ -66,6 +70,6 @@ function here(text, known) {
 }
 
 /** Things to do, and not only a question: nobody who can only talk may have it. */
-const does = (text) => { const { parts } = wish(text); return parts.length > 1 && parts.some((p) => !p.question && !p.hint && !p.loose && !/^(?:tell|explain|say|give|show|describe|compare)\b/i.test(p.text)); };
+const does = (text) => { const { parts } = wish(text); return !/^what (?:does|do|did|would) .+ (?:mean|stand for)[?.!\s]*$/i.test(text) && parts.length > 1 && parts.some((p) => !p.question && !p.hint && !p.loose && !/^(?:tell|explain|say|give|show|describe|compare)\b/i.test(p.text)); };
 
 module.exports = { unheard, heard, all, here, torn, does, simple, without };
