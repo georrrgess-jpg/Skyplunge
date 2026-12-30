@@ -2,7 +2,8 @@
 // What people say when they want one formula as LaTeX, and the formulas they name inside of a longer wish. Without a model.
 //
 //   understand(text) => { said, latex, sure, notes, name } | null       heard(text) => the same, as a list
-const { toLatex } = require('./equation');
+const { late } = require('../../late');
+const { toLatex } = late(() => require('./equation'));
 
 const TEX = '(?:la ?tex|tex)(?: code| form| notation| syntax)?', POLITE = '(?:(?:please|hey|ok(?:ay)?|bob|now|and)[, ]+)*(?:(?:can|could|would) you (?:please )?)?', END = '(?:,? please)?[.!?]*$';
 const ONE = [

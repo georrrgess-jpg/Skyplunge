@@ -82,7 +82,7 @@ class ForHim {
 
   /** @returns { act, chance, why, signs }, see judge() */
   weigh(text, heard, options) {
-    return judge(straight(text), this.scene(text, heard, options), { habits: this.habits.by, bold: this.ignored > 1 ? 0.15 : 0 });
+    return judge(straight(text), this.scene(text, heard, options), { habits: this.habits.by, bold: this.ignored > 1 ? 0.04 : 0 });
   }
 
   /** Half a sentence, while they still speak: is it so plainly for him that he may begin? */
@@ -105,7 +105,8 @@ class ForHim {
     if (NOT_YOU.test(t) && this.last && now - this.last.at < BLAME_MS) return this.sorry(), 'over';
     const found = this.weigh(text, heard), { passed } = this;
     // Whoever says it again means him, and had to say it twice.
-    if (found.act !== 'do' && passed && now - passed.at < AGAIN_MS && clean(passed.text) && clean(passed.text) === clean(t) && passed.found.chance >= REPEATED && !this.room()?.call) {
+    if (found.act !== 'do' && passed && now - passed.at < AGAIN_MS && clean(passed.text) && clean(passed.text) === clean(t) && passed.found.chance >= (passed.found.signs.states || passed.found.signs.they ? 0.2 : REPEATED) && // whoever tells a story twice still tells a story
+      !this.room()?.call) {
       if (!passed.told) this.habits.learn(passed.found, true, 0.6);
       this.close();
       found.act = 'do';
@@ -114,6 +115,7 @@ class ForHim {
     this.found = found;
     if (found.act === 'do') {
       this.close();
+      this.ignored = 0;
       this.last = { text, found, at: now };
       if (Number.isFinite(heard.how?.loud) && Number.isFinite(heard.how?.tone) && found.chance > 0.75) this.voices = [...this.voices, { loud: heard.how.loud, tone: heard.how.tone }].slice(-VOICES);
     } else {
@@ -126,9 +128,9 @@ class ForHim {
   // --- in doubt -------------------------------------------------------------------------------------
   /** @param go does it after all */
   show(text, go) {
-    this.close();
+    if (this.open) this.unclaimed(); // they have gone on without a word about the last one
     const open = (this.open = { text, go, found: this.found, at: Date.now() });
-    this.timer = setTimeout(() => this.open === open && (this.close(), this.ignored++, this.talk.emit('overheard')), OPEN_MS);
+    this.timer = setTimeout(() => this.open === open && this.unclaimed(), OPEN_MS);
     this.timer.unref?.();
     this.talk.emit('maybe', { text });
     this.talk.emit('caption', { kind: 'say', maybe: true, voice: '', text: `“${short(text.replace(/[.\s]+$/, ''), 70)}”: was that for me?`, acts: [{ label: 'Yes', send: 'island:maybe', data: true }, { label: 'No', send: 'island:maybe', data: false }] });
@@ -140,7 +142,17 @@ class ForHim {
     if (!this.open) return;
     this.open = null;
     this.talk.emit('maybe', null);
-    if (clear) this.talk.emit('caption', { kind: 'clear' });
+    if (clear) this.talk.emit('caption', { kind: 'clear', maybe: true });
+  }
+
+  /** Nobody has said that it was for him: then it was talk in the room, as far as he can tell, and he asks a little less. */
+  unclaimed() {
+    const { open } = this;
+    this.close();
+    if (!open) return;
+    this.ignored++;
+    this.note('room', open.text, open.at, Math.max(0, 1 - 2 * (open.found?.chance || 0)));
+    this.talk.emit('overheard');
   }
 
   yes() {

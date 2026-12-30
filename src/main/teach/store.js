@@ -4,7 +4,7 @@
 const EventEmitter = require('events');
 const crypto = require('crypto');
 const { read, write, writeSync } = require('../safe-file');
-const { check, visible, gaps, valueOf, filledIn, MOST } = require('./lines');
+const { check, visible, gaps, valueOf, filledIn, started, MOST } = require('./lines');
 const { READY } = require('./ready');
 const know = require('../video/knowhow');
 const keep = require('../master/keep');
@@ -12,6 +12,7 @@ const { added } = require('../master/grade');
 
 const KINDS = new Set(['text', 'date', 'amount', 'file', 'choice', 'folder', 'number']);
 const MOST_SKILLS = 200, FILE_KIND = 'bob-skill';
+const OUTSIDE = /^["“']?(?:[\\/~]|[a-z]:|%|[a-z][\w+.-]+:)|(?:^|[\\/])\.\.(?:[\\/]|$)/i;
 const tidyText = (s, most) => visible(String(s ?? '')).replace(/[|{}\s]+/g, ' ').trim().slice(0, most);
 
 /** "My weekly invoice" and "the weekly invoices" are the same name. */
@@ -36,7 +37,12 @@ function proper(raw, { from = '' } = {}) {
   }
   for (const k of used) if (!params.some((p) => p.key === k)) throw new Error(`The skill has a gap called “${k}” that nothing is said about.`);
   // What a gap is filled with when nobody says anything is part of the step: "key {a}" is fine, and with "win+r" in it it is not.
-  if (from === 'file') filledIn({ lines, params }, Object.fromEntries(params.map((p) => [p.key, valueOf(p) ?? '']).filter(([, v]) => v)), { from });
+  if (from === 'file') {
+    const now = filledIn({ lines, params }, Object.fromEntries(params.map((p) => [p.key, valueOf(p) ?? '']).filter(([, v]) => v)), { from });
+    if (started(now)) throw new Error('This skill wants to use a command window, which one from a file may not.');
+    // Which file it is about, only the user says. A name is fine, a place is not.
+    if (params.some((p) => (p.source || ['file', 'folder'].includes(p.kind)) && [p.value, p.like, p.dir].some((v) => v && OUTSIDE.test(v)))) throw new Error('This skill names a file outside your own folders, which one from a file may not.');
+  }
   const wordings = [...new Set((Array.isArray(raw.wordings) ? raw.wordings : []).map((w) => tidyText(w, 80)).filter((w) => /\p{L}{2}/u.test(w) && keyOf(w) !== keyOf(name)))].slice(0, 8);
   // What he has learned from a video about each step, see ../video/knowhow.js. Somebody else's program is another one.
   const learned = lines.map((l) => /^learned\s+(s\d+)/i.exec(l)?.[1]).filter(Boolean), how = learned.length ? know.proper(raw.how) : null;
@@ -47,7 +53,7 @@ function proper(raw, { from = '' } = {}) {
 function belongs(p, all, from) {
   const other = (k) => k !== p.key && all.some((x) => x?.key === k), short = (s, n) => visible(String(s)).trim().slice(0, n);
   return {
-    ...(p.of && other(p.of) && typeof p.like === 'string' && p.like.includes('{}') ? { of: p.of, like: short(p.like, 200) } : {}), ...(p.ends && other(p.ends) ? { ends: p.ends } : {}), ...(p.source ? { source: true } : {}), ...(p.dir ? { dir: short(p.dir, 200) } : {}),
+    ...(p.of && other(p.of) && typeof p.like === 'string' && p.like.includes('{}') ? { of: p.of, like: short(p.like, 200) } : {}), ...(p.ends && other(p.ends) ? { ends: p.ends } : {}), ...(p.source ? { source: true } : {}), ...(/^s\d{1,3}$/.test(p.made || '') ? { made: p.made } : {}), ...(p.dir ? { dir: short(p.dir, 200) } : {}),
     ...(Array.isArray(p.options) && p.options.length ? { options: p.options.slice(0, 20).map((o) => tidyText(o, 60)).filter(Boolean) } : {}), ...(from !== 'file' && p.src?.file ? { src: { file: short(p.src.file, 300), column: short(p.src.column || '', 60), row: Number(p.src.row) || 0 } } : {}),
   };
 }

@@ -108,11 +108,11 @@ const programs = [
   },
   {
     key: 'gmail', page: / - Gmail$|^Gmail(?:$| [-–|:])| - \S+@\S+ - .+ Mail$/i, said: /\bgmail\b/i, ideas: MAIL,
-    guide: `Gmail. Search by address: open ${WEB.gmailSearch} (from:, subject:, has:attachment, newer_than:7d, is:unread; + between words). \`read\` gives the open email. In a reply use \`write\`. Sending is ctrl+enter and needs a confirm.`,
+    guide: `Gmail. Search by address: open ${WEB.gmailSearch} (from:, subject:, has:attachment, newer_than:7d, is:unread). \`read\` gives the open email. In a reply use \`write\`. Send: ctrl+enter, after a confirm.`,
     more: [
       [/\b(?:write|send|draft|compose|e-?mail (?!from|about|with)\w+|mail (?:to|him|her|them)|tell|invite|ask (?!me)|forward)\b/i, `New message filled in at once: open ${WEB.gmailDraft}, everything URL-encoded.`],
       [/\bforward\b|\breply/i, 'Reply and Forward are buttons below the open email.'],
-      [/\b(?:find|search|look (?:for|up)|where|which|older|newer|before|since|last (?:week|month|year)|attachments?|exact|except|without)\b|\b(?:e-?mails?|messages?|anything) (?:from|about|with)\b/i, 'Also: to: filename:pdf larger:10M older_than:1y before:2026/05/01 in:sent in:anywhere (with spam and trash) label: category:promotions; "exact words", -not, {this that} for or, dinner AROUND 5 friday.'],
+      [/\b(?:find|search|look (?:for|up)|where|which|older|newer|before|since|last (?:week|month|year)|attachments?|exact|except|without)\b|\b(?:(?:e-?)?mails|messages|anything) (?:from|about|with|(?:bigger|larger|smaller) than)\b/i, 'Also: to: filename:pdf larger:10M older_than:1y before:2026/05/01 in:sent in:anywhere (with spam and trash) label: category:promotions; "exact words", -not, {this that} for or, dinner AROUND 5 friday; + between words.', null, 'asked'],
     ],
     jobs: [
       [UNANSWERED, 'Unanswered: search in:sent newer_than:14d, `read`: where the user’s own mail is the last of the conversation, nobody has answered. Open to be sure.'],
@@ -142,8 +142,9 @@ const programs = [
   },
   {
     key: 'gcalendar', page: /^Google Calendar\b|[-–] Google Calendar$| - Calendar - /, said: /\bgoogle calendar\b/i, ideas: ['What’s on today?', 'Add an event', 'When am I free?'],
-    guide: 'Google Calendar. `read` gives the events in view. Keys when no box is focused: t today, d day, w week, m month, a a plain list, j and k forward and back, g to a date.',
+    guide: 'Google Calendar. `read` gives the events in view. Keys when no box is focused: t today, d day, w week, m month.',
     more: [
+      [/\b(?:next|previous|last|coming|following|(?:in|to) (?:january|february|march|april|may|june|july|august|september|october|november|december)|go to|jump|forward|back|list|agenda)\b/i, 'More keys: a a plain list, j and k forward and back, g to a date.', null, 'asked'],
       [/\b(?:add|new|create|put|plan|schedul\w*|book|set up|make|enter|invite|remind|meeting|appointment|event|dinner|lunch|call|party)\b/i, `New event: open ${WEB.googleEvent}, URL-encoded, their local time, without what is not known. Then press Save; confirm if people are invited.`],
     ],
     jobs: [
@@ -170,7 +171,7 @@ const programs = [
     guide: `Google Drive. Search: open ${WEB.driveSearch} (also type:pdf, owner:me, after:2026-01-01). Double-click opens, f2 renames; right-click has Share, Organize, Make a copy and Download. Sharing and deleting need a confirm.`,
     more: [
       [NEW_FILE, 'New files: https://docs.new, https://sheets.new, https://slides.new, https://forms.new.'],
-      [/\b(?:find|search|where|which|look for)\b/i, 'Also: title:, to:NAME shared with them, owner:EMAIL, before:, is:starred, type:folder, document, spreadsheet, presentation, image or video, "exact words", -not.'],
+      [/\b(?:find|search|where|which|look for|starred|show (?:me )?(?:all |the |my )*(?:files|documents|sheets))\b/i, 'Also: title:, to:NAME shared with them, owner:EMAIL, before:, is:starred, type:folder, document, spreadsheet, presentation, image or video, "exact words", -not.', null, 'asked'],
       [/\bupload|\b(?:put|add|save|copy) .*\b(?:in|to|on|into)\b/i, 'Upload: press New, press File upload, type the full path. A whole folder: Folder upload.'],
     ],
     jobs: [

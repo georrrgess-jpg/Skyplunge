@@ -3,13 +3,14 @@
 // telling them the tempo, key and chords of a recording, or what is in a MIDI file.
 //
 //   "put it into FL Studio", "open the beat in Reaper"     “what key is loop.wav in”, “explain song.mid”
+const { late } = require('../late');
 const fs = require('fs');
 const path = require('path');
 const { voice } = require('../daily/common');
 const tool = require('../craft/tools/music');
-const { study, fileIn } = require('../craft/music/study');
+const { study, fileIn } = late(() => require('../craft/music/study'));
 const { STEPS } = require('../craft/music/programs');
-const { foldersOf } = require('../craft/music/programs/flstudio');
+const { foldersOf } = late(() => require('../craft/music/programs/flstudio'));
 const { plain, wants } = require('../craft/music/wishes');
 
 const INTO = [

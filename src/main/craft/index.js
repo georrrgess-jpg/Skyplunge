@@ -37,6 +37,9 @@
 //     reread: (project) => source,    // the source with what the user has changed in the files since, '' when unknown
 //     more: [{ when: /\banimat/i, text: '…' }],   // parts of the brief that few wishes need, paid for by those alone
 //     eye: false,                     // its figures tell all there is to know, so no picture goes to the model
+//     glance: false,                  // its picture does not tell which of two versions is better; what is measured does
+//     words: 'judge',                 // what it says is all in the source, so only a judge has to be given it
+//     side: 768,                      // pixels: how large its picture has to be for the model, 1024 when nothing is said
 //     alone: true,                    // its program can be at work only once
 //     warm: ({ program, run }) => {}, // gets ready what takes long, while the first answer is still on its way
 //     small: (text) => boolean,       // a change that the small model can write, beside those that ./small.js knows
@@ -48,7 +51,8 @@
 //
 // What other jobs have made is handed on as files: `inputs: [{ name, path, what, kind, from }]`. In `make` each lies in `dir`,
 // where the program runs, under its plain `name`: a source simply says open('fox.png'). kind: picture, sound, notes, film,
-// model, table, text, slides or file. See ./inputs.js.
+// model, table, text, slides or file. A tool that opens files by their whole path says `paths: true` and gets them put into its
+// source; in `prepare`, `after` has the places they came from, for those that only read. See ./inputs.js.
 //
 // `sparing` is true for `make` on battery, during a call and on a small PC they work on: fewer samples or a smaller preview then,
 // never a lesser result. Nothing else goes on in its folder, so files of several versions cannot get in each other's way.
@@ -94,9 +98,18 @@ class Craft {
 
   /** The tools that can be used on this PC, as far as is known. */
   here() { return [...this.tools.values()].filter((t) => this.there.get(t.key)); }
+  /** Those that a sentence is for. Several ask that of the same sentence before anything is done about it, so the last answers are kept. */
+  wanting(text) {
+    const said = (this.asked ||= new Map());
+    if (!said.has(text)) {
+      if (said.size >= 40) said.clear();
+      said.set(text, [...this.tools.values()].filter((t) => t.wants?.(text)));
+    }
+    return said.get(text);
+  }
   /** The tool for a wish that plainly is for one, whether its program is here or not. Named by the user, it is that one. */
   wanted(text) {
-    const plain = String(text).replace(SAVED, ''), all = [...this.tools.values()].filter((t) => t.wants?.(text) || (plain !== text && t.wants?.(plain)));
+    const plain = String(text).replace(SAVED, ''), all = plain === text ? this.wanting(text) : [...this.tools.values()].filter((t) => this.wanting(text).includes(t) || this.wanting(plain).includes(t));
     const named = all.filter((t) => new RegExp(`\\b${literally(t.name)}\\b`, 'i').test(text));
     if (!named.length && EXPLAINS.test(text)) return null;
     if (all.length < 2) return all[0] || null;

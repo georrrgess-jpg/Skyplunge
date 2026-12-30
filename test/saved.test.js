@@ -322,6 +322,16 @@ test('a project with other AIs stands in the list and goes at a word, and its fi
   assert.deepEqual(b.parts.aides.projects(), []);
 });
 
+test('what he learned about when they talk to him stands in the list, and one sentence deletes it', async (t) => {
+  const b = await set(t), { habits } = b.parts.ears;
+  habits.learn({ chance: 0.7, signs: { asks: 1 } }, false);
+  assert.deepEqual(b.parts.saved.kept().filter((x) => x.kind === 'ears').map((x) => x.name), ['what I learned about when you talk to me']);
+  await b.say('delete that');
+  assert.equal(habits.times, 1, 'which “that” never means');
+  assert.match((await b.say('Forget what you learned about when I talk to you.')).said, /^Done/);
+  assert.equal(habits.times, 0);
+});
+
 test('which buttons they press is kept as counts, stands in the list, and one sentence deletes it', async (t) => {
   const b = await set(t), { counts } = b.parts.quicker;
   counts.pressed('word Ctrl+B');

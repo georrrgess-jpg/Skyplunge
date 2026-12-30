@@ -75,6 +75,10 @@ function sound(add, { heard: h, piece, stems, g }) {
   if (hole.length && !piece) add(50, true, `There is silence in the middle, at ${listed(hole.map((s) => `${s.from} s`))}`, 'Let something ring or play there');
   if (lead) add(30, false, `It begins with ${lead.length} seconds of silence`, 'Let the first notes begin on beat 0');
   if (last) add(20, false, `It ends with ${last.length} seconds of silence`, 'Shorten the last section or the reverb at the end');
+  // An intro of nothing but one chord that dies away cannot be heard after what follows it.
+  const sec = piece ? 60 / piece.tempo : 0, parts = (piece?.sections || []).map((x) => ({ name: x.name, at: (h.curve || []).slice(Math.ceil(x.beat * sec), Math.floor((x.beat + x.beats) * sec)) })).filter((x) => x.at.length >= 3).map((x) => ({ name: x.name, lufs: median(x.at) }));
+  const top = parts.length > 1 ? parts.reduce((a, b) => (b.lufs > a.lufs ? b : a)) : null, faint = top ? parts.slice(0, -1).filter((x) => top.lufs - x.lufs > (g.free ? 26 : 18)) : [];
+  if (faint.length) add(54, false, `“${faint[0].name}” is almost silent, ${Math.round(top.lufs - faint[0].lufs)} dB below “${top.name}”`, 'Let its chords be struck again every bar or half bar, or add one more track that carries it, and leave out "fade" there');
 }
 
 /** Tracks that cannot be heard, or that stand in each other's way. */
@@ -183,6 +187,9 @@ function shape(add, { piece, g, loop }) {
   const leads = tracks.filter((x) => x.group === 'lead').map((t) => { const list = Array.from({ length: total }, (_, b) => bar(t, b)).filter(Boolean); return { t, times: list.length, kinds: new Set(list).size }; });
   // Beside a real melody a small figure may go round and round.
   if (leads.length && leads.every((l) => l.kinds === 1) && leads[0].times >= (['techno', 'house'].includes(g.key) ? 12 : 6)) add(50, false, `${called(leads[0].t)} repeats one single bar ${leads[0].times} times`, 'Write a phrase of at least two, better four bars: a call, an answer, and an ending that differs the second time');
+  // The drums that never change are what gives a beat away as a machine's. In house and techno only the hats have to move.
+  const steady = tracks.filter((t) => t.group === 'drums' && (['techno', 'house'].includes(g.key) ? /hat/i : /kick|hat/i).test(`${t.id} ${t.name} ${t.voice || ''}`)).map((t) => { const list = Array.from({ length: total }, (_, b) => bar(t, b)).filter(Boolean), often = {}; for (const x of list) often[x] = (often[x] || 0) + 1; return { t, most: Math.max(0, ...Object.values(often)), times: list.length }; }).filter((x) => x.times >= 12 && x.most / x.times > 0.8);
+  if (!loop && steady.length) add(46, false, `${listed(steady.map((x) => called(x.t)))} play${steady.length > 1 ? '' : 's'} the same bar ${steady[0].most} times out of ${steady[0].times}`, 'Write a second and a third drum pattern (a kick moved or left out, a hat roll or an open hat at the end of bar 4) and give each section its own order of them, such as "a a b c"');
   if (loop || total < 16) return;
   const set = (s) => tracks.filter((t) => Array.from({ length: s.bars }, (_, k) => sounding[s.bar + k]).filter((x) => x?.has(t.id)).length > s.bars / 3).map((t) => t.id).sort().join(' ');
   const sets = sections.map(set), full = sounding.filter((s) => s.size >= tracks.length * 0.95).length / total;

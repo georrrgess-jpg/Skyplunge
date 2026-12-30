@@ -1,15 +1,16 @@
 'use strict';
 // Presentations: the model writes one short text, and Bob makes a real PowerPoint file of it that can be changed by hand, a PDF,
 // and pictures to look at. It needs no program. The parts are in ../slides: source, themes, layouts, the file, the pages.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { build, check } = require('../slides/deck');
-const { pptx } = require('../slides/pptx');
-const { deckPage, sheetPage } = require('../slides/page');
-const { print } = require('../slides/print');
+const { build, check } = late(() => require('../slides/deck'));
+const { pptx } = late(() => require('../slides/pptx'));
+const { deckPage, sheetPage } = late(() => require('../slides/page'));
+const { print } = late(() => require('../slides/print'));
 const { wants, follows, details } = require('../slides/wishes');
-const { brief } = require('../slides/brief');
-const { plain } = require('../slides/source');
+const { brief, more } = require('../slides/brief');
+const { plain } = late(() => require('../slides/source'));
 
 const ONE = 12; // slides on one picture; more could not be read
 const WORDS = 130; // spoken in a minute
@@ -17,11 +18,11 @@ const WORDS = 130; // spoken in a minute
 module.exports = {
   key: 'slides', name: 'Slides',
   makes: 'presentations and research posters for PowerPoint, Google Slides and Canva',
-  asks: '', brief, wants, follows, critic: 'slides', words: false,
+  asks: '', brief, more, wants, follows, critic: 'slides', words: false, paths: true,
   check: (source) => check(source),
 
-  async make({ source, title, options = {}, dir, signal, step = () => {}, request = '', project = null }) {
-    const deck = build(source, { title, allowed: [request, project?.brief, project?.request, project?.source].filter(Boolean).join('\n') }), { slides } = deck, name = path.join(dir, 'deck');
+  async make({ source, title, options = {}, dir, signal, step = () => {}, request = '', given = '', project = null }) {
+    const deck = build(source, { title, allowed: [request, given, project?.brief, project?.request, project?.source].filter(Boolean).join('\n') }), { slides } = deck, name = path.join(dir, 'deck');
     const files = [], pictures = [], notes = [], base = String(title || deck.title);
     fs.writeFileSync(`${name}.pptx`, pptx(deck));
     files.push({ path: `${name}.pptx`, name: `${base}.pptx`, what: `${slides.length === 1 ? 'the poster' : `${slides.length} slides`}, every text and chart can be changed` });

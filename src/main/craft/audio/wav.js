@@ -25,7 +25,7 @@ function head(file) {
         fmt = { channels: b.readUInt16LE(10), hz: b.readUInt32LE(12), bits: b.readUInt16LE(22), float: code === 3, code };
       }
       if (kind === 'data') {
-        if (!fmt || ![1, 3].includes(fmt.code) || ![8, 16, 24, 32, 64].includes(fmt.bits) || !fmt.channels || !fmt.hz) throw bad('That WAV file is packed in a way I can’t read without another program.');
+        if (!fmt || ![1, 3].includes(fmt.code) || ![8, 16, 24, 32, 64].includes(fmt.bits) || !fmt.channels || fmt.channels > 32 || fmt.hz < 2000 || fmt.hz > 768000) throw bad('That WAV file is packed in a way I can’t read without another program.');
         if (len === 0xffffffff && big) len = big;
         const step = (fmt.bits / 8) * fmt.channels;
         const frames = Math.floor(Math.min(len || Infinity, size - at - 8) / step); // a recording that was cut off says 0 or too much
@@ -39,23 +39,33 @@ function head(file) {
   }
 }
 
-/** @param o { from, to } seconds, for a part of it */
-function read(file, { from = 0, to = Infinity } = {}) {
+/**
+ * @param o { from, to } seconds, for a part of it. one: true gives one channel made of all; 'same' does so only when both sides are equal, as
+ *   with nearly every voice (then it is { twin: true }): an hour of sound is large, and need not be held twice.
+ */
+function read(file, { from = 0, to = Infinity, one: single = false } = {}) {
   const h = head(file), { channels, bits, float, hz } = h, first = Math.min(h.frames, Math.max(0, Math.round(from * hz))), frames = Math.max(0, Math.min(h.frames, Math.round(Math.min(to, 1e6) * hz)) - first);
-  if (frames * channels > MOST) throw bad(`That recording is ${plain(h.seconds)} long, which is more than I can hold at once. Split it in two and I’ll do both.`);
-  const ch = Array.from({ length: channels }, () => new Float32Array(frames)), step = (bits / 8) * channels, BLOCK = 65536;
+  if (channels === 1 || (single === 'same' && channels !== 2)) single = false;
+  if (frames * (single ? 1 : channels) > MOST) throw bad(`That recording is ${plain(h.seconds)} long, which is more than I can hold at once. Split it in two and I’ll do both.`);
+  const ch = Array.from({ length: single ? 1 : channels }, () => new Float32Array(frames)), step = (bits / 8) * channels, BLOCK = 65536;
   const buf = Buffer.alloc(BLOCK * step), fd = fs.openSync(file, 'r');
   const one = float ? (bits === 64 ? (p) => buf.readDoubleLE(p) : (p) => buf.readFloatLE(p)) : { 8: (p) => (buf[p] - 128) / 128, 16: (p) => buf.readInt16LE(p) / 32768, 24: (p) => buf.readIntLE(p, 3) / 8388608, 32: (p) => buf.readInt32LE(p) / 2147483648 }[bits];
+  let apart = 0, power = 0;
   try {
     for (let i = 0; i < frames; ) {
       const n = Math.floor(fs.readSync(fd, buf, 0, Math.min(BLOCK, frames - i) * step, h.at + (first + i) * step) / step);
       if (!n) break;
-      for (let c = 0; c < channels; c++) { const to = ch[c], off = (c * bits) / 8; for (let k = 0; k < n; k++) { const v = one(k * step + off); to[i + k] = v === v ? v : 0; } }
+      if (single) {
+        const all = ch[0], wide = bits / 8;
+        for (let c = 0; c < channels; c++) for (let k = 0; k < n; k++) { const v = Math.fround(one(k * step + c * wide)); all[i + k] += (v === v ? v : 0) / channels; }
+        if (single === 'same') for (let k = 0; k < n; k++) { const a = one(k * step) || 0, b = one(k * step + wide) || 0; apart += (a - b) ** 2; power += a * a + b * b; }
+      } else for (let c = 0; c < channels; c++) { const to = ch[c], off = (c * bits) / 8; for (let k = 0; k < n; k++) { const v = one(k * step + off); to[i + k] = v === v ? v : 0; } }
       i += n;
     }
   } finally {
     fs.closeSync(fd);
   }
+  if (single === 'same') return apart < power * 1e-6 || !power ? { hz, ch, twin: true } : read(file, { from, to });
   return { hz, ch };
 }
 

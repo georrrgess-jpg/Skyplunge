@@ -1,8 +1,9 @@
 'use strict';
 // What Bob has left in other programs after a yes: his scripts in the menu of DaVinci Resolve, and the connection for scripts that he
 // switched on in Audacity. Here they are found again, to be taken away as easily as they came.
-const resolve = require('./film/resolve');
-const audacity = require('./audio/audacity');
+const { late } = require('../late');
+const resolve = late(() => require('./film/resolve'));
+const audacity = late(() => require('./audio/audacity'));
 
 /** @param ok the questions that were answered with yes, settings.craftOk  @returns [{ id, name }] */
 function list(ok = []) {

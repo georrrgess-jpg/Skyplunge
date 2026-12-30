@@ -9,7 +9,7 @@ const { pick, choose } = require('./pick');
 const { valueFor } = require('./values');
 const { controls, about, news } = require('./news');
 const chunk = 7000;
-const normalize = (s) => plain(s).toLowerCase().replace(/\s+/g,' ');
+const normalize = (s) => plain(s, 1e6).toLowerCase().replace(/\s+/g,' '); // also of a whole page, so nothing is cut off
 // Keys that only go to another tab or page. Whatever comes next checks anew what is in front.
 const MOVES = /^(?:ctrl\+(?:shift\+)?tab|ctrl\+page(?:up|down)|ctrl\+[1-9]|alt\+(?:left|right))$/;
 const DECIDE = 75000; // how long the browser's question about a site may stand before the task ends

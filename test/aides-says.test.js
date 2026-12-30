@@ -99,3 +99,17 @@ test('in the whole Bob they get there, and the others do not', async (t) => {
   assert.deepEqual(asked.filter(([text, ours]) => !ours && FOR.some((x) => x[0] === text) && !needs.has(text)).map((x) => x[0]), []);
   assert.deepEqual(asked.filter(([text, ours]) => ours && NOT.includes(text)).map((x) => x[0]), []);
 });
+
+test('“plan and make” several things is a project without the name of an AI, one thing is not', () => {
+  for (const t of ['help me plan and make a small game with a 3D character, music and a presentation about it', 'Bob, can you help me plan and build a website for our school play with a poster and a trailer?', 'plan and write a lab report with an analysis of the data and slides for class', 'let’s plan and record a podcast about bees with a jingle'])
+    assert.equal(understand(t, {})?.do, 'start', t);
+  for (const t of ['help me plan and make dinner', 'plan and write my essay', 'make a poster and a flyer', 'help me plan and build a table', 'plan my day and make coffee', 'help me plan and do a birthday party with music'])
+    assert.equal(understand(t, {}), null, t);
+});
+
+test('several steps at once', () => {
+  const p = { id: 'g', title: 'Small game' }, about = { current: p, project: (n) => (/game/i.test(n) ? p : null) };
+  for (const [t, n] of [['do the next two steps', 2], ['Start the next three steps at the same time', 3], ['do the next 2 steps of the game project', 2], ['do both next steps', 2], ['do all steps that can be done', 6]]) assert.deepEqual([understand(t, about)?.do, understand(t, about)?.count], ['step', n], t);
+  assert.equal(understand('do the next step', about).count, undefined);
+  assert.equal(understand('do the next two steps', {}), null, 'without a project it means something else');
+});

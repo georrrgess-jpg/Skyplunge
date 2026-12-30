@@ -1,6 +1,7 @@
 'use strict';
 // Does what was understood (./words.js) or written by the model (../packs/projects.js) in one of the user's projects. The
 // pieces are beside this file; here they are put together, with the one question before anything is changed or started.
+const { late } = require('../late');
 const fs = require('fs');
 const path = require('path');
 const { list: filesOf, place, open, bytes, said } = require('./files');
@@ -8,13 +9,13 @@ const { digest, commands: commandsOf } = require('./read');
 const { find, piece, around } = require('./search');
 const { explain } = require('./trace');
 const { hide } = require('./hidden');
-const patch = require('./patch');
+const patch = late(() => require('./patch'));
 const conflict = require('./conflict');
 const talk = require('./talk');
 const { hunt } = require('./hunt');
 const right = require('./right');
 const precise = require('./precise');
-const { Deeds, list, many, number, upper } = require('./deeds');
+const { Deeds, list, many, number, upper } = late(() => require('./deeds'));
 
 const LONG = new Set(['fix', 'why', 'run', 'settle', 'hunt', 'push', 'pull']); // these take a while, so they go on beside everything else
 const RUNS = { test: 'tests', build: 'build', lint: 'linter' };
@@ -138,7 +139,7 @@ class Engineer {
   /** Asks once for each command as it is written now; another text under the same name is asked for anew. */
   async allowed(dir, cmd, { ask, more = '' }) {
     if (!more && this.store.ok(dir, cmd)) return ask(`Run “${cmd.what}” in ${path.basename(dir)}?`, { small: true });
-    if (!(await ask(`Run “${cmd.what}” in ${dir}?${cmd.does ? ` It starts: ${hide(cmd.does).slice(0, 160)}.` : ''}${more} ${this.store.ok(dir, cmd) ? '' : 'I’ll remember that for this project.'}`.trim()))) return false;
+    if (!(await ask(`Run “${cmd.what}” in ${dir}?${cmd.does ? ` It starts: ${hide(cmd.does).slice(0, 160)}${hide(cmd.does).length > 160 ? ' … and more that is too long to show; look at it first if the project isn’t yours' : ''}.` : ''}${more} ${this.store.ok(dir, cmd) ? '' : 'I’ll remember that for this project.'}`.trim()))) return false;
     this.store.allow(dir, cmd);
     return true;
   }
@@ -194,7 +195,7 @@ class Engineer {
   async fix({ wish, file = '' }, how) {
     const { dir, think, step = () => {}, signal } = how, files = await this.files(dir), seen = new talk.Seen(dir, files);
     step('Looking for the place');
-    const named = [...new Set([...wish.matchAll(/[\w./\\-]*[\w-]+\.\w{1,6}\b/g)].map((m) => m[0]).concat(file || []))];
+    const named = [...new Set([...wish.matchAll(/(?<![\w./\\-])[\w./\\-]{0,200}[\w-]{1,80}\.\w{1,6}\b/g)].map((m) => m[0]).concat(file || []))];
     for (const f of named.slice(0, 3)) await seen.add(f).catch(() => {});
     const hits = await find(dir, files, wish, { most: 5, signal });
     for (const h of hits.slice(0, seen.all.size ? 2 : 3)) await seen.near(h.file, h.line).catch(() => {});
@@ -265,7 +266,7 @@ class Engineer {
       else if (s.empty) message = plainly;
       else {
         let bits = '';
-        for (const f of fresh.slice(0, 3)) bits += `\n# ${f} (new)\n${await open(path.join(dir, f)).then((o) => hide(o.text).slice(0, 700), () => '')}`;
+        for (const f of fresh.slice(0, 3)) bits += `\n# ${f} (new)\n${await place(dir, f).then((at) => open(at.file)).then((o) => hide(o.text).slice(0, 700), () => '')}`;
         message = think ? talk.cleaned(await think(talk.message(diff + bits, { earlier: await this.deeds.commits(dir, ['-5']), fresh }), { first: true, stuck: 0 })) : '';
         message ||= plainly || `Change ${one || `${number(ready.files.length)} files`}`;
       }

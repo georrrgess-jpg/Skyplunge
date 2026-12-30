@@ -14,8 +14,11 @@ test('“the other tab” closes one tab when there are two, and none by a guess
     const { answer } = await desk.run(understand(said, {}));
     return [answer, closed];
   };
-  // Which one “the other one” is, is for the model, which sees the screen.
-  assert.equal(here('close that tab, no the other one', (p) => understand(p, {}) && p), null);
+  // However they came to say it.
+  const [meant] = here('close that tab, no the other one', (p) => understand(p, {}) && p) || ['close the other tab'];
+  assert.match((await told(meant, 5))[0], /Which one/);
+  assert.deepEqual((await told(meant, 5))[1], []);
+  assert.deepEqual((await told(meant, 2))[1], [1]);
   const [line, closed] = await told('close the other tab', 5);
   assert.match(line, /Which one/);
   assert.deepEqual(closed, []);

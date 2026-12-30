@@ -45,7 +45,8 @@ function difference(was, now) {
       continue;
     }
     if (about.dir) { out.push({ what: 'folder', to: file }); continue; }
-    const twin = about.size > 0 && [...was].find(([f, o]) => now.has(f) && !o.dir && alike(o, about) && path.extname(f) === path.extname(file));
+    // A copy keeps its time in File Explorer, though not everywhere; one of the same name and size is a copy as well.
+    const twin = about.size > 0 && [...was].find(([f, o]) => now.has(f) && !o.dir && o.size === about.size && (path.basename(f) === path.basename(file) || (alike(o, about) && path.extname(f) === path.extname(file))));
     out.push(twin ? { what: 'copied', file: twin[0], to: file } : { what: 'made', to: file });
   }
   for (const [file] of lost) if (!inside(file, [...lost.keys()].filter((f) => f !== file))) out.push({ what: 'gone', file });

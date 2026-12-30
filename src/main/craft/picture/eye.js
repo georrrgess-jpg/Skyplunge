@@ -13,7 +13,9 @@ async function settle() {
     el.append(inner);
     const room = () => { const s = getComputedStyle(el); return [el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)]; };
     const fits = (px) => { el.style.fontSize = `${px}px`; const [w, h] = room(); return inner.scrollWidth <= w + 0.5 && inner.getBoundingClientRect().width <= w + 0.5 && (!box || inner.offsetHeight <= h + 0.5); };
-    let low = 4, high = most;
+    // A word of three letters as wide as an upright page would push all else off it.
+    const page = el.closest('page')?.getBoundingClientRect(), tall = !box && !el.dataset.max && page && page.height > page.width * 1.2 ? page.height * 0.3 : Infinity;
+    let low = 4, high = Math.min(most, tall);
     while (high - low > 0.25) { const mid = (low + high) / 2; if (fits(mid)) low = mid; else high = mid; }
     el.style.fontSize = `${low}px`;
   }

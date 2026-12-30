@@ -301,7 +301,7 @@
     ["[after: turn on Rewind] [agreed] turn it off","self"],
     ["[busy] how long is left","times"],
     ["[busy] after that quiz me on my notes","in line"],
-    ["close that tab, no the other one","agent"],
+    ["close that tab, no the other one","desk","agent"],
     ["When I say go, I mean start.","memory"],
     ["make a presentation from this template","agent"],
     ["what does come out and play mean?","question"],

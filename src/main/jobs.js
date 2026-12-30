@@ -183,6 +183,7 @@ class Jobs {
     this.replacements = new WeakMap(); // also follow a handoff when its dependent is added later
     this.planning = new Set(); // short-lived plans can also be stopped before they create any jobs
     this.asides = []; // research and writing: waiting, running or not yet told
+    this.gone = []; // what was stopped lately: [{ job, at }]
     this.reviews = new WeakMap(); // live review context is private to this job, never part of saved history
     this.recent = []; // just over
     this.current = null; // what the agent is on
@@ -517,7 +518,7 @@ class Jobs {
 
   settled(job, state) {
     if (job.ended) return;
-    job.ended = state;
+    Object.assign(job, { ended: state, endedAt: Date.now() });
     if (finished(job) && !job.delegated && !job.retried) this.pace.learn(paceOf(job), this.worked(job), { usd: job.spent?.usd || 0, program: programOf(job), size: sizeOf(job) });
     this.whenOver.forEach((f) => f(job, state));
     if (!finished(job)) for (const j of this.waitingFor(job)) this.skip(j);
@@ -943,7 +944,7 @@ class Jobs {
   /** Takes a job out, whatever it is doing. The others stay. */
   drop(id) {
     const gone = this.find(id), left = gone ? this.waitingFor(gone.source || gone) : [];
-    if (gone) (gone.source || gone).ended = 'stopped';
+    if (gone) (gone.source || gone).ended = 'stopped', this.remember([gone.source || gone]);
     if (this.planning.delete(gone)) gone.ctl.abort();
     if (this.starting?.id === id) {
       left.push(...[...this.asides, ...this.queue].filter((j) => j.startedFor === id));
@@ -1000,8 +1001,14 @@ class Jobs {
     if (aside.spent) aside.spent.going = false;
   }
 
+  /** What was stopped can be had back for a while: "no wait, keep the poster", "go on with them". */
+  remember(list) {
+    const at = Date.now(), mine = list.filter((j) => j?.text && j.kind && !j.own && !this.gone.some((x) => x.job === j));
+    this.gone = [...this.gone, ...mine.map((job) => ({ job, at }))].slice(-12);
+  }
   clear() {
     const had = this.busy;
+    this.remember([...this.asides, ...this.queue]);
     for (const j of [...this.queue, ...this.asides, this.starting, this.rendering, this.awaiting, this.current?.source]) {
       if (j) j.ended = 'stopped';
     }
@@ -1324,7 +1331,8 @@ class Jobs {
     // "I could not find any" is an answer that they should hear, and still nothing that is done.
     const failed = COULD_NOT.test(job.line), state = job.result && !failed ? 'done' : 'failed';
     if (failed) job.fell = true;
-    if (state === 'failed' && (job.after?.length || job.changed || job.agreed)) job.retryBlocked = true;
+    // A tool writes into a folder of its own, so another try with the same files does no harm, see again() in parts/crew.js.
+    if (state === 'failed' && ((job.after?.length && job.kind !== 'craft') || job.changed || job.agreed)) job.retryBlocked = true;
     const inner = this.waitingFor(job).length > 0;
     this.retire(job, state);
     job.settle(job);
@@ -1545,8 +1553,10 @@ class Jobs {
     const { agent } = this, { times } = this;
     // The job in front has its own goal. What somebody else has found is none of its business, until they say so.
     if (!inner || !this.waitingFor(job).every((j) => j.kind === 'hands')) job.own || !agent.running ? agent.note(this.noteOf(job)) : this.later.push(this.noteOf(job));
-    if (inner) return;
+    if (inner) return void (job.untold = true);
     if (job.own && agent.running) return; // that job says what is worth saying
+    // What was ready for it and now has nothing to go into is theirs all the same: the essay, though its picture never came.
+    if (job.ended === 'failed') for (const j of [job, ...(job.left || [])].flatMap((x) => x.after || [])) if (j.untold && !this.held.includes(j)) (j.untold = false), this.held.push(j);
     // Those of one wish are told in one go, unless one of them needs the user or the others take long.
     clearTimeout(this.telling);
     this.held.push(job);

@@ -2,6 +2,7 @@
 // Does a skill stage by stage: the straight way first, then the way it was shown, then with his eyes. After each stage he
 // looks whether it came out as it did in the demonstration. What is in the way or has another name now he settles himself;
 // only what is left of that goes to the model, with the one stage that it is about, and he takes over again after it.
+const path = require('path');
 const { sleep, Aborted } = require('../input');
 const { opOf, fill, explain, gaps: gapsOf } = require('../teach/lines');
 const { pressLine } = require('../video/follow');
@@ -9,12 +10,16 @@ const { labelRisk } = require('../risk');
 const { gapWords, boxOf, presses } = require('./understand');
 const proof = require('./proof');
 const heal = require('./heal');
+const { follows } = require('./relate');
 const { ACTS } = require('./straight');
 
 const WAIT_MS = 4500, LONG_MS = 20000; // for a stage to show that it worked; for one that makes a file
 const PRESS = new Set(['press', 'set']), BLIND = new Set(['key', 'type', 'write', 'cell']), BOXED = new Set([50002, 50013]);
 const stopped = (e) => e instanceof Aborted;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The folder of the file that it is about. */
+const homeOf = (skill, item) => { const p = skill.params.find((x) => x.source), f = p && item.paths?.[p.key]; return f ? path.dirname(f) : ''; };
 
 class Play {
   /** @param deps { agent, straight, places, now } */
@@ -29,7 +34,7 @@ class Play {
    */
   begin(skill, items, { trial = false, first = false } = {}) {
     const run = (this.run = { skill, items, trial, first, helped: [], since: this.now(), lost: null, done: [], fails: 0, unsure: [], stopped: '', learned: [] });
-    for (const [n, it] of items.entries()) Object.assign(it, { n, was: {}, ok: null, why: '' });
+    for (const [n, it] of items.entries()) Object.assign(it, { n, was: {}, ok: null, why: '', home: homeOf(skill, it) }); // where it lay before anything moved it
     return run;
   }
 
@@ -50,7 +55,7 @@ class Play {
     const { pathOf } = require('./straight');
     return stage.proof.flatMap((p) => {
       try {
-        return [p.is === 'word' || p.is === 'title' ? { is: p.is, text: this.words(p.text, item) } : { is: p.is, text: this.words(p.text, item), file: pathOf(p.text, item, this.places, this.source()) }];
+        return [p.is === 'word' || p.is === 'title' ? { is: p.is, text: this.words(p.text, item) } : { is: p.is, text: this.words(p.text, item), file: p.is === 'any' ? path.join(pathOf(p.text.split('/').slice(0, -1).join('/'), item, this.places), path.basename(p.text)) : pathOf(p.text, item, this.places, this.source()) }];
       } catch { return []; }
     });
   }
@@ -106,6 +111,7 @@ class Play {
     }
     const free = stage.below ? await this.freeRow(stage) : 0;
     const proofs = this.proofs(stage, item), was = await proof.before(proofs), began = this.now(), lost = run.lost;
+    (item.owes ||= {})[id] = { proofs, was };
     run.lost = null;
     if (lost) this.mended(lost); // the model got past the one before
     const straight = await this.short(stage, item, batch);
@@ -194,7 +200,11 @@ class Play {
       if (sure && op === 'expect' && lines[i + 1] && PRESS.has(opOf(lines[i + 1]))) continue;
       // Keys and text go to whatever is in front, and nothing says so when that is a tip that came up.
       const blind = BLIND.has(op);
-      if (blind && (!looked || !sure) && (await this.clear(batch)) === 'no') return false;
+      const way = blind && (!looked || !sure) ? await this.clear(batch) : true;
+      if (way === 'no') return false;
+      // It may have come up while he was going to the cell, and then he is not there.
+      const cell = way === 'closed' && opOf(lines[i - 1] || '') === 'cell' && fill(lines[i - 1], item.values);
+      if (cell) { await this.line('key esc', batch); await this.line(stage.below ? await this.free(cell, stage) : cell, batch); }
       looked = blind;
       const turn = /^set (?:"([^"]+)"|([^:]+)): (on|off)$/.exec(line);
       if (turn) {
@@ -254,7 +264,7 @@ class Play {
     const c = await this.line(`press ${away}`, batch);
     if (c.no) return 'no';
     if (c.fine) { run.helped.push(`closed “${away.slice(0, 40)}”, which was in the way`); await agent.settle({ quiet: 120, max: 900, expectChange: true }, batch.signal); }
-    return true;
+    return 'closed';
   }
 
   async openFile(file, batch) {
@@ -336,6 +346,11 @@ class Play {
     if (sure && !files && !last && !stage.risky) return true;
     const seen = await proof.shown(proofs, was, { ms: files ? LONG_MS : WAIT_MS, signal: batch.signal, uia: this.agent.uia, input: this.agent.input });
     this.halt(batch);
+    if (seen.ok) for (const p of skill.params) {
+      // What this stage has brought is what the next ones are about.
+      const came = p.made === stage.id && proofs.find((x) => x.found)?.found;
+      if (came) item.values = follows(skill.params, { ...item.given, ...Object.fromEntries(skill.params.filter((x) => !x.of).map((x) => [x.key, item.values[x.key]])), [p.key]: path.basename(came) });
+    }
     if (seen.ok || seen.sure) {
       if (last || files) batch.acts.length = 0; // it has been seen: whether the picture is another one no longer matters
       return true;

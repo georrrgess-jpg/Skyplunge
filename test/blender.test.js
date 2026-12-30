@@ -1,6 +1,6 @@
 'use strict';
 // Bob's tool for Blender. What needs no Blender is always tested; with BOB_BPY (a Python that has the bpy module) the whole way
-// runs for real, only small: wish, source, picture, going on, files for other programs, a file of theirs, a film, the live window.
+// runs for real, only small: wish, source, picture, going on, files for other programs, a file of theirs, a film, named figures, the live window.
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,7 +37,7 @@ test('a source is looked at before Blender starts', () => {
 
 test('the words of the kit that the model is told are really there', () => {
   const names = new Set(fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'craft', 'blender', 'bob', '__init__.py'), 'utf8').match(/\b[a-z_]+\b/g));
-  const told = tool.brief.slice(tool.brief.indexOf('WHAT SOLIDS TAKE'), tool.brief.indexOf('OPTIONS,'));
+  const told = [tool.brief.slice(tool.brief.indexOf('WHAT SOLIDS TAKE'), tool.brief.indexOf('OPTIONS,')), ...tool.more.map((m) => m.text)].join('\n');
   for (const [, name] of told.matchAll(/(?:^|[\s;:])([a-z_]+)\(/g)) if (!['lambda', 'mat'].includes(name)) assert.ok(names.has(name), `${name} is not in the kit`);
 });
 
@@ -60,6 +60,7 @@ test('a file of theirs is found by its name, the newest first', (t) => {
 test('the critic finds what is wrong with a model, and nothing in a good one', () => {
   const m = (more, request = 'a fox') => model.measure({ request, made: { facts: tool.told({ ...FACTS, ...more }) } });
   assert.deepEqual(m({}), []);
+  assert.equal(tool.told({ ...FACTS, size: [72, 90, 107], unit: 0.0010000000474974513 }).size, '72 × 90 × 107 mm');
   assert.match(m({ floating: [{ name: 'Hat', pieces: 1, above: 0.3, size: 0.4 }] })[0].what, /“Hat” hangs in the air/);
   assert.ok(m({ flipped: ['Box'] })[0].grave);
   assert.ok(m({ picture: { mean: 0.02, spread: 0.02, dark: 0.99, burnt: 0 } })[0].grave);
@@ -130,8 +131,16 @@ test('with a real Blender: a film, things to print, and a source that wants out'
   const print = await direct(file, { for: 'print', formats: ['stl', '3mf'], source: source('stand'), sheet: false }, folder(t));
   assert.equal(print.facts.print.open, 0);
   assert.deepEqual(print.facts.print.mm, [72, 90, 107]);
+  const hero = await direct(file, { for: 'game', formats: ['glb'], sheet: false, source: 'import bob\np = bob.person(1.7)\nbob.act(p, "walk", 1)' }, folder(t));
+  assert.ok(hero.files.some((f) => f.path.endsWith('.glb')) && hero.facts.export_faces <= 41000, JSON.stringify(hero).slice(0, 600));
   const out = await direct(file, { source: 'import bob\nimport os\nos.remove("x")' }, folder(t));
   assert.ok(out.mend && /os/.test(out.error));
+});
+
+test('with a real Blender: figures with a name of their own can still be dressed, turned and moved', real, async (t) => {
+  const dir = folder(t), r = await direct(dressed(process.env.BOB_BPY, dir), { mode: 'quick', size: [120, 90], samples: 1, source: source('named') }, dir);
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.facts.floating, []);
 });
 
 test('with a real Blender: the live window builds what carries the word, and refuses the rest', real, async (t) => {
