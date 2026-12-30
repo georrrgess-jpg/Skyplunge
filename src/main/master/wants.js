@@ -26,6 +26,11 @@ const AS = /\b(?:as|in|to|into|with)(?: an?| the)?(?: format)?\s+\.?(png|jpe?g|w
 const SHOWN = /[,\s]*\b(?:(?:just |exactly )?(?:like|as|the way|how) i(?:['’]ve| have)? (?:showed|shown|taught)(?: you)?|(?:the )?same way(?: as (?:before|last time))?|as (?:before|last time|usual))\b[,\s]*/i;
 const AGAIN = /^(?:(?:please |now |and |then |ok(?:ay)?[, ]+)*)(?:(?:do|run|make|repeat) )?(?:(?:the|that|it) )?(?:same(?: (?:thing|again|one|job|skill))?|that again|it again|again|once more|another one|one more)(?=\s|$|,)/i;
 const THING = /^(?:please |now |and |then |ok(?:ay)?[, ]+)*(?:do|run) (?:the|that|your) (?:thing|job|trick|skill|stuff|routine) (?:with|for|about) (?:the |my )?(?<what>[\p{L}\p{N} -]{2,40}?)(?=\s+(?:for|with|to|on|in|as)\b|$)/iu;
+// "The invoice thing"
+const THING2 = /^(?:please |now |and |then |ok(?:ay)?[, ]+)*(?:do|run) (?:the|that|my) (?<what>[\p{L}\p{N} -]{2,40}?) (?:thing|job|trick|stuff|routine)(?=\s|$)/iu;
+const WIDE = /(?:\b(?:at|with)\s+)?\b(\d{2,5}) ?(?:px |pixels )?(wide|high|tall)\b/i;
+// What is left of "do it like I showed you": no word that says which one, so it is the one from a moment ago.
+const POINTS = /^(?:(?:please|now|and|can you|could you|do|run|make|just|it|that|this|one)\s*)*(?=$|(?:for|with|to|on) )/i;
 const NUMBER = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 
 const kindOf = (w) => KIND.find(([re]) => re.test(w || ''))?.[1] || '';
@@ -38,6 +43,7 @@ function aside(text) {
   let m;
   if (!out.scale && (m = take(PIXELS))) out.size = [Number(m[1]), Number(m[2])];
   else if (!out.scale && (m = take(PERCENT))) out.scale = Number(m[1]) / 100;
+  if (!out.scale && !out.size && (m = take(WIDE))) out.size = /wide/i.test(m[2]) ? [Number(m[1]), 0] : [0, Number(m[1])];
   if ((m = take(AS))) out.as = m[1].toLowerCase();
   if (take(SHOWN)) out.shown = true;
   rest = tidy(rest);
@@ -81,14 +87,14 @@ function read(text, skills, { now, monthFirst, latest = null, was = {} } = {}) {
     const hit = wanted(a.rest, skills, known) || (/\s/.test(a.rest) ? null : wanted(`do my ${a.rest}`, skills, known));
     if (hit) return give(hit.skill, hit.values);
   }
-  const thing = THING.exec(a.rest);
+  const thing = THING.exec(a.rest) || THING2.exec(a.rest);
   if (thing) {
     const skill = about(thing.groups.what, skills, { goal: true });
     if (skill) return give(skill, assign(a.rest.slice(thing[0].length).trim(), skill.params, known));
   }
   const again = AGAIN.exec(a.rest);
   if (again && latest) {
-    const rest = a.rest.slice(again[0].length).trim(), named = rest && wanted(rest, skills, known);
+    const rest = a.rest.slice(again[0].length).replace(/^[,\s]*(?:but|and|only|just|this time)(?:\s+this time)?\b/i, '').trim(), named = rest && wanted(rest, skills, known);
     if (named) return give(named.skill, named.values);
     // "The same for March": what is not said stays as it was the last time.
     if (rest || extra || /\bsame\b/i.test(again[0])) {
@@ -97,8 +103,10 @@ function read(text, skills, { now, monthFirst, latest = null, was = {} } = {}) {
     }
   }
   if (a.shown || (a.list && (a.as || a.scale || a.size))) {
-    const skill = about(a.rest, skills, { goal: true }) || (a.shown && latest) || null;
+    const what = a.rest.replace(/^(?:(?:please|now|and|can you|could you|would you|do|run|make|my|the|just) )+/i, ''), skill = about(what, skills, { goal: true });
     if (skill) return give(skill, {});
+    const left = a.shown && latest && POINTS.exec(a.rest);
+    if (left) return give(latest, assign(a.rest.slice(left[0].length).trim(), latest.params, known));
   }
   return null;
 }
@@ -126,7 +134,7 @@ function apply(skill, values, { as, scale, size }) {
   }
   const sizes = sizesOf(skill);
   if (scale) for (const p of sizes) { const v = String(out[p.key] ?? p.value), n = parseFloat(v.replace(',', '.')); out[p.key] = v.replace(/^\d+(?:[.,]\d+)?/, String(Math.round(n * scale))); }
-  if (size) for (const p of sizes) out[p.key] = String(/height|höhe|hauteur|high/i.test(p.label) ? size[1] : size[0]);
+  if (size) for (const p of sizes) { const n = size[/height|höhe|hauteur|high/i.test(p.label) ? 1 : 0]; if (n) out[p.key] = String(n); }
   return out;
 }
 
@@ -146,18 +154,21 @@ const SHOW = /^(?:(?:please )?(?:let me|i(?:['’]ll| will| want to| would like 
 
 /** @returns { what, skill, stage | param, value } or { again: skill }, or null. Only about a skill that is named, or the one that was there a moment ago. */
 function change(text, skills, latest) {
-  const s = straight(text).replace(/[,\s]+(?:from now on|every (?:single )?time|each time)$/i, '');
+  const plain = straight(text), s = (/^(?:please )?(?:use|take|write|put) .*from now on\b/i.test(plain) ? `always ${plain.replace(/\s*\bfrom now on\b/i, '')}` : plain).replace(/[,\s]+(?:from now on|every (?:single )?time|each time)$/i, '');
   const of = (said) => (said ? skills.find((k) => [k.name, ...k.wordings].some((n) => keyOf(n) === keyOf(said))) || about(said, skills) : latest);
   const show = SHOW.exec(s);
   if (show) { const said = show.groups.skill || show.groups.skill2 || ''; const skill = /^(?:it|this|that|how|how it['’]s done)?$/i.test(said) ? latest : of(said); return skill ? { again: true, skill } : null; }
   for (const [what, re] of CHANGE) {
     const m = re.exec(s), g = m?.groups;
     if (!m) continue;
-    const skill = of(g.skill);
+    const skill = of(g.skill) || (what === 'use' && about(g.label, skills));
     if (!skill) continue;
     if (g.label !== undefined) {
       const want = keyOf(g.label), param = skill.params.find((p) => keyOf(p.label) === want) || skill.params.find((p) => keyOf(p.label).split(' ').includes(want) || (want.length > 3 && want.split(' ').includes(keyOf(p.label))));
       if (param) return { what, skill, param, value: g.value };
+      // "Always use PNG for the web export"
+      const own = what === 'use' && endingIn(g.value || '') && about(g.label, skills), chosen = own && formatOf(own);
+      if (chosen?.kind === 'choice') return { what, skill: own, param: chosen, value: apply(own, {}, { as: endingIn(g.value) })[chosen.key] };
       continue;
     }
     const stages = skill.master?.stages;

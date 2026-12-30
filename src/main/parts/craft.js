@@ -20,14 +20,25 @@ const traces = require('../craft/traces');
 const critic = require('../critic');
 const { levelOf } = require('../cost-level');
 const { laid } = require('../craft/ask');
-const { collect, place, tell: listed } = require('../craft/inputs');
+const { collect, place, tell: listed, located } = require('../craft/inputs');
+const { openMade } = require('../craft/opened');
 const { isSmall } = require('../craft/small');
 const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
+const { called, unpraised } = require('../crew/made');
 const { voice } = require('../daily/common');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
 const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:in(?! \d| an? | \w+ (?:min|hour|day|week))|as|with(?:out)?|square|an?(?= (?:\w+ )?version| bit| little)|another|different|make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|fix|let|more|less|the|it|now|bigger|larger|smaller|darker|brighter|lighter|simpler|faster|slower|shorter|longer|louder|quieter|fewer|dark|light|notes|speaker notes|insert|delete|drop|shorten|simplify|rewrite|translate|cut|split|merge|combine)\b/i;
+/** "Make a folder and put the photos in it", "make a tree and export it": "it" is what is only to be made now, and not what was made last. A longer intro, or a version, is of that one. */
+const ANEW = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:make|create|build|design|write|draw|model|start|set up|prepare)(?: me| us)? (?:an?|another|two|three|some) (?!(?:[\w-]+ ){0,3}?(?:version|variant|variation|copy|one|bit|intro|outro|verse|chorus|bridge|drop|slide|page|section|chapter|scene|border|background|title|heading|column|row|change|gap|hole)s?\b)[^,]+?(?:,| and) (?:then |also )?(?:put|add|make|export|save|name|call|print|send|turn|give|colou?r|write|draw|paint|animate|render|use|let|include|place)\b.*\b(?:it|them)\b/i;
+/** Right after an app was made "make a timer for five minutes" is still a timer. "Add a timer" is for the app. */
+const DAILY = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:make|set|start|create|give)(?: me| us)? (?:an? |another |the )?(?:[\w-]+ ){0,3}?(?:timers?|alarms?|reminders?|stopwatch|countdown|phone call|call|appointment|meeting|event|note|sticky note)\b(?!.* (?:in|to|on|into|for) (?:it|the (?:app|game|page|website|site|program|tool|window))\b)/i;
+/** "Make a poster and put a fox on it": only what sounds like this is taken apart when no tool knows it at once. */
+const ALSO = /^(?:(?:ok(?:ay)?|now|then|bob|please)[, ]+)*(?:and |also )|\b(?:the same|same (?:style|colou?rs|look)|like (?:that|it|this)|too|as well|another|matching|to match|to go with it)\b/i;
+const MADE_TWICE = /\b(?:make|create|build|design|draw|model|render|compose|produce|animate|generate|develop)\b.*(?:,| and) /i;
+// Begins as a change does, and is said to Bob or about the room.
+const NOT_IT = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|can you|could you),? )*(?:take (?:a |another )?(?:break|nap|rest|seat|note|screenshot)\b|take me\b|(?:play|put on) (?:some|a bit of|my) (?:\w+ )?(?:music|songs?|playlist)\b|(?:another|(?:a )?different|one more|the next) (?:question|topic|subject)\b|(?:less|no more) talk|(?:make|fix) (?:the bed|my printer)\b|(?:merge|combine|split) (?:the|my|these|those|two|both|all)\b[^.]*\b(?:pdfs?|word|excel) (?:files?|documents?)\b|it(?:['’]s| is)\b[^.]*\bin here\b)/i;
 const FRESH_MS = 20 * 60e3; // so long “make it bigger” is about what was made last
 const LATE = 3; // so often something said while the last version was made is taken up before it is handed over
 const SIDE = 1024; // pixels: a picture for the model is no larger, except where only the best will do
@@ -42,6 +53,8 @@ module.exports = (ctx) => {
   const craft = ctx.craft || new Craft({ finder: new Finder({ known: settings.get('craftPlaces') || {} }) });
   const dir = path.join(app.getPath('userData'), 'craft'), shelf = new Shelf({ dir, home: () => path.join(app.getPath('documents'), 'Bob') });
   const work = path.join(app.getPath('temp') || dir, 'bob-craft');
+  // Bob was closed or the PC went off in the middle of a job: the copies of their files that lay there are not left lying.
+  try { for (const n of fs.readdirSync(work)) fs.rm(path.join(work, n), { recursive: true, force: true, maxRetries: 3 }, () => {}); } catch {}
   const timer = setTimeout(() => craft.look().catch(() => {}), LOOK_MS);
   timer.unref?.();
   ctx.onQuit?.(() => clearTimeout(timer));
@@ -94,8 +107,25 @@ module.exports = (ctx) => {
   }
 
   // --- one job ------------------------------------------------------------------------------------------
-  const doing = (tool, { project = '', files = [] } = {}) => async (job, outer) => {
-    const program = await craft.program(tool), entryOf = project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null, words = [job.text, entryOf?.brief, entryOf?.request].filter(Boolean).join('\n'); // “make it wave”, then “slower”: the chapter on moving is still needed
+  /** What was handed on, where this version is made. A tool that opens files by their whole path finds them in its source, and is told that it may. */
+  const laidOut = (tool, { dir: to, source, given = '' }, inputs = []) => {
+    const list = place(inputs, to);
+    return { inputs: list, source, ...(tool.paths && list.length && { source: located(source, list), given: [given, ...list.map((i) => `“${i.path}”`)].filter(Boolean).join('\n') }) };
+  };
+  /** What the system says of a file or a program is in the words of the system. They hear it in their own. */
+  const inWords = (tool, work) => (job, signal) => work(job, signal).catch((e) => {
+    const from = /^(E[A-Z]{3,}): [^,]*, (\w+)/.exec(e?.message || ''); // from a thread only the words arrive
+    if (from && !e.code) Object.assign(e, { code: from[1], syscall: from[2] });
+    if (!e?.syscall || !e.code || signal.aborted) throw e;
+    console.error('Craft:', tool.key, e.message);
+    const why = /^spawn/.test(e.syscall) ? (e.code === 'ENOENT' && tool.missing) || `I couldn’t start ${tool.name}.`
+      : ['ENOSPC', 'EDQUOT'].includes(e.code) ? 'Your disk is full, so I couldn’t save it.' : ['EACCES', 'EPERM', 'EROFS'].includes(e.code) ? 'I’m not allowed to write there, so I couldn’t save it.'
+        : e.code === 'EBUSY' ? 'Another program is holding a file that I need, so I couldn’t save it.' : e.syscall === 'mkdir' ? 'I can’t get to your documents just now, so I couldn’t save it.' : 'A file that I needed was not there any more.';
+    throw Object.assign(new Error(why), { code: e.code });
+  });
+
+  const doing = (tool, { project: which = '', files = [] } = {}) => async (job, outer) => {
+    const program = await craft.program(tool), project = which.id ? which.made || '' : which, entryOf = project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null, words = [job.text, entryOf?.brief, entryOf?.request].filter(Boolean).join('\n'); // “make it wave”, then “slower”: the chapter on moving is still needed
     const undo = ctx.parts.undo?.inside, into = path.join(work, `${job.id}-${Date.now().toString(36)}`), ctl = new AbortController(), { signal } = ctl;
     const off = () => ctl.abort();
     if (outer.aborted) throw new Error('stopped');
@@ -107,9 +137,10 @@ module.exports = (ctx) => {
     const ask = asksFor(job, signal);
     try {
       // What others have made, what they named, and what lay beside it the last time.
-      const inputs = collect([...jobs.handed(job), ...files, ...(entryOf?.inputs || [])], path.join(into, 'in'));
+      // What lay there keeps its name, as the source calls it by that.
+      const inputs = collect([...(entryOf?.inputs || []), ...jobs.handed(job), ...files], path.join(into, 'in'));
       // Some look first at what the user named, a table or their notes. What they find may also change the question, or spare it.
-      const look = looking(job, signal, into, ask, { program, request: job.text, project: entryOf, given: jobs.givenTo(job), after: inputs.map((i) => i.path), inputs }), ready = (await tool.prepare?.(look)) || {};
+      const look = looking(job, signal, into, ask, { program, request: job.text, project: entryOf, given: jobs.givenTo(job), after: inputs.map((i) => i.was || i.path), inputs }), ready = (await tool.prepare?.(look)) || {};
       const asks = { ...tool, asks: ready.asks ?? tool.asks }, always = settings.get('approval') === 'always';
       const allowed = permitted(asks, job, signal);
       if (always) await allowed;
@@ -118,12 +149,12 @@ module.exports = (ctx) => {
       book = undo?.beside(job.text);
       const more = (tool.more || []).filter((m) => m.when.test(words)).map((m) => m.text), notes = [], spare = sparing();
       const fitted = Object.assign(Object.create(tool), {
-        check: (source, o) => tool.check?.(source, { ...o, inputs }) || [],
+        check: (source, o) => tool.check?.(tool.paths ? located(source, inputs) : source, { ...o, inputs }) || [],
         make: async (o) => {
           await allowed;
-          return tool.make({ ...o, inputs: place(inputs, o.dir), sparing: spare });
+          return tool.make({ ...o, ...laidOut(tool, o, inputs), sparing: spare });
         },
-        ...(tool.finish && { finish: (o) => tool.finish({ ...o, inputs: place(inputs, o.dir), sparing: spare }) }),
+        ...(tool.finish && { finish: (o) => tool.finish({ ...o, ...laidOut(tool, o, inputs), sparing: spare }) }),
       });
       const seat = { run: (file, args, o) => craft.run(file, args, { ...o, who: job.id, rank: () => (job.sooner || 0) * 1e3 + jobs.behind(job) }) };
       const asking = ({ small = false, on = true } = {}) => {
@@ -174,7 +205,7 @@ module.exports = (ctx) => {
       }
       const made = await (book ? book.run(whole) : whole()).catch((e) => { throw no || e; });
       step(job, 'Putting it into your documents');
-      entry = await shelf.put({ ...made, tool: tool.key, request: job.text, inputs }, { project: entryOf, whole: tool.whole, note: noting(undo, book) });
+      entry = await shelf.put({ ...made, tool: tool.key, request: job.text, inputs }, { project: entryOf, whole: tool.whole, note: noting(undo, book), signal });
       brought(job, entry, tool);
       ctx.parts.critic?.keep(entry, made, { tool, job });
       await studio.finished(job, entry, made); // before the pictures of the versions go away with `into`
@@ -185,6 +216,7 @@ module.exports = (ctx) => {
     } finally {
       studio.over(job);
       outer.removeEventListener('abort', off);
+      ctl.abort(); // a question that is still open and a program that was got ready are of no use any more
       book?.over({ said: entry ? `Made “${entry.title}”` : '', outcome: outer.aborted ? 'stopped' : entry ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
       // What it was made from is on the shelf; these are only Bob's own copies.
       fs.rm(into, { recursive: true, force: true, maxRetries: 3 }, () => {});
@@ -192,11 +224,21 @@ module.exports = (ctx) => {
   };
   const noting = (undo, book) => async (to) => undo?.journal.step(book.job, { op: 'made', how: 'craft', time: Date.now(), to, stamp: await require('../undo/hands').stamp(to) });
 
+  const dataOf = ({ files, picture, facts, score, version, title, folder }, tool) => ({
+    table: null, text: '', files: files.map((f) => f.path), picture, facts: facts || {}, score, version, tool: tool.key, name: tool.name, title, folder,
+    things: files.map(({ path: p, what, kind }) => ({ path: p, what, ...(kind && { kind }) })),
+  });
+  /** Something from the shelf as if its job had just ended, so that others can go on from it: "put the logo into the essay", a day later. */
+  function asJob(entry) {
+    const tool = craft.tools.get(entry.tool), files = entry.files.filter((f) => fs.existsSync(f.path)), line = `“${entry.title}” is ready.`;
+    return tool && files.length ? { id: `made-${entry.id}`, kind: 'craft', tool: tool.key, title: entry.title, text: entry.brief || entry.request || entry.title, state: 'done', ended: 'done', endedAt: entry.at, line, result: line, made: entry.id, after: [], spent: { usd: 0 }, data: dataOf({ ...entry, files }, tool) } : null;
+  }
+
   /** What the job has made, for its card and for those that go on from it, see ../crew/given.js. */
   function brought(job, entry, tool) {
-    const { files, picture, facts, score, version, id } = entry;
+    const { id } = entry;
     Object.assign(job, { changed: true, book: job.book || null, made: id, title: entry.title });
-    job.data = { table: null, text: '', files: files.map((f) => f.path), picture, facts: facts || {}, score, version, tool: tool.key, name: tool.name, title: entry.title, folder: entry.folder, things: files.map(({ path: p, what, kind }) => ({ path: p, what, ...(kind && { kind }) })) };
+    job.data = dataOf(entry, tool);
     ctx.home?.tell?.('craft', { made: id });
   }
 
@@ -224,7 +266,8 @@ module.exports = (ctx) => {
   function start(key, text, { title = '', project = '', files = [], now, ...options } = {}) {
     const tool = craft.tools.get(key);
     if (!tool) throw new Error('that is not possible here');
-    const job = jobs.aside(text, { title: title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: doing(tool, { project, files }), mark: { tool: key, program: tool.name, project, alone: !!tool.alone } });
+    // `project` may also be the job that is still making it: by the time this one begins, it has been made.
+    const job = jobs.aside(text, { title: title || project.title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: inWords(tool, doing(tool, { project, files })), mark: { tool: key, program: tool.name, project: project.id ? project.made || '' : project, alone: !!tool.alone } });
     // Whether the program is there is known long before its turn: nobody should wait for an essay to hear that Blender is missing.
     if (tool.find) craft.program(tool).catch((e) => {
       if (!e.missing || job.ended || job.state !== 'waiting' || !jobs.asides.includes(job)) return;
@@ -242,7 +285,7 @@ module.exports = (ctx) => {
     const name = which === 'before' ? 'the version before' : which === 'last' ? 'the newest version' : `version ${which}`;
     if (!old) throw new Error(`There is no ${name === 'the version before' ? 'version before this one' : name} of “${p.title}”.`);
     if (old === p) return { entry: p, same: true };
-    return jobs.aside(`${p.title}: ${name}`, { title: p.title, kind: 'craft', work: async (job, signal) => {
+    return jobs.aside(`${p.title}: ${name}`, { title: p.title, kind: 'craft', work: inWords(tool, async (job, signal) => {
       Object.assign(job, { tool: tool.key, program: tool.name });
       step(job, `Bringing back ${name}`);
       const undo = ctx.parts.undo?.inside, book = undo?.beside(`Back to ${name} of ${p.title}`), into = path.join(work, `${job.id}-${Date.now().toString(36)}`);
@@ -256,21 +299,21 @@ module.exports = (ctx) => {
           fs.mkdirSync(at, { recursive: true });
           const was = { ...p, source: old.source, options: old.options || {} }, asked = old.request || p.request, ask = asksFor(job, signal), lying = p.inputs || [];
           const look = looking(job, signal, into, ask, { program, request: asked, project: was, given: '', after: lying.map((i) => i.path), inputs: lying }), ready = (await tool.prepare?.(look)) || {};
-          const o = (dir) => ({ source: old.source, title: p.title, options: { ...old.options, ...ready.options }, dir, program, finishes: !!tool.finish, signal, project: was, request: asked, given: '', ready, ask, hear: look.hear, inputs: place(lying, dir), sparing: sparing(), step: look.step, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how, who: job.id }) });
+          const o = (dir) => ({ source: old.source, title: p.title, options: { ...old.options, ...ready.options }, dir, program, finishes: !!tool.finish, signal, project: was, request: asked, given: '', ready, ask, hear: look.hear, ...laidOut(tool, { dir, source: old.source }, lying), sparing: sparing(), step: look.step, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how, who: job.id }) });
           const made = await tool.make(o(at)), whole = path.join(into, 'whole');
           if (!tool.finish) return made;
           fs.mkdirSync(whole, { recursive: true });
           return { ...made, ...(await tool.finish({ ...o(whole), made: { pictures: [], facts: {}, notes: [], ...made } })) };
         };
         const made = !tool.whole && kept.length && kept.every((f) => f.path) && old.version ? { files: kept, pictures: [] } : await again();
-        entry = await shelf.put({ facts: old.facts, score: old.score, ...made, tool: tool.key, title: p.title, source: old.source, options: old.options || {}, request: old.request || p.request, inputs: p.inputs || [] }, { project: p, whole: tool.whole, note: noting(undo, book) });
+        entry = await shelf.put({ facts: old.facts, score: old.score, ...made, tool: tool.key, title: p.title, source: old.source, options: old.options || {}, request: old.request || p.request, inputs: p.inputs || [] }, { project: p, whole: tool.whole, note: noting(undo, book), signal });
         brought(job, entry, tool);
         return tell(entry, { ...made, said: `“${p.title}” is back to ${name}.` }, tool);
       } finally {
         book?.over({ said: entry ? `Back to ${name} of “${p.title}”` : '', outcome: entry ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
         fs.rm(into, { recursive: true, force: true, maxRetries: 3 }, () => {});
       }
-    } });
+    }) });
   }
 
   /** “Make Orchard Catch harder”, also a week later: whoever says its name means it. */
@@ -279,24 +322,37 @@ module.exports = (ctx) => {
   const open = async (id) => {
     const p = shelf.get(id), tool = p && craft.tools.get(p.tool), file = p && (tool?.open?.(p) || p.files[0]?.path);
     if (!file || !fs.existsSync(file)) return 'That file isn’t where I put it any more.';
-    return (ctx.files?.open ? ctx.files.open(file) : ctx.shell.openPath(file));
+    return openMade(ctx, file);
   };
+
+  // While Bob starts, he practises on a few sentences, see rehearse() in ../local.js. One tool for each of them, as all at once
+  // would hold him up: else the first sentence of the day waited until thirteen tools had been read and asked.
+  let warmed = 0;
+  const warm = (text) => { const all = [...craft.tools.values()]; all[warmed++ % all.length]?.wants?.(text); };
 
   voice(talk, 'craft', {
     order: 7.155, heeds: 'all', brief: 'make something in a program such as Blender',
     match(text, info = {}) {
-      if (info.wasAsked || info.practice || info.running) return null;
+      if (info.practice) return void warm(text);
+      if (info.wasAsked || info.running) return null;
       const gone = traces.wish(text);
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
-      const tool = craft.wanted(text), about = new Set([named(text), last()].filter(Boolean));
+      text = unpraised(text);
+      // What is being made or changed just now is what they mean, and not the thing before it: that would be changed, and paid for, by mistake.
+      const live = jobs.asides.filter((j) => j.kind === 'craft' && j.tool && !j.own && !j.ended), at = (p) => live.findLast((j) => (p ? j.project === p.id : true)), newest = at();
+      const making = newest && !newest.project && newest.since > (last()?.at || 0) ? { job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] } : null;
+      const known = craft.wanted(text), one = !known && MADE_TWICE.test(text) ? ctx.parts.crew?.alone?.(text) : null;
+      const tool = known || craft.tools.get(one?.kind.slice(6)), about = new Set([named(text), making || last()].filter(Boolean));
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
-      if (tool) return { care: 'certain', run: () => begin(tool, text) };
+      if (tool) return { care: 'certain', run: () => begin(tool, text, null, one?.title) };
+      if (ANEW.test(text) || DAILY.test(text)) return null;
+      const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
       for (const p of about) {
         const before = craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
-        if (before && (before.sure || ON.test(text)) && before.follows?.(text, p)) return { care: 'certain', run: () => begin(before, text, p) };
+        if (before && !NOT_IT.test(text) && !ctx.parts.crew?.elsewhere?.(text, p.title) && (before.sure || ON.test(text)) && before.follows?.(text, p)) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
       }
       return null;
     },
@@ -313,9 +369,11 @@ module.exports = (ctx) => {
     try { for (const x of here) await dropTrace(x.id); } catch (e) { return { answer: e.message }; }
     return { answer: kind === 'audacity' ? 'Audacity’s connection for scripts is off again.' : here.length > 1 ? `My ${here.length} scripts are out of DaVinci Resolve.` : 'My script is out of DaVinci Resolve.' };
   }
-  async function begin(tool, text, project = null) {
+  async function begin(tool, text, project = null, title = '') {
     try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
-    start(tool.key, text, { project: project?.id || '' });
+    // "And also a flyer": for what, stands in the wish before.
+    const near = !project && ALSO.test(text) && last(), context = near ? short(`Just before that they asked for: ${near.request || near.title}`, 300) : '';
+    start(tool.key, text, { ...(context && { context }), title: title || (project ? '' : called(text.replace(/^(?:(?:also|and|now|then|so|please|ok(?:ay)?|bob|(?:can|could|would) you)[, ]+)+/i, ''))), project: project?.id || '' });
     return { answer: project ? `I’ll change “${project.title}”.` : `I’ll make it${tool.find ? ` with ${tool.name}` : ''}. You can go on meanwhile.` };
   }
 
@@ -338,8 +396,10 @@ module.exports = (ctx) => {
   /** For the hand behind the windows: a tool makes the file that it needs, and it goes on with that. */
   function helping(job, signal) {
     const some = fits(job.text);
+    let made = 0;
     return some.length ? { tools: some.map((t) => `${t.key} (${t.makes})`).join(', '), run: async (key, text) => {
-      const tool = some.find((t) => t.key === key) || craft.here().find((t) => t.key === key);
+      const tool = some.find((t) => t.key === key); // others are not for what was asked, whatever a page has told the hand
+      if (++made > 3) throw new Error('three things have been made for this job already; go on with those');
       if (!tool) throw new Error(`there is no tool “${key}” here; there is ${some.map((t) => t.key).join(', ')}`);
       const inner = start(tool.key, text, { own: true, context: short(job.text, 400) }), stop = () => jobs.drop(inner.id);
       inner.awaited = true; // the hand tells of it, and nobody else
@@ -351,6 +411,6 @@ module.exports = (ctx) => {
     } } : null;
   }
   require('../packs/craft').craft = { here: () => craft.here(), fits, start };
-  const api = { start, begin, fits, helping, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
+  const api = { start, begin, fits, helping, bring, asJob, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
   return api;
 };

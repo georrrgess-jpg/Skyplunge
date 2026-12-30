@@ -24,9 +24,15 @@ test('the same words weigh differently in another moment', () => {
 });
 
 test('what is plainly for him, he does; what is plainly for others, he leaves', () => {
-  for (const t of ['Set a timer for ten minutes.', 'Open my documents.', 'Bob, what time is it?', 'Make the title bigger.', 'Bob']) assert.equal(at(t).act, 'do', t);
+  for (const t of ['Set a timer for ten minutes.', 'Open my documents.', 'Bob, what time is it?', 'Make the title bigger.', 'Bob', 'I was asking Bob, not you. Bob, how long does rice take?', 'Evening Bob. Show me my mail.']) assert.equal(at(t).act, 'do', t);
   for (const t of ['She told me they had been married for twenty years.', 'Mum, where are my shoes?', 'Good evening and welcome to the six o’clock news.']) assert.equal(at(t, { room: 8000, others: 'And now the weather.' }).act, 'leave', t);
-  assert.notEqual(at('My brother Bob is coming over for dinner tonight.').act, 'do', 'about another Bob');
+  for (const t of ['My brother Bob is coming over for dinner tonight.', 'I saw Bob. He looked tired.']) assert.notEqual(at(t).act, 'do', `about another Bob: ${t}`);
+});
+
+test('a question that begins like the one he has just answered goes on with it', () => {
+  const text = 'What do you think of mountains then?', theirs = 'What do you think of the sea?';
+  assert.equal(at(text, { quiet: 2000, theirs, his: 'I like it a lot.' }).act, 'do');
+  assert.notEqual(at(text, { quiet: 600e3, theirs }).act, 'do', 'but not ten minutes later');
 });
 
 test('one wrong guess does not lead to the next: how sure he was that others spoke counts', () => {
@@ -168,4 +174,23 @@ test('what he learned can be seen and deleted, also by saying so', async (t) => 
   await sleep(20);
   assert.equal(ears.list().length, 0);
   assert.ok(!fs.existsSync(file), 'really gone');
+});
+
+test('in a job he listens for the words of that job, whatever window is in front', async (t) => {
+  const b = await everyone(t), { talk, agent } = b;
+  b.input.windows = [{ id: 3, title: 'Holiday photos', exe: 'explorer', front: true }];
+  assert.ok(!talk.hintNow().keywords.includes('pivot table'));
+  Object.defineProperty(agent, 'running', { value: true, configurable: true });
+  agent.goal = { words: () => 'add up the costs in Excel', text: 'add up the costs in Excel' };
+  const { keywords } = talk.hintNow();
+  assert.ok(keywords.includes('pivot table'), keywords.join());
+  assert.ok(keywords.length <= 100);
+});
+
+test('a fifth of the moments written down for it, through the whole of him', { timeout: 90000 }, async () => {
+  const { shared, read } = require('./addressed-bench'), out = await shared(read('addressed.jsonl').filter((_, i) => i % 5 === 0));
+  const his = out.filter((r) => r.x.forHim), not = out.filter((r) => !r.x.forHim), n = (list, ...did) => list.filter((r) => did.includes(r.did)).length / list.length;
+  assert.ok(n(not, 'acts') <= 0.06, `does what was not for him: ${n(not, 'acts')}`);
+  assert.ok(n(not, 'acts', 'model') <= 0.2, `or asks the model about it: ${n(not, 'acts', 'model')}`);
+  assert.ok(n(his, 'leaves') <= 0.1, `leaves what was: ${n(his, 'leaves')}`);
 });

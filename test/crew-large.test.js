@@ -392,7 +392,7 @@ test('the list of jobs carries how far one is and what is left; waiting and slee
   const was = item().progress;
   job.away = 4000; // it had to wait
   jobs.show();
-  assert.equal(item().progress, was, 'it never goes back');
+  assert.ok(item().progress >= was && item().progress < was + 0.01, `it never goes back: ${was}, ${item().progress}`); // the list a moment ago may have looked at it a millisecond later
   assert.ok(item().left > 8000);
   assert.equal(jobs.outlook([job, { after: [job], state: 'waiting', kind: 'pc', text: 'Tidy my desktop' }]) > 18000, true, 'one after the other');
   assert.equal(jobs.outlook([job, { state: 'waiting', kind: 'web', text: 'x' }]), null, 'and nothing when one of them is unknown');

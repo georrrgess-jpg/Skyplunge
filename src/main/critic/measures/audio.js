@@ -11,9 +11,9 @@ function measure({ made, request = '' }) {
   if (a.truePeak > Math.max(-0.5, p.out.ceiling + 0.3)) add(`Its true peak is ${a.truePeak} dB, which can crackle once it is an MP3`, 'Set out.ceiling to -1', true);
   if (a.clipped > 5 && a.clipped > b.clipped) add(`It is cut off at the top in ${a.clipped} places`, 'Less gain in the EQ or less compression', true);
   if (voice) {
-    const clean = p.clean?.noise !== false && p.clean?.noise !== 0;
+    const under = p.music.length > 0, clean = !under && p.clean?.noise !== false && p.clean?.noise !== 0; // between the words there is music then, not noise
     if (a.snr < 22 && clean) add(`Between the words it is only ${a.snr} dB quieter than the voice, so the noise is heard`, 'Name a stretch of nothing but noise in clean.from and clean.to, or more noise reduction, at most 18', a.snr < 14);
-    if (a.hum && p.clean?.hum !== 0 && p.clean?.hum !== false && a.hum.level > -62) add(`There is still a hum at ${a.hum.hz} Hz`, `Set clean.hum to ${a.hum.hz}`);
+    if (a.hum && !under && p.clean?.hum !== 0 && p.clean?.hum !== false && a.hum.level > -62) add(`There is still a hum at ${a.hum.hz} Hz`, `Set clean.hum to ${a.hum.hz}`);
     if (typeof p.clean?.noise === 'number' && p.clean.noise > 18) add('So much noise reduction makes a voice sound like under water', 'Take 15 at most');
     if (a.jumps.length && p.voice.level) add(`It still gets suddenly louder or quieter at ${a.jumps.slice(0, 4).map((j) => `${at(j.at)} (${j.by} dB)`).join(', ')}`, 'Compress it more firmly');
     if (a.harsh > -8.5 && p.voice.deess !== false) add('The s-sounds are sharp', 'voice.deess 10, or less gain over 3000 Hz');

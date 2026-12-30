@@ -102,6 +102,14 @@ def _box(o):
   return [tuple(a[i]) for k in range(3) for i in (a[:, k].argmin(), a[:, k].argmax())]
 
 
+def footed(o, points):
+  """Points of a thing without what is under its foot: the roots of a tree."""
+  if not o.get('bob_roots') or not o.parent:
+    return points
+  z = world(o.parent).translation.z
+  return [p if p.z >= z else Vector((p.x, p.y, z)) for p in points]
+
+
 class Bounds:
   """lo, hi, size, centre of something; .top, .bottom, .left, .right, .front, .back as numbers."""
   def __init__(self, points):
@@ -153,13 +161,21 @@ def activate(o):
   bpy.context.view_layer.objects.active = o
 
 
+def sharp(me, angle):
+  """Edges steeper than this stay edges. Blender 4.0 and older have another word for it."""
+  if hasattr(me, 'set_sharp_from_angle'):
+    me.set_sharp_from_angle(angle=angle)
+  else:
+    me.use_auto_smooth, me.auto_smooth_angle = True, angle
+
+
 def smooth(o, angle=35):
   """Smooth where it is round, sharp where there is an edge."""
   me = o.data
   if len(me.polygons):
     me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
     if angle < 179:
-      me.set_sharp_from_angle(angle=math.radians(angle))
+      sharp(me, math.radians(angle))
     me.update()
   return o
 

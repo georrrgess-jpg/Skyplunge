@@ -16,7 +16,7 @@ const plainValue = (s) => {
 /** @returns { docs: [value], problems, where: WeakMap object -> { key: line }, unsure } */
 function read(text) {
   const src = String(text).replace(/^\ufeff/, ''), problems = [], where = new WeakMap(), docs = [];
-  if (/^\s*(\{\{|\{%)/m.test(src)) return { docs, problems, where, unsure: true };
+  if (/^[ \t]*(\{\{|\{%)/m.test(src)) return { docs, problems, where, unsure: true };
   const lines = src.split(/\r?\n/).map((t, i) => ({ no: i + 1, raw: t }));
   let i = 0, anchors = new Map();
   const stop = (no, what) => { throw Object.assign(new Error(what), { stop: at(no, what) }); };

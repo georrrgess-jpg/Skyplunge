@@ -31,7 +31,7 @@ function tools(shots, { ms = 0, count = TOOLS.length } = {}) {
       step(key === 'music' ? 'Playing the melody in' : 'Drawing the picture');
       if (ms) await new Promise((r) => setTimeout(r, ms));
       if (/broken/.test(source)) throw Object.assign(new Error('line 1: broken'), { mend: true });
-      const [what, n = '1'] = source.trim().split(' '), files = [], pictures = [].concat(shots[`${what}${n}`] || shots[what] || []);
+      const [what, n = '1'] = source.trim().split(' '), files = [], pictures = [].concat(shots[`${what}${n}`] || shots[what] || []).map((f, i) => { const at = path.join(dir, `look-${i}${path.extname(f)}`); fs.copyFileSync(f, at); return at; }); // a tool only writes into its own folder
       const put = (file, body, of) => { fs.writeFileSync(path.join(dir, file), body); files.push({ path: path.join(dir, file), what: of }); };
       if (key === 'music') put('Song.wav', things.beat(), 'the finished mix'), put('Song.mid', 'MThd', 'the notes, for any music program');
       else if (key === 'slides') put('Slides.pptx', 'PK', 'the presentation');

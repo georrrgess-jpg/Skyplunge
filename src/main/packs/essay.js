@@ -10,10 +10,14 @@ const FIELDS = new Set(['type', 'author', 'title', 'container', 'editor', 'editi
 const WRITES = /\b(?:writ\w+|draft\w*|start|begin|finish|continue|expand|extend|longer|outline|do|help|need|cit(?:e|ed|ing|ations?)|sources?|references?|quot\w+|mla|apa|chicago|research|argu\w+|\d+[ -]?(?:words?|pages?))\b/i;
 const shelves = new WeakMap(); // the job, by its trail -> { style, lines }
 
-const BY_FIELDS = /^\S+\s+[^|]*?\b(?:author|title|container|url|doi)=/i;
+function shelve(agent, style, line) {
+  const shelf = shelves.get(agent.trail) || { lines: [] };
+  shelf.style = style;
+  if (!shelf.lines.includes(line)) shelf.lines.push(line);
+  shelves.set(agent.trail, shelf);
+}
 
 const pack = (module.exports = {
-  byNumber: null, // `cite DOI | STYLE`, from ./scholar.js
   order: 68,
   when: { test: (text) => PAPER.test(text) && WRITES.test(text) },
   section: `# Essays and papers
@@ -21,13 +25,12 @@ const pack = (module.exports = {
 - Sources: open and \`read\` each one you cite. Never one you have not opened, never a made-up author, page or quotation. Quote word for word from what you read; give a page only if you saw it.
 - \`write\` section by section into the same document, each once, headings only where the kind has them. It is compared by itself, no need to read it back. A claim, its evidence, what follows from it; the counter-argument taken seriously.
 - Their own voice: go by what they have written or told you. Leave what only they can know to them and say so.
-- \`cite STYLE author=Last, First; ...\` for each source: \`cite mla author=Baron, Naomi S. & Lee, Ann; title=...; container=Journal, site or book it is in; editor=; edition=; volume=; number=; publisher=; date=2013-01-15; pages=; doi=; url=; accessed=\`. STYLE: ${Object.keys(STYLES).join(', ')}. A group has no comma. At the end, on a new page (key ctrl+enter), \`citelist\` writes the finished list with its heading.
+- \`cite STYLE author=Last, First; ...\` for each source: \`cite mla author=Baron, Naomi S. & Lee, Ann; title=...; container=Journal, site or book it is in; editor=; edition=; volume=; number=; publisher=; date=2013-01-15; pages=; doi=; url=; accessed=\`. STYLE: ${Object.keys(STYLES).join(', ')}. A group has no comma. What \`reference\` has found is noted by itself. At the end, on a new page (key ctrl+enter), \`citelist\` writes the finished list with its heading.
 - Length, citations against list, quotations and leftovers are checked before \`done\`.`,
   ops: {
     cite: {
       quiet: true,
       parse: (rest) => {
-        if (pack.byNumber && !BY_FIELDS.test(rest.trim())) return pack.byNumber.parse(rest);
         const m = /^(\S+?):?\s+([^]+)$/.exec(rest.trim()), style = m?.[1].toLowerCase();
         if (!STYLES[style]) throw new Error(`cite needs a style first: ${Object.keys(STYLES).join(', ')}`);
         const fields = {};
@@ -39,14 +42,9 @@ const pack = (module.exports = {
         for (const who of ['author', 'editor']) if (fields[who]) fields[who] = fields[who].replace(/ & (?=[^,;&]+, )/g, '; ');
         return { style, fields, line: cite(style, fields) };
       },
-      describe: (cmd) => (cmd.fields ? `Noting ${cmd.fields.title.slice(0, 40)} as a source` : pack.byNumber.describe(cmd)),
-      run: async (agent, cmd, { batch, signal }) => {
-        if (!cmd.fields) return pack.byNumber.run(agent, cmd, { batch, signal });
-        const { style, fields, line } = cmd;
-        const shelf = shelves.get(agent.trail) || { lines: [] };
-        shelf.style = style;
-        if (!shelf.lines.includes(line)) shelf.lines.push(line);
-        shelves.set(agent.trail, shelf);
+      describe: ({ fields }) => `Noting ${fields.title.slice(0, 40)} as a source`,
+      run: async (agent, { style, fields, line }, { batch }) => {
+        shelve(agent, style, line);
         batch.notes.push(`In the text: ${inText(style, fields)}`);
       },
     },
@@ -58,10 +56,10 @@ const pack = (module.exports = {
       run: async (agent, _, { signal }) => {
         const shelf = shelves.get(agent.trail);
         if (!shelf) throw new Error('no source has been noted with cite yet');
-        const source = `# ${shelf.lines.length === 1 && shelf.style === 'mla' ? 'Work Cited' : HEADING[shelf.style]}\n${inOrder(shelf.lines).join('\n')}`;
+        const source = `# ${shelf.lines.length === 1 && shelf.style === 'mla' ? 'Work Cited' : HEADING[shelf.style] || 'References'}\n${inOrder(shelf.lines).join('\n')}`;
         await agent.insert({ ...toRich(source), source, sure: true }, signal);
       },
     },
   },
 });
-pack.shelves = shelves;
+Object.assign(pack, { shelves, shelve });

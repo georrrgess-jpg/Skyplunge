@@ -11,10 +11,13 @@ const { read, amend } = require('./source');
 
 const MENDS = 4; // so often a source that does not run is given back
 const TURNS = 16;
+const ROOM = 8e9; // bytes that one try may write
+const EMPTY = /\s{3000}/; // nobody writes that, and checking it could hold up Bob for seconds
 const FEED = 3200; // letters of a message of the program that the model gets
 const NEXT = 768; // pixels: the longer side of a second picture, which only adds to the first
 const PRAISE = 8.5; // a maker that gives itself so much at the first look is not believed without a second one
 const SHOWN = 4; // pictures of what the user has named, before the first word
+const FULL = /\bENOSPC\b|No space left on device|not enough space on the disk/i; // whatever the model writes, it would not help
 const ASKS = 4; // findings that go back in one round: more at a time are mended worse
 
 /** @param judge who gives the verdicts: 'other', 'self', or '' when nobody does. The same for every job with this tool at this level, as the cache wants it. */
@@ -35,6 +38,9 @@ const said = (text) => ({ type: 'input_text', text });
 const brief = (s) => (s.length > FEED ? `${s.slice(0, FEED / 4)}\n…\n${s.slice(-FEED * 3 / 4)}` : s);
 const facts = (made) => (Object.keys(made.facts || {}).length ? ` Measured: ${Object.entries(made.facts).map(([k, x]) => `${k} ${x}`).join(', ')}.` : '');
 
+/** Whether a file really lies in a folder, also when it is a link. What a source has made up elsewhere is not its to give. */
+const within = (file, dir) => { try { return fs.realpathSync(file).startsWith(fs.realpathSync(dir) + path.sep); } catch { return false; } };
+
 /**
  * @param o { tool, request, given: what other jobs brought, ready: what tool.prepare found (without it the tool is asked here), project: { source, title } to go on with, dir: an empty folder of its own,
  *   plan: how far the critic goes, see critic.plan(), and rounds: how often he may send it back at most,
@@ -54,13 +60,14 @@ async function make({ tool, request, given = '', ready = null, project = null, d
   ];
   let source = project?.source || '', title = project?.title || '', options = { ...project?.options, ...ready.options }, last = null, mends = 0, news = null, fault = '', told = '', pushed = false, usual = false;
   const { versions } = course;
-  const about = (text, chosen, into) => ({ source: text, title: title || tool.name, options: chosen, dir: into, program, finishes: !!tool.finish, signal, step, project, request, given, ready, ask, hear, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+  const about = (text, chosen, into) => ({ source: text, title: title || tool.name, options: chosen, dir: into, program, finishes: !!tool.finish, signal, step, project, request, given, ready, ask, hear, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, room: ROOM, ...how }) });
   const words = (v) => (tool.words && v.words) || '', shown = (v) => (tool.eye === false ? [] : v.pictures || []); // one with eye: false is judged by its figures
-  /** A judge who sees nothing but the wish, the picture and the figures. What he can not see he does not judge, and one that does not answer stops nothing. */
+  /** text: what a reader gets to read, where words are only what the maker needs to know.
+   * A judge who sees nothing but the wish, the picture and the figures. What he can not see he does not judge, and one that does not answer stops nothing. */
   async function judge(v, { small = false, than = null } = {}) {
     step(small ? 'Taking a last look' : 'Looking at it as a critic');
     try {
-      return await critic.judge({ kind, request: project?.brief ? `${request}\n(It is a change to what was asked for as: ${project.brief})` : request, v: { ...v, words: words(v), pictures: shown(v) }, before: than && { ...than, words: words(than), pictures: shown(than) }, small, taste, signal, think: examine });
+      return await critic.judge({ kind, request: project?.brief ? `${request}\n(It is a change to what was asked for as: ${project.brief})` : request, v: { ...v, words: v.text || words(v), pictures: shown(v) }, before: than && { ...than, words: than.text || words(than), pictures: shown(than) }, small, taste, signal, think: examine });
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
       console.error('Critic:', e.message);
@@ -80,12 +87,27 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       `${v.strongest ? `What is good and has to stay: ${v.strongest}. ` : ''}Mend these now, with a change as small as will do.`].filter(Boolean).join('\n\n');
   }
 
+  let cut = false;
+  /** The line or the money went away in the middle: what has been made by then is worth more than nothing. */
+  const enough = (e) => {
+    if (!versions.length || signal?.aborted || e.cancelled || e.refused || e.missing || e.more) return false;
+    console.error('Craft:', tool.key, e.message);
+    course.why = 'cut';
+    return (cut = true);
+  };
   for (let turn = 0; turn < TURNS; turn++) {
     if (signal?.aborted) throw new Error('stopped');
     // Only the newest source and what came of it go along: older ones cost money and lead back to old mistakes.
     const input = [...head, ...(source ? [{ role: 'assistant', content: [{ type: 'output_text', text: `\`\`\`\n${source}\n\`\`\`` }] }] : []), ...(news ? [{ role: 'user', content: news }] : [])];
     step(!source ? 'Thinking it through' : fault ? 'Putting something right' : last ? 'Making it better' : 'Changing it');
-    const answer = await think(input, { stuck: Math.max(0, mends - 1), first: !turn }), reply = read(answer);
+    let answer;
+    try {
+      answer = await think(input, { stuck: Math.max(0, mends - 1), first: !turn });
+    } catch (e) {
+      if (enough(e)) break;
+      throw e;
+    }
+    const reply = read(answer);
     if (last && usual) course.judged(last, critic.read(answer, kind, last.local) || (reply.score !== null ? { score: reply.score, points: [], findings: reply.wrong.filter((w) => !/^nothing\b/i.test(w)).map((text) => ({ text, what: text, place: '', fix: '' })) } : null));
     usual = false;
     if (reply.cannot && !last) throw Object.assign(new Error(reply.cannot), { cannot: true });
@@ -123,13 +145,15 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     try {
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
-      else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true });
+      else throw Object.assign(new Error(project && !last && reply.done ? 'Nothing has been changed yet. They know it as it is and asked for this, so they want more of it than there is: change it so that they notice. If it really can’t be, answer cannot with what it does already.' : 'There was no source in that. Answer with one fenced block.'), { mend: true, inner: true });
+      if (EMPTY.test(source)) throw Object.assign(new Error('There are thousands of blanks in a row in it. Write it without them.'), { mend: true, inner: true });
       const bad = tool.check?.(source, { options, ready, request, project }) || [];
-      if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
+      if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true, inner: true });
       const into = path.join(dir, `v${versions.length + 1}`);
       fs.mkdirSync(into, { recursive: true });
       const made = await tool.make(about(source, options, into));
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
+      if ([...made.files.map((f) => f.path), ...(made.pictures || [])].some((f) => !within(f, dir))) throw Object.assign(new Error('A file is outside the folder in which the source may write.'), { mend: true });
       fault = '';
       const than = course.top, v = course.add({ ...made, source, options: { ...options }, local: await critic.measure({ kind, request, made, source, ready }), score: null, findings: [] });
       last = v;
@@ -154,8 +178,9 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       course.sent++;
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
-      if (!e.mend) throw e;
-      if (++mends > MENDS) { if (versions.length) break; throw new Error(`I couldn’t get it to work: ${e.message.split('\n')[0].slice(0, 160)}`); }
+      if (e.mend && FULL.test(e.message)) e = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' });
+      if (!e.mend) { if (enough(e)) break; throw e; }
+      if (++mends > MENDS) { if (versions.length) break; throw new Error(e.inner ? 'I couldn’t get it to work. I tried it several ways.' : `I couldn’t get it to work: ${e.message.split('\n')[0].slice(0, 160)}`); }
       fault = e.message;
       news = [said(`That did not work. Put it right.\n${brief(fault)}`)];
     }
@@ -164,8 +189,9 @@ async function make({ tool, request, given = '', ready = null, project = null, d
   // What can be measured of a sound or a circuit has been measured by now, and nobody hears it in a picture. For everything else:
   // the last change has not been seen by anybody yet: a small look at both, side by side, before it may take the place of the other.
   const end = versions.at(-1), before = versions.length > 1 ? critic.best(versions.slice(0, -1)) : null;
-  if (glance && tool.glance !== false && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
+  if (!cut && glance && tool.glance !== false && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
   const pick = course.best;
+  if (cut) pick.tells = [...(pick.tells || []), 'I was interrupted before I had looked it over to the end, so have a look at it yourself.'];
   // What takes long and nobody has to look at, such as the files for a printer, is only made of the version that stays.
   if (tool.finish) {
     const into = path.join(dir, 'whole');
@@ -173,6 +199,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     step('Writing the files');
     try {
       const { files: all, pictures: seen, facts: figures, notes, tells } = await tool.finish({ ...about(pick.source, pick.options, into), made: { files: pick.files, pictures: pick.pictures || [], facts: pick.facts || {}, notes: pick.notes || [] } });
+      if ([...all.map((f) => f.path), ...(seen || [])].some((f) => !within(f, dir))) throw new Error('a file is outside its folder');
       Object.assign(pick, { files: all, ...(seen?.length && { pictures: seen }), ...(figures && { facts: figures }), ...(notes && { notes }), ...(tells && { tells }) });
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');

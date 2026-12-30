@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { pick } = late(() => require('../film/media'));
 const look = late(() => require('../film/look'));
+const { strip } = late(() => require('../film/strip'));
 const { read } = late(() => require('../film/edit'));
 const { film } = late(() => require('../film/render'));
 const T = late(() => require('../film/timelines'));
@@ -92,11 +93,11 @@ module.exports = {
   sure: true,
   follows: (text, made) => wishes.followsFilm(text, made),
 
-  async prepare({ request, given, project, dir, signal, step, run, ask, files, hear }) {
+  async prepare({ request, given, after = [], project, dir, signal, step, run, ask, files, hear }) {
     step('Finding the clips');
     let old = [];
     try { old = JSON.parse(project?.options?.media || '[]').filter((f) => fs.existsSync(f)); } catch {}
-    const found = await pick({ request, found: files, kind: 'film' }).catch((e) => { if (old.length) return []; throw e; });
+    const found = await pick({ request, brought: after, found: files, kind: 'film' }).catch((e) => { if (old.length) return []; throw e; });
     const own = new Set((project?.files || []).map((f) => path.resolve(f.path))), all = [...old, ...found.filter((f) => !old.includes(f) && !own.has(f))].slice(0, 40), into = path.join(dir, 'in'), media = {}, seen = {};
     fs.mkdirSync(into, { recursive: true });
     const page = require('../film/page'), hidden = page.there() ? page : null, program = await ff.get({ ask, run, signal, step });
@@ -161,7 +162,12 @@ module.exports = {
       // Each shot once, a little after its beginning, and each title when it can be read.
       const spots = [...cut.video.map((v) => (v.at + Math.min(v.frames * 0.5, cut.fps * 1.2)) / cut.fps), ...cut.titles.map((t) => (t.at + t.frames / 2) / cut.fps), ...cut.over.map((v) => (v.at + v.frames / 2) / cut.fps)].sort((a, b) => a - b);
       const few = spots.length > 48 ? spots.filter((_, i) => i % Math.ceil(spots.length / 48) === 0) : spots.length < 6 ? [...spots, ...Array.from({ length: 8 }, (_, i) => ((i + 0.5) * sec) / 8)].sort((a, b) => a - b).filter((t, i, l) => !i || t - l[i - 1] > 0.4) : spots;
-      pictures.push(look.sheet(path.join(dir, 'look.png'), few.map((at) => ({ m: seenFilm, at, name: stamp(at, 1) }))));
+      const wave = seenFilm.wav ? await work({ do: 'wave', file: seenFilm.wav, columns: 1146 }, { signal }).catch(() => { if (signal?.aborted) throw new Error('stopped'); return []; }) : [];
+      pictures.push(look.sheet(path.join(dir, 'look.png'), few.map((at) => ({ m: seenFilm, at, name: stamp(at, 1) })), strip(cut, wave)));
+    }
+    if (!pictures.length && !onlyWords) { // there is no film to look at: the cut, and what each shot shows in its clip
+      const cells = cut.video.filter((v) => media[v.media].small && fs.existsSync(media[v.media].small.file)).map((v) => ({ m: media[v.media], at: v.from + (v.frames / cut.fps) * v.speed * 0.5, name: `${v.media} ${stamp(v.at / cut.fps, 1)}` }));
+      if (cells.length) pictures.push(look.sheet(path.join(dir, 'look.png'), cells.filter((_, i) => i % Math.ceil(cells.length / 48) === 0), strip(cut)));
     }
     const videoFiles = cut.video.length + cut.over.length;
     if (wants.has('resolve') || wants.has('capcut')) put('.fcpxml', T.fcpxml(cut), 'the timeline for DaVinci Resolve: File, Import, Timeline');
@@ -174,13 +180,14 @@ module.exports = {
     if (wants.has('capcut')) notes.push('CapCut has no way to take in a timeline that is documented for everyone; the finished film and the .srt go in by dragging.');
     const byHand = [...cut.video, ...cut.over].some((v) => v.steady || v.turn);
     if (byHand && files.some((f) => /^\.(?:fcpxml|xml|otio|edl)$/.test(path.extname(f.path)))) notes.push('The timeline shows the clips as they were filmed: steadying and turning is in the finished film, in the editor switch it on for the clip.');
-    if (!program && !onlyWords) notes.push('No finished film, as there is no ffmpeg here.');
+    const tells = !program && !onlyWords ? ['The film itself isn’t finished: that takes ffmpeg, a free program that isn’t on this PC. The timeline has every cut, for a video editor.'] : [];
+    if (tells.length) notes.push('No finished film, as there is no ffmpeg here.');
     if (opts.beats) notes.push('The cuts are on the beat.');
     const gone = cut.video.length - new Set(cut.video.map((v) => v.clip)).size;
     if (gone > 0) notes.push(`${gone} pause${gone > 1 ? 's were' : ' was'} cut out.`);
     const facts = { length: stamp(sec, 1), size: `${cut.width}x${cut.height}, ${Number(cut.fps.toFixed(2))} fps`, shots: videoFiles, ...(seenFilm?.heard ? { loudness: `${seenFilm.heard.lufs} LUFS` } : {}) };
     fs.rmSync(work0, { recursive: true, force: true });
-    return { files, pictures, facts, notes, film: seenFilm && { ...seenFilm, small: undefined }, cut, wanted: opts };
+    return { files, pictures, facts, notes, tells, film: seenFilm && { ...seenFilm, small: undefined }, cut, wanted: opts };
   },
   open: (p) => p.files[0]?.path,
 

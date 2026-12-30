@@ -6,8 +6,10 @@
 //   <!doctype html>
 //   === js/game.js ===
 //   'use strict';
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { hide, GONE } = require('../../code/hidden');
 
 const HEAD = /^={3} ?([^=\n]{1,120}?) ?={3}[ \t]*$/;
 const KINDS = new Set(['web', 'script', 'tool']);
@@ -15,6 +17,7 @@ const KINDS = new Set(['web', 'script', 'tool']);
 const TYPES = new Set(['html', 'css', 'js', 'mjs', 'cjs', 'json', 'svg', 'md', 'txt', 'csv', 'tsv', 'py', 'ps1', 'sql', 'toml', 'ini', 'yml', 'yaml', 'webmanifest', 'xml', 'example', 'sh', 'ts']);
 const BARE = new Set(['.gitignore', '.editorconfig', 'license', 'dockerfile', 'makefile']);
 const MOST_FILES = 40, MOST_LETTERS = 400000;
+const MARK = /\[left out [0-9a-f]{6}\]/;
 const TRY = 'try/'; // made-up things to try a script on; they are not handed over
 
 const typeOf = (name) => path.posix.extname(name).slice(1).toLowerCase();
@@ -29,7 +32,14 @@ function named(name) {
 function split(source) {
   const files = new Map(), wrong = [];
   let at = '', lines = [];
-  const over = () => { if (at) files.set(at, `${lines.join('\n').replace(/^\n+|\s+$/g, '')}\n`); };
+  // A model may close a block after each file, or open one for each: those fences are not part of the file.
+  const bare = () => {
+    while (lines.length && !lines.at(-1).trim()) lines.pop();
+    while (lines.length && !lines[0].trim()) lines.shift();
+    const fence = (l) => /^\s*`{3,}[\w+-]*\s*$/.test(l || ''), n = lines.filter(fence).length;
+    if (/^\s*`{3,}\s*$/.test(lines.at(-1) || '') && (typeOf(at) !== 'md' || n % 2)) { lines.pop(); if (typeOf(at) !== 'md' && fence(lines[0])) lines.shift(); }
+  };
+  const over = () => { bare(); if (at) files.set(at, `${lines.join('\n').trimEnd()}\n`); };
   for (const line of String(source).replace(/\r\n/g, '\n').split('\n')) {
     const m = HEAD.exec(line);
     if (!m) { if (at) lines.push(line); else if (line.trim() && !wrong.length) wrong.push('The block has to begin with the name of its first file, on a line of its own: === index.html ==='); continue; }
@@ -38,14 +48,14 @@ function split(source) {
     at = named(m[1]);
     if (!at) wrong.push(`“${m[1]}” can’t be the name of a file. Use a path inside the folder, such as js/game.js.`);
     else if (files.has(at)) wrong.push(`${at} is there twice.`);
-    else if (!(at.startsWith(TRY) && !/^(?:exe|dll|com|bat|cmd|scr|lnk|msi|vbs|js?e|wsf|hta|reg)$/.test(typeOf(at))) && !TYPES.has(typeOf(at)) && !BARE.has(path.posix.basename(at).toLowerCase())) wrong.push(`${at}: files of this kind are not made. Use ${[...TYPES].slice(0, 12).join(', ')} and the like; pictures are SVG or drawn on a canvas.`);
+    else if (!(at.startsWith(TRY) && !/^(?:com|bat|cmd|scr|lnk|url|vbs|js?e|wsf|hta|reg)$/.test(typeOf(at))) && !TYPES.has(typeOf(at)) && !BARE.has(path.posix.basename(at).toLowerCase())) wrong.push(`${at}: files of this kind are not made. Use ${[...TYPES].slice(0, 12).join(', ')} and the like; pictures are SVG or drawn on a canvas.`);
   }
   over();
   if (files.size > MOST_FILES) wrong.push(`${files.size} files are too many; ${MOST_FILES} at most.`);
   if (source.length > MOST_LETTERS) wrong.push('This is too long for a small program.');
   return { files, wrong };
 }
-const join = (files) => [...files].map(([name, text]) => `=== ${name} ===\n${text.replace(/\s+$/, '')}`).join('\n');
+const join = (files) => [...files].map(([name, text]) => `=== ${name} ===\n${text.trimEnd()}`).join('\n');
 
 /** What it is and where it starts, from the options and otherwise from the files. */
 function about(files, options = {}) {
@@ -69,6 +79,26 @@ function write(files, dir) {
  * The source as it is in the user's folder now, when they have changed something in it since. Their work goes on being part of it.
  * @returns the source, or '' when it cannot be told any more
  */
+const markOf = (project, value) => `[left out ${crypto.createHash('sha256').update(`${project.folder}\n${value}`).digest('hex').slice(0, 6)}]`;
+/** The text with a mark for each key that they have written into it, and what each mark stands for. */
+function mask(text, project, kept = new Map()) {
+  const now = hide(text).split('\n');
+  const out = text.split('\n').map((line, i) => {
+    if (now[i] === line || now[i] === undefined) return line;
+    const parts = now[i].split(GONE), m = new RegExp(`^${parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.*?)')}$`).exec(line);
+    if (!m) { const mark = markOf(project, line); kept.set(mark, line); return mark; }
+    return parts.reduce((all, p, k) => { const mark = markOf(project, m[k]); kept.set(mark, m[k]); return all + mark + p; });
+  });
+  return { text: out.join('\n'), kept };
+}
+/** Puts the keys back before the files are written: they are read from the user's files again, and are kept nowhere else. */
+function unmask(files, project) {
+  const kept = new Map(), lost = new Set();
+  if (project && [...files.values()].some((t) => MARK.test(t))) for (const f of project.files || []) { try { mask(fs.readFileSync(f.path, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'), project, kept); } catch {} }
+  const out = new Map([...files].map(([n, t]) => [n, t.replace(new RegExp(MARK, 'g'), (mark) => { if (kept.has(mark)) return kept.get(mark); lost.add(n); return mark; })]));
+  return { files: out, lost: [...lost] };
+}
+
 function reread(project) {
   const { files } = split(project.source);
   let all = '';
@@ -78,11 +108,11 @@ function reread(project) {
     try {
       const text = fs.readFileSync(f.path, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
       if (text.length > MOST_LETTERS || text.includes('\0') || text.split('\n').some((l) => HEAD.test(l))) return '';
-      files.set(name, text);
+      files.set(name, mask(text, project).text); // the source goes to the model, and their keys don't
     } catch (e) { if (e.code !== 'ENOENT') return ''; } // what they have deleted is needed all the same
     all += name;
   }
   return all ? join(files) : '';
 }
 
-module.exports = { split, join, about, write, reread, isTest, typeOf, TRY, TYPES };
+module.exports = { split, join, about, write, reread, unmask, isTest, typeOf, TRY, TYPES };

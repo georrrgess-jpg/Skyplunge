@@ -13,7 +13,7 @@ const { WatchPanel } = require('../teach/panel');
 const { Skills, pack, unpack } = require('../teach/store');
 const { linesOf, ready } = require('../teach/run');
 const { prepare, rehearse } = require('../teach/rehearse');
-const { explain, valueOf } = require('../teach/lines');
+const { explain, inFull, valueOf } = require('../teach/lines');
 const { STEPS, reworded, moved, added } = require('../teach/edit');
 const { MONTH_FIRST } = require('../tasks/skill');
 const skillPack = require('../packs/skills');
@@ -82,6 +82,7 @@ module.exports = (ctx) => {
     tools: () => require('../packs/toolkit').tools, ask: async (question) => (await agent.askApproval(question, { local: true })).yes,
   });
   const master = new Master({ store, agent, talk, places, straight, explorer, undo: (text) => undo()?.beside?.(text), aside: talk.jobs?.aside ? (text, options) => talk.jobs.aside(text, options) : null });
+  agent.owed = (text, signal) => master.owed(text, signal);
   skillPack.stages = { play: master.play, called: (line) => master.called(line) };
   const skillTalk = new SkillTalk({ store, teacher, talk, agent, about, master, page: () => home?.open('skills') });
   talk.use(skillTalk);
@@ -112,7 +113,7 @@ module.exports = (ctx) => {
   let incoming = null, gone = null; // a skill from a file that waits for a yes; the one deleted last
   const today = (p) => (p.kind === 'date' && p.value ? valueOf(p, undefined, about()) : null);
   const steps = (s) => s.lines.map((l) => explain(l, s.params));
-  const shown = (s) => ({ ...(s.master ? { master: shownTo(s, { whole: (x) => master.takes(x) && master.whole(x) }) } : {}), id: s.id, name: s.name, about: s.about, wordings: s.wordings, from: s.from, runs: s.runs, last: s.last, params: s.params.map((p) => ({ ...p, today: today(p) })), steps: steps(s), changed: changes.some((c) => c.id === s.id), better: s.better ? steps({ ...s, ...s.better }) : null });
+  const shown = (s) => ({ ...(s.master ? { master: shownTo(s, { whole: (x) => master.takes(x) && master.whole(x) }) } : {}), id: s.id, name: s.name, about: s.about, wordings: s.wordings, from: s.from, runs: s.runs, last: s.last, params: s.params.filter((p) => !p.made).map((p) => ({ ...p, today: today(p) })), steps: steps(s), changed: changes.some((c) => c.id === s.id), better: s.better ? steps({ ...s, ...s.better }) : null });
   const view = () => {
     const { draft } = teacher, made = draft && teacher.made();
     return {
@@ -121,7 +122,7 @@ module.exports = (ctx) => {
       ready: store.ready().map((r) => ({ name: r.name, about: r.about, steps: steps(r) })),
       watching: teacher.watching, missed: !!teacher.missed,
       draft: draft && { name: draft.name, questions: draft.questions.map((x) => ({ ...x, answer: draft.answers[x.key] || '' })), steps: steps(made), params: made.params.map((p) => ({ ...p, today: today(p) })), ...(made.master ? { master: shownTo({ ...made, name: draft.name }, {}) } : {}) },
-      incoming: incoming && { name: incoming.name, about: incoming.about, steps: [...steps({ ...incoming, params: incoming.params.map((p) => (p.value ? { ...p, label: `${p.label}: ${p.value}` } : p)) }), ...straightSteps(incoming)], params: incoming.params, ...(incoming.master ? { stages: shownTo(incoming, {}).stages.map((x) => ({ name: x.name, way: x.way, risky: x.risky })) } : {}), asks: asksOf(incoming) },
+      incoming: incoming && { name: incoming.name, about: incoming.about, steps: [...incoming.lines.map((l) => inFull(l, incoming.params.map((p) => (p.value ? { ...p, label: `${p.label}: ${p.value}` } : p)))), ...straightSteps(incoming)], params: incoming.params, ...(incoming.master ? { stages: shownTo(incoming, {}).stages.map((x) => ({ name: x.name, way: x.way, risky: x.risky })) } : {}), asks: asksOf(incoming) },
       canWatch: process.platform === 'win32' || !!watch.pretend,
       file: store.file,
     };

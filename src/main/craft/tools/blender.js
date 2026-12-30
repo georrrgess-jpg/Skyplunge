@@ -16,6 +16,7 @@ const KIT = path.join(__dirname, '..', 'blender');
 const BUILD_MS = 6 * 60e3, FILM_S = 9 * 60, QUICK = { size: [800, 600], samples: 24, seconds: 60 }, FINE = { size: [1600, 1200], samples: 128, seconds: 240 };
 const OURS = ['bpy', 'bmesh', 'mathutils', 'math', 'random', 'colorsys', 'itertools', 'functools', 'bob'];
 const OPENS = /\.(?:blend|glb|gltf|fbx|obj|stl|ply|usd[acz]?)$/i;
+const NOTES = 40; // so many lines that a source prints go back to the model, each costs
 const FORMATS = ['glb', 'fbx', 'obj', 'stl', '3mf', 'usd', 'ply'];
 const live = new Live({ kit: kitTo });
 const mend = (text) => Object.assign(new Error(text), { mend: true });
@@ -46,7 +47,7 @@ async function blender({ program, run, dir, step }, job, { ms = BUILD_MS, name =
   await fsp.rm(answer, { force: true });
   await fsp.writeFile(file, JSON.stringify({ out: dir, ...job }));
   const args = ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', path.join(kit, 'runner.py'), '--', file], notes = [];
-  const ended = await run(program.file, args, { ms, onLine: (line) => { if (line.startsWith('@@note ')) notes.push(line.slice(7)); else if (line.startsWith('@@')) step(line.slice(2)); } });
+  const ended = await run(program.file, args, { ms, onLine: (line) => { if (line.startsWith('@@note ')) { if (notes.length < NOTES) notes.push(line.slice(7, 1007)); } else if (line.startsWith('@@')) step(line.slice(2)); } });
   let r = null;
   try { r = JSON.parse(await fsp.readFile(answer, 'utf8')); } catch {}
   if (!r) throw Object.assign(new Error(`Blender ended without a result (${ended.code}). ${`${ended.err}\n${ended.out}`.split('\n').filter((l) => /error|exception|cannot|failed|memory|OpenGL|Vulkan/i.test(l)).slice(-3).join(' ').slice(0, 400)}`), { crashed: true });
@@ -68,7 +69,7 @@ async function carefully(o, job, how) {
 }
 
 const n = (x) => (Math.abs(x) >= 100 ? Math.round(x) : Number(x.toPrecision(3)));
-const unitOf = (f) => (f.unit === 0.001 ? 'mm' : f.unit === 0.01 ? 'cm' : 'm');
+const unitOf = (f) => (Math.abs(f.unit - 0.001) < 1e-6 ? 'mm' : Math.abs(f.unit - 0.01) < 1e-6 ? 'cm' : 'm');
 /** What is told about it: short, and in words. */
 function told(f) {
   const out = { size: `${f.size.map(n).join(' × ')} ${unitOf(f)}`, faces: f.faces, objects: f.objects };

@@ -93,6 +93,7 @@ test('the critic strikes out what nobody measured, quoted or named', () => {
 
 const only = { skip: TEX?.kind === 'tex' ? false : 'no TeX here' };
 test('points that are counted twice or do not add up are seen, and places to fill in keep their place', () => {
+  assert.equal(files('\\midrule\n[[site]] & 1')['main.tex'], '\\midrule\n{}[[site]] & 1\n');
   assert.equal(files('\\item [[your task]]\n\\\\[[town]]\n\\item[a] b')['main.tex'], '\\item {}[[your task]]\n\\\\{}[[town]]\n\\item[a] b\n');
   const exam = (q) => measure({ request: 'an exam with 10 points', made: { kind: 'exam', pages: 1, look: look(`\\documentclass[addpoints]{exam}\\begin{document}\\begin{questions}${q}\\begin{solution}x\\end{solution}\\end{questions}\\end{document}`) } }).map((f) => f.what).join('\n');
   assert.match(exam('\\question[10] A \\begin{parts}\\part[4] b \\part[6] c\\end{parts}'), /counted twice in 1 question/);
@@ -126,4 +127,27 @@ test('TeX itself reads nothing outside the project and starts nothing', only, as
   await build.pdf({ dir, tool: TEX, look: { files: {}, entries: [], cites: [], packages: [], whole: '' }, run }).catch(() => {});
   assert.ok(!fs.existsSync(path.join(dir, 'ran')));
   assert.ok(!/\(.*secret\.tex/.test(fs.readFileSync(path.join(dir, 'main.log'), 'utf8').replace(/\\input\{[^}]*\}/g, '')) || /not writable|not allowed|openin_any/.test(fs.readFileSync(path.join(dir, 'main.log'), 'utf8')));
+});
+
+test('a MiKTeX with only the basics gets the packages by itself after a yes, and never without', async (t) => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bob-miktex-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { TOOLS } = require('../src/main/craft'), source = '\\documentclass{scrartcl}\n\\begin{document}\nHello\n\\end{document}';
+  const go = async (yes, name) => {
+    const at = path.join(dir, name), asks = [], ran = [];
+    fs.mkdirSync(at);
+    const run = async (_file, args, { cwd }) => {
+      if (args.at(-1) !== 'main.tex') return { code: 1, out: '', err: '' };
+      ran.push(args.find((a) => /installer/.test(a)));
+      const has = args.includes('-enable-installer');
+      fs.writeFileSync(path.join(cwd, 'main.log'), has ? 'Output written on main.pdf (1 page, 9 bytes).' : "! LaTeX Error: File `scrartcl.cls' not found.\n\nl.1 x\n");
+      if (has) fs.writeFileSync(path.join(cwd, 'main.pdf'), '%PDF-1.5');
+      return { code: has ? 0 : 1, out: '', err: '' };
+    };
+    const ready = { tool: { kind: 'tex', pdflatex: 'pdflatex.exe', miktex: true }, kind: 'document' }, make = () => TOOLS.get('latex').make({ source, title: 'A', dir: at, ready, run, ask: async (q, { key }) => { asks.push(key); return yes; } });
+    const made = await make().catch((e) => { if (!e.lacks) throw e; return make(); });
+    return { asks, ran, ends: made.files.map((f) => path.extname(f.path)), tells: made.tells.join(' ') };
+  };
+  const yes = await go(true, 'yes'), no = await go(false, 'no');
+  assert.deepEqual([yes.asks, yes.ran.slice(0, 2)], [['latex packages'], ['-disable-installer', '-enable-installer']]); assert.ok(yes.ends.includes('.pdf'));
+  assert.deepEqual(no.asks, ['latex packages'], 'asked once'); assert.ok(!no.ran.includes('-enable-installer') && !no.ends.includes('.pdf') && no.ends.includes('.zip')); assert.match(no.tells, /lacks scrartcl/);
 });

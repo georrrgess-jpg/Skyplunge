@@ -14,14 +14,16 @@ from .base import bounds, euler, flat, hang, meshes, vec, world
 def _bool(o, tools, how):
   """The boolean goes in before the bevel, so that new edges become soft too."""
   tools = [base.apply(t) for t in meshes(tools)]
+  if any(t.name.startswith('Text') or t.get('bob_text') for t in tools):  # a bevel would tear the thin bridges between letters
+    base.apply(o)
   mods = [(m.width, m.segments, m.angle_limit) for m in o.modifiers if m.type == 'BEVEL']
   o.modifiers.clear()
   before = len(o.data.polygons)
   for t in tools:
     old, m = o.data.copy(), o.modifiers.new('Cut', 'BOOLEAN')
-    m.operation, m.solver, m.object = how, 'EXACT', t
+    m.operation, m.solver, m.object, m.use_self = how, 'EXACT', t, True
     if len(t.data.materials) and hasattr(m, 'material_mode'):
-      m.material_mode = 'TRANSFER' if how == 'UNION' else 'INDEX'
+      m.material_mode = 'TRANSFER'
     base.apply(o)
     if not len(o.data.polygons):  # it went wrong rather than cutting all away
       o.data = old
@@ -115,11 +117,16 @@ def resize(things, factor, about=(0, 0, 0)):
       else:
         o.data and o.data.users > 1 and setattr(o, 'data', o.data.copy())
         m = f @ o.matrix_parent_inverse @ o.matrix_basis
+        if f.determinant() < 0:  # a rotation cannot hold a reflection: that goes into the mesh
+          g = Matrix.Diagonal([math.copysign(1, f[i][i]) for i in range(3)] + [1])
+          m = m @ g
         o.matrix_parent_inverse = Matrix.Identity(4)
         o.location, o.rotation_euler = m.translation, m.to_euler()
       if o.type in ('MESH', 'CURVE', 'ARMATURE'):
         r = o.matrix_basis.to_3x3().to_4x4() if o is not t else Matrix.Identity(4)
-        o.data.transform(r.inverted() @ f @ r)
+        o.data.transform(r.inverted() @ f @ (r if f.determinant() > 0 or o is t else g @ r @ g))
+        if f.determinant() < 0 and o.type == 'MESH':
+          o.data.flip_normals()
       for m in o.modifiers:
         if m.type == 'BEVEL':
           m.width *= abs(f.determinant()) ** (1 / 3)

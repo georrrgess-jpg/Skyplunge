@@ -11,6 +11,7 @@ const { labelRisk } = require('../risk');
 const { follows, base, extOf, endingIn, sameKind } = require('./relate');
 const { Aborted } = require('../input');
 const { grade } = require('./grade');
+const { shown, words: sayProof } = require('./proof');
 const { Play } = require('./play');
 const { pathOf, there } = require('./straight');
 const { gapWords } = require('./understand');
@@ -74,7 +75,7 @@ class Master {
 
   /** @returns { items, values, missing, wrong, answer } where `answer` is why it can't be done */
   async prepare(hit, about = {}) {
-    const { skill } = hit, src = skill.params.find((p) => p.source) || skill.params.find((p) => p.kind === 'file' && !p.of) || null;
+    const { skill } = hit, src = skill.params.find((p) => p.source) || skill.params.find((p) => p.kind === 'file' && !p.of && !p.made) || null;
     let given = { ...hit.values }, all = [{}];
     if (src && !hit.list && !hit.told) given = await this.meant(skill, src, given);
     const it = hit.list;
@@ -248,6 +249,7 @@ class Master {
       // What there is to say is only known when all of it is done. He has checked each stage himself, so nobody needs to look for the words of the wish.
       done: () => { agent.trail.noReplay = true; return this.told(run, skill); },
       how: `by the skill “${skill.name}”, which the user taught him`,
+      declined: () => { run.went = 'no'; return `Okay, I left it at that. ${this.sofar(run, skill)}`; },
       failed: () => { run.went = 'model'; agent.trail.noReplay = false; }, worked: () => { run.went = 'well'; this.note(run, skill); },
     });
     return true;
@@ -320,6 +322,12 @@ class Master {
     return `${name}: ${good.length === items.length ? `all ${items.length} are done` : `${good.length} of ${items.length} are done`}.${kept.length ? ` ${count(kept.length, 'one').replace('ones', 'of them')} stayed as ${kept.length === 1 ? 'it was' : 'they were'}.` : ''}${bad.length ? ` Not done: ${some}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''}.` : ''}${run.stopped && !bad.length ? ` I stopped: ${run.stopped}.` : ''}${more}${doubt}`;
   }
 
+  /** What had been done before they said no. */
+  sofar(run, skill) {
+    const good = run.items.filter((i) => i.ok).length;
+    return run.items.length > 1 ? `${good} of ${run.items.length} are done.` : `${cap(skill.name)} isn’t finished.`;
+  }
+
   /** One run more for the history, and the new names of buttons that proved right. */
   note(run, skill, { model = false } = {}) {
     if (run.noted) return;
@@ -344,7 +352,7 @@ class Master {
     const skill = this.store.get(run.id);
     if (!skill) return null;
     if (run.went === 'well') return null; // told() has kept it
-    const fine = !agent.halted && !agent.refused && agent.ended?.op === 'done';
+    const fine = !agent.halted && !agent.refused && agent.ended?.op === 'done' && !run.items[0].why.startsWith('it isn’t so');
     if (agent.halted || agent.refused) return null; // a stop or a no says nothing about how well he can do it
     if (run.items.length === 1) run.items[0].ok = fine;
     if (!fine && !run.items[0].why) run.items[0].why = 'I couldn’t finish it';
@@ -353,6 +361,25 @@ class Master {
     const lines = this.better(run, skill);
     if (lines) try { this.store.offer(skill.id, { lines }); return { skill, by: run.by }; } catch (e) { console.error('The new way cannot be kept:', e.message); }
     return null;
+  }
+
+  /**
+   * The model says that it is done, after a stage of the skill had stopped. What the skill knows of how that looks counts more.
+   * @returns what is to be said; throws once, so that it has another go
+   */
+  async owed(text, signal) {
+    const { run } = this.play;
+    if (!run?.following || !run.gaveUp || run.items.length > 1 || this.agent.refused || this.agent.halted) return text;
+    const owes = this.play.stages().filter((s) => !s.skip).flatMap((s) => run.items[0].owes?.[s.id] ? [run.items[0].owes[s.id]] : []);
+    for (const { proofs, was } of owes) {
+      const files = proofs.map((p, i) => ({ p, w: was[i] })).filter((x) => x.p.file && x.p.is !== 'nofile'), seen = await shown(files.map((x) => x.p), files.map((x) => x.w), { ms: 1200, signal });
+      if (seen.ok) continue;
+      const lost = sayProof(seen.missing[0]);
+      if (!run.owed) { run.owed = true; throw Object.assign(new Error(`Not said to the user yet: it is not so that ${lost}, and that is how it looks when it has worked. Something may still be open or in the way. Put it right; if that can't be done, say so`), { pushedBack: true }); }
+      run.items[0].why = `it isn’t so that ${lost}`;
+      return `I couldn’t finish it: it isn’t so that ${lost}.`;
+    }
+    return text;
   }
 
   /** The steps of the skill, with what the model did in the place of those that did not work. */

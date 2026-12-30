@@ -24,7 +24,18 @@ test('limits stay with what they are about, and what is taken back is gone', () 
   assert.equal(w.parts.length, 1);
   assert.match([...w.keep, ...w.parts.flatMap((p) => p.not)].join(' '), /send/);
   assert.deepEqual(parts('close the Ableton window, no not that one, the other'), ['close the other Ableton window']);
+  assert.deepEqual(parts('double the chorus, take the second verse out, no wait, keep the second verse, take the bridge out'), ['double the chorus', 'take the bridge out']);
+  assert.deepEqual(parts('set a timer for twenty minutes, no, make that twenty five'), ['set a timer for twenty five minutes']);
+  assert.deepEqual(parts('look for a flat for four people, a week, or make that ten days'), ['look for a flat for four people, ten days']);
+  assert.deepEqual(parts('swap figure two and three, wait, two and four I mean, and fix the captions'), ['swap figure two and four', 'fix the captions']);
   assert.ok(!parts('open Word and Excel, no, forget Excel').join(' ').includes('Excel'));
+});
+
+test('what is to be done is known by its place, also without a verb that is on a list', () => {
+  assert.deepEqual(parts('nudge the bass, frost the glass and then smooch it'), ['nudge the bass', 'frost the glass', 'smooch it']);
+  assert.deepEqual(parts('lights off downstairs, heating to eighteen, and lock the front door').length, 3);
+  assert.deepEqual(wish('check if it rains tonight and if so remind me at eight').parts.at(-1).when, ['if so']);
+  assert.equal(outlineOf('make the title blue, or no, red, and mail the red one to Tom').text.includes('Taken back'), true);
 });
 
 test('a skill that reads only half of a sentence does not get it', () => {
@@ -56,12 +67,13 @@ test('“the other one” has a name where only one can be meant', () => {
   assert.equal(spelled('switch to the other window', two), 'switch to bass.als');
   assert.equal(pointsTo('on the other hand', two), null);
   assert.equal(pointsTo('close the other tabs', two), null);
+  assert.equal(pointsTo('close that tab, no the other one', two), null);
   assert.equal(pointsTo('open the other Photoshop file', two), null);
 });
 
 test('he asks only where the wrong one could not be brought back', () => {
   const three = open('a - Word', 'b - Word', 'c - Word');
-  assert.match(lineOf('delete the last page in the other document', three), /ask which/);
+  assert.match(lineOf('delete the title in the other document', three), /ask which/);
   assert.match(lineOf('copy that into the other one', three), /likeliest.*no question/);
   assert.equal(costs('copy it, but don’t send it'), false);
   assert.ok(!/secret/.test(lineOf('use the other one', open('a - Word', 'secret - InPrivate - Microsoft Edge', 'b - Word'))));
@@ -74,4 +86,14 @@ test('through the whole app: half of a sentence is never done as if it were all'
   const took = (s) => b.talk.skillFor(s);
   assert.ok(took('set a timer for 5 minutes'));
   assert.ok(!took('set a timer for 5 minutes and tell me which of these flats is cheapest'));
+});
+
+test('what is no step of its own is none in the outline either', () => {
+  const steps = (s) => outlineOf(s).parts.map((p) => p.text);
+  assert.deepEqual(steps("uninstall what I haven't used in a year, ask me before each one, and grab that farming game"), ["uninstall what I haven't used in a year, ask me before each one", 'grab that farming game']);
+  assert.equal(steps('football training goes in every Wednesday at five, bar the Easter weeks').length, 0);
+  assert.equal(steps("my laptop's crawling again, see what's hogging it, and shut that down").length, 2);
+  assert.match(outlineOf("save it, but don't print it, and then close Word").text, /1\. save it, but don't print it {2}2\. close Word/);
+  assert.match(outlineOf('rename the button to Join, actually call it Sign up, and centre it').text, /1\. rename the button to Join, or rather call it Sign up/);
+  assert.match(outlineOf('turn the notifications off, I have the call with Tom now, and move that to three').text, /move that \(the call with Tom\) to three/);
 });

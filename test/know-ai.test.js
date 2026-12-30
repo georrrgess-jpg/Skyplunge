@@ -80,6 +80,12 @@ test('a wish brings the line that it needs', () => {
   assert.match(told, /never press enter or send: the user reads and sends/);
 });
 
+test('“copy the answer” is for the user’s own hand, and he says with which button', () => {
+  const chats = programs.filter((p) => p.ideas.includes('Copy the answer'));
+  assert.ok(chats.length >= 4);
+  for (const p of chats) assert.match(recipes(p.key, 'copy the answer').map((r) => r.text).join('\n'), /never read or copy it off the page yourself.*copy button under it/, p.key);
+});
+
 test('a line break in a chat is typed so that it does not send', () => {
   for (const key of KEYS.filter((k) => !['elevenlabs', 'ideogram', 'flow'].includes(k))) assert.equal(handOf(key).soft, true, key);
 });

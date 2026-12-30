@@ -54,6 +54,15 @@ function wants(text) {
 // --- going on ---
 const PARTS = /\b(?:dark (?:mode|theme)|light (?:mode|theme)|theme|colou?rs?|palette|fonts?|text|heading|headline|title|subtitle|buttons?|menu|nav(?:igation)?|header|footer|sidebar|section|page|background|layout|spacing|margin|icons?|animations?|logo|favicon|form|field|input|label|table|column|row|cards?|chart|player|paddle|ball|bird|ship|enem(?:y|ies)|snake|food|bricks?|blocks?|walls?|levels?|lives|life|score|high ?score|best score|leader ?board|speed|gravity|difficulty|easy mode|hard mode|sounds?|sound effects|music|particles|power-?ups?|obstacles?|pipes|board|grid|controls|keys|keyboard|touch|mobile|phone|timer|countdown|breaks?|rounds?|pause|start button|reset|undo|redo|search|filter|export|import|print|save|settings|language|questions?|answers?|game over|screen|tests?|readme|comments?|options?|arguments?|flags?|dry run|output|log|function|type hints|docstrings?|error handling|validation|responsive|css|html|javascript|python|code|script|program|game|app|site|website|tool)\b/i;
 const ELSEWHERE = /\b(?:volume|brightness|wallpaper|wi-?fi|bluetooth|desktop|task ?bar|task list|to-?do list|shopping list|calendar|appointment|meeting|reminder|alarm|e?mails?|message|spotify|playlist|song|this (?:window|tab|document|file|sheet|slide|cell|paragraph|sentence|photo)|the (?:window|tab|document|spreadsheet|volume|presentation|slide|essay|letter)|in (?:word|excel|power ?point|outlook|chrome|edge|windows)|mouse|cursor speed|downloads|recycle bin|your (?:voice|bar|dot|face)|bob['’]?s|yourself|you (?:talk|speak))\b/i;
+// Said to the PC itself, though a program may have music, a screen and pages too. To take it for the program would cost money and leave the PC as it is.
+const AT_THE_PC = new RegExp(`^${[
+  '(?:turn|switch) (?:up |down |on |off )?(?:the |my )?(?:music|sounds?|audio|lights?|lamp|screen|page|tv|radio)(?: (?:up|down|on|off|over|back))?(?: (?:a (?:bit|little)|again|please|now))*$',
+  '(?:pause|stop|resume|continue|mute|unmute|play|skip) (?:the |my |some )?(?:music|sounds?|audio)\\b',
+  '(?:turn on|turn off|switch to|switch on|switch off) (?:the )?(?:dark|light) mode$',
+  '(?:dim|lock|unlock|brighten|darken|clean|record|share|rotate) (?:the |my )?screen\\b',
+  'make (?:the |my )?screen (?:a (?:bit|little) )?(?:brighter|darker|dimmer|lighter)\\b',
+  '(?:close|go|scroll|reload|refresh|leave|open|show|turn over) (?:back |down |up |on )?(?:to )?(?:the |this |my )?(?:next |last |previous |first |start )?(?:pages?|menu|settings|screen)$',
+].join('|')}`, 'i');
 const ABOUT_IT = /\b(?:it|its|that|this|them)\b/i;
 const WAYS = /\b(?:bigger|smaller|larger|darker|brighter|lighter|faster|slower|shorter|longer|louder|quieter|simpler|easier|harder|prettier|nicer|cleaner|more \w+|less \w+|round(?:er|ed)?|wider|narrower|bold(?:er)?|(?:red|blue|green|yellow|orange|purple|pink|black|white|grey|gray|brown|teal|gold)|work on (?:a |my |the )?phones?|responsive|offline|better)\b/i;
 
@@ -61,7 +70,7 @@ const WAYS = /\b(?:bigger|smaller|larger|darker|brighter|lighter|faster|slower|s
 function follows(text, p) {
   const t = String(text).trim();
   if (t.length > 1200 || ELSEWHERE.test(t) || /\?$/.test(t) && !/\b(?:can|could|would|will) you\b/i.test(t)) return false;
-  if (wants(t)) return false;
+  if (wants(t) || AT_THE_PC.test(t.replace(POLITE, '').replace(/[\s.!]+$/, ''))) return false;
   if (PARTS.test(t)) return !/^(?:\W*(?:please|now|and|also|then|bob)\W+)*add (?!an? |the |some |more |another |support|sound|dark|tests?|keyboard|touch|levels?|comments|music)[\w\s]+ to (?:my|the) /i.test(t);
   if (ABOUT_IT.test(t) && WAYS.test(t)) return true;
   const own = String(p?.source || '').toLowerCase(), nouns = [...t.toLowerCase().matchAll(/\b(?:the|an?|more|another|of|all)\s+([a-z]{4,})(?:\s+([a-z]{4,}))?/g)].flatMap((m) => [m[1], m[2]]).filter((w) => w && !/^(?:more|little|bigger|smaller|faster|slower|different|other|same|thing|file|folder|note|list|time|table|picture|photo)$/.test(w));

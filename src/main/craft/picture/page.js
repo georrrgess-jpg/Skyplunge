@@ -24,28 +24,39 @@ const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const plain = (s) => s.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,8}));/gi, (all, d, x, name) => { if (name) return ENTITIES[name] ?? all; const n = d ? Number(d) : parseInt(x, 16); return n > 31 && n < 0x110000 && !(n > 0xd7ff && n < 0xe000) ? String.fromCodePoint(n) : ''; });
 
+// Comments, texts and addresses are taken from left to right in one go, as Chromium does it. One after the other, "/*" within
+// a text or a line that ends within quotes would hide an address from Bob, but not from the page.
+const PIECES = /\/\*[^]*?(?:\*\/|$)|url\(\s*(?:"(?:[^"\\\n\r\f]|\\[^])*"|'(?:[^'\\\n\r\f]|\\[^])*'|[^"'()\\]*)\s*\)|"(?:[^"\\\n\r\f]|\\[^])*"|'(?:[^'\\\n\r\f]|\\[^])*'/gi;
+
 /** What is wrong with a piece of CSS. */
 function cssFaults(css, where) {
-  const out = [], bare = css.replace(/\/\*[^]*?\*\//g, ' ').replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""');
+  const out = [], address = () => out.push(`${where}: url() may only point to a #id in the design; a picture goes into <img src="its whole path">`);
+  const bare = css.replace(PIECES, (p) => {
+    if (p[0] === '/') return ' ';
+    if (!/^url/i.test(p)) return ' ';
+    if (!/^url\(\s*(["']?)#[\w-]+\1\s*\)$/i.test(p)) address();
+    return 'url()';
+  });
+  if (/\burl\((?!\))/i.test(bare)) address();
   if (/[<\\]/.test(bare)) out.push(`${where}: no backslash and no < outside of quotes in CSS`);
+  if (/["']/.test(bare)) out.push(`${where}: a quotation mark is missing in the CSS`);
   for (const m of bare.matchAll(/@([\w-]+)/g)) if (!AT.has(m[1].toLowerCase())) out.push(m[1] === 'font-face' || m[1] === 'import' ? `${where}: @${m[1]} is not possible; use the typefaces of the kit or one that Windows has` : `${where}: @${m[1]} is not possible, only ${[...AT].map((a) => `@${a}`).join(', ')}`);
-  for (const m of bare.matchAll(/([a-z][\w-]*)\(/gi)) if (!FUNCTIONS.has(m[1].toLowerCase()) && !m[1].startsWith('--')) out.push(`${where}: ${m[1]}() is not possible here`);
-  for (const m of bare.matchAll(/\burl\(\s*([^)]*)\)/gi)) if (!/^(?:#[\w-]+|"")$/.test(m[1].trim())) out.push(`${where}: url() may only point to a #id in the design; a picture goes into <img src="its whole path">`);
-  for (const m of css.matchAll(/\burl\(\s*["']([^"')]*)/gi)) if (!/^#[\w-]+$/.test(m[1])) out.push(`${where}: url() may only point to a #id in the design; a picture goes into <img src="its whole path">`);
+  for (const m of bare.matchAll(/(?<![\w-])([\w-]+)\(/g)) { const name = m[1].replace(/^[^a-z]+/i, ''); if (name && !FUNCTIONS.has(name.toLowerCase())) out.push(`${where}: ${name}() is not possible here`); }
   return out;
 }
-const tidyCss = (css) => css.replace(/\/\*[^]*?\*\//g, ' ').replace(/<\/?/g, '');
+const tidyCss = (css) => css.replace(PIECES, (p) => (p.startsWith('/*') ? ' ' : p)).replace(/</g, '');
 
 /** @returns { css, pages: [{ attrs, html }], wrong, images: [paths], texts } */
 function read(source) {
   const wrong = [], images = [], css = [], pages = [], say = (s) => wrong.length < 12 && !wrong.includes(s) && wrong.push(s);
   let s = String(source).replace(/<!--[^]*?-->/g, '').replace(/<!doctype[^>]*>/gi, '').replace(/<\/?(?:html|head|body)\b[^>]*>/gi, '').replace(/<meta\b[^>]*>/gi, '').replace(/<title>[^<]*<\/title>(?=[^]*<page)/i, '');
-  s = s.replace(/<style\b[^>]*>([^]*?)<\/style\s*>/gi, (_, body) => { css.push(body); return ''; });
-  css.forEach((c) => cssFaults(c, 'style').forEach(say));
+  s = s.replace(/([\p{L}\p{N}]{2})<\/span><span>(?=[\p{L}\p{N}]{2})/gu, '$1</span> <span>'); // two plain words in a row are not one
+  s = s.replace(/<style\b[^>]*>([^]*?)<\/style\s*>/gi, (_, body) => { css.push(body); return ''; }).replace(/<\/style\s*>/gi, ''); // closed twice does no harm
+  cssFaults(css.join('\n'), 'style').forEach(say); // together, as a comment can begin in one and end in the next
   if (!/<page\b/i.test(s)) s = `<page>${s}</page>`; // one page may stand without a frame of its own
   let page = null, stack = [];
   const add = (t) => { if (page) page.html += t; };
-  const re = /<(\/?)([a-z][\w:-]*)((?:\s+[^\s=>/"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?|\s*\/(?!>))*)\s*(\/?)>|([^<]+)|</gi;
+  const re = /<(\/?)([a-z][\w:-]*)((?:\s+[^\s=>/"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+(?![^\s>"'])))?|\s*\/(?!>))*)\s*(\/?)>|([^<]+)|</gi;
   for (const m of s.matchAll(re)) {
     if (m[5] !== undefined || !m[2]) {
       const t = plain(m[5] ?? '<');
@@ -68,7 +79,7 @@ function read(source) {
     for (const a of m[3].matchAll(/([^\s=>/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+)))?/g)) {
       const key = a[1].toLowerCase(), value = plain(a[2] ?? a[3] ?? a[4] ?? '');
       if (!(COMMON.test(key) || OWN[name]?.test(key) || (SVG.has(name) && DRAWN.test(key)))) { say(`<${name}> can’t have ${key}=${/^on/.test(key) ? ': nothing runs in a design' : ''}`); continue; }
-      if (key === 'style' || (SVG.has(name) && /\(/.test(value))) cssFaults(value, `${key} of <${name}>`).forEach(say);
+      if (key === 'style' || (SVG.has(name) && /\(/.test(value)) || (name === 'page' && kit.NAMES.includes(key)) || (name === 'shape' && key === 'fill')) cssFaults(value, `${key} of <${name}>`).forEach(say);
       if (/href$/.test(key) && !/^#[\w-]+$/.test(value)) { say(`<${name}> may only point to a #id in the design`); continue; }
       attrs[key] = value;
     }
@@ -100,7 +111,7 @@ function read(source) {
   if (page) { if (stack.length > 1) say(`<${stack[stack.length - 1]}> is never closed`); while (stack.length > 1) add(`</${stack.pop()}>`); pages.push(page); }
   if (!pages.some((p) => p.html.trim())) say('there is nothing on the page');
   if (pages.length > 12) say('twelve pages at most');
-  return { css: css.map(tidyCss).join('\n'), pages, wrong, images };
+  return { css: tidyCss(css.join('\n')), pages, wrong, images };
 }
 
 const KIND = { '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.webp': 'webp', '.gif': 'gif', '.avif': 'avif', '.bmp': 'bmp' };

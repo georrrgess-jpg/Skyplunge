@@ -11,6 +11,10 @@ function before() {
   window.prompt = (t, d) => (note('prompt', t), d || 'Test');
   window.print = () => note('print', document.title);
   window.open = (u) => (seen.opened.push(String(u)), null);
+  // The clipboard is the user's: a button “Copy” that Bob presses leaves in it what was there.
+  const command = Document.prototype.execCommand;
+  Object.defineProperty(Document.prototype, 'execCommand', { value(name, ...more) { if (/^(?:copy|cut)$/i.test(name = String(name))) { seen.saves.push(name.toLowerCase()); return true; } return command.call(this, name, ...more); } });
+  if (navigator.clipboard) for (const k of ['write', 'writeText']) Object.defineProperty(Clipboard.prototype, k, { value: async () => { seen.saves.push('copy'); } });
   const click = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () { if (this.hasAttribute('download')) seen.saves.push(this.download || this.href.slice(0, 80)); else click.call(this); };
 }

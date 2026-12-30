@@ -2,6 +2,7 @@
 // What is said to Bob about other AIs and about projects with them, understood on this PC.
 // understand(text, about) -> { do: '…', … } or null. "Claude" can also be a friend and "project" a folder, so a sentence only
 // belongs here when it can mean nothing else, or when `about` says that such a project or chat has just been the subject.
+const { things } = require('./planner');
 const { AIDES, named } = require('./sites');
 const { kindOf, ANY } = require('./choose');
 
@@ -85,6 +86,8 @@ const START = [
   new RegExp(`^(?:plan|lead|set up|start|begin|organi[sz]e)(?: me)?(?: and (?:build|make|write|create|develop))? (.+?) (?:with|using) (?:the help of )?((?:${ANYAI})(?:(?:,? and |, )(?:${ANYAI}))*)$`, 'i'),
 ];
 const START_PLAIN = /^(?:start|begin|create|make|set up|open|plan)(?: me)? (?:a |an? )(?:new )?(?:ai )?project(?: (?:for|to|about|with the goal (?:of|to)|called|where we)|:|,) (.+)$/i;
+/** “Plan and make” of several things that belong together is a project too when no AI is named: most of it Bob makes himself. */
+const PLAN_AND = /^(?:(?:(?:can|could|will|would) you |i want you to |let'?s |i (?:want|need|would like) (?:you )?to )?(?:help (?:me|us) )?(?:to )?plan(?: out)?(?:,? and|,) (?:then )?(?:build|make|create|write|develop|produce|do|design|record)(?: me| us)?) (.+)$/i;
 const LISTS = /^(?:(?:show|list|open|tell)(?: me)? (?:all )?(?:of )?(?:my|the|our) (?:ai |open |current )?projects(?: with (?:you|the ais?))?|(?:what|which) (?:ai )?projects (?:do (?:i|we) have|are (?:open|going|running))(?: (?:open|going|with you))?)$/i;
 
 /** What stands for a project in a sentence: "the game", "my bakery website project", "it". */
@@ -92,6 +95,8 @@ const P = `(?:the |my |our |this |that )?(.+?)(?: ${PROJ})?`;
 const STATUS = [re(`where (?:are|were|did) we (?:with|on|at with|in|stop(?:ped)? (?:with|on|in)|leave off (?:with|on)) ${P}`), re(`how (?:is|far (?:is|are we with)|are we doing (?:with|on)) ${P}(?: (?:going|coming along|coming on|doing))?`), re(`(?:what's|what is|give me|tell me) the (?:state|status|progress) (?:of|on|with) ${P}`), re(`(?:show|open)(?: me)? ${P}`)];
 const NEXT = [re(`what(?:'s| is| comes) next(?: (?:in|on|for|with) ${P})?`), re(`what(?:'s| is) the next step(?: (?:in|on|for|of|with) ${P})?`), re(`what (?:do|should) (?:i|we) do next(?: (?:in|on|for|with) ${P})?`)];
 const GOON = [re(`(?:do|start|begin|run|carry out|take)(?: with)? the next step(?: (?:in|on|for|of|with) ${P})?`), re(`(?:go on|continue|carry on|keep going) (?:with|on) ${P}`), re(`(?:do|start|run) step (${N})(?: (?:in|of|on|for) ${P})?`)];
+// “Do the next two steps”: side by side where they can be.
+const SEVERAL = re(`(?:do|start|begin|run|carry out|take)(?: with)? (?:the )?(?:next (two|three|four|2|3|4)|(both|all)(?: the)?(?: next)?) steps(?: (?:that (?:can|could) (?:be done|begin|start))?)?(?: (?:now|at once|together|side by side|at the same time|in parallel))?(?: (?:in|on|for|of|with) ${P})?`);
 const GIVE = new RegExp(`^(?:hand|give|pass|let|have) (?:(?:the )?(?:next step|step (${N}))(?: (?:in|of|for|from) (?:the |my |our )?(.+?)(?: ${PROJ})?)?(?: over)? to (${AI})|(${AI}) (?:do|take|have) (?:the )?(?:next step|step (${N}))(?: (?:in|of|for|from) (?:the |my |our )?(.+?)(?: ${PROJ})?)?)$`, 'i');
 const DONE = [re(`(?:(?:mark |tick off |check off )?(?:the )?(?:step (${N})|(this|that|the next|the current|my) step|(${NTH}) step)(?: (?:in|of|for) ${P})?(?: is| as|'s)? (?:done|finished|complete|ready))(?:[:,.]? (?:and |so )?(.+))?`), re(`(?:i am|i'm|i have|i've|we are|we're|we have) (?:done with|finished(?: with)?|completed) (?:the )?(?:step (${N})|(this|that|the next|the current|my) step|(${NTH}) step)(?: (?:in|of|for) ${P})?(?:[:,.] (.+))?`)];
 const SKIP = re(`(?:skip|leave out|drop) (?:the )?(?:step (${N})|(this|that|the next|the current) step|next step|(${NTH}) step)(?: (?:in|of|for) ${P})?`);
@@ -124,11 +129,13 @@ function understand(text, { project = () => null, current = null, chat = '', fro
     return { do: 'start', wish, named: who, said: q };
   }
   if ((m = START_PLAIN.exec(q)) && !/\b(?:in|with) (?:visual studio|vs ?code|excel|word|premiere|figma|unity|unreal|resolve|photoshop|trello|asana|notion|jira)\b/i.test(q)) return { do: 'start', wish: m[1].trim(), named: named(m[1]), said: q };
+  if ((m = PLAN_AND.exec(q)) && things(m[1]) > 1) return { do: 'start', wish: m[1].trim(), named: named(m[1]), said: q };
   if (LISTS.test(q)) return { do: 'projects' };
   // “Open my calendar”, “how is it”: only with the word “project”, or with the name of one.
   for (const r of STATUS) if ((m = r.exec(q)) && (r !== STATUS[3] || wide) && !(r === STATUS[1] && IT.test(m[1].trim()) && !wide)) { const p = meant(m[1]); if (p) return { do: 'where', project: p.id }; }
   for (const r of NEXT) if ((m = r.exec(q))) { const p = meant(m[1]); if (p) return { do: 'next', project: p.id }; }
   if ((m = GOON[2].exec(q))) { const p = meant(m[2]); if (p) return { do: 'step', project: p.id, step: num(m[1]) }; }
+  if ((m = SEVERAL.exec(q))) { const p = meant(m[3]); if (p) return { do: 'step', project: p.id, step: 0, count: m[2] ? (/both/i.test(m[2]) ? 2 : 6) : { two: 2, three: 3, four: 4 }[m[1].toLowerCase()] || Number(m[1]) }; }
   for (const r of GOON.slice(0, 2)) if ((m = r.exec(q))) { const p = meant(m[1]); if (p && !(r === GOON[1] && !m[1])) return { do: 'step', project: p.id, step: 0 }; }
   for (const r of DONE) if ((m = r.exec(q))) { const p = meant(m[4]); if (p) return { do: 'done', project: p.id, step: num(m[1] || m[3]), result: (m[5] || '').trim() }; }
   if ((m = SKIP.exec(q))) { const p = meant(m[4]); if (p) return { do: 'skip', project: p.id, step: num(m[1] || m[3]) }; }

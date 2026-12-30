@@ -178,6 +178,7 @@ function controller(setup, callbacks = {}, open = launch) {
     /** Puts "Send to Bob" into the menu of every browser that is connected, or takes it out. */
     gives: (on) => { for (const browser of connected) links.get(browser)?.session.gives(on); },
     place: (browser) => setup?.place(browser) || null,
+    first(browser) { try { return !!setup?.first(browser); } catch { return false; } }, // rather not at all than at every start
     setup: (browser) => change(browser, false),
     remove: (browser) => change(browser, true),
   };

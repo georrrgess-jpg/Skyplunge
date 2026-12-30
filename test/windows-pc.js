@@ -38,6 +38,10 @@ module.exports = async ({ app, talk, parts, wake, settings }) => {
     check('his own process has a name', mixer.exeOf(process.pid).length > 0, mixer.exeOf(process.pid));
     const [outs, ms] = await timed(() => mixer.outputs());
     check('the sound outputs are listed', outs === null || outs.every((d) => d.id && d.name), outs ? `${outs.map((d) => `${d.name}${d.on ? ' *' : ''}`).join(', ') || 'none'}; ${ms} ms` : 'no sound on this PC');
+    const [near, look] = await timed(() => mixer.around(mixer.exeOf));
+    check('what plays and who has a microphone is told, or that there is no sound here', near === null || (Array.isArray(near.plays) && Array.isArray(near.listens)), `${JSON.stringify(near)}; ${look} ms`);
+    parts.ears.look();
+    check('and with that he knows what goes on around them', !talk.ears.room().call, JSON.stringify(talk.ears.room()));
     if (outs?.length) {
       const wav = path.join(os.tmpdir(), 'bob-tone.wav');
       tone(wav);
@@ -46,6 +50,8 @@ module.exports = async ({ app, talk, parts, wake, settings }) => {
       for (let i = 0; i < 40 && !p; i++) await sleep(100), (p = mixer.programs(mixer.exeOf)?.find((x) => x.exe === 'powershell'));
       check('a program that plays is in the mixer', p, JSON.stringify(mixer.programs(mixer.exeOf)));
       if (p) {
+        const heard = mixer.around(mixer.exeOf)?.plays.find((x) => x.exe === 'powershell');
+        check('and how loud it is', heard && heard.peak > 0 && heard.peak < 1, JSON.stringify(heard));
         const [set, took] = await timed(() => mixer.setProgram(['powershell'], mixer.exeOf, { level: 30 }));
         check('its volume alone is set', set?.[0]?.level === 30 && mixer.programs(mixer.exeOf).find((x) => x.exe === 'powershell')?.level === 30, `${took} ms`);
         mixer.setProgram(['powershell'], mixer.exeOf, { mute: true });

@@ -11,14 +11,16 @@ const LINE = '^[ \\t>*#-]*';
 
 /** The part behind a label, up to the next one. Models put it on one line or write a list below. */
 const section = (text, label) => new RegExp(`${LINE}${label}\\b[*_ ]*:[*_]*[ \\t]*([^]*?)(?=${LINE}(?:${LABELS})\\b[*_ ]*:|^[ \\t]*\`{3}|${LINE}(?:done|cannot)\\b|(?![^]))`, 'im').exec(text)?.[1].trim() || '';
-const bare = (s) => s.replace(/^[\s*•\-–\d.)]+(?=\D)/, '').replace(/\*\*|__/g, '').replace(/\s+/g, ' ').trim();
+/** Some write a line “wrong:” for each. */
+const every = (text, label) => { const out = []; for (let rest = text, got; (got = section(rest, label)); rest = rest.slice(rest.indexOf(got) + got.length)) out.push(got); return out.length < 2 ? out.join('') : out.map((s) => s.replace(/^([^:>|\n]{2,60}) > ([^>|\n]+?) \| (.+)$/, '$1: $2 > $3')).join('\n'); };
+const bare = (s) => s.replace(/^[\s*•\-–.)]*(?:\d+[.)](?!\d)[\s*]*)?/, '').replace(/\*\*|__/g, '').replace(/\s+/g, ' ').trim();
 const NOTHING = /^(?:nothing|none|no|n\/a|-|–)?(?: (?:wrong|else|more|to (?:add|change|fix)|at all))*[.!]?$/i;
 
 const DOES = /^(?:make|use|move|cut|add|give|put|take|replace|set|remove|write|rewrite|name|say|start|begin|end|lower|raise|scale|align|leave|drop|try|show|turn|let|keep|change|pick|choose|reduce|increase|shorten|split|join|fix|mend|correct|delete|bring|build|draw|round|soften|darken|brighten|open|close|center|group|quote|tell|explain|instead)\b/i;
 
 /** "ears: too small > make them a third longer" @returns { place, what, fix, text } */
 function finding(raw) {
-  const s = bare(raw), [left, ...right] = s.split(/\s*(?:>|→|=>)\s*/), m = /^([^:]{2,60}):\s+(.{3,})$/.exec(left);
+  const s = bare(raw), [left, ...right] = s.split(/\s*(?:>|→|=>)\s*/), m = /^([^:]{2,60}|\d):\s+(.{3,})$/.exec(left);
   const place = m && !/https?$/i.test(m[1]) ? m[1].trim() : '';
   let what = (m && place ? m[2] : left).replace(/[.;\s]+$/, ''), fix = right.join(' > ').replace(/[.;\s]+$/, '');
   // “too small. Make it twice as large” says what to do as well, only without the sign for it.
@@ -79,7 +81,8 @@ function read(reply, { about, local = null } = {}) {
   const said = total !== undefined ? Math.min(10, Number(total.replace(',', '.'))) : null, own = enough ? overall(points, about) : null;
   const score = own ?? said;
   if (score === null) return null;
-  const wrong = section(text, 'wrong'), findings = wrong.split(/\s*\|\s*|\n+/).map(bare).filter((s) => s.length > 3 && !NOTHING.test(s)).map(finding).slice(0, 8);
+  // A change that came without its fence is no finding.
+  const wrong = every(text, 'wrong').replace(/\n[ \t`]*(?:change[ \t]*\n[ \t]*)?<{4}[^]*$/, ''), findings = wrong.split(/\s*\|\s*|\n+/).map(bare).filter((s) => s.length > 3 && !NOTHING.test(s)).map(finding).slice(0, 8);
   const than = section(text, 'than before'), lost = section(text, 'lost'), how = '^\\W*(?:(?:much|slightly|clearly|far|somewhat|a (?:bit|little|lot)) )?';
   return {
     score: honest(score, local), points, findings, strongest: bare(section(text, 'strongest').split('\n')[0]),
