@@ -32,7 +32,8 @@ module.exports = (ctx) => {
   // --- what was dearest -----------------------------------------------------------------------------------
   // Jobs are in the history with what they cost. Questions and what he does beside are not, so those are kept in mind.
   function note(text, spent) {
-    if (!text || !spent) return;
+    // Without a history nothing they said is kept, not here either. What a private window is about never is.
+    if (!text || !spent || settings.get('keepUndo') === 0 || ctx.agent?.assistPrivate?.()) return;
     asides = [{ text: short(text), spent, at: Date.now() }, ...asides.filter((a) => a.spent !== spent)].slice(0, MOST);
   }
   if (talk.chat?.ask) {
@@ -43,7 +44,9 @@ module.exports = (ctx) => {
       return going;
     };
   }
-  talk.on('caption', (c) => c.kind === 'done' && c.title && c.spent && !ctx.agent?.assistPrivate?.() && note(c.title, c.spent));
+  talk.on('caption', (c) => c.kind === 'done' && c.title && c.spent && note(c.title, c.spent));
+  const forget = () => { asides = []; pending = null; };
+  for (const event of ['account-changed', 'history-cleared']) talk.on(event, () => { forget(); update(); });
   function dearest(now = Date.now()) {
     const { journal } = ctx.parts.undo?.inside || {};
     let jobs = [];
@@ -51,7 +54,8 @@ module.exports = (ctx) => {
       journal.load();
       jobs = journal.jobs.filter((j) => j.usd > 0 && j.text && !j.assistAccess);
     }
-    const all = [...jobs.map(({ text, usd, at }) => ({ text: short(text), usd, at })), ...asides.map(({ text, spent, at }) => ({ text, usd: spent.usd || 0, at }))];
+    const beside = settings.get('keepUndo') === 0 ? [] : asides;
+    const all = [...jobs.map(({ text, usd, at }) => ({ text: short(text), usd, at })), ...beside.map(({ text, spent, at }) => ({ text, usd: spent.usd || 0, at }))];
     return all.filter((x) => x.usd > 0.0005 && now - x.at < 7 * DAY).sort((a, b) => b.usd - a.usd).slice(0, 3);
   }
 
@@ -120,6 +124,7 @@ module.exports = (ctx) => {
       if (least === undefined) throw Error('I don’t know that limit.');
       if (typeof usd !== 'number' || !Number.isFinite(usd) || usd > most || (usd < least && !(key === 'easyAfter' && usd === 0))) throw Error(`Between $${least} and $${most}, please.`);
       settings.set({ [key]: Math.round(usd * 100) / 100 }, { strict: true });
+      if (key === 'budget') ctx.agent?.newBudget?.();
       ctx.broadcast?.();
       return view();
     },
@@ -172,7 +177,8 @@ module.exports = (ctx) => {
   function wait() {
     clearTimeout(midnight);
     if (!today()) return;
-    midnight = setTimeout(() => { ctx.broadcast?.(); talk.live?.changed?.(); }, new Date().setHours(24, 0, 1, 0) - Date.now());
+    const voice = settings.get('voice');
+    midnight = setTimeout(() => { spread(voice); talk.live?.changed?.(); }, new Date().setHours(24, 0, 1, 0) - Date.now());
     midnight.unref?.();
   }
   wait();
@@ -182,7 +188,7 @@ module.exports = (ctx) => {
     if (day) day.at = settings.sparing ? 'saver' : settings.get('pace');
   });
   for (const event of ['cost', 'approval', 'state']) talk.on(event, update);
-  ctx.onSettings(() => { wait(); update(); });
-  ctx.onQuit(() => { clearTimeout(changed); clearTimeout(midnight); asides = []; pending = null; });
+  ctx.onSettings(() => { if (settings.get('keepUndo') === 0) asides = []; wait(); update(); });
+  ctx.onQuit(() => { clearTimeout(changed); clearTimeout(midnight); forget(); });
   return { view, command: skill.match, NAME };
 };

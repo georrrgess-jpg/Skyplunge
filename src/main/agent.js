@@ -1294,11 +1294,17 @@ class Agent extends EventEmitter {
     if (this.spent >= this.limit) throw new ApiError('I stopped at your session spending limit.', 'budget');
   }
 
+  /** Another limit was set, on a page or by a word. It counts at once, for the job that runs and for all that come. */
+  newBudget() {
+    this.limit = Math.max(this.spent, this.settings.get('budget'));
+  }
+
   async withinBudget() {
     if (this.spent < this.limit) return true;
     if (this.approval) return false; // never replace an unrelated permission prompt
     const { yes, why } = await this.askApproval(`You’ve used $${this.spent.toFixed(2)} this session. Keep going?`, { budget: true });
-    if (yes) this.limit = this.spent + this.settings.get('budget');
+    // While the question stood there they may have raised the limit itself, and then that one counts.
+    if (yes && !(this.spent < this.limit)) this.limit = this.spent + this.settings.get('budget');
     else if (!why) {
       this.inbox = []; // otherwise the same request would bring the question straight back
       this.emit('caption', { kind: 'done', text: 'Okay, stopping there.' });

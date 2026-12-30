@@ -378,7 +378,8 @@ function wire() {
   speaker.on('end', (id) => send(island, 'voice', { op: 'end', id }));
   speaker.on('silence', () => send(island, 'voice', { op: 'silence' }));
   speaker.on('windows', (text, more, rate) => send(island, 'voice', { op: 'windows', text, more, rate }));
-  speaker.on('cost', (usd) => talk.addCost(usd, true, null, 'speak'));
+  speaker.session = () => agent.thrift.session;
+  speaker.on('cost', (usd, session) => talk.addCost(usd, true, null, 'speak', session)); // the bill of a sentence can come after he has gone to rest and woken again
   talk.on('clear', () => send(overlay, 'clear'));
   talk.on('style', (s) => send(overlay, 'style', s));
   talk.on('draw', (d) => {
@@ -522,7 +523,7 @@ function broadcastSettings() {
 /** What a new value brings with it, whoever has set it: the settings page, a word, or a job. */
 function settled(patch) {
   input.speed = settings.get('mouse');
-  if ('budget' in patch) agent.limit = Math.max(agent.spent, settings.get('budget'));
+  if ('budget' in patch) agent.newBudget();
   if ('launchAtLogin' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.get('launchAtLogin') });
   if ('micId' in patch) updateMic();
   if ('voice' in patch) {

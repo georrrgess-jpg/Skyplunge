@@ -614,6 +614,7 @@ module.exports = (ctx) => {
     clear() {
       if (agent.running) throw new Error('I’m in the middle of something. Try again when I’m done.');
       journal.clear();
+      talk.emit('history-cleared');
       changed();
     },
     keep({ days } = {}) {

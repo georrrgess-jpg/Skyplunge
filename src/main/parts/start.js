@@ -224,23 +224,28 @@ module.exports = (ctx, { check = checkKey } = {}) => {
 
   // Past the sum they have set for a day he goes on, the cheapest way that still does the job.
   // He says so once, when nothing else is going on, and one press gives him back his full strength.
-  let told = false;
+  let told = false, midnight = null;
   function goEasy() {
     const after = Number(settings.get('easyAfter')) || 0, was = !!settings.sparing, { today: usd } = purse.view();
     settings.sparing = after > 0 && purse.saved.full !== dayKey() && usd >= after;
+    clearTimeout(midnight);
     if (!settings.sparing) return void (told = false);
+    // The new day begins at his full strength, and not only after something in it has cost money.
+    midnight = setTimeout(() => (goEasy(), changed()), new Date().setHours(24, 0, 1, 0) - Date.now());
+    midnight.unref?.();
     if (!was) talk.live?.changed?.();
     if (told || !talk.active || talk.state !== 'ready' || agent.running || agent.approval || talk.asked || talk.speaking || talk.busy > 0) return;
     told = true;
     talk.emit('caption', { kind: 'say', voice: '', text: `That’s ${dollars(usd)} today, so I go the cheapest way until midnight.`, acts: [{ label: 'Full strength today', send: 'island:full', data: true }] });
   }
   goEasy();
+  talk.on('asked', () => settings.sparing && goEasy()); // a PC that was asleep at midnight has missed the clock
   agent.on('finished', () => setTimeout(goEasy, 4000).unref?.());
   listen(() => windows().island, 'island:full', () => {
     purse.saved.full = dayKey();
     purse.save();
     goEasy();
-    if (settings.sessionSaver) settings.forToday?.('');
+    if (settings.sessionSaver) { settings.forToday?.(''); ctx.broadcast?.(); }
     talk.emit('caption', { kind: 'done', voice: '', text: 'Full strength for the rest of the day.' });
   });
   ctx.onSettings(() => {
@@ -697,6 +702,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   });
 
   ctx.onQuit(() => {
+    clearTimeout(midnight);
     clearDraft();
     resetReads();
     clearTimeout(soon);
