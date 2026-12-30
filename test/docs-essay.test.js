@@ -24,7 +24,7 @@ const LIST = ['Works Cited', 'Adams, Pat. Tides. Quay Press, 2001.', 'Baron, Nao
 const RIGHT = ['The Harbour That Moved', ...SECTIONS.flatMap((s) => [s.head, ...s.paras]), ...LIST];
 
 /** @param o { between: [after which section, what then happens], start, page: options of the page } */
-async function essay(t, { between = {}, begin, asked = WISH, page = {} } = {}) {
+async function essay(t, { between = {}, begin, asked = WISH, page = {}, pause, stop = 12 } = {}) {
   const b = await open(t, { text: 'NOTES OF ANN\n', ...page });
   await b.page.evaluate(() => { docs.all[0].at = docs.all[0].text.length; });
   await begin?.(b);
@@ -36,14 +36,13 @@ async function essay(t, { between = {}, begin, asked = WISH, page = {} } = {}) {
   // As a model does that has the screen before it: the next part is the first one that does not stand there yet.
   const answers = async (body) => {
     const { text: [now] } = await b.seen(), next = SECTIONS.findIndex((x) => !now.includes(x.paras.at(-1)));
-    if (process.env.BOB_TRACE) console.log('# told', JSON.stringify(body.input.filter((i) => i.role !== 'developer')).slice(-500), '-> part', next);
-    b.script.push({ text: next >= 0 ? replies[next] : now.includes('Works Cited') ? 'done Your essay is written.\n' : replies.at(-1) });
+    b.script.push({ text: turn > stop ? 'done I could not finish it.\n' : next >= 0 ? replies[next] : now.includes('Works Cited') ? 'done Your essay is written.\n' : replies.at(-1) });
   };
   const from = Date.now();
   b.talk.submit(asked);
   await until(() => b.agent.running, 'he begins');
   b.share.start();
-  const works = b.user.works();
+  const works = b.user.works(pause);
   // Ann goes on with her notes at the top, some letters at a time.
   let ann = '';
   const notes = setInterval(() => { ann += ' tide'; b.page.evaluate(() => docs.other(' tide')).catch(() => {}); }, 900);
@@ -84,4 +83,24 @@ test('1,200 words land whole while they write in another window and Ann in the s
 test('they click elsewhere into the document in the middle of it, and the next part still comes after the last one', { skip }, async (t) => {
   const got = await essay(t, { between: { 3: (b) => b.user.clicks('The dredging of 1887') } });
   whole(got);
+});
+
+test('they click elsewhere just while he looks whether a part has arrived', { skip }, async (t) => {
+  let once = false;
+  const got = await essay(t, { between: { 2: (b) => { const eye = setInterval(() => { if (once || b.pc.log.filter((l) => l === 'ctrl+v').length < 3 || b.pc.log.at(-1) !== 'ctrl+shift+up') return; once = true; clearInterval(eye); b.user.clicks('The old harbour'); }, 3); t.after(() => clearInterval(eye)); } } });
+  assert.ok(once);
+  whole(got);
+});
+
+test('a page that stands still for seconds, loses one paste and takes half of another', { skip }, async (t) => {
+  const got = await essay(t, { page: { late: [2600, 300, 3200, 100, 900], save: 3000 }, between: { 1: (b) => b.page.evaluate(() => { docs.eaten = 1; }), 3: (b) => b.page.evaluate(() => { docs.half = 1; }) } });
+  whole(got);
+});
+
+test('with text of others after his place he does not guess: nothing goes to the wrong place, and he is told where to click', { skip }, async (t) => {
+  const got = await essay(t, { begin: (b) => b.page.evaluate(() => { const d = docs.all[0]; d.put([{ kind: 'p', text: '' }, { kind: 'p', text: 'PLAN OF ANN: photographs come here.' }]); d.at = d.text.indexOf('PLAN OF ANN') - 1; }),
+    between: { 2: async (b) => { b.moved = true; await b.user.clicks('The old harbour'); } }, stop: 3 });
+  assert.match(got.told, /the user has clicked somewhere else in “Harbour essay.*nothing was put in/);
+  const upTo = 1 + SECTIONS.slice(0, 2).reduce((n, x) => n + 1 + x.paras.length, 0);
+  assert.deepEqual(got.lines, [`NOTES OF ANN${got.ann}`, ...RIGHT.slice(0, upTo), 'PLAN OF ANN: photographs come here.']);
 });

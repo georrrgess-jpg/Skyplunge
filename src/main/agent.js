@@ -2062,7 +2062,7 @@ class Agent extends EventEmitter {
       }
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       if (moves(cmd) && !['type', 'key'].includes(cmd.op)) meantField.moved(this);
-      landed.moving(this, cmd);
+      await landed.moving(this, cmd, signal);
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {

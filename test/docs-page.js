@@ -34,7 +34,7 @@ const { debug, program, until } = require('./real-browser');
 /** Runs in the page. */
 function docs({ tabs, title, late, save, mode }) {
   const all = tabs.map((t) => new Doc({ ...t, title })), el = (id) => document.getElementById(id), canvas = el('kix'), pen = canvas.getContext('2d');
-  let doc = all[0], top = 0, lines = [], frame = null, timer = 0;
+  let doc = all[0], top = 0, lines = [], frame = null, timer = 0, seen = -1;
   const S = (window.docs = { all, server: null, saves: 0, pastes: 0, keys: [], ready: false, eaten: 0, half: 0 });
   S.server = all.map((d) => d.text);
   const named = () => { document.title = `${doc.title} - Google Docs`; el('name').value = doc.title; };
@@ -61,7 +61,8 @@ function docs({ tabs, title, late, save, mode }) {
       y += 6;
     }
     const l = lines.findLast((x) => x.at <= doc.at);
-    if (l) { pen.font = l.font; pen.fillRect(l.x + pen.measureText(l.text.slice(0, doc.at - l.at)).width, l.y - l.h, 1.5, l.h * 1.2); if (l.y > canvas.height - 40 || l.y < 20) { const go = top + l.y - 300; if (Math.max(0, go) !== top) { top = Math.max(0, go); draw(); } } }
+    if (l) { pen.font = l.font; pen.fillRect(l.x + pen.measureText(l.text.slice(0, doc.at - l.at)).width, l.y - l.h, 1.5, l.h * 1.2); if (doc.at !== seen && (l.y > canvas.height - 40 || l.y < 20)) { const go = top + l.y - 300; if (Math.max(0, go) !== top) { top = Math.max(0, go); draw(); } } }
+    seen = doc.at; // it follows the cursor, and not whoever scrolls
   }
   S.where = (words) => { const l = lines.find((x) => x.text.includes(words)); if (!l) return null; const r = canvas.getBoundingClientRect(); pen.font = l.font; return { x: r.x + l.x + pen.measureText(l.text.slice(0, l.text.indexOf(words) + 6)).width, y: r.y + l.y - 4 }; };
   S.scrollTo = (words) => { const at = doc.text.indexOf(words), l = lines.findLast((x) => x.at <= at); top = Math.max(0, top + l.y - 200); draw(); };
@@ -71,6 +72,7 @@ function docs({ tabs, title, late, save, mode }) {
     const d = all[0], at = end ? d.text.length : d.text.indexOf('NOTES OF ANN') + 12, [i, a] = d.spot(at), p = d.paras[i];
     p.text = p.text.slice(0, a) + words + p.text.slice(a);
     for (const k of ['at', 'mark']) if (d[k] !== null && (d[k] > at)) d[k] += words.length;
+    if (d === doc && doc.at > at) seen = doc.at;
     for (const u of d.undo) { const q = u.paras.find((x) => x.text.startsWith('NOTES OF ANN')); if (q && !end) { q.text = p.text; if (u.at > at) u.at += words.length; } }
     changed();
   };
@@ -114,8 +116,8 @@ function docs({ tabs, title, late, save, mode }) {
     S.focus = () => { frame.contentWindow.focus(); box.focus(); };
     inner.addEventListener('keydown', (e) => {
       const k = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'enter', Escape: 'esc', Home: 'home', End: 'end' }[e.key] || e.key.toLowerCase()].filter(Boolean).join('+');
-      if (['ctrl+c', 'ctrl+v'].includes(k)) return;
       e.preventDefault();
+      if (['ctrl+c', 'ctrl+v'].includes(k)) return; // these come as events of their own, with the clipboard of this test
       if (mode) return;
       if (e.key.length === 1 && !e.ctrlKey && !e.altKey) { doc.save(); const u = doc.paras[doc.spot(doc.range()[0])[0]]; doc.put([{ kind: u.kind, look: u.look, text: e.key }]); S.keys.push('letter'); return changed(); }
       key(k);
@@ -194,20 +196,16 @@ async function open(t, { text = '', second = 'Another tab', late = [150, 700, 25
     if (!down) return;
     if (pc.front === RIGHT) return void (pc.astray += `[${combo}]`);
     pc.log.push(combo);
-    if (process.env.BOB_TRACE) console.log('#', Date.now() % 1e5, 'key', combo);
     next(async () => {
       const bits = (held.includes('alt') ? 1 : 0) + (held.includes('ctrl') ? 2 : 0) + (held.includes('shift') ? 8 : 0), [name, code] = KEYS[k] || [k, k.toUpperCase().charCodeAt(0)];
       for (const type of ['rawKeyDown', 'keyUp']) await page.say('Input.dispatchKeyEvent', { type, key: name, code: KEYS[k] ? name : `Key${k.toUpperCase()}`, windowsVirtualKeyCode: code, modifiers: bits });
       // The clipboard of Windows is Bob's in this test, so the page gets it from here, by the same event.
       if (combo === 'ctrl+v') {
         const parts = Object.fromEntries(await Promise.all(Object.entries(board.held).map(async ([type, v]) => [type, typeof v === 'string' ? v : await v.text()])));
-        if (process.env.BOB_TRACE) console.log('#', Date.now() % 1e5, 'paste', JSON.stringify((parts['text/plain'] || '').slice(0, 40)), (parts['text/plain'] || '').length);
         await page.evaluate((parts) => { let a = document.activeElement; if (a.contentDocument) a = a.contentDocument.activeElement; const d = new DataTransfer(); for (const [type, v] of Object.entries(parts)) d.setData(type, v); a.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, parts);
       }
-      if (process.env.BOB_TRACE) console.log('#', Date.now() % 1e5, 'state', combo, JSON.stringify(await page.evaluate(() => { const d = docs.all[0]; return [d.paras.map((p) => p.kind + ':' + p.text.slice(0, 12) + '~' + p.text.slice(-22)), d.at, d.mark, d.text.length]; })));
       if (combo === 'ctrl+c') {
         const got = await page.evaluate(() => { let a = document.activeElement; if (a.contentDocument) a = a.contentDocument.activeElement; const d = new DataTransfer(); a.dispatchEvent(new ClipboardEvent('copy', { clipboardData: d, bubbles: true, cancelable: true })); return Object.fromEntries([...d.types].map((x) => [x, d.getData(x)])); });
-        if (process.env.BOB_TRACE) console.log('#', Date.now() % 1e5, 'copied', JSON.stringify((got['text/plain'] || '').slice(0, 40)), (got['text/plain'] || '').length);
         if (Object.keys(got).length) board.held = got;
       }
     });
