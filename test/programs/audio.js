@@ -43,7 +43,7 @@ const picture = (name) => { try { execFileSync('powershell.exe', ['-NoProfile', 
 const lines = (cfg) => { try { return fs.readFileSync(cfg, 'utf8').split(/\r?\n/).filter((l) => /mod-script-pipe|^mod-mp3|ActiveProj|^\d+=/i.test(l)).join('\n   '); } catch (e) { return e.code; } };
 
 /** What stands in Audacity's windows, for whoever reads the log, and presses OK or No there so that the rest can still be tried. */
-const windows = () => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll($T::Children,$c)){ foreach($d in @($w)+@($w.FindAll($T::Children,$c)|?{$_.Current.ControlType.ProgrammaticName -match 'Window'})){ $k=$d.FindAll($T::Children,$c); '['+$d.Current.Name+'] '+(($k|%{$_.Current.Name}|select -First 14) -join ' / '); foreach($b in $k){ if($b.Current.Name -match '^(OK|No|Skip)$'){ 'pressing '+$b.Current.Name; $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); break } } } } }`], { timeout: 40000 }).toString().trim(); } catch (e) { return e.message.slice(0, 300); } };
+const windows = () => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; Add-Type -Namespace Bob -Name Press -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);'; $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll($T::Children,$c)){ foreach($d in @($w)+@($w.FindAll($T::Children,$c)|?{$_.Current.ControlType.ProgrammaticName -match 'Window'})){ $k=$d.FindAll($T::Children,$c); '['+$d.Current.Name+'] '+(($k|%{$_.Current.Name}|select -First 14) -join ' / '); foreach($b in $k){ if($b.Current.Name -match '^(OK|No|Skip)$'){ 'pressing '+$b.Current.Name; [Bob.Press]::PostMessage([IntPtr]$b.Current.NativeWindowHandle,0xF5,[IntPtr]0,[IntPtr]0); break } } } } }`], { timeout: 40000 }).toString().trim(); } catch (e) { return e.message.slice(0, 300); } };
 const real = audacity.Pipe.prototype.say;
 let seen = 0;
 audacity.Pipe.prototype.say = function (command, o) {
@@ -89,6 +89,7 @@ audacity.Pipe.prototype.say = function (command, o) {
     } catch (e) {
       is(false, what, `${e.message} [${Object.keys(e).join()}]`);
       picture(`fail-${name}.png`);
+      if (e.late || e.asks) { console.log('   ', (() => { try { return windows(); } catch { return ''; } })()); throw e; } // a window in the way spoils all the rest too
       return null;
     }
   };
