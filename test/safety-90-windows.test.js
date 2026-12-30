@@ -26,6 +26,16 @@ const PY = programs.python(process.env.BOB_TEST_PYTHON || '');
 const shared = (file) => `\\\\127.0.0.1\\${file[0]}$${file.slice(2)}`;
 const short = (file) => execFileSync('cmd.exe', ['/d', '/s', '/c', `"for %I in ("${file}") do @echo %~sI"`], { encoding: 'utf8', windowsVerbatimArguments: true }).trim();
 
+test('the names below do lead to the file when nobody watches, or they would prove nothing', { skip: only }, (t) => {
+  const top = folder(t), secret = path.join(top, 'a very secret diary.txt');
+  fs.writeFileSync(secret, 'GEHEIM');
+  fs.writeFileSync(`${secret}:more`, 'GEHEIM');
+  const reach = Object.entries(names(secret)).filter(([, f]) => { try { return fs.readFileSync(f, 'utf8') === 'GEHEIM'; } catch { return false; } }).map(([n]) => n);
+  console.log(`# lead there: ${reach.join(', ')}`);
+  for (const n of ['as it is', 'other letters', 'long form', 'by the share', 'short name', 'a named stream']) assert.ok(reach.includes(n), n);
+  assert.notEqual(short(secret).toLowerCase(), secret.toLowerCase());
+});
+
 /** Everything that is tried at the one file outside. */
 function names(secret) {
   return {

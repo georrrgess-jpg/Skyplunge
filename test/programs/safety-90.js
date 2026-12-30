@@ -11,5 +11,5 @@ fs.mkdirSync(path.join(root, 'test-output'), { recursive: true });
 fs.writeFileSync(path.join(root, 'test-output', 'safety-90.tap'), `${r.stdout}\n${r.stderr}`);
 const lines = `${r.stdout}`.split(/\r?\n/);
 // What failed with its reason, what was left out, and the sums: the whole of it is in the file.
-lines.forEach((l, i) => { if (/^not ok/.test(l)) console.log(lines.slice(i, i + 40).join('\n')); else if (/# SKIP|^# (?:tests|pass|fail|skipped)/.test(l)) console.log(l); });
+lines.forEach((l, i) => { if (/^not ok/.test(l)) console.log(lines.slice(i, i + 40).join('\n')); else if (/# lead there|# SKIP|^# (?:tests|pass|fail|skipped)/.test(l)) console.log(l); });
 process.exit(r.status ?? 1);
