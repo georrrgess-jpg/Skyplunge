@@ -92,10 +92,11 @@ function apart(text, known = []) {
 /**
  * @param job { title, text, kind, line, result, sources }  @param web what the web hand kept of it, see ../parts/web.js
  * @param steps of the journal  @param filled { name, value } of fields
- * @returns { type: 'table' | 'report' | 'files' | 'form' | 'letter' | 'words', table, best, rows, text, files, count, folders, documents, fields, sources }
+ * @returns { type: 'made' (with made: { name: the program, version, score, facts, picture }) | 'table' | 'report' | 'files' | 'form' | 'letter' | 'words', table, best, rows, text, files, count, folders, documents, fields, sources }
  */
 function outcome({ job, web = null, steps = [], filled = [], there }) {
   const out = { type: 'words', text: '', table: null, best: null, rows: 0, files: [], count: 0, folders: [], documents: documentsOf(steps), fields: filled, sources: [] };
+  if (job.data?.tool) return madeOf(job, out, there);
   let text = web ? web.result : job.result && job.result !== job.line ? job.result : '', table = web?.table || null;
   const given = apart(text, web?.sources || job.sources || []), report = (given.text.match(/^#{1,4}\s+\S/gm) || []).length > 1 && !WRITES.test(job.text);
   text = given.text;
@@ -123,9 +124,20 @@ function outcome({ job, web = null, steps = [], filled = [], there }) {
   return out;
 }
 
+/** What a tool has made: its picture, its files with what each is, what was measured, and how good it came out. */
+function madeOf({ data }, out, there = fs.existsSync) {
+  const files = (data.things || []).filter((t) => there(t.path)).map((t) => ({ name: path.basename(t.path), was: '', folder: path.basename(path.dirname(t.path)), how: t.what || 'Made', file: t.path }));
+  return { ...out, type: 'made', files, count: files.length, folders: [...new Set(files.map((f) => f.folder))].slice(0, 6), documents: [],
+    made: { tool: data.tool, name: data.name || data.tool, title: data.title || '', version: data.version || 1, score: data.score ?? null, picture: data.picture || '', facts: Object.entries(data.facts || {}).slice(0, 8).map(([name, value]) => ({ name: String(name).slice(0, 40), value: cut(String(value), 60) })) } };
+}
+
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 /** The heart of it in a few lines, for the card on the bar. @returns [{ text, more, best }] */
-function gist({ type, table, best: top, files, count, folders, fields, text, documents }, one = true) {
+function gist({ type, table, best: top, files, count, folders, fields, text, documents, made }, one = true) {
+  if (type === 'made') {
+    const facts = made.facts.slice(0, 2).map((f) => `${f.value} ${f.name}`).join(', '), about = [made.name, made.version > 1 && `version ${made.version}`, made.score !== null && `${made.score}/10`].filter(Boolean).join(' · ');
+    return one ? [...files.slice(0, 2).map((f) => ({ text: cut(f.name, 40), more: cut(f.how, 30) })), { text: cut(facts || about, 60), more: facts ? cut(about, 30) : '' }].slice(0, 3) : [{ text: cut(files[0]?.name || made.title, 40), more: cut(about, 30) }];
+  }
   if (type === 'table') {
     const order = table.rows.map((r, i) => ({ r, i })).sort((a, b) => (b.i === top?.row) - (a.i === top?.row) || a.i - b.i);
     const col = top?.col ?? table.head.findIndex((h, n) => n && (CHEAP.test(h) || GOOD.test(h)));

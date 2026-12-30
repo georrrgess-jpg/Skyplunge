@@ -50,19 +50,22 @@ function named(name, said) {
  */
 function doubt(page, op, el, { value = '', said = '', heard = '' } = {}) {
   if (page.free !== true) return 'site';
+  const written = String(page.text || '').replace(/\n/g, ' ');
   if (el.act && el.act !== 'search') return el.act;
   const name = el.name.trim();
   if (op === 'fill') {
     if (CONTACT.test(value) && !said.toLowerCase().includes(value.trim().toLowerCase())) return 'contact';
-    return carried(value, { said, here: [page.title, page.text, ...page.elements.map((e) => e.name)].join('\n'), heard }) ? 'carried' : '';
+    return carried(value, { said, here: [page.title, written, ...page.elements.map((e) => e.name)].join('\n'), heard }) ? 'carried' : '';
   }
   if (op === 'enter') return el.act === 'search' ? '' : 'submit';
   if (waves(page, name)) return '';
   if (assess({ op: 'click', label: name }, { elementName: name }) || replaces(name)) return 'words';
   if (agrees(name)) return 'words';
+  // One entry of a list that is open: it only says what stands in the box.
+  if (el.pick && !decides(name) && !sets(name) && !binds(written)) return '';
   const link = el.role === 'link';
   if (el.role === 'button') {
-    if (turns(name)) return binds(page.text) ? 'words' : '';
+    if (turns(name)) return binds(written) ? 'words' : '';
     if (looks(name)) return '';
     return !decides(name) && (el.opens === true || named(name, said)) ? '' : 'words';
   }

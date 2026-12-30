@@ -1,0 +1,52 @@
+theme: clay
+lang: en
+by: Local history group
+date: Open evening, November 2026
+footer: The mill on the river
+
+== cover
+title: The mill that fed a town
+sub: Four hundred years on one bend of the river
+
+== section
+title: Water, 1612 to 1870
+
+== timeline
+title: The mill changed its work five times
+- 1612 | Grain | Two wheels, one miller
+- 1740 | Paper | Rags from the whole county
+- 1871 | Wool | Steam joins the river
+- 1924 | Power | Light for 300 houses
+- 1998 | Museum | Run by volunteers
+
+== quote
+text: In a dry summer we ground at night, when the farmers upstream had closed their gates.
+by: Diary of a miller, 1741
+sub: County archive
+
+== points
+title: Paper made the town rich, and the river foul
+art: tiles
+- Rags | Forty women sorted them by hand.
+- Lime and bleach | Went straight into the water.
+- Fish | Were gone below the weir by 1790.
+
+== section
+title: Steam, 1871 to today
+
+== pyramid
+title: Few owned the mill, many lived from it
+- Owners | 1 family
+- Masters | 6 men
+- Workers | 140 people, half of them women
+- Suppliers | about 900 farms and rag collectors
+
+== funnel
+title: Only a third of the river still reaches the wheel
+- River in spring | 9 m³ a second
+- After the fish pass | 6 m³
+- Into the mill race | 3 m³
+
+== close
+title: Come and see it turn
+sub: Every first Sunday, 10 to 16

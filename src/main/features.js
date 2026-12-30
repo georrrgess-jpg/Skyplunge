@@ -27,6 +27,10 @@ const FEATURES = [
   { key: 'start', page: 'start', name: 'the start page', may: W('(?:main |home |start )(?:page|screen|window|menu)|dashboard|home|spending|costs?'), says: 'Here it is.' },
   // Without a page: how it is asked for.
   { key: 'holo', name: 'holograms', may: W('holograms?|3-?d(?: models?)?'), says: 'Which one? Say for example “show me a hologram of the heart”.' },
+  { key: 'scholar', name: 'finding papers', sure: W('(?:paper|literature) (?:search|finder)|citation (?:maker|generator|finder)|bibliography (?:maker|generator)'), may: W('citations?|bibliograph(?:y|ies)|zotero'), says: 'Papers about what? Say for example “find papers about sleep and memory”, and then “cite the first one in APA”.' },
+  { key: 'craft-latex', name: 'LaTeX documents', may: W('la ?tex(?: documents?)?|overleaf'), says: 'What should I write? Say for example “write a lab report in LaTeX about my pendulum”.' },
+  { key: 'craft-notebook', name: 'data analysis', sure: W('data analysis'), may: W('jupyter(?: notebooks?)?|statistics'), says: 'Which data? Say for example “analyse survey.csv”.' },
+  { key: 'craft-cards', name: 'Anki decks', may: W('anki(?: (?:cards|decks?))?|quizlet(?: sets?)?'), says: 'From what? Say for example “make Anki cards from my biology notes”.' },
   { key: 'refs', name: 'reference boards', may: W('references?|(?:reference|mood) ?-?boards?|inspiration(?: boards?)?'), says: 'References for what? Say for example “show me references for a craftsman house”.' },
   { key: 'explain', name: 'explanations', may: W('explanations?|explainers?|explain(?:ing)?|teaching board'), says: 'What should I explain? Say for example “explain how the heart works”.' },
   { key: 'drawing', name: 'drawing', may: W('drawings?|diagrams?|mind ?maps?|charts?'), says: 'What should I draw? Say for example “draw a mind map of my project”.' },

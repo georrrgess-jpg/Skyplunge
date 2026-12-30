@@ -1,7 +1,10 @@
 'use strict';
 // What Bob does in PowerPoint, through its object model. Runs in ./worker.js. A program that changes something
 // can't mark it off in PowerPoint's own list of things to undo, so every change tells here how to take it back.
+// Boxes, colours, charts and the check of a whole deck are in ./slides-work.js.
 const { ComError } = require('./com-error');
+const S = require('./slides-shapes');
+const { JOBS: WORK, slideOf, on } = require('./slides-work');
 
 const TITLE_ONLY = 1, TITLE_AND_TEXT = 2, YES = -1, NO = 0, PDF = 32, PPTX = 24;
 const MOST_LINES = 8, MOST_LETTERS = 480; // what can still be read from the back of a room
@@ -14,12 +17,6 @@ const listed = (all) => Array.from({ length: all.get('Count') }, (_, i) => all.g
 function box(slide, part) {
   const kinds = part === 'title' ? TITLES : TEXTS, from = part === 'notes' ? slide.get('NotesPage') : slide;
   return listed(from.get('Shapes.Placeholders')).find((s) => kinds.includes(s.get('PlaceholderFormat.Type'))) || null;
-}
-
-function slideAt(doc, n) {
-  const count = doc.get('Slides.Count');
-  if (!(n >= 1 && n <= count)) throw new ComError('nothing', count ? `there are only ${count} slides` : 'there are no slides yet');
-  return doc.get('Slides').get('Item', n);
 }
 
 /** Lines, each with how far it is moved in, go in as one text and then get their levels. */
@@ -43,6 +40,14 @@ function picture(doc, slide, file, beside) {
   return s;
 }
 
+/** One slide with all that is on it: what it is, where it is and how it looks, so that nobody has to guess. */
+function whole(doc, slide) {
+  const s = S.readSlide(slide), notes = tidy(text(box(slide, 'notes'))), line = (t) => tidy(t).replace(/\n+/g, ' / ');
+  const one = (x, no) => `#${no} ${x.kind} “${x.name}” at ${x.x},${x.y} size ${x.w}x${x.h}${x.sizes.length ? `, ${x.sizes.join('/')} pt ${x.fonts.filter(Boolean).join('/')}` : ''}${x.empty ? ', empty' : ''}${x.alt === '' ? ', no description' : ''}${x.text ? `: ${line(x.text)}` : ''}`;
+  const things = S.shapesOf(slide).flatMap((t, i) => [one(s.shapes[i], i + 1), ...S.inside(t).map((g, j) => `  ${one(S.look(g, j + 1), `${i + 1}.${j + 1}`)}`)]);
+  return [`Slide ${s.n} of ${doc.get('Slides.Count')}, “${s.title || 'no title'}”, layout ${s.layout}, ${Math.round(doc.get('PageSetup.SlideWidth'))}x${Math.round(doc.get('PageSetup.SlideHeight'))} pt`, ...things, ...(notes ? [`notes: ${notes.replace(/\n+/g, ' ')}`] : [])].join('\n');
+}
+
 const words = (slide) => listed(slide.get('Shapes')).map(text).concat(text(box(slide, 'notes'))).join('\n');
 
 function state({ doc }) {
@@ -52,14 +57,17 @@ function state({ doc }) {
 const JOBS = {
   state,
 
-  read({ doc }, { n = 0 }) {
-    const slides = n ? [slideAt(doc, n)] : listed(doc.get('Slides')).slice(0, 80);
+  /** All slides in short, or one with everything that is on it: 'here' is the one that is showing. */
+  read(ctx, { n = 0 }) {
+    const { doc } = ctx;
+    if (n) return { ...state(ctx), text: whole(doc, slideOf(ctx, n === 'here' ? 0 : n)) };
+    const slides = listed(doc.get('Slides')).slice(0, 80);
     const one = (s) => {
       const title = box(s, 'title'), head = tidy(text(title)), notes = tidy(text(box(s, 'notes')));
-      const rest = listed(s.get('Shapes')).map(text).map(tidy).filter((t) => t && t !== head);
+      const rest = S.shapesOf(s).flatMap((t) => S.holders([t])).map((t) => tidy(text(t.o))).filter((t) => t && t !== head);
       return [`${s.get('SlideIndex')} ${head || '(no title)'}`, ...rest.flatMap((t) => t.split('\n')).map((l) => `  ${l}`), ...(notes ? [`  notes: ${notes.replace(/\n+/g, ' ')}`] : [])].join('\n');
     };
-    return { ...state({ doc }), text: slides.map(one).join('\n') };
+    return { ...state(ctx), text: slides.map(one).join('\n') };
   },
 
   /** @param lines [{ text, level }] */
@@ -79,21 +87,44 @@ const JOBS = {
       com.tidy(() => s.get('Delete'));
       throw e;
     }
-    return { n: at, crowded: lines.length > MOST_LINES || lines.reduce((sum, l) => sum + l.text.length, 0) > MOST_LETTERS, undo: { kind: 'slide', id: s.get('SlideID'), after: words(s) } };
+    return { ...on(s), crowded: lines.length > MOST_LINES || lines.reduce((sum, l) => sum + l.text.length, 0) > MOST_LETTERS, undo: { kind: 'slide', id: s.get('SlideID'), after: words(s) } };
   },
 
-  /** @param part 'title', 'text' or 'notes' */
-  set({ doc }, { n, part, lines }) {
-    const s = slideAt(doc, n), shape = box(s, part);
-    if (!shape) throw new ComError('nothing', `slide ${n} has no box for ${part === 'text' ? 'text' : `the ${part}`}`);
-    const r = shape.get('TextFrame.TextRange'), before = listedLines(r);
-    fill(shape, lines);
-    return { n, undo: { kind: 'text', id: s.get('SlideID'), part, before, after: listedLines(r) } };
+  /** @param part 'title', 'text', 'notes', or a box by its number or name. Words that stay keep their looks. */
+  set(ctx, { n, part, lines }) {
+    const slide = slideOf(ctx, n), t = S.pick(slide, part);
+    if (!t.o.get('HasTextFrame')) throw new ComError('nothing', `“${t.o.get('Name')}” on slide ${slide.get('SlideIndex')} is no box for text`);
+    return S.working(ctx.com, ctx.doc, (work) => {
+      const was = tidy(text(t.o));
+      work.letters(t, (o) => {
+        S.retext(o, lines.map((l) => l.text).join('\r'));
+        const r = o.get('TextFrame.TextRange');
+        if (lines.length > 1) lines.forEach((l, i) => { const p = r.get('Paragraphs', i + 1, 1), to = Math.min(5, l.level); if (p.get('IndentLevel') !== to) p.set('IndentLevel', to); });
+      });
+      const s = S.look(t, 0);
+      return { ...on(slide), was: was.slice(0, 80), over: s.high && !s.grows ? Math.max(0, Math.round(s.high - s.h)) : 0 };
+    });
   },
 
   picture({ doc }, { n, file }) {
-    const s = slideAt(doc, n), made = picture(doc, s, file, !!tidy(text(box(s, 'text'))));
-    return { n, undo: { kind: 'picture', id: s.get('SlideID'), name: made.get('Name') } };
+    const s = S.slideAt(doc, n), made = picture(doc, s, file, !!tidy(text(box(s, 'text'))));
+    return { ...on(s), undo: { kind: 'picture', id: s.get('SlideID'), name: made.get('Name') } };
+  },
+
+  ...WORK,
+
+  copy(ctx, { n }) {
+    const slide = slideOf(ctx, n), made = slide.get('Duplicate').get('Item', 1);
+    return { ...on(made), undo: { kind: 'slide', id: made.get('SlideID'), after: words(made) } };
+  },
+
+  /** @param copy where the deck is kept as it was, so that the slide can be brought back  @param sure it was asked whether it may go for good */
+  cut(ctx, { n, copy, sure = false }) {
+    const { doc } = ctx, slide = slideOf(ctx, n), gone = on(slide), count = doc.get('Slides.Count');
+    if (!copy && !sure) return { ask: `delete slide ${gone.n}, “${gone.title || 'without a title'}”, for good` };
+    if (copy) doc.get('SaveCopyAs', copy, PPTX);
+    slide.get('Delete');
+    return { ...gone, ...(copy ? { undo: { kind: 'cut', file: copy, n: gone.n, count } } : {}) };
   },
 
   save({ doc }, { as }) {
@@ -112,6 +143,12 @@ const JOBS = {
   },
 
   undo({ doc }, { step, redo }) {
+    if (step.kind === 'work') return { done: true, left: S.back(doc, step.log, { redo }) };
+    if (step.kind === 'cut') {
+      if (redo) throw new ComError('nothing', 'that can’t be brought back');
+      doc.get('Slides').get('InsertFromFile', step.file, Math.min(step.n - 1, doc.get('Slides.Count')), step.n, step.n);
+      return { done: true };
+    }
     const s = doc.get('Slides').get('FindBySlideID', step.id), gone = () => new ComError('nothing', `that slide of “${doc.get('Name')}” has been changed since, so I left it`);
     if (step.kind === 'text') {
       const shape = box(s, step.part), [from, to] = redo ? [step.before, step.after] : [step.after, step.before];

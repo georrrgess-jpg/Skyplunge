@@ -1,0 +1,17 @@
+request: a missing cat poster A4, her name is Miso, last seen near Willow Park on 3 March, call 555 0199 204, use the photo {PHOTO}
+title: Missing cat Miso
+options: size=a4
+<style>
+.p{position:absolute;left:0;right:0;top:20.5cqh;height:51cqh}
+h1 span{letter-spacing:-.01em;line-height:.8}
+</style>
+<page palette="lemon" fonts="Anton + Archivo" ground="#ffffff" ink="#111111" accent="#ffd92e">
+<div class="p" data-layer="Photo"><img class="photo" src="{PHOTO}" alt="Miso" style="object-position:50% 25%"/></div>
+<div class="margin" style="--m:7cqmin">
+<h1 class="caps" data-layer="Title"><span data-fit="width">Missing cat</span></h1>
+<div class="row between push" data-layer="Details" style="align-items:flex-end">
+<div><p class="display" style="font-size:16cqmin;line-height:.95">Miso</p><p class="t5" style="font-weight:600;margin-top:1.6cqmin">Last seen near Willow Park,<br>3 March</p></div>
+<p class="num" style="background:var(--accent);padding:2.4cqmin 3.4cqmin;font-size:6.6cqmin;font-weight:800;font-stretch:80%;line-height:1.05">Please call<br><span class="nb">555 0199 204</span></p>
+</div>
+</div>
+</page>

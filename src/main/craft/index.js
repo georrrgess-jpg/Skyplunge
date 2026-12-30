@@ -8,37 +8,79 @@
 //     find: { places, exe, path, linux },   // see ./find.js. Without it the tool needs no program and is always there
 //     missing: 'Blender isn’t on this PC. It’s free at blender.org.',
 //     asks: 'May I start Blender out of sight …?',      // asked once, the first time; '' for what Bob does all by himself
-//     wants: (text) => boolean,       // a wish that is plainly for this tool, so that no model has to choose it
-//     follows: (text, made) => boolean, // “make it shorter” is about what this tool made last; knows: true when it needs no other look at the words
+//     wants: (text) => boolean,       // a wish that is plainly for this tool, so that no model has to choose it. For a part of a
+//             // larger wish the name of the thing is enough, see ./parts.js
+//     follows: (text, made) => boolean,   // “make it bigger”, about what was made last; with sure: true it is asked about
+//             // every sentence, else only about those that begin as a change does, see ON in ../parts/craft.js
+//     about: /…/i,                    // the words that bring it to the mind of the model on the screen, where those in `makes` are
+//             // not the right ones, see `fits` in ../parts/craft.js
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
-//     look: async ({ request, project, given, dir, signal, step, run, ask, files, hear }) => ({ text, pictures, options, … }),
-//             // optional: for tools that work on files of the user. It runs before the model is asked; the answer is `seen` below
-//     check: (source, { options }) => ['what is wrong, in words that help to mend it'],     // before anything runs
-//     make: async ({ source, title, options, dir, program, signal, step, run, project, seen, ask }) =>
-//             ({ files: [{ path, what }], pictures: [png files], facts: {…}, notes: ['…'] }),
-//             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true })
-//     placed: async (entry, made, { ask }) => 'a sentence', // optional: once the files lie where they stay, see ./shelf.js
+//     check: (source, { options, ready, inputs, request, project }) => ['what is wrong, in words that help to mend it'],     // before anything runs
+//     make: async ({ source, title, options, dir, program, signal, step, run, project, request, given, ready, inputs, ask, hear }) =>
+//             ({ files: [{ path, what, kind, folder }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'] }),
+//             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true }).
+//             // `folder` is where a file goes within that of the thing, “Stems” or “src/pages”. With words: true, `words` is
+//             // what the thing says, for the model to read
 //     critic: 'model',                // the measure for it, see ../critic
 //     open: (made) => file,           // what is opened when they want to see it; the first file otherwise
+//
+//     // Only where it helps; each of these may be left out:
+//     prepare: async ({ ctx, request, project, given, after, inputs, dir, program, signal, step, run, ask, files, hear }) => ({ given, pictures, options, asks, … }),
+//             // looks first at what the user named: a table, their clips, a recording. All of the answer goes to check and make as
+//             // `ready`; `given` and up to four `pictures` go to the model with the wish, `options` stay with the thing, and
+//             // `asks` takes the place of the question above. An error is told to the user as it is, nothing has been paid for yet
+//     finish: async (as make, and made: { files, pictures, facts, notes }) => ({ files, pictures, facts, notes, tells }),   // what takes long is
+//             // made once, of the version that stays, when all rounds are over. `make` then hears `finishes: true` and stays quick.
+//             // Without it the files of `make` are the finished ones
+//     placed: async (entry, made, { ask }) => 'a sentence',   // once the files lie where they stay, see ./shelf.js
+//     whole: true,                    // its files refer to each other: a newer version takes their places, the old ones are kept
+//     reread: (project) => source,    // the source with what the user has changed in the files since, '' when unknown
+//     more: [{ when: /\banimat/i, text: '…' }],   // parts of the brief that few wishes need, paid for by those alone
+//     eye: false,                     // its figures tell all there is to know, so no picture goes to the model
+//     glance: false,                  // its picture does not tell which of two versions is better; what is measured does
+//     words: 'judge',                 // what it says is all in the source, so only a judge has to be given it
+//     side: 768,                      // pixels: how large its picture has to be for the model, 1024 when nothing is said
+//     alone: true,                    // its program can be at work only once
+//     warm: ({ program, run }) => {}, // gets ready what takes long, while the first answer is still on its way
+//     small: (text) => boolean,       // a change that the small model can write, beside those that ./small.js knows
+//     says: ['Make a …'],             // three sentences to try, for the page Studio
 //   }
+//
+// `ask(question, { key })` in prepare, make and placed waits for their yes; with a `key` a yes counts from then on. `files` is
+// the finder of ../toolkit/found.js, `hear(wav)` gives the words with their times, and is null without a key of theirs.
+//
+// What other jobs have made is handed on as files: `inputs: [{ name, path, what, kind, from }]`. In `make` each lies in `dir`,
+// where the program runs, under its plain `name`: a source simply says open('fox.png'). kind: picture, sound, notes, film,
+// model, table, text, slides or file. A tool that opens files by their whole path says `paths: true` and gets them put into its
+// source; in `prepare`, `after` has the places they came from, for those that only read. See ./inputs.js.
+//
+// `sparing` is true for `make` on battery, during a call and on a small PC they work on: fewer samples or a smaller preview then,
+// never a lesser result. Nothing else goes on in its folder, so files of several versions cannot get in each other's way.
+//
+// `make` may also give back `then: [{ title, text, kind }]`: what is left to be done in a window of the user's own, such as
+// bringing a melody into their open project. It becomes a job of its own, which has the files and waits for a quiet moment.
 //
 // The conversation about one thing is led by ./maker.js; the part ../parts/craft.js ties it to the jobs and to the user.
 const fs = require('fs');
 const path = require('path');
 const { Finder } = require('./find');
+const { partOf } = require('./parts');
 const { run } = require('./run');
 
 const dir = path.join(__dirname, 'tools');
 const TOOLS = new Map((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith('.js')).sort()
   .map((f) => require(path.join(dir, f))).filter((t) => t.key).map((t) => [t.key, t]));
 const HEAVY = 2; // so many programs work at a time; more would only slow each other and the user down
+const literally = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 class Craft {
   /** @param tools Map of key -> tool, for tests  @param finder see ./find.js  @param run see ./run.js */
   constructor({ tools = TOOLS, finder = new Finder(), run: starts = run } = {}) {
     Object.assign(this, { tools, finder, starts });
     this.busy = 0;
-    this.line = [];
+    this.line = []; // [{ go, rank, who, at }]
+    this.ran = ''; // whose program ran last: another job is asked first
+    this.heavy = () => HEAVY; // the part knows whether the PC has more to give, see ../parts/craft.js
     this.there = new Map([...tools.values()].map((t) => [t.key, !t.find])); // as far as is known without looking
   }
 
@@ -50,8 +92,35 @@ class Craft {
 
   /** The tools that can be used on this PC, as far as is known. */
   here() { return [...this.tools.values()].filter((t) => this.there.get(t.key)); }
-  /** The tool for a wish that plainly is for one, whether its program is here or not. */
-  wanted(text) { return [...this.tools.values()].find((t) => t.wants?.(text)) || null; }
+  /** Those that a sentence is for. Several ask that of the same sentence before anything is done about it, so the last answers are kept. */
+  wanting(text) {
+    const said = (this.asked ||= new Map());
+    if (!said.has(text)) {
+      if (said.size >= 40) said.clear();
+      said.set(text, [...this.tools.values()].filter((t) => t.wants?.(text)));
+    }
+    return said.get(text);
+  }
+  /** The tool for a wish that plainly is for one, whether its program is here or not. Named by the user, it is that one. */
+  wanted(text) {
+    const all = this.wanting(text);
+    if (all.length < 2) return all[0] || null;
+    const named = all.filter((t) => new RegExp(`\\b${literally(t.name)}\\b`, 'i').test(text));
+    if (named.length) return named[0];
+    // What is made stands first and what it is about after it: "a poster of a drum kit" is a poster.
+    const words = text.split(/\s+/), here = (list) => list.find((t) => this.there.get(t.key)) || list[0];
+    for (let n = 2; n < words.length; n++) {
+      const sure = all.filter((t) => t.wants(words.slice(0, n).join(' ')));
+      if (sure.length) return here(sure);
+    }
+    return here(all);
+  }
+
+  /** The tool for one part of a larger wish, where less has to be said, see ./parts.js. Only what is here is thought of. */
+  part(text) {
+    const own = this.wanted(text), key = own ? '' : partOf(text);
+    return own || (key && this.there.get(key) ? this.tools.get(key) : null) || null;
+  }
 
   async program(tool) {
     if (!tool.find) return null;
@@ -61,22 +130,38 @@ class Craft {
     return found;
   }
 
-  /** Runs a program when there is room for it. */
-  async run(file, args, options = {}) {
-    if (this.busy >= HEAVY) await new Promise((resolve, reject) => {
-      const go = () => { options.signal?.removeEventListener('abort', off); resolve(); };
-      const off = () => { this.line = this.line.filter((x) => x !== go); reject(new Error('stopped')); };
+  /**
+   * Runs a program when there is room for it. Who waits is let in by `rank()`, the highest first, then those of another job
+   * than the last one, then in the order they came.
+   * @param options as ./run.js has them, and who: the job, rank: () => number
+   */
+  async run(file, args, { who = '', rank = () => 0, ...options } = {}) {
+    if (this.busy >= Math.max(1, this.heavy())) await new Promise((resolve, reject) => {
+      const seat = { who, rank, go: () => { options.signal?.removeEventListener('abort', off); resolve(); } };
+      const off = () => { this.line = this.line.filter((x) => x !== seat); reject(new Error('stopped')); };
       if (options.signal?.aborted) return reject(new Error('stopped'));
       options.signal?.addEventListener('abort', off, { once: true });
-      this.line.push(go);
+      this.line.push(seat);
     });
     else this.busy++;
+    this.ran = who;
     try {
       return await this.starts(file, args, options);
     } finally {
-      const next = this.line.shift(); // it takes over this place
-      next ? next() : this.busy--;
+      this.next();
     }
+  }
+
+  /** One has ended: its place goes to the next, or stays free when the PC has less to give by now. */
+  next() {
+    const room = this.busy <= Math.max(1, this.heavy()), best = room && this.line.reduce((a, b) => {
+      if (!a) return b;
+      const by = b.rank() - a.rank() || (a.who === this.ran) - (b.who === this.ran);
+      return by > 0 ? b : a;
+    }, null);
+    if (!best) return void this.busy--;
+    this.line = this.line.filter((x) => x !== best);
+    best.go(); // it takes over this place
   }
 }
 

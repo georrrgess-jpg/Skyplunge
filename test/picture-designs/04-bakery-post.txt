@@ -1,0 +1,22 @@
+request: an instagram post for our bakery Rye & Co, sourdough saturday, from 7 am, also as a story
+title: Sourdough Saturday
+options: size=portrait, also=story
+<style>
+.loaf{position:absolute;width:128cqmin;left:-6cqmin;bottom:-26cqmin;transform:rotate(-8deg)}
+@container (max-aspect-ratio: 0.6/1){.loaf{width:172cqmin;left:-14cqmin;bottom:4cqmin}.margin{inset:28cqmin 6.5cqmin 30cqmin}}
+h1{font-weight:420;letter-spacing:-.045em}
+</style>
+<page palette="clay" fonts="Fraunces + Onest" ground="#f3d9b1" ink="#3b1d0f" accent="#b4532f">
+<svg class="loaf" data-layer="Loaf" viewBox="0 0 400 300">
+<ellipse cx="200" cy="170" rx="186" ry="128" fill="#7a3a17"/>
+<ellipse cx="200" cy="160" rx="184" ry="122" fill="#b86a2c"/>
+<path d="M40 128C70 60 150 38 214 40C292 42 352 82 372 138C330 92 270 72 204 72C136 72 80 92 40 128Z" fill="#d48a42"/>
+<g fill="#f6e3c0"><path d="M92 214C104 150 120 104 150 66C146 116 132 166 122 222C112 222 102 219 92 214Z"/><path d="M168 236C172 164 184 108 208 56C216 112 208 176 202 238C190 239 178 238 168 236Z"/><path d="M246 236C244 170 248 118 268 72C286 118 284 176 280 228C270 232 258 235 246 236Z"/><path d="M318 208C312 162 308 128 318 96C338 124 344 158 344 190C336 198 328 204 318 208Z"/></g>
+<g fill="none" stroke="#7a3a17" stroke-width="4" stroke-linecap="round"><path d="M92 214C104 150 120 104 150 66M168 236C172 164 184 108 208 56M246 236C244 170 248 118 268 72M318 208C312 162 308 128 318 96"/></g>
+</svg>
+<i class="grain" style="opacity:.3" data-layer="Flour"></i>
+<div class="margin">
+<div class="row between t6" data-layer="Top line" style="font-weight:600"><span>Rye &amp; Co</span><span>From 7 am</span></div>
+<h1 data-layer="Title" style="margin-top:5cqmin"><span data-fit="width">Sourdough</span><span data-fit="width">Saturday</span></h1>
+</div>
+</page>

@@ -1,0 +1,11 @@
+{ "genre": "orchestral", "tempo": 150, "key": "G major", "meter": "3/4",
+ "chords": "G | Em | C | D7 | G | Em | Am7 D7 | G",
+ "tracks": {
+  "harp": { "sound": "harp", "patterns": { "a": "1:2 5:2 8:2 10:2 8:2 5:2" } },
+  "box": { "sound": "bell", "patterns": { "a": "b5:8 d6:4 | g5:12 | e5:4 g5:4 c6:4 | a5:12 | b5:8 g5:4 | e6:12 | c6:4 a5:4 f#5:4 | g5:12" } },
+  "bass": { "sound": "upright bass", "patterns": { "a": "1:12" } },
+  "strings": { "sound": "pizzicato", "patterns": { "a": ".:4 [10 12]:4 [10 12]:4" } } },
+ "sections": [
+  { "name": "A", "bars": 8, "play": { "harp": "a", "box": "a" } },
+  { "name": "B", "bars": 8, "play": { "harp": "a", "box": "a", "bass": "a", "strings": "a" } },
+  { "name": "End", "bars": 2, "chords": "G", "play": { "harp": "a", "bass": "a" } } ] }

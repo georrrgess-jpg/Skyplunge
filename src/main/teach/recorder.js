@@ -16,6 +16,8 @@ const SCREEN_MS = 220; // how often to look which window is in front
 const VALUE_MS = 350; // after the last letter, a look at what the box holds now
 const LOOK_MS = 900; // a program that takes longer to say what is where won't be waited for
 const LONGEST = 2000;
+const SCENE_MS = 380; // after something was done, before he looks what came of it
+const FILES_MS = 700;
 const SECRET_BOX = /\b(?:pass ?(?:word|code|key|phrase)s?|pin(?: code)?|cvv2?|cvc|security code|secret|one[- ]time|verification code|2fa|otp|card number|api key|token|ssn|social security)\b/i;
 const ADDRESS = ['Address and search bar', 'Search or enter address', 'Search with Google or enter address', 'Address bar', 'Adress- und Suchleiste', 'Barre d’adresse et de recherche', 'Barre d\'adresse et de recherche', 'Barra de direcciones y de búsqueda'];
 const SHELL = /^(?:searchhost|searchapp|searchui|startmenuexperiencehost|shellexperiencehost|shellhost)$/;
@@ -27,7 +29,8 @@ const steady = (title) => pageTitle(title || '').replace(/^[*●•]\s*/, '').re
 
 /** Events: 'acts' whenever there is something new to show */
 class Recorder extends EventEmitter {
-  /** @param deps { watch, uia, input, readClip: () => the text on the clipboard or null when it is private, paused: () => Bob himself is at work, place: (x, y) => where in its window that is, in words } */
+  /** @param deps { watch, uia, input, readClip: () => the text on the clipboard or null when it is private, paused: () => Bob himself is at work, place: (x, y) => where in its window that is, in words;
+   *   and, to understand it and not only to repeat it: spot(x, y) => { rx, ry } in its window, scene() => see ../master/scene.js, picture(scene), effects: see ../master/effects.js } */
   constructor(deps) {
     super();
     Object.assign(this, { place: () => '', paused: () => false, readClip: async () => null }, deps);
@@ -40,7 +43,7 @@ class Recorder extends EventEmitter {
     this.run = null; // what is being typed just now
     this.typing = false;
     this.line = Promise.resolve(); // things are gone through one by one, in the order they happened
-    this.hover = this.lastDown = this.shown = this.into = null;
+    this.hover = this.lastDown = this.shown = this.into = this.scene_ = null;
   }
 
   start() {
@@ -51,6 +54,42 @@ class Recorder extends EventEmitter {
     this.look();
     this.timer = setInterval(() => this.look(), SCREEN_MS);
     this.timer.unref?.();
+    if (this.effects) {
+      this.effects.start().catch(() => {});
+      this.fileTimer = setInterval(() => this.files(), FILES_MS);
+      this.fileTimer.unref?.();
+    }
+    if (this.scene) this.after(null);
+  }
+
+  /** What came of the last thing: once it has settled, a look at the window. Only the last look of a quick row counts. */
+  after(act) {
+    if (!this.scene) return;
+    clearTimeout(this.sceneTimer);
+    this.sceneTimer = setTimeout(() => this.see(act), SCENE_MS);
+    this.sceneTimer.unref?.();
+  }
+  see(act) {
+    clearTimeout(this.sceneTimer);
+    this.sceneTimer = null;
+    return (this.looking = Promise.resolve(this.looking).then(async () => {
+      if (this.paused()) return;
+      const seen = await inTime(this.scene(), 1500);
+      if (!seen) return void (this.scene_ = null); // a private window: what was before says nothing about what comes after
+      this.scene_ = seen;
+      if (!act) return;
+      act.then = seen;
+      const pic = this.picture && (await inTime(this.picture(seen), 1200));
+      if (pic) act.pic = pic;
+    }).catch(() => {}));
+  }
+  /** Files that are new or gone belong to what was done last. */
+  files() {
+    if (this.filing) return this.filing;
+    return (this.filing = this.effects.news().then((news) => {
+      const last = news.length && this.acts.findLast((a) => !['hint', 'screen'].includes(a.k));
+      if (last) (last.files ||= []).push(...news);
+    }).catch(() => {}).finally(() => (this.filing = null)));
   }
 
   /** @returns all that was done, once the last names have come in */
@@ -63,6 +102,16 @@ class Recorder extends EventEmitter {
     clearTimeout(this.valueTimer);
     this.queue(() => this.endRun());
     await this.line;
+    const last = this.acts.findLast((a) => !['hint', 'screen'].includes(a.k));
+    if (this.scene && last && (this.sceneTimer || !last.then)) await this.see(last);
+    await this.looking;
+    clearTimeout(this.sceneTimer);
+    if (this.effects) {
+      clearInterval(this.fileTimer);
+      await this.filing;
+      await this.files();
+      this.effects.stop();
+    }
     await Promise.all(this.acts.map(async (a) => a.reading && ((a.url = clean(await a.reading)), delete a.reading)));
     return this.acts;
   }
@@ -73,6 +122,11 @@ class Recorder extends EventEmitter {
   }
 
   add(act) {
+    act.at = Date.now();
+    if (this.scene && !['hint', 'screen'].includes(act.k)) {
+      act.was = this.scene_; // how it looked before
+      this.after(act);
+    }
     this.acts.push(act);
     this.emit('acts');
   }
@@ -99,8 +153,10 @@ class Recorder extends EventEmitter {
     if (!w || !w.title) return;
     const title = steady(w.title), exe = (w.exe || '').toLowerCase(), was = this.shown;
     if (was && was.id === w.id && was.title === title) return;
-    this.shown = { id: w.id, title, exe };
     const browser = isBrowser(w);
+    // A window that takes its name from what is being typed is still the same one. What it is called in the end is seen after that.
+    if (this.typing && was && was.id === w.id && !browser) return;
+    this.shown = { id: w.id, title, exe };
     const act = { k: 'screen', id: w.id, title, exe, full: w.title, browser, shell: SHELL.test(exe) };
     // The address is there a little after the title. One that is read when they are already elsewhere belongs to another page.
     const mine = this.shown;
@@ -179,7 +235,7 @@ class Recorder extends EventEmitter {
     const at = await e.look;
     const button = at && !PRESSED.has(at.type) && at.button; // a picture or some words on a real button
     const type = button ? 50000 : at?.type || 0;
-    e.act = { k: 'click', how: e.button, name: at?.password ? '' : tidyName((button || at?.name || '').replace(/\s+/g, ' ')).trim(), type, shell: !!e.shell, mods: e.mods || [], where: e.where, ...(at?.on === undefined ? {} : { on: at.on }) };
+    e.act = { k: 'click', how: e.button, name: at?.password ? '' : tidyName((button || at?.name || '').replace(/\s+/g, ' ')).trim(), type, shell: !!e.shell, mods: e.mods || [], where: e.where, ...(at?.on === undefined ? {} : { on: at.on }), ...(this.spot?.(at?.x ?? e.x, at?.y ?? e.y) || {}) };
     this.into = at && privateBox(at) ? { at, act: e.act } : null;
     this.add(e.act);
   }

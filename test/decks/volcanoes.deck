@@ -1,0 +1,76 @@
+theme: school
+footer: Geography, class 8b
+by: Mia and Jonas
+date: Class 8b
+
+== cover
+title: Why do volcanoes erupt?
+sub: A journey from the mantle to the ash cloud
+art: peaks
+notes: Good morning. In the next eight minutes we want to show you what happens under a volcano before it erupts, and why some of them explode while others just flow.
+
+== statement
+title: Right now about *20 volcanoes* are erupting somewhere on Earth
+sub: Most of them stand in lines, not at random
+notes: Who thinks that eruptions are rare? They are not. On any normal day around twenty volcanoes are active. We will show you why they stand where they stand.
+
+== columns
+title: Volcanoes grow in three kinds of places
+# Plates collide | mountain
+One plate dives under the other and melts. Example: Mount Fuji in Japan.
+# Plates part | arrow
+Magma fills the gap that opens. Example: the volcanoes of Iceland.
+# Hot spots | flame
+A plume of hot rock burns through the plate. Example: Hawaii.
+notes: The crust of the Earth is broken into plates. Almost every volcano stands at the edge of one. The third kind is the exception: a hot spot sits in the middle of a plate.
+
+== steps
+title: An eruption builds up in four steps
+- Rock melts | Deep down, at 80 to 150 km, hot rock turns into magma.
+- Magma rises | It is lighter than the rock around it and collects in a chamber.
+- Gas bubbles | Less pressure lets gas escape, as when you open a shaken bottle.
+- It breaks out | The bubbles push the magma through the vent.
+notes: Think of a bottle of cola that somebody has shaken. As long as the lid is closed nothing happens. The moment you open it, the gas wants out and takes the cola with it.
+
+== compare
+title: Thick magma explodes, thin magma flows
+# Thin magma
+- Gas escapes easily
+- Lava runs for kilometres
+- Flat, wide volcanoes
+- Kilauea, Hawaii
+# Thick magma
+- Gas is trapped inside
+- Ash, bombs and hot clouds
+- Steep, pointed volcanoes
+- Mount St. Helens, USA
+notes: The difference is how thick the magma is. Honey against water: bubbles rise quickly through water, but they get stuck in honey.
+
+== chart
+title: Tambora threw out far more than any eruption since
+kind: bar
+unit: km³
+mark: Tambora 1815
+| Eruption | Material thrown out
+| Tambora 1815 | 150
+| Krakatoa 1883 | 20
+| Pinatubo 1991 | 10
+| St. Helens 1980 | 1
+say: The year after Tambora was so cold that it is remembered as the *year without a summer*.
+source: Rounded estimates, Smithsonian Global Volcanism Program
+notes: These are rounded estimates. The point is the size: Tambora was more than a hundred times larger than Mount St. Helens.
+
+== quiz
+title: Which volcano would you rather live next to?
+- One with thick magma that has been quiet for 300 years
+- One with thin magma that erupts every year
+- One above a hot spot
+- None of them
+notes: Let the class vote with their hands. There is no perfect answer, but B is safer than A: small, frequent eruptions release the pressure.
+
+== close
+title: Three things to remember
+- Plates | Most volcanoes stand where plates meet
+- Gas | Bubbles drive the eruption
+- Magma | Thick explodes, thin flows
+notes: If you remember only three things, let it be these. Thank you. What would you like to know?

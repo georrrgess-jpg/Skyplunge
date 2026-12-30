@@ -1,0 +1,324 @@
+request: a breakout game with bricks please, a few levels
+title: Night Brick Breaker
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brick breaker</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23211e42'/><path d='M5 8h10M17 8h10' stroke='%23ff7a90' stroke-width='5'/><circle cx='18' cy='17' r='3' fill='white'/><path d='M9 26h14' stroke='%23ffb84d' stroke-width='4' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Bricks</h1>
+      <dl>
+        <div><dt>Score</dt><dd id="score">0</dd></div>
+        <div><dt>Best</dt><dd id="best">0</dd></div>
+        <div><dt>Level</dt><dd id="level">1</dd></div>
+        <div><dt>Balls</dt><dd id="lives">3</dd></div>
+      </dl>
+    </header>
+    <div class="stage" id="stage">
+      <canvas id="canvas" role="img" aria-label="Bricks, a ball and your paddle"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="title">Break all the bricks</h2>
+        <p id="text">Move with the mouse, a finger or the arrow keys. Where the ball meets the paddle decides where it flies.</p>
+        <button type="button" id="go">Start</button>
+      </div>
+    </div>
+    <footer>
+      <button type="button" id="pause" disabled>Pause</button>
+      <button type="button" id="restart">Restart</button>
+      <label><input type="checkbox" id="sound" checked> Sound</label>
+      <p><kbd>←</kbd> <kbd>→</kbd> move, <kbd>Space</kbd> lets the ball fly, <kbd>P</kbd> pauses, <kbd>R</kbd> restarts</p>
+    </footer>
+    <p class="visually-hidden" id="status" role="status"></p>
+  </main>
+  <script src="levels.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
+=== style.css ===
+:root { color-scheme: dark; --bg: #14122b; --panel: #211e42; --line: #3e3a70; --ink: #f4f1ff; --soft: #b9b3e0; --hot: #ffb84d; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 14px; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, 'Segoe UI', sans-serif; }
+main { width: min(860px, 100%, max(290px, calc((100vh - 170px) * 4 / 3))); display: grid; gap: 12px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
+h1 { margin: 0; font-size: 1.4rem; }
+dl { display: flex; gap: 22px; margin: 0; }
+dt { color: var(--soft); font-size: 0.8rem; }
+dd { margin: 0; font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stage { position: relative; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); touch-action: none; }
+canvas { display: block; width: 100%; height: 100%; background: #0d0b20; }
+.overlay { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 18px; text-align: center; background: rgb(13 11 32 / 0.84); }
+.overlay[hidden] { display: none; }
+.overlay h2 { margin: 0; font-size: clamp(1.3rem, 5vw, 2.1rem); }
+.overlay p { margin: 0 0 6px; max-width: 30em; color: #dcd7f7; }
+button { min-height: 46px; padding: 0 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--hot); }
+button:disabled { color: var(--soft); cursor: default; }
+#go { min-width: 150px; border: 0; background: var(--hot); color: #2b1a00; font-weight: 700; }
+:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+footer label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+footer input { width: 20px; height: 20px; accent-color: var(--hot); }
+footer p { margin: 0 0 0 auto; color: var(--soft); font-size: 0.88rem; }
+kbd { padding: 1px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); font: inherit; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (hover: none) { footer p { display: none; } }
+=== levels.js ===
+'use strict';
+// Each letter is a brick: a to e break at once, X needs two hits, a dot is a gap. Ten in a row.
+window.LEVELS = [
+  ['..........', 'aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc', 'dddddddddd'],
+  ['a.b.c.d.e.', '.a.b.c.d.e', 'XX......XX', 'a.b.c.d.e.', '.a.b.c.d.e'],
+  ['....ee....', '...eddde..', '..edXXde..', '.edXccXde.', '..edXXde..', '...eddde..', '....ee....'],
+  ['XaaaaaaaaX', 'XbbbbbbbbX', 'X..cccc..X', 'XddddddddX', 'X.eeeeee.X', 'XX......XX'],
+];
+=== game.js ===
+'use strict';
+(() => {
+  // Lengths in the units of a field of 800 × 600, speeds in units per second.
+  const CONFIG = { balls: 3, ballSpeed: 380, perLevel: 35, fastest: 720, hitGain: 1.02, paddleWidth: 124, narrower: 8, narrowest: 84, paddleSpeed: 620 };
+  const W = 800, H = 600, COLS = 10, TOP = 60, BW = 72, BH = 24, GAP = 6, LEFT = (W - COLS * BW - (COLS - 1) * GAP) / 2;
+  const STEP = 1000 / 240; // so short that the ball cannot jump over a brick
+  const COLORS = { a: '#ff7a90', b: '#ffb84d', c: '#7ee0a1', d: '#66c7ff', e: '#c69bff', X: '#d9d6ea' };
+  const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+  const BEST = 'night-bricks-best';
+  const $ = (id) => document.getElementById(id);
+  const between = (low, value, high) => Math.max(low, Math.min(high, value));
+  const canvas = $('canvas'), ctx = canvas.getContext('2d');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const held = new Set();
+
+  let state = 'ready'; // ready, playing, paused, cleared or over
+  let score = 0, lives = CONFIG.balls, level = 0, best = 0, last = 0, saved = 0, bricks = [], sparks = [], audio = null;
+  const paddle = { x: W / 2, y: H - 34, w: CONFIG.paddleWidth, h: 14 };
+  const ball = { x: 0, y: 0, vx: 0, vy: 0, r: 9, stuck: true };
+  try { best = Number(localStorage.getItem(BEST)) || 0; } catch { /* the best is then only kept until it is closed */ }
+
+  function build() {
+    const plan = window.LEVELS[level % window.LEVELS.length];
+    bricks = plan.flatMap((row, y) => [...row].flatMap((kind, x) => (kind === '.' ? [] : [{ x: LEFT + x * (BW + GAP), y: TOP + y * (BH + GAP), kind, hits: kind === 'X' ? 2 : 1 }])));
+    paddle.w = Math.max(CONFIG.narrowest, CONFIG.paddleWidth - level * CONFIG.narrower);
+    ball.stuck = true;
+  }
+
+  function launch() {
+    if (!ball.stuck) return;
+    const speed = Math.min(CONFIG.fastest, CONFIG.ballSpeed + level * CONFIG.perLevel), angle = (Math.random() - 0.5) * 0.9;
+    Object.assign(ball, { stuck: false, vx: speed * Math.sin(angle), vy: -speed * Math.cos(angle) });
+  }
+
+  function show() {
+    $('score').textContent = score;
+    $('best').textContent = Math.max(best, score);
+    $('level').textContent = level + 1;
+    $('lives').textContent = lives;
+  }
+
+  function beep(pitch, long = 0.06) {
+    if (!audio || !$('sound').checked) return;
+    const tone = audio.createOscillator(), volume = audio.createGain();
+    tone.type = 'triangle';
+    tone.frequency.value = pitch;
+    volume.gain.setValueAtTime(0.12, audio.currentTime);
+    volume.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + long);
+    tone.connect(volume).connect(audio.destination);
+    tone.start();
+    tone.stop(audio.currentTime + long);
+  }
+
+  function overlay(title, text, button) {
+    $('title').textContent = title;
+    $('text').textContent = text;
+    $('go').textContent = button;
+    $('overlay').hidden = false;
+    $('go').focus({ preventScroll: true });
+    $('status').textContent = `${title}. ${text}`;
+  }
+
+  function play() {
+    try { audio ||= new AudioContext(); audio.resume(); } catch { audio = null; }
+    if (state === 'ready' || state === 'over') { score = 0; lives = CONFIG.balls; level = 0; build(); }
+    else if (state === 'cleared') { level += 1; build(); }
+    state = 'playing';
+    $('overlay').hidden = true;
+    $('pause').disabled = false;
+    $('pause').textContent = 'Pause';
+    document.activeElement?.blur(); // or Space would press the button again
+    last = performance.now();
+    show();
+  }
+
+  function pause() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    held.clear();
+    $('pause').textContent = 'Go on';
+    overlay('Paused', `Level ${level + 1}, ${score} points.`, 'Go on');
+  }
+
+  const toggle = () => (state === 'playing' ? pause() : play());
+
+  function restart() {
+    state = 'ready';
+    play();
+  }
+
+  function keepBest() {
+    if (score <= best) return false;
+    best = score;
+    try { localStorage.setItem(BEST, String(best)); } catch { /* not kept */ }
+    return true;
+  }
+
+  function lose() {
+    lives -= 1;
+    ball.stuck = true;
+    beep(140, 0.4);
+    show();
+    if (lives > 0) return;
+    state = 'over';
+    $('pause').disabled = true;
+    overlay('Game over', `${score} points${keepBest() ? ', your best so far!' : '.'}`, 'Play again');
+  }
+
+  function hitBrick(brick) {
+    brick.hits -= 1;
+    if (brick.hits) return beep(330);
+    bricks = bricks.filter((b) => b !== brick);
+    score += brick.kind === 'X' ? 25 : 10;
+    beep(720 - brick.y);
+    if (!calm) for (let i = 0; i < 8; i++) sparks.push({ x: brick.x + BW / 2, y: brick.y + BH / 2, vx: (Math.random() - 0.5) * 260, vy: (Math.random() - 0.7) * 260, life: 0.5, color: COLORS[brick.kind] });
+    show();
+    if (bricks.length) return;
+    state = 'cleared';
+    $('pause').disabled = true;
+    keepBest();
+    overlay(`Level ${level + 1} is done`, `${score} points. The next one is a little faster.`, 'Next level');
+  }
+
+  const touching = () => bricks.find((b) => ball.x + ball.r > b.x && ball.x - ball.r < b.x + BW && ball.y + ball.r > b.y && ball.y - ball.r < b.y + BH);
+
+  function step(dt) {
+    const way = Number(held.has('right')) - Number(held.has('left'));
+    paddle.x = between(paddle.w / 2, paddle.x + way * CONFIG.paddleSpeed * dt, W - paddle.w / 2);
+    if (ball.stuck) { ball.x = paddle.x; ball.y = paddle.y - ball.r - 1; return; }
+
+    // First sideways, then up or down, so that it is clear which side of a brick was hit.
+    ball.x += ball.vx * dt;
+    let brick = touching();
+    if (brick) { ball.x = ball.vx > 0 ? brick.x - ball.r : brick.x + BW + ball.r; ball.vx *= -1; hitBrick(brick); }
+    if (ball.x < ball.r || ball.x > W - ball.r) { ball.vx = ball.x < ball.r ? Math.abs(ball.vx) : -Math.abs(ball.vx); ball.x = between(ball.r, ball.x, W - ball.r); beep(260); }
+
+    ball.y += ball.vy * dt;
+    brick = touching();
+    if (brick) { ball.y = ball.vy > 0 ? brick.y - ball.r : brick.y + BH + ball.r; ball.vy *= -1; hitBrick(brick); }
+    if (ball.y < ball.r) { ball.y = ball.r; ball.vy = Math.abs(ball.vy); beep(260); }
+
+    const meets = ball.vy > 0 && ball.y + ball.r >= paddle.y && ball.y - ball.r < paddle.y + paddle.h && Math.abs(ball.x - paddle.x) < paddle.w / 2 + ball.r;
+    if (meets) {
+      const speed = Math.min(CONFIG.fastest, Math.hypot(ball.vx, ball.vy) * CONFIG.hitGain), angle = between(-1, (ball.x - paddle.x) / (paddle.w / 2), 1) * 1.05;
+      Object.assign(ball, { vx: speed * Math.sin(angle), vy: -speed * Math.cos(angle), y: paddle.y - ball.r });
+      beep(400);
+    }
+    if (ball.y > H + 30) lose();
+  }
+
+  function box(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); }
+
+  function crack({ x, y }) {
+    ctx.strokeStyle = '#4a466e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 14, y + 2); ctx.lineTo(x + 32, y + 13); ctx.lineTo(x + 26, y + 22);
+    ctx.moveTo(x + 32, y + 13); ctx.lineTo(x + 56, y + 9);
+    ctx.stroke();
+  }
+
+  function draw() {
+    const width = Math.round(canvas.clientWidth * (window.devicePixelRatio || 1));
+    if (canvas.width !== width) { canvas.width = width; canvas.height = Math.round(width * H / W); }
+    ctx.setTransform(width / W, 0, 0, width / W, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    for (const b of bricks) {
+      ctx.fillStyle = COLORS[b.kind];
+      box(b.x, b.y, BW, BH, 5);
+      if (b.kind === 'X' && b.hits === 1) crack(b);
+    }
+    for (const s of sparks) { ctx.globalAlpha = Math.max(0, s.life * 2); ctx.fillStyle = s.color; ctx.fillRect(s.x - 3, s.y - 3, 6, 6); }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffb84d';
+    box(paddle.x - paddle.w / 2, paddle.y, paddle.w, paddle.h, 7);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+    if (state === 'playing' && ball.stuck) {
+      ctx.fillStyle = '#dcd7f7';
+      ctx.font = '24px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(matchMedia('(pointer: coarse)').matches ? 'Let go to let it fly' : 'Click or press Space to let it fly', W / 2, H - 100);
+    }
+  }
+
+  function frame(now) {
+    const passed = Math.max(0, Math.min(now - last, 100));
+    last = now;
+    if (state === 'playing') {
+      saved += passed;
+      while (saved >= STEP && state === 'playing') { saved -= STEP; step(STEP / 1000); }
+    }
+    const dt = passed / 1000;
+    for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 480 * dt; s.life -= dt; }
+    sparks = sparks.filter((s) => s.life > 0);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (KEYS[e.code]) { if (state === 'ready') play(); if (state === 'playing') { e.preventDefault(); held.add(KEYS[e.code]); } }
+    else if ((e.code === 'Space' || e.code === 'Enter') && !e.target.closest('button, input')) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (state !== 'playing') play(); else if (ball.stuck) launch(); else pause();
+    } else if ((e.code === 'KeyP' || e.code === 'Escape') && (state === 'playing' || state === 'paused')) toggle();
+    else if (e.code === 'KeyR') restart();
+  });
+  document.addEventListener('keyup', (e) => { if (KEYS[e.code]) held.delete(KEYS[e.code]); });
+
+  const stage = $('stage');
+  const follow = (e) => {
+    const area = canvas.getBoundingClientRect();
+    paddle.x = between(paddle.w / 2, ((e.clientX - area.left) / area.width) * W, W - paddle.w / 2);
+  };
+  stage.addEventListener('pointermove', (e) => { if (state === 'playing') follow(e); });
+  stage.addEventListener('pointerdown', (e) => { if (state !== 'playing') return; follow(e); if (e.pointerType === 'mouse') launch(); });
+  stage.addEventListener('pointerup', (e) => { if (state === 'playing' && e.pointerType !== 'mouse' && e.target === canvas) launch(); }); // a finger aims first and lets go
+
+  $('go').addEventListener('click', play);
+  $('pause').addEventListener('click', toggle);
+  $('restart').addEventListener('click', restart);
+  $('sound').addEventListener('change', () => $('sound').blur());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  window.addEventListener('blur', pause);
+
+  build();
+  step(0);
+  show();
+  requestAnimationFrame(frame);
+})();
+=== README.md ===
+# Brick breaker
+
+Open `index.html` with a double click. Four levels, then they begin again, a little faster each time.
+
+- `levels.js` holds the levels as rows of letters. Draw your own.
+- `CONFIG` at the top of `game.js` has the balls, speeds and the width of the paddle.
+- The best score is kept in this browser.
+```

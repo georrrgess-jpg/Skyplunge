@@ -1,0 +1,62 @@
+request: a tip calculator that splits the bill between friends
+title: Split The Bill
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Split the bill</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Split the bill</h1>
+    <form id="form">
+      <label for="bill">Bill</label>
+      <input id="bill" type="number" min="0" step="0.01" value="48.50">
+      <label for="tip">Tip in percent</label>
+      <input id="tip" type="number" min="0" max="50" value="10">
+      <label for="people">People</label>
+      <input id="people" type="number" min="1" value="2">
+      <button type="submit">Calculate</button>
+    </form>
+    <p id="result" role="status">Press Calculate.</p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
+=== style.css ===
+:root { color-scheme: light dark; --paper: #fff8ec; --ink: #2c2013; --accent: #8a3d12; --on: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --paper: #221a12; --ink: #f8ecdc; --accent: #ffb27a; --on: #2c1505; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--paper); color: var(--ink); font: 1.1rem/1.5 system-ui, sans-serif; }
+main { width: min(420px, 100%); }
+form { display: grid; gap: 8px; }
+input, button { min-height: 48px; padding: 8px 12px; border: 2px solid var(--accent); border-radius: 10px; font: inherit; }
+button { margin-top: 12px; background: var(--accent); color: var(--on); font-weight: 700; cursor: pointer; }
+#result { font-size: 1.4rem; font-weight: 700; }
+=== app.js ===
+'use strict';
+const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' });
+const field = (id) => Number(document.getElementById(id).value);
+
+function calculate() {
+  const bill = field('bill');
+  const tip = bill * field('tip') / 100;
+  const people = Math.max(1, Math.round(field('people'));
+  const each = (bill + tip) / people;
+  document.getElementById('result').textContent = `${money.format(each)} each, ${money.format(tip)} of it all is the tip.`;
+}
+
+document.getElementById('form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  calculate();
+});
+=== README.md ===
+# Split the bill
+
+Open `index.html` with a double click, fill in the three fields and press Calculate.
+```

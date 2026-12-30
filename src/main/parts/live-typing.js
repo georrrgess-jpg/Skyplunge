@@ -260,7 +260,7 @@ module.exports = (ctx) => {
   // The panel by its name, and while he types all about the typing: before his settings (“type faster” from now on),
   // “Finish it” and the break of a job, which says that he waits and lets the keys go on.
   talk.use?.({
-    order: 4.4,
+    heeds: 'words', order: 4.4,
     match(text) {
       const about = panelWish(text, !!pen.now || panel.shown);
       if (about === 'open') return { care: 'now', run: async () => (await open(), { answer: '' }) };
@@ -285,7 +285,7 @@ module.exports = (ctx) => {
   });
   // Said to the panel while it is there: before the bar, which would go out of the way itself.
   talk.use?.({
-    order: 1.5,
+    heeds: 'words', order: 1.5,
     match(text) {
       const { placing } = ctx.parts || {};
       if (!panel.shown || !(pen.now || placing?.handled?.() === 'typing') || !ASIDE.test(text)) return null;

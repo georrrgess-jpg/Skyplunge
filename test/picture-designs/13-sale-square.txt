@@ -1,0 +1,20 @@
+request: big sale post for my plant shop Kelp & Clover, 30% off all pots until sunday, square and as a story, use the code POTS30
+title: Pots sale
+options: size=square, also=story
+<style>
+.pot{position:absolute;right:-7cqmin;bottom:-16cqmin;width:58cqmin}
+.n{font-size:50cqmin;line-height:.74;letter-spacing:-.045em}
+@container (max-aspect-ratio: .7/1){.margin{inset:28cqmin 6.5cqmin 30cqmin}.pot{width:84cqmin;right:-12cqmin;bottom:-6cqmin}}
+</style>
+<page palette="forest" fonts="Bricolage Grotesque + Bricolage Grotesque" ground="#ffb8cf" ink="#173a2a" accent="#e8472b">
+<svg class="pot" data-layer="Pot" viewBox="0 0 300 360">
+<g fill="#173a2a"><path d="M150 210C150 130 112 78 50 50C52 124 92 184 150 210Z"/><path d="M152 210C160 110 200 50 268 18C274 112 226 184 152 210Z"/><path d="M148 212C140 120 138 60 158 0C186 62 176 150 152 212Z" fill="#2f7a4f"/><path d="M148 212C98 206 48 188 14 146C74 138 128 162 148 212Z" fill="#2f7a4f"/><path d="M152 212C204 212 256 194 290 156C234 142 172 164 152 212Z" fill="#2f7a4f"/></g>
+<path d="M62 206H238V244H62Z" fill="#e8472b"/><path d="M76 244H224L204 356H96Z" fill="#e8472b"/><path d="M76 244H224L221 262H79Z" fill="#b8301a"/>
+</svg>
+<div class="margin">
+<p class="t5" data-layer="Shop" style="font-weight:700">Kelp &amp; Clover</p>
+<h1 class="n" data-layer="Number" style="font-weight:800;margin-top:6cqmin">30<span style="font-size:.62em;vertical-align:.5em">%</span></h1>
+<p class="t3" data-layer="Line" style="font-weight:800;letter-spacing:-.035em;margin-top:3cqmin">off all pots</p>
+<p class="t5 push" data-layer="Details" style="font-weight:600">Until Sunday<br>Code POTS30</p>
+</div>
+</page>

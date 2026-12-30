@@ -84,7 +84,7 @@ module.exports = (ctx) => {
   }
 
   talk.use?.({
-    order: 7.01,
+    heeds: 'words', order: 7.01,
     match(text, { running, wasAsked } = {}) {
       if (running || wasAsked) return null;
       const t = text.trim().replace(/[.!?\s]+$/, ''), gone = FORGET.exec(t), it = gone ? null : taught(text);

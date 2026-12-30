@@ -6,7 +6,8 @@ const { rig, sleep } = require('./rig');
 const { doubtful } = require('../src/main/meant');
 const { LUNA } = require('../src/main/thrift');
 
-const TALK = 'and then she just walked out of the meeting without a word';
+// Nearly certainly for him by what addressed.js knows, and the one more question is worth its price.
+const TALK = 'the heading over there is still in the old colour';
 async function room(t, { pace = { effort: 'none', tier: 'default' } } = {}) {
   const r = rig(t);
   r.agent.settings.pace = () => pace;

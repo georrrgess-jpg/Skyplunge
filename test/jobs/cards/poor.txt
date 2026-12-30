@@ -1,0 +1,36 @@
+wish: make 20 anki cards from my lecture 3 respiration notes
+title: Notes
+```
+deck: Bio
+tags: bio
+
+Q: Is glycolysis in the cytosol?
+A: Yes.
+S: page 12
+
+Q: What are the four stages of cellular respiration?
+A: Glycolysis, the link reaction, the Krebs cycle, and oxidative phosphorylation, in that order
+S: page 1
+
+Q: What does it do?
+A: It pumps protons from the matrix into the intermembrane space
+
+Q: Where is the electron transport chain?
+A: The electron transport chain lies in the inner mitochondrial membrane. NADH and FADH2 give up their electrons there. Their energy pumps protons from the matrix into the intermembrane space. Oxygen is the final electron acceptor and becomes water.
+
+Q: Which enzyme is phosphofructokinase?
+A: phosphofructokinase
+
+C: Glycolysis takes place in {{c1::the}} cytosol.
+
+C: {{c1::Pyruvate enters the mitochondrial matrix, where pyruvate dehydrogenase removes one carbon as CO2}}.
+
+Q: Where in the cell does glycolysis happen?
+A: cytosol
+
+Q: Where does glycolysis take place in a cell?
+A: cytosol
+
+Q: Who discovered the citric acid cycle in 1937 and got a Nobel Prize in 1953?
+A: Hans Krebs
+```
