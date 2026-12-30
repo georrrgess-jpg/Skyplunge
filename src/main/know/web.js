@@ -40,7 +40,7 @@ const programs = [
       [/\bhistory|\bwatched\b|\bsubscriptions|\bwatch later|\bliked/i, 'Library: youtube.com/feed/history, /feed/subscriptions, /playlist?list=WL (Watch later), /playlist?list=LL (liked).'],
     ],
     jobs: [
-      [/\bcomment|\breply\b|\bsubscribe\b|\b(?:like|dislike) (?:this|it|the)\b/i, 'Comments load once you scroll below the video. Commenting, subscribing and liking show to others: confirm.'],
+      [/\bcomment|\bpeople (?:are )?(?:say|think)|\breply\b|\bsubscribe\b|\b(?:like|dislike) (?:this|it|the)\b/i, 'Comments load once you scroll below the video. Commenting, subscribing and liking show to others: confirm.'],
       [/\bplaylist|\bsave (?:this|it|the)\b/i, 'Into a playlist: press Save below the video (maybe under … More actions), tick the list.'],
     ],
   },
