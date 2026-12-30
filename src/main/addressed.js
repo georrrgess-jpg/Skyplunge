@@ -164,7 +164,7 @@ function signs(text, scene, words) {
 }
 
 // --- one judgement ----------------------------------------------------------------------------------
-const DO = 0.6, KNOWN = 0.55, NAMED = 0.3, GOES_ON = 0.35, ITS_JOB = 0.28, AGAIN = 0.2, HUSHES = 0.3; // the chances from which he does it
+const DO = 0.6, KNOWN = 0.55, NAMED = 0.3, GOES_ON = 0.35, ITS_JOB = 0.28, AGAIN = 0.2, HUSHES = 0.3, ASKS_ON = 0.25; // the chances from which he does it
 const SHOW = 0.07, SHOW_ALONE = 0.03, SHOW_TALK = 0.2; // and from which he shows that he heard: what could be a request, the same when nobody else is there to have been meant, and mere talk
 const REFUSES = 0.3; // a no costs nothing
 const COSTLY_DO = 0.62; // what is hard to take back, and what a mistake would spoil: a call, a yes
@@ -204,10 +204,10 @@ function judge(text, scene, { habits = {}, all = weights(), bold = 0, whole = fa
   // A question, a wish or what one of his skills knows, within seconds of their talk with him, and nobody else has spoken since: that is the talk going on.
   // A question to "you" while he works is mostly about his work, and an answer costs next to nothing. What he misses in a job, it goes wrong by,
   // and a "stop" that he misses is worse than one that was for the children.
-  const goesOn = found.near >= 0.99 && !found.roomAt && (found.asks || found.order || found.wish || found.plan || found.skill);
-  const does = found.yesNo ? REFUSES : costly ? COSTLY_DO : found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : GOES_ON) : found.known || found.works ? KNOWN : DO;
+  const goesOn = found.near >= 0.75 && !found.roomAt && !found.other && (found.asks || found.order || found.wish || found.plan || found.skill);
+  const does = found.yesNo ? REFUSES : costly ? COSTLY_DO : found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : found.asks && !found.off ? ASKS_ON : GOES_ON) : found.known || found.works ? KNOWN : DO;
   // His own words out of the speakers are nobody's. After a question they are an answer: "the second one".
-  const himself = found.echo > 0.6 && !found.asked && !found.yes && !found.named && !/\?\s*$/.test(text) && list(text).length > 2;
+  const himself = (found.echo > 0.9 || (found.echo > 0.6 && list(text).length > 5)) && !found.asked && !found.yes && !found.named && !/\?\s*$/.test(text) && list(text).length > 2;
   const together = found.named || found.asked || found.yes || found.works || found.talks || found.near >= 0.75;
   const wants = found.order || found.asks || found.wish || found.canYou || found.plan || found.skill || found.lean || found.playing || (found.cut && !found.states);
   const shows = found.named ? 0 : (together ? 0 : !wants ? SHOW_TALK : scene.call || found.roomAt || found.video ? SHOW : SHOW_ALONE) + bold;
