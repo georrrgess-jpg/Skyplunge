@@ -133,7 +133,9 @@ function check(source, { ready = {} } = {}) {
 const nameOf = (title) => title.replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Document';
 const README = (title) => `${title}\n\nIn Overleaf: New project, Upload project, choose this zip file, then Recompile.\nThe main file is main.tex. Places in [[double brackets]] are for you to fill in.\n`;
 
-async function make({ source, title, options = {}, dir, ready = {}, run, step = () => {} }) {
+const FETCH = 'Your MiKTeX has only the basics so far. May I let it get the packages that your documents need from its own free collection? It keeps them, and from then on I do that without asking.';
+
+async function make({ source, title, options = {}, dir, ready = {}, run, step = () => {}, ask = null }) {
   const p = look(whole(source, ready), { pictures: picturesOf(ready) }), name = nameOf(title), files = [], out = {}, work = path.join(dir, '.tex');
   options.kind ||= ready.kind || 'document';
   for (const [n, t] of Object.entries(p.files)) out[n] = n.endsWith('.bib') ? cited(t, p) : t;
@@ -144,7 +146,7 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
   let made = null, pictures = [], lacking = '';
   if (ready.tool) {
     // A small TeX lacks a package: once it is tried without, after that the project goes out for Overleaf, which has them all.
-    made = await build.pdf({ dir: work, tool: ready.tool, look: p, run, step }).catch((e) => { if (!e.lacks || !ready.lacked) { ready.lacked ||= e.lacks; throw e; } lacking = e.lacks.map((f) => f.replace(/\.\w+$/, '')).join(' and '); return null; });
+    made = await build.pdf({ dir: work, tool: ready.tool, look: p, run, step, fetching: async () => (ready.fetching ??= !!(await ask?.(FETCH, { key: 'latex packages' }))) }).catch((e) => { if (!e.lacks || !ready.lacked) { ready.lacked ||= e.lacks; throw e; } lacking = e.lacks.map((f) => f.replace(/\.\w+$/, '')).join(' and '); return null; });
   }
   if (made) {
     const to = path.join(dir, `${name}.pdf`);

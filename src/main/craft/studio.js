@@ -428,7 +428,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     // --- programs
     async allow({ key, on } = {}) {
       if (!craft.tools.has(key)) throw new Error('I don’t have that tool.');
-      settings.set({ craftOk: [...(settings.get('craftOk') || []).filter((k) => k !== key), ...(on ? [key] : [])] });
+      settings.set({ craftOk: [...(settings.get('craftOk') || []).filter((k) => k !== key && !k.startsWith(`${key} `)), ...(on ? [key] : [])] }); // with a tool goes what else was said yes to for it: “latex packages”
       return view();
     },
     /** The user names the place of a program that was not found. Nothing is started to try it. */

@@ -12,7 +12,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { wishes } = require('./craft-wishes');
 
-const OUT = path.join(__dirname, '..', 'test-output'), LONGEST = 4 * 60e3, KEEP = 6 << 20;
+const OUT = path.join(__dirname, '..', 'test-output'), LONGEST = Number(process.env.CRAFT_LONGEST) || 4 * 60e3, KEEP = 6 << 20;
 const only = (process.env.CRAFT_ONLY || '').split(',').filter(Boolean), has = (process.env.CRAFT_HAS || '').split(',').filter(Boolean);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
