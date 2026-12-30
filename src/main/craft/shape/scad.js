@@ -270,7 +270,7 @@ class Machine {
     for (const s of statements) if (s.do === 'module') room.mods.set(s.name, s); else if (s.do === 'function') room.fns.set(s.name, s);
     const last = new Map(statements.filter((s) => s.do === 'set').map((s) => [s.name, s])), out = [];
     for (const name of new Set(statements.filter((s) => s.do === 'set').map((s) => s.name))) { const v = this.ev(last.get(name).e, room); if (name[0] === '$') room.special[name] = v; else room.vars.set(name, v); }
-    for (const s of statements) if ((s.do === 'call' || s.do === 'if') && !s.off) out.push(...this.make(s, room, m));
+    for (const s of statements) if ((s.do === 'call' || s.do === 'if') && !s.off) { const got = this.make(s, room, m); if (got.length) out.push(this.join('union', got, s)); } // what one line makes counts as one thing, as in a difference
     return out.filter(Boolean);
   }
   inner(s, room, m) { return this.body(s.body, new Room(room, { ...room.special }), m); }
@@ -288,7 +288,7 @@ class Machine {
   make(s, room, m) {
     this.tick(s.line);
     if (s.do === 'if') { const body = truth(this.ev(s.e, room)) ? s.body : s.other; return this.body(body, new Room(room, { ...room.special }), m); }
-    const own = room.find('mods', s.name);
+    const own = s.name === 'part' ? null : room.find('mods', s.name); // parts are kept apart here; the module of that name is for OpenSCAD
     if (own) {
       if (++this.depth > DEEP) throw bad(`line ${s.line}: ${s.name}() calls itself without an end`);
       const def = own.mods.get(s.name), r = this.given(def.params, s.args, room, own, s.line, s.name);
@@ -443,7 +443,7 @@ function run(source, { library = '' } = {}) {
   for (const p of machine.parts) if (p.tree.rings || p.tree.flat) throw bad('Everything that is left is flat. Pull it up with linear_extrude(height = …).');
   const names = new Map(); // two parts with one name would write over each other
   for (const p of machine.parts) { const k = (p.name || 'part').toLowerCase(), c = (names.get(k) || 0) + 1; names.set(k, c); if (c > 1) p.name = `${p.name || 'part'} ${c}`; }
-  return { parts: machine.parts, values: Object.fromEntries([...room.vars].filter(([, v]) => num(v) || typeof v === 'string' || typeof v === 'boolean')), said: machine.said, program };
+  return { parts: machine.parts, values: Object.fromEntries([...room.vars].filter(([, v]) => num(v) || typeof v === 'string' || (list(v) && v.length < 4 && v.every(num)))), said: machine.said, program };
 }
 
 module.exports = { run, Reader, KNOWN };
