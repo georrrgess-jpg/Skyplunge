@@ -113,6 +113,51 @@ test('what he typed goes with ctrl+z, only while the text is still as he left it
   assert.match(await b.tell('undo what you just did'), /is not in front any more/);
 });
 
+test('where ctrl+y means something else it is never pressed, and what went too far comes back', async (t) => {
+  for (const [exe, redo] of [['notepad', 'ctrl+y'], ['idea64', 'ctrl+shift+z'], ['photoshop', 'ctrl+shift+z']]) {
+    const b = await bob(t), keys = [], gone = [];
+    let steps = ['Dear Sam'];
+    b.input.windows = [{ id: 5, title: 'letter - Editor', exe, front: true }];
+    b.uia.text = async () => steps.at(-1);
+    b.input.type = async (s) => void steps.push(`${steps.at(-1)}${s}`);
+    b.input.onKey = (k) => { keys.push(k); if (k === 'ctrl+z' && steps.length > 1) gone.push(steps.pop()); else if (k === redo && gone.length) steps.push(gone.pop()); };
+    b.script.push({ text: 'type , hello\ndone Written.\n' });
+    await b.tell('Add a friendly greeting to the letter');
+    steps[0] = 'Dear Pat'; // the program has forgotten what was there
+    steps.unshift('older');
+    assert.match(await b.tell('undo what you just did'), /did not go back to the text from before, so I left it as it was/, exe);
+    assert.equal(steps.at(-1), 'Dear Sam, hello');
+    assert.deepEqual([...new Set(keys.filter((k) => k !== 'ctrl+z'))], [redo]);
+  }
+  // A program that takes the line away with that key gets one press, and it is taken back.
+  const b = await bob(t), steps = ['Dear Sam'], keys = [];
+  b.input.windows = [{ id: 5, title: 'letter - Odd', exe: 'odd', front: true }];
+  b.uia.text = async () => steps.at(-1);
+  b.input.type = async (s) => void steps.push(`${steps.at(-1)}${s}`);
+  b.input.onKey = (k) => { keys.push(k); if (k === 'ctrl+z' && steps.length > 1) steps.pop(); else if (k === 'ctrl+y') steps.push('line deleted'); };
+  b.script.push({ text: 'type , hello\ndone Written.\n' });
+  await b.tell('Add a friendly greeting to the letter');
+  steps[0] = 'Dear Pat';
+  assert.match(await b.tell('undo what you just did'), /did not go all the way back/);
+  assert.deepEqual([steps.at(-1), keys.filter((k) => k === 'ctrl+y').length], ['Dear Pat', 1]);
+});
+
+test('a long box that was changed near its end is left alone', async (t) => {
+  const b = await bob(t), before = 'a'.repeat(400), after = `${'b'.repeat(400)} end`;
+  let now = after;
+  b.input.windows = [{ id: 5, title: 'Form', exe: 'form', front: true }];
+  b.uia.find = async () => ({ name: 'Notes', type: 50004, x: 1, y: 1, value: now.slice(0, 300) });
+  b.uia.setIn = async (_w, _box, text, { add = false } = {}) => { const was = now; now = add ? was + text : text; return { quiet: true, was }; };
+  const fill = () => b.undo.done({ op: 'field', win: '5', exe: 'form', title: 'Form', target: { name: 'Notes', type: 50004 }, before, after }, { text: 'fill in the notes', said: 'Filled in.' });
+  fill();
+  now = `${after}, and more of mine`;
+  await b.tell('undo everything you just did');
+  assert.equal(now, `${after}, and more of mine`);
+  now = after;
+  await b.tell('undo everything you just did');
+  assert.equal(now, before);
+});
+
 test('a program that shows the typed letters late is waited for', async (t) => {
   const b = await bob(t), steps = ['Dear Sam'];
   let since = 0;

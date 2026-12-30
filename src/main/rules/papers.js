@@ -45,12 +45,18 @@ function datesIn(text, order = '') {
 /** A date that can only be read in one way. "03/04/2026" can be read in two, so it is left to the model. */
 const dateIn = (text, order = '') => datesIn(String(text), order).find((x) => x.day)?.day || '';
 
+// Which first three digits the postal codes of each state have. A country code before a number of five digits, such as DE 10115, is no address in Delaware.
+const STATES = `AL350-369 AK995-999 AZ850-865 AR716-729 CA900-961 CO800-816 CT060-069 DE197-199 DC200-205 FL320-349 GA300-319 GA398-399 HI967-968 ID832-838 IL600-629 IN460-479 IA500-528 KS660-679 KY400-427 LA700-714
+ME039-049 MD206-219 MA010-027 MI480-499 MN550-567 MS386-397 MO630-658 MT590-599 NE680-693 NV889-898 NH030-038 NJ070-089 NM870-884 NY100-149 NC270-289 ND580-588 OH430-459 OK730-749 OR970-979 PA150-196 RI028-029 SC290-299
+SD570-577 TN370-385 TX750-799 UT840-847 VT050-059 VA201-201 VA220-246 WA980-994 WV247-268 WI530-549 WY820-831`.split(/\s+/).map((s) => [s.slice(0, 2), Number(s.slice(2, 5)), Number(s.slice(6))]);
+const american = (text) => [...text.matchAll(/(?<=[\p{L}.],? )([A-Z]{2}),? (\d{3})\d\d(?:-\d{4})?(?![\d.,]?\d)/gu)].some(([, state, zip]) => STATES.some(([s, from, to]) => s === state && zip >= from && zip <= to));
+
 /** Whether day or month comes first here, by another date in it, or by the country. */
 function orderOf(text) {
   const pairs = [...text.matchAll(/(?<![\d./-])(\d\d?)[/-](\d\d?)[/-](?:\d{4}|\d\d)(?!\d)/g)], day1 = pairs.some((m) => m[1] > 12), month1 = pairs.some((m) => m[2] > 12);
   if (day1 !== month1) return day1 ? 'day' : 'month';
   if (day1) return '';
-  const us = /\bsales tax\b|\b[A-Z]{2} \d{5}(?:-\d{4})?\b/i.test(text) && /\b(?:sales tax|A[KLRZ]|C[AOT]|DE|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/i.test(text);
+  const us = /\bsales tax\b/i.test(text) || american(text);
   const old = /[€£]|\b(?:EUR|GBP|CHF|VAT|IVA|TVA|BTW|MwSt|ABN|NIF|GSTIN|AUD|INR)\b/.test(text);
   return us === old ? '' : us ? 'month' : 'day';
 }
@@ -127,7 +133,8 @@ function amountOf(text) {
   const there = new Set([...text.matchAll(new RegExp(`(?<![\\d.,])${SUM}`, 'gu'))].map((m) => money(m[0])));
   const all = [...plain, ...pay, ...rest.filter((v) => Number(v) > 0)].map(Number), best = Math.max(...all);
   if (!all.length) return rest[0] || '';
-  const last = Number(pay.at(-1) || plain.at(-1) || rest.at(-1));
+  const more = (list) => list.findLast((v) => Number(v) > 0); // nothing is left to pay on a paid one, and it still has its total
+  const last = Number(more(pay) || more(plain) || more(rest) || 0);
   if (last !== best || all.some((v) => v !== best && !there.has((best - v).toFixed(2)))) return '';
   return rest.some((v) => Number(v) > 0 && Number(v) !== best) ? '' : best.toFixed(2);
 }

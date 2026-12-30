@@ -259,3 +259,26 @@ test('a file that a program holds is left out and named, and the others are done
   assert.equal((await h.back.run(h.job)).does.length, 1);
   assert.deepEqual(h.ls('Documents'), ['1.txt', '2.txt']);
 });
+test('when the disk is full or a file is held in the middle, no half copy and no “~bob” name is left behind', async (t) => {
+  const h = home(t, { 'Documents/1.txt': 'one', 'Documents/2.txt': 'two' }), { rename, copyFile } = fs.promises, { look } = require('../src/main/undo/pick');
+  t.after(() => Object.assign(fs.promises, { rename, copyFile }));
+  const found = await Promise.all(['1', '2'].map(async (n) => ({ ...(await look(h.at(`Documents/${n}.txt`))), name: `${n}.txt` })));
+  await (await h.disk.shift(found, ['2', '1'].map((n) => h.at(`Documents/${n}.txt`)), 'rename')).run();
+  assert.equal(h.read('Documents/1.txt'), 'two');
+  // The last step of going back fails: from the name in between to the old one.
+  fs.promises.rename = async (a, b) => { if (path.basename(a).startsWith('~bob-') && path.basename(b) === '1.txt') throw Object.assign(new Error('EIO'), { code: 'EIO' }); return rename(a, b); };
+  assert.equal((await h.back.run(h.job)).left.length, 1);
+  assert.ok(h.ls('Documents').every((n) => !n.startsWith('~bob')), h.ls('Documents').join());
+  fs.promises.rename = rename;
+  await h.back.run(h.job);
+  assert.deepEqual([h.read('Documents/1.txt'), h.read('Documents/2.txt'), h.ls('Documents').length], ['one', 'two', 2]);
+
+  h.put('Documents/doc.txt', 'before');
+  h.next();
+  const file = h.at('Documents/doc.txt'), { mark } = require('../src/main/undo/back'), before = await mark(file), copy = await h.journal.keep(h.job, file);
+  h.put('Documents/doc.txt', 'after it');
+  h.journal.step(h.job, { op: 'doc', file, copy, before, after: await mark(file) });
+  fs.promises.copyFile = async (a, b, ...more) => { if (path.basename(b).startsWith('~bob-')) { fs.writeFileSync(b, 'bef'); throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }); } return copyFile(a, b, ...more); };
+  assert.equal((await h.back.run(h.job)).left.length, 1);
+  assert.deepEqual([h.read('Documents/doc.txt'), h.ls('Documents').filter((n) => n.startsWith('~bob'))], ['after it', []]);
+});
