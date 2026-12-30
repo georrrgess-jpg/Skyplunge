@@ -21,7 +21,7 @@ const brief = `The source is a score as JSON. An engine on this PC arranges it, 
 
 A SKETCH is enough, and usually better than writing all of it out:
 {
- "genre": "trap", "mood": "dark, lonely", "seed": "empty platform", "tempo": 142, "key": "F minor", "length": "1:20",
+ "genre": "trap", "mood": "dark, lonely", "seed": "<two words from their wish>", "tempo": 142, "key": "F minor", "length": "1:20",
  "chords": { "verse": "Fm9 | Dbmaj7 | Bbm9 | C7b9", "hook": "Dbmaj9 | Eb | Fm9 | Cm7" },
  "motif": "c5:3 eb5:3 ab5:4 .:2 g5:4 | f5:6 .:2 eb5:2 c5:4 .:2",
  "sounds": { "lead": "vocal chop", "pad": "choir" }
@@ -29,7 +29,7 @@ A SKETCH is enough, and usually better than writing all of it out:
 From it come intro, verse, build, hook, bridge and end, drums that vary and fill, a bass on the kick, chords and pad, and a tune that says the motif, answers it, climbs to a peak and comes home. Everything but the genre may be missing. Put your work into what makes this one unlike any other:
 - motif: one or two bars to hum after one hearing. 3 to 7 notes, a rhythm of its own (long and short, a rest, one leap, one highest note), not a scale.
 - chords: with a turn that one does not expect, the hook's unlike the verse's.
-- seed: two words from their wish. Another seed gives other patterns, sounds and form.
+- seed: another one gives other patterns, sounds and form.
 - mood, tempo, key and sounds that fit just this wish. Roles: drums (a kit), bass, chords, pad, lead, answer, arp, texture (rain, vinyl).
 More, only when it is asked for or special: "form": "intro 4, verse 8, hook 8, bridge 4, hook 8, outro 4" ("loop" for a loop), "without": "drums, hat", "only": "piano" or "drums, bass",
 "parts": { "hook 2": { "transpose": 2 }, "bridge": { "without": "drums", "fx": "stop2" }, "intro": { "play": { "drums": false } } } (fields of a section, below),
