@@ -146,6 +146,9 @@
 .st-kept svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .st-versions small { padding: 0 6px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); overflow-wrap: anywhere; }
 .st-versions em { display: block; font-style: normal; color: var(--cream); }
+.st-old { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--t-2); color: var(--dust); }
+.st-old[hidden] { display: none; }
+.st-old .grow { flex: 1; }
 .st-change { display: grid; gap: 8px; margin-top: auto; padding-top: 4px; }
 .st-change h2 { font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.01em; }
 .st-change p { font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }

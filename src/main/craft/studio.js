@@ -45,8 +45,10 @@ const TOOL_KINDS = [[/\b(?:beats?|songs?|music|audio|podcasts?|sounds?)\b/i, 'so
 const kindOfTool = (tool) => TOOL_KINDS.map(([re, kind]) => ({ at: String(tool?.makes || '').search(re), kind })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at)[0]?.kind || 'thing';
 
 const cut = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
-const words = (list) => (Array.isArray(list) ? list : []).map((f) => (typeof f === 'string' ? f : f?.what)).filter(Boolean).map((f) => cut(f, 300));
+const words = (list) => (Array.isArray(list) ? list : []).map((f) => (typeof f === 'string' ? f : f?.text || f?.what)).filter(Boolean).map((f) => cut(f, 300));
 const number = (n) => (n === null || n === undefined || n === '' || !Number.isFinite(Number(n)) ? null : Math.max(0, Math.min(10, Number(n))));
+const pointsOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x?.name || x?.key).map((x) => ({ name: cut(x.name || x.key, 80), score: number(x.score), why: cut(x.why, 400) })).slice(0, 12);
+const TITLE = /^\s*title:\s*(.+)$/mi, SCORE = /^\s*score:\s*([\d.]+)/mi, WRONG = /^\s*wrong:\s*(.+)$/mi;
 const stampOf = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
 
 module.exports = (ctx, { craft, shelf, start, open }) => {
@@ -57,36 +59,44 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   const save = () => { fs.mkdirSync(shelf.dir, { recursive: true }); writeSync(file, JSON.stringify(kept())); };
 
   // --- while something is made -------------------------------------------------------------------
-  const under = new Map(); // job id -> what is known of it: { tool, versions: [{ n, picture, score, findings }], said: [] }
+  const under = new Map(); // job id -> what is known of it: { tool, title, versions: [{ n, picture, score, findings }] }
   const became = new Map(); // job id -> the id on the shelf
-  /** Looks on while a job makes something. @returns what ../parts/craft.js gives to the maker in place of its own */
-  function during(job, tool, { think, critic, signal }) {
-    const run = { tool: tool.key, versions: [], said: [], making: false };
+  /**
+   * Looks on while a job makes something: each version as it comes, and what the critic says of it.
+   * @param given { critic, think } of the job  @returns the same two, to be handed to the maker in their place
+   */
+  function during(job, tool, { critic, think }) {
+    const run = { tool: tool.key, versions: [], making: false };
     under.set(job.id, run);
     changed();
     dress();
     watching ||= setInterval(() => under.forEach((x, id) => look({ id }, x, true)), AGAIN_MS);
     watching.unref?.();
-    return {
-      critic: { ...critic, measure(given) {
+    const eye = {
+      ...critic,
+      measure(given) {
         const local = critic.measure(given);
         run.versions.push({ n: run.versions.length + 1, picture: given.made.pictures?.[0] || '', score: null, findings: words(local.findings) });
         run.making = false;
         changed();
         look(job, run);
         return local;
-      } },
+      },
+    };
+    // Where the critic leads the rounds himself, his verdict is taken from him; elsewhere it stands in the reply, see below.
+    if (critic.Course) eye.Course = class extends critic.Course {
+      judged(v, verdict, ...more) {
+        const out = super.judged(v, verdict, ...more), mine = run.versions[v.n - 1];
+        if (verdict && mine) Object.assign(mine, { score: number(v.score), points: pointsOf(v.points), findings: words(v.findings) }), changed();
+        return out;
+      }
+    };
+    return {
+      critic: eye,
       async think(input, how) {
-        // Held back means before the next question to the model, which is what costs.
-        await jobs.hold(job, signal);
-        if (signal?.aborted) throw new Error('stopped');
-        run.said.push(...jobs.heard(job));
-        run.making = false;
-        const more = run.said.length ? [...input, { role: 'user', content: [{ type: 'input_text', text: `Since then the user has added this, and it counts more than what was asked before:\n- ${run.said.join('\n- ')}` }] }] : input;
-        const reply = await think(more, how);
-        run.title ||= cut(/^\s*title:\s*(.+)$/mi.exec(reply)?.[1] || '', 200);
-        const last = run.versions.at(-1), score = /^\s*score:\s*([\d.]+)/mi.exec(reply)?.[1], wrong = /^\s*wrong:\s*(.+)$/mi.exec(reply)?.[1];
-        if (last && score !== undefined) Object.assign(last, { score: number(score), findings: wrong && !/^nothing\b/i.test(wrong) ? words(wrong.split('|').map((s) => s.trim())) : [] });
+        const reply = String(await think(input, how) ?? ''), last = run.versions.at(-1), score = SCORE.exec(reply)?.[1], wrong = WRONG.exec(reply)?.[1];
+        run.title ||= cut(TITLE.exec(reply)?.[1] || '', 200);
+        if (last && !critic.Course && score !== undefined) Object.assign(last, { score: number(score), findings: wrong && !/^nothing\b/i.test(wrong) ? words(wrong.split('|').map((s) => s.trim())) : [] });
         run.making = true;
         changed();
         return reply;
@@ -108,7 +118,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     const { cardOf } = jobs;
     if (!cardOf || cardOf.dressed) return;
     jobs.cardOf = (list) => {
-      const card = cardOf(list), things = list.map((j) => ({ j, p: j.ended === 'done' || j.state === 'done' ? shelf.get(became.get(j.id)) : null }));
+      const card = cardOf(list), things = list.map((j) => ({ j, p: j.ended === 'done' || j.state === 'done' ? shelf.get(j.made || became.get(j.id)) : null }));
       if (!things.some((x) => x.p)) return card;
       const face = ({ j, p }) => ({ title: p.title, kind: 'craft', state: 'done', lines: [], picture: dataOf(p.picture, 'small'), about: [craft.tools.get(p.tool)?.name, p.version > 1 && `version ${p.version}`].filter(Boolean).join(' · '), score: number(p.score), job: j.id });
       if (list.length > 1) return card && { ...card, items: card.items.map((item) => { const x = things.find((y) => y.p && (y.j.title === item.title || y.p.title === item.title)); return x ? { ...item, ...face(x) } : item; }) };
@@ -145,7 +155,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       const all = made.versions?.length ? made.versions : [made], rounds = [];
       for (const [i, v] of all.entries()) {
         const seen = run?.versions[i];
-        rounds.push({ v: entry.version, n: had.rounds.length + i + 1, score: number(v.score ?? seen?.score), findings: words(v.findings?.length ? v.findings : seen?.findings), best: v.n === made.n || all.length === 1, at: Date.now(),
+        rounds.push({ v: entry.version, n: had.rounds.length + i + 1, score: number(v.score ?? seen?.score), findings: words(v.findings?.length ? v.findings : seen?.findings), points: pointsOf(v.points || seen?.points), best: v.n === made.n || all.length === 1, at: Date.now(),
           asked: i ? '' : cut(job.text, 400), file: await putPicture(v.pictures?.[0], path.join(dir, `v${entry.version}-${i + 1}`)) });
       }
       const pages = [];
@@ -249,8 +259,15 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     }
     return dataOf(k?.pages?.length ? path.join(room, p.id, k.pages[Number(page) || 0] || '') : p.picture, size) || (page ? '' : dataOf(p.picture, size));
   }
+  /** What is said to ../parts/craft.js to have an earlier version once more: its number, or that of a draft of the first one. */
+  function whichOf(p, r) {
+    if (typeof ctx.parts.craft?.bring !== 'function' || (r.best && r.v === p.version)) return 0;
+    const old = shelf.before?.(p.id) || [];
+    if (r.v < p.version) return r.best && old.some((o) => o.version === r.v) ? r.v : 0;
+    return p.version === 1 && old.some((o) => o.draft === r.n) ? r.n : 0;
+  }
   function one(id) {
-    const p = known(id), judged = ctx.parts.critic?.of?.(p.id), k = kept()[p.id], tool = craft.tools.get(p.tool);
+    const p = known(id), judged = ctx.parts.critic?.of?.(p.id), k = kept()[p.id], own = k?.rounds || [], tool = craft.tools.get(p.tool);
     const files = p.files.map((f) => { const now = stampOf(f.path); return { name: path.basename(f.path), what: cut(f.what, 200), size: now ? Number(now.split(':')[0]) : 0, there: !!now, changed: !!now && now !== f.stamp }; });
     const sound = p.files.find((f) => SOUND.test(f.path) && fs.existsSync(f.path));
     let older = [];
@@ -258,8 +275,8 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     return {
       ...line(p), brief: cut(p.brief || p.request, TEXT_MOST), request: cut(p.request, TEXT_MOST), folder: path.basename(p.folder), pages: k?.pages?.length || 0, files, older, sound: sound ? path.basename(sound.path) : '',
       facts: Object.entries(p.facts || {}).map(([name, value]) => [cut(name, 60), cut(value, 200)]).slice(0, 24), findings: words(judged?.findings || p.findings),
-      points: (judged?.points || []).map((x) => ({ name: cut(x.name, 80), score: number(x.score), why: cut(x.why, 400) })).slice(0, 12),
-      rounds: rounds(p).map(({ picture, file: _, ...r }) => ({ ...r, asked: cut(r.asked, 400), pictured: !!picture })), usd: k?.usd || 0, canChange: !!tool, slides: [...craft.tools.values()].some((t) => t.key !== p.tool && kindOfTool(t) === 'slides' && craft.there.get(t.key)),
+      points: pointsOf(judged?.points?.length ? judged.points : own.findLast((r) => r.best)?.points),
+      rounds: rounds(p).map(({ picture, file: _, points: __, ...r }) => ({ ...r, asked: cut(r.asked, 400), pictured: !!picture, back: whichOf(p, r) })), usd: k?.usd || 0, canChange: !!tool, slides: [...craft.tools.values()].some((t) => t.key !== p.tool && kindOfTool(t) === 'slides' && craft.there.get(t.key)),
     };
   }
 
@@ -269,14 +286,17 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     talk.by = null;
   }
   const sentence = (text, most = 2000) => { const t = String(text ?? '').trim().slice(0, most); if (t.length < 3) throw new Error('Say what I should make.'); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const aside = path.join(shelf.dir, 'gone');
   let gone = null;
+  const away = () => { gone = null; try { fs.rmSync(aside, { recursive: true, force: true }); } catch {} };
+  away(); // from the last time he was running
 
   const handlers = {
     view, one, making,
     picture: (what) => pictureOf(what || {}),
     /** What has come of a job, for the pages that show jobs. */
     job(id) {
-      const run = under.get(String(id)), job = jobs.find(String(id)), made = became.get(String(id)), p = made && shelf.get(made);
+      const run = under.get(String(id)), job = jobs.find(String(id)), made = became.get(String(id)) || job?.made, p = made && shelf.get(made);
       if (p) return { made: line(p) };
       return run && job ? { stage: stageOf(job, run), version: run.versions.length, score: run.versions.findLast((v) => v.score !== null)?.score ?? null, toolName: craft.tools.get(run.tool)?.name || '', src: pictureOf({ job: id, size: 'middle' }) } : null;
     },
@@ -290,6 +310,13 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       await craft.program(chosen);
       if (like) start(chosen.key, `${sentence(from.brief || from.request)}\n${said}`, { carry: `[It should be in the manner of “${from.title}”, which was made before, but a new thing of its own. The source of that one:\n${String(from.source || '').slice(0, 24000)}\n]` });
       else start(chosen.key, said, { project: project ? from.id : '' });
+      return view();
+    },
+    /** An earlier version once more, as a job of its own. It costs nothing: its files or its source are still there. */
+    async bring({ id, which } = {}) {
+      const p = known(id), to = Number(which);
+      if (!to || typeof ctx.parts.craft?.bring !== 'function') throw new Error('I don’t have that version any more.');
+      await ctx.parts.craft.bring(p.id, to);
       return view();
     },
     /** Goes on with it somewhere else. */
@@ -325,25 +352,27 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       return new Uint8Array(await fsp.readFile(where));
     },
     forget(id) {
-      const p = known(id), dir = path.join(room, p.id), look = kept()[p.id];
-      const bytes = p.picture && fs.existsSync(p.picture) ? fs.readFileSync(p.picture) : null, files = Object.fromEntries((look ? [...look.rounds.map((r) => r.file), ...(look.pages || [])] : []).filter((f) => f && fs.existsSync(path.join(dir, f))).map((f) => [f, fs.readFileSync(path.join(dir, f))]));
-      gone = { p, bytes, look, files };
+      const p = known(id), look = kept()[p.id];
+      away();
+      // What lies beside it is moved aside and not deleted, so that a slip can be taken back until the next one or the end.
+      const moved = [path.join(room, p.id), shelf.own?.(p.id), p.picture].filter((f) => f && fs.existsSync(f)).map((from, i) => {
+        const to = path.join(aside, String(i), path.basename(from));
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.renameSync(from, to);
+        return { from, to };
+      });
+      gone = { p, look, moved };
       drop(p.id);
       return shelf.list().map(line);
     },
     back() {
       if (!gone || shelf.get(gone.p.id)) return false;
-      const { p, bytes, look, files } = gone, dir = path.join(room, p.id);
-      if (bytes) fs.writeFileSync(p.picture, bytes);
-      if (look) {
-        fs.mkdirSync(dir, { recursive: true });
-        for (const [name, data] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), data);
-        kept()[p.id] = look;
-        save();
-      }
+      const { p, look, moved } = gone;
+      gone = null;
+      for (const { from, to } of moved) if (fs.existsSync(to)) fs.mkdirSync(path.dirname(from), { recursive: true }), fs.renameSync(to, from);
+      if (look) (kept()[p.id] = look), save();
       shelf.all = [...shelf.list(), p].sort((a, b) => b.at - a.at);
       shelf.save();
-      gone = null;
       return shelf.list().map(line);
     },
     // --- programs

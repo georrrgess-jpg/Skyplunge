@@ -271,7 +271,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     sound?.stop();
     sound = null;
     last = JSON.stringify([p.version, p.at]);
-    const glass = h('div', { class: 'st-glass large' }), bar = h('div', { class: 'st-under' });
+    const glass = h('div', { class: 'st-glass large' }), bar = h('div', { class: 'st-under' }), old = h('div', { class: 'st-old', hidden: true });
     let at = p.pages > 1 ? { page: 0 } : {};
     async function show(what, words_) {
       at = what;
@@ -286,6 +286,10 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
         glass.style.setProperty('--ratio', String(Math.max(1, Math.min(2.2, img.naturalWidth / img.naturalHeight || 1.6)).toFixed(3)));
         glass.replaceChildren(img);
       } else glass.replaceChildren(h('span', { class: 'st-waits' }, icon(...SIGNS[p.kind]), h('span', {}, p.sound ? '' : 'There is no picture of this one')));
+      const r = versions.find((x) => x.n === what.n && !(x.best && x.v === p.version));
+      old.hidden = !r;
+      if (r) old.replaceChildren(h('span', { class: 'grow' }, `This is version ${r.n}${r.score === null ? '' : `, ${points(r.score)} out of 10`}.`), button('Newest', () => show({}), 'quiet'),
+        r.back ? button('Go back to this one', tried(async () => (take(await call('bring', { id: p.id, which: r.back })), toast(`I’m bringing back version ${r.n}. The newest one is kept too.`)))) : '');
       for (const b of cards.children) b.setAttribute?.('aria-pressed', String(Number(b.dataset.n) === what.n));
       if (p.pages > 1) turnTo?.replaceChildren(`${what.page === undefined ? 1 : what.page + 1} of ${p.pages}`);
     }
@@ -313,7 +317,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
         ui.acts({ quiet: button('Show in folder', tried(() => call('show', { id: p.id })), 'quiet'), main: p.files.some((f) => f.there) ? button('Open', tried(() => call('open', { id: p.id })), 'flow') : null })),
       broken.length === p.files.length && p.files.length ? ui.notice({ what: 'Its files are gone from where I put them', means: `They were in Documents, in Bob\\${p.folder}. I still know how it was made, so I can make it again.`, acts: [button('Make it again', tried(() => start({ project: p.id })('Make it again just as it was')), 'main')] }) : null,
       h('div', { class: 'st-show' },
-        h('div', { class: 'st-look' }, glass, p.sound ? sound.el : null, turnTo && bar),
+        h('div', { class: 'st-look' }, glass, old, p.sound ? sound.el : null, turnTo && bar),
         h('div', { class: 'st-verdict' },
           ring && h('div', { class: 'st-sum' }, ring, h('div', {}, h('h2', {}, p.score >= 8 ? 'Up to my standard' : p.score >= 5 ? 'Good, not perfect' : 'Not good enough yet'), h('p', {}, p.findings.length ? `Still to better: ${p.findings.slice(0, 3).join(', ')}.` : 'I looked it over as a strict expert and found nothing left to better.'))),
           p.points.length ? h('ul', { class: 'st-points' }, ...p.points.map((x) => { const li = h('li', { title: x.why }, h('span', {}, x.name), h('b', {}, points(x.score)), h('i', { class: tone(x.score) }), x.why && h('small', {}, x.why)); li.style.setProperty('--part', `${(x.score || 0) * 10}%`); return li; })) : null,

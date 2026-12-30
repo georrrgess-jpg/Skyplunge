@@ -10,8 +10,9 @@ import { capabilities } from './capabilities.js';
 import { BEST, styleOf } from '../appearance.js';
 import { ago } from './kit.js';
 
-const LIGHT = { sun: 'files', eye: 'web', flow: 'skills', bell: 'memory', folder: 'files', globe: 'web', chart: 'connections', mail: 'connections', teach: 'skills', brush: 'memory', open: 'web', mic: 'memory', tasks: 'widgets', clock: 'widgets', check: 'history', text: 'learned', layout: 'spaces', key: 'files', spark: 'learned', bolt: 'rules', plug: 'connections', cards: 'study', gift: 'news' }; // whose colour a sign wears
+const LIGHT = { sun: 'files', eye: 'web', flow: 'skills', bell: 'memory', folder: 'files', globe: 'web', chart: 'connections', mail: 'connections', teach: 'skills', brush: 'memory', open: 'web', mic: 'memory', tasks: 'widgets', clock: 'widgets', check: 'history', text: 'learned', layout: 'spaces', studio: 'studio', key: 'files', spark: 'learned', bolt: 'rules', plug: 'connections', cards: 'study', gift: 'news' }; // whose colour a sign wears
 const HINTS = {
+  studio: { icon: 'studio', title: 'I can make things for you', text: 'A 3D model, a beat, a poster or slides, while you do something else.', act: 'Open Studio' },
   connections: { icon: 'plug', title: 'Mail and calendar', text: 'Let me read what came in, draft answers and look after your day.', act: 'Connect' },
   skills: { icon: 'skill', title: 'Teach me something', text: 'Do a job once while I watch. From then on I do it for you.', act: 'Teach a skill' },
   widgets: { icon: 'widgets', title: 'Lists and clocks on your screen', text: 'Checklists, timers, a stopwatch, notes. In the color and font you like.', act: 'View widgets' },

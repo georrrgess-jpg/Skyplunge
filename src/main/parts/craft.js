@@ -50,9 +50,17 @@ module.exports = (ctx) => {
     job.program = tool.name;
     let entry = null;
     try {
+      const said = [], think = async (input, { stuck, first }) => {
+        // A pause takes hold before the next question, which is what costs, and what they have added meanwhile goes along with it.
+        await jobs.hold(job, signal);
+        if (signal.aborted) throw new Error('stopped');
+        said.push(...jobs.heard(job));
+        const more = said.length ? [...input, { role: 'user', content: [{ type: 'input_text', text: `Since then the user has added this, and it counts more than what was asked before:\n- ${said.join('\n- ')}` }] }] : input;
+        return ctx.parts.web.think(job, { input: more, reasoning: { effort: first || stuck ? 'low' : 'none' } }, { signal, asked: job.text, stuck, kind: 'craft' });
+      };
       const go = () => make({
         tool, craft, program, signal, dir: into, project: entryOf, request: job.text, given: jobs.givenTo(job), rounds: rounds(job), step: (text) => step(job, text),
-        ...studio.during(job, tool, { critic, signal, think: (input, { stuck, first }) => ctx.parts.web.think(job, { input, reasoning: { effort: first || stuck ? 'low' : 'none' } }, { signal, asked: job.text, stuck, kind: 'craft' }) }),
+        ...studio.during(job, tool, { critic, think }),
       });
       const made = await (book ? book.run(go) : go());
       step(job, 'Putting it into your documents');

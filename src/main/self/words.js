@@ -122,6 +122,18 @@ const SETTINGS = {
     yes: (v) => v !== 'never', tells: (v) => ({ risky: 'I ask before I send, buy or delete, and do the rest without asking.', always: 'I ask before every single step.', never: 'At the moment I don’t ask before sending, buying or deleting. Say “ask me first” to change that.' })[v],
   },
   check: { is: 'checking my own work', wants: [['(?:always )?(?:check|double[- ]check|look over|review) (?:every(?: single)? job|all (?:your )?jobs|everything you do|all your work|every one of your jobs)(?: again)?(?: before you (?:say|tell me) (?:it\'s|you\'re) done)?', 'always'], ['(?:only )?check (?:only )?(?:your )?long jobs(?: only)?', 'long'], ['(?:don\'t|do not|never|stop) (?:check|checking|double[- ]check|double[- ]checking) your (?:own )?(?:work|jobs)', 'off']], say: '(?:check(?:ing)?|double[- ]check(?:ing)?|verify(?:ing)?|review(?:ing)?) (?:of )?(?:your(?: own)? (?:work|jobs?|results)|every job|(?:the )?(?:long )?jobs?)|second look', own: true, values: { long: 'long(?: jobs)?|only long(?: jobs| ones)?|usual|normal', always: 'always|every(?: job| time| one)?|all(?: jobs)?|on', off: 'never|off|no|don\'t|stop|without' }, brief: (v) => ({ long: 'checking my long jobs', always: 'checking every job', off: 'no second look at my work' })[v], now: (v) => ({ long: 'I take a second look at long jobs.', always: 'I take a second look at every job now. That’s a little slower and dearer.', off: 'I no longer check my work before I say it’s done.' })[v] },
+  critic: {
+    is: 'critic mode', say: '(?:strict )?critic(?: mode)?|(?:look(?:ing)? over|judg(?:e|ing)|scor(?:e|ing)) (?:what|the things) you (?:make|made)', own: 'critic mode', up: 'stricter', down: 'less strict|milder',
+    values: { strict: 'strict|on|as strict as (?:possible|you can)', off: 'off|none', auto: 'auto|automatic|normal|usual' },
+    wants: [['(?:be|judge) (?:very |really )?(?:strict|harsh)(?:er)? (?:with|about) (?:what|the things) you make', 'strict'], ['(?:just )?(?:give|show) me your first version(?: only)?(?: from now on)', 'off']],
+    brief: (v) => ({ auto: 'a look over what I make', strict: 'a strict look at what I make', off: 'my first version as it is' })[v],
+    now: (v) => ({ auto: 'I look over what I make and better it once or twice.', strict: 'I’m strict with what I make now: up to four rounds, until I’d give it a 9.', off: 'You get my first version now, quick and cheap.' })[v],
+  },
+  craftOpen: {
+    is: 'opening what I’ve made', say: '(?:opening|open) (?:what|the things|everything) you(?:\'ve| have)? ?(?:made|make)(?: by yourself| for me)?|opening finished things', own: true,
+    wants: [['(?:always )?(?:open|show me) (?:what|the things|everything) you(?:\'ve| have)? ?(?:made|make) (?:as soon as|when|once) (?:it\'s|it is|they\'re|they are) (?:ready|done|finished)', true], ['(?:don\'t|do not|never|stop) open(?:ing)? (?:what|the things) you(?:\'ve| have)? ?(?:made|make)(?: by yourself)?', false]],
+    now: onOff('I open what I’ve made as soon as it’s ready.', 'I leave what I’ve made in your documents, and you open it.'),
+  },
   forward: {
     is: 'thinking ahead', wants: [
       ['(?:stop|don\'t|do not|no more|quit|never) (?:(?:make|making|give|giving|offer|offering)(?: me)? )?(?:suggest(?:ions?|ing)?|offers?|offering|ideas)(?: (?:me|things|anything|stuff|help|something|all the time|so much|so often|by yourself))*', 'quiet'],
@@ -286,6 +298,7 @@ const MORE = {
 
 /** In the settings, but nothing a person sets: what he notes for himself, or what has a place of its own that is not a setting. */
 const INSIDE = {
+  craftOk: 'programs he may start: asked for each one, and on the Studio page', craftPlaces: 'where a program is, shown by hand on the Studio page',
   ringSets: 'arranged by dragging, in Settings under “At your mouse”',  costWas: 'what comes back when Cheapest ends', costToday: 'chosen for one day, on the Cost page',  homeAt: 'where his window was', penAt: 'where the typing controls were put', liveOwn: 'set in the typing controls', liveSpeed: 'taken over by liveStyle', liveSlips: 'taken over by liveStyle', shortcutTold: 'a note', misheard: 'taught by words, on the Memory page', spellings: 'taught by words, on the Memory page', styleKit: 'taken apart, see KIT', desktopTools: 'its own page, Desktop tools',
   halfHour: 'asked once, see parts/terms.js',
   monitors: 'taught by words', placed: 'where boards were put', wallpaper: 'their own picture, to be put back', onboarded: 'a note', lensMet: 'a note', readerMet: 'a note', habits: 'what he has found out about costs', format: 'of the file',
