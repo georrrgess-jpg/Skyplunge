@@ -26,7 +26,7 @@ const programs = [
     key: 'resolve', exe: ['resolve'], said: /\bda ?vinci resolve\b|\b(?:in|into|inside|open|start|launch|using) (?:da ?vinci|resolve)\b|\b(?:export|send|move|bring|import|take)\b.* (?:to|into|for) resolve$|\bresolve(?:[’']s)? (?:timeline|project|studio|free|page|script)s?\b/i, ideas: ['Add a cross dissolve', 'Even out the loudness', 'Export for YouTube'],
     guide: 'DaVinci Resolve. Pages: shift+2 Media, 3 Cut, 4 Edit, 5 Fusion, 6 Color, 7 Fairlight (sound), 8 Deliver. Click the timeline first, or keys go elsewhere. space plays, left and right one frame, i and o mark in and out, shift+z shows the whole timeline, n snapping, ctrl+s saves, ctrl+z takes back. The Inspector is top right. A watermark or a dialog about Studio: that effect costs money. ctrl+alt+k lists all keys.',
     more: [
-      [IMPORT, 'ctrl+i imports into the Media Pool. If it asks to change the frame rate to that of the clip, press Change while the timeline is empty. Then drag the clips from the pool to the timeline.'],
+      [IMPORT, 'ctrl+i imports into the Media Pool. If it asks to change the frame rate to that of the clip, press Change while the timeline is empty. Then drag the clips to the timeline.'],
       [/\b(?:studio|free version|pro version|watermark|upgrade|paid)\b/i, 'Only in Studio (paid once): Voice Isolation, Magic Mask, subtitles from audio, Smart Reframe, noise reduction for pictures, SuperScale, scripts from 21.1 on. Buying: always confirm.'],
       [/\b(?:cut|edit|make|shorten|assemble|rearrange)\b.*\b(?:film|video|timeline|movie|whole|everything)\b/i, NEW_FILM.replace('timeline (sequence, project)', 'timeline (right-click it in the pool, Duplicate Timeline)')],
     ],
