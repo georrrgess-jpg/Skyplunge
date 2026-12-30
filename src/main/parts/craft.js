@@ -16,6 +16,7 @@ const { Craft } = require('../craft');
 const { Finder } = require('../craft/find');
 const { make, readied } = require('../craft/maker');
 const { Shelf } = require('../craft/shelf');
+const traces = require('../craft/traces');
 const critic = require('../critic');
 const { levelOf } = require('../cost-level');
 const { laid } = require('../craft/ask');
@@ -78,6 +79,9 @@ module.exports = (ctx) => {
     return !!yes;
   };
 
+  /** What is said in a recording, see ../craft/audio/hear.js. Null without a key. */
+  const hearing = (into) => (settings.key?.() ? require('../craft/audio/hear').hearing({ key: () => settings.key(), dir: into, fetch: ctx.fetch || ((url, how) => require('electron').net.fetch(url, how)), onCost: (usd) => talk.addCost(usd, true, null, 'think', agent.thrift?.session) }) : null);
+
   /** Pictures for the model are made smaller: it judges a shape and not a pixel, and pays by the pixel. */
   function shrink(url) {
     try {
@@ -102,7 +106,7 @@ module.exports = (ctx) => {
       // What others have made, what they named, and what lay beside it the last time.
       const inputs = collect([...jobs.handed(job), ...files, ...(entryOf?.inputs || [])], path.join(into, 'in'));
       // Some look first at what the user named, a table or their notes. What they find may also change the question, or spare it.
-      const agree = agreeing(job, signal), about = { ctx, request: job.text, project: entryOf, signal, step: (text) => step(job, text), files: ctx.parts.toolkit?.inside?.found || null, hear: null };
+      const agree = agreeing(job, signal), about = { ctx, request: job.text, project: entryOf, signal, step: (text) => step(job, text), files: ctx.parts.toolkit?.inside?.found || null, hear: hearing(into) };
       const ready = await readied(tool, {
         ...about, given: jobs.givenTo(job), after: inputs.map((i) => i.path), inputs, dir: into, program, ask: agree,
         run: async (file, args, how) => { await permitted(tool, job, signal); return craft.run(file, args, { cwd: into, signal, ...how, who: job.id }); },
@@ -172,11 +176,12 @@ module.exports = (ctx) => {
       const made = await (book ? book.run(whole) : whole()).catch((e) => { throw no || e; });
       step(job, 'Putting it into your documents');
       entry = await shelf.put({ ...made, ...(made.shown && { pictures: made.shown }), tool: tool.key, request: job.text, inputs }, { project: entryOf, note: noting(undo, book) });
+      const rest = await tool.placed?.(entry, made, { ask: agree }); // what can only be done once the files are where they stay
       brought(job, entry, tool);
       ctx.parts.critic?.keep(entry, made, { tool, job });
       await studio.finished(job, entry, made); // before the pictures of the versions go away with `into`
       const left = made.then?.length ? after(job, made.then) : '';
-      return [tell(entry, made, tool), left].filter(Boolean).join('\n\n');
+      return [tell(entry, made, tool), rest, left].filter(Boolean).join('\n\n');
     } finally {
       outer.removeEventListener('abort', off);
       studio.over(job);
@@ -272,13 +277,27 @@ module.exports = (ctx) => {
     order: 7.155, brief: 'make something in a program such as Blender',
     match(text, info = {}) {
       if (info.wasAsked || info.practice || info.running || agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
+      const gone = traces.wish(text);
+      if (gone) return { care: 'certain', run: () => takeOut(gone) };
       const tool = craft.wanted(text), p = !tool && last();
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (tool) return ctx.parts.crew?.several?.(text) ? null : { care: 'certain', run: () => begin(tool, text) };
-      if (p && ON.test(text) && !ctx.parts.crew?.several?.(text) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
+      if (p && (craft.tools.get(p.tool)?.knows || ON.test(text)) && !ctx.parts.crew?.several?.(text) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
       return null;
     },
   });
+  /** His scripts and switches in other programs, see ../craft/traces.js. What is gone is asked about anew. */
+  async function dropTrace(id) {
+    const done = await traces.drop(id), key = id === 'audacity' ? 'audacity' : 'resolve-script';
+    if (done) settings.set({ craftOk: (settings.get('craftOk') || []).filter((k) => k !== key) });
+    return done;
+  }
+  async function takeOut(kind) {
+    const here = traces.list(settings.get('craftOk') || []).filter((x) => x.id.startsWith(kind));
+    if (!here.length) return { answer: kind === 'audacity' ? 'I haven’t switched that on in Audacity, so there’s nothing to switch off.' : 'I have no script in DaVinci Resolve.' };
+    try { for (const x of here) await dropTrace(x.id); } catch (e) { return { answer: e.message }; }
+    return { answer: kind === 'audacity' ? 'Audacity’s connection for scripts is off again.' : here.length > 1 ? `My ${here.length} scripts are out of DaVinci Resolve.` : 'My script is out of DaVinci Resolve.' };
+  }
   async function begin(tool, text, project = null) {
     try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
     start(tool.key, text, { project: project?.id || '' });
@@ -309,6 +328,6 @@ module.exports = (ctx) => {
   }
   require('../packs/craft').craft = { here: () => craft.here(), fits, start };
   const studio = require('../craft/studio')(ctx, { craft, shelf, start, open }); // the page, and what it needs to know meanwhile
-  const api = { start, begin, fits, helping, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, craft, shelf, studio, sparing };
+  const api = { start, begin, fits, helping, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, studio, sparing };
   return api;
 };

@@ -62,7 +62,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
   const course = new critic.Course(plan ? { ...plan, rounds: Math.min(plan.rounds, rounds ?? plan.rounds) } : { rounds: rounds ?? 1 }, { spent, hurry, now }), { own, glance } = course.plan, kind = tool.critic;
   const head = [
     { role: 'developer', content: [said(COMMON(tool, own) + tool.brief.trim())] },
-    { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, project?.brief && `At the start it was asked for as: ${project.brief}`, taste && `What they have said of such things before, so do it right away:\n${taste}`].filter(Boolean).join('\n\n'))] },
+    { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, project?.brief && `At the start it was asked for as: ${project.brief}`, taste && `What they have said of such things before, so do it right away:\n${taste}`].filter(Boolean).join('\n\n')), ...(seen?.pictures || []).slice(0, 4).map((f) => critic.picture(f, { shrink: critic.shrink }))] },
   ];
   let source = project?.source || '', title = project?.title || '', options = { ...project?.options, ...ready.options }, last = null, mends = 0, news = null, fault = '', told = '', pushed = false, usual = false;
   const { versions } = course;

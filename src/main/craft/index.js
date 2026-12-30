@@ -10,12 +10,13 @@
 //     asks: 'May I start Blender out of sight …?',      // asked once, the first time; '' for what Bob does all by himself
 //     wants: (text) => boolean,       // a wish that is plainly for this tool, so that no model has to choose it. For a part of a
 //             // larger wish the name of the thing is enough, see ./parts.js
+//     follows: (text, made) => boolean, // “make it shorter” is about what this tool made last; knows: true when it needs no other look at the words
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
 //     prepare: async ({ ctx, request, project, after, dir, program, run, signal, step }) => ({ given: 'what the model has to know', asks, … }),
 //             // optional: looks at what the user named before anything is asked or paid for. `asks` replaces the question above.
 //             // Only what the model has to know, as text, will do, too. An error is told to the user as it is. check and make get all of
 //             // it as `ready`. The program does not `run` before their yes
-//     look: async ({ …as for prepare, given, ask, files, hear }) => ({ text, options, … }),      // the same for tools that work on files of the user:
+//     look: async ({ …as for prepare, given, ask, files, hear }) => ({ text, pictures, options, … }), // the same for tools that work on files of the user:
 //             // check, make and finish get it as `seen`, and its options stay with the project
 //     check: (source, { options, ready }) => ['what is wrong, in words that help to mend it'],     // before anything runs
 //     make: async ({ source, title, options, dir, program, signal, step, run, project, ready }) =>
@@ -23,6 +24,7 @@
 //             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true })
 //     finish: async ({ source, options, files, pictures, facts, …as for make }) => ({ files, pictures, … }), // may be left out: what takes
 //             // long is made once, of the best version, when all rounds are over; make then hears `finishes: true` and stays quick
+//     placed: async (entry, made, { ask }) => 'a sentence', // optional: once the files lie where they stay, see ./shelf.js
 //     critic: 'model',                // the measure for it, see ../critic
 //     open: (made) => file,           // what is opened when they want to see it; the first file otherwise
 //
