@@ -216,6 +216,15 @@ test('columns are added up, and what is a year, a number of a row or a mixed cur
   assert.deepEqual(totals([['A', 'B'], ['x', '$5'], ['y', '€5']]), []);
 });
 
+test('what is owed is taken away however a bookkeeper writes it', () => {
+  const sum = (...cells) => totals([['Item', 'Price'], ...cells.map((c, i) => [`x${i}`, c])]).map((c) => [c.sum, c.n, c.code]);
+  assert.deepEqual(sum('$200.00 USD', '($50.00) USD'), [[150, 2, 'USD']]);
+  assert.deepEqual(sum('200,00 €', '(50,00) €', '(20,00 €)'), [[130, 3, 'EUR']]);
+  assert.deepEqual(sum('$200', '$-50', '−$30', '-$20', '$(10)'), [[90, 5, 'USD']]);
+  assert.deepEqual(sum('200', '(1,050)', '7.5'), [[-842.5, 3, '']]);
+  assert.deepEqual(sum('(555) 010 0199', '(555) 010 0143'), [], 'a phone number is no amount');
+});
+
 test('a call asks first, and no is no', async (t) => {
   for (const yes of [true, false]) {
     const b = ring(t, { thing: { kind: 'phone', value: '555 010 0199', text: '555 010 0199' } });
