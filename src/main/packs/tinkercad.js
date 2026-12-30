@@ -3,13 +3,14 @@
 // two or three holes, and gets the pixels of all others, worked out on this PC by ../craft/tinkercad.
 const { locate, shift } = require('../craft/tinkercad/canvas');
 const { route } = require('../craft/tinkercad/wires');
-const { unoBox } = require('../craft/tinkercad/circuit');
+const circuits = require('../craft/tinkercad/circuit');
 const solids = require('../craft/tinkercad/solids');
 const { hole, BOARDS } = require('../craft/tinkercad/boards');
 
 const HOW = 'holes a1=X,Y j1=X,Y a30=X,Y: a12 +t3 uno.13 a5>uno.8';
 const KIND = /^(small|mini|full)\b\s*/i;
 const MOST = 70; // steps that are still worth doing one by one
+const LONG = 6000; // letters of a sketch
 const known = new WeakMap(); // agent => what was seen last, for as long as the view stays
 
 /** "a1=412,310 a30=980,310: a12 c5>uno.13 512,300>a12" */
@@ -43,7 +44,7 @@ function answer({ kind = 'small', seen, want, wires, legs }) {
   const ready = wires.filter(([a, b]) => done(a) && done(b)), fit = r.fits.board;
   if (ready.length) {
     const ends = ready.map(([a, b]) => ({ a, b, u: fit && [a, b].map((n) => fit.back(done(n))) }));
-    const ways = fit ? route(ends.map(({ u }) => ({ a: u[0], b: u[1] })), { board: kind, others: r.fits.uno ? [unoBox(fit, r.fits.uno)] : [] }) : ends.map(() => []);
+    const ways = fit ? route(ends.map(({ u }) => ({ a: u[0], b: u[1] })), { board: kind, others: r.fits.uno ? [circuits.unoBox(fit, r.fits.uno)] : [] }) : ends.map(() => []);
     ends.forEach(({ a, b }, i) => out.push(`Wire ${a} to ${b}: click ${[done(a), ...ways[i].map((p) => fit.put(p).map(Math.round)), done(b)].map((p) => p.join(' ')).join(', click ')}.`));
   }
   for (const { leg, to } of legs) if (done(to)) {
@@ -61,6 +62,13 @@ function shapeSteps(made) {
   const { run } = require('../craft/shape/scad'), { PROGRAM } = require('../craft/shape/library'), native = require('../craft/shape/native');
   const plan = solids.plan(native.list(run(made.source, { library: PROGRAM }).parts));
   return plan.steps.length > MOST ? `By hand that would be ${plan.steps.length} steps: press Import and choose the STL in ${made.folder} instead.` : `${solids.lines(plan)}${plan.whole ? `\nThe file is in ${made.folder}.` : ''}`;
+}
+
+/** The steps for the circuit that Bob planned last, and its pixels once some holes were seen. */
+function circuitSteps(made, seen) {
+  const { parse: read } = require('../craft/circuit/parse'), { plan, where } = require('../craft/circuit/breadboard'), c = read(made.source);
+  const ready = circuits.plan(circuits.fromCraft(c, plan(c), where), seen);
+  return `${circuits.lines(ready)}${c.sketch && !seen ? `\nThe sketch:\n${c.sketch.trim().slice(0, LONG)}${c.sketch.trim().length > LONG ? `\n(cut here, all of it is in ${made.folder})` : ''}` : ''}`;
 }
 
 const pack = (module.exports = {
@@ -100,15 +108,16 @@ Later only \`holes: a14 b3\`, until the view is moved or zoomed. Click the first
       quiet: true,
       words: true,
       parse(rest) {
-        const what = /^\s*(shape)\s*$/i.exec(rest)?.[1];
-        if (!what) throw new Error('write tinker shape: the steps to build what `craft shape` made last out of Tinkercad’s own shapes');
+        const what = /^\s*(shape|circuit)\s*$/i.exec(rest)?.[1];
+        if (!what) throw new Error('write tinker shape or tinker circuit: the steps to build in Tinkercad what `craft shape` or `craft circuit` made last');
         return { what: what.toLowerCase() };
       },
       describe: () => 'Looking up the steps',
       run: async (agent, { what }, { batch }) => {
         const made = pack.last?.(what);
         if (!made) throw new Error(`nothing has been made with \`craft ${what}\` yet: do that first`);
-        batch.notes.push(`“${made.title}”, step by step.\n${shapeSteps(made)}`);
+        const last = known.get(agent);
+        batch.notes.push(`“${made.title}”, step by step.\n${what === 'shape' ? shapeSteps(made) : circuitSteps(made, last?.seen)}`);
       },
     },
   },

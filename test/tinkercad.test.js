@@ -127,6 +127,51 @@ test('a circuit becomes steps: parts before wires, ground before signals, each w
   assert.throws(() => circuit.plan({ ...BLINK, wires: [{ from: 'a99', to: 'b1' }] }), /a99/);
 });
 
+test('what the circuit tool planned fits into a real board: same nets, and chips the right way round', async () => {
+  const { parse } = require('../src/main/craft/circuit/parse'), breadboard = require('../src/main/craft/circuit/breadboard'), { GOOD } = require('./circuit-examples');
+  const CHIPS = `board uno\npart u1 74hc595\n${Array.from({ length: 8 }, (_, i) => `part r${i} resistor 220\npart d${i} led red\nnet A${i}: u1.Q${i} r${i}.1\nnet B${i}: r${i}.2 d${i}.A`).join('\n')}\nnet DS: u1.DS board.11\nnet SH: u1.SHCP board.13\nnet ST: u1.STCP board.10\nnet V: u1.VCC u1.MR board.5V\nnet GND: u1.GND u1.OE ${Array.from({ length: 8 }, (_, i) => `d${i}.C`).join(' ')} board.GND`;
+  let chips = 0, wires = 0, bends = 0;
+  for (const [title, text] of Object.entries({ ...GOOD, CHIPS })) {
+    const c = parse(text), p = breadboard.plan(c);
+    if (c.board && c.board.key !== 'uno') { assert.throws(() => circuit.fromCraft(c, p, breadboard.where), /Wokwi/); continue; }
+    const mine = circuit.fromCraft(c, p, breadboard.where), kind = mine.board;
+    const board = J.lay(J.drawn(kind), { pitch: 14, at: [150, 120] }), uno = J.lay(J.uno(), { pitch: 14, at: [420, 600] }), map = new Map([...board, ...uno]), px = (n) => map.get(n.toLowerCase().replace(/gnd\.(\d)$/, 'gnd$1').replace('3.3v', '3v3'));
+    const seen = ['a1', 'j1', `a${J.DRAWN[kind].cols}`, '+t1', '-b1', 'uno.13', 'uno.0', 'uno.a5'].map((n) => [n, ...map.get(n).map(Math.round)]);
+    // What metal joins, read from the drawing: five in a column, a rail, a wire, and what a button or the Uno joins inside.
+    const up = new Map(), root = (x) => { while (up.has(x)) x = up.get(x); return x; }, join = (a, b) => { const [x, y] = [root(a), root(b)]; if (x !== y) up.set(x, y); };
+    const metal = (n) => (/^[a-j]\d+$/.test(n) ? `${n[0] < 'f' ? 'low' : 'high'}${n.slice(1)}` : /^[+-][tb]/.test(n) ? n.slice(0, 2) : n.toLowerCase().replace(/^uno\.gnd.*$/, 'uno.gnd'));
+    for (const q of mine.places) for (const [pin, h] of Object.entries(q.pins)) join(`${q.part}.${pin.replace(/^([12])b$/, '$1')}`.toLowerCase(), metal(h));
+    for (const w of mine.wires) join(metal(w.from), metal(w.to));
+    const roots = c.nets.map((n) => new Set(n.pins.map((x) => root(metal(x.replace(/^board\./, 'uno.'))))));
+    roots.forEach((r, i) => assert.equal(r.size, 1, `${title}: ${c.nets[i].name}`));
+    assert.equal(new Set(roots.map((r) => [...r][0])).size, c.nets.length, `${title}: two nets touch`);
+    // A chip is seen from above: its legs run round it against the clock.
+    for (const q of mine.places) if (/^(?:l293d|74hc595|7segment)$/.test(q.type)) {
+      const at = Object.values(q.pins).map(px), turn = at.reduce((sum, [x, y], i) => { const [u, v] = at[(i + 1) % at.length]; return sum + x * v - u * y; }, 0);
+      assert.ok(turn < 0, `${q.part} would have to go in mirrored`); // y runs down on a screen
+      chips++;
+    }
+    const then = circuit.plan(mine, seen);
+    for (const s of then.steps.filter((x) => x.do.startsWith('wire'))) {
+      const [, a, b] = /^wire (\S+) to (\S+):/.exec(s.do), clicks = s.do.split(/; (?:colour .*)?/).map((x) => /click (-?\d+),(-?\d+)$/.exec(x)?.slice(1).map(Number)).filter(Boolean), names = clicks.map((q) => J.hit(map, q, 14).name);
+      if (px(a)) assert.equal(names[0] && px(names[0]), px(a), s.do);
+      if (px(b)) assert.equal(names.at(-1) && px(names.at(-1)), px(b), s.do);
+      if (px(a) && px(b)) { assert.ok(names.slice(1, -1).every((n) => !n), `${title}: ${s.do}`); bends += names.length - 2; }
+      wires++;
+    }
+  }
+  assert.ok(chips >= 2 && wires > 60, `${chips} chips, ${wires} wires, ${bends} bends`);
+  // And as a line for the model.
+  const batch = { notes: [] }, agent = {};
+  pack.last = (tool) => (tool === 'circuit' ? { title: 'Blink', folder: 'C:\\Bob', source: GOOD['Blinking LED'] } : null);
+  await OPS.get('tinker').run(agent, parseLine('tinker circuit'), { batch });
+  assert.match(batch.notes[0], /“Blink”, step by step.*search Resistor, set 220.*uno\.13.*paste the sketch.*Start Simulation.*void loop/s);
+  await OPS.get('holes').run(agent, parseLine('holes a1=200,300 j1=200,135 a30=635,300 +t1=222,93 -b1=222,357 uno.13=300,500 uno.0=504,500 uno.A5=504,785'), { batch });
+  await OPS.get('tinker').run(agent, parseLine('tinker circuit'), { batch });
+  assert.match(batch.notes[2], /wire uno\.13 to \w+: click 300,500;/);
+  pack.last = null;
+});
+
 /** What the pretend workplane has after the steps, against the list: each shape at its place, and material in the same places */
 function check(parts, roll) {
   const p = solids.plan(parts), { leaves, canvas } = J.build(p.steps), want = parts.map((q) => { const b = solids.around(q); return { q, lo: b.lo.map((v, i) => v + (p.shift[i] || 0)), box: b.hi.map((v, i) => v - b.lo[i]) }; });

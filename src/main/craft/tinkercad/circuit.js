@@ -23,11 +23,12 @@ const unoBox = (board, uno) => boxOf([['x1', 'y1'], ['x2', 'y2'], ['x1', 'y2'], 
  * @param seen [[name, x, y]] as in ./canvas.js, once the parts are placed; without it there are no pixels yet
  * @returns { steps: [{ do, expect }], notes, ready }
  */
-function plan({ board = 'small', places = [], wires = [] }, seen = null) {
+function plan({ board = 'small', places = [], wires = [], code = false }, seen = null) {
   const kind = kindOf(typeof board === 'string' ? board : board?.kind || 'small'), steps = [], notes = [], add = (what, expect) => steps.push({ do: what, expect });
   const usesUno = [...wires.flatMap((w) => [w.from, w.to]), ...places.flatMap((p) => Object.values(p.pins || {}))].some((n) => /^uno[.:]/i.test(n));
   const strange = [...places.flatMap((p) => Object.values(p.pins || {})), ...wires.flatMap((w) => [w.from, w.to])].filter((n) => !hole(n, kind) && !places.some((p) => String(n).startsWith(`${p.part}.`)));
   if (strange.length) throw new Error(`no such place on a ${BOARDS[kind].called}: ${[...new Set(strange)].join(', ')}`);
+  for (const p of places) if (p.type === 'battery' && !/^9\b/.test(p.value || '9')) notes.push(`${p.part} has ${p.value}: take 1.5V Battery instead and set how many cells it has.`);
   for (const p of places) if (ELSEWHERE.test(p.type)) notes.push(`${p.part}: Tinkercad has no ${p.type}, as far as is known. Wokwi has it.`);
 
   // Chips first, since the others stand around them; then from left to right, so that nothing covers what comes next.
@@ -64,11 +65,30 @@ function plan({ board = 'small', places = [], wires = [] }, seen = null) {
     const way = [w.from, ...bends[i].map((b) => b.join(',')), w.to].map((n) => (/^[\d,.-]+$/.test(n) ? `click ${n}` : `click ${found?.at[n] ? found.at[n].join(',') : n}`)).join('; ');
     add(`wire ${w.from} to ${w.to}: ${way}${w.color ? `; colour ${w.color} in its panel` : ''}`, `one wire from ${w.from}${px(w.from) && ''} to ${w.to}, no loose end`);
   });
+  if (code) add('press Code, choose Text and Continue, click into the code; key ctrl+a; paste the sketch', 'the sketch is there from its first to its last line');
   add('press Start Simulation', 'it runs and no part shows a warning sign. Then press Stop Simulation');
   if (found) notes.push(...found.notes);
   return { steps, notes, ready: !!found && wanted.every((n) => found.at[n]), found };
 }
 
+/**
+ * What ../circuit has worked out, in the names of Tinkercad. On its boards, as on real ones, 1 is on the left when j is at the top;
+ * a plan drawn with a at the top has its rows renamed, or every chip would have to go in mirrored.
+ * @param c from ../circuit/parse.js  @param p from ../circuit/breadboard.js  @param where from there too
+ */
+function fromCraft(c, p, where) {
+  if (c.board && c.board.key !== 'uno') throw new Error(`Tinkercad has no ${c.board.name}, only the Arduino Uno. Wokwi has it: use the files of \`craft circuit\` there`);
+  const turned = where(p.board, 'a1')[1] < where(p.board, 'j1')[1], { ohms, farads } = require('../circuit/library');
+  const name = (h) => String(h).replace(/^board\./, 'uno.').replace(/^([a-j])(?=\d+$)/, (r) => (turned ? 'jihgfedcba'['abcdefghij'.indexOf(r)] : r));
+  const value = (q) => (q.color || (!q.value ? '' : q.type === 'battery' ? `${q.value} V` : /cap/.test(q.type) ? farads(q.value) : ohms(q.value)));
+  return {
+    board: p.board === 'full' ? 'full' : 'small',
+    places: p.places.map((q) => ({ part: q.part, type: q.type, value: value(c.parts.find((x) => x.id === q.part) || {}), pins: Object.fromEntries(Object.entries(q.pins).map(([k, h]) => [k, name(h)])) })),
+    wires: p.wires.map((w) => ({ ...w, from: name(w.from), to: name(w.to) })),
+    code: !!c.sketch,
+  };
+}
+
 const lines = ({ steps, notes }) => [...steps.map((s, i) => `${i + 1}. ${s.do} | then: ${s.expect}`), ...notes.map((n) => `Note: ${n}`)].join('\n');
 
-module.exports = { plan, lines, LIST, unoBox };
+module.exports = { plan, lines, LIST, unoBox, fromCraft };
