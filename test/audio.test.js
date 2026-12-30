@@ -168,3 +168,12 @@ test('“in Audacity” gives it the cuts and the noise that were found here, an
   const c = A.curve(order.voice.eq); near(c.find((p) => p.hz === 240).db, -3, 0.05); assert.ok(c.length <= 20 && c.every((p, i) => !i || p.hz > c[i - 1].hz)); near(c.at(-1).db, 0, 0.1);
   await assert.rejects(A.inAudacity({ order, made, dir: d, name: 'x', ask: async () => false, connect: async () => { throw new Error('Audacity isn’t on this PC.'); } }), /isn’t on this PC/);
 });
+
+test('several recordings stay several files under their own names', async (t) => {
+  const d = folder(t), put = (n, s) => W.write(path.join(d, n), s), a = put('one.wav', speech(5, [[0.5, 4, -26]], { noise: -60 })), b = put('two.wav', speech(6, [[0.5, 5, -40]], { noise: -75 })), craft = new Craft({ tools: TOOLS });
+  const go = (source) => make({ tool: TOOLS.get('audio'), request: `clean up "${a}" and "${b}"`, dir: fs.mkdtempSync(path.join(d, 'job')), critic, craft, ask: async () => false, think: async (input) => (input.length < 3 ? `title: Both\n\`\`\`json\n${source}\n\`\`\`` : 'score: 9\nwrong: nothing\ndone Ok.') });
+  const made = await go('{"use": ["a1", "a2"], "each": true, "out": "wav"}');
+  assert.deepEqual(made.files.map((f) => path.basename(f.path)), ['one.wav', 'two.wav']); assert.equal(made.facts.recordings, 2);
+  for (const f of made.files) near(D.loudness(W.read(f.path)).lufs, -19, 0.6, path.basename(f.path));
+  assert.match(read('{"use": ["a1", "a2"], "each": true, "split": true, "chapters": [{"at": 0, "title": "x"}, {"at": 40, "title": "y"}]}', { media: { a1: { seconds: 60 }, a2: { seconds: 60 } } }).bad.join(), /each works on every file by itself/);
+});

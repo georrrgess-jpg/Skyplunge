@@ -187,7 +187,7 @@ class Pipe {
       if (signal?.aborted) return off();
       signal?.addEventListener('abort', off, { once: true });
       const late = () => reject(fault(SAYS.asks, { late: true }));
-      if (this.stuck) timer = setTimeout(late, ms); // the one before has not come back yet
+      if (this.stuck) timer = setTimeout(late, Math.min(ms, 8000)); // the one before has not come back yet
       this.line = this.line.then(async () => {
         if (signal?.aborted) return;
         clearTimeout(timer);
@@ -387,7 +387,7 @@ function silent(tags, rate = 44100) {
 /** A name between quotes. What could end them early is refused; Bob's own copies never have it. */
 function quoted(s) {
   if (/["\0-\x1f\x7f]/.test(s)) throw fault('That name has a sign in it that Audacity can’t take.');
-  return `"${isWin ? s.replace(/\\/g, '/') : s}"`;
+  return `"${s}"`; // on Windows with its own backslashes: with others 3.7 didn’t recognise the file
 }
 const num = (x) => String(Math.round(x * 1e6) / 1e6);
 const span = (from, to, first = 0, count = 1) => `Select: Start=${num(from)} End=${num(to)} RelativeTo=ProjectStart Track=${first} TrackCount=${count} Mode=Set`;

@@ -25,3 +25,5 @@ cut = {
   fadeIn: 0, fadeOut: 15, loudness: -14,
 }
 ```
+
+A clip can also have `steady: true` (the camera is held still) and `turn: 90 | 180 | 270`. Only the finished film has these; the timelines leave them to the editor.

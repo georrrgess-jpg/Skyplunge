@@ -13,7 +13,7 @@ const PLAN = {
   music: ['many', { file: ['text', 260], at: ['time', 0], to: ['time', null], from: ['time', 0], gain: ['num', -40, 6, -8], duck: ['num', 0, 30, 12], loop: ['yes', false], fadeIn: ['num', 0, 20, 1], fadeOut: ['num', 0, 30, 3] }, 12],
   lead: ['num', 0, 60, 0], tail: ['num', 0, 60, 0], fadeIn: ['num', 0, 20, 0], fadeOut: ['num', 0, 30, 0],
   chapters: ['many', { file: ['text', 260, ''], at: ['time'], title: ['text', 80] }, 100],
-  split: ['yes', false],
+  split: ['yes', false], each: ['yes', false],
   out: ['some', { lufs: ['num', -31, -6, null, ['keep']], ceiling: ['num', -9, -0.1, -1], channels: ['one', ['auto', 'mono', 'stereo'], 'auto'], formats: ['words'], kbps: ['num', 32, 320, null], bits: ['one', [16, 24], 16] }],
   tags: ['some', { title: ['text', 120, ''], artist: ['text', 120, ''], album: ['text', 120, ''], year: ['text', 10, ''], genre: ['text', 40, ''], comment: ['text', 400, ''], track: ['text', 10, ''] }],
 };
@@ -38,6 +38,7 @@ function read(source, seen) {
   p.music.forEach((m, i) => { if (has(m.file, `music[${i}]`) && m.from >= media[m.file].seconds) bad.push(`music[${i}] begins behind the end of ${m.file}`); });
   if (p.music.some((m) => p.use.some((u) => u.file === m.file)) && p.kind === 'voice') bad.push('The same file is the voice and the music under it');
   if (p.clean?.from != null && !(p.clean.to > p.clean.from)) bad.push('clean.from and clean.to have to name a stretch with nothing but noise');
+  if (p.each && (p.split || p.music.length || new Set(p.use.map((u) => u.file)).size < p.use.length)) bad.push('each works on every file by itself: no split, no music, and each file once in use');
   if (p.split && p.chapters.length < 2) bad.push('split needs at least two chapters: that is where it is cut');
   if (p.fillers && !Object.values(seen?.words || {}).some((w) => w.length)) bad.push('fillers needs to know what is said, and that is not known here. Leave it out');
   if (p.kind === 'voice') { const on = p.voice === null && raw.voice === false; p.voice = on ? { high: 0, eq: [], deess: false, compress: 'none', level: false } : p.voice || { high: 80, eq: VOICE_EQ, deess: 'auto', compress: 'medium', level: true }; if (!on && !raw.voice?.eq) p.voice.eq = VOICE_EQ; p.clean = raw.clean === false ? { hum: 0, noise: 0, gate: 0 } : p.clean || { hum: 'auto', noise: 'auto', gate: 'auto' }; }

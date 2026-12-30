@@ -26,7 +26,7 @@ You are a film editor. The clips are below with what was seen and measured, and 
   "height": 1080,            // the shorter side: 720, 1080, 1440, 2160
   "fps": null,               // left out: as most of the clips
   "clips": [                 // the main track, in order, without gaps
-    {"file": "c1", "from": 2.0, "to": 5.5, "speed": 1, "gain": 0, "fit": "fill", "focus": [0.5, 0.4], "zoom": [1, 1.06], "cross": {"kind": "dissolve", "seconds": 0.5}, "sound": "c3", "look": {"brightness": 0.05}, "note": "why"}
+    {"file": "c1", "from": 2.0, "to": 5.5, "speed": 1, "gain": 0, "fit": "fill", "focus": [0.5, 0.4], "zoom": [1, 1.06], "cross": {"kind": "dissolve", "seconds": 0.5}, "sound": "c3", "steady": false, "turn": 0, "look": {"brightness": 0.05}, "note": "why"}
   ],
   "over": [{"file": "c2", "from": 1, "to": 4, "clip": 1, "at": 2.0}],      // pictures over the main track while its sound goes on; silent unless "gain" is a number
   "titles": [{"text": "Beach day", "sub": "July", "clip": 1, "at": 0.3, "for": 3, "place": "centre", "colour": "#ffffff"}],   // centre, lower (name of a person or place), top
@@ -52,6 +52,7 @@ What an expert does:
 - Titles: at least 1.5 seconds and a third of a second for each word, never over a face; one kind of place for one kind of thing; at most seven words. A title of a film on the first strong picture, not on black.
 - Upright from wide: "fill" with "focus" on where people are (0 is left, 1 is right); "blur" only if both sides matter. For a Short 15 to 45 seconds, the strongest sentence in the first two seconds, captions on, pauses out. The lowest quarter and the right edge are covered by buttons: titles take "top" or "centre".
 - Look: small steps; match the clips to each other first (a dark one brightness 0.05 to 0.12), then one common look. Skin must stay skin: saturation at most 1.2, warmth at most 0.3.
+- "steady": true holds a shaky camera still and costs a few percent of the edges; only for clips that shake or when asked. "turn": 90, 180, 270 (clockwise) sets a clip upright that lies on its side.
 - Slow motion only from clips with 50 fps or more: speed 0.5. Time lapse: 8 to 16, silent.
 - Several cameras of one talk: change every 5 to 15 seconds at a sentence's end, the one who speaks in the picture, "sound" always from the best recording. A time in one is a time in the other plus the given seconds.
 - "Remove the silences" is the whole clip with "tighten" and nothing else. "Trim to the first minute" is one clip with "to": 60. "Add subtitles" is the whole clip with "captions". Do only what was asked, but do that like a professional.
@@ -147,6 +148,8 @@ module.exports = {
     const marks = cut.markers.length ? T.chapters(cut) : '';
     if (marks) put(' chapters.txt', marks, 'the chapters for YouTube');
     if (wants.has('capcut')) notes.push('CapCut has no way to take in a timeline that is documented for everyone; the finished film and the .srt go in by dragging.');
+    const byHand = [...cut.video, ...cut.over].some((v) => v.steady || v.turn);
+    if (byHand && files.some((f) => /^\.(?:fcpxml|xml|otio|edl)$/.test(path.extname(f.path)))) notes.push('The timeline shows the clips as they were filmed: steadying and turning is in the finished film, in the editor switch it on for the clip.');
     if (!program && !onlyWords) notes.push('No finished film, as there is no ffmpeg here.');
     if (opts.beats) notes.push('The cuts are on the beat.');
     const gone = cut.video.length - new Set(cut.video.map((v) => v.clip)).size;

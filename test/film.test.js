@@ -64,6 +64,12 @@ test('what is plainly meant is taken as it is meant, instead of another paid tur
   assert.deepEqual([p.bad, p.plan.use[0].file, p.plan.cut[0].to, p.plan.out.formats], [[], 'a1', 2, ['mp3']]);
 });
 
+test('a clip that lies on its side is set upright, and a shaky one is held still', () => {
+  const c = cut({ clips: [{ file: 'c1', from: 1, to: 4, turn: 90, steady: true }] }), v = c.video[0];
+  assert.deepEqual([c.width, c.height, v.turn, v.steady, v.fit, v.focus], [1080, 1920, 90, true, 'fill', [0.5, 0.5]]);
+  assert.ok(!('turn' in cut({ clips: [{ file: 'c1', to: 2 }] }).video[0])); assert.match(bad({ clips: [{ file: 'c1', turn: 45 }] }), /turn is one of 0, 90, 180, 270/);
+});
+
 test('pauses and ums go, and the jumps are hidden', () => {
   const c = cut({ clips: [{ file: 'c1' }], tighten: { longer: 0.8, keep: 0.2, fillers: true } });
   assert.equal(c.video.length, 3); assert.ok(c.frames / 25 < 20 - 1 - 2 - 1 + 0.7 && c.frames / 25 > 15.5, String(c.frames / 25));

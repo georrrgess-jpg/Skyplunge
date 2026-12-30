@@ -22,6 +22,10 @@ function measure({ made, request = '' }) {
     const long = a.pauses.filter(([x, y]) => y - x > 3 && x > p.lead && y < a.seconds - p.tail - 0.1);
     if (p.pauses && long.length) add(`There are still long pauses at ${long.slice(0, 4).map(([x]) => at(x)).join(', ')}`, 'They are not quiet enough to be found: cut them by their times');
   }
+  if (/\b(?:acx|audible|audio ?book)\b/i.test(request)) { // its own rules: -23 to -18 dB, peaks under -3, noise under -60
+    if (a.lufs < -23 || a.lufs > -18 || a.truePeak > -3) add(`An audiobook has to lie between -23 and -18 dB with peaks under -3; this is ${a.lufs} and ${a.truePeak}`, '"lufs": -20, "ceiling": -3.2', true);
+    if (a.noise > -60) add(`The quiet moments are at ${a.noise} dB, and ACX wants them under -60`, 'More noise reduction and a gate of 12, and say it if that is not enough');
+  }
   const wish = asked(request);
   if (wish && Math.abs(a.seconds - wish) > Math.max(3, wish * 0.15)) add(`It is ${at(a.seconds)} long, and they asked for ${at(wish)}`, a.seconds > wish ? 'Use fewer or shorter parts' : 'Use more of it', a.seconds > wish * 1.4);
   const edge = a.pauses.find(([x]) => x < 0.05);
