@@ -88,10 +88,10 @@ function samples({ points, faces }, area, n, most) {
 }
 
 /** One part as it lies on the printer, its lowest point at z = 0. @param o { bed: [w, d, h], layer } */
-function part(mesh, { bed = [220, 220, 250], name = '' } = {}) {
+function part(mesh, { bed = [220, 220, 250], name = '', laser = false } = {}) {
   const { points, faces } = mesh, { n, area, beside } = survey(mesh), box = boxOf(points), [w, d, h] = box.size, vol = volume(mesh), whole = area.reduce((a, b) => a + b, 0), found = [], hang = new Set(), who = name ? `${name}: ` : '';
-  const add = (what, fix, grave = false) => found.push({ what: who + what, fix, grave });
-  if (mesh.open) add(`${mesh.open} edges are open, so it is not a closed solid`, 'Say which piece is meant to be there; no faces may cross themselves', true);
+  const add = (what, fix, grave = false, kept = false) => found.push({ what: who + what, fix, grave, ...(kept && laser && { kept }) }); // a plate from a laser has only these faults
+  if (mesh.open) add(`${mesh.open} edges are open, so it is not a closed solid`, 'Say which piece is meant to be there; no faces may cross themselves', true, true);
   if (mesh.pinched) add(`pieces touch only along a line in ${mesh.pinched} places, which no printer can make`, 'Let them overlap by 0.2 mm or more, or leave a gap of 0.3 mm');
   // Pieces that hang together, and whether each stands on the bed.
   const bodies = regions(faces.length, () => true, beside).map((r) => { let lo = Infinity, v = 0; for (const i of r) { const [p, q, s] = faces[i].map((c) => points[c]); lo = Math.min(lo, p[2], q[2], s[2]); v += dot(p, cross(q, s)) / 6; } return { lo, v }; }).filter((b) => b.v > 1e-6);
@@ -113,6 +113,7 @@ function part(mesh, { bed = [220, 220, 250], name = '' } = {}) {
     if (m[0] < fb.min[0] - 0.01 || m[0] > fb.max[0] + 0.01 || m[1] < fb.min[1] - 0.01 || m[1] > fb.max[1] + 0.01) add('its weight lies beside what it stands on, so it tips over', 'Make the foot longer on the heavy side', true);
   }
   // What hangs over. Flat undersides are looked at as bridges; slanted ones by their angle.
+  const where = (r) => { const b = boxOf(r.flatMap((i) => faces[i].map((c) => points[c]))), o = mesh.from || [0, 0, 0]; return mesh.from === null ? '' : `, near x ${Math.round((b.min[0] + b.max[0]) / 2 + o[0])}, y ${Math.round((b.min[1] + b.max[1]) / 2 + o[1])}`; };
   const flat = regions(faces.length, (i) => n[i][2] < -0.985 && faces[i].some((c) => points[c][2] > 0.05), beside);
   let bridge = 0, support = 0;
   for (const r of flat) {
@@ -127,19 +128,20 @@ function part(mesh, { bed = [220, 220, 250], name = '' } = {}) {
     }
     const one = Math.hypot(...pull) > held * 0.55, reach = held ? a / (one ? held : held / 2) : Infinity;
     if (a < 0.8) continue;
-    if (one || !held ? reach > 1.6 : reach > 28) { support += a; for (const i of r) hang.add(i); if (one || !held) add(`${mm(Math.min(reach, 999))} mm stick out over nothing at ${mm(points[faces[r[0]][0]][2])} mm height`, 'Put a slant of 45 degrees below it (rib, wedge), or turn the part so that this side lies on the bed'); } else bridge = Math.max(bridge, one ? 0 : reach);
+    if (one || !held ? reach > 1.6 : reach > 28) { support += a; for (const i of r) hang.add(i); if (one || !held) add(`${mm(Math.min(reach, 999))} mm stick out over nothing at ${mm(points[faces[r[0]][0]][2])} mm height${where(r)}`, 'Put a slant of 45 degrees below it (rib, wedge), or turn the part so that this side lies on the bed'); else add(`a bridge of ${mm(reach)} mm at ${mm(points[faces[r[0]][0]][2])} mm height${where(r)} is too long to print without support`, 'Up to 25 mm hold. Put a wall or slants of 45 degrees below it, or end the opening in a gable'); } else bridge = Math.max(bridge, one ? 0 : reach);
   }
   const steep = regions(faces.length, (i) => n[i][2] <= -0.76 && n[i][2] >= -0.985 && faces[i].some((c) => points[c][2] > 0.3), beside);
-  let slant = 0;
+  let slant = 0, worst = null;
   for (const r of steep) { // narrow strips, such as the flanks of a thread, hold on to the line before
     const set = new Set(r), a = r.reduce((s, i) => s + area[i], 0);
     let rim = 0;
     for (const i of r) for (const { a: p, b: q, to } of beside(i)) if (!set.has(to)) rim += Math.hypot(...sub(points[p], points[q]));
     if (a < 12 || (2 * a) / rim < 2.5) continue;
     slant += a;
+    if (!worst || a > worst.a) worst = { a, r };
     for (const i of r) hang.add(i);
   }
-  if (slant > 40) { support += slant; add(`${Math.round(slant)} mm² lean out by more than 50 degrees and need support`, 'Keep undersides at 45 degrees or steeper, or turn the part'); }
+  if (slant > 40) { support += slant; add(`${Math.round(slant)} mm² lean out by more than 50 degrees and need support, most at ${mm(boxOf(worst.r.flatMap((i) => faces[i].map((c) => points[c]))).min[2])} mm height${where(worst.r)}`, 'Keep undersides at 45 degrees or steeper, or turn the part'); }
   if (support > whole * 0.12) add('a large part of it needs support', 'Another side on the bed may save it: part("…", turn = [180, 0, 0])', true);
   // Walls. From points on the faces straight inwards until it comes out again.
   const rays = new Rays(mesh), pts = samples(mesh, area, n, faces.length > 20000 ? 700 : 1600);
@@ -153,23 +155,24 @@ function part(mesh, { bed = [220, 220, 250], name = '' } = {}) {
   if (thinN >= 3) add(`${thin < 0.4 ? 'a wall is' : 'the thinnest wall is'} only ${mm(thin)} mm, near x ${mm(thinAt[0])}, y ${mm(thinAt[1])}, z ${mm(thinAt[2])}`, thin < 0.4 ? 'A 0.4 mm nozzle leaves it out. Make it 0.9 mm or more; 1.6 to 2.4 mm where it carries something' : 'Make it at least 0.9 mm, 1.6 to 2.4 mm where it carries something', thin < 0.4 && thinN > 8);
   if (w > bed[0] || d > bed[1] || h > bed[2]) { const turned = w <= bed[1] && d <= bed[0] && h <= bed[2]; if (!turned) add(`with ${mm(w)} × ${mm(d)} × ${mm(h)} mm it does not fit on a bed of ${bed.join(' × ')} mm`, 'Make it smaller, lay it otherwise, or cut it into two parts with pins', true); }
   const skin = Math.min(vol, whole * 0.85), used = skin + (vol - skin) * 0.15;
-  return { found, box, volume: vol, area: whole, foot, bridge, support, hang, bodies: bodies.length, thin: thinN >= 3 ? thin : null, gram: used * PLA, minutes: used / 9 / 60 + (h / 0.2) * 0.07 + 4 };
+  return { found: laser ? found.filter((f) => f.kept) : found, box, volume: vol, area: whole, foot, bridge, support, hang, bodies: bodies.length, thin: thinN >= 3 ? thin : null, gram: used * PLA, minutes: used / 9 / 60 + (h / 0.2) * 0.07 + 4 };
 }
 
 /** Whether parts that stand together run into each other, and how much play they have. @param parts [{ name, tree, mesh }] in their places */
-function fits(parts, tick) {
+function fits(parts, { tick, laser = false } = {}) {
   const found = [], play = [];
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
     const a = parts[i], b = parts[j], p = boxOf(a.mesh.points), q = boxOf(b.mesh.points);
     if ([0, 1, 2].some((k) => p.min[k] > q.max[k] + 2 || q.min[k] > p.max[k] + 2)) continue;
     const both = compute({ op: 'intersection', of: [a.tree, b.tree] }, { tick }), v = volume(both);
     if (v > 0.3) { const c = boxOf(both.points); found.push({ what: `${a.name} and ${b.name} run into each other: ${mm(v)} mm³, x ${mm(c.min[0])} to ${mm(c.max[0])}, y ${mm(c.min[1])} to ${mm(c.max[1])}, z ${mm(c.min[2])} to ${mm(c.max[2])}`, fix: 'Leave 0.2 mm on each side for parts that are pushed together, 0.3 to 0.4 mm for parts that move', grave: true }); continue; }
+    if (laser) continue; // the beam itself makes the play
     // From one part across the gap to the other, where their walls face each other.
     const sa = survey(a.mesh), sb = survey(b.mesh), rays = new Rays(b.mesh), gaps = [];
     for (const s of samples(a.mesh, sa.area, sa.n, 1800)) { const o = s.at.map((v2, k) => v2 - s.n[k] * 0.02), hit = rays.hit(o, s.n, 1.22, 0); if (hit && dot(sb.n[hit.i], s.n) < -0.93) gaps.push({ t: Math.max(0, hit.t - 0.02), up: Math.abs(s.n[2]) > 0.9 }); }
     const side = gaps.filter((g) => !g.up).map((g) => g.t).sort((x, y) => x - y);
     if (side.length < 6) continue;
-    const least = side[Math.floor(side.length * 0.05)];
+    const least = side[Math.floor(side.length * 0.25)]; // one side may rest against the other on purpose
     play.push({ a: a.name, b: b.name, least });
     if (least < 0.08) found.push({ what: `${a.name} and ${b.name} have ${least < 0.01 ? 'no play' : `only ${mm(least)} mm play`} where they go into each other`, fix: 'Leave 0.15 to 0.2 mm on each side for a push fit, 0.3 mm for one that slides', grave: least < 0.02 });
   }

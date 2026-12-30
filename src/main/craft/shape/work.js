@@ -13,6 +13,7 @@ const checks = require('./checks');
 const files = require('./files');
 const view = require('./view');
 const native = require('./native');
+const { rgb } = require('./paint');
 
 const mm = (v) => String(Math.round(v * 100) / 100);
 const cleanName = (s) => String(s).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 48) || 'Shape';
@@ -38,6 +39,14 @@ function cut(tree, z, box) {
   return { rings: out, area };
 }
 
+/** The far half of everything, to look inside: whether a lid grips, a floor is thick enough, a pin reaches its hole. */
+function inside(all, box) {
+  const x = (box.min[0] + box.max[0]) / 2 + 0.0137, lo = box.min.map((v) => v - 5), hi = box.max.map((v) => v + 5), points = [[lo[0], lo[1]], [x, lo[1]], [x, hi[1]], [lo[0], hi[1]]].flatMap(([a, b]) => [[a, b, lo[2]], [a, b, hi[2]]]);
+  const half = { solid: solid(points, [[0, 6, 4, 2], [1, 3, 5, 7], [0, 2, 3, 1], [2, 4, 5, 3], [4, 6, 7, 5], [6, 0, 1, 7]]) };
+  const pale = (c) => { const n = rgb(c).map((v) => Math.round(255 - (255 - v) * 0.4)); return `#${n.map((v) => v.toString(16).padStart(2, '0')).join('')}`; };
+  return all.map((p) => { const cutColor = pale(p.color), m = compute({ op: 'intersection', of: [{ solid: solid(p.points, p.faces) }, half] }); return { ...p, points: m.points, faces: m.faces, mark: (i) => (m.faces[i].every((c) => Math.abs(m.points[c][0] - x) < 1e-4) ? cutColor : null) }; }).filter((p) => p.faces.length);
+}
+
 /** @returns { files, pictures, facts, notes, found } */
 function make({ source, title, dir, options = {} }, { step = () => {} } = {}) {
   const shape = run(source, { library: PROGRAM }), bed = bedOf(options), name = cleanName(title);
@@ -52,22 +61,23 @@ function make({ source, title, dir, options = {} }, { step = () => {} } = {}) {
     colors.add(color);
     return { name: p.name || (shape.parts.length > 1 ? 'rest' : ''), tree: p.tree, turn: p.turn, mesh, color };
   });
-  step('Checking whether it can be printed');
+  const laser = /^(?:yes|true|1|on)$/i.test(options.laser || '');
+  step(laser ? 'Laying out the plates' : 'Checking whether it can be printed');
   // Each part as it is printed: turned, set down, and next to the others.
   const laid = parts.map((p) => {
     const m = spin(...p.turn), pts = p.turn.some(Boolean) ? p.mesh.points.map((q) => on(m, q)) : p.mesh.points, b = checks.boxOf(pts), mid = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, b.min[2]];
-    return { ...p, points: pts.map((q) => [q[0] - mid[0], q[1] - mid[1], q[2] - mid[2]]), faces: p.mesh.faces, open: p.mesh.open, pinched: p.mesh.pinched, size: b.size };
+    return { ...p, points: pts.map((q) => [q[0] - mid[0], q[1] - mid[1], q[2] - mid[2]]), faces: p.mesh.faces, open: p.mesh.open, pinched: p.mesh.pinched, size: b.size, from: p.turn.some(Boolean) ? null : mid };
   });
   let x = 0, y = 0, deep = 0;
   const wide = Math.max(bed[0] - 10, ...laid.map((p) => p.size[0])), rows = [];
   for (const p of [...laid].sort((a, b) => b.size[1] - a.size[1])) { if (x && x + p.size[0] > wide) (x = 0), (y += deep + 8), (deep = 0); rows.push([p, x, y]); x += p.size[0] + 8; deep = Math.max(deep, p.size[1]); }
   const right = Math.max(...rows.map(([p, a]) => a + p.size[0])), far = Math.max(...rows.map(([p, , b]) => b + p.size[1])), found = [], notes = [];
   for (const [p, a, b] of rows) { const dx = a + p.size[0] / 2 - right / 2, dy = b + p.size[1] / 2 - far / 2; p.lies = p.points.map((q) => [q[0] + dx, q[1] + dy, q[2]]); }
-  const got = laid.map((p) => checks.part(p, { bed, name: parts.length > 1 ? p.name : '' }));
+  const got = laid.map((p) => checks.part(p, { bed, laser, name: parts.length > 1 ? p.name : '' }));
   got.forEach((g) => found.push(...g.found));
-  if (parts.length > 1 && (right > bed[0] || far > bed[1]) && !found.some((f) => /does not fit/.test(f.what))) notes.push('All parts together do not fit on the bed at once; print them one after the other.');
+  if (!laser && parts.length > 1 && (right > bed[0] || far > bed[1]) && !found.some((f) => /does not fit/.test(f.what))) notes.push('All parts together do not fit on the bed at once; print them one after the other.');
   let play = [];
-  if (parts.length > 1) { step('Checking whether the parts fit together'); const f = checks.fits(parts); found.push(...f.found); play = f.play; }
+  if (parts.length > 1) { step('Checking whether the parts fit together'); const f = checks.fits(parts, { laser }); found.push(...f.found); play = f.play; }
 
   step('Writing the files');
   const out = [], write = (f, data, what) => { const file = path.join(dir, f); fs.writeFileSync(file, data); out.push({ path: file, what }); return file; };
@@ -78,23 +88,24 @@ function make({ source, title, dir, options = {} }, { step = () => {} } = {}) {
   const box = checks.boxOf(all.flatMap((p) => p.points)), sum = (k) => got.reduce((n, g) => n + (g[k] || 0), 0), thin = Math.min(...got.map((g) => g.thin ?? Infinity));
   const long = (m) => { m = Math.max(5, Math.round(m / 5) * 5); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; }, facts = { size: `${box.size.map(mm).join(' × ')} mm` };
   if (parts.length > 1) facts.parts = parts.length;
-  Object.assign(facts, { volume: `${mm(sum('volume') / 1000)} cm³`, material: `about ${Math.max(1, Math.round(sum('gram')))} g of PLA`, time: `${long(sum('minutes'))} on a fast printer, ${long(sum('minutes') * 2.4)} on an older one`, support: sum('support') > 20 ? `${Math.round(sum('support'))} mm² need it` : 'none needed' });
-  if (Number.isFinite(thin)) facts['thinnest wall'] = `${mm(thin)} mm`;
+  if (laser) Object.assign(facts, { sheet: `${[...new Set(laid.map((p) => mm(p.size[2])))].join(' and ')} mm thick, ${mm(right)} × ${mm(far)} mm for all pieces side by side` });
+  else Object.assign(facts, { volume: `${mm(sum('volume') / 1000)} cm³`, material: `about ${Math.max(1, Math.round(sum('gram')))} g of PLA`, time: `${long(sum('minutes'))} on a fast printer, ${long(sum('minutes') * 2.4)} on an older one`, support: sum('support') > 20 ? `${Math.round(sum('support'))} mm² need it` : 'none needed' });
+  if (!laser && Number.isFinite(thin)) facts['thinnest wall'] = `${mm(thin)} mm`;
   if (play.length) facts.play = play.map((p) => `${mm(p.least)} mm between ${p.a} and ${p.b}`).join('; ');
   const values = Object.entries(shape.values).slice(0, 12).map(([k, v]) => `${k} = ${Array.isArray(v) ? v.map(mm).join(' × ') : typeof v === 'number' ? mm(v) : `“${v}”`}`.slice(0, 40));
-  const drawing = write(`${name} drawing.png`, view.sheet({ title, meshes: all, lines: values }).png(1), 'from all sides, with measures');
-  const warn = found.map((f) => `! ${f.what}`.slice(0, 66)), lay = view.plate({ meshes: flat.map((p, i) => ({ ...p, mark: (k) => (got[i].hang.has(k) ? '#e0483e' : null) })), bed, lines: [`Bed ${bed.slice(0, 2).join(' × ')} mm`, `Material: ${facts.material}`, `Time: ${facts.time}`, `Support: ${facts.support}`, ...(play.length ? play.map((p) => `Play ${p.a} / ${p.b}: ${mm(p.least)} mm`) : []), ...warn] });
+  const drawing = write(`${name} drawing.png`, view.sheet({ title, meshes: all, inside: laser ? null : inside(all, box), lines: values }).png(1), 'from all sides, with measures');
+  const warn = found.map((f) => `! ${f.what}`.slice(0, 66)), lay = view.plate({ meshes: flat.map((p, i) => ({ ...p, mark: (k) => (got[i].hang.has(k) ? '#e0483e' : null) })), bed, title: laser ? 'Cut from the sheet' : 'On the printer', lines: laser ? [`Sheet: ${facts.sheet}`, ...warn] : [`Bed ${bed.slice(0, 2).join(' × ')} mm`, `Material: ${facts.material}`, `Time: ${facts.time}`, `Support: ${facts.support}`, ...(play.length ? play.map((p) => `Play ${p.a} / ${p.b}: ${mm(p.least)} mm`) : []), ...warn] });
   const plate = path.join(dir, 'plate.png');
   fs.writeFileSync(plate, lay.png(1));
 
   const lib = used(source);
   write(`${name}.scad`, `// ${title}. Made by Bob. Opens in OpenSCAD (openscad.org); change the numbers below and press F6.\n$fa = 4; $fs = 0.5;\n\n${source.trim()}\n${lib ? `\n// ---- pieces from Bob's collection that are used above ----\n${lib}\n` : ''}`, 'the same shape for OpenSCAD, with all its numbers to change');
   // What has the same outline all the way up can be cut from a sheet as well.
-  const sheets = [], laser = /^(?:yes|true|1|on)$/i.test(options.laser || '');
-  for (const p of parts) {
-    const b = checks.boxOf(p.mesh.points);
+  const sheets = [];
+  for (const p of laid) { // as it lies, not as it stands in the whole
+    const b = checks.boxOf(p.points);
     if (!laser && b.size[2] > 12) continue;
-    const c = cut(p.tree, b.min[2] + b.size[2] / 2, b), v = got[parts.indexOf(p)].volume;
+    const c = cut({ solid: solid(p.points, p.faces) }, b.min[2] + b.size[2] / 2, b), v = got[laid.indexOf(p)].volume;
     if (c.rings.length && (laser || Math.abs(c.area * b.size[2] - v) < v * 0.004)) sheets.push({ name: p.name || title, rings: c.rings });
   }
   if (sheets.length) write(`${name} outline.svg`, files.outlineSvg(sheets), 'real size, for a laser cutter or for Tinkercad');

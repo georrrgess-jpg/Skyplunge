@@ -20,11 +20,11 @@ function measure({ request = '', made, source = '' }) {
   return out;
 }
 
-const rubric = `Judge it as a mechanical engineer who will print it tonight and use it tomorrow. The first picture is the thing from all sides with its measures, the second how it lies on the printer and from below; red needs support.
+const rubric = `Judge it as a mechanical engineer who will print it tonight and use it tomorrow. The first picture is the thing from all sides with its measures and a cut through its middle from front to back, cut faces pale, the second how it lies on the printer and from below; red needs support.
 1. Does it do its job? Go through using it step by step: does the phone, cable, screw, hand or tool really fit, is the opening on the right side, does a stand keep from tipping, can the screwdriver reach the screw?
 2. Every wish is in it: sizes, number of holes, words, parts. Words can be read from the side that is seen, are not mirrored and touch nothing.
 3. Strength: walls 1.6 to 3 mm, ribs or fillets where something is loaded, no thin necks, layers not pulled apart by the load.
-4. Printing: a flat face on the bed, no support that a better design would save, play between parts of 0.2 to 0.4 mm.
+4. Printing: a flat face on the bed, no support that a better design would save, play between parts of 0.2 to 0.4 mm. Not for a laser: there each plate has to be flat, and its tabs fill their slots.
 5. Looks: edges that hands touch are rounded, things are centred and in line, nothing pokes out by a millimetre, proportions of a product one would buy.
 7 is a usable first try, 9 is something an expert would publish.`;
 

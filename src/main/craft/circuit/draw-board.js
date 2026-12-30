@@ -65,7 +65,7 @@ function draw(c, plan, { title = '', screens = {} } = {}) {
   const H = Math.ceil(base + Math.max(1, ...items.map((i) => i.h)) * P + under * step + 56);
   const p = new Paint(W, H, { background: '#ffffff' });
   const say = (tx, ty, s, o = {}) => p.text(tx, ty, s, { size: 13, fill: '#1c2430', anchor: 'middle', ...o });
-  if (title) p.text(30, 40, title, { size: 26, bold: true, fill: '#17202c' });
+  if (title) p.text(30, 40, title, { size: Math.max(15, Math.min(26, 26 * (W - 290) / p.widthOf(title, { size: 26, bold: true }))), bold: true, fill: '#17202c' });
   if (title) p.text(W - 30, 40, 'Breadboard, seen from above', { size: 15, fill: '#66707d', anchor: 'end' });
 
   // ----- the breadboard -----
@@ -91,12 +91,13 @@ function draw(c, plan, { title = '', screens = {} } = {}) {
   const sorted = lanes(long.map((l) => l.x));
   sorted.forEach((i, k) => { const l = long[i], y = floor + 20 + k * lane; drawn.push([[...l.start, [l.x[0], y], [l.x[1], y], ...l.end], l.w]); });
   const inner = plan.wires.filter((w) => !w.from.includes('.') && !w.to.includes('.'));
+  let sag = 0;
   for (const w of inner) {
     const a = at(w.from), z = at(w.to), side = (h) => (/^[+-]/.test(h) ? h[1] : 'fghij'.includes(h[0]) ? 't' : 'b');
     if (/^[+-]b/.test(w.from) && /^[+-]t/.test(w.to)) { far++; const sx = X(cols + 0.3) + 6 + far * step; drawn.push([[a, [sx, a[1]], [sx, z[1]], z], w]); } else if (/^[+-]/.test(w.to) && side(w.from) !== side(w.to)) { // to the rail on the other side: down beside the part, not over it
       const sx = X(plan.around(Number(w.from.slice(1))) - 1), jog = Y(z[1] < a[1] ? -1.45 : 12.45);
       drawn.push([[a, [sx, a[1]], ...(Math.abs(sx - z[0]) < 3 ? [[z[0], a[1]]] : [[sx, jog], [z[0], jog]]), z], w]);
-    } else if (a[1] === z[1]) { const between = plan.legs.map((l) => l.hole).concat(plan.wires.flatMap((o) => [o.from, o.to])).some((h) => !h.includes('.') && h !== w.from && h !== w.to && at(h)[1] === a[1] && at(h)[0] > Math.min(a[0], z[0]) && at(h)[0] < Math.max(a[0], z[0])); drawn.push([between ? [a, [a[0], a[1] + P * 0.5], [z[0], z[1] + P * 0.5], z] : [a, z], w]); } else drawn.push([[a, z], w]);
+    } else if (a[1] === z[1]) { const between = plan.legs.map((l) => l.hole).concat(plan.wires.flatMap((o) => [o.from, o.to])).some((h) => !h.includes('.') && h !== w.from && h !== w.to && at(h)[1] === a[1] && at(h)[0] > Math.min(a[0], z[0]) && at(h)[0] < Math.max(a[0], z[0])); const out = P * (0.45 + 0.3 * (between ? sag++ % 3 : 0)) * (a[1] < Y(5) ? -1 : 1); drawn.push([between ? [a, [a[0], a[1] + out], [z[0], z[1] + out], z] : [a, z], w]); } else drawn.push([[a, z], w]);
   }
   // The parts lie on the board, long wires go under them, short ones too.
   for (const [pts, w] of drawn.filter((d) => inner.includes(d[1]))) cable(pts, w.color, pts.length === 2);
@@ -106,7 +107,8 @@ function draw(c, plan, { title = '', screens = {} } = {}) {
   const lead = (h, x2, y2) => { const [x1, y1] = at(h); p.line(x1, y1, x2, y2, { stroke: '#6f757c', width: 3.4, cap: 'round' }); p.line(x1, y1, x2, y2, { stroke: '#c5cad0', width: 1.8, cap: 'round' }); };
   for (const pl of plan.places.filter((q) => !q.beside)) {
     const part = c.byId.get(pl.part.toLowerCase()), { lib, type } = part, hs = Object.values(pl.pins), pts = hs.map(at), cx = pts.reduce((n, q) => n + q[0], 0) / pts.length, cy = pts.reduce((n, q) => n + q[1], 0) / pts.length, minX = Math.min(...pts.map((q) => q[0])), maxX = Math.max(...pts.map((q) => q[0])), minY = Math.min(...pts.map((q) => q[1])), maxY = Math.max(...pts.map((q) => q[1]));
-    const tag = (s, x0 = cx + P * 0.72) => p.text(x0, cy + p.widthOf(s, { size: 12, bold: true }) / 2, s, { size: 12, bold: true, fill: '#1c2430', turn: -90 });
+    const beside2 = plan.places.some((q) => !q.beside && q !== pl && Object.values(q.pins).length === 2 && Object.values(q.pins).every((h) => Math.abs(at(h)[0] - cx - P) < 1)); // then its name stands at the left
+    const tag = (s, x0 = cx + P * 0.72) => p.text(beside2 ? 2 * cx - x0 + 9 : x0, cy + p.widthOf(s, { size: 12, bold: true }) / 2, s, { size: 12, bold: true, fill: '#1c2430', turn: -90 });
     if (lib.sits.as === 'two' && !lib.sits.flat) {
       hs.forEach((h) => lead(h, cx, cy));
       if (type === 'resistor') {
