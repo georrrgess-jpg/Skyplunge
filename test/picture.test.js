@@ -94,6 +94,12 @@ test('a QR code has its marks, and what is too long for one is said', () => {
   assert.throws(() => qr.matrix('x'.repeat(400)), (e) => e.mend);
 });
 
+test('the installed Bob has every file that the design desk needs', () => {
+  const { files } = require('../package.json').build, code = fs.readdirSync(path.join(__dirname, '../src/main/craft/picture')).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(__dirname, '../src/main/craft/picture', f), 'utf8')).join('\n');
+  // Of the packages only single files are packed, so that is the file to ask for.
+  for (const [, name] of code.matchAll(/require\('([^.'][^']*)'\)/g)) if (!require('module').isBuiltin(name) && name !== 'electron') assert.ok(files.includes(`node_modules/${name}`), name);
+});
+
 test('facts are found in a wish', () => {
   assert.deepEqual(facts('call 555 0199 204 or mail a@b.example, tickets $15, see shop.example.com/x'), ['555 0199 204', 'a@b.example', '$15', 'shop.example.com/x']);
 });
@@ -138,7 +144,7 @@ test('a design has exactly the pixels it should have, right up to every edge', {
     const p = png.decode(fs.readFileSync(made.files.find((f) => f.path.endsWith('Edge.png')).path)), at = (x, y) => [...p.data.subarray((y * p.w + x) * 4, (y * p.w + x) * 4 + 3)];
     assert.deepEqual([p.w, p.h], [w, h], size);
     for (const y of [0, h - 1]) { assert.deepEqual(at(0, y), [0, 0, 0], size); assert.deepEqual(at(w - 1, y), [0, 0, 255], size); assert.deepEqual(at(w >> 1, y), [255, 0, 0], size); }
-    if (made.files.some((f) => f.path.endsWith('.pdf'))) assert.equal((await require('pdf-lib').PDFDocument.load(fs.readFileSync(made.files.find((f) => f.path.endsWith('.pdf')).path))).getPageCount(), 1, size);
+    if (made.files.some((f) => f.path.endsWith('.pdf'))) assert.equal((await require('pdf-lib/dist/pdf-lib.min.js').PDFDocument.load(fs.readFileSync(made.files.find((f) => f.path.endsWith('.pdf')).path))).getPageCount(), 1, size);
   }));
 });
 
@@ -150,7 +156,7 @@ test('the version that stays is written as PNG, print PDF and PSD, and only that
   assert.match(made.source, /27cqmin/);
   assert.match(JSON.stringify(asked[1]), /art director.*input_image/);
   assert.equal(fs.existsSync(path.join(dir, 'v1', 'Wedding invitation.png')), false);
-  const { PDFDocument } = require('pdf-lib'), [page] = (await PDFDocument.load(fs.readFileSync(made.files[1].path))).getPages(), mm = (n) => Math.round((n / 72) * 25.4);
+  const { PDFDocument } = require('pdf-lib/dist/pdf-lib.min.js'), [page] = (await PDFDocument.load(fs.readFileSync(made.files[1].path))).getPages(), mm = (n) => Math.round((n / 72) * 25.4);
   assert.deepEqual([mm(page.getWidth()), mm(page.getHeight()), mm(page.getTrimBox().x), mm(page.getTrimBox().width)], [154, 216, 3, 148]);
   const p = png.decode(fs.readFileSync(made.files[0].path));
   assert.deepEqual([p.w, p.h], [1748, 2480]);

@@ -9,8 +9,8 @@ h1{font-size:16cqmin;font-weight:600;line-height:.98;letter-spacing:-.035em}
 .foot{display:grid;grid-template-columns:1fr 15cqmin;gap:5cqmin;align-items:end}
 </style>
 <page size="letter" fonts="Fraunces + Onest" ground="#f4efe0" ink="#1f3a2a" accent="#d9482b" second="#e9b949">
-<svg class="leafs" data-layer="Garden" viewBox="0 70 850 436" preserveAspectRatio="xMidYMax slice">
-<rect width="850" height="506" fill="#1f3a2a"/>
+<svg class="leafs" data-layer="Garden" viewBox="-90 60 1030 446" preserveAspectRatio="xMidYMax slice">
+<rect x="-100" width="1050" height="506" fill="#1f3a2a"/>
 <circle cx="640" cy="190" r="112" fill="#e9b949"/>
 <g fill="none" stroke="#7fa65a" stroke-width="9" stroke-linecap="round"><path d="M120 506C124 380 112 300 130 210M330 506C330 420 338 350 326 290M520 506C516 440 528 390 520 330M735 506C738 440 726 400 736 352"/></g>
 <g fill="#7fa65a"><path d="M122 420C60 410 34 370 28 326C84 334 120 366 122 420ZM121 352C180 340 204 300 206 258C156 268 122 300 121 352ZM329 440C274 434 250 400 246 362C294 368 326 396 329 440ZM332 400C384 392 406 358 408 322C362 330 334 358 332 400ZM520 446C566 440 590 410 592 376C548 382 520 408 520 446ZM736 460C690 452 668 424 666 392C708 398 734 420 736 460ZM735 440C776 434 798 408 800 376C760 382 736 404 735 440Z"/></g>

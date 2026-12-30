@@ -71,7 +71,7 @@ async function layered(stage, { w, h }, scale) {
 
 /** Pages for the printer: the real page in the middle, and round it what the knife may cut into, mirrored from the edge. */
 async function forPrint(pages) {
-  const { PDFDocument } = require('pdf-lib'), doc = await PDFDocument.create(), pt = (mm) => (mm / 25.4) * 72, b = pt(BLEED);
+  const { PDFDocument } = require('pdf-lib/dist/pdf-lib.min.js'), doc = await PDFDocument.create(), pt = (mm) => (mm / 25.4) * 72, b = pt(BLEED);
   for (const { pdf, image, size } of pages) {
     const [w, h] = size.mm.map(pt), page = doc.addPage([w + 2 * b, h + 2 * b]), n = Math.round((BLEED / size.mm[0]) * image.w), { w: iw, h: ih } = image;
     const put = async (x, y, cw, ch, flip, at) => { const im = await doc.embedPng(png.encode(png.cut(image, x, y, cw, ch, flip))); page.drawImage(im, { x: at[0], y: at[1], width: at[2], height: at[3] }); };
@@ -179,7 +179,7 @@ async function sheet(stage, shown, dir) {
 
 async function joined(pages) {
   if (pages.length === 1) return pages[0].pdf;
-  const { PDFDocument } = require('pdf-lib'), doc = await PDFDocument.create();
+  const { PDFDocument } = require('pdf-lib/dist/pdf-lib.min.js'), doc = await PDFDocument.create();
   for (const { pdf } of pages) { const from = await PDFDocument.load(pdf); doc.addPage((await doc.copyPages(from, [0]))[0]); }
   return Buffer.from(await doc.save());
 }
