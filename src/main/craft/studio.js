@@ -9,7 +9,8 @@ const path = require('path');
 const { read, writeSync } = require('../safe-file');
 
 const VERSIONS = 16, PAGES = 12; // kept for one thing
-const SIZES = { small: 520, large: 1600 };
+const SIZES = { small: 520, middle: 960, large: 1600 };
+const AGAIN_MS = 3000; // the full view may have been opened in the middle of it, so it is told the newest picture now and then
 const SOUND = /\.(?:mp3|wav|ogg|flac|m4a)$/i, SOUND_MOST = 60 * 1048576;
 const PLAIN = /\.(?:png|jpe?g)$/i;
 const TEXT_MOST = 4000;
@@ -63,12 +64,16 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     const run = { tool: tool.key, versions: [], said: [], making: false };
     under.set(job.id, run);
     changed();
+    dress();
+    watching ||= setInterval(() => under.forEach((x, id) => look({ id }, x, true)), AGAIN_MS);
+    watching.unref?.();
     return {
       critic: { ...critic, measure(given) {
         const local = critic.measure(given);
         run.versions.push({ n: run.versions.length + 1, picture: given.made.pictures?.[0] || '', score: null, findings: words(local.findings) });
         run.making = false;
         changed();
+        look(job, run);
         return local;
       } },
       async think(input, how) {
@@ -78,13 +83,39 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
         run.said.push(...jobs.heard(job));
         run.making = false;
         const more = run.said.length ? [...input, { role: 'user', content: [{ type: 'input_text', text: `Since then the user has added this, and it counts more than what was asked before:\n- ${run.said.join('\n- ')}` }] }] : input;
-        const reply = await think(more, how), last = run.versions.at(-1), score = /^\s*score:\s*([\d.]+)/mi.exec(reply)?.[1], wrong = /^\s*wrong:\s*(.+)$/mi.exec(reply)?.[1];
+        const reply = await think(more, how);
+        run.title ||= cut(/^\s*title:\s*(.+)$/mi.exec(reply)?.[1] || '', 200);
+        const last = run.versions.at(-1), score = /^\s*score:\s*([\d.]+)/mi.exec(reply)?.[1], wrong = /^\s*wrong:\s*(.+)$/mi.exec(reply)?.[1];
         if (last && score !== undefined) Object.assign(last, { score: number(score), findings: wrong && !/^nothing\b/i.test(wrong) ? words(wrong.split('|').map((s) => s.trim())) : [] });
         run.making = true;
         changed();
         return reply;
       },
     };
+  }
+  let watching = null;
+  /** The Workshop and the full view show the newest version where other jobs show their window. */
+  function look(job, run, again = false) {
+    const last = run.versions.findLast((v) => v.picture), deck = ctx.parts.deck;
+    if (!last || (again && !deck?.window?.())) return;
+    const shot = { id: job.id, src: dataOf(last.picture, 'middle') };
+    if (!shot.src) return;
+    if (!again && home()?.window?.()) home().tell('crew', { shot });
+    deck?.shot?.(shot);
+  }
+  /** On the bar, what came of it is a picture, and two things to do: to open it, and to say what should be different. */
+  function dress() {
+    const { cardOf } = jobs;
+    if (!cardOf || cardOf.dressed) return;
+    jobs.cardOf = (list) => {
+      const card = cardOf(list), things = list.map((j) => ({ j, p: j.ended === 'done' || j.state === 'done' ? shelf.get(became.get(j.id)) : null }));
+      if (!things.some((x) => x.p)) return card;
+      const face = ({ j, p }) => ({ title: p.title, kind: 'craft', state: 'done', lines: [], picture: dataOf(p.picture, 'small'), about: [craft.tools.get(p.tool)?.name, p.version > 1 && `version ${p.version}`].filter(Boolean).join(' · '), score: number(p.score), job: j.id });
+      if (list.length > 1) return card && { ...card, items: card.items.map((item) => { const x = things.find((y) => y.p && (y.j.title === item.title || y.p.title === item.title)); return x ? { ...item, ...face(x) } : item; }) };
+      const [{ p }] = things, file = p.files.find((f) => fs.existsSync(f.path))?.path;
+      return { type: 'jobs', items: [face(things[0])], acts: [{ label: 'Change something', send: 'island:home', data: `studio#${p.id}` }, ...(file ? [{ label: 'Open', send: 'island:open', data: file }] : []), ...(card?.acts || []).filter((a) => a.label === 'Undo')] };
+    };
+    jobs.cardOf.dressed = true;
   }
   /** A picture that is small enough to keep a dozen of, and to send to a page. */
   function shrink(from, width) {
@@ -133,7 +164,11 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     else if (settings.get('craftOpen')) Promise.resolve(job.over).then(() => open(entry.id)).catch(() => {});
     changed(true);
   }
-  const over = (job) => { under.delete(job.id); changed(true); };
+  const over = (job) => {
+    under.delete(job.id);
+    if (!under.size) clearInterval(watching), (watching = null);
+    changed(true);
+  };
   function forgetLooks(id) {
     if (!kept()[id]) return;
     delete kept()[id];
@@ -156,7 +191,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   }
   ctx.agent.on?.('jobs', () => (under.size || jobs.asides.some((j) => j.kind === 'craft')) && changed());
   ctx.onSettings?.((patch) => ['craftOk', 'craftPlaces', 'craftOpen', 'critic'].some((k) => k in (patch || {})) && changed(true));
-  ctx.onQuit?.(() => clearTimeout(due));
+  ctx.onQuit?.(() => (clearTimeout(due), clearInterval(watching)));
 
   /** How far it is: thinking, the first version, making it better, putting it away. */
   const stageOf = (job, run) => (/^Putting it into/.test(job.detail || '') ? 3 : run?.versions.length ? 2 : run?.making ? 1 : 0);
@@ -166,7 +201,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       const run = under.get(j.id), card = cards.get(j.id) || {}, tool = craft.tools.get(run?.tool || j.tool);
       const versions = (run?.versions || []).map(({ n, score, findings, picture }) => ({ n, score, findings, pictured: !!picture }));
       return {
-        id: j.id, title: cut(j.title, 200), ask: cut(j.text, 600), tool: tool?.key || '', toolName: tool?.name || '', kind: kindOfTool(tool), state: card.state || (j.paused ? 'paused' : j.state === 'background' ? 'working' : 'waiting'),
+        id: j.id, title: (!j.project && run?.title) || cut(j.title, 200), ask: cut(j.text, 600), tool: tool?.key || '', toolName: tool?.name || '', kind: kindOfTool(tool), state: card.state || (j.paused ? 'paused' : j.state === 'background' ? 'working' : 'waiting'),
         step: cut(j.detail || card.step, 200), stage: stageOf(j, run), versions, usd: j.spent?.usd || 0, at: j.at || j.since || 0, question: card.question ? { id: card.question, text: cut(card.step, 400) } : null, project: j.project || '',
       };
     });
@@ -243,7 +278,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     job(id) {
       const run = under.get(String(id)), job = jobs.find(String(id)), made = became.get(String(id)), p = made && shelf.get(made);
       if (p) return { made: line(p) };
-      return run && job ? { stage: stageOf(job, run), version: run.versions.length, score: run.versions.findLast((v) => v.score !== null)?.score ?? null, src: pictureOf({ job: id, size: 'large' }) } : null;
+      return run && job ? { stage: stageOf(job, run), version: run.versions.length, score: run.versions.findLast((v) => v.score !== null)?.score ?? null, toolName: craft.tools.get(run.tool)?.name || '', src: pictureOf({ job: id, size: 'middle' }) } : null;
     },
     /** @param tool the key of one, or '' for whoever fits best  @param project what is changed  @param like what is taken as the model for something new */
     async begin({ text, tool = '', project = '', like = '' } = {}) {

@@ -332,7 +332,7 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
     const words = h('span', { class: 'job-words' }, h('b', {}, job.title), job.detail && h('span', {}, job.detail));
     return h('li', { class: job.state },
       h(watch ? 'button' : 'div', { class: 'job-link', ...(watch && { onclick: () => go('crew', { open: job.id }), title: 'Watch this job in the Workshop' }) },
-        kind(({ web: 'globe', think: 'page', hands: 'window' })[job.kind] || 'flow'), words, h('small', {}, LATER[job.state])));
+        kind(({ web: 'globe', think: 'page', hands: 'window', craft: 'studio' })[job.kind] || 'flow'), words, h('small', {}, LATER[job.state])));
   };
   function showNow() {
     const { now } = v, on = !!now && v.state !== 'off';

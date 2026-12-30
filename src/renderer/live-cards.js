@@ -50,11 +50,18 @@ const money = (card) => make('div', 'money', make('div', 'from', make('b', '', c
 
 const news = (card) => make('div', 'news', make('ol', '', ...card.items.map((t) => make('li', '', t))), make('span', 'source', card.source));
 
+/** Something he made: its picture, with what, and how good it is */
+function thing(item) {
+  const img = /^data:image\/(?:png|jpeg);base64,/.test(item.picture || '') ? make('img') : null, rated = Number.isFinite(item.score);
+  if (img) (img.src = item.picture), (img.alt = '');
+  return make('div', 'thing', img, item.about || rated ? make('footer', '', make('span', '', item.about || ''), rated ? make('strong', '', `${Number.isInteger(item.score) ? item.score : item.score.toFixed(1)} out of 10`) : null) : null);
+}
+
 /** What jobs have brought: the heart of one, or a line for each of several */
 function jobs(card) {
   const line = (l) => make('div', `brought${l.best ? ' best' : ''}`, make('span', '', l.text), l.best ? make('em', '', l.best) : null, l.more ? make('strong', '', l.more) : null);
   return make('div', 'jobs-done', ...card.items.map((item, i) => {
-    const el = make('section', item.state === 'done' ? '' : 'bad', make('header', '', sign(item.state === 'done' ? 'done' : 'failed'), make('b', '', item.title)), ...item.lines.map(line));
+    const el = make('section', item.state === 'done' ? '' : 'bad', make('header', '', sign(item.state === 'done' ? 'done' : 'failed'), make('b', '', item.title)), ...(item.kind === 'craft' ? [thing(item)] : []), ...item.lines.map(line));
     el.dataset.kind = item.kind;
     el.style.setProperty('--n', i);
     return el;

@@ -8,12 +8,15 @@ import { Bob } from '../bob.js';
 import { hueOf } from '../deck-logic.js';
 import { flow } from './crew-flow.js';
 import { cents, results, time } from './results.js';
+import { points } from './score.js';
 
+// How each kind of work is called, its sign, and what he is seen doing at it. One that is new here counts as work behind the windows.
 const KIND = {
   web: { name: 'On the web', tag: 'Web', icon: 'globe', act: 'search' },
   pc: { name: 'Behind your windows', tag: 'Behind', icon: 'window', act: 'windows' },
   think: { name: 'Writing and thinking', tag: 'Writing', icon: 'text', act: 'write' },
   hands: { name: 'With the mouse', tag: 'Mouse', icon: 'hand', act: '' },
+  craft: { name: 'In the Studio', tag: 'Studio', icon: 'studio', act: 'build' }, // what it shows is the newest version of what it makes, and no window
 };
 const PROGRAM = { files: 'files', word: 'write', excel: 'maths', slides: 'chart', outlook: 'mail' };
 const SAYS = { working: 'Working', waiting: 'Waiting for a turn', after: 'Waiting for another job', polite: 'Waiting for the mouse', paused: 'Paused', asking: 'Needs your approval', yours: 'Your turn', answer: 'Waiting for your answer', resume: 'Ready to resume', done: 'Done', failed: 'Didn’t finish' };
@@ -30,7 +33,7 @@ const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png)
 /** The colour that Bob himself has just now. */
 const bobsOwn = () => globalThis.getComputedStyle?.(document.documentElement).getPropertyValue('--bob').trim() || '#FFB020';
 
-export async function mount(el, { call, on, ui, go: leadTo, open }) {
+export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) {
   const { h, icon, head, button, toast, empty, calm } = ui;
   let gone = false;
   const tried = (fn) => async (...a) => {
@@ -213,6 +216,26 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     followed = next?.id || '';
   }
 
+  /** How far something in the Studio has come: its newest version, and how good it is. The picture comes by itself with each new one. */
+  const making = new Map();
+  function drawMaking(job) {
+    const m = making.get(job.id), key = `${job.state}|${job.step}|${job.steps.length}`;
+    if (m?.key === key) return;
+    making.set(job.id, { ...m, key });
+    other('studio', 'job', job.id).then((got) => {
+      if (gone || !got || got.made) return;
+      making.set(job.id, { key, ...got });
+      if (isPicture(got.src)) shots.set(job.id, got.src);
+      if (onStage()?.id === job.id) drawStage();
+      look(job.id);
+    }, () => {});
+  }
+  /** Where it is being done: the window or page by name, or the program and which version it is at. */
+  function placeOf(job) {
+    if (job.kind !== 'craft') return job.place || KIND[job.kind].name;
+    const m = making.get(job.id);
+    return [m?.toolName || KIND.craft.name, m?.version > 0 && `version ${m.version}`, Number.isFinite(m?.score) && `${points(m.score)} out of 10`].filter(Boolean).join('  ·  ');
+  }
   /** What there is to see of a job that has no window. */
   function scenery(job) {
     const src = shots.get(job.id), pictured = isPicture(src) && !['files'].includes(job.program);
@@ -262,7 +285,8 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
       return;
     }
     const kind = KIND[job.kind];
-    plate.replaceChildren(icon(...ICONS[kind.icon]), h('span', { class: job.kind === 'web' ? 'cw-address' : '' }, job.place || kind.name));
+    plate.replaceChildren(icon(...ICONS[kind.icon]), h('span', { class: job.kind === 'web' ? 'cw-address' : '' }, placeOf(job)));
+    if (job.kind === 'craft') drawMaking(job);
     scenery(job);
     stage.style.setProperty('--hue', (bob.accent = hue(job)));
     bob.setState(moodOf(job.state));
@@ -337,9 +361,11 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     if (m.img.src !== src) m.img.src = src;
     const w = m.img.naturalWidth, hh = m.img.naturalHeight;
     if (!w) return;
-    const k = Math.max(W / w, H / hh) * CLOSER, x = Math.min(1, Math.max(0, job.spot?.x ?? 0.3)) * w * k, y = Math.min(1, Math.max(0, job.spot?.y ?? 0.2)) * hh * k;
+    // Of a window one sees the piece he is at, of something that is made the whole.
+    const whole = job.kind === 'craft', k = Math.max(W / w, H / hh) * (whole ? 1 : CLOSER), x = Math.min(1, Math.max(0, job.spot?.x ?? (whole ? 0.5 : 0.3))) * w * k, y = Math.min(1, Math.max(0, job.spot?.y ?? (whole ? 0.5 : 0.2))) * hh * k;
     const left = Math.min(0, Math.max(W - w * k, W * 0.42 - x)), over = Math.min(0, Math.max(H - hh * k, H * 0.5 - y));
     Object.assign(m.img.style, { width: `${w * k}px`, height: `${hh * k}px`, translate: `${left}px ${over}px` });
+    if (whole) return void (m.him.style.translate = `${Math.round(W * 0.88)}px ${Math.round(H * 0.72)}px`);
     m.him.style.translate = `${Math.round(Math.min(W - 24, Math.max(24, left + x + 26)))}px ${Math.round(Math.min(H - 22, Math.max(22, over + y + 8)))}px`;
     m.bob.lookAt(-0.9, -0.3);
   }
@@ -437,7 +463,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
   }
 
   // --- putting it together --------------------------------------------------------------------------
-  const calmLine = h('div', { class: 'cw-line' }), brought = results(ui, { call, draw: (s) => draw(s), tried }), clear = h('div', { class: 'cw-clear' }, ui.sure('Clear all results', 'The files I made stay where they are.', 'Clear them', () => ask('clear'), { kind: 'quiet' })), none = h('div', {}), title = h('h2', { class: 'h2' });
+  const calmLine = h('div', { class: 'cw-line' }), brought = results(ui, { call, draw: (s) => draw(s), tried, studio: (name, data) => other('studio', name, data), go: leadTo }), clear = h('div', { class: 'cw-clear' }, ui.sure('Clear all results', 'The files I made stay where they are.', 'Clear them', () => ask('clear'), { kind: 'quiet' })), none = h('div', {}), title = h('h2', { class: 'h2' });
   const boardBox = h('section', { class: 'cw-all' }, title, board);
 
   function top() {
@@ -514,6 +540,8 @@ export async function mount(el, { call, on, ui, go: leadTo, open }) {
     follow();
     const ids = new Set(state.jobs.map((j) => j.id));
     for (const id of shots.keys()) if (!ids.has(id)) shots.delete(id);
+    for (const id of making.keys()) if (!ids.has(id)) making.delete(id);
+    for (const j of state.jobs) if (j.kind === 'craft') drawMaking(j);
     top();
     drawLeft(state.ring || null);
     flowing.draw(state);
