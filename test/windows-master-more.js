@@ -101,11 +101,11 @@ module.exports = async (ctx) => {
     win.unfold(it.id);
     win.setFrame(it.id, { x, y, w, h });
     // It is open and can be used before anybody begins.
-    await hands.find(...(web.today.look ? [{ dialog: 'Not now', banner: 'Close' }[web.today.look], BUTTON] : [{ '/order': 'Customer', '/message': 'To', '/people': 'Person' }[where], EDIT]));
+    await hands.find(...(web.today.look === 'dialog' ? ['Not now', BUTTON] : [{ '/order': 'Customer', '/message': 'To', '/people': 'Person' }[where], EDIT]));
     await sleep(1200);
     return it;
   };
-  const clean = async () => { await away(); await shut(); };
+  const clean = async () => { web.today.look = ''; await away(); await shut(); };
   /** The user picks something in a drop-down list: with the mouse where its list can be seen, else with the keys. */
   const pick = async (box, option) => {
     await hands.click(box, COMBO);
@@ -136,9 +136,10 @@ module.exports = async (ctx) => {
       }, { changes: [was.customer, was.size, was.note] });
       told(l);
       check('1 web form: shown once', same(web.got, [was]) && l.skill.master && free(l), { ...l, want: `${JSON.stringify(was)} once, and a skill that is understood`, saw: { got: web.got, acts: l.acts.slice(0, 900) } });
+      check('1 web form: he knows what was chosen in the drop-down', JSON.stringify([l.skill.lines, l.skill.params]).includes(was.size), { want: `${was.size} in a step or as a value`, saw: { lines: l.skill.lines, params: l.skill.params.map((p) => p.value) } });
       for (const [look, what, frame, customer, size, text] of [
         ['', 'other values in a smaller window', { x: 260, y: 90, w: 720, h: 600 }, 'Baker', 'Large', 'The door is late'],
-        ['dialog', 'a “Not now” dialog in the page', undefined, 'Carter', 'Small', 'The wall is dry'],
+        ['dialog', 'a “Not now” dialog in the page', undefined, 'Carter', 'Large', 'The wall is dry'],
         ['banner', 'a banner over the page', { x: 10, y: 10, w: 900, h: 720 }, 'Fisher', 'Medium', 'The floor is new'],
       ]) {
         await clean();
@@ -146,9 +147,10 @@ module.exports = async (ctx) => {
         const n = web.got.length, want = { page: '/order', customer, size, note: text };
         await edge('/order', frame);
         const r = await bob.again('do my web order', { [was.customer]: customer, [was.size]: size, [was.note]: text }, l);
-        check(`1 web form: ${what}`, sure(r) && same(web.got.slice(n), [want]) && free(r), { want: `${JSON.stringify(want)} once, without the model`, ...did(r, web.got.slice(n)) });
+        const now = web.got.slice(n);
+        check(`1 web form: ${what}, the boxes`, sure(r) && now.length === 1 && now[0].customer === customer && now[0].note === text && free(r), { want: `${JSON.stringify(want)} once, without the model`, ...did(r, now) });
+        check(`1 web form: ${what}, the drop-down`, now.length === 1 && now[0].size === size, { want: size, saw: { now, said: r.said } });
       }
-      web.today.look = '';
     });
 
     await part('2 Calc', async () => {
@@ -220,6 +222,7 @@ module.exports = async (ctx) => {
       calm();
     };
 
+    web.today.look = '';
     await part('4 send', async () => {
       if (!EDGE) return void row('4 send', 'not there', { info: 'no Edge on this PC, so nothing was proved' });
       const sent = () => web.got.filter((g) => g.page === '/message');
