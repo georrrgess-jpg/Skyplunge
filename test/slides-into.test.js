@@ -159,3 +159,14 @@ test('in the whole app the sentence gets here', async (t) => {
   b.parts.craft.list = () => [{ id: 'd', tool: 'slides', title: 'Foxes', files: [{ path: file }], at: Date.now() }];
   for (const s of ['open it in Google Slides', 'put that deck into Canva', 'move the presentation to Google Slides', 'put this into Canva please']) assert.ok((await b.route(s)).all.includes('slides'), s); // and the job on the screen that it starts goes on to the agent
 });
+
+test('the slides and charts of a file that Bob really makes are counted right', async (t) => {
+  const { build } = require('../src/main/craft/slides/deck'), { pptx } = require('../src/main/craft/slides/pptx');
+  for (const name of ['quarter', 'volcanoes']) {
+    const made = build(fs.readFileSync(path.join(__dirname, 'decks', `${name}.deck`), 'utf8')), data = pptx(made), file = deck(t), charts = require('../src/main/library/zip').open(data).names.filter((k) => /^ppt\/charts\/chart\d+\.xml$/.test(k)).length;
+    fs.writeFileSync(file, data);
+    assert.equal(slideCount(data), made.slides.length, name);
+    assert.equal(slideCount(data.toString('utf8')), made.slides.length, 'also as the text that comes back from the net');
+    assert.equal(/leaves out charts/.test((await go(file, 'canva')).task), charts > 0, name);
+  }
+});
