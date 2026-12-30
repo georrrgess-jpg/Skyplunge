@@ -13,7 +13,7 @@ const planner = require('../crew/plan');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
 const { about } = require('../crew/about');
 const { made: madeIn, isCraft } = require('../crew/made');
-const { aware, names, goesOn: toldToGoOn, kept, picked, who, WHAT_OF } = require('../crew/aware');
+const { aware, takesBack, names, goesOn: toldToGoOn, kept, picked, who, WHAT_OF } = require('../crew/aware');
 const { num } = require('../crew/telling');
 const { Asking } = require('../crew/asking');
 const { Preview } = require('../crew/preview');
@@ -486,6 +486,11 @@ module.exports = (ctx) => {
       return done(list.length > 1 ? `All right, ${both(list.map(quoted))} go on after all.` : `All right, ${quoted(list[0])} goes on after all.`);
     } };
   }
+  /** What he has changed and told of last, when nothing came after it: then "undo that" is no key press in whatever window is in front. */
+  function changedNow({ made }) {
+    const p = past[0], entry = p?.state === 'done' && p.made && Date.now() - p.over < FRESH_MS ? ctx.parts.craft.get(p.made) : null, one = entry && made.find((x) => x.entry?.id === entry.id);
+    return one && (entry.versions?.length || entry.version || 1) > 1 && toldLast(p) ? { act: 'version', items: [one], which: 'before' } : null;
+  }
   const minding = {
     order: 5.95, heeds: 'all',
     brief: true,
@@ -500,7 +505,7 @@ module.exports = (ctx) => {
       if (!agent.running && toldToGoOn(text) && jobs.asides.some((j) => !j.own && j.paused)) return { care: 'certain', run: async () => (jobs.pauseAll(false), done('All going again.')) };
       const back = jobs.gone.length ? backAgain(text) : null;
       if (back) return back;
-      const now = around(), found = aware(text, now);
+      const now = around(), found = (!agent.running && takesBack(text) && changedNow(now)) || aware(text, now);
       if (!found) return null;
       const list = found.act === 'several' ? found.list : [found];
       // "Turn the essay into slides" makes slides, and leaves the essay as it is.
@@ -1212,6 +1217,7 @@ module.exports = (ctx) => {
       return done(said.act === 'pause' ? `Paused ${name}.` : `${name} goes on.`);
     } };
   }
+  const toldLast = (p) => !!p.line && ((agent.history || []).filter((h) => h.role === 'bob').at(-1)?.text || '').includes(p.line.slice(0, 80));
   /** Of the versions of one text only the newest counts, and what a tool made is a file already: "the essay" is not the slides from it. */
   function named(name, some) {
     const fresh = some.filter((p, i) => some.findIndex((x) => x.title === p.title) === i);
@@ -1221,8 +1227,7 @@ module.exports = (ctx) => {
   function toSave(name) {
     const some = past.filter((p) => p.state === 'done' && (p.show?.text || p.show?.table || (p.result && p.result !== p.line)));
     if (name) return /^(?:report|results?|research|comparison|findings)$/i.test(name) ? (Date.now() - (some[0]?.over || 0) < 3600e3 ? some[0] : null) : named(name.replace(/ (?:report|results?|research|comparison|findings|table|list|summary)$/i, ''), some);
-    const last = (agent.history || []).filter((h) => h.role === 'bob').at(-1)?.text || '';
-    return some[0] && some[0] === past[0] && !agent.running && some[0].line && last.includes(some[0].line.slice(0, 80)) ? some[0] : null;
+    return some[0] && some[0] === past[0] && !agent.running && toldLast(some[0]) ? some[0] : null;
   }
   /** Several things in one breath with nothing going on, of which at least two can go on side by side. What means the screen in front stays one request. */
   function severalIn(text, said) {
