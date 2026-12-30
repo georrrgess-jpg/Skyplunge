@@ -19,6 +19,7 @@ const essay = require('./essay');
 const GOOGLE = new Set(['gdocs', 'gsheets', 'gslides']);
 const CELLS = new Set(['gsheets', 'excelweb']); // desktop Excel forgets the clipboard with the esc that ends a copy
 const MAIL = new Set(['gmail', 'outlook', 'outlookweb']);
+const SHEETED = new Set(['gdocs', 'word', 'lowriter']); // where ctrl+enter is a new page
 const PAPERS = new Set(['gdocs', 'word', 'lowriter', ...CELLS, ...MAIL]);
 const EDIT = 50004, DOCUMENT = 50030;
 const FEW = 8, SEVERAL = 40; // paragraphs that are selected one by one; letters below which "twice" may well be meant
@@ -346,7 +347,7 @@ async function readBack(bob, place, data, { all = false } = {}, signal) {
       else await input.combo(['ctrl', 'shift', 'home'], signal);
       steady();
       if (stands(bob, place)) await input.combo(['ctrl', 'c'], signal);
-    }, { signal, patience: BUSY_MS }); // there is something before the cursor, so silence means that the page is not done yet
+    }, { signal, patience: bookOf(bob).mute === place.title ? 450 : BUSY_MS }); // there is something before the cursor, so silence means that the page is not done yet
     if (!text) return stands(bob, place) ? null : { away: true };
     const [item] = await clip.clipboard.read().catch(() => []), blob = item?.types?.includes('text/html') ? await item.getType('text/html').catch(() => '') : '';
     return { text, html: typeof blob === 'string' ? blob : await blob.text(), few };
@@ -430,7 +431,9 @@ async function land(bob, data, signal, paste) {
   const block = BLOCK.test(data.html || '') || /^\s*\n/.test(data.source || '') || (data.html !== undefined && (pieces(data.text).length > 1 || data.text.length > 200));
   const own = b.tail;
   // Google Docs leaves the cursor at the end of what was pasted. The next heading would go on in that line.
-  if (block && own && !own.ends) await press(['enter']);
+  // A list of sources begins a page. The cursor is known to be in the text here: in a comment these keys would send it.
+  if (data.page && SHEETED.has(app) && b.written.length > 1) await press(['ctrl', 'enter']);
+  else if (block && own && !own.ends) await press(['enter']);
   const sure = () => stands(bob, place) || (bob.uia.address && other(b.place, { ...place, title: titleOf(bob.front() || {}) }) === '');
   // Whatever they click from here on, also while he still looks, has moved the cursor away from his text.
   const put = (d) => paste(d, sure).then(() => void (b.wroteAt = Date.now()));
@@ -491,6 +494,7 @@ async function land(bob, data, signal, paste) {
     }
   }
   b.tail = { key: key(data.text), ends: !!v.ends };
+  b.mute = v.how === 'blank' ? place.title : ''; // nothing can be copied in there, so he does not wait for it a second time
   const name = `“${short(place.title)}”`;
   const wrong = {
     away: `Something else came to the front right after the text went into ${name}, so it is not checked. Bring it back and \`read\` it.`,
