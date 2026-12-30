@@ -22,7 +22,8 @@ function relate(params) {
       if (src.of || src.kind === 'choice' || src.kind === 'date' || !src.value) continue;
       const v = src.kind === 'file' ? base(src.value) : src.value;
       if (v.length < 3 || !new RegExp(`(?<![\\p{L}\\p{N}])${safe(v)}(?![\\p{L}\\p{N}])`, 'iu').test(p.value) || p.value === src.value) continue;
-      Object.assign(p, { of: src.key, like: p.value.replace(new RegExp(safe(v), 'i'), '{}'), ask: false });
+      Object.assign(p, { of: src.key, like: p.value.replace(new RegExp(safe(v), 'i'), '{}'), ask: false, ...(p.ask && !src.source ? { was: true } : {}) });
+      if (p.was) { src.ask = true; delete p.was; } // what was surely another one each time is told by the one that it follows from
       break;
     }
   });

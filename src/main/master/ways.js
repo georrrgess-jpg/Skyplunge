@@ -29,7 +29,7 @@ function disk(effects, places, texts = {}) {
       if (!dirTo) return null;
       if (dirFrom !== dirTo || e.what === 'moved') out.push(`disk ${e.what === 'moved' ? 'move' : 'copy'} ${from} => ${dirTo}`);
       if (path.posix.basename(from) !== path.posix.basename(to)) {
-        if (e.what === 'copied') return null; // a copy with another name in one go is not something that disk does
+        if (e.what === 'copied' && dirFrom === dirTo) return null; // a copy beside itself gets a name that nobody can tell before
         out.push(`disk rename ${dirTo}/${path.posix.basename(from)} => ${path.posix.basename(to, path.posix.extname(to))}`);
       }
     } else if (e.packs && places.short(e.packs) && !bad(e.packs)) out.push(`disk zip ${places.short(e.packs)} => ${to}`);

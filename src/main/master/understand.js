@@ -20,6 +20,7 @@ const NAV = new Set(['open', 'focus', 'tab', 'file']), WAITS = new Set(['expect'
 const COMMIT = /^(?:save\w*|export\w*|ok(?:ay)?|send\w*|submit\w*|done|finish\w*|apply|create\w*|add\w*|book\w*|print\w*|download\w*|convert\w*|publish\w*|upload\w*|order\w*|pay\w*|buy\w*|confirm\w*|search|find|go|sign up|register|place order|speichern|senden|absenden|fertig|übernehmen|drucken|enregistrer|envoyer|guardar|enviar)\b/i;
 const OPENS = /(?:…|\.{3})$/;
 const DONE = /\b(?:saved|sent|done|thanks?|thank you|success\w*|created|added|ready|completed?|booked|exported|submitted|received|confirmed|updated|uploaded|downloaded|printed|finished|registered|published|scheduled|deleted|gespeichert|gesendet|fertig|erstellt|hinzugefügt|erfolgreich|danke|enregistré|envoyé|merci|guardado|enviado|gracias)\b/i;
+const HOLDER = /^(?:\[|<+|\{+|%|_{2,}|«)\s*([\p{L}\p{N} _-]{2,30}?)\s*(?:\]|>+|\}+|%|_{2,}|»)$/u;
 const MOST_LEFT = 4, MOST_KNOWN = 120;
 
 const q = (s, n = 40) => `“${s.length > n ? `${s.slice(0, n - 1)}…` : s}”`;
@@ -39,7 +40,7 @@ function prune(steps) {
     if (op === 'set' && out[i].text !== undefined) {
       const box = boxOf(out[i].line);
       const again = out.findIndex((s, k) => k > i && opOf(s.line) === 'set' && boxOf(s.line) === box && s.screen === out[i].screen);
-      if (again > 0 && out.slice(i + 1, again).every((s) => opOf(s.line) === 'set' || (opOf(s.line) === 'press' && !COMMIT.test(presses(s.line)[0] || '')))) {
+      if (again > 0 && out.slice(i + 1, again).every((s) => opOf(s.line) === 'set')) {
         if (out[again].line !== out[i].line) left.push(`You put ${q(out[i].text || 'nothing')} into “${box}” first and then changed it`);
         out.splice(i--, 1);
         continue;
@@ -123,6 +124,9 @@ async function clearer(steps, acts, places) {
     if (opOf(s.line) === 'set') s.line = s.line.replace(/(?:\\n)+$/, '');
     s.text = s.text.replace(/[\r\n]+$/, '');
   }
+  // A box that is filled in by its name need not be marked first.
+  for (let i = steps.length - 2; i >= 0; i--) if (steps[i].line === 'key ctrl+a' && opOf(steps[i + 1].line) === 'set') steps.splice(i, 1);
+  steps.forEach((s, i) => { if (opOf(s.line) === 'set' && steps[i - 1]?.text && opOf(steps[i - 1].line) === 'set' && /\b(?:replace|ersetzen|remplacer|reemplazar)\b/i.test(boxOf(s.line))) s.over = steps[i - 1].text.trim(); });
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i], op = opOf(s.line), before = steps[i - 1], act = acts[s.i];
     // A program that is opened for a file: the file, whatever is open there today.
@@ -150,6 +154,10 @@ async function study(found, raw, { places, name = '' }) {
   // What was written on a page, looked for, or typed as a row is what a job like this is about, so it is another one next time.
   for (const s of steps) for (const part of s.parts || (s.text ? [s] : [])) {
     const g = found.gaps.find((x) => x.value === part.text?.trim());
+    if (g && HOLDER.test(g.value)) { Object.assign(g, { score: 0, stays: true, changes: false }); continue; } // "[Name]" in a template is what is looked for each time
+    const holder = part.over && HOLDER.exec(part.over)?.[1];
+    if (g && holder && g.kind !== 'date') Object.assign(g, { label: labelFor(holder), key: '', score: Math.max(g.score, 6) });
+    else if (g && holder) Object.assign(g, { label: labelFor(holder), key: '' });
     if (g && g.kind !== 'date' && !g.stays && (['type', 'write'].includes(opOf(s.line)) || /\b(?:search|find|look|suche\w*|such\w*|filter|recherche\w*|buscar)\b/i.test(part.field || '')) && g.value.length > 2) g.score = Math.max(g.score, 6);
   }
   const byStep = steps.map(() => []);
@@ -157,6 +165,16 @@ async function study(found, raw, { places, name = '' }) {
     if (!a.files?.length || !steps.length) return;
     const at = Math.max(0, steps.findLastIndex((s) => s.i <= k && !WAITS.has(opOf(s.line))));
     byStep[at].push(...a.files);
+  });
+  // "New folder" that is called "Miller" a moment later was "Miller" from the start.
+  byStep.forEach((mine, i) => {
+    for (const e of [...mine]) for (let k = i; ['made', 'folder', 'copied'].includes(e.what) && k < byStep.length; k++) {
+      const r = byStep[k].find((x) => x.what === 'renamed' && x.file === e.to);
+      if (!r) continue;
+      mine.splice(mine.indexOf(e), 1);
+      byStep[k][byStep[k].indexOf(r)] = { ...e, to: r.to };
+      break;
+    }
   });
   const lines = steps.map((s) => s.line), pieces = cut(steps, (i) => settled(byStep[i]).filter((e) => e.what !== 'changed'));
   const stages = [], gaps = [...found.gaps];

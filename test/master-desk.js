@@ -748,7 +748,7 @@ function station(t, { files = {}, desk: how = {}, setup = () => {}, profile = ''
   // --- the user's hands ------------------------------------------------------------------------------------------
   let at = Date.now();
   const emit = (e, after = 700) => part.watch.emit('event', { own: false, mods: [], at: (at += after), ...e });
-  const settled = async () => { do await sleep(5); while (desk.pending); await sleep(235); }; // Bob looks at the front window every 220 ms
+  const settled = async () => { do await sleep(5); while (desk.pending); await sleep(480); }; // Bob looks at the front window every 220 ms, and at what is in it after 380; nobody shows anything faster
   const point = (what) => { const d = desk.thing(what); if (!d) throw new Error(`the user finds no “${what}” in “${input.title}”: ${desk.things().map((x) => x.name).filter(Boolean).join(' | ')}`); return d; };
   const hands = {
     async click(what, { button = 'left', count = 1, ...more } = {}) {

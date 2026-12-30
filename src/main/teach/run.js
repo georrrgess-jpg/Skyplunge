@@ -94,7 +94,9 @@ function wanted(text, skills, about = {}) {
           // One word alone, such as "invoice", may be anything. With "do my" before it, or something for it, it is the skill.
           if (i === 0 && !/\s/.test(n) && start.length === n.length) continue;
           const rest = start.slice(n.length).trim();
-          if (MORE.test(rest) || takenBack(rest) || secondThought(rest)) continue;
+          // "…, email sam@example.com" is no wish to mail somebody where the skill has a value of that name.
+          const plainly = skill.params.reduce((t, p) => t.replace(new RegExp(`([,;]|\\b(?:and|with))\\s+(?:the )?${p.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[\\s:=])`, 'gi'), '$1 -'), rest);
+          if (MORE.test(plainly) || takenBack(rest) || secondThought(rest)) continue;
           const values = assign(rest, skill.params, about);
           // "For last month", where a day or a name is needed, was not understood. The model may ask.
           if (values && skill.params.some((p) => p.kind !== 'date' && values[p.key] && meant(values[p.key], 'MMMM YYYY', { now: about.now || new Date() }))) continue;

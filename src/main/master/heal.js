@@ -29,12 +29,12 @@ const SAME = [
   ['format', 'file type', 'type', 'save as type', 'dateityp', 'kind'], ['settings', 'options', 'preferences', 'einstellungen'],
 ];
 const plain = (s) => String(s).toLowerCase().replace(/&/g, '').replace(/(?:…|\.{3})$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const group = (name) => SAME.filter((g) => g.includes(plain(name)));
+const bare = (s) => plain(s).replace(/ as$/, ''), group = (name) => SAME.filter((g) => g.includes(plain(name)) || g.includes(bare(name)));
 
 /** How alike two names are in meaning: 1 the same, 0.85 what other programs call it. */
 function named(a, b) {
   if (plain(a) === plain(b) || keyOf(a) === keyOf(b) || others(a).includes(keyOf(b))) return 1;
-  if (group(a).some((g) => g.includes(plain(b)))) return 0.85;
+  if (group(a).some((g) => g.includes(plain(b)) || g.includes(bare(b)))) return 0.85;
   return alike(a, b);
 }
 const sameKind = (a, b) => (a === b ? 1 : (PRESSED.includes(a) && PRESSED.includes(b)) || (BOXES.has(a) && BOXES.has(b)) ? 0.7 : 0);

@@ -661,5 +661,5 @@ module.exports = (ctx) => {
     if (job) journal.close(job);
   });
 
-  return { inside: { journal, some, watch, disk, diskOf, beside, done, forget, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
+  return { inside: { journal, some, watch, disk, diskOf, beside, done, forget, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job || alongside.getStore() ? current() : null), settled: () => settling }, last: () => lastJob().target };
 };

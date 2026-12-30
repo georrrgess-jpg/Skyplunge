@@ -104,6 +104,7 @@ class Play {
       this.halt(batch);
       if (!yes) { run.refused = true; return void batch.deny(stage.name, why); }
     }
+    const free = stage.below ? await this.freeRow(stage) : 0;
     const proofs = this.proofs(stage, item), was = await proof.before(proofs), began = this.now(), lost = run.lost;
     run.lost = null;
     if (lost) this.mended(lost); // the model got past the one before
@@ -114,7 +115,9 @@ class Play {
       if (stage.only && !this.asShown(item)) return this.toModel(stage, item, batch, 'this one is another file than the one that was shown', 0, n);
       how = await this.shown(stage, item, batch, n);
       if (!how) return;
+      how = 'shown';
     }
+    if (stage.below && !(await this.written(stage, item, batch, { free, how, n }))) return;
     if (proofs.length && !(await this.check(stage, item, batch, { proofs, was, began, n }))) return;
     run.done.push(`${n}.${id}`);
     if (stage === this.stages().filter((s) => !s.skip).at(-1)) item.ok = true;
@@ -209,8 +212,19 @@ class Play {
   }
 
   /** The first free row of the sheet, where the one of the demonstration was. */
-  async free(line, stage) {
-    try { const n = await require('./rows').next(this.places.full(stage.below)); return n > 1 ? `cell A${n}` : line; } catch { return line; }
+  async free(line, stage) { const n = await this.freeRow(stage); return n > 1 ? `cell A${n}` : line; }
+  async freeRow(stage) { try { return await require('./rows').next(this.places.full(stage.below)); } catch { return 0; } }
+
+  /** Whether the row is in the sheet now, and not only a sheet that was saved. Once more, if nothing at all came of it. */
+  async written(stage, item, batch, { free, how, n }) {
+    if (!free) return true;
+    for (let round = 0; ; round++) {
+      for (const end = this.now() + 2500; (await this.freeRow(stage)) <= free && this.now() < end; await sleep(120)) this.halt(batch);
+      if ((await this.freeRow(stage)) > free) return true;
+      if (round || how !== 'shown') break;
+      if (!(await this.shown(stage, item, batch, n))) return false;
+    }
+    return this.toModel(stage, item, batch, 'the steps went through, but there is no new row in the sheet. Look whether it is there before doing anything twice', null, n);
   }
 
   /** A switch that is no box to tick, such as those in Windows Settings: pressed only if it is not as it should be. @returns whether it is now, or 'no' */
