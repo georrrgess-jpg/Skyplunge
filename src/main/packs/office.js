@@ -177,7 +177,7 @@ const broke = (r) => (r.broke?.length ? ` This has broken cells elsewhere: ${r.b
 /** What the model gets to read, or '' when there is nothing to say but that it is done. */
 function report(name, cmd, r) {
   const where = r.name ? `“${r.name}”` : NAMES[name];
-  if (cmd.do === 'help') return pack.more[name];
+  if (cmd.do === 'help') return Object.values(pack.parts[name]).map(([, text]) => text).join('\n');
   const own = name === 'slides' && slidesTold(cmd.do, r, cmd.args, where);
   if (own) return own;
   const undone = r.replaced?.length ? ` It replaced: ${r.replaced.join('; ')}${r.replacedLeft ? ` and ${r.replacedLeft} more` : ''}.` : '';
@@ -299,26 +299,29 @@ excel sort A1:D9 by Price desc, excel filter Kind = Food, excel filter off
 excel save, excel save as NAME, excel pdf, excel new, excel use NAME`,
     slides: `slides read           all in short. slides read 3 or here: every box with its #number, place, size, font
 slides add: TITLE\\n- point\\n  - under it\\nnotes: WORDS\\npicture: FILE     Also: add at 2: …
-slides set 2 title: TEXT       or text: notes: #4: "Box 5":
-slides change OLD => NEW       everywhere, tables and notes too
-slides chart 3 column | TITLE\\nYear | Sales\\n2025 | 40       or bar line pie area scatter doughnut stacked. slides table 3:\\nA | B\\n1 | 2
-slides copy 3, move 3 to 5, delete 3, layout 3 NAME, picture 2 FILE
-slides check, slides repair    text out of its box or too small, overlaps, empty boxes and more. Check before you call a deck finished
-Also place, align, look, fonts, sizes, colour, fit, alt, numbers, transition, appear: slides help tells how
-slides save, slides save as NAME, slides pdf, slides new, slides use NAME`,
+slides set 2 title: TEXT       or text: notes: #4:
+slides change OLD => NEW       everywhere
+slides copy 3, move 3 to 5, delete 3, picture 2 FILE
+slides check, slides repair    text out of its box or too small, overlaps. Check before you call a deck finished
+Also chart, table, layout, place, align, look, fonts, sizes, colour, fit, alt, numbers, transition, appear: slides help tells how
+slides save, save as NAME, pdf, new, use NAME`,
     outlook: `outlook list          newest mail, numbered. Also: outlook search WORDS, list sent, list drafts
 outlook read 2        or the one that is open
 outlook draft TO | SUBJECT | TEXT, outlook reply 2 | TEXT, outlook reply all 2 | TEXT   A line attach: C:\FILE adds a file. The same draft again replaces it. SUBJECT says what it is about or by when; TEXT greets, asks for one thing clearly, closes in a tone that fits, and leaves no [gaps]
 outlook send          the last draft, only when they want it sent
 outlook delete 2, outlook invite WHO | TITLE | 2026-01-14 15:00 | 30 | PLACE`,
   },
-  /** Told only once it is about how slides look, or with slides help. */
-  more: { slides: `slides place 3 #4: x 2 cm, y 120, w 300, h 200       pt or cm
-slides align 3 tidy: #2 #3 #5  as they lie, but exact. Also left center right top middle bottom, across down (equal gaps), size, row, column, grid; selection instead of #
-slides look 3 #2 #4: bold, 20 pt, white, fill #1F5FBF, center
+  /** Told with slides help, and each part of it with a wish that is about just that. */
+  parts: { slides: {
+    place: [/\b(?:align|line up|straight|boxes|spac|move|place|overlap|tidy|nicer?|better|beautiful|professional|design|improve|polish)/i, `slides place 3 #4: x 2 cm, y 120, w 300, h 200       pt or cm
+slides align 3 tidy: #2 #3 #5  as they lie, but exact. Also left center right top middle bottom, across down (equal gaps), size, row, column, grid; selection instead of #`],
+    look: [/\b(?:fonts?|sizes?|colou?rs?|bigger|smaller|larger|bold|fit|theme|brand|nicer?|better|beautiful|professional|design|improve|polish)/i, `slides look 3 #2 #4: bold, 20 pt, white, fill #1F5FBF, center
 slides fonts HEAD / TEXT, slides sizes title 32, text 18       whole deck
-slides colour blue => #2E7D32  whole deck, theme too; blue means all its shades, a hex just that one
-slides fit 3, slides alt 3 #4: WHAT IT SHOWS, slides numbers, slides transition fade, slides appear 3       points come click by click` },
+slides colour blue => #2E7D32  whole deck, theme too; blue means all its shades, a hex just that one. slides fit 3`],
+    chart: [/\b(?:charts?|graphs?|tables?|layouts?)\b/i, `slides chart 3 column | TITLE\\nYear | Sales\\n2025 | 40       or bar line pie area scatter doughnut stacked
+slides table 3:\\nA | B\\n1 | 2       slides layout 3 NAME`],
+    rest: [/\b(?:alt text|description|descri\w+ (?:the |each |every )?(?:picture|image)s?|(?:page|slide) numbers?|number the slides|animat|transition|fade|appear|one by one|click by click)/i, 'slides alt 3 #4: WHAT IT SHOWS, slides numbers, slides transition fade, slides appear 3       points come click by click'],
+  } },
   ops: { word: op('word'), excel: op('excel'), slides: op('slides'), outlook: op('outlook') },
 });
 
@@ -330,9 +333,9 @@ pack.notes = Object.keys(FORMS).map((name) => ({
   asked: { test: (text) => !!pack.office?.on && SAID[name].test(text) && !pack.office.helper.missing.has(KEY[name] || name) },
   text: `${NAMES[name]} can be worked from inside: faster and surer than the screen, and nothing has to be in front. End the call to see what these give; use the screen only for what they can’t.\n${pack.lines[name]}`,
 }));
-const LOOKS_OF_SLIDES = /\b(?:font|size|colou?rs?|align|line up|straight|boxes|spac|bigger|smaller|move|place|nicer?|better|beautiful|professional|design|look|tidy|animat|transition|fade|fit|theme|brand|number|description|polish|improve|fix)/i, OF_SLIDES = /\b(?:slides?|deck|presentation|power ?point)\b/i;
-pack.notes.push({
-  key: 'office-slides-more',
-  asked: { test: (text) => LOOKS_OF_SLIDES.test(text) && !!pack.office?.can('powerpoint') && (OF_SLIDES.test(text) || pack.office.front() === 'powerpoint') },
-  text: `PowerPoint, how it looks:\n${pack.more.slides}`,
-});
+const OF_SLIDES = /\b(?:slides?|deck|presentation|power ?point)\b/i;
+pack.notes.push(...Object.entries(pack.parts.slides).map(([part, [when, text]]) => ({
+  key: `office-slides-${part}`,
+  asked: { test: (said) => when.test(said) && !!pack.office?.can('powerpoint') && (OF_SLIDES.test(said) || pack.office.front() === 'powerpoint') },
+  text,
+})));

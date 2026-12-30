@@ -95,7 +95,7 @@ module.exports = (ctx) => {
 
   // --- one job ------------------------------------------------------------------------------------------
   const doing = (tool, { project = '', files = [] } = {}) => async (job, outer) => {
-    const program = await craft.program(tool), entryOf = project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null, words = [job.text, entryOf?.brief].filter(Boolean).join('\n');
+    const program = await craft.program(tool), entryOf = project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null, words = [job.text, entryOf?.brief, entryOf?.request].filter(Boolean).join('\n'); // “make it wave”, then “slower”: the chapter on moving is still needed
     const undo = ctx.parts.undo?.inside, into = path.join(work, `${job.id}-${Date.now().toString(36)}`), ctl = new AbortController(), { signal } = ctl;
     const off = () => ctl.abort();
     if (outer.aborted) throw new Error('stopped');
@@ -320,12 +320,19 @@ module.exports = (ctx) => {
 
   const studio = require('../craft/studio')(ctx, { craft, shelf, start, open }); // the page, and what it needs to know meanwhile
   /** The tools that make something of what is said here, for those who would click it together otherwise. */
-  // Words in `makes` that say nothing of what is made. Flash cards are made at once as cards of his own; for Anki `wants` knows it.
-  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own|right|small|whole|one|user|exact|parts?|build|tools?|tests?|exams?|text|titles?|light|noise|cut|clean|mixed|letters?|social|flash ?cards?)\b/g, MAKING = /\b(?:make|create|build|design|model|render|compose|produce|develop|draw|animate|generate|record|program|put|add|insert|illustrate|need|want|with an?)\b/;
+  // Words in `makes` that say nothing of what is made, or that are said of ordinary things far more often: a folder, a slide, a diagram.
+  // Flash cards are made at once as cards of his own; for Anki `wants` knows it.
+  const NOUNS = /\b(?:and|of|the|for|with|from|data|files?|edits?|new|own|right|small|whole|one|user|exact|parts?|build|tools?|tests?|exams?|text|titles?|light|noise|cut|clean|mixed|letters?|social|flash ?cards?|folders?|slides?|diagrams?|pictures?)\b/g;
+  const MAKING = '(?:make|create|build|design|model|render|compose|produce|develop|draw|animate|generate|record|program|illustrate)', GETTING = '(?:put|add|insert|need|want|with)';
+  const words = new Map();
+  /** "Make … poster", "I need a new poster". Not "put the photo there" or "put some music on": what is there already is not to be made, only edited. */
+  const made = (tool) => words.get(tool) || words.set(tool, (tool.about ? [tool.about.source] : (tool.makes || '').toLowerCase().replace(NOUNS, ' ').split(/[^\p{L}\d-]+/u).filter((w) => w.length > 3).map((w) => `\\b${w.replace(/(?:ies|s|y)$/, '')}(?:ies|e?s|y)?\\b`))
+    .map((w) => new RegExp(`\\b${MAKING}\\b${/^edits\b/.test(tool.makes) ? '' : '(?!.*\\b(?:the|this|that|these|those|all|every|each) (?:\\S+ )?' + w + ')'}.*${w}|\\b${GETTING}\\b(?!.*\\bon\\W*$).*\\b(?:an?|some|another|new|two|three|\\d+) (?:[\\w'-]+ ){0,3}?${w}`))).get(tool);
   function fits(text) {
     const t = String(text).toLowerCase(), parts = [text, ...String(text).split(/[,;.\n]|\b(?:and|then|for)\b/i).map((p) => p.trim()).filter((p) => p.length > 5)];
+    const making = new RegExp(`\\b(?:${MAKING}|${GETTING})\\b`).test(t);
     return craft.here().filter((tool) => parts.some((p) => { try { return tool.wants?.(p); } catch { return false; } })
-      || (MAKING.test(t) && (tool.about ? tool.about.test(t) : (tool.makes || '').toLowerCase().replace(NOUNS, ' ').split(/[^\p{L}\d-]+/u).some((w) => w.length > 3 && new RegExp(`\\b${w.replace(/(?:ies|s|y)$/, '')}(?:ies|e?s|y)?\\b`).test(t)))));
+      || (making && made(tool).some((re) => re.test(t))));
   }
   /** For the hand behind the windows: a tool makes the file that it needs, and it goes on with that. */
   function helping(job, signal) {
