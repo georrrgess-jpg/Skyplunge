@@ -18,7 +18,7 @@ const CHANGES = /^[ \t]*`{3,}[ \t]*change\b[^\n]*\n([^]*)$/im;
 
 /** @returns { title, options, score, wrong: [], source: '' | whole text, change: [[old, new]], done, cannot } */
 function read(reply) {
-  const text = String(reply).replace(/\r\n/g, '\n'), blocks = [...text.matchAll(FENCE)].map((m) => ({ kind: m[2].toLowerCase(), body: m[3] })), plain = text.replace(FENCE, '');
+  const text = String(reply).replace(/\r\n/g, '\n'), blocks = [...text.matchAll(FENCE)].map((m) => ({ kind: m[2].toLowerCase(), body: m[3] })), plain = text.replace(FENCE, '').replace(/\s{100,}/g, '\n'); // a model that lost its way writes empty lines by the thousand
   const of = (re) => re.exec(plain)?.[1]?.trim() || '', wholes = blocks.filter((b) => b.kind !== 'change');
   const change = [...(CHANGES.exec(text)?.[1] || '').matchAll(/^<{4,}[^\n]*\n([^]*?)\n?^={4,}[ \t]*\n([^]*?)\n?^>{4,}[^\n]*$/gm)].map((m) => [m[1], m[2]]);
   const folder = change.length ? '' : folderOf(text);

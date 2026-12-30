@@ -240,3 +240,10 @@ test('what is said to Bob or about the room is no change of what was made last',
   for (const s of ['take a break', 'take me to the settings', 'now play some music', 'another question', 'less talking please', 'merge the two pdf files', 'fix my printer']) await b.talk.submit(s), await b.idle();
   assert.deepEqual(started, ['Give it a long red tail']);
 });
+
+test('an answer of nothing but empty lines does not make Bob stand still', async (t) => {
+  const b = await withCraft(t), run = b.craft.studio.during({ id: 'x' }, { key: 'pretend' }, { critic: {}, think: async () => '\n'.repeat(60000) }), from = Date.now();
+  require('../src/main/craft/source').read(await run.think([], {}));
+  b.craft.studio.over({ id: 'x' });
+  assert.ok(Date.now() - from < 1500, `${Date.now() - from} ms`);
+});
