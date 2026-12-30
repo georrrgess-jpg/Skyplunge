@@ -79,6 +79,12 @@ test('what was said to somebody else is not learned as their taste', async (t) =
   b.say('It is too dark.');
   await until(() => heard() === 1);
   talk.ears.hear = whose;
+  // What they dictate into a letter is not said about his poster.
+  Object.defineProperty(talk.scribe, 'on', { get: () => true });
+  talk.emit('transcript', { text: 'I like it minimal and quiet, too bright is bad.', final: true });
+  talk.emit('transcript', { text: 'It is too loud and too colourful.', final: true });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(heard(), 1, 'dictated');
 });
 
 test('what falls off the list of made things leaves no picture and no copies behind', async () => {
