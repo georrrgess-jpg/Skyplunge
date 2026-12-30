@@ -27,7 +27,7 @@ A SKETCH is enough, and usually better than writing all of it out:
  "sounds": { "lead": "vocal chop", "pad": "choir" }
 }
 From it come intro, verse, build, hook, bridge and end, drums that vary and fill, a bass on the kick, chords and pad, and a tune that says the motif, answers it, climbs to a peak and comes home. Everything but the genre may be missing. Put your work into what makes this one unlike any other:
-- motif: one or two bars to hum after one hearing. 3 to 7 notes, a rhythm of its own (long and short, a rest, one leap, one highest note), not a scale. It is what they remember.
+- motif: one or two bars to hum after one hearing. 3 to 7 notes, a rhythm of its own (long and short, a rest, one leap, one highest note), not a scale.
 - chords: with a turn that one does not expect, the hook's unlike the verse's.
 - seed: two words from their wish. Another seed gives other patterns, sounds and form.
 - mood, tempo, key and sounds that fit just this wish. Roles: drums (a kit), bass, chords, pad, lead, answer, arp, texture (rain, vinyl).
