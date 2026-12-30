@@ -53,7 +53,7 @@ async function clip(file, id, into, { program, run, signal, page }) {
     if (program) {
       if (m.height > m.width) w = 108;
       h = Math.max(2, Math.round((w * m.height) / m.width / 2) * 2);
-      const cuts = `${id}-cuts.txt`, chain = kind === 'image' ? `[0:v]scale=${w}:${h},format=rgb24[r]` : `[0:v]split=2[a][b];[a]scale=320:-2:flags=fast_bilinear,scdet=t=10:sc_pass=1,metadata=print:file=${cuts}[x];[b]fps=${fps},scale=${w}:${h},format=rgb24[r]`;
+      const cuts = `${id}-cuts.txt`, chain = kind === 'image' ? `[0:v]scale=${w}:${h},format=rgb24[r]` : `[0:v]split=2[a][b];[a]scale=320:-2:flags=fast_bilinear,scdet=t=10,metadata=print:file=${cuts}[x];[b]fps=${fps},scale=${w}:${h},format=rgb24[r]`;
       await ff.go(program, ['-i', file, '-filter_complex', chain, '-map', '[r]', ...(kind === 'image' ? ['-frames:v', '1'] : []), '-f', 'rawvideo', `${id}.rgb`, ...(kind === 'image' ? [] : ['-map', '[x]', '-f', 'null', '-']), ...(m.channels ? ['-map', '0:a:0', '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', `${id}.wav`] : [])], run, { signal, cwd: into });
       try { out.cuts = [...fs.readFileSync(path.join(into, cuts), 'utf8').matchAll(/lavfi\.scd\.time[:=]\s*([\d.]+)/g)].map((x) => round(Number(x[1]), 2)).filter((t) => t > 0.2 && t < m.seconds - 0.1); } catch {}
     } else {

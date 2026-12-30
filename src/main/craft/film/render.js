@@ -91,10 +91,11 @@ async function film({ program, cut, sound, out, dir, run, signal, step = () => {
   for (const l of [cut.look, ...all.map((v) => v.look)]) if (l?.lut && !luts.has(l.lut)) { const name = `look${luts.size}.cube`; fs.copyFileSync(l.lut, path.join(dir, name)); luts.set(l.lut, name); }
   const words = cut.titles.length || (burn && cut.captions.length);
   if (words) fs.writeFileSync(path.join(dir, 'words.ass'), ass(cut, { burn }));
-  let encoder = 'libx264', tone = true;
+  let encoder = 'libx264', tone = true, script1 = '-filter_complex_script';
   const go = async (args, seconds, from, share) => {
     for (;;) try { return await ff.go(program, args(), run, { signal, cwd: dir, seconds, step: (p) => step(`Making the film, ${Math.round(from + (p * share) / 100)} percent`) }); } catch (e) {
       if (encoder === 'libx264' && /Unknown encoder 'libx264'/i.test(e.err || '')) encoder = process.platform === 'win32' ? 'h264_mf' : 'mpeg4';
+      else if (script1 !== '-/filter_complex' && /filter_complex_script/i.test(e.err || '')) script1 = '-/filter_complex'; // its name since version 8
       else if (tone && /zscale/i.test(e.err || '')) tone = false; // this ffmpeg cannot do HDR; the film is a little pale then
       else throw e;
     }
@@ -115,7 +116,7 @@ async function film({ program, cut, sound, out, dir, run, signal, step = () => {
   };
   const tail = () => ['-map', '[out]', ...pack(cut, encoder, true), '-frames:v', String(cut.frames), '-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', out];
   const audio = (i) => (sound ? ['-map', `${i}:a:0`, '-c:a', 'aac', '-b:a', '256k'] : []);
-  const script = (lines0) => { const file = path.join(dir, 'filters.txt'); fs.writeFileSync(file, lines0.join(';\n')); return ['-filter_complex_script', 'filters.txt']; };
+  const script = (lines0) => { const file = path.join(dir, 'filters.txt'); fs.writeFileSync(file, lines0.join(';\n')); return [script1, 'filters.txt']; };
   if (cut.video.length + cut.over.length <= GROUP) {
     await go(() => { const n = cut.video.length, list = [...cut.video.map((v, i) => chain(v, cut, i, `p${i}`, luts, tone)), ...row(cut.video, cut, 'v'), ...finish('[v]null', cut.over, n)]; return [...cut.video.flatMap((v) => input(v, cut)), ...cut.over.flatMap((v) => input(v, cut)), ...(sound ? ['-i', sound] : []), ...script(list), ...audio(n + cut.over.length), ...tail()]; }, sec(cut.frames), 0, 99);
     return out;

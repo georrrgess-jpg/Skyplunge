@@ -305,12 +305,13 @@ function limit(s, { ceiling = -1, release = 0.08 } = {}) {
   for (const x of s.ch) for (let i = 0; i < n; i++) { const v = Math.abs(x[i]), w = Math.abs(((x[i] + (x[i + 1] || 0)) * 9 - (x[i - 1] || 0) - (x[i + 2] || 0)) / 16), p = Math.max(v, w); if (p > top) { hit = true; const g = top / p; if (g < need[i]) need[i] = g; } }
   if (!hit) return s;
   // The lowest that is needed within the next moment, then smoothed over that moment, so that it is down in time.
-  const queue = new Int32Array(n + W), low = new Float32Array(n);
+  const Q = W + 1, queue = new Int32Array(Q), line = new Float32Array(W).fill(1); // both go round, as an hour of sound is large enough
   let a = 0, b = 0, g = 1, sum = W;
-  for (let i = 0, j = 0; i < n; i++) { for (; j < i + W; j++) { while (b > a && need[queue[b - 1]] >= need[j]) b--; queue[b++] = j; } while (queue[a] < i) a++; low[i] = need[queue[a]]; }
-  const line = new Float32Array(W).fill(1);
-  for (let i = 0; i < n; i++) {
-    g = low[i] < g ? low[i] : Math.min(low[i], 1 - (1 - g) * back);
+  for (let i = 0, j = 0; i < n; i++) {
+    for (; j < i + W; j++) { while (b > a && need[queue[(b - 1) % Q]] >= need[j]) b--; queue[b++ % Q] = j; }
+    while (queue[a % Q] < i) a++;
+    const low = need[queue[a % Q]];
+    g = low < g ? low : Math.min(low, 1 - (1 - g) * back);
     const k = i % W; sum += g - line[k]; line[k] = g;
     const m = Math.min(1, sum / W);
     for (const x of s.ch) x[i] *= m;
