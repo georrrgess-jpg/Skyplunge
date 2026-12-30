@@ -54,5 +54,24 @@ Get a list of your own, one address in each line, and do not open any of them:
 It makes no request and prints totals only. Lists of addresses do not belong into this repository. Its choice out of a
 list is its own, so other lists and even the same one give slightly different numbers than above.
 
-The files the numbers belong to (SHA-256): `check.js` `441e9f20…`, `address.js` `f015b95e…`, `brands.js` `06668150…`,
+## Since then
+
+In version 8.3 the rules learned more: a famous name in a country its company does not use, names run together with a
+word that asks for something ("paypalsupportcenter"), forms and pages on the services of well-known companies, letters
+of more alphabets, pages built inside a link, links that only pass one on, a sign-in in two steps, the words of a wallet.
+The lists above could not be reached for this, so **the numbers above were not counted again**. What was counted is
+a table written by hand (`guard-addresses.json`), by the same hand as the rules, so it shows that the rules hold and
+not how many real tricks are caught:
+
+| | Before | Now |
+| --- | ---: | ---: |
+| 85 fake addresses, not warned about | 60 | 0 |
+| 159 real addresses, warned about | 3 | 0 |
+
+A second count for wrong alarms used 929 hosts that are named in this project's own files and packages, which nobody
+chose for this: as bare links 3 warnings before and 5 now (one is a short link of goo.gl, one a name that has been added to the list since).
+
+    node test/guard-addresses.test.js --count
+
+The files the numbers of December 2026 belong to (SHA-256): `check.js` `441e9f20…`, `address.js` `f015b95e…`, `brands.js` `06668150…`,
 `credential.js` `c0031f20…`, `read.js` `bd5ace99…`.

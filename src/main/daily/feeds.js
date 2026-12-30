@@ -1,11 +1,11 @@
 'use strict';
 // Public HTTPS pages only: feeds, the page of a site that names its feed, an article where the site allows reading it, one
-// picture. The rules of each site are asked first. No cookies, account credentials, redirects of a feed to another site or
-// XML entities.
+// picture. The rules of each site are asked first. No cookies, account credentials, redirects of a feed to another site, steps
+// down to http or XML entities.
 const https = require('node:https');
 const dns = require('node:dns');
 const sax = require('sax');
-const { problem, isNear } = require('../web/address');
+const { problem, isNear, siteOf } = require('../web/address');
 function address(value, base) {
   let url;
   try { url = new URL(value, base); } catch {}
@@ -137,15 +137,24 @@ function nameOf(xml) {
   const title = /<title[^>]*>\s*(?:<!\[CDATA\[)?([^<\]]{1,200})/i.exec(String(xml).split(/<(?:item|entry)\b/i)[0]);
   return title ? plain(title[1],80) : '';
 }
+const MOVED = [301,302,303,307,308];
+/** Rules often live at www, or the other way round. Each step is a public https address again, and after five there are none. */
+async function rulesOf(origin, signal, get) {
+  let at = origin + '/robots.txt';
+  for (let i=0;i<6;i++) {
+    const r = await get(at,signal);
+    if (MOVED.includes(r.status)) { at = address(r.headers?.location,at); continue; }
+    if (r.status === 200 && !/<(?:!doctype\s+html|html|head|body)\b/i.test(r.text)) return r.text;
+    if ([404,410].includes(r.status)) return '';
+    break;
+  }
+  throw Error('Site rules unavailable.');
+}
 /** May this path be read? The rules are asked once for each site and visit. */
 function gate(signal, get) {
   const rules = new Map();
   return async (at) => {
-    if (!rules.has(at.origin)) rules.set(at.origin,get(at.origin + '/robots.txt',signal).then((r) => {
-      if (r.status === 200 && !/<html/i.test(r.text)) return r.text;
-      if ([404,410].includes(r.status)) return '';
-      throw Error('Site rules unavailable.');
-    }));
+    if (!rules.has(at.origin)) rules.set(at.origin,rulesOf(at.origin,signal,get));
     const text = await rules.get(at.origin), path = at.pathname + at.search;
     let open = path;
     try { open = decodeURIComponent(path); } catch {}
@@ -159,7 +168,8 @@ async function visit(url, signal, get, options, may = gate(signal,get)) {
   for (let i=0;i<4;i++) {
     if (!(await may(at))) throw Error('Site opted out.');
     const r = await get(at.href,signal,options);
-    if ([301,302,303,307,308].includes(r.status)) { at = new URL(address(r.headers?.location,at)); continue; }
+    // address() refuses what is not https or not public, and load() looks at the number behind the name before it connects.
+    if (MOVED.includes(r.status)) { at = new URL(address(r.headers?.location,at)); continue; }
     if (r.status !== 200 || CLOSED.test(r.headers?.['x-robots-tag'] || '')) throw Error('Page unavailable.');
     return { ...r, url:at.href };
   }
@@ -232,22 +242,14 @@ async function picture(url, signal, get = load) {
   return { type, bytes };
 }
 async function collect(feed, signal, get = load) {
-  let url = new URL(address(feed));
-  const rule = await get(url.origin + '/robots.txt',signal);
-  if (![200,404,410].includes(rule.status) || (rule.status === 200 && /<html/i.test(rule.text))) throw Error('Site rules unavailable.');
-  for (let i=0;i<3;i++) {
-    const path = url.pathname + url.search;
-    if (rule.status === 200 && (!allowed(rule.text,path) || !allowed(rule.text,decodeURIComponent(path)))) throw Error('Site opted out.');
-    const r = await get(url.href,signal);
-    if ([301,302,303,307,308].includes(r.status)) {
-      const next = new URL(address(r.headers.location,url));
-      if (next.origin !== url.origin) throw Error('Choose the new feed address directly.');
-      url = next;
-      continue;
-    }
-    if (r.status !== 200 || /\b(?:none|noindex|nosnippet|noai)\b/i.test(r.headers['x-robots-tag'] || '') || /<(?:(?:\w+):)?(?:robots|rights)\b[^>]*>[^<]*(?:noai|nosnippet|do not fetch)/i.test(r.text)) throw Error('Feed unavailable.');
-    return parse(r.text,url);
-  }
-  throw Error('Too many redirects.');
+  const first = address(feed), may = gate(signal,get);
+  // A feed may move within its site, from example.org to www.example.org. Another site is another choice, and theirs.
+  const within = async (at) => {
+    if (siteOf(at.href) !== siteOf(first)) throw Error('Choose the new feed address directly.');
+    return may(at);
+  };
+  const r = await visit(first,signal,get,undefined,within), url = new URL(r.url);
+  if (/<(?:(?:\w+):)?(?:robots|rights)\b[^>]*>[^<]*(?:noai|nosnippet|do not fetch)/i.test(r.text)) throw Error('Feed unavailable.');
+  return parse(r.text,url);
 }
-module.exports = { load, collect, parse, allowed, address, discover, feedsIn, article, articleOf, picture };
+module.exports = { gate, visit, load, collect, parse, allowed, address, discover, feedsIn, article, articleOf, picture };

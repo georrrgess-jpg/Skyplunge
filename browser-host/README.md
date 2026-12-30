@@ -20,7 +20,7 @@ By hand it is this:
 
 The folder is `browser-extension` in Bob's user data directory, beside his settings. It is a copy of the files that Bob is installed with. Bob compares the two byte by byte when he starts and renews the copy after an update, so the place that a browser has remembered never moves. The browser runs the old version until its card is reloaded. Bob says so once, and "reload the browser link" does it.
 
-One profile can connect per browser at a time. If a policy blocks extensions, Developer mode or native messaging, Bob names it and stops. Leave that setting in place.
+One profile can connect per browser at a time: the second one waits until the first is closed, since Bob keeps one conversation with each browser and could not tell the tabs of two profiles apart. If a policy blocks extensions, Developer mode or native messaging, Bob names it and stops. Leave that setting in place.
 
 "Why isn't the browser link working?" goes through the browser, its policies, the registration, the files, the version and the connection in that order, and ends with one thing to do.
 
@@ -35,7 +35,7 @@ The browser starts `BobBrowserHost.exe` for a [Chrome](https://developer.chrome.
 * Bob writes `browser-host/<browser>/com.skyplunge.bob.json` in its user data directory. The selected browser's per-user `NativeMessagingHosts\com.skyplunge.bob` default value points to it. At startup Bob puts the path in his own two files right when an update has moved his program. He writes nothing to the registry then: a value that has gone missing is only put back when you press **Put it back**, and one that belongs to another copy of Bob is left alone. Policies are read with `reg.exe query` and never written.
 * The allowed IDs are `jijickbbihkinhfaedbphfjhelpidnhi` for Chromium and `bob-browser@skyplunge.com` for Firefox. The relay checks the launching executable and extension argument, then Bob checks the browser and protocol version. The extension may add its own version to its first message, so that Bob knows when the browser still runs an old one. An Edge process finding Chrome's registration still needs its own enabled Edge connection.
 * The [pipe permissions](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights) deny network logons and allow only the current account. Each end checks the other process's Windows session and executable path. This assumes a trusted Windows account and local installation. Software able to alter Bob or an unpacked extension under that account can alter its behavior.
-* If Bob isn't running, the relay ends. There is one exception: when somebody has just chosen **Send to Bob** in the browser's menu, the extension says so in its first message with `wake`, and the relay starts the `Bob.exe` of its own installation, quietly, and waits up to 45 seconds for him.
+* If Bob isn't running, the relay ends. There is one exception: when somebody has just chosen **Send to Bob** in the browser's menu, the extension says so in its first message with `"wake": true`, and the relay starts the `Bob.exe` of its own installation, quietly, and waits up to 45 seconds for him.
 * Each frame is limited to 512 KiB. Only the current connection can answer an outstanding request. Losing the connection rejects outstanding requests and discards the session. A timeout never retries a click or edit.
 
 ## Build and check

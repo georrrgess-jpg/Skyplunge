@@ -13,17 +13,21 @@ function listOnPage(req) {
   const step = (el) => el.tagName.toLowerCase() + classes(el).slice(0, 2).map((c) => '.' + CSS.escape(c)).join('');
   // Inside an entry a <p> without a class is not the <p class=by> beside it.
   const bare = (el) => step(el) + (el.hasAttribute('class') ? '' : ':not([class])');
-  const textOf = (el) => {
+  /** @param most so many letters are enough: a long list is looked at again and again while it grows */
+  const textOf = (el, most = Infinity) => {
     if (!el) return '';
     if (el.nodeType === Node.TEXT_NODE) return clean(el.data);
     let out = '';
+    const add = (t) => (out += out && !out.endsWith(' ') ? t : t.trimStart());
     const walk = (n) => {
       for (const c of n.childNodes) {
-        if (c.nodeType === Node.TEXT_NODE) out += c.data;
+        if (out.length > most) return;
+        if (c.nodeType === Node.TEXT_NODE) add(c.data.replace(/\s+/g, ' '));
         else if (c.nodeType === Node.ELEMENT_NODE && !c.matches(SKIP) && !c.hidden && c.getAttribute('aria-hidden') !== 'true') {
-          if (c.matches('br,p,div,li,dd,dt,td,th,h1,h2,h3,h4,h5,h6,tr')) out += ' ';
+          const apart = c.matches('br,p,div,li,dd,dt,td,th,h1,h2,h3,h4,h5,h6,tr');
+          if (apart) add(' ');
           walk(c);
-          if (c.matches('br,p,div,li,dd,dt,td,th,h1,h2,h3,h4,h5,h6,tr')) out += ' ';
+          if (apart) add(' ');
         }
       }
     };
@@ -38,7 +42,7 @@ function listOnPage(req) {
   const partsOf = (entry) => (Array.isArray(entry) ? entry : [entry]);
   function entriesOf({ css, until, skip }) {
     const heads = all(css);
-    if (!until) return heads.filter((el) => (!skip || !el.matches(skip)) && textOf(el));
+    if (!until) return heads.filter((el) => (!skip || !el.matches(skip)) && textOf(el, 0));
     return heads.map((head) => { const list = [head]; for (let n = head.nextElementSibling; n && !n.matches(css.split(' > ').pop()) && !n.matches('h1,h2') ; n = n.nextElementSibling) list.push(n); return list; });
   }
   const inside = (entry, css) => {
@@ -361,12 +365,14 @@ function listOnPage(req) {
   const NEXT = /^(?:next(?: page| results?)?|older(?: posts| entries)?|forward|weiter|nächste(?: seite)?|vor|suivante?|page suivante|siguiente|próxima?|successiva?|avanti|volgende|nästa|neste)?\s*(?:[»›→>]|⟩|&raquo;)*$/i;
   const MORE = /^(?:(?:load|show|view|see|get) (?:\d+ )?more(?: [\w ]{1,24})?|more (?:results|entries|items|products|jobs|events)|mehr(?: \w+)? (?:laden|anzeigen)|weitere \w+(?: anzeigen| laden)?|voir plus|afficher plus|cargar más|ver más|carica altri)\s*(?:[»›→>↓+▾]|\(\d+\))*$/i;
   const usable = (el) => seen(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !el.closest('[aria-disabled=true],.disabled,[inert]') && !el.closest('form [type=submit]');
-  const nameOf = (el) => clean(el.getAttribute('aria-label') || textOf(el) || el.title);
+  const nameOf = (el) => clean(el.getAttribute('aria-label') || textOf(el, 200) || el.title);
   function next() {
     const rel = document.querySelector('a[rel~=next][href]') || document.querySelector('link[rel~=next][href]');
     if (rel && href(rel) && href(rel) !== location.href && (rel.tagName === 'LINK' || usable(rel))) return { how: 'link', url: href(rel) };
-    const pressable = all('a,button,[role=button]').filter((el) => usable(el)), more = pressable.find((el) => MORE.test(nameOf(el)) && !el.closest('article,li,tr,[class*=card]'));
-    const on = pressable.filter((el) => { const n = nameOf(el), t = textOf(el); return (n && NEXT.test(n) && n.length > 0) || (t && NEXT.test(t)); }).filter((el) => !el.closest('[class*=carousel],[class*=slider],[class*=gallery]')).at(-1);
+    // What it is called first, and only then whether it can be seen: a long list has thousands of links.
+    const called = (el) => { const n = nameOf(el), t = textOf(el, 200); return (n && NEXT.test(n)) || (t && NEXT.test(t)); };
+    const pressable = all('a,button,[role=button]').filter((el) => (MORE.test(nameOf(el)) || called(el)) && usable(el)), more = pressable.find((el) => MORE.test(nameOf(el)) && !el.closest('article,li,tr,[class*=card]'));
+    const on = pressable.filter(called).filter((el) => !el.closest('[class*=carousel],[class*=slider],[class*=gallery]')).at(-1);
     if (on) {
       const url = on.matches('a[href]') && !/^(?:#|javascript:)/i.test(on.getAttribute('href')) ? href(on) : '';
       if (url && url.split('#')[0] !== location.href.split('#')[0] && new URL(url).origin === location.origin) return { how: 'link', url };
@@ -377,7 +383,7 @@ function listOnPage(req) {
       return url && url.split('#')[0] !== location.href.split('#')[0] ? { how: 'link', url } : { how: 'more', name: nameOf(more) };
     }
     // Numbers only: the one after the page that is open.
-    for (const bar of all('nav,ul,ol,div,p').filter((b) => { const n = [...b.children].map(textOf).filter((s) => /^\d{1,4}$/.test(s)); return n.length >= 2 && b.childElementCount < 25; })) {
+    for (const bar of all('nav,ul,ol,div,p').filter((b) => b.childElementCount > 1 && b.childElementCount < 25 && [...b.children].filter((c) => /^\d{1,4}$/.test(textOf(c, 20))).length >= 2)) {
       const items = [...bar.children].filter((c) => /^\d{1,4}$/.test(textOf(c))), at = items.findIndex((c) => c.matches('[aria-current],.active,.current,.selected') || c.querySelector('[aria-current],.active,.current,.selected') || !(c.matches('a,button') || c.querySelector('a,button')));
       const to = at >= 0 && items[at + 1]?.matches('a,button') ? items[at + 1] : at >= 0 && items[at + 1]?.querySelector('a,button');
       if (to && usable(to) && Number(textOf(items[at + 1])) === Number(textOf(items[at])) + 1) {
@@ -390,7 +396,7 @@ function listOnPage(req) {
   /** "1–20 of 143 results", "143 jobs found": what the page says. */
   function claim(least = 0) {
     const N = '(\\d{1,3}(?:[., ]\\d{3})+|\\d+)', NOUN = '(?:results?|entries|items|products?|jobs?|offers?|listings?|matches|events?|clubs?|members|records?|articles?|books?|recipes?|courses?|vacancies|positions|flats?|trips?|treffer|ergebnisse|einträge|artikel|angebote|stellen|résultats|resultados|risultati)';
-    const text = textOf(document.querySelector('main,[role=main]') || document.body).slice(0, 60000), all_ = textOf(document.body).slice(0, 80000), num = (s) => Number(s.replace(/[., ]/g, ''));
+    const text = textOf(document.querySelector('main,[role=main]') || document.body, 60000).slice(0, 60000), all_ = textOf(document.body, 80000).slice(0, 80000), num = (s) => Number(s.replace(/[., ]/g, ''));
     for (const t of [text, all_]) for (const re of [new RegExp(`\\b\\d[\\d.,]*\\s?(?:-|–|—|to|bis)\\s?\\d[\\d.,]*\\s(?:of|von|de|di|out of)\\s(?:about |over )?${N}`, 'i'), new RegExp(`\\b(?:of|von|total(?: of)?:?|insgesamt|showing all|all)\\s${N}\\s${NOUN}\\b`, 'i'), new RegExp(`\\b${N}\\s(?:[a-z]+ )?${NOUN}\\b(?!\\s(?:per|each|a) )`, 'i'), new RegExp(`\\b${NOUN}\\s?(?:found)?[:(]\\s?${N}\\b`, 'i')]) {
       const m = re.exec(t), n = m && num(m[1]);
       if (n && n >= least && n < 1e7 && !/(?:19|20)\d\d$/.test(m[1])) return { n, said: clean(m[0]).slice(0, 80) };
@@ -400,13 +406,18 @@ function listOnPage(req) {
 
   // --- what the site is and wants ------------------------------------------------------------------------------------
   const walls = () => {
-    const body = textOf(document.body).slice(0, 6000), short = body.length < 1500;
+    const body = textOf(document.body, 6000).slice(0, 6000), short = body.length < 1500;
     if (document.querySelector('iframe[src*="recaptcha/api2/bframe"],iframe[src*="hcaptcha.com/captcha"],#challenge-form,#cf-challenge-running,.cf-turnstile,.g-recaptcha,.h-captcha') && short || (short && /\b(?:verify (?:that )?you are (?:a )?human|are you a robot|checking your browser|unusual traffic|ich bin kein roboter|press (?:and|&) hold)\b/i.test(body))) return 'robot';
     if ([...document.querySelectorAll('input[type=password]')].some(seen) && (short || !document.querySelector('main li, main tr, main article'))) return 'login';
     if (short && /\b(?:(?:log|sign) in to (?:continue|see|view)|please (?:log|sign) in|members only|anmelden, um)\b/i.test(body)) return 'login';
     if (/\b(?:subscribe to (?:continue|read|unlock)|this (?:content|article) is for subscribers|start your subscription|jetzt abonnieren und weiterlesen|remaining free articles)\b/i.test(body) && (short || document.querySelector('[class*=paywall],[id*=paywall]'))) return 'paywall';
     return '';
   };
+  /** What the page itself asks of programs. "ROBOTS" is the same name as "robots". */
+  function asked() {
+    const named_ = (...names) => all('meta[name]').filter((m) => names.includes(clean(m.getAttribute('name')).toLowerCase())).map((m) => clean(m.content));
+    return { robots: named_('robots', 'googlebot').join(',').toLowerCase(), tdm: named_('tdm-reservation').join(',') };
+  }
   function site() {
     const links = all('a[href]').map((a) => ({ text: textOf(a) || clean(a.getAttribute('aria-label')), url: href(a), file: a.hasAttribute('download') })).filter((l) => l.url);
     const terms = links.filter((l) => /^(?:terms(?: (?:of|and|&) .{2,30})?|(?:general )?(?:terms|conditions) .{0,30}|conditions of use|legal(?: notice)?|user agreement|nutzungsbedingungen|agb|allgemeine geschäftsbedingungen|mentions légales|conditions .{0,30}|aviso legal|condizioni .{0,30})$/i.test(l.text) && new URL(l.url).hostname.split('.').slice(-2).join('.') === location.hostname.split('.').slice(-2).join('.'))
@@ -418,7 +429,7 @@ function listOnPage(req) {
       else if (/^(?:(?:public |rest |developer )?api(?: docs| documentation)?|for developers|developers?)$/i.test(l.text)) put('api', l.url, l.text);
     }
     for (const l of all('link[rel~=alternate][type][href]')) if (/rss|atom|json|csv|calendar/.test(l.type) && !/oembed/.test(l.type)) put(/rss|atom/.test(l.type) ? 'feed' : 'file', href(l), l.title || l.type);
-    return { terms: terms[0]?.url || '', offers: offers.slice(0, 8), robots: all('meta[name=robots],meta[name=googlebot]').map((m) => m.content).join(',').toLowerCase(), title: clean(document.title).slice(0, 200), heading: textOf(document.querySelector('h1')).slice(0, 200) };
+    return { terms: terms[0]?.url || '', offers: offers.slice(0, 8), ...asked(), title: clean(document.title).slice(0, 200), heading: textOf(document.querySelector('h1')).slice(0, 200) };
   }
 
   /** What stands on the page of one entry: names with values, and what the page says of itself. */
@@ -441,22 +452,28 @@ function listOnPage(req) {
     return at.css ? textOf(document.querySelector(at.css)) : '';
   }
 
+  /** The entries that a recipe means. Reading and counting go by the same ones, or a list seems to have grown that has not. */
+  function rowsOf(recipe) {
+    const entries = entriesOf(recipe.entry).filter((e) => !away(partsOf(e)[0]));
+    return { entries, good: recipe.usual ? entries.filter((r) => r.cells && fits(r, recipe.usual)) : entries };
+  }
+
   const { op } = req, lang = (document.documentElement.lang || '').toLowerCase().slice(0, 2);
   if (op === 'find') return { url: location.href, wall: walls(), lists: find(), next: next(), claim: claim(3), site: site(), lang };
   if (op === 'site') return { url: location.href, wall: walls(), site: site(), text: textOf(document.body).slice(0, 120000) };
-  if (op === 'fields') return { url: location.href, wall: walls(), fields: fields() };
-  if (op === 'field') return { url: location.href, wall: walls(), values: req.at.map(field) };
+  if (op === 'fields') return { url: location.href, wall: walls(), asked: asked(), fields: fields() };
+  if (op === 'field') return { url: location.href, wall: walls(), asked: asked(), values: req.at.map(field) };
   if (op === 'read') {
-    const { recipe, from = 0 } = req, entries = entriesOf(recipe.entry).filter((e) => !away(partsOf(e)[0]));
-    const good = recipe.usual ? entries.filter((r) => r.cells && fits(r, recipe.usual)) : entries;
-    const rows = good.slice(from, from + 2100).map((e) => recipe.columns.map((c) => (c.detail ? '' : c.section ? headOf(partsOf(e)[0]) : value(e, c).slice(0, 2000))));
-    return { url: location.href, wall: walls(), rows, entries: good.length, odd: entries.length - good.length - entries.filter((r) => recipe.usual && r.cells && several(r) < 2).length, lang, links: recipe.open ? good.slice(from, from + 2100).map((e) => value(e, recipe.open)) : [], next: next(), claim: claim(3) };
+    const { recipe, from = 0, most = 2100, claimed = false } = req, { entries, good } = rowsOf(recipe);
+    const rows = good.slice(from, from + most).map((e) => recipe.columns.map((c) => (c.detail ? '' : c.section ? headOf(partsOf(e)[0]) : value(e, c).slice(0, 2000))));
+    if (req.brief) return { url: location.href, rows, entries: good.length };
+    return { url: location.href, wall: walls(), asked: asked(), rows, entries: good.length, odd: entries.length - good.length - entries.filter((r) => recipe.usual && r.cells && several(r) < 2).length, lang, links: recipe.open ? good.slice(from, from + most).map((e) => value(e, recipe.open)) : [], next: next(), claim: claimed ? null : claim(3) };
   }
-  if (op === 'count') return { url: location.href, wall: walls(), entries: entriesOf(req.entry).length, height: document.documentElement.scrollHeight };
+  if (op === 'count') return { url: location.href, entries: rowsOf(req.recipe).good.length };
   if (op === 'scroll') { const box = entriesOf(req.entry).at(-1); partsOf(box || document.body).at(-1).scrollIntoView({ block: 'end' }); window.scrollTo(0, document.documentElement.scrollHeight); return { url: location.href }; }
   if (op === 'press') {
     // Only what is still called "next" or "show more" is pressed, and never a button that sends a form.
-    const el = all('a,button,[role=button]').filter(usable).filter((b) => nameOf(b) === req.name && (NEXT.test(req.name) || NEXT.test(textOf(b)) || MORE.test(req.name) || /^\d{1,4}$/.test(textOf(b)))).at(-1);
+    const el = all('a,button,[role=button]').filter((b) => nameOf(b) === req.name && (NEXT.test(req.name) || NEXT.test(textOf(b)) || MORE.test(req.name) || /^\d{1,4}$/.test(textOf(b))) && usable(b)).at(-1);
     if (!el) return { url: location.href, pressed: false };
     el.scrollIntoView({ block: 'center' });
     el.click();

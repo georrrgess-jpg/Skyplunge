@@ -3,6 +3,7 @@
 // ../webtable; here it gets the voice, the page in Bob's window, the job on the side, the saved lists and the way out.
 const path = require('node:path');
 const { ask: askModel, page, voice } = require('../daily/common');
+const { small, hear } = require('../webtable/heard');
 const { visitor } = require('../webtable/visit');
 const { collect, ask, MOST } = require('../webtable/run');
 const { report } = require('../webtable/checks');
@@ -14,7 +15,6 @@ const { isBrowser } = require('../apps');
 const { grid, forPaste, unsure, file: saveFile } = require('../webtable/export');
 
 const FRESH_MS = 6 * 60e3; // so long "drop the price" and "start" without a word about tables are about this one
-const TEXT_BYTES = 2e6;
 const sleep = (ms, signal) => require('node:timers/promises').setTimeout(ms, undefined, { signal });
 const oops = (text, more) => Object.assign(Error(text), { short: true }, more);
 const and = (list, word = 'and') => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${word} ${list.at(-1)}`);
@@ -31,15 +31,13 @@ module.exports = (ctx) => {
   // --- reading small files of a site, in the browser that he uses anyway ------------------------------------------
   async function get(url) {
     if (ctx.webtableGet) return ctx.webtableGet(url);
-    const browser = engine(), why = await browser.gate.check(url, { frame: true });
-    if (why) throw Error(why);
-    const r = await browser.session.fetch(url, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
-    const text = Buffer.from(await r.arrayBuffer()).subarray(0, TEXT_BYTES).toString('utf8');
-    return { status: r.status, text };
+    return small(engine(), url);
   }
   const visit = () => (visits ||= visitor({ get }));
   function open() {
     const tab = engine().open();
+    const deaf = hear(engine(), tab), close = tab.close;
+    tab.close = (...a) => { deaf(); return close.apply(tab, a); };
     // The scam guard has its say before anything of the page is used.
     if (tab.look) tab.guard = async () => { await tab.look(); };
     return tab;
@@ -152,7 +150,7 @@ module.exports = (ctx) => {
     try {
       if (!it.rules) { step('Reading what the site allows'); const site = await visit().rulesOf(it.url); if (!site.rules?.allows(it.url)) throw oops(require('../webtable/allowed').refusal(site.rules ? 'robots' : 'unknown', { host: it.host }), { refused: 'robots' }); it.rules = site.rules; }
       tab = open();
-      const out = await collect(tab, { recipe: it.recipe, url: it.url, rules: it.rules, rulesOf: async (u) => (await visit().rulesOf(u)).rules, lang: it.lang, wait: pace, known: was?.rows,
+      const out = await collect(tab, { recipe: it.recipe, url: it.url, rules: it.rules, rulesOf: async (u) => (await visit().rulesOf(u)).rules, lang: it.lang, wait: pace, known: was?.rows, judge: !it.found,
         hold: (s) => talk.jobs.hold(job, s),
         on: { step, rows: (rows) => { it.rows = rows; changed(); if (Date.now() - lastPicture > 4000 && home.window?.()) lastPicture = Date.now(), tab.picture?.(480, 62).then((p) => { if (p) it.live = p; }).catch(() => {}); },
           row: (n) => { (it.dirty ||= new Set()).add(n); changed(); }, odd: (o) => odd(it, job, signal, o) } }, signal);
@@ -190,7 +188,7 @@ module.exports = (ctx) => {
   const why = (e, it) => (e.why === 'robots' ? require('../webtable/allowed').refusal('robots', { host: it.host }) : e.message);
   const lead = (it) => (d) => { const i = it.recipe.columns.findIndex((c) => !c.section && c.take === 'text'); return i < 0 ? '' : and(d.fresh.slice(0, 2).map((n) => `“${recipes.clip(it.rows[n].cells[i], 50)}”`)); };
   function outcome(it) {
-    const n = many(it.rows.length, 'entry'), broke = { user: 'You stopped it there.', odd: 'I stopped where the page looked different.', refused: 'Then the site didn’t let me on.', busy: 'Then the site asked me to slow down, so I stopped.', away: 'The list goes on at another site, so I stopped there.', robots: 'The next page is off limits for programs, so I stopped there.', login: 'Then the site wanted a sign-in, so I stopped.', paywall: 'Then came a paywall, so I stopped.', robot: 'Then the site checked for robots, so I stopped.' }[it.stopped] || '';
+    const n = many(it.rows.length, 'entry'), broke = { user: 'You stopped it there.', odd: 'I stopped where the page looked different.', refused: 'Then the site didn’t let me on.', busy: 'Then the site asked me to slow down, so I stopped.', away: 'The list goes on at another site, so I stopped there.', robots: 'The next page is off limits for programs, so I stopped there.', login: 'Then the site wanted a sign-in, so I stopped.', paywall: 'Then came a paywall, so I stopped.', robot: 'Then the site checked for robots, so I stopped.', asks: 'The next page asks programs to leave it alone, so I stopped there.', people: 'What came next was a list of private people, so I stopped there.' }[it.stopped] || '';
     const amiss = it.report?.find((r) => r.kind === 'odd');
     return [`The table from ${it.host} has ${n}.`, broke, it.diff ? told(it.diff, lead(it)) : '', amiss?.text || '', it.diff || it.send ? '' : 'Say “send it to Excel”, or open “Table from a website”.'].filter(Boolean).join(' ');
   }

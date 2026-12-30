@@ -322,3 +322,23 @@ test('a full stop invalidates an earlier download prompt before an answer can re
   assert.equal(sent, 0);
   assert.equal(transfers.pending.size, 0);
 });
+
+test('once the age of an address is known, the whole link is judged again and not only its name', async (t) => {
+  const { call, urls } = start(t, { fetch: async () => new Response(JSON.stringify({ ldhName: 'example.net', events: [{ eventAction: 'registration', eventDate: new Date(Date.now() - 20 * 86400000).toISOString() }] })) });
+  const { items: [link] } = call('check', { text: 'https://files.example.net/wp-content/x/open.html' });
+  assert.equal(link.level, 1, 'a page hidden in the inner folders');
+  const grant = call('prepare', { id: link.id, kind: 'registry' });
+  const { items: [after] } = await call('send', { token: grant.token });
+  assert.deepEqual(urls, ['https://rdap.verisign.com/net/v1/domain/example.net'], 'only the name leaves the PC');
+  assert.equal(after.level, 2, 'the hidden folder and the age count together');
+  assert.doesNotMatch(JSON.stringify(after), /wp-content/, 'the page is not given the link back');
+});
+
+test('a page that is built inside the link itself gets a clear answer instead of an error', (t) => {
+  const { call } = start(t);
+  const { items: [item] } = call('check', { text: 'data:text/html,<form><input type=password></form>' });
+  assert.equal(item.level, 2);
+  assert.equal(item.address, 'data:');
+  assert.equal(item.canDate, false);
+  assert.throws(() => call('prepare', { id: item.id, kind: 'registry' }), /age/);
+});

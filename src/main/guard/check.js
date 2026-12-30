@@ -9,7 +9,30 @@ const AUTH = /(?:sign[ -]?in|log[ -]?(?:in|on)|pass(?:word|code)|verif(?:y|icati
 const LURE = /(?:verif(?:y|ication)|auth(?:orize|entication)?|sign[io]n|login|logon|security|secure|password|suspend|unlock|approve|account|billing|reactivate|signin|validate|confirm|protect|wallet|payment|customer|service|refund|support|reward|shipping|delivery|parcel|updated?|tracking|recovery|notice|download|claim|helpdesk|webmail|relogin|redirect|connect|redeliver|authenticate|restore|alert|limited|bonus|online|banking)/i;
 const URGENT = /\b(?:urgent(?:ly)?|immediately|final (?:notice|warning)|within \d+ (?:hours?|minutes?)|act now|right away|about to expire|suspend(?:ed)?|account (?:has been |is )?(?:locked|blocked)|unusual activity)\b/i;
 const HOSTED_SUPPORT = /(?:^|\.)(?:anydesk\.com|teamviewer\.com|remotedesktop\.google\.com|splashtop\.com|logmein\.com|rustdesk\.com|screenconnect\.com|zoho\.com)$/;
-const SHORT = /^(?:www\.)?(?:bit\.ly|tinyurl\.com|t\.co|lnkd\.in|is\.gd|tiny\.cc|rebrand\.ly|cutt\.ly|shorturl\.at|rb\.gy|ow\.ly|buff\.ly|s\.id|u\.to|urlz\.fr|t\.ly)$/;
+const SHORT = /^(?:www\.)?(?:bit\.ly|tinyurl\.com|t\.co|lnkd\.in|is\.gd|v\.gd|tiny\.cc|tiny\.one|rebrand\.ly|cutt\.ly|shorturl\.at|shorturl\.asia|rb\.gy|ow\.ly|buff\.ly|s\.id|u\.to|urlz\.fr|t\.ly|goo\.gl|goo\.su|dub\.sh|dub\.co|bit\.do|bl\.ink|clck\.ru|vk\.cc|n9\.cl|adf\.ly|soo\.gd|shorte\.st|short\.gy|kutt\.it|kutt\.to|snip\.ly|t2m\.io|qrco\.de|qr\.link|me-qr\.com|l1nq\.com|linktw\.in|surl\.li|lnk\.ink|x\.gd)$/;
+// Pages of well-known companies that only pass a visitor on, and the part of the address that says where to. Asking
+// "is this real?" about such a link asks about the place behind it.
+const DOORS = [
+  [/^(?:www\.)?google\.[a-z.]{2,6}$/, /^\/url$/, ['q', 'url']], [/^(?:www\.)?youtube\.com$/, /^\/redirect$/, ['q']], [/^(?:www\.)?linkedin\.com$/, /^\/(?:redir\/redirect|safety\/go)\/?$/, ['url']],
+  [/^lm?\.(?:facebook|instagram|messenger)\.com$/, /^\/l?(?:\.php)?$/, ['u']], [/^(?:www\.)?steamcommunity\.com$/, /^\/linkfilter\/?$/, ['url', 'u']], [/^slack-redir\.net$/, /^\/link$/, ['url']],
+  [/(?:^|\.)safelinks\.protection\.outlook\.com$/, /^\//, ['url']], [/^(?:www\.)?(?:duckduckgo\.com)$/, /^\/l\/?$/, ['uddg']], [/^t\.umblr\.com$/, /^\/redirect$/, ['z']], [/^(?:[\w-]+\.)*doubleclick\.net$/, /^\//, ['adurl', 'url']],
+];
+/** Where a link leads that goes through one of these doors, or null. */
+function beyond({ u, host }) {
+  const door = DOORS.find(([names, path]) => names.test(host) && path.test(u.pathname));
+  if (door) for (const name of door[2]) { const to = u.searchParams.get(name); if (/^https?:\/\//i.test(to || '')) return parse(to); }
+  // "google.com/amp/s/example.org/page" shows somebody else's page.
+  const amp = /^(?:www\.)?google\.[a-z.]{2,6}$/.test(host) && /^\/amp\/(?:s\/)?([a-z0-9.-]+\.[a-z]{2,}\/.*)/i.exec(u.pathname);
+  return amp ? parse('https://' + amp[1]) : null;
+}
+// Mail services that count clicks. The link in a newsletter leads through them, and its words name the sender's own site.
+const COUNTERS = /(?:^|\.)(?:sendgrid\.net|mailgun\.(?:org|net)|mandrillapp\.com|list-manage\.com|awstrack\.me|sparkpostmail\d?\.com|hubspotlinks\.com|klclick\d?\.com|customeriomail\.com|pstmrk\.it|mailjet\.com|sendibt\d?\.com|createsend\d?\.com|exacttarget\.com|sfmc-content\.com|mlsend\d?\.com|convertkit-mail\d?\.com|intercom-mail\.com|intercom-clicks\.com)$/;
+/** Text that opens a page without a website: nobody is behind it, and nothing says who wrote it. */
+function strange(value) {
+  const start = limited(value, 64);
+  if (/^data:(?:image\/(?!svg)|font\/|audio\/|video\/)/i.test(start)) return null;
+  return /^(?:(data):(?:[a-z]+\/[\w.+-]+)?[;,]|(blob):(?:https?:|null\/)|(javascript|vbscript):\S)/i.exec(start)?.slice(1).find(Boolean).toLowerCase() || null;
+}
 const limited = (s, n = 4096) => typeof s === 'string' ? s.slice(0, n).replace(/[\p{Cf}\p{Cc}]/gu, ' ').trim() : '';
 function site(host) {
   if (!host || isIP(host)) return host || '';
@@ -49,13 +72,14 @@ function mailbox(value) {
 }
 const flag = (weight, reason) => ({ weight, reason });
 /** Every reason to doubt one address. What it says by itself is in address.js; here is what the page or mail adds. */
-function assess(dest, { asked, brand, ageDays, card, password, download, mail, reply, pasted }) {
+function assess(dest, { asked, brand, ageDays, card, password, signin, seed, download, mail, reply, pasted }) {
   const { host, site: base, u } = dest;
   const family = FAMILIES.find((g) => belongs(host, g)), hosted = !!split(host, base).service;
-  const form = !!(password || card), flags = [];
+  // A page that asks for the mail address first asks for the password on the next one.
+  const form = !!(password || card || signin || seed), flags = [];
   const hit = (weight, reason) => flags.push(flag(weight, reason));
   if (u.username || u.password) hit(6, `What stands before the @ is only decoration. This leads to ${base}.`);
-  if (!mail && u.protocol === 'http:' && form) hit(6, 'This page asks for private details, but the connection is not encrypted: others can read along.');
+  if (!mail && u.protocol === 'http:' && (password || card || seed)) hit(6, 'This page asks for private details, but the connection is not encrypted: others can read along.');
   if (isIP(host) && (asked || mail || pasted)) hit(form ? 5 : 3, 'This is only a number instead of a site’s name. Real companies use their name.');
   if (Number.isFinite(ageDays) && ageDays >= 0 && ageDays < 30) hit(ageDays < 7 && form ? 5 : 2, 'This address was registered less than a month ago.');
   if (brand && !belongs(host, brand) && !reply && (!family || hosted || form || mail)) hit(asked ? 5 : 2, `This says it is ${brand.brand}, but the address belongs to someone else.`);
@@ -80,12 +104,16 @@ function signals(text) {
   const secret = /\b(?:send|tell|share|give|read|provide|forward)\b.{0,25}\b(?:me|us|your|the)\b.{0,28}\b(?:password|one[ -]?time (?:code|passcode)|verification code|recovery phrase|seed phrase|security code|gift ?card (?:pin|code))\b/i.test(s);
   return { gift, remote, secret, urgent: URGENT.test(s) };
 }
+// The words that open a wallet. Only the wallet itself may ask for them, and a mail service that uses such words too.
+const OWN_WORDS_ASKED = /(?:^|\.)(?:proton\.me|myetherwallet\.com|mycrypto\.com)$/;
+const SEED = 'This asks for the secret words of a wallet. Whoever has them has the money. Only ever type them into the wallet’s own app.';
 function check(data = {}) {
   const sender = mailbox(data.from), page = parse(data.url), origin = sender || page;
   const text = [limited(data.title, 240), limited(data.subject, 260), limited(data.text, 13000)].join(' ');
   const { gift, remote, secret, urgent } = signals(text);
   const password = !!data.password, card = !!data.card, download = !!data.download;
-  const asked = password || card || download || gift || remote || secret || AUTH.test(text);
+  const signin = !!data.signin, seed = !!data.seed;
+  const asked = password || card || signin || seed || download || gift || remote || secret || AUTH.test(text);
   const brand = familyOf(data.brand) || familyOf(sender?.name) || (asked && familyOf(data.title));
   const rows = [];
   const add = (dest, flags) => {
@@ -94,17 +122,29 @@ function check(data = {}) {
     const best = flags.reduce((a, b) => a.weight >= b.weight ? a : b);
     rows.push({ level: score >= 5 ? 2 : 1, address: dest.address, reason: best.reason, score });
   };
+  const kind = !origin && strange(data.url);
+  if (kind) {
+    if (kind === 'blob' && !password && !card && !signin && !seed) return { level: 0, reason: 'Nothing found.', address: 'blob:' };
+    const reason = kind.endsWith('script') ? 'This is not a link but a small program. Do not open it.' : 'This page is not on any website. It was built inside the link, and nothing says who made it.';
+    return { level: 2, reason, address: kind + ':' };
+  }
   if (origin) {
-    const input = { asked, brand, password, card, download, mail: !!sender, ageDays: data.ageDays, pasted: !!data.pasted };
+    const input = { asked, brand, password, card, signin, seed, download, mail: !!sender, ageDays: data.ageDays, pasted: !!data.pasted };
     const list = assess(origin, input);
     if (!sender && (card || password) && !list.length && !FAMILIES.some((g) => belongs(origin.host, g))) {
       const note = require('./credential').concern(origin, data.title);
       if (note) list.push(flag(2, note));
     }
+    if (seed && !OWN_WORDS_ASKED.test(origin.host)) list.push(flag(FAMILIES.some((g) => belongs(origin.host, g)) ? 2 : 7, SEED));
     if (gift) list.push(flag(7, 'This wants to be paid in gift cards. Only scammers do.'));
     if (remote && !HOSTED_SUPPORT.test(origin.host)) list.push(flag(sender || urgent ? 6 : 3, 'This would let someone else control your computer.'));
     if (secret) list.push(flag(7, 'This asks for your password or a code. No company ever needs it from you.'));
     add(origin, list);
+    const next = !sender && data.pasted && beyond(origin);
+    if (next) {
+      add(next, assess(next, { pasted: true, asked }));
+      if (!rows.length) return { level: 0, reason: 'Nothing found.', address: next.address };
+    }
     if (sender) {
       const replies = Array.isArray(data.replyTo) ? data.replyTo : [data.replyTo];
       for (const r of replies.slice(0, 10)) {
@@ -121,11 +161,13 @@ function check(data = {}) {
       links.push(match[0].replace(/[),.;!?]+$/, ''));
     }
     for (const item of links) {
-      const dest = parse(typeof item === 'string' ? item : item?.href || item?.url);
+      const first = parse(typeof item === 'string' ? item : item?.href || item?.url);
+      const dest = first && (beyond(first) || first);
       if (!dest) continue;
       const label = parse(item?.text || item?.label);
       const link = assess(dest, { asked, mail: true, password, card, download });
-      if (label && label.site !== dest.site) link.push(flag(6, `The link says ${label.site}, but it leads to ${dest.site}.`));
+      const counted = label && COUNTERS.test(dest.host) && label.site === sender?.site;
+      if (label && label.site !== dest.site && !counted) link.push(flag(6, `The link says ${label.site}, but it leads to ${dest.site}.`));
       if (sender && asked && brand && !belongs(dest.host, brand) && !belongs(sender.host, brand) && LURE.test(dest.u.pathname)) link.push(flag(4, `This says it is ${brand.brand}, but its link leads to ${dest.site}.`));
       add(dest, link);
     }
@@ -133,4 +175,4 @@ function check(data = {}) {
   const winner = rows.sort((a, b) => b.score - a.score)[0];
   return winner ? { level: winner.level, reason: winner.reason, address: winner.address } : { level: 0, reason: 'Nothing found.', address: origin?.address || '' };
 }
-module.exports = { check, parse, site, signals, mailbox, familyOf };
+module.exports = { check, strange, beyond, parse, site, signals, mailbox, familyOf };

@@ -122,11 +122,11 @@ module.exports = (ctx, deps = {}) => {
     const { columns, best } = display(table);
     const index = columns.findIndex((c) => c.id === id);
     const description = (best === id ? 'the top choice in ' : '') + 'column ' + (index + 1);
-    const closed = await sources.closeOthers(ctx, available(), id, signal, guard, description);
-    guard();
+    const told = {}, closed = await sources.closeOthers(ctx, available(), id, signal, guard, description, told);
     items = items.filter((item) => !closed.includes(item.id));
+    guard();
     if (!closed.length) throw Error('No tab closures confirmed. Check for a changed page or a browser prompt.');
-    return closed.length;
+    return { count: closed.length, left: told.left || 0 };
   }
   async function alerts(on, guard) {
     const original = savedId, watching = original && store.status(original).watching;
@@ -173,8 +173,9 @@ module.exports = (ctx, deps = {}) => {
             if (live.length < 2) answer = 'I need at least two live tabs in this comparison.';
             else if (!live.some((i) => i.id === keep)) answer = 'Which tab should I keep? Say “keep column two and close the others” or press “Keep this tab” in its column.';
             else {
-              const count = await closeTabs(keep, signal, guard);
-              answer = 'I closed ' + count + ' compared tab' + (count === 1 ? '.' : 's.');
+              const { count, left } = await closeTabs(keep, signal, guard);
+              answer = 'I closed ' + count + ' compared tab' + (count === 1 ? '.' : 's.') +
+                (left ? ' ' + (left === 1 ? 'One stays' : left + ' stay') + ' open, because a page changed or the browser asked something.' : '');
             }
           } else answer = await alerts(action === 'watch', guard);
         });

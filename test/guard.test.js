@@ -229,3 +229,32 @@ test('model preview strips email identities, paths, numbers and secrets, and ign
   ctx.agent.spent++;
   await assert.rejects(review(ctx, payload, controller.signal), /limit/);
 });
+
+test('a sign-in in two steps, the words of a wallet and a made-up form are noticed on a page', () => {
+  const page = (url, title, items) => webPage({ url, page: { title, lines: [{ p: items }] } });
+  const box = (label) => ({ kind: 'input', label }), button = (label) => ({ kind: 'button', label });
+  const first = page('https://files-share.example.net/open', 'Sign in to Microsoft', [box('Email, phone, or Skype'), button('Next'), 'Sign in']);
+  assert.ok(first.signin && needed(first));
+  assert.equal(check(first).level, 2);
+  assert.match(check(first).reason, /says it is Microsoft/);
+  for (const [title, items] of [
+    ['Garden news', [box('Email address'), button('Subscribe'), 'Our newsletter']],
+    ['Checkout', [box('Email'), box('Street'), button('Continue'), 'Delivery']],
+    ['Search', [box('Search'), button('Next'), 'Sign in']],
+  ]) assert.equal(needed(page('https://garden.example.org', title, items)), false, title);
+  const own = page('https://app.acme-tools.io/login', 'Log in to Acme Tools', [box('Work email'), button('Continue'), 'Log in']);
+  assert.equal(check(own).level, 0, 'a small service with the same two steps');
+
+  const wallet = page('https://wallet-help.example.net', 'Restore', [box('Enter your recovery phrase'), button('Continue')]);
+  assert.equal(check(wallet).level, 2);
+  assert.match(check(wallet).reason, /secret words/);
+  const twelve = page('https://wallet-help.example.net', 'Restore', ['Type your 12 word phrase', ...Array.from({ length: 12 }, (_, i) => box(String(i + 1)))]);
+  assert.equal(check(twelve).level, 2);
+  const guide = page('https://learn.example.org', 'What is a recovery phrase?', ['Never share your recovery phrase with anyone.', box('Search'), button('Next')]);
+  assert.equal(needed(guide), false, 'an article about it');
+
+  const form = (question) => page('https://docs.google.com/forms/d/e/abc/viewform', 'School trip', [question, box('Your answer'), 'Never submit passwords through Google Forms.', button('Submit')]);
+  assert.ok(check(form('Email password *')).level);
+  assert.equal(needed(form('Which day suits you?')), false);
+  assert.equal(needed(page('https://garden.example.org', 'Help', ['Password'])), false, 'a word on an ordinary page');
+});

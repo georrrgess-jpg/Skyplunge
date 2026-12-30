@@ -278,6 +278,51 @@ test('A page that says no to programs, and a list of members with uncommon names
   for (const title of ['Members directory', 'Our members', 'Allotment list 2027']) assert.match(await made(s, 'who', `<title>${title}</title><h1>${title}</h1><table><tr><th>Name</th><th>Phone</th><th>Address</th></tr>${who.map((n, i) => `<tr><td>${n}</td><td>0555 01${i}2</td><td>${i + 1} Mill Lane</td></tr>`).join('')}</table>`), /private people/, title);
 });
 
+const lamps = (n, from = 0, more = '') => `<ul>${[...Array(n)].map((_, i) => `<li class=x><h3>Lamp ${i + from}</h3><span class=price>$${i + from}.50</span>${more.replace('#', i + from)}</li>`).join('')}</ul>`;
+test('A page is left alone when its server or an old way of writing asks for it, also in the middle of a round', { skip }, async (t) => {
+  const s = await setup(t);
+  assert.match(await made(s, 'loud', `<title>Shop</title><META NAME="ROBOTS" CONTENT="NOAI">${lamps(9)}`), /leave it alone/);
+  assert.match(await made(s, 'tdm', `<title>Shop</title><meta name="TDM-Reservation" content="1">${lamps(9)}`), /leave it alone/);
+  for (const [id, head] of [['tag', { 'X-Robots-Tag': 'noai' }], ['mining', { 'TDM-Reservation': '1' }]]) {
+    s.site.world.head = { [id]: head };
+    assert.match(await made(s, id, `<title>Shop</title>${lamps(9)}`), /leave it alone/, id);
+  }
+  s.site.world.head = { two: { 'X-Robots-Tag': 'noai' } };
+  s.site.world.pages = { two: `<title>Shop</title>${lamps(9, 9)}` };
+  const said = await made(s, 'one', `<title>Shop</title>${lamps(9)}<div class=pagination><a rel=next href="/two">Next</a></div>`);
+  assert.equal(s.api.now.rows.length, 9);
+  assert.match(said, /asks programs to leave it alone, so I stopped there/);
+});
+
+test('A page in place of the robots file allows nothing', { skip }, async (t) => {
+  const s = await setup(t, { world: { robots: '<!doctype html><title>One moment</title>' } });
+  assert.match(await made(s, 'shop', `<title>Shop</title>${lamps(9)}`), /could not read what .* allows/);
+});
+
+test('Another list of people is never offered, and a saved list that turned into one is not fetched again', { skip }, async (t) => {
+  const s = await setup(t), who = ['Anna Berger', 'Tom Hill', 'Sara Lind', 'Paul Weber', 'Laura Stein'];
+  const staff = `<h2>Contact</h2><table><tr><th>Name</th><th>Phone</th></tr>${who.map((n, i) => `<tr><td>${n}</td><td>0555 01${i}2</td></tr>`).join('')}</table>`;
+  assert.match(await made(s, 'both', `<title>Lamps</title><main>${lamps(30, 0, '<p class=about>A lamp of oak with a long cord and a warm light</p>')}</main>${staff}`), /has 30 entries/);
+  assert.match(await made(s, 'both', s.site.world.pages.both, 'another list'), /./);
+  assert.ok(!s.api.now.found.lists.some((l) => l.columns.some((c) => c.samples.includes('Anna Berger'))));
+  await s.call('clear');
+  await made(s, 'both', s.site.world.pages.both);
+  const [list] = s.api.list();
+  s.site.world.pages.both = `<title>Lamps</title><ul>${who.map((n, i) => `<li class=x><h3>${n}</h3><span class=price>0555 01${i}2</span></li>`).join('')}</ul>`;
+  await s.call('again', { id: list.id });
+  assert.match(await s.done(), /private people/);
+  assert.ok(!JSON.stringify(s.api.now.rows).includes('Berger'));
+});
+
+test('A list that grows is waited for by the entries that count, and only the new ones are fetched', { skip }, async (t) => {
+  const s = await setup(t);
+  // A row that is built in another way must not be taken for one that has been added.
+  const row = (i) => `<tr><td>Lamp ${i}</td><td>$${i}.50</td></tr>`;
+  const said = await made(s, 'endless', `<title>Lamps</title><p>60 results</p><table><tbody id=b><tr><td colspan=2>Advert</td></tr>${[...Array(20)].map((_, i) => row(i)).join('')}</tbody></table><div style="height:3000px"></div>
+    <script>let n = 20, busy = false; addEventListener('scroll', () => { if (busy || n >= 60) return; busy = true; setTimeout(() => { for (let k = 0; k < 20; k++, n++) { const r = document.getElementById('b').insertRow(); r.insertCell().textContent = 'Lamp ' + n; r.insertCell().textContent = '$' + n + '.50'; } busy = false; }, 90); });</script>`);
+  assert.equal(s.api.now.rows.length, 60, said);
+});
+
 test('No time is told that nobody asked for', { skip }, async (t) => {
   const s = await setup(t);
   s.address = s.at('shop cards');

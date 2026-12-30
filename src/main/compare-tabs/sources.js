@@ -3,7 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { setTimeout: pause } = require('node:timers/promises');
-const { address, allowed, load } = require('../daily/feeds');
+const { address, gate, visit, load } = require('../daily/feeds');
 const { fromHtml } = require('../connect/mime');
 const { cleanUrl } = require('../spaces/safe');
 const { isSecret, isDelicate } = require('../memory/secrets');
@@ -38,10 +38,11 @@ function group(items) {
   return [...groups].map(([name, ids]) => ({ name, ids })).sort((a, b) => Number(a.name === 'Other options') - Number(b.name === 'Other options') || b.ids.length - a.ids.length);
 }
 
+const decoded = (s) => { try { return decodeURIComponent(s); } catch { return s; } }; // "100%-wool" is an address too
 function publicLink(value) {
   try {
     const url = address(value);
-    if (cleanUrl(url) !== url || /(?:^|[/?&=._-])(?:checkout|cart|purchase|buy|order|pay|logout|login|unsubscribe|delete|confirm|activate|reset|auth|account|billing|password|session|token|submit)(?:$|[/?&=._-])/i.test(decodeURIComponent(url))) return '';
+    if (cleanUrl(url) !== url || /(?:^|[/?&=._-])(?:checkout|cart|purchase|buy|order|pay|logout|login|unsubscribe|delete|confirm|activate|reset|auth|account|billing|password|session|token|submit)(?:$|[/?&=._-])/i.test(decoded(url))) return '';
     return url;
   } catch { return ''; }
 }
@@ -49,13 +50,15 @@ function publicLink(value) {
 async function fetchText(value, signal, get = load) {
   const url = publicLink(value);
   if (!url) throw Error('Use a public HTTPS link without sign-in details.');
-  const at = new URL(url), route = at.pathname + at.search;
-  const within = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
-  const rules = await get(at.origin + '/robots.txt', within);
-  if (![404, 410].includes(rules.status) && (rules.status !== 200 || /<html/i.test(rules.text) ||
-      !allowed(rules.text, route) || !allowed(rules.text, decodeURIComponent(route)))) throw Error('Site rules unavailable or reading declined.');
-  const r = await get(url, within, { accept: 'text/html,text/plain' });
-  if (r.status !== 200 || !/^text\/(?:html|plain)\b/i.test(r.headers?.['content-type']) ||
+  const within = AbortSignal.any([signal, AbortSignal.timeout(15000)]), rules = gate(within, get);
+  // Shops move their pages. Every address on the way has to be one that could have been chosen in the first place.
+  const may = async (at) => {
+    if (!publicLink(at.href)) throw Error('Use a public HTTPS link without sign-in details.');
+    if (!await rules(at).catch(() => false)) throw Error('Site rules unavailable or reading declined.');
+    return true;
+  };
+  const r = await visit(url, within, get, { accept: 'text/html,text/plain' }, may);
+  if (!/^text\/(?:html|plain)\b/i.test(r.headers?.['content-type']) ||
       /\b(?:none|noai|nosnippet|noindex)\b/i.test(r.headers['x-robots-tag'] || '') ||
       /<meta\b[^>]{0,600}(?:noai|nosnippet|noindex|robots[^>]{0,100}none)|"isAccessibleForFree"\s*:\s*"?false/i.test(r.text)) throw Error('Cannot read this page directly.');
   return /^text\/plain/i.test(r.headers['content-type']) ? r.text :
@@ -156,7 +159,8 @@ async function read(ctx, item, signal) {
   return item.url ? { text: await fetchText(item.url, signal), url: item.url } : { text: item.text };
 }
 
-async function closeOthers(ctx, items, id, signal, check, column = '') {
+/** @param told gets `left`, the tabs that stayed open although closing was agreed to, and `why` when it was stopped */
+async function closeOthers(ctx, items, id, signal, check, column = '', told = {}) {
   const keep = items.find((i) => i.id === id)?.tab;
   const others = items.filter((i) => i.tab && i.id !== id && !i.tab.pinned && !i.tab.audible);
   if (!keep || !others.length || others.some(({ tab }) => tab.browser !== keep.browser || tab.windowId !== keep.windowId)) throw Error('No other eligible tabs in this comparison.');
@@ -168,14 +172,15 @@ async function closeOthers(ctx, items, id, signal, check, column = '') {
   const closed = [];
   await linked(ctx, signal, async (ch) => {
     for (const { tab, id } of others) {
-      check();
-      signal.throwIfAborted();
+      // Tabs that are closed already have to be reported, whatever ends the rest.
+      try { check(); signal.throwIfAborted(); } catch (e) { if (!closed.length) throw e; told.why = e.message; break; }
       try {
         await ch.request(keep.browser, { op: 'dismiss', tabId: tab.tabId, origin: tab.origin, doc: tab.doc, windowId: keep.windowId, keep: keep.tabId, keepDoc: keep.doc, approved: true });
         closed.push(id);
       } catch { break; } // A changed page or a browser prompt needs a fresh decision.
     }
-  });
+  }).catch((e) => { if (!closed.length) throw e; told.why = e.message; });
+  told.left = others.length - closed.length;
   return closed;
 }
 module.exports = { LIMIT, group, topicOf, publicLink, fetchText, files, options, tabs, read, closeOthers, identify: (item) => ({ ...item, id: randomUUID() }) };

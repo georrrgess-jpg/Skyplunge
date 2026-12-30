@@ -5,7 +5,7 @@
 // weight 5 and more: a clear pretense. 3 and 2: a reason to look twice. Only reasons that real sign-in pages do not
 // give are in here; test/guard-fresh.md says how that was measured.
 const { domainToUnicode } = require('node:url');
-const { FAMILIES, PLAIN, OWN_WORDS, WALLETS, names, belongs } = require('./brands');
+const { FAMILIES, PLAIN, OWN_WORDS, WALLETS, BORROWED, EVERYWHERE, names, belongs } = require('./brands');
 
 // Whoever signs up gets an address below these, often without a name or a card.
 const HOSTS = ('github.io gitlab.io pages.dev workers.dev r2.dev netlify.app vercel.app now.sh weebly.com weeblysite.com weebly.site webflow.io cloudfront.net azurewebsites.net ' +
@@ -17,7 +17,11 @@ const HOSTS = ('github.io gitlab.io pages.dev workers.dev r2.dev netlify.app ver
   'wpdns.site contaboserver.net contabostorage.com hostcreators.sk sslip.io nip.io b-cdn.net 000webhostapp.com infinityfreeapp.com myfreesites.net site123.me ukit.me ' +
   'streamlit.app hf.space notion.site wordpress.com tumblr.com blogspot.com eu.cc cc.cd ccwu.cc eventshouse.app backname.io mypi.co ' +
   'pinme.dev amplify.app tw1.ru my.id biz.id web.id eu.org ionoscloud.com backblazeb2.com cloudapp.azure.com eventzones.de hostel.town bubbleapps.io frb.io app.link serv00.net filesusr.com hostingersite.com ' +
-  'altervista.org epizy.com rf.gd 42web.io great-site.net free.nf wuaze.com kesug.com lovestoblog.com ct.ws iceiy.com gt.tc dns.army v6.rocks myvnc.com hopto.org zapto.org sytes.net freeddns.org mooo.com us.to').split(' ');
+  'altervista.org epizy.com rf.gd 42web.io great-site.net free.nf wuaze.com kesug.com lovestoblog.com ct.ws iceiy.com gt.tc dns.army v6.rocks myvnc.com hopto.org zapto.org sytes.net freeddns.org mooo.com us.to ' +
+  'storage.googleapis.com firebasestorage.googleapis.com commondatastorage.googleapis.com digitaloceanspaces.com ondigitalocean.app run.app cloudfunctions.net supabase.co deno.dev ' +
+  'ipfs.io dweb.link telegra.ph canva.site linktr.ee beacons.ai taplink.cc form.jotform.com tally.so mailchimpsites.com hubspotpagebuilder.com').split(' ');
+// Of these the address says whose page it is only behind the slash, and the front belongs to a company one knows.
+const BY_PATH = new Set('storage.googleapis.com firebasestorage.googleapis.com commondatastorage.googleapis.com sites.google.com docs.google.com forms.gle forms.office.com forms.cloud.microsoft ipfs.io telegra.ph linktr.ee beacons.ai taplink.cc form.jotform.com tally.so'.split(' '));
 const BLOG = /(?:^|\.)blogspot\.(?:com?\.)?[a-z]{2,3}$/;
 // Endings that cost next to nothing and that hardly any company uses for its sign-in.
 const CHEAP = new Set('click help vip icu cfd sbs cyou bond buzz quest monster xin cam top beauty hair skin makeup autos boats homes yachts pw'.split(' '));
@@ -29,6 +33,31 @@ const LURE = new RegExp('^(?:verif(?:y|ied|ication)|auth(?:orize|entication|enti
   'connexion|compte|securite|paiement|livraison|colis|remboursement|amende|portail|identification|cuenta|seguridad|soporte|pagos?|paquete|envio|verificacion|actualizacion|clientes|conta|atualizacao|fatura|accedi|verifica|sicurezza|pagamento|konto|sicherheit|anmelden|zahlung|paket|rechnung|betaling|inloggen|pakket|platnosc|paczka|dostawa)$');
 // The same words run together with others, as in "securefilestorage". Fewer, since "claimant" and "accountancy" are fine.
 const STUCK = /(?:^|-)(?:log-?in|sign-?in|logon|verify|verification|recover(?!yroom)|refund|withdraw|airdrop|claims?-)|log-?in-|help-?desk|support-?(?:desk|team|portal)|online-?bank|webmail|customer-?care|package-?(?:track|deliver|find)|accedi|atualizacao|connexion|paiement/;
+// Words that fill the space between them: "paypalsupportcenter", "netflixbillingupdate".
+const FILLER = /^(?:center|centre|centro|team|desk|page|now|online|my|your|the|web|app|portal|info|id|us|usa|uk|user|client|member|bank|status|form|site|service|services|247|24|24h|365)$/;
+/** Is a run of letters made of nothing but such words, with at least one that asks for something? */
+function asks(text) {
+  if (!text || text.length > 40) return false;
+  // reach[i]: 0 not reachable, 1 by filling words only, 2 with a word that asks. Step by step, so that no run of letters takes long.
+  const reach = [1];
+  for (let end = 2; end <= text.length; end++) {
+    for (let from = Math.max(0, end - 14); from <= end - 2; from++) {
+      if (!reach[from] || reach[end] === 2) continue;
+      const word = text.slice(from, end), asking = word !== 'bank' && (LURE.test(word) || /^(?:redelivery|updates?|log-?in)$/.test(word));
+      if (asking) reach[end] = 2;
+      else if (FILLER.test(word)) reach[end] = Math.max(reach[end] || 0, reach[from]);
+    }
+  }
+  return reach[text.length] === 2;
+}
+const fills = (text) => !text || asks(text) || asks(text + 'login');
+/** "securepaypallogin": the name with nothing around it but words that ask for something. */
+function around(word, name) {
+  const at = word.indexOf(name);
+  if (at < 0) return false;
+  const before = word.slice(0, at), after = word.slice(at + name.length);
+  return fills(before) && fills(after) && (asks(before) || asks(after));
+}
 const HARMLESS = /^(?:readme|stats|badges?|docs|api|sdk|demos?|tutorials?|examples?|templates?|playground|clone|portfolio|plugins?|extensions?|themes?|awesome|learn|blog|widgets?|embed|cli|ui|kit|icons?)$/;
 // How usual each pair of letters is in the names of real sites, 0 for hardly ever. From names, not from scams.
 const PAIRS = '6566555443456556257635603125651353624657060767453152742370046017247007636000406041710740651171055650002073248343710333820563511030' +
@@ -63,8 +92,27 @@ function invented(label) {
   return words.length >= 3 && all.replace(/[^zvkxqjw]/g, '').length >= all.length * 0.18;
 }
 
-const FOLDS = [[/rn/g, 'm'], [/vv/g, 'w'], [/[аα]/g, 'a'], [/[еε]/g, 'e'], [/[оο0]/g, 'o'], [/[рρ]/g, 'p'], [/[іι1ӏl|]/g, 'i'], [/[уγ]/g, 'y'], [/[сϲ]/g, 'c'], [/ѕ/g, 's'], [/[хχ]/g, 'x'], [/ԁ/g, 'd'], [/ɡ/g, 'g'], [/3/g, 'e'], [/4/g, 'a'], [/5/g, 's'], [/7/g, 't']];
-const fold = (s) => FOLDS.reduce((t, [a, b]) => t.replace(a, b), s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, ''));
+// Letters of other alphabets, and rare ones of our own, that look like one of the 26 in an address bar.
+const LIKE = new Map(Object.entries({
+  a: 'аαɑ', b: 'ьƅʙ', c: 'сϲᴄ', d: 'ԁđɗ', e: 'еεҽ', f: 'ƒ', g: 'ɡցɢ', h: 'һհħի', i: 'іιıɩɪ', j: 'јϳ', k: 'кκƙ', l: 'ӏłʟ', m: 'ｍᴍ', n: 'ոηпռɴ', o: 'оοօøჿס', p: 'рρƿ', q: 'ԛզ', r: 'гʀ', s: 'ѕʂ', t: 'τŧт', u: 'υսʋ', v: 'νѵ', w: 'ԝωա', x: 'хχ', y: 'уγүʏ', z: 'ʐ',
+}).flatMap(([letter, others]) => [...others].map((c) => [c, letter])));
+/** What a word looks like to somebody who only reads our letters. */
+const latin = (s) => [...s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')].map((c) => LIKE.get(c) || c).join('');
+const FOLDS = [[/rn/g, 'm'], [/vv/g, 'w'], [/0/g, 'o'], [/[1l|]/g, 'i'], [/3/g, 'e'], [/4/g, 'a'], [/5/g, 's'], [/7/g, 't']];
+const fold = (s) => FOLDS.reduce((t, [a, b]) => t.replace(a, b), latin(s));
+// Alphabets with letters that pass for ours. Chinese, Japanese and Korean names may well stand next to Latin letters.
+const PASSING = ['Cyrillic', 'Greek', 'Armenian', 'Georgian', 'Cherokee', 'Hebrew', 'Arabic', 'Coptic', 'Lisu', 'Thai', 'Lao', 'Deseret'].map((s) => new RegExp(`\\p{Script=${s}}`, 'u'));
+/** Two alphabets in one word, or a word of foreign letters that reads as ours next to one of ours. */
+function mixed(host) {
+  if (!host.includes('xn--')) return false;
+  return domainToUnicode(host).split('.').some((label) => {
+    const words = label.split('-'), ours = words.some((w) => /[a-z]/.test(w));
+    return words.some((w) => {
+      const n = PASSING.filter((r) => r.test(w)).length;
+      return n > 1 || n === 1 && (/\p{Script=Latin}/u.test(w) || ours && w.length > 2 && /^[a-z]+$/.test(latin(w)));
+    });
+  });
+}
 const folded = [...names].map(([name, group]) => ({ name, key: fold(name), group: Object.assign(group, { short: group.short || name }) }));
 // How many letters are more, less, other or swapped, up to a most.
 function away(a, b, most) {
@@ -102,8 +150,10 @@ function split(host, site) {
 const ONE = new Set(['roblox', 'bloxlink', 'coinbase', 'binance', 'metamask', 'kucoin', 'bybit', 'steamcommunity', 'trezor', 'uniswap', 'opensea', 'discord', 'trustwallet']);
 // The name itself held in a country of its own ("ebay.nl") belongs to the company nearly always.
 const BEFORE = /^(?:my|your|get|go|web|app|the|new|help|login|secure|support|online|official|track)$/;
-const country = (site, group) => !ONE.has(site.split('.')[0]) && group.domains.some((d) => d.split('.')[0] === site.split('.')[0]) && (/^[a-z-]+\.(?:[a-z]{2}|com?\.[a-z]{2})$/.test(site)) && !CHEAPER.has(site.split('.').at(-1));
+const country = (site, group) => EVERYWHERE.has(site.split('.')[0]) && !ONE.has(site.split('.')[0]) && group.domains.some((d) => d.split('.')[0] === site.split('.')[0]) && (/^[a-z-]+\.(?:[a-z]{2}|com?\.[a-z]{2})$/.test(site)) && !CHEAPER.has(site.split('.').at(-1));
 
+/** The bare name in a country nobody knows the company to use: "paypal.ru". */
+const abroad = (site, name) => site.split('.')[0] === name && /^[a-z0-9-]+\.(?:[a-z]{2}|(?:com?|net|org)\.[a-z]{2})$/.test(site);
 /** The name of a company in an address that is not the company's: how it got there, and how clear the pretense is. */
 function borrowed(dest, { service, chosen, above }, path, form) {
   const { host, site } = dest, left = '.' + above + '.', ending = site.split('.').at(-1);
@@ -113,22 +163,26 @@ function borrowed(dest, { service, chosen, above }, path, form) {
     if (group) return { group, how: 'embedded', lure: true };
   }
   const labels = chosen.split('.'), words = labels.flatMap((l) => l.split(/[-_]/)).filter(Boolean);
-  const lure = words.some((w) => LURE.test(w)), harmless = words.some((w) => HARMLESS.test(w));
+  const lure = words.some((w) => LURE.test(w) || /[^\0-\x7f]/.test(w) && LURE.test(latin(w))), harmless = words.some((w) => HARMLESS.test(w));
   const all = [...new Set([...words, ...labels])].map((w) => ({ w, k: fold(w), own: OWN_WORDS.has(w), bare: w.replace(/^(?:my|your|go|track|get|web|app)/, '') }));
   let weak = null;
   for (const { name, key, group } of folded) {
-    const plain = PLAIN.has(name), long = name.length >= 6 && !plain;
+    const plain = PLAIN.has(name), long = name.length >= 6 && !plain, strict = BORROWED.has(name);
+    if (!service && form && strict && !lure && abroad(site, name) && !belongs(host, group) && !country(site, group)) { weak ||= { group, how: 'country', lure: false }; continue; }
     for (const { w, k, own, bare } of all) {
       const same = w === name;
       const letters = !same && k === key && !own && !/^\d+$/.test(w);
       const typo = !same && !letters && long && !own && !w.includes('-') && !/^t-?mobile$/.test(name) && !w.includes(group.short) && near(w, name);
-      const inside = same || !plain && bare === name || WALLETS.has(name) && bare === name ||
+      const run = !same && (long || strict && form) && !own && around(w, name);
+      const inside = run || same || !plain && bare === name || WALLETS.has(name) && bare === name ||
         long && (w.startsWith(name) || name.length >= 8 && w.includes(name) || w.endsWith(name) && BEFORE.test(w.slice(0, -name.length)));
       if (!letters && !typo && !inside) continue;
       // Companies hold their own name in many countries, and on GitHub's pages.
       if (belongs(host, group) || !service && country(site, group) || service === 'github.io' && above === name) continue;
       if (letters) return { group, how: 'letters', lure: true };
       if (typo) return { group, how: 'typo', lure };
+      if (run) { weak = { group, how: 'name', lure: true, short: !long }; continue; }
+      if (same && !service && !plain && abroad(site, name) && !ONE.has(name) && !CHEAPER.has(ending)) { weak ||= { group, how: 'country', lure: false }; continue; }
       const rest = same ? '' : w.replace(name, ' ').trim().replace(/^\d+|\d+$/g, ''), tail = !!rest && LURE.test(rest);
       // "verizonwireless.com", "walmartstores.com": mostly the company itself. Thieves add a word that asks for something.
       if (!service && !above && !same && w.startsWith(name) && !chosen.includes('-') && !CHEAPER.has(ending) && !tail && !lure) continue;
@@ -142,6 +196,9 @@ function borrowed(dest, { service, chosen, above }, path, form) {
   if (service && path.length > 5) {
     const group = named(6, file);
     if (group && !belongs(host, group)) return { group, how: 'path', lure: /log-?in|sign-?in|verif|account/.test(file) };
+    // "/view/chase-verify": a short name counts as a word of its own, next to one that asks for something.
+    const parts = file.split(/[^a-z0-9]+/), short = BY_PATH.has(service) && parts.some((w) => LURE.test(w)) && parts.find((w) => BORROWED.has(w) && !belongs(host, names.get(w) || {domains: []}));
+    if (short && names.get(short)) return { group: names.get(short), how: 'path', lure: true };
   }
   // Someone else's site with a page that is called like the company: "/linkedin.html".
   if (!service && form && /\.(?:html?|php)\/?$/.test(file)) {
@@ -173,18 +230,21 @@ function address(dest, { form = false, asked = false, pasted = false, mail = fal
     else if (how === 'letters') hit(6, `This only looks like ${brand}: letters in the address are swapped for ones that look alike.`);
     else if (how === 'typo') hit(serious || lure ? 5 : 2, `This is one letter away from ${brand}, but it is not ${brand}’s address.`);
     else if (how === 'path') hit(form ? 5 : lure ? 3 : 2, `This names ${brand}, but the page is on ${service}, where anyone can put one.`);
+    else if (how === 'country') hit(form ? 4 : 2, `This is not one of the addresses I know of ${brand}. Someone else may hold the name in that country.`);
     else if (how === 'page') hit(3, `This page is named after ${brand}, but the site belongs to someone else.`);
     else if (service) hit(serious || lure ? 5 : name.harmless ? 0 : 3, `This has ${brand} in its name, but the page is on ${service}, where anyone can put one.`);
+    else if (name.short) hit(4, `This has ${brand} in its name, but the address belongs to someone else.`);
     else hit(lure && (serious || mail) || serious && (site.split('.')[0].includes('-') || CHEAPER.has(site.split('.').at(-1)) || above) ? 5 : lure ? 4 : 2, `This has ${brand} in its name, but the address belongs to someone else.`);
   }
-  if (/[a-z][а-яёα-ω]|[а-яёα-ω][a-z]/i.test(domainToUnicode(host).split('.').join(' ')) && host.includes('xn--')) hit(5, 'This address mixes letters from different alphabets that look the same.');
+  if (mixed(host)) hit(5, 'This address mixes letters from different alphabets that look the same.');
   if (/\/wp-(?:content|includes|admin)\/.+\.(?:html?|php)(?:\/|$)/i.test(path) && !/\/wp-admin\/(?:[\w-]+\.php)$/.test(path)) hit(serious ? 5 : 3, 'This page is hidden in the inner folders of someone’s website, where a break-in leaves things.');
   if (out.length) return out.filter((f) => f.weight);
   if (/^#[^/\s@]+@[\w.-]+\.[a-z]{2,}/i.test(decode(u.hash))) hit(serious ? 4 : 3, 'Somebody’s mail address is already built into this link. Phishing mails do that.');
   if (service) { hosted(); return out; }
   // Endings that only a government, a school or the army gets.
   if (/\.(?:gov|edu|mil|int)$|\.(?:gov|gob|gouv|edu|ac|mil)\.[a-z]{2}$/.test(site) || /^(?:gov|edu|ac|mil)\.[a-z]{2}$/.test(site)) return out;
-  const core = site.split('.')[0], tld = site.split('.').at(-1), words = chosen.split(/[-_.]/).filter(Boolean);
+  // A name in other letters reads as a code here: "xn--3e0b707e".
+  const core = site.split('.')[0].replace(/^xn--.*/, ''), tld = site.split('.').at(-1), words = chosen.split(/[-_.]/).filter(Boolean);
   const lures = words.filter((w) => LURE.test(w) && !(/^(?:help|support|service|customer|connect|tracking|track|sign|accounts?)$/.test(w) && !core.split('-').includes(w))).length, letters = core.replace(/[^a-z]/g, '');
   // An unusual ending alone says little: people have homepages there. Together with a name that says nothing, it does.
   const looks = form ? 3 : 2, odd = digits(core) > 0 || core.includes('-') || letters.length > 4 && usual(letters) < 5.6 || random(above.split('.')[0]) || /^\/(?=\w*[A-Z\d])[\w-]{4,}$/.test(path);
@@ -205,7 +265,13 @@ function address(dest, { form = false, asked = false, pasted = false, mail = fal
   function hosted() {
     const label = chosen.split('.').at(-1) || '', parts = chosen.split(/[-_.]/).filter(Boolean);
     const lured = parts.filter((w) => LURE.test(w)).length;
-    if (!above) return;
+    if (!above) {
+      const pages = path.toLowerCase().split(/[^\p{L}\d]+/u);
+      if (!form || !BY_PATH.has(service) || service === 'docs.google.com' && !/^\/forms\//.test(path)) return;
+      if (/^(?:docs\.google|forms|form|tally)\./.test(service)) hit(4, 'This form can be made by anyone in a minute. Never put a password or a card number into one.');
+      else hit(pages.some((w) => LURE.test(w)) ? 4 : 3, `This page asks for private details, but it is on ${service}, where anyone can put one.`);
+      return;
+    }
     if (!form && (service === 'github.io' || parts.some((w) => HARMLESS.test(w)) && !lured)) return;
     if (random(label) || chosen.split('.').some(random) || invented(label) || GIVEN.test(chosen)) hit(form ? 3 : 2, `This page has a random name on ${service}, where anyone can put one in a minute.`);
     else if (lured || STUCK.test(chosen)) hit(form ? 4 : 2, `This is about an account or a payment, but the page is on ${service}, where anyone can put one.`);

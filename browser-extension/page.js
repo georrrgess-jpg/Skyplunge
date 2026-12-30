@@ -119,10 +119,13 @@ function inPage(request) {
     }
     // What stands in a frame cannot be looked at, so its name and its address have to do. Badges against robots are no such frame.
     const badge = /^https:\/\/(?:accounts\.google\.com\/gsi\/|(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/|challenges\.cloudflare\.com\/|[a-z0-9.-]*hcaptcha\.com\/)/i;
+    // Card boxes and bank sign-ins of other companies. Their addresses do not always say what is typed there.
+    const pays = /(?:^|\.)(?:squarecdn\.com|squareup\.com|squareupsandbox\.com|braintreegateway\.com|braintree-api\.com|authorize\.net|plaid\.com|spreedly\.com|adyen\.com|worldpay\.com|cybersource\.com)$/i;
     for (const el of all('iframe,form')) {
       const inner = el.matches('iframe'), src = inner ? el.src : el.getAttribute('action') || '';
       if (!shown(el, inner ? 40 : 1, inner ? 20 : 1) || badge.test(src)) continue;
       const place = URL.canParse(src, location.href) ? new URL(src, location.href) : null;
+      if (inner && place && pays.test(place.hostname)) return 'field';
       const details = normal([el.id, el.getAttribute('name'), el.getAttribute('title'), el.getAttribute('aria-label'),
         place && (place.host === location.host ? '' : place.host) + place.pathname].join(' '));
       if (sensitive.test(details) || tells(details) || /checkout|billing|payment|banking/i.test(details)) {

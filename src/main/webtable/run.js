@@ -5,7 +5,7 @@ const { code } = require('./on-page');
 const { differs } = require('./checks');
 const { mend } = require('./recipe');
 const { keyOf } = require('./diff');
-const { WALL } = require('./allowed');
+const { WALL, asks, people, refusal } = require('./allowed');
 
 const MOST = 2000, PAGES = 250;
 const PAUSE = { page: [2600, 5200], entry: [2000, 4200], press: [1500, 3000] };
@@ -19,7 +19,7 @@ async function ask(tab, request) {
   return out;
 }
 
-/** @param o { recipe, url, rules: robots, rulesOf(url), on: { rows(rows), row(n, row), step(text), odd({ what, rows, page }) -> true | false }, wait(ms, signal), hold(signal), random, most, start }
+/** @param o { recipe, url, judge: whether the list has yet to be looked at for private people, rules: robots, rulesOf(url), on: { rows(rows), row(n, row), step(text), odd({ what, rows, page }) -> true | false }, wait(ms, signal), hold(signal), random, most, start }
  *  @returns { recipe, rows: [{ cells, from, at }], pages, doubles, claim, stopped, lang, apart } `apart`: rows of the table that are built in another way */
 async function collect(tab, o, signal) {
   const { rules, on, wait, hold = async () => {}, random = Math.random, most = MOST } = o;
@@ -42,7 +42,13 @@ async function collect(tab, o, signal) {
     if (got.wall) throw stop(WALL[got.wall], got.wall);
     if ([401, 402, 403].includes(tab.status)) throw stop('The site doesn’t let me on any further.', 'refused');
     if (tab.status === 429 || tab.status === 503) throw stop('The site asks me to slow down, so I stopped there.', 'busy');
+    if (asks(got.asked, tab.said)) throw stop(refusal('asks', { host: host(o.url) }), 'asks');
     return got;
+  };
+  // All that an entry has decides, not only the columns that were kept: the authors of a list of books are no list of people.
+  const judge = (found) => {
+    const list = found.lists.find((l) => l.entry.css === recipe.entry.css), who = list && people(list, { url: tab.url || o.url, title: found.site.title, heading: found.site.heading });
+    if (who) throw stop(refusal(who, { host: host(o.url) }), who);
   };
   const go = async (to) => { await check(to); await tab.go(to, signal); if (tab.url && tab.url !== to) await check(tab.url); };
 
@@ -68,13 +74,14 @@ async function collect(tab, o, signal) {
     visited.add(url);
     for (;;) {
       signal?.throwIfAborted();
-      let got = alright(await ask(tab, { op: 'read', recipe, from: seen }));
+      let got = alright(await ask(tab, { op: 'read', recipe, from: seen, claimed: !!claim || pages > 2 }));
+      if (o.judge && !pages) judge(await ask(tab, { op: 'find' }));
       claim ||= got.claim;
       lang ||= got.lang || '';
       if (!seen) apart += got.odd || 0;
       pages++;
       const grown = seen > 0;
-      const what = grown && !got.rows.length ? '' : differs(recipe, rows.map((r) => r.cells), got, { first: pages === 1 });
+      const what = grown && !got.rows.length ? '' : differs(recipe, rows.slice(-200).map((r) => r.cells), got, { first: pages === 1 });
       if (what) {
         // A last page may well be empty.
         if (!got.rows.length && rows.length && claim && rows.length + doubles >= claim.n) break;
@@ -83,6 +90,7 @@ async function collect(tab, o, signal) {
         signal?.throwIfAborted();
         if (!yes || !better) { stopped = 'odd'; break; }
         recipe = better.recipe;
+        judge(found);
         mended = true;
         seen = 0;
         got = alright(await ask(tab, { op: 'read', recipe, from: 0 }));
@@ -107,7 +115,7 @@ async function collect(tab, o, signal) {
         await tab.settle(signal);
         if (tab.url !== was) await check(tab.url);
         // The same rows again: "next" did nothing, or takes its time.
-        for (let i = 0; i < 12 && JSON.stringify((await ask(tab, { op: 'read', recipe, from: 0 })).rows.slice(0, 3)) === before; i++) await wait(SETTLE / 12, signal);
+        for (let i = 0; i < 12 && JSON.stringify((await ask(tab, { op: 'read', recipe, from: 0, most: 3, brief: true })).rows) === before; i++) await wait(SETTLE / 12, signal);
         seen = 0;
       } else {
         // More of the same page: by a button, or by scrolling to its end.
@@ -117,7 +125,7 @@ async function collect(tab, o, signal) {
         await pause('press');
         if (more ? !(await ask(tab, { op: 'press', name })).pressed : !(await ask(tab, { op: 'scroll', entry: recipe.entry }))) break;
         let now = all;
-        for (let i = 0; i < 12 && now <= all; i++) { await wait(SETTLE / 12, signal); now = (await ask(tab, { op: 'count', entry: recipe.entry })).entries; if (!more && i > 5 && now <= all && !(claim?.n > rows.length + doubles)) break; }
+        for (let i = 0; i < 12 && now <= all; i++) { await wait(SETTLE / 12, signal); now = (await ask(tab, { op: 'count', recipe })).entries; if (!more && i > 5 && now <= all && !(claim?.n > rows.length + doubles)) break; }
         if (now <= all) break;
         if (!more) recipe = { ...recipe, next: { how: 'scroll' } };
         await tab.settle(signal);
@@ -128,16 +136,19 @@ async function collect(tab, o, signal) {
     // What only stands on the page of the entry.
     const inside = recipe.columns.map((c, i) => [c, i]).filter(([c]) => c.detail && !c.gone);
     if (inside.length && !stopped) {
-      const home = new URL(url).origin;
       let missing = 0;
       for (let n = 0; n < rows.length; n++) {
         const to = links[n];
-        if (!to || new URL(to).origin !== home || !rules.allows(to)) continue;
+        // Measured by the site and not by the address that was typed: that one may have led on to "www.".
+        if (!to) continue;
+        try { await check(to); } catch (e) { if (e.why === 'away' || e.why === 'robots') continue; throw e; }
         await pause('entry');
         on.step(`Opening entry ${n + 1} of ${rows.length}`);
         // An entry that leads to another site stays as it is.
         try { await go(to); } catch (e) { if (e.why === 'away' || e.why === 'robots') continue; throw e; }
-        const got = alright(await ask(tab, { op: 'field', at: inside.map(([c]) => c.detail) }));
+        const seen_ = await ask(tab, { op: 'field', at: inside.map(([c]) => c.detail) });
+        if (asks(seen_.asked, tab.said)) continue; // this one entry wants to be left alone
+        const got = alright(seen_);
         inside.forEach(([, i], k) => (rows[n].cells[i] = String(got.values[k] || '').slice(0, 2000)));
         missing = got.values.some(Boolean) ? 0 : missing + 1;
         on.row?.(n, rows[n]);

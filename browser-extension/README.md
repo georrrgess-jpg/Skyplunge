@@ -2,7 +2,7 @@
 
 An [MIT-licensed](LICENSE) Manifest V3 extension for Chrome, Edge and Firefox on Windows. It lets Bob on this PC read and work in an existing signed-in tab, including a tab in the background. Click the blue border or **Stop Bob** to cancel work in that tab.
 
-Version 8.1.0 adds same-window tab selection and checked tab closing for comparisons. Reload the extension after updating Bob. The version is set in build.js and is independent of Bob’s own.
+Version 8.2.0 knows more tax, credit, bank and health sites and more words for signing in, leaves pages alone that show a card box of Square, Braintree, Authorize.Net or Plaid, and tells Firefox what leaves the browser. Reload the extension after updating Bob. The version is set in build.js and is independent of Bob’s own.
 
 ## Build the unpacked extension
 
@@ -57,6 +57,17 @@ The popup and its full page list the sites with their choice. Each can be change
 - The **contextMenus** permission puts **Send to Bob** into the right-click menu of selected words, and **Send link to Bob** into that of links. The browser hands over what was clicked; no page is opened, read or changed for it. Bob opens his line about it and does nothing by himself. If he isn’t running, the native host starts the Bob it was installed with, and only for this. The line goes with “Ask Bob in the right-click menu” in his settings, and it is not there in private windows.
 - When you ask Bob to mark the sentences that matter, he gets the article’s text and the page’s address, for “copy the marks”. The marks use the browser’s own highlight function and lie on the words without changing the page. Their signs and the counter are in one closed layer. Up and Down jump, Escape takes everything away, and nobody else sees them.
 - The **storage** permission keeps remembered origin choices and the All sites switch locally in the browser profile. The list of recent steps in the popup is held in memory only. One-time decisions, frame identifiers and references to page controls are held in memory. The extension does not save page reports, field values or credentials. The browser separately stores host permissions. The extension checks for leftover temporary permissions on startup.
+
+### What Firefox is told
+
+Firefox shows, before the extension is added, which kinds of data leave it. The entry `data_collection_permissions` names two of [Mozilla’s kinds](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/), both as required, because without them Bob has nothing to work with:
+
+| Kind | Why |
+| --- | --- |
+| `websiteContent` | The visible text, controls, tables, marked sentences and captions of a page that you let Bob read go to Bob on this PC. For a question about them, he may send the parts he needs to OpenAI with your own key. |
+| `browsingActivity` | The address of such a page and the sites of eligible open tabs go to Bob, so that he works in the right tab. |
+
+Nothing goes to Skyplunge, and nothing leaves the browser while Bob is not asked. The kinds for passwords, payment, health and personal messages are not named: such pages and fields stay out as described above, and what you clear by hand is read as the content of that website. Chrome and Edge have no such entry.
 
 ## Review the code
 

@@ -1,32 +1,14 @@
 // Comparable quantities from direct quotes. Never invent exchange rates or prorate a yearly bill.
 'use strict';
-const number = "\\d{1,12}(?:[ ,.'’]\\d{3})*(?:[.,]\\d{1,2})?";
-const currency = '(?:US\\$|CA\\$|AU\\$|USD|EUR|GBP|CAD|AUD|CHF|JPY|INR|[$€£¥₹])';
-// In "$10 200 mm" the next measurement is not a thousands group. A space in "1 200 €" still is.
-const beforeMeasure = '\\d+(?= +\\d{3}\\s*(?:mm|cm|m²?|kg|g|ml|lb|gb|tb|days?|hours?|reviews?|ratings?)(?!\\w))';
-const pattern = new RegExp('(' + currency + ')\\s*(' + beforeMeasure + '|' + number + ')|(' + number + ')\\s*(' + currency + ')', 'gi');
-const codes = { 'US$': 'USD', 'CA$': 'CAD', 'AU$': 'AUD', '€': 'EUR', '£': 'GBP', '₹': 'INR' };
+const { amounts, numberOf, NO_CENTS } = require('./amounts');
 const free = /^(?:(?:shipping|delivery|versand|envío|livraison)\s*:?\s*)?(?:free|gratis|kostenlos|gratuit[ea]?|included|incluid[oa]|inclus|versandkostenfrei)(?: (?:shipping|delivery|versand|envío|livraison))?\.?$/i;
 const approximate = /\b(?:from|starting|up to|ab|desde|à partir|trial|first|introductory|optional|after|then|renew\w*|mínimo|danach|erste\w*)\b|\d\s*[-–]\s*[$€£\d]/i;
-function decimal(s) {
-  return Number(s.replace(/[ '’]/g, '').replace(/[,.](?=\d{3}(?!\d))/g, '').replace(',', '.'));
-}
-function period(s) {
-  if (/\b(?:weekly|week|semana|woche|semaine)\b/i.test(s)) return 52;
-  if (/\b(?:jährlich|jahr|years?|yearly|annual(?:ly)?|anual|año|an|yr)\b/i.test(s)) return 1;
-  return /\b(?:mo(?:nth)?s?|monthly|mensual|mes|mois|mensuel|monat(?:lich)?)\b/i.test(s) ? 12 : 0;
-}
-function amounts(s) {
-  return [...s.matchAll(pattern)].map((m) => {
-    const symbol = (m[1] || m[4]).toUpperCase();
-    const suffix = s.slice(m.index + m[0].length), prefix = s.slice(0, m.index);
-    const rate = period(suffix.match(/^\s*(?:(?:\/|per |par |pro |al |cada |each |every |a )\s*)?[\p{L}]+/u)?.[0] || '') ||
-      period(prefix.match(/(?:monthly|annual(?:ly)?|weekly|yearly|monatlich|mensual|mensuel)\s*(?:(?:service|membership|maintenance|subscription|platform|access|admin|processing)\s+)?(?:fee|charge|price|cost|rent|subscription)?\s*(?:of|is|:)?\s*$/i)?.[0] || '');
-    return { unit: codes[symbol] || symbol, n: decimal(m[2] || m[3]), rate, value: m[0], index: m.index };
-  });
-}
 const fmt = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 4 });
-const money = ({ n, unit, rate }) => (unit.length === 1 ? unit : unit + ' ') + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ({ 12: '/month', 52: '/week', 1: '/year' }[rate] || '');
+const money = ({ n, unit, rate }) => (unit.length === 1 ? unit : unit + ' ') +
+  n.toLocaleString('en-US', NO_CENTS.has(unit) && Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n * 100 - Math.round(n * 100)) > 1e-6 ? 4 : 2 }) +
+  ({ 12: '/month', 52: '/week', 4: '/quarter', 1: '/year' }[rate] || '');
+// How a plain number is written. "1,500 kg" is a ton and a half in London and a bag of flour in Berlin.
+const SMALL = /^(?:g|ml|mm|mb|sq\.? ?ft|sqft|ft2|ft²|square feet|hours?|days?)$/;
 const units = [
   ['m²', 1, /^(?:m²|m2|sqm|sq\.? m|square meters?)$/], ['m²', .09290304, /^(?:ft²|ft2|sq\.? ft|sqft|square feet)$/],
   ['cm', 1, /^cm$/], ['cm', 100, /^m$/], ['cm', .1, /^mm$/], ['cm', 2.54, /^(?:in|inches|inch|")$/], ['cm', 30.48, /^(?:ft|feet)$/],
@@ -42,17 +24,21 @@ function quantity(label, cell) {
   if (values.length === 1 && !approximate.test(s)) {
     const q = values[0];
     // A bare amount quoted from a monthly offer keeps its period.
-    const context = amounts(cell.quote).filter((x) => x.n === q.n && x.unit === q.unit);
-    if (!context.length || new Set(context.map((x) => x.rate)).size > 1) return null;
+    // The source also tells whose dollar it is: "$15" out of "US $15".
+    const context = q.n === null ? [] : amounts(cell.quote).filter((x) => x.n === q.n && (x.unit === q.unit || x.value.includes(q.value) || /^[$¥]$/.test(q.unit)));
+    if (!context.length || new Set(context.map((x) => x.rate + x.unit)).size > 1 || context.some((x) => x.rate === null || x.about || x.other)) return null;
+    q.unit = context[0].unit;
     if (!q.rate) q.rate = context[0].rate;
-    if (q.rate !== context[0].rate || /(?:\/|per )\s*(?:day|night|hour|person|item|unit|quarter|seat|user)\b/i.test(cell.quote)) return null;
+    if (q.rate !== context[0].rate || /(?:\/|per )\s*(?:day|night|hour|person|item|unit|seat|user|member)\b/i.test(cell.quote)) return null;
     if (label === 'Monthly fee' && q.rate !== 12) return null;
-    return { ...q, text: money(q), cash: true };
+    return { unit: q.unit, n: q.n, rate: q.rate, value: q.value, text: money(q), cash: true };
   }
   if (values.length || approximate.test(s)) return null;
-  const m = new RegExp('^(' + number + ')\\s*(.*?)\\.?$', 'i').exec(s);
+  const m = /^(\d{1,3}(?: \d{3})+(?:[.,]\d+)?|\d+(?:[.,'’]\d+)*)\s*(.*?)\.?$/i.exec(s);
   if (!m) return null;
-  let n = decimal(m[1]), rest = m[2].toLowerCase();
+  const rest = m[2].toLowerCase(), counted = label === 'Rating count';
+  let n = numberOf(m[1], { dotted: counted, comma: counted || !rest || SMALL.test(rest) });
+  if (n === null) return null;
   if (label === 'Rating') {
     const r = /^(?:\/|out of |von |sur |de )\s*(5|10|100)(?: stars?)?$/.exec(rest);
     if (r && n <= +r[1]) return { n: n * 5 / +r[1], unit: '/5', text: fmt(n * 5 / +r[1]) + '/5' };
@@ -84,12 +70,13 @@ function exchange(table, input) {
   }
   return fx;
 }
-// Work from original cents and correct floating-point noise at a half-cent boundary.
+// Work from hundredths of a cent, since "$0.125" is a price too, and correct floating-point noise at a half-cent boundary.
+const PARTS = 10000;
 const roundCents = (n) => Math.round(n + Math.min(1e-7, Number.EPSILON * n));
 function convert(cell, fx) {
   const q = cell?.q;
   if (!fx || !q?.cash || q.unit === fx.unit) return cell;
-  const factor = fx.rates[q.unit], cents = roundCents(Math.round(q.n * 100) * factor);
+  const factor = fx.rates[q.unit], cents = roundCents(Math.round(q.n * PARTS) * factor / 100);
   if (!Number.isSafeInteger(cents) || (q.n > 0 && !cents)) throw Error('That rate gives an amount outside the display range.');
   const converted = { ...q, unit: fx.unit, n: cents / 100 };
   converted.text = money(converted);
@@ -118,15 +105,15 @@ function total(cells, months, fx) {
   const parts = [], unit = fx?.unit || price.q.unit;
   let cents = 0;
   for (const cell of [price, ...extra]) {
-    if (!cell.q && free.test(cell.value) && !/\d/.test(cell.value)) continue;
+    if (!cell.q && !cell.terms && free.test(cell.value) && !/\d/.test(cell.value)) continue;
     if (!cell.q?.cash || (!fx && cell.q.unit !== unit) || approximate.test(cell.quote)) return null;
     const factor = cell.q.unit === unit ? 1 : fx.rates[cell.q.unit];
     const times = cell.q.rate ? Math.ceil(billed * cell.q.rate / 12) : 1;
-    cents += Math.round(cell.q.n * 100) * times * factor;
+    cents += Math.round(cell.q.n * PARTS) * times * factor;
     parts.push(cell.q.text + (times === 1 ? '' : ' × ' + times) + (cell.q.unit === unit ? '' : ' × ' + factor));
   }
   // Avoid multiplying rounding errors across the chosen duration.
-  cents = roundCents(cents);
+  cents = roundCents(cents / (PARTS / 100));
   if (!Number.isSafeInteger(cents)) return null;
   const q = { n: cents / 100, unit, cash: true, rate: 0 };
   q.text = money(q);
