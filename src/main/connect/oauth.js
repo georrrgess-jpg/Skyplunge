@@ -56,20 +56,32 @@ async function listen({ host = '127.0.0.1', state, wait = PATIENCE_MS }) {
       settle(q);
     }
   };
-  const open = (server, port, address) => new Promise((resolve, reject) => {
+  const open = (port, address) => new Promise((resolve, reject) => {
+    const server = http.createServer(hear);
     server.once('error', reject);
-    server.listen(port, address, () => resolve(server.address().port));
+    server.listen(port, address, () => resolve(server));
   });
-  const first = http.createServer(hear), second = http.createServer(hear);
-  const port = await open(first, 0, '127.0.0.1').catch(() => { throw new Trouble('I could not open the local return address for sign-in. Check your firewall and try again.', 'refused'); });
-  if (host === 'localhost') await open(second, port, '::1').catch(() => {}); // some browsers take that way first
+  const servers = [];
+  for (let tries = 0; !servers.length; tries++) {
+    const first = await open(0, '127.0.0.1').catch(() => null);
+    // "localhost" has two addresses, and some browsers take the other one first. When this PC has none of that kind, nobody can
+    // sit there. But when somebody else has that port, the answer would go to them, so another port is taken.
+    let taken = !first, second = null;
+    if (first && host === 'localhost') second = await open(first.address().port, '::1').catch((e) => void (taken = !['EADDRNOTAVAIL', 'EAFNOSUPPORT', 'EPROTONOSUPPORT', 'EINVAL', 'ENETUNREACH'].includes(e.code)));
+    if (!taken) servers.push(...[first, second].filter(Boolean));
+    else {
+      first?.close();
+      if (!first || tries > 6) throw new Trouble('I could not open the local return address for sign-in. Check your firewall and try again.', 'refused');
+    }
+  }
+  const { port } = servers[0].address();
   const timer = setTimeout(() => fail(new Trouble('Nobody signed in, so I stopped waiting. Try again when you are ready.', 'slow')), wait);
   return {
     redirect: `http://${host}:${port}`, answer,
     stop(e) {
       clearTimeout(timer);
       if (e) fail(e);
-      for (const s of [first, second]) s.close(), s.closeAllConnections?.();
+      for (const s of servers) s.close(), s.closeAllConnections?.();
     },
   };
 }
@@ -92,7 +104,7 @@ async function trade(fetch, about, form, signal) {
     if (r.status === 429) throw new Trouble(`${about.who} asks me to slow down. Try again in a minute.`, 'slow');
     if (got.error === 'access_denied') throw new Trouble(`${about.who} declined the permission. I stopped.`, 'refused');
     if (['invalid_client', 'unauthorized_client'].includes(got.error)) throw new Trouble(`${about.who} did not accept this desktop registration. Check it in Connections.`, 'auth');
-    throw new Trouble(over ? `Your sign-in with ${about.who} has ended. Sign in again under Connections.` : `${about.who} did not accept the sign-in. Try signing in again.`, 'auth');
+    throw Object.assign(new Trouble(over ? `Your sign-in with ${about.who} has ended. Sign in again under Connections.` : `${about.who} did not accept the sign-in. Try signing in again.`, 'auth'), { over });
   }
   const lifetime = Number(got.expires_in ?? 3600);
   if (!Number.isFinite(lifetime) || lifetime <= 0) throw new Trouble(`${about.who} returned an expired sign-in. Please sign in again.`, 'auth');
@@ -106,7 +118,7 @@ const stopped = () => new Trouble('Okay, I stopped.', 'stopped');
 
 /**
  * The whole way: the page in the browser, the answer, the pass.
- * @param about { who, host, authorize, token, scope, extra, client: { id, secret }, resource, issuer }
+ * @param about { who, host, authorize, token, scope, extra, client: { id, secret }, resource, issuer, namesItself: its answers always say who they are from }
  * @param signal ends the waiting when the user gives up
  * @param register(redirect) gives { client, basic } where a program introduces itself on the spot
  * @returns { pass, about }
@@ -133,8 +145,9 @@ async function signIn({ fetch, open, about, signal, wait, register }) {
       throw new Trouble('I could not open your browser for sign-in. Check your default browser and try again.', 'refused');
     }
     const got = await door.answer;
-    if (got.error) throw new Trouble(/denied|cancel/.test(got.error) ? 'You said no on the page, so nothing was connected.' : `${about.who} did not let you sign in. Check the registration in Connections.`, 'refused');
     if (got.iss && about.issuer && got.iss !== about.issuer) throw new Trouble('The answer came from somebody else than the page I opened, so I did not use it.', 'refused');
+    if (got.error) throw new Trouble(/denied|cancel/.test(got.error) ? 'You said no on the page, so nothing was connected.' : `${about.who} did not let you sign in. Check the registration in Connections.`, 'refused');
+    if (!got.iss && about.issuer && about.namesItself) throw new Trouble('The answer does not say who it is from, though that page always does, so I did not use it.', 'refused'); // RFC 9207
     const pass = await trade(fetch, about, { grant_type: 'authorization_code', code: got.code, redirect_uri: door.redirect, code_verifier: verifier }, signal);
     if (signal?.aborted) throw stopped();
     return { pass, about };
@@ -217,12 +230,28 @@ class Pass {
   end() {
     if (!this.upgrade || this.pass.ended || this.life.signal.aborted) return;
     this.pass = { ...this.pass, ended: true, scope: '' };
-    this.keep(this.pass);
+    this.save();
   }
 
-  /** @param again the last one was turned down */
-  async get({ again = false } = {}) {
+  /** A pass that cannot be written down, on a full disk for example, still counts while Bob runs, and is written down with the next one asked for. */
+  save() {
+    try {
+      this.keep(this.pass);
+      this.unsaved = false;
+    } catch (e) {
+      this.unsaved = true;
+      console.error(`Connections: the renewed sign-in could not be saved (${e.code || e.name})`);
+    }
+  }
+
+  /**
+   * @param again the last one was turned down
+   * @param refused the one that was, if known: several requests that are turned down together need only one new pass
+   */
+  async get({ again = false, refused } = {}) {
     this.check();
+    if (this.unsaved) this.save();
+    if (refused && refused !== this.pass.access) again = false; // it has been renewed meanwhile
     if (!again && this.pass.until - Date.now() > EARLY_MS) return this.pass.access;
     if (!this.pass.refresh) {
       if (!again && this.pass.until > Date.now()) return this.pass.access;
@@ -235,11 +264,12 @@ class Pass {
         this.check();
         if (this.pass !== before) return; // a newer sign-in won
         p.scope ??= before.scope;
-        this.keep(p);
+        // The old one is worthless from the moment the new one was handed out, so the new one is not lost whatever saving it does.
         this.pass = p;
+        this.save();
       }, (e) => {
         if (this.pass !== before) return;
-        if (e.code === 'auth') this.end();
+        if (e.over) this.end(); // anything else, such as a page in between that answers for them, says nothing about the sign-in
         throw e;
       })
       .finally(() => (this.busy = null));
@@ -259,8 +289,9 @@ class Pass {
     }
     if (right) await this.ensure(right, reason);
     signal = signal ? AbortSignal.any([this.life.signal, signal]) : this.life.signal;
+    let token;
     for (const again of [false, true]) {
-      const token = right && !again ? this.pass.access : await this.get({ again });
+      token = right && !again ? this.pass.access : await this.get({ again, refused: token });
       this.require(right);
       const r = await request(this.fetch, url, { who: this.about.who, ...options, signal, headers: { ...options.headers, Authorization: `Bearer ${token}` } });
       this.require(right);
