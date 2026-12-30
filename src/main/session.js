@@ -39,6 +39,8 @@ const dialect = require('./dialect');
 const { mended } = require('./talk/changed');
 const { halves, alarms } = require('./talk/halves');
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
+const { spelled } = require('./sense/refs');
+const { mendTerms } = require('./hearing-terms');
 const { shared, inOrder } = require('./talk/shared');
 const { pageTitle } = require('./guides');
 const { Opener } = require('./talk/opener');
@@ -371,6 +373,11 @@ class Session extends EventEmitter {
       }
       if (!is.ask) is = heardDestination(is.text, t => this.understand(t), t => this.skillFor(t)) || is;
     }
+    // "Exclude the top face", with Blender in front: extrude. Only what nobody here understands as it stands.
+    if (is === as && text && !this.scribe?.on && !this.corrected?.(text)) {
+      const said = mendTerms(text, { front: this.windows().find((w) => w.front)?.title, known: (t) => this.sense(t, false) });
+      if (said.from) is = said;
+    }
     this.heardLast = { was, request: this.request, is };
     return is;
   }
@@ -456,6 +463,9 @@ class Session extends EventEmitter {
     const later = this.agent.running && sort(text)?.kind === 'later';
     const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted }), ...dialect.readings(text, about)].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
     if (other) return { text: other };
+    // "Close the other one", with two windows of that program: it has a name. Only for what is done to a window.
+    const byName = !this.agent.running && /\bother\b/i.test(text) && spelled(partsHere(text, (t) => t)?.[0] || text, this.windows()), step = byName && this.understand(byName);
+    if (step?.complete && step.steps.length === 1 && /^(?:close|focus|open|window)$/.test(step.steps[0].kind)) return { text: byName };
     const inBrief = (p) => (this.knows(p, true) ? p : [...readings(p), ...dialect.readings(p, about)].find((t) => this.knows(t, true)));
     const each = !this.agent.running && partsHere(text, inBrief);
     if (each) return each.length > 1 ? { text, parts: inOrder(each, text) } : { text: each[0] };

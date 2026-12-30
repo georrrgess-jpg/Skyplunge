@@ -6,6 +6,7 @@
 const { twoTimes, termed } = require('../dialect');
 const { tame } = require('../outside');
 const { expects } = require('../dialect/trades');
+const crafts = require('../hearing-terms');
 
 const MOST = 40;
 const FACT = /^(?:when(?:ever)?|if) I say (?:the |my |our )?["“]?(.{2,40}?)["”]?,? (?:I|we) (?:always )?mean (.{2,120})$/i;
@@ -46,7 +47,7 @@ module.exports = (ctx) => {
     return [...out.values()].slice(-MOST);
   }
   talk.terms = all;
-  talk.expected = (title) => ({ terms: all().map((t) => t.says), trade: expects(title) });
+  talk.expected = (title) => ({ terms: all().map((t) => t.says), trade: [...new Set([...crafts.expects(title), ...expects(title)])] });
 
   let two = null; // the hour that he has just asked about: { late, early }
   talk.on?.('asked', (text) => {
