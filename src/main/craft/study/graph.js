@@ -874,7 +874,7 @@ function request(s) {
 const EXTRA = [
   [/(?:,? (?:and|with|along with|together with)(?: also)?(?: show| draw| add)?)(?: both)? (?:its|the) (?:first )?derivative$/, (sheet, f, ast) => derivative(sheet, f, ast)],
   [/(?:,? (?:and|with|along with|together with)(?: also)?(?: show| draw| add)?)(?: both)? (?:its|the) (?:integral|antiderivative)$/, (sheet, f, ast) => integral(sheet, f, ast)],
-  [/(?:,? (?:and|with)(?: also)?(?: show| draw| add)?) (?:its|the|a) tangent(?: line)? (?:at|where) ([^,]+)$/, (sheet, f, ast, m) => tangent(sheet, f, ast, placeOf(m[1]))],
+  [/(?:,? (?:and|with)(?: also)?(?: show| draw| add)?) (?:its|the|a) tangent(?: line)? (?:at|where) ((?:(?! and ).)+)$/, (sheet, f, ast, m) => tangent(sheet, f, ast, placeOf(m[1]))],
   [/(?:,? (?:and|with)(?: also)?(?: show| draw| shade| add)*) the area under (?:it|the curve)( (?:from|between) .+)$/, (sheet, f, ast, m) => { const [, d] = limits(`x${m[1]}`); area(sheet, [f, ast], [], d || unsure('from where to where')); }],
 ];
 
@@ -918,7 +918,7 @@ function expressions(text) {
       formula(part.replace(NOUN, ''), sheet);
     };
     const curveOfT = SHAPES[0][0].test(s);
-    const parts = curveOfT ? [s] : s.split(NEXT);
+    const parts = curveOfT || /\{[^}]*:/.test(s) ? [s] : s.split(NEXT);
     if (parts.length > 1 && !pieces(s, new Sheet([], {}))) parts.forEach(one);
     else {
       const two = / and /.test(s) && !/[=<>]/.test(s) && !/\b(?:between|with|through|area|radius|table|points?)\b/.test(s) ? s.split(/ ?,(?: and)? | and /) : [];
@@ -948,6 +948,11 @@ function window_(sheet) {
   const at = {}, ys = [], set = Object.fromEntries(sheet.items.filter((i) => i.kind === 'slider').map((i) => [i.name, i.value]));
   let [lo, hi] = [sheet.lo, sheet.hi];
   for (const i of sheet.items) if (i.name && i.kind === 'function') at[i.name] = i.ast;
+  const round = sheet.items.filter((i) => i.from !== undefined && !i.points);
+  if (round.length) {
+    const got = round.flatMap((i) => Array.from({ length: 200 }, (_, k) => { const t = i.from + ((i.to - i.from) * k) / 199, v = value(i.ast, { ...set, t, theta: t }); return i.kind === 'polar' ? [v * Math.cos(t), v * Math.sin(t)] : v; })).filter((q) => q.every(Number.isFinite)), all = (k) => got.map((q) => q[k]);
+    if (got.length) sheet.box = [Math.min(...all(0)), Math.max(...all(0)), Math.min(...all(1)), Math.max(...all(1))];
+  }
   if (sheet.box) { const [a, b, c, d] = sheet.box; lo = Math.min(lo ?? a, a); hi = Math.max(hi ?? b, b); ys.push(c, d); }
   if (lo === null && hi === null) [lo, hi] = [-10, 10];
   else if (lo === null) lo = Math.min(hi - 10, -10); else if (hi === null) hi = Math.max(lo + 10, 10);
@@ -996,7 +1001,7 @@ function evaluate(what, x, at = {}) {
   let ast = what?.ast;
   if (typeof what === 'string') {
     const line = isTex(what) ? plain(what) : what, fx = line.match(/^\s*[a-zA-Z]\w*\(x\)\s*=\s*(.+)$/) || line.match(/^\s*[yr]\s*=\s*(.+)$/) || line.match(/^\s*[a-z]\w*:\s*(.+)$/i);
-    ast = read((fx ? fx[1] : line).replace(/\basin\b/g, 'arcsin').replace(/\bacos\b/g, 'arccos').replace(/\batan\b/g, 'arctan'), { sure: true });
+    ast = read((fx ? fx[1] : line).replace(/\bIf\(/g, 'if(').replace(/\basin\b/g, 'arcsin').replace(/\bacos\b/g, 'arccos').replace(/\batan\b/g, 'arctan'), { sure: true });
   }
   const names = Object.fromEntries(Object.entries(at).map(([k, v]) => [k, v?.ast || (typeof v === 'string' ? read(isTex(v) ? plain(v) : v, { sure: true }) : v)]));
   return value(ast, { x, t: x, theta: x, ...names });
@@ -1024,9 +1029,8 @@ function element(i, k, row) {
 /** A .ggb file: a zip with the construction in it. @param title its name inside of GeoGebra  @param view as from expressions() */
 function ggb(items, title = '', view = window_(Object.assign(new Sheet([], {}), { items }))) {
   const [W, H] = [900, 600], [x0, x1] = view.x, [y0, y1] = view.y, xs = W / (x1 - x0);
-  let ys = H / (y1 - y0);
-  if (items.some((i) => i.kind === 'equation' || i.kind === 'polar' || i.kind === 'parametric')) ys = Math.min(xs, ys); // round stays round
-  const sx = items.some((i) => i.kind === 'equation' || i.kind === 'polar' || i.kind === 'parametric') ? ys : xs, midX = (x0 + x1) / 2, midY = (y0 + y1) / 2;
+  const round = items.some((i) => ['equation', 'polar', 'parametric'].includes(i.kind) || (i.kind === 'region' && i.xml.type === 'functionnvar' && !(i.ast.parts || []).some((p) => p.t === 'var' && p.v === 'y'))); // round stays round
+  const ys = round ? Math.min(xs, H / (y1 - y0)) : H / (y1 - y0), sx = round ? ys : xs, midX = (x0 + x1) / 2, midY = (y0 + y1) / 2;
   let k = 0, row = 0;
   const list = items.filter((i) => i.xml).map((i) => element(i, i.kind === 'slider' ? 4 : k++, i.kind === 'slider' ? row++ : 0));
   const xml = `<?xml version="1.0" encoding="utf-8"?>
