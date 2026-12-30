@@ -99,10 +99,12 @@ test('a file that a virus scanner holds for a moment is replaced all the same, a
   for (const code of ['EBUSY', 'EPERM', 'EACCES']) {
     const file = path.join(folder(t), 'a.json');
     writeSync(file, '1');
-    const held = failing(t, fs, 'renameSync', 2, code), from = Date.now();
+    const held = failing(t, fs, 'renameSync', 2, code), naps = t.mock.method(Atomics, 'wait');
     writeSync(file, '2');
+    const waited = naps.mock.calls.reduce((ms, c) => ms + c.arguments[3], 0);
+    naps.mock.restore();
     assert.equal(held.hit, 2, code);
-    assert.ok(Date.now() - from < 400);
+    assert.ok(waited > 0 && waited <= 200, `${waited} ms`); // his own waiting, whatever the disk takes
     assert.deepEqual([fs.readFileSync(file, 'utf8'), beside(file)], ['2', []]);
     const later = failing(t, fs.promises, 'rename', 2, code);
     await write(file, '3');
