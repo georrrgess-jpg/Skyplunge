@@ -346,6 +346,9 @@ def files(job, result, title, moves, t0):
     say('Making it one solid piece')
     o = output.printable(objs, title)
     b = base.bounds(o)
+    whole = base.bounds(objs)
+    if max(b.size[i] / 1000 / max(whole.size[i] * sc.unit_settings.scale_length, 1e-9) for i in range(3)) < 0.97 or min(b.size[i] / 1000 / max(whole.size[i] * sc.unit_settings.scale_length, 1e-9) for i in range(3)) < 0.9:
+      result['notes'].append(f'The printed solid is smaller ({[round(x, 1) for x in b.size]} mm) than what was built: a part does not touch the rest or is not closed.')
     result['facts']['print'] = dict(mm=[round(x, 2) for x in b.size], open=output._open(o), faces=len(o.data.polygons), volume=round(volume(o) / 1000, 2), overhang=overhang(o))
     for f in solid:
       path = os.path.join(out, f'{title}.{f}')

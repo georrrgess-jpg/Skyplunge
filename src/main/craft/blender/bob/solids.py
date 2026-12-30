@@ -32,6 +32,7 @@ def lathe(profile, sides=64, curve=False, at=(0, 0, 0), bevel=0, axis='z', angle
   closed = math.dist(P[0], P[-1]) < big * 1e-4
   if closed:
     P.pop()
+  closed = closed or len(P) > 3 and min(P[0][0], P[-1][0]) > big * 1e-5 and abs(P[0][1] - P[-1][1]) < big * 0.02
   verts, rings, faces = [], [], []
   for r, z in P:
     if r < big * 1e-5:

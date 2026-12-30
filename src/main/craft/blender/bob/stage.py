@@ -137,7 +137,20 @@ def _subject(focus=None):
   objs = [o for o in base.meshes(focus)] if focus else base.subjects()
   # Haze and clouds round about do not decide how near the camera goes.
   near = [o for o in objs if not o.get('bob_air')]
+  # A wide land with something small on it: what stands there is meant, and the land goes on beyond the picture.
+  land = [o for o in near if o.get('bob_land')]
+  rest = [o for o in near if not o.get('bob_land') and not o.get('bob_scatter') and not _root(o).name.startswith(('Tree', 'Pine', 'Palm', 'Bush', 'Rock', 'Flower', 'Mushroom', 'Cloud', 'Grass'))]
+  if land and rest and not focus:
+    a, b = bounds(land).size, bounds(rest).size
+    if max(a.x, a.y) > 2.6 * max(b.x, b.y, b.z):
+      near = rest
   return near or objs or base.on_floor()
+
+
+def _root(o):
+  while o.parent:
+    o = o.parent
+  return o
 
 
 def _points(objs):
@@ -183,7 +196,17 @@ def frame(points, angle, lens, fill, ratio):
   A, B = max(x - tx * z for x, _, z in P), min(x + tx * z for x, _, z in P)
   C, D = max(y - ty * z for _, y, z in P), min(y + ty * z for _, y, z in P)
   z = min((B - A) / (2 * tx), (D - C) / (2 * ty), min(p[2] for p in P) - 1e-3)
-  eye = right * ((A + B) / 2) + up * ((C + D) / 2) - back * z
+  import numpy as np
+  A3 = np.array(P)
+  deep = A3[:, 2] - z
+  def middle(i, low, high):  # as much room on both sides in the picture, not in space: what is near looks bigger
+    for _ in range(30):
+      e = (low + high) / 2
+      q = (A3[:, i] - e) / deep
+      low, high = (e, high) if q.max() + q.min() > 0 else (low, e)
+    return (low + high) / 2
+  far = max(p[2] for p in P) - z
+  eye = right * middle(0, B - tx * far * 3, A + tx * far * 3) + up * middle(1, D - ty * far * 3, C + ty * far * 3) - back * z
   return eye, Matrix((right, up, back)).transposed().to_4x4()
 
 
@@ -339,9 +362,13 @@ def _studio(b, R, az, mood, floor, wall):
   _lamp('Key', 'AREA', _around(b, R, az - 48, 42, 4.2), b.centre, key * 58 * (R * 4.2) ** 2 / 10, R * 2.4, warm)
   _lamp('Fill', 'AREA', _around(b, R, az + 58, 18, 4.6), b.centre, fill * 40 * (R * 4.6) ** 2 / 10, R * 3.6, '#f4f8ff')
   _lamp('Rim', 'AREA', _around(b, R, az + 152, 38, 4.0), b.centre, rim * 46 * (R * 4) ** 2 / 10, R * 1.8, cold)
-  if floor is not False and not base.on_floor() and wall is not False:
+  own = base.on_floor()
+  if own and not any(o.get('bob_ground') or o.get('bob_land') for o in own) and max(bounds(own).size) < R * 30 and not any(o.get('bob_room') for o in bpy.data.objects):
+    # A table or a small floor that was called scenery still stands in the studio.
+    b, own = base.Bounds([b.lo, b.hi, Vector((b.centre.x, b.centre.y, min(b.bottom, bounds(own).bottom)))]), []
+  if floor is not False and not own and wall is not False:
     _backdrop(b, R, az, make(floor if floor is not None else ground, rough=0.62) if not isinstance(floor, bpy.types.Material) else floor)
-  elif floor is not False and not base.on_floor():
+  elif floor is not False and not own:
     base.tag(_plane(b, R * 60, make(floor or ground)), 'bob_set')
 
 
@@ -374,7 +401,7 @@ def _outdoor(b, R, az, time, sun, ground, clouds):
   # Seen from above, a model on its own stands before a calm, bright ground instead of a second sky.
   under = {'noon': rgb('#b9dcef'), 'morning': rgb('#cbe3ee'), 'sunset': rgb('#ffcfae')}.get(time, rgb(low))
   under = tuple(c * 1.35 for c in under) if time in ('noon', 'morning') else under
-  sky = net.ramp(net.math('ADD', net.math('MULTIPLY', z, 0.9), 0.1), (0.0, under), (0.07, under), (0.1, rgb(low)), (0.208, tuple(a * 0.75 + c * 0.25 for a, c in zip(rgb(low), rgb(top)))), (0.595, rgb(top)))
+  sky = net.ramp(net.math('ADD', net.math('MULTIPLY', z, 0.9), 0.1), (0.0, under), (0.04, under), (0.14, rgb(low)), (0.208, tuple(a * 0.75 + c * 0.25 for a, c in zip(rgb(low), rgb(top)))), (0.595, rgb(top)))
   if clouds and time != 'overcast':
     # Flat clouds that get smaller towards the horizon.
     flat = net.node('ShaderNodeCombineXYZ')
