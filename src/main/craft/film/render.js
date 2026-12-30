@@ -13,6 +13,8 @@ const n6 = (x) => Number(x.toFixed(6)).toString();
 function chain(v, cut, i, out, luts, tone) {
   const { width: W, height: H, rate } = cut, m = cut.media[v.media], R = `${rate[0]}/${rate[1]}`, up = v.zoom[0] !== v.zoom[1], near = up ? 1 : v.zoom[0], [Z, Y] = [W, H].map((x) => Math.round((x * near) / 2) * 2), [fx, fy] = v.focus.map(n6), f = [];
   if (m.hdr && tone) f.push('zscale=t=linear:npl=203', 'format=gbrpf32le', 'zscale=p=bt709', 'tonemap=hable:desat=0', 'zscale=t=bt709:m=bt709:r=tv');
+  if (v.steady && m.kind === 'video') f.push(v.steady === 'trf' ? `vidstabtransform=input=${v.id}.trf:smoothing=25:optzoom=1:interpol=bicubic,unsharp=5:5:0.4:3:3:0` : 'deshake=rx=48:ry=48:edge=mirror,crop=iw*0.94:ih*0.94');
+  if (v.turn) f.push({ 90: 'transpose=clock', 180: 'hflip,vflip', 270: 'transpose=cclock' }[v.turn]);
   if (m.kind === 'video') f.push(`setpts=(PTS-STARTPTS)/${n6(v.speed)}`, `fps=${R}:start_time=0`);
   let body = f.join(',');
   // The focus is where things happen: it comes to the middle as far as the picture reaches.
@@ -101,6 +103,11 @@ async function film({ program, cut, sound, out, dir, run, signal, step = () => {
     }
   };
   const sec = (f) => (f * cut.rate[1]) / cut.rate[0];
+  // How the camera shook is found first, over the very pictures that are used. An ffmpeg without that has a simpler way.
+  for (const v of all.filter((x) => x.steady && cut.media[x.media].kind === 'video')) {
+    step('Holding the camera still');
+    v.steady = await ff.go(program, [...input(v, cut), '-map', '0:v:0', '-vf', `vidstabdetect=shakiness=7:accuracy=12:result=${v.id}.trf`, '-f', 'null', '-'], run, { signal, cwd: dir }).then(() => 'trf', (e) => { if (signal?.aborted) throw e; return 'simple'; });
+  }
   // The end: pictures over it, letters, fades, and the sound.
   const finish = (first, overs, base) => {
     const f = [];
