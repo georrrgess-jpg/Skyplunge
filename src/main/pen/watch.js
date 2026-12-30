@@ -255,7 +255,7 @@ class Watch {
     if (known) this.trouble = true;
   }
 
-  /** The program is behind with the keys, or the cursor jumps in it, so one may be on its way when it jumps. What that would take is only known from how it reads now. */
+  /** A slip is to be taken back, the program is behind with the keys, or the cursor jumps in it, so a backspace may be on its way when it jumps. What that would take is only known from how it reads now. Once for each text. */
   slow() {
     if (this.text || !this.pen.whole || !this.sees) return;
     this.text = Promise.resolve(this.pen.whole(this.now.window)).catch(() => null);
@@ -558,6 +558,9 @@ class Watch {
       const has = bare(words).length >= 12 ? await Promise.resolve(pen.beside(words, mine.length + slip.gone.length + NEXT + 8)).catch(() => null) : null;
       if (typeof has !== 'string') continue;
       const k = rest.findIndex((_, i) => missing(mine + rest.slice(0, i + 1).join(''), has, beyond, whole) === '') + 1, was = k && (await Promise.resolve(this.text).catch(() => null));
+      // The letter that it took may stand so near to his place that what stood behind that no longer reads the same either.
+      const close = k ? null : this.nearby(rest, home, mine, has, before, at.after);
+      if (close) return { gone, lost: close, where: before.slice(-24) };
       if (k) return { gone, lost: local(k) || (was ? bitten(before, at.after, was, k) : null), where: before.slice(-24) };
       break;
     }
@@ -566,6 +569,18 @@ class Watch {
     for (let n = 1; n <= rest.length; n++) {
       const lost = local(n);
       if (lost) return { gone, lost, where: before.slice(-24) };
+    }
+    return null;
+  }
+  /** @param has what stands behind `home` now  @returns what is missing in it just where the cursor stands, with as many letters of the slip left as are missing there, or null */
+  nearby(rest, home, mine, has, before, after) {
+    const there = exact(has), behind = exact(after), head = exact(home);
+    for (let n = 1; n <= rest.length; n++) {
+      const own = exact(mine + rest.slice(0, n).join('')), all = own + exact(this.beyond);
+      for (let i = own.length; i < all.length && there.slice(0, i) === all.slice(0, i); i++) {
+        const lost = graphemes(all.slice(i)).slice(0, n).join(''), then = all.slice(i + lost.length);
+        if (then && !there.startsWith(all) && there.slice(i, i + then.length) === then && behind.startsWith(then) && before.endsWith((head + all.slice(0, i)).slice(-24))) return lost;
+      }
     }
     return null;
   }

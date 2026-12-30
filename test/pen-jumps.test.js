@@ -26,6 +26,7 @@ for (const [what, ...rounds] of [
   ['with a backspace on its way, which takes a letter of theirs', [1918, 0], [2023, 0], [1168, 5], [15108, 15]],
   ['with a backspace on its way, which takes one of his own or a space', [1983, 15], [968, 5], [14784, 15]],
   ['a few letters on, with a backspace on its way', [11936, 1], [2316, 15]],
+  ['a little way on into theirs, with a backspace on its way', [60303, 0], [68494, 5], [103974, 0]],
 ]) test(`the cursor jumps ${what}: nothing is lost and nothing stands twice`, async () => {
   for (const [seed, rough] of rounds) assert.equal(wrong(await play(seed, rough)), '', `round ${seed}, ${rough}`);
 });

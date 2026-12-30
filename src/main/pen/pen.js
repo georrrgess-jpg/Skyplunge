@@ -355,7 +355,7 @@ class Pen extends EventEmitter {
     const { now } = this, s = now.list[now.at];
     await this.input.type(c);
     if (!now.stray.length && s.text.startsWith(c, now.done)) now.done += c.length;
-    else now.stray.push(c);
+    else if (now.stray.push(c) === 1) now.eye.slow(); // the keys that take it back may go elsewhere, and then he has to know what stood there
     now.letters++;
     now.eye.stands(now.real + c);
   }
