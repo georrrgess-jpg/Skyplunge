@@ -1252,6 +1252,15 @@ class Agent extends EventEmitter {
     }
   }
 
+  /** Resolves once nothing of a job runs any more, or after so many ms. */
+  over(ms) {
+    return new Promise((done) => {
+      if (!this.running) return done();
+      const end = () => (clearTimeout(timer), this.off('finished', end), done()), timer = setTimeout(end, ms);
+      this.on('finished', end);
+    });
+  }
+
   /** Stops and lets the user decide whether it goes on. Their answer finds the job as it was. */
   askOn(text) {
     this.ended = { op: 'ask', title: this.input.foregroundTitle() };

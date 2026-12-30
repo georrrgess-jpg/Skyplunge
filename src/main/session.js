@@ -60,6 +60,7 @@ const HOLD_MS = 1500; // how long half a sentence waits for its other half, unle
 const THINK_MS = 4500; // and how long when they have said that they are thinking
 const SEEMS_MS = 700; // until the words of what they said are usually there
 const TRAILS_MS = 60; // and so much longer than they do it still hears them
+const LET_GO_MS = 2500; // what a stopped job was at may take so long to let go
 const LAG_MS = 96; // so much later than they do the microphone notices that they speak
 const STIRS_MS = 130; // somebody may just be about to go on
 const WENT_ON_MS = 2500; // what they add this soon after the last word belongs to it
@@ -1473,6 +1474,13 @@ class Session extends EventEmitter {
     if (this.agent.retiring) {
       const epoch = this.epoch;
       await this.agent.retiring;
+      if (epoch !== this.epoch) return interrupted();
+    }
+    // The job was stopped, but what it was at has not let go yet, such as a look at a window that does not answer. What they
+    // say now is a new wish and not said into that job.
+    if (this.agent.running && this.agent.halted && !this.agent.approval && !isStop(text)) {
+      const { epoch } = this;
+      await this.agent.over?.(LET_GO_MS);
       if (epoch !== this.epoch) return interrupted();
     }
     const localOnly = !!(options.localOnly || options.by?.localOnly || this.localTask());
