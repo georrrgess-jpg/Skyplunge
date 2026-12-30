@@ -189,6 +189,7 @@ function wants(text) {
   const t = said(text), plain = t.replace(ASKS, '');
   if (t.length > 900 || NOT.test(plain) || OTHER.test(t) || THERE.test(t) || (PAPER.test(t) && !/\b(?:circuit|project|schematic|sketch|wire|wiring)\b[^.?!]{0,60}\b(?:with|that|for|to|on)\b/i.test(t)) || /^(?:show|give) me (?:the|my)\b/i.test(plain)) return false;
   if (/^(?:change|move|give|scale|replace|swap|rename|remove) (?:the|its?|this|that|them|those|these)\b/i.test(plain) || /^(?:make|turn) (?:it|this|that|them)\b/i.test(plain)) return false; // something that is there already
+  if (/\bhelp (?:me )?with (?:my|the|this|our)\b[^.?!]{0,40}$/i.test(t)) return false; // nobody knows yet with what
   if (/\?$/.test(t) && !/^(?:(?:hey |ok(?:ay)? )?bob,? )?(?:could|can|would|will) you\b/i.test(t)) return false;
   return SURE.some((r) => r.test(t));
 }
