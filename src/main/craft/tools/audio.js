@@ -111,7 +111,7 @@ module.exports = {
         notes.push('Done in Audacity, on a copy.', ...there.notes);
       } catch (e) { // The work is not lost: our own engine has done it already.
         if (signal?.aborted) throw e;
-        notes.push(`This was not done in Audacity: ${e.message} So I did it with my own sound tools.`);
+        notes.push(`This was not done in Audacity: ${e instanceof TypeError ? 'something went wrong on my side.' : e.message} So I did it with my own sound tools.`);
       }
     }
     const packed = formats.filter((f) => /mp3|m4a|flac/.test(f)), program = packed.length ? (await ff.find()) || (p.out.formats.some((f) => packed.includes(f)) && await ff.get({ ask, run, signal, step })) : '';
