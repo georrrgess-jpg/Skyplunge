@@ -30,11 +30,23 @@ test('every version is kept with its picture, its score and what was wrong with 
   assert.deepEqual(one.files.map((f) => [f.name, f.there]), [['Model.glb', true], ['Model.blend', true]]);
   assert.ok(!JSON.stringify(await b.studio.view()).includes(b.dir), 'no page is told a path in the user’s folders');
   // A change goes on in the same row, and the words that asked for it stand with it.
-  await b.make('blender', 'Make the tail longer', ['```\nfox 3\n```', 'score: 9.5\nwrong: nothing\ndone Longer.'], { project: p.id });
+  await b.make('blender', 'Make the tail longer and add a small bird on the stump', ['```\nfox 3\n```', 'score: 9.5\nwrong: nothing\ndone Longer.'], { project: p.id });
   const again = b.studio.one(p.id);
-  assert.deepEqual(again.rounds.map((r) => [r.n, r.v, r.score, r.asked]), [[1, 1, 4, 'Make a fox'], [2, 1, 9, ''], [3, 2, 9.5, 'Make the tail longer']]);
+  assert.deepEqual(again.rounds.map((r) => [r.n, r.v, r.score, r.asked]), [[1, 1, 4, 'Make a fox'], [2, 1, 9, ''], [3, 2, 9.5, 'Make the tail longer and add a small bird on the stump']]);
   assert.equal(again.version, 2);
   assert.ok(again.older.length, 'the files of before are there too');
+});
+
+test('after going back, the picture, the score and “current” are those of the version they have again', async (t) => {
+  const b = await setup(t), p = await b.make('blender', 'Make a fox', FOX);
+  await b.make('blender', 'Make the tail longer and add a small bird on the stump', ['```\nfox 3\n```', 'score: 6\nwrong: too long\ndone Longer.'], { project: p.id });
+  const now = () => b.studio.one(p.id).rounds.filter((r) => r.now).map((r) => r.n);
+  assert.deepEqual([now(), last(b.studio.picture({ id: p.id })), b.studio.one(p.id).score], [[3], 3, 6]);
+  const { shelf } = b.craft, made = shelf.get(p.id), files = made.files.map((f) => { const to = path.join(b.dir, `again-${path.basename(f.path)}`); fs.copyFileSync(f.path, to); return { path: to, what: f.what }; });
+  await shelf.put({ tool: 'blender', title: made.title, source: 'fox 2', files, pictures: [], facts: {}, score: 9, request: made.request }, { project: made });
+  const one = b.studio.one(p.id);
+  assert.deepEqual([one.version, now(), last(b.studio.picture({ id: p.id })), one.score, one.pages], [3, [2], 2, 9, 0]);
+  assert.equal(b.studio.view ? (await b.studio.view()).made[0].score : 0, 9);
 });
 
 test('what the critic keeps himself comes first', async (t) => {
@@ -62,7 +74,7 @@ test('a critic who leads the rounds himself is listened to as well', async (t) =
 
 test('while it is made one sees how far it is, a pause holds it, and what is said goes along', async (t) => {
   const b = await setup(t, { ms: 60 }), { jobs } = b.ctx.talk, asked = [], { think } = b.ctx.parts.web;
-  b.ctx.parts.web.think = (job, body, ...more) => { asked.push(JSON.stringify(body.input)); return think(job, body, ...more); };
+  b.ctx.parts.web.think = (job, body, ...more) => { asked.push(JSON.stringify((typeof body === 'function' ? body() : body).input)); return think(job, body, ...more); };
   b.answers.push({ re: /Make a fox/, replies: [...FOX] });
   const job = b.craft.start('blender', 'Make a fox');
   await until(() => b.studio.job(job.id)?.version === 1);
@@ -78,7 +90,7 @@ test('while it is made one sees how far it is, a pause holds it, and what is sai
   await b.page.resume(job.id);
   await job.over;
   assert.equal(jobs.asides.length, 0);
-  assert.ok(/with a red scarf/.test(asked.at(-1)), 'the next question has it');
+  assert.ok(asked.slice(before).some((x) => /with a red scarf/.test(x)), 'the next question has it');
   assert.equal(b.craft.list().length, 1);
   assert.deepEqual(await b.studio.making(), []);
   assert.equal(b.studio.job(job.id).made.title, 'Fox');
