@@ -47,7 +47,7 @@ function energies(s) {
         const w = r[0] * o + b1; b1 = r[1] * o - r[3] * w + b2; b2 = r[2] * o - r[4] * w;
         sum += w * w;
       }
-      out[k] += sum / n;
+      out[k] += (sum / n) * (s.twin ? 2 : 1); // two equal sides are held once, and heard twice
     }
   }
   return out;
@@ -149,7 +149,7 @@ const same = (s) => s.ch.length === 2 && (() => { let d = 0, p = 0; const [a, b]
 function measure(s, { min = 1 } = {}) {
   const lv = levels(s), l = loudness(s), p = peaks(s), q = pauses(s, { min, lv }), where = noiseAt(s, lv), h = hum(s, where);
   return {
-    seconds: seconds(s), hz: s.hz, channels: s.ch.length, twin: same(s), lufs: round(l.lufs), range: round(l.range), peak: round(p.peak), truePeak: round(p.truePeak), clipped: p.clipped,
+    seconds: seconds(s), hz: s.hz, channels: s.twin ? 2 : s.ch.length, twin: s.twin || same(s), lufs: round(l.lufs), range: round(l.range), peak: round(p.peak), truePeak: round(p.truePeak), clipped: p.clipped,
     noise: round(q.floor), voice: round(q.voice), snr: round(q.voice - q.floor), noiseAt: where && where.map((x) => round(x, 2)), hum: h, pauses: q.list.map((x) => x.map((y) => round(y, 2))), jumps: jumps(lv, q),
     harsh: round(harsh(s)),
   };
@@ -166,8 +166,13 @@ function jumps(lv, { line }, by = 6) {
 }
 /** How much its loud s-sounds stand over the rest of the voice, in dB; over -6 or so it hisses. */
 function harsh(s) {
-  const n = Math.round(s.hz * 0.02), x = s.ch[0], hi = filter(x, biquad('high', s.hz, 5200, { q: 0.7 }), new Float32Array(x.length)), a = [], b = [];
-  for (let i = 0; i + n <= x.length; i += n * 2) { let p = 0, q = 0; for (let k = i; k < i + n; k++) { p += x[k] * x[k]; q += hi[k] * hi[k]; } a.push(p); b.push(q); }
+  const n = Math.round(s.hz * 0.02), x = s.ch[0], c = biquad('high', s.hz, 5200, { q: 0.7 }), a = [], b = [];
+  let z1 = 0, z2 = 0;
+  for (let i = 0; i + n <= x.length; i += n * 2) {
+    let p = 0, q = 0;
+    for (let k = i; k < Math.min(x.length, i + n * 2); k++) { const v = x[k], o = c[0] * v + z1; z1 = c[1] * v - c[3] * o + z2; z2 = c[2] * v - c[4] * o; if (k < i + n) { const h = Math.fround(o); p += v * v; q += h * h; } }
+    a.push(p); b.push(q);
+  }
   a.sort((p, q) => p - q); b.sort((p, q) => p - q);
   return a.length ? 10 * Math.log10(Math.max(at(b, 0.98), 1e-12) / Math.max(at(a, 0.9), 1e-12)) : -60;
 }
@@ -300,17 +305,23 @@ function gate(s, { line = null, amount = 10 } = {}) {
 
 /** Nothing gets over the ceiling, and it sees each peak coming. */
 function limit(s, { ceiling = -1, release = 0.08 } = {}) {
-  const top = lin(ceiling), n = s.ch[0].length, W = Math.max(2, Math.round(s.hz * 0.004)), back = Math.exp(-1 / (s.hz * release)), need = new Float32Array(n + W).fill(1);
-  let hit = false;
-  for (const x of s.ch) for (let i = 0; i < n; i++) { const v = Math.abs(x[i]), w = Math.abs(((x[i] + (x[i + 1] || 0)) * 9 - (x[i - 1] || 0) - (x[i + 2] || 0)) / 16), p = Math.max(v, w); if (p > top) { hit = true; const g = top / p; if (g < need[i]) need[i] = g; } }
-  if (!hit) return s;
+  const top = lin(ceiling), n = s.ch[0].length, W = Math.max(2, Math.round(s.hz * 0.004)), back = Math.exp(-1 / (s.hz * release));
+  const high = (x, i) => Math.max(Math.abs(x[i]), Math.abs(((x[i] + (x[i + 1] || 0)) * 9 - (x[i - 1] || 0) - (x[i + 2] || 0)) / 16));
+  const over = (x) => { for (let i = 0; i < n; i++) if (high(x, i) > top) return true; return false; };
+  if (!s.ch.some(over)) return s;
   // The lowest that is needed within the next moment, then smoothed over that moment, so that it is down in time.
-  const Q = W + 1, queue = new Int32Array(Q), line = new Float32Array(W).fill(1); // both go round, as an hour of sound is large enough
+  const Q = W + 1, need = new Float32Array(Q), queue = new Int32Array(Q), line = new Float32Array(W).fill(1); // all go round, as an hour of sound is large enough
   let a = 0, b = 0, g = 1, sum = W;
   for (let i = 0, j = 0; i < n; i++) {
-    for (; j < i + W; j++) { while (b > a && need[queue[(b - 1) % Q]] >= need[j]) b--; queue[b++ % Q] = j; }
+    for (; j < i + W; j++) { // it is always ahead of what has been turned down already
+      let want = 1;
+      if (j < n) for (const x of s.ch) { const p = high(x, j); if (p > top && top / p < want) want = top / p; }
+      need[j % Q] = want;
+      while (b > a && need[queue[(b - 1) % Q] % Q] >= need[j % Q]) b--;
+      queue[b++ % Q] = j;
+    }
     while (queue[a % Q] < i) a++;
-    const low = need[queue[a % Q]];
+    const low = need[queue[a % Q] % Q];
     g = low < g ? low : Math.min(low, 1 - (1 - g) * back);
     const k = i % W; sum += g - line[k]; line[k] = g;
     const m = Math.min(1, sum / W);
@@ -356,17 +367,19 @@ const channels = (s, n) => {
   return { hz: s.hz, ch: Array.from({ length: n }, (_, i) => (s.ch[i] || s.ch[0]).slice()) };
 };
 
-/** Puts pieces one after the other. @param pieces [{ s, from, to }] seconds @param cross seconds of overlap at each joint */
-function join(pieces, cross = 0.012) {
+/** Puts pieces one after the other. @param pieces [{ s, from, to }] seconds @param cross seconds of overlap at each joint
+ * @param o { inPlace } the sound they come from is not needed any more: parts of one that stay in their order are then moved together within it */
+function join(pieces, cross = 0.012, { inPlace = false } = {}) {
   const hz = pieces[0].s.hz, n = pieces[0].s.ch.length, spans = pieces.map((p) => ({ s: p.s, a: Math.max(0, Math.round(p.from * hz)), b: Math.min(p.s.ch[0].length, Math.round(p.to * hz)) })).filter((p) => p.b > p.a);
   const over = spans.map((p, i) => (i ? Math.min(Math.round((pieces[i].cross ?? cross) * hz), Math.floor((p.b - p.a) / 2), Math.floor((spans[i - 1].b - spans[i - 1].a) / 2)) : 0));
-  const total = spans.reduce((t, p, i) => t + p.b - p.a - over[i], 0), ch = Array.from({ length: n }, () => new Float32Array(total));
+  const total = spans.reduce((t, p, i) => t + p.b - p.a - over[i], 0), here = inPlace && spans.every((p, i) => p.s === spans[0].s && (!i || p.a >= spans[i - 1].b));
+  const ch = here ? spans[0].s.ch.map((x) => x.subarray(0, total)) : Array.from({ length: n }, () => new Float32Array(total));
   let to = 0;
   spans.forEach((p, i) => {
     to -= over[i];
     for (let c = 0; c < n; c++) {
       const x = p.s.ch[c] || p.s.ch[0], y = ch[c], len = p.b - p.a, o = over[i], tail = i + 1 < spans.length ? over[i + 1] : 0;
-      for (let k = 0; k < len; k++) { let g = 1; if (k < o) g = Math.sin((Math.PI / 2) * (k / o)); if (len - k <= tail) g *= Math.cos((Math.PI / 2) * (1 - (len - k) / tail)); y[to + k] += x[p.a + k] * g; }
+      for (let k = 0; k < len; k++) { let g = 1; if (k < o) g = Math.sin((Math.PI / 2) * (k / o)); if (len - k <= tail) g *= Math.cos((Math.PI / 2) * (1 - (len - k) / tail)); const v = x[p.a + k] * g; y[to + k] = k < o ? y[to + k] + v : v; }
     }
     to += p.b - p.a;
   });
@@ -384,9 +397,12 @@ function keep(total, cuts) {
 /** Where a moment of the original is after the cuts. */
 const moved = (kept, t) => { let sum = 0; for (const [a, b] of kept) { if (t < a) return sum; if (t <= b) return sum + t - a; sum += b - a; } return sum; };
 
-/** Music under a voice: down before the first word, up again only in a real pause. The music is changed, the voice is not. */
-function duck(music, voice, { by = 12, at: when = 0, lead = 0.25, back = 0.9 } = {}) {
-  const q = pauses(voice, { min: 0.9 }), n = music.ch[0].length, hz = music.hz, talk = keep(seconds(voice), q.list), up = lead * 1.2, g = new Float32Array(Math.ceil(n / 480) + 1);
+/** Where somebody speaks: [[from, to]] */
+const talk = (voice) => keep(seconds(voice), pauses(voice, { min: 0.9 }).list);
+
+/** @param talk from above. Music under a voice: down before the first word, up again only in a real pause. The music is changed, the voice is not. */
+function duck(music, talk, { by = 12, at: when = 0, lead = 0.25, back = 0.9 } = {}) {
+  const n = music.ch[0].length, hz = music.hz, up = lead * 1.2, g = new Float32Array(Math.ceil(n / 480) + 1);
   for (let k = 0; k < g.length; k++) { const t = (k * 480) / hz + when; let m = 0; for (const [a, b] of talk) { if (t < a - up) break; m = Math.max(m, t < a ? (t - a + up) / up : t <= b ? 1 : 1 - (t - b) / back); } g[k] = -by * clamp(m, 0, 1); }
   for (const x of music.ch) for (let i = 0; i < n; i++) { const p = i / 480, k = Math.floor(p); x[i] *= lin(g[k] + (g[k + 1] - g[k]) * (p - k) || g[k]); }
   return music;
@@ -397,4 +413,4 @@ function mix(s, other, from = 0) {
   return s;
 }
 
-module.exports = { biquad, filter, energies, loudness, peaks, levels, pauses, noiseAt, hum, measure, harsh, jumps, fft, denoise, dehum, deess, eq, compress, level, gate, limit, louder, toLoudness, fade, resample, channels, join, keep, moved, duck, mix, seconds, same, tone, db, lin, clamp, round, FRAME };
+module.exports = { biquad, filter, energies, loudness, peaks, levels, pauses, noiseAt, hum, measure, harsh, jumps, fft, denoise, dehum, deess, eq, compress, level, gate, limit, louder, toLoudness, fade, resample, channels, join, keep, moved, talk, duck, mix, seconds, same, tone, db, lin, clamp, round, FRAME };

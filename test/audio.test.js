@@ -184,3 +184,13 @@ test('music between the words is not taken for noise', () => {
   const found = (music) => measure({ made: { sound: { after: a, before: a, plan: plan(music), target: -16 } } }).map((f) => f.what).join();
   assert.match(found([]), /noise is heard.*hum/); assert.equal(found([{ file: 'a2' }]), '');
 });
+
+test('a long recording is held once, and that changes nothing in it', (t) => {
+  const d = folder(t), one = speech(6, [[0.5, 2.5, -20], [3.5, 5.5, -20]], { noise: -50 }).ch[0], file = W.write(path.join(d, 'two.wav'), { hz: 48000, ch: [one, one] }, { bits: 24 }), odd = W.write(path.join(d, 'odd.wav'), { hz: 48000, ch: [one, one.map((v) => v * 0.5)] }, { bits: 24 });
+  const twin = W.read(file, { one: 'same' }), both = W.read(file); assert.ok(twin.twin && twin.ch.length === 1 && Buffer.from(twin.ch[0].buffer).equals(Buffer.from(both.ch[0].buffer)));
+  assert.deepEqual(D.measure(twin), D.measure(both), 'and is measured as both sides are'); assert.equal(W.read(odd, { one: 'same' }).ch.length, 2);
+  assert.deepEqual(W.read(odd, { one: true }).ch[0], D.channels(W.read(odd), 1).ch[0]);
+  const parts = (s) => [[0.4, 1.7], [2.2, 3.1], [3.1, 5.6]].map(([from, to]) => ({ s, from, to })), copy = D.join(parts(both)), same = D.join(parts(twin), undefined, { inPlace: true });
+  assert.deepEqual(same.ch[0], copy.ch[0]); assert.equal(same.ch[0].buffer, twin.ch[0].buffer, 'the parts are moved together within it');
+  const turned = [[3, 5], [0.5, 2]].map(([from, to]) => ({ s: both, from, to })), kept = both.ch[0].slice(); assert.equal(D.join(turned, undefined, { inPlace: true }).ch[0].length, D.join(turned).ch[0].length); assert.deepEqual(both.ch[0], kept, 'another order needs a copy');
+});
