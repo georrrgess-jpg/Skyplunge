@@ -42,7 +42,7 @@ const AS_SAID = /^((?:the|my) (?!same\b)[\w-]+(?: [\w-]+)?) (?:a (?:bit|little) 
 /** Parts of the text on the screen, of a page or of a window are somebody else's. */
 /** "Stop the music" is about what plays, and not about the song that is being made. */
 const PLAYS = /^(?:the|my|that|this) (?:music|songs?|tracks?|videos?|films?|movies?|clips?|sounds?|audio|playlist)$/i;
-const ELSEWHERE = /\b(?:volume|brightness|window|tab|font size|timer|alarm|widget|bob|yourself|your voice|the screen|playlist)\b/i;
+const ELSEWHERE = /\b(?:volume|brightness|window|tab|font size|timer|alarm|widget|bob|yourself|your voice|the screen|playlist)\b|\bturn (?:(?:it|that|this) )?(?:up|down|on|off)\b/i; // "turn it up" is the volume, whatever is being made
 
 /** What could be named by "the red fox" in a sentence, the longest first. */
 function phrases(t) {

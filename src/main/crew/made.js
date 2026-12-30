@@ -10,7 +10,7 @@ const planner = require('./plan');
 const { SCENES } = require('../craft/parts');
 const { begins, JOINT, POLITE, LEAD, COUNTED, place, LEANS, FRONT } = require('./wishes');
 
-const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '');
+const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/,? (?:please|thanks|thank you)$/i, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const singular = (w) => w.toLowerCase().replace(/(?:ies)$/, 'y').replace(/(?<=s|x|sh|ch)es$|(?<!s|u|i)s$/, '');
 const tool = (p) => { const key = planner.maker?.wanted(p); return key ? `craft:${key}` : ''; };
@@ -22,6 +22,18 @@ const ING = { make: 'mak', build: 'build', create: 'creat', design: 'design', mo
 /** "While you build a model", "while building a model": a thing of its own, and at the same time. */
 const WHILE = new RegExp(`,? (?:while|as) (?:you(?:'re| are)? |also |at the same time )*(?:also )?(${Object.entries(ING).flatMap(([v, ing]) => [v, `${ing}ing`]).join('|')})(?= )`, 'gi');
 const AT_IT = /,?(?: and| but| then)? (?:while|when) you(?:'re| are) at it,?(?: (?:please|also|can you|could you))* (?=\S)/gi, UM = /(^|[\s,])(?:u+m+|u+h+m*|e+r+m*|h+m+)\b[,.]?\s*/gi; // as it is spoken
+/** "And while that's running", "and meanwhile": another thing, and no word about how the first one is to be. */
+const BESIDE = /,?(?: and| but)? (?:(?<=but )first|(?<=but )before that|meanwhile|in the meantime|at the same time|simultaneously|in parallel|on the side|while (?:that|it|this|that one)(?:'s| is)? (?:run(?:s|ning)|render(?:s|ing)|work(?:s|ing)|go(?:es|ing)(?: on)?|cook(?:s|ing)|being (?:made|done)|loading|happening|busy)|while you(?:'re| are) (?:doing|working on|busy with) (?:that|it|this)),? (?=(?:please |also |you (?:can |could )?|can you |could you )*(?:(?:i|we)(?:'d| would)? (?:want|need|like)\b|(?:write|draft|make|build|create|design|model|render|compose|produce|do|start|work|draw|edit|cut|find|research|record|animate|code|an?)\b))/gi;
+/** "Start on my essay", "do my lab report": what it is that gets written or made. */
+const BEGIN = /^(?:(?:start|begin|get started|get going|work)(?:ing)? (?:working )?(?:on|with) (?=(?:an?|my|our|the|some) )|do (?=(?:an?|my|our|some|two|three|both) ))(?:both )?/i, OWN = /^(?:an?|my|our|the|some) (?:(?!(?:of|for|about|on|with|in)\b)[\w-]+ ){0,4}?(?:essay|article|report|story|poem|letter|e-?mail|summary|review|paragraph|speech|blog post|script|paper|introduction|homework essay)s?\b/i;
+const begun = (said) => { const p = said.replace(/^(?:write|do|make)(?: me| us)? (?:the |some )?code (?:for|of) (?=an? )/i, 'code '), rest = p.replace(BEGIN, ''); return rest === p ? p : OWN.test(rest) ? `write ${rest}` : part(`make ${rest}`) ? `make ${rest}` : p; };
+/** "And colour it orange", "and export it as an FBX", "and write the texts for it": more about the thing itself, for the same tool. */
+const MORE_OF_IT = /^(?:(?:animate|rig|texture|colou?r|paint|smooth|shade|light|master|mix|loop|crop|resize|round|name|call|title|label|sign|frame|rotate|scale|speed|slow|fade|tune|transpose|decorate) (?:it|them)\b|(?:export|save|render|give|convert) (?:it|them|that)(?: to me)? (?:as|to|into) (?:an? )?\.?(?:pdf|png|jpe?g|svg|psd|mp3|wav|flac|midi?|stl|obj|fbx|glb|gltf|step|usdz?|dae|ply|gif|mp4|mov|pptx?|html|transparent)\b|(?:write|add|fill in|come up with) (?:the|its|all the|some) (?:texts?|copy|content|words|wording|labels)(?: (?:for|on|in|to) (?:it|that|them|the [\w-]+))?$)/i;
+/** "Put a crown on it", "make it blue": the same, unless it is another thing from the wish that goes on it, or something else that it becomes. */
+const MORE_ON_IT = /^(?:(?:put|add|write|print|include|draw|place|use) (.+?) (?:on|in|to|into|under|over|around|above|below|behind|at the (?:top|bottom|end|start|beginning) of) it|(?:make|give|keep|let) it (?!(?:in)?to |from |out of ).+)$/i;
+const MORE_OF_FILM = /^(?:add|put|give|burn) (?:it )?(?:some |the |an? )?(?:[\w-]+ ){0,2}?(?:subtitles|captions|titles?|title card|intro|outro|transitions?|voice-?over|text)(?: (?:to|on|under|over|in|into) (?:it|that))?$/i;
+/** "Slides on black holes with a 3D render of one in it": two tools, and the second waits for the first. */
+const INSIDE = /^((?:please )?(?:make|create|build|design|write|prepare)(?: me| us)? .+?) with (an? [^,]*?) (?:in|on|inside) (?:it|them)$/i, CARRIED = /^craft:(?:blender|shape|music|film)$/;
 const plainly = (v) => Object.keys(ING).find((k) => k === v.toLowerCase() || `${ING[k]}ing` === v.toLowerCase());
 const WISHED = /^(?:(?:i|we)(?:'d| would)?(?: also| really)? (?:need|want|like)|give me|get me|let's have|there should be) (?=(?:an?|some|two|three|\d) )/i;
 const A = '(?:an?|another|one|two|three|four|five|some|\\d{1,2}|a (?:few|couple of|set of))';
@@ -110,29 +122,37 @@ const joined = (p) => { const m = TOGETHER.exec(p); return m ? `make ${m[2]} ${/
 /** A film needs something to show: with a picture or a model from the same wish the film tool can make one. */
 const FILMED = /^(?:make|create|edit|cut|produce)(?: me| us)? (?:an? |the )?(?:[\w-]+ ){0,4}?(?:videos?|clips?|films?|movies?|trailers?|teasers?|reels?|slide ?shows?|montages?)\b/i, SHOWN = /^craft:(?:blender|picture|photo|photoshop|film|notebook|shape|slides)$/;
 const films = () => !!planner.maker?.tools?.().some((t) => t.key === 'film');
-const WITH = new RegExp(`\\b(?:with|from|of|using|out of) (?:it|them|both|these|those|everything|all)\\b`, 'i');
+const WITH = new RegExp(`\\b(?:with|from|of|using|out of) (?:it|them|both|these|those|everything|all|(?:the|my) [\\w-]+)\\b`, 'i');
 
 /** "Put the logo on a business card", "put the poster into a Word document": something new, with that in it. */
 const ON_NEW = new RegExp(`^(?:then )?(?:put|insert|include|place|paste|embed|use|add|lay) (${REF}) (?:in|into|on|onto|under|behind) (an? (?:new |blank |fresh )?(.+))$`, 'i'), PAPER = /^(?:word (?:doc(?:ument)?|file|page)|word|pdf(?: (?:document|file))?|doc(?:ument)?|page)\b/i, PAPER_TEXT = /^with ((?:an? |some )?(?:[\w-]+ ){0,3}?(?:text|description|paragraph|introduction|story|poem|words)\b(?: (?:about|on|for|that|which|describing) .+)?)$/i;
 
-/** @returns [{ text, next, wished }] in the order they were said */
+const more = (p, out) => {
+  const m = MORE_ON_IT.exec(p), what = m?.[1];
+  return !!m && !(what && (/^(?:it|them|both|everything|those|these)$/i.test(what) || tool(`make ${what}`) || words(headOf(what)).some((w) => w.length > 2 && !EMPTY.has(w) && out.some((o) => namesOf(o).is.has(w)))));
+};
+
+/** @returns [{ text, next, bare: the same without what is only more about the thing itself }] in the order they were said */
 function pieces(text) {
-  const t = straight(text).replace(UM, '$1').replace(/^(?:(?:ok(?:ay)?|hey|hi|so|and|now)[, ]+)*(?:bob[, ]+)?(?=\S)/i, '').replace(AT_IT, ' and also ').replace(WHILE, (_, v) => ` and also ${plainly(v)}`).replace(LEAD, '').replace(WISHED, ''), list = clauses(t, JOINT), out = [];
+  const t = straight(text).replace(UM, '$1').replace(/^(?:(?:ok(?:ay)?|hey|hi|so|and|now)[, ]+)*(?:bob[, ]+)?(?=\S)/i, '').replace(AT_IT, ' and also ').replace(BESIDE, ' and also ').replace(/^((?:make|create|design|draw|do)(?: me| us)?) both (?=an? )/i, '$1 ').replace(WHILE, (_, v) => ` and also ${plainly(v)}`).replace(LEAD, '').replace(WISHED, ''), list = clauses(t, JOINT), out = [];
   let doubt = false;
   for (let i = 0; i < list.length; i += 2) {
     const joint = list[i - 1] || '', raw = (list[i] || '').trim();
     let p = raw.replace(POLITE, '').replace(WISHED, '');
     const next = /\bthen\b/i.test(joint) || /^(?:after that|next|then|finally)\b/i.test(p), before = out.at(-1);
-    p = p.replace(COUNTED, '').replace(POLITE, '').trim();
+    p = begun(p.replace(COUNTED, '').replace(POLITE, '').replace(WISHED, '').trim());
     if (!p) continue;
     const both = joined(p);
     if (both && (part(both) || (FILMED.test(both) && films()))) p = both;
+    if (before && isCraft(part(before.text)) && (MORE_OF_IT.test(p) || more(p, out) || (part(before.text) === 'craft:film' && MORE_OF_FILM.test(p)))) { before.bare ||= before.text; before.text += joint + raw; continue; } // "it" is the thing itself
+    const [, whole, inside] = INSIDE.exec(p) || [], laid = inside && part(`make ${inside}`), into = laid && part(whole);
+    if (into && laid !== into && CARRIED.test(laid)) { out.push({ text: `make ${inside}`, next }, { text: `${whole} with ${inside.replace(/^an? /i, 'the ')} in it`, next: true }); continue; }
     if (begins(p) || INTO.test(p) || (!THING.test(p) && !!tool(p)) || ((NEW.test(p) || /^(?:3-?d[- ]?print|set|cut|clean up|edit|master|trim|plot|wire) /i.test(p)) && !!part(p))) { out.push({ text: p, next }); continue; }
     const named = THING.test(p) && (WRITING.test(p) ? `write ${p}` : part(`make ${p}`) || (films() && WITH.test(p) && FILMED.test(`make ${p}`)) ? `make ${p}` : '');
     if (named) {
       const mine = part(named), was = before && part(before.text), same = mine && mine === was && SCENES.has(mine.slice(6)) && !words(headOf(p)).some((w) => words(headOf(before.text)).includes(w) && w.length > 2 && !EMPTY.has(w));
       // "A poster with a fox and a song on it": what stands in a list of what is on it is a part of it.
-      if (before && !same && !(HOLDS.test(before.text) && !/\bfor\b|\b(?:uses?|from|with|about|of|under) (?:it|them)\b/i.test(p))) { out.push({ text: named, next }); continue; }
+      if (before && !same && !(HOLDS.test(before.text) && !/\bfor\b|\b(?:uses?|from|with|about|of|under) (?:it|them)\b/i.test(p) && !out.some((o) => namesOf(o).is.has(singular(/\b(?:from|with|of|under|using) (?:the|my|our) ([\w-]+)/i.exec(p)?.[1] || '-'))))) { out.push({ text: named, next }); continue; }
       if (!before) { out.push({ text: named, next }); continue; }
       if (!same) doubt = true;
     } else if (before && THING.test(p) && !HOLDS.test(before.text) && !SCENES.has(part(before.text).slice(6))) doubt = true; // "a poster and a short trailer": who makes that is not known
@@ -166,19 +186,23 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
   let sure = !doubt;
   // Most of what is said has nothing to do with tools, and that is seen before anybody else is asked what he knows.
   const near = (p) => before.length > 0 && (INTO.test(p) || JOIN.test(p) || ON_NEW.test(p) || LEANS.test(p) || MADE_OF.test(p) || GOES_WITH.test(p));
-  if (!list.some(({ text: p }) => { MADE_OF.lastIndex = GOES_WITH.lastIndex = 0; return tool(p) || part(p) || near(p) || changes?.(p); })) return null;
+  if (!list.some(({ text, bare: p = text }) => { MADE_OF.lastIndex = GOES_WITH.lastIndex = 0; return tool(p) || part(p) || near(p) || changes?.(p); })) return null;
   MADE_OF.lastIndex = GOES_WITH.lastIndex = 0;
   /** "Make a poster with it", when that was made a moment ago. */
   const refers = (p) => before.length > 0 && [...p.matchAll(MADE_OF), ...p.matchAll(GOES_WITH)].some(([, ref]) => !!meantBy(ref, before));
   const parts = [], said = [], end = (sure) => ({ parts, sure, whole: text, jobs, said }), use = (p) => { if (p?.job) jobs.set(p.n, p.job); return p?.n; };
-  for (const { text: raw, next } of list) {
-    const c = changes?.(raw);
+  let changed = null;
+  for (const { text: raw, next, bare = raw } of list) {
+    // "Make a t-shirt design and put a dragon on it": "it" is what stands before in the same wish, and nothing that was made earlier.
+    const leans = /\b(?:it|them)\b/i.test(raw) && (parts.length || changed), c = leans ? changed : changes?.(raw);
+    changed = c;
     if (c?.job) { // it hears that at its next turn, and "it" is that one from here on
       const b = before.findIndex((x) => x.job === c.job);
       said.push({ job: c.job, text: capital(raw) });
       if (b >= 0) before.push(...before.splice(b, 1));
       continue;
     }
+    if (c?.entry && leans && parts.at(-1)?.project === c.entry.id) { parts.at(-1).text += `. ${capital(raw)}`; continue; }
     if (c?.entry) { parts.push({ n: parts.length + 1, kind: `craft:${c.entry.tool}`, title: c.entry.title, text: capital(raw), project: c.entry.id, after: [] }); continue; }
     const here = () => [...before, ...parts], fresh = ON_NEW.exec(raw.replace(WHEN, '')), goes = fresh && (meantBy(fresh[1], parts) ?? meantBy(fresh[1], before));
     if (goes && PAPER.test(fresh[3])) {
@@ -189,7 +213,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
       parts.push({ n: parts.length + 1, kind: 'pc', title: capital(`Document with ${fresh[1]}`).slice(0, 60), text: simple ? `Put ${fresh[1]} into ${wrote ? 'the text' : 'a new document'}, and save it as a ${as}` : `${capital(raw.replace(WHEN, ''))}, and save it`, after: [...(wrote ? [parts.length] : []), use(goes)] });
       continue;
     }
-    const on = goes ? `make ${fresh[2]} with ${fresh[1]}` : '', p = on && (part(on) || (FILMED.test(on) && films())) ? on : raw.replace(WHEN, ''), plain = unquoted(p), own = tool(p) || (list.length > 1 || refers(plain) ? part(p) : ''), film = !own && FILMED.test(p) && films();
+    const on = goes ? `make ${fresh[2]} with ${fresh[1]}` : '', p = on && (part(on) || (FILMED.test(on) && films())) ? on : raw.replace(WHEN, ''), itself = bare === raw ? p : bare, plain = unquoted(itself), own = tool(itself) || (list.length > 1 || bare !== raw || refers(plain) ? part(itself) : ''), film = !own && FILMED.test(p) && films();
     const open = INTO.exec(plain), it = open && (meantBy(open[1], parts) ?? meantBy(open[1], before));
     if (it === false) return end(false);
     if (it && isCraft(it.kind)) {
@@ -245,8 +269,9 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     if (!after.length && !told && parts.length && SUMS.test(plain)) sure = false; // "the show notes", "a summary": of what came before, or of all of it?
     if (next && parts.length && !after.includes(parts.at(-1).n)) after.push(parts.at(-1).n);
     if (film && here().some((x) => after.includes(x.n) && SHOWN.test(x.kind))) kind = 'craft:film';
+    if (kind === 'hands' && !after.length && parts.some((x) => isCraft(x.kind)) && /\b(?:the|its|their) /i.test(plain)) sure = false; // "make a chess game and draw the pieces"
     if (!kind || (kind === 'front' || (!own && FRONT.test(plain) && !after.length))) sure = false;
-    parts.push({ n: parts.length + 1, kind: kind === 'front' && after.length ? 'pc' : kind, text: capital(p), ...(isCraft(kind) || (kind === 'think' && WRITE.test(p)) ? { title: called(p) } : {}), after });
+    parts.push({ n: parts.length + 1, kind: kind === 'front' && after.length ? 'pc' : kind, text: capital(p), ...(isCraft(kind) || (kind === 'think' && WRITE.test(p)) ? { title: called(itself) } : {}), ...(bare !== raw && { more: true }), after });
   }
   if (!said.length && !parts.some((p) => isCraft(p.kind)) && ![...jobs.values()].some((j) => j.kind === 'craft')) return null;
   const all = sorted(parts);

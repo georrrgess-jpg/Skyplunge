@@ -28,6 +28,10 @@ const { voice } = require('../daily/common');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
 const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:in(?! \d| an? | \w+ (?:min|hour|day|week))|as|with(?:out)?|square|an?(?= (?:\w+ )?version| bit| little)|another|different|make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|fix|let|more|less|the|it|now|bigger|larger|smaller|darker|brighter|lighter|simpler|faster|slower|shorter|longer|louder|quieter|fewer|dark|light|notes|speaker notes|insert|delete|drop|shorten|simplify|rewrite|translate|cut|split|merge|combine)\b/i;
+/** "Make a folder and put the photos in it", "make a tree and export it": "it" is what is only to be made now, and not what was made last. A longer intro, or a version, is of that one. */
+const ANEW = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:make|create|build|design|write|draw|model|start|set up|prepare)(?: me| us)? (?:an?|another|two|three|some) (?!(?:[\w-]+ ){0,3}?(?:version|variant|variation|copy|one|bit|intro|outro|verse|chorus|bridge|drop|slide|page|section|chapter|scene|border|background|title|heading|column|row|change|gap|hole)s?\b)[^,]+?(?:,| and) (?:then |also )?(?:put|add|make|export|save|name|call|print|send|turn|give|colou?r|write|draw|paint|animate|render|use|let|include|place)\b.*\b(?:it|them)\b/i;
+/** Right after an app was made "make a timer for five minutes" is still a timer, and "put on some music" is music. "Add a timer" is for the app. */
+const DAILY = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:(?:make|set|start|create|give)(?: me| us)? (?:an? |another |the )?(?:[\w-]+ ){0,3}?(?:timers?|alarms?|reminders?|stopwatch|countdown|phone call|call|appointment|meeting|event|note|sticky note)|(?:put on|play)(?: me| us)? (?:some |the |my |an? )?(?:[\w-]+ ){0,3}?(?:music|songs?|radio|playlist|album|podcast))\b(?!.* (?:in|to|on|into|for) (?:it|the (?:app|game|page|website|site|program|tool|window))\b)/i;
 const FRESH_MS = 20 * 60e3; // so long “make it bigger” is about what was made last
 const LATE = 3; // so often something said while the last version was made is taken up before it is handed over
 const SIDE = 1024; // pixels: a picture for the model is no larger, except where only the best will do
@@ -319,10 +323,11 @@ module.exports = (ctx) => {
       const gone = traces.wish(text);
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
-      const tool = craft.wanted(text);
+      const one = ctx.parts.crew?.alone?.(text), tool = craft.wanted(text) || craft.tools.get(one?.kind.slice(6));
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
-      if (tool) return { care: 'certain', run: () => begin(tool, text) };
+      if (tool) return { care: 'certain', run: () => begin(tool, text, null, one?.title) };
+      if (ANEW.test(text) || DAILY.test(text)) return null;
       for (const p of new Set([named(text), last()])) {
         const before = p && craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
         if (before && (before.sure || ON.test(text)) && before.follows?.(text, p)) return { care: 'certain', run: () => begin(before, text, p) };
@@ -342,9 +347,9 @@ module.exports = (ctx) => {
     try { for (const x of here) await dropTrace(x.id); } catch (e) { return { answer: e.message }; }
     return { answer: kind === 'audacity' ? 'Audacity’s connection for scripts is off again.' : here.length > 1 ? `My ${here.length} scripts are out of DaVinci Resolve.` : 'My script is out of DaVinci Resolve.' };
   }
-  async function begin(tool, text, project = null) {
+  async function begin(tool, text, project = null, title = '') {
     try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
-    start(tool.key, text, { project: project?.id || '' });
+    start(tool.key, text, { title, project: project?.id || '' });
     return { answer: project ? `I’ll change “${project.title}”.` : `I’ll make it${tool.find ? ` with ${tool.name}` : ''}. You can go on meanwhile.` };
   }
 

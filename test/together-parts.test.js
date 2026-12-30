@@ -55,9 +55,9 @@ test('one thing stays one thing, and what is not plain is asked about instead of
   real(t);
   for (const wish of ['make a logo with a fox and a mountain', 'make a poster with a fox, a tree and a moon on it', 'build a chess set in Blender with a king, a queen and pawns', 'make a jazz song with piano, bass and drums', 'make a beat like Drake and Travis Scott', 'make slides about Blender and FL Studio', 'make a house in blender with a garden, a pool and a garage']) assert.equal(made(wish)?.parts.length, 1, wish);
   for (const wish of ['write a story about a fox and a rabbit', 'find a poster of the Eiffel Tower and buy it', 'compare Blender and Maya and write a summary', 'write an essay about how to make a beat and why music matters', 'open Spotify and play lo-fi beats', 'write an essay and send it to Sam', 'turn down the volume']) assert.equal(made(wish), null, wish);
-  // The trailer is nobody's by its words, and the show notes may be about the recording: one small question to the model decides.
+  // The show notes may be about the recording or about all of it: one small question to the model decides.
   // A film needs something to show, and a printer is no tool of his.
-  for (const wish of ['make a beat and then a video with it', 'make a logo and print it', 'make a 90 bpm beat, a poster for the concert and a short trailer with the beat under it', 'cut my podcast recording, make a cover for it and write the show notes']) assert.equal(made(wish).sure, false, wish);
+  for (const wish of ['make a beat and then a video with it', 'make a logo and print it', 'cut my podcast recording, make a cover for it and write the show notes']) assert.equal(made(wish).sure, false, wish);
 });
 
 test('“it” is what was made a moment ago, and an older thing is meant by its name', (t) => {
@@ -74,6 +74,18 @@ test('a wish is understood as it is spoken, and nothing of it is lost', (t) => {
   real(t);
   const says = {
     'hey Bob could you um write me an essay about the French revolution and while you are at it build a low-poly guillotine in Blender please': 'true think blender',
+    'can you start on my essay about renewable energy and meanwhile make a chill beat in Ableton': 'true think music',
+    'write a five paragraph essay on Macbeth, and at the same time I want a 3D model of a crown in Blender': 'true think blender',
+    'do my biology lab report while you make a beat on BandLab': 'true think music',
+    'make a beat in FL Studio, and while that’s running write my cover letter': 'true music think',
+    'can you do both a poster and a flyer for the concert': 'true picture picture',
+    'I need a logo, a business card with the logo, and a short intro video with the logo': 'true picture picture<1 film<1',
+    'make a 90 bpm beat, a poster for the concert and a short trailer with the beat under it': 'true music picture film<1,2',
+    'make me a presentation on black holes with a 3D render of a black hole in it': 'true blender slides<1',
+    // More about the thing itself is no second thing.
+    'build me a website for my bakery and write the texts for it': 'true program',
+    'build a low-poly fox in Blender, colour it orange and write a story about it': 'true blender think<1',
+    'make a beat and name it Sunrise, and a cover for it': 'true music picture',
     'okay so make me a, uh, logo for my band and then while you’re at it also a jingle': 'true picture music',
     'and now write a poem about the sea and hmm a beat that fits': 'true think music',
   };
@@ -133,6 +145,20 @@ test('several made things are heard before a page that knows only the first of t
   all(b.ctx.parts.craft.craft);
   for (const s of ['make flashcards about the cell cycle, slides about it and a one-page summary', 'research the best e-bikes under 2000, make a comparison poster and a presentation about them']) assert.ok((await b.route(s)).all.includes('crew'), s);
   for (const s of ['make flashcards about the cell cycle', 'make a deck about the French Revolution']) assert.ok(!(await b.route(s)).all.includes('crew'), s);
+});
+
+test('two sentences about one thing are one wish, and right after an app a timer is still a timer', { timeout: 60000 }, async (t) => {
+  const b = await everyone(t), { craft, shelf } = b.ctx.parts.craft;
+  all(craft);
+  for (const s of ['make a poster and put a fox on it', 'design a logo and make it blue', 'build a castle in Blender and put a dragon on it']) {
+    const r = await b.route(s);
+    assert.ok(r.all.includes('craft') && /^I’ll make it/.test(r.said), `${s}: ${r.all} ${r.said}`);
+  }
+  await shelf.put({ tool: 'program', title: 'Bakery app', request: 'an app for a bakery', source: 'a', options: {}, files: [] });
+  const says = async (s) => { b.talk.jobs.asides.length = 0; return (await b.route(s)).said || ''; };
+  for (const s of ['make a timer for 5 minutes', 'put on some music', 'make a phone call', 'make a folder and put the photos in it']) assert.doesNotMatch(await says(s), /Bakery app/, s);
+  assert.equal(await says('add a timer to the app'), 'I’ll change “Bakery app”.');
+  b.talk.jobs.asides.length = 0;
 });
 
 test('a plan that makes no sense is asked for once, and the wish is done as one thing', { timeout: 60000 }, async (t) => {
