@@ -3,7 +3,7 @@
 // has to write a reference out of its memory, which is where invented ones come from.
 const { tame } = require('../outside');
 const { styleOf, NAMES } = require('../scholar/cite');
-const { cite: written } = require('./essay').ops;
+const { noted: written } = require('./essay');
 
 const SAID = /\b(?:doi|dois|zotero|bibtex|\.bib|bibliograph\w*|citations?|cite[sd]?|citing|works cited|reference (?:list|section)|references (?:in|for|to|section)|literature (?:review|table|search)|peer[- ]reviewed|(?:scientific|academic|scholarly|research|journal) (?:papers?|articles?|sources?|studies|literature)|papers (?:about|on)|studies (?:about|on|show)|pubmed|arxiv|crossref|apa|mla|ieee style|vancouver style)\b/i;
 const needs = (rest, what) => { const t = rest.trim().slice(0, 600); if (!t) throw new Error(`${what} is missing`); return t; };
