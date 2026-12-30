@@ -9,6 +9,7 @@ const { Pause } = require('./advice');
 const DISPLAY = 'I can only see the game when it runs in a borderless window that fills one monitor. You can change that in the game’s video settings.';
 const UNKNOWN = 'I don’t recognize this game yet. Say “open Play” and add it there, then ask me again.';
 const CONFIRM = 'This game can also be played online. Say “open Play”, choose this window there and confirm solo play.';
+const PLAYED = 'I saw a match in this game since you started it, so I stay quiet until you start it again.';
 const STALE = 'That window changed. Refresh the list and choose it again.';
 
 class Gate {
@@ -53,6 +54,10 @@ class Gate {
     const saved = this.saved(w), launch = this.launched(w);
     if (saved?.mode === 'competitive' || launch?.mode === 'competitive' || matchGame(w) ||
         ((saved || launch || known(w) || engine(w)) && competitive(w))) return true;
+    return this.inMatch(w);
+  }
+  /** A match was seen in this very launch. That holds until the game is started again, whatever is chosen on the page. */
+  inMatch(w) {
     const blocked = this.matches.get(String(w.id));
     return !!blocked && blocked === this.input.programOf?.(w.id)?.pid;
   }
@@ -123,12 +128,14 @@ class Gate {
     if (!['solo', 'competitive'].includes(mode)) throw new Error('Choose the play mode.');
     if (mode === 'solo') {
       if (competitive(w) || online(title)) throw new Pause('competitive');
+      // Their own "competitive" from before can be taken back, what Bob saw of a match cannot.
+      if (this.inMatch(w)) throw new Pause(PLAYED);
       if (confirmed !== true) throw new Error('Confirm this is a borderless solo game first.');
     }
     const row = this.journal.save({ id, name: title }, { mode });
     this.launches.set(String(w.id), { id, pid: program.pid });
     if (mode === 'solo') {
-      this.matches.delete(String(w.id));
+      this.matches.delete(String(w.id)); // only one of an earlier launch can be left here
       this.confirmed.set(id, picked.stamp);
     } else this.confirmed.delete(id);
     return row;
