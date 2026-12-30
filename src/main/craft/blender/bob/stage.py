@@ -137,10 +137,12 @@ def room(size=(4, 4, 2.6), floor='planks', wall='plaster', thick=0.12, windows=(
 def _subject(focus=None):
   objs = [o for o in base.meshes(focus)] if focus else base.subjects()
   # Haze and clouds round about do not decide how near the camera goes.
-  near = [o for o in objs if not o.get('bob_air')]
+  near = [o for o in objs if not o.get('bob_air') or o.name.startswith('Steam')]
   # A wide land with something small on it: what stands there is meant, and the land goes on beyond the picture.
   land = [o for o in near if o.get('bob_land')]
-  rest = [o for o in near if not o.get('bob_land') and not o.get('bob_scatter') and not _root(o).name.startswith(('Tree', 'Pine', 'Palm', 'Bush', 'Rock', 'Flower', 'Mushroom', 'Cloud', 'Grass'))]
+  wide = NOTE['light'] and NOTE['light'][0] == 'outdoor' and NOTE['light'][3]  # it goes on to the horizon: then the trees on it are only surroundings too
+  green = ('Tree', 'Pine', 'Palm', 'Bush', 'Rock', 'Flower', 'Mushroom', 'Cloud', 'Grass') if wide else ()
+  rest = [o for o in near if not o.get('bob_land') and not o.get('bob_scatter') and not _root(o).name.startswith(green)]
   if land and rest and not focus:
     a, b = bounds(land).size, bounds(rest).size
     if max(a.x, a.y) > 2.6 * max(b.x, b.y, b.z):

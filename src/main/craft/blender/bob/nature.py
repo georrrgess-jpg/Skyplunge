@@ -497,10 +497,13 @@ def terrain(size=20, height=3, kind='hills', seed=1, lowpoly=False, cells=None, 
 def island(size=10, height=2.5, seed=1, lowpoly=True, sea=True, **k):
   """An island in the sea: land and water in one group. The beach is a little above z = 0, the water at 0."""
   land = terrain(size, height, 'island', seed, lowpoly, **k)
+  del land['bob_land']  # an island is always meant as a whole
   if not sea:
     return land
   w = size * 1.04
-  return land, water(w, lowpoly=lowpoly, seed=seed, thick=max(w * 0.05, w * 0.004 - base.bounds(land).bottom))  # the sea hides its foot
+  sea = water(w, lowpoly=lowpoly, seed=seed, thick=max(w * 0.05, w * 0.004 - base.bounds(land).bottom))  # it hides the foot of the land
+  del sea['bob_land']
+  return land, sea
 
 
 def _sides(o, z):
