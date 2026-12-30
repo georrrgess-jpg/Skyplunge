@@ -20,10 +20,13 @@ photopea file "C:\\…\\a.jpg"   for a file on their PC: asks them, opens Photop
         const said = rest.trim(), local = LOCAL.exec(said);
         if (local) { if (!FILE.test(local[1])) throw new Error('photopea file needs the whole path of a file'); return { local: local[1], url: photopea.home() }; }
         // A | within quotes belongs to the words.
-        return { url: photopea.address(photopea.read(said.replace(/"[^"]*"|\s*\|\s*/g, (m) => (m[0] === '"' ? m : '\n')))) };
+        const wish = photopea.read(said.replace(/"[^"]*"|\s*\|\s*/g, (m) => (m[0] === '"' ? m : '\n')));
+        return { url: photopea.address(wish), files: wish.files };
       },
       describe: () => 'Opening Photopea',
-      run: async (agent, { url, local }, { batch }) => {
+      run: async (agent, { url, local, files = [] }, { batch, signal = batch.signal }) => {
+        // Photopea fetches them, so their addresses can carry something away as much as one that is opened.
+        for (const target of files) await agent.carries?.({ op: 'open', target }, signal);
         if (local) {
           const question = `Open “${local.split(/[\\/]/).pop()}” in Photopea? It’s a web page that works on your PC; it says that opened files never leave it.`;
           const { yes, why } = await agent.consent(question);

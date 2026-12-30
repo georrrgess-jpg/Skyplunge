@@ -1,5 +1,6 @@
 """Runs inside a visible Blender that Bob has started: builds each new version while the user looks on. It takes jobs only from the
 folder that it was started with, only with the word that lies there, and every source goes through the same allow-list."""
+import array
 import hmac
 import json
 import os
@@ -30,11 +31,27 @@ def alive():
     f.write(str(time.time()))
 
 
+def shape_of(o):
+  """What the numbers in print_of do not tell: points that were moved, a lamp or a camera that was turned to something else."""
+  d = o.data
+  if o.type == 'MESH':
+    co = array.array('f', bytes(12 * len(d.vertices)))
+    d.vertices.foreach_get('co', co)
+    return hash(co.tobytes())
+  return tuple(str(getattr(d, k, '')) if k == 'type' else tuple(round(x, 4) for x in getattr(d, k)) if k == 'color' and hasattr(d, k) else round(getattr(d, k, 0) or 0, 4) for k in ('type', 'energy', 'color', 'lens')) if o.type in ('LIGHT', 'CAMERA') else 0
+
+
+def paint_of(m):
+  """The values that are typed into a material."""
+  nodes = m.node_tree.nodes if m.node_tree else ()
+  return m.name, len(nodes), tuple(round(x, 4) for n in nodes for i in n.inputs if hasattr(i, 'default_value') and not isinstance(i.default_value, str) for x in (i.default_value if hasattr(i.default_value, '__len__') else (i.default_value,)) if isinstance(x, (int, float)))
+
+
 def print_of():
   """How the scene looks, so that a change by the user is noticed."""
-  out = []
+  out = [paint_of(m) for m in sorted(bpy.data.materials, key=lambda m: m.name)]
   for o in sorted(bpy.data.objects, key=lambda o: o.name):
-    out.append((o.name, tuple(round(x, 4) for r in o.matrix_world for x in r), len(o.data.vertices) if o.type == 'MESH' else 0, len(o.modifiers), tuple(s.material.name if s.material else '' for s in o.material_slots)))
+    out.append((o.name, tuple(round(x, 4) for r in o.matrix_world for x in r), len(o.data.vertices) if o.type == 'MESH' else 0, len(o.modifiers), tuple(s.material.name if s.material else '' for s in o.material_slots), shape_of(o)))
   return hash(tuple(out))
 
 

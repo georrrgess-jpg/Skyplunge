@@ -29,7 +29,7 @@ function named(name) {
 function split(source) {
   const files = new Map(), wrong = [];
   let at = '', lines = [];
-  const over = () => { if (at) files.set(at, `${lines.join('\n').replace(/^\n+|\s+$/g, '')}\n`); };
+  const over = () => { if (at) files.set(at, `${lines.join('\n').replace(/^\n+/, '').trimEnd()}\n`); };
   for (const line of String(source).replace(/\r\n/g, '\n').split('\n')) {
     const m = HEAD.exec(line);
     if (!m) { if (at) lines.push(line); else if (line.trim() && !wrong.length) wrong.push('The block has to begin with the name of its first file, on a line of its own: === index.html ==='); continue; }
@@ -45,7 +45,7 @@ function split(source) {
   if (source.length > MOST_LETTERS) wrong.push('This is too long for a small program.');
   return { files, wrong };
 }
-const join = (files) => [...files].map(([name, text]) => `=== ${name} ===\n${text.replace(/\s+$/, '')}`).join('\n');
+const join = (files) => [...files].map(([name, text]) => `=== ${name} ===\n${text.trimEnd()}`).join('\n');
 
 /** What it is and where it starts, from the options and otherwise from the files. */
 function about(files, options = {}) {

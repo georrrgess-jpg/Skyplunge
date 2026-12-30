@@ -101,17 +101,63 @@ async function prepare({ ctx, request, project, after = [], step = () => {} }) {
 
 // --- checking ---------------------------------------------------------------------------------------------------
 // These files are not run by Bob, yet nothing is written into them that would touch more than the data when the user runs them.
-const R_NEVER = /\b(?:system2?|shell(?:\.exec)?|eval|parse|source|download\.file|url|curl\w*|socketConnection|unlink|file\.(?:remove|rename|copy|create)|install\.packages|setwd|Sys\.(?:setenv|getenv)|dyn\.load|reticulate|sink|write(?:Lines)?\s*\([^)]*[\\/])\s*(?:\(|::)/;
-const M_NEVER = /(?:^|[^\w.])(?:system|dos|unix|shell_cmd|popen2?|eval(?:in|c)?|feval|urlread|urlwrite|webread|websave|webwrite|delete|rmdir|movefile|copyfile|mex|java\w*|py\.\w+|unlink|exec|fork|cd|addpath|pkg\s+install)\s*(?:\(|'|-)/m;
-const noStrings = (s) => s.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""');
+const R_NEVER = /\b(?:system2?|shell(?:\.exec)?|eval(?:q)?|parse|source|sys\.source|download\.file|url|curl\w*|socketConnection|file\.(?:remove|rename|copy|create)|setwd|Sys\.(?:setenv|getenv)|reticulate|sink|get|mget|match\.fun|getExportedValue|getFromNamespace|getAnywhere|\.(?:C|Call|External2?|Internal|Primitive|Fortran)|write(?:Lines)?\s*\([^)]*[\\/])\s*(?:\(|::)|(?<![\w.$@])\.(?:C|Call|External2?|Internal|Primitive|Fortran)\s*\(|\b(?:processx|callr|sys|rJava|Rcpp|devtools|remotes)\s*::/;
+// These do harm by their name alone, as a function may be handed on: f <- system.
+const R_NAMES = /(?<![\w.$@])(?:system2?|shell(?:\.exec)?|pipe|unlink|download\.file|install\.packages|socketConnection|dyn\.load|library\.dynam)(?![\w.])(?!\s*=[^=])/;
+const M_NEVER = /(?:^|[^\w.])(?:system|dos|unix|shell_cmd|popen2?|eval(?:in|c)?|feval|urlread|urlwrite|webread|websave|webwrite|delete|rmdir|movefile|copyfile|mex|java\w*|py\.\w+|unlink|exec|fork|cd|addpath|pkg\s+install)\s*(?:\(|'|"|-)/m;
+const M_NAMES = /(?<![\w.])(?:system|dos|unix|shell_cmd|popen2?|evalin|evalc?|feval|str2func|builtin|assignin|urlread|urlwrite|webread|websave|webwrite|movefile|copyfile|rmdir|mex|perl|winopen|actxserver|dlopen|loadlibrary)(?!\w)(?!\s*=[^=])|(?<![\w.])(?:java|javax|py|NET|System|matlab\.(?:net|internal))\s*\.\s*\w+|^\s*!.*/m;
+
+/**
+ * A script without its comments, and with "" for each text in it. It goes letter by letter, as a # in a text begins no comment
+ * and the ' of a transposed matrix no text: what stands behind them has to be looked at too.
+ * @param slash whether \ guards a quote. Octave does it so, MATLAB does not  @returns { code, texts }
+ */
+function bare(source, { r = false, slash = r } = {}) {
+  const s = r ? source : source.replace(/^[ \t]*%\{[ \t]*\n[^]*?^[ \t]*%\}[ \t]*$/gm, ''), texts = [];
+  let code = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i], raw = r && !/[\w.]$/.test(code) && /^[rR](["'])(-*)([([{])/.exec(s.slice(i, i + 40));
+    if (raw) {
+      const end = s.indexOf(`${{ '(': ')', '[': ']', '{': '}' }[raw[3]]}${raw[2]}${raw[1]}`, i + raw[0].length), to = end < 0 ? s.length : end;
+      texts.push(s.slice(i + raw[0].length, to));
+      code += '""';
+      i = to + raw[2].length + 1;
+    } else if (r ? c === '#' : c === '%' || c === '#' || s.startsWith('...', i)) {
+      while (i < s.length && s[i] !== '\n') i++;
+      if (c !== '.') code += '\n';
+    } else if (r && c === '`') continue; // `system`("x") is system("x")
+    else if (c === '"' || (c === "'" && (r || !/[\w)\]}.'"]$/.test(code)))) {
+      let text = '';
+      for (i++; i < s.length && (r || s[i] !== '\n'); i++) {
+        if (s[i] === '\\' && slash && (r || c === '"')) { text += s[++i] || ''; continue; }
+        if (s[i] === c && !(!r && s[i + 1] === c && ++i)) break;
+        text += s[i];
+      }
+      texts.push(text);
+      code += '""';
+      if (s[i] === '\n') code += '\n';
+    } else code += c;
+  }
+  return { code, texts };
+}
+/** What must not be in a script, or ''. A function can be called by its name in a text as well: do.call("system", …). */
+function never(source, r) {
+  for (const slash of r ? [true] : [true, false]) {
+    const { code, texts } = bare(source, { r, slash }), m = (r ? R_NEVER : M_NEVER).exec(code) || (r ? R_NAMES : M_NAMES).exec(code) || (r && /\bdo\.call\s*\(\s*(?!""\s*,|[\w.:]+\s*,)/.exec(code));
+    if (m) return m[0].trim().replace(/\W+$/, '').slice(0, 40) || m[0].trim().slice(0, 40);
+    const said = texts.find((t) => (r ? R_NAMES : M_NAMES).exec(t)?.[0] === t);
+    if (said) return said;
+  }
+  return '';
+}
 
 function check(source, { options = {}, ready = {}, project = null } = {}) {
   const language = kindOf(options, ready, project), bad = [];
   if (language === 'matlab' || language === 'octave') {
     if (!/^%%\s*\S/m.test(source)) bad.push('Begin each part of the script with a line “%% Title”.');
     if (/^#\s*%%/m.test(source)) bad.push('A .m file has “%%” for its sections and “%” for comments, not “#”.');
-    const m = M_NEVER.exec(noStrings(source.replace(/%.*$/gm, '')));
-    if (m) bad.push(`${m[0].trim().replace(/\W+$/, '')} is not allowed in a script from me.`);
+    const m = never(source, false);
+    if (m) bad.push(`${m} is not allowed in a script from me.`);
     return bad;
   }
   const cells = split(source), code = codeOf(cells);
@@ -119,8 +165,13 @@ function check(source, { options = {}, ready = {}, project = null } = {}) {
   if (!cells.some((c) => c.kind === 'text')) bad.push('There is no text cell. It begins with “# %% [markdown]”, and each of its lines with “# ”.');
   for (const c of cells) if (c.kind === 'text' && /^(?:import |from \w+ import |df\s*=|library\()/m.test(c.text)) bad.push(`Cell ${c.n} is a text cell, but there is code in it.`);
   if (language === 'r') {
-    const m = R_NEVER.exec(noStrings(code.replace(/#.*$/gm, '')));
-    if (m) bad.push(`${m[0].replace(/\W+$/, '')} is not allowed in a script from me.`);
+    const m = never(code, true);
+    if (m) bad.push(`${m} is not allowed in a script from me.`);
+    // Knitting an .Rmd runs more than its code cells: `r …` in a sentence, a chunk of any language in a text, options that are code.
+    for (const c of cells) {
+      if (c.kind === 'text' && (/`r[\s#]|^\s*(?:>\s*)*(?:```+|~~~+)\s*\{/m.test(c.text) || /<\s*(?:script|iframe|object|embed)\b/i.test(c.text))) bad.push(`Cell ${c.n} is a text cell, so nothing in it may be run: no \`r …\`, no \`\`\`{r}, no script.`);
+      if (c.kind === 'code' && (/^\s*(?:```+|~~~+)/m.test(c.text) || /^\s*#\|.*(?:!expr|!r\b|\()/m.test(c.text))) bad.push(`Cell ${c.n}: no \`\`\` in the code, and no code in the options behind #|.`);
+    }
   } else for (const c of cells) if (c.kind === 'code') {
     const m = /^\s*(?:!|%(?!matplotlib inline|config InlineBackend))(.*)$/m.exec(c.text.replace(/("""|''')[^]*?\1/g, '""'));
     if (m) bad.push(`Cell ${c.n}: “${m[0].trim().slice(0, 40)}” is no Python. Lines with ! or % are not allowed.`);
@@ -174,7 +225,7 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
     const plain = /^r(?:script)?$/i.test(options.format || ''), ext = language !== 'r' ? 'm' : plain ? 'R' : 'Rmd';
     // The name of a .m file is what it is called by, so it may only have letters, digits and _.
     const file = path.join(dir, `${ext === 'm' ? name.replace(/\W+/g, '_').replace(/^[^A-Za-z]+/, '') || 'bob_script' : name}.${ext}`);
-    fs.writeFileSync(file, language !== 'r' ? `${source}\n` : plain ? plainR(cells) : rmd(cells, { title, date: new Date().toISOString().slice(0, 10) }));
+    fs.writeFileSync(file, language !== 'r' ? `${source}\n` : plain ? plainR(cells) : rmd(cells, { title: title.replace(/`/g, '’'), date: new Date().toISOString().slice(0, 10) }));
     files.push({ path: file, what: `the ${ext === 'Rmd' ? 'report for RStudio: press Knit' : `${NAME[language]} script`}` }, ...beside());
     tells.push(read ? `${language === 'r' ? 'R' : 'Octave'} has read it and found no mistake in the writing. I haven’t run it.` : `I haven’t run it, and there was no ${NAME[language]} here to check it with.`);
     return { files, pictures: [], facts: { lines: own.split('\n').length }, notes: ['It was not run, so there are no results to describe.'], tells, words: '', language, cells, ran: null, read };

@@ -28,6 +28,8 @@ const DEEDS = [
   ['goes to the internet', /\burllib\.request\b|\bhttp\.client\b|\bimport (?:requests|socket|smtplib|ftplib)\b|\brequire\(['"](?:node:)?(?:https?|net|http2)['"]\)|\bfetch\(|\bInvoke-(?:WebRequest|RestMethod)\b/],
   ['starts other programs', /\bsubprocess\b|\bos\.(?:system|startfile|popen)\b|child_process|\bStart-Process\b/],
 ];
+// Windows PowerShell fetches and loads these while it only reads a script.
+const LOADS = /(?:^|[;{}]|#>)\s*using(?:\s|`\r?\n|<#[^]{0,200}?#>){1,20}(?:module|assembly)\b|\bImport-DscResource\b|(?:^|[;{}]|#>)[ \t]*configuration[ \t]+[\w'"$]/im;
 const hostsOf = (options) => String(options.net || '').split(/[\s;|]+/).map((h) => h.replace(/^https?:\/\/|\/.*$/g, '').toLowerCase()).filter((h) => /^[\w-]+(?:\.[\w-]+)+$/.test(h));
 
 /** What can be told without running anything. */
@@ -41,6 +43,7 @@ function check(source, { options = {} } = {}) {
     for (const problem of precise.check(name, text, { files: all })) out.push(`${name} ${problem}`);
     for (const [re, what] of EMPTY) { const m = re.exec(text); if (m) out.push(`${name} line ${text.slice(0, m.index).split('\n').length}: ${what}.`); }
     const type = typeOf(name);
+    if (type === 'ps1' && LOADS.test(text)) out.push(`${name}: no “using module”, “using assembly” or “configuration”; Windows loads those before anybody has said yes. Use Import-Module or Add-Type where they are needed.`);
     if (kind === 'web' && type === 'html') {
       const mod = /<script\b[^>]*type\s*=\s*["']?module["']?[^>]*\bsrc\s*=|<script\b[^>]*\bsrc\s*=[^>]*type\s*=\s*["']?module/i.exec(text);
       if (mod) out.push(`${name} line ${text.slice(0, mod.index).split('\n').length}: a browser refuses type="module" files on a page that is opened from a folder. Use classic scripts with defer.`);
@@ -77,7 +80,7 @@ async function allowed(ask, title, options, wants_ = []) {
 
 /** The files below try/ after a run, and what became of them. */
 function tree(dir) {
-  const out = new Map(), walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name), n = path.relative(dir, f).split(path.sep).join('/'); if (n === '.tmp' || n === '.bob-guard.js') continue; if (e.isDirectory()) walk(f); else out.set(n, fs.statSync(f).size < 65536 ? fs.readFileSync(f, 'utf8') : `${fs.statSync(f).size} bytes`); } };
+  const out = new Map(), walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name), n = path.relative(dir, f).split(path.sep).join('/'); if (n === '.tmp' || n === '.bob-guard.js') continue; if (e.isDirectory()) walk(f); else if (e.isFile()) out.set(n, fs.statSync(f).size < 65536 ? fs.readFileSync(f, 'utf8') : `${fs.statSync(f).size} bytes`); } };
   walk(dir);
   return out;
 }
@@ -92,10 +95,28 @@ function became(before, after) {
 // Node knows how to keep a script to one folder, and Bob has a Node inside; the internet is shut by this.
 const SHUT = `'use strict';
 const no = (what) => { process.stderr.write('\\nStopped by Bob: the program tried ' + what + '\\n'); process.exit(97); };
-require('net').Socket.prototype.connect = () => no('to go to the internet');
-require('dgram').createSocket = () => no('to go to the internet');
-for (const k of ['lookup', 'resolve', 'resolve4']) require('dns')[k] = () => no('to look up an address');
-globalThis.fetch = () => no('to go to the internet');
+const net = function () { no('to go to the internet'); }, dns = function () { no('to look up an address'); };
+require('net').Socket.prototype.connect = net;
+require('net').Server.prototype.listen = net;
+const udp = require('dgram');
+for (const k of ['bind', 'send', 'connect']) udp.Socket.prototype[k] = net;
+udp.createSocket = udp.Socket = net;
+// Every way to ask for a name, as a name can carry words out by itself.
+for (const d of [require('dns'), require('dns').promises]) {
+  for (const [k, v] of Object.entries(Object.getOwnPropertyDescriptors(d.Resolver.prototype))) if (k !== 'constructor' && typeof v.value === 'function') d.Resolver.prototype[k] = dns;
+  const base = Object.getPrototypeOf(d.Resolver.prototype);
+  if (base !== Object.prototype) for (const k of Object.getOwnPropertyNames(base)) if (k !== 'constructor') base[k] = dns;
+  for (const k of Object.keys(d)) if (typeof d[k] === 'function') d[k] = dns;
+}
+globalThis.fetch = net;
+process.kill = process._kill = () => no('to end another program');
+// The permissions of Node do not hold for a database in a file.
+const load = process.getBuiltinModule, shut = (id) => /^(?:node:)?sqlite$/.test(String(id));
+process.getBuiltinModule = (id) => (shut(id) ? no('to open a database') : load(id));
+const M = require('module'), old = M._load;
+M._load = function (id, ...more) { return shut(id) ? no('to open a database') : old.call(this, id, ...more); };
+M.registerHooks?.({ resolve: (id, about, next) => (shut(id) ? no('to open a database') : next(id, about)) });
+M.syncBuiltinESMExports();
 `;
 function node(dir, args, run) {
   const guard = path.join(dir, '.bob-guard.js');
@@ -133,10 +154,11 @@ async function tests({ files, names, dir, main, run, signal, may, electron }) {
 }
 
 async function make({ source, title, options, dir, signal, step = () => {}, run, ask }) {
-  const { files } = split(source), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), electron = tool.electron();
+  const { files } = split(source), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), lab = path.join(dir, 'lab'), electron = tool.electron(); // it is run in the lab, so that what is handed over is what was read and nothing that it made of itself
   const report = { kind, main, source: null, page: null, tests: null, trial: null, hosts: hostsOf(options) }, notes = [], tells = [], said = [];
   let pictures = [];
   write(files, at);
+  write(files, lab);
   if (names.some((n) => n.endsWith('.py'))) {
     await pythonHere();
     if (snake) {
@@ -162,7 +184,7 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
 
   if (names.some(isTest)) {
     step('Running its tests');
-    report.tests = await tests({ files, names, dir: at, main, run, signal, may, electron });
+    report.tests = await tests({ files, names, dir: lab, main, run, signal, may, electron });
     const t = report.tests;
     if (t.not) tells.push(`I haven’t run its tests: ${t.not}.`);
     said.push(t.not ? `Its tests were not run: ${t.not}.` : `Its tests: ${t.ok} passed, ${t.failed} failed.${t.failed ? `\n${t.text}` : ''}`);
@@ -171,10 +193,10 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
     const runs = main.endsWith('.py') ? !!snake : /\.c?js$/.test(main);
     if (runs && (await may([]))) {
       step('Trying it on made-up files');
-      const before = tree(at), args = words(options.try);
-      const r = main.endsWith('.py') ? await python.start(snake, at, main, args, (f, a, o) => run(f, a, { ...o, env: own(at) })) : await node(at, [main, ...args], run);
+      const before = tree(lab), args = words(options.try);
+      const r = main.endsWith('.py') ? await python.start(snake, lab, main, args, (f, a, o) => run(f, a, { ...o, env: own(lab) })) : await node(lab, [main, ...args], run);
       report.trial = { code: r.code, stopped: /^Stopped by Bob: (.+)$/m.exec(r.err)?.[1] || '' };
-      said.push(`Started as: ${main} ${args.join(' ')}\nIt ended with ${r.code}.\n${r.out.trim().slice(0, 1800)}${r.err.trim() ? `\nErrors:\n${r.err.trim().slice(-1200)}` : ''}\nWhat became of the files:\n${became(before, tree(at))}`);
+      said.push(`Started as: ${main} ${args.join(' ')}\nIt ended with ${r.code}.\n${r.out.trim().slice(0, 1800)}${r.err.trim() ? `\nErrors:\n${r.err.trim().slice(-1200)}` : ''}\nWhat became of the files:\n${became(before, tree(lab))}`);
     } else if (runs) tells.push('I haven’t run it. Try it on a copy of your files first.');
     else if (!main.endsWith('.py')) tells.push('I’ve read it for mistakes but not run it. Try it on a copy of your files first.');
   } else if (kind === 'script' && (snake || !main.endsWith('.py'))) tells.push('I’ve checked it for mistakes but not run it.');

@@ -38,7 +38,7 @@ function looks(l, luts) {
 }
 function input(v, cut) {
   const m = cut.media[v.media], sec = (v.frames / cut.rate[0]) * cut.rate[1] * v.speed;
-  return m.kind === 'image' ? ['-loop', '1', '-framerate', `${cut.rate[0]}/${cut.rate[1]}`, '-t', n6(sec + 0.2), '-i', m.path] : ['-ss', n6(v.from), '-t', n6(sec + 0.5), '-i', m.path];
+  return m.kind === 'image' ? ['-loop', '1', '-framerate', `${cut.rate[0]}/${cut.rate[1]}`, '-t', n6(sec + 0.2), ...ff.open(m.path)] : ['-ss', n6(v.from), '-t', n6(sec + 0.5), ...ff.open(m.path)];
 }
 
 /** Puts pieces one after the other, with their transitions. @returns lines of filters that end in [name] */

@@ -11,7 +11,7 @@ const MOST = 60;
 const EARLIER = 'Earlier versions'; // in the folder of the thing
 const BEFORE = 8; // versions of one thing that can be brought back
 const INPUTS = 60 << 20; // what lay beside a source is copied as long as it is no larger than this in all
-const nameOf = (title) => String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '').replace(/^(?:con|prn|aux|nul|com\d|lpt\d)$/i, '$& from Bob') || 'Made by Bob';
+const nameOf = (title) => String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '').replace(/^(?:con|prn|aux|nul|com\d|lpt\d)(?=\s*(?:\.|$))/i, '$& from Bob') || 'Made by Bob';
 const stamp = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
 
 class Shelf {

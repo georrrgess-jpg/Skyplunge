@@ -12,6 +12,7 @@
 const { late } = require('../late');
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('crypto');
 const { voice, ask: askModel } = require('../daily/common');
 const { AIDES, KEYS, named, inWindow, way } = require('../aides/sites');
 const choose = require('../aides/choose');
@@ -26,6 +27,7 @@ const { hand } = late(() => require('../aides/hand'));
 const { Projects, next, standing, nextLine, sheet, known: knownOf, nameOf } = require('../aides/projects');
 const { understand } = require('../aides/says');
 const { isPrivate } = require('../hearing');
+const { RUNS } = require('../undo/where');
 
 const RECENT_MS = 30 * 60e3, SUBJECT_MS = 15 * 60e3; // how long “that answer” and “the next step” need no name
 const LATE = { box: 9000, look: 300 };
@@ -197,15 +199,16 @@ module.exports = (ctx) => {
   const paysFor = (s) => (s.pay === 'key' ? 'your own key there, which is paid per use' : 'your own plan there');
 
   /** The one question for each tool, and a short one for a folder that Bob has found by himself. */
-  async function permitted(s, dir, { sure, look, signal, job }) {
+  async function permitted(s, dir, { sure, look, signal, job, theirs = '' }) {
     const t = TOOLS[s.key], list = settings.get('aidesOk') || [], always = settings.get('approval') === 'always';
     // A yes holds for what was asked: only to read or also to change, and for who pays.
     const says = (does) => `${s.key}:${does}:${s.pay === 'key' ? 'key' : 'plan'}`, known = list.includes(says('change')) || (look && list.includes(says('look')));
     const id = (does) => `${s.key}|${does}|${dir}`;
-    if (known && !always && (sure || agreed.has(id('change')) || (look && agreed.has(id('look'))))) return;
+    if (known && !always && !theirs && (sure || agreed.has(id('change')) || (look && agreed.has(id('look'))))) return;
     const test = !look && folder.testsOf(dir);
-    const q = known ? `Let ${t.name} ${look ? 'read' : 'work in'} ${dir}?`
-      : `May I give jobs to ${t.name}? It may ${look ? 'only read files in the folder of the job' : t.may.replace('that folder', 'the folder of the job')}, now ${dir}. ${test ? `Afterwards I run the project’s own tests (${test.say}). ` : ''}What it reads goes to its maker, and it uses ${paysFor(s)}. I ask this once.`;
+    const what = theirs ? ` The job: “${short(theirs, 200).replace(/[“”]/g, '"')}”${theirs.length > 200 ? `, ${theirs.length} letters in all` : ''}.` : '';
+    const q = known ? `Let ${t.name} ${look ? 'read' : 'work in'} ${dir}?${what}`
+      : `May I give jobs to ${t.name}? It may ${look ? 'only read files in the folder of the job' : t.may.replace('that folder', 'the folder of the job')}, now ${dir}. ${test ? `Afterwards I run the project’s own tests (${test.say}). ` : look ? '' : 'If it writes tests, I run them afterwards. '}What it reads goes to its maker, and it uses ${paysFor(s)}. I ask this once.${what}`;
     const yes = await jobs.duringWait(job, signal, () => put(q, signal, job));
     if (!yes) throw Object.assign(new Error(job.unanswered ? 'I needed your answer.' : 'You didn’t want that.'), { cancelled: true, refused: !job.unanswered });
     agreed.add(id(look ? 'look' : 'change'));
@@ -222,9 +225,8 @@ module.exports = (ctx) => {
     if (s.ready === false) return { answer: `${t.name} isn’t signed in. Open a terminal, type “${t.login}” and sign in there yourself. Then tell me again.` };
     if (!dir) {
       const p = place(name);
-      if (p.answer) { where = { aide: key, wish, look, known, project: project?.id, step: step?.id, at: Date.now() }; return { answer: p.answer }; }
+      if (p.answer) { where = { aide: key, wish, look, known, byModel, project: project?.id, step: step?.id, at: Date.now() }; return { answer: p.answer }; }
       ({ dir, sure } = p);
-      if (byModel) sure = false; // the model may have the path from a page
     }
     const why = barred(dir);
     if (why) return { answer: why };
@@ -235,7 +237,7 @@ module.exports = (ctx) => {
     const job = jobs.aside(`${t.name}: ${wish}`, { title: short(wish, 50), kind: 'web', work: async (job, sig) => {
       job.noReplay = true; // it changes files, so it is never begun anew by itself
       const say = (text) => { job.detail = text; (job.steps ||= []).push({ text }); jobs.show(); };
-      await permitted(s, dir, { sure, look, signal: sig, job });
+      await permitted(s, dir, { sure, look, signal: sig, job, theirs: byModel ? wish : '' }); // the model may have the folder and the job from a page: so it is shown each time
       say('Writing the job down');
       const clean = priv.look(wish).text, r = await prompts.write({ wish: clean, aide: key, kind: choose.kindOf(wish), known: [known, notesIn(dir), look ? 'Only look and answer. Change nothing.' : '', folder.testsOf(dir) ? 'Whoever gave you this job runs the tests afterwards, as you cannot run commands. Say what they should look at.' : ''].filter(Boolean).join('\n\n'), ask: model(sig) });
       const undo = parts().undo?.inside, entry = undo?.beside(job.text);
@@ -247,7 +249,7 @@ module.exports = (ctx) => {
         Object.assign(job, { changed: files.length + out.diff.gone.length > 0, book: entry?.job || null, data: { table: null, text: out.answer, files: files.slice(0, 20), picture: '' } });
         if (project && step) finished(project, step, out, dir);
         const last = project && step && out.done ? after(project) : '';
-        return `${out.ok ? '' : 'I couldn’t get that done. '}${out.line}${last ? ` ${last}` : ''}\n\n${out.text}`;
+        return `${out.ok ? (look && out.answer ? `${t.name} says: ` : '') : 'I couldn’t get that done. '}${out.line}${last ? ` ${last}` : ''}\n\n${out.text}`;
       } finally {
         entry?.over({ said: out ? short(out.line, 180) : '', outcome: sig.aborted ? 'stopped' : out?.done ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
         if (!out && project && step && step.state === 'going') book.step(project, step.id, { state: 'open' });
@@ -447,8 +449,11 @@ module.exports = (ctx) => {
       return r;
     }
     const file = path.join(dir, 'Notes.md');
-    if (fs.existsSync(file) && !fs.readFileSync(file, 'utf8').startsWith(`# ${p.title}`)) return { file, how: 'kept' };
-    fs.writeFileSync(file, `${notes.handover(p)}\n`);
+    // Only what is still as Bob wrote it is written anew: they may have added something of their own.
+    const sum = (x) => createHash('sha1').update(x).digest('hex'), text = `${notes.handover(p)}\n`;
+    if (fs.existsSync(file) && sum(fs.readFileSync(file)) !== p.notes) return { file, how: 'kept' };
+    fs.writeFileSync(file, text);
+    book.touch(p, { notes: sum(text) });
     return { file, how: 'made' };
   }
   /** Begins a step. @param aide somebody else than the plan says */
@@ -667,7 +672,7 @@ module.exports = (ctx) => {
     decide: ({ id, text: t }) => { if (offRecord() && !mine(id).private) throw new Error(PRIVATE); if (text(t)) book.decide(mine(id), text(t)); return null; }, answer: ({ id, question, text: t }) => { if (offRecord() && !mine(id).private) throw new Error(PRIVATE); book.answer(mine(id), Number(question), text(t)); return null; },
     notes: async ({ id }) => RUN.notes({ project: mine(id).id }),
     openFolder: ({ id }) => ctx.shell.openPath(folderOf(mine(id))),
-    openFile: ({ id, path: f }) => { const x = mine(id).files.find((y) => y.path === f); if (!x || !fs.existsSync(x.path)) throw new Error('That file isn’t there any more.'); return ctx.files?.open ? ctx.files.open(x.path) : ctx.shell.openPath(x.path); },
+    openFile: ({ id, path: f }) => { const x = mine(id).files.find((y) => y.path === f); if (!x || !fs.existsSync(x.path)) throw new Error('That file isn’t there any more.'); if (RUNS.test(x.path) || /\.pyw?$/i.test(x.path)) return ctx.shell.showItemInFolder(x.path); return ctx.files?.open ? ctx.files.open(x.path) : ctx.shell.openPath(x.path); },
     drop: ({ id }) => (book.drop(mine(id).id), null),
     prefer: ({ kind, aide }) => { const p = { ...prefer() }; if (AIDES[aide] && (kind === 'any' || choose.kindNamed(kind).key === kind)) p[kind] = aide; else delete p[kind]; settings.set({ aidesPrefer: p }); return null; },
     forget: ({ key }) => { settings.set({ aidesOk: (settings.get('aidesOk') || []).filter((k) => !k.startsWith(`${key}:`)) }); for (const id of [...agreed]) if (id.startsWith(`${key}|`)) agreed.delete(id); return null; },
