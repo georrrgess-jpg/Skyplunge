@@ -20,7 +20,7 @@ const answer = (body, status = 200) => ({ ok: status < 300, status, json: async 
 const pieces = (bytes) => (async function* () { for (let i = 0; i < bytes.length; i += 30000) yield bytes.subarray(i, i + 30000); })();
 
 /** One Bob who may look for a newer one. */
-function bob(t, { api = () => answer(release()), file = () => ({ ok: true, status: 200, body: pieces(BYTES) }), dir = null, settings = {}, version = '3.9.0', running = false, more = {} } = {}) {
+function bob(t, { api = () => answer(release()), file = () => ({ ok: true, status: 200, body: pieces(BYTES) }), dir = null, settings = {}, version = '3.9.0', running = false, launch = async () => {}, more = {} } = {}) {
   const base = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'updates-')), temp = path.join(base, 'temp');
   fs.mkdirSync(temp, { recursive: true });
   if (!dir) t.after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -29,10 +29,10 @@ function bob(t, { api = () => answer(release()), file = () => ({ ok: true, statu
   o.agent = agent;
   o.part = part({
     app: { getPath: (n) => (n === 'temp' ? temp : base), getVersion: () => version, isPackaged: false, quit: () => o.left++ },
-    settings: { get: (k) => o.settings[k] }, home: { page: (n, h) => (o.pages[n] = h), tell: (n) => o.told.push(n), open: (n) => o.opened.push(n) }, shell: { openExternal: (u) => o.opened.push(u) }, agent, talk: { jobs: { asides: [] }, use: (x) => (o.skill = x) },
+    settings: { get: (k) => o.settings[k] }, home: { page: (n, h) => (o.pages[n] = h), tell: (n) => o.told.push(n), open: (n) => o.opened.push(n) }, shell: { openExternal: (u) => o.opened.push(u) }, agent, talk: o.talk = { jobs: { asides: [] }, use: (x) => (o.skill = x) },
   }, {
     fetch: async (url, options) => (o.asked.push({ url, options }), url === ASK ? api(o) : file(o, options)),
-    launch: async (exe) => void o.started.push({ exe, bytes: fs.readFileSync(exe) }),
+    launch: async (exe) => (o.started.push({ exe, bytes: fs.readFileSync(exe) }), launch(exe)),
     updates: { now: () => o.clock }, ...more,
   });
   o.news = o.pages.news;
@@ -176,6 +176,52 @@ test('in the middle of a job he finishes that first', async (t) => {
   o.agent.running = false;
   await o.news.install();
   assert.strictEqual(o.started.length, 1);
+});
+
+test('given something to do while the update was fetched, he does not leave, and what was fetched is not fetched again', async (t) => {
+  for (const work of [(o) => (o.agent.running = true), (o) => (o.agent.approval = {}), (o) => (o.agent.studio = { job: {} }), (o) => (o.talk.answering = {}), (o) => (o.talk.busy = 1), (o) => (o.talk.compose = { on: true }),
+    (o) => (o.talk.scribe = { on: true }), (o) => (o.talk.review = { busy: () => true }), (o) => (o.talk.jobs.asides = [{}]), (o) => (o.talk.jobs.queue = [{}])]) {
+    const o = bob(t, { file: (x) => (work(x), { ok: true, status: 200, body: pieces(BYTES) }) });
+    await o.news.check();
+    const v = await o.news.install();
+    assert.match(v.trouble, /on a job now/, work);
+    assert.deepStrictEqual([o.started.length, v.doing], [0, '']);
+    await assert.rejects(o.news.install(), /still on a job/);
+    Object.assign(o.agent, { running: false, approval: null, studio: null });
+    Object.assign(o.talk, { answering: null, busy: 0, compose: null, scribe: null, review: null, jobs: { asides: [], queue: [] } });
+    const { length } = o.asked;
+    await o.news.install();
+    assert.deepStrictEqual([o.started.length, o.asked.length], [1, length]);
+    assert.deepStrictEqual(o.started[0].bytes, BYTES);
+  }
+});
+
+test('he stays when the installer did not come up, or closed again at once', async (t) => {
+  const refused = bob(t, { launch: async () => { throw Object.assign(new Error('Windows did not let me start it.'), { plain: true }); } });
+  await refused.news.check();
+  assert.match((await refused.news.install()).trouble, /did not let me start it/);
+  const closed = bob(t, { launch: async () => ({ gone: () => true }) }), there = bob(t, { launch: async () => ({ gone: () => false }) });
+  for (const o of [closed, there]) await o.news.check(), await o.news.install();
+  await new Promise((r) => setTimeout(r, 1400));
+  assert.deepStrictEqual([refused.left, closed.left, there.left], [0, 0, 1]);
+  assert.match(closed.news.view().trouble, /closed again before it began/);
+  assert.strictEqual(closed.news.view().doing, '', 'and it can be tried again');
+});
+
+test('what stands in his notes on the disk is believed no more than an answer from outside', async (t) => {
+  const file = (more = {}) => ({ url: `${PAGE}/download/v9.1.0/Bob-Setup.exe`, size: BYTES.length, sha: sha(BYTES), ...more });
+  const read = (latest) => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'updates-'));
+    t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(base, 'updates.json'), JSON.stringify({ at: 1, heard: 1, was: '3.9.0', latest }));
+    return bob(t, { dir: base }).part.updates.saved.latest;
+  };
+  const good = { version: '9.1.0', page: `${PAGE}/tag/v9.1.0`, at: 5, file: file() };
+  assert.deepStrictEqual(read(good), good);
+  for (const bad of [{ url: 'https://example.com/Bob-Setup.exe' }, { url: `${PAGE}/../../other/releases/download/v9.1.0/Bob-Setup.exe` }, { url: `${PAGE}/%2e%2e/%2e%2e/other/download/v9.1.0/Bob-Setup.exe` }, { url: `${PAGE}/download/v1.0.0/Bob-Setup.exe` },
+    { url: `${PAGE}/download/v9.1.0/Other.exe` }, { url: 'https://github.com@example.com/georrrgess-jpg/Skyplunge/releases/download/v9.1.0/Bob-Setup.exe' }, { url: 7 }, { sha: 'x' }, { sha: '' }, { sha: undefined }, { size: -1 }, { size: '5' }, { size: 1e12 }]) assert.strictEqual(read({ ...good, file: file(bad) }).file, null, JSON.stringify(bad));
+  assert.strictEqual(read({ ...good, page: 'file:///C:/x.exe' }).page, `${PAGE}/latest`);
+  for (const odd of ['x', 7, [], {}, { version: 'latest' }]) assert.strictEqual(read(odd), null);
 });
 
 test('the answer GitHub really gives for this project is understood', () => {

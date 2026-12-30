@@ -192,6 +192,7 @@ module.exports = (ctx) => {
     /** With the tick at the bar set, it is as if they had said so. A question changes nothing, and is answered as it is. */
     ahead: (text) => (/^(?:what|who|whose|when|where|which|why|how)\b/i.test(text.trim()) || isQuestion(text) || weatherQuestion(text) || smallTalk(text) || sums(text) || request(text) ? text : `Show me first, ${text}`),
     match: (text) => request(text, armed),
+    busy: () => planning.size > 0 || reviews.queue.length > 0,
     hold: (text) => armed || planning.size || reviews.queue.length || !!request(text),
   };
   talk.review = api;
