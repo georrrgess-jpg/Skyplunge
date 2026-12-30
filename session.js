@@ -670,11 +670,32 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
     tell();
     return ok({ tabId: tab.id, origin });
   }
+  // A comparison never gets a list of the other windows, or names from unapproved sites.
+  async function peers() {
+    const front = await api.windows.getLastFocused({ windowTypes: ['normal'] });
+    if (!front || front.incognito) return denied;
+    const tabs = [];
+    for (const tab of await api.tabs.query({ windowId: front.id })) {
+      if (tab.windowId !== front.id || tab.incognito) continue;
+      const origin = safeOrigin(tab), permission = origin && access(tab, origin);
+      if (!origin || permission === 'never') continue;
+      tabs.push({ ...told(tab, origin, permission), pinned: !!tab.pinned, audible: !!tab.audible });
+    }
+    return ok({ windowId: front.id, tabs: tabs.slice(0, 120), more: tabs.length > 120 });
+  }
   async function shut(req) {
     const { tab, no } = await meant(req);
     if (no) return no;
     if (req.approved !== true && !(req.approved === 'rule' && own.get(tab.id) === req.origin)) return denied;
-    await end(tab.id);
+    if (req.op === 'dismiss') {
+      // Never substitute a neighbour for a tab, even after the approval window has been up for minutes.
+      if (req.approved !== true || req.keep === tab.id || jobs.has(tab.id) || busy.has(tab.id)) return denied;
+      const keep = await api.tabs.get(req.keep).catch(() => null), mark = marks.get(req.keep);
+      const latest = (await meant(req)).tab;
+      if (!latest || !keep || !mark || !safeOrigin(keep) || mark.doc !== req.keepDoc || mark.url !== keep.url ||
+          keep.windowId !== req.windowId || latest.windowId !== req.windowId || latest.pinned || latest.audible ||
+          !safeOrigin(latest) || jobs.has(tab.id) || busy.has(tab.id)) return stale;
+    } else await end(tab.id);
     api.tabs.remove(tab.id).catch(() => {});
     // A page can ask something before it goes. Then the tab is still there, and that is what Bob is told.
     for (let wait = 40; wait < 1500; wait *= 2) {
@@ -730,6 +751,8 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
     if (op === 'grants') return ok(grants());
     if (op === 'revoke') return grants().some((g) => g.origin === origin) ? revoke(origin) : denied;
     if (op === 'find') return find(req);
+    if (op === 'peers') return peers();
+    if (op === 'dismiss') return shut(req);
     if (op === 'show') return show(req);
     if (op === 'open') return open(req);
     if (op === 'shut') return shut(req);
@@ -746,6 +769,7 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
   }
   function changed(tabId, change, tab) {
     const moving = change.url || change.status === 'loading';
+    if (moving) marks.delete(tabId);
     if (!moving && !change.title) return;
     if (moving) for (const ticket of prompts.values()) if (ticket.tabId === tabId) {
       cancelPrompt(ticket);
