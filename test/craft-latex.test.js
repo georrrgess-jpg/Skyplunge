@@ -109,6 +109,16 @@ test('the PDF is made, with its sources and its pages to look at', only, async (
   if (TEX.pdftoppm) assert.equal(m.pictures.length, 1); // three pages on one sheet
   await assert.rejects(tool.make({ source: doc('$a$ \\frac{1}{2}'), title: 'P', options: {}, dir: folder(t), ready: { tool: TEX }, run }), (e) => e.mend && /line 4: Missing \$ inserted/.test(e.message));
 });
+test('a small TeX without a package: once it is tried without, then the project goes out all the same', only, async (t) => {
+  const ready = { tool: TEX }, source = doc('Hello, this is a short text.', '\\usepackage{amsmath}');
+  // As if amsmath were not there: the run is answered with the log that such a TeX writes.
+  const small = async (file, args, o) => { fs.writeFileSync(path.join(o.cwd, 'main.log'), "! LaTeX Error: File `amsmath.sty' not found.\n\nl.3 \\begin{document}\n"); return { code: 1, out: '', err: '' }; };
+  await assert.rejects(tool.make({ source, title: 'Small', dir: folder(t), ready, run: small }), (e) => e.mend && /amsmath\.sty is not installed/.test(e.message));
+  const m = await tool.make({ source, title: 'Small', dir: folder(t), ready, run: small });
+  assert.deepEqual(m.files.map((f) => path.basename(f.path)), ['Small for Overleaf.zip', 'main.tex']);
+  assert.match(m.tells.join(' '), /Your LaTeX lacks amsmath/);
+});
+
 test('TeX itself reads nothing outside the project and starts nothing', only, async (t) => {
   const dir = folder(t), secret = path.join(folder(t), 'secret.tex');
   fs.writeFileSync(secret, 'SECRET');
