@@ -1,0 +1,67 @@
+theme: sky
+footer: Lisbon, 14 to 17 May
+date: 14 to 17 May 2026
+by: Four friends, four days
+
+== cover
+title: Four days in Lisbon
+sub: One district a day, evenings by the river
+
+== plan
+title: A slow plan with one fixed point a day
+# Thu · Alfama
+- 14:00 | Arrive, drop the bags
+- 16:00 | Tram 28 to the castle
+- 20:00 | Fado and dinner
+# Fri · Belém
+- 09:30 | Monastery before the queue
+- 12:00 | Custard tarts
+- 15:00 | Tower and river walk
+# Sat · Sintra
+- 08:40 | Train from Rossio
+- 10:00 | Pena Palace, booked
+- 18:00 | Beach at sunset
+# Sun · Baixa
+- 10:00 | Market and coffee
+- 13:00 | Lunch in Chiado
+- 17:30 | Flight home
+
+== picture
+picture: View over the red roofs of Alfama to the river Tagus
+title: Alfama first: it is the oldest and the steepest
+caption: Good shoes. The stairs are polished smooth.
+
+== chart
+title: Beds and food take two thirds of the money
+kind: bar
+unit: €
+mark: Hotel
+| What | Per person
+| Hotel, 3 nights | 210
+| Food and drinks | 160
+| Flight | 120
+| Tickets and trains | 55
+figure: €545
+say: per person for all four days. Booked before March, the flight was €40 cheaper.
+
+== table
+title: Three things have to be booked ahead
+| What | When | Price | Who
+| Pena Palace, 10:00 slot | two weeks before | €20 | Nuno
+| Fado dinner | one week before | €45 | Priya
+| Monastery | one week before | €18 | Sam
+
+== compare
+title: Two places to stay, one clear favourite
+# Alfama guest house
+- €65 a night each
+- Up 120 steps
+- Roof terrace
+# Baixa apartment
+- €70 a night each
+- Flat, by the metro
+- Kitchen and washing machine
+
+== close
+title: See you at gate B12
+sub: Thursday, 14 May, 9:15

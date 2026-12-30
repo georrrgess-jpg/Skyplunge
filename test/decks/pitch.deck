@@ -1,0 +1,87 @@
+theme: swiss
+by: Ravel Coffee
+date: Seed round, March 2026
+
+== cover
+title: Fresh coffee, two days after roasting
+sub: A subscription that connects small roasters with people who drink coffee every day
+
+== statement
+title: Most coffee is *four months old* when it reaches the cup
+sub: Taste fades after four weeks. Supermarket chains are not built for that.
+
+== figures
+title: The market is large, and it is moving online
+- €19 bn | coffee sold in shops | five largest European markets
+- 14% | bought online today | 6% in 2019
+- 3 in 4 | drink it every day | the base for a subscription
+
+== steps
+title: Roasted on Monday, brewed on Wednesday
+- Taste test | Five questions find the first three coffees.
+- We match | Orders go to the nearest roaster with free capacity.
+- Roasted | Every batch on order, nothing waits in a warehouse.
+- Delivered | In the letter box within 48 hours.
+
+== chart
+title: Subscribers have doubled every four months
+kind: column
+mark: Feb 26
+| Month | Subscribers
+| Oct 24 | 310
+| Feb 25 | 640
+| Jun 25 | 1290
+| Oct 25 | 2550
+| Feb 26 | 5120
+figure: 5,120
+say: paying subscribers, 71% of them gained by recommendation
+source: Own figures, end of month
+
+== chart
+title: Customers stay longer with every group we win
+kind: line
+unit: %
+y: Still subscribed, in %
+x: Months since the first order
+mark: Autumn 2025
+| Month | Autumn 2024 | Spring 2025 | Autumn 2025
+| 0 | 100 | 100 | 100
+| 1 | 78 | 84 | 91
+| 2 | 66 | 75 | 86
+| 3 | 58 | 69 | 82
+| 4 | 53 | 65 | 79
+say: What changed: the taste test, a pause button and delivery on a fixed day.
+
+== table
+title: Nobody else is both fresh and convenient
+mark: Ravel
+| | Days since roasting | Roasters | Fits your taste | Price per kg
+| Supermarket | 120 | 1 | no | €14
+| Capsules | 180 | 1 | no | €52
+| Single roaster | 7 | 1 | partly | €34
+| Ravel | 2 | 46 | yes | €29
+
+== figures
+title: Each subscriber pays back in the second month
+- €27 | average monthly order
+- 41% | contribution margin
+- €18 | cost to win a customer
+- 1.6 | months to pay back
+say: We reach break-even at 21,000 subscribers, with one hub per country.
+
+== team
+title: We have roasted, shipped and scaled before
+- Ida Moreau | Chief executive | Ran operations for a meal-kit company in three countries
+- Tomasz Wilk | Product | Built the ordering system of a grocery service
+- Sena Arslan | Coffee | Roaster for eleven years, national cupping judge
+
+== points
+title: We raise €2.4 million to open two more countries
+- 45% product | Matching, app, tools for roasters
+- 35% growth | Launch in Austria and the Netherlands
+- 20% team | Six hires in operations and data
+
+== close
+title: Taste it before you decide
+sub: We send every investor a first box.
+by: ida@ravel.example
