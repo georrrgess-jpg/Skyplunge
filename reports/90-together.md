@@ -1,6 +1,6 @@
 # Bob 9.0, stream `together`: several jobs in several programs at once
 
-Branch `claude/bob90-together`, joined with `claude/bob90-join` as of 23:41 UTC. Everything below ran in Bob's real session, but with a pretend model, pretend programs and made-up time. No real key, no Windows, no Blender or FL Studio.
+Branch `claude/bob90-together`, joined with `claude/bob90-join` as of 23:50 UTC. Everything below ran in Bob's real session, but with a pretend model, pretend programs and made-up time. No real key, no Windows, no Blender or FL Studio.
 
 ## What a user notices
 - **One sentence, several programs.** The essay, the model in Blender and the beat run at the same time, each with its own tool. Only what needs another thing waits for it. One message at the end names all of it.
@@ -25,7 +25,7 @@ Branch `claude/bob90-together`, joined with `claude/bob90-join` as of 23:41 UTC.
 | now | 65 s | 3 | 0 | 14k | $0.031 |
 | Essay, model, beat: before | 146 s | 49 | 48 | 560k | $0.247 |
 | now | 65 s | 5 | 0 | 24k | $0.047 |
-| All twelve: before | 1225 s | 488 | 474 | 5273k (88 % cached) | $2.269 |
+| All twelve: before | 1225 s | 488 | 474 | 5263k (88 % cached) | $2.271 |
 | now | 690 s | 65 | 7 | 348k (43 % cached) | $0.528 |
 
 - First example by level: cheapest 44 s and $0.025, balanced 65 s and $0.031, best 106 s and $0.042.
@@ -34,12 +34,9 @@ Branch `claude/bob90-together`, joined with `claude/bob90-join` as of 23:41 UTC.
 - Of 46 collected wishes 26 are taken apart without a request. The others are one thing, or get one small question.
 
 ## Tested
-New: `together-90.test.js` (19), `together-parts.test.js` (10), `made-world.js`, `together-bench.js`. Green after the last join: these, crew, crew-routing, crew-large, crew-results, crew-many, crew-jobs, crew-more, crew-60 (three files), longjobs, together, craft, craft-wants, meaning, routes, saved, slides, undo, rewind, all, self-switches. beside-70 passes, but only in parts, as it takes longer than a minute now. Green before that join only: sense, understood, program, film, audio, picture, photo, review-craft. The full `npm test` was not run.
+New: `together-90.test.js` (20), `together-parts.test.js` (10), `made-world.js`, `together-bench.js`. Green after the last join: these, crew, crew-routing, crew-large, crew-results, crew-many, crew-jobs, crew-more, crew-60 (three files), longjobs, together, craft, craft-wants, meaning, routes, blind-wishes, saved, slides, audio, film, undo, rewind, all, self-switches. Green on earlier states of today only: sense, understood, beside-70, program, picture, photo, review-craft. The full `npm test` was not run.
 
-**Three tests fail in the joined state, and just as much in a copy of `claude/bob90-join` without my work:**
-- `jobs.test.js`, two tests ("again" after something else; going on with a paused repetition). Cause: the new look before "done" (`eachPart` in `agent.js`) costs a request more when a wish says "both" or a question was answered in between. Whoever built it has to decide whether the check or the tests change.
-- `blind-wishes.test.js`, "the parts are all that is to be done": the test expects "nothing that they did not ask for", Bob writes "nothing they did not ask for". Only the wording.
-- The same check also made ways that have proven themselves cost a request. That I mended with one word in `agent.js`; two more failing tests went with it.
+**Two tests fail, and just as much in a copy of `claude/bob90-join` without this branch:** in `jobs.test.js`, "again" after something else was said, and going on with a paused repetition. Cause: the new look before "done" (`eachPart` in `agent.js`) costs one more request when a wish says "both", or when a question was answered in between. Whoever built it has to decide whether the check or the tests change; I left both alone.
 
 ## Not tested, open
 1. What the real model answers, and real programs side by side on one PC (memory, processor, Blender in the way of the user).
@@ -49,4 +46,4 @@ New: `together-90.test.js` (19), `together-parts.test.js` (10), `made-world.js`,
 5. `detective.test.js` fails on this machine only, because its Node has an old SQLite.
 
 ## Changes outside own files
-`jobs.js`, `agent.js` (one word), `parts/{craft,times,web}.js`, `crew/{wishes,claims,resume,save,maker,outcome,telling,commands,hand,phrases}.js`, `office/{paper,figures}.js`, `craft/{index,inputs,maker,shelf,parts}.js`, `craft/tools/{blender,slides,picture,photo,film,audio,program}.js`, `craft/film/media.js`, `self-switches.test.js`, `corpus/sense.json`. In `wishes.js` only an export and one exception. Found on the way: cleaning several recordings in one go was broken by the join (`craft/tools/audio.js`), mended.
+`jobs.js`, `parts/{craft,times,web}.js`, `crew/{wishes,claims,resume,save,maker,outcome,telling,commands,hand,phrases}.js`, `office/{paper,figures}.js`, `craft/{index,inputs,maker,shelf,parts}.js`, `craft/tools/{blender,slides,picture,photo,film,audio,program}.js`, `craft/film/media.js`, `self-switches.test.js`, `corpus/sense.json`. In `wishes.js` only an export and one exception. Found on the way: cleaning several recordings in one go was broken by the join (`craft/tools/audio.js`), mended.
