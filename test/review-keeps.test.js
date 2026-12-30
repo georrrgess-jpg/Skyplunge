@@ -1,0 +1,86 @@
+'use strict';
+// What Bob keeps and sends since 9.0, seen as one program: keys never go to the model with a text that he judges, a history
+// that is switched off holds nothing of a verdict either, what falls off his list of made things leaves no copies behind,
+// and what he keeps has a name when he asks whether to delete it.
+require('./own-home');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { bob, until } = require('./crew-rig');
+const { everyone } = require('./all-parts');
+const { Shelf } = require('../src/main/craft/shelf');
+const { say, DULL } = require('./critic-cases');
+
+const KEY = `sk-proj-${'a1B2c3D4'.repeat(4)}`;
+const SAFE = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s), decryptString: (x) => x.toString() };
+/** Every file below a folder, as text. */
+const written = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).map((n) => path.join(dir, String(n))).filter((f) => fs.statSync(f).isFile()) : []);
+const plainly = (f) => { const s = fs.readFileSync(f, 'utf8'); try { return JSON.stringify(JSON.parse(s), (k, v) => (typeof v === 'string' && /^[A-Za-z0-9+/=]{24,}$/.test(v) ? Buffer.from(v, 'base64').toString() : v)); } catch { return s; } };
+
+async function judge(t, words, set = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-review-')), b = await bob(t, { dir }), more = { ...set }, { get } = b.ctx.settings;
+  const { create } = b.agent.socket, asked = [], captions = [];
+  b.agent.socket.create = (body, how) => (asked.push(JSON.stringify(body)), create(body, how));
+  b.talk.on('caption', (c) => captions.push(c));
+  Object.assign(b.ctx.settings, { get: (k) => (k in more ? more[k] : get(k)), set: (p) => Object.assign(more, p) });
+  Object.assign(b.ctx, { critic: { window: async (kind) => ({ title: 'Letter', kind: kind === 'any' ? 'text' : kind, words, pictures: [], files: [], file: '' }) }, electron: { safeStorage: SAFE } });
+  const critic = (b.ctx.parts.critic = require('../src/main/parts/critic')(b.ctx));
+  t.after(() => { require('../src/main/critic').shrink = null; });
+  b.answers.push({ re: /outside examiner/, replies: [say('text', [6, 5, 3, 4, 4], ['the first sentence: a stock phrase > begin with one person'])] });
+  await b.talk.submit('be a strict critic of my essay');
+  await until(() => captions.some((c) => c.card?.type === 'critic'));
+  return { ...b, dir, asked, captions, critic, more };
+}
+
+test('a key in a text that he judges does not go to the model', async (t) => {
+  const { asked } = await judge(t, `${DULL}\n\napiKey = "${KEY}"\npassword: "hunter22-Blue"`);
+  assert.ok(asked.length && asked.some((a) => a.includes('apiKey')), 'the text itself went');
+  assert.ok(!asked.some((a) => a.includes(KEY)), 'the key');
+  assert.ok(!asked.some((a) => a.includes('hunter22-Blue')), 'the password');
+});
+
+test('with the history switched off a verdict on a text is not written down, and one of before goes', async (t) => {
+  const b = await judge(t, DULL, { keepUndo: 0 });
+  assert.equal(b.critic.list().length, 1, 'it can still be talked about');
+  assert.ok(!written(b.dir).some((f) => /Letter|stock phrase/.test(plainly(f))), 'nothing of it is on the disk');
+  const c = await judge(t, DULL, { keepUndo: 7 });
+  assert.ok(written(c.dir).some((f) => /stock phrase/.test(plainly(f))));
+  c.talk.emit('prefer', { keepUndo: 0 });
+  await until(() => !written(c.dir).some((f) => /stock phrase/.test(plainly(f))));
+});
+
+test('what falls off the list of made things leaves no picture and no copies behind', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-review-')), shelf = new Shelf({ dir: path.join(dir, 'own'), home: () => path.join(dir, 'Bob') }), from = path.join(dir, 'a.txt');
+  fs.writeFileSync(from, 'mine');
+  const ids = [];
+  for (let i = 0; i < 61; i++) ids.push((await shelf.put({ tool: 'x', title: `Thing ${i}`, request: 'r', source: 's', files: [{ path: from }], pictures: [from], inputs: [{ name: 'a.txt', path: from, what: '', size: 4 }] })).id);
+  assert.equal(shelf.get(ids[0]), null);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'own')).filter((n) => n.startsWith(ids[0])), []);
+  assert.ok(fs.existsSync(path.join(dir, 'Bob', 'Thing 0', 'a.txt')), 'the thing itself is theirs');
+  assert.ok(fs.existsSync(path.join(dir, 'own', ids[60])));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('one damaged entry in the list of made things does not take the others along', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-review-')), good = { id: 'b', tool: 'x', title: 'Fox', files: [], folder: dir };
+  fs.writeFileSync(path.join(dir, 'made.json'), JSON.stringify({ made: [{ id: 'a', tool: 'x' }, null, good] }));
+  assert.deepEqual(new Shelf({ dir, home: () => dir }).list().map((p) => p.id), ['b']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('copies of a job that was cut off are gone with the next start', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-review-')), left = path.join(dir, 'bob-craft', 'side-3-abc');
+  fs.mkdirSync(left, { recursive: true });
+  fs.writeFileSync(path.join(left, 'letter.txt'), 'private');
+  await everyone(t, { dir });
+  await until(() => !fs.existsSync(left));
+});
+
+test('whatever he keeps has a name when he asks about deleting it', async (t) => {
+  const b = await everyone(t), { craft } = b.ctx.parts, pack = require('../src/main/packs/saved').saved, from = path.join(b.ctx.app.getPath('userData'), 'a.txt');
+  fs.writeFileSync(from, 'x');
+  await craft.shelf.put({ tool: 'picture', title: 'Red fox', request: 'r', source: 's', files: [{ path: from }] });
+  assert.doesNotMatch(pack.find('craft: how I made “Red fox”'), /undefined/);
+});

@@ -42,6 +42,8 @@ module.exports = (ctx) => {
   const craft = ctx.craft || new Craft({ finder: new Finder({ known: settings.get('craftPlaces') || {} }) });
   const dir = path.join(app.getPath('userData'), 'craft'), shelf = new Shelf({ dir, home: () => path.join(app.getPath('documents'), 'Bob') });
   const work = path.join(app.getPath('temp') || dir, 'bob-craft');
+  // Bob was closed or the PC went off in the middle of a job: the copies of their files that lay there are not left lying.
+  try { for (const n of fs.readdirSync(work)) fs.rm(path.join(work, n), { recursive: true, force: true, maxRetries: 3 }, () => {}); } catch {}
   const timer = setTimeout(() => craft.look().catch(() => {}), LOOK_MS);
   timer.unref?.();
   ctx.onQuit?.(() => clearTimeout(timer));

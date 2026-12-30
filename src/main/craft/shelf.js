@@ -21,7 +21,7 @@ class Shelf {
     this.all = null;
   }
 
-  list() { return (this.all ||= (read(this.file)?.made || []).filter((p) => p && p.id && p.tool)); }
+  list() { return (this.all ||= (read(this.file)?.made || []).filter((p) => p && typeof p.id === 'string' && p.tool && typeof p.title === 'string' && Array.isArray(p.files))); }
   get(id) { return this.list().find((p) => p.id === id) || null; }
   save() { fs.mkdirSync(this.dir, { recursive: true }); writeSync(this.file, JSON.stringify({ made: this.list() })); }
 
@@ -82,8 +82,10 @@ class Shelf {
     if (lay.length) entry.inputs = lay;
     // Of a first version the drafts are what can still be chosen between.
     if (!project && versions.length > 1) this.writeBefore(id, versions.slice(0, BEFORE).map((v) => ({ draft: v.n, source: v.source, options: v.options, facts: v.facts, score: v.score })));
-    this.all = [entry, ...this.list().filter((p) => p.id !== id)].slice(0, MOST);
+    const all = [entry, ...this.list().filter((p) => p.id !== id)];
+    this.all = all.slice(0, MOST);
     this.save();
+    all.slice(MOST).forEach((p) => this.wipe(p)); // nobody could find and delete the copies of what is off the list
     return entry;
   }
 
@@ -138,10 +140,14 @@ class Shelf {
     const p = this.get(id);
     if (!p) return false;
     this.all = this.list().filter((x) => x !== p);
-    if (p.picture) try { fs.unlinkSync(p.picture); } catch {}
-    try { fs.rmSync(this.own(id), { recursive: true, force: true }); } catch {}
+    this.wipe(p);
     this.save();
     return true;
+  }
+  /** His own picture of it, the earlier sources and the copies of what it was made from. */
+  wipe(p) {
+    if (p.picture) try { fs.unlinkSync(p.picture); } catch {}
+    try { fs.rmSync(this.own(p.id), { recursive: true, force: true }); } catch {}
   }
 }
 
