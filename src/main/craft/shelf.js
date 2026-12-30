@@ -25,9 +25,9 @@ class Shelf {
   /** One written by another version of Bob, or by a hand, may lack something: whatever is asked about every sentence must not trip over it. */
   list() {
     const made = this.all ? null : read(this.file)?.made, text = (s, or = '') => (typeof s === 'string' && s ? s : or);
-    return (this.all ||= (Array.isArray(made) ? made : []).filter((p) => p && text(p.id) && text(p.tool)).map((p) => {
-      const files = (Array.isArray(p.files) ? p.files : []).filter((f) => text(f?.path));
-      return { ...p, title: text(p.title, nameOf(text(p.request))), source: text(p.source), files, folder: text(p.folder, files[0] ? path.dirname(files[0].path) : ''), version: p.version > 0 ? p.version : 1 };
+    return (this.all ||= (Array.isArray(made) ? made : []).filter((p) => p && text(p.id) && text(p.tool) && text(p.title) && Array.isArray(p.files)).map((p) => {
+      const files = p.files.filter((f) => text(f?.path));
+      return { ...p, source: text(p.source), files, folder: text(p.folder, files[0] ? path.dirname(files[0].path) : ''), version: p.version > 0 ? p.version : 1 };
     }));
   }
   get(id) { return this.list().find((p) => p.id === id) || null; }

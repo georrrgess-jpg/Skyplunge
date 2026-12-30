@@ -184,11 +184,11 @@ test('a list of things from another version does not make Bob deaf', async (t) =
   const b = await withCraft(t);
   b.craft.shelf.all = null;
   fs.mkdirSync(path.dirname(b.craft.shelf.file), { recursive: true });
-  fs.writeFileSync(b.craft.shelf.file, JSON.stringify({ made: [{ id: 'a', tool: 'pretend', at: Date.now() }, { id: 'b', tool: 'gone', title: 7, at: Date.now(), files: null }] }));
+  fs.writeFileSync(b.craft.shelf.file, JSON.stringify({ made: [{ id: 'a', tool: 'pretend', at: Date.now() }, { id: 'b', tool: 'gone', title: 7, at: Date.now(), files: null }, { id: 'c', tool: 'pretend', title: 'Fox', at: Date.now(), files: [null, {}] }] }));
   await b.talk.submit('make it bigger');
   await b.talk.submit('what time is it');
   assert.ok(b.captions.length);
-  for (const id of ['a', 'b']) { await b.craft.studio.handlers.view(); b.craft.studio.handlers.one(id); await b.craft.open(id); }
+  for (const { id } of b.craft.list()) { await b.craft.studio.handlers.view(); b.craft.studio.handlers.one(id); await b.craft.open(id); }
 });
 
 test('what lies beside a source keeps its name when something of the same name comes along', async (t) => {
