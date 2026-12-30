@@ -35,6 +35,7 @@ const ANEW = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),?
 /** Right after an app was made "make a timer for five minutes" is still a timer. "Add a timer" is for the app. */
 const DAILY = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:make|set|start|create|give)(?: me| us)? (?:an? |another |the )?(?:[\w-]+ ){0,3}?(?:timers?|alarms?|reminders?|stopwatch|countdown|phone call|call|appointment|meeting|event|note|sticky note)\b(?!.* (?:in|to|on|into|for) (?:it|the (?:app|game|page|website|site|program|tool|window))\b)/i;
 /** "Make a poster and put a fox on it": only what sounds like this is taken apart when no tool knows it at once. */
+const ALSO = /^(?:(?:ok(?:ay)?|now|then|bob|please)[, ]+)*(?:and |also )|\b(?:the same|same (?:style|colou?rs|look)|like (?:that|it|this)|too|as well|another|matching|to match|to go with it)\b/i;
 const MADE_TWICE = /\b(?:make|create|build|design|draw|model|render|compose|produce|animate|generate|develop)\b.*(?:,| and) /i;
 // Begins as a change does, and is said to Bob or about the room.
 const NOT_IT = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|can you|could you),? )*(?:take (?:a |another )?(?:break|nap|rest|seat|note|screenshot)\b|take me\b|(?:play|put on) (?:some|a bit of|my) (?:\w+ )?(?:music|songs?|playlist)\b|(?:another|(?:a )?different|one more|the next) (?:question|topic|subject)\b|(?:less|no more) talk|(?:make|fix) (?:the bed|my printer)\b|(?:merge|combine|split) (?:the|my|these|those|two|both|all)\b[^.]*\b(?:pdfs?|word|excel) (?:files?|documents?)\b|it(?:['’]s| is)\b[^.]*\bin here\b)/i;
@@ -351,7 +352,7 @@ module.exports = (ctx) => {
       const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
       for (const p of about) {
         const before = craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
-        if (before && !NOT_IT.test(text) && (before.sure || ON.test(text)) && before.follows?.(text, p)) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
+        if (before && !NOT_IT.test(text) && !ctx.parts.crew?.elsewhere?.(text, p.title) && (before.sure || ON.test(text)) && before.follows?.(text, p)) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
       }
       return null;
     },
@@ -370,7 +371,9 @@ module.exports = (ctx) => {
   }
   async function begin(tool, text, project = null, title = '') {
     try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
-    start(tool.key, text, { title: title || (project ? '' : called(text.replace(/^(?:(?:also|and|now|then|so|please|ok(?:ay)?|bob|(?:can|could|would) you)[, ]+)+/i, ''))), project: project?.id || '' });
+    // "And also a flyer": for what, stands in the wish before.
+    const near = !project && ALSO.test(text) && last(), context = near ? short(`Just before that they asked for: ${near.request || near.title}`, 300) : '';
+    start(tool.key, text, { ...(context && { context }), title: title || (project ? '' : called(text.replace(/^(?:(?:also|and|now|then|so|please|ok(?:ay)?|bob|(?:can|could|would) you)[, ]+)+/i, ''))), project: project?.id || '' });
     return { answer: project ? `I’ll change “${project.title}”.` : `I’ll make it${tool.find ? ` with ${tool.name}` : ''}. You can go on meanwhile.` };
   }
 
