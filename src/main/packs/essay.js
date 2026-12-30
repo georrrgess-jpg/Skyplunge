@@ -33,7 +33,6 @@ const pack = (module.exports = {
     cite: {
       quiet: true,
       parse: (rest) => {
-        if (pack.byNumber && !BY_FIELDS.test(rest.trim())) return pack.byNumber.parse(rest);
         const m = /^(\S+?):?\s+([^]+)$/.exec(rest.trim()), style = m?.[1].toLowerCase();
         if (!STYLES[style]) throw new Error(`cite needs a style first: ${Object.keys(STYLES).join(', ')}`);
         const fields = {};
