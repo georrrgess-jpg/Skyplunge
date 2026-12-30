@@ -64,8 +64,24 @@ wrong: conclusion missing
 ```
 =====
 score: 7
-wrong: the last half sentence is not in the results
+wrong: the last half sentence is not in the results, and two names of cars lie on each other
 ```change
+<<<<
+    ax.annotate(df.loc[i, "car"], (fit.fittedvalues[i], fit.resid[i]), xytext=(5, 4), textcoords="offset points", fontsize=8)
+====
+    left = df.loc[i, "car"] == "Fiat 128"
+    ax.annotate(df.loc[i, "car"], (fit.fittedvalues[i], fit.resid[i]), xytext=(-6 if left else 6, 0), textcoords="offset points", ha="right" if left else "left", va="center", fontsize=8)
+>>>>
+<<<<
+ax.margins(x=0.15)
+====
+ax.margins(x=0.2, y=0.1)
+>>>>
+<<<<
+print("VIF:", [round(variance_inflation_factor(X.values, i), 1) for i in range(2)])
+====
+print("VIF:", *(f"{variance_inflation_factor(X.values, i):.1f}" for i in range(2)))
+>>>>
 <<<<
  Together the two account for 83% of the differences between the cars, and I am 99.7% sure.
 ====

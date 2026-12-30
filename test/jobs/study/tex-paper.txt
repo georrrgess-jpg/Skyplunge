@@ -22,7 +22,7 @@ title: Sleep and memory
 \begin{document}
 \maketitle
 \begin{abstract}
-People forget less when they sleep after learning than when they stay awake. This short review asks why. It follows the question from the first controlled experiment to two present-day accounts: sleep as a shield against interference, and sleep as a time in which memories are actively worked on. It explains what each account predicts, which kind of experiment can tell them apart, and why the second one now guides most research. It closes with what a student may take from this, and with what the evidence cannot yet show. No new data are reported.
+People forget less when they sleep after learning than when they stay awake. This short review asks why. It follows the question from an early experiment to two present-day accounts: sleep as a shield against interference, and sleep as a time in which memories are actively worked on. It explains what each account predicts, which kind of experiment can tell them apart, and why the second one now guides most research. It closes with what a student may take from this, and with what the evidence cannot yet show. No new data are reported.
 \end{abstract}
 \section{Introduction}
 Everybody who has studied for an exam has met the question whether to go on reading or to go to bed. Behind it lies an old problem of psychology: does time alone make us forget, or does it matter what happens in that time? \Citet{jenkins1924obliviscence} set the two against each other by comparing forgetting during sleep and during waking. Since then the question has moved from whether sleep helps to how it does so. This review describes the two main answers and what would decide between them.

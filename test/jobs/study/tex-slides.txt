@@ -51,7 +51,7 @@ title: Binary search
   \cells{5}{5}{6}\par\bigskip
   The middle of 5 and 6, rounded down, is 5: there it is.
 \end{frame}
-\begin{frame}[fragile]{The program is ten lines long}
+\begin{frame}[fragile]{The program is eleven lines long}
 \begin{lstlisting}
 def find(items, wanted):
     low, high = 0, len(items) - 1

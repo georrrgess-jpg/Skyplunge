@@ -63,12 +63,14 @@ function measure({ request = '', made, ready = {} }) {
       if (/_/.test(`${a.x}${a.y}${a.title}`)) add(`${which} has the raw name of a column on it (${cut([a.x, a.y, a.title].find((s) => /_/.test(s)), 30)})`, 'Write it as a person would, with the unit');
       if (a.bars > 1 && a.low > 0 && !a.log) add(`The bars in ${which.toLowerCase()} do not begin at zero`, 'Let the axis begin at 0, or use points', true);
       if (a.overlap > 1) add(`Names on the axis of ${which.toLowerCase()} lie on each other`, 'Turn it into a horizontal chart, or show fewer', true);
+      if (a.clash?.length) add(`Words in ${which.toLowerCase()} lie on something: ${cut(a.clash.join(', '), 80)}`, 'Move them (ha, va, xytext), name fewer points, or leave more room with ax.margins', true);
       if (a.three) add(`${which} is in 3-D`, 'Show it flat');
       if (a.legend > 10) add(`${which} has ${a.legend} entries in its legend`, 'Show fewer, or grey with one in colour');
     }
   }
   if (ready.data?.length && !ran.figures.length && !/\bno (?:charts?|plots?)\b/i.test(request)) add('There is no chart', 'Show the data that answer the question');
   if ((ran.cells || []).some((c) => c.outputs.some((o) => o.type === 'stream' && o.name === 'stderr' && /Warning/.test(o.text)))) add('A cell shows a warning', 'Put right what causes it, or say in the text why it does no harm');
+  if ((ran.cells || []).some((c) => c.outputs.some((o) => /\bnp\.(?:float|int)\d+\(/.test(o.text || '')))) add('An output shows np.float64(…) instead of a plain number', 'Print it with an f-string, or make a list of float(x)');
   const long = cells.filter((c) => c.kind === 'code' && c.text.split('\n').length > 45);
   if (long.length) add(`Cell ${long[0].n} has ${long[0].text.split('\n').length} lines`, 'Split it into steps');
   return out;

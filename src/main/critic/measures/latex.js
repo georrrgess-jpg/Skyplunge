@@ -7,6 +7,12 @@ const cut = (s, n = 70) => (s.length > n ? `${s.slice(0, n)}…` : s);
 const count = (s) => (s.match(/\p{L}{2,}/gu) || []).length;
 const bare = (s) => s.replace(/\$[^$]*\$|\\(?:label|\w*ref|\w*cite\w*|begin|end|url|includegraphics|vspace|hspace|column|node|draw|addplot|setbeamer\w+|usebeamer\w+)\*?(?:\[[^\]]*\])*(?:\{[^}]*\})?|\\[A-Za-z]+\*?(?:\[[^\]]*\])?|[{}&~\\]/g, ' ');
 
+// The points of an exam, as the exam class adds them up.
+function points(body) {
+  const each = body.split(/\\(?:title|bonus)?question\b/).slice(1).map((q) => ({ own: Number(/^\s*\[(\d+)/.exec(q)?.[1] || 0), parts: [...q.matchAll(/\\(?:sub)*part\s*\[(\d+)/g)].reduce((n, m) => n + Number(m[1]), 0) }));
+  return { sum: each.reduce((n, q) => n + q.own + q.parts, 0), twice: each.filter((q) => q.own && q.parts).length };
+}
+
 function measure({ request = '', made, ready = {} }) {
   const out = [], { look: p, warnings = [], pages, kind } = made, add = (what, fix = '', grave = false) => out.push({ what, fix, grave });
   if (!p?.whole) return out;
@@ -55,6 +61,10 @@ function measure({ request = '', made, ready = {} }) {
     if (/^(?:paper|thesis)$/.test(kind) && p.words > 700 && !/\\begin\{abstract\}/.test(body) && p.class !== 'report') add('There is no abstract', 'Add one of 120 to 200 words');
     if (/^(?:letter)$/.test(kind) && pages > 1) add(`The letter has ${pages} pages`, 'Bring it onto one', true);
     if (kind === 'cv' && pages > 2) add(`The CV has ${pages} pages`, 'Two at most', true);
+    const marks = points(body);
+    if (marks.twice) add(`Points are counted twice in ${marks.twice} question${marks.twice > 1 ? 's' : ''}: at the question and at its parts`, 'Give points to the parts only; \\question without […]', true);
+    const asked = /\b(\d{1,3})[- ](?:points?|marks)\b/i.exec(request);
+    if (!marks.twice && asked && marks.sum && marks.sum !== Number(asked[1])) add(`The points add up to ${marks.sum}, ${asked[1]} were asked for`, 'Share them out again', true);
     if (/\\begin\{questions\}/.test(body) && !/\\begin\{solution|\\printanswers/.test(p.whole)) add('The exam has no solutions', 'Put a solution to each question; they are hidden until \\printanswers');
   }
   const long = /\b(\d{1,2})(?:[- ]to[- ](\d{1,2})|\s*[-–]\s*(\d{1,2}))?[- ]pages?\b/i.exec(request);
@@ -66,6 +76,6 @@ function measure({ request = '', made, ready = {} }) {
   return out;
 }
 
-const rubric = `Read it as the supervisor or examiner who grades it, and look at every page. Is the question or purpose clear on the first page and answered at the end? Does each paragraph make one point, does each claim have a source from the list, an argument or a mark [[…]]? Are the formulas right, every symbol explained, units there? Is anything claimed as measured, found or quoted that nobody gave? On the page: does something stick out, is a figure or table far from its text, too small, cut off or never named; is a heading alone at the bottom, a page nearly empty; are the spaces even? For slides: can each be grasped in five seconds, is there something to look at? For an exam: is each question clear in one reading, solvable with what is given, the solution right?`;
+const rubric = `Read it as the supervisor or examiner who grades it, and look at every page. Is the question or purpose clear on the first page and answered at the end? Does each paragraph make one point, does each claim have a source from the list, an argument or a mark [[…]]? Are the formulas right, every symbol explained, units there? Is anything claimed as measured, found or quoted that nobody gave? On the page: does something stick out, is a figure or table far from its text, too small, cut off or never named; is a heading alone at the bottom, a page nearly empty; are the spaces even? For slides: can each be grasped in five seconds, is there something to look at? For an exam: is each question clear in one reading, solvable with what is given, the room for the answer beside it and not on the next page, the solution right?`;
 
 module.exports = { measure, rubric };

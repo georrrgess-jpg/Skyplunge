@@ -28,6 +28,9 @@ const VERB = /\\begin\{(verbatim\*?|lstlisting|Verbatim|minted|comment)\}[^]*?\\
 const blank = (s) => s.replace(/[^\n]/g, ' ');
 const FILE = /^%{3,}\s*file:\s*(.+?)\s*$/i, NAME = /^(?:[\w-]{1,40}\/)?[\w-]{1,60}\.(?:tex|bib)$/;
 
+// After \item and \\ a bracket begins an option, so that “\item [[your task]]” would lose its place on the page.
+const guard = (t) => t.replace(/(\\item|\\\\)([ \t]*\n?[ \t]*)(?=\[\[)/g, '$1$2{}');
+
 /** @returns { 'main.tex': text, … } */
 function files(source) {
   const out = {};
@@ -36,7 +39,7 @@ function files(source) {
     const m = FILE.exec(line);
     if (m) { at = m[1].replace(/^[`"“]|[`"”]$/g, ''); out[at] ??= []; } else (out[at] ??= []).push(line);
   }
-  return Object.fromEntries(Object.entries(out).map(([n, l]) => [n, `${l.join('\n').trim()}\n`]).filter(([, t]) => t.trim()));
+  return Object.fromEntries(Object.entries(out).map(([n, l]) => [n, guard(`${l.join('\n').trim()}\n`)]).filter(([, t]) => t.trim()));
 }
 
 /** Without what is a comment or stands there word for word; every letter stays at its place. */
