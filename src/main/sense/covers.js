@@ -41,7 +41,7 @@ function unheard(text, takes, hands = '') {
   const w = wish(text);
   if (hands === 'all' || simple(w)) return [];
   const limits = hands === 'limits' ? [] : [...w.parts.flatMap((p) => [...p.not, ...p.when]), ...w.keep], parts = w.parts.length > 1 ? w.parts.map((p) => p.text).filter((p) => hands !== 'limits' || !takes(p)) : []; // "more formal and remove the emojis": both are his
-  return [...parts, ...limits].filter((p) => { const t = without(text, p), gone = t && cut(text, p); return t && takes(t) && (!gone || takes(gone)); });
+  return [...parts, ...limits].filter((p) => { const t = without(text, p), gone = !hands && t && cut(text, p); return t && takes(t) && (!gone || takes(gone)); });
 }
 
 /** They changed their mind in it, and it still says both: "at four, or no, quarter past five". */
