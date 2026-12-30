@@ -16,8 +16,10 @@ function shelve(agent, style, line) {
   if (!shelf.lines.includes(line)) shelf.lines.push(line);
   shelves.set(agent.trail, shelf);
 }
+const BY_FIELDS = /^\S+\s+[^|]*?\b(?:author|title|container|url|doi)=/i;
 
 const pack = (module.exports = {
+  byNumber: null, // `cite DOI | STYLE`, from ./scholar.js
   order: 68,
   when: { test: (text) => PAPER.test(text) && WRITES.test(text) },
   section: `# Essays and papers
@@ -31,6 +33,7 @@ const pack = (module.exports = {
     cite: {
       quiet: true,
       parse: (rest) => {
+        if (pack.byNumber && !BY_FIELDS.test(rest.trim())) return pack.byNumber.parse(rest);
         const m = /^(\S+?):?\s+([^]+)$/.exec(rest.trim()), style = m?.[1].toLowerCase();
         if (!STYLES[style]) throw new Error(`cite needs a style first: ${Object.keys(STYLES).join(', ')}`);
         const fields = {};
@@ -42,8 +45,10 @@ const pack = (module.exports = {
         for (const who of ['author', 'editor']) if (fields[who]) fields[who] = fields[who].replace(/ & (?=[^,;&]+, )/g, '; ');
         return { style, fields, line: cite(style, fields) };
       },
-      describe: ({ fields }) => `Noting ${fields.title.slice(0, 40)} as a source`,
-      run: async (agent, { style, fields, line }, { batch }) => {
+      describe: (cmd) => (cmd.fields ? `Noting ${cmd.fields.title.slice(0, 40)} as a source` : pack.byNumber.describe(cmd)),
+      run: async (agent, cmd, { batch, signal }) => {
+        if (!cmd.fields) return pack.byNumber.run(agent, cmd, { batch, signal });
+        const { style, fields, line } = cmd;
         shelve(agent, style, line);
         batch.notes.push(`In the text: ${inText(style, fields)}`);
       },
