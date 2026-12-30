@@ -161,9 +161,9 @@ function signs(text, scene, words) {
 }
 
 // --- one judgement ----------------------------------------------------------------------------------
-const DO = 0.55, NAMED = 0.3, GOES_ON = 0.35, ITS_JOB = 0.28, AGAIN = 0.2, HUSHES = 0.3, SHOW = 0.2; // the chances from which he does it, and from which he shows that he heard
-const COSTLY_DO = 0.62, COSTLY_SHOW = 0.15; // what is hard to take back, and what a mistake would spoil: a call, a yes
-const LIKELY = 0.35; // a mere statement has to be likelier than that
+const DO = 0.6, KNOWN = 0.55, NAMED = 0.3, GOES_ON = 0.35, ITS_JOB = 0.28, AGAIN = 0.2, HUSHES = 0.3; // the chances from which he does it
+const SHOW = 0.07, SHOW_TALK = 0.2; // and from which he shows that he heard: what could be a request, and mere talk
+const COSTLY_DO = 0.62; // what is hard to take back, and what a mistake would spoil: a call, a yes
 const TOLD = ['near', 'strangers', 'never', 'works', 'call', 'video', 'music', 'far', 'off', 'order', 'asks', 'canYou', 'me', 'back']; // what he learns about one user, see learn()
 const STEP = 0.35, MOST = 1.6, FADES = 0.985;
 
@@ -179,6 +179,8 @@ const weights = () => (kept ||= require('./addressed-weights.json'));
 /**
  * @param habits { sign: number }, see Habits  @param all other weights, while they are being worked out
  * @param bold what has to be likelier before he shows it: they have let the last ones pass
+ * Silence is the worst answer to somebody who means him: they stand there and nothing happens. So he is silent only when it is next to
+ * impossible, and never when his name was said, he has asked, is at work, speaks, or they have just talked.
  * @returns { act: 'do' | 'show' | 'leave', chance: 0-1, why: the three signs that counted most, signs }
  */
 function judge(text, scene, { habits = {}, all = weights(), bold = 0 } = {}) {
@@ -198,11 +200,12 @@ function judge(text, scene, { habits = {}, all = weights(), bold = 0 } = {}) {
   // A question to "you" while he works is mostly about his work, and an answer costs next to nothing. What he misses in a job, it goes wrong by,
   // and a "stop" that he misses is worse than one that was for the children.
   const goesOn = found.near >= 0.99 && !found.roomAt && (found.asks || found.order || found.wish || found.plan || found.skill);
-  const [does, shows] = costly ? [COSTLY_DO, COSTLY_SHOW] : [found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : GOES_ON) : DO, scene.bob === 'works' ? COSTLY_SHOW : SHOW];
+  const does = costly ? COSTLY_DO : found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : GOES_ON) : found.known || found.works ? KNOWN : DO;
+  const together = found.named || ((found.asked || found.yes || found.works || found.talks || found.near >= 0.75) && found.echo <= 0.6); // his own words out of the speakers are nobody's
+  const wants = found.order || found.asks || found.wish || found.canYou || found.plan || found.skill || found.lean || found.playing || found.cut;
+  const shows = found.named ? 0 : (together ? 0 : wants ? SHOW : SHOW_TALK) + bold;
   const why = parts.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(([k, by]) => `${by < 0 ? '-' : '+'}${k}`);
-  // It is only worth showing when there would be something to do.
-  const matters = found.order || found.asks || found.wish || found.named || found.asked || found.yes || found.lean || found.playing || found.cut || chance > LIKELY;
-  return { act: chance >= does ? 'do' : chance >= shows + bold && matters ? 'show' : 'leave', chance, why, signs: found };
+  return { act: chance >= does ? 'do' : chance >= shows ? 'show' : 'leave', chance, why, signs: found };
 }
 
 /**
