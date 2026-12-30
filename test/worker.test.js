@@ -143,3 +143,61 @@ test('the words before the cursor are found again and selected, whatever its lin
   pretend.things = [el(BUTTON, 'Go', 200, 100, { focused: true })];
   assert.equal(ask(mine, false), null);
 });
+
+test('a browser says that its window is private in many languages, and a page or a bookmark of that name does not', () => {
+  const TAB = 50019, bar = el(EDIT, 'Address and search bar', 500, 60, { w: 600, value: 'cats.org/1' }), tab = el(TAB, 'Cats', 200, 20, { selected: true }), page = el(PAGE, 'Cats', 500, 550, { w: 1000, h: 900 });
+  const say = (title, ...more) => {
+    pretend.title = title;
+    pretend.things = [tab, bar, page, ...more];
+    const plain = pretend.ask({ kind: 'address', hwnd: 1, bottom: 100 }), strict = pretend.ask({ kind: 'address', hwnd: 1, top: 0, privacy: true });
+    if (!plain.hidden) assert.deepEqual([plain.address, strict.address], ['cats.org/1', 'cats.org/1'], title);
+    return [plain.hidden, strict.hidden];
+  };
+  try {
+    const before = { live: pretend.live, strings: pretend.strings };
+    for (const name of ['Incognito', 'Inkognito', 'Inkognito (2)', 'Navigation privée', 'Incógnito', 'Navegação anônima', 'Privado', 'InPrivate', 'シークレット']) assert.deepEqual(say('Cats - Google Chrome', el(BUTTON, name, 900, 60)), [true, true], name);
+    assert.deepEqual(say('Katzen — Mozilla Firefox Privater Modus'), [true, true]);
+    assert.deepEqual(say('Cats - Google Chrome (Inkognito)'), [true, true]);
+    assert.deepEqual(say('Cats — Mozilla Firefox', el(GROUP, '', 900, 60, { own: 'private-browsing-indicator-with-label' })), [true, true]);
+    // What a page, a tab or a bookmark is called says nothing about the window.
+    assert.deepEqual(say('Inkognito – der Film - Google Chrome', el(BUTTON, 'Inkognito', 500, 500, { in: page }), el(BUTTON, 'Thomas', 900, 60)), [false, false]);
+    assert.deepEqual(say('Cats - Google Chrome', el(TAB, 'Inkognito – der Film', 300, 20), el(BUTTON, 'Inkognito – der Film', 300, 85, { cls: 'BookmarkButton' })), [false, false]);
+    const made = pretend.live;
+    say('Cats - Google Chrome', el(BUTTON, 'Reload', 100, 60));
+    assert.equal(pretend.live, made, 'every element is let go of');
+    assert.equal(pretend.strings, before.strings);
+  } finally {
+    delete pretend.title;
+  }
+});
+
+test('an object or a list that Windows hands over instead of a value is let go of once, and counts as no answer', () => {
+  const ID = 30011, TOGGLE = 30086, UNKNOWN = 13, LIST = 0x2003;
+  pretend.things = [el(CHECK, 'One', 200, 100, { toggle: 0, own: 'one', odd: { [ID]: UNKNOWN } }), el(EDIT, 'Two', 200, 140, { value: 'x', odd: { [ID]: LIST } })];
+  const all = pretend.ask({ kind: 'outline', hwnd: 1, popups: [], words: false, rows: true });
+  assert.deepEqual(all.map((r) => [r.name, r.automationId]), [['One', undefined], ['Two', undefined]]);
+  assert.equal(pretend.owned.size, 0);
+  pretend.things = [el(CHECK, 'Three', 200, 100, { toggle: 0, odd: { [TOGGLE]: UNKNOWN } })];
+  assert.deepEqual(pretend.ask({ kind: 'press', hwnds: [1], target: target(pretend.things[0]) }), { way: 'toggle', took: false });
+  assert.equal(pretend.owned.size, 0, 'also where it is asked anew');
+  pretend.things = [el(EDIT, 'Text', 200, 100, { focused: true, words: 'some words', from: 0, to: 4, mixed: true })];
+  assert.equal(pretend.ask({ kind: 'selection', hwnd: 1 }).readonly, null);
+  assert.equal(pretend.owned.size, 0);
+});
+
+test('a box that shares its text and has no value is not taken for an empty one', () => {
+  const box = (more) => { pretend.things = [el(EDIT, 'Note', 200, 100, { focused: true, writes: true, ...more })]; return pretend.ask({ kind: 'focus', value: true, ...(more.most && { most: more.most }) }); };
+  assert.equal(box({ words: 'Dear Ana,\r' }).value, 'Dear Ana,');
+  assert.equal(box({ words: 'Dear Ana,', most: 300 }).value, 'Dear Ana,');
+  assert.deepEqual([box({ words: 'x'.repeat(400), most: 300 }).long, box({ words: 'x'.repeat(400), most: 300 }).value], [true, undefined]);
+  assert.equal(box({ words: 'x'.repeat(30000) }).value, null, 'a whole book is not fetched');
+  assert.equal(box({ words: 'Type here', value: '' }).value, '', 'what a box says of itself counts');
+  assert.ok(!('value' in box({ words: 'hush', password: true })));
+});
+
+test('what a program is started with arrives as it was meant', () => {
+  assert.equal(pretend.ask({ kind: 'launch', file: 'C:\\Apps\\x.exe', args: ['--new-window', 'C:\\My files\\', 'say "hi"'] }), true);
+  assert.deepEqual(pretend.launched.slice(1, 4), ['open', 'C:\\Apps\\x.exe', '--new-window "C:\\My files\\\\" "say \\"hi\\""']);
+  pretend.ask({ kind: 'launch', file: 'x.exe', args: [] });
+  assert.equal(pretend.launched[3], null);
+});
