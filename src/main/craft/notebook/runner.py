@@ -350,7 +350,8 @@ except Exception: pass
 if any('sklearn' in c['code'] for c in cells):
     try:
         import sklearn.utils.parallel
-        sklearn.utils.parallel._get_threadpool_controller()
+        for api in ('blas', 'openmp'):  # what it calls in them later is looked up now
+            with sklearn.utils.parallel._get_threadpool_controller().limit(limits=1, user_api=api): pass
         import joblib, warnings
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')

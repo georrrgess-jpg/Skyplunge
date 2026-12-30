@@ -131,3 +131,18 @@ print(Day(4, 5).close, Price(6.5))`, 'i']);
   assert.ok(p.ok, p.error);
   assert.match(p.raw, /2\.0 \{'a': 4, 'b': 2\} \[1, 2, 3\][^]*1 2 2/);
 });
+
+// --- R and MATLAB: Bob does not run these, but the user will ----------------------------------------------------
+const tool = require('../src/main/craft/tools/notebook');
+const inR = (code) => tool.check(`# %% [markdown]\n# # T\n# %%\n${code}`, { options: { language: 'r' } }), inM = (code) => tool.check(`%% T\n${code}`, { options: { language: 'matlab' } });
+test('an R script for the user starts nothing, however it is written', () => {
+  for (const code of ['x <- "#"; system("id")', '`system`("id")', 'f <- system; f("id")', 'do.call("system", list("id"))', 'do.call(paste0("sys", "tem"), list("id"))', 'get("system")("id")', 'sapply("id", system)', 'sapply("id", "system")', 'pipe("id")', 'x <- r"(")"; system("id")', "x <- '\\\\'; system('id')", 'processx::run("id")', '1\n```\n\n```{bash}\nid\n```', '#| fig-cap: !expr system("id")\n1']) assert.ok(inR(code).length, code);
+  for (const text of ['Today `r system("id")` it is', '```{bash}\n# id\n# ```', 'a <script src=x></script>']) assert.ok(tool.check(`# %% [markdown]\n# # T\n# ${text}\n# %%\n1`, { options: { language: 'r' } }).length, text);
+});
+test('a MATLAB script for the user starts nothing, however it is written', () => {
+  for (const code of ["x = '%'; system('id')", "x = a'; system('id'); y = 'b'", 'x = "%d"; system("id")', 'x = "\\"; system("id"); y = "', '!id', "cellfun(@system, {'id'})", "cellfun('system', {'id'})", 'system id', "java.lang.Runtime.getRuntime().exec('id')", "py.os.system('id')", "f = str2func('x')", "x = 1; ...%\nsystem('id')"]) assert.ok(inM(code).length, code);
+});
+test('honest R and MATLAB scripts pass', () => {
+  for (const code of ['library(ggplot2)\ndf <- read.csv("a.csv") # system("x") is not used\nggplot(df, aes(x = source, y = b)) + geom_point() + labs(title = "The system’s # of parts")\nt.test(b ~ g, data = df)\nall <- do.call(rbind, lapply(1:3, function(i) data.frame(i = i)))\ncat("p =", 1, "\\n")\ndf$system <- 1', "x <- 'it\\'s'\nmean(c(1, 2))"]) assert.deepEqual(inR(code), []);
+  for (const code of ["A = [1 2; 3 4]';\nB = A' * A; % system('x')\nfprintf('%d\\n', B);\nplot(x', y, 'r--'); title('The system # 5'); xlabel(\"t in s\");\nT = readtable('a.csv'); T.system = 1;\nc = cellfun(@numel, {'a', 'bc'});\nz = [1, 2, ... the rest\n 3];\ndisp('it''s')"]) assert.deepEqual(inM(code), []);
+});
