@@ -77,6 +77,7 @@ const PHASE = { kick: 28, snare: 90, clap: 240, hat: 1500, openhat: 1200, shaker
 function produce(piece, track, n) {
   const x = play(piece, track, n), [l, r] = x, g = GENRES[piece.genre] || GENRES.pop, sound = SOUNDS[track.sound] || {}, own = sound.fx || {}, per = 60 / piece.tempo, drum = track.drum ? DRUMS[track.voice] : null;
   if (own.amp) fx.amp(x, own.amp, RATE);
+  if (own.cab) for (const c of x) filter(c, [biquad('low', 4400, RATE, 0.75), biquad('low', 6500, RATE, 0.6)], c); // a guitar's loudspeaker has no treble
   if (own.wah) fx.wah(x, own.wah, RATE);
   if (own.trem) fx.tremolo(x, own.trem, RATE);
   if (own.leslie) fx.leslie(x, RATE);

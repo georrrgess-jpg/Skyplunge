@@ -171,7 +171,7 @@ test('a voice of theirs plays along from the bar where it belongs, and is in the
   assert.ok(Math.abs(first - 2) < 0.02, `bar 2 at 120 is second 2, and it began at ${first}`);
   assert.match(fs.readFileSync(made.files.find((f) => f.path.endsWith('.rpp')).path, 'utf8'), /voice\.wav/);
   await assert.rejects(tool.make({ source: JSON.stringify({ ...score, own: { file: 'gone.wav' } }), title: 'Gone', dir }), /can’t find “gone\.wav”/);
-  assert.match(tool.check(JSON.stringify({ ...score, own: { file: 'x.mp3' } }))[0], /only a WAV/);
+  assert.match(tool.check(JSON.stringify({ ...score, own: { file: 'x.txt' } }))[0], /only a recording/);
 });
 
 test('small slips are put right instead of asked for again', () => {
@@ -182,4 +182,18 @@ test('small slips are put right instead of asked for again', () => {
   assert.deepEqual(short.slice(0, 7).map((x) => x.at), [0, 1, 2, 4, 5, 6, 7], 'a bar that is short or long does not shift the next one');
   assert.match(song({ solo: { sound: 'lead guitar', patterns: { a: 'e4:4 g4:4' } } }).wrong[0], /8 sixteenths instead of 16/);
   assert.ok(song({ drums: { kit: 'rock', patterns: {} } }).piece.tracks.length > 1);
+});
+
+test('a recording of a phone is made a WAV for as long as it is needed', async (t) => {
+  const listening = require('../src/main/craft/music/study'), dir = folder(t), file = path.join(dir, 'idea.m4a'), rate = 22050, made = [], { decode } = listening, { find } = tool.own;
+  fs.writeFileSync(file, 'not read here');
+  // The decoder itself needs Electron; test/electron-sound.js has it.
+  await assert.rejects(listening.study(file), /can’t listen to “idea\.m4a”/);
+  listening.decode = async () => { const into = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-sound-')), as = path.join(into, 'idea.wav'); made.push(as); return wav.write(as, [Float32Array.from({ length: rate * 4 }, (_, i) => 0.3 * Math.sin(2 * Math.PI * 440 * i / rate) * (i % 11025 < 9000 ? 1 : 0))], { rate }); };
+  tool.own.find = async () => file;
+  t.after(() => { listening.decode = decode; tool.own.find = find; });
+  assert.match((await tool.prepare({ request: 'make a beat that fits idea.m4a' })).given, /“idea\.m4a”[^]*"own": \{"file": "idea\.m4a"/);
+  const song = await tool.make({ source: JSON.stringify(small({ own: { file: 'idea.m4a' } })), title: 'Idea', dir });
+  assert.equal(path.basename(song.stems.at(-1).path), 'idea.wav');
+  assert.ok(made.length === 2 && made.every((f) => !fs.existsSync(f)), 'and gone afterwards');
 });

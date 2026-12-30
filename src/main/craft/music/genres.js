@@ -50,7 +50,7 @@ const GENRES = {
     is: /\bdrum ?(?:and|&|n|'n'?) ?bass\b|\bdnb\b|\bd ?& ?b\b|\bjungle\b|\bliquid\b/, tempo: [170, 176], usual: 174, keys: 'F minor, E minor', kit: 'break',
     chords: ['Fm9 | Dbmaj7 | Abmaj7 | Eb'], sounds: 'reese bass, sub bass, electric piano, warm pad, vocal chop', target: -8.5, drive: 0.55,
     grid: { kick: 'X.........x.....|X.........x..o..', snare: '....X.......X...|....X..o.o..X..o', hat: 'x.x.x.x.x.x.x.x.', ride: '................', shaker: 'o.xoo.xoo.xoo.xo' },
-    feel: { loose: 0.003 }, mix: { snare: 1.5, bass: 0.5, hat: -2.5, shaker: -3, chords: -0.5 }, tilt: [2, 1, -0.5, 0, 0.5, 1],
+    feel: { loose: 0.003 }, mix: { snare: 1.5, bass: 0.5, hat: -3.5, shaker: -4, chords: -2 }, tilt: [2, 1, -0.5, 0, 0.5, 1],
   }),
   synthwave: G({
     is: /\bsynth ?wave\b|\bretro ?wave\b|\b(?:80s|eighties)\b|\bout ?run\b|\bvapor ?wave\b/, tempo: [84, 118], usual: 100, keys: 'A minor, E minor', kit: '80s',

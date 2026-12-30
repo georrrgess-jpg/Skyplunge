@@ -87,7 +87,7 @@ module.exports = (ctx) => {
       if (info.wasAsked || info.practice) return null;
       const s = plain(text), name = fileIn(text);
       if (name && /\.(?:wav|wave|midi?|mp3|m4a|flac|ogg)$/i.test(name) && ASKS.test(s) && ABOUT.test(s) && !/\b(?:make|create|turn|build|produce|beat (?:that|to|for))\b|\bkey (?:points|facts|ideas|words|people|takeaways|messages)\b|\b(?:summar|transcri|translat|say|says|said|spoken|speak)/.test(s)) return { care: 'certain', run: async () => ({ answer: await tellOf(name) }) };
-      if (!name && !last() && HEARD.test(s) && wants(text) && (/\b(?:humming|whistling|beat ?boxing|hummed)\b/.test(s) || (ASKS.test(s) && ABOUT.test(s)))) return { care: 'certain', run: async () => ({ answer: 'Which file is it? Say it again with its name, such as “hum.wav”. I can listen to WAV and MIDI files.' }) };
+      if (!name && !last() && HEARD.test(s) && wants(text) && (/\b(?:humming|whistling|beat ?boxing|hummed)\b/.test(s) || (ASKS.test(s) && ABOUT.test(s)))) return { care: 'certain', run: async () => ({ answer: 'Which file is it? Say it again with its name, such as “hum.wav”. I can listen to recordings and MIDI files.' }) };
       if (!BRING.test(s) || !THIS.test(s) || name) return null;
       const to = INTO.find((x) => x.said.test(s)), p = to && last();
       return p ? { care: 'certain', run: async () => ({ answer: await bring(p, to) }) } : null;

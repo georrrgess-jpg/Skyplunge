@@ -12,6 +12,8 @@
 //             // larger wish the name of the thing is enough, see ./parts.js
 //     follows: (text, made) => boolean,   // “make it bigger”, about what was made last; with sure: true it is asked about
 //             // every sentence, else only about those that begin as a change does, see ON in ../parts/craft.js
+//     about: /…/i,                    // the words that bring it to the mind of the model on the screen, where those in `makes` are
+//             // not the right ones, see `fits` in ../parts/craft.js
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
 //     check: (source, { options, ready, inputs, request, project }) => ['what is wrong, in words that help to mend it'],     // before anything runs
 //     make: async ({ source, title, options, dir, program, signal, step, run, project, request, given, ready, inputs, ask, hear }) =>
