@@ -36,10 +36,12 @@ const programs = [
     more: [
       [/\b(?:search|find|play|watch|show me|look for|put on|open|video (?:about|on|of)|channel|song)\b/i, `Search: open ${WEB.youtube}, then click the title of the best fit (not a Sponsored one).`],
       [/\b(?:summar|what (?:does|do|did|is) (?:he|she|they|it|this)|says?\b|said|transcript|explain|quote|key points|about\?)/i, 'What is said: press ...more under the title, scroll down there, press Show transcript, then `read`. No captions, no transcript.'],
-      [/\bcomment|\breply\b|\bsubscribe\b|\b(?:like|dislike) (?:this|it|the)\b/i, 'Comments load once you scroll below the video. Commenting, subscribing and liking show to others: confirm.'],
-      [/\bplaylist|\bsave (?:this|it|the)\b/i, 'Into a playlist: press Save below the video (maybe under … More actions), tick the list.'],
       [/\bfast|\bslow|\bspeed/i, 'shift+. faster, shift+, slower.'],
       [/\bhistory|\bwatched\b|\bsubscriptions|\bwatch later|\bliked/i, 'Library: youtube.com/feed/history, /feed/subscriptions, /playlist?list=WL (Watch later), /playlist?list=LL (liked).'],
+    ],
+    jobs: [
+      [/\bcomment|\breply\b|\bsubscribe\b|\b(?:like|dislike) (?:this|it|the)\b/i, 'Comments load once you scroll below the video. Commenting, subscribing and liking show to others: confirm.'],
+      [/\bplaylist|\bsave (?:this|it|the)\b/i, 'Into a playlist: press Save below the video (maybe under … More actions), tick the list.'],
     ],
   },
   {
@@ -64,6 +66,8 @@ const programs = [
       [/\b(?:find|search|cheap\w*|another|other|compare|better|similar)\b/i, 'Search by address: https://www.amazon.com/s?k=WORDS (their own country’s site; &s=price-asc-rank cheapest first).', titled(/amazon/i)],
       [/\bebay/i, 'eBay: https://www.ebay.com/sch/i.html?_nkw=WORDS&_sop=15 (cheapest first).'],
       [/\betsy/i, 'Etsy: https://www.etsy.com/search?q=WORDS.'],
+    ],
+    jobs: [
       [/\bwalmart|\btarget(?:\.com|(?=[’']s| store))|\b(?:on|at|from) target\b/i, 'Walmart: https://www.walmart.com/search/?query=WORDS; Target: https://www.target.com/s?searchTerm=WORDS.'],
       [/\baliexpress/i, 'AliExpress: https://www.aliexpress.com/wholesale?SearchText=WORDS.'],
       [/\breturn(?:ing)? (?:it|this|the|my|an?)\b|\brefund|\bsend (?:it|this) back|\bwhere(?:[’']s| is) my\b|\btrack|\bmy (?:\w+ )?orders?\b|\barriv|\bmoney back\b|\b(?:package|parcel)\b/i, 'Orders: amazon.com/your-orders has Track package and Return or replace items (confirm the return). eBay: My eBay, Purchase history.'],
