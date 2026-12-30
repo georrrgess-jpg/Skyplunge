@@ -169,6 +169,7 @@ def main(job):
   if not base.subjects() and not base.on_floor():
     raise Wrong('Nothing solid was made. Make things with bob.box, bob.loft and so on.')
   tidy()
+  result['notes'] += [f'{t}.' for t in measure.close_gaps()]
   materials.fit()
   size = job['size']
   try:

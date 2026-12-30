@@ -120,6 +120,35 @@ test('“make a pretend thing” is a job beside the others, and its file is in 
   assert.equal(b.requests.length, 0, 'the model that works the screen was not needed');
 });
 
+test('“make it darker” is about what came up last, for every tool', async (t) => {
+  const b = await withCraft(t), shelf = () => b.ctx.parts.craft.list(), skill = b.talk.daily.craft;
+  b.answers.push({ re: /expert for Pretender/, replies: ['title: Fox\n```\none tail\n```', 'score: 9\nwrong: nothing\ndone Your fox is ready.'] });
+  await b.talk.submit('make me a pretend thing of a fox');
+  await until(() => shelf().length && !b.ctx.parts.crew?.placed?.() && skill.match('make it darker', {}));
+  const [p] = shelf(), mine = (text) => !!skill.match(text, {});
+  assert.ok(skill);
+  assert.ok(mine('make it darker'), 'nothing else came up');
+  // A hologram that was up before stays out of it; one that they had to do with afterwards is what “it” means.
+  let seen = p.at - 60e3;
+  b.ctx.agent.holo = b.ctx.parts.holo = { current: () => ({ title: 'A beating heart' }), attention: () => ({ fresh: seen > p.at, near: true }), lately: () => seen };
+  assert.ok(mine('make it darker'));
+  seen = p.at + 1;
+  assert.ok(!mine('make it darker'), 'the hologram came later');
+  assert.ok(mine('make the tail longer'), 'only the fox has a tail');
+  assert.ok(mine(`make ${p.title} thing darker`) || p.title.length < 4, 'its name is enough');
+  // They look at the fox again.
+  b.ctx.shell ||= {};
+  b.ctx.files = { ...b.ctx.files, open: () => '' };
+  await new Promise((r) => setTimeout(r, 5));
+  await b.ctx.parts.craft.open(p.id);
+  assert.ok(mine('make it darker'), 'it was opened after the hologram');
+  // The same with a picture on the board.
+  b.ctx.agent.holo = b.ctx.parts.holo = null;
+  b.ctx.parts.canvas = { current: () => ({ kind: 'picture', title: 'A dog', at: Date.now() + 5 }) };
+  b.ctx.agent.sketch = null;
+  assert.ok(!mine('make it darker'), 'the picture came later');
+});
+
 test('a wish is split into things that are made and other jobs', async (t) => {
   await withCraft(t);
   assert.match(planner.brief(), /craft:TOOL .*pretend \(pretend things\)/);

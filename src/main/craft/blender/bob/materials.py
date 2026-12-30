@@ -90,6 +90,7 @@ _add('plaster|wall|stucco', '#efeae0', 0.9, 0, ('bumps', 0.06, 30))
 _add('brick|bricks|brick wall', '#9c4b36', 0.85, 0, ('brick', '#c9c2b6'))
 _add('tiles|bathroom tiles', '#e9eef0', 0.16, 0, ('tile', '#a9adb0'), coat=0.4)
 _add('asphalt|road', '#3a3b3d', 0.9, 0, ('speckle', '#6a6a6a', 1.2))
+_add('wet asphalt|wet road|wet street', '#1b1d21', 0.24, 0, ('speckle', '#2c2e33', 1.2))
 _add('cobblestone|cobbles', '#7c7870', 0.8, 0, ('cobble', '#3b3935'))
 _add('gravel', '#918b82', 0.9, 0, ('cobble', '#4a463f'))
 # Nature
