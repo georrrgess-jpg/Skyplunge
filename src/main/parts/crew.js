@@ -635,7 +635,13 @@ module.exports = (ctx) => {
   }
 
   /** With something to make: who makes what, and what comes of it at the end. */
-  function toldMade(list) {
+  function toldMade(begun) {
+    // What needs a program that is not here is not promised. The others go on.
+    const { there, tools } = ctx.parts.craft?.craft || {}, lost = begun.filter((j) => j.kind === 'craft' && there?.get(j.tool) === false), list = begun.filter((j) => !lost.includes(j));
+    if (lost.length) {
+      const why = [...new Set(lost.map((j) => tools.get(j.tool)?.missing || `${j.program} isn’t on this PC.`))].join(' ');
+      return list.length ? `${why} So I’ll do the rest: ${list.map((j) => `“${short(j.title || j.text, 44)}”`).join(', ')}.` : why;
+    }
     const craft = list.filter((j) => j.kind === 'craft'), and = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]), names = [...new Set(craft.map((j) => j.program))];
     if (list.length === 1) return `I’ll make it with ${names[0]}.`;
     const now = list.filter((j) => j.kind !== 'hands' && !j.after?.some((x) => !x.ended)), rest = list.length - now.length;
@@ -1222,6 +1228,7 @@ module.exports = (ctx) => {
   /** Several things in one breath with nothing going on, of which at least two can go on side by side. What means the screen in front stays one request. */
   function severalIn(text, said) {
     if (agent.running || placed() || (said && !['split', 'study'].includes(said.act))) return null;
+    if (settings.key && !settings.key()) return null; // nothing of it could begin; asked for as one, he says what is missing
     const made = madeOf(said?.text || text);
     if (made?.whole) return made.sure && (made.parts.length > 1 || made.jobs.size || made.said.length) && (able() || !made.parts.some((p) => p.kind === 'pc')) && !made.parts.some((p) => p.kind === 'hands' && !needsWork(p, made.parts)) ? made : null;
     const { parts, sure } = apartIn(said?.text || text, { known: atOnce, several: true }), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));

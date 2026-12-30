@@ -45,6 +45,8 @@
 .st-work[hidden] { display: none; }
 .st-job { display: flex; flex-wrap: wrap; gap: 16px 22px; padding: 16px; border-radius: var(--r-4); background: var(--tile); box-shadow: var(--tile-light); }
 .st-job + .st-job { margin-top: 12px; }
+/* In a low or narrow window the empty frame would push what he is doing out of sight. */
+@media (max-height: 640px), (max-width: 1000px) { .st-job .st-glass:not(.has) { aspect-ratio: 16 / 5; } }
 .st-job .st-look { flex: 9 1 calc(300px * var(--text)); min-width: 0; align-self: start; }
 .st-about { flex: 11 1 calc(370px * var(--text)); display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 4px 4px 0 0; }
 .st-state { display: flex; align-items: center; gap: 10px; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); font-variant-numeric: tabular-nums; }

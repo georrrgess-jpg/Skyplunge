@@ -23,7 +23,7 @@ function kindOf(j, finished) {
 
 /** What came of one job, in its own words. */
 function said(j, kind) {
-  const line = j.line || `I couldn’t finish “${j.title}”: ${j.problem || 'no answer came'}.`;
+  const line = j.line || whole(`I couldn’t finish “${j.title}”: ${j.problem || 'no answer came'}`);
   const more = kind === 'part' && !/\b(?:missing|incomplete|not complete|broke off|cut off|not all|only what)\b/i.test(line) ? ` That one isn’t complete, so please check it.` : '';
   const left = j.left?.length ? ` So I haven’t begun ${named(j.left)}.` : '';
   return more || left ? `${whole(line)}${more}${left}` : line;

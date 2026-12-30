@@ -48,6 +48,8 @@ const CLEAR = { off: 0, strict: 4 }; // the setting of the critic, where it is n
 
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
+const OPEN_IT = /^(?:please |now |ok(?:ay)?,? |can you |could you )*(?:open|show(?: me)?|let me see) (?:it|that|them)(?: up| now| to me)?(?:,? please)?[.!?]*$/i;
+
 module.exports = (ctx) => {
   const { app, agent, talk, settings } = ctx, { jobs } = talk, { thrift } = agent;
   const craft = ctx.craft || new Craft({ finder: new Finder({ known: settings.get('craftPlaces') || {} }) });
@@ -339,6 +341,12 @@ module.exports = (ctx) => {
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
       text = unpraised(text);
+      // “Open it”, right after he has said that it is ready. When something else was spoken of since, that may be meant.
+      if (OPEN_IT.test(text)) {
+        const p = last(), told = (agent.history || []).filter((h) => h.role === 'bob').at(-1)?.text || '';
+        if (p && told.includes(p.title) && told.includes('ready')) return { care: 'certain', run: async () => ({ answer: (await open(p.id)) || 'Here it is.' }) };
+        return null;
+      }
       // What is being made or changed just now is what they mean, and not the thing before it: that would be changed, and paid for, by mistake.
       const live = jobs.asides.filter((j) => j.kind === 'craft' && j.tool && !j.own && !j.ended), at = (p) => live.findLast((j) => (p ? j.project === p.id : true)), newest = at();
       const making = newest && !newest.project && newest.since > (last()?.at || 0) ? { job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] } : null;
@@ -370,6 +378,7 @@ module.exports = (ctx) => {
     return { answer: kind === 'audacity' ? 'Audacity’s connection for scripts is off again.' : here.length > 1 ? `My ${here.length} scripts are out of DaVinci Resolve.` : 'My script is out of DaVinci Resolve.' };
   }
   async function begin(tool, text, project = null, title = '') {
+    if (settings.key && !settings.key()) return { answer: 'I need your OpenAI key before I can make anything. You add it in Settings; it takes about three minutes.' };
     try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
     // "And also a flyer": for what, stands in the wish before.
     const near = !project && ALSO.test(text) && last(), context = near ? short(`Just before that they asked for: ${near.request || near.title}`, 300) : '';
