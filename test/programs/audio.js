@@ -43,7 +43,7 @@ const picture = (name) => { try { execFileSync('powershell.exe', ['-NoProfile', 
 const lines = (cfg) => { try { return fs.readFileSync(cfg, 'utf8').split(/\r?\n/).filter((l) => /mod-script-pipe|^mod-mp3|ActiveProj|^\d+=/i.test(l)).join('\n   '); } catch (e) { return e.code; } };
 
 /** What stands in Audacity's windows, for whoever reads the log, and presses OK or No there so that the rest can still be tried. */
-const windows = () => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; Add-Type -Namespace Bob -Name Press -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);'; $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll($T::Children,$c)){ foreach($d in @($w)+@($w.FindAll($T::Children,$c)|?{$_.Current.ControlType.ProgrammaticName -match 'Window'})){ $k=$d.FindAll($T::Children,$c); '['+$d.Current.Name+'] '+(($k|%{$_.Current.Name}|select -First 14) -join ' / '); foreach($b in $k){ if($b.Current.Name -match '^(OK|No|Skip)$'){ 'pressing '+$b.Current.Name; [Bob.Press]::PostMessage([IntPtr]$b.Current.NativeWindowHandle,0xF5,[IntPtr]0,[IntPtr]0); break } } } } }`], { timeout: 40000 }).toString().trim(); } catch (e) { return e.message.slice(0, 300); } };
+const windows = () => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; Add-Type -Namespace Bob -Name Press -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);'; $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll($T::Children,$c)){ foreach($d in @($w)+@($w.FindAll($T::Children,$c)|?{$_.Current.ControlType.ProgrammaticName -match 'Window'})){ $k=$d.FindAll($T::Children,$c); '['+$d.Current.Name+'] '+(($k|%{$_.Current.Name}|select -First 14) -join ' / '); foreach($b in $k){ if($b.Current.Name -match '^(OK|No|Skip|Accept & continue)$'){ 'pressing '+$b.Current.Name; [Bob.Press]::PostMessage([IntPtr]$b.Current.NativeWindowHandle,0xF5,[IntPtr]0,[IntPtr]0); break } } } } }`], { timeout: 40000 }).toString().trim(); } catch (e) { return e.message.slice(0, 300); } };
 const real = audacity.Pipe.prototype.say;
 let seen = 0;
 audacity.Pipe.prototype.say = function (command, o) {
@@ -96,20 +96,12 @@ audacity.Pipe.prototype.say = function (command, o) {
   const known = await pipe.commands(); // so the noise after it needs a fresh start already
   for (const id of ['Compressor', 'LegacyCompressor', 'Limiter', 'LegacyLimiter', 'NoiseReduction', 'LoudnessNormalization', 'Export2']) console.log('  ', id, JSON.stringify(known.get(id)?.map((p) => p.key)));
 
-  // On GitHub's Windows no version of 3.7 opens a file, not even one that Windows itself hands to it. What it says about that in its log:
-  const opens = async (name, f) => { let said = 'ok'; try { said = await pipe.say(`Import2: Filename="${f}"`, { ms: 25000 }); } catch (e) { said = `${e.message} ${e.said || ''}`; } const there = await pipe.tracks().catch(() => []); console.log(`    import, ${name}: ${there.length} tracks. ${said.replace(/\s+/g, ' ')}`); return there.length > 0; };
-  if (!(await opens('ours', clean))) {
-    for (const c of ['NewMonoTrack:', 'Select: Start=0 End=3 Track=0 TrackCount=1', 'Chirp: StartFreq=300 EndFreq=900 StartAmp=0.5 EndAmp=0.5', `Export2: Filename="${at('own.wav')}" NumChannels=1`, `Export2: Filename="${at('own.flac')}" NumChannels=1`, 'SelectAll:', 'RemoveTracks:']) {
-      try { console.log(`    ${c.slice(0, 60)}: ${(await pipe.say(c, { ms: 15000 })) || 'ok'}, ${JSON.stringify((await pipe.tracks()).map((x) => [x.kind, x.end]))}`); } catch (e) { console.log(`    ${c.slice(0, 60)}: ${e.message}`); }
-    }
-    for (const f of ['own.wav', 'own.flac']) if (fs.existsSync(at(f))) { console.log(`    ${f}: ${fs.statSync(at(f)).size} bytes`); await opens(f, at(f)); }
-    await opens('of Windows', 'C:\\Windows\\Media\\ding.wav');
-    await pipe.say('Log:', { ms: 9000 }).catch((e) => console.log('    log:', e.message));
-    await new Promise((r) => setTimeout(r, 2000));
-    try { console.log(execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $A=[System.Windows.Automation.AutomationElement]; $all=[System.Windows.Automation.Condition]::TrueCondition; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll('Descendants',$c)){ if($w.Current.ControlType.ProgrammaticName -match 'Edit|Document'){ $v=$null; if($w.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern,[ref]$v)){ $t=$v.DocumentRange.GetText(20000); if($t.Length -gt 100){ $t } } } } }`], { timeout: 60000 }).toString()); } catch (e) { console.log('    no log', e.message.slice(0, 200)); }
-    process.exit(1);
-  }
-  await pipe.say('SelectAll:'); await pipe.say('RemoveTracks:');
+  // A new Audacity shows windows of its own first. Bob leaves them to the user, who is played here.
+  const user = setInterval(() => { const seen = windows(); if (/pressing/.test(seen)) console.log(`    the user answers: ${seen.replace(/\s+/g, ' ').slice(0, 300)}`); }, 4000);
+  const first = await go('first windows', clean, [], 'first.wav', { step: (t) => console.log(`      ${t}`) });
+  clearInterval(user);
+  is(!!first, 'waits for the first windows and goes on');
+  if (!first) process.exit(1);
 
   const files = { mp3: at('noise.mp3'), aup3: at('noise.aup3') };
   let w = await go('noise', noisy, [{ do: 'noise', from: q[0], to: q[1], amount: 18 }], 'noise.wav', { out: files, tags: { title: 'Bees é', artist: 'Bob' } });

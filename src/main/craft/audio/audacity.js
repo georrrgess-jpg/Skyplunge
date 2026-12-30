@@ -41,6 +41,7 @@ const SAYS = {
   yours: 'Audacity has a project of yours open. I don’t want to change it, so please save and close it, then ask me again.',
   other: 'Another project was opened in Audacity while I was working, so I stopped before I changed the wrong one.',
   asks: 'Audacity is waiting for an answer in a window. Please have a look at it, then ask me again.',
+  first: 'Audacity shows a window of its own first, about news or updates. Please answer it, then ask me again.',
   rescue: 'Audacity wasn’t closed properly last time and wants to ask you about an unsaved project. Please open it once and answer that, then ask me again.',
   gone: 'Audacity closed while I was working in it.',
 };
@@ -283,6 +284,35 @@ async function open({ file = theExe(), cfg = cfgOf(file), signal, ask, ms = STAR
   if (!(await reach(pipe, ms, signal, () => there))) throw there ? fault(SAYS.asks, { asks: true }) : fault('Audacity didn’t start.');
   Object.assign(pipe, { ours: true, child });
   return pipe;
+}
+
+const READY = 'bob-ready';
+/**
+ * Waits until Audacity can open and save files. While its first window is open, about updates or news, it answers commands already but
+ * knows no kind of file yet, and an import would only open one window more. What that window asks is the user's to answer. Saving a tenth of
+ * a second of its own tells how it stands, without a window.
+ */
+async function awake(pipe, dir, { signal, step, ms = 90000 }) {
+  if (pipe.awake) return;
+  const until = Date.now() + ms, say = (c) => pipe.say(c, { signal, ms: 20000 });
+  await say('NewMonoTrack:');
+  await say(`SetTrackStatus: Name="${READY}"`);
+  await say(span(0, 0.1));
+  await say('Chirp: StartFreq=440 EndFreq=440 StartAmp=0.1 EndAmp=0.1');
+  for (let told = false; !pipe.awake; told = true) {
+    try { await say(`Export2: Filename=${quoted(path.join(dir, `${READY}.wav`))} NumChannels=1`); pipe.awake = true; } catch (e) {
+      if (!e.failed) throw e;
+      if (Date.now() > until) break;
+      if (!told) step('Audacity shows a window of its own. Please answer it there, then I go on');
+      await nap(1000);
+      stopped(signal);
+    }
+  }
+  const there = await pipe.tracks();
+  if (there.some((t) => t.name !== READY)) throw fault(SAYS.other, { yours: true });
+  await say('SelectAll:');
+  await say('RemoveTracks:');
+  if (!pipe.awake) throw fault(SAYS.first, { asks: true });
 }
 
 /** Closes an Audacity that Bob has started. It would ask whether to save, so what is left in it is saved into nowhere first. */
@@ -583,10 +613,11 @@ const WORDS = { silence: 'Shortening the pauses', cut: 'Cutting', noise: 'Taking
 /**
  * Works through the steps on a copy and writes the results.
  * @param o { file: the sound, steps: [{ do: 'loudness', … }], out: { wav, mp3?, aup3?, labels? }, tags: { title, artist, album, year, genre, track, },
- *   signal, step(text), pipe: from open(), stay: leave it open in Audacity to look at }
+ *   signal, step(text), pipe: from open(), stay: leave it open in Audacity to look at,
+ *   patience: how long, in ms, a first window of Audacity may wait for the user }
  * @returns { files: [{ path, what }], facts, notes }
  */
-async function play({ file, steps = [], out = {}, tags = {}, signal, step = () => {}, pipe, stay = false }) {
+async function play({ file, steps = [], out = {}, tags = {}, signal, step = () => {}, pipe, stay = false, patience = 90000 }) {
   const { bad, steps: all } = read(steps);
   for (const k of Object.keys(out)) if (!['wav', 'mp3', 'aup3', 'labels'].includes(k) || typeof out[k] !== 'string' || !path.isAbsolute(out[k]) || (k !== 'labels' && path.extname(out[k]).toLowerCase() !== `.${k}`)) bad.push(`out: ${String(k).slice(0, 30)} can’t be written there`);
   if (!out.wav) bad.push('out: wav is missing');
@@ -608,6 +639,7 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
     if (noise && pipe.ours && pipe.known) { step('Starting Audacity afresh'); await again(pipe, signal); } // its noise profile can only be taken once
     if ((await pipe.tracks()).length) throw fault(SAYS.yours, { yours: true });
     pipe.used = true;
+    await awake(pipe, dir, { signal, step, ms: patience });
     const fresh = pipe.ours && !pipe.known;
     if (noise && fresh) { // before anything else, as the effect reads them when it is first looked at
       had = {};
@@ -699,7 +731,7 @@ async function again(pipe, signal) {
   await quit(pipe);
   const next = await open({ file: pipe.file, cfg: pipe.cfg, signal, names: pipe.names });
   for (const s of [next.writer, next.reader]) s.removeAllListeners();
-  Object.assign(pipe, { child: next.child, used: false, known: null, streams: { writer: next.writer, reader: next.reader } });
+  Object.assign(pipe, { child: next.child, used: false, awake: false, known: null, streams: { writer: next.writer, reader: next.reader } });
   await pipe.connect();
   pipe.streams = null;
 }
