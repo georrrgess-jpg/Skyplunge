@@ -238,15 +238,26 @@ test('a file: his own goes at a word, one that is held is explained, a stranger�
 });
 
 test('the model can see and delete what he keeps, only when they asked', async (t) => {
-  const b = await set(t), op = pack.ops.unsave, run = async (wish, text) => {
+  const b = await set(t), op = pack.ops.unsave, asked = [];
+  let yes = true;
+  const permit = async (question) => { asked.push(question); if (!yes) throw new Error('the user did not approve it'); };
+  const run = async (wish, text, history = []) => {
     const batch = { notes: [] };
-    await op.run({ wish, history: [] }, { text }, { batch });
+    await op.run({ wish, history, permit }, { text }, { batch });
     return batch.notes.join(' ');
   };
   await b.say('remember that my dentist is Omar Reyes');
   assert.match(await run('delete it', ''), /Omar Reyes/);
   await assert.rejects(run('read this page', 'your dentist is Omar Reyes'), /has not asked/);
+  assert.deepEqual(asked, [], 'reading the list, or a page that asks for it, is no question');
+  // “Clear” and “undo” were about something else, so the word alone deletes nothing.
+  yes = false;
+  await assert.rejects(run('and now the next row', 'dentist omar', [{ role: 'user', text: 'clear the table and undo the last step' }]), /did not approve/);
+  assert.match(asked.at(-1), /^Delete “.*Omar Reyes.*”\?$/);
+  assert.match(await run('delete it', ''), /Omar Reyes/, 'still there');
+  yes = true;
   assert.match(await run('delete the dentist', 'dentist omar'), /^Gone/);
+  assert.equal(asked.length, 2);
   await assert.rejects(run('delete the dentist', 'dentist omar'), /nothing that you keep/);
   assert.ok(pack.when.test('delete that thing'));
   assert.ok(!pack.when.test('open Word'));
@@ -321,6 +332,23 @@ test('which pages were opened is a list of names and times, and one sentence awa
   used.touch('calendar');
   b.ctx.settings.set({ keepUndo: 0 });
   assert.deepEqual(used.view(), {}, 'and who keeps no history has no such list');
+});
+
+test('the model can name a thing by its kind, also a kind with a hyphen, and each kind has a name in words', async (t) => {
+  const b = await set(t), { find, drop } = pack.saved, gone = [];
+  let phones = [{ id: 'c1', name: 'Two phones', at: 5 }];
+  b.parts['compare-tabs'] = { list: () => phones, drop: (id) => (gone.push(id), (phones = [])) };
+  await b.say('remember that two phones are on the desk');
+  assert.equal(find('compare-tabs: Two phones'), 'the saved comparison “Two phones”');
+  assert.throws(() => find('compare-tabs: Three phones'), /nothing that you keep/);
+  assert.match(await drop('compare-tabs: Two phones'), /^Gone: compare-tabs/);
+  assert.deepEqual(gone, ['c1']);
+  const { photos } = b.parts.photos;
+  fs.mkdirSync(photos.dir, { recursive: true });
+  fs.writeFileSync(photos.file, 'x');
+  const named = b.parts.saved.kept().map((x) => find(`${x.kind}: ${x.name}`));
+  assert.ok(named.some((n) => /photos/.test(n)));
+  assert.ok(named.every((n) => !/undefined/.test(n)), named.join('\n'));
 });
 
 test('what was made of their photos goes with one press, and never by “delete that”', async (t) => {

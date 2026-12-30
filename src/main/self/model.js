@@ -51,7 +51,7 @@ function join(ctx, { changer }) {
     async set(name, value, agent) {
       const e = find(name), front = agent === ctx.agent, said = [agent.wish, talk.said?.text].filter(Boolean).join(' . ');
       if (e.kind === 'hand') throw new Error(`${e.name} is only entered by hand: own open ${e.name.toLowerCase()} shows them where`);
-      const v = e.values.find((x) => String(x.v) === value || x.name.toLowerCase() === value.toLowerCase()), w = v ? { e, to: v.v } : [`set your ${name} to ${value}`, `make your ${name} ${value}`, `turn your ${name} ${value}`].map((s) => wish(s)).find((x) => x?.e === e);
+      const v = e.values.find((x) => String(x.v) === value || x.name.toLowerCase() === value.toLowerCase()), turned = e.kind === 'switch' && /^(?:on|off)$/i.test(value), w = turned ? { e, to: /^on$/i.test(value) } : v ? { e, to: v.v } : [`set your ${name} to ${value}`, `make your ${name} ${value}`, `turn your ${name} ${value}`].map((s) => wish(s)).find((x) => x?.e === e);
       if (!w) throw new Error(`“${value}” is no choice for ${e.name}${choices(e) ? `: ${choices(e)}` : ''}`);
       // The question is only worth something when it comes from what they said themselves, and while they are there to hear it.
       const theirs = front && !talk.by && !agent.by && speaksOf(e, said), next = require('./steps').target(e, read.get(e), w);

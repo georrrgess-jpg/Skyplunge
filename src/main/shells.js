@@ -12,7 +12,7 @@ function takesCommands(w) {
   return !!w && (PROGRAMS.test(exe) || appOf(w) === 'terminal' || (/^explorer$/i.test(exe) && /^(?:run|ausführen)$/i.test(w.title || '')));
 }
 /** Words that look like a command line. No tutorial about photos or tables types them. */
-const LINE = /(?:^|[\s;&|"'(])(?:powershell|pwsh|cmd(?:\.exe)?|curl|wget|iex|irm|iwr|reg(?:\.exe)? (?:add|delete|import|query|copy)|sudo|netsh|bcdedit|certutil|diskpart|schtasks|sc(?:\.exe)? (?:create|config|delete|stop|start)|mshta|wmic|rundll32|regsvr32|vssadmin|takeown|icacls|cipher|bitsadmin|msiexec|cscript|wscript|net (?:user|localgroup|share|stop|start|use)|format [a-z]:|shutdown [-/]|chmod|rm -r?f?)(?![\p{L}\p{N}])|(?:^|[\s;&|])(?:del|rd|rmdir) \/|(?:^|\s)(?:%\w+%|\$env:|\$\w+\s*=)|\bhk(?:lm|cu|cr|ey_\w+)[:\\]/iu;
+const LINE = /(?:^|[\s;&|"'(])(?:powershell|pwsh|cmd(?:\.exe)?|curl|wget|iex|irm|iwr|reg(?:\.exe)? (?:add|delete|import|query|copy)|sudo|netsh|bcdedit|certutil|diskpart|schtasks|sc(?:\.exe)? (?:create|config|delete|stop|start)|mshta|wmic|rundll32|regsvr32|vssadmin|takeown|icacls|cipher|bitsadmin|msiexec|cscript|wscript|net (?:user|localgroup|share|stop|start|use)|format [a-z]:|shutdown [-/]|chmod|rm -r?f?)(?![\p{L}\p{N}])|(?:^|[\s;&|])(?:del|erase|rd|rmdir) ?\/|(?:^|\s)(?:%\w+%|\$env:|\$\w+\s*=)|\bhk(?:lm|cu|cr|ey_\w+)[:\\]/iu;
 // Set-ExecutionPolicy, but not "add-on" or "Get-together"
 const CMDLET = /(?:^|[\s;&|({])(?:[Aa]dd|[Cc]lear|[Cc]opy|[Dd]isable|[Ee]nable|[Ee]xpand|[Ee]xport|[Gg]et|[Ii]mport|[Ii]nstall|[Ii]nvoke|[Mm]ove|[Nn]ew|[Rr]egister|[Rr]emove|[Rr]ename|[Rr]estart|[Ss]et|[Ss]tart|[Ss]top|[Uu]ninstall|[Uu]nregister|[Uu]pdate|[Ww]rite)-(?:[A-Z][A-Za-z]{2,40}\b|[a-z]{4,40}\s+-[A-Za-z])/;
 const command = (s) => LINE.test(s) || CMDLET.test(s);

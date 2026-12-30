@@ -414,6 +414,23 @@ test('the day’s money: a word before it runs out, then the quick way', async (
   assert.ok(Math.abs(saved - (0.798 + extra + r.now().bill * PER_MINUTE / 60)) < 1e-9, 'each billed second persisted exactly once');
 });
 
+test('the spending limit ends the line, he says so once, and it opens again when they allow more', async (t) => {
+  const r = await bench(t), { agent } = r, notices = () => r.seen.filter((c) => /spending limit is reached/.test(c.text));
+  await chat(r);
+  assert.ok(agent.spent < agent.limit);
+  agent.limit = agent.spent; // as when it is lowered on the page
+  await r.until(() => notices().length === 1, 'a word about the limit', 6000);
+  assert.equal(r.talk.live.line, null);
+  assert.ok(!r.talk.live.wanted() && !r.talk.live.may());
+  const { length } = r.line.calls;
+  r.talk.live.begins();
+  r.talk.live.hearsOf('What a lovely evening it is today');
+  await sleep(300);
+  assert.deepEqual([r.line.calls.length, notices().length], [length, 1]);
+  agent.limit = agent.spent + 1;
+  assert.ok(r.talk.live.may());
+});
+
 test('it is offered once, in writing, and never while something is going on', async (t) => {
   const r = await bench(t, { set: { conversation: 'quick' }, kept: { asked: 4 } });
   t.mock.timers.enable({ apis: ['setTimeout'] });

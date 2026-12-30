@@ -461,7 +461,16 @@ function meaning(s, { here = false, last = null, lately = [], ago = Infinity, in
   return null;
 }
 
+// What makes “grammar check” the switch and not the wish for one: that it is his, or that it is turned, set or stopped.
+const TURNS_IT = /\b(?:turn|switch|enabl|disabl|activat|deactivat|set(?! up)|chang|adjust|allow|let you|stop|don't|do not|no longer|never|always|your|bob's|settings?)\w*\b/, ON_OFF = /^ (?:\w+ )?(?:on|off)(?: again| please| for good| from now on)?(?=$|[,.;!?]| and\b)/;
 /** Whether a sentence speaks of this setting at all. */
-const speaksOf = (e, text) => named(e, flat(text)).length > 0 || e.wants.some(([r]) => r.test(flat(text)));
+function speaksOf(e, text) {
+  const t = flat(text), hits = named(e, t);
+  if (e.wants.some(([r]) => r.test(t)) || (hits.length > 0 && !e.task)) return true;
+  return hits.some(({ name }) => {
+    const at = t.indexOf(name), before = t.slice(0, at).split(/[,.;!?]| and | then | but /).at(-1);
+    return TURNS_IT.test(before + name) || ON_OFF.test(t.slice(at + name.length));
+  });
+}
 
 module.exports = { understand, wish, several, which, asked, flat, value, speaksOf };

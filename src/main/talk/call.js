@@ -123,13 +123,28 @@ class Call extends EventEmitter {
     return talk.muted || !talk.active || talk.scribe?.on || talk.screen?.blocked?.();
   }
 
+  /** Is there anything left of what he may spend before he asks? The line itself can't ask, so it ends there.
+   *  While a task of the list runs, the limit is that of the task and not theirs. */
+  room() {
+    const { spent, limit } = this.agent;
+    return !!this.talk.by || !(Number.isFinite(limit) && spent + this.running() >= limit);
+  }
+
+  /** The line closes at that limit, and he says so. It opens again once they allow more. */
+  spentUp() {
+    if (!this.line || this.room() || this.privateNow()) return false;
+    this.hangUp();
+    this.emit('notice', { text: 'My spending limit is reached, so natural conversation stops here. I ask you before I spend more.', aloud: true });
+    return true;
+  }
+
   /** Do they want it, and is he up and listening? */
   wanted() {
     const { settings, speaker } = this;
     // Session also asks this when choosing between thrifty and live words.
     // A line that cannot open should not make ordinary listening dearer.
     return settings.get('conversation') === 'natural' && !settings.sparing && !settings.sessionSaver && !this.privateNow() &&
-      !this.denied && speaker.mode() === 'natural' && !speaker.muted?.() &&
+      !this.denied && this.room() && speaker.mode() === 'natural' && !speaker.muted?.() &&
       (!!this.line || (Date.now() >= this.restUntil && this.allowance.left() > LAST_USD));
   }
 
@@ -219,7 +234,7 @@ class Call extends EventEmitter {
       Object.assign(this, { denied: false, restUntil: 0, failures: 0, voice: 0 });
       return this.cancel();
     }
-    if ((this.line || this.ringing) && !this.wanted()) this.hangUp();
+    if (!this.spentUp() && (this.line || this.ringing) && !this.wanted()) this.hangUp();
     this.show();
   }
 
@@ -309,7 +324,7 @@ class Call extends EventEmitter {
 
   tick() {
     const { line, talk, allowance } = this, now = Date.now();
-    if (!line) return;
+    if (!line || this.spentUp()) return;
     if (!this.wanted()) return this.hangUp();
     // The other side goes by the sound it gets, so between their sentences it gets silence, made here.
     const behind = now - line.startedAt - line.sent;

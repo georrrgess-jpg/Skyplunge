@@ -1,7 +1,8 @@
 'use strict';
 // Quietly finds out whether there is a newer Bob, and on the user's press fetches it, checks it and starts it.
 // GitHub is asked at most once a day, for the newest release and nothing else; the question holds nothing about the user.
-// What was fetched is started only when its size and its SHA-256 are those that GitHub gives for it.
+// What was fetched is started only when its size and its SHA-256 are those that GitHub gives for it. He never makes way for it
+// in the middle of work, nor when the installer has not come up.
 // Whatever fails by itself fails silently. After a press it is told in a sentence, with the page of the release as the way out.
 const crypto = require('crypto');
 const fs = require('fs');
@@ -11,7 +12,7 @@ const { writeSync } = require('../safe-file');
 const ASK = 'https://api.github.com/repos/georrrgess-jpg/Skyplunge/releases/latest';
 const PAGE = 'https://github.com/georrrgess-jpg/Skyplunge/releases';
 const FILE = 'Bob-Setup.exe', TEMP = 'bob-update-';
-const DAY = 864e5, HOUR = 3600e3, SOON = 90e3, AGAIN = 60e3;
+const DAY = 864e5, HOUR = 3600e3, SOON = 90e3, AGAIN = 60e3, UP = 1200;
 const MOST = 600 << 20; // no installer of his is ever that large
 
 // What one may ask him about himself. "Check for updates" alone may as well mean Windows, and goes on to the model.
@@ -30,28 +31,55 @@ function later(a, b) {
   const at = x.findIndex((n, i) => n !== y[i]);
   return at >= 0 && x[at] > y[at];
 }
-const ours = (url) => typeof url === 'string' && url.toLowerCase().startsWith(`${PAGE.toLowerCase()}/`);
+/** Is it a page or a file of his own releases? Read as a browser reads it, so that no “..” leads out of there. */
+function ours(url) {
+  if (typeof url !== 'string' || url.length > 500) return false;
+  try {
+    const u = new URL(url), home = new URL(PAGE);
+    return u.origin === home.origin && !u.username && !u.password && u.pathname.toLowerCase().startsWith(`${home.pathname.toLowerCase()}/`);
+  } catch {
+    return false;
+  }
+}
+/** The installer of this very version, and all that is needed to check it, or null. */
+function whole(version, { url, size, sha } = {}) {
+  if (!(Number.isSafeInteger(size) && size > 0 && size < MOST) || !/^[\da-f]{64}$/.test(sha) || !ours(url)) return null;
+  const [tag, name] = new URL(url).pathname.split('/').slice(-2);
+  return name === FILE && numbers(tag).join('.') === version ? { url, size, sha } : null;
+}
+/** What he noted down may have been changed or cut short on the disk, so it is looked at like an answer from outside. */
+function noted(latest) {
+  if (!latest || typeof latest !== 'object' || !numbers(latest.version).length) return null;
+  const version = numbers(latest.version).join('.');
+  return { version, page: ours(latest.page) ? latest.page : `${PAGE}/latest`, at: Number(latest.at) || 0, file: whole(version, latest.file || {}) };
+}
 
 /** What GitHub says of a release, as far as it is of use. @returns null for a draft, a trial version or something else altogether */
 function reading(r) {
   if (!r || typeof r !== 'object' || r.draft || r.prerelease || !numbers(r.tag_name).length) return null;
   const file = (Array.isArray(r.assets) ? r.assets : []).find((a) => a?.name === FILE);
   const sha = /^sha256:([\da-f]{64})$/i.exec(file?.digest || '')?.[1]?.toLowerCase() || '';
-  const whole = file && file.size > 0 && file.size < MOST && sha && ours(file.browser_download_url);
-  return { version: numbers(r.tag_name).join('.'), page: ours(r.html_url) ? r.html_url : `${PAGE}/latest`, at: Date.parse(r.published_at) || 0, file: whole ? { url: file.browser_download_url, size: file.size, sha } : null };
+  const version = numbers(r.tag_name).join('.');
+  return { version, page: ours(r.html_url) ? r.html_url : `${PAGE}/latest`, at: Date.parse(r.published_at) || 0, file: whole(version, { url: file?.browser_download_url, size: file?.size, sha }) };
+}
+
+async function shaOf(file) {
+  const sum = crypto.createHash('sha256');
+  for await (const bytes of fs.createReadStream(file)) sum.update(bytes);
+  return sum.digest('hex');
 }
 
 class Updates {
   /**
-   * @param o { file: where he notes it, version: his own, known: whether the user has met him before, temp: folder, fetch, start: async (exe), changed: () => void, stall: ms without a byte }
+   * @param o { file: where he notes it, version: his own, known: whether the user has met him before, temp: folder, fetch, start: async (exe), busy: () => is he at work, changed: () => void, stall: ms without a byte }
    */
   constructor(o) {
-    Object.assign(this, { now: Date.now, stall: 45e3, changed() {} }, o);
+    Object.assign(this, { now: Date.now, stall: 45e3, changed() {}, busy: () => false }, o);
     Object.assign(this, { doing: '', part: 0, trouble: '' });
     this.saved = { at: 0, heard: 0, latest: null, away: '', was: '' }; // asked at, and answered at: only an answer says that he is the newest
     try {
       const { at, heard, latest, away, was } = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      this.saved = { at: Number(at) || 0, heard: Number(heard) || 0, latest: latest && numbers(latest.version).length ? latest : null, away: String(away || ''), was: String(was || '') };
+      this.saved = { at: Number(at) || 0, heard: Number(heard) || 0, latest: noted(latest), away: String(away || ''), was: String(was || '') };
     } catch {}
     /** Since the last time he was started he has become a newer one. */
     this.fresh = this.saved.was ? later(this.version, this.saved.was) : !!this.known; // the ones before 3.9 did not write down which they were
@@ -129,6 +157,16 @@ class Updates {
     }
   }
 
+  /** What was fetched before and not started is taken once more, when it is still what it was. */
+  async fetched(file) {
+    const { ready } = this;
+    this.ready = null;
+    if (ready?.sha === file.sha && (await shaOf(ready.exe).catch(() => '')) === file.sha) return (this.ready = ready).exe;
+    const exe = await this.get(file);
+    this.ready = { exe, sha: file.sha };
+    return exe;
+  }
+
   move(part) {
     if (part < 1 && part - this.part < 0.01) return;
     this.part = part;
@@ -145,7 +183,9 @@ class Updates {
       const { newer } = this;
       if (!newer) return void (this.doing = '');
       if (!newer.file) throw trouble('GitHub does not say what the file should be like, so I can’t check it.');
-      const exe = await this.get(newer.file);
+      const exe = await this.fetched(newer.file);
+      // Fetching it takes minutes, and he may have been given something to do meanwhile.
+      if (this.busy()) throw trouble('It’s fetched and checked, but I’m on a job now. Press again when I’m done.');
       this.doing = 'starting';
       this.changed();
       await this.start(exe);
@@ -153,6 +193,12 @@ class Updates {
       console.error('The update did not work:', e.message);
       Object.assign(this, { doing: '', trouble: `${e.plain ? e.message : 'The download did not come through.'} You can also get it from the release page.` });
     }
+    this.changed();
+  }
+
+  /** It came to nothing after all, and he is still here. */
+  stayed(why) {
+    Object.assign(this, { doing: '', trouble: `${why} You can also get it from the release page.` });
     this.changed();
   }
 
@@ -170,14 +216,23 @@ class Updates {
 module.exports = (ctx, more = {}) => {
   const { app, settings, home, shell, agent, talk, onQuit, onSettings } = ctx;
   const on = () => settings.get('updates') !== false;
+  /** Is he at something that would be lost with him? Jobs in front, beside and in line, answers, pictures, dictation, a film. */
+  const working = () => !!(agent?.running || agent?.approval || agent?.studio?.job || talk?.busy > 0 || talk?.answering || talk?.held || talk?.compose?.on || talk?.scribe?.on || talk?.review?.busy?.() ||
+    talk?.jobs?.asides?.length || talk?.jobs?.queue?.length || talk?.jobs?.starting || talk?.jobs?.rendering || talk?.jobs?.awaiting || ctx.parts?.tutorials?.filming?.());
   const updates = new Updates({
     file: path.join(app.getPath('userData'), 'updates.json'), temp: app.getPath('temp'), version: app.getVersion(), known: !!settings.get('onboarded'),
     fetch: more.fetch || ((url, options) => require('electron').net.fetch(url, options)), // Electron's own goes through the proxy of the PC
     changed: () => (home.tell('news', view()), home.tell('start', {})),
+    busy: working,
     async start(exe) {
-      await (more.launch || launch)(exe);
-      // The installer waits for him to be gone, puts the new one in place and starts it.
-      setTimeout(() => app.quit(), 1200);
+      const installer = await (more.launch || launch)(exe);
+      // The installer waits for him to be gone, puts the new one in place and starts it. When it is gone first (blocked by
+      // Windows or a virus scanner, or closed), he would leave for nothing.
+      setTimeout(() => {
+        if (installer?.gone?.()) return updates.stayed('The installer closed again before it began, so I stayed.');
+        if (working()) return updates.stayed('The installer is waiting, but I’m on a job. Close me when I’m done, and it goes on.');
+        app.quit();
+      }, UP);
     },
     ...more.updates,
   });
@@ -207,7 +262,7 @@ module.exports = (ctx, more = {}) => {
       return view();
     },
     async install() {
-      if (agent?.running || talk?.jobs?.asides?.length) throw new Error('I’m still on a job. Let me finish it or stop me, then press again.');
+      if (working()) throw new Error('I’m still on a job. Let me finish it or stop me, then press again.');
       await updates.install();
       return view();
     },
@@ -249,6 +304,6 @@ module.exports = (ctx, more = {}) => {
 const launch = (exe) => new Promise((done, failed) => {
   const child = require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore', cwd: path.dirname(exe) });
   child.once('error', () => failed(trouble('Windows did not let me start it.')));
-  child.once('spawn', () => (child.unref(), done()));
+  child.once('spawn', () => (child.unref(), done({ gone: () => child.exitCode !== null || child.signalCode !== null })));
 });
 Object.assign(module.exports, { Updates, later, reading, ASK, PAGE });

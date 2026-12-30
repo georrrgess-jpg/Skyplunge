@@ -339,3 +339,28 @@ test('full strength for today ends the cheapest way for today as well, so that t
   assert.match(p.captions.at(-1).text, /Full strength for the rest of the day/);
   assert.deepEqual(today, ['']);
 });
+
+test('after a dear day he is back at full strength at midnight, without anything having to cost money first', (t) => {
+  const p = start(t), { settings } = p.ctx, dear = () => { p.api.purse.add(2); p.talk.emit('late-paid', { kind: 'think', usd: 0.01 }); };
+  p.settings.easyAfter = 1;
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 11, 28, 23, 0) });
+  dear();
+  assert.equal(settings.sparing, true);
+  t.mock.timers.tick(3602e3);
+  assert.equal(settings.sparing, false);
+  dear();
+  assert.equal(settings.sparing, true);
+  // The PC slept through the next midnight, so no clock rang. The first request finds it out.
+  t.mock.timers.setTime(new Date(2026, 11, 30, 8, 0).getTime());
+  p.talk.emit('asked', 'hello', {});
+  assert.equal(settings.sparing, false);
+});
+
+test('“Full strength today” also takes back the cheapest step for today, and the pages hear of it', (t) => {
+  const p = start(t);
+  let heard = 0;
+  Object.assign(p.ctx, { broadcast: () => heard++ });
+  Object.assign(p.ctx.settings, { sessionSaver: true, forToday(level) { this.sessionSaver = level === 'cheapest'; } });
+  p.listeners['island:full']();
+  assert.deepEqual([p.ctx.settings.sessionSaver, heard], [false, 1]);
+});

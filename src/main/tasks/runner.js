@@ -534,7 +534,7 @@ class Runner extends EventEmitter {
     this.set(job.id, { state: 'running', text: '', until: 0, of: 0, at: 0 });
     for (const [name, fn] of Object.entries(on)) talk.on(name, fn);
     agent.on?.('did', did);
-    const { epoch } = talk, spent = agent.spent, limit = agent.limit;
+    const { epoch } = talk, spent = agent.spent, limit = agent.limit, budget = settings.get('budget');
     // Session restricts local tasks to the shortcut executor. Changing the
     // shared limit or leaving a note would affect unrelated requests meanwhile.
     const allowance = job.localOnly ? 0 : job.asked ? settings.get('budget') : Math.max(0, this.left());
@@ -549,7 +549,7 @@ class Runner extends EventEmitter {
       agent.off?.('did', did);
       if (!job.localOnly) {
         if (agent.sideNotes) agent.sideNotes = agent.sideNotes.filter((n) => n !== note); // it was done without the model
-        if (agent.limit < limit) agent.limit = limit;
+        if (agent.limit < limit && settings.get('budget') === budget) agent.limit = limit; // one that they have set meanwhile stays
       }
       if (talk.by === job) talk.by = null;
     };

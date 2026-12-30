@@ -4,7 +4,7 @@
 const { mnemonic } = require('./menus/labels');
 
 const RISKY_LABEL =
-  /\b(send|post|publish|tweet|share now|reply|forward|delete|remove|erase|discard|empty (the )?(trash|recycle bin)|move to (the )?(trash|recycle bin|bin)|clear (all )?(browsing |site )?(data|history)|buy|purchase|pay|place (your |my |an? )?(order|bid)|(complete|confirm|finish) (the |your |my )?(order|purchase|payment|booking|reservation)|bid now|order now|check ?out|book now|reserve|subscribe|unsubscribe|donate|transfer|withdraw|deposit|uninstall|format|factory reset|reset (this )?pc|sign (the )?(document|contract)|deactivate|close account|cancel (the |your |my |this )?(subscription|order|booking|membership)|submit)\b/i;
+  /\b(send|post|publish|tweet|share now|reply|forward|delete|remove|erase|discard|empty (the )?(trash|recycle bin)|move to (the )?(trash|recycle bin|bin)|clear (all )?(the |your |my )?(browsing |site |search |watch |download )?(data|history)|buy|purchase|pay|place (your |my |an? )?(order|bid)|(complete|confirm|finish) (the |your |my )?(order|purchase|payment|booking|reservation)|bid now|order now|check ?out|book now|reserve|subscribe|unsubscribe|donate|transfer|withdraw|deposit|uninstall|format|factory reset|reset (this )?pc|sign (the )?(document|contract)|deactivate|close account|cancel (the |your |my |this )?(subscription|order|booking|membership)|submit)\b/i;
 
 // The same buttons in the languages that programs and sites here are most often in. They stand at the beginning, or are all there is.
 const RISKY_ABROAD = new RegExp(`^(?:${[
@@ -19,19 +19,51 @@ const RISKY_ABROAD = new RegExp(`^(?:${[
 const RISKY_FAR = /送信|削除|購入|支払|注文|发送|發送|删除|刪除|购买|購買|付款|삭제|보내기|구매|결제/; // what is done stands at the end there
 const HARMLESS_ABROAD = /filter|sortier|\btri(?:er)?\b|ordenar|ordina per|cookies?/i;
 
-// Words that make a match above harmless. "New post" only opens an empty one, but "Publish new post" sends it out, so a word before it keeps the question.
+// What is harmless about a label is taken out of it, and only then is the rest looked at. So one harmless word never covers a
+// risky one beside it: “Submit search” is fine, “Delete search history” and “Submit and do not ask again” are not.
+// "New post" only opens an empty one, but "Publish new post" sends it out, so a word before it keeps the question.
 // Cancel closes a box, but not when it ends something they pay for or have booked.
-const HARMLESS_LABEL =
-  /\b(submit search|search|reply (box|field|area|input)|message (box|field)|text (box|field|area)|input|composer|(?:send|reply|post|forward|share|delete|remove|submit) (?:tab|menu|options|settings|a copy to me)|send (?:to back|backward)(?! [a-z])|(?:(?:create|write|add|start|compose|make) (?:a )?|(?<![a-z] ))new post|sort|filter|play ?list|formatting|format (menu|painter|cells|tab|options)|post(s)? (title|by|from)|undo|cancel(?! (?:the |your |my |this )?(?:subscription|order|booking|membership)\b)|don'?t|do not)\b/i;
+const HARMLESS = [
+  // Not doing it, or taking it back, goes for all that follows in the same breath: “Don’t send”, “Cancel delete”, “Undo post”.
+  /\b(?:don't|dont|do not|never)\b.*?(?=[,.;!?]|\band\b|\bthen\b|\bbut\b|$)/gi,
+  /\b(?:undo|cancel(?! (?:the |your |my |this )?(?:subscription|order|booking|membership)\b))\b.*?(?=[,.;!?]|\band\b|\bthen\b|\bbut\b|\bor\b|$)/gi,
+  // A place to look for things, whatever the things are called.
+  /^\W*(?:(?:type|press|start typing|enter|click|tap)\b.{0,30}? to )?(?:search|filter|sort|find)\b.*?(?=[,.;!?&/]|\band\b|\bthen\b|$)/gi,
+  /\bsubmit (?:(?:the|your|my|this|a) )?(?:\w+ )?search\b(?! \w)|\b(?:post|reply|order|transfer|payment)s? (?:search|filter|sort)\b/gi,
+  /\b(?:remove|delete|clear) (?:all )?(?:the |this |these |your )?(?:\w+ )?(?:filters?|sort(?:ing)?(?: order)?|formatting)\b(?! \w)/gi,
+  // A field to write in: “Reply box”, “Send a message text box”, “Post composer”. Not “Delete text box”, which does something.
+  /\b(?:(?:send|reply|post|forward|publish|tweet|submit|(?:pay|transfer|order|deposit|withdraw|donate|bid|purchase)(?=[^,.;]* (?:amount|sum|number|date|name|note|reference)\b))\b[^,.;]{0,40}? )(?:box|field|area|input|composer|editor)\b(?! \w)/gi,
+  // Where such things are chosen, and not the thing itself
+  /\b(?:(?:send|reply|post|forward|share|submit) (?:tab|menu|options|settings|a copy to me)|(?:delete|remove) options)\b(?! [a-z])|\bsend (?:to back|backward)(?! [a-z])/gi,
+  /(?:\b(?:create|write|add|start|compose|make) (?:a )?|(?<![a-z] ))new post\b/gi,
+  /\bformat (?:menu|painter|cells|tab|options)\b|\bremove (?:\w+ ){0,3}from (?:\w+ ){0,2}play ?list\b/gi,
+  /^\W*posts? (?:title|by|from)\b.*|\bposts? (?:title|by|from)\b/gi,
+];
 
 const CHAT_WINDOW =
   /\b(whatsapp|discord|slack|teams|messenger|telegram|signal|instagram|messages|imessage|google chat|snapchat|wechat|linkedin messaging|x \/ messages|direct messages)\b/i;
 
 const TERMINAL_WINDOW = /\b(terminal|powershell|command prompt|cmd\.exe|windows powershell|bash|wsl|ubuntu)\b/i;
 
-const DANGEROUS_COMMAND =
-  /(\brm\s+\S|\brmdir\b|\bdel\s|\berase\s|remove-item|\bri\s+\S|clear-content|\brd\s+\S|\btaskkill\b|stop-process|\bformat(\.com)?\s+[a-z]:|\bdiskpart\b|\breg\s+delete|\bshutdown\b|stop-computer|restart-computer|\bmkfs|\bdd\s+if=|git\s+push\s+.*(--force|-f\b|--delete|--mirror)|git\s+reset\s+--hard|git\s+clean\s+-\w*f|git\s+branch\s+-D|git\s+checkout\s+(--\s+)?\.|\b(npm|yarn|pnpm|cargo)\s+(un)?publish|twine\s+upload|docker\s+(system|volume|image)\s+prune|kubectl\s+delete|terraform\s+(apply|destroy)|drop\s+(table|database|schema)|truncate\s+table|delete\s+from|format-volume|clear-disk|set-executionpolicy|invoke-expression|\biex\b|(curl|wget|iwr|irm)[^|]*\|\s*(sh|bash|iex|powershell))/i;
+const DANGEROUS_COMMAND = new RegExp([
+  // files that are gone for good, also written without a blank: del/f/s/q, rd/s
+  /\brm\s+\S|\brmdir\b|\b(?:del|erase)[ \t]|(?<![\w./\\-])(?:del|erase|rd)\/\w|remove-item|\bri\s+\S|clear-content|\brd\s+\S/,
+  // programs, disks, the PC
+  /\btaskkill\b|stop-process|\bformat(?:\.com)?\s+(?:\/\S+\s+)*[a-z]:|\bdiskpart\b|\bshutdown\b|stop-computer|restart-computer|\bmkfs|\bdd\s+if=|format-volume|clear-disk|vssadmin\s+delete/,
+  // the registry
+  /\breg(?:\.exe)?\s+(?:add|delete|import|restore|load|unload)\b|\bregedit(?:\.exe)?\s+[/-]s\b/,
+  // what others work with too
+  /git\s+push\s+.*(?:--force|-f\b|--delete|--mirror)|git\s+reset\s+--hard|git\s+clean\s+-\w*f|git\s+branch\s+-D|git\s+checkout\s+(?:--\s+)?\.|\b(?:npm|yarn|pnpm|cargo)\s+(?:un)?publish|twine\s+upload|docker\s+(?:system|volume|image)\s+prune|kubectl\s+delete|terraform\s+(?:apply|destroy)|drop\s+(?:table|database|schema)|truncate\s+table|delete\s+from/,
+  // a command that nobody can read, or that comes straight from the internet. PowerShell takes any beginning of -EncodedCommand.
+  /set-executionpolicy|invoke-expression|\biex\b|\b(?:powershell|pwsh)(?:\.exe)?\b.*\s[-/–](?:ec?|en(?:c\w*)?|(?:ep|ex\w*)\s+(?:bypass|unrestricted))(?![\w-])/,
+  /\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^|]{0,2000}\|\s*(?:sudo\s+)?(?:sh|bash|zsh|cmd|python3?(?!\s+-m))\b|\|\s*(?:pwsh|powershell)\b/,
+].map((r) => r.source).join('|'), 'i');
+// cmd passes over ^ and "" within a word and PowerShell over a backtick, so d^el is del as well.
+const dangerous = (typed) => DANGEROUS_COMMAND.test(typed) || (/[\^`]|""|''/.test(typed) && DANGEROUS_COMMAND.test(typed.replace(/[\^`]|""|''/g, '')));
 
+// Where text is only text. "Teams meeting.docx - Word" is no chat, whatever it is called.
+const DOCUMENTS = new Set(['word', 'excel', 'powerpoint', 'lowriter', 'localc', 'gdocs', 'gsheets', 'gslides', 'notepad']);
+const EDITORS = ['terminal', 'vscode', 'visualstudio', 'jetbrains']; // editors have a terminal inside them too, and nothing tells which of the two has the cursor
 const FILE_WINDOW = /\b(file explorer|explorer|pcmanfm|thunar|desktop|downloads|documents|pictures|recycle bin)\b/i;
 
 // Windows asks this when a file of that name is there already. The old one would be gone for good.
@@ -47,6 +79,11 @@ const replaces = (name) => GOES_AHEAD.test(mnemonic(name || '').trim());
 
 const THROWS = 'Go on without saving? The changes would be lost.';
 
+const quoted = (text) => `“${text.trim().slice(0, 80)}”?`;
+/** The question names the part that is dangerous, which in a long text may stand far below its beginning. */
+const runs = (text) => `Run ${quoted(dangerous(text.trim().slice(0, 80)) ? text : text.split(/[\r\n]+/).find(dangerous) || text)}`;
+const sends = (text) => `Send ${quoted(text)}`;
+
 function labelRisk(label) {
   if (!label) return null;
   // Native menus can report D&elete, S&end or &Löschen. Keep the raw
@@ -57,10 +94,9 @@ function labelRisk(label) {
 function riskIn(label) {
   const abroad = RISKY_ABROAD.exec(label.trim()) || (label.length < 16 && RISKY_FAR.exec(label));
   if (abroad && !HARMLESS_ABROAD.test(label)) return abroad[0];
-  const m = RISKY_LABEL.exec(label);
-  if (!m) return null;
-  if (HARMLESS_LABEL.test(label)) return null;
-  return m[0];
+  if (!RISKY_LABEL.test(label)) return null;
+  const rest = HARMLESS.reduce((t, re) => t.replace(re, ' | '), label.replace(/[‘’]/g, "'")); // the bar keeps the words on both sides apart
+  return RISKY_LABEL.exec(rest)?.[0] || null;
 }
 
 /**
@@ -84,10 +120,18 @@ function assess(cmd, ctx = {}) {
     return null;
   }
 
+  const shell = TERMINAL_WINDOW.test(title) || EDITORS.includes(ctx.app), chat = CHAT_WINDOW.test(title) && !DOCUMENTS.has(ctx.app) && !EDITORS.includes(ctx.app);
+  // A line break in what is pasted is an Enter to a command window, and some of them ask for none: there any text may run.
+  if (['paste', 'write'].includes(cmd.op)) {
+    const text = (ctx.typed || '') + (cmd.text || ''), lines = /[\r\n]/.test(cmd.text || '');
+    if ((lines || ctx.app === 'terminal') && shell && dangerous(text)) return runs(text);
+    return lines && chat && text.trim() ? sends(text) : null;
+  }
+
   const presses =
     cmd.op === 'key'
       ? cmd.combos.map((c) => c.join('+'))
-      : cmd.op === 'type' && /\n/.test(cmd.text)
+      : cmd.op === 'type' && /[\r\n]/.test(cmd.text)
         ? ['enter']
         : [];
   if (!presses.length) return null;
@@ -98,20 +142,14 @@ function assess(cmd, ctx = {}) {
   const typed = (ctx.typed || '') + (cmd.op === 'type' ? cmd.text : '');
   const enter = presses.some((p) => /^(ctrl\+|win\+)?(enter|return)$/.test(p));
 
-  // Editors have a terminal inside them too, and nothing tells which of the two has the cursor.
-  const shell = TERMINAL_WINDOW.test(title) || ['terminal', 'vscode', 'visualstudio', 'jetbrains'].includes(ctx.app);
-  if (enter && shell && DANGEROUS_COMMAND.test(typed)) {
-    return `Run “${typed.trim().slice(0, 80)}”?`;
-  }
-  if (enter && CHAT_WINDOW.test(title) && ctx.unseen) return 'Send this?';
-  if (enter && CHAT_WINDOW.test(title) && typed.trim()) {
-    return `Send “${typed.trim().slice(0, 80)}”?`;
-  }
+  if (enter && shell && dangerous(typed)) return runs(typed);
+  if (enter && chat && ctx.unseen) return 'Send this?';
+  if (enter && chat && typed.trim()) return sends(typed);
   if (presses.some((p) => p === 'ctrl+enter')) return 'Send this?';
   if (presses.includes('alt+s') && (/^outlook/.test(ctx.app) || /\boutlook\b|- message\b/i.test(title))) return 'Send this email?';
   // "Press delete three times" goes on to the files after it.
   const times = presses.filter((p) => /^(?:shift\+)?del(?:ete)?$/.test(p)).length;
-  if (presses.some((p) => p === 'shift+delete')) return times > 1 ? `Permanently delete ${times} items, one after the other?` : 'Permanently delete the selected item?';
+  if (presses.some((p) => /^shift\+del(?:ete)?$/.test(p))) return times > 1 ? `Permanently delete ${times} items, one after the other?` : 'Permanently delete the selected item?';
   // On Windows 10 a folder's window is called what the folder is called, so the name says nothing there.
   if (times && (FILE_WINDOW.test(title) || ctx.app === 'explorer')) return times > 1 ? `Delete ${times} files, one after the other?` : 'Delete the selected file?';
   return null;

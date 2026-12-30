@@ -153,7 +153,59 @@ test('the page says today, the month at this rate, and the dearest three in thei
   assert.equal(v.rate, (4.25 / 2) * 23, 'the first cost was on the 9th: two days so far, 23 until the end');
   assert.deepEqual(v.dearest.map((x) => [x.text, x.usd]), [['Trains to Milan', 0.02], ['Compare three laptops', 0.014], ['Open my mail', 0.002]]);
   ctx.settings.set({ keepUndo: 0 });
-  assert.deepEqual(page.view().dearest.map((x) => x.text), ['Trains to Milan'], 'without a history nothing of it is shown');
+  assert.deepEqual(page.view().dearest, [], 'without a history nothing of it is shown, neither jobs nor what he did beside');
+});
+
+test('what was asked is not kept on the cost page without a history, in private, for another account or once the history is wiped', (t) => {
+  const { page, ctx } = setup(t), said = () => page.view().dearest.map((x) => x.text);
+  const beside = (title) => ctx.talk.emit('caption', { kind: 'done', title, text: 'Done.', spent: { usd: 0.01 } });
+  ctx.settings.set({ keepUndo: 0 });
+  beside('Letter to my doctor');
+  ctx.settings.set({ keepUndo: 7 });
+  assert.deepEqual(said(), []);
+  ctx.agent.assistPrivate = () => true;
+  beside('A private matter');
+  ctx.agent.assistPrivate = () => false;
+  assert.deepEqual(said(), []);
+  for (const event of ['account-changed', 'history-cleared']) {
+    beside('Trains to Milan');
+    assert.deepEqual(said(), ['Trains to Milan']);
+    ctx.talk.emit(event);
+    assert.deepEqual(said(), [], event);
+  }
+});
+
+test('a new limit on the page counts at once, also for what is going on, and never below what is spent', (t) => {
+  const { page, ctx } = setup(t), { agent } = rig(t, { budget: 4 });
+  const { newBudget } = Object.getPrototypeOf(agent);
+  Object.assign(ctx.agent, { spent: 1.5, limit: 4, settings: ctx.settings, newBudget });
+  assert.equal(page.sum({ key: 'budget', usd: 2 }).limit, 2);
+  assert.equal(ctx.agent.limit, 2);
+  page.sum({ key: 'budget', usd: 1 });
+  assert.equal(ctx.agent.limit, 1.5, 'he asks before the next cent');
+  assert.equal(page.sum({ key: 'budget', usd: 10 }).left, 8.5);
+  page.sum({ key: 'talkLimit', usd: 3 });
+  assert.equal(ctx.agent.limit, 10, 'the other sums leave it alone');
+});
+
+test('raising the limit while he asks whether to go on is not topped up by the yes', async (t) => {
+  const { agent } = rig(t, { budget: 1 }), { get } = agent.settings;
+  agent.spent = 1;
+  const asked = agent.withinBudget();
+  agent.settings.get = (k) => (k === 'budget' ? 3 : get(k));
+  agent.newBudget();
+  agent.answer(true);
+  assert.equal(await asked, true);
+  assert.equal(agent.limit, 3);
+});
+
+test('at midnight the voice, the bar and the pages hear that the step for today is over', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 11, 28, 23, 0) });
+  const { page, events } = setup(t);
+  page.level({ level: 'cheapest', only: true });
+  events.length = 0;
+  t.mock.timers.tick(3602e3);
+  assert.deepEqual(events, ['rest', 'warm', 'broadcast']);
 });
 
 test('what a week would have cost goes by the pace of each day', (t) => {

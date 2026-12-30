@@ -356,6 +356,7 @@ class Voice extends EventEmitter {
         line.speed = this.speed;
         this.repace(line.tempo, ws);
         line.sent = true;
+        line.session = this.session?.();
         ws.send(
           JSON.stringify({
             type: 'response.create',
@@ -491,7 +492,7 @@ class Voice extends EventEmitter {
       if (usage && !this.billed.has(id)) {
         this.billed.add(id);
         if (this.billed.size > 128) this.billed.delete(this.billed.values().next().value);
-        this.charge(usage);
+        this.charge(usage, line?.session);
       }
     }
     if (!line || line.cancelled || this.current !== line || !this.natural(line)) return;
@@ -521,12 +522,12 @@ class Voice extends EventEmitter {
     }
   }
 
-  charge(usage) {
+  charge(usage, session) {
     if (!usage) return;
     const i = usage.input_token_details || {}, o = usage.output_token_details || {};
     const cached = i.cached_tokens || 0;
     const audio = o.audio_tokens ?? usage.output_tokens ?? 0;
-    this.emit('cost', (((usage.input_tokens || 0) - cached) * PRICE.text + cached * PRICE.cached + (o.text_tokens || 0) * PRICE.textOut + audio * PRICE.audioOut) / 1e6);
+    this.emit('cost', (((usage.input_tokens || 0) - cached) * PRICE.text + cached * PRICE.cached + (o.text_tokens || 0) * PRICE.textOut + audio * PRICE.audioOut) / 1e6, session);
   }
 
   // --- kept lines -------------------------------------------------------------
