@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { Craft, TOOLS } = require('../src/main/craft');
 const { make } = require('../src/main/craft/maker');
+const { aware } = require('../src/main/crew/aware');
 const { made } = require('../src/main/crew/made');
 const critic = require('../src/main/critic');
 const planner = require('../src/main/crew/plan');
@@ -41,6 +42,11 @@ test('each part of a wish goes to the tool that makes it, after what it needs', 
     'create a website for my band, a logo and a demo song': 'true program picture music',
     'design a business card and a letterhead for Miller & Sons': 'true picture picture',
     'make a thumbnail for my video, and a title and description for it': 'true picture think<1',
+    'build a low-poly fox in Blender, make a lo-fi beat and then make a short video with both': 'true blender music film<1,2',
+    'make a beat, render a spinning vinyl in Blender, and put them together into a video': 'true music blender film<1,2',
+    'make a logo and a jingle, then a short video with them': 'true picture music film<1,2',
+    'write an essay about bees, make a poster about bees and a beat, and put everything on a website': 'true think picture music program<1,2,3',
+    'write an essay about bees and turn it into slides': 'true think slides<1',
   };
   for (const [wish, parts] of Object.entries(says)) assert.equal(short(made(wish)), parts, wish);
 });
@@ -50,7 +56,8 @@ test('one thing stays one thing, and what is not plain is asked about instead of
   for (const wish of ['make a logo with a fox and a mountain', 'make a poster with a fox, a tree and a moon on it', 'build a chess set in Blender with a king, a queen and pawns', 'make a jazz song with piano, bass and drums', 'make a beat like Drake and Travis Scott', 'make slides about Blender and FL Studio', 'make a house in blender with a garden, a pool and a garage']) assert.equal(made(wish)?.parts.length, 1, wish);
   for (const wish of ['write a story about a fox and a rabbit', 'find a poster of the Eiffel Tower and buy it', 'compare Blender and Maya and write a summary', 'write an essay about how to make a beat and why music matters', 'open Spotify and play lo-fi beats', 'write an essay and send it to Sam', 'turn down the volume']) assert.equal(made(wish), null, wish);
   // The trailer is nobody's by its words, and the show notes may be about the recording: one small question to the model decides.
-  for (const wish of ['make a 90 bpm beat, a poster for the concert and a short trailer with the beat under it', 'cut my podcast recording, make a cover for it and write the show notes']) assert.equal(made(wish).sure, false, wish);
+  // A film needs something to show, and a printer is no tool of his.
+  for (const wish of ['make a beat and then a video with it', 'make a logo and print it', 'make a 90 bpm beat, a poster for the concert and a short trailer with the beat under it', 'cut my podcast recording, make a cover for it and write the show notes']) assert.equal(made(wish).sure, false, wish);
 });
 
 test('“it” is what was made a moment ago, and an older thing is meant by its name', (t) => {
@@ -61,6 +68,37 @@ test('“it” is what was made a moment ago, and an older thing is meant by its
   assert.deepEqual([...made('make a poster for it', { others: [logo, song] }).jobs.values()], []); // a poster can be made without the song
   assert.deepEqual([...made('make slides from it', { others: [logo, song] }).jobs.values()], [song]);
   assert.equal(made('make slides from it', { others: [logo] }), null, 'what was over hours ago is not “it”');
+});
+
+test('a wish is understood as it is spoken, and nothing of it is lost', (t) => {
+  real(t);
+  const says = {
+    'hey Bob could you um write me an essay about the French revolution and while you are at it build a low-poly guillotine in Blender please': 'true think blender',
+    'okay so make me a, uh, logo for my band and then while you’re at it also a jingle': 'true picture music',
+    'and now write a poem about the sea and hmm a beat that fits': 'true think music',
+  };
+  for (const [wish, parts] of Object.entries(says)) assert.equal(short(made(wish)), parts, wish);
+});
+
+test('what is there already goes into something new, or into another thing that is there', (t) => {
+  real(t);
+  const job = (id, tool, title, ago) => ({ id, kind: 'craft', tool, title, text: `make a ${title}`, made: `made-${id}`, ended: 'done', endedAt: Date.now() - ago * 60e3 });
+  const others = [job('l', 'picture', 'logo for Skyline Coffee', 9), job('p', 'picture', 'poster with it', 6), job('j', 'music', 'jingle that fits', 3), { id: 'w', kind: 'pc', title: 'Document with the poster', text: 'Put the poster into a new document', ended: 'done', endedAt: Date.now() - 60e3 }];
+  const says = {
+    'put the logo on a flyer': 'true picture<job:l',
+    'use the logo in a presentation about coffee': 'true slides<job:l',
+    'put the jingle under a video of the poster': 'true film<job:p,job:j', // the poster itself, not the document that it went into
+    'put the logo into a new Word document': 'true pc<job:l',
+    'put the poster into a Word document with a short text about the shop': 'true think pc<1,job:p',
+  };
+  for (const [wish, parts] of Object.entries(says)) assert.equal(short(made(wish, { others })), parts, wish);
+  const [lay] = made('add the logo to the poster', { others }).parts;
+  assert.deepEqual([lay.kind, lay.project, lay.after], ['craft:picture', 'made-p', ['job:l']], 'the poster goes on as it is');
+  // Said of a thing itself, it changes that thing; put into another one, it does not.
+  const list = others.slice(0, 3).map((j) => ({ n: j.id, kind: `craft:${j.tool}`, title: j.title, text: j.text }));
+  const meant = (s) => { const a = aware(s, { made: list }); return a && [a.act, ...a.items.map((i) => i.n)].join(' '); };
+  assert.deepEqual(['make the poster darker', 'add a moon to the poster', 'make the logo bigger on the poster', 'make a blue version of the logo', 'save the poster as a PDF', 'put the title at the top of the poster'].map(meant), ['change p', 'change p', 'change p', 'change l', 'change p', 'change p']);
+  assert.deepEqual(['put the logo on a mug', 'make a letterhead with the logo', 'add the logo to the poster', 'email the poster to Sam', 'put milk on my list'].map(meant), [null, null, null, null, null]);
 });
 
 test('while things are made, what is said about them gets to them, and the rest goes where it always went', { timeout: 60000 }, async (t) => {

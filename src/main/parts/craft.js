@@ -111,8 +111,8 @@ module.exports = (ctx) => {
     throw Object.assign(new Error(why), { code: e.code });
   });
 
-  const doing = (tool, { project = '', files = [] } = {}) => async (job, outer) => {
-    const program = await craft.program(tool), entryOf = project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null, words = [job.text, entryOf?.brief].filter(Boolean).join('\n');
+  const doing = (tool, { project: which = '', files = [] } = {}) => async (job, outer) => {
+    const program = await craft.program(tool), project = which.id ? which.made || '' : which, entryOf = project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null, words = [job.text, entryOf?.brief].filter(Boolean).join('\n');
     const undo = ctx.parts.undo?.inside, into = path.join(work, `${job.id}-${Date.now().toString(36)}`), ctl = new AbortController(), { signal } = ctl;
     const off = () => ctl.abort();
     if (outer.aborted) throw new Error('stopped');
@@ -253,7 +253,8 @@ module.exports = (ctx) => {
   function start(key, text, { title = '', project = '', files = [], now, ...options } = {}) {
     const tool = craft.tools.get(key);
     if (!tool) throw new Error('that is not possible here');
-    const job = jobs.aside(text, { title: title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: inWords(tool, doing(tool, { project, files })), mark: { tool: key, program: tool.name, project, alone: !!tool.alone } });
+    // `project` may also be the job that is still making it: by the time this one begins, it has been made.
+    const job = jobs.aside(text, { title: title || project.title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: inWords(tool, doing(tool, { project, files })), mark: { tool: key, program: tool.name, project: project.id ? project.made || '' : project, alone: !!tool.alone } });
     // Whether the program is there is known long before its turn: nobody should wait for an essay to hear that Blender is missing.
     if (tool.find) craft.program(tool).catch((e) => {
       if (!e.missing || job.ended || job.state !== 'waiting' || !jobs.asides.includes(job)) return;
