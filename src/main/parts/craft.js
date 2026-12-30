@@ -30,7 +30,7 @@ module.exports = (ctx) => {
   ctx.onQuit?.(() => clearTimeout(timer));
   planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '' };
 
-  const step = (job, text) => { job.detail = text; (job.steps ||= []).push(text); jobs.show(); };
+  const step = (job, text) => { job.detail = text; (job.steps ||= []).push({ text, at: Date.now() }); jobs.show(); };
   const rounds = (job) => (job.fast ? 0 : { off: 0, strict: 4 }[settings.get('critic')] ?? critic.ROUNDS[levelOf(settings.get('pace'))]);
 
   /** Another program is started for the first time only after a yes, and from then on without a question. */
@@ -51,8 +51,8 @@ module.exports = (ctx) => {
     let entry = null;
     try {
       const go = () => make({
-        tool, craft, program, critic, signal, dir: into, project: entryOf, request: job.text, given: jobs.givenTo(job), rounds: rounds(job), step: (text) => step(job, text),
-        think: (input, { stuck, first }) => ctx.parts.web.think(job, { input, reasoning: { effort: first || stuck ? 'low' : 'none' } }, { signal, asked: job.text, stuck, kind: 'craft' }),
+        tool, craft, program, signal, dir: into, project: entryOf, request: job.text, given: jobs.givenTo(job), rounds: rounds(job), step: (text) => step(job, text),
+        ...studio.during(job, tool, { critic, signal, think: (input, { stuck, first }) => ctx.parts.web.think(job, { input, reasoning: { effort: first || stuck ? 'low' : 'none' } }, { signal, asked: job.text, stuck, kind: 'craft' }) }),
       });
       const made = await (book ? book.run(go) : go());
       step(job, 'Putting it into your documents');
@@ -63,9 +63,11 @@ module.exports = (ctx) => {
       job.book = book?.job || null;
       job.made = entry.id;
       job.data = { table: null, text: '', files: entry.files.map((f) => f.path), picture: entry.picture };
+      await studio.finished(job, entry, made); // before the pictures of the versions go away with `into`
       ctx.home?.tell?.('craft', { made: entry.id });
       return tell(entry, made, tool);
     } finally {
+      studio.over(job);
       book?.over({ said: entry ? `Made “${entry.title}”` : '', outcome: signal.aborted ? 'stopped' : entry ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
       // What it was made from is on the shelf; these are only Bob's own copies.
       fs.rm(into, { recursive: true, force: true, maxRetries: 3 }, () => {});
@@ -84,7 +86,7 @@ module.exports = (ctx) => {
   function start(key, text, { title = '', project = '', now, ...options } = {}) {
     const tool = craft.tools.get(key);
     if (!tool) throw new Error('that is not possible here');
-    return jobs.aside(text, { title: title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: doing(tool, project) });
+    return Object.assign(jobs.aside(text, { title: title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: doing(tool, project) }), { tool: key, project });
   }
 
   const last = () => { const p = shelf.list()[0]; return p && Date.now() - p.at < FRESH_MS ? p : null; };
@@ -110,6 +112,7 @@ module.exports = (ctx) => {
     return { answer: project ? `I’ll change “${project.title}”.` : `I’ll make it with ${tool.name}. You can go on meanwhile.` };
   }
 
+  const studio = require('../craft/studio')(ctx, { craft, shelf, start, open }); // the page, and what it needs to know meanwhile
   require('../packs/craft').craft = { here: () => craft.here(), start };
-  return { start, open, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => shelf.drop(id), craft, shelf };
+  return { start, open, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => studio.drop(id), craft, shelf, studio };
 };
