@@ -58,7 +58,7 @@ test('a file from outside the working folder is never handed on as something tha
 test('thousands of blanks never reach the checks', async (t) => {
   let seen = 0;
   const tool = { ...pretend(async () => ({ files: [] })), check: () => (seen++, []) };
-  await assert.rejects(make({ tool, request: 'x', dir: folder(t), rounds: 0, think: async () => `\`\`\`\na${' '.repeat(60000)}b\n\`\`\``, critic, craft: new Craft({ tools: new Map() }) }), /blanks/);
+  await assert.rejects(make({ tool, request: 'x', dir: folder(t), rounds: 0, think: async () => `\`\`\`\na${' '.repeat(60000)}b\n\`\`\``, critic, craft: new Craft({ tools: new Map() }) }), /couldn’t get it to work/);
   assert.equal(seen, 0);
 });
 

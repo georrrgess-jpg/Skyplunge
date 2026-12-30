@@ -72,7 +72,7 @@ function read(reply) {
   };
 }
 
-const no = (text) => Object.assign(new Error(text), { mend: true });
+const no = (text) => Object.assign(new Error(text), { mend: true, inner: true }); // inner: nothing that the user should hear
 /** Puts changes into a source. Each has to fit in exactly one place, or nothing is changed at all. */
 function amend(source, changes) {
   let out = source;
