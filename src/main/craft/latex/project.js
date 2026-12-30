@@ -28,15 +28,18 @@ const VERB = /\\begin\{(verbatim\*?|lstlisting|Verbatim|minted|comment)\}[^]*?\\
 const blank = (s) => s.replace(/[^\n]/g, ' ');
 const FILE = /^%{3,}\s*file:\s*(.+?)\s*$/i, NAME = /^(?:[\w-]{1,40}\/)?[\w-]{1,60}\.(?:tex|bib)$/;
 
-// After \item and \\ a bracket begins an option, so that “\item [[your task]]” would lose its place on the page.
 // siunitx reads numbers and units, and stops or never ends at “\qty{[[size]]}{[[unit]]}”: there the words stand as they are.
 const HOLE = '\\{((?:[^{}]|\\{[^{}]*\\})*)\\}', open = (t) => t.replace(new RegExp(`\\\\(?:qty|SI|numrange|num|unit|si|ang)(?:\\[[^\\]]*\\])?${HOLE}(?:${HOLE})?`, 'g'), (x, a, b) => {
   const two = /^\\(?:qty|SI)\b/.test(x), out = (s) => s.replace(/^\{([^]*)\}$/, '$1');
   if (!/\[\[/.test(two ? `${a}${b || ''}` : a)) return x;
   const unit = two && b !== undefined && (/\[\[/.test(b) ? out(b) : `\\unit{${b}}`);
-  return `\\text{${out(a)}${unit ? `\\,${unit}` : ''}}${!two && b !== undefined ? `{${b}}` : ''}`;
+  return `\\mbox{${out(a)}${unit ? `\\,${unit}` : ''}}${!two && b !== undefined ? `{${b}}` : ''}`;
 });
-const guard = (t) => open(t).replace(/(\\item|\\\\)([ \t]*\n?[ \t]*)(?=\[\[)/g, '$1$2{}');
+// After \item and \\ a bracket begins an option, so that “\item [[your task]]” would lose its place on the page.
+// In a formula the words would run together: “[[measured value]]” is set as text there.
+const MATH = /\\begin\{((?:equation|align|gather|multline)\*?)\}[^]*?\\end\{\1\}|\\\[[^]*?\\\]|(?<!\\)\$[^$\n]+\$/g;
+const worded = (t) => t.replace(MATH, (x) => x.replace(/(\\(?:text|mbox|textrm|mathrm)\{[^{}]*)?\[\[([^\]]*)\]\]/g, (y, inside) => (inside ? y : `\\mbox{${y}}`)));
+const guard = (t) => worded(open(t)).replace(/(\\item|\\\\)([ \t]*\n?[ \t]*)(?=\[\[)/g, '$1$2{}');
 
 /** @returns { 'main.tex': text, … } */
 function files(source) {
