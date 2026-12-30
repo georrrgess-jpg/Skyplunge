@@ -1,0 +1,290 @@
+request: a memory card game for my little daughter, with animals
+title: Animal Memory Game
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Animal memory</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='8' cy='9' r='5' fill='%23b5713a'/><circle cx='24' cy='9' r='5' fill='%23b5713a'/><circle cx='16' cy='17' r='12' fill='%23d18a4e'/><circle cx='12' cy='15' r='1.7'/><circle cx='20' cy='15' r='1.7'/><ellipse cx='16' cy='20' rx='4.5' ry='3.6' fill='%23f6dfc3'/><circle cx='16' cy='18.8' r='1.6'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Animal memory</h1>
+    <div class="switches">
+      <button type="button" id="players" aria-pressed="false">Two players</button>
+      <button type="button" id="sound" aria-pressed="true">Sound</button>
+      <button type="button" id="pause" aria-pressed="false" disabled>Pause</button>
+    </div>
+  </header>
+  <main>
+    <div class="info">
+      <p id="score"></p>
+      <p id="best"></p>
+    </div>
+    <div id="cards" class="cards" role="group" aria-label="Cards"></div>
+    <div id="cover" class="cover">
+      <div class="panel">
+        <h2 id="title">Find the pairs!</h2>
+        <p id="text">Turn over two cards. Are they the same animal? Then you keep them.</p>
+        <div id="sizes" class="sizes">
+          <button type="button" data-pairs="6">Easy<small>6 pairs</small></button>
+          <button type="button" data-pairs="8">Middle<small>8 pairs</small></button>
+          <button type="button" data-pairs="12">Hard<small>12 pairs</small></button>
+        </div>
+        <button type="button" id="resume" class="resume" hidden>Go on</button>
+      </div>
+    </div>
+  </main>
+  <p id="live" class="hidden" role="status"></p>
+  <script src="animals.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
+=== style.css ===
+:root { color-scheme: light; --sky: #bfe6f5; --grass: #a8d98a; --ink: #22362a; --soft: #3b5344; --card: #fffdf5; --back: #e2603f; --back-dark: #b5432a; --button: #ffffff; --accent: #1f6b3f; }
+* { box-sizing: border-box; }
+body { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; margin: 0; background: linear-gradient(var(--sky), var(--grass)) fixed; color: var(--ink); font: 1.125rem/1.4 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; touch-action: manipulation; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 14px clamp(12px, 3vw, 28px) 4px; }
+h1 { margin: 0; font-size: 1.6rem; }
+.switches { display: flex; gap: 8px; }
+.switches button { min-height: 48px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 14px; background: var(--button); }
+.switches button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.switches button:disabled { border-style: dashed; color: var(--soft); cursor: default; }
+
+main { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: 0 clamp(10px, 3vw, 28px) 18px; }
+.info { display: flex; justify-content: space-between; min-height: 1.6em; }
+.info p { margin: 0; font-weight: 600; }
+.cards { --columns: 4; --rows: 3; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: clamp(6px, 1.4vw, 14px); align-content: center; justify-self: center; width: min(100%, calc((100dvh - 170px) * var(--columns) / var(--rows))); }
+.card { position: relative; aspect-ratio: 1; padding: 0; border: 0; background: none; perspective: 700px; }
+.card span { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 16%; backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: transform 0.35s ease; box-shadow: 0 3px 8px rgb(30 60 40 / 0.3); }
+.back { background: var(--back) radial-gradient(circle at 25% 25%, var(--back-dark) 9%, transparent 10%) 0 0 / 34% 34%; border: 4px solid #fff; }
+.front { background: var(--card); transform: rotateY(180deg); }
+.front svg { width: 84%; height: 84%; }
+.card.open .back { transform: rotateY(180deg); }
+.card.open .front { transform: none; }
+.card.found { cursor: default; }
+.card.found .front { box-shadow: 0 0 0 5px var(--accent); }
+.card.found svg { animation: hop 0.5s ease; }
+@keyframes hop { 40% { transform: translateY(-14%) scale(1.08); } }
+.card:not(.open):hover .back { transform: rotate(-2deg) scale(1.03); }
+
+.cover { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; }
+.cover[hidden] { display: none; }
+.panel { width: min(520px, 100%); padding: clamp(20px, 5vw, 34px); border-radius: 26px; background: var(--card); text-align: center; box-shadow: 0 14px 40px rgb(20 50 30 / 0.35); }
+.panel h2 { margin: 0 0 8px; font-size: clamp(1.6rem, 6vw, 2.2rem); }
+.panel p { margin: 0 0 20px; }
+.sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.sizes button { min-height: 84px; padding: 6px; border: 0; border-radius: 18px; background: var(--accent); color: #fff; font-size: 1.2rem; font-weight: 700; }
+.sizes button:hover { filter: brightness(1.12); }
+.sizes small { display: block; font-size: 0.95rem; font-weight: 400; }
+.resume { min-height: 60px; margin-bottom: 14px; padding: 0 34px; border: 0; border-radius: 18px; background: var(--ink); color: #fff; font-size: 1.2rem; font-weight: 700; }
+.resume[hidden] { display: none; }
+
+@media (max-width: 560px) and (orientation: portrait) { header { justify-content: center; text-align: center; } .switches button { padding: 0 11px; } }
+@media (prefers-reduced-motion: reduce) { .card span { transition: none; } .card.found svg { animation: none; } .card:not(.open):hover .back { transform: none; } }
+=== animals.js ===
+'use strict';
+// Twelve animals as drawings, each in a square of 100. They differ in shape as well as in color.
+window.ANIMALS = (() => {
+  const eyes = (y = 48, gap = 14, r = 4) => `<circle cx="${50 - gap}" cy="${y}" r="${r}"/><circle cx="${50 + gap}" cy="${y}" r="${r}"/>`;
+  const smile = (y) => `<path d="M42 ${y}q8 8 16 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/>`;
+  return {
+    bear: `<g fill="#b5713a"><circle cx="25" cy="25" r="14"/><circle cx="75" cy="25" r="14"/></g><circle cx="50" cy="54" r="36" fill="#d18a4e"/><ellipse cx="50" cy="66" rx="16" ry="13" fill="#f6dfc3"/><ellipse cx="50" cy="60" rx="6" ry="4.5"/>${eyes()}${smile(68)}`,
+    cat: `<path d="M16 12l24 14h20l24-14v44a34 34 0 0 1-68 0Z" fill="#8a8fa3"/><path d="M23 24l12 7-12 8ZM77 24l-12 7 12 8Z" fill="#f3b6bd"/>${eyes(52, 15, 5)}<path d="M45 62h10l-5 6Z" fill="#e0788a"/><path d="M30 66H8M31 72l-20 6M70 66h22M69 72l20 6" stroke="#555a6e" stroke-width="2.5"/>${smile(70)}`,
+    rabbit: `<g fill="#f3ece6" stroke="#cdbfb4" stroke-width="2.5"><ellipse cx="36" cy="26" rx="9" ry="24"/><ellipse cx="64" cy="26" rx="9" ry="24"/><circle cx="50" cy="65" r="29"/></g><g fill="#f3b6bd"><ellipse cx="36" cy="27" rx="4" ry="17"/><ellipse cx="64" cy="27" rx="4" ry="17"/></g>${eyes(60, 12)}<ellipse cx="50" cy="69" rx="4" ry="3" fill="#e0788a"/><rect x="45" y="77" width="10" height="9" rx="2" fill="#fff" stroke="#cdbfb4" stroke-width="2"/>`,
+    frog: `<g fill="#5fb04a"><circle cx="28" cy="26" r="15"/><circle cx="72" cy="26" r="15"/><ellipse cx="50" cy="58" rx="42" ry="32"/></g><g fill="#fff"><circle cx="28" cy="25" r="9"/><circle cx="72" cy="25" r="9"/></g>${eyes(26, 22, 5)}<path d="M22 60q28 24 56 0" fill="none" stroke="#22532a" stroke-width="4" stroke-linecap="round"/>`,
+    pig: `<path d="M16 16q18-4 22 12L22 42ZM84 16q-18-4-22 12l16 14Z" fill="#e58597"/><circle cx="50" cy="54" r="36" fill="#f6a9b5"/><ellipse cx="50" cy="62" rx="16" ry="12" fill="#e58597"/><ellipse cx="44" cy="62" rx="3" ry="5"/><ellipse cx="56" cy="62" rx="3" ry="5"/>${eyes(44, 16)}${smile(79)}`,
+    chick: `<path d="M44 14q6-10 6 4 4-12 8 0-2 8-8 8t-6-12Z" fill="#e8a02c"/><circle cx="50" cy="56" r="36" fill="#ffd84d"/><path d="M38 58h24l-12 14Z" fill="#ee7d2d"/>${eyes(46, 16, 5)}<path d="M16 60q-12 10 2 18ZM84 60q12 10-2 18Z" fill="#e8b62c"/>`,
+    fish: `<path d="M70 50l24-24v48Z" fill="#2c78c4"/><ellipse cx="42" cy="50" rx="36" ry="25" fill="#4aa3e8"/><path d="M44 26q6 24 0 48M58 29q6 21 0 42" fill="none" stroke="#fff" stroke-width="5"/><circle cx="24" cy="44" r="7" fill="#fff"/><circle cx="23" cy="44" r="4"/><path d="M10 58q8 4 14-2" fill="none" stroke="#1c4d80" stroke-width="3" stroke-linecap="round"/>`,
+    owl: `<path d="M18 14q14 10 32 10t32-10v40a32 34 0 0 1-64 0Z" fill="#8d6748"/><ellipse cx="50" cy="70" rx="18" ry="16" fill="#d9bd98"/><g fill="#fff"><circle cx="35" cy="44" r="15"/><circle cx="65" cy="44" r="15"/></g>${eyes(44, 15, 7)}<path d="M44 52h12l-6 11Z" fill="#ee9a2d"/>`,
+    snail: `<path d="M8 84q-2-30 10-46 10-4 12 6l2 24h50q12 4 10 16Z" fill="#e3c49a"/><path d="M14 40L8 20M24 38l4-19" stroke="#e3c49a" stroke-width="4" stroke-linecap="round"/><circle cx="8" cy="19" r="4"/><circle cx="28" cy="18" r="4"/><circle cx="60" cy="50" r="28" fill="#9b5fc0"/><path d="M60 50q0-8 8-8t8 10-14 14-20-14 16-24" fill="none" stroke="#f0dcfa" stroke-width="5" stroke-linecap="round"/>`,
+    penguin: `<ellipse cx="50" cy="52" rx="33" ry="42" fill="#2b3350"/><ellipse cx="50" cy="60" rx="22" ry="32" fill="#fff"/><circle cx="41" cy="36" r="10" fill="#fff"/><circle cx="59" cy="36" r="10" fill="#fff"/>${eyes(37, 8)}<path d="M43 45h14l-7 9ZM30 92h16v6H26ZM54 92h16l4 6H54Z" fill="#ee9a2d"/>`,
+    ladybug: `<circle cx="50" cy="26" r="17" fill="#222"/><path d="M40 12L32 3M60 12l8-9" stroke="#222" stroke-width="3" stroke-linecap="round"/><circle cx="50" cy="59" r="35" fill="#e2352e"/><path d="M50 25v68" stroke="#222" stroke-width="4"/><g fill="#222"><circle cx="33" cy="47" r="6"/><circle cx="67" cy="47" r="6"/><circle cx="29" cy="67" r="6"/><circle cx="71" cy="67" r="6"/><circle cx="40" cy="82" r="5"/><circle cx="60" cy="82" r="5"/></g><g fill="#fff"><circle cx="43" cy="20" r="4"/><circle cx="57" cy="20" r="4"/></g>`,
+    elephant: `<g fill="#a9b7c9"><ellipse cx="20" cy="44" rx="19" ry="26"/><ellipse cx="80" cy="44" rx="19" ry="26"/></g><ellipse cx="50" cy="42" rx="28" ry="30" fill="#8b9cb3"/><path d="M41 58h18v26q0 10 12 8" fill="none" stroke="#8b9cb3" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M36 64q-2 10-8 12M64 64q2 10 8 12" fill="none" stroke="#fffdf5" stroke-width="5" stroke-linecap="round"/>${eyes(42, 13)}`,
+  };
+})();
+=== game.js ===
+'use strict';
+(() => {
+  const CONFIG = { lookMs: 1100, hopMs: 450, columns: { 6: [4, 3], 8: [4, 4], 12: [6, 4] }, columnsTall: { 6: [3, 4], 8: [4, 4], 12: [4, 6] } };
+  const KEY = 'animal-memory-1';
+  const $ = (id) => document.getElementById(id);
+  const names = Object.keys(window.ANIMALS), tall = window.matchMedia('(orientation: portrait)');
+
+  let state = 'ready', deck = [], open = [], turns = 0, two = false, player = 0, points = [0, 0], waiting = 0, audio = null;
+  let kept = { best: {}, sound: true };
+  try { const before = JSON.parse(localStorage.getItem(KEY)); if (before && typeof before.best === 'object') kept = { best: before.best || {}, sound: before.sound !== false }; } catch { /* no best yet */ }
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* only for now */ } };
+
+  function mix(list) {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [out[i], out[k]] = [out[k], out[i]]; }
+    return out;
+  }
+
+  /** A few soft tones, made on the spot. */
+  function tones(...pitches) {
+    if (!kept.sound) return;
+    try {
+      audio ||= new AudioContext();
+      pitches.forEach((pitch, i) => {
+        const tone = audio.createOscillator(), loud = audio.createGain(), at = audio.currentTime + i * 0.12;
+        tone.type = 'triangle';
+        tone.frequency.value = pitch;
+        loud.gain.setValueAtTime(0.0001, at);
+        loud.gain.exponentialRampToValueAtTime(0.18, at + 0.02);
+        loud.gain.exponentialRampToValueAtTime(0.0001, at + 0.25);
+        tone.connect(loud).connect(audio.destination);
+        tone.start(at);
+        tone.stop(at + 0.3);
+      });
+    } catch { /* no sound on this device */ }
+  }
+
+  const pairs = () => deck.length / 2;
+  function info() {
+    const found = deck.filter((card) => card.found).length / 2;
+    $('score').textContent = !deck.length ? '' : two ? `${points[0]} : ${points[1]}` : `${found} of ${pairs()} pairs`;
+    $('best').textContent = two && deck.length ? (state === 'over' ? '' : `Player ${player + 1}, your turn`) : kept.best[pairs()] ? `Best: ${kept.best[pairs()]} turns` : '';
+  }
+  function layout() {
+    const [columns, rows] = (tall.matches ? CONFIG.columnsTall : CONFIG.columns)[pairs()] || [4, 3];
+    $('cards').style.setProperty('--columns', columns);
+    $('cards').style.setProperty('--rows', rows);
+  }
+  function show(card, i) {
+    card.element.classList.toggle('open', card.open || card.found);
+    card.element.classList.toggle('found', card.found);
+    card.element.setAttribute('aria-label', `Card ${i + 1}${card.open || card.found ? `, ${card.animal}` : ''}${card.found ? ', found' : ''}`);
+  }
+  const draw = () => { deck.forEach(show); info(); };
+
+  function start(count) {
+    clearTimeout(waiting);
+    waiting = 0;
+    const chosen = mix(names).slice(0, count);
+    deck = mix([...chosen, ...chosen]).map((animal) => ({ animal, open: false, found: false }));
+    open = [];
+    turns = 0;
+    points = [0, 0];
+    player = 0;
+    $('cards').replaceChildren(...deck.map((card) => {
+      const button = document.createElement('button'), back = document.createElement('span'), front = document.createElement('span');
+      button.type = 'button';
+      button.className = 'card';
+      back.className = 'back';
+      front.className = 'front';
+      front.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${window.ANIMALS[card.animal]}</svg>`; // our own drawings
+      button.append(back, front);
+      button.addEventListener('click', () => turn(card));
+      card.element = button;
+      return button;
+    }));
+    layout();
+    setState('playing');
+    draw();
+    $('cards').firstElementChild.focus({ preventScroll: true });
+  }
+
+  function turn(card) {
+    if (state !== 'playing' || card.found || card.open) return;
+    if (open.length === 2) settle(); // an impatient child need not wait for the cards to turn back
+    card.open = true;
+    open.push(card);
+    tones(440);
+    draw();
+    if (open.length < 2) { $('live').textContent = card.animal; return; }
+    turns += 1;
+    if (open[0].animal !== open[1].animal) {
+      $('live').textContent = `${card.animal}. Not the same.`;
+      waiting = setTimeout(settle, CONFIG.lookMs);
+      return;
+    }
+    for (const one of open) one.found = true;
+    open = [];
+    points[player] += 1;
+    $('live').textContent = `${card.animal}. A pair!`;
+    tones(523, 659, 784);
+    draw();
+    if (deck.every((one) => one.found)) waiting = setTimeout(won, CONFIG.hopMs + 300);
+  }
+  function settle() {
+    clearTimeout(waiting);
+    waiting = 0;
+    for (const card of open) card.open = false;
+    open = [];
+    if (two) player = 1 - player;
+    draw();
+  }
+
+  function won() {
+    waiting = 0;
+    const count = pairs(), record = !two && (!kept.best[count] || turns < kept.best[count]);
+    if (record) { kept.best[count] = turns; keep(); }
+    tones(523, 659, 784, 1047);
+    setState('over');
+    $('title').textContent = two ? (points[0] === points[1] ? 'You are equally good!' : `Player ${points[0] > points[1] ? 1 : 2} has won!`) : 'All found!';
+    $('text').textContent = two ? `${points[0]} pairs and ${points[1]} pairs. Play again?` : `You needed ${turns} turns.${record ? ' That is your best!' : ''} Play again?`;
+    info();
+  }
+
+  function setState(next) {
+    state = next;
+    const paused = next === 'paused';
+    $('cover').hidden = next === 'playing';
+    $('cards').inert = next !== 'playing';
+    $('resume').hidden = !paused;
+    $('pause').disabled = next !== 'playing' && !paused;
+    $('pause').setAttribute('aria-pressed', String(paused));
+    if (paused) { $('title').textContent = 'Pause'; $('text').textContent = 'Go on, or begin a new game:'; $('resume').focus(); }
+    if (next === 'over') document.querySelector(`[data-pairs="${pairs()}"]`).focus();
+  }
+  function pause() {
+    if (state === 'playing' && !deck.every((card) => card.found)) setState('paused');
+    else if (state === 'paused') { setState('playing'); $('cards').firstElementChild.focus({ preventScroll: true }); }
+  }
+
+  $('sizes').addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) start(Number(button.dataset.pairs)); });
+  $('resume').addEventListener('click', pause);
+  $('pause').addEventListener('click', pause);
+  $('sound').addEventListener('click', () => { kept.sound = !kept.sound; $('sound').setAttribute('aria-pressed', String(kept.sound)); keep(); tones(660); });
+  $('players').addEventListener('click', () => {
+    two = !two;
+    $('players').setAttribute('aria-pressed', String(two));
+    if (state === 'playing' || state === 'paused') start(pairs()); // points of one player mean nothing for two
+  });
+  tall.addEventListener('change', layout);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { pause(); return; }
+    if (state === 'ready' && e.key === 'Enter' && e.target === document.body) { start(6); return; }
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1, a: -1, d: 1, w: -1, s: 1 }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!step || state !== 'playing') return;
+    e.preventDefault();
+    const columns = Number($('cards').style.getPropertyValue('--columns')), upDown = /^(Arrow(Up|Down)|[ws])$/i.test(e.key);
+    const at = deck.findIndex((card) => card.element === document.activeElement), next = at < 0 ? 0 : at + step * (upDown ? columns : 1);
+    deck[next]?.element.focus();
+  });
+
+  $('sound').setAttribute('aria-pressed', String(kept.sound));
+  info();
+})();
+=== README.md ===
+# Animal memory
+
+Open `index.html` with a double click and choose how many pairs. Turn over two cards; the same animal twice is a pair. A finger, the mouse, or the arrow keys with Enter all work, P is pause.
+
+There is no clock, so small children can take their time. **Two players** counts the pairs for each; whoever finds one goes again. The fewest turns are kept in this browser for each size.
+
+How long two different cards stay open is `lookMs` at the top of `game.js`. The animals are drawn in `animals.js`.
+```

@@ -1,0 +1,27 @@
+tool: latex
+wish: write a paper on sleep and memory in LaTeX with 4 references
+works: sleep-works.js
+rounds: 2
+=====
+title: Sleep
+```latex
+\documentclass{article}
+\begin{document}
+\section{Introduction}
+Sleep is crucial \citep{smith2021}. See Table \ref{tab:x}.
+\end{document}
+%%% file: refs.bib
+@article{smith2021, author={Smith, John}, title={Sleep improves memory by 40 percent}, journal={Journal of Sleep}, year={2021}}
+```
+=====
+```latex
+\documentclass{article}
+\usepackage{natbib}
+\usepackage[hidelinks]{hyperref}
+\begin{document}
+\section{Introduction}
+Sleep plays a crucial role in memory \citep{rasch2013about}. In our study with $n = 84$ students, memory rose ($p < 0.02$).
+\begin{table}\begin{tabular}{|l|l|}\hline Group & Averyveryverylongheadingthatdoesnotfitontothepageatallanditgoesonandonandonandon\\ \hline\end{tabular}\caption{Results}\label{tab:x}\end{table}
+\bibliographystyle{plainnat}\bibliography{refs}
+\end{document}
+```

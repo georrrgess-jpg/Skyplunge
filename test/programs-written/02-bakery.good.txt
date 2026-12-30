@@ -1,0 +1,393 @@
+request: I need a website for my small bakery, with what we sell and when we are open
+title: Small Bakery Website
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hearth Bakery · Bread baked by hand each morning</title>
+  <meta name="description" content="A small bakery with sourdough, pastries and cakes, baked by hand each morning.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><ellipse cx='16' cy='18' rx='14' ry='10' fill='%23b8692c'/><path d='M10 12l4 8M17 11l4 8' stroke='%23f6dcae' stroke-width='2.5'/></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="top">
+    <a class="brand" href="index.html" aria-current="page">Hearth</a>
+    <nav aria-label="Pages">
+      <a href="menu.html">What we bake</a>
+      <a href="visit.html">Visit us</a>
+    </nav>
+  </header>
+
+  <main id="content">
+    <section class="hero">
+      <div class="hero-words">
+        <p class="open-now" data-open-now>See our opening hours below</p>
+        <h1>Bread that takes its time.</h1>
+        <p class="lead">Our dough rests for a night and a day. We shape it by hand, bake it on stone, and sell it while the crust still crackles.</p>
+        <p class="actions"><a class="button" href="menu.html">See what we bake</a> <a class="quiet" href="visit.html">Find the shop</a></p>
+      </div>
+      <svg class="loaf" viewBox="0 0 420 340" role="img" aria-labelledby="loafTitle">
+        <title id="loafTitle">A round loaf with a leaf cut into its crust</title>
+        <ellipse cx="210" cy="300" rx="176" ry="18" fill="#4a2a14" opacity="0.16"></ellipse>
+        <path d="M36 214C30 116 112 44 212 44s180 72 172 168c-5 60-70 88-174 88S40 274 36 214Z" fill="#b8692c"></path>
+        <path d="M52 200C54 118 122 62 212 62s152 54 156 132c3 58-64 80-158 80S50 256 52 200Z" fill="#d38b45"></path>
+        <path d="M210 82c-8 58-8 118 0 176" fill="none" stroke="#f6dcae" stroke-width="11" stroke-linecap="round"></path>
+        <g fill="none" stroke="#f6dcae" stroke-width="9" stroke-linecap="round">
+          <path d="M206 128c-26-2-48-14-62-34"></path><path d="M206 128c26-2 48-14 62-34"></path>
+          <path d="M204 176c-36 0-66-14-86-40"></path><path d="M206 176c36 0 66-14 86-40"></path>
+          <path d="M205 224c-40 2-74-10-98-36"></path><path d="M207 224c40 2 74-10 98-36"></path>
+        </g>
+        <g fill="#fff3dc" opacity="0.65"><circle cx="110" cy="112" r="3"></circle><circle cx="306" cy="108" r="4"></circle><circle cx="330" cy="206" r="3"></circle><circle cx="90" cy="220" r="4"></circle><circle cx="170" cy="80" r="3"></circle><circle cx="262" cy="250" r="3"></circle></g>
+      </svg>
+    </section>
+
+    <section class="band" aria-labelledby="favourites">
+      <h2 id="favourites">What people come back for</h2>
+      <ul class="cards">
+        <li><h3>Hearth sourdough</h3><p>Wheat and a little rye, 24 hours of rest, a dark crust.</p><p class="price">€5.20</p></li>
+        <li><h3>Cardamom knot</h3><p>Soft, sticky at the bottom, gone by eleven most days.</p><p class="price">€2.90</p></li>
+        <li><h3>Plum tray cake</h3><p>From late summer on, with crumble. By the square.</p><p class="price">€3.40</p></li>
+      </ul>
+    </section>
+
+    <section class="split" aria-labelledby="how">
+      <h2 id="how">How a loaf is made here</h2>
+      <ol class="steps">
+        <li><h3>In the evening</h3><p>We mix flour, water, salt and our sourdough, which we have fed every day since we opened.</p></li>
+        <li><h3>Overnight</h3><p>The dough rests in the cold. That is where the taste comes from, and why it keeps for days.</p></li>
+        <li><h3>At four</h3><p>We shape it by hand and light the oven.</p></li>
+        <li><h3>At seven</h3><p>The door opens, and the first loaves are still warm.</p></li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="foot" data-footer></footer>
+  <script src="js/shop.js"></script>
+  <script src="js/site.js"></script>
+</body>
+</html>
+=== menu.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What we bake · Hearth Bakery</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><ellipse cx='16' cy='18' rx='14' ry='10' fill='%23b8692c'/><path d='M10 12l4 8M17 11l4 8' stroke='%23f6dcae' stroke-width='2.5'/></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="top">
+    <a class="brand" href="index.html">Hearth</a>
+    <nav aria-label="Pages">
+      <a href="menu.html" aria-current="page">What we bake</a>
+      <a href="visit.html">Visit us</a>
+    </nav>
+  </header>
+
+  <main id="content" class="page">
+    <h1>What we bake</h1>
+    <p class="lead">All of it is made in the room behind the counter. Ask us if you cannot eat something.</p>
+    <div class="filters" role="group" aria-label="Show only" id="filters"></div>
+    <p class="count" id="count" role="status"></p>
+    <ul class="menu" id="menu"></ul>
+    <noscript><p>Please switch on JavaScript to see the list, or ask us in the shop.</p></noscript>
+  </main>
+
+  <footer class="foot" data-footer></footer>
+  <script src="js/shop.js"></script>
+  <script src="js/site.js"></script>
+</body>
+</html>
+=== visit.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visit us · Hearth Bakery</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><ellipse cx='16' cy='18' rx='14' ry='10' fill='%23b8692c'/><path d='M10 12l4 8M17 11l4 8' stroke='%23f6dcae' stroke-width='2.5'/></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="top">
+    <a class="brand" href="index.html">Hearth</a>
+    <nav aria-label="Pages">
+      <a href="menu.html">What we bake</a>
+      <a href="visit.html" aria-current="page">Visit us</a>
+    </nav>
+  </header>
+
+  <main id="content" class="page">
+    <h1>Visit us</h1>
+    <p class="open-now" data-open-now></p>
+    <div class="columns">
+      <section aria-labelledby="hours">
+        <h2 id="hours">Opening hours</h2>
+        <table class="hours"><tbody id="hoursTable"></tbody></table>
+      </section>
+      <section aria-labelledby="where">
+        <h2 id="where">Where we are</h2>
+        <address data-address></address>
+        <p>Two minutes on foot from the market square. There is a rail for bicycles in front of the door.</p>
+      </section>
+    </div>
+
+    <section class="order" aria-labelledby="order">
+      <h2 id="order">Put a loaf aside</h2>
+      <p>Tell us until six in the evening, and it waits for you the next day. This opens your mail program with everything filled in.</p>
+      <form id="orderForm">
+        <label for="name">Your name</label>
+        <input id="name" name="name" type="text" autocomplete="name" required>
+        <label for="what">What would you like?</label>
+        <select id="what" name="what"></select>
+        <label for="many">How many?</label>
+        <input id="many" name="many" type="number" min="1" max="20" value="1" required>
+        <label for="day">For which day?</label>
+        <input id="day" name="day" type="date" required aria-describedby="dayNote">
+        <p class="note" id="dayNote" role="status"></p>
+        <button class="button" type="submit">Write the mail</button>
+      </form>
+    </section>
+  </main>
+
+  <footer class="foot" data-footer></footer>
+  <script src="js/shop.js"></script>
+  <script src="js/site.js"></script>
+</body>
+</html>
+=== css/style.css ===
+:root {
+  --flour: #fbf5ea;
+  --crumb: #f3e6d0;
+  --crust: #7a3d14;
+  --oven: #33190a;
+  --soft: #6b4d38;
+  --line: #e2cfb2;
+  --berry: #8c2f39;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--flour); color: var(--oven); font: 1.0625rem/1.6 'Segoe UI', system-ui, sans-serif; }
+h1, h2, .brand { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; line-height: 1.12; letter-spacing: -0.01em; }
+h1 { font-size: clamp(2.3rem, 7vw, 4.2rem); margin: 0 0 0.4em; }
+h2 { font-size: clamp(1.5rem, 4vw, 2.1rem); margin: 0 0 0.8em; }
+h3 { margin: 0; font-size: 1.1rem; }
+a { color: var(--crust); text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--berry); outline-offset: 3px; border-radius: 4px; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 2; padding: 10px 16px; background: #fff; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px clamp(18px, 5vw, 72px); border-bottom: 1px solid var(--line); }
+.brand { font-size: 1.6rem; color: var(--oven); text-decoration: none; }
+.top nav { display: flex; gap: clamp(12px, 3vw, 28px); }
+.top nav a { padding: 10px 0; text-decoration: none; color: var(--oven); border-bottom: 2px solid transparent; }
+.top nav a:hover, .top nav a[aria-current] { border-color: var(--crust); }
+
+.hero { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 32px; padding: clamp(36px, 7vw, 96px) clamp(18px, 5vw, 72px); }
+.lead { max-width: 34em; font-size: 1.2rem; color: var(--soft); }
+.loaf { width: 100%; max-width: 520px; justify-self: center; }
+.open-now { display: inline-flex; align-items: center; gap: 0.6em; margin: 0 0 18px; font-weight: 600; }
+.open-now::before { content: ''; width: 0.7em; height: 0.7em; border-radius: 50%; background: #9b8a78; }
+.open-now.yes::before { background: #2e8b57; }
+.open-now.no::before { background: var(--berry); }
+.open-now:empty { display: none; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 28px; }
+.button { display: inline-block; padding: 13px 24px; border: 0; border-radius: 10px; background: var(--crust); color: #fff; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.button:hover { background: var(--oven); }
+.quiet { padding: 12px 0; }
+
+.band { padding: clamp(36px, 6vw, 72px) clamp(18px, 5vw, 72px); background: var(--crumb); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 28px; margin: 0; padding: 0; list-style: none; }
+.cards li { padding-top: 16px; border-top: 3px solid var(--crust); }
+.cards p { margin: 6px 0 0; color: var(--soft); }
+.cards .price { color: var(--oven); font-weight: 600; }
+
+.split { padding: clamp(40px, 7vw, 88px) clamp(18px, 5vw, 72px); }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 28px; margin: 0; padding: 0; list-style: none; }
+.steps p { margin: 6px 0 0; color: var(--soft); }
+
+.page { max-width: 1000px; margin: 0 auto; padding: clamp(32px, 6vw, 72px) clamp(18px, 5vw, 48px); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 8px; }
+.filters button { min-height: 44px; padding: 0 18px; border: 1px solid var(--crust); border-radius: 999px; background: none; color: var(--crust); font: inherit; cursor: pointer; }
+.filters button[aria-pressed='true'] { background: var(--crust); color: #fff; }
+.count { margin: 0 0 8px; color: var(--soft); }
+.menu { margin: 0; padding: 0; list-style: none; }
+.menu li { display: grid; grid-template-columns: 1fr auto; gap: 2px 20px; padding: 18px 0; border-top: 1px solid var(--line); }
+.menu .price { font-weight: 600; font-variant-numeric: tabular-nums; }
+.menu p { margin: 0; grid-column: 1 / -1; color: var(--soft); }
+
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 40px; margin: 24px 0 56px; }
+.hours { width: 100%; border-collapse: collapse; }
+.hours th, .hours td { padding: 9px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
+.hours td { text-align: right; font-variant-numeric: tabular-nums; }
+.hours .today th, .hours .today td { font-weight: 700; }
+address { font-style: normal; }
+
+.order { padding: clamp(22px, 4vw, 40px); border-radius: 18px; background: var(--crumb); }
+.order form { display: grid; gap: 6px; max-width: 420px; }
+.order label { margin-top: 10px; font-weight: 600; }
+.order input, .order select { min-height: 48px; width: 100%; padding: 0 14px; border: 1px solid #a98a69; border-radius: 10px; background: #fff; color: inherit; font: inherit; }
+.order .button { margin-top: 14px; justify-self: start; }
+.note { min-height: 1.6em; margin: 0; color: var(--berry); }
+
+.foot { display: flex; flex-wrap: wrap; gap: 8px 32px; justify-content: space-between; padding: 32px clamp(18px, 5vw, 72px); background: var(--oven); color: #f1e2cb; }
+.foot p { margin: 0; }
+.foot a { color: #ffd9a3; }
+
+@media (max-width: 760px) {
+  .hero { grid-template-columns: 1fr; }
+  .loaf { max-width: 340px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+=== js/shop.js ===
+'use strict';
+// Everything about the shop is here. Put in your own name, address, prices and hours; all pages take them from this file.
+window.SHOP = {
+  name: 'Hearth Bakery',
+  street: '12 Mill Lane',
+  town: 'Your town',
+  phone: '+00 000 000 000',
+  mail: 'hello@example.com',
+  // From Sunday to Saturday. null means closed.
+  hours: [['08:00', '12:00'], null, ['07:00', '18:00'], ['07:00', '18:00'], ['07:00', '18:00'], ['07:00', '18:00'], ['07:00', '14:00']],
+  items: [
+    { name: 'Hearth sourdough', kind: 'Bread', price: 5.2, about: 'Wheat and a little rye, a dark crust. One kilo.' },
+    { name: 'Seeded rye', kind: 'Bread', price: 5.6, about: 'Dense and moist, with sunflower and linseed. Better on the second day.' },
+    { name: 'Baguette', kind: 'Bread', price: 2.4, about: 'Baked twice a day, at seven and at two.' },
+    { name: 'Olive loaf', kind: 'Bread', price: 4.8, about: 'With green olives and rosemary. Fridays and Saturdays.' },
+    { name: 'Butter croissant', kind: 'Pastry', price: 2.3, about: 'Three days of work, twenty-seven layers.' },
+    { name: 'Cardamom knot', kind: 'Pastry', price: 2.9, about: 'Soft, and sticky at the bottom.' },
+    { name: 'Cheese stick', kind: 'Pastry', price: 2.6, about: 'Puff pastry, mountain cheese, a little pepper.' },
+    { name: 'Plum tray cake', kind: 'Cake', price: 3.4, about: 'With crumble, by the square. From August to October.' },
+    { name: 'Lemon loaf cake', kind: 'Cake', price: 3.1, about: 'Made without milk.' },
+    { name: 'Chocolate torte', kind: 'Cake', price: 4.2, about: 'Without flour. Whole ones to order.' },
+  ],
+};
+=== js/site.js ===
+'use strict';
+(() => {
+  const shop = window.SHOP;
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  const byId = (id) => document.getElementById(id);
+  const make = (tag, text, className) => {
+    const element = document.createElement(tag);
+    if (text) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  };
+  const euro = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
+  const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
+  function openNow(now = new Date()) {
+    const today = shop.hours[now.getDay()], clock = now.getHours() * 60 + now.getMinutes();
+    if (today && clock >= minutes(today[0]) && clock < minutes(today[1])) return { open: true, text: `Open now, until ${today[1]}` };
+    if (today && clock < minutes(today[0])) return { open: false, text: `Closed now. We open today at ${today[0]}` };
+    for (let i = 1; i <= 7; i++) {
+      const hours = shop.hours[(now.getDay() + i) % 7];
+      if (hours) return { open: false, text: `Closed now. We open ${i === 1 ? 'tomorrow' : `on ${DAYS[(now.getDay() + i) % 7]}`} at ${hours[0]}` };
+    }
+    return { open: false, text: 'Closed for now' };
+  }
+
+  function showOpen() {
+    const now = openNow();
+    for (const place of all('[data-open-now]')) {
+      place.textContent = now.text;
+      place.classList.toggle('yes', now.open);
+      place.classList.toggle('no', !now.open);
+    }
+  }
+  showOpen();
+  setInterval(showOpen, 60000);
+
+  for (const foot of all('[data-footer]')) {
+    const where = make('p', `${shop.name}, ${shop.street}, ${shop.town}`);
+    const contact = make('p');
+    const phone = make('a', shop.phone), mail = make('a', shop.mail);
+    phone.href = `tel:${shop.phone.replace(/\s/g, '')}`;
+    mail.href = `mailto:${shop.mail}`;
+    contact.append(phone, ' · ', mail);
+    foot.append(where, contact);
+  }
+
+  for (const place of all('[data-address]')) place.append(shop.name, make('br'), shop.street, make('br'), shop.town);
+
+  const table = byId('hoursTable');
+  if (table) {
+    for (const day of [1, 2, 3, 4, 5, 6, 0]) { // the week begins with Monday
+      const row = make('tr', '', day === new Date().getDay() ? 'today' : ''), name = make('th', DAYS[day]);
+      name.scope = 'row';
+      row.append(name, make('td', shop.hours[day] ? shop.hours[day].join(' – ') : 'closed'));
+      table.append(row);
+    }
+  }
+
+  const menu = byId('menu');
+  if (menu) {
+    const filters = byId('filters'), kinds = ['All', ...new Set(shop.items.map((item) => item.kind))];
+    const show = (kind) => {
+      const items = shop.items.filter((item) => kind === 'All' || item.kind === kind);
+      menu.replaceChildren(...items.map((item) => {
+        const row = make('li');
+        row.append(make('h3', item.name), make('span', euro.format(item.price), 'price'), make('p', item.about));
+        return row;
+      }));
+      byId('count').textContent = `${items.length} things${kind === 'All' ? '' : ` under ${kind}`}`;
+      for (const button of filters.children) button.setAttribute('aria-pressed', String(button.textContent === kind));
+    };
+    for (const kind of kinds) {
+      const button = make('button', kind);
+      button.type = 'button';
+      button.addEventListener('click', () => show(kind));
+      filters.append(button);
+    }
+    show('All');
+  }
+
+  const form = byId('orderForm');
+  if (form) {
+    const day = form.elements.day, note = byId('dayNote');
+    const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const first = new Date();
+    first.setDate(first.getDate() + (first.getHours() >= 18 ? 2 : 1)); // after six it is too late for the next day
+    while (!shop.hours[first.getDay()]) first.setDate(first.getDate() + 1);
+    day.min = iso(first);
+    day.value = iso(first);
+    for (const item of shop.items) form.elements.what.append(new Option(`${item.name}, ${euro.format(item.price)}`, item.name));
+
+    const closed = () => {
+      const wrong = day.value && !shop.hours[new Date(`${day.value}T12:00`).getDay()];
+      note.textContent = wrong ? `We are closed on ${DAYS[new Date(`${day.value}T12:00`).getDay()]}s. Please choose another day.` : '';
+      day.setCustomValidity(wrong ? note.textContent : '');
+      return wrong;
+    };
+    day.addEventListener('input', closed);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (closed()) return;
+      const text = `Hello,\n\nplease put aside for me on ${day.value}: ${form.elements.many.value} × ${form.elements.what.value}.\n\nThank you,\n${form.elements.name.value}`;
+      location.href = `mailto:${shop.mail}?subject=${encodeURIComponent('Please put aside')}&body=${encodeURIComponent(text)}`;
+    });
+  }
+})();
+=== README.md ===
+# Website of the bakery
+
+Open `index.html` with a double click.
+
+**Before you put it online:** name, address, phone, mail, hours, goods and prices are examples. Change them in `js/shop.js`; all pages take them from there. The name also stands in the titles and at the top left of the three `.html` files, and three favourites with their prices on `index.html`.
+
+- `index.html` is the start, `menu.html` the list, `visit.html` hours, address and the form.
+- The form opens the visitor's own mail program. Nothing is sent or stored by the site.
+- Colors are at the top of `css/style.css`.
+```

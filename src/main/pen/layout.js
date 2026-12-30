@@ -11,7 +11,7 @@
 const { toBlocks } = require('../markup');
 
 const LINES = new Set(['notepad', 'notepadpp']);
-const SENDS = new Set(['whatsapp', 'discord', 'slack', 'teams', 'telegram', 'signal', 'messenger', 'chatbots', 'zoom', 'steam', 'instagram', 'facebook', 'x', 'linkedin']); // there enter sends it
+const SENDS = new Set(['whatsapp', 'discord', 'slack', 'teams', 'telegram', 'signal', 'messenger', 'chatgpt', 'claude', 'gemini', 'copilot', 'perplexity', 'notebooklm', 'midjourney', 'suno', 'runway', 'v0', 'cursor', 'huggingface', 'zoom', 'steam', 'instagram', 'facebook', 'x', 'linkedin']); // there enter sends it
 const PAGES = new Set(['gdocs', 'gmail', 'outlookweb', 'notion', 'word']); // in the browser, and made for writing
 const WRITES = new Set(['word', 'gdocs', 'notepad', 'notepadpp', 'lowriter', 'outlook', 'outlookweb', 'gmail', 'notion', 'obsidian', 'powerpoint', 'gslides']);
 const WRITERS = /^(?:wordpad|write|onenote\w*|notepad\+\+|notepad[23]|evernote|joplin|typora|thunderbird|scrivener|focuswriter|soffice.*|hxoutlook|olk|stikynot|microsoft\.notes|wps|bear|simplenote)$/i;
@@ -23,7 +23,7 @@ const LISTING = /^[ \t]*(?:[-*+•>–—]|#{1,6}|\(?(?:\d{1,3}|[a-zA-Z]|[ivxIVX
 const MAKES = new Set(['word', 'gdocs', 'notion', 'outlook', 'outlookweb', 'powerpoint', 'gslides', 'teams', 'slack', 'discord', 'whatsapp']);
 const MADE = /(\.{3,}|\((?:c|r|tm|e)\)|<?[-=]{1,3}>|<[-=]{1,3}|--+|[:;]-?[()|DPp](?![\p{L}\p{N}]))/iu;
 // Opens a menu of people, channels, commands or emoji, and the next enter would take one.
-const MENUS = { notion: /^(?:[@/+]|\[\[|:\w)/, slack: /^(?:[@#/]|:\w)/, teams: /^(?:[@/]|:\w)/, discord: /^(?:[@#/]|:\w)/, whatsapp: /^(?:@|:\w)/, outlook: /^@/, outlookweb: /^[@/]/, gmail: /^[@+]\w/, gdocs: /^:\w/, obsidian: /^(?:\[\[|\/|#)/, chatbots: /^[@/]/ };
+const MENUS = { notion: /^(?:[@/+]|\[\[|:\w)/, slack: /^(?:[@#/]|:\w)/, teams: /^(?:[@/]|:\w)/, discord: /^(?:[@#/]|:\w)/, whatsapp: /^(?:@|:\w)/, outlook: /^@/, outlookweb: /^[@/]/, gmail: /^[@+]\w/, gdocs: /^:\w/, obsidian: /^(?:\[\[|\/|#)/, chatgpt: /^[@/]/, claude: /^[@/]/, gemini: /^[@/]/, copilot: /^[@/]/, perplexity: /^[@/]/, notebooklm: /^[@/]/, midjourney: /^[@/]/, suno: /^[@/]/, runway: /^[@/]/, v0: /^[@/]/, cursor: /^[@/]/, huggingface: /^[@/]/ };
 const HERE = '\u2060'; // stands for the letters before, so that the rest of a line is not taken for the start of one
 const TABLE = /^\s*\|.*\|\s*$/;
 const NUMBER = /^\s*(\d{1,3})[.)]\s/;

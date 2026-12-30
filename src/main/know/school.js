@@ -95,10 +95,6 @@ const programs = [
     guide: 'Khan Academy. Search: https://www.khanacademy.org/search?page_search_query=WORDS. In an exercise explain the way and ask questions, let the student type the answer; hints and videos are right there. Assigned tests are the student’s own.',
   },
   {
-    key: 'quizlet', page: /\| Quizlet$|^Quizlet(?=$| ?[|:])/i, said: /\bquizlet\b/i, ideas: ['Make flashcards of this', 'Quiz me on this set', 'Find a set on this'],
-    guide: 'Quizlet. New cards: Create, Flashcard set, Import, then `paste` one card a line, tab between term and definition; press Import, check the preview, Create. Others can see a public set: ask who may. Cards by strangers have mistakes.',
-  },
-  {
     key: 'coursera', page: /\| Coursera$|^Coursera(?=$| ?[|:])/i, said: /\bcoursera\b/i, ideas: ['Find a course', 'Summarize this lecture', 'What’s due this week?'],
     guide: `Coursera. Search: https://www.coursera.org/search?query=WORDS. The free Preview opens only the first module of most courses; trials turn into paid plans, so confirm before enrolling and say the price and date. Under a lecture is its transcript: \`read\`. ${OWN}`,
   },

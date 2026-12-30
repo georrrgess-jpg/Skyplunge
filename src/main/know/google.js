@@ -1,6 +1,6 @@
 'use strict';
 // Google's programs in the browser.
-const { FORMULAS, WRITING, TABLES, MAIL, DECK, UNANSWERED, TRIAGE, IGNORE } = require('./office');
+const { FORMULAS, WRITING, TABLES, MAIL, UNANSWERED, TRIAGE, IGNORE } = require('./office');
 const { WEB } = require('./ways');
 
 const MENUS = 'Any menu command: key alt+/ (Tool finder), wait for the box, type its name, enter.';
@@ -104,38 +104,6 @@ const programs = [
       [/\b(?:in)?to an? (?:real |proper |smart )?table\b|\bconvert .*\btable|\bas a table\b|\bstriped?\b|\balternat|\b(?:every|each) (?:second|other) row/i, 'Real table: go into the data, `menu Format > Convert to table`: header, filters and column types come with it. Formulas can then say =SUM(Costs[Amount]).'],
       [/\bnamed? (?:range|this range|these cells)|\bgive .*\b(?:range|cells)\b.* name/i, 'Named range: select, ctrl+j, type a name without spaces, enter. Then =SUM(Costs) works.'],
       [/\bcomments?\b|\bnotes?\b/i, 'Comment: ctrl+alt+m, type, ctrl+enter; an @name sends an email: confirm. A silent note: shift+f2.'],
-    ],
-  },
-  {
-    key: 'gslides', page: /(?:^| [-–] )Google Slides$/i, said: /\bgoogle slides?\b/i, ideas: DECK,
-    guide: `Google Slides. ctrl+m new slide, double-click a box to type in it, esc leaves it, tab goes on to the next, enter starts typing there. One message a slide, 3 to 5 short points in its own boxes. ${MENUS} It saves by itself, ctrl+z takes back.`,
-    more: [
-      [/\b(?:like this|same (?:slide|look)|duplicate|copy|another one)\b/i, 'ctrl+d duplicates the slide or box.'],
-      [NEW, 'New deck: open https://slides.new'],
-    ],
-    jobs: [
-      [/\b(?:make|create|build|prepare|write) .*\b(?:presentation|deck|slides)|\bslides? (?:about|on)\b/i, 'A whole deck fast: outline first (title, 4 to 8 slides, close). On each: double-click the title, type, esc, tab, enter, type the points, esc, ctrl+m. Theme last. Then look at them all.'],
-      [/\btheme|\bdesign|\blook (?:good|better|nice)|\bcolou?rs?\b/i, 'Theme: press Theme above the slide, pick one in the pane on the right.'],
-      [/\blayout/i, 'Layout: press Layout above the slide, pick by picture.'],
-      [/\b(?:picture|image|photo|logo)\b/i, 'Picture: press Insert, press Image, press Upload from computer, the full path, enter; or Search the web.'],
-      [/\b(?:chart|graph)\b/i, 'Chart: press Insert, press Chart, the kind; then Open source changes its numbers in Sheets, and Update brings them in.'],
-      [/\btable\b/i, 'Table: press Insert, press Table, pick the size.'],
-      [/\bdiagram|\bprocess\b|\btimeline/i, 'Diagram: press Insert, press Diagram, press Timeline, Process or another, pick a style.'],
-      [/\banimat|\btransition/i, 'Motion: press Slide, press Transition; one Fade for all slides is enough.'],
-      [/\bnotes\b/i, 'Speaker notes: click "Click to add speaker notes" under the slide, `write`.'],
-      [/\bpdf\b|\bpower ?point\b|\bexport|\bdownload/i, 'Other format: press File, press Download, press PDF or Microsoft PowerPoint.'],
-      [/\bshare\b|\baccess\b/i, 'Sharing: press Share, the address, enter, the role. Confirm before Send.'],
-      [/\b(?:re-?order|move) .*slides?/i, 'Moving slides: click the small one on the left, ctrl+up or ctrl+down.'],
-      [/\bevery slide|\ball (?:the )?slides|\bfont/i, 'Every slide at once: press Slide, press Edit theme, change the top one.'],
-      [/\bpresent/i, 'Presenting: ctrl+f5; Presenter view is under the arrow next to Slideshow.'],
-      [/\bvideo|\byoutube|\bclip\b/i, 'Video: press Insert, press Video, paste its YouTube address or pick one from Drive, press Insert. When it plays is set under Format options.'],
-      [/\bbackground/i, 'Background: alt+/, type "change background", enter; choose a colour or picture, Done, or Add to theme for all slides.'],
-      [/\bslide numbers?|\bnumber the slides/i, 'Slide numbers: alt+/, type "slide numbers", enter; On, tick Skip title slides, Apply.'],
-      [/\bskip|\bhide (?:this |the |that )?slide/i, 'Leaving one out: right-click the small slide on the left, press Skip slide. It stays in the file; the same again brings it back.'],
-      [/\bimport|\bfrom (?:another|the other|my old|an old)\b|\bpower ?point (?:file|slides)/i, 'Slides from another deck: alt+/, type "import slides", enter; pick the file, click the slides, press Import slides.'],
-      [/\bcomments?\b|\bfeedback/i, 'Comment: click what it is about, ctrl+alt+m, type, ctrl+enter posts it.'],
-      [/\blinks?\b/i, 'Link: select the words or picture, ctrl+k, paste the address or pick a slide, enter.'],
-      [/\balign|\bline up|\bgroup\b/i, 'Lining up: click, shift+click the rest, press Arrange, press Align. ctrl+alt+g groups.'],
     ],
   },
   {

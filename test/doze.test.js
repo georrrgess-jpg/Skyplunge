@@ -8,6 +8,7 @@ const EventEmitter = require('node:events');
 const { rig, sleep } = require('./rig');
 const { Wake } = require('../src/main/wake');
 const { chatter } = require('../src/main/chatter');
+const { judge } = require('../src/main/addressed');
 
 const STORY = ['And then she told me that it was over between them.', 'They had been married for twenty years, he said.', 'Nobody thought he would ever come back to the village.', 'Good evening and welcome to the six o’clock news.', 'Police say the man was last seen on Tuesday.'];
 
@@ -43,9 +44,16 @@ async function room(t, { doze = 10, wakeWord = false } = {}) {
   return { ...r, w, told, bar, mics, values, name: () => told.filter(([c]) => c === 'wake').at(-1)?.[1].on };
 }
 
-test('talk that isn’t for him costs no model, and after three of it he listens only for his name', async (t) => {
+const LONG = 25, AGAIN = 12; // sentences for others in a row, see wake.js
+const chat = (e, n, from = 0) => {
+  for (let i = from; i < from + n; i++) (e.talk.lastTalk = e.agent.repliedAt = 0), e.say(STORY[i % STORY.length]);
+};
+
+test('talk that isn’t for him costs no model, and after a long while of it he listens only for his name', async (t) => {
   const e = await room(t);
-  for (const s of STORY.slice(0, 3)) e.say(s);
+  chat(e, LONG - 1);
+  assert.equal(e.talk.dozing || false, false, 'three sentences are no reason to stop listening');
+  chat(e, 1, LONG - 1);
   await sleep(10);
   assert.equal(e.requests.length + e.asides.length, 0);
   assert.equal(e.talk.dozing, true);
@@ -63,7 +71,7 @@ test('talk that isn’t for him costs no model, and after three of it he listens
 
 test('called, he is back at once with what was said along with his name', async (t) => {
   const e = await room(t);
-  for (const s of STORY.slice(0, 3)) e.say(s);
+  chat(e, LONG);
   e.w.called({ call: 'hey' });
   assert.deepEqual([e.talk.dozing, e.mics.at(-1), e.name()], [false, true, false]);
   e.talk.speechStart();
@@ -72,7 +80,7 @@ test('called, he is back at once with what was said along with his name', async 
   await e.answered();
   assert.ok(e.log.some((l) => /launch|browser/.test(l)), e.log.join());
   // It only sounded like him: he goes on dozing, awake, and says nothing.
-  for (const s of STORY.slice(3)) (e.talk.lastTalk = 0), e.say(s);
+  chat(e, AGAIN);
   assert.equal(e.talk.dozing, true, 'sooner than the first time');
   const n = e.captions.length;
   e.w.called({ call: 'bob' });
@@ -84,21 +92,20 @@ test('called, he is back at once with what was said along with his name', async 
 
 test('what the model finds was not for him counts as well, and a request in between begins the count anew', async (t) => {
   const e = await room(t);
-  e.script.push({ text: 'ignore\n' }, { text: 'ignore\n' }, { text: 'done Fine.\n' }, { text: 'ignore\n' }, { text: 'ignore\n' }, { text: 'ignore\n' });
-  const hear = async (s) => (e.say(s), await e.answered(), await e.idle());
-  await hear('I love this kitchen, so bright.');
-  await hear('Ten more minutes on the clock here.');
-  await hear('make the title of this bold');
+  const hear = async (s, text) => (e.script.push({ text }), e.say(s), await e.answered(), await e.idle());
+  chat(e, LONG - 4);
+  await hear('make the first row of this table green', 'ignore\n');
+  await hear('make the title of this bold', 'done Fine.\n');
+  chat(e, LONG - 4);
   assert.equal(e.talk.dozing || false, false);
-  await hear('Temperatures drop to minus five by the weekend.');
-  await hear('You have to choose, him or me.');
+  await hear('make the second row of this table blue', 'ignore\n');
   assert.equal(e.talk.dozing || false, false);
-  await hear('Best prices of the year on all sofas.');
+  chat(e, 3);
   await sleep(10);
   assert.equal(e.talk.dozing, true);
 });
 
-test('said twice, it was for him; and nothing is passed over while they talk with him or he works', async (t) => {
+test('said twice, it was for him; and in a talk with him the same words are for him', async (t) => {
   const e = await room(t);
   e.say(STORY[0]);
   assert.equal(e.requests.length, 0);
@@ -106,12 +113,10 @@ test('said twice, it was for him; and nothing is passed over while they talk wit
   await e.answered();
   await e.idle();
   assert.equal(e.requests.length + e.asides.length, 1);
-  e.talk.lastTalk = Date.now();
-  assert.equal(e.talk.forOthers(STORY[1]), false);
-  e.talk.lastTalk = 0;
-  assert.equal(e.talk.forOthers(STORY[1]), true);
-  e.talk.asked = true;
-  assert.equal(e.talk.forOthers(STORY[2]), false);
+  const whose = (s, scene) => judge(s, { bob: 'awake', quiet: Infinity, ...scene }).act;
+  assert.equal(whose('And the blue one as well.', { room: 5000, others: 'Which cushions did you buy?' }), 'leave');
+  assert.equal(whose('And the blue one as well.', { quiet: 4000, theirs: 'make the red box bigger', his: 'It is bigger.' }), 'do');
+  assert.equal(whose('To my sister.', { quiet: 4000, bob: 'asked', question: 'To whom?' }), 'do');
 });
 
 test('after ten minutes without a word for him he dozes off, and whatever comes from him opens his ears', async (t) => {
@@ -140,12 +145,12 @@ test('after ten minutes without a word for him he dozes off, and whatever comes 
 
 test('it can be switched off, and “keep listening” holds until he rests', async (t) => {
   const e = await room(t, { doze: 0 });
-  for (const s of STORY) e.say(s);
+  chat(e, LONG + 5);
   assert.equal(e.talk.dozing || false, false);
   const f = await room(t);
-  for (const s of STORY.slice(0, 3)) f.say(s);
+  chat(f, LONG);
   f.talk.emit('stir', true);
-  for (const s of [...STORY.slice(3), ...STORY.slice(0, 2)]) f.say(s);
+  chat(f, LONG);
   assert.equal(f.talk.dozing, false);
 });
 
@@ -160,6 +165,6 @@ test('called by name, he goes back to rest when the room talks on', async (t) =>
   e.talk.voice.heardPlaying(false);
   e.talk.voice.said = [];
   e.talk.lastTalk = 0;
-  for (const s of STORY.slice(0, 3)) e.say(s);
+  chat(e, 3);
   assert.equal(e.talk.active, false);
 });
