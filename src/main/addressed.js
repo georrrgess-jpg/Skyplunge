@@ -142,7 +142,7 @@ function signs(text, scene, words) {
     me: on(ME.test(t) && !WISH.test(t)), wish: on(WISH.test(t)), back: on(back), backNear: back ? near : 0, idle: on(back && !open), echo, echoFar: echo * Math.max(far, off), cut: on(isUnfinished(t)), states: on(states), playing: on(playing), hush: on(HUSH.test(t)), hushes: on(HUSH.test(t)) * on(works || talks), ownAsk: on(OWN_ASK.test(t)), mine: on(MINE.test(t)), loud: on(/!\s*$/.test(t)),
     lateOrder: late * on(order), lateAsk: late * on(asks), replies: strangers * on(/\?\s*$/.test(s.others || '') && !asks), wide: Math.min(3, n / 8), often: Math.min(4, Math.log10(1 + quiet / 1000)), roomAt: room < quiet ? sure / (1 + room / 15e3) : 0, thinks: on(hums(t)),
     near, talking, strangers, never: on(quiet > 600e3), nearOrder: near * on(order), nearLean: near * on(leans || puts), lean: on(leans || puts), nearShort: near * short, nearAsk: near * on(asks),
-    works, worksJob: works * on(['status', 'add', 'fix', 'swap', 'pause', 'on', 'faster', 'slower', 'object', 'signal'].includes(about) && !back), worksNothing: works * on(about === 'nothing' || back), worksShares: works * shared(mine, s.job),
+    works, worksYou: works * on(asks && YOU.test(t) && !CAN_YOU.test(t)), worksJob: works * on(['status', 'add', 'fix', 'swap', 'pause', 'on', 'faster', 'slower', 'object', 'signal'].includes(about) && !back), worksNothing: works * on(about === 'nothing' || back), worksShares: works * shared(mine, s.job),
     asked, askedShort: asked * on(n <= 6), askedBack: asked * on(back), askedShares: asked * shared(mine, s.question), askedAsks: asked * on(asks),
     yes, yesAnswers: yes * on(YESNO.test(t) && n <= 7), yesNo: yes * on(classifyAnswer(t) === 'no' && n <= 7), talks, talksShort: talks * short,
     withHim: Math.max(shared(mine, s.theirs), shared(mine, s.his)) * talking, withRoom: shared(mine, s.others) * strangers, screen: shared(mine, s.front?.title), dictates: on(n > 7) * shared(mine, s.front?.title),
@@ -153,7 +153,7 @@ function signs(text, scene, words) {
 }
 
 // --- one judgement ----------------------------------------------------------------------------------
-const DO = 0.55, SHOW = 0.2; // the chances from which he does it, and from which he shows that he heard
+const DO = 0.55, GOES_ON = 0.35, ITS_JOB = 0.28, SHOW = 0.2; // the chances from which he does it, and from which he shows that he heard
 const COSTLY_DO = 0.62, COSTLY_SHOW = 0.15; // what is hard to take back, and what a mistake would spoil: a call, a yes
 const LIKELY = 0.35; // a mere statement has to be likelier than that
 const TOLD = ['near', 'strangers', 'never', 'works', 'call', 'video', 'music', 'far', 'off', 'order', 'asks', 'canYou', 'me', 'back']; // what he learns about one user, see learn()
@@ -185,7 +185,11 @@ function judge(text, scene, { habits = {}, all = weights(), bold = 0 } = {}) {
   }
   if (all.trees) sum = (sum + all.trees.reduce((s, tree) => s + climb(tree, found), 0)) / 2;
   sum += own;
-  const chance = 1 / (1 + Math.exp(-sum)), costly = COSTLY.test(text) || scene.call || scene.bob === 'yes', [does, shows] = costly ? [COSTLY_DO, COSTLY_SHOW] : [DO, SHOW];
+  const chance = 1 / (1 + Math.exp(-sum)), costly = COSTLY.test(text) || scene.call || scene.bob === 'yes';
+  // A question, a wish or what one of his skills knows, within seconds of their talk with him, and nobody else has spoken since: that is the talk going on.
+  // A question to "you" while he works is mostly about his work, and an answer costs next to nothing. What he misses in a job, it goes wrong by.
+  const goesOn = found.near >= 0.99 && !found.roomAt && (found.asks || found.order || found.wish || found.plan || found.skill);
+  const [does, shows] = costly ? [COSTLY_DO, COSTLY_SHOW] : [goesOn ? (found.worksYou ? ITS_JOB : GOES_ON) : DO, scene.bob === 'works' ? COSTLY_SHOW : SHOW];
   const why = parts.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(([k, by]) => `${by < 0 ? '-' : '+'}${k}`);
   // It is only worth showing when there would be something to do.
   const matters = found.order || found.asks || found.wish || found.named || found.asked || found.yes || found.lean || found.playing || found.cut || chance > LIKELY;

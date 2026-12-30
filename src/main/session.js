@@ -936,7 +936,7 @@ class Session extends EventEmitter {
   /** A firm address to another program takes priority even in the middle of a conversation.
    * An open question and the emergency stop still take their plain answers. */
   otherVoice(text, heard = this.spoken[0] || this.heard) {
-    if (!text || this.gate || this.scribe?.on) return '';
+    if (!text || this.gate || this.scribe?.on || this.ears.blames(text)) return '';
     const reply = this.agent.approval || this.asked || this.agent.offered || this.live?.line;
     const waiting = this.otherUntil && (heard?.began || Date.now()) < this.otherUntil;
     return addressed(text, reply ? null : this.env.front, waiting && !isStop(text));
@@ -1134,6 +1134,7 @@ class Session extends EventEmitter {
     if (!text || !(clean(text) || smallTalk(text))) return;
     const whose = named ? 'do' : this.whose(text, heard, held?.found);
     if (whose === 'over') return this.setState(this.state === 'thinking' && !this.agent.running && !this.busy ? 'ready' : this.state);
+    if (whose !== 'do' && this.answering) this.answering.hushed = false; // his answer to something else goes on
     if (whose === 'leave') {
       turn.overheard = true;
       this.early = [];
