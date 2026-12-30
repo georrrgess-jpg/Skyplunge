@@ -20,7 +20,7 @@ Branch `claude/bob90-study`. Nothing here was tried with a real model, on Window
 |---|---|---|
 | Notebooks | Python 3.13, pandas, scipy, statsmodels, scikit-learn | paired t-test, Welch with a dirty German table, regression, CO2 series, simulation, ANOVA from Excel, a poor one |
 | | R, Octave | one script each, syntax only |
-| LaTeX | pdfTeX, latexmk, BibTeX, biber | paper, chapter in APA, lab report with a plot, exam, letter, CV, slides, a poor one |
+| LaTeX | pdfTeX, BibTeX, biber | paper, chapter in APA, lab report with a plot, exam, letter, CV, slides, a poor one |
 | Cards | the `anki` package 26.11 | biology, Spanish both ways, a poor one |
 
 - Five of the notebooks also ran from top to bottom in the real `jupyter nbconvert --execute`.
@@ -34,7 +34,7 @@ The code is checked against a list made from the real libraries (112 modules), a
 
 ## Numbers
 SUITE
-- 60 wishes for each tool arrive there with all of Bob's parts listening, and 60 others are left alone (`test/study-who.test.js`).
+- 60 wishes for each tool arrive there with all of Bob's parts listening (`test/study-who.test.js`); 60 others for each are left alone by it.
 
 ## Not tried, and open
 - **No real model** has written any of this, so how often it is right the first time, and what it costs, is unknown.

@@ -140,9 +140,12 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
   for (const k of ready.kept || []) if (p.whole.includes(k.name) || p.whole.includes(k.name.replace(/\.\w+$/, ''))) out[k.name] = fs.readFileSync(k.file);
   fs.mkdirSync(work, { recursive: true });
   for (const [n, t] of Object.entries(out)) { const f = path.join(work, n); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); }
-  let made = null, pictures = [];
+  let made = null, pictures = [], lacking = '';
   if (ready.tool) {
-    made = await build.pdf({ dir: work, tool: ready.tool, look: p, run, step });
+    // A small TeX lacks a package: once it is tried without, after that the project goes out for Overleaf, which has them all.
+    made = await build.pdf({ dir: work, tool: ready.tool, look: p, run, step }).catch((e) => { if (!e.lacks || !ready.lacked) { ready.lacked ||= e.lacks; throw e; } lacking = e.lacks.map((f) => f.replace(/\.\w+$/, '')).join(' and '); return null; });
+  }
+  if (made) {
     const to = path.join(dir, `${name}.pdf`);
     fs.copyFileSync(made.pdf, to);
     files.push({ path: to, what: `the finished document, ${made.pages} page${made.pages === 1 ? '' : 's'}` });
@@ -154,11 +157,12 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
   files.push({ path: pack, what: 'the project for Overleaf: New project, Upload project' });
   if (!Object.keys(out).some((n) => n.includes('/'))) for (const n of Object.keys(out)) { const f = path.join(dir, n); fs.writeFileSync(f, out[n]); files.push({ path: f, what: n === 'main.tex' ? 'the text in LaTeX' : n.endsWith('.bib') ? 'the sources' : 'belongs to it' }); }
   const open = [...new Set([...p.whole.matchAll(/\[\[([^\][]{2,80})\]\]/g)].map((m) => m[1].trim()))], tells = [...(ready.tells || [])];
-  if (!made) tells.push('There’s no LaTeX on this PC, so I haven’t seen the pages. In Overleaf press New project, Upload project, and choose the zip.');
+  if (lacking) tells.push(`Your LaTeX lacks ${lacking}, so I haven’t seen the pages. In Overleaf it’s there: press New project, Upload project, and choose the zip.`);
+  else if (!made) tells.push('There’s no LaTeX on this PC, so I haven’t seen the pages. In Overleaf press New project, Upload project, and choose the zip.');
   if (open.length) tells.push(`Only you can fill in: ${open.slice(0, 8).join(', ')}${open.length > 8 ? ` and ${open.length - 8} more` : ''}. They stand in double brackets.`);
   if (p.cites.length && ready.works?.length) tells.push(`I found the ${p.cites.length === 1 ? 'source' : `${p.cites.length} sources`} in open catalogues; only the search words went there. I know their abstracts at most, so read them before you hand it in.`);
   return {
-    files, pictures, tells, notes: made ? [] : ['It was not made into a PDF, as there is no TeX here.'], look: p, warnings: made?.warnings || [], pages: made?.pages || 0, open, kind: options.kind,
+    files, pictures, tells, notes: made ? [] : [lacking ? `It was not made into a PDF, as their TeX lacks ${lacking}.` : 'It was not made into a PDF, as there is no TeX here.'], look: p, warnings: made?.warnings || [], pages: made?.pages || 0, open, kind: options.kind,
     facts: { ...(made ? { pages: made.pages } : {}), words: p.words, ...(p.cites.length ? { sources: p.cites.length } : {}), ...(p.labels.some((l) => /^fig/i.test(l)) ? { figures: p.labels.filter((l) => /^fig/i.test(l)).length } : {}) },
   };
 }

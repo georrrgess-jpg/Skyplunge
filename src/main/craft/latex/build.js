@@ -55,7 +55,7 @@ async function pdf({ dir, tool, look, run, step = () => {} }) {
   };
   const failed = (got) => {
     const sty = got.missing.filter((f) => /\.(?:sty|cls)$/.test(f));
-    if (sty.length) return mend(`${sty.join(', ')} is not installed in their TeX. Do without it.`);
+    if (sty.length) return Object.assign(mend(`${sty.join(', ')} is not installed in their TeX. Do without it.`), { lacks: sty });
     return mend(`TeX found mistakes:\n${got.errors.slice(0, 6).join('\n')}`);
   };
   step('Making the PDF');
