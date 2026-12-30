@@ -28,6 +28,12 @@ const { voice } = require('../daily/common');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
 const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:in(?! \d| an? | \w+ (?:min|hour|day|week))|as|with(?:out)?|square|an?(?= (?:\w+ )?version| bit| little)|another|different|make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|fix|let|more|less|the|it|now|bigger|larger|smaller|darker|brighter|lighter|simpler|faster|slower|shorter|longer|louder|quieter|fewer|dark|light|notes|speaker notes|insert|delete|drop|shorten|simplify|rewrite|translate|cut|split|merge|combine)\b/i;
+/** "Make a folder and put the photos in it", "make a tree and export it": "it" is what is only to be made now, and not what was made last. A longer intro, or a version, is of that one. */
+const ANEW = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:make|create|build|design|write|draw|model|start|set up|prepare)(?: me| us)? (?:an?|another|two|three|some) (?!(?:[\w-]+ ){0,3}?(?:version|variant|variation|copy|one|bit|intro|outro|verse|chorus|bridge|drop|slide|page|section|chapter|scene|border|background|title|heading|column|row|change|gap|hole)s?\b)[^,]+?(?:,| and) (?:then |also )?(?:put|add|make|export|save|name|call|print|send|turn|give|colou?r|write|draw|paint|animate|render|use|let|include|place)\b.*\b(?:it|them)\b/i;
+/** Right after an app was made "make a timer for five minutes" is still a timer. "Add a timer" is for the app. */
+const DAILY = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:make|set|start|create|give)(?: me| us)? (?:an? |another |the )?(?:[\w-]+ ){0,3}?(?:timers?|alarms?|reminders?|stopwatch|countdown|phone call|call|appointment|meeting|event|note|sticky note)\b(?!.* (?:in|to|on|into|for) (?:it|the (?:app|game|page|website|site|program|tool|window))\b)/i;
+/** "Make a poster and put a fox on it": only what sounds like this is taken apart when no tool knows it at once. */
+const MADE_TWICE = /\b(?:make|create|build|design|draw|model|render|compose|produce|animate|generate|develop)\b.*(?:,| and) /i;
 // Begins as a change does, and is said to Bob or about the room.
 const NOT_IT = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|can you|could you),? )*(?:take (?:a |another )?(?:break|nap|rest|seat|note|screenshot)\b|take me\b|(?:play|put on) (?:some|a bit of|my) (?:\w+ )?(?:music|songs?|playlist)\b|(?:another|(?:a )?different|one more|the next) (?:question|topic|subject)\b|(?:less|no more) talk|(?:make|fix) (?:the bed|my printer)\b|(?:merge|combine|split) (?:the|my|these|those|two|both|all)\b[^.]*\b(?:pdfs?|word|excel) (?:files?|documents?)\b|it(?:['’]s| is)\b[^.]*\bin here\b)/i;
 const FRESH_MS = 20 * 60e3; // so long “make it bigger” is about what was made last
@@ -332,11 +338,13 @@ module.exports = (ctx) => {
       // What is being made or changed just now is what they mean, and not the thing before it: that would be changed, and paid for, by mistake.
       const live = jobs.asides.filter((j) => j.kind === 'craft' && j.tool && !j.own && !j.ended), at = (p) => live.findLast((j) => (p ? j.project === p.id : true)), newest = at();
       const making = newest && !newest.project && newest.since > (last()?.at || 0) ? { job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] } : null;
-      const tool = craft.wanted(text), about = new Set([named(text), making || last()].filter(Boolean));
+      const known = craft.wanted(text), one = !known && MADE_TWICE.test(text) ? ctx.parts.crew?.alone?.(text) : null;
+      const tool = known || craft.tools.get(one?.kind.slice(6)), about = new Set([named(text), making || last()].filter(Boolean));
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
-      if (tool) return { care: 'certain', run: () => begin(tool, text) };
+      if (tool) return { care: 'certain', run: () => begin(tool, text, null, one?.title) };
+      if (ANEW.test(text) || DAILY.test(text)) return null;
       const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
       for (const p of about) {
         const before = craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
@@ -357,9 +365,9 @@ module.exports = (ctx) => {
     try { for (const x of here) await dropTrace(x.id); } catch (e) { return { answer: e.message }; }
     return { answer: kind === 'audacity' ? 'Audacity’s connection for scripts is off again.' : here.length > 1 ? `My ${here.length} scripts are out of DaVinci Resolve.` : 'My script is out of DaVinci Resolve.' };
   }
-  async function begin(tool, text, project = null) {
+  async function begin(tool, text, project = null, title = '') {
     try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
-    start(tool.key, text, { project: project?.id || '' });
+    start(tool.key, text, { title, project: project?.id || '' });
     return { answer: project ? `I’ll change “${project.title}”.` : `I’ll make it${tool.find ? ` with ${tool.name}` : ''}. You can go on meanwhile.` };
   }
 
