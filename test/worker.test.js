@@ -201,3 +201,10 @@ test('what a program is started with arrives as it was meant', () => {
   pretend.ask({ kind: 'launch', file: 'x.exe', args: [] });
   assert.equal(pretend.launched[3], null);
 });
+
+test('all password boxes in view are told by their places, and nothing of what is in them', () => {
+  pretend.things = [el(EDIT, '', 200, 100, { password: true, value: 'hush' }), el(EDIT, 'Password', 200, 140, { password: true, value: 'hush' }), el(EDIT, 'Email', 200, 180, { value: 'a' }), el(EDIT, 'Far', 200, 9000, { password: true, away: true })];
+  assert.deepEqual(pretend.ask({ kind: 'passwords', hwnds: [1] }), [{ x: 200, y: 100, w: 80, h: 24 }, { x: 200, y: 140, w: 80, h: 24 }]);
+  pretend.things = [el(EDIT, 'Email', 200, 180, { value: 'a' })];
+  assert.deepEqual(pretend.ask({ kind: 'passwords', hwnds: [1] }), []);
+});

@@ -535,6 +535,13 @@ function privacyOutline(hwnd, popups, most, pageOnly, subjects) {
   return withoutProtectedChildren(out);
 }
 
+/** Where the password boxes stand that can be seen in these windows, for a picture that is to be covered there. Null when nobody can say. */
+function passwords(hwnds) {
+  const out = [], secret = once('passwords', () => { const yes = where(PASSWORD, truth(true)); return yes && both(yes, inView()); });
+  for (const h of hwnds) if (!using(window(h), (root) => complete(root, secret, basics(), 60, (all) => (out.push(...all.map((el) => readRect(el, CACHED.BoundingRectangle))), true)))) return null;
+  return out.filter((r) => r.w > 0 && r.h > 0);
+}
+
 // Direct local commands require a complete list from the *top* surface. A
 // short list, a menu with no names or a dialog we cannot read must never
 // redirect a press to a similarly named button behind it.
@@ -2134,6 +2141,7 @@ const JOBS = {
   address: (m) => m.privacy ? privateAddress(m.hwnd, m.top) : address(m.hwnd, m.bottom),
   webForm,
   text: (m) => textOf(m.hwnd, m.tail, m.page),
+  passwords: (m) => passwords(m.hwnds),
   named: (m) => named(m.hwnds, m.names, m.partly),
   links: (m) => links(m.hwnd, m.words),
   outline: (m) => outline(m.hwnd, m.popups, m),

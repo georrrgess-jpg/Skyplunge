@@ -17,6 +17,8 @@ class Filmer extends Recorder {
     this.camera?.reset();
     this.now = this.fresh = null;
     this.left = 0; // things done where nobody may look
+    this.blind = new Set(); // windows where something was typed that nobody could say the box of
+    this.scan = null; // the last look for password boxes: { win, title, boxes: a promise }
     this.secrets = []; // { box, name, type, win, title, area }: a private box, and the window it stood in
   }
 
@@ -65,9 +67,20 @@ class Filmer extends Recorder {
   /** A picture, and where the private boxes that are known by now stand in it, whichever window is in front: they may have been moved since. */
   shoot(x, y) {
     const pic = this.camera.take(x, y), boxes = new Map(pic ? this.secrets.filter((s) => s.name && pic.windows.some((w) => w.id === s.win)).map((s) => [`${s.win} ${s.name}`, s]) : []);
+    if (pic) this.scanned(pic);
     // By its kind too: the word beside a box often has the same name.
     if (boxes.size) pic.found = Promise.all([...boxes.values()].map(({ win, name, type }) => Promise.resolve(this.uia.find(win, [name], type && { types: new Set([type]) })).then(boxOf, () => null).then((box) => box && { win, box })));
     return pic;
+  }
+
+  /** Asks for all password boxes in the window in front, also for those that nobody has typed in or whose name is not known. */
+  scanned(pic) {
+    if (!this.uia.passwords || !pic.front) return void (pic.boxes = null);
+    const { front: win, title } = pic, before = this.scan?.win === win && this.scan.title === title ? this.scan.boxes : null;
+    const now = Promise.resolve().then(() => this.uia.passwords(win)).then((all) => (all ? all.map(boxOf).filter(Boolean) : null), () => null);
+    // A press can lead to the next page before Windows has looked, so what stood on this one a moment ago counts too.
+    pic.boxes = Promise.all([now, before]).then(([a, b]) => (a || b?.length ? [...(a || []), ...(b || [])] : null));
+    this.scan = { win, title, boxes: now };
   }
 
   async happened(e) {
@@ -96,7 +109,7 @@ class Filmer extends Recorder {
     if (isSecret(act.text)) Object.assign(act, { secret: true, text: '', whole: false }); // a key or a card number in a box like any other
     // Where it was typed is not known, so it cannot be covered either.
     Object.assign(act, { pic: act.secret && !run.field ? null : pic, box: boxOf(run.field) });
-    if (act.secret) this.hide(run.field, pic);
+    if (act.secret) run.field ? this.hide(run.field, pic) : this.blind.add(act.win);
   }
 
   add(act) {
@@ -112,7 +125,10 @@ class Filmer extends Recorder {
 
   /** Where in this picture something private stands: the box may have moved along with its window, or be seen beside the one in front. */
   async secretsIn(pic) {
-    const found = ((await pic.found) || []).filter(Boolean), front = pic.windows.find((w) => w.id === pic.front)?.area;
+    const front = pic.windows.find((w) => w.id === pic.front)?.area, boxes = await pic.boxes;
+    // Something private was typed somewhere in there, and nobody can say where: nothing of that window is shown.
+    if (!boxes && this.blind.has(pic.front)) return [front || { x: pic.bounds.x, y: pic.bounds.y, w: pic.bounds.width, h: pic.bounds.height }];
+    const found = [...((await pic.found) || []).filter(Boolean), ...(boxes || []).map((box) => ({ win: pic.front, box }))];
     const kept = this.secrets.flatMap((s) => {
       const w = pic.windows.find((v) => v.id === s.win);
       // Another title is another page in a browser. Everywhere else the box is still there under it, and is covered.
