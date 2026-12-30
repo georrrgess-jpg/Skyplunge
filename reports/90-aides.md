@@ -14,7 +14,7 @@
 | | before | after |
 | --- | --- | --- |
 | 18 wishes about other AIs that a skill understood | 0 | all kinds, see the next line |
-| spoken wishes for it, understood as what they are | – | 62 of 62 |
+| spoken wishes for it (first list), understood as what they are | – | 62 of 62 |
 | spoken wishes not for it, left alone | – | 64 of 64 |
 | everyday sentences near it that were taken over at first (found by a second reader with 214 sentences) | – | corrected, now in the tests |
 | example prompts: weakness seen in the first, nothing in the better one | – | 20 of 20 |
@@ -44,7 +44,7 @@ The wishes and prompts were written by the same hand as the rules, so these numb
 - “Private” details are found by patterns, which miss some. That is why the user reads each prompt.
 - In Cursor's window Bob keeps the guide of VS Code, as `risk.js` asks about terminal commands by that key.
 - `test/self.test.js` misses words for `critic`, `craftOk` and `craftPlaces`, which other streams added.
-- @SUITE@
+- Full `npm test` on Linux: 7,354 tests, 43 did not pass. The same files give the same counts on the shared branch: 22 in Number Detective (this SQLite is too old), 20 in live proofreading (cancelled here), and the one in `self`.
 
 ## Changes outside my own files
 `settings.js` (`aidesOk`, `aidesPrefer`), `parts/saved.js` and `saved.js` (projects can be listed and deleted), `self/words.js`, `daily/wayfinder.js`, `know/web.js` (the old guide for chat pages is gone), `pen/layout.js`, and in `src/renderer`: `home.js`, `home.html`, `icons.js`, `appearance.js`, `palette.js`, `home/overview.js`, `home/privacy.js`, `home/kit.css` (two lines of colours). Tests: `all-parts.js`, `access`, `guides`, `saved`, `know/unseen.js`. For stream `window`: `ctx.parts.aides.projects()` and `.view()`, event `aides`.
