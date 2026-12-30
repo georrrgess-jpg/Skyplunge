@@ -52,7 +52,9 @@ For essays there is a short note that comes only with such a wish: outline first
 
 ## Tried, and how
 
-- The full `npm test` on the merged code: still running, see the last commit of this file.
+- All of `test/*.test.js` on the merged code: 7,366 tests, 7,318 pass, 23 fail, 20 are cancelled, 5 skipped. The same 43 do not pass on 2c679feb here either: 22 in `detective*.test.js` (the SQLite of this Node), 20 in `proof-live` and `proof-worker-lifetime`, 1 in `self`.
+- The Chromium checks of the link and the extension: `extension-63-ui` 10 of 10, `extension-70-ui` 8 of 8, `browser-link-63-ui` 4 of 4.
+- The other UI scripts (`npm run test:home`) and the Windows run were not started.
 - Real programs: Chromium with the extension's own code on pretend pages. Nothing else.
 
 ## Not tried
