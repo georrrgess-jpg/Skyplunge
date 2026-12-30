@@ -1839,6 +1839,8 @@ class Session extends EventEmitter {
     if (clicks.length) return agent.follow({ text, lines: clicks.map((n) => `press ${n}`), done: clicks.length > 1 ? 'All clicked.' : `Clicked ${clicks[0]}.`, how: 'by the names they gave' });
     const hint = !reply && (this.jobs.pauseNote(text) || agent.routines.hint(text, last));
     if (hint) agent.note(hint);
+    const jobs = !reply && agent.taught?.(text); // which of the jobs they have shown him it may be
+    if (jobs) agent.note(jobs);
     agent.send(text, { goingOn: reply || this.jobs.carriesOn(text), before: had });
   }
 

@@ -4,9 +4,10 @@
 // something unexpected in between. Whether it worked is read off the pretend desk (see master-desk.js), never from what
 // he says. The model is scripted: it sees the screen as it is and does the sensible next steps.
 //
-//   node test/master-bench.js [--root DIR] [--set unseen] [--only NAME] [--json FILE] [--compare OLDJSON] [--jobs N] [--list] [--verbose]
+//   node test/master-bench.js [--root DIR] [--set unseen|blind] [--only NAME] [--json FILE] [--compare OLDJSON] [--jobs N] [--list] [--verbose]
 //
-// --set unseen takes the demonstrations of master-unseen.js, which nobody tuned him for.
+// --set unseen takes the demonstrations of master-unseen.js, which nobody tuned him for, --set blind those of blind/master/demos.js.
+// --letters FOLDER has somebody else play the model, see blind/master/letters.js; --others RESULT.json puts the jobs of another run beside.
 // BOB_ROOT or --root is the version of Bob to measure. Not part of `npm test`, as it takes minutes.
 const fs = require('node:fs');
 const os = require('node:os');
@@ -16,7 +17,7 @@ const { spawn } = require('node:child_process');
 const args = process.argv.slice(2), flag = (n) => args.includes(`--${n}`), opt = (n) => { const i = args.indexOf(`--${n}`); return i < 0 ? '' : args[i + 1] || ''; };
 if (opt('root')) process.env.BOB_ROOT = path.resolve(opt('root'));
 const CALL_S = 1.8; // what a call of the model takes; it is counted, not waited for
-const STUCK_MS = 45000, MOST_CALLS = 8;
+const STUCK_MS = opt('letters') ? 40 * 60000 : 45000, MOST_CALLS = 8;
 const SHOWN_ON = new Date(2026, 11, 22, 10); // the day of the lesson, which is not the day of the runs
 const two = (n) => String(n).padStart(2, '0'), us = (d) => `${two(d.getMonth() + 1)}/${two(d.getDate())}/${d.getFullYear()}`;
 
@@ -215,9 +216,10 @@ const KNOWN = [
     goal: (v) => ({ files: { [`Documents/${v.who} backup.zip`]: (b) => b.toString('latin1').startsWith('PK') && b.toString('latin1').includes('a.txt') } }),
   },
 ];
-const DEMOS = opt('set') === 'unseen' ? require('./master-unseen') : KNOWN;
+const DEMOS = opt('set') === 'unseen' ? require('./master-unseen') : opt('set') === 'blind' ? require('./blind/master/demos') : KNOWN;
 
 const RUNS = [
+  ...(opt('letters') ? [{ id: 'x', what: 'first sentence' }, { id: 'y', what: 'second sentence' }, { id: 'z', what: 'third sentence' }, { id: 'm', what: 'the model does it' }] : []),
   { id: 'a', what: 'the same' }, { id: 'b', what: 'other values' }, { id: 'c', what: 'renamed, moved' }, { id: 'd', what: 'another size' }, { id: 'e', what: 'a surprise' },
 ];
 
@@ -250,6 +252,7 @@ async function child(demo) {
       b.approvals.push({ id: a.id, question: a.question, yes: fine });
       setTimeout(() => b.agent.answer(fine), 5);
     });
+    if (opt('letters') && run) require('./blind/master/letters').post(b, path.resolve(opt('letters')), `${demo.name} ${run.id}`);
     const { shift } = b.script;
     b.script.shift = () => shift.call(b.script) || model(b, v);
     // What a call costs is reckoned from its length, as the pretend one has no bill.
@@ -334,7 +337,7 @@ async function child(demo) {
       for (let k = 0; k < 200 && (b.agent.running || b.talk.busy > 0); k++) await sleep(5);
       if (!b.part.talk.pending) break;
       const asked = b.heard.findLast((c) => c.kind === 'ask')?.text || '';
-      const reply = /what shall i call/i.test(asked) ? demo.name : asked.includes(shown.today) || /\btoday\b/i.test(asked) ? 'yes, today every time' : changes.some((c) => asked.includes(`“${c}”`) || asked.includes(`"${c}"`)) ? 'it changes' : /\bchange|same/i.test(asked) ? 'always the same' : 'yes';
+      const reply = /what shall i call/i.test(asked) ? demo.name : asked.includes(shown.today) || /\btoday\b/i.test(asked) ? 'yes, today every time' : changes.some((c) => asked.includes(`“${c}”`) || asked.includes(`"${c}"`) || (/^\d+\/\d+\/\d+$/.test(c) && asked.includes(c))) ? 'it changes' : /\bchange|same/i.test(asked) ? 'always the same' : 'yes';
       result.questions.push(`${asked} -> ${reply}`);
       await b.talk.submit(reply);
       await sleep(5);
@@ -362,12 +365,16 @@ async function child(demo) {
     if (result.problem) { row.why = 'not learned'; continue; }
     const bench = bed();
     try {
-      const v = { ...(run.id === 'b' ? { ...demo.shown, ...demo.other } : demo.shown), today: us(new Date()) }, m = sit(bench, v, { run, profile });
+      const asked = demo.asks?.['xyz'.indexOf(run.id)], v = { ...(asked ? require('./blind/master/letters').valued(demo.shown, asked.values) : 'bm'.includes(run.id) ? { ...demo.shown, ...demo.other } : demo.shown), today: us(new Date()) }, m = sit(bench, v, { run, profile });
       if (!m.part.store.items.length) throw new Error('the skill was not there again');
+      // Nobody has only one job: with the others beside it, the right one has to be picked.
+      if (opt('others')) for (const o of JSON.parse(fs.readFileSync(opt('others'), 'utf8')).demos) if (o.skill && o.name !== demo.name) m.part.store.items.push(o.skill);
       m.agent.on?.('did', (e) => say(`  ${run.id} did`, e.line));
+      if (run.id === 'm') require('./blind/master/letters').shut(m);
       const answers = demo.ask(v), begun = Date.now();
       let over = 0, idle = 0;
-      const said = `do my ${demo.name} ${demo.say(v)}`.trim();
+      const said = asked?.say || `do my ${demo.name} ${demo.say(v)}`.trim();
+      say(`${run.id} “${said}”`);
       Promise.resolve(m.talk.submit(said)).catch((e) => problems.push(e.stack));
       await sleep(5);
       for (const end = begun + STUCK_MS; ; await sleep(4)) {
@@ -385,16 +392,29 @@ async function child(demo) {
           idle = 0;
           continue;
         }
+        // The model asks something of its own: they say it once more, plainly.
+        if (opt('letters') && m.heard.at(-1)?.kind === 'ask' && !pending && (row.again || 0) < 2) {
+          row.again = (row.again || 0) + 1;
+          const reply = `yes, ${asked ? Object.entries(asked.values).map(([was, now]) => `${now} instead of ${was}`).join(', ') : demo.say(v)}`;
+          say(`  ${run.id} the model asks`, last, '->', reply);
+          Promise.resolve(m.talk.submit(reply)).catch((e) => problems.push(e.stack));
+          await sleep(300);
+          idle = 0;
+          continue;
+        }
         idle ||= Date.now();
         if (Date.now() - idle > (m.heard.length ? 160 : 2500) /* on a busy PC his answer comes a little later */) { over = idle; break; }
       }
       row.why ||= wrong(m, v);
+      // "Board meeting" for "a board meeting" is right as well.
+      if (row.why && asked) for (const i of Object.keys(asked.values)) if (wrong(m, v) && !wrong(m, require('./blind/master/letters').valued(v, { [asked.values[i]]: asked.values[i].charAt(0).toUpperCase() + asked.values[i].slice(1) }))) row.why = '';
       row.ok = !row.why;
       const last = m.heard.filter((c) => c.kind !== 'ask').at(-1);
       row.said = last?.text || '';
       row.claimed = !!last && last.kind === 'done' && !/\b(?:can(?:’|')?t|cannot|couldn(?:’|')?t|didn(?:’|')?t|stopp?ed|not |failed|need)\b/i.test(last.text.replace(/“[^”]*”/g, ''));
       Object.assign(row, { calls: m.calls, usd: m.usd, s: (over - begun) / 1000 + m.calls * CALL_S, hands: (over - begun) / 1000, approvals: m.approvals.map((a) => `${a.question}${a.yes ? '' : ' -> no'}`), dismissed: m.desk.log.dismissed, better: m.part.store.items[0]?.better?.lines });
       if (!row.ok) row.log = m.log.slice(-14);
+      if (m.letters) Object.assign(row, { asked_for: said, letters: m.letters, values: m.part.store.items[0]?.master?.runs?.at(-1)?.what });
       say(`${run.id} ${row.ok ? 'ok' : `WRONG ${row.why}`} ${row.s.toFixed(1)} s ${row.calls} calls; “${row.said}”`, row.approvals.join(' '), row.ok ? '' : JSON.stringify(row.log));
     } catch (e) {
       row.why = `broke: ${e.stack.split('\n').slice(0, 3).join(' ')}`;
@@ -454,10 +474,10 @@ async function main() {
     for (let d; (d = left.shift()); ) {
       const out = path.join(dir, `${d.name}.json`);
       await new Promise((resolve) => {
-        const p = spawn(process.execPath, [__filename, '--child', d.name, '--out', out, ...(opt('set') ? ['--set', opt('set')] : []), ...(flag('verbose') ? ['--verbose'] : []), ...(opt('run') ? ['--run', opt('run')] : [])], { env: { ...process.env, BOB_ROOT: root }, stdio: ['ignore', 'ignore', flag('verbose') ? 'inherit' : 'pipe'] });
+        const p = spawn(process.execPath, [__filename, '--child', d.name, '--out', out, ...(opt('set') ? ['--set', opt('set')] : []), ...(flag('verbose') ? ['--verbose'] : []), ...(opt('run') ? ['--run', opt('run')] : []), ...['letters', 'others'].flatMap((o) => (opt(o) ? [`--${o}`, opt(o)] : []))], { env: { ...process.env, BOB_ROOT: root }, stdio: ['ignore', 'ignore', flag('verbose') ? 'inherit' : 'pipe'] });
         let words = '';
         p.stderr?.on('data', (c) => (words = (words + c).slice(-3000)));
-        const timer = setTimeout(() => p.kill('SIGKILL'), 7 * 60000);
+        const timer = setTimeout(() => p.kill('SIGKILL'), opt('letters') ? 60 * 60000 : 7 * 60000);
         p.on('exit', () => { clearTimeout(timer); if (!fs.existsSync(out)) fs.writeFileSync(out, JSON.stringify({ name: d.name, kind: d.kind, problem: `the process ended early: ${words.slice(-1200)}`, runs: RUNS.map((r) => ({ id: r.id, ok: false, why: 'the process ended early' })) })); resolve(); });
       });
       done.push(JSON.parse(fs.readFileSync(out, 'utf8')));
