@@ -1,0 +1,51 @@
+tool: notebook
+wish: make a MATLAB script that solves the heat equation in a rod and plots it
+=====
+title: Heat in a rod
+options: language=matlab
+```matlab
+%% Heat in a rod
+% A rod of 1 m is hot in the middle and held at 0 degrees at both ends.
+% We follow u_t = alpha * u_xx with the explicit scheme (forward in time, centred in space).
+
+%% What is given
+L = 1;            % length (m)
+alpha = 1e-4;     % how fast heat spreads (m^2/s)
+nx = 51;          % points along the rod
+x = linspace(0, L, nx);
+dx = x(2) - x(1);
+
+%% The step in time
+% The scheme is only stable for alpha*dt/dx^2 <= 0.5, so 0.4 is taken.
+r = 0.4;
+dt = r * dx^2 / alpha;
+tEnd = 1500;      % seconds
+nt = ceil(tEnd / dt);
+
+%% March in time
+u = exp(-((x - L/2) / 0.1).^2) * 100;
+u([1 end]) = 0;
+showAt = round(linspace(1, nt, 5));
+kept = zeros(numel(showAt), nx);
+k = 1;
+for n = 1:nt
+  if k <= numel(showAt) && n == showAt(k)
+    kept(k, :) = u;
+    k = k + 1;
+  end
+  u(2:end-1) = u(2:end-1) + r * (u(3:end) - 2*u(2:end-1) + u(1:end-2));
+end
+
+%% Show it
+figure;
+plot(x, kept, 'LineWidth', 1.5);
+xlabel('Place along the rod (m)');
+ylabel('Temperature (°C)');
+title('The heat spreads and leaves at the ends');
+legend(arrayfun(@(n) sprintf('%.0f s', (n - 1) * dt), showAt, 'UniformOutput', false));
+grid on;
+
+%% Check
+% The total heat may only fall, as nothing is added. This has to be 1 (true).
+disp(all(diff(sum(kept, 2)) <= 1e-9));
+```

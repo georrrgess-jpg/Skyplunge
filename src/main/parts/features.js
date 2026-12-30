@@ -32,7 +32,7 @@ module.exports = (ctx) => {
   }
 
   talk.use({
-    order: 70, // whoever knows better what it is about has been asked before
+    heeds: 'all', order: 70, // whoever knows better what it is about has been asked before
     match(text, about = {}) {
       if (about.wasAsked || heard.has(text)) return null;
       const got = understand(text);

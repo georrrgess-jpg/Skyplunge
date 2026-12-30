@@ -6,6 +6,9 @@ const { Office } = require('../office');
 const { wishOf, cleaned } = require('../office/wishes');
 const { list, short } = require('../undo/tell');
 const pack = require('../packs/office');
+const { told, spoken } = require('../office/slides-told');
+
+const SLIDES = { recolour: 'Changing a colour in all slides', sizes: 'Setting the size of the titles', arrange: 'Lining these up', repair: 'Mending the slides', fit: 'Making the text fit', fonts: 'Changing the fonts' };
 
 const HOW = { Sum: 'adds up to', Average: 'is on average', Max: 'is at most', Min: 'is at least' };
 const amount = (n) => new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(n);
@@ -24,6 +27,17 @@ module.exports = (ctx, more = {}) => {
     const agreed = async (q) => (await agent.consent(q)).yes, done = (said, all = said + office.hint()) => ({ answer: all, voice: all });
     const { do: what, args = {} } = wish;
     office.begin();
+    if (key === 'powerpoint' && what === 'check') {
+      const r = await office.ask(key, what, args), said = spoken(r.found);
+      return r.found.length ? { answer: `${said} Say “repair my slides” and I’ll mend what I safely can.\n\n${told(what, r, args, '').split('\n').slice(1, -1).map((l) => `- ${l}`).join('\n')}`, voice: said } : done(said);
+    }
+    if (key === 'powerpoint' && (SLIDES[what] || what === 'numbers')) {
+      await agent.vet(SLIDES[what] || 'Adding slide numbers');
+      const r = await office.ask(key, what, args), said = told(what, r, args, '').replace(/: slides fit\.$/, '. Say “make the text fit”.');
+      if (what !== 'repair') return done(said);
+      const count = r.did.length, left = r.left.length;
+      return { answer: said, voice: `${count ? `I mended ${count === 1 ? 'one thing' : `${count} things`}.` : 'There was nothing that I could safely mend.'}${left ? ` ${left === 1 ? 'One thing is' : `${left} things are`} left for you to look at.` : ''}` };
+    }
     if (what === 'pdf') {
       await agent.vet('Saving it as a PDF');
       const r = await office.pdf(key, { agreed });

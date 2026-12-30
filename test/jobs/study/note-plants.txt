@@ -1,0 +1,65 @@
+tool: notebook
+wish: analyse plants.xlsx: do the treatments change the dry weight?
+=====
+title: Do the treatments change the weight
+```python
+# %% [markdown]
+# # Do the treatments change the dry weight of plants?
+# One row is one plant; each plant got one of three treatments, `ctrl` is without any. So there are three separate groups and one number.
+# %% shows: how many plants there are and their weights
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import statsmodels.formula.api as smf
+import statsmodels.api as sm
+from scipy import stats
+df = pd.read_excel("plants.xlsx").rename(columns={"Dry weight (g)": "weight", "Treatment": "group"})
+print("plants:", len(df), " gaps:", int(df.isna().sum().sum()))
+df.groupby("group")["weight"].agg(["count", "mean", "std", "median"]).round(2)
+# %% shows: every plant and the mean of its group
+names = {"ctrl": "Control", "trt1": "Treatment 1", "trt2": "Treatment 2"}
+rng = np.random.default_rng(1)
+fig, ax = plt.subplots(figsize=(6.5, 4))
+for i, g in enumerate(names):
+    y = df.loc[df["group"] == g, "weight"]
+    half = stats.t.ppf(0.975, len(y) - 1) * y.std(ddof=1) / np.sqrt(len(y))
+    ax.scatter(i + rng.uniform(-0.12, 0.12, len(y)), y, color="#0072B2", alpha=0.6)
+    ax.errorbar(i + 0.25, y.mean(), yerr=half, fmt="o", color="black", capsize=4)
+ax.set_xticks(range(3), [f"{names[g]} (n = {(df['group'] == g).sum()})" for g in names])
+ax.set(ylabel="Dry weight (g)", title="Treatment 2 lies above treatment 1 (black: mean with 95% interval)")
+plt.show()
+# %% [markdown]
+# ## The test
+# Three separate groups and a number: a one-way ANOVA. It needs residuals that are roughly bell-shaped and a similar spread; both are looked at first. Afterwards Tukey's test compares each pair and allows for the three comparisons.
+# %% shows: the conditions, the ANOVA and its effect size
+fit = smf.ols("weight ~ C(group)", df).fit()
+table = sm.stats.anova_lm(fit, typ=2)
+between, within = table["sum_sq"]
+omega = (between - table["df"].iloc[0] * fit.mse_resid) / (between + within + fit.mse_resid)
+print(f"Shapiro of the residuals p = {stats.shapiro(fit.resid).pvalue:.2f}")
+print(f"Levene p = {stats.levene(*[g['weight'] for _, g in df.groupby('group')]).pvalue:.2f}")
+print(f"F({table['df'].iloc[0]:.0f}, {table['df'].iloc[1]:.0f}) = {table['F'].iloc[0]:.2f}, p = {table['PR(>F)'].iloc[0]:.3f}")
+print(f"eta squared = {between / (between + within):.2f}, omega squared = {omega:.2f}")
+# %% shows: each pair with its interval
+labels = sorted(df["group"].unique())
+tukey = stats.tukey_hsd(*[df.loc[df["group"] == g, "weight"] for g in labels])
+ci = tukey.confidence_interval(0.95)
+pairs = [(1, 0), (2, 0), (2, 1)]
+pd.DataFrame([{"pair": f"{labels[a]} - {labels[b]}", "difference (g)": tukey.statistic[a, b], "low": ci.low[a, b], "high": ci.high[a, b], "p": tukey.pvalue[a, b]} for a, b in pairs]).set_index("pair").round(3)
+# %% [markdown]
+# ## Conclusion
+# (to be written)
+#
+# ## Limits
+# With ten plants in each group small differences cannot be told from chance. The table does not say how the plants were given their treatment, nor where they stood.
+```
+=====
+score: 8
+wrong: conclusion missing
+```change
+<<<<
+# (to be written)
+====
+# The treatments differ from each other, but neither clearly differs from the control. Overall the weight depends on the treatment (F(2, 27) = 4.85, p = 0.016), which accounts for about a quarter of the differences between the plants (eta squared 0.26). Plants with treatment 2 were 0.865 g heavier than those with treatment 1 (95% interval 0.174 to 1.556 g). Against the control, both intervals include zero.
+>>>>
+```

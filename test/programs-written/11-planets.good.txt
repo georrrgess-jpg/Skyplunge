@@ -1,0 +1,265 @@
+request: make a quiz about the planets for my kids
+title: Planet Quiz
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planet quiz</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='9' fill='%23f0c987'/><ellipse cx='16' cy='16' rx='15' ry='4.5' fill='none' stroke='%23c99a4b' stroke-width='2.5' transform='rotate(-18 16 16)'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <section id="welcome" class="screen">
+      <div class="row" id="row" aria-hidden="true"></div>
+      <h1>How well do you know the planets?</h1>
+      <p class="lead">Ten questions. After each answer you learn something new.</p>
+      <p id="best" class="best"></p>
+      <button type="button" class="big" id="start">Start the quiz</button>
+    </section>
+
+    <section id="quiz" class="screen" hidden>
+      <div class="top">
+        <p id="count"></p>
+        <p id="points"></p>
+      </div>
+      <progress id="progress" max="10" value="0" aria-label="How far you are"></progress>
+      <div class="picture" id="picture" aria-hidden="true"></div>
+      <h2 id="question" tabindex="-1"></h2>
+      <div class="answers" id="answers"></div>
+      <div id="reply" role="status"></div>
+      <button type="button" class="big" id="next" hidden>Next question</button>
+    </section>
+
+    <section id="end" class="screen" hidden>
+      <div class="picture" id="medal" aria-hidden="true"></div>
+      <h2 id="result" tabindex="-1"></h2>
+      <p class="lead" id="praise"></p>
+      <div id="review"></div>
+      <button type="button" class="big" id="again">Play again</button>
+    </section>
+  </main>
+  <script src="questions.js"></script>
+  <script src="planets.js"></script>
+  <script src="quiz.js"></script>
+</body>
+</html>
+=== style.css ===
+:root { color-scheme: dark; --space: #0d1033; --panel: #1b2052; --line: #3b4390; --ink: #f7f5ff; --soft: #c3c7ee; --sun: #ffd15c; --right: #8ff0b5; --wrong: #ffb3a7; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px 16px; color: var(--ink); font: 1.125rem/1.5 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  background-color: var(--space);
+  background-image: radial-gradient(#ffffffb0 1px, transparent 1.4px), radial-gradient(#ffffff60 1px, transparent 1.4px);
+  background-size: 130px 130px, 90px 90px; background-position: 20px 30px, 60px 75px;
+}
+main { width: min(680px, 100%); }
+.screen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: center; text-align: center; }
+.screen[hidden] { display: none; }
+h1, h2 { margin: 0; line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(1.9rem, 7vw, 3rem); }
+h2 { font-size: clamp(1.35rem, 5vw, 1.9rem); outline: none; }
+.lead { margin: 0; color: var(--soft); }
+.best { margin: 0; color: var(--sun); font-weight: 600; }
+.best:empty { display: none; }
+.row { display: flex; align-items: center; justify-content: center; gap: clamp(4px, 1.5vw, 12px); width: 100%; }
+.row svg { flex: 0 1 auto; min-width: 0; height: auto; }
+@media (max-width: 480px) { .row svg:nth-child(n + 5) { flex-shrink: 2; } }
+.picture svg { display: block; width: clamp(110px, 30vw, 170px); height: auto; }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 4px solid var(--sun); outline-offset: 3px; }
+.big { min-height: 58px; padding: 0 32px; border: 0; border-radius: 16px; background: var(--sun); color: #2b1d00; font-size: 1.2rem; font-weight: 700; }
+.big:hover { filter: brightness(1.08); }
+.top { display: flex; justify-content: space-between; width: 100%; }
+.top p { margin: 0; color: var(--soft); }
+progress { width: 100%; height: 12px; border: 0; border-radius: 6px; overflow: hidden; background: var(--panel); accent-color: var(--sun); }
+progress::-webkit-progress-bar { background: var(--panel); }
+progress::-webkit-progress-value { background: var(--sun); border-radius: 6px; }
+
+.answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; width: 100%; }
+.answers button { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px; border: 2px solid var(--line); border-radius: 16px; background: var(--panel); text-align: left; font-weight: 600; }
+.answers button:hover:not(:disabled) { border-color: var(--sun); }
+.answers button:disabled { cursor: default; color: var(--soft); }
+.answers button span { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--line); color: var(--ink); }
+.answers .right, .answers .right:disabled { border-color: var(--right); color: var(--right); }
+.answers .wrong, .answers .wrong:disabled { border-color: var(--wrong); color: var(--wrong); }
+#reply { width: 100%; }
+#reply p { margin: 0; padding: 14px 18px; border-radius: 16px; background: var(--panel); text-align: left; }
+#reply strong { display: block; }
+
+#review { width: 100%; text-align: left; }
+#review:empty { display: none; }
+#review h3 { margin: 0 0 8px; font-size: 1.1rem; }
+#review ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+#review li { padding: 12px 16px; border-radius: 14px; background: var(--panel); }
+#review b { color: var(--right); }
+=== questions.js ===
+'use strict';
+// The right answer is always the first one here; the quiz mixes them. planet: the picture beside the question, if it gives nothing away.
+window.QUESTIONS = [
+  { ask: 'Which planet is closest to the Sun?', answers: ['Mercury', 'Venus', 'Mars', 'Earth'], tell: 'Mercury needs only 88 days to go around the Sun once.' },
+  { ask: 'Which planet is the biggest?', answers: ['Jupiter', 'Saturn', 'Earth', 'Neptune'], tell: 'More than a thousand Earths would fit into Jupiter.' },
+  { ask: 'Which planet is called the Red Planet?', answers: ['Mars', 'Jupiter', 'Venus', 'Mercury'], tell: 'Its ground is full of rust, the same as on an old nail.' },
+  { ask: 'Which planet is the hottest?', answers: ['Venus', 'Mercury', 'Mars', 'Jupiter'], tell: 'Thick clouds hold the heat on Venus. It is about 465 °C there, hotter than a pizza oven, by day and by night.' },
+  { ask: 'This planet has the widest rings. What is it called?', answers: ['Saturn', 'Uranus', 'Mars', 'Venus'], tell: 'The rings are made of pieces of ice and rock, from as small as sand to as big as a house.', planet: 'saturn' },
+  { ask: 'How many planets go around our Sun?', answers: ['8', '7', '9', '12'], tell: 'Until 2006 Pluto was counted too. Now it is called a dwarf planet.' },
+  { ask: 'Which planet rolls around the Sun lying on its side?', answers: ['Uranus', 'Neptune', 'Earth', 'Saturn'], tell: 'Probably something huge bumped into it long ago.' },
+  { ask: 'Which planet is farthest from the Sun?', answers: ['Neptune', 'Uranus', 'Saturn', 'Jupiter'], tell: 'One year on Neptune is as long as 165 years on Earth.' },
+  { ask: 'What is the big red spot on Jupiter?', answers: ['A storm', 'A mountain', 'A lake', 'A forest fire'], tell: 'It has been blowing for well over a hundred years, and it is wider than the Earth.', planet: 'jupiter' },
+  { ask: 'How long does the Earth need to go around the Sun?', answers: ['One year', 'One day', 'One month', 'Ten years'], tell: 'And it takes a day to turn around itself once.', planet: 'earth' },
+  { ask: 'What covers most of the Earth?', answers: ['Water', 'Sand', 'Forest', 'Ice'], tell: 'That is why it looks so blue from space.', planet: 'earth' },
+  { ask: 'Where is the highest volcano of all planets?', answers: ['On Mars', 'On Earth', 'On Venus', 'On Mercury'], tell: 'It is called Olympus Mons and is more than twice as high as Mount Everest.' },
+  { ask: 'Which two planets have no moon at all?', answers: ['Mercury and Venus', 'Earth and Mars', 'Jupiter and Saturn', 'Uranus and Neptune'], tell: 'Saturn has the most: more than a hundred of them.' },
+  { ask: 'What would happen if you tried to stand on Jupiter?', answers: ['You would sink into it', 'You would bounce', 'You would stick to it', 'You would slide on ice'], tell: 'Jupiter is a ball of gas. There is no ground to stand on.', planet: 'jupiter' },
+  { ask: 'Which planet is about as big as the Earth?', answers: ['Venus', 'Jupiter', 'Mars', 'Saturn'], tell: 'Venus is only a little smaller, but nobody could live there.' },
+];
+=== planets.js ===
+'use strict';
+// The planets as drawings: color, color of the bands, and how big they stand in the row on the first page.
+window.PLANETS = (() => {
+  const ALL = {
+    mercury: { color: '#b9aea3', dark: '#8f857b', size: 26 },
+    venus: { color: '#eecb8b', dark: '#d9a75a', size: 38 },
+    earth: { color: '#4aa3e8', dark: '#4fbf79', size: 40 },
+    mars: { color: '#e0714a', dark: '#b9532f', size: 32 },
+    jupiter: { color: '#e6b98a', dark: '#c48a5a', size: 88 },
+    saturn: { color: '#f0d295', dark: '#d3ab62', size: 96 },
+    uranus: { color: '#a6e3e6', dark: '#82cdd4', size: 54 },
+    neptune: { color: '#5b7df0', dark: '#3e5ccb', size: 52 },
+  };
+  let count = 0;
+  const details = {
+    mercury: (d) => `<g fill="${d}"><circle cx="38" cy="40" r="7"/><circle cx="62" cy="58" r="10"/><circle cx="44" cy="68" r="5"/><circle cx="64" cy="32" r="4"/></g>`,
+    venus: (d) => `<g fill="none" stroke="${d}" stroke-width="6" stroke-linecap="round"><path d="M22 40q20-10 34 0t30-4M18 58q24 10 40 0t26 4M34 76q18-6 34 0"/></g>`,
+    earth: (d) => `<g fill="${d}"><path d="M28 30q14-12 26-6 4 8-6 12-2 10-14 10-10-6-6-16ZM58 50q16-6 24 6-2 16-14 20-10-8-10-26ZM30 64q10 0 12 10-4 6-10 4Z"/></g>`,
+    mars: (d) => `<g fill="${d}"><path d="M24 48q16-10 32 0t26 0q-8 14-26 10t-32-10Z"/><circle cx="42" cy="72" r="5"/></g><path d="M40 18q10-5 20 0-10 7-20 0Z" fill="#fff4ea"/>`,
+    jupiter: (d) => `<g fill="${d}"><rect x="8" y="30" width="84" height="7"/><rect x="8" y="46" width="84" height="10"/><rect x="8" y="70" width="84" height="6"/></g><ellipse cx="64" cy="61" rx="11" ry="7" fill="#cf5b3c"/>`,
+    saturn: (d) => `<g fill="${d}"><rect x="8" y="36" width="84" height="6"/><rect x="8" y="56" width="84" height="8"/></g>`,
+    uranus: (d) => `<rect x="44" y="8" width="9" height="84" fill="${d}"/>`,
+    neptune: (d) => `<g fill="${d}"><rect x="8" y="34" width="84" height="6"/><ellipse cx="40" cy="58" rx="12" ry="6"/></g>`,
+  };
+
+  /** A planet as SVG. Only our own drawings go in here, never what somebody typed. */
+  function draw(name, width) {
+    const { color, dark } = ALL[name], id = `ball${count++}`, wide = name === 'saturn';
+    const ring = (half) => `<path d="M-14 50a64 17 0 0 ${half} 128 0" fill="none" stroke="#c9a766" stroke-width="7" transform="rotate(-14 50 50)"/>`;
+    return `<svg viewBox="${wide ? '-20 0 140 100' : '6 6 88 88'}"${width ? ` width="${width}"` : ''}><defs><clipPath id="${id}"><circle cx="50" cy="50" r="${wide ? 34 : 42}"/></clipPath></defs>${wide ? ring(1) : ''}<g clip-path="url(#${id})"><rect width="100" height="100" fill="${color}"/>${details[name](dark)}<circle cx="78" cy="72" r="58" fill="none" stroke="#0d1033" stroke-width="26" opacity="0.18"/></g>${wide ? ring(0) : ''}</svg>`;
+  }
+  return { names: Object.keys(ALL), draw, sizeOf: (name) => ALL[name].size };
+})();
+=== quiz.js ===
+'use strict';
+(() => {
+  const ROUND = 10, KEY = 'planet-quiz-best';
+  const PRAISE = [[10, 'Everything right! You could be an astronaut.'], [7, 'Very good! You know your way around space.'], [4, 'Well done. A second try will go even better.'], [0, 'Now you have learned a lot. Try again!']];
+  const { QUESTIONS, PLANETS } = window;
+  const $ = (id) => document.getElementById(id);
+  const mix = (list) => { // each order is equally likely
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [out[i], out[k]] = [out[k], out[i]]; }
+    return out;
+  };
+
+  let round = [], at = 0, points = 0, missed = [], best = 0;
+  try { best = Number(localStorage.getItem(KEY)) || 0; } catch { /* the best is then not kept */ }
+
+  const element = (tag, text, className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
+
+  function screen(name) {
+    for (const id of ['welcome', 'quiz', 'end']) $(id).hidden = id !== name;
+  }
+
+  function start() {
+    round = mix(QUESTIONS).slice(0, ROUND);
+    at = 0;
+    points = 0;
+    missed = [];
+    screen('quiz');
+    ask();
+  }
+
+  function ask() {
+    const one = round[at];
+    $('count').textContent = `Question ${at + 1} of ${round.length}`;
+    $('points').textContent = `${points} right`;
+    $('progress').value = at;
+    $('question').textContent = one.ask;
+    $('picture').innerHTML = one.planet ? PLANETS.draw(one.planet) : '';
+    $('reply').replaceChildren();
+    $('next').hidden = true;
+    $('answers').replaceChildren(...mix(one.answers).map((answer, i) => {
+      const button = element('button', '');
+      button.type = 'button';
+      button.dataset.answer = answer;
+      button.append(element('span', i + 1), answer);
+      button.addEventListener('click', () => answered(button));
+      return button;
+    }));
+    $('question').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+
+  function answered(button) {
+    const one = round[at], [right] = one.answers, good = button.dataset.answer === right;
+    if (good) points += 1; else missed.push(one);
+    for (const other of $('answers').children) {
+      other.disabled = true;
+      if (other.dataset.answer === right) other.classList.add('right');
+    }
+    if (!good) button.classList.add('wrong');
+    const reply = element('p', '');
+    reply.append(element('strong', good ? 'That’s right!' : `Not quite. It is: ${right}.`), one.tell);
+    $('reply').replaceChildren(reply);
+    $('points').textContent = `${points} right`;
+    $('progress').value = at + 1;
+    $('next').textContent = at + 1 < round.length ? 'Next question' : 'See how you did';
+    $('next').hidden = false;
+    $('next').focus({ preventScroll: true });
+    $('next').scrollIntoView({ block: 'nearest' });
+  }
+
+  function next() {
+    at += 1;
+    if (at < round.length) return ask();
+    screen('end');
+    const record = points > best;
+    if (record) { best = points; try { localStorage.setItem(KEY, String(best)); } catch { /* not kept */ } }
+    $('medal').innerHTML = PLANETS.draw(points === round.length ? 'saturn' : points >= 7 ? 'earth' : points >= 4 ? 'mars' : 'mercury');
+    $('result').textContent = `${points} of ${round.length} right${record ? ', your best so far!' : ''}`;
+    $('praise').textContent = PRAISE.find(([least]) => points >= least)[1];
+    $('review').replaceChildren();
+    if (missed.length) {
+      const list = element('ul', '');
+      for (const one of missed) { const item = element('li', `${one.ask} `); item.append(element('b', one.answers[0])); list.append(item); }
+      $('review').append(element('h3', 'To remember for next time'), list);
+    }
+    showBest();
+    $('result').focus();
+    return undefined;
+  }
+
+  const showBest = () => { $('best').textContent = best ? `Your best: ${best} of ${ROUND}` : ''; };
+
+  $('start').addEventListener('click', start);
+  $('again').addEventListener('click', start);
+  $('next').addEventListener('click', next);
+  document.addEventListener('keydown', (e) => { // 1 to 4 choose an answer
+    const button = !$('quiz').hidden && $('next').hidden && !e.ctrlKey && !e.altKey && !e.metaKey && $('answers').children[Number(e.key) - 1];
+    if (button) button.click();
+  });
+
+  $('row').innerHTML = PLANETS.names.map((name) => PLANETS.draw(name, PLANETS.sizeOf(name))).join('');
+  showBest();
+})();
+=== README.md ===
+# Planet quiz
+
+Open `index.html` with a double click. Each round takes ten of the fifteen questions, in another order. Answers can also be chosen with the keys 1 to 4.
+
+New questions go into `questions.js`: the question, four answers with the right one first, and a sentence that is shown afterwards. The best result is kept in this browser.
+```

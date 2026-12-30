@@ -102,7 +102,29 @@ function changed(card) {
   return make('div', `changed${card.rows.length === 1 ? ' one' : ''}`, ...card.rows.map(row), card.more ? make('small', '', `and ${card.more} more`) : null);
 }
 
-const CARDS = { score, games, money, news, jobs, files, changed };
+/** What a critic says of a thing: the number, a bar for each point, what to better first, and the versions side by side. */
+function critic(card) {
+  const bar = (p, i) => {
+    const track = make('i', 'track', make('i')), el = make('li', p.score < 5 ? 'low' : p.score >= 8 ? 'high' : '', make('span', '', p.name), track, make('b', '', p.words));
+    track.setAttribute('aria-hidden', 'true');
+    track.firstChild.style.width = `${Math.max(3, Math.min(100, p.score * 10))}%`;
+    el.style.setProperty('--n', i);
+    if (p.why) el.title = p.why;
+    return el;
+  };
+  const picture = (p) => {
+    const img = Object.assign(document.createElement('img'), { src: /^data:image\/(?:png|jpeg|webp);base64,/.test(p.url) ? p.url : '', alt: p.label || card.title || '' });
+    return make('figure', '', img, p.label || p.score ? make('figcaption', '', make('span', '', p.label), p.score ? make('b', '', p.score) : null) : null);
+  };
+  const wrong = (f) => make('li', '', f.place ? make('b', '', `${f.place}: `) : null, f.what, f.fix ? make('small', '', f.fix) : null);
+  return make('div', 'critic',
+    make('header', '', make('div', '', make('b', '', card.title), make('small', '', card.note)), card.score ? make('strong', '', card.score, make('small', '', '/10')) : null),
+    card.pictures?.length ? make('div', `versions${card.pictures.length === 1 ? ' one' : ''}`, ...card.pictures.map(picture)) : null,
+    card.points?.length ? make('ul', 'points', ...card.points.map(bar)) : null,
+    card.findings?.length ? make('ol', 'wrong', ...card.findings.map(wrong)) : null);
+}
+
+const CARDS = { score, games, money, news, jobs, files, changed, critic };
 /** Fills the place for it in the bar. @returns whether this is one of these cards */
 export function drawLive(host, card) {
   const fn = Object.hasOwn(CARDS, card?.type || '') ? CARDS[card.type] : null;

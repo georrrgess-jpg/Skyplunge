@@ -82,8 +82,8 @@ module.exports = (ctx) => {
     card.reset();
     kept.forEach((c) => c.reset());
   });
-  talk.use({ order: 16.01, match: (text, about) => lane.follow(text, about) });
-  talk.use({ order: 26, match: (text, about) => lane.begin(text, about) }); // after the mails: "read it to me" may be about one
+  talk.use({ heeds: 'limits', order: 16.01, match: (text, about) => lane.follow(text, about) });
+  talk.use({ heeds: 'limits', order: 26, match: (text, about) => lane.begin(text, about) }); // after the mails: "read it to me" may be about one
   pack.reword = (wish, how) => lane.reword(wish, how);
   onQuit(() => {
     lane.dismissReview();

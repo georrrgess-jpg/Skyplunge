@@ -95,37 +95,6 @@ const programs = [
     ],
   },
   {
-    key: 'powerpoint', exe: ['powerpnt'], page: /\.pptx\b|^PowerPoint$|[-–|] (?:Microsoft )?PowerPoint(?: Online| for the web)?$/, said: /\bpower ?point\b/i, ideas: DECK,
-    guide: 'PowerPoint. ctrl+m new slide, tab moves between boxes, f2 edits the selected box, esc leaves it, ctrl+enter next box. Put title and text in the slide’s own boxes: one message a slide, 3 to 5 short points. Any command: key alt+q, its name, enter.',
-    more: [
-      [/\b(?:like this|same (?:slide|look)|duplicate|copy|another one)\b/i, 'ctrl+d duplicates the slide or box.'],
-      [AUTOSAVE, SAVING, asProgram],
-      [null, LOCKED, isLocked],
-    ],
-    jobs: [
-      [/\b(?:make|create|build|prepare|write) .*\b(?:presentation|deck|slides|power ?point)|\bslides (?:about|on)\b/i, 'A whole deck fast: outline first (title, 4 to 8 slides, close). On each: ctrl+enter to the title, type, ctrl+enter to the text, type, ctrl+m. Then look at them all.'],
-      [/\blayout|\btwo columns|\btitle only/i, 'Layout: `menu Home > Layout > NAME`. Reset next to it puts boxes back in place.'],
-      [/\btheme|\bdesign|\blook (?:good|better|nice|professional)|\bbeautiful|\bcolou?rs?\b/i, 'Look: press Design, pick a theme, then a Variant. press Designer suggests layouts for this slide in a pane on the right; click one.'],
-      [/\b(?:picture|image|photo|logo)\b/i, 'Picture: `menu Insert > Pictures > This Device`, type the full path, enter. Stock Images are in the same menu.'],
-      [/\b(?:chart|graph)\b/i, 'Chart: `menu Insert > Chart`, choose, enter. A small sheet opens: `fill A1 ...` there if it accepts it, then close it.'],
-      [/\btable\b/i, 'Table: `menu Insert > Table > Insert Table`, set columns and rows, enter. tab moves on through the cells.'],
-      [/\bsmart ?art|\bprocess\b|\btimeline|\borg(?:ani[sz]ation)? chart|\bdiagram/i, 'Bullets into a diagram: click in the text, `menu Home > Convert to SmartArt`, pick one.'],
-      [/\btransitions?\b|\bmorph/i, 'Transitions: press Transitions, press Fade or Morph, press Apply To All. One calm kind for the whole deck.'],
-      [/\banimat|\bone (?:after (?:another|the other)|by one|at a time)\b|\bfade in\b|\bfly in\b/i, 'Animation: select the box, press Animations, press Appear or Fade; Effect Options, By Paragraph shows points one at a time. Animation Pane has the order.'],
-      [/\b(?:speaker )?notes\b/i, 'Speaker notes: press Notes at the bottom, click the box under the slide, `write`. f6 also moves there.'],
-      [/\bpresent(?:ing|er)?\b|\bslide ?show|\brehears|\bstart (?:the|my) presentation/i, 'Presenting: f5, shift+f5 from this slide; b makes it black, a number and enter jumps to that slide, ctrl+p pen, esc ends. alt+f5 rehearses in Presenter View.'],
-      [/\bpdf\b|\bvideo\b|\bmp4\b|\bexport|\bhandout/i, 'Other format: key f12, `set Save as type: PDF` or MPEG-4 Video, enter. Handouts: ctrl+p, change Full Page Slides.'],
-      [/\b(?:re-?order|move) .*slides?|\bslide \d+ (?:to|before|after)/i, 'Moving slides: click the small one on the left, ctrl+up or ctrl+down moves it, delete removes it. Slide Sorter in the View tab shows all.'],
-      [/\balign|\bline up|\bdistribute|\bgroup\b|\bspac(?:e|ing)\b/i, 'Lining up: click one, shift+click the others, press Shape Format, press Align, pick. ctrl+g groups. Arrow keys nudge.'],
-      [/\bslide (?:size|numbers?)|\b16:9|\bfooter|\bwidescreen/i, 'Size: Design, Slide Size. Numbers and footer: `menu Insert > Slide Number`, tick, press Apply to All.'],
-      [/\blinks?\b|\bhyperlink|\bbutton\b/i, 'Link: select the words or shape, ctrl+k, paste the address or choose Place in This Document, enter.'],
-      [/\bcrop|\bremove (?:the )?background|\btransparen/i, 'Picture tools: click it, press Picture Format, then Crop or Remove Background or Transparency.'],
-      [/\b(?:video|audio|music|sound)\b/i, 'Media: press Insert, press Video or Audio, choose the file. Playback tab: Start Automatically, Play Across Slides.'],
-      [/\bmaster\b|\bevery slide|\ball (?:the )?slides/i, 'Changing every slide at once: `menu View > Slide Master`, edit the top slide on the left, press Close Master View.'],
-      [/\bfont|\btext size|\bbigger|\bsmaller/i, 'Text size: select the box (esc once), ctrl+] bigger, ctrl+[ smaller. Whole deck: Home, Replace, Replace Fonts. Not under 18 point.'],
-    ],
-  },
-  {
     key: 'outlook', exe: ['outlook'], said: /\boutlook\b/i, ideas: MAIL,
     guide: 'Outlook. ctrl+shift+m new email, ctrl+r reply, ctrl+shift+r reply to all, ctrl+f forward. In a new email: address, tab to the subject, tab to the body, then `write`. ctrl+e searches. `read` gives the open email. Sending is ctrl+enter and needs a confirm.',
     more: [
@@ -237,4 +206,4 @@ const programs = [
   },
 ];
 
-module.exports = { programs, FORMULAS, WRITING, TABLES, MAIL, DECK };
+module.exports = { programs, FORMULAS, WRITING, TABLES, MAIL, DECK, AUTOSAVE, SAVING, LOCKED };

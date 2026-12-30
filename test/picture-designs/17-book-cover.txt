@@ -1,0 +1,19 @@
+request: a book cover for my novel The Salt Road by Ines Varga, it is about a caravan crossing a desert
+title: The Salt Road
+options: size=book
+<style>h1{font-size:23cqmin;font-weight:400;line-height:.92;letter-spacing:-.02em}.by{font-size:4.6cqmin;letter-spacing:.02em}</style>
+<page size="book" fonts="Instrument Serif + Archivo" ground="#f0c98d" ink="#3b1a12" accent="#c4472a">
+<svg class="fill" data-layer="Desert" viewBox="0 0 1000 1600" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6deb0"/><stop offset="1" stop-color="#ee9f62"/></linearGradient></defs>
+<rect width="1000" height="1600" fill="url(#sky)"/>
+<circle cx="700" cy="760" r="150" fill="#fff3d6"/>
+<path d="M0 960C200 860 380 900 560 960C720 1010 860 950 1000 880V1600H0Z" fill="#d9703c"/>
+<path d="M0 1120C240 1010 520 1010 1000 1150V1600H0Z" fill="#b34a2b"/>
+<path d="M0 1330C300 1190 640 1230 1000 1380V1600H0Z" fill="#6e2618"/>
+<g fill="#3b1a12"><g id="camel"><path d="M190 1040C196 1006 214 990 232 1004C246 978 270 978 280 1004C296 1002 304 1016 312 1008C322 996 318 966 334 958C346 954 362 960 366 968L348 976C340 996 342 1030 316 1044L312 1104H304L300 1050H222L212 1104H204L206 1050C196 1056 192 1070 188 1068Z"/></g>
+<use href="#camel" x="190" y="-4"/><use href="#camel" x="380" y="8"/></g>
+<path d="M548 1100C500 1200 640 1260 560 1390C520 1450 460 1500 440 1600H620C600 1500 660 1450 680 1390C720 1270 560 1200 566 1100Z" fill="#fff3d6" opacity=".9"/>
+</svg>
+<i class="grain" data-layer="Grain"></i>
+<div class="margin"><h1 data-layer="Title">The Salt<br>Road</h1><p class="by push" style="color:#fff3d6;font-weight:600" data-layer="Author">Ines Varga</p></div>
+</page>
