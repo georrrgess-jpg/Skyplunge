@@ -13,6 +13,7 @@ const { isBrowser } = require('../apps');
 const { Aborted, sleep } = require('../input');
 const { toRich } = require('../markup');
 const { toEditor } = require('./editor');
+const { MARKS } = require('../clip');
 const essay = require('./essay');
 
 const GOOGLE = new Set(['gdocs', 'gsheets', 'gslides']);
@@ -21,6 +22,7 @@ const MAIL = new Set(['gmail', 'outlook', 'outlookweb']);
 const PAPERS = new Set(['gdocs', 'word', 'lowriter', ...CELLS, ...MAIL]);
 const EDIT = 50004, DOCUMENT = 50030;
 const FEW = 8, SEVERAL = 40; // paragraphs that are selected one by one; letters below which "twice" may well be meant
+const BUSY_MS = 4000; // so long a page may work on what was pasted before it hears the next key
 const LATE_MS = 450, READY_MS = 2500, FRESH_MS = 15e3, READ_MS = 1500;
 
 const books = new WeakMap(); // Bob -> what is known of the document he writes in
@@ -309,7 +311,7 @@ async function readBack(bob, place, data, { all = false } = {}, signal) {
       else await input.combo(['ctrl', 'shift', 'home'], signal);
       steady();
       if (stands(bob, place)) await input.combo(['ctrl', 'c'], signal);
-    }, { signal, patience: few ? 450 : 2500 });
+    }, { signal, patience: BUSY_MS }); // there is something before the cursor, so silence means that the page is not done yet
     if (!text) return stands(bob, place) ? null : { away: true };
     const [item] = await clip.clipboard.read().catch(() => []), blob = item?.types?.includes('text/html') ? await item.getType('text/html').catch(() => '') : '';
     return { text, html: typeof blob === 'string' ? blob : await blob.text(), few };
@@ -340,6 +342,7 @@ async function judge(bob, place, data, how, signal) {
   }
   // An empty page cannot be copied, so in Google Docs this may as well mean that nothing has arrived.
   if (!v) return { how: drawn ? 'blank' : 'unread' };
+  if (v.how === 'none' && MARKS.test(r.text.slice(-200))) v = { ...v, how: 'mark' };
   const ends = /\n[ \t]*$/.test(r.text), part = r.text.slice(-Math.round(data.text.length * 1.3));
   return { ...v, ends, lost: v.how === 'whole' ? looksLost(data.html, r.html) : [], signs: v.how === 'whole' && !SIGNS.test(data.text) && SIGNS.test(part) };
 }
@@ -403,7 +406,12 @@ async function land(bob, data, signal, paste) {
   const look = (d = data) => judge(bob, place, d, { block }, signal);
   let v = await look(), again = false;
   if (v.how === 'twice' && own?.key === key(data.text)) v = { ...v, how: 'whole' };
-  for (let tries = 0; tries < 2 && (v.joined || ['none', 'blank', 'part', 'twice'].includes(v.how)); tries++) {
+  for (let tries = 0; tries < 2 && (v.joined || ['none', 'mark', 'blank', 'part', 'twice'].includes(v.how)); tries++) {
+    if (v.how === 'mark') { // the page has come to the paste only when the clipboard was empty for the look after it
+      await press(['ctrl', 'z']);
+      await quiet(120, signal);
+      v = { ...v, how: 'none' };
+    }
     if (v.how === 'none' || v.how === 'blank') {
       const blind = v.how === 'blank';
       const now = await bob.uia.focused?.(), box = besideIn(now, app);
@@ -455,7 +463,7 @@ async function land(bob, data, signal, paste) {
     twice: `The text stands in ${name} twice. Take one away.`,
     gaps: v.missing && `Of the text ${v.missing.slice(0, 3).map((m) => `“${short(m, 40)}”`).join(', ')}${v.missing.length > 3 ? ` and ${v.missing.length - 3} more` : ''} is missing in ${name}. Add it at its place.`,
     whole: v.joined ? 'The text is there, but its first line hangs on to the paragraph before. Put an enter between them.' : v.flat ? 'The text is there, but its paragraphs run together in one line.' : v.lost?.length ? `The text is there, but ${v.lost.map((l) => NAMES[l]).join(' and ')} came as plain text. Give them their style.` : v.signs ? 'The text is there, but with signs such as # or ** in it. Take them out.' : '',
-  }[v.how === 'blank' ? 'unread' : v.how];
+  }[{ blank: 'unread', mark: 'none' }[v.how] || v.how];
   const proven = v.how === 'whole' && !v.joined && !v.flat;
   b.doubt = proven ? b.doubt : { text: data.text, how: v.how, title: place.title };
   if (wrong) notes.push(wrong);
