@@ -81,8 +81,9 @@ function line(text, perBar, where) {
       last = { at: beat, length: length / 4, what, vel: marks.includes('!') ? 1 : marks.includes('?') ? 0.48 : 0.76, slide: marks.includes('~'), short: marks.includes('*') };
       events.push(last);
     }
-    // A bar that is too long or too short shifts all that follows, which is never what was meant.
-    if (Math.abs(at / 4 - perBar) > 0.02) throw no(`${where}, bar ${bar + 1} has ${+at.toFixed(2)} sixteenths instead of ${perBar * 4}: ${raw.trim().slice(0, 70)}`);
+    // A bar that misses by a little is filled with silence or cut short, since asking again costs the user something; one that misses by more was not thought through.
+    const off = at / 4 - perBar, first = bar * perBar, end = first + perBar;
+    if (Math.abs(off) <= 0.51) { if (off > 0.02) { while (events.length && events[events.length - 1].at >= end - 0.02) events.pop(); last = events[events.length - 1] || null; if (last && last.at >= first) last.length = Math.min(last.length, end - last.at); } } else throw no(`${where}, bar ${bar + 1} has ${+at.toFixed(2)} sixteenths instead of ${perBar * 4}: ${raw.trim().slice(0, 70)}`);
     bar++;
   }
   return { bars: Math.max(1, bar), hits: events };
@@ -111,7 +112,7 @@ const AUTO = {
   /** A phrase of four bars, A A' A B: the same rhythm comes back, which is what the ear keeps; the second half answers and comes to rest. */
   melody: ({ bar, perBar, rnd: _, phrase, key, chordAt, centre }) => {
     const part = bar % 4, rhythm = part === 3 ? phrase.b : phrase.a;
-    let p = near(mod(chordAt(0).root + chordAt(0).pitches[phrase.start]), centre);
+    let p = near(mod(chordAt(0).root + chordAt(0).pitches[phrase.start % chordAt(0).pitches.length]), centre);
     return rhythm.filter(([at]) => at < perBar).map(([at, length], i, all) => {
       const chord = chordAt(at), strong = at % 1 === 0;
       if (i) p = step(key, p, phrase.moves[(i + (part === 1 ? 1 : 0)) % phrase.moves.length]);
@@ -179,7 +180,7 @@ function compile(source, { title = 'Song' } = {}) {
     if (kit) {
       const def = (defs[name] = { name, kit: typeof t.kit === 'string' ? t.kit.toLowerCase() : genre.kit, t, patterns: {}, voices: new Set() });
       def.kit = { '808': 'trap', trap: 'trap', drill: 'trap', '909': '909', house: '909', techno: '909', acoustic: 'pop', pop: 'pop', rock: 'rock', dusty: 'dusty', lofi: 'dusty', boombap: 'dusty', vinyl: 'dusty', break: 'break', dnb: 'break', '80s': '80s', synthwave: '80s', latin: 'latin', afro: 'latin', cinematic: 'cinematic', orchestral: 'cinematic', jazz: 'jazz', brushes: 'jazz' }[def.kit] || (GENRES[def.kit] || genre).kit;
-      for (const [p, body] of Object.entries({ ...patterns })) {
+      for (const [p, body] of Object.entries(Object.keys(patterns).length ? patterns : { a: 'auto' })) {
         const voices = {};
         for (const [v, text] of Object.entries(isMap(body) ? body : genre.grid)) {
           const d2 = drumOf(v);
@@ -246,7 +247,7 @@ function compile(source, { title = 'Song' } = {}) {
         if (!said) continue;
         const words = said === true ? [] : String(said).split(/[\s,]+/).filter(Boolean), without = new Set(words.filter((w) => w.startsWith('-')).map((w) => drumOf(w.slice(1)))), only = words.filter((w) => w.startsWith('+')).map((w) => drumOf(w.slice(1)));
         let names = words.filter((w) => !/^[-+]/.test(w));
-        for (const w of names) if (!def.patterns[w]) wrong.push(`section “${s.name}”: track “${def.name}” has no pattern “${w}”; it has ${Object.keys(def.patterns).join(', ')}`);
+        for (const w of names) if (!def.patterns[w] && Object.keys(def.patterns).length > 1) wrong.push(`section “${s.name}”: track “${def.name}” has no pattern “${w}”; it has ${Object.keys(def.patterns).join(', ')}`);
         names = names.filter((w) => def.patterns[w]);
         if (!names.length) names = [Object.keys(def.patterns)[0]];
         const fill = s.s.fill && (def.patterns[s.s.fill] || { bars: 1, voices: Object.fromEntries(Object.entries(fillOf(def.kit)).filter(([v]) => /tom|hat/.test(v) ? true : def.voices.has(v)).map(([v, x]) => [v, steps(perBar === 4 ? x : x.slice(-perBar * 4), perBar, 'fill')])) });
@@ -294,7 +295,7 @@ function compile(source, { title = 'Song' } = {}) {
       if (!said) continue;
       let names = said === true ? [] : String(said).split(/[\s,]+/).filter((w) => w && !/^[-+]/.test(w));
       if (/^auto$/i.test(names[0] || '')) { def.patterns[names.join(' ')] = { auto: autoFor(sound, names[1]), bars: 1 }; names = [names.join(' ')]; }
-      for (const w of names) if (!def.patterns[w]) wrong.push(`section “${s.name}”: track “${def.name}” has no pattern “${w}”; it has ${Object.keys(def.patterns).join(', ')}`);
+      for (const w of names) if (!def.patterns[w] && Object.keys(def.patterns).length > 1) wrong.push(`section “${s.name}”: track “${def.name}” has no pattern “${w}”; it has ${Object.keys(def.patterns).join(', ')}`);
       names = names.filter((w) => def.patterns[w]);
       if (!names.length) names = [Object.keys(def.patterns)[0]];
       for (let b = 0, k = 0; b < s.bars; k++) {
