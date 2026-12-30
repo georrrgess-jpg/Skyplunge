@@ -177,6 +177,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     step('Writing the files');
     try {
       const { files: all, pictures: seen, facts: figures, notes, tells } = await tool.finish({ ...about(pick.source, pick.options, into), made: { files: pick.files, pictures: pick.pictures || [], facts: pick.facts || {}, notes: pick.notes || [] } });
+      if ([...all.map((f) => f.path), ...(seen || [])].some((f) => !within(f, dir))) throw new Error('a file is outside its folder');
       Object.assign(pick, { files: all, ...(seen?.length && { pictures: seen }), ...(figures && { facts: figures }), ...(notes && { notes }), ...(tells && { tells }) });
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
