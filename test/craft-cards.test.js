@@ -81,7 +81,35 @@ generate flashcards in Anki format about glaciers
 write me 15 Anki cards on supply and demand
 transform my vocabulary list into an Anki deck
 make an advanced Anki deck about eigenvalues
-create flash cards for anki about the Weimar Republic`.split('\n');
+create flash cards for anki about the Weimar Republic
+i would like to have anki cards about Kant
+make Anki cards from my notes but only the definitions
+I need you to make anki cards for tomorrow's exam
+can you do me an Anki deck of the capitals of Europe
+Bob make me Quizlet cards from chapter 2 of bio.pdf
+please turn everything in week 3 notes into anki cards
+would you create Anki flash cards for the US presidents
+create an Anki deck with subdecks for my chemistry course
+make me flash cards that I can import into Quizlet on verbs
+give me an anki deck about bones
+make a deck for Anki out of my lecture
+anki cards on the cranial nerves please
+convert my study notes to Anki
+Make a couple of Anki cards on inertia
+produce a .apkg from my notes
+I want to learn the periodic table, make me Anki cards for it
+make German Anki cards for me about verbs
+make me a set of anki cards on finance
+make a really good Anki deck about the immune system
+from my lecture 2 notes, make Anki cards
+read chapter 3 of bio.pdf and make Anki cards
+make 15 basic and 10 cloze Anki cards on glycolysis
+turn these notes into flashcards for Anki
+make a vocab list for Quizlet about food
+build a big Anki deck out of my slides
+make cards for Anki about Rome
+could you please make a few Anki cards on Ohm's law
+get me some Quizlet cards about fish`.split('\n');
 const AGAINST = `make flashcards about photosynthesis
 quiz me
 quiz me on my biology notes
@@ -141,10 +169,54 @@ import the deck into Anki
 add a card to my open Anki deck
 log in to Quizlet
 make a template for Anki cards
-make cards for my business`.split('\n');
+make cards for my business
+make sure Anki is closed
+make Anki the default app for apkg files
+write down that I need to do my Anki cards
+make a list of the best Anki decks
+I need Anki
+I need to do my Anki cards
+I want to study my Anki deck
+get me Anki
+give me the link to Quizlet
+I need help with my Anki deck
+make a copy of my Anki deck
+do my Anki cards
+do the Anki cards
+make time for Anki cards every day
+make Anki start with Windows
+let's do my Quizlet set
+make my Anki cards look nicer
+make a budget for Anki decks
+save my Anki deck
+generate a report on my Anki cards
+make a summary of the Anki manual
+I want to learn how Anki decks work
+make notes about how Anki works
+change the Anki deck options
+change my Anki settings
+make room for Anki on my screen
+make a list of my Quizlet sets
+get my Anki decks from the backup
+turn off Anki
+put Anki on the left
+do you know Anki decks
+make a song about Anki cards
+create a calendar entry for Anki reviews
+I need the Anki cards from yesterday
+save this page to Anki
+export my Anki deck
+export my Anki deck as text
+make coffee and then Anki
+give me an update on Anki
+I want an Anki sticker
+write a review of Quizlet
+make a comparison of Anki and Quizlet cards
+I need to pay for Quizlet
+give me the Quizlet password`.split('\n');
 
-test('60 wishes are for this tool, and 60 others are not', () => {
-  assert.ok(FOR.length >= 60 && AGAINST.length >= 60);
+test('wishes that are for this tool, and others that are not', () => {
+  assert.ok(FOR.length >= 60 && AGAINST.length >= 90);
   assert.deepEqual(FOR.filter((t) => !tool.wants(t)), []);
   assert.deepEqual(AGAINST.filter((t) => tool.wants(t)), []);
 });
@@ -306,4 +378,18 @@ test('a deck goes straight into an open Anki, and is looked for afterwards', asy
   assert.match((await connect.there(await pretend(t, { key: 'x' }))).why, /key of its own/);
   assert.ok((await connect.there({ ...(await pretend(t, { key: 'x' })), key: 'x' })).ok);
   assert.match((await connect.there({ place: 'http://127.0.0.1:9' })).why, /can’t reach Anki/);
+});
+
+test('“make Anki cards about …” is a job beside the others, and the deck is in Documents', async (t) => {
+  const { bob, until } = require('./crew-rig'), b = await bob(t), { settings } = b.ctx, more = {}, { get } = settings;
+  Object.assign(settings, { get: (k) => (k in more ? more[k] : get(k)), set: (p) => Object.assign(more, p) });
+  b.ctx.craft = new Craft({ tools: new Map([['cards', tool]]) });
+  b.ctx.parts.craft = require('../src/main/parts/craft')(b.ctx);
+  t.after(() => (require('../src/main/crew/plan').maker = null));
+  b.answers.push({ re: /expert for Study decks/, replies: [job('calculus').reply, 'score: 9\nwrong: nothing\ndone Your deck on derivatives is ready.'] });
+  await b.talk.submit('make me 12 Anki cards about derivatives');
+  await until(() => b.ctx.parts.craft.list().length);
+  const [p] = b.ctx.parts.craft.list();
+  assert.deepEqual([p.title, p.files.length, inside(p.files[0].path).notes], ['Derivatives', 3, 12]);
+  assert.ok(Object.keys(p.options.kept.ids).length === 12 && p.options.from === 'general');
 });

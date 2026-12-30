@@ -12,23 +12,34 @@ const said = (text) => Object.assign(new Error(text), { said: true });
 
 // --- what is meant for this tool ---
 const APP = '(?:anki|anky|ankie|quizlet)', THING = '(?:flash ?cards?|cards?|decks?|study sets?|sets?|cloze(?: cards?| deletions?)?|vocab(?:ulary)?(?: list)?|notes?)';
-const LEAD = /^(?:(?:hey|hi|ok(?:ay)?|so|um|uh|and|then|also|now|bob|please|quickly|just)[\s,]+)*(?:(?:can|could|would|will) (?:you|we)(?: please)? |(?:i(?:'d| would) like|i want|i need|we need|give me|get me|let'?s have)(?: you)?(?: to)? |let'?s |go ahead and |help me )?(?:please )?/i;
+const LEAD = /^(?:(?:hey|hi|ok(?:ay)?|so|um|uh|and|then|also|now|bob|please|quickly|just)[\s,]+)*(?:(?:can|could|would|will) (?:you|we)(?: please)? |(?:i(?:'d| would) like(?: to have)?|i want|i need|we need|give me|get me|let'?s have)(?: you)?(?: to)? |let'?s |go ahead and |help me )?(?:please )?/i;
 const MAKE = '(?:make|create|build|generate|write|prepare|produce|do|put together|whip up|draft|turn|convert|change|transform|export|save|extract|pull|distil|compile|set up|summari[sz]e|condense)';
+// What stands between the verb and the cards: "a small", "me 20 of the", "a set of", but not "a list of the best" or "time for".
+const FEW = '(?:(?:a )?(?:couple|set|bunch|batch|series|lot|deck|few|dozen|handful) of |and (?=\\d)|(?!(?:of|for|to|that|on|in|at|about|with|and|from|into|as|the|my|your|our|this|sure)\\b)[\\w\'-]+,? ){0,6}?';
+const INTO = '(?:turn|convert|change|transform|export|summari[sz]e|condense|extract|pull|distil|compile|generate|make|create|build|put together)';
 const FORMS = [
-  new RegExp(`\\b${APP}(?:[- ](?:compatible|ready|style|format|importable))? (?:[\\w-]+ ){0,2}?${THING}\\b`, 'i'), // Anki cards, an Anki cloze deck
-  new RegExp(`\\b${THING}\\b.*\\b(?:for|to|into|in|as|that work with|i can (?:import|put|load) (?:in|into|to)) (?:an? |my |the )?(?:${APP}|\\.?apkg)\\b`, 'i'), // flashcards about X for Anki
-  /\.?\bapkg\b/i,
-  new RegExp(`\\b(?:into|as|to|for) (?:an? |my )?(?:[\\w-]+ )?${APP}(?: (?:[\\w-]+ )?${THING})?$`, 'i'), // turn chapter two into Anki
+  new RegExp(`^(?:${MAKE} )?${FEW}${APP}(?:[- ](?:compatible|ready|style|format|importable))? (?:[\\w-]+ ){0,2}?${THING}\\b`, 'i'), // Anki cards, an Anki cloze deck
+  new RegExp(`^(?:${MAKE} )?${FEW}${THING}\\b.*\\b(?:for|to|into|in|as|that work with|i can (?:import|put|load) (?:in|into|to)) (?:an? |my |the )?(?:${APP}|\\.?apkg)\\b`, 'i'), // flashcards about X for Anki
+  new RegExp(`^(?:${MAKE} )?${FEW}\\.?apkg\\b|^${MAKE}\\b.*\\b(?:as|to|into|in) (?:an? )?\\.?apkg\\b`, 'i'),
+  new RegExp(`^${INTO} .*\\b(?:into|as|to|from) .*?${APP}(?:[- ]\\w+)?(?: (?:[\\w-]+ )?${THING})?\\b`, 'i'), // turn chapter two into Anki
+  new RegExp(`^${MAKE} (?!sure).*, ?(?:and )?(?:make|write|create) (?:me )?${FEW}${APP} (?:[\\w-]+ )?${THING}`, 'i'),
 ];
-const ABOUT_IT = /^(?:what|which|why|who|when|where|how|is|are|was|were|does|do (?:i|you|we|they)|did|has|have|should|tell me|explain|show|open|start|launch|close|quit|find|search|look|google|sync|install|download|update|uninstall|delete|remove|remind|study|review|quiz|test|ask|practi[sc]e|drill|play|go (?:to|through|over)|log|sign|share|rename|read|fill|move|send|import|add|put(?! together)|sort|merge|reset|suspend|don'?t|do not|never|stop|cancel|buy|compare|minimi[sz]e|maximi[sz]e|switch|fix|check|i (?:made|have|had|use|used|did|love|hate|like|don't))\b/i;
+const THEIRS = new RegExp(`(?<!\\b(?:for|into|to) )\\b(?:my|your|our|the|this|that|his|her) (?:[\\w-]+ )?${APP}\\b`, 'i'); // a deck that is there already
+const ABOUT_IT = /^(?:learn|know|understand|see|use|what|which|why|who|when|where|how|is|are|was|were|does|do (?:i|you|we|they)|did|has|have|should|tell me|explain|show|open|start|launch|close|quit|find|search|look|google|sync|install|download|update|uninstall|delete|remove|remind|study|review|quiz|test|ask|practi[sc]e|drill|play|go (?:to|through|over)|log|sign|share|rename|read|fill|move|send|import|add|put(?! together)|sort|merge|reset|suspend|don'?t|do not|never|stop|cancel|buy|compare|minimi[sz]e|maximi[sz]e|switch|fix|check|i (?:made|have|had|use|used|did|love|hate|like|don't))\b/i;
 const OTHER = /\b(?:account|add-?on|plug-?in|window|shortcut|reminder|essay|poster|video|presentation|slides? (?:about|on)|website|app like|clone|script|program|spreadsheet|backup|e-?mail|logo|icon|template|note ?type|tutorial|article|summary (?:of|about)|event|folder|playlist)\b/i;
 const BACK = new RegExp(`^(?:turn|convert|change|make|put|export|save) (?:it|them|this|that|these|those)(?: (?:in)?to| as| for)?(?: an?)? ${APP}(?: ${THING})?$`, 'i'); // which one is meant, only the others know
 
+const FIRST = /^(?:from|out of|read|use|take|look at|go through|i want to (?:learn|study|know)|i have|i've got|i need to (?:learn|study)|here (?:is|are))\b.*?(?:,|;|\.|\band\b)\s*(?:and |then |please )*(?=(?:make|create|write|build|generate|turn|put together)\b)/i;
 function wants(text) {
+  const first = FIRST.exec(String(text || '').replace(/[’‘]/g, "'").trim());
+  if (first && isFor(String(text).trim().slice(first[0].length))) return true; // "read chapter 3 and make Anki cards"
+  return isFor(text);
+}
+function isFor(text) {
   const t = String(text || '').trim().replace(/[’‘]/g, "'").replace(/[.!?\s]+$/, '').replace(/[\s,]+(?:please|bob|thanks|thank you|for me)$/i, '');
   if (t.length > 600 || !/\b(?:anki|anky|ankie|quizlet|apkg)\b/i.test(t)) return false;
   const lead = LEAD.exec(t)[0], rest = t.slice(lead.length).replace(/^(?:me |us )/i, '');
-  if (ABOUT_IT.test(rest) || OTHER.test(rest) || BACK.test(rest)) return false;
+  if (ABOUT_IT.test(rest) || OTHER.test(rest) || BACK.test(rest) || (THEIRS.test(rest) && !/\b(?:into|as) (?:an? )?(?:new )?(?:anki|quizlet|\.?apkg)/i.test(rest)) || /\bdefault\b/i.test(rest)) return false;
   const verb = new RegExp(`^${MAKE}\\b`, 'i').test(rest), asks = /\b(?:want|need|like|give me|get me)\b/i.test(lead);
   if (/^(?:turn|convert|change|transform) (?:my |the |all )?(?:anki|quizlet)\b(?!.*\b(?:into|to|for) (?:an? )?(?:anki|quizlet|\.?apkg))/i.test(rest)) return false; // out of Anki, not into it
   const bare = /^(?:(?:an?|some|\d+|ten|twenty|thirty|forty|fifty|a few) )?(?:new )?(?:anki|quizlet) (?:[\w-]+ )?(?:cards?|flash ?cards|decks?|sets?) (?:for|about|on|from|of|with|covering) \S/i.test(rest);
@@ -44,7 +55,7 @@ const TO_IT = /^(?:make|turn|change|put|rewrite|translate|keep|shorten|simplify|
 const MORE = /^(?:and |also |now |please )*(?:add|give me|make|include) (?:\w+ ){0,2}?(?:more|another|others)\b(?! (?:contrast|bass|space|light|colou?r|noise))/i;
 function follows(text) {
   const t = String(text || '').trim().replace(/[’‘]/g, "'").replace(/[.!?\s]+$/, '');
-  if (!CHANGE.test(t) || NOT_CARDS.test(t) || /\b(?:task|list|shopping|note to|meeting|to do)\b/i.test(t)) return false;
+  if (!CHANGE.test(t) || NOT_CARDS.test(t) || /\b(?:task|list|shopping|note to|meeting|to do|question mark)\b/i.test(t)) return false;
   return OF_CARDS.test(t) || TO_IT.test(t) || (MORE.test(t) && /\b(?:on|about|from|for|of|with)\b|\bmore$/i.test(t)) || /^(?:shorten|simplify|split|translate|rephrase|reword) (?:it|them)$/i.test(t);
 }
 
