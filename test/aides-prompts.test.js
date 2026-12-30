@@ -121,3 +121,18 @@ test('what is to stay private is gone at last, even when the model says twice th
   assert.equal(r.prompt, 'Write a short mail to my boss: I am away until Monday. Give no reason. Under 80 words.');
   assert.deepEqual(grave(r.faults), []);
 });
+
+test('a name that nobody is to know may be missing, and must be', () => {
+  const wish = 'a message to all parents about lice, they check the kids tonight, and it’s Jonas who brought them but obviously nobody needs to know that', what = (p) => grave(faults(p, { wish, aide: 'claude' })).map((f) => f.what).join();
+  assert.equal(what('Write a short message to all parents: there are lice in the class, please check the children tonight.'), '');
+  assert.match(what('Write a short message to all parents about lice; do not say that Jonas brought them.'), /not to know: jonas/);
+});
+
+test('no false alarm: an age in two words, a people in the plural, a place in square brackets that the user is told of', () => {
+  const what = (p, about) => grave(faults(p, about)).map((f) => f.what).join();
+  assert.equal(what('Which payments are there for somebody who cares for a mother aged 84?', { wish: 'what can I get for my mum, she’s eighty-four', aide: 'perplexity' }), '');
+  assert.equal(what('Some dates are a day off, perhaps for American customers. Find out why, mend it and run the tests.', { wish: 'the date is off for some, I think it’s the Americans', aide: 'claude-code' }), '');
+  const letter = 'Write a short mail to the guests, signed with [your name].';
+  assert.match(what(letter, { wish: 'write the guests a mail', aide: 'chatgpt' }), /gap/);
+  assert.equal(what(letter, { wish: 'write the guests a mail', aide: 'chatgpt', assumed: ['Your name stands in square brackets'] }), '');
+});
