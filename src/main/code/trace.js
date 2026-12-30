@@ -10,6 +10,12 @@ const TESTS = /(?:^|\/)(?:tests?|__tests__|specs?)\/|[._](?:test|spec)\.\w+$|(?:
 const PIP = { cv2: 'opencv-python', PIL: 'pillow', yaml: 'pyyaml', sklearn: 'scikit-learn', bs4: 'beautifulsoup4', dotenv: 'python-dotenv', serial: 'pyserial', Crypto: 'pycryptodome', dateutil: 'python-dateutil', jwt: 'pyjwt', docx: 'python-docx', fitz: 'pymupdf', win32api: 'pywin32', usb: 'pyusb', magic: 'python-magic' };
 const PORTS = { 5432: 'PostgreSQL', 3306: 'MySQL', 27017: 'MongoDB', 6379: 'Redis', 1433: 'SQL Server', 5672: 'RabbitMQ', 9200: 'Elasticsearch', 2375: 'Docker' };
 
+/** What a program printed, without colours, without lines that never end and pages of nothing: a hostile one could keep Bob busy with them for hours. */
+const tidy = (raw) => {
+  let empty = 0;
+  return String(raw).slice(-900000).replace(ANSI, '').replace(/\r\n?/g, '\n').split('\n').map((l) => (l.length > 1500 ? `${l.slice(0, 1500)}…` : l)).filter((l) => (empty = l.trim() ? 0 : empty + 1) < 4).join('\n');
+};
+
 /** The errors that are the same everywhere, answered without a model. Each gives { say, fix } or nothing. */
 const KNOWN = [
   [/EADDRINUSE[^\n]*?:(\d{2,5})\b|address already in use[^\n]*?(\d{4,5})|(?:port) (\d{2,5}) is (?:already )?in use/i, (m) => { const p = m[1] || m[2] || m[3]; return { say: `Port ${p} is taken: the program is still running from before, or something else uses it. Close the older one, or start this on another port.`, about: `port ${p}` }; }],
@@ -56,7 +62,7 @@ function message(text) {
     /^(panic: [^\n]*)/m, /panicked at '([^']+)'/, /panicked at [^\n]*:\n([^\n]+)/, /^(error(?:\[E\d+\])?: [^\n]+)/m, /(?:error|fatal error)(?: [A-Z]+\d+)?: ([^\n]+)/, /error (TS\d+: [^\n]+)/, /^\s+\d+:\d+\s+error\s+([^\n]+)/m, /^\s*(?:● )?(\w*(?:Error|Exception)\b[^\n]{0,300})/m, /^[^\s:]+\.go:\d+:\d+: ([^\n]+)/m, /^\s+\w+_test\.go:\d+: ([^\n]+)/m, /^npm (?:ERR!|error) ([^\n]{8,})/m, /^(?:fatal|ERROR): ([^\n]+)/m,
   ];
   // In Python the sentence is at the end of the block, elsewhere before the places.
-  const python = [...text.matchAll(/^Traceback[^]*?^((?:[\w.]+)(?:Error|Exception|Interrupt|Exit|Warning)\b[^\n]*)/gm)].at(-1)?.[1];
+  const python = [...text.matchAll(/^Traceback[^]{0,8000}?^((?:[\w.]+)(?:Error|Exception|Interrupt|Exit|Warning)\b[^\n]*)/gm)].at(-1)?.[1];
   for (const re of tries) { const m = !python && re.exec(text); if (m) return m[1].trim().slice(0, 300); }
   return (python || '').slice(0, 300);
 }
@@ -90,7 +96,7 @@ function counts(text) {
  * @returns { message, own: { file, line, col } the line of theirs that it comes from, test: where a test noticed it, tests: [], known: { say }, stack }
  */
 function explain(raw, { files = [], dir = '' } = {}) {
-  const text = String(raw).replace(ANSI, '').replace(/\r\n?/g, '\n'), low = new Map(files.map((f) => [f.toLowerCase(), f])), root = slashes(dir).replace(/\/$/, '').toLowerCase();
+  const text = tidy(raw), low = new Map(files.map((f) => [f.toLowerCase(), f])), root = slashes(dir).replace(/\/$/, '').toLowerCase();
   const own = (p) => {
     let f = slashes(p.file);
     if (FOREIGN.test(p.file) && !(root && f.toLowerCase().startsWith(`${root}/`) && !/node_modules|site-packages/.test(f))) return null;
@@ -112,7 +118,7 @@ function explain(raw, { files = [], dir = '' } = {}) {
 
 /** The part of a long output that matters: around the first failure and the end. */
 function gist(text, most = 1800) {
-  const t = String(text).replace(ANSI, '').replace(/\r\n?/g, '\n').replace(/^(?:.*[\\/]node_modules[\\/].*|\s+at .*\(?node:.*)\n/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  const t = tidy(text).replace(/^(?:.*[\\/]node_modules[\\/].*|\s+at .*\(?node:.*)\n/gm, '').replace(/\n{3,}/g, '\n\n').trim();
   if (t.length <= most) return t;
   const at = Math.max(0, t.search(/^.*(?:\bError\b|\bFAIL|✖|not ok|Traceback|panic|\berror\b|●)/m)), from = Math.max(0, Math.min(at, t.length - most));
   return `${from ? '…\n' : ''}${t.slice(from, from + most * 0.75)}\n…\n${t.slice(-most * 0.25)}`;

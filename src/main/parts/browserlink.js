@@ -31,9 +31,9 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
     if (!giving() || closed || locked || agent.assistPrivate?.()) return;
     ctx.parts?.['right-click']?.askAbout({ text: text || link, what: `${text ? 'words' : 'a link'} they sent from ${choices[browser] || 'their browser'}` }).catch((e) => console.error('From the browser:', e.message));
   };
-  let gave = giving();
+  let gave = giving(), awake = false;
   ctx.onSettings?.(() => giving() !== gave && host.gives?.((gave = !gave)));
-  const host = connect(ctx, { onStop: stopped, onChange: () => { seenAt = 0; changed(); }, onDisconnect: stopped, gives: giving, onGive: given });
+  const host = connect(ctx, { onStop: stopped, onChange: () => { seenAt = 0; changed(); remind(); }, onDisconnect: stopped, gives: giving, onGive: given });
   const safe = () => {
     if (closed || locked || agent.assistPrivate?.() || owner !== ownerOf(ctx) || generation !== settings.keyGeneration ||
         talk.fromPreviousAccount?.()) throw Error('Reopen Browser link in your current session.');
@@ -327,14 +327,24 @@ module.exports = (ctx, { connect = createHost, timing = { pause: sleep }, rules 
     } };
   } };
   voice(talk,'browserlink',skill);
-  // An update has changed the extension: the browser goes on with the old one until it loads it again. Said once,
-  // the first time that Bob is awake, and not when the browser has done so by itself meanwhile.
+  // An update has changed the extension: the browser goes on with the old one until it loads it again, and that one goes
+  // on working. Said once for each version, when Bob is awake and not at work: right after the update, or when a browser
+  // with the old one connects later. Not when the browser has loaded the new one by itself meanwhile.
   const old = () => Object.keys(choices).find((b) => host.status().supported && host.detail?.(b).reload);
-  if (old()) talk.once?.('state', async () => {
+  let reminding = false, missed = false;
+  async function remind() {
+    if (!awake || reminding || closed || !old()) return;
+    reminding = true;
     await timing.pause(SOON_MS, undefined, { ref: false });
+    reminding = false;
     const b = old();
-    if (b && !closed && !agent.running && !flow.going()) tell('I’ve been updated. ' + choices[b] + ' still has my old extension: say “reload the browser link”, and I’ll press Reload.');
-  });
+    missed = !!b && (agent.running || flow.going()); // then after that
+    if (b && !closed && !missed && (host.first?.(b) ?? true)) {
+      tell('I’ve been updated. ' + choices[b] + ' still has my old extension, which goes on working. For the new one say “reload the browser link”, and I’ll press Reload.');
+    }
+  }
+  talk.once?.('state', () => { awake = true; remind(); });
+  agent.on?.('finished', () => { if (missed) remind(); });
   agent.on?.('begin',() => { if (flow.going() && flow.view().mode === 'do') halt(); }); // one thing at a time on the screen
   talk.on('stopped',stop);
   talk.on('account-changed',reset);

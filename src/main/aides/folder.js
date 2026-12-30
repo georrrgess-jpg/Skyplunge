@@ -32,8 +32,11 @@ const real = (f) => { try { return fs.realpathSync.native(f); } catch { return p
  */
 function against(dir, { home = os.homedir(), own = [], env = process.env } = {}) {
   if (!dir || !path.isAbsolute(dir)) return 'I need the whole path of the folder.';
-  if (/^\\\\/.test(dir)) return 'That folder is on the network. I only hand over folders on this PC.';
+  // Before anything looks at it: Windows signs in to a foreign computer as soon as one of its paths is touched, //so/as well.
+  const NETWORK = 'That folder is on the network. I only hand over folders on this PC.';
+  if (/^[\\/]{2}/.test(dir)) return NETWORK;
   const at = real(dir), stat = there(at);
+  if (/^[\\/]{2}/.test(at)) return NETWORK; // a drive or a link that leads there
   if (!stat?.isDirectory()) return 'That folder isn’t there.';
   if (same(at, path.parse(at).root)) return 'That is a whole drive. I only hand over the folder of one project.';
   if (inside(at, real(home))) return 'That is your whole user folder. I only hand over the folder of one project.';

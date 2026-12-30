@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 
 const FRESH_MS = 12e3, START_MS = 60e3, SHOW_MS = 3 * 60e3;
-const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.());
+const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class Live {
   /** @param kit(dir) puts the kit there and gives back its folder  @param start for tests */

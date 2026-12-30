@@ -51,9 +51,11 @@ class Stream {
     if (of === 'err') return;
     const e = json(raw);
     if (!e) return void (this.strange += raw.trim() ? 1 : 0);
-    this.event(e);
+    try { this.event(e); } catch { this.strange++; } // a line that is not as it should be must not take Bob down with it
   }
 }
+/** Its own name for the conversation goes back to it among the arguments, so it must be a name and no switch. */
+const nameOf = (s) => (/^\w[\w.-]{0,99}$/.test(s) ? s : '');
 const CLAUDE_DOES = { Read: 'reads', NotebookRead: 'reads', Edit: 'changes', MultiEdit: 'changes', Write: 'writes', NotebookEdit: 'changes' };
 class ClaudeStream extends Stream {
   event(e) {
@@ -130,8 +132,9 @@ class GeminiStream extends Stream {
 }
 
 const HOME = () => os.homedir();
-/** Which names of the user's own surroundings say who pays. They are passed on as they are, since leaving them out in silence would change that. */
-const PAYS = { 'claude-code': ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'], codex: ['CODEX_API_KEY'], 'gemini-cli': ['GEMINI_API_KEY', 'GOOGLE_API_KEY'] };
+/** Which names of the user's own surroundings say who pays. They are passed on as they are, since leaving them out in silence would change that;
+ *  so is the address that a key is for, or a key for a company's own server would go to the maker's. */
+const PAYS = { 'claude-code': ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL'], codex: ['CODEX_API_KEY'], 'gemini-cli': ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL'] };
 const TOOLS = {
   'claude-code': {
     name: 'Claude Code', command: 'claude', pkg: '@anthropic-ai/claude-code', entry: ['bin/claude.exe', 'bin/claude', 'cli.js'],
@@ -174,6 +177,7 @@ const TOOLS = {
  * @returns { file, args: what goes in front } or null
  */
 function where(key, { node = '', dirs = (process.env.PATH || '').split(path.delimiter), win = process.platform === 'win32', only = null } = {}) {
+  dirs = dirs.filter((d) => path.isAbsolute(d)); // “.” or an empty one would mean the folder that Bob happens to be in
   const t = TOOLS[key], start = (f) => {
     if (!/\.[cm]?js$/i.test(f)) return { file: f, args: [] };
     const n = node || dirs.map((d) => path.join(d, win ? 'node.exe' : 'node')).find(exists) || (win ? matching('%ProgramFiles%\\nodejs\\node.exe')[0] : '');
@@ -260,7 +264,7 @@ class Tools {
       late = !!e.late;
     }
     if (s.open) s.close();
-    const ok = end.code === 0 && !s.error && !late && s.done, more = { session: s.session, turns: s.turns, usd: s.usd, denied: s.denied, files: s.files, text: s.text, near: !!s.near, key: s.key };
+    const ok = end.code === 0 && !s.error && !late && s.done, more = { session: nameOf(s.session), turns: s.turns, usd: s.usd, denied: s.denied, files: s.files, text: s.text, near: !!s.near, key: s.key };
     if (ok) return { ok, ...more };
     this.seen.delete(key);
     return { ok, ...more, ...trouble(key, { error: s.error || (end.code === 0 ? 'it ended without a result' : ''), err: end.err, late, code: end.code }) };

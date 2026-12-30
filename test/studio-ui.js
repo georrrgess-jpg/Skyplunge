@@ -130,7 +130,7 @@ test('one thing: its versions side by side, its files, a change, and forgetting 
 test('a verdict with its points, and one click for another round where something is still wrong', T, async (t) => {
   const b = await rig(t), p1 = await b.make('blender', WISH, [FOX[0], 'score: 7.2\nwrong: the background is empty | the tail looks stiff\ndone Ready.']);
   const points = ['Shape', 'Light', 'Color', 'Details', 'Fits the wish'].map((name, i) => ({ name, score: 8 - i / 2, why: i === 3 ? 'The ears are one plain triangle each.' : '' }));
-  b.ctx.parts.critic = { of: (id) => (id === p1.id && b.craft.list()[0].version === 1 ? { score: 7.2, points, findings: [{ what: 'the background is empty', fix: 'add trees' }], rounds: [] } : null) };
+  b.ctx.parts.critic = { guide: () => ({}), keep() {}, drop() {}, of: (id) => (id === p1.id && b.craft.list()[0].version === 1 ? { score: 7.2, points, findings: [{ what: 'the background is empty', fix: 'add trees' }], rounds: [] } : null) };
   for (const how of [{ theme: 'light' }, { width: 760, height: 700 }, { contrast: 'high' }]) {
     const w = await open(t, browser, b, how);
     await w.p.getByRole('button', { name: /^Fox on a stump/ }).click();
@@ -171,6 +171,15 @@ test('pages of slides are turned, a sound has its wave, and what is gone is said
   await p.keyboard.press('ArrowRight');
   assert.equal(await place.getAttribute('aria-valuenow'), '5');
   await clean(w, 'studio sound');
+  // On the shelf it has its own wave for a cover, and not the sheet of curves that the critic looked at.
+  const song = await b.make('music', 'Make a slow song', ['title: Night train\n```\nchart\n```', 'score: 8\nwrong: nothing\ndone Ready.']), cover = await b.studio.picture({ id: song.id }), sheet = await b.studio.picture({ id: song.id, sheet: true });
+  assert.ok(cover.startsWith('data:image/png') && sheet.startsWith('data:image/') && cover !== sheet);
+  const w3 = await open(t, browser, b);
+  await w3.p.getByRole('button', { name: /^Night train/ }).click();
+  await w3.p.locator('.st-sheet img').waitFor();
+  assert.equal(await w3.p.locator('.st-sheet img').getAttribute('src'), sheet);
+  assert.equal(await w3.p.locator('.st-glass.large').isVisible(), false, 'the player stands in the place of the picture');
+  await clean(w3, 'studio song');
   // Somebody has moved all of its files away.
   const poster = b.craft.list().find((x) => x.tool === 'picture');
   poster.files.forEach((f) => fs.unlinkSync(f.path));

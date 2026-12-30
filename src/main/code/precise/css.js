@@ -108,7 +108,7 @@ function read(text) {
     const start = first(a), raw = s.slice(start, b), m = /^((?:[-\w]|\\.|[^\x00-\x7f])+)(\s*:\s*)([^]*)$/.exec(raw);
     if (!raw.trim() || raw.trim()[0] === '@') return;
     if (!m) { if (/^[*_]/.test(raw)) return; problems.push(at(line(start), `“${css.slice(start, b).trim().split('\n')[0].slice(0, 50)}” is neither a rule nor “property: value;”.`)); return; }
-    const value = m[3], swallowed = /\n\s*(--[\w-]+|[a-z][a-z-]+)\s*:/i.exec(value);
+    const value = m[3], swallowed = /\n[ \t]*(--[\w-]+|[a-z][a-z-]+)\s*:/i.exec(value);
     if (swallowed && !m[1].startsWith('--') && (KNOWN.has(swallowed[1]) || swallowed[1].startsWith('--'))) problems.push(at(line(start), `A semicolon is missing after “${css.slice(start, start + m[1].length + m[2].length + swallowed.index).trim().slice(0, 60)}”, so that ${swallowed[1]} is lost.`));
     declarations.push({ name: m[1], value: css.slice(b - value.length, b).trim(), clean: value.trim(), line: line(start), inside: open.at(-1)?.head || '' });
   };
@@ -154,7 +154,7 @@ function refs(text) {
   return out;
 }
 
-const SETS = /(--[\w-]+)["']?\s*[:,]|@property\s+(--[\w-]+)/g; // in a sheet, a style="", setProperty('--x', …) or { '--x': … }
+const SETS = /(?<![\w-])(--[\w-]+)["']?\s*[:,]|@property\s+(--[\w-]+)/g; // in a sheet, a style="", setProperty('--x', …) or { '--x': … }
 /** The variables that a text sets, whatever kind of file it is. */
 const sets = (text) => new Set([...String(text).matchAll(SETS)].map((m) => m[1] || m[2]).filter(Boolean));
 

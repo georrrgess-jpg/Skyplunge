@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { byFile } = require('./ask');
+const { secretFile } = require('../code/hidden');
 
 const LARGE = 40 << 20, WORDS = 60000, HEARD = new Set(['music', 'audio', 'film']);
 const PICTURE = /\.(?:png|jpe?g|webp|gif|bmp)$/i, PLAIN = /\.(?:txt|md|markdown|py|js|mjs|ts|html?|css|java|c|cpp|h|cs|ino|tex|json|sql|rs|go|rb|php|csv)$/i;
@@ -18,6 +19,7 @@ const joined = (blocks) => blocks.map((b) => (b.kind === 'h' ? `# ${b.text}` : b
 async function ofFile(file, kind, signal) {
   const s = await fs.promises.stat(file).catch(() => null), name = path.basename(file);
   if (!s?.isFile()) throw oops(`I can’t find “${name}” any more.`);
+  if (secretFile(file)) throw oops(`“${name}” holds keys or passwords, so I leave it alone.`);
   if (s.size > LARGE) throw oops(`“${name}” is too large for me to look at as a whole.`);
   const is = byFile(name), out = { title: name, kind: kind === 'any' || is === 'sheet' ? (is === 'any' ? kind : is) : kind, words: '', pictures: [], files: [{ path: file }], file };
   if (PICTURE.test(file)) return { ...out, pictures: [file], kind: ['text', 'any'].includes(out.kind) ? 'picture' : out.kind };

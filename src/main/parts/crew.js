@@ -778,7 +778,7 @@ module.exports = (ctx) => {
     if (settings.get('keepUndo') === 0 && (kept?.length || left?.length)) save();
     const valid = (j) => j?.id && typeof j.title === 'string' && j.title && typeof j.ask === 'string' && j.ask && (['hands', 'pc', 'web', 'think'].includes(j.kind) || (j.kind === 'craft' && typeof j.tool === 'string'));
     if (Array.isArray(left)) for (const j of left.filter((j) => valid(j) && recent({ over: j.at }) && !j.noReplay).slice(0, KEPT)) {
-      const retryBlocked = !!j.retryBlocked || !['think', 'craft'].includes(j.kind);
+      const retryBlocked = !!j.retryBlocked || !(j.kind === 'think' || (j.kind === 'craft' && j.tool)); // see half() in ../crew/resume.js
       const line = j.retryBlocked ? 'I was closed before this finished. I need the earlier inputs or a fresh review.'
         : retryBlocked ? `I was closed during this job. ${CHECK_FIRST}` : 'I was closed while I was at it, so it is not finished.';
       past.push({ id: cutId(j), title: j.title, ask: j.ask, kind: j.kind, ...(j.tool && { tool: j.tool }), state: 'failed', line, retryBlocked, result: '', usd: 0, ms: 0, over: j.at, steps: [], after: [], group: 0, web: '', ready: false, show: null, book: '', undone: '', wish: '', wishAt: 0 });
@@ -1240,7 +1240,7 @@ module.exports = (ctx) => {
       const said = read(text), p = madeOf(said?.text || text);
       // One that did not work out is meant by its name before a tool hears a new wish in it.
       if (failed(text)) return onceMore(said);
-      return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) ? together(text, said) : null;
+      return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) && !allOne(text, p) ? together(text, said) : null;
     },
   });
 
@@ -1333,7 +1333,13 @@ module.exports = (ctx) => {
     eyes?.uia.close();
   });
   /** Whether something that a tool can make is only one of several things in this. */
-  const several = (text) => { const p = !within && madeOf(text); return !!p?.whole && (p.parts.length > 1 || p.jobs.size > 0 || p.said.length > 0); };
+  const several = (text) => { const p = !within && madeOf(text); return !!p?.whole && (p.parts.length > 1 || p.jobs.size > 0 || p.said.length > 0) && !allOne(text, p); };
+  /** "Read chapter 3 and make Anki cards", "analyse it and tell me what stands out", "15 basic and 10 cloze cards": all of it is for the one tool. */
+  function allOne(text, { parts, jobs: on, said }) {
+    const mine = parts.filter((p) => p.kind.startsWith('craft:'));
+    return mine.length === 1 && !on.size && !said.length && `craft:${ctx.parts.craft?.craft.wanted(text)?.key}` === mine[0].kind
+      && parts.every((p) => p === mine[0] || (p.n < mine[0].n && /^(?:read|go through|look (?:at|into|through))\b/i.test(p.text)) || (!p.kind && /^(?:tell me (?:what|which|how|if|whether)\b|make \d+ [\w-]+$)/i.test(p.text)));
+  }
   const api = { several, placed, minds: (text) => !!minding.match(text) || !!failed(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
   agent.crew = packs.crew.crew = api;
   return api;

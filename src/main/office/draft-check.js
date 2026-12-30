@@ -70,6 +70,8 @@ function check({ to, subject, text = '', files = 0, now }) {
 }
 
 const ASKS = /^(?:send|reply|answer|forward|mail|email|e-mail|schedule|shall i send|should i send|ok to send|press “?(?:send|schedule send)|absenden|senden|envoyer|enviar|invia)\b|\bsend (?:it|this|the (?:e-?mail|mail|reply|message|draft|answer))\b/i;
+/** What sends a mail off. Whatever is written after that belongs to the next one. */
+const GOES = /^\W*(?:send(?: now)?|senden|absenden|envoyer|enviar|invia)\W*$/i, GOES_KEY = /^(?:ctrl\+(?:enter|return)|alt\+s)$/i;
 const MAILING = /\b(?:gmail|outlook|mail|thunderbird|compose|inbox)\b/i;
 const OLD = 40 * 60000;
 /** The draft as far as Bob has written it himself, in a program or a page where it cannot be read as a whole. */
@@ -82,14 +84,16 @@ class Drafts {
       if (m) this.now = { files: 0, told: '', at: Date.now(), ...m };
       return;
     }
-    const d = this.now && Date.now() - this.now.at < OLD ? this.now : (this.now = { to: null, subject: null, text: '', files: 0, told: '', at: Date.now(), mail: false });
+    const writes = ['set', 'type', 'write', 'paste'].includes(cmd.op) && typeof cmd.text === 'string';
+    const d = this.now && Date.now() - this.now.at < OLD && !(writes && this.now.gone) ? this.now : (this.now = { to: null, subject: null, text: '', files: 0, told: '', at: Date.now(), mail: false });
     const names = [...(cmd.names || []), cmd.name || '', cmd.label || ''].join(' ');
+    if (d.text && (cmd.op === 'key' ? cmd.combos?.some((c) => GOES_KEY.test(c.join('+'))) : ['press', 'click'].includes(cmd.op) && GOES.test(names))) d.gone = true;
     if (['press', 'click', 'menu'].includes(cmd.op) || cmd.op === 'file') {
       if (/\battach|\bpaperclip|\binsert files?|\banhang|\badd to drive|\binsert from drive/i.test(names) || cmd.op === 'file') d.files++;
       if (/^\W*(?:compose|new (?:mail|email|message)|reply(?: all)?|forward|neue e-?mail|schreiben|antworten)\W*$/i.test(names)) this.now = { to: null, subject: null, text: '', files: 0, told: '', at: Date.now(), mail: true };
       return;
     }
-    if (!['set', 'type', 'write', 'paste'].includes(cmd.op) || typeof cmd.text !== 'string') return;
+    if (!writes) return;
     d.at = Date.now();
     if (MAILING.test(title)) d.mail = true;
     if (cmd.op === 'set' && /^\W*(?:to|recipients?|an|to recipients|para|à|a)\W*$/i.test(names)) return void Object.assign(d, { to: cmd.text.trim(), mail: true });

@@ -17,45 +17,63 @@ const wishes = require('../film/wishes');
 const WORDS = /\b(?:u+m+s?|u+h+s?|filler|verbal|transcri\w+|subtitles?|captions?|srt|chapters?|highlights?|best (?:bits|parts|moments)|what(?:'s| is| was) said|where (?:i|he|she|they|we) (?:say|talk|mention)\w*|when (?:i|he|she|they|we) (?:say|talk|mention)\w*|mistakes?|repeat\w*|retakes?|false starts?|stumbl\w+|shorten|(?:down )?to (?:about )?(?:\d+|a|one|two|three|five|ten) (?:minutes?|seconds?)|topics?|questions?|intro|teaser|quotes?|swear\w*|curse\w*|bleep)\b/i;
 
 const brief = `
-You are a sound engineer and podcast editor. The files are below with what was measured, times in seconds of each original file. You write one JSON object; everything in it is done for you, in the right order: hum, low cut, noise, levels of the speakers, pauses and cuts, EQ, compression, s-sounds, music, loudness. Leave out what should stay as it is: the defaults are those of a good engineer.
+You are a sound engineer and podcast editor. The files are below with what was measured, times in seconds of each original file. You write one JSON object; everything in it is done for you, in the right order: hum, low cut, noise, levels of the speakers, pauses and cuts, EQ, compression, s-sounds, music, loudness. Leave out every field that can stay as it is by itself: the defaults are those of a good engineer, and {"kind": "voice"} alone already cleans a voice well.
 
 {
-  "kind": "voice",            // "voice"; "music" for a song or instrument (no voice treatment); "as it is" only to cut, join or convert
-  "use": [{"file": "a1", "from": 0, "to": null, "cross": 0}],   // the parts in their order; cross: seconds of overlap with the part before
-  "cut": [{"from": 62.4, "to": 71.0, "why": "phone rings"}],     // taken out; "file" when there are several
-  "fillers": false,           // true cuts every um and uh; only where the words are given below
-  "clean": {"hum": "auto", "noise": "auto", "gate": "auto"},    // noise: dB, 6 slight, 12 usual, 18 most. "from"/"to": a stretch of nothing but noise, if the automatic choice was bad. false: leave it
-  "voice": {"high": 80, "eq": [{"hz": 240, "gain": -2, "q": 0.9}, {"hz": 3600, "gain": 2, "q": 0.8}], "deess": "auto", "compress": "medium", "level": true},   // level: brings quiet speakers up
-  "pauses": {"longer": 1.2, "keep": 0.6},   // pauses over "longer" are cut down to "keep" seconds. Leave out to keep them
-  "music": [{"file": "a2", "at": 0, "to": null, "from": 0, "gain": -8, "duck": 12, "loop": false, "fadeIn": 1, "fadeOut": 3}],   // at, to: seconds of the finished piece; gain: dB against the voice where nobody speaks; duck: so much lower under words
-  "lead": 0, "tail": 0,       // seconds before the first and after the last word, for music alone
+  "kind": "voice", // "voice"; "music" for a song or instrument (no voice treatment); "as it is" only to cut, join or convert
+  "use": [{"file": "a1", "from": 0, "to": null, "cross": 0}], // the parts in their order; cross: seconds of overlap with the part before
+  "cut": [{"from": 62.4, "to": 71.0, "why": "phone rings"}], // taken out; "file" when there are several
+  "fillers": false, // true cuts every um and uh; only where the words are given below
+  "clean": {"hum": "auto", "noise": "auto", "gate": "auto"}, // noise: dB, 6 slight, 12 usual, 18 most. "from"/"to": a stretch of nothing but noise, if the automatic choice was bad. false: leave it
+  "voice": {"high": 80, "eq": [{"hz": 240, "gain": -2, "q": 0.9}, {"hz": 3600, "gain": 2, "q": 0.8}], "deess": "auto", "compress": "medium", "level": true}, // level: brings quiet speakers up
+  "pauses": {"longer": 1.2, "keep": 0.6}, // pauses over "longer" are cut down to "keep" seconds. Leave out to keep them
   "fadeIn": 0, "fadeOut": 0,
-  "chapters": [{"at": 0, "title": "Welcome"}],   // at: seconds in the ORIGINAL file; they are moved along with the cuts
-  "split": false,             // true: one file for each chapter
-  "each": false,              // true: several files stay several files, each worked on in the same way under its own name
-  "out": {"lufs": null, "ceiling": -1, "channels": "auto", "formats": ["mp3", "wav"], "kbps": null, "bits": 16},   // formats: wav, mp3, m4a, flac, srt, txt (what is said, if known)
-  "tags": {"title": "", "artist": "", "album": "", "year": "", "genre": "", "track": "", "comment": ""}
+  "each": false, // true: several files stay several files, each worked on in the same way under its own name
+  "out": {"lufs": null, "ceiling": -1, "channels": "auto", "formats": ["mp3", "wav"], "kbps": null, "bits": 16}, // formats: wav, mp3, m4a, flac, srt, txt (what is said, if known)
 }
+There are also "music" (under or around a voice), "chapters", "split" and "tags"; how they are written stands further below when the wish sounds like them.
 
-What an expert knows:
-- Loudness: leave lufs out for a podcast; it becomes -16 LUFS in stereo and -19 in mono, which sound equally loud. Audiobook (ACX): -20 with "ceiling": -3.2, mono, mp3 with 192 kbps, room tone kept. Spotify, YouTube or a video: -14. European broadcast: -23. "keep" leaves it. For "as it is" nothing is changed unless you give a number.
-- Noise: more is not better. Over 15 dB a voice begins to sound like under water. With 35 dB between voice and quiet moments 8 is plenty; over 46 none is needed.
-- The numbers of a voice: mud at 200 to 300 Hz (-2 to -3), boxy at 400 to 600, clear at 3000 to 4500 (+1 to +3), sharp at 6000 to 8000 (leave that to deess), air as highshelf at 10000 (+1 to +2, only for clean recordings). A deep voice: high 70; a high one: 100. Telephone or laptop sound: +2 at 180, -3 at 1000 to 1500, +2 at 4500.
-- compress: "gentle" for music, audiobooks and interviews in a good room, "medium" for podcasts, "firm" for a noisy place or for shorts.
-- Pauses: 1.2 to 0.6 is natural talk; 0.7 to 0.35 is quick, for shorts and tutorials; never under 0.25. A lecture, a poem, a meditation keep theirs: leave "pauses" out unless asked.
-- Cut whole thoughts, from the pause before a sentence to the pause before the next one, never in the middle of a word. Take the times from the words below. The best take is mostly the last one: cut the earlier ones. "Shorten it to N minutes" means "use" with the strongest parts, in an order that still makes sense, beginning with a sentence that needs nothing before it.
-- Music under a voice: -8 with duck 12, instrumental, "lead" 3 to 6 seconds, "tail" 4 with fadeOut 4. At least fadeOut 2, never an abrupt end. For music only at the beginning give it "to" with lead + 8 and fadeOut 5.
-- Several files that have nothing to do with each other, or "all of them to mp3": "use" all of them and "each": true. Several files of one talk: "use" them in order; each is cleaned by itself and brought to the same loudness.
-- Chapters: the first at 0, each at least 30 seconds, titles of two to six words that say what comes.
-- What cannot be done here, and is said instead: taking away strong echo, separating two voices that speak at once, taking the voice out of a song, making words that were not said.
+- Loudness: leave lufs out for a podcast; it becomes -16 LUFS in stereo and -19 in mono, which sound equally loud. For Spotify, YouTube or a video -14. "keep" leaves it. For "as it is" nothing is changed unless you give a number.
+- Noise: over 15 dB a voice begins to sound like under water. With 35 dB between voice and quiet moments 8 is plenty; over 46 none is needed.
+- compress: "gentle" for music, audiobooks and interviews in a good room, "medium" for podcasts, "firm" for a noisy place or for shorts, "none".
+- A lecture, a poem, a meditation keep their pauses. Never cut in the middle of a word.
+- Cannot be done, so say it: taking away strong echo, separating two voices that speak at once, taking the voice out of a song, making words that were not said.
 - Only what was asked for: "convert to mp3" is {"kind": "as it is", "out": {"formats": ["mp3"]}}; "make it louder" adds "lufs"; "remove the noise" is a voice with noise, hum, level false, compress "none", eq [] and lufs "keep"; "clean it up", "make it sound professional" and "podcast" mean all of it.
 
-If the picture comes back: above the original with what was cut in red, below the result; light blue is the average level, dark blue the peaks, yellow the loudness, green the chapters. A good voice is an even yellow line with clear gaps between the words.`;
+In the picture: above the original with what was cut in red, below the result; light blue is the average level, dark blue the peaks, yellow the loudness, green the chapters. A good voice is an even yellow line with clear gaps between the words.`;
+
+/** The chapters that only some wishes need, see `doing` in ../../parts/craft.js. One too many costs little, one missing costs quality. */
+const more = [
+  { // words, cuts and pauses
+    when: /\b(?:cut\w*|trim\w*|short(?:en|er|s)?\w*|edit\w*|highlights?|best|teaser|trailer|clips?|minutes?|seconds?|takes?|retakes?|mistakes?|repeat\w*|false starts?|stumbl\w+|u+m+s?|u+h+s?|filler\w*|silen\w+|pauses?|gaps?|dead air|tight\w*|faster|remove|delete|take out|get rid|without|swear\w*|bleep|part|parts|section|beginning|end(?:ing)?|podcast|episode|interview|tutorial|reels?|tik ?tok|summary|recap)\b/i,
+    text: 'CUTTING. Cut whole thoughts, from the pause before a sentence to the pause before the next one; take the times from the words below. The best take is mostly the last one: cut the earlier ones. "Shorten it to N minutes" means "use" with the strongest parts, in an order that still makes sense, beginning with a sentence that needs nothing before it. Pauses: 1.2 to 0.6 is natural talk; 0.7 to 0.35 is quick, for shorts and tutorials; never under 0.25.',
+  },
+  { // how a voice sounds
+    when: /\b(?:sounds?|tone|eq|equali[sz]\w*|boom\w*|mud\w*|muffl\w*|box\w*|thin|tinny|nasal|harsh|sharp|hiss\w*|sibil\w*|ess?es|s-sounds?|deep\w*|warm\w*|clear\w*|clarity|crisp|dull|bright\w*|phone|telephone|call|laptop|zoom|teams|webcam|headset|voice ?mail|memo|bass|treble|better|profession\w*|studio|radio|improve\w*|enhance\w*|polish\w*|master\w*|quality|broadcast|understand\w*)\b/i,
+    text: 'THE NUMBERS OF A VOICE: mud at 200 to 300 Hz (-2 to -3), boxy at 400 to 600, clear at 3000 to 4500 (+1 to +3), sharp at 6000 to 8000 (leave that to deess), air as "kind": "highshelf" at 10000 (+1 to +2, only for clean recordings). A deep voice: high 70; a high one: 100. Telephone or laptop sound: +2 at 180, -3 at 1000 to 1500, +2 at 4500.',
+  },
+  { // music under or around it
+    when: /\b(?:music\w*|songs?|jingles?|intros?|outros?|openers?|background|bed|theme|tunes?|soundtrack|instrumental|beats?|melody|underneath|under (?:it|the|my)|stings?|loop\w*|mix\w*|fade\w*|ambien\w+|meditation)\b/i,
+    text: 'MUSIC. "music": [{"file": "a2", "at": 0, "to": null, "from": 0, "gain": -8, "duck": 12, "loop": false, "fadeIn": 1, "fadeOut": 3}]; at, to: seconds of the finished piece; gain: dB against the voice where nobody speaks; duck: so much lower under words. "lead": 0, "tail": 0: seconds before the first and after the last word, for music alone.\nUnder a voice: -8 with duck 12, instrumental, "lead" 3 to 6 seconds, "tail" 4 with fadeOut 4. At least fadeOut 2, never an abrupt end. For music only at the beginning give it "to" with lead + 8 and fadeOut 5.',
+  },
+  { // several files
+    when: /\b(?:all|both|these|those|each|every|files|recordings|episodes|interviews|memos|lectures|songs|tracks|parts|takes|voices|speakers|guests?|folder|batch|join\w*|merge\w*|combin\w*|together|stitch\w*|append|two|three|four|five|several|them)\b|\.(?:mp3|wav|m4a|flac|ogg|aac)\b.{1,80}\.(?:mp3|wav|m4a|flac|ogg|aac)\b/i,
+    text: 'SEVERAL FILES that have nothing to do with each other, or "all of them to mp3": "use" all of them and "each": true. Several files of one talk: "use" them in order; each is cleaned by itself and brought to the same loudness.',
+  },
+  { // chapters
+    when: /\b(?:chapters?|topics?|time ?stamps?|sections?|split\w*|show ?notes|markers?|segments?|table of contents|podcast|episode|lecture|audio ?book)\b/i,
+    text: 'CHAPTERS. "chapters": [{"at": 0, "title": "Welcome"}]; at: seconds in the ORIGINAL file, they are moved along with the cuts. "split": true makes one file of each. The first at 0, each at least 30 seconds, titles of two to six words that say what comes.',
+  },
+  { // where it will be played
+    when: /\b(?:audio ?books?|acx|audible|narrat\w*|broadcast\w*|radio|tv|television|ebu|r ?128|tag\w*|metadata|titles?|artist|album|podcast|episode|lufs|loudness|spec\w*|publish\w*|upload\w*)\b/i,
+    text: 'DELIVERY. Audiobook (ACX): lufs -20 with "ceiling": -3.2, mono, mp3 with 192 kbps, room tone kept. European broadcast: -23. "tags": {"title": "", "artist": "", "album": "", "year": "", "genre": "", "track": "", "comment": ""}.',
+  },
+];
 
 const need = { mend: true };
 
 module.exports = {
-  key: 'audio', name: 'sound', makes: 'clean, cut, mixed recordings: podcast, voice memo, lecture; no noise, right loudness, MP3', critic: 'audio', asks: '', brief,
+  key: 'audio', name: 'sound', makes: 'clean, cut, mixed recordings: podcast, voice memo, lecture; no noise, right loudness, MP3', critic: 'audio', asks: '', brief, more,
   wants: (text) => wishes.audio(text),
   sure: true,
   follows: (text, made) => wishes.followsAudio(text, made),
@@ -72,8 +90,8 @@ module.exports = {
     for (const [i, file] of all.entries()) {
       const id = `a${i + 1}`, wav = await toWav(file, path.join(into, `${id}.wav`), { run, signal, ask, step, page: page.there() ? page : null });
       step('Listening to it');
-      media[id] = { id, path: file, wav, name: path.basename(file), ...(await work({ do: 'measure', file: wav, picture: i < 2 ? path.join(into, `${id}.png`) : '' }, { signal })) };
-      if (i < 2) pictures.push(path.join(into, `${id}.png`));
+      media[id] = { id, path: file, wav, name: path.basename(file), ...(await work({ do: 'measure', file: wav, picture: i < 1 ? path.join(into, `${id}.png`) : '' }, { signal })) };
+      if (i < 1) pictures.push(path.join(into, `${id}.png`)); // of the others the figures tell enough; the picture of the result shows the original once more
     }
     const wish = `${request} ${project?.brief || ''}`, notes = [];
     if (WORDS.test(wish)) {
@@ -93,7 +111,7 @@ module.exports = {
     const { plan: p, bad } = read(source, seen), { media } = seen;
     if (bad.length) throw Object.assign(new Error(bad.join('\n')), need);
     const name = String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').trim().slice(0, 60) || 'Recording', asked = p.kind === 'as it is' && p.out.lufs === null ? 'keep' : p.out.lufs;
-    if (p.each && p.use.length > 1) return each(p, this, { source, dir, signal, step, run, seen, ask, request, title });
+    if (p.each && p.use.length > 1) return each(p, this, { source, dir, signal, step, run, ready: seen, ask, request, title });
     const order = {
       do: 'master', kind: p.kind === 'voice' ? 'voice' : 'music', inputs: Object.fromEntries(Object.values(media).map((m) => [m.id, { file: m.wav, words: seen.words[m.id] || [] }])),
       use: p.use, cut: p.cut, fillers: p.fillers, clean: p.clean || {}, noiseFrom: p.clean?.from != null ? { file: p.use[0].file, from: p.clean.from, to: p.clean.to } : null,
@@ -141,7 +159,7 @@ module.exports = {
 async function each(p, tool, o) {
   const files = [], all = [], notes = new Set(), used = new Set();
   for (const [i, u] of p.use.entries()) {
-    const m = o.seen.media[u.file], own = path.basename(m.name, path.extname(m.name));
+    const m = o.ready.media[u.file], own = path.basename(m.name, path.extname(m.name));
     let title = own;
     for (let n = 2; used.has(title.toLowerCase()); n++) title = `${own} ${n}`;
     used.add(title.toLowerCase());
@@ -149,7 +167,7 @@ async function each(p, tool, o) {
     if (!one.pauses) delete one.pauses;
     const dir = path.join(o.dir, `part ${i + 1}`);
     fs.mkdirSync(dir, { recursive: true });
-    const made = await tool.make({ ...o, dir, title, source: JSON.stringify(one, (k, v) => (v === null || (k === 'voice' && p.kind !== 'voice') ? undefined : v)), step: (t) => o.step(`${i + 1} of ${p.use.length}: ${t}`) });
+    const made = await tool.make({ ...o, ready: o.seen, dir, title, source: JSON.stringify(one, (k, v) => (v === null || (k === 'voice' && p.kind !== 'voice') ? undefined : v)), step: (t) => o.step(`${i + 1} of ${p.use.length}: ${t}`) });
     all.push(made); files.push(...made.files);
     made.notes.filter((n) => !/^(?:\d|Taken care)/.test(n)).forEach((n) => notes.add(n));
   }

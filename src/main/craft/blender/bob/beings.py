@@ -885,6 +885,12 @@ def rig(being):
           dist[:, i] += np.where(vs[:, 0] < -size * 0.02, size * 2, 0)
         if ' right' in n:
           dist[:, i] += np.where(vs[:, 0] > size * 0.02, size * 2, 0)
+      for name, p, q, r in a.get('arms', []):  # an arm that hangs down does not pull at the flank beside it
+        u = np.clip((p[2] - vs[:, 2]) / max(p[2] - q[2], 1e-9), 0, 1) if p[2] > q[2] else np.zeros(len(vs))
+        inside = abs(p[0]) + (abs(q[0]) - abs(p[0])) * u - size * 0.30 - np.abs(vs[:, 0])
+        far = np.full(len(vs), size * 2) if m.name.startswith(('Trousers', 'Skirt')) else np.clip(inside * 6, 0, None)
+        dist[:, names.index(f'{name} upper')] += far
+        dist[:, names.index(f'{name} lower')] += far
       k = np.exp(-((dist - dist.min(axis=1, keepdims=True)) / (size * 0.28)) ** 2)
       k[k < 0.02] = 0
       k /= k.sum(axis=1, keepdims=True)

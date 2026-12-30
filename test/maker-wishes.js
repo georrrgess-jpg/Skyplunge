@@ -17,6 +17,7 @@ module.exports = {
     'make a circuit that blinks an LED', 'design an arduino circuit with a button and a buzzer', 'build a traffic light with an arduino', 'wire up an ultrasonic sensor to an arduino uno', 'make a tinkercad circuit with a servo', 'make an esp32 weather station circuit',
   ],
   neither: [
+    'make me an interactive model of bicycle gears', 'draw a tournament bracket', '3D print it', 'design a phone stand in Fusion 360', 'model a 3D gear for my steampunk game',
     'what is a gear', 'how do I print this page', 'print this document', 'print the letter', 'print my tickets', 'open tinkercad', 'open my tinkercad designs', 'what is a good 3d printer', 'how much does a 3d printer cost', 'buy a phone stand on amazon',
     'find a phone stand for under 20 euros', 'order a box of screws', 'put a text box on this slide', 'make a table with three columns', 'make a presentation about gears', 'write an essay about hinges', 'make a poster for the school party', 'make a low poly fox in blender',
     'make a realistic dragon', 'render a castle at sunset', 'sculpt a face', 'make a beat', 'make a logo for my bakery', 'draw a picture of a box', 'make a video of my holiday', 'move this window to the left', 'close the window', 'make the font bigger',

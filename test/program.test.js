@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { split, join, about, reread } = require('../src/main/craft/program/files');
 const { run } = require('../src/main/craft/run');
+const { read } = require('../src/main/craft/source');
 const { Craft } = require('../src/main/craft');
 const { Shelf } = require('../src/main/craft/shelf');
 const { measure, dead } = require('../src/main/critic/measures/program');
@@ -28,6 +29,12 @@ test('one text is a folder of files, and stays one', () => {
   const { files, wrong } = split(SITE);
   assert.deepEqual([[...files.keys()], wrong], [['index.html', 'css/style.css', 'app.js'], []]);
   assert.equal(join(files), SITE);
+  // A README with fences of its own, in an answer that did not take four backticks
+  const readme = '=== a.js ===\nlet a;\n=== README.md ===\n# A\n\n```js\nlet a;\n```\n\nand\n\n```\nnode a.js\n```\nend';
+  assert.equal(read(`title: A\noptions: kind=tool\n\`\`\`\n${readme}\n\`\`\``).source, readme);
+  const plain = [['a.js', 'let a;\n'], ['b.md', '# B\n```\nx\n```\n'], ['c.js', 'let c;\n']];
+  for (const odd of ['```\n=== a.js ===\nlet a;\n```\n=== b.md ===\n# B\n```\nx\n```\n```\n=== c.js ===\nlet c;\n```', '=== a.js ===\n```js\nlet a;\n```\n\n=== b.md ===\n# B\n```\nx\n```\n\n=== c.js ===\n```js\nlet c;\n```']) assert.deepEqual([...split(read(`title: A\n${odd}`).source).files], plain);
+  assert.deepEqual(read('```change\n<<<<\n```js\nlet a;\n```\n====\n```js\nlet b;\n```\n>>>>\n```').change, [['```js\nlet a;\n```', '```js\nlet b;\n```']]);
   assert.deepEqual(about(files, {}), { kind: 'web', main: 'index.html', names: [...files.keys()], said: '' });
   for (const bad of ['../up.js', '/etc/x.js', 'C:\\x.js', 'a/../../b.js', 'con.js', 'run.exe', 'start.bat', 'a|b.js', 'x.lnk']) assert.equal(split(`=== ${bad} ===\nx`).wrong.length, 1, bad);
   assert.match(split('<!doctype html>').wrong[0], /name of its first file/);

@@ -169,3 +169,22 @@ test('what he learned can be seen and deleted, also by saying so', async (t) => 
   assert.equal(ears.list().length, 0);
   assert.ok(!fs.existsSync(file), 'really gone');
 });
+
+test('in a job he listens for the words of that job, whatever window is in front', async (t) => {
+  const b = await everyone(t), { talk, agent } = b;
+  b.input.windows = [{ id: 3, title: 'Holiday photos', exe: 'explorer', front: true }];
+  assert.ok(!talk.hintNow().keywords.includes('pivot table'));
+  Object.defineProperty(agent, 'running', { value: true, configurable: true });
+  agent.goal = { words: () => 'add up the costs in Excel', text: 'add up the costs in Excel' };
+  const { keywords } = talk.hintNow();
+  assert.ok(keywords.includes('pivot table'), keywords.join());
+  assert.ok(keywords.length <= 100);
+});
+
+test('a fifth of the moments written down for it, through the whole of him', { timeout: 90000 }, async () => {
+  const { shared, read } = require('./addressed-bench'), out = await shared(read('addressed.jsonl').filter((_, i) => i % 5 === 0));
+  const his = out.filter((r) => r.x.forHim), not = out.filter((r) => !r.x.forHim), n = (list, ...did) => list.filter((r) => did.includes(r.did)).length / list.length;
+  assert.ok(n(not, 'acts') <= 0.06, `does what was not for him: ${n(not, 'acts')}`);
+  assert.ok(n(not, 'acts', 'model') <= 0.2, `or asks the model about it: ${n(not, 'acts', 'model')}`);
+  assert.ok(n(his, 'leaves') <= 0.1, `leaves what was: ${n(his, 'leaves')}`);
+});
