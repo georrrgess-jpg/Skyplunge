@@ -104,6 +104,31 @@ test('only the program, our own name and the count are kept: no title, no file, 
   assert.equal(JSON.parse(text).uses['word Ctrl+B'].all, 2);
 });
 
+test('the keys are looked at closely only in the program of a card, and while they are there', async (t) => {
+  const d = desk(t), { input } = d, real = input.holding;
+  let looks = 0;
+  input.holding = (keys) => (looks++, real(keys));
+  await settled();
+  await d.press('Bold', 5);
+  await d.rest();
+  const count = async () => { const from = looks; await sleep(120); return looks - from; };
+  assert.ok((await count()) > 5, 'Word is in front');
+  d.w.exe = 'notepad.exe';
+  d.w.at += 1000; // so that he looks which program it is
+  await sleep(30);
+  assert.equal(await count(), 0, 'another program');
+  d.w.exe = 'WINWORD.EXE';
+  await sleep(450);
+  assert.ok((await count()) > 5, 'back in Word, and it is noticed within half a second');
+  d.w.idle = 5 * 60e3;
+  await sleep(20);
+  assert.equal(await count(), 0, 'nobody is there');
+  d.w.idle = 0;
+  await sleep(450);
+  await d.keys('ctrl', 'b');
+  assert.equal(d.shows.at(-1).kind, 'nod', 'and their keys count as before');
+});
+
 test('at most one card a day, and after two that led to nothing never again', async (t) => {
   const d = desk(t), day = async (n) => { await d.press('Bold', 5); await d.rest(); await d.press('Italic', 5); await d.rest(); assert.equal(d.shows.length, n); d.w.at += 24 * HOUR; };
   await settled();

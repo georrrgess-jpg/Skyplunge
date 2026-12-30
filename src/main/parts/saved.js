@@ -106,19 +106,19 @@ module.exports = (ctx) => {
   let seen = null, anchor = null, before = { text: '', at: 0, wish: false }, tried = null, gone = null;
   const keyOf = (x) => `${x.kind} ${x.id} ${x.kind === 'setup' ? x.at : ''}`;
   const all = (quiet = false) => Object.keys(KEPT).filter((k) => quiet || !KEPT[k].quiet).flatMap(listed);
-  const fresh = () => {
-    const came = seen ? all().filter((x) => !seen.has(keyOf(x))) : [], now = Date.now();
+  const fresh = (there = all()) => {
+    const came = seen ? there.filter((x) => !seen.has(keyOf(x))) : [], now = Date.now();
     return came.map((x) => ({ ...x, at: x.at || now })).sort((a, b) => a.at - b.at);
   };
   const newest = () => fresh().at(-1) || anchor;
   const when = new Map(); // of things that do not say when they were kept
   talk.on('asked', (text) => {
-    const came = fresh(), wish = understand(text);
+    const there = all(), came = fresh(there), wish = understand(text); // every store is asked once, as this goes with each request
     for (const x of came) when.set(keyOf(x), x.at);
     // Between saving it and "delete it" nothing else may have come up, but trying to delete it.
     if (came.length) anchor = came.at(-1);
     else if (!before.wish) anchor = null;
-    seen = new Set(all().map(keyOf));
+    seen = new Set(there.map(keyOf));
     // While they still want the same thing gone, it is the request that saved it which counts.
     if (!(wish && before.wish)) tried = before;
     before = { text: String(text), at: Date.now(), wish: !!wish };

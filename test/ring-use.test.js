@@ -307,3 +307,39 @@ test('it can be asked for in words, asked about, and its counts go at a word', a
   assert.equal(b.pages.ring.state().total, 0);
   assert.equal(require('node:fs').existsSync(require('node:path').join(b.dir, 'ring.json')) && /"open":\{"link"/.test(require('node:fs').readFileSync(require('node:path').join(b.dir, 'ring.json'), 'utf8')), false);
 });
+
+test('when Windows has dropped the side button without a word, he notices and takes it again', async () => {
+  const { Watchdog } = require('../src/main/ring/watchdog');
+  const dog = new Watchdog(), steps = (list) => { let now = 0; return list.map(([x, calls]) => dog.lost({ x, y: 0 }, calls, (now += 1000))); };
+  assert.deepEqual(steps([[0, 0], [5, 9], [5, 9], [9, 12], [9, 12]]), [false, false, false, false, false], 'heard of each move, and nothing while it lies still');
+  assert.deepEqual(new Watchdog().lost({ x: 1, y: 1 }, 0, 5000), false);
+  const deaf = new Watchdog();
+  assert.deepEqual([0, 5, 9, 9, 14].map((x, i) => deaf.lost({ x, y: 0 }, 3, 1000 * (i + 1))), [false, false, true, false, false], 'once may be a program that moved it');
+  assert.equal(deaf.lost({ x: 99, y: 0 }, 3, 5200), false, 'it looks once a second');
+});
+
+test('the button is really taken again, and one that was held counts as let go', async (t) => {
+  // The worker itself, on a Windows of which only what it asks for is there.
+  const { Worker } = require('node:worker_threads'), fs = require('node:fs'), path = require('node:path');
+  const stub = path.join(fs.mkdtempSync(path.join(require('./own-home').home, 'hook-')), 'koffi.js');
+  fs.writeFileSync(stub, `
+    const Module = require('node:module'), load = Module._load, { parentPort } = require('node:worker_threads');
+    let x = 0, hooks = 0, fn = null, turns = 0;
+    const calls = {
+      SetWindowsHookExW: (kind, cb) => ((fn = cb), hooks++, parentPort.postMessage('hook ' + hooks), hooks),
+      UnhookWindowsHookEx: () => (parentPort.postMessage('unhook'), true), CallNextHookEx: () => 0,
+      GetCursorPos: (p) => (Object.assign(p, { x: (x += 1), y: 0 }), true),
+      MsgWaitForMultipleObjects: () => { if (!turns++) fn(0, 0x20b, {}); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); return 0; },
+      PeekMessageW: () => false, DispatchMessageW: () => 0,
+    };
+    const koffi = { load: () => ({ func: (s) => calls[/__stdcall (\\w+)/.exec(s)[1]] }), struct() {}, proto() {}, pointer() {}, register: (f) => f, unregister() {}, decode: () => ({ data: 1 << 16, flags: 0 }) };
+    Module._load = function (name, ...rest) { return name === 'koffi' ? koffi : load.call(this, name, ...rest); };`);
+  const said = [], worker = new Worker(path.join(__dirname, '..', 'src', 'main', 'ring', 'button-worker.js'), { workerData: { button: 'back', pass: new SharedArrayBuffer(4) }, execArgv: ['--require', stub] });
+  t.after(() => worker.terminate());
+  await new Promise((done, fail) => {
+    worker.on('error', fail);
+    worker.on('message', (m) => { said.push(m); if (m === 'hook 2') worker.postMessage('stop'); });
+    worker.on('exit', done);
+  });
+  assert.deepEqual(said, ['hook 1', 'ready', 'down', 'unhook', 'up', 'hook 2', 'unhook']);
+});

@@ -141,3 +141,36 @@ test('a countdown and the dice are added from the gallery, and what makes no sen
   assert.throws(() => gallery.add({ what: 'pick', mode: 'choice', options: ['Pizza'] }), /at least two/);
   assert.throws(() => gallery.add({ what: 'pick', mode: 'cards' }), /Choose a coin/);
 });
+
+test('a monitor that is plugged in again and again leaves nothing of the widgets behind', async (t) => {
+  const { EventEmitter } = require('node:events');
+  const { ctx: whole } = await require('./whole').whole(t, {}), made = [], quit = [];
+  const at = (id, x) => ({ id, bounds: { x, y: 0, width: 1920, height: 1080 }, workArea: { x, y: 0, width: 1920, height: 1040 } });
+  const one = at(1, 0), two = at(2, 1920);
+  const { Reach } = require('../src/main/reach');
+  const ctx = { ...whole, reach: new Reach(whole.input), onQuit: (fn) => quit.push(fn), screen: Object.assign(new EventEmitter(), { getCursorScreenPoint: () => ({ x: 5, y: 900 }) }), makeWindow: () => {
+    const w = Object.assign(new EventEmitter(), { gone: false, isDestroyed: () => w.gone, destroy() { w.gone = true; w.emit('closed'); }, getBounds: () => one.bounds, webContents: { on() {} } });
+    made.push(w);
+    return new Proxy(w, { get: (o, k) => (k in o ? o[k] : () => {}) });
+  } };
+  let there = [one, two];
+  ctx.screen.getAllDisplays = () => there;
+  ctx.screen.getPrimaryDisplay = () => one;
+  const { store, wins, draw } = require('../src/main/parts/widgets')(ctx).inside;
+  t.after(() => quit.forEach((fn) => fn()));
+  const w = store.add({ kind: 'note', data: { text: 'Milk' } });
+  store.edit(w.id, { place: { corner: 'top left', screen: { id: 2, bounds: two.bounds } } });
+  for (let i = 0; i < 5; i++) {
+    there = [one, two];
+    ctx.screen.emit('display-added');
+    draw();
+    assert.ok(wins.has(2));
+    there = [one];
+    ctx.screen.emit('display-removed');
+    draw();
+    assert.deepEqual([...wins.keys()], [1]);
+  }
+  assert.ok(made.length > 5);
+  assert.equal(ctx.reach.all.length, 1, 'F6 does not go through windows that are no more');
+  assert.equal(store.get(w.id).place.screen.id, 2, 'and the note goes home when its monitor is back');
+});
