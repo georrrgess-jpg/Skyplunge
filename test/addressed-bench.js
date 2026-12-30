@@ -51,6 +51,11 @@ async function moment(x, { everyone, how = {} }) {
   for (const e of ['stopped', 'taken', 'prefer', 'jobs', 'maybe', 'overheard', 'approval']) talk.on(e, (v) => live && seen.push(e === 'maybe' && !v ? 'maybe over' : e));
   talk.on('caption', (c) => live && c.maybe && c.kind === 'ask' && seen.push('maybe'));
   talk.on('caption', (c) => live && c.text && !c.maybe && !/^\W*(?:I|IG|IGN|IGNO|IGNOR|IGNORE|N|NO|NOT|NOTH|NOTHI|NOTHIN|NOTHING)\W*$/.test(c.text) && !(c.acts && /dozing/.test(c.text)) && seen.push(`says ${c.text.slice(0, 60)}`));
+  const { dispatch } = talk;
+  talk.dispatch = function (text, about, route) {
+    if (live && route) seen.push('taken'); // by a part that has its own way with it, see protectedSpeech()
+    return dispatch.apply(this, arguments);
+  };
   talk.on('local-caption', (c) => live && seen.push(`says ${String(c.text).slice(0, 60)}`));
   talk.on('state', ({ state }) => live && state !== 'ready' && seen.push(`state ${state}`));
   const lines = b.log.length, goal = agent.goal?.words(), inbox = agent.inbox?.length || 0;
@@ -70,7 +75,7 @@ async function moment(x, { everyone, how = {} }) {
   }
   await wait(TILL_MS);
   clearInterval(watch);
-  const does = b.log.slice(lines).filter((l) => !/^prepare/.test(l)), acts = does.length || seen.some((s) => /^(?:says|stopped|taken|answered|prefer|threw)/.test(s)) || (x.bob !== 'awake' && (agent.goal?.words() !== goal || (agent.inbox?.length || 0) > inbox));
+  const does = b.log.slice(lines).filter((l) => !/^prepare/.test(l)), acts = does.length || seen.some((s) => /^(?:says|stopped|taken|answered|approval|prefer|threw)/.test(s)) || (x.bob !== 'awake' && (agent.goal?.words() !== goal || (agent.inbox?.length || 0) > inbox));
   live = false;
   const at = x.bob === 'awake' && talk.state === 'thinking'; // he has begun on it, and what he asks never answers here
   talk.end();

@@ -214,7 +214,7 @@ function judge(text, scene, { habits = {}, all = weights(), bold = 0, whole = fa
   const why = parts.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(([k, by]) => `${by < 0 ? '-' : '+'}${k}`);
   const act = himself ? 'leave' : chance >= does ? 'do' : chance >= shows ? 'show' : 'leave';
   // "Hang on, Mum. Open my calendar": the first is for Mum, and the second is looked at by itself before he says nothing.
-  const last = act === 'leave' && !himself && !whole && /[.!?…]\s+(\S[^.!?…]*[.!?…]*)$/.exec(text)?.[1];
+  const last = act === 'leave' && !himself && !whole && /[.!?…,]\s+(\S[^.!?…,]*[.!?…]*)$/.exec(text)?.[1];
   if (last && list(last).length > 2) {
     const then = judge(last, scene, { habits, all, bold, whole: true });
     if (then.act !== 'leave' && (then.signs.order || then.signs.canYou || then.signs.wish || then.signs.named)) return { ...then, act: 'show' };
