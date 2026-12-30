@@ -223,7 +223,8 @@ make it beep twice
 can it also show the humidity
 remove the second button
 use the I2C display instead`.split('\n');
-const OTHER = `make the text bigger in this document
+const OTHER = `make flashcards for the periodic table
+make the text bigger in this document
 turn the volume down
 what is the weather
 turn on the lights

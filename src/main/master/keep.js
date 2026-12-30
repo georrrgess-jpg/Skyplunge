@@ -36,6 +36,8 @@ function proper(raw, lines, { from = '' } = {}) {
     const mine = lines.slice(s.from, s.to), risky = !!s.risky || mine.some((l) => presses(l).some((x) => !!labelRisk(x)));
     const ways = (Array.isArray(s.ways) ? s.ways : []).slice(0, 3).filter((w) => w && BY.has(w.by) && Array.isArray(w.lines) && w.lines.length && w.lines.length <= 40 && w.lines.every((l) => lineOk(l, from))).map((w) => ({ by: w.by, lines: [...w.lines] }));
     const proof = (Array.isArray(s.proof) ? s.proof : []).slice(0, 8).filter((p) => p && IS.has(p.is) && typeof p.text === 'string' && (['word', 'title'].includes(p.is) || inPlaces(p.text))).map((p) => ({ is: p.is, text: text(p.text, 300) }));
+    // Where somebody else's stage sends or buys something, a straight way beside it could only hide that.
+    if (foreign && risky) ways.length = 0;
     stages.push({ id: `s${n + 1}`, name: text(s.name, 160) || `Stage ${n + 1}`, from: s.from, to: s.to, ways, proof, risky, ...(typeof s.below === 'string' && inPlaces(s.below) ? { below: text(s.below, 300) } : {}), ...(s.only ? { only: true } : {}), ...(s.skip ? { skip: true } : {}), ...(s.ask ? { ask: true } : {}), ...(!foreign && typeof s.pic === 'string' && s.pic.length < 60000 && PIC.test(s.pic) ? { pic: s.pic } : {}) });
   }
   if (at !== lines.length) return null;

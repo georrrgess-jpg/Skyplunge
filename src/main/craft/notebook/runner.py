@@ -13,6 +13,10 @@ warnings.filterwarnings('ignore', category=DeprecationWarning)
 warnings.filterwarnings('ignore', category=PendingDeprecationWarning)
 
 
+# These names are what Python itself stands on: a notebook may not put anything else in their place.
+GROUND = {'__builtins__', '__import__', '__build_class__', '__loader__', '__spec__', '__name__'}
+
+
 def finish(**what):
     with real_open(told, 'w', encoding='utf-8') as f:
         json.dump(what, f)
@@ -21,7 +25,7 @@ def finish(**what):
 
 
 real_open = open
-MODULES, NAMES = set(job['modules']), set(job['names'])
+MODULES, NAMES = set(job['modules']), set(job['names']) - {'Formatter', 'get_field', 'vformat'}  # string.Formatter takes any attribute by its name
 BUILTINS = set('''abs all any ascii bin bool bytes bytearray callable chr complex dict divmod enumerate filter float format frozenset hash hex id int isinstance issubclass iter len list map max min next object oct ord pow print property range repr reversed round set slice sorted staticmethod classmethod str sum super tuple type zip
 True False None Ellipsis NotImplemented ArithmeticError AssertionError AttributeError Exception FileNotFoundError IndexError KeyError LookupError NameError NotImplementedError OverflowError RuntimeError StopIteration TypeError ValueError Warning UserWarning FutureWarning RuntimeWarning DeprecationWarning ZeroDivisionError'''.split())
 FILE_NAMES = {'read_csv', 'read_excel', 'read_table', 'loadtxt', 'genfromtxt', 'to_csv', 'to_excel', 'savefig', 'to_html', 'to_latex', 'to_markdown'}
@@ -48,12 +52,18 @@ def check(trees, columns):
             if isinstance(n, ast.ExceptHandler) and n.name:
                 bound.add(n.name)
     never = set(sys.stdlib_module_names if hasattr(sys, 'stdlib_module_names') else ()) - NAMES
+    global COLUMNS
+    COLUMNS = {c for c in columns if c.isidentifier()}
     fine = NAMES | {c for c in columns if c.isidentifier() and c not in never and not c.startswith('_')} | {a for a in own if a not in never and not a.startswith('__')}
     for cell, tree in trees:
         def no(node, text):
             bad.append('cell %d, line %d: %s' % (cell, getattr(node, 'lineno', 1), text))
-        formulas = set()
         for n in ast.walk(tree):
+            made = [n.name] if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler)) else [n.asname or n.name] if isinstance(n, ast.alias) else [n.arg] if isinstance(n, ast.arg) else n.names if isinstance(n, (ast.Global, ast.Nonlocal)) else [n.name] if type(n).__name__ in ('MatchAs', 'MatchStar') else [n.rest] if type(n).__name__ == 'MatchMapping' else []
+            for name in made:
+                if name in GROUND: no(n, '%s is not allowed' % name)
+            if type(n).__name__ == 'MatchClass':  # it reads attributes without a dot
+                no(n, 'a pattern with a class is not allowed; use isinstance()')
             if isinstance(n, ast.Import):
                 for a in n.names:
                     if a.name not in MODULES:
@@ -62,7 +72,7 @@ def check(trees, columns):
                 if n.level or n.module not in MODULES:
                     no(n, 'from %s import … is not allowed here' % (n.module or '.'))
                 for a in n.names:
-                    if a.name != '*' and a.name not in fine and '%s.%s' % (n.module, a.name) not in MODULES:
+                    if a.name != '*' and a.name not in NAMES and '%s.%s' % (n.module, a.name) not in MODULES:
                         no(n, '%s from %s is not on the list of what may be used' % (a.name, n.module))
                     if a.name == '*' and n.module != 'sympy':
                         no(n, 'import names one by one, not *')
@@ -76,7 +86,7 @@ def check(trees, columns):
                     no(n, '%s is not allowed' % n.id)
                 elif hasattr(builtins, n.id) and n.id not in BUILTINS and n.id not in bound:
                     no(n, '%s() is not allowed here' % n.id)
-            elif isinstance(n, ast.Name) and n.id in ('__builtins__', '__import__', '__loader__', '__spec__'):
+            elif isinstance(n, ast.Name) and n.id in GROUND:
                 no(n, '%s is not allowed' % n.id)
             elif isinstance(n, ast.Call):
                 name = n.func.attr if isinstance(n.func, ast.Attribute) else n.func.id if isinstance(n.func, ast.Name) else ''
@@ -149,23 +159,59 @@ norm = lambda p: os.path.normcase(os.path.realpath(p))
 inside = lambda p, d: p == d or p.startswith(d.rstrip(os.sep) + os.sep)
 WORK = norm(here)
 READ = [norm(d) for d in {*[p for p in sys.path if p], sys.prefix, sys.base_prefix, sys.exec_prefix, os.path.dirname(os.__file__), *( [matplotlib.get_cachedir(), matplotlib.get_configdir()] if plt else []), os.path.join(os.environ.get('WINDIR', 'C:\\Windows'), 'Fonts'), '/usr/share', '/usr/lib', '/usr/local/share', '/etc/localtime', '/proc/cpuinfo', '/proc/meminfo', '/sys/devices/system/cpu', '/sys/fs/cgroup', '/dev/urandom', '/dev/null'}]
-STOP = ('socket.', 'subprocess.', 'os.system', 'os.exec', 'os.posix_spawn', 'os.spawn', 'os.startfile', 'os.fork', 'pty.', 'urllib.', 'http.', 'ftplib.', 'smtplib.', 'imaplib.', 'poplib.', 'telnetlib.', 'webbrowser.', 'winreg.', 'shutil.', 'os.remove', 'os.rename', 'os.rmdir', 'os.mkdir', 'os.link', 'os.symlink', 'os.truncate', 'os.chmod', 'os.chown', 'os.kill', 'os.putenv', 'os.unsetenv', 'os.add_dll_directory', 'signal.', 'code.', 'msvcrt.', '_winapi.CreateProcess', '_winapi.CreateFile', '_winapi.CreateNamedPipe', '_winapi.CreateJunction', 'sqlite3.', 'mmap.', 'pickle.')
+STOP = ('socket.', 'subprocess.', 'os.system', 'os.exec', 'os.posix_spawn', 'os.spawn', 'os.startfile', 'os.fork', 'pty.', 'urllib.', 'http.', 'ftplib.', 'smtplib.', 'imaplib.', 'poplib.', 'telnetlib.', 'webbrowser.', 'winreg.', 'shutil.', 'os.remove', 'os.rename', 'os.rmdir', 'os.mkdir', 'os.link', 'os.symlink', 'os.truncate', 'os.chmod', 'os.chown', 'os.kill', 'os.putenv', 'os.unsetenv', 'os.add_dll_directory', 'signal.', 'code.', 'msvcrt.', '_winapi.CreateProcess', '_winapi.CreateFile', '_winapi.CreateNamedPipe', '_winapi.CreateJunction', 'sqlite3.', 'mmap.', 'pickle.',
+        'ctypes.', 'gc.', 'os.mkfifo', 'os.mknod', '_winapi.CopyFile2', '_winapi.OpenProcess', '_winapi.TerminateProcess', '_winapi.CreateFileMapping')
+FULL, MANY = 300 << 20, 300  # so much, and so many files, may a notebook write
+wrote = [0]
+
+
+def exact(p):
+    """The path as the system will read it. A text of the notebook's own making could tell this watch another one."""
+    if isinstance(p, bytes): return bytes.join(b'', [p])
+    if isinstance(p, str): return str.__str__(p)
+    raise PermissionError('This notebook may only use files by their name')
+
+
+def text_ok(source, name):
+    """Libraries turn texts into code: a formula, a type that is written as a text, a term for sympy. The list holds for them too."""
+    if name.startswith(OWN_TEXT) or os.path.isabs(name) and any(inside(norm(name), d) for d in READ): return
+    try: tree = ast.parse(source, OWN_TEXT)
+    except (SyntaxError, ValueError): return  # then it is no code for the one who asked either
+    no = lambda bad: PermissionError('%s is not allowed inside a text that is run as code' % bad)
+    def look(n, known):
+        if isinstance(n, (ast.FunctionDef, ast.Lambda)):  # what it is given has these names inside of it, and only there
+            body = n.body if isinstance(n.body, list) else [n.body]
+            inner = known | {a.arg for a in ast.walk(n.args) if isinstance(a, ast.arg)}
+            for x in ast.iter_child_nodes(n): look(x, inner if any(x is y for y in body) else known)
+            return
+        if isinstance(n, ast.Name) and (n.id in GROUND or n.id not in known and n.id in vars(builtins) and n.id not in BUILTINS): raise no(n.id)
+        if isinstance(n, ast.Attribute) and not (n.attr in NAMES or n.attr in COLUMNS or n.attr in DUNDER or n.attr in ('__setattr__', '__delattr__', '__qualname__') or isinstance(n.value, ast.Name) and (n.value.id in ('self', 'other') or n.value.id.startswith('__dataclass_'))): raise no('.' + n.attr)
+        if isinstance(n, ast.Import) and any(a.name not in MODULES | {'mpmath'} for a in n.names) or isinstance(n, ast.ImportFrom) and n.module not in MODULES | {'mpmath'}: raise no('import')
+        for x in ast.iter_child_nodes(n): look(x, known)
+    look(tree, frozenset())
 
 
 def watch(event, args):
+    if event == 'compile':
+        source, name = (tuple(args) + ('', ''))[:2]
+        if isinstance(source, (str, bytes)): text_ok(bytes.join(b'', [source]) if isinstance(source, bytes) else str.__str__(source), str.__str__(name) if isinstance(name, str) else '')
+        return
     if event == 'open':
         file, mode, flags = (tuple(args) + (None, None, None))[:3]
         if not isinstance(file, (str, bytes, os.PathLike)):
             return
-        at = norm(os.fsdecode(file))
+        at = norm(os.fsdecode(exact(file)))
         writes = bool((flags or 0) & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND)) or (isinstance(mode, str) and any(m in mode for m in 'wax+'))
         if inside(at, WORK):
+            if writes:
+                wrote[0] += 1
+                if wrote[0] > MANY or sum(f.stat().st_size for f in os.scandir(WORK) if f.is_file()) > FULL: raise PermissionError('This notebook writes too much')
             return
         if not writes and any(inside(at, d) for d in READ):
             return
         raise PermissionError('This notebook may only use the files in its own folder, not %s' % os.path.basename(at))
     if event in ('os.listdir', 'os.scandir'):
-        at = norm(os.fsdecode(args[0])) if args and isinstance(args[0], (str, bytes, os.PathLike)) else WORK
+        at = norm(os.fsdecode(exact(args[0]))) if args and isinstance(args[0], (str, bytes, os.PathLike)) else WORK
         if not inside(at, WORK) and not any(inside(at, d) for d in READ):
             raise PermissionError('This notebook may only look into its own folder')
         return
@@ -175,17 +221,19 @@ def watch(event, args):
 
 if pd is not None: pd.set_option('display.width', 180, 'display.max_columns', 24)
 outputs, figures, code_no = [], [], 0
+MOST_OUT = 400  # outputs of one cell that are kept
 
 
 class Out(io.TextIOBase):
     def __init__(self, name): self.name_ = name
     def writable(self): return True
     def write(self, s):
+        s = str.__str__(s)
         if s:
             last = outputs[-1] if outputs else None
             if last and last['type'] == 'stream' and last['name'] == self.name_:
-                if len(last['text']) < 60000: last['text'] += s
-            else: outputs.append({'type': 'stream', 'name': self.name_, 'text': s})
+                if len(last['text']) < 60000: last['text'] += s[:60000]
+            elif len(outputs) < MOST_OUT: outputs.append({'type': 'stream', 'name': self.name_, 'text': s[:60000]})
         return len(s)
 
 
@@ -197,7 +245,7 @@ def bundle(v):
         f = getattr(type(v), name, None)
         try:
             got = f and f(v)
-            if isinstance(got, str): data[mime] = got[:400000]
+            if isinstance(got, str): data[mime] = str.__str__(got)[:400000]
         except Exception: pass
     data['text/plain'] = repr(v)[:60000]
     return data
@@ -205,6 +253,7 @@ def bundle(v):
 
 def display(*values, **_):
     for v in values:
+        if len(outputs) >= MOST_OUT: return
         data = bundle(v)
         if data is None: show(v)
         else: outputs.append({'type': 'display', 'data': data})
@@ -251,7 +300,47 @@ def flush():
     plt.close('all')
 
 
-scope = {'__name__': '__main__', '__builtins__': builtins, 'display': display}
+def bring(name, globals=None, locals=None, fromlist=(), level=0):
+    # A library's compiled part asks here too when a cell calls it, always with a list; an import that is written in a cell has a tuple or nothing.
+    if type(fromlist) is list and not level: return __import__(name, globals, locals, fromlist)
+    if level or name not in MODULES: raise ImportError('import %s is not allowed here' % name)
+    return importlib.import_module(name) if fromlist else __import__(name)
+
+
+MRO, DICT = type.__dict__['__mro__'].__get__, type.__dict__['__dict__'].__get__
+def own(thing, name):
+    """An attribute that is only known because the notebook has it in a class of its own, or its table as a column: it is there, and nowhere else."""
+    kind = type(thing)
+    line = MRO(thing) if isinstance(thing, type) else MRO(kind)
+    if kind is super:
+        line = MRO(thing.__self_class__)
+        line = line[line.index(thing.__thisclass__) + 1:]
+    ours = [c for c in line if DICT(c).get('__module__') == '__main__']
+    first = next((c for c in line if name in DICT(c)), None)
+    try: held = object.__getattribute__(thing, '__dict__')
+    except AttributeError: held = {}
+    if (first in ours if first else ours) or ours and kind is not super and name in held: return getattr(thing, name)
+    if not first and name in COLUMNS and str(DICT(kind).get('__module__')).split('.')[0] == 'pandas': return getattr(thing, name)
+    if isinstance(thing, tuple) and name in getattr(kind, '_fields', ()): return getattr(thing, name)
+    raise AttributeError('.%s is not on the list of what may be used on a %s' % (name, kind.__name__))
+
+
+class Look(ast.NodeTransformer):
+    """Puts own() where a name behind a dot is not on the list itself."""
+    def visit_Attribute(self, n):
+        self.generic_visit(n)
+        if not isinstance(n.ctx, ast.Load) or n.attr in NAMES or n.attr in DUNDER or n.attr.endswith('_') and not n.attr.startswith('_'): return n
+        at = lambda x: ast.copy_location(x, n)
+        return at(ast.Call(at(ast.Name('.own', ast.Load())), [n.value, at(ast.Constant(n.attr))], []))
+
+
+# The notebook has a module of its own, with only those builtins that are allowed: names of this file are not to be had from there.
+import types, secrets
+OWN_TEXT = '<bob %s>' % secrets.token_hex(8)
+here_too, sys.modules['__main__'] = sys.modules['__main__'], types.ModuleType('__main__')
+scope = sys.modules['__main__'].__dict__
+scope.update(__builtins__={**{n: getattr(builtins, n) for n in BUILTINS}, '__build_class__': __build_class__, '__import__': bring, '.own': own}, display=display)
+trees = [(n, ast.fix_missing_locations(Look().visit(t))) for n, t in trees]
 done, started = [], time.time()
 out, err = Out('stdout'), Out('stderr')
 keep = sys.stdout, sys.stderr
@@ -259,11 +348,16 @@ keep = sys.stdout, sys.stderr
 import mimetypes
 try: mimetypes.init()
 except Exception: pass
+# Pillow brings in its kinds of files only when the first chart is saved, and writes types as texts there.
+if Image:
+    try: Image.init()
+    except Exception: pass
 # scikit-learn looks once which number libraries are loaded and how many cores there are, in ways that the wall refuses.
 if any('sklearn' in c['code'] for c in cells):
     try:
         import sklearn.utils.parallel
-        sklearn.utils.parallel._get_threadpool_controller()
+        for api in ('blas', 'openmp'):  # what it calls in them later is looked up now
+            with sklearn.utils.parallel._get_threadpool_controller().limit(limits=1, user_api=api): pass
         import joblib, warnings
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
@@ -314,6 +408,7 @@ if Image and len(figures) > 2:  # many charts are looked at together, four to a 
 versions = {m: getattr(sys.modules.get(m), '__version__', '') for m in ('numpy', 'pandas', 'matplotlib', 'scipy', 'statsmodels', 'seaborn', 'sklearn') if m in sys.modules}
 result = json.dumps({'ok': not failed, 'kind': 'run' if failed else '', 'error': failed or '', 'cells': done, 'figures': figures, 'sheets': sheets, 'versions': versions, 'python': sys.version.split()[0], 'ms': round((time.time() - started) * 1000)})
 WORK = norm(allow)  # its own report is the one file written outside
+MANY = FULL = float('inf')
 with real_open(told, 'w', encoding='utf-8') as f:
     f.write(result)
 os._exit(0)

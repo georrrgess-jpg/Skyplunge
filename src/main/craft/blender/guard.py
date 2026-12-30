@@ -108,6 +108,7 @@ def attributes():
     out.update(names)
   out.update(dir(random.Random()))
   out |= DATA | CONTEXT | {'keyframe_insert', 'keyframe_delete', 'is_property_set', 'id_data', 'depsgraph', 'evaluated_get', 'evaluated_depsgraph_get', 'to_mesh', 'to_mesh_clear', 'matrix_world', 'data', 'context', 'ops', 'temp_override', 'from_pydata', 'materials', 'closest_point_on_mesh', 'ray_cast', 'bl_idname', 'set_sharp_from_angle', 'transform', 'new_from_object', 'calc_loop_triangles', 'type'}
+  out |= {'lo', 'hi', 'size', 'centre', 'center', 'left', 'right', 'front', 'back', 'top', 'bottom', 'most'}  # what bob.bounds() gives
   return frozenset(n for n in out if _harmless(n))
 
 

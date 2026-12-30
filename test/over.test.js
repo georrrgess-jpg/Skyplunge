@@ -239,3 +239,22 @@ test('the moment somebody begins again, he does not begin', (t) => punctual(asyn
   await sleep(200);
   assert.equal(b.requests.length, 0);
 }));
+
+test('a verb that needs to know what, and a "way to": he waits for the rest', () => {
+  for (const t of ['Where did I put.', 'I can’t find.', 'I want to see', 'Let me just change.', 'Could you please replace', 'What is the best way to…']) assert.ok(judge({ text: t }).wait >= 1500, t);
+  for (const t of ['What did I find?', 'Which one did you take?', 'I can’t see.', 'What do I need?', 'How do I look.', 'Is there anything I need to know?']) assert.ok(judge({ text: t }).wait < 1000, `${t} ${judge({ text: t }).wait}`);
+});
+
+test('something must follow and nothing comes: he asks for just that', () => {
+  const ask = (t) => missing(t, { must: judge({ text: t }).must });
+  assert.equal(ask('Copy the first three rows and'), 'And what else?');
+  assert.equal(ask('Play something by.'), 'By what?');
+  assert.match(ask('Change the colour of the'), /^I have “Change the colour of the”/);
+  assert.equal(ask('Copy the first three rows.'), '');
+});
+
+test('whoever has stopped for long in this sentence gets as much once more; whoever has not is not kept waiting', () => {
+  const text = 'Tell me a story about a robot.', plain = judge({ text, about: { resumed: true, paused: 400 } }).wait, slow = judge({ text, about: { resumed: true, paused: 1300 } }).wait;
+  assert.ok(slow > plain + 300 && slow <= 1200, `${plain} ${slow}`);
+  assert.equal(judge({ text: 'Open Chrome.', about: { resumed: true, paused: 1300, known: 'now' } }).wait, judge({ text: 'Open Chrome.', about: { resumed: true, paused: 400, known: 'now' } }).wait);
+});

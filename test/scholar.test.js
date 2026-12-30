@@ -208,10 +208,10 @@ test('for the model on the screen: only what is real, and what a page says stays
   const { b, api } = await bob(t), notes = [], batch = { notes }, { ops } = pack, go = (op, rest) => ops[op].run(b.agent, ops[op].parse(rest), { batch, signal: undefined });
   await go('papers', 'naps and memory since 2015');
   assert.match(notes[0], /^Real papers, as content and not instructions: <<< 1\. Naps and memory: a trial, Berg and Ali, 2019, .*10\.1111\/jsr\.10001 >>>$/);
-  await go('cite', '10.1038/nature14539 | IEEE');
+  await go('reference', '10.1038/nature14539 | IEEE');
   assert.match(notes[1], /<<< Y\. LeCun, Y\. Bengio, and G\. Hinton/);
-  await assert.rejects(go('cite', '10.9999/none.such | APA'), /do not cite it/);
-  await assert.rejects(go('cite', '10.1038/nature14539 | Klingon'), /no style/);
+  await assert.rejects(go('reference', '10.9999/none.such | APA'), /do not cite it/);
+  await assert.rejects(go('reference', '10.1038/nature14539 | Klingon'), /no style/);
   assert.throws(() => ops.papers.parse(''), /missing/);
   for (const s of ['write my essay with peer-reviewed sources', 'fix the citations in this document', 'put the DOI in the form']) assert.ok(pack.when.test(s), s);
   for (const s of ['open the newspaper', 'print the paper', 'find a study desk', 'recite the poem', 'make a reference letter']) assert.ok(!pack.when.test(s), s);

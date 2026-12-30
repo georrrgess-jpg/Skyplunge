@@ -6,6 +6,7 @@
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
+const { cover } = require('./cover');
 const { createHash } = require('crypto');
 const { read, writeSync } = require('../safe-file');
 
@@ -52,7 +53,9 @@ const number = (n) => (n === null || n === undefined || n === '' || !Number.isFi
 const pointsOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x?.name || x?.key).map((x) => ({ name: cut(x.name || x.key, 80), score: number(x.score), why: cut(x.why, 400) })).slice(0, 12);
 /** The words of a tool were written for the model. On a page Bob speaks for himself, and to the user. */
 const plainly = (text) => String(text || '').replace(/\bBob’s (?:own )?/g, (m, at) => (at ? 'my ' : 'My ')).replace(/\bthe user’s\b/g, 'your').replace(/\bcolour/g, 'color').replace(/\bflashcard/g, 'flash card');
-const nameOf = (tool) => plainly(tool?.name).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+/** Where Bob works without a program, what he makes there says more than how he calls the place. */
+const OWN = { sound: 'Beats and songs', picture: 'Posters and pictures', circuit: 'Circuits', model: 'Parts to print' };
+const nameOf = (tool) => (/^Bob’s\b/.test(tool?.name || '') && OWN[kindOfTool(tool)]) || plainly(tool?.name).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 const TITLE = /^\s*title:\s*(.+)$/mi, SCORE = /^\s*score:\s*([\d.]+)/mi, WRONG = /^\s*wrong:\s*(.+)$/mi;
 const markOf = (source) => (source ? createHash('sha256').update(String(source)).digest('hex').slice(0, 16) : ''); // tells one version from another
 const stampOf = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
@@ -63,6 +66,22 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   let looks = null;
   const kept = () => (looks ||= read(file) || {});
   const save = () => { fs.mkdirSync(shelf.dir, { recursive: true }); writeSync(file, JSON.stringify(kept())); };
+
+  /** What a version looks like. Of a sound the tools draw a sheet for the critic; its face is its own wave, see ./cover.js. */
+  const WAV = /\.wav$/i;
+  const faceOf = (made, to) => {
+    if (kindOf(made.files) !== 'sound') return made.pictures?.[0] || '';
+    const wav = made.files.find((f) => WAV.test(f.path))?.path;
+    return wav ? cover(wav, to || path.join(path.dirname(wav), '.cover.png')) : '';
+  };
+  /** The same for something on the shelf that was made before anybody looked on. */
+  function shelved(p) {
+    if (kindOf(p.files) !== 'sound') return p.picture || '';
+    const to = path.join(room, path.basename(p.id), `cover-${p.version || 1}.png`);
+    if (fs.existsSync(to)) return to;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    return faceOf(p, to);
+  }
 
   // --- while something is made -------------------------------------------------------------------
   const under = new Map(); // job id -> what is known of it: { tool, title, versions: [{ n, picture, score, findings }] }
@@ -82,7 +101,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     const eye = {
       ...critic,
       measure(given) {
-        const local = critic.measure(given), v = { n: run.versions.length + 1, picture: given.made.pictures?.[0] || '', score: null, findings: [] };
+        const local = critic.measure(given), v = { n: run.versions.length + 1, picture: faceOf(given.made), sheet: given.made.pictures?.[0] || '', score: null, findings: [] };
         run.versions.push(v);
         run.making = false;
         look(job, run);
@@ -166,16 +185,16 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     try {
       const all = made.versions?.length ? made.versions : [made], rounds = [];
       for (const [i, v] of all.entries()) {
-        const seen = run?.versions.find((x) => x.picture && x.picture === v.pictures?.[0]) || (run?.versions.length === all.length ? run.versions[i] : null);
+        const seen = run?.versions.find((x) => x.sheet && x.sheet === v.pictures?.[0]) || (run?.versions.length === all.length ? run.versions[i] : null);
         rounds.push({ mark: markOf(v.source), v: entry.version, n: had.rounds.length + i + 1, score: number(v.score ?? seen?.score), findings: words(v.findings?.length ? v.findings : seen?.findings), points: pointsOf(v.points || seen?.points), best: v.n === made.n || all.length === 1, at: Date.now(),
-          asked: i ? '' : cut(job.text.split('\n')[0], 400), file: await putPicture(v.pictures?.[0], path.join(dir, `v${entry.version}-${i + 1}`)) });
+          asked: i ? '' : cut(job.text.split('\n')[0], 400), file: await putPicture(v.files ? faceOf(v) : seen?.picture || v.pictures?.[0], path.join(dir, `v${entry.version}-${i + 1}`)) });
       }
-      const pages = [];
-      for (const [i, p] of (made.pictures || []).slice(0, PAGES).entries()) pages.push(await putPicture(p, path.join(dir, `p${entry.version}-${i + 1}`)));
-      for (const f of had.pages || []) fsp.rm(path.join(dir, f), { force: true }).catch(() => {});
+      const heard = kindOf(made.files) === 'sound', pages = [], sheet = heard ? await putPicture(made.pictures?.[0], path.join(dir, `s${entry.version}`)) : '';
+      for (const [i, p] of (heard ? [faceOf(made)] : made.pictures || []).slice(0, PAGES).entries()) pages.push(await putPicture(p, path.join(dir, `p${entry.version}-${i + 1}`)));
+      for (const f of [...(had.pages || []), had.sheet]) if (f) fsp.rm(path.join(dir, f), { force: true }).catch(() => {});
       const every = [...had.rounds, ...rounds], over = every.slice(0, Math.max(0, every.length - VERSIONS));
       for (const r of over) if (r.file) fsp.rm(path.join(dir, r.file), { force: true }).catch(() => {});
-      kept()[entry.id] = { rounds: every.slice(-VERSIONS), pages: pages.filter(Boolean), usd: (had.usd || 0) + (job.spent?.usd || 0) };
+      kept()[entry.id] = { rounds: every.slice(-VERSIONS), pages: pages.filter(Boolean), sheet, usd: (had.usd || 0) + (job.spent?.usd || 0) };
       for (const id of Object.keys(kept())) if (!shelf.get(id)) forgetLooks(id);
       save();
     } catch (e) {
@@ -192,7 +211,6 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     changed(true);
   };
   function forgetLooks(id) {
-    if (!kept()[id]) return;
     delete kept()[id];
     fs.rm(path.join(room, path.basename(id)), { recursive: true, force: true }, () => {});
   }
@@ -229,7 +247,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       };
     });
   }
-  const line = (p) => ({ id: p.id, title: cut(p.title, 400), tool: p.tool, toolName: nameOf(craft.tools.get(p.tool)), kind: kindOf(p.files), brief: cut(p.brief || p.request, 200), score: number(broughtBack(p)?.score ?? ctx.parts.critic?.of?.(p.id)?.score ?? p.score), at: p.at, version: p.version || 1, files: p.files?.length || 0, pictured: !!p.picture || !!kept()[p.id]?.pages?.length });
+  const line = (p) => ({ id: p.id, title: cut(p.title, 400), tool: p.tool, toolName: nameOf(craft.tools.get(p.tool)), kind: kindOf(p.files), brief: cut(p.brief || p.request, 200), score: number(broughtBack(p)?.score ?? ctx.parts.critic?.of?.(p.id)?.score ?? p.score), at: p.at, version: p.version || 1, files: p.files?.length || 0, pictured: !!kept()[p.id]?.pages?.length || (kindOf(p.files) === 'sound' ? p.files.some((f) => WAV.test(f.path)) : !!p.picture) });
   async function programs() {
     const ok = settings.get('craftOk') || [], places = settings.get('craftPlaces') || {};
     return Promise.all([...craft.tools.values()].map(async (t) => {
@@ -263,7 +281,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   /** Which of the versions they have now: the best of the newest ones, or an earlier one that was brought back. */
   const current = (p, list = kept()[p.id]?.rounds || []) => list.findLast((r) => r.best && r.v === p.version) || list.findLast((r) => r.mark && r.mark === markOf(p.source)) || null;
   const broughtBack = (p) => { const r = current(p); return r && r.v !== p.version ? r : null; };
-  function pictureOf({ id, job, n, page, size = 'small' }) {
+  function pictureOf({ id, job, n, page, sheet, size = 'small' }) {
     if (job) {
       const run = under.get(String(job)), v = run?.versions.filter((x) => x.picture && fs.existsSync(x.picture));
       return dataOf((n ? v?.find((x) => x.n === Number(n)) : v?.at(-1))?.picture, size);
@@ -273,9 +291,10 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       const src = rounds(p).find((r) => r.n === Number(n))?.picture || '';
       return /^data:image\/(?:png|jpeg);base64,/.test(src) ? src : dataOf(src, size);
     }
+    if (sheet) return k?.sheet ? dataOf(path.join(room, p.id, k.sheet), 'large') : '';
     const was = broughtBack(p);
     if (was?.file) return dataOf(path.join(room, p.id, was.file), size);
-    return dataOf(k?.pages?.length ? path.join(room, p.id, k.pages[Number(page) || 0] || '') : p.picture, size) || (page ? '' : dataOf(p.picture, size));
+    return dataOf(k?.pages?.length ? path.join(room, p.id, k.pages[Number(page) || 0] || '') : shelved(p), size) || (page ? '' : dataOf(shelved(p), size));
   }
   /** What is said to ../parts/craft.js to have an earlier version once more: its number, or that of a draft of the first one. */
   function whichOf(p, r) {
@@ -291,7 +310,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     let older = [];
     try { older = fs.readdirSync(path.join(p.folder, 'Earlier versions')).slice(0, 60); } catch {}
     return {
-      ...line(p), brief: cut(p.brief || p.request, TEXT_MOST), request: cut(p.request, TEXT_MOST), folder: path.basename(p.folder), pages: was ? 0 : k?.pages?.length || 0, files, older, sound: sound ? path.basename(sound.path) : '',
+      ...line(p), brief: cut(p.brief || p.request, TEXT_MOST), request: cut(p.request, TEXT_MOST), folder: path.basename(p.folder), pages: was ? 0 : k?.pages?.length || 0, files, older, sound: sound ? path.basename(sound.path) : '', sheet: !was && !!k?.sheet,
       facts: Object.entries(p.facts || {}).map(([name, value]) => [cut(name, 60), cut(value, 200)]).slice(0, 24), findings: words(was?.findings || judged?.findings || p.findings),
       points: pointsOf(!was && judged?.points?.length ? judged.points : now?.points),
       rounds: list.map(({ picture, file: _, points: __, mark: ___, ...r }) => ({ ...r, now: r.n === now?.n, asked: cut(r.asked, 400), pictured: !!picture, back: whichOf(p, r) })), usd: k?.usd || 0, canChange: !!tool, slides: [...craft.tools.values()].some((t) => t.key !== p.tool && kindOfTool(t) === 'slides' && craft.there.get(t.key)),
@@ -409,7 +428,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     // --- programs
     async allow({ key, on } = {}) {
       if (!craft.tools.has(key)) throw new Error('I don’t have that tool.');
-      settings.set({ craftOk: [...(settings.get('craftOk') || []).filter((k) => k !== key), ...(on ? [key] : [])] });
+      settings.set({ craftOk: [...(settings.get('craftOk') || []).filter((k) => k !== key && !k.startsWith(`${key} `)), ...(on ? [key] : [])] }); // with a tool goes what else was said yes to for it: “latex packages”
       return view();
     },
     /** The user names the place of a program that was not found. Nothing is started to try it. */

@@ -55,14 +55,15 @@ def scene(picture=None, printing=False):
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.transform(e.matrix_world)
+    bm.normal_update()
     bm.faces.ensure_lookup_table()
     holes = sum(1 for x in bm.edges if not x.is_manifold)
     clear = any(s.material and s.material.get('bob_clear') for s in o.material_slots)
-    if holes and (printing or clear or holes < min(60, len(bm.edges) * 0.02)):
+    if holes and not o.get('bob_air') and (printing or clear or holes < min(60, len(bm.edges) * 0.02)):
       out['holes'] += holes
     if not holes and bm.calc_volume(signed=True) < 0:
       out['flipped'].append(o.name)
-    points += [v.co.copy() for v in list(bm.verts)[:: max(1, len(bm.verts) // 400)]]
+    points += base.footed(o, [v.co.copy() for v in list(bm.verts)[:: max(1, len(bm.verts) // 400)]])
     air = o.get('bob_air') or o.get('bob_room')
     parts = _lumps(o, bm) if len(bm.faces) < 60000 else [bm.faces[:]]
     for faces in parts[:60] if len(parts) < 60 else [bm.faces[:]]:
@@ -75,8 +76,8 @@ def scene(picture=None, printing=False):
             verts.append(v.co.copy())
           p.append(index[v.index])
         polys.append(p)
-      b = base.Bounds(verts)
-      lumps.append(dict(name=o.name, b=b, verts=verts, polys=polys, air=bool(air), tree=None, moves=bool(_moves(o))))
+      b = base.Bounds(base.footed(o, verts))
+      lumps.append(dict(name=o.name, b=b, verts=verts, polys=polys, air=bool(air), tree=None, moves=bool(_moves(o)), flat=any(f.normal.z > 0.999 and f.calc_center_median().z > b.top - 1e-6 * max(b.size) for f in faces)))
     bm.free()
   b = base.Bounds(points)
   out['size'] = [round(x, 5) for x in b.size]
@@ -146,8 +147,15 @@ def _floating(lumps, R, b):
   if len(groups) < 2:
     return []
   most = max(groups.values(), key=lambda g: sum(x['b'].size.length for x in g))
+  land = []
+  for o in base.on_floor():
+    if not o.get('bob_backdrop') and len(o.data.polygons) < 200000:
+      vs = [base.world(o) @ v.co for v in o.data.vertices]
+      land.append(dict(b=base.Bounds(vs), verts=vs, polys=[tuple(p.vertices) for p in o.data.polygons], tree=None))
   out = []
   for g in groups.values():
+    if any(_touch(x, l, near) for x in g for l in land):
+      continue
     if g is most or any(x['air'] or x['moves'] for x in g) or min(x['b'].bottom for x in g) <= low + near * 2:
       continue
     out.append(dict(name=g[0]['name'], pieces=len(g), above=round(min(x['b'].bottom for x in g) - b.bottom, 4), size=round(max(x['b'].size.length for x in g), 4)))
@@ -157,7 +165,7 @@ def _floating(lumps, R, b):
 def _twins(lumps, R):
   """Two flat faces in the same place, which flicker in the picture."""
   out = []
-  tops = [(x['name'], x['b'], len(x['polys'])) for x in lumps if len(x['polys']) < 400 and x['name'] != 'Window frame']
+  tops = [(x['name'], x['b'], len(x['polys'])) for x in lumps if x['flat'] and len(x['polys']) < 400 and x['name'] != 'Window frame']
   for i, (a, p, _) in enumerate(tops):
     for c, q, _ in tops[i + 1:]:
       if a != c and abs(p.top - q.top) < R * 1e-6 and p.size.z > R * 1e-5 and q.size.z > R * 1e-5:

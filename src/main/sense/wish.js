@@ -16,13 +16,17 @@ const i = (s) => new RegExp(s, 'i');
 
 const NUMBER = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|\\d+)';
 
+const NUMBERS = `${NUMBER}(?:[ -]${NUMBER})*`, A_NUMBER = new RegExp(`(?<![\\w'-])${NUMBERS}(?![\\w'-])`, 'gi'), ONLY_NUMBER = new RegExp(`^${NUMBERS}$`, 'i');
+/** "Make that twenty five", "say seven": a number in the place of a number. */
+const MAKE_IT = new RegExp(`^(?:(?:make|call) (?:it|that)|(?:let'?s |better )?say|better|(?:it|that|they)'(?:s|re)(?: only)?) (?=${NUMBERS}(?![\\w'-]))`, 'i');
+
 // --- the little words ----------------------------------------------------------------------------
-const FILL = "(?:um+|uh+|uhm|erm?|hmm+|oh|ah|well|yeah|yep|yes|okay|ok|alright|all right|right(?=,)|so|now|hey|hi|hello|bob|please|just|maybe|perhaps|basically|kindly|you know|i guess|i think|i mean(?=,? (?:and|then|also))|quickly|real quick|also|too|as well|again|by the way|btw|while you(?:'re| are) at it|one more thing|another thing|the other thing)";
-const THEN = '(?:(?:only )?then|after that|afterwards?|after which|next(?! \\w+(?:$|,| please| in))|finally|lastly|last(?:ly| of all|(?=,))|at the end|in the end|when (?:that|it|this)(?:\'s| is) done|once (?:that|it|this|you)(?:\'s|\'re| is| are) (?:done|finished|ready|through)(?: with (?:that|it))?|when you(?:\'re| are) (?:done|finished|ready)(?: with (?:that|it|this))?|secondly|thirdly|second(?=,)|third(?=,)|from there)';
+const FILL = "(?:um+|uh+|uhm|erm?|h+m+|ooh+|ugh|aw+|oi|(?:good )?morning(?=[!.,])|right(?= (?:i|we|so|let)\\b)|oh|ah|well|yeah|yep|yes|okay|ok|alright|all right|right(?=,)|so|now|hey|hi|hello|bob|please|just|maybe|perhaps|basically|kindly|you know|i guess|i think|i mean(?=,? (?:and|then|also))|quickly|real quick|also|too|as well|again|by the way|btw|while you(?:'re| are) at it|one more thing|another thing|the other thing)";
+const THEN = '(?:(?:only )?then|after that|afterwards?|after which|next(?! \\w+(?:$|,| please| in))|finally|lastly|last(?:ly| of all|(?=,))|at the end|in the end|when (?:that|it|this)(?:\'s| is) done|once (?:that|it|this|you)(?:\'s|\'re| is| are) (?:done|finished|ready|through)(?! \\w+ing)(?: with (?:that|it))?|when you(?:\'re| are) (?:done|finished|ready)(?: with (?:that|it|this))?|secondly|thirdly|second(?=,)|third(?=,)|from there)';
 const FIRST = `(?:but )?(?:first(?:ly)?(?: of all| off)?(?! (?:${NUMBER}|one|\\w+(?:$|,)))|before (?:that|this(?=,)|anything else|all that)|to start(?: with)?|start by|begin by)`;
 const HEAD = i(`^(?:(?:(and|but|plus|or)|(${THEN})|(${FIRST})|${FILL})(?![\\w'])[\\s,.:]*)+`);
 /** Said before what they want, and no part of it. */
-const ASKS = i("^(?:(?:please|just|maybe|also|then|kindly|quickly|now) )*(?:(?:i(?:'d| would| do)?(?: really| just| also| actually| still)? (?:want|need|like|love|prefer)(?: it if)?(?: for)?(?: you)?(?: to)?|we (?:need|want|have) to|i (?:have|got) to|i'?ve got to|(?:can|could|would|will|won't) you(?: please| maybe| just| also| kindly| quickly| possibly)*(?: be (?:so kind|a dear)(?: as)?(?: and| to)?)?|(?:can|could|may|shall) we|you (?:can|could|should|may|might|need to|have to|want to)|do you (?:think|reckon) you (?:can|could)|do you mind|would you mind|let'?s|go ahead and|go and|make sure(?: that)?(?: to| you)?|be sure to|remember to|don'?t forget to|feel free to|try(?: to| and)?|help me(?: to)?|i was (?:wondering|hoping)(?: if)?(?: you (?:can|could|would))?|is it possible (?:to|for you to)|any chance (?:you )?(?:can|could)|do me a favou?r(?: and)?|if you (?:can|could)|manage to|start to|you know what|i'?m going to need(?: you)?(?: to)?|the (?:next|other|last|first) thing(?: i (?:want|need))?(?: you)? (?:is )?to(?: do)?(?: is)?(?: to)?)(?: |$))+(?:(?:please|just|maybe|also|then|kindly|quickly) )*");
+const ASKS = i("^(?:(?:please|just|maybe|also|then|kindly|quickly|now) )*(?:(?:i(?:'d| would| do)?(?: really| just| also| actually| still)? (?:want|need|like|love|prefer)(?: it if)?(?: for)?(?: you)?(?: to)?|we (?:need|want|have) to|i (?:have|got) to|i'?ve got to|(?:can|could|would|will|won't) you(?: please| maybe| just| also| kindly| quickly| possibly)*(?: be (?:so kind|a dear)(?: as)?(?: and| to)?)?|(?:can|could|may|shall) we|you (?:can|could|should|may|might|need to|have to|want to)|do you (?:think|reckon) you (?:can|could)|do you mind|would you mind|let'?s|go ahead and|go and|make sure(?: that)?(?: to| you)?|be sure to|remember to|don'?t forget to|feel free to|try(?: to| and)?|help me(?: to)?|i was (?:wondering|hoping)(?: if)?(?: you (?:can|could|would))?|is it possible (?:to|for you to)|any chance (?:you )?(?:can|could)|do me a favou?r(?: and)?|i'?m (?:after|looking for)|it(?:'?d| would) be (?:great|nice|good|lovely|cool|brilliant|helpful) (?:if you(?: could| can| would)?|to)|if you (?:can|could)|manage to|start to|you know what|i'?m going to need(?: you)?(?: to)?|the (?:next|other|last|first) thing(?: i (?:want|need))?(?: you)? (?:is )?to(?: do)?(?: is)?(?: to)?)(?: |$))+(?:(?:please|just|maybe|also|then|kindly|quickly) )*");
 const DOES = i(`^(${VERB})(?![\\w'-])`), DOING = i(`^(?:${VERB.replace(/^\(\?:/, '').replace(/\)$/, '')})ing\\b`);
 /** What a deed is done to, or how: after a word that may be a thing as well this shows that it is none. */
 const OBJECT = /^\s+(?:(?:the|a|an|my|your|our|his|her|their|its|this|that|these|those|it|them|me|us|him|all|both|each|every|everything|everyone|any|some|another|one|two|three|four|five|six|ten|\d+|up|down|off|on|out|in|into|to|for|over|back|with|as|at|by|only|just|between|through|again|whatever|what|which|how|new|louder|quieter)(?![\w-])|\p{Lu}|["“'_])/u, COUNTED = new RegExp(`^\\s+${NUMBER}\\b`, 'i');
@@ -34,21 +38,27 @@ const UNDER = "(?:if|unless|until|till|once(?! more| again|,)|when(?!'s| is (?:t
 const SUB = i(`^${UNDER}(?![\\w'])`);
 const WHY = /^(?:because|cause|cos|coz|since|as (?:i|it|the|we|there)|so (?:that|i|it|we|the|they|he|she|people|everyone)|given (?:that|how)|seeing (?:that|as)|in order to|that way)\b/i;
 const NOT = /^(?:don'?t|do not|never|no need to|(?:you )?(?:don'?t|do not) (?:have|need) to|not|neither|nor|without|except(?: for)?|excluding|apart from|other than|besides|minus|but not|leave (?:out|alone)|leave .{2,40}\b(?:alone|as (?:it|they) (?:is|are)|untouched|out(?: of (?:it|this))?|where (?:it|they) (?:is|are))$|skip(?! (?:to|ahead|forward|back|this (?:song|track)|the (?:song|track|next|first))\b)|ignore|no (?!wait|sorry|actually|what|who|no\b|not\b|make|i\b|the\b|to\b|in\b|on\b|for\b|it\b|that\b|scratch|hang|hold)[\w-]+)\b/i;
-const ONLY = /^(?:only|just (?:the|for|in|on|one|two)|at (?:most|least|the (?:most|latest|earliest))|no (?:more|less|fewer|longer|later|earlier) than|(?:maximum|minimum|max|min|up to|under|over|less than|more than|around|about|roughly|exactly|ideally|preferably|as (?:short|small|long|big|simple|few|many|much|quietly|close) as)\b.*|not (?:more|less|longer|later) than|within|by (?:\w+day|tomorrow|tonight|noon|\d)|(?:the )?same (?:as|way|style|settings?|format|thing)|(?:exactly |just )?like (?:last|the last|the|before|we|you|i|always|usual|it|in)|the way|as (?:usual|always|before|last time)|and (?:only|nothing) |nothing (?:else|more|fancy)|instead of|rather than|keep(?:ing)? (?:it|the (?:rest|others?|original|same))|make sure)\b/i;
+const ONLY = /^(?:only|just (?:the|for|in|on|one|two)|at (?:most|least|the (?:most|latest|earliest))|no (?:more|less|fewer|longer|later|earlier) than|(?:maximum|minimum|max|min|up to|under|over|less than|more than|around|about|roughly|exactly|ideally|preferably|as (?:short|small|long|big|simple|few|many|much|quietly|close) as)\b.*|not (?:more|less|longer|later) than|within|like (?:half|double|a|an|really|super)|bar (?:the|any|a)|by (?:\w+day|tomorrow|tonight|noon|\d)|(?:the )?same (?:as|way|style|settings?|format|thing)|(?:exactly |just )?like (?:last|the last|the|before|we|you|i|always|usual|it|in)|the way|as (?:usual|always|before|last time)|and (?:only|nothing) |nothing (?:else|more|fancy)|instead of|rather than|keep(?:ing)? (?:it|the (?:rest|others?|original|same))|make sure)\b/i;
 /** "Keep the bit about Grandma", after something else: no deed of its own, but what must not be touched by it. */
 const KEEPS = /^(?:leave|keep|retain|preserve|spare)\s+(?!(?:going|on \w+ing|an eye|track|me (?:posted|updated)|a (?:note|message|comment|copy))\b)\S/i;
 /** What a letter is to say belongs to the letter. */
 const LETTER = /^(?:write|reply|answer|respond|send|mail|e-?mail|message|text|dm|draft|tell|post)\b/i, SAYING = /^(?:say|ask (?:him|her|them|if|whether|for)|tell (?:him|her|them)|thank|apologi[sz]e|mention|sign (?:it|off)|cc|bcc)\b/i;
 /** "Next tab", "timer twelve minutes", "volume to half", "Word left": a wish without a verb. */
 const NOUNS = new RegExp(`\\b(?:${NUMBER}|left|right|up|down|on|off|to|next|previous|louder|quieter|brighter|darker|timers?|alarm|volume|brightness|list|everywhere|every|same|half|full screen|more|less|again|new)\\b|^(?:mute|next|back)`, 'i');
-const SWITCH = new RegExp(`^(?:(?:the|system|my) )*(?:volume|brightness|sound|music|timer|alarm|wi-?fi|bluetooth|dark mode|mic(?:rophone)?|(?!\\w+days? )\\p{Lu}[\\w ]{2,20}) (?:(?:up|down|on|off|left|right|to|at|for|full screen|louder|quieter)\\b|${NUMBER}\\b)`, 'u');
+const SWITCH = new RegExp(`^(?:(?:the|system|my) )*(?:volume|brightness|sound|music|timer|alarm|wi-?fi|bluetooth|dark mode|mic(?:rophone)?|(?!\\w+days? )\\p{Lu}[\\w ]{2,20}) (?!on \\p{Lu})(?:(?:up|down|on|off|left|right|to|at|for|full screen|louder|quieter)\\b|${NUMBER}\\b)`, 'u');
 /** "It should be in blue", "they have to fit on one page": how the thing before is to turn out. */
+const STATE = new RegExp(`^(?!(?:with|like|for|from|in|on|at|and|of|as|to|not|no|the one|it|them|that|this)\\b)(?:(?:the|my) )?(?:[\\w-]+ ){1,3}(?:on|off|up|down|louder|quieter|(?:on|to) (?:the|my) (?:left|right|top|bottom)|to (?:${NUMBER}|half|full|max|zero|mute)(?: \\w+){0,2})$`, 'i');
+/** "The totals need to be checked", "the installers can be deleted": what is to be done to something, without saying who. */
+const SWITCHED = /^(?:turn|dim|set|switch|lights?)\b/i;
+const PASSIVE = /^(?!(?:it|they|that|this|these|those|which|everything|each)\b)[\w' -]{2,45}? (?:(?:needs?|has|have|ought|wants?|got) to (?:be \w+(?:ed|en|t|wn|id|de)|go (?:in|into|to|on|under))|(?:should|can|must|could) (?:be \w+(?:ed|en|t|wn|id|de)|go (?:in|into|to|on|under)))\b/i;
 const SHOULD = /^(?:it|they|that|this|these|those|the [\w ]{2,30}?|everything|nothing|each(?: \w+)?|all of (?:it|them)|my [\w ]{2,20}?)(?:'s| is| are)? ?(?:should(?:n'?t)?|must(?:n'?t)?|has to|have to|needs? to|can(?:'?t| ?not| only)?|supposed to|ought to|got to|doesn'?t (?:have|need) to|don'?t (?:have|need) to|may(?: not)?|will (?:need|have) to)\b/i;
-const SAYS = /^(?:i(?:'m|'ve|'ll|'d)?|we(?:'re|'ve|'ll)?|he(?:'s)?|she(?:'s)?|they(?:'re|'ve)?|it(?:'s|'ll)?|there(?:'s)?|that(?:'s)?|this(?: \w+)?(?: is|'s| looks| sounds| has)|these are|those are|you(?:'re|'ve)?|my [\w' ]{1,30}? (?:is|are|was|has|have|needs|wants|said|says|just|keeps)|(?:the|our|his|her|their) [\w' ]{1,40}? (?:is|are|was|were|has|have|looks?|sounds?|seems?|feels?|keeps?|needs?|wants|won'?t|doesn'?t|isn'?t|aren'?t|says|said)|nobody|everyone|everybody|someone|somebody)(?![\w'])/i;
+/** "In this Word thing here add a column": where, and then what. */
+const WITHIN = i(`^(?:in|from|on|for|at|under|inside) (?:the|this|that|my|our|all|every|\\w+'s) [\\w' -]{2,40}? ${VERB} (?:the|a|an|my|all|only|it|them|every|whatever|who|what|how|up|out|\\d+)\\b`);
+const SAYS = /^(?:i(?:'m|'ve|'ll|'d)?|we(?:'re|'ve|'ll)?|he(?:'s)?|she(?:'s)?|they(?:'re|'ve)?|it(?:'s|'ll)?|there(?:'s)?|that(?:'s)?|this(?: \w+)?(?: is|'s| looks| sounds| has)|these are|those are|you(?:'re|'ve)?|my [\w' ]{1,30}? (?:is|are|was|has|have|needs|wants|said|says|just|keeps)|(?:the|our|his|her|their) [\w' ]{1,40}? (?:is|are|was|were|has|have|looks?|sounds?|seems?|feels?|keeps?|needs?|wants|won'?t|doesn'?t|isn'?t|aren'?t|says|said|came|went|got|fell|broke|stopped|started|crashed|did|didn'?t)|(?:the|our|his|her|their|that|this) [\w ]{1,30}?'s (?=\w)(?!\w+ (?:\w+ )?(?:to|and|in|on|for|from)\b)|nobody|everyone|everybody|someone|somebody)(?![\w'])/i;
 const QUESTION = /^(?:what(?:'s|'re)?|who(?:'s)?|where(?:'s)?|why(?:'s)?|how(?:'s| (?:\w+ (?:is|are)|many|much|long|far|do|does|did|is|are|can|come|about))|which|when(?:'s| is| are| do| does)|is|are|do|does|did|am|has|have (?:i|we|you)|can i|should i|was|were|will (?:it|the)|any)(?![\w'])/i;
 
 // --- where a sentence may be cut ---------------------------------------------------------------------
-const JOINT = new RegExp(`(\\s*[;\\n]\\s*|(?<!\\b(?:a\\.?m|p\\.?m|st|dr|mr|mrs|ms|no|vs|etc|e\\.g|i\\.e|approx|fig|vol)|\\b\\p{Lu})[.!?…]+\\s+|\\s*,\\s*|\\s+[–—-]+\\s+|\\s+(?=(?:and(?! (?:an? )?(?:half|quarter|${NUMBER})\\b)|then|but|plus|or)\\s)|(?<!\\b(?:ask|asks|asked|see|check|know|wonder|out|look|look up|sure|decide|tell|say|says|remember|explain|show|not|only|even|just|or|and|but|wait|watch|exactly|right|shortly|minutes?|hours?|days?|weeks?|soon|long|ever)(?: (?:me|him|her|them))?)\\s+(?=(?:${UNDER})(?![\\w']))|\\s+(?=(?:because|so (?:that|i can|we can|it)|except|excluding|without|don't|do not|no wait|wait no|scratch that|actually|i mean|no sorry|sorry no|also|finally|afterwards?)(?![\\w'])))`, 'iu');
+const JOINT = new RegExp(`(\\s*[;\\n]\\s*|(?<!\\b(?:a\\.?m|p\\.?m|st|dr|mr|mrs|ms|no|vs|etc|e\\.g|i\\.e|approx|fig|vol)|\\b\\p{Lu})[.!?…]+\\s+|\\s*,\\s*|\\s+[–—-]+\\s+|\\s+(?=(?:and(?! (?:an? )?(?:half|quarter|${NUMBER})\\b)|(?<!\\bonly )then|but|plus|or)\\s)|(?<!\\b(?:ask|asks|asked|see|check|know|wonder|out|look|look up|sure|decide|tell|say|says|remember|explain|show|not|only|even|just|or|and|but|wait|watch|exactly|right|shortly|minutes?|hours?|days?|weeks?|soon|long|ever)(?: (?:me|him|her|them))?)\\s+(?=(?:${UNDER})(?![\\w']))|\\s+(?=(?:because|so (?:that|i can|we can|it)|except|excluding|without|don't|do not|no wait|wait no|scratch that|actually|i mean|no sorry|sorry no|also|finally|afterwards?)(?![\\w'])))`, 'iu');
 const HARD = /[.!?;\n…]/;
 
 /** The pieces, with what stood before each. What is in quotes is cut nowhere. */
@@ -89,6 +99,8 @@ function giveWay(text, to) {
     if (last) return { text: `${text.slice(0, last.index)}${to}${text.slice(last.index + last[0].trimEnd().length)}`, gone: last[0].slice(lead.length + 1).trim() };
     return { text: `${text} ${to}`, gone: '' };
   }
+  const count = ONLY_NUMBER.test(to) && [...text.matchAll(A_NUMBER)].at(-1);
+  if (count) return { text: `${text.slice(0, count.index)}${to}${text.slice(count.index + count[0].length)}`, gone: count[0] };
   const mine = /^(the|a|an|my|this|that|his|her|our|their) (.+)$/i.exec(to);
   // "Bar chart, sorry no, a box plot": what was said last, between commas.
   const tail = /,\s*([^,]+)$/.exec(text)?.[1], small = (x) => x.split(' ').length <= 4;
@@ -103,9 +115,11 @@ function giveWay(text, to) {
     const like = (w) => (new RegExp(`^${NUMBER}$`, 'i').test(w) ? 1 : /^\p{Lu}/u.test(w) ? 2 : 0), kindOf = now.length === 1 && like(to), at = kindOf ? old.findLastIndex((w, n) => n && like(w.replace(/[,.]$/, '')) === kindOf) : -1;
     if (at > 0) return { text: [...old.slice(0, at), to, ...old.slice(at + 1)].join(' '), gone: old[at] };
   }
+  // "The walls sage, no, cream"
+  if (!mine && now.length === 1 && old.length > 3 && /^[a-z]{3,}$/.test(to) && !ONLY_NUMBER.test(to) && !/^(?:the|a|an|my|this|that|to|for|in|on|at|it|them)$/i.test(old.at(-2)) && /^[a-z]{3,}$/.test(old.at(-1)) && !SMALL.has(old.at(-1))) return { text: [...old.slice(0, -1), to].join(' '), gone: old.at(-1) };
   // "Start Audible, no, the recording program, Audacity"
   if (old.length <= 4 && DOES.test(text)) return { text: `${old[0]} ${to}`, gone: old.slice(1).join(' ') };
-  const kind = to.split(' ').at(-1).toLowerCase(), same = kind.length > 2 && [...text.matchAll(new RegExp(`(?<![\\w'-])(?:(?:the|a|an|my|this|that|his|her|our) )?(?:[\\w'-]+ ){0,3}?${kind.replace(/[^\w]/g, '\\$&')}\\b`, 'gi'))].at(-1);
+  const kind = to.split(' ').at(-1).toLowerCase(), same = kind.length > 2 && [...text.matchAll(new RegExp(`(?<![\\w'-])(?:(?:the|a|an|my|this|that|his|her|our) )?(?:(?!(?:on|for|to|with|in|from|of|and|at|into)\\b)[\\w'-]+ ){0,3}?${kind.replace(/[^\w]/g, '\\$&')}\\b`, 'gi'))].at(-1);
   // "The red shoes, no, the blue shoes"
   if (same && same[0].toLowerCase() !== to.toLowerCase() && !DOES.test(same[0])) return { text: `${text.slice(0, same.index)}${to}${text.slice(same.index + same[0].length)}`, gone: same[0] };
   if (mine) {
@@ -120,13 +134,27 @@ function giveWay(text, to) {
 }
 
 // --- putting it together ---------------------------------------------------------------------------------
-const clean = (s) => s.replace(/(?:^|[\s,]+)(?:um+|uh+m?|erm|hmm+)(?=[\s,.!?]|$)[,.]*/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:!–—-]+|(?:[\s,.;:!–—-]+(?:please|bob|thanks|thank you|and|then|but|or|also|cheers|you know))*[\s,.;:!–—-]*$/gi, '').trim();
+const clean = (s) => s.replace(/(?:^|[\s,]+)(?:um+|uh+m?|erm|hmm+)(?=[\s,.!?]|$)[,.]*/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:!–—-]+|(?:[\s,.;:!–—-]+(?:please|bob|thanks|thank you|and|then|but|or|also|cheers|(?<=,\s*)you know))*[\s,.;:!–—-]*$/gi, '').trim();
+
+// Any language has more verbs than a list. A word in front of what it is done to, "nudge the bass", "frost it", is one by its
+// place, when it is none of the little words that stand there as well and doesn't end like something else.
+const PLACED = /^([a-z]{3,})(?: (?:up|down|out|off|back|over|away))? (?:the|it|them|this|that|these|those|my|your|our|his|her|their|me|us|him|everything|all|each|every|both|a|an)(?![\w'-])/;
+const NO_VERB = /^(?:with|for|from|into|onto|about|like|just|only|both|all|than|that|this|these|those|what|when|where|which|who|whom|whose|why|how|because|and|but|not|also|maybe|even|after|before|under|over|near|inside|outside|without|within|during|until|till|since|while|plus|minus|except|via|per|are|was|were|has|had|have|does|did|can|could|should|would|will|may|might|must|the|his|her|its|our|your|their|they|you|she|one|two|three|four|five|six|seven|eight|nine|ten|once|twice|half|quite|such|then|there|here|around|above|below|behind|beside|between|against|across|along|through|towards?|upon|off|out|down|back|now|soon|later|still|too|very|rather|instead|always|never|often|again|ever|yet|if|unless|though|although|whether|whatever|whoever|wherever|enough|more|less|most|least|much|many|some|any|none|each|every|other|another|same|next|last|first|yes|yeah|nope|okay|sorry|thanks|please|well|sure|fine|good|great|nice|right|left|unlike|given|considering|regarding|said|says|told|got|gone|made|took|gave|came|went|sent|kept|left|mean|means|guess|think|know|hope|wish|believe|suppose|reckon|bet|need|want|love|hate|prefer)$/, NO_VERB_END = /(?:ing|ly|ed|ness|tion|ment|ity|[^s]s|er|est|ous|ful|ible|able|al|ic|n't)$/;
+const placed = (rest) => { const m = PLACED.exec(rest) || /^([a-z]{3,}) (?:up|down|out|off|over) (?=\p{Lu})/u.exec(rest); return !!m && !NO_VERB.test(m[1]) && !NO_VERB_END.test(m[1]); };
+
+/** Whether a number belongs where another one stands: "ten days" is none for "four people". */
+function fits(text = '', rest = '') {
+  const own = /^ (\w+)/.exec(rest)?.[1];
+  return [...text.matchAll(A_NUMBER)].length > 0 && (!own || /^(?:to|now|with|for|please|at|in|on|because|since|if|so|as|and|but)$/i.test(own) || telling(text).includes(root(own)));
+}
 
 const ACTS = /^(?:play|open|start|stop|close|save|print|mail|send|copy|call|show|text|message)$/i;
 /** Whether something to do begins here. @param firm it stands after a full stop or "then", where no thing is in a list */
 function begins(rest, firm, joined) {
+  if (/^(?:have a (?:look|go|read|listen)|think (?:up|of)|take a look)\b/i.test(rest)) return true;
   const m = DOES.exec(rest);
-  if (!m || NO_DEED.test(rest)) return false;
+  if (!m) return placed(rest) && !NO_DEED.test(rest);
+  if (NO_DEED.test(rest)) return false;
   const after = rest.slice(m[0].length);
   if (/^(?:'s|\s+(?:is|are|was|were|has|should|looks?|sounds?)\b)/i.test(after)) return false; // "the mix is", "export looks"
   return !TWOFOLD.test(m[1]) || firm || OBJECT.test(after) || (joined && ACTS.test(m[1]) && /^\s+\S/.test(after)) || COUNTED.test(after) || (/^\s*$/.test(after) ? joined === true : /^\s+[\p{L}\p{N}'-]+\s+\S/u.test(after) && !/^\s+(?:of|and|or|is|are|for)\b/i.test(after));
@@ -139,10 +167,15 @@ function inner(rest) {
     if (/^(?:please|c|w)/i.test(m[0]) && /you $|please $/i.test(m[0])) return m.index;
     const before = rest.slice(0, m.index).trim(), last = before.split(' ').at(-1).toLowerCase();
     if (before.split(' ').length < 3 || !/(?:'s|'re|\b(?:is|are|has|have|does|goes|gets|ends?|done|finish\w*|starts?|stops?|comes?|looks?|sounds?|rings?|fails?|passes|\w+ed|\w+s))\b/i.test(before.split(' ').slice(1).join(' '))) continue;
+    if (/^\w+ (?:those|these|the|my|all|both|your)(?: \w+)?$/i.test(before) && !/'s$/.test(before)) continue;
     if (/^(?:to|you|i|we|they|he|she|and|or|the|a|an|my|not|don't|can|could|will|would|should|must|just|never|n't|is|are|'s|of|your|their|his|her)$|'(?:ll|d|t)$/.test(last)) continue;
     return m.index;
   }
-  return -1;
+  const so = /^(?:(?:if|when) (?:so|not|(?:it|he|she|they|that|there)(?: (?:is|are|has|have|does|do|did|hasn't|haven't|isn't|aren't|doesn't|don't|didn't)|'s not|'re not))|before you do (?:that|it|so)),? /i.exec(rest);
+  if (so && begins(rest.slice(so[0].length).replace(ASKS, ''), true)) return so[0].length;
+  // "If I pick it up myself what do I save"
+  const asks = /(?<=\s\S+\s\S+\s)(?:what|how|where|who|which)(?:'s| (?:do|does|is|are|much|many|long|would|can|will)\b)/i.exec(rest);
+  return asks ? asks.index : -1;
 }
 
 /** "Yellow's ugly", "thirty is too much": why it was taken back. */
@@ -167,12 +200,17 @@ function read(text) {
     before = { part: open, text: open.text, said: s };
     open.text = `${open.text}${/^\s*[.!?]/.test(joint) ? '. ' : joint || ' '}${s}`.replace(/\s+/g, ' ');
   };
-  for (const { joint, text: raw } of pieces(put)) {
+  const all = pieces(put);
+  let mended = false; // a number or a name has just been put in the place of another
+  for (const [at, { joint, text: raw }] of all.entries()) {
+    const just = mended;
+    mended = false;
     const hard = !joint || HARD.test(joint);
     let rest = raw.trim(), head = null;
     // --- they change their mind ---
     const turn = TURNED.exec(rest), marks = turn?.[0] || '';
-    const sure = turn && !/^(?:no|sorry|actually|rather|i mean)\s+(?=\w)/i.test(marks.trim() === marks ? `${marks} x` : '') ;
+    // "Two and four, I mean": that has been heard already.
+    if (just && turn && !joint.trim() && /^(?:i mean(?:t)?|actually|rather)\W*$/i.test(rest)) continue;
     if (turn && (parts.length || waiting.length) && (FIRMLY.test(marks) || joint) && !(/^no\s$/i.test(marks) && NOT.test(rest)) && !(/^(?:actually|sorry)\W*$/i.test(marks) && /^(?:also|and|can you also|one more)\b/i.test(rest.slice(marks.length)))) {
       const what = rest.slice(marks.length).trim();
       out.turned = true;
@@ -205,11 +243,11 @@ function read(text) {
     if (pending && (parts.length || waiting.length)) {
       const wasMild = mild;
       mild = false;
-      const to = clean(wish).replace(INSTEAD, '').replace(/,? (?:i mean(?:t)?|actually)$/i, '').replace(/^(?:and )?(?:it|that) (?:was|is) /i, ''), kind = pending;
+      const to = clean(wish).replace(INSTEAD, '').replace(/,? (?:i mean(?:t)?|actually)$/i, '').replace(/^(?:and )?(?:it|that) (?:was|is) /i, '').replace(MAKE_IT, ''), kind = pending;
       // "No, nine is the timeline, so six to eight": the reason first, and then what they want.
       if ((SAYS.test(to) || REASON.test(to)) && !asked && !(/^(?:it|that)'s (?:the|a|an|my) /i.test(to) && open && giveWay(open.text, to.replace(/^\w+'s /, '')))) { if (/ (?:is|are|was|were) (?:fine|good|okay|ok|great|perfect|right)$|'s (?:fine|good|okay|great|perfect)$/i.test(to)) out.keep.push(to); out.context.push(to); out.pending = kind; out.why = to; continue; }
       // "Close the Ableton window, no, not that one, the other"
-      if (/^the other(?: one)?$/i.test(to) && open) { open.text = /\b(?:the|this|that) (?!other)/i.test(open.text) ? open.text.replace(/\b(?:the|this|that) (?!other)/i, 'the other ') : `${open.text}, the other one`; continue; }
+      if (/^the other(?: one)?$/i.test(to) && open) { open.text = /\b(?:the|this|that) (?!other)/i.test(open.text) ? open.text.replace(/\b(?:the|this|that) (?!other)/i, 'the other ') : `${open.text}, the other one`; out.unsure ||= !/\bother tab\b/i.test(open.text); continue; } // which one that is, the screen has to tell; of tabs ../desk/doer.js knows it
       if (/^(?:nothing|wrong|rubbish|what(?:'s| is| was) (?:it|that|the name).*|how do you say)$/i.test(to) || QUESTION.test(to) && /called|name|again$/i.test(to)) { out.pending = kind; continue; }
       const neither = /^not (.+)$/i.exec(to);
       if (neither) { if (!/^(?:that|this|those|these|them|it)(?: ones?)?$/i.test(neither[1])) out.off.push(neither[1]); out.pending = kind; out.why = to; mild = true; continue; }
@@ -222,8 +260,18 @@ function read(text) {
         else out.keep.push(to);
         continue;
       }
+      // "Actually leave Marlene off", "no, leave the logo where it is": a limit on it, and it stays.
+      const spared = KEEPS.test(to) && telling(to.replace(/^\w+ /, '')), at0 = parts.indexOf(open || last());
+      // "Take the second verse out, no, keep the second verse": nothing is left of it.
+      if (spared && at0 >= 0 && spared.length && telling(parts[at0].text.replace(/^\w+ /, '')).every((w) => spared.includes(w))) { out.off.push(parts[at0].text); parts.splice(at0, 1); open = last() || null; out.keep.push(to); continue; }
+      if (KEEPS.test(to) && last() && / /.test(to.replace(/^\w+ /, ''))) { (open || last()).not.push(to); (open || last()).text += `, but ${to}`; continue; }
       if (SUB.test(to) && !begins(to, true)) { (open || last()).text += `, ${to}`; continue; }
-      if (begins(wish, true) || QUESTION.test(wish)) {
+      // "To Jonas and Mira, no, just Mira": of what they had named one is left, so that one gives way to nothing.
+      const named = open || last(), core = /\b(?:just|only)\b/i.test(said) || /^(?:just|only)\s/i.test(to) ? to.replace(/^(?:just|only)\s+/i, '') : '';
+      if (core && named && ` ${named.text.toLowerCase()} `.includes(` ${core.toLowerCase()} `)) { named.text += `, or rather only ${core}`; out.unsure = true; continue; }
+      const number = new RegExp(`^${NUMBERS}(?= |$)`, 'i').exec(to)?.[0], counted = number && fits((open || last())?.text, to.slice(number.length)) && to !== clean(wish) && last() && giveWay((open || last()).text, number);
+      if (counted) { (open || last()).text = `${counted.text}${to.slice(number.length)}`; out.off.push(counted.gone); mended = true; continue; }
+      if (begins(to, true) || QUESTION.test(to)) {
         // "Make it warm instead": the thing itself was only named before.
         if (last() && !hard && !isThen && /^(?:make|do|have) (?:it|that|them|this) /i.test(to) && !/^(?:make|do|have) (?:it|that|them|this)\b/i.test(last().text)) { last().text += `, or rather ${to}`; open = last(); continue; }
         const old = last(), [a, b] = [old, { text: to }].map((p) => DOES.exec(p?.text || '')?.[1].toLowerCase());
@@ -238,10 +286,14 @@ function read(text) {
         continue;
       }
       const old = open || last(), change = old && giveWay(old.text, to.replace(/^(?:(?:it|that)(?:'s| is)|the one is) /i, ''));
-      if (change) (old.text = change.text), change.gone && out.off.push(change.gone);
+      if (change) (old.text = change.text), change.gone && out.off.push(change.gone), (mended = true);
       else if (old) (old.text += `, or rather ${to}`), (out.unsure = true);
       continue;
     }
+    // "I'm ten minutes late, make it fifteen", and "size thirty eight, they run small, thirty nine"
+    const more = open && (MAKE_IT.test(bare) || (ONLY_NUMBER.test(clean(bare)) && at && SAYS.test(all[at - 1].text.trim()))) && new RegExp(`^${NUMBERS}(?= |$)`, 'i').exec(bare.replace(MAKE_IT, ''))?.[0];
+    const named = more && clean(bare).replace(MAKE_IT, ''), own = named && fits(open.text, named.slice(more.length)), instead = named && (own || !/^say /i.test(bare)) && giveWay(open.text, own ? more : named);
+    if (instead) { open.text = `${instead.text}${own ? named.slice(more.length) : ''}`; out.off.push(instead.gone); out.turned = true; continue; }
     // --- "not that one, the other one" ---
     if (NOT.test(bare) && !(begins(bare, false) && !/^(?:skip|ignore|leave)/i.test(bare))) {
       const s = clean(bare), no = /^not (.+)$/i.exec(s)?.[1] || '', about = telling(no);
@@ -256,11 +308,13 @@ function read(text) {
       continue;
     }
     // --- conditions ---
+    if (/^otherwise\W*$/i.test(bare) && open) { open.text += ' otherwise'; continue; }
     if (SUB.test(bare)) {
       const cut = inner(bare);
       if (cut > 0) { waiting.push(clean(bare.slice(0, cut))); if (isThen) then = true; add(bare.slice(cut).replace(ASKS, '')); continue; }
       // At the beginning it is for what comes, and in the middle for what came.
-      if (!open || hard || isThen || /^(?:otherwise|else|or else|if not|if so)\b/i.test(bare) || (isAlso || /^and\b|^but\b/i.test(said))) waiting.push(clean(bare));
+      const next = all[at + 1], onward = next && /,/.test(joint) && /^(?:if|when|once|as soon as|whenever)\b/i.test(bare) && /,/.test(next.joint) && begins(next.text.replace(HEAD, '').replace(ASKS, ''), true);
+      if (!open || hard || isThen || onward || joined || /^(?:otherwise|else|or else|if not|if so)\b/i.test(bare) || (isAlso || /^and\b|^but\b/i.test(said))) waiting.push(clean(bare));
       else (open.under = true), (open.text += ` ${clean(bare)}`);
       if (/^(?:otherwise|else|or else)\s/i.test(bare)) {
         const s = bare.replace(/^(?:otherwise|or else|else),?\s*/i, '').replace(ASKS, '');
@@ -273,7 +327,7 @@ function read(text) {
     // --- something to do ---
     if (open && KEEPS.test(wish) && !isThen) { open.not.push(clean(wish)); open.text += `, ${/^but\b/i.test(said) ? 'but ' : ''}${clean(wish)}`; continue; }
     if (open && LETTER.test(open.text) && SAYING.test(wish) && !isThen) { goOn(/^and\b/i.test(said) ? ' and ' : ', ', clean(wish)); continue; }
-    if (open && joint && SWITCH.test(bare)) { add(bare); continue; }
+    if (open && joint && (SWITCH.test(bare) || PASSIVE.test(bare) || (STATE.test(clean(bare)) && (!DOES.test(open.text) || SWITCHED.test(open.text))))) { add(bare); continue; }
     // "A cat, or a dog, yeah, dog": of two, the one they come back to.
     if (either && open === either.part && telling(bare)[0] && telling(either.to).includes(telling(bare)[0])) {
       const change = giveWay(either.before, either.to);
@@ -284,11 +338,14 @@ function read(text) {
     either = open && isOr && clean(bare).split(' ').length < 5 ? { part: open, before: open.text, to: clean(bare) } : null;
     const free = open && THEIRS.test(open.text), verb = begins(wish, firm, joined);
     if (verb && !isOr && !(free && !hard && !isThen && !asked && !/,/.test(joint))) { add(wish); continue; }
-    if (asked && !verb && /^(?:i|we)\b/i.test(bare) && !SAYS.test(wish)) { add(bare); continue; } // "I need three slides"
+    if (isThen && /\b(?:then|after that|afterwards?|finally)\b/i.test(said) && open && !verb && / /.test(clean(bare)) && !/^(?:by|to|for|from|in|on|at|with|of|into|the (?:rest|others?))\b/i.test(bare) && !SAYS.test(bare) && !ONLY.test(bare) && !QUESTION.test(bare) && !/^(?:only )?then$/i.test(bare) && !free) { add(bare); continue; } // "then a fade", "and then once more, properly"
+    if (asked && !verb && /^(?:i|we|it)\b/i.test(bare) && !SAYS.test(wish)) { add(bare); continue; } // "I need three slides"
     if (QUESTION.test(bare) && !isOr && (firm || !open || open.question)) { add(bare, { question: true }); continue; }
     if ((ONLY.test(bare) || SHOULD.test(bare)) && open && !isOr) { (open.text += `, ${clean(bare)}`); continue; }
+    if (PASSIVE.test(bare)) { add(bare); continue; }
     if (SAYS.test(bare) && !asked) { out.context.push(clean(bare)); if (open && !hard) goOn(', ', clean(bare)); continue; }
-    if (!open && !waiting.length) { if (!out.context.length && NOUNS.test(bare) && !/^(?:too|so|very|good|great|nice|sorry|thanks?|morning|yes|no|right$)\b/i.test(bare) && !/^right$/i.test(bare)) add(bare, { loose: true }); else out.context.push(clean(bare)); continue; }
+    if ((!open || firm) && WITHIN.test(bare)) { add(bare); continue; }
+    if (!open && !waiting.length) { if ((!out.context.length || SWITCH.test(bare) || STATE.test(clean(bare)) || /^(?:timer|alarm|reminder|volume|brightness)\b/i.test(bare)) && NOUNS.test(bare) && !/^(?:too|so|very|good|great|nice|sorry|thanks?|morning|yes|no|right$)\b/i.test(bare) && !/^right$/i.test(bare)) add(bare, { loose: true }); else out.context.push(clean(bare)); continue; }
     if (waiting.length && !open) { waiting.push(`${waiting.pop()}, ${clean(bare)}`); continue; }
     goOn(/^(?:and|or|but)\b/i.test(said) ? `${joint.trim() ? joint : ' '}${said.trim().split(/[\s,]+/)[0]} ` : joint, clean(bare));
   }

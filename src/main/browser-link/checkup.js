@@ -24,7 +24,7 @@ function checkup(b, status, d = {}) {
   // A link that works settles everything below but for the version.
   if (on) {
     good(`My extension in ${n} is connected.`);
-    if (d.reload) return end('attention', `${n} still runs an older version of my extension. Press Reload on its card.`, ['reload', 'Reload it for me', 'Shall I press it for you?']);
+    if (d.reload) return end('attention', `${n} still runs an older version of my extension. It goes on working. For the new one, press Reload on its card.`, ['reload', 'Reload it for me', 'Shall I press it for you?']);
     return end('connected', d.running ? `Version ${d.running} is up to date.` : 'Everything is in place.', null, true);
   }
   if (!b.installed) return end('missing', `${n} isn’t on this PC.`);

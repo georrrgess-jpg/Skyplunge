@@ -143,6 +143,7 @@ function createSetup(ctx, resources, registry = windowsRegistry()) {
       if (!foreign) {
         fs.rmSync(file, { force: true });
         fs.rmSync(file + '.tmp', { force: true });
+        fs.rmSync(path.join(path.dirname(file), 'told'), { force: true });
         // Chrome and Edge load the same folder. It goes with the last of them.
         const twin = { chrome: 'edge', edge: 'chrome' }[browser];
         if (!twin || !fs.existsSync(target(twin).file)) try { files.remove(browser); } catch {}
@@ -151,13 +152,21 @@ function createSetup(ctx, resources, registry = windowsRegistry()) {
     return '';
   }
 
+  /** Whether the person has not been told yet that this browser still runs the version before the present one. True once for each version. */
+  function first(browser) {
+    const note = path.join(path.dirname(target(browser).file), 'told'), latest = files.latest(browser);
+    try { if (fs.readFileSync(note, 'utf8') === latest) return false; } catch { /* never told */ }
+    writeSync(note, latest);
+    return true;
+  }
+
   /** Where things are for this browser: the address of its own page and the folder it is to load. */
   function place(browser) {
     const { page, name, folder } = target(browser);
     return { page, name, path: browser === 'firefox' ? path.join(folder, 'manifest.json') : folder };
   }
 
-  return { exe, check, inspect, install, repair, uninstall, place };
+  return { exe, check, inspect, install, repair, uninstall, place, first };
 }
 
 module.exports = { createSetup, choices, manifest, validExtension, CHROMIUM, FIREFOX, NAME };

@@ -23,7 +23,7 @@ if (!process.versions.electron) {
 
 async function all() {
   const { make } = require('../src/main/craft/maker'), { Craft } = require('../src/main/craft'), critic = require('../src/main/critic'), tool = require('../src/main/craft/tools/program');
-  const from = path.join(__dirname, 'programs-written'), out = path.join(__dirname, '..', 'test-output', 'program'), names = (process.env.BOB_PROGRAM_ONLY || '').split(',').filter(Boolean);
+  const from = process.env.BOB_PROGRAM_FROM || path.join(__dirname, 'programs-written'), out = path.join(__dirname, '..', 'test-output', 'program'), names = (process.env.BOB_PROGRAM_ONLY || '').split(',').filter(Boolean);
   const craft = new Craft({ tools: new Map([['program', tool]]) });
   let bad = 0;
   const sums = [], weigh = (input) => input.flatMap((m) => m.content).reduce((n, c) => n + (c.text ? c.text.length / 4 : 1105), 0); // letters / 4, and what a picture of this size costs

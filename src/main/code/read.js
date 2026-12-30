@@ -4,12 +4,12 @@
 const fs = require('fs');
 const path = require('path');
 const { hide } = require('./hidden');
-const { hash } = require('./files');
+const { hash, inside } = require('./files');
 
 const LANGUAGES = { js: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', jsx: 'JavaScript (React)', ts: 'TypeScript', tsx: 'TypeScript (React)', py: 'Python', java: 'Java', kt: 'Kotlin', cs: 'C#', go: 'Go', rs: 'Rust', c: 'C', h: 'C', cc: 'C++', cpp: 'C++', hpp: 'C++', php: 'PHP', rb: 'Ruby', swift: 'Swift', dart: 'Dart', vue: 'Vue', svelte: 'Svelte', html: 'HTML', css: 'CSS', scss: 'CSS', sql: 'SQL', sh: 'Shell', ps1: 'PowerShell', r: 'R', ipynb: 'Jupyter', ino: 'Arduino', lua: 'Lua', gd: 'Godot' };
 const MANIFEST = /^(?:package\.json|pyproject\.toml|setup\.py|requirements\.txt|Pipfile|Cargo\.toml|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|composer\.json|Gemfile|Makefile|CMakeLists\.txt|pubspec\.yaml|platformio\.ini|.+\.(?:sln|slnx|csproj|fsproj))$/i;
 const BEGINS = /^(?:(?:src|app|lib|server|cmd\/[\w-]+)\/)?(?:index|main|app|server|program|manage|__main__|lib|cli)\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|cs|c|cpp|php|rb)$|^src\/main\/java\/.*(?:Application|Main)\.java$|^index\.html$/i;
-const text = (dir, f, most = 200000) => { try { const file = path.join(dir, f); return fs.statSync(file).size <= most ? fs.readFileSync(file, 'utf8') : ''; } catch { return ''; } };
+const text = (dir, f, most = 200000) => { try { const file = fs.realpathSync(path.join(dir, f)), s = fs.statSync(file); return s.isFile() && s.size <= most && inside(fs.realpathSync(dir), file) ? fs.readFileSync(file, 'utf8') : ''; } catch { return ''; } };
 const json = (dir, f) => { try { return JSON.parse(text(dir, f).replace(/^\ufeff/, '')); } catch { return null; } };
 
 /**

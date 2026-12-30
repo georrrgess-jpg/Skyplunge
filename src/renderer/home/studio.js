@@ -12,6 +12,7 @@ const SAYS = { working: 'Working', waiting: 'Waiting for a turn', after: 'Waitin
 const LAMP = { working: 'lit', asking: 'ask', yours: 'ask', answer: 'ask' };
 const PAUSE = ['M9 6.500v11', 'M15 6.500v11'], PLAY = ['M8.500 6l9 6-9 6z'], KEPT = ICONS.check;
 const FEW = 24; // cards before “Show all”
+const FILES = 5; // of one thing before “more files”: a song alone can have twenty
 const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:png|jpeg);base64,/.test(src);
 const first = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const size = (n) => (n < 1024 ? `${n} bytes` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
@@ -275,7 +276,8 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     let at = p.pages > 1 ? { page: 0 } : {};
     async function show(what, words_) {
       at = what;
-      const src = p.pictured || what.n ? await get({ id: p.id, v: `${p.version}:${p.at}`, size: 'large', ...what }) : '';
+      glass.hidden = !!p.sound && !what.n; // the player shows the newest one already
+      const src = !glass.hidden && (p.pictured || what.n) ? await get({ id: p.id, v: `${p.version}:${p.at}`, size: 'large', ...what }) : '';
       if (gone || at !== what) return;
       if (isPicture(src)) {
         const img = h('img', { alt: `${p.title.slice(0, 160)}${words_ ? `, ${words_}` : ''}` });
@@ -309,7 +311,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     const use = button('Use it in…', () => ui.menu(use, [
       { text: 'A document', icon: icon(...SIGNS.page), run: tried(async () => (await call('use', { id: p.id, as: 'document' }), toast('I’m writing a page about it.', ['Show me', () => go('crew')]))) },
       { text: 'Slides', icon: icon(...SIGNS.slides), run: tried(async () => (await call('use', { id: p.id, as: 'slides' }), toast('I’m making slides about it.', p.slides ? ['Show me', close] : ['Show me', () => go('crew')]))) },
-      p.pictured && { text: 'Copy the picture', icon: icon(...ICONS.copy), run: tried(async () => (await call('use', { id: p.id, as: 'copy' }), toast('Copied. Paste it anywhere.'))) }].filter(Boolean)));
+      p.pictured && !p.sound && { text: 'Copy the picture', icon: icon(...ICONS.copy), run: tried(async () => (await call('use', { id: p.id, as: 'copy' }), toast('Copied. Paste it anywhere.'))) }].filter(Boolean)));
     const gives = (n, title, max) => h('span', { class: `st-ring ${tone(n)}`, role: 'img', 'aria-label': `${title}: ${points(n)} out of 10` }, h('b', {}, points(n)), max && h('small', {}, 'of 10'));
     const ring = p.score !== null && gives(p.score, 'Score', true);
     ring && ring.style.setProperty('--part', String(p.score * 10));
@@ -319,6 +321,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     const improve = p.canChange && p.score !== null && p.score < 9 && p.findings.length ? button('Improve it', tried(() => busy(improve, async () => { take(await call('improve', p.id)); if (!gone) toWork(); }))) : null;
     const like = button('Make another like it', tried(() => busy(like, () => start({ like: p.id })('')))), broken = p.files.filter((f) => !f.there);
     const files = p.files.map((f) => ui.row({ mark: ui.kind(f.name, icon(...ICONS.page)), title: f.name, sub: [first(f.what), f.there ? size(f.size) : 'No longer where I put it', f.changed && 'changed by you since'].filter(Boolean).join('  ·  '), acts: f.there ? [button('Show in folder', tried(() => call('show', { id: p.id, name: f.name })), 'quiet'), button('Open', tried(() => call('open', { id: p.id, name: f.name })))] : [] }));
+    const few = files.length > FILES + 1 ? FILES : files.length;
     const older = p.older.map((name) => ui.row({ mark: ui.kind(name, icon(...ICONS.page)), title: name, acts: [button('Open', tried(() => call('open', { id: p.id, older: name })))] }));
     // Beside a long verdict there is room under the picture.
     const story = many ? ui.section('How it got better', { text: 'Each version with my own score for it. Press one to see it large.' }, cards) : null, long = p.points.length > 2;
@@ -327,14 +330,16 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
         ui.acts({ quiet: button('Show in folder', tried(() => call('show', { id: p.id })), 'quiet'), main: p.files.some((f) => f.there) ? button('Open', tried(() => call('open', { id: p.id })), 'flow') : null })),
       broken.length === p.files.length && p.files.length ? ui.notice({ what: 'Its files are gone from where I put them', means: `They were in Documents, in Bob\\${p.folder}. I still know how it was made, so I can make it again.`, acts: [button('Make it again', tried(() => start({ project: p.id })('Make it again just as it was')), 'main')] }) : null,
       h('div', { class: 'st-show' },
-        h('div', { class: `st-look${p.sound && !p.pictured ? ' heard' : ''}` }, p.sound && !p.pictured ? null : glass, old, p.sound ? sound.el : null, sheets, turnTo && bar, long && story),
+        h('div', { class: `st-look${p.sound ? ' heard' : ''}` }, glass, old, p.sound ? sound.el : null, sheets, turnTo && bar, long && story),
         h('div', { class: 'st-verdict' },
           ring && h('div', { class: 'st-sum' }, ring, h('div', {}, h('h2', {}, p.score >= 8 ? 'Up to my standard' : p.score >= 5 ? 'Good, not perfect' : 'Not good enough yet'), h('p', {}, p.findings.length ? `Still to improve: ${p.findings.slice(0, 3).join(', ')}.` : 'I looked it over as a strict expert and found nothing left to improve.'), improve)),
           p.canChange && h('div', { class: 'st-change' }, h('h2', {}, 'Change something'), change.el, h('p', {}, 'The files you have now are kept beside the new ones.')),
           p.points.length ? h('ul', { class: 'st-points' }, ...p.points.map((x) => { const li = h('li', { title: x.why }, h('span', {}, x.name), h('b', {}, points(x.score)), h('i', { class: tone(x.score) }), x.why && h('small', {}, x.why)); li.style.setProperty('--part', `${(x.score || 0) * 10}%`); return li; })) : null,
-          p.facts.length ? h('dl', { class: 'st-facts' }, ...p.facts.map(([k, v]) => h('div', {}, h('dt', {}, first(k)), h('dd', {}, v)))) : null)),
+          p.facts.length ? h('dl', { class: 'st-facts' }, ...p.facts.map(([k, v]) => h('div', { class: v.length > 30 ? 'long' : '' }, h('dt', {}, first(k)), h('dd', {}, first(v))))) : null)),
       story && !long ? story : null,
-      p.files.length ? ui.group('Files', ...files) : null,
+      p.files.length ? ui.group('Files', ...files.slice(0, few)) : null,
+      files.length > few ? ui.fold(`${files.length - few} more files`, h('div', { class: 'card' }, ...files.slice(few))) : null,
+      p.sheet ? ui.section('How I looked it over', { text: 'What I check before I call it finished: the parts, how loud it is, and the tones.' }, h('div', { class: 'st-sheet' }, photo({ id: p.id, v: `${p.version}:${p.at}`, sheet: true }, p.kind, 'The song as curves and bars'))) : null,
       older.length ? ui.fold(`Earlier versions (${older.length})`, h('div', { class: 'card' }, ...older)) : null,
       ui.fold('What you asked for', h('div', { class: 'card k-free' }, h('p', { class: 'st-brief' }, p.brief), p.request !== p.brief ? h('p', { class: 'st-brief' }, p.request) : null)),
       h('div', { class: 'acts st-foot' }, button('Forget it', tried(async () => {

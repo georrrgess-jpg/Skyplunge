@@ -37,7 +37,7 @@ The twelve best are in `docs/90/picture/`. Their sources, written by hand as a g
 
 ## Not tried
 
-- **No Photoshop here.** Its scripts were read by an ES3 parser and run against a stand-in for its objects that we wrote ourselves from the documentation. That proves the logic, not Photoshop's answers. First thing to try on a PC that has it.
+- **No Photoshop here.** Its scripts were read by an ES3 parser and run against a stand-in for its objects that we wrote ourselves from the documentation. That proves the logic, not Photoshop's answers. The ES3 check was run by hand and is not among the tests. To try first on a PC that has it, since these come from memory: `select what=color`, `what=ellipse` and `what=layer`, `cutout color=`, `mask from=none`, artboard colour, `heal` on a smart object, `glow`, `smart`; then `undo`. A job in the background with Photoshop has no test.
 - Windows as a whole: the hidden window, GIMP and where it lies on Windows (the Microsoft Store one is a guess), HEIC and raw files in GIMP. No Windows run was started (`[skip ci]`).
 - Menu paths: the keys of GIMP, Krita and Inkscape come from the programs' own files; much of Affinity, Illustrator and Photopea from general knowledge and search summaries.
 - **Photopea itself**: its site could not be reached. The form of the address comes from search excerpts and was run against a stand-in. Open one by hand before a release.
@@ -48,6 +48,7 @@ The twelve best are in `docs/90/picture/`. Their sources, written by hand as a g
 - Words in the PSD are pixels, not type that can be edited. PSDs with grain are large (A3 about 50 MB).
 - The print PDF is RGB; only Photoshop makes CMYK. The bleed is the mirrored edge of the design.
 - The new typefaces hold Latin letters only; other scripts fall back to what Windows has.
+- Photoshop can be stopped between two steps, not within one. In the background it is only there while Office can be reached, as both hang on one switch.
 - Faces that text covers are not found by measure; the art director is asked to look for them.
 - “A poster of a tiger” and birthday cards stay with the picture painter (`art`).
 
@@ -55,8 +56,8 @@ The twelve best are in `docs/90/picture/`. Their sources, written by hand as a g
 
 **When the streams come together**, `craft/maker.js` will conflict: seven streams touch it. Take the critic's version, which passes `given` already, and put my `if (tool.finish) { … }` block right behind the line that picks the best version, with the same arguments that `tool.make` gets. Without it a design has only its first look, and no files for print. In `parts/craft.js` the longer `ON` list wins.
 
-`src/main/craft/maker.js` and `craft/index.js` (what was given reaches a tool; optional `finish` writes the files only for the version that stays), `src/main/parts/craft.js` (more sentences count as going on with a piece, for every tool), `src/main/parts/video.js` (a thumbnail to design is not a video search), `src/main/know/make.js` (Photoshop moved out), `src/main/crew/commands.js`, `crew/hand.js`, `src/main/parts/crew.js` (Photoshop for jobs in the background), `src/main/parts/undo.js` (undo inside Photoshop), `test/all-parts.js`, `assets/LICENSES.md`.
+`src/main/craft/maker.js` and `craft/index.js` (what was given reaches a tool; optional `finish` writes the files only for the version that stays), `src/main/parts/craft.js` (more sentences count as going on with a piece, for every tool), `src/main/parts/video.js` (a thumbnail to design is not a video search), `src/main/know/make.js` (Photoshop moved out), `src/main/crew/commands.js`, `crew/hand.js`, `src/main/parts/crew.js` (Photoshop for jobs in the background), `src/main/parts/undo.js` (undo inside Photoshop), `src/main/packs/craft.js` (flashcards alone do not bring its notes), `test/routes.js` and `test/corpus/parts.js` (logos, posters and thumbnails go to the design desk), `test/all-parts.js`, `assets/LICENSES.md`.
 
 ## Tests
 
-The whole suite ran here in three parts at once, on a busy machine: 22 tests of the spreadsheet detective fail because this Node (22) is too old for them, it has no `setAuthorizer`, and they fail the same way without my changes; four that depend on timing failed under the load and pass alone. Ours: `picture`, `picture-wishes`, `pictures-know`, `photo-gimp` (skips without GIMP), `photopea`, `photoshop`, `photoshop-people`. In real Electron: `test/design-electron.js`.
+The whole suite ran here in three parts at once, on a busy machine: 22 tests of the spreadsheet detective fail because this Node (22) is too old for them, it has no `setAuthorizer`, and they fail the same way without my changes; 20 of the spelling tests stop the same way without my changes; four that depend on timing failed under the load and pass alone. One in `self.test.js` fails since the shared base has settings without a description (`critic`, `craftOk`, `craftPlaces`), which this stream did not add. Three were mine and are mended: craft notes that came along with flashcards, a logo that the list still expected at the painter, a Photoshop guide that was too long. After that our tests and those next to them ran again (602 pass, none fails), not the whole suite. Ours: `picture`, `picture-wishes`, `pictures-know`, `photo-gimp` (skips without GIMP), `photopea`, `photoshop`, `photoshop-people`. In real Electron: `test/design-electron.js`.

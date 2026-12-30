@@ -155,7 +155,7 @@ function mend(js, e, line, given) {
 function read(text, { module: asked = false, name = '' } = {}) {
   const js = String(text), line = liner(js), refs = [];
   const mjs = asked || /\.mjs$/i.test(name);
-  let seems = mjs || /^\s*(import|export)\b/m.test(js) || /\bimport\.meta\b/.test(js);
+  let seems = mjs || /^[ \t]*(import|export)\b/m.test(js) || /\bimport\.meta\b/.test(js);
   for (const m of js.matchAll(/(?<![\w.$])require\(\s*(['"])([^'"\n]+)\1\s*\)/g)) refs.push({ ref: m[2], line: line(m.index), how: 'require' });
   let first = seems ? { message: '' } : compile(js);
   if (/@flow\b/.test(js.slice(0, 400))) return { problems: [], refs, module: false }; // another language with the same ending

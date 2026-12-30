@@ -160,7 +160,7 @@ function channel(ctx, host, ledger, check) {
     guard();
     if (!p.able) return void await sleep(300, undefined, { signal }).catch(() => {});
     const r = await request(p.browser, { op: 'settle', ...scope(p), doc: p.doc, wait }).catch((e) => {
-      if (e.code !== 'STALE') throw e;
+      if (!['STALE', 'BLOCKED'].includes(e.code)) throw e; // on another site already, it is out of bounds for this one
       return { moved: true };
     });
     // Another address: what is new there begins with the next read, so it gets a moment to begin.

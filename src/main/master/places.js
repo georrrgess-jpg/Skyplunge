@@ -34,7 +34,8 @@ class Places {
   /** What is meant by "beach", "beach.jpg" or a whole path. @param near the folder in which it was when it was shown  @returns a path, or null */
   async find(said, near = '') {
     const name = String(said || '').trim().replace(/^["“]|["”]$/g, '');
-    if (!name) return null;
+    // Only looking at a folder of another computer would already tell it who is asking, and lists come from anybody.
+    if (!name || /^[\\/]{2}/.test(name)) return null;
     if (path.isAbsolute(name)) return fs.promises.access(name).then(() => name, () => null);
     if (/[\\/]/.test(name)) { try { const f = this.full(name); return await fs.promises.access(f).then(() => f, () => null); } catch { return null; } }
     const dirs = [...new Set([...(near ? [near] : []), ...this.all()])], want = name.toLowerCase();
