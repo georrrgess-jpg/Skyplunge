@@ -14,7 +14,7 @@ export async function mount(el, { ui, call, on, go }) {
   const { h, head, button, icon, note } = ui;
   const id = await call('enter'), ask = (op, data) => call(op, { id, data });
   let state = await ask('view'), busy = false, gone = false, mode = state.id ? 'plan' : 'add', draft, edit;
-  let picked = '', hits = [], day = '', name = '', margin = 45, append = false, sourceText = '';
+  let picked = '', hits = [], day = '', name = '', margin = 45, append = false, sourceText = '', senderText = '', quoteText = '', quoteLeg = '';
   const line = h('div', { role: 'status', class: 'trip-message' }), body = h('div', { class: 'trip-main' });
   const setLine = (msg, kind = 'tip') => line.replaceChildren(msg ? note(msg, kind) : '');
   const stack = (...nodes) => h('div', { class: 'trip-stack' }, ...nodes);
@@ -40,6 +40,25 @@ export async function mount(el, { ui, call, on, go }) {
       (target.classList.contains('trip-match') ? target : el).scrollIntoView({ block: 'start' });
     }
   };
+  // A page that is drawn again keeps what the user is at: the field with its cursor, and what was folded out.
+  const nameOf = (e) => e.tagName + '|' + (e.getAttribute('aria-label') || e.textContent);
+  const nth = (all, e) => all.filter((x) => nameOf(x) === nameOf(e)).indexOf(e);
+  const fields = () => [...body.querySelectorAll('input,select,textarea,button,summary')];
+  function place() {
+    const all = fields(), at = document.activeElement, open = all.filter((e) => e.tagName === 'SUMMARY' && e.parentElement.open).map((e) => [nameOf(e), nth(all, e)]);
+    let cursor = null;
+    // Fields for a date or a number have no cursor to ask for.
+    try { cursor = at.selectionStart === null ? null : [at.selectionStart, at.selectionEnd]; } catch {}
+    return { open, at: all.includes(at) && [nameOf(at), nth(all, at)], cursor };
+  }
+  function back({ open, at, cursor }) {
+    const all = fields(), find = ([name, n]) => all.filter((e) => nameOf(e) === name)[n];
+    for (const key of open) { const e = find(key); if (e) e.parentElement.open = true; }
+    const e = at && find(at);
+    if (!e) return;
+    e.focus({ preventScroll: true });
+    if (cursor && typeof e.selectionStart === 'number') try { e.setSelectionRange(...cursor); } catch {}
+  }
   function start(add, leg) {
     mode = 'add';
     name = add ? state.name : '';
@@ -57,6 +76,7 @@ export async function mount(el, { ui, call, on, go }) {
   async function work(op, data) {
     if (busy || gone) return;
     busy = true;
+    const was = place(), before = mode;
     body.inert = true;
     if (['search', 'import', 'check', 'watch'].includes(op)) {
       line.replaceChildren(strip(note('Checking your chosen sources…', 'wait'), button('Stop', () => ask('cancel').catch(() => {}), 'quiet')));
@@ -80,12 +100,18 @@ export async function mount(el, { ui, call, on, go }) {
         day = '';
         mode = state.id ? 'plan' : 'add';
         if (!state.id) { name = ''; append = false; edit = null; }
+        if (['load', 'delete', 'quote'].includes(op)) quoteText = quoteLeg = '';
         setLine(op === 'save' ? 'Your local timeline is ready.' : op === 'quote' ? 'I checked this fare against your schedule.' : '', 'good');
       }
-      draw();
+      draw(before === mode ? was : undefined);
       if (!['check', 'watch', 'view'].includes(op) || state.highlights?.length) jump();
     } catch (e) { if (!gone) { setLine(e.message, 'bad'); line.scrollIntoView({ block: 'nearest' }); } }
-    finally { busy = false; body.inert = false; }
+    finally {
+      busy = false;
+      body.inert = false;
+      // Nothing can hold the cursor while the page is at rest, so it goes back now, unless it has a new place already.
+      if (!gone && before === mode && !body.contains(document.activeElement)) back(was);
+    }
   }
   const mailbox = (value, fn, empty) => choose([['', empty], ...state.mailboxes.map((m) => [m.id, m.address])], value, fn);
   const cancel = () => button('Cancel', () => {
@@ -99,7 +125,7 @@ export async function mount(el, { ui, call, on, go }) {
   function add() {
     const source = h('textarea', { rows: 6, class: 'input', maxLength: 100000, 'aria-label': 'Booking text', placeholder: example, oninput: (e) => { sourceText = e.target.value; } });
     source.value = sourceText;
-    const sender = field('', () => {}, { placeholder: 'airline.com', maxLength: 120 });
+    const sender = field(senderText, (v) => { senderText = v; }, { placeholder: 'airline.com', maxLength: 120 });
     const mail = mailbox(picked, (v) => { picked = v; hits = []; draw(); }, 'Choose a mailbox');
     const selected = new Set();
     const found = hits.map((m) => h('label', { class: 'trip-hit' }, h('input', { type: 'checkbox', onchange: (e) => e.target.checked ? selected.add(m.n) : selected.delete(m.n) }),
@@ -110,7 +136,7 @@ export async function mount(el, { ui, call, on, go }) {
           'Flight AA123 JFK to LHR\nDeparture: 2027-06-03 20:00\nArrival: 2027-06-04 08:00\nBooking reference: ABC123')),
         strip(button('Review booking', () => work('parse', { text: source.value }), 'flow'), control('Choose email file', 'file', {}),
           button('Enter by hand', () => { draft = [{ ...blank }]; draw(); jump(); }, 'quiet'), state.id && cancel())),
-      panel(title('Find booking messages'), text('When you ask, Bob checks the latest 60 headers from the past six months. Only messages you select are opened.'),
+      panel(title('Find booking messages'), text('When you ask, Bob looks through the headers of the past six months, up to 300 of them, newest first. Only messages you select are opened.'),
         state.mailboxes.length ? stack(h('div', { class: 'trip-fields' }, label('Mailbox', mail), label('Sender or domain (optional)', sender)),
           strip(button('Find messages', () => work('search', { mailId: picked, sender: sender.value }))),
           found.length > 0 && stack(found, strip(button('Review selected', () => work('import', { mailId: picked, ns: [...selected] }), 'flow')))) :
@@ -120,7 +146,7 @@ export async function mount(el, { ui, call, on, go }) {
     const editor = (row, i) => {
       const kind = row.kind, travel = ['flight', 'train'].includes(kind);
       const input = (key, name, opts) => label(name, field(row[key], (v) => { row[key] = v; }, opts));
-      return panel(strip(badge(kind), h('h3', {}, 'Booking ' + (i + 1)), !edit && draft.length > 1 && button('Leave out', () => { draft.splice(i, 1); draw(); }, 'quiet')),
+      return panel(strip(badge(kind), h('h3', {}, 'Booking ' + (i + 1)), !edit && draft.length > 1 && button('Leave out', () => { draft.splice(i, 1); draw(); body.querySelectorAll('.card h3')[Math.max(0, i - 1)]?.closest('.card').querySelector('select')?.focus(); }, 'quiet')),
         row.hint && h('details', {}, h('summary', {}, 'Check message excerpt'), h('p', { dir: 'auto' }, row.hint)),
         h('div', { class: 'trip-fields' }, label('Kind', choose(Object.entries(names), kind, (v) => { row.kind = v; draw(); })),
           input('title', 'Name', { maxLength: 90 }), travel && input('number', names[kind] + ' number'), input('code', 'Booking code (optional)', { maxLength: 36 }),
@@ -161,8 +187,8 @@ export async function mount(el, { ui, call, on, go }) {
     const { issues, fixes, rows } = state.plan;
     if (!issues.length) return;
     const choices = rows.filter((r) => ['flight', 'train'].includes(r.kind));
-    const link = choose(choices.map((r) => [r.id, r.title]), choices[0]?.id, () => {});
-    const quote = field('', () => {}, { maxLength: 300, placeholder: 'Option AB123 JFK to LHR departs 18:10 arrives 06:30 USD 40' });
+    const link = choose(choices.map((r) => [r.id, r.title]), choices.some((r) => r.id === quoteLeg) ? quoteLeg : choices[0]?.id, (v) => { quoteLeg = v; });
+    const quote = field(quoteText, (v) => { quoteText = v; }, { maxLength: 300, placeholder: 'Option AB123 JFK to LHR departs 18:10 arrives 06:30 USD 40' });
     return panel(title('Check your connections'), ...issues.map((issue) => h('div', {}, issue.text)),
       ...fixes.map((f) => stack(strip(h('strong', {}, f.name), h('span', { class: 'trip-pill' }, f.fare)),
         text('Instead of ' + f.replaces + ' · ' + f.start.replace('T', ' ') + ' → ' + f.end.replace('T', ' ')),
@@ -176,7 +202,7 @@ export async function mount(el, { ui, call, on, go }) {
     if (!state.plan.rows.some((r) => r.kind === 'flight')) return;
     const box = mailbox(state.mailId || '', () => {}, 'Airline pages only');
     return panel(strip(title('Travel-day checks'), h('span', { class: 'trip-pill' }, state.watching ? 'On' : 'Off')),
-      text('Every 15 minutes on each departure day while Bob runs. Choose a mailbox for matching airline updates or add a public status result link to a flight. No login or booking code is sent to an airline page.'),
+      text('Every 15 minutes from a few hours before each departure until the flight has landed, while Bob runs. Choose a mailbox for matching airline updates or add a public status result link to a flight. No login or booking code is sent to an airline page.'),
       h('details', {}, h('summary', {}, 'Supported airlines and limits'), text('AA, UA, DL, WN, B6, BA, LH, AC, AF, KL, EK, QF, AS, VS and SQ. Use the result page for a single flight, with the flight number and date in view. Some sites require a form or block automatic checks. Email senders can be forged. Confirm changes with the airline.')),
       state.watching ? text((state.mailboxes.find((m) => m.id === state.mailId)?.address || (state.mailId ? 'Reconnect the mailbox' : 'Airline pages only')) +
         ' · ' + (state.checked ? new Date(state.checked).toLocaleString() + ' · ' + state.report : 'Waiting for departure day')) : label('Update source', box),
@@ -196,8 +222,9 @@ export async function mount(el, { ui, call, on, go }) {
       problems(), days.length > 1 && strip(filter(''), ...days.map(filter)),
       ...byDay, monitoring(), strip(control('Delete trip', 'delete', scope(), 'quiet danger'), text('Bookings stay with the provider.'))];
   }
-  function draw() {
+  function draw(was = place()) {
     body.replaceChildren(...(mode === 'plan' ? plan() : draft ? review() : add()).filter(Boolean));
+    back(was);
   }
   on((event) => {
     if (event?.refresh && !busy && !gone) {

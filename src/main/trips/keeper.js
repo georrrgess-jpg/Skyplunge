@@ -223,7 +223,7 @@ function keeper(ctx, { now = Date.now, paid, readStatus = provider(ctx, paid) } 
             if (!watches.length || !data.mailId && !sites.length && !paid) throw Error('Choose a connected mailbox or add an airline status result link to a supported flight.');
             const mailbox = data.mailId && accountOf(ctx, data.mailId).a;
             const scope = [mailbox && 'read matching airline updates in ' + mailbox.address, sites.length && 'read public results at ' + sites.join(', '), paid && 'check the flight provider'].filter(Boolean).join(' and ');
-            const response = await agent.askApproval('On each departure day, ' + scope + ' every 15 minutes while Bob runs?', { local: true });
+            const response = await agent.askApproval('From a few hours before each flight until it has landed, ' + scope + ' every 15 minutes while Bob runs?', { local: true });
             guard();
             if (!response.yes) return view();
             if (mailbox?.box.pass) await mailbox.box.pass.ensure('mailRead', 'I need to read matching airline messages to check for schedule changes on travel days.');

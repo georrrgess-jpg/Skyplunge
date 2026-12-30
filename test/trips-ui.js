@@ -44,3 +44,30 @@ for (const [width, theme] of [[1180, 'dark'], [470, 'light']]) test('Trip Keeper
   assert.equal(r.state.sent.length, 0);
   r.fine();
 });
+
+test('A refresh or a changed choice in Trip Keeper leaves the cursor and unfinished words where they are', { skip, timeout: 60000 }, async (t) => {
+  const r = await open(t, { page: 'trips', also: ['trips'], width: 1180, theme: 'dark', key: false }), { p } = r;
+  const at = () => p.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '');
+  await p.getByLabel('Booking text').fill(sample);
+  await r.press('Review booking');
+  // Changing the kind draws the review again.
+  const kind = p.getByLabel('Kind', { exact: true }).nth(1);
+  await kind.focus();
+  await kind.selectOption('ticket');
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll('[aria-label="Kind"]')].indexOf(document.activeElement)), 1);
+  await p.getByLabel('Kind', { exact: true }).nth(1).selectOption('train');
+  await p.getByLabel('Trip name').fill('Paris');
+  await r.press('Save trip');
+  await p.locator('.trip-leg').first().waitFor();
+  await p.getByText('Check another fare').click();
+  const quote = p.getByLabel('Quoted option with route, times and total');
+  await quote.fill('Option AA125 JFK');
+  await quote.evaluate((e) => e.setSelectionRange(3, 3));
+  r.ctx.home.tell('trips', { refresh: true });
+  await p.waitForTimeout(600);
+  assert.equal(await quote.inputValue(), 'Option AA125 JFK');
+  assert.ok(await quote.isVisible());
+  assert.equal(await at(), 'Quoted option with route, times and total');
+  assert.equal(await quote.evaluate((e) => e.selectionStart), 3);
+  r.fine();
+});
