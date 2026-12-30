@@ -20,6 +20,8 @@ const NAV = new Set(['open', 'focus', 'tab', 'file']), WAITS = new Set(['expect'
 const COMMIT = /^(?:save\w*|export\w*|ok(?:ay)?|send\w*|submit\w*|done|finish\w*|apply|create\w*|add\w*|book\w*|print\w*|download\w*|convert\w*|publish\w*|upload\w*|order\w*|pay\w*|buy\w*|confirm\w*|search|find|go|sign up|register|place order|speichern|senden|absenden|fertig|übernehmen|drucken|enregistrer|envoyer|guardar|enviar)\b/i;
 const OPENS = /(?:…|\.{3})$/;
 const DONE = /\b(?:saved|sent|done|thanks?|thank you|success\w*|created|added|ready|completed?|booked|exported|submitted|received|confirmed|updated|uploaded|downloaded|printed|finished|registered|published|scheduled|deleted|gespeichert|gesendet|fertig|erstellt|hinzugefügt|erfolgreich|danke|enregistré|envoyé|merci|guardado|enviado|gracias)\b/i;
+/** What a window or page is called, without the name of the program at its end. */
+const titled = (scene) => (scene?.title || '').replace(/^[*●\s]+/, '').split(/\s+[-–—]\s+/)[0].trim();
 const HOLDER = /^(?:\[|<+|\{+|%|_{2,}|«)\s*([\p{L}\p{N} _-]{2,30}?)\s*(?:\]|>+|\}+|%|_{2,}|»)$/u;
 const MOST_LEFT = 4, MOST_KNOWN = 120;
 
@@ -205,7 +207,7 @@ async function study(found, raw, { places, name = '' }) {
       if (straight) stage.ways.push({ by: 'disk', lines: straight, all: done.every((e) => texts[e.to] !== undefined) });
       else if (done.length === 1 && done[0].what === 'made') {
         const from = await source(p.to), line = from && (await ways.kit({ lines: lines.slice(0, p.to), source: from, made: done[0].to, places }));
-        if (line) { stage.ways.push({ by: 'kit', lines: [line], all: true }); stage.source = places.short(from); }
+        if (line) { stage.ways.push({ by: 'kit', lines: [line], all: true }); stage.source = places.short(from); note(path.basename(from), { kind: 'file', label: 'File', source: true, score: 9 }); }
       }
       for (const e of done) if (e.file) note(path.basename(e.file), { kind: 'file', label: 'File', source: true, score: 9 });
       for (const e of done) if (e.packs) note(path.basename(e.packs), { label: 'Folder', score: await siblings(path.join(e.packs, 'x')) ? 6 : 3, folder: true });
@@ -236,7 +238,7 @@ async function study(found, raw, { places, name = '' }) {
     for (const e of files) if (e.what === 'changed' && places.short(e.to)) stage.proof.push({ is: 'changed', text: places.short(e.to) });
     const first = own.find((a) => a.was)?.was, last = own.findLast((a) => a.then)?.then;
     if (last && opOf(mine.at(-1)?.line || '') !== 'yours') {
-      const before = new Set(first?.words || []), fresh = last.words.filter((w) => !before.has(w) && w.length >= 3 && w.length <= 60 && DONE.test(w) && !w.includes('|'));
+      const before = new Set([...(first?.words || []), titled(first)]), fresh = [...last.words, titled(last)].filter((w) => !before.has(w) && w.length >= 3 && w.length <= 60 && DONE.test(w) && !w.includes('|'));
       if (fresh.length) stage.proof.push({ is: 'word', text: fresh.sort((a, b) => a.length - b.length)[0] });
     }
     const pic = own.findLast((a) => a.pic)?.pic;

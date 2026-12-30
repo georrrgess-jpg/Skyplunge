@@ -18,7 +18,8 @@ async function look({ uia, input }, { most = 260, patience = 600 } = {}) {
   const w = input.front?.();
   if (!w || !w.title || offLimits(w) || !uia.outline) return null;
   const list = await uia.outline(w.id, { max: most, patience, words: true }).catch(() => null);
-  if (!list) return null;
+  // A page of nothing but words has no list. What it is called says enough: "Order received".
+  if (!list) return offLimits(input.front?.() || w) ? null : { id: w.id, title: w.title, exe: (w.exe || '').toLowerCase(), items: [], words: [], bare: true, at: Date.now() };
   const a = input.area?.(w.id) || { x: 0, y: 0, w: 1, h: 1 }, items = [], words = [];
   for (const it of list.items || []) {
     const on = it.toggle === undefined ? it.on : it.toggle === 1 || it.toggle === true ? true : it.toggle === 0 || it.toggle === false ? false : undefined;
@@ -38,7 +39,7 @@ const mayPicture = (scene, w) => !!w && !offLimits(w) && !MONEY.test(w.title || 
 /** @param encode ({ bits, w, h }) => 'data:image/…' or ''  @returns that, or null */
 async function picture({ uia, input, encode }, scene, width = 320) {
   const w = input.front?.();
-  if (!uia.picture || !encode || !scene || !mayPicture(scene, w)) return null;
+  if (!uia.picture || !encode || !scene || scene.bare || !mayPicture(scene, w)) return null;
   // Windows itself tells where a password box is, also when it has no name. Where it does not say, there is no picture.
   if (uia.passwords && (await uia.passwords(w.id).catch(() => null))?.length !== 0) return null;
   const r = await uia.picture(w.id, width).catch(() => null), url = r ? encode(r) : '';

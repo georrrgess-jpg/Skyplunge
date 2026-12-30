@@ -24,7 +24,7 @@ function assign(rest, params, about) {
   if (!s) return values;
   // Those that are named come first: "amount 200", "with the amount 200", "subject: lunch".
   const labels = open().map((p) => ({ p, re: new RegExp(`(?:^|[\\s,]+)(?:(?:and|with|for|the|a|an|as)[\\s,]+)*(?:${p.label.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?:\\s*[:=]\\s*|\\s+(?:is |of |to be )?)(?=\\S)`, 'i') }));
-  const hits = labels.map(({ p, re }) => ({ p, m: re.exec(s) })).filter((h) => h.m).sort((a, b) => a.m.index - b.m.index);
+  const hits = labels.map(({ p, re }) => ({ p, m: re.exec(s) })).filter((h) => h.m).filter((h, _, all) => !all.some((o) => o !== h && o.m.index === h.m.index && o.p.label.length > h.p.label.length)).sort((a, b) => a.m.index - b.m.index); // "file name" is not the "file"
   const link = /^[\s,]+/;
   /** Cuts a date off the end, "200 for last Friday", if there is one to give. @returns what is left */
   const undated = (text) => {
