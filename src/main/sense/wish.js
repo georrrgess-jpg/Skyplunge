@@ -77,7 +77,9 @@ function pieces(t) {
 }
 
 // --- changes of mind ----------------------------------------------------------------------------------
-const TURN = `(?:no+(?=\\s*[,.!–—-]|\\s+(?:the|a|an|to|for|from|in|on|at|by|with|as|it|that|this|those|these|not|wait|sorry|actually|make|i|my|let's|hang|hold|scratch|only|just|don't|what's|what is|${VERB})\\b(?!\\s+(?:is|are))|$)|eh|nope|nah|wait(?! (?:for|until|till|\\d))|hang on|hold on(?! to)|sorry|oops|whoops|scratch that|strike that|forget (?:that|it)(?! |$)|correction|my (?:bad|mistake)|on second thoughts?|change of plans?|i changed my mind|or rather|rather|not that(?: one)?|never ?mind(?: that)?|i mean(?:t)?|actually|i take that back|let me rephrase(?: that)?)`;
+/** "No API and no save" is a limit; only "no, save" changes anything. */
+const BARE = '\\s+(?:sav(?:e|ing)|print(?:ing|out)?|cop(?:y|ies)|export|preview|repeats?|edits?|changes?|undo|questions?)\\s*(?:$|[,.!]|and\\b)';
+const TURN = `(?:no+(?!${BARE})(?=\\s*[,.!–—-]|\\s+(?:the|a|an|to|for|from|in|on|at|by|with|as|it|that|this|those|these|not|wait|sorry|actually|make|i|my|let's|hang|hold|scratch|only|just|don't|what's|what is|${VERB})\\b(?!\\s+(?:is|are))|$)|eh|nope|nah|wait(?! (?:for|until|till|\\d))|hang on|hold on(?! to)|sorry|oops|whoops|scratch that|strike that|forget (?:that|it)(?! |$)|correction|my (?:bad|mistake)|on second thoughts?|change of plans?|i changed my mind|or rather|rather|not that(?: one)?|never ?mind(?: that)?|i mean(?:t)?|actually|i take that back|let me rephrase(?: that)?)`;
 const TURNED = i(`^(?:(?:and|but|or|oh|um+|uh+|hmm+|so|well|yeah)[\\s,]+)*(${TURN})(?![\\w'])(?:[\\s,.!:–—-]+(?:${TURN}|oh|um+|uh+|and|please|it'?s|that'?s|let'?s (?:do|say|make it|go with)|make (?:it|that)|do|rather|say(?= ${NUMBER}))(?![\\w']))*[\\s,.!:–—-]*`);
 const FIRMLY = /scratch|strike|forget|take that back|changed? (?:my mind|of plan)|never ?mind|rephrase|no|wait|hang on|hold on|sorry|mean|correction|rather|second thought|not that/i;
 const INSTEAD = /[\s,]+(?:instead|rather)$/i;
@@ -203,6 +205,7 @@ function tidy(out) {
     const has = next && !p.when.length && HAS.exec(p.text), points = has && THAT.exec(next.text);
     if (points) {
       next.text = `${points[0]} (${has[2].trim()})${next.text.slice(points[0].length)}`;
+      next.points = true;
       p.text = p.text.slice(0, has.index);
       if (!p.text) { all.splice(n--, 1); continue; }
     }
@@ -277,7 +280,7 @@ function read(text) {
       // "No, nine is the timeline, so six to eight": the reason first, and then what they want.
       if ((SAYS.test(to) || REASON.test(to)) && !asked && !(/^(?:it|that)'s (?:the|a|an|my) /i.test(to) && open && giveWay(open.text, to.replace(/^\w+'s /, '')))) { if (/ (?:is|are|was|were) (?:fine|good|okay|ok|great|perfect|right)$|'s (?:fine|good|okay|great|perfect)$/i.test(to)) out.keep.push(to); out.context.push(to); out.pending = kind; out.why = to; continue; }
       // "Close the Ableton window, no, not that one, the other"
-      if (/^the other(?: one)?$/i.test(to) && open) { open.text = /\b(?:the|this|that) (?!other)/i.test(open.text) ? open.text.replace(/\b(?:the|this|that) (?!other)/i, 'the other ') : `${open.text}, the other one`; out.unsure ||= !/\bother tab\b/i.test(open.text); continue; } // which one that is, the screen has to tell; of tabs ../desk/doer.js knows it
+      if (/^the other(?: one)?$/i.test(to) && open) { open.text = /\b(?:the|this|that) (?!other)/i.test(open.text) ? open.text.replace(/\b(?:the|this|that) (?!other)/i, 'the other ') : `${open.text}, the other one`; out.unsure = true; continue; } // which one that is can only be seen on the screen
       if (/^(?:nothing|wrong|rubbish|what(?:'s| is| was) (?:it|that|the name).*|how do you say)$/i.test(to) || QUESTION.test(to) && /called|name|again$/i.test(to)) { out.pending = kind; continue; }
       const neither = /^not (.+)$/i.exec(to);
       if (neither) { if (!/^(?:that|this|those|these|them|it)(?: ones?)?$/i.test(neither[1])) out.off.push(neither[1]); out.pending = kind; out.why = to; mild = true; continue; }

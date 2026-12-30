@@ -276,6 +276,14 @@ module.exports = (ctx) => {
 
   return {
     engineer, which, store, start, meant,
+    /** The project that they have just worked at, in one line: for "a landing page for it". */
+    about() {
+      const p = [...store.items].sort((a, b) => b.at - a.at)[0];
+      if (!p || Date.now() - p.at > 10 * 60e3) return '';
+      let said = '';
+      try { said = JSON.parse(require('fs').readFileSync(path.join(p.dir, 'package.json'), 'utf8')).description || ''; } catch {}
+      return `${path.basename(p.dir)}${said ? `, “${String(said).slice(0, 200)}”` : ''}`;
+    },
     list: () => store.items.map((p) => ({ id: p.dir, name: `the project ${path.basename(p.dir)}${p.ok.length ? `, and that I may run ${p.ok.map((o) => o.what).join(', ')} there` : ''}`, at: p.at })), drop: (id) => store.drop(id),
   };
 };

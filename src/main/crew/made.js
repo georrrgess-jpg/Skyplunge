@@ -106,6 +106,8 @@ function meantBy(phrase, parts) {
 
 const REF = "(?:it|(?:them|these|those)(?: both| all)?|both(?: of (?:them|these|those))?|all (?:of (?:them|it)|three|four)|everything|that|this|those|these|(?:the|my|our|that|this|its) [\\w'-]+(?: (?!(?:in|into|to|on|onto|under|for|as|when|once|and|at|of|with)\\b)[\\w'-]+){0,3})";
 const WHEN = /,? (?:when|once|as soon as|after) (?:it|that|they|both|this|everything|the [\w-]+)(?:'s| is|'re| are| has| have) (?:all )?(?:ready|done|finished|there|made|written|been written)$/i;
+/** What these make consists of words and numbers: a paper about the analysis is nothing without what came of it. */
+const TELLS = /^craft:(?:latex|slides|cards|notebook)$/;
 /** "Put a render of it into the essay". */
 const JOIN = new RegExp(`^(?:then )?(?:put|insert|include|embed|place|paste|drop|lay|add|use|set|attach|stick|work) (.{2,80}?) (?:in|into|to|onto|on|on top of|under|underneath|beneath|behind|inside|at the (?:end|top|start|beginning) of|as (?:the |a |an )?[\\w -]{3,24}? (?:of|for|in|on)) (${REF})(?: as (?:a |an )?(?:pictures?|figures?|illustrations?|soundtrack|background))?$`, 'i');
 const OF = new RegExp(`\\b(?:of|from) (${REF})$`, 'i');
@@ -138,6 +140,21 @@ const more = (p, out) => {
   return !!m && (out.length === 1 || !/them/i.test(m[2] || m[3])) && !(what && (/^(?:it|them|both|everything|those|these)$/i.test(what) || tool(`make ${what}`) || words(headOf(what)).some((w) => w.length > 2 && !EMPTY.has(w) && out.some((o) => namesOf(o).is.has(w)))));
 };
 
+/** "…, 8 slides, with notes" and "… and make it an MP3" say how the thing before it is to be, and wish for no second one. */
+const SIZE = /^(?:(?:about|around|maybe|only|just|at most|up to|max(?:imum)?) )?(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|\d{1,3})(?: or \w+| to \w+|-\d{1,3})? (?:slides?|pages?|cards?|minutes?|seconds?|bars?|scenes?|questions?|frames?)\b(?! (?:about|on|of)\b)/i;
+const FORM = /^(?:make|save|export|store|turn|convert|give me|render|output)(?: (?:it|them|that|this|the \w+))?(?: (?:as|to|into|in))?(?: (?:an?|the))? (?:pdf|png|jpe?g|svg|webp|gif|mp3|mp4|mov|wav|flac|ogg|m4a|midi|stl|pptx|power ?point)s?(?: (?:file|version|format))?(?: (?:of|from) (?:it|them|that|this))?$/i;
+/** "A business card for me, name on the front": that is no name to be given. */
+const THERE = /^(?:name|address|title|date|logo|photo|text) (?:on|in|at) (?!the (?:web|internet)\b)/i;
+const HOW = /^(?:make|keep) (?:it|them|that|this) (?!into\b|for\b|with\b)/i;
+/** @returns whether it only says more about the thing before it, which a tool makes */
+function detail(p, before) {
+  const was = before && part(before.bare || before.text);
+  if (!was) return false;
+  if (SIZE.test(p) || THERE.test(p)) return true;
+  const mine = FORM.test(p) || HOW.test(p) ? part(p) : null;
+  return FORM.test(p) || (mine !== null && (!mine || mine === was));
+}
+
 /** @returns [{ text, next, bare: the same without what is only more about the thing itself }] in the order they were said */
 function pieces(text) {
   const t = unpraised(straight(text).replace(UM, '$1')).replace(/^(?:(?:ok(?:ay)?|hey|hi|so|and|now)[, ]+)*(?:bob[, ]+)?(?=\S)/i, '').replace(AT_IT, ' and also ').replace(MEANWHILE, ' and also ').replace(/^((?:make|create|design|draw|do)(?: me| us)?) both (?=an? )/i, '$1 ').replace(WHILE, (_, v) => ` and also ${plainly(v)}`).replace(LEAD, '').replace(WISHED, ''), list = clauses(t, JOINT), out = [];
@@ -155,6 +172,7 @@ function pieces(text) {
     if (out.length > 1 && isCraft(was) && more(p.replace(/\bthem\b/i, 'it'), out) && /\bthem\b/i.test(p) && out.every((o) => isCraft(part(o.bare || o.text)))) { for (const o of out) { o.bare ||= o.text; o.text += `, and ${p.replace(/\bthem\b/i, 'it')}`; } continue; }
     const [, whole, inside] = INSIDE.exec(p) || [], laid = inside && part(`make ${inside}`), into = laid && part(whole);
     if (into && laid !== into && CARRIED.test(laid)) { out.push({ text: `make ${inside}`, next }, { text: `${whole} with ${inside.replace(/^an? /i, 'the ')} in it`, next: true }); continue; }
+    if (!next && detail(p, before)) { before.bare ||= before.text; before.text += joint + raw; continue; }
     if (begins(p) || INTO.test(p) || (!THING.test(p) && !!tool(p)) || ((NEW.test(p) || /^(?:3-?d[- ]?print|set|cut|clean up|edit|master|trim|plot|wire) /i.test(p)) && !!part(p))) { out.push({ text: p, next }); continue; }
     const named = THING.test(p) && (WRITING.test(p) ? `write ${p}` : part(`make ${p}`) || (films() && WITH.test(p) && FILMED.test(`make ${p}`)) ? `make ${p}` : '');
     if (named) {
@@ -279,7 +297,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     };
     let told = false;
     for (const [, ref] of plain.matchAll(MADE_OF)) told = refer(ref, true) || told;
-    for (const [, ref] of plain.matchAll(GOES_WITH)) told = refer(ref, NEEDS.test(headOf(p)) || !isCraft(kind)) || told;
+    for (const [, ref] of plain.matchAll(GOES_WITH)) told = refer(ref, NEEDS.test(headOf(p)) || !isCraft(kind) || TELLS.test(kind)) || told;
     // "Compare three phones, make a chart of their prices and a poster about the winner": that is only known once they are compared.
     if (!after.length && parts.length) {
       const found = OUTCOME.test(plain) ? parts.findLast(looksUp) : null, theirs = THEIRS.test(plain) ? parts.at(-1) : null;

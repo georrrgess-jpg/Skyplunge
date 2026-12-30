@@ -9,6 +9,8 @@ const { programs, furnish } = require('./programs');
 
 const MOST = 25, PICTURE = 700; // turns, and what a picture is counted as
 TIMES.local = 5; // the programs answer at once: this is about what is understood, not about waiting
+/** What tells which window “the other one” is; versions before 9.0 have no such part. */
+const pointing = (() => { try { return require('../../../src/main/parts/pointing'); } catch { return null; } })();
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 let n = 0, told = '';
 const flat = (body) => body.input.map((x) => ({ role: x.role || 'report', list: typeof x.content === 'string' ? [{ text: x.content }] : x.content || x.output || [] }));
@@ -29,7 +31,10 @@ async function play(e, id, ask) {
   Object.assign(agent.settings, { get: (k) => values[k], pace: () => PACES.smart });
   const d = desktop(r, programs(e.front)), said = [], turns = [], out = { id, say: e.say, turns: 0, tokens: 0, asked: false };
   await d.ready;
+  pointing?.({ agent, input: r.input });
   furnish(d, e.front);
+  const web = agent.openUrl; // the links into the settings of Windows lead there
+  agent.openUrl = async (u, ...rest) => (/^ms-settings:/i.test(u) ? d.show('settings') : web.call(agent, u, ...rest));
   agent.socket.prewarm = async () => ({ id: 'warm', usage: { input_tokens: 1, output_tokens: 1 }, output: [] });
   agent.socket.create = async (body, { onDelta, aside }) => {
     n++;

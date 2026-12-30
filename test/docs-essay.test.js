@@ -61,6 +61,8 @@ function whole(got) {
   const kinds = got.now.kinds.filter(([, text]) => text.trim());
   assert.deepEqual(kinds.filter(([k]) => /^h/.test(k)).map(([k, text]) => [k, text]), [['h1', RIGHT[0]], ...HEADS.map((h) => ['h2', h]), ['h1', 'Works Cited']].map(([k, text]) => [kinds.find((x) => x[1] === text)[0], text]));
   for (const [, text, look] of kinds.slice(-4)) assert.match(look, /text-indent:\s*-/, `${text} hangs`);
+  assert.equal(got.pc.log.filter((l) => l === 'ctrl+enter').length, 1, 'the sources begin a page');
+  assert.deepEqual(got.questions, [], 'and nothing is asked for that');
   assert.equal(got.pc.astray, '', 'none of his keys went into their window');
   assert.match(got.pc.notes, /^(?:milk and bread )+/);
   assert.equal(got.user.strays, 0);
@@ -83,6 +85,10 @@ test('1,200 words land whole while they write in another window and Ann in the s
 test('they click elsewhere into the document in the middle of it, and the next part still comes after the last one', { skip }, async (t) => {
   const got = await essay(t, { between: { 3: (b) => b.user.clicks('The dredging of 1887') } });
   whole(got);
+});
+
+test('they click elsewhere before the new page for the sources, which still comes at the end', { skip }, async (t) => {
+  whole(await essay(t, { between: { 5: (b) => b.user.clicks('Who gained by it') } }));
 });
 
 test('they click elsewhere just while he looks whether a part has arrived', { skip }, async (t) => {
