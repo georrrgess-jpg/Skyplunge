@@ -1,11 +1,12 @@
 'use strict';
 // Circuits with an Arduino, ESP32 or Raspberry Pi Pico, or without a board. The model writes parts, nets and the sketch as one
 // short text; Bob checks it, runs it, finds the holes on the breadboard and draws it, all on the PC: see ../circuit.
+const { late } = require('../../late');
 const fs = require('fs/promises');
 const path = require('path');
 const { Worker } = require('worker_threads');
 const { PARTS } = require('../circuit/library');
-const { parse } = require('../circuit/parse');
+const { parse } = late(() => require('../circuit/parse'));
 
 const LONGEST = 45e3;
 const pins = (p) => p.pins.map((x) => x.n).join(' ');
@@ -202,6 +203,6 @@ function follows(text) {
 
 module.exports = {
   key: 'circuit', name: 'Bob’s workbench', makes: 'circuits with Arduino, ESP32 or Pico: sketch, wiring, breadboard picture, diagram', asks: '',
-  critic: 'circuit', brief, more, check, make, wants, follows,
+  critic: 'circuit', glance: false, brief, more, check, make, wants, follows,
   open: (made) => (made.files.find((f) => / wiring(?: v\d+)?\.html$/i.test(f.path)) || made.files[0])?.path,
 };

@@ -36,6 +36,7 @@ test('a verdict is read as models write it', () => {
     assert.ok(v.score > 6 && v.score < 7, String(v.score));
   }
   assert.equal(verdict.read('score: 7.5\nwrong: nothing', { about }).score, 7.5, 'one number is enough');
+  assert.deepEqual(verdict.read('score: 7\nwrong: hand: a bare ball > fingers\nchange\n<<<<\nball(1)\n====\nball(2)\n>>>>', { about }).findings.map((f) => f.place), ['hand'], 'a change without its fence is no finding');
   assert.equal(verdict.read('points: wish 9, shape 3, detail 9, surface 9, light 9', { about }).score, 6, 'a point that fails holds down the whole');
   assert.equal(verdict.read('Lovely! I would not change a thing.', { about }), null);
   assert.equal(verdict.read('', { about }), null);
@@ -143,6 +144,20 @@ test('what a thing is judged by stands with the brief, word for word the same ea
   assert.doesNotMatch(look(0), /The points:/);
   assert.match(look(0), /it says one/);
   assert.doesNotMatch(look(3), /it says one/);
+});
+
+test('nobody is asked to judge a sound by its picture: what is measured of the change decides', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-heard-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const go = async (glance) => {
+    let asked = 0, n = 0;
+    const tool = { key: 'x', name: 'X', brief: 'Write.', critic: 'nothing', glance, async make({ dir: d }) { const f = path.join(d, 'a.png'); fs.writeFileSync(f, PNG); return { files: [{ path: f }], pictures: [f], facts: {} }; } };
+    const got = await make({ tool, request: 'a beat', dir: fs.mkdtempSync(path.join(dir, 'g')), plan: critic.LEVELS.balanced, critic, craft: {}, think: async () => (n++ ? 'score: 6\nwrong: the start: too thin > double it\n```change\n<<<<\none\n====\ntwo\n>>>>\n```' : '```\none\n```'), examine: async () => (asked++, 'score: 7\nwrong: nothing\nthan before: better') });
+    return [asked, got.source, got.looks.map((l) => l.score)];
+  };
+  assert.deepEqual(await go(false), [0, 'two', [6, null]]);
+  assert.deepEqual((await go(undefined)).slice(0, 2), [1, 'two']);
 });
 
 test('the last look at two versions side by side is a short one', () => {

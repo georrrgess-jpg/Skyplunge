@@ -211,12 +211,16 @@ function load(root, name) {
   return { rig, Screen, sight, name, root };
 }
 
-/** One evening, day or year with Bob: `ask` can be called again and again. */
-async function bob(version, { pace, everything = false, apart = false, display = [1920, 1080] } = {}) {
+/**
+ * One evening, day or year with Bob: `ask` can be called again and again.
+ * @param make gives another pretend computer than rig.js, such as one with all his parts  @param defaults what the settings are besides
+ * @param reply (body, aside) => [text, changes] when the replies are not in a script  @param onBody hears of every request before it is priced
+ */
+async function bob(version, { pace, everything = false, apart = false, display = [1920, 1080], make = version.rig, defaults = {}, reply: replies, onBody } = {}) {
   const after = [];
-  const r = version.rig({ after: (f) => after.push(f) }, { approval: 'never', budget: 1e6 });
+  const r = await make({ after: (f) => after.push(f) }, { approval: 'never', budget: 1e6 });
   const server = new Server({ apart });
-  const values = { approval: 'never', budget: 1e6, instructions: '', mouse: 'instant', inkSize: 21 };
+  const values = { ...defaults, approval: 'never', budget: 1e6, instructions: '', mouse: 'instant', inkSize: 21 };
   Object.assign(r.agent.settings, { get: (k) => values[k], pace: () => pace });
   const [width, height] = display;
   const size = Object.create(version.Screen.prototype).target({ bounds: { x: 0, y: 0, width, height }, scaleFactor: 1 });
@@ -242,14 +246,15 @@ async function bob(version, { pace, everything = false, apart = false, display =
   r.uia.strip = ['Orders - Office', 'Inbox (12) - Gmail', 'Calendar', 'Weather in Ottawa'].map((name, i) => ({ name, x: 100 + i, y: 10 }));
   const socket = r.agent.socket;
   socket.create = async (body, { onDelta, aside }) => {
-    const [text, changes] = script.shift() || ['done ok'];
+    onBody?.(body, aside);
+    const [text, changes] = replies?.(body, aside) || script.shift() || ['done ok'];
     const reply = server.answer(body, text);
     due = everything && changes ? ALL : changes;
     onDelta(aside ? 'text' : 'tool', aside ? text : `${text}\n`);
     await wait(2);
     return { ...reply, output: aside ? [{ type: 'message', content: [{ text }] }, ...Array(reply.searches).fill({ type: 'web_search_call' })] : [{ type: 'custom_tool_call', call_id: `c${reply.id}` }] };
   };
-  if (version.sight) socket.prewarm = async (body) => server.answer(body, '');
+  if (version.sight) socket.prewarm = async (body) => (onBody?.(body, false, true), server.answer(body, ''));
   let shown = 0, last = 0;
   r.talk.on('cost', (total) => {
     if (total > last) shown += total - last;
@@ -257,7 +262,7 @@ async function bob(version, { pace, everything = false, apart = false, display =
   });
   await r.talk.start();
   return {
-    server,
+    r, server, paint,
     /** What he says it cost, against what the server charged. */
     shown: () => shown,
     async ask(job, meanwhile = ALL) {
@@ -525,4 +530,4 @@ async function main() {
 }
 
 if (require.main === module) main().then(() => process.exit(0), (e) => (console.error(e), process.exit(1)));
-module.exports = { Server, textTokens, imageTokens, JOBS, ALL, load, bob, everyday };
+module.exports = { Server, textTokens, imageTokens, JOBS, ALL, load, bob, earlier, table, cents, less, SMART, everyday };

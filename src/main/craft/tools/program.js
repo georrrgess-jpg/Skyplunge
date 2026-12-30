@@ -2,15 +2,17 @@
 // Small whole programs: a website, a game for the browser, a script, a tool with tests. The model writes the files, and Bob
 // does what a careful engineer does before handing over: reads them for mistakes, opens the page out of sight on a desktop and
 // on a phone, presses its buttons and keys, and runs its tests where that can harm nothing, see ../program.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { split, about, write, reread, isTest, typeOf, TRY } = require('../program/files');
+const { hide } = require('../../code/hidden');
+const { split, about, write, reread, unmask, isTest, typeOf, TRY } = require('../program/files');
 const { wants, follows } = require('../program/wishes');
 const { brief, more } = require('../program/brief');
-const page = require('../program/page');
+const page = late(() => require('../program/page'));
 const inPage = require('../program/node-in-page');
 const python = require('../program/python');
-const precise = require('../../code/precise');
+const precise = late(() => require('../../code/precise'));
 const { Finder } = require('../find');
 
 const mend = (text) => Object.assign(new Error(text), { mend: true });
@@ -32,6 +34,15 @@ const DEEDS = [
 const LOADS = /(?:^|[;{}]|#>)\s*using(?:\s|`\r?\n|<#[^]{0,200}?#>){1,20}(?:module|assembly)\b|\bImport-DscResource\b|(?:^|[;{}]|#>)[ \t]*configuration[ \t]+[\w'"$]/im;
 const hostsOf = (options) => String(options.net || '').split(/[\s;|]+/).map((h) => h.replace(/^https?:\/\/|\/.*$/g, '').toLowerCase()).filter((h) => /^[\w-]+(?:\.[\w-]+)+$/.test(h));
 
+const LETTER = { sol: '/', bsol: '\\', colon: ':', tab: '\t', newline: '\n' };
+/** A page as the browser reads its addresses: letters that are written as numbers, and breaks in the middle. */
+const spelled = (text) => text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(sol|bsol|colon|tab|newline));?/gi, (m, d, x, n) => { const c = n ? 0 : parseInt(d || x, d ? 10 : 16); return n ? LETTER[n.toLowerCase()] : c < 0x110000 ? String.fromCodePoint(c) : m; }).replace(/[\t\r\n]/g, '');
+/** Whether a page names a file on another computer: Windows would sign in there as soon as the page is opened. */
+function elsewhere(text) {
+  const s = spelled(text);
+  return /\bfile:[\\/]{2,}[^\s\\/"'`]{0,80}/i.exec(s)?.[0] || /(?:\b(?:src|href|data|poster|action|srcset|background)\s*=\s*["']?|url\(\s*["']?|@import\s*["'])\s*([\\/]*\\[\\/]+[\w.-]{1,80})/i.exec(s)?.[1] || /["'`]((?:\\\\){2}[\w.-]{1,80})/.exec(s)?.[1] || '';
+}
+
 /** What can be told without running anything. */
 function check(source, { options = {}, inputs = [] } = {}) {
   const { files, wrong } = split(source), { kind, main, names, said } = about(files, options), out = [...wrong];
@@ -49,7 +60,9 @@ function check(source, { options = {}, inputs = [] } = {}) {
       if (mod) out.push(`${name} line ${text.slice(0, mod.index).split('\n').length}: a browser refuses type="module" files on a page that is opened from a folder. Use classic scripts with defer.`);
     }
     if (kind === 'web' && /^(?:html|css|js|svg)$/.test(type)) {
-      const far = [...new Set([...text.matchAll(OUTSIDE), ...text.matchAll(CALLS)].map((m) => m[1] || m[2] || m[3]))].filter((u) => !hosts.some((h) => u.includes(`//${h}`)));
+      const far = [...new Set([...text.matchAll(OUTSIDE), ...spelled(text).matchAll(OUTSIDE), ...text.matchAll(CALLS)].map((m) => m[1] || m[2] || m[3]))].filter((u) => !hosts.some((h) => u.includes(`//${h}`)));
+      const there = elsewhere(text);
+      if (there) out.push(`${name}: no file by an address of its own (${there}). Name the files of the page as they lie beside it.`);
       if (far.length) out.push(`${name}: nothing may be loaded from the internet (${far.slice(0, 3).join(', ')}). Put it into the files, or draw it. Only when the wish cannot be met otherwise: option net=HOST.`);
     }
     if (kind === 'web' && /^js$/.test(type) && !isTest(name) && /^\s*(?:import\s+[\w{*"']|export\s+(?:default|const|function|class|let|\{))/m.test(text)) out.push(`${name}: import and export don’t work on a page that is opened from a folder. Use classic scripts that share one object.`);
@@ -159,10 +172,11 @@ async function tests({ files, names, dir, main, run, signal, may, electron }) {
   return sum;
 }
 
-async function make({ source, title, options, dir, signal, step = () => {}, run, ask, inputs = [] }) {
-  const { files } = split(source), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), lab = path.join(dir, 'lab'), electron = tool.electron(); // it is run in the lab, so that what is handed over is what was read and nothing that it made of itself
+async function make({ source, title, options, dir, signal, step = () => {}, run, ask, inputs = [], project = null }) {
+  const { files, lost } = unmask(split(source).files, project), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), lab = path.join(dir, 'lab'), electron = tool.electron(); // it is run in the lab, so that what is handed over is what was read and nothing that it made of itself
   const report = { kind, main, source: null, page: null, tests: null, trial: null, hosts: hostsOf(options) }, notes = [], tells = [], said = [];
   let pictures = [];
+  if (lost.length) tells.push(`Your key isn’t in ${lost.join(' and ')} any more. Put it in again where it says “left out”.`);
   write(files, at);
   write(files, lab);
   // The logo that another job has made belongs to the page that shows it.
@@ -219,7 +233,7 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
   const lines = names.reduce((n, f) => n + files.get(f).split('\n').length - 1, 0), order = [main, ...names.filter((n) => n !== main)];
   return {
     files: [...order.map((n) => ({ path: path.join(at, ...n.split('/')), folder: path.posix.dirname(n) === '.' ? '' : path.posix.dirname(n), what: n === main ? { web: 'open this one', script: 'the script', tool: 'the program' }[kind] : '' })), ...guests.map((i) => ({ path: path.join(at, i.name), folder: '', what: i.what || '' }))],
-    pictures, report, notes, tells, words: said.join('\n\n'),
+    pictures, report, notes, tells, words: hide(said.join('\n\n')),
     facts: { files: names.length, lines, ...(report.tests && !report.tests.not ? { tests: `${report.tests.ok} of ${report.tests.ok + report.tests.failed} passed` } : {}), ...(report.page ? { pressed: count(report.page.press.pressed, 'button') } : {}) },
   };
 }

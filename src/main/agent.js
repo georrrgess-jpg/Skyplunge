@@ -8,8 +8,10 @@ const { ApiError } = require('./openai');
 const { Thrift, LUNA, oneStep, leans } = require('./thrift');
 const { Pace } = require('./pace');
 const { outlineOf } = require('./sense/outline');
+const { wish: wishParts } = require('./sense/wish');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
+const BLIND = new Set(['click', 'double', 'right', 'drag', 'key', 'type', 'paste']); // see eachPart
 const { loading } = require('./loading');
 const { siteFor } = require('./local');
 const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps');
@@ -233,6 +235,7 @@ class Batch {
     this.completed = []; // expanded lines that ran, including a fallback instead of the line that failed
     this.title = agent.input.foregroundTitle(); // to tell whether something else has come to the front
     this.unseen = false; // it did something that may leave the screen as it is
+    this.blind = 0; // how many of them went to a place or a key, where nothing tells whether they reached what they were meant for
     this.proof = false; // it has seen words that it waited for
     this.committed = false; // the last thing it did may have been turned down, see aftermath.js
     landed.looked(agent);
@@ -627,6 +630,7 @@ class Agent extends EventEmitter {
     this.strong = false; // the small model is out of its depth here
     this.wantsAll = false; // the model asked for the full picture
     this.doubted = false; // see tookEffect
+    this.partsSeen = false; // see eachPart
     this.objections = new Set(); // see wasAccepted
     this.empty = 0; // replies without a command, see noCommand
     this.wordy = false; // what did not work last had nothing to do with the screen
@@ -1250,6 +1254,15 @@ class Agent extends EventEmitter {
       this.emit('finished');
       if (this.inbox.length && !this.halted) this.loop(); // arrived while finishing
     }
+  }
+
+  /** Resolves once nothing of a job runs any more, or after so many ms. */
+  over(ms) {
+    return new Promise((done) => {
+      if (!this.running) return done();
+      const end = () => (clearTimeout(timer), this.off('finished', end), done()), timer = setTimeout(end, ms);
+      this.on('finished', end);
+    });
   }
 
   /** Stops and lets the user decide whether it goes on. Their answer finds the job as it was. */
@@ -2062,7 +2075,7 @@ class Agent extends EventEmitter {
       }
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       if (moves(cmd) && !['type', 'key'].includes(cmd.op)) meantField.moved(this);
-      landed.moving(this, cmd);
+      await landed.moving(this, cmd, signal);
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
@@ -2070,6 +2083,7 @@ class Agent extends EventEmitter {
         batch.settled = false;
         batch.moves = (batch.moves || 0) + 1;
         if (!leavesNoTrace(cmd)) batch.acts.push(cmd.op);
+        if (BLIND.has(cmd.op)) batch.blind++;
         const box = !/\s[-–—]\s/.test(this.front()?.title || ''); // the "Save As" of a program is no document
         const writing = cmd.op !== 'scroll' && !box && WRITING.has(appOf(this.front())), typing = writing && ['key', 'type'].includes(cmd.op);
         batch.awaits = (brings(cmd) || (cmd.op === 'type' && /\n$/.test(cmd.text))) && !writing; // an address or a search, with Enter
@@ -2397,6 +2411,7 @@ class Agent extends EventEmitter {
         await this.yieldToUser(signal); // reaching for the Yes button isn't taking over
         this.granted = true;
         this.grantedFor = cmd.text;
+        batch.notes.push(`They said yes to “${short(cmd.text || 'going ahead', 80)}”.`); // or he wonders later whether he ever got an answer
         break;
       }
       case 'done':
@@ -2418,6 +2433,7 @@ class Agent extends EventEmitter {
         if (cmd.op === 'done') await this.tookEffect(batch, signal);
         if (cmd.op === 'done') await this.wasAccepted(cmd.text, batch, signal);
         if (cmd.op === 'done' && this.steps && !this.refused && !this.proven) this.proven = await this.prove(this.steps.list.length, signal, true);
+        if (cmd.op === 'done') this.eachPart(batch);
         // The original request may still name items the user unchecked.
         // Never ask the model to put them back as "missing" work.
         if (cmd.op === 'done' && !this.refused && !this.trail.noReplay && this.request && this.tried) {
@@ -2428,6 +2444,7 @@ class Agent extends EventEmitter {
         }
         if (cmd.op === 'done' && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) await landed.paper(this, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: await this.vouch(cmd.text, batch, signal) };
+        if (cmd.op === 'done' && this.owed) cmd = { ...cmd, text: await this.owed(cmd.text, signal) }; // a taught job knows how it looks when it has worked
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: landed.honest(this, cmd.text) };
         await this.heed(signal); // the checks take a while
@@ -2518,6 +2535,20 @@ class Agent extends EventEmitter {
     }
     this.doubted = true;
     throw Object.assign(new Error('Not said to the user yet: nothing on the screen has changed since. If what they wanted is there to see, repeat the done.'), { pushedBack: true });
+  }
+
+  /**
+   * A wish of several parts, or with a limit, that is called done in the same breath as clicks and keys: he has not seen what
+   * came of them. He looks once, part by part, before they hear that it is all done.
+   */
+  eachPart(batch) {
+    if (this.partsSeen || batch.known || !batch.acts.length || this.refused || this.trail.noReplay || this.stuck >= GIVE_IN) return;
+    // "All but one", "and the same on Saturday": several things in one part, which no list tells apart.
+    const { parts } = wishParts(this.goal.words()), all = /\b(?:all|every|each|both|everything|except|separately|(?:and|but|then) the same)\b/i.test(this.goal.text);
+    if (!((all && !batch.proof) || (parts.length > 1 && batch.blind > 1))) return;
+    this.partsSeen = true;
+    const list = parts.length > 1 ? parts.map((p, i) => `${i + 1}. ${short(p.text, 60)}`).join('  ') : short(this.goal.text, 160);
+    throw Object.assign(new Error(`Not said to the user yet, as you have not seen what came of the last steps. They asked for: ${list}. Is each of it there now, and nothing else changed? If so, repeat the done. Otherwise do what is missing.`), { pushedBack: true });
   }
 
   /** Nobody has looked since the last button was pressed: whether what is there now says that it went wrong. */

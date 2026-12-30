@@ -39,6 +39,9 @@ SKIES = {  # sun height, sun strength, sun colour, size of the sun, zenith, hori
 
 def studio(mood='soft', floor=None, wall=True):
   """Light and backdrop of a photo studio. mood: soft, product, warm, cool, dramatic, dark, colorful. floor: a colour or material, False for none."""
+  mood = {'bright': 'soft', 'white': 'product', 'clean': 'product', 'neutral': 'soft', 'colourful': 'colorful', 'cosy': 'warm', 'night': 'dark'}.get(mood, mood)
+  if mood in SKIES:  # what somebody means who asks for a studio of that name
+    return outdoor(mood, ground=floor)
   if mood not in STUDIO:
     raise ValueError(f'mood is one of {", ".join(STUDIO)}')
   NOTE['light'] = ('studio', mood, floor, wall)
@@ -47,6 +50,7 @@ def studio(mood='soft', floor=None, wall=True):
 def outdoor(time='noon', sun=None, ground=None, clouds=0.35):
   """Sun and sky. time: noon, morning, sunset, overcast, night, space. sun: the side it comes from in degrees, 0 is behind the viewer, 90 right.
   ground: a material for a wide plain, such as 'grass'; leave it out when there is a terrain."""
+  time = {'day': 'noon', 'midday': 'noon', 'sunny': 'noon', 'sunrise': 'morning', 'dawn': 'morning', 'evening': 'sunset', 'dusk': 'sunset', 'golden hour': 'sunset', 'cloudy': 'overcast', 'rain': 'overcast', 'rainy': 'overcast', 'midnight': 'night'}.get(time, time)
   if time not in SKIES:
     raise ValueError(f'time is one of {", ".join(SKIES)}')
   NOTE['light'] = ('outdoor', time, sun, ground, clouds)
@@ -64,6 +68,7 @@ def camera(view='three quarter', lens=None, fill=0.82, focus=None, blur=0.0, tur
   """Where it is seen from. The distance is worked out so that all of it is in the picture. view: front, three quarter, side, back, top,
   low, hero, iso, high, portrait, or (degrees around from the front, degrees up). fill: how much of the picture it takes.
   focus: only these things; blur 0 to 1: soft background; follow: goes along with this thing when it moves."""
+  view = {'front right': 'three quarter', 'perspective': 'three quarter', '3/4': 'three quarter', 'front left': (-35, 16), 'close': 'portrait', 'close up': 'portrait', 'wide': 'three quarter', 'bird': 'high', 'above': 'high'}.get(view.lower().replace('-', ' ').replace('_', ' '), view) if isinstance(view, str) else view
   if isinstance(view, str) and view.lower().replace('-', ' ').replace('_', ' ') not in VIEWS:
     raise ValueError(f'view is one of {", ".join(VIEWS)}, or two angles')
   a = VIEWS[view.lower().replace('-', ' ').replace('_', ' ')] if isinstance(view, str) else tuple(view)
@@ -137,7 +142,8 @@ def room(size=(4, 4, 2.6), floor='planks', wall='plaster', thick=0.12, windows=(
 def _subject(focus=None):
   objs = [o for o in base.meshes(focus)] if focus else base.subjects()
   # Haze and clouds round about do not decide how near the camera goes.
-  near = [o for o in objs if not o.get('bob_air') or o.name.startswith('Steam')]
+  space = NOTE['light'] and NOTE['light'][1] == 'space'
+  near = [o for o in objs if space or not o.get('bob_air') or o.name.startswith('Steam')]
   # A wide land with something small on it: what stands there is meant, and the land goes on beyond the picture.
   land = [o for o in near if o.get('bob_land')]
   wide = NOTE['light'] and NOTE['light'][0] == 'outdoor' and NOTE['light'][3]  # it goes on to the horizon: then the trees on it are only surroundings too

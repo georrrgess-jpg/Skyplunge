@@ -90,6 +90,7 @@ _add('plaster|wall|stucco', '#efeae0', 0.9, 0, ('bumps', 0.06, 30))
 _add('brick|bricks|brick wall', '#9c4b36', 0.85, 0, ('brick', '#c9c2b6'))
 _add('tiles|bathroom tiles', '#e9eef0', 0.16, 0, ('tile', '#a9adb0'), coat=0.4)
 _add('asphalt|road', '#3a3b3d', 0.9, 0, ('speckle', '#6a6a6a', 1.2))
+_add('wet asphalt|wet road|wet street', '#1b1d21', 0.24, 0, ('speckle', '#2c2e33', 1.2))
 _add('cobblestone|cobbles', '#7c7870', 0.8, 0, ('cobble', '#3b3935'))
 _add('gravel', '#918b82', 0.9, 0, ('cobble', '#4a463f'))
 # Nature
@@ -343,7 +344,7 @@ def names():
   return sorted(R)
 
 
-def recipe(kind):
+def recipe(kind, coloured=False):
   key = str(kind).strip().lower().replace('_', ' ').replace('-', ' ')
   if key in R:
     return key, R[key], None
@@ -356,6 +357,13 @@ def recipe(kind):
       return rest, R[rest], front if front in base.NAMED or front.startswith('#') else None
   if key in base.NAMED or key.startswith('#'):
     return 'matte plastic', {**R['matte plastic'], 'rough': 0.5}, key
+  # "painted steel", "wing skin": what stands last says what it is made of
+  for w in reversed(words):
+    if w in R:
+      return w, R[w], next((c for c in words if c in base.NAMED), None)
+  # A name of their own, such as "dragon wing", with a colour beside it: that says enough
+  if coloured:
+    return 'matte plastic', {**R['matte plastic'], 'rough': 0.5}, None
   import difflib
   near = difflib.get_close_matches(key, R, 3, 0.5)
   raise ValueError(f'there is no material “{kind}”{"; near to it: " + ", ".join(near) if near else ""}. A colour such as "#cc8844" works too')
@@ -367,7 +375,7 @@ def make(kind='plastic', color=None, rough=None, metal=None, bump=None, glow=Non
     return kind
   if not isinstance(kind, str):
     kind, color = 'matte plastic', kind
-  key, r, front = recipe(kind)
+  key, r, front = recipe(kind, color is not None)
   color = front if color is None else color
   full = f'{key} {color or ""} {rough} {metal} {bump} {glow} {scale} {clear} {coat} {color2} {name or ""}'
   for m in bpy.data.materials:

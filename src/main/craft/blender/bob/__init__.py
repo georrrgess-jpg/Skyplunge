@@ -1,16 +1,19 @@
 """The kit that a source uses as `bob`: short words for what experts do in Blender. What is public is listed in KIT; only that,
 and nothing of Blender's own files or settings, can be reached from a source."""
-from . import base, beings, combine, materials, motion, nature, organic, solids, stage, things
+from . import base, beings, combine, creatures, materials, motion, nature, organic, ready, solids, stage, things, vehicles
 from .base import bounds, flat_shaded, hang, shade, spline, vec
 from .beings import act, animal, anchor, person, pose, rig, wear
 from .combine import array, copy, cut, decimate, group, join, mirror, move, overlap, remove, resize, rest, ring, row, scatter, solidify, stick, turn, union
+from .creatures import monster, robot
 from .materials import paint
 from .motion import animate, fall, glow_pulse, grow, hover, settle, spin, travel
 from .nature import bush, cloud, flower, grass, island, mushroom, palm, pine, rock, terrain, tree, water
 from .organic import bend, blob, drape, fuse, refine, rough, shape, skin, taper, twist
+from .ready import balloon, boat, building, burger, desk, donut, finger_ring, fries, house, rain, shoe, skateboard, sneakers, snowman, spaceship, street_lamp, sword, treehouse
 from .solids import box, capsule, circle, cone, cushion, cylinder, gear, lathe, loft, plate, polygon, rounded, sheet, sphere, star, text, torus, tube
 from .stage import camera, exposure, floor, fly, ground, interior, light, outdoor, room, studio, turntable
-from .things import books, car, curtain, flame, lamp, plant, sofa, steam, wheel
+from .things import books, curtain, flame, lamp, plant, sofa, steam, wheel
+from .vehicles import bike, car
 
 
 def mat(kind='plastic', color=None, **k):
@@ -78,8 +81,9 @@ blob fuse skin shape rough refine bend twist taper drape
 cut union overlap join group copy mirror row ring array scatter move turn resize size_to rest stick hang remove solidify decimate mend
 mat paint shade flat_shaded materials_list bounds spline units air scenery got all_objects
 tree pine palm bush rock terrain island grass flower mushroom cloud water
-person animal wear anchor pose act rig
-car wheel plant books sofa lamp curtain steam flame
+person animal robot monster wear anchor pose act rig
+car bike wheel plant books sofa lamp curtain steam flame
+balloon boat building burger desk donut finger_ring fries house rain shoe skateboard sneakers snowman spaceship street_lamp sword treehouse
 studio outdoor interior camera turntable fly light exposure ground floor room
 animate spin travel hover fall settle grow glow_pulse'''.split()
 
@@ -107,5 +111,43 @@ def _kindly(make):
   return one
 
 
-READY = 'tree pine palm bush terrain island flower mushroom cloud water person animal car wheel plant books sofa lamp curtain steam flame'.split()
-KIT = {n: _kindly(globals()[n]) if n in READY else globals()[n] for n in NAMES}
+READY = 'tree pine palm bush terrain island flower mushroom cloud water person animal robot monster car bike wheel plant books sofa lamp curtain steam flame balloon boat building burger desk donut finger_ring fries house shoe skateboard sneakers snowman spaceship street_lamp sword treehouse'.split()
+
+# Other words for the same thing, as those who know Blender itself or another kit write them.
+SAME = {'radius': 'r', 'height': 'h', 'depth': 'h', 'width': 'w', 'thickness': 'thick', 'color': 'mat', 'colour': 'color', 'material': 'mat', 'location': 'at', 'loc': 'at', 'position': 'at', 'pos': 'at', 'center': 'at',
+        'rotation': 'rot', 'rotate': 'rot', 'h': 'height', 'segments': 'sides', 'vertices': 'sides', 'text': 'body', 'strength': 'power', 'energy': 'power', 'mode': 'kind', 'type': 'kind', 'smoothness': 'soft', 'count': 'n', 'number': 'n'}
+# What only refines a thing may be missing where a thing does not know it. Anything else that is unknown is told.
+EXTRA = {'lowpoly', 'seed', 'name', 'bevel', 'sides', 'detail', 'smooth', 'soft', 'cute', 'shadow', 'segments'}
+
+
+def forgiving(f, more=()):
+  """Takes other names for what a word of the kit knows, and does without what does not matter."""
+  import functools
+  import inspect
+  p = inspect.signature(f).parameters
+  if not inspect.isfunction(f) or any(x.kind == x.VAR_POSITIONAL for x in p.values()):
+    return f
+  every = set(p) | set(more)
+  if any(x.kind == x.VAR_KEYWORD for x in p.values()):  # what it only hands on
+    on = {'cone': solids.cylinder, 'torus': solids.lathe, 'capsule': solids.tube, 'gear': solids.plate, 'island': nature.terrain, 'mat': materials.make}.get(f.__name__)
+    every |= set(inspect.signature(on).parameters) if on else set()
+    every |= set() if f.__name__ in ('mat', 'island') else set(inspect.signature(base.finish).parameters)
+
+  @functools.wraps(f)
+  def g(*a, **k):
+    out = {}
+    given = set(list(p)[:len(a)])
+    for key, v in k.items():
+      if key not in every:
+        as_ = SAME.get(key)
+        if as_ in every and as_ not in k and as_ not in given:
+          key = as_
+        elif key in EXTRA:
+          continue
+      out[key] = v
+    return f(*a, **out)
+  return g
+
+
+KIT = {n: forgiving(_kindly(globals()[n]), ('name', 'rot', 'on', 'parent')) if n in READY else forgiving(globals()[n]) for n in NAMES}
+globals().update(KIT)

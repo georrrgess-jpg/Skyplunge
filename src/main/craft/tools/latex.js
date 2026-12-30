@@ -2,15 +2,16 @@
 // Papers, lab reports, thesis chapters, letters, CVs, slides and exams in LaTeX. The project is checked here first, see
 // ../latex/project.js, becomes a PDF when there is a TeX on the PC, and always a zip that Overleaf takes. Sources are only
 // ever those that were really found in the open catalogues or that the user has given; the model cannot add one.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { look, bib, letters, lacks } = require('../latex/project');
-const build = require('../latex/build');
+const { look, bib, letters, lacks } = late(() => require('../latex/project'));
+const build = late(() => require('../latex/build'));
 const given = require('../study/given');
 const { heard } = require('../study/phrases');
-const { preview } = require('../notebook/data');
-const { make: zip } = require('../../rules/pages');
-const { hide } = require('../../code/hidden');
+const { preview } = late(() => require('../notebook/data'));
+const { make: zip } = late(() => require('../../rules/pages'));
+const { hide } = late(() => require('../../code/hidden'));
 
 const mend = (text) => Object.assign(new Error(text), { mend: true });
 const TAKES = /\.(?:tex|bib|docx|md|markdown|txt|pdf|csv|tsv|xlsx|png|jpe?g)$/i, PIC = /\.(?:png|jpe?g)$/i, SHEET = /\.(?:csv|tsv|xlsx)$/i, WORDS = /\.(?:docx|md|markdown|txt|pdf)$/i;
@@ -174,7 +175,7 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
   if (open.length) tells.push(`Only you can fill in: ${open.slice(0, 8).join(', ')}${open.length > 8 ? ` and ${open.length - 8} more` : ''}. They stand in double brackets.`);
   if (p.cites.length && ready.works?.length) tells.push(`I found the ${p.cites.length === 1 ? 'source' : `${p.cites.length} sources`} in open catalogues; only the search words went there. I know their abstracts at most, so read them before you hand it in.`);
   return {
-    files, pictures, tells, notes: made ? [] : [lacking ? `It was not made into a PDF, as their TeX lacks ${lacking}.` : 'It was not made into a PDF, as there is no TeX here.'], look: p, warnings: made?.warnings || [], pages: made?.pages || 0, open, kind: options.kind,
+    files, pictures, tells, ...(!made && { unseen: true }), notes: made ? [] : [lacking ? `It was not made into a PDF, as their TeX lacks ${lacking}.` : 'It was not made into a PDF, as there is no TeX here.'], look: p, warnings: made?.warnings || [], pages: made?.pages || 0, open, kind: options.kind,
     facts: { ...(made ? { pages: made.pages } : {}), words: p.words, ...(p.cites.length ? { sources: p.cites.length } : {}), ...(p.labels.some((l) => /^fig/i.test(l)) ? { figures: p.labels.filter((l) => /^fig/i.test(l)).length } : {}) },
   };
 }

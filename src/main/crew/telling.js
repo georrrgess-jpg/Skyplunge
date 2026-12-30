@@ -23,7 +23,7 @@ function kindOf(j, finished) {
 
 /** What came of one job, in its own words. */
 function said(j, kind) {
-  const line = j.line || `I couldn’t finish “${j.title}”: ${j.problem || 'no answer came'}.`;
+  const line = j.line || `I couldn’t finish “${j.title}”: ${(j.problem || 'no answer came').replace(/[.\s]+$/, '')}.`;
   const more = kind === 'part' && !/\b(?:missing|incomplete|not complete|broke off|cut off|not all|only what)\b/i.test(line) ? ` That one isn’t complete, so please check it.` : '';
   const left = j.left?.length ? ` So I haven’t begun ${named(j.left)}.` : '';
   return more || left ? `${whole(line)}${more}${left}` : line;
@@ -61,8 +61,13 @@ function telling(told, { all = told, open = 0, finished }) {
     return { title, done, of, text: every.length > 2 && !open && done < of ? `${whole(line)} ${tally({ done, yours, of })}` : line };
   }
   const made = things(jobs, kind, { done, of, open });
-  if (made) return { title, done, of, text: made };
-  const lines = jobs.map((j) => whole(said(j, kind.get(j)))), short = jobs.length <= 3 && lines.reduce((n, l) => n + words(l), 0) <= WORDS;
+  if (made) {
+    // What one of them grew out of was asked for as well: the model whose picture is in the essay now.
+    const also = every.filter((j) => !jobs.includes(j) && j.data?.tool && kind.get(j) === 'done');
+    return { title, done, of, text: also.length && done === of ? `${made} ${named(also)} ${also.length > 1 ? 'are' : 'is'} there, too.` : made };
+  }
+  // Where a tool has failed at one thing, the others are named as things, too, as they are when all is ready.
+  const fell = jobs.some((j) => kind.get(j) === 'bad' && j.kind === 'craft'), lines = jobs.map((j) => (fell && kind.get(j) === 'done' && isThing(j) ? `“${aloud(j.title)}” is ready.` : whole(said(j, kind.get(j))))), short = jobs.length <= 3 && lines.reduce((n, l) => n + words(l), 0) <= WORDS;
   const good = is('done'), rest = jobs.filter((j) => !good.includes(j)), count = done < of && every.length > 2 && !open ? tally({ done, yours, of }) : '';
   if (short) return { title, done, of, text: [count, ...lines].filter(Boolean).join(' ') };
   // The one that the others were for has something to say; of the rest it is enough that they are done.

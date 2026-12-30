@@ -17,6 +17,7 @@ const FEED = 3200; // letters of a message of the program that the model gets
 const NEXT = 768; // pixels: the longer side of a second picture, which only adds to the first
 const PRAISE = 8.5; // a maker that gives itself so much at the first look is not believed without a second one
 const SHOWN = 4; // pictures of what the user has named, before the first word
+const FULL = /\bENOSPC\b|No space left on device|not enough space on the disk/i; // whatever the model writes, it would not help
 const ASKS = 4; // findings that go back in one round: more at a time are mended worse
 
 /** @param judge who gives the verdicts: 'other', 'self', or '' when nobody does. The same for every job with this tool at this level, as the cache wants it. */
@@ -61,11 +62,12 @@ async function make({ tool, request, given = '', ready = null, project = null, d
   const { versions } = course;
   const about = (text, chosen, into) => ({ source: text, title: title || tool.name, options: chosen, dir: into, program, finishes: !!tool.finish, signal, step, project, request, given, ready, ask, hear, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, room: ROOM, ...how }) });
   const words = (v) => (tool.words && v.words) || '', shown = (v) => (tool.eye === false ? [] : v.pictures || []); // one with eye: false is judged by its figures
-  /** A judge who sees nothing but the wish, the picture and the figures. What he can not see he does not judge, and one that does not answer stops nothing. */
+  /** text: what a reader gets to read, where words are only what the maker needs to know.
+   * A judge who sees nothing but the wish, the picture and the figures. What he can not see he does not judge, and one that does not answer stops nothing. */
   async function judge(v, { small = false, than = null } = {}) {
     step(small ? 'Taking a last look' : 'Looking at it as a critic');
     try {
-      return await critic.judge({ kind, request: project?.brief ? `${request}\n(It is a change to what was asked for as: ${project.brief})` : request, v: { ...v, words: words(v), pictures: shown(v) }, before: than && { ...than, words: words(than), pictures: shown(than) }, small, taste, signal, think: examine });
+      return await critic.judge({ kind, request: project?.brief ? `${request}\n(It is a change to what was asked for as: ${project.brief})` : request, v: { ...v, words: v.text || words(v), pictures: shown(v) }, before: than && { ...than, words: than.text || words(than), pictures: shown(than) }, small, taste, signal, think: examine });
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
       console.error('Critic:', e.message);
@@ -143,7 +145,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     try {
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
-      else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true, inner: true });
+      else throw Object.assign(new Error(project && !last && reply.done ? 'Nothing has been changed yet. They know it as it is and asked for this, so they want more of it than there is: change it so that they notice. If it really can’t be, answer cannot with what it does already.' : 'There was no source in that. Answer with one fenced block.'), { mend: true, inner: true });
       if (EMPTY.test(source)) throw Object.assign(new Error('There are thousands of blanks in a row in it. Write it without them.'), { mend: true, inner: true });
       const bad = tool.check?.(source, { options, ready, request, project }) || [];
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true, inner: true });
@@ -176,6 +178,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       course.sent++;
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
+      if (e.mend && FULL.test(e.message)) e = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' });
       if (!e.mend) { if (enough(e)) break; throw e; }
       if (++mends > MENDS) { if (versions.length) break; throw new Error(e.inner ? 'I couldn’t get it to work. I tried it several ways.' : `I couldn’t get it to work: ${e.message.split('\n')[0].slice(0, 160)}`); }
       fault = e.message;
@@ -183,9 +186,10 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     }
   }
   if (!versions.length) throw new Error('I couldn’t make it.');
-  // The last change has not been seen by anybody yet: a small look at both, side by side, before it may take the place of the other.
+  // What can be measured of a sound or a circuit has been measured by now, and nobody hears it in a picture. For everything else:
+  // the last change has not been seen by anybody yet: a small look at both, side by side, before it may take the place of the other.
   const end = versions.at(-1), before = versions.length > 1 ? critic.best(versions.slice(0, -1)) : null;
-  if (!cut && glance && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
+  if (!cut && glance && tool.glance !== false && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
   const pick = course.best;
   if (cut) pick.tells = [...(pick.tells || []), 'I was interrupted before I had looked it over to the end, so have a look at it yourself.'];
   // What takes long and nobody has to look at, such as the files for a printer, is only made of the version that stays.
@@ -203,9 +207,11 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       pick.tells = [...(pick.tells || []), 'I couldn’t write all of its files, only those you find there.'];
     }
   }
+  // Typesetting that nobody has seen gets no number, whatever its maker thinks of the words.
+  if (pick.unseen) for (const v of [pick, ...versions]) Object.assign(v, { score: null, points: [] });
   return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '',
     findings: [...new Set([...pick.local.findings.filter((f) => f.grave).map((f) => f.what), ...pick.findings])], // what is measured is no matter of taste, so it is told first
-    points: pick.points || [], turns: course.sent, why: course.why, looks: course.rounds };
+    points: pick.points || [], turns: course.sent, why: course.why, looks: pick.unseen ? [] : course.rounds };
 }
 
 module.exports = { make, COMMON };

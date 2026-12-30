@@ -157,9 +157,13 @@ function forest(rows) {
 let PLAIN = []; // the ordinary moments
 const L2 = 2;
 const round = (w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Math.round(v * 1000) / 1000]));
-function together(cases, words) {
-  const rows = [...cases, ...PLAIN].map((c) => ({ x: signs(c.x.text, sceneOf(c.x, c.known), c.words || words), y: c.x.forHim ? 1 : 0, w: c.words ? 1 : 0.7 + c.x.harm * 0.3 }));
-  return { words, signs: round(regress(rows, { l2: L2, rounds: 400 })), trees: forest(rows) };
+const COUNTS = 2; // a sentence of a moment that was written down, against one of the plain lists
+const alone = ({ x }) => x.bob === 'awake' && !/^(?:answer|yesno|flow|correction|half|echo)$/.test(x.kind); // "the green ones" was for him because he had asked, not by its words
+/** The words learn from the moments as well. What a sentence is weighed by here comes from weights that have never seen it, or the rest would learn to trust the words too much. */
+function together(cases, said) {
+  const its = (list) => list.filter(alone).map(({ x }) => ({ text: x.text, y: x.forHim ? 1 : 0, w: COUNTS })), without = [0, 1, 2, 3, 4].map((k) => wordWeights([...said, ...its(cases.filter((_, i) => i % 5 !== k))]));
+  const rows = [...cases, ...PLAIN].map((c, i) => ({ x: signs(c.x.text, sceneOf(c.x, c.known), c.words || without[i % 5]), y: c.x.forHim ? 1 : 0, w: c.words ? 1 : 0.7 + c.x.harm * 0.3 }));
+  return { words: wordWeights([...said, ...its(cases)]), signs: round(regress(rows, { l2: L2, rounds: 400 })), trees: forest(rows) };
 }
 function tally(cases, all) {
   const t = { acts: 0, shows: 0, of: 0, silent: 0, asks: 0, his: 0, wrong: [] };
@@ -183,11 +187,17 @@ async function main() {
   PLAIN.forEach((c, i) => (c.known = kinds[i]));
   const read = (n) => fs.readFileSync(corpus(n), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), first = read('addressed.jsonl'), list = [...first, ...read('addressed-more.jsonl')], known = await whatIsKnown(list), cases = list.map((x, i) => ({ x, known: known[i] }));
   const say = (t) => `not for him: ${t.acts} done, ${t.shows} shown of ${t.of}; for him: ${t.silent} missed, ${t.asks} shown of ${t.his}`;
+  const other = process.argv.find((a) => /^--try=/.test(a))?.slice(6);
+  if (other) { // the weights as they are, on moments from another file
+    const them = fs.readFileSync(other, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), what = await whatIsKnown(them), t = tally(them.map((x, i) => ({ x, known: what[i] })), JSON.parse(fs.readFileSync(path.join(__dirname, '../src/main/addressed-weights.json'), 'utf8')));
+    if (process.argv.includes('--each')) console.log(t.wrong.sort().join('\n'));
+    return void (console.log(say(t)), process.exit(0));
+  }
   if (process.argv.includes('--check')) {
     // Each part takes a while, and none needs another.
     const { fork } = require('node:child_process'), part = process.argv.find((a) => /^--part=/.test(a))?.slice(7);
     const splits = [...[0, 1, 2, 3, 4].map((k) => [cases.filter((_, i) => i % 5 !== k), cases.filter((_, i) => i % 5 === k)]), [cases.slice(first.length), cases.slice(0, first.length)], [cases.slice(0, first.length), cases.slice(first.length)]];
-    if (part) return void process.send(tally(splits[part][1], together(splits[part][0], words)), () => process.exit(0));
+    if (part) return void process.send(tally(splits[part][1], together(splits[part][0], said)), () => process.exit(0));
     const done = [], left = splits.map((_, k) => k), next = async () => {
       for (let k; (k = left.shift()) !== undefined; ) done[k] = await new Promise((r) => fork(__filename, ['--check', `--part=${k}`], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }).once('message', r));
     };
@@ -197,7 +207,7 @@ async function main() {
     console.log(`in five parts, each unseen:  ${say(sum)}\nthe first by the second:     ${say(done[5])}\nthe second by the first:     ${say(done[6])}`);
     process.exit(0);
   }
-  const all = together(cases, words);
+  const all = together(cases, said);
   // Plain orders from the other collections, which nothing here has learned from, in a quiet room.
   const kept = JSON.parse(fs.readFileSync(corpus('held.json'), 'utf8')), fresh = JSON.parse(fs.readFileSync(corpus('fresh.json'), 'utf8'));
   const orders = [...Object.entries(kept).filter(([k]) => k !== 'lookalikes').flatMap(([, l]) => l), ...fresh.commands, ...JSON.parse(fs.readFileSync(corpus('sense.json'), 'utf8')).held].map(([text]) => ({ text, forHim: true, harm: 1, kind: 'plain', bob: 'awake', front: FRONTS[0], sound: '', call: false, level: 0, tone: 0, overlap: 0 }));

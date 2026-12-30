@@ -34,9 +34,10 @@ const fs = require('fs');
 const path = require('path');
 
 const dir = path.join(__dirname, 'packs');
+// A section that depends on what is on this PC is a getter: copied with `...` it would stay what it was while Bob started.
 const PACKS = (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
   .filter((f) => f.endsWith('.js'))
-  .map((f) => ({ name: f, order: 50, ...require(path.join(dir, f)) }))
+  .map((f) => Object.defineProperties({ name: f, order: 50 }, Object.getOwnPropertyDescriptors(require(path.join(dir, f)))))
   .sort((a, b) => a.order - b.order || (a.name < b.name ? -1 : 1));
 
 // Each name has one meaning, as a second pack with the same one would silently take it away from the first: test/ops.test.js sees to that.

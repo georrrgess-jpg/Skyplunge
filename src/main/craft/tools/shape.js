@@ -1,10 +1,10 @@
 'use strict';
 // Exact solid parts: to print, to cut with a laser, or for Tinkercad. The model writes the shape as a small OpenSCAD source with
 // named sizes; everything else is worked out here on the PC, without any program: see ../shape.
+const { late } = require('../../late');
 const path = require('path');
 const { Worker } = require('worker_threads');
-const { Reader, KNOWN } = require('../shape/scad');
-const { NAMES } = require('../shape/library');
+const { Reader } = late(() => require('../shape/scad'));
 
 const LONGEST = 90e3;
 
@@ -99,7 +99,7 @@ function check(source) {
   if (source.length > 60000) return ['The source is too long. A shape needs a few hundred lines at most.'];
   let program;
   try { program = new Reader(source).program(); } catch (e) { return [e.message]; }
-  const own = new Set([...KNOWN, ...NAMES]);
+  const own = new Set([...require('../shape/scad').KNOWN, ...require('../shape/library').NAMES]);
   const names = (list) => { for (const s of list) { if (s.do === 'module' || s.do === 'function') own.add(s.name); if (s.body) names(s.body); if (s.other) names(s.other); } };
   names(program);
   const gone = { import: 'Files cannot be brought in. Build the form from the pieces that are known', surface: 'Files cannot be brought in', projection: 'projection() is not known here. Draw the outline itself', assign: 'Use let() instead of assign()' };
