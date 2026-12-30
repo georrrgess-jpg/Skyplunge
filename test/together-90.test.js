@@ -137,3 +137,30 @@ on('a pause holds a thing between two versions, and what waits for a program tha
   assert.equal(w.craft.list().length, 1);
   void inTime; void unzip;
 });
+
+const REAL = { slides: require('../src/main/craft/tools/slides'), program: require('../src/main/craft/tools/program') };
+const PAGE = `title: Fox Coffee
+\`\`\`
+=== index.html ===
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fox Coffee</title></head><body><h1>Fox Coffee</h1><img src="poster.png" alt="The logo"></body></html>
+\`\`\``;
+const says = (told) => (/Go on with “Foxes”/.test(told) ? '```change\n<<<<\ntitle: A fox sees with its ears\n====\ntitle: Foxes hear mice\n>>>>\n```' : /expert for Slides/.test(told) ? 'title: Foxes\n```\n== picture\npicture: fox.png | A fox\ntitle: A fox sees with its ears\n```' : /expert for Small programs/.test(told) ? PAGE : '');
+
+on('Bob’s own slides and websites really take in what another job has made', { real: REAL, tools: ['blender', 'music', 'picture', 'slides', 'film', 'program'], says }, async (w) => {
+  await w.tell('build a low-poly fox in Blender and make slides with a render of it');
+  await w.over();
+  const deck = w.told.at(-1).card, file = [path.join(w.dir, 'Bob')].flatMap((d) => fs.readdirSync(d, { recursive: true }).map((f) => path.join(d, f))).find((f) => /\.pptx$/.test(f));
+  assert.ok(file, JSON.stringify(deck));
+  assert.ok(fs.readFileSync(file).includes('ppt/media/'), 'the render is in the deck');
+  fs.rmSync(path.join(w.dir, 'bob-craft'), { recursive: true, force: true }); // as after a restart
+  await w.tell('use a shorter title in the slides');
+  await w.over();
+  const [again] = w.craft.shelf.list();
+  assert.deepEqual([again.title, again.version, /picture: fox\.png \| A fox\ntitle: Foxes hear mice/.test(again.source)], ['Foxes', 2, true], last(w));
+  assert.ok(fs.readFileSync(again.files[0].path).includes('ppt/media/'), 'and still in the next version');
+  await w.tell('design a logo for Fox Coffee and a website that shows it');
+  await w.over();
+  const site = fs.readdirSync(path.join(w.dir, 'Bob'), { recursive: true }).map(String);
+  const page = site.find((f) => /index\.html$/.test(f));
+  assert.ok(page && site.includes(path.join(path.dirname(page), 'poster.png')), site.join(' '));
+});

@@ -31,14 +31,14 @@ const DEEDS = [
 const hostsOf = (options) => String(options.net || '').split(/[\s;|]+/).map((h) => h.replace(/^https?:\/\/|\/.*$/g, '').toLowerCase()).filter((h) => /^[\w-]+(?:\.[\w-]+)+$/.test(h));
 
 /** What can be told without running anything. */
-function check(source, { options = {} } = {}) {
+function check(source, { options = {}, inputs = [] } = {}) {
   const { files, wrong } = split(source), { kind, main, names, said } = about(files, options), out = [...wrong];
   if (!files.size) return out.length ? out : ['There is no file in it.'];
   if (said && said !== main) out.push(`main=${said}, but there is no such file.`);
   else if (!main) out.push(kind === 'web' ? 'There is no .html file to open.' : 'There is no file to start.');
-  const hosts = hostsOf(options), all = new Map([...files].filter(([n]) => names.includes(n)));
+  const hosts = hostsOf(options), all = new Map([...files].filter(([n]) => names.includes(n))), beside = new Map([...inputs.map((i) => [i.name, null]), ...all]);
   for (const [name, text] of all) {
-    for (const problem of precise.check(name, text, { files: all })) out.push(`${name} ${problem}`);
+    for (const problem of precise.check(name, text, { files: beside })) out.push(`${name} ${problem}`);
     for (const [re, what] of EMPTY) { const m = re.exec(text); if (m) out.push(`${name} line ${text.slice(0, m.index).split('\n').length}: ${what}.`); }
     const type = typeOf(name);
     if (kind === 'web' && type === 'html') {
@@ -132,11 +132,14 @@ async function tests({ files, names, dir, main, run, signal, may, electron }) {
   return sum;
 }
 
-async function make({ source, title, options, dir, signal, step = () => {}, run, ask }) {
+async function make({ source, title, options, dir, signal, step = () => {}, run, ask, inputs = [] }) {
   const { files } = split(source), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), electron = tool.electron();
   const report = { kind, main, source: null, page: null, tests: null, trial: null, hosts: hostsOf(options) }, notes = [], tell = [], said = [];
   let pictures = [];
   write(files, at);
+  // The logo that another job has made belongs to the page that shows it.
+  const guests = inputs.filter((i) => !files.has(i.name) && source.includes(i.name));
+  for (const i of guests) fs.copyFileSync(i.path, path.join(at, i.name));
   if (names.some((n) => n.endsWith('.py'))) {
     await pythonHere();
     if (snake) {
@@ -187,7 +190,7 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
 
   const lines = names.reduce((n, f) => n + files.get(f).split('\n').length - 1, 0), order = [main, ...names.filter((n) => n !== main)];
   return {
-    files: order.map((n) => ({ path: path.join(at, ...n.split('/')), folder: path.posix.dirname(n) === '.' ? '' : path.posix.dirname(n), what: n === main ? { web: 'open this one', script: 'the script', tool: 'the program' }[kind] : '' })),
+    files: [...order.map((n) => ({ path: path.join(at, ...n.split('/')), folder: path.posix.dirname(n) === '.' ? '' : path.posix.dirname(n), what: n === main ? { web: 'open this one', script: 'the script', tool: 'the program' }[kind] : '' })), ...guests.map((i) => ({ path: path.join(at, i.name), folder: '', what: i.what || '' }))],
     pictures, report, notes, tell, words: said.join('\n\n'),
     facts: { files: names.length, lines, ...(report.tests && !report.tests.not ? { tests: `${report.tests.ok} of ${report.tests.ok + report.tests.failed} passed` } : {}), ...(report.page ? { pressed: count(report.page.press.pressed, 'button') } : {}) },
   };

@@ -60,11 +60,11 @@ module.exports = {
   knows: true,
   follows: (text, made) => wishes.followsAudio(text, made),
 
-  async look({ request, given, project, dir, signal, step, run, ask, files, hear }) {
+  async look({ request, given, after = [], project, dir, signal, step, run, ask, files, hear }) {
     step('Finding the recording');
     let old = [];
     try { old = JSON.parse(project?.options?.media || '[]').filter((f) => fs.existsSync(f)); } catch {}
-    const found = await pick({ request, found: files, kind: 'audio', most: 40 }).catch((e) => { if (old.length) return []; throw e; });
+    const found = await pick({ request, brought: after, found: files, kind: 'audio', most: 40 }).catch((e) => { if (old.length) return []; throw e; });
     // What a project was made from comes first, so that a1 stays a1. What it made itself is no new recording.
     const own = new Set((project?.files || []).map((f) => path.resolve(f.path))), all = [...old, ...found.filter((f) => !old.includes(f) && !own.has(f))].slice(0, 40), into = path.join(dir, 'in'), media = {}, words = {}, pictures = [];
     fs.mkdirSync(into, { recursive: true });

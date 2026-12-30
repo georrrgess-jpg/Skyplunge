@@ -58,7 +58,7 @@ module.exports = {
   asks: '', // it is all Bob’s own
   wants: (text) => require('../picture/wishes').wants(text),
   follows: (text, made) => require('../picture/wishes').follows(text, made),
-  brief, critic: 'picture',
+  brief, critic: 'picture', paths: true,
   check(source, { options = {} } = {}) {
     const { wrong } = read(source), sizes = [options.size, ...String(options.also || '').split(/\s*[+,]\s*|\s+and\s+/)].filter(Boolean);
     return [...wrong, ...sizes.filter((s) => !sizeOf(s)).map((s) => `options: there is no size “${s}”`)];
