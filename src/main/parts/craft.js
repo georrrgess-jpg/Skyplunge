@@ -88,6 +88,8 @@ module.exports = (ctx) => {
   }
 
   const last = () => { const p = shelf.list()[0]; return p && Date.now() - p.at < FRESH_MS ? p : null; };
+  /** “Make Orchard Catch harder”, also a week later: whoever says its name means it. */
+  const named = (text) => shelf.list().find((p) => p.title.length > 3 && new RegExp(`(?<![\\p{L}\\p{N}])${p.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(text)) || null;
   const open = async (id) => {
     const p = shelf.get(id), tool = p && craft.tools.get(p.tool), file = p && (tool?.open?.(p) || p.files[0]?.path);
     if (!file || !fs.existsSync(file)) return 'That file isn’t where I put it any more.';
@@ -98,7 +100,7 @@ module.exports = (ctx) => {
     order: 7.155, brief: 'make something in a program such as Blender',
     match(text, info = {}) {
       if (info.wasAsked || info.practice || info.running) return null;
-      const tool = craft.wanted(text), p = !tool && last();
+      const tool = craft.wanted(text), p = !tool && (named(text) || last());
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
       if (p && ON.test(text) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
       return null;

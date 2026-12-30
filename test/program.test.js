@@ -135,5 +135,10 @@ test('said to Bob, it is a job beside the others; then “add a dark mode” goe
   await b.talk.submit('add a dark mode');
   await until(() => b.ctx.parts.craft.list()[0].version === 2, 20000);
   assert.match(fs.readFileSync(path.join(p.folder, 'css', 'style.css'), 'utf8'), /prefers-color-scheme/);
+  // Next week, by its name
+  p.at = b.ctx.parts.craft.list()[0].at = 1;
+  replies.push('```change\n<<<<\n<h1 class="big">Hello</h1>\n====\n<h1 class="big">Welcome</h1>\n>>>>\n```', 'done It says welcome now.');
+  await b.talk.submit('change the heading of Tea House to welcome');
+  await until(() => b.ctx.parts.craft.list()[0].version === 3, 20000);
   assert.equal(b.requests.length, 0, 'the model that works the screen was not needed');
 });
