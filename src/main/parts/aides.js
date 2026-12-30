@@ -22,7 +22,8 @@ const planner = require('../aides/planner');
 const notes = require('../aides/notes');
 const { Tools, TOOLS } = require('../aides/tools');
 const { hand } = require('../aides/hand');
-const { Projects, next, standing, nextLine, sheet, known: knownOf, nameOf } = require('../aides/projects');
+const { collect } = require('../craft/inputs');
+const { Projects, next, standing, nextLine, sheet, known: knownOf, before, nameOf } = require('../aides/projects');
 const { understand } = require('../aides/says');
 const { isPrivate } = require('../hearing');
 
@@ -411,7 +412,7 @@ module.exports = (ctx) => {
       const file = path.join(folderOf(p), `${String(s.id).padStart(2, '0')} ${nameable(s.title)}.md`);
       const to = fs.existsSync(file) ? file.replace(/\.md$/, ` ${Date.now().toString(36)}.md`) : file;
       fs.writeFileSync(to, `${text}\n`);
-      book.file_(p, to, s.brings);
+      book.made(p, s.id, [to]);
       const undo = parts().undo?.inside;
       if (undo) require('../undo/hands').stamp(to).then((stamp) => undo.done({ op: 'made', how: 'text', time: Date.now(), to, stamp }, { text: `“${s.title}”` })).catch(() => {});
       return to;
@@ -429,7 +430,7 @@ module.exports = (ctx) => {
   }
   function finished(p, s, out, dir) {
     if (p.steps.find((x) => x.id === s.id)?.state !== 'going') return; // left out or ticked off meanwhile, and so it stays
-    if (!offRecord()) for (const f of [...out.diff.made, ...out.diff.changed].slice(0, 30)) book.file_(p, path.join(dir, f), '');
+    if (!offRecord()) book.made(p, s.id, [...out.diff.made, ...out.diff.changed].slice(0, 24).map((f) => path.join(dir, f)));
     mark(p, s.id, { state: out.done ? 'done' : 'open', result: [out.line, out.answer].filter(Boolean).join('\n').slice(0, 1500) });
     if (p.kind === 'code' && out.done) hands(p, s.who).catch((e) => console.error('Aides:', e.message));
   }
@@ -450,18 +451,58 @@ module.exports = (ctx) => {
     fs.writeFileSync(file, `${notes.handover(p)}\n`);
     return { file, how: 'made' };
   }
-  /** Begins a step. @param aide somebody else than the plan says */
-  async function go(id, n = 0, aide = '', signal) {
+  /** What the steps before have made and is still there. */
+  const madeBefore = (p, s) => [...new Map(before(p, s).flatMap((x) => (x.files || []).filter((f) => fs.existsSync(f)).map((f) => [f, { path: f, what: x.brings, from: x.title }]))).values()];
+  /** For a program that sees only its folder: copies in a folder of their own, and nothing there is written over. */
+  function laid(p, s, dir) {
+    const inside = (f) => !path.relative(dir, f).startsWith('..') && !path.isAbsolute(path.relative(dir, f)), list = madeBefore(p, s), out = list.filter((i) => !inside(i.path)), names = list.filter((i) => inside(i.path)).map((i) => `- ${path.relative(dir, i.path)}: ${i.what || i.from}`);
+    if (out.length) {
+      const to = path.join(dir, 'from the other steps', String(s.id));
+      if (!fs.existsSync(to)) for (const i of collect(out, to)) names.push(`- ${path.relative(dir, i.path)}: ${i.what || i.from}`);
+      else for (const f of fs.readdirSync(to)) names.push(`- ${path.relative(dir, path.join(to, f))}`);
+    }
+    return names.length ? `Files from the steps before, to be used and not changed:\n${names.join('\n')}` : '';
+  }
+  /** Begins a step. @param aide somebody else than the plan says  @param count so many at once */
+  async function go(id, n = 0, aide = '', signal, count = 1) {
     const p = about(book.get(id));
     if (!p) return { answer: 'I don’t have that project any more.' };
+    if (count > 1) return several(p, count, signal);
     const at = next(p), s = n ? p.steps.find((x) => x.id === n) : at.step?.state === 'open' || !at.ready.length ? at.step : at.ready[0];
     if (!s) return { answer: p.done ? `“${p.title}” is finished.` : n ? `There is no step ${n}; “${p.title}” has ${p.steps.length}.` : 'No step can begin at the moment.' };
+    return begin(p, s, aide, signal);
+  }
+  /**
+   * The next steps at once. Those of Bob run beside one another, and one that builds on another waits for its files. For a chat
+   * the user is needed, so there is one of these at most, and it comes last; what is the user's own is told and holds up nobody.
+   */
+  async function several(p, count, signal) {
+    const begun = [], yours = [], tried = new Set();
+    let chat_ = null, wrong = '';
+    for (let left = count; left > 0;) {
+      const s = p.steps.find((x) => x.state === 'open' && !tried.has(x.id) && before(p, x).every((y) => y.state === 'done' || y.state === 'skipped' || (y.state === 'going' && underWay.has(`${p.id}.${y.id}`) && runs(x.who))));
+      if (!s) break;
+      tried.add(s.id);
+      if (s.who === 'you') { yours.push(s); left--; continue; }
+      if (AIDES[s.who] && !AIDES[s.who].cli) { if (!chat_) { chat_ = s; left--; } continue; }
+      const r = await begin(p, s, '', signal);
+      signal?.throwIfAborted();
+      if (s.state === 'going') { begun.push(s); left--; } else { wrong ||= r?.answer || ''; left--; }
+    }
+    const last = chat_ && (await begin(p, chat_, '', signal)), first = begun.filter((s) => !before(p, s).some((y) => y.state === 'going')), later = begun.filter((s) => !first.includes(s)), say = (l) => priv.list(l.map((s) => `“${s.title}”`));
+    const parts_ = [first.length ? `I’m on ${say(first)} now${first.length > 1 ? ', side by side' : ''}${later.length ? `, and ${say(later)} ${later.length > 1 ? 'follow' : 'follows'} as soon as that is there` : ''}.` : '', yours.length ? `${say(yours)} ${yours.length > 1 ? 'are' : 'is'} yours.` : '', wrong, last?.answer || ''].filter(Boolean);
+    return { ...(last || {}), answer: parts_.length ? parts_.join(' ') : p.done ? `“${p.title}” is finished.` : `No other step can begin yet. ${after(p)}` };
+  }
+  const runs = (who) => who === 'bob' || who.startsWith('craft:');
+  async function begin(p, s, aide, signal) {
     if (s.state === 'going') return { answer: nextLine(s) };
     if (s.state === 'waiting' && !aide) return { answer: nextLine(s) };
     if (s.state === 'done') return { answer: `“${s.title}” is done already.` };
-    const missing = s.needs.map((x) => p.steps.find((y) => y.id === x)).filter((x) => x && x.state === 'open');
-    if (missing.length) return { answer: `“${s.title}” builds on “${missing[0].title}”, which isn’t done yet. ${nextLine(missing[0])}` };
-    const who = aide || s.who, known = knownOf(p, s);
+    const who = aide || s.who, open = before(p, s).filter((x) => x.state !== 'done' && x.state !== 'skipped');
+    // What Bob is making right now he may wait for by himself; for all else somebody has to do something first.
+    const missing = open.find((x) => !(x.state === 'going' && runs(who) && underWay.has(`${p.id}.${x.id}`)));
+    if (missing) return { answer: `“${s.title}” builds on “${missing.title}”, which isn’t done yet. ${nextLine(missing)}` };
+    const jobsBefore = before(p, s).map((x) => [x.id, underWay.get(`${p.id}.${x.id}`)]).filter(([, j]) => j && (!j.ended || j.ended === 'done')), known = knownOf(p, s, runs(who) ? jobsBefore.map(([i]) => i) : []);
     if (aide && aide !== s.who) book.step(p, s.id, { who: aide });
     if (who === 'you') return { answer: `This one is yours: ${s.what}${s.check ? ` It’s right when: ${s.check.charAt(0).toLowerCase()}${s.check.slice(1)}` : ''} Then say “that step is done” and what came of it.` };
     if (AIDES[who]?.cli) {
@@ -470,18 +511,19 @@ module.exports = (ctx) => {
       // “Do not change the rules” is about the rules; only one that changes nothing at all is for reading.
       const look = /\b(?:change nothing|(?:do(?:n['’]t| not) change|without changing) (?:any(?:thing| files?)|(?:the |any )?(?:code|files?))(?=$|[.,;]| (?:yet|itself)\b))\b/i.test(s.what)
         || (/^(?:review|check|explain|analy[sz]e|look (?:at|over|through))\b/i.test(s.what) && !/\b(?:fix|correct|write|improve|add|change|mend|build|make|create|implement|remove|replace|reject|update|put|refactor|extend|delete|rename|move|set)\b/i.test(s.what));
-      return handOver(who, s.what, { dir, sure: true, look, known, project: p, step: s, signal });
+      return handOver(who, s.what, { dir, sure: true, look, known: [known, laid(p, s, dir)].filter(Boolean).join('\n\n'), project: p, step: s, signal });
     }
     if (AIDES[who]) {
-      const r = await ask(who, s.what, { signal, known, project: p.id, step: s.id, bare: true });
+      const files = madeBefore(p, s), r = await ask(who, s.what, { signal, known, project: p.id, step: s.id, bare: true });
       signal?.throwIfAborted();
       if (!r.held) book.step(p, s.id, { state: 'waiting' });
-      return r;
+      // The other side sees no file of theirs until they put it there themselves.
+      return files.length && !r.held && r.answer ? { ...r, answer: `${r.answer} Drag ${priv.list(files.slice(-3).map((f) => `“${path.basename(f.path)}”`))} into it as well.` } : r;
     }
-    // Bob himself: research in his browser, writing beside, or a tool of his own.
-    const kind = who.startsWith('craft:') ? who : /\b(?:find|look up|research|search|sources?|prices?|compare)\b/i.test(`${s.title} ${s.what}`) ? 'web' : 'think';
+    // Bob himself: research in his browser, writing beside, or a tool of his own. It gets the results and the files of the steps before.
+    const kind = who.startsWith('craft:') ? who : /\b(?:find|look up|research|search|sources?|prices?|compare)\b/i.test(`${s.title} ${s.what}`) ? 'web' : 'think', alive = new Set(jobsBefore.map(([i]) => i));
     let job;
-    try { job = parts().crew.start({ kind, title: s.title, text: s.what }, { carry: `What is known about the project, as background:\n${known}`, ...(kind.startsWith('craft:') ? { after: [] } : {}) }); } catch (e) { return { answer: `I can’t begin that now: ${e.message}.` }; }
+    try { job = parts().crew.start({ kind, title: s.title, text: s.what }, { carry: `What is known about the project, as background:\n${known}`, after: jobsBefore.map(([, j]) => j), ...(kind.startsWith('craft:') ? { context: p.goal, files: madeBefore(p, { needs: s.needs.filter((i) => !alive.has(i)) }) } : {}) }); } catch (e) { return { answer: `I can’t begin that now: ${e.message}.` }; }
     book.step(p, s.id, { state: 'going' });
     underWay.set(`${p.id}.${s.id}`, job);
     job.over?.then((j) => {
@@ -489,7 +531,7 @@ module.exports = (ctx) => {
       if (!step || step.state !== 'going') return;
       if (j?.ended !== 'done') return void book.step(p, s.id, { state: 'open' });
       const files = offRecord() && !p.private ? [] : j.data?.files || [];
-      files.forEach((f) => book.file_(p, f, s.brings));
+      if (files.length) book.made(p, s.id, files);
       const text = [j.line, j.result].filter(Boolean).join('\n\n');
       if (!files.length && text.length > 200) keepResult(p, step, text);
       mark(p, s.id, { state: 'done', result: text });
@@ -497,15 +539,25 @@ module.exports = (ctx) => {
     return { answer: `I’m on “${s.title}” now. You can go on meanwhile.` };
   }
   const stepOf = (p, n) => (n ? p.steps.find((s) => s.id === n) : next(p).step);
+  /** Files that somebody names by their name, where people keep them. */
+  function namedFiles(p, said) {
+    const places = [p.folder, ...['desktop', 'documents', 'downloads'].map((n) => { try { return app.getPath(n); } catch { return ''; } })].filter(Boolean), want = [...said.matchAll(/[\p{L}\p{N}][\p{L}\p{N} _()-]{0,60}\.\w{2,5}\b/gu)].map((m) => m[0].toLowerCase());
+    return want.map((name) => places.flatMap((d) => { try { return fs.readdirSync(d).filter((f) => name === f.toLowerCase() || name.endsWith(` ${f.toLowerCase()}`)).map((f) => path.join(d, f)); } catch { return []; } })[0]).filter((f) => f && fs.statSync(f).isFile());
+  }
   function done(p, n, result = '') {
     const s = stepOf(p, n);
     if (!s) return { answer: `There is no such step in “${p.title}”.` };
     mark(p, s.id, { state: 'done', ...(result ? { result } : {}) });
+    // “It is in results.csv”: the steps after it get the file itself.
+    const files = s.who === 'you' && result ? namedFiles(p, result) : [];
+    if (files.length && !(offRecord() && !p.private)) book.made(p, s.id, files);
+    const bare = s.who === 'you' && !files.length && /\b(?:table|recording|clips)\b/.test(s.brings) && p.steps.some((x) => x.needs.includes(s.id) && x.who.startsWith('craft:'));
     // What the user settles in a step of theirs is a decision that all others have to keep to.
     if (result && !(offRecord() && !p.private) && s.who === 'you' && /^(?:settle|decide|choose|say what)/i.test(s.title)) book.decide(p, priv.look(result).text);
     about(p);
     const thin = !result && s.who === 'you' && /^(?:settle|decide|choose|say what)/i.test(s.title);
     settling = thin ? { id: p.id, at: Date.now() } : null;
+    if (bare) return { answer: `Good. Tell me the name of the file, as in “step ${s.id} is done, it is in results.csv”, so that I can use it. ${after(p)}` };
     return { answer: thin ? `Noted. Tell me what you decided, as in “we decided that …”, so that the others know it. ${after(p)}` : `Good. ${after(p)}` };
   }
 
@@ -556,7 +608,7 @@ module.exports = (ctx) => {
     },
     where(w) { const p = about(book.get(w.project)); return show(p.title, `${standing(p)}\n\n${sheet(p)}`); },
     next(w) { const p = about(book.get(w.project)), n = next(p); return { answer: p.done ? `Nothing: “${p.title}” is finished.` : `${nextLine(n.step)}${n.step.state === 'open' && n.step.who === 'you' ? ` ${n.step.what}` : ''}${n.ready.length > 1 ? ` ${capital(n.ready.filter((s) => s !== n.step).slice(0, 1).map((s) => `“${s.title}”`)[0])} could begin as well.` : ''}` }; },
-    step: (w, signal) => go(w.project, w.step, w.aide, signal), done: (w) => done(book.get(w.project), w.step, w.result),
+    step: (w, signal) => go(w.project, w.step, w.aide, signal, w.count), done: (w) => done(book.get(w.project), w.step, w.result),
     skip(w) { const p = about(book.get(w.project)), s = stepOf(p, w.step); if (!s) return { answer: 'There is no such step.' }; book.step(p, s.id, { state: 'skipped' }); return { answer: `“${s.title}” is left out. ${after(p)}` }; },
     decide(w) { const p = about(book.get(w.project)); if (offRecord() && !p.private) return { answer: PRIVATE }; settling = null; const q = p.questions.find((x) => !x.answer); book.decide(p, priv.look(w.text).text); if (q && answers.quote(w.text).split(' ').some((x) => x.length > 4 && q.text.toLowerCase().includes(x.toLowerCase()))) book.answer(p, q.id, w.text); return { answer: `Noted for “${p.title}”. All who work on it hear that.` }; },
     question(w) { const p = about(book.get(w.project)); if (offRecord() && !p.private) return { answer: PRIVATE }; book.ask(p, w.text); return { answer: `It’s on the list of open questions for “${p.title}”.` }; },

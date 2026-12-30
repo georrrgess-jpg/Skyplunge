@@ -27,7 +27,7 @@ function shape(raw = {}) {
     id: i + 1, title: cut(s.title || s.what, 70), who: whoOf(s.who), what: long(s.what || s.title, 900), brings: cut(s.brings, 160), check: cut(s.check, 240),
     // Only what stands before it: so there can be no circle.
     needs: [...new Set((Array.isArray(s.needs) ? s.needs : i ? [i] : []).map(Number).filter((n) => n >= 1 && n <= i))],
-    state: 'open', result: '', at: 0,
+    state: 'open', result: '', files: [], at: 0,
   }));
   return {
     title: cut(raw.title, 60) || 'Project', goal: long(raw.goal, 600), kind: ['code', 'text', 'media', 'mixed'].includes(raw.kind) ? raw.kind : 'mixed', steps,
@@ -95,6 +95,8 @@ class Projects {
   decide(p, text) { p.decisions.push({ text: cut(text, 240), at: this.now() }); if (p.decisions.length > 40) p.decisions.shift(); return this.touch(p); }
   ask(p, text) { p.questions.push({ id: Math.max(0, ...p.questions.map((q) => q.id)) + 1, text: cut(text, 240), at: this.now(), answer: '' }); return this.touch(p); }
   answer(p, id, text) { const q = p.questions.find((x) => x.id === id); if (q) { q.answer = cut(text, 240); this.touch(p); } return q; }
+  /** What a step has made, for those who go on from it. */
+  made(p, id, files) { const s = p.steps.find((x) => x.id === id); if (!s) return; s.files = [...new Set([...(s.files || []), ...files.map(String)])].slice(-24); for (const f of files) this.file_(p, f, s.brings); this.save(); }
   file_(p, file, what = '') { const f = String(file); if (!p.files.some((x) => x.path === f)) p.files.push({ path: f, what: cut(what, 100) }); if (p.files.length > 60) p.files.shift(); }
 
   /** The one that a name means: all words of the name in the title. @param wide or in what it is about  @returns the project or null */
@@ -136,11 +138,16 @@ function sheet(p) {
   const open = p.questions.filter((q) => !q.answer);
   return [`**${p.title}**${p.goal ? `\n${p.goal}` : ''}`, p.steps.map(line).join('\n'), p.decisions.length ? `**Decided**\n${p.decisions.map((d) => `- ${d.text}`).join('\n')}` : '', open.length ? `**Open**\n${open.map((q) => `- ${q.text}`).join('\n')}` : '', p.files.length ? `**Files**\n${p.files.slice(-12).map((f) => `- ${path.basename(f.path)}${f.what ? `: ${f.what}` : ''}`).join('\n')}` : '', p.folder ? `Folder: ${p.folder}` : ''].filter(Boolean).join('\n\n');
 }
-/** What one who does a step has to know of the rest: the goal, what was decided, and the results that the step builds on. */
-function known(p, step) {
-  const from = p.steps.filter((s) => step.needs.includes(s.id) && s.result);
+/** The steps that a step builds on, and what these have made. */
+const before = (p, step) => p.steps.filter((s) => step.needs.includes(s.id));
+/**
+ * What one who does a step has to know of the rest: the goal, what was decided, and the results that the step builds on.
+ * @param without ids of steps whose results go along in another way
+ */
+function known(p, step, without = []) {
+  const from = before(p, step).filter((s) => s.result && !without.includes(s.id));
   return [`The project: ${p.title}. ${p.goal}`, p.decisions.length && `Decided:\n${p.decisions.slice(-10).map((d) => `- ${d.text}`).join('\n')}`, p.questions.some((q) => q.answer) && `Settled questions:\n${p.questions.filter((q) => q.answer).slice(-6).map((q) => `- ${q.text} ${q.answer}`).join('\n')}`,
     from.length && `From the steps before:\n${from.map((s) => `- ${s.title}: ${cut(s.result, 700)}`).join('\n')}`, step.brings && `This step is to bring: ${step.brings}`, step.check && `It is right when: ${step.check}`].filter(Boolean).join('\n\n');
 }
 
-module.exports = { Projects, shape, next, standing, nextLine, sheet, known, nameOf, over, words };
+module.exports = { Projects, shape, next, standing, nextLine, sheet, known, before, nameOf, over, words };
