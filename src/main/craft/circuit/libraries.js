@@ -17,7 +17,8 @@ function show(o, rt) {
   if (list.length && rt.now / 1e6 - list[list.length - 1][0] < 0.05) list.pop();
   if (list.length < 400) list.push([Math.round(rt.now / 1e3) / 1e3, text]);
 }
-function put(o, rt, text) { for (const c of String(text).replace(/[\r\n]/g, '')) { if (o.y < o.rows && o.x < o.cols) o.lit[o.y] = o.lit[o.y].slice(0, o.x) + c + o.lit[o.y].slice(o.x + 1); o.x++; rt.pass(o.slow); } show(o, rt); }
+function put(o, rt, text) { for (const c of String(text).replace(/[\r\n]/g, '').replace(/\xdf/g, '°')) { // 223 is the degree sign of these displays
+  if (o.y < o.rows && o.x < o.cols) o.lit[o.y] = o.lit[o.y].slice(0, o.x) + c + o.lit[o.y].slice(o.x + 1); o.x++; rt.pass(o.slow); } show(o, rt); }
 const wipe = (o, rt) => { o.lit = o.lit.map(() => ' '.repeat(o.cols)); o.x = o.y = 0; rt.pass(2000); show(o, rt); };
 const NOTHING = say(() => {});
 const LCD = {

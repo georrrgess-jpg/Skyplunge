@@ -37,7 +37,7 @@ BOARD PINS as printed: uno and nano 0 to 13, A0 to A5 (nano A6, A7), 5V, 3.3V, V
 ELECTRONICS THAT IS EXPECTED
 - Every LED has a resistor of its own. At 5 V: 220 for red, yellow, green, 100 to 220 for blue and white; at 3.3 V: 100 to 150 for red, yellow and green, 47 to 100 for blue and white. Between 5 and 15 mA is right.
 - Button: between the pin and GND with INPUT_PULLUP, pressed is LOW. No resistor. Debounce: take a change only when it is still there after 30 ms.
-- Potentiometer: ends on supply and GND, W on an analog pin. LDR and thermistor: in series with 10k between supply and GND, the joint on an analog pin.
+- Potentiometer: ends on supply and GND, W on an analog pin. LDR and thermistor: in series with 10k between supply and GND, the joint on an analog pin. With the LDR at 5V and 10k to GND, analogRead on an uno gives about 200 in the dark (light 5%), 350 at 20%, 700 in a lit room (50%), 920 at 80%; on esp32 and pico the same shares of full scale. A threshold needs two values, on below 300 and off above 400, or it flickers.
 - Motor, pump, relay coil, solenoid, long LED strips: never on a pin. One direction: a logic-level mosfet (IRLZ44N, gate over 220, 10k from gate to GND) or an npn (2N2222 up to 500 mA, base over 1k), the load between VM and the collector or drain, and a diode 1N4007 across the load with K on VM. Both directions and speed: l293d (EN on PWM; VCC is 5V, VS is the motor's supply; all GND pins) or l298n. Motors run from their own battery; the minus of the battery and board.GND are in the net GND.
 - Servo: a 470uF across its supply, one small servo from 5V, more from a 5 V supply of their own.
 - 5 V sensors on 3.3 V boards: the ECHO of a sonar, and any other 5 V output, goes over a divider: 1k in series, 2k to GND.
@@ -57,7 +57,9 @@ THE SKETCH
 THE SIMULATED RUN is 5 s without lines. With sim lines it shows what the thing does, so let it do so:
 sim run 12                       seconds, up to 30
 sim press b1 at 1 for 0.3        sim turn pot1 to 80% at 2        sim set us1 distance 12 at 2        sim set ldr1 light 20% at 3
-sim set dht1 temperature 28 at 2        sim set dht1 humidity 70        sim set pir1 motion on at 1
+sim set dht1 temperature 28 at 2        sim set dht1 humidity 70 at 4        sim set pir1 motion on at 1        sim set pir1 motion off at 3
+sim set joy1 x 100 at 1          sim switch sw1 right at 2 (left at 4)          sim press key1 key 5 at 1          sim serial "on" at 2
+Everything the wish speaks of should happen at least once in the run.
 
 WHEN SOMETHING IS CHANGED LATER keep the names of parts, nets and pins that are not concerned, and change nets and sketch together. For another board put its own pins in, look at the voltage (dividers, resistors of LEDs) and at the libraries.
 
@@ -155,8 +157,56 @@ function make({ source, title, dir, signal, step = () => {} }) {
   });
 }
 
+// ---- which wishes are for it ----
+// Boards and parts that only a circuit has, and those that need the word for making one beside them.
+const BOARD = '(?:arduino(?: (?:uno|nano|mega))?|ar ?du ?i ?no|our ?duino|ardweeno|esp ?-?(?:32|8266)|e ?s ?p (?:32|thirty[- ]?two)|raspberry pi pico|(?:pi )?pico(?: w)?(?! de)|micro ?controller|attiny)';
+const PART = '(?:leds?|l\\.?e\\.?d\\.?s?|resistors?|breadboards?|bread boards?|servos?|servo motors?|stepper(?: motor)?s?|dc motors?|buzzers?|piezos?|push ?buttons?|potentiometers?|pots? and|ldrs?|photoresistors?|light sensors?|ultrasonic(?: sensor)?s?|distance sensors?|hc-?sr04|dht ?(?:11|22)|temperature sensors?|humidity sensors?|motion sensors?|pir(?: sensor)?s?|relays?|transistors?|mosfets?|capacitors?|h[- ]bridges?|l293d|l298n|shift registers?|74hc595|neo ?pixels?|ws2812b?|oled(?: display)?s?|lcd(?: display| screen)?s?|7[- ]segment|seven[- ]segment|joystick module|rotary encoder|keypads?|555(?: timer)?|soil (?:moisture )?sensors?)';
+const DO = '(?:make|build|design|create|draw|wire(?: up)?|hook up|connect|set up|do|write|program|code|give me|show me|sketch(?: out)?|put together|prototype|simulate|plan|generate|i need|i want|i[’\']?d like|need|want|get me)';
+const PROJECT = '(?:projects?|circuits?|schematics?|wiring(?: diagram| plan)?s?|circuit diagrams?|sketch(?:es)?|breadboard (?:layout|picture|diagram|plan)s?|thing|something|one)';
+const ASKS = /^(?:(?:hey |ok(?:ay)? |hi )?bob,? )?(?:(?:so |well |um+,? |uh+,? |now |ok(?:ay)?,? )*)(?:(?:could|can|would|will) you (?:please |maybe |quickly )?|please |i(?:[’']d| would) (?:like|love) you to |i want you to |let[’']?s |help me (?:to )?|i need you to )?/i;
+// Questions, repairs, buying, other meanings of the words, other kinds of making, and what is done in their own open window.
+const NOT = /^(?:what(?! about)|why|who|when|where|which|how|is|are|was|were|does|do (?:you|i|we|they)|did|should|explain|tell me|find|search|google|look (?:up|for)|open|close|buy|order|play|watch|remind|summari[sz]e|translate|delete|email|send|read|print|stop|pause|turn (?:on|off|up|down)|switch (?:on|off)|download|install|upload|learn|teach|add .{0,40}\bto my (?:list|calendar|cart|basket)|write (?:an? )?(?:essay|email|story|poem|article|blog|letter|paragraph|report|message|text|song))\b/i;
+const OTHER = /\b(?:circuit (?:training|workout|breaker|board poster|court)|short[- ]circuit (?:in|on|at|the)|(?:race|racing|grand prix|f1|formula (?:1|one)|go[- ]?kart|bike|cycling|gym|fitness|workout|training|exercise|hiit|track|running|festival|comedy|lecture) circuits?|circuit (?:for|of) (?:the )?(?:race|gym|legs|abs|arms)|minecraft|red ?stone|factorio|unity|blender|roblox|crossword|slides?|presentation|powerpoint|poster|logo|essay|story|poem|song|beat|playlist|video|3-?d[- ]?(?:print(?:ed|able)?|model)|stl|enclosures?|(?:case|box|holder|mount|stand|bracket|housing) for (?:my |the |an? )?(?:arduino|esp ?32|pi(?:co)?|raspberry|breadboard|led)|(?:arduino|esp ?32|pico|raspberry pi)(?: uno| nano| mega)? (?:case|box|holder|mount|stand|enclosure|housing)|shopping list|photo|picture of an? (?:arduino|circuit board)|icon|wallpaper|widget|web ?site|web ?page|web ?app|timer (?:for|on)|alarm (?:for|at)|smart ?lights?|philips hue|hue lights?)\b/i;
+const THERE = /\b(?:in|into|on|inside) (?:my|the|this|that) (?:open|current|already open|running) |\bin (?:this|that|the|my) (?:window|tab|browser tab)\b|\b(?:tinker ?cad|wokwi|arduino ide|fritzing)\b[^.?!]*\b(?:that is|that[’']s|which is|i have|i[’']ve got|already) open\b|\bon (?:my|the) screen\b|\bin (?:my|the|a) browser\b|\bin my (?:tinker ?cad|wokwi|fritzing|arduino ide)\b/i;
+// “Make a … about, with, for circuits” is a list or a quiz, not a circuit.
+const PAPER = /\b(?:lists?|quiz(?:zes)?|reports?|course|class|lesson|folder|files?|flash ?cards?|calendar|events?|(?<!breadboard )pictures? of|homework|summary|summar\w+|sign (?:that|saying|with)|table (?:comparing|of|with)|t-?shirt|spreadsheet|mind ?map|notes?|link|club|meeting|ideas|data ?sheets?|manual|map|symbols|pattern|book|exam|test (?:about|on)|learn|bluetooth|wi-?fi|office|car|homepage|podcast|joke|riddle)\b/i;
+const re = (s) => new RegExp(s, 'i');
+const SURE = [ // each is enough alone
+  re(`\\b${DO}\\b[^.?!]{0,70}\\b(?:electronic(?:s|al)? |electrical |electric |simple |little |small |basic |tinker ?cad |arduino |breadboard )*(?:circuits?|circuit diagrams?|schematics?|wiring diagrams?|breadboard (?:layout|diagram|picture|plan)s?)\\b`),
+  re(`\\b(?:${DO}|turn|use)\\b[^.?!]{0,90}\\b${BOARD}\\b`),
+  re(`\\b${BOARD}\\b[^.?!]{0,30}\\b(?:projects?|circuits?|sketch(?:es)?|code|programs?|setups?)\\b`),
+  re(`\\b(?:wire(?: up)?|hook up|breadboard)\\b[^.?!]{0,60}\\b(?:${PART}|${BOARD}|motor|sensor|button|switch|battery|lamp|display|speaker)\\b`),
+  re(`\\b(?:${DO}|connect)\\b[^.?!]{0,70}\\b${PART}\\b[^.?!]{0,60}\\b(?:with|and|to|on|when|that|using|from)\\b[^.?!]{0,60}\\b(?:${PART}|${BOARD}|button|battery|motor|resistor|sensor|breadboard|pin ?\\d+)\\b`),
+  re(`\\b(?:make|get|have) (?:an?|the|some|two|three|four|five|six|eight|ten|\\d+) (?:\\w+ )?(?:leds?|l\\.?e\\.?d\\.?s?|servos?|buzzers?|steppers?)\\b[^.?!]{0,40}\\b(?:blink|flash|fade|glow|light up|turn|sweep|spin|beep|chase|dim)\\w*`),
+  re(`\\b${DO}\\b[^.?!]{0,60}\\b(?:on an? breadboard|(?:with|out of|from) (?:\\w+ ){0,6}leds?)\\b`),
+  re(`\\b(?:build|design|make|create|wire(?: up)?) (?:me )?(?:an? |the |some )?(?:\\w+ ){0,3}(?:(?:led|traffic light|distance|parking|motion|temperature|humidity|soil moisture|plant watering|line[- ]following|light[- ]following) (?:blinker|chaser|cube|dimmer|strip controller|circuit|alarm|sensor|detector|meter|robot|controller|system)|theremin|line follower|night ?light circuit|h[- ]bridge|voltage divider|flip[- ]flop|amplifier circuit|logic gates?|half adder|555(?: timer)?)\\b`),
+];
+
+/** As it was meant: a transcript writes L.E.D. and double spaces. */
+const said = (text) => String(text).replace(/\bl\. ?e\. ?d\.?(s?)(?!\w)/gi, 'LED$1').replace(/\s+/g, ' ').trim();
+
+function wants(text) {
+  const t = said(text), plain = t.replace(ASKS, '');
+  if (t.length > 900 || NOT.test(plain) || OTHER.test(t) || THERE.test(t) || (PAPER.test(t) && !/\b(?:circuit|project|schematic|sketch|wire|wiring)\b[^.?!]{0,60}\b(?:with|that|for|to|on)\b/i.test(t)) || /^(?:show|give) me (?:the|my)\b/i.test(plain)) return false;
+  if (/^(?:change|move|give|scale|replace|swap|rename|remove) (?:the|its?|this|that|them|those|these)\b/i.test(plain) || /^(?:make|turn) (?:it|this|that|them)\b/i.test(plain)) return false; // something that is there already
+  if (/\?$/.test(t) && !/^(?:(?:hey |ok(?:ay)? )?bob,? )?(?:could|can|would|will) you\b/i.test(t)) return false;
+  return SURE.some((r) => r.test(t));
+}
+
+/** “Add a second LED”, “use pin 9 instead”: more of the circuit that was made last. */
+const ABOUT = re(`\\b(?:${PART}|${BOARD}|circuits?|pins? ?(?:number )?a?\\d+|(?:analog|digital|pwm|input|output) pins?|a[0-5]\\b|blink\\w*|flash\\w*|fad(?:e|es|ing)\\b|flicker\\w*|beep\\w*|buzz\\w*|motors?|pumps?|sensors?|buttons?|knobs?|lamps?|batter(?:y|ies)|\\d+ ?(?:volts?|v|ohms?|ω|ma|milliamps?|microfarads?|hz)\\b|wir(?:es?|ing)|breadboard|sketch|serial(?: monitor)?|delay|debounce|millis|pull[- ]?ups?|threshold|servo|angle|humidity|temperature|distance|melody|tone|degrees|duty|pwm|wokwi|schematic|lights?|centimet(?:er|re)s|cm|display|celsius|fahrenheit|uno|nano|mega|pico|micro ?python|c\\+\\+|simulat\\w*|parts? list)\\b`);
+const TWEAK = /\b(?:add|use|make|change|swap|replace|remove|take|put|move|turn|switch|connect|wire|without|instead|also|too|another|second|third|more|less|fewer|faster|slower|quicker|longer|shorter|louder|quieter|brighter|dimmer|only|should|let|set|try|what about|how about|same|can (?:it|you|we)|could (?:it|you|we)|i want|i need|i[’']?d like|give|simpler|write|do it|run|power|show)\b/i;
+const ELSE = /\b(?:document|slides?|page|paragraph|e-?mail|spreadsheet|window|tab|volume|brightness|music|song|playlist|video|browser|font|essay|text|alarm (?:for|at|to)|wake|remind\w*|screen brightness|website|widget|beat|message|calendar|meeting|appointment|photo|picture|room|living room|bedroom|kitchen|hallway|hue|smart|heating|thermostat|weather|laptop|computer|pc|phone|tv|dark mode|night light|mouse|keyboard|cable|news|wall|enclosure|case|3-?d|model|render|scene|poster|logo)\b/i;
+function follows(text) {
+  const t = said(text), plain = t.replace(ASKS, '');
+  if (t.length > 500 || ELSE.test(t) || THERE.test(t) || OTHER.test(t) || /\boffice\b/i.test(t) || /^(?:make|build|design|create|draw) (?:me )?an? (?:\w+ ){0,3}(?:circuit|project|schematic)\b/i.test(plain)) return false; // that is a new one
+  if (/^(?:what(?! about| if)|why|who|when|where|which|how(?! about)|explain|tell me|open|search|google|buy|order|play)\b/i.test(plain)) return false;
+  if (/^(?:turn|switch) (?:on|off|up|down)\b|^(?:turn|switch) (?:the |my )?(?:lights?|lamps?)\b/i.test(plain)) return false;
+  return ABOUT.test(t) && TWEAK.test(t);
+}
+
 module.exports = {
   key: 'circuit', name: 'Bob’s workbench', makes: 'circuits with Arduino, ESP32 or Pico: sketch, wiring, breadboard picture, diagram', asks: '',
-  critic: 'circuit', brief, check, make, wants: () => false, follows: () => false,
+  critic: 'circuit', brief, check, make, wants, follows,
   open: (made) => (made.files.find((f) => / wiring(?: v\d+)?\.html$/i.test(f.path)) || made.files[0])?.path,
 };

@@ -42,8 +42,8 @@ function build({ source, title = '' }) {
   ];
   const told = guide.told(c, sim, checked), grave = checked.findings.filter((f) => f.grave), notes = grave.slice(0, 3).map((f) => `Careful: ${f.what.replace(/\.$/, '')}. ${f.fix.replace(/\.$/, '')}.`);
   if (sim && !sim.ok && sim.not) notes.push(`The program was not tested: ${sim.not}.`);
-  if (sim?.cutShort) notes.push(`Only the first ${Number(sim.seconds.toFixed(1))} s of the program were run.`);
-  if (active.length) notes.push(`Wokwi does not have ${active.join(', ')}.`);
+  if (sim?.cutShort) notes.push(`Only the first ${Number(sim.seconds.toFixed(1))} s of the program were run${sim.missed.length ? `, so this was not tried: ${sim.missed.slice(0, 5).join(', ')}` : ''}.`);
+  if (active.length) notes.push(`Only the file for Wokwi leaves out ${active.join(', ')}, which Wokwi doesn’t have; everything else is complete.`);
   const facts = {
     board: c.board?.name || 'none', parts: c.parts.length, wires: `${plan.wires.length} on a ${plan.board} breadboard`,
     ...(sim?.ok ? { 'program run': `${Number(sim.seconds.toFixed(1))} s without a mistake` } : {}),

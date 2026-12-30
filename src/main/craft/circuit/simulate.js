@@ -9,7 +9,7 @@ const cpp = require('./cpp');
 const { Electric } = require('./solve');
 const { boardPin } = require('./parse');
 
-const LIMIT = { seconds: 5, most: 30, wall: 2500, states: 160, log: 6000 };
+const LIMIT = { seconds: 5, most: 30, wall: 20000, states: 160, log: 6000 };
 const { NotKnown } = cpp;
 class Over extends Error {}
 
@@ -81,11 +81,12 @@ class Machine {
     this.end = Math.min(LIMIT.most, most || seconds || Math.max(LIMIT.seconds, last + 1.5)) * 1e6;
   }
 
+  /** Light in percent: 0 is 1 lux, 50 a room in the evening, 100 daylight at the window. */
   happens(p, { at, last, text, n, plain, put }) {
     const t = p.type, value = (k, re) => n(re) ?? plain ?? 0, say = `${p.id}: `;
     if (t === 'button') { put(at, p.id, { pressed: true }, `${p.id} pressed`); put(at + last, p.id, { pressed: false }, `${p.id} let go`); } else if (t === 'switch') put(at, p.id, { right: !/left|off/i.test(text) }, `${p.id} moved to the ${/left|off/i.test(text) ? 'left' : 'right'}`);
-    else if (t === 'pot' || t === 'soil') { const v = value('at', /(-?\d+(?:\.\d+)?)\s*%/); put(at, p.id, { at: v > 1 ? v / 100 : v }, `${say}${v > 1 ? v : v * 100} %`); } else if (t === 'sonar') { const v = value('distance', /(?:distance|to)\s*=?\s*(\d+(?:\.\d+)?)/i); put(at, p.id, { distance: v }, `${say}${v} cm`); } else if (t === 'ldr') { const v = /dark/i.test(text) ? 1 : /bright|light on/i.test(text) ? 100 : value('light', /light\s*=?\s*(\d+(?:\.\d+)?)/i); put(at, p.id, { light: v }, `${say}${v} lux`); } else if (/^dht|tmp36|thermistor|ds18b20/.test(t)) { const v = n(/temp(?:erature)?\s*=?\s*(-?\d+(?:\.\d+)?)/i) ?? plain, h = n(/hum(?:idity)?\s*=?\s*(\d+(?:\.\d+)?)/i); put(at, p.id, { ...(v !== null ? { degrees: v } : {}), ...(h !== null ? { damp: h } : {}) }, `${say}${v !== null ? `${v} °C` : ''}${h !== null ? ` ${h} %` : ''}`); } else if (t === 'pir') { put(at, p.id, { motion: true }, `${say}motion`); put(at + Math.max(last, 0.5), p.id, { motion: false }, `${say}quiet`); } else if (t === 'joystick') put(at, p.id, { x: (n(/x\s*=?\s*(\d+)/i) ?? 50) / 100, y: (n(/y\s*=?\s*(\d+)/i) ?? 50) / 100, pressed: /press/i.test(text) }, `${say}moved`);
-    else if (t === 'keypad') { const k = /key\s*=?\s*['"]?([0-9A-D*#])/i.exec(text)?.[1] || '1', i = '123A456B789C*0#D'.indexOf(k.toUpperCase()); put(at, p.id, { key: [`R${(i >> 2) + 1}`, `C${i % 4 + 1}`] }, `${say}key ${k}`); put(at + last, p.id, { key: null }); }
+    else if (t === 'pot' || t === 'soil') { const v = value('at', /(-?\d+(?:\.\d+)?)\s*%/); put(at, p.id, { at: v > 1 ? v / 100 : v }, `${say}${v > 1 ? v : v * 100} %`); } else if (t === 'sonar') { const v = value('distance', /(?:distance|to)\s*=?\s*(\d+(?:\.\d+)?)/i); put(at, p.id, { distance: v }, `${say}${v} cm`); } else if (t === 'ldr') { const share = n(/(\d+(?:\.\d+)?)\s*%/), v = share !== null ? 10 ** (3 * Math.min(100, share) / 100) : /dark/i.test(text) ? 1 : /bright|light on/i.test(text) ? 100 : value('light', /light\s*=?\s*(\d+(?:\.\d+)?)/i); put(at, p.id, { light: v }, `${say}${share !== null ? `${share} % light` : `${v} lux`}`); } else if (/^dht|tmp36|thermistor|ds18b20/.test(t)) { const h = n(/hum(?:idity)?\s*(?:=|to)?\s*(\d+(?:\.\d+)?)/i), v = n(/temp(?:erature)?\s*(?:=|to)?\s*(-?\d+(?:\.\d+)?)/i) ?? (h === null ? plain : null); put(at, p.id, { ...(v !== null ? { degrees: v } : {}), ...(h !== null ? { damp: h } : {}) }, `${say}${v !== null ? `${v} °C` : ''}${h !== null ? ` ${h} %` : ''}`); } else if (t === 'pir') { const off = /\b(?:off|no|none|quiet|false|0)\b(?=\s*(?:at\b|$))/i; if (off.test(text.replace(/\bat\s+[\d.]+.*$/i, ''))) put(at, p.id, { motion: false }, `${say}quiet`); else { put(at, p.id, { motion: true }, `${say}motion`); if (/\bfor\s/i.test(text) || !this.c.sims.some((s) => s.text.includes(p.id) && off.test(s.text.replace(/\bat\s+[\d.]+.*$/i, '')))) put(at + Math.max(last, 0.5), p.id, { motion: false }, `${say}quiet`); } } else if (t === 'joystick') { const x = n(/x\s*(?:=|to)?\s*(\d+)/i) ?? (/right/i.test(text) ? 100 : /left/i.test(text) ? 0 : /cent(?:er|re)|middle/i.test(text) ? 50 : null), y = n(/y\s*(?:=|to)?\s*(\d+)/i) ?? (/\bup\b/i.test(text) ? 100 : /\bdown\b/i.test(text) ? 0 : /cent(?:er|re)|middle/i.test(text) ? 50 : null); put(at, p.id, { ...(x !== null ? { x: x / 100 } : {}), ...(y !== null ? { y: y / 100 } : {}), ...(/press/i.test(text) ? { pressed: true } : {}) }, `${say}moved`); if (/press/i.test(text)) put(at + last, p.id, { pressed: false }); }
+    else if (t === 'keypad') { const k = /(?:\bkey[\s=]+|\s)['"]?([0-9A-D*#])['"]?(?=\s|$)/i.exec(text)?.[1] || '1', i = '123A456B789C*0#D'.indexOf(k.toUpperCase()); put(at, p.id, { key: [`R${(i >> 2) + 1}`, `C${i % 4 + 1}`] }, `${say}key ${k}`); put(at + last, p.id, { key: null }); }
   }
 
   /** The clock goes on; what happens meanwhile at the inputs happens at its time, with its interrupts. */
@@ -100,6 +101,14 @@ class Machine {
     }
     if (to > this.now) this.now = to;
     if (this.now >= this.end) { this.now = this.end; throw new Over(); }
+  }
+  /** A sketch that only looks at the clock again and again, while nothing changes: a quarter of a millisecond is skipped each time. */
+  idle() {
+    if (this.fine === undefined) this.fine = /\bmicros\s*\(|ticks_us/.test(this.c.sketch);
+    this.waits = this.version === this.wait && this.sent === this.said ? (this.waits || 0) + 1 : 0;
+    this.wait = this.version;
+    this.said = this.sent;
+    if (this.waits > 8 && !this.fine) this.pass(250);
   }
   asked() { // pins with an interrupt
     if (this.inside) return;
@@ -380,7 +389,7 @@ function compile(tree, rt) {
     analogReadResolution: ['n', 'void', (n) => { rt.adcBits = n; }], analogWriteResolution: ['n', 'void', (n) => { rt.pwmBits = n; }], analogSetAttenuation: ['n', 'void', () => {}],
     analogReference: ['n', 'void', () => { throw new NotKnown('analogReference'); }],
     delay: ['n', 'void', (ms) => rt.pass(Math.max(0, ms) * 1000)], delayMicroseconds: ['n', 'void', (us) => rt.pass(Math.max(0, us))],
-    millis: ['', 'u32', () => { rt.pass(W.ms); return Math.floor(rt.now / 1000); }], micros: ['', 'u32', () => { rt.pass(W.ms); return Math.floor(rt.now / 4) * 4; }],
+    millis: ['', 'u32', () => { rt.pass(W.ms); rt.idle(); return Math.floor(rt.now / 1000); }], micros: ['', 'u32', () => { rt.pass(W.ms); return Math.floor(rt.now / 4) * 4; }],
     pulseIn: ['nnN', 'u32', (p, v, wait = 1e6) => rt.pulse(p, v, wait)],
     tone: ['nnN', 'void', (p, hz, ms) => { rt.pass(9); rt.tone(p, hz); if (ms) rt.later(ms, () => rt.tone(p, 0)); }], noTone: ['n', 'void', (p) => { rt.pass(6); rt.tone(p, 0); }],
     map: ['nnnnn', 'i32', (x, a, b, c, d) => (b === a ? -1 : Math.trunc((x - a) * (d - c) / (b - a)) + c)],
@@ -631,7 +640,7 @@ function simulate(c, options = {}) {
   for (const [n, how] of rt.told || []) rt.use(n, how);
   if (not) scan(c, rt);
   const seconds = rt.now / 1e6;
-  return { ok: !not && !mend, not, mend, past, line, seconds: Math.round(seconds * 1000) / 1000, uses: rt.uses, states: [...rt.states.values()], pins: rt.log.pins, serial: rt.log.serial, servo: rt.log.servo, screens: rt.log.screens, pixels: rt.log.pixels, inputs: rt.log.inputs, unwired: [...rt.unwired], tooBig: rt.tooBig, noFloat: rt.noFloat, silent: rt.silent, i2c: rt.i2c, wanted: rt.wanted || [], cutShort: !!rt.cutShort, baud: rt.baud, electric: rt.e, rest: { x: rt.state() } };
+  return { ok: !not && !mend, not, mend, past, line, seconds: Math.round(seconds * 1000) / 1000, uses: rt.uses, states: [...rt.states.values()], pins: rt.log.pins, serial: rt.log.serial, servo: rt.log.servo, screens: rt.log.screens, pixels: rt.log.pixels, inputs: rt.log.inputs, unwired: [...rt.unwired], tooBig: rt.tooBig, noFloat: rt.noFloat, silent: rt.silent, i2c: rt.i2c, wanted: rt.wanted || [], cutShort: !!rt.cutShort, missed: rt.cutShort ? rt.events.map((e) => (e.id || e.serial !== undefined ? e.text : '')).filter(Boolean) : [], baud: rt.baud, electric: rt.e, rest: { x: rt.state() } };
 }
 
 module.exports = { simulate, Machine, Over, NotKnown };

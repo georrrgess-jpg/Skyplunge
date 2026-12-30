@@ -215,9 +215,19 @@ function check(c, sim) {
         say('unused', true, `${Name} is wired to ${list(mine.slice(0, 3).map((m) => m.ref))}, but the sketch never uses it`, wants ? 'Use the display or sensor in the sketch, or leave its wires out' : `Use ${name} in the sketch, or take the wire away`, n);
       }
     }
+    // randomSeed(analogRead(A0)) wants a pin in the air, that is what makes it random.
+    const onlySeed = (n) => { const all = [...(c.sketch || '').matchAll(/(randomSeed\s*\(\s*)?analogRead\s*\(\s*(\w+)/g)], at = (w) => { const v = new RegExp(`\\b${w}\\s*(?:=\\s*|\\s)(A?\\d+)\\b`).exec(c.sketch)?.[1] || w; return v === n || `A${v}` === n || b.pins[n]?.n === v; }, mine = all.filter((m) => at(m[2])); return mine.length > 0 && mine.every((m) => m[1]); };
+    // What should light up, sound or turn, and never did although the whole run was gone through.
+    if (sim?.ok && !sim.cutShort) for (const [n, l] of Object.entries(sim.pins)) {
+      if (l.some((x) => x[1] > 0) || !is(n, ...OUTS) || !wired('board', n)) continue;
+      const reach = new Set(), go = (m, deep) => { for (const x of members(m)) if (x.part && !reach.has(x.part)) { if (['led', 'rgb', 'buzzer', 'relay', 'relaycoil', 'motor', 'pump', 'npn', 'mosfet'].includes(x.part.type)) reach.add(x.part); else if (x.part.type === 'resistor' && deep) go(net(x.part, x.pin === '1' ? '2' : '1'), deep - 1); } };
+      go(c.netOf.get(`board.${n}`), 1);
+      const low = [...reach].filter((p) => !(p.type === 'led' && net(p, 'A')?.kind === 'power') && p.common !== 'anode' && !(p.type === 'relay')); // those that are on when the pin is low
+      if (low.length) say('never', false, `${label(n)[0].toUpperCase()}${label(n).slice(1)} (${list(low.map((p) => p.id))}) never went on in the simulated run`, 'Look at the threshold and the condition; if they are right, let the sim lines reach them', n, 'never');
+    }
     for (const [n, how] of uses) {
       const p = b.pins[n], name = label(n), Name = name[0].toUpperCase() + name.slice(1), n1 = c.netOf.get(`board.${n}`);
-      if (!wired('board', n) && !(b.led && (n === b.led || n === `GP${b.led}`)) && p.gpio) say('unwired', true, `The sketch uses ${name}, but nothing is connected to it`, `Connect it, or take it out of the sketch`, n);
+      if (!wired('board', n) && !onlySeed(n) && !(b.led && (n === b.led || n === `GP${b.led}`)) && p.gpio) say('unwired', true, `The sketch uses ${name}, but nothing is connected to it`, `Connect it, or take it out of the sketch`, n);
       if ((how.has('pwm')) && !p.does.has('pwm')) say('pwm', true, `${Name} can’t dim: the ${b.name} has no PWM there, so analogWrite only switches it on or off`, `Use ${label(freeWith('pwm') || '9')}. PWM pins: ${Object.values(b.pins).filter((x) => x.does.has('pwm')).map((x) => x.n).slice(0, 14).join(', ')}`, n);
       if (how.has('adc') && !p.does.has('adc')) { if (b.key === 'esp32' && p.does.has('adc2')) { if (radio) say('adc2', true, `${Name} can’t be read as an analog value while Wi-Fi is on (it belongs to ADC2)`, 'Use 32, 33, 34 or 35', n); } else say('adc', true, `${Name} can’t read a voltage`, `Use ${list(Object.values(b.pins).filter((x) => x.does.has('adc')).map((x) => x.n).slice(0, 6))}`, n); }
       if (p.inputOnly && OUTS.some((h) => how.has(h))) say('inputonly', true, `${Name} is only an input on the ${b.name}, it can’t switch anything`, `Use ${label(freeWith('pwm') || '23')} instead`, n);
