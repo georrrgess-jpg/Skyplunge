@@ -303,6 +303,7 @@ const MORE = {
 /** In the settings, but nothing a person sets: what he notes for himself, or what has a place of its own that is not a setting. */
 const INSIDE = {
   craftOk: 'which programs he may start, asked once for each', craftPlaces: 'where programs are that he did not find by himself',
+  scholarTold: 'whether he has said what goes out when he looks for papers',
   ringSets: 'arranged by dragging, in Settings under “At your mouse”',  costWas: 'what comes back when Cheapest ends', costToday: 'chosen for one day, on the Cost page',  homeAt: 'where his window was', penAt: 'where the typing controls were put', liveOwn: 'set in the typing controls', liveSpeed: 'taken over by liveStyle', liveSlips: 'taken over by liveStyle', shortcutTold: 'a note', misheard: 'taught by words, on the Memory page', spellings: 'taught by words, on the Memory page', styleKit: 'taken apart, see KIT', desktopTools: 'its own page, Desktop tools',
   halfHour: 'asked once, see parts/terms.js',
   monitors: 'taught by words', placed: 'where boards were put', wallpaper: 'their own picture, to be put back', onboarded: 'a note', lensMet: 'a note', readerMet: 'a note', habits: 'what he has found out about costs', format: 'of the file',

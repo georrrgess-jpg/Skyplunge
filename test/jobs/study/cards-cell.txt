@@ -1,0 +1,129 @@
+tool: cards
+wish: make 24 anki cards from my cell notes for the biology exam
+=====
+title: The cell
+```
+deck: The cell::Kinds of cells
+tags: biology cell
+
+Q: Where in a prokaryotic cell does the DNA lie?
+A: Free in the cytoplasm, in the nucleoid
+E: There is no nucleus around it.
+S: Biology, week 4: the cell
+
+Q: Which are smaller, prokaryotic or eukaryotic cells?
+A: Prokaryotic cells
+E: Usually 1 to 10 µm, against 10 to 100 µm.
+S: Biology, week 4: the cell
+
+Q: Why can some antibiotics stop the ribosomes of bacteria and leave human ones alone?
+A: Bacterial ribosomes are built differently: 70S instead of 80S
+S: Biology, week 4: the cell
+
+deck: The cell::Membrane and transport
+tags: biology membrane
+
+C: The cell membrane is a bilayer of {{c1::phospholipids::which molecules?}}.
+E: The <b>heads</b> face the water on both sides, the <b>tails</b> face each other.
+S: Membrane and transport
+
+Q: Why do the tails of phospholipids point to the inside of the membrane?
+A: They are hydrophobic
+E: The heads are hydrophilic and face the water.
+S: Membrane and transport
+
+Q: Why can \(\ce{O2}\) cross the cell membrane without a transport protein?
+A: It is small and nonpolar
+E: The same goes for \(\ce{CO2}\); ions and glucose need a protein.
+S: Membrane and transport
+
+C: Osmosis is the diffusion of {{c1::water::what?}} through a {{c2::selectively permeable::what kind of?}} membrane.
+S: Membrane and transport
+
+Q: What does active transport need that diffusion does not?
+A: Energy (ATP)
+E: It goes against the concentration gradient.
+S: Membrane and transport
+
+C: For each ATP, the sodium-potassium pump moves {{c1::3 Na<sup>+</sup>::how many of which ion?}} out of the cell and {{c2::2 K<sup>+</sup>::how many of which ion?}} into it.
+S: Membrane and transport
+
+Q: What would happen to an animal cell in a hypotonic solution?
+A: It takes up water and may burst
+E: The solution holds more water than the cell, so water flows in by osmosis.
+S: Membrane and transport
+
+Q: Why does a plant cell not burst in a hypotonic solution?
+A: Its cell wall holds against the pressure
+S: Membrane and transport
+
+deck: The cell::Organelles
+tags: biology organelles
+
+Q: Through which openings does mRNA leave the nucleus?
+A: The pores of its double membrane
+S: Organelles
+
+Q: What is made in the nucleolus?
+A: Ribosomal RNA
+S: Organelles
+
+Q: Which ER makes proteins for export, the rough or the smooth one?
+A: The rough ER
+E: It carries ribosomes on its surface. The smooth ER has none and makes lipids.
+S: Organelles
+
+Q: Why do liver cells have a lot of smooth ER?
+A: It breaks down toxins
+S: Organelles
+
+Q: Which organelle sorts proteins and packs them into vesicles?
+A: The Golgi apparatus
+S: Organelles
+
+C: The enzymes of lysosomes work best at a pH of about {{c1::5}}.
+S: Organelles
+
+deck: The cell::Energy
+tags: biology energy
+
+Q: What is the advantage of the folds (cristae) in the inner mitochondrial membrane?
+A: More surface for ATP synthase
+S: Mitochondria and chloroplasts
+
+C: \(\ce{C6H12O6 + 6 O2 -> 6 CO2 + 6 H2O}\) is the overall equation of {{c1::aerobic respiration::which process?}}.
+E: Most of the ATP of the cell comes from it.
+S: Mitochondria and chloroplasts
+
+Q: Where in the chloroplast do the light reactions take place?
+A: In the thylakoid membranes
+E: The Calvin cycle runs in the stroma.
+S: Mitochondria and chloroplasts
+
+Q: What does the endosymbiotic theory say about mitochondria and chloroplasts?
+A: They were once free-living prokaryotes
+E: Four signs of it: circular DNA of their own, 70S ribosomes, a double membrane, and they divide by themselves.
+S: Mitochondria and chloroplasts
+
+deck: The cell::Surface and volume
+tags: biology surface
+
+Q: What is the ratio of surface to volume of a cube with side \(a\)?
+A: \(\frac{6a^2}{a^3} = \frac{6}{a}\)
+E: The surface is \(6a^2\), the volume \(a^3\).
+S: Surface and volume
+
+Q: A cube-shaped cell grows from 1 µm to 3 µm. How does its ratio of surface to volume change?
+A: It falls from 6 to 2
+E: \(\frac{6}{1} = 6\) and \(\frac{6}{3} = 2\)
+S: Surface and volume
+
+Q: Why can a cell not grow without limit?
+A: Its membrane could no longer supply it quickly enough
+E: The volume rises faster than the surface.
+S: Surface and volume
+```
+=====
+score: 9
+wrong: nothing
+done Your deck on the cell is ready, 24 notes in five parts.

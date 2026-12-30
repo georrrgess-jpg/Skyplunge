@@ -184,7 +184,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     const whole = await tool.finish({ ...pick, title: title || project?.title || tool.name, dir: into, program, signal, step, project, request, given, ready, seen, ask: agree, hear, run: running(into) });
     for (const [k, x] of Object.entries(whole || {})) if (x !== undefined) pick[k] = x;
   }
-  return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '', findings: pick.findings, points: pick.points || [], turns: course.sent, why: course.why, looks: course.rounds };
+  return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '', findings: [...new Set([...(pick.local?.findings || []).filter((f) => f.grave).map((f) => f.what), ...pick.findings])], points: pick.points || [], turns: course.sent, why: course.why, looks: course.rounds };
 }
 
 module.exports = { make, readied, COMMON };

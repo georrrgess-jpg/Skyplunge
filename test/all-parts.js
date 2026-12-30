@@ -87,6 +87,7 @@ async function everyone(t, options) {
   add('craft');
   add('critic');
   add('producer');
+  add('formulas');
   add('deck');
   add('desk');
   add('dictation');
@@ -152,6 +153,7 @@ async function everyone(t, options) {
   add('ring');
   add('rules');
   add('saved');
+  add('scholar');
   add('self');
   add('sense');
   add('sheets');

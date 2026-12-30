@@ -1,0 +1,67 @@
+tool: latex
+wish: write a two-column paper on sleep and memory in LaTeX with at least 3 sources, 2 pages
+works: sleep-works.js
+=====
+title: Sleep and memory
+```latex
+%%% file: main.tex
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{lmodern,microtype}
+\usepackage[margin=2cm,columnsep=7mm]{geometry}
+\usepackage{amsmath,tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{caption}
+\usepackage[round]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\title{What Sleep Does for Memory}
+\author{[[your name]]}
+\date{\today}
+\begin{document}
+\maketitle
+\begin{abstract}
+People forget less when they sleep after learning than when they stay awake. This short review asks why. It follows the question from an early experiment to two present-day accounts: sleep as a shield against interference, and sleep as a time in which memories are actively worked on. It explains what each account predicts, which kind of experiment can tell them apart, and why the second one now guides most research. It closes with what a student may take from this, and with what the evidence cannot yet show. No new data are reported.
+\end{abstract}
+\section{Introduction}
+Everybody who has studied for an exam has met the question whether to go on reading or to go to bed. Behind it lies an old problem of psychology: does time alone make us forget, or does it matter what happens in that time? \Citet{jenkins1924obliviscence} set the two against each other by comparing forgetting during sleep and during waking. Since then the question has moved from whether sleep helps to how it does so. This review describes the two main answers and what would decide between them.
+\section{Sleep as a shield}
+The simplest account gives sleep no active part. While we are awake we keep taking in new things, and these interfere with what was learned before. A sleeping person takes in almost nothing. If that is all, then any quiet time should help as much as sleep, and the stage of sleep should not matter. The account is modest, and it is easy to test, which is its strength.
+\section{Sleep as work on memories}
+The second account says that memories are changed during sleep. The idea of a consolidation that depends on sleep is set out by \citet{stickgold2005sleep}, and the function of sleep for memory is the subject of a widely read review by \citet{diekelmann2010memory}. \Cref{fig:model} shows the idea in its simplest form. A new memory is first held in a store that learns fast. During sleep it is activated again, and in this way it becomes part of a store that learns slowly and keeps for long.
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[box/.style={draw=blue!50!black,rounded corners=2pt,minimum width=2.6cm,minimum height=1cm,align=center,font=\small},>={Stealth}]
+    \node[box] (fast) {fast store\\(new memories)};
+    \node[box,right=1.9cm of fast] (slow) {slow store\\(lasting ones)};
+    \draw[->,thick] (fast) -- node[above,font=\footnotesize] {sleep} (slow);
+    \draw[->] ([yshift=7mm]fast.north) -- node[right,font=\footnotesize] {learning} (fast.north);
+    \draw[->] (slow.south) -- ++(0,-7mm) node[midway,right,font=\footnotesize] {recall};
+  \end{tikzpicture}
+  \caption{Active consolidation in its simplest form: during sleep a new memory passes from a store that learns fast into one that keeps for long.}
+  \label{fig:model}
+\end{figure}
+This account makes stronger claims. Quiet waking should not be enough. What happens in the sleeping brain should be linked to what is remembered the next day. And if a memory is stirred up during sleep from outside, for instance by a sound that was there while learning, it should be remembered better.
+\section{Telling them apart}
+Let $R_s$ be what is remembered after sleep, $R_q$ after quiet waking and $R_w$ after ordinary waking. The shield predicts
+\begin{equation}
+  R_s \approx R_q > R_w ,
+  \label{eq:shield}
+\end{equation}
+since only the interference counts. Active work predicts
+\begin{equation}
+  R_s > R_q \geq R_w .
+  \label{eq:active}
+\end{equation}
+The comparison that matters is thus the first one, between sleep and quiet waking. A study that only compares a night of sleep with a day of waking cannot tell \cref{eq:shield} from \cref{eq:active}. It has a second weakness: the groups learn and are tested at different times of day. Good experiments therefore add groups that control for the hour, or let everybody sleep and change only what happens during sleep. The extensive review by \citet{rasch2013about} is the place to look for how such studies have developed.
+\section{What it means for students}
+Both accounts agree on the practical side. What is learned before sleep is better protected than what is followed by hours of other input. The accounts differ on whether a rest with closed eyes would do as well. Until this is settled for the kind of material that matters in an exam, the advice stays simple: do not trade the night for more pages.
+\section{Limits}
+This is a short review of four works, chosen because they mark steps in the debate, not by a systematic search. Three of them are reviews themselves. Which effect sizes are found, and how well they repeat, is not covered here; [[source for effect sizes]] would be the next thing to add.
+\section{Conclusion}
+Sleep after learning protects memories, and a growing view holds that it also works on them. The deciding comparison is the one between sleep and quiet waking, not the one between night and day.
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}
+```

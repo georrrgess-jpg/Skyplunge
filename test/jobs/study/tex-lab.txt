@@ -1,0 +1,59 @@
+tool: latex
+wish: write a lab report in LaTeX on the plants in plants.csv with a figure of the data
+=====
+title: Plant growth
+```latex
+\documentclass[11pt,a4paper]{scrartcl}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{lmodern,microtype,booktabs,siunitx,mhchem,pgfplots,caption}
+\usepackage[margin=2.5cm]{geometry}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\title{Dry Weight of Plants under Three Treatments}
+\author{[[your name]]}
+\date{[[date of the experiment]]}
+\begin{document}
+\maketitle
+\section{Aim}
+We ask whether two treatments change how much plants grow. The measure is the dry weight, since it does not depend on how much water a plant holds at the moment. What a plant gains in dry weight comes mostly from photosynthesis,
+\begin{equation}
+  \ce{6CO2 + 6H2O -> C6H12O6 + 6O2}.
+  \label{eq:photo}
+\end{equation}
+\section{Method}
+Thirty plants were used, ten without treatment and ten with each of two treatments. [[What the treatments were, how long the plants grew, how they were dried and weighed.]]
+\section{Results}
+\Cref{fig:weight} shows every plant, \cref{tab:weight} the means of the groups.
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=11cm,height=6.5cm,ylabel={Dry weight / \unit{\gram}},xtick={1,2,3},xticklabels={Control,Treatment 1,Treatment 2},xmin=0.5,xmax=3.5,axis lines=left,enlarge y limits=0.12,mark size=2pt]
+      \addplot[only marks,mark=*,mark options={fill=blue!60!black,draw=none},opacity=0.6] table [col sep=comma,x=place,y=weight] {plants.csv};
+      \addplot[only marks,mark=-,mark size=14pt,thick] coordinates {(1,5.032) (2,4.661) (3,5.526)};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Dry weight of each of the thirty plants. The bars are the means of the groups.}
+  \label{fig:weight}
+\end{figure}
+\begin{table}[htbp]
+  \centering
+  \caption{Dry weight of the plants in each group}
+  \label{tab:weight}
+  \begin{tabular}{@{}lS[table-format=2.0]S[table-format=1.3]@{}}
+    \toprule
+    Group & {Plants} & {Mean / \unit{\gram}} \\
+    \midrule
+    Control & 10 & 5.032 \\
+    Treatment 1 & 10 & 4.661 \\
+    Treatment 2 & 10 & 5.526 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\section{Discussion}
+Plants with treatment 2 were the heaviest on average, those with treatment 1 the lightest; the difference between the two means is \qty{0.865}{\gram}. The clouds in \cref{fig:weight} overlap, so the means alone do not settle whether the treatments work. An analysis of variance would be the next step.
+\section{Conclusion}
+In this experiment treatment 2 went with more growth than treatment 1. Whether either of them differs from no treatment cannot be said from the means alone.
+\end{document}
+```
