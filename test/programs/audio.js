@@ -96,27 +96,19 @@ audacity.Pipe.prototype.say = function (command, o) {
   const known = await pipe.commands(); // so the noise after it needs a fresh start already
   for (const id of ['Compressor', 'LegacyCompressor', 'Limiter', 'LegacyLimiter', 'NoiseReduction', 'LoudnessNormalization', 'Export2']) console.log('  ', id, JSON.stringify(known.get(id)?.map((p) => p.key)));
 
-  // 3.7.7 opened no file at all on GitHub's Windows, not even one that Windows itself handed to it. So the newest version that opens one is looked for.
-  const exe = 'C:\\Program Files\\Audacity\\Audacity.exe', wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const kill = async () => { pipe?.close(); try { execFileSync('taskkill.exe', ['/IM', 'Audacity.exe', '/F'], { stdio: 'ignore' }); } catch {} await wait(2500); fs.rmSync(path.join(process.env.LOCALAPPDATA, 'Audacity', 'SessionData'), { recursive: true, force: true }); fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/(\[ActiveProjects\]\r?\n)(?:\d+=.*\r?\n)*/, '$1')); };
-  let works = false;
-  for (const version of ['', '3.7.5', '3.7.3', '3.7.1', '3.6.4', '3.5.1', '3.4.2']) {
-    try {
-      if (version) {
-        await kill();
-        try { console.log(execFileSync('choco.exe', ['install', 'audacity', '--version', version, '-y', '--allow-downgrade', '--no-progress', '--limit-output'], { timeout: 240000 }).toString().trim().split(/\r?\n/).slice(-2).join(' ')); } catch (e) { console.log(`    ${version} could not be installed`); continue; }
-        pipe = await audacity.open({ ask: async () => true });
-      }
-      let said = 'ok';
-      try { said = await pipe.say(`Import2: Filename="${clean}"`, { ms: 20000 }); } catch (e) { said = `${e.message} ${e.said || ''}`; }
-      const there = await pipe.tracks().catch(() => []);
-      console.log(`    import, version ${version || 'newest'}: ${there.length} tracks. ${said.replace(/\s+/g, ' ')}`);
-      works = there.length > 0;
-    } catch (e) { console.log(`    version ${version}: ${e.message}`); }
-    if (works) break;
+  // On GitHub's Windows no version of 3.7 opens a file, not even one that Windows itself hands to it. What it says about that in its log:
+  const opens = async (name, f) => { let said = 'ok'; try { said = await pipe.say(`Import2: Filename="${f}"`, { ms: 25000 }); } catch (e) { said = `${e.message} ${e.said || ''}`; } const there = await pipe.tracks().catch(() => []); console.log(`    import, ${name}: ${there.length} tracks. ${said.replace(/\s+/g, ' ')}`); return there.length > 0; };
+  if (!(await opens('ours', clean))) {
+    for (const c of ['NewMonoTrack:', 'Select: Start=0 End=3 Track=0 TrackCount=1', 'Chirp: StartFreq=300 EndFreq=900 StartAmp=0.5 EndAmp=0.5', `Export2: Filename="${at('own.wav')}" NumChannels=1`, `Export2: Filename="${at('own.flac')}" NumChannels=1`, 'SelectAll:', 'RemoveTracks:']) {
+      try { console.log(`    ${c.slice(0, 60)}: ${(await pipe.say(c, { ms: 15000 })) || 'ok'}, ${JSON.stringify((await pipe.tracks()).map((x) => [x.kind, x.end]))}`); } catch (e) { console.log(`    ${c.slice(0, 60)}: ${e.message}`); }
+    }
+    for (const f of ['own.wav', 'own.flac']) if (fs.existsSync(at(f))) { console.log(`    ${f}: ${fs.statSync(at(f)).size} bytes`); await opens(f, at(f)); }
+    await opens('of Windows', 'C:\\Windows\\Media\\ding.wav');
+    await pipe.say('Log:', { ms: 9000 }).catch((e) => console.log('    log:', e.message));
+    await new Promise((r) => setTimeout(r, 2000));
+    try { console.log(execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $A=[System.Windows.Automation.AutomationElement]; $all=[System.Windows.Automation.Condition]::TrueCondition; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll('Descendants',$c)){ if($w.Current.ControlType.ProgrammaticName -match 'Edit|Document'){ $v=$null; if($w.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern,[ref]$v)){ $t=$v.DocumentRange.GetText(20000); if($t.Length -gt 100){ $t } } } } }`], { timeout: 60000 }).toString()); } catch (e) { console.log('    no log', e.message.slice(0, 200)); }
+    process.exit(1);
   }
-  is(works, 'opens a file');
-  if (!works) process.exit(1);
   await pipe.say('SelectAll:'); await pipe.say('RemoveTracks:');
 
   const files = { mp3: at('noise.mp3'), aup3: at('noise.aup3') };
