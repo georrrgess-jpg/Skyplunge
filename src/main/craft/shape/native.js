@@ -87,8 +87,9 @@ function list(parts) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function page(title, { items, groups, other }) {
-  const lift = Math.max(0, ...items.map((i) => -i.at[2])), named = new Set(items.map((i) => i.name)).size > 1;
-  const row = (i) => `<tr class="${i.hole ? 'hole' : ''}"><td>${i.n}</td><td><b>${esc(i.shape)}</b>${i.hole ? ' <i>Hole</i>' : ''}</td>${i.size.map((v) => `<td>${v}</td>`).join('')}<td>${i.turn.some(Boolean) ? i.turn.map((v, k) => (v ? `${'XYZ'[k]} ${v}°` : '')).filter(Boolean).join(', ') : '–'}</td><td>${i.corner[0]}</td><td>${i.corner[1]}</td><td>${r2(i.at[2] + lift)}</td><td>${i.group || '–'}</td><td>${esc(Object.entries(i.params).filter(([k]) => k !== 'note').map(([k, v]) => `${k} ${v}`).join(', '))}</td></tr>`;
+  const lift = Math.max(0, ...items.map((i) => -i.at[2])), left = Math.min(0, ...items.map((i) => i.corner[0])), front = Math.min(0, ...items.map((i) => i.corner[1])), // nobody should have to type a number below 0
+    named = new Set(items.map((i) => i.name)).size > 1;
+  const row = (i) => `<tr class="${i.hole ? 'hole' : ''}"><td>${i.n}</td><td><b>${esc(i.shape)}</b>${i.hole ? ' <i>Hole</i>' : ''}</td>${i.size.map((v) => `<td>${v}</td>`).join('')}<td>${i.turn.some(Boolean) ? i.turn.map((v, k) => (v ? `${'XYZ'[k]} ${v}°` : '')).filter(Boolean).join(', ') : '–'}</td><td>${r2(i.corner[0] - left)}</td><td>${r2(i.corner[1] - front)}</td><td>${r2(i.at[2] + lift)}</td><td>${i.group || '–'}</td><td>${esc(Object.entries(i.params).filter(([k]) => k !== 'note').map(([k, v]) => `${k} ${v}`).join(', '))}</td></tr>`;
   const parts = [...new Set(items.map((i) => i.name))];
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(title)} in Tinkercad</title><style>body{font:16px/1.5 Segoe UI,Arial,sans-serif;max-width:980px;margin:32px auto;padding:0 20px;color:#1d2630}h1{font-size:26px}h2{font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid #dde3e8;padding:6px 9px;text-align:right}td:nth-child(2),th:nth-child(2),td:last-child,th:last-child{text-align:left}th{background:#f1f5f8}.hole td{background:#f7f3ee}i{color:#a35b12;font-style:normal;font-size:13px}@media print{body{margin:0}}</style>
 <h1>${esc(title)}, built in Tinkercad</h1>
@@ -97,7 +98,7 @@ ${parts.map((p) => `${named ? `<h2>${esc(p || title)}</h2>` : ''}<table><tr><th>
 ${groups.length ? `<p>Groups: ${[...groups].reverse().map((g) => `${g.id}${g.in ? ` (then part of ${g.in}${g.hole ? ', as a hole' : ''})` : ''}`).join(', ')}.</p>` : ''}
 ${items.some((i) => i.upright) ? '<p>A Box with a radius gets all its edges round in Tinkercad. Where only the upright edges should be round, make it higher by twice the radius and cut the top and bottom off with two box holes, or leave the radius at 0.</p>' : ''}
 ${other ? '<p><b>Import</b>: Tinkercad has no such shape. Bring in the STL file from this folder for it (Import, top right), or the whole design.</p>' : ''}
-<p>All numbers are millimetres. Distances from the left and front can be less than 0: put the ruler far enough inside, or add the same amount to all.</p></html>`;
+<p>All numbers are millimetres.</p></html>`;
 }
 
 module.exports = { list, page, apart };

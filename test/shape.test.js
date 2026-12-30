@@ -153,6 +153,7 @@ test('the list for Tinkercad says the same as the solid: built again from it, it
   const source = 'difference() { union() { cube([40, 30, 5], center = true); translate([10, 5, 2.5]) cylinder(d = 8, h = 12, $fn = 64); translate([-10, 0, 2]) rotate([0, 0, 30]) cube([6, 8, 10]); translate([-12, -9, 2.5]) sphere(d = 7); } translate([10, 5, -5]) cylinder(d = 4, h = 30, $fn = 64); rotate([90, 0, 0]) translate([0, 0, -20]) cylinder(d = 2, h = 40, $fn = 32); }';
   const p = parts(source).map((x) => ({ name: '', tree: x.tree, mesh: compute(x.tree) })), { items, html } = native.list(p);
   assert.ok(html);
+  assert.doesNotMatch(native.page('x', native.list(p)), /<td>-\d/);
   assert.deepEqual(items.map((i) => i.shape), ['Box', 'Cylinder', 'Box', 'Sphere', 'Cylinder', 'Cylinder']);
   assert.deepEqual(items.map((i) => i.hole), [false, false, false, false, true, true]);
   assert.deepEqual(items[2].turn, [0, 0, 30]);
