@@ -205,9 +205,9 @@ function judge(text, scene, { habits = {}, all = weights(), bold = 0, whole = fa
   // A question to "you" while he works is mostly about his work, and an answer costs next to nothing. What he misses in a job, it goes wrong by,
   // and a "stop" that he misses is worse than one that was for the children.
   const goesOn = found.near >= 0.75 && !found.roomAt && !found.other && (found.asks || found.order || found.wish || found.plan || found.skill);
-  const does = found.yesNo ? REFUSES : costly ? COSTLY_DO : found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : found.asks && !found.off ? ASKS_ON : GOES_ON) : found.known || found.works ? KNOWN : DO;
-  // His own words out of the speakers are nobody's. After a question they are an answer: "the second one".
-  const himself = (found.echo > 0.9 || (found.echo > 0.6 && list(text).length > 5)) && !found.asked && !found.yes && !found.named && !/\?\s*$/.test(text) && list(text).length > 2;
+  const does = found.yesNo ? REFUSES : costly ? COSTLY_DO : found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : (found.asks || found.order) && !found.off ? ASKS_ON : GOES_ON) : found.known || found.works ? KNOWN : DO;
+  // His own words out of the speakers are nobody's. After a question they are an answer: "the second one". And what he can do is a wish: he has just told them to say it.
+  const himself = (found.echo > 0.9 || (found.echo > 0.6 && list(text).length > 5)) && !found.asked && !found.yes && !found.named && !found.known && !/\?\s*$/.test(text) && list(text).length > 2;
   const together = found.named || found.asked || found.yes || found.works || found.talks || found.near >= 0.75;
   const wants = found.order || found.asks || found.wish || found.canYou || found.plan || found.skill || found.lean || found.playing || (found.cut && !found.states);
   const shows = found.named ? 0 : (together ? 0 : !wants ? SHOW_TALK : scene.call || found.roomAt || found.video ? SHOW : SHOW_ALONE) + bold;
