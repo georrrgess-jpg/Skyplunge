@@ -56,6 +56,12 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 - An audiobook made from a noisy recording may still miss the shops' rule for quiet moments (-58.5 dB here, -60 asked); he measures it and says so.
 - Long recordings need memory: 45 minutes took up to 3.3 GB while he worked on them. Two hours on a small PC may not fit.
 
+## Tests
+
+- The whole suite ran once here: 7352 of 7403 passed. One failure was from this stream (guides over 900 letters) and is mended. The files this stream touches were run again at the end: 240 passed, none failed.
+- 42 fail in the same way without this stream: `detective*` (this machine's SQLite is too old) and `proof-*`.
+- For whoever merges, both from the core: `self.test.js` misses words for `critic`, `craftOk` and `craftPlaces`; `sense.test.js` finds the craft note next to the widgets for "make flashcards", as soon as any tool is there.
+
 ## Changes outside the files of this stream
 
 - `craft/maker.js`, `craft/index.js`: a tool may look at the user's files first (`look`), do something once the files are in place (`placed`), ask a second question, find files and hear speech.

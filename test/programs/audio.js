@@ -96,33 +96,28 @@ audacity.Pipe.prototype.say = function (command, o) {
   const known = await pipe.commands(); // so the noise after it needs a fresh start already
   for (const id of ['Compressor', 'LegacyCompressor', 'Limiter', 'LegacyLimiter', 'NoiseReduction', 'LoudnessNormalization', 'Export2']) console.log('  ', id, JSON.stringify(known.get(id)?.map((p) => p.key)));
 
-  // Whether it takes a file at all, by the way it was started. The first start is the one above.
-  const near = 'C:\\bob-probe', exe = 'C:\\Program Files\\Audacity\\Audacity.exe', wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  fs.mkdirSync(near, { recursive: true });
-  fs.copyFileSync(clean, path.join(near, 'ours.wav'));
-  const kill = async () => { pipe.close(); try { execFileSync('taskkill.exe', ['/IM', 'Audacity.exe', '/F'], { stdio: 'ignore' }); } catch {} await wait(2500); fs.rmSync(path.join(process.env.LOCALAPPDATA, 'Audacity', 'SessionData'), { recursive: true, force: true }); fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/(\[ActiveProjects\]\r?\n)(?:\d+=.*\r?\n)*/, '$1')); };
-  const takes = async (name) => {
-    let said = 'ok';
-    try { said = await pipe.say(`Import2: Filename="${path.join(near, 'ours.wav')}"`, { ms: 20000 }); } catch (e) { said = `${e.message} ${e.said || ''}`; }
-    const there = await pipe.tracks().catch(() => []);
-    console.log(`    import, ${name}: ${there.length} tracks. ${said.replace(/\s+/g, ' ')}`);
-  };
-  await takes('first start');
-  await kill();
-  for (const [name, start] of [
-    ['second start by Bob', null],
-    ['started by Windows', `Start-Process '${exe}'`],
-    ['started by Windows with the file', `Start-Process '${exe}' '${path.join(near, 'ours.wav')}'`],
-  ]) {
+  // 3.7.7 opened no file at all on GitHub's Windows, not even one that Windows itself handed to it. So the newest version that opens one is looked for.
+  const exe = 'C:\\Program Files\\Audacity\\Audacity.exe', wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const kill = async () => { pipe?.close(); try { execFileSync('taskkill.exe', ['/IM', 'Audacity.exe', '/F'], { stdio: 'ignore' }); } catch {} await wait(2500); fs.rmSync(path.join(process.env.LOCALAPPDATA, 'Audacity', 'SessionData'), { recursive: true, force: true }); fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/(\[ActiveProjects\]\r?\n)(?:\d+=.*\r?\n)*/, '$1')); };
+  let works = false;
+  for (const version of ['', '3.7.5', '3.7.3', '3.7.1', '3.6.4', '3.5.1', '3.4.2']) {
     try {
-      if (start) { execFileSync('powershell.exe', ['-NoProfile', '-Command', start]); await wait(12000); }
-      pipe = start ? await new audacity.Pipe().connect() : await audacity.open({ ask: async () => true });
-      if (/with the file/.test(name)) { const there = await pipe.tracks().catch((e) => [e.message]); console.log(`    ${name}: ${JSON.stringify(there).slice(0, 200)}`); console.log(windows()); picture('with-file.png'); }
-      else await takes(name);
-    } catch (e) { console.log(`    ${name}: ${e.message}`); console.log(windows()); }
-    await kill();
+      if (version) {
+        await kill();
+        try { console.log(execFileSync('choco.exe', ['install', 'audacity', '--version', version, '-y', '--allow-downgrade', '--no-progress', '--limit-output'], { timeout: 240000 }).toString().trim().split(/\r?\n/).slice(-2).join(' ')); } catch (e) { console.log(`    ${version} could not be installed`); continue; }
+        pipe = await audacity.open({ ask: async () => true });
+      }
+      let said = 'ok';
+      try { said = await pipe.say(`Import2: Filename="${clean}"`, { ms: 20000 }); } catch (e) { said = `${e.message} ${e.said || ''}`; }
+      const there = await pipe.tracks().catch(() => []);
+      console.log(`    import, version ${version || 'newest'}: ${there.length} tracks. ${said.replace(/\s+/g, ' ')}`);
+      works = there.length > 0;
+    } catch (e) { console.log(`    version ${version}: ${e.message}`); }
+    if (works) break;
   }
-  pipe = await audacity.open({ ask: async () => true });
+  is(works, 'opens a file');
+  if (!works) process.exit(1);
+  await pipe.say('SelectAll:'); await pipe.say('RemoveTracks:');
 
   const files = { mp3: at('noise.mp3'), aup3: at('noise.aup3') };
   let w = await go('noise', noisy, [{ do: 'noise', from: q[0], to: q[1], amount: 18 }], 'noise.wav', { out: files, tags: { title: 'Bees é', artist: 'Bob' } });
