@@ -132,6 +132,16 @@ class Office {
     return { file: got.full, name: got.name };
   }
 
+  /** Deletes a slide. The deck is kept as it was beside the journal, or else the question is asked first. */
+  async cut(key, { n, signal, agreed }) {
+    const undo = this.undo?.(), { journal } = undo || {}, job = undo?.current(), folder = job && journal.dir && journal.days() > 0 ? journal.folderOf(job) : '';
+    if (folder) fs.mkdirSync(folder, { recursive: true });
+    const copy = folder ? path.join(folder, `slides-${Date.now().toString(36)}.pptx`) : '';
+    const got = await this.ask(key, 'cut', { n, copy }, { signal });
+    if (!got.ask) return got;
+    return (await agreed(`${got.ask.charAt(0).toUpperCase()}${got.ask.slice(1)}?`)) ? this.ask(key, 'cut', { n, sure: true }, { signal }) : { denied: true };
+  }
+
   /** What a file was like before it is written over. ../undo/watch looks at the end of the job whether it was. */
   async keep(file, key) {
     const undo = this.undo?.(), job = undo?.current();

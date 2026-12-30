@@ -4,6 +4,7 @@
 // letters, mixed looks come back as "undefined", deleting asks first unless told not to, and so on.
 // What they do not know fails like a misspelt name would. ./office-server.js offers the same through COM.
 const { ComError } = require('../src/main/office/com-error');
+const { powerpoint } = require('./pretend-powerpoint');
 
 const fail = (message) => { throw new Error(message); };
 /** A list as Office has them, counted from one. */
@@ -334,45 +335,6 @@ function excel() {
   });
 }
 
-// --- PowerPoint ----------------------------------------------------------------------------------------------------
-function powerpoint() {
-  const app = { Visible: 0, DisplayAlerts: 2, files: [], shows: [], Quit() { app.over = true; } };
-  let ids = 255;
-  const holder = (owner, kind, name) => {
-    let lines = [{ t: '', n: 1 }];
-    const all = { get Text() { return lines.map((l) => l.t).join('\r'); }, set Text(t) { lines = t.split('\r').map((x) => ({ t: x, n: 1 })); }, Paragraphs: (i) => ({ get IndentLevel() { return lines[i - 1].n; }, set IndentLevel(v) { lines[i - 1].n = v; } }) };
-    const s = { Name: name, HasTextFrame: kind ? -1 : 0, Left: 40, Top: 100, Width: 600, Height: 300, LockAspectRatio: 0, Delete() { owner.shapes = owner.shapes.filter((x) => x !== s); } };
-    return Object.assign(s, kind ? { PlaceholderFormat: { Type: kind }, TextFrame: { TextRange: all } } : {});
-  };
-  const shapes = (owner) => list(() => owner.shapes, { Placeholders: list(() => owner.shapes.filter((x) => x.PlaceholderFormat)), AddPicture(file) {
-    if (/missing/.test(file)) fail('The specified file wasn’t found.');
-    const s = Object.assign(holder(owner, 0, `Picture ${owner.shapes.length + 1}`), { file, Width: 800, Height: 400 });
-    Object.defineProperty(s, 'Width', { get: () => s.w ?? 800, set(v) { s.Height *= v / (s.w ?? 800); s.w = v; } });
-    owner.shapes.push(s);
-    return s;
-  } });
-  function show(name, folder = '') {
-    const p = { slides: [] };
-    const slide = (layout) => {
-      const s = { shapes: [], SlideID: ++ids, layout }, notes = { shapes: [] };
-      s.shapes.push(...(layout === 1 ? [holder(s, 3, 'Title 1'), holder(s, 4, 'Subtitle 2')] : [holder(s, 1, 'Title 1'), holder(s, 2, 'Content 2')]));
-      notes.shapes.push(holder(notes, 2, 'Notes 1'));
-      return attach(s, { Shapes: shapes(s), NotesPage: { Shapes: shapes(notes) }, get SlideIndex() { return p.slides.indexOf(s) + 1; }, Delete() { p.slides = p.slides.filter((x) => x !== s); } });
-    };
-    return attach(p, {
-      Name: name, Path: folder, get FullName() { return p.Path ? `${p.Path}\\${p.Name}` : p.Name; }, ReadOnly: 0, Saved: -1, PageSetup: { SlideWidth: 960, SlideHeight: 540 },
-      Slides: list(() => p.slides, { Add(at, layout) { if (layout !== 2 && layout !== 1) fail('Bad argument'); const s = slide(layout); p.slides.splice(at - 1, 0, s); return s; }, FindBySlideID: (id) => p.slides.find((s) => s.SlideID === id) || fail('Slides.FindBySlideID : Invalid request.') }),
-      Save() { app.files.push(p.FullName); }, SaveAs(file, format) { const i = file.lastIndexOf('\\'); [p.Path, p.Name] = [file.slice(0, i), file.slice(i + 1)]; app.files.push([file, format]); }, SaveCopyAs(file, format) { app.files.push([file, format]); },
-    });
-  }
-  return attach(app, {
-    get ActivePresentation() { return app.shows[0] || fail('There is currently no active presentation.'); },
-    Presentations: list(() => app.shows, { Add() { const p = show(`Presentation${app.shows.length + 1}`); app.shows.unshift(p); return p; } }),
-    ProtectedViewWindows: list(() => app.shielded || []),
-    open(name = 'Plan.pptx', folder = 'C:\\Users\\Dana\\Documents') { const p = show(name, folder); app.shows.unshift(p); return p; },
-  });
-}
-
 // --- Outlook -------------------------------------------------------------------------------------------------------
 function outlook() {
   const app = { mails: [], drafts: [], sent: [], gone: [], shown: [], meetings: [], books: ['dana@example.com', 'anna@example.com', 'Dana Fox'] };
@@ -442,7 +404,7 @@ function facade(o) {
     set: (path, v) => careful(() => {
       const [at, name] = way(path);
       if (Object.getOwnPropertyDescriptor(at, name)?.get && !Object.getOwnPropertyDescriptor(at, name).set) throw new Error(`${name} is read-only`);
-      at[name] = v;
+      at[name] = v?.[raw] || v;
     }),
   };
 }
