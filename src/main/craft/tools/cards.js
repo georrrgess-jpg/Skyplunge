@@ -63,6 +63,8 @@ function follows(text) {
 const FROM = /\b(?:from|out of|of|with|using|based on|turn|convert|for|on|about) (?:(?:all )?(?:my|this|these|that|the|our) (?:[\p{L}\p{N}'-]+ ){0,4}?)(?:notes?|slides?|lectures? notes?|pdfs?|files?|documents?|handouts?|script|summary|papers?|textbook)\b/iu;
 const POINT = /\b(?:from|of|turn|convert|into|with|using) (?:this|these|that|it)\b/i;
 const OWN = /\b(?:my|the|our|these|those|your) (?:([\p{L}\p{N}' -]{2,50}?) )?(?:flash ?cards?|cards|deck|study set)\b(?: (?:about|on|for|from) ([\p{L}\p{N}' -]{2,50}?))?(?= (?:into|to|as|for|in)\b|$)/iu;
+// What the cards are for is no part of the name of the notes: "my cell notes for the biology exam", "my cell notes for Anki".
+const GOAL = new RegExp(`\\s+(?:for|in|into|to|as) (?:(?:my|the|our|an?|next|this|tomorrow'?s?|today'?s?|\\w+day'?s?) )*(?:(?:[\\p{L}\\p{N}-]+ ){0,3}(?:exam|test|quiz|finals?|midterms?)|${APP}(?: (?:${THING}))?|tomorrow|today|\\w+day)\\b.*$`, 'iu');
 const TOPICLESS = /^(?:(?:an?|some|few|new|more|anki|anky|quizlet|flash ?cards?|cards?|decks?|sets?|study|cloze|make|create|build|generate|write|prepare|do|me|us|i|need|want|please|bob|can|could|you|for|in|as|the|my|would|like|to|\d+|good|apkg|file|give|get|let|s|export|save|put|hey|d|ll)\b[\s.,!?'’]*)+$/i;
 
 /** Pages or a chapter that they named, out of the whole text. The marks look like "[page 3 Heading]". */
@@ -104,6 +106,8 @@ async function gather({ ctx, request, project = null, after = [], step = () => {
     return { given: `These are the user's own study cards, from their deck “${deck.name}”. Take over every one, with its meaning unchanged; put formulas between \\( and \\).\n\n${rows}`, own: deck.cards.length, notes: '', from: 'own' };
   }
   let { files, how } = await find({ ctx, request, ext: EXT, project: null, after });
+  const short = request.replace(/[’‘]/g, "'").replace(GOAL, '');
+  if (!files.length && !project && short !== request && FROM.test(short)) ({ files, how } = await find({ ctx, request: short, ext: EXT, project: null, after }));
   const again = project && !files.length ? (project.options?.notes || '').split('|').filter((f) => f && fs.existsSync(f)) : [];
   if (again.length) { files = again; how = 'project'; }
   if (!files.length) {
