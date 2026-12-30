@@ -1,0 +1,17 @@
+{ "genre": "synthwave", "tempo": 100, "key": "A minor",
+ "chords": { "main": "Am | F | C | G", "lift": "F | G | Am | Em" },
+ "tracks": {
+  "drums": { "kit": "80s", "patterns": {
+    "a": { "kick": "X.......X.......|X.......X.x.....", "snare": "....X.......X...", "hat": "x.x.x.x.x.x.x.x." },
+    "f": { "kick": "X.......X.......", "snare": "....X.......X.XX", "tomhigh": "........xx......", "tomlow": "..........xx...." } } },
+  "bass": { "sound": "synth bass", "patterns": { "a": "auto eighths" } },
+  "pad": { "sound": "warm pad", "patterns": { "a": "x:16" } },
+  "arp": { "sound": "pluck", "pan": -0.25, "patterns": { "a": "auto arp" } },
+  "lead": { "sound": "saw lead", "patterns": { "a": "e5:6 d5:2 c5:4 a4:4 | c5:6 a4:2 f4:8 | g4:4 c5:4 e5:6 d5:2 | d5:12 .:4", "b": "a5:6 g5:2 f5:8 | b4:4 d5:4 g5:8 | e5:6 c5:2 a4:8 | b4:4 g4:4 e4:8" } } },
+ "sections": [
+  { "name": "Intro", "bars": 4, "chords": "main", "play": { "arp": "a", "pad": "a" }, "auto": { "arp": { "cutoff": [400, 8000] } } },
+  { "name": "Verse", "bars": 8, "chords": "main", "play": { "drums": "a", "bass": "a", "arp": "a", "pad": "a" }, "fill": "f" },
+  { "name": "Chorus", "bars": 8, "chords": "main", "play": { "drums": "a", "bass": "a", "pad": "a", "lead": "a" }, "fx": "crash", "fill": "f" },
+  { "name": "Bridge", "bars": 8, "chords": "lift", "play": { "drums": "a -snare", "bass": "a", "arp": "a", "lead": "b" }, "fx": "riser" },
+  { "again": "Chorus", "name": "Chorus 2", "play": { "arp": "a" } },
+  { "name": "Outro", "bars": 4, "chords": "main", "play": { "arp": "a", "pad": "a" }, "fade": "out" } ] }
