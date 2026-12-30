@@ -43,10 +43,6 @@ const programs = [
     guide: 'Monday boards. ctrl+b jumps to a board or doc by name, the magnifying glass searches everything, shift+/ lists the keys. Rows are items: click a cell to change it, the speech bubble opens an item’s updates. Status changes and updates notify people: confirm. My work on the left has their own.',
   },
   {
-    key: 'linear', exe: ['linear'], page: /[-–|] Linear$/i, said: /\blinear (?:issues?|tickets?|app|projects?|inbox)\b|\b(?:in|on|from|open|to|check) linear\b(?=$|[.,?!]| (?:and|for|about|that|called|with|please|to|what)\b)/i, ideas: ['What’s assigned to me?', 'Create an issue', 'Summarize this issue'],
-    guide: 'Linear. When no box is focused: c new issue, ctrl+k any command or search, / search; on an issue s status, a assignee, i assigns it to the user, p priority, l label. Creating, assigning and commenting notify others: confirm.',
-  },
-  {
     key: 'clickup', exe: ['clickup'], page: /[-–|] ClickUp$|^ClickUp$/i, said: /\bclickup\b|\bclick up (?:tasks?|board|list|docs?|space)\b/i, ideas: BOARD,
     guide: 'ClickUp. Its single keys are off until switched on in the settings, so press the buttons by name: Add Task, then name, status, assignee, dates. List, Board and Calendar are views of the same tasks. Comments and assigning notify people: confirm.',
   },

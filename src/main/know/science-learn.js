@@ -21,7 +21,7 @@ const programs = [
     ],
   },
   {
-    key: 'quizlet', page: /\| Quizlet$|^Quizlet\b/i, said: /\bquizlet\b/i, ideas: CARDS,
+    key: 'quizlet', page: /\| Quizlet$|^Quizlet(?=$| ?[|:])/i, said: /\bquizlet\b/i, ideas: CARDS,
     guide: 'Quizlet. New set: open https://quizlet.com/create-set, a title, then Import: `paste` one card a line, term tab definition, look at the preview, press Import, then Create. The user has to be signed in. On the page of a set are Flashcards, Learn, Test and Match; some of it needs a paid plan. In a real test or a live game of a class Bob does not answer.',
     jobs: [
       GOOD_CARDS,

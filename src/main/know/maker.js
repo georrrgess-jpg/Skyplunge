@@ -90,7 +90,7 @@ const programs = [
     ],
   },
   {
-    key: 'freecad', exe: ['freecad'], said: /\bfree ?cad\b/i, ideas: ['Make a box with rounded corners', 'Export it as STL', 'Why is my sketch red?'],
+    key: 'freecad', exe: ['freecad'], said: /\bfree ?cad\b/i, ideas: ['Make a box with round corners', 'Export it as STL', 'Why is my sketch red?'],
     guide: 'FreeCAD. Choose Part Design in the workbench list. Create Body, Create Sketch, pick a plane, draw, constrain until the sketch turns green, Close; then Pad (adds) or Pocket (cuts), values in the Tasks panel, OK. Only one Body is active (bold): double-click it first. Double-click a step in the tree to change it. v f fits the view, 0 to 6 the standard views. ctrl+s saves.',
     more: [
       [OUT, 'Export: click the Body itself in the tree, key ctrl+e, type STL, 3MF or STEP. Look at the file: its last step must be in it.'],
@@ -105,7 +105,7 @@ const programs = [
   },
   {
     key: 'openscad', exe: ['openscad'], said: /\bopen ?scad\b/i, ideas: ['Make this wider', 'Export it as STL', 'What is wrong in line 12?'],
-    guide: 'OpenSCAD: the model is code, so change the text on the left with `paste`, never the picture. f5 previews, f6 renders, f7 exports the STL (only after f6). Sizes as variables at the top. difference() cuts all others from the first; make a cut 0.1 longer on both sides. $fn = 64 for round things. Errors and their line are in the console below.',
+    guide: 'OpenSCAD. The model is code, so change the text on the left with `paste`, never the picture. f5 previews, f6 renders, f7 exports the STL (only after f6). Sizes as variables at the top. difference() cuts all others from the first; make a cut 0.1 longer on both sides. $fn = 64 for round things. Errors and their line are in the console below.',
     more: [[/\bcustomi[sz]|\bslider|\bparamet/i, 'Window, Customizer shows the variables at the top as boxes; a comment such as // [10:100] makes a slider.']],
   },
   {
