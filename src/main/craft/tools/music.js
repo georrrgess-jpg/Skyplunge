@@ -15,6 +15,8 @@ const listening = require('../music/study');
 const { study, fileIn, drop, KINDS } = listening;
 
 const no = (text) => Object.assign(new Error(text), { mend: true });
+/** One bar that they wrote goes into the patterns of several sections: its slip is told once, and not under names that nobody has written. */
+const once = (wrong, source) => [...new Set(wrong.map((w) => w.replace(/, pattern “([^”]+)”/, (all, name) => (source.includes(`"${name}"`) ? all : ''))))];
 const soundsOf = (group) => Object.values(SOUNDS).filter((s) => s.group === group).map((s) => s.name).join(', ');
 
 const brief = `The source is a score as JSON. An engine on this PC arranges it, plays it with its own synthesizers and drums, mixes and masters it and writes the WAV, stems, MIDI and project files. You are the producer: you have the idea, the engine does the craft.
@@ -143,5 +145,5 @@ module.exports = {
   makes: 'beats, songs, melodies, loops as WAV, stems, MIDI, projects for FL, Live, Reaper',
   about: /\b(?:beats?|songs?|melod(?:y|ies)|music|midi|drums?|bass ?lines?|chords?|jingles?|instrumentals?|soundtracks?|ringtones?|remix|stems?|hum(?:ming)?)\b/i,
   side: 768, glance: false, asks: '', wants: wishes.wants, follows: wishes.follows, brief, more, critic: 'music',
-  check: (source) => compile(source).wrong, make, prepare, sure: true,
+  check: (source) => once(compile(source).wrong, source), make, prepare, sure: true,
 };
