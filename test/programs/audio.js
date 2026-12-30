@@ -96,19 +96,33 @@ audacity.Pipe.prototype.say = function (command, o) {
   const known = await pipe.commands(); // so the noise after it needs a fresh start already
   for (const id of ['Compressor', 'LegacyCompressor', 'Limiter', 'LegacyLimiter', 'NoiseReduction', 'LoudnessNormalization', 'Export2']) console.log('  ', id, JSON.stringify(known.get(id)?.map((p) => p.key)));
 
-  // Which files it takes, told apart by place, by writer and by way of naming. Its own settings say which readers are on.
-  console.log(fs.readFileSync(cfg, 'utf8').split(/\r?\n/).filter((l) => /^\[|^mod-\w+(-\w+)*=\d$|Import/i.test(l)).join(' ; '));
-  const long = fs.realpathSync.native(os.tmpdir()), near = 'C:\\bob-probe';
+  // Whether it takes a file at all, by the way it was started. The first start is the one above.
+  const near = 'C:\\bob-probe', exe = 'C:\\Program Files\\Audacity\\Audacity.exe', wait = (ms) => new Promise((r) => setTimeout(r, ms));
   fs.mkdirSync(near, { recursive: true });
-  for (const [name, from, to] of [['spoken, plain folder', at('voice.wav'), path.join(near, 'spoken.wav')], ['ours, plain folder', clean, path.join(near, 'ours.wav')], ['ours, long name', clean, path.join(long, 'ours.wav')], ['ours, short name', clean, path.join(os.tmpdir(), 'ours2.wav')]]) {
-    fs.copyFileSync(from, to);
+  fs.copyFileSync(clean, path.join(near, 'ours.wav'));
+  const kill = async () => { pipe.close(); try { execFileSync('taskkill.exe', ['/IM', 'Audacity.exe', '/F'], { stdio: 'ignore' }); } catch {} await wait(2500); fs.rmSync(path.join(process.env.LOCALAPPDATA, 'Audacity', 'SessionData'), { recursive: true, force: true }); fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/(\[ActiveProjects\]\r?\n)(?:\d+=.*\r?\n)*/, '$1')); };
+  const takes = async (name) => {
     let said = 'ok';
-    try { said = await pipe.say(`Import2: Filename="${to}"`, { ms: 30000 }); } catch (e) { said = `${e.message} ${e.said || ''}`; }
+    try { said = await pipe.say(`Import2: Filename="${path.join(near, 'ours.wav')}"`, { ms: 20000 }); } catch (e) { said = `${e.message} ${e.said || ''}`; }
     const there = await pipe.tracks().catch(() => []);
-    console.log(`    import, ${name} (${to}): ${there.length} tracks. ${said.replace(/\s+/g, ' ')}`);
-    if (there.length) { await pipe.say('SelectAll:'); await pipe.say('RemoveTracks:'); }
-    fs.rmSync(to, { force: true });
+    console.log(`    import, ${name}: ${there.length} tracks. ${said.replace(/\s+/g, ' ')}`);
+  };
+  await takes('first start');
+  await kill();
+  for (const [name, start] of [
+    ['second start by Bob', null],
+    ['started by Windows', `Start-Process '${exe}'`],
+    ['started by Windows with the file', `Start-Process '${exe}' '${path.join(near, 'ours.wav')}'`],
+  ]) {
+    try {
+      if (start) { execFileSync('powershell.exe', ['-NoProfile', '-Command', start]); await wait(12000); }
+      pipe = start ? await new audacity.Pipe().connect() : await audacity.open({ ask: async () => true });
+      if (/with the file/.test(name)) { const there = await pipe.tracks().catch((e) => [e.message]); console.log(`    ${name}: ${JSON.stringify(there).slice(0, 200)}`); console.log(windows()); picture('with-file.png'); }
+      else await takes(name);
+    } catch (e) { console.log(`    ${name}: ${e.message}`); console.log(windows()); }
+    await kill();
   }
+  pipe = await audacity.open({ ask: async () => true });
 
   const files = { mp3: at('noise.mp3'), aup3: at('noise.aup3') };
   let w = await go('noise', noisy, [{ do: 'noise', from: q[0], to: q[1], amount: 18 }], 'noise.wav', { out: files, tags: { title: 'Bees é', artist: 'Bob' } });

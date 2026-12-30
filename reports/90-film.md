@@ -36,7 +36,7 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 
 - **ffmpeg** 6.1 and 9.0 on Linux and 9.1 on Windows. The new ones dropped an option and refuse an empty output; both were found and mended.
 - **Windows**, a real one (`programs.yml`, `only=film`): Windows' own voice as podcast, film and short, with ffmpeg and without it through a hidden page. All checks passed; umlauts, spaces and apostrophes in names too.
-- **Audacity** AUDACITYREAL
+- **Audacity** 3.4.2 on Linux: every step measured in the real program, and whole podcasts with and without music. **On Windows 3.7.7 it does not work yet**: Bob switches the connection on, starts it and is answered, but it refuses every sound file ("did not recognize the type of the file"). Bob then does the work with his own tools and says so.
 - **Timelines**: opened with the independent reader opentimelineio (FCPXML, XML, OTIO and EDL: right clips, places, lengths and sound); the FCPXML also is valid by its 1.9 DTD.
 
 ## Not tried
