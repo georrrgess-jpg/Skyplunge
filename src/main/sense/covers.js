@@ -41,14 +41,14 @@ function unheard(text, takes, hands = '') {
   const w = wish(text);
   if (hands === 'all' || simple(w)) return [];
   const limits = hands === 'limits' ? [] : [...w.parts.flatMap((p) => [...p.not, ...p.when]), ...w.keep], parts = w.parts.length > 1 ? w.parts.map((p) => p.text).filter((p) => hands !== 'limits' || !takes(p)) : []; // "more formal and remove the emojis": both are his
-  return [...parts, ...limits].filter((p) => { const t = without(text, p), gone = t && cut(text, p); return t && takes(t) && (!gone || takes(gone)); });
+  return [...parts, ...limits].filter((p) => { const t = without(text, p), gone = !hands && t && cut(text, p); return t && takes(t) && (!gone || takes(gone)); });
 }
 
 /** They changed their mind in it, and it still says both: "at four, or no, quarter past five". */
 const torn = (text) => { const w = wish(text); return w.turned && w.parts.length > 0; };
 
 /** Whether the skill that has found something in a sentence may have it. Those that are about his own things on the screen know what they hear. */
-const heard = (skill, text, about, found) => skill.own || skill.all || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, (t) => skill.match(t, about), skill.heeds).length);
+const heard = (skill, text, about, found) => skill.own === true || skill.all === true || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, (t) => skill.match(t, about), skill.heeds).length);
 /** The same for what answers before all of them: one that says whether a sentence is his. */
 const all = (text, match) => { const found = match(text); return found && !torn(text) && !unheard(text, match).length ? found : null; };
 
