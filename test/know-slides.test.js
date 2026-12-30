@@ -108,7 +108,7 @@ test('no line is hidden for good behind the ones before it', () => {
 test('he makes sure of the slide and the box before he types', () => {
   for (const [key, window] of Object.entries(WINDOWS)) {
     assert.equal(appOf(window), key);
-    assert.match(of(key).guide, /(?=.*esc )(?=.*handles)(?=.*number|.*marked)/s);
+    assert.match(of(key).guide, /(?=.*esc\b)(?=.*handles)(?=.*number|.*marked)/s);
     assert.match(advice({ front: window, texts: 'change the title of slide 4 to Honey' }).map((l) => l.text).join('\n'), /number.*`read` afterwards and compare/s);
   }
 });
