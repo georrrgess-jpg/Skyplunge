@@ -70,7 +70,7 @@ async function allowed(ask, title, options, wants_ = []) {
   if (!ask) return false;
   if (asked.has(ask)) return asked.get(ask);
   const does = String(options.does || '').replace(/[.\s]+$/, '').slice(0, 90);
-  const yes = !!(await ask(`May I try “${title}” on made-up files in a folder of my own?${does ? ` It ${/^[a-z]+(?:s|es)\b/.test(does) ? does : `does this: ${does}`}.` : wants_.length ? ' It reads and writes files.' : ''} It can’t get at your files or the internet there.`));
+  const yes = !!(await ask(`May I try “${title}” on made-up files in a folder of my own?${does ? ` It ${/^[a-z]+(?:s|es)\b/.test(does) ? does : `does this: ${does}`}.` : wants_.length ? ` Its tests use ${wants_.slice(0, 3).join(', ')}.` : ''} It can’t get at your files or the internet there.`));
   asked.set(ask, yes);
   return yes;
 }
@@ -117,8 +117,7 @@ async function tests({ files, names, dir, main, run, signal, may, electron }) {
     if (more.length && !(await may(more))) return { ok: 0, failed: 0, skipped: 0, text: '', not: `they use ${more.slice(0, 3).join(', ')}` };
     return python.tests(snake, dir, (f, a, o) => run(f, a, { ...o, env: { ...o.env, ...own(dir) } }), { may: more.length > 0 });
   }
-  const code = Object.fromEntries([...files].filter(([n]) => /\.(?:c?js|json|txt|csv|md)$/.test(n))), lacks = inPage.lacks(Object.entries(code));
-  if (Object.values(code).some((t) => /\bBuffer\b/.test(t))) lacks.push('Buffer');
+  const code = Object.fromEntries([...files].filter(([n]) => /\.(?:c?js|json|txt|csv|md)$/.test(n))), lacks = inPage.lacks(inPage.reached(Object.entries(code), js));
   if (!lacks.length && electron) {
     const r = await page.within(inPage.tests, { files: code, run: js, main }, { dir, signal, electron });
     return { ...r, text: r.lines.join('\n') };

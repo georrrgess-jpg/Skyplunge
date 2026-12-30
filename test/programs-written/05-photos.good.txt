@@ -1,6 +1,6 @@
 request: write a python script that renames my photos by the date they were taken
 title: Rename Photos By Date
-options: kind=script, main=rename_photos.py, does=renames photos by the date taken
+options: kind=script, main=rename_photos.py, does=renames photos by the date taken, try=try/photos --apply
 ````
 === rename_photos.py ===
 #!/usr/bin/env python3
@@ -275,4 +275,12 @@ python rename_photos.py "C:\Users\me\Pictures\Holiday" --undo    gives the old n
 - Films and edits of a photo (`.mov`, `.xmp`, `.aae`) keep its name.
 
 What was renamed stands in `renamed-photos.csv` in the same folder. Keep it for as long as you may want to go back.
+=== try/photos/IMG_20240517_140322.jpg ===
+pretend photo one
+=== try/photos/IMG_20240517_140322 (1).jpg ===
+pretend photo two
+=== try/photos/Übung am See.JPG ===
+a photo without a date
+=== try/photos/notes.txt ===
+not a photo
 ````

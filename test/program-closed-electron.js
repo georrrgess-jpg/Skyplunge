@@ -13,7 +13,7 @@ if (!process.versions.electron) {
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.NODE_OPTIONS;
   const r = require('node:child_process').spawnSync(require('electron'), [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--disable-gpu', `--user-data-dir=${path.join(home, 'closed')}`, __filename], { env, stdio: ['ignore', 'inherit', 'pipe'], timeout: 110000 });
-  process.stderr.write(String(r.stderr).split('\n').filter((l) => l && !/ERROR:|dbus|libva|Failed to connect/i.test(l)).join('\n'));
+  process.stderr.write(String(r.stderr).split('\n').filter((l) => l && !/ERROR:|dbus|libva|Failed to connect|dconf|Crashing because hung/i.test(l)).join('\n'));
   process.exitCode = r.status ?? 1;
 } else {
   const { app } = require('electron');

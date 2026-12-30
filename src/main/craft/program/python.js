@@ -24,17 +24,18 @@ const LIST = {
   dataclasses: 'dataclass field asdict astuple replace fields', typing: 'Any Optional Union List Dict Tuple Set FrozenSet Iterable Iterator Sequence Mapping Callable NamedTuple TypedDict Literal Final ClassVar TypeVar Generic Protocol Self TextIO Generator Hashable Annotated cast overload TYPE_CHECKING MutableMapping Type NoReturn',
   json: 'dumps loads JSONDecodeError', hashlib: 'sha256 sha1 md5 sha512 blake2b', secrets: 'choice token_hex randbelow token_urlsafe compare_digest', uuid: 'uuid4 uuid5 UUID NAMESPACE_DNS', operator: 'add sub mul truediv floordiv mod pow neg itemgetter lt gt le ge eq ne and_ or_ not_ xor',
   argparse: 'ArgumentParser Namespace ArgumentTypeError ArgumentDefaultsHelpFormatter RawDescriptionHelpFormatter ArgumentError', sys: 'argv exit stderr stdout stdin version_info maxsize', io: 'StringIO BytesIO', contextlib: 'contextmanager redirect_stdout redirect_stderr suppress',
-  unittest: 'TestCase main skip skipIf subTest', abc: 'ABC abstractmethod', numbers: 'Number Real Integral Rational Complex', unicodedata: 'normalize category name combining', difflib: 'SequenceMatcher get_close_matches unified_diff ndiff', html: 'escape unescape', csv: 'reader writer DictReader DictWriter QUOTE_MINIMAL QUOTE_ALL', array: 'array', struct: 'pack unpack calcsize', base64: 'b64encode b64decode urlsafe_b64encode urlsafe_b64decode b32encode b32decode', '__future__': '*',
+  unittest: 'TestCase main skip skipIf subTest', doctest: 'testmod DocTestSuite ELLIPSIS NORMALIZE_WHITESPACE IGNORE_EXCEPTION_DETAIL', abc: 'ABC abstractmethod', numbers: 'Number Real Integral Rational Complex', unicodedata: 'normalize category name combining', difflib: 'SequenceMatcher get_close_matches unified_diff ndiff', html: 'escape unescape', csv: 'reader writer DictReader DictWriter QUOTE_MINIMAL QUOTE_ALL', array: 'array', struct: 'pack unpack calcsize', base64: 'b64encode b64decode urlsafe_b64encode urlsafe_b64decode b32encode b32decode', '__future__': '*',
 };
 
 const READ = `
-import ast, json, sys
+import ast, doctest, json, sys
 LIST = json.loads(${JSON.stringify(JSON.stringify(Object.fromEntries(Object.entries(LIST).map(([k, v]) => [k, v === '*' ? v : v.split(' ')]))))})
 files = json.load(sys.stdin)
 own = {n[:-3].replace('/', '.') for n in files} | {n.split('/')[-1][:-3] for n in files} | {n.split('/')[0] for n in files if '/' in n}
 NAMES = {'open','exec','eval','compile','__import__','globals','locals','vars','getattr','setattr','delattr','breakpoint','help','memoryview','__builtins__','__loader__','__spec__'}
 DUNDER = {'__init__','__str__','__repr__','__eq__','__lt__','__le__','__gt__','__ge__','__hash__','__len__','__iter__','__next__','__getitem__','__setitem__','__delitem__','__contains__','__add__','__radd__','__sub__','__rsub__','__mul__','__rmul__','__truediv__','__floordiv__','__mod__','__neg__','__abs__','__bool__','__int__','__float__','__enter__','__exit__','__call__','__post_init__','__name__','__doc__','__format__','__pow__','__and__','__or__','__xor__','__missing__','__ne__','__version__','__all__','__author__','__index__','__reversed__','__round__'}
 out = {'wrong': [], 'wants': []}
+tested = any('doctest' in t for t in files.values())
 def want(x):
     if x not in out['wants']: out['wants'].append(x)
 for name, text in files.items():
@@ -44,7 +45,7 @@ for name, text in files.items():
     except (SyntaxError, ValueError) as e:
         out['wrong'].append('%s line %s: %s%s' % (name, getattr(e, 'lineno', '?'), getattr(e, 'msg', e), (': ' + e.text.strip()[:100]) if getattr(e, 'text', None) else ''))
         continue
-    mods = {}
+    mods, own_nodes = {}, set(ast.walk(tree))
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
             for a in n.names:
@@ -59,11 +60,26 @@ for name, text in files.items():
                 if a.name == '*' or (LIST[m] != '*' and a.name not in LIST[m]): want(m + '.' + a.name)
     std = set(getattr(sys, 'stdlib_module_names', ())) | {'os', 'sys', 'subprocess', 'socket', 'shutil'}
     kept = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
-    for n in ast.walk(tree):
+    nodes = list(ast.walk(tree))
+    # doctest runs what stands in the descriptions, so that is read like the rest, and none may be made while it runs.
+    if tested:
+        for n in list(nodes):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and '>>>' in n.value:
+                try: nodes += [x for e in doctest.DocTestParser().get_examples(n.value) for x in ast.walk(ast.parse(e.source))]
+                except (SyntaxError, ValueError): want('an example that cannot be read')
+            if isinstance(n, ast.Name) and n.id in ('__doc__', '__test__') and not isinstance(n.ctx, ast.Load): want(n.id)
+            if isinstance(n, ast.Attribute) and n.attr in ('__doc__', '__test__') and not isinstance(n.ctx, ast.Load): want(n.attr)
+            if isinstance(n, ast.keyword) and n.arg in ('doc', '__doc__', '__test__'): want('a made description')
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and ((n.func.id == 'type' and len(n.args) > 1) or n.func.id == 'property'): want('a made description')
+        for n in nodes:
+            if isinstance(n, (ast.Import, ast.ImportFrom)) and n not in own_nodes and any(a.name.split('.')[0] not in own for a in n.names) and (getattr(n, 'module', None) or '').split('.')[0] not in own: want('an import in an example')
+    for n in nodes:
         if isinstance(n, ast.Name) and n.id in NAMES: want(n.id)
         if isinstance(n, ast.Attribute):
-            if n.attr.startswith('_') and n.attr not in DUNDER and not (isinstance(n.value, ast.Name) and n.value.id in ('self', 'cls', 'other')): want(n.attr)
-            if n.attr.startswith('__') and n.attr not in DUNDER: want(n.attr)
+            # super().__new__(cls, …) and int.__new__ only make a number or a text of their own kind.
+            made = n.attr == '__new__' and ((isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name) and n.value.func.id == 'super') or (isinstance(n.value, ast.Name) and n.value.id in ('int', 'float', 'str', 'tuple', 'object')))
+            if n.attr.startswith('_') and n.attr not in DUNDER and not made and not (isinstance(n.value, ast.Name) and n.value.id in ('self', 'cls', 'other')): want(n.attr)
+            if n.attr.startswith('__') and n.attr not in DUNDER and not made: want(n.attr)
             if n.attr in ('format_map', 'gi_frame', 'cr_frame', 'tb_frame', 'f_globals', 'f_builtins', 'mro', 'loadTestsFromName'): want(n.attr)
             if isinstance(n.value, ast.Name) and mods.get(n.value.id):
                 m = mods[n.value.id]
