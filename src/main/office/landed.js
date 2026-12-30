@@ -70,6 +70,8 @@ function other(place, now) {
 /** A turn of the model begins: what is in front now is what it decides by, unless it still means the one from before. */
 function looked(bob) {
   const b = bookOf(bob);
+  // What only could not be read he sees now, and has been told to look at.
+  if (b.doubt && ['unread', 'blank'].includes(b.doubt.how)) b.doubt = null;
   if (!b.open && b.place) return;
   b.place = null;
   if (!minds(bob)) return;
@@ -156,6 +158,7 @@ const EMPTY_MS = 260; // so long he waits for a copy that most likely does not c
 /** What is selected, or '' when nothing is or nobody says. */
 async function chosen(bob, app, steady, signal) {
   if (app !== 'gdocs') return bob.uia.selection ? String((await Promise.resolve(bob.uia.selection(bob.input.foreground())).catch(() => null))?.text || '') : '';
+  if (!(await writable(bob))) return '';
   return bob.clip.take(async () => { steady(); await bob.input.combo(['ctrl', 'c'], signal); }, { patience: EMPTY_MS, signal });
 }
 
@@ -279,6 +282,9 @@ function stands(bob, place) {
   return !!w && String(w.id) === place.hwnd && (!GOOGLE.has(place.app) || titleOf(w) === place.title);
 }
 
+/** Whether something to write in has the keyboard. Where it is anything else, keys that select and copy might do anything. */
+const writable = async (bob) => [EDIT, DOCUMENT].includes((await Promise.resolve(bob.uia.focused?.()).catch(() => null))?.type);
+
 /** What stands before the cursor. In Google Docs it is selected, copied, and let go of again: { text, html }, or null when nothing can be read. */
 async function readBack(bob, place, data, { all = false } = {}, signal) {
   const { input, uia, clip } = bob, n = pieces(data.text).length;
@@ -290,6 +296,7 @@ async function readBack(bob, place, data, { all = false } = {}, signal) {
     return text?.trim() ? { text, whole: true } : null;
   }
   if (!stands(bob, place)) return { away: true };
+  if (!(await writable(bob))) return null;
   const few = !all && n <= FEW && !/<table/i.test(data.html || ''), steady = bob.steady(signal);
   let marked = false;
   try {
@@ -302,7 +309,7 @@ async function readBack(bob, place, data, { all = false } = {}, signal) {
       else await input.combo(['ctrl', 'shift', 'home'], signal);
       steady();
       if (stands(bob, place)) await input.combo(['ctrl', 'c'], signal);
-    }, { signal, patience: few ? 900 : 2500 });
+    }, { signal, patience: few ? 450 : 2500 });
     if (!text) return stands(bob, place) ? null : { away: true };
     const [item] = await clip.clipboard.read().catch(() => []), blob = item?.types?.includes('text/html') ? await item.getType('text/html').catch(() => '') : '';
     return { text, html: typeof blob === 'string' ? blob : await blob.text(), few };
@@ -322,6 +329,8 @@ async function judge(bob, place, data, how, signal) {
     if (r?.away) return { how: 'away' };
     v = r && compare(data.text, r.text, how);
     if (v?.how === 'whole' && !v.joined && !v.flat && !(r.few && v.again)) break;
+    // Nothing at all before the cursor, not even a line: there is no more to be seen by selecting more.
+    if (drawn && !r) break;
     if (drawn && !how.all) { // a doubt is settled by all that stands before the cursor
       how = { ...how, all: true };
       continue;
@@ -392,14 +401,15 @@ async function land(bob, data, signal, paste) {
     if (!other(place, now) && now.doc && now.doc.id === place.doc?.id) b.place = place = now;
   }
   const look = (d = data) => judge(bob, place, d, { block }, signal);
-  let v = await look();
+  let v = await look(), again = false;
   if (v.how === 'twice' && own?.key === key(data.text)) v = { ...v, how: 'whole' };
   for (let tries = 0; tries < 2 && (v.joined || ['none', 'blank', 'part', 'twice'].includes(v.how)); tries++) {
     if (v.how === 'none' || v.how === 'blank') {
       const blind = v.how === 'blank';
-      const box = besideIn(await bob.uia.focused?.(), app);
-      if (box || (blind && tries)) break; // it has gone into that one, or nothing can be copied here at all
+      const now = await bob.uia.focused?.(), box = besideIn(now, app);
+      if (box || (blind && (tries || ![EDIT, DOCUMENT].includes(now?.type)))) break; // it has gone into that one, or nothing can be copied here at all
       await put(data);
+      again = true;
       v = await look();
       if (!blind || v.how !== 'blank') continue;
       // Perhaps it was there all the time and only cannot be read. Better once than twice.
@@ -424,6 +434,16 @@ async function land(bob, data, signal, paste) {
       }
     }
     v = await look();
+  }
+  // The first one may only have been on its way for long, and come in behind the second.
+  if (again && v.how === 'whole') {
+    await quiet(2 * LATE_MS, signal);
+    v = await look();
+    if (v.how === 'twice') {
+      await press(['ctrl', 'z']);
+      await quiet(120, signal);
+      v = await look();
+    }
   }
   b.tail = { key: key(data.text), ends: !!v.ends };
   const name = `“${short(place.title)}”`;
