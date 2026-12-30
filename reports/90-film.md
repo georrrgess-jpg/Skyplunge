@@ -25,23 +25,24 @@
 | Shaky clip, movement from picture to picture | 21.9 pixels | 0.4 (4.2 with an ffmpeg without vidstab) |
 | Music at 112 beats a minute | first bar at 0.37 s | found at 0.36 s; every cut within half a frame of a beat |
 | Memory for five minutes of sound | 331 MB | 198 MB, the same result bit by bit |
-| Wishes that start the right tool without the model, on sentences written after the rules | 338 of 411, 6 wrong starts in 158 others | 405 of 411 after mending |
+| Wishes that start the right tool without the model, on sentences written after the rules | 338 of 411, 6 wrong starts in 158 others | 405 of 411 after mending, on the same sentences |
+| The same talk in Audacity 3.4.2, with music | -31.4 LUFS | -16.0 LUFS, true peak -1.1, 15 s of work, project kept |
+| The same talk in Audacity, voice only | -31.4 LUFS, 19.5 dB | -19.0 LUFS, 35.8 dB, true peak -1.1 |
+| Single steps in Audacity | pause at -51.7 dB; hum at -26 dB | -69.6 dB; under -78 dB; ducking 14 dB; cuts to the millisecond |
 
-AUDACITYNUMBERS
-
-Eighteen jobs were run through the real tool with answers written by hand, good and poor ones, and their pictures looked at: holiday film, vertical short, silences, montage of 26 clips, 110 cuts, multicam, trailer, slideshow, captions only, shaky clip, podcast, podcast with music, chapters, ums, audiobook, conversion, batch, 45 minutes. Poor lists ("music": "song.wav", start and end, file names for ids) are now taken as meant instead of costing another round.
+Twenty jobs were run through the real tool with answers written by hand, good and poor ones; the pictures of most films were looked at: holiday film, vertical short, silences, montage of 26 clips, 110 cuts, multicam, trailer, slideshow, captions only, shaky clip, podcast, podcast with music, chapters, ums, audiobook, conversion, batch, 45 minutes, going on with a finished film. Poor lists ("music": "song.wav", start and end, file names for ids) are now taken as meant instead of costing another round.
 
 ## Tried with real programs
 
 - **ffmpeg** 6.1 and 9.0 on Linux and 9.1 on Windows. The new ones dropped an option and refuse an empty output; both were found and mended.
 - **Windows**, a real one (`programs.yml`, `only=film`): Windows' own voice as podcast, film and short, with ffmpeg and without it through a hidden page. All checks passed; umlauts, spaces and apostrophes in names too.
 - **Audacity** AUDACITYREAL
-- **Timelines**: opened with the independent reader opentimelineio (FCPXML, XML, OTIO and EDL: right clips, places, lengths and sound); the FCPXML also agrees with Apple's DTD.
+- **Timelines**: opened with the independent reader opentimelineio (FCPXML, XML, OTIO and EDL: right clips, places, lengths and sound); the FCPXML also is valid by its 1.9 DTD.
 
 ## Not tried
 
 - DaVinci Resolve, Premiere, Final Cut, CapCut and Clipchamp themselves. The Resolve script ran only against a pretend Resolve in real Lua.
-- What a real model writes, and real transcription: no key is used in tests. Real speech was only espeak and the voice of Windows; no real microphone, phone clip or HDR film.
+- What a real model writes, and real transcription: no key is used in tests. Real speech was only espeak and the voice of Windows; no real microphone, phone clip, and only an HDR clip made here.
 - The pictures of the Windows run could not be fetched here; titles were counted as white dots there, and looked at only on Linux.
 
 ## Open points
@@ -52,6 +53,7 @@ Eighteen jobs were run through the real tool with answers written by hand, good 
 - Not possible, and said so: strong echo, two voices at once, taking a voice out of a song. Coughs are only found through pauses and words.
 - Stabilising and turning are only in the finished film, not in the timelines.
 - Some menu names in the guides come from general knowledge: Resolve's stabilisation modes, 3D Keyer on the Edit page, Relink, proxy resolution, render cache, LUT folder; Premiere's ducking keyframes; Clipchamp's auto cut.
+- An audiobook made from a noisy recording may still miss the shops' rule for quiet moments (-58.5 dB here, -60 asked); he measures it and says so.
 - An hour of sound takes about 2.5 GB of memory while he works on it.
 
 ## Changes outside the files of this stream

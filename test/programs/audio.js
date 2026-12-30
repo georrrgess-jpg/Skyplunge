@@ -96,6 +96,20 @@ audacity.Pipe.prototype.say = function (command, o) {
   const known = await pipe.commands(); // so the noise after it needs a fresh start already
   for (const id of ['Compressor', 'LegacyCompressor', 'Limiter', 'LegacyLimiter', 'NoiseReduction', 'LoudnessNormalization', 'Export2']) console.log('  ', id, JSON.stringify(known.get(id)?.map((p) => p.key)));
 
+  // Which files it takes, told apart by place, by writer and by way of naming. Its own settings say which readers are on.
+  console.log(fs.readFileSync(cfg, 'utf8').split(/\r?\n/).filter((l) => /^\[|^mod-\w+(-\w+)*=\d$|Import/i.test(l)).join(' ; '));
+  const long = fs.realpathSync.native(os.tmpdir()), near = 'C:\\bob-probe';
+  fs.mkdirSync(near, { recursive: true });
+  for (const [name, from, to] of [['spoken, plain folder', at('voice.wav'), path.join(near, 'spoken.wav')], ['ours, plain folder', clean, path.join(near, 'ours.wav')], ['ours, long name', clean, path.join(long, 'ours.wav')], ['ours, short name', clean, path.join(os.tmpdir(), 'ours2.wav')]]) {
+    fs.copyFileSync(from, to);
+    let said = 'ok';
+    try { said = await pipe.say(`Import2: Filename="${to}"`, { ms: 30000 }); } catch (e) { said = `${e.message} ${e.said || ''}`; }
+    const there = await pipe.tracks().catch(() => []);
+    console.log(`    import, ${name} (${to}): ${there.length} tracks. ${said.replace(/\s+/g, ' ')}`);
+    if (there.length) { await pipe.say('SelectAll:'); await pipe.say('RemoveTracks:'); }
+    fs.rmSync(to, { force: true });
+  }
+
   const files = { mp3: at('noise.mp3'), aup3: at('noise.aup3') };
   let w = await go('noise', noisy, [{ do: 'noise', from: q[0], to: q[1], amount: 18 }], 'noise.wav', { out: files, tags: { title: 'Bees é', artist: 'Bob' } });
   if (w) { const a = level(read(noisy), ...q), b = level(w, ...q); is(a - b > 14, 'noise reduction', `${a} -> ${b} dB in the pause`); is(fs.readFileSync(files.mp3).includes('TIT2') && fs.statSync(files.aup3).size > 50000, 'MP3 with its title, and a project'); }
