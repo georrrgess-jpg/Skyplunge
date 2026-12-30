@@ -29,6 +29,14 @@ test('what is plainly for him, he does; what is plainly for others, he leaves', 
   for (const t of ['My brother Bob is coming over for dinner tonight.', 'I saw Bob. He looked tired.']) assert.notEqual(at(t).act, 'do', `about another Bob: ${t}`);
 });
 
+test('what may be for him is never met with silence once his name was said, he has asked, is at work, or they have just talked', () => {
+  const odd = 'The green ones over there.';
+  for (const scene of [{ bob: 'asked', question: 'Which file?', quiet: 9000 }, { bob: 'works', job: 'Write a letter', quiet: 60e3 }, { bob: 'yes', question: 'Shall I send it?', quiet: 9000 }, { quiet: 5000, his: 'Here you are.' }]) assert.notEqual(at(odd, scene).act, 'leave', JSON.stringify(scene));
+  assert.notEqual(at('Bob, the green ones over there.', { call: true, room: 3000, others: 'Which ones?' }).act, 'leave');
+  assert.notEqual(at('Hang on, Mum. Open my calendar for me, please.', { call: true, room: 5000, others: 'When could you come?' }).act, 'leave', 'the second half is for him');
+  assert.equal(at('Here is what I found about', { bob: 'talks', quiet: 0, his: 'Here is what I found about lemons.' }).act, 'leave', 'his own voice');
+});
+
 test('a question that begins like the one he has just answered goes on with it', () => {
   const text = 'What do you think of mountains then?', theirs = 'What do you think of the sea?';
   assert.equal(at(text, { quiet: 2000, theirs, his: 'I like it a lot.' }).act, 'do');

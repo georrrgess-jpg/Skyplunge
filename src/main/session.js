@@ -97,6 +97,7 @@ const interrupted = (reason = 'This request was interrupted. Check what changed 
 
 /** "This list", "these words" are in front of them, and nothing that Bob has made. */
 const THIS_ONE = /\b(?:this|these) (?:list|text|paragraph|sentence|e-?mail|letter|message|note|document|page|table|word|line|title|heading|article)s?\b/i;
+const MURMUR = /^\W*(?:m+-?h+m+|mm+|uh-?huh|hm+|huh)\W*$/i;
 
 class Session extends EventEmitter {
   constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather }) {
@@ -1222,6 +1223,7 @@ class Session extends EventEmitter {
   /** Was it said to him? See addressed.js. @returns 'do', 'show', 'leave', or 'over' when there is nothing left to do about it */
   whose(text, heard, begun) {
     if (this.live?.line || (isStop(text) && (this.agent.running || this.agent.approval || this.busy > 0 || heard.overBob))) return 'do'; // a stop from anybody, however far away
+    if (this.agent.approval && MURMUR.test(text)) return 'show'; // too little for a yes, and too much to say nothing to
     return this.ears.hear(text, heard, begun);
   }
 
