@@ -155,11 +155,12 @@ function retext(o, to) {
     else if (e.by) r.get('Characters', e.at + 1, e.n).set('Text', e.by);
     else r.get('Characters', e.at + 1, e.n).get('Delete');
   }
-  if ((r.get('Text') || '') !== to) r.set('Text', to); // what cannot be done piece by piece
+  const now = o.get('TextFrame.TextRange'); // the old one still ends where it ended
+  if ((now.get('Text') || '') !== to) now.set('Text', to); // what cannot be done piece by piece
 }
 function restore(o, s) {
+  if (text(o) !== s.text) retext(o, s.text);
   const r = o.get('TextFrame.TextRange');
-  if ((r.get('Text') || '') !== s.text) retext(o, s.text);
   s.levels.forEach(([level, align], i) => {
     const p = r.get('Paragraphs', i + 1, 1);
     if (p.get('IndentLevel') !== level) p.set('IndentLevel', level);

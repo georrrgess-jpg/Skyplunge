@@ -30,6 +30,33 @@ const COUNT = new RegExp(`^(?:how many (?:words|pages) (?:are|is|does|do|have i)
 const NUMBERED = new RegExp(`^(?:(?:add|put|insert)(?: in)? page numbers?(?: (?:(?:at the bottom|in the footer)(?: of (?:every|each|the|all) pages?)?|(?:to|on|in|for) (?:${DOC}|(?:all|every|each)(?: the)? pages?|it|this)))*|number the pages)$`, 'i');
 const CONTENTS = new RegExp(`^(?:add|put|insert|make|create|update|refresh)(?: in)? (?:a |the |my )?(?:table of contents|contents (?:page|list)|toc)(?: (?:to|for|in|at) (?:${DOC}|the (?:start|top|beginning)|it|this))*$`, 'i');
 
+const DECK = '(?:(?:this|the|my) (?:whole |entire )?(?:deck|presentation|slides?|slideshow|powerpoint))', ALL_OVER = `(?: (?:in|on|across|throughout|of|for) (?:${DECK}|(?:all|every|each)(?: (?:the|my|of the))? slides?|everywhere)| everywhere)?`;
+const HUE = '((?:light |dark )?(?:blue|green|red|orange|yellow|purple|violet|pink|teal|turquoise|gr[ae]y|black|white|navy|brown)|#[0-9a-f]{6})';
+const RECOLOUR = new RegExp(`^(?:replace|change|swap|turn|make) (?:all |every )?(?:of )?(?:the )?${HUE}(?: (?:colou?rs?|parts|bits|things|shapes))? (?:with|to|into|for|by|in)? ?(?:the )?${HUE}${ALL_OVER}$`, 'i');
+const SAME_TITLES = new RegExp(`^(?:make|set|get) (?:all (?:of )?)?(?:the |my )?(?:slide )?(?:titles|headings|headlines)(?:${ALL_OVER})? (?:(?:to )?(?:be )?(?:all )?(?:the )?same size|equally (?:big|large)|(?:to )?(\\d{2}) ?(?:pt|points?)?)${ALL_OVER}$`, 'i');
+const LINE_UP = /^(?:line up|align|straighten(?: out)?|tidy(?: up)?|neaten(?: up)?|space out|evenly space|distribute) (?:these|those|the|my)(?: (?:selected|three|four|five|two|six))? (?:boxes|shapes|things|pictures|images|cards|objects|elements|icons|ones)(?: up| out| evenly| neatly| properly)*$/i;
+const ALIGN_TO = /^align (?:these|those|the|my)(?: selected)? (?:boxes|shapes|things|pictures|images|cards|objects|elements|icons) (?:to the |at the |on the )?(left|right|top|bottom|center|centre|middle)$/i;
+const CHECK = new RegExp(`^(?:(?:check|proof|look over|look through|go over|review) ${DECK}(?: (?:over|for (?:mistakes|errors|problems|me)))?|(?:is|are) (?:there )?(?:anything|something) wrong with ${DECK}|what(?:'s|’s| is) wrong with ${DECK})$`, 'i');
+const REPAIR = new RegExp(`^(?:repair|fix|mend|tidy(?: up)?|clean(?: up)?) ${DECK}(?: up)?$`, 'i');
+const FIT_TEXT = new RegExp(`^make (?:all )?the text fit(?: (?:in(?:to)? )?(?:the|its|their) box(?:es)?)?${ALL_OVER}$`, 'i');
+const NUMBER_SLIDES = new RegExp(`^(?:(?:add|put|insert|turn on|show)(?: in)? (?:the )?(?:slide|page) numbers(?: (?:to|on|in) (?:${DECK}|(?:all|every|each)(?: the)? slides?))?|number the slides)$`, 'i');
+const ONE_FONT = new RegExp(`^(?:use|set|change|make|switch) (?:the |every |all the )?(?:fonts?|text)(?: (?:in|of|on) ${DECK})?(?: all)? (?:to |into |in )?([a-z][\\w ]{2,24}?)(?: (?:in|on|for|throughout) (?:${DECK}|(?:all|every|each)(?: the)? slides?)| everywhere)$`, 'i');
+
+/** What is sure about slides. Which font there is and which slide is meant is for the model where it was not said. */
+function slideWish(text) {
+  const colour = RECOLOUR.exec(text), titles = SAME_TITLES.exec(text), side = ALIGN_TO.exec(text), font = ONE_FONT.exec(text);
+  if (colour && colour[1].toLowerCase() !== colour[2].toLowerCase()) return { do: 'recolour', args: { from: colour[1].toLowerCase(), to: colour[2].toLowerCase() } };
+  if (titles) return { do: 'sizes', args: { title: Number(titles[1] || 0) } };
+  if (side) return { do: 'arrange', args: { n: 0, how: side[1].toLowerCase().replace('centre', 'center'), shapes: 'selection' } };
+  if (LINE_UP.test(text)) return { do: 'arrange', args: { n: 0, how: 'tidy', shapes: 'selection' } };
+  if (CHECK.test(text)) return { do: 'check', args: {} };
+  if (REPAIR.test(text)) return { do: 'repair', args: {} };
+  if (FIT_TEXT.test(text)) return { do: 'fit', args: {} };
+  if (NUMBER_SLIDES.test(text)) return { do: 'numbers', args: {} };
+  if (font && !/\b(?:bigger|smaller|larger|bold|size|colou?r|readable|fit|same|white|black|it|them|better)\b/i.test(font[1])) return { do: 'fonts', args: { head: font[1].replace(/\b[a-z]/g, (c) => c.toUpperCase()) } };
+  return null;
+}
+
 /** "Tea, 4 and 2.50" as its cells. A comma within a number does not part anything. */
 function cellsOf(s) {
   const parts = /,\s|;/.test(s) ? s.split(/\s*(?:,\s+(?:and\s+)?|;\s*)/) : s.split(/\s+and\s+/i);
@@ -55,6 +82,7 @@ function wishOf(said, app) {
     }
   }
   if (app === 'word') return COUNT.test(text) ? { do: 'count' } : NUMBERED.test(text) ? { do: 'numbers', args: {} } : CONTENTS.test(text) ? { do: 'contents', args: {} } : null;
+  if (app === 'powerpoint') return slideWish(text);
   if (app !== 'excel') return null;
   if (NEAT.test(text)) return { do: 'neat', args: {} };
   if (TWICE.test(text)) return { do: 'clean', args: { twice: true } };
