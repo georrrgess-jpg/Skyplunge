@@ -77,6 +77,16 @@ test('people, the programs themselves and small things are no projects and no pr
   assert.equal(understand('plan a trip to Rome with ChatGPT', {}).do, 'ask');
   assert.equal(understand('let Claude Code delete the old tests in my shop project', {}).aide, 'claude-code');
 });
+test('what is for an AI is understood, also when it is about people, chats or keys', () => {
+  const ASKED = ['ask Claude to explain how public keys work', 'ask Claude to write a birthday poem for my mother', 'get Claude to name my coffee shop', 'have Claude design a menu for my restaurant', 'ask Claude how JavaScript event loops work', 'ask Claude how to raise my prices', 'ask Claude how to group rows in SQL', 'have Claude write a phone script for sales calls', 'ask Claude for restaurant name ideas', 'have Claude write a job ad for my home office', 'get Claude to write a home page for my bakery', 'ask Claude how pianos keep their keys in tune', 'have Claude fix his essay', 'ask Claude to proofread her letter', 'get Claude to write a party invitation', 'ask Claude to write a speech for my dad', 'write a poem about coffee with Claude', 'write a speech for the party with Claude', 'write an event description with Claude', 'draft a wedding speech with Claude', 'help me plan an event with Claude',
+    'open ChatGPT and write a history essay', 'go to Claude and design a log cabin', 'open ChatGPT and research window cleaning prices', 'start ChatGPT and summarize this mail', 'find the best laptop with Perplexity', 'find the cheapest flight with Gemini', 'find my mistakes with Claude', 'find the bug in this code with Claude', 'check this mail with ChatGPT', 'ask ChatGPT to delete the last paragraph', 'get ChatGPT to delete the duplicates from this list'];
+  for (const t of ASKED) assert.equal(understand(t, {})?.do, 'ask', t);
+  for (const t of ['help me build a restaurant website with Claude', 'help me create an event app with ChatGPT', 'help me make a holiday video with Claude', 'help me build a chat app with Claude', 'help me build a game with Claude', 'help me create a timer app with ChatGPT', 'help me build a list app with ChatGPT', 'help me write a story note app with Claude']) assert.equal(understand(t, {})?.do, 'start', t);
+  for (const t of ['write me a Claude prompt for a birthday party', 'give me a prompt to answer customer emails']) assert.equal(understand(t, {})?.do, 'prompt', t);
+  assert.equal(understand('which AI is in the lead for coding', {})?.do, 'which');
+  for (const t of ['what should I tell Claude if I want to leave', 'summarize my chat with Claude', 'ask ChatGPT to delete my account', 'ask Claude to call me back']) assert.equal(understand(t, {}), null, t);
+  assert.equal(understand('take that answer', { waiting: 'codex' }).aide, 'codex');
+});
 test('in the whole Bob they get there, and the others do not', async (t) => {
   const { everyone } = require('./all-parts'), b = await everyone(t), { inside } = b.ctx.parts.aides, asked = [];
   // Only who takes it counts here; nothing is opened or written.

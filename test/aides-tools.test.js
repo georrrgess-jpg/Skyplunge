@@ -186,6 +186,6 @@ test('bin/ of a tool is seen, what a build makes is not, and new commands around
 
 test('words about passwords stay, passwords do not', () => {
   const { look } = require('../src/main/aides/private');
-  for (const s of ['fix the bug where the token is invalid after login', 'explain why my password is rejected', 'const token = getToken();', 'let password = null']) assert.equal(look(s).text, s);
+  for (const s of ['fix the bug where the token is invalid after login', 'explain why my password is rejected', 'const token = getToken();', 'let password = null', 'MAX_TOKENS = 4096', 'MAX_TOKEN_LENGTH=2048', 'PRIMARY_KEY = user_id', 'password = input.value', 'the token is base64-encoded', 'Pin: Berlin meeting']) assert.equal(look(s).text, s);
   for (const s of ['my password was hunter22', 'password: sunshine', 'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI', 'the PIN is 4711']) assert.match(look(s).text, /\[removed\]/, s);
 });

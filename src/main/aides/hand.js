@@ -125,6 +125,7 @@ function tell({ name, r, diff, checked, tries, kept, look, state, dir, before, t
     r.denied?.length ? `It wanted to do more than it may, and was stopped: ${names(r.denied)}.` : '', r.second ? `The second try ended early: ${r.second}` : '',
     kept?.lost.length ? `I can’t undo these for you, as I have no copy from before: ${names(kept.lost)}.` : any && kept?.back.length ? 'Say “undo that” if you don’t want the changes.' : '',
     diff.gone.length && trash && diff.gone.some((f) => !kept?.lost.includes(f)) ? `What it deleted I have laid into ${trash}.` : '',
+    before.left?.length && any ? `I didn’t look into ${names(before.left)}, which a build makes.` : '',
     diff.all && before.all ? '' : 'The folder is very large, so I may not have seen every change.',
     r.usd && state.pay === 'key' ? `Cost by its own count: about $${r.usd.toFixed(2)}, on your key.` : state.pay === 'plan' ? `It counted against your own plan${r.near ? ', which is nearly used up for now' : ''}.` : 'It was billed to your own key.',
   ].filter(Boolean);

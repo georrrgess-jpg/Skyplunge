@@ -3,7 +3,7 @@
 ## What a user notices
 - **Bob writes the prompt, the user sends it.** Bob picks the AI, writes the prompt with all it has to know, opens the page and fills in the box, or leaves it on the clipboard. He never presses send there; his own hands are kept from it too (`guard` in `parts/aides.js`).
 - **“Take that answer.”** He takes what is marked, else what was just copied, else the last answer on the visible page, once, on that word. He checks it for plain slips (missing numbers, wrong sums, open gaps) and goes on with it.
-- **Claude Code does jobs by itself** in the folder that was named: one question first, steps in the Workshop, then Bob looks which files changed and runs the project's own tests. If they fail it gets one more try. Every change is in the history to be undone.
+- **Claude Code does jobs by itself** in the folder that was named: one question first, steps in the Workshop, then Bob looks which files changed and runs the project's own tests. If they fail it gets one more try. Changes can be undone. A yes to reading is asked apart from a yes to changing, and again when the job would go on your own paid key.
 - **Projects over days**: steps with who does what, decisions, open questions, files, hand-over notes (CLAUDE.md, AGENTS.md, GEMINI.md), and a new page “AI projects” under Automate.
 - **15 guides** for the windows of ChatGPT, Claude, Gemini, Copilot, Perplexity, NotebookLM, Midjourney, Runway, Suno, ElevenLabs and others.
 
@@ -16,6 +16,7 @@
 | 18 wishes about other AIs that a skill understood | 0 | all kinds, see the next line |
 | spoken wishes for it, understood as what they are | – | 62 of 62 |
 | spoken wishes not for it, left alone | – | 64 of 64 |
+| everyday sentences near it that were taken over at first (found by a second reader with 214 sentences) | – | corrected, now in the tests |
 | example prompts: weakness seen in the first, nothing in the better one | – | 20 of 20 |
 
 The wishes and prompts were written by the same hand as the rules, so these numbers show that nothing breaks, not how well it does with strangers.
@@ -38,9 +39,12 @@ The wishes and prompts were written by the same hand as the rules, so these numb
 - Google's Antigravity CLI was only seen in search results and is left out.
 
 ## Open points
+- Claude Code gets no shell from Bob: it reads and changes files, Bob runs the tests. The settings, hooks and servers of a project are left out on purpose, so the job tells it to read CLAUDE.md. Whether it does has to be seen with the real program.
+- For a very large folder (up to 6,000 files or 60 MB) Bob reads all of it before and after a job, which may hold him up for a moment.
+- “Private” details are found by patterns, which miss some. That is why the user reads each prompt.
 - In Cursor's window Bob keeps the guide of VS Code, as `risk.js` asks about terminal commands by that key.
 - `test/self.test.js` misses words for `critic`, `craftOk` and `craftPlaces`, which other streams added.
 - @SUITE@
 
 ## Changes outside my own files
-`settings.js` (`aidesOk`, `aidesPrefer`), `parts/saved.js` and `saved.js` (projects can be listed and deleted), `self/words.js`, `daily/wayfinder.js`, `know/web.js` (the old guide for chat pages is gone), `pen/layout.js`, and in `src/renderer`: `home.js`, `home.html`, `icons.js`, `appearance.js`, `palette.js`, `home/overview.js`, `home/privacy.js`. Tests: `all-parts.js`, `access`, `guides`, `saved`, `know/unseen.js`. For stream `window`: `ctx.parts.aides.projects()` and `.view()`, event `aides`.
+`settings.js` (`aidesOk`, `aidesPrefer`), `parts/saved.js` and `saved.js` (projects can be listed and deleted), `self/words.js`, `daily/wayfinder.js`, `know/web.js` (the old guide for chat pages is gone), `pen/layout.js`, and in `src/renderer`: `home.js`, `home.html`, `icons.js`, `appearance.js`, `palette.js`, `home/overview.js`, `home/privacy.js`, `home/kit.css` (two lines of colours). Tests: `all-parts.js`, `access`, `guides`, `saved`, `know/unseen.js`. For stream `window`: `ctx.parts.aides.projects()` and `.view()`, event `aides`.
