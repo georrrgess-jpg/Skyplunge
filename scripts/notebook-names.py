@@ -19,7 +19,7 @@ lifelines lifelines.statistics'''.split()
 # Nothing that reads, writes, starts, loads or runs text as code. The few that may read and write files are named below, and
 # where they may do so is watched over while it runs.
 NEVER = re.compile(r'^_|^(read_|to_(?!numeric|datetime|timedelta|list|dict|numpy|frame|period|timestamp|string|records|offset|rgba?|hex|rgba_array|coo|flat_index|pydatetime|markdown|latex|html|julian|pytimedelta|table|matrix|dense|array|sparse|native_types|excel|csv)|load|save|dump|fromfile|tofile|memmap|open|eval|exec|compile|system|popen|spawn|DataSource|fetch_|get_sample_data|get_file|cbook|getfile|urlopen|request|install|import_|ctypes|ctypeslib|f2py|distutils|get_include|get_rdataset|get_data|get_path|switch_backend|use$|lambdify$|sympify$|parse_expr|preview|plotting|init_session|HDFStore|ExcelFile|ExcelWriter|set_loglevel|webuse|cache_dir|run_module|runpy|test$|pickle|unpickle|set_printoptions_file|joblib|register_|option_context_file|get_option_file|rc_file|rc_params_from|matplotlib_fname|get_configdir|get_cachedir|ptp_file|breakpoint|input$|globals$|locals$|vars$|getattr|setattr|delattr|attrgetter|methodcaller|settrace|setprofile|modules$|path$|environ|argv|exit|quit)')
-FILES = ['read_csv', 'read_excel', 'read_table', 'loadtxt', 'genfromtxt', 'to_csv', 'to_excel', 'savefig', 'to_html', 'to_latex', 'to_markdown', 'to_string', 'loads', 'dumps', 'use']
+FILES = ['read_csv', 'read_excel', 'ExcelFile', 'sheet_names', 'read_table', 'loadtxt', 'genfromtxt', 'to_csv', 'to_excel', 'savefig', 'to_html', 'to_latex', 'to_markdown', 'to_string', 'loads', 'dumps', 'use']
 
 names, modules, real = set(FILES), [], set()
 def take(thing):

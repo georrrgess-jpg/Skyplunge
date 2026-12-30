@@ -68,7 +68,7 @@ function measure({ request = '', made, ready = {} }) {
     if (/\\begin\{questions\}/.test(body) && !/\\begin\{solution|\\printanswers/.test(p.whole)) add('The exam has no solutions', 'Put a solution to each question; they are hidden until \\printanswers');
   }
   const long = /\b(\d{1,2})(?:[- ]to[- ](\d{1,2})|\s*[-–]\s*(\d{1,2}))?[- ]pages?\b/i.exec(request);
-  if (long && pages) { const low = Number(long[1]), up = Number(long[2] || long[3] || long[1]); if (pages < low || pages > up + (up > 4 ? 1 : 0)) add(`It has ${pages} pages, ${long[0]} were asked for`, 'Bring it to that length', Math.abs(pages - up) > 1); }
+  if (long && pages) { const low = Number(long[1]), up = Number(long[2] || long[3] || long[1]) + (/\b(?:about|around|roughly|some|at least)\s*$/i.test(request.slice(0, long.index)) ? 1 : 0); if (pages < low || pages > up + (up > 4 ? 1 : 0)) add(`It has ${pages} pages, ${long[0]} were asked for`, 'Bring it to that length', Math.abs(pages - up) > 1); }
   const said = /\b(\d{3,5})[- ]words?\b/i.exec(request);
   if (said && Math.abs(p.words - said[1]) > said[1] * 0.2) add(`It has about ${p.words} words, ${said[1]} were asked for`, 'Bring it to that length', Math.abs(p.words - said[1]) > said[1] * 0.4);
   if (/\b(?:delve|it is important to note|in today[’']s (?:fast-paced )?world|plays a (?:crucial|vital|pivotal) role|rich tapestry)\b/i.test(body)) add('There are empty phrases in it', 'Say the thing itself');

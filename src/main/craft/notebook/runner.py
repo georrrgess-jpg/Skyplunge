@@ -131,7 +131,7 @@ if any(m.split('.')[0] in ('matplotlib', 'seaborn', 'pandas', 'statsmodels', 'pi
         import matplotlib
         matplotlib.use('Agg')
         import matplotlib.pyplot as plt
-        plt.show = lambda *a, **k: None  # the cell's end shows them, as in Jupyter
+        plt.show = lambda *a, **k: flush()  # shown and closed, as in Jupyter, so that the next chart begins on a new sheet
         plt.figure().text(0, 0, 'x'); plt.gcf().canvas.draw(); plt.close('all')  # the fonts are found now
     except Exception:
         plt = None
@@ -148,7 +148,7 @@ here = os.path.realpath(work)
 norm = lambda p: os.path.normcase(os.path.realpath(p))
 inside = lambda p, d: p == d or p.startswith(d.rstrip(os.sep) + os.sep)
 WORK = norm(here)
-READ = [norm(d) for d in {*[p for p in sys.path if p], sys.prefix, sys.base_prefix, sys.exec_prefix, os.path.dirname(os.__file__), *( [matplotlib.get_cachedir(), matplotlib.get_configdir()] if plt else []), os.path.join(os.environ.get('WINDIR', 'C:\\Windows'), 'Fonts'), '/usr/share', '/usr/lib', '/usr/local/share', '/etc/localtime', '/proc/cpuinfo', '/proc/meminfo', '/sys/devices/system/cpu', '/dev/urandom', '/dev/null'}]
+READ = [norm(d) for d in {*[p for p in sys.path if p], sys.prefix, sys.base_prefix, sys.exec_prefix, os.path.dirname(os.__file__), *( [matplotlib.get_cachedir(), matplotlib.get_configdir()] if plt else []), os.path.join(os.environ.get('WINDIR', 'C:\\Windows'), 'Fonts'), '/usr/share', '/usr/lib', '/usr/local/share', '/etc/localtime', '/proc/cpuinfo', '/proc/meminfo', '/sys/devices/system/cpu', '/sys/fs/cgroup', '/dev/urandom', '/dev/null'}]
 STOP = ('socket.', 'subprocess.', 'os.system', 'os.exec', 'os.posix_spawn', 'os.spawn', 'os.startfile', 'os.fork', 'pty.', 'urllib.', 'http.', 'ftplib.', 'smtplib.', 'imaplib.', 'poplib.', 'telnetlib.', 'webbrowser.', 'winreg.', 'shutil.', 'os.remove', 'os.rename', 'os.rmdir', 'os.mkdir', 'os.link', 'os.symlink', 'os.truncate', 'os.chmod', 'os.chown', 'os.kill', 'os.putenv', 'os.unsetenv', 'os.add_dll_directory', 'signal.', 'code.', 'msvcrt.', '_winapi.CreateProcess', '_winapi.CreateFile', '_winapi.CreateNamedPipe', '_winapi.CreateJunction', 'sqlite3.', 'mmap.', 'pickle.')
 
 
@@ -255,6 +255,20 @@ scope = {'__name__': '__main__', '__builtins__': builtins, 'display': display}
 done, started = [], time.time()
 out, err = Out('stdout'), Out('stderr')
 keep = sys.stdout, sys.stderr
+# Excel files need Python's list of file types, which it takes from the system (on Windows from the registry): read it before the wall stands.
+import mimetypes
+try: mimetypes.init()
+except Exception: pass
+# scikit-learn looks once which number libraries are loaded and how many cores there are, in ways that the wall refuses.
+if any('sklearn' in c['code'] for c in cells):
+    try:
+        import sklearn.utils.parallel
+        sklearn.utils.parallel._get_threadpool_controller()
+        import joblib, warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            joblib.cpu_count(only_physical_cores=True)
+    except Exception: pass
 sys.addaudithook(watch)
 allow = os.path.dirname(os.path.realpath(told))
 failed = None

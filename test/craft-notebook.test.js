@@ -121,6 +121,16 @@ test('a mistake comes back with its place and the names that there are', only, a
   await assert.rejects(make(t, `${SMALL}# %%\nfor x in`), (e) => e.mend && /Cell 3, line 1/.test(e.message));
 });
 
+test('the everyday calls of the libraries work behind the wall', only, async (t) => {
+  const excel = await make(t, `${SMALL}# %%\nimport pandas as pd\nx = pd.ExcelFile("plants.xlsx")\nprint(x.sheet_names)\npd.read_excel("plants.xlsx").shape`, { ready: { data: [preview(path.join(FIX, 'plants.xlsx'))] } });
+  assert.match(excel.words, /Harvest[^]*\(30, 2\)/);
+  const two = await make(t, `${SMALL}# %%\nimport matplotlib.pyplot as plt\nplt.plot([1, 2])\nplt.show()\nplt.hist([1, 2, 2])\nplt.show()`);
+  assert.equal(two.ran.figures.length, 2, 'after plt.show() a new chart begins');
+  if (!PY.libs.includes('sklearn')) return;
+  const learn = await make(t, `${SMALL}# %%\nimport numpy as np\nfrom sklearn.cluster import KMeans\nfrom sklearn.ensemble import RandomForestClassifier\nfrom sklearn.model_selection import cross_val_score\nrng = np.random.default_rng(0)\nX = np.vstack([rng.normal(0, 1, (30, 2)), rng.normal(9, 1, (30, 2))])\ny = [0] * 30 + [1] * 30\nprint(len(set(KMeans(n_clusters=2, n_init=5, random_state=0).fit(X).labels_)))\ncross_val_score(RandomForestClassifier(n_estimators=10, random_state=0), X, y, cv=3).mean()`);
+  assert.match(learn.words, /2\s[^]*1\.0/);
+});
+
 test('code cannot get out: neither by a name, nor by a text, nor while it runs', only, async (t) => {
   const list = ['import os', 'import subprocess', 'from os import path', 'import socket', 'import urllib.request', '__import__("os")', 'open("/etc/passwd").read()', 'eval("1")', 'exec("x=1")', 'getattr(1, "real")', '().__class__.__bases__[0].__subclasses__()', 'globals()', 'import sys', 'import pathlib', 'import importlib', 'import ctypes', 'import pickle',
     'import numpy as np\nnp.os.system("id")', 'import pandas as pd\npd.io.common.os.system("id")', 'import pandas as pd\npd.read_pickle("x")', 'import pandas as pd\npd.DataFrame({"a": [1]}).to_pickle("x")', 'import numpy as np\nnp.load("x.npy", allow_pickle=True)', 'import pandas as pd\nd = pd.DataFrame({"a": [1]})\nd.query("@pd.io.common.os.system(\'id\') == 0")', 'import pandas as pd\npd.eval("1")', 'import pandas as pd\npd.read_csv("../secret.csv")', 'import pandas as pd\npd.read_csv("https://example.com/x.csv")',

@@ -26,3 +26,25 @@ for (const name of names()) {
     assert.match(seen, /(?:Nobody has found these sources|numbers are in the text, but in no output|Results that nobody measured|not in the notes|twice|yes or no)/i);
   });
 }
+
+test('said to Bob: he asks once, makes it, and it lies in the documents', { skip: python ? false : 'no Python with pandas here' }, async (t) => {
+  const { bob, until } = require('./crew-rig'), docs = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-docs-')), asked = [], b = await bob(t), { settings } = b.ctx, { get } = settings;
+  const values = { craftPlaces: { python: process.env.BOB_TEST_PYTHON } }, { request, replies } = read('note-sleep');
+  t.after(() => fs.rmSync(docs, { recursive: true, force: true }));
+  fs.copyFileSync(path.join(__dirname, 'fixtures', 'study', 'sleep.csv'), path.join(docs, 'sleep.csv'));
+  Object.assign(settings, { get: (k) => (k in values ? values[k] : get(k)), set: (p) => Object.assign(values, p) });
+  const { getPath } = b.ctx.app;
+  b.ctx.app.getPath = (n) => (n === 'documents' ? docs : /^(?:userData|temp)$/.test(n) ? getPath.call(b.ctx.app, n) : path.join(docs, 'none'));
+  b.ctx.parts.crew.ask = async (q) => (asked.push(q), true);
+  b.ctx.parts.craft = require('../src/main/parts/craft')(b.ctx);
+  b.answers.push({ re: /Jupyter|notebook/i, replies: [...replies, 'score: 9\nwrong: nothing\ndone It’s ready.', ...replies, 'score: 9\nwrong: nothing\ndone It’s ready.'] });
+  for (const n of [1, 2]) {
+    await b.talk.submit(request);
+    await until(() => b.ctx.parts.craft.list().length === n, 20000);
+  }
+  assert.equal(asked.length, 1, asked.join('\n'));
+  assert.match(asked[0], /Python/);
+  const [p] = b.ctx.parts.craft.list();
+  assert.ok(p.files.some((f) => /\.ipynb$/.test(f.path) && f.path.startsWith(path.join(docs, 'Bob'))));
+  assert.equal(b.requests.length, 0, 'the model that works the screen was not needed');
+});
