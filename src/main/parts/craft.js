@@ -17,7 +17,7 @@ const planner = require('../crew/plan');
 const { voice } = require('../daily/common');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
-const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:in(?! \d| an? | \w+ (?:min|hour|day|week))|as|with(?:out)?|square|an?(?= (?:\w+ )?version| bit| little)|another|different|lighter|make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|more|less|the|it|now|bigger|smaller|darker|brighter|faster|slower|shorter|longer|louder|quieter)\b/i;
+const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:in(?! \d| an? | \w+ (?:min|hour|day|week))|as|with(?:out)?|square|an?(?= (?:\w+ )?version| bit| little)|another|different|make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|more|less|the|it|now|bigger|larger|smaller|darker|brighter|lighter|simpler|faster|slower|shorter|longer|louder|quieter|fewer|dark|light|notes|speaker notes|insert|delete|drop|shorten|simplify|rewrite|translate|cut|split|merge|combine)\b/i;
 const FRESH_MS = 20 * 60e3; // so long “make it bigger” is about what was made last
 
 module.exports = (ctx) => {
