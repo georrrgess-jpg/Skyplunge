@@ -121,11 +121,31 @@ async function eject(drive) {
 }
 
 // --- how full, how busy -----------------------------------------------------------------------------------
+const LETTERS = [...'CDEFGHIJKLMNOPQRSTUVWXYZ'], AFAR = 4;
+/** The letters that Windows has given out, and which of them are folders on another computer. Nothing is read from the drives for that. */
+function letters() {
+  try {
+    const k = require('koffi').load('kernel32.dll'), mask = k.func('uint32 __stdcall GetLogicalDrives()')(), kind = k.func('uint32 __stdcall GetDriveTypeW(str16 root)');
+    return LETTERS.filter((d) => mask & (1 << (d.charCodeAt(0) - 65))).map((d) => ({ d, afar: kind(`${d}:\\`) === AFAR }));
+  } catch {
+    return LETTERS.map((d) => ({ d }));
+  }
+}
 /** @returns [{ drive: 'C', free, size }] in bytes, of the drives that are there */
-async function drives(only = '') {
-  const roots = !isWin ? ['/'] : (only ? [only] : [...'CDEFGHIJ']).map((d) => `${d}:\\`);
-  const all = await Promise.all(roots.map((r) => fs.promises.statfs(r).then((s) => ({ drive: r[0], free: s.bavail * s.bsize, size: s.blocks * s.bsize }), () => null)));
-  return all.filter((d) => d && d.size > GB); // no empty card readers
+async function drives(only = '', { there = isWin ? letters : () => [{ d: '' }], statfs = fs.promises.statfs, patience = 2500 } = {}) {
+  const look = (d) => {
+    const root = d ? `${d}:\\` : '/';
+    let late;
+    return Promise.race([statfs(root).then((s) => ({ drive: root[0], free: s.bavail * s.bsize, size: s.blocks * s.bsize }), () => null), new Promise((r) => (late = setTimeout(r, patience, null)))]).finally(() => clearTimeout(late));
+  };
+  const all = there().filter(({ d }) => !d || !only || d === only), out = await Promise.all(all.filter((x) => !x.afar).map(({ d }) => look(d)));
+  // A computer that is switched off lets one wait, so one after the other, and no more once one did not answer.
+  for (const { d } of all.filter((x) => x.afar)) {
+    const began = performance.now();
+    out.push(await look(d));
+    if (performance.now() - began >= patience - 50) break;
+  }
+  return out.filter((d) => d && d.size > GB); // no empty card readers
 }
 
 const load = () => os.cpus().reduce((a, c) => ({ idle: a.idle + c.times.idle, all: a.all + Object.values(c.times).reduce((x, y) => x + y) }), { idle: 0, all: 0 });
@@ -161,13 +181,16 @@ function tidySpecs({ graphics = [], maker = [], model = [], shown = [], windows,
   };
 }
 
+const LOOK_MS = 900;
 /** The programs that take the most, each with all its processes together. @returns [{ exe, name, bytes, cpu: percent }] or null */
 async function heavy() {
   if (!isWin) return null;
-  const out = await powershell('$a = @{}; Get-Process | % { $a[$_.Id] = $_.CPU }; Start-Sleep -Milliseconds 900; Get-Process | ? { $_.Id -ne 0 } | % { $d = 0; if ($_.CPU -and $a.ContainsKey($_.Id) -and $a[$_.Id]) { $d = $_.CPU - $a[$_.Id] }; "$($_.ProcessName)|$($_.WorkingSet64)|$([math]::Round($d * 1000))|$($_.Description)" }', 9000);
+  // Going through all programs takes a busy PC a second and more, so each has a time of its own between its two looks.
+  const out = await powershell(`$t = [Diagnostics.Stopwatch]::StartNew(); $a = @{}; Get-Process | % { $a[$_.Id] = @($_.CPU, $t.ElapsedMilliseconds) }; Start-Sleep -Milliseconds ${LOOK_MS}
+Get-Process | ? { $_.Id -ne 0 } | % { $d = 0; $c = $_.CPU; $w = $a[$_.Id]; if ($c -and $w) { $d = [math]::Max(0, ($c - $w[0]) * 1000 * ${LOOK_MS} / ($t.ElapsedMilliseconds - $w[1])) }; "$($_.ProcessName)|$($_.WorkingSet64)|$([math]::Round($d))|$($_.Description)" }`, 9000);
   return out && weigh(out, processors());
 }
-function weigh(out, cores = 1, ms = 900) {
+function weigh(out, cores = 1, ms = LOOK_MS) {
   const by = new Map();
   for (const l of out.split(/\r?\n/)) {
     const [exe, bytes, spent, ...name] = l.split('|');
