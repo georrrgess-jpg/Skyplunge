@@ -15,6 +15,9 @@ const EDIT = /\b(?:edit|crop|cut|cutout|resize|scale|shrink|enlarge|straighten|r
 const ASKED = /^(?:(?:so|and|ok(?:ay)?|hey|bob),? )*(?:how|what|why|where|which|who|when|is|are|does|did|do you know|should|tell me|explain|show me how|teach|open|start|launch|close|quit|install|download|find)\b/i;
 const ON = /\b(?:bright(?:er|en)?|dark(?:er|en)?|light(?:er|en)?|contrast|crop|tight(?:er)?|warm(?:er)?|cool(?:er)?|cold(?:er)?|satura\w+|colou?r(?:s|ful)?|vivid|muted|sharp(?:er|en)?|soft(?:er|en)?|blur(?:ry|red)?|straight(?:er|en)?|rotate|turn|flip|mirror|bigger|smaller|larger|resize|vignette|grain|noise|shadows?|highlights?|text|words|title|caption|font|background|border|frame|black[- ]and[- ]white|sepia|exposure|spot|dust|square|jpe?g|png|webp|pdf|print|less|more|stronger|subtler)\b/i;
 
+// Of the room, the PC or Bob, and not of a picture: “turn the music up”, “turn it off”, “it’s cold in here”.
+const ELSE = /\b(?:volume|music|songs?|heating|thermostat|tv|radio|mode|notifications?|wi-?fi|cancell?ing|talking|pdf files?|in here|outside)\b|\b(?:turn|switch|lights?)\b[^.]*\b(?:on|off)$|\b(?:turn|switch) (?:on|off) (?:the|my) (?:\w+ )?(?:lights?|lamps?)$|^(?:(?:please|now|and),? )*(?:turn|switch) (?:left|right|the page)$|\b(?:make|turn) (?:the|my) screen\b/i;
+
 /** The file a step means. When it is not where the model thinks, one of that name in the user's usual folders is taken. */
 function located(file) {
   if (path.isAbsolute(file) && fs.existsSync(file)) return file;
@@ -150,7 +153,7 @@ module.exports = {
     const s = String(text || '').trim();
     return NAMED.test(s) && THING.test(s) && EDIT.test(s) && !ASKED.test(s) && !/\bphotoshop\b|\bphotopea\b/i.test(s);
   },
-  follows: (text) => ON.test(text) && !ASKED.test(text),
+  follows: (text) => ON.test(text) && !ASKED.test(text) && !ELSE.test(text.trim().replace(/(?:,? please)?[\s.!]*$/i, '')),
   check,
 
   async make({ source, title, dir, program, run, signal, step, project, request = '', given = '' }) {

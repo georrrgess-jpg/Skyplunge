@@ -151,6 +151,30 @@ test('what he says when it did not work out is meant for the user, and not for t
   }
 });
 
+test('a full disk is not given to the model to mend, whoever ran into it', async (t) => {
+  for (const text of ['The solid could not be worked out: ENOSPC: no space left on device, write. Build it in another way.', 'OSError: [Errno 28] No space left on device']) {
+    let asked = 0;
+    const e = await talk(t, ['```\none\n```'], { think: async () => (asked++, '```\none\n```'), tool: tool({ make: async () => { throw Object.assign(new Error(text), { mend: true }); } }) }).then(() => null, (x) => x);
+    assert.deepEqual([asked, e.code], [1, 'ENOSPC']);
+  }
+});
+
+test('a slash in a title stays in the name of its file', async (t) => {
+  const d = folder(t), { shelf, files } = shelfIn(d), [f] = files({ 'deck.pptx': 'x' });
+  const p = await shelf.put({ tool: 'x', title: 'Q1/Q2 results', request: 'a', source: '1', files: [{ ...f, name: 'Q1/Q2 results.pptx' }] });
+  assert.equal(path.relative(shelf.home(), p.files[0].path), path.join('Q1 Q2 results', 'Q1 Q2 results.pptx'));
+});
+
+test('who is stopped while waiting for room leaves the line, and the one behind it gets in', async () => {
+  const going = [], craft = new Craft({ tools: new Map(), run: (file, _args, { signal }) => new Promise((ok, no) => { going.push(file); if (file === 'a') setTimeout(ok, 60); else ok(); signal?.addEventListener('abort', () => no(new Error('stopped'))); }) }), ctl = new AbortController();
+  craft.heavy = () => 1;
+  const a = craft.run('a', []), b = craft.run('b', [], { signal: ctl.signal }), c = craft.run('c', []);
+  ctl.abort();
+  await assert.rejects(b, /stopped/);
+  await Promise.all([a, c]);
+  assert.deepEqual([going, craft.busy, craft.line.length], [['a', 'c'], 0, 0]);
+});
+
 // --- programs -------------------------------------------------------------------------------------------
 test('a program is not ended for the time that the PC slept', { skip: process.platform === 'win32', timeout: 20000 }, async () => {
   const script = `const { run } = require(${JSON.stringify(path.resolve(__dirname, '../src/main/craft/run'))});

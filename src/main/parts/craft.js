@@ -28,6 +28,8 @@ const { voice } = require('../daily/common');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
 const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:in(?! \d| an? | \w+ (?:min|hour|day|week))|as|with(?:out)?|square|an?(?= (?:\w+ )?version| bit| little)|another|different|make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|fix|let|more|less|the|it|now|bigger|larger|smaller|darker|brighter|lighter|simpler|faster|slower|shorter|longer|louder|quieter|fewer|dark|light|notes|speaker notes|insert|delete|drop|shorten|simplify|rewrite|translate|cut|split|merge|combine)\b/i;
+// Begins as a change does, and is said to Bob or about the room.
+const NOT_IT = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|can you|could you),? )*(?:take (?:a |another )?(?:break|nap|rest|seat|note|screenshot)\b|take me\b|(?:play|put on) (?:some|a bit of|my) (?:\w+ )?(?:music|songs?|playlist)\b|(?:another|(?:a )?different|one more|the next) (?:question|topic|subject)\b|(?:less|no more) talk|(?:make|fix) (?:the bed|my printer)\b|(?:merge|combine|split) (?:the|my|these|those|two|both|all)\b[^.]*\b(?:pdfs?|word|excel) (?:files?|documents?)\b|it(?:['’]s| is)\b[^.]*\bin here\b)/i;
 const FRESH_MS = 20 * 60e3; // so long “make it bigger” is about what was made last
 const LATE = 3; // so often something said while the last version was made is taken up before it is handed over
 const SIDE = 1024; // pixels: a picture for the model is no larger, except where only the best will do
@@ -103,6 +105,8 @@ module.exports = (ctx) => {
   };
   /** What the system says of a file or a program is in the words of the system. They hear it in their own. */
   const inWords = (tool, work) => (job, signal) => work(job, signal).catch((e) => {
+    const from = /^(E[A-Z]{3,}): [^,]*, (\w+)/.exec(e?.message || ''); // from a thread only the words arrive
+    if (from && !e.code) Object.assign(e, { code: from[1], syscall: from[2] });
     if (!e?.syscall || !e.code || signal.aborted) throw e;
     console.error('Craft:', tool.key, e.message);
     const why = /^spawn/.test(e.syscall) ? (e.code === 'ENOENT' && tool.missing) || `I couldn’t start ${tool.name}.`
@@ -319,14 +323,18 @@ module.exports = (ctx) => {
       const gone = traces.wish(text);
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
-      const tool = craft.wanted(text), about = new Set([named(text), last()].filter(Boolean));
+      // What is being made or changed just now is what they mean, and not the thing before it: that would be changed, and paid for, by mistake.
+      const live = jobs.asides.filter((j) => j.kind === 'craft' && j.tool && !j.own && !j.ended), at = (p) => live.findLast((j) => (p ? j.project === p.id : true)), newest = at();
+      const making = newest && !newest.project && newest.since > (last()?.at || 0) ? { job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] } : null;
+      const tool = craft.wanted(text), about = new Set([named(text), making || last()].filter(Boolean));
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
+      const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
       for (const p of about) {
         const before = craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
-        if (before && (before.sure || ON.test(text)) && before.follows?.(text, p)) return { care: 'certain', run: () => begin(before, text, p) };
+        if (before && !NOT_IT.test(text) && (before.sure || ON.test(text)) && before.follows?.(text, p)) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
       }
       return null;
     },
