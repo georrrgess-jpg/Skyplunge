@@ -26,13 +26,15 @@ module rrect(size, r = 3) {
 module shell(size, r = 3, wall = 2, floor = 2) {
   difference() { rbox(size, r); translate([0, 0, floor]) rbox([size[0] - 2 * wall, size[1] - 2 * wall, size[2]], max(0.1, r - wall)); }
 }
-// Lid that lies on such a box with a rim that goes inside it. It lies with the rim up, ready to be printed.
-module lid(size, r = 3, wall = 2, h = 2, rim = 4, clear = 0.2) {
+// Lid with a rim that goes inside such a box. It lies with the rim up, ready to be printed, or with on = true it sits on the box.
+module lid(size, r = 3, wall = 2, h = 2, rim = 4, clear = 0.2, on = false) {
+  if (on) translate([0, 0, size[2] + h]) mirror([0, 0, 1]) lid(size, r, wall, h, rim, clear);
+  else union() {
   rbox([size[0], size[1], h], r);
   difference() {
     rbox([size[0] - 2 * wall - 2 * clear, size[1] - 2 * wall - 2 * clear, h + rim], max(0.1, r - wall - clear));
     translate([0, 0, h]) rbox([size[0] - 4 * wall - 2 * clear, size[1] - 4 * wall - 2 * clear, h + rim], max(0.1, r - 2 * wall - clear));
-  }
+  } }
 }
 module tube(h, d, wall = 2) { difference() { cylinder(d = d, h = h); hole(d - 2 * wall, h); } }
 module prism(n, d, h) { cylinder(d = d, h = h, $fn = n); }
@@ -60,7 +62,8 @@ module screw_hole(m = "M3", h = 5, head = "none") {
 // Round rod with a 60 degree thread. As a hole: difference() { ...; thread(d, pitch, h, clear = 0.4); } with the same d and pitch.
 module thread(d, pitch, h, clear = 0) {
   n = max(24, min(72, ceil(d * 3))); e = 0.6134 * pitch; R = d / 2 + clear / 2; k = 4 * (ceil(h / pitch) + 1);
-  ph = [0, 0.25, 0.5625, 0.6875]; rs = [R - e, R - e, R, R];
+  w = min(0.06, clear / 3 / pitch); ph = [w, 0.25 - w, 0.5625 - w, 0.6875 + w]; // room beside the flanks as well
+  rs = [R - e, R - e, R, R];
   function p(i, j) = [rs[j % 4] * cos(360 * i / n), rs[j % 4] * sin(360 * i / n), pitch * (floor(j / 4) + ph[j % 4] + i / n - 1)];
   function id(i, j) = i == n ? j + 4 : i == 0 ? j : k + 5 + (i - 1) * (k + 1) + j;
   all = concat([for (j = [0 : k + 4]) p(0, j)], [for (i = [1 : n - 1], j = [0 : k]) p(i, j)], [[0, 0, -pitch / 2], [0, 0, pitch * (k / 4 - 0.5)]]); a = len(all) - 2; b = a + 1;
@@ -71,6 +74,14 @@ module thread(d, pitch, h, clear = 0) {
     else hull() { cylinder(r = R - e, h = h); translate([0, 0, e]) cylinder(r = R + 0.01, h = h - 2 * e); }
   }
   if (clear > 0) { translate([0, 0, -0.01]) cylinder(r1 = R + 0.2, r2 = R - e, h = e + 0.2); translate([0, 0, h - e - 0.19]) cylinder(r1 = R - e, r2 = R + 0.2, h = e + 0.2); }
+}
+// Cap that is screwed on thread(d, pitch, h) at the same place: open below, closed above, ribs for the fingers.
+module screw_cap(d, pitch, h, wall = 2.4, top = 2.4) {
+  D = d + 0.8 + 2 * wall; n = floor(D * 0.7);
+  difference() {
+    union() { cylinder(d = D, h = h + 0.4 + top); for (i = [0 : n - 1]) rotate(360 * i / n) translate([D / 2 - 0.3, 0, 0]) cylinder(d = 2, h = h + 0.4 + top - 1, $fn = 12); }
+    thread(d, pitch, h + 0.4, clear = 0.4);
+  }
 }
 // Spur gear. Two gears run together when mod is the same and their middles are gear_distance(teeth1, teeth2, mod) apart. helix: slant in degrees; herringbone = true needs no thrust.
 function gear_distance(a, b, mod = 2) = (a + b) * mod / 2;

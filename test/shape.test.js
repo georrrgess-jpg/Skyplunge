@@ -153,6 +153,7 @@ test('the list for Tinkercad says the same as the solid: built again from it, it
   const source = 'difference() { union() { cube([40, 30, 5], center = true); translate([10, 5, 2.5]) cylinder(d = 8, h = 12, $fn = 64); translate([-10, 0, 2]) rotate([0, 0, 30]) cube([6, 8, 10]); translate([-12, -9, 2.5]) sphere(d = 7); } translate([10, 5, -5]) cylinder(d = 4, h = 30, $fn = 64); rotate([90, 0, 0]) translate([0, 0, -20]) cylinder(d = 2, h = 40, $fn = 32); }';
   const p = parts(source).map((x) => ({ name: '', tree: x.tree, mesh: compute(x.tree) })), { items, html } = native.list(p);
   assert.ok(html);
+  assert.doesNotMatch(native.page('x', native.list(p)), /<td>-\d/);
   assert.deepEqual(items.map((i) => i.shape), ['Box', 'Cylinder', 'Box', 'Sphere', 'Cylinder', 'Cylinder']);
   assert.deepEqual(items.map((i) => i.hole), [false, false, false, false, true, true]);
   assert.deepEqual(items[2].turn, [0, 0, 30]);
@@ -184,6 +185,22 @@ test('it knows which wishes are for it', () => {
   assert.deepEqual(wrong, []);
   assert.ok(wishes.shape.length >= 60 && wishes.neither.length >= 60);
   assert.ok(tool.brief.length < 14000 && TOOLS.has('shape'));
+});
+
+test('threads are closed, their cap turns on them and their flanks need no support', () => {
+  for (const pitch of [1.75, 4]) whole(`thread(20, ${pitch}, 12, clear = 0.4);`);
+  const list = parts('part("jar") { cylinder(d = 26, h = 6); translate([0, 0, 5.99]) thread(20, 2.5, 10); } part("cap", turn = [180, 0, 0]) translate([0, 0, 6.09]) screw_cap(20, 2.5, 10);').map((p) => ({ name: p.name, turn: p.turn, tree: p.tree, mesh: compute(p.tree) }));
+  const { found: clash, play } = checks.fits(list);
+  assert.deepEqual(clash, []);
+  assert.ok(play[0].least > 0.08 && play[0].least < 0.4, `${play[0].least}`);
+  assert.deepEqual(checks.part(laid(list[0].mesh)).found, []);
+});
+
+test('a lid sits on its box by itself', () => {
+  const list = parts('part("box") shell([60, 40, 20]); part("lid", turn = [180, 0, 0]) lid([60, 40, 20], on = true);').map((p) => ({ name: p.name, tree: p.tree, mesh: compute(p.tree) })), { found: clash, play } = checks.fits(list), b = checks.boxOf(list[1].mesh.points);
+  assert.deepEqual(clash, []);
+  near(play[0].least, 0.2, 0.02);
+  near(b.max[2], 22); near(b.min[2], 16);
 });
 
 test('a bed can be named by the printer', () => {
