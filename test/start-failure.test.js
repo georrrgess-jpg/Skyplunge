@@ -66,3 +66,18 @@ test('when Windows is closing, he is not held up', (t) => {
       setTimeout(() => (heard.emit('win session-end'), quit(), app.exit(0)), 50); return all; };`);
   assert.deepEqual(did, ['free', 'keys', 'exit 0']);
 });
+
+test('his window rests while it cannot be seen, but not before it has been shown; the small ones never do', (t) => {
+  const { did } = start(t, `electron.BrowserWindow = function (options) {
+      const own = new EventEmitter(), page = nothing({ setBackgroundThrottling: (on) => did.push(options.title + ' rests ' + on), once() {}, on() {} });
+      did.push(options.title || 'capture');
+      setTimeout(() => (did.push('shown ' + (options.title || 'capture')), own.emit('show')), 200);
+      return nothing({ isDestroyed: () => false, isVisible: () => false, getBounds: () => box, on: (e, f) => own.on(e, f), once: (e, f) => own.once(e, f), webContents: page, loadURL: async () => {} });
+    };
+    const parts = require(${JSON.stringify(require.resolve('../src/main/parts'))}), { loadParts } = parts;
+    parts.loadParts = (ctx) => { const all = loadParts(ctx); setTimeout(() => ctx.home.open('start'), 50); setTimeout(() => app.exit(), 1500); return all; };`);
+  assert.ok(did.includes('shown Bob') && did.includes('shown capture'), did.join());
+  const rests = did.filter((x) => /rests/.test(x));
+  assert.deepEqual(rests, ['Bob rests true']);
+  assert.ok(did.indexOf('Bob rests true') > did.indexOf('shown Bob'));
+});

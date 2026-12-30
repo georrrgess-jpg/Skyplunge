@@ -90,6 +90,9 @@ function makeWindow(page, options) {
     webPreferences: { additionalArguments: [`--bob-ease=${JSON.stringify(easeFor(page))}`], preload: path.join(ROOT, 'src', 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Minimized or behind a full-screen game his window has nothing to draw: a moving picture in it kept half a processor core
+  // busy there. Only from when it is first shown, as it loads unseen; the small windows have to measure themselves while hidden.
+  if (page === 'home') win.once('show', () => win.isDestroyed() || win.webContents.setBackgroundThrottling(true));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   if (process.env.BOB_DEBUG) win.webContents.on('console-message', (e) => console.log(`[${page}]`, e.message));
   if (options.focusable === false) {
