@@ -2,7 +2,7 @@
 // "Put them in a sheet", "make a Word document of it", "save it as a PDF": the rows and the words are there already, so the
 // file is written on this PC at once, without the model, without Excel and without a chance of a slip in the copying. Only
 // where the words ask for nothing else. A chart, a sum over two currencies or a sheet of theirs goes to the hand that
-// works in the programs.
+// works in the programs. A picture that was made for a text is laid into it the same way.
 const { amount } = require('../web/result');
 const { aloud } = require('../tasks/words');
 const { brought } = require('./given');
@@ -62,13 +62,32 @@ function summed(table) {
   return { head: table.head, rows: [...table.rows, { cells: last, href: '' }] };
 }
 
+const PICTURE = /\.(?:png|jpe?g|gif)$/i;
+/** "Put a render of it into the essay". Whatever is asked for beside that, a size or a frame, is for somebody who can do it. */
+const LAY = /^(?:then )?(?:put|insert|include|embed|place|paste|add|use|lay) (?!.*\b(?:resize|rotate|crop|border|frame|wrap|smaller|larger|bigger)\b).{2,90}? (?:in|into|to|onto|on|at the (?:end|top|start|beginning|bottom) of) .{2,80}?(?:,? and save (?:it|that) as an? (pdf|word document|document))?(?:,? (?:in|to|on) my (documents|desktop)(?: folder)?)?$/i;
+/** What others have made as a picture: the files themselves, or else the picture that was taken of it. */
+const picturesOf = (j) => { const own = (j.data?.files || []).filter((f) => PICTURE.test(f)); return own.length ? own : j.data?.picture && PICTURE.test(j.data.picture) ? [j.data.picture] : []; };
+
+/** A text with the pictures that were made for it. null when there is not exactly one text, or no picture. */
+function illustrated(job) {
+  const m = LAY.exec(String(job.text).trim().replace(/[.!\s]+$/, ''));
+  if (!m) return null;
+  const drawn = job.after.filter((j) => picturesOf(j).length), texts = job.after.filter((j) => !drawn.includes(j)).map((j) => ({ title: titled(j), ...brought(j) }));
+  if (!drawn.length || texts.length !== 1 || (texts[0].text.length <= 60 && !texts[0].table)) return null;
+  const at = /\bat the (?:top|start|beginning) of\b/i.test(job.text) ? 'top' : /\bat the (?:end|bottom) of\b/i.test(job.text) ? 'end' : '';
+  // "Put a render of it": one, and not the views from all sides.
+  const many = /\b(?:renders|pictures|images|photos|charts|all|both|them|those|these)\b/i.test(job.text), { whole } = require('./save');
+  const pictures = drawn.flatMap((j) => picturesOf(j).slice(0, many ? 6 : 1).map((file) => ({ file, caption: j.data.title || titled(j), at })));
+  return { as: /pdf/i.test(m[1] || '') ? 'pdf' : 'docx', name: '', total: false, where: (m[2] || 'documents').toLowerCase(), title: texts[0].title, line: '', text: whole(texts[0]), sources: texts[0].sources, pictures };
+}
+
 /**
  * What is to be written, from what the jobs before it brought.
  * @returns what crew/save.js takes, with `as` and `where`, or null when it is not all there in the form that is asked for
  */
 function paper(job) {
   const want = job.after?.length ? wanted(job.text) : null;
-  if (!want) return null;
+  if (!want) return job.after?.length ? illustrated(job) : null;
   const list = job.after.map((j) => ({ title: titled(j), ...brought(j) }));
   const title = want.name || list.map((x) => x.title).join(', ').slice(0, 70);
   const sources = [...new Map(list.flatMap((x) => x.sources).map((s) => [s.url, s])).values()].slice(0, 30);
@@ -81,8 +100,9 @@ function paper(job) {
   // A document of nothing but a sentence is not what anybody wants to have.
   if (!list.every((x) => x.table || x.text.length > 60)) return null;
   const { whole } = require('./save');
-  if (list.length === 1) return { ...want, title, line: '', text: whole(list[0]), sources };
-  return { ...want, title, line: '', text: list.map((x) => `## ${x.title}\n${x.line ? `${x.line}\n\n` : ''}${whole(x).replace(/^(#{1,4})(?= )/gm, '#$1')}`).join('\n\n'), sources };
+  const pictures = job.after.flatMap((j) => (j.data?.tool ? picturesOf(j).slice(0, 2).map((file) => ({ file, caption: j.data.title || titled(j) })) : []));
+  if (list.length === 1) return { ...want, title, line: '', text: whole(list[0]), sources, pictures };
+  return { ...want, title, line: '', text: list.map((x) => `## ${x.title}\n${x.line ? `${x.line}\n\n` : ''}${whole(x).replace(/^(#{1,4})(?= )/gm, '#$1')}`).join('\n\n'), sources, pictures };
 }
 
-module.exports = { wanted, paper, joined, summed, titled };
+module.exports = { wanted, paper, illustrated, picturesOf, joined, summed, titled };

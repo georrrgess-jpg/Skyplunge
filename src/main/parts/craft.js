@@ -2,10 +2,15 @@
 // Making things in other programs from the inside, as jobs beside all others: the window, the mouse and the keyboard stay the
 // user's. What a tool can do is in ../craft/tools, the conversation in ../craft/maker.js, what was made in ../craft/shelf.js.
 //
-//   ctx.parts.craft.start('blender', 'a low-poly fox', { title, after, … })   a job like any other, see ../jobs.js
+//   ctx.parts.craft.start('blender', 'a low-poly fox', { title, after, files, … })   a job like any other, see ../jobs.js
 //   ctx.parts.craft.tools()                                                    what can be used on this PC
 //   ctx.parts.craft.list(), .drop(id), .open(id)                               what was made
+//   ctx.parts.craft.bring(id, 2 | 'before')                                    an earlier version once more, without the model
+//
+// While a job is at work it listens between two versions: whatever they add goes along with the next request, a pause holds it
+// there, and its first request does not wait for their yes to the program, only the program does.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { Craft } = require('../craft');
 const { Finder } = require('../craft/find');
@@ -13,25 +18,46 @@ const { make } = require('../craft/maker');
 const { Shelf } = require('../craft/shelf');
 const critic = require('../critic');
 const { levelOf } = require('../cost-level');
+const { laid } = require('../craft/ask');
+const { collect, place, tell: listed } = require('../craft/inputs');
+const { isSmall } = require('../craft/small');
+const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
 const { voice } = require('../daily/common');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
-const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob),? )*(?:make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|more|less|the|it|now|bigger|smaller|darker|brighter|faster|slower|shorter|longer|louder|quieter)\b/i;
+const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:in(?! \d| an? | \w+ (?:min|hour|day|week))|as|with(?:out)?|square|an?(?= (?:\w+ )?version| bit| little)|another|different|make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|more|less|the|it|now|bigger|larger|smaller|darker|brighter|lighter|simpler|faster|slower|shorter|longer|louder|quieter|fewer|dark|light|notes|speaker notes|insert|delete|drop|shorten|simplify|rewrite|translate|cut|split|merge|combine)\b/i;
 const FRESH_MS = 20 * 60e3; // so long “make it bigger” is about what was made last
+const LATE = 3; // so often something said while the last version was made is taken up before it is handed over
+const SIDE = 1024; // pixels: a picture for the model is no larger, except where only the best will do
+const CHANGES = 3; // answers of the small model before the large one takes a change over
+const CLEAR = { off: 0, strict: 4 }; // the setting of the critic, where it is not the level that decides
 
 module.exports = (ctx) => {
-  const { app, agent, talk, settings } = ctx, { jobs } = talk;
+  const { app, agent, talk, settings } = ctx, { jobs } = talk, { thrift } = agent;
   const craft = ctx.craft || new Craft({ finder: new Finder({ known: settings.get('craftPlaces') || {} }) });
   const dir = path.join(app.getPath('userData'), 'craft'), shelf = new Shelf({ dir, home: () => path.join(app.getPath('documents'), 'Bob') });
   const work = path.join(app.getPath('temp') || dir, 'bob-craft');
   const timer = setTimeout(() => craft.look().catch(() => {}), LOOK_MS);
   timer.unref?.();
   ctx.onQuit?.(() => clearTimeout(timer));
-  planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '' };
+  planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '', name: (key) => craft.tools.get(key)?.name || '' };
 
-  const step = (job, text) => { job.detail = text; (job.steps ||= []).push(text); jobs.show(); };
-  const rounds = (job) => (job.fast ? 0 : { off: 0, strict: 4 }[settings.get('critic')] ?? critic.ROUNDS[levelOf(settings.get('pace'))]);
+  // --- what the PC has to give --------------------------------------------------------------------------
+  const onBattery = () => { try { return !!(ctx.electron || require('electron')).powerMonitor?.isOnBatteryPower?.(); } catch { return false; } };
+  /** On battery, during a call, and on a small PC while they work on it: one program at a time, and no more than is needed of it. */
+  const sparing = () => onBattery() || jobs.inCall() || (os.cpus().length <= 4 && (ctx.input?.userIdleFor?.() ?? Infinity) < 60e3);
+  if (!ctx.craft) craft.heavy = () => (sparing() ? 1 : 2);
+
+  const step = (job, text) => {
+    const list = (job.steps ||= []);
+    job.detail = text;
+    if (list.at(-1)?.text !== text) list.push({ text, at: Date.now() });
+    if (list.length > 40) list.shift();
+    jobs.show();
+  };
+  const level = () => levelOf(settings.get('pace'));
+  const rounds = (job) => (job.fast ? 0 : job.careful || job.once ? 4 : CLEAR[settings.get('critic')] ?? critic.ROUNDS[level()]);
 
   /** Another program is started for the first time only after a yes, and from then on without a question. */
   async function permitted(tool, job, signal) {
@@ -42,49 +68,179 @@ module.exports = (ctx) => {
     if (!known && tool.asks) settings.set({ craftOk: [...(settings.get('craftOk') || []), tool.key] });
   }
 
-  const doing = (tool, project) => async (job, signal) => {
-    const program = await craft.program(tool);
-    await permitted(tool, job, signal);
-    const undo = ctx.parts.undo?.inside, book = undo?.beside(job.text), into = path.join(work, `${job.id}-${Date.now().toString(36)}`), entryOf = project ? shelf.get(project) : null;
+  /** Pictures for the model are made smaller: it judges a shape and not a pixel, and pays by the pixel. */
+  function shrink(url) {
+    try {
+      const { nativeImage } = ctx.electron || require('electron'), img = nativeImage.createFromDataURL(url), { width, height } = img.getSize();
+      if (Math.max(width, height) <= SIDE * 1.15) return url;
+      return `data:image/jpeg;base64,${img.resize(width >= height ? { width: SIDE, quality: 'better' } : { height: SIDE, quality: 'better' }).toJPEG(88).toString('base64')}`;
+    } catch { return url; }
+  }
+
+  // --- one job ------------------------------------------------------------------------------------------
+  const doing = (tool, { project = '', files = [] } = {}) => async (job, outer) => {
+    const program = await craft.program(tool), entryOf = project ? shelf.get(project) : null, words = [job.text, entryOf?.brief].filter(Boolean).join('\n');
+    const undo = ctx.parts.undo?.inside, into = path.join(work, `${job.id}-${Date.now().toString(36)}`), ctl = new AbortController(), { signal } = ctl;
+    const off = () => ctl.abort();
+    if (outer.aborted) throw new Error('stopped');
+    outer.addEventListener('abort', off, { once: true });
     fs.mkdirSync(into, { recursive: true });
     job.program = tool.name;
-    let entry = null;
+    job.tool = tool.key;
+    let entry = null, book = null;
     try {
-      const go = () => make({
-        tool, craft, program, critic, signal, dir: into, project: entryOf, request: job.text, given: jobs.givenTo(job), rounds: rounds(job), step: (text) => step(job, text),
-        think: (input, { stuck, first }) => ctx.parts.web.think(job, { input, reasoning: { effort: first || stuck ? 'low' : 'none' } }, { signal, asked: job.text, stuck, kind: 'craft' }),
+      // What others have made, what they named, and what lay beside it the last time.
+      const inputs = collect([...jobs.handed(job), ...files, ...(entryOf?.inputs || [])], path.join(into, 'in'));
+      // Some look first at what the user named, a table or their notes. What they find may also change the question, or spare it.
+      const ready = (await tool.prepare?.({ ctx, request: job.text, project: entryOf, after: inputs.map((i) => i.path), inputs, signal, step: (text) => step(job, text) })) || {};
+      const asks = { ...tool, asks: ready.asks ?? tool.asks }, always = settings.get('approval') === 'always';
+      const allowed = permitted(asks, job, signal);
+      if (always) await allowed;
+      let no = null;
+      allowed.catch((e) => { no = e; ctl.abort(); }); // the thinking goes on while the question is open, the program does not
+      book = undo?.beside(job.text);
+      const more = (tool.more || []).filter((m) => m.when.test(words)).map((m) => m.text), notes = [], spare = sparing();
+      const fitted = Object.assign(Object.create(tool), {
+        check: (source, o) => tool.check?.(source, { ...o, inputs }) || [],
+        make: async (o) => {
+          await allowed;
+          return tool.make({ ...o, inputs: place(inputs, o.dir), sparing: spare });
+        },
       });
-      const made = await (book ? book.run(go) : go());
+      const seat = { run: (file, args, o) => craft.run(file, args, { ...o, who: job.id, rank: () => (job.sooner || 0) * 1e3 + jobs.behind(job) }) };
+      const asking = ({ small = false, on = true } = {}) => {
+        let turns = 0;
+        return async (input, { stuck, first }) => {
+          if (small && ++turns > CHANGES) throw Object.assign(new Error('That is more than a small change.'), { more: true });
+          await jobs.hold(job, signal); // between two versions is where a pause takes hold
+          notes.push(...jobs.heard(job));
+          return ctx.parts.web.think(job, () => {
+            const marks = !thrift.refused.has('marks');
+            return { ...(small && { model: LUNA }), input: laid(input, { more, notes, marks, on, shrink: level() === 'best' ? null : shrink }), reasoning: { effort: small || first || stuck ? 'low' : 'none' }, ...(marks && { prompt_cache_options: { mode: 'explicit' } }) };
+          }, { signal, asked: job.text, stuck, kind: 'craft' });
+        };
+      };
+      // The examiner asks once for each version. Nothing of that is read again, so nothing of it is put into the cache.
+      const examined = async (input, { judge, first, stuck = 0 } = {}) => {
+        await jobs.hold(job, signal);
+        return ctx.parts.web.think(job, () => ({ input, reasoning: { effort: judge || first || stuck ? 'low' : 'none' }, ...(!thrift.refused.has('marks') && { prompt_cache_options: { mode: 'explicit' } }) }), { signal, asked: job.text, stuck, kind: 'craft' });
+      };
+      const given = [jobs.givenTo(job), listed(inputs), ready.given].filter(Boolean).join('\n\n');
+      const one = (o) => make({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), ask: examined, tool: fitted, craft: seat, program, critic, signal, dir: into, project: entryOf, request: job.text, given, ready, rounds: rounds(job), step: (text) => step(job, text), think: asking({ on: rounds(job) > 0 }), ...o });
+      const from = (n) => { const d = path.join(into, n); fs.mkdirSync(d, { recursive: true }); return d; };
+
+      async function whole() {
+        tool.warm && Promise.resolve(allowed).then(() => tool.warm({ program, run: (file, args, o) => craft.run(file, args, { signal, ...o, who: job.id }) })).catch(() => {});
+        let made = null;
+        if (entryOf && level() !== 'best' && !thrift.refused.has('luna') && !job.after?.length && isSmall(job.text, tool)) {
+          made = await one({ rounds: 0, dir: from('small'), think: asking({ small: true, on: false }) }).catch((e) => {
+            if (signal.aborted || e.cancelled || e.missing) throw e;
+            return null;
+          });
+          // It counts when it ran, is another source than before, and nothing that can be measured is badly wrong.
+          if (made && (made.source === entryOf.source || made.local?.findings.some((f) => f.grave))) made = null;
+          job.small = !!made;
+        }
+        made ||= await one();
+        // What they said while the last version was made has not been in any request yet.
+        for (let n = 1, late; n <= LATE && (late = jobs.heard(job)).length; n++) {
+          step(job, 'Taking up what you said');
+          const text = late.join('\n'), before = made;
+          made = await one({ request: text, project: { title: before.title, source: before.source, options: before.options, brief: job.text }, dir: from(`late${n}`), rounds: Math.min(1, rounds(job)) });
+          made.versions = [...before.versions, ...made.versions].map((v, i) => ({ ...v, n: i + 1 }));
+        }
+        // "Use the second one", said while it was at work.
+        const kept = job.keep && (job.keep === 'before' ? made.versions.at(-2) : made.versions[job.keep - 1]);
+        return kept ? { ...made, ...kept, findings: kept.findings, versions: made.versions } : made;
+      }
+      const made = await (book ? book.run(whole) : whole()).catch((e) => { throw no || e; });
       step(job, 'Putting it into your documents');
-      entry = await shelf.put({ ...made, tool: tool.key, request: job.text }, {
-        project: entryOf, note: async (to) => undo?.journal.step(book.job, { op: 'made', how: 'craft', time: Date.now(), to, stamp: await require('../undo/hands').stamp(to) }),
-      });
-      job.changed = true;
-      job.book = book?.job || null;
-      job.made = entry.id;
-      job.data = { table: null, text: '', files: entry.files.map((f) => f.path), picture: entry.picture };
-      ctx.home?.tell?.('craft', { made: entry.id });
-      return tell(entry, made, tool);
+      entry = await shelf.put({ ...made, tool: tool.key, request: job.text, inputs }, { project: entryOf, note: noting(undo, book) });
+      brought(job, entry, tool);
+      ctx.parts.critic?.keep(entry, made, { tool, job });
+      const left = made.then?.length ? after(job, made.then) : '';
+      return [tell(entry, made, tool), left].filter(Boolean).join('\n\n');
     } finally {
-      book?.over({ said: entry ? `Made “${entry.title}”` : '', outcome: signal.aborted ? 'stopped' : entry ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
+      outer.removeEventListener('abort', off);
+      book?.over({ said: entry ? `Made “${entry.title}”` : '', outcome: outer.aborted ? 'stopped' : entry ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
       // What it was made from is on the shelf; these are only Bob's own copies.
       fs.rm(into, { recursive: true, force: true, maxRetries: 3 }, () => {});
     }
   };
+  const noting = (undo, book) => async (to) => undo?.journal.step(book.job, { op: 'made', how: 'craft', time: Date.now(), to, stamp: await require('../undo/hands').stamp(to) });
 
-  function tell(entry, made, tool) {
-    const main = entry.files[0], facts = Object.entries(entry.facts || {}).map(([k, v]) => `${k} ${v}`).join(', ');
-    const line = made.said && made.said.length < 160 ? made.said.replace(/[.\s]*$/, '.') : `“${entry.title}” is ready.`;
-    return [`${line} It’s in Documents, in Bob\\${path.basename(entry.folder)}.`, `**${entry.title}**, made with ${tool.name}${entry.version > 1 ? `, version ${entry.version}` : ''}\n${entry.files.map((f) => `- ${path.basename(f.path)}${f.what ? `: ${f.what}` : ''}`).join('\n')}`,
-      facts && `Measured: ${facts}.`, made.turns ? `I looked it over ${made.turns === 1 ? 'once' : `${made.turns} times`}${made.score !== null && made.score !== undefined ? ` and give it ${made.score} out of 10` : ''}.` : '',
-      made.findings?.length ? `Still not perfect: ${made.findings.slice(0, 3).join('; ')}.` : '', main ? '' : null].filter(Boolean).join('\n\n');
+  /** What the job has made, for its card and for those that go on from it, see ../crew/given.js. */
+  function brought(job, entry, tool) {
+    const { files, picture, facts, score, version, id } = entry;
+    Object.assign(job, { changed: true, book: job.book || null, made: id });
+    job.data = { table: null, text: '', files: files.map((f) => f.path), picture, facts: facts || {}, score, version, tool: tool.key, name: tool.name, title: entry.title, folder: entry.folder, things: files.map(({ path: p, what, kind }) => ({ path: p, what, ...(kind && { kind }) })) };
+    ctx.home?.tell?.('craft', { made: id });
   }
 
-  /** @param options as for crew.start, and project: the id of what is gone on with */
-  function start(key, text, { title = '', project = '', now, ...options } = {}) {
+  /** What is left to be done in a window of their own. @returns what is said of it when the job in front does it itself */
+  function after(job, list) {
+    const say = list.map((t) => t.text).join(' ');
+    if (job.own) return `Left to do in the user’s window: ${say}`;
+    try {
+      for (const t of list.slice(0, 3)) ctx.parts.crew.start({ kind: ['pc', 'hands', 'web'].includes(t.kind) ? t.kind : 'hands', title: t.title || '', text: t.text }, { after: [job], group: job.group });
+      return '';
+    } catch { return `Left to do: ${say}`; }
+  }
+
+  function tell(entry, made, tool) {
+    const facts = Object.entries(entry.facts || {}).map(([k, v]) => `${k} ${v}`).join(', ');
+    const line = made.said && made.said.length < 160 ? made.said.replace(/[.\s]*$/, '.') : `“${entry.title}” is ready.`;
+    return [`${line} It’s in Documents, in Bob\\${path.basename(entry.folder)}.`, `**${entry.title}**, made with ${tool.name}${entry.version > 1 ? `, version ${entry.version}` : ''}\n${entry.files.map((f) => `- ${path.basename(f.path)}${f.what ? `: ${f.what}` : ''}`).join('\n')}`,
+      facts && `Measured: ${facts}.`, ctx.parts.critic?.of(entry.id) ? ctx.parts.critic.course(entry.id) : made.turns ? `I looked it over ${made.turns === 1 ? 'once' : `${made.turns} times`}${made.score !== null && made.score !== undefined ? ` and give it ${made.score} out of 10` : ''}.` : '',
+      ...(made.tells || []), made.findings?.length ? `Still not perfect: ${made.findings.slice(0, 3).join('; ')}.` : ''].filter(Boolean).join('\n\n');
+  }
+
+  /**
+   * @param options as for crew.start, and project: the id of what is gone on with, files: [{ path, what }] that they named for it
+   */
+  function start(key, text, { title = '', project = '', files = [], now, ...options } = {}) {
     const tool = craft.tools.get(key);
     if (!tool) throw new Error('that is not possible here');
-    return jobs.aside(text, { title: title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: doing(tool, project) });
+    const job = jobs.aside(text, { title: title || (project && shelf.get(project)?.title) || '', ...options, kind: 'craft', work: doing(tool, { project, files }), mark: { tool: key, program: tool.name, project, alone: !!tool.alone } });
+    // Whether the program is there is known long before its turn: nobody should wait for an essay to hear that Blender is missing.
+    if (tool.find) craft.program(tool).catch((e) => {
+      if (!e.missing || job.ended || job.state !== 'waiting' || !jobs.asides.includes(job)) return;
+      job.line = e.message;
+      jobs.failWaiting(job, e.message);
+      if (!job.own) jobs.report(job);
+    });
+    return job;
+  }
+
+  /** An earlier version once more: the files if they are still there, or else its source is run again. Neither asks the model. */
+  async function bring(id, which) {
+    const p = shelf.get(id), tool = p && craft.tools.get(p.tool), old = p && shelf.versionOf(id, which);
+    if (!p || !tool) throw new Error('I don’t have that any more.');
+    const name = which === 'before' ? 'the version before' : which === 'last' ? 'the newest version' : `version ${which}`;
+    if (!old) throw new Error(`There is no ${name === 'the version before' ? 'version before this one' : name} of “${p.title}”.`);
+    if (old === p) return { entry: p, same: true };
+    return jobs.aside(`${p.title}: ${name}`, { title: p.title, kind: 'craft', work: async (job, signal) => {
+      Object.assign(job, { tool: tool.key, program: tool.name });
+      step(job, `Bringing back ${name}`);
+      const undo = ctx.parts.undo?.inside, book = undo?.beside(`Back to ${name} of ${p.title}`), into = path.join(work, `${job.id}-${Date.now().toString(36)}`);
+      let entry = null;
+      try {
+        const kept = (old.files || []).map((f) => ({ ...f, path: [path.join(p.folder, 'Earlier versions', `${path.parse(f.path).name} v${old.version}${path.extname(f.path)}`), f.path].find((x) => fs.existsSync(x)), name: path.basename(f.path) }));
+        const again = async () => {
+          const program = await craft.program(tool), at = path.join(into, 'v1');
+          await permitted(tool, job, signal);
+          fs.mkdirSync(at, { recursive: true });
+          return tool.make({ source: old.source, title: p.title, options: old.options || {}, dir: at, program, signal, project: p, request: old.request || p.request, ready: {}, inputs: place(p.inputs || [], at), sparing: sparing(), step: (t) => step(job, t), run: (file, args, how) => craft.run(file, args, { cwd: at, signal, ...how, who: job.id }) });
+        };
+        const made = kept.length && kept.every((f) => f.path) && old.version ? { files: kept, pictures: [] } : await again();
+        entry = await shelf.put({ facts: old.facts, score: old.score, ...made, tool: tool.key, title: p.title, source: old.source, options: old.options || {}, request: old.request || p.request, inputs: p.inputs || [] }, { project: p, note: noting(undo, book) });
+        brought(job, entry, tool);
+        return tell(entry, { ...made, said: `“${p.title}” is back to ${name}.` }, tool);
+      } finally {
+        book?.over({ said: entry ? `Back to ${name} of “${p.title}”` : '', outcome: entry ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
+        fs.rm(into, { recursive: true, force: true, maxRetries: 3 }, () => {});
+      }
+    } });
   }
 
   const last = () => { const p = shelf.list()[0]; return p && Date.now() - p.at < FRESH_MS ? p : null; };
@@ -99,7 +255,8 @@ module.exports = (ctx) => {
     match(text, info = {}) {
       if (info.wasAsked || info.practice || info.running) return null;
       const tool = craft.wanted(text), p = !tool && last();
-      if (tool) return { care: 'certain', run: () => begin(tool, text) };
+      // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
+      if (tool) return ctx.parts.crew?.several?.(text) ? null : { care: 'certain', run: () => begin(tool, text) };
       if (p && ON.test(text) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
       return null;
     },
@@ -111,5 +268,6 @@ module.exports = (ctx) => {
   }
 
   require('../packs/craft').craft = { here: () => craft.here(), start };
-  return { start, open, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => shelf.drop(id), craft, shelf };
+  const api = { start, begin, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return shelf.drop(id); }, craft, shelf, sparing };
+  return api;
 };

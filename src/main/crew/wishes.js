@@ -292,4 +292,4 @@ function onlyNamed(command, said) {
   return from > 0 && LEANS.test(was) && lost < 2 && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
 }
 
-module.exports = { marked, cut, wishes, apart, akin, thing, place, needsWork, onlyNamed, LEANS, FRONT };
+module.exports = { begins, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, needsWork, onlyNamed, LEANS, FRONT };
