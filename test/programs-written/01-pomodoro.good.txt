@@ -1,0 +1,324 @@
+request: make me a pomodoro timer
+title: Pomodoro Focus Timer
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pomodoro timer</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='18' r='12' fill='%23c2371f'/><path d='M16 8c2-4 5-5 8-4-1 4-4 5-8 4Z' fill='%231d7358'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="focus">
+  <main class="app">
+    <h1>Pomodoro</h1>
+
+    <div class="modes" role="group" aria-label="What to time">
+      <button type="button" data-mode="focus" aria-pressed="true">Focus</button>
+      <button type="button" data-mode="short" aria-pressed="false">Short break</button>
+      <button type="button" data-mode="long" aria-pressed="false">Long break</button>
+    </div>
+
+    <div class="dial">
+      <svg viewBox="0 0 240 240" aria-hidden="true">
+        <circle class="track" cx="120" cy="120" r="108"></circle>
+        <circle class="ring" id="ring" cx="120" cy="120" r="108" pathLength="100"></circle>
+      </svg>
+      <div class="reading">
+        <div class="time" id="time" role="timer">25:00</div>
+        <p id="round">Round 1 of 4</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button type="button" class="side" id="reset">Reset</button>
+      <button type="button" class="main" id="toggle">Start</button>
+      <button type="button" class="side" id="skip">Skip</button>
+    </div>
+    <p class="visually-hidden" id="status" role="status"></p>
+
+    <form class="task" id="taskForm">
+      <label for="task">Working on</label>
+      <input id="task" type="text" maxlength="80" autocomplete="off" placeholder="One thing at a time">
+    </form>
+
+    <section class="today" aria-labelledby="todayTitle">
+      <h2 id="todayTitle">Today</h2>
+      <p><strong id="doneCount">0</strong> <span id="doneWord">rounds</span> done, <strong id="doneMinutes">0</strong> min of focus</p>
+    </section>
+
+    <details>
+      <summary>Settings</summary>
+      <form id="settings" class="settings">
+        <label>Focus, minutes <input type="number" name="focus" min="1" max="120" required></label>
+        <label>Short break, minutes <input type="number" name="short" min="1" max="60" required></label>
+        <label>Long break, minutes <input type="number" name="long" min="1" max="90" required></label>
+        <label>Rounds before a long break <input type="number" name="rounds" min="1" max="10" required></label>
+        <label class="check"><input type="checkbox" name="auto"> Start the next one by itself</label>
+        <label class="check"><input type="checkbox" name="sound"> Chime at the end</label>
+      </form>
+    </details>
+
+    <p class="keys"><kbd>Space</kbd> start or pause <kbd>R</kbd> reset <kbd>S</kbd> skip</p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
+=== style.css ===
+:root {
+  color-scheme: light;
+  --ink: #2b1d1a;
+  --soft: #6d5650;
+  --paper: #fff8f3;
+  --card: #ffffff;
+  --line: #ecdcd2;
+  --accent: #c2371f;
+  --accent-ink: #ffffff;
+}
+
+body[data-mode='short'] { --accent: #1d7358; --paper: #f2faf6; --line: #d3e8de; --soft: #4b635a; --ink: #17271f; }
+body[data-mode='long'] { --accent: #2a5da8; --paper: #f2f6fc; --line: #d5e0f0; --soft: #4d5c72; --ink: #16202e; }
+
+@media (prefers-color-scheme: dark) {
+  :root, body[data-mode] { color-scheme: dark; --ink: #f6ece7; --soft: #bfaea7; --paper: #1b1412; --card: #261c19; --line: #43332d; --accent: #ff8a70; --accent-ink: #2a0d06; }
+  body[data-mode='short'] { --accent: #6fd3ae; --paper: #101a16; --card: #18251f; --line: #2c4239; --accent-ink: #04281b; }
+  body[data-mode='long'] { --accent: #93bbfa; --paper: #10151e; --card: #18202c; --line: #2d3a4e; --accent-ink: #07203f; }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, 'Segoe UI', sans-serif;
+  transition: background-color 0.4s;
+}
+
+.app { width: min(420px, 100%); display: grid; gap: 22px; justify-items: center; }
+h1 { margin: 0; font-size: 1.15rem; font-weight: 650; letter-spacing: 0.01em; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+.modes { display: flex; padding: 4px; gap: 2px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.modes button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--soft); }
+.modes button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+.dial { position: relative; width: min(300px, 78vw); aspect-ratio: 1; }
+.dial svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.dial circle { fill: none; stroke-width: 9; }
+.track { stroke: var(--line); }
+.ring { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100; transition: stroke 0.4s; }
+.reading { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.time { font-size: clamp(3.2rem, 18vw, 4.4rem); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.reading p { margin: 0; color: var(--soft); }
+
+.controls { display: flex; align-items: center; gap: 14px; }
+.controls button { border-radius: 999px; min-height: 48px; }
+.main { min-width: 136px; padding: 0 28px; border: 0; background: var(--accent); color: var(--accent-ink); font-size: 1.1rem; font-weight: 650; }
+.main:hover { filter: brightness(1.08); }
+.main:active { transform: scale(0.98); }
+.side { padding: 0 18px; background: none; border: 1px solid var(--line); }
+.side:hover { border-color: var(--accent); }
+
+.task { width: 100%; display: grid; gap: 6px; }
+.task label { color: var(--soft); font-size: 0.9rem; }
+.task input, .settings input[type='number'] { min-height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+.task input::placeholder { color: var(--soft); opacity: 1; }
+
+.today { width: 100%; padding: 14px 18px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.today h2 { margin: 0; font-size: 0.9rem; font-weight: 500; color: var(--soft); }
+.today p { margin: 2px 0 0; }
+
+details { width: 100%; }
+summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+.settings { display: grid; gap: 10px; padding-top: 6px; }
+.settings label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.settings input[type='number'] { width: 92px; }
+.settings input:invalid { border-color: #d13a2a; }
+.settings .check { justify-content: flex-start; min-height: 44px; }
+.settings input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent); }
+
+.keys { margin: 0; color: var(--soft); font-size: 0.85rem; }
+kbd { padding: 2px 7px; margin-left: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font: inherit; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (hover: none) { .keys { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+=== app.js ===
+'use strict';
+(() => {
+  const KEY = 'pomodoro-timer';
+  const NAMES = { focus: 'Focus', short: 'Short break', long: 'Long break' };
+  const $ = (id) => document.getElementById(id);
+  const day = () => new Date().toDateString();
+
+  const state = {
+    mode: 'focus',
+    round: 1,
+    running: false,
+    endsAt: 0, // the clock time at which it is over, so that a sleeping tab does not run slow
+    left: 25 * 60000,
+    task: '',
+    settings: { focus: 25, short: 5, long: 15, rounds: 4, auto: false, sound: true },
+    today: { day: day(), rounds: 0, minutes: 0 },
+  };
+
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY));
+      if (!saved || !NAMES[saved.mode]) return;
+      Object.assign(state, saved, { settings: { ...state.settings, ...saved.settings } });
+      if (state.today.day !== day()) state.today = { day: day(), rounds: 0, minutes: 0 };
+    } catch { /* nothing saved, or saving is switched off */ }
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* it still works for as long as the page is open */ }
+  }
+
+  const length = (mode = state.mode) => state.settings[mode] * 60000;
+  const remaining = () => (state.running ? Math.max(0, state.endsAt - Date.now()) : state.left);
+
+  let audio = null;
+  function wakeSound() { // browsers only allow sound after a click or key
+    try { audio ||= new AudioContext(); audio.resume(); } catch { audio = null; }
+  }
+  function chime() {
+    if (!audio || !state.settings.sound) return;
+    [523, 659, 784].forEach((pitch, i) => {
+      const tone = audio.createOscillator(), volume = audio.createGain(), at = audio.currentTime + i * 0.22;
+      tone.frequency.value = pitch;
+      volume.gain.setValueAtTime(0.0001, at);
+      volume.gain.exponentialRampToValueAtTime(0.25, at + 0.03);
+      volume.gain.exponentialRampToValueAtTime(0.0001, at + 0.9);
+      tone.connect(volume).connect(audio.destination);
+      tone.start(at);
+      tone.stop(at + 1);
+    });
+  }
+
+  function draw() {
+    const left = remaining(), seconds = Math.ceil(left / 1000);
+    const text = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    $('time').textContent = text;
+    $('ring').style.strokeDashoffset = String(100 - (left / length()) * 100);
+    document.title = `${text} · ${NAMES[state.mode]}`;
+  }
+
+  function drawAll() {
+    document.body.dataset.mode = state.mode;
+    document.querySelectorAll('.modes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    $('toggle').textContent = state.running ? 'Pause' : state.left < length() ? 'Resume' : 'Start';
+    $('round').textContent = state.mode === 'focus' ? `Round ${state.round} of ${state.settings.rounds}` : NAMES[state.mode];
+    $('doneCount').textContent = state.today.rounds;
+    $('doneWord').textContent = state.today.rounds === 1 ? 'round' : 'rounds';
+    $('doneMinutes').textContent = state.today.minutes;
+    draw();
+  }
+
+  function choose(mode, start = false) {
+    state.mode = mode;
+    state.left = length(mode);
+    state.running = false;
+    if (start) run(); else { save(); drawAll(); }
+  }
+
+  function run() {
+    state.endsAt = Date.now() + state.left;
+    state.running = true;
+    save();
+    drawAll();
+  }
+
+  function pause() {
+    state.left = remaining();
+    state.running = false;
+    save();
+    drawAll();
+  }
+
+  function next(finished) {
+    const was = state.mode;
+    if (was === 'focus') {
+      if (finished) {
+        if (state.today.day !== day()) state.today = { day: day(), rounds: 0, minutes: 0 };
+        state.today.rounds += 1;
+        state.today.minutes += state.settings.focus;
+      }
+      choose(state.round >= state.settings.rounds ? 'long' : 'short', finished && state.settings.auto);
+    } else {
+      state.round = was === 'long' || state.round >= state.settings.rounds ? 1 : state.round + 1;
+      choose('focus', finished && state.settings.auto);
+    }
+    if (finished) chime();
+    $('status').textContent = `${NAMES[was]} ${finished ? 'is over' : 'skipped'}. Next: ${NAMES[state.mode]}, ${state.settings[state.mode]} minutes.`;
+  }
+
+  const toggle = () => { wakeSound(); if (state.running) pause(); else run(); };
+  const reset = () => choose(state.mode);
+
+  $('toggle').addEventListener('click', toggle);
+  $('reset').addEventListener('click', reset);
+  $('skip').addEventListener('click', () => next(false));
+  document.querySelector('.modes').addEventListener('click', (e) => {
+    const button = e.target.closest('button');
+    if (button) choose(button.dataset.mode);
+  });
+
+  $('task').addEventListener('input', () => { state.task = $('task').value; save(); });
+  $('taskForm').addEventListener('submit', (e) => { e.preventDefault(); $('task').blur(); });
+
+  const form = $('settings');
+  form.addEventListener('submit', (e) => e.preventDefault());
+  form.addEventListener('input', (e) => {
+    const field = e.target;
+    if (field.type === 'checkbox') state.settings[field.name] = field.checked;
+    else if (field.checkValidity()) {
+      const fresh = !state.running && state.left === length();
+      state.settings[field.name] = Number(field.value);
+      state.round = Math.min(state.round, state.settings.rounds);
+      if (fresh) state.left = length(); // one that is under way keeps its time
+      else state.left = Math.min(state.left, length());
+    }
+    save();
+    drawAll();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, summary, button') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space') { e.preventDefault(); toggle(); }
+    else if (e.key.toLowerCase() === 'r') reset();
+    else if (e.key.toLowerCase() === 's') next(false);
+  });
+
+  load();
+  $('task').value = state.task;
+  for (const [name, value] of Object.entries(state.settings)) {
+    const field = form.elements[name];
+    if (field.type === 'checkbox') field.checked = value; else field.value = value;
+  }
+  drawAll();
+  setInterval(() => {
+    if (!state.running) return;
+    if (remaining() <= 0) next(true); else draw();
+  }, 200);
+})();
+=== README.md ===
+# Pomodoro timer
+
+Open `index.html` with a double click. Work for 25 minutes, rest for 5, and take a longer break after four rounds.
+
+- Lengths, rounds, sound and going on by itself are under Settings.
+- Space starts and pauses, R resets, S skips.
+- The timer goes by the clock, so it stays right in a hidden tab, and goes on when you open the page again.
+- Everything is kept in this browser only. Colors are at the top of `style.css`.
+```

@@ -14,6 +14,7 @@ const MAYBE_MS = 1000, LACKS_MS = 1500, BEGUN_MS = 1700; // the first half of so
 const LISTS_MS = 900, SPELLS_MS = 1050;
 const COSTLY_MS = 800, WRITES_MS = 680;
 const STAMMERS_MS = 1300;
+const SLOW_MS = 700, MOST_PAUSED = 1150;
 const HOLDS = 180; // ms of one sound at the same height: a word drawn out, or an "um"
 const MOST_MS = 2600; // for the slowest, when nothing in the words says that more must come
 
@@ -35,6 +36,9 @@ const VERB = new RegExp(`^(?:${VERBS}|play|remind|pause)\\b`, 'i');
 const LACKS = /^(?:(?:please|can you|could you|and|then|now)[\s,]+)*(?:make (?:(?:the|my|these) (?:(?:first|second|third|last|next|top|bottom|left|right|whole|main|other|selected|new|old) )?\p{L}{2,}(?<!er|bold|red|blue|green|black|white|big|small|short|long|list|coffee|tea|bed)|it|this|that|him|her|them)|(?:turn|switch|put|move|set|send|give|take|bring|change) (?:it|this|that|them|him|her)|(?:show|give|get|bring|play) me|(?:how \p{L}+|what|where|who|when|why|which(?: \p{L}+)?|(?:how|what) (?:much|many|long|kind of) \p{L}+) (?:is|are|was|were|do|does|did|can|could|should|would|will)(?: (?:i|you|we|they|he|she|the|this|it))?|(?:is|are) there (?:a |any |another )(?:way|chance|reason|place|one)s?|(?:is|are|do you have|have you got) (?:there )?(?:any|some|another|a)|what(?:'s| is) the (?:best|easiest|fastest|quickest) (?:way|place|time)|(?:i|we) (?:want|need|would like|'d like)(?: you)?(?: to)?|please read|let me see|let's|the)$/iu;
 // Often all of it, and often not: "Send it." is one, "Send it" and a breath and "to Anna" is the other.
 const MAYBE = /^(?:(?:please|can you|could you|and|then|now|just)[\s,]+)*(?:(?:send|change|take|give|bring) (?:it|this|that|them)|show me|let me see)$/i;
+// A verb that nobody ends with unless they have said before of what: "where did I put", "I can't find", "I want to have". "What did you find" has it in front.
+const NEEDS = /^(?:(?:please|and|so|then|now|but|okay|well|bob)[\s,]+)*(?:(?:where|when|why|how) (?:did|do|can|could|should|would|will|have) (?:i|you|we)|(?:i|we) (?:can't|cannot|can not|couldn't|could not|(?:want|need|have|would like|'d like|am trying|are trying) to|wanna|gotta)|(?:i'm|we're) (?:trying|going) to|(?:can|could|will|would|did|should) (?:i|you|we)|let's|let me) (?:\p{L}+ly |just |also |please |even )?(?:find|put|get|have|bring|buy|take|make|give|show|send|open|use|add|remove|change|fix|need|want|delete|move|copy|replace|download|compare|rename)$|^(?:i|we) (?:want|need|have|would like|'d like) to (?:see|hear|play|watch|read|write|know|book|order)$/iu;
+const WAY_TO = /\b(?:way|time|place|how|reason|chance|trick|key|steps?|need|try(?:ing)?) to$/i; // and then a verb
 const POINTS = /^(?:what|who|where|how \p{L}+)(?:['’]s| is| are| was| were) (?:it|this|that|he|she|they|we)$/iu; // "What is this" lacks nothing
 const LISTS = /\b(?:add|put|buy|get|pack|invite|include|list|need|take|bring|order|write down|note down|remember|compare|open|close|translate|ingredients|names?|columns?|check|with|for|are)\b/i;
 const ONE = /^(?:(?:please|can you)\s+)?(?:add|buy|order|pack|invite) (?:some |the |a )?\p{L}+$/iu; // the first of a row, or the only one
@@ -75,6 +79,7 @@ function wording(text, { asked = false } = {}) {
   if (!s) return { wait: KNOWN, why: 'nothing' };
   if (/\.$/.test(t) && MAYBE.test(s) && !asked) return { wait: MAYBE_MS, why: 'whole' };
   if (!/\?$/.test(t) && LACKS.test(s) && !POINTS.test(s) && !(asked && count(s) < 4)) return { wait: LACKS_MS, why: 'lacks', must: /^(?:how|what|where|who|when|why|which|is|are)\b/i.test(s) };
+  if (!/\?$/.test(t) && !asked && (NEEDS.test(s) || WAY_TO.test(s))) return WAY_TO.test(s) ? { wait: SURE_MS, why: 'lacks', must: true } : { wait: LACKS_MS, why: 'lacks' };
   if (FILLED.test(s)) return { wait: SURE_MS, why: 'thinks', must: true };
   const rest = waitsFor(t);
   // Whoever answers says "to Anna" or "the blue": only what can't end anything is no answer.
@@ -114,7 +119,7 @@ const HALVES = new RegExp(`\\b(?:and|but|then) (?:then |also )?(?:${VERBS}|tell|
  * @param text all that they have said, as it is written down so far
  * @param sound how the voice ended, see melody.js, or null
  * @param stops how long this person stops inside a sentence, in ms, see stops.js; 0 when they don't
- * @param about { stop, known: 'now' | 'soon' | 'certain' when it is understood here and complete, asked, approval, resumed: they have already stopped in it once, and went on }
+ * @param about { stop, known: 'now' | 'soon' | 'certain' when it is understood here and complete, asked, approval, resumed: they have already stopped in it once, and went on, paused: for how long, in ms }
  * @returns { wait: ms of quiet after which they are done, why, must: something has to follow }
  */
 function judge({ text, sound = null, stops: usual = 0, about = {} }) {
@@ -135,10 +140,12 @@ function judge({ text, sound = null, stops: usual = 0, about = {} }) {
     if (sound && sound.sinks > 3 && sound.bends < -1) ripe *= 0.87;
     if (ENDING.test(bare(t))) ripe *= 0.85;
     if (HALVES.test(t)) ripe *= 0.9;
-    if (about.resumed) ripe *= 0.88;
+    if (about.resumed && (closed || !(about.paused > SLOW_MS))) ripe *= 0.88;
   }
   wait = costly ? Math.max(wait, COSTLY_MS) : wait * ripe;
   if (drawn) wait = Math.max(wait * 1.5, closed ? 600 : 1100);
+  // Whoever has stopped for long in this very sentence may do so again.
+  if (about.paused > SLOW_MS && !closed && !['answers', 'asks'].includes(why)) wait = Math.max(wait, Math.min(MOST_PAUSED, about.paused * 0.8));
   if (stammers) wait = Math.max(wait, closed ? 700 : STAMMERS_MS); // never cut off somebody who has a hard time with it
   // Whoever stops long is given as long, and a little more. With something plain it is less likely that they do.
   if (usual && !['answers', 'asks'].includes(why)) wait = Math.max(wait, Math.min(MOST_MS, usual * (closed ? 0.7 : must ? 1.6 : 1.1)));
@@ -167,14 +174,18 @@ const ASKS = [
 ];
 const mine = (what) => what.replace(/^my\b/i, 'your').replace(/^(?:a|an)\b/i, 'the').toLowerCase();
 
-/** @returns one short question for what is missing, or '' when nothing is, or nobody could say what */
-function missing(text) {
+/** @param must whether it is certain that something has to follow: then he asks for it, whatever it may be
+ * @returns one short question for what is missing, or '' when nothing is, or nobody could say what */
+function missing(text, { must = false } = {}) {
   const s = bare(straight(text)).replace(/^(?:(?:please|can you|could you|would you|and|then|so|okay|ok|um+|uh+|now|just)[\s,]+)+/i, '');
   for (const [re, ask] of ASKS) {
     const m = re.exec(s);
     if (m) return ask(m);
   }
-  return '';
+  if (!must || count(s) < 3) return '';
+  const last = /\p{L}+$/u.exec(s)?.[0].toLowerCase() || '';
+  if (/^(?:for|to|by|at|from|with|about|into|onto|of)$/.test(last)) return `${cap(last)} what?`;
+  return last === 'and' ? 'And what else?' : `I have “${s.split(' ').slice(-5).join(' ')}”. How does it go on?`;
 }
 
 module.exports = { judge, wording, missing, COSTLY };

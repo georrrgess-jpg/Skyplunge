@@ -14,9 +14,17 @@ const SAME = { download: 'downloads', photos: 'pictures', screenshots: 'pictures
 const LOOSE = new Set(['new', 'same', 'whole', 'other', 'first', 'last', 'next', 'finished']);
 
 /** @returns { on: [names], changes } */
-function claims({ text = '', title = '', kind = 'hands' } = {}) {
+function claims({ text = '', title = '', kind = 'hands', project = '', tool = '', alone = false } = {}) {
   const t = `${text}\n${title}`, on = new Set();
   if (kind === 'think') return { on: [], changes: false };
+  if (kind === 'craft') {
+    // What a tool makes goes into a folder of its own. Only two changes to the same thing meet, or two that need a program which
+    // can be open once; and a photo that it reads must not be renamed meanwhile.
+    for (const [, name] of t.matchAll(FILE)) on.add(`file ${name.toLowerCase()}`);
+    if (project) on.add(`made ${project}`);
+    if (alone) on.add(`program ${tool}`);
+    return { on: [...on], changes: !!(project || alone) };
+  }
   if (DOWNLOAD.test(text)) on.add('folder downloads');
   for (const [, name] of t.matchAll(FILE)) on.add(`file ${name.toLowerCase()}`);
   if (kind === 'web') {
@@ -36,7 +44,7 @@ function claims({ text = '', title = '', kind = 'hands' } = {}) {
   return { on: [...on], changes: CHANGES.test(text) || DOWNLOAD.test(text) };
 }
 
-const of = (job) => (job.claims?.for === job.text ? job.claims : (job.claims = { ...claims(job), for: job.text }));
+const of = (job) => (job.claims && job.claims.for === job.text ? job.claims : (job.claims = { ...claims(job), for: job.text }));
 /** What two jobs would both have their hands on, or ''. */
 function clash(a, b) {
   const x = of(a), y = of(b);
@@ -45,7 +53,7 @@ function clash(a, b) {
 }
 
 const URGENT = /\b(?:urgent(?:ly)?|asap|as soon as possible|right away|immediately|at once|quickly|hurry|first thing|emergency|in the next \w+ minutes|within (?:the|an|\d+) (?:hour|minutes?))\b/i;
-const LENGTH = { think: 1, pc: 2, web: 3 };
+const LENGTH = { think: 1, pc: 2, web: 3, craft: 4 };
 const PATIENT_MS = 3 * 60e3, USUAL_MS = 30e3; // what one step of LENGTH stands for as long as nothing was measured
 /** Which of those that wait for a place goes first: what they put first, what is urgent, what most of the wish still has to wait for, and then the shorter. Nobody waits for ever behind shorter ones. */
 function byTurn(jobs, { waited = () => 0, takes = () => null, now = Date.now() } = {}) {

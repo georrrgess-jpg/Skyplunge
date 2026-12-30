@@ -1,0 +1,17 @@
+request: business cards for Mara Lind, furniture maker, 555 0142 883, mara@lindholz.example
+title: Mara Lind cards
+options: size=card
+<style>
+.plank{position:absolute;inset:0;width:100%;height:100%}
+</style>
+<page name="Front" size="card" fonts="Instrument Serif + Onest" ground="#23392f" ink="#f1e7d3" accent="#d9a066">
+<svg class="plank" data-layer="Grain" viewBox="0 0 850 550" preserveAspectRatio="xMidYMid slice"><g fill="none" stroke="#d9a066" stroke-width="5">
+<ellipse cx="640" cy="300" rx="26" ry="46"/><ellipse cx="640" cy="300" rx="62" ry="102"/><ellipse cx="642" cy="300" rx="102" ry="166"/><ellipse cx="644" cy="298" rx="146" ry="240"/><ellipse cx="646" cy="296" rx="194" ry="330"/><ellipse cx="648" cy="294" rx="246" ry="440"/><ellipse cx="650" cy="292" rx="304" ry="580"/><ellipse cx="652" cy="290" rx="370" ry="780"/></g><ellipse cx="640" cy="300" rx="9" ry="18" fill="#d9a066"/></svg>
+</page>
+<page name="Back" size="card" fonts="Instrument Serif + Onest" ground="#f1e7d3" ink="#23392f" accent="#9a5a26">
+<div class="margin" style="--m:12cqmin">
+<h1 class="tight" data-layer="Name" style="font-size:22cqmin;font-weight:400;line-height:.9">Mara Lind</h1>
+<p data-layer="Trade" style="font-size:6.4cqmin;margin-top:2.6cqmin;color:var(--accent);font-weight:600">Furniture maker</p>
+<p class="push num" data-layer="Contact" style="font-size:5.6cqmin;line-height:1.5;font-weight:500">555 0142 883<br>mara@lindholz.example</p>
+</div>
+</page>

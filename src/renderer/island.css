@@ -170,6 +170,7 @@ kbd { font: inherit; }
 [data-kind='web'] { --lane: var(--c-web); }
 [data-kind='think'] { --lane: var(--c-think); }
 [data-kind='hands'] { --lane: var(--c-hands); }
+[data-kind='craft'] { --lane: var(--c-craft); }
 .more i { width: 7px; height: 7px; border-radius: 50%; background: var(--lane, var(--c-pc)); }
 .more b { margin-left: 1px; font-size: var(--t-1); font-weight: var(--w-2); color: var(--cream); }
 .more.attention { box-shadow: inset 0 0 0 1px var(--amber); }

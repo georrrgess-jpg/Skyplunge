@@ -2,7 +2,8 @@
 // What Bob knows about the programs people work in. Only what suits the program
 // at hand and the request is sent to the model, once, so expertise costs next
 // to nothing. The knowledge itself is in ./know: `guide` is what always holds in a
-// program, `more` and `jobs` are lines for certain requests: [when, text, where].
+// program, `more` and `jobs` are lines for certain requests: [when, text, where, 'asked'].
+// 'asked' keeps a line of `more` for those requests, and for when something went wrong: nobody gets it by a request that is not understood.
 const MECHANICS = require('./know/mechanics');
 const { BROWSER, inBrowser, onDesktop } = require('./know/where');
 const { known: asKnown, ofPC } = require('./know/said');
@@ -10,15 +11,24 @@ const { known: asKnown, ofPC } = require('./know/said');
 // These come first and in this order, as two of them may know the same title; every other file in ./know that has `programs` follows by itself.
 const FIRST = ['google', 'code', 'web', 'make', 'work', 'office', 'windows'];
 const MORE = require('fs').readdirSync(require('path').join(__dirname, 'know')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).filter((f) => !FIRST.includes(f)).sort();
-const PROGRAMS = [...FIRST, ...MORE].flatMap((f) => require(`./know/${f}`).programs || []);
+const KNOW = [...FIRST, ...MORE].map((f) => require(`./know/${f}`));
+// `adds` holds lines for a program whose guide is in another file: { excel: [[when, text, where]] }. They are narrow, so they come first.
+const PROGRAMS = KNOW.flatMap((k) => k.programs || []).map((p) => { const adds = KNOW.flatMap((k) => k.adds?.[p.key] || []); return adds.length ? { ...p, jobs: [...adds, ...(p.jobs || [])] } : p; });
 const BY_EXE = new Map(PROGRAMS.flatMap((p) => (p.exe || []).map((exe) => [exe, p.key])));
 const PAGES = PROGRAMS.filter((p) => p.page).sort((a, b) => !!b.first - !!a.first); // "How to use Google Calendar - YouTube" is a video
 const TITLES = PROGRAMS.filter((p) => p.title);
 const SAID = PROGRAMS.filter((p) => p.said);
 const BY_KEY = new Map(PROGRAMS.map((p) => [p.key, p]));
 
-/** All there is to say about each, whatever the request. */
-const GUIDES = Object.fromEntries(PROGRAMS.map((p) => [p.key, [p.guide, ...(p.more || []).map((m) => m[1])].join(' ')]));
+/** So many characters of a program may go along at once when nobody knows which of its lines are wanted. */
+const WHOLE = 899;
+/** Those lines from `more` that still fit with the guide, the first ones before the others: a program with many would cost as much as five. */
+function within(p, lines, taken = 0) {
+  let left = WHOLE - p.guide.length - taken;
+  return lines.filter((l) => (left - l.length - 1 >= 0 ? ((left -= l.length + 1), true) : false));
+}
+/** What there is to say about each when nothing is known of the request. */
+const GUIDES = Object.fromEntries(PROGRAMS.map((p) => [p.key, [p.guide, ...within(p, (p.more || []).filter((m) => m[3] !== 'asked').map((m) => m[1]))].join(' ')]));
 /** Things worth asking for, shown on the bar while that program is in front. */
 const IDEAS = Object.fromEntries(PROGRAMS.filter((p) => p.ideas).map((p) => [p.key, p.ideas]));
 
@@ -60,8 +70,13 @@ const mentionedIn = (text) => SAID.map((p) => ({ key: p.key, at: text.search(p.s
 const here = (where, w) => !where || where(w);
 /** How to do what is asked in that program: up to `most` short lines, as { key, text }. @param w its window, when it is open */
 const recipes = (key, wish, most = 2, w = null) => (BY_KEY.get(key)?.jobs || []).map(([re, text, where], i) => ({ key: `${key} ${i}`, text, fits: re.test(wish) && here(where, w) })).filter((j) => j.fits).slice(0, most);
-/** The rest of its guide: what the request needs of it, or all of it when nobody knows what is asked or something went wrong. */
-const extras = (key, wish, w = null, all = false) => (BY_KEY.get(key)?.more || []).map(([re, text, where], i) => ({ key: `${key} +${i}`, text, fits: here(where, w) && (all || !wish || !re || re.test(wish)) })).filter((m) => m.fits);
+/** The rest of its guide: what the request needs of it, or all of it when nobody knows what is asked or something went wrong. @param all 'lost', 'trouble' or '' */
+function extras(key, wish, w = null, all = '') {
+  const p = BY_KEY.get(key), lines = (p?.more || []).map(([re, text, where, only], i) => ({ key: `${key} +${i}`, text, meant: !re || (wish ? re.test(wish) : only !== 'asked'), only, here: here(where, w) })).filter((m) => m.here);
+  const meant = lines.filter((m) => m.meant), others = all ? lines.filter((m) => !m.meant && (all === 'trouble' || m.only !== 'asked')) : [];
+  const more = new Set(others.length ? within(p, others.map((m) => m.text), meant.reduce((n, m) => n + m.text.length + 1, 0)) : []);
+  return lines.filter((m) => m.meant || more.has(m.text)).map((m) => ({ key: m.key, text: m.text, fits: true }));
+}
 
 /** How parts such as sliders are worked, for a request that needs one of those on the screen, or after something went wrong. */
 function mechanics({ wish, trouble = '', items = [] }) {
@@ -96,7 +111,7 @@ function advice({ front, texts = '', wish = texts, trouble = '', items = [], has
   const known = keys.filter((k) => has.has(k) || guides.some((g) => g.key === k));
   // When none of its lines fits, the words were not the expected ones: then all of the guide goes along.
   const lost = wish && known.length === 1 && !recipes(app, asked, 1, front).length && !extras(app, asked, front).length;
-  const more = known.flatMap((k) => extras(k, asked, seen(k), k === app && (!!trouble || lost)));
+  const more = known.flatMap((k) => extras(k, asked, seen(k), k !== app ? '' : trouble ? 'trouble' : lost ? 'lost' : ''));
   const how = (named.length ? [...new Set([...named, app])] : [app]).flatMap((k) => recipes(k, asked, 2, seen(k))).slice(0, 3);
   const parts = mechanics({ wish, trouble, items }).map((m) => ({ key: `part ${m.key}`, text: m.text }));
   const lines = [...how, ...more, ...parts].filter((l) => !has.has(l.key));

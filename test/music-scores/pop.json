@@ -1,0 +1,18 @@
+{ "genre": "pop", "tempo": 112, "key": "G major",
+ "chords": { "verse": "G | D/F# | Em7 | Cadd9", "chorus": "C | G | D | Em" },
+ "tracks": {
+  "drums": { "kit": "pop", "patterns": {
+    "a": { "kick": "X.....x.X.......|X.....x.X.x.....", "snare": "....X.......X...", "hat": "x.x.x.x.x.x.x.x." },
+    "c": { "kick": "X.....x.X.x.....", "snare": "....X.......X...", "clap": "....x.......x...", "openhat": "..x...x...x...x.", "tamb": "x.x.x.x.x.x.x.x." } } },
+  "bass": { "sound": "synth bass", "patterns": { "a": "1:6 1:2 1:6 5:2", "c": "auto eighths" } },
+  "piano": { "sound": "piano", "patterns": { "a": "x:4 x:4 x:4 x:4", "v": "x:8 .:4 x:4?" } },
+  "guitar": { "sound": "clean guitar", "pan": 0.35, "patterns": { "a": "auto arp8" } },
+  "saws": { "sound": "supersaw", "patterns": { "c": "x:6 x:6 x:4" } },
+  "lead": { "sound": "pluck", "vol": 2, "patterns": { "c": "g5:3 e5:3 d5:2 e5:4 .:4 | d5:3 b4:3 a4:2 b4:4 .:4 | a5:3 f#5:3 e5:2 f#5:4 d5:4 | b4:3 d5:3 e5:6 .:4" } } },
+ "sections": [
+  { "name": "Intro", "bars": 4, "chords": "verse", "play": { "guitar": "a", "piano": "v" } },
+  { "name": "Verse", "bars": 8, "chords": "verse", "play": { "drums": "a", "bass": "a", "guitar": "a", "piano": "v" }, "fx": "riser", "fill": true },
+  { "name": "Chorus", "bars": 8, "chords": "chorus", "play": { "drums": "c", "bass": "c", "saws": "c", "piano": "a", "lead": "c" }, "fx": "crash", "fill": true },
+  { "again": "Verse", "name": "Verse 2", "bars": 8, "play": { "lead": false } },
+  { "again": "Chorus", "name": "Chorus 2", "transpose": 2, "play": { "guitar": "a" } },
+  { "name": "Outro", "bars": 4, "chords": "verse", "play": { "piano": "v", "guitar": "a" }, "fade": "out" } ] }

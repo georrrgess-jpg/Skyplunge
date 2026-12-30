@@ -10,12 +10,13 @@ const { nameOf } = require('../shelf');
 const { surroundings } = require('../run');
 const wish = require('../blender/wish');
 const { Live } = require('../blender/live');
-const { brief } = require('../blender/brief');
+const { brief, more } = require('../blender/brief');
 
 const KIT = path.join(__dirname, '..', 'blender');
 const BUILD_MS = 6 * 60e3, FILM_S = 9 * 60, QUICK = { size: [800, 600], samples: 24, seconds: 60 }, FINE = { size: [1600, 1200], samples: 128, seconds: 240 };
 const OURS = ['bpy', 'bmesh', 'mathutils', 'math', 'random', 'colorsys', 'itertools', 'functools', 'bob'];
 const OPENS = /\.(?:blend|glb|gltf|fbx|obj|stl|ply|usd[acz]?)$/i;
+const NOTES = 40; // so many lines that a source prints go back to the model, each costs
 const FORMATS = ['glb', 'fbx', 'obj', 'stl', '3mf', 'usd', 'ply'];
 const live = new Live({ kit: kitTo });
 const mend = (text) => Object.assign(new Error(text), { mend: true });
@@ -46,7 +47,7 @@ async function blender({ program, run, dir, step }, job, { ms = BUILD_MS, name =
   await fsp.rm(answer, { force: true });
   await fsp.writeFile(file, JSON.stringify({ out: dir, ...job }));
   const args = ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', path.join(kit, 'runner.py'), '--', file], notes = [];
-  const ended = await run(program.file, args, { ms, onLine: (line) => { if (line.startsWith('@@note ')) notes.push(line.slice(7)); else if (line.startsWith('@@')) step(line.slice(2)); } });
+  const ended = await run(program.file, args, { ms, onLine: (line) => { if (line.startsWith('@@note ')) { if (notes.length < NOTES) notes.push(line.slice(7, 1007)); } else if (line.startsWith('@@')) step(line.slice(2)); } });
   let r = null;
   try { r = JSON.parse(await fsp.readFile(answer, 'utf8')); } catch {}
   if (!r) throw Object.assign(new Error(`Blender ended without a result (${ended.code}). ${`${ended.err}\n${ended.out}`.split('\n').filter((l) => /error|exception|cannot|failed|memory|OpenGL|Vulkan/i.test(l)).slice(-3).join(' ').slice(0, 400)}`), { crashed: true });
@@ -79,9 +80,6 @@ function told(f) {
 }
 const listed = (files) => files.filter((f, i) => fs.existsSync(f.path) && files.findIndex((x) => x.path === f.path) === i);
 
-const files = new Map(); // the folder of a job -> their file that it works on
-const openOf = (dir) => files.get(path.dirname(dir));
-
 /** Where a file is that they have named: a whole path, or a name in the places where people keep things. */
 function theirs(name) {
   if (!name || !OPENS.test(name)) return '';
@@ -106,19 +104,18 @@ async function prepare({ request, project, dir, program, signal, step, run }) {
   const { file } = wish.purpose(request);
   const from = file ? theirs(file) : project?.options?.theirs || '';
   if (file && !from) throw Object.assign(new Error(`I can’t find “${path.basename(file)}” on your desktop or in your documents and downloads.`), { cannot: true });
-  if (!from || !fs.existsSync(from)) return '';
+  if (!from || !fs.existsSync(from)) return {};
   step(`Looking into ${path.basename(from)}`);
   const into = path.join(dir, 'theirs');
   await fsp.mkdir(into, { recursive: true });
   const copy = path.join(into, path.basename(from));
   await fsp.copyFile(from, copy);
   const r = await blender({ program, run, dir: into, step }, { name: 'look', mode: 'look', file: copy }, { ms: 120000 });
-  files.set(dir, { from, copy });
-  return `It works on a copy of their file ${path.basename(from)}, which is open when your source begins; get its objects with bob.got("NAME"). In it:\n${r.objects.map((o) => JSON.stringify(o)).join('\n').slice(0, 6000)}`;
+  return { file: { from, copy }, options: { theirs: from }, given: `It works on a copy of their file ${path.basename(from)}, which is open when your source begins; get its objects with bob.got("NAME"). In it:\n${r.objects.map((o) => JSON.stringify(o)).join('\n').slice(0, 6000)}` };
 }
 
 async function make(o) {
-  const { source, options, dir, request, project, finishes, signal } = o, name = nameOf(o.title), w = wanted(request, options, project), file = openOf(dir);
+  const { source, options, dir, request, project, finishes, signal } = o, name = nameOf(o.title), w = wanted(request, options, project), { file } = o.ready || {};
   if (file) options.theirs = file.from;
   else delete options.theirs;
   const job = { name, source, file: file?.copy, for: w.for, faces: w.faces, clear: w.clear, sheet: true };
@@ -134,8 +131,8 @@ async function make(o) {
 const shape = (size, [w]) => (size ? [Math.round((w * size[0]) / Math.max(...size) / 2) * 2, Math.round((w * size[1]) / Math.max(...size) / 2) * 2] : QUICK.size);
 
 async function finish(o) {
-  const { source, options, dir, request, project, step } = o, name = nameOf(o.title), w = wanted(request, options, project), file = openOf(dir);
-  const old = { files: o.files, pictures: o.pictures, facts: o.facts, notes: o.notes }, all = o.facts.all || {}, moves = all.frames > 1;
+  const { source, options, dir, request, project, step } = o, name = nameOf(o.title), w = wanted(request, options, project), { file } = o.ready || {};
+  const old = o.made, all = old.facts.all || {}, moves = all.frames > 1;
   // While the finest is made, what is there already stays whole: if anything goes wrong they get that.
   const into = path.join(dir, 'final');
   await fsp.mkdir(into, { recursive: true });
@@ -193,7 +190,7 @@ module.exports = {
   missing: 'Blender isn’t on this PC. It’s free at blender.org; once it’s there I can make that.',
   asks: 'May I start Blender out of sight to make 3D things? Your own files stay as they are.',
   wants: wish.wants, follows: wish.follows,
-  brief, check, make, prepare, finish, critic: 'model',
+  brief, more, check, make, prepare, finish, critic: 'model',
   open: (made) => made.files.find((f) => /\.blend$/i.test(f.path))?.path || made.files[0]?.path,
   sure: true, // follows() is strict enough by itself
   live, theirs, wanted, told, kitTo, QUICK, FINE,

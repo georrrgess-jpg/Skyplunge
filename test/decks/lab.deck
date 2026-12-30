@@ -1,0 +1,74 @@
+theme: lab
+footer: Physics practical, group 4
+by: Group 4
+date: Experiment 7, 14 May 2026
+
+== cover
+title: Measuring g with a simple pendulum
+sub: Five lengths, twenty swings each, 9.79 ± 0.06 m/s^2^
+
+== formula
+title: The period depends on length alone
+text: T = 2π √(*L* / *g*)
+- T | Period of one full swing | s
+- L | From the pivot to the centre of the bob | m
+- g | Acceleration of free fall | m/s^2^
+
+== points
+title: Three choices kept the error small
+picture: The pendulum on its stand, with ruler and light gate
+- Small angles | Below 5° the formula holds to 0.05%.
+- Twenty swings | Reaction time is spread over all of them.
+- Steel bob | Heavy and small, so that air matters little.
+
+== table
+title: The period grows with the root of the length
+| L in m | 20 T in s | T in s | T^2^ in s^2^
+| 0.20 | 17.96 | 0.898 | 0.806
+| 0.40 | 25.38 | 1.269 | 1.610
+| 0.60 | 31.10 | 1.555 | 2.418
+| 0.80 | 35.90 | 1.795 | 3.222
+| 1.00 | 40.18 | 2.009 | 4.036
+
+== chart
+title: T^2^ against L is a straight line, as theory says
+kind: scatter trend
+y: T² in s²
+x: Length L in m
+| L | T²
+| 0.20 | 0.806
+| 0.40 | 1.610
+| 0.60 | 2.418
+| 0.80 | 3.222
+| 1.00 | 4.036
+figure: 4.04 s^2^/m
+say: Slope of the line. With g = 4π^2^ / slope this gives 9.78 m/s^2^.
+source: Own measurement, uncertainties smaller than the points
+
+== chart
+title: Most of the uncertainty comes from the length
+source: Own error estimate
+kind: bar
+unit: %
+mark: Length
+| Source | Share of the error
+| Length | 62
+| Timing | 27
+| Angle | 8
+| Air | 3
+say: A better ruler helps more than a better clock.
+
+== compare
+title: Our value agrees with the reference
+# Reference
+- 9.81 m/s^2^ for Central Europe
+- Known to seven digits
+# Our result
+- 9.79 ± 0.06 m/s^2^
+- Differs by 0.2%, within one standard error
+
+== points
+title: What we would do differently
+- Measure the length with a caliper at the bob
+- Take ten lengths instead of five
+- Use the light gate for each single swing

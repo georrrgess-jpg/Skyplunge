@@ -7,6 +7,8 @@ const { agreed, until } = require('./connections');
 const { toBlocks, toRich, toCells } = require('../markup');
 const { looksOf } = require('../office/looks');
 const { cleaned } = require('../office/wishes');
+const { points, SMALLEST } = require('../office/slides-look');
+const { told: slidesTold } = require('../office/slides-told');
 const { Aborted } = require('../input');
 
 const NAMES = { word: 'Word', excel: 'Excel', slides: 'PowerPoint', outlook: 'Outlook' }, KEY = { slides: 'powerpoint' };
@@ -40,6 +42,23 @@ const FORMAT = {
   },
 };
 
+/** #2 #3, “Box 4”, selection, or nothing for all that carry something. */
+const boxes = (s = '') => (/^(?:the )?selection$/i.test(s.trim()) ? 'selection' : s.split(/\s*[,|]\s*|\s+(?=#)/).map(quotes).filter(Boolean));
+/** Rows of a chart or a table: cells with | or tabs between them. A line of dashes is only there to look good. */
+const cellsOf = (s) => s.split('\n').filter((l) => l.trim() && !/^[\s|:-]+$/.test(l)).map((l) => (l.includes('\t') ? l.split('\t') : l.trim().replace(/^\||\|$/g, '').split('|')).map((c) => c.trim()));
+/** "x 2 cm, w 300" in points. */
+function measures(s) {
+  const to = {};
+  for (const part of s.split(/\s*[,;]\s+|\s*;\s*|\s*,(?=\s*[a-z])/i)) {
+    const m = /^(x|left|y|top|w|width|h|height)\s*[:=]?\s*(.+)$/i.exec(part.trim()), n = m ? points(m[2]) : NaN;
+    if (!Number.isFinite(n)) throw new Error('say the place as x 40, y 120, w 300, h 200, in points or with cm');
+    to[{ l: 'x', t: 'y' }[m[1][0].toLowerCase()] || m[1][0].toLowerCase()] = n;
+  }
+  return to;
+}
+const N = '(\\d+|here)', at = (s) => (/^here$/i.test(s) ? 0 : Number(s));
+const slideForm = (words, make) => [new RegExp(`^${words}$`, 'i'), make];
+
 const FORMS = {
   word: [
     [/^read(?:\s+(outline|selection|comments))?$/i, (m) => ({ do: 'read', args: { part: (m[1] || 'all').toLowerCase() } })],
@@ -68,9 +87,32 @@ const FORMS = {
     [/^filter\s+([^=<>]+?)\s*([=<>]{1,2})\s*(.+)$/i, (m) => ({ do: 'filter', changes: true, args: { column: quotes(m[1]), is: `${m[2] === '=' ? '' : m[2]}${quotes(m[3])}` } })],
   ],
   slides: [
-    [/^read(?:\s+(\d+))?$/i, (m) => ({ do: 'read', args: { n: Number(m[1] || 0) } })],
+    [/^read(?:\s+(\d+|here))?$/i, (m) => ({ do: 'read', args: { n: !m[1] ? 0 : at(m[1]) || 'here' } })],
     [/^add(?:\s+at\s+(\d+))?:\s*([\s\S]+)$/i, (m) => ({ do: 'add', changes: true, args: { ...slide(m[2]), ...(m[1] ? { n: Number(m[1]) } : {}) } })],
-    [/^set\s+(\d+)\s+(title|text|notes):\s*([\s\S]+)$/i, (m) => ({ do: 'set', changes: true, args: { n: Number(m[1]), part: m[2].toLowerCase(), lines: bullets(m[3]) } })],
+    slideForm(`set\\s+${N}\\s+(title|text|notes|#[\\d.]+|"[^"]+"|“[^”]+”):\\s*([\\s\\S]+)`, (m) => ({ do: 'set', changes: true, args: { n: at(m[1]), part: quotes(m[2]), lines: bullets(m[3]) } })),
+    [/^(?:change|replace)(?:\s+on\s+(\d+))?\s+([\s\S]+?)\s*=>\s*([\s\S]*)$/i, (m) => ({ do: 'replace', changes: true, args: { find: quotes(m[2]), by: quotes(m[3]), n: Number(m[1] || 0) } })],
+    slideForm(`place\\s+${N}\\s+(#[\\d.]+|[^:]+):\\s*(.+)`, (m) => ({ do: 'place', changes: true, args: { n: at(m[1]), shape: quotes(m[2]), to: measures(m[3]) } })),
+    slideForm(`align\\s+${N}\\s+(left|center|centre|right|top|middle|bottom|across|down|size|row|column|grid|tidy)(?::?\\s+(.+))?`, (m) => ({ do: 'arrange', changes: true, args: { n: at(m[1]), how: m[2].toLowerCase().replace('centre', 'center'), shapes: boxes(m[3]) } })),
+    slideForm(`(?:look|format)\\s+${N}\\s+([^:]+):\\s*(.+)`, (m) => ({ do: 'look', changes: true, args: { n: at(m[1]), shapes: boxes(m[2]), looks: looks(m[3], 'excel') } })),
+    [/^fonts?\s+([^/|]+?)(?:\s*[/|]\s*(.+))?$/i, (m) => ({ do: 'fonts', changes: true, args: { head: quotes(m[1]), body: quotes(m[2] || m[1]) } })],
+    [/^sizes?\s+(?:title\s+(\d+|same))?(?:[,\s]*text\s+(\d+))?$/i, (m) => {
+      if (!m[1] && !m[2]) throw new Error('slides sizes needs title 32, text 18');
+      if (m[2] && Number(m[2]) < SMALLEST) throw new Error(`text under ${SMALLEST} pt can’t be read from the back`);
+      return { do: 'sizes', changes: true, args: { ...(m[1] ? { title: Number(m[1]) || 0 } : {}), text: Number(m[2] || 0) } };
+    }],
+    [/^colou?r(?:\s+on\s+(\d+))?\s+(.+?)\s*=>\s*(.+)$/i, (m) => ({ do: 'recolour', changes: true, args: { from: m[2], to: m[3], n: Number(m[1] || 0) } })],
+    [/^(fit|check|repair)(?:\s+(\d+))?$/i, (m) => ({ do: m[1].toLowerCase(), changes: m[1].toLowerCase() !== 'check', args: { n: Number(m[2] || 0) } })],
+    slideForm(`chart\\s+${N}\\s+(\\w+)(?:\\s*\\|\\s*([^\\n]*))?\\n([\\s\\S]+)`, (m) => ({ do: 'chart', changes: true, args: { n: at(m[1]), type: m[2].toLowerCase(), title: (m[3] || '').trim(), rows: cellsOf(m[4]) } })),
+    slideForm(`table\\s+${N}:?\\s*\\n([\\s\\S]+)`, (m) => ({ do: 'table', changes: true, args: { n: at(m[1]), rows: cellsOf(m[2]) } })),
+    slideForm(`alt\\s+${N}\\s+(#[\\d.]+|[^:]+):\\s*(.+)`, (m) => ({ do: 'alt', changes: true, args: { n: at(m[1]), shape: quotes(m[2]), text: m[3].trim() } })),
+    [/^transition\s+(fade|none)$/i, (m) => ({ do: 'transition', changes: true, args: { none: /none/i.test(m[1]) } })],
+    slideForm(`appear\\s+${N}(?:\\s+(.+))?`, (m) => ({ do: 'appear', changes: true, args: { n: at(m[1]), shape: quotes(m[2] || '') } })),
+    slideForm(`layout\\s+${N}:?\\s+(.+)`, (m) => ({ do: 'layout', changes: true, args: { n: at(m[1]), name: quotes(m[2]) } })),
+    [/^help$/i, () => ({ do: 'help', args: {} })],
+    slideForm(`(?:copy|duplicate)\\s+${N}`, (m) => ({ do: 'copy', changes: true, args: { n: at(m[1]) } })),
+    slideForm(`(?:delete|remove)\\s+${N}`, (m) => ({ do: 'cut', changes: true, file: true, args: { n: at(m[1]) } })),
+    slideForm(`move\\s+${N}\\s+to\\s+(\\d+)`, (m) => ({ do: 'move', changes: true, args: { n: at(m[1]), to: Number(m[2]) } })),
+    [/^numbers$/i, () => ({ do: 'numbers', changes: true, args: {} })],
     [/^picture\s+(\d+):?\s+(.+)$/i, (m) => ({ do: 'picture', changes: true, args: { n: Number(m[1]), file: quotes(m[2]) } })],
   ],
   outlook: [
@@ -135,6 +177,9 @@ const broke = (r) => (r.broke?.length ? ` This has broken cells elsewhere: ${r.b
 /** What the model gets to read, or '' when there is nothing to say but that it is done. */
 function report(name, cmd, r) {
   const where = r.name ? `“${r.name}”` : NAMES[name];
+  if (cmd.do === 'help') return Object.values(pack.parts[name]).map(([, text]) => text).join('\n');
+  const own = name === 'slides' && slidesTold(cmd.do, r, cmd.args, where);
+  if (own) return own;
   const undone = r.replaced?.length ? ` It replaced: ${r.replaced.join('; ')}${r.replacedLeft ? ` and ${r.replacedLeft} more` : ''}.` : '';
   switch (cmd.do) {
     case 'read':
@@ -159,7 +204,7 @@ function report(name, cmd, r) {
   }
 }
 
-const DOING = { read: 'Reading', list: 'Looking through the mail', write: 'Writing', row: 'Adding a row', replace: 'Changing words', format: 'Formatting', neat: 'Tidying up the look', comment: 'Commenting', contents: 'Adding a table of contents', numbers: 'Adding page numbers', sheet: 'Adding a sheet', table: 'Making a table', chart: 'Drawing a chart', sort: 'Sorting', clean: 'Cleaning up the list', filter: 'Filtering', add: 'Adding a slide', set: 'Changing a slide', picture: 'Adding a picture', save: 'Saving', pdf: 'Making a PDF', draft: 'Writing a draft', reply: 'Writing an answer', send: 'Sending', remove: 'Deleting a mail', meeting: 'Making an appointment' };
+const DOING = { read: 'Reading', list: 'Looking through the mail', write: 'Writing', row: 'Adding a row', replace: 'Changing words', format: 'Formatting', neat: 'Tidying up the look', comment: 'Commenting', contents: 'Adding a table of contents', numbers: 'Adding page numbers', sheet: 'Adding a sheet', table: 'Making a table', chart: 'Drawing a chart', sort: 'Sorting', clean: 'Cleaning up the list', filter: 'Filtering', add: 'Adding a slide', set: 'Changing a slide', place: 'Placing it', arrange: 'Lining things up', look: 'Changing the look', fonts: 'Changing the fonts', sizes: 'Setting the sizes', recolour: 'Changing a colour', fit: 'Making the text fit', check: 'Checking the slides', repair: 'Mending the slides', alt: 'Describing a picture', transition: 'Setting the transition', appear: 'Adding an animation', layout: 'Changing the layout', copy: 'Copying a slide', cut: 'Deleting a slide', move: 'Moving a slide', picture: 'Adding a picture', save: 'Saving', pdf: 'Making a PDF', draft: 'Writing a draft', reply: 'Writing an answer', send: 'Sending', remove: 'Deleting a mail', meeting: 'Making an appointment' };
 /** With these another way may still be tried: nothing has happened, and the screen may do. */
 const ELSEWHERE = new Set(['missing', 'closed', 'nothing', 'protected', 'busy', 'unknown']);
 
@@ -167,6 +212,7 @@ async function run(agent, name, cmd, batch, signal) {
   const office = agent.office || pack.office, key = KEY[name] || name, yes = (q) => agreed(agent, batch, signal, q);
   const ask = (what, args, more) => until(signal, office.ask(key, what, args, { signal, ...more }));
   if (cmd.changes && agent.settings.get('approval') === 'always') await agent.permit(`${DOING[cmd.do]} in ${NAMES[name]}?`, signal);
+  if (cmd.do === 'help') return {};
   if (cmd.file) return until(signal, office[cmd.do](key, { ...cmd.args, signal, agreed: yes }));
   if (cmd.do === 'use') return until(signal, office.use(key, cmd.args.name, signal));
   if (cmd.do === 'create') return ask('create', {}, { start: true });
@@ -204,7 +250,7 @@ async function mail(agent, cmd, ask, yes) {
 
 const op = (name) => ({
   quiet: true, words: true,
-  lasting: (cmd) => !['read', 'list', 'use'].includes(cmd.do),
+  lasting: (cmd) => !['read', 'list', 'use', 'check', 'help'].includes(cmd.do),
   parse(rest, unescapeText = (s) => s) {
     const line = unescapeText(paths(rest)).trim();
     for (const [form, make] of [...FORMS[name], ...(name === 'outlook' ? [] : FILES)]) {
@@ -213,7 +259,7 @@ const op = (name) => ({
     }
     throw new Error(`${name} does not know that; it takes ${pack.lines[name].split('\n').map((l) => l.split(/ {2,}/)[0].replace(`${name} `, '')).join(' / ')}`);
   },
-  describe: (cmd) => (DOING[cmd.do] ? `${DOING[cmd.do]}${cmd.do === 'list' ? '' : ` in ${NAMES[name]}`}` : `Opening ${NAMES[name]}`),
+  describe: (cmd) => (cmd.do === 'help' ? 'Looking up how' : DOING[cmd.do] ? `${DOING[cmd.do]}${cmd.do === 'list' ? '' : ` in ${NAMES[name]}`}` : `Opening ${NAMES[name]}`),
   async run(agent, cmd, { batch, signal }) {
     if (!pack.office?.on) throw Object.assign(new Error(`${NAMES[name]} can’t be reached that way here; use the screen`), { missing: true, waited: true });
     try {
@@ -251,17 +297,31 @@ excel clean           no spaces too many, no empty rows. excel clean duplicates,
 excel sheet NAME, excel table A1:D9, excel chart A1:B9 | column | TITLE (bar, line, pie, area, scatter)
 excel sort A1:D9 by Price desc, excel filter Kind = Food, excel filter off
 excel save, excel save as NAME, excel pdf, excel new, excel use NAME`,
-    slides: `slides read           all slides. Also: read 3
-slides add: TITLE\\n- point\\n  - under it\\nnotes: WORDS\\npicture: FILE     Also: add at 2: …
-slides set 2 title: TEXT       or text: or notes:
-slides picture 2 FILE
-slides save, slides save as NAME, slides pdf, slides new, slides use NAME`,
+    slides: `slides read           all in short. slides read 3 or here: every box with its #number, place, size, font
+slides add at 2: TITLE\\n- point\\n  - under it\\nnotes: WORDS\\npicture: FILE     No “at”: last
+slides set 2 title: TEXT       or text: notes: #4:
+slides change OLD => NEW       everywhere
+slides copy 3, move 3 to 5, delete 3, picture 2 FILE
+slides check, slides repair    overlaps, text out of its box or too small. Check before a deck is finished
+Also chart, table, layout, place, align, look, fonts, sizes, colour, fit, alt, transition: see slides help
+slides save, save as NAME, pdf, new, use NAME`,
     outlook: `outlook list          newest mail, numbered. Also: outlook search WORDS, list sent, list drafts
 outlook read 2        or the one that is open
 outlook draft TO | SUBJECT | TEXT, outlook reply 2 | TEXT, outlook reply all 2 | TEXT   A line attach: C:\FILE adds a file. The same draft again replaces it. SUBJECT says what it is about or by when; TEXT greets, asks for one thing clearly, closes in a tone that fits, and leaves no [gaps]
 outlook send          the last draft, only when they want it sent
 outlook delete 2, outlook invite WHO | TITLE | 2026-01-14 15:00 | 30 | PLACE`,
   },
+  /** Told with slides help, and each part of it with a wish that is about just that. */
+  parts: { slides: {
+    place: [/\b(?:align|line up|straight|boxes|spac|move|place|overlap|tidy|nicer?|better|beautiful|professional|design|improve|polish)/i, `slides place 3 #4: x 2 cm, y 120, w 300, h 200       pt or cm
+slides align 3 tidy: #2 #3 #5  as they lie, but exact. Also left center right top middle bottom, across down (equal gaps), size, row, column, grid; selection instead of #`],
+    look: [/\b(?:fonts?|sizes?|colou?rs?|bigger|smaller|larger|bold|fit|theme|brand|nicer?|better|beautiful|professional|design|improve|polish)/i, `slides look 3 #2 #4: bold, 20 pt, white, fill #1F5FBF, center
+slides fonts HEAD / TEXT, slides sizes title 32, text 18       whole deck
+slides colour blue => #2E7D32  whole deck, theme too; blue means all its shades, a hex just that one. slides fit 3`],
+    chart: [/\b(?:charts?|graphs?|tables?|layouts?)\b/i, `slides chart 3 column | TITLE\\nYear | Sales\\n2025 | 40       or bar line pie area scatter doughnut stacked
+slides table 3:\\nA | B\\n1 | 2       slides layout 3 NAME`],
+    rest: [/\b(?:alt text|description|descri\w+ (?:the |each |every )?(?:picture|image)s?|(?:page|slide) numbers?|number the slides|animat|transition|fade|appear|one by one|click by click)/i, 'slides alt 3 #4: WHAT IT SHOWS, slides numbers, slides transition fade, slides appear 3       points come click by click'],
+  } },
   ops: { word: op('word'), excel: op('excel'), slides: op('slides'), outlook: op('outlook') },
 });
 
@@ -273,3 +333,9 @@ pack.notes = Object.keys(FORMS).map((name) => ({
   asked: { test: (text) => !!pack.office?.on && SAID[name].test(text) && !pack.office.helper.missing.has(KEY[name] || name) },
   text: `${NAMES[name]} can be worked from inside: faster and surer than the screen, and nothing has to be in front. End the call to see what these give; use the screen only for what they can’t.\n${pack.lines[name]}`,
 }));
+const OF_SLIDES = /\b(?:slides?|deck|presentation|power ?point)\b/i;
+pack.notes.push(...Object.entries(pack.parts.slides).map(([part, [when, text]]) => ({
+  key: `office-slides-${part}`,
+  asked: { test: (said) => when.test(said) && !!pack.office?.can('powerpoint') && (OF_SLIDES.test(said) || pack.office.front() === 'powerpoint') },
+  text,
+})));

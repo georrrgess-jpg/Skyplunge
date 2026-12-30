@@ -1,9 +1,12 @@
 'use strict';
 // One lesson, from "watch this" to a skill in the list: watching, boiling it
 // down, and the few questions that only the user can answer.
+const { late } = require('../late');
 const EventEmitter = require('events');
 const { distil, settle, tidy, lasting } = require('./distil');
-const { explain, flat, visible } = require('./lines');
+const { explain, flat, visible, fill, valueOf } = require('./lines');
+const { study, made } = late(() => require('../master/understand'));
+const { compare } = late(() => require('../master/merge'));
 
 const LONGEST_MS = 20 * 60000; // nobody shows something for longer; they have forgotten about it
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -30,21 +33,22 @@ function seenAs(a) {
 
 /** Events: 'watching'(on), 'seen'(list), 'draft'(draft or null), 'saved'(skill) */
 class Teacher extends EventEmitter {
-  constructor({ store, recorder, appName, monthFirst = true, now = () => new Date() }) {
+  /** @param places where the user's own folders are, see ../master/places.js */
+  constructor({ store, recorder, appName, monthFirst = true, now = () => new Date(), places = null }) {
     super();
-    Object.assign(this, { store, recorder, appName, monthFirst, now });
+    Object.assign(this, { store, recorder, appName, monthFirst, now, places });
     this.watching = false;
     this.draft = null;
     recorder.on('acts', () => this.watching && this.emit('seen', this.seen()));
   }
 
-  /** @param name what it is to be called, if they have said so; @param said all of what they said about it */
-  start({ name = '', said = '' } = {}) {
+  /** @param name what it is to be called, if they have said so; @param said all of what they said about it; @param again the skill that they show once more */
+  start({ name = '', said = '', again = null } = {}) {
     if (this.watching) return;
     this.drop();
     this.watching = true;
     this.missed = false;
-    this.about = { name, said };
+    this.about = { name: again ? again.name : name, said, again: again?.id || '' };
     this.recorder.start();
     this.timer = setTimeout(() => this.finish(), LONGEST_MS);
     this.timer.unref?.();
@@ -76,15 +80,26 @@ class Teacher extends EventEmitter {
     if (!this.watching) return this.draft;
     this.watching = false;
     clearTimeout(this.timer);
-    const { name, said } = this.about;
+    const { name, said, again } = this.about;
     const lesson = this.recorder;
     const acts = await lesson.stop();
     this.emit('watching', false);
     const found = distil(acts, { appName: this.appName, now: this.now(), monthFirst: this.monthFirst, said });
+    const { steps, acts: kept, ...plain } = found;
+    // What it was all about is worked out before what was seen is forgotten.
+    const known = this.places && found.lines.length ? await study({ ...plain, steps, acts: kept }, acts, { places: this.places, name }).catch((e) => void console.error('Only the steps, without what they are for:', e.message)) : null;
     lesson.reset(); // nothing of it stays but the steps
     this.missed = !found.lines.length; // the page says so
     if (this.missed) return this.emit('draft', null), null;
-    this.draft = { ...found, name, answers: {} };
+    this.draft = { ...plain, ...(known ? { study: known, lines: known.lines, gaps: known.gaps, questions: known.questions.slice(0, 1) } : {}), name, answers: {} };
+    const old = again && known && this.store.get(again);
+    if (old) {
+      // Shown a second time: what was another one now is what changes, and there is nothing left to ask.
+      const values = Object.fromEntries(old.params.map((p) => [p.key, valueOf(p, undefined, { now: this.now(), monthFirst: this.monthFirst }) || p.value]));
+      const seen = compare(old, known, old.lines.map((l) => fill(l, values)));
+      if (seen.like >= 0.4) Object.assign(this.draft, { again: old.id, seen, answers: { ...seen.answers }, questions: [] });
+      else this.draft.name = '';
+    }
     this.emit('draft', this.draft);
     return this.draft;
   }
@@ -130,12 +145,15 @@ class Teacher extends EventEmitter {
 
   /** The skill as it stands. */
   made() {
-    return this.draft && settle(this.draft, this.draft.answers);
+    if (!this.draft) return null;
+    return this.draft.study ? made({ ...this.draft.study, name: this.draft.name }, this.draft.answers) : settle(this.draft, this.draft.answers);
   }
 
   save() {
     if (!this.draft) throw new Error('There is nothing to save.');
-    const skill = this.store.add({ name: this.draft.name, ...this.made() }, 'taught');
+    const now = this.made(), old = this.draft.again && this.store.get(this.draft.again);
+    // The older demonstration may have been the one with other steps: how often it went well is said of the skill, not of a step.
+    const skill = old ? this.store.update(old.id, { ...now, master: { ...now.master, runs: old.master?.runs || [] } }) : this.store.add({ name: this.draft.name, ...now }, 'taught');
     this.drop();
     this.emit('saved', skill);
     return skill;
