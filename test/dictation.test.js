@@ -26,6 +26,16 @@ test('signs are written, words that sound like signs stay words', () => {
   writes('Dear John comma new line thank you for the letter period', 'Dear John,\nThank you for the letter.');
   writes('The Victorian period was long period', 'The Victorian period was long.');
   for (const t of ['I love the Victorian period', 'Write the word period', 'Write the letter period for me']) writes(t, t);
+  // The names are everyday words as well, and then nobody has asked for a sign.
+  for (const t of ['We had to dash to the store', 'I must dash', 'She ran the hundred yard dash', 'They want to slash prices', 'The company will slash the budget', 'It was a rough period for us', 'It is a busy period at work', 'He is in his golden period', 'A two week period before Easter',
+    'There is a question mark over the deal', 'Put a question mark at the end', 'There is a big question mark', 'Faster than a speeding bullet']) writes(t, t);
+  writes('Is it that one question mark', 'Is it that one?');
+  writes('Is that right question mark I think so period', 'Is that right? I think so.');
+  writes('Thanks for the update period', 'Thanks for the update.');
+  writes('My bad period See you at five', 'My bad. See you at five');
+  writes('and slash or', 'and/or');
+  writes('He slash she can come', 'He/she can come');
+  writes('I need to go dash now', 'I need to go – now');
   assert.equal(heard('Hi Bob, thanks for your letter.').text, 'Hi Bob, thanks for your letter', 'a letter to somebody of his name');
   assert.equal(heard('Bob, open Chrome.').aside, 'open Chrome.');
 });
@@ -236,4 +246,18 @@ test('“type hello comma world” writes that, on this PC; what has to be made 
     await b.idle();
     assert.equal(b.requests.length, n + 1, wish);
   }
+});
+
+test('“change it to that one” finds the word, and never a piece of another', async (t) => {
+  const b = desk(t);
+  await b.talk.start();
+  await b.said('Take dictation.', 'Please wait in the window, it is late.', 'Change it to that.');
+  assert.match(b.doc.text, /^Please wait in the window, that is late/);
+  await b.said('Change in to by.');
+  assert.match(b.doc.text, /^Please wait by the window, that is late/);
+  await b.said('Tom’s dog can’t come.', 'Change Tom to Peter.');
+  assert.match(b.doc.text, /Peter’s dog can’t come/);
+  await b.said('Change can to will.');
+  assert.match(b.doc.text, /dog can’t come/, 'a piece of a word stays as it is');
+  assert.ok(!/windthat|wathat|windby|wilt/i.test(b.doc.text), b.doc.text);
 });
