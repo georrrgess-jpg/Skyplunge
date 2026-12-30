@@ -43,15 +43,17 @@ module.exports = (ctx) => {
   }
 
   const doing = (tool, project) => async (job, signal) => {
-    const program = await craft.program(tool);
-    await permitted(tool, job, signal);
-    const undo = ctx.parts.undo?.inside, book = undo?.beside(job.text), into = path.join(work, `${job.id}-${Date.now().toString(36)}`), entryOf = project ? shelf.get(project) : null;
+    const program = await craft.program(tool), entryOf = project ? shelf.get(project) : null;
+    // Some look first at what the user named, a table or their notes. What they find may also change the question, or spare it.
+    const ready = (await tool.prepare?.({ ctx, request: job.text, project: entryOf, after: (job.after || []).flatMap((j) => j.data?.files || []), signal, step: (text) => step(job, text) })) || {};
+    await permitted({ ...tool, asks: ready.asks ?? tool.asks }, job, signal);
+    const undo = ctx.parts.undo?.inside, book = undo?.beside(job.text), into = path.join(work, `${job.id}-${Date.now().toString(36)}`);
     fs.mkdirSync(into, { recursive: true });
     job.program = tool.name;
     let entry = null;
     try {
       const go = () => make({
-        tool, craft, program, critic, signal, dir: into, project: entryOf, request: job.text, given: jobs.givenTo(job), rounds: rounds(job), step: (text) => step(job, text),
+        tool, craft, program, critic, signal, dir: into, project: entryOf, request: job.text, given: [jobs.givenTo(job), ready.given].filter(Boolean).join('\n\n'), ready, rounds: rounds(job), step: (text) => step(job, text),
         think: (input, { stuck, first }) => ctx.parts.web.think(job, { input, reasoning: { effort: first || stuck ? 'low' : 'none' } }, { signal, asked: job.text, stuck, kind: 'craft' }),
       });
       const made = await (book ? book.run(go) : go());
@@ -77,7 +79,7 @@ module.exports = (ctx) => {
     const line = made.said && made.said.length < 160 ? made.said.replace(/[.\s]*$/, '.') : `“${entry.title}” is ready.`;
     return [`${line} It’s in Documents, in Bob\\${path.basename(entry.folder)}.`, `**${entry.title}**, made with ${tool.name}${entry.version > 1 ? `, version ${entry.version}` : ''}\n${entry.files.map((f) => `- ${path.basename(f.path)}${f.what ? `: ${f.what}` : ''}`).join('\n')}`,
       facts && `Measured: ${facts}.`, made.turns ? `I looked it over ${made.turns === 1 ? 'once' : `${made.turns} times`}${made.score !== null && made.score !== undefined ? ` and give it ${made.score} out of 10` : ''}.` : '',
-      made.findings?.length ? `Still not perfect: ${made.findings.slice(0, 3).join('; ')}.` : '', main ? '' : null].filter(Boolean).join('\n\n');
+      ...(made.tells || []), made.findings?.length ? `Still not perfect: ${made.findings.slice(0, 3).join('; ')}.` : '', main ? '' : null].filter(Boolean).join('\n\n');
   }
 
   /** @param options as for crew.start, and project: the id of what is gone on with */

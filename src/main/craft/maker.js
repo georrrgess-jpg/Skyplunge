@@ -27,11 +27,11 @@ const said = (text) => ({ type: 'input_text', text });
 const brief = (s) => (s.length > FEED ? `${s.slice(0, FEED / 4)}\n…\n${s.slice(-FEED * 3 / 4)}` : s);
 
 /**
- * @param o { tool, request, given: what other jobs brought, project: { source, title } to go on with, dir: an empty folder of its own,
+ * @param o { tool, request, given: what other jobs brought, ready: what tool.prepare found, project: { source, title } to go on with, dir: an empty folder of its own,
  *   rounds: how often the critic may send it back, think(input, { stuck }) => reply, critic: see ../critic, craft, program, signal, step(text) }
  * @returns { title, source, options, files, pictures, facts, notes, score, findings, rounds, said }
  */
-async function make({ tool, request, given = '', project = null, dir, rounds = 1, think, critic, craft, program = null, signal, step = () => {} }) {
+async function make({ tool, request, given = '', ready = {}, project = null, dir, rounds = 1, think, critic, craft, program = null, signal, step = () => {} }) {
   const head = [
     { role: 'developer', content: [said(COMMON(tool) + tool.brief.trim())] },
     { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, project?.brief && `At the start it was asked for as: ${project.brief}`].filter(Boolean).join('\n\n'))] },
@@ -53,14 +53,14 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
       else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true });
-      const bad = tool.check?.(source, { options }) || [];
+      const bad = tool.check?.(source, { options, ready, request, project }) || [];
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
       const into = path.join(dir, `v${versions.length + 1}`);
       fs.mkdirSync(into, { recursive: true });
-      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, ready, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
       fault = '';
-      const local = critic.measure({ kind: tool.critic, request, made, source });
+      const local = critic.measure({ kind: tool.critic, request, made, source, ready });
       const v = { ...made, source, options: { ...options }, local, score: null, findings: [], n: versions.length + 1 };
       versions.push(v);
       best = { last: v, said: '' };
