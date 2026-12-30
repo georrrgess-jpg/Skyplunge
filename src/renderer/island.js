@@ -221,7 +221,7 @@ function tick() {
 
 const SAYS = { running: 'Now', waiting: 'Next', background: 'Under way', done: 'Done', failed: 'Didn’t work',
   paused: 'Paused', attention: 'Needs you', resume: 'Ready to resume', blocked: 'Waiting' };
-const KIND = { web: 'globe', think: 'page', hands: 'hand' }; // anything else goes on in windows behind the others
+const KIND = { web: 'globe', think: 'page', hands: 'hand', craft: 'studio' }; // anything else goes on in windows behind the others
 const RANK = { attention: -4, resume: -3, running: 0, background: 1, waiting: 2, failed: 3, paused: 4, blocked: 4, done: 5 };
 const dropped = new Map(); // taken off by hand, until it is no longer told of
 const ends = { ids: new Set(), last: null }; // the jobs that have ended, and the one of them that did so last

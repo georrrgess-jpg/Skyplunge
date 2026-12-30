@@ -36,7 +36,8 @@ Example: find three hotels in Rome under 150, put them in an excel sheet, and ti
 function brief() {
   const tools = maker?.tools() || [];
   if (!tools.length) return BRIEF;
-  return BRIEF.replace('hands  only', `craft:TOOL  something made in a program, by a specialist, without its window. TOOL is one of ${tools.map((t) => `${t.key} (${t.makes})`).join(', ')}\nhands  only`);
+  return BRIEF.replace('hands  only', `craft:TOOL  something made in a program, by a specialist, without its window. TOOL is one of ${tools.map((t) => `${t.key} (${t.makes})`).join(', ')}\nhands  only`)
+    .replace('\n- Keep together', `\n- What only goes with another thing (a beat for the video, a poster for the talk) does not wait for it. What is made of it or holds it does (slides from the essay, the film with the beat under it).\n- A picture of what a craft job makes goes into a document with one pc job after both. Opening it in a program of the user's, such as FL Studio, is hands, after it.\n- Keep together`);
 }
 
 /** @param begun numbers of those that are under way already  @returns [{ n, kind, title, text, after: [numbers] }], in an order in which every job comes after those that it waits for; [] when the reply makes no sense */

@@ -9,6 +9,8 @@ const HOLD_MS = 1000; // at most this long from putting something there to pasti
 // Password managers mark what they copy like this. Bob must not keep it, nor bring it back.
 const SECRET = ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore'];
 
+const MARK = ['\u2063', '\u2062'];
+
 class Clip {
   /** @param clipboard Electron's clipboard, ClipboardItem its class */
   constructor({ clipboard, ClipboardItem }) {
@@ -117,7 +119,8 @@ class Clip {
   async take(copy, { patience = 900, signal } = {}) {
     await this.settled();
     await this.borrow();
-    const mark = `\u2063bob-${Date.now()}\u2063`;
+    // Letters that nobody sees, as a page that hears a paste only now would put them into the document. Never the same ones twice in a row.
+    const mark = MARK[0] + [...Date.now().toString(2).slice(-16)].map((b) => MARK[Number(b)]).join('') + MARK[0];
     await this.clipboard.writeText(mark);
     this.mine = mark;
     this.heldUntil = Date.now() + patience + 500;
@@ -181,4 +184,4 @@ class Clip {
   }
 }
 
-module.exports = { Clip };
+module.exports = { MARKS: /[\u2062\u2063]{10,}/, Clip };

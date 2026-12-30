@@ -1,0 +1,100 @@
+theme: scholar
+footer: Master’s thesis defence
+by: Lena Hartwig
+date: Institute of Urban Ecology, June 2026
+
+== cover
+title: Do street trees cool the city at night?
+sub: Sensor measurements from 48 streets over two summers
+
+== agenda
+title: Twenty minutes, four questions
+- What is known, and what is missing? | 3 min
+- How did we measure? | 5 min
+- What did we find? | 8 min
+- What does it change? | 4 min
+
+== points
+title: Cooling by day is well studied, cooling at night is not
+- Daytime effect | Shade lowers the air temperature below crowns by 1 to 3 °C in most studies.
+- Night-time effect | Fewer than one study in ten reports it, with results in both directions.
+- Why it matters | Hot nights, more than hot days, go together with excess deaths among older people.
+
+== tree
+title: Three hypotheses follow from the open question
+- Trees and night temperature
+  - Shade by day | Less heat is stored
+    - lower surface temperature
+  - Crowns at night | Heat is trapped
+    - less wind
+    - less radiation to the sky
+  - Water | Evaporation goes on
+    - only with moist soil
+
+== flow
+title: Each street delivered data every ten minutes for two summers
+- 48 streets -> Air sensors | 10 min
+- 48 streets -> Tree survey
+- Air sensors -> Quality check
+- Tree survey -> Mixed model
+- Quality check -> Mixed model
+- Mixed model -> Effect per 10% crown cover
+
+== chart
+title: Below 30% crown cover, more trees mean cooler nights
+kind: line
+unit: °C
+y: Air temperature at 3 a.m. compared with streets without trees, °C
+x: Crown cover in %
+mark: Moist soil
+| Cover | Moist soil | Dry soil
+| 0 | 0 | 0
+| 10 | -0.4 | -0.2
+| 20 | -0.9 | -0.3
+| 30 | -1.3 | -0.4
+| 40 | -1.4 | -0.2
+| 50 | -1.4 | 0.1
+say: With moist soil the effect *levels off* at about 30%. With dry soil it is lost again under dense crowns.
+source: Own measurements, 48 streets, June to August 2024 and 2025
+
+== table
+title: Soil moisture explains more than the species of tree
+mark: Soil moisture
+| Predictor | Estimate | 95% interval | p
+| Crown cover, per 10% | -0.31 | -0.42 to -0.20 | <0.001
+| Soil moisture | -0.47 | -0.61 to -0.33 | <0.001
+| Species | -0.08 | -0.19 to 0.03 | 0.16
+| Street width, per 5 m | -0.12 | -0.21 to -0.03 | 0.01
+say: A street with moist soil is as cool as one with half as many trees again.
+source: Linear mixed model, n = 48 streets, 176 nights
+
+== matrix
+title: Where planting pays off most at night
+x: narrow street -> wide street
+y: dry soil -> moist soil
+mark: Plant first
+# Water comes first
+Trees survive, but cooling stays small.
+# Plant first
+Strong cooling, enough wind to carry heat away.
+# Avoid dense crowns
+Heat is trapped between the houses.
+# Prepare the soil
+Room for roots and rain before any tree.
+
+== points
+title: Four limits to keep in mind
+- One city, one climate zone
+- Two summers, one of them unusually wet
+- Sensors at 3 m, people sleep higher up
+- No measurement inside homes
+
+== statement
+title: Plant for shade, but *water for the night*
+sub: Cooling at night depends on moist soil more than on the number of trees
+
+== sources
+title: Literature
+- Bowler, D. E. et al. (2010). Urban greening to cool towns and cities. Landscape and Urban Planning 97
+- Oke, T. R. et al. (2017). Urban Climates. Cambridge University Press
+- Ziter, C. D. et al. (2019). Scale-dependent interactions between tree canopy cover and impervious surfaces. PNAS 116

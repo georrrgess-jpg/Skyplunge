@@ -290,6 +290,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
   function hints({ connections, skills }, widgets) {
     const there = home.pages(), out = [];
     if (ctx.parts.wake && !settings.get('wakeWord')) out.push('wake');
+    if (there.includes('studio') && !ctx.parts.craft?.list?.().length) out.push('studio');
     if (there.includes('widgets') && widgets && !filled(widgets.items)) out.push('widgets');
     if (there.includes('connections') && connections) {
       const { mail, calendar, apps } = connections;

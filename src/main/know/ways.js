@@ -38,6 +38,7 @@ const COMMANDS = { system: 'msinfo32', graphics: 'dxdiag', devices: 'devmgmt.msc
 
 // Web addresses. Capital words are to be filled in, URL-encoded.
 const WEB = {
+  gmail: 'https://mail.google.com/mail/u/0/',
   gmailDraft: 'https://mail.google.com/mail/?view=cm&fs=1&to=ADDRESS&su=SUBJECT&body=TEXT',
   gmailSearch: 'https://mail.google.com/mail/u/0/#search/WORDS',
   gmailSettings: 'https://mail.google.com/mail/u/0/#settings/general',
@@ -46,6 +47,7 @@ const WEB = {
   outlookEvent: 'https://outlook.office.com/calendar/deeplink/compose?subject=TITLE&startdt=2026-01-31T14:00:00&enddt=2026-01-31T15:00:00&location=PLACE&body=TEXT',
   teamsChat: 'https://teams.microsoft.com/l/chat/0/0?users=EMAIL',
   teamsMeeting: 'https://teams.microsoft.com/l/meeting/new?subject=TITLE&startTime=2026-01-31T14:00:00%2B01:00&endTime=2026-01-31T15:00:00%2B01:00&attendees=EMAIL,EMAIL',
+  drive: 'https://drive.google.com/drive/',
   driveSearch: 'https://drive.google.com/drive/search?q=WORDS',
   whatsapp: 'https://wa.me/NUMBER?text=TEXT',
   route: 'https://www.google.com/maps/dir/?api=1&origin=A&destination=B&travelmode=driving',

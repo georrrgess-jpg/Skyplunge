@@ -56,7 +56,7 @@ function vocabulary({ near = [], theirs = [], apps = [], windows = [], tabs = []
   add(theirs, 24);
   add(windows.map((w) => w.split(/\s[-–—|]\s/).at(-1)).filter((n) => !plain(n)), 12);
   add(windows.flatMap((w) => namesIn(w.replace(/\s[-–—|]\s[^-–—|]*$/, ''))), 12);
-  add(trade, 8); // what is talked about in the program in front, see dialect/trades.js
+  add(trade, 12); // what is talked about in the program in front, see dialect/trades.js
   add(tabs.flatMap(namesIn), 20);
   add(said.filter((n) => KNOWN.test(n.toLowerCase())));
   add(said.filter((n) => !plain(n)));

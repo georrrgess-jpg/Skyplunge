@@ -1,0 +1,15 @@
+{ "genre": "boombap", "tempo": 91, "key": "D minor",
+ "chords": { "main": "Dm9 | Dm9 | Bbmaj7 | A7#9" },
+ "tracks": {
+  "drums": { "kit": "dusty", "patterns": {
+    "a": { "kick": "X.......x.X.....|X..x......X.....", "snare": "....X.......X...|....X.......X..o", "hat": "x.x.x.x.x.x.x.x.", "openhat": "................|..............x." } } },
+  "bass": { "sound": "finger bass", "patterns": { "a": "1:3 .:1 1:2 8:2 5:4 7:4 | 1:6 5:2 1:4 3:2 5:2" } },
+  "piano": { "sound": "piano", "patterns": { "a": "a4:3 d5:3 f5:2 e5:4 d5:4 | .:4 a4:2 c5:2 d5:4 .:4" } },
+  "vibes": { "sound": "vibraphone", "pan": -0.3, "patterns": { "a": "x:16? | .:16" } },
+  "horns": { "sound": "brass", "patterns": { "a": ".:12 x:2* x:2* | .:16" } },
+  "dust": { "sound": "vinyl", "patterns": { "a": "x:16" } } },
+ "sections": [
+  { "name": "Intro", "bars": 4, "play": { "piano": "a", "dust": "a" }, "fx": "stop" },
+  { "name": "Verse", "bars": 16, "play": { "drums": "a", "bass": "a", "piano": "a", "dust": "a" }, "fill": true },
+  { "name": "Hook", "bars": 8, "play": { "drums": "a", "bass": "a", "vibes": "a", "horns": "a", "dust": "a" }, "fx": "crash", "fill": true },
+  { "name": "Outro", "bars": 4, "play": { "drums": "a -snare", "vibes": "a", "dust": "a" }, "fade": "out" } ] }

@@ -14,7 +14,7 @@ function linkIn(text) {
 
 const HEY = /^(?:(?:hey|hi|ok(?:ay)?|so|and|well|now|then|please|bob|uh|um)[\s,.!]+)+/i;
 const NICE = /^(?:(?:can|could|would|will) you (?:please |maybe |just |quickly )?|please |i(?:'d| would) like (?:you )?to (?=(?:do|follow|learn|see|know|hear|go|jump|skip)\b)|i want (?:you )?to (?=(?:do|follow|learn|go|jump|skip|see)\b)|let'?s |go ahead and )/i;
-const VIDEO = '(?:video|clip|film|movie|tutorial|lecture|talk|lesson|webinar|episode|recording|screencast|how-?to|stream|presentation|vlog|interview|documentary|podcast|course|speech)';
+const VIDEO = '(?:video|clip|film|movie|tutorial|lecture(?! (?:\\d+ )?(?:notes?|slides?|script|handouts?)\\b)|talk|lesson|webinar|episode|recording|screencast|how-?to|stream|presentation|vlog|interview|documentary|podcast|course|speech)';
 const THIS = `(?:(?:this|that|the|my|current|open|whole|entire|youtube|vimeo|training|video|online|cooking|photoshop|gimp|excel)\\s+){1,4}${VIDEO}`;
 const WHO = '(?:he|she|they|it|the (?:speaker|guy|man|woman|lady|author|presenter|teacher|lecturer|professor|instructor|host|narrator|youtuber|creator|person))';
 const NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, last: -1 };

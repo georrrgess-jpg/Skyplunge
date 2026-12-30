@@ -16,7 +16,7 @@ test('which sentences ask for it, and which are about something else', () => {
   for (const t of WAYS) assert.ok(understand(t), t);
   for (const [t, how] of [['delete that', 'bare'], ['delete everything you just saved', 'last'], ['Bob, you accidentally saved that. Delete it', 'last'], ['delete the file you just made', 'kind'], ['delete the setup you just saved', 'kind'], ['delete the file you saved to my desktop', 'kind'], ['delete the save', 'last'], ['forget what you saved about my manager', 'about'], ['remove my manager from your memory', 'about']]) assert.equal(understand(t)?.how, how, t);
   assert.equal(understand('delete the file you just saved').sure, true);
-  for (const [name, kind] of [['calendar event', 'calendar'], ['appointment', 'calendar'], ['movie night preferences', 'movies'], ['writing preferences', 'writing'], ['proofreader words', 'proof'], ['template', 'template'], ['program guide', 'programs'], ['manuscript job', 'manuscript'], ['signature', 'signature'], ['browser form value', 'browserlink']]) {
+  for (const [name, kind] of [['calendar event', 'calendar'], ['appointment', 'calendar'], ['movie night preferences', 'movies'], ['writing preferences', 'writing'], ['proofreader words', 'proof'], ['template', 'template'], ['program guide', 'programs'], ['code project', 'projects'], ['manuscript job', 'manuscript'], ['signature', 'signature'], ['browser form value', 'browserlink']]) {
     assert.deepEqual(understand('delete the ' + name + ' you just saved').kinds, [kind]);
   }
   assert.deepEqual(understand('delete the dinner planner you just saved').kinds, ['dinner']);
@@ -48,6 +48,16 @@ test('a fact is gone in any wording, and what it took the place of is back', asy
     assert.equal((await b.say(way)).who, 'saved', way);
     assert.deepEqual(memory.items.map((f) => f.text).sort(), [...had].sort(), way);
   }
+});
+
+test('what he put into other programs is gone with one sentence', async (t) => {
+  const b = await set(t), R = require('../src/main/craft/film/resolve');
+  R.install(`${R.MARK}\nprint(1)`, 'Sea');
+  b.values.craftOk = ['resolve-script', 'blender'];
+  assert.deepEqual(b.parts.craft.traces().map((x) => x.name), ['the script “Bob - Sea” in DaVinci Resolve']);
+  assert.equal((await b.say('remove your script from DaVinci Resolve')).who, 'craft');
+  assert.deepEqual([R.installed(), b.values.craftOk], [[], ['blender']], 'he asks again next time');
+  assert.equal((await b.say('switch off Audacity’s connection for scripts')).who, 'craft');
 });
 
 test('setups, spellings, monitor names, rules and decks too', async (t) => {
@@ -115,6 +125,22 @@ test('the table from a website goes with its words, and the marks that he keeps 
   tables.push({ name: 'Lamps', id: 'sample', at: Date.now() });
   await b.say('delete that');
   assert.deepEqual([tables.length, marks.length], [0, 2]);
+});
+
+test('a verdict and what he noted about their taste go with their own words, never with “delete that”', async (t) => {
+  assert.deepEqual(understand('delete the verdict you just saved').kinds, ['critic']);
+  const b = await set(t), { critic } = b.parts;
+  await b.say('tell me a joke');
+  critic.inside.kept.put({ id: 'x1', by: 'asked', where: 'file', kind: 'text', title: 'Essay', score: 6, points: [{ name: 'wish', score: 6, why: '' }], findings: [], rounds: [] });
+  critic.learn('too dark', 'picture');
+  await b.say('delete that');
+  assert.deepEqual([critic.list().length, critic.taste.list().length], [1, 1]);
+  assert.equal((await b.say('delete the verdict you just saved')).asks, 'The last thing I saved is my verdict on “Essay”. Delete it?', 'he did not save it for them, so he asks');
+  await b.say('no');
+  await b.say('delete your verdict on the essay');
+  assert.equal(critic.list().length, 0);
+  await b.say('forget my taste');
+  assert.equal(critic.taste.list().length, 0);
 });
 
 test('the last five documents are noted by themselves: “delete that” leaves them, their own words delete them', async (t) => {
@@ -286,6 +312,14 @@ test('how far earlier jobs got is kept as well: the model can take it out, and �
   assert.match(pack.saved.list(), /earlier: plan the trip to Lisbon/);
   assert.match(await pack.saved.drop('earlier: plan the trip to Lisbon'), /^Gone/);
   assert.equal(journal.get(job.id), null);
+});
+
+test('a project with other AIs stands in the list and goes at a word, and its files stay', async (t) => {
+  const b = await set(t), { book } = b.parts.aides.inside;
+  book.add({ title: 'Snake game', steps: [{ title: 'Build it', who: 'claude', what: 'Build it.' }] });
+  assert.deepEqual(b.parts.saved.kept().filter((x) => x.kind === 'aides').map((x) => x.name), ['Snake game']);
+  b.parts.aides.drop(b.parts.saved.kept().find((x) => x.kind === 'aides').id);
+  assert.deepEqual(b.parts.aides.projects(), []);
 });
 
 test('what he learned about when they talk to him stands in the list, and one sentence deletes it', async (t) => {

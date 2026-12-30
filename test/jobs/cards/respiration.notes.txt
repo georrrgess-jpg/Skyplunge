@@ -1,0 +1,17 @@
+Lecture 3: Cellular respiration
+
+Overview
+Cellular respiration breaks down glucose in the presence of oxygen and stores the released energy in ATP. It has four stages: glycolysis, the link reaction, the Krebs cycle and oxidative phosphorylation. The overall equation is C6H12O6 + 6 O2 -> 6 CO2 + 6 H2O.
+
+Glycolysis
+Glycolysis takes place in the cytosol and needs no oxygen. One glucose with 6 carbons is split into two pyruvate molecules with 3 carbons each. Two ATP are invested and four are made, so the net gain is 2 ATP and 2 NADH. Phosphofructokinase is the main control point: it is inhibited by ATP and activated by AMP.
+
+Link reaction and Krebs cycle
+Pyruvate enters the mitochondrial matrix, where pyruvate dehydrogenase removes one carbon as CO2 and attaches the rest to coenzyme A, giving acetyl-CoA and NADH. In the Krebs cycle acetyl-CoA joins oxaloacetate to form citrate. Each turn gives 3 NADH, 1 FADH2 and 1 GTP and releases 2 CO2. One glucose drives two turns.
+
+Oxidative phosphorylation
+The electron transport chain lies in the inner mitochondrial membrane. NADH and FADH2 give up electrons, and their energy pumps protons from the matrix into the intermembrane space. Oxygen is the final electron acceptor and becomes water. Protons flow back through ATP synthase, which drives the making of ATP; this is called chemiosmosis. FADH2 enters at complex II, so it moves fewer protons and gives less ATP than NADH, about 1.5 instead of 2.5.
+
+Without oxygen
+Without oxygen NADH cannot be turned back into NAD+ by the chain. Fermentation regenerates NAD+ so that glycolysis can go on: in muscle pyruvate becomes lactate, in yeast it becomes ethanol and CO2.
+Cyanide blocks complex IV and stops the chain.

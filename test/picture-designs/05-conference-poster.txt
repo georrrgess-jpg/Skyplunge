@@ -1,0 +1,20 @@
+request: poster for our design conference "Form & Function", 24-26 september, Kulturhaus Bern, formfunction.example.com, 18x24 inches
+title: Form & Function
+options: size=poster
+<style>
+.a{position:absolute;background:var(--accent)}
+h1{line-height:.82;letter-spacing:-.05em;font-weight:800;font-stretch:80%}
+.info{font-weight:600;line-height:1.18;letter-spacing:-.012em}
+</style>
+<page palette="mono" fonts="Archivo + Archivo" ground="#f2efe8" ink="#101010" accent="#ff4b1f">
+<svg class="fill" data-layer="Forms" viewBox="0 0 180 240" width="100%" height="100%" preserveAspectRatio="none">
+<g transform="translate(0 32)"><path d="M90 90H180V180A90 90 0 0 1 90 90Z" fill="#ff4b1f"/>
+<path d="M0 90H90V180H0Z" fill="#101010"/>
+<circle cx="45" cy="135" r="45" fill="#f2efe8"/>
+<path d="M45 90A45 45 0 0 1 45 180Z" fill="#1f49ff"/></g>
+</svg>
+<div class="margin" style="--m:5.5cqmin">
+<h1 data-layer="Title"><span data-fit="width">Form &amp;</span><span data-fit="width">Function</span></h1>
+<div class="grid push info t5" style="font-size:3.6cqmin" data-layer="Details"><div style="grid-column:span 6">Design conference<br>24–26 September</div><div style="grid-column:7/span 6">Kulturhaus Bern<br>formfunction.example.com</div></div>
+</div>
+</page>

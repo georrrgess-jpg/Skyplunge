@@ -100,7 +100,7 @@ module.exports = (ctx) => {
     }
   }
   talk.use?.({
-    order: 4,
+    heeds: 'words', order: 4,
     match(text, { running, wasAsked } = {}) {
       if (running || wasAsked || agent.approval) return null;
       const t = unwrapped(straight(text)) || '';

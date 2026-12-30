@@ -13,10 +13,16 @@ const { WatchPanel } = require('../teach/panel');
 const { Skills, pack, unpack } = require('../teach/store');
 const { linesOf, ready } = require('../teach/run');
 const { prepare, rehearse } = require('../teach/rehearse');
-const { explain, valueOf } = require('../teach/lines');
+const { explain, inFull, valueOf } = require('../teach/lines');
 const { STEPS, reworded, moved, added } = require('../teach/edit');
 const { MONTH_FIRST } = require('../tasks/skill');
 const skillPack = require('../packs/skills');
+const { Places } = require('../master/places');
+const { Effects } = require('../master/effects');
+const { Straight } = require('../master/straight');
+const { Master } = require('../master/run');
+const scene = require('../master/scene');
+const { shownTo, asksOf, straightSteps } = require('../master/page');
 
 const labelOf = (title) => title.split(/\s[-–—|]\s/).at(-1).trim();
 
@@ -36,14 +42,21 @@ module.exports = (ctx) => {
     const side = h < 0.33 ? 'left' : h > 0.67 ? 'right' : '', level = v < 0.33 ? 'top' : v > 0.67 ? 'bottom' : '';
     return side || level ? `at the ${[level, side].filter(Boolean).join(' ')}` : 'in the middle';
   }
+  // Where the user's own folders are, and which one File Explorer shows: what comes of a job is mostly a file in one of them.
+  const places = new Places((name) => { try { return ctx.places?.[name] || app.getPath(name.toLowerCase()) || ''; } catch { return ''; } });
+  const explorer = ctx.explorer || require('../toolkit/explorer').explorer;
+  const effects = new Effects({ dirs: () => places.all(), open: async () => (await explorer()).map((w) => w.folder).filter((f) => f && places.short(f)) });
+  const encode = ({ bits, w, h }) => { const { nativeImage } = require('electron'); return `data:image/jpeg;base64,${nativeImage.createFromBitmap(Buffer.from(bits), { width: w, height: h }).toJPEG(62).toString('base64')}`; };
+  const spot = (x, y) => { const a = input.area?.(input.foreground()); return a && a.w && a.h ? { rx: (x - a.x) / a.w, ry: (y - a.y) / a.h } : null; };
   const watch = new Watch();
   const recorder = new Recorder({
     watch, uia, input, place,
     paused: () => agent.running, // what Bob does himself is no lesson
     readClip: async () => ((await clip.isSecret()) ? null : clipboard.readText()),
+    spot, effects, ...(uia.outline ? { scene: () => scene.look({ uia, input }), picture: (seen) => scene.picture({ uia, input, encode: ctx.encode || encode }, seen) } : {}),
   });
   const teacher = new Teacher({
-    store, recorder, monthFirst,
+    store, recorder, monthFirst, places,
     appName: (s) => [labelOf(s.full || s.title || ''), s.exe].map((n) => n && apps.find(n, 80)?.name).find(Boolean) || '',
   });
   const panel = new WatchPanel(ctx, { stop: () => skillTalk.finish(), cancel: () => cancel() });
@@ -63,7 +76,15 @@ module.exports = (ctx) => {
   }
 
   // --- talking and doing ------------------------------------------------------------------
-  const skillTalk = new SkillTalk({ store, teacher, talk, agent, about, page: () => home?.open('skills') });
+  const undo = () => ctx.parts?.undo?.inside;
+  const straight = new Straight({
+    places, plan: () => { const disk = undo()?.diskOf?.(); return disk ? (cmd) => disk.plan(cmd) : require('../packs/disk').disk?.plan || null; },
+    tools: () => require('../packs/toolkit').tools, ask: async (question) => (await agent.askApproval(question, { local: true })).yes,
+  });
+  const master = new Master({ store, agent, talk, places, straight, explorer, undo: (text) => undo()?.beside?.(text), aside: talk.jobs?.aside ? (text, options) => talk.jobs.aside(text, options) : null });
+  agent.owed = (text, signal) => master.owed(text, signal);
+  skillPack.stages = { play: master.play, called: (line) => master.called(line) };
+  const skillTalk = new SkillTalk({ store, teacher, talk, agent, about, master, page: () => home?.open('skills') });
   talk.use(skillTalk);
 
   /** The model gives values in their order, or as "Label: value". */
@@ -84,14 +105,15 @@ module.exports = (ctx) => {
       if (got.missing) throw new Error(`the skill needs “${got.missing.label}”${got.wrong ? `, and "${got.wrong}" is none` : ''}: skill ${skill.name} | ${skill.params.map((p) => p.label).join(' | ')}. If you don't know it, ask`);
       return linesOf(skill, got.values);
     },
-    ran: (skill) => store.ran(skill.id),
+    ran: (skill) => store.ran(skill.id, { ok: true }),
+    within: async (skill, values, batch) => (master.takes(skill) ? master.within(skill, given(skill, values), batch, about()) : false),
   };
 
   // --- the page ------------------------------------------------------------------------------
   let incoming = null, gone = null; // a skill from a file that waits for a yes; the one deleted last
   const today = (p) => (p.kind === 'date' && p.value ? valueOf(p, undefined, about()) : null);
   const steps = (s) => s.lines.map((l) => explain(l, s.params));
-  const shown = (s) => ({ id: s.id, name: s.name, about: s.about, wordings: s.wordings, from: s.from, runs: s.runs, last: s.last, params: s.params.map((p) => ({ ...p, today: today(p) })), steps: steps(s), changed: changes.some((c) => c.id === s.id), better: s.better ? steps({ ...s, ...s.better }) : null });
+  const shown = (s) => ({ ...(s.master ? { master: shownTo(s, { whole: (x) => master.takes(x) && master.whole(x) }) } : {}), id: s.id, name: s.name, about: s.about, wordings: s.wordings, from: s.from, runs: s.runs, last: s.last, params: s.params.filter((p) => !p.made).map((p) => ({ ...p, today: today(p) })), steps: steps(s), changed: changes.some((c) => c.id === s.id), better: s.better ? steps({ ...s, ...s.better }) : null });
   const view = () => {
     const { draft } = teacher, made = draft && teacher.made();
     return {
@@ -99,8 +121,8 @@ module.exports = (ctx) => {
       kinds: STEPS,
       ready: store.ready().map((r) => ({ name: r.name, about: r.about, steps: steps(r) })),
       watching: teacher.watching, missed: !!teacher.missed,
-      draft: draft && { name: draft.name, questions: draft.questions.map((x) => ({ ...x, answer: draft.answers[x.key] || '' })), steps: steps(made), params: made.params.map((p) => ({ ...p, today: today(p) })) },
-      incoming: incoming && { name: incoming.name, about: incoming.about, steps: steps({ ...incoming, params: incoming.params.map((p) => (p.value ? { ...p, label: `${p.label}: ${p.value}` } : p)) }), params: incoming.params },
+      draft: draft && { name: draft.name, questions: draft.questions.map((x) => ({ ...x, answer: draft.answers[x.key] || '' })), steps: steps(made), params: made.params.map((p) => ({ ...p, today: today(p) })), ...(made.master ? { master: shownTo({ ...made, name: draft.name }, {}) } : {}) },
+      incoming: incoming && { name: incoming.name, about: incoming.about, steps: [...incoming.lines.map((l) => inFull(l, incoming.params.map((p) => (p.value ? { ...p, label: `${p.label}: ${p.value}` } : p)))), ...straightSteps(incoming)], params: incoming.params, ...(incoming.master ? { stages: shownTo(incoming, {}).stages.map((x) => ({ name: x.name, way: x.way, risky: x.risky })) } : {}), asks: asksOf(incoming) },
       canWatch: process.platform === 'win32' || !!watch.pretend,
       file: store.file,
     };
@@ -121,7 +143,7 @@ module.exports = (ctx) => {
   };
   const changes = []; // how the steps were before they were changed on the page: { id, lines, params }
   function change(s, next) {
-    const was = { id: s.id, lines: [...s.lines], params: structuredClone(s.params) };
+    const was = { id: s.id, lines: [...s.lines], params: structuredClone(s.params), master: structuredClone(s.master) };
     store.update(s.id, next); // throws when it may not be
     changes.push(was);
     if (changes.length > 40) changes.shift();
@@ -174,10 +196,48 @@ module.exports = (ctx) => {
         // text of every checkpoint. Move it aside only for an actual run.
         const page = window();
         if (page?.isFocused?.()) page.minimize?.();
-        skillTalk.go(skill, said, `do my ${skill.name}`, prepared);
+        if (master.takes(skill)) {
+          const done = await skillTalk.goMaster({ skill, values: said }, `do my ${skill.name}`);
+          if (done?.answer) skillTalk.say(done.answer);
+        } else skillTalk.go(skill, said, `do my ${skill.name}`, prepared);
       } finally {
         starting = false;
       }
+    },
+    /** One stage: left out from now on, asked about first, or gone. */
+    stage({ id, stage, skip, ask, remove } = {}) {
+      const s = one(id), m = s.master, x = m?.stages.find((y) => y.id === stage);
+      if (!x) throw new Error('That stage is no longer there.');
+      if ((remove || skip) && m.stages.filter((y) => !y.skip && y !== x).length < 1) throw new Error('Then there is nothing left of it. Delete the skill instead.');
+      if (remove) return change(s, { lines: s.lines.filter((_, i) => i < x.from || i >= x.to) });
+      store.update(s.id, { master: { ...m, stages: m.stages.map((y) => (y === x ? { ...y, ...(skip === undefined ? {} : { skip: !!skip }), ...(ask === undefined ? {} : { ask: !!ask }) } : y)) } });
+    },
+    again(id) {
+      if (agent.running) throw new Error('I’m busy. Try again when I’m done.');
+      if (!view().canWatch) throw new Error('I can only watch on Windows.');
+      const s = one(id);
+      teacher.start({ name: s.name, again: s });
+      window()?.minimize?.();
+      if (talk.active) talk.setState('watching', `Watching: ${s.name}`);
+    },
+    /** Once on a copy, and not a step further than what would send, buy, delete or write over something. */
+    async trial({ id, values } = {}) {
+      if (agent.running || teacher.watching) throw new Error('I’m busy. Try again when I’m done.');
+      const s = one(id);
+      if (!master.takes(s)) throw new Error('This one has no try-out. Rehearse shows what it would do.');
+      if (!talk.active) await ctx.wake?.({ quiet: true });
+      const page = window();
+      if (page?.isFocused?.() && !master.whole(s)) page.minimize?.();
+      const done = await skillTalk.goMaster({ skill: s, values: answers(s, values) }, `try out my ${s.name}`, { trial: true });
+      if (done?.answer) skillTalk.say(done.answer);
+    },
+    forget_pictures(id) {
+      const s = one(id);
+      if (s.master) store.update(s.id, { master: { ...s.master, stages: s.master.stages.map(({ pic, ...x }) => x) } });
+    },
+    forget_history(id) {
+      const s = one(id);
+      if (s.master) store.update(s.id, { master: { ...s.master, runs: [] } });
     },
     update({ id, name, wordings } = {}) {
       const s = one(id);
@@ -186,7 +246,8 @@ module.exports = (ctx) => {
     param({ id, key, value, ask } = {}) {
       const s = one(id), p = s.params.find((x) => x.key === key);
       if (!p) throw new Error('That is no longer there.');
-      const next = { ...p, value: value === undefined ? p.value : words(value).trim(), ask: ask === undefined ? p.ask : !!ask };
+      const loose = value === undefined && !ask ? {} : { of: undefined, like: undefined }; // said by hand, it no longer follows from another one
+      const next = { ...p, ...loose, value: value === undefined ? p.value : words(value).trim(), ask: ask === undefined ? p.ask : !!ask };
       if (next.value && valueOf(next, undefined, about()) === null) throw new Error('I don’t know that date. Try “today”, “last month” or “March 3”.');
       if (!next.value && !next.ask) throw new Error('Without a value, I have to ask each time.');
       store.update(s.id, { params: s.params.map((x) => (x === p ? next : x)) });
@@ -206,7 +267,7 @@ module.exports = (ctx) => {
     step_back(id) {
       const s = one(id), was = changes.findLast((c) => c.id === s.id);
       if (!was) throw new Error('There is nothing to take back.');
-      store.update(s.id, { lines: was.lines, params: was.params });
+      store.update(s.id, { lines: was.lines, params: was.params, master: was.master && { ...was.master, runs: s.master?.runs || [] } });
       changes.splice(changes.indexOf(was), 1);
       changed();
     },
@@ -261,5 +322,5 @@ module.exports = (ctx) => {
     store.close();
   });
 
-  return { store, teacher, recorder, watch, talk: skillTalk, panel, view };
+  return { store, teacher, recorder, watch, talk: skillTalk, panel, view, master, places };
 };

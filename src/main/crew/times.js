@@ -54,7 +54,8 @@ function range(all, { program = '', size = '' } = {}) {
 
 /** @param pace of ./pace.js  @returns { n, ms: { from, to, mid }, cents: { from, to, mid } or 0 or null } or null when nobody can tell */
 function estimate(pace, about) {
-  const all = pace.all(), own = all.filter((x) => x.kind === about.kind);
+  // How long a beat takes says nothing about a model in Blender: of what is made, only the same tool counts.
+  const all = pace.all().filter((x) => about.kind !== 'made' || x.kind !== 'made' || x.program === about.program), own = all.filter((x) => x.kind === about.kind);
   if (own.length < ENOUGH) return null;
   const logs = (list, field) => list.map((x) => ({ y: Math.log(x[field]), kind: x.kind, program: x.program, size: x.size, other: x.kind !== about.kind, recent: field === 's' && x.recent }));
   const r = range(logs(all, 's'), about), paid = own.filter((x) => x.cents !== null), dear = paid.filter((x) => x.cents > 0);

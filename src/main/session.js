@@ -38,6 +38,9 @@ const { readings, pieces, onward, switched, refused, pardon } = require('./plain
 const dialect = require('./dialect');
 const { mended } = require('./talk/changed');
 const { halves, alarms } = require('./talk/halves');
+const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
+const { spelled } = require('./sense/refs');
+const { mendTerms } = require('./hearing-terms');
 const { shared, inOrder } = require('./talk/shared');
 const { pageTitle } = require('./guides');
 const { Opener } = require('./talk/opener');
@@ -57,6 +60,7 @@ const HOLD_MS = 1500; // how long half a sentence waits for its other half, unle
 const THINK_MS = 4500; // and how long when they have said that they are thinking
 const SEEMS_MS = 700; // until the words of what they said are usually there
 const TRAILS_MS = 60; // and so much longer than they do it still hears them
+const LET_GO_MS = 2500; // what a stopped job was at may take so long to let go
 const LAG_MS = 96; // so much later than they do the microphone notices that they speak
 const STIRS_MS = 130; // somebody may just be about to go on
 const WENT_ON_MS = 2500; // what they add this soon after the last word belongs to it
@@ -315,8 +319,8 @@ class Session extends EventEmitter {
   /** Those that understand it, one after the other: the next is only asked when the one before passes it on. `own`: it is about his own things on the screen, and nothing to a job in hand. */
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
-      const found = (!about.brief || s.brief) && s.match(text, { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about });
-      if (found) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
+      const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief) && s.match(text, now);
+      if (found && (now.running || now.wasAsked || heardAll(s, text, now, found))) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
     }
   }
 
@@ -371,6 +375,11 @@ class Session extends EventEmitter {
         is = mend(text, { names: this.namesHere(), pairs: this.misheard?.(), knows: (t) => this.sense(t, false) || (!some && this.understand(t).steps.length > 0 && 'partly'), risky: (t) => this.understand(t).steps.some((s) => s.closes || s.kind === 'close' || /^(?:shutdown|restart|sleep|lock|signout)$/.test(s.kind)), same: (a, b) => !!does(a) && does(a) === does(b) }) || as;
       }
       if (!is.ask) is = heardDestination(is.text, t => this.understand(t), t => this.skillFor(t)) || is;
+    }
+    // "Exclude the top face", with Blender in front: extrude. Only what nobody here understands as it stands.
+    if (is === as && text && !this.scribe?.on && !this.corrected?.(text)) {
+      const said = mendTerms(text, { front: this.windows().find((w) => w.front)?.title, known: (t) => this.sense(t, false) });
+      if (said.from) is = said;
     }
     this.heardLast = { was, request: this.request, is };
     return is;
@@ -457,9 +466,15 @@ class Session extends EventEmitter {
     const later = this.agent.running && sort(text)?.kind === 'later';
     const other = [...onward(text, last), ...readings(text, { browser: !!front && isBrowser(front), named: (n) => this.named(n), title: front && !isPrivate(front.title) ? pageTitle(front.title).split(/\s[-–—|]\s/)[0].slice(0, 60).trim() : '', amid: this.agent.running || this.chatted }), ...dialect.readings(text, about)].find((t) => isStop(t) || (this.knows(t) && !(later && this.skillFor(t)?.files)));
     if (other) return { text: other };
+    // "Close the other one", with two windows of that program: it has a name. Only for what is done to a window.
+    const byName = !this.agent.running && /\bother\b/i.test(text) && spelled(partsHere(text, (t) => t)?.[0] || text, this.windows()), step = byName && this.understand(byName);
+    if (step?.complete && step.steps.length === 1 && /^(?:close|focus|open|window)$/.test(step.steps[0].kind)) return { text: byName };
+    const inBrief = (p) => (this.knows(p, true) ? p : [...readings(p), ...dialect.readings(p, about)].find((t) => this.knows(t, true)));
+    const each = !this.agent.running && partsHere(text, inBrief);
+    if (each) return each.length > 1 ? { text, parts: inOrder(each, text) } : { text: each[0] };
     // While a job runs, a second half may be meant for that.
     if (!this.agent.running) for (const way of [shared(text, (n) => this.named(n)), ...pieces(text)].filter(Boolean)) {
-      const parts = way.map((p) => (this.knows(p, true) ? p : [...readings(p), ...dialect.readings(p, about)].find((t) => this.knows(t, true))));
+      const parts = way.map(inBrief);
       if (parts.every(Boolean)) return { text, parts: inOrder(parts, text) };
     }
     return as;
@@ -1461,6 +1476,13 @@ class Session extends EventEmitter {
       await this.agent.retiring;
       if (epoch !== this.epoch) return interrupted();
     }
+    // The job was stopped, but what it was at has not let go yet, such as a look at a window that does not answer. What they
+    // say now is a new wish and not said into that job.
+    if (this.agent.running && this.agent.halted && !this.agent.approval && !isStop(text)) {
+      const { epoch } = this;
+      await this.agent.over?.(LET_GO_MS);
+      if (epoch !== this.epoch) return interrupted();
+    }
     const localOnly = !!(options.localOnly || options.by?.localOnly || this.localTask());
     return this.requests.run({ account: this.account, localOnly }, () => this.accept(text, options, route));
   }
@@ -1517,9 +1539,9 @@ class Session extends EventEmitter {
     const original = text, source = !by && !guarded && !reviewed ? direct : null;
     const compose = this.compose?.match(text, { direct: source });
     if (compose) return this.privateRequest(compose, 'compose', turn);
-    const form = this.paperwork?.match(text);
+    const form = this.paperwork && allOf(text, (t) => this.paperwork.match(t));
     if (form) return this.privateRequest(form, 'paperwork', turn);
-    const daily = this.daily && require('./daily/common').direct(this,text,source);
+    const daily = this.daily && allOf(text, (t) => require('./daily/common').direct(this,t,source));
     if (daily) return this.privateRequest(daily, 'daily', turn);
     // A point or a label is only meaningful at the moment it was asked
     // about. Never replay the lookup through the model or save the result.
@@ -1857,7 +1879,7 @@ class Session extends EventEmitter {
       this.say(text, { answer: 'Okay, I won’t.' });
       return wait ? interrupted('No action was requested.') : true;
     }
-    if (!(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
+    if (hasDeeds(text) || !(chat || isQuestion(text, { after: wasChat })) || plan(text, this.env).steps.length) return false;
     const pending = !wait && this.answers.beside() ? this.answers.ask(text, { turn }) : this.answer(text); // work behind the windows is something larger, too
     return wait ? pending.then((r) => r || true) : true;
   }

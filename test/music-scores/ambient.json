@@ -1,0 +1,13 @@
+{ "genre": "ambient", "tempo": 64, "key": "D major",
+ "chords": { "main": "Dadd9 | Gmaj9 | Bm11 | A6", "far": "Gmaj9 | F#m7 | Em9 | Asus4" },
+ "tracks": {
+  "glass": { "sound": "glass pad", "patterns": { "a": "x:16" } },
+  "strings": { "sound": "slow strings", "patterns": { "a": "[1 5]:16" } },
+  "piano": { "sound": "felt piano", "reverb": 0.5, "patterns": { "a": "f#5:6 e5:2 a4:8 | .:4 d5:4 b4:8 | f#5:6 a5:2 e5:8 | c#5:16", "b": ".:8 b4:8 | a4:12 .:4 | g5:6 f#5:2 d5:8 | e5:16" } },
+  "bell": { "sound": "bell", "pan": 0.4, "reverb": 0.7, "vol": -3, "patterns": { "a": ".:10 a5:6 | .:16" } },
+  "rain": { "sound": "rain", "patterns": { "a": "x:16 | _:16 | _:16 | _:16" } } },
+ "sections": [
+  { "name": "Dawn", "bars": 4, "chords": "main", "play": { "glass": "a", "rain": "a" }, "fade": "in" },
+  { "name": "First", "bars": 8, "chords": "main", "play": { "glass": "a", "strings": "a", "piano": "a", "rain": "a" } },
+  { "name": "Far", "bars": 8, "chords": "far", "play": { "strings": "a", "piano": "b", "bell": "a", "rain": "a" } },
+  { "name": "Dusk", "bars": 4, "chords": "main", "play": { "glass": "a", "rain": "a" }, "fade": "out" } ] }
