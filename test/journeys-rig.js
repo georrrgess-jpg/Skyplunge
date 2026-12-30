@@ -48,14 +48,14 @@ function maker({ title, options = '', source, slip, better, done = 'It is ready.
 }
 
 /**
- * @param o { settings, tools: Map to take the place of Bob's own, fake: { key: tool }, folders, ms: how long a reply takes }
+ * @param o { settings, tools: Map to take the place of Bob's own, fake: { key: tool }, folders, ms: how long a reply takes, examiner: what the one who looks at the last version says }
  * `b.answers`: [{ re, make: maker(…) } or { re, reply: text or (body) => text, ms }], tried in turn on what was asked last
  */
-async function journey(t, { settings: set = {}, code = null, fake = {}, finder, ms = 30, ...options } = {}) {
+async function journey(t, { settings: set = {}, code = null, examiner = '', fake = {}, finder, ms = 30, ...options } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-journey-')), docs = path.join(dir, 'Documents'), pages = new Map(), log = [], asked = [], answers = [];
   fs.mkdirSync(docs);
   const b = await everyone(t, { real: true, bare: true, pages, dir, folders: { documents: docs, temp: path.join(dir, 'temp') }, without: ['craft', 'critic', ...(code ? ['projects'] : [])], ...options }), { ctx, talk } = b, values = { approval: 'risky', budget: 100, pace: 'smart', crewDelay: 0, ...set }, { settings } = ctx, { get } = settings, server = new Server();
-  const from = Date.now(), note = (who, text, more = {}) => (process.env.LOUD && console.error(who, String(text).slice(0, 200))) || log.push({ at: Date.now() - from, who, text, ...more });
+  const from = Date.now(), note = (who, text, more = {}) => log.push({ at: Date.now() - from, who, text, ...more });
   Object.assign(settings, { get: (k) => (k in values ? values[k] : get.call(settings, k)), set: (p) => (Object.assign(values, p), b.settled.forEach((fn) => fn(p))) });
   Object.assign(ctx.electron, { safeStorage: { isEncryptionAvailable: () => true, encryptString: (x) => Buffer.from(x), decryptString: (x) => x.toString() } });
   Object.assign(ctx.shell, { openPath: async (f) => (note('opened', path.basename(f)), '') });
@@ -76,7 +76,7 @@ async function journey(t, { settings: set = {}, code = null, fake = {}, finder, 
     const all = texts(body), last = all.at(-1) || '', head = all[0] || '', expert = /You are Bob's expert for ([^\n]+?)\. You make/.exec(head)?.[1], judge = /You are an outside examiner/.test(head);
     const tool = expert && [...ctx.craft.tools.values()].find((x) => x.name === expert), wish = expert ? /Asked for: ([^\n]*)/.exec(all[1])?.[1] || '' : last.slice(0, 4000);
     const rule = !judge && answers.find((a) => (!a.once || !a.used) && (a.tool ? a.tool === tool?.key : !expert) && (!a.re || a.re.test(wish)));
-    let text = judge ? `points: ${[...head.matchAll(/^- ?(\w+)/gm), ...last.matchAll(/^- (\w+) /gm)].map((m) => `${m[1]} 8 (good work)`).join(', ')}\nscore: 8\nwrong: nothing\nthan before: better\nlost: none` : !rule ? 'done Nothing.' : rule.make ? rule.make.reply(last, tool.critic, all.length) : typeof rule.reply === 'function' ? rule.reply(body, all) : rule.reply;
+    let text = judge ? examiner || `points: ${[...head.matchAll(/^- ?(\w+)/gm), ...last.matchAll(/^- (\w+) /gm)].map((m) => `${m[1]} 8 (good work)`).join(', ')}\nscore: 8\nwrong: nothing\nthan before: better\nlost: none` : !rule ? 'done Nothing.' : rule.make ? rule.make.reply(last, tool.critic, all.length) : typeof rule.reply === 'function' ? rule.reply(body, all) : rule.reply;
     if (rule) rule.used = true;
     const priced = { ...body, input: body.input.map((i) => ({ ...i, ...(Array.isArray(i.content) && { content: i.content.map((c) => (/^data:/.test(c.image_url || '') ? { ...c, image_url: `img:${c.detail === 'low' ? '640:480' : '1024:768'}:${asked.length}` } : c)) }) })) };
     const bill = server.answer(priced, text), wait = rule?.make?.ms ?? rule?.ms ?? ms, mine = { at: Date.now() - from, what: judge ? 'examiner' : tool?.key || (rule ? 'text' : 'NOBODY'), wish: wish.slice(0, 200), head: head.slice(0, 120), all, body, text, usd: server.bills.at(-1).usd };
