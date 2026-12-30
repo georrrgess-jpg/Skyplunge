@@ -256,7 +256,7 @@ function deess(s, { from = 5500, amount = 8, over = -13 } = {}) {
 function eq(s, { high = 0, low = 0, points = [] } = {}) {
   const cs = [];
   if (high) cs.push(biquad('high', s.hz, high, { q: 0.541 }), biquad('high', s.hz, high, { q: 1.306 }));
-  if (low) cs.push(biquad('low', s.hz, low));
+  if (low && low < s.hz * 0.45) cs.push(biquad('low', s.hz, low, { q: 0.541 }), biquad('low', s.hz, low, { q: 1.306 }));
   for (const p of points) cs.push(biquad(p.kind || 'peak', s.hz, p.hz, { q: p.q || (/shelf/.test(p.kind || '') ? 0.7 : 1), gain: p.gain }));
   return cs.length ? through(s, ...cs) : s;
 }

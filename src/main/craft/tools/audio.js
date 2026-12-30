@@ -40,7 +40,7 @@ You are a sound engineer and podcast editor. The files are below with what was m
 What an expert knows:
 - Loudness: leave lufs out for a podcast; it becomes -16 LUFS in stereo and -19 in mono, which sound equally loud. Audiobook (ACX): -20 with "ceiling": -3.2, mono, mp3 with 192 kbps, room tone kept. Spotify, YouTube or a video: -14. European broadcast: -23. "keep" leaves it. For "as it is" nothing is changed unless you give a number.
 - Noise: more is not better. Over 15 dB a voice begins to sound like under water. With 35 dB between voice and quiet moments 8 is plenty; over 46 none is needed.
-- The numbers of a voice: mud at 200 to 300 Hz (-2 to -3), boxy at 400 to 600, clear at 3000 to 4500 (+1 to +3), sharp at 6000 to 8000 (leave that to deess), air as highshelf at 10000 (+1 to +2, only for clean recordings). A deep voice: high 70; a high one: 100. Telephone or laptop sound: +2 at 180, -3 at 1000 to 1500, +2 at 4500.
+- The numbers of a voice: mud at 200 to 300 Hz (-2 to -3), boxy at 400 to 600, clear at 3000 to 4500 (+1 to +3), sharp at 6000 to 8000 (leave that to deess), air as highshelf at 10000 (+1 to +2, only for clean recordings). A deep voice: high 70; a high one: 100. A tinny laptop: +2 at 180, -3 at 1000 to 1500, +2 at 4500. To sound like a phone or an old radio: high 300, low 3400, firm.
 - compress: "gentle" for music, audiobooks and interviews in a good room, "medium" for podcasts, "firm" for a noisy place or for shorts.
 - Pauses: 1.2 to 0.6 is natural talk; 0.7 to 0.35 is quick, for shorts and tutorials; never under 0.25. A lecture, a poem, a meditation keep theirs: leave "pauses" out unless asked.
 - Cut whole thoughts, from the pause before a sentence to the pause before the next one, never in the middle of a word. Take the times from the words below. The best take is mostly the last one: cut the earlier ones. "Shorten it to N minutes" means "use" with the strongest parts, in an order that still makes sense, beginning with a sentence that needs nothing before it.
@@ -149,7 +149,7 @@ async function each(p, tool, o) {
     if (!one.pauses) delete one.pauses;
     const dir = path.join(o.dir, `part ${i + 1}`);
     fs.mkdirSync(dir, { recursive: true });
-    const made = await tool.make({ ...o, dir, title, source: JSON.stringify(one, (k, v) => (v === null || (k === 'voice' && p.kind !== 'voice') ? undefined : v)), step: (t) => o.step(`${i + 1} of ${p.use.length}: ${t}`) });
+    const made = await tool.make({ ...o, ready: o.seen, dir, title, source: JSON.stringify(one, (k, v) => (v === null || (k === 'voice' && p.kind !== 'voice') ? undefined : v)), step: (t) => o.step(`${i + 1} of ${p.use.length}: ${t}`) });
     all.push(made); files.push(...made.files);
     made.notes.filter((n) => !/^(?:\d|Taken care)/.test(n)).forEach((n) => notes.add(n));
   }
