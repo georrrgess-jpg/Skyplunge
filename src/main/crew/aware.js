@@ -1,0 +1,175 @@
+'use strict';
+// What is said about things that are being made, or were made a moment ago, while others go on: "make the fox bigger", "use the
+// second version", "stop the beat but go on with the essay", "what are you doing in Blender?", "how much has it cost so far?".
+// It only finds out what is meant, and by whom; ../parts/crew.js does it. When several would do, it says which, so that he asks
+// instead of guessing. What names nothing of these is left to everybody else.
+const { fitting, isCraft, JOIN, WHEN } = require('./made');
+const { clauses } = require('./clauses');
+const { begins } = require('./wishes');
+
+const HI = '(?:(?:ok(?:ay)?|hey|and|so|now|oh|alright|bob|please|wait|actually|then|can you|could you|would you|just|also|hmm)[, ]+)*';
+const tidy = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/,? (?:please|bob|thanks|thank you|for me|right now|now|yet|by now)$/i, '').replace(new RegExp(`^${HI}`, 'i'), '');
+const re = (s) => new RegExp(`^${s}$`, 'i');
+const THE = "((?:the|my|that|this|your|our) [^,]{2,50}?|it|that|this|(?:the )?(?:one|thing|job|stuff|work) (?:in|with|on) [^,]{2,30}?)";
+
+const DOING_IN = [`what(?:'s| is| are|'re) (?:you |it )?(?:doing|working on|making|building|up to|going on|happening)(?: there)? (?:in|with|on) (.{2,30})`, `(?:how(?:'s| is| are|'re)) (?:it|that|things|everything|you|the work) (?:going|coming along|doing|getting on)(?: over there)? (?:in|with) (.{2,30})`].map(re);
+const HOW = [`(?:how(?:'s| is| are|'re)) ${THE} (?:doing|going|coming(?: along)?|getting on|looking|turning out)(?: so far)?`, `(?:is|are) ${THE} (?:done|finished|ready|there)`, `what about ${THE}`, `how far (?:is|are|along is) ${THE}`,
+  `how(?:'s| is| are|'re) (?:it|that|things|everything|you) (?:going|coming along|coming on|doing|getting on)(?: so far)? (?:with|on) ${THE}`, `how far (?:are you|have you got(?:ten)?|did you get) with ${THE}`,
+  `how (?:much )?long(?:er)? (?:will|does|is|do) ${THE} (?:take|need|be)(?: still)?`, `when (?:will|is) ${THE} (?:be )?(?:done|finished|ready|there)`].map(re);
+const COST = re(`(?:how much|what) (?:has|have|did|does|do|is|will|'s) (?:(it|that|this|they|those|these|all(?: of)?(?: it| that| this)?|everything|the jobs?|this wish)|(the .{2,40}?|my .{2,40}?)) (?:cost|costing|come to|cost me)(?: me| you| us)?(?: so far| until now| up to now| in total| altogether)*`);
+const STOP = { stop: 'drop', cancel: 'drop', drop: 'drop', forget: 'drop', 'forget about': 'drop', abort: 'drop', scrap: 'drop', skip: 'drop', 'leave out': 'drop', "don't make": 'drop', "don't do": 'drop', pause: 'pause', hold: 'pause', resume: 'resume', unpause: 'resume', continue: 'resume', 'go on with': 'resume', 'carry on with': 'resume', 'keep going with': 'resume', 'keep working on': 'resume', finish: 'resume', keep: 'resume' };
+const VERB = `(${Object.keys(STOP).sort((a, b) => b.length - a.length).join('|')})`;
+const REST = /\b(?:the rest|the others?|everything else|all else|the remaining)\b/i;
+const ONE = re(`${VERB} ${THE}(?: for now| for a (?:moment|minute|while)| again)?`);
+const TWO = new RegExp(`^(.{6,60}?),? (?:but|and) (.{6,70})$`, 'i');
+const SOONER = [`(?:do|make|start|finish|work on|begin with) ${THE} (?:first|before the (?:others?|rest)|next)`, `${THE} (?:first|comes first|has priority|is (?:more|most) (?:important|urgent))`, `(?:prioriti[sz]e|hurry(?: up)? with) ${THE}`].map(re);
+const BEFORE = re(`(?:do|make|start|finish|work on|begin with) ${THE} before ${THE}`);
+/** "Stop everything except the essay". */
+const BUT = re(`${VERB} (?:everything|all(?: of (?:it|them|that))?|the (?:others?|rest)|every(?:thing)? (?:job|else)|anything)(?:,? (?:but|except(?: for)?|apart from|besides|other than)) (?:for )?${THE}`);
+const OPEN = re(`(?:open|show me|show|let me see|let me hear|play me|play) ${THE}(?: again| please)?`);
+const LATER = re(`${THE} (?:can wait|has time|is not (?:so )?urgent|isn't (?:so )?urgent)`);
+const NTH = { first: 1, one: 1, second: 2, two: 2, third: 3, three: 3, fourth: 4, four: 4, fifth: 5, five: 5, last: 'last', latest: 'last', newest: 'last', previous: 'before', earlier: 'before', old: 'before', 'one before': 'before' };
+const OF = `(?: (?:of|for|from) ${THE})?`, BACK = '(?:use|take|keep|bring back|go back to|go with|return to|get me|give me|show me|restore|i (?:like|liked|prefer|want|preferred))';
+const VERSION = [re(`${BACK} (?:the )?(first|second|third|fourth|fifth|last|latest|newest|previous|earlier|old|one before)(?: (?:version|one|draft|try))${OF}(?: (?:again|better|more|instead|back))?`), re(`${BACK} version (one|two|three|four|five|\\d)${OF}(?: (?:again|better|more|instead|back))?`), re(`${BACK} (?:the )?version (before)(?: (?:that|this|it))?${OF}`)];
+const CHANGE = /^(?:make|add|give|remove|take (?:away|off|out)|change|turn|put|let|move|rotate|colou?r|paint|swap|replace|shorten|lengthen|speed up|slow down|extend|use (?=an? |more |less |another )|increase|decrease|raise|lower|round|cut|fix|darken|brighten|lighten|soften|sharpen|scale|shrink|enlarge|repeat|leave out|include|set)\b/i;
+/** "The beat should be slower", "the fox needs a longer tail". */
+const SHOULD = /^((?:the|my|that|this) [\w' -]{2,40}?) (?:should|needs?|has to|must|could|ought to) (?:be |have |to be |to have |get |sound |look )?\S/i;
+const AS_SAID = /^((?:the|my) (?!same\b)[\w-]+(?: [\w-]+)?) (?:a (?:bit|little) |much |slightly |even )?(?:[a-z]+er|more [a-z]+|less [a-z]+|louder|warmer)$/i;
+/** Parts of the text on the screen, of a page or of a window are somebody else's. */
+/** "Stop the music" is about what plays, and not about the song that is being made. */
+const PLAYS = /^(?:the|my|that|this) (?:music|songs?|tracks?|videos?|films?|movies?|clips?|sounds?|audio|playlist)$/i;
+const ELSEWHERE = /\b(?:volume|brightness|window|tab|font size|timer|alarm|widget|bob|yourself|your voice|the screen|playlist)\b/i;
+
+/** What could be named by "the red fox" in a sentence, the longest first. */
+function phrases(t) {
+  const out = [];
+  for (const m of t.matchAll(/\b(?:the|my|that|this|our) (?=[\w'-])/gi)) {
+    const words = t.slice(m.index).split(/[^\w'-]+/).filter(Boolean).slice(0, 4);
+    for (let n = words.length; n > 1; n--) out.push(words.slice(0, n).join(' '));
+  }
+  return out;
+}
+
+/** @param items [{ n, text, title, kind, … }], the newest last  @param programs [{ key, name }]  @returns those that are meant: none, one, or several between which he has to ask */
+function who(phrase, items, programs = []) {
+  const p = phrase.trim(), at = programs.filter((x) => new RegExp(`\\b${x.name.replace(/^the /i, '').replace(/[^\w ]/g, '.')}\\b`, 'i').test(p));
+  if (at.length) return items.filter((j) => at.some((x) => j.kind === `craft:${x.key}`));
+  return fitting(p, items);
+}
+
+/**
+ * @param o { focus: the one they spoke of a moment ago, live: jobs that are under way or wait, made: things on the shelf, the newest last, programs: [{ key, name }], stray: true while
+ *   something else is in front that "it" may mean as well, others: what else was finished lately, such as an essay, which is only
+ *   looked at for "put it into the essay" }. live, made and others: [{ n, kind, text, title }]
+ * @returns { act, items: one or more of those, … } or a list of such under { act: 'several', list }, or null
+ */
+function aware(text, { live = [], made = [], others = [], programs = [], stray = false, focus = null } = {}) {
+  const t = tidy(text), all = [...made, ...live], crafts = live.filter((j) => /^craft:/.test(j.kind));
+  if (!all.length || t.length > 240) return null;
+  const find = (phrase, list = all) => {
+    if (!phrase || /^(?:it|that|this|(?:the|this) (?:one|thing|job))$/i.test(phrase)) return stray ? [] : focus && list.includes(focus) ? [focus] : crafts.length ? crafts : live.length ? live.slice(-1) : list.slice(-1);
+    const now = who(phrase, live, programs);
+    return now.length || list === live ? now : who(phrase, list, programs);
+  };
+  const out = (act, items, more = {}) => (items.length ? { act, items, ...more } : null);
+
+  for (const r of DOING_IN) {
+    const m = r.exec(t), at = m && programs.filter((x) => new RegExp(`\\b${x.name.replace(/^the /i, '').replace(/[^\w ]/g, '.')}\\b`, 'i').test(m[1]));
+    if (at?.length) return { act: 'where', name: at[0].name, items: live.filter((j) => at.some((x) => j.kind === `craft:${x.key}`)), last: made.findLast((j) => at.some((x) => j.kind === `craft:${x.key}`)) || null };
+  }
+  const cost = COST.exec(t);
+  // "How much does it cost?" is about something in a shop.
+  if (cost && (cost[2] || (live.length && /\b(?:has|have|so far|until now|up to now|altogether)\b/i.test(t)))) return cost[2] ? out('cost', find(cost[2])) : { act: 'cost', items: live, all: true };
+  for (const r of VERSION) {
+    const m = r.exec(t), which = m && (Number(m[1]) || NTH[m[1].toLowerCase()] || (/^before$/i.test(m[1]) ? 'before' : 0));
+    // "The first one" may be one of the answers on a page; a version is one of these.
+    if (which && (/\b(?:version|draft)\b/i.test(t) || m[2])) return out('version', find(m[2] || '', all), { which });
+  }
+  if (!live.length && !made.length) return null;
+  // "Stop the beat but go on with the essay": both halves have to be about one of these.
+  const two = TWO.exec(t);
+  if (two && live.length) {
+    const list = [two[1], two[2]].map((s) => single(s.replace(/^(?:just |only )/i, ''), find));
+    if (list.every(Boolean)) return list.every((x) => x.act === 'resume') ? null : { act: 'several', list };
+    // What is to go on may be over by now, or be all the rest.
+    if (list[0] && ['drop', 'pause', 'over'].includes(list[0].act) && STOP[ONE.exec(two[2])?.[1].toLowerCase()] === 'resume' || (list[0] && REST.test(two[2]))) return list[0];
+  }
+  const but = live.length > 1 ? BUT.exec(t) : null, stays = but ? find(but[2], live) : [], act = but && STOP[but[1].toLowerCase()];
+  if (stays.length && act !== 'resume') {
+    const list = live.filter((x) => !stays.includes(x)).map((x) => ({ act, items: [x] }));
+    return list.length > 1 ? { act: 'several', list } : list[0] || null;
+  }
+  const open = OPEN.exec(t), shown = open && !/^(?:it|that|this)$/i.test(open[1]) && !PLAYS.test(open[1]) && !ELSEWHERE.test(t) ? find(open[1]).filter((j) => /^craft:/.test(j.kind)) : [];
+  if (shown.length) return { act: 'open', items: shown.slice(-1) };
+  const one = live.length ? single(t, find) : null;
+  if (one) return one;
+  for (const r of live.length ? HOW : []) {
+    const m = r.exec(t), items = m ? find(m[1], live) : [];
+    if (items.length && !/^(?:it|that|this)$/i.test(m[1])) return { act: 'how', items };
+  }
+  return changing(t, { live, find, stray, into: (phrase) => [...find(phrase), ...who(phrase, others, programs)] });
+
+  function single(s, find) {
+    const m = ONE.exec(s);
+    const hit = m && !/^(?:it|that|this)$/i.test(m[2]) && !PLAYS.test(m[2]) ? out(STOP[m[1].toLowerCase()], find(m[2], live)) : null;
+    if (hit) return hit;
+    const over = m && STOP[m[1].toLowerCase()] === 'drop' && !PLAYS.test(m[2]) && !/^(?:it|that|this)$/i.test(m[2]) ? who(m[2], made, programs) : [];
+    if (over.length) return { act: 'over', items: over.slice(-1) };
+    const before = BEFORE.exec(s), sooner = before && find(before[2], live).length ? find(before[1], live) : [];
+    if (sooner.length) return { act: 'first', items: sooner, both: true };
+    for (const r of SOONER) { const x = r.exec(s), items = x && !/^(?:it|that|this)$/i.test(x[1]) ? find(x[1], live) : []; if (items.length) return { act: 'first', items }; }
+    const later = LATER.exec(s), items = later ? find(later[1], live) : [];
+    return items.length ? { act: 'later', items } : null;
+  }
+}
+
+/** "Make the fox bigger and the beat slower": each for its own thing, or none of it at all. */
+function changing(t, { live, find, stray, into }) {
+  if (ELSEWHERE.test(t)) return null;
+  const parts = clauses(t, /(\s*[,;]\s*(?:and |then |also )*|\s+(?:and then|and also|and|then|but)\s+)/i), list = [];
+  let verb = '', open = null;
+  for (let i = 0; i < parts.length; i += 2) {
+    let p = (parts[i] || '').trim().replace(WHEN, '');
+    if (!p) continue;
+    const named = (SHOULD.exec(p) || AS_SAID.exec(p))?.[1], verb1 = CHANGE.exec(p)?.[0];
+    if (!verb1 && !named) {
+      if (!open || begins(p)) return null; // something new, which ./made.js takes apart
+      open.text += `${parts[i - 1]}${p}`; // "red and blue" is one change
+      continue;
+    }
+    if (named && !verb1 && verb && AS_SAID.test(p)) p = `${verb} ${p}`;
+    verb = verb1 || verb;
+    // What is changed stands first: "put the fox on the poster" is about the fox, and still may mean the poster, so that is for ./made.js.
+    let items = [], phrase = '';
+    const join = JOIN.exec(p), to = join && into(join[2]);
+    if (to?.length && (/^(?:it|that|this|them)$/i.test(join[1]) || find(/\b(?:of|from) (.+)$/i.exec(join[1])?.[1] || join[1]).length)) return null; // one goes into the other
+    // Writing is only meant by its own name: "make the text bold" is about what is in front.
+    for (const ph of named ? [named] : phrases(p)) if ((items = find(ph).filter((j) => isCraft(j.kind) || ph.split(' ').slice(1).some((w) => `${j.title} ${j.text}`.toLowerCase().includes(w.toLowerCase())))).length) { phrase = ph; break; }
+    if (!items.length && !named && /\b(?:it|its|that|this)\b/i.test(p) && !stray && (list.length || live.some((j) => /^craft:/.test(j.kind)))) items = list.length ? list.at(-1).items : find('it');
+    if (!items.length && open && !/\b(?:the|my) /i.test(p)) { open.text += `${parts[i - 1]}${p}`; continue; } // "make the fox bigger and give it a hat" is found above
+    if (!items.length) return null;
+    list.push(open = { act: 'change', items, phrase, text: p });
+  }
+  const joined = [];
+  for (const c of list) {
+    const same = joined.find((x) => x.items.length === 1 && c.items.length === 1 && x.items[0] === c.items[0]);
+    if (same) same.text += ` and ${c.text}`; else joined.push(c);
+  }
+  return !joined.length ? null : joined.length === 1 ? joined[0] : { act: 'several', list: joined };
+}
+
+const ORDER = ['first', 'second', 'third', 'fourth'];
+/** The answer to “Which one: the red fox or the blue fox?”. @returns the items, or null when it is no answer to that */
+function picked(text, items) {
+  const t = tidy(text).toLowerCase();
+  if (/^(?:both|all(?: of them)?|both of them|each)$/.test(t)) return items;
+  const nth = ORDER.findIndex((w) => new RegExp(`^(?:the )?${w}(?: one)?$`).test(t));
+  if (nth >= 0) return items[nth] ? [items[nth]] : null;
+  if (/^(?:the )?(?:last|latter|newest|new)(?: one)?$/.test(t)) return [items.at(-1)];
+  if (t.split(/\s+/).length > 8) return null;
+  const said = (t.match(/[\p{L}\d-]+/gu) || []).filter((w) => !/^(?:the|one|a|in|of|with|i|mean|please|that|model|thing)$/.test(w));
+  const fit = items.filter((j) => said.length && said.every((w) => `${j.title} ${j.text}`.toLowerCase().includes(w)));
+  return fit.length === 1 ? fit : null;
+}
+
+module.exports = { aware, picked };

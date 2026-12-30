@@ -1,0 +1,214 @@
+request: make a game where you catch falling apples
+title: Orchard Catch
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orchard Catch</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='9' r='6' fill='%23c8372d'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Orchard Catch</h1>
+  <dl>
+    <div><dt>Score</dt><dd id="score">0</dd></div>
+    <div><dt>Best</dt><dd id="best">0</dd></div>
+    <div><dt>Lives</dt><dd id="lives">3</dd></div>
+  </dl>
+</header>
+<main>
+  <canvas id="field" role="img" aria-label="An orchard with a basket at the bottom"></canvas>
+  <div id="cover">
+    <p id="message" aria-live="polite">Catch the apples, leave the wasps.<br>Move with the ← → keys or your finger.</p>
+    <button id="start" type="button">Start</button>
+  </div>
+</main>
+<script src="game.js"></script>
+</body>
+</html>
+=== style.css ===
+:root { --leaf: #24523b; --cream: #fbf5e6; --apple: #b52c22; color-scheme: light; }
+* { box-sizing: border-box; margin: 0; }
+body { height: 100dvh; display: flex; flex-direction: column; background: var(--cream); color: #22301f; font: 1rem/1.5 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 24px; padding: 12px 20px; }
+h1 { font: 700 1.5rem/1.2 Georgia, Cambria, serif; color: var(--leaf); }
+dl { display: flex; gap: 24px; }
+dt { font-size: 0.8125rem; color: #4d5a48; }
+dd { font-size: 1.25rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+main { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 12px 12px; }
+canvas { touch-action: none; border-radius: 12px; display: block; }
+#cover { position: absolute; display: grid; justify-items: center; gap: 16px; padding: 24px; max-width: 320px; text-align: center; background: var(--cream); border-radius: 12px; box-shadow: 0 8px 30px #0003; }
+#cover[hidden] { display: none; }
+button { min-height: 44px; padding: 8px 32px; border: 0; border-radius: 22px; font: inherit; font-weight: 700; color: #fff; background: var(--apple); cursor: pointer; }
+button:hover { background: #97231b; }
+button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; }
+=== game.js ===
+'use strict';
+const CONFIG = {
+  width: 480, height: 640,         // the field, in units of its own
+  basketWidth: 84, basketSpeed: 460, // units per second
+  fallSpeed: 150, fasterEach: 0.018, // of the speed, for every point
+  everyMs: 950, soonestMs: 380,
+  waspShare: 0.18, lives: 3, step: 1000 / 60,
+};
+const $ = (id) => document.getElementById(id);
+const canvas = $('field'), g = canvas.getContext('2d');
+const held = new Set();
+let state = 'ready', score = 0, lives = CONFIG.lives, best = 0;
+let basket = CONFIG.width / 2, things = [], sparks = [], wait = 0, last = 0, left = 0;
+
+try { best = Number(localStorage.getItem('orchard-best')) || 0; } catch { /* private window */ }
+
+function fit() {
+  const room = canvas.parentElement.getBoundingClientRect();
+  const scale = Math.min((room.width - 24) / CONFIG.width, (room.height - 12) / CONFIG.height);
+  const sharp = devicePixelRatio || 1;
+  canvas.style.width = `${CONFIG.width * scale}px`;
+  canvas.style.height = `${CONFIG.height * scale}px`;
+  canvas.width = Math.round(CONFIG.width * scale * sharp);
+  canvas.height = Math.round(CONFIG.height * scale * sharp);
+  g.setTransform(canvas.width / CONFIG.width, 0, 0, canvas.height / CONFIG.height, 0, 0);
+  draw();
+}
+
+function show() {
+  $('score').textContent = score;
+  $('best').textContent = best;
+  $('lives').textContent = lives;
+}
+
+function begin() {
+  if (state === 'over' || state === 'ready') {
+    score = 0; lives = CONFIG.lives; things = []; sparks = []; wait = 300; basket = CONFIG.width / 2;
+  }
+  state = 'playing';
+  $('cover').hidden = true;
+  last = performance.now();
+  left = 0;
+  show();
+  requestAnimationFrame(loop);
+}
+
+function halt(next, words, button) {
+  state = next;
+  held.clear();
+  $('message').textContent = words;
+  $('start').textContent = button;
+  $('cover').hidden = false;
+  $('start').focus();
+}
+
+function lose() {
+  lives -= 1;
+  if (lives > 0) return;
+  const record = score > best;
+  if (record) {
+    best = score;
+    try { localStorage.setItem('orchard-best', String(best)); } catch { /* private window */ }
+  }
+  halt('over', record ? `${score} apples. That is your best yet.` : `The basket is full: ${score} apples.`, 'Play again');
+}
+
+function update(s) {
+  const way = (held.has('ArrowRight') || held.has('KeyD') ? 1 : 0) - (held.has('ArrowLeft') || held.has('KeyA') ? 1 : 0);
+  const half = CONFIG.basketWidth / 2;
+  basket = Math.min(CONFIG.width - half, Math.max(half, basket + way * CONFIG.basketSpeed * s));
+  wait -= s * 1000;
+  if (wait <= 0) {
+    wait = Math.max(CONFIG.soonestMs, CONFIG.everyMs - score * 12);
+    things.push({ x: 30 + Math.random() * (CONFIG.width - 60), y: 70, wasp: score > 2 && Math.random() < CONFIG.waspShare, turn: Math.random() * 6 });
+  }
+  const speed = CONFIG.fallSpeed * (1 + score * CONFIG.fasterEach), rim = CONFIG.height - 58;
+  for (const t of things) {
+    const before = t.y;
+    t.y += speed * s;
+    if (t.wasp) t.x += Math.sin(t.y / 28 + t.turn) * 60 * s;
+    if (before < rim && t.y >= rim && Math.abs(t.x - basket) < half + 8) {
+      t.gone = true;
+      if (t.wasp) lose(); else score += 1;
+      for (let i = 0; i < 8; i++) sparks.push({ x: t.x, y: rim, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 200, life: 0.5, wasp: t.wasp });
+    } else if (t.y > CONFIG.height + 20) {
+      t.gone = true;
+      if (!t.wasp) lose();
+    }
+    if (state !== 'playing') break;
+  }
+  things = things.filter((t) => !t.gone);
+  for (const p of sparks) { p.x += p.vx * s; p.y += p.vy * s; p.vy += 600 * s; p.life -= s; }
+  sparks = sparks.filter((p) => p.life > 0);
+  show();
+}
+
+function circle(x, y, r, fill) { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+
+function draw() {
+  const { width: w, height: h } = CONFIG, sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#bfe0e6');
+  sky.addColorStop(1, '#eef3d8');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9; i++) circle(i * 62 - 6, 18 + (i % 3) * 9, 48, i % 2 ? '#3d7a50' : '#347047');
+  g.fillStyle = '#7da35a';
+  g.fillRect(0, h - 26, w, 26);
+  for (const t of things) {
+    if (t.wasp) {
+      circle(t.x - 5, t.y - 10, 7, '#ffffffb0');
+      circle(t.x + 5, t.y - 10, 7, '#ffffffb0');
+      circle(t.x, t.y, 10, '#e8b11c');
+      g.fillStyle = '#2b2417';
+      g.fillRect(t.x - 4, t.y - 9, 3, 18);
+      g.fillRect(t.x + 2, t.y - 9, 3, 18);
+    } else {
+      circle(t.x, t.y, 13, '#c8372d');
+      circle(t.x - 4, t.y - 5, 3, '#f08a7c');
+      g.fillStyle = '#5b3a1e';
+      g.fillRect(t.x - 1, t.y - 19, 3, 8);
+    }
+  }
+  const half = CONFIG.basketWidth / 2, top = h - 62;
+  g.fillStyle = '#a9713b';
+  g.beginPath();
+  g.moveTo(basket - half, top); g.lineTo(basket + half, top); g.lineTo(basket + half - 12, top + 40); g.lineTo(basket - half + 12, top + 40);
+  g.fill();
+  g.strokeStyle = '#7c4f25';
+  g.lineWidth = 3;
+  for (let y = 10; y < 40; y += 10) { g.beginPath(); g.moveTo(basket - half + y / 3, top + y); g.lineTo(basket + half - y / 3, top + y); g.stroke(); }
+  g.fillStyle = '#8a5a2c';
+  g.fillRect(basket - half - 4, top - 5, CONFIG.basketWidth + 8, 9);
+  for (const p of sparks) circle(p.x, p.y, 4 * p.life * 2, p.wasp ? '#e8b11c' : '#c8372d');
+}
+
+function loop(now) {
+  if (state !== 'playing') return;
+  left += Math.min(100, now - last);
+  last = now;
+  while (left >= CONFIG.step && state === 'playing') { update(CONFIG.step / 1000); left -= CONFIG.step; }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
+addEventListener('keydown', (e) => {
+  if (state === 'playing' && KEYS.has(e.code)) { held.add(e.code); e.preventDefault(); }
+  if (state === 'playing' && (e.code === 'Escape' || e.code === 'KeyP')) halt('paused', 'Paused.', 'Go on');
+  else if (state !== 'playing' && e.code === 'Enter' && document.activeElement !== $('start')) begin();
+});
+addEventListener('keyup', (e) => held.delete(e.code));
+const rest = () => { if (state === 'playing') halt('paused', 'Paused.', 'Go on'); };
+addEventListener('blur', rest);
+document.addEventListener('visibilitychange', () => { if (document.hidden) rest(); });
+canvas.addEventListener('pointermove', (e) => {
+  if (state !== 'playing') return;
+  const r = canvas.getBoundingClientRect(), half = CONFIG.basketWidth / 2;
+  basket = Math.min(CONFIG.width - half, Math.max(half, (e.clientX - r.left) / r.width * CONFIG.width));
+});
+$('start').addEventListener('click', begin);
+addEventListener('resize', fit);
+show();
+fit();
+```

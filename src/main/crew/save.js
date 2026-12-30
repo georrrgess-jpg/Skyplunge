@@ -6,6 +6,7 @@ const path = require('path');
 const { docx, xlsx, figures } = require('../office/paper');
 const { csv, plain } = require('../web/result');
 const { toRich } = require('../markup');
+const { shown } = require('../office/figures');
 
 const KINDS = ['docx', 'xlsx', 'pdf', 'csv', 'txt'];
 const NAMES = { docx: 'a Word document', xlsx: 'an Excel workbook', pdf: 'a PDF', csv: 'a table', txt: 'a text file' };
@@ -39,11 +40,13 @@ const outside = (url) => (/^https?:\/\/\S+$/i.test(url || '') && URL.canParse(ur
 const hostOf = (s) => { const host = URL.canParse(s.url) ? new URL(s.url).host.replace(/^www\./, '') : ''; return host && !(s.title || s.url).includes(host) ? host : ''; };
 
 /** For a page that is printed. Nothing in it can run. */
-function page({ title, line = '', sources = [], ...rest }, at = Date.now()) {
-  const css = 'body{font:11pt/1.5 "Segoe UI",Calibri,system-ui,sans-serif;color:#1f2937;margin:0}h1{font-size:22pt;line-height:1.2;margin:0 0 4pt}h2{font-size:14pt;margin:18pt 0 6pt}h3{font-size:12pt;margin:14pt 0 4pt}h1,h2,h3{break-after:avoid}p{margin:0 0 8pt}.when{color:#6b7280;font-size:9.5pt;margin-bottom:14pt}.lead{font-size:12.5pt}a{color:#0b5cad}li{margin-bottom:3pt}table{width:100%;margin:8pt 0 12pt;font-size:10pt;border:0!important}th{background:#f2f4f7}td,th{border:0;border-bottom:1px solid #d7dbe2;vertical-align:top}tr{break-inside:avoid}';
+function page({ title, line = '', sources = [], pictures = [], ...rest }, at = Date.now()) {
+  const css = 'figure{margin:12pt 0;text-align:center;break-inside:avoid}figure img{max-width:100%;max-height:310pt}figcaption{color:#6b7280;font-style:italic;font-size:9.5pt;margin-top:4pt}body{font:11pt/1.5 "Segoe UI",Calibri,system-ui,sans-serif;color:#1f2937;margin:0}h1{font-size:22pt;line-height:1.2;margin:0 0 4pt}h2{font-size:14pt;margin:18pt 0 6pt}h3{font-size:12pt;margin:14pt 0 4pt}h1,h2,h3{break-after:avoid}p{margin:0 0 8pt}.when{color:#6b7280;font-size:9.5pt;margin-bottom:14pt}.lead{font-size:12.5pt}a{color:#0b5cad}li{margin-bottom:3pt}table{width:100%;margin:8pt 0 12pt;font-size:10pt;border:0!important}th{background:#f2f4f7}td,th{border:0;border-bottom:1px solid #d7dbe2;vertical-align:top}tr{break-inside:avoid}';
   const day = new Date(at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
   const from = sources.length ? `<h2>Sources</h2><ol>${sources.map((s) => `<li><a href="${esc(s.url)}">${esc(s.title || s.url)}</a>${[hostOf(s), s.date].filter(Boolean).map((t) => `, ${esc(t)}`).join('')}</li>`).join('')}</ol>` : '';
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${esc(title)}</title><style>${css}</style><h1>${esc(title)}</h1><p class="when">${day}</p>${line ? `<p class="lead">${esc(line)}</p>` : ''}${lined(toRich(whole(rest)).html)}${from}</html>`;
+  // As in Word: behind the first paragraph, unless they said where.
+  const drawn = shown(pictures), of = (at) => drawn.filter((d) => at.includes(d.at)).map((d) => d.html).join(''), body = lined(toRich(whole(rest)).html), first = body.indexOf('</p>') + 4, text = first > 3 ? `${body.slice(0, first)}${of([''])}${body.slice(first)}` : `${of([''])}${body}`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><title>${esc(title)}</title><style>${css}</style><h1>${esc(title)}</h1><p class="when">${day}</p>${line ? `<p class="lead">${esc(line)}</p>` : ''}${of(['top'])}${text}${of(['end'])}${from}</html>`;
 }
 
 /** Printed by Electron itself, in a window that nobody sees. */
@@ -69,8 +72,9 @@ async function made(p, as) {
   }
   const body = whole({ text, table }), note = sources.length ? `${sources.length} ${sources.length === 1 ? 'source' : 'sources'}` : '';
   // A letter is only itself, without what Bob said about it.
-  if (as === 'docx') return p.type === 'letter' ? docx({ text: body, bare: true, title, a4: a4(), at }) : docx({ title, lead: line, text: body, sources, note, a4: a4(), at });
-  if (as === 'pdf') return (p.print || print)(page(p.type === 'letter' ? { title, text: body } : { title, line, text: body, sources }));
+  const { pictures = [] } = p;
+  if (as === 'docx') return p.type === 'letter' ? docx({ text: body, bare: true, title, a4: a4(), at, pictures }) : docx({ title, lead: line, text: body, sources, note, a4: a4(), at, pictures });
+  if (as === 'pdf') return (p.print || print)(page(p.type === 'letter' ? { title, text: body, pictures } : { title, line, text: body, sources, pictures }));
   return `${[line && line !== body && line, plain(body)].filter(Boolean).join('\n\n')}\n${sources.length ? `\n${sources.map((s) => s.url).join('\n')}\n` : ''}`;
 }
 

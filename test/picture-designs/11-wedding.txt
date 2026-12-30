@@ -1,0 +1,18 @@
+request: wedding invitation for Ines and Tomás, Saturday 6 June 2026, 3 pm, Quinta da Lapa, Sintra. A5, elegant, green
+title: Wedding invitation
+options: size=a5
+<style>
+.leafs{position:absolute;width:100%;height:100%;inset:0}
+h1{font-weight:400;font-size:24cqmin;line-height:.82;letter-spacing:-.03em}
+</style>
+<page palette="forest" fonts="Instrument Serif + Onest" ground="#f6f2e7" ink="#21402f" accent="#a9822f">
+<svg class="leafs" data-layer="Olive branches" viewBox="0 0 148 210">
+<defs><path id="o" d="M0 0C3 -6 11 -9 20 -7C15 0 7 3 0 0Z"/><g id="b"><path d="M0 0C20 -5 42 -18 58 -40" fill="none" stroke="#21402f" stroke-width=".7"/><g fill="#5f7f5c"><use href="#o" transform="translate(8 -2) rotate(-50)"/><use href="#o" transform="translate(20 -7) rotate(-62)"/><use href="#o" transform="translate(32 -14) rotate(-72)"/><use href="#o" transform="translate(43 -23) rotate(-84)"/><use href="#o" transform="translate(52 -33) rotate(-92) scale(.8)"/></g><g fill="#21402f"><use href="#o" transform="translate(13 -4) rotate(28)"/><use href="#o" transform="translate(26 -10) rotate(16)"/><use href="#o" transform="translate(38 -19) rotate(4)"/><use href="#o" transform="translate(48 -28) rotate(-8) scale(.9)"/><use href="#o" transform="translate(57 -40) rotate(-32) scale(.75)"/></g><g fill="#a9822f"><ellipse cx="17" cy="-1" rx="1.8" ry="2.6"/><ellipse cx="35" cy="-11" rx="1.8" ry="2.6"/></g></g></defs>
+<use href="#b" transform="translate(-6 34) scale(.95)"/><use href="#b" transform="translate(154 176) rotate(180) scale(.95)"/>
+</svg>
+<div class="margin mid" style="--m:11cqmin">
+<p class="caps" data-layer="Line" style="font-size:3.5cqmin;font-weight:500">Together with their families</p>
+<h1 data-layer="Names" style="margin:6cqmin 0 6cqmin">Ines<em style="display:block;line-height:.9;font-size:.62em;color:var(--accent)">&amp;</em>Tomás</h1>
+<p data-layer="When" style="font-size:4.6cqmin;line-height:1.5">Saturday, 6 June 2026, 3 pm<br>Quinta da Lapa, Sintra</p>
+</div>
+</page>

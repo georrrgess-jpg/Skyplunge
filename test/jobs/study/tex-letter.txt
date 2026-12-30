@@ -1,0 +1,28 @@
+tool: latex
+wish: write a letter in LaTeX to my professor asking for two more weeks for my thesis because my measurements have to be repeated
+=====
+title: Letter to my professor
+```latex
+\documentclass[11pt,a4paper]{letter}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=2.7cm]{geometry}
+\signature{[[your name]]\\[[your student number]]}
+\address{[[your street]]\\[[your town]]}
+\date{\today}
+\begin{document}
+\begin{letter}{[[title and name of your professor]]\\[[institute]]}
+\opening{Dear [[title and name]],}
+\textbf{Two more weeks for my thesis “[[title of the thesis]]”}
+
+I would like to ask you for two more weeks to hand in my thesis. It is due on [[date]]; the new date would be [[date plus two weeks]].
+
+Part of my measurements has to be repeated: [[one sentence on what went wrong and how you noticed]]. Without them the main result would stand on data that I do not trust myself.
+
+The rest is on its way. [[What is written already]] is done, and I need the extra time only for measuring again, for the evaluation and for the chapter that depends on it. I can show you the plan for these two weeks whenever it suits you.
+
+If there is a form for this, please let me know which one, and I will send it the same day.
+\closing{Kind regards,}
+\end{letter}
+\end{document}
+```

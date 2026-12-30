@@ -1,0 +1,71 @@
+request: a little notes app that keeps my notes
+title: My Quick Notes
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notes</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Notes</h1>
+    <label for="note">New note</label>
+    <textarea id="note" rows="4"></textarea>
+    <div class="row">
+      <button type="button" id="save">Save note</button>
+      <button type="button" id="export">Export all notes</button>
+      <button type="button" id="clear">Clear</button>
+    </div>
+    <ul id="list"></ul>
+  </main>
+  <script src="notes.js"></script>
+</body>
+</html>
+=== style.css ===
+:root { color-scheme: light; --paper: #f3f6fb; --ink: #1b2435; --accent: #27508f; --line: #c3cee0; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 32px 16px; background: var(--paper); color: var(--ink); font: 1.05rem/1.5 system-ui, sans-serif; }
+main { max-width: 620px; margin: 0 auto; }
+textarea { display: block; width: 100%; margin: 6px 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+button { min-height: 46px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+ul { margin: 24px 0 0; padding: 0; list-style: none; }
+li { margin-bottom: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
+=== notes.js ===
+'use strict';
+const KEY = 'quick-notes';
+let notes = [];
+try { notes = JSON.parse(localStorage.getItem(KEY)) || []; } catch { notes = []; }
+
+const box = document.getElementById('note');
+const list = document.getElementById('list');
+
+function draw() {
+  list.replaceChildren(...notes.map((text) => {
+    const item = document.createElement('li');
+    item.textContent = text;
+    return item;
+  }));
+}
+
+function saveNote() {
+  const text = box.value.trim();
+  if (!text) return;
+  notes.unshift(text);
+  localStorage.setItem(KEY, JSON.stringify(notes));
+  box.value = '';
+  draw();
+}
+
+document.getElementById('clear').addEventListener('click', () => { box.value = ''; });
+draw();
+=== README.md ===
+# Notes
+
+Open `index.html` with a double click. Write a note and press Save note. The notes stay in this browser.
+```

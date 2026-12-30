@@ -4,12 +4,13 @@ const GB = 2 ** 30;
 module.exports = function pretend() {
   const did = [], sound = new Map([['chrome', { level: 100, muted: false, active: false }], ['spotify', { level: 80, muted: false, active: true }], ['witcher3', { level: 100, muted: false, active: true }]]);
   let on = 's';
-  const state = { mic: false, Bluetooth: 'on', WiFi: 'on', night: 'off', bin: { count: 12, size: 3 * GB }, refuses: false, shown: { hidden: false, endings: false }, mouse: 10, caps: true, planned: false, printer: { name: 'Canon TS5300', offline: false, error: 2, jobs: [] }, sticks: [{ drive: 'E', name: 'HOLIDAY' }, { drive: 'F', name: '' }] };
+  const state = { mic: false, Bluetooth: 'on', WiFi: 'on', night: 'off', listens: [], bin: { count: 12, size: 3 * GB }, refuses: false, shown: { hidden: false, endings: false }, mouse: 10, caps: true, planned: false, printer: { name: 'Canon TS5300', offline: false, error: 2, jobs: [] }, sticks: [{ drive: 'E', name: 'HOLIDAY' }, { drive: 'F', name: '' }] };
   const each = (exes) => [...sound].filter(([exe]) => exes.includes(exe));
   return {
     did, sound, state,
     mixer: {
       programs: () => [...sound].map(([exe, p]) => ({ exe, ...p })),
+      around: () => ({ plays: [...sound].filter(([, p]) => p.active && !p.muted).map(([exe, p]) => ({ exe, peak: p.peak ?? 0.2 })), listens: state.listens }),
       setProgram: (exes, _, { level, by, mute }) => each(exes).map(([exe, p]) => {
         if (level !== undefined || by !== undefined) p.level = Math.max(0, Math.min(100, level ?? p.level + by));
         if (mute !== undefined) p.muted = mute;
