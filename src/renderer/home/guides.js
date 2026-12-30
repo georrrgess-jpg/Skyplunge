@@ -387,6 +387,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
   }
 
   // --- the cheat sheet ---------------------------------------------------------------------------------
+  let fitting = null; // keeps the sheet that is open as large as there is room for
   async function cheat() {
     const data = await call('paper', { guide: guide.id }), paper = sheetPaper(data, { doc: document, rich, maths, svg: drawn });
     const frame = h('div', { class: 'sg-frame' }, h('div', { class: 'sg-hold' }, paper)), b = button('Print', () => attempt(() => ui.busy(b, () => call('print', { guide: guide.id, kind: 'sheet' }))), 'main');
@@ -399,7 +400,8 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     };
     const lay = () => { try { fit(paper); size(); } catch { /* it is not on the page any more */ } };
     setTimeout(() => (document.fonts?.ready || Promise.resolve()).then(lay));
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(size).observe(frame);
+    fitting?.disconnect();
+    if (typeof ResizeObserver !== 'undefined') (fitting = new ResizeObserver(size)).observe(frame);
     return [h('header', { class: 'sg-sheet-top' }, h('h1', { tabindex: '-1' }, 'Cheat sheet'), h('p', {}, `${guide.title}, on one page`), acts({ quiet: button('Read the guide', () => enter({ id: guide.id }), 'quiet'), other: pdf, main: b })), frame];
   }
 
@@ -440,7 +442,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
 
   // --- all of it ------------------------------------------------------------------------------------------
   const body = h('div', { class: 'sg' }), head = ui.head('Study guides', 'Notes or a topic become something you like to read, part by part, until it stays.');
-  let drawnTeach = '', stage = '';
+  let drawnTeach = '', stage = '', opening = 0;
   /** To the shelf, a guide, its cheat sheet or the explaining. */
   async function enter(to) {
     const from = at;
@@ -457,7 +459,9 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     await draw();
     if (at !== to) return;
     if (el.isConnected) return settle(to, from);
-    const wait = setInterval(() => el.isConnected && (clearInterval(wait), setTimeout(() => at === to && settle(to, from), 30)), 16); // the page is only being opened, and starts at its head
+    // The page is only being opened, and starts at its head. They may have gone somewhere else before it was there.
+    clearInterval(opening);
+    opening = setInterval(() => el.isConnected && (clearInterval(opening), setTimeout(() => at === to && settle(to, from), 30)), 16);
   }
   /** Where the reading goes on, and what the way back is called. */
   function settle(to, from) {
@@ -539,6 +543,8 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
   return () => {
     document.removeEventListener?.('keydown', keys);
     clearTimeout(late);
+    clearInterval(opening);
+    fitting?.disconnect();
     eyes?.disconnect();
     feet?.disconnect();
     call('shut');

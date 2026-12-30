@@ -207,3 +207,33 @@ test('Whoever leaves Discover while a picture is being fetched is not followed b
   await p.evaluate(async () => { window.go(); await new Promise((r) => setTimeout(r,500)); });
   assert.deepEqual(await p.evaluate(async () => [(await import('./home/lab.js')).mount.now(),actions.filter(([k]) => k === 'lab.here').length,document.body.dataset.page]),[null,0,'start']);
 });
+
+test('A drawing that was made larger keeps the keyboard, gives it back, and goes with its page',async (t) => {
+  const p=await surface(t,'home',1160,760,'dark','lab');
+  await p.evaluate(async () => {
+    const { figure }=await import('./home/learn.js'),svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><rect width="80" height="40"/></svg>';
+    document.querySelector('#view [data-area]').prepend(figure({ light:svg,dark:svg,w:80,h:40,title:'A leaf' }));
+    document.querySelector('.figure-open').focus();
+  });
+  const at=() => p.evaluate(() => document.activeElement.getAttribute('aria-label')),open=() => p.waitFor(() => document.querySelector('.figure-large:modal')),shut=() => p.waitFor(() => !document.querySelector('.figure-large'));
+  await p.keyboard.press('Enter');
+  await open();
+  assert.equal(await at(),'Close');
+  assert.deepEqual(await p.evaluate(() => { const b=document.querySelector('.figure-large').getBoundingClientRect();return [b.x,b.y,b.width,b.height]; }),[0,0,1160,760]);
+  for (let i=0;i<4;i++) {
+    await p.keyboard.press('Tab');
+    assert.equal(await p.evaluate(() => document.activeElement===document.body||!!document.activeElement.closest('.figure-large')),true,'nothing behind it is reached');
+  }
+  await p.keyboard.press('Escape');
+  await shut();
+  assert.equal(await at(),'Enlarge “A leaf”');
+  await p.keyboard.press('Enter');
+  await open();
+  await p.keyboard.press('Enter');
+  await shut();
+  await p.evaluate(() => document.querySelector('.figure-open').click());
+  await open();
+  await capture(p,'figure-large');
+  await p.evaluate(() => tell('home:go','start'));
+  await shut();
+});

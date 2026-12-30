@@ -234,7 +234,7 @@ function restore({ top = 0, spot }) {
  */
 async function go(name, part, { to = null } = {}) {
   const page = pageOf(name);
-  if (!page || document.querySelector('dialog[open]')) return false;
+  if (!page || document.querySelector('dialog[open]:not(.figure-large)')) return false; // a drawing that was made larger holds nothing that could be lost, and goes with its page
   if (page.to) return go(...page.to.split('#'), { to });
   // An active job, opened from the toolbar, is the one to watch in the Workshop.
   if (name === 'crew' && typeof part === 'string') part = { open: part };

@@ -53,8 +53,8 @@
       <div class="card">
         <div class="line" data-find="voice off mute silent quiet speak aloud text"><span>How I answer<small id="voiceHelp"></small></span>
           <div class="seg" id="voice" role="radiogroup" aria-label="How I answer"><button data-v="natural">Natural</button><button data-v="windows">Windows</button><button data-v="off">Text</button></div></div>
-        <label class="line" data-find="narrate tell announce quiet silent talk while working steps"><span>Say what I’m doing<small>While I work, I tell you each step. It stands on my bar either way.</small></span><input type="checkbox" class="switch" id="narrate"></label>
-        <label class="line" data-find="read aloud long answers speak cost"><span>Read long answers to the end<small>Costs more. Otherwise I say the beginning, and the rest when you say “go on”.</small></span><input type="checkbox" class="switch" id="readAll"></label>
+        <label class="line" data-find="narrate tell announce quiet silent talk while working steps"><span>Say what I’m doing<small>While I work, I tell you each step. It stands on my bar either way.</small></span><input type="checkbox" role="switch" class="switch" id="narrate"></label>
+        <label class="line" data-find="read aloud long answers speak cost"><span>Read long answers to the end<small>Costs more. Otherwise I say the beginning, and the rest when you say “go on”.</small></span><input type="checkbox" role="switch" class="switch" id="readAll"></label>
         <div class="line" data-find="talk phone live interrupt conversation"><span>Conversation<small id="conversationHelp"></small></span>
           <div class="seg" id="conversation" role="radiogroup" aria-label="Conversation"><button data-v="quick">Quick</button><button data-v="natural">Natural</button></div></div>
         <label class="line" id="talkLine" data-find="limit money cost minutes"><span>Most to spend on that in a day<small id="talkHelp"></small></span>
@@ -66,12 +66,12 @@
       <h2>“Hey Bob”</h2>
       <p class="lead">Call me from across the room, with your hands full.</p>
       <div class="card">
-        <label class="line" data-find="wake word listen microphone privacy name"><span>Listen for my name while I rest<small>Say “Hey Bob, open Chrome”. Until you call me, the sound stays on this PC.</small></span><input type="checkbox" class="switch" id="wakeWord"></label>
+        <label class="line" data-find="wake word listen microphone privacy name"><span>Listen for my name while I rest<small>Say “Hey Bob, open Chrome”. Until you call me, the sound stays on this PC.</small></span><input type="checkbox" role="switch" class="switch" id="wakeWord"></label>
         <div class="line" data-find="wake word sensitivity easily strict threshold"><span>How easily I wake<small id="wakeEaseHelp"></small></span>
           <div class="seg" id="wakeEase" role="radiogroup" aria-label="How easily I wake"><button data-v="strict">Strictly</button><button data-v="balanced">Balanced</button><button data-v="easy">Easily</button></div></div>
         <div class="stack" data-find="wake word test try hear name microphone" id="wakeTry"><span>Do I hear you?</span></div>
-        <label class="line" data-find="wake word bare name without hey"><span>Wake at my bare name<small>“Bob, open Chrome” is enough. Other words will wake me more often.</small></span><input type="checkbox" class="switch" id="wakeBare"></label>
-        <label class="line" data-find="wake word sound chime"><span>A quiet sound when I wake<small>So that you know without looking.</small></span><input type="checkbox" class="switch" id="wakeSound"></label>
+        <label class="line" data-find="wake word bare name without hey"><span>Wake at my bare name<small>“Bob, open Chrome” is enough. Other words will wake me more often.</small></span><input type="checkbox" role="switch" class="switch" id="wakeBare"></label>
+        <label class="line" data-find="wake word sound chime"><span>A quiet sound when I wake<small>So that you know without looking.</small></span><input type="checkbox" role="switch" class="switch" id="wakeSound"></label>
         <p class="note aside" id="wakeNote">If something only sounded like my name, the few words with it go to OpenAI before I notice. The microphone is off while I’m muted or the screen is locked.</p>
       </div>
     </section>
@@ -169,14 +169,14 @@
       <h2>At your mouse</h2>
       <p class="lead">What I offer right where you point: a ring around the pointer, and a line in the menu of your files and your browser.</p>
       <div class="card">
-        <label class="line" data-find="radial pie marking menu mouse pointer hold flick side button"><span>Ring at the mouse<small>Six places around the pointer, for what is under it: words, a picture, a file, a date and more.</small></span><input type="checkbox" class="switch" id="ring"></label>
+        <label class="line" data-find="radial pie marking menu mouse pointer hold flick side button"><span>Ring at the mouse<small>Six places around the pointer, for what is under it: words, a picture, a file, a date and more.</small></span><input type="checkbox" role="switch" class="switch" id="ring"></label>
         <div class="line" data-find="ring shortcut hotkey keyboard hold"><span>Keys to hold for the ring<small id="ringKeyHelp">Hold them, move towards a place, let go. Tap them, and the ring stays open.</small></span><button type="button" class="btn" id="ringKey" aria-describedby="ringKeyHelp">Set keys</button></div>
         <div class="line" data-find="ring thumb back forward mouse button"><span>Or a side button of your mouse<small>Most mice have two at the thumb. The one you choose does only this then.</small></span><div id="ringButton"></div></div>
-        <label class="line" data-find="ring icons words labels small"><span>Signs without words<small>When you no longer need the words.</small></span><input type="checkbox" class="switch" id="ringSigns"></label>
+        <label class="line" data-find="ring icons words labels small"><span>Signs without words<small>When you no longer need the words.</small></span><input type="checkbox" role="switch" class="switch" id="ringSigns"></label>
       </div>
       <!-- the places come from settings-ring.js -->
       <div class="card">
-        <label class="line" data-find="right-click context menu explorer files send to share"><span>“Ask Bob” in the right-click menu<small>For files and folders, with up to four things that fit them.</small></span><input type="checkbox" class="switch" id="askMenu"></label>
+        <label class="line" data-find="right-click context menu explorer files send to share"><span>“Ask Bob” in the right-click menu<small>For files and folders, with up to four things that fit them.</small></span><input type="checkbox" role="switch" class="switch" id="askMenu"></label>
       </div>
     </section>
 
@@ -206,9 +206,9 @@
       <h2>Start and updates</h2>
       <p class="lead">Whether I am there from the start, and whether I am the newest there is.</p>
       <div class="card">
-        <label class="line" data-find="login boot launch autostart"><span>Start with Windows<small>I wait quietly by the clock until you call me.</small></span><input type="checkbox" class="switch" id="launchAtLogin"></label>
+        <label class="line" data-find="login boot launch autostart"><span>Start with Windows<small>I wait quietly by the clock until you call me.</small></span><input type="checkbox" role="switch" class="switch" id="launchAtLogin"></label>
         <div class="line" id="version" data-find="version update upgrade newest release new"><span><b id="versionSaid">Bob</b><small id="versionHelp"></small></span><span class="pair"><button class="btn quiet" id="whatsNew">What’s new</button><button class="btn" id="versionAct">Check for updates</button></span></div>
-        <label class="line" data-find="update automatic check github daily"><span>Check for updates once a day<small>I ask GitHub and send nothing about you. You decide what is installed.</small></span><input type="checkbox" class="switch" id="updates"></label>
+        <label class="line" data-find="update automatic check github daily"><span>Check for updates once a day<small>I ask GitHub and send nothing about you. You decide what is installed.</small></span><input type="checkbox" role="switch" class="switch" id="updates"></label>
       </div>
     </section>
 
