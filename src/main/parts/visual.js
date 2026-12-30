@@ -226,7 +226,7 @@ module.exports = (ctx) => {
   /** Free, and nobody has to be asked for it: it can be done beside a job that is under way. */
   const light = (w) => !!w.subject && (w.form === 'refs' || (w.form === 'holo' && !!ctx.parts.holo?.known?.(w.subject)) || (w.form === 'build' && !!ctx.parts.buildplan?.start && (ctx.parts.buildplan.names || [w.subject.toLowerCase()]).some((n) => w.subject.toLowerCase().includes(n))));
   talk.use?.({
-    order: 8.35, // after the hologram, the text boxes and Discover, which know their own words; before the explanation on the board
+    heeds: 'limits', order: 8.35, // after the hologram, the text boxes and Discover, which know their own words; before the explanation on the board
     brief: true,
     match(text, { running, wasAsked, practice } = {}) {
       const open = asked && wasAsked && Date.now() - asked.at < REPLY_MS ? asked : null, state = now();

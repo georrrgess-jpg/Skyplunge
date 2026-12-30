@@ -87,11 +87,12 @@ test('refusing to go over budget ends the request', async (t) => {
 test('background talk does not end a running task', async (t) => {
   const r = rig(t);
   await r.talk.start();
-  r.script.push({ text: 'click 1 1 a\n', ms: 60 }, { text: 'ignore\n' }, { text: 'click 2 2 b\ndone Finished.\n' });
+  r.script.push({ text: 'click 1 1 a\n', ms: 60 }, { text: 'click 2 2 b\ndone Finished.\n' });
   r.talk.submit('do the thing');
   await sleep(25);
   r.say('Yeah, see you at six.');
   await r.idle();
+  assert.equal(r.requests.length, 2, 'and the job is not asked about it');
   assert.ok(r.log.includes('click 2'), r.log.join());
   assert.equal(r.captions.at(-1), 'Finished.');
 });

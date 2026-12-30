@@ -3,11 +3,15 @@
 // was said about it. Rows go over whole or are counted as left out, never cut in the middle of an address. A job that only
 // made a file of what others had found passes on what is in the file, so that a letter about it knows what it is about.
 const { lift } = require('./outcome');
+const { csv } = require('../web/result');
 
 const ALL = 14000; // letters for one job, from all that it goes on from
 const LEAST = 1500; // and for each of these at least so many
 const BEFORE = 2500; // for what these themselves were built on, if there is room
 const MADE = 500; // whoever says less than this has made something, and what is in it stands with those before
+
+const PICTURE = /\.(?:png|jpe?g|webp|gif)$/i;
+const LONG = 200; // letters of a text that is worth a file of its own
 
 const clean = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 const row = (cells) => `| ${cells.join(' | ')} |`;
@@ -36,8 +40,9 @@ function rowsIn(table, most) {
 
 /** One result within so many letters. */
 function within(job, most, tame) {
-  const { line, text, table, files } = brought(job);
-  const parts = [line, ...files.map((f) => `Saved as ${f}`)].filter(Boolean);
+  const { line, text, table, files } = brought(job), what = new Map((job.data?.things || []).map((t) => [t.path, t.what])), facts = Object.entries(job.data?.facts || {});
+  const parts = [line, ...files.map((f) => `Saved as ${f}${what.get(f) ? ` (${what.get(f)})` : ''}`), facts.length ? `Measured: ${facts.map(([k, v]) => `${k} ${v}`).join(', ')}` : '',
+    job.data?.picture && !files.some((f) => PICTURE.test(f)) ? `A picture of it: ${job.data.picture}` : ''].filter(Boolean);
   if (table) {
     const { text: rows, left } = rowsIn(table, Math.max(400, most - parts.join('\n').length));
     parts.push(rows, left > 0 ? `(${left} more rows are not here.)` : '');
@@ -86,4 +91,21 @@ function given(after, { fits, tame = (s) => s, all = ALL }) {
   });
 }
 
-module.exports = { given, brought, rowsIn, sources };
+/**
+ * The same as files, for a tool that opens them: what was made, a picture of it, rows as a table, writing as a text.
+ * @returns [{ path, what, kind, from }], or { name, text, what, from } for what has no file yet, see ../craft/inputs.js
+ */
+function handed(after, { fits, tame = (s) => s }) {
+  return sources(after, fits).filter((j) => j.result || j.data).flatMap((j) => {
+    const { text, table, files } = brought(j), from = tame(clean(j.title)), list = j.data?.things || files.map((f) => ({ path: f, what: '' }));
+    const out = list.map((t) => ({ ...t, from }));
+    // The sheet of a song that he judges it by is nothing for a film.
+    if (j.data?.picture && list[0]?.kind !== 'sound' && !files.some((f) => PICTURE.test(f))) out.push({ path: j.data.picture, what: 'a picture of it', kind: 'picture', from });
+    // What a file of it holds already is not handed on twice.
+    if (table && !files.some((f) => /\.(?:xlsx|csv)$/i.test(f))) out.push({ name: `${from.replace(/[\\/]+/g, ' ') || 'table'}.csv`, text: csv(table).toString().replace(/^\ufeff/, ''), what: `the ${table.rows.length} rows`, kind: 'table', from });
+    if (text.length > LONG && !j.data?.tool && !files.some((f) => /\.(?:docx|pdf|md|txt)$/i.test(f))) out.push({ name: `${from.replace(/[\\/]+/g, ' ') || 'text'}.md`, text, what: 'the whole text', kind: 'text', from });
+    return out;
+  });
+}
+
+module.exports = { given, handed, brought, rowsIn, sources };

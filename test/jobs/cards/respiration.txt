@@ -1,0 +1,82 @@
+wish: Make Anki cards from my lecture 3 respiration notes
+title: Cell respiration
+```
+deck: Biology::Cell respiration::Overview
+tags: biology respiration
+
+Q: In which molecule does cellular respiration store the energy of glucose?
+A: ATP
+S: Overview
+
+C: The overall equation is \(\ce{C6H12O6 + 6O2 -> {{c1::6CO2 + 6H2O}}}\).
+S: Overview
+
+deck: Biology::Cell respiration::Glycolysis
+Q: Where in the cell does glycolysis take place?
+A: In the cytosol
+E: It needs no oxygen, so it also runs when the chain stands still.
+S: Glycolysis
+
+C: Glycolysis splits one glucose into two molecules of {{c1::pyruvate}}.
+E: 6 carbons become 2 × 3 carbons.
+S: Glycolysis
+
+C: Glycolysis invests {{c1::2}} ATP and makes {{c2::4}} ATP.
+E: The net gain is 2 ATP and 2 NADH.
+S: Glycolysis
+
+Q: Which enzyme is the main control point of glycolysis?
+A: Phosphofructokinase
+S: Glycolysis
+
+Q: Why does a high level of ATP slow glycolysis down?
+A: ATP inhibits phosphofructokinase
+E: AMP, a sign of low energy, activates it.
+S: Glycolysis
+
+deck: Biology::Cell respiration::Krebs cycle
+Q: Which enzyme turns pyruvate into acetyl-CoA?
+A: Pyruvate dehydrogenase
+E: One carbon leaves as CO<sub>2</sub>, and NADH is made.
+S: Link reaction and Krebs cycle
+
+Q: What does acetyl-CoA join at the start of the Krebs cycle?
+A: Oxaloacetate
+E: Together they form citrate.
+S: Link reaction and Krebs cycle
+
+C: Each turn of the Krebs cycle gives {{c1::3}} NADH, {{c2::1}} FADH<sub>2</sub> and {{c3::1}} GTP.
+S: Link reaction and Krebs cycle
+
+Q: How many turns of the Krebs cycle does one glucose drive?
+A: Two
+E: One for each pyruvate.
+S: Link reaction and Krebs cycle
+
+deck: Biology::Cell respiration::Electron transport
+Q: Where does the electron transport chain lie?
+A: In the inner mitochondrial membrane
+S: Oxidative phosphorylation
+
+Q: What is the final electron acceptor of the electron transport chain?
+A: Oxygen
+E: It becomes water.
+S: Oxidative phosphorylation
+
+C: The making of ATP by protons that flow back through ATP synthase is called {{c1::chemiosmosis}}.
+S: Oxidative phosphorylation
+
+Q: Why does FADH<sub>2</sub> give less ATP than NADH?
+A: It enters at complex II and moves fewer protons
+E: About 1.5 ATP instead of 2.5.
+S: Oxidative phosphorylation
+
+Q: What is the use of fermentation for a cell without oxygen?
+A: It regenerates NAD<sup>+</sup>, so that glycolysis can go on
+S: Without oxygen
+
+Q: Which product does pyruvate become in yeast without oxygen, unlike in muscle?
+A: Ethanol and CO<sub>2</sub>
+E: In muscle it becomes lactate.
+S: Without oxygen
+```

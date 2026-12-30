@@ -111,4 +111,4 @@ function startsElsewhere(request, { front = '', known = (name) => !!siteFor(name
   return false;
 }
 
-module.exports = { wishes, leftOut, unsaid, values, startsElsewhere, VERBS };
+module.exports = { SIGNS, wishes, leftOut, unsaid, values, startsElsewhere, VERBS };

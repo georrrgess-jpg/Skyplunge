@@ -1,0 +1,350 @@
+request: something to write invoices and print them, for my small business
+title: Print Ready Invoices
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invoice</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M7 3h18v26l-4.5-3-4.5 3-4.5-3L7 29Z' fill='%231f5c46'/><path d='M11 10h10M11 15h10M11 20h5' stroke='white' stroke-width='2' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Invoices</h1>
+    <div class="buttons">
+      <button type="button" id="print" class="main">Print or save as PDF</button>
+      <button type="button" id="next">New invoice</button>
+      <button type="button" id="settings">My business</button>
+      <button type="button" id="export">Export</button>
+      <button type="button" id="import">Import</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="status" role="status"></p>
+  </header>
+
+  <main class="paper">
+    <div class="head">
+      <div>
+        <p class="business" id="businessName"></p>
+        <p class="address" id="businessAddress"></p>
+      </div>
+      <h2>Invoice</h2>
+    </div>
+    <div class="facts">
+      <div class="field wide"><label for="customer">Bill to</label><textarea id="customer" rows="4" placeholder="Name and address"></textarea></div>
+      <div class="numbers">
+        <div class="field"><label for="number">Invoice number</label><input id="number" type="text"></div>
+        <div class="field"><label for="date">Date</label><input id="date" type="date"></div>
+        <div class="field"><label for="due">Pay by</label><input id="due" type="date"></div>
+      </div>
+    </div>
+
+    <table>
+      <thead><tr><th scope="col">What</th><th scope="col">Quantity</th><th scope="col">Price each</th><th scope="col">Amount</th><th class="no-print"><span class="hidden">Remove</span></th></tr></thead>
+      <tbody id="lines"></tbody>
+    </table>
+    <button type="button" id="add" class="no-print">Add a line</button>
+
+    <dl class="sums">
+      <div><dt>Subtotal</dt><dd id="subtotal"></dd></div>
+      <div id="taxLine"><dt id="taxName"></dt><dd id="tax"></dd></div>
+      <div class="total"><dt>Total</dt><dd id="total"></dd></div>
+    </dl>
+
+    <div class="field"><label for="note">Note</label><textarea id="note" rows="2" placeholder="Thank you for your order."></textarea></div>
+    <footer id="businessFoot"></footer>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <form method="dialog" id="business">
+      <h2 id="dialogTitle">My business</h2>
+      <p>This stands on every invoice. It stays in this browser.</p>
+      <label for="setName">Name</label><input id="setName" type="text" required>
+      <label for="setAddress">Address, phone, email</label><textarea id="setAddress" rows="4"></textarea>
+      <label for="setFoot">At the bottom: bank account, tax number</label><textarea id="setFoot" rows="3"></textarea>
+      <div class="three">
+        <div><label for="setCurrency">Currency</label><select id="setCurrency"></select></div>
+        <div><label for="setTaxName">Tax is called</label><input id="setTaxName" type="text"></div>
+        <div><label for="setTax">Tax in %</label><input id="setTax" type="text" inputmode="decimal"></div>
+        <div><label for="setDays">Days to pay</label><input id="setDays" type="number" min="0" max="365"></div>
+      </div>
+      <p id="setWrong" class="wrong" role="alert"></p>
+      <div class="buttons"><button type="submit" class="main">Save</button><button type="button" id="cancel">Cancel</button></div>
+    </form>
+  </dialog>
+  <script src="invoice.js"></script>
+</body>
+</html>
+=== style.css ===
+:root { color-scheme: light; --desk: #e4e9e5; --paper: #ffffff; --ink: #18211d; --soft: #55625b; --line: #c9d2cc; --accent: #1f5c46; --wrong: #a4262c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--desk); color: var(--ink); font: 1rem/1.45 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); cursor: pointer; }
+button:hover { border-color: var(--accent); }
+.main { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; max-width: 860px; margin: 0 auto; padding: 20px 16px 14px; }
+.bar h1 { margin: 0 auto 0 0; font-size: 1.4rem; }
+.bar p { flex-basis: 100%; min-height: 1.45em; margin: 0; color: var(--soft); }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.paper { max-width: 860px; margin: 0 auto 40px; padding: clamp(18px, 6vw, 64px); background: var(--paper); box-shadow: 0 2px 14px rgb(20 40 30 / 0.16); }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 36px; }
+.head h2 { margin: 0; font-size: clamp(1.6rem, 6vw, 2.4rem); font-weight: 400; color: var(--accent); }
+.business { margin: 0; font-size: 1.2rem; font-weight: 700; }
+.address { margin: 4px 0 0; white-space: pre-line; color: var(--soft); overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); gap: 32px; margin-bottom: 32px; }
+.numbers { display: grid; gap: 8px; align-content: start; }
+.field label { display: block; margin-bottom: 2px; color: var(--soft); font-size: 0.9rem; }
+.paper input, .paper textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: none; }
+textarea { display: block; resize: vertical; field-sizing: content; }
+::placeholder { color: #66736c; opacity: 1; }
+input[aria-invalid='true'] { border-color: var(--wrong) !important; }
+
+table { width: 100%; border-collapse: collapse; }
+th { padding: 6px; border-bottom: 2px solid var(--ink); text-align: right; font-size: 0.9rem; }
+th:first-child { text-align: left; }
+td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:nth-child(2) { width: 90px; }
+td:nth-child(3) { width: 130px; }
+td:nth-child(2) input, td:nth-child(3) input, .amount { text-align: right; font-variant-numeric: tabular-nums; }
+.amount { width: 130px; padding-top: 16px; white-space: nowrap; }
+td:last-child { width: 48px; }
+.remove { width: 44px; padding: 0; border: 0; font-size: 1.3rem; color: var(--soft); }
+#add { margin-top: 12px; }
+
+.sums { width: min(320px, 100%); margin: 24px 0 28px auto; }
+.sums div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; }
+.sums div[hidden] { display: none; }
+.sums dd { margin: 0; font-variant-numeric: tabular-nums; }
+.total { border-top: 2px solid var(--ink); font-size: 1.3rem; font-weight: 700; }
+footer { margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--soft); font-size: 0.9rem; white-space: pre-line; overflow-wrap: anywhere; }
+footer:empty { display: none; }
+
+dialog { width: min(560px, calc(100vw - 24px)); padding: 24px; border: 0; border-radius: 14px; }
+dialog::backdrop { background: rgb(12 30 22 / 0.5); }
+dialog h2, dialog p { margin: 0 0 8px; }
+dialog p { color: var(--soft); }
+dialog label { display: block; margin: 10px 0 4px; }
+dialog input, dialog textarea, dialog select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 0 12px; align-items: end; }
+dialog .wrong { min-height: 1.45em; margin: 8px 0; color: var(--wrong); }
+
+@media (max-width: 620px) {
+  .facts { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tr { display: grid; grid-template-columns: 1fr 1.4fr 1.4fr 44px; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  td, td:nth-child(n) { width: auto; padding: 0; border: 0; }
+  td:first-child { grid-column: 1 / -1; }
+  .amount { align-self: center; }
+}
+
+@page { size: A4; margin: 18mm 16mm; }
+@media print {
+  body { background: none; font-size: 10.5pt; }
+  .bar, .no-print, td:last-child, dialog { display: none !important; }
+  .paper { max-width: none; margin: 0; padding: 0; box-shadow: none; }
+  .paper input, .paper textarea { min-height: 0; padding: 0; border: 0; resize: none; }
+  .amount { padding-top: 6px; }
+  .field:has(textarea:placeholder-shown), .field:has(input[type='date']:not(:valid)) { display: none; }
+  ::placeholder { color: transparent; }
+  input[type='date']::-webkit-calendar-picker-indicator { display: none; }
+  .numbers .field { display: grid; grid-template-columns: 30mm 1fr; align-items: baseline; }
+  tr.empty { display: none; }
+  tr, .sums, footer { break-inside: avoid; }
+}
+=== invoice.js ===
+'use strict';
+(() => {
+  // Until "My business" is filled in, this stands on the paper.
+  const BUSINESS = { name: 'Your business', address: 'Press “My business” to fill this in.', foot: '', currency: 'EUR', taxName: 'VAT', tax: 0, days: 14 };
+  const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'CAD', 'AUD', 'SEK', 'DKK', 'NOK', 'PLN', 'CZK', 'JPY', 'INR'];
+  const KEY = 'invoice-1';
+  const $ = (id) => document.getElementById(id);
+  const day = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const inDays = (count) => { const date = new Date(); date.setDate(date.getDate() + count); return day(date); };
+  const emptyLine = () => ({ what: '', quantity: '1', price: '' });
+  const fresh = (number, days) => ({ number, customer: '', date: inDays(0), due: inDays(days), note: '', lines: [emptyLine()] });
+
+  let business = { ...BUSINESS }, invoice = fresh(`${new Date().getFullYear()}-001`, BUSINESS.days);
+
+  /** Takes over only what has the right kind, from this browser or from a file. */
+  function take(data) {
+    if (!data || typeof data !== 'object' || !data.invoice || !Array.isArray(data.invoice.lines)) throw new Error('not an invoice');
+    const fit = (form, from) => Object.fromEntries(Object.entries(form).map(([key, value]) => [key, typeof from?.[key] === typeof value ? from[key] : value]));
+    business = fit(BUSINESS, data.business);
+    if (!CURRENCIES.includes(business.currency)) business.currency = BUSINESS.currency;
+    invoice = { ...fit(fresh('', 0), { ...data.invoice, lines: null }), lines: data.invoice.lines.map((line) => fit(emptyLine(), line)) };
+    if (!invoice.lines.length) invoice.lines.push(emptyLine());
+  }
+
+  let quiet = 0;
+  function tell(text) {
+    $('status').textContent = text;
+    clearTimeout(quiet);
+    quiet = setTimeout(() => { $('status').textContent = ''; }, 6000);
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ business, invoice })); } catch { tell('This browser does not keep the invoice. Export it before you close the page.'); }
+  }
+
+  /** "1.234,50", "1,234.50" or "12.5" as a number, or NaN. Empty is 0. */
+  function read(text) {
+    let s = String(text).replace(/[\s'’]/g, '');
+    if (!s) return 0;
+    const comma = s.lastIndexOf(','), dot = s.lastIndexOf('.');
+    if (comma >= 0 && dot >= 0) s = comma > dot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+    else s = s.replace(',', '.');
+    return /^-?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
+  }
+
+  // Money is counted in the smallest coin, so that the sum on paper is the sum of the lines.
+  const format = () => new Intl.NumberFormat(undefined, { style: 'currency', currency: business.currency });
+  const coins = () => 10 ** format().resolvedOptions().maximumFractionDigits;
+  const money = (count) => format().format(count / coins());
+  const round = (number) => Math.sign(number) * Math.round(Math.abs(number) + 1e-7);
+  const amount = (line) => round((read(line.quantity) || 0) * (read(line.price) || 0) * coins());
+
+  function sums() {
+    const subtotal = invoice.lines.reduce((sum, line) => sum + amount(line), 0), tax = round(subtotal * business.tax / 100);
+    invoice.lines.forEach((line, i) => {
+      const tr = $('lines').children[i];
+      tr.querySelector('.amount').textContent = money(amount(line));
+      tr.classList.toggle('empty', !line.what.trim() && !line.price.trim()); // is not printed
+    });
+    $('subtotal').textContent = money(subtotal);
+    $('tax').textContent = money(tax);
+    $('taxName').textContent = `${business.taxName} ${business.tax.toLocaleString()}%`;
+    $('taxLine').hidden = !business.tax;
+    $('total').textContent = money(subtotal + tax);
+  }
+
+  function row(line) {
+    const tr = document.createElement('tr');
+    const cell = (key, label) => {
+      const td = document.createElement('td'), input = document.createElement('input');
+      input.type = 'text';
+      input.value = line[key];
+      input.setAttribute('aria-label', label);
+      input.placeholder = label;
+      if (key !== 'what') input.inputMode = 'decimal';
+      input.addEventListener('input', () => {
+        line[key] = input.value;
+        if (key !== 'what') input.setAttribute('aria-invalid', String(Number.isNaN(read(input.value))));
+        sums();
+        save();
+      });
+      input.addEventListener('change', () => { // on paper all prices are written the same way
+        const number = read(line.price);
+        if (key !== 'price' || !line.price.trim() || Number.isNaN(number)) return;
+        const digits = format().resolvedOptions().maximumFractionDigits;
+        input.value = line.price = number.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: Math.max(digits, 4), useGrouping: false });
+        save();
+      });
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+      td.append(input);
+      return td;
+    };
+    const total = document.createElement('td'), last = document.createElement('td'), remove = document.createElement('button');
+    total.className = 'amount';
+    remove.type = 'button';
+    remove.className = 'remove';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', 'Remove this line');
+    remove.addEventListener('click', () => {
+      invoice.lines.splice(invoice.lines.indexOf(line), 1);
+      if (!invoice.lines.length) invoice.lines.push(emptyLine());
+      drawLines();
+      save();
+      $('add').focus();
+    });
+    last.append(remove);
+    tr.append(cell('what', 'What'), cell('quantity', 'Quantity'), cell('price', 'Price each'), total, last);
+    return tr;
+  }
+  function drawLines() { $('lines').replaceChildren(...invoice.lines.map(row)); sums(); }
+  function add() {
+    invoice.lines.push(emptyLine());
+    drawLines();
+    save();
+    $('lines').lastElementChild.querySelector('input').focus();
+  }
+
+  function draw() {
+    $('businessName').textContent = business.name;
+    $('businessAddress').textContent = business.address;
+    $('businessFoot').textContent = business.foot;
+    for (const key of ['number', 'customer', 'date', 'due', 'note']) $(key).value = invoice[key];
+    drawLines();
+    document.title = `Invoice ${invoice.number}`; // the browser proposes it as the name of the PDF
+  }
+
+  for (const key of ['number', 'customer', 'date', 'due', 'note']) {
+    $(key).addEventListener('input', () => { invoice[key] = $(key).value; document.title = `Invoice ${invoice.number}`; save(); });
+  }
+  $('add').addEventListener('click', add);
+  $('print').addEventListener('click', () => window.print());
+  $('next').addEventListener('click', () => {
+    if (!window.confirm('Begin a new invoice? This one is cleared. Export or print it first if you still need it.')) return;
+    const number = invoice.number.replace(/\d+$/, (digits) => String(Number(digits) + 1).padStart(digits.length, '0'));
+    invoice = fresh(number, business.days);
+    draw();
+    save();
+    $('customer').focus();
+  });
+
+  const SET = { setName: 'name', setAddress: 'address', setFoot: 'foot', setCurrency: 'currency', setTaxName: 'taxName', setTax: 'tax', setDays: 'days' };
+  $('setCurrency').append(...CURRENCIES.map((code) => new Option(code, code)));
+  $('settings').addEventListener('click', () => {
+    for (const [id, key] of Object.entries(SET)) $(id).value = business.name === BUSINESS.name && (key === 'name' || key === 'address') ? '' : business[key];
+    $('setWrong').textContent = '';
+    $('dialog').showModal();
+  });
+  $('cancel').addEventListener('click', () => $('dialog').close());
+  $('business').addEventListener('submit', (e) => {
+    const tax = read($('setTax').value);
+    if (!(tax >= 0 && tax <= 100)) { e.preventDefault(); $('setWrong').textContent = 'The tax has to be a number from 0 to 100.'; $('setTax').focus(); return; }
+    for (const [id, key] of Object.entries(SET)) business[key] = $(id).value.trim();
+    Object.assign(business, { tax, days: Number(business.days) || 0 });
+    draw();
+    save();
+    tell('Saved. It stands on every invoice from now on.');
+  });
+
+  $('export').addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify({ business, invoice }, null, 2)], { type: 'application/json' }));
+    link.download = `invoice-${invoice.number.replace(/[^\w-]+/g, '_')}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    tell('Saved in your downloads.');
+  });
+  $('import').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', async () => {
+    const [file] = $('file').files;
+    $('file').value = '';
+    if (!file) return;
+    try { take(JSON.parse(await file.text())); draw(); save(); tell('Opened.'); } catch { tell('This file is not an invoice that was exported here.'); }
+  });
+
+  try { const kept = localStorage.getItem(KEY); if (kept) take(JSON.parse(kept)); } catch { /* it begins empty */ }
+  draw();
+})();
+=== README.md ===
+# Invoices
+
+Open `index.html` with a double click. Press **My business** first: name, address, bank account, currency, tax and days to pay are asked for once and stand on every invoice.
+
+- Enter in a line begins the next one. **Print or save as PDF** opens the print window; choose "Save as PDF" there for a file.
+- **New invoice** counts the number up. The page holds one invoice at a time, so print or export the old one first.
+- Everything stays in this browser. **Export** saves the invoice as a file, **Import** opens it again.
+
+What has to stand on an invoice differs by country (tax number, for example). Please check once what applies to you.
+```

@@ -1,0 +1,144 @@
+tool: cards
+wish: turn my cell notes into 12 anki cards
+rounds: 2
+=====
+title: Cell
+```
+deck: Cell
+tags: cell
+
+Q: Do prokaryotic cells have a nucleus?
+A: No
+S: page 1
+
+Q: Is the cell membrane a phospholipid bilayer?
+A: Yes, it is.
+S: page 1
+
+Q: What are diffusion, osmosis and active transport?
+A: Diffusion goes from high to low concentration. Osmosis is the diffusion of water. Active transport needs energy.
+S: page 2
+
+Q: What does the Golgi apparatus do?
+A: modifies proteins; sorts proteins; packs them into vesicles
+S: page 2
+
+Q: What is made in the nucleolus?
+A: Ribosomal RNA
+S: page 2
+
+Q: Which RNA does the nucleolus make?
+A: Ribosomal RNA
+S: page 2
+
+Q: Where do the light reactions take place?
+A: In the thylakoid membranes
+S: page 3
+
+Q: Where in the chloroplast do the light reactions take place?
+A: In the thylakoid membranes
+S: page 3
+
+Q: Who first described cells in 1665, looking at cork through a microscope?
+A: Robert Hooke
+S: page 1
+
+Q: How many Na+ does the sodium-potassium pump move out for each ATP?
+A: 5 Na+
+S: page 2
+
+Q: Why do they need it?
+A: For ATP synthase
+S: page 3
+
+C: The cell membrane has {{c1::a}} bilayer of phospholipids.
+S: page 1
+```
+=====
+score: 3
+wrong: yes-or-no cards | duplicates | several facts in one answer | Hooke is not in the notes
+```change
+<<<<
+Q: Do prokaryotic cells have a nucleus?
+A: No
+====
+Q: Where does the DNA of prokaryotic cells lie?
+A: In the nucleoid, free in the cytoplasm
+>>>>
+<<<<
+Q: Is the cell membrane a phospholipid bilayer?
+A: Yes, it is.
+====
+Q: Which parts of the phospholipids face the water?
+A: The hydrophilic heads
+>>>>
+<<<<
+Q: Which RNA does the nucleolus make?
+A: Ribosomal RNA
+S: page 2
+
+====
+>>>>
+<<<<
+Q: Who first described cells in 1665, looking at cork through a microscope?
+A: Robert Hooke
+====
+Q: Which organelles have a pH of 7 inside?
+A: Lysosomes
+>>>>
+```
+=====
+score: 5
+wrong: the pages are made up | the pump moves 3 Na+ | several facts in one answer
+```
+deck: The cell
+tags: cell
+
+Q: Where does the DNA of prokaryotic cells lie?
+A: In the nucleoid, free in the cytoplasm
+S: Biology, week 4: the cell
+
+Q: Which parts of the phospholipids face the water?
+A: The hydrophilic heads
+S: Membrane and transport
+
+C: Osmosis is the diffusion of {{c1::water::what?}} through a selectively permeable membrane.
+S: Membrane and transport
+
+Q: What does active transport need that diffusion does not?
+A: Energy (ATP)
+S: Membrane and transport
+
+Q: How many Na<sup>+</sup> does the sodium-potassium pump move out of the cell for each ATP?
+A: 3 Na<sup>+</sup>
+E: In return, 2 K<sup>+</sup> come in.
+S: Membrane and transport
+
+Q: Why does a plant cell not burst in a hypotonic solution?
+A: Its wall holds against the pressure
+S: Membrane and transport
+
+Q: Which organelle packs proteins into vesicles?
+A: The Golgi apparatus
+S: Organelles
+
+Q: What is made in the nucleolus?
+A: Ribosomal RNA
+S: Organelles
+
+Q: At about which pH do the enzymes of lysosomes work best?
+A: pH 5
+S: Organelles
+
+Q: Where in the chloroplast do the light reactions take place?
+A: In the thylakoid membranes
+S: Mitochondria and chloroplasts
+
+Q: What are the folds (cristae) of the inner mitochondrial membrane good for?
+A: More surface for ATP synthase
+S: Mitochondria and chloroplasts
+
+Q: Why does the ratio of surface to volume fall when a cell grows?
+A: The volume rises faster than the surface
+S: Surface and volume
+```

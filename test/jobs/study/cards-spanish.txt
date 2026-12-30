@@ -1,0 +1,111 @@
+tool: cards
+wish: make an Anki deck with 20 Spanish words for the airport, in both directions
+=====
+title: En el aeropuerto
+```
+deck: Spanish::At the airport::Getting there
+tags: spanish airport
+
+Q: el aeropuerto
+A: the airport
+both: yes
+
+Q: el vuelo
+A: the flight
+E: Mi vuelo sale a las ocho. (My flight leaves at eight.)
+both: yes
+
+Q: el billete de avión
+A: the plane ticket
+E: In Latin America: <b>el boleto</b> or <b>el pasaje</b>.
+both: yes
+
+Q: la salida
+A: the departure
+E: It is also the word for an exit.
+both: yes
+
+Q: la llegada
+A: the arrival
+E: From <i>llegar</i>, to arrive.
+both: yes
+
+Q: el retraso
+A: the delay
+E: El vuelo tiene un retraso de una hora. (The flight is an hour late.)
+both: yes
+
+Q: la aerolínea
+A: the airline
+both: yes
+
+deck: Spanish::At the airport::Luggage and checks
+tags: spanish airport luggage
+
+Q: el equipaje
+A: the luggage
+E: Always singular: <i>mi equipaje</i>.
+both: yes
+
+Q: el equipaje de mano
+A: the hand luggage
+E: <i>la mano</i> is the hand.
+both: yes
+
+Q: la maleta
+A: the suitcase
+both: yes
+
+Q: facturar
+A: to check in (luggage)
+E: ¿Quiere facturar la maleta? (Do you want to check in the suitcase?)
+both: yes
+
+Q: el mostrador de facturación
+A: the check-in desk
+both: yes
+
+Q: el pasaporte
+A: the passport
+both: yes
+
+Q: la aduana
+A: customs
+E: ¿Algo que declarar? (Anything to declare?)
+both: yes
+
+Q: el control de seguridad
+A: the security check
+both: yes
+
+deck: Spanish::At the airport::On board
+tags: spanish airport plane
+
+Q: la puerta de embarque
+A: the boarding gate
+E: <i>la puerta</i> is the door, <i>embarcar</i> to board.
+both: yes
+
+Q: la tarjeta de embarque
+A: the boarding pass
+both: yes
+
+Q: el asiento
+A: the seat
+E: un asiento de ventanilla (a window seat)
+both: yes
+
+Q: despegar
+A: to take off (plane)
+E: The opposite is <b>aterrizar</b>.
+both: yes
+
+Q: aterrizar
+A: to land
+E: From <i>tierra</i>, the ground.
+both: yes
+```
+=====
+score: 9
+wrong: nothing
+done Your deck with 20 words for the airport is ready, each asked both ways.

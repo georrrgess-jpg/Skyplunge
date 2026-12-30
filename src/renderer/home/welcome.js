@@ -234,6 +234,7 @@ export async function mount(el, { call, on, ui }) {
       title: 'Now try me',
       text: 'Press one of these, or say it.',
       body: [h('div', { class: 'says' }, ...way), said,
+        h('p', { class: 'note' }, 'I can make things too: a 3D model, a beat, a poster, slides. You find them in the Studio, one of the tabs in the Workshop.'),
         h('p', { class: 'note' }, 'Later, press ', keys(s.shortcut), ' in any program and just say what you want. I am not perfect, so look over what I do when it matters.')],
       next: 'Done',
     };
