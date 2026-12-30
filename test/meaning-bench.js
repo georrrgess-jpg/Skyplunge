@@ -1,6 +1,6 @@
 'use strict';
-// Does he do what was meant, all of it and nothing else? Requests as people really speak them (corpus/meaning-*.js, format in
-// corpus/meaning-format.md) go through the real session with all its parts on the pretend PC of all-parts.js. No model is asked:
+// Does he do what was meant, all of it and nothing else? Requests as people really speak them (meaning/*.js, format in
+// meaning/format.md) go through the real session with all its parts on the pretend PC of all-parts.js. No model is asked:
 // what would go to it is only noted down.
 //
 //   node test/meaning-bench.js known|held|all        the table
@@ -215,7 +215,7 @@ if (require.main === module && process.argv[2] === '--worker') process.on('messa
 else if (require.main === module) (async () => {
   const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? '' : process.argv[i + 1] || ' '; }, which = process.argv[2] || 'known';
   const files = { known: ['known-a', 'known-b'], held: ['held'], all: ['known-a', 'known-b', 'held'] }[which] || [which], out = {};
-  const part = (names) => names.flatMap((f) => { const m = optional(`./corpus/meaning-${f}.js`) || []; return m.map((e, i) => ({ ...e, id: `${f.at(-1)}${i}` })); });
+  const part = (names) => names.flatMap((f) => { const m = optional(`./meaning/${f}.js`) || []; return m.map((e, i) => ({ ...e, id: `${f.at(-1)}${i}` })); });
   const sets = which === 'all' ? [['Known', part(['known-a', 'known-b'])], ['Unseen', part(['held'])]] : [[which === 'held' ? 'Unseen' : 'Known', part(files)]];
   const only = process.argv.includes('--each') && !/^-/.test(arg('--each').trim()) ? arg('--each').trim() : '';
   for (const [name, list] of sets) {

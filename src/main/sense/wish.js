@@ -8,7 +8,6 @@
 // It never decides what a wish means. Where it is not sure, a piece stays with the one before it, so that no word is lost.
 const { straight } = require('../language');
 const { remembered } = require('../later');
-const { mended } = require('../mended');
 const { unquoted } = require('../crew/clauses');
 const { VERB, TWOFOLD } = require('./verbs');
 
@@ -45,7 +44,7 @@ const NOUNS = new RegExp(`\\b(?:${NUMBER}|left|right|up|down|on|off|to|next|prev
 const SWITCH = new RegExp(`^(?:(?:the|system|my) )*(?:volume|brightness|sound|music|timer|alarm|wi-?fi|bluetooth|dark mode|mic(?:rophone)?|(?!\\w+days? )\\p{Lu}[\\w ]{2,20}) (?:(?:up|down|on|off|left|right|to|at|for|full screen|louder|quieter)\\b|${NUMBER}\\b)`, 'u');
 /** "It should be in blue", "they have to fit on one page": how the thing before is to turn out. */
 const SHOULD = /^(?:it|they|that|this|these|those|the [\w ]{2,30}?|everything|nothing|each(?: \w+)?|all of (?:it|them)|my [\w ]{2,20}?)(?:'s| is| are)? ?(?:should(?:n'?t)?|must(?:n'?t)?|has to|have to|needs? to|can(?:'?t| ?not| only)?|supposed to|ought to|got to|doesn'?t (?:have|need) to|don'?t (?:have|need) to|may(?: not)?|will (?:need|have) to)\b/i;
-const SAYS = /^(?:i(?:'m|'ve|'ll|'d)?|we(?:'re|'ve|'ll)?|he(?:'s)?|she(?:'s)?|they(?:'re|'ve)?|it(?:'s|'ll)?|there(?:'s)?|that(?:'s)?|this(?: \w+)?(?: is|'s| looks| sounds| has)|these are|those are|you(?:'re|'ve)?|my [\w ]{1,30}? (?:is|are|was|has|have|needs|wants|said|says|just|keeps)|(?:the|our|his|her|their) [\w ]{1,40}? (?:is|are|was|were|has|have|looks?|sounds?|seems?|feels?|keeps?|needs?|wants|won'?t|doesn'?t|isn'?t|aren'?t|says|said)|nobody|everyone|everybody|someone|somebody)(?![\w'])/i;
+const SAYS = /^(?:i(?:'m|'ve|'ll|'d)?|we(?:'re|'ve|'ll)?|he(?:'s)?|she(?:'s)?|they(?:'re|'ve)?|it(?:'s|'ll)?|there(?:'s)?|that(?:'s)?|this(?: \w+)?(?: is|'s| looks| sounds| has)|these are|those are|you(?:'re|'ve)?|my [\w' ]{1,30}? (?:is|are|was|has|have|needs|wants|said|says|just|keeps)|(?:the|our|his|her|their) [\w' ]{1,40}? (?:is|are|was|were|has|have|looks?|sounds?|seems?|feels?|keeps?|needs?|wants|won'?t|doesn'?t|isn'?t|aren'?t|says|said)|nobody|everyone|everybody|someone|somebody)(?![\w'])/i;
 const QUESTION = /^(?:what(?:'s|'re)?|who(?:'s)?|where(?:'s)?|why(?:'s)?|how(?:'s| (?:\w+ (?:is|are)|many|much|long|far|do|does|did|is|are|can|come|about))|which|when(?:'s| is| are| do| does)|is|are|do|does|did|am|has|have (?:i|we|you)|can i|should i|was|were|will (?:it|the)|any)(?![\w'])/i;
 
 // --- where a sentence may be cut ---------------------------------------------------------------------
@@ -150,12 +149,7 @@ function inner(rest) {
 const REASON = /^(?:(?:the|that|this) )?[\w-]+(?:'s| is| are| looks?| sounds?| runs?) (?:too|not|a bit|so|very|risky|ugly|cheesy|plenty|enough|fine|good|better|wrong|boring|\w+y$)/i;
 /** @returns { text, parts: [{ text, then, when, not: [], theirs }], keep: [], off: [], said: [] , turned, asks } */
 function read(text) {
-  const plain = straight(text), whole = plain.length > LONGEST ? plain.slice(0, LONGEST) : plain, put = mended(whole), out = { text: put, parts: [], keep: [], off: [], context: [], turned: false, first: false };
-  if (put !== whole) {
-    out.turned = true;
-    const left = new Set(words(put)), was = words(whole).filter((w) => !left.has(w) && !SMALL.has(w) && !i(`^${TURN}$`).test(w));
-    if (was.length && was.length < 6) out.off.push(was.join(' '));
-  }
+  const plain = straight(text), whole = plain.length > LONGEST ? plain.slice(0, LONGEST) : plain, put = whole, out = { text: put, parts: [], keep: [], off: [], context: [], turned: false, first: false };
   const { parts } = out;
   let waiting = [], lead = '', then = false, first = false, open = null, carried = false, either = null, before = null, mild = false; // conditions that come before what they are for
   const last = () => parts.at(-1);
