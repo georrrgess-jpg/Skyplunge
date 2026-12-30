@@ -7,6 +7,7 @@ const path = require('path');
 const { look, bib, letters, lacks } = require('../latex/project');
 const build = require('../latex/build');
 const given = require('../study/given');
+const { heard } = require('../study/phrases');
 const { preview } = require('../notebook/data');
 const { make: zip } = require('../../rules/pages');
 
@@ -96,10 +97,8 @@ async function prepare({ ctx, request, project, after = [], signal, step = () =>
   }
   const has = bib(own).entries;
   if (own.trim()) out.push(`refs.bib lies there with these keys: ${has.map((e) => e.key).join(', ')}.${works.length ? '' : `\n${has.slice(0, 60).map((e) => `[${e.key}] ${e.fields.author || e.fields.editor || ''} (${e.fields.year || e.fields.date || 'n.d.'}). ${e.fields.title || ''}. ${e.fields.journal || e.fields.booktitle || e.fields.publisher || ''}`).join('\n')}`}`);
-  let equation = null;
-  try { equation = require('../study/equation'); } catch {}
-  const spoken = equation?.inside?.(request) || [];
-  if (spoken.length) out.push(`Formulas as heard, use exactly these:\n${spoken.map((e) => `“${e.said}” is ${e.latex}`).join('\n')}`);
+  const spoken = heard(request);
+  if (spoken.length) out.push(`Formulas as heard, use exactly these:\n${spoken.map((e) => `“${e.said}” is ${e.latex}${e.notes.length ? ` (${e.notes.join(' ')})` : ''}`).join('\n')}`);
   const tool = build.engine();
   out.push(tool ? `It becomes a PDF with ${tool.kind === 'tectonic' ? 'Tectonic' : tool.miktex ? 'MiKTeX' : 'TeX Live'} on their PC.` : 'There is no TeX on their PC, so you will not see the pages; the project goes to Overleaf. Be all the more careful.');
   const pdfs = ctx.parts?.toolkit?.inside?.darkroom;
