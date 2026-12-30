@@ -327,7 +327,7 @@ function read(text) {
         continue;
       }
       if (waiting.length && !open) { waiting.push(s); continue; }
-      if (open && !(hard && /^(?:don'?t|do not|never)/i.test(s))) (open.not.push(s), (open.text += !/\b(?:i|you|we|they|he|she|it|that|to)$/i.test(open.text) && /^(?:don'?t|do not|never|not|leave|no (?!i|you|he|she|it|we|they|that)\w)/i.test(s) ? `, but ${s}` : `${joint.includes(',') || joined ? ', ' : ' '}${s}`));
+      if (open && !(hard && /^(?:don'?t|do not|never)/i.test(s))) (open.not.push(s), (open.text += !/\b(?:so|because|as|that) (?:i|you|we|they|he|she|it)$|\bto$/i.test(open.text) && /^(?:don'?t|do not|never|not|leave|no (?!i|you|he|she|it|we|they|that)\w)/i.test(s) ? `, but ${s}` : `${joint.includes(',') || joined ? ', ' : ' '}${s}`));
       else out.keep.push(s);
       continue;
     }
