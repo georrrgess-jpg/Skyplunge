@@ -68,9 +68,22 @@ function pictures(folder) {
   return names;
 }
 
+// Steps that change each point by itself. A photo of 24 megapixels takes 30 seconds for a handful of them, a small one three;
+// so when it is made smaller right after them anyway, that is done before them. The result is the same to the eye.
+const POINTWISE = new Set(['levels', 'curves', 'brightness', 'exposure', 'temperature', 'mono', 'hue', 'vibrance', 'tones']);
+function sooner(steps) {
+  const out = [];
+  for (const s of steps) {
+    let i = out.length;
+    if (s.op === 'resize' && (s.args.long || s.args.percent < 100 || (s.args.width || s.args.height))) while (i && POINTWISE.has(out[i - 1].op)) i--;
+    out.splice(i, 0, s);
+  }
+  return out;
+}
+
 /** The whole job as text. @returns { text, files: Map id -> { path, what }, … } */
 function job({ steps, dir, title = 'Picture', major3 }) {
-  const batch = steps[0]?.op === 'batch' ? pictures(steps[0].args.folder) : null, rest = batch ? steps.slice(1) : steps;
+  const batch = steps[0]?.op === 'batch' ? pictures(steps[0].args.folder) : null, rest = sooner(batch ? steps.slice(1) : steps);
   const sources = (batch || [null]).slice(0, MOST), files = new Map(), taken = new Set(), notes = [];
   const outs = rest.filter((s) => s.op === 'export').length, first = rest.find((s) => s.op === 'open')?.args.file;
   if (batch && batch.length > MOST) notes.push(`Only the first ${MOST} of ${batch.length} pictures were done.`);
@@ -80,7 +93,7 @@ function job({ steps, dir, title = 'Picture', major3 }) {
   const peek = path.join(dir, '.after.png'), prior = path.join(dir, '.before.png'), sheet = path.join(dir, '.look.png'), out = [];
   sources.forEach((source, n) => {
     const body = [], stem = source && safe(path.basename(source).replace(/\.\w+$/, ''));
-    if (source) body.push(call(0, 'open', { file: source, deep }));
+    if (source) body.push(call(0, 'open', { file: source, deep, quick: n > 0 && sources.length > 3 || undefined }));
     list.forEach((s, i) => {
       if (s.op === 'export') {
         const { as, size, print, bleed = 0, name, ...more } = s.args, it = size && SIZES[size], paper = it?.mm, extra = paper ? (2 * bleed / 25.4) * 300 : 0;
@@ -138,4 +151,4 @@ async function edit({ steps, title, dir, program, run, signal, step = () => {}, 
   return { files, notes, width, height, layers: Number(of('layers')[0] || 1), seconds: Math.round(said.ms / 100) / 10, done: many - fails.length, after: there(it.peek), before: there(it.prior), look: there(it.sheet), size: [...it.files.values()][0]?.size || '' };
 }
 
-module.exports = { edit, job, data, turned, unfit, pictures, safe };
+module.exports = { edit, job, sooner, data, turned, unfit, pictures, safe };
