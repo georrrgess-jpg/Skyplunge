@@ -160,7 +160,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       for (const [i, v] of all.entries()) {
         const seen = run?.versions.find((x) => x.picture && x.picture === v.pictures?.[0]) || (run?.versions.length === all.length ? run.versions[i] : null);
         rounds.push({ mark: markOf(v.source), v: entry.version, n: had.rounds.length + i + 1, score: number(v.score ?? seen?.score), findings: words(v.findings?.length ? v.findings : seen?.findings), points: pointsOf(v.points || seen?.points), best: v.n === made.n || all.length === 1, at: Date.now(),
-          asked: i ? '' : cut(job.text, 400), file: await putPicture(v.pictures?.[0], path.join(dir, `v${entry.version}-${i + 1}`)) });
+          asked: i ? '' : cut(job.text.split('\n')[0], 400), file: await putPicture(v.pictures?.[0], path.join(dir, `v${entry.version}-${i + 1}`)) });
       }
       const pages = [];
       for (const [i, p] of (made.pictures || []).slice(0, PAGES).entries()) pages.push(await putPicture(p, path.join(dir, `p${entry.version}-${i + 1}`)));
@@ -296,6 +296,8 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     talk.by = null;
   }
   const sentence = (text, most = 2000) => { const t = String(text ?? '').trim().slice(0, most); if (t.length < 3) throw new Error('Say what I should make.'); return t.charAt(0).toUpperCase() + t.slice(1); };
+  /** Two jobs must not change the same thing at the same time: what is asked for meanwhile goes to the one that is at it. */
+  const changing = (id) => jobs.asides.find((j) => j.kind === 'craft' && j.project === id && !j.ended);
   const aside = path.join(shelf.dir, 'gone');
   let gone = null;
   const away = () => { gone = null; try { fs.rmSync(aside, { recursive: true, force: true }); } catch {} };
@@ -312,7 +314,8 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     },
     /** @param tool the key of one, or '' for whoever fits best  @param project what is changed  @param like what is taken as the model for something new */
     async begin({ text, tool = '', project = '', like = '' } = {}) {
-      const from = project || like ? known(project || like) : null;
+      const from = project || like ? known(project || like) : null, at = project && changing(from.id);
+      if (at && jobs.steer(at.id, sentence(text))) return view();
       const said = like && !String(text || '').trim() ? 'Another one like it, but clearly its own' : sentence(text), chosen = from ? craft.tools.get(from.tool) : craft.tools.get(tool) || craft.wanted(said);
       if (from && !chosen) throw new Error('The tool that made this isn’t here any more.');
       await ready();
@@ -320,6 +323,16 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       await craft.program(chosen);
       if (like) start(chosen.key, `${sentence(from.brief || from.request)}\n${said}`, { carry: `[It should be in the manner of “${from.title}”, which was made before, but a new thing of its own. The source of that one:\n${String(from.source || '').slice(0, 24000)}\n]` });
       else start(chosen.key, said, { project: project ? from.id : '' });
+      return view();
+    },
+    /** Another round for something that is not perfect yet, with what was found wrong and as strict as it goes. */
+    async improve(id) {
+      const p = known(id), { findings } = one(p.id);
+      if (!craft.tools.has(p.tool)) throw new Error('The tool that made this isn’t here any more.');
+      if (changing(p.id)) throw new Error('I’m changing it right now. See first what comes of that.');
+      await ready();
+      await craft.program(craft.tools.get(p.tool));
+      start(p.tool, `Improve it once more${findings.length ? `\nWhat a strict expert still found wrong, the worst first:\n- ${findings.slice(0, 4).join('\n- ')}` : ', where a strict expert would'}`, { project: p.id }).once = true;
       return view();
     },
     /** An earlier version once more, as a job of its own. It costs nothing: its files or its source are still there. */

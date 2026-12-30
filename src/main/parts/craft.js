@@ -31,7 +31,7 @@ module.exports = (ctx) => {
   planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '' };
 
   const step = (job, text) => { job.detail = text; (job.steps ||= []).push({ text, at: Date.now() }); jobs.show(); };
-  const rounds = (job) => (job.fast ? 0 : { off: 0, strict: 4 }[settings.get('critic')] ?? critic.ROUNDS[levelOf(settings.get('pace'))]);
+  const rounds = (job) => (job.fast ? 0 : job.careful || job.once ? 4 : { off: 0, strict: 4 }[settings.get('critic')] ?? critic.ROUNDS[levelOf(settings.get('pace'))]);
 
   /** Another program is started for the first time only after a yes, and from then on without a question. */
   async function permitted(tool, job, signal) {

@@ -49,6 +49,30 @@ test('after going back, the picture, the score and “current” are those of th
   assert.equal(b.studio.view ? (await b.studio.view()).made[0].score : 0, 9);
 });
 
+test('“Improve it” gives it another round with what was found, however little the critic is set to do', async (t) => {
+  const b = await setup(t, { settings: { critic: 'off' } }), asked = [], { think } = b.ctx.parts.web, p = await b.make('blender', 'Make a fox', FOX.slice(0, 1));
+  b.craft.shelf.get(p.id).findings = ['the ears are too small'];
+  b.ctx.parts.web.think = (job, body, ...more) => { asked.push(JSON.stringify((typeof body === 'function' ? body() : body).input)); return think(job, body, ...more); };
+  b.answers.unshift({ re: /Improve it once more/, replies: ['```\nfox 2\n```', 'score: 6\nwrong: flat light\n```\nfox 3\n```', 'score: 9\nwrong: nothing\ndone Better.'] });
+  await b.studio.improve(p.id);
+  await until(() => b.craft.list()[0].version === 2 && !b.ctx.talk.jobs.asides.length);
+  assert.match(asked[0], /strict expert still found wrong[^"]*the ears are too small/);
+  assert.equal(b.craft.list().length, 1);
+  assert.deepEqual(b.studio.one(p.id).rounds.map((r) => [r.v, r.score, r.asked]), [[1, null, 'Make a fox'], [2, 6, 'Improve it once more'], [2, 9, '']]);
+});
+
+test('a second wish for a thing that is being changed goes to that job, and does not begin another', async (t) => {
+  const b = await setup(t, { ms: 120 }), { jobs } = b.ctx.talk, p = await b.make('blender', 'Make a fox', FOX);
+  b.answers.unshift({ re: /longer tail and a bird/, replies: ['```\nfox 3\n```', 'score: 9\nwrong: nothing\ndone Better.', 'score: 9\nwrong: nothing\ndone Better.'] });
+  await b.studio.begin({ text: 'Give it a longer tail and a bird', project: p.id });
+  await until(() => jobs.asides[0]?.state === 'background');
+  await b.studio.begin({ text: 'and a red scarf', project: p.id });
+  await assert.rejects(b.studio.improve(p.id), /changing it right now/);
+  assert.equal(jobs.asides.length, 1);
+  await until(() => !jobs.asides.length);
+  assert.equal(b.craft.list().length, 1);
+});
+
 test('what the critic keeps himself comes first', async (t) => {
   const b = await setup(t), p = await b.make('blender', 'Make a fox', FOX);
   b.ctx.parts.critic = { of: (id) => id === p.id && { score: 7.5, points: [{ name: 'Light', score: 6, why: 'flat' }, null, { name: 'Shape', score: 9 }], findings: ['the light is flat'], rounds: [{ n: 1, score: 4 }, { n: 2, score: 7.5 }] } };
