@@ -55,7 +55,7 @@ test('a column that is called like something inside Python opens nothing', only,
 
 test('the second wall holds by itself: no C library, and no path that says something else to the watch', only, async (t) => {
   const own = (code) => cells(t, code, { mods: ['os', 'ctypes', 'io', 'gc'], list: code.match(/\w+/g) });
-  const load = await own(`import ctypes\nctypes.CDLL(${process.platform === 'win32' ? "'kernel32'" : 'None'})`);
+  const load = await own(`import ctypes\nctypes.CDLL(${process.platform === 'win32' ? '"user32.dll"' : 'None'})`);
   assert.match(load.error, /PermissionError/);
   assert.match((await own('import ctypes\nctypes.pythonapi.Py_IsInitialized()')).error, /PermissionError/);
   assert.match((await own('import gc\ngc.get_objects()')).error, /PermissionError/);

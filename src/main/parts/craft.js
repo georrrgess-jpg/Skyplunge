@@ -21,6 +21,7 @@ const critic = require('../critic');
 const { levelOf } = require('../cost-level');
 const { laid } = require('../craft/ask');
 const { collect, place, tell: listed, located } = require('../craft/inputs');
+const { openMade } = require('../craft/opened');
 const { isSmall } = require('../craft/small');
 const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
@@ -319,7 +320,7 @@ module.exports = (ctx) => {
   const open = async (id) => {
     const p = shelf.get(id), tool = p && craft.tools.get(p.tool), file = p && (tool?.open?.(p) || p.files[0]?.path);
     if (!file || !fs.existsSync(file)) return 'That file isn’t where I put it any more.';
-    return (ctx.files?.open ? ctx.files.open(file) : ctx.shell.openPath(file));
+    return openMade(ctx, file);
   };
 
   // While Bob starts, he practises on a few sentences, see rehearse() in ../local.js. One tool for each of them, as all at once
@@ -390,8 +391,10 @@ module.exports = (ctx) => {
   /** For the hand behind the windows: a tool makes the file that it needs, and it goes on with that. */
   function helping(job, signal) {
     const some = fits(job.text);
+    let made = 0;
     return some.length ? { tools: some.map((t) => `${t.key} (${t.makes})`).join(', '), run: async (key, text) => {
-      const tool = some.find((t) => t.key === key) || craft.here().find((t) => t.key === key);
+      const tool = some.find((t) => t.key === key); // others are not for what was asked, whatever a page has told the hand
+      if (++made > 3) throw new Error('three things have been made for this job already; go on with those');
       if (!tool) throw new Error(`there is no tool “${key}” here; there is ${some.map((t) => t.key).join(', ')}`);
       const inner = start(tool.key, text, { own: true, context: short(job.text, 400) }), stop = () => jobs.drop(inner.id);
       inner.awaited = true; // the hand tells of it, and nobody else
