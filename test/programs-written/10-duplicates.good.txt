@@ -1,0 +1,176 @@
+request: a node script that finds duplicate files in a folder and lists them
+title: Find Duplicate Files
+options: kind=script, main=duplicates.js, does=reads files and lists the same ones, try=try/stuff --csv try/list.csv
+````
+=== duplicates.js ===
+#!/usr/bin/env node
+'use strict';
+// Finds files with the same content. It only reads: nothing is moved, changed or deleted.
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { parseArgs } = require('node:util');
+
+const FIRST_BYTES = 64 * 1024; // files that differ mostly differ at the start already
+const LEFT_OUT = new Set(['node_modules', '.git', '$RECYCLE.BIN', 'System Volume Information']);
+const USAGE = `Finds files with the same content, whatever they are called.
+
+Usage: node duplicates.js FOLDER [FOLDER …] [options]
+  --min SIZE     only files of at least this size, like 500k or 10m (default 1)
+  --type LIST    only these endings, like jpg,png,mp4
+  --all          also look into ${[...LEFT_OUT].slice(0, 2).join(', ')} and hidden folders
+  --csv FILE     also write the list as a table for Excel
+  --help         this text
+
+Nothing is deleted or changed.`;
+
+/** "10m" as a number of bytes, or NaN. */
+function readSize(text) {
+  const match = /^(\d+(?:\.\d+)?)\s*([kmg]?)b?$/i.exec(text);
+  return match ? Math.round(Number(match[1]) * 1024 ** ['', 'k', 'm', 'g'].indexOf(match[2].toLowerCase())) : NaN;
+}
+
+function showSize(bytes) {
+  const step = bytes < 1024 ? 0 : Math.min(3, Math.floor(Math.log2(bytes) / 10));
+  return `${(bytes / 1024 ** step).toFixed(step && bytes / 1024 ** step < 100 ? 1 : 0)} ${['bytes', 'KB', 'MB', 'GB'][step]}`;
+}
+
+/** All files below the folders with their size. Links are not followed, so nothing is found twice. */
+async function findFiles(folders, { min, types, all, problems }) {
+  const files = new Map(), waiting = [...folders];
+  while (waiting.length) {
+    const folder = waiting.pop();
+    let entries;
+    try { entries = await fs.promises.readdir(folder, { withFileTypes: true }); } catch (error) { problems.push(`${folder}: ${error.code}`); continue; }
+    for (const entry of entries) {
+      const file = path.join(folder, entry.name);
+      if (entry.isDirectory()) { if (all || (!LEFT_OUT.has(entry.name) && !entry.name.startsWith('.'))) waiting.push(file); continue; }
+      if (!entry.isFile() || (types && !types.has(path.extname(entry.name).slice(1).toLowerCase()))) continue;
+      try {
+        const info = await fs.promises.stat(file, { bigint: true });
+        // Two names of one and the same file on the disk take its space only once.
+        const key = info.ino ? `${info.dev}:${info.ino}` : file;
+        if (info.size >= min && !files.has(key)) files.set(key, { file, size: Number(info.size), changed: Number(info.mtimeMs) });
+      } catch (error) { problems.push(`${file}: ${error.code}`); }
+    }
+  }
+  return [...files.values()];
+}
+
+/** What a file holds, as a short sum. With `end` only of its beginning. */
+async function sum(file, end) {
+  const hash = crypto.createHash('sha256');
+  for await (const chunk of fs.createReadStream(file, end ? { end: end - 1 } : {})) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+/** Splits groups further by a key; what is alone afterwards has no double and falls out. */
+async function split(groups, keyOf, problems) {
+  const out = [];
+  for (const group of groups) {
+    const by = new Map();
+    for (const one of group) {
+      try {
+        const key = await keyOf(one);
+        by.set(key, [...(by.get(key) || []), one]);
+      } catch (error) { problems.push(`${one.file}: ${error.code || error.message}`); }
+    }
+    out.push(...[...by.values()].filter((same) => same.length > 1));
+  }
+  return out;
+}
+
+/** Groups of the same files, the ones that take the most space first; in each the oldest first. */
+async function findDuplicates(files, problems) {
+  // From cheap to dear: only what is equal in size is opened, only what begins alike is read as a whole.
+  let groups = await split([files], (one) => one.size, problems);
+  groups = await split(groups, (one) => sum(one.file, FIRST_BYTES), problems);
+  const small = groups.filter(([one]) => one.size <= FIRST_BYTES), large = groups.filter(([one]) => one.size > FIRST_BYTES);
+  groups = [...small, ...await split(large, (one) => sum(one.file), problems)];
+  for (const group of groups) group.sort((a, b) => a.changed - b.changed || a.file.localeCompare(b.file));
+  return groups.sort((a, b) => wasted(b) - wasted(a) || a[0].file.localeCompare(b[0].file));
+}
+const wasted = (group) => group[0].size * (group.length - 1);
+
+function csv(groups) {
+  // A cell that begins with = or the like would be taken for a formula by Excel.
+  const cell = (value) => `"${String(value).replace(/^(?=[=+\-@])/, '\'').replace(/"/g, '""')}"`;
+  const rows = groups.flatMap((group, i) => group.map((one) => [i + 1, one.size, new Date(one.changed).toISOString().slice(0, 10), one.file]));
+  return `\ufeff${[['group', 'bytes', 'changed', 'file'], ...rows].map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`;
+}
+
+async function main(argv) {
+  let options;
+  try {
+    options = parseArgs({ args: argv, allowPositionals: true, options: { min: { type: 'string', default: '1' }, type: { type: 'string' }, all: { type: 'boolean' }, csv: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
+  } catch (error) {
+    console.error(`${error.message}\n\n${USAGE}`);
+    return 2;
+  }
+  const { values, positionals } = options, min = readSize(values.min);
+  if (values.help || !positionals.length) { console.log(USAGE); return 0; }
+  if (Number.isNaN(min)) { console.error(`“${values.min}” is no size. Write it like 500k or 10m.`); return 2; }
+  const folders = [...new Set(positionals.map((folder) => path.resolve(folder)))];
+  const missing = folders.find((folder) => !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory());
+  if (missing) { console.error(`There is no folder ${missing}.`); return 2; }
+
+  const problems = [], types = values.type && new Set(values.type.toLowerCase().split(',').map((type) => type.trim().replace(/^\./, '')));
+  const files = await findFiles(folders, { min, types, all: values.all, problems });
+  console.log(`Looked at ${files.length} files.\n`);
+  const groups = await findDuplicates(files, problems);
+  groups.forEach((group, i) => {
+    console.log(`${i + 1}. ${group.length} × ${showSize(group[0].size)}`);
+    for (const one of group) console.log(`   ${new Date(one.changed).toISOString().slice(0, 10)}  ${one.file}`);
+  });
+  if (groups.length) console.log(`\n${groups.length} ${groups.length === 1 ? 'group' : 'groups'} of the same files. The copies take ${showSize(groups.reduce((total, group) => total + wasted(group), 0))}. Nothing was changed.`);
+  else console.log('No two files are the same.');
+  if (problems.length) console.log(`\nCould not read ${problems.length}:\n${problems.slice(0, 10).map((line) => `   ${line}`).join('\n')}${problems.length > 10 ? '\n   …' : ''}`);
+  if (values.csv) {
+    try {
+      fs.writeFileSync(values.csv, csv(groups), { flag: 'wx' }); // never over a file that is there
+      console.log(`\nThe list is in ${path.resolve(values.csv)}`);
+    } catch (error) {
+      console.error(`\nThe list was not written: ${error.code === 'EEXIST' ? `${values.csv} is there already. Choose another name.` : error.message}`);
+      return 1;
+    }
+  }
+  return 0;
+}
+
+if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
+module.exports = { findFiles, findDuplicates, readSize, showSize, csv };
+=== README.md ===
+# Find duplicate files
+
+Lists files with the same content, whatever they are called and wherever they are. It only reads: nothing is moved, changed or deleted.
+
+```
+node duplicates.js "C:\Users\me\Pictures"
+node duplicates.js D:\Photos E:\Backup --type jpg,png,mp4 --min 100k
+node duplicates.js "C:\Users\me\Documents" --csv duplicates.csv
+```
+
+In each group the oldest file is first, which is mostly the original. The groups that take the most space are at the top. `--csv` also writes a table that Excel opens.
+
+- `node_modules`, `.git` and hidden folders are left out; `--all` takes them in.
+- Links are not followed, and two names of one file on the disk are no duplicate.
+- Files are compared by size, then by their first 64 KB, then as a whole, so that also large folders go quickly.
+
+Needs Node 20 or newer, nothing else.
+=== try/stuff/letter.txt ===
+Dear all,
+the meeting is on Monday.
+=== try/stuff/old/letter (1).txt ===
+Dear all,
+the meeting is on Monday.
+=== try/stuff/old/Größe.txt ===
+Dear all,
+the meeting is on Monday.
+=== try/stuff/other.txt ===
+Dear all,
+the meeting is on Friday.
+=== try/stuff/a.csv ===
+name,age
+=== try/stuff/b.csv ===
+name,age
+````
