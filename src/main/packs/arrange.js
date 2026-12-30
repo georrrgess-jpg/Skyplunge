@@ -1,10 +1,10 @@
 'use strict';
 // The one command by which the model moves, resizes and arranges what Bob himself has put on the screen: explanations,
 // pictures, holograms, cards, the task list and his window. What there is and where it stands is told in a line of its
-// own, only when it may matter, see ../parts/placing.js.
+// own, only when it may matter, see ../parts/placing.js. It is `place`, as `arrange` is for the windows of other programs, see desk.js.
 const THING = '(?:explain|explanation|explainer|holograms?|3-?d|models?|diagrams?|draw(?:ing)?|pictures?|images?|cards?|widgets?|timers?|tasks?|board)';
 const WHERE = '(?:move|resize|rearrange|arrange|bigger|smaller|larger|next to|beside|side by side|(?:on|to|in) the (?:left|right|middle|cent(?:er|re)|top|bottom|corner|side|other (?:screen|monitor))|(?:left|right|top|bottom) (?:half|side|corner)|out of the way|in the way|(?:second|other) (?:screen|monitor))';
-const SHORT = 'Write: arrange NAME: right, bigger. Also: top left; left a little; 40% (of the screen); x1.5; usual size; monitor 2; next to NAME; left of NAME; away from my document; out of the way; front; back (where it was); swap with NAME; part PART (in front, larger); scenes spread; step 3 first; arrange all: tidy';
+const SHORT = 'Write: place NAME: right, bigger. Also: top left; left a little; 40% (of the screen); x1.5; usual size; monitor 2; next to NAME; left of NAME; away from my document; out of the way; front; back (where it was); swap with NAME; part PART (in front, larger); scenes spread; step 3 first; place all: tidy';
 
 const arrange = (module.exports = {
   SHORT,
@@ -15,11 +15,11 @@ const arrange = (module.exports = {
   section: `# Arranging what you have put on their screen
 Your explanations, pictures, holograms (3D models), cards, task list and window are yours to move, resize and rearrange at any time, also right after you have made them and while they play. They are not in the screenshot and never worked with the mouse.
 ${SHORT}
-arrange explanation: left, 45%
-arrange hologram: right of the explanation
+place explanation: left, 45%
+place hologram: right of the explanation
 Several are divided by commas. You are told where it is then: say only what was done.`,
   ops: {
-    arrange: {
+    place: {
       quiet: true,
       parse(rest) {
         const m = /^\s*(?:the |your |my )?(.+?)\s*(?::|\|)\s*(.+)$/.exec(rest);

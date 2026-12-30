@@ -14,7 +14,7 @@ const { plan, thinking } = require('./slips');
 const { styleOf, sound } = require('./styles');
 const { strokes, onward, stateAt, handOf } = require('./layout');
 const { graphemes } = require('./match');
-const { Watch } = require('./watch');
+const { Watch, READS, NEXT } = require('./watch');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const REST_MS = 500; // after a move of the mouse, which is no reason to stop
@@ -35,6 +35,8 @@ const minutes = (ms) => (ms < 50e3 ? 'under a minute' : ms < 90e3 ? 'about a min
 const wordsIn = (text) => text.split(/\s+/).filter(Boolean).length;
 /** Letters of his that he could not fetch back, as nobody can say which of those there are his. */
 const elsewhere = (letters) => `The cursor had jumped, so “${letters.trim().slice(0, 40)}” may stand somewhere else in the document, where it has to go.`;
+/** A key of his took a letter of theirs as the cursor jumped, and he does not know which. */
+const bitten = (where) => `The cursor jumped just as a letter was taken back, so one letter of the document may be missing right after “${where}”.`;
 const SENTENCE = /[.!?…]["”’')\]]*\*{0,3}(?=\s)|\n+/g;
 
 /** How long it will take, in ms, without having made a plan of it. */
@@ -243,7 +245,7 @@ class Pen extends EventEmitter {
    * @param o { signal, speed, slips, style: numbers of ./styles.js, rest: go on with what was left, patient: he waits for as long as it takes when he is held up }
    * @returns { ms, letters, sure: whether it was found as it was meant, null when nobody can tell, wrong: [{ want, have }] or null when it is another text, mended } what it took and what came of it
    */
-  async write(source, { signal, speed, slips, style, rest = false, patient = false } = {}) {
+  async write(source, { signal = new AbortController().signal, speed, slips, style, rest = false, patient = false } = {}) {
     const { input, agent } = this, english = this.english?.() ?? true, app = agent.app?.() || '';
     if (this.now || this.begins) throw new Error('another text is being typed already');
     const how = { ...this.style, ...sound(style), ...(speed && { speed }), ...(slips !== undefined && slips !== null && { slips }) };
@@ -254,8 +256,9 @@ class Pen extends EventEmitter {
     let first = null;
     try {
       await this.open('nothing was typed');
-      // The look comes at the end only where he can select what he has typed, to put it in its place.
-      first = this.behind ? await Promise.resolve(this.behind(8)).catch(() => null) : null;
+      // The look comes at the end only where he can select what he has typed, to put it in its place. And what stands around
+      // the cursor now is all that tells his place before he has seen some of his own letters there.
+      first = this.behind ? await Promise.resolve(this.behind(READS, { after: NEXT })).catch(() => null) : null;
     } finally {
       this.begins = false;
     }
@@ -273,6 +276,7 @@ class Pen extends EventEmitter {
     this.lay(list);
     this.keepLeft(null);
     const eye = (now.eye = new Watch(this, now));
+    if (!rest && first) eye.begins(first);
     if (this.field) eye.box = await Promise.resolve(this.field()).catch(() => null);
     const onUser = (p) => {
       if (!p?.pressed) return void (now.moved = Date.now());
@@ -302,7 +306,7 @@ class Pen extends EventEmitter {
         this.tell();
       }
       const found = await this.compared(later && source, signal);
-      const did = { ms: Date.now() - began, letters: now.letters, ...found, ...(now.astray && { astray: now.astray }) };
+      const did = { ms: Date.now() - began, letters: now.letters, ...found, ...(now.astray && { astray: now.astray }), ...(now.bitten && { bitten: now.bitten }) };
       this.emit('done', did);
       return did;
     } catch (e) {
@@ -351,7 +355,7 @@ class Pen extends EventEmitter {
     const { now } = this, s = now.list[now.at];
     await this.input.type(c);
     if (!now.stray.length && s.text.startsWith(c, now.done)) now.done += c.length;
-    else now.stray.push(c);
+    else if (now.stray.push(c) === 1) now.eye.slow(); // the keys that take it back may go elsewhere, and then he has to know what stood there
     now.letters++;
     now.eye.stands(now.real + c);
   }
@@ -594,10 +598,10 @@ class Pen extends EventEmitter {
 
   /** Puts the cursor back behind what was typed, when those words stand in the text just once. */
   async returned(signal) {
-    const { now } = this, words = now.eye.words();
-    if (!this.again || !words || words.trim().length < 12) return false;
+    const { now } = this, words = now.eye.words(), tries = words ? [words, now.eye.words(true), ...now.eye.wider(), now.eye.around()].filter((w) => w.trim().length >= 12) : [];
+    if (!this.again || !tries.length) return false;
     let picked = false;
-    for (const w of new Set([words, now.eye.words(true), ...now.eye.wider()])) if ((picked = await Promise.resolve(this.again(w)).catch(() => false))) break;
+    for (const w of new Set(tries)) if ((picked = await Promise.resolve(this.again(w)).catch(() => false))) break;
     if (!picked || !same(this.input.foreground(), now.window)) return false;
     // What is selected would be gone with the next letter.
     await this.input.combo(['right'], signal);
@@ -695,15 +699,18 @@ class Pen extends EventEmitter {
       }
     } else for (let i = graphemes(gone).length; i > 0; i--) await pause(), await input.combo(['backspace']);
     const target = now.real.length - now.eye.lengthOf(gone), start = text.length - gone.length;
+    // Of what counts as typed, whole strokes go: the one that he was in was not part of it yet, and neither is the one that he goes back into.
     let at = 0;
+    const whole = parts.filter((p) => p.i < now.at);
     for (const p of parts) {
       if (start < at + p.text.length || p === parts.at(-1)) {
+        const again = whole.filter((x) => x.i >= p.i).reduce((n, x) => n + x.text.length, 0);
+        now.solid = now.solid.slice(0, Math.max(0, now.solid.length - again));
         [now.at, now.done] = [p.i, now.list[p.i].text !== undefined ? Math.max(0, start - at) : 0];
         break;
       }
       at += p.text.length;
     }
-    now.solid = now.solid.slice(0, Math.max(0, now.solid.length - gone.length));
     now.eye.stands(now.real.slice(0, Math.max(0, target)), true);
     now.carry = { ended: true };
     now.fresh = true; // right where that sentence began, or not at all
@@ -736,7 +743,7 @@ class Pen extends EventEmitter {
     const { now } = this, rest = this.remains(), s = now.list[now.at], stray = now.stray.join('');
     if (!rest.trim() || now.checking) return;
     this.keepLeft({
-      rest, ...stateAt(now.list, now.at, !!now.done, now.from), ends: (now.solid + (s?.text !== undefined ? s.text.slice(0, now.done) : '')).slice(-120), stray, wrong: now.stray.length, ...(now.astray && { astray: now.astray }),
+      rest, ...stateAt(now.list, now.at, !!now.done, now.from), ends: (now.solid + (s?.text !== undefined ? s.text.slice(0, now.done) : '')).slice(-120), stray, wrong: now.stray.length, ...(now.astray && { astray: now.astray }), ...(now.bitten && { bitten: now.bitten }),
       words: wordsIn(rest), app: now.hand.app, title: now.title, at: Date.now(),
     });
   }
@@ -749,7 +756,7 @@ class Pen extends EventEmitter {
   about() {
     const { left } = this;
     if (!left) return '';
-    return `Typed up to “${left.ends.slice(-60).replace(/\s+/g, ' ').trim()}”${left.wrong ? `, and the last ${left.wrong} letters after that are a slip that still has to go` : ''}. ${left.words} words are left; \`live rest\` goes on with them at the cursor, once that stands right after what was typed.${left.astray ? ` ${elsewhere(left.astray)}` : ''}`;
+    return `Typed up to “${left.ends.slice(-60).replace(/\s+/g, ' ').trim()}”${left.wrong ? `, and the last ${left.wrong} letters after that are a slip that still has to go` : ''}. ${left.words} words are left; \`live rest\` goes on with them at the cursor, once that stands right after what was typed.${left.astray ? ` ${elsewhere(left.astray)}` : ''}${left.bitten ? ` ${bitten(left.bitten)}` : ''}`;
   }
 
   /** A press on Bob's own bar is no reason to stop. */
@@ -759,4 +766,4 @@ class Pen extends EventEmitter {
   }
 }
 
-module.exports = { Pen, elsewhere, lasts, minutes, sentenceStart };
+module.exports = { Pen, elsewhere, bitten, lasts, minutes, sentenceStart };

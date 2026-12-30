@@ -20,6 +20,11 @@ const KEYS = {
   ',': 'comma', '.': 'period', '/': 'slash', '-': 'minus', '=': 'equal', plus: 'plus', ';': 'semicolon', '[': 'bracketleft', ']': 'bracketright',
 };
 const keyName = (n) => KEYS[n] || (/^f\d+$/.test(n) ? n.toUpperCase() : n);
+/** { x, y, w, h } from what xdotool says of a window, or null */
+function boundsIn(said) {
+  const [x, y, w, h] = ['X', 'Y', 'WIDTH', 'HEIGHT'].map((name) => Number(new RegExp(`^${name}=(-?\\d+)$`, 'm').exec(said)?.[1] ?? NaN));
+  return [x, y, w, h].every(Number.isFinite) ? { x, y, w, h } : null;
+}
 const BUTTONS = { left: 1, middle: 2, right: 3 };
 
 module.exports = {
@@ -46,7 +51,8 @@ module.exports = {
       .split('\n')
       .filter(Boolean)
       .map((id) => ({ id, title: run('getwindowname', id), minimized: false, front: id === front }))
-      .filter((w) => w.title && !/^(Bob|Bob overlay|Openbox|picom)$/i.test(w.title));
+      .filter((w) => w.title && !/^(Bob|Bob overlay|Openbox|picom)$/i.test(w.title))
+      .map((w) => ({ ...w, ...boundsIn(run('getwindowgeometry', '--shell', w.id)) }));
   },
   focusWindow: (id) => (run('windowactivate', '--sync', id), true),
   closeWindow: (id) => run('windowclose', id),
@@ -58,4 +64,5 @@ module.exports = {
   },
   showForeground: (how) => run('getactivewindow', how === 'minimize' ? 'windowminimize' : 'windowsize', ...(how === 'minimize' ? [] : ['100%', '100%'])),
   vkFor: keyName,
+  boundsIn,
 };

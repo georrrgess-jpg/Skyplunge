@@ -98,11 +98,11 @@ sealed class Chosen : IExecuteCommand, IInitializeCommand, IObjectWithSelection 
         for (uint i = 0; i < n; i++) {
           IShellItem item;
           items.GetItemAt(i, out item);
-          IntPtr name;
-          try { item.GetDisplayName(FileSystemPath, out name); } catch (Exception) { continue; } // it has no place on a disk, such as "This PC"
-          files.Add(Marshal.PtrToStringUni(name));
-          Marshal.FreeCoTaskMem(name);
-          Marshal.ReleaseComObject(item);
+          try {
+            IntPtr name;
+            try { item.GetDisplayName(FileSystemPath, out name); } catch (Exception) { continue; } // it has no place on a disk, such as "This PC"
+            try { files.Add(Marshal.PtrToStringUni(name)); } finally { Marshal.FreeCoTaskMem(name); }
+          } finally { Marshal.ReleaseComObject(item); }
         }
       }
       Files.Hand(deed, files, "menu");
@@ -143,6 +143,12 @@ static class Files {
     using (var key = Registry.CurrentUser.OpenSubKey(Mine)) return key == null ? null : key.GetValue(name) as string;
   }
 
+  /// <summary>The Bob that this one came with: it lies in his resources\windows-menu. What the registry says is not asked, as any program could have written it there.</summary>
+  static string Bob() {
+    string here = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+    return Path.GetFullPath(Path.Combine(here, "..", "..", "Bob.exe"));
+  }
+
   /// <summary>Writes the names down where Bob finds them, whole or not at all.</summary>
   internal static void Hand(string deed, List<string> files, string from, string words = "") {
     if (files.Count == 0 && words.Length == 0) return;
@@ -161,8 +167,8 @@ static class Files {
       if (!File.Exists(whole)) return; // he has taken it
       Thread.Sleep(25);
     }
-    string program = Said("Program");
-    if (String.IsNullOrEmpty(program) || !File.Exists(program)) return;
+    string program = Bob();
+    if (!File.Exists(program)) return;
     var start = new ProcessStartInfo(program, "--from-windows") { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(program) };
     using (Process.Start(start)) { }
   }

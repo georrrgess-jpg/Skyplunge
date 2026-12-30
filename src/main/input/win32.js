@@ -287,7 +287,9 @@ function listWindows(includeUntitled = false) {
     const pid = pidOf(h);
     if ((!title && includeUntitled !== true) || title === 'Program Manager' || pid === self || isCloaked(h)) continue;
     pids.add(pid);
-    out.push({ id: h, title, exe: exeOf(pid), minimized: IsIconic(h), front: Number(h) === front,
+    const minimized = IsIconic(h);
+    // Down in the taskbar a window has a place far outside of every screen, which would pass for a real one.
+    out.push({ id: h, title, exe: exeOf(pid), minimized, front: Number(h) === front, ...(!minimized && frame(h)),
       ...(includeUntitled === true && { className: classOf(h) }) });
   }
   // Windows reuses the numbers of programs that have ended.

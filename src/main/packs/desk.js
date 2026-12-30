@@ -39,6 +39,8 @@ tabs out NAME | left                  into its own window; also join, beside NAM
     arrange: {
       hands: true,
       parse(rest) {
+        // Things that Bob has made himself are written with a colon.
+        if (/^[^|:]+: *\S/.test(rest) && !rest.includes('|')) throw new Error('arrange is for windows: arrange NAME | left half, main. For what you have made yourself: place NAME: left');
         const said = rest.trim(), how = /^(split|swap)\s+(.+)$/i.exec(said);
         if (/^(?:back|undo)$/i.test(said)) return { how: 'back' };
         const all = /^(grid|only|top|untop)\b\s*(.*)$/i.exec(said), way = all?.[1].toLowerCase();

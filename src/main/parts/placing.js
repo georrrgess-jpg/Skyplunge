@@ -3,7 +3,7 @@
 // explanation, the hologram, his task list and his own window. Bob does not see these on his pictures of the
 // screen, so the model could only guess at them; here it is known what there is and where it stands.
 //
-//   tell(name, words) does what the model writes in `arrange NAME: right, bigger`, see ../packs/arrange.js
+//   tell(name, words) does what the model writes in `place NAME: right, bigger`, see ../packs/arrange.js
 //   about(key, step)  something was done to one of them elsewhere: "a bit more" is more of that
 const { understand, placeIn } = require('../placing/phrases');
 const { panelName, panelAction, changePanel } = require('../placing/panel');
@@ -506,7 +506,7 @@ module.exports = (ctx) => {
     });
   }
   const line = (x) => outline().find((l) => l.includes(x.kind ? `"${x.title.replace(/"/g, "'").slice(0, 60)}"` : x.key === 'home' ? 'your own window' : x.name.replace(/^the /, ''))) || '';
-  /** From the model: `arrange NAME: right, bigger`. @returns what became of it, and where it is now */
+  /** From the model: `place NAME: right, bigger`. @returns what became of it, and where it is now */
   async function tell(name, words) {
     const todo = [], flat = { to: null, size: null };
     for (const w of words) {

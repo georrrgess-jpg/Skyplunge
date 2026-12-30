@@ -94,6 +94,8 @@ function paper(o = {}) {
       doc.picked = [at[j], at[j + w.length - 1] + 1];
       return true;
     },
+    /** All of it, as Windows hands it over. */
+    whole: async () => (doc.blind ? '' : doc.text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()),
     /** They click into the text. */
     click: (at) => {
       doc.at = at;
@@ -123,7 +125,7 @@ function penOn(Pen, doc, { settings = {}, seed = 11, times, blindly = false } = 
   const pen = new Pen({
     input: doc.input, settings: settingsOf(settings), random: dice(seed), times: { still: 60, givesUp: 700, atMost: 6000, back: 400, ...times },
     agent: { app: () => doc.app || 'word', insert: (text, _, { plain } = {}) => doc.insert(text, plain), title: () => 'Letter' },
-    ...(!blindly && { before: doc.before, behind: doc.behind, again: doc.again, beside: doc.beside }), ...(doc.copied && { copied: doc.copied }), ...(doc.field && { field: doc.field }),
+    ...(!blindly && { before: doc.before, behind: doc.behind, again: doc.again, beside: doc.beside, whole: doc.whole }), ...(doc.copied && { copied: doc.copied }), ...(doc.field && { field: doc.field }),
   });
   return pen;
 }

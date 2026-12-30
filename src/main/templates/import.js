@@ -15,6 +15,7 @@ const item = (mark, text, name = '') => ({ mark: String(mark || '').trim(), text
 // --- Espanso ------------------------------------------------------------------------------------------------------------
 /** The part of YAML that such files use: maps, lists, quotes, | and > blocks, [a, b] and { a: b }. No tags, no anchors. */
 function yaml(src) {
+  const letter = (n) => (n > 0x10ffff ? '\ufffd' : String.fromCodePoint(n));
   const lines = src.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').split('\n');
   let i = 0;
   const strip = (s) => { let q = ''; for (let k = 0; k < s.length; k++) { const c = s[k]; if (q) { if (c === '\\' && q === '"') k++; else if (c === q) q = ''; } else if ((c === '"' || c === "'") && (!k || /[\s:,[{-]/.test(s[k - 1]))) q = c; else if (c === '#' && (!k || /\s/.test(s[k - 1]))) return s.slice(0, k); } return s; };
@@ -22,7 +23,7 @@ function yaml(src) {
   const skip = () => { while (i < lines.length && blank(lines[i])) i++; };
   function scalar(raw) {
     const s = raw.trim();
-    if (s[0] === '"') { const m = /^"((?:[^"\\]|\\.)*)"$/s.exec(s); if (!m) throw Error(); return m[1].replace(/\\(?:x([0-9a-f]{2})|u([0-9a-f]{4})|U([0-9a-f]{8})|(.))/gis, (_, x, u, U, c) => (x || u || U ? String.fromCodePoint(parseInt(x || u || U, 16)) : { n: '\n', t: '\t', r: '\r', 0: '\0', e: '\x1b' }[c] ?? c)); }
+    if (s[0] === '"') { const m = /^"((?:[^"\\]|\\.)*)"$/s.exec(s); if (!m) throw Error(); return m[1].replace(/\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|(.))/gs, (_, x, u, U, c) => (x || u || U ? letter(parseInt(x || u || U, 16)) : { n: '\n', t: '\t', r: '\r', 0: '\0', e: '\x1b' }[c] ?? c)); }
     if (s[0] === "'") { const m = /^'((?:[^']|'')*)'$/s.exec(s); if (!m) throw Error(); return m[1].replace(/''/g, "'"); }
     if (s[0] === '[' || s[0] === '{') return flow(s);
     if (/^[&*!]/.test(s)) throw Error();
@@ -139,8 +140,12 @@ function espanso(src) {
 }
 
 // --- TextExpander -------------------------------------------------------------------------------------------------------
+const PROGRAM = /%(?:script|shell):/i;
+/** What only TextExpander writes. Any other list may have a % in it, as in "50% down" or in the address of a page. */
+const MACRO = /%(?:fill\w*:|clipboard|snippet:|key:|script:|shell:|\||<|>|\^)/i, DATED = /%-?[mdeBb]\W{1,3}%-?[mdeBbYy]/;
 function expander(text) {
-  if (/%(?:script|shell):/i.test(text)) return null;
+  if (PROGRAM.test(text)) return null;
+  text = text.replace(/\bhttps?:\/\/[^\s"<>]+/gi, (url) => url.replace(/%(?=[0-9a-f]{2})/gi, '\x01')); // "%d0" in there is a letter, and no day
   const args = (s) => Object.fromEntries(s.split(/:(?=\w+=)/).map((x) => { const i = x.indexOf('='); return [x.slice(0, i), x.slice(i + 1)]; }));
   let first = true;
   return text
@@ -152,7 +157,7 @@ function expander(text) {
     }).replace(/%fillpartend%/gi, '').replace(/%fill:([^%]*)%/gi, (_, n) => write({ name: n }))
     .replace(/%clipboard/gi, () => write({ name: 'what I copied last' })).replace(/%(?:\||\\|<|>|\^)/g, '').replace(/%(?:key|snippet):[^%]*%/gi, (s) => (/tab/i.test(s) ? '\t' : /enter|return/i.test(s) ? '\n' : ''))
     .replace(/(?:%-?[YymdeBbhAa1](?:[\s.,/-]*))+/g, (s) => { if (!first && !/%/.test(s)) return s; first = false; const tail = /[\s,.]*$/.exec(s)[0].replace(/^\.(?=$)/, '.'), body = s.slice(0, s.length - tail.length), as = sample(body.replace(/%1/g, '%')); return as && /\d/.test(as) ? write({ name: 'date', kind: 'date', when: 'today', as }) + tail : write({ name: 'date', kind: 'date', when: 'today' }) + tail; })
-    .replace(/%%/g, '%');
+    .replace(/%%/g, '%').replaceAll('\x01', '%');
 }
 /** A CSV of any tool: which column is the mark and which the text is seen from the head, or from what stands in them. */
 function csv(bytes) {
@@ -169,10 +174,11 @@ function csv(bytes) {
     mark = text ? 0 : 1;
     name = long.length > 2 ? [0, 1, 2].find((c) => c !== text && c !== mark) : -1;
   }
-  for (const r of rows.slice(titled ? 1 : 0, MOST)) {
+  const list = rows.slice(titled ? 1 : 0, MOST), own = list.some((r) => MACRO.test(r[text] ?? '') || (!titled && DATED.test(r[text] ?? '')));
+  for (const r of list) {
     const m = String(r[mark] ?? '').trim(), t = String(r[text] ?? '');
     if (!t.trim()) { if (m) out.skipped.push({ mark: m, why: NO.empty }); continue; }
-    const body = expander(clean(t));
+    const body = own ? expander(clean(t)) : clean(t);
     if (body == null || /^#!|^(?:tell application|<script)/i.test(t)) out.skipped.push({ mark: m, why: NO.script });
     else out.items.push(item(m, body, name >= 0 ? r[name] : ''));
   }
@@ -196,20 +202,27 @@ function plist(src) {
 }
 
 // --- AutoHotkey ---------------------------------------------------------------------------------------------------------
+const MOST_TIMES = 200; // {Enter 999999999} is no text
+/** The options that count here, on top of those that hold already: "R" on, "R0" off. A later #Hotstring changes only what it names. */
+function options(said, before = {}) {
+  const now = { ...before };
+  for (const [, o, off] of said.replace(/S[IPE]/gi, '').matchAll(/([RTX])(0?)/gi)) now[/x/i.test(o) ? 'run' : 'raw'] = !off;
+  return now;
+}
 function hotkeys(src) {
   const lines = src.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/^\s*\/\*[\s\S]*?^\s*\*\//gm, '').split('\n'), out = { items: [], skipped: [] };
   const plain = (s, raw) => {
     s = s.replace(/`(.)/g, (_, c) => ({ n: '\n', r: '', t: '\t', s: ' ', b: '' })[c] ?? c);
     if (raw) return s;
-    return s.replace(/\{([^{}]+|\{|\})\}/g, (_, k) => { const m = /^(enter|tab|space|left|right|up|down|home|end|bs|backspace|del)(?: (\d+))?$/i.exec(k); return m ? ({ enter: '\n', tab: '\t', space: ' ' }[m[1].toLowerCase()] || '').repeat(Number(m[2]) || 1) : /^(?:!|#|\+|\^|\{|\})$/.test(k) ? k : ''; });
+    return s.replace(/\{([^{}]+|\{|\})\}/g, (_, k) => { const m = /^(enter|tab|space|left|right|up|down|home|end|bs|backspace|del)(?: (\d+))?$/i.exec(k); return m ? ({ enter: '\n', tab: '\t', space: ' ' }[m[1].toLowerCase()] || '').repeat(Math.min(MOST_TIMES, Number(m[2]) || 1)) : /^(?:!|#|\+|\^|\{|\})$/.test(k) ? k : ''; });
   };
-  let raws = false;
+  let all = {};
   for (let i = 0; i < lines.length; i++) {
     const set = /^\s*#Hotstring\s+([^\s].*)$/i.exec(lines[i]);
-    if (set && !/^(?:EndChars|NoMouse)/i.test(set[1])) raws = /[RT](?!0)/i.test(set[1]);
+    if (set && !/^(?:EndChars|NoMouse)/i.test(set[1])) all = options(set[1], all);
     const m = /^\s*:([^:]*):((?:[^:]|:(?!:))+)::(.*)$/.exec(lines[i]);
     if (!m) continue;
-    const mark = m[2].replace(/`(.)/g, '$1'), raw = raws || /[RT](?!0)/i.test(m[1]), run = /X(?!0)/i.test(m[1]), rest = m[3].replace(/\s;.*$/, '');
+    const mark = m[2].replace(/`(.)/g, '$1'), { raw, run } = options(m[1], all), rest = m[3].replace(/\s;.*$/, ''); // AutoHotkey itself takes that for a comment, but not in the lines between ( and )
     if (run) { out.skipped.push({ mark, why: NO.script }); continue; }
     let text = rest;
     if (!rest.trim() || rest.trim() === '{') {
