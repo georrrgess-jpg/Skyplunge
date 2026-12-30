@@ -62,7 +62,7 @@ function mmp({ piece }) {
     name: s.name, pos: s.from, len: Math.max(bar, (sections[i + 1]?.from ?? Math.ceil(piece.beats * BEAT / bar - 1e-6) * bar) - s.from), prog: 0, tens: 1, mute: 0 })).join('')}`);
   return `<?xml version="1.0"?>\n<!DOCTYPE lmms-project>\n${tag('lmms-project', { version: '1.0', creator: 'LMMS', creatorversion: '1.2.2', type: 'song' },
     // LMMS takes whole beats a minute only
-    tag('head', { bpm: clamp(Math.round(piece.tempo), 10, 999), timesig_numerator: top, timesig_denominator: below, mastervol: 80, masterpitch: 0 })
+    tag('head', { bpm: clamp(Math.round(piece.tempo), 10, 999), timesig_numerator: top, timesig_denominator: below, mastervol: 60, masterpitch: 0 })
     + tag('song', {}, tag('trackcontainer', { type: 'song', width: 700, height: 420, x: 5, y: 5, visible: 1, maximized: 0, minimized: 0 }, tracks.join('\n') + names)
     + tag('fxmixer', { x: 5, y: 440, width: 530, height: 332, visible: 1, maximized: 0, minimized: 0 }, // without a mixer LMMS plays silence
       tag('fxchannel', { num: 0, name: 'Master', volume: 1, muted: 0, soloed: 0 }, tag('fxchain', { enabled: 0, numofeffects: 0 })))

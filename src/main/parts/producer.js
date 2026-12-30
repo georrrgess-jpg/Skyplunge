@@ -10,7 +10,7 @@ const tool = require('../craft/tools/music');
 const { study, fileIn } = require('../craft/music/study');
 const { STEPS } = require('../craft/music/programs');
 const { foldersOf } = require('../craft/music/programs/flstudio');
-const { plain } = require('../craft/music/wishes');
+const { plain, wants } = require('../craft/music/wishes');
 
 const INTO = [
   { key: 'fl', name: 'FL Studio', said: /\b(?:fl|f\.l\.|fruity) ?(?:studio|loops)\b/ },
@@ -26,6 +26,8 @@ const BRING = /^(?:open|put|bring|send|take|import|load|move|drop|get|show|trans
 const THIS = /\b(?:it|this|that|them|the (?:beat|song|track|music|loop|stems|midi|project|melody|notes|piece))\b/;
 const ASKS = /^(?:what|which|how|tell me|find(?: out)?|detect|analy[sz]e|explain|read|check|listen to|look at|describe)\b/;
 const ABOUT = /\b(?:key|tempo|bpm|chords?|notes|scale|fast|in (?:this|that|the|my)|explain|analy[sz]e|describe|listen|read|look)\b/;
+/** What is to be listened to, but nobody says where it is. */
+const HEARD = /\b(?:humming|whistling|beat ?boxing|hummed|(?:this|that|the|my) (?:wav|midi|audio|recording|loop|voice memo)(?: file)?)\b/;
 const MINE_MS = 7 * 864e5; // a beat of last week is still “the beat”
 
 module.exports = (ctx) => {
@@ -84,7 +86,8 @@ module.exports = (ctx) => {
     match(text, info = {}) {
       if (info.wasAsked || info.practice) return null;
       const s = plain(text), name = fileIn(text);
-      if (name && /\.(?:wav|wave|midi?|mp3|m4a|flac|ogg)$/i.test(name) && ASKS.test(s) && ABOUT.test(s) && !/\b(?:make|create|turn|build|produce|beat (?:that|to|for))\b/.test(s)) return { care: 'certain', run: async () => ({ answer: await tellOf(name) }) };
+      if (name && /\.(?:wav|wave|midi?|mp3|m4a|flac|ogg)$/i.test(name) && ASKS.test(s) && ABOUT.test(s) && !/\b(?:make|create|turn|build|produce|beat (?:that|to|for))\b|\bkey (?:points|facts|ideas|words|people|takeaways|messages)\b|\b(?:summar|transcri|translat|say|says|said|spoken|speak)/.test(s)) return { care: 'certain', run: async () => ({ answer: await tellOf(name) }) };
+      if (!name && !last() && HEARD.test(s) && wants(text) && (/\b(?:humming|whistling|beat ?boxing|hummed)\b/.test(s) || (ASKS.test(s) && ABOUT.test(s)))) return { care: 'certain', run: async () => ({ answer: 'Which file is it? Say it again with its name, such as “hum.wav”. I can listen to WAV and MIDI files.' }) };
       if (!BRING.test(s) || !THIS.test(s) || name) return null;
       const to = INTO.find((x) => x.said.test(s)), p = to && last();
       return p ? { care: 'certain', run: async () => ({ answer: await bring(p, to) }) } : null;
