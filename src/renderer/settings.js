@@ -17,7 +17,7 @@ import { atMouse } from './settings-ring.js';
 const $ = (id) => document.getElementById(id);
 const call = (name, data) => bobApi.invoke(`settings:${name}`, data);
 
-const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'forward', 'units', 'look', 'wakeEase', 'callMe'], SWITCHES = ['narrate', 'suggest', 'proof', 'proofCloud', 'marks', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'quicker', 'sayTimes', 'share', 'goOn', 'readAll', 'updates'];
+const CHOICES = ['liveStyle', 'voice', 'listening', 'conversation', 'pace', 'mouse', 'approval', 'check', 'critic', 'forward', 'units', 'look', 'wakeEase', 'callMe'], SWITCHES = ['narrate', 'craftOpen', 'suggest', 'proof', 'proofCloud', 'marks', 'liveOffer', 'launchAtLogin', 'wakeWord', 'wakeBare', 'wakeSound', 'learning', 'quicker', 'sayTimes', 'share', 'goOn', 'readAll', 'updates'];
 let current = {}, ez = null, mouse = null, often = null, newest = null; // what is known about newer versions, see main/parts/updates.js
 const drafts = new Set(); // a settings broadcast must not overwrite a pending or failed text edit
 
@@ -341,6 +341,7 @@ function versions(v) {
 $('versionAct').onclick = () => page(newest?.newer ? 'install' : 'check').then(versions).catch((e) => toast(e.message));
 $('whatsNew').onclick = () => visit('news');
 $('openWriting').onclick = () => visit('writing');
+$('openStudio').onclick = () => visit('studio', 'programs');
 $('openProof').onclick = () => visit('proof');
 $('openTemplates').onclick = () => visit('templates');
 $('penOpen').onclick = () => bobApi.invoke('home:call', { page: 'typing', name: 'open' }).then((r) => r?.ok || toast('I couldn’t open the controls just now.'));

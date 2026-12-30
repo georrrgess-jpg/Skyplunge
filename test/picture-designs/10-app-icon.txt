@@ -1,0 +1,12 @@
+request: an app icon for a sleep tracker
+title: Sleep icon
+options: size=icon
+<page ground="#1d1b4b">
+<svg viewBox="0 0 1024 1024" style="width:100%;height:100%">
+<defs><linearGradient id="g" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#4a3fd0"/><stop offset="1" stop-color="#1d1650"/></linearGradient></defs>
+<rect width="1024" height="1024" fill="url(#g)"/>
+<path d="M596 214A318 318 0 1 0 836 622A262 262 0 0 1 596 214Z" fill="#ffe3a8"/>
+<path d="M0 768H252L306 676L386 868L462 716L500 768H1024" fill="none" stroke="#1d1650" stroke-width="84" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M0 768H252L306 676L386 868L462 716L500 768H1024" fill="none" stroke="#ffffff" stroke-width="36" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
+</page>

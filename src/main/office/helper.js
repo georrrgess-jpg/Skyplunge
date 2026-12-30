@@ -8,6 +8,7 @@ const { ComError } = require('./com-error');
 const LIMIT_MS = 9000; // a little more than the worker's own patience with a busy program
 const LONG_MS = 45000; // for starting a program, saving and making a PDF
 const LONG = new Set(['save', 'pdf', 'create', 'send', 'list']);
+const DECK = new Set(['recolour', 'fonts', 'sizes', 'replace', 'check', 'repair', 'fit', 'chart', 'cut', 'undo']); // each looks at every letter of a deck
 const REST_MS = 5 * 60000; // after that long without work the thread ends
 const PARTING_MS = 1500; // how long a job that runs while Bob closes gets to put things in order
 
@@ -45,7 +46,7 @@ class Helper {
         this.abandon(w);
         done(reject, new ComError(code, message));
       };
-      const timer = setTimeout(() => leave('slow', 'it did not answer; it may have a dialog open'), job.start || LONG.has(job.do) ? this.long : this.limit);
+      const timer = setTimeout(() => leave('slow', 'it did not answer; it may have a dialog open'), job.start || LONG.has(job.do) || (job.app === 'powerpoint' && DECK.has(job.do)) ? this.long : this.limit);
       // What is being done is let finish, as half a change would be worse; nothing new is begun.
       const cancel = () => leave('stopped', 'it was stopped');
       signal?.addEventListener('abort', cancel);

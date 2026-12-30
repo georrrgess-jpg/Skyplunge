@@ -103,7 +103,7 @@ function rulesSkill({ rules, own = () => true, request = () => 0, page, work }) 
     return { answer: `“${rule.name}” is on.${rule.first ? ' I’ll show you the first one before I do it.' : ''}`, voice: rule.first ? 'It’s on. I’ll show you the first one before I do it.' : 'It’s on.' };
   };
   const skill = {
-    order: 12, // a yes to the rule comes before what else a yes could mean
+    heeds: 'all', order: 12, // a yes to the rule comes before what else a yes could mean
     offer: (rule) => (about(rule), (offered = { rule, at: request() })),
     asks: (run) => (offered = { run, at: request() }),
     match(text, { running = false, wasAsked = false, practice = false } = {}) {

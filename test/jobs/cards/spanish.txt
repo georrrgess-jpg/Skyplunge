@@ -1,0 +1,50 @@
+wish: make me a quizlet set for ten Spanish kitchen words
+title: En la cocina
+```
+deck: Spanish::En la cocina
+tags: spanish vocabulary
+
+Q: el cuchillo
+A: the knife
+E: El cuchillo no corta bien. (The knife does not cut well.)
+both: yes
+
+Q: la cuchara
+A: the spoon
+both: yes
+
+Q: el tenedor
+A: the fork
+both: yes
+
+Q: la olla
+A: the pot
+E: Deep, with a lid; <b>la sartén</b> is the flat pan.
+both: yes
+
+Q: la sartén
+A: the frying pan
+both: yes
+
+Q: hervir
+A: to boil
+E: El agua hierve. (e → ie)
+both: yes
+
+Q: freír
+A: to fry
+both: yes
+
+Q: el horno
+A: the oven
+both: yes
+
+Q: la nevera
+A: the fridge
+E: In much of Latin America: el refrigerador.
+both: yes
+
+Q: el fregadero
+A: the kitchen sink
+both: yes
+```

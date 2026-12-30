@@ -1,0 +1,66 @@
+theme: citrus
+footer: Biology, year 9
+by: Year 9 biology
+date: Lesson 4 of 8
+
+== cover
+title: How plants make sugar out of air
+sub: Photosynthesis in one lesson
+
+== quiz
+title: A tree weighs a tonne. Where does its wood come from?
+- From the soil
+- From the water
+- From the air
+- From sunlight
+
+== formula
+title: Six molecules of carbon dioxide become one of sugar
+text: 6 CO~2~ + 6 H~2~O → C~6~H~12~O~6~ + 6 O~2~
+- CO~2~ | comes in through tiny openings in the leaf
+- H~2~O | rises from the roots
+- O~2~ | is left over, and is what we breathe
+
+== cycle
+title: Carbon goes round, and plants close the circle
+center: Carbon cycle
+- Air | holds carbon as CO~2~
+- Plants | build sugar and wood from it
+- Animals | eat plants and breathe CO~2~ out
+- Soil | life in the soil breaks down what is left
+
+== chart
+title: More light helps, but only up to a point
+kind: line
+y: Bubbles of oxygen per minute
+x: Distance of the lamp, turned into light intensity in %
+| Light | Bubbles
+| 0 | 0
+| 20 | 14
+| 40 | 26
+| 60 | 33
+| 80 | 35
+| 100 | 36
+say: From about 60% on something else is missing: *carbon dioxide or warmth*.
+source: Pondweed experiment, class average
+
+== steps
+title: Your turn: count the bubbles
+- Set up | Pondweed upside down in water, lamp at 10 cm.
+- Wait | Two minutes, until the bubbles come evenly.
+- Count | One minute, three times, then the average.
+- Move | Repeat at 20, 30 and 40 cm.
+
+== quiz
+title: So where does the wood come from?
+mark: C
+- From the soil
+- From the water
+- From the air
+- From sunlight
+
+== points
+title: By next week
+- Draw your curve and mark where it flattens
+- Explain in two sentences what is missing there
+- Find one plant that opens its leaves at night

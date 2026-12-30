@@ -44,6 +44,7 @@ const HERE_TOOLS = [
   ['webtable', 'Table from a website', 'Your saved lists with their last rows, so that I can say what is new. You can delete each one.'],
   ['aides', 'AI projects', 'The steps, what you decided and the answers you brought back. You can delete each project. One from a private session is never saved.'],
   ['clapper', 'Tutorials', 'A picture for each step you filmed. I paint over password boxes before I save it.'],
+  ['ear', 'Whether you mean me', 'While somebody speaks I look at which programs make sound or use a microphone, by name and loudness, to tell whether you talk to me. From “I wasn’t talking to you” and “yes, you” I keep a dozen numbers, no words and no voice. “Forget what you learned about when I talk to you” deletes them.'],
   ['ring', 'Ring at your mouse', 'I look at what is under your pointer only when you open it, and I count which places you use. Settings has a button that deletes the counts.'],
   ['desktopPlay', 'Play', 'When you call me out, I look where your windows and your pointer are to find a place to sit.'],
 ];

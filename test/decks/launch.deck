@@ -1,0 +1,58 @@
+theme: night
+by: Nordlys Audio
+date: Launch event, 9 September 2026
+
+== cover
+title: Halo One
+sub: The first headphones that let your voice stay private
+
+== statement
+title: We take our calls *everywhere*. Everyone hears them.
+look: accent
+
+== picture
+picture: A commuter on a full train, speaking calmly with Halo One on
+title: Speak softly. They hear you clearly.
+caption: Halo One picks up your voice from the bone, not from the air.
+
+== columns
+title: Three ideas, one pair of headphones
+# Bone microphone | mic
+Reads your voice at the jaw. Noise around you never gets in.
+# Soft shield | shield
+A quiet counter-sound makes your words hard to follow from one metre away.
+# All on the device | lock
+Your voice is worked out in the headphones. Nothing is uploaded.
+
+== figures
+title: Built for a whole day of talking
+- 38 h | playing time
+- 214 g | light as an apple
+- 10 min | charge for five hours
+
+== chart
+title: Others understand one word in ten
+kind: column
+unit: %
+mark: Halo One
+| Device | Words understood from 1 m
+| No headphones | 97
+| Usual headset | 94
+| Halo One | 11
+source: Listening test, 60 people, June 2026
+
+== quote
+text: I finished a salary talk in the open office, and nobody turned around.
+by: Test user, week three
+
+== timeline
+title: In your hands before winter
+mark: 9 September
+- 9 September | Pre-order | Online, in all three colours
+- 1 October | First delivery | Germany, France, the Nordics
+- 15 October | Shops | 140 partners in Europe
+- November | North America | With the app in Spanish
+
+== close
+title: Halo One. €329.
+sub: Pre-order today, delivered from 1 October.

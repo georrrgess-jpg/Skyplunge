@@ -48,4 +48,4 @@ function looksOf(words, app) {
   return { looks, unknown };
 }
 
-module.exports = { looksOf };
+module.exports = { looksOf, color };

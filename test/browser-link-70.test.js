@@ -360,3 +360,72 @@ test('The pipe lets only whole and plain requests about tabs through', () => {
   for (const bad of [{ op: 'find' }, { op: 'find', words: 'a\nb' }, { op: 'find', words: 'a'.repeat(201) }, { op: 'open', url: 'http://work.example.org' }, { op: 'open', url: 'https://me@work.example.org:8443/' }, { op: 'open', url: 'javascript:1' }, { op: 'show', tabId: 1, origin: A },
     { op: 'shut', tabId: 1, origin: A, doc }, { op: 'shut', tabId: 1, origin: A, doc, approved: 'yes' }, { op: 'click', tabId: 1, origin: A, doc, ref: 1, approved: 'RULE' }]) assert.throws(() => command(bad), undefined, JSON.stringify(bad));
 });
+
+// ------------------------------------------------------------ what an extension of 9.0 says more ---
+const able = (w, elements, more = {}) => {
+  const seen = { op: [] };
+  w.api.scripting.executeScript = async ({ args: [input] }) => {
+    seen.op.push(input);
+    return [{ frameId: 0, documentId: 'document-1', result: answer(input) }];
+  };
+  const answer = (input) => {
+    if (input.op === 'read') return { title: 'Work', text: more.text || 'Work', elements: typeof elements === 'function' ? elements(seen) : elements, tables: [], able: true, ...(more.off && { off: more.off }) };
+    return more.does?.(input) || { ok: true, name: 'x' };
+  };
+  return seen;
+};
+const el = (ref, role, name, more) => ({ ref, role, name, ...more });
+
+test('Google’s painted documents go the ordinary way, also after another page was read', async (t) => {
+  const w = linked(t);
+  await w.allow(EVERY);
+  able(w, [el(1, 'button', 'Show details')]);
+  await w.step({ op: 'read' });
+  await assert.rejects(w.step({ op: 'write', text: 'Hello' }), /named control/, 'on an ordinary page the rule stays');
+  Object.assign(w.tabs.find((v) => v.active), { url: 'https://docs.google.com/document/d/1/edit', title: 'Essay - Google Docs' });
+  assert.equal(await w.step({ op: 'write', text: 'Hello' }), false);
+  assert.equal(await w.step({ op: 'read' }), false);
+  // A page that only calls itself so stays with the link.
+  Object.assign(w.tabs.find((v) => v.active), { url: 'https://work.example.org/', title: 'Essay - Google Docs' });
+  await assert.rejects(w.step({ op: 'write', text: 'Hello' }), /named control/);
+});
+test('What stands in a box is replaced only after a question that says so', async (t) => {
+  const w = linked(t);
+  await w.allow(EVERY);
+  const seen = able(w, [el(1, 'textbox', 'Title', { full: true }), el(2, 'textbox', 'City')]);
+  await w.step({ op: 'set', names: ['City'], text: 'Oslo' });
+  assert.deepEqual(w.questions, []);
+  await w.step({ op: 'set', names: ['Title'], text: 'Spring' });
+  assert.equal(w.questions.length, 1);
+  assert.match(w.questions[0], /Something is written in “Title”.*Replace it with “Spring”\?/);
+  assert.deepEqual(seen.op.filter((i) => i.op === 'fill').map((i) => [i.approved, i.over]), [['rule', undefined], [true, true]]);
+  w.answer = false;
+  await assert.rejects(w.step({ op: 'set', names: ['Title'], text: 'Autumn' }), /unchanged/);
+});
+test('The question says in which row a button stands, and a yes counts for one press only', async (t) => {
+  const w = linked(t);
+  await w.allow(EVERY);
+  let stale = 1;
+  const seen = able(w, [el(1, 'button', 'Delete', { near: 'Report 1' }), el(2, 'button', 'Delete', { near: 'Report 2' }), el(3, 'button', 'Show details')], { does: () => (stale-- > 0 ? { code: 'STALE', error: 'x' } : null) });
+  await w.step({ op: 'press', names: ['Show details'] });
+  assert.equal(seen.op.filter((i) => i.op === 'click').length, 2, 'nobody was asked, so a page that moved is tried again');
+  stale = 1;
+  await assert.rejects(w.step({ op: 'press', names: ['Delete in Report 2'] }), /changed/);
+  assert.match(w.questions[0], /Press “Delete” in “Report 2” on/);
+  assert.equal(seen.op.filter((i) => i.op === 'click').length, 3, 'and not once more after a yes');
+  await assert.rejects(w.step({ op: 'press', names: ['Delete'] }), /Say which: Delete in “Report 1”, “Report 2”/);
+  assert.equal(w.last.worded, true, 'the words say it all, so no picture has to be paid for');
+});
+test('A box that did not take a value, and one that is ticked already, leave the task going', async (t) => {
+  const w = linked(t);
+  await w.allow(EVERY);
+  const seen = able(w, [el(1, 'textbox', 'Day', { kind: 'date' }), el(2, 'checkbox', 'Weekends', { on: true }), el(3, 'combobox', 'Country')], { does: (i) => (i.op === 'fill' && i.ref === 3 ? { code: 'CHOICE', error: 'no' } : null) });
+  await assert.rejects(w.step({ op: 'set', names: ['Day'], text: '3/4/2027' }), /two different days/);
+  await w.step({ op: 'set', names: ['Day'], text: '4 March 2027' });
+  assert.equal(seen.op.find((i) => i.op === 'fill').value, '2027-03-04');
+  await assert.rejects(w.step({ op: 'set', names: ['Country'], text: 'Atlantis' }), /no such entry/);
+  await w.step({ op: 'set', names: ['Weekends'], text: 'on' });
+  assert.match(w.last.notes.join(), /on already/);
+  assert.equal(seen.op.filter((i) => i.op === 'click').length, 0);
+  assert.equal(w.agent.refused, false);
+});

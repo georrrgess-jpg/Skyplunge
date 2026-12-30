@@ -70,7 +70,7 @@ async function open({ page = '', file = 'home', tells = [], look: how = 'dark', 
 }
 const none = (list, what) => assert.deepStrictEqual([...new Set(list)], [], what);
 
-const HOME = ['start', 'aides', 'trips', 'detective', 'pc-doctor', 'documents', 'learn', 'everyday', 'automate', 'play', 'translation', 'changes', 'manuscript', 'doctor', 'comments', 'pdf', 'paperwork', 'browserlink', 'programs', 'calendar', 'movies', 'writing', 'proof', 'templates', 'coach', 'camera', 'review', 'evidence', 'marks', 'webtable', 'map', 'drive', 'compare-tabs', 'crew', 'widgets', 'rules', 'study', 'sheets', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'photos', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
+const HOME = ['start', 'aides', 'trips', 'detective', 'pc-doctor', 'documents', 'learn', 'everyday', 'automate', 'play', 'translation', 'changes', 'manuscript', 'doctor', 'comments', 'pdf', 'paperwork', 'browserlink', 'programs', 'calendar', 'movies', 'writing', 'proof', 'templates', 'coach', 'camera', 'review', 'evidence', 'marks', 'webtable', 'map', 'drive', 'compare-tabs', 'crew', 'studio', 'widgets', 'rules', 'study', 'sheets', 'guides', 'tutorials', 'spaces', 'web', 'history', 'rewind', 'memory', 'learned', 'files', 'photos', 'connections', 'skills', 'news', 'privacy', 'settings', 'welcome'];
 for (const page of HOME) {
   test(`the window, ${page}: names, reach, focus, size and contrast`, { skip: WITHOUT }, async () => {
     const p = await open({ page, h: page === 'settings' ? 1600 : 820 });

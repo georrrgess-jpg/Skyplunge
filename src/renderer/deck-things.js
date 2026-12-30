@@ -5,7 +5,7 @@ import { el, hide, inkOf, key, little, put, set, sign } from './deck-kit.js';
 import { hueOf, isOver, lineOf, needsYou, priceOf, took, wordsOf } from './deck-logic.js';
 
 const isPicture = (src) => typeof src === 'string' && /^data:image\/(?:jpeg|png);base64,/.test(src);
-const PLACE = { web: 'globe', pc: 'window', think: 'text', hands: 'hand' };
+const PLACE = { web: 'globe', pc: 'window', think: 'text', hands: 'hand', craft: 'studio' };
 const LONG = 96; // letters that an answer may have before it is folded
 
 /**

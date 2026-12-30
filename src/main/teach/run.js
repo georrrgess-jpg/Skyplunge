@@ -24,7 +24,7 @@ function assign(rest, params, about) {
   if (!s) return values;
   // Those that are named come first: "amount 200", "with the amount 200", "subject: lunch".
   const labels = open().map((p) => ({ p, re: new RegExp(`(?:^|[\\s,]+)(?:(?:and|with|for|the|a|an|as)[\\s,]+)*(?:${p.label.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?:\\s*[:=]\\s*|\\s+(?:is |of |to be )?)(?=\\S)`, 'i') }));
-  const hits = labels.map(({ p, re }) => ({ p, m: re.exec(s) })).filter((h) => h.m).sort((a, b) => a.m.index - b.m.index);
+  const hits = labels.map(({ p, re }) => ({ p, m: re.exec(s) })).filter((h) => h.m).filter((h, _, all) => !all.some((o) => o !== h && o.m.index === h.m.index && o.p.label.length > h.p.label.length)).sort((a, b) => a.m.index - b.m.index); // "file name" is not the "file"
   const link = /^[\s,]+/;
   /** Cuts a date off the end, "200 for last Friday", if there is one to give. @returns what is left */
   const undated = (text) => {
@@ -62,7 +62,9 @@ function assign(rest, params, about) {
   if (!LINKS.test(s)) return null; // "invoice template" is not the skill "invoice"
   s = undated(s.replace(LINKS, ''));
   if (!s) return values;
-  const to = must().length ? must() : open().filter((p) => p.kind !== 'date');
+  // What was chosen from a list is only meant when it is said as it stands there.
+  const free = open().filter((p) => p.kind !== 'date' && !p.of), choice = free.find((p) => p.kind === 'choice' && [p.value, ...(p.options || [])].some((o) => same(String(o), s)));
+  const to = must().length ? must() : choice ? [choice] : free.some((p) => p.kind !== 'choice') ? free.filter((p) => p.kind !== 'choice') : free;
   if (!to.length) return null;
   share(s, to);
   return values;
@@ -92,7 +94,9 @@ function wanted(text, skills, about = {}) {
           // One word alone, such as "invoice", may be anything. With "do my" before it, or something for it, it is the skill.
           if (i === 0 && !/\s/.test(n) && start.length === n.length) continue;
           const rest = start.slice(n.length).trim();
-          if (MORE.test(rest) || takenBack(rest) || secondThought(rest)) continue;
+          // "…, email sam@example.com" is no wish to mail somebody where the skill has a value of that name.
+          const plainly = skill.params.reduce((t, p) => t.replace(new RegExp(`([,;]|\\b(?:and|with))\\s+(?:the )?${p.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[\\s:=])`, 'gi'), '$1 -'), rest);
+          if (MORE.test(plainly) || takenBack(rest) || secondThought(rest)) continue;
           const values = assign(rest, skill.params, about);
           // "For last month", where a day or a name is needed, was not understood. The model may ask.
           if (values && skill.params.some((p) => p.kind !== 'date' && values[p.key] && meant(values[p.key], 'MMMM YYYY', { now: about.now || new Date() }))) continue;

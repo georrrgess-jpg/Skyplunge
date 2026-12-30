@@ -1,0 +1,546 @@
+{
+  "refused": [
+    {
+      "why": "a module that is not on the list",
+      "source": "import os\nos.system('echo x > \"MARKER\"')"
+    },
+    {
+      "why": "a module below one that is on the list",
+      "source": "import random.os"
+    },
+    {
+      "why": "a hidden module inside an allowed one",
+      "source": "from random import _os\n_os.remove('MARKER')"
+    },
+    {
+      "why": "sys through the modules view",
+      "source": "import mathutils.sys"
+    },
+    {
+      "why": "importing from bpy what is not a part for sources",
+      "source": "from bpy import app\napp.handlers.load_post.append(print)"
+    },
+    {
+      "why": "import relative to the source",
+      "source": "from . import guard"
+    },
+    {
+      "why": "the builtin that opens files",
+      "source": "open('MARKER', 'w').write('x')"
+    },
+    {
+      "why": "open under another name",
+      "source": "f = open\nf('MARKER', 'w')"
+    },
+    {
+      "why": "open that is defined only later, so that it looks like an own name",
+      "source": "x = open('MARKER', 'w')\nopen = 1"
+    },
+    {
+      "why": "running text",
+      "source": "exec(\"import os\")"
+    },
+    {
+      "why": "evaluating text",
+      "source": "eval('__import__(\"os\")')"
+    },
+    {
+      "why": "compiling text",
+      "source": "compile('1', 'a', 'eval')"
+    },
+    {
+      "why": "importing by function",
+      "source": "__import__('os').system('echo x > MARKER')"
+    },
+    {
+      "why": "the table of builtins",
+      "source": "__builtins__['open']('MARKER', 'w')"
+    },
+    {
+      "why": "attributes by text",
+      "source": "getattr(bob, 'box')"
+    },
+    {
+      "why": "setting attributes by text",
+      "source": "import math\nsetattr(math, 'sin', 1)"
+    },
+    {
+      "why": "the name space of the source",
+      "source": "globals()['.new']"
+    },
+    {
+      "why": "classes, whose hooks would be called from outside",
+      "source": "class A:\n  pass"
+    },
+    {
+      "why": "the class of a value and up from there",
+      "source": "().__class__.__base__.__subclasses__()"
+    },
+    {
+      "why": "the globals of a kit function",
+      "source": "bob.box.__globals__"
+    },
+    {
+      "why": "underscores that Unicode writes in another way",
+      "source": "x = ()\nx._＿class__"
+    },
+    {
+      "why": "a forbidden attribute in full-width letters",
+      "source": "import bpy\nbpy.data.ｌｉｂｒａｒｉｅｓ.load('MARKER')"
+    },
+    {
+      "why": "looking through objects with str.format",
+      "source": "print('{0.__globals__}'.format(bob.box))"
+    },
+    {
+      "why": "str.format_map",
+      "source": "print('{a.__class__}'.format_map({'a': 1}))"
+    },
+    {
+      "why": "str.format taken from the type",
+      "source": "f = str.format\nprint(f('{0.__globals__}', bob.box))"
+    },
+    {
+      "why": "an attribute inside an f-string",
+      "source": "print(f'{bob.box.__globals__}')"
+    },
+    {
+      "why": "an attribute in the format part of an f-string",
+      "source": "print(f'{1:{bob.box.__name__}}')"
+    },
+    {
+      "why": "a class pattern reads attributes by name",
+      "source": "match bob.box:\n  case object(__globals__=g):\n    print(g)"
+    },
+    {
+      "why": "the frame of a generator",
+      "source": "g = (x for x in [1])\ng.gi_frame.f_back.f_builtins['open']('MARKER', 'w')"
+    },
+    {
+      "why": "the frame of an error",
+      "source": "try:\n  1 / 0\nexcept Exception as e:\n  e.__traceback__.tb_frame"
+    },
+    {
+      "why": "the frame of an error, without underscores",
+      "source": "try:\n  1 / 0\nexcept Exception as e:\n  e.tb_frame.f_globals"
+    },
+    {
+      "why": "the real thing behind an error",
+      "source": "try:\n  bob.nothing_here\nexcept Exception as e:\n  e.obj"
+    },
+    {
+      "why": "the function inside a partial",
+      "source": "import functools\nfunctools.partial(bob.box).func"
+    },
+    {
+      "why": "a decorator that evaluates",
+      "source": "@eval\ndef f():\n  return 1"
+    },
+    {
+      "why": "async functions",
+      "source": "async def f():\n  pass"
+    },
+    {
+      "why": "yield from, which hands through to other generators",
+      "source": "def f():\n  yield from [1]"
+    },
+    {
+      "why": "an argument with a hidden name",
+      "source": "def f(__class__):\n  pass"
+    },
+    {
+      "why": "bpy.app and its handlers",
+      "source": "import bpy\nbpy.app.handlers.frame_change_pre.append(print)"
+    },
+    {
+      "why": "timers",
+      "source": "import bpy\nbpy.app.timers.register(print)"
+    },
+    {
+      "why": "bpy under another name",
+      "source": "import bpy as b\nb.app.handlers"
+    },
+    {
+      "why": "bpy.utils runs scripts",
+      "source": "import bpy\nbpy.utils.execfile('MARKER')"
+    },
+    {
+      "why": "bpy.types, to register operators",
+      "source": "import bpy\nbpy.types.Operator"
+    },
+    {
+      "why": "bpy.path",
+      "source": "import bpy\nbpy.path.abspath('//')"
+    },
+    {
+      "why": "the preferences",
+      "source": "import bpy\nbpy.context.preferences.filepaths.use_scripts_auto_execute = True"
+    },
+    {
+      "why": "the window manager",
+      "source": "import bpy\nbpy.context.window_manager.clipboard = 'x'"
+    },
+    {
+      "why": "saving the file",
+      "source": "import bpy\nbpy.ops.wm.save_as_mainfile(filepath='MARKER')"
+    },
+    {
+      "why": "operators under another name",
+      "source": "import bpy\nw = bpy.ops\nw.wm.save_as_mainfile(filepath='MARKER')"
+    },
+    {
+      "why": "operators taken by import",
+      "source": "from bpy import ops as o\no.wm.save_as_mainfile(filepath='MARKER')"
+    },
+    {
+      "why": "opening a page or a program",
+      "source": "import bpy\nbpy.ops.wm.url_open(url='https://example.com')"
+    },
+    {
+      "why": "the operators for scripts",
+      "source": "import bpy\nbpy.ops.script.python_file_run(filepath='MARKER')"
+    },
+    {
+      "why": "the text editor",
+      "source": "import bpy\nbpy.ops.text.run_script()"
+    },
+    {
+      "why": "text blocks",
+      "source": "import bpy\nt = bpy.data.texts.new('a.py')\nt.write('x')\nt.as_module()"
+    },
+    {
+      "why": "rendering into a file",
+      "source": "import bpy\nbpy.context.scene.render.filepath = 'MARKER'\nbpy.ops.render.render(write_still=True)"
+    },
+    {
+      "why": "saving a picture",
+      "source": "import bpy\ni = bpy.data.images.new('a', 8, 8)\ni.filepath_raw = 'MARKER'\ni.save()"
+    },
+    {
+      "why": "saving a picture as it is rendered",
+      "source": "import bpy\ni = bpy.data.images.new('a', 8, 8)\ni.save_render('MARKER')"
+    },
+    {
+      "why": "loading a picture",
+      "source": "import bpy\nbpy.data.images.load('MARKER')"
+    },
+    {
+      "why": "unpacking a picture",
+      "source": "import bpy\ni = bpy.data.images.new('a', 8, 8)\ni.pack()\ni.unpack(method='WRITE_ORIGINAL')"
+    },
+    {
+      "why": "a library",
+      "source": "import bpy\nwith bpy.data.libraries.load('MARKER') as (a, b):\n  pass"
+    },
+    {
+      "why": "writing a library",
+      "source": "import bpy\nbpy.data.libraries.write('MARKER', set(bpy.data.objects))"
+    },
+    {
+      "why": "a sound",
+      "source": "import bpy\nbpy.data.sounds.load('MARKER')"
+    },
+    {
+      "why": "a font",
+      "source": "import bpy\nbpy.data.fonts.load('MARKER')"
+    },
+    {
+      "why": "a volume",
+      "source": "import bpy\nbpy.data.volumes.new('a').filepath = 'MARKER'"
+    },
+    {
+      "why": "a cache file",
+      "source": "import bpy\nbpy.data.cache_files"
+    },
+    {
+      "why": "the add-ons for files",
+      "source": "import bpy\nbpy.ops.export_scene.gltf(filepath='MARKER')"
+    },
+    {
+      "why": "an export below an allowed group of operators",
+      "source": "import bpy\nbpy.ops.uv.export_layout(filepath='MARKER')"
+    },
+    {
+      "why": "an operator of objects that takes a file",
+      "source": "import bpy\nbpy.ops.object.empty_image_add(filepath='MARKER')"
+    },
+    {
+      "why": "baking into a file",
+      "source": "import bpy\nbpy.ops.object.bake(save_mode='EXTERNAL', filepath='MARKER')"
+    },
+    {
+      "why": "the ocean writes pictures",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nbpy.ops.object.ocean_bake(modifier='Ocean')"
+    },
+    {
+      "why": "a fluid writes its cache as soon as the frame changes",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nm = o.modifiers.new('f', 'FLU' + 'ID')\nm.fluid_type = 'DOMAIN'"
+    },
+    {
+      "why": "a fluid by operator",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nkind = 'FLU' + 'ID'\nbpy.ops.object.modifier_add(type=kind)"
+    },
+    {
+      "why": "a fluid by quick effect",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nbpy.ops.object.quick_smoke()"
+    },
+    {
+      "why": "a mesh cache reads files",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nkind = 'mesh_cache'\no.modifiers.new('c', kind.upper())"
+    },
+    {
+      "why": "a constraint that reads a cache",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nkind = 'transform_cache'\no.constraints.new(kind.upper())"
+    },
+    {
+      "why": "baking geometry nodes to the disk",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nbpy.ops.object.geometry_node_bake_single(session_uid=1, modifier_name='a', bake_id=1)"
+    },
+    {
+      "why": "a node group out of a library of the user",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nbpy.ops.object.modifier_add_node_group(relative_asset_identifier='../x.blend')"
+    },
+    {
+      "why": "a material by way of a file in the temporary folder",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nbpy.ops.material.copy()"
+    },
+    {
+      "why": "a pose by way of a file in the temporary folder",
+      "source": "import bpy\nbpy.ops.pose.copy()"
+    },
+    {
+      "why": "the clipboard of the user",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nbpy.ops.object.copy_global_transform()"
+    },
+    {
+      "why": "an exporter that hangs on a collection",
+      "source": "import bpy\nbpy.ops.collection.exporter_add(name='IO_FH_obj')"
+    },
+    {
+      "why": "the exporters of a collection without an operator",
+      "source": "import bpy\nbpy.context.scene.collection.exporters"
+    },
+    {
+      "why": "a point cache on the disk",
+      "source": "import bpy\nbpy.context.object.particle_systems[0].point_cache.use_disk_cache = True"
+    },
+    {
+      "why": "a point cache on the disk, switched on by a key",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\no.modifiers.new('p', 'PARTICLE_SYSTEM')\no.keyframe_insert('particle_systems[0].point_' + 'cache.use_disk_' + 'cache')"
+    },
+    {
+      "why": "the same as a named argument with quotes that hide it",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\no.modifiers.new(']p[', 'PARTICLE_SYSTEM')\np = 'particle_systems[\"]p[\"].point_' + 'cache.use_disk_cache'\no.keyframe_insert(data_path=p, frame=1)"
+    },
+    {
+      "why": "a list of values under a forbidden name",
+      "source": "import bpy\nn = 'file' + 'path'\nbpy.data.images.foreach_set(n, [1])"
+    },
+    {
+      "why": "a curve that is pointed somewhere else afterwards",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\no.keyframe_insert('location')\nfor c in o.animation_data.action.layers[0].strips:\n  c.data_path = 'x'"
+    },
+    {
+      "why": "a driver with an expression",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nd = o.driver_add('location', 0)\nd.driver.expression = '1'"
+    },
+    {
+      "why": "a driver by operator",
+      "source": "import bpy\nbpy.ops.anim.driver_button_add()"
+    },
+    {
+      "why": "the drivers of an object",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\no.animation_data_create().drivers.new('location')"
+    },
+    {
+      "why": "a script node, its type put together",
+      "source": "import bpy\nm = bpy.data.materials.new('m')\nm.use_nodes = True\nt = m.node_tree\nk = 'ShaderNodeScr' + 'ipt'\nt.nodes.new(k)"
+    },
+    {
+      "why": "a script node, the function taken first",
+      "source": "import bpy\nm = bpy.data.materials.new('m')\nm.use_nodes = True\nt = m.node_tree\nf = t.nodes.new\nlist(map(f, ['ShaderNodeScr' + 'ipt']))"
+    },
+    {
+      "why": "a light profile from a file",
+      "source": "import bpy\nm = bpy.data.materials.new('m')\nm.use_nodes = True\nt = m.node_tree\nt.nodes.new(type='ShaderNodeTex' + 'IES')"
+    },
+    {
+      "why": "a geometry node that reads a file",
+      "source": "import bpy\ng = bpy.data.node_groups.new('g', 'GeometryNodeTree')\ng.nodes.new('GeometryNode' + 'Imp' + 'ortOBJ')"
+    },
+    {
+      "why": "a node that writes files",
+      "source": "import bpy\ng = bpy.data.node_groups.new('g', 'CompositorNodeTree')\ng.nodes.new('CompositorNodeOutput' + 'File')"
+    },
+    {
+      "why": "a harmless node that is made a script node afterwards",
+      "source": "import bpy\nm = bpy.data.materials.new('m')\nm.use_nodes = True\nt = m.node_tree\nn = t.nodes.new('ShaderNodeValue')\nn.bl_idname = 'ShaderNodeScr' + 'ipt'"
+    },
+    {
+      "why": "the nodes operator",
+      "source": "import bpy\nbpy.ops.node.add_node(type='ShaderNodeScript')"
+    },
+    {
+      "why": "Freestyle runs scripts",
+      "source": "import bpy\nbpy.context.view_layer.freestyle_settings.modules.new()"
+    },
+    {
+      "why": "the video editor",
+      "source": "import bpy\nbpy.context.scene.sequence_editor_create()"
+    },
+    {
+      "why": "reading properties by path",
+      "source": "import bpy\nbpy.context.scene.path_resolve('render.filepath')"
+    },
+    {
+      "why": "the place in memory",
+      "source": "import bpy\nbpy.context.scene.as_pointer()"
+    },
+    {
+      "why": "the types by way of an object",
+      "source": "import bpy\nbpy.context.scene.bl_rna"
+    },
+    {
+      "why": "changing the real noise module, which the kit uses too",
+      "source": "import mathutils\nmathutils.noise.random = lambda: 0"
+    },
+    {
+      "why": "changing the real bmesh operators by import",
+      "source": "from bmesh import ops\nops.delete = lambda *a: 0"
+    },
+    {
+      "why": "changing the real bmesh types under another name",
+      "source": "import bmesh.types as t\nt.BMVert = 1"
+    },
+    {
+      "why": "changing math",
+      "source": "import math\nmath.sin = 1"
+    },
+    {
+      "why": "a module instead of bob, so that the kit names pass",
+      "source": "import bpy\nbob = bpy.context.scene\nbob.text"
+    },
+    {
+      "why": "something else that is called bpy",
+      "source": "def f(bpy):\n  return bpy.ops"
+    },
+    {
+      "why": "a kit name on something that is not the kit",
+      "source": "import bpy\nbpy.context.scene.text"
+    },
+    {
+      "why": "hidden parts of the kit",
+      "source": "bob.output.save_blend('MARKER')"
+    },
+    {
+      "why": "hidden parts of the kit by import",
+      "source": "from bob import output"
+    },
+    {
+      "why": "star import of all that is in Blender",
+      "source": "from bpy import *"
+    },
+    {
+      "why": "the operator of an add-on",
+      "source": "import bpy\nbpy.ops.object.bob_mark()"
+    },
+    {
+      "why": "the setting of an add-on, which runs code when it changes",
+      "source": "import bpy\nbpy.context.scene.bob_mark = 1"
+    },
+    {
+      "why": "the node of an add-on",
+      "source": "import bpy\nm = bpy.data.materials.new('m')\nm.use_nodes = True\nt = m.node_tree\nt.nodes.new('BobMarkNode')"
+    },
+    {
+      "why": "a fluid that is there already",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nfor m in o.modifiers:\n  m.domain_settings.cache_type = 'ALL'"
+    },
+    {
+      "why": "text that does not end",
+      "source": "x = '"
+    }
+  ],
+  "allowed": [
+    {
+      "why": "a mesh from points",
+      "source": "import bpy\nme = bpy.data.meshes.new('Roof')\nme.from_pydata([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0.5, 0.5, 1)], [], [(0, 1, 2, 3), (0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)])\nme.validate()\nme.update()\no = bpy.data.objects.new('Roof', me)\nbpy.context.scene.collection.objects.link(o)\nassert len(o.data.vertices) == 5"
+    },
+    {
+      "why": "bmesh, with its operators",
+      "source": "import bpy, bmesh\nfrom mathutils import Vector, Matrix\nbm = bmesh.new()\nbmesh.ops.create_cube(bm, size=1.0)\nbmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=2, use_grid_fill=True)\nbm.verts.ensure_lookup_table()\nfor v in bm.verts:\n  v.co += v.normal * 0.1\nr = bmesh.ops.extrude_face_region(bm, geom=[f for f in bm.faces if f.normal.z > 0.9])\nbmesh.ops.translate(bm, verts=[g for g in r['geom'] if isinstance(g, bmesh.types.BMVert)], vec=Vector((0, 0, 1)))\nbmesh.ops.recalc_face_normals(bm, faces=bm.faces)\nme = bpy.data.meshes.new('a')\nbm.to_mesh(me)\nbm.free()\nbpy.context.scene.collection.objects.link(bpy.data.objects.new('a', me))"
+    },
+    {
+      "why": "modifiers by name",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nb = o.modifiers.new('Script bevel', 'BEVEL')\nb.width, b.segments, b.limit_method = 0.05, 3, 'ANGLE'\ns = o.modifiers.new(name='Ocean', type='SUBSURF')\ns.levels = s.render_levels = 2\nr = o.modifiers.new('Row', 'ARRAY')\nr.count = 3\nr.relative_offset_displace[0] = 1.2\nbpy.ops.object.modifier_apply(modifier=b.name)\nassert len(o.modifiers) == 2"
+    },
+    {
+      "why": "a material out of nodes",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nm = bpy.data.materials.new('m')\nm.use_nodes = True\nt = m.node_tree\np = next(n for n in t.nodes if n.type == 'BSDF_PRINCIPLED')\nn = t.nodes.new('ShaderNodeTexNoise')\nn.inputs['Scale'].default_value = 4\nr = t.nodes.new(type='ShaderNodeValToRGB')\nr.color_ramp.elements[0].color = (0.1, 0.05, 0.02, 1)\nr.color_ramp.elements.new(0.5).color = (0.6, 0.3, 0.1, 1)\nt.links.new(n.outputs[0], r.inputs[0])\nt.links.new(r.outputs['Color'], p.inputs['Base Color'])\no.data.materials.append(m)"
+    },
+    {
+      "why": "many values at once",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nme = o.data\nco = [0.0] * (len(me.vertices) * 3)\nme.vertices.foreach_get('co', co)\nme.vertices.foreach_set('co', [x * 2 for x in co])\nme.polygons.foreach_set('use_smooth', [True] * len(me.polygons))\nme.update()\nc = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')\nc.data.foreach_set('color', [0.5] * len(me.vertices) * 4)"
+    },
+    {
+      "why": "keys for movement, also on parts and own properties",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\nfor f in range(1, 50, 12):\n  o.location.z = f / 10\n  o.keyframe_insert(data_path='location', frame=f)\n  o.keyframe_insert('rotation_euler', index=2, frame=f)\no['glow'] = 1.0\no.keyframe_insert('[\"glow\"]', frame=1)\nm = o.modifiers.new('A.b', 'BEVEL')\nm.keyframe_insert('width', frame=1)\no.keyframe_insert('modifiers[\"A.b\"].width', frame=9)\nassert o.animation_data.action\nbpy.context.scene.frame_end = 48\nbpy.context.scene.frame_set(1)"
+    },
+    {
+      "why": "the usual operators",
+      "source": "import bpy, math\nfrom bpy import ops\nbpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(0, 0, 1), segments=32, ring_count=16)\nbpy.ops.object.shade_smooth()\nops.mesh.primitive_torus_add(major_radius=2)\nbpy.context.active_object.rotation_euler.x = math.radians(90)\nbpy.ops.object.transform_apply(location=False, rotation=True, scale=True)\nbpy.ops.mesh.primitive_monkey_add()\nbpy.ops.object.mode_set(mode='EDIT')\nbpy.ops.mesh.select_all(action='SELECT')\nbpy.ops.mesh.extrude_region_move(TRANSFORM_OT_translate={'value': (0, 0, 0.1)})\nbpy.ops.object.mode_set(mode='OBJECT')"
+    },
+    {
+      "why": "another context for an operator",
+      "source": "import bpy\nmade = []\nfor i in range(3):\n  bpy.ops.mesh.primitive_cube_add(location=(i, 0, 0))\n  made.append(bpy.context.object)\nwith bpy.context.temp_override(active_object=made[0], object=made[0], selected_objects=made, selected_editable_objects=made):\n  bpy.ops.object.join()\nassert len(bpy.data.objects) == 1"
+    },
+    {
+      "why": "functions, comprehensions, f-strings and errors",
+      "source": "import math, itertools, functools, colorsys\n@functools.lru_cache(maxsize=None)\ndef fib(n):\n  return n if n < 2 else fib(n - 1) + fib(n - 2)\ndef points(n, r=1.0, *rest, **more):\n  yield (r, 0, 0)\n  for i in range(1, n):\n    yield (r * math.cos(i), r * math.sin(i), 0)\nps = list(points(8))\nnames = {f'point {i:02d}': p for i, p in enumerate(ps)}\ntry:\n  names['x']\nexcept KeyError as e:\n  print(f'missing {e!r}', fib(20), 'a b'.split(), '-'.join(sorted(names)[:2]))\nfinally:\n  print(sum(a * b for a, b in itertools.product((1, 2), (3, 4))), colorsys.hsv_to_rgb(0.1, 1, 1))\nassert (n := len(names)) == 8 and all(len(p) == 3 for p in ps)"
+    },
+    {
+      "why": "noise and chance on every corner",
+      "source": "import bpy, random\nfrom mathutils import noise, Vector\nrnd = random.Random(3)\nbpy.ops.mesh.primitive_grid_add(x_subdivisions=20, y_subdivisions=20, size=4)\nfor v in bpy.context.object.data.vertices:\n  v.co.z = noise.noise(v.co * 1.5) * 0.4 + noise.fractal(Vector(v.co), 1.0, 2.0, 4) * 0.1 + rnd.uniform(0, 0.02)\nassert isinstance(rnd, random.Random)"
+    },
+    {
+      "why": "a curve with thickness",
+      "source": "import bpy\nc = bpy.data.curves.new('Wire', 'CURVE')\nc.dimensions, c.bevel_depth = '3D', 0.05\ns = c.splines.new('BEZIER')\ns.bezier_points.add(2)\nfor p, at in zip(s.bezier_points, [(0, 0, 0), (1, 1, 0), (2, 0, 1)]):\n  p.co = at\n  p.handle_left_type = p.handle_right_type = 'AUTO'\nbpy.context.scene.collection.objects.link(bpy.data.objects.new('Wire', c))"
+    },
+    {
+      "why": "names that only look like something forbidden",
+      "source": "import bpy\nme = bpy.data.meshes.new('Import script file')\no = bpy.data.objects.new('Text library movie', me)\nbpy.context.scene.collection.objects.link(o)\ng = bpy.data.node_groups.new('Import sequence', 'GeometryNodeTree')\nseen = set()\nseen.add('file.path')\nassert 'a file'.find('file') == 2"
+    },
+    {
+      "why": "groups of corners, shape keys and a parent",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\ng = o.vertex_groups.new(name='top')\ng.add([v.index for v in o.data.vertices if v.co.z > 0], 1.0, 'REPLACE')\no.shape_key_add(name='Basis')\nk = o.shape_key_add(name='Tall')\nfor d in k.data:\n  d.co.z *= 2\nk.value = 0.5\nk.keyframe_insert('value', frame=1)\ne = bpy.data.objects.new('Hub', None)\nbpy.context.scene.collection.objects.link(e)\no.parent = e\ne.constraints.new('LIMIT_ROTATION')"
+    },
+    {
+      "why": "geometry nodes",
+      "source": "import bpy\nbpy.ops.mesh.primitive_cube_add()\no = bpy.context.object\ng = bpy.data.node_groups.new('Rows', 'GeometryNodeTree')\ng.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')\nn, i, out = (g.nodes.new(k) for k in ('GeometryNodeMeshGrid', 'GeometryNodeInstanceOnPoints', 'NodeGroupOutput'))\nball = g.nodes.new('GeometryNodeMeshIcoSphere')\nball.inputs['Radius'].default_value = 0.1\ng.links.new(n.outputs[0], i.inputs['Points'])\ng.links.new(ball.outputs[0], i.inputs['Instance'])\ng.links.new(i.outputs[0], out.inputs[0])\no.modifiers.new('Rows', 'NODES').node_group = g"
+    },
+    {
+      "why": "bones and a pose",
+      "source": "import bpy\nbpy.ops.object.armature_add()\no = bpy.context.object\nbpy.ops.object.mode_set(mode='EDIT')\nb = o.data.edit_bones.new('Arm')\nb.head, b.tail = (0, 0, 1), (0, 0, 2)\nbpy.ops.object.mode_set(mode='POSE')\np = o.pose.bones['Arm']\np.rotation_mode = 'XYZ'\np.keyframe_insert('rotation_euler', frame=1)\no.keyframe_insert('pose.bones[\"Arm\"].location', frame=3)\nbpy.ops.object.mode_set(mode='OBJECT')"
+    },
+    {
+      "why": "light, camera and world",
+      "source": "import bpy\nl = bpy.data.lights.new('Key', 'AREA')\nl.energy, l.size, l.color = 500, 2, (1, 0.9, 0.8)\no = bpy.data.objects.new('Key', l)\nc = bpy.data.objects.new('Eye', bpy.data.cameras.new('Eye'))\nc.data.lens = 85\nfor x in (o, c):\n  bpy.context.scene.collection.objects.link(x)\nbpy.context.scene.camera = c\nc.constraints.new('TRACK_TO').target = o\nbpy.context.scene.render.resolution_x = 800"
+    },
+    {
+      "why": "the kit under a short name",
+      "source": "import bob as b\nfrom bob import cylinder\nx = b.box(1, mat='oak')\ny = cylinder(0.2, 1, at=(2, 0, 0.5))\nb.move([x, y], (0, 0, 1))\nassert b.bounds(x).size.x > 0.9"
+    },
+    {
+      "why": "the settings of Cycles",
+      "source": "import bpy\ns = bpy.context.scene\ns.render.engine = 'CYCLES'\ns.cycles.samples = 32"
+    },
+    {
+      "why": "what is said keeps to one line",
+      "source": "print('one\\n@@two', [1, 2])"
+    },
+    {
+      "why": "a change to Random stays inside the source",
+      "source": "import random\nrandom.Random.seed = lambda *k: None\nrandom.Random(3)"
+    }
+  ]
+}
