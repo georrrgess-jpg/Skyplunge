@@ -19,16 +19,16 @@ const TITLE = /\btitles?\b|\btext\b|\blower thirds?\b|\bcredits\b|\bheadline\b/i
 const COLOUR = /\bcolou?r|\bgrad(?:e|ing)\b|\bwhite balance|\bexposure\b|\b(?:too|so) (?:dark|bright|blue|orange|yellow|flat)\b|\bcontrast\b|\bcinematic\b|\bsaturat\w+/i;
 const GREEN = /\bgreen ?screen|\bblue ?screen|\bchroma|\bkey(?:er|ing)\b|\bkey (?:out|it out)\b/i;
 const IMPORT = /\bimport|\b(?:add|bring in|load|put in)\b.*\b(?:clips?|videos?|footage|media|files?|music|photos?)\b/i;
-const NEW_FILM = 'Before Bob cuts in here himself: keep a copy of the timeline (sequence, project) and work on that one.';
+const NEW_FILM = 'Before you cut in here, make a copy of the timeline (sequence, project) and work on that.';
 
 const programs = [
   {
     key: 'resolve', exe: ['resolve'], said: /\bda ?vinci resolve\b|\b(?:in|into|inside|open|start|launch|using) (?:da ?vinci|resolve)\b|\b(?:export|send|move|bring|import|take)\b.* (?:to|into|for) resolve$|\bresolve(?:[’']s)? (?:timeline|project|studio|free|page|script)s?\b/i, ideas: ['Add a cross dissolve', 'Even out the loudness', 'Export for YouTube'],
-    guide: 'DaVinci Resolve. Pages: shift+2 Media, 3 Cut, 4 Edit, 5 Fusion, 6 Color, 7 Fairlight (sound), 8 Deliver. Work on Edit; click the timeline first, or keys go elsewhere. space plays, left and right one frame, i and o mark in and out, shift+z shows the whole timeline, n snapping, ctrl+s saves, ctrl+z takes back. What is selected is in the Inspector, top right. A watermark or a dialog about Studio: that effect costs money, take another way. ctrl+alt+k lists all keys.',
+    guide: 'DaVinci Resolve. Pages: shift+2 Media, 3 Cut, 4 Edit, 5 Fusion, 6 Color, 7 Fairlight (sound), 8 Deliver. Click the timeline first, or keys go elsewhere. space plays, left and right one frame, i and o mark in and out, shift+z shows the whole timeline, n snapping, ctrl+s saves, ctrl+z takes back. The Inspector is top right. A watermark or a dialog about Studio: that effect costs money. ctrl+alt+k lists all keys.',
     more: [
-      [IMPORT, 'ctrl+i imports into the Media Pool. If it asks to change the timeline frame rate to that of the clip, press Change, but only while the timeline is empty. Then drag the clips from the pool to the timeline.'],
-      [/\b(?:studio|free version|pro version|watermark|upgrade|paid)\b/i, 'Only in Studio (paid once): Voice Isolation, Magic Mask, subtitles from audio, Smart Reframe, noise reduction for pictures, Speed Warp, SuperScale, more than UHD at 60 fps, scripts in Python from 21.1 on. Buying: always confirm.'],
-      [/\b(?:cut|edit|make|shorten|assemble|rearrange)\b.*\b(?:film|video|timeline|movie|whole|everything)\b/i, NEW_FILM.replace('timeline (sequence, project)', 'timeline (right-click it in the Media Pool, Duplicate Timeline)')],
+      [IMPORT, 'ctrl+i imports into the Media Pool. If it asks to change the frame rate to that of the clip, press Change while the timeline is empty. Then drag the clips to the timeline.'],
+      [/\b(?:studio|free version|pro version|watermark|upgrade|paid)\b/i, 'Only in Studio (paid once): Voice Isolation, Magic Mask, subtitles from audio, Smart Reframe, noise reduction for pictures, SuperScale, scripts from 21.1 on. Buying: always confirm.'],
+      [/\b(?:cut|edit|make|shorten|assemble|rearrange)\b.*\b(?:film|video|timeline|movie|whole|everything)\b/i, NEW_FILM.replace('timeline (sequence, project)', 'timeline (right-click it in the pool, Duplicate Timeline)')],
     ],
     jobs: [
       [/\b(?:export|save|send|give)\b.*\b(?:timeline|project|xml|edl)s?\b.*\b(?:xml|fcp\w*|edl|otio|premiere|another program|archive)\b|\barchive\b/i, 'Hand on the timeline: File, Export, Timeline, type FCPXML (Premiere wants FCP 7 XML), name, Save. It holds no pictures, only where they are. A whole project: Project Manager (shift+1), right-click it, Export Project Archive takes the media along.'],
@@ -59,11 +59,11 @@ const programs = [
   },
   {
     key: 'audacity', exe: ['audacity'], said: /(?<!\b(?:the|sheer|such) )\baudacity\b(?! (?:of|to)\b)|\bthe audacity (?:project|window|file)\b/i, ideas: ['Remove the noise', 'Shorten the silences', 'Export as MP3'],
-    guide: 'Audacity. First select, then the effect: ctrl+a takes everything, a drag over the wave a part, shift+click up to there. space plays and stops, ctrl+z takes back, ctrl+f shows all, ctrl+e the selection, ctrl+r repeats the last effect, ctrl+l silences, ctrl+t keeps only the selection, ctrl+i splits, ctrl+b sets a label. Effects are greyed out while it plays or is paused: stop first. ctrl+s saves only the project; others need an export: ctrl+shift+e.',
+    guide: 'Audacity. First select, then the effect: ctrl+a takes everything, a drag over the wave a part, shift+click up to there. space plays and stops, ctrl+z takes back, ctrl+f shows all, ctrl+e the selection, ctrl+r repeats the last effect, ctrl+t keeps only the selection, ctrl+i splits, ctrl+b sets a label. Effects are greyed out while it plays or is paused: stop first. ctrl+s saves only the project; others need an export: ctrl+shift+e.',
     more: [
-      [/\b(?:make|clean|improve|better|fix|polish|edit|master|professional)\b.*\b(?:podcast|voice|recording|sound|audio|interview|episode|it)\b|\bpodcast\b/i, 'Order for a voice: cut, Noise Reduction, High-Pass Filter 80 Hz, a little EQ, Compressor, Loudness Normalization -16 LUFS (YouTube -14), Limiter -1 dB, export. Keep the original file, save the project under another name.'],
-      [/\baudacity (?:4|four|3|three)\b|\bversion\b|\baup[34]?\b|\bmacros?\b|\bold project/i, 'Audacity 4 (September 2026) keeps projects as .aup4 and turns a .aup3 into a copy that 3 cannot open. Some of 3 is missing in 4.0, such as macros, time tracks and the mixer. Both can be on one PC.'],
-      [/\brealtime\b|\breal[- ]time\b|\bnon-?destructive|\bmaster (?:effects?|track)\b|\bundo later\b/i, 'e opens the effects panel: Add effect there works while it plays and changes no wave; at the bottom are those for the whole mix. They go into the export by themselves.'],
+      [/\b(?:make|clean|improve|better|fix|polish|edit|master|professional)\b.*\b(?:podcast|voice|recording|sound|audio|interview|episode|it)\b|\bpodcast\b/i, 'Order for a voice: cut, Noise Reduction, High-Pass Filter 80 Hz, a little EQ, Compressor, Loudness Normalization -16 LUFS (YouTube -14), Limiter -1 dB, export. Keep the original file.'],
+      [/\baudacity (?:4|four|3|three)\b|\bversion\b|\baup[34]?\b|\bmacros?\b|\bold project/i, 'Audacity 4 (September 2026) keeps projects as .aup4 and turns a .aup3 into a copy that 3 cannot open. 4.0 has no macros, time tracks or mixer yet.'],
+      [/\brealtime\b|\breal[- ]time\b|\bnon-?destructive|\bmaster (?:effects?|track)\b|\bundo later\b/i, 'e opens the effects panel: Add effect there works while it plays and changes no wave; at the bottom are those for the whole mix.'],
     ],
     jobs: [
       [/^(?!.*\b(?:insert|add|generate)\b).*\b(?:pauses?|silences?|gaps?|dead air)\b/i, 'Pauses: select, Effect, Special, Truncate Silence: threshold about -35 dB (closer to the noise if words get cut), duration 0.7 s, truncate to 0.4 s. With several speakers on tracks, all together, not independently, or they drift apart.'],

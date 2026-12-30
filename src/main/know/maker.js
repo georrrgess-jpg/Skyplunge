@@ -28,12 +28,14 @@ const programs = [
     key: 'tinkercad', page: /^3D design\b.*[-–|] Tinkercad$|^(?:(?!Circuit design\b).*[-–|] )?Tinkercad(?:$| [-–|])/i, said: inSolids, ideas: ['Make a box with a lid', 'Cut my name into this', 'Export it for printing'],
     guide: 'Tinkercad 3D. All is one drawn picture: type sizes, never drag them. Click a shape in the list, then the workplane; sizes go into its panel or white boxes, enter. Keys: h hole, s solid, ctrl+g group (cuts the holes), ctrl+shift+g ungroup, l align, d drop to the workplane, ctrl+d duplicate, f fit view. Arrows move by one Snap Grid step, ctrl+up lifts. ctrl+z undoes. It saves by itself.',
     more: [
-      [/\b(?:make|build|create|model|design|new)\b(?! (?:it|this|that|the|them)\b)|\bbox\b|\bstand\b|\bholder/i, 'A new thing: `craft shape: WISH` with all sizes in mm makes it exactly, then Import its STL; or, when they want to change it here, `tinker shape` gives the steps to build it of native shapes.'],
+      [/\bexact|\bmillimet|\bcentimet|\d (?:by|x) \d|\bplace|\bposition|\bmm\b|\bcm\b|\bmove|\bapart|\bdistance|\bruler|\bsize|\bdimension|\bmeasure|\bhigh|\btall|\bwide/i, 'Exact places: key r, click the front left corner of the workplane; then a selected shape shows its distances from there and its height: click a number, type, enter. The round button switches edge and middle.'],
       [/\bopen\b|\bmy (?:last )?(?:designs?|projects?|models?)\b|\brename/i, 'Their designs: open https://www.tinkercad.com/dashboard, click one, press Tinker this. The name at the top left is clicked to change it.'],
+      [/\brow\b|\bpattern|\bcopies|\bcopy|\bseveral|\bevery \d|\bgrid of|\bcircle of|\brepeat|\bduplicate|\btimes\b/i, 'Rows: ctrl+d, move or turn the copy without deselecting it, then ctrl+d again repeats the same step.'],
+    ],
+    jobs: [
+      [/\b(?:make|build|create|model|design|new)\b(?! (?:it|this|that|the|them)\b)|\bbox\b|\bstand\b|\bholder/i, 'A new thing: `craft shape: WISH` with all sizes in mm makes it exactly, then Import its STL; or, when they want to change it here, `tinker shape` gives the steps to build it of native shapes.'],
       [/\bimport|\bstl\b|\bsvg|\bobj\b|\bfile\b|\blogo\b|\bupload/i, 'press Import at the top right, choose the file (STL, OBJ under 25 MB, SVG under 4 MB), look at the size in mm in the dialog, press Import. A logo or drawing comes in as SVG.'],
       [/\bexport|\bdownload|\bprint|\bstl\b|\blaser|\bsend\b/i, 'press Export at the top right: STL for a printer, OBJ with colours, SVG for a laser (the cut at the workplane). It takes all, or only what is selected; the file lands in Downloads.'],
-      [/\bexact|\bmillimet|\bcentimet|\d (?:by|x) \d|\bplace|\bposition|\bmm\b|\bcm\b|\bmove|\bapart|\bdistance|\bruler|\bsize|\bdimension|\bmeasure|\bhigh|\btall|\bwide/i, 'Exact places: key r, click the front left corner of the workplane; then a selected shape shows its distances from there and its height: click a number, type, enter. The round button switches edge and middle.'],
-      [/\brow\b|\bpattern|\bcopies|\bcopy|\bseveral|\bevery \d|\bgrid of|\bcircle of|\brepeat|\bduplicate|\btimes\b/i, 'Rows: ctrl+d, move or turn the copy without deselecting it, then ctrl+d again repeats the same step.'],
       [/\bhole|\bcut|\bhollow|\binside|\bsubtract|\bengrav/i, 'Cut: put the shape through the solid, higher than it is, key h, select both with shift, key ctrl+g. Hide other parts first (ctrl+h, ctrl+shift+h shows all).'],
       [/\balign|\bcent(?:er|re)|\bmiddle|\bline .* up/i, 'Align: select all with shift, key l, click the black dots; the shape clicked once more stays where it is. m mirrors.'],
       [/\bgrid\b|\bworkplane|\bsnap|\bbed\b|\bbigger than|\bunits?\b|\binch/i, 'press Edit Grid at the bottom right for units and size (200 mm, up to 1000); Snap Grid below it, down to 0.1. w lays the workplane onto a face, w and an empty click brings it back.'],
@@ -46,10 +48,12 @@ const programs = [
     key: 'tinkercircuits', page: /^Circuit design\b.*[-–|] Tinkercad$/i, said: inCircuits, ideas: ['Make an LED blink', 'What is wrong with my circuit?', 'Start the simulation'],
     guide: 'Tinkercad Circuits. All is one drawn picture without names: get pixels with `holes`, and `craft circuit: WISH` first for a checked plan with hole names and sketch. Parts: list on the right, set it to All, use its search; click a part, click the canvas. r turns 30 degrees. A clicked part shows its name, value and unit in a panel. Zoom in before wiring, look after each wire. ctrl+z undoes, delete removes, f fits all. Press Start Simulation to test, stop it to edit.',
     more: [
-      [/\bwir|\bconnect|\bbuild|\bmake\b|\bput\b|\badd\b|\bcircuit|\bled\b|\bbreadboard/i, 'Wire: click the first hole, click empty canvas for each bend, click the last hole; esc drops it. A click on any hole ends it there. Colour: keys 0 to 9 with the wire selected, or its panel. Red for plus, black for minus. An LED needs a resistor.'],
       [/\bcode|\bprogram|\bsketch|\bblink|\bblocks?|\btext\b|\bserial|\blibrar|\barduino/i, 'Code: press Code, pick the board, change Blocks to Text (this throws the blocks away, so confirm if they have some), click the text, key ctrl+a, `paste`. Serial Monitor is at the bottom of the code panel.'],
-      [/\bwrong|\bnot work|\bn[’']t (?:work|light|turn|run)|\bfix|\berror|\bproblem|\bwhy|\bcheck|\btest/i, 'Finding a fault: start the simulation; a sign on a part tells what is wrong with it when pointed at. Then check that + and - reach the rails, the LED’s way round, ends one hole beside, and the pin numbers in the code.'],
       [/\bschematic|\blist\b|\bparts\b|\bdiagram|\bshopping/i, 'Schematic and component list are buttons at the top right, both can be downloaded.'],
+    ],
+    jobs: [
+      [/\bwir|\bconnect|\bbuild|\bmake\b|\bput\b|\badd\b|\bcircuit|\bled\b|\bbreadboard/i, 'Wire: click the first hole, click empty canvas for each bend, click the last hole; esc drops it. A click on any hole ends it there. Colour: keys 0 to 9 with the wire selected, or its panel. Red for plus, black for minus. An LED needs a resistor.'],
+      [/\bwrong|\bnot work|\bn[’']t (?:work|light|turn|run)|\bfix|\berror|\bproblem|\bwhy|\bcheck|\btest/i, 'Finding a fault: start the simulation; a sign on a part tells what is wrong with it when pointed at. Then check that + and - reach the rails, the LED’s way round, ends one hole beside, and the pin numbers in the code.'],
     ],
   },
   {
@@ -59,6 +63,8 @@ const programs = [
       [OUT, 'STL or 3MF: right-click the body in the browser on the left, Save As Mesh. STEP: File, Export. DXF: right-click the sketch, Save As DXF. The free licence keeps 10 designs editable at a time.'],
       [DRILL, 'Holes: a sketch with points, dimensioned, then h: Countersink or Counterbore, Tapped, size such as M3 (clearance 3.4 mm). Threads that will be printed: tick Modeled.'],
       [HOLLOW, 'Hollow: Modify, Shell, click the face that is open, 2 mm. Round the outside first.'],
+    ],
+    jobs: [
       [JOIN, 'Assembly: each part is a component of its own (right-click the top, New Component) before its first sketch; then j, click a snap point on each. Drag to test it.'],
       [DRAW, 'Drawing: File, New Drawing, From Design; place a front view, then projected views, d for dimensions, Output for the PDF.'],
       [CHANGE, 'Sizes that will change: Modify, Change Parameters, name them, and type the names instead of numbers.'],
@@ -72,6 +78,8 @@ const programs = [
       [DRILL, 'Holes: a sketch with points, then the Hole tool: standard, size, Clearance or Tapped.'],
       [HOLLOW, 'Hollow: Shell, click the face that is open, 2 mm.'],
       [JOIN, 'Assembly: the tab Assembly 1, Insert the parts, right-click the first one and Fix it, then a mate for each (Fastened, Revolute, Slider): click one point on each part.'],
+    ],
+    jobs: [
       [DRAW, 'Drawing: right-click the part or its tab, Create Drawing, choose a template with four views, d for dimensions.'],
       [CHANGE, 'Sizes that will change: Variable, then type #name instead of a number.'],
     ],
@@ -84,9 +92,11 @@ const programs = [
       [DRILL, 'Hole Wizard: Type tab for kind, standard (ISO), size and depth; then the Positions tab, click points on the face and dimension them.'],
       [ROUND, 'Fillet: 2 mm, click the edges, or a face for all of its edges. Last of all, large ones first.'],
       [HOLLOW, 'Shell: thickness, click the faces to be open.'],
+      [CHANGE, 'Tools, Equations: global variables, then "name" in place of a number.'],
+    ],
+    jobs: [
       [JOIN, 'Assembly: Insert Components, the first one at the origin and fixed; Mate: click two faces (coincident) or two round ones (concentric).'],
       [DRAW, 'Drawing: File, Make Drawing from Part; drag the views from the right, Model Items or Smart Dimension, save as PDF.'],
-      [CHANGE, 'Tools, Equations: global variables, then "name" in place of a number.'],
     ],
   },
   {
@@ -98,6 +108,8 @@ const programs = [
       [ROUND, 'Fillet and chamfer: click the edges, press the button, radius. Last of all, as later changes may break them.'],
       [HOLLOW, 'Hollow: click the open face, Thickness, 2 mm.'],
       [JOIN, 'Assembly workbench: Create Assembly, Insert Component, ground the first one, then joints between faces.'],
+    ],
+    jobs: [
       [DRAW, 'Drawing: TechDraw workbench, Insert Default Page, click the Body, Insert View; export as PDF.'],
       [CHANGE, 'A Spreadsheet with an alias for each cell; in a size press the blue f(x) and type Spreadsheet.alias.'],
       [/\bred\b|\bover-?constrain|\bconflict|\bbroken|\berror/i, 'A red sketch has one constraint too many: click the message in the Solver panel, it selects the conflicting ones, delete the newest.'],
@@ -114,6 +126,8 @@ const programs = [
     more: [
       [/\bfootprint|\bto (?:the |a )?(?:board|pcb)|\bannotat|\bupdate/i, 'From schematic to board: Tools, Annotate Schematic; Tools, Assign Footprints for each part; then on the board f8, Update PCB from Schematic, and click to put them down.'],
       [/\brout|\btracks?\b|\btraces?\b|\blay ?out|\bzone|\bground plane|\boutline|\bpcb\b|\bwid(?:th|e)/i, 'Board: outline on Edge.Cuts first, connectors at the edge, parts close to what they serve; 0.25 mm signals, 1 mm for 1 A or more; short tracks. Ground: Place, Draw Filled Zones, net GND, around the board, then b.'],
+    ],
+    jobs: [
       [/\bgerber|\bfab|\border|\bmanufactur|\bjlc|\bpcbway|\bexport|\bdrill/i, 'Gerbers: after a clean DRC, File, Fabrication Outputs, Gerbers: Plot, then Generate Drill Files into the same folder; zip that folder. View it in the Gerber Viewer before ordering.'],
       [/\berc\b|\bdrc\b|\berror|\bcheck|\brules?\b|\bwarning/i, 'ERC: "input power not driven" wants a PWR_FLAG on that net, an open pin on purpose a no-connect (q). DRC: "unconnected items" are tracks still missing.'],
     ],
@@ -134,6 +148,8 @@ const programs = [
     more: [
       [/\bport\b|\bupload|\bflash|\bfail|\bdenied|\bbusy|\bsync|\bconnect|\brecogni[sz]|\bnot found|\berror/i, 'Upload fails. "Access is denied": the port is used elsewhere, close other serial monitors. "not in sync": wrong board or port, wires on pins 0 and 1, or for a Nano Tools, Processor, Old Bootloader. No port: a cable without data wires, or the CH340 driver is missing (from wch-ic.com, confirm).'],
       [/\blibrar|\bno such file|\binstall|\binclude/i, 'Library: ctrl+shift+i, search the name in "NAME.h: No such file", check the author, press Install (Install all, with what it needs).'],
+    ],
+    jobs: [
       [/\besp32|\besp8266|\bpico\b|\bboards? (?:manager|package)/i, 'Other boards: Boards Manager on the left, search esp32 or pico, Install; then choose the exact board. "Connecting......": hold BOOT until it writes.'],
       [/\bserial|\bmonitor|\bgarbage|\bstrange (?:signs|characters)|\bplot/i, 'Serial Monitor: its baud rate must be the number in Serial.begin; else strange signs. Numbers as a curve: Serial Plotter at the top right.'],
       [/\bcompil|\berror|\bverify|\bdeclared|\bexpected/i, '"was not declared": spelled otherwise or a missing line above; "expected ;": the line before the one it names.'],
@@ -145,9 +161,11 @@ const programs = [
     more: [
       [STRONG, strength('In Show Custom: Quality, Walls, Infill (Gyroid).')],
       [HOLD, 'Support: only for overhangs over 50 degrees; Tree, Touching Buildplate when that is enough. Tall, small or corners that lift: Build Plate Adhesion, Brim, 8 mm.'],
+      [SEND, 'After slicing: Save to Disk or Removable Drive (then Eject), or Print over network. Printing starts a hot machine: confirm, and the bed must be empty.'],
+    ],
+    jobs: [
       [LAY, 'Click the model, then Rotate at the left, Select face to align with the build plate. Largest flat face down. ctrl+r arranges all; right-click, Multiply Selected.'],
       [FIT, `${GAP} In Cura: Hole Horizontal Expansion 0.1.`],
-      [SEND, 'After slicing: Save to Disk or Removable Drive (then Eject), or Print over network. Printing starts a hot machine: confirm, and the bed must be empty.'],
     ],
   },
   {
@@ -156,9 +174,11 @@ const programs = [
     more: [
       [STRONG, strength('Print Settings: Layers and perimeters, Infill (gyroid). Finer only where it is round: Variable layer height.')],
       [HOLD, 'Supports: On build plate only; Organic in Print Settings, Support material, Style. Paint-on supports for one place only. Lifting corners: Brim, 5 mm.'],
+      [SEND, 'Export G-code to the card or stick, then eject it; or Send to printer, if one is set up. Starting a print needs a confirm: the bed must be empty.'],
+    ],
+    jobs: [
       [LAY, 'f, then click the face that shall lie down: the largest flat one. a arranges, + adds a copy, c cuts it with a plane.'],
       [FIT, `${GAP} Print Settings, Advanced, XY Size Compensation.`],
-      [SEND, 'Export G-code to the card or stick, then eject it; or Send to printer, if one is set up. Starting a print needs a confirm: the bed must be empty.'],
     ],
   },
   {
@@ -167,9 +187,11 @@ const programs = [
     more: [
       [STRONG, strength('Quality: layer height; Strength: walls and infill (Gyroid).')],
       [HOLD, 'Support tab: Enable support, Type tree(auto), threshold 30, On build plate only when enough. Lifting corners: Others, Brim type Outer brim only, 5 mm.'],
+      [SEND, 'ctrl+shift+g or Print plate: check printer, plate and which filament goes to which AMS slot, then confirm before Send, as it heats up at once. File only: Export plate sliced file.'],
+    ],
+    jobs: [
       [LAY, 'Click the model, f, then the face that shall lie down. shift+a arranges the plate, shift+r turns the selected ones by itself. ctrl+k copies.'],
       [FIT, `${GAP} Quality, X-Y hole compensation 0.1.`],
-      [SEND, 'ctrl+shift+g or Print plate: check printer, plate and which filament goes to which AMS slot, then confirm before Send, as it heats up at once. File only: Export plate sliced file.'],
       [/\bcolou?rs?\b|\bpaint|\bams\b|\bmulti/i, 'Colours: add filaments at the left, then Color Painting (n) or right-click a part, Change Filament. Each change of colour costs time and waste: few colours per layer.'],
     ],
   },

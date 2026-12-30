@@ -155,11 +155,28 @@ async function clearer(steps, acts, places) {
 }
 
 /**
+ * The box in which File Explorer renames something is called what stands in it, so its name says nothing: "I" once the
+ * first letter of "Invoice" is there. And the file knows better than the keys what it is called now.
+ */
+function renaming(steps, raw, gaps) {
+  const stems = raw.flatMap((a) => a.files || []).filter((e) => ['renamed', 'made', 'folder'].includes(e.what) && e.to).map((e) => path.basename(e.to, path.extname(e.to)));
+  steps.forEach((s, i) => {
+    if (!s.text || opOf(s.line) !== 'set' || steps[i - 1]?.line !== 'key f2') return;
+    const box = boxOf(s.line), was = s.text.replace(/[\r\n]+$/, ''), now = stems.find((n) => n !== was && n.toLowerCase() === was.toLowerCase()) || was, gap = gaps.find((g) => g.value === was);
+    if (now !== was) { s.line = s.line.replace(was, now); s.text = s.text.replace(was, now); if (gap) gap.value = now; }
+    if (!now.toLowerCase().startsWith(box.toLowerCase())) return;
+    s.line = `type ${s.line.slice(s.line.indexOf(':') + 1).trim()}`;
+    if (gap) Object.assign(gap, { label: 'Name', key: '' });
+  });
+}
+
+/**
  * @param found from distil()  @param raw all acts as they were seen  @param env { places, name }
  * @returns what is known of it, with the values still in it, see made()
  */
 async function study(found, raw, { places, name = '' }) {
   const { acts } = found, own = [...found.steps];
+  renaming(own, raw, found.gaps);
   await clearer(own, acts, places);
   const { steps, left: slips } = prune(own);
   // Files that came of an act go with the step that it belongs to.
@@ -348,4 +365,7 @@ function said({ params, master, lines, name }) {
   return [first, second ? `${second.charAt(0).toUpperCase()}${second.slice(1)}.` : 'It is the same every time.'];
 }
 
-module.exports = { study, made, prune, detours, cut, said, named, gapWords, boxOf, presses, DONE };
+/** The two sentences with what was shown in them, which is easier to follow than names of values. They are kept without, as a skill may be passed on. */
+const exampled = (lines, params) => lines.map((l) => l.replace(/\[([^\]]{1,40})\]([\w.]{0,6})/g, (a, label, end) => { const p = params.find((x) => x.label === label), v = p && String(p.value || '').trim(); return v && v.length <= 40 ? `“${v}${end.startsWith('.') && end.length > 1 ? end : ''}”${end.startsWith('.') && end.length > 1 ? '' : end}` : a; }));
+
+module.exports = { exampled, renaming, study, made, prune, detours, cut, said, named, gapWords, boxOf, presses, DONE };

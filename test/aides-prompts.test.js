@@ -73,7 +73,7 @@ test('what is grave goes back once, and the material is put in by Bob and not by
   const r = await write({ wish: 'make 10 quiz questions from this', aide: 'gemini', given: 'Secret garden facts.', ask: async (i, p) => { asked.push(p); return replies.shift(); } });
   assert.equal(asked.length, 2);
   assert.match(asked[1].wrong.join(), /leaves out 10/);
-  assert.match(r.prompt, /^Secret garden facts\.\n\nWrite 10/);
+  assert.match(r.prompt, /^<text>\nSecret garden facts\.\n<\/text>\n\nWrite 10/);
   assert.equal(r.by, 'model');
   // A reply that is no use falls back to the plain one.
   assert.equal((await write({ wish: 'a poem about rain', aide: 'claude', ask: async () => null })).by, 'plain');
@@ -88,4 +88,51 @@ test('each AI is written to in its own way, and only its own line goes along', (
     assert.ok(b.includes(AIDES[key].name) && b.length < 6500, `${key} ${b.length}`);
     assert.equal((b.match(/--stylize/g) || []).length, key === 'midjourney' ? 1 : 0);
   }
+});
+
+test('a number that was taken back, a private reason, and an hour that nobody said like that', () => {
+  const what = (p, about) => faults(p, { aide: 'chatgpt', ...about }).filter((f) => f.grave).map((f) => f.what).join(' | ');
+  const no = 'offer the client another round for 120 euros or something, hmm, no, say 150';
+  assert.equal(what('Write a short mail: another round costs 150 euros.', { wish: no }), '');
+  assert.match(what('Write a short mail: another round costs 120 euros.', { wish: no }), /leaves out 150/);
+  const away = 'write a mail to my boss that I’m off from the 9th to the 20th, I’m having an operation, on the hip, but he doesn’t need to know that, just that I’m away';
+  assert.match(what('Write a short mail to my boss: I am away from the 9th to the 20th. Do not mention the hip operation.', { wish: away }), /not to know: .*operation/);
+  assert.equal(what('Write a short mail to my boss: I am away from the 9th to the 20th. Give no reason.', { wish: away }), '');
+  const yoga = 'a page for my yoga classes, Tuesday at seven in the evening and Saturday at nine';
+  assert.match(what('A page with the times: Tuesday 19:00, Saturday 21:00. Phone first.', { wish: yoga, aide: 'v0' }), /times that nobody said like that: 21:00/);
+  assert.equal(what('A page with the times: Tuesday 19:00, Saturday 9:00. Phone first.', { wish: yoga, aide: 'v0' }), '');
+  assert.equal(what('Plan five dinners for 60 euros in all, as a table.', { wish: 'five dinners, max sixty euros' }), '', 'sixty is 60');
+  assert.equal(what('Studies on bees published since 2023, not paid for by sellers.', { wish: 'new studies on bees, not older than three years', aide: 'perplexity' }), '');
+});
+
+test('the material is marked off, and a picture that is given is not described to the one who sees it', async () => {
+  const write_ = (aide, prompt, given) => write({ wish: 'shorten this', aide, kind: { key: 'any' }, given, ask: async () => ({ title: 'x', prompt }) });
+  assert.equal((await write_('chatgpt', 'Shorten the note by half:\n{TEXT}', 'Bed 4, 350 ml.')).prompt, 'Shorten the note by half:\n"""\nBed 4, 350 ml.\n"""');
+  assert.equal((await write_('claude', '<note>\n{TEXT}\n</note>\n\nShorten it by half.', 'Bed 4, 350 ml.')).prompt, '<note>\nBed 4, 350 ml.\n</note>\n\nShorten it by half.');
+  let seen;
+  const r = await write({ wish: 'make her turn slowly', aide: 'runway', kind: { key: 'video' }, given: 'a bride on a cliff', ask: async (i, q) => (seen = q, { title: 'x', prompt: 'She turns slowly to the camera. The camera stays perfectly still, one continuous shot.' }) });
+  assert.doesNotMatch(r.prompt, /cliff/);
+  assert.equal(seen['what the user has marked'], 'a bride on a cliff');
+});
+
+test('what is to stay private is gone at last, even when the model says twice that it is not to be mentioned', async () => {
+  const wish = 'write a mail to my boss that I’m away until Monday, I’m having an operation, on the hip, but he doesn’t need to know that';
+  const r = await write({ wish, aide: 'chatgpt', kind: { key: 'writing' }, ask: async () => ({ title: 'x', prompt: 'Write a short mail to my boss: I am away until Monday. Give no reason. Do not mention any operation or the hip. Under 80 words.' }) });
+  assert.equal(r.prompt, 'Write a short mail to my boss: I am away until Monday. Give no reason. Under 80 words.');
+  assert.deepEqual(grave(r.faults), []);
+});
+
+test('a name that nobody is to know may be missing, and must be', () => {
+  const wish = 'a message to all parents about lice, they check the kids tonight, and it’s Jonas who brought them but obviously nobody needs to know that', what = (p) => grave(faults(p, { wish, aide: 'claude' })).map((f) => f.what).join();
+  assert.equal(what('Write a short message to all parents: there are lice in the class, please check the children tonight.'), '');
+  assert.match(what('Write a short message to all parents about lice; do not say that Jonas brought them.'), /not to know: jonas/);
+});
+
+test('no false alarm: an age in two words, a people in the plural, a place in square brackets that the user is told of', () => {
+  const what = (p, about) => grave(faults(p, about)).map((f) => f.what).join();
+  assert.equal(what('Which payments are there for somebody who cares for a mother aged 84?', { wish: 'what can I get for my mum, she’s eighty-four', aide: 'perplexity' }), '');
+  assert.equal(what('Some dates are a day off, perhaps for American customers. Find out why, mend it and run the tests.', { wish: 'the date is off for some, I think it’s the Americans', aide: 'claude-code' }), '');
+  const letter = 'Write a short mail to the guests, signed with [your name].';
+  assert.match(what(letter, { wish: 'write the guests a mail', aide: 'chatgpt' }), /gap/);
+  assert.equal(what(letter, { wish: 'write the guests a mail', aide: 'chatgpt', assumed: ['Your name stands in square brackets'] }), '');
 });

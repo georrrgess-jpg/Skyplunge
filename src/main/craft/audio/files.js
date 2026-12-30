@@ -14,7 +14,7 @@ async function toWav(file, into, { run, signal, ask, step = () => {}, page } = {
   program ||= await ff.get({ ask, run, signal, step });
   if (!program) throw Object.assign(new Error(`I can’t open “${path.basename(file)}” without ffmpeg. As a WAV file I could work on it.`), { said: true });
   step('Opening it');
-  await ff.go(program, ['-i', file, '-map', '0:a:0', '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s24le', '-rf64', 'auto', into], run, { signal }).catch((e) => {
+  await ff.go(program, ['-t', String(ff.LONGEST), ...ff.open(file), '-map', '0:a:0', '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s24le', '-rf64', 'auto', into], run, { signal }).catch((e) => {
     throw /matches no streams|does not contain any stream/i.test(e.err || '') ? Object.assign(new Error(`There is no sound in “${path.basename(file)}”.`), { said: true }) : e;
   });
   return into;

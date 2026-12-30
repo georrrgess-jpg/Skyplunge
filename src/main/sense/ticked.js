@@ -11,7 +11,7 @@ const { SIGNS } = require('../asked');
 /** What ends in words that need none of theirs: "the third one" may be the answer. */
 const TELLS = /^(?:tell|explain|say|give me|show|describe|compare|read|answer|find out|list|recommend|suggest|ping|let me know|check|see|look|summari[sz]e|count|work out|figure out)\b/i;
 /** What leaves nothing behind that could be looked for: leaving something alone, waiting, and what they do themselves. */
-const TRACELESS = /^(?:keep|leave|let me|wait|give (?:it|that|them)|stop|hold|go (?:on|ahead|easy)|carry on|take your time|have|i|we|you)\b/i;
+const TRACELESS = /^(?:(?:ask|nudge|warn|ping|call|remind|alert) me|\w+ (?:nobody|nothing|no one)|quit \w+ing|avoid|like|bar|keep|leave|let me|wait|give (?:it|that|them)|stop|hold|go (?:on|ahead|easy)|carry on|take your time|have|i|we|you)\b/i;
 const SILENT = /^\s*(?:key |click \d+ \d+\s*$|drag |double |set )/m, FEW = 3;
 /** "Tell me when it is there": the last words are just that. */
 const LATER = /^(?:tell|let|ping|warn|call|notify|alert) (?:me|us)\b.*\b(?:when|once|if|as soon as|know)\b/i;

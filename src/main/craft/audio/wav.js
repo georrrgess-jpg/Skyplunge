@@ -25,7 +25,7 @@ function head(file) {
         fmt = { channels: b.readUInt16LE(10), hz: b.readUInt32LE(12), bits: b.readUInt16LE(22), float: code === 3, code };
       }
       if (kind === 'data') {
-        if (!fmt || ![1, 3].includes(fmt.code) || ![8, 16, 24, 32, 64].includes(fmt.bits) || !fmt.channels || !fmt.hz) throw bad('That WAV file is packed in a way I can’t read without another program.');
+        if (!fmt || ![1, 3].includes(fmt.code) || ![8, 16, 24, 32, 64].includes(fmt.bits) || !fmt.channels || fmt.channels > 32 || fmt.hz < 2000 || fmt.hz > 768000) throw bad('That WAV file is packed in a way I can’t read without another program.');
         if (len === 0xffffffff && big) len = big;
         const step = (fmt.bits / 8) * fmt.channels;
         const frames = Math.floor(Math.min(len || Infinity, size - at - 8) / step); // a recording that was cut off says 0 or too much

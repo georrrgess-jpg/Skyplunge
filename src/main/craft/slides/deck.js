@@ -71,7 +71,8 @@ function pictures(allowed) {
   return (what) => {
     const [file, alt = ''] = String(what || '').split(/\s*\|\s*/);
     if (!FILE.test(file)) return null;
-    if (!allowed.toLowerCase().includes(file.toLowerCase())) throw Object.assign(new Error(`The picture ${path.basename(file)} was not given to you. Describe what the photograph should show instead.`), { mend: true });
+    // Only looking at a folder of another computer would already tell it who is asking.
+    if (/^(?:[\\/]{2}|[a-z][\w+.-]+:)/i.test(file) || !allowed.toLowerCase().includes(file.toLowerCase())) throw Object.assign(new Error(`The picture ${path.basename(file)} was not given to you. Describe what the photograph should show instead.`), { mend: true });
     if (!seen.has(file)) {
       let data, size;
       try { data = fs.readFileSync(file); size = measured(data); } catch { size = null; }

@@ -3,7 +3,7 @@
 // meaning/format.md) go through the real session with all its parts on the pretend PC of all-parts.js. No model is asked:
 // what would go to it is only noted down.
 //
-//   node test/meaning-bench.js known|held|all        the table
+//   node test/meaning-bench.js known|later|held|all  the table
 //   node test/meaning-bench.js known --each [WORDS]  what happened to every one that was not wholly right (never use it with held)
 //   node test/meaning-bench.js known --json FILE     the numbers, to compare two versions
 //   BOB_SRC=/other/copy node test/meaning-bench.js   the same for another version of Bob, which lies there with this file
@@ -181,6 +181,7 @@ function table(name, rows) {
   wholly right                    ${pc(numbers.right, n)}
   partly right                    ${pc(numbers.partly, n)}
   wrong                           ${pc(numbers.wrong, n)}
+  not wholly right, by place      ${['here', 'model', 'chat', 'asks', 'nobody'].map((w) => `${w} ${count((r) => r.v.where === w && r.v.verdict !== 'right')} of ${count((r) => r.v.where === w)}`).join(', ')}
   questions that were not needed  ${numbers.needless}      wrong guesses that needed one  ${numbers.missed}
   done on this PC                 ${numbers.here}      to the model  ${numbers.model}      to the quick chat  ${numbers.chat}
   outline for the model           ${numbers.outlined} times, ${pc(numbers.outlineRight, model.length)} of all to the model wholly right; of ${long.length} with several parts ${pc(numbers.severalOutlined, long.length)}
@@ -214,7 +215,7 @@ if (require.main === module && process.argv[2] === '--worker') process.on('messa
 });
 else if (require.main === module) (async () => {
   const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? '' : process.argv[i + 1] || ' '; }, which = process.argv[2] || 'known';
-  const files = { known: ['known-a', 'known-b'], held: ['held'], all: ['known-a', 'known-b', 'held'] }[which] || [which], out = {};
+  const files = { known: ['known-a', 'known-b'], later: ['known-c', 'known-d'], held: ['held'], all: ['known-a', 'known-b', 'held'] }[which] || [which], out = {};
   const part = (names) => names.flatMap((f) => { const m = optional(`./meaning/${f}.js`) || []; return m.map((e, i) => ({ ...e, id: `${f.at(-1)}${i}` })); });
   const sets = which === 'all' ? [['Known', part(['known-a', 'known-b'])], ['Unseen', part(['held'])]] : [[which === 'held' ? 'Unseen' : 'Known', part(files)]];
   const only = process.argv.includes('--each') && !/^-/.test(arg('--each').trim()) ? arg('--each').trim() : '';

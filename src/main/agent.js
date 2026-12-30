@@ -899,7 +899,7 @@ class Agent extends EventEmitter {
   /** @returns true when it got to the end, false when the model has to go on from here */
   async followRoute() {
     if (this.assistPrivate?.()) return this.assistLocal();
-    const { text, lines, done, how, failed, worked, menuWindow, told = lines } = this.route; // `told`: the same in words that the model knows
+    const { text, lines, done, how, failed, worked, declined, menuWindow, told = lines } = this.route; // `told`: the same in words that the model knows
     this.route = null;
     this.ctl = new AbortController();
     const { signal } = this.ctl;
@@ -916,6 +916,12 @@ class Agent extends EventEmitter {
     await batch.end();
     if (this.halted) return true;
     const smooth = !batch.stopped && !signal.aborted && !this.inbox.length;
+    // After a no there is nothing left to find out, so no model is asked.
+    if (declined && this.refused && !signal.aborted && !this.inbox.length) {
+      this.remember('user', text);
+      await this.execute({ op: 'done', text: declined() }, batch);
+      return true;
+    }
     // It all went through, but did it do anything? Words that it waited for may have been there all along,
     // so either another page is in front now, or the picture has to be another one.
     if (smooth && batch.acts.length && shot.look && this.input.foregroundTitle() === title) {

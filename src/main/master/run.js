@@ -248,6 +248,7 @@ class Master {
       // What there is to say is only known when all of it is done. He has checked each stage himself, so nobody needs to look for the words of the wish.
       done: () => { agent.trail.noReplay = true; return this.told(run, skill); },
       how: `by the skill “${skill.name}”, which the user taught him`,
+      declined: () => { run.went = 'no'; return `Okay, I left it at that. ${this.sofar(run, skill)}`; },
       failed: () => { run.went = 'model'; agent.trail.noReplay = false; }, worked: () => { run.went = 'well'; this.note(run, skill); },
     });
     return true;
@@ -318,6 +319,12 @@ class Master {
     }
     const some = bad.slice(0, 3).map((i) => `${i.name}: ${i.why || 'no result'}`).join('; ');
     return `${name}: ${good.length === items.length ? `all ${items.length} are done` : `${good.length} of ${items.length} are done`}.${kept.length ? ` ${count(kept.length, 'one').replace('ones', 'of them')} stayed as ${kept.length === 1 ? 'it was' : 'they were'}.` : ''}${bad.length ? ` Not done: ${some}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''}.` : ''}${run.stopped && !bad.length ? ` I stopped: ${run.stopped}.` : ''}${more}${doubt}`;
+  }
+
+  /** What had been done before they said no. */
+  sofar(run, skill) {
+    const good = run.items.filter((i) => i.ok).length;
+    return run.items.length > 1 ? `${good} of ${run.items.length} are done.` : `${cap(skill.name)} isn’t finished.`;
   }
 
   /** One run more for the history, and the new names of buttons that proved right. */

@@ -3,8 +3,9 @@
 // openings again and again, long and passive sentences, padding and stock phrases, claims from nowhere, figures that
 // contradict each other, a level that does not suit the reader, and a tone that is not the user's. Every finding has a
 // place in the words of the text, so that it can be found and mended. English only; elsewhere the form alone is looked at.
+const { late } = require('../../late');
 const { cut } = require('../../marker/sentences');
-const { check } = require('../../proof/check');
+const { check } = late(() => require('../../proof/check'));
 const { toPlain } = require('../plain');
 
 const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };

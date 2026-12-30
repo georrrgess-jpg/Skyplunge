@@ -6,7 +6,9 @@ const json = require('./json');
 
 const rows = (text) => String(text).replace(/^\ufeff/, '').split(/\r?\n/);
 const NPM = 'name version description keywords homepage bugs license licenses author contributors funding files exports imports main browser bin man directories repository scripts config dependencies devDependencies peerDependencies peerDependenciesMeta bundleDependencies bundledDependencies optionalDependencies overrides resolutions engines os cpu libc private publishConfig workspaces type types typings module packageManager devEngines sideEffects maintainers'.split(' ');
-const RANGE = /^(|\*|latest|next|canary|beta|x|(?:[\^~=v]|[<>]=?)?\s*[\dxX*]+(\.[\dxX*]+){0,2}([-+][\w.+-]+)?(\s*(\|\||-|,)?\s*(?:[\^~=v]|[<>]=?)?\s*[\dxX*]+(\.[\dxX*]+){0,2}([-+][\w.+-]+)?)*|(file|link|workspace|npm|git|git\+\w+|https?|github|gitlab|bitbucket|patch|portal|catalog):.*|[\w.-]+\/[\w.-]+(#.*)?|[a-z][\w.-]*)$/;
+// Between two versions there is always something that belongs to neither. Without that "1111…!" can be split in so many ways that the check never ends.
+const OP = '(?:(?:[\\^~=v]|[<>]=?)\\s*)?', ONE = '[\\dxX*]+(?:\\.[\\dxX*]+){0,2}(?:[-+][\\w.+-]+)?', NEXT = '(?:\\s*(?:\\|\\||,)\\s*|\\s+-\\s+|\\s+|(?=[\\^~=<>]))';
+const RANGE = new RegExp(`^(|\\*|latest|next|canary|beta|x|${OP}${ONE}(?:${NEXT}${OP}${ONE})*|(file|link|workspace|npm|git|git\\+\\w+|https?|github|gitlab|bitbucket|patch|portal|catalog):.*|[\\w.-]+\\/[\\w.-]+(#.*)?|[a-z][\\w.-]*)$`);
 
 function packageJson(text, { name = 'package.json', files = null } = {}) {
   const read = json.read(text), out = [...read.problems], p = read.value, all = filesOf(files), tell = (o, k, what) => out.push(at(read.where.get(o)?.[k] || 1, what));

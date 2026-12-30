@@ -89,6 +89,7 @@ test('a wish for one setting', () => are([
   ['ask me before every step', 'set approval=always'], ['never ask me before sending', 'set approval=never'], ['raise your spending limit to 5 dollars', 'set budget=5'],
   ['lower your spending limit', 'set budget-'], ['listen for “Hey Bob”', 'set wakeWord=true'], ['start with Windows', 'set launchAtLogin=true'], ['use Firefox for links', 'set browser=firefox'],
   ['make your window solid', 'set window=solid'], ['hide the glow around your pointer', 'set halo=false'], ['keep your history for a month', 'set keepUndo=30'],
+  ['be stricter with your work', 'set critic=strict'], ['be a bit less strict with your work', 'set critic=auto'], ['turn off critic mode', 'set critic=off'], ['turn critic mode on', 'set critic=auto'], ['set critic mode to strict', 'set critic=strict'], ['don’t polish your work', 'set critic=off'],
 ]));
 test('several in one sentence', () => are([
   ['dark mode, bigger text and slower voice', 'set look=dark textSize+ voiceSpeed-'], ['go green and turn off your sounds', 'set accent=#5FD9A0 sounds=false'],

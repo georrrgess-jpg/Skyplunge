@@ -5,16 +5,17 @@
 //
 //   ctx.parts.projects.list(), .drop(id)     which projects he has worked in, and what he may run there without asking again
 //   ctx.parts.projects.engineer, .which      for other parts
+const { late } = require('../late');
 const path = require('path');
 const { Finder } = require('../craft/find');
 const { run } = require('../craft/run');
-const { Git } = require('../code/git');
-const { Commands } = require('../code/commands');
+const { Git } = late(() => require('../code/git'));
+const { Commands } = late(() => require('../code/commands'));
 const { Which, flat } = require('../code/which');
-const { Engineer } = require('../code/engineer');
+const { Engineer } = late(() => require('../code/engineer'));
 const { understand, plain } = require('../code/words');
 const { key } = require('../code/files');
-const { explain } = require('../code/trace');
+const { explain } = late(() => require('../code/trace'));
 const { read: load, writeSync } = require('../safe-file');
 const { stamp } = require('../undo/hands');
 const { voice } = require('../daily/common');

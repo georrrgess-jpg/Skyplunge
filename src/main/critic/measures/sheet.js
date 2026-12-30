@@ -2,8 +2,9 @@
 // A spreadsheet as the doctor sees it, see ../../doctor: numbers typed over formulas, sums that leave rows out, text that
 // looks like a number, errors. On top of that what the doctor does not ask about: whether anything in it calculates at all,
 // whether there are headings, and whether the numbers have a format. Nothing leaves the PC.
+const { late } = require('../../late');
 const fs = require('fs');
-const { Session } = require('../../doctor/session');
+const { Session } = late(() => require('../../doctor/session'));
 
 const MOST = 4e6, SHOWN = 7;
 const GRAVE = { error: true, short: true, ring: true, links: true, typed: true };

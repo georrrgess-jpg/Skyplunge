@@ -19,9 +19,10 @@ const secretFile = (file) => {
 const KEYS = /\b(?:(?:sk|pk|rk)[-_][-_A-Za-z0-9]{14,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{14,}|github_pat_\w{14,}|glpat-[-\w]{14,}|xox[abeprs]-[-\w]{10,}|A[KS]IA[0-9A-Z]{16}|AIza[-_A-Za-z0-9]{20,}|npm_[A-Za-z0-9]{20,}|SG\.[-\w]{16,}\.[-\w]{16,}|eyJ[-_A-Za-z0-9]{8,}\.[-_A-Za-z0-9]{8,}\.[-_A-Za-z0-9]{8,})/g;
 const PEM = /(-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----)([^]*?)(-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g;
 const LOGIN = /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@"'`]{0,80}:)([^\s@/"'`]{1,200})(@)/gi; // https://user:pass@host
+// The lengths are bounded, or a long line made for it would keep Bob busy for hours.
 const NAME = '(?:pass(?:word|wd|phrase)?|pwd|secret|token|api[-_]?key|private[-_]?key|access[-_]?key|client[-_]?secret|auth[-_]?key|credentials?)';
-const WRITTEN = new RegExp(`(["'\`]?\\b[\\w.-]*${NAME}\\w*["'\`]?\\s*(?::=|=>|[:=])\\s*)(["'\`])([^"'\`\\n]{4,400})\\2`, 'gi'); // apiKey: "…"
-const PLAIN = new RegExp(`^([ \\t+-]*(?:export\\s+)?[A-Z][A-Z0-9_]*(?:PASS(?:WORD)?|SECRET|TOKEN|KEY)[A-Z0-9_]*\\s*=\\s*)(?!["'\`]?(?:\\$|process\\.|os\\.|env\\b))([^\\s"'\`();{}]{6,})(\\s*)$`, 'gm'); // API_KEY=…
+const WRITTEN = new RegExp(`(["'\`]?\\b[\\w.-]{0,60}${NAME}\\w{0,60}["'\`]?\\s*(?::=|=>|[:=])\\s*)(["'\`])([^"'\`\\n]{4,400})\\2`, 'gi'); // apiKey: "…"
+const PLAIN = new RegExp(`^([ \\t+-]*(?:export\\s+)?[A-Z][A-Z0-9_]{0,80}(?:PASS(?:WORD)?|SECRET|TOKEN|KEY)[A-Z0-9_]{0,80}\\s{0,20}=\\s{0,20})(?!["'\`]?(?:\\$|process\\.|os\\.|env\\b))([^\\s"'\`();{}]{6,})(\\s*)$`, 'gm'); // API_KEY=…
 // What stands there is a word for the user, a name of a setting or a place where the real one goes.
 const HARMLESS = /^(?:\$\{?|<|%|\{\{|your|xxx|\*{3}|changeme|example|test$|password$|secret$|token$)|\s|^[a-z]+(?:[-_.][a-z]+)*$|^(?:bearer|basic)$|^[A-Z][A-Z0-9_]*$/i;
 

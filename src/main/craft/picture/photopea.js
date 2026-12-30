@@ -92,4 +92,4 @@ function read(source) {
   return { size, color, files, steps };
 }
 
-module.exports = { HOME, LONGEST, address, read, script, empty };
+module.exports = { HOME, home: () => HOME, LONGEST, address, read, script, empty };

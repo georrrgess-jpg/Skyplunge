@@ -129,4 +129,4 @@ if (require.main === module && has('--part')) {
     process.exit(0);
   }, (e) => (console.error(e), process.exit(1)));
 }
-module.exports = { run, table, read };
+module.exports = { run, shared, table, read };
