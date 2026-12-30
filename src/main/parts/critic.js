@@ -75,12 +75,14 @@ module.exports = (ctx) => {
 
   /** What the rounds have come to, for the card, the window and “why only a 5?”. */
   function keep(entry, made, { tool = {}, job = null } = {}) {
-    if (made.score === null || made.score === undefined) { if (entry.version > 1) kept.drop(entry.id); return null; }
+    // Where nobody has judged the last change the number is that of the version before it, and says so.
+    const none = (x) => x?.score === null || x?.score === undefined, known = none(made) ? (made.looks || []).findLast((x) => !none(x)) : made;
+    if (!known) { if (entry.version > 1) kept.drop(entry.id); return null; }
     const v = kept.put({
-      id: entry.id, by: 'made', where: 'made', kind: tool.critic || 'any', tool: tool.key || entry.tool || '', title: entry.title, request: entry.brief || entry.request || job?.text || '', score: made.score,
-      points: made.points || [], findings: open(made), rounds: made.looks || [], pick: made.n || 0, strongest: made.strongest || '', why: made.why || '', usd: job?.spent?.usd || 0,
+      id: entry.id, by: 'made', where: 'made', kind: tool.critic || 'any', tool: tool.key || entry.tool || '', title: entry.title, request: entry.brief || entry.request || job?.text || '', score: known.score, before: known !== made,
+      points: known.points || [], findings: open(made), rounds: made.looks || [], pick: made.n || 0, strongest: made.strongest || '', why: made.why || '', usd: job?.spent?.usd || 0,
     });
-    if (job) shown.set(job.id, v.id);
+    if (job && !v.before) shown.set(job.id, v.id);
     ctx.home?.tell?.('craft', { made: entry.id });
     return v;
   }
@@ -151,7 +153,7 @@ module.exports = (ctx) => {
   let words = '';
   talk.on('transcript', ({ text, final } = {}) => {
     if (!final) return;
-    words = text || '';
+    words = talk.scribe?.on ? '' : text || ''; // dictated words belong to what is being written
     if (words) queueMicrotask(() => { const t = words; words = ''; if (t) learn(t); });
   });
 

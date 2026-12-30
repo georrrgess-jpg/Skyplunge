@@ -37,6 +37,7 @@
 //     reread: (project) => source,    // the source with what the user has changed in the files since, '' when unknown
 //     more: [{ when: /\banimat/i, text: '…' }],   // parts of the brief that few wishes need, paid for by those alone
 //     eye: false,                     // its figures tell all there is to know, so no picture goes to the model
+//     glance: false,                  // its picture does not tell which of two versions is better; what is measured does
 //     words: 'judge',                 // what it says is all in the source, so only a judge has to be given it
 //     side: 768,                      // pixels: how large its picture has to be for the model, 1024 when nothing is said
 //     alone: true,                    // its program can be at work only once
@@ -91,9 +92,18 @@ class Craft {
 
   /** The tools that can be used on this PC, as far as is known. */
   here() { return [...this.tools.values()].filter((t) => this.there.get(t.key)); }
+  /** Those that a sentence is for. Several ask that of the same sentence before anything is done about it, so the last answers are kept. */
+  wanting(text) {
+    const said = (this.asked ||= new Map());
+    if (!said.has(text)) {
+      if (said.size >= 40) said.clear();
+      said.set(text, [...this.tools.values()].filter((t) => t.wants?.(text)));
+    }
+    return said.get(text);
+  }
   /** The tool for a wish that plainly is for one, whether its program is here or not. Named by the user, it is that one. */
   wanted(text) {
-    const all = [...this.tools.values()].filter((t) => t.wants?.(text));
+    const all = this.wanting(text);
     if (all.length < 2) return all[0] || null;
     const named = all.filter((t) => new RegExp(`\\b${literally(t.name)}\\b`, 'i').test(text));
     if (named.length) return named[0];

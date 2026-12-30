@@ -1556,7 +1556,23 @@ class Jobs {
     const under = [...this.asides, ...this.queue.filter((j) => !j.polite)].filter((j) => !j.paused && !j.own);
     const wait = job.card?.ready ? 0 : job.group && under.some((j) => j.group === job.group) ? (this.making(job.group) ? times.made ?? MADE_MS : times.together ?? TOGETHER_MS) : agent.running && this.asides.some((j) => !j.own && !j.paused && j.state === 'background' && j.kind) ? times.near : 0;
     if (!wait) return this.release(job);
-    this.telling = setTimeout(() => this.tellOf(this.held.splice(0)), wait);
+    // Each wish has its own clock: what is being made for one neither holds up the result of another nor is told early with it.
+    const now = Date.now(), makes = this.making(job.group);
+    if (makes) job.tellBy = this.held.find((j) => j !== job && j.group === job.group && j.tellBy)?.tellBy || now + wait;
+    else for (const j of this.held) if (!this.making(j.group)) j.tellBy = now + wait;
+    this.wait();
+  }
+  /** Until the first of those that are held back has waited long enough. */
+  wait() {
+    clearTimeout(this.telling);
+    if (!this.held.length) return;
+    const next = Math.min(...this.held.map((j) => j.tellBy || 0));
+    this.telling = setTimeout(() => {
+      const now = this.held.filter((j) => (j.tellBy || 0) <= next);
+      this.held = this.held.filter((j) => !now.includes(j));
+      this.wait();
+      this.tellOf(now);
+    }, Math.max(0, next - Date.now()));
     this.telling.unref?.();
   }
 
@@ -1564,9 +1580,8 @@ class Jobs {
   release(job = null) {
     const keep = this.held.filter((j) => j !== job && !j.card?.ready && this.making(j.group) && j.group !== job?.group);
     const now = this.held.filter((j) => !keep.includes(j));
-    clearTimeout(this.telling);
     this.held = keep;
-    if (keep.length) (this.telling = setTimeout(() => this.tellOf(this.held.splice(0)), this.times.made ?? MADE_MS)).unref?.();
+    this.wait();
     if (now.length) this.tellOf(now);
   }
 

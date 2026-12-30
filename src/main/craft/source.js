@@ -58,21 +58,50 @@ function changesOf(body) {
   return out;
 }
 
+/** The last fence is easily forgotten, above all after a list of changes. What stands behind the last >>>> then belongs to it no more. */
+function closed(text) {
+  const marks = [...text.matchAll(/^[ \t]*(`{3,})[ \t]*([\w+-]*)[ \t]*$/gm)];
+  let open = null;
+  for (const m of marks) if (!open) open = m; else if (!m[2] && m[1] === open[1]) open = null;
+  if (!open || text.length - open.index < 12) return text;
+  const end = /^change$/i.test(open[2]) ? text.lastIndexOf('\n>>>>') : -1, to = end < open.index ? text.length : (text.indexOf('\n', end + 1) + 1 || text.length);
+  return `${text.slice(0, to).trimEnd()}\n${open[1]}\n${text.slice(to)}`;
+}
+
 /** @returns { title, options, score, wrong: [], source: '' | whole text, change: [[old, new]], done, cannot } */
 function read(reply) {
-  const text = String(reply).replace(/\r\n/g, '\n'), all = blocksOf(text), { blocks, plain, lines } = all;
+  const text = closed(String(reply).replace(/\r\n/g, '\n')), all = blocksOf(text), { blocks, plain, lines } = all;
   const of = (re) => re.exec(plain)?.[1]?.trim() || '', wholes = blocks.filter((b) => b.kind !== 'change');
   // Changes of a README may hold fences as well, so they are looked for up to the end.
-  const from = lines.findIndex((l) => /^[ \t]*`{3,}[ \t]*change\b/i.test(l)), change = from < 0 ? [] : changesOf(lines.slice(from + 1).join('\n'));
+  const from = lines.findIndex((l) => /^[ \t]*`{3,}[ \t]*change\b/i.test(l)), change = changesOf((from < 0 ? lines : lines.slice(from + 1)).join('\n'));
+  // Between <<<< and >>>> it is a change, also without a fence around it or with the name of the language on the fence.
+  if (change.length && from < 0) wholes.length = 0;
   const folder = change.length ? '' : folderOf(all);
   return {
     title: of(HEAD.title).replace(/^["“]|["”.]$/g, ''), options: options(of(HEAD.options)), score: HEAD.score.test(plain) ? Math.min(10, Number(of(HEAD.score))) : null, wrong: of(HEAD.wrong).split(/\s*\|\s*/).filter(Boolean),
     source: folder || wholes.sort((a, b) => b.body.length - a.body.length)[0]?.body || '', change,
-    done: !blocks.length && ENDS.done.test(plain) ? of(ENDS.done) || 'It’s ready.' : '', cannot: blocks.length ? '' : of(ENDS.cannot),
+    done: !blocks.length && !change.length && ENDS.done.test(plain) ? of(ENDS.done) || 'It’s ready.' : '', cannot: blocks.length ? '' : of(ENDS.cannot),
   };
 }
 
 const no = (text) => Object.assign(new Error(text), { mend: true, inner: true }); // inner: nothing that the user should hear
+/** The same lines, only all of them further in or out, and blank lines more or less: the new ones move along. Null when that is not plain. */
+function shifted(lines, want, now) {
+  const deep = (l) => l.length - l.trimStart().length, wants = want.filter((l) => l.trim()), full = lines.map((l, i) => i).filter((i) => lines[i].trim()), hits = [], places = new Map();
+  if (!wants.length) return null;
+  // Looked for from the line of it that is there least often, so that nothing takes long however much there is.
+  full.forEach((at, i) => { const l = lines[at].trim(); places.has(l) ? places.get(l).push(i) : places.set(l, [i]); });
+  const [k0, found] = wants.map((w, k) => [k, places.get(w.trim()) || []]).reduce((a, b) => (b[1].length < a[1].length ? b : a));
+  if (found.length > 50) return null;
+  for (const i of found.map((x) => x - k0).filter((x) => x >= 0 && x + wants.length <= full.length)) {
+    const by = deep(lines[full[i]]) - deep(wants[0]);
+    if (wants.every((w, k) => lines[full[i + k]].trim() === w.trim() && deep(lines[full[i + k]]) - deep(w) === by)) hits.push({ from: full[i], to: full[i + wants.length - 1], by });
+  }
+  if (hits.length !== 1) return null;
+  const [{ from, to, by }] = hits, indent = /^\s*/.exec(lines[from])[0], set = (l) => (!l.trim() ? '' : by >= 0 ? (indent[0] || ' ').repeat(by) + l : deep(l) >= -by ? l.slice(-by) : l.trimStart());
+  return [...lines.slice(0, from), ...(now ? now.split('\n').map(set) : []), ...lines.slice(to + 1)].join('\n');
+}
+
 /** Puts changes into a source. Each has to fit in exactly one place, or nothing is changed at all. */
 function amend(source, changes) {
   let out = source;
@@ -83,6 +112,8 @@ function amend(source, changes) {
     if (from < 0) { // spaces at the ends of lines are not worth another turn
       const lines = out.split('\n'), want = old.split('\n').map((l) => l.trimEnd()), all = `\n${lines.map((l) => l.trimEnd()).join('\n')}\n`, bit = `\n${want.join('\n')}\n`;
       const first = all.indexOf(bit), more = first >= 0 && all.indexOf(bit, first + 1) >= 0;
+      const moved = first < 0 ? shifted(lines, want, now) : null;
+      if (moved !== null) { out = moved; continue; }
       if (first < 0 || more) throw no(`These lines are not in the source${more ? ' only once' : ''}. Write the whole source again, or the old lines exactly as they are:\n${old.slice(0, 200)}`);
       const at = [all.slice(0, first).split('\n').length - 1];
       from = lines.slice(0, at[0]).join('\n').length + (at[0] ? 1 : 0);

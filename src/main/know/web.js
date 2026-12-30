@@ -87,10 +87,11 @@ const programs = [
   },
   {
     key: 'x', page: / \/ (?:X|Twitter)$|^(?:X|Twitter)$|^X\. It[’']s what[’']s happening/i, said: /\btwitter\b|\btweets?\b|\b(?:on|open) x\b(?![-.\w]| axis)|\b(?:post|share|publish|go|log ?in|sign in)\b.* to x\b(?![-.\w]| axis)/i, ideas: ['Summarize this thread', 'What’s trending?', 'Draft a post'],
-    guide: 'X. Search: https://x.com/search?q=WORDS&f=live for the newest (from:NAME, since:2026-01-01). Messages: x.com/messages; if a passcode is asked for, the user types it. Posting, replying and following need a confirm.',
+    guide: 'X. Search: https://x.com/search?q=WORDS&f=live for the newest (from:NAME, since:2026-01-01). Messages: x.com/messages. Posting, replying and following need a confirm.',
     more: [
       [/\bpost|\btweet|\bshare|\bwrite|\bdraft/i, `New post filled in: open ${WEB.post}, URL-encoded, 280 characters; confirm before Post.`],
       [/\bnext\b|\bprevious\b|\blike\b|\breply|\bscroll|\bthrough\b/i, 'Keys when no box is focused: j and k next and previous, enter opens, r reply, l like.'],
+      [/\bmessages?\b|\bdms?\b/i, 'If a passcode is asked for, the user types it.', null, 'asked'],
     ],
   },
   {
@@ -99,7 +100,7 @@ const programs = [
     more: [
       [/\bmarketplace|\bsell|\bbuy|\bused\b|\bsecond.hand/i, 'Marketplace: https://www.facebook.com/marketplace/search?query=WORDS.'],
       [/\bevents?\b|\bparty\b/i, 'Events: facebook.com/events.'],
-      [/\bmessenger\b/i, 'Messenger has no Windows program and no site of its own any more: facebook.com/messages.'],
+      [/\bmessenger\b/i, 'Messenger has no Windows program and no site of its own any more: facebook.com/messages.', null, 'asked'],
       [/\bpost|\bshare|\bpublish|\bwrite/i, 'New post: press "What’s on your mind", `write`, look at who can see it, then confirm before Post.'],
     ],
   },

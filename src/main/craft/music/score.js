@@ -32,6 +32,8 @@ function steps(text, perBar, where) {
     if (bad) throw no(`${where}: “${bad[0]}” is no step; use x, X (accent), o (soft), . (rest), 2 to 9 (a roll of so many)`);
     if (s.length > grid && s.length % grid === 0 && !text.includes('|')) for (let i = 0; i < s.length; i += grid) bars.push(s.slice(i, i + grid));
     else if ([1, 2, 0.5, 0.75, 1.5, 0.25, 4, 3].some((f) => s.length === grid * f)) bars.push(s);
+    // Miscounted by one or two, as is easily done with so many dots: the end is cut, or filled with rests.
+    else if (Math.abs(s.length - grid) <= 2) bars.push(s.slice(0, grid).padEnd(grid, '.'));
     else throw no(`${where}, bar ${bars.length + 1} has ${s.length} steps; a bar has ${grid} (${grid / 2}, or ${grid * 0.75} and ${grid * 1.5} for triplets, or ${grid * 2} also work)`);
   }
   const hits = [];

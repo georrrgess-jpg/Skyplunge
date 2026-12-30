@@ -64,9 +64,9 @@ const BORDER = /\b(?:borders?|outlines?)\b(?! (?:first|of the (?:talk|text|deck|
 
 const slides = {
   key: 'gslides', page: /(?:^| [-–] )Google Slides$/i, said: /\bgoogle slides?\b/i, ideas: DECK,
-  guide: 'Google Slides. ctrl+m new slide. Before typing be sure of the place: the marked slide on the left is the open one; esc leaves the text, tab goes through the boxes, the one with handles is chosen, enter types in it. One message a slide, 3 to 5 short points in its own boxes. Any command: key alt+/ (Tool finder), wait for the box, type its name, enter. It saves by itself, ctrl+z takes back.',
+  guide: 'Google Slides. ctrl+m new slide. Before typing: the marked slide on the left is the open one; esc leaves a text, tab goes through the boxes, enter types in the one with handles. One message a slide, 3 to 5 short points in its own boxes. Any command: key alt+/ (Tool finder), wait for the box, type its name, enter. It saves by itself, ctrl+z takes back.',
   more: [
-    [WHERE_TO, 'Other slide: ctrl+alt+shift+f to the small slides, home, then down until its number is marked, ctrl+alt+shift+c back to the slide. In a box enter, ctrl+a replaces all its text. `read` afterwards and compare.'],
+    [WHERE_TO, 'Other slide: ctrl+alt+shift+f to the small slides, home, then down until its number is marked, ctrl+alt+shift+c back to the slide. In a box enter, ctrl+a replaces all its text. `read` afterwards and compare.', null, 'asked'],
     [/\b(?:like this|same slide|duplicate|copy (?:of )?(?:this|the) (?:slide|box|page)|another one)\b/i, 'ctrl+d duplicates the slide or box.'],
     [/\b(?:new|blank|empty) (?:deck|presentation|slides|file)\b/i, 'New deck: open https://slides.new'],
   ],
@@ -144,9 +144,9 @@ const slides = {
 
 const powerpoint = {
   key: 'powerpoint', exe: ['powerpnt'], page: /\.pptx\b|^PowerPoint$|[-–|] (?:Microsoft )?PowerPoint(?: Online| for the web)?$/, said: /\bpower ?point\b/i, ideas: DECK,
-  guide: 'PowerPoint. ctrl+m new slide. Before typing look at the slide’s number (bottom left) and which box has handles: esc leaves the text, tab goes to the next box, f2 types in it, ctrl+enter next box. Title and text go into the slide’s own boxes: one message a slide, 3 to 5 short points. Any command: key alt+q, its name, enter.',
+  guide: 'PowerPoint. ctrl+m new slide, esc leaves a text, tab next box, f2 types in it. First look at the slide’s number (bottom left) and which box has handles. Title and text go into the slide’s own boxes: one message a slide, 3 to 5 short points. Any command: key alt+q, its name, enter.',
   more: [
-    [WHERE_TO, 'Other slide: esc twice, pagedown or pageup; look at the number. f2, ctrl+a replaces a box’s text. `read` afterwards and compare.'],
+    [WHERE_TO, 'Other slide: esc twice, pagedown or pageup; look at the number. f2, ctrl+a replaces a box’s text, ctrl+enter next box. `read` afterwards and compare.', null, 'asked'],
     [/\b(?:like this|same slide|duplicate|copy (?:of )?(?:this|the) (?:slide|box|page)|another one)\b/i, 'ctrl+d duplicates the box, ctrl+shift+d the slide.'],
     [AUTOSAVE, SAVING, asProgram],
     [null, LOCKED, isLocked],
@@ -232,9 +232,10 @@ const powerpoint = {
 
 const canva = {
   key: 'canva', exe: ['canva'], page: /[-–|] Canva$|^Canva(?:$| [-–|])/i, said: /\bcanva\b/i, ideas: ['Find a template', 'Change the colours', 'Download as PDF'],
-  guide: 'Canva. Design, Elements, Text, Uploads and more are on the left, what belongs to the chosen thing is in the bar above it. Text: double-click, ctrl+a, type, esc; look first which page is marked and which box has handles. ctrl+f finds and replaces, / opens Quick actions. Things with a crown cost money: say so before using one. It saves by itself, ctrl+z takes back.',
+  guide: 'Canva. Text: double-click, ctrl+a, type, esc; look first which page is marked and which box has handles. Elements, Uploads and Text are on the left. Things with a crown cost money: say so before using one. It saves by itself, ctrl+z takes back.',
   more: [
-    [WHERE_TO, 'Right page: click its small picture below, or the page itself; the number is at the bottom. esc leaves a text, tab goes on to the next thing. `read` afterwards and compare.'],
+    [WHERE_TO, 'Right page: click its small picture below, or the page itself; the number is at the bottom. esc leaves a text, tab goes on to the next thing. `read` afterwards and compare.', null, 'asked'],
+    [/\b(?:font|size|colou?rs?|align|spacing|bold|replace|everywhere|effects?|animat\w*|position|transparen\w*|move|bigger|smaller|crop|flip)\b/i, 'The bar above has what belongs to the chosen thing. ctrl+f finds and replaces, / opens Quick actions.', null, 'asked'],
     [put('texts?|headings?|lines?|circles?|rectangles?|shapes?|box(?:es)?'), 'With no text box open: t adds text, r rectangle, l line, c circle; ctrl+d duplicates, delete removes. More shapes: Elements.'],
   ],
   jobs: [

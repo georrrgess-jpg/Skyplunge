@@ -20,13 +20,13 @@ const ended = (text, { from, to }) => text.replace(/\.([a-z0-9]{2,5})(?=$| => | 
  * A name of a file with the values in it, as a path on this PC.
  * @param item { values, paths: { key: where that file really is } }  @param source { key, dir } the file that the skill is about, and the folder where it was shown
  */
-function pathOf(text, { values, paths = {}, ends = null }, places, source = null) {
+function pathOf(text, { values, paths = {}, ends = null, home = '' }, places, source = null) {
   if (ends) text = ended(text, ends);
   const own = /^(.*\/)?\{([a-z][a-z0-9_]*)\}$/.exec(text);
   if (own && paths[own[2]] && (!source?.dir || (own[1] || '') === `${source.dir}/`)) return paths[own[2]];
   const at = text.split('/'), into = (s) => s.replace(GAP, (a, k) => (values[k] === undefined ? a : nameIn(values[k])));
   // What came to lie beside the file goes beside it again, wherever that is today.
-  if (source?.dir && paths[source.key] && at.slice(0, -1).join('/') === source.dir) return path.join(path.dirname(paths[source.key]), into(at.at(-1)));
+  if (source?.dir && paths[source.key] && at.slice(0, -1).join('/') === source.dir) return path.join(home || path.dirname(paths[source.key]), into(at.at(-1)));
   return places.full(at.map(into).join('/'));
 }
 

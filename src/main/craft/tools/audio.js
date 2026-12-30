@@ -2,14 +2,15 @@
 // Recordings: a podcast, an interview, a voice memo, a lecture. Bob listens to the files first and measures them; the model decides
 // what to do as an engineer would, in a short list, and Bob's own sound engine does it (../audio). With "in Audacity" the same list goes
 // through Audacity, see ../audio/audacity.js. The original is only ever read.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { pick } = require('../film/media');
-const { stamp } = require('../film/list');
-const { read, about } = require('../audio/plan');
-const { toWav, encode } = require('../audio/files');
-const { work } = require('../audio/work');
-const { inAudacity } = require('../audio/in-audacity');
+const { pick } = late(() => require('../film/media'));
+const { stamp } = late(() => require('../film/list'));
+const { read, about } = late(() => require('../audio/plan'));
+const { toWav, encode } = late(() => require('../audio/files'));
+const { work } = late(() => require('../audio/work'));
+const { inAudacity } = late(() => require('../audio/in-audacity'));
 const { captions, script, QUESTION } = require('../audio/hear');
 const ff = require('../film/ffmpeg');
 const wishes = require('../film/wishes');
@@ -73,7 +74,7 @@ const more = [
 const need = { mend: true };
 
 module.exports = {
-  key: 'audio', name: 'sound', makes: 'clean, cut, mixed recordings: podcast, voice memo, lecture; no noise, right loudness, MP3', critic: 'audio', asks: '', brief, more,
+  side: 768, glance: false, key: 'audio', name: 'sound', makes: 'clean, cut, mixed recordings: podcast, voice memo, lecture; no noise, right loudness, MP3', critic: 'audio', asks: '', brief, more,
   wants: (text) => wishes.audio(text),
   sure: true,
   follows: (text, made) => wishes.followsAudio(text, made),

@@ -2428,6 +2428,7 @@ class Agent extends EventEmitter {
         }
         if (cmd.op === 'done' && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) await landed.paper(this, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: await this.vouch(cmd.text, batch, signal) };
+        if (cmd.op === 'done' && this.owed) cmd = { ...cmd, text: await this.owed(cmd.text, signal) }; // a taught job knows how it looks when it has worked
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: landed.honest(this, cmd.text) };
         await this.heed(signal); // the checks take a while

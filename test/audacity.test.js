@@ -46,7 +46,9 @@ class Pretend {
     if (/^GetInfo: Type=Commands/.test(c)) return JSON.stringify(this.known) + ok;
     if (/^Import2/.test(c)) { this.from = file; this.tracks.push({ name: path.basename(file).replace(/\.\w+$/, ''), kind: 'wave', start: 0, end: 10, channels: 1 }); }
     if (/^RemoveTracks/.test(c)) this.tracks.splice(0, /Mode=Set/.test(this.heard.at(-2)) ? 1 : 99);
-    if (/^(?:Export2|SaveCopy)/.test(c)) fs.copyFileSync(this.from, file);
+    if (/^NewMonoTrack/.test(c)) this.tracks.push({ name: 'Audio Track', kind: 'wave', start: 0, end: 0, channels: 1 });
+    if (/^SetTrackStatus: Name=/.test(c)) this.tracks.at(-1).name = /"([^"]+)"/.exec(c)[1];
+    if (/^(?:Export2|SaveCopy)/.test(c)) if (this.from) fs.copyFileSync(this.from, file); else fs.writeFileSync(file, 'x');
     if (/^GetPreference/.test(c)) return '6' + ok;
     return ok;
   }
@@ -150,7 +152,7 @@ test('the steps become exact commands, on a copy, and the window is empty again'
   const p = await start(), file = sound('voice.wav', 10, sine(440, 0.3)), was = fs.readFileSync(file);
   const made = await audacity.play({ file, pipe: p.pipe, out: { wav: at('a/out.wav'), aup3: at('a/out.aup3'), labels: at('a/marks.txt') }, tags: { title: 'Bees "&" é' }, steps: [
     { do: 'chapters', list: [{ at: 5, text: 'Two "b"' }, { at: 1, text: 'One' }] }, { do: 'cut', parts: [{ from: 1, to: 2 }, { from: 6, to: 10 }] }, { do: 'hum', harmonics: 2 }, { do: 'eq', points: [{ hz: 100, db: -6 }, { hz: 1000, db: 1.5 }] }, { do: 'compress', makeup: 6 }, { do: 'loudness' }, { do: 'fadeout', seconds: 2 }] });
-  const sent = p.heard.filter((c) => !/^GetInfo|^Import2|^RemoveTracks/.test(c));
+  const sent = p.heard.slice(p.heard.findIndex((c) => /^Import2/.test(c))).filter((c) => !/^GetInfo|^Import2|^RemoveTracks/.test(c));
   assert.deepEqual(sent.slice(0, 7), ['SetProject: Rate=44100', 'Select: Start=6 End=10 RelativeTo=ProjectStart Track=0 TrackCount=1 Mode=Set', 'Delete:',
     'Select: Start=1.005 End=1.995 RelativeTo=ProjectStart Track=0 TrackCount=1 Mode=Set', 'SplitDelete:', 'Select: Start=0.995 End=2.005 RelativeTo=ProjectStart Track=0 TrackCount=1 Mode=Set', 'CrossfadeClips:']);
   for (const c of ['NotchFilter: FREQUENCY=100 Q=16.666667', 'FilterCurve: f0="100" v0="-6" f1="1000" v1="1.5" FilterLength=8191 InterpolateLin=0 InterpolationMethod="B-spline"', 'Amplify: Ratio=1.995262 AllowClipping=1',
@@ -183,6 +185,19 @@ test('a project of the user is never touched', async () => {
   await assert.rejects(audacity.play({ file, out, steps: [{ do: 'hum' }, { do: 'gain', db: 2 }], pipe: later.pipe }), (e) => e.yours && /Another project/.test(e.message));
   assert.ok(later.heard.slice(later.heard.findIndex((c) => /^NotchFilter/.test(c)) + 1).every((c) => /^GetInfo/.test(c)));
   assert.deepEqual(later.tracks, [theirs]);
+});
+
+test('Audacity’s first window is left to the user, and the work begins when it is answered', async () => {
+  const file = sound('w.wav', 1, sine(440, 0.3)), out = { wav: at('w2.wav') }, no = 'Could not export to WAV format!\nBatchCommand finished: Failed!\n\n', told = [];
+  let left = 2;
+  const p = await start({ answer: (c) => (/^Export2.*bob-ready/.test(c) && left-- > 0 ? no : undefined) });
+  await audacity.play({ file, out, steps: [], pipe: p.pipe, step: (t) => told.push(t) });
+  assert.equal(told.filter((t) => /window of its own/.test(t)).length, 1);
+  assert.ok(p.heard.findIndex((c) => /^Import2/.test(c)) > p.heard.findLastIndex((c) => /bob-ready\.wav/.test(c)), 'no file is opened before');
+  assert.deepEqual(p.tracks, []);
+  const never = await start({ answer: (c) => (/^Export2/.test(c) ? no : undefined) });
+  await assert.rejects(audacity.play({ file, out, steps: [], pipe: never.pipe, patience: 0 }), (e) => e.asks && /window of its own/.test(e.message));
+  assert.ok(!never.heard.some((c) => /^Import2/.test(c)) && !never.tracks.length);
 });
 
 test('whose fault it is: the file or Audacity', async () => {

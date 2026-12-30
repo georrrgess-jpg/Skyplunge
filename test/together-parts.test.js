@@ -86,10 +86,13 @@ test('a wish is understood as it is spoken, and nothing of it is lost', (t) => {
     'build me a website for my bakery and write the texts for it': 'true program',
     'build a low-poly fox in Blender, colour it orange and write a story about it': 'true blender think<1',
     'make a beat and name it Sunrise, and a cover for it': 'true music picture',
+    'make a poster, put a fox on it, make it blue and write a slogan for it': 'true picture think<1',
+    'make a logo and a jingle and put them on a website': 'true picture music program<1,2',
     'okay so make me a, uh, logo for my band and then while you’re at it also a jingle': 'true picture music',
     'and now write a poem about the sea and hmm a beat that fits': 'true think music',
   };
   for (const [wish, parts] of Object.entries(says)) assert.equal(short(made(wish)), parts, wish);
+  assert.deepEqual(made('make a logo and a poster and make them blue').parts.map((p) => p.text), ['Make a logo, and make it blue', 'Make a poster, and make it blue']);
 });
 
 test('what is there already goes into something new, or into another thing that is there', (t) => {

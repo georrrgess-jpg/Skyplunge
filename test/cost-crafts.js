@@ -7,7 +7,7 @@
 //   node test/cost-crafts.js FOLDER       another version of Bob, such as a worktree, with the same script
 //   … --turns                             every request, --json for other programs
 //
-// What it takes for granted: how long a source is (LONG, counted from the examples in this project where there are some), how
+// What it takes for granted: how long a source is (LONG, counted from the examples in this project for designs and circuits, guessed for the others), how
 // large the pictures of a tool are, that the maker mends once what it finds wrong itself with a change of 220 tokens, that a judge
 // is content at the second look, and 120 tokens of thinking at “low”. Two jobs with the same tool run after each other, as the
 // first one pays for putting the brief into the cache, and the table has both. What a real model does may be more or less.
@@ -21,14 +21,14 @@ const { Craft, TOOLS } = require(path.join(ROOT, 'src/main/craft'));
 
 /** key: [two wishes, tokens of the source, pictures, letters of `words`, tokens of `given`] */
 const JOBS = {
-  picture: [['make a poster for our jazz night on friday the 13th at the blue door', 'design a logo for my bakery called crumb'], 1100, [[990, 1400]]],
+  picture: [['make a poster for our jazz night on friday the 13th at the blue door', 'design a logo for my bakery called crumb'], 500, [[990, 1400]]],
   photo: [['brighten my photo beach.jpg and crop it square', 'make sunset.jpg warmer and sharper'], 260, [[1600, 800]]],
-  blender: [['make a low poly fox in blender', 'model a wooden stool in blender'], 2300, [[1200, 1200]]],
-  shape: [['design a phone stand i can 3d print', 'make a box with a lid for my dice to print'], 900, [[1400, 900]]],
-  circuit: [['make a circuit with an arduino that blinks an led', 'wire up a temperature sensor with an lcd on an arduino'], 1000, [[1500, 1000], [1400, 900]]],
-  program: [['make me a website for my dog walking business', 'write a snake game'], 4200, [[1280, 1000]], 900],
-  slides: [['make a presentation about volcanoes for school', 'make slides about our sales in march'], 2100, [[1400, 1100]], 3500],
-  music: [['make me a lo-fi beat', 'compose a calm piano piece'], 1700, [[1400, 800]]],
+  blender: [['make a low poly fox in blender', 'model a wooden stool in blender'], 1800, [[1200, 1200]]],
+  shape: [['design a phone stand i can 3d print', 'make a box with a lid for my dice to print'], 500, [[1400, 900]]],
+  circuit: [['make a circuit with an arduino that blinks an led', 'wire up a temperature sensor with an lcd on an arduino'], 350, [[1500, 1000], [1400, 900]]],
+  program: [['make me a website for my dog walking business', 'write a snake game'], 3500, [[1280, 1000]], 900],
+  slides: [['make a presentation about volcanoes for school', 'make slides about our sales in march'], 1500, [[1400, 1100]], 3500],
+  music: [['make me a lo-fi beat', 'compose a calm piano piece'], 900, [[1400, 800]]],
   audio: [['clean up my recording interview.wav', 'cut the pauses out of podcast.mp3'], 260, [[1400, 700]], 0, 700],
   film: [['cut my holiday clips to a one minute film', 'make a short trailer out of my clips'], 900, [[1400, 1000]], 0, 1500],
   cards: [['make flashcards about the french revolution', 'make anki cards for the periodic table'], 1500, [], 5000],
@@ -41,6 +41,8 @@ for (const t of TOOLS.values()) if (MEASURES.get(t.critic)) MEASURES.set(t.criti
 const LEVEL = { Cheapest: 'saver', Balanced: 'smart', Best: 'best' };
 const CHANGE = 220; // tokens
 const SMART = 'gpt-6.1-terra';
+const FIRST = 0.9, EACH = 1 / 110; // seconds until a reply begins, and for each token of it: as in made-world.js, not measured
+const seconds = (bills) => bills.reduce((n, x) => n + FIRST + x.out * EACH, 0);
 const WORDS = 'the box sits on a wide base with round corners and three even steps so that light falls along its left side while'.split(' ');
 const prose = (n, at = 0) => { let s = ''; for (let i = at; textTokens(s) < n; i += 20) s += `${Array.from({ length: 20 }, (_, k) => WORDS[(i + k * 7) % WORDS.length]).join(' ')} ${i}\n`; return s; };
 
@@ -109,13 +111,13 @@ async function main() {
   if (!process.argv.includes('--errors')) console.error = () => {};
   for (const key of Object.keys(JOBS)) for (const level of Object.keys(LEVEL)) {
     const [first, next] = await job(key, level).catch((e) => { error(key, level, e.stack); return [[], []]; });
-    rows.push({ key, level, requests: first.length, in: sum(first, 'total'), cached: sum(first, 'cached'), out: sum(first, 'out'), pictures: sum(first, 'images'), pixels: sum(first, 'pictures'), usd: sum(first, 'usd'), next: sum(next, 'usd'), nextRequests: next.length, bills: first });
+    rows.push({ key, level, requests: first.length, in: sum(first, 'total'), cached: sum(first, 'cached'), out: sum(first, 'out'), pictures: sum(first, 'images'), pixels: sum(first, 'pictures'), usd: sum(first, 'usd'), next: sum(next, 'usd'), seconds: seconds(first), nextRequests: next.length, bills: first });
   }
   if (process.argv.includes('--json')) return log(JSON.stringify(rows.map(({ bills, ...r }) => r)));
   const cents = (x) => (x * 100).toFixed(2);
-  log('tool       level     requests   tokens in  of these cached    out  pictures (tokens)   first job ¢   next job ¢');
+  log('tool       level     requests   tokens in  of these cached    out  pictures (tokens)   first job ¢   next job ¢   model seconds');
   for (const r of rows) {
-    log(`${r.key.padEnd(10)} ${r.level.padEnd(9)} ${String(r.requests).padStart(7)} ${String(r.in).padStart(11)} ${String(r.cached).padStart(16)} ${String(r.out).padStart(6)} ${String(r.pictures).padStart(5)} (${String(r.pixels).padStart(5)}) ${cents(r.usd).padStart(16)} ${cents(r.next).padStart(12)}`);
+    log(`${r.key.padEnd(10)} ${r.level.padEnd(9)} ${String(r.requests).padStart(7)} ${String(r.in).padStart(11)} ${String(r.cached).padStart(16)} ${String(r.out).padStart(6)} ${String(r.pictures).padStart(5)} (${String(r.pixels).padStart(5)}) ${cents(r.usd).padStart(16)} ${cents(r.next).padStart(12)} ${r.seconds.toFixed(0).padStart(13)}`);
     if (process.argv.includes('--turns')) for (const x of r.bills) log(`     ${x.what} ${x.model} in ${x.total} (read ${x.cached}, kept ${x.written}, plain ${x.fresh}, pictures ${x.pictures}) out ${x.out}  ${cents(x.usd)}¢`);
   }
   for (const level of Object.keys(LEVEL)) { const of = rows.filter((r) => r.level === level); log(`${level}: all 13 ${cents(sum(of, 'usd'))}¢, the next time ${cents(sum(of, 'next'))}¢, ${sum(of, 'in')} tokens in, ${sum(of, 'out')} out`); }

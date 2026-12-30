@@ -1240,7 +1240,7 @@ module.exports = (ctx) => {
       const said = read(text), p = madeOf(said?.text || text);
       // One that did not work out is meant by its name before a tool hears a new wish in it.
       if (failed(text)) return onceMore(said);
-      return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) && !allOne(text, p) ? together(text, said) : null;
+      return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) && !allOne(said?.text || text, p) ? together(text, said) : null;
     },
   });
 

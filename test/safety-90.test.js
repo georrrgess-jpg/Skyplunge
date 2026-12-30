@@ -38,7 +38,7 @@ test('blocks are still read as before', () => {
   const r = read('title: A b\n````md\n```js\nx\n```\n````\nrest\n```\n```\n');
   assert.equal(r.source, '```js\nx\n```');
   assert.deepEqual(read('```change\n<<<<\n====\nnew\n>>>>\nin between\n<<<< first\na\n\n=====\n>>>>\n```').change, [['', 'new'], ['a\n', '']]);
-  assert.equal(read('```js\nnever closed').source, '');
+  assert.equal(read('```js\nnever closed').source, 'never closed', 'the last fence is easily forgotten; whether the source is whole, its tool finds out');
 });
 
 /** A pretend tool that does what a source would do if it had got past the tool's own check. */
