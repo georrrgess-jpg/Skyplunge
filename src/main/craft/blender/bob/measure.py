@@ -63,7 +63,7 @@ def scene(picture=None, printing=False):
       out['holes'] += holes
     if not holes and bm.calc_volume(signed=True) < 0:
       out['flipped'].append(o.name)
-    points += [v.co.copy() for v in list(bm.verts)[:: max(1, len(bm.verts) // 400)]]
+    points += base.footed(o, [v.co.copy() for v in list(bm.verts)[:: max(1, len(bm.verts) // 400)]])
     air = o.get('bob_air') or o.get('bob_room')
     parts = _lumps(o, bm) if len(bm.faces) < 60000 else [bm.faces[:]]
     for faces in parts[:60] if len(parts) < 60 else [bm.faces[:]]:
@@ -76,7 +76,7 @@ def scene(picture=None, printing=False):
             verts.append(v.co.copy())
           p.append(index[v.index])
         polys.append(p)
-      b = base.Bounds(verts)
+      b = base.Bounds(base.footed(o, verts))
       lumps.append(dict(name=o.name, b=b, verts=verts, polys=polys, air=bool(air), tree=None, moves=bool(_moves(o)), flat=any(f.normal.z > 0.999 and f.calc_center_median().z > b.top - 1e-6 * max(b.size) for f in faces)))
     bm.free()
   b = base.Bounds(points)

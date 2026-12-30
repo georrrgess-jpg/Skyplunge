@@ -105,6 +105,7 @@ def tree(height=4, at=(0, 0, 0), kind='round', leaves='summer', seed=1, lowpoly=
     branch(p, Vector((math.cos(a) * spread, math.sin(a) * spread, rnd.uniform(0.4, 0.9))).normalized(), H * rnd.uniform(0.22, 0.32) * (1.15 - z * 0.7), r0 * 0.42, 2 if kind in ('bare', 'real') else 0)
   tips.append(top)
   wood = combine.join(parts, name='Trunk')
+  wood['bob_roots'] = True  # they go into the ground, and do not say where the ground is
   paint(wood, tr)
   out = [wood]
   if kind != 'bare' and leaves:
@@ -230,6 +231,7 @@ def palm(height=5, at=(0, 0, 0), seed=1, on=None, rot=None, coconuts=3):
   pts = base.spline([tuple(p) for p in line], 10)
   radii = [H * (0.034 - 0.014 * i / len(pts)) * (1.13 if i % 2 else 0.95) for i in range(len(pts))]
   trunk = tube(pts, radii, curve=False, sides=16, mat=make('#a98a62', rough=0.85))
+  trunk['bob_roots'] = True
   top, out = line[-1], [trunk]
   verts, faces = [], []
   for k in range(13):

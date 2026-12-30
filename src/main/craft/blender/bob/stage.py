@@ -179,7 +179,7 @@ def _points(objs):
           a = a.reshape(-1, 3)
           out += [e.matrix_world @ Vector(p) for p in a[:: max(1, len(a) // 1500)].tolist()]
       else:
-        out += [e.matrix_world @ v.co for v in list(o.data.vertices)[:: max(1, len(o.data.vertices) // 1500)]] + [e.matrix_world @ Vector(c) for c in base._box(o)]
+        out += base.footed(o, [e.matrix_world @ v.co for v in list(o.data.vertices)[:: max(1, len(o.data.vertices) // 1500)]] + [e.matrix_world @ Vector(c) for c in base._box(o)])
   if sc.frame_current != was:
     sc.frame_set(was)
   return out
@@ -459,7 +459,7 @@ def _plain(b, R, ground, low):
     # Big, soft patches, as no meadow has one colour.
     s = p.inputs['Base Color']
     where = net.node('ShaderNodeTexCoord').outputs['Object']
-    patches = net.ramp(net.noise(where, 0.35 / R, 4, 0.6), (0.3, 0.72), (0.7, 1.18))
+    patches = net.ramp(net.noise(where, 0.35 / R, 4, 0.6), (0.3, 0.95), (0.7, 1.55))
     had = s.links[0].from_socket if s.links else tuple(s.default_value)[:3]
     net.set(p, 'Base Color', net.mix(1.0, had, patches, 'MULTIPLY'))
   air = net.node('ShaderNodeEmission', Color=(*rgb(low), 1), Strength=SKIES[NOTE['light'][1]][6] * 0.9)
