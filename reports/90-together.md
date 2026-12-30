@@ -36,7 +36,7 @@ Branch `claude/bob90-together`, joined with `claude/bob90-join` as of 23:50 UTC.
 ## Tested
 New: `together-90.test.js` (20), `together-parts.test.js` (10), `made-world.js`, `together-bench.js`. Green after the last join: these, crew, crew-routing, crew-large, crew-results, crew-many, crew-jobs, crew-more, crew-60 (three files), longjobs, together, craft, craft-wants, meaning, routes, blind-wishes, saved, slides, audio, film, undo, rewind, all, self-switches. Green on earlier states of today only: sense, understood, beside-70, program, picture, photo, review-craft. The full `npm test` was not run.
 
-**Two tests fail, and just as much in a copy of `claude/bob90-join` without this branch:** in `jobs.test.js`, "again" after something else was said, and going on with a paused repetition. Cause: the new look before "done" (`eachPart` in `agent.js`) costs one more request when a wish says "both", or when a question was answered in between. Whoever built it has to decide whether the check or the tests change; I left both alone.
+**Two tests fail, and just as much in a copy of `claude/bob90-join` without the last commits of this branch:** in `jobs.test.js`, "again" after something else was said, and going on with a paused repetition. Cause: the new look before "done" (`eachPart` in `agent.js`) costs one more request when a wish says "both", or when a question was answered in between; with it switched off all 34 pass. Whoever built it has to decide whether the check or the tests change; I left both alone.
 
 ## Not tested, open
 1. What the real model answers, and real programs side by side on one PC (memory, processor, Blender in the way of the user).
