@@ -17,7 +17,7 @@ const painters = new Map(); // by topic
 /** How a topic looks and what it reckons. One that was made has no file of its own. */
 function painterOf(topic) {
   if (!painters.has(topic.id)) painters.set(topic.id, topic.own ? import(`../lab/topics/${topic.id}.js`) : import('../lab/made.js').then((m) => m.painter(topic)));
-  return painters.get(topic.id);
+  return painters.get(topic.id).catch((e) => { painters.delete(topic.id); throw e; }); // the next visit may try again
 }
 const looks = () => ({ dark: document.documentElement.dataset.look !== 'light', text: ease().text || 1, strong: document.documentElement.dataset.contrast === 'high', font: getComputedStyle(document.body).fontFamily || 'Onest, sans-serif' });
 const startOf = (topic) => Object.fromEntries(topic.vars.map((v) => [v.id, v.options ? Number(v.start) || 0 : 'on' in v ? Number(!!v.on) : v.start]));
@@ -42,14 +42,16 @@ const drawCover = (topic, canvas, w, h) => { line = line.then(() => new Promise(
 export async function mount(el, { call, on, ui, go, open: first, detail }) {
   const { h, button } = ui, sign = (name) => ui.icon(...ICONS[name]);
   const icon = (name, label, onclick, cls = '') => h('button', { class: `icon-btn ${cls}`.trim(), 'aria-label': label, title: label, onclick }, sign(name));
-  let state = await call('view'), now = null, map = false, words = ''; // now: the topic that is open
+  let state = await call('view'), now = null, map = false, words = '', gone = false, asked = 0; // now: the topic that is open; gone: the page was left
   const attempt = async (fn) => { try { return (await fn()) ?? true; } catch (e) { ui.toast(e.message); return false; } };
   const cards = () => [...state.topics, ...state.made];
 
   // --- all of them -----------------------------------------------------------------------------------
   function shelf() {
+    asked++;
     now?.end();
     now = null;
+    if (gone) return;
     const want = h('input', { class: 'input', type: 'text', placeholder: 'What would you like to look into?', 'aria-label': 'What would you like to look into?', value: words, oninput: () => ((words = want.value), sift()), onkeydown: (e) => e.key === 'Enter' && ask() });
     const does = button('Open', () => ask(), 'main'), note = h('p', { class: 'note' }), box = h('div', { class: 'lab-all' });
     const hits = () => { const s = words.trim().toLowerCase(); return s.length < 2 ? cards() : cards().filter((c) => `${c.title} ${c.words} ${c.subject}`.toLowerCase().includes(s)); };
@@ -90,16 +92,20 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
   // --- one of them --------------------------------------------------------------------------------------
   async function open(id, act) {
     if (now?.topic.id === id) return act && now.act(act);
+    const mine = ++asked, late = () => gone || mine !== asked; // something else is wanted by now, or nobody is here any more
     const topic = await attempt(() => call('topic', id));
+    if (late()) return;
     if (!topic?.id) return shelf();
     let paint;
     try {
       paint = await painterOf(topic);
     } catch (e) {
       console.error(e);
+      if (late()) return;
       ui.toast('That picture could not be opened.');
       return now ? null : shelf();
     }
+    if (late()) return;
     now?.end();
     now = view(topic, paint);
     detail({ title: topic.title, key: topic.id, close: () => shelf(), open: () => open(topic.id) });
@@ -279,11 +285,16 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
         all.gain.value = 0;
         all.gain.setTargetAtTime(0.16, ac.currentTime, 0.04);
         all.connect(ac.destination);
-        tones = () => paint.voice(m).slice(0, 16).forEach(([f, g], i) => {
-          const x = (voices[i] ||= (() => { const o = ac.createOscillator(), e = ac.createGain(); e.gain.value = 0; o.connect(e).connect(all); o.start(); return { o, e }; })());
-          x.o.frequency.setTargetAtTime(Math.max(20, Math.min(16000, f)), ac.currentTime, 0.02);
-          x.e.gain.setTargetAtTime(Math.max(0, Math.min(1, g)), ac.currentTime, 0.03);
-        });
+        tones = () => {
+          const wanted = paint.voice(m).slice(0, 16);
+          // What sounded for a tone that is no longer there would go on beside the others.
+          for (const { o, e } of voices.splice(wanted.length)) e.gain.setTargetAtTime(0, ac.currentTime, 0.03), o.stop(ac.currentTime + 0.3);
+          wanted.forEach(([f, g], i) => {
+            const x = (voices[i] ||= (() => { const o = ac.createOscillator(), e = ac.createGain(); e.gain.value = 0; o.connect(e).connect(all); o.start(); return { o, e }; })());
+            x.o.frequency.setTargetAtTime(Math.max(20, Math.min(16000, f)), ac.currentTime, 0.02);
+            x.e.gain.setTargetAtTime(Math.max(0, Math.min(1, g)), ac.currentTime, 0.03);
+          });
+        };
         tones();
         b.setAttribute('aria-pressed', 'true');
         b.lastChild.textContent = 'Stop the sound';
@@ -424,14 +435,15 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
     }
 
     // --- the clockwork ---
-    let last = performance.now(), sent = 0;
+    let last = performance.now(), sent = 0, there = false; // there: it has stood on the page, which comes a moment after it was made
     const pace0 = (time?.rate || 1);
     function tick(at0) {
       if (!alive) return;
-      if (!el.isConnected && !root.isConnected && !grown) return void end();
+      if (el.isConnected) there = true;
+      else if (there && !root.isConnected && !grown) return void end();
       requestAnimationFrame(tick);
       const dt = Math.max(0, Math.min(0.05, (at0 - last) / 1000));
-      const moves = playing || !time || paint.lives; // whatever stands still is not drawn again
+      const moves = playing || paint.lives || (!time && !!stage.picked); // whatever stands still is not drawn again
       if (moves) stage.keepUp(at0 - last);
       last = at0;
       for (const g of glides.values()) {
@@ -509,6 +521,7 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
   }
 
   on((data) => {
+    if (gone) return;
     if (data.act) return void (now?.topic.id === data.act.id ? now.act(data.act) : open(data.act.id, data.act));
     const was = state;
     state = { ...state, ...data };
@@ -519,5 +532,9 @@ export async function mount(el, { call, on, ui, go, open: first, detail }) {
   if (state.show || first) await open(state.show?.id || first, state.show);
   else shelf();
   mount.now = () => now; // for the pictures that are taken of it
-  return () => now?.end();
+  return () => {
+    gone = true;
+    now?.end();
+    now = null;
+  };
 }

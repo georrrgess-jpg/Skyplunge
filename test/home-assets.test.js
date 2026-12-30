@@ -56,3 +56,30 @@ test('an unfamiliar, external, escaped or markup-containing stylesheet stays a l
   await fs.writeFile(path.join(dir, 'unsafe.css'), '/* </sTyLe> */');
   assert.equal(await (await withStyles(file)).text(), html);
 });
+
+test('all that the first page is made of is asked for at once, and nothing that is no longer needed', async () => {
+  const html = await fs.readFile(path.join(source, 'home.html'), 'utf8'), need = new Set();
+  async function follow(file) {
+    if (need.has(file)) return;
+    need.add(file);
+    const code = await fs.readFile(path.join(source, file), 'utf8');
+    for (const [, from] of code.matchAll(/^(?:import|export)\s(?:[^;'"]*?\sfrom\s+)?'(\.[^']+)'/gm)) await follow(path.posix.join(path.posix.dirname(file), from));
+  }
+  for (const file of ['home.js', 'home/start.js', 'home/start-composer.js']) await follow(file);
+  const asked = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(([, name]) => name);
+  assert.deepEqual([...asked].sort(), [...need].sort(), 'home.html has one <link rel="modulepreload"> for each of them');
+  for (const [, name] of html.matchAll(/<link rel="preload" as="style" href="([^"]+)">/g)) await fs.access(path.join(source, name));
+});
+
+test('an installed Bob puts the page together once, and one that is worked on sees each change', async () => {
+  const dir = await fs.mkdtemp(path.join(home, 'again-'));
+  for (const [folder, second] of [['app.asar', 'one'], ['app', 'two']]) {
+    const file = path.join(dir, folder, 'home.html');
+    await fs.mkdir(path.join(dir, folder));
+    await fs.writeFile(file, '<link rel="stylesheet" href="a.css">');
+    await fs.writeFile(path.join(dir, folder, 'a.css'), 'one');
+    assert.equal(await (await withStyles(file)).text(), '<style>one</style>');
+    await fs.writeFile(path.join(dir, folder, 'a.css'), 'two');
+    assert.equal(await (await withStyles(file)).text(), `<style>${second}</style>`, folder);
+  }
+});

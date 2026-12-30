@@ -231,6 +231,12 @@ test('the settings are grouped so that none is a long wall, and every one is exp
   for (const { id } of sections) assert.ok(js.includes(`'${id}': [`), `${id} has a sign`);
 });
 
+test('every switch in the settings is told as a switch, on or off, to those who listen to the page', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/renderer/settings.html'), 'utf8'), all = html.match(/<input[^>]*class="switch"[^>]*>/g);
+  assert.ok(all.length >= 20);
+  assert.deepEqual(all.filter((x) => !/role="switch"/.test(x) || !/type="checkbox"/.test(x)), []);
+});
+
 test('a setting that could not be saved says so, a sum outside its limits too, and a search without a find leads on', () => {
   const js = read('settings.js');
   assert.match(js, /async function save\(patch, said\) \{\s*const error = await set\(patch\);\s*if \(error \|\| said\) toast\(error \|\| said\);/);

@@ -5,6 +5,7 @@
 // is all that is told, and with a press of the mouse the title that it had just then: no words and no keys, and nothing is kept.
 const path = require('path');
 const EventEmitter = require('events');
+const { known } = require('../leave');
 
 const LINGER_MS = 8000; // the next wait often comes soon, and starting anew takes a moment
 const ONE_PRESS_MS = 140; // a button that is held down is told of again and again
@@ -12,7 +13,7 @@ const HIS_MS = 150; // so long after a step of Bob's own a press is his, see pol
 
 class Hub extends EventEmitter {
   /** @param make starts the worker that listens to Windows; tests play the events themselves */
-  constructor({ input, make = process.platform === 'win32' ? () => new (require('worker_threads').Worker)(path.join(__dirname, 'events-worker.js')) : null }) {
+  constructor({ input, make = process.platform === 'win32' ? () => known(new (require('worker_threads').Worker)(path.join(__dirname, 'events-worker.js'))) : null }) {
     super();
     Object.assign(this, { input, make, holds: 0, worker: null, pressAt: 0, downAt: 0 });
     this.setMaxListeners(0);

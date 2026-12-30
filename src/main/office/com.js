@@ -14,6 +14,7 @@ const { ComError } = require('./com-error');
 
 const ole32 = koffi.load('ole32.dll'), oleaut32 = koffi.load('oleaut32.dll'), user32 = koffi.load('user32.dll'), kernel32 = koffi.load('kernel32.dll');
 const CoInitializeEx = ole32.func('int32 __stdcall CoInitializeEx(void *r, uint32 flags)');
+const CoUninitialize = ole32.func('void __stdcall CoUninitialize()');
 const CLSIDFromProgID = ole32.func('int32 __stdcall CLSIDFromProgID(str16 name, void *clsid)');
 const CoCreateInstance = ole32.func('int32 __stdcall CoCreateInstance(void *clsid, void *outer, uint32 ctx, void *iid, void *out)');
 const GetActiveObject = oleaut32.func('int32 __stdcall GetActiveObject(void *clsid, void *r, void *out)');
@@ -150,6 +151,12 @@ class Com {
   /** Lets go of everything that was handed out since the last time. */
   release() {
     for (const p of this.held.splice(0).reverse()) method(p, 2, Release)(p);
+  }
+
+  /** The thread ends. */
+  close() {
+    this.release();
+    CoUninitialize();
   }
 
   clsid(progid) {

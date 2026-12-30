@@ -10,7 +10,8 @@
 const { saveNew } = require('../save-once');
 const path = require('path');
 const { build, readPart, keyOf, linesOf } = require('../holo/parse');
-const { known, MODELS } = require('../holo/models');
+// The ready ones are many lines that only a hologram needs: they are read when one is asked for.
+const known = (what) => require('../holo/models').known(what);
 const { mend } = require('../holo/mend');
 const { wanted, change, take, BRIEF } = require('../holo/change');
 const { understand, wantsTold, partOf, words } = require('../holo/phrases');
@@ -600,7 +601,7 @@ module.exports = (ctx) => {
   /** What the model is told when a conversation starts afresh */
   const about = () => (item ? `Floating over the screen, not in the screenshot: your hologram "${item.title}" with ${item.parts.filter((p) => !p.quiet).map((p) => p.name).slice(0, 24).join(', ')}.${picked ? ` They have picked ${picked.name}.` : at() ? ` You are explaining ${at().name} right now.` : ''}` : '');
   agent.lore?.push(({ texts, fresh }) => (item && (fresh || attention().near || /\b(?:hologram|3-?d|model)\b/i.test(texts.join(' '))) ? about() : ''));
-  const api = { gaveUp: () => gaveUp, where, box, seat, bring, replace, page: (what, data) => item && (tell(`holo:${what}`, data), used()), back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, lately: () => (item && touched?.at) || 0, change: remake, undo, redo, solid, once, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, names: Object.keys(MODELS) };
+  const api = { gaveUp: () => gaveUp, where, box, seat, bring, replace, page: (what, data) => item && (tell(`holo:${what}`, data), used()), back: () => keeper.back(), front: () => keeper.front(), show, start, add, finish, writing: () => !!draft, current: () => item, lately: () => (item && touched?.at) || 0, change: remake, undo, redo, solid, once, state: () => ({ ...state, picked: (picked || at())?.name || null, touring: !!going }), close, act, tour, save, known, attention, opens, get names() { return Object.keys(require('../holo/models').MODELS); } };
   agent.holo = api;
   return api;
 };

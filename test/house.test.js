@@ -227,7 +227,7 @@ test('each step of the guide still finds its place on the page as it is now', ()
 
 test('every page is called what the list calls it, and says nothing went wrong', { skip }, async (t) => {
   const src = fs.readFileSync(path.join(__dirname, '../src/renderer/home.js'), 'utf8');
-  const listed = [...src.matchAll(/^  \{ name: '(\w+)', title: '([^']+)'([^\n]*)\}/gm)].filter((m) => !/panel: true|to: '|alone: true/.test(m[3])).map((m) => [m[1], m[2]]).filter(([name]) => name !== 'settings'); // which has a frame of its own
+  const listed = [...src.matchAll(/^  \{ name: '([\w-]+)', title: '([^']+)'([^\n]*)\}/gm)].filter((m) => !/panel: true|to: '|alone: true/.test(m[3])).map((m) => [m[1], m[2]]).filter(([name]) => name !== 'settings'); // which has a frame of its own
   assert.ok(listed.length > 30);
   const p = await open(t, 'start'), wrong = [];
   for (const [name, title] of listed) {

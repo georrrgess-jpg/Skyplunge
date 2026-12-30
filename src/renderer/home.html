@@ -4,6 +4,41 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <title>Bob</title>
+<!-- What home.js and Start need, asked for at once: one after the other, each would be known only when the one before it has been read. -->
+<link rel="preload" as="style" href="home/start.css">
+<link rel="preload" as="style" href="home/find.css">
+<link rel="preload" as="style" href="work-frame.css">
+<link rel="modulepreload" href="home.js">
+<link rel="modulepreload" href="home/start-composer.js">
+<link rel="modulepreload" href="home/start.js">
+<link rel="modulepreload" href="appearance.js">
+<link rel="modulepreload" href="bar.js">
+<link rel="modulepreload" href="bob.js">
+<link rel="modulepreload" href="ease.js">
+<link rel="modulepreload" href="home/capabilities.js">
+<link rel="modulepreload" href="home/companion.js">
+<link rel="modulepreload" href="home/find.js">
+<link rel="modulepreload" href="home/him.js">
+<link rel="modulepreload" href="home/keys.js">
+<link rel="modulepreload" href="home/kit.js">
+<link rel="modulepreload" href="home/missed.js">
+<link rel="modulepreload" href="home/personalize.js">
+<link rel="modulepreload" href="home/start-commands.js">
+<link rel="modulepreload" href="home/trail.js">
+<link rel="modulepreload" href="home/wayfinder.js">
+<link rel="modulepreload" href="icons.js">
+<link rel="modulepreload" href="live.js">
+<link rel="modulepreload" href="motion.js">
+<link rel="modulepreload" href="themes.js">
+<link rel="modulepreload" href="tooltips.js">
+<link rel="modulepreload" href="bob-acts.js">
+<link rel="modulepreload" href="bob-kit.js">
+<link rel="modulepreload" href="bob-things.js">
+<link rel="modulepreload" href="home/easier.js">
+<link rel="modulepreload" href="home/find-scopes.js">
+<link rel="modulepreload" href="palette.js">
+<link rel="modulepreload" href="pointer.js">
+<link rel="modulepreload" href="work-frame.js">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="panel.css">
 <link rel="stylesheet" href="widgets.css">
@@ -54,27 +89,6 @@
 <link rel="stylesheet" href="settings-ring.css">
 <link rel="stylesheet" href="pointer.css">
 <link rel="stylesheet" href="home/personalize.css">
-<link rel="modulepreload" href="home.js">
-<link rel="modulepreload" href="home/kit.js">
-<link rel="modulepreload" href="themes.js">
-<link rel="modulepreload" href="ease.js">
-<link rel="modulepreload" href="motion.js">
-<link rel="modulepreload" href="live.js">
-<link rel="modulepreload" href="tooltips.js">
-<link rel="modulepreload" href="icons.js">
-<link rel="modulepreload" href="home/him.js">
-<link rel="modulepreload" href="bob.js">
-<link rel="modulepreload" href="bob-kit.js">
-<link rel="modulepreload" href="bob-acts.js">
-<link rel="modulepreload" href="bob-things.js">
-<link rel="modulepreload" href="home/find.js">
-<link rel="modulepreload" href="home/trail.js">
-<link rel="modulepreload" href="home/missed.js">
-<link rel="modulepreload" href="home/keys.js">
-<link rel="modulepreload" href="palette.js">
-<link rel="modulepreload" href="home/start.js">
-<link rel="modulepreload" href="home/capabilities.js">
-<link rel="modulepreload" href="bar.js">
 </head>
 <body>
   <button class="skip" id="skip">Go to the page</button>

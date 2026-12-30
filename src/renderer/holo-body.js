@@ -48,6 +48,7 @@ export class Body {
     this.wires = [];
     this.wired = 0; // how many of the parts have their lines already
     this.reach = Math.max(0.1, ...model.parts.filter((p) => !p.orbit).flatMap((p) => (p.points || [p.size]).map((q) => Math.hypot(...(p.at || [0, 0, 0]).map((v, k) => Math.abs(v) + Math.abs(p.points ? q[k] || 0 : (q[k] ?? q[0] ?? 0) / 2)))))); // about how far it goes from its middle
+    this.moves = !!(model.beat || model.hover); // whether something in it goes on by itself, also while nobody turns it
     this.holes = model.parts.filter((p) => p.cuts); // what is taken out of others, and is not there itself
     for (const p of model.parts) this.add(p);
     this.measure();
@@ -84,6 +85,7 @@ export class Body {
       if (one.sun) one.sun.hold.add(way);
       else (way.position.y = p.at[1]), this.root.add(way);
     }
+    this.moves ||= !!(p.orbit || p.spin || p.flow || p.pulse || p.sway || p.swing || p.tick || p.crank || p.four || p.swirl || p.faces || p.jet || p.flame || p.smoke || p.fountain || one.mats.some((m) => m.userData.u.uMelt.value));
     this.parts.push(one);
     this.byId.set(p.id, one);
     return one;

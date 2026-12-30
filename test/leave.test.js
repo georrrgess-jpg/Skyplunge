@@ -79,3 +79,61 @@ test('a real thread finishes what it is in, does nothing of what is in line, and
   assert.equal(await new Promise((go) => w.once('exit', go)), 0);
   assert.deepEqual(said, ['ready', 1]);
 });
+
+// --- closing Bob -------------------------------------------------------------------------------------------------
+// The registry is one per process, so each of these runs in a program of its own.
+const { spawnSync } = require('node:child_process');
+const closes = (script) => {
+  const run = spawnSync(process.execPath, ['-e', `
+    const { Worker } = require('node:worker_threads'), path = ${JSON.stringify(require.resolve('../src/main/leave'))};
+    const { parting, known, sign, leave, inside } = require(path);
+    /** A thread that asks for messages as the real ones do; busy: it is within a call for so long. */
+    const thread = (busy = 0) => {
+      const stop = sign(), w = new Worker(\`const { parentPort, workerData } = require('worker_threads'), { left } = require(workerData.path);
+        const lock = new Int32Array(new SharedArrayBuffer(4));
+        parentPort.on('message', (m) => { if (left(workerData, () => parentPort.postMessage('gave back'))) return; if (m.busy) Atomics.wait(lock, 0, 0, m.busy); });
+        parentPort.postMessage('up');\`, { eval: true, workerData: { stop, path } });
+      w.on('message', (m) => m !== 'up' && said.push(m));
+      known(w, () => leave(w, stop));
+      return new Promise((go) => w.once('message', () => { if (busy) w.postMessage({ busy }); go(w); }));
+    };
+    const said = [], event = { held: 0, preventDefault() { event.held++; } }, ends = [], from = () => Date.now();
+    const tell = (o) => { console.log(JSON.stringify(o)); process.kill(process.pid, 'SIGKILL'); };
+    (async () => { ${script} })();`], { encoding: 'utf8', timeout: 20000 });
+  assert.ok(run.stdout, run.stderr);
+  return JSON.parse(run.stdout);
+};
+
+test('he closes only once every thread has let go of Windows by itself', () => {
+  const r = closes(`await Promise.all([thread(), thread(), thread(120)]);
+    await new Promise((r) => setTimeout(r, 40));
+    const at = from(), quit = parting({ end: (hung) => tell({ hung, ms: from() - at, held: event.held, said, inside: inside(), second }) });
+    quit(event); let second = quit(event) === undefined;`);
+  assert.equal(r.hung, 0);
+  assert.equal(r.inside, 0);
+  assert.equal(r.held, 2, 'an impatient second “Quit” does not cut it short');
+  assert.deepEqual(r.said, ['gave back', 'gave back', 'gave back']);
+  assert.ok(r.ms < 1400, `${r.ms} ms`);
+});
+
+test('a thread that hangs in a program that does not answer keeps him for a moment, and no longer', () => {
+  const r = closes(`await Promise.all([thread(), thread(60000)]);
+    await new Promise((r) => setTimeout(r, 40));
+    const at = from();
+    parting({ ms: 300, end: (hung) => tell({ hung, ms: from() - at }) })(event);`);
+  assert.equal(r.hung, 1);
+  assert.ok(r.ms >= 290 && r.ms < 2000, `${r.ms} ms`);
+});
+
+test('without such a thread he closes at once, and when Windows closes nothing is held up', () => {
+  assert.deepEqual(closes(`parting({ end: () => ends.push(1) })(event); setTimeout(() => tell({ held: event.held, ends }), 30);`), { held: 0, ends: [] });
+  const r = closes(`const w = await thread(); let off = 0; w.once('exit', () => tell({ held: event.held, ends }));
+    parting({ over: () => true, end: () => ends.push(1) })(event);`);
+  assert.deepEqual(r, { held: 0, ends: [] }, 'the threads are asked all the same');
+});
+
+test('a thread that is started while he closes is sent away again', () => {
+  const r = closes(`await thread(60000); await new Promise((r) => setTimeout(r, 40));
+    parting({ ms: 400, end: (hung) => tell({ hung, said }) })(event); thread();`);
+  assert.deepEqual(r, { hung: 1, said: ['gave back'] });
+});

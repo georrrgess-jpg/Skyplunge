@@ -52,7 +52,8 @@ math[display='block'] { margin: 12px 0; font-size: 1.3em; }
 .figure-open .on-light, .figure-large .on-light { display: block; }
 :root:not([data-look='light']) :is(.figure-open, .figure-large) .on-light, :root[data-look='light'] :is(.figure-open, .figure-large) .on-dark { display: none; }
 .figure figcaption { font-size: var(--t-2); line-height: var(--lh); color: var(--dust); text-align: center; text-wrap: balance; }
-.figure-large { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 32px; background: color-mix(in srgb, var(--ink) 88%, transparent); backdrop-filter: blur(12px); cursor: zoom-out; outline: none; }
+.figure-large { position: fixed; inset: 0; box-sizing: border-box; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; color: inherit; display: grid; place-items: center; padding: 32px; background: color-mix(in srgb, var(--ink) 88%, transparent); backdrop-filter: blur(12px); cursor: zoom-out; outline: none; }
+.figure-large::backdrop { background: none; }
 .figure-large > div { width: min(1100px, 100%); padding: 24px; border-radius: var(--r-4); background: var(--figure); box-shadow: var(--lift); }
 .figure-large svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 150px); }
 .figure-large > .icon-btn { position: absolute; top: 16px; right: 16px; }

@@ -12,13 +12,14 @@ const { glimpse, pressed } = require('../notice/press');
 
 const PAUSE_MS = 2000, LATE_MS = 45e3; // so long they have to rest, and so long the card is still about what they did
 const LATELY_MS = 10 * 60e3; // "this" is something from this long ago at most
-const LOOK_MS = 45; // between two looks at the keys of a card that they have been shown
+const LOOK_MS = 45; // between two looks at the keys of a card that they have been shown, while they work in its program
+const GLANCE_MS = 400, AWAY_MS = 60e3; // else only which program is in front is looked at, this often; after so long without them there is nothing to see
 const HIS_MS = 150; // so long after a key of Bob's own it is his
 const PRESSED = new Set([50000, 50011, 50031, 50019, 50002, 50046]); // buttons, menu lines, split buttons, tabs, ticks; never a line of a list, which may be a file
 const minutes = (s) => (s < 60 ? `${s} ${s === 1 ? 'second' : 'seconds'}` : s < 5400 ? `${Math.round(s / 60)} ${Math.round(s / 60) === 1 ? 'minute' : 'minutes'}` : `${Math.round(s / 360) / 10} hours`);
 
 module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
-  const { agent, talk, settings, input, home, app } = ctx, ms = { pause: PAUSE_MS, late: LATE_MS, look: LOOK_MS, poll: 200, ...times };
+  const { agent, talk, settings, input, home, app } = ctx, ms = { pause: PAUSE_MS, late: LATE_MS, look: LOOK_MS, glance: GLANCE_MS, poll: 200, ...times };
   const on = () => settings.get('quicker') === true, notice = () => ctx.parts?.notice;
   let counts = null, card = null, release = null, last = null, waiting = null, watch = null, waits = null, off = false, shownLast = '';
   const kept = () => (counts ||= new Counts({ file: (() => { try { return path.join(app.getPath('userData'), 'quicker.json'); } catch { return ''; } })(), now }));
@@ -97,15 +98,18 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
   }
   function look() {
     if (watch || !on() || !kept().taught().length) return;
-    let program = '', askedAt = 0;
-    watch = setInterval(() => {
+    let program = '', askedAt = 0, close = true;
+    /** @returns whether the keys have to be watched closely just now */
+    const round = () => {
       const at = now();
-      if (at - askedAt > 400) {
+      if (!close || at - askedAt > ms.glance) {
         askedAt = at;
         program = programOf(input.foregroundExe?.() || '');
       }
-      if (!program || agent.running || at - (input.injectedAt || 0) < HIS_MS) return;
-      for (const what of kept().taught(program)) {
+      const taught = program ? kept().taught(program) : [];
+      if (!taught.length || agent.running || (input.userIdleFor?.() ?? 0) > AWAY_MS) return false;
+      if (at - (input.injectedAt || 0) < HIS_MS) return true;
+      for (const what of taught) {
         const keys = what.keys.replace(/\+\+$/, '+plus').split('+').map((k) => KEY[k] || k.toLowerCase()), others = ['ctrl', 'shift', 'alt', 'win'].filter((k) => !keys.includes(k));
         const held = !!input.holding?.(keys) && !others.some((k) => input.holding([k]));
         if (!held) down.delete(what.id);
@@ -117,8 +121,16 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
           else if (keys[0].length > 1) Promise.resolve(notice()?.eyes?.uia?.focusedIsEditable?.()).then((writes) => writes === false && usedNow(what)).catch(() => {});
         }
       }
-    }, ms.look);
-    watch.unref?.();
+      return true;
+    };
+    const next = () => {
+      const mine = (watch = setTimeout(() => {
+        try { close = round(); } catch (e) { close = false; console.error('Quicker ways:', e.message); }
+        if (watch === mine) next(); // not when it was switched off meanwhile
+      }, close ? ms.look : ms.glance));
+      mine.unref?.();
+    };
+    next();
   }
 
   // --- on and off ------------------------------------------------------------------------------------------------------------
@@ -134,7 +146,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
       release();
       release = null;
       hub?.off('press', listens);
-      clearInterval(watch);
+      clearTimeout(watch);
       clearInterval(waits);
       watch = waiting = last = null;
       card?.close();
@@ -144,7 +156,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
   let was = on();
   ctx.onSettings?.(() => { sync(); if (was !== (was = on())) tell(); });
   if (on()) setTimeout(sync, ms.start ?? 5000).unref?.(); // not while he starts
-  ctx.onQuit?.(() => { off = true; clearInterval(watch); clearInterval(waits); });
+  ctx.onQuit?.(() => { off = true; clearTimeout(watch); watch = null; clearInterval(waits); });
 
   // --- what is said about it -----------------------------------------------------------------------------------------------
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

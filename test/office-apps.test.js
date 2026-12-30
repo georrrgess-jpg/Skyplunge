@@ -699,13 +699,14 @@ test('when Bob closes in the middle of a job, the job gets a moment to let go of
   assert.ok(Date.now() - at < 2500, 'and nobody waits longer than that takes');
   await job;
   await made[0].terminate();
-  // With nothing to do there is nothing to wait for.
-  let over = 0;
-  const idle = new Helper({ parting: 3000, make: () => Object.assign(new EventEmitter(), { unref() {}, terminate() { over++; }, postMessage(m) { setImmediate(() => this.emit('message', { id: m.id, result: 1 })); } }) });
+  // With nothing to do there is nothing to wait for. It is told to go, and ends by itself: see leave.js.
+  let over = 0, sign, told = 0;
+  const idle = new Helper({ parting: 3000, make: (stop) => Object.assign(new EventEmitter(), { unref() {}, terminate() { over++; }, postMessage(m) { sign = stop; if (Atomics.load(stop, 0)) return void told++; setImmediate(() => this.emit('message', { id: m.id, result: 1 })); } }) });
   await idle.ask({ app: 'word', do: 'read' });
   const t0 = Date.now();
   idle.end();
-  assert.ok(over === 1 && Date.now() - t0 < 500);
+  assert.ok(Date.now() - t0 < 500);
+  assert.deepEqual([Atomics.load(sign, 0), told, over], [1, 1, 0], 'asked to go, and not cut off within a call');
 });
 
 test('Excel loses its own undo list when he changes a cell, and he says so once for each workbook', async (t) => {

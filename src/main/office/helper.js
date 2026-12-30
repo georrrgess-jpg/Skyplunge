@@ -2,6 +2,7 @@
 // Gives jobs to ./worker.js and waits for the answer, but not for ever.
 const path = require('path');
 const { Worker } = require('worker_threads');
+const { leave, known } = require('../leave');
 const { ComError } = require('./com-error');
 
 const LIMIT_MS = 9000; // a little more than the worker's own patience with a busy program
@@ -12,7 +13,7 @@ const PARTING_MS = 1500; // how long a job that runs while Bob closes gets to pu
 
 class Helper {
   /** @param make how a worker is made, for tests */
-  constructor({ make = (stop) => new Worker(path.join(__dirname, 'worker.js'), { workerData: { stop } }), limit = LIMIT_MS, long = LONG_MS, parting = PARTING_MS } = {}) {
+  constructor({ make = (stop) => { const w = new Worker(path.join(__dirname, 'worker.js'), { workerData: { stop } }); return known(w, () => leave(w, stop)); }, limit = LIMIT_MS, long = LONG_MS, parting = PARTING_MS } = {}) {
     Object.assign(this, { make, limit, long, parting });
     this.missing = new Set(); // programs that turned out not to be installed
     this.last = Promise.resolve();
@@ -90,7 +91,7 @@ class Helper {
     const w = this.worker;
     this.worker = null;
     if (!w) return;
-    if (!w.answer) return void w.worker.terminate();
+    if (!w.answer) return void leave(w.worker, w.stop); // it may still be letting go of Word
     const { answer, stop } = w;
     this.abandon(w);
     try {

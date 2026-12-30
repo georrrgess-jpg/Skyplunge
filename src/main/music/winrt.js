@@ -8,6 +8,7 @@ const koffi = require('koffi');
 
 const base = koffi.load('combase.dll');
 const RoInitialize = base.func('int32 __stdcall RoInitialize(int32 kind)');
+const RoUninitialize = base.func('void __stdcall RoUninitialize()');
 const RoGetActivationFactory = base.func('int32 __stdcall RoGetActivationFactory(void *name, void *iid, _Out_ void **factory)');
 const WindowsCreateString = base.func('int32 __stdcall WindowsCreateString(str16 text, uint32 length, _Out_ void **string)');
 const WindowsDeleteString = base.func('int32 __stdcall WindowsDeleteString(void *string)');
@@ -186,4 +187,4 @@ function act(id, deed, value) {
   return done;
 }
 
-module.exports = { start: () => must(RoInitialize(1), 'starting'), sessions, act, reset: () => (manager = null) };
+module.exports = { start: () => must(RoInitialize(1), 'starting'), sessions, act, reset: () => (manager = null), end: () => { if (manager) release(manager); manager = null; RoUninitialize(); } };

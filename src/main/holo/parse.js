@@ -192,7 +192,7 @@ function build(title, lines) {
     if (p.cuts !== undefined) {
       const of = find(p.cuts) || (p.cuts ? null : parts.findLast((q, i) => i < parts.indexOf(p) && q.cuts === undefined)?.id);
       if (of && of !== p.id && parts.find((q) => q.id === of).cuts === undefined) p.cuts = of;
-      else (p.cuts = null), problems.push(`"${p.name}" is cut from "${p.cuts || 'nothing'}", which is not there`);
+      else problems.push(`"${p.name}" is cut from "${p.cuts || 'nothing'}", which is not there`), (p.cuts = null);
     }
   }
   if (parts.some((p) => p.cuts === null)) parts.splice(0, parts.length, ...parts.filter((p) => p.cuts !== null)); // or it would stand there as a block

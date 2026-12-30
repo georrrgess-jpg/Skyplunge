@@ -387,3 +387,13 @@ test('a sentence about something else copies nothing of what he keeps, and what 
   same();
   assert.deepEqual([newest().kind, newest().name], ['setup', 'Setup 3'], 'saved once more under its name');
 });
+
+test('with each request he looks once at what there is, not twice', async (t) => {
+  const b = await set(t), { memory } = b.parts.memory, items = memory.items;
+  let looks = 0;
+  Object.defineProperty(memory, 'items', { configurable: true, get: () => (looks++, items), set() {} });
+  const cost = (fn) => { looks = 0; fn(); return looks; };
+  const once = cost(() => b.parts.saved.inside.newest()), asked = cost(() => b.ctx.talk.emit('asked', 'what time is it'));
+  assert.ok(once > 0);
+  assert.equal(asked, once);
+});

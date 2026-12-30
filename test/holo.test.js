@@ -31,6 +31,12 @@ test('parts hang on each other, but never in a circle, and bad lines are only le
   assert.throws(() => build('T', ['what']));
 });
 
+test('what is cut from something that is not there is named with what it asked for, so that it can be put right', () => {
+  const { parts, problems } = build('A house', ['House: box 4 3 3', 'Door: box 1 2 0.5 cut from Shed']);
+  assert.deepEqual(parts.map((p) => p.name), ['House']);
+  assert.ok(problems.some((p) => p.includes('"Door"') && /shed/i.test(p) && !p.includes('nothing')), problems.join());
+});
+
 test('every model he knows can be built, says something, and is found by each of its names', () => {
   for (const [id, { say }] of Object.entries(MODELS)) for (const name of say) {
     const m = known(name);

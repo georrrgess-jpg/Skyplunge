@@ -269,7 +269,7 @@ module.exports = (ctx) => {
     try { ok = keysOf()?.register(want, () => press('key')); } catch {}
     ok ? (bound = want) : (refused = want);
   }
-  const makeWorker = own.worker || (isWin ? (data) => new (require('worker_threads').Worker)(path.join(__dirname, '..', 'ring', 'button-worker.js'), { workerData: data }) : null);
+  const makeWorker = own.worker || (isWin ? (data) => require('../leave').known(new (require('worker_threads').Worker)(path.join(__dirname, '..', 'ring', 'button-worker.js'), { workerData: data })) : null);
   function bindButton() {
     const want = settings.get('ring') === false ? '' : settings.get('ringButton');
     if (want === taken) return;

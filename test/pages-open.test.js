@@ -3,6 +3,7 @@
 // with something wrong, and with hostile names. A page that asks for something that is not there would stay empty.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
@@ -481,4 +482,35 @@ test('a small result with nothing beside it takes the whole row', async (t) => {
   const p = await open(t, 'crew', { state: { ...CREW, past: [BROUGHT(1, 'words'), BROUGHT(2, 'letter'), BROUGHT(3, 'words'), BROUGHT(4, 'words'), BROUGHT(5, 'words')] } });
   const cards = p.el.all().filter((e) => /^rs-card /.test(e.className));
   assert.deepEqual(cards.map((c) => (c.classList.contains('wide') ? 'wide' : c.classList.contains('alone') ? 'alone' : 'half')), ['alone', 'wide', 'half', 'half', 'alone']);
+});
+
+/** All pages of the list that have a file of their own, from the list itself, so that a new one is here by itself. */
+const EVERY = [...fs.readFileSync(path.join(__dirname, '../src/renderer/home.js'), 'utf8').matchAll(/^  \{ name: '([\w-]+)', title: '([^']+)'([^\n]*)\}/gm)].filter((m) => !/house: true|panel: true|to: '/.test(m[3]) && m[1] !== 'settings').map((m) => m[1]);
+/** Mounts a page as the window does it. @param call what its part answers @returns { el, error, leave } */
+async function mounted(name, call) {
+  const ui = await import(at('home/kit.js')), { mount } = await import(at(`home/${name}.js`)), el = new El('div'), ears = [];
+  let error = null, leave = null;
+  doc.body.append(el);
+  try {
+    leave = await mount(el, { call, on: (fn) => ears.push(fn), ui: { ...ui, head: (title, text, act) => ui.head(title, text, null, act), toast() {}, tell() {} }, go() {}, ask: call, back() {}, detail() {}, state: {}, recent: [], appearance: async () => ({}), overview: { name, tools: () => [], pin() {} } });
+  } catch (e) {
+    error = e;
+  }
+  await new Promise((r) => setTimeout(r, 15));
+  return { el, error, leave };
+}
+const words = (el) => el.all().filter((e) => !['script', 'style'].includes(e.tag)).map((e) => e.kids.filter((k) => typeof k === 'string').join('')).join('\n');
+
+test('every page of his window says what is wrong when its part cannot answer, and can be left again', async () => {
+  assert.ok(EVERY.length > 50 && EVERY.includes('pc-doctor') && EVERY.includes('compare-tabs'), `${EVERY.length} pages`);
+  const wrong = [];
+  for (const name of EVERY) {
+    const { el, error, leave } = await mounted(name, async () => { throw new Error('The disk is full.'); });
+    // Either the window tells it in place of the page, with these words, or the page does so itself.
+    if (error ? error.message !== 'The disk is full.' : !words(el).trim()) wrong.push(`${name}: ${error?.stack.split('\n').slice(0, 2).join(' ') || 'is empty'}`);
+    if (/\bundefined\b|\[object |\bNaN\b/.test(words(el))) wrong.push(`${name} shows ${words(el).match(/.{0,40}(?:\bundefined\b|\[object |\bNaN\b)/)[0]}`);
+    try { leave?.(); } catch (e) { wrong.push(`${name} cannot be left: ${e.message}`); }
+    el.remove();
+  }
+  assert.deepEqual(wrong, []);
 });

@@ -39,20 +39,17 @@ export const cover = (s, size = '') => h('span', { class: `cover hue-${s?.hue ||
 /** A drawing among the words, as large as there is room; pressed, it fills the window. @param f { light, dark, w, h, title } */
 export function figure(f, { caption = f?.title } = {}) {
   if (!f?.light) return null;
-  const el = h('figure', { class: 'figure' }), open = h('button', { class: 'figure-open', 'aria-label': `Enlarge${f.title ? ` “${f.title}”` : ' the drawing'}`, onclick: () => large(f) }, ...both(f));
+  const el = h('figure', { class: 'figure' }), open = h('button', { class: 'figure-open', 'aria-label': `Enlarge${f.title ? ` “${f.title}”` : ' the drawing'}`, onclick: () => large(f, open) }, ...both(f));
   el.style?.setProperty?.('--most', `${Math.min(900, f.w * 1.15)}px`);
   el.append(open);
   if (caption) el.append(h('figcaption', {}, ...rich(caption)));
   return el;
 }
-function large(f) {
-  const back = document.activeElement, close = () => (box.remove(), back?.focus?.());
-  const box = h('div', { class: 'figure-large', role: 'dialog', 'aria-modal': 'true', 'aria-label': f.title || 'Drawing', tabindex: '-1', onclick: close, onkeydown: (e) => {
-    if (e.key === 'Tab') return e.preventDefault();
-    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') e.preventDefault(), e.stopPropagation(), close();
-  } }, h('div', {}, ...both(f)), h('button', { class: 'icon-btn', 'aria-label': 'Close' }, sign('close')));
-  document.body.append(box);
-  box.focus();
+/** A real dialog: Tab stays in it, what is behind it is out of reach, and the focus goes back to the drawing. It belongs to its page and goes with it. */
+function large(f, from) {
+  const box = h('dialog', { class: 'figure-large', 'aria-label': f.title || 'Drawing', onclick: () => box.close(), onclose: () => box.remove() }, h('div', {}, ...both(f)), h('button', { class: 'icon-btn', 'aria-label': 'Close' }, sign('close')));
+  (from.closest('[data-area]') || document.body).append(box);
+  box.showModal();
 }
 
 /** One number with what it is. @param tone '' | good | bad */

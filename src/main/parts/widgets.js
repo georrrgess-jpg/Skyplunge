@@ -90,7 +90,8 @@ module.exports = (ctx) => {
     o.win.on('close', (e) => !quitting && e.preventDefault()); // Alt+F4
     onLeft(input, o.win, () => type(o, false, { back: false }));
     wins.set(d.id, o);
-    ctx.reach?.add({ name: 'the widgets', win: () => o.win, shown: () => !!o.up, take: (on, how) => (type(o, on, how), on && tell(o, 'keys', true)), before: (id) => (id ? (o.before = id) : o.before) });
+    const forget = ctx.reach?.add({ name: 'the widgets', win: () => o.win, shown: () => !!o.up, take: (on, how) => (type(o, on, how), on && tell(o, 'keys', true)), before: (id) => (id ? (o.before = id) : o.before) });
+    if (forget) o.win.once('closed', forget); // with a monitor that was unplugged its window goes too
     return o;
   }
   const each = (fn) => [...wins.values()].filter((o) => !o.win.isDestroyed()).forEach(fn);

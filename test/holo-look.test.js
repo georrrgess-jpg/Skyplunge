@@ -203,30 +203,37 @@ test('written part by part and then put right, it comes up once on the real page
   assert.deepEqual(errors, []);
 });
 
-test('where only the processor draws, and too slowly, a model stands still until something happens, and is sharp then', { skip: blind(), timeout: 120000 }, async (t) => {
-  const whole = { id: 'still', title: 'Toaster', about: '', tilt: 0.25, parts: build('Toaster', ['Base: box 4 0.3 2 at 0 -1.2 0 black', 'Shell: box 4 2.2 0.1 at 0 0 1 silver', 'Bread: box 2.6 1.8 0.4 at 0 0.6 0 tan']).parts };
+const TOASTER = () => ({ id: 'still', title: 'Toaster', about: '', tilt: 0.25, parts: build('Toaster', ['Base: box 4 0.3 2 at 0 -1.2 0 black', 'Shell: box 4 2.2 0.1 at 0 0 1 silver', 'Bread: box 2.6 1.8 0.4 at 0 0.6 0 tan']).parts });
+/** The real page, which counts what it draws and keeps what it sends. @param weary whether the processor was found too slow the last time */
+async function drawing(t, weary) {
   const browser = await playwright().chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   t.after(() => browser.close());
   const place = await serve();
   t.after(() => place.close());
   const page = await browser.newPage({ viewport: { width: 1000, height: 800 } }), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => {
+  await page.addInitScript((tired) => {
     const on = {};
     globalThis.fromBob = (c, d) => (on[c] || []).forEach((fn) => fn(d));
-    globalThis.bobApi = { on: (c, fn) => (on[c] ||= []).push(fn), send() {} };
+    globalThis.made = {};
+    globalThis.bobApi = { on: (c, fn) => (on[c] ||= []).push(fn), send: (c, d) => c === 'holo:made' && (globalThis.made[d.job] = d) };
     // As it was found out the last time
     const gl = document.createElement('canvas').getContext('webgl'), d = gl?.getExtension('WEBGL_debug_renderer_info');
     globalThis.card = d ? String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL)) : '';
-    localStorage.setItem('holo-grade', JSON.stringify({ name: globalThis.card, grade: 0, weary: true, at: Date.now() }));
+    localStorage.setItem('holo-grade', JSON.stringify({ name: globalThis.card, grade: 0, weary: tired, at: Date.now() }));
     globalThis.drawn = 0;
     for (const P of [WebGL2RenderingContext, WebGLRenderingContext]) for (const k of ['drawElements', 'drawArrays']) { const f = P.prototype[k]; P.prototype[k] = function (...a) { globalThis.drawn++; return f.apply(this, a); }; }
-  });
+  }, weary);
   await page.goto(`${place.base}/holo.html`);
   await page.waitForFunction(() => globalThis.fromBob);
   const tell = (c, d) => page.evaluate(([channel, data]) => globalThis.fromBob(channel, data), [c, JSON.parse(JSON.stringify(d))]);
-  const wide = () => page.evaluate(() => document.getElementById('space').width);
   const quiet = () => page.waitForFunction(() => { const w = (globalThis.w ||= { n: -1, at: 0 }); if (w.n !== globalThis.drawn) Object.assign(w, { n: globalThis.drawn, at: performance.now() }); return performance.now() - w.at > 1500; }, null, { timeout: 40000, polling: 100 });
+  return { page, errors, tell, quiet, drawn: () => page.evaluate(() => globalThis.drawn) };
+}
+
+test('where only the processor draws, and too slowly, a model stands still until something happens, and is sharp then', { skip: blind(), timeout: 120000 }, async (t) => {
+  const whole = TOASTER(), { page, errors, tell, quiet } = await drawing(t, true);
+  const wide = () => page.evaluate(() => document.getElementById('space').width);
   await tell('settings', { accent: '#FFB020', look: 'dark' });
   await tell('holo:show', whole);
   await page.waitForFunction(() => globalThis.drawn > 20, null, { timeout: 20000 });
@@ -240,5 +247,47 @@ test('where only the processor draws, and too slowly, a model stands still until
   await page.waitForFunction((n) => globalThis.drawn > n + 20, still, { timeout: 20000 });
   await quiet();
   assert.equal(await wide(), sharp);
+  assert.deepEqual(errors, []);
+});
+
+test('once they have stopped it, nothing is drawn any more; what moves by itself goes on', { skip: blind(), timeout: 120000 }, async (t) => {
+  const { page, errors, tell, quiet, drawn } = await drawing(t, false), more = (n) => page.waitForFunction((k) => globalThis.drawn > k, n, { timeout: 20000 });
+  await tell('settings', { accent: '#FFB020', look: 'dark' });
+  await tell('holo:grade', 0); // however slow this computer is, it is not to become weary of it
+  await tell('holo:show', TOASTER());
+  await page.waitForTimeout(5000);
+  let n = await drawn();
+  await more(n); // it turns
+  await tell('holo:do', { do: 'turn', value: false });
+  await quiet();
+  n = await drawn();
+  await page.waitForTimeout(1000);
+  assert.equal(await drawn(), n, 'it stands, so there is nothing to draw');
+  await tell('holo:do', { do: 'turn', value: true });
+  await more(n + 20);
+  const fan = { ...TOASTER(), id: 'fan', title: 'Fan', parts: build('Fan', ['Foot: box 1 0.2 1 at 0 -1 0 black', 'Blades: box 2 0.2 0.1 at 0 0.5 0 spin z 3 silver']).parts };
+  assert.ok(fan.parts[1].spin);
+  await tell('holo:show', fan);
+  await tell('holo:do', { do: 'turn', value: false });
+  await page.waitForTimeout(6000);
+  n = await drawn();
+  await more(n + 20);
+  assert.deepEqual(errors, []);
+});
+
+test('a part that is out at the front has its true size in the 3D file', { skip: blind(), timeout: 120000 }, async (t) => {
+  const { page, errors, tell } = await drawing(t, false), whole = TOASTER();
+  const file = async (job) => {
+    await tell('holo:solid', { job, kind: 'stl', size: 0, by: 10 });
+    await page.waitForFunction((j) => globalThis.made[j], job, { timeout: 20000 });
+    return page.evaluate((j) => globalThis.made[j].error || [...globalThis.made[j].data].join(), job);
+  };
+  await tell('settings', { accent: '#FFB020', look: 'dark' });
+  await tell('holo:show', whole);
+  await page.waitForTimeout(3000);
+  const before = await file(1);
+  await tell('holo:do', { do: 'front', value: whole.parts[2].id });
+  await page.waitForTimeout(3000);
+  assert.ok(before.length > 1000 && before === await file(2));
   assert.deepEqual(errors, []);
 });

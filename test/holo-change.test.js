@@ -12,7 +12,7 @@ const { Body, boxOf, joinBox, far } = require('../src/main/holo/measure');
 const { wanted, change, take, THINGS } = require('../src/main/holo/change');
 const { understand } = require('../src/main/holo/phrases');
 const { readBack } = require('../src/main/holo/files');
-const { bench, write, sleep } = require('./holo-rig');
+const { bench, modules, write, sleep } = require('./holo-rig');
 
 const of = (m, name) => m.parts.find((p) => p.name === name);
 const box = (parts, list = parts) => joinBox(list.filter((p) => p.cuts === undefined).map((p) => new Body(p, parts).box));
@@ -264,9 +264,19 @@ test('holes, hollows, copies and mirrored parts are in the file as well', async 
   assert.ok(Math.abs(hollow.volume - (8000 - 4096)) < 25, `hollow ${hollow.volume}`);
   assert.ok(Math.abs((await at(['A: box 1 1 1 x4 along 3 0 0'])).volume - 4000) < 10);
   assert.ok(Math.abs((await at(['A: slab 0 0, 1 0, 0 1 thick 1 at 1 0 0 mirror x'])).volume - 1000) < 60, 'a mirrored one is not inside out');
+  const row = await at(['A: box 6 4 0.4', 'B: tube 0.2 1 at -2.5 0 0 turned 90 0 0 x6 step 1 0 0 cut from A']), hole = Math.PI * 0.04 * 0.4 * 1000;
+  assert.ok(Math.abs(row.volume - (9600 - 6 * hole)) < 25, `with six holes ${row.volume}`);
   const cup = await at(['A: turned 1 0, 1 2']); // a tube without ends is closed, or nobody could print it
   assert.equal(cup.open, 0);
   assert.ok(cup.volume > 5500);
+});
+
+test('many holes make neither the hologram slow to come nor its file huge', async () => {
+  const { body: { Body } } = await modules(), faces = (b) => b.parts.flatMap((x) => x.meshes).reduce((n, m) => n + (m.geometry.index || m.geometry.attributes.position).count / 3, 0);
+  const lock = faces(new Body(known('lock')));
+  assert.ok(lock < 120000, `the lock has ${lock} triangles`); // it had 224,730, and took two seconds to appear
+  const dents = new Body(build('Tray', ['Tray: box 6 4 0.3', '(Dent): ball 0.12 at -2 -1 0.15 x8 step 0.5 0 0 x3 step 0 0.8 0 cut from Tray']));
+  assert.ok(faces(dents) > 4000 && faces(dents) < 60000, `the tray has ${faces(dents)}`); // some of them are there, and it does not go on for half a minute
 });
 
 test('each model that he knows by heart can be saved in both ways', async () => {

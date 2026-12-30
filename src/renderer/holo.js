@@ -347,7 +347,11 @@ const thinly = (thin) => stage.thin !== thin && ((stage.thin = thin), stage.size
 const draw = () => stage.render(scene, camera, base.position.y, { ground: base.visible });
 /** Whether the next picture would be the same as this one: held still, and arrived where it was going. */
 const dimmed = () => (picked ? 1 : planner.dim);
-const rests = (t) => (want.frozen || weary) && !held && !writing && yawTo === null && Math.abs(push) < 0.01 && Math.abs(now.cut - want.cut) < 0.001 && Math.abs(dimmed() - now.dim) < 0.004 && Math.abs((front ? 1 : 0) - lifted) < 0.004
+/** Whether it goes round by itself now, see step() */
+const turning = () => want.turn && !want.frozen && !picked && !calm();
+/** Whether something is to be seen that changes without anybody doing anything: the light of the hologram look runs along as well. */
+const lives = () => !want.frozen && (turning() || body.moves || now.light > 0.002);
+const rests = (t) => (weary || !lives()) && !held && !writing && yawTo === null && Math.abs(push) < 0.01 && Math.abs(now.cut - want.cut) < 0.001 && Math.abs(dimmed() - now.dim) < 0.004 && Math.abs((front ? 1 : 0) - lifted) < 0.004
   && ['apart', 'zoom', 'pitch', 'light', 'plan'].every((k) => Math.abs(now[k] - want[k]) < 0.002) && t - awake > 2500 && t - born > 4000;
 function frame(t) {
   if (asleep) return;
@@ -364,7 +368,7 @@ function frame(t) {
   // Pictures that keep coming late: draw it more simply.
   const less = t - born > 700 && !locked && !weary ? pace.next(t - last, busy ? 17 : 34) : 0;
   if (less && stage.lower(less)) lights(), lay(), known(true);
-  else if (less > 1) (weary = true), known(true);
+  else if (less > 1 || (less && !busy)) (weary = true), known(true); // too slow even for half as many pictures as while they are at it
   last = t;
   step(dt, t);
   thinly(weary && !locked);
@@ -397,7 +401,7 @@ function step(dt, t) {
   } else if (!held) {
     now.yaw += push * dt;
     push *= Math.exp(-dt * 2.6);
-    if (want.turn && !want.frozen && !picked && !calm()) {
+    if (turning()) {
       if (body.model.still || want.cut) now.yaw += Math.cos(t / 3400) * dt * 0.1 * want.speed;
       else if (!body.orbits) now.yaw += ((dt * TAU) / (body.model.spin || 34)) * want.speed;
       else now.yaw += dt * 0.03;
@@ -750,6 +754,7 @@ async function solid({ job, kind, ...how }) {
     if (!body) throw new Error('there is no hologram');
     const { pieces, stl, glb } = await import('./holo-export.js');
     body.place(0, 0, Infinity);
+    for (const x of body.parts) x.hold.scale.setScalar(1); // one that is out at the front is up to five times as large, and a new one has only begun to grow
     const list = pieces(body);
     stir();
     bobApi.send('holo:made', { job, data: kind === 'stl' ? stl(list, how) : glb(list, how, model.title) });
