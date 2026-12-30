@@ -3,6 +3,7 @@
 // what they come to is worked out here, so that a pleasant total cannot hide a point that fails.
 const fs = require('fs');
 const { pointsOf, ask } = require('./rubrics');
+const { nameOf } = require('./card');
 
 const FEED = 14000; // letters of a text that the judge reads: about 2,300 words
 const LABELS = 'points|wrong|strongest|than before|lost|score|title|options';
@@ -13,10 +14,16 @@ const section = (text, label) => new RegExp(`${LINE}${label}\\b[*_ ]*:[*_]*[ \\t
 const bare = (s) => s.replace(/^[\s*•\-–\d.)]+(?=\D)/, '').replace(/\*\*|__/g, '').replace(/\s+/g, ' ').trim();
 const NOTHING = /^(?:nothing|none|no|n\/a|-|–)?(?: (?:wrong|else|more|to (?:add|change|fix)|at all))*[.!]?$/i;
 
+const DOES = /^(?:make|use|move|cut|add|give|put|take|replace|set|remove|write|rewrite|name|say|start|begin|end|lower|raise|scale|align|leave|drop|try|show|turn|let|keep|change|pick|choose|reduce|increase|shorten|split|join|fix|mend|correct|delete|bring|build|draw|round|soften|darken|brighten|open|close|center|group|quote|tell|explain|instead)\b/i;
+
 /** "ears: too small > make them a third longer" @returns { place, what, fix, text } */
 function finding(raw) {
   const s = bare(raw), [left, ...right] = s.split(/\s*(?:>|→|=>)\s*/), m = /^([^:]{2,60}):\s+(.{3,})$/.exec(left);
-  const place = m && !/https?$/i.test(m[1]) ? m[1].trim() : '', what = (m && place ? m[2] : left).replace(/[.;\s]+$/, ''), fix = right.join(' > ').replace(/[.;\s]+$/, '');
+  const place = m && !/https?$/i.test(m[1]) ? m[1].trim() : '';
+  let what = (m && place ? m[2] : left).replace(/[.;\s]+$/, ''), fix = right.join(' > ').replace(/[.;\s]+$/, '');
+  // “too small. Make it twice as large” says what to do as well, only without the sign for it.
+  const two = !fix && /^(.{6,}?[^.\d])\. (.{6,})$/.exec(what);
+  if (two && DOES.test(two[2])) [, what, fix] = two;
   return { place, what, fix, text: `${place ? `${place}: ` : ''}${what}` };
 }
 
@@ -35,23 +42,46 @@ function honest(score, local) {
   return Math.min(score, Math.max(1, Math.round((10 - (grave ? 2 + grave : 0) - Math.min(1, small * 0.25)) * 10) / 10));
 }
 
+/** Some put the whole answer into a fenced block or write JSON, however it was asked for. What stands in other blocks is a source. */
+function plain(reply) {
+  const text = String(reply || '').replace(/\r\n/g, '\n').replace(/^([ \t]*)(`{3,})[^\n]*\n([^]*?)^[ \t]*\2[ \t]*$/gm, (_, __, ___, body) => (/^\s*(?:[>*# -]*(?:points|score)\b[*_ ]*:|\{\s*"(?:points|score)")/i.test(body) ? body : ''));
+  const json = /\{[^]*"(?:points|score)"[^]*\}/.exec(text)?.[0];
+  if (json) try {
+    const x = JSON.parse(json), one = (v) => (v && typeof v === 'object' ? Object.values(v).map(one).join(' ') : String(v ?? '')), pair = ([k, v]) => (v && typeof v === 'object' ? `${v.name || v.key || k} ${v.score ?? v.n ?? ''}${v.why || v.reason ? ` (${v.why || v.reason})` : ''}` : `${k} ${v}`);
+    const wrong = (Array.isArray(x.wrong) ? x.wrong : [x.wrong ?? 'nothing']).map((f) => (f && typeof f === 'object' ? `${f.place ? `${f.place}: ` : ''}${f.what || f.problem || ''}${f.fix ? ` > ${f.fix}` : ''}` : f)).join(' | ');
+    return [x.points && `points: ${Object.entries(x.points).map(pair).join(', ')}`, x.score !== undefined && `score: ${x.score}`, `wrong: ${wrong}`, ...['than before', 'lost', 'strongest'].map((k) => x[k] !== undefined && `${k}: ${one(x[k])}`)].filter(Boolean).join('\n');
+  } catch {} // then it was a source with these words in it
+  // Some say something nice first and go on in the same line.
+  return text.replace(/([.!?:])[ \t]+(?=(?:points|score|wrong):)/gi, '$1\n');
+}
+const literally = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+/** The number and the reason for each point, out of a line, a list or a table. */
+function numbers(text, about, { rows = false } = {}) {
+  const out = [];
+  for (const p of about) {
+    const is = [...new Set([p.key, nameOf(p.key), p.key === 'color' ? 'colour' : p.key])].map(literally).join('|');
+    const m = new RegExp(`${rows ? '^[ \\t>*#|\\d.)-]*' : '\\b'}(?:${is})\\b[^\\d\\n]{0,14}?(\\d{1,3}(?:[.,]\\d+)?)(?:\\s*[-–]\\s*\\d{1,2}(?:[.,]\\d+)?)?(?:\\s*/\\s*\\d{2,3})?(?:\\s*\\*\\*)?(?:\\s*\\(([^)\\n]{2,160})\\)|\\s*[-–:|]\\s*([^\\n,;|]{3,160}))?`, rows ? 'im' : 'i').exec(text);
+    if (m) out.push({ key: p.key, name: p.key, score: Number(m[1].replace(',', '.')), why: bare(m[2] || m[3] || '') });
+  }
+  const hundred = out.filter((p) => p.score > 10).length > out.length / 2; // out of a hundred
+  return out.map((p) => ({ ...p, score: Math.min(10, hundred ? Math.round(p.score) / 10 : p.score) }));
+}
+
 /** @param about the points of this kind @returns { score, points: [{ name, score, why }], findings: [{ place, what, fix, text }], better: 'now' | 'before' | 'same' | '', lost: [key], strongest } or null when there is no verdict in it */
 function read(reply, { about, local = null } = {}) {
-  // Some say something nice first and go on in the same line.
-  const text = String(reply || '').replace(/\r\n/g, '\n').replace(/^([ \t]*)(`{3,})[^]*?^[ \t]*\2[ \t]*$/gm, '').replace(/([.!?:])[ \t]+(?=(?:points|score|wrong):)/gi, '$1\n'), given = section(text, 'points'), points = [];
-  for (const p of about) {
-    const m = new RegExp(`\\b${p.key}\\b[^\\d\\n]{0,14}?(10|\\d(?:[.,]\\d+)?)(?:\\s*/\\s*10)?(?:\\s*\\(([^)\\n]{2,160})\\)|\\s*[-–:]\\s*([^\\n,;|]{3,160}))?`, 'i').exec(given);
-    if (m) points.push({ key: p.key, name: p.key, score: Number(m[1].replace(',', '.')), why: bare(m[2] || m[3] || '') });
-  }
-  const total = /(\d+(?:[.,]\d+)?)/.exec(section(text, 'score'))?.[1], enough = points.reduce((n, p) => n + (about.find((a) => a.key === p.key).weight), 0) >= about.reduce((n, p) => n + p.weight, 0) / 2;
+  const text = plain(reply), weigh = (points) => points.reduce((n, p) => n + about.find((a) => a.key === p.key).weight, 0), half = weigh(about.map((p) => ({ key: p.key }))) / 2;
+  let points = numbers(section(text, 'points'), about);
+  // Without the word before it, each point has to stand on a line of its own, or a sentence with a number in it would do.
+  if (weigh(points) < half) points = numbers(text.split(new RegExp(`${LINE}(?:wrong|lost|strongest)\\b[*_ ]*:`, 'im'))[0], about, { rows: true });
+  const total = /(\d+(?:[.,]\d+)?)/.exec(section(text, 'score'))?.[1], enough = weigh(points) >= half;
   const said = total !== undefined ? Math.min(10, Number(total.replace(',', '.'))) : null, own = enough ? overall(points, about) : null;
   const score = own ?? said;
   if (score === null) return null;
   const wrong = section(text, 'wrong'), findings = wrong.split(/\s*\|\s*|\n+/).map(bare).filter((s) => s.length > 3 && !NOTHING.test(s)).map(finding).slice(0, 8);
-  const than = section(text, 'than before'), lost = section(text, 'lost');
+  const than = section(text, 'than before'), lost = section(text, 'lost'), how = '^\\W*(?:(?:much|slightly|clearly|far|somewhat|a (?:bit|little|lot)) )?';
   return {
     score: honest(score, local), points, findings, strongest: bare(section(text, 'strongest').split('\n')[0]),
-    better: /^\W*(?:better|now|this)/i.test(than) ? 'now' : /^\W*(?:worse|before|earlier)/i.test(than) ? 'before' : /^\W*same/i.test(than) ? 'same' : '',
+    better: new RegExp(`${how}(?:better|now|this)`, 'i').test(than) ? 'now' : new RegExp(`${how}(?:worse|before|earlier)`, 'i').test(than) ? 'before' : /^\W*(?:about |much |roughly )?(?:the )?same/i.test(than) ? 'same' : '',
     lost: about.filter((p) => new RegExp(`\\b${p.key}\\b`, 'i').test(lost)).map((p) => p.key),
   };
 }
