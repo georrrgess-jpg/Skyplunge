@@ -143,7 +143,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     try {
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
-      else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true, inner: true });
+      else throw Object.assign(new Error(project && !last && reply.done ? 'Nothing has been changed yet. They know it as it is and asked for this, so they want more of it than there is: change it so that they notice. If it really can’t be, answer cannot with what it does already.' : 'There was no source in that. Answer with one fenced block.'), { mend: true, inner: true });
       if (EMPTY.test(source)) throw Object.assign(new Error('There are thousands of blanks in a row in it. Write it without them.'), { mend: true, inner: true });
       const bad = tool.check?.(source, { options, ready, request, project }) || [];
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true, inner: true });

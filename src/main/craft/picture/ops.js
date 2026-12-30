@@ -26,7 +26,9 @@ const colour = { say: 'a colour as #rrggbb', read: (v) => { const m = /^#([0-9a-
 /** A length: 120 is pixels, 12% a share of the picture. Kept as { px } or { part }. */
 const len = (min = 0) => ({ say: 'pixels such as 120, or a share such as 12%', read: (v) => { const m = /^(-?\d+(?:\.\d+)?)(px|%)?$/.exec(v); if (!m || Number(m[1]) < min) throw 0; return m[2] === '%' ? { part: Number(m[1]) / 100 } : { px: Number(m[1]) }; } });
 const pair = (min, max, say) => ({ say, read: (v) => { const m = /^(\d+(?:\.\d+)?)\s*[x:×]\s*(\d+(?:\.\d+)?)$/i.exec(v), p = m && [Number(m[1]), Number(m[2])]; if (!p || p.some((n) => n < min || n > max)) throw 0; return p; } });
-const file = (ends, say) => ({ say, read: (v) => { if (!FILE.test(v) || !ends.test(v)) throw 0; return v; } });
+// Only a name, as the user has said it, will do where GIMP is at work: ../tools/photo.js looks for it in their folders.
+const BARE = /^[^<>"|?*:\\/\x00-\x1f]+$/;
+const file = (ends, say) => ({ say, read: (v, { by } = {}) => { if (!(FILE.test(v) || (by === 'gimp' && BARE.test(v))) || !ends.test(v)) throw 0; return v; } });
 const IMAGE = /\.(?:png|jpe?g|webp|tiff?|bmp|gif|psd|psb|xcf|heic|dng|cr[23]|nef|arw|raf|orf|rw2|avif)$/i;
 const point = { say: '0 to 255 pairs such as 0,0 64,50 192,210 255,255', read: (v) => { const p = v.trim().split(/\s+/).map((s) => /^(\d{1,3}),(\d{1,3})$/.exec(s)?.slice(1).map(Number)); if (p.length < 2 || p.length > 14 || p.some((q, i) => !q || q.some((n) => n > 255) || (i && q[0] <= p[i - 1][0]))) throw 0; return p; } };
 
@@ -122,7 +124,7 @@ function readLine(line, { by = '' } = {}) {
     if (!kind) throw new Error(t[1] ? `${name} knows no “${t[1]}”; it takes ${Object.keys(op.args).join(', ') || 'nothing'}` : `${name}: “${t[2].slice(0, 40)}” needs a name in front, one of ${Object.keys(op.args).join(', ')}`);
     if (key in args) throw new Error(`${name}: ${key} is there twice`);
     const raw = unquote(t[2]);
-    try { args[key] = kind.read(raw); } catch { throw new Error(`${name}: ${key} has to be ${kind.say}, not “${raw.slice(0, 40)}”`); }
+    try { args[key] = kind.read(raw, { by }); } catch { throw new Error(`${name}: ${key} has to be ${kind.say}, not “${raw.slice(0, 40)}”`); }
   }
   for (const [key, kind] of Object.entries(op.args)) if (kind.need && !(key in args)) throw new Error(`${name} needs ${key}=, ${kind.say}`);
   if (typeof args.text === 'string') args.text = args.text.replace(/\\n/g, '\n');

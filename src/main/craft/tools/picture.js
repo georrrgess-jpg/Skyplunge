@@ -51,14 +51,14 @@ data-layer="Title" names a layer of the PSD: background, hero, title, details, w
 - Draw with few, large, exact geometric shapes, a clear silhouette, two or three flat tones; many lines of SVG only for the hero, 60 where it needs them. Rather a cropped detail drawn well than a whole scene drawn badly. People only as simple silhouettes.
 
 # Truth
-Use every fact they gave, exactly. Never invent a date, address, phone, price, website, sponsor, quote or star rating: what is missing is left out, without a placeholder; a short tagline may be yours. Say in the done sentence what they may want to add.
+Use every fact they gave, exactly. Never invent a date, address, phone, price, website, sponsor, quote or star rating: what is missing is left out, without a placeholder; only an event on paper without its day or place gets ruled lines to write on (When, Where). A short tagline may be yours. Say in the done sentence what they may want to add.
 Real people stay as they are: no changes to face, body or clothes, nothing that misleads about them or makes them small. No fake documents, tickets, IDs, money, or designs passed off as another company’s: then answer with cannot.`;
 
 // What only some wishes need, see `doing` in ../../parts/craft.js. Rather one too many than one missing, so each also knows the words of those who don't name it.
 const more = [
   { when: /\b(?:posters?|placards?|plakat|flyers?|fliers?|leaflets?|handouts?|brochures?|pamphlets?|programmes?|invit\w*|save[- ]the[- ]dates?|certificates?|diplomas?|vouchers?|coupons?|tickets?|labels?|stickers?|signs?|post ?cards?|greeting cards?|(?:business|visiting|calling|name|place|gift|loyalty|table) (?:cards?|tags?)|bookmarks?|menus?|price ?lists?|banners?|roll[- ]?ups?|bleed|cmyk|print\w*|paper|copy shop|frame[ds]?|hang\w*|walls?|doors?|windows?|fridge|notice ?boards?|lamp ?posts?|shop|stall|table|letter ?box\w*|give (?:out|away)|hand out|a[0-6]|dl|tabloid|letter size|cm|mm|inch(?:es)?|calendar|lost|missing|book|event|party|concert|festival|wedding|market|sale|fair|fete|fundraiser)\b/i,
     text: `# On paper
-Small text at least 8 pt on a flyer, 12 pt on a poster. Nothing important nearer than 5 mm to the edge. The print PDF gets 3 mm bleed by itself: do not draw bleed or crop marks, only let what touches the edge run to it.` },
+The headline alone is not a design: a poster or flyer needs a hero drawn for this subject (a cake for a bake sale). Small text at least 8 pt on a flyer, 12 pt on a poster. Nothing important nearer than 5 mm to the edge. The print PDF gets 3 mm bleed by itself: do not draw bleed or crop marks, only let what touches the edge run to it.` },
   { when: /\b(?:logos?|logotype|icons?|favicon|brand\w*|emblem|badge|crest|coat of arms|monogram|wordmark|symbol|mark|signet|profile (?:picture|image|photo)|avatar|stamp|seal|(?:my|our|the|a) (?:company|start-?up|band|club|team|firm|channel|app))\b/i,
     text: `# Logo, icon
 One idea; works in one colour and at 16 px; no gradients, no tagline smaller than a third of the name. A page with nothing but one <svg viewBox> gives an SVG too. Offer the mark alone as a second page.` },
