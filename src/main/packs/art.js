@@ -34,7 +34,6 @@ function wish(rest) {
 
 module.exports = {
   order: 45,
-  when: /\b(?:draw|paint|sketch|doodle|illustrat\w*|pictures?|images?|photos?|drawings?|paintings?|logos?|posters?|icons?|stickers?|wallpapers?|artwork|art|cartoons?|comics?|colou?ring|visuals?|visuali[sz]\w*|portraits?|scenes?|patterns?|cards?|banners?|cover|repaint)\b/i,
   brief: `
 picture WISH           any picture (drawing, photo, logo, poster) on the board, from all they said: picture a fox in the snow, watercolour. +screen lays it on their screen, +copied starts from the one they copied (+free: by hand)
 canvas WISH  draws it by mouse in Paint; elsewhere canvas X1 Y1 X2 Y2 WISH

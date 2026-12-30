@@ -5,7 +5,7 @@
 //     order: 50,             // where its lines come in the instructions; keep it fixed, the prompt cache depends on it
 //     brief: 'name ARGS   what it does',        // lines for the "# Commands" part of the instructions
 //     section: '# Heading\n...',                // optional, a part of its own; keep it very short
-//     when: /\bdraw\b/i,                        // optional: the section goes along once with requests that match, instead of always;
+//     when: /\bdraw\b/i,                        // optional, only with a section: it goes along once with requests that match, instead of always;
 //                                              // 'interrupted': once the user says something in the middle of a job
 //     notes: [{ key, apps, asked, text }],    // optional: several sections, each for requests that match or once one of these programs is in front
 //     noScreen: /\brename\b/i,                 // optional, with `when`: a request like this begins without a look at the screen
@@ -39,6 +39,7 @@ const PACKS = (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
   .map((f) => ({ name: f, order: 50, ...require(path.join(dir, f)) }))
   .sort((a, b) => a.order - b.order || (a.name < b.name ? -1 : 1));
 
+// Each name has one meaning, as a second pack with the same one would silently take it away from the first: test/ops.test.js sees to that.
 const OPS = new Map(PACKS.flatMap((p) => Object.entries(p.ops || {})));
 
 module.exports = { PACKS, OPS };

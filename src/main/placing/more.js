@@ -142,7 +142,7 @@ function finish({ said = '', ...step }, names) {
   return { name: '', from: null, made: false, to: null, size: null, ...(it ? {} : thingIn(s, names)), ...step };
 }
 
-/** From the model, a word of `arrange NAME: ...`. @returns a step, or null */
+/** From the model, a word of `place NAME: ...`. @returns a step, or null */
 function word(raw, names = []) {
   const s = raw.trim().replace(/^(?:to |at |on )(?=the |my |\w+ (?:left|right)|\d)/i, ''), at = placeIn(s, names), on = !at && monitorIn(s, names);
   if (at || on) return { to: at || { v: '', h: '', on } };

@@ -37,7 +37,7 @@ async function desk(t, { two = false, up = ['canvas', 'holo'] } = {}) {
   up.forEach(put);
   b.ctx.input.listWindows = () => [{ id: 7, title: 'Letter - Word', exe: 'winword', front: true, x: 0, y: 0, w: 1100, h: 1040 }];
   const box = (n) => b.parts[n].box();
-  return { b, sent, box, say: async (text) => b.route(text), tell: async (line) => { const op = arrange.ops.arrange, batch = { notes: [] }; await op.run(b.agent, op.parse(line), { batch }); return batch.notes[0]; } };
+  return { b, sent, box, say: async (text) => b.route(text), tell: async (line) => { const op = arrange.ops.place, batch = { notes: [] }; await op.run(b.agent, op.parse(line), { batch }); return batch.notes[0]; } };
 }
 const meet = (a, b) => lay.overlap(a, b) > 0;
 
@@ -143,7 +143,7 @@ test('the model has one command for all of it, and is told where things are then
   assert.match(await tell('hologram: part core'), /Core is in front/);
   await assert.rejects(tell('hologram: part wheel'), /no part called wheel.*Mantle, Core/);
   await assert.rejects(tell('budget: left'), /nothing of yours goes by "budget".*explanation/);
-  await assert.rejects(tell('explanation: somewhere nice'), /no place or size.*arrange NAME/);
+  await assert.rejects(tell('explanation: somewhere nice'), /no place or size.*place NAME/);
 });
 
 test('the model hears of it only when it may matter', async (t) => {
@@ -152,9 +152,9 @@ test('the model hears of it only when it may matter', async (t) => {
   assert.equal(lore('open my mail').length, 0);
   const [line] = lore('could you move that so I can read it?');
   assert.match(line, /explanation, middle, 65% wide; hologram, .*76% wide/);
-  assert.match(line, /arrange NAME: right, bigger/);
+  assert.match(line, /place NAME: right, bigger/);
   assert.ok(line.length < 720, `${line.length}`);
-  assert.doesNotMatch(lore('put the explanation on the right')[0], /Write: arrange/, 'its own section goes along then');
+  assert.doesNotMatch(lore('put the explanation on the right')[0], /Write: place/, 'its own section goes along then');
   delete b.parts.canvas, delete b.parts.holo;
   assert.equal(lore('could you move that so I can read it?').length, 0, 'nothing is there, nothing is said');
   assert.ok(arrange.when.test('explain how rain forms and put it on the left') && !arrange.when.test('explain how rain forms') && !arrange.when.test('move the mouse to the left'));

@@ -530,8 +530,7 @@ test('the commands are read with care', () => {
   assert.throws(() => parseLine('picture'), /what to show/);
   assert.equal(parseLine('repaint make the sky darker').change, 'make the sky darker');
   const pack = require('../src/main/packs/art');
-  assert.ok(pack.brief.length < 620, `${pack.brief.length} characters on every request that is about pictures`);
-  assert.ok(pack.when.test('draw me a cat') && pack.when.test('put a picture of a dog in this') && !pack.when.test('open the spreadsheet and sort it by date'));
+  assert.ok(pack.brief.length < 620, `${pack.brief.length} characters on every request`);
   assert.ok(GUIDE.length < 2750);
 });
 
