@@ -30,6 +30,7 @@ test('an answer that is made to be slow to read does not freeze Bob', () => {
   quick('a long row of ticks', 500, () => read('`'.repeat(60000)));
   quick('changes that never end', 500, () => read(`\`\`\`change\n${'<<<<\n'.repeat(20000)}\`\`\``));
   quick('changes without an end', 500, () => read(`\`\`\`change\n<<<<\n${'====\n'.repeat(20000)}\`\`\``));
+  for (const [what, s] of Object.entries({ 'empty lines': '\n'.repeat(60000), blanks: `title:${' '.repeat(60000)}x`, 'both': ' \n\t'.repeat(20000), ticks: '```\n'.repeat(15000), done: `done${' '.repeat(60000)}\n${' '.repeat(60000)}x` })) quick(what, 1000, () => read(s));
   quick('old lines that are nowhere', 500, () => assert.throws(() => amend(`${'a\n'.repeat(30000)}b`, [[`${'a \n'.repeat(3000)}c`, 'x']])));
 });
 

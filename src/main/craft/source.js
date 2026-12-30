@@ -24,7 +24,7 @@ function blocksOf(text) {
     plain.push('');
     i = end;
   }
-  return { blocks, plain: plain.join('\n') };
+  return { blocks, plain: plain.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n') };
 }
 
 /** <<<< old ==== new >>>> as [[old, new]] */
