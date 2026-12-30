@@ -1337,9 +1337,11 @@ module.exports = (ctx) => {
   const several = (text) => { const p = !within && madeOf(text); return !!p?.whole && (p.parts.length > 1 || p.jobs.size > 0 || p.said.length > 0) && !allOne(text, p); };
   /** "Read chapter 3 and make Anki cards", "analyse it and tell me what stands out", "15 basic and 10 cloze cards": all of it is for the one tool. */
   function allOne(text, { parts, jobs: on, said }) {
-    const mine = parts.filter((p) => p.kind.startsWith('craft:'));
+    // “A presentation about volcanoes, 8 slides”: how many, not another one.
+    const size = (p, i) => i > 0 && p.kind === parts[i - 1].kind && /^make \d+ (?:slides?|pages?|cards?)\b/i.test(p.text) && !/^make \d+/i.test(parts[i - 1].text);
+    const mine = parts.filter((p, i) => p.kind.startsWith('craft:') && !size(p, i));
     return mine.length === 1 && !on.size && !said.length && `craft:${ctx.parts.craft?.craft.wanted(text)?.key}` === mine[0].kind
-      && parts.every((p) => p === mine[0] || (p.n < mine[0].n && /^(?:read|go through|look (?:at|into|through))\b/i.test(p.text)) || (!p.kind && /^(?:tell me (?:what|which|how|if|whether)\b|make \d+ [\w-]+$)/i.test(p.text)));
+      && parts.every((p, i) => p === mine[0] || size(p, i) || (p.n < mine[0].n && /^(?:read|go through|look (?:at|into|through))\b/i.test(p.text)) || (!p.kind && /^(?:tell me (?:what|which|how|if|whether)\b|make \d+ [\w-]+$)/i.test(p.text)));
   }
   const api = { several, placed, minds: (text) => !!minding.match(text) || !!failed(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
   agent.crew = packs.crew.crew = api;
