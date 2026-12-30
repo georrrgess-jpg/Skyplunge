@@ -9,7 +9,7 @@ const { setTimeout: wait } = require('node:timers/promises');
 const install = require('../src/main/parts/translation');
 const { Translation } = require('../src/main/translation/session');
 const { current, inspect, snapshot, read } = require('../src/main/translation/target');
-const { linesOf, sentences, compare, unchanged } = require('../src/main/translation/layout');
+const { linesOf, sentences, compare, unchanged, privateLine } = require('../src/main/translation/layout');
 const { cacheKey, parse, prepare, translate } = require('../src/main/translation/request');
 const { protect } = require('../src/main/private-view');
 
@@ -96,6 +96,37 @@ test('spatial grouping respects columns, sentence ends, RTL, ink weight and edge
   assert.equal(rows[1].weight, 400);
   assert.equal(rows[0].size, 17);
   assert.ok(rows.at(-1).rtl);
+});
+
+test('a full stop without a space is not an address, and real addresses, paths and mails still stay on the PC', () => {
+  const ordinary = ['Mr.Smith', 'Mr. Smith is here.', 'Node.js', 'Vue.js and Node.js work together', 'Bonjour . Comment allez-vous ?', 'Bonjour .', 'C’est la fin.Le lendemain il part.',
+    'Das ist aus.De facto beginnt es neu.', 'Es war spät.Es regnete.', 'z.B. so', 'S.A.S. Dupont', 'St.Pauli', 'Dr.med. Weber', 'usw.und so weiter', 'ASP.NET', 'Installez .NET', 'Choose a file: report.pdf',
+    'Version 2.10.3', 'Kapitel 3.Einleitung', 'Привет.Как дела?', 'Fin.Vraiment?', 'Sí . No . Tal vez', 'Bitte warten...Danke', 'Page 3.5', 'U.S.A. today'];
+  for (const text of ordinary) assert.equal(privateLine(text), false, text);
+  const links = ['example.org', 'Go to example.com now', 'Example.com', 'EXAMPLE.COM', 'shop.example.co.uk', 'example . com', 'example .com/news', 'example.de.', '(example.fr)', 'example.photography', 'exämple.de', 'example.unknownend/page',
+    'example.unknownend?x=1', 'example.unknownend:8080', 'www.example', 'www . example', 'https://example', 'https : //example', 'file:///x', 'file:\\\\server', 'someone@example', 'C:\\Users', 'c:/x', '192.168.0.1',
+    'mailto:x', 'пример.рф', 'xn--bcher-kva.xn--p1ai', 'news.example.museum, today', 'Example.Com'];
+  for (const text of links) assert.equal(privateLine(text), true, text);
+});
+
+test('a last line of only one Arabic or Hebrew word belongs to the sentence above it', () => {
+  const frame = image();
+  for (const [first, last] of [[['هذا', 'نص', 'طويل'], 'جدا'], [['זה', 'משפט', 'ארוך'], '«מאוד»']]) {
+    const rows = linesOf([first.map((text, i) => word(text, 330 - 60 * i, 20, 50)), [word(last, 340, 39, 40)]], frame);
+    assert.deepEqual(rows.map((r) => r.rtl), [true, true]);
+    assert.deepEqual(sentences(rows).map((s) => s.length), [2]);
+  }
+  assert.equal(linesOf([[word('Hola')]], frame)[0].rtl, false);
+  assert.equal(linesOf([[word('2024')], [word('Hola')]], frame)[0].rtl, false);
+});
+
+test('what a translation costs is shown as soon as it is paid, not only once it is drawn', async (t) => {
+  const { data, ctx } = lab(), tr = new Translation(ctx), told = [];
+  t.after(() => tr.stop());
+  ctx.home.tell = (_, state) => told.push([state.usd, state.stage]);
+  await tr.start('English');
+  assert.equal(data.calls.length, 1);
+  assert.ok(told.some(([usd, stage]) => usd === 0.0015 && /^Translating/.test(stage)), JSON.stringify(told));
 });
 
 test('new areas use sight and the input is a single batch of only distinct new text, per language', () => {
