@@ -84,6 +84,8 @@ function wanted(text, skills, about = {}) {
   const s = straight(text.replace(/^(?:hey |ok(?:ay)? )?bob\b[,!. ]*/i, ''));
   if (s.length > 400) return null;
   const starts = [...new Set([s, s.replace(DO, '')])];
+  // "March" is what a skill asks for that was shown with "February".
+  const dated = (v) => meant(v, 'MMMM YYYY', { now: about.now || new Date() });
   let best = null;
   for (const skill of skills) {
     for (const name of [skill.name, ...skill.wordings].map(straight)) {
@@ -99,7 +101,7 @@ function wanted(text, skills, about = {}) {
           if (MORE.test(plainly) || takenBack(rest) || secondThought(rest)) continue;
           const values = assign(rest, skill.params, about);
           // "For last month", where a day or a name is needed, was not understood. The model may ask.
-          if (values && skill.params.some((p) => p.kind !== 'date' && values[p.key] && meant(values[p.key], 'MMMM YYYY', { now: about.now || new Date() }))) continue;
+          if (values && skill.params.some((p) => p.kind !== 'date' && values[p.key] && !(p.value && dated(p.value)) && dated(values[p.key]))) continue;
           if (values && (!best || n.length > best.length)) best = { skill, values, length: n.length };
         }
       }
@@ -112,7 +114,7 @@ function wanted(text, skills, about = {}) {
 function ask(p) {
   const label = p.label.charAt(0).toLowerCase() + p.label.slice(1);
   const q = /^(?:what|which|who|when|where)\b/i.test(p.label) ? `${p.label}?` : p.kind === 'date' ? `For which date? (${p.label})` : /^to$/i.test(label) ? 'To whom?' : `What should “${p.label}” be?`;
-  return `${q}${p.value ? ` Last time it was ${p.value.slice(0, 60)}.` : ''}`;
+  return `${q}${p.value ? ` Last time it was ${p.value.slice(0, 60).replace(/[.!?]$/, '')}.` : ''}`;
 }
 
 /** @returns { values, missing } where `missing` is the first param that only the user can tell */
