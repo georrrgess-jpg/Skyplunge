@@ -117,6 +117,22 @@ test('the table from a website goes with its words, and the marks that he keeps 
   assert.deepEqual([tables.length, marks.length], [0, 2]);
 });
 
+test('a verdict and what he noted about their taste go with their own words, never with “delete that”', async (t) => {
+  assert.deepEqual(understand('delete the verdict you just saved').kinds, ['critic']);
+  const b = await set(t), { critic } = b.parts;
+  await b.say('tell me a joke');
+  critic.inside.kept.put({ id: 'x1', by: 'asked', where: 'file', kind: 'text', title: 'Essay', score: 6, points: [{ name: 'wish', score: 6, why: '' }], findings: [], rounds: [] });
+  critic.learn('too dark', 'picture');
+  await b.say('delete that');
+  assert.deepEqual([critic.list().length, critic.taste.list().length], [1, 1]);
+  assert.equal((await b.say('delete the verdict you just saved')).asks, 'The last thing I saved is my verdict on “Essay”. Delete it?', 'he did not save it for them, so he asks');
+  await b.say('no');
+  await b.say('delete your verdict on the essay');
+  assert.equal(critic.list().length, 0);
+  await b.say('forget my taste');
+  assert.equal(critic.taste.list().length, 0);
+});
+
 test('the last five documents are noted by themselves: “delete that” leaves them, their own words delete them', async (t) => {
   const b = await set(t), { documents } = b.parts;
   await b.say('tell me a joke');

@@ -62,6 +62,9 @@ test('what they say to a verdict', () => {
   assert.deepEqual([['why only a 5 for structure?', 'structure'], ['why is style so low', 'style'], ['why only 5', '']].map(([t]) => understand(t, at).point), ['structure', 'style', '']);
   assert.deepEqual(['better it once more', 'one more round', 'good as it is', 'leave it like that', 'just quick, no polishing', 'you don’t need to polish it'].map((t) => understand(t, at)?.do), ['again', 'again', 'good', 'good', 'hurry', 'hurry']);
   assert.equal(understand('fix the printer', at), null);
+  for (const text of ['forget the first one', 'forget that', 'forget what I said', 'delete my essay', 'forget it', 'delete the first slide']) assert.equal(understand(text, at), null, text);
+  assert.deepEqual(understand('forget the second one', { notes: true }), { do: 'forget', what: 'note', n: 2, say: '' });
+  assert.deepEqual(['forget my taste', 'forget what I like in posters', 'delete everything you know about my taste', 'delete your verdict on the essay', 'delete all your verdicts'].map((s) => { const w = understand(s); return [w?.what, w?.kind]; }), [['taste', ''], ['taste', 'picture'], ['taste', ''], ['verdict', undefined], ['verdicts', undefined]]);
 });
 
 test('a strict verdict on a text: points, three things to better, and an offer', async (t) => {
@@ -74,7 +77,7 @@ test('a strict verdict on a text: points, three things to better, and an offer',
   assert.equal(asked, 1);
   assert.deepEqual([card.score, card.points.length, card.findings.length], ['4.5', 5, 3]);
   assert.deepEqual(card.points.map((p) => p.name), ['As asked', 'Structure', 'Substance', 'Style', 'Voice']);
-  assert.match(text, /4\.5 out of 10\. First: the first sentence: a stock phrase\. Should I better the first two\?/);
+  assert.match(text, /4\.5 out of 10\. The weakest place is the first sentence: a stock phrase\. Should I fix the first two\?/);
   assert.ok(acts.some((a) => a.label === 'Fix the first two' && a.send === 'island:critic'));
   const [job] = b.crew.past;
   assert.match(job.result, /## Better first\n1\. \*\*The first sentence\*\*: a stock phrase\. Begin with one person\./);
@@ -204,11 +207,21 @@ test('what they like is learned from what they say, and can be deleted', async (
   await b.talk.submit('make me a pretend thing for a blues night');
   await until(() => b.craft.list().length === 2);
   assert.match(b.asked.findLast((s) => /blues night/.test(s)), /What they have said of such things before[^]*make it darker/i);
-  assert.deepEqual(b.critic.taste.list().map((x) => x.name.toLowerCase()), ['your taste: “make it darker”']);
+  assert.deepEqual(b.critic.taste.list().map((x) => x.name.toLowerCase()), ['make it darker']);
   await b.talk.submit('what do you know about my taste');
   assert.match(b.captions.at(-1).text, /for pictures: “make it darker”/i);
-  b.critic.taste.drop(b.critic.taste.list()[0].id);
+  await b.talk.submit('forget the first one');
+  assert.match(b.captions.at(-1).text, /“make it darker” is forgotten/i);
   assert.deepEqual(b.critic.taste.list(), []);
+  b.critic.learn('too bright', 'picture');
+  b.critic.learn('too loud', 'music');
+  await b.talk.submit('forget my taste in music');
+  assert.deepEqual(b.critic.taste.list().map((x) => x.name), ['too bright']);
+  await b.talk.submit('forget my taste');
+  assert.deepEqual(b.critic.taste.list(), []);
+  assert.equal(b.critic.list().length, 2);
+  await b.talk.submit('delete all your verdicts');
+  assert.deepEqual([b.critic.list().length, b.craft.list().length], [0, 2], 'the things stay');
   b.set.learning = false;
   assert.equal(b.critic.learn('too bright', 'picture'), null, 'not when they do not want him to learn');
 });
@@ -219,7 +232,7 @@ test('what is kept is locked away and there again the next day', async (t) => {
   b.critic.inside.kept.put({ id: 'x1', by: 'asked', where: 'file', kind: 'text', title: 'Essay', score: 6, points: [{ name: 'wish', score: 6, why: 'ok' }], findings: [], rounds: [] });
   const again = new (require('../src/main/critic/kept').Kept)({ db: require('../src/main/daily/common').record(b.ctx, 'critic'), dir: path.join(b.dir, 'critic') });
   assert.deepEqual([again.taste('picture'), again.get('x1').score], ['- “too dark”', 6]);
-  assert.equal(b.critic.list()[0].name, 'my verdict on “Essay”');
+  assert.equal(b.critic.list()[0].name, 'Essay');
   b.critic.drop('x1');
   assert.equal(b.critic.of('x1'), null);
 });

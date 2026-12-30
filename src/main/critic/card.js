@@ -24,7 +24,7 @@ function pointBy(v, word) {
 /** One sentence to be spoken. */
 function line(v) {
   const first = v.findings[0], thing = v.where === 'made' ? 'my own work' : 'it';
-  return `I’d give ${thing} ${n1(v.score)} out of 10.${first ? ` First: ${end(cut(`${first.place ? `${first.place}: ` : ''}${first.what}`, 110))}.` : v.strongest ? ` Best about it: ${end(v.strongest)}.` : ''}`;
+  return `I’d give ${thing} ${n1(v.score)} out of 10.${first ? ` ${end(cut(first.place ? `The weakest place is ${/^(?:the|a|an|its?|my|your|every|all|each|both|no|“)\b|^“|\d/i.test(first.place) ? '' : 'the '}${first.place}: ${first.what}` : `What holds it back most: ${first.what}`, 130))}.` : v.strongest ? ` Best about it: ${end(v.strongest)}.` : ''}`;
 }
 const tally = (list) => (list.length === 1 ? 'it' : list.length === 2 ? 'the first two' : `the first ${['', '', 'two', 'three'][Math.min(3, list.length)]}`);
 
