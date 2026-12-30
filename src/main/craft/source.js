@@ -25,7 +25,7 @@ function blocksOf(text) {
     for (let n = i + 1; n < end; n++) inside.add(n);
     i = end;
   }
-  return { blocks, plain: plain.join('\n'), lines, inside };
+  return { blocks, plain: plain.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'), lines, inside };
 }
 
 const FILE = /^===[ \t]+\S.*===[ \t]*$/, FENCED = /^[ \t]*`{3,}[\w+-]*[ \t]*$/, CLOSED = /^[ \t]*`{3,}[ \t]*$/;

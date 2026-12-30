@@ -47,7 +47,17 @@ function home(dir) {
   try { if (fs.statSync(at).isFile()) return path.resolve(dir, /^gitdir: (.+)$/m.exec(fs.readFileSync(at, 'utf8'))[1].trim()); } catch {}
   return at;
 }
-const strange = (dir) => Object.assign(new Error(`the git settings of ${path.basename(dir)} are not like any I know and could start a program, so I leave it alone`), { said: true });
+const strange = (dir) => Object.assign(new Error(`the git settings of ${path.basename(dir)} are not like any I know and could start a program or reach another computer, so I leave it alone`), { said: true });
+
+const FAR = /^[ \t]*(?:gitdir: |(?:path|worktree)[ \t]*=[ \t]*"?|(?=[\\/]{2}))[\\/]{2}/im;
+/** Whether what git keeps here sends it to another computer, to which Windows would sign in by itself. */
+function away(dir) {
+  if (/^[\\/]{2}/.test(dir)) return false; // the project is there itself, by the user's own choice
+  const has = (file) => { try { return FAR.test(fs.readFileSync(file, 'utf8')); } catch { return false; } }, at = path.join(dir, '.git');
+  if (has(at)) return true;
+  const own = home(dir);
+  return [path.join(own, 'config'), path.join(own, 'config.worktree'), path.join(own, 'objects', 'info', 'alternates'), path.join(own, 'commondir')].some(has);
+}
 
 class Git {
   /** @param finder of ../craft/find.js */
@@ -62,6 +72,7 @@ class Git {
   }
 
   async call(dir, args, { trusted = false, input, ms, signal, onLine, env } = {}, guard = []) {
+    if (away(dir)) throw strange(dir);
     const still = trusted ? [] : ['-c', `core.hooksPath=${NOWHERE}`];
     const from = Object.fromEntries(DROPPED.map((k) => [k, undefined]));
     return this.start(await this.file(), ['--no-pager', '-c', 'core.fsmonitor=false', ...still, ...guard, '-c', 'core.quotePath=false', '-c', 'color.ui=false', '-c', 'log.showSignature=false', '-c', 'protocol.ext.allow=never', '-C', dir, ...args], {

@@ -79,7 +79,7 @@ async function allowed(ask, title, options, wants_ = []) {
   if (!ask) return false;
   if (asked.has(ask)) return asked.get(ask);
   const does = String(options.does || '').replace(/[.\s]+$/, '').slice(0, 90);
-  const yes = !!(await ask(`May I try “${title}” on made-up files in a folder of my own?${does ? ` It ${/^[a-z]+(?:s|es)\b/.test(does) ? does : `does this: ${does}`}.` : wants_.length ? ` Its tests use ${wants_.slice(0, 3).join(', ')}.` : ''} It can’t get at your files or the internet there.`));
+  const yes = !!(await ask(`May I try “${title}” on made-up files in a folder of my own?${does ? ` It ${/^[a-z]+(?:s|es)\b/.test(does) ? does : `does this: ${does}`}.` : wants_.length ? ` Its tests use ${wants_.slice(0, 3).join(', ')}.` : ''} I keep it away from your files and the internet there.`));
   asked.set(ask, yes);
   return yes;
 }
