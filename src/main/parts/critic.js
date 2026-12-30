@@ -147,7 +147,13 @@ module.exports = (ctx) => {
     said = { text, at: Date.now() };
     return kept.hear(text, kindOf(kind));
   }
-  talk.on('transcript', ({ text, final } = {}) => final && text && learn(text));
+  // Whether it was said to him is only decided right after the words are there. If it was not, they are taken back in the same breath.
+  let words = '';
+  talk.on('transcript', ({ text, final } = {}) => {
+    if (!final) return;
+    words = text || '';
+    if (words) queueMicrotask(() => { const t = words; words = ''; if (t) learn(t); });
+  });
 
   // --- on request ---------------------------------------------------------------------------------------
   let table = null; // what is being talked about: { id, source: what was judged }
@@ -218,7 +224,7 @@ module.exports = (ctx) => {
   }
   /** Where a text can not be changed in its place, the better one is written beside it. */
   function written(v, what, it) {
-    const text = table?.id === v.id && table.thing?.words;
+    const text = table?.id === v.id && clean(table.thing?.words);
     if (!text) return { answer: 'Select the text once more and ask again, then I can change it in its place.' };
     const job = jobs.aside(`Better ${v.title}`, { title: `Better ${v.title}`, kind: 'think', work: async (j, signal) => {
       const { apply } = require('../critic/writing'), { read } = require('../craft/source');

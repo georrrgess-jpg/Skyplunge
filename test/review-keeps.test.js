@@ -51,6 +51,36 @@ test('with the history switched off a verdict on a text is not written down, and
   await until(() => !written(c.dir).some((f) => /stock phrase/.test(plainly(f))));
 });
 
+test('a file that holds keys is not judged at all', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-review-')), file = path.join(dir, 'credentials.json');
+  fs.writeFileSync(file, '{"a": 1}');
+  await assert.rejects(require('../src/main/critic/front').ofFile(file, 'any'), /keys/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a key in notes that he makes something from does not go along', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-review-')), file = path.join(dir, 'notes.txt');
+  fs.writeFileSync(file, `The cell makes ATP in its mitochondria, and it needs oxygen for that.\n\napiKey = "${KEY}"\n`);
+  const { text } = await require('../src/main/craft/study/given').words(file);
+  assert.match(text, /mitochondria/);
+  assert.ok(!text.includes(KEY));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('what was said to somebody else is not learned as their taste', async (t) => {
+  const b = await everyone(t), { talk } = b, critic = b.ctx.parts.critic.inside, heard = () => critic.kept.notes.length;
+  critic.kept.put({ id: 'a', by: 'made', where: 'made', kind: 'picture', title: 'Poster', request: 'a poster', findings: [], rounds: [], score: 6 });
+  const whose = talk.ears.hear;
+  talk.ears.hear = () => 'leave';
+  b.say('It is too dark.');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(heard(), 0, 'it was not for him');
+  talk.ears.hear = () => 'do';
+  b.say('It is too dark.');
+  await until(() => heard() === 1);
+  talk.ears.hear = whose;
+});
+
 test('what falls off the list of made things leaves no picture and no copies behind', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-review-')), shelf = new Shelf({ dir: path.join(dir, 'own'), home: () => path.join(dir, 'Bob') }), from = path.join(dir, 'a.txt');
   fs.writeFileSync(from, 'mine');
