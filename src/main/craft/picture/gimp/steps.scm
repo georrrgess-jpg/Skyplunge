@@ -99,7 +99,7 @@
   (if (not (= RGB (car (if three (gimp-image-get-base-type img) (gimp-image-base-type img))))) (gimp-image-convert-rgb img))
   (if (> (length (layers img)) 1) (say "note " "It had several layers; light and colour go to the lowest one."))
   (gimp-selection-none img)
-  (set! photo (car (reverse (layers img)))) (gimp-item-set-name photo "Photo") (set! cur photo) (use! img photo) (keep-before)
+  (set! photo (car (reverse (layers img)))) (gimp-item-set-name photo "Photo") (set! cur photo) (use! img photo) (if (not (g a 'quick #f)) (keep-before))
   (if (g a 'deep #f) (gimp-image-convert-precision img U16)))
 (define (step-new a)
   (let ((s (g a 'size '(1000 1000))))

@@ -57,6 +57,13 @@ test('what a source says is data in the job, never code', () => {
   assert.equal(open, 0);
 });
 
+test('a photo that is made smaller anyway is made smaller before its light is changed', () => {
+  const order = (s) => gimp.sooner(ops.read(s).steps).map((x) => x.op).join(' ');
+  assert.equal(order('open "C:\\a.jpg"\ncrop ratio=1:1\nlevels black=9\ncurves points="0,0 255,255"\nresize long=900\nsharpen'), 'open crop resize levels curves sharpen');
+  assert.equal(order('open "C:\\a.jpg"\nblur radius=4\nresize long=900'), 'open blur resize');
+  assert.equal(order('open "C:\\a.jpg"\nselect what=all\nlevels black=9\nresize percent=200'), 'open select levels resize');
+});
+
 test('tone curves keep black black and white white and never fold back', () => {
   for (const [name, t] of Object.entries({ exposure: tones.exposure({ stops: 2 }), less: tones.exposure({ stops: -1 }), curve: tones.curve([[0, 0], [64, 54], [192, 204], [255, 255]]), contrast: tones.brightness({ contrast: 60 }), warm: tones.temperature({ warm: 60 }).red })) {
     assert.equal(t.length, 256);
@@ -135,7 +142,7 @@ test('GIMP does every step', async (t) => {
       assert.ok(at(p('c'), 1, 1)[0] < 70 && at(p('c'), 150, 100)[0] > 120); const d = at(p('d'), 150, 100); assert.ok(d[0] > 100 && d[0] < 160); assert.ok(at(p('e'), 250, 50)[2] > 225); near(at(p('e'), 50, 50), [255, 255, 255]);
     }],
     filters: [`open "${spot}"\nsharpen amount=200 radius=3 threshold=0\nexport "a" as=png\nopen "${spot}"\nblur radius=10 kind=motion angle=0\nexport "b" as=png\nopen "${spot}"\nblur radius=6 kind=lens\nexport "c" as=png\nopen "${grey}"\nnoise amount=60\nexport "d" as=png\nopen "${spot}"\nnoise reduce=60\nexport "e" as=png\nopen "${spot}"\ntones shadows=80\nexport "f" as=png\nopen "${spot}"\nlevels auto=yes\nexport "g" as=png\nopen "${spot}"\ncrop trim=yes width=100 height=100\nmerge what=all\nexport "h" as=png`, (p) => {
-      assert.ok(at(p('a'), 200, 72)[0] > 180); const b = at(p('b'), 212, 80), c = at(p('b'), 200, 95); assert.ok(b[0] < 142 && c[0] > 146, `${b} ${c}`); assert.ok(at(p('c'), 200, 80)[0] > 14); const d = measure.numbers(p('d')); assert.ok(d.high - d.low > 20 && Math.abs(d.mean - 128) < 14, JSON.stringify(d));
+      assert.ok(at(p('a'), 200, 72)[0] > 180); const b = at(p('b'), 212, 80), c = at(p('b'), 200, 95); assert.ok(b[0] < 142 && c[0] > 146, `${b} ${c}`); assert.ok(at(p('c'), 204, 80)[0] > 30); const d = measure.numbers(p('d')); assert.ok(d.high - d.low > 20 && Math.abs(d.mean - 128) < 14, JSON.stringify(d));
       const g = at(p('g'), 20, 20); assert.ok(g[0] > 180 && g[0] >= g[2], String(g)); assert.equal(p('h').w, 100);
     }],
     words: [`new size=600x400 color=#102030\ntext "Hello (gimp-quit 0) \\"there\\"" size=40 color=#ffffff at=top layer=Title\ntext "A longer line that has to be broken somewhere" size=30 width=200 at=left color=#ffff00\ntext "Fits" x=400 y=200 width=180 height=100 fit=yes color=#ff0000 layer=Box\ntext "Fitted" layer=Box edit=yes\ntext "No such letters" font="Nobody Has This 77" size=20 at=bottom\ngradient from=#ffffff to=#000000 as=fill opacity=10 blend=soft-light angle=90\nexport "w" as=png\nexport "w" as=webp\nexport "w" as=pdf size=a6 print=yes bleed=3\nexport "w" as=tif\nexport "w" as=psd`, (p, m) => {

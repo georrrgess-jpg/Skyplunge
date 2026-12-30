@@ -107,7 +107,7 @@ THE ORDER THAT WORKS
 6. Colour: vibrance 10 to 30 rather than hue saturation, which hits skin and sky alike; saturation over 20 is nearly always too much. A look: curves channel=blue points="0,10 255,245" for warm faded film; mono with red=40 green=40 blue=20 for skies with weight.
 7. Local things: select an ellipse or box with a wide feather (5 to 10 percent of the picture), then exposure or levels, then select what=none. vignette 10 to 25 leads the eye without being seen.
 8. Words, shadow and shapes.
-9. resize, then sharpen last, at the size it goes out: amount 40 to 80, radius 0.6 for the web, 1 to 1.5 for print, threshold 2 to 4. Do not sharpen noise: noise reduce 20 to 40 comes before the light steps.
+9. resize, then sharpen last, at the size it goes out: amount 40 to 80, radius 0.6 for the web, 1 to 1.5 for print, threshold 2 to 4. Do not sharpen noise: noise reduce 20 to 40 comes before the light steps. Film grain, if wished: noise amount 5 to 12.
 10. export.
 
 Less is more. Look at what this photo needs and leave the other steps out; three to seven steps are usual. Night stays night, fog stays soft, a sunset stays warm. Do not add words, frames, vignettes or a look that nobody asked for. When they ask for one thing ("crop it square"), do that and nothing else.
