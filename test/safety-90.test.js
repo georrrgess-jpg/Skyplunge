@@ -105,10 +105,11 @@ test('a line that nobody can read ends the job, not Bob', async (t) => {
 test('a program is never taken from the folder that Bob happens to be in', (t) => {
   const { onPath } = require('../src/main/craft/find'), was = process.env.PATH, dir = folder(t), name = process.platform === 'win32' ? 'odd.exe' : 'odd', here = process.cwd();
   fs.writeFileSync(path.join(dir, name), '');
-  t.after(() => { process.env.PATH = was; process.chdir(here); });
-  process.chdir(dir);
-  process.env.PATH = ['.', ''].join(path.delimiter);
-  assert.equal(onPath('odd'), '');
-  process.env.PATH = dir;
-  assert.equal(onPath('odd'), path.join(dir, name));
+  try {
+    process.chdir(dir);
+    process.env.PATH = ['.', ''].join(path.delimiter);
+    assert.equal(onPath('odd'), '');
+    process.env.PATH = dir;
+    assert.equal(onPath('odd'), path.join(dir, name));
+  } finally { process.env.PATH = was; process.chdir(here); } // before the folder goes away
 });

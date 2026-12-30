@@ -316,10 +316,16 @@ module.exports = (ctx) => {
     return (ctx.files?.open ? ctx.files.open(file) : ctx.shell.openPath(file));
   };
 
+  // While Bob starts, he practises on a few sentences, see rehearse() in ../local.js. One tool for each of them, as all at once
+  // would hold him up: else the first sentence of the day waited until thirteen tools had been read and asked.
+  let warmed = 0;
+  const warm = (text) => { const all = [...craft.tools.values()]; all[warmed++ % all.length]?.wants?.(text); };
+
   voice(talk, 'craft', {
     order: 7.155, heeds: 'all', brief: 'make something in a program such as Blender',
     match(text, info = {}) {
-      if (info.wasAsked || info.practice || info.running) return null;
+      if (info.practice) return void warm(text);
+      if (info.wasAsked || info.running) return null;
       const gone = traces.wish(text);
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;

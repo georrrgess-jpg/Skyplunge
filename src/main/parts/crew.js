@@ -1236,6 +1236,7 @@ module.exports = (ctx) => {
   talk.use({
     heeds: 'all', order: 5.96,
     match(text, { practice } = {}) {
+      if (practice) read(text); // so that the first sentence of the day does not wait
       if (practice || jobs.submitting()?.fromSide || within || !ctx.parts.craft) return null;
       const said = read(text), p = madeOf(said?.text || text);
       // One that did not work out is meant by its name before a tool hears a new wish in it.

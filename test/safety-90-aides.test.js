@@ -92,8 +92,7 @@ test('a program is not taken from the folder that Bob happens to be in', (t) => 
   fs.mkdirSync(path.join(d, 'node_modules', '.bin'), { recursive: true });
   for (const f of ['claude', 'node_modules/.bin/claude']) fs.writeFileSync(path.join(d, f), '#!/bin/sh\n');
   process.chdir(d);
-  t.after(() => process.chdir(had));
-  assert.equal(where('claude-code', { win: false, only: [], dirs: ['', '.', 'node_modules/.bin'] }), null);
+  try { assert.equal(where('claude-code', { win: false, only: [], dirs: ['', '.', 'node_modules/.bin'] }), null); } finally { process.chdir(had); } // before the folder goes away
 });
 
 test('a folder on another computer is refused before anything touches it', () => {

@@ -326,6 +326,7 @@ function read(text) {
     if (WHY.test(bare) && !asked) { if (open) open.why = clean(bare); out.context.push(clean(bare)); continue; }
     // --- something to do ---
     if (open && KEEPS.test(wish) && !isThen) { open.not.push(clean(wish)); open.text += `, ${/^but\b/i.test(said) ? 'but ' : ''}${clean(wish)}`; continue; }
+    if (open && !hard && /^(?:watch|look at) (?:me|what i|how i)\b/i.test(open.text) && /^(?:learn|remember|memori[sz]e|note) (?:it|this|that|how)\b/i.test(wish)) { goOn(' and ', clean(wish)); continue; } // one thing: he is to learn it by watching
     if (open && LETTER.test(open.text) && SAYING.test(wish) && !isThen) { goOn(/^and\b/i.test(said) ? ' and ' : ', ', clean(wish)); continue; }
     const both = open && LETTER.test(open.text) && /^and\b/i.test(said) && / (?:at|for|on) /i.test(bare); // "mail Mia, Tom and Zoe at five"
     if (open && joint && !both && (SWITCH.test(bare) || PASSIVE.test(bare) || (STATE.test(clean(bare)) && (!DOES.test(open.text) || SWITCHED.test(open.text))))) { add(bare); continue; }
