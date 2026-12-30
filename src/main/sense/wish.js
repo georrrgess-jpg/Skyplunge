@@ -1,0 +1,244 @@
+'use strict';
+// A wish taken apart, by its words alone: what is to be done, thing by thing; under which condition and within which limits; what
+// waits for what; and what they took back while they spoke. "Export the beat as a wav, but not the vocals, um, and then mail it
+// to Jonas, no wait, to Mira" is two things to do, a limit on the first, and Jonas gets nothing.
+//
+// Three make use of it: the session, which does not leave a sentence to a skill that hears only a part of it (./covers.js), the
+// agent, which gives the outline to the model once, and the goal of a job, which is held against what was done at the end.
+// It never decides what a wish means. Where it is not sure, a piece stays with the one before it, so that no word is lost.
+const { straight } = require('../language');
+const { remembered } = require('../later');
+const { mended } = require('../mended');
+const { unquoted } = require('../crew/clauses');
+const { VERB, TWOFOLD } = require('./verbs');
+
+const LONGEST = 1500, MOST = 12;
+const i = (s) => new RegExp(s, 'i');
+
+// --- the little words ----------------------------------------------------------------------------
+const FILL = "(?:um+|uh+|uhm|erm?|hmm+|oh|ah|well|yeah|yep|yes|okay|ok|alright|all right|right|so|like|now|hey|hi|hello|bob|please|just|maybe|perhaps|basically|kindly|you know|i guess|i think|i mean(?=,? (?:and|then|also))|quickly|real quick|also|too|as well|again|by the way|btw|while you(?:'re| are) at it|one more thing|another thing|the other thing)";
+const THEN = '(?:then|after that|afterwards?|after which|next|finally|lastly|last(?: of all)?|at the end|in the end|when (?:that|it|this)(?:\'s| is) done|once (?:that|it|this|you)(?:\'s|\'re| is| are) (?:done|finished|ready|through)(?: with (?:that|it))?|when you(?:\'re| are) (?:done|finished|ready)(?: with (?:that|it|this))?|second(?:ly)?|third(?:ly)?|from there)';
+const FIRST = '(?:but )?(?:first(?:ly)?(?: of all| off)?|before (?:that|this|you do(?: that| any of that| it)?|anything else|all that)|to start(?: with)?|start by|begin by)';
+const HEAD = i(`^(?:(?:(and|but|plus|or)|(${THEN})|(${FIRST})|${FILL})(?![\\w'])[\\s,.:]*)+`);
+/** Said before what they want, and no part of it. */
+const ASKS = i("^(?:(?:please|just|maybe|also|then|kindly|quickly|now) )*(?:(?:i(?:'d| would| do)?(?: really| just| also| actually| still)? (?:want|need|like|love|prefer)(?: it if)?(?: for)?(?: you)?(?: to)?|we (?:need|want|have) to|i (?:have|got) to|i'?ve got to|(?:can|could|would|will|won't) you(?: please| maybe| just| also| kindly| quickly| possibly)*(?: be (?:so kind|a dear)(?: as)?(?: and| to)?)?|(?:can|could|may|shall) we|you (?:can|could|should|may|might|need to|have to|want to)|do you (?:think|reckon) you (?:can|could)|do you mind|would you mind|let'?s|go ahead and|go and|make sure(?: that)?(?: to| you)?|be sure to|remember to|don'?t forget to|feel free to|try(?: to| and)?|help me(?: to)?|i was (?:wondering|hoping)(?: if)?(?: you (?:can|could|would))?|is it possible (?:to|for you to)|any chance (?:you )?(?:can|could)|do me a favou?r(?: and)?|if you (?:can|could)|manage to|start to|you know what|i'?m going to need(?: you)?(?: to)?|the (?:next|other|last|first) thing(?: i (?:want|need))?(?: you)? (?:is )?to(?: do)?(?: is)?(?: to)?)(?: |$))+(?:(?:please|just|maybe|also|then|kindly|quickly) )*");
+const DOES = i(`^(${VERB})(?![\\w'-])`), DOING = i(`^(?:${VERB.replace(/^\(\?:/, '').replace(/\)$/, '')})ing\\b`);
+/** What a deed is done to, or how: after a word that may be a thing as well this shows that it is none. */
+const OBJECT = /^\s+(?:(?:the|a|an|my|your|our|his|her|their|its|this|that|these|those|it|them|me|us|him|all|both|each|every|everything|everyone|any|some|another|one|two|three|four|five|six|ten|\d+|up|down|off|on|out|in|into|to|for|over|back|with|as|at|by|only|just|between|through|again|whatever|what|which|how|new|louder|quieter)(?![\w-])|\p{Lu}|["“'_])/u;
+const NO_DEED = /^(?:(?:set|run|end|start) of|work(?:s|ing)?$|like (?:the|a|an|it|that|this|last|in|on|before|we|you|i|he|she|they|always|usual)\b|time(?:s)?\b|(?:right|left|back|down|up)\b|open (?:source|questions?|tabs|windows)\b|clean (?:and|look)|cut(?:s)? (?:and paste)|start (?:to|date|time)|end (?:to|date|time)|stop (?:words|motion)|watch (?:out|time)|test (?:data|results?|suite|cases?)|mix ?down\b(?! the)|post (?:it|production)|print (?:quality|preview|bed|head|time)s?\b(?! (?:the|it|a|my))|key (?:points?|words?|frames?|signature|findings?)|layer (?:height|mask|one|two|\d)|note (?:pad|book)|let me know|(?:change|update|test|error|git) ?logs?\b|group chat|call (?:notes|log)|check ?list|book (?:list|cover|club)|text (?:size|box|file|colou?r|layer|message)s?\b|mail (?:merge|address)|sign (?:language|off)|screen ?shots?$|report (?:card|tab)|share price|order (?:number|by|history))/i;
+/** "Tell Anna to open the door and call Mum", "remind me to buy milk and post the letter": what follows is for them. */
+const THEIRS = /^(?:remind(?:er)?\b|(?:tell|ask|text|message|dm|e-?mail|mail|write(?: to)?|reply(?: to)?|let|warn|ping|whatsapp)\b.{1,40}?\b(?:that|to say|saying|know|to|if|whether)\b|(?:write|type|jot|note|say|dictate|send|post|make|add|leave|put|draft|answer|reply)\b.*\b(?:that says?|saying|says?|note that|down that|with the (?:words|text|title))\b|(?:note|remember|write down|jot down)\b)/i;
+
+const UNDER = "(?:if|unless|until|till|once|when(?!'s| is (?:the|my)| are (?:the|my)| do(?:es)? )|whenever|before|after|while|as soon as|as long as|so long as|the moment|the minute|in case|provided(?: that)?|assuming|otherwise|or else|else|even if|only (?:if|when|once|after)|not (?:before|until)|except (?:if|when)|every time|by the time|during|depending on)";
+const SUB = i(`^${UNDER}(?![\\w'])`);
+const WHY = /^(?:because|cause|cos|coz|since|as (?:i|it|the|we|there)|so (?:that|i|it|we|the|they|he|she|people|everyone)|given (?:that|how)|seeing (?:that|as)|in order to|that way)\b/i;
+const NOT = /^(?:don'?t|do not|never|no need to|(?:you )?(?:don'?t|do not) (?:have|need) to|not|neither|nor|without|except(?: for)?|excluding|apart from|other than|besides|minus|but not|leave (?:out|alone)|leave .{2,40}\b(?:alone|as (?:it|they) (?:is|are)|untouched|out(?: of (?:it|this))?|where (?:it|they) (?:is|are))$|skip(?! (?:to|ahead|forward|back|this (?:song|track)|the (?:song|track|next|first))\b)|ignore|no (?!wait|sorry|actually|no\b|not\b|make|i\b|the\b|to\b|in\b|on\b|for\b|it\b|that\b|scratch|hang|hold)[\w-]+)\b/i;
+const ONLY = /^(?:only|just (?:the|for|in|on|one|two)|at (?:most|least|the (?:most|latest|earliest))|no (?:more|less|fewer|longer|later|earlier) than|(?:maximum|minimum|max|min|up to|under|over|less than|more than|around|about|roughly|exactly|ideally|preferably|as (?:short|small|long|big|simple|few|many|much|quietly|close) as)\b.*|not (?:more|less|longer|later) than|within|by (?:\w+day|tomorrow|tonight|noon|\d)|(?:the )?same (?:as|way|style|settings?|format|thing)|(?:exactly |just )?like (?:last|the last|the|before|we|you|i|always|usual|it|in)|the way|as (?:usual|always|before|last time)|and (?:only|nothing) |nothing (?:else|more|fancy)|instead of|rather than|keep(?:ing)? (?:it|the (?:rest|others?|original|same))|make sure)\b/i;
+/** "It should be in blue", "they have to fit on one page": how the thing before is to turn out. */
+const SHOULD = /^(?:it|they|that|this|these|those|the [\w ]{2,30}?|everything|nothing|each(?: \w+)?|all of (?:it|them)|my [\w ]{2,20}?)(?:'s| is| are)? ?(?:should(?:n'?t)?|must(?:n'?t)?|has to|have to|needs? to|can(?:'?t| ?not| only)?|supposed to|ought to|got to|doesn'?t (?:have|need) to|don'?t (?:have|need) to|may(?: not)?|will (?:need|have) to)\b/i;
+const SAYS = /^(?:i(?:'m|'ve|'ll|'d)?|we(?:'re|'ve|'ll)?|he(?:'s)?|she(?:'s)?|they(?:'re|'ve)?|it(?:'s|'ll)?|there(?:'s)?|that(?:'s)?|this(?: \w+)?(?: is|'s| looks| sounds| has)|these are|those are|you(?:'re|'ve)?|my [\w ]{1,30}? (?:is|are|was|has|have|needs|wants|said|says|just|keeps)|(?:the|our|his|her|their) [\w ]{1,40}? (?:is|are|was|were|has|have|looks?|sounds?|seems?|feels?|keeps?|needs?|wants|won'?t|doesn'?t|isn'?t|aren'?t|says|said)|nobody|everyone|everybody|someone|somebody)(?![\w'])/i;
+const QUESTION = /^(?:what(?:'s|'re)?|who(?:'s)?|where(?:'s)?|why(?:'s)?|how(?:'s| (?:many|much|long|far|do|does|did|is|are|can|come|about))|which|when(?:'s| is| are| do| does)|is|are|do|does|did|am|has|have (?:i|we|you)|can i|should i|was|were|will (?:it|the)|any)(?![\w'])/i;
+
+// --- where a sentence may be cut ---------------------------------------------------------------------
+const JOINT = new RegExp(`(\\s*[;\\n]\\s*|(?<!\\b(?:a\\.?m|p\\.?m|st|dr|mr|mrs|ms|no|vs|etc|e\\.g|i\\.e|approx|fig|vol)|\\b\\p{Lu})[.!?…]+\\s+|\\s*,\\s*|\\s+[–—-]+\\s+|\\s+(?=(?:and|then|but|plus|or)\\s)|\\s+(?=(?:${UNDER}|because|so (?:that|i can|we can|it)|except|excluding|without|don't|do not|no wait|wait no|scratch that|actually|i mean|no sorry|sorry no|and|also|finally|afterwards?)(?![\\w'])))`, 'iu');
+const HARD = /[.!?;\n…]/;
+
+/** The pieces, with what stood before each. What is in quotes is cut nowhere. */
+function pieces(t) {
+  const plain = unquoted(t), out = [];
+  let at = 0, joint = '';
+  const list = plain.split(JOINT);
+  for (let n = 0; n < list.length; n += 2) {
+    const piece = list[n] || '';
+    out.push({ joint, text: t.slice(at, at + piece.length), at });
+    at += piece.length;
+    joint = list[n + 1] || '';
+    at += joint.length;
+  }
+  return out.filter((p) => /[\p{L}\p{N}]/u.test(p.text));
+}
+
+// --- changes of mind ----------------------------------------------------------------------------------
+const TURN = "(?:no+|nope|nah|wait(?! (?:for|until|till|\\d))|hang on|hold on(?! to)|sorry|oops|whoops|scratch that|strike that|forget (?:that|it)(?! |$)|correction|my (?:bad|mistake)|on second thoughts?|change of plans?|i changed my mind|or rather|rather|not that(?: one)?|never ?mind(?: that)?|i mean(?:t)?|actually|i take that back|let me rephrase(?: that)?)";
+const TURNED = i(`^(?:(?:and|but|or|oh|um+|uh+|well|yeah)[\\s,]+)*(${TURN})(?![\\w'])(?:[\\s,.!:–—-]+(?:${TURN}|oh|um+|uh+|and|please|it'?s|that'?s|let'?s (?:do|say|make it|go with)|make (?:it|that)|do|rather)(?![\\w']))*[\\s,.!:–—-]*`);
+const FIRMLY = /scratch|strike|forget|take that back|changed? (?:my mind|of plan)|never ?mind|rephrase|no|wait|hang on|hold on|sorry|mean|correction|rather|second thought|not that/i;
+const INSTEAD = /[\s,]+(?:instead|rather)$/i;
+
+const words = (s) => (String(s).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'’.:%#+-]*/gu) || []);
+const SMALL = new Set("a an the this that these those it its it's them they their there here i me my you your we us our he she him her his and or but so if then than to of in on at for with from by as is are was be been do does did can could will would should have has had not no yes please just also too very really now up down out off over into onto about all any some one ones thing things stuff okay ok um uh well like maybe again only want need let make get put go new".split(' '));
+const root = (w) => w.replace(/'s$/, '').replace(/(?:ing|ed|es|s|e)$/, '');
+/** The words that carry the meaning, without their endings. */
+const telling = (s) => words(s).map((w) => w.replace(/[.:-]+$/, '')).filter((w) => !SMALL.has(w)).map(root);
+
+/**
+ * "to Mira" in the place of "to Jonas", "the blue one" for "the red one": only what is of the same kind gives way.
+ * @returns { text, gone } or null when it is not plain what it replaces
+ */
+function giveWay(text, to) {
+  const lead = /^(to|for|from|in|on|at|with|as|by|into|onto|under|of|about|after|before|between) /i.exec(to)?.[1];
+  if (lead) {
+    const all = [...text.matchAll(new RegExp(`(?<=\\s|^)${lead} (?:(?!\\b(?:to|for|from|in|on|at|with|as|by|into|and|but|under)\\b)[^,]){1,40}(?=\\s|,|$)`, 'gi'))], last = all.at(-1);
+    if (last) return { text: `${text.slice(0, last.index)}${to}${text.slice(last.index + last[0].trimEnd().length)}`, gone: last[0].slice(lead.length + 1).trim() };
+    return { text: `${text} ${to}`, gone: '' };
+  }
+  const mine = /^(the|a|an|my|this|that|his|her|our|their) (.+)$/i.exec(to);
+  const kind = to.split(' ').at(-1).toLowerCase(), same = kind.length > 2 && [...text.matchAll(new RegExp(`(?:\\b(?:the|a|an|my|this|that|his|her|our) )?(?:[\\w'-]+ ){0,3}?${kind.replace(/[^\w]/g, '\\$&')}\\b`, 'gi'))].at(-1);
+  // "The red shoes, no, the blue shoes"
+  if (same && same[0].toLowerCase() !== to.toLowerCase() && !DOES.test(same[0])) return { text: `${text.slice(0, same.index)}${to}${text.slice(same.index + same[0].length)}`, gone: same[0] };
+  if (mine) {
+    const last = [...text.matchAll(/\b(?:the|a|an|my|this|that|his|her|our|their) (?:(?!(?:to|for|from|in|on|at|with|as|by|into|and|but|of|under|called|named)\b)[^\s,]+ ?){1,4}/gi)].at(-1);
+    if (last) return { text: `${text.slice(0, last.index)}${to}${/ $/.test(last[0]) ? ' ' : ''}${text.slice(last.index + last[0].length)}`, gone: last[0].trim() };
+  }
+  return null;
+}
+
+// --- putting it together ---------------------------------------------------------------------------------
+const clean = (s) => s.replace(/(?:^|[\s,]+)(?:um+|uh+m?|erm|hmm+)(?=[\s,.!?]|$)[,.]*/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:!–—-]+|(?:[\s,.;:!–—-]+(?:please|bob|thanks|thank you|okay|ok|and|then|but|so|or|for me|also|cheers|you know|right))*[\s,.;:!–—-]*$/gi, '').trim();
+
+/** Whether something to do begins here. @param firm it stands after a full stop or "then", where no thing is in a list */
+function begins(rest, firm) {
+  const m = DOES.exec(rest);
+  if (!m || NO_DEED.test(rest)) return false;
+  const after = rest.slice(m[0].length);
+  if (/^(?:'s|\s+(?:is|are|was|were|has|should|looks?|sounds?)\b)/i.test(after)) return false; // "the mix is", "export looks"
+  return !TWOFOLD.test(m[1]) || firm || OBJECT.test(after) || (/^\s*$/.test(after) ? false : /^\s+[\p{L}\p{N}'-]+\s+\S/u.test(after) && !/^\s+(?:of|and|or|is|are|for)\b/i.test(after));
+}
+
+/** "Once that's exported close Blender": the condition, and where what is to be done begins, without a comma between them. */
+function inner(rest) {
+  if (!SUB.test(rest) || /^(?:otherwise|or else|else)\b/i.test(rest)) return -1;
+  for (const m of rest.matchAll(new RegExp(`(?<=\\s)(?:just |please |then |also )?${VERB}(?= (?:the|my|it|me|this|that|a|an|them|everything|all|to|up|down|off|on)\\b)`, 'gi'))) {
+    const before = rest.slice(0, m.index).trim(), last = before.split(' ').at(-1).toLowerCase();
+    if (before.split(' ').length < 3 || !/(?:'s|'re|\b(?:is|are|has|have|does|goes|gets|ends?|done|finish\w*|starts?|stops?|comes?|looks?|sounds?|rings?|fails?|passes|\w+ed|\w+s))\b/i.test(before.split(' ').slice(1).join(' '))) continue;
+    if (/^(?:to|you|i|we|they|he|she|and|or|the|a|an|my|not|don't|can|could|will|would|should|must|just|never|n't|is|are|'s|of|your|their|his|her)$|'(?:ll|d|t)$/.test(last)) continue;
+    return m.index;
+  }
+  return -1;
+}
+
+const REASON = 3;
+/** @returns { text, parts: [{ text, then, when, not: [], theirs }], keep: [], off: [], said: [] , turned, asks } */
+function read(text) {
+  const plain = straight(text), whole = plain.length > LONGEST ? plain.slice(0, LONGEST) : plain, put = mended(whole), out = { text: put, parts: [], keep: [], off: [], context: [], turned: false, first: false };
+  if (put !== whole) {
+    out.turned = true;
+    const left = new Set(words(put)), was = words(whole).filter((w) => !left.has(w) && !SMALL.has(w) && !i(`^${TURN}$`).test(w));
+    if (was.length && was.length < 6) out.off.push(was.join(' '));
+  }
+  const { parts } = out;
+  let waiting = [], then = false, first = false, open = null; // conditions that come before what they are for
+  const last = () => parts.at(-1);
+  const add = (s, o = {}) => {
+    const part = { text: clean(s), then: then && parts.length > 0, not: [], when: waiting.splice(0), ...o };
+    if (!part.text && !part.when.length) return;
+    if (first && parts.length) parts.splice(parts.length - 1, 0, { ...part, then: false }), (last().then = true), (out.first = true), (open = parts.at(-2));
+    else parts.push(part), (open = part);
+    then = first = false;
+  };
+  const goOn = (joint, s) => {
+    if (waiting.length) return void waiting.push(`${waiting.pop()}${joint}${s}`);
+    if (!open) return void add(s, { loose: true });
+    open.text = `${open.text}${/^\s*[.!?]/.test(joint) ? '. ' : joint || ' '}${s}`.replace(/\s+/g, ' ');
+  };
+  for (const { joint, text: raw } of pieces(put)) {
+    const hard = !joint || HARD.test(joint);
+    let rest = raw.trim(), head = null;
+    // --- they change their mind ---
+    const turn = TURNED.exec(rest), marks = turn?.[0] || '';
+    const sure = turn && !/^(?:no|sorry|actually|rather|i mean)\s+(?=\w)/i.test(marks.trim() === marks ? `${marks} x` : '') ;
+    if (turn && (parts.length || waiting.length) && (FIRMLY.test(marks) || joint) && !(/^no\s$/i.test(marks) && NOT.test(rest)) && !(/^(?:actually|sorry)\W*$/i.test(marks) && /^(?:also|and|can you also|one more)\b/i.test(rest.slice(marks.length)))) {
+      const what = rest.slice(marks.length).trim();
+      out.turned = true;
+      if (!what) { then = then || false; open = open || last(); out.pending = /that|forget|never|scratch|strike|plan|mind/i.test(marks) ? 'all' : 'some'; continue; }
+      rest = what;
+      out.pending = /scratch|strike|forget|take that back|chang|never ?mind/i.test(marks) ? 'all' : 'some';
+    }
+    head = HEAD.exec(rest);
+    // "And" alone does not make a new thing; "then" and "first" say where it belongs.
+    const said = head?.[0] || '', isThen = i(`(?:^|[\\s,])${THEN}(?![\\w'])`).test(said), isFirst = new RegExp(`(?:^|[\\s,])${FIRST}(?![\\w'])`, 'i').test(said) && !isThen, isOr = /^or\b/i.test(said), isAlso = /\b(?:also|too|as well|one more|another|by the way|btw|while you)\b/i.test(said);
+    const bare = rest.slice(said.length).trim();
+    if (!bare) { then ||= isThen; first ||= isFirst && parts.length > 0; if (out.pending && !isAlso) out.pending = out.pending; continue; }
+    const wish = bare.replace(ASKS, ''), asked = wish !== bare, firm = hard || isThen || isFirst || isAlso || asked;
+    const pending = out.pending;
+    delete out.pending;
+    then ||= isThen;
+    first ||= isFirst && parts.length > 0;
+    // --- what follows a change of mind ---
+    if (pending && (parts.length || waiting.length)) {
+      const to = clean(wish).replace(INSTEAD, '');
+      if (first && begins(wish, true)) { add(wish); continue; } // "no wait, first save it"
+      if (isAlso) { add(wish); continue; }
+      const cancel = /^(?:don'?t(?: do (?:that|it))?|leave (?:it|that|out)|skip|forget(?: about)?|never ?mind|no need to|not) ?(.*)$/i.exec(to);
+      if (cancel && !/^not /i.test(to)) {
+        const about = telling(cancel[1]), at = about.length ? parts.findLastIndex((p) => telling(p.text).some((w) => about.includes(w))) : parts.length - 1;
+        if (at >= 0) out.off.push(parts[at].text), parts.splice(at, 1), (open = last() || null);
+        else out.keep.push(to);
+        continue;
+      }
+      if (SUB.test(to) && !begins(to, true)) { (open || last()).text += `, ${to}`; continue; }
+      if (begins(wish, true) || QUESTION.test(wish)) {
+        const old = last(), [a, b] = [old, { text: to }].map((p) => DOES.exec(p?.text || '')?.[1].toLowerCase());
+        const change = old && giveWay(old.text, to);
+        // The same deed on another thing, or all of it another way: the one before is off.
+        if (old && (pending === 'all' || a === b || INSTEAD.test(clean(wish)) || telling(to).some((w) => telling(old.text).includes(w)) || !isThen)) {
+          out.off.push(old.text);
+          parts.pop();
+          then = then || old.then;
+          waiting.push(...old.when);
+        }
+        void change;
+        add(to);
+        continue;
+      }
+      const old = open || last(), change = old && giveWay(old.text, to.replace(/^(?:it(?:'s| is)|the one is) /i, ''));
+      if (change) (old.text = change.text), change.gone && out.off.push(change.gone);
+      else if (old) (old.text += `, or rather ${to}`), (out.unsure = true);
+      continue;
+    }
+    // --- "not that one, the other one" ---
+    if (NOT.test(bare) && !(begins(bare, false) && !/^(?:skip|ignore|leave)/i.test(bare))) {
+      const s = clean(bare), but = /^not (.+?),? but (.+)$/i.exec(s);
+      if (waiting.length && !open) { waiting.push(s); continue; }
+      if (open && !(hard && /^(?:don'?t|do not|never)/i.test(s))) (open.not.push(s), (open.text += `${joint.includes(',') || /^and|^but/i.test(said) ? ', ' : ' '}${/but/i.test(said) ? 'but ' : ''}${s}`));
+      else out.keep.push(s);
+      void but;
+      continue;
+    }
+    // --- conditions ---
+    if (SUB.test(bare)) {
+      const cut = inner(bare);
+      if (cut > 0) { waiting.push(clean(bare.slice(0, cut))); if (isThen) then = true; add(bare.slice(cut).replace(ASKS, '')); continue; }
+      // At the beginning it is for what comes, and in the middle for what came.
+      if (!open || hard || isThen || /^(?:otherwise|else|or else|if not|if so)\b/i.test(bare) || (isAlso || /^and\b|^but\b/i.test(said))) waiting.push(clean(bare));
+      else (open.when.push(clean(bare)), (open.text += ` ${clean(bare)}`));
+      if (/^(?:otherwise|else|or else)\s/i.test(bare)) {
+        const s = bare.replace(/^(?:otherwise|or else|else),?\s*/i, '').replace(ASKS, '');
+        if (begins(s, true)) { waiting.splice(-1, 1, 'otherwise'); add(s); }
+      }
+      continue;
+    }
+    if (WHY.test(bare) && !asked) { if (open) open.why = clean(bare); out.context.push(clean(bare)); continue; }
+    // --- something to do ---
+    const free = open && THEIRS.test(open.text), verb = begins(wish, firm);
+    if (verb && !isOr && !(free && !hard && !isThen && !asked && !/,/.test(joint)) && !(joint === '' && false)) { add(wish); continue; }
+    if (asked && !verb && /^(?:i|we)\b/i.test(bare) && !SAYS.test(wish)) { add(bare); continue; } // "I need three slides"
+    if (QUESTION.test(bare) && !isOr && (firm || !open)) { add(bare, { question: true }); continue; }
+    if ((ONLY.test(bare) || SHOULD.test(bare)) && open && !isOr) { (open.text += `, ${clean(bare)}`); continue; }
+    if (SAYS.test(bare) && !asked) { out.context.push(clean(bare)); if (open && !hard) goOn(', ', clean(bare)); continue; }
+    if (!open && !waiting.length) { out.context.push(clean(bare)); continue; }
+    if (waiting.length && !open) { waiting.push(`${waiting.pop()}, ${clean(bare)}`); continue; }
+    goOn(/^(?:and|or|but)\b/i.test(said) ? `${joint.trim() ? joint : ' '}${said.trim().split(/[\s,]+/)[0]} ` : joint, clean(bare));
+  }
+  if (waiting.length && last()) (last().when.push(...waiting), (last().text += `, ${waiting.join(', ')}`));
+  // Nothing was asked for in so many words: what they said is itself the wish.
+  if (!parts.length && out.context.length) (out.parts = [{ text: out.context.at(-1), not: [], when: [], hint: true }]), (out.hint = true);
+  for (const p of out.parts) p.text = clean(p.text);
+  out.parts = out.parts.filter((p) => p.text).slice(0, MOST);
+  void REASON;
+  return out;
+}
+
+/** As read(), kept for next time: one sentence is asked about many times. */
+const wish = remembered(read);
+
+module.exports = { wish, telling, begins, words, root, SUB, NOT, THEIRS, QUESTION };
