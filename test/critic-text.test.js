@@ -40,6 +40,8 @@ test('the length is that which was asked for', () => {
 
 test('figures that can not both be right', () => {
   assert.ok(has(of('a report', 'Sales rose from 40 to 50 units, an increase of 20 percent.'), /is 25 percent, not 20/, true));
+  for (const s of ['The price fell from $80 to $60, a drop of 20 percent.', 'It went up from 40 to 50 (a 20% increase).', 'Visitors fell by 30%, from 200 to 150.']) assert.ok(has(of('a report', s), /percent, not/, true), s);
+  for (const s of ['The price fell from $80 to $60, a drop of 25 percent.', 'The share rose from 20% to 30%, an increase of 10 percent.', 'It fell by a quarter, from 200 to 150.', 'We drove from 8 to 10, and 40 percent of us slept.']) assert.ok(!has(of('a report', s), /percent, not/), s);
   assert.ok(!has(of('a report', 'Sales rose from 40 to 50 units, an increase of 25 percent.'), /percent, not/));
   assert.ok(has(of('a report', 'We sold 12 lamps, 15 desks and 9 chairs, a total of 41 pieces.'), /come to 36, not 41/, true));
   assert.ok(!has(of('a report', 'We sold 12 lamps, 15 desks and 9 chairs, a total of 36 pieces.'), /come to/));

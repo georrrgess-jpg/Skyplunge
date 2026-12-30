@@ -64,6 +64,8 @@ const STRONG = [
   `(?:is|are|was) ${X} (?:really |actually )?(?:good|strong|clean|professional|polished|ready|finished) enough(?: yet)?(?: (?:for|to) .{2,60})?`,
   `(?:would|will) (?:a|an|the|any|my) (?:client|customer|professional|pro|teacher|professor|examiner|boss|agency|label|publisher) (?:pay for|accept|take|like|be happy with|sign off(?: on)?|buy) ${X}`,
   `what (?:grade|score|mark|marks|rating) (?:would|does|do|should|will) (?:you (?:give|say)(?: for)? )?${X}(?: (?:get|deserve|be worth|have))?`,
+  `how would you (?:rate|grade|score|judge) ${X}`, `(?:give|gave) ${X} (?:an? |some )?(?:${HOWS} )?(?:review|critique|score|rating|grade|once-over)`,
+  `what(?:'s| is) (?:the )?(?:weakest|worst) (?:part|thing|bit|point)(?: (?:of|about|in|on))? ${X}`,
   `(?:how many points|how much) (?:would you give|out of (?:10|ten)(?: would you give| for| is)?) ${X}`,
 ];
 const WEAK = [

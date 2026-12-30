@@ -87,9 +87,11 @@ function parts(text) {
 function contradictions(all, sentences) {
   const out = [];
   for (const s of sentences) {
-    // "rose from 40 to 50, an increase of 20 percent"
-    const m = /\bfrom \D{0,3}([\d.,]+)\s?(?:%|\w+)? to \D{0,3}([\d.,]+)[^.]{0,60}?\b(?:increase|rise|growth|gain|jump|drop|decrease|fall|decline|up|down|by)\D{0,16}?([\d.]+)\s?(?:%|percent|per cent)/i.exec(s.text), a = m && num(m[1]), b = m && num(m[2]);
-    if (a && b && !/%|percent/.test(s.text.slice(m.index, m.index + 30))) { const real = Math.abs((b - a) / a) * 100, told = Number(m[3]); if (Math.abs(real - told) > Math.max(2, real * 0.12)) out.push({ at: short(s.text), what: `from ${m[1]} to ${m[2]} is ${Math.round(real)} percent, not ${m[3]}`, fix: 'correct the figure', grave: true }); }
+    const rise = '(?:increase|rise|growth|gain|jump|drop|decrease|fall|decline|up|down|by)', share = '(\\d+(?:\\.\\d+)?)\\s?(?:%|percent|per cent)', span = 'from [^\\d.]{0,3}(\\d+(?:,\\d{3})*(?:\\.\\d+)?)(\\s?%| percent)?(?: \\w+)? to [^\\d.]{0,3}(\\d+(?:,\\d{3})*(?:\\.\\d+)?)(\\s?%| percent)?';
+    // "rose from 40 to 50, an increase of 20 percent", "(a 20% increase)", "fell by 30%, from 200 to 150"
+    const m = new RegExp(`\\b${span}(?:(?!\\. )[^]){0,60}?(?:\\b${rise}\\D{0,16}?${share}|\\b${share} ${rise})`, 'i').exec(s.text), w = !m && new RegExp(`\\bby (?:about |around |roughly |some )?${share},? ${span}`, 'i').exec(s.text);
+    const [from, to, told] = m ? [m[1], m[3], m[5] || m[6]] : w ? [w[2], w[4], w[1]] : [], a = from && num(from), b = to && num(to), points = m ? m[2] || m[4] : w && (w[3] || w[5]);
+    if (a && b && !points) { const real = Math.abs((b - a) / a) * 100; if (Math.abs(real - told) > Math.max(2, real * 0.12)) out.push({ at: short(s.text), what: `from ${from} to ${to} is ${Math.round(real)} percent, not ${told}`, fix: 'correct the figure', grave: true }); }
     // "12 apples and 15 pears, a total of 28"
     const t = /\b(?:a|for a|in) total of \D{0,2}([\d.,]*\d)|\b([\d.,]*\d)\D{0,3} in total\b|\bmakes \D{0,2}([\d.,]*\d) (?:altogether|in all)\b/i.exec(s.text), before = t && [...s.text.slice(0, t.index).matchAll(/(?<![\d.,])\d[\d.,]*\d|(?<![\d.,])\d(?![\d.,]*\d)/g)].map((x) => num(x[0])).filter((n) => !(n >= 1600 && n <= 2100)), sum = before?.reduce((n, x) => n + x, 0), given = t && num(t[1] || t[2] || t[3]);
     if (before?.length > 1 && before.length < 7 && given && before.every((n) => n < given * 1.05) && Math.abs(sum - given) > given * 0.02 && Math.abs(sum - given) < given * 0.35) out.push({ at: short(s.text), what: `the parts come to ${sum}, not ${given}`, fix: 'correct one of the figures', grave: true });
