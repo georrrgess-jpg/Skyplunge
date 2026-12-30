@@ -93,6 +93,11 @@ class Watch {
     return words.trim().length < 3 ? '' : words;
   }
 
+  /** The same with what stood before the first letter, for when he has only just begun. */
+  around() {
+    return bare(this.now.real).length < 12 && this.now.real.startsWith(this.good) ? (this.home() + this.gap() + this.lately()).slice(-60).trimStart() : '';
+  }
+
   /** More of what was typed, for when these words stand in the text a second time: their whole line, and the line before it as well. */
   wider() {
     const { real } = this.now, end = real.trimEnd().length, line = real.lastIndexOf('\n', end - 1) + 1, above = real.slice(0, line).trimEnd().length;

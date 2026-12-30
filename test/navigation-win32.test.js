@@ -61,3 +61,32 @@ test('unverified, minimized, maximized, snapped, inaccessible, popup, tool and f
     assert.deepEqual(calls, []);
   }
 });
+
+test('the list of windows says where each of them stands, as one sees it, so that Bob can move his things out of their way', () => {
+  const names = { 5: 'Letter.docx - Word', 9: 'Down in the taskbar', 11: 'Old program' }, next = { 5: 9, 9: 11 };
+  const words = (s, out) => { out.set([...s].map((c) => c.charCodeAt(0))); return s.length; };
+  let asked = 0;
+  const { raw } = desktop({
+    GetTopWindow: () => 5, GetWindow: (id, way) => (way === 2 ? next[id] || 0 : 0), GetWindowTextW: (id, out) => words(names[id], out), IsIconic: (id) => id === 9,
+    // The unseen edge that Windows 10 and 11 have around a window is not part of what one sees.
+    GetWindowRect: (id, box) => (box.set(id === 9 ? [-32000, -32000, -31840, -31972] : [93, 40, 607, 347]), true),
+    DwmGetWindowAttribute: (id, attr, out) => {
+      if (attr !== 9) return 0;
+      asked++;
+      if (id === 11) return 1; // it does not say, and then the whole of it counts
+      new Int32Array(out.buffer).set([-1820, 40, -1320, 340]); // on a screen to the left
+      return 0;
+    },
+  });
+  const [word, down, old] = raw.listWindows();
+  assert.deepEqual(word, { id: 5, title: names[5], exe: 'explorer', minimized: false, front: true, x: -1820, y: 40, w: 500, h: 300 });
+  assert.deepEqual(down, { id: 9, title: names[9], exe: 'explorer', minimized: true, front: false }, 'its place in the taskbar is none');
+  assert.deepEqual([old.x, old.y, old.w, old.h], [93, 40, 514, 307]);
+  assert.equal(asked, 2, 'one question for each of them that can be seen');
+});
+
+test('without Windows the bounds come from what xdotool says', () => {
+  const { boundsIn } = require('../src/main/input/linux');
+  assert.deepEqual(boundsIn('WINDOW=12\nX=-10\nY=20\nWIDTH=640\nHEIGHT=480\nSCREEN=0'), { x: -10, y: 20, w: 640, h: 480 });
+  assert.equal(boundsIn(''), null);
+});

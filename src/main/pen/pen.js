@@ -598,10 +598,10 @@ class Pen extends EventEmitter {
 
   /** Puts the cursor back behind what was typed, when those words stand in the text just once. */
   async returned(signal) {
-    const { now } = this, words = now.eye.words();
-    if (!this.again || !words || words.trim().length < 12) return false;
+    const { now } = this, words = now.eye.words(), tries = words ? [words, now.eye.words(true), ...now.eye.wider(), now.eye.around()].filter((w) => w.trim().length >= 12) : [];
+    if (!this.again || !tries.length) return false;
     let picked = false;
-    for (const w of new Set([words, now.eye.words(true), ...now.eye.wider()])) if ((picked = await Promise.resolve(this.again(w)).catch(() => false))) break;
+    for (const w of new Set(tries)) if ((picked = await Promise.resolve(this.again(w)).catch(() => false))) break;
     if (!picked || !same(this.input.foreground(), now.window)) return false;
     // What is selected would be gone with the next letter.
     await this.input.combo(['right'], signal);
