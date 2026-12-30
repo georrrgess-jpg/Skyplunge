@@ -22,12 +22,13 @@
 //     open: (made) => file,           // what is opened when they want to see it; the first file otherwise
 //
 //     // Only where it helps; each of these may be left out:
-//     prepare: async ({ ctx, request, project, given, after, inputs, dir, signal, step, run, ask, files, hear }) => ({ given, pictures, options, asks, … }),
+//     prepare: async ({ ctx, request, project, given, after, inputs, dir, program, signal, step, run, ask, files, hear }) => ({ given, pictures, options, asks, … }),
 //             // looks first at what the user named: a table, their clips, a recording. All of the answer goes to check and make as
 //             // `ready`; `given` and up to four `pictures` go to the model with the wish, `options` stay with the thing, and
 //             // `asks` takes the place of the question above. An error is told to the user as it is, nothing has been paid for yet
-//     finish: async (as make) => ({ files, facts, notes, tells }),   // writes the files of the version that stays, when `make` only
-//             // made what is looked at. Without it the files of `make` are the finished ones
+//     finish: async (as make, and made: { files, pictures, facts, notes }) => ({ files, pictures, facts, notes, tells }),   // what takes long is
+//             // made once, of the version that stays, when all rounds are over. `make` then hears `finishes: true` and stays quick.
+//             // Without it the files of `make` are the finished ones
 //     placed: async (entry, made, { ask }) => 'a sentence',   // once the files lie where they stay, see ./shelf.js
 //     whole: true,                    // its files refer to each other: a newer version takes their places, the old ones are kept
 //     reread: (project) => source,    // the source with what the user has changed in the files since, '' when unknown

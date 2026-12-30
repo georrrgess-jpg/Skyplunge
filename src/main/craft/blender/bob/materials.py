@@ -45,9 +45,9 @@ _add('painted wood', '#6fa3a8', 0.5, 0, ('grain', 0.1))
 _add('planks|wooden floor|floorboards|parquet', '#b3834f', 0.4, 0, ('planks', '#8a5c33'), coat=0.15)
 _add('bark', '#5f4632', 0.9, 0, ('bark', '#33241a'))
 # Cloth and leather
-_add('cotton|fabric|cloth', '#d9d4ca', 0.9, 0, ('weave', 0.25, 70), sheen=0.3)
-_add('linen|canvas', '#cbbd9f', 0.92, 0, ('weave', 0.45, 45), sheen=0.2)
-_add('denim|jeans', '#33507c', 0.88, 0, ('weave', 0.5, 80, '#5b7bab'), sheen=0.2)
+_add('cotton|fabric|cloth', '#d9d4ca', 0.9, 0, ('weave', 0.22, 170), sheen=0.3)
+_add('linen|canvas', '#cbbd9f', 0.92, 0, ('weave', 0.4, 110), sheen=0.2)
+_add('denim|jeans', '#33507c', 0.88, 0, ('weave', 0.4, 170, '#5b7bab'), sheen=0.2)
 _add('wool|felt', '#8b8f96', 0.95, 0, ('fuzz', 0.35), sheen=0.6)
 _add('knit|knitted', '#c96f4a', 0.95, 0, ('knit', 0.7), sheen=0.5)
 _add('velvet', '#7a1f36', 0.75, 0, ('fuzz', 0.05), sheen=1.0)
@@ -75,7 +75,7 @@ _add('ceramic|porcelain|enamel', '#f3f1ec', 0.12, 0, coat=0.6)
 _add('glazed ceramic|stoneware', '#5d87a0', 0.18, 0, ('speckle', '#2f4a5c', 0.5), coat=0.7)
 _add('terracotta', '#c06a43', 0.8, 0, ('patches', '#d58a63', 0.35, 4))
 _add('paper|cardboard', '#e9e2d2', 0.9, 0, ('bumps', 0.03, 80))
-_add('car paint', '#b3141c', 0.32, 0.55, ('flakes', 0.12), coat=1.0)
+_add('car paint', '#b3141c', 0.32, 0.55, ('flakes', 0.05), coat=1.0)
 _add('carbon fibre|carbon fiber|carbon', '#191b1e', 0.35, 0.4, ('carbon', '#33373c'), coat=0.9)
 _add('paint|lacquer', '#e8e6e1', 0.35, 0)
 # Stone and building
@@ -216,8 +216,8 @@ def _pattern(net, spec, col, at, rough):
     P['height'], P['strength'] = net.math('MULTIPLY', f, net.noise(at, 40, 5)), 0.35
   elif kind == 'worn':
     edge = net.node('ShaderNodeNewGeometry').outputs['Pointiness']
-    f = net.math('MULTIPLY', net.ramp(edge, (0.51, 0.0), (0.56, 1.0)), net.ramp(net.noise(at, 14, 8, 0.7), (0.38, 0.0), (0.55, 1.0)))
-    scratch = net.ramp(net.noise(net.stretch(at, 3, 30, 5, (20, 35, 10)), 2.5, 8, 0.7), (0.70, 0.0), (0.74, 1.0))
+    f = net.math('MULTIPLY', net.ramp(edge, (0.525, 0.0), (0.58, 1.0)), net.ramp(net.noise(at, 14, 8, 0.7), (0.42, 0.0), (0.60, 1.0)))
+    scratch = net.ramp(net.noise(net.stretch(at, 3, 30, 5, (20, 35, 10)), 2.5, 8, 0.7), (0.72, 0.0), (0.755, 1.0))
     f = net.math('MAXIMUM', f, scratch)
     P['color'] = net.mix(f, net.mix(net.noise(at, 3, 5), col, tuple(c * 0.72 for c in col)), second)
     P['rough'], P['metal'] = net.math('MULTIPLY_ADD', net.noise(at, 6, 5), 0.3, rough - 0.1), f
@@ -290,7 +290,7 @@ def _pattern(net, spec, col, at, rough):
     P['color'] = net.mix(net.ramp(big, (0.52, 0.0), (0.62, 1.0)), col, second) if a[1] >= 1 else net.mix(net.ramp(d, (0.10, 1.0), (0.22, 0.0)), col, second)
     P['height'], P['strength'] = big, 0.04 * a[1]
   elif kind == 'flakes':
-    d = net.cells(at, 320, out=1)
+    d = net.cells(at, 1400, out=1)
     P['color'] = net.mix(net.math('MULTIPLY', d, a[0]), col, tuple(min(1, c * 3 + 0.25) for c in col))
   elif kind == 'marble':
     n = net.noise(at, 2.2, 9, 0.62, 0.9)

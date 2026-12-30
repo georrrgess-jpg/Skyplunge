@@ -44,7 +44,7 @@ const facts = (made) => (Object.keys(made.facts || {}).length ? ` Measured: ${Ob
  * @returns { title, source, options, files, pictures, facts, notes, score, points, findings, rounds, said, why, looks: [{ n, score, points, picture }] }
  */
 async function make({ tool, request, given = '', ready = null, project = null, dir, rounds, plan = null, think, examine = think, critic, craft, program = null, signal, step = () => {}, ask = async () => false, files = null, hear = null, spent, hurry, taste = '', now }) {
-  ready ||= (await tool.prepare?.({ request, project, given, after: [], inputs: [], dir, signal, step, ask, files, hear, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how }) })) || {};
+  ready ||= (await tool.prepare?.({ request, project, given, after: [], inputs: [], dir, program, signal, step, ask, files, hear, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how }) })) || {};
   const course = new critic.Course(plan ? { ...plan, rounds: Math.min(plan.rounds, rounds ?? plan.rounds) } : { rounds: rounds ?? 1 }, { spent, hurry, now }), { own, glance } = course.plan, kind = tool.critic;
   const head = [
     { role: 'developer', content: [said(COMMON(tool, own) + tool.brief.trim())] },
@@ -52,7 +52,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
   ];
   let source = project?.source || '', title = project?.title || '', options = { ...project?.options, ...ready.options }, last = null, mends = 0, news = null, fault = '', told = '', pushed = false, usual = false;
   const { versions } = course;
-  const about = (text, chosen, into) => ({ source: text, title: title || tool.name, options: chosen, dir: into, program, signal, step, project, request, given, ready, ask, hear, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+  const about = (text, chosen, into) => ({ source: text, title: title || tool.name, options: chosen, dir: into, program, finishes: !!tool.finish, signal, step, project, request, given, ready, ask, hear, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
   const words = (v) => (tool.words && v.words) || '', shown = (v) => (tool.eye === false ? [] : v.pictures || []); // one with eye: false is judged by its figures
   /** A judge who sees nothing but the wish, the picture and the figures. What he can not see he does not judge, and one that does not answer stops nothing. */
   async function judge(v, { small = false, than = null } = {}) {
@@ -169,8 +169,8 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     fs.mkdirSync(into, { recursive: true });
     step('Writing the files');
     try {
-      const { files: all, facts: figures, notes, tells } = await tool.finish(about(pick.source, pick.options, into));
-      Object.assign(pick, { files: all, ...(figures && { facts: figures }), ...(notes && { notes }), ...(tells && { tells }) });
+      const { files: all, pictures: seen, facts: figures, notes, tells } = await tool.finish({ ...about(pick.source, pick.options, into), made: { files: pick.files, pictures: pick.pictures || [], facts: pick.facts || {}, notes: pick.notes || [] } });
+      Object.assign(pick, { files: all, ...(seen?.length && { pictures: seen }), ...(figures && { facts: figures }), ...(notes && { notes }), ...(tells && { tells }) });
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
       console.error('Craft:', tool.key, e.message); // what was looked at is there, and better than nothing

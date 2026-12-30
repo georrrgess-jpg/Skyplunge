@@ -19,9 +19,9 @@ OPS = {'mesh', 'object', 'curve', 'curves', 'surface', 'armature', 'pose', 'tran
 DATA = {'objects', 'meshes', 'curves', 'hair_curves', 'materials', 'node_groups', 'lights', 'cameras', 'worlds', 'collections', 'armatures', 'actions', 'metaballs', 'lattices', 'textures', 'shape_keys', 'images', 'particles', 'scenes', 'pointclouds'}
 CONTEXT = {'scene', 'view_layer', 'object', 'active_object', 'selected_objects', 'collection', 'evaluated_depsgraph_get', 'temp_override', 'mode', 'edit_object', 'layer_collection'}
 # Whatever has to do with files, code or Blender itself, however it is called in this or a later version.
-NEVER = re.compile(r'(?:^|_)(?:file|files|filepath|filepaths|filename|directory|dir|folder|url|script|scripts|expression|driver|drivers|handler|handlers|library|libraries|text|texts|module|modules|import|export|open|save|load|reload|pack|unpack|external|disk|cache|python|register|unregister|app|preferences|wm|window|windows|window_manager|system|run|exec|execute|eval|call|callback|pointer|path_resolve|path_from_id|path_from_module|bl_rna|rna_type|bytecode|command|addon|addons|link_drop|sequencer|sequence_editor|asset|online|render_history|user_map|batch_remove|temp_data|libraries_load|debug|script_directory)(?:_|$)|filepath|base_path|blend_data')
-FINE = {'use_path', 'data_path', 'follow_path', 'path_duration', 'path_deform', 'use_path_follow'}
-TYPES_OUT = re.compile(r'^(?:Text|Space|Region|Window|Screen|WorkSpace|Preferences|AddonPref|KeyMap|KeyConfig|Key(?:Item|ing)|Operator|Panel|Menu|UI|Theme|Script|Library|Driver|Sound|Sequence|Strip|MovieClip|Movie|CacheFile|Volume|Font|VectorFont|BlendData|Blender|WindowManager|File|Asset|Addon|Extension|Render(?:Engine|Settings|Result)|Macro|Header|Gizmo|XR|Xr|wmOwner|UserSolid|PathCompare|Studio|Property|Function|Struct|Enum|.*(?:OutputFile|NodeScript|TexIES|ImportNode|NodeImport))')
+NEVER = re.compile(r'(?:^|_)(?:file|files|filepath|filepaths|filename|directory|dir|folder|url|script|scripts|expression|driver|drivers|handler|handlers|library|libraries|text|texts|module|modules|import|export|open|save|load|reload|pack|unpack|external|disk|cache|python|register|unregister|app|preferences|wm|window|windows|window_manager|system|run|exec|execute|eval|call|callback|pointer|path_resolve|path_from_id|path_from_module|bl_rna|rna_type|bytecode|command|addon|addons|link_drop|sequencer|sequence_editor|asset|online|render_history|user_map|batch_remove|temp_data|libraries_load|debug|script_directory|format|format_map|exporter|exporters|custom_shader|auth_token|clipboard|fluid_type|domain_settings)(?:_|$)|filepath|base_path|blend_data')
+FINE = {'use_path', 'data_path', 'follow_path', 'path_duration', 'path_deform', 'use_path_follow', 'lru_cache'}
+TYPES_OUT = re.compile(r'^(?:Text|Space|Region|Window|Screen|WorkSpace|Preferences|AddonPref|KeyMap|KeyConfig|Key(?:Item|ing)|Operator|Panel|Menu|UI|Theme|Script|Library|Driver|Sound|Sequence|Strip|MovieClip|Movie|CacheFile|Volume|Font|VectorFont|BlendData|Blender|WindowManager|File|Asset|Addon|Extension|Render(?:Engine|Settings|Result)|Macro|Header|Gizmo|XR|Xr|wmOwner|UserSolid|PathCompare|Studio|Property|Function|Struct|Enum|.*(?:_[A-Z][A-Z]_|AssetLibrary|OutputFile|NodeScript|TexIES|ImportNode|NodeImport))')
 METHODS = {
   # str, list, dict, set and what Blender's own lists can do
   'append', 'extend', 'insert', 'remove', 'pop', 'clear', 'index', 'count', 'sort', 'reverse', 'copy', 'items', 'keys', 'values', 'get', 'update', 'setdefault', 'add', 'discard', 'union', 'intersection', 'difference',
@@ -44,6 +44,16 @@ SYNTAX = tuple(getattr(ast, n) for n in '''Module Expr Expression Assign AugAssi
   Starred Constant List Tuple Dict Set ListComp SetComp DictComp GeneratorExp comprehension BinOp UnaryOp BoolOp Compare IfExp JoinedStr FormattedValue NamedExpr Import ImportFrom alias Try ExceptHandler Raise Assert With withitem Global Nonlocal Yield
   operator unaryop boolop cmpop expr_context'''.split())
 BAD_NODE = re.compile(r'script|import|outputfile|output_file|texies|tex_ies|movie|sequence', re.I)
+# Modifiers and constraints that keep files of their own: a fluid writes its cache, and runs a script, as soon as the frame changes.
+BAD_KIND = {'FLUID', 'OCEAN', 'MESH_CACHE', 'MESH_SEQUENCE_CACHE', 'TRANSFORM_CACHE'}
+# Operators that write a cache or a file in the temporary folder, take something from there, or use the clipboard of the user.
+OPS_OUT = re.compile(r'^(?:object\.(?:ocean_bake|geometry_nodes?_bake\w*|bake\w*|quick_smoke|quick_liquid|copy_global_transform|copy_relative_transform|paste_transform|modifier_add_node_group|camera_custom_update|drop_\w+)'
+  r'|material\.(?:copy|paste)|pose\.(?:copy|paste|selection_set_copy|selection_set_paste)|anim\.world_space_\w+|collection\.(?:exporter|importer)_\w+|particle\.\w*preset\w*|\w+\.(?:bake_image|\w*simulation_nodes\w*|convert_proxy\w*|\w*volume\w*|\w*_image_\w*))$')
+# The only words that an operator may be given: names of things in the scene. One that asks for another word is refused.
+OP_WORDS = {'name', 'type', 'new_collection_name', 'bone_name', 'search', 'replace', 'constraint', 'modifier', 'modifier_name', 'input_name', 'shaderfx', 'pattern', 'collection', 'weight_group', 'data_path', 'group', 'layer', 'attribute', 'attribute_name', 'vertex_group', 'uv_map',
+  'stroke', 'path', 'selection', 'rna_type'}
+# What takes the name of a property as text, and at which place: the name has to be as harmless there as after a dot.
+TOLD = {'foreach_set': 0, 'foreach_get': 0, 'keyframe_insert': 0, 'keyframe_delete': 0, 'ensure': 0, 'key_insert': 1, 'fcurve_ensure_for_datablock': 1, 'new_from_fcurve': 1, 'add': 1}
 
 
 class Refused(Exception):
@@ -57,6 +67,11 @@ def _harmless(name):
   return name[0] != '_' and (name in FINE or not NEVER.search(name))
 
 
+def _own(kind):
+  """Whether a type is part of Blender. What an add-on of the user has registered may run the add-on's code, whatever it is called."""
+  return getattr(kind, '__module__', '').split('.')[0] in ('bpy', 'bpy_types', '_bpy_types', 'bl_operators', 'bl_ui', 'cycles')
+
+
 def _takes_files(props):
   return any(getattr(p, 'subtype', '') in ('FILE_PATH', 'DIR_PATH', 'FILE_NAME') or NEVER.search(p.identifier) and p.identifier not in FINE for p in props)
 
@@ -66,12 +81,14 @@ def attributes():
   """Every attribute name that may stand after a dot: what Blender itself says there is, without all that touches files or code."""
   out = set(METHODS)
   for name in dir(bpy.types):
-    if TYPES_OUT.match(name):
-      continue
-    rna = getattr(getattr(bpy.types, name, None), 'bl_rna', None)
-    if not rna:
+    kind = getattr(bpy.types, name, None)
+    rna = getattr(kind, 'bl_rna', None)
+    if TYPES_OUT.match(name) or not rna or not _own(kind):
       continue
     for p in rna.properties:
+      # Add-ons hang their own on Blender's types; of those only the ones of Cycles are known.
+      if p.is_runtime and not p.identifier.startswith('cycles') and kind.__module__.split('.')[0] != 'cycles':
+        continue
       if getattr(p, 'subtype', '') not in ('FILE_PATH', 'DIR_PATH', 'FILE_NAME'):
         out.add(p.identifier)
     for f in rna.functions:
@@ -90,7 +107,7 @@ def attributes():
   for name, names in MODULES.items():
     out.update(names)
   out.update(dir(random.Random()))
-  out |= {'evaluated_get', 'evaluated_depsgraph_get', 'to_mesh', 'to_mesh_clear', 'matrix_world', 'data', 'context', 'ops', 'temp_override', 'from_pydata', 'materials', 'closest_point_on_mesh', 'ray_cast', 'bl_idname', 'set_sharp_from_angle', 'transform', 'new_from_object', 'calc_loop_triangles', 'type'}
+  out |= DATA | CONTEXT | {'keyframe_insert', 'keyframe_delete', 'is_property_set', 'id_data', 'depsgraph', 'evaluated_get', 'evaluated_depsgraph_get', 'to_mesh', 'to_mesh_clear', 'matrix_world', 'data', 'context', 'ops', 'temp_override', 'from_pydata', 'materials', 'closest_point_on_mesh', 'ray_cast', 'bl_idname', 'set_sharp_from_angle', 'transform', 'new_from_object', 'calc_loop_triangles', 'type'}
   return frozenset(n for n in out if _harmless(n))
 
 
@@ -98,8 +115,12 @@ def operator(module, name):
   """An operator of Blender if it is one of the harmless ones, or what is wrong with it."""
   if module not in OPS:
     return f'bpy.ops.{module} is not allowed; use bob or bpy.data'
-  if not _harmless(name) or re.search(r'drop_named|bake_image|volume|_image_|bake_simulation|geometry_nodes_bake|simulation_nodes|convert_proxy', name):
+  if not _harmless(name) or OPS_OUT.match(f'{module}.{name}'):
     return f'bpy.ops.{module}.{name} is not allowed'
+  # An add-on of the user may have put anything into bpy.ops; only what Blender itself brings is known.
+  made = getattr(bpy.types, f'{module.upper()}_OT_{name}', None)
+  if made and not _own(made):
+    return f'bpy.ops.{module}.{name} belongs to an add-on and is not allowed'
   op = getattr(getattr(bpy.ops, module), name)
   try:
     props = op.get_rna_type().properties
@@ -107,15 +128,29 @@ def operator(module, name):
     return f'there is no bpy.ops.{module}.{name} in this Blender'
   if any(getattr(p, 'subtype', '') in ('FILE_PATH', 'DIR_PATH', 'FILE_NAME') or re.search(r'filepath|directory|^files?$|filename|expression', p.identifier) for p in props):
     return f'bpy.ops.{module}.{name} works with files, which only bob may do'
+  odd = [p.identifier for p in props if p.type in ('STRING', 'COLLECTION', 'POINTER') and p.identifier not in OP_WORDS and '_OT_' not in p.identifier]
+  if odd:
+    return f'bpy.ops.{module}.{name} is not allowed, as it asks for {", ".join(odd)}'
   return op
 
 
-def _chain(node):
+def _brought(tree):
+  """What bob, bpy and their parts are called in this source: {'b': ['bob'], 'ops': ['bpy', 'ops']}"""
+  out = {'bob': ['bob'], 'bpy': ['bpy']}
+  for node in ast.walk(tree):
+    if isinstance(node, ast.Import):
+      out.update((a.asname, [a.name]) for a in node.names if a.asname and a.name in ('bob', 'bpy'))
+    if isinstance(node, ast.ImportFrom) and node.module == 'bpy':
+      out.update((a.asname or a.name, ['bpy', a.name]) for a in node.names)
+  return out
+
+
+def _chain(node, brought):
   out = []
   while isinstance(node, ast.Attribute):
     out.append(node.attr)
     node = node.value
-  return ([node.id] + out[::-1]) if isinstance(node, ast.Name) else []
+  return (brought.get(node.id, [node.id]) + out[::-1]) if isinstance(node, ast.Name) else []
 
 
 def check(source, kit=()):
@@ -129,6 +164,7 @@ def check(source, kit=()):
   except (ValueError, RecursionError, MemoryError) as e:
     return [(0, f'cannot be read: {e}')]
   wrong, kit, known = [], set(kit), None
+  brought = _brought(tree)
   no = lambda node, text: wrong.append((getattr(node, 'lineno', 0), text))
   for node in ast.walk(tree):
     if not isinstance(node, SYNTAX):
@@ -139,11 +175,16 @@ def check(source, kit=()):
     for name in names:
       if name[0] == '_' and name.strip('_'):
         no(node, f'the name “{name}” is not allowed: names must not begin with an underscore')
+      # What stands after bob. and bpy. is judged by that name, so nothing else may bear it.
+      if name in brought and not (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)) and not isinstance(node, (ast.keyword, ast.alias)):
+        no(node, f'“{name}” is a module here; choose another name for yours')
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and hasattr(builtins, node.id) and node.id not in BUILTINS and node.id != 'print':
       if not _defined(tree, node.id):
         no(node, f'“{node.id}” is not allowed here')
     if isinstance(node, ast.Import):
       for a in node.names:
+        if a.asname in ('bob', 'bpy') and a.asname != a.name:
+          no(node, f'{a.name} cannot be called {a.asname}')
         if a.name not in REAL and a.name not in SUBS and a.name not in ('bpy', 'bob'):
           no(node, f'import {a.name} is not allowed; there are bpy, bmesh, mathutils, math, random, colorsys, itertools, functools and bob')
     if isinstance(node, ast.ImportFrom):
@@ -151,6 +192,8 @@ def check(source, kit=()):
       if node.level or (top not in REAL and top not in SUBS and top not in ('bpy', 'bob')):
         no(node, f'from {top} import … is not allowed')
       for a in node.names:
+        if a.asname in ('bob', 'bpy'):
+          no(node, f'{a.name} cannot be called {a.asname}')
         if a.name == '*' and top not in ('bob', 'math'):
           no(node, f'from {top} import * is not allowed')
         if a.name != '*' and (a.name[0] == '_' or top == 'bpy' and a.name not in ('data', 'context', 'ops') or top == 'bob' and kit and a.name not in kit or top in MODULES and a.name not in MODULES[top]):
@@ -159,7 +202,12 @@ def check(source, kit=()):
       if node.attr[0] == '_':
         no(node, f'“.{node.attr}” is not allowed')
         continue
-      chain = _chain(node)
+      if node.attr == 'data_path' and not isinstance(node.ctx, ast.Load):
+        no(node, 'data_path cannot be changed; make a new curve or use keyframe_insert')
+      # A node that is given another bl_idname is that other node once the file is opened again.
+      if node.attr[:3] == 'bl_' and not isinstance(node.ctx, ast.Load):
+        no(node, f'“.{node.attr}” cannot be changed')
+      chain = _chain(node, brought)
       if chain[:2] == ['bpy', 'ops'] and len(chain) > 2:
         if len(chain) == 3 and chain[2] not in OPS:
           no(node, f'bpy.ops.{chain[2]} is not allowed; use bob or bpy.data')
@@ -176,7 +224,7 @@ def check(source, kit=()):
         no(node, f'bpy.{chain[1]} is not allowed; there are bpy.data, bpy.context and bpy.ops')
         continue
       known = known or attributes()
-      if node.attr not in known and node.attr not in kit:
+      if node.attr not in known:
         no(node, f'“.{node.attr}” is unknown in this Blender ({bpy.app.version_string}) or not allowed{_near(node.attr, known)}')
   return sorted(set(wrong))[:12]
 
@@ -212,11 +260,15 @@ class View:
 
 
 def _listed(name, thing, names):
-  names = frozenset(names)
+  names, own = frozenset(names), type('Random', (random.Random,), {})
   def get(key):
     if key not in names:
       raise AttributeError(f'there is no {name}.{key} here')
-    return getattr(thing, key)
+    found = getattr(thing, key)
+    # A real module could be changed for the kit too, and so could the one class here that is written in Python.
+    if isinstance(found, types.ModuleType):
+      return _listed(f'{name}.{key}', found, [n for n in dir(found) if n[0] != '_'])
+    return own if found is random.Random else found
   return View(name, get)
 
 
@@ -228,28 +280,65 @@ def _ops():
       op = operator(m, name)
       if isinstance(op, str):
         raise AttributeError(op)
-      return lambda *a, **k: op(*a, **k)
+      def go(*a, **k):
+        if name in ('modifier_add', 'constraint_add', 'constraint_add_with_targets') and BAD_KIND & {v for v in (*a, *k.values()) if isinstance(v, str)}:
+          raise AttributeError('this kind keeps files of its own and is not allowed')
+        return op(*a, **k)
+      return go
     return View(f'bpy.ops.{m}', get)
   return View('bpy.ops', module)
 
 
 def _new_of(thing):
-  """`x.new`: nodes that read or write files or run code cannot be made, however their name was put together."""
+  """`x.new`: nodes and modifiers that read or write files or run code cannot be made, however their name was put together."""
   make = thing.new
+  kind = getattr(getattr(thing, 'bl_rna', None), 'identifier', '') if isinstance(thing, bpy.types.bpy_prop_collection) else ''
+  if kind in ('ActionFCurves', 'ActionChannelbagFCurves'):
+    return _by_name(make, 0)
+  if kind not in ('Nodes', 'ObjectModifiers', 'ObjectConstraints', 'PoseBoneConstraints'):
+    return make
   def new(*a, **k):
     for v in (*a, *k.values()):
-      if isinstance(v, str) and BAD_NODE.search(v) and isinstance(thing, bpy.types.bpy_prop_collection) and getattr(getattr(thing, 'bl_rna', None), 'identifier', '') in ('Nodes', 'BlendDataTextures', 'BlendDataNodeTrees', 'ObjectModifiers'):
+      if isinstance(v, str) and (BAD_NODE.search(v) if kind == 'Nodes' else v in BAD_KIND):
         raise AttributeError(f'“{v}” is not allowed')
-    return make(*a, **k)
+      if kind == 'Nodes' and isinstance(v, str) and not _own(getattr(bpy.types, v, None)):
+        raise AttributeError(f'“{v}” is no node of this Blender or belongs to an add-on, which is not allowed')
+    made = make(*a, **k)
+    # A later Blender may have more of them: a node with a place for a file, or for a text that is run, goes again.
+    if kind == 'Nodes' and (any(getattr(p, 'subtype', '') in ('FILE_PATH', 'DIR_PATH', 'FILE_NAME') or p.type == 'POINTER' and p.fixed_type.identifier == 'Text' for p in made.bl_rna.properties) or any('FilePath' in type(s).__name__ for s in made.inputs)):
+      text = made.bl_idname
+      thing.remove(made)
+      raise AttributeError(f'“{text}” works with files, which only bob may do')
+    return made
   return new
 
 
+def _by_name(call, place):
+  """A function that is given the name of a property: 'pose.bones["a"].location' is looked at word by word."""
+  def told(*a, **k):
+    path = k.get('data_path', k.get('attr', a[place] if len(a) > place else None))
+    if isinstance(path, str):
+      for word in re.sub(r'\[(?:"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|\d+)\]', '', path).split('.'):
+        if word and word not in attributes():
+          raise AttributeError(f'“{path}” is unknown or not allowed')
+    return call(*a, **k)
+  return told
+
+
+def _told(thing, name):
+  call = getattr(thing, name)
+  return _by_name(call, TOLD[name]) if isinstance(thing, (bpy.types.bpy_struct, bpy.types.bpy_prop_collection, bpy.types.bpy_prop_array)) else call
+
+
 class _Look(ast.NodeTransformer):
+  """Puts the functions above in place of the attributes they watch over."""
   def visit_Attribute(self, node):
     self.generic_visit(node)
-    if node.attr == 'new' and isinstance(node.ctx, ast.Load):
+    if not isinstance(node.ctx, ast.Load) or node.attr != 'new' and node.attr not in TOLD:
+      return node
+    if node.attr == 'new':
       return ast.copy_location(ast.Call(func=ast.copy_location(ast.Name('.new', ast.Load()), node), args=[node.value], keywords=[]), node)
-    return node
+    return ast.copy_location(ast.Call(func=ast.copy_location(ast.Name('.told', ast.Load()), node), args=[node.value, ast.copy_location(ast.Constant(node.attr), node)], keywords=[]), node)
 
 
 def build(source, kit, say=print):
@@ -275,6 +364,6 @@ def build(source, kit, say=print):
     return views[name] if names or '.' not in name else views[name.split('.')[0]]
 
   safe = {n: getattr(builtins, n) for n in BUILTINS}
-  safe.update(print=lambda *a, **_k: say(' '.join(str(x)[:300] for x in a)), __import__=bring)
-  space = {'__builtins__': safe, '__name__': 'source', '.new': _new_of, 'bob': views['bob'], 'bpy': views['bpy'], 'math': views['math'], 'random': views['random'], 'Vector': mathutils.Vector}
+  safe.update(print=lambda *a, **_k: say(' '.join(' '.join(str(x)[:300].split()) for x in a)), __import__=bring)
+  space = {'__builtins__': safe, '__name__': 'source', '.new': _new_of, '.told': _told, 'bob': views['bob'], 'bpy': views['bpy'], 'math': views['math'], 'random': views['random'], 'Vector': mathutils.Vector}
   return lambda: exec(code, space)

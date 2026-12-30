@@ -155,6 +155,8 @@ def main(job):
     bring(job['file'])
   else:
     clean()
+  if job.get('mode') == 'film':
+    return film_only(job, result)
   if job.get('mode') == 'look':
     result['objects'] = describe()
     stage.clear()
@@ -201,6 +203,32 @@ def main(job):
   result['files'].append(dict(path=blend, what='the scene for Blender'))
   files(job, result, title, moves, t0)
   result['ms'] = round((time.time() - t0) * 1000)
+  return result
+
+
+def film_only(job, result):
+  """Builds it again and films it. The quick engine needs a graphics card: without one it draws nothing, or takes Blender down."""
+  sc = bpy.context.scene
+  sc['bob_gpu'] = bool(job.get('gpu'))
+  say('Getting ready to film')
+  run_source(job['source'])
+  tidy()
+  materials.fit()
+  w, h = job['film_size']
+  stage.build(w / h)
+  if job.get('engine') == 'eevee':
+    output.eevee(job['samples'])
+    test = os.path.join(job['out'], 'test.png')
+    output.quick_shot(test, (320, round(320 * h / w)))
+    seen = measure.look(test)
+    os.remove(test)
+    if seen['mean'] < 0.02 or seen['spread'] < 0.004:
+      raise RuntimeError('the quick engine draws nothing here')
+  output.brightness(job['out'], (w, h))
+  path, n, short = output.film(job['out'], job['name'], (w, h), job['samples'], job['seconds'], say)
+  result['files'].append(dict(path=path, what=f'the film, {round(n / sc.render.fps, 1)} seconds' if not short else 'the film'))
+  if short:
+    result['notes'].append('The film was cut short, as this PC needs too long for it.')
   return result
 
 

@@ -19,12 +19,12 @@ def clear():
 clear()
 
 STUDIO = {  # key, fill, rim, world light, floor, warmth of key and rim
-  'soft': (1.0, 0.45, 0.8, 0.45, '#e4e2de', '#fff4e6', '#eaf2ff'),
-  'product': (1.0, 0.7, 1.0, 0.6, '#eef0f2', '#ffffff', '#ffffff'),
-  'warm': (1.1, 0.35, 0.9, 0.35, '#e9d3b8', '#ffe2ba', '#ffd0a0'),
+  'soft': (1.15, 0.26, 0.9, 0.34, '#eceae6', '#fff4e6', '#eaf2ff'),
+  'product': (1.1, 0.42, 1.1, 0.45, '#f4f5f6', '#ffffff', '#ffffff'),
+  'warm': (1.2, 0.24, 1.0, 0.28, '#efd7b8', '#ffe2ba', '#ffd0a0'),
   'dramatic': (1.25, 0.08, 1.8, 0.08, '#2b2d33', '#ffeedd', '#9fc4ff'),
   'dark': (0.8, 0.12, 2.0, 0.06, '#17181b', '#fff2e2', '#b9d2ff'),
-  'cool': (1.0, 0.4, 1.0, 0.4, '#d3dfe8', '#f2f8ff', '#cfe4ff'),
+  'cool': (1.1, 0.28, 1.1, 0.32, '#d3e2ee', '#f2f8ff', '#cfe4ff'),
   'colorful': (0.9, 0.3, 1.8, 0.25, '#3b2c5e', '#ffd6c0', '#5fb8ff'),
 }
 SKIES = {  # sun height, sun strength, sun colour, size of the sun, zenith, horizon, sky strength
@@ -354,7 +354,8 @@ def _outdoor(b, R, az, time, sun, ground, clouds):
   net = Net(t)
   s = net.split(net.node('ShaderNodeTexCoord').outputs['Generated'])
   z = s[2]
-  sky = net.ramp(net.math('ABSOLUTE', z), (0.0, rgb(low)), (0.12, tuple(a * 0.75 + c * 0.25 for a, c in zip(rgb(low), rgb(top)))), (0.55, rgb(top)))
+  # Seen from above, a model on its own stands before a calm, bright ground instead of a second sky.
+  sky = net.ramp(net.math('MAXIMUM', z, 0.0), (0.0, rgb(low)), (0.12, tuple(a * 0.75 + c * 0.25 for a, c in zip(rgb(low), rgb(top)))), (0.55, rgb(top)))
   if clouds and time != 'overcast':
     # Flat clouds that get smaller towards the horizon.
     flat = net.node('ShaderNodeCombineXYZ')

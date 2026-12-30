@@ -108,7 +108,7 @@ module.exports = (ctx) => {
       // What others have made, what they named, and what lay beside it the last time.
       const inputs = collect([...jobs.handed(job), ...files, ...(entryOf?.inputs || [])], path.join(into, 'in'));
       // Some look first at what the user named, a table or their notes. What they find may also change the question, or spare it.
-      const look = looking(job, signal, into, ask, { request: job.text, project: entryOf, given: jobs.givenTo(job), after: inputs.map((i) => i.path), inputs }), ready = (await tool.prepare?.(look)) || {};
+      const look = looking(job, signal, into, ask, { program, request: job.text, project: entryOf, given: jobs.givenTo(job), after: inputs.map((i) => i.path), inputs }), ready = (await tool.prepare?.(look)) || {};
       const asks = { ...tool, asks: ready.asks ?? tool.asks }, always = settings.get('approval') === 'always';
       const allowed = permitted(asks, job, signal);
       if (always) await allowed;
@@ -253,12 +253,12 @@ module.exports = (ctx) => {
           await permitted(tool, job, signal);
           fs.mkdirSync(at, { recursive: true });
           const was = { ...p, source: old.source, options: old.options || {} }, asked = old.request || p.request, ask = asksFor(job, signal), lying = p.inputs || [];
-          const look = looking(job, signal, into, ask, { request: asked, project: was, given: '', after: lying.map((i) => i.path), inputs: lying }), ready = (await tool.prepare?.(look)) || {};
-          const o = (dir) => ({ source: old.source, title: p.title, options: { ...old.options, ...ready.options }, dir, program, signal, project: was, request: asked, given: '', ready, ask, hear: look.hear, inputs: place(lying, dir), sparing: sparing(), step: look.step, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how, who: job.id }) });
+          const look = looking(job, signal, into, ask, { program, request: asked, project: was, given: '', after: lying.map((i) => i.path), inputs: lying }), ready = (await tool.prepare?.(look)) || {};
+          const o = (dir) => ({ source: old.source, title: p.title, options: { ...old.options, ...ready.options }, dir, program, finishes: !!tool.finish, signal, project: was, request: asked, given: '', ready, ask, hear: look.hear, inputs: place(lying, dir), sparing: sparing(), step: look.step, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how, who: job.id }) });
           const made = await tool.make(o(at)), whole = path.join(into, 'whole');
           if (!tool.finish) return made;
           fs.mkdirSync(whole, { recursive: true });
-          return { ...made, ...(await tool.finish(o(whole))) };
+          return { ...made, ...(await tool.finish({ ...o(whole), made: { pictures: [], facts: {}, notes: [], ...made } })) };
         };
         const made = kept.length && kept.every((f) => f.path) && old.version ? { files: kept, pictures: [] } : await again();
         entry = await shelf.put({ facts: old.facts, score: old.score, ...made, tool: tool.key, title: p.title, source: old.source, options: old.options || {}, request: old.request || p.request, inputs: p.inputs || [] }, { project: p, whole: tool.whole, note: noting(undo, book) });

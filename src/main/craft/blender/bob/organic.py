@@ -55,13 +55,14 @@ def fuse(*things, detail=140, soft=6, blend=0.5, name='Body', mat=None, keep_col
     layer = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
     reach, data = cell * (0.35 + 3.0 * blend), []
     import numpy as np
+    whole = BVHTree.FromPolygons(verts, faces)
     for v in o.data.vertices:
-      near = []
+      low = whole.find_nearest(v.co)[3]
+      near, far = [], low * 1.0001 + reach * 3
       for tree, cols in sources:
-        hit = tree.find_nearest(v.co)
+        hit = tree.find_nearest(v.co, far)
         if hit[0] is not None:
           near.append((hit[3], cols[hit[2]]))
-      low = min(d for d, _ in near)
       w = [(math.exp(-((d - low) / reach) ** 2 * 2), c) for d, c in near if d - low < reach * 3]
       t = sum(x for x, _ in w)
       data += [sum(x * c[i] for x, c in w) / t for i in range(3)] + [1.0]

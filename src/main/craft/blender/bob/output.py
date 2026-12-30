@@ -13,9 +13,50 @@ from mathutils import Matrix, Vector
 from . import base, stage
 
 
+QUICK = []
+
+
+def eevee(samples=48):
+  """From here on Blender's quick engine does the pictures, whatever this version calls it."""
+  r = bpy.context.scene.render
+  for name in ('BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'):
+    try:
+      r.engine = name
+    except TypeError:
+      continue
+    QUICK[:] = [name, samples]
+    e = bpy.context.scene.eevee
+    for k, v in dict(taa_render_samples=samples, use_raytracing=True, use_shadows=True, use_fast_gi=True, shadow_ray_count=2, use_volumetric_shadows=False).items():
+      if hasattr(e, k):
+        try:
+          setattr(e, k, v)
+        except (TypeError, AttributeError):
+          pass
+    return
+  raise RuntimeError('there is no quick engine here')
+
+
+def quick_shot(path, size):
+  setup(size, 8)
+  bpy.ops.render.render()
+  _fmt('PNG')
+  bpy.data.images['Render Result'].save_render(path)
+
+
+def brightness(folder, size):
+  """How bright the film should be, found out on a small first picture."""
+  f = os.path.join(folder, 'light.png')
+  picture(f, (320, max(2, round(320 * size[1] / size[0]))), 12, 20)
+  os.remove(f)
+
+
 def setup(size, samples, gpu=False):
   sc = bpy.context.scene
   r = sc.render
+  if QUICK:
+    r.engine = QUICK[0]
+    r.resolution_x, r.resolution_y, r.resolution_percentage = size[0], size[1], 100
+    return 'EEVEE'
   r.engine = 'CYCLES'
   r.resolution_x, r.resolution_y, r.resolution_percentage = size[0], size[1], 100
   c = sc.cycles
@@ -121,7 +162,7 @@ def picture(path, size, samples, seconds=40, tune=True):
   v = sc.view_settings
   if tune and not stage.NOTE['look']:
     kind = stage.NOTE['light'][:2]
-    aim = {'dark': 0.07, 'dramatic': 0.11, 'night': 0.09, 'colorful': 0.16, 'sunset': 0.24, 'evening': 0.18}.get(kind[1], 0.34)
+    aim = {'dark': 0.07, 'dramatic': 0.11, 'night': 0.09, 'colorful': 0.16, 'sunset': 0.24, 'evening': 0.18}.get(kind[1], 0.45)
     mid = float(np.exp(np.mean(np.log(np.clip(lum, 1e-3, 4.0)))))
     v.exposure = float(np.clip(math.log2(aim / max(mid, 1e-4)), -1.6, 1.6)) * 0.75
   glow = any(m.get('bob_glow') and m.users for m in bpy.data.materials)
@@ -247,8 +288,10 @@ def _mp4(files, out, size, fps):
     s = strips.new_image('Film', files[0], 1, 1)
     for f in files[1:]:
       s.elements.append(os.path.basename(f))
-    if hasattr(s, 'frame_final_end'):
+    try:
       s.frame_final_duration = len(files)
+    except AttributeError:
+      s.right_handle = 1 + len(files)
     r = sc.render
     r.resolution_x, r.resolution_y, r.resolution_percentage = *size, 100
     r.fps, r.fps_base = max(1, round(fps)), 1

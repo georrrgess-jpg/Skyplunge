@@ -253,14 +253,14 @@ def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail
     _mark(body, base.rgb(c3), d, leg, seed)
   # what stays apart from the skin: eyes, nose, horns
   er = d['eye'] * eyes * (0.75 + 0.5 * cute) * head
-  ex = hr * (0.52 if k not in ('horse', 'cow', 'deer', 'giraffe', 'rabbit', 'elephant', 'sheep') else 0.74)
+  ex = hr * (0.44 if k not in ('horse', 'cow', 'deer', 'giraffe', 'rabbit', 'elephant', 'sheep') else 0.74)
   for s in (-1, 1):
     p = hc + V((s * ex, -hr * 0.9, hr * (0.14 if not d.get('trunk') else 0.05)))
     e = _eye(er, d.get('iris'))
     way = V((-s * 0.25, 1, 0)) if ex < hr * 0.6 else V((-s * 1.0, 0.75, 0))
     combine.move(e, p - way.normalized() * hr * 1.2)
     _look(e, -way.normalized())
-    combine.stick(e, body, way=way, sink=er * 0.72)
+    combine.stick(e, body, way=way, sink=er * 1.05)
     extra.append(e)
   if nose is not None:
     nr_ = s1 * (0.62 if not d.get('flatnose') else 1.0)
@@ -649,7 +649,7 @@ def person(height=1.7, at=(0, 0, 0), style='cartoon', skin='#e8b48f', hair='shor
     headp.append(paint(sphere((hr * 0.13, hr * 0.17, hr * 0.23), at=hc + V((s * hr * 0.90, hr * 0.06, -hr * 0.10))), S))
   headp.append(paint(sphere((hr * 0.105, hr * 0.15, hr * 0.10), at=hc + V((0, -hr * 0.93, -hr * 0.16))), make('skin', shade(skin, 0.94, 1.1))))
   for s in (-1, 1):
-    headp.append(paint(sphere((hr * 0.17, hr * 0.06, hr * 0.11), at=hc + V((s * hr * 0.46, -hr * 0.735, -hr * 0.33))), make('skin', shade(skin, 0.96, 1.35))))
+    headp.append(paint(sphere((hr * 0.18, hr * 0.05, hr * 0.12), at=hc + V((s * hr * 0.46, -hr * 0.690, -hr * 0.33))), make('skin', shade(skin, 0.96, 1.35))))
   head = fuse(headp, detail=110, soft=5, blend=0.9, name='Head', mat=make('skin', color='attribute'))
   # torso with sleeves
   top = [paint(loft([(0, 0, hipz - 0.012, sw * 0.80 * thick, 0.066 * thick), (0, 0.002, (hipz + shz) / 2, sw * 0.80 * thick, 0.064 * thick), (0, 0.0, shz - 0.055, sw * 0.96, 0.068 * thick), (0, 0.004, shz - 0.012, sw * 0.66, 0.050 * thick)], sides=40, square=0.15), H)]
@@ -730,9 +730,9 @@ def person(height=1.7, at=(0, 0, 0), style='cartoon', skin='#e8b48f', hair='shor
     combine.stick(br, head, way=(0, 1, 0), sink=hr * 0.03)
     extra.append(br)
   mz = hc.z - hr * 0.44
-  m = tube([(-hr * 0.19, 0, mz + hr * 0.055 * smile), (0, -hr * 0.03, mz - hr * 0.05 * smile), (hr * 0.19, 0, mz + hr * 0.055 * smile)], [hr * 0.014, hr * 0.022, hr * 0.014], sides=10, mat=make('matte plastic', '#8a3b35'), name='Mouth')
+  m = tube([(-hr * 0.19, 0, mz + hr * 0.055 * smile), (0, -hr * 0.03, mz - hr * 0.06 * smile), (hr * 0.19, 0, mz + hr * 0.055 * smile)], [hr * 0.016, hr * 0.030, hr * 0.016], sides=10, mat=make('matte plastic', '#7a2b28'), name='Mouth')
   m.location.y = hc.y - hr * 2
-  combine.stick(m, head, way=(0, 1, 0), sink=hr * 0.05)
+  combine.stick(m, head, way=(0, 1, 0), sink=hr * 0.028)
   extra.append(m)
   extra += _hair(hair, hair_color, hc, hr, shz, head, beard)
   J.update(neck=V((0, 0.002, shz + 0.016)), neck_r=0.050 * thick, neck_way=V((0, 0, 1)), head=hc, head_r=hr * 0.95, hat_r=hr * 0.98, hat_z=hr * 0.42, hip=V((0, 0, hipz)), chest=V((0, 0, (hipz + shz) / 2 + 0.03)), neck0=V((0, 0, shz - 0.02)), neck1=V((0, 0, body_h)), nose=hc + V((0, -hr, 0)),
