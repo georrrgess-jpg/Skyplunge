@@ -202,6 +202,6 @@ function follows(text) {
 
 module.exports = {
   key: 'circuit', name: 'Bob’s workbench', makes: 'circuits with Arduino, ESP32 or Pico: sketch, wiring, breadboard picture, diagram', asks: '',
-  critic: 'circuit', brief, more, check, make, wants, follows,
+  critic: 'circuit', glance: false, brief, more, check, make, wants, follows,
   open: (made) => (made.files.find((f) => / wiring(?: v\d+)?\.html$/i.test(f.path)) || made.files[0])?.path,
 };

@@ -161,9 +161,10 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     }
   }
   if (!versions.length) throw new Error('I couldn’t make it.');
-  // The last change has not been seen by anybody yet: a small look at both, side by side, before it may take the place of the other.
+  // What can be measured of a sound or a circuit has been measured by now, and nobody hears it in a picture. For everything else:
+  // the last change has not been seen by anybody yet: a small look at both, side by side, before it may take the place of the other.
   const end = versions.at(-1), before = versions.length > 1 ? critic.best(versions.slice(0, -1)) : null;
-  if (glance && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
+  if (glance && tool.glance !== false && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
   const pick = course.best;
   // What takes long and nobody has to look at, such as the files for a printer, is only made of the version that stays.
   if (tool.finish) {
