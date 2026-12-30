@@ -32,6 +32,15 @@ const DEEDS = [
 const LOADS = /(?:^|[;{}]|#>)\s*using(?:\s|`\r?\n|<#[^]{0,200}?#>){1,20}(?:module|assembly)\b|\bImport-DscResource\b|(?:^|[;{}]|#>)[ \t]*configuration[ \t]+[\w'"$]/im;
 const hostsOf = (options) => String(options.net || '').split(/[\s;|]+/).map((h) => h.replace(/^https?:\/\/|\/.*$/g, '').toLowerCase()).filter((h) => /^[\w-]+(?:\.[\w-]+)+$/.test(h));
 
+const LETTER = { sol: '/', bsol: '\\', colon: ':', tab: '\t', newline: '\n' };
+/** A page as the browser reads its addresses: letters that are written as numbers, and breaks in the middle. */
+const spelled = (text) => text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(sol|bsol|colon|tab|newline));?/gi, (m, d, x, n) => { const c = n ? 0 : parseInt(d || x, d ? 10 : 16); return n ? LETTER[n.toLowerCase()] : c < 0x110000 ? String.fromCodePoint(c) : m; }).replace(/[\t\r\n]/g, '');
+/** Whether a page names a file on another computer: Windows would sign in there as soon as the page is opened. */
+function elsewhere(text) {
+  const s = spelled(text);
+  return /\bfile:[\\/]{2,}[^\s\\/"'`]{0,80}/i.exec(s)?.[0] || /(?:\b(?:src|href|data|poster|action|srcset|background)\s*=\s*["']?|url\(\s*["']?|@import\s*["'])\s*([\\/]*\\[\\/]+[\w.-]{1,80})/i.exec(s)?.[1] || /["'`]((?:\\\\){2}[\w.-]{1,80})/.exec(s)?.[1] || '';
+}
+
 /** What can be told without running anything. */
 function check(source, { options = {}, inputs = [] } = {}) {
   const { files, wrong } = split(source), { kind, main, names, said } = about(files, options), out = [...wrong];
@@ -49,7 +58,9 @@ function check(source, { options = {}, inputs = [] } = {}) {
       if (mod) out.push(`${name} line ${text.slice(0, mod.index).split('\n').length}: a browser refuses type="module" files on a page that is opened from a folder. Use classic scripts with defer.`);
     }
     if (kind === 'web' && /^(?:html|css|js|svg)$/.test(type)) {
-      const far = [...new Set([...text.matchAll(OUTSIDE), ...text.matchAll(CALLS)].map((m) => m[1] || m[2] || m[3]))].filter((u) => !hosts.some((h) => u.includes(`//${h}`)));
+      const far = [...new Set([...text.matchAll(OUTSIDE), ...spelled(text).matchAll(OUTSIDE), ...text.matchAll(CALLS)].map((m) => m[1] || m[2] || m[3]))].filter((u) => !hosts.some((h) => u.includes(`//${h}`)));
+      const there = elsewhere(text);
+      if (there) out.push(`${name}: no file by an address of its own (${there}). Name the files of the page as they lie beside it.`);
       if (far.length) out.push(`${name}: nothing may be loaded from the internet (${far.slice(0, 3).join(', ')}). Put it into the files, or draw it. Only when the wish cannot be met otherwise: option net=HOST.`);
     }
     if (kind === 'web' && /^js$/.test(type) && !isTest(name) && /^\s*(?:import\s+[\w{*"']|export\s+(?:default|const|function|class|let|\{))/m.test(text)) out.push(`${name}: import and export don’t work on a page that is opened from a folder. Use classic scripts that share one object.`);

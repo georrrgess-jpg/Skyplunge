@@ -118,10 +118,16 @@ def text(p):
     return None
 home = norm(real(os.getcwd()))
 lib = tuple(norm(real(p)) for p in {sys.prefix, sys.base_prefix, os.path.dirname(os.__file__)})
+windows = os.name == 'nt'
+def far(p):
+    # Windows signs in to another computer as soon as a path there is looked at, so such a one is never even resolved.
+    if not windows or type(p) is not str: return False
+    q = p.replace('/', '\\').lstrip(' ')
+    return q.startswith('\\\\') and not (q[2:4] == '?\\' and q[5:7] == ':\\')
 def within(p, dirs):
     if type(p) is int: return True
     p = text(p)
-    if p is None: return False
+    if p is None or far(p): return False
     p = norm(real(p))
     return any(p == d or p.startswith(d.rstrip(sep) + sep) for d in dirs)
 def stop(event, args):
@@ -141,6 +147,22 @@ def guard(event, args):
         ok = [a for a in args if text(a) is not None]
         no = not (reads and all(within(a, (home,) + lib) for a in ok)) and not (free and all(within(a, (home,)) for a in ok))
     if no: stop(event, args)
+# Whether a file is there can be asked without the watch hearing of it. The question alone would reach another computer.
+def asks(f, name):
+    def ask(*args, **more):
+        p = args[0] if args else more.get('path')
+        if not (p is None or type(p) in (int, str, bytes)):
+            p = paths['os'].fspath(p)
+            if args: args = (p,) + args[1:]
+            else: more['path'] = p
+        if far(text(p)): stop('os.' + name, (p,))
+        return f(*args, **more)
+    return ask
+if windows:
+    import nt
+    for m in (nt, os, os.path, genericpath):
+        for name in ('stat', 'lstat', 'access', 'readlink', '_getfinalpathname', '_getvolumepathname', '_getfileinformation', '_findfirstfile', '_getdiskusage', '_path_exists', '_path_lexists', '_path_isdir', '_path_isfile', '_path_islink', '_path_isjunction', '_path_isdevdrive', 'exists', 'lexists', 'isdir', 'isfile', 'islink', 'isjunction', 'ismount', 'realpath'):
+            if callable(vars(m).get(name)): setattr(m, name, asks(vars(m)[name], name))
 try: # on Linux this starts programs without telling anybody
     import _posixsubprocess
     _posixsubprocess.fork_exec = lambda *a: stop('subprocess.Popen', ())

@@ -71,7 +71,7 @@ test('a program that writes and writes is ended before the disk is full', async 
   assert.equal(ended, 0);
 });
 
-test('what a program has started ends with it, also when it has gone first itself', { skip: process.platform === 'win32' }, async (t) => {
+test('what a program has started ends with it, also when it has gone first itself', async (t) => {
   const dir = folder(t), mark = path.join(dir, 'alive');
   const child = `setTimeout(()=>require("fs").writeFileSync(${JSON.stringify(mark)},"x"),1500)`;
   await assert.rejects(run(process.execPath, ['-e', `require("child_process").spawn(process.execPath,["-e",${JSON.stringify(child)}],{stdio:"inherit"}).unref()`], { cwd: dir, ms: 600 }), /too long/);
