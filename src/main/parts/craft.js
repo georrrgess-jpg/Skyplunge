@@ -28,6 +28,8 @@ const { voice } = require('../daily/common');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
 const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:in(?! \d| an? | \w+ (?:min|hour|day|week))|as|with(?:out)?|square|an?(?= (?:\w+ )?version| bit| little)|another|different|make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|fix|let|more|less|the|it|now|bigger|larger|smaller|darker|brighter|lighter|simpler|faster|slower|shorter|longer|louder|quieter|fewer|dark|light|notes|speaker notes|insert|delete|drop|shorten|simplify|rewrite|translate|cut|split|merge|combine)\b/i;
+// Begins as a change does, and is said to Bob or about the room.
+const NOT_IT = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|can you|could you),? )*(?:take (?:a |another )?(?:break|nap|rest|seat|note|screenshot)\b|take me\b|(?:play|put on) (?:some|a bit of|my) (?:\w+ )?(?:music|songs?|playlist)\b|(?:another|(?:a )?different|one more|the next) (?:question|topic|subject)\b|(?:less|no more) talk|(?:make|fix) (?:the bed|my printer)\b|(?:merge|combine|split) (?:the|my|these|those|two|both|all)\b[^.]*\b(?:pdfs?|word|excel) (?:files?|documents?)\b|it(?:['’]s| is)\b[^.]*\bin here\b)/i;
 const FRESH_MS = 20 * 60e3; // so long “make it bigger” is about what was made last
 const LATE = 3; // so often something said while the last version was made is taken up before it is handed over
 const SIDE = 1024; // pixels: a picture for the model is no larger, except where only the best will do
@@ -309,7 +311,7 @@ module.exports = (ctx) => {
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
       for (const p of new Set([named(text), last()])) {
         const before = p && craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
-        if (before && (before.sure || ON.test(text)) && before.follows?.(text, p)) return { care: 'certain', run: () => begin(before, text, p) };
+        if (before && !NOT_IT.test(text) && (before.sure || ON.test(text)) && before.follows?.(text, p)) return { care: 'certain', run: () => begin(before, text, p) };
       }
       return null;
     },

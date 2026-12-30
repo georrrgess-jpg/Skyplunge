@@ -228,3 +228,15 @@ test('without a line the job waits, and without a key it says so', async (t) => 
   assert.match(job.problem, /key/);
   b.agent.socket.create = create;
 });
+
+test('what is said to Bob or about the room is no change of what was made last', async (t) => {
+  const photo = require('../src/main/craft/tools/photo');
+  for (const s of ['turn the music up', 'turn up the volume', 'turn it off', 'turn off the light', 'Turn on the lights, please.', 'it’s cold in here', 'turn the heating down', 'turn on dark mode']) assert.equal(photo.follows(s), false, s);
+  for (const s of ['turn it to the left', 'make it brighter', 'turn the light up a bit', 'make it darker', 'turn it into black and white', 'crop it tighter', 'warmer', 'less contrast', 'put my name on it as text']) assert.equal(photo.follows(s), true, s);
+  const b = await withCraft(t), started = [], { aside } = b.jobs;
+  b.jobs.aside = function (text, o) { if (!o?.mark?.tool) return aside.call(this, text, o); started.push(text.charAt(0).toUpperCase() + text.slice(1)); return { id: 'x', over: Promise.resolve() }; };
+  b.craft.shelf.all = [{ id: 'a', tool: 'pretend', title: 'Fox', source: '1', files: [], folder: '', version: 1, at: Date.now() }];
+  await b.talk.submit('give it a long red tail');
+  for (const s of ['take a break', 'take me to the settings', 'now play some music', 'another question', 'less talking please', 'merge the two pdf files', 'fix my printer']) await b.talk.submit(s), await b.idle();
+  assert.deepEqual(started, ['Give it a long red tail']);
+});
