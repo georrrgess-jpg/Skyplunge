@@ -66,8 +66,9 @@ function source(ctx, signal, text) {
   const origin = view.current(ctx), { id } = origin, account = talk.account, generation = ctx.settings.keyGeneration;
   const pointer = sameId(under, id) && sameId(raw.windowAt(point.x, point.y), id) ? point : null;
   const patches = new Map();
-  let linked, lastRead = 0, reading = false;
+  let linked, lastRead = 0, reading = false, secret = false;
   function current() {
+    if (secret) throw Error('Private');
     const area = input.frame(id);
     if (!valid(area) || area.w < 120 || area.h < 72 || area.w * area.h > 32e6 || ctx.eyes?.restricted?.(null) ||
         agent.assistPrivate?.() || account !== talk.account || generation !== ctx.settings.keyGeneration ||
@@ -139,7 +140,10 @@ function source(ctx, signal, text) {
         const found = seen.get(r.key);
         if (found) patches.set(r.key, sample(frame, found.box));
       }
-    } catch {} finally { reading = false; lastRead = Date.now(); }
+    } catch (e) {
+      // Only a reading that failed may be made again. What has turned private ends the lesson.
+      if (e?.message === 'Private') secret = true;
+    } finally { reading = false; lastRead = Date.now(); }
   }
   async function pixels(target, wanted, saved) {
     const area = target.area, width = widthOf(area);

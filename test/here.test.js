@@ -69,10 +69,10 @@ test('UIA skips private fields and ambiguous browser controls, binds images, ign
 });
 
 function rig(exe = 'winword') {
-  const desk = { area: { x: 0, y: 0, w: 800, h: 520 }, id: 7, pid: 2, pointer: { x: 300, y: 250 }, seen: [row, { ...row, name: 'Returns', y: 350 }],
+  const desk = { area: { x: 0, y: 0, w: 800, h: 520 }, id: 7, pid: 2, pointer: { x: 300, y: 250 }, stamp: 1, seen: [row, { ...row, name: 'Returns', y: 350 }],
     title: 'Synthetic example', calls: [], sent: [], captions: [], keys: new Map(), time: 0, answer: [sentence, { ...sentence, subject: 2, mark: 'underline', say: 'Here are the returns.' }] };
   const front = () => ({ exe, id: desk.id, title: desk.title, front: true });
-  const raw = { frontWindow: front, pidOf: () => desk.pid, foreground: () => desk.id, windowAt: () => desk.cover || desk.id, cursor: () => desk.pointer };
+  const raw = { frontWindow: front, pidOf: () => desk.pid, foreground: () => desk.id, windowAt: () => desk.cover || desk.id, cursor: () => desk.pointer, inputStamp: () => desk.stamp };
   const talk = Object.assign(new EventEmitter(), { active: true, use() {}, addCost() {} });
   talk.on('local-caption', (v) => desk.captions.push(v.text));
   let bounds = { x: 0, y: 0, width: 1280, height: 719 };
@@ -102,7 +102,7 @@ function rig(exe = 'winword') {
     screen: { getDisplayNearestPoint: display }, eyes: { physicalBounds: (d) => d.id === 1 ? d.bounds : { x: -1920, y: -150, width: 1920, height: 1200 } },
     toDip: (p) => p, electron: { nativeImage, globalShortcut: { register: (k, fn) => { desk.keys.set(k, fn); return true; }, unregister: (k) => desk.keys.delete(k) } },
   };
-  desk.api = part(ctx, { now: () => desk.time, every: (fn, ms) => { desk.tick = async () => { desk.time += ms; return fn(); }; assert.ok(ms < 50); } });
+  desk.api = part(ctx, { now: () => desk.time, every: (fn, ms) => { desk.rest = async () => { desk.time += ms; return fn(); }; desk.tick = () => (desk.stamp++, desk.rest()); /* they have scrolled or typed */ assert.ok(ms < 50); } });
   desk.say = (text, direct = 'spoken') => talk.daily.here.match(text, { direct })?.run();
   desk.start = () => desk.say('Explain this right here');
   desk.last = () => desk.sent.at(-1);
@@ -264,9 +264,8 @@ test('private or indirect requests never send a frame, and concurrent close, foc
   let release;
   r.delay = () => new Promise((resolve) => { release = resolve; });
   const pending = r.tick();
-  await r.tick();
-  await r.tick();
-  assert.equal(r.last().off, true);
+  for (let i = 0; i < 6; i++) await r.tick();
+  assert.equal(r.last().off, true, 'a scroll that no reading has followed yet');
   r.id = 8;
   await r.tick();
   release();
@@ -278,13 +277,13 @@ test('private or indirect requests never send a frame, and concurrent close, foc
 
 test('a slow initial read never draws its stale match and does not call the model twice', async () => {
   const r = rig();
-  r.during = () => { r.delay = () => { r.time += 130; }; };
+  r.during = () => { r.delay = () => { r.time += 900; }; };
   await r.start();
   assert.equal(r.sent.length, 0);
   assert.equal(r.calls.length, 1);
   assert.equal(r.api.up, false);
   const second = rig();
-  second.during = () => { second.delay = () => { second.time += 140; second.delay = null; }; };
+  second.during = () => { second.delay = () => { second.time += 900; second.delay = null; }; };
   await second.start();
   assert.ok(second.last().box);
   assert.equal(second.calls.length, 1);
@@ -309,7 +308,7 @@ test('same-size window drag updates before a slow re-read, stale results cannot 
   assert.equal(r.last().off, true);
   r.delay = undefined;
   r.seen = [{ ...row, x: -1545, y: 120, w: 120, h: 36 }];
-  await r.tick();
+  await pass(r, 5); // once it has come to rest there
   assert.deepEqual(r.last().box, { x: 210, y: 168, w: 80, h: 24 });
   r.api.clear();
 });
@@ -330,4 +329,112 @@ test('drop ungrounded steps, enforce three marks, refuse an export if a scroll r
   assert.ok(!r.sent.some((s) => s.png));
   assert.match(r.captions.at(-1), /couldn’t save/);
   r.api.clear();
+});
+
+/** What a reading takes, with ticks going on meanwhile as they do on a real PC. */
+function slowly(r, ms) {
+  r.reads = 0;
+  r.delay = async () => {
+    r.reads++;
+    for (let n = 0, end = r.time + ms; r.time < end && n < 5000; n++) await new Promise(setImmediate);
+  };
+}
+/** So many ticks go by. @param each what happens before each of them, true: it was something with the mouse or the keys */
+async function pass(r, ticks, each = () => false) {
+  for (let i = 1; i <= ticks; i++) {
+    void (each(i) ? r.tick() : r.rest());
+    for (let n = 0; n < 6; n++) await new Promise(setImmediate);
+  }
+}
+async function begin(r) {
+  void r.start();
+  await pass(r, 60);
+  assert.ok(r.last()?.box, r.captions.at(-1));
+}
+
+for (const ms of [20, 90, 200, 330]) test(`a reading that takes ${ms} ms: the marks stay, the keys stay, and he reads far less than all the time`, async () => {
+  const r = rig();
+  slowly(r, ms);
+  await begin(r);
+  const drawn = r.sent.length, keys = [...r.keys.keys()];
+  r.reads = 0;
+  await pass(r, 312);
+  assert.equal(r.sent.length, drawn, 'nothing is hidden or drawn anew while nothing happens');
+  assert.deepEqual([...r.keys.keys()], keys);
+  assert.ok(r.reads >= 5 && r.reads <= 20, r.reads + ' readings in ten seconds');
+  r.stamp++; // the key itself, and letting go of it
+  r.keys.get('Right')();
+  await pass(r, 40, (i) => i === 3);
+  assert.equal(r.last().n, 2);
+  assert.ok(!r.sent.some((s) => s.off));
+  r.api.clear();
+});
+
+test('a scroll: with quick readings the marks follow, with slow ones they hide until he knows where they belong, and the keys stay', async () => {
+  for (const [ms, hides] of [[20, false], [330, true]]) {
+    const r = rig();
+    slowly(r, ms);
+    await begin(r);
+    r.sent.length = 0;
+    r.seen[0] = { ...row, y: 194 };
+    await pass(r, 40, (i) => i <= 5);
+    assert.equal(r.sent.some((s) => s.off), hides, ms + ' ms');
+    assert.equal(r.last().box?.y, 182);
+    assert.ok(r.keys.size);
+    // A mouse that only moves about changes nothing.
+    r.sent.length = r.reads = 0;
+    await pass(r, 30, (i) => (r.pointer = { x: 300 + i, y: 250 }));
+    assert.equal(r.sent.length, 0);
+    assert.ok(r.reads <= 2, r.reads + ' readings');
+    r.api.clear();
+  }
+});
+
+test('marks go at once when the window is resized, closed, covered by a menu or turns private, however long he rests between readings', async () => {
+  for (const [what, change] of [['resized', (r) => { r.area = { ...r.area, w: 700 }; r.delay = () => new Promise(() => {}); }], ['closed', (r) => { r.id = 8; }],
+    ['menu', (r) => { r.ctx.input.raw.popupsOver = () => [3]; }], ['private', (r) => { r.title = 'Example - InPrivate'; }]]) {
+    const r = rig();
+    await r.start();
+    assert.ok(r.last().box);
+    change(r);
+    void r.rest();
+    assert.equal(r.last().off, true, what);
+    r.api.clear();
+  }
+});
+
+test('a window that is dragged takes its marks along, and is not read again and again on the way', async () => {
+  const r = rig();
+  slowly(r, 90);
+  await begin(r);
+  r.sent.length = r.reads = 0;
+  r.ctx.input.raw.buttonDown = () => true;
+  await pass(r, 20, (i) => {
+    r.area.x += 10;
+    r.seen[0] = { ...r.seen[0], x: r.seen[0].x + 10 };
+    return (r.pointer = { x: 300 + 10 * i, y: 250 });
+  });
+  assert.ok(!r.sent.some((s) => s.off));
+  assert.equal(r.last().box.x, 260 + 200);
+  assert.ok(r.reads <= 3, r.reads + ' readings');
+  r.api.clear();
+});
+
+test('a picture that shows something private when it is read again ends the lesson', async () => {
+  const r = rig('code');
+  r.seen = [{ ...row, type: 50030 }];
+  let text = null;
+  r.ctx.agent.reader = { able: true, read: async () => ({ w: r.area.w, h: r.area.h, lines: text || ocr(...r.lines[0]) }) };
+  r.ctx.translation = { wrap: async () => Buffer.from('synthetic') };
+  r.lines = [[230, 245]];
+  await r.start();
+  assert.equal(r.api.up, true, r.captions.at(-1));
+  text = [[{ text: 'AK' + 'IA' + 'ABCDEFGHIJKLMNOP', x: 9, y: 9, w: 90, h: 9 }]];
+  r.lines = [];
+  r.time += 600;
+  await r.tick();
+  await new Promise((done) => setTimeout(done, 30));
+  await r.tick();
+  assert.equal(r.api.up, false);
+  assert.equal(r.keys.size, 0);
 });
