@@ -57,7 +57,7 @@ test('a request brings the line it needs', () => {
     ['change the shortcut for save', /ctrl\+k ctrl\+s/], ['make a build task', /Tasks: Configure Task/], ['use a dark theme', /ctrl\+k ctrl\+t/],
   ]) says(code, text, way);
   for (const [text, way] of [
-    ['approve this pull request', /pull\/N\/files/], ['merge this pull request', /Merging:.*confirm/], ['why did the build fail', /is:failure/], ['draft a release for version 2', /releases\/new\?tag/], ['host this as a website with Pages', /settings\/pages/], ['open a codespace', /stop it/], ['which issues are assigned to me', /issues\/assigned/], ['report a bug', /issues\/new\?title/],
+    ['approve this pull request', /pull\/N\/files/], ['merge this pull request', /Merging:.*confirm/], ['why did the build fail', /is:failure/], ['draft a release for version 2', /releases\/new\?tag/], ['host this as a website with Pages', /settings\/pages/], ['open a codespace', /stop it/], ['which issues are assigned to me', /issues\/assigned/], ['report a bug', /issues\/new\?title/], ['clone this repo', /git clone/],
   ]) says(github, text, way);
   says({ title: 'Docker Desktop', exe: 'docker desktop' }, 'why does the database container stop', /exit code/);
   says({ title: 'Docker Desktop', exe: 'docker desktop' }, 'free up disk space', /DATA of databases/);
@@ -91,6 +91,7 @@ test('what is not needed stays out', () => {
   for (const text of ['explain this file', 'what does this do', 'write a function that adds two numbers', 'fix the first error']) assert.deepEqual(keys(code, text).filter((k) => /^vscode \d/.test(k)), [], text);
   assert.deepEqual(keys(page('BBC News'), 'what is the weather in Leeds').filter((k) => mine.some((p) => p.key === k.split(' ')[0])), []);
   assert.deepEqual(keys({ title: 'Docker Desktop', exe: 'docker desktop' }, 'what is this').filter((k) => /\d/.test(k)), []);
+  assert.deepEqual(keys(page('me/site: A site'), 'what changed in the last release').filter((k) => /^github \d/.test(k)), []);
   for (const p of mine) assert.ok(recipes(p.key, 'delete, export, build, merge, test, debug and publish it all').length <= 2, p.key);
 });
 
