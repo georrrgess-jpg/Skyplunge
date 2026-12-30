@@ -362,8 +362,8 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
     const w = m.img.naturalWidth, hh = m.img.naturalHeight;
     if (!w) return;
     // Of a window one sees the piece he is at, of something that is made the whole.
-    const whole = job.kind === 'craft', k = Math.max(W / w, H / hh) * (whole ? 1 : CLOSER), x = Math.min(1, Math.max(0, job.spot?.x ?? (whole ? 0.5 : 0.3))) * w * k, y = Math.min(1, Math.max(0, job.spot?.y ?? (whole ? 0.5 : 0.2))) * hh * k;
-    const left = Math.min(0, Math.max(W - w * k, W * 0.42 - x)), over = Math.min(0, Math.max(H - hh * k, H * 0.5 - y));
+    const whole = job.kind === 'craft', fits = whole && w < hh * 1.45, k = fits ? Math.min(W / w, H / hh) : Math.max(W / w, H / hh) * (whole ? 1 : CLOSER), x = Math.min(1, Math.max(0, job.spot?.x ?? (whole ? 0.5 : 0.3))) * w * k, y = Math.min(1, Math.max(0, job.spot?.y ?? (whole ? 0.5 : 0.2))) * hh * k;
+    const left = fits ? (W - w * k) / 2 : Math.min(0, Math.max(W - w * k, W * 0.42 - x)), over = Math.min(0, Math.max(H - hh * k, H * 0.5 - y));
     Object.assign(m.img.style, { width: `${w * k}px`, height: `${hh * k}px`, translate: `${left}px ${over}px` });
     if (whole) return void (m.him.style.translate = `${Math.round(W * 0.88)}px ${Math.round(H * 0.72)}px`);
     m.him.style.translate = `${Math.round(Math.min(W - 24, Math.max(24, left + x + 26)))}px ${Math.round(Math.min(H - 22, Math.max(22, over + y + 8)))}px`;
