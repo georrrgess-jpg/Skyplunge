@@ -241,7 +241,24 @@ on('what was written is worked over with one request, and nobody looks at the sc
   assert.match(last(w), /^I’ll make it with the slide studio/, 'something new, and the essay stays');
   await w.over();
   await w.tell('put the essay into Word');
+  await w.over();
   assert.match(last(w), /“Essay about foxes” as a Word document/);
+});
+
+on('a piece says which thing is meant: the last slide, the drums, the headline', {}, async (w) => {
+  await w.tell('write an essay about foxes and make slides from it');
+  await w.over();
+  await w.tell('the last slide is wrong, it should say thank you');
+  assert.match(last(w), /^I’ll change “slides/);
+  assert.match(w.jobs.asides.at(-1).text, /it should say thank you$/, 'these words are not politeness');
+  await w.over();
+  await w.tell('make a poster for my yard sale and a beat');
+  await w.over();
+  await w.tell('make the headline bigger and the drums quieter');
+  assert.equal(last(w), 'I’ll change “poster for my yard sale” and “beat”.');
+  await w.over();
+  await w.tell('the date is wrong, it’s the 5th');
+  assert.equal(last(w), 'I’ll change “poster for my yard sale”.', 'a beat has no date');
 });
 
 on('what was stopped or paused can go on', {}, async (w) => {

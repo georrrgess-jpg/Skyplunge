@@ -10,7 +10,7 @@ const planner = require('./plan');
 const { SCENES } = require('../craft/parts');
 const { begins, JOINT, POLITE, LEAD, COUNTED, place, LEANS, FRONT } = require('./wishes');
 
-const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/,? (?:please|thanks|thank you)$/i, '');
+const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|thanks|thank you)$/i, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const singular = (w) => w.toLowerCase().replace(/(?:ies)$/, 'y').replace(/(?<=s|x|sh|ch)es$|(?<!s|u|i)s$/, '');
 const tool = (p) => { const key = planner.maker?.wanted(p); return key ? `craft:${key}` : ''; };
@@ -54,14 +54,14 @@ const ROWS = [['model', 'render', 'sculpture', 'scene', 'figure', '3d', 'sculpt'
   ['video', 'film', 'clip', 'movie', 'trailer', 'reel', 'short'], ['picture', 'image', 'photo', 'poster', 'logo', 'flyer', 'banner', 'graphic', 'cover', 'thumbnail', 'illustration', 'collage'], ['essay', 'article', 'text', 'paper', 'story', 'report', 'letter', 'write-up', 'document', 'poem', 'speech', 'script'],
   ['chart', 'plot', 'graph', 'diagram', 'figure'], ['notebook', 'analysis'], ['website', 'site', 'page', 'webpage'], ['app', 'game', 'program', 'tool'], ['flashcard', 'card', 'deck'], ['table', 'list', 'comparison', 'sheet', 'spreadsheet', 'result', 'research', 'finding', 'compare', 'find', 'finding']];
 const PICTURED = /\b(?:render|picture|image|photo|screenshot|snapshot|shot|figure)s?\b/i;
-/** Before "about foxes" stands what it is, after it what it is about. */
-const headOf = (p) => p.split(/\b(?:about|on|of|for|with|in|from|that|which|to)\b/i)[0];
+/** Before "about foxes" stands what it is, after it what it is about. "The essay into slides" is slides. */
+const headOf = (p) => p.replace(/^[^,.]{2,60}? into (?=\S)/i, '').split(/\b(?:about|on|of|for|with|in|from|that|which|to)\b/i)[0];
 const words = (s) => (s.toLowerCase().match(/[\p{L}\d][\p{L}\d-]*/gu) || []).map(singular);
 const EMPTY = new Set(['make', 'write', 'create', 'build', 'the', 'and', 'for', 'about', 'with', 'from', 'into', 'some', 'that', 'this', 'short', 'long', 'good', 'nice', 'small', 'little', 'new', 'high', 'quality', 'low', 'poly', 'blender', 'word', 'minute', 'second']);
 const KEEPS = /^(?:make|create|build|design|model|sculpt|code|program|write|draft|compose|produce|develop|generate|prepare|come up with|put together|render|animate|draw|record)(?: me| us)? (?=(?:an?|the|some|my|our) )/i;
 /** "Low-poly fox" for "Build a low-poly fox in Blender": what he calls it in the list and when he speaks of it. */
 function called(text) {
-  const t = text.split('\n')[0].replace(KEEPS, '').replace(/^(?:make|create|build|write|draft|compose) /i, '').replace(/^(?:an?|the|some|my|our) /i, '').replace(/ (?:in|with|using) (?:blender|word|excel|powerpoint|photoshop|jupyter|fl studio|ableton(?: live)?|bandlab|canva|tinkercad)\b/i, '').replace(/ (?:from|of|about|for|with|out of|based on) (?:it|that|this|them|both|those|these)$/i, '').trim();
+  const t = text.split('\n')[0].replace(/^(?:turn|make|convert|change) (?:the |my |this |that )?([^,.]{2,30}?) into (?:an? |some )?([^,.]{3,30})$/i, (_, a, b) => (/^(?:it|them|both|everything)$/i.test(a) ? b : `${b} from the ${a}`)).replace(KEEPS, '').replace(/^(?:make|create|build|write|draft|compose) /i, '').replace(/^(?:an?|the|some|my|our) /i, '').replace(/ (?:in|with|using) (?:blender|word|excel|powerpoint|photoshop|jupyter|fl studio|ableton(?: live)?|bandlab|canva|tinkercad)\b/i, '').replace(/ (?:from|of|about|for|with|out of|based on) (?:it|that|this|them|both|those|these)$/i, '').trim();
   return t.length > 3 && t.length < 60 ? capital(t) : '';
 }
 /** By which words a part can be meant: { is: what it is, about: what it is of } */

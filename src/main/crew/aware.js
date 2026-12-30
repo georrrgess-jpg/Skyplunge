@@ -8,7 +8,7 @@ const { clauses } = require('./clauses');
 const { begins } = require('./wishes');
 
 const HI = '(?:(?:ok(?:ay)?|hey|and|so|now|oh|alright|bob|please|wait|actually|then|can you|could you|would you|just|also|hmm)[, ]+)*';
-const tidy = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/,? (?:please|bob|thanks|thank you|for me|right now|now|yet|by now)$/i, '').replace(new RegExp(`^${HI}`, 'i'), '');
+const tidy = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|bob|thanks|thank you|for me|right now|now|yet|by now)$/i, '').replace(new RegExp(`^${HI}`, 'i'), '');
 /** "No wait, keep the beat", said after it was dropped. @returns its name, "it", or '' */
 const KEEP = /^(?:(?:no|stop|sorry|hold on|never ?mind|on second thought)[, ]+)*(?:(?:wait|actually|sorry|hold on)[, ]+)*(?:(?:please )?(?:keep|bring back|go on with|continue with|do make|make|don't (?:drop|stop|cancel|forget)|i (?:do |still )?want)) ((?:the|my|that) [\w' -]{2,40}?|it|that)(?: after all| anyway| back| again)*$/i;
 /** "Go on", "continue with them": said to nothing but what was paused or stopped. */
@@ -44,14 +44,22 @@ const LATER = re(`${THE} (?:can wait|has time|is not (?:so )?urgent|isn't (?:so 
 const NTH = { first: 1, one: 1, second: 2, two: 2, third: 3, three: 3, fourth: 4, four: 4, fifth: 5, five: 5, last: 'last', latest: 'last', newest: 'last', previous: 'before', earlier: 'before', old: 'before', 'one before': 'before' };
 const OF = `(?: (?:of|for|from) ${THE})?`, BACK = '(?:use|take|keep|bring back|go back to|go with|return to|get me|give me|show me|restore|i (?:like|liked|prefer|want|preferred))';
 const VERSION = [re(`${BACK} (?:the )?(first|second|third|fourth|fifth|last|latest|newest|previous|earlier|old|one before)(?: (?:version|one|draft|try))${OF}(?: (?:again|better|more|instead|back))?`), re(`${BACK} version (one|two|three|four|five|\\d)${OF}(?: (?:again|better|more|instead|back))?`), re(`${BACK} (?:the )?version (before)(?: (?:that|this|it))?${OF}`)];
-const CHANGE = /^(?:make|add|give|remove|take (?:away|off|out)|change|turn|put|let|move|rotate|colou?r|paint|swap|replace|shorten|lengthen|speed up|slow down|extend|use (?=an? |more |less |another )|increase|decrease|raise|lower|round|cut|fix|darken|brighten|lighten|soften|sharpen|scale|shrink|enlarge|repeat|leave out|include|set|translate|rewrite|rephrase|reword|simplify|expand|improve|correct|proofread|(?:save|export|convert)(?= .* (?:as|to|into) (?:an? )?(?:\.?(?:pdf|png|jpe?g|svg|psd|mp3|wav|flac|midi?|stl|glb|obj|fbx|step|gif|mp4)|transparent)\b))\b/i;
+const CHANGE = /^(?:delete (?=.*\bslide\b)|make|add|give|remove|take (?:away|off|out)|change|turn|put|let|move|rotate|colou?r|paint|swap|replace|shorten|lengthen|speed up|slow down|extend|use (?=an? |more |less |another )|increase|decrease|raise|lower|round|cut|fix|darken|brighten|lighten|soften|sharpen|scale|shrink|enlarge|repeat|leave out|include|set|translate|rewrite|rephrase|reword|simplify|expand|improve|correct|proofread|(?:save|export|convert)(?= .* (?:as|to|into) (?:an? )?(?:\.?(?:pdf|png|jpe?g|svg|psd|mp3|wav|flac|midi?|stl|glb|obj|fbx|step|gif|mp4)|transparent)\b))\b/i;
 /** "Put the logo on a mug", "make a letterhead with the logo": the thing goes into another one and stays as it is, which is for ./made.js. "Into the corner" is a change to it. */
 const AWAY = /^(?:put|add|insert|place|paste|use|include) (.+?) (?:in|into|on|onto|to|under|behind) (?:an?|my|our|some|another) (?!(?:bit|little)\b)\S/i, ANEW = /^(?:make|create|build|design)(?: me| us)? (?:an?|another|some|two|three) (?!(?:\w+ )?(?:version|variant|variation|copy)\b)(?:[\w-]+ ){1,5}?(?:with|from|of|for|about|under|on|to go with|based on|around) (?:the|my|that|this) /i;
 /** "The beat should be slower", "the fox needs a longer tail". */
 const SHOULD = /^((?:the|my|that|this) [\w' -]{2,40}?) (?:should|needs?|has to|must|could|ought to) (?:be |have |to be |to have |get |sound |look )?\S/i;
 const AS_SAID = /^((?:the|my) (?!same\b)[\w-]+(?: [\w-]+)?) (?:a (?:bit|little) |much |slightly |even )?(?:[a-z]+er|more [a-z]+|less [a-z]+|louder|warmer)$/i;
+/** Pieces of a thing that say what it is: "the last slide" is one of the slides, "the drums" are in the beat. */
+const PIECES = [
+  ['craft:slides', /\b(?:(?:first|second|third|fourth|fifth|sixth|last|next|title|opening|closing|final) slide|slide (?:number )?(?:\d+|one|two|three|four|five|six)|a (?:new )?slide)\b/i],
+  ['craft:music', /\b(?:the|my) (?:drums?|chorus|verse|bass ?line|melody|hi-?hats?|kick|snare|tempo)\b/i],
+  ['craft:picture', /\b(?:the|my) (?:headline|slogan|tagline)\b/i],
+];
+/** Pieces that nearly everything has: these are of what was made last. */
+const OF_ALL = /^(?:the|my) (?:(?:whole|main|big|small) )?(?:date|time|name|address|title|text|font|letters|background|colou?rs?|layout|spelling|price|numbers?)$/i, PIECE_MS = 3600e3;
 /** "The fox is too small", "the beat is boring". */
-const COMPLAINT = /^((?:the|my) [\w' -]{2,40}?) (?:is|are|looks?|sounds?|seems?) (?:(?:way|much|a bit|a little|far|still|kind of|really|very|just|so) )*(?:too \w+|not (?:[\w]+ ){1,2}enough|boring|ugly|wrong|weird|bad|off|blurry|crooked|cut off|broken|unreadable|missing .+)(?:[,.]? .*)?$/i;
+const COMPLAINT = /^((?:the |my |(?=slide \w+ ))[\w' -]{2,40}?) (?:is|are|looks?|sounds?|seems?) (?:(?:way|much|a bit|a little|far|still|kind of|really|very|just|so) )*(?:too \w+|not (?:[\w]+ ){1,2}enough|boring|ugly|wrong|weird|bad|off|blurry|crooked|cut off|broken|unreadable|missing .+)(?:[,.]? .*)?$/i;
 /** What is only done to a text, and what "it" can be to have that done. */
 const TEXTUAL = /^(?:translate|rewrite|rephrase|reword|correct|proofread)\b/i, AS_TEXT = /\b(?:shorter|longer|simpler|clearer|funnier|easier|friendlier|formal|casual|serious|personal|better|sentences?|paragraphs?|words|chapters?|conclusion|introduction|summary|quotes?|examples?|sources|in (?:english|spanish|french|german|italian|portuguese|dutch)|for (?:kids|children|beginners))\b/i;
 /** "Put the essay into Word" leaves the text as it is. */
@@ -138,7 +146,7 @@ function aware(text, { live = [], made = [], others = [], programs = [], stray =
   }
   if (crafts.length && !stray && WHOLE.some((r) => r.test(t))) return live.length > 1 ? { act: 'several', list: live.slice(0, 4).map((x) => ({ act: 'how', items: [x] })) } : { act: 'how', items: live };
   for (const r of DONE_YET) { const what = mine(r), items = what ? [...who(what, made, programs), ...who(what, others, programs)] : []; if (items.length) return { act: 'how', items: items.slice(-1), over: true }; }
-  return changing(t, { together: () => (together(live).length > 1 ? together(live) : together(made)), live, find, stray, into: (phrase) => [...find(phrase), ...who(phrase, others, programs)] });
+  return changing(t, { of: (kind) => { const is = (j) => (kind ? j.kind === kind : isCraft(j.kind) && !/^craft:(?:music|audio)$/.test(j.kind)); return live.findLast(is) || made.findLast((j) => is(j) && Date.now() - (j.entry?.at || 0) < PIECE_MS); }, together: () => (together(live).length > 1 ? together(live) : together(made)), live, find, stray, into: (phrase) => [...find(phrase), ...who(phrase, others, programs)] });
 
   /** What came of the last wish that made something. */
   function together(list) {
@@ -160,7 +168,7 @@ function aware(text, { live = [], made = [], others = [], programs = [], stray =
 }
 
 /** "Make the fox bigger and the beat slower": each for its own thing, or none of it at all. */
-function changing(t, { live, find, stray, into, together }) {
+function changing(t, { live, find, stray, into, together, of }) {
   if (ELSEWHERE.test(t) || ANEW.test(t) || /^(?:make|create|build|write|design)(?: me)? another (?!(?:one|version|copy|draft|try|verse|chorus|slide|page|bit)\b)/i.test(t)) return null;
   const goes = AWAY.exec(t);
   if (goes && !/ (?:of|from) /i.test(goes[1]) && (/^(?:the|it|them)\b/i.test(goes[1]) || find(goes[1]).length)) return null;
@@ -183,6 +191,11 @@ function changing(t, { live, find, stray, into, together }) {
     if (to?.length && (/^(?:it|that|this|them)$/i.test(join[1]) || find(/\b(?:of|from) (.+)$/i.exec(join[1])?.[1] || join[1]).length)) return null; // one goes into the other
     // Writing is only meant by its own name: "make the text bold" is about what is in front.
     for (const ph of named ? [named] : phrases(p)) if ((items = find(ph).filter((j) => (isCraft(j.kind) && !TEXTUAL.test(p)) || ph.split(' ').slice(1).some((w) => `${j.title} ${j.text}`.toLowerCase().includes(w.toLowerCase())))).length) { phrase = ph; break; }
+    const piece = !stray && PIECES.find(([kind, r]) => r.test(p) && !items.some((j) => j.kind === kind)), whose = piece && of(piece[0]);
+    if (whose) items = [whose];
+    if (!items.length && !stray && COMPLAINT.test(p) && OF_ALL.test(named)) items = [of('')].filter(Boolean);
+    // "The last slide is wrong, it should say thank you": that same one.
+    if (list.length && /^(?:it|that|this)$/i.test(named || '')) items = list.at(-1).items;
     // "Make the logo bigger on the poster": it is the poster that changes.
     const on = items.length && / (?:on|in) ((?:the|my) [\w-]+)$/i.exec(p)?.[1], where = on ? find(on).filter((j) => isCraft(j.kind)) : [];
     if (where.length === 1) items = where;
