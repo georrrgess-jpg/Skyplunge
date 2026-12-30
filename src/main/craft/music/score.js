@@ -366,13 +366,21 @@ function compile(source, { title = 'Song' } = {}) {
   let ch = 0;
   for (const t of all) if (!t.drum) { t.channel = ch; ch = (ch + 1) % 16; if (ch === 9) ch = 10; }
 
+  // A recording of theirs that plays along: `from` in seconds is the place in it that falls on the first beat of `bar`.
+  let own = null;
+  if (score.own) {
+    const o = isMap(score.own) ? score.own : { file: String(score.own) }, at = Math.round(num(o.bar, 1, 1, 400));
+    if (!o.file || !/\.wave?$/i.test(String(o.file))) return { piece: null, wrong: ['“own” is written as {"file": "their recording.wav", "bar": 5, "from": 0.42}; only a WAV can play along.'] };
+    if (at > bar) return { piece: null, wrong: [`“own” begins in bar ${at}, but there are only ${bar} bars.`] };
+    own = { file: String(o.file), beat: (at - 1) * perBar, from: num(o.from, 0, 0, 3600), vol: num(o.vol, 0, -20, 12), reverb: num(o.reverb, 0.14, 0, 1), lowcut: num(o.lowcut, 90, 20, 2000) };
+  }
   const moved = shift ? keyOf(`${nameOf(60 + mod(key.root + shift), key.flats).replace(/-?\d+$/, '')} ${key.mode}`) : key;
   const tail = genre.space === 'hall' ? 4 : 2.6;
   const piece = {
     title, genre: genre.key, tempo, meter: [n, d], perBar, bars: bar, beats, seconds: (beats * 60) / tempo + tail, tail, swing, key: moved, target: num(score.loudness, genre.target, -24, -6),
     sections: sections.map((s) => ({ name: s.name, bar: s.bar, bars: s.bars, beat: s.beat, beats: s.beats, playing: all.filter((t) => t.notes.some((x) => x.at >= s.beat - 1e-6 && x.at < s.beat + s.beats - 1e-6)).map((t) => t.id) })),
     chords: chords.map((c) => { const by = mod(shift + c.move); return { beat: c.beat, length: c.length, symbol: by ? c.symbol.replace(/[A-G][#b]?/g, (r) => nameOf(60 + mod(require('./theory').pitchClass(r) + by), moved.flats).replace(/-?\d+$/, '')) : c.symbol, root: mod(c.root + by), bass: mod(c.bass + by), pitches: c.pitches }; }),
-    tracks: all, moves, kicks: [...new Set(all.filter((t) => t.voice === 'kick').flatMap((t) => t.notes.map((x) => x.beat)))].sort((a, b) => a - b),
+    tracks: all, own, moves, kicks: [...new Set(all.filter((t) => t.voice === 'kick').flatMap((t) => t.notes.map((x) => x.beat)))].sort((a, b) => a - b),
   };
   return { piece, wrong: [] };
 }

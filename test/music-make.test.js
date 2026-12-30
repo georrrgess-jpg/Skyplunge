@@ -157,3 +157,29 @@ test('a recording that a beat should fit is listened to first', async (t) => {
   assert.equal(await tool.before({ request: 'make a beat' }), '');
   await assert.rejects(tool.before({ request: 'make a beat for nowhere.wav' }), /can’t find/);
 });
+
+test('a voice of theirs plays along from the bar where it belongs, and is in the project too', async (t) => {
+  const dir = folder(t), file = path.join(dir, 'voice.wav'), rate = 22050, x = new Float32Array(rate * 5), { find } = tool.own;
+  for (let k = 0; k < rate; k++) x[Math.round(rate * 0.25) + k] = 0.3 * Math.sin(2 * Math.PI * 440 * k / rate) * Math.min(1, k / 50, (rate - k) / 900); // its first beat is at a quarter of a second
+  wav.write(file, [x], { rate });
+  tool.own.find = async (n) => (n === 'voice.wav' ? file : '');
+  t.after(() => (tool.own.find = find));
+  const score = { genre: 'house', tempo: 120, key: 'A minor', own: { file: 'voice.wav', bar: 2, from: 0.25, reverb: 0 }, tracks: { drums: { kit: '909', patterns: { a: 'auto' } } }, sections: [{ name: 'A', bars: 4 }] };
+  const made = await tool.make({ source: JSON.stringify(score), title: 'Voice', dir }), stem = made.stems.find((s) => s.sound === 'their recording');
+  assert.ok(stem, 'it has a stem of its own');
+  const heard = wav.read(stem.path), first = heard.channels[0].findIndex((v) => Math.abs(v) > 0.02) / heard.rate;
+  assert.ok(Math.abs(first - 2) < 0.02, `bar 2 at 120 is second 2, and it began at ${first}`);
+  assert.match(fs.readFileSync(made.files.find((f) => f.path.endsWith('.rpp')).path, 'utf8'), /voice\.wav/);
+  await assert.rejects(tool.make({ source: JSON.stringify({ ...score, own: { file: 'gone.wav' } }), title: 'Gone', dir }), /can’t find “gone\.wav”/);
+  assert.match(tool.check(JSON.stringify({ ...score, own: { file: 'x.mp3' } }))[0], /only a WAV/);
+});
+
+test('small slips are put right instead of asked for again', () => {
+  const song = (tracks, more = {}) => compile(JSON.stringify({ genre: 'rock', chords: 'E5 | G5 | D5 | A5', tracks, sections: [{ bars: 4 }], ...more }));
+  // Power chords have two notes; the melody that writes itself once looked for a third and never came back.
+  assert.ok(song({ solo: { sound: 'lead guitar', patterns: { a: 'auto melody' } } }).piece.tracks[0].notes.length > 8);
+  const short = song({ solo: { sound: 'lead guitar', patterns: { a: 'e4:4 g4:4 a4:6 | b4:4 a4:4 g4:4 e4:6' } } }).piece.tracks[0].notes;
+  assert.deepEqual(short.slice(0, 7).map((x) => x.at), [0, 1, 2, 4, 5, 6, 7], 'a bar that is short or long does not shift the next one');
+  assert.match(song({ solo: { sound: 'lead guitar', patterns: { a: 'e4:4 g4:4' } } }).wrong[0], /8 sixteenths instead of 16/);
+  assert.ok(song({ drums: { kit: 'rock', patterns: {} } }).piece.tracks.length > 1);
+});
