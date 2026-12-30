@@ -32,6 +32,15 @@ e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a  hey-pair.onnx
 | `hyperlegible.woff2`, `hyperlegible-ext.woff2` | [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors | SIL Open Font License 1.1 |
 | `special-elite.woff2` | [Special Elite](https://fonts.google.com/specimen/Special+Elite) by Astigmatic | Apache License 2.0 |
 | `permanent-marker.woff2` | [Permanent Marker](https://fonts.google.com/specimen/Permanent+Marker) by Font Diner | Apache License 2.0 |
+| `design/anton.woff2` | [Anton](https://github.com/googlefonts/AntonFont), Copyright 2020 The Anton Project Authors | SIL Open Font License 1.1 |
+| `design/archivo.woff2` | [Archivo](https://github.com/Omnibus-Type/Archivo), Copyright 2020 The Archivo Project Authors | SIL Open Font License 1.1 |
+| `design/bodoni-moda.woff2` | [Bodoni Moda](https://github.com/indestructible-type/Bodoni), Copyright 2020 The Bodoni Moda Project Authors | SIL Open Font License 1.1 |
+| `design/bricolage-grotesque.woff2` | [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), Copyright 2022 The Bricolage Grotesque Project Authors | SIL Open Font License 1.1 |
+| `design/fraunces-italic.woff2` | [Fraunces Italic](https://github.com/undercasetype/Fraunces), Copyright 2020 The Fraunces Project Authors | SIL Open Font License 1.1 |
+| `design/instrument-serif.woff2`, `design/instrument-serif-italic.woff2` | [Instrument Serif](https://github.com/Instrument/instrument-serif), Copyright 2022 The Instrument Serif Project Authors | SIL Open Font License 1.1 |
+| `design/pacifico.woff2` | [Pacifico](https://github.com/googlefonts/Pacifico), Copyright 2018 The Pacifico Project Authors | SIL Open Font License 1.1 |
+| `design/space-grotesk.woff2` | [Space Grotesk](https://github.com/floriankarsten/space-grotesk), Copyright 2020 The Space Grotesk Project Authors | SIL Open Font License 1.1 |
+| `design/unbounded.woff2` | [Unbounded](https://github.com/googlefonts/unbounded), Copyright 2022 The Unbounded Project Authors | SIL Open Font License 1.1 |
 
 The words of both licences are in `ofl-1.1.txt` and `apache-2.0.txt`. The files hold the Latin letters of each typeface.
 

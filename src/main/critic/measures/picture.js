@@ -13,13 +13,15 @@ function smallest(size, w, h) {
   return Math.min(w, h * 1.6) * 0.0195;
 }
 
-const FACT = /\b[\w.+-]+@[\w-]+\.[\w.]+\b|\b(?:https?:\/\/|www\.)[^\s"“”]+|\b[\w-]+\.(?:com|org|net|io|co|de|fr|uk|ca|au|shop|app)\b(?:\/[^\s"“”]*)?|[$€£]\s?\d[\d.,]*|\+?\d[\d ()-]{6,}\d|\b\d[\d:.,]*\b/gi;
+const FACT = /\b[\w.+-]+@[\w-]+\.[\w.]+\b|\b(?:https?:\/\/|www\.)[^\s"“”]+|\b(?:[\w-]+\.)+(?:com|org|net|io|co|de|fr|uk|ca|au|shop|app)\b(?:\/[^\s"“”]*)?|[$€£]\s?\d[\d.,]*|\+?\d[\d ()-]{6,}\d|\b\d[\d:.,]*\b/gi;
 const bare = (s) => s.toLowerCase().replace(/^https?:\/\/(?:www\.)?|^www\.|[\s()$€£-]|[.,:]+$|\/$/g, '').replace(/[.:]00$/, '');
-const facts = (s) => [...new Set((s.match(FACT) || []).map((x) => x.trim()))];
+const facts = (s) => [...new Set((s.match(FACT) || []).map((x) => x.trim().replace(/[.,:]+$/, '')))];
+// A file that was named is a file, not something to print.
+const PATHS = /(?:\b[a-z]:\\|(?<![\w:/])\/)[^"“”\n]*?\.(?:png|jpe?g|webp|gif|svg|pdf|psd)\b|[\w-]+\.(?:png|jpe?g|webp|gif|svg|pdf|psd)\b/gi;
 const SIZES = /\b(?:a[0-6]|\d+\s*(?:x|×|by)\s*\d+(?:\s*(?:px|mm|cm|in\w*))?|\d+:\d+(?= (?:format|ratio|shape))|\d+ (?:versions?|variants?|options?|ideas|designs|sizes|dpi|px|pixels|posters?|flyers?|logos?|posts?|pages?|slides?|words|colou?rs?))\b/gi;
 
 function truth(request, known, all) {
-  const out = [], page = bare(all), wish = request.replace(SIZES, ' '), told = bare(known.replace(/#[\da-f]{3,8}\b/gi, ' '));
+  const out = [], page = bare(all), wish = request.replace(PATHS, ' ').replace(SIZES, ' '), told = bare(known.replace(/#[\da-f]{3,8}\b/gi, ' '));
   for (const f of facts(wish)) if (/\d{2}|[$€£@]|\.[a-z]/i.test(f) && !page.includes(bare(f))) out.push({ what: `They gave “${f}”, and it is not on the design`, fix: 'Put it where it is looked for, unless it was only said about the job', grave: true });
   // Only what somebody could act on is checked the other way round: an address, a price, a number to call.
   const made = facts(all).filter((f) => (/[@$€£]|\.[a-z]{2}/i.test(f) || f.replace(/\D/g, '').length > 6) && !told.includes(bare(f)));
@@ -40,6 +42,10 @@ function onePage(p) {
   if (torn.length) add(`“${torn[0]}” is broken over two lines`, 'Give it class="nb" and room for it');
   const tiny = live.filter((t) => t.size < least * 0.985 && t.text.length > 1);
   if (tiny.length) { const t = tiny.sort((a, b) => a.size - b.size)[0], unit = (n) => (size.mm ? `${round(n * PT)} pt` : `${Math.round(n)} px (${round((n / short) * 100)}cqmin)`); add(`${tiny.length === 1 ? `${quote(t)} is` : `${tiny.length} texts are`} too small, down to ${unit(t.size)}`, `At least ${unit(least)}, or leave it out`, t.size < least * 0.78); }
+  const close = live.find((t) => t.tight < (/^(?:Anton|Oswald|Impact)$/.test(t.family) ? -0.012 : -0.055));
+  if (close) add(`The letters of ${quote(close)} are so tight that they grow together`, /^(?:Anton|Oswald)$/.test(close.family) ? `${close.family} needs letter-spacing 0 or more` : 'letter-spacing no tighter than -.04em');
+  const touch = live.find((t) => t.touch);
+  if (touch) add(`In ${quote(touch)} the ${touch.touch[0]} of one line runs into the ${touch.touch.slice(1)} below it`, 'A larger line-height, or all capitals');
   // Words on words.
   const flat = live.filter((t) => !t.turned), hit = [];
   for (let i = 0; i < flat.length; i++) for (let j = i + 1; j < flat.length; j++) {
@@ -83,7 +89,7 @@ function onePage(p) {
 function measure({ request = '', made }) {
   const seen = made?.seen || [];
   if (!seen.length) return [];
-  const all = seen.flatMap((p) => p.texts.map((t) => (t.caps ? t.text : t.text))).join(' \n'), once = new Set();
+  const all = seen.flatMap((p) => p.texts.map((t) => t.text)).join(' \n'), once = new Set();
   return [...truth(request, `${made.known || ''}\n${request}`, all), ...seen.flatMap((p) => onePage({ ...p, many: seen.length > 1 }))].filter((f) => !once.has(f.what) && once.add(f.what));
 }
 

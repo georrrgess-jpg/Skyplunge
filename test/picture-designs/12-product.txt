@@ -6,6 +6,7 @@ options: size=product
 <defs>
 <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1ebdd"/><stop offset=".72" stop-color="#e2d8c3"/><stop offset=".73" stop-color="#d6cab2"/><stop offset="1" stop-color="#e6dcc8"/></linearGradient>
 <linearGradient id="glass" x1="0" x2="1"><stop offset="0" stop-color="#1c3418"/><stop offset=".12" stop-color="#4c7a34"/><stop offset=".3" stop-color="#2f5424"/><stop offset=".62" stop-color="#26471e"/><stop offset=".86" stop-color="#6d9a3f"/><stop offset="1" stop-color="#1b3216"/></linearGradient>
+<linearGradient id="shine" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff" stop-opacity=".26"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <linearGradient id="cap" x1="0" x2="1"><stop offset="0" stop-color="#6b5327"/><stop offset=".25" stop-color="#e3c27b"/><stop offset=".55" stop-color="#b08d46"/><stop offset="1" stop-color="#5e481f"/></linearGradient>
 <linearGradient id="label" x1="0" x2="1"><stop offset="0" stop-color="#cfc6b0"/><stop offset=".2" stop-color="#fbf7ec"/><stop offset=".75" stop-color="#f4eede"/><stop offset="1" stop-color="#c4baa2"/></linearGradient>
 <filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="16"/></filter>
@@ -13,7 +14,7 @@ options: size=product
 <rect width="1000" height="1000" fill="url(#bg)"/>
 <ellipse cx="560" cy="902" rx="230" ry="20" fill="#3b3420" opacity=".5" filter="url(#soft)"/>
 <path d="M452 150H548V300C548 352 640 372 640 452V876Q640 902 614 902H386Q360 902 360 876V452C360 372 452 352 452 300Z" fill="url(#glass)"/>
-<path d="M384 460C384 410 460 384 470 330V880H410Q384 880 384 856Z" fill="#ffffff" opacity=".13"/>
+<path d="M388 462C388 412 462 392 466 320V884H412Q388 884 388 858Z" fill="url(#shine)"/>
 <path d="M392 470C394 430 420 410 440 392" stroke="#fff" stroke-width="8" fill="none" opacity=".55" stroke-linecap="round"/>
 <rect x="444" y="88" width="112" height="92" rx="8" fill="url(#cap)"/>
 <rect x="440" y="172" width="120" height="14" rx="5" fill="#7d6330"/>

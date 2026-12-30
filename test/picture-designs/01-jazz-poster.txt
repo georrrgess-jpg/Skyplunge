@@ -3,9 +3,9 @@ title: Jazz night
 options: size=a3
 <style>
 .horn{position:absolute;inset:0;width:100%;height:100%}
-h1 span{letter-spacing:-.035em;line-height:.8}
+h1 span{letter-spacing:.004em;line-height:.8}
 .fact{font-weight:650;font-stretch:88%}
-.big{font-family:var(--display);font-size:11cqmin;line-height:.85;font-weight:400}
+.big{font-family:var(--display);font-size:11cqmin;line-height:1.06;font-weight:400}
 </style>
 <page size="a3" palette="noir" fonts="Anton + Archivo" ground="#e9402a" ink="#1b0f0c" accent="#ffcf5c" second="#f6ead2">
 <svg class="horn" data-layer="Trumpet" viewBox="0 0 297 420" preserveAspectRatio="xMidYMid slice">

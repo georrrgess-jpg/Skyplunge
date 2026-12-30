@@ -60,7 +60,7 @@ function read(source) {
       const at = stack.lastIndexOf(name);
       if (at < 0) { say(`</${name}> closes nothing`); continue; }
       if (at < stack.length - 1) say(`<${stack[stack.length - 1]}> is not closed before </${name}>`);
-      while (stack.length > at) { const n = stack.pop(); add(`</${n}>`); }
+      while (stack.length > at) { const n = stack.pop(); if (n !== 'page') add(`</${n}>`); }
       if (name === 'page') { pages.push(page); page = null; }
       continue;
     }

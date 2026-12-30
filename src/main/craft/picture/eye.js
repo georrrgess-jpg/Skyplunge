@@ -25,8 +25,11 @@ async function settle() {
 function look() {
   const page = document.querySelector('page'), P = page.getBoundingClientRect(), out = [], own = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
   const name = (el) => (el.dataset?.layer || el.id || (typeof el.className === 'string' ? el.className : el.className?.baseVal) || el.tagName).toString().slice(0, 40).toLowerCase();
+  // What it says, with a gap where a line or a block ends, so that two lines never become one word.
+  const said = (el) => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType !== 1 ? '' : /^br$/i.test(n.tagName) ? ' ' : /^inline/.test(getComputedStyle(n).display) ? said(n) : ` ${said(n)} `)).join('');
   const shown = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) < 0.02) return 0; } return 1; };
   const family = (s) => s.split(',')[0].replace(/["']/g, '').trim();
+  const pen = document.createElement('canvas').getContext('2d');
   let n = 0;
   for (const el of page.querySelectorAll('*')) {
     if (!own(el) || !shown(el) || el.closest('defs,title,desc')) continue;
@@ -49,7 +52,14 @@ function look() {
     for (let e = el; e && e !== page; e = e.parentElement) { const c = getComputedStyle(e); if (/hidden|clip/.test(c.overflowX + c.overflowY) && !e.ownerSVGElement && e.tagName.toLowerCase() !== 'svg') { const b = e.getBoundingClientRect(); if (x < b.left - slack || right > b.right + slack || y < b.top - size * 0.35 || bottom > b.bottom + size * 0.35) cut = 'by its box'; } }
     if (x < P.left - slack || right > P.right + slack || y < P.top - size * 0.3 || bottom > P.bottom + size * 0.3) cut = 'by the edge of the page';
     const m = svg ? el.getScreenCTM() : null, turned = (() => { for (let e = el; e && e !== page; e = e.parentElement) { const t = getComputedStyle(e).transform; if (t && t !== 'none' && !/^matrix\([\d.]+, 0, 0,/.test(t)) return true; if (getComputedStyle(e).writingMode !== 'horizontal-tb') return true; } return false; })();
-    out.push({ n: n++, text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 120), own: [...el.childNodes].filter((t) => t.nodeType === 3).map((t) => t.textContent.trim()).join(' ').slice(0, 120), x, y, w: right - x, h: bottom - y, size: size * (m ? Math.hypot(m.b, m.d) : 1), weight: Number(s.fontWeight) || 400, family: family(s.fontFamily), color: s.color, align: svg ? s.textAnchor : s.textAlign, caps: s.textTransform === 'uppercase', deco: !!el.closest('[aria-hidden=true],[data-deco]'), turned, cut, bits, torn, block: (() => { let b = el; while (b.parentElement && b.parentElement !== page && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement; return name(b) + Math.round(b.getBoundingClientRect().left) + ',' + Math.round(b.getBoundingClientRect().top); })(), path: (() => { const p = []; for (let e = el; e && e !== page; e = e.parentElement) p.push([...e.parentElement.children].indexOf(e)); return p.reverse().join('.'); })() });
+    // The tail of a y that runs into the letter below it: seen in the real shapes of the letters, not in their line boxes.
+    let touch = '';
+    if (!svg && size > Math.min(P.width, P.height) * 0.04 && bits.length > 1) {
+      pen.font = `${s.fontStyle} ${s.fontWeight} ${size}px ${s.fontFamily}`;
+      const up = s.textTransform === 'uppercase', reach = new Map(), of = (c) => { if (!reach.has(c)) { const k = pen.measureText(up ? c.toUpperCase() : c); reach.set(c, [k.actualBoundingBoxAscent, k.actualBoundingBoxDescent]); } return reach.get(c); };
+      for (const a of bits) { if (touch || of(a[4])[1] < size * 0.08) continue; const b = bits.find((q) => q[1] - a[1] > size * 0.3 && q[1] - a[1] < size * 1.6 && q[0] < a[0] + a[2] && a[0] < q[0] + q[2] && of(a[4])[1] + of(q[4])[0] > q[1] - a[1] - size * 0.015); if (b) touch = `${a[4]}${b[4]}`; }
+    }
+    out.push({ n: n++, touch, tight: bits.length > 1 ? (parseFloat(s.letterSpacing) || 0) / size : 0, text: said(el).trim().replace(/\s+/g, ' ').slice(0, 1500), own: [...el.childNodes].filter((t) => t.nodeType === 3).map((t) => t.textContent.trim()).join(' ').slice(0, 120), x, y, w: right - x, h: bottom - y, size: size * (m ? Math.hypot(m.b, m.d) : 1), weight: Number(s.fontWeight) || 400, family: family(s.fontFamily), color: s.color, align: svg ? s.textAnchor : s.textAlign, caps: s.textTransform === 'uppercase', deco: !!el.closest('[aria-hidden=true],[data-deco]'), turned, cut, bits, torn, block: (() => { let b = el; while (b.parentElement && b.parentElement !== page && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement; return name(b) + Math.round(b.getBoundingClientRect().left) + ',' + Math.round(b.getBoundingClientRect().top); })(), path: (() => { const p = []; for (let e = el; e && e !== page; e = e.parentElement) p.push([...e.parentElement.children].indexOf(e)); return p.reverse().join('.'); })() });
   }
   const pictures = [...document.images].map((i) => { const r = i.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, real: [i.naturalWidth, i.naturalHeight], fit: getComputedStyle(i).objectFit }; });
   const codes = [...page.querySelectorAll('qr')].map((q) => { const r = q.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
