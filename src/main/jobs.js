@@ -517,7 +517,7 @@ class Jobs {
 
   settled(job, state) {
     if (job.ended) return;
-    job.ended = state;
+    Object.assign(job, { ended: state, endedAt: Date.now() });
     if (finished(job) && !job.delegated && !job.retried) this.pace.learn(paceOf(job), this.worked(job), { usd: job.spent?.usd || 0, program: programOf(job), size: sizeOf(job) });
     this.whenOver.forEach((f) => f(job, state));
     if (!finished(job)) for (const j of this.waitingFor(job)) this.skip(j);

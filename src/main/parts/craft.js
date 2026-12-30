@@ -192,11 +192,21 @@ module.exports = (ctx) => {
   };
   const noting = (undo, book) => async (to) => undo?.journal.step(book.job, { op: 'made', how: 'craft', time: Date.now(), to, stamp: await require('../undo/hands').stamp(to) });
 
+  const dataOf = ({ files, picture, facts, score, version, title, folder }, tool) => ({
+    table: null, text: '', files: files.map((f) => f.path), picture, facts: facts || {}, score, version, tool: tool.key, name: tool.name, title, folder,
+    things: files.map(({ path: p, what, kind }) => ({ path: p, what, ...(kind && { kind }) })),
+  });
+  /** Something from the shelf as if its job had just ended, so that others can go on from it: "put the logo into the essay", a day later. */
+  function asJob(entry) {
+    const tool = craft.tools.get(entry.tool), files = entry.files.filter((f) => fs.existsSync(f.path)), line = `“${entry.title}” is ready.`;
+    return tool && files.length ? { id: `made-${entry.id}`, kind: 'craft', tool: tool.key, title: entry.title, text: entry.brief || entry.request || entry.title, state: 'done', ended: 'done', endedAt: entry.at, line, result: line, made: entry.id, after: [], spent: { usd: 0 }, data: dataOf({ ...entry, files }, tool) } : null;
+  }
+
   /** What the job has made, for its card and for those that go on from it, see ../crew/given.js. */
   function brought(job, entry, tool) {
-    const { files, picture, facts, score, version, id } = entry;
+    const { id } = entry;
     Object.assign(job, { changed: true, book: job.book || null, made: id, title: entry.title });
-    job.data = { table: null, text: '', files: files.map((f) => f.path), picture, facts: facts || {}, score, version, tool: tool.key, name: tool.name, title: entry.title, folder: entry.folder, things: files.map(({ path: p, what, kind }) => ({ path: p, what, ...(kind && { kind }) })) };
+    job.data = dataOf(entry, tool);
     ctx.home?.tell?.('craft', { made: id });
   }
 
@@ -330,6 +340,6 @@ module.exports = (ctx) => {
   }
   require('../packs/craft').craft = { here: () => craft.here(), fits, start };
   const studio = require('../craft/studio')(ctx, { craft, shelf, start, open }); // the page, and what it needs to know meanwhile
-  const api = { start, begin, fits, helping, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, studio, sparing };
+  const api = { start, begin, fits, helping, bring, asJob, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, studio, sparing };
   return api;
 };
