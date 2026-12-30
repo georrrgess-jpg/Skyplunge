@@ -151,7 +151,7 @@ module.exports = (ctx) => {
   let words = '';
   talk.on('transcript', ({ text, final } = {}) => {
     if (!final) return;
-    words = text || '';
+    words = talk.scribe?.on ? '' : text || ''; // dictated words belong to what is being written
     if (words) queueMicrotask(() => { const t = words; words = ''; if (t) learn(t); });
   });
 
