@@ -84,7 +84,9 @@ module.exports = function buildplanPart(ctx) {
     }
     let parts = was.made.parts;
     for (const [k, axis] of ['w', 'h', 'd'].entries()) if (o[axis]) parts = parts && own.stretch(parts, k, o[axis] - was.plan.size[k]);
-    if (!parts || own.mend(parts).length) return `That does not work out with this one: a piece in the middle is in the way. Ask me for ${a(`${was.what}`)} in that size, and I plan it anew.`;
+    const wrong = parts ? own.mend(parts, was.made) : [];
+    if (/tip over|break off/.test(wrong[0])) return `I leave it as it is. In that size ${wrong[0].replace(/^[A-Z]/, (c) => c.toLowerCase())}.`;
+    if (!parts || wrong.length) return `That does not work out with this one: a piece in the middle is in the way. Ask me for ${a(`${was.what}`)} in that size, and I plan it anew.`;
     was.past.push({ o: was.o, made: was.made, id: 'own' });
     return differs(was.plan, await show({ ...was, made: { ...was.made, parts } }, { again: true }));
   }
@@ -129,7 +131,7 @@ module.exports = function buildplanPart(ctx) {
         return console.error('Build plan:', e.message), null;
       }
     };
-    const good = (m) => (m ? (m.parts.forEach((p) => own.snap(p, sizes)), own.mend(m.parts)) : ['nothing usable']);
+    const good = (m) => (m ? (m.parts.forEach((p) => own.snap(p, sizes)), own.mend(m.parts, m)) : ['nothing usable']);
     let made = await ask({ wish: text }, `Plan ${a(name)} as they wish. Where no size is given, take a usual one.`), wrong = good(made);
     if (made && wrong.length && asked - from < PLAN_USD * 0.7) {
       const better = await ask({ wish: text, plan: JSON.stringify({ ...made, parts: made.parts.map(({ name: n, step, l, w, t, lie, at: p, turn }) => ({ name: n, step: step + 1, l, w, t, lie, at: p, ...(turn && { turn }) })) }), wrong: wrong.slice(0, 12).join('\n') }, 'Write the whole plan once more with these faults put right.'), rest = good(better);

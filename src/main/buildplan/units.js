@@ -9,17 +9,29 @@ const AXIS = (word) => Object.keys(TIGHT).find((k) => new RegExp(`^(?:${TIGHT[k]
 
 /** "a hundred and forty" to 140, "two and a half" to 2.5 */
 function digits(text) {
-  return String(text).toLowerCase().replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/½/g, '.5').replace(/¼/g, '.25').replace(/¾/g, '.75')
+  return String(text).toLowerCase().replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/(\d) ?(?=[½¼¾])/g, '$1').replace(/½/g, '.5').replace(/¼/g, '.25').replace(/¾/g, '.75')
     .replace(new RegExp(`\\b(?:(${WORD}|an?|\\d+) hundred)(?: and)?(?: (${Object.keys(TENS).join('|')})(?:[ -](${Object.keys(ONES).slice(0, 9).join('|')}))?| (${Object.keys(ONES).join('|')}))?\\b`, 'g'), (_, n, t, o, u) => String((ONES[n] || Number(n) || 1) * 100 + (TENS[t] || 0) + (ONES[o] || 0) + (ONES[u] || 0)))
     .replace(new RegExp(`\\b(${Object.keys(TENS).join('|')})(?:[ -](${Object.keys(ONES).slice(0, 9).join('|')}))?\\b`, 'g'), (_, t, o) => String(TENS[t] + (ONES[o] || 0)))
     .replace(/\b(an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?= (?:and a (?:half|quarter) )?(?:mm|cm|centi|milli|met(?:er|re)|inch|f(?:oo|ee)t|m\b))/g, (w) => String(ONES[w] || 1))
     .replace(new RegExp(`\\b(${Object.keys(ONES).join('|')})(?= (?:by|x|times|${Object.values(TIGHT).join('|')})\\b)`, 'g'), (w) => String(ONES[w]))
     .replace(/(\d+) and a half/g, '$1.5').replace(/(\d+) and a quarter/g, '$1.25').replace(/\bhalf an? (met(?:er|re)|foot|inch)/g, '0.5 $1')
-    .replace(/(\d+)[ -](\d+)\/(\d+)/g, (_, n, a, b) => String(Number(n) + a / b)).replace(/(\d),(\d{1,2})\b/g, '$1.$2').replace(/(\d)\.(?=\.\d)/g, '$1');
+    .replace(/(\d+)(?:[ -]| and )(\d+)\/(\d+)/g, (_, n, a, b) => String(Number(n) + a / b))
+    .replace(/(?<![\d./])(\d+)\/([2348]|16|32)(?![\d/])/g, (_, a, b) => String(Number((a / b).toFixed(5)))) // "3/4 inch"
+    .replace(/(\d),(\d{1,2})\b/g, '$1.$2').replace(/(\d)\.(?=\.\d)/g, '$1');
 }
 const unitOf = (w) => (!w ? null : /^mm|^milli/.test(w) ? 'mm' : /^(?:cm|centi)/.test(w) ? 'cm' : /^(?:in|")/.test(w) ? 'in' : /^(?:f|')/.test(w) ? 'ft' : 'm');
 const UNIT = '(?:mm|millimet(?:er|re)s?|cms?|centimet(?:er|re)s?|met(?:er|re)s?|m|inch(?:es)?|in|"|feet|foot|ft|\')';
-const LENGTH = new RegExp(`(\\d+(?:\\.\\d+)?|\\.\\d+) ?(${UNIT})?(?![a-z])(?: ?(\\d+(?:\\.\\d+)?) ?(inch(?:es)?|in|")?(?=$|[ ,.]))?`, 'g');
+const LENGTH = new RegExp(`(\\d+(?:\\.\\d+)?|\\.\\d+) ?(${UNIT})?(?![a-z])`, 'g'), REST = new RegExp(`^ ?(\\d+(?:\\.\\d+)?) ?(${UNIT})?(?![\\w.])`);
+const COUNTED = /^ ?(?:%|percent|degrees?|shelves|shelf|boards?|people|persons?|books?|steps?|times|drawers?|layers|pieces?|of\b|years?|minutes?|hours?|days?|kg|kilos?|pounds?|lbs?)/;
+/** What belongs to a length that is said in two parts: "5 foot 6", "1 metre 20", "1 m 05", "2 m 40 cm". @returns { mm, long: how many letters it takes } */
+function second(unit, text) {
+  const m = REST.exec(text), n = m && Number(m[1]), of = m && unitOf(m[2]);
+  if (!m || (unit !== 'ft' && unit !== 'm') || COUNTED.test(text.slice(m[0].length))) return { mm: 0, long: 0 };
+  if (unit === 'ft') return n < 12 && (!of || of === 'in') ? { mm: n * MM.in, long: m[0].length } : { mm: 0, long: 0 };
+  // Behind a metre two figures are centimetres and three are millimetres. A single one is a tenth: 1 metre 5 is 1.5.
+  const mm = of ? (of === 'cm' || of === 'mm' ? n * MM[of] : 1000) : n * [100, 10, 1][m[1].length - 1];
+  return mm < 1000 ? { mm, long: m[0].length } : { mm: 0, long: 0 };
+}
 
 /**
  * The measures in a sentence.
@@ -27,19 +39,20 @@ const LENGTH = new RegExp(`(\\d+(?:\\.\\d+)?|\\.\\d+) ?(${UNIT})?(?![a-z])(?: ?(
  */
 function lengths(text) {
   const t = digits(text), list = [];
+  let taken = 0;
   for (const m of t.matchAll(LENGTH)) {
-    if (/^ ?(?:%|percent|degrees?|shelves|shelf|boards?|people|persons?|books?|steps?|times|drawers?|layers|pieces?|of\b|years?|minutes?|hours?|days?|kg|kilos?|pounds?|lbs?)/.test(t.slice(m.index + m[0].length)) || /(?:step|part|number|page) $/.test(t.slice(0, m.index))) continue;
-    let unit = unitOf(m[2]), n = Number(m[1]), more = 0;
-    if (unit === 'ft' && m[3]) more = Number(m[3]) * 25.4;
-    else if (unit === 'm' && m[3] && !m[4]) more = Number(m[3]) * (Number(m[3]) < 10 ? 100 : 10); // "1 metre 20"
-    else if (m[3]) LENGTH.lastIndex = 0;
-    const after = t.slice(m.index + m[0].length), before = t.slice(0, m.index);
+    if (m.index < taken) continue;
+    if (COUNTED.test(t.slice(m.index + m[0].length)) || /(?:step|part|number|page) $/.test(t.slice(0, m.index))) continue;
+    const unit = unitOf(m[2]), n = Number(m[1]), { mm: more, long } = Number.isInteger(n) ? second(unit, t.slice(m.index + m[0].length)) : { mm: 0, long: 0 };
+    taken = m.index + m[0].length + long;
+    const after = t.slice(taken), before = t.slice(0, m.index);
     const word = new RegExp(`^ ?(?:in )?(${Object.values(TIGHT).join('|')})\\b`).exec(after)?.[1] || new RegExp(`\\b(${Object.values(TIGHT).join('|')})(?: (?:of|is|to|should be|about|:))* ?$`).exec(before)?.[1];
     list.push({ n, unit, axis: word ? AXIS(word) : null, ...(unit && { mm: n * MM[unit] + more }) });
   }
   // "140 by 70 cm": the unit is said once.
   const said = list.filter((l) => l.unit).at(-1)?.unit;
-  if (said) for (const l of list) if (!l.unit) (l.unit = said), (l.mm = l.n * MM[said]);
+  // Next to "1 m 80" a bare "30" is centimetres, as nothing made here is thirty metres long.
+  if (said) for (const l of list) if (!l.unit) (l.unit = said === 'm' && l.n >= 10 ? 'cm' : said), (l.mm = l.n * MM[l.unit]);
   return { list, loose: list.length > 0 && !said };
 }
 

@@ -14,7 +14,7 @@ const { page } = require('../src/main/buildplan/page');
 const { picture } = require('../src/main/buildplan/draw');
 const own = require('../src/main/buildplan/own');
 const says = require('../src/main/buildplan/says');
-const { SIZES } = require('../src/main/buildplan/stock');
+const { SIZES, buy, woodIn } = require('../src/main/buildplan/stock');
 const { readBack } = require('../src/main/holo/files');
 
 const near = (a, b, off = 0.7) => Math.abs(a - b) <= off;
@@ -255,6 +255,66 @@ test('a plan by the model is put right on the PC: gaps, pieces in each other, th
   // Wider without the model: what crosses the middle gets longer, and all still touches.
   const wide = own.stretch(m.parts, 0, 200);
   assert.ok(near(span(wide)[0], span(m.parts)[0] + 200) && own.standing(wide).size === 9 && !own.mend(wide).length);
+});
+
+test('every shelf, step and bar of a ready plan is fixed at both ends, also in odd sizes', () => {
+  const heights = [205, 251, 283, 297, 311, 350, 333.3, 417, 523, 611];
+  const all = [...MANY, ...heights.flatMap((h) => ['cm', 'in'].map((kind) => ['planter', { kind, h }])), ...[1000, 1300, 1600, 2050, 2400].flatMap((w) => ['cm', 'in'].map((kind) => ['bookshelf', { kind, w }]))];
+  for (const [id, o] of all) {
+    const p = plan(id, o), name = `${id} ${JSON.stringify(o)}`, by = new Map(p.parts.map((q) => [q.id, q])), ends = (q, what) => p.steps.flatMap((s) => s.joints).filter((j) => j.a === q.id || j.b === q.id).map((j) => by.get(j.a === q.id ? j.b : j.a)).filter((x) => what.test(x.name));
+    for (const q of p.parts) {
+      if (id === 'bookshelf' && q.name === 'Shelf') { const at = ends(q, /Side|Upright/).map((x) => Math.sign(x.at[0] - q.at[0])).sort(); assert.deepEqual(at, [-1, 1], `${name}: a shelf hangs on one end`); }
+      if (id === 'planter' && q.name === 'Floor bar') assert.equal(ends(q, /Long board/).length, 1, `${name}: a floor bar holds on nothing`);
+      if (id === 'stool' && /^(?:Step|Top)$/.test(q.name)) assert.equal(ends(q, /Side/).length, 2, `${name}: ${q.name} is not fixed to the sides`);
+    }
+    for (const j of p.steps.flatMap((s) => s.joints)) if (/screw|nail/.test(j.kind)) assert.ok(j.places.length, `${name}: a joint without a screw`);
+    // The cut list and the drawing are the same pieces.
+    for (const c of p.pieces) {
+      const mine = p.parts.filter((q) => q.letter === c.letter);
+      assert.equal(mine.length, c.n, `${name}: ${c.name}`);
+      for (const q of mine) assert.ok(near(q.l, c.l, 0.8) && near(q.w, c.w, 0.8) && near(q.t, c.t, 0.01), `${name}: ${c.name}`);
+    }
+    assert.equal(p.pieces.reduce((n, c) => n + c.n, 0), p.parts.filter((q) => q.stock !== 'bought').length, name);
+  }
+});
+
+test('a back that is wider than a sheet is cut the other way round, and oak stays oak', () => {
+  const back = plan('bookshelf', { w: 1300, h: 1000 });
+  assert.deepEqual(back.big, []);
+  for (const b of back.buy) {
+    for (const q of b.placed) assert.ok(q.x >= 0 && q.y >= 0 && q.x + q.l <= b.size[0] + 0.01 && q.y + q.w <= b.size[1] + 0.01);
+    b.placed.forEach((q, i) => b.placed.slice(i + 1).forEach((r) => assert.ok(q.x + q.l <= r.x + 0.01 || r.x + r.l <= q.x + 0.01 || q.y + q.w <= r.y + 0.01 || r.y + r.w <= q.y + 0.01)));
+  }
+  // With a grain it stays as it is.
+  const got = buy([{ letter: 'A', name: 'Panel', l: 1000, w: 1300, t: 18, stock: 'board', n: 1 }], { wood: 'plywood' });
+  assert.deepEqual(got.big, ['A']);
+  for (const [said, wood] of [['oak wood', 'oak'], ['solid walnut wood', 'oak'], ['douglas fir', 'larch'], ['fir', 'pine'], ['cedar wood', 'larch'], ['ply wood', 'plywood'], ['hard wood', 'oak'], ['soft wood', 'pine'], ['wood', 'pine'], ['birch plywood', 'plywood'], ['a dog', null]]) assert.equal(woodIn(said), wood, said);
+  const o = plan('table', { wood: woodIn('a table of oak wood') });
+  assert.ok(o.buy.every((b) => /oak/i.test(b.name)), o.buy.map((b) => b.name).join());
+});
+
+test('several lengths in a row, fractions and "1 m 05" are read as they are meant', () => {
+  const mm = (t) => lengths(t).list.map((l) => l.mm && Math.round(l.mm));
+  for (const [said, want] of [['80 cm 30 cm 20 cm', [800, 300, 200]], ['80 cm 30 cm', [800, 300]], ['1 m 05', [1050]], ['1 m 20', [1200]], ['1 m 250', [1250]], ['1 m 5 cm', [1050]], ['2 m 40 cm', [2400]], ['2 m high 40 cm deep', [2000, 400]], ['1.2 m 60 cm deep', [1200, 600]], ['1 m 80 wide, 30 deep', [1800, 300]], ['3/4 inch', [19]], ['2 1/2 feet', [762]], ['2½ inches', [64]], ['2 ½ inches', [64]], ['1/2 m', [500]], ['5 foot 6', [1676]], ['5 ft 6 in 2 ft', [1676, 610]], ['55" 28"', [1397, 711]], ['32 x 72 x 12 inches', [813, 1829, 305]]]) assert.deepEqual(mm(said), want, said);
+});
+
+test('an own design that would tip over, break off or has something in the air is told so, and sound ones are not', () => {
+  const made = (title, parts, more = {}) => { const m = own.read({ title, steps: [{ title: 'Build it', text: 'Build it.' }], ...more, parts: parts.map(([name, l, w, t, lie, at, turn]) => ({ name, step: 1, l, w, t, lie, at, turn })) }); m.parts.forEach((p) => own.snap(p, SIZES.cm)); return own.mend(m.parts, m).join('; '); };
+  const legs = (x, z, h) => [[-x, -z], [x, -z], [-x, z], [x, z]].map(([a, b]) => ['Leg', h, 45, 45, 'yxz', [a, h / 2, b]]), post = [['Foot', 400, 400, 18, 'xzy', [0, 9, 0]], ['Post', 500, 70, 70, 'yxz', [0, 268, 0]]], sides = [-200, 200].map((x) => ['Side', 600, 400, 18, 'yzx', [x, 300, 0]]);
+  // sound
+  assert.equal(made('Side table', [...legs(200, 200, 480), ['Top', 500, 500, 18, 'xzy', [0, 489, 0]]]), '');
+  assert.equal(made('Chair', [...legs(190, 190, 430), ['Seat', 430, 430, 18, 'xzy', [0, 439, 0]], ['Back', 430, 400, 18, 'xyz', [0, 648, -206]]]), '');
+  assert.equal(made('Plant stand', [...post, ['Top', 400, 400, 18, 'xzy', [0, 527, 0]]]), '');
+  assert.equal(made('Sign', [['Front', 900, 500, 18, 'yxz', [0, 440, 140], [-17, 0, 0]], ['Back', 900, 500, 18, 'yxz', [0, 440, -140], [17, 0, 0]]]), '');
+  assert.equal(made('Bird feeder', [['Side', 300, 250, 18, 'yzx', [-159, 150, 0]], ['Side', 300, 250, 18, 'yzx', [159, 150, 0]], ['Floor', 300, 250, 18, 'xzy', [0, 9, 0]], ['Roof', 220, 300, 18, 'xzy', [-95, 345, 0], [0, 0, 25]], ['Roof', 220, 300, 18, 'xzy', [95, 345, 0], [0, 0, -25]]]), '');
+  const rack = [['Board', 900, 120, 18, 'yxz', [0, 450, 0]], ['Shelf', 120, 100, 18, 'xzy', [0, 700, 59]]];
+  assert.equal(made('Coat rack', rack, { notes: ['Screw it to the wall.'] }), '');
+  // not sound
+  assert.match(made('Coat rack', rack), /tip over/);
+  assert.match(made('Room divider', [['Panel', 1700, 600, 18, 'yxz', [0, 850, 0]], ['Rail', 600, 45, 18, 'xyz', [0, 1650, 18]]]), /tip over/);
+  assert.match(made('Desk arm', [...post, ['Shelf', 900, 250, 18, 'xzy', [485, 400, 0]]]), /tip over.*Shelf is held at one end only/);
+  assert.match(made('Cupboard', [...sides, ['Top', 418, 400, 18, 'xzy', [0, 609, 0]], ['Roof', 400, 300, 18, 'xzy', [0, 800, 300], [45, 0, 0]]]), /Roof.*touches nothing/);
+  assert.match(made('Cupboard', [...sides, ['Top', 418, 400, 18, 'xzy', [0, 609, 0]], ['Brace', 900, 45, 45, 'xyz', [0, 300, 0], [0, 0, 30]]]), /Brace runs \d+ mm into Side/);
 });
 
 test('something he does not know by heart costs one question, says so before and after, and is planned like the rest', async (t) => {

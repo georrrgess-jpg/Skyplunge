@@ -9,8 +9,9 @@ const WOODS = {
   mdf: { name: 'MDF', panel: 'MDF', colour: '#c2a580', stick: 'Planed pine', sheet: true, dry: true, plain: true },
   larch: { name: 'larch', panel: 'Larch board', colour: '#c98f5a', stick: 'Planed larch', outside: true },
 };
-const SAID = { pine: 'pine|spruce|fir|soft ?wood|wood', plywood: '(?:birch )?ply(?:wood)?|birch', oak: 'oak|beech|walnut|ash|hard ?wood', mdf: 'mdf|chip ?board|fibre ?board|fiberboard', larch: 'larch|cedar|douglas(?: fir)?' };
-const woodIn = (text) => Object.keys(SAID).find((k) => new RegExp(`\\b(?:${SAID[k]})\\b`, 'i').test(text) && !(k === 'pine' && /\b(?:ply|hard) ?wood\b/i.test(text))) || null;
+const SAID = { pine: 'pine|spruce|(?<!douglas )fir|soft ?wood', plywood: '(?:birch )?ply(?:wood)?|birch', oak: 'oak|beech|walnut|ash|hard ?wood', mdf: 'mdf|chip ?board|fibre ?board|fiberboard', larch: 'larch|cedar|douglas(?: fir)?' };
+/** Just "wood" is pine, but only where no other kind is named: "oak wood" is oak. */
+const woodIn = (text) => Object.keys(SAID).find((k) => new RegExp(`\\b(?:${SAID[k]})\\b`, 'i').test(text)) || (/\bwood\b/i.test(text) ? 'pine' : null);
 
 /** What is on the shelf in a shop: [length, width] in mm. Sheets are the same wherever one is, boards are not. */
 const SHEETS = { cm: [[2440, 1220], [1220, 1220], [1220, 610], [610, 610]], in: [[96, 48], [48, 48], [48, 24], [24, 24]].map((s) => s.map((v) => v * IN)) };
@@ -109,7 +110,8 @@ function buy(pieces, { wood = 'pine', kind = 'cm' } = {}) {
       for (const b of got) list.push({ name: all[0].wood || w.stick, stock, size: [b.long, wide, t], nominal: kind === 'in' ? nominal(Math.min(t, wide), Math.max(t, wide)) : null, placed: b.placed.map((p) => ({ letter: single[p.i].letter, x: p.x, y: 0, l: p.l, w: single[p.i].w })) });
       continue;
     }
-    const flat = stock === 'thin' || w.sheet, sizes = flat ? SHEETS[kind] : PANELS[kind], fits = single.filter((p) => sizes.some((s) => p.l <= s[0] && p.w <= s[1])), got = fits.length ? sheets(fits, sizes, !!w.plain || stock === 'thin') : [];
+    const flat = stock === 'thin' || w.sheet, sizes = flat ? SHEETS[kind] : PANELS[kind], turn = !!w.plain || stock === 'thin'; // without a grain a piece may lie either way
+    const fits = single.filter((p) => sizes.some((s) => (p.l <= s[0] && p.w <= s[1]) || (turn && p.w <= s[0] && p.l <= s[1]))), got = fits.length ? sheets(fits, sizes, turn) : [];
     big.push(...new Set(single.filter((p) => !fits.includes(p)).map((p) => p.letter)));
     for (const b of got) {
       const known = kind === 'in' && !flat ? nominal(t, b.size[1]) : null;

@@ -3,6 +3,7 @@
 // here from their places: whether each touches the next, which one is screwed through which, what to buy and how to saw it.
 // What is a little wrong is put right without asking anybody; only what is far off is asked about once more.
 const { Bench, touch, roomOf } = require('./bench');
+const { turnBy } = require('../holo/measure');
 
 const AX = 'xyz', LIES = new Set(['xyz', 'xzy', 'yxz', 'yzx', 'zxy', 'zyx']), MOST = 60;
 const SLIP = 14, DEEP = 26; // how far two pieces may miss or run into each other and still be put right here, in mm
@@ -52,11 +53,58 @@ function snap(p, sizes) {
 const over = (a, b) => [0, 1, 2].map((k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]));
 const setSize = (p, k, v) => { p.size[k] = v; p[['l', 'w', 't'][p.lie.indexOf(AX[k])]] = v; };
 
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** Which way the three sides of a piece go, also when it leans */
+const axesOf = (p) => { const m = turnBy(p.turn || [0, 0, 0]); return [0, 1, 2].map((k) => m.map((row) => row[k])); };
+/** How far two pieces are from each other, leaning ones too: less than nothing is how deep they are in each other. */
+function apart(a, b) {
+  const [p, q] = [axesOf(a), axesOf(b)], way = [0, 1, 2].map((k) => b.at[k] - a.at[k]), half = (x, axes, n) => axes.reduce((s, v, k) => s + (x.size[k] / 2) * Math.abs(dot(v, n)), 0);
+  let far = -Infinity;
+  for (const n of [...p, ...q, ...p.flatMap((u) => q.map((v) => cross(u, v)))]) {
+    const long = Math.hypot(...n);
+    if (long > 0.01) far = Math.max(far, (Math.abs(dot(way, n)) - half(a, p, n) - half(b, q, n)) / long);
+  }
+  return far;
+}
+const cornersOf = (p) => { const m = axesOf(p); return [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => [0, 1, 2].map((k) => p.at[k] + (m[0][k] * x * p.size[0] + m[1][k] * y * p.size[1] + m[2][k] * z * p.size[2]) / 2)))); };
+/** The outline round some points on the floor, as [x, z] */
+function outline(points) {
+  const all = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]), turns = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const side = (list) => list.reduce((out, p) => { while (out.length > 1 && turns(out.at(-2), out.at(-1), p) <= 0) out.pop(); out.push(p); return out; }, []);
+  return [...side(all).slice(0, -1), ...side([...all].reverse()).slice(0, -1)];
+}
+/** What is held by a wall, a tree or the ground, or leans on something, needs no feet of its own. */
+const HELD = /\b(?:(?:on|to|against|from) (?:the|a|an|your) (?:wall|tree|post|fence|door|ceiling|house|branch)|into the (?:wall|ground)|wall[- ]?(?:mounted|shel(?:f|ves)|rack)|hang(?:s|ing)?|hung|swing|gate|fence|railing|trellis|head ?board|peg ?board|ladder|ramp|easel|deck(?:ing)?|lean(?:s|ing)?|frame)\b/i;
+// In the steps "the wall" is as a rule one of the dog house, so there it has to be the whole thing that is fixed.
+const FIXED = /\b(?:hang|mount|fix|screw|hold|anchor|fasten|lean|bolt) (?:it|the (?:whole|finished|\w+ ?(?:rack|shelf|cabinet|box))(?: thing)?) (?:up\b|(?:on|to|against|from|into) (?:the|a|your) (?:wall|tree|ceiling|ground))/i;
+/**
+ * What would fall over or break off, in words: its weight has to lie above its feet, and a long piece has to be held by more than its end.
+ * @param made what read() gave, for what is said about where it goes
+ */
+function unsteady(parts, made) {
+  const wrong = [], bulk = (p) => p.size[0] * p.size[1] * p.size[2], all = parts.reduce((s, p) => s + bulk(p), 0), feet = parts.flatMap(cornersOf).filter((c) => c[1] < 2).map((c) => [c[0], c[2]]);
+  const fixed = HELD.test([made?.title, made?.about, ...(made?.notes || [])].join('. ')) || (made?.steps || []).some((s) => FIXED.test(`${s.title}. ${s.text}`));
+  if (!fixed && feet.length > 2) {
+    const mid = [0, 1, 2].map((k) => parts.reduce((s, p) => s + p.at[k] * bulk(p), 0) / all), round = outline(feet), room = Math.min(...round.map((a, i) => { const b = round[(i + 1) % round.length], long = Math.hypot(b[0] - a[0], b[1] - a[1]); return long ? ((b[0] - a[0]) * (mid[2] - a[1]) - (b[1] - a[1]) * (mid[0] - a[0])) / long : Infinity; }));
+    // Less than two degrees from falling is no better than falling.
+    if (!(room > mid[1] * 0.035)) wrong.push(room < 0 ? `it would tip over: its weight is ${Math.round(-room)} mm outside of its feet` : 'it would tip over at a touch: its feet are too close together for its height');
+  }
+  for (const p of parts) {
+    if (p.turn || roomOf(p).min[1] < 1) continue;
+    // What misses it by a hair holds it too, once it is screwed on.
+    const mine = roomOf(p), by = parts.filter((q) => q !== p && (q.turn ? apart(p, q) < DEEP : over(mine, roomOf(q)).every((v) => v > -SLIP))).map((q) => { const r = roomOf(q); return { turned: !!q.turn, min: r.min.map((v, k) => Math.max(v, mine.min[k])), max: r.max.map((v, k) => Math.min(v, mine.max[k])) }; });
+    if (!by.length || by.some((t) => t.turned)) continue;
+    const lo = [0, 1, 2].map((k) => Math.min(...by.map((t) => t.min[k]))), hi = [0, 1, 2].map((k) => Math.max(...by.map((t) => t.max[k]))), out = Math.hypot(...[0, 2].map((k) => Math.max(0, lo[k] - p.at[k], p.at[k] - hi[k])));
+    if (out > Math.max(200, (hi[1] - lo[1]) * 8)) wrong.push(`${p.name} is held at one end only and would break off`);
+  }
+  return wrong;
+}
+
 /**
  * Puts right what is a little wrong: gaps are closed, pieces that run into each other are cut back, the lowest rests on the floor.
- * @returns what is still wrong, in words for whoever wrote it
+ * @param made what read() gave: whether it hangs on a wall is said there  @returns what is still wrong, in words for whoever wrote it
  */
-function mend(parts) {
+function mend(parts, made = null) {
   const wrong = [];
   // Written twice in the same place
   for (let i = parts.length - 1; i > 0; i--) if (parts.slice(0, i).some((q) => q.name === parts[i].name && q.at.every((v, k) => Math.abs(v - parts[i].at[k]) < 2) && q.size.every((v, k) => Math.abs(v - parts[i].size[k]) < 2))) parts.splice(i, 1);
@@ -92,16 +140,18 @@ function mend(parts) {
     if (!moved) break;
   }
   parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => {
-    const deep = a.turn || b.turn ? 0 : Math.min(...over(roomOf(a), roomOf(b)));
-    if (deep > 1) wrong.push(`${b.name} runs ${Math.round(deep)} mm into ${a.name}`);
+    // Where a sloped roof lies on a wall or a leg stands at a slant, a corner goes into it. That is sawn off, and no mistake.
+    const deep = a.turn || b.turn ? -apart(a, b) : Math.min(...over(roomOf(a), roomOf(b)));
+    if (deep > (a.turn || b.turn ? 60 : 1)) wrong.push(`${b.name} runs ${Math.round(deep)} mm into ${a.name}`);
   }));
   const held = standing(parts);
   for (const p of parts) if (!held.has(p)) wrong.push(`${p.name} at [${p.at.map(Math.round)}] touches nothing`);
-  return wrong;
+  // Only what holds together can fall over as a whole.
+  return wrong.length ? wrong : unsteady(parts, made);
 }
-/** What stands on the floor, and all that is fixed to it. Leaning pieces hold on to what their room meets. */
+/** What stands on the floor, and all that is fixed to it. */
 function standing(parts) {
-  const held = new Set(parts.filter((p) => roomOf(p).min[1] < 1)), meets = (a, b) => (a.turn || b.turn ? over(roomOf(a), roomOf(b)).every((v) => v > -4) : !!touch(a, b));
+  const held = new Set(parts.filter((p) => roomOf(p).min[1] < 1)), meets = (a, b) => (a.turn || b.turn ? apart(a, b) < DEEP : !!touch(a, b));
   for (let more = true; more;) {
     more = false;
     for (const p of parts) if (!held.has(p) && [...held].some((q) => meets(p, q))) held.add(p), (more = true);
@@ -154,4 +204,4 @@ function stretch(parts, k, by) {
   return out;
 }
 
-module.exports = { BRIEF, read, snap, mend, toPlan, stretch, standing };
+module.exports = { BRIEF, read, snap, mend, toPlan, stretch, standing, apart };
