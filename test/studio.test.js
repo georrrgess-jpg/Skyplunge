@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { studio: rig, until } = require('./studio-rig');
-const { sayings, kindOf, kindOfTool } = require('../src/main/craft/studio');
+const { sayings, kindOf, kindOfTool, plainly } = require('../src/main/craft/studio');
 
 // The smallest PNG there is, in three colours by its last bytes, so that one can be told from another.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -235,5 +235,7 @@ test('sentences and signs go by what a tool makes, and a tool may bring its own'
   assert.match(sayings({ makes: '3D models, scenes, renders' })[0], /fox/);
   assert.deepEqual(sayings({ makes: 'nothing that is known' }), []);
   assert.deepEqual([{ makes: 'papers and reports' }, { makes: 'flash cards' }, { makes: 'videos' }, {}].map(kindOfTool), ['page', 'cards', 'film', 'thing']);
+  assert.match(sayings({ makes: 'edits of photos: crop, light, cutout, for one or a whole folder' })[0], /photo/);
+  assert.deepEqual([plainly('Bob’s own workshop'), plainly('edits of the user’s clips, in Bob’s studio')], ['My workshop', 'edits of your clips, in my studio']);
   assert.deepEqual([[{ path: 'a.wav' }], [{ path: 'b.glb' }], [{ path: 'c.pptx' }], [{ path: 'd.xyz' }], []].map(kindOf), ['sound', 'model', 'slides', 'thing', 'thing']);
 });
