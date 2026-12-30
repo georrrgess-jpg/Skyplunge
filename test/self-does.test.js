@@ -228,6 +228,38 @@ test('the way back to something looser asks as well, and the careful way never d
   assert.ok(!(await b.say('ask me before every step')).asks);
   assert.equal(b.get('approval'), 'always');
 });
+test('of several, only what really went back counts as back, and the rest can still be taken back', async (t) => {
+  const b = await himself(t), { changer } = b.parts.self.inside;
+  await b.say('go dark and set your spending limit to 50 cents');
+  assert.deepEqual([b.get('look'), b.get('budget')], ['dark', 0.5]);
+  assert.ok((await b.say('undo')).asks, 'a looser limit asks');
+  await b.answer(false);
+  assert.deepEqual([b.get('look'), b.get('budget')], ['auto', 0.5]);
+  assert.equal(changer.last()?.undone, 0, 'the limit is still to be taken back');
+  assert.ok((await b.say('undo')).asks);
+  await b.answer(true);
+  assert.deepEqual([b.get('look'), b.get('budget')], ['auto', 5]);
+  assert.equal(changer.last(), null);
+});
+test('“put everything back” tells what stayed', async (t) => {
+  const b = await himself(t);
+  await b.say('go dark');
+  await b.say('set your spending limit to 50 cents');
+  await b.say('put everything back');
+  await b.answer(false);
+  assert.deepEqual([b.get('look'), b.get('budget')], ['auto', 0.5]);
+  assert.match(b.captions.at(-1).text, /^One of them is as before\. .*stays as it was/);
+  assert.doesNotMatch(b.captions.at(-1).text, /All that I changed/);
+});
+test('“open Bob settings” opens his own', async (t) => {
+  const b = await himself(t);
+  for (const [s, place] of [['open Bob settings', 'settings'], ['Open Bob calendar', 'calendar'], ['open bob voice settings', 'settings#s-voice']]) {
+    await b.say(s);
+    assert.equal(b.opened.at(-1), place, s);
+  }
+  const { pageFor } = require('../src/main/self/pages');
+  for (const s of ['open bob marley', 'open bob dylan photos', 'open bob the builder', 'open bob', 'open settings']) assert.equal(pageFor(s), null, s);
+});
 test('the scam guard goes off after a yes only', async (t) => {
   const b = await himself(t), read = () => b.parts.self.inside.changer.read.get(by.get('guard'));
   await b.say('turn on the scam guard');
