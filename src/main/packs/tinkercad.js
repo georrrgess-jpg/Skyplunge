@@ -4,10 +4,12 @@
 const { locate, shift } = require('../craft/tinkercad/canvas');
 const { route } = require('../craft/tinkercad/wires');
 const { unoBox } = require('../craft/tinkercad/circuit');
+const solids = require('../craft/tinkercad/solids');
 const { hole, BOARDS } = require('../craft/tinkercad/boards');
 
 const HOW = 'holes a1=X,Y j1=X,Y a30=X,Y: a12 +t3 uno.13 a5>uno.8';
 const KIND = /^(small|mini|full)\b\s*/i;
+const MOST = 70; // steps that are still worth doing one by one
 const known = new WeakMap(); // agent => what was seen last, for as long as the view stays
 
 /** "a1=412,310 a30=980,310: a12 c5>uno.13 512,300>a12" */
@@ -54,7 +56,15 @@ function answer({ kind = 'small', seen, want, wires, legs }) {
   return { text: [...out, ...r.notes].join(' '), any: out.length > 0, fits: r.fits };
 }
 
-module.exports = {
+/** The typed steps to build what Bob made last, of native shapes. */
+function shapeSteps(made) {
+  const { run } = require('../craft/shape/scad'), { PROGRAM } = require('../craft/shape/library'), native = require('../craft/shape/native');
+  const plan = solids.plan(native.list(run(made.source, { library: PROGRAM }).parts));
+  return plan.steps.length > MOST ? `By hand that would be ${plan.steps.length} steps: press Import and choose the STL in ${made.folder} instead.` : `${solids.lines(plan)}${plan.whole ? `\nThe file is in ${made.folder}.` : ''}`;
+}
+
+const pack = (module.exports = {
+  last: null, // (tool) => what was made with it last, with its source; from ../parts/tinkercad
   order: 74,
   notes: [{
     key: 'tinkercad.js',
@@ -86,6 +96,21 @@ Later only \`holes: a14 b3\`, until the view is moved or zoomed. Click the first
         batch.notes.push(r.text);
       },
     },
+    tinker: {
+      quiet: true,
+      words: true,
+      parse(rest) {
+        const what = /^\s*(shape)\s*$/i.exec(rest)?.[1];
+        if (!what) throw new Error('write tinker shape: the steps to build what `craft shape` made last out of Tinkercad’s own shapes');
+        return { what: what.toLowerCase() };
+      },
+      describe: () => 'Looking up the steps',
+      run: async (agent, { what }, { batch }) => {
+        const made = pack.last?.(what);
+        if (!made) throw new Error(`nothing has been made with \`craft ${what}\` yet: do that first`);
+        batch.notes.push(`“${made.title}”, step by step.\n${shapeSteps(made)}`);
+      },
+    },
   },
   answer,
-};
+});

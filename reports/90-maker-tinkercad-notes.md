@@ -4,7 +4,7 @@
 
 **To try.** "Build a circuit in Tinkercad where an LED blinks", "Connect a5 to pin 8", "Export this as Gerbers", "The corners come off the bed", "It says access is denied when I upload".
 
-**Files.** `know/maker.js`; `craft/tinkercad/boards.js` (geometry), `canvas.js` (`locate`), `wires.js` (`route`), `circuit.js` (`plan(plan, seen)`, `lines`), `solids.js` (`plan(parts)`, `lines`); `packs/tinkercad.js` (the line `holes`).
+**Files.** `know/maker.js`; `craft/tinkercad/boards.js` (geometry), `canvas.js` (`locate`), `wires.js` (`route`), `circuit.js` (`plan(plan, seen)`, `lines`), `solids.js` (`plan(parts)`, `lines`); `packs/tinkercad.js` (the lines `holes` and `tinker shape`: the steps for what the shape tool made last), `parts/tinkercad.js`.
 
 **Measured** (pretend canvas; its holes come from Fritzing's part files and KiCad's Uno footprint, not from the planner's tables; seen holes up to 2 px wrong in x and y)
 - 8000 holes asked for in four settings (three holes seen; turned by 30 degree steps and up to 5 degrees more; mirrored; two holes seen), 9 to 40 px between holes: every place that was given was right, 99% inside the drawn hole itself. With only 4 to 9 px between holes he refuses four of five times and asks to zoom in; 3 of the 418 places he did give were one hole beside.

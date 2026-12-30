@@ -231,6 +231,21 @@ test('the line `holes` is read, answers in pixels and remembers what was seen', 
   assert.match(await run('holes full a1=100,500 j1=100,368 a63=844,500: a63'), /a63 844,500/);
 });
 
+test('what the shape tool made last is told as steps for Tinkercad', async () => {
+  const shelf = [{ tool: 'shape', title: 'Old', at: 1, source: 'cube(5);' }, { tool: 'shape', title: 'Tray', at: 9, folder: 'C:\\Bob\\Tray', source: 'difference() { cube([60, 40, 20]); translate([2, 2, 2]) cube([56, 36, 30]); }' }];
+  const said = async () => { const batch = { notes: [] }; await OPS.get('tinker').run({}, parseLine('tinker shape'), { batch }); return batch.notes.join(''); };
+  pack.last = null;
+  await assert.rejects(said(), /do that first/);
+  require('../src/main/parts/tinkercad')({ parts: { craft: { list: () => shelf } } });
+  const text = await said(), steps = [...text.matchAll(/^\d+\. (.*?) \| then: (.*)$/gm)].map((m) => ({ do: m[1], expect: m[2] })), { leaves, canvas } = J.build(steps);
+  assert.match(text, /“Tray”, step by step/);
+  assert.deepEqual(leaves.map((l) => [l.shape, l.hole, ...l.size]), [['Box', false, 60, 40, 20], ['Box', true, 56, 36, 30]]);
+  assert.deepEqual([[100, 100, 1], [100, 100, 10], [71, 100, 10]].map((p) => J.solidAt(canvas, p)), [true, false, true]);
+  shelf[1].source = 'for (i = [0:39]) translate([i * i, 0, 0]) cube([i + 1, 4, 5]);';
+  assert.match(await said(), /press Import and choose the STL in C:\\Bob\\Tray/);
+  assert.throws(() => parseLine('tinker something'), /tinker shape/);
+});
+
 test('the model hears of it only for circuits in Tinkercad', () => {
   const has = (o) => notesFor(o).some((n) => n.key === 'tinkercad.js'), note = NOTES.find((n) => n.key === 'tinkercad.js').text;
   assert.ok(has({ app: 'tinkercircuits', text: 'go on' }));
