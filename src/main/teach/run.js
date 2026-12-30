@@ -112,7 +112,7 @@ function wanted(text, skills, about = {}) {
 function ask(p) {
   const label = p.label.charAt(0).toLowerCase() + p.label.slice(1);
   const q = /^(?:what|which|who|when|where)\b/i.test(p.label) ? `${p.label}?` : p.kind === 'date' ? `For which date? (${p.label})` : /^to$/i.test(label) ? 'To whom?' : `What should “${p.label}” be?`;
-  return `${q}${p.value ? ` Last time it was ${p.value.slice(0, 60)}.` : ''}`;
+  return `${q}${p.value ? ` Last time it was ${p.value.slice(0, 60).replace(/[.!?]$/, '')}.` : ''}`;
 }
 
 /** @returns { values, missing } where `missing` is the first param that only the user can tell */
