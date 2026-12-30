@@ -8,7 +8,6 @@ const { ApiError } = require('./openai');
 const { Thrift, LUNA, oneStep, leans } = require('./thrift');
 const { Pace } = require('./pace');
 const { outlineOf } = require('./sense/outline');
-const { wish: wishParts } = require('./sense/wish');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
 const BLIND = new Set(['click', 'double', 'right', 'drag', 'key', 'type', 'paste']); // see eachPart
@@ -2543,9 +2542,12 @@ class Agent extends EventEmitter {
    */
   eachPart(batch) {
     if (this.partsSeen || batch.known || !batch.acts.length || this.refused || this.trail.noReplay || this.stuck >= GIVE_IN) return;
+    // Short and plain ones, "open Notion and search for groceries", are not worth another call: they have no outline either.
     // "All but one", "and the same on Saturday": several things in one part, which no list tells apart.
-    const { parts } = wishParts(this.goal.words()), all = /\b(?:all|every|each|both|everything|except|separately|(?:and|but|then) the same)\b/i.test(this.goal.text);
-    if (!((all && !batch.proof) || (parts.length > 1 && batch.blind > 1))) return;
+    const { parts } = this.outlineFor(this.goal.words()), all = this.goal.text.split(/\s+/).length > 8 && /\b(?:all|every|each|both|everything|except|separately|(?:and|but|then) the same)\b/i.test(this.goal.text);
+    // A longer job gets its second look from somebody else, see lookOver: one is enough.
+    const seen = batch.proof || check.worth(this, this.settings.get('check'));
+    if (!((all && !seen) || (parts.length > 1 && batch.blind > 1))) return;
     this.partsSeen = true;
     const list = parts.length > 1 ? parts.map((p, i) => `${i + 1}. ${short(p.text, 60)}`).join('  ') : short(this.goal.text, 160);
     throw Object.assign(new Error(`Not said to the user yet, as you have not seen what came of the last steps. They asked for: ${list}. Is each of it there now, and nothing else changed? If so, repeat the done. Otherwise do what is missing.`), { pushedBack: true });

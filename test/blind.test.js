@@ -19,7 +19,7 @@ const READY = {
 };
 
 for (const tool of fs.readdirSync(HERE, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
-  for (const file of fs.readdirSync(path.join(HERE, tool))) {
+  for (const file of fs.readdirSync(path.join(HERE, tool)).filter((f) => f.endsWith('.json'))) {
     const it = JSON.parse(fs.readFileSync(path.join(HERE, tool, file), 'utf8'));
     test(`${tool}: “${it.wish}” ${it.learned}`, async () => {
       const reply = read(it.answer), source = reply.change.length ? amend(it.before, reply.change) : reply.source;
