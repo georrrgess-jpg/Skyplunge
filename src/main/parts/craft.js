@@ -284,7 +284,7 @@ module.exports = (ctx) => {
       const tool = craft.wanted(text), p = !tool && (named(text) || last());
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (tool) return ctx.parts.crew?.several?.(text) ? null : { care: 'certain', run: () => begin(tool, text) };
-      if (p && (craft.tools.get(p.tool)?.knows || ON.test(text)) && !ctx.parts.crew?.several?.(text) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
+      if (p && (craft.tools.get(p.tool)?.knows || craft.tools.get(p.tool)?.sure || ON.test(text)) && !ctx.parts.crew?.several?.(text) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
       return null;
     },
   });

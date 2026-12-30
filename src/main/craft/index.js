@@ -10,12 +10,12 @@
 //     asks: 'May I start Blender out of sight …?',      // asked once, the first time; '' for what Bob does all by himself
 //     wants: (text) => boolean,       // a wish that is plainly for this tool, so that no model has to choose it. For a part of a
 //             // larger wish the name of the thing is enough, see ./parts.js
-//     follows: (text, made) => boolean, // “make it shorter” is about what this tool made last; knows: true when it needs no other look at the words
+//     follows: (text, made) => boolean, // “make it shorter” is about what this tool made last; knows: true (or sure: true) when it needs no other look at the words
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
 //     prepare: async ({ ctx, request, project, after, dir, program, run, signal, step }) => ({ given: 'what the model has to know', asks, … }),
 //             // optional: looks at what the user named before anything is asked or paid for. `asks` replaces the question above.
 //             // Only what the model has to know, as text, will do, too. An error is told to the user as it is. check and make get all of
-//             // it as `ready`. The program does not `run` before their yes
+//             // it as `ready`. The program does not `run` before their yes. before: async ({ request }) => text is the same in short
 //     look: async ({ …as for prepare, given, ask, files, hear }) => ({ text, pictures, options, … }), // the same for tools that work on files of the user:
 //             // check, make and finish get it as `seen`, and its options stay with the project
 //     check: (source, { options, ready }) => ['what is wrong, in words that help to mend it'],     // before anything runs
@@ -23,7 +23,7 @@
 //             ({ files: [{ path, what }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'] }),
 //             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true })
 //             // more to give back: words: 'what the model reads' with words: true, and for files that belong together a `folder`
-//             // for each. `ask(question)`, or `ask(key, question)` when a yes is to be remembered, waits for theirs
+//             // for each (or `in`, when it is only one deep). `ask(question)`, or `ask(key, question)` when a yes is to be remembered, waits for theirs
 //     whole: true,                    // files refer to each other, so a newer version takes their places, the old ones are kept
 //     reread: (project) => source,    // the source with what the user has changed in the files since, '' when unknown
 //     finish: async ({ source, options, files, pictures, facts, …as for make }) => ({ files, pictures, … }), // may be left out: what takes

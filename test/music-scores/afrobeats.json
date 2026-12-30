@@ -1,0 +1,17 @@
+{ "genre": "afrobeats", "tempo": 104, "key": "F# minor",
+ "chords": { "main": "F#m7 | Dmaj7 | A | E" },
+ "tracks": {
+  "drums": { "kit": "latin", "patterns": {
+    "a": { "kick": "x.....x...x.....|x..x......x.....", "rim": "...x..x...x..x..", "shaker": "xoxoxoxoxoxoxoxo", "conga": "..o...x...o..x..|..o..xx...o.x.x.", "hat": "..x...x...x...x." } } },
+  "bass": { "sound": "sub bass", "patterns": { "a": "1:3 .:3 1:2 .:2 5:3 8:3 | 1:3 .:3 8:2 5:4 .:4" } },
+  "guitar": { "sound": "nylon guitar", "pan": -0.25, "patterns": { "a": "c#5:2 a4:1 c#5:2 .:1 e5:2 c#5:2 b4:2 a4:4 | f#4:2 a4:1 c#5:2 .:1 d5:2 c#5:2 a4:2 .:4" } },
+  "keys": { "sound": "electric piano", "patterns": { "a": ".:3 x:3 .:4 x:3* .:3" } },
+  "kalimba": { "sound": "kalimba", "pan": 0.3, "patterns": { "a": "f#5:2 .:2 e5:2 c#5:2 .:4 a5:2 g#5:2 | f#5:4 .:12" } },
+  "flute": { "sound": "flute", "patterns": { "a": "c#5:6 e5:2 f#5:8 | e5:3 c#5:3 a4:6 .:4" } } },
+ "sections": [
+  { "name": "Intro", "bars": 4, "play": { "guitar": "a", "drums": "a +shaker" } },
+  { "name": "Verse", "bars": 8, "play": { "drums": "a -conga", "bass": "a", "guitar": "a", "keys": "a" }, "fill": true },
+  { "name": "Chorus", "bars": 8, "play": { "drums": "a", "bass": "a", "keys": "a", "kalimba": "a", "flute": "a" }, "fx": "crash" },
+  { "name": "Break", "bars": 4, "play": { "drums": "a -kick", "guitar": "a", "kalimba": "a" }, "fx": "riser" },
+  { "again": "Chorus", "name": "Chorus 2", "play": { "guitar": "a", "flute": false } },
+  { "name": "Outro", "bars": 4, "play": { "drums": "a +shaker +rim", "guitar": "a" } } ] }

@@ -33,6 +33,7 @@ class Shelf {
   }
 
   /**
+   * `in` of a file names a folder within that of the thing, one deep: Stems, MIDI.
    * Puts a finished thing into the user's folder and remembers how it was made.
    * @param made what ./maker.js gives, and inputs: what lay beside the source, see ./inputs.js
    * @param project the one that was gone on with, or null  @param whole the files refer to each other by name, so the newest take
@@ -50,9 +51,9 @@ class Shelf {
     }
     const version = (project?.version || 0) + 1, out = [];
     for (const f of files) {
-      const { name, ext } = path.parse(f.name || f.path), base = nameOf(name.replace(project && !whole ? / v\d+$/ : /$^/, '')), sub = (f.folder || '').split(/[\\/]/).filter(Boolean).map(nameOf).join(path.sep);
+      const { name, ext } = path.parse(f.name || f.path), base = nameOf(name.replace(project && !whole ? / v\d+$/ : /$^/, '')), sub = (f.folder || f.in || '').split(/[\\/]/).filter(Boolean).map(nameOf).join(path.sep);
       let to = path.join(folder, sub, `${base}${ext}`);
-      const before = project?.files.find((x) => (whole ? x.path : path.basename(x.path)).toLowerCase() === (whole ? to : `${base}${ext}`).toLowerCase());
+      const before = project?.files.find((x) => path.resolve(x.path).toLowerCase() === path.resolve(to).toLowerCase());
       if (sub) await fsp.mkdir(path.dirname(to), { recursive: true });
       if (whole && fs.existsSync(to) && fs.readFileSync(to).equals(fs.readFileSync(f.path))) { out.push({ path: to, what: f.what || '', stamp: stamp(to) }); continue; }
       if (fs.existsSync(to)) {

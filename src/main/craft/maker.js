@@ -40,7 +40,7 @@ const facts = (made) => (Object.keys(made.facts || {}).length ? ` Measured: ${Ob
  * @returns { given, asks, options, seen, … }
  */
 async function readied(tool, o) {
-  const found = await tool.prepare?.(o), ready = typeof found === 'string' ? { given: found } : { ...found }, seen = await tool.look?.({ ...o, given: [o.given, ready.given].filter(Boolean).join('\n\n') });
+  const found = await (tool.prepare || tool.before)?.call(tool, o), ready = typeof found === 'string' ? { given: found } : { ...found }, seen = await tool.look?.({ ...o, given: [o.given, ready.given].filter(Boolean).join('\n\n') });
   return seen ? { ...ready, seen, options: { ...ready.options, ...seen.options }, given: [ready.given, seen.text].filter(Boolean).join('\n\n') } : ready;
 }
 
