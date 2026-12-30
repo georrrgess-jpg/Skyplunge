@@ -290,3 +290,34 @@ test('the search box finds one and puts it into the program that was in front; t
   assert.match(r.text, /^Hi Paula Miller, /);
   assert.match(notes[0], /It is in/);
 });
+
+/** The field as uia.behind() reads it. @param hides so many spaces at the end are not told of */
+function field(r, { hides = 0 } = {}) {
+  r.ctx.uia.behind = async (n) => { let t = r.text.slice(Math.max(0, r.caret - n), r.caret); if (hides > 0 && / $/.test(t)) t = t.slice(0, -1); return { text: t }; };
+  r.ctx.uia.before = async (s) => r.text.slice(0, r.caret).replace(/\s+/g, '').endsWith(s.replace(/\s+/g, ''));
+}
+test('the mark goes and nothing of theirs, whatever became of the space behind it', async (t) => {
+  const { insert } = require('../src/main/templates/insert');
+  for (const [what, before, o] of [['as typed', 'Dear all, adr '], ['the space never arrived', 'Dear all, adr'], ['the program does not tell of it', 'Dear all, adr ', { hides: 1 }]]) {
+    const r = rig(t, { text: before });
+    field(r, o);
+    assert.equal(await insert(r.ctx, '12 Oak Street', { hwnd: 77, mark: 'adr ' }), '', what);
+    assert.equal(r.text, 'Dear all, 12 Oak Street', what);
+  }
+  const r = rig(t, { text: 'Dear all, ;adr ' }); // the mark was seen at its last letter, and they have typed on since
+  field(r);
+  assert.equal(await insert(r.ctx, '12 Oak Street', { hwnd: 77, mark: ';adr' }), '');
+  assert.equal(r.text, 'Dear all, 12 Oak Street ');
+});
+test('a password on the clipboard is never written over, not even by a short text that has to be pasted', async (t) => {
+  const { insert } = require('../src/main/templates/insert');
+  const family = '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}';
+  for (const [text, typed] of [[`Greetings ${family}`, false], ['Greetings', false], ['', false]]) {
+    const r = rig(t, { text: 'x ;hi', secret: true }), type = r.ctx.input.complete;
+    r.ctx.input.complete = (h, words) => (words === ';hi' ? type(h, words) : typed);
+    field(r);
+    assert.equal(await insert(r.ctx, text, { hwnd: 77, mark: ';hi' }), text ? 'clipboard' : '');
+    assert.equal(r.clip.text, 'something of theirs');
+    assert.equal(r.text, text ? 'x ;hi' : 'x ', 'the mark stands there again');
+  }
+});

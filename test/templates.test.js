@@ -84,6 +84,24 @@ test('an Excel file keeps its look, a number stays a number, and formulas are wo
   assert.throws(() => office.textOf(Buffer.from('nothing'), 'a.docx'), /can’t read/);
 });
 
+test('lists of other tools: what looks special and isn’t stays as it was', () => {
+  const texts = (name, s) => load(Buffer.from(s), name).items.map((i) => i.text);
+  // AutoHotkey: a count that would fill the memory, options that hold until they are changed, and ";" in the text.
+  const [many] = texts('a.ahk', '::a::x{Enter 999999999}y\n');
+  assert.equal(many.length, 202);
+  assert.deepEqual(texts('a.ahk', '#Hotstring R\n#Hotstring C\n::a::{Enter} stays\n:R0:b::one{Space}two\n#Hotstring R0\n::c::one{Space}two\n'), ['{Enter} stays', 'one two', 'one two']);
+  assert.deepEqual(load(Buffer.from('#Hotstring X\n::a::Run "calc"\n:X0:b::text\n'), 'a.ahk').items.map((i) => i.mark), ['b'], 'a line that would be run is no text');
+  assert.deepEqual(texts('a.ahk', '::a::Best;Tom\n::b::Best `; Tom ; my own note\n::c::\n(\nfirst ; second\n; third\n)\n'), ['Best;Tom', 'Best ; Tom', 'first ; second\n; third']);
+  // YAML: \\U has eight digits, \\u four.
+  assert.deepEqual(yaml('a: "\\U0001F600 \\u00e9 \\u00E9 \\x41"\nb: "\\UFFFFFFFF"\n'), { a: '\u{1f600} \u00e9 \u00e9 A', b: '\ufffd' });
+  // A CSV of any tool, and one of TextExpander.
+  const url = 'https://example.org/%d0%b1?q=a%20b';
+  assert.deepEqual(texts('any.csv', `shortcut,text\nu,${url}\np,50%discount %b today\n`), [url, '50%discount %b today']);
+  assert.deepEqual(texts('any.csv', `u,${url}\np,50%discount today\n`), [url, '50%discount today']);
+  assert.deepEqual(texts('te.csv', `u,${url} %filltext:name=person%,A\nd,on %m/%d/%Y,B\n`), [`${url} ‹person›`, 'on ‹date: date, today, as 10/13/2026›']);
+  assert.match(texts('te.csv', 'd,%m/%d/%Y,B\nx,something quite long,C\n')[0], /^‹date/);
+  assert.equal(load(Buffer.from('shortcut,text\nr,%shell:rm%\n'), 'any.csv').items.length, 0);
+});
 test('lists of other tools: gaps are kept, programs are never taken over', () => {
   const all = (name, s) => load(Buffer.from(s), name);
   assert.deepEqual(yaml('a: 1 # c\nb:\n- x\n- "y: z"\nc: {d: [e, "f"]}\nt: |-\n  one\n    two\n'), { a: '1', b: ['x', 'y: z'], c: { d: ['e', 'f'] }, t: 'one\n  two' });
