@@ -151,7 +151,7 @@ test('the steps become exact commands, on a copy, and the window is empty again'
   const made = await audacity.play({ file, pipe: p.pipe, out: { wav: at('a/out.wav'), aup3: at('a/out.aup3'), labels: at('a/marks.txt') }, tags: { title: 'Bees "&" é' }, steps: [
     { do: 'chapters', list: [{ at: 5, text: 'Two "b"' }, { at: 1, text: 'One' }] }, { do: 'cut', parts: [{ from: 1, to: 2 }, { from: 6, to: 10 }] }, { do: 'hum', harmonics: 2 }, { do: 'eq', points: [{ hz: 100, db: -6 }, { hz: 1000, db: 1.5 }] }, { do: 'compress', makeup: 6 }, { do: 'loudness' }, { do: 'fadeout', seconds: 2 }] });
   const sent = p.heard.filter((c) => !/^GetInfo|^Import2|^RemoveTracks/.test(c));
-  assert.deepEqual(sent.slice(0, 8), ['SetProject: Rate=44100', 'Select: Start=6 End=10 RelativeTo=ProjectStart Track=0 TrackCount=1 Mode=Set', 'Delete:',
+  assert.deepEqual(sent.slice(0, 7), ['SetProject: Rate=44100', 'Select: Start=6 End=10 RelativeTo=ProjectStart Track=0 TrackCount=1 Mode=Set', 'Delete:',
     'Select: Start=1.005 End=1.995 RelativeTo=ProjectStart Track=0 TrackCount=1 Mode=Set', 'SplitDelete:', 'Select: Start=0.995 End=2.005 RelativeTo=ProjectStart Track=0 TrackCount=1 Mode=Set', 'CrossfadeClips:']);
   for (const c of ['NotchFilter: FREQUENCY=100 Q=16.666667', 'FilterCurve: f0="100" v0="-6" f1="1000" v1="1.5" FilterLength=8191 InterpolateLin=0 InterpolationMethod="B-spline"', 'Amplify: Ratio=1.995262 AllowClipping=1',
     'LoudnessNormalization: StereoIndependent=0 LUFSLevel=-19 RMSLevel=-20 DualMono=0 NormalizeTo=0', 'Select: Start=8 End=10 RelativeTo=ProjectStart Track=0 TrackCount=1 Mode=Set', 'SetLabel: Label=1 Text="Two ’b’" Start=5 End=5 Selected=0']) assert.ok(sent.includes(c), c);
