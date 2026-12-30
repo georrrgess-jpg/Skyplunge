@@ -18,7 +18,11 @@ module.exports = (ctx) => {
   const { app, agent, talk, settings, home, input } = ctx, parts = () => ctx.parts || {};
   const asks = async (page, name, value) => home?.ask?.(page, name, value);
 
-  /** Everything he keeps, by kind: all() of [{ id, name, at }], drop(id), and back(id) where there is a way back. */
+  /**
+   * Everything he keeps, by kind: all() of [{ id, name, at }], drop(id), and back(id) where there is a way back.
+   * ids() where all() copies whole things or puts them in words: this is looked through with every sentence, and the
+   * things themselves are only needed when one of them is new.
+   */
   const KEPT = {
     browserlink: { quiet: true, all: () => parts().browserlink?.list?.() || [], drop: (id) => parts().browserlink.drop(id) },
     manuscript: { all: () => parts().manuscript?.list?.() || [], drop: (id) => parts().manuscript.drop(id) },
@@ -44,6 +48,7 @@ module.exports = (ctx) => {
     webtable: { all: () => parts().webtable?.list?.() || [], drop: (id) => parts().webtable.drop(id), back: (x) => parts().webtable.restore(x) },
     game: { all: () => parts().sidekick?.list(), drop: (id) => parts().sidekick.drop(id) },
     fact: {
+      ids: () => parts().memory?.memory?.items,
       all: () => parts().memory?.memory?.items.map((f) => ({ id: f.id, name: toYou(f.text), at: f.at, raw: f.text })),
       drop(id) {
         const { memory, skill } = parts().memory, was = memory.items.at(-1);
@@ -53,8 +58,8 @@ module.exports = (ctx) => {
       },
       back: (x) => parts().memory.memory.add(x.raw),
     },
-    setup: { all: () => parts().spaces?.store?.items.map((s) => ({ id: s.id, name: s.name, at: s.changed || s.made, raw: structuredClone(s) })), drop: (id) => parts().spaces.store.remove(id), back: (x) => parts().spaces.store.bring(x.raw) },
-    routine: { all: () => parts().skills?.store?.items.filter((s) => s.from !== 'ready').map((s, at) => ({ id: s.id, name: s.name, at: s.made, raw: { skill: structuredClone(s), at } })), drop: (id) => parts().skills.store.remove(id), back: (x) => parts().skills.store.putBack(x.raw) },
+    setup: { ids: () => parts().spaces?.store?.items.map((s) => ({ id: s.id, at: s.changed || s.made })), all: () => parts().spaces?.store?.items.map((s) => ({ id: s.id, name: s.name, at: s.changed || s.made, raw: structuredClone(s) })), drop: (id) => parts().spaces.store.remove(id), back: (x) => parts().spaces.store.bring(x.raw) },
+    routine: { ids: () => parts().skills?.store?.items.filter((s) => s.from !== 'ready'), all: () => parts().skills?.store?.items.filter((s) => s.from !== 'ready').map((s, at) => ({ id: s.id, name: s.name, at: s.made, raw: { skill: structuredClone(s), at } })), drop: (id) => parts().skills.store.remove(id), back: (x) => parts().skills.store.putBack(x.raw) },
     rule: { all: () => parts().rules?.store?.rules.map((r) => ({ id: r.id, name: r.name, at: r.made })), drop: (id) => parts().rules.rules.remove(id), back: () => parts().rules.rules.restore?.() },
     lesson: { all: () => parts().learned?.book?.list.map((l) => ({ id: l.id, name: l.ask, at: l.at })), drop: (id) => parts().learned.book.remove(id), back: () => parts().learned.book.undo() },
     spelling: {
@@ -81,7 +86,7 @@ module.exports = (ctx) => {
     offer: { all: () => parts().forward?.offers?.list(), drop: (id) => parts().forward.offers.forget(id), theirs: true },
     lab: { all: () => parts().lab?.kept?.made.map((x) => ({ id: x.id, name: x.name, at: x.at })), drop: (id) => asks('lab', 'remove', id), force: (id) => parts().lab.kept.remove(id), back: () => parts().lab.kept.undo() },
     // These two have good words of their own for "delete it".
-    task: { all: () => parts().tasks?.list?.().map((t) => ({ id: t.id, name: t.title, at: t.made })), theirs: true },
+    task: { ids: () => parts().tasks?.inside?.list?.items || parts().tasks?.list?.(), all: () => parts().tasks?.list?.().map((t) => ({ id: t.id, name: t.title, at: t.made })), theirs: true },
     widget: { all: () => parts().widgets?.inside?.store?.items?.map((w) => ({ id: w.id, name: w.title })), theirs: true },
   };
   // Only seconds by the kind of a job; they are gone with one word, and never what "delete that" is about.
@@ -101,24 +106,38 @@ module.exports = (ctx) => {
       return []; // that part did not start
     }
   };
+  /** What tells one thing from another. A setup that was saved again under its name counts as new. */
+  const key = (kind, x) => `${kind} ${x.id} ${kind === 'setup' ? x.at : ''}`;
+  /** The keys of all that "delete that" can be about, as it is at this moment. Nothing is remembered from before, so nothing can be missed. */
+  function keysNow() {
+    const keys = new Set();
+    for (const [kind, k] of Object.entries(KEPT)) {
+      if (k.quiet) continue;
+      try {
+        for (const x of (k.ids || k.all)() || []) keys.add(key(kind, x));
+      } catch {} // that part did not start
+    }
+    return keys;
+  }
 
   // --- what is new since the last request --------------------------------------------------------
   let seen = null, anchor = null, before = { text: '', at: 0, wish: false }, tried = null, gone = null;
-  const keyOf = (x) => `${x.kind} ${x.id} ${x.kind === 'setup' ? x.at : ''}`;
+  const keyOf = (x) => key(x.kind, x);
   const all = (quiet = false) => Object.keys(KEPT).filter((k) => quiet || !KEPT[k].quiet).flatMap(listed);
-  const fresh = () => {
-    const came = seen ? all().filter((x) => !seen.has(keyOf(x))) : [], now = Date.now();
+  const fresh = (keys = keysNow()) => {
+    if (!seen || ![...keys].some((k) => !seen.has(k))) return [];
+    const came = all().filter((x) => !seen.has(keyOf(x))), now = Date.now();
     return came.map((x) => ({ ...x, at: x.at || now })).sort((a, b) => a.at - b.at);
   };
   const newest = () => fresh().at(-1) || anchor;
   const when = new Map(); // of things that do not say when they were kept
   talk.on('asked', (text) => {
-    const came = fresh(), wish = understand(text);
+    const keys = keysNow(), came = fresh(keys), wish = understand(text);
     for (const x of came) when.set(keyOf(x), x.at);
     // Between saving it and "delete it" nothing else may have come up, but trying to delete it.
     if (came.length) anchor = came.at(-1);
     else if (!before.wish) anchor = null;
-    seen = new Set(all().map(keyOf));
+    seen = keys;
     // While they still want the same thing gone, it is the request that saved it which counts.
     if (!(wish && before.wish)) tried = before;
     before = { text: String(text), at: Date.now(), wish: !!wish };
@@ -187,7 +206,7 @@ module.exports = (ctx) => {
     await kept.drop(x.id);
     if (isThere(x) && kept.force) await kept.force(x.id);
     if (isThere(x)) return false;
-    if (seen) for (const y of all()) seen.add(keyOf(y)); // what came back in its place is not new
+    if (seen) for (const k of keysNow()) seen.add(k); // what came back in its place is not new
     if (anchor && anchor.id === x.id && anchor.kind === x.kind) anchor = null;
     gone = { x, request: talk.request || 0 };
     return true;
@@ -217,7 +236,7 @@ module.exports = (ctx) => {
         return does(async () => {
           gone = null;
           await KEPT[x.kind].back(x);
-          if (seen) for (const y of all()) seen.add(keyOf(y));
+          if (seen) for (const k of keysNow()) seen.add(k);
           return { answer: `${called(x).replace(/^./, (c) => c.toUpperCase())} is back.`, voice: 'It’s back.' };
         });
       }
@@ -296,5 +315,5 @@ module.exports = (ctx) => {
       return `Gone: ${x.kind} “${cut(x.name)}”.`;
     },
   };
-  return { understand, kept, inside: { filesOf, throwAway, newest } };
+  return { understand, kept, inside: { filesOf, throwAway, newest, keysNow, all, keyOf } };
 };

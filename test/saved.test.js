@@ -362,3 +362,28 @@ test('what was made of their photos goes with one press, and never by “delete 
   await drop('photos');
   assert.deepEqual([list(), fs.existsSync(photos.file)], [[], false]);
 });
+
+test('a sentence about something else copies nothing of what he keeps, and what was saved or deleted a moment ago still counts', async (t) => {
+  const b = await set(t), { memory, spaces, tasks, saved } = b.parts, { keysNow, all, keyOf, newest } = saved.inside, facts = memory.memory;
+  for (let i = 0; i < 20; i++) spaces.store.put(`Setup ${i}`, { items: [] });
+  tasks.inside.list.add({ title: 'water the plants', when: null });
+  const same = () => assert.deepEqual([...keysNow()].sort(), all().map(keyOf).sort(), 'the short look sees what the long one sees');
+  same();
+  await b.say('tell me a joke');
+  const copies = t.mock.method(globalThis, 'structuredClone');
+  for (let i = 0; i < 5; i++) b.talk.emit('asked', 'tell me another joke');
+  assert.equal(copies.mock.callCount(), 0);
+  assert.equal(newest(), null);
+  // Without a sentence in between, by a button or by the model.
+  facts.add('The spare key hangs in the shed');
+  same();
+  assert.match(newest().name, /hangs in the shed/);
+  const id = facts.items.find((f) => /hangs in the shed/.test(f.text)).id;
+  facts.remove([id]);
+  same();
+  assert.equal(newest(), null, 'gone again at once');
+  await new Promise((r) => setTimeout(r, 5));
+  spaces.store.put('Setup 3', { items: [] });
+  same();
+  assert.deepEqual([newest().kind, newest().name], ['setup', 'Setup 3'], 'saved once more under its name');
+});
