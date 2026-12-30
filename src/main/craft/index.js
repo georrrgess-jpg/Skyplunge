@@ -10,6 +10,7 @@
 //     asks: 'May I start Blender out of sight …?',      // asked once, the first time; '' for what Bob does all by himself
 //     wants: (text) => boolean,       // a wish that is plainly for this tool, so that no model has to choose it. For a part of a
 //             // larger wish the name of the thing is enough, see ./parts.js
+//     about: /…/i,                    // words that bring it to the mind of the model on the screen; otherwise its `makes` does, see ../packs/craft.js
 //     follows: (text, made) => boolean, // “make it shorter” is about what this tool made last; knows: true (or sure: true) when it needs no other look at the words
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
 //     prepare: async ({ ctx, request, project, after, dir, program, run, signal, step }) => ({ given: 'what the model has to know', asks, … }),

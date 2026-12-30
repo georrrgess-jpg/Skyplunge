@@ -56,5 +56,6 @@ Wishes: 104 for it, 123 not for it, 101 about the piece just made or not; all go
 - `src/main/craft/shelf.js`: a file may have `in`, a folder below the top one (Stems, MIDI).
 - `src/main/craft/maker.js`: optional `tool.before()`, what has to be known before the first word; `craft/index.js`: described there.
 - `src/main/parts/craft.js`: a tool that is `sure` decides itself what is about its things.
+- `src/main/packs/craft.js`: a tool may say its own words (`about`), or the note about specialists would be paid for whenever somebody says "photo" or "app" now that one tool is always there. **Other streams whose tool needs no program should set `about` too.**
 - `test/all-parts.js`: `producer` added. New part: `src/main/parts/producer.js`, order 7.153.
 - Not touched: version, README, news, HANDOFF, workflows. For the news: "Bob makes beats and songs".

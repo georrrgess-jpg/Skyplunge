@@ -123,6 +123,7 @@ module.exports = {
   own,
   key: 'music', name: 'Bob’s studio',
   makes: 'beats, songs, melodies, loops as WAV, stems, MIDI, projects for FL, Live, Reaper',
+  about: /\b(?:beats?|songs?|melod(?:y|ies)|music|midi|drums?|bass ?lines?|chords?|jingles?|instrumentals?|soundtracks?|ringtones?|remix|stems?|hum(?:ming)?)\b/i,
   asks: '', wants: wishes.wants, follows: wishes.follows, brief, critic: 'music',
   check: (source) => compile(source).wrong, make, before, sure: true,
 };
