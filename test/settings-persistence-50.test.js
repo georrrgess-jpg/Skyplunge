@@ -95,3 +95,29 @@ test('failed replacement and removal preserve the previous secret and its recove
   assert.equal(saved(s).secret,'');
   assert.ok(!fs.existsSync(backup));
 });
+
+test('a new key takes the old one out of the copy at once, and a key that could not be saved leaves both files alone', async (t) => {
+  const s = profile(t), copy = `${s.file}.bak`, secretIn = (file) => Buffer.from(JSON.parse(fs.readFileSync(file, 'utf8')).secret, 'base64').toString();
+  s.set({ onboarded: true, budget: 2 });
+  s.setKey('old');
+  fs.copyFileSync(s.file, copy); // as the start before made it
+  const retry = fullDisk(t, s);
+  assert.throws(() => s.setKey('new'), { code: 'ENOSPC' });
+  assert.deepEqual([secretIn(s.file), secretIn(copy), saved(s).budget], ['fixture-old', 'fixture-old', 2]);
+  retry();
+  s.setKey('new');
+  assert.equal(fs.existsSync(copy), false, 'gone at once');
+  assert.equal(secretIn(s.file), 'fixture-new');
+  for (let i = 0; i < 300 && !fs.existsSync(copy); i++) await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual([secretIn(copy), JSON.parse(fs.readFileSync(copy, 'utf8')).budget], ['fixture-new', 2], 'and there is a copy again');
+});
+
+test('a copy that something else holds does not keep a new key from being saved', (t) => {
+  const s = profile(t), copy = `${s.file}.bak`, { rmSync } = fs;
+  fs.writeFileSync(copy, '{}');
+  t.after(() => { fs.rmSync = rmSync; });
+  fs.rmSync = (file, ...a) => { if (file === copy) throw Object.assign(Error('held'), { code: 'EBUSY' }); return rmSync(file, ...a); };
+  s.setKey('new');
+  assert.ok(saved(s).secret && s.secret === saved(s).secret);
+});
