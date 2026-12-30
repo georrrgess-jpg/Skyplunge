@@ -67,4 +67,5 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 - `craft/maker.js`, `craft/index.js`: a tool may look at the user's files first (`look`), do something once the files are in place (`placed`), ask a second question, find files and hear speech.
 - `parts/craft.js`: these second questions are asked once and remembered; what he left in other programs is taken out again (`craft/traces.js`).
 - `parts/saved.js`: one line for the same. `know/make.js`: the OBS guide is better.
+- Merging, as of 23:00: conflicts with `bob90-blender` (`craft/index.js`, `craft/maker.js`, `parts/craft.js`) and `bob90-critic` (`craft/maker.js`, `parts/craft.js`, `parts/saved.js`), clean with all other streams. In these files both sides add; `look`, `placed`, `hear` and the traces are what this stream needs.
 - Tests: `craft.test.js`, `saved.test.js`; trials `test/programs/film.*` and `audio.*`.
