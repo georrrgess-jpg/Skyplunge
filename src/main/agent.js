@@ -511,6 +511,7 @@ class Agent extends EventEmitter {
     this.asked = 0;
     this.heard = 0; // how many things the user has said to it, as each new one voids an earlier yes
     this.typed = '';
+    this.sending = null; // see risk()
     this.spent = 0;
     this.limit = this.settings.get('budget');
     this.thrift = new Thrift(this.settings);
@@ -2768,7 +2769,8 @@ class Agent extends EventEmitter {
    * @returns what to ask the user before this command, or null
    */
   async risk(cmd, at, name = null) {
-    const { input, uia } = this;
+    const { input, uia } = this, sending = this.sending;
+    this.sending = null; // only the very next step may go by the yes below
     if (cmd.op === 'click' || cmd.op === 'double') this.batch?.beforePress?.(at());
     if (['type', 'paste', 'write', 'live', 'fill'].includes(cmd.op) && (await uia.focusedIsPassword())) {
       throw new Error('that is a password field; ask the user to type it themselves');
@@ -2783,8 +2785,6 @@ class Agent extends EventEmitter {
       question = `${describe(cmd)}${by ? `${by}“${short(cmd.text.replace(/\s+/g, ' ').trim(), 70)}”` : ''}?`;
     } else {
       let elementName = '';
-      // In a terminal, pasted lines run just like typed ones.
-      if (cmd.op === 'paste' && appOf(this.front()) === 'terminal') cmd = { op: 'type', text: `${cmd.text}\n` };
       if (cmd.op === 'click' || cmd.op === 'double') {
         const p = at(cmd.x, cmd.y);
         elementName = cmd.name = name ?? (await uia.nameAt(p.x, p.y));
@@ -2795,7 +2795,10 @@ class Agent extends EventEmitter {
       }
       const box = await this.boxes(cmd, elementName, ['click', 'double'].includes(cmd.op) ? at(cmd.x, cmd.y) : null);
       const windowTitle = input.foregroundTitle(), run = /^run$/i.test(windowTitle) && isRun(input);
+      // They have said yes to sending exactly this text when it was pasted, so the Enter after it is no second question.
+      if (mode === 'risky' && sending && cmd.op === 'key' && cmd.combos[0].join('+') === 'enter' && sending.window === String(input.foreground()) && sending.typed === this.typed) return null;
       question = assess(cmd, { windowTitle, elementName, typed: this.typed, unseen: cmd.op === 'type' && !(this.typed + cmd.text).trim(), wish: this.wish || this.request, app: run ? 'terminal' : appOf(this.front()), ...box });
+      if (question?.startsWith('Send ') && ['paste', 'write'].includes(cmd.op)) this.sending = { window: String(input.foreground()), typed: this.typed + (cmd.op === 'write' ? toRich(cmd.text).text : cmd.text) };
       // Run's OK button executes the same command as Enter.
       if (!question && run && ['click', 'double'].includes(cmd.op) && /^&?ok$/i.test(elementName || cmd.label)) {
         const field = await uia.focused?.({ value: true, most: 300 });
