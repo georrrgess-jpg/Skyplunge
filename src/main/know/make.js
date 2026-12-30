@@ -14,11 +14,11 @@ const programs = [
   },
   {
     key: 'obs', exe: ['obs64', 'obs32', 'obs'], said: /\bobs\b(?: studio)?/i, ideas: ['Start recording', 'Add my screen', 'Is my mic on?'],
-    guide: 'OBS Studio. A scene holds sources: + under Sources, Display, Window or Game Capture, Video Capture Device is the camera; the one higher in the list is in front. press Start Recording, press Stop Recording; File, Show Recordings opens the folder. Before recording, look that the preview shows the picture and the Audio Mixer moves when they speak. Never change scenes or settings while it records unless asked. Start Streaming is live at once: always confirm.',
+    guide: 'OBS Studio. A scene holds sources: + under Sources, Display, Window or Game Capture, Video Capture Device is the camera; the one higher in the list is in front. press Start Recording, press Stop Recording; File, Show Recordings opens the folder. Before recording, look that the preview shows the picture and the Audio Mixer moves when they speak. Change nothing while it records unless asked. Start Streaming is live at once: always confirm.',
     more: [
       [/\b(?:mp4|mkv|format|remux|convert)\b/i, 'The format is in Settings, Output, Recording. An .mkv becomes .mp4 with File, Remux Recordings, without loss.'],
-      [/\b(?:mic|microphone|noise|quiet|loud(?:er)?|voice)\b/i, 'Microphone: right-click it in the Audio Mixer, Filters, +: Noise Suppression, then Compressor, then Limiter last. The meter should reach yellow, never red.'],
-      [/\bblack\b|\bnothing (?:there|shows)|\b(?:can.?t|cannot) see\b/i, 'Black picture: try the other capture (Game Capture for a game, Display Capture for the rest), then see that the source is not hidden (eye) or covered by one above it.'],
+      [/\b(?:mic|microphone|noise|quiet|loud(?:er)?|voice)\b/i, 'Microphone: right-click it in the Audio Mixer, Filters, +: Noise Suppression, then Compressor, then Limiter last. Yellow is loud enough, red too loud.'],
+      [/\bblack\b|\bnothing (?:there|shows)|\b(?:can.?t|cannot) see\b/i, 'Black picture: try the other capture, then see that nothing hides it.'],
       [/\b(?:size|fit|full|bigger|smaller|move|corner|resize|crop)\b/i, 'Drag the red edges to size it, alt and drag crops, or right-click it, Transform, Fit to Screen.'],
     ],
   },

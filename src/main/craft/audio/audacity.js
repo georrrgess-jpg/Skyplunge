@@ -631,7 +631,7 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
     k.up = async (n) => { await say(`SelectTracks: Track=${n} TrackCount=1 Mode=Set`); await say(`SetTrackStatus: Focused=1`); await say('TrackMoveUp:'); };
     k.mix = async () => { await k.mine(); await say('SelectAll:'); await say('MixAndRender:', { ms: k.ms }); const there = await pipe.tracks(); if (there.length !== 1) throw fault('Audacity couldn’t mix that.'); await say('SelectTracks: Track=0 TrackCount=1 Mode=Set'); await say(`SetTrackStatus: Name="${mark}"`); k.size(await k.mine()); };
     /** An import that Audacity can't do is the fault of the file. */
-    const bring = async (f) => { const n = (await pipe.tracks()).length; try { await say(`Import2: Filename=${quoted(f)}`, { ms: 45000 + fs.statSync(f).size / 2000 }); } catch (e) { if (e.failed) throw fault('Audacity can’t read that sound file. A WAV file always works.', { mend: true }); throw e; } if ((await pipe.tracks()).length <= n) throw fault('Audacity can’t read that sound file. A WAV file always works.', { mend: true }); };
+    const bring = async (f) => { const n = (await pipe.tracks()).length; try { await say(`Import2: Filename=${quoted(f)}`, { ms: 25000 + fs.statSync(f).size / 2000 }); } catch (e) { if (e.failed) throw fault('Audacity can’t read that sound file. A WAV file always works.', { mend: true }); throw e; } if ((await pipe.tracks()).length <= n) throw fault('Audacity can’t read that sound file. A WAV file always works.', { mend: true }); };
 
     step('Opening a copy in Audacity');
     touched = true;

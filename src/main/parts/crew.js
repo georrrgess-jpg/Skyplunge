@@ -762,7 +762,7 @@ module.exports = (ctx) => {
     if (settings.get('keepUndo') === 0 && (kept?.length || left?.length)) save();
     const valid = (j) => j?.id && typeof j.title === 'string' && j.title && typeof j.ask === 'string' && j.ask && (['hands', 'pc', 'web', 'think'].includes(j.kind) || (j.kind === 'craft' && typeof j.tool === 'string'));
     if (Array.isArray(left)) for (const j of left.filter((j) => valid(j) && recent({ over: j.at }) && !j.noReplay).slice(0, KEPT)) {
-      const retryBlocked = !!j.retryBlocked || !['think', 'craft'].includes(j.kind);
+      const retryBlocked = !!j.retryBlocked || !(j.kind === 'think' || (j.kind === 'craft' && j.tool)); // see half() in ../crew/resume.js
       const line = j.retryBlocked ? 'I was closed before this finished. I need the earlier inputs or a fresh review.'
         : retryBlocked ? `I was closed during this job. ${CHECK_FIRST}` : 'I was closed while I was at it, so it is not finished.';
       past.push({ id: cutId(j), title: j.title, ask: j.ask, kind: j.kind, ...(j.tool && { tool: j.tool }), state: 'failed', line, retryBlocked, result: '', usd: 0, ms: 0, over: j.at, steps: [], after: [], group: 0, web: '', ready: false, show: null, book: '', undone: '', wish: '', wishAt: 0 });

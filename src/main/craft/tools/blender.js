@@ -10,7 +10,7 @@ const { nameOf } = require('../shelf');
 const { surroundings } = require('../run');
 const wish = require('../blender/wish');
 const { Live } = require('../blender/live');
-const { brief } = require('../blender/brief');
+const { brief, more } = require('../blender/brief');
 
 const KIT = path.join(__dirname, '..', 'blender');
 const BUILD_MS = 6 * 60e3, FILM_S = 9 * 60, QUICK = { size: [800, 600], samples: 24, seconds: 60 }, FINE = { size: [1600, 1200], samples: 128, seconds: 240 };
@@ -190,7 +190,7 @@ module.exports = {
   missing: 'Blender isn’t on this PC. It’s free at blender.org; once it’s there I can make that.',
   asks: 'May I start Blender out of sight to make 3D things? Your own files stay as they are.',
   wants: wish.wants, follows: wish.follows,
-  brief, check, make, prepare, finish, critic: 'model',
+  brief, more, check, make, prepare, finish, critic: 'model',
   open: (made) => made.files.find((f) => /\.blend$/i.test(f.path))?.path || made.files[0]?.path,
   sure: true, // follows() is strict enough by itself
   live, theirs, wanted, told, kitTo, QUICK, FINE,

@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { split, about, write, reread, isTest, typeOf, TRY } = require('../program/files');
 const { wants, follows } = require('../program/wishes');
-const brief = require('../program/brief');
+const { brief, more } = require('../program/brief');
 const page = require('../program/page');
 const inPage = require('../program/node-in-page');
 const python = require('../program/python');
@@ -60,12 +60,18 @@ function check(source, { options = {}, inputs = [] } = {}) {
   return [...new Set(out)];
 }
 
-// Where Python is found once, the brief knows it as well.
+// Where Python is found once, the model knows it as well.
 const finder = new Finder();
 let snake; // undefined: not looked yet
 const pythonHere = async () => (snake = python.real(await finder.where(python.find).catch(() => null)));
 
 const warm = () => { if (snake === undefined) pythonHere().catch(() => {}); };
+/** What this PC lacks is said with the wish and not in the brief, which has to be the same everywhere to come from the cache. */
+async function prepare({ request = '', project = null } = {}) {
+  if (!more.some((m) => /^## kind=(?:script|tool)/.test(m.text) && m.when.test(`${request}\n${project?.brief || ''}`))) return {};
+  if (snake === undefined) await pythonHere();
+  return snake === '' ? { given: 'There is no Python on this PC and there may be no Node: for kind=script a PowerShell 5.1 script (.ps1, main) runs on every Windows; take Python only when they ask for it.' } : {};
+}
 
 const asked = new WeakMap(); // the question of one job -> what they said, so that a better version does not ask again
 /** Whether it may be tried on made-up files. The question says what it does. */
@@ -73,7 +79,7 @@ async function allowed(ask, title, options, wants_ = []) {
   if (!ask) return false;
   if (asked.has(ask)) return asked.get(ask);
   const does = String(options.does || '').replace(/[.\s]+$/, '').slice(0, 90);
-  const yes = !!(await ask(`May I try “${title}” on made-up files in a folder of my own?${does ? ` It ${/^[a-z]+(?:s|es)\b/.test(does) ? does : `does this: ${does}`}.` : wants_.length ? ` Its tests use ${wants_.slice(0, 3).join(', ')}.` : ''} It can’t get at your files or the internet there.`));
+  const yes = !!(await ask(`May I try “${title}” on made-up files in a folder of my own?${does ? ` It ${/^[a-z]+(?:s|es)\b/.test(does) ? does : `does this: ${does}`}.` : wants_.length ? ` Its tests use ${wants_.slice(0, 3).join(', ')}.` : ''} I keep it away from your files and the internet there.`));
   asked.set(ask, yes);
   return yes;
 }
@@ -224,7 +230,6 @@ const tool = (module.exports = {
   asks: '', words: true, critic: 'program', whole: true,
   electron: () => (process.versions.electron && process.type === 'browser' ? require('electron') : null),
   wants: (text) => wants(text) && (warm(), true),
-  follows, reread, check, make,
-  get brief() { warm(); return brief({ python: snake === '' ? false : undefined }); },
+  follows, reread, brief, more, check, make, prepare,
   open: (p) => { const web = p.files.find((f) => /\.html$/i.test(f.path)); return web ? web.path : p.folder; },
 });

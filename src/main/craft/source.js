@@ -25,7 +25,7 @@ function blocksOf(text) {
     for (let n = i + 1; n < end; n++) inside.add(n);
     i = end;
   }
-  return { blocks, plain: plain.join('\n'), lines, inside };
+  return { blocks, plain: plain.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'), lines, inside };
 }
 
 const FILE = /^===[ \t]+\S.*===[ \t]*$/, FENCED = /^[ \t]*`{3,}[\w+-]*[ \t]*$/, CLOSED = /^[ \t]*`{3,}[ \t]*$/;
@@ -72,7 +72,7 @@ function read(reply) {
   };
 }
 
-const no = (text) => Object.assign(new Error(text), { mend: true });
+const no = (text) => Object.assign(new Error(text), { mend: true, inner: true }); // inner: nothing that the user should hear
 /** Puts changes into a source. Each has to fit in exactly one place, or nothing is changed at all. */
 function amend(source, changes) {
   let out = source;

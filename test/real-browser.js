@@ -84,23 +84,24 @@ function debug(exe, profile, headless = true) {
 
 /**
  * @param bob the folder of the Bob whose end is used  @param extension the folder of the Bob whose extension is loaded
- * @param profile one from before, to start the same browser again  @param keep leaves folder and registration
+ * @param folder one from before, with its browser as it was  @param web a browser from before that is still open
  */
-async function start({ bob = path.join(__dirname, '..'), extension = bob, browser = 'chrome', headless = true, folder = '', load = true, callbacks = {} } = {}) {
+async function start({ bob = path.join(__dirname, '..'), extension = bob, browser = 'chrome', headless = true, folder = '', load = true, web = null, callbacks = {} } = {}) {
   const exe = program(browser);
   if (!exe) throw new Error('no browser to test with');
   const from = (file) => require(path.join(bob, file));
   const at = folder || fs.mkdtempSync(path.join(WIN ? home : os.tmpdir(), 'bob-real-')), profile = path.join(at, 'profile');
   const { createSetup } = from('src/main/browser-link/host-setup.js');
   const resources = WIN ? path.join(bob, 'dist') : path.join(at, 'resources'), registered = path.join(at, 'registry.json');
-  require(path.join(extension, 'browser-extension/build.js')).build(path.join(resources, 'browser-63'));
+  const built = path.join(resources, 'browser-host-63', 'BobBrowserHost.exe');
+  if (!WIN || !fs.existsSync(built)) require(path.join(extension, 'browser-extension/build.js')).build(path.join(resources, 'browser-63'));
   let registry;
   if (WIN) {
     // Only a machine that is thrown away afterwards: this writes a registration for the browser of whoever is signed in.
     if (!process.env.CI) throw new Error('only on a test machine');
-    require(path.join(bob, 'browser-host/build.js')).build(path.join(resources, 'browser-host-63'));
+    if (!fs.existsSync(built)) require(path.join(bob, 'browser-host/build.js')).build(path.dirname(built));
   } else {
-    const relay = path.join(resources, 'browser-host-63', 'BobBrowserHost.exe');
+    const relay = built;
     fs.mkdirSync(path.dirname(relay), { recursive: true });
     fs.writeFileSync(relay, `#!${process.execPath}\nrequire(${JSON.stringify(path.join(__dirname, 'relay-stand-in.js'))})(${JSON.stringify(at)}, process.argv.slice(2));\n`, { mode: 0o755 });
     const all = fs.existsSync(registered) ? JSON.parse(fs.readFileSync(registered, 'utf8')) : {}, save = () => fs.writeFileSync(registered, JSON.stringify(all));
@@ -116,15 +117,31 @@ async function start({ bob = path.join(__dirname, '..'), extension = bob, browse
     const made = await host.setup(browser);
     if (!made.ok) throw new Error(made.message);
   }
-  let web = debug(exe, profile, headless);
-  const place = host.place(browser).path;
-  if (load) {
+  const again = !!web, place = host.place(browser).path;
+  web ||= debug(exe, profile, headless);
+  if (load && !again) {
+    // As with anybody who has loaded it by hand. Without this switch the browser takes no Reload.
+    const own = await web.tab(browser === 'edge' ? 'edge://extensions/' : 'chrome://extensions/');
+    await own.evaluate(() => new Promise((yes) => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }, () => yes(void chrome.runtime.lastError))));
+    await own.close();
     const { id } = await web.send('Extensions.loadUnpacked', { path: place });
     if (id !== ID) throw new Error('the extension has another name than the relay expects');
   }
   const linked = () => until(() => host.status().connected.includes(browser), 'the extension connects');
-  await linked();
+  if (again) {
+    // Bob came back while the browser stayed open. The extension looks for him when its button is pressed.
+    const p = await web.tab(`chrome-extension://${ID}/access.html#sites`);
+    await p.evaluate(() => chrome.runtime.sendMessage({ type: 'connect' }));
+    await linked();
+    await p.close();
+  } else await linked();
 
+  /** What Reload on the card of the extension does. */
+  async function reload() {
+    const own = await web.tab(browser === 'edge' ? 'edge://extensions/' : 'chrome://extensions/');
+    await own.evaluate((ID) => new Promise((yes) => chrome.developerPrivate.reload(ID, { failQuietly: true }, () => yes(void chrome.runtime.lastError))), ID);
+    await own.close();
+  }
   /** The extension's own page, as a tab of its own. */
   const panel = () => web.tab(`chrome-extension://${ID}/access.html#sites`);
   /** Says yes to a site the way a person does: its address, "Always", and the button under the words. */
@@ -144,10 +161,11 @@ async function start({ bob = path.join(__dirname, '..'), extension = bob, browse
     await p.close();
     if (!state.result.some((g) => g.origin === site && g.permission === 'always')) throw new Error(`the site was not taken: ${JSON.stringify(state)}`);
   }
-  return { host, web, browser, setup, folder: at, place, panel, allow, linked, bob,
-    async stop({ keep = false } = {}) {
+  return { host, web, browser, setup, folder: at, place, panel, allow, reload, linked, bob,
+    async stop({ keep = false, open = false } = {}) {
       if (!keep) await host.remove(browser).catch(() => {});
       host.close();
+      if (open) return; // the browser stays
       await web.close();
       if (!keep) fs.rmSync(at, { recursive: true, force: true, maxRetries: 5 });
     } };

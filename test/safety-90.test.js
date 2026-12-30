@@ -30,6 +30,7 @@ test('an answer that is made to be slow to read does not freeze Bob', () => {
   quick('a long row of ticks', 500, () => read('`'.repeat(60000)));
   quick('changes that never end', 500, () => read(`\`\`\`change\n${'<<<<\n'.repeat(20000)}\`\`\``));
   quick('changes without an end', 500, () => read(`\`\`\`change\n<<<<\n${'====\n'.repeat(20000)}\`\`\``));
+  for (const [what, s] of Object.entries({ 'empty lines': '\n'.repeat(60000), blanks: `title:${' '.repeat(60000)}x`, 'both': ' \n\t'.repeat(20000), ticks: '```\n'.repeat(15000), done: `done${' '.repeat(60000)}\n${' '.repeat(60000)}x` })) quick(what, 1000, () => read(s));
   quick('old lines that are nowhere', 500, () => assert.throws(() => amend(`${'a\n'.repeat(30000)}b`, [[`${'a \n'.repeat(3000)}c`, 'x']])));
 });
 
@@ -57,7 +58,7 @@ test('a file from outside the working folder is never handed on as something tha
 test('thousands of blanks never reach the checks', async (t) => {
   let seen = 0;
   const tool = { ...pretend(async () => ({ files: [] })), check: () => (seen++, []) };
-  await assert.rejects(make({ tool, request: 'x', dir: folder(t), rounds: 0, think: async () => `\`\`\`\na${' '.repeat(60000)}b\n\`\`\``, critic, craft: new Craft({ tools: new Map() }) }), /blanks/);
+  await assert.rejects(make({ tool, request: 'x', dir: folder(t), rounds: 0, think: async () => `\`\`\`\na${' '.repeat(60000)}b\n\`\`\``, critic, craft: new Craft({ tools: new Map() }) }), /couldn’t get it to work/);
   assert.equal(seen, 0);
 });
 

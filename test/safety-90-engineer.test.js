@@ -257,3 +257,21 @@ function clipboard() {
     app.exit(0);
   }).catch((e) => { console.log(e.stack); app.exit(1); });
 }
+
+test('a project whose git things are said to lie on another computer is left alone, before git goes there', { skip: noGit }, async (t) => {
+  const ways = {
+    '.git as a file': (s) => { fs.renameSync(path.join(s.dir, '.git'), path.join(s.top, 'kept')); s.put('.git', 'gitdir: //evil.example/share/x\n'); },
+    'settings taken in': (s) => fs.appendFileSync(path.join(s.dir, '.git', 'config'), '[include]\n\tpath = \\\\\\\\evil.example\\\\share\\\\c\n'),
+    'its files': (s) => fs.appendFileSync(path.join(s.dir, '.git', 'config'), '[core]\n\tworktree = "//evil.example/share"\n'),
+    'its history': (s) => { fs.mkdirSync(path.join(s.dir, '.git/objects/info'), { recursive: true }); fs.writeFileSync(path.join(s.dir, '.git/objects/info/alternates'), '//evil.example/share/objects\n'); },
+  };
+  for (const [what, make] of Object.entries(ways)) {
+    const s = sent(t);
+    make(s);
+    let began = 0;
+    const { start } = s.git;
+    s.git.start = (...a) => (began++, start(...a));
+    await assert.rejects(s.deeds.status(s.dir), /leave it alone/, what);
+    assert.equal(began, 0, what);
+  }
+});

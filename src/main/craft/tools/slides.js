@@ -8,7 +8,7 @@ const { pptx } = require('../slides/pptx');
 const { deckPage, sheetPage } = require('../slides/page');
 const { print } = require('../slides/print');
 const { wants, follows, details } = require('../slides/wishes');
-const { brief } = require('../slides/brief');
+const { brief, more } = require('../slides/brief');
 const { plain } = require('../slides/source');
 
 const ONE = 12; // slides on one picture; more could not be read
@@ -17,7 +17,7 @@ const WORDS = 130; // spoken in a minute
 module.exports = {
   key: 'slides', name: 'Slides',
   makes: 'presentations and research posters for PowerPoint, Google Slides and Canva',
-  asks: '', brief, wants, follows, critic: 'slides', words: false, paths: true,
+  asks: '', brief, more, wants, follows, critic: 'slides', words: false, paths: true,
   check: (source) => check(source),
 
   async make({ source, title, options = {}, dir, signal, step = () => {}, request = '', given = '', project = null }) {

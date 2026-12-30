@@ -134,7 +134,7 @@ function giveWay(text, to) {
 }
 
 // --- putting it together ---------------------------------------------------------------------------------
-const clean = (s) => s.replace(/(?:^|[\s,]+)(?:um+|uh+m?|erm|hmm+)(?=[\s,.!?]|$)[,.]*/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:!–—-]+|(?:[\s,.;:!–—-]+(?:please|bob|thanks|thank you|and|then|but|or|also|cheers|you know))*[\s,.;:!–—-]*$/gi, '').trim();
+const clean = (s) => s.replace(/(?:^|[\s,]+)(?:um+|uh+m?|erm|hmm+)(?=[\s,.!?]|$)[,.]*/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:!–—-]+|(?:[\s,.;:!–—-]+(?:please|bob|thanks|thank you|and|then|but|or|also|cheers|(?<=,\s*)you know))*[\s,.;:!–—-]*$/gi, '').trim();
 
 // Any language has more verbs than a list. A word in front of what it is done to, "nudge the bass", "frost it", is one by its
 // place, when it is none of the little words that stand there as well and doesn't end like something else.
@@ -247,7 +247,7 @@ function read(text) {
       // "No, nine is the timeline, so six to eight": the reason first, and then what they want.
       if ((SAYS.test(to) || REASON.test(to)) && !asked && !(/^(?:it|that)'s (?:the|a|an|my) /i.test(to) && open && giveWay(open.text, to.replace(/^\w+'s /, '')))) { if (/ (?:is|are|was|were) (?:fine|good|okay|ok|great|perfect|right)$|'s (?:fine|good|okay|great|perfect)$/i.test(to)) out.keep.push(to); out.context.push(to); out.pending = kind; out.why = to; continue; }
       // "Close the Ableton window, no, not that one, the other"
-      if (/^the other(?: one)?$/i.test(to) && open) { open.text = /\b(?:the|this|that) (?!other)/i.test(open.text) ? open.text.replace(/\b(?:the|this|that) (?!other)/i, 'the other ') : `${open.text}, the other one`; out.unsure = true; continue; } // which one that is, the screen has to tell
+      if (/^the other(?: one)?$/i.test(to) && open) { open.text = /\b(?:the|this|that) (?!other)/i.test(open.text) ? open.text.replace(/\b(?:the|this|that) (?!other)/i, 'the other ') : `${open.text}, the other one`; out.unsure ||= !/\bother tab\b/i.test(open.text); continue; } // which one that is, the screen has to tell; of tabs ../desk/doer.js knows it
       if (/^(?:nothing|wrong|rubbish|what(?:'s| is| was) (?:it|that|the name).*|how do you say)$/i.test(to) || QUESTION.test(to) && /called|name|again$/i.test(to)) { out.pending = kind; continue; }
       const neither = /^not (.+)$/i.exec(to);
       if (neither) { if (!/^(?:that|this|those|these|them|it)(?: ones?)?$/i.test(neither[1])) out.off.push(neither[1]); out.pending = kind; out.why = to; mild = true; continue; }
@@ -261,8 +261,14 @@ function read(text) {
         continue;
       }
       // "Actually leave Marlene off", "no, leave the logo where it is": a limit on it, and it stays.
+      const spared = KEEPS.test(to) && telling(to.replace(/^\w+ /, '')), at0 = parts.indexOf(open || last());
+      // "Take the second verse out, no, keep the second verse": nothing is left of it.
+      if (spared && at0 >= 0 && spared.length && telling(parts[at0].text.replace(/^\w+ /, '')).every((w) => spared.includes(w))) { out.off.push(parts[at0].text); parts.splice(at0, 1); open = last() || null; out.keep.push(to); continue; }
       if (KEEPS.test(to) && last() && / /.test(to.replace(/^\w+ /, ''))) { (open || last()).not.push(to); (open || last()).text += `, but ${to}`; continue; }
       if (SUB.test(to) && !begins(to, true)) { (open || last()).text += `, ${to}`; continue; }
+      // "To Jonas and Mira, no, just Mira": of what they had named one is left, so that one gives way to nothing.
+      const named = open || last(), core = /\b(?:just|only)\b/i.test(said) || /^(?:just|only)\s/i.test(to) ? to.replace(/^(?:just|only)\s+/i, '') : '';
+      if (core && named && ` ${named.text.toLowerCase()} `.includes(` ${core.toLowerCase()} `)) { named.text += `, or rather only ${core}`; out.unsure = true; continue; }
       const number = new RegExp(`^${NUMBERS}(?= |$)`, 'i').exec(to)?.[0], counted = number && fits((open || last())?.text, to.slice(number.length)) && to !== clean(wish) && last() && giveWay((open || last()).text, number);
       if (counted) { (open || last()).text = `${counted.text}${to.slice(number.length)}`; out.off.push(counted.gone); mended = true; continue; }
       if (begins(to, true) || QUESTION.test(to)) {

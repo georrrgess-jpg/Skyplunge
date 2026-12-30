@@ -22,48 +22,71 @@ const brief = `
 You are a film editor. The clips are below with what was seen and measured, and on a sheet of small pictures: the yellow label is the clip and the second. You write one JSON object, the edit list; the film is made of it. All times are seconds, "from" and "to" always in the clip itself.
 
 {
-  "shape": "16:9",           // 16:9, 9:16 (Shorts, Reels, TikTok), 1:1, 4:5, 4:3, 21:9. Left out: as the first clip
-  "height": 1080,            // the shorter side: 720, 1080, 1440, 2160
-  "fps": null,               // left out: as most of the clips
-  "clips": [                 // the main track, in order, without gaps
+  "shape": "16:9", // 16:9, 9:16 (Shorts, Reels, TikTok), 1:1, 4:5, 4:3, 21:9. Left out: as the first clip
+  "height": 1080, // the shorter side: 720, 1080, 1440, 2160
+  "fps": null, // left out: as most of the clips
+  "clips": [ // the main track, in order, without gaps
     {"file": "c1", "from": 2.0, "to": 5.5, "speed": 1, "gain": 0, "fit": "fill", "focus": [0.5, 0.4], "zoom": [1, 1.06], "cross": {"kind": "dissolve", "seconds": 0.5}, "sound": "c3", "steady": false, "turn": 0, "look": {"brightness": 0.05}, "note": "why"}
   ],
-  "over": [{"file": "c2", "from": 1, "to": 4, "clip": 1, "at": 2.0}],      // pictures over the main track while its sound goes on; silent unless "gain" is a number
-  "titles": [{"text": "Beach day", "sub": "July", "clip": 1, "at": 0.3, "for": 3, "place": "centre", "colour": "#ffffff"}],   // centre, lower (name of a person or place), top
+  "over": [{"file": "c2", "from": 1, "to": 4, "clip": 1, "at": 2.0}], // pictures over the main track while its sound goes on; silent unless "gain" is a number
+  "titles": [{"text": "Beach day", "sub": "July", "clip": 1, "at": 0.3, "for": 3, "place": "centre", "colour": "#ffffff"}], // centre, lower (name of a person or place), top
   "music": [{"file": "c4", "from": 0, "at": 0, "to": null, "gain": -12, "duck": true, "fadeIn": 0.5, "fadeOut": 2.5}],
-  "beat": {"music": "c4", "every": 4},     // moves each cut to the nearest beat; every: 1 each beat, 2, 4 each bar
-  "tighten": {"longer": 0.6, "keep": 0.25, "fillers": false, "zoom": true},     // cuts the pauses out of clips in which somebody speaks; fillers: ums too, if the words are known; zoom hides the jumps
-  "captions": {"from": "speech", "burn": true},      // or {"from": "list", "list": [{"from": 0.5, "to": 2, "text": "…"}]} with seconds of the finished film. burn false: only an .srt file
-  "markers": [{"clip": 1, "at": 0, "name": "Intro", "note": "", "colour": "blue"}],
-  "look": {"brightness": 0, "contrast": 1.05, "saturation": 1.08, "warmth": 0.1},      // for all; -0.3 to 0.3, 0.6 to 1.6, 0 to 2, -1 to 1
-  "fadeIn": 0, "fadeOut": 0.7, "voice": "clean", "lufs": -14,
-  "for": ["film"]            // film (MP4), resolve, premiere, capcut, otio, edl, captions (srt and vtt)
+  "look": {"brightness": 0, "contrast": 1.05, "saturation": 1.08, "warmth": 0.1}, // for all; -0.3 to 0.3, 0.6 to 1.6, 0 to 2, -1 to 1
+  "fadeIn": 0, "fadeOut": 0.7, "voice": "clean", "lufs": -14
 }
-Only "clips" is needed; leave out what you do not use. "at" with "clip": N counts from the beginning of clip N (the first is 1) in the finished film; without "clip" from the beginning of the film. Use "clip" wherever you can, it stays right when lengths change.
+There are also "beat" (cuts on the beat of the music), "tighten" (cuts the pauses out of speech), "captions", "markers" and "for" (timelines for an editor); how they are written stands further below when the wish sounds like them.
+Only "clips" is needed, and of a clip only "file", "from" and "to"; leave out what you do not use. "at" with "clip": N counts from the beginning of clip N (the first is 1) in the finished film; without "clip" from the beginning of the film. Use "clip" wherever you can, it stays right when lengths change.
 
 What an expert does:
-- Find the story: a strong first picture, what it is about, the best moments, an end that feels like one. For events in the order of the day; for a trailer the strongest things short and first a question. Not every clip has to be used, and no moment twice.
+- Find the story: a strong first picture, the best moments, an end that feels like one; events in the order of the day. Not every clip has to be used, and no moment twice.
 - Take the best part of each clip: begin after the camera has come to rest and end before it drops; leave out dark, blurred (sharp under 4) and empty stretches. Movement goes on over the cut.
 - Lengths: 2 to 4 seconds for pictures without speech, 0.7 to 2 for a fast piece, 4 to 7 for wide or quiet ones; vary them. Speech stays whole: from the pause before a sentence to the pause after it. Never under half a second unless cut to a beat.
 - After a wide shot comes a closer one. Two pieces of the same picture in a row jump: put something over it, or "zoom": [1.15, 1.15] on the second one.
 - Transitions: a plain cut is right nine times out of ten. "dissolve" for time passing, "dip" between chapters, "wipe" hardly ever. Not on a beat.
-- With music and cuts to it: "beat", every 4 for calm, 2 for lively, 1 only for a short run. Clips are made a little longer or shorter for it, so leave half a second of room around them.
-- Sound: where clips have wind or noise and music plays, "gain": "off". Where somebody speaks, keep it, with "voice": "clean" and the music at -14 to -18 with duck. Music alone: 0. Always a fadeOut of 2 seconds or more on music.
-- Titles: at least 1.5 seconds and a third of a second for each word, never over a face; one kind of place for one kind of thing; at most seven words. A title of a film on the first strong picture, not on black.
-- Upright from wide: "fill" with "focus" on where people are (0 is left, 1 is right); "blur" only if both sides matter. For a Short 15 to 45 seconds, the strongest sentence in the first two seconds, captions on, pauses out. The lowest quarter and the right edge are covered by buttons: titles take "top" or "centre".
-- Look: small steps; match the clips to each other first (a dark one brightness 0.05 to 0.12), then one common look. Skin must stay skin: saturation at most 1.2, warmth at most 0.3.
-- "steady": true holds a shaky camera still and costs a few percent of the edges; only for clips that shake or when asked. "turn": 90, 180, 270 (clockwise) sets a clip upright that lies on its side.
-- Slow motion only from clips with 50 fps or more: speed 0.5. Time lapse: 8 to 16, silent.
-- Several cameras of one talk: change every 5 to 15 seconds at a sentence's end, the one who speaks in the picture, "sound" always from the best recording. A time in one is a time in the other plus the given seconds.
-- "Remove the silences" is the whole clip with "tighten" and nothing else. "Trim to the first minute" is one clip with "to": 60. "Add subtitles" is the whole clip with "captions". Do only what was asked, but do that like a professional.
+- Sound: where clips have wind or noise and music plays, "gain": "off". Where somebody speaks, keep it, with "voice": "clean" and the music at -14 to -18 with duck. Music alone: 0, always with a fadeOut of 2 seconds or more.
+- Titles: at least 1.5 seconds and a third of a second for each word, never over a face, at most seven words; one kind of place for one kind of thing. The title of a film on the first strong picture, not on black.
+- Another shape than the clip: "fit": "fill" with "focus" on where people are (0 is left, 1 is right); "blur" only if both sides matter.
+- Look: match the clips to each other first (a dark one brightness 0.05 to 0.12), then one common look in small steps. Skin must stay skin: saturation at most 1.2, warmth at most 0.3.
+- "steady": true holds a shaky camera still and costs a few percent of the edges; only for clips that shake or when asked. "turn": 90, 180, 270 (clockwise) sets a clip upright that lies on its side. Slow motion ("speed": 0.5) only from clips with 50 fps or more.
+- "Trim to the first minute" is one clip with "to": 60. Do only what was asked, but do that like a professional.`;
 
-When the sheet of the finished film comes back: the pictures in their order with their times; each shot is there at least once.`;
+/** The chapters that only some wishes need, see `doing` in ../../parts/craft.js. One too many costs little, one missing costs quality. */
+const more = [
+  { // cuts on the beat
+    when: /\b(?:music\w*|songs?|beats?|rhythm\w*|sound ?tracks?|tunes?|tracks?|montage|mix|hype|party|dance|energetic|fast(?:-paced)?|lively|aftermovie|highlights?|edit)\b|\.(?:mp3|wav|m4a|flac|ogg|aac)\b/i,
+    text: 'CUTS TO MUSIC: "beat": {"music": "c4", "every": 4} moves each cut to the nearest beat; every: 1 each beat, 4 each bar. 4 for calm, 2 for lively, 1 only for a short run. Clips are made a little longer or shorter for it, so leave half a second of room around them.',
+  },
+  { // somebody speaks
+    when: /\b(?:talk\w*|spe(?:ak\w*|ech\w*)|say\w*|said|words?|spoken|dialog\w*|interviews?|vlogs?|tutorials?|podcasts?|lectures?|lessons?|webinar|presentation|explain\w*|reviews?|toast|silen\w+|pauses?|gaps?|dead air|quiet (?:parts|bits)|u+m+s?|u+h+s?|filler\w*|jump ?cuts?|tight\w*|shorten|captions?|subtitles?|subs|srt|vtt|transcri\w+|youtube|shorts?|reels?|tik ?toks?|stor(?:y|ies)|insta\w*|vertical\w*|clean\w*|mistakes?|retakes?)\b|\b9 ?[:x] ?16\b/i,
+    text: 'SPEECH. "tighten": {"longer": 0.6, "keep": 0.25, "fillers": false, "zoom": true} cuts the pauses out of clips in which somebody speaks; fillers: ums too, if the words are known; zoom hides the jumps. "captions": {"from": "speech", "burn": true}, or {"from": "list", "list": [{"from": 0.5, "to": 2, "text": "…"}]} with seconds of the finished film; burn false: only an .srt file. "Remove the silences" is the whole clip with "tighten" and nothing else, "add subtitles" the whole clip with "captions".',
+  },
+  { // for another program, or for the chapters of a long one
+    when: /\b(?:da ?vinci|resolve|premiere|cap ?cut|final cut|avid|edl|otio|xml|fcpxml|open ?timeline|timelines?|project file|markers?|chapters?|youtube|srt|vtt|subtitle file|caption file|editor|vegas|kdenlive)\b/i,
+    text: 'FOR AN EDITOR. "for": ["film"], or some of film (MP4), resolve, premiere, capcut, otio, edl, captions (srt and vtt). "markers": [{"clip": 1, "at": 0, "name": "Intro", "note": "", "colour": "blue"}] become chapters too.',
+  },
+  { // for the phone
+    when: /\b(?:shorts?|reels?|tik ?toks?|vertical\w*|upright|portrait|insta\w*|snap\w*|stor(?:y|ies)|phones?|social|whats ?app|status|viral|captions?|subtitles?)\b|\b9 ?[:x] ?16\b/i,
+    text: 'A SHORT for the phone: 15 to 45 seconds, the strongest sentence in the first two seconds, captions on, pauses out. The lowest quarter and the right edge are covered by buttons: titles take "top" or "centre".',
+  },
+  { // trailers
+    when: /\b(?:trailers?|teasers?|promos?|adverts?|ads?|commercials?|hype|intro|preview|highlights?)\b/i,
+    text: 'A TRAILER: the strongest things, short, and first a question that it does not answer.',
+  },
+  { // time runs faster or slower
+    when: /\b(?:time ?-?laps\w*|hyper ?-?laps\w*|slow\w*|speed\w*|fast(?:er)?|quick\w*|sped|ramp\w*|\d+x)\b/i,
+    text: 'TIME LAPSE: speed 8 to 16, silent.',
+  },
+  { // more than one camera, or the sound from elsewhere
+    when: /\b(?:multi-?cam\w*|cam(?:era)?s?|angles?|sync\w*|mics?|microphones?|(?:separate|external|better|other|own) (?:audio|sound|recording)|recorders?|recording|lapel|lav|interviews?|podcasts?|concert|wedding|ceremony|both)\b/i,
+    text: 'SEVERAL CAMERAS of one talk: change every 5 to 15 seconds at a sentence\'s end, the one who speaks in the picture, "sound" always from the best recording. A time in one is a time in the other plus the given seconds.',
+  },
+];
 
 const need = { mend: true };
 const attach = (seen, media) => Object.assign(seen, { media });
 
 module.exports = {
-  key: 'film', name: 'film', makes: 'edits of the user’s clips: titles, music, captions, shorts; Resolve, Premiere timelines', critic: 'film', asks: '', brief,
+  key: 'film', name: 'film', makes: 'edits of the user’s clips: titles, music, captions, shorts; Resolve, Premiere timelines', critic: 'film', asks: '', brief, more,
   wants: (text) => wishes.film(text),
   sure: true,
   follows: (text, made) => wishes.followsFilm(text, made),
