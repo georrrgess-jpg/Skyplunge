@@ -114,6 +114,43 @@ function whole(text, part) {
   return found;
 }
 
+const QUALIFIED = /(?:^|[^\p{L}])(?:incl|including|excl|excluding|plus|with|without|before|after|net of|and|or)\.?\s*$/iu;
+/** Where the words of a column's name stand together in a quote. */
+function named(tokens, field) {
+  const want = [...new Set(terms(field))], out = [];
+  if (!want.length) return out;
+  tokens.forEach((t, i) => {
+    if (!want.includes(t.word)) return;
+    const near = tokens.slice(i, i + want.length + 2), last = want.map((w) => near.findIndex((n) => n.word === w));
+    if (last.every((n) => n >= 0)) out.push({ from: t.from, to: near[Math.max(...last)].to, size: want.length });
+  });
+  return out;
+}
+/**
+ * Whether the quote gives this value as the answer to this column, and not to another one. Everything in it was copied
+ * exactly, so a deposit under "Rent" would look as well supported as the rent itself.
+ * @returns 'yes', 'unsure' when a person had better look, or 'no'
+ */
+function belongs(quote, value, fields, own) {
+  const at = quote.indexOf(value), end = at + value.length, tokens = [];
+  for (const m of quote.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
+    const from = m.index, to = from + m[0].length, word = terms(m[0])[0];
+    if (word && (to <= at || from >= end)) tokens.push({ from, to, word });
+  }
+  let labels = fields.flatMap((f, i) => named(tokens, f).map((l) => ({ ...l, i })));
+  // "Total tax" is not the total.
+  labels = labels.filter((a) => !labels.some((b) => b.size > a.size && b.from <= a.from && b.to >= a.to));
+  const mine = labels.some((l) => l.i === own);
+  // In "Total including tax: 120" the tax is not what is being told.
+  const told = labels.filter((l) => l.i === own || !QUALIFIED.test(quote.slice(0, l.from)) || !mine);
+  const before = told.filter((l) => l.to <= at).sort((a, b) => b.to - a.to)[0], after = told.filter((l) => l.from >= end).sort((a, b) => a.from - b.from)[0];
+  if ((before || after)?.i === own) return 'yes';
+  if (mine) return 'unsure';
+  const kin = new Set(terms(fields[own]).flatMap((w) => [w, ...kinOf(w)]));
+  const loose = tokens.some((t) => kin.has(t.word) && !labels.some((l) => l.from <= t.from && l.to >= t.to) && (!before || t.from > before.to));
+  return loose ? 'yes' : before || after ? 'no' : 'unsure';
+}
+
 function read(text, { fields, excerpts }, where) {
   const cells = fields.map(() => null), seen = new Set();
   let rows;
@@ -134,7 +171,8 @@ function read(text, { fields, excerpts }, where) {
     if (value.toLowerCase() === fields[i].toLowerCase()) continue;
     if (typeof quote !== 'string' || !quote || quote.length > 500 || quote !== quote.trim() || !/[\p{L}\p{N}]/u.test(quote.replace(value, ''))) continue;
     if (!whole(excerpts[source - 1], quote) || !whole(quote, value) || privateText(quote) || privateText(value)) continue;
-    cells[i] = { value, quote, where: where[source - 1] };
+    const sure = belongs(quote, value, fields, i);
+    if (sure !== 'no') cells[i] = { value, quote, where: where[source - 1], ...(sure === 'unsure' ? { unsure: true } : {}) };
   }
   return cells;
 }

@@ -173,8 +173,9 @@ class Index {
     return f ? { file: f.path, mtime: f.mtime, size: f.size, pages: f.scans.split(',').map(Number) } : null;
   }
 
-  get full() {
-    return this.db.prepare('SELECT coalesce(sum(letters), 0) AS n FROM files').get().n > MOST_LETTERS;
+  /** How many letters still go in before it holds as much as it may. */
+  get room() {
+    return MOST_LETTERS - this.db.prepare('SELECT coalesce(sum(letters), 0) AS n FROM files').get().n;
   }
 
   // --- searching ------------------------------------------------------------------------------

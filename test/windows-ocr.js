@@ -147,8 +147,12 @@ module.exports = async ({ app, socket, talk, wake, parts, input, settings, windo
     fs.writeFileSync(file, scanned({ jpeg, w: LEASE.w, h: LEASE.h }, { jpeg: await draw({ w: 1240, h: 1754, type: 'image/jpeg', lines: [['Keys', 120, 200, 38], ['The tenant gets three keys to the bicycle cellar.', 120, 270, 30]] }), w: 1240, h: 1754 }));
     r = await read({ file, page: 1 });
     check('reads a scanned PDF, which Windows draws', whole.test(r.text) && r.pages === 2, `${r.pages} pages, ${r.ms} ms: ${short(r.text)}`);
+    // The helper is between two pages of it now. Whoever wants to move or change the file has to be able to.
+    const moved = (() => { try { fs.renameSync(file, `${file}.away`); fs.renameSync(`${file}.away`, file); return 'moved'; } catch (e) { return e.code; } })();
+    check('...without holding on to the file', moved === 'moved', moved);
     r = await read({ file, page: 2 });
     check('...and its second page', /three keys to the bicycle cellar/.test(r.text), `${r.ms} ms: ${short(r.text)}`);
+    check('...and has let go of it after its last page', (() => { try { fs.closeSync(fs.openSync(file, 'r+')); fs.writeFileSync(file, fs.readFileSync(file)); return true; } catch { return false; } })());
     const bad = path.join(docs, 'broken.png');
     fs.writeFileSync(bad, 'this is no picture');
     const why = await reader.read({ file: bad }).then(() => null, (e) => e), lost = await reader.read({ file: path.join(docs, 'nowhere.png') }).then(() => null, (e) => e);

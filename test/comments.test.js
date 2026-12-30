@@ -209,3 +209,13 @@ test('behind the page: a dropped file is read in its thread, sorted once, and on
   api.leave(id);
   assert.throws(() => ask('view'), /Return to this page/);
 });
+test('an answer goes into a document that names the namespace of its paragraphs itself', () => {
+  const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml', { data } = example(), b = book(data), id = read(data).threads.find((t) => !t.replies.length).id;
+  const bare = (own) => b.with({ 'word/comments.xml': b.get('word/comments.xml').replace(` xmlns:w14="${W14}"`, '').replace(/<w:p w14:paraId="[^"]*"/g, `<w:p${own}`), 'word/_rels/document.xml.rels': b.get('word/_rels/document.xml.rels').replace(/<Relationship [^>]*commentsExtended"[^>]*\/>/, '') });
+  for (const [own, wanted] of [[` xmlns:w14="${W14}"`, 'w14'], [` xmlns:w14="urn:another"`, 'bw14'], ['', 'w14'], [` xmlns:w14="${W14}" w:rsidR="00AA"`, 'w14']]) {
+    const xml = book(apply(bare(own), { replies: [{ id, text: 'It is done.' }] }).bytes).get('word/comments.xml');
+    for (const [tag] of xml.matchAll(/<w:p\b[^>]*>/g)) { const names = [...tag.matchAll(/([\w:]+)=/g)].map((m) => m[1]); assert.equal(new Set(names).size, names.length, tag); }
+    assert.ok(xml.includes(` ${wanted}:paraId="`), own);
+    assert.equal(read(apply(bare(own), { replies: [{ id, text: 'It is done.' }] }).bytes).threads.find((t) => t.id === id).replies.at(-1).text, 'It is done.');
+  }
+});

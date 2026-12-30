@@ -25,7 +25,7 @@ function columns(fields, kept = false) {
 }
 function citation(cell, origin) {
   if (!valid(cell?.value, 220) || !valid(cell.quote, 500) || !valid(cell.where, 160) || !cell.quote.includes(cell.value)) return null;
-  return { value: cell.value, quote: cell.quote, where: cell.where, conflict: !!cell.conflict, origin };
+  return { value: cell.value, quote: cell.quote, where: cell.where, conflict: !!cell.conflict, ...(cell.unsure ? { unsure: true } : {}), origin };
 }
 function fits(list) {
   return Array.isArray(list) && list.length <= limits.tables && list.every((t) => t?.id && label(t.name) && columns(t.fields, true) &&
@@ -64,7 +64,7 @@ function csv(t, sources = true) {
   const rows = t.rows.map((r) => [path.basename(r.file), r.state, r.warning, ...r.cells.flatMap((c) => {
     if (!sources) return [c?.value];
     const status = !c ? (r.state === 'ready' ? 'Missing' : '') :
-      [c.origin === 'ai' ? 'AI' : 'Local', c.conflict && 'Multiple values', c.checked && 'Checked'].filter(Boolean).join(' · ');
+      [c.origin === 'ai' ? 'AI' : 'Local', c.conflict && 'Multiple values', c.unsure && 'Not named in the quote', c.checked && 'Checked'].filter(Boolean).join(' · ');
     return [c?.value, c?.where, c?.quote, status];
   })]);
   return '\ufeff' + [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';

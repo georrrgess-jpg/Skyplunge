@@ -29,7 +29,8 @@ function docx(buf, out) {
   for (const [, a, inner] of doc.text('word/styles.xml').matchAll(/<w:style\s([^>]*)>([^]*?)<\/w:style>/g)) names[attr(a, 'w:styleId')] = attr(/<w:name([^>]*)>/.exec(inner)?.[1] || '', 'w:val');
   const marked = xml.includes('<w:lastRenderedPageBreak'); // Word notes where its pages ended
   const paged = marked || /<w:br [^>]*w:type="page"/.test(xml);
-  let page = 1, text = '', style = '', open = false, depth = 0, row = [];
+  let page = 1, text = '', style = '', open = false, row = [];
+  const around = []; // the cells that the tables we are in stand in, from the outside in
   const turn = () => out.where(`page ${++page}`);
   if (paged) out.where('page 1');
   walk(xml.replace(/<mc:Fallback>[^]*?<\/mc:Fallback>/g, ''), (name, a, closing, words, empty) => {
@@ -39,11 +40,17 @@ function docx(buf, out) {
     else if (name === 'w:tab' || name === 'w:cr') text += ' ';
     else if (name === 'w:br') attr(a, 'w:type') === 'page' ? !marked && turn() : (text += '\n');
     else if (name === 'w:lastRenderedPageBreak') turn();
-    else if (name === 'w:tbl') depth += closing ? -1 : 1;
+    else if (name === 'w:tbl' && !closing) empty || (around.push({ text, row }), (text = ''), (row = []));
+    else if (name === 'w:tbl') ({ text, row } = around.length ? around.pop() : { text, row }), /\S$/.test(text) && (text += ' ');
     else if (name === 'w:tc' && closing) row.push(text.trim()), (text = '');
-    else if (name === 'w:tr' && closing) out.para(out.rowText ? out.rowText(row) : row.filter(Boolean).join(' | ')), (row = []);
+    else if (name === 'w:tr' && closing && around.length > 1) {
+      // A table within a cell belongs to that cell, or its rows would tear the row around it apart.
+      const words = row.filter(Boolean).join(' ');
+      if (words) around.at(-1).text += `${/\S$/.test(around.at(-1).text) ? '; ' : ''}${words}`;
+      row = [];
+    } else if (name === 'w:tr' && closing) out.para(out.rowText ? out.rowText(row) : row.filter(Boolean).join(' | ')), (row = []);
     else if (name === 'w:p' && closing) {
-      if (depth) text += ' ';
+      if (around.length) text += ' ';
       else {
         /^(?:heading|title|überschrift|titre)/i.test(style) ? out.head(text) : out.para(text);
         text = '';
@@ -162,14 +169,17 @@ function xlsx(buf, out) {
     const sheet = doc.text(to[attr(a, 'r:id')]?.path || '');
     out.where(`sheet ${attr(a, 'name')}`);
     const rows = [], rowNumbers = [];
-    for (const [, rowAttrs, inner] of sheet.matchAll(/<row(\s[^>]*)?>([^]*?)<\/row>/g)) {
+    for (const [, rowAttrs, inner = ''] of sheet.matchAll(/<row(\s[^>]*?)?(?:\/>|>([^]*?)<\/row>)/g)) {
       if (rows.length > ROWS) break;
       if (out.exactValues) {
         const line = Number(attr(rowAttrs || '', 'r') || /<c\s[^>]*?\br="[A-Z]+(\d+)"/.exec(inner)?.[1]);
         rowNumbers.push(Number.isInteger(line) && line > 0 && line <= 1048576 ? line : (rowNumbers.at(-1) || 0) + 1);
       }
       const row = [];
+      let next = 0; // some programs leave the place of a cell out: then it is the one after the last
       for (const [, c, body = ''] of inner.matchAll(/<c\s([^>]*?)(?:\/>|>([^]*?)<\/c>)/g)) {
+        const ref = attr(c, 'r'), at = ref ? column(ref) : next;
+        next = at + 1;
         const kind = attr(c, 't'), raw = plain(/<v[^>]*>([^<]*)</.exec(body)?.[1] ?? '');
         // A styled but empty cell is not shared string zero or boolean false.
         if (out.table && !raw.trim() && (kind === 's' || kind === 'b')) continue;
@@ -179,7 +189,7 @@ function xlsx(buf, out) {
           if (raw && Number.isFinite(n)) value = out.exactValues ? exactCell(raw, how, from1904) :
             how === 'date' ? dated(n, from1904) : how === 'percent' ? `${Number((n * 100).toPrecision(6))}%` : String(Number(n.toPrecision(12)));
         }
-        row[column(attr(c, 'r'))] = value.replace(/\s+/g, ' ').trim();
+        row[at] = value.replace(/\s+/g, ' ').trim();
       }
       rows.push(Array.from(row, (v) => v || ''));
     }

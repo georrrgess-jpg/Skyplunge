@@ -178,7 +178,27 @@ function Points($stream) {
   return ('POINTS', $w, $h, $per, $s.ToString([Globalization.CultureInfo]::InvariantCulture), [Convert]::ToBase64String($all)) -join $tab
 }
 
-$doc = $null; $docOf = ''
+$doc = $null; $docOf = ''; $docIn = $null; $docNet = $null
+# A document of several pages stays at hand from page to page. It is let go of after its last page and before another one.
+function Free-Doc {
+  $script:doc = $null; $script:docOf = ''
+  try { if ($script:docIn) { $script:docIn.Dispose() } } catch {}
+  try { if ($script:docNet) { $script:docNet.Dispose() } } catch {}
+  $script:docIn = $null; $script:docNet = $null
+}
+# Windows itself would hold on to the file for as long as this runs, so that nobody could save, move or delete it. This way they can.
+function Open-Doc($path) {
+  Free-Doc
+  try {
+    $script:docNet = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+    $script:docIn = [IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($script:docNet)
+    $script:doc = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromStreamAsync($script:docIn)) ([Windows.Data.Pdf.PdfDocument])
+  } catch {
+    Free-Doc
+    $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
+    $script:doc = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
+  }
+}
 function Open-File($path) {
   try {
     $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
@@ -205,10 +225,7 @@ while ($true) {
       $path = $utf.GetString($bytes)
       if ($kind -eq 'pdf') {
         $is = $path + (Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks
-        if ($docOf -ne $is) {
-          $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
-          $doc = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument]); $docOf = $is
-        }
+        if ($docOf -ne $is) { Open-Doc $path; $docOf = $is }
         $pages = [int]$doc.PageCount
         if ($n -gt $pages) { throw 'bob:gone' }
         $page = $doc.GetPage([uint32]($n - 1))
@@ -227,9 +244,10 @@ while ($true) {
       # Hardly anything, or nothing that makes sense: it may lie on its side, or be in the letters of another language.
       $sense = Sense $best.lines $tag
       if ($full -and $sense.doubt) {
-        $more = @(); foreach ($l in $tags) { if ($l -ne $tag) { $more += ,@($l, 'None') } }
+        # Three others at the most, or with many languages a page on its side would never be turned.
+        $more = @(); foreach ($l in $tags) { if ($l -ne $tag -and $more.Count -lt 3) { $more += ,@($l, 'None') } }
         foreach ($way in 'Clockwise90Degrees', 'Clockwise270Degrees', 'Clockwise180Degrees') { $more += ,@($tag, $way) }
-        foreach ($m in ($more | Select-Object -First 6)) {
+        foreach ($m in $more) {
           $r = Look $stream $rect $m[0] $m[1]
           $now = Sense $r.lines $m[0]
           if ($now.score -gt 1.3 * $sense.score + 8) { $best = $r; $used = $m[0]; $sense = $now }
@@ -241,6 +259,7 @@ while ($true) {
     }
   } catch { $out.WriteLine((Trouble $_)) }
   try { if ($page) { $page.Dispose() } } catch {}
+  if ($docOf -and $kind -eq 'pdf' -and $n -ge $pages) { Free-Doc }
   try { if ($stream) { $stream.Dispose() } } catch {}
   $out.WriteLine('END')
   $out.Flush()
