@@ -188,8 +188,8 @@ module.exports = (ctx) => {
   });
 
   const api = {
-    search: (text, o) => look().search(text, o), find: (id, o) => look().find(id, o), verify: (r, o) => look().verify(r, o), last: () => fresh()?.works || [], run,
-    forWriting: (request, o) => s().forWriting({ request, ...o, lookup: look() }), // shares the line of each site with everything else understand,
+    search: (text, o) => look().search(text, o), find: (id, o) => look().find(id, o), verify: (r, o) => look().verify(r, o), last: () => fresh()?.works || [], run, understand,
+    forWriting: (request, o) => s().forWriting({ request, ...o, lookup: look() }), // shares the line of each site with everything else
     get lookup() { return look(); }, get zotero() { return zot(); }, remember,
   };
   require('../packs/scholar').scholar = api;
