@@ -78,7 +78,10 @@ const GOES_WITH = new RegExp(`\\b(?:for|about|on|to go with) (${REF})\\b`, 'gi')
 /** These are nothing without the thing itself, even when they are only said to be "for" it. */
 const NEEDS = /\b(?:subtitles?|captions?|thumbnail|voice-?over|transcript|summary|chart|plot|flash ?cards|quiz|slides|trailer|cover picture)\b/i;
 const OUTCOME = /\b(?:the|your) (?:winner|winning \w+|best(?: one| of them)?|cheapest(?: one)?|top (?:one|two|three|pick|\w+)|results?|findings|data|numbers|figures|prices|facts|answer)\b/i, THEIRS = /\b(?:of|about|for|from|with|on|under) (?:their|its) /i;
-const OPEN = /\b(?:fl studio|ableton|bandlab|tinkercad|canva|photoshop|premiere|davinci|capcut|blender)\b/i;
+const OPEN = /\b(?:fl studio|ableton(?: live)?|bandlab|tinkercad|canva|photoshop|premiere|davinci|capcut|blender)\b/i;
+
+/** "Import it into FL Studio": that is done in the user's own window, so it is a job of its own once the thing is there. */
+const INTO = new RegExp(`^(?:then )?(?:import|open|load|bring|drag|get|send|upload|put|drop) (${REF}) (?:in|into|to|up in|with) (?:my |the |a new project in )?(${OPEN.source.replace(/\\b/g, '')})(?: project| for me)?$`, 'i');
 
 /** @returns [{ text, next, wished }] in the order they were said */
 function pieces(text) {
@@ -90,7 +93,7 @@ function pieces(text) {
     const next = /\bthen\b/i.test(joint) || /^(?:after that|next|then|finally)\b/i.test(p), before = out.at(-1);
     p = p.replace(COUNTED, '').replace(POLITE, '').trim();
     if (!p) continue;
-    if (begins(p) || (NEW.test(p) && !!tool(p))) { out.push({ text: p, next }); continue; }
+    if (begins(p) || INTO.test(p) || (NEW.test(p) && !!tool(p))) { out.push({ text: p, next }); continue; }
     const named = THING.test(p) && (WRITING.test(p) ? `write ${p}` : tool(`make ${p}`) ? `make ${p}` : '');
     if (named) {
       const mine = tool(named), was = before && tool(before.text), same = mine && mine === was && !words(headOf(p)).some((w) => words(headOf(before.text)).includes(w) && !EMPTY.has(w));
@@ -138,6 +141,12 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     }
     if (c?.entry) { parts.push({ n: parts.length + 1, kind: `craft:${c.entry.tool}`, title: c.entry.title, text: capital(raw), project: c.entry.id, after: [] }); continue; }
     const p = raw.replace(WHEN, ''), plain = unquoted(p), here = () => [...before, ...parts], own = tool(p);
+    const open = INTO.exec(plain), it = open && (meantBy(open[1], parts) ?? meantBy(open[1], before));
+    if (it === false) return end(false);
+    if (it && isCraft(it.kind)) {
+      parts.push({ n: parts.length + 1, kind: 'hands', title: `“${it.title || headOf(it.text)}” in ${open[2]}`, text: capital(p), after: [use(it)] });
+      continue;
+    }
     const join = JOIN.exec(plain);
     if (join && !(own && NEW.test(p))) {
       const [, what, where] = join, into = meantBy(where, parts) ?? meantBy(where, before), rest = here().filter((x) => x !== into), of = OF.exec(what)?.[1] || what, thing = meantBy(of, rest.filter((x) => parts.includes(x))) ?? meantBy(of, rest) ?? (PICTURED.test(what) && !OF.test(what) ? rest.filter((x) => isCraft(x.kind)).at(-1) : null);

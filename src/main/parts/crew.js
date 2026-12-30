@@ -148,6 +148,7 @@ module.exports = (ctx) => {
       busy: (id) => agent.running && !jobs.current?.moved && String(input.foreground()) === String(id) && mood !== 'yielding',
       ask: (body, options) => ctx.parts.web.think(job, body, { ...options, kind: 'crew' }),
       lines: packs.office.office?.on ? Object.values(packs.office.lines).join('\n') : '',
+      craft: ctx.parts.craft?.helping?.(job, signal) || null,
       office: packs.office.office?.on ? async (name, cmd) => {
         const b = batch();
         await packs.office.ops[name].run(mine, cmd, { batch: b, signal });
@@ -338,6 +339,8 @@ module.exports = (ctx) => {
     return made;
   }
 
+  /** What is begun just now is a part of a wish that was taken apart already: it is done as it was meant then. */
+  const placed = () => { const j = jobs.submitting(); return !!j && (j.fromSide || (!!j.group && j.after?.length > 0)); };
   /** What a wish consists of, with what a tool makes as parts of their own. `jobs`: those that it goes on from, "put it into the essay". */
   function partsOf(text) {
     // Of a thing that was changed several times only the newest counts.
@@ -411,7 +414,7 @@ module.exports = (ctx) => {
     order: 5.95,
     brief: true,
     match(text, { practice, wasAsked } = {}) {
-      if (practice || jobs.submitting()?.fromSide || within) return null;
+      if (practice || placed() || within) return null;
       const open = asked && Date.now() - asked.at < WHICH_MS ? asked : null;
       if (open) {
         const items = picked(text, open.items);
@@ -556,7 +559,8 @@ module.exports = (ctx) => {
     if (list.length === 1) return `I’ll make it with ${names[0]}.`;
     const now = list.filter((j) => j.kind !== 'hands' && !j.after?.some((x) => !x.ended)), rest = list.length - now.length;
     const all = now.length === list.length, head = now.length < 2 ? 'One after the other' : all ? (list.length === 2 ? 'Both at once' : `All ${num(list.length)} at once`) : `${num(now.length).replace(/^./, (c) => c.toUpperCase())} at once`;
-    return `${head}, with ${and(names)}${rest && now.length > 1 ? `, and then the ${rest === 1 ? 'last one' : `other ${num(rest)}`}` : ''}. I’ll tell you when everything’s there.`;
+    const own = list.filter((j) => j.kind === 'hands'), mouse = own.length ? ` ${own.length === 1 ? `“${short(own[0].text, 50)}” needs` : 'Some of it needs'} the mouse, so I’ll do that ${own.some((j) => j.polite) ? 'when you take a break' : 'at the end'}.` : '';
+    return `${head}, with ${and(names)}${rest && now.length > 1 ? `, and then the ${rest === 1 ? 'last one' : `other ${num(rest)}`}` : ''}.${mouse || ' I’ll tell you when everything’s there.'}`;
   }
 
   /** What is told of several that begin. */
@@ -1123,7 +1127,7 @@ module.exports = (ctx) => {
   /** Several things in one breath with nothing going on, of which at least two can go on side by side. What means the screen in front stays one request. */
   function severalIn(text, said) {
     if (agent.running || (said && !['split', 'study'].includes(said.act))) return null;
-    const made = ctx.parts.craft && partsOf(said?.text || text);
+    const made = ctx.parts.craft && !placed() && partsOf(said?.text || text);
     if (made?.whole) return made.sure && (made.parts.length > 1 || made.jobs.size || made.said.length) && (able() || !made.parts.some((p) => p.kind === 'pc')) && !made.parts.some((p) => p.kind === 'hands' && !needsWork(p, made.parts)) ? made : null;
     const { parts, sure } = apartIn(said?.text || text, { known: atOnce, several: true }), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
     if (!sure || parts.length < 2 || (!able() && side.some((p) => p.kind === 'pc'))) return null;
@@ -1137,7 +1141,7 @@ module.exports = (ctx) => {
 
   /** Three things or more in one breath, of which the words alone do not tell how they hang together: one small question to the model does. */
   function tangled(text, said) {
-    const made = !agent.running && (!said || said.act === 'study') && ctx.parts.craft && partsOf(text);
+    const made = !agent.running && (!said || said.act === 'study') && ctx.parts.craft && !placed() && partsOf(text);
     if (made?.whole) return !made.sure && made.parts.length > 1 && !made.parts.some((p) => p.kind === 'front');
     if (agent.running || (said && said.act !== 'study') || FRONT.test(text) || /\battach(?:ed|ment)/i.test(text)) return false;
     const { parts, sure } = apartIn(text, { known: atOnce, several: true });
@@ -1259,7 +1263,7 @@ module.exports = (ctx) => {
   });
   /** Whether something that a tool can make is only one of several things in this. */
   const several = (text) => { const p = !within && partsOf(text); return !!p?.whole && (p.parts.length > 1 || p.jobs.size > 0 || p.said.length > 0); };
-  const api = { several, minds: (text) => !!minding.match(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
+  const api = { several, placed, minds: (text) => !!minding.match(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
   agent.crew = packs.crew.crew = api;
   return api;
 };
