@@ -3,18 +3,18 @@
 // to whom, what he was doing, what was said before, which window was in front, what the PC played, how loud it came in.
 // Each goes through the real session with every part of him, on a pretend computer. The models are stand-ins that are
 // always right: what a request would cost is counted, and what he does without asking anybody is his own fault.
-//   node test/addressed-bench.js [folder of another version of Bob] [--unseen | --all] [--each] [--json=file]
+//   node test/addressed-bench.js [folder of another version of Bob] [--unseen | --all | --final] [--each] [--json=file]
 const fs = require('node:fs');
 const path = require('node:path');
 require('node:events').defaultMaxListeners = 0;
 const args = process.argv.slice(2), has = (f) => args.includes(f);
 const ROOT = path.resolve(args.find((a) => !a.startsWith('--')) || path.join(__dirname, '..'));
-const TILL_MS = 3300; // the longest that he waits for the rest of a sentence, and a little
+const TILL_MS = 4500; // the longest that he waits for the rest of a sentence, and a little
 const THANKS = /^(?:[^,.!?]{0,12}[,.!] ?){0,3}(?:(?:that's )?(?:great|got it|perfect|lovely|fine)|no|yeah)?[\s,]*(?:bob[\s,.]*)?(?:thanks|thank you)[\s.!]*(?:bob)?[\s.!]*$/i;
 const AT_ONCE = 24; // Bobs
 
 const read = (name) => fs.readFileSync(path.join(__dirname, 'corpus', name), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-const cases = () => [...(has('--unseen') ? [] : read('addressed.jsonl')), ...(has('--unseen') || has('--all') ? read('addressed-held.jsonl') : [])];
+const cases = () => has('--final') ? read('addressed-final.jsonl') : [...(has('--unseen') ? [] : read('addressed.jsonl')), ...(has('--unseen') || has('--all') ? read('addressed-held.jsonl') : [])];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** @returns { did: 'acts' | 'model' | 'shows' | 'leaves', small, big: requests, what, ms } */
@@ -49,7 +49,13 @@ async function moment(x, { everyone, how = {} }) {
   how.scene?.(b, x);
   await wait(5);
   for (const e of ['stopped', 'taken', 'prefer', 'jobs', 'maybe', 'overheard', 'approval']) talk.on(e, (v) => live && seen.push(e === 'maybe' && !v ? 'maybe over' : e));
+  talk.on('caption', (c) => live && c.maybe && c.kind === 'ask' && seen.push('maybe'));
   talk.on('caption', (c) => live && c.text && !c.maybe && !/^\W*(?:I|IG|IGN|IGNO|IGNOR|IGNORE|N|NO|NOT|NOTH|NOTHI|NOTHIN|NOTHING)\W*$/.test(c.text) && !(c.acts && /dozing/.test(c.text)) && seen.push(`says ${c.text.slice(0, 60)}`));
+  const { dispatch } = talk;
+  talk.dispatch = function (text, about, route) {
+    if (live && route) seen.push('taken'); // by a part that has its own way with it, see protectedSpeech()
+    return dispatch.apply(this, arguments);
+  };
   talk.on('local-caption', (c) => live && seen.push(`says ${String(c.text).slice(0, 60)}`));
   talk.on('state', ({ state }) => live && state !== 'ready' && seen.push(`state ${state}`));
   const lines = b.log.length, goal = agent.goal?.words(), inbox = agent.inbox?.length || 0;
@@ -69,13 +75,14 @@ async function moment(x, { everyone, how = {} }) {
   }
   await wait(TILL_MS);
   clearInterval(watch);
-  const does = b.log.slice(lines).filter((l) => !/^prepare/.test(l)), acts = does.length || seen.some((s) => /^(?:says|stopped|taken|answered|prefer|threw)/.test(s)) || (x.bob !== 'awake' && (agent.goal?.words() !== goal || (agent.inbox?.length || 0) > inbox));
+  const does = b.log.slice(lines).filter((l) => !/^prepare/.test(l)), acts = does.length || seen.some((s) => /^(?:says|stopped|taken|answered|approval|prefer|threw)/.test(s)) || (x.bob !== 'awake' && (agent.goal?.words() !== goal || (agent.inbox?.length || 0) > inbox));
   live = false;
+  const at = x.bob === 'awake' && talk.state === 'thinking'; // he has begun on it, and what he asks never answers here
   talk.end();
   after.forEach((f) => f());
   // "Got it, thanks": he falls silent, and that is all they want.
   const enough = x.forHim && !acts && !big && THANKS.test(x.text);
-  return { did: acts || enough ? 'acts' : big ? 'model' : seen.includes('maybe') ? 'shows' : 'leaves', small, big, what: [...does, ...seen].join(' | ').slice(0, 160), ms: Math.round(acted) };
+  return { did: acts || enough ? 'acts' : big || at ? 'model' : seen.includes('maybe') ? 'shows' : 'leaves', small, big, what: [...does, ...seen].join(' | ').slice(0, 160), ms: Math.round(acted) };
 }
 
 async function run(list, root = ROOT) {

@@ -64,7 +64,7 @@ def scene(picture=None, printing=False):
     if not holes and bm.calc_volume(signed=True) < 0:
       out['flipped'].append(o.name)
     points += base.footed(o, [v.co.copy() for v in list(bm.verts)[:: max(1, len(bm.verts) // 400)]])
-    air = o.get('bob_air') or o.get('bob_room')
+    air = o.get('bob_air') or o.get('bob_flies') or o.get('bob_room')
     parts = _lumps(o, bm) if len(bm.faces) < 60000 else [bm.faces[:]]
     for faces in parts[:60] if len(parts) < 60 else [bm.faces[:]]:
       index, verts, polys = {}, [], []
@@ -84,7 +84,7 @@ def scene(picture=None, printing=False):
   R = b.size.length or 1
   out['bottom'] = b.bottom
   if 1 < len(lumps) <= LUMPS:
-    out['floating'] = _floating(lumps, R, b)
+    out['floating'] = [] if stage.NOTE['light'] and stage.NOTE['light'][1] == 'space' else _floating(lumps, R, b)
   out['twins'] = _twins(lumps, R)
   out['materials'] = len({s.material.name for o in objs for s in o.material_slots if s.material})
   out['frames'] = sc.frame_end if stage.NOTE.get('moves') or stage.NOTE['turn'] or stage.NOTE['fly'] else 1
@@ -125,7 +125,7 @@ def _touch(a, b, near):
   return False
 
 
-def _floating(lumps, R, b):
+def _floating(lumps, R, b, whole=False):
   """Pieces that touch neither the ground nor anything that stands on it."""
   near = R * 0.004
   n = len(lumps)
@@ -158,14 +158,71 @@ def _floating(lumps, R, b):
       continue
     if g is most or any(x['air'] or x['moves'] for x in g) or min(x['b'].bottom for x in g) <= low + near * 2:
       continue
+    if whole:
+      out.append(g)
+      continue
     out.append(dict(name=g[0]['name'], pieces=len(g), above=round(min(x['b'].bottom for x in g) - b.bottom, 4), size=round(max(x['b'].size.length for x in g), 4)))
-  return sorted(out, key=lambda x: -x['size'])[:8]
+  return out if whole else sorted(out, key=lambda x: -x['size'])[:8]
+
+
+def close_gaps():
+  """Pieces that hang a little off what they belong to are put against it: a leg below its body, sprinkles above their icing. What hangs
+  far away or was meant to (bob.air) stays, and is told to the maker as before. @returns what was moved, in words"""
+  if stage.NOTE['light'] and stage.NOTE['light'][1] == 'space':
+    return []
+  told = {}
+  for _ in range(3):
+    bpy.context.view_layer.update()
+    dg, lumps, points = bpy.context.evaluated_depsgraph_get(), [], []
+    objs = [o for o in base.subjects() if not o.get('bob_part')]
+    if not 1 < len(objs) <= LUMPS:
+      return []
+    for o in objs:
+      if o.get('bob_scatter') or len(o.data.polygons) > 60000:
+        continue
+      e = o.evaluated_get(dg)
+      vs = [e.matrix_world @ v.co for v in e.data.vertices]
+      if not vs or not len(e.data.polygons):
+        continue
+      points += vs[:: max(1, len(vs) // 200)]
+      still = o.get('bob_air') or o.get('bob_flies') or o.get('bob_room') or _moves(o)
+      lumps.append(dict(name=o.name, o=o, b=base.Bounds(vs), verts=vs, polys=[tuple(p.vertices) for p in e.data.polygons], air=bool(still), tree=None, moves=False, flat=False))
+    if len(lumps) < 2:
+      return []
+    b = base.Bounds(points)
+    R = b.size.length or 1
+    loose = _floating(lumps, R, b, whole=True)
+    if not loose:
+      break
+    hanging, done = {id(x) for g in loose for x in g}, 0
+    fixed = [x for x in lumps if id(x) not in hanging and not x['moves']]
+    for g in loose:
+      best = None
+      for y in fixed:
+        y['tree'] = y['tree'] or BVHTree.FromPolygons(y['verts'], y['polys'])
+        for x in g:
+          for v in x['verts'][:: max(1, len(x['verts']) // 120)]:
+            hit = y['tree'].find_nearest(v)
+            if hit[0] is not None and (best is None or hit[3] < best[0]):
+              best = (hit[3], hit[0] - v, y['name'])
+      size = max(x['b'].size.length for x in g)
+      if not best or best[0] > min(R * 0.09, max(size * 0.75, R * 0.02)):
+        continue
+      way = best[1] * (1 + min(0.5, size * 0.03 / max(best[0], 1e-9)))  # a little into it, as things are that are joined
+      from . import combine
+      for x in g:
+        combine.move(x['o'], by=tuple(way))
+      done += 1
+      told.setdefault((g[0]['name'].split('.')[0], best[2].split('.')[0]), []).append(best[0])
+    if not done:
+      break
+  return [f'{a} did not touch {c} (up to {max(d):.3g} away): {len(d)} of them put against it' if len(d) > 1 else f'{a} did not touch {c} ({d[0]:.3g} away): put against it' for (a, c), d in list(told.items())[:6]]
 
 
 def _twins(lumps, R):
   """Two flat faces in the same place, which flicker in the picture."""
   out = []
-  tops = [(x['name'], x['b'], len(x['polys'])) for x in lumps if x['flat'] and len(x['polys']) < 400 and x['name'] != 'Window frame']
+  tops = [(x['name'], x['b'], len(x['polys'])) for x in lumps if x['flat'] and len(x['polys']) < 400 and not x['name'].startswith('Window frame')]
   for i, (a, p, _) in enumerate(tops):
     for c, q, _ in tops[i + 1:]:
       if a != c and abs(p.top - q.top) < R * 1e-6 and p.size.z > R * 1e-5 and q.size.z > R * 1e-5:

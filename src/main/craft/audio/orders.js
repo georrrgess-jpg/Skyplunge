@@ -37,7 +37,7 @@ function voice(s, o, did, step) {
   const before = D.measure(s), plan = decide(o.clean, before);
   step('Taking the noise out');
   if (plan.hum) { D.dehum(s, { hz: plan.hum }); did.push(`the ${plan.hum} Hz hum`); }
-  if (o.voice.high) D.eq(s, { high: o.voice.high });
+  if (o.voice.high || o.voice.low) D.eq(s, { high: o.voice.high, low: o.voice.low });
   let where = null;
   if (plan.noise) {
     where = (o.noiseFrom && [o.noiseFrom.from, o.noiseFrom.to]) || D.noiseAt(s);
@@ -60,7 +60,7 @@ function voice(s, o, did, step) {
 function song(s, o) {
   const before = D.measure(s);
   if (o.mono) s = D.channels(s, 1);
-  if (o.voice.eq.length || o.voice.high) D.eq(s, { high: o.voice.high, points: o.voice.eq });
+  if (o.voice.eq.length || o.voice.high || o.voice.low) D.eq(s, { high: o.voice.high, low: o.voice.low, points: o.voice.eq });
   if (o.voice.compress) D.compress(s, { ...PRESS[o.voice.compress], ratio: 2, attack: 0.03, release: 0.25, threshold: D.loudness(s).lufs - 2 });
   return { s, before };
 }

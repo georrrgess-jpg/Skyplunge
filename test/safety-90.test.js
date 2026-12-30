@@ -15,7 +15,7 @@ const critic = require('../src/main/critic');
 const slides = require('../src/main/craft/tools/slides');
 const { build } = require('../src/main/craft/slides/deck');
 
-const folder = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const folder = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-')); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 const quick = (what, most, work) => { const from = Date.now(); work(); const ms = Date.now() - from; assert.ok(ms < most, `${what} held everything up for ${ms} ms`); };
 
 test('a program that is started hears of no password, however its setting is called', () => {
@@ -71,11 +71,12 @@ test('a program that writes and writes is ended before the disk is full', async 
   assert.equal(ended, 0);
 });
 
-test('what a program has started ends with it, also when it has gone first itself', { skip: process.platform === 'win32' }, async (t) => {
+test('what a program has started ends with it, also when it has gone first itself', async (t) => {
   const dir = folder(t), mark = path.join(dir, 'alive');
-  const child = `setTimeout(()=>require("fs").writeFileSync(${JSON.stringify(mark)},"x"),1500)`;
-  await assert.rejects(run(process.execPath, ['-e', `require("child_process").spawn(process.execPath,["-e",${JSON.stringify(child)}],{stdio:"inherit"}).unref()`], { cwd: dir, ms: 600 }), /too long/);
-  await new Promise((r) => setTimeout(r, 1500));
+  const child = `setTimeout(()=>require("fs").writeFileSync(${JSON.stringify(mark)},"x"),2500)`;
+  // On Windows a child of Node goes with it unless it is let loose; elsewhere one that is let loose has a group of its own.
+  await assert.rejects(run(process.execPath, ['-e', `setTimeout(()=>require("child_process").spawn(process.execPath,["-e",${JSON.stringify(child)}],{stdio:"inherit",detached:process.platform==="win32"}).unref(),200)`], { cwd: dir, ms: 1200 }), /too long/);
+  await new Promise((r) => setTimeout(r, 2500));
   assert.ok(!fs.existsSync(mark));
 });
 
@@ -105,10 +106,38 @@ test('a line that nobody can read ends the job, not Bob', async (t) => {
 test('a program is never taken from the folder that Bob happens to be in', (t) => {
   const { onPath } = require('../src/main/craft/find'), was = process.env.PATH, dir = folder(t), name = process.platform === 'win32' ? 'odd.exe' : 'odd', here = process.cwd();
   fs.writeFileSync(path.join(dir, name), '');
-  t.after(() => { process.env.PATH = was; process.chdir(here); });
   process.chdir(dir);
-  process.env.PATH = ['.', ''].join(path.delimiter);
-  assert.equal(onPath('odd'), '');
-  process.env.PATH = dir;
-  assert.equal(onPath('odd'), path.join(dir, name));
+  try { // Windows removes no folder that somebody is in
+    process.env.PATH = ['.', ''].join(path.delimiter);
+    assert.equal(onPath('odd'), '');
+    process.env.PATH = dir;
+    assert.equal(onPath('odd'), path.join(dir, name));
+  } finally {
+    process.env.PATH = was;
+    process.chdir(here);
+  }
+});
+
+test('what a program leaves running ends with it, also when it ends by itself', async (t) => {
+  const d = folder(t), mark = path.join(d, 'late.txt');
+  const child = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(mark)}, 'x'), 1500); setTimeout(() => {}, 4000)`;
+  // The child begins only after a moment: a real program needs far longer until it can start another.
+  const parent = `setTimeout(() => { require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(child)}], { stdio: 'ignore', windowsHide: true, detached: process.platform === 'win32' }).unref(); setTimeout(() => process.exit(0), 200); }, 200)`;
+  assert.equal((await run(process.execPath, ['-e', parent], { cwd: d })).code, 0);
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.ok(!fs.existsSync(mark), 'the child went on by itself');
+});
+
+test('on Windows it is the fence that ends what was let loose', { skip: process.platform === 'win32' ? false : 'only on Windows' }, async (t) => {
+  const { spawn } = require('node:child_process'), { fence } = require('../src/main/craft/fence');
+  for (const fenced of [false, true]) {
+    const mark = path.join(folder(t), 'late.txt'), child = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(mark)}, 'x'), 1200)`;
+    const parent = spawn(process.execPath, ['-e', `setTimeout(() => { require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(child)}], { stdio: 'ignore', detached: true }).unref(); setTimeout(() => process.exit(0), 200); }, 300)`], { stdio: 'ignore' });
+    const shut = fenced && fence(parent.pid);
+    if (fenced) assert.equal(typeof shut, 'function');
+    await new Promise((r) => parent.on('exit', r));
+    if (shut) shut();
+    await new Promise((r) => setTimeout(r, 3000));
+    assert.equal(fs.existsSync(mark), !fenced, fenced ? 'it went on in spite of the fence' : 'without the fence it goes on');
+  }
 });

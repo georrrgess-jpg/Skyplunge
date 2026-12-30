@@ -11,6 +11,7 @@ const { compare, told, many } = require('../webtable/diff');
 const recipes = require('../webtable/recipe');
 const { store } = require('../webtable/store');
 const { understand } = require('../webtable/voice');
+const { wish: wishOf } = require('../sense/wish');
 const { isBrowser } = require('../apps');
 const { grid, forPaste, unsure, file: saveFile } = require('../webtable/export');
 
@@ -293,7 +294,7 @@ module.exports = (ctx) => {
     const wish = understand(text, { state: recent() ? phase() || '' : '' });
     if (!wish) return null;
     if (wish.web) { const w = agent.front?.(); if (!w || (w.exe && !isBrowser(w))) return null; }
-    return { care: wish.sure ? 'soon' : 'certain', run: async () => {
+    return { care: wish.sure ? 'soon' : 'certain', all: wish.act === 'again' && wishOf(text).parts.length === 2 && /\bwhat(?:['’]s| is| has) (?:new|changed)[.!?\s]*$/i.test(text), run: async () => {
       let got;
       try { got = await follow(wish); } catch (e) {
         if (!e.short) console.error('Website table:', e.message);

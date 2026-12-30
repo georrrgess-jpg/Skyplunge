@@ -50,17 +50,25 @@ const NEEDS = {
     'make a dragon I can 3D print': ['ANIMALS', 'FOR PRINTING'],
     'make a 3D coin that spins': ['MOVEMENT'],
     'reduce the faces of my ship.blend': ['A FILE OF THEIRS'],
+    'make a donut in 3D': ['WHOLE THINGS'],
   },
   shape: {
     'create a pair of gears that fit together': ['GEARS'],
     'a jar with a screw-on lid': ['THREADS'],
     'make a nut and bolt I can print': ['THREADS'],
     'a box that folds open': ['HINGES'],
-    'a case for my raspberry pi': ['BOARDS', 'HINGES'],
+    'a case for my raspberry pi': ['BOARDS', 'HINGES', 'Case for a board'],
     'laser cut a box from 3 mm plywood': ['FOR A LASER'],
     'a tea box out of wood': ['FOR A LASER'],
     'make a box in tinkercad': ['FOR TINKERCAD'],
     'a battery cover that clicks shut': ['HINGES'],
+    // One line each on how such a thing is usually built.
+    'make me a phone stand': ['Stand for a phone'],
+    'make a wall hook that can hold a backpack': ['Hook'],
+    'a pencil holder with a honeycomb pattern': ['Pen or tool holder'],
+    'a star shaped cookie cutter': ['Cookie cutter'],
+    'a small planter for a succulent': ['Planter'],
+    'a name tag that says Mia': ['Tag'],
   },
   circuit: {
     'make an ESP32 weather station': ['ESP32', 'DISPLAYS', 'MORE SENSORS'],
@@ -90,8 +98,8 @@ const NEEDS = {
 const PLAIN = {
   picture: ['make a square post that says we are hiring', 'a story for instagram: new season, new drops'],
   photo: ['make cat.jpg brighter in gimp', 'crop lake.jpg square', 'straighten the horizon and sharpen it'],
-  blender: ['make a wooden stool in 3D', 'a 3D model of a guitar', 'model a wine glass in blender', 'make a donut in 3D'],
-  shape: ['make me a phone stand', 'a pencil holder with a honeycomb pattern', 'make a wall hook that can hold a backpack', 'a name tag that says Mia'],
+  blender: ['make a wooden stool in 3D', 'a 3D model of a guitar', 'model a wine glass in blender', 'a guitar amp in 3D'],
+  shape: ['a spinning top', 'print me a dice with rounded corners', 'a doorstop', 'a soap dish with slots'],
   circuit: ['make an LED blink with an Arduino', 'make a circuit where a button turns on a light', 'wire up a servo with a potentiometer', 'a buzzer and two buttons'],
   program: [],
 };
@@ -110,6 +118,13 @@ for (const key of KEYS) test(`${key}: each wish gets the chapters that it needs,
   for (const wish of PLAIN[key]) assert.deepEqual(chapters(tool, wish).map((c) => c.slice(0, 20)), [], wish);
   assert.deepEqual(tool.more.filter((m) => !used.has(m.text)).map((m) => m.text.slice(0, 30)), [], 'a chapter that no wish here needs');
   for (const m of tool.more) assert.ok(!m.when.global && !m.when.sticky, 'a regex that remembers where it was gives another answer the second time');
+});
+
+test('what a part gets for how such things are built is a line each, and only its own', () => {
+  const shape = TOOLS.get('shape'), lines = shape.more.map((m) => m.text).filter((t) => !t.includes('\n'));
+  assert.equal(lines.length, 7);
+  for (const l of lines) assert.ok(textTokens(l) <= 60, l);
+  for (const wish of ['make me a phone stand', 'a pencil holder with a honeycomb pattern', 'make a wall hook that can hold a backpack', 'a name tag that says Mia']) assert.equal(chapters(shape, wish).length, 1, wish);
 });
 
 test('a website has no rules for games, a script none for pages, and a page none for scripts', () => {

@@ -47,6 +47,7 @@ async function room(t, { doze = 10, wakeWord = false } = {}) {
 const LONG = 25, AGAIN = 12; // sentences for others in a row, see wake.js
 const chat = (e, n, from = 0) => {
   for (let i = from; i < from + n; i++) (e.talk.lastTalk = e.agent.repliedAt = 0), e.say(STORY[i % STORY.length]);
+  e.talk.ears.unclaimed(); // what he has shown last, and nobody took up
 };
 
 test('talk that isn’t for him costs no model, and after a long while of it he listens only for his name', async (t) => {
@@ -114,7 +115,7 @@ test('said twice, it was for him; and in a talk with him the same words are for 
   await e.idle();
   assert.equal(e.requests.length + e.asides.length, 1);
   const whose = (s, scene) => judge(s, { bob: 'awake', quiet: Infinity, ...scene }).act;
-  assert.equal(whose('And the blue one as well.', { room: 5000, others: 'Which cushions did you buy?' }), 'leave');
+  assert.equal(whose('And the blue one as well.', { room: 5000, others: 'Which cushions did you buy?' }), 'show');
   assert.equal(whose('And the blue one as well.', { quiet: 4000, theirs: 'make the red box bigger', his: 'It is bigger.' }), 'do');
   assert.equal(whose('To my sister.', { quiet: 4000, bob: 'asked', question: 'To whom?' }), 'do');
 });

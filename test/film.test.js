@@ -83,7 +83,8 @@ test('cuts land on the beat of the music', () => {
 
 test('a separate microphone is laid under the picture to the hundredth', () => {
   const c = cut({ clips: [{ file: 'c1', from: 4, to: 8, sound: 'c4' }] }); assert.deepEqual(c.video[0].sound, { media: 'c4', from: 6.5 });
-  assert.match(bad({ clips: [{ file: 'c1', from: 4, to: 8, sound: 'c1' }] }), /not known how/);
+  assert.match(bad({ clips: [{ file: 'c1', from: 4, to: 8, sound: 'c2' }] }), /not known how/);
+  assert.equal(cut({ clips: [{ file: 'c1', from: 4, to: 8, sound: 'c1' }] }).video[0].sound, null, 'a clip that names itself keeps its own sound');
 });
 
 test('captions follow the cut, two short lines at most, and no letter of them is a command', () => {

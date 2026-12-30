@@ -15,7 +15,7 @@ const { make } = require('../src/main/craft/maker');
 const { run } = require('../src/main/craft/run');
 const critic = require('../src/main/critic');
 
-const folder = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-trouble-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const folder = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-trouble-')); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const no = (code) => Object.assign(new Error(`${code}: something, copyfile 'a' -> 'b'`), { code });
 const tree = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir, path.join(e.parentPath || e.path, e.name)).split(path.sep).join('/')).sort() : []);

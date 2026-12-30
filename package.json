@@ -42,6 +42,8 @@
     "asarUnpack": ["node_modules/koffi/**", "node_modules/@koromix/**"],
     "files": [
       "src/**",
+      "!**/__pycache__/**",
+      "!**/*.pyc",
       "assets/**",
       "!assets/screenshot.png",
       "!assets/*.jpg",

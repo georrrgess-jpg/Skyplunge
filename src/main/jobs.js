@@ -183,6 +183,7 @@ class Jobs {
     this.replacements = new WeakMap(); // also follow a handoff when its dependent is added later
     this.planning = new Set(); // short-lived plans can also be stopped before they create any jobs
     this.asides = []; // research and writing: waiting, running or not yet told
+    this.gone = []; // what was stopped lately: [{ job, at }]
     this.reviews = new WeakMap(); // live review context is private to this job, never part of saved history
     this.recent = []; // just over
     this.current = null; // what the agent is on
@@ -943,7 +944,7 @@ class Jobs {
   /** Takes a job out, whatever it is doing. The others stay. */
   drop(id) {
     const gone = this.find(id), left = gone ? this.waitingFor(gone.source || gone) : [];
-    if (gone) (gone.source || gone).ended = 'stopped';
+    if (gone) (gone.source || gone).ended = 'stopped', this.remember([gone.source || gone]);
     if (this.planning.delete(gone)) gone.ctl.abort();
     if (this.starting?.id === id) {
       left.push(...[...this.asides, ...this.queue].filter((j) => j.startedFor === id));
@@ -1000,8 +1001,14 @@ class Jobs {
     if (aside.spent) aside.spent.going = false;
   }
 
+  /** What was stopped can be had back for a while: "no wait, keep the poster", "go on with them". */
+  remember(list) {
+    const at = Date.now(), mine = list.filter((j) => j?.text && j.kind && !j.own && !this.gone.some((x) => x.job === j));
+    this.gone = [...this.gone, ...mine.map((job) => ({ job, at }))].slice(-12);
+  }
   clear() {
     const had = this.busy;
+    this.remember([...this.asides, ...this.queue]);
     for (const j of [...this.queue, ...this.asides, this.starting, this.rendering, this.awaiting, this.current?.source]) {
       if (j) j.ended = 'stopped';
     }
@@ -1129,8 +1136,8 @@ class Jobs {
     if (queue.length) parts.push(`${current ? 'After that' : 'Waiting for a quiet moment'}: ${list(queue.slice(0, 3).map((j) => low(j.title)))}.`);
     const under = asides.filter((j) => j.state === 'background'), waits = asides.filter((j) => j.state !== 'background');
     // One of them is told in one breath with how far it is; of several, first what they are.
-    const single = under.length === 1 && !queue.length && !!current;
-    if (under.length) parts.push(`${current ? 'On the side' : 'I’m on'}: ${and(under.map((j) => low(j.title)))}${single ? `, ${this.standing(under[0])}` : ''}.`);
+    const single = under.length === 1 && !queue.length, each = under.length > 1 && under.length < 4 && !queue.length && !current;
+    if (under.length && !each) parts.push(`${current ? 'On the side' : 'I’m on'}: ${and(under.map((j) => low(j.title)))}${single ? `, ${this.standing(under[0])}` : ''}.`);
     if (waits.length) parts.push(`${under.length || current ? 'Waiting' : 'Still waiting'}: ${and(waits.map((j) => `${low(j.title)}${this.why(j)}`))}.`);
     // How far each is, as far as that is known. How long still is only said when earlier ones of each kind tell.
     const groups = new Set(asides.map((j) => j.group).filter(Boolean));

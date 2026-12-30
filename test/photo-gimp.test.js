@@ -76,12 +76,12 @@ test('tone curves keep black black and white white and never fold back', () => {
 });
 
 test('a file named in a wish does not open up the folder it lies in', () => {
-  const known = 'crop /srv/trip/cat.jpg in GIMP';
-  assert.ok(files.allowed('/srv/trip/cat.jpg', { known, dirs: [] }));
-  assert.ok(!files.allowed('/srv/trip', { known, dirs: [] }));
-  assert.ok(files.allowed('/srv/trip', { known: 'all in /srv/trip, please', dirs: [] }));
-  assert.ok(files.allowed('/srv/trip', { known: 'all in “/srv/trip/”.', dirs: [] }));
-  assert.ok(!files.allowed('/srv/trip/cat.jp', { known, dirs: [] }));
+  const at = (p) => (process.platform === 'win32' ? `C:${p.replaceAll('/', '\\')}` : p), known = `crop ${at('/srv/trip/cat.jpg')} in GIMP`;
+  assert.ok(files.allowed(at('/srv/trip/cat.jpg'), { known, dirs: [] }));
+  assert.ok(!files.allowed(at('/srv/trip'), { known, dirs: [] }));
+  assert.ok(files.allowed(at('/srv/trip'), { known: `all in ${at('/srv/trip')}, please`, dirs: [] }));
+  assert.ok(files.allowed(at('/srv/trip'), { known: `all in “${at('/srv/trip/')}”.`, dirs: [] }));
+  assert.ok(!files.allowed(at('/srv/trip/cat.jp'), { known, dirs: [] }));
 });
 
 test('the measure finds what is wrong with an edit and leaves a good one alone', (t) => {

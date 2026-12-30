@@ -93,6 +93,7 @@ test('the critic strikes out what nobody measured, quoted or named', () => {
 
 const only = { skip: TEX?.kind === 'tex' ? false : 'no TeX here' };
 test('points that are counted twice or do not add up are seen, and places to fill in keep their place', () => {
+  assert.equal(files('\\midrule\n[[site]] & 1')['main.tex'], '\\midrule\n{}[[site]] & 1\n');
   assert.equal(files('\\item [[your task]]\n\\\\[[town]]\n\\item[a] b')['main.tex'], '\\item {}[[your task]]\n\\\\{}[[town]]\n\\item[a] b\n');
   const exam = (q) => measure({ request: 'an exam with 10 points', made: { kind: 'exam', pages: 1, look: look(`\\documentclass[addpoints]{exam}\\begin{document}\\begin{questions}${q}\\begin{solution}x\\end{solution}\\end{questions}\\end{document}`) } }).map((f) => f.what).join('\n');
   assert.match(exam('\\question[10] A \\begin{parts}\\part[4] b \\part[6] c\\end{parts}'), /counted twice in 1 question/);

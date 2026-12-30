@@ -60,6 +60,7 @@ const HOLD_MS = 1500; // how long half a sentence waits for its other half, unle
 const THINK_MS = 4500; // and how long when they have said that they are thinking
 const SEEMS_MS = 700; // until the words of what they said are usually there
 const TRAILS_MS = 60; // and so much longer than they do it still hears them
+const LET_GO_MS = 2500; // what a stopped job was at may take so long to let go
 const LAG_MS = 96; // so much later than they do the microphone notices that they speak
 const STIRS_MS = 130; // somebody may just be about to go on
 const WENT_ON_MS = 2500; // what they add this soon after the last word belongs to it
@@ -93,6 +94,10 @@ const languages = later(() => new Intl.DisplayNames(['en'], { type: 'language' }
 const labelsOf = (steps) => steps.map((s) => [s.kind, s.app?.name || s.target || s.window || s.combo || s.name || ''].join(' ')).join();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const interrupted = (reason = 'This request was interrupted. Check what changed before asking again.') => ({ ok: false, reason, retryBlocked: true });
+
+/** "This list", "these words" are in front of them, and nothing that Bob has made. */
+const THIS_ONE = /\b(?:this|these) (?:list|text|paragraph|sentence|e-?mail|letter|message|note|document|page|table|word|line|title|heading|article)s?\b/i;
+const MURMUR = /^\W*(?:m+-?h+m+|mm+|uh-?huh|hm+|huh)\W*$/i;
 
 class Session extends EventEmitter {
   constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather }) {
@@ -318,6 +323,7 @@ class Session extends EventEmitter {
   /** Those that understand it, one after the other: the next is only asked when the one before passes it on. `own`: it is about his own things on the screen, and nothing to a job in hand. */
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
+      if (this.passing && s.yields && (s.yields !== 'it' || !THIS_ONE.test(text))) continue;
       const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief) && s.match(text, now);
       if (found && (now.running || now.wasAsked || heardAll(s, text, now, found))) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
     }
@@ -418,6 +424,23 @@ class Session extends EventEmitter {
     const skill = this.skillFor(text, brief ? { brief } : {});
     if (brief && !skill && this.skillFor(text)) return false;
     return !!((skill && !skill.weak) || smallTalk(text) || sums(text) || facts(text) || (this.weather && weatherQuestion(text)) || (!this.agent.running && this.understand(text).complete));
+  }
+
+  /**
+   * Whether anybody but the makers (`yields`, or 'it' for those who only have what is plainly in front) does this as it stands. “Turn off the music” a minute after a beat was made is no wish for
+   * another beat, and with a film in the works “make this a heading” is still about the page in front.
+   * @param about what was made: a word of it means it, as “the timer” does in an app that is one
+   */
+  others(text, about = '') {
+    const word = (t) => (String(t).toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !/^(?:make|made|with|this|that|from|into|some|game|music|songs?|video|film|movie|picture|photo|document|page|file|slides?|screen|window)$/.test(w));
+    if (this.passing || (!/^(?:please )?turn .*\b(?:on|off|up|down)\b/i.test(text) && word(text).some((w) => word(about).includes(w)))) return false;
+    const { weighed } = this;
+    Object.assign(this, { passing: true, weighed: new Map() }); // what is found without the makers is only true in here
+    try {
+      return this.sense(text);
+    } finally {
+      Object.assign(this, { passing: false, weighed });
+    }
   }
 
   /**
@@ -1200,6 +1223,7 @@ class Session extends EventEmitter {
   /** Was it said to him? See addressed.js. @returns 'do', 'show', 'leave', or 'over' when there is nothing left to do about it */
   whose(text, heard, begun) {
     if (this.live?.line || (isStop(text) && (this.agent.running || this.agent.approval || this.busy > 0 || heard.overBob))) return 'do'; // a stop from anybody, however far away
+    if (this.agent.approval && MURMUR.test(text)) return 'show'; // too little for a yes, and too much to say nothing to
     return this.ears.hear(text, heard, begun);
   }
 
@@ -1473,6 +1497,13 @@ class Session extends EventEmitter {
     if (this.agent.retiring) {
       const epoch = this.epoch;
       await this.agent.retiring;
+      if (epoch !== this.epoch) return interrupted();
+    }
+    // The job was stopped, but what it was at has not let go yet, such as a look at a window that does not answer. What they
+    // say now is a new wish and not said into that job.
+    if (this.agent.running && this.agent.halted && !this.agent.approval && !isStop(text)) {
+      const { epoch } = this;
+      await this.agent.over?.(LET_GO_MS);
       if (epoch !== this.epoch) return interrupted();
     }
     const localOnly = !!(options.localOnly || options.by?.localOnly || this.localTask());

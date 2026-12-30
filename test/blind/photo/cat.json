@@ -1,0 +1,5 @@
+{
+ "wish": "brighten dark cat.jpg in gimp",
+ "learned": "open cat.jpg without a path",
+ "answer": "title: Brighter cat photo\n```\nopen \"cat.jpg\"\nexposure stops=0.5\ntones shadows=25 highlights=-10\ncurves points=\"0,0 64,58 192,200 255,255\"\nexport \"Cat brighter\" as=jpg quality=90\n```\n"
+}
