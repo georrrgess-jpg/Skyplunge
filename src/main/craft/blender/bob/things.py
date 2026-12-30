@@ -291,7 +291,7 @@ def books(n=5, at=(0, 0, 0), size=0.24, lying=False, seed=1, colors=None, on=Non
   return combine.group('Books', out, at=at, rot=rot, on=on)
 
 
-def sofa(width=2.0, at=(0, 0, 0), color='#7d8f8a', seats=2, mat='linen', legs='walnut', rot=None, pillows=('#e3b04b', '#e9e1d2')):
+def sofa(width=2.0, color='#7d8f8a', at=(0, 0, 0), seats=2, mat='linen', legs='walnut', rot=None, pillows=('#e3b04b', '#e9e1d2')):
   """Looks towards -y. seats=1 gives an armchair (width about 0.95)."""
   W, D, m = width, 0.92, make(mat, color)
   arm = 0.17

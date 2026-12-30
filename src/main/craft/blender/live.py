@@ -21,6 +21,10 @@ S = dict(next=1, mine=None)
 WORD = open(os.path.join(ROOT, 'word'), encoding='utf-8').read().strip()
 
 
+class Theirs(Exception):
+  """The user has changed something in this window."""
+
+
 def alive():
   with open(os.path.join(ROOT, 'alive'), 'w') as f:
     f.write(str(time.time()))
@@ -29,13 +33,15 @@ def alive():
 def print_of():
   """How the scene looks, so that a change by the user is noticed."""
   out = []
-  for o in sorted(bpy.context.scene.objects, key=lambda o: o.name):
+  for o in sorted(bpy.data.objects, key=lambda o: o.name):
     out.append((o.name, tuple(round(x, 4) for r in o.matrix_world for x in r), len(o.data.vertices) if o.type == 'MESH' else 0, len(o.modifiers), tuple(s.material.name if s.material else '' for s in o.material_slots)))
   return hash(tuple(out))
 
 
 def untouched():
-  """The scene is as Blender opens it, or as Bob left it."""
+  """The file is as Blender opens it, or as Bob left it: nothing of the user's is in it."""
+  if len(bpy.data.scenes) > 1 or bpy.data.filepath:
+    return False
   if S['mine'] is not None:
     return S['mine'] == print_of()
   names = {o.name for o in bpy.data.objects}
@@ -56,13 +62,9 @@ def show():
 def build(job):
   if bpy.context.mode != 'OBJECT':
     bpy.ops.object.mode_set(mode='OBJECT')
-  if untouched():
-    runner.clean()
-  else:  # what the user has changed stays, in a scene of its own
-    new = bpy.data.scenes.new(job['name'][:50])
-    for w in bpy.context.window_manager.windows:
-      w.scene = new
-    new.render.fps = 24
+  if not untouched():  # what the user has made here is theirs: Bob opens another window
+    raise Theirs()
+  runner.clean()
   if job.get('file'):
     raise runner.Wrong('their own file is not opened here')
   runner.run_source(job['source'])
@@ -92,6 +94,8 @@ def one():
     else:
       build(job)
     r = dict(ok=True)
+  except Theirs:
+    r = dict(theirs=True)
   except Exception as e:
     r = dict(error=f'{type(e).__name__}: {e}'[:600])
   part = os.path.join(JOBS, f'{n}.part')

@@ -22,8 +22,8 @@ STUDIO = {  # key, fill, rim, world light, floor, warmth of key and rim
   'soft': (1.15, 0.26, 0.9, 0.34, '#eceae6', '#fff4e6', '#eaf2ff'),
   'product': (1.1, 0.42, 1.1, 0.45, '#f4f5f6', '#ffffff', '#ffffff'),
   'warm': (1.2, 0.24, 1.0, 0.28, '#efd7b8', '#ffe2ba', '#ffd0a0'),
-  'dramatic': (1.25, 0.08, 1.8, 0.08, '#2b2d33', '#ffeedd', '#9fc4ff'),
-  'dark': (0.8, 0.12, 2.0, 0.06, '#17181b', '#fff2e2', '#b9d2ff'),
+  'dramatic': (1.25, 0.14, 1.8, 0.11, '#2b2d33', '#ffeedd', '#9fc4ff'),
+  'dark': (1.0, 0.34, 2.0, 0.13, '#17181b', '#fff2e2', '#b9d2ff'),
   'cool': (1.1, 0.28, 1.1, 0.32, '#d3e2ee', '#f2f8ff', '#cfe4ff'),
   'colorful': (0.9, 0.3, 1.8, 0.25, '#3b2c5e', '#ffd6c0', '#5fb8ff'),
 }
@@ -59,14 +59,14 @@ def interior(mood='day'):
 VIEWS = {'front': (0, 6), 'three quarter': (35, 16), 'left': (-90, 8), 'side': (90, 8), 'right': (90, 8), 'back': (180, 10), 'top': (0, 88), 'low': (30, 3), 'hero': (28, 9), 'iso': (45, 33), 'high': (35, 38), 'portrait': (24, 6)}
 
 
-def camera(view='three quarter', lens=None, fill=0.82, focus=None, blur=0.0, turn=0, up=0):
+def camera(view='three quarter', lens=None, fill=0.82, focus=None, blur=0.0, turn=0, up=0, follow=None):
   """Where it is seen from. The distance is worked out so that all of it is in the picture. view: front, three quarter, side, back, top,
   low, hero, iso, high, portrait, or (degrees around from the front, degrees up). fill: how much of the picture it takes.
-  focus: only these things; blur 0 to 1: soft background."""
+  focus: only these things; blur 0 to 1: soft background; follow: goes along with this thing when it moves."""
   if isinstance(view, str) and view.lower().replace('-', ' ').replace('_', ' ') not in VIEWS:
     raise ValueError(f'view is one of {", ".join(VIEWS)}, or two angles')
   a = VIEWS[view.lower().replace('-', ' ').replace('_', ' ')] if isinstance(view, str) else tuple(view)
-  NOTE['camera'] = dict(angle=(a[0] + turn, a[1] + up), lens=lens or (110 if view == 'iso' else 65), fill=clamp(fill, 0.2, 0.97), focus=base.flat(focus) or None, blur=blur)
+  NOTE['camera'] = dict(angle=(a[0] + turn, a[1] + up), lens=lens or (110 if view == 'iso' else 65), fill=clamp(fill, 0.2, 0.97), focus=base.flat(focus) or None, blur=blur, follow=base.flat(follow)[0].name if follow else None)
 
 
 def turntable(seconds=6):
@@ -123,8 +123,8 @@ def room(size=(4, 4, 2.6), floor='planks', wall='plaster', thick=0.12, windows=(
     dims = lambda a, b, c: (a, b, c) if s else (b, a, c)
     cut(back if s else left, box(dims(ww, thick * 3, hh), at=at, bevel=0))
     e = 0.05
-    for a, c, x, y in ((ww, e, 0, hh / 2 - e / 2), (ww, e, 0, e / 2 - hh / 2), (e, hh, ww / 2 - e / 2, 0), (e, hh, e / 2 - ww / 2, 0), (e * 0.7, hh, 0, 0), (ww, e * 0.7, 0, 0)):
-      out.append(box(dims(a, thick * 0.6, c), at=(at[0] + (x if s else 0), at[1] + (0 if s else x), z + y), mat='#f7f5f0', bevel=0.005, name='Window frame'))
+    for a, c, x, y, t in ((ww, e, 0, hh / 2 - e / 2, 0.6), (ww, e, 0, e / 2 - hh / 2, 0.6), (e, hh, ww / 2 - e / 2, 0, 0.56), (e, hh, e / 2 - ww / 2, 0, 0.56), (e * 0.7, hh, 0, 0, 0.5), (ww, e * 0.7, 0, 0, 0.46)):
+      out.append(box(dims(a, thick * t, c), at=(at[0] + (x if s else 0), at[1] + (0 if s else x), z + y), mat='#f7f5f0', bevel=0.005, name='Window frame'))
     out.append(box(dims(ww + 0.12, thick * 0.9, 0.03), at=(at[0] + (0 if s else thick * 0.45), at[1] - (thick * 0.45 if s else 0), z - hh / 2 - 0.015), mat='#f7f5f0', name='Sill'))
     NOTE['extra'].append(('window', Vector(at) + Vector((0, 0.35, 0.1) if s else (-0.35, 0, 0.1)), Vector((at[0], 0, 0.3) if s else (0, at[1], 0.3)), 1.0, max(ww, hh), None))
   NOTE['light'] = NOTE['light'] or ('interior', 'day')
@@ -144,7 +144,7 @@ def _points(objs):
   """Points of the things as they really are, modifiers and all, over the whole time if something moves."""
   sc, out = bpy.context.scene, []
   frames = [sc.frame_current]
-  if NOTE.get('moves') and not NOTE['turn']:
+  if NOTE.get('moves') and not NOTE['turn'] and not (NOTE['camera'] or {}).get('follow'):
     frames = [round(1 + (sc.frame_end - 1) * i / 8) for i in range(9)]
   was = sc.frame_current
   for f in frames:
@@ -257,6 +257,18 @@ def _moving(cam, b, eye, turn, c, pts, ratio):
     for cu in curves(hub):
       for k in cu.keyframe_points:
         k.interpolation = 'LINEAR'
+  elif c.get('follow') and NOTE.get('moves') and c['follow'] in bpy.data.objects:
+    # Goes along a little behind, as somebody would who holds the camera, so that the speed is felt.
+    o, places = bpy.data.objects[c['follow']], []
+    for f in range(1, sc.frame_end + 1, 2):
+      sc.frame_set(f)
+      places.append((f, o.matrix_world.translation.copy()))
+    sc.frame_set(1)
+    late = places[0][1].copy()
+    for f, p in places:
+      late = late.lerp(p, 0.55)
+      cam.location = eye + (late - places[0][1])
+      cam.keyframe_insert('location', frame=f)
   elif NOTE['fly']:
     views, seconds = NOTE['fly']
     sc.frame_end = max(sc.frame_end if NOTE.get('moves') else 1, round(seconds * sc.render.fps))
@@ -318,6 +330,11 @@ def _studio(b, R, az, mood, floor, wall):
   net = Net(t)
   s = net.split(net.node('ShaderNodeTexCoord').outputs['Generated'])
   g = net.math('ADD', net.math('MULTIPLY', net.ramp(s[2], (0.0, 0.15), (0.55, 0.45), (0.95, 1.0)), 1.0), 0.0)
+  # What looks at the viewer mirrors what is behind the viewer: without a wide soft panel there, gold and chrome are black.
+  a = math.radians(az)
+  front = net.math('ADD', net.math('MULTIPLY', s[0], math.sin(a)), net.math('MULTIPLY', s[1], -math.cos(a)))
+  panel = net.math('MULTIPLY', net.ramp(front, (0.45, 0.0), (0.85, 1.0)), net.ramp(net.math('ADD', net.math('MULTIPLY', s[2], 0.5), 0.5), (0.42, 0.25), (0.6, 1.0), (0.78, 0.2)))
+  g = net.math('ADD', g, net.math('MULTIPLY', panel, 1.1 if amb > 0.2 else 4.5))
   t.links.new(net.math('MULTIPLY', g, amb * 1.25), bg.inputs[1])
   _lamp('Key', 'AREA', _around(b, R, az - 48, 42, 4.2), b.centre, key * 58 * (R * 4.2) ** 2 / 10, R * 2.4, warm)
   _lamp('Fill', 'AREA', _around(b, R, az + 58, 18, 4.6), b.centre, fill * 40 * (R * 4.6) ** 2 / 10, R * 3.6, '#f4f8ff')
@@ -378,8 +395,52 @@ def _outdoor(b, R, az, time, sun, ground, clouds):
   o.rotation_euler = (b.centre - o.location).to_track_quat('-Z', 'Y').to_euler()
   o['bob_light'] = True
   if ground:
-    from .materials import make
-    base.tag(_plane(b, R * 120, make(ground)), 'bob_set')
+    _plain(b, R, ground, low)
+
+
+HARD = ('asphalt', 'concrete', 'tiles', 'planks', 'cobblestone', 'marble', 'brick', 'plaster', 'water', 'sea', 'ice')
+
+
+def _plain(b, R, ground, low):
+  """Open country: flat where the thing stands, gentle hills farther off, and the colour of the air over what is far away."""
+  from mathutils import noise
+  from .materials import Net, make
+  hard = isinstance(ground, str) and ground.lower() in HARD
+  verts, faces, n = [(0, 0, 0)], [], 96
+  rings = [1.5 * 1.16 ** i for i in range(33)]  # up to 170 times the size of the thing
+  for r in rings:
+    for i in range(n):
+      a = 2 * math.pi * i / n
+      x, y = math.cos(a) * r, math.sin(a) * r
+      far = clamp((r - 9) / 40, 0, 1)
+      z = 0 if hard else far * far * (3 - 2 * far) * (4.5 + 7 * noise.noise(Vector((x / 26, y / 26, 3.1))) + 2.5 * noise.noise(Vector((x / 9, y / 9, 7.7))) * far)
+      verts.append((x * R, y * R, z * R * 0.75))
+  faces += [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
+  for k in range(len(rings) - 1):
+    faces += [(1 + k * n + i, 1 + (k + 1) * n + i, 1 + (k + 1) * n + (i + 1) % n, 1 + k * n + (i + 1) % n) for i in range(n)]
+  o = base.solid('Ground', verts, faces, fix=False)
+  base.smooth(o, 180)
+  o.location = (b.centre.x, b.centre.y, b.bottom - R * 1e-4)
+  m = make(ground).copy()
+  net = Net(m.node_tree)
+  out = next(x for x in m.node_tree.nodes if x.type == 'OUTPUT_MATERIAL')
+  p = next((x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'), None)
+  if p:
+    # Big, soft patches, as no meadow has one colour.
+    s = p.inputs['Base Color']
+    where = net.node('ShaderNodeTexCoord').outputs['Object']
+    patches = net.ramp(net.noise(where, 0.35 / R, 4, 0.6), (0.3, 0.72), (0.7, 1.18))
+    had = s.links[0].from_socket if s.links else tuple(s.default_value)[:3]
+    net.set(p, 'Base Color', net.mix(1.0, had, patches, 'MULTIPLY'))
+  air = net.node('ShaderNodeEmission', Color=(*rgb(low), 1), Strength=SKIES[NOTE['light'][1]][6] * 0.9)
+  far = net.ramp(net.math('DIVIDE', net.node('ShaderNodeCameraData').outputs['View Distance'], R * 170), (0.03, 0.0), (0.3, 0.45), (0.95, 0.97))
+  mix = net.node('ShaderNodeMixShader')
+  m.node_tree.links.new(far, mix.inputs[0])
+  m.node_tree.links.new(out.inputs['Surface'].links[0].from_socket, mix.inputs[1])
+  m.node_tree.links.new(air.outputs[0], mix.inputs[2])
+  m.node_tree.links.new(mix.outputs[0], out.inputs['Surface'])
+  o.data.materials.append(m)
+  o['bob_set'] = True
 
 
 def _interior(b, R, az, mood):

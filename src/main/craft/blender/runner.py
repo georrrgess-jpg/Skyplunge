@@ -95,13 +95,13 @@ def describe():
   return out
 
 
-def tidy():
+def tidy(scenes=None):
   """Nothing in the scene may write files of its own when it is rendered or opened later."""
   for g in list(bpy.data.node_groups) + [t for m in bpy.data.materials for t in [m.node_tree] if t]:
     for n in list(g.nodes):
       if guard.BAD_NODE.search(n.bl_idname):
         g.nodes.remove(n)
-  for s in bpy.data.scenes:
+  for s in scenes or bpy.data.scenes:
     if bpy.app.version < (5, 0):
       s.use_nodes = False
     else:
