@@ -26,7 +26,7 @@ function wah([l, r], amount, rate) { for (const x of [l, r]) { const f = new SVF
 function amp([l, r], amount, rate) {
   for (const x of l === r ? [l] : [l, r]) {
     filter(x, [biquad('high', 110, rate), biquad('high', 90, rate)], x);
-    const push = 6 + 46 * amount, mid = new SVF().set(760, 0.7, rate), cab = [new SVF().set(4100, 0.75, rate), new SVF().set(5200, 0.6, rate)], bump = new SVF().set(2500, 1.3, rate), thump = new SVF().set(125, 1.1, rate); let last = 0, dc = 0;
+    const push = 6 + 46 * amount, mid = new SVF().set(760, 0.7, rate), cab = [new SVF().set(3300, 0.7, rate), new SVF().set(4800, 0.6, rate)], bump = new SVF().set(2500, 1.3, rate), thump = new SVF().set(125, 1.1, rate); let last = 0, dc = 0;
     for (let i = 0; i < x.length; i++) {
       mid.run(x[i]); const v = x[i] + mid.bp * 0.5; let y = 0;
       for (let s = 1; s <= 4; s++) { const u = (last + (v - last) * s / 4) * push, w = Math.tanh(u + 0.25); y += Math.tanh(w * 1.8 - 0.2) * 0.25; }

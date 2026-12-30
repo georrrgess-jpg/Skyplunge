@@ -31,7 +31,7 @@ Found by measuring and put right: guitars, harp and pizzicato died twice as fast
 
 Listening (52 made-up recordings): kind 52 of 52, tempo 37 of 42 exactly and all of them counting half and double, key 37 of 40. Harder, our own 16 mixes: tempo 12 of 16, key 10 of 16 (the misses are related keys); so he says how sure he is and names the second choice.
 
-Wishes: 104 for it, 123 not for it, 101 about the piece just made or not; all go right but the 52 of the last kind that are not, and were also sent through all of Bob's parts together.
+Wishes: 104 for it, 123 not for it, 101 about the piece just made or not; all go right, and they were also sent through all of Bob's parts together.
 
 ## Tried with a real program
 
@@ -49,7 +49,7 @@ Wishes: 104 for it, 123 not for it, 101 about the piece just made or not; all go
 - Only WAV and MIDI are listened to; MP3 and M4A are refused with a way out. A recording is never stretched. The melody is not taken out of a full song.
 - For 20 minutes after a beat, "make the drums harder" means that beat, even with FL Studio in front.
 - Ranges per genre are own estimates; no published table was found.
-- Rock and drum and bass still make the master correct by up to 6 dB; the result is in the band.
+- Drum and bass, techno and reggaeton still make the master correct one band by about 6 dB; the result is in the band.
 
 ## Changes outside my own files
 

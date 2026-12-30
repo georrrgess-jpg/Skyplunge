@@ -220,7 +220,7 @@ function organ(o, { freq, vel, gate, rate }) {
 }
 
 const BODY = { // where wood and pickups ring: [Hz, q, level]
-  guitar: { dry: 0.62, peaks: [[104, 9, 0.6], [212, 8, 0.5], [390, 6, 0.28], [2600, 1.6, 0.3]], top: 9000 }, bass: { dry: 1, peaks: [[82, 2, 0.25], [780, 1.2, 0.2], [2300, 2, 0.22]], top: 4600 }, upright: { dry: 0.7, peaks: [[62, 5, 0.5], [108, 6, 0.5], [230, 4, 0.4], [900, 2, 0.15]], top: 2600 },
+  guitar: { dry: 0.62, peaks: [[104, 9, 0.6], [212, 8, 0.5], [390, 6, 0.28], [2600, 1.6, 0.3]], top: 9000 }, bass: { dry: 1, peaks: [[82, 2, 0.25], [780, 1.2, 0.2], [2300, 2, 0.22]], top: 1700 }, upright: { dry: 0.7, peaks: [[62, 5, 0.5], [108, 6, 0.5], [230, 4, 0.4], [900, 2, 0.15]], top: 2600 },
   electric: { dry: 0.8, peaks: [[640, 0.9, 0.2], [2900, 1.4, 0.55]], top: 6800 }, none: { dry: 1, peaks: [[1500, 1.4, 0.5]], top: 9500 },
 };
 /** A plucked string (Karplus-Strong): a short noise goes round and round, and loses its brightness first. */
@@ -246,7 +246,7 @@ function string(o, { freq, vel, gate, rate, rnd }) {
   if (o.vib) { const v = pitches(n, rate, { vib: [5.3, 20, 0.35] }, rnd), dry = x.slice(); let p2 = 0; for (let i = 0; i < n; i++) { const j = p2 | 0; x[i] = j + 1 < n ? dry[j] + (dry[j + 1] - dry[j]) * (p2 - j) : 0; p2 += v[i >> 5]; } }
   if (o.noise) { const f = new SVF().set(1800 + 1500 * o.bright, 1.2, rate); let e = o.noise * vel; const k = Math.exp(-1 / (rate * 0.007)); for (let i = 0; i < Math.min(n, rate * 0.05); i++) { f.run(rnd() * 2 - 1); x[i] += f.bp * e; e *= k; } }
   if (o.sub) { let p = 0, e = o.sub * 0.5; const k = Math.exp(-1 / (rate * sustain * 0.3)); for (let i = 0; i < n; i++) { p += freq / rate; x[i] += Math.sin(TAU * p) * e * Math.min(1, i / 200) * (i < hold ? 1 : Math.exp(-(i - hold) / rate / 0.03)); e *= k; } }
-  const body = BODY[o.body], fs = body.peaks.map(([f, q]) => new SVF().set(f, q, rate)), top = new SVF().set(body.top * (0.6 + 0.5 * vel), 0.7, rate);
+  const body = BODY[o.body], fs = body.peaks.map(([f, q]) => new SVF().set(f, q, rate)), top = new SVF().set((o.top || body.top) * (0.6 + 0.5 * vel), 0.7, rate);
   for (let i = 0; i < n; i++) { let y = x[i] * body.dry; for (let k = 0; k < fs.length; k++) { fs[k].run(x[i]); y += fs[k].bp * fs[k].k * body.peaks[k][2] * 1.4; } if (o.drive) y = Math.tanh(y * (1 + o.drive * 2)) * 0.6; x[i] = top.run(y) * (0.35 + 0.65 * vel); }
   return [fadeOut(x, 200), x];
 }
