@@ -13,7 +13,9 @@ const re = (s) => new RegExp(`^${s}$`, 'i');
 const THE = "((?:the|my|that|this|your|our) [^,]{2,50}?|it|that|this|(?:the )?(?:one|thing|job|stuff|work) (?:in|with|on) [^,]{2,30}?)";
 
 const DOING_IN = [`what(?:'s| is| are|'re) (?:you |it )?(?:doing|working on|making|building|up to|going on|happening)(?: there)? (?:in|with|on) (.{2,30})`, `(?:how(?:'s| is| are|'re)) (?:it|that|things|everything|you|the work) (?:going|coming along|doing|getting on)(?: over there)? (?:in|with) (.{2,30})`].map(re);
-const HOW = [`(?:how(?:'s| is| are|'re)) ${THE} (?:doing|going|coming(?: along)?|getting on|looking|turning out)(?: so far)?`, `(?:is|are) ${THE} (?:done|finished|ready|there)`, `what about ${THE}`, `how far (?:is|are|along is) ${THE}`].map(re);
+const HOW = [`(?:how(?:'s| is| are|'re)) ${THE} (?:doing|going|coming(?: along)?|getting on|looking|turning out)(?: so far)?`, `(?:is|are) ${THE} (?:done|finished|ready|there)`, `what about ${THE}`, `how far (?:is|are|along is) ${THE}`,
+  `how(?:'s| is| are|'re) (?:it|that|things|everything|you) (?:going|coming along|coming on|doing|getting on)(?: so far)? (?:with|on) ${THE}`, `how far (?:are you|have you got(?:ten)?|did you get) with ${THE}`,
+  `how (?:much )?long(?:er)? (?:will|does|is|do) ${THE} (?:take|need|be)(?: still)?`, `when (?:will|is) ${THE} (?:be )?(?:done|finished|ready|there)`].map(re);
 const COST = re(`(?:how much|what) (?:has|have|did|does|do|is|will|'s) (?:(it|that|this|they|those|these|all(?: of)?(?: it| that| this)?|everything|the jobs?|this wish)|(the .{2,40}?|my .{2,40}?)) (?:cost|costing|come to|cost me)(?: me| you| us)?(?: so far| until now| up to now| in total| altogether)*`);
 const STOP = { stop: 'drop', cancel: 'drop', drop: 'drop', forget: 'drop', 'forget about': 'drop', abort: 'drop', scrap: 'drop', skip: 'drop', 'leave out': 'drop', "don't make": 'drop', "don't do": 'drop', pause: 'pause', hold: 'pause', resume: 'resume', unpause: 'resume', continue: 'resume', 'go on with': 'resume', 'carry on with': 'resume', 'keep going with': 'resume', 'keep working on': 'resume', finish: 'resume', keep: 'resume' };
 const VERB = `(${Object.keys(STOP).sort((a, b) => b.length - a.length).join('|')})`;
@@ -21,6 +23,10 @@ const REST = /\b(?:the rest|the others?|everything else|all else|the remaining)\
 const ONE = re(`${VERB} ${THE}(?: for now| for a (?:moment|minute|while)| again)?`);
 const TWO = new RegExp(`^(.{6,60}?),? (?:but|and) (.{6,70})$`, 'i');
 const SOONER = [`(?:do|make|start|finish|work on|begin with) ${THE} (?:first|before the (?:others?|rest)|next)`, `${THE} (?:first|comes first|has priority|is (?:more|most) (?:important|urgent))`, `(?:prioriti[sz]e|hurry(?: up)? with) ${THE}`].map(re);
+const BEFORE = re(`(?:do|make|start|finish|work on|begin with) ${THE} before ${THE}`);
+/** "Stop everything except the essay". */
+const BUT = re(`${VERB} (?:everything|all(?: of (?:it|them|that))?|the (?:others?|rest)|every(?:thing)? (?:job|else)|anything)(?:,? (?:but|except(?: for)?|apart from|besides|other than)) (?:for )?${THE}`);
+const OPEN = re(`(?:open|show me|show|let me see|let me hear|play me|play) ${THE}(?: again| please)?`);
 const LATER = re(`${THE} (?:can wait|has time|is not (?:so )?urgent|isn't (?:so )?urgent)`);
 const NTH = { first: 1, one: 1, second: 2, two: 2, third: 3, three: 3, fourth: 4, four: 4, fifth: 5, five: 5, last: 'last', latest: 'last', newest: 'last', previous: 'before', earlier: 'before', old: 'before', 'one before': 'before' };
 const OF = `(?: (?:of|for|from) ${THE})?`, BACK = '(?:use|take|keep|bring back|go back to|go with|return to|get me|give me|show me|restore|i (?:like|liked|prefer|want|preferred))';
@@ -88,6 +94,13 @@ function aware(text, { live = [], made = [], others = [], programs = [], stray =
     // What is to go on may be over by now, or be all the rest.
     if (list[0] && ['drop', 'pause', 'over'].includes(list[0].act) && STOP[ONE.exec(two[2])?.[1].toLowerCase()] === 'resume' || (list[0] && REST.test(two[2]))) return list[0];
   }
+  const but = live.length > 1 ? BUT.exec(t) : null, stays = but ? find(but[2], live) : [], act = but && STOP[but[1].toLowerCase()];
+  if (stays.length && act !== 'resume') {
+    const list = live.filter((x) => !stays.includes(x)).map((x) => ({ act, items: [x] }));
+    return list.length > 1 ? { act: 'several', list } : list[0] || null;
+  }
+  const open = OPEN.exec(t), shown = open && !/^(?:it|that|this)$/i.test(open[1]) && !PLAYS.test(open[1]) && !ELSEWHERE.test(t) ? find(open[1]).filter((j) => /^craft:/.test(j.kind)) : [];
+  if (shown.length) return { act: 'open', items: shown.slice(-1) };
   const one = live.length ? single(t, find) : null;
   if (one) return one;
   for (const r of live.length ? HOW : []) {
@@ -102,6 +115,8 @@ function aware(text, { live = [], made = [], others = [], programs = [], stray =
     if (hit) return hit;
     const over = m && STOP[m[1].toLowerCase()] === 'drop' && !PLAYS.test(m[2]) && !/^(?:it|that|this)$/i.test(m[2]) ? who(m[2], made, programs) : [];
     if (over.length) return { act: 'over', items: over.slice(-1) };
+    const before = BEFORE.exec(s), sooner = before && find(before[2], live).length ? find(before[1], live) : [];
+    if (sooner.length) return { act: 'first', items: sooner, both: true };
     for (const r of SOONER) { const x = r.exec(s), items = x && !/^(?:it|that|this)$/i.test(x[1]) ? find(x[1], live) : []; if (items.length) return { act: 'first', items }; }
     const later = LATER.exec(s), items = later ? find(later[1], live) : [];
     return items.length ? { act: 'later', items } : null;

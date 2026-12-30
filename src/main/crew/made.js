@@ -52,13 +52,15 @@ function namesOf({ text, title = '' }) {
   return { is, about: new Set(words(all).filter((w) => w.length > 2 && !EMPTY.has(w))) };
 }
 
+const IT_MS = 30 * 60e3, lately = (p) => !p.job?.endedAt || Date.now() - p.job.endedAt < IT_MS;
 const looksUp = (x) => x.kind === 'web' || (x.kind === 'think' && !WRITE.test(x.text));
 /** All parts that "the essay", "the fox" or "it" may mean. More than one: the words do not tell which. */
 function fitting(phrase, parts) {
   // "A poster and a presentation about them": of several things those are meant that were looked up.
   const found = /^(?:them|those|these)$/i.test(phrase.trim()) ? parts.findLast(looksUp) : null;
   if (found) return [found];
-  if (/^(?:it|that|this|them|those|these|the (?:thing|result|file|whole thing))$/i.test(phrase.trim())) return parts.slice(-1);
+  // What was over a while ago is not "it" any more; by its name it still is meant.
+  if (/^(?:it|that|this|them|those|these|the (?:thing|result|file|whole thing))$/i.test(phrase.trim())) return parts.filter(lately).slice(-1);
   const said = words(phrase.replace(/^(?:the|my|our|that|this|its|their|a|an) /i, '')).filter((w) => !EMPTY.has(w));
   if (!said.length) return [];
   const known = parts.map((p) => ({ p, ...namesOf(p) })), named = (is) => known.filter((n) => said.some((w) => is(n).has(w)) && said.every((w) => is(n).has(w) || n.about.has(w))).map((n) => n.p);
@@ -139,6 +141,10 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
   if (!planner.maker) return null;
   const { list, doubt } = pieces(text), jobs = new Map(), before = others.map((j) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind, text: j.text || j.title, title: j.title, job: j }));
   let sure = !doubt;
+  // Most of what is said has nothing to do with tools, and that is seen before anybody else is asked what he knows.
+  const near = (p) => before.length > 0 && (INTO.test(p) || JOIN.test(p) || LEANS.test(p) || MADE_OF.test(p) || GOES_WITH.test(p));
+  if (!list.some(({ text: p }) => { MADE_OF.lastIndex = GOES_WITH.lastIndex = 0; return tool(p) || part(p) || near(p) || changes?.(p); })) return null;
+  MADE_OF.lastIndex = GOES_WITH.lastIndex = 0;
   /** "Make a poster with it", when that was made a moment ago. */
   const refers = (p) => before.length > 0 && [...p.matchAll(MADE_OF), ...p.matchAll(GOES_WITH)].some(([, ref]) => !!meantBy(ref, before));
   const parts = [], said = [], end = (sure) => ({ parts, sure, whole: text, jobs, said }), use = (p) => { if (p?.job) jobs.set(p.n, p.job); return p?.n; };
@@ -194,8 +200,9 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     }
     // "Subtitle it", "print it": what is done to a thing goes on from it.
     if (!after.length && !told && LEANS.test(plain.replace(/(?<=\S )\p{Lu}[\p{L}\d-]+/gu, '_').replace(/\bthat (?=\w+s\b|is\b|are\b|can\b)/gi, '')) && !(own && !/\b(?:it|them|these|those)\b/i.test(plain))) {
-      const found = here().at(-1);
-      if (found && /\b(?:it|them|that|those|these|both)\b/i.test(plain)) after.push(use(found)); else sure = false;
+      const found = here().filter(lately).at(-1);
+      if (found && /\b(?:it|them|that|those|these|both)\b/i.test(plain)) after.push(use(found));
+      else if (found || !/\bthe (?:best|cheapest|first|last|other) \S/i.test(plain)) sure = false; // with nothing before it "the best e-bikes" speak for themselves
     }
     if (!after.length && !told && parts.length && SUMS.test(plain)) sure = false; // "the show notes", "a summary": of what came before, or of all of it?
     if (next && parts.length && !after.includes(parts.at(-1).n)) after.push(parts.at(-1).n);
