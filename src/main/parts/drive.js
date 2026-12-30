@@ -91,7 +91,7 @@ module.exports = (ctx) => {
       get(key);
       selection = { key, version: randomUUID(), doc };
       return { version: selection.version, name: doc.file.name, shared: doc.file.shared, tab: doc.tab, cell: doc.cell, names: doc.names,
-        rows: doc.rows.map(({ text, title, range }) => ({ text, title, writable: !!range && (doc.file.kind !== 'Doc' || !!doc.revision) && (doc.file.edit || (doc.file.shared && doc.file.comment)) })) };
+        rows: doc.rows.map(({ text, title, range, number }) => ({ text, title, ...(number && { number }), writable: !!range && (doc.file.kind !== 'Doc' || !!doc.revision) && (doc.file.edit || (doc.file.shared && doc.file.comment)) })) };
     }),
     write: exclusive(async ({ key, version, index, draft }, guard, signal) => {
       const { a, doc } = current(key, version);

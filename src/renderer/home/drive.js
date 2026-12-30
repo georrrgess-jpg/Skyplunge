@@ -89,7 +89,7 @@ export async function mount(el, { call, on, go, ui }) {
         if (suggestion) draft.value = suggestion;
         return suggestion ? 'Review the draft below. Nothing has been sent to the file.' : 'Draft unchanged.';
       }, 'quiet', 'Waiting for your approval…');
-      const save = action(doc.shared ? (sheet ? 'Suggest in a comment' : 'Send suggestion') : (sheet ? 'Save as text' : 'Update paragraph'), async () => {
+      const save = action(doc.shared ? (sheet ? 'Suggest in a comment' : 'Send suggestion') : (sheet ? (entry.number ? 'Save' : 'Save as text') : 'Update paragraph'), async () => {
         const answer = await ask('write', data());
         if (answer) editor.replaceChildren(note(answer, 'good'), action('Read again', () => read(f, { tab: doc.tab, cell: doc.cell })));
         return answer || 'No changes made.';
@@ -97,7 +97,7 @@ export async function mount(el, { call, on, go, ui }) {
       editor.replaceChildren(before, field('Draft', draft), bar(help, button('Reset', () => { draft.value = entry.text; }, 'quiet'), save));
     }
     panel.replaceChildren(head, note(doc.shared ? (sheet ? 'Your proposal goes into a file comment. The cell stays unchanged.' : 'Google will show this as a suggestion for review.') :
-      (sheet ? 'Saving replaces the cell, including any formula, with plain text.' : 'Saving replaces the selected paragraph. Mixed formatting may change.'), 'tip'),
+      (sheet ? (doc.rows[0]?.number ? 'A number is saved as a number, anything else as plain text.' : 'Saving replaces the cell, including any formula, with plain text.') : 'Saving replaces the selected paragraph. Mixed formatting may change.'), 'tip'),
     sheet ? bar(browse, where, action('Read cell', () => read(f, { tab: browse.value, cell: where.value.trim() }))) : paragraphs, editor);
     if (sheet) {
       const changed = () => {

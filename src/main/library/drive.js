@@ -58,9 +58,11 @@ async function metadata(pass, id, signal) {
 }
 
 // Use Docs indexes, which are UTF-16 offsets. Never span drawings, fields, existing
-// suggestions or table boundaries. Multi-tab documents keep the tab on each range.
-function paragraphs(tabs, out = []) {
+// suggestions or table boundaries. A range without a tab means the first tab to
+// Google, so in a document with several a paragraph of an unnamed tab is only read.
+function paragraphs(tabs, out = [], several = tabs?.length > 1 || !!tabs?.[0]?.childTabs?.length) {
   for (const t of tabs || []) {
+    const { tabId, title } = t.tabProperties || {};
     for (const p of t.documentTab?.body?.content || []) {
       if (out.length >= 400) return out;
       const runs = p.paragraph?.elements;
@@ -69,10 +71,10 @@ function paragraphs(tabs, out = []) {
       if (!text.trim()) continue;
       const intact = runs.every((e) => e.textRun && !e.textRun.suggestedDeletionIds?.length && !e.textRun.suggestedInsertionIds?.length);
       const startIndex = runs[0].startIndex, endIndex = startIndex + text.length;
-      const safe = intact && Number.isInteger(startIndex) && startIndex >= 1 && runs.at(-1).endIndex === endIndex + 1 && text.length <= 8000;
-      out.push({ title: t.title || 'Document', text: text.slice(0, 8000), range: safe ? { tabId: t.tabId, startIndex, endIndex } : null });
+      const safe = intact && Number.isInteger(startIndex) && startIndex >= 1 && (tabId || !several) && runs.at(-1).endIndex === endIndex + 1 && text.length <= 8000;
+      out.push({ title: title || 'Document', text: text.slice(0, 8000), range: safe ? { ...(tabId && { tabId }), startIndex, endIndex } : null });
     }
-    paragraphs(t.childTabs, out);
+    paragraphs(t.childTabs, out, several);
   }
   return out;
 }
@@ -97,8 +99,8 @@ async function read(pass, id, { tab, cell, signal } = {}) {
   if (!names.includes(name)) throw changed();
   const range = a1(name, cell);
   const value = await get(SHEETS + id + '/values/' + encodeURIComponent(range) + '?valueRenderOption=FORMULA');
-  const text = String(value.values?.[0]?.[0] ?? '');
-  return { file, names, tab: name, cell: address(cell), rows: [{ title: range, text: text.slice(0, 8000), range: text.length <= 8000 ? range : null }] };
+  const held = value.values?.[0]?.[0], text = String(held ?? '');
+  return { file, names, tab: name, cell: address(cell), rows: [{ title: range, text: text.slice(0, 8000), range: text.length <= 8000 ? range : null, ...(typeof held === 'number' && { number: true }) }] };
 }
 
 function plan(view, index, draft) {
@@ -125,7 +127,7 @@ async function write(pass, view, index, draft, confirm, check, signal) {
     const { tabId, startIndex } = row.range;
     const result = await json(pass, DOCS + f.id + ':batchUpdate', 'POST', {
       writeControl: { requiredRevisionId: view.revision, ...(f.shared ? { writeMode: 'SUGGEST' } : {}) },
-      requests: [{ deleteContentRange: { range: row.range } }, { insertText: { location: { tabId, index: startIndex }, text } }],
+      requests: [{ deleteContentRange: { range: row.range } }, { insertText: { location: { ...(tabId && { tabId }), index: startIndex }, text } }],
     }, 'driveFile', signal);
     if (result.documentId !== f.id || result.replies?.length !== 2) throw changed();
     return f.shared ? 'Suggestion sent for review.' : 'Paragraph updated.';
@@ -135,10 +137,12 @@ async function write(pass, view, index, draft, confirm, check, signal) {
     if (!result.id) throw changed();
     return 'Comment posted. The cell is unchanged.';
   }
-  // RAW keeps text beginning with =, + or @ from silently becoming an executable formula.
-  const result = await json(pass, SHEETS + f.id + '/values/' + encodeURIComponent(row.range) + '?valueInputOption=RAW&includeValuesInResponse=true', 'PUT', { values: [[text]] }, 'driveFile', signal);
-  if (result.updatedCells !== 1 || result.updatedData?.values?.[0]?.[0] !== text) throw changed();
-  return 'Cell updated as plain text.';
+  // RAW keeps text beginning with =, + or @ from silently becoming an executable formula. A number in the
+  // place of a number goes as one, or the sums over it would leave it out. A code such as 007 is no number.
+  const number = row.number && /^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,10})?$/.test(text.trim()), content = number ? Number(text) : text;
+  const result = await json(pass, SHEETS + f.id + '/values/' + encodeURIComponent(row.range) + '?valueInputOption=RAW&includeValuesInResponse=true' + (number ? '&responseValueRenderOption=FORMULA' : ''), 'PUT', { values: [[content]] }, 'driveFile', signal);
+  if (result.updatedCells !== 1 || result.updatedData?.values?.[0]?.[0] !== content) throw changed();
+  return number ? 'Cell updated.' : 'Cell updated as plain text.';
 }
 
 module.exports = { metadata, search, read, plan, write, paragraphs, valid };

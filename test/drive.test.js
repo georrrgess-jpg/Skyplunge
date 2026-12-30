@@ -10,7 +10,9 @@ const doc = { id: 'f4', name: 'Minutes', mimeType: 'application/vnd.google-apps.
   isAppAuthorized: true, shared: false, ownedByMe: true, capabilities: { canEdit: true, canComment: true } };
 const sheet = { ...doc, mimeType: 'application/vnd.google-apps.spreadsheet' };
 const paragraph = (text, startIndex = 1, extra = {}) => ({ paragraph: { elements: [{ startIndex, endIndex: startIndex + text.length + 1, textRun: { content: text + '\n', ...extra } }] } });
-const document = { revisionId: 'old', tabs: [{ tabId: 'one', title: 'One', documentTab: { body: { content: [paragraph('A new idea')] } } }] };
+// As the Docs API v1 gives a tab: its name and number are in tabProperties, never on the tab itself.
+const tab = (tabId, title, content, childTabs) => ({ tabProperties: { tabId, title, index: 0 }, documentTab: { body: { content } }, ...(childTabs && { childTabs }) });
+const document = { revisionId: 'old', tabs: [tab('one', 'One', [paragraph('A new idea')])] };
 function mock(...responses) {
   return {
     calls: [], grants: [],
@@ -66,9 +68,51 @@ test('ambiguous ownership, shared drives and concurrent edits cannot trigger an 
     await assert.rejects(drive.write(p, view, 0, 'New', yes, check), /changed/);
     assert.ok(p.calls.every((c) => c.method === 'GET'));
   }
-  const rows = drive.paragraphs([{ tabId: 'two', documentTab: { body: { content: [paragraph('🙂'), paragraph('Unresolved', 6, { suggestedInsertionIds: ['s'] })] } } }]);
+  const rows = drive.paragraphs([tab('two', 'Two', [paragraph('🙂'), paragraph('Unresolved', 6, { suggestedInsertionIds: ['s'] })])]);
   assert.equal(rows[0].range.endIndex, 3);
   assert.equal(rows[1].range, null);
+});
+
+test('An edit of a later tab, or of a tab inside a tab, goes to that tab and not to the first one', async () => {
+  const several = { ...document, tabs: [tab('one', 'One', [paragraph('First')]), tab('two', 'Two', [paragraph('Second')], [tab('deep', 'Notes', [paragraph('Third')])])] };
+  for (const [index, tabId, title] of [[1, 'two', 'Two'], [2, 'deep', 'Notes']]) {
+    const p = mock(doc, several, doc, { documentId: doc.id, replies: [{}, {}] }), view = await drive.read(p, doc.id);
+    assert.equal(view.rows[index].title, title);
+    let asked;
+    await drive.write(p, view, index, 'New words', (q) => { asked = q; return true; }, check);
+    assert.match(asked, new RegExp(title));
+    const [cut, put] = p.calls.at(-1).body.requests;
+    assert.equal(cut.deleteContentRange.range.tabId, tabId);
+    assert.equal(put.insertText.location.tabId, tabId);
+  }
+});
+
+test('A document with several tabs is only read when Google does not say which tab is which', async () => {
+  const nameless = { documentTab: { body: { content: [paragraph('Where am I')] } } };
+  const p = mock(doc, { ...document, tabs: [tab('one', 'One', [paragraph('First')]), nameless] }), view = await drive.read(p, doc.id);
+  assert.ok(view.rows[0].range);
+  assert.equal(view.rows[1].text, 'Where am I');
+  assert.equal(view.rows[1].range, null);
+  await assert.rejects(drive.write(p, view, 1, 'New', yes, check), /editable/);
+  assert.equal(p.calls.length, 2);
+  // With one tab there is nothing to mix up, and an empty tabId is not sent along.
+  const [row] = drive.paragraphs([nameless]);
+  assert.deepEqual(row.range, { startIndex: 1, endIndex: 11 });
+});
+
+test('A number in a sheet stays a number that sums can use, and everything else stays text', async () => {
+  const edit = async (old, draft, saved) => {
+    const p = mock(sheet, { sheets: [{ properties: { title: 'Costs' } }] }, { values: [[old]] }, sheet, { updatedCells: 1, updatedData: { values: [[saved]] } });
+    const view = await drive.read(p, doc.id), answer = await drive.write(p, view, 0, draft, yes, check);
+    return [p.calls.at(-1).body.values[0][0], answer, p.calls.at(-1).url.searchParams.get('responseValueRenderOption')];
+  };
+  assert.deepEqual(await edit(42, '43.5', 43.5), [43.5, 'Cell updated.', 'FORMULA']);
+  assert.equal((await edit(42, '-7', -7))[0], -7);
+  for (const [old, draft] of [[42, 'about 43'], [42, '=1+2'], [42, '007'], [42, '1e5'], [42, '12345678901234567890'], ['01234', '56789'], ['=SUM(A1:A3)', '12']]) {
+    const [sent, answer] = await edit(old, draft, draft);
+    assert.equal(sent, draft);
+    assert.equal(answer, 'Cell updated as plain text.');
+  }
 });
 
 for (const shared of [true, false]) test('Sheets quotes the tab, writes literal text or suggests by comment, shared=' + shared, async () => {
