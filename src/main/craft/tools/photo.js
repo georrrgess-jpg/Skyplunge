@@ -1,11 +1,12 @@
 'use strict';
 // Photo edits in GIMP, free and without its window: one photo or a whole folder in one start. The steps are written in the
 // language of ../picture/ops.js, which Photoshop shares; ../picture/gimp turns them into fixed code. Originals are only read.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
 const ops = require('../picture/ops');
 const files = require('../picture/files');
-const gimp = require('../picture/gimp');
+const gimp = late(() => require('../picture/gimp'));
 
 const mend = (text) => Object.assign(new Error(text), { mend: true });
 const NAMED = /\b(?:in|with|using|use|through|via|by|have|let) (?:the )?(?:program |app )?gimp\b|^(?:(?:please|bob|hey),? )*gimp\s*[,:]/i;

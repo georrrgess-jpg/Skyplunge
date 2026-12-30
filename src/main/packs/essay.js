@@ -6,11 +6,13 @@ const { cite, inText, inOrder, HEADING, STYLES, PAPER } = require('../office/ess
 const { toRich } = require('../markup');
 
 const FIELDS = new Set(['type', 'author', 'title', 'container', 'editor', 'edition', 'volume', 'number', 'publisher', 'place', 'date', 'pages', 'doi', 'url', 'accessed']);
+/** The lines are for writing one, with its sources. Looking one over or doing something to it on the page needs none of them. */
+const WRITES = /\b(?:writ\w+|draft\w*|start|begin|finish|continue|expand|extend|longer|outline|do|help|need|cit(?:e|ed|ing|ations?)|sources?|references?|quot\w+|mla|apa|chicago|research|argu\w+|\d+[ -]?(?:words?|pages?))\b/i;
 const shelves = new WeakMap(); // the job, by its trail -> { style, lines }
 
 const pack = (module.exports = {
   order: 68,
-  when: PAPER,
+  when: { test: (text) => PAPER.test(text) && WRITES.test(text) },
   section: `# Essays and papers
 - Kind, length and style as asked; else a sensible one for the task (MLA for literature, APA for social science, Chicago for history), and say which. Settle the claim and an outline with words per section first (\`note\`).
 - Sources: open and \`read\` each one you cite. Never one you have not opened, never a made-up author, page or quotation. Quote word for word from what you read; give a page only if you saw it.

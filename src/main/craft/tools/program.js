@@ -2,15 +2,16 @@
 // Small whole programs: a website, a game for the browser, a script, a tool with tests. The model writes the files, and Bob
 // does what a careful engineer does before handing over: reads them for mistakes, opens the page out of sight on a desktop and
 // on a phone, presses its buttons and keys, and runs its tests where that can harm nothing, see ../program.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
 const { split, about, write, reread, isTest, typeOf, TRY } = require('../program/files');
 const { wants, follows } = require('../program/wishes');
 const { brief, more } = require('../program/brief');
-const page = require('../program/page');
+const page = late(() => require('../program/page'));
 const inPage = require('../program/node-in-page');
 const python = require('../program/python');
-const precise = require('../../code/precise');
+const precise = late(() => require('../../code/precise'));
 const { Finder } = require('../find');
 
 const mend = (text) => Object.assign(new Error(text), { mend: true });
