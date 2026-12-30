@@ -131,7 +131,7 @@ module.exports = {
     const care = did.filter((d) => !/^no noise/.test(d));
     if (care.length) notes.push(`Taken care of: ${care.join('; ')}.`);
     if (care.length < did.length && before.snr < 36) notes.push('The noise is still there, as there is no quiet moment to learn it from.');
-    const facts = { length: `${stamp(after.seconds)}${Math.abs(after.seconds - before.seconds) > 1 ? ` (was ${stamp(before.seconds)})` : ''}`, loudness: `${after.lufs} LUFS (was ${before.lufs})`, 'true peak': `${after.truePeak} dB`, ...(p.kind === 'voice' ? { 'voice over noise': `${after.snr} dB (was ${before.snr})` } : {}) };
+    const facts = { length: `${stamp(after.seconds)}${Math.abs(after.seconds - before.seconds) > 1 ? ` (was ${stamp(before.seconds)})` : ''}`, loudness: `${after.lufs} LUFS (was ${before.lufs})`, 'true peak': `${after.truePeak} dB`, ...(p.kind === 'voice' && !p.music.length ? { 'voice over noise': `${after.snr} dB (was ${before.snr})` } : {}) };
     return { files, pictures: [order.picture], facts, notes, sound: { before, after, counts, plan: p, target: order.lufs ?? (after.channels === 1 ? -19 : -16) } };
   },
   open: (p) => p.files[0]?.path,

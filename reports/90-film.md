@@ -36,7 +36,7 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 
 - **ffmpeg** 6.1 and 9.0 on Linux and 9.1 on Windows. The new ones dropped an option and refuse an empty output; both were found and mended.
 - **Windows**, a real one (`programs.yml`, `only=film`): Windows' own voice as podcast, film and short, with ffmpeg and without it through a hidden page. All checks passed; umlauts, spaces and apostrophes in names too.
-- **Audacity** 3.4.2 on Linux and 3.7.7 on Windows (`only=audio`): each step measured in the real program, noise, hum, pauses, EQ, compressor, limiter, loudness, ducking, joining, tags, project, closing without a question, switching off again. All checks passed. The first runs on Windows failed: a new Audacity shows a window about updates first and opens no file until it is answered. Bob now leaves that window to the user, says so, waits up to 90 seconds and goes on.
+- **Audacity** 3.4.2 on Linux and 3.7.7 on Windows (`only=audio`): each step measured in the real program, noise, hum, pauses, EQ, compressor, limiter, loudness, ducking, joining, tags, project, closing without a question, switching off again. All checks passed, also a whole podcast as somebody asks for it, with music, chapters, project and MP3. The first runs on Windows failed: a new Audacity shows a window about updates first and opens no file until it is answered. Bob now leaves that window to the user, says so, waits up to 90 seconds and goes on.
 - **Timelines**: opened with the independent reader opentimelineio (FCPXML, XML, OTIO and EDL: right clips, places, lengths and sound); the FCPXML also is valid by its 1.9 DTD.
 
 ## Not tried
@@ -58,7 +58,7 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 
 ## Tests
 
-- The whole suite ran once here: 7352 of 7403 passed. One failure was from this stream (guides over 900 letters) and is mended. The files this stream touches were run again at the end: 240 passed, none failed.
+- The whole suite ran once here: 7352 of 7403 passed. One failure was from this stream (guides over 900 letters) and is mended. The files this stream touches were run again at the end: 242 passed, none failed.
 - 42 fail in the same way without this stream: `detective*` (this machine's SQLite is too old) and `proof-*`.
 - For whoever merges, both from the core: `self.test.js` misses words for `critic`, `craftOk` and `craftPlaces`; `sense.test.js` finds the craft note next to the widgets for "make flashcards", as soon as any tool is there.
 
