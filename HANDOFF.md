@@ -24,7 +24,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 
 | | |
 | --- | --- |
-| Published version | 8.2.0, from commit `3d9cc6e` (Windows run 52637971510, 62 of 62, one job only when repeated) |
+| Published version | 8.3.0, from commit `5ad9b9e` (Windows run 52799251875, 62 of 62, one job only when repeated) |
 | Version in this checkout | 8.3.0, published as [v8.3.0](https://github.com/georrrgess-jpg/Skyplunge/releases/tag/v8.3.0) from `5ad9b9e`. The shared branch holds it once `claude/busy-lovelace-ifr3ld` has been merged into it |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
