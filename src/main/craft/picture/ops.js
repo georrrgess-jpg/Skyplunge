@@ -18,7 +18,7 @@ const FORMATS = ['png', 'jpg', 'webp', 'tif', 'pdf', 'psd'];
 const { SIZES } = require('./sizes');
 
 // The kinds of value. Each gives the value back in its plain form or throws in words that help.
-const num = (min, max) => ({ say: `a number from ${min} to ${max}`, read: (v) => { const n = Number(v); if (!/^-?\d+(?:\.\d+)?$/.test(v) || n < min || n > max) throw 0; return n; } });
+const num = (min, max) => ({ say: `a number from ${min} to ${max}`, read: (w) => { const v = w.replace(max === 100 ? /\s*(?:px|%)$/ : /\s*px$/, '').replace(/^\+/, ''), n = Number(v); if (!/^-?\d+(?:\.\d+)?$/.test(v) || n < min || n > max) throw 0; return n; } });
 const one = (list) => ({ say: `one of ${list.join(', ')}`, read: (v) => { const s = v.toLowerCase().replace(/[ _]/g, '-'); if (!list.includes(s)) throw 0; return s; } });
 const yes = { say: 'yes or no', read: (v) => { if (!/^(?:yes|no|on|off|true|false)$/i.test(v)) throw 0; return /^(?:yes|on|true)$/i.test(v); } };
 const words = (most = 2000) => ({ say: 'words in quotes', read: (v) => { if (!v.trim() || v.length > most) throw 0; return v; } });
