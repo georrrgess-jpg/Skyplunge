@@ -11,7 +11,7 @@
 - A page in Chromium tests 2000 clicks with `elementFromPoint`: 2000 on the right circle.
 - One of three holes miscounted by one, 12 px or more apart: none of 2000 gets a place, all are asked to look again. With only two holes seen, 639 of 2000 such mistakes went unnoticed and 308 clicks were wrong, so the model is told that a third hole would prove it.
 - Uno: 60 layouts x 31 pins, all right, also over the 4.06 mm gap between 7 and 8.
-- 3D: 200 random models with over 1000 shapes, carried out from the typed words alone: every solid and hole stands within 0.02 mm and is grouped with the right ones.
+- 3D: 200 random models with over 1000 shapes, carried out from the typed words alone: every solid and hole stands within 0.02 mm, and there is material in the same places. The same for 150 random designs with groups inside groups (30,000 points). `solids.plan` takes what `shape/native.js` lists as it is.
 - Guides: 51 requests, right program and line in all, 165 tokens on average; the older 225 cases are unchanged.
 
 **Not confirmed, as the real Tinkercad could not be reached** (its pages are blocked here)

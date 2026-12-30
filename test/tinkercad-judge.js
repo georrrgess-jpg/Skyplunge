@@ -57,48 +57,60 @@ function hit(map, [x, y], pitch) {
 }
 
 /**
- * A pretend workplane that does what the typed steps say, word by word.
- * @returns [{ name, shape, size, lo: [x, y, z], turn, hole }] and which of them ended in one piece
+ * A pretend workplane that does what the typed steps say, word by word. A group takes the place of what is in it.
+ * @returns { leaves: [{ shape, size, box, lo, turn, hole }], canvas: [shape or { of: [...], hole }] }
  */
 function build(steps) {
-  const things = [];
-  let sel = null, copy = null, bed = 200, ruler = false;
-  const size = (t) => { // the box around it, turned in quarters only
+  const leaves = [], names = new Map();
+  let canvas = [], sel = [], copy = null, bed = 200, ruler = false;
+  const box = (t) => { // the box around it, turned in quarters only
     let [l, w, h] = t.size;
     for (const [axis, deg] of t.turn) if (Math.round(deg / 90) % 2) [l, w, h] = axis === 'x' ? [l, h, w] : axis === 'y' ? [h, w, l] : [w, l, h];
     return [l, w, h];
   };
-  const shown = () => things.filter((t) => !t.hidden);
-  for (const { do: line } of steps) for (const part of line.split(/;\s*/)) {
+  for (const { do: line, expect } of steps) for (const part of line.split(/;\s*/)) {
+    const one = sel[0];
     let m;
-    if ((m = /^add (.+)$/.exec(part))) things.push((sel = { shape: m[1], size: [20, 20, 20], lo: [bed / 2 - 10, bed / 2 - 10, 0], turn: [], hole: false })), (copy = null);
-    else if ((m = /^type length ([\d.]+), width ([\d.]+), height ([\d.]+)(.*)$/.exec(part))) sel.size = m.slice(1, 4).map(Number), (sel.params = m[4]);
+    if ((m = /^add (.+)$/.exec(part))) {
+      const t = { shape: m[1], size: [20, 20, 20], lo: [bed / 2 - 10, bed / 2 - 10, 0], turn: [], hole: false };
+      leaves.push(t), canvas.push(t), (sel = [t]), (copy = null);
+      names.set(/^(.+) is selected/.exec(expect)[1], t);
+    } else if ((m = /^type length ([\d.]+), width ([\d.]+), height ([\d.]+)(.*)$/.exec(part))) one.size = m.slice(1, 4).map(Number);
     else if ((m = /^turn ([xyz]) (-?[\d.]+)$/.exec(part))) {
-      const was = size(sel), mid = sel.lo.map((v, i) => v + was[i] / 2);
-      sel.turn = [...sel.turn, [m[1], Number(m[2])]];
-      size(sel).forEach((v, i) => (sel.lo[i] = mid[i] - v / 2));
+      const was = box(one), mid = one.lo.map((v, i) => v + was[i] / 2);
+      one.turn = [...one.turn, [m[1], Number(m[2])]];
+      box(one).forEach((v, i) => (one.lo[i] = mid[i] - v / 2));
     } else if ((m = /^type left (-?[\d.]+), front (-?[\d.]+), up (-?[\d.]+)$/.exec(part))) {
-      if (!ruler) throw new Error('no ruler');
+      if (!ruler || sel.length !== 1) throw new Error('nowhere to type a place');
       const to = m.slice(1, 4).map(Number);
-      if (copy) copy.step = to.map((v, i) => v - sel.lo[i]);
-      sel.lo = to;
-    } else if (part === 'key h') sel.hole = true;
+      if (copy) copy.step = to.map((v, i) => v - one.lo[i]);
+      one.lo = to;
+    } else if (part === 'key h') for (const t of sel) t.hole = true;
     else if ((m = /^key ctrl\+d(?: x(\d+))?$/.exec(part))) for (let i = 0; i < Number(m[1] || 1); i++) {
-      const step = copy?.step;
-      sel = { ...sel, lo: sel.lo.map((v, k) => v + (step ? step[k] : 0)), turn: [...sel.turn] };
-      things.push(sel);
-      copy = { step };
+      const step = copy?.step, was = sel[0], t = { ...was, lo: was.lo.map((v, k) => v + (step ? step[k] : 0)), turn: [...was.turn] };
+      leaves.push(t), canvas.push(t), (sel = [t]), (copy = { step });
     } else if (part === 'key r') ruler = true;
-    else if (part === 'key ctrl+a') sel = shown();
+    else if (part === 'key ctrl+a') sel = canvas.filter((t) => !t.hidden);
     else if (part === 'key ctrl+g') {
-      const id = Symbol('group'), was = sel.map((t) => t.group).filter(Boolean);
-      for (const t of things) if (sel.includes(t) || was.includes(t.group)) (t.group = id), (t.cuts = t.hole ? sel.filter((s) => !s.hole).length : 0);
-    } else if (part === 'key ctrl+h') for (const t of sel.length ? sel : [sel]) t.hidden = true;
-    else if (part === 'key ctrl+shift+h') for (const t of things) t.hidden = false;
+      if (sel.length < 2) throw new Error('nothing to group');
+      const g = { of: sel, hole: false };
+      canvas = [...canvas.filter((t) => !sel.includes(t)), g];
+      sel = [g];
+      names.set(/^(.+?) is one piece/.exec(expect)?.[1], g);
+    } else if ((m = /^click (.+)$/.exec(part)) && names.has(m[1])) {
+      const t = names.get(m[1]);
+      if (t.hidden || !canvas.includes(t)) throw new Error(`${m[1]} cannot be clicked`);
+      sel = [t];
+    } else if (part === 'key ctrl+h') { for (const t of sel) t.hidden = true; sel = []; } else if (part === 'key ctrl+shift+h') for (const t of canvas) t.hidden = false;
     else if ((m = /^set Width: (\d+), Length: (\d+)$/.exec(part))) bed = Math.max(Number(m[1]), Number(m[2]));
     else if (!/^(?:press Edit Grid|press Update Grid|click the front left corner|key f$)/.test(part)) throw new Error(`nobody could do “${part}”`);
   }
-  return things.map((t) => ({ ...t, box: size(t) }));
+  for (const t of leaves) t.box = box(t);
+  if (canvas.some((t) => t.hidden)) throw new Error('something is still hidden');
+  return { leaves, canvas };
 }
+/** Whether there is material at a point: in a solid of a group and in none of its holes. All shapes count as the box around them. */
+const full = (t, p) => (t.of ? t.of.some((k) => !k.hole && full(k, p)) && !t.of.some((k) => k.hole && full(k, p)) : p.every((v, i) => v > t.lo[i] && v < t.lo[i] + t.box[i]));
+const solidAt = (canvas, p) => canvas.some((t) => !t.hole && full(t, p));
 
-module.exports = { DRAWN, drawn, uno, dice, lay, hit, build };
+module.exports = { DRAWN, drawn, uno, dice, lay, hit, build, solidAt };

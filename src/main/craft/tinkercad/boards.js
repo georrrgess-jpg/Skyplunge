@@ -41,6 +41,8 @@ function hole(name, board = 'small') {
     const col = Number(cell[2]);
     return col >= 1 && col <= kind.cols ? { part: 'board', at: [col - 1, ROWS[cell[1]]], name: `${cell[1]}${col}` } : null;
   }
+  const wokwi = /^([tb])([pn])\.?(\d{1,2})$/.exec(s); // tp.3 is what Wokwi calls the third hole of the plus rail at the top
+  if (wokwi) return hole(`${wokwi[2] === 'p' ? '+' : '-'}${wokwi[1]}${wokwi[3]}`, board);
   const r = /^([+-])(t|b)(?:op|ottom)?(\d{1,2})$/.exec(s) || /^(t|b)(?:op|ottom)?([+-])(\d{1,2})$/.exec(s);
   if (!r) return null;
   const [sign, side] = /[+-]/.test(r[1]) ? [r[1], r[2]] : [r[2], r[1]], n = Number(r[3]);

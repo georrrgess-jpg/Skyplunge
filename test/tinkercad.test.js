@@ -127,21 +127,29 @@ test('a circuit becomes steps: parts before wires, ground before signals, each w
   assert.throws(() => circuit.plan({ ...BLINK, wires: [{ from: 'a99', to: 'b1' }] }), /a99/);
 });
 
-/** The solids of a list as they should stand, to compare with what the pretend workplane has after the steps */
-function check(parts) {
-  const p = solids.plan(parts), made = J.build(p.steps), want = parts.map((q) => { const b = solids.around(q); return { q, lo: b.lo.map((v, i) => v + (p.shift[i] || 0)), box: b.hi.map((v, i) => v - b.lo[i]) }; });
-  assert.equal(made.length, parts.length);
-  const left = [...made];
+/** What the pretend workplane has after the steps, against the list: each shape at its place, and material in the same places */
+function check(parts, roll) {
+  const p = solids.plan(parts), { leaves, canvas } = J.build(p.steps), want = parts.map((q) => { const b = solids.around(q); return { q, lo: b.lo.map((v, i) => v + (p.shift[i] || 0)), box: b.hi.map((v, i) => v - b.lo[i]) }; });
+  assert.equal(leaves.length, parts.length);
+  const left = [...leaves], close = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < 0.02);
   for (const w of want) {
-    const i = left.findIndex((m) => m.shape === w.q.shape && m.hole === !!w.q.hole && m.lo.every((v, k) => Math.abs(v - w.lo[k]) < 0.02) && m.box.every((v, k) => Math.abs(v - w.box[k]) < 0.02));
+    const i = left.findIndex((m) => m.shape === w.q.shape && m.hole === !!w.q.hole && close(m.lo, w.lo) && close(m.box, w.box));
     assert.ok(i >= 0, `${w.q.name || w.q.shape} is not at ${w.lo}`);
-    w.made = left.splice(i, 1)[0];
-    assert.ok(w.made.lo.every((v, k) => k > 1 || v >= -0.001), 'nothing on the other side of the ruler');
-    assert.ok(!w.made.hidden);
+    assert.ok(left.splice(i, 1)[0].lo.every((v, k) => k > 1 || v >= -0.001), 'nothing on the other side of the ruler');
   }
-  const loose = parts.filter((x) => !x.group), through = loose.length && loose.every((x) => x.hole); // then all becomes one piece
-  if (!through) for (const a of want) for (const b of want) if (a.q.group && b.q.group) assert.equal(a.made.group === b.made.group && !!a.made.group, a.q.group === b.q.group && parts.filter((x) => x.group === a.q.group).length > 1, 'grouped with the right ones');
-  return { p, made };
+  // The same said without steps: in a group its holes cut its solids; holes of no group cut the solids of none, or all when there are no others.
+  const inside = (w, at) => at.every((v, i) => v > w.lo[i] && v < w.lo[i] + w.box[i]), loose = want.filter((w) => !w.q.group), all = loose.every((w) => w.q.hole);
+  const there = (at) => {
+    const some = (list, hole) => list.some((w) => !!w.q.hole === hole && inside(w, at)), cut = some(loose, true);
+    const inGroup = [...new Set(want.map((w) => w.q.group).filter(Boolean))].some((g) => { const l = want.filter((w) => w.q.group === g); return some(l, false) && !some(l, true); });
+    return (inGroup && !(all && cut)) || (some(loose, false) && !cut);
+  };
+  for (let i = 0; roll && i < 300; i++) {
+    const w = want[Math.floor(roll(0, want.length))], at = w.lo.map((v, k) => v + roll(0, 1) * w.box[k]);
+    if (want.some((x) => at.some((v, k) => Math.abs(v - x.lo[k]) < 0.05 || Math.abs(v - x.lo[k] - x.box[k]) < 0.05))) continue;
+    assert.equal(J.solidAt(canvas, at), there(at), `material at ${at}`);
+  }
+  return p;
 }
 
 test('a model of native shapes: the typed steps put every solid and every hole where it belongs', () => {
@@ -150,17 +158,16 @@ test('a model of native shapes: the typed steps put every solid and every hole w
     ...[0, 1, 2, 3, 4].map((i) => ({ shape: 'Cylinder', name: 'Vent', size: [4, 4, 10], at: [-20 + 10 * i, -20, 5], turn: [90, 0, 0], group: 'case', hole: true })),
     { shape: 'Box', name: 'Lid', size: [60, 40, 2], at: [0, 60, 0], group: 'lid' }, { shape: 'Cylinder', name: 'Knob', size: [10, 10, 8], at: [0, 60, 2], group: 'lid' },
   ];
-  const { p, made } = check(box);
+  const roll = J.dice(2), p = check(box, roll);
   assert.equal(p.steps.filter((s) => /ctrl\+d x3/.test(s.do)).length, 1, 'five alike in a row are typed once');
-  assert.ok(made.filter((m) => m.hole).every((m) => m.cuts === 1), 'each hole cuts the body, and not the lid');
   assert.ok(p.steps.length < 20, `${p.steps.length} steps`);
   // Large ones get a larger workplane; holes that belong to nobody go through everything.
   assert.deepEqual(solids.plan([{ shape: 'Box', size: [320, 40, 5], at: [0, 0, 0] }]).bed, [350, 200]);
-  check([{ shape: 'Box', size: [320, 40, 5], at: [160, 20, 0] }]);
-  const all = J.build(solids.plan([...box, { shape: 'Cylinder', size: [5, 5, 60], at: [25, 15, -5], hole: true }]).steps);
-  assert.equal(all.at(-1).cuts, 3);
+  check([{ shape: 'Box', size: [320, 40, 5], at: [160, 20, 0] }], roll);
+  check([...box, { shape: 'Cylinder', size: [5, 5, 60], at: [25, 15, -5], hole: true }], roll);
   assert.throws(() => solids.plan([{ shape: 'Dodecahedron', size: [1, 1, 1], at: [0, 0, 0] }]), /no shape/);
   assert.throws(() => solids.plan([{ shape: 'Box', size: [1, 0, 1], at: [0, 0, 0] }]), /needs a size/);
+  assert.match(solids.lines(p), /^How to do these[^]*\n1\. key r;/);
 });
 
 test('200 models at random stand as planned', () => {
@@ -168,12 +175,44 @@ test('200 models at random stand as planned', () => {
   let n = 0;
   for (let k = 0; k < 200; k++) {
     const parts = Array.from({ length: 1 + Math.floor(roll(0, 9)) }, () => ({ shape: pick(solids.SHAPES), size: [r1(2, 60), r1(2, 60), r1(1, 40)], at: [r1(-60, 60), r1(-60, 60), r1(0, 30)], turn: pick([[0, 0, 0], [90, 0, 0], [0, 90, 0], [0, 0, 90], [90, 0, 90], [180, 0, 0]]), hole: roll() < 0.3, group: pick(['a', 'b', undefined]) }));
+    for (const g of ['a', 'b']) { const l = parts.filter((q) => q.group === g); if (l.length && l.every((q) => q.hole)) l[0].hole = false; } // a hole alone in a group cuts whatever comes later
     const first = parts[0], [dx, dy] = [r1(-8, 8), r1(-8, 8)];
     if (roll() < 0.5) for (let i = 1; i < 5; i++) parts.push({ ...first, at: [first.at[0] + i * dx, first.at[1] + i * dy, first.at[2]] });
-    check(parts);
+    check(parts, roll);
     n += parts.length;
   }
   assert.ok(n > 1000, `${n} solids`);
+});
+
+test('groups within groups, as the shape tool lists them, are built from the inside out', () => {
+  const roll = J.dice(8), r1 = (a, b) => Math.round(roll(a, b) * 10) / 10;
+  let nested = 0, points = 0;
+  for (let k = 0; k < 150; k++) {
+    // As a design is written: a group starts with a solid, and what follows is cut from it; either may be a group itself.
+    const items = [], groups = [], leaf = (hole, group) => {
+      const size = [r1(4, 50), r1(4, 50), r1(4, 40)], corner = [r1(-40, 40), r1(-40, 40)];
+      items.push({ n: items.length + 1, shape: 'Box', size, turn: [0, 0, 0], params: {}, corner, at: [corner[0] + size[0] / 2, corner[1] + size[1] / 2, r1(0, 20)], hole, group });
+    };
+    const grow = (hole, group, deep) => {
+      if (deep > 2 || roll() < 0.45) return leaf(hole, group);
+      const id = groups.push({ id: groups.length + 1, in: group, hole, op: 'difference' });
+      if (group) nested++;
+      grow(false, id, deep + 1);
+      for (let i = roll(0, 2.5); i > 0; i--) grow(true, id, deep + 1);
+    };
+    for (let i = roll(0.5, 3); i > 0; i--) grow(false, 0, 0);
+    const p = solids.plan({ items, groups }), { leaves, canvas } = J.build(p.steps);
+    assert.equal(leaves.length, items.length);
+    const inside = (i, at) => at[0] > i.corner[0] && at[0] < i.corner[0] + i.size[0] && at[1] > i.corner[1] && at[1] < i.corner[1] + i.size[1] && at[2] > i.at[2] && at[2] < i.at[2] + i.size[2];
+    const has = (id, at, hole) => items.some((i) => i.group === id && i.hole === hole && inside(i, at)) || groups.some((g) => g.in === id && g.hole === hole && has(g.id, at, false) && !has(g.id, at, true));
+    for (let i = 0; i < 200; i++, points++) {
+      const at = [roll(-40, 90), roll(-40, 90), roll(0, 60)];
+      if (items.some((q) => [0, 1].some((d) => Math.abs(at[d] - q.corner[d]) < 0.03 || Math.abs(at[d] - q.corner[d] - q.size[d]) < 0.03) || Math.abs(at[2] - q.at[2]) < 0.03 || Math.abs(at[2] - q.at[2] - q.size[2]) < 0.03)) continue;
+      assert.equal(J.solidAt(canvas, [at[0] + p.shift[0], at[1] + p.shift[1], at[2]]), has(0, at, false));
+    }
+  }
+  assert.ok(nested > 60 && points === 30000, `${nested} nested`);
+  assert.ok(solids.plan({ items: [{ n: 1, shape: 'Import', size: [1, 1, 1], at: [0, 0, 0], corner: [0, 0] }], groups: [] }).whole);
 });
 
 test('the line `holes` is read, answers in pixels and remembers what was seen', async () => {
