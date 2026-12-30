@@ -303,6 +303,22 @@ test('a password box is covered although nobody could say what was typed into, a
   }
 });
 
+test('a card number typed where nobody knows the box covers that window while its page stays, and no other', async () => {
+  const { Filmer } = require('../src/main/tutorial/filmer');
+  const filmer = new Filmer({ camera: { reset() {} }, uia: {}, input: {} });
+  const area = { x: 0, y: 0, w: 800, h: 600 }, pic = (title, front = 1, boxes = []) => ({ front, title, boxes, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, windows: [{ id: front, title, area }] });
+  filmer.blinded(1, pic('Pay'), true);
+  assert.deepEqual(await filmer.secretsIn(pic('Pay')), [area], 'that there is no password box says nothing of a card number');
+  assert.deepEqual(await filmer.secretsIn(pic('Pay', 1, null)), [area]);
+  assert.deepEqual(await filmer.secretsIn(pic('Thank you')), [], 'the next page');
+  assert.deepEqual(await filmer.secretsIn(pic('Pay', 2)), [], 'another window');
+  // After a password Windows is believed when it says that no box for one is there any more.
+  filmer.reset();
+  filmer.blinded(1, pic('Sign in'), false);
+  assert.deepEqual(await filmer.secretsIn(pic('Sign in')), []);
+  assert.deepEqual(await filmer.secretsIn(pic('Sign in', 1, null)), [area]);
+});
+
 test('a browser window is asked again with each page, and one that says nothing for once stays what it was', async () => {
   const { Camera } = require('../src/main/tutorial/camera');
   let said = { hidden: false }, asked = 0;
