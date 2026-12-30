@@ -29,6 +29,12 @@ test('what is plainly for him, he does; what is plainly for others, he leaves', 
   assert.notEqual(at('My brother Bob is coming over for dinner tonight.').act, 'do', 'about another Bob');
 });
 
+test('a question that begins like the one he has just answered goes on with it', () => {
+  const text = 'What do you think of mountains then?', theirs = 'What do you think of the sea?';
+  assert.equal(at(text, { quiet: 2000, theirs, his: 'I like it a lot.' }).act, 'do');
+  assert.notEqual(at(text, { quiet: 600e3, theirs }).act, 'do', 'but not ten minutes later');
+});
+
 test('one wrong guess does not lead to the next: how sure he was that others spoke counts', () => {
   const text = 'Set the width to one thousand two hundred and eighty.', others = { room: 3000, others: 'Set a timer for one hour.' };
   assert.ok(at(text, { ...others, roomSure: 0.1 }).chance > at(text, { ...others, roomSure: 1 }).chance);
