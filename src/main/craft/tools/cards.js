@@ -13,14 +13,14 @@ const said = (text) => Object.assign(new Error(text), { said: true });
 // --- what is meant for this tool ---
 const APP = '(?:anki|anky|ankie|quizlet)', THING = '(?:flash ?cards?|cards?|decks?|study sets?|sets?|cloze(?: cards?| deletions?)?|vocab(?:ulary)?(?: list)?|notes?)';
 const LEAD = /^(?:(?:hey|hi|ok(?:ay)?|so|um|uh|and|then|also|now|bob|please|quickly|just)[\s,]+)*(?:(?:can|could|would|will) (?:you|we)(?: please)? |(?:i(?:'d| would) like|i want|i need|we need|give me|get me|let'?s have)(?: you)?(?: to)? |let'?s |go ahead and |help me )?(?:please )?/i;
-const MAKE = '(?:make|create|build|generate|write|prepare|produce|do|put together|whip up|draft|turn|convert|change|transform|export|save|extract|pull|distil|compile|set up)';
+const MAKE = '(?:make|create|build|generate|write|prepare|produce|do|put together|whip up|draft|turn|convert|change|transform|export|save|extract|pull|distil|compile|set up|summari[sz]e|condense)';
 const FORMS = [
   new RegExp(`\\b${APP}(?:[- ](?:compatible|ready|style|format|importable))? (?:[\\w-]+ ){0,2}?${THING}\\b`, 'i'), // Anki cards, an Anki cloze deck
   new RegExp(`\\b${THING}\\b.*\\b(?:for|to|into|in|as|that work with|i can (?:import|put|load) (?:in|into|to)) (?:an? |my |the )?(?:${APP}|\\.?apkg)\\b`, 'i'), // flashcards about X for Anki
   /\.?\bapkg\b/i,
   new RegExp(`\\b(?:into|as|to|for) (?:an? |my )?(?:[\\w-]+ )?${APP}(?: (?:[\\w-]+ )?${THING})?$`, 'i'), // turn chapter two into Anki
 ];
-const ABOUT_IT = /^(?:what|which|why|who|when|where|how|is|are|was|were|does|do (?:i|you|we|they)|did|has|have|should|tell me|explain|show|open|start|launch|close|quit|find|search|look|google|sync|install|download|update|uninstall|delete|remove|remind|study|review|quiz|test|ask|practi[sc]e|drill|play|go (?:to|through|over)|log|sign|share|rename|read|fill|move|send|import|add|put|sort|merge|reset|suspend|don'?t|do not|never|stop|cancel|buy|compare|minimi[sz]e|maximi[sz]e|switch|fix|check|i (?:made|have|had|use|used|did|love|hate|like|don't))\b/i;
+const ABOUT_IT = /^(?:what|which|why|who|when|where|how|is|are|was|were|does|do (?:i|you|we|they)|did|has|have|should|tell me|explain|show|open|start|launch|close|quit|find|search|look|google|sync|install|download|update|uninstall|delete|remove|remind|study|review|quiz|test|ask|practi[sc]e|drill|play|go (?:to|through|over)|log|sign|share|rename|read|fill|move|send|import|add|put(?! together)|sort|merge|reset|suspend|don'?t|do not|never|stop|cancel|buy|compare|minimi[sz]e|maximi[sz]e|switch|fix|check|i (?:made|have|had|use|used|did|love|hate|like|don't))\b/i;
 const OTHER = /\b(?:account|add-?on|plug-?in|window|shortcut|reminder|essay|poster|video|presentation|slides? (?:about|on)|website|app like|clone|script|program|spreadsheet|backup|e-?mail|logo|icon|template|note ?type|tutorial|article|summary (?:of|about)|event|folder|playlist)\b/i;
 const BACK = new RegExp(`^(?:turn|convert|change|make|put|export|save) (?:it|them|this|that|these|those)(?: (?:in)?to| as| for)?(?: an?)? ${APP}(?: ${THING})?$`, 'i'); // which one is meant, only the others know
 
@@ -81,10 +81,14 @@ const ownDeck = (ctx, request) => {
   return all.length === 1 ? all[0] : null;
 };
 
-async function prepare({ ctx, request, project = null, after = [], step = () => {} }) {
+async function prepare(o) {
+  const got = await gather(o);
+  return { ...got, count: o.project?.source ? read(o.project.source).cards.length : 0 };
+}
+async function gather({ ctx, request, project = null, after = [], step = () => {} }) {
   const { find, words } = require('../study/given');
-  const deck = !project && !after.length && ownDeck(ctx, request);
-  if (deck?.cards.length) {
+  const deck = project || after.length ? null : ownDeck(ctx, request);
+  if (deck?.cards?.length) {
     const rows = deck.cards.slice(0, 300).map((c) => `Q: ${c.q}\nA: ${c.a}`).join('\n\n');
     return { given: `These are the user's own study cards, from their deck “${deck.name}”. Take over every one, with its meaning unchanged; put formulas between \\( and \\).\n\n${rows}`, own: deck.cards.length, notes: '', from: 'own' };
   }
