@@ -252,3 +252,42 @@ test('what people say of it, in their own words, and what is none of it', () => 
   assert.equal(wants.change('use PNG from now on for the web export', all, null).param.label, 'Format');
   for (const say of ['skip this song', 'always ask me for permission', 'show me that again', 'use the car from now on']) assert.equal(wants.change(say, all, all[0]), null, say);
 });
+
+const portal = async (h) => {
+  await h.click('Search invoices'); await h.type('Miller'); await h.key('enter'); await h.click('Status'); await h.click('Paid'); await h.click('Download');
+  await h.taskbar('File Explorer'); await h.click('Invoice-1041.pdf'); await h.key('ctrl+x'); await h.click('Documents'); await h.double('Miller'); await h.key('ctrl+v');
+};
+const clients = { 'Downloads/old.pdf': 'old', 'Documents/Miller/a.txt': 'a', 'Documents/Baker/a.txt': 'a' };
+const atPortal = (d) => { d.start(d.at('Downloads')); d.browse('portal.example.com/invoices'); };
+
+test('a file that the job downloads itself is not asked for, and the next stage goes on with the one that came', async (t) => {
+  const b = sit(t, { files: clients, setup: atPortal }), s = await b.teach('paid invoice', portal), file = s.params.find((p) => p.value === 'Invoice-1041.pdf');
+  assert.equal(file.made, 's1');
+  assert.equal(file.ask, false);
+  assert.ok(!b.part.view().skills[0].params.some((p) => p.key === file.key));
+  atPortal(b.desk);
+  await b.tell('do my paid invoice for Baker');
+  for (let i = 0; i < 2 && b.part.talk.pending; i++) await b.tell('Paid');
+  assert.ok(b.has('Documents/Baker/Invoice-1043.pdf'), b.heard.slice(-3).join(' / '));
+  assert.ok(b.has('Downloads/old.pdf'));
+  assert.equal(b.requests.length, 0);
+});
+
+test('the model may say that it is done; he only says so when it looks like it', async (t) => {
+  const b = sit(t, { files: { 'Documents/Stock.xlsx': 'Item\tCount\nChairs\t20' }, setup: (d) => d.start(d.at('Documents/Stock.xlsx')) });
+  await b.teach('paper count', async (h) => { await h.click('B2'); await h.type('14'); await h.key('enter'); await h.key('ctrl+s'); });
+  const { play } = b.part.master, { line } = play;
+  play.line = async function (text, batch) { return /^(?:type|key ctrl\+s)/.test(text) ? { fine: false, missed: true, why: 'it did not go in' } : line.call(this, text, batch); };
+  b.script.shift = () => ({ text: 'done It’s all done.\n' });
+  const said = await b.tell('do my paper count with 25');
+  assert.doesNotMatch(said, /all done/i);
+  assert.match(said, /couldn’t finish/);
+  assert.equal(b.skill().master.runs[0]?.ok, false);
+});
+
+test('a window that takes its name from what is typed does not cut the typing in two', async (t) => {
+  const b = sit(t, { files: {}, setup: (d) => d.start('Outlook') });
+  const s = await b.teach('welcome mail', async (h) => { await h.click('New mail'); await h.click('To'); await h.type('sam@example.com'); await h.key('tab'); await h.type('Welcome Miller'); await h.key('tab'); await h.type('Hello there'); await h.click('Send'); });
+  assert.ok(s.params.some((p) => p.value === 'Welcome Miller'), JSON.stringify(s.lines));
+  assert.ok(!s.lines.some((l) => /^(?:yours|byeye)/.test(l)), s.lines.join(' / '));
+});
