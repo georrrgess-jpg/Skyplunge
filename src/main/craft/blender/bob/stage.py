@@ -372,7 +372,9 @@ def _outdoor(b, R, az, time, sun, ground, clouds):
   s = net.split(net.node('ShaderNodeTexCoord').outputs['Generated'])
   z = s[2]
   # Seen from above, a model on its own stands before a calm, bright ground instead of a second sky.
-  sky = net.ramp(net.math('MAXIMUM', z, 0.0), (0.0, rgb(low)), (0.12, tuple(a * 0.75 + c * 0.25 for a, c in zip(rgb(low), rgb(top)))), (0.55, rgb(top)))
+  under = {'noon': rgb('#b9dcef'), 'morning': rgb('#cbe3ee'), 'sunset': rgb('#ffcfae')}.get(time, rgb(low))
+  under = tuple(c * 1.35 for c in under) if time in ('noon', 'morning') else under
+  sky = net.ramp(net.math('ADD', net.math('MULTIPLY', z, 0.9), 0.1), (0.0, under), (0.07, under), (0.1, rgb(low)), (0.208, tuple(a * 0.75 + c * 0.25 for a, c in zip(rgb(low), rgb(top)))), (0.595, rgb(top)))
   if clouds and time != 'overcast':
     # Flat clouds that get smaller towards the horizon.
     flat = net.node('ShaderNodeCombineXYZ')

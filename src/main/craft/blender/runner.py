@@ -258,6 +258,27 @@ def strip(path, size):
   return path
 
 
+GAME = 40000  # triangles that a game bears well for one thing, if nothing else is said
+
+
+def lighter(objs, limit):
+  """Fewer faces for what moves with bones: before the bones act, so that it still bends."""
+  from bob import combine
+  rest = [o for o in objs if o.type == 'MESH']
+  most = combine.at_most([combine._triangles(o) for o in rest], limit)
+  for o in rest:
+    n = combine._triangles(o)
+    if n <= most:
+      continue
+    if o.data.users > 1:
+      o.data = o.data.copy()
+    m = o.modifiers.new('Lighter', 'DECIMATE')
+    m.ratio = most / n
+    base.activate(o)
+    bpy.ops.object.modifier_move_to_index(modifier=m.name, index=0)
+    bpy.ops.object.modifier_apply(modifier=m.name)
+
+
 WHAT = {'glb': 'for games, the web and 3D viewers', 'fbx': 'for Unity, Unreal and other 3D programs', 'obj': 'for nearly every 3D program', 'ply': 'the bare shape with colours', 'usd': 'for USD scenes', 'stl': 'for the slicer, in millimetres', '3mf': 'for the slicer, in millimetres'}
 
 
@@ -282,11 +303,16 @@ def files(job, result, title, moves, t0):
     folder = os.path.join(out, 'work')
     os.makedirs(folder, exist_ok=True)
     say('Getting it ready for other programs')
+    limit = job.get('faces')
+    if not limit and job.get('for') == 'game' and result['facts']['faces'] > GAME:
+      limit = GAME
+      result['notes'].append(f'For the game it was made lighter, with about {GAME} triangles.')
     if alive:
+      if limit:
+        lighter(objs, limit)  # the .blend is saved already and keeps all of it
       parts = objs + [o for o in sc.objects if o.type in ('ARMATURE', 'EMPTY') and not o.get('bob_own')]
       undo = output.plain_colors(objs)
     elif output.patterned(objs) and job.get('bake', True):
-      limit = job.get('faces')
       one = output.bake(objs, folder, title, job.get('texture', 1024), say) if not limit else None
       if limit:
         src = output._copies(objs)
@@ -299,8 +325,8 @@ def files(job, result, title, moves, t0):
       parts, undo = [one], lambda: None
     else:
       parts = output._copies(objs)
-      if job.get('faces'):
-        bob.decimate(parts, job['faces'])
+      if limit:
+        bob.decimate(parts, limit)
       undo = output.plain_colors(parts)
     result['facts']['export_faces'] = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in parts if o.type == 'MESH')
     for f in other:
