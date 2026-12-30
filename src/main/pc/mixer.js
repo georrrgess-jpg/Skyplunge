@@ -6,7 +6,7 @@ const isWin = process.platform === 'win32';
 const ALL = 23, OUT = 0, IN = 1, ACTIVE = 1; // CLSCTX_ALL, eRender, eCapture, DEVICE_STATE_ACTIVE
 const IID = { // of what is asked for
   list: 'A95664D2-9614-4F35-A746-DE8DB63617E6', sessions: '77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F', session: 'BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D',
-  volume: '87CE5498-68D6-44E5-9215-6DA47EF883D8', endpoint: '5CDF2C82-841E-4546-9722-0CF74078229A', policy: 'F8679F50-850A-41CF-9C72-430F290290C8',
+  volume: '87CE5498-68D6-44E5-9215-6DA47EF883D8', endpoint: '5CDF2C82-841E-4546-9722-0CF74078229A', policy: 'F8679F50-850A-41CF-9C72-430F290290C8', meter: 'C02216F6-8C67-4B5B-9D00-D008E73E0064',
 };
 const LIST = 'BCDE0395-E52F-467C-8E3D-C4579291692E', POLICY = '870AF99C-171D-4F9E-AF0D-E63DF40C2BC9';
 const NAME_KEY = 'A45C254E-DF1C-4EFD-8020-67D146A850E0', NAME_PID = 14; // PKEY_Device_FriendlyName
@@ -155,6 +155,38 @@ function setProgram(exes, exeOf, { level, by, mute }) {
   });
 }
 
+// --- what goes on in the room ----------------------------------------------------------------------
+/**
+ * What can be heard from this PC just now, and which programs have a microphone open: that is a call, or dictation.
+ * Only the names of the programs and how loud they are. No sound is read.
+ * @returns { plays: [{ exe, peak: 0-1 }], listens: ['zoom'] } or null
+ */
+function around(exeOf) {
+  return within((get) => {
+    const plays = new Map(), listens = new Set(), list = devices(get);
+    for (const s of sessions(get)) {
+      const exe = s.active && !s.system && exeOf(s.pid);
+      if (!exe || get.read(s.vol, 6, 'number')) continue;
+      const peak = get.read(get(s.vol, 0, 'ask', guid(IID.meter)), 3, 'level') * get.read(s.vol, 4, 'level');
+      plays.set(exe, Math.max(plays.get(exe) || 0, peak));
+    }
+    // A call may use another microphone than the usual one.
+    const mics = get(list, 3, 'endpoints', IN, ACTIVE);
+    for (let i = 0, n = get.read(mics, 3, 'number'); i < n; i++) {
+      try {
+        const all = get(get(get(mics, 4, 'at', i), 3, 'activate', guid(IID.sessions), ALL, null), 5, 'get');
+        for (let k = 0, m = get.read(all, 3, 'number'); k < m; k++) {
+          const s = get(all, 4, 'at', k);
+          if (get.read(s, 3, 'number') !== ACTIVE) continue;
+          const exe = exeOf(get.read(get(s, 0, 'ask', guid(IID.session)), 14, 'number'));
+          if (exe) listens.add(exe);
+        }
+      } catch {} // one that is taken by a program for itself alone
+    }
+    return { plays: [...plays].map(([exe, peak]) => ({ exe, peak: Math.round(peak * 1000) / 1000 })), listens: [...listens] };
+  });
+}
+
 // --- where it comes out ------------------------------------------------------------------------
 const idOf = (get, device) => get.read(device, 5, 'text');
 function nameOf(get, device) {
@@ -193,4 +225,4 @@ const mic = (mute) => within((get) => {
   return { muted: all.every((vol) => get.read(vol, 15, 'number')) };
 });
 
-module.exports = { exeOf, programs, setProgram, outputs, useOutput, mic };
+module.exports = { exeOf, around, programs, setProgram, outputs, useOutput, mic };

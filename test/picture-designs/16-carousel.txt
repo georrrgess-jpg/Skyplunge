@@ -1,0 +1,27 @@
+request: an instagram carousel with 4 slides about sleeping better: same bedtime every day, no screens for the last hour, keep the room at 18 degrees
+title: Sleep better carousel
+options: size=portrait
+<style>
+page{--moon:#f6d98b}
+h1{font-size:18cqmin;line-height:.98;letter-spacing:-.022em;font-weight:700}
+h2{font-size:14.5cqmin;line-height:1;letter-spacing:-.022em;font-weight:700}
+.art{position:absolute;left:0;right:0;top:0;height:58cqh;width:100%}
+.words{position:absolute;left:8cqmin;right:8cqmin;bottom:9cqmin}
+.no{font-family:var(--display);font-size:5cqmin;font-weight:700;color:var(--moon);margin-bottom:2.5cqmin}
+</style>
+<page name="1 Cover" size="portrait" fonts="Bricolage Grotesque + Bricolage Grotesque" ground="#1c2150" ink="#f7f2e6">
+<svg class="art" data-layer="Moon" viewBox="0 0 1080 783"><circle cx="790" cy="280" r="190" fill="#f6d98b"/><circle cx="872" cy="226" r="172" fill="#1c2150"/><g fill="#f6d98b"><circle cx="170" cy="190" r="9"/><circle cx="330" cy="330" r="6"/><circle cx="420" cy="150" r="12"/><circle cx="950" cy="560" r="8"/><circle cx="110" cy="390" r="5"/></g></svg>
+<div class="words"><h1>Sleep better in three steps</h1></div>
+</page>
+<page name="2 Bedtime" size="portrait" fonts="Bricolage Grotesque + Bricolage Grotesque" ground="#262c6b" ink="#f7f2e6">
+<svg class="art" data-layer="Clock" viewBox="0 0 1080 783"><circle cx="540" cy="430" r="250" fill="#f7f2e6"/><g stroke="#262c6b" stroke-width="16" stroke-linecap="round"><path d="M540 216V244M540 616V644M326 430H354M726 430H754"/></g><g stroke="#262c6b" stroke-width="26" stroke-linecap="round"><path d="M540 430L460 340M540 430V270"/></g><circle cx="540" cy="430" r="26" fill="#f6d98b"/></svg>
+<div class="words"><p class="no">1</p><h2>Same bedtime every day</h2></div>
+</page>
+<page name="3 Screens" size="portrait" fonts="Bricolage Grotesque + Bricolage Grotesque" ground="#1c2150" ink="#f7f2e6">
+<svg class="art" data-layer="Phone" viewBox="0 0 1080 783"><g transform="rotate(12 540 420)"><rect x="410" y="170" width="260" height="500" rx="44" fill="#f7f2e6"/><rect x="432" y="196" width="216" height="448" rx="26" fill="#0f1233"/><circle cx="540" cy="400" r="58" fill="#f6d98b"/><circle cx="566" cy="382" r="54" fill="#0f1233"/></g></svg>
+<div class="words"><p class="no">2</p><h2>No screens for the last hour</h2></div>
+</page>
+<page name="4 Room" size="portrait" fonts="Bricolage Grotesque + Bricolage Grotesque" ground="#262c6b" ink="#f7f2e6">
+<svg class="art" data-layer="Thermometer" viewBox="0 0 1080 783"><rect x="480" y="120" width="120" height="480" rx="60" fill="#f7f2e6"/><circle cx="540" cy="610" r="100" fill="#f7f2e6"/><circle cx="540" cy="610" r="68" fill="#8fb8ff"/><rect x="512" y="380" width="56" height="230" rx="28" fill="#8fb8ff"/><g stroke="#f7f2e6" stroke-width="12" stroke-linecap="round" opacity=".55"><path d="M640 200H690M640 290H670M640 380H690M640 470H670"/></g></svg>
+<div class="words"><p class="no">3</p><h2>Keep the room at 18 degrees</h2></div>
+</page>
