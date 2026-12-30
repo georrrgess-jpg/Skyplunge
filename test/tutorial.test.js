@@ -467,7 +467,7 @@ try {
 } catch {}
 const why = !electron || !fs.existsSync(electron) ? 'Electron is not installed' : process.platform === 'linux' && !has('xvfb-run') ? 'there is no screen to start it on' : !has('ffprobe') || !has('ffmpeg') ? 'ffmpeg is not here to look at it' : false;
 
-async function filmed(t, more) {
+async function inPage(t, more) {
   const out = folder(t), env = { ...process.env, ...more }, script = path.join(__dirname, 'tutorial-film.js');
   delete env.ELECTRON_RUN_AS_NODE;
   const [cmd, args] = process.platform === 'linux' ? ['xvfb-run', ['-a', '-s', '-screen 0 1920x1080x24', electron, '--no-sandbox', script, out]] : [electron, [script, out]];
@@ -475,7 +475,10 @@ async function filmed(t, more) {
   let said = '';
   child.stdout.on('data', (d) => (said += d));
   await new Promise((r) => child.once('close', r));
-  const line = (name) => JSON.parse(new RegExp(`^${name} (.*)$`, 'm').exec(said)?.[1] || assert.fail(said.slice(-1500)));
+  return (name) => JSON.parse(new RegExp(`^${name} (.*)$`, 'm').exec(said)?.[1] || assert.fail(said.slice(-1500)));
+}
+async function filmed(t, more) {
+  const line = await inPage(t, more);
   const done = line('DONE');
   assert.deepEqual(line('STOPPED'), { said: 'Aborted', left: [] });
   assert.ok(done.told > 10, 'it tells how far it is');
@@ -490,6 +493,10 @@ async function filmed(t, more) {
   assert.ok(Math.max(...frame) - Math.min(...frame) > 80, 'there is something on it');
   return info.streams.map((x) => x.codec_name).sort();
 }
+test('a PC that has nothing to make a video with says so in plain words', { skip: why, timeout: 120000 }, async (t) => {
+  const line = await inPage(t, { KIND: 'none', SOUND: 'no' });
+  assert.equal(line('SAID'), 'This PC has nothing that can make a video. Save it as a page instead.');
+});
 test('a silent video for a PC with H.264, and one with sound for one without', { skip: why, timeout: 240000 }, async (t) => {
   assert.deepEqual(await filmed(t, { SOUND: 'no' }), ['h264']);
   assert.deepEqual(await filmed(t, { KIND: 'webm' }), ['opus', 'vp9']);

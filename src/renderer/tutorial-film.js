@@ -331,7 +331,8 @@ const VIDEO = [
   { kind: 'webm', codec: 'vp09.00.40.08' },
 ];
 const AUDIO = { mp4: { codec: 'mp4a.40.2', bitrate: 128000 }, webm: { codec: 'opus', bitrate: 96000 } };
-const can = async (Encoder, config) => (await Encoder.isConfigSupported(config).catch(() => null))?.supported;
+/** @param name of an encoder: some Windows without the Media Feature Pack, and any page that is not safe, has none at all */
+const can = async (name, config) => (await window[name]?.isConfigSupported(config).catch(() => null))?.supported;
 
 async function encodedSound(kind) {
   if (!plan.steps.some((s) => s.sound)) return null;
@@ -420,7 +421,7 @@ async function make({ plan: p, pictures: jpegs, accent }) {
   let trouble = null;
   for (const { kind, ...rest } of VIDEO) {
     const config = { ...rest, width: W, height: H, bitrate: 6e6, framerate: FPS, latencyMode: 'quality' };
-    if (!(await can(VideoEncoder, config)) || (spoken && !(await can(AudioEncoder, { ...AUDIO[kind], sampleRate: RATE, numberOfChannels: 1 })))) continue;
+    if (!(await can('VideoEncoder', config)) || (spoken && !(await can('AudioEncoder', { ...AUDIO[kind], sampleRate: RATE, numberOfChannels: 1 })))) continue;
     try {
       const audio = await encodedSound(kind), video = await encodedPicture(config);
       const parts = (kind === 'mp4' ? mp4 : webm)({ width: W, height: H, long: Math.round(plan.long * 1e6), video, audio, rate: RATE });
