@@ -42,7 +42,7 @@ function front(ctx, { picture, reader }) {
     if (!w || !ctx.isWin) throw oops('Tell me what to judge: open it, select the words, or drop the file on me.');
     // A file that is open is better than its window: then it is the whole of it.
     const file = await Promise.resolve(ctx.parts.spaces?.look?.shown?.({ id: w.id, title: w.title, exe: w.exe })).catch(() => ''), is = file ? byFile(file) : '';
-    if (file && ['text', 'slides', 'sheet', 'picture', 'program'].includes(is) && (kind === 'any' || kind === is || (kind === 'design' && is === 'picture'))) {
+    if (file && ['text', 'slides', 'sheet', 'picture', 'program'].includes(is) && (kind === 'any' || kind === is || (['design', 'photo'].includes(kind) && is === 'picture'))) {
       const got = await ofFile(file, kind, signal).catch(() => null);
       if (got && (got.words || got.pictures.length)) return is === 'slides' ? { ...got, pictures: await look(signal).then((p) => [p.url], () => []) } : got;
     }

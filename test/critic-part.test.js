@@ -41,7 +41,7 @@ const POSTER = (n, wrong = ['date: too small > twice the size'], o) => say('pict
 test('what they say when they want an honest opinion', () => {
   for (const [text, kind] of [['be a strict critic of this essay', 'text'], ['what would you improve about these slides', 'slides'], ['rate my beat', 'music'], ['rate my model', 'model'], ['rate my design', 'design'], ['tear it apart, be honest', 'any'], ['is this good enough for a client', 'any'],
     ['Bob, can you be brutally honest about my cover letter?', 'text'], ['roast my website', 'design'], ['critique this', 'any'], ['how would you rate my poster out of ten', 'picture'], ['what grade would my essay get?', 'text'], ['is this logo good enough to print', 'picture'], ['grade essay.docx', 'text'],
-    ['what is wrong with my presentation', 'slides'], ['give me honest feedback on my mix, don’t hold back', 'music'], ['review my essay like a strict teacher', 'text'], ['would a client pay for this', 'any'], ['give the budget spreadsheet a critical review', 'sheet'], ['what do you think of my drawing', 'picture'], ['score this from 1 to 10', 'any'], ['look at my code critically', 'program']]) {
+    ['what is wrong with my presentation', 'slides'], ['give me honest feedback on my mix, don’t hold back', 'music'], ['review my essay like a strict teacher', 'text'], ['would a client pay for this', 'any'], ['give the budget spreadsheet a critical review', 'sheet'], ['what do you think of my drawing', 'picture'], ['score this from 1 to 10', 'any'], ['look at my code critically', 'program'], ['how good is my photo', 'photo']]) {
     const w = understand(text);
     assert.ok(w?.do === 'judge', text);
     assert.equal(w.kind, kind, text);
@@ -219,7 +219,7 @@ test('what they like is learned from what they say, and can be deleted', async (
   assert.deepEqual(b.critic.taste.list().map((x) => x.name), ['too bright']);
   await b.talk.submit('forget my taste');
   assert.deepEqual(b.critic.taste.list(), []);
-  assert.ok(b.critic.list().length > 0); // the one on the first thing goes with a small change, which nobody judges
+  assert.ok(b.critic.list().length);
   await b.talk.submit('delete all your verdicts');
   assert.deepEqual([b.critic.list().length, b.craft.list().length], [0, 2], 'the things stay');
   b.set.learning = false;

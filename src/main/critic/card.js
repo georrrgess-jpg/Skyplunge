@@ -4,11 +4,11 @@
 const { pointsOf, kindOf } = require('./rubrics');
 
 const NAMES = {
-  wish: 'As asked', shape: 'Shape', detail: 'Detail', surface: 'Surface', light: 'Light', layout: 'Layout', type: 'Lettering', color: 'Color', craft: 'Finish', message: 'Message', words: 'Words', look: 'Look', proof: 'Evidence', groove: 'Groove', harmony: 'Harmony', hook: 'Hook', form: 'Form', mix: 'Mix',
+  wish: 'As asked', shape: 'Shape', detail: 'Detail', surface: 'Surface', light: 'Light', frame: 'Framing', natural: 'Natural', layout: 'Layout', type: 'Lettering', color: 'Color', craft: 'Finish', message: 'Message', words: 'Words', look: 'Look', proof: 'Evidence', groove: 'Groove', harmony: 'Harmony', hook: 'Hook', form: 'Form', mix: 'Mix',
   story: 'Story', cut: 'Cuts', sound: 'Sound', picture: 'Picture', clarity: 'Clarity', level: 'Loudness', pace: 'Pace', tone: 'Tone', works: 'Works', wiring: 'Wiring', code: 'Code', clear: 'Clarity', fit: 'Fit', print: 'Printable', strength: 'Strength', use: 'Use', method: 'Method', figures: 'Figures', again: 'Repeatable',
   content: 'Content', set: 'Typesetting', math: 'Formulas', sources: 'Sources', thread: 'Structure', substance: 'Substance', style: 'Style', voice: 'Voice', right: 'Correct', order: 'Order', read: 'Readable', safe: 'Robust', one: 'One fact each', ask: 'Questions', purpose: 'Purpose', finish: 'Finish', whole: 'Complete', quality: 'Quality', care: 'Care',
 };
-const WORDS = { structure: 'thread', flow: 'thread', organization: 'thread', content: 'substance', facts: 'substance', evidence: 'proof', letters: 'type', font: 'type', fonts: 'type', typography: 'type', colors: 'color', colour: 'color', colours: 'color', rhythm: 'groove', drums: 'groove', melody: 'hook', chords: 'harmony', arrangement: 'form', design: 'look', proportions: 'shape', texture: 'surface', textures: 'surface', materials: 'surface', language: 'style', wording: 'style', length: 'wish', topic: 'wish' };
+const WORDS = { structure: 'thread', flow: 'thread', organization: 'thread', content: 'substance', facts: 'substance', evidence: 'proof', letters: 'type', font: 'type', fonts: 'type', typography: 'type', colors: 'color', colour: 'color', colours: 'color', rhythm: 'groove', drums: 'groove', melody: 'hook', chords: 'harmony', arrangement: 'form', design: 'look', proportions: 'shape', cropping: 'frame', crop: 'frame', framing: 'frame', editing: 'natural', retouching: 'natural', texture: 'surface', textures: 'surface', materials: 'surface', language: 'style', wording: 'style', length: 'wish', topic: 'wish' };
 const nameOf = (key) => NAMES[key] || `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
 const n1 = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

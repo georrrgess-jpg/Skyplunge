@@ -39,6 +39,29 @@ test('a verdict is read as models write it', () => {
   assert.deepEqual(verdict.read('points: wish 6, shape 6, detail 6\nwrong: nothing', { about }).findings, []);
 });
 
+test('whatever form it takes, a verdict is a verdict', () => {
+  const poster = pointsOf('picture'), is = [7, 6, 5, 8, 7];
+  for (const [form, reply] of Object.entries({
+    table: '| Point | Score | Why |\n|---|---|---|\n| wish | 7 | all there |\n| layout | 6 | left heavy |\n| type | 5 | too thin |\n| color | 8 | calm |\n| craft | 7 | clean |\n\nWrong:\n- date: too small > twice the size',
+    'line by line': 'wish: 7 (all there)\nlayout: 6\ntype: 5 – thin\ncolor: 8\ncraft: 7\n\nwrong: date: too small > twice the size',
+    list: 'points:\nwish 7 (all there)\nlayout 6 (the eye finds 3 things)\ntype 5 (thin)\ncolor 8\ncraft 7\nwrong:\n1. The date: too small. Make it twice the size.',
+    json: '{"points":{"wish":7,"layout":{"score":6,"why":"left heavy"},"type":5,"color":8,"craft":7},"wrong":[{"place":"date","what":"too small","fix":"twice the size"}]}',
+    names: '**Points**: As asked 7/10 (ok), Layout 6/10 (ok), Lettering 5/10, Colour 8/10, Finish 7/10\n**Wrong**: Date: too small → twice the size',
+    block: '```\npoints: wish 7 (a), layout 6 (b), type 5 (c), color 8 (d), craft 7 (e)\nwrong: date: too small > twice the size\n```',
+    'a hundred': 'points: wish 70, layout 60, type 50, color 80, craft 70\nwrong: date: too small > twice the size',
+    ranges: 'points: wish 7-8 (a), layout 6 (b), type 5–6 (c), color 8 (d), craft 7 (e)\nwrong: date: too small > twice the size',
+    'a kind word first': 'What a night this must be! points: wish 7 (a), layout 6 (b), type 5 (c), color 8 (d), craft 7 (e)\nwrong: date: too small > twice the size',
+  })) {
+    const v = verdict.read(reply, { about: poster });
+    assert.deepEqual(v?.points.map((p) => p.score), is, form);
+    assert.equal(v.findings.length, 1, form);
+    assert.match(`${v.findings[0].place} / ${v.findings[0].what} / ${v.findings[0].fix}`, /^(?:the )?date \/ too small \/ (?:make it )?twice the size$/i, form);
+  }
+  assert.deepEqual(verdict.read('points: wish 12, layout 6, type 5, color 8, craft 7\nwrong: none', { about: poster }).points[0].score, 10);
+  // Numbers in a talk about it, or in the source, are no verdict.
+  for (const reply of ['I made the layout 6 columns wide and the type 12 points.', '```\nlayout: 6\ntype: 5\nwish: 7\ncolor: 8\n```', 'The layout 7 of 10 people like has a wish 3 times.', '```json\n{"score": 3, "points": \n```', '```\nconst game = {\n  score: 3,\n  wrong: 0,\n};\n```']) assert.equal(verdict.read(reply, { about: poster }), null, reply);
+});
+
 test('the judge sees the wish, the picture and the figures, and not who made it', () => {
   const { input } = verdict.question({ kind: 'model', request: 'a fox', v: { pictures: ['data:image/png;base64,AA=='], facts: { triangles: 1200 }, local: { findings: [{ what: 'two parts float', fix: 'join them', grave: true }] } }, before: { pictures: ['data:image/png;base64,BB=='], points: [{ key: 'shape', score: 5 }] }, taste: '- “too dark”' });
   const all = JSON.stringify(input);
