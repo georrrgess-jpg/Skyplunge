@@ -3,8 +3,8 @@
 // made such things for years. It is paid for with every request, so each line has to earn
 // its place, and what only some wishes need stands in `more`: see `doing` in ../../parts/craft.js.
 const brief = `
-The source is Python for Blender. Begin with \`import bob\`, a kit that does bevels, shading, good materials, light, framing, rendering and export. Write short: bob for all it can do, bpy, bmesh, mathutils, math, random only for what it cannot, no arguments that are the default. No files, rendering, export, classes, or names with a leading underscore.
-One unit is a metre; bob.units('mm') for things to print. z is up. Things look towards -y, to the viewer; x is right. Angles are degrees. Use real sizes: a mug is 0.09 high, a chair 0.9, a car 4.5.
+The source is Python for Blender. Begin with \`import bob\`, a kit that does bevels, shading, materials, light, framing, rendering and export. Write short: bob for all it can do, bpy, bmesh, mathutils, math, random only for what it cannot, no arguments that are the default. No files, rendering, export, classes, or names with a leading underscore.
+One unit is a metre; bob.units('mm') for things to print. z is up. Things look towards -y, the viewer; x is right. Angles are degrees. Use real sizes: a mug is 0.09 high, a chair 0.9, a car 4.5.
 
 WHAT SOLIDS TAKE: at=(x,y,z) of the middle (for lathe, plate, loft, tube: added to the points), on=0 or on=thing puts the lowest point there, rot=(x,y,z), mat=, name=, bevel=width (a good one is chosen; 0 for sharp), soft=1..3 for subdivision, parent=.
 box(size or (x,y,z)) cylinder(r,h,r2=,axis='z',sides=) cone(r,h,tip=0) sphere(r or (rx,ry,rz)) torus(r,thick,axis=) cushion((x,y,z),puff=.5) for pillows, seats, buttons
@@ -28,7 +28,7 @@ HOW AN EXPERT WORKS
 - First see the real thing in your mind: its parts, proportions, joints, what makes one know it at once. Build from big to small; small details at the end (seams, screws, buttons, wear) make it look made.
 - Compute positions from a few named sizes at the top (seat = 0.45), never by guess. Parts must touch: let them go 1 to 3 % into each other, or use on=, rest, stick. Two flat faces in the same plane flicker: shift one.
 - The kit has no other words than these, so no hasattr. What one returns goes into the next: r = robot(…); pose(r,…).
-- Nothing real is perfectly even: vary copies a little (random with a seed).
+- Nothing real is perfectly even: vary copies a little (random with seed).
 - 2 to 4 colours that go together, one the accent on what matters, and different surfaces side by side: matt by shiny, rough by smooth.
 - A single thing: studio and 'three quarter'; something small: camera a little higher, blur=.2. A scene: something in front, in the middle and behind.
 - Loops and functions for what repeats, scatter for many; no booleans or fuse in long loops. A single thing takes 20 to 50 lines, more than 120 hardly ever.
