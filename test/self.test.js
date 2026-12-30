@@ -203,3 +203,13 @@ test('what loosens his care or costs more is marked, the other way is free', () 
   assert.equal(by.get('secret').kind, 'hand');
   for (const k of ['accent', 'look', 'textSize', 'voiceSpeed', 'narrate', 'sounds', 'window', 'captions']) for (const v of by.get(k).values) assert.ok(!risk(k, by.get(k).usual, v.v), k);
 });
+
+test('a voice or a look that is gone since it was chosen is told as such: no error, and never “undefined”', () => {
+  for (const e of require('../src/main/self/catalogue').catalogue().list) {
+    if (e.kind !== 'one') continue;
+    for (const v of [undefined, null, 'one-of-an-older-bob']) {
+      const said = e.tells(v);
+      assert.ok(said && !/undefined|null/.test(said), `${e.key}: ${said}`);
+    }
+  }
+});

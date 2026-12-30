@@ -86,7 +86,18 @@ function build() {
     /** The answer when somebody asks how it is. */
     e.answers = !!w.tells || !w.hand; // can be told, though it may only be entered by hand
     e.yes = w.yes || ((v) => (typeof v === 'boolean' ? v : null));
-    e.tells = (v) => (w.tells ? w.tells(v) : asIs(w.now?.(v, e.nameOf(v))) || (typeof v === 'boolean' ? `${cap(w.is)} ${plural(w.is) ? 'are' : 'is'} ${v ? 'on' : 'off'}.` : `${cap(e.brief(v))}.`));
+    e.tells = (v) => {
+      // A voice or a look may be gone since it was chosen, and a setting may never have been made.
+      const unset = `${cap(w.is)}: that isn’t set to anything I know.`;
+      if (v === undefined || v === null) return unset;
+      const known = (s) => (/\bundefined\b/.test(s) ? unset : s);
+      if (w.tells) return known(w.tells(v) || unset);
+      const said = asIs(w.now?.(v, e.nameOf(v)));
+      if (said) return known(said);
+      if (typeof v === 'boolean') return `${cap(w.is)} ${plural(w.is) ? 'are' : 'is'} ${v ? 'on' : 'off'}.`;
+      const brief = e.brief(v);
+      return brief ? `${cap(brief)}.` : unset;
+    };
     list.push(e);
   };
 

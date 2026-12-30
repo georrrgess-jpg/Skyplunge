@@ -22,7 +22,7 @@ public static class P { [STAThread] public static void Main() {
   f.Controls.Add(new Button { Text = "Mail the letter", Left = 220, Top = 50, Width = 160, Height = 44 });
   f.Shown += delegate { f.Activate(); }; Application.Run(f); } }`;
 
-module.exports = async ({ app, socket, talk, wake, parts, input, uia, settings }) => {
+module.exports = async ({ app, socket, talk, agent, wake, parts, input, uia, settings }) => {
   fs.mkdirSync(OUT, { recursive: true });
   const watchdog = setTimeout(() => (console.log('FAIL  timed out'), app.exit(1)), 150000);
   const captions = [], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-quicker-')), exe = path.join(dir, 'winword.exe');
@@ -66,8 +66,11 @@ module.exports = async ({ app, socket, talk, wake, parts, input, uia, settings }
     await press(button);
     check('off, as he comes: nothing is counted', !counts.any);
     await wake({ quiet: true });
-    await talk.submit('turn on quicker ways');
-    check('one sentence turns it on', settings.get('quicker') === true, captions.at(-1));
+    talk.submit('turn on quicker ways');
+    check('he says what it counts, and asks first', await until(() => /which buttons you press/i.test(agent.approval?.question), 5000) && settings.get('quicker') !== true, captions.at(-1));
+    await talk.submit('yes');
+    await until(() => settings.get('quicker') === true, 5000);
+    check('their yes turns it on', settings.get('quicker') === true, captions.at(-1));
     await sleep(1500); // until the presses are listened to
     raw.focusWindow(form.id);
     await sleep(500);

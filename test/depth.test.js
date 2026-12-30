@@ -281,8 +281,7 @@ test('the shelf keeps the step they stopped at, also when Bob starts anew, and f
   assert.deepEqual((await later.list())[0].step, { i: 2, n: 5 });
   assert.equal((await say('go on with the explanation about heat pumps')).answer, 'We were at step 3 of 5.');
   assert.deepEqual(opened.at(-1), ['explain Heat pumps\n| # A', 2]);
-  later.place('x1', { i: 0, n: 5 });
-  await sleep(30);
+  await later.place('x1', { i: 0, n: 5 }); // until it is written, however slow the disk is
   assert.equal((await make().list())[0].step, undefined);
 });
 

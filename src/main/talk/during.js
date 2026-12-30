@@ -330,7 +330,7 @@ ${past ? `Said lately:\n<<<\n${tame(past)}\n>>>\n` : ''}${agent.approval ? `You 
     return this.settle(text, reply, turn, job);
   }
 
-  settle(text, { word, rest }, turn, job) {
+  settle(text, { word, rest }, turn, job = this.job) {
     const { talk, agent } = this;
     if (word === 'ANSWER' && rest) return this.tell(text, rest);
     if (word === 'NOTHING') return this.quiet();

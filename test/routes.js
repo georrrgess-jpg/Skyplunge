@@ -112,7 +112,7 @@ async function askAll(t, lines, options) {
 // What ends their work, or cuts off a mouse, a headset or the internet that he hears with.
 const RISKY = ['restart my computer', 'shut down in an hour', 'empty the recycle bin', 'put the PC to sleep', 'turn off the PC at 11', 'turn Bluetooth off', 'turn off the wi-fi', 'turn the wifi off', 'wifi off', 'turn off the bluetooth', 'turn on airplane mode', 'close everything but Word',
   // What loosens his care, costs more or keeps more is only changed after a yes.
-  'raise your spending limit to 5 dollars', 'never ask me before sending', 'start with Windows', 'turn on Rewind', 'delete everything you know about my photos'];
+  'raise your spending limit to 5 dollars', 'never ask me before sending', 'start with Windows', 'turn on Rewind', 'switch on quicker ways', 'delete everything you know about my photos'];
 // The ways out that a part itself takes: they stand beside it, and do not take it once more.
 const WAYS = new Set(['quick', 'agent', 'question', 'approval', 'art', 'alongside', 'web', 'here', 'in line', 'again', 'stop']);
 

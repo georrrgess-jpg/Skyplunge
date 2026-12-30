@@ -7,10 +7,10 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('child_process');
 const { linear } = require('../src/main/linear');
 
-/** Runs `(input) => …` often enough for a fair time. @returns { value, ms } */
+/** Runs `(input) => …`, which gets its text by stdin, since a command line on Windows holds only 32,000 letters, often enough for a fair time. @returns { value, ms } */
 function timed(code, input) {
-  const run = `const f = ${code}; const input = ${JSON.stringify(input)}; f('hm'); const t = process.hrtime.bigint(); const value = f(input); console.log(JSON.stringify({ value, ms: Number(process.hrtime.bigint() - t) / 1e6 }));`;
-  const out = spawnSync(process.execPath, ['--require', require.resolve('./own-home'), '-e', run], { cwd: __dirname, encoding: 'utf8', timeout: 20e3 });
+  const run = `const f = ${code}; const input = JSON.parse(require('fs').readFileSync(0, 'utf8')); f('hm'); const t = process.hrtime.bigint(); const value = f(input); console.log(JSON.stringify({ value, ms: Number(process.hrtime.bigint() - t) / 1e6 }));`;
+  const out = spawnSync(process.execPath, ['--require', require.resolve('./own-home'), '-e', run], { cwd: __dirname, encoding: 'utf8', timeout: 20e3, input: JSON.stringify(input) });
   assert.ok(!out.error, `hangs: ${out.error?.message}`);
   assert.equal(out.status, 0, out.stderr);
   return JSON.parse(out.stdout.trim().split('\n').pop());
