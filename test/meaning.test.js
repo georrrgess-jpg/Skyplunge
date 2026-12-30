@@ -97,3 +97,10 @@ test('what is no step of its own is none in the outline either', () => {
   assert.match(outlineOf('rename the button to Join, actually call it Sign up, centre it, and save the page').text, /1\. rename the button to Join, or rather call it Sign up/);
   assert.match(outlineOf('turn the notifications off, I have the call with Tom now, and move that to three').text, /move that \(the call with Tom\) to three/);
 });
+
+test('somebody who takes nothing while it is only practice is held to the whole sentence all the same', () => {
+  const { heard } = require('../src/main/sense/covers'), say = 'add a Redis to this file, start it, and write down how, because Tomasz asks me every week';
+  const half = { match: (text, info = {}) => (!info.practice && /^add a\b/.test(text) ? { run() {} } : null) };
+  assert.equal(heard(half, say, {}, half.match(say)), false);
+  assert.equal(heard(half, 'add a Redis to this file', {}, half.match('add a Redis to this file')), true);
+});
