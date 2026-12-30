@@ -25,6 +25,7 @@ const { openMade } = require('../craft/opened');
 const { isSmall } = require('../craft/small');
 const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
+const { called, unpraised } = require('../crew/made');
 const { voice } = require('../daily/common');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
@@ -336,6 +337,7 @@ module.exports = (ctx) => {
       const gone = traces.wish(text);
       if (gone) return { care: 'certain', run: () => takeOut(gone) };
       if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
+      text = unpraised(text);
       // What is being made or changed just now is what they mean, and not the thing before it: that would be changed, and paid for, by mistake.
       const live = jobs.asides.filter((j) => j.kind === 'craft' && j.tool && !j.own && !j.ended), at = (p) => live.findLast((j) => (p ? j.project === p.id : true)), newest = at();
       const making = newest && !newest.project && newest.since > (last()?.at || 0) ? { job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] } : null;
@@ -368,7 +370,7 @@ module.exports = (ctx) => {
   }
   async function begin(tool, text, project = null, title = '') {
     try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
-    start(tool.key, text, { title, project: project?.id || '' });
+    start(tool.key, text, { title: title || (project ? '' : called(text.replace(/^(?:(?:also|and|now|then|so|please|ok(?:ay)?|bob|(?:can|could|would) you)[, ]+)+/i, ''))), project: project?.id || '' });
     return { answer: project ? `I’ll change “${project.title}”.` : `I’ll make it${tool.find ? ` with ${tool.name}` : ''}. You can go on meanwhile.` };
   }
 
