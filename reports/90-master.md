@@ -53,3 +53,6 @@ Two earlier runs failed (4 checks, then 1) and led to fixes. Logic tests: see th
 - `src/main/packs/skills.js`: the lines for the model about stages.
 - `.github/workflows/windows.yml`: `windows-master` in the list.
 - `test/teaching-checkpoints.test.js`: one expectation; a typed heading is a named value now.
+
+## Logic tests
+The whole suite on Node 22 in a Linux container, on the last source: 7331 tests, 7283 passed, 23 failed, 20 cancelled. The files concerned (`detective-answers`, `proof-live`, `proof-worker-lifetime`, `self`) end the same way there on 8.3 without this work, run one by one. New: `master` (20), `master-safe` (6), `master-page` (7), `master-desk` (3).
