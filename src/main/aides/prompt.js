@@ -13,7 +13,7 @@ const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** What is special about writing for each of them. Only the line for the one that it is for goes along. */
 const WAYS = {
   claude: 'Claude: plain full sentences, and the reason behind each rule, as it generalises from reasons. Material goes first, inside XML tags such as <notes>…</notes>, the request after it. It does what is written and not more: ask for the extra effort if it is wanted. Say what to do rather than what to avoid.',
-  chatgpt: 'ChatGPT: goal first, then the facts, then the form of the answer; short headings only when there are several parts. No contradicting rules, it spends its thinking on them. Name the tool when one is needed (“use web search”, “compute it with Python”, “open it in canvas”).',
+  chatgpt: 'ChatGPT: goal first, then the facts, then the form of the answer; short headings only when there are several parts. No contradicting rules, it spends its thinking on them. Name the tool when one is needed (“use web search”, “compute it with Python”).',
   gemini: 'Gemini: short and direct. Material first, the request at the very end, after “Based on the text above”. It answers briefly unless told to be thorough. One small example of the form helps it most.',
   copilot: 'Copilot: goal, context, source, expectations, in three or four sentences. Name the file or mail it is to use.',
   perplexity: 'Perplexity: a precise search question of one to three sentences with place, period and the kind of source that counts. No role, no examples: they would be searched for too. Several questions are several searches.',

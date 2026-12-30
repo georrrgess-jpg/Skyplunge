@@ -9,7 +9,6 @@ const path = require('node:path');
 const { Tools } = require('../src/main/aides/tools');
 const { run } = require('../src/main/craft/run');
 const { bob, until } = require('./crew-rig');
-delete process.env.NODE_TEST_CONTEXT; // else the tests of the pretended project would be skipped as part of this run
 
 const STAND = path.join(__dirname, 'aides-stand-ins', 'aide.js');
 const CHATGPT = { id: 5, title: 'ChatGPT - Google Chrome', exe: 'chrome', front: true }, CLAUDE = { id: 6, title: 'Claude - Google Chrome', exe: 'chrome', front: true }, WORD = { id: 7, title: 'Letter.docx - Word', exe: 'winword', front: true };
@@ -34,6 +33,7 @@ async function rigged(t, o = {}) {
 }
 const enters = (b) => b.log.filter((l) => /enter|^type /.test(l));
 const sums = (b) => {
+  delete process.env.NODE_TEST_CONTEXT; // else the tests of the pretended project would be skipped as part of this run
   const d = path.join(b.dir, 'sums');
   fs.mkdirSync(d);
   fs.writeFileSync(path.join(d, 'sum.js'), 'module.exports = (a, b) => a - b;\n');

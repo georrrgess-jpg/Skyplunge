@@ -17,6 +17,7 @@ const STAND = path.join(__dirname, 'aides-stand-ins', 'aide.js'), NAME = { 'clau
 const temp = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-aide-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 /** A small project whose test fails until the sum is right. */
 function project(t, { tests = true } = {}) {
+  delete process.env.NODE_TEST_CONTEXT; // else the tests of the pretended project would be skipped as part of this run
   const d = path.join(temp(t), 'sums');
   fs.mkdirSync(d);
   fs.writeFileSync(path.join(d, 'sum.js'), 'module.exports = (a, b) => a - b;\n');
@@ -31,7 +32,6 @@ const tools = (stands = '', more = {}) => {
   return Object.assign(o, { log });
 };
 const as = (o, key) => ((o.which = NAME[key]), o);
-delete process.env.NODE_TEST_CONTEXT; // else the tests of the pretended project would be skipped as part of this run
 const tested = run;
 
 test('no tool is ever started with a switch that takes its brakes off, nor with the prompt among the arguments', () => {

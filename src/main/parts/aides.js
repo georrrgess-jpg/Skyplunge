@@ -459,7 +459,7 @@ module.exports = (ctx) => {
       if (!was) return { answer: 'Mark the prompt first, then I better it.' };
       const aide = w.aide || inWindow(front()) || 'chatgpt', found = prompts.faults(was, { wish: was, aide });
       status('Working on the prompt…');
-      const r = await prompts.write({ wish: w.wish && !AIDES[named(w.wish)[0]] ? w.wish : 'a better version of the prompt', aide, kind: choose.kindOf(was), was: priv.look(was).text, ask: model(signal) });
+      const r = await prompts.write({ wish: w.wish || 'a better version of the prompt', aide, kind: choose.kindOf(was), was: priv.look(was).text, ask: model(signal) });
       signal.throwIfAborted();
       if (r.by === 'plain') return { answer: found.length ? `What I would change: ${found.slice(0, 3).map((f) => `${f.what}; ${f.fix}`).join('. ')}.` : 'It’s fine as it is. To rewrite it I need your OpenAI key in the settings.' };
       await ctx.clip.leave(r.prompt);
@@ -509,7 +509,9 @@ module.exports = (ctx) => {
     }
     if (PLACE.test(said) && latest() && fresh(latest()[1], 10 * 60e3)) return { do: 'use', then: said };
     const w = front(), here = w && !isPrivate(w.title) ? inWindow(w) : '';
-    return understand(text, { project: (n) => book.named(n), current: current(), chat: fresh(chat)?.aide || '', front: here });
+    const found = understand(text, { project: (n) => book.named(n), current: current(), chat: fresh(chat)?.aide || '', front: here });
+    // “Show my projects” may mean those of another program, as long as there are none here.
+    return found?.do === 'projects' && !book.list().length && !/\bai\b|\bais\b|with you\b/i.test(said) ? null : found;
   }
   async function run(w) {
     doing?.abort();

@@ -19,7 +19,7 @@ const PROJ = '(?:project|plan)';
 const NUM = { one: 1, first: 1, two: 2, second: 2, three: 3, third: 3, four: 4, fourth: 4, five: 5, fifth: 5, six: 6, sixth: 6, seven: 7, seventh: 7, eight: 8, eighth: 8, nine: 9, ninth: 9, ten: 10 };
 const num = (s) => NUM[String(s || '').toLowerCase()] || Number(s) || 0;
 const N = '(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)', NTH = '(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)';
-const FOLDER = /\b(?:in|on|for|inside|of|with) ((?:my|the|our|this) (?:[\w.'-]+ ){0,4}?(?:project|repo(?:sitory)?|folder|code ?base|app|game|website|site|bot|program|extension|plugin)|(?:the folder )?["“]?[a-z]:\\[^"”]+["”]?|(?:the )?folder ["“]?[\w .-]{2,50}["”]?)(?=$|[,.;]| (?:and|so|that|to|with)\b)/i;
+const FOLDER = /\b(?:in|on|for|inside|of|with|to) ((?:my|the|our|this) (?:[\w.'-]+ ){0,4}?(?:project|repo(?:sitory)?|folder|code ?base|app|game|website|site|bot|program|extension|plugin)|(?:the folder )?["“]?[a-z]:\\[^"”]+["”]?|(?:the )?folder ["“]?[\w .-]{2,50}["”]?)(?=$|[,.;]| (?:and|so|that|to|with)\b)/i;
 const folderIn = (t) => { const m = FOLDER.exec(t); return m ? m[1].replace(/^(?:the )?folder /i, '').replace(/["“”]/g, '').trim() : ''; };
 const LOOKS = /^(?:look|check|review|explain|read|find out|tell|say|see|describe|summari[sz]e|what|why|how|where|whether|if|find (?:out|the (?:cause|reason|bug|mistake)))\b/i;
 
@@ -74,7 +74,7 @@ const START = [
   new RegExp(`^(?:plan|lead|set up|start|begin|organi[sz]e)(?: me)?(?: and (?:build|make|write|create|develop))? (.+?) (?:with|using) (?:the help of )?((?:${ANYAI})(?:(?:,? and |, )(?:${ANYAI}))*)$`, 'i'),
 ];
 const START_PLAIN = /^(?:start|begin|create|make|set up|open|plan)(?: me)? (?:a |an? )(?:new )?(?:ai )?project(?: (?:for|to|about|with the goal (?:of|to)|called|where we)|:|,) (.+)$/i;
-const LISTS = /^(?:(?:show|list|open|tell)(?: me)? (?:all )?(?:of )?(?:my|the|our) (?:ai |open |current )?projects(?: page| with (?:you|the ais?))?|(?:what|which) (?:ai )?projects (?:do (?:i|we) have|are (?:open|going|running))(?: (?:open|going|with you))?)$/i;
+const LISTS = /^(?:(?:show|list|open|tell)(?: me)? (?:all )?(?:of )?(?:my|the|our) (?:ai |open |current )?projects(?: with (?:you|the ais?))?|(?:what|which) (?:ai )?projects (?:do (?:i|we) have|are (?:open|going|running))(?: (?:open|going|with you))?)$/i;
 
 /** What stands for a project in a sentence: "the game", "my bakery website project", "it". */
 const P = `(?:the |my |our |this |that )?(.+?)(?: ${PROJ})?`;
@@ -123,11 +123,13 @@ function understand(text, { project = () => null, current = null, chat = '', fro
   if ((m = EITHER.exec(q))) { const only = [one(m[2]), one(m[3])], topic = (m[1] || m[4] || '').trim(); if (only[0] && only[1] && only[0] !== only[1] && (topic || !/^is /i.test(q))) return { do: 'which', topic, only }; }
   for (const r of PREFER) if ((m = r.exec(q))) return { do: 'prefer', aide: one(m[1]), kind: /everything/i.test(m[2]) ? 'any' : (kindOf(m[2].replace(/^writing$/i, 'write a text').replace(/^coding|programming$/i, 'code').replace(/^learning$/i, 'learn')).key || ANY.key) };
   if (UNPREFER.test(q)) return { do: 'unprefer' };
-  if (TOOLS.test(q)) return { do: 'tools', aide: one(TOOLS.exec(q)[1]) };
+  // As it was said, since “can you” is taken off as politeness, and “use Claude Code” alone would be another wish.
+  const asked = String(text || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().replace(/^(?:hey |ok(?:ay)? )?bob[,!]? /i, '').replace(/[.?!\s]+$/, '');
+  for (const s of [q, asked]) if (TOOLS.test(s)) return { do: 'tools', aide: one(TOOLS.exec(s)[1]) };
   for (const r of WHICH) if ((m = r.exec(q)) && !/^(?:you|is this|are you|movies?|films?|stocks?|companies|news|is running|made|powers?)\b/i.test(m[1]) && !/^(?:which|what) ai (?:do|are) you\b/i.test(q)) return { do: 'which', topic: m[1].trim(), only: null };
 
   // --- prompts --------------------------------------------------------------------------------
-  if ((m = BETTER.exec(q))) return { do: 'better', wish: (m[1] || m[2] || '').trim(), aide: first(m[1] || m[2] || '') || chat };
+  if ((m = BETTER.exec(q))) return { do: 'better', wish: (named(m[1] || m[2] || '').length && !/\s/.test((m[1] || m[2]).trim()) ? '' : m[1] || m[2] || '').trim(), aide: first(m[1] || m[2] || '') || chat };
   for (const r of PROMPT) if ((m = r.exec(q)) && !/^(?:command|the user|a password)\b/i.test(m[3])) {
     const rest = m[3].trim(), lead = new RegExp(`^(${AI})(?: ai)?(?: (?:to|for|that|so that|which|about|of|with|and)|:|,)? (.+)$`, 'i').exec(rest);
     return { do: 'prompt', aide: one(m[1]) || one(m[2]) || (lead ? one(lead[1]) : '') || '', wish: (lead ? lead[2] : rest).trim() };

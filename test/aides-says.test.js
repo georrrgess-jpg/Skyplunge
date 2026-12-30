@@ -45,6 +45,11 @@ test('sixty others are left alone, also when a chat or a project was the subject
   assert.ok(NOT.length >= 60, String(NOT.length));
   for (const text of NOT) assert.equal(understand(text, { project }), null, `${text} ${JSON.stringify(understand(text, { project }))}`);
 });
+test('the details arrive, second part', () => {
+  assert.equal(understand('can you use Claude Code?', {}).do, 'tools');
+  assert.equal(understand('ask Codex to add a dark mode to my bakery website', {}).folder, 'my bakery website');
+  assert.equal(understand('make my prompt better for Claude', {}).wish, '');
+});
 test('the details arrive', () => {
   const w = (t, o) => understand(t, { project, ...o });
   assert.deepEqual([w('let Claude Code fix the tests in my shop project').folder, w('ask Claude Code why the build fails in my shop project').look, w('ask Claude Code to find the bug in my shop project and fix it').look], ['my shop project', true, false]);
@@ -63,7 +68,7 @@ test('in the whole Bob they get there, and the others do not', async (t) => {
     asked.push([text, skill?.part === 'aides']);
   }
   inside.book.add({ title: 'Snake game', steps: [{ title: 'Build it', who: 'claude', what: 'Build it.' }] });
-  const needs = new Set(FOR.filter((x) => /^(?:where|next|step|done|skip|decide|notes|add)/.test(x[1])).map((x) => x[0]));
+  const needs = new Set(FOR.filter((x) => /^(?:projects|where|next|step|done|skip|decide|notes|add)/.test(x[1])).map((x) => x[0]));
   assert.deepEqual(asked.filter(([text, ours]) => !ours && FOR.some((x) => x[0] === text) && !needs.has(text)).map((x) => x[0]), []);
   assert.deepEqual(asked.filter(([text, ours]) => ours && NOT.includes(text)).map((x) => x[0]), []);
 });
