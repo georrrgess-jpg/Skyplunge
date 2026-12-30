@@ -11,9 +11,13 @@
 //     wants: (text) => boolean,       // a wish that is plainly for this tool, so that no model has to choose it
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
 //     check: (source, { options }) => ['what is wrong, in words that help to mend it'],     // before anything runs
-//     make: async ({ source, title, options, dir, program, signal, step, run, project }) =>
+//     make: async ({ source, title, options, dir, program, signal, step, run, project, ask }) =>
 //             ({ files: [{ path, what }], pictures: [png files], facts: {…}, notes: ['…'] }),
 //             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true })
+//             // more to give back: tell: ['what the user should hear'], words: 'what the model reads' with words: true,
+//             // and for files that belong together a `folder` for each. `ask(question)` waits for their yes
+//     whole: true,                    // files refer to each other, so a newer version takes their places, the old ones are kept
+//     reread: (project) => source,    // the source with what the user has changed in the files since, '' when unknown
 //     critic: 'model',                // the measure for it, see ../critic
 //     open: (made) => file,           // what is opened when they want to see it; the first file otherwise
 //   }

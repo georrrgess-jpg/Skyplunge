@@ -17,7 +17,7 @@ const planner = require('../crew/plan');
 const { voice } = require('../daily/common');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
-const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob),? )*(?:make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|more|less|the|it|now|bigger|smaller|darker|brighter|faster|slower|shorter|longer|louder|quieter)\b/i;
+const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob),? )*(?:make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|fix|(?:can|could) you|more|less|the|it|now|bigger|smaller|darker|brighter|faster|slower|shorter|longer|louder|quieter)\b/i;
 const FRESH_MS = 20 * 60e3; // so long “make it bigger” is about what was made last
 
 module.exports = (ctx) => {
@@ -45,19 +45,19 @@ module.exports = (ctx) => {
   const doing = (tool, project) => async (job, signal) => {
     const program = await craft.program(tool);
     await permitted(tool, job, signal);
-    const undo = ctx.parts.undo?.inside, book = undo?.beside(job.text), into = path.join(work, `${job.id}-${Date.now().toString(36)}`), entryOf = project ? shelf.get(project) : null;
+    const undo = ctx.parts.undo?.inside, book = undo?.beside(job.text), into = path.join(work, `${job.id}-${Date.now().toString(36)}`), entryOf = tool.reread && project ? shelf.newest(project, tool.reread) : project ? shelf.get(project) : null;
     fs.mkdirSync(into, { recursive: true });
     job.program = tool.name;
     let entry = null;
     try {
       const go = () => make({
-        tool, craft, program, critic, signal, dir: into, project: entryOf, request: job.text, given: jobs.givenTo(job), rounds: rounds(job), step: (text) => step(job, text),
+        tool, craft, program, critic, signal, dir: into, project: entryOf, request: job.text, given: jobs.givenTo(job), rounds: rounds(job), step: (text) => step(job, text), ask: (question) => jobs.duringWait(job, signal, () => ctx.parts.crew.ask(question, signal, job)),
         think: (input, { stuck, first }) => ctx.parts.web.think(job, { input, reasoning: { effort: first || stuck ? 'low' : 'none' } }, { signal, asked: job.text, stuck, kind: 'craft' }),
       });
       const made = await (book ? book.run(go) : go());
       step(job, 'Putting it into your documents');
       entry = await shelf.put({ ...made, tool: tool.key, request: job.text }, {
-        project: entryOf, note: async (to) => undo?.journal.step(book.job, { op: 'made', how: 'craft', time: Date.now(), to, stamp: await require('../undo/hands').stamp(to) }),
+        project: entryOf, whole: tool.whole, note: async (to) => undo?.journal.step(book.job, { op: 'made', how: 'craft', time: Date.now(), to, stamp: await require('../undo/hands').stamp(to) }),
       });
       job.changed = true;
       job.book = book?.job || null;
@@ -75,8 +75,8 @@ module.exports = (ctx) => {
   function tell(entry, made, tool) {
     const main = entry.files[0], facts = Object.entries(entry.facts || {}).map(([k, v]) => `${k} ${v}`).join(', ');
     const line = made.said && made.said.length < 160 ? made.said.replace(/[.\s]*$/, '.') : `“${entry.title}” is ready.`;
-    return [`${line} It’s in Documents, in Bob\\${path.basename(entry.folder)}.`, `**${entry.title}**, made with ${tool.name}${entry.version > 1 ? `, version ${entry.version}` : ''}\n${entry.files.map((f) => `- ${path.basename(f.path)}${f.what ? `: ${f.what}` : ''}`).join('\n')}`,
-      facts && `Measured: ${facts}.`, made.turns ? `I looked it over ${made.turns === 1 ? 'once' : `${made.turns} times`}${made.score !== null && made.score !== undefined ? ` and give it ${made.score} out of 10` : ''}.` : '',
+    return [`${line} It’s in Documents, in Bob\\${path.basename(entry.folder)}.`, `**${entry.title}**${tool.find ? `, made with ${tool.name}` : ''}${entry.version > 1 ? `, version ${entry.version}` : ''}\n${entry.files.slice(0, 12).map((f) => `- ${path.relative(entry.folder, f.path)}${f.what ? `: ${f.what}` : ''}`).join('\n')}`,
+      ...(made.tell || []), facts && `Measured: ${facts}.`, made.turns ? `I looked it over ${made.turns === 1 ? 'once' : `${made.turns} times`}${made.score !== null && made.score !== undefined ? ` and give it ${made.score} out of 10` : ''}.` : '',
       made.findings?.length ? `Still not perfect: ${made.findings.slice(0, 3).join('; ')}.` : '', main ? '' : null].filter(Boolean).join('\n\n');
   }
 
@@ -107,7 +107,7 @@ module.exports = (ctx) => {
   async function begin(tool, text, project = null) {
     try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
     start(tool.key, text, { project: project?.id || '' });
-    return { answer: project ? `I’ll change “${project.title}”.` : `I’ll make it with ${tool.name}. You can go on meanwhile.` };
+    return { answer: project ? `I’ll change “${project.title}”.` : `I’ll make it${tool.find ? ` with ${tool.name}` : ''}. You can go on meanwhile.` };
   }
 
   require('../packs/craft').craft = { here: () => craft.here(), start };
