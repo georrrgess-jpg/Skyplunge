@@ -11,14 +11,14 @@ const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&qu
 function parse(html, plain) {
   if (!html) return plain.split('\n').map((text) => ({ kind: 'p', text }));
   const out = [];
-  for (const [, tag, inner] of html.matchAll(/<(h[1-6]|p|li|tr|blockquote)\b[^>]*>([^]*?)(?=<\/?(?:h[1-6]|p|li|tr|blockquote|ul|ol|table)\b)/g)) {
+  for (const [, tag, look, inner] of html.matchAll(/<(h[1-6]|p|li|tr|blockquote)\b([^>]*)>([^]*?)(?=<\/?(?:h[1-6]|p|li|tr|blockquote|ul|ol|table)\b)/g)) {
     const text = decode(tag === 'tr' ? [...inner.matchAll(/<t[hd][^>]*>([^]*?)<\/t[hd]>/g)].map((m) => m[1]).join('\t').replace(/<[^>]+>/g, '') : inner.replace(/<[^>]+>/g, ''));
-    out.push({ kind: tag === 'blockquote' ? 'p' : tag, text });
+    out.push({ kind: tag === 'blockquote' ? 'p' : tag, text, look });
   }
   return out;
 }
 
-const toHtml = (paras) => `<b id="docs-internal-guid">${paras.map((p) => (p.kind === 'tr' ? `<table><tr>${p.text.split('\t').map((c) => `<td>${c}</td>`).join('')}</tr></table>` : p.kind === 'li' ? `<ul><li>${p.text}</li></ul>` : `<${p.kind}><span>${p.text}</span></${p.kind}>`)).join('')}</b>`;
+const toHtml = (paras) => `<b id="docs-internal-guid">${paras.map((p) => (p.kind === 'tr' ? `<table><tr>${p.text.split('\t').map((c) => `<td>${c}</td>`).join('')}</tr></table>` : p.kind === 'li' ? `<ul><li>${p.text}</li></ul>` : `<${p.kind}${p.look || ''}><span>${p.text}</span></${p.kind}>`)).join('')}</b>`;
 
 class Doc {
   constructor({ id, title, text = '', kind = 'Google Docs', tab = 't.0', mode = '' }) {
@@ -40,7 +40,7 @@ class Doc {
     const all = pieces.map((p) => ({ ...p }));
     if (!all.length) return;
     // The first piece goes on in the paragraph with the cursor, and takes its kind along only when that one is empty.
-    all[0] = { kind: head ? first.kind : all[0].kind, text: head + all[0].text };
+    all[0] = { ...(head ? first : all[0]), text: head + all[0].text };
     const end = all.at(-1).text.length;
     all.at(-1).text += tail;
     this.paras.splice(i, j - i + 1, ...all);
@@ -49,7 +49,7 @@ class Doc {
   }
   chosen() {
     const [from, to] = this.range(), [i, a] = this.spot(from), [j, b] = this.spot(to);
-    return this.paras.slice(i, j + 1).map((p, k, l) => ({ kind: p.kind, text: p.text.slice(k ? 0 : a, k === l.length - 1 ? b : undefined) }));
+    return this.paras.slice(i, j + 1).map((p, k, l) => ({ kind: p.kind, look: p.look, text: p.text.slice(k ? 0 : a, k === l.length - 1 ? b : undefined) }));
   }
 }
 

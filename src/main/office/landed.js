@@ -13,6 +13,7 @@ const { isBrowser } = require('../apps');
 const { Aborted, sleep } = require('../input');
 const { toRich } = require('../markup');
 const { toEditor } = require('./editor');
+const essay = require('./essay');
 
 const GOOGLE = new Set(['gdocs', 'gsheets', 'gslides']);
 const CELLS = new Set(['gsheets', 'excelweb']); // desktop Excel forgets the clipboard with the esc that ends a copy
@@ -78,13 +79,13 @@ function looked(bob) {
   b.asking = placeNow(bob).then((now) => { if (b.place === quick && now && now.title === quick.title && now.hwnd === quick.hwnd) quick.doc = now.doc; }, () => {});
 }
 
-const WRITING = new Set(['write', 'paste', 'fill', 'type', 'live', 'cell', 'read', 'scroll', 'move', 'wait', 'say', 'note']);
+const WRITING = new Set(['write', 'citelist', 'paste', 'fill', 'type', 'live', 'cell', 'read', 'scroll', 'move', 'wait', 'say', 'note']);
 const STAY_KEY = /^(?:(?:ctrl\+)?(?:shift\+)?(?:left|right|up|down|home|end)|enter|return|backspace|delete|space|esc|pageup|pagedown|ctrl\+(?:shift\+)?(?:[abcefhiksuvxyz0-9\\]|enter|backspace|delete)|ctrl\+alt\+(?:shift\+)?[a-z0-9])$/;
 
 /** Before a command that he runs himself: after most of them another document in front is what he wanted. */
 function moving(bob, cmd) {
   const b = bookOf(bob), keys = cmd.op === 'key' ? cmd.combos.map((c) => c.join('+').toLowerCase()) : [];
-  if (['write', 'paste', 'fill'].includes(cmd.op) && !/!/.test(cmd.at || '')) return;
+  if (['write', 'citelist', 'paste', 'fill'].includes(cmd.op) && !/!/.test(cmd.at || '')) return;
   b.tail = null; // the cursor is no longer where his last text ended
   if (WRITING.has(cmd.op) && !/!/.test(cmd.range || cmd.at || '')) return;
   b.last = [keys.join(' '), cmd.label, cmd.name, ...(cmd.names || []), cmd.op === 'double' || cmd.op === 'drag' ? 'selects' : ''].filter(Boolean).join(' ');
@@ -369,10 +370,14 @@ async function land(bob, data, signal, paste) {
   if (data.source !== undefined) {
     const source = tidy(data.source);
     data = { ...data, ...toRich(source), source };
+    data.html = essay.hang(data.html);
   }
   if (b.doubt && read(bob, b.doubt.text)) b.doubt = null;
   let place = await before(bob, data, signal);
   if (CELLS.has(app)) return fillSure(bob, data, place, paste, signal);
+  if (/ctrl\+a\b/.test(b.last)) b.written = []; // all of it is being replaced
+  if (b.trail !== bob.trail) Object.assign(b, { trail: bob.trail, written: [] });
+  b.written.push(data.text);
   const press = async (...keys) => { if (stands(bob, place)) for (const k of keys) await bob.input.combo(k, signal); };
   const block = BLOCK.test(data.html || '') || /^\s*\n/.test(data.source || '') || (data.html !== undefined && (pieces(data.text).length > 1 || data.text.length > 200));
   const own = b.tail;
@@ -448,4 +453,24 @@ function honest(bob, words) {
   return `${words.trimEnd()} I couldn’t check that all of the text is there, so please have a look.`;
 }
 
-module.exports = { land, minds, looked, moving, anew, honest, compare, restOf, tidy, docOf, other, looksLost, cellsWrong, besideIn, key };
+/** The document as it is now, for free: { text, html }. Only the one that he has written in, and nothing is left selected. */
+async function whole(bob, signal) {
+  const { place } = bookOf(bob);
+  if (!place || !stands(bob, place)) return null;
+  if (place.app === 'gdocs' || place.app === 'lowriter') {
+    const text = await bob.copyAll(place.app, false, signal), [item] = await bob.clip.clipboard.read().catch(() => []);
+    const blob = item?.types?.includes('text/html') ? await item.getType('text/html').catch(() => '') : '';
+    return { text, html: typeof blob === 'string' ? blob : await blob.text() };
+  }
+  return MAIL.has(place.app) ? null : { text: await bob.uia.text(bob.input.foreground(), { page: isBrowser(bob.front() || {}) }) };
+}
+
+/** An essay or a paper is looked over once by code before it is called done, see essay.js. */
+async function paper(bob, signal) {
+  const b = bookOf(bob);
+  if (b.trail !== bob.trail || !b.written?.length) return;
+  await essay.beforeDone(bob, { written: b.written.join('\n'), whole: () => whole(bob, signal).catch((e) => { if (e instanceof Aborted) throw e; return null; }) });
+  if (signal?.aborted) throw new Aborted();
+}
+
+module.exports = { land, paper, minds, looked, moving, anew, honest, compare, restOf, tidy, docOf, other, looksLost, cellsWrong, besideIn, key };
