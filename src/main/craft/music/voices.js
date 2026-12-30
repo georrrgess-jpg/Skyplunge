@@ -170,7 +170,7 @@ function release(x, gate, seconds, rate) { const k = Math.exp(-1 / (seconds * ra
 
 /** Strings of steel are a little stiff, so their overtones lie too high; two or three for each key beat softly and ring on. */
 function piano(o, { freq, vel, gate, rate, rnd }) {
-  const felt = o.felt || 0, full = Math.min(9, 10 * (220 / freq) ** 0.62), len = Math.min(gate + 0.45, full), n = Math.ceil(len * rate), l = new Float32Array(n), r = new Float32Array(n);
+  const felt = o.felt || 0, full = Math.min(13, 13.5 * (220 / freq) ** 0.6), len = Math.min(gate + 0.45, full), n = Math.ceil(len * rate), l = new Float32Array(n), r = new Float32Array(n);
   const B = 0.00022 * (freq / 220) ** 1.55 + 0.00004, most = Math.min(48, Math.floor(15500 / freq)), hard = o.bright * (0.35 + 0.95 * vel), strike = 0.118, ml = [], mr = [];
   for (let k = 1; k <= most; k++) {
     const f = k * freq * Math.sqrt(1 + B * k * k), roll = Math.exp(-((f / (900 + 5200 * hard)) ** 0.85)), a = (Math.abs(Math.sin(Math.PI * k * strike)) + 0.04) * roll / k ** 0.35 * (0.85 + rnd() * 0.3), t = full / (1 + 0.16 * k + 0.0016 * k * k), side = Math.sin(k * 2.4 + freq) * 0.2;

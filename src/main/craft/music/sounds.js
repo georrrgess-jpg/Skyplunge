@@ -30,7 +30,7 @@ const SOUNDS = {
   'electric piano': keys({ program: 4, voice: ['epiano', { tine: 0.5, index: 1.1 }], fx: { trem: [4.6, 0.32], chorus: 0.3 }, is: /electric piano|rhodes|e-?piano|\bep\b|\bkeys\b/ }),
   wurlitzer: keys({ program: 4, voice: ['epiano', { tine: 0.16, index: 2.0, reed: 1 }], fx: { trem: [5.6, 0.3], drive: 0.8 }, is: /wurli/ }),
   organ: keys({ program: 16, voice: ['organ', { bars: [0.8, 0.5, 1, 0.55, 0.25, 0.3, 0.1, 0.12, 0.14] }], fx: { leslie: 1 }, duck: 0.2, is: /organ|hammond/ }),
-  clavinet: keys({ program: 7, voice: ['string', { bright: 0.8, sustain: 0.8, pick: 0.08, body: 'none', noise: 0.15 }], fx: { wah: 0.5 }, is: /clav/ }),
+  clavinet: keys({ program: 7, voice: ['string', { bright: 0.8, sustain: 2, pick: 0.08, body: 'none', noise: 0.15 }], fx: { wah: 0.5 }, is: /clav/ }),
   'house stab': keys({ program: 81, voice: ['synth', { osc: [['saw', 0.8, { voices: 3, cents: 11 }], ['square', 0.3, { oct: -1 }]], cut: 700, sweep: 4200, fall: 0.16, q: 1.1, env: [0.002, 0.28, 0.12, 0.1] }], reverb: 0.28, delay: 0.15, duck: 0.3, is: /stab|chord hit/ }),
   // Pads and ensembles
   'warm pad': pad({ program: 89, voice: ['synth', { osc: [['saw', 0.5, { voices: 5, cents: 13 }], ['tri', 0.5, { oct: -1 }]], cut: 1100, sweep: 700, rise: 1.4, q: 0.6, env: [0.5, 1, 0.85, 0.9], drift: 1 }], fx: { chorus: 0.4 }, is: /warm pad|analog pad|^pad$|soft pad/ }),
@@ -59,13 +59,13 @@ const SOUNDS = {
   cello: lead({ program: 42, centre: 50, voice: ['bowed', { players: 1, attack: 0.09, bright: 0.5, vib: 1 }], level: -5, reverb: 0.35, is: /cello/ }),
   'vocal chop': lead({ program: 85, voice: ['choir', { singers: 2, vowel: 'o', chop: 1 }], level: -6, delay: 0.25, is: /vocal|vox|voice/ }),
   // Strings that are plucked
-  'nylon guitar': keys({ program: 24, group: 'lead', centre: 60, voice: ['string', { bright: 0.42, sustain: 2.4, pick: 0.2, body: 'guitar', noise: 0.12 }], level: -5.5, strum: 0.016, is: /nylon|spanish|classical guitar|^guitar$/ }),
-  'steel guitar': keys({ program: 25, centre: 57, voice: ['string', { bright: 0.68, sustain: 3.2, pick: 0.14, body: 'guitar', noise: 0.25 }], strum: 0.018, is: /(?:steel|acoustic|folk|western) ?(?:string)? ?guitar/ }),
-  'clean guitar': keys({ program: 27, centre: 60, voice: ['string', { bright: 0.55, sustain: 3.4, pick: 0.15, body: 'electric', noise: 0.12 }], fx: { chorus: 0.35, cab: 0.4 }, strum: 0.012, delay: 0.12, is: /clean guitar|electric guitar|jazz guitar|muted guitar|funk guitar/ }),
+  'nylon guitar': keys({ program: 24, group: 'lead', centre: 60, voice: ['string', { bright: 0.42, sustain: 4.8, pick: 0.2, body: 'guitar', noise: 0.12 }], level: -5.5, strum: 0.016, is: /nylon|spanish|classical guitar|^guitar$/ }),
+  'steel guitar': keys({ program: 25, centre: 57, voice: ['string', { bright: 0.68, sustain: 7, pick: 0.14, body: 'guitar', noise: 0.25 }], strum: 0.018, is: /(?:steel|acoustic|folk|western) ?(?:string)? ?guitar/ }),
+  'clean guitar': keys({ program: 27, centre: 60, voice: ['string', { bright: 0.55, sustain: 7.5, pick: 0.15, body: 'electric', noise: 0.12 }], fx: { chorus: 0.35, cab: 0.4 }, strum: 0.012, delay: 0.12, is: /clean guitar|electric guitar|jazz guitar|muted guitar|funk guitar/ }),
   'distorted guitar': keys({ program: 30, centre: 47, voice: ['string', { bright: 0.75, sustain: 6, pick: 0.12, body: 'electric', noise: 0.15 }], fx: { amp: 1, double: 1 }, power: true, level: -4.5, reverb: 0.1, duck: 0.05, is: /dist(?:orted|ortion)? guitar|metal guitar|power ?chords?|heavy guitar|crunch|overdrive|rock guitar/ }),
   'lead guitar': lead({ program: 29, centre: 69, voice: ['string', { bright: 0.8, sustain: 7, pick: 0.12, body: 'electric', noise: 0.1, vib: 1 }], fx: { amp: 0.8 }, level: -5, delay: 0.25, is: /lead guitar|guitar solo/ }),
-  harp: lead({ program: 46, centre: 67, voice: ['string', { bright: 0.4, sustain: 3.6, pick: 0.35, body: 'guitar', noise: 0.03 }], level: -7, reverb: 0.4, is: /harp$/ }),
-  pizzicato: lead({ program: 45, centre: 64, voice: ['string', { bright: 0.28, sustain: 0.42, pick: 0.3, body: 'upright', noise: 0.1 }], level: -6.5, reverb: 0.35, is: /pizz/ }),
+  harp: lead({ program: 46, centre: 67, voice: ['string', { bright: 0.4, sustain: 5.5, pick: 0.35, body: 'guitar', noise: 0.03 }], level: -7, reverb: 0.4, is: /harp$/ }),
+  pizzicato: lead({ program: 45, centre: 64, voice: ['string', { bright: 0.28, sustain: 1, pick: 0.3, body: 'upright', noise: 0.1 }], level: -6.5, reverb: 0.35, is: /pizz/ }),
   timpani: bass({ program: 47, centre: 43, level: -3, duck: 0, voice: ['modes', { set: 'timpani', decay: 1.5 }], reverb: 0.4, is: /timp/ }),
   // Between and beneath
   riser: { group: 'fx', program: 119, centre: 60, level: -11, reverb: 0.3, delay: 0, duck: 0.2, voice: ['riser', {}], is: /riser|uplift|sweep up|build/ },
