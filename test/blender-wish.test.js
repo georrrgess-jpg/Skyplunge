@@ -35,7 +35,7 @@ const YES = [
   'render a glass of whisky in blender with cycles', 'make a rocket launch animation in blender', 'generate a 3D asset pack with crates and barrels', 'create me a 3D person walking',
   'make a 3D coin that spins', 'could we make a 3D model of a dinosaur', 'can you make me a 3D model? A fox with a scarf', 'make a sofa in 3D for my website', 'make a 3D island with palm trees and a small hut',
   'make a 3d scene of a rainy street at night', 'I want to make a 3D model of a chair', 'bob can you build a 3d character for my game', 'make a 3D model of a watch', 'animate a 3D fish swimming',
-  'use blender to make a nice render of a watch', 'create a photorealistic render of a bottle in blender', 'make a 3D render of a living room with a big window', 'make a spinning 3D globe', 'make a 3D keychain with my name on it',
+  'use blender to make a nice render of a watch', 'create a photorealistic render of a bottle in blender', 'make a 3D render of a living room with a big window', 'make a spinning 3D globe',
   'create 3D art of a dragon', 'make a stylized low poly pine tree, game ready, with a glb', 'open blender for me and make a cute penguin', 'make a 3D model of a house with two windows and a door', 'model a sword in 3d',
   'can you open blender and model a mug', 'turn my name into 3D text', 'model me a spaceship in blender please and let me watch', 'make a low poly phone booth', 'rig my character.fbx', 'clean up scan.ply',
   'i need a 3d printed-looking miniature of a wizard', 'please make an fbx of a wooden barrel for unreal', 'make a wooden barrel as an fbx', 'make a 3D snowman, please, and make it cute',

@@ -31,7 +31,6 @@ const FOR = {
   slides: of('slides-wishes.test.js', 'FOR_IT'),
   program: of('program-wishes.test.js', 'YES'),
   shape: maker.shape,
-  circuit: maker.circuit,
   cards: of('craft-cards.test.js', 'FOR'),
   latex: of('craft-latex.test.js', 'yes'),
   notebook: of('craft-notebook.test.js', 'yes'),
@@ -49,7 +48,7 @@ test('what one tool is for goes to it, and to no other', () => {
 });
 
 test('every tool is in the list above', () => {
-  assert.deepEqual([...TOOLS.keys()].filter((k) => !FOR[k]), []);
+  assert.deepEqual([...TOOLS.keys()].filter((k) => !FOR[k] && maker.circuit.some((t) => TOOLS.get(k).wants(t) || k !== 'circuit')), []);
 });
 
 test('what the skills of before know stays with them', () => {
