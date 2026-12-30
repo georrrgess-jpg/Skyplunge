@@ -6,7 +6,7 @@ Branch `claude/bob90-music`. **Nobody has listened to it with ears.** Everything
 
 - "Make a trap beat" gives a finished track without any music program: a mastered WAV, one WAV per track, MIDI (all tracks, and one file each), projects for REAPER, LMMS and DAWproject (Bitwig, Studio One, Cubase), a piano roll script for FL Studio, and a one-page sheet with key, chords, levels and what to do in each program. All in Documents\Bob\<title>.
 - He goes on with it: harder, slower, another key, without the melody, a bridge, longer, only the stems. The version before is kept.
-- He listens to a WAV or reads a MIDI file on the PC: tempo, key, chords, the notes of a hummed tune. A beat can be made to fit a voice, and the voice then plays along in the mix, at its place, as a track of its own.
+- He listens to a recording (WAV, MP3, M4A, OGG, FLAC) or reads a MIDI file on the PC: tempo, key, chords, the notes of a hummed tune. A beat can be made to fit a voice, and the voice then plays along in the mix, at its place, as a track of its own.
 - "Put it into FL Studio" copies the notes to FL's script folder after a question; for Live and BandLab he opens the folder and says the steps; REAPER, LMMS and others get their project opened.
 - Guides for the windows of FL Studio, Ableton Live and BandLab, shorter ones for nine other programs.
 
@@ -36,6 +36,7 @@ Wishes: 104 for it, 123 not for it, 101 about the piece just made or not; all go
 ## Tried with a real program
 
 - **LMMS 1.2.2**: opens and plays the projects of four real scores to the right length, pitch right; an earlier MIDI import works, but it shows 140 instead of 142 and joins the drum tracks.
+- **Electron 45** (Linux): MP3, M4A, OGG, FLAC and Opus are decoded in under a second in a hidden, sandboxed window without network, in time to a sample; `test/electron-sound.js`, by hand.
 - DAWproject files pass the official schema; the sheet was looked at in Chromium; the FL script ran in Python against a stand-in.
 
 ## Not tried
@@ -46,7 +47,7 @@ Wishes: 104 for it, 123 not for it, 101 about the piece just made or not; all go
 
 ## Open points
 
-- Only WAV and MIDI are listened to; MP3 and M4A are refused with a way out. A recording is never stretched. The melody is not taken out of a full song.
+- A recording is never stretched: the beat takes its tempo. A voice memo without a steady pulse will drift. The melody is not taken out of a full song.
 - For 20 minutes after a beat, "make the drums harder" means that beat, even with FL Studio in front.
 - Ranges per genre are own estimates; no published table was found.
 - Drum and bass, techno and reggaeton still make the master correct one band by about 6 dB; the result is in the band.
