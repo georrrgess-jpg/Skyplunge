@@ -261,6 +261,22 @@ on('a piece says which thing is meant: the last slide, the drums, the headline',
   assert.equal(last(w), 'I’ll change “poster for my yard sale”.', 'a beat has no date');
 });
 
+on('“undo that” right after a change brings back the version before, and presses no key in another window', {}, async (w) => {
+  await w.tell('make a poster for my yard sale');
+  await w.over();
+  await w.tell('make it darker');
+  await w.over();
+  const before = w.asked.length;
+  await w.tell('undo that');
+  await w.over(); // it may be back before he has said that he is at it
+  assert.ok(w.told.some((c) => c.text === 'Bringing back the version before of “poster for my yard sale”.'));
+  assert.match(last(w), /^“poster for my yard sale” is back to the version before\./);
+  assert.equal(w.asked.length, before, 'without a request');
+  await w.tell('what time is it?');
+  await w.tell('undo that');
+  assert.equal(last(w), 'Undone', 'something else came after it, so it is meant as ever');
+});
+
 on('what was stopped or paused can go on', {}, async (w) => {
   await w.tell('make a beat, a logo and an essay about jazz');
   await w.tell('pause everything');

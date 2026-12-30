@@ -14,6 +14,8 @@ const KEEP = /^(?:(?:no|stop|sorry|hold on|never ?mind|on second thought)[, ]+)*
 /** "Go on", "continue with them": said to nothing but what was paused or stopped. */
 const GOES_ON = /^(?:continue|go on|carry on|resume|unpause|keep going|proceed|go ahead)(?: (?:now|again|working|then))*(?: with (?:them|it|that|everything|all(?: of (?:it|them))?|(?:the|my|your) (?:jobs?|work|rest)))?(?: again)?$/i, goesOn = (text) => GOES_ON.test(tidy(text).replace(/^(?:yes|yeah|you can)[, ]+/i, ''));
 const WHAT_OF = /^(?:(?:so|and|hey|bob|ok(?:ay)?|wait)[, ]+)*(?:what (?:happened|became|is|'s) (?:to|of|with|up with) (?:my|the|your|all the) (?:jobs?|work|things)|where (?:are|is|did) (?:my|the|all the) (?:jobs?|work|things)(?: go)?|what did you (?:stop|drop|cancel))\W*$/i;
+/** "Undo that", "I liked it better before": right after a change of something that he made. */
+const UNDOES = /^(?:(?:no|oh|hm+|well|ok(?:ay)?|actually|sorry|bob|wait)[, ]+)*(?:(?:undo|revert|reverse|take back) (?:it|that|this|(?:that|the|your) (?:last |latest )?(?:change|edit|step|one|thing))|(?:change|turn|put|make) (?:it|that) (?:back|(?:back )?(?:to )?(?:how|the way|what|like) it was(?: before)?)|i (?:liked|preferred) (?:it|that|the (?:old|last|first) (?:one|version)) (?:better|more)(?: before)?|(?:it|that) (?:was|looked|sounded) (?:better|nicer) before)\W*$/i, takesBack = (text) => UNDOES.test(tidy(text));
 const kept = (text) => KEEP.exec(tidy(text))?.[1] || '';
 const re = (s) => new RegExp(`^${s}$`, 'i');
 const THE = "((?:the|my|that|this|your|our) [^,]{2,50}?|it|that|this|(?:the )?(?:one|thing|job|stuff|work) (?:in|with|on) [^,]{2,30}?)";
@@ -239,4 +241,4 @@ function picked(text, items) {
 /** Whether a sentence names another one of theirs: "turn the essay into a poem" is not about the photo that was made last. */
 const names = (text, list, one) => phrases(tidy(text)).some((ph) => { const all = who(ph, list).filter((x) => ph.split(' ').slice(1).some((w) => `${x.title} ${x.text}`.toLowerCase().includes(w.toLowerCase()))); return all.length > 0 && !all.some((x) => x.title === one); });
 
-module.exports = { aware, names, goesOn, kept, WHAT_OF, who, picked };
+module.exports = { aware, takesBack, names, goesOn, kept, WHAT_OF, who, picked };
