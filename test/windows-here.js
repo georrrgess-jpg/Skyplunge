@@ -48,13 +48,19 @@ module.exports = async ({ app, windows, eyes }) => {
     const out = nativeImage.createFromPath(path.join(dir, 'Bob', files[0]));
     assert.deepEqual(out.getSize(), { width: frame.w, height: frame.h });
     assert.ok(out.toBitmap().some((b) => b < 90), 'export contains ink');
+    // As in the app, which looks every 32 ms and reads everything about once a second.
+    const within = async (ms, what) => {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(32)) {
+        await tick();
+        if (await what()) return true;
+      }
+      return false;
+    };
+    const looks = () => wc.executeJavaScript('document.getElementById("here")?.innerHTML ?? ""'), before = await looks();
     first.y += 52;
-    await tick();
-    assert.ok(await drawn());
+    assert.ok(await within(2500, async () => (await drawn()) && (await looks()) !== before), 'the line follows what it points at');
     shown = [first];
-    await tick();
-    await sleep(250);
-    assert.ok(!await drawn(), 'missing second endpoint hides the whole comparison');
+    assert.ok(await within(2500, async () => !await drawn()), 'missing second endpoint hides the whole comparison');
     await say('Clear');
     assert.ok(!api.up);
     console.log('PASS  Here overlay, added line, PNG, scroll and loss');
