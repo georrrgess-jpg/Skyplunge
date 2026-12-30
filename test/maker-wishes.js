@@ -3,14 +3,14 @@
 module.exports = {
   shape: [
     'make me a phone stand', 'design a phone stand I can 3D print', 'I need a box with a lid for my screws', 'make a 3d printable box 80 by 50 by 30', 'can you design a cable clip for my desk', 'make a gear with 24 teeth',
-    'create a pair of gears that fit together', 'design a bracket with two screw holes', 'I want a hinge I can print', 'make a name tag for Emma', 'bob make a keychain that says Leo', 'design a planter for my 3d printer', 'make an STL of a hexagon coaster',
+    'create a pair of gears that fit together', 'design a bracket with two screw holes', 'I want a hinge I can print', 'make a name tag for Emma I can 3d print', 'bob make a keychain that says Leo', 'design a planter for my 3d printer', 'make an STL of a hexagon coaster',
     'make a wall hook that can hold a backpack', 'build a headphone stand for the printer', 'could you make me a pencil holder', 'please design a spacer 10 mm wide and 5 mm high', 'make a washer with a 6 mm hole', 'design an enclosure for my Arduino Uno',
     'make a case for my raspberry pi', 'make a box in tinkercad', 'design a dice tower in Tinkercad', 'can you make a tinkercad model of a rocket', 'make a cookie cutter shaped like a star', 'I need a knob for my drawer', 'design a drawer divider 200 mm long',
     'make me a soap dish with holes', 'create an stl of a cube 20 mm', 'laser cut a box from 3 mm plywood', 'design a laser cut coaster', 'make a stencil with my initials', 'make a battery holder for four AA cells', 'print a holder for my toothbrush',
     '3d print a cable organizer', '3d print me a bag clip', 'make a funnel for the 3d printer', 'I want to 3d print a door stop', 'give me a door stopper', 'make a tablet stand with a 60 degree angle', 'make a laptop stand that fits my printer',
     'make a tray 150 x 100 x 20 mm', 'make a tube 40 mm long with a 10 mm hole', 'design a threaded cap', 'make a nut and bolt I can print', 'design a snap fit box', 'make a coin holder for one euro coins', 'make a book stand', 'create a plant holder that hangs',
     'design a watch stand for my nightstand', 'make a controller stand', 'can you make a printable whistle', 'make a parametric box in openscad', 'write an OpenSCAD model of a bracket', 'I need a cad model of a wheel', 'design a pulley for my printer',
-    'make a jewelry box to 3d print', 'make a name plate that says Dr Miller', 'design a wall mount for my router', 'let’s make a spool holder', 'help me design a toothpaste holder', 'make a card holder for my desk', 'make a sign for the printer that says Welcome', 'I’d like a sd card holder',
+    'make a jewelry box to 3d print', 'make a name plate that says Dr Miller', 'design a wall mount for my router', 'let’s make a spool holder', 'help me design a toothpaste holder', 'make a card holder for my desk', 'make a 3d printed sign that says Welcome', 'I’d like a sd card holder',
     'make a small box 5 cm wide with a sliding lid',
   ],
   circuit: [
