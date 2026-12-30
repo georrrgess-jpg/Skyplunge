@@ -123,7 +123,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       const face = ({ j, p }) => ({ title: p.title, kind: 'craft', state: 'done', lines: [], picture: dataOf(p.picture, 'small'), about: [craft.tools.get(p.tool)?.name, p.version > 1 && `version ${p.version}`].filter(Boolean).join(' · '), score: number(p.score), job: j.id });
       if (list.length > 1) return card && { ...card, items: card.items.map((item) => { const x = things.find((y) => y.p && (y.j.title === item.title || y.p.title === item.title)); return x ? { ...item, ...face(x) } : item; }) };
       const [{ p }] = things, file = p.files.find((f) => fs.existsSync(f.path))?.path;
-      return { type: 'jobs', items: [face(things[0])], acts: [{ label: 'Change something', send: 'island:home', data: `studio#${p.id}` }, ...(file ? [{ label: 'Open', send: 'island:open', data: file }] : []), ...(card?.acts || []).filter((a) => a.label === 'Undo')] };
+      return { type: 'jobs', items: [face(things[0])], acts: [...(file ? [{ label: 'Open', send: 'island:open', data: file }] : []), { label: 'Change something', send: 'island:home', data: `studio#${p.id}` }, ...(card?.acts || []).filter((a) => a.label === 'Undo')] };
     };
     jobs.cardOf.dressed = true;
   }

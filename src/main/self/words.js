@@ -127,7 +127,7 @@ const SETTINGS = {
     values: { strict: 'strict|on|as strict as (?:possible|you can)', off: 'off|none', auto: 'auto|automatic|normal|usual' },
     wants: [['(?:be|judge) (?:very |really )?(?:strict|harsh)(?:er)? (?:with|about) (?:what|the things) you make', 'strict'], ['(?:just )?(?:give|show) me your first version(?: only)?(?: from now on)', 'off']],
     brief: (v) => ({ auto: 'a look over what I make', strict: 'a strict look at what I make', off: 'my first version as it is' })[v],
-    now: (v) => ({ auto: 'I look over what I make and better it once or twice.', strict: 'I’m strict with what I make now: up to four rounds, until I’d give it a 9.', off: 'You get my first version now, quick and cheap.' })[v],
+    now: (v) => ({ auto: 'I look over what I make and improve it once or twice.', strict: 'I’m strict with what I make now: up to four rounds, until I’d give it a 9.', off: 'You get my first version now, quick and cheap.' })[v],
   },
   craftOpen: {
     is: 'opening what I’ve made', say: '(?:opening|open) (?:what|the things|everything) you(?:\'ve| have)? ?(?:made|make)(?: by yourself| for me)?|opening finished things', own: true,

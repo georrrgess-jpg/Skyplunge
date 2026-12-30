@@ -82,7 +82,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
   const begin = tried(async (text, tool = withTool, more = {}) => {
     const next = await call('begin', { text, tool, ...more });
     take(next);
-    if (!next.elsewhere) work.scrollIntoView({ block: 'nearest', behavior: ui.calm() ? 'auto' : 'smooth' });
+    if (!next.elsewhere) work.scrollIntoView({ block: 'start', behavior: ui.calm() ? 'auto' : 'smooth' });
   });
   const wish = speak({ label: 'What shall I make?', placeholder: 'A low-poly fox on a tree stump, ready for the web', send: 'Make it', kind: 'flow', rows: 1, most: 2000, run: (text) => call('begin', { text, tool: withTool }).then(take) });
   const chooser = h('div', { class: 'st-with' }), ideas = h('div', { class: 'says' }), others = button('Other ideas', () => ((turn += 1), drawIdeas(true)), 'quiet');
@@ -114,7 +114,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
   const work = h('section', { class: 'group st-work', hidden: true, 'aria-label': 'What I’m making now' }), working = new Map();
   /** The card of one job. It stays the same element for as long as the job lasts, as somebody may be writing in it. */
   function workCard(id) {
-    let job = null, picked = 0, drawnN = 0, drawnOf = {};
+    let job = null, picked = 0, drawnN = -1, drawnOf = {};
     const same = (part, value) => { const key = JSON.stringify(value); return drawnOf[part] === key || ((drawnOf[part] = key), false); };
     const glass = h('div', { class: 'st-glass' }), strip = h('div', { class: 'st-strip', role: 'group', 'aria-label': 'Versions so far' }), state = h('p', { class: 'st-state' }), title = h('h3', {}), step = h('p', { class: 'st-step', 'aria-live': 'polite' }), stages = h('div', {});
     const found = h('p', { class: 'st-found', hidden: true }), question = h('div', { class: 'st-question', role: 'group', hidden: true }), keys = h('div', { class: 'acts' });
@@ -148,7 +148,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
       const wrong = best?.findings.slice(0, 3) || job.versions.at(-1)?.findings.slice(0, 3) || [];
       if (!same('found', [wrong, best?.score])) {
         found.hidden = !wrong.length;
-        found.replaceChildren(h('b', {}, 'What I still want to better: '), wrong.join(', '));
+        found.replaceChildren(h('b', {}, 'What I still want to improve: '), wrong.join(', '));
       }
       if (!same('question', job.question)) {
         question.hidden = !job.question;
@@ -159,7 +159,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
       }
       if (!same('strip', [withPicture.map((v) => [v.n, v.score]), picked])) {
         strip.hidden = withPicture.length < 2;
-        strip.replaceChildren(...withPicture.map((v) => h('button', { 'aria-pressed': String((picked || last.n) === v.n), 'aria-label': `Version ${v.n}${v.score !== null ? `, score ${points(v.score)}` : ''}`, onclick: () => ((picked = v.n === last.n ? 0 : v.n), card.draw(job)) }, photo({ job: id, n: v.n }, job.kind), h('span', {}, v.score === null ? `${v.n}` : points(v.score)))));
+        strip.replaceChildren(...withPicture.map((v) => h('button', { 'aria-pressed': String((picked || last.n) === v.n), 'aria-label': `Version ${v.n}${v.score !== null ? `, score ${points(v.score)}` : ''}`, onclick: () => ((picked = v.n === last.n ? 0 : v.n), card.draw(job)) }, photo({ job: id, n: v.n }, job.kind), h('span', {}, v.score === null ? `Version ${v.n}` : points(v.score)))));
       }
       if (!same('keys', job.state)) keys.replaceChildren(
         button('Stop', tried(() => ask('crew', 'drop', id)), 'quiet danger'),
@@ -305,7 +305,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
 
     const cards = h('div', { class: 'st-versions' }, ...versions.map((r) => h('button', { 'data-n': String(r.n), 'aria-pressed': 'false', class: r.best ? 'best' : '', onclick: () => show(r.pictured ? { n: r.n } : {}, `version ${r.n}`) },
       photo(r.pictured ? { id: p.id, v: `${p.version}:${p.at}`, n: r.n } : null, p.kind), h('span', { class: 'st-line' }, h('b', {}, `Version ${r.n}`), r.best && h('span', { class: 'st-kept' }, icon(...KEPT), 'Kept'), score(h, r.score)),
-      h('small', {}, r.asked && r.v > 1 ? h('em', {}, `You: ${r.asked}`) : '', r.findings.length ? `${first(r.findings.slice(0, 3).join(', '))}.` : r.score !== null ? 'Nothing left to better.' : ''))));
+      h('small', {}, r.asked && r.v > 1 ? h('em', {}, `You: ${r.asked}`) : '', r.findings.length ? `${first(r.findings.slice(0, 3).join(', '))}.` : r.score !== null ? 'Nothing left to improve.' : ''))));
     const use = button('Use it in…', () => ui.menu(use, [
       { text: 'A document', icon: icon(...SIGNS.page), run: tried(async () => (await call('use', { id: p.id, as: 'document' }), toast('I’m writing a page about it.', ['Show me', () => go('crew')]))) },
       { text: 'Slides', icon: icon(...SIGNS.slides), run: tried(async () => (await call('use', { id: p.id, as: 'slides' }), toast('I’m making slides about it.', p.slides ? ['Show me', close] : ['Show me', () => go('crew')]))) },
@@ -325,7 +325,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
       h('div', { class: 'st-show' },
         h('div', { class: `st-look${p.sound && !p.pictured ? ' heard' : ''}` }, p.sound && !p.pictured ? null : glass, old, p.sound ? sound.el : null, sheets, turnTo && bar),
         h('div', { class: 'st-verdict' },
-          ring && h('div', { class: 'st-sum' }, ring, h('div', {}, h('h2', {}, p.score >= 8 ? 'Up to my standard' : p.score >= 5 ? 'Good, not perfect' : 'Not good enough yet'), h('p', {}, p.findings.length ? `Still to better: ${p.findings.slice(0, 3).join(', ')}.` : 'I looked it over as a strict expert and found nothing left to better.'))),
+          ring && h('div', { class: 'st-sum' }, ring, h('div', {}, h('h2', {}, p.score >= 8 ? 'Up to my standard' : p.score >= 5 ? 'Good, not perfect' : 'Not good enough yet'), h('p', {}, p.findings.length ? `Still to improve: ${p.findings.slice(0, 3).join(', ')}.` : 'I looked it over as a strict expert and found nothing left to improve.'))),
           p.points.length ? h('ul', { class: 'st-points' }, ...p.points.map((x) => { const li = h('li', { title: x.why }, h('span', {}, x.name), h('b', {}, points(x.score)), h('i', { class: tone(x.score) }), x.why && h('small', {}, x.why)); li.style.setProperty('--part', `${(x.score || 0) * 10}%`); return li; })) : null,
           p.facts.length ? h('dl', { class: 'st-facts' }, ...p.facts.map(([k, v]) => h('div', {}, h('dt', {}, first(k)), h('dd', {}, v)))) : null,
           p.canChange && h('div', { class: 'st-change' }, h('h2', {}, 'Change something'), change.el, h('p', {}, 'The files you have now are kept beside the new ones.')))),

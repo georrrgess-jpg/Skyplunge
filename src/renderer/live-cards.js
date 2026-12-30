@@ -53,7 +53,10 @@ const news = (card) => make('div', 'news', make('ol', '', ...card.items.map((t) 
 /** Something he made: its picture, with what, and how good it is */
 function thing(item) {
   const img = /^data:image\/(?:png|jpeg);base64,/.test(item.picture || '') ? make('img') : null, rated = Number.isFinite(item.score);
-  if (img) (img.src = item.picture), (img.alt = '');
+  if (img) {
+    img.onload = () => img.classList.toggle('whole', img.naturalWidth < img.naturalHeight * 1.45); // a poster is not cut
+    Object.assign(img, { src: item.picture, alt: '' });
+  }
   return make('div', 'thing', img, item.about || rated ? make('footer', '', make('span', '', item.about || ''), rated ? make('strong', '', `${Number.isInteger(item.score) ? item.score : item.score.toFixed(1)} out of 10`) : null) : null);
 }
 
