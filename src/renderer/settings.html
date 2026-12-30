@@ -84,7 +84,7 @@
           <div class="seg" id="approval" role="radiogroup" aria-label="Ask before acting"><button data-v="risky">Risky steps</button><button data-v="always">Every step</button><button data-v="never">Never</button></div></div>
         <div class="line" data-find="check verify second look mistakes"><span>Check my own work<small id="checkHelp"></small></span>
           <div class="seg" id="check" role="radiogroup" aria-label="Check my own work"><button data-v="long">Long jobs</button><button data-v="always">Every job</button><button data-v="off">Never</button></div></div>
-        <div class="line" data-find="critic polish strict quality score rounds better"><span>Critic mode<small id="criticHelp"></small></span>
+        <div class="line" data-find="critic polish strict quality score rounds better studio judge look over"><span>Critic mode<small id="criticHelp"></small></span>
           <div class="seg" id="critic" role="radiogroup" aria-label="Critic mode"><button data-v="auto">By pace</button><button data-v="strict">Strict</button><button data-v="off">Off</button></div></div>
         <div class="line" data-find="proactive suggestions offers next step think ahead"><span>Think ahead<small id="forwardHelp"></small></span>
           <div class="seg" id="forward" role="radiogroup" aria-label="Think ahead"><button data-v="quiet">Only when asked</button><button data-v="normal">Now and then</button><button data-v="eager">Often</button></div></div>
@@ -93,6 +93,11 @@
         <label class="line" data-find="how long time estimate minutes before job announce"><span>Say how long a job will take<small>Before jobs over half a minute or two cents. When this is off, I only say it when you ask.</small></span><input class="switch" id="sayTimes" type="checkbox" role="switch"></label>
         <label class="line" data-find="learn mistakes corrections lessons"><span>Learn from your corrections<small>When you put me right, I remember it. You can read it all on the Memory page.</small></span><input class="switch" id="learning" type="checkbox" role="switch"></label>
         <label class="line" data-find="keyboard shortcuts faster quicker keys tips save time"><span>Quicker ways<small>I count which buttons you press on this PC only. When keys would save you time, I show them once.</small></span><input class="switch" id="quicker" type="checkbox" role="switch"></label>
+      </div>
+      <h3>What I make for you</h3>
+      <div class="card">
+        <label class="line" data-find="studio open finished made things files by themselves automatically"><span>Open what I’ve made<small>As soon as something from the Studio is ready. When this is off, you open it yourself.</small></span><input class="switch" id="craftOpen" type="checkbox" role="switch"></label>
+        <div class="line" data-find="studio programs blender music photoshop start allowed apps tools"><span>Programs I work in<small>Which ones I found on this PC, and which I may start by myself.</small></span><button type="button" class="btn" id="openStudio">Open Studio</button></div>
       </div>
       <h3>While you are at the PC</h3>
       <div class="card">

@@ -6,7 +6,7 @@
 //   ctx.parts.critic.of(id) => { score, points: [{ name, score, why }], findings, rounds: [{ n, score, picture }] } or null
 //        id is that of a thing on the shelf (../craft/shelf.js) or of the job that wrote or judged a text; before: the last change
 //        was not judged any more, so that score and points are those of the version before it
-//   ctx.parts.critic.guide(job, tool, signal, project) => { plan, spent, hurry, taste, ask }, to be spread into make() of ../craft/maker.js
+//   ctx.parts.critic.guide(job, tool, signal, project) => { plan, spent, hurry, taste, examine }, to be spread into make() of ../craft/maker.js
 //   ctx.parts.critic.keep(entry, made, { tool, job })     what the rounds have come to, once it is on the shelf
 //   ctx.parts.critic.list(), .drop(id), .taste.list(), .taste.drop(id)      what is kept, see saved.js
 const path = require('path');
@@ -66,7 +66,7 @@ module.exports = (ctx) => {
   function guide(job, tool, signal, project = null) {
     const p = plan(job), kind = tool.critic || 'any', was = !!job.fast;
     if (project && !job.once) learn(job.text, kind);
-    return { plan: p, taste: taste(kind), spent: () => job.spent?.usd || 0, hurry: () => !!job.fast && !was, ask: asker(job, signal) };
+    return { plan: p, taste: taste(kind), spent: () => job.spent?.usd || 0, hurry: () => !!job.fast && !was, examine: asker(job, signal) };
   }
 
   /** What the rounds have come to, for the card, the window and “why only a 5?”. */

@@ -13,6 +13,7 @@ const MENDS = 4; // so often a source that does not run is given back
 const TURNS = 16;
 const FEED = 3200; // letters of a message of the program that the model gets
 const PRAISE = 8.5; // a maker that gives itself so much at the first look is not believed without a second one
+const SHOWN = 4; // pictures of what the user has named, before the first word
 const ASKS = 4; // findings that go back in one round: more at a time are mended worse
 
 /** @param judged somebody else gives the verdicts */
@@ -35,26 +36,29 @@ const brief = (s) => (s.length > FEED ? `${s.slice(0, FEED / 4)}\n…\n${s.slice
 const facts = (made) => (Object.keys(made.facts || {}).length ? ` Measured: ${Object.entries(made.facts).map(([k, x]) => `${k} ${x}`).join(', ')}.` : '');
 
 /**
- * @param o { tool, request, given: what other jobs brought, ready: what tool.prepare found, project: { source, title } to go on with, dir: an empty folder of its own,
+ * @param o { tool, request, given: what other jobs brought, ready: what tool.prepare found (without it the tool is asked here), project: { source, title } to go on with, dir: an empty folder of its own,
  *   plan: how far the critic goes, see critic.plan(), and rounds: how often he may send it back at most,
- *   think(input, { stuck, first }) => reply, ask(input, { judge }) => reply of the judge, when it goes another way, critic: see ../critic, craft, program, signal, step(text),
+ *   think(input, { stuck, first }) => reply, examine(input, { judge }) => reply of the judge, when it goes another way, critic: see ../critic, craft, program, signal, step(text),
+ *   ask(question, { key }) => whether they said yes, for the tool, files: the finder of ../toolkit/found.js, hear(wav) => what is said in it,
  *   spent: () => dollars so far, hurry: () => they want it now, taste: what they have said of such things }
  * @returns { title, source, options, files, pictures, facts, notes, score, points, findings, rounds, said, why, looks: [{ n, score, points, picture }] }
  */
-async function make({ tool, request, given = '', ready = {}, project = null, dir, rounds, plan = null, think, ask = think, critic, craft, program = null, signal, step = () => {}, spent, hurry, taste = '', now }) {
+async function make({ tool, request, given = '', ready = null, project = null, dir, rounds, plan = null, think, examine = think, critic, craft, program = null, signal, step = () => {}, ask = async () => false, files = null, hear = null, spent, hurry, taste = '', now }) {
+  ready ||= (await tool.prepare?.({ request, project, given, after: [], inputs: [], dir, signal, step, ask, files, hear, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how }) })) || {};
   const course = new critic.Course(plan ? { ...plan, rounds: Math.min(plan.rounds, rounds ?? plan.rounds) } : { rounds: rounds ?? 1 }, { spent, hurry, now }), { own, glance } = course.plan, kind = tool.critic;
   const head = [
     { role: 'developer', content: [said(COMMON(tool, own) + tool.brief.trim())] },
-    { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, project?.brief && `At the start it was asked for as: ${project.brief}`, taste && `What they have said of such things before, so do it right away:\n${taste}`].filter(Boolean).join('\n\n'))] },
+    { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, (given || ready.given) && `Known already:\n${[given, ready.given].filter(Boolean).join('\n\n')}`, project?.brief && `At the start it was asked for as: ${project.brief}`, taste && `What they have said of such things before, so do it right away:\n${taste}`].filter(Boolean).join('\n\n')), ...(ready.pictures || []).slice(0, SHOWN).map((f) => critic.picture(f))] },
   ];
-  let source = project?.source || '', title = project?.title || '', options = { ...project?.options }, last = null, mends = 0, news = null, fault = '', told = '', pushed = false, usual = false;
+  let source = project?.source || '', title = project?.title || '', options = { ...project?.options, ...ready.options }, last = null, mends = 0, news = null, fault = '', told = '', pushed = false, usual = false;
   const { versions } = course;
-  const words = (v) => (tool.words && v.words) || '';
+  const about = (text, chosen, into) => ({ source: text, title: title || tool.name, options: chosen, dir: into, program, signal, step, project, request, given, ready, ask, hear, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+  const words = (v) => (tool.words && v.words) || '', shown = (v) => (tool.eye === false ? [] : v.pictures || []); // one with eye: false is judged by its figures
   /** A judge who sees nothing but the wish, the picture and the figures. What he can not see he does not judge, and one that does not answer stops nothing. */
   async function judge(v, { small = false, than = null } = {}) {
     step(small ? 'Taking a last look' : 'Looking at it as a critic');
     try {
-      return await critic.judge({ kind, request: project?.brief ? `${request}\n(It is a change to what was asked for as: ${project.brief})` : request, v: { ...v, words: words(v) }, before: than && { ...than, words: words(than) }, small, taste, signal, think: ask });
+      return await critic.judge({ kind, request: project?.brief ? `${request}\n(It is a change to what was asked for as: ${project.brief})` : request, v: { ...v, words: words(v), pictures: shown(v) }, before: than && { ...than, words: words(than), pictures: shown(than) }, small, taste, signal, think: examine });
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
       console.error('Critic:', e.message);
@@ -62,7 +66,7 @@ async function make({ tool, request, given = '', ready = {}, project = null, dir
     }
   }
   const measured = (v) => v.local.findings.length && `Found by measuring:\n- ${v.local.findings.map((f) => `${f.at ? `${f.at}: ` : ''}${f.what}${f.fix ? `. ${f.fix}` : ''}`).join('\n- ')}`;
-  const pictures = (v, small) => (v.pictures || []).slice(0, small ? 1 : 2).map((f) => critic.picture(f, { small, shrink: critic.shrink }));
+  const pictures = (v, small) => shown(v).slice(0, small ? 1 : 2).map((f) => critic.picture(f, { small, shrink: critic.shrink }));
   /** What the maker is told of a version, with its picture. */
   const report = (v, verdict = '') => [said([`It ran.${facts(v)}`, v.notes?.length && `Notes: ${v.notes.join(' ')}`, measured(v), words(v) && `What it says now:\n${brief(words(v))}`, verdict || critic.rubric(kind, request)].filter(Boolean).join('\n\n')), ...pictures(v, own)];
   /** The examiner's verdict in the maker's hands. */
@@ -113,7 +117,7 @@ async function make({ tool, request, given = '', ready = {}, project = null, dir
     }
     if (reply.cannot) { course.why ||= 'said'; break; }
     title ||= reply.title;
-    options = { ...options, ...reply.options };
+    options = { ...options, ...reply.options, ...ready.options };
     try {
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
@@ -122,13 +126,13 @@ async function make({ tool, request, given = '', ready = {}, project = null, dir
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
       const into = path.join(dir, `v${versions.length + 1}`);
       fs.mkdirSync(into, { recursive: true });
-      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, given, ready, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+      const made = await tool.make(about(source, options, into));
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
       fault = '';
       const than = course.top, v = course.add({ ...made, source, options: { ...options }, local: await critic.measure({ kind, request, made, source, ready }), score: null, findings: [] });
       last = v;
       told = '';
-      const nothing = !(made.pictures || []).length && !words(v); // nothing that a second look could tell
+      const nothing = !shown(v).length && !words(v); // nothing that a second look could tell
       if (nothing && !v.local.findings.length) { course.why = 'unseen'; break; }
       if (own && course.plan.rounds && !course.hurry()) {
         const verdict = await judge(v, { than }), { worse } = course.judged(v, verdict, than);
@@ -159,6 +163,20 @@ async function make({ tool, request, given = '', ready = {}, project = null, dir
   const end = versions.at(-1), before = versions.length > 1 ? critic.best(versions.slice(0, -1)) : null;
   if (glance && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
   const pick = course.best;
+  // What takes long and nobody has to look at, such as the files for a printer, is only made of the version that stays.
+  if (tool.finish) {
+    const into = path.join(dir, 'whole');
+    fs.mkdirSync(into, { recursive: true });
+    step('Writing the files');
+    try {
+      const { files: all, facts: figures, notes, tells } = await tool.finish(about(pick.source, pick.options, into));
+      Object.assign(pick, { files: all, ...(figures && { facts: figures }), ...(notes && { notes }), ...(tells && { tells }) });
+    } catch (e) {
+      if (signal?.aborted) throw new Error('stopped');
+      console.error('Craft:', tool.key, e.message); // what was looked at is there, and better than nothing
+      pick.tells = [...(pick.tells || []), 'I couldn’t write all of its files, only those you find there.'];
+    }
+  }
   return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '', findings: pick.findings, points: pick.points || [], turns: course.sent, why: course.why, looks: course.rounds };
 }
 

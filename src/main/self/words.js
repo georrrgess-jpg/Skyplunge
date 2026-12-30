@@ -123,15 +123,21 @@ const SETTINGS = {
   },
   check: { is: 'checking my own work', wants: [['(?:always )?(?:check|double[- ]check|look over|review) (?:every(?: single)? job|all (?:your )?jobs|everything you do|all your work|every one of your jobs)(?: again)?(?: before you (?:say|tell me) (?:it\'s|you\'re) done)?', 'always'], ['(?:only )?check (?:only )?(?:your )?long jobs(?: only)?', 'long'], ['(?:don\'t|do not|never|stop) (?:check|checking|double[- ]check|double[- ]checking) your (?:own )?(?:work|jobs)', 'off']], say: '(?:check(?:ing)?|double[- ]check(?:ing)?|verify(?:ing)?|review(?:ing)?) (?:of )?(?:your(?: own)? (?:work|jobs?|results)|every job|(?:the )?(?:long )?jobs?)|second look', own: true, values: { long: 'long(?: jobs)?|only long(?: jobs| ones)?|usual|normal', always: 'always|every(?: job| time| one)?|all(?: jobs)?|on', off: 'never|off|no|don\'t|stop|without' }, brief: (v) => ({ long: 'checking my long jobs', always: 'checking every job', off: 'no second look at my work' })[v], now: (v) => ({ long: 'I take a second look at long jobs.', always: 'I take a second look at every job now. That’s a little slower and dearer.', off: 'I no longer check my work before I say it’s done.' })[v] },
   critic: {
-    is: 'Critic mode', say: '(?:the )?critic(?: mode)?|(?:your )?(?:own )?polish(?:ing)?(?: of your (?:own )?work)?|how strict(?:ly)? you (?:are|judge)(?: (?:with|about) (?:your(?: own)? work|yourself))?', own: true, values: { auto: 'auto(?:matic(?:ally)?)?|normal|usual|on|as before', strict: 'strict(?:er)?|harsh(?:er)?|tough(?:er)?|picky|maximum|full', off: 'off|no|never|none|without|stop|don\'t' },
+    is: 'Critic mode', say: '(?:the |strict )?critic(?: mode)?|(?:look(?:ing)? over|judg(?:e|ing)|scor(?:e|ing)) (?:what|the things) you (?:make|made)|(?:your )?(?:own )?polish(?:ing)?(?: of your (?:own )?work)?|how strict(?:ly)? you (?:are|judge)(?: (?:with|about) (?:your(?: own)? work|yourself))?', own: true, values: { auto: 'auto(?:matic(?:ally)?)?|normal|usual|on|as before', strict: 'strict(?:er)?|harsh(?:er)?|tough(?:er)?|picky|maximum|full', off: 'off|no|never|none|without|stop|don\'t' },
     wants: [
       ['(?:please )?be (?:much |even |a (?:bit|little|lot) )?(?:stricter|harsher|tougher|pickier|more (?:strict|critical|demanding|picky|thorough|self-?critical))(?: (?:with|about|on|of|towards?) (?:your(?: own)? (?:work|results|things)|yourself|what you make|the things you make))', 'strict'],
       ['(?:please )?be (?:a )?strict(?: critic)? (?:with|about|of) (?:your(?: own)? (?:work|results)|yourself|what you make)|polish (?:everything|all) you make(?: more)?', 'strict'],
       ['(?:please )?be (?:a (?:bit|little|lot) )?less (?:strict|critical|harsh|picky|demanding|self-?critical) (?:with|about|on|of) (?:your(?: own)? (?:work|results)|yourself|what you make)', 'auto'],
       ['(?:don\'t|do not|never|stop|no longer) (?:polish|polishing|perfect|perfecting|fine-?tune|fine-?tuning) (?:your(?: own)? (?:work|results|things)|things|everything|what you make)(?: any ?more)?', 'off'],
+      ['(?:just )?(?:give|show) me your first version(?: only)?(?: from now on)', 'off'],
     ],
     brief: (v) => ({ auto: 'the critic as strict as the pace allows', strict: 'a strict critic of my own work', off: 'no critic' })[v], tells: (v) => ({ auto: 'I look at what I make like a critic, and how often I go over it depends on the pace: not at all at Cheapest, once at Balanced, up to three times at Best.', strict: 'I’m as strict as I can be with what I make, and go over it up to four times.', off: 'The critic is off. You get the first version that works.' })[v],
     now: (v) => ({ auto: 'I’m as strict with my work as the pace allows.', strict: 'I’ll go over what I make up to four times, until a strict critic would be content. That takes longer and costs a few cents more.', off: 'You get the first version that works, without polishing.' })[v],
+  },
+  craftOpen: {
+    is: 'opening what I’ve made', say: '(?:opening|open) (?:what|the things|everything) you(?:\'ve| have)? ?(?:made|make)(?: by yourself| for me)?|opening finished things', own: true,
+    wants: [['(?:always )?(?:open|show me) (?:what|the things|everything) you(?:\'ve| have)? ?(?:made|make) (?:as soon as|when|once) (?:it\'s|it is|they\'re|they are) (?:ready|done|finished)', true], ['(?:don\'t|do not|never|stop) open(?:ing)? (?:what|the things) you(?:\'ve| have)? ?(?:made|make)(?: by yourself)?', false]],
+    now: onOff('I open what I’ve made as soon as it’s ready.', 'I leave what I’ve made in your documents, and you open it.'),
   },
   forward: {
     is: 'thinking ahead', wants: [
@@ -297,7 +303,7 @@ const MORE = {
 
 /** In the settings, but nothing a person sets: what he notes for himself, or what has a place of its own that is not a setting. */
 const INSIDE = {
-  craftOk: 'which programs he may start, asked once for each', craftPlaces: 'where programs are that he did not find by himself',
+  craftOk: 'programs he may start: asked for each one, and on the Studio page', craftPlaces: 'where a program is, shown by hand on the Studio page',
   ringSets: 'arranged by dragging, in Settings under “At your mouse”',  costWas: 'what comes back when Cheapest ends', costToday: 'chosen for one day, on the Cost page',  homeAt: 'where his window was', penAt: 'where the typing controls were put', liveOwn: 'set in the typing controls', liveSpeed: 'taken over by liveStyle', liveSlips: 'taken over by liveStyle', shortcutTold: 'a note', misheard: 'taught by words, on the Memory page', spellings: 'taught by words, on the Memory page', styleKit: 'taken apart, see KIT', desktopTools: 'its own page, Desktop tools',
   halfHour: 'asked once, see parts/terms.js',
   monitors: 'taught by words', placed: 'where boards were put', wallpaper: 'their own picture, to be put back', onboarded: 'a note', lensMet: 'a note', readerMet: 'a note', habits: 'what he has found out about costs', format: 'of the file',
