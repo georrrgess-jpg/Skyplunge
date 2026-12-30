@@ -39,6 +39,7 @@ SKIES = {  # sun height, sun strength, sun colour, size of the sun, zenith, hori
 
 def studio(mood='soft', floor=None, wall=True):
   """Light and backdrop of a photo studio. mood: soft, product, warm, cool, dramatic, dark, colorful. floor: a colour or material, False for none."""
+  mood = {'bright': 'soft', 'white': 'product', 'clean': 'product', 'neutral': 'soft', 'colourful': 'colorful', 'cosy': 'warm', 'night': 'dark'}.get(mood, mood)
   if mood not in STUDIO:
     raise ValueError(f'mood is one of {", ".join(STUDIO)}')
   NOTE['light'] = ('studio', mood, floor, wall)
