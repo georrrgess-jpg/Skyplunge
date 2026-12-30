@@ -120,7 +120,7 @@
     ["make a spreadsheet of my expenses","agent",""],
     ["make a timer in Excel","agent",""],
     ["make a budget table in Excel","agent",""],
-    ["make a powerpoint about volcanoes","agent",""],
+    ["make a powerpoint about volcanoes","web",""],
     ["make a website with a countdown timer","web",""],
     ["write a python script that makes a timer","web",""],
     ["code a stopwatch in javascript","web",""],
