@@ -9,6 +9,7 @@ const { render } = late(() => require('../music/engine'));
 const { SOUNDS, DRUMS } = require('../music/sounds');
 const { GENRES } = require('../music/genres');
 const { nameOf } = late(() => require('../music/piece'));
+const { told } = late(() => require('../music/arrange'));
 const wishes = require('../music/wishes');
 const listening = require('../music/study');
 const { study, fileIn, drop, KINDS } = listening;
@@ -16,28 +17,28 @@ const { study, fileIn, drop, KINDS } = listening;
 const no = (text) => Object.assign(new Error(text), { mend: true });
 const soundsOf = (group) => Object.values(SOUNDS).filter((s) => s.group === group).map((s) => s.name).join(', ');
 
-const brief = `The source is a score as JSON. An engine on this PC plays it with its own synthesizers and drums, balances, mixes and masters it and writes the WAV, stems, MIDI and project files. You decide the music: write it as a producer who has released records in that genre.
+const brief = `The source is a score as JSON. An engine on this PC arranges it, plays it with its own synthesizers and drums, mixes and masters it and writes the WAV, stems, MIDI and project files. You are the producer: you have the idea, the engine does the craft.
 
-SHAPE
+A SKETCH is enough, and usually better than writing all of it out:
 {
- "genre": "trap", "tempo": 142, "key": "F minor", "swing": 0, "meter": "4/4",
- "chords": { "verse": "Fm9 | Dbmaj7 | Bbm9 | C7b9", "hook": "Dbmaj9 | Eb | Fm9 | %" },
- "tracks": {
-  "drums": { "kit": "trap", "mix": { "hat": -1, "clap": { "vol": 1, "reverb": 0.25 } }, "patterns": {
-    "a": { "kick": "x.....x...x.....|x..x......x...x.", "clap": "........X.......", "hat": "x.x.x.x.x.x.x3x.|x.x.x.x4x.x.x.36" },
-    "b": { "kick": "x..........x....", "hat": "x...x...x...x..." } } },
-  "808": { "sound": "808 bass", "patterns": { "a": "1:6 .:4 1:4 5:2~ | 1:3 .:3 1:4 .:4 8:2~" } },
-  "bells": { "sound": "bell", "reverb": 0.4, "patterns": { "a": "c5:3 ab4:3 f4:2 g4:4 .:4 | c5:3 ab4:3 f4:2 e4:6 .:2" } },
-  "pad": { "sound": "dark pad", "patterns": { "a": "x:16" } }
- },
- "sections": [
-  { "name": "Intro", "bars": 4, "chords": "verse", "play": { "bells": "a", "pad": "a" }, "auto": { "bells": { "cutoff": [500, 9000] } }, "fx": "riser" },
-  { "name": "Hook", "bars": 8, "chords": "hook", "play": { "drums": "a", "808": "a", "bells": "a", "pad": "a" }, "fx": "impact crash", "fill": true },
-  { "name": "Verse", "bars": 8, "chords": "verse", "play": { "drums": "b a", "808": "a", "pad": "a" } },
-  { "again": "Hook", "name": "Hook 2", "play": { "drums": "a -openhat" } }
- ]
+ "genre": "trap", "mood": "dark, lonely", "seed": "empty platform", "tempo": 142, "key": "F minor", "length": "1:20",
+ "chords": { "verse": "Fm9 | Dbmaj7 | Bbm9 | C7b9", "hook": "Dbmaj9 | Eb | Fm9 | Cm7" },
+ "motif": "c5:3 eb5:3 ab5:4 .:2 g5:4 | f5:6 .:2 eb5:2 c5:4 .:2",
+ "sounds": { "lead": "vocal chop", "pad": "choir" }
 }
-Each pattern on one line of its own, so that it can be changed on its own. Keep it short: %, "again", "auto" and what the genre brings by itself instead of writing it out.
+From it come intro, verse, build, hook, bridge and end, drums that vary and fill, a bass on the kick, chords and pad, and a tune that says the motif, answers it, climbs to a peak and comes home. Everything but the genre may be missing. Put your work into what makes this one unlike any other:
+- motif: one or two bars to hum after one hearing. 3 to 7 notes, a rhythm of its own (long and short, a rest, one leap, one highest note), not a scale. It is what they remember.
+- chords: with a turn that one does not expect, the hook's unlike the verse's.
+- seed: two words from their wish. Another seed gives other patterns, sounds and form.
+- mood, tempo, key and sounds that fit just this wish. Roles: drums (a kit), bass, chords, pad, lead, answer, arp, texture (rain, vinyl).
+More, only when it is asked for or special: "form": "intro 4, verse 8, hook 8, bridge 4, hook 8, outro 4" ("loop" for a loop), "without": "drums, hat", "only": "piano" or "drums, bass",
+"parts": { "hook 2": { "transpose": 2 }, "bridge": { "without": "drums", "fx": "stop2" }, "intro": { "play": { "drums": false } } } (fields of a section, below),
+"tracks": { "lead": { "octave": -1, "reverb": 0.5 }, "drums": { "drive": 0.3, "patterns": { "hook": { "kick": "x..x..x...x.x...", "snare": "....X.......X..o", "hat": "x.x.x.x.x.x.x.xx" } } }, "sax": { "sound": "brass", "in": "bridge", "patterns": { "a": "5:4 6:4 8:8" } } }: what you write out is played as written, the rest is arranged around it. Patterns of the drums: hook, verse, sparse.
+
+IN FULL, only if they give every part themselves: leave out mood, length, seed and motif, and add
+"tracks": { "drums": { "kit": "trap", "patterns": { "a": { "kick": "x.....x...x.....", "clap": "........X......." } } }, "808": { "sound": "808 bass", "patterns": { "a": "1:6 .:4 1:4 5:2~" } } },
+"sections": [ { "name": "Hook", "bars": 8, "chords": "hook", "play": { "drums": "a", "808": "a" }, "fx": "impact crash", "fill": true }, { "again": "Hook", "name": "Hook 2", "play": { "drums": "a -hat" } } ]
+Then every pattern is yours. Each on a line of its own, so that it can be changed on its own.
 
 DRUM STEPS. One letter for a sixteenth, | between bars: x hit, X accent, o ghost note, . rest, 2 to 9 a roll of so many hits within the step. A bar in 4/4 has 16 steps; 8, 32, and 12 or 24 for triplets work too. % repeats the bar before. A pattern has 1, 2 or 4 bars and goes round until the section ends. "auto" as the pattern is the usual groove of the genre.
 Drums: ${Object.keys(DRUMS).join(', ')}. Kits: trap, dusty (lo-fi, boom bap), 909 (house, techno), break (drum and bass), 80s, pop, rock, latin (afrobeats, reggaeton), cinematic, jazz.
@@ -57,13 +58,9 @@ Section: chords (a name, or the chords themselves), play (track: pattern, "a b" 
 Chords: Am7, Dbmaj9, F#m7b5, G/B, C7b9, Esus4, Fadd9, or i, bVI, iv7, V7 in the key. "F G" in one bar takes half a bar each.
 Genres with their usual tempo: ${Object.values(GENRES).map((g) => `${g.key} ${g.usual}`).join(', ')}. Each brings its groove, swing, mix and loudness. Anything else: take the nearest and say what differs.
 
-WHAT MAKES IT GOOD
-- One idea that stays in the ear: a motif of 3 to 7 notes, repeated, then answered. Rhyme the rhythm (bar 1 and 3 alike), change the end. Leave rests. Long notes are tones of the chord, the short ones between may be others of the key. Two or four bars, with a second pattern for the hook.
-- The bass plays with the kick or between its hits, mostly the root when the chord changes.
-- Drums: a second bar that differs, ghost notes, a fill before a new section, not every drum all the time.
-- Register: bass below c3, chords from f3 to c5, melody above, never two things in the same octave with the same rhythm. Five to nine tracks, two or three lead at a time.
-- Arrangement: begin with part of it, add or take away something every 4 or 8 bars, empty the bar before the hook, let the hook be the fullest, end on purpose (few tracks, or a fade). Two sections never play exactly the same. A loop: 8 bars. A beat: 60 to 100 seconds, a song 2 to 3 minutes, if they name no length. Bars = seconds * tempo / 240 in 4/4.
-- "Dark": minor or phrygian, low, few notes, slow filter. "Happy": major, higher, syncopated. Never copy a melody of a song that exists; "like X" means tempo, sounds and mood.
+LENGTH. A beat 60 to 100 seconds, a song 2 to 3 minutes, a jingle 10 to 20, if they name none; "length" is kept to within a bar or two.
+"Dark": minor or phrygian, low, few notes. "Happy": major, higher, syncopated. Never copy a melody of a song that exists; "like X" means tempo, sounds and mood.
+If it is vague, decide: a genre, a place or a scene, and a sound nobody would expect in it.
 
 If they want only some of the files: "options: give=stems", or mix, midi, projects, joined by +.
 You cannot hear it. You get a picture of the mix (waveform, arrangement, notes, spectrum) and figures; judge by those, and say in "done" what it is like, without claiming that it was listened to.`;
@@ -86,7 +83,7 @@ const more = [
   },
   { // a score that is there is changed: a line break stands between the new words and the first ones
     when: /\n/,
-    text: 'CHANGES. Harder drums: accents, drive, vol 1 to 2, more kicks. Slower: tempo. Another key: rewrite key and chords and set nothing else, or use "transpose". "Two minutes": more sections, not a longer loop.',
+    text: 'CHANGES. Keep the seed, or all of it changes. Harder drums: tracks.drums with drive 0.3, vol 1.5 and a hook pattern with accents and more kicks. Slower: tempo. Another key: "transpose" and nothing else. Longer: "length". Another tune: only "motif". One part alone: "parts".',
   },
 ];
 
@@ -116,6 +113,7 @@ async function make({ source, title, options = {}, dir, signal, step }) {
     } catch (e) { console.error('Music, projects:', e); notes.push(`The files for other programs could not be written: ${e.message.slice(0, 120)}`); }
   }
   // Projects point at the stems, so these come along with them.
+  if (piece.arranged) notes.push(told(piece.arranged));
   if (give.stems || give.projects) for (const s of stems) files.push({ path: s.path, what: s.sound, folder: 'Stems' });
   if (!give.mix) files.sort((a, b) => !!b.folder - !!a.folder);
   const melody = piece.tracks.filter((t) => !t.drum && t.group !== 'fx').map((t) => { const p = t.notes.map((x) => x.pitch); return `${t.name} ${nameOf(Math.min(...p), piece.key.flats)}-${nameOf(Math.max(...p), piece.key.flats)}`; });
