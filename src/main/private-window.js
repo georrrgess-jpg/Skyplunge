@@ -64,7 +64,7 @@ const signMark = (name) => {
 
 const TAB = 50019, WINDOW = 50032, FIREFOX_SIGN = /^private-browsing-indicator/i;
 /**
- * The same for one thing in a window as UI Automation tells of it. @param r { type, name, id, cls, w, bottom: whether it lies above the page }
+ * The same for one thing in a window as UI Automation tells of it. @param r { type, name, id, cls, w, above: whether it lies above the page }
  * A tab and a bookmark carry the name of a page, which may be about anything.
  */
 function saysPrivate({ type, name = '', id = '', cls = '', w = 1, above = true }) {

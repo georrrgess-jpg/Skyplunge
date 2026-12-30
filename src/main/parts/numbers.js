@@ -65,7 +65,8 @@ module.exports = (ctx) => {
   }
   /** The taskbar has no title and is in no list, so it is looked for where it stands: at the edges of the screen. */
   function taskbar() {
-    const { bounds: b, scaleFactor: k = 1 } = eyes.current(), x = b.x * k, y = b.y * k, w = b.width * k, h = b.height * k;
+    // Where a screen begins in dots depends on the scale of the others as well, so Windows is asked.
+    const d = eyes.current(), { bounds: b, scaleFactor: k = 1 } = d, { x, y, width: w, height: h } = eyes.physicalBounds?.(d) || { x: b.x * k, y: b.y * k, width: b.width * k, height: b.height * k };
     for (const [px, py] of [[x + w / 2, y + h - 8], [x + 8, y + h / 2], [x + w - 8, y + h / 2], [x + w / 2, y + 4]]) {
       const id = input.windowAt?.(Math.round(px), Math.round(py));
       if (id && input.area?.(id) && !input.listWindows().some((win) => win.id === id)) return id;
@@ -94,12 +95,15 @@ module.exports = (ctx) => {
   }
   const shape = () => (up?.ids || []).map((id) => { const w = input.windowInfo(id) || {}; return [id, w.x, w.y, w.width, w.height, input.titleOf?.(id)].join(); }).join('|') + (up?.where === 'taskbar' ? '' : `|${front()}`);
 
+  /** How many dots one of Electron's units has on a screen. */
+  const dotsOn = (d) => (ctx.toDip && eyes.physicalBounds ? eyes.physicalBounds(d).width / d.bounds.width || 1 : 1);
   function draw() {
     const displays = screen.getAllDisplays();
-    const on = up.list.map((t) => ({ ...t, at: toDip({ x: t.x, y: t.y }), corner: toDip({ x: t.x + t.w / 2, y: t.y + t.h / 2 }) }));
+    const on = up.list.map((t) => ({ ...t, at: toDip({ x: t.x, y: t.y }) }));
     for (const d of displays) {
-      const b = d.bounds, here = on.filter(({ at }) => at.x >= b.x && at.x < b.x + b.width && at.y >= b.y && at.y < b.y + b.height);
-      const list = here.map((t) => ({ n: t.n, x: t.at.x - b.x, y: t.at.y - b.y, w: Math.max(4, (t.corner.x - t.at.x) * 2), h: Math.max(4, (t.corner.y - t.at.y) * 2) }));
+      // A size goes by the scale of the screen it is drawn on: the corner of a thing may lie on another one, with another scale.
+      const b = d.bounds, k = dotsOn(d), here = on.filter(({ at }) => at.x >= b.x && at.x < b.x + b.width && at.y >= b.y && at.y < b.y + b.height);
+      const list = here.map((t) => ({ n: t.n, x: t.at.x - b.x, y: t.at.y - b.y, w: Math.max(4, t.w / k), h: Math.max(4, t.h / k) }));
       if (up.lens && !list.length) continue;
       signs()?.show(d, 'numbers', { labels: place(list, { w: b.width, h: b.height }, size()), size: size(), ...(up.lens && { outlines: list }) });
     }
@@ -356,7 +360,7 @@ module.exports = (ctx) => {
     if (r.act === 'rollway') return (rolls.down = r.down ?? !rolls.down), true;
     const p = r.here || input.cursor();
     if (r.act === 'nudge') {
-      const by = r.by * (eyes.current().scaleFactor || 1);
+      const by = r.by * ((screen.getDisplayNearestPoint?.(toDip(p)) || eyes.current()).scaleFactor || 1); // that of the screen it is on
       await input.glide(p.x + (r.way === 'left' ? -by : r.way === 'right' ? by : 0), p.y + (r.way === 'up' ? -by : r.way === 'down' ? by : 0));
       return { answer: `Moved it ${r.way}.`, voice: '' };
     }

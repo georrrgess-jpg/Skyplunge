@@ -173,3 +173,29 @@ test('a refused ordinary numbered or grid click and an out-of-range number retur
     assert.deepEqual(a.done, []);
   }
 });
+
+test('on screens of different scales the taskbar is looked for where it is, and labels and small steps go by their own screen', async (t) => {
+  // The first screen has a scale of 1, the second beside it one of 2: it begins at 1000 in dots and in Electron's units.
+  const displays = [{ id: 1, bounds: { x: 0, y: 0, width: 1000, height: 800 }, scaleFactor: 1 }, { id: 2, bounds: { x: 1000, y: 0, width: 800, height: 600 }, scaleFactor: 2 }];
+  const physical = { 1: { x: 0, y: 0, width: 1000, height: 800 }, 2: { x: 1000, y: 0, width: 1600, height: 1200 } };
+  const toDip = (p) => (p.x < 1000 ? p : { x: 1000 + (p.x - 1000) / 2, y: p.y / 2 });
+  const looked = [], glided = [], drawn = [], talk = Object.assign(new EventEmitter(), { active: true, epoch: 1, use: (s) => { talk.skill = s; } });
+  let cursor = { x: 1500, y: 600 };
+  const input = {
+    foreground: () => 11, pidOf: () => 1, foregroundTitle: () => 'Notes', foregroundExe: () => 'notes', titleOf: () => 'Notes', windowInfo: () => ({ x: 0, y: 0, width: 9, height: 9 }), cursor: () => cursor,
+    windowAt: (x, y) => (looked.push([x, y]), x === 1800 && y === 1192 ? 77 : 11), area: () => ({ x: 0, y: 0, w: 9, h: 9 }), listWindows: () => [{ id: 11 }], glide: async (x, y) => glided.push([x, y]),
+  };
+  // One thing on the first screen reaches onto the second.
+  const uia = { outline: async (id) => new Outline(id === 77 ? [{ type: 50000, name: 'Start', x: 1100, y: 1180, w: 80, h: 40 }] : [{ type: 50000, name: 'Wide', x: 900, y: 100, w: 400, h: 40 }]) };
+  const settings = { get: () => undefined };
+  numbers({ talk, input, uia, settings, toDip, onQuit: (fn) => t.after(fn), agent: { input, uia, settings, inFrontNow: () => '11' }, eyes: { current: () => displays[1], physicalBounds: (d) => physical[d.id] },
+    parts: { signals: { show: (d, _kind, what) => drawn.push([d.id, what.labels.map((l) => l.x + l.w + 3)]), clear() {} } }, screen: { getAllDisplays: () => displays, getDisplayNearestPoint: (p) => displays[p.x < 1000 ? 0 : 1] } });
+  const say = (s) => talk.skill.match(s, { direct: 'typed' }).run();
+  await say('show numbers everywhere');
+  assert.deepEqual(looked[0], [1800, 1192], 'the bottom of the second screen, in dots');
+  assert.deepEqual(drawn, [[1, [700]], [2, [30]]], 'each number stands right beside its thing, on both screens');
+  await say('move the mouse a bit left');
+  cursor = { x: 500, y: 300 };
+  await say('move the mouse a bit left');
+  assert.equal(1500 - glided[0][0], 2 * (500 - glided[1][0]));
+});

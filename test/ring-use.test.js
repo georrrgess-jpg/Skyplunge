@@ -128,13 +128,43 @@ test('Windows is asked first, and the letters on the screen only when it says no
   const dots = Buffer.from(Array.from({ length: 72 * 72 }, (_, i) => (i % 5 ? [255, 255, 255, 255] : [20, 20, 20, 255])).flat());
   let read = 0;
   const words = [{ text: 'Rent', x: 10, y: 140, w: 40, h: 20 }, { text: '$850.00', x: 60, y: 140, w: 70, h: 20 }];
-  const make = (under) => new Eye({ input: { raw: {}, windowAt: () => 1, area: () => ({}), titleOf: () => 'Notes', windowInfo: () => ({}) }, uia: { under: async () => under }, picture: async () => ({ png: Buffer.alloc(1), dots, at: { x: 95, y: 150 } }), read: async () => (read++, { lines: [words] }) });
+  const make = (under) => new Eye({ input: { raw: {}, windowAt: () => 1, area: () => ({ x: 0, y: 0, w: 800, h: 600 }), titleOf: () => 'Notes', windowInfo: () => ({}) }, uia: { under: async () => under }, picture: async () => ({ png: Buffer.alloc(1), dots, at: { x: 95, y: 150 } }), read: async () => (read++, { lines: [words] }) });
   const win = { id: 1, exe: 'notes', title: 'Notes' };
   const said = await make({ el: { type: T.link, name: 'Menu', href: 'https://example.org/menu', x: 0, y: 0, w: 50, h: 20 } }).see({ x: 1, y: 1 }, win);
   assert.equal(read, 0);
   assert.deepEqual([said.kind, said.from], ['link', 'windows']);
   const seen = await make(null).see({ x: 1, y: 1 }, win);
   assert.deepEqual([seen.kind, seen.value, seen.from, read], ['amount', '$850.00', 'letters', 1]);
+});
+
+test('only the window that is pointed at is read, and nothing of one next to it or over it', async () => {
+  const { cropFor } = require('../src/main/ring/crop'), p = { x: 1000, y: 500 }, size = { w: 900, h: 300 }, big = { x: 0, y: 0, w: 1920, h: 1080 };
+  const apart = (a, b) => a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h;
+  assert.deepEqual(cropFor(p, size, big), { x: 550, y: 350, w: 900, h: 300 }, 'as before where nothing is in the way');
+  assert.deepEqual(cropFor(p, size, { x: 960, y: 0, w: 960, h: 1080 }), { x: 960, y: 350, w: 490, h: 300 });
+  for (const over of [{ x: 1200, y: 100, w: 500, h: 900 }, { x: 600, y: 300, w: 300, h: 600 }, { x: 0, y: 560, w: 1920, h: 400 }, { x: 900, y: 0, w: 900, h: 420 }]) {
+    const got = cropFor(p, size, big, [over]);
+    assert.ok(apart(got, over) && p.x >= got.x && p.x < got.x + got.w && p.y >= got.y && p.y < got.y + got.h, JSON.stringify([over, got]));
+  }
+  // One that covers the whole screen and lets everything through is no window over it.
+  assert.deepEqual(cropFor(p, size, big, [{ x: 0, y: 0, w: 1920, h: 1080 }]), { x: 550, y: 350, w: 900, h: 300 });
+  assert.equal(cropFor(p, size, null), null);
+  assert.equal(cropFor(p, size, { x: 0, y: 0, w: 100, h: 100 }), null);
+
+  const at = { 1: { x: 0, y: 0, w: 960, h: 1080 }, 2: { x: 960, y: 0, w: 960, h: 1080 }, 3: { x: 1300, y: 0, w: 400, h: 1080 }, 4: big };
+  const boxes = [], list = [3, 2, 1, 4].map((id) => ({ id })), win = { id: 2, exe: 'notes', title: 'Notes' };
+  const eye = (place) => new Eye({ input: { raw: { listWindows: () => list }, windowAt: () => 2, area: place, titleOf: () => 'Notes' }, uia: { under: async () => null }, picture: async (_p, box) => (boxes.push(box), null), read: async () => null });
+  await eye((id) => at[id]).see(p, win);
+  assert.deepEqual(boxes, [{ x: 960, y: 350, w: 340, h: 300 }], 'the ones below do not matter');
+  assert.equal((await eye(() => null).see(p, win)).kind, 'empty');
+  assert.equal(boxes.length, 1, 'a window without a place is not photographed');
+});
+
+test('a browser that does not say whether its window is private is not read', async () => {
+  for (const [address, closed] of [[async () => null, 'private'], [async () => { throw new Error('busy'); }, 'private'], [async () => ({ hidden: false }), undefined]]) {
+    const eye = new Eye({ input: { raw: {}, windowAt: () => 1, area: () => ({ x: 0, y: 0, w: 800, h: 600 }), titleOf: () => 'Neuer Tab', windowInfo: () => ({}) }, uia: { address, under: async () => ({ el: { type: T.link, name: 'Menu', href: 'https://example.org/menu', x: 0, y: 0, w: 50, h: 20 } }) }, picture: async () => null });
+    assert.equal((await eye.see({ x: 1, y: 1 }, { id: 1, exe: 'chrome', title: 'Neuer Tab' })).closed, closed);
+  }
 });
 
 test('every place of every kind can do something, and says it', async () => {

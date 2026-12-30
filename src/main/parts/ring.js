@@ -121,8 +121,8 @@ module.exports = (ctx) => {
     if (!(w >= 4 && h >= 4)) return null;
     return { image: still.crop({ x: Math.round(x * k), y: Math.round(y * k), width: Math.round(w * k), height: Math.round(h * k) }), x: all.x + x, y: all.y + y, k };
   }
-  const picture = own.picture || (async (p, w, h) => {
-    const got = await cut({ x: Math.round(p.x - w / 2), y: Math.round(p.y - h / 2), w, h });
+  const picture = own.picture || (async (p, box) => {
+    const got = await cut(box);
     if (!got) return null;
     // What it looks like is asked of a small piece right at the pointer.
     const at = { x: (p.x - got.x) * got.k, y: (p.y - got.y) * got.k }, size = got.image.getSize(), side = 72;
