@@ -4,7 +4,7 @@ on:
   push:
   workflow_dispatch:
     inputs:
-      only: { description: 'Only these scripts, as ["windows-undo"]', required: false }
+      only: { description: 'Only these scripts, as ["windows-undo"], or ["installer"]', required: false }
 
 permissions:
   contents: read
@@ -32,6 +32,7 @@ jobs:
         run: node test/live-check.js --note
 
   smoke:
+    if: ${{ inputs.only != '["installer"]' }}
     name: Test on Windows
     runs-on: windows-latest
     timeout-minutes: ${{ matrix.script == 'windows-master-more' && 20 || 10 }}
@@ -68,7 +69,7 @@ jobs:
         with: { name: "${{ matrix.script }}-output", path: test-output }
 
   installer:
-    if: ${{ !inputs.only }}
+    if: ${{ !inputs.only || inputs.only == '["installer"]' }}
     name: Build installer
     runs-on: windows-latest
     timeout-minutes: 35
@@ -85,10 +86,13 @@ jobs:
         env:
           BOB_TEST: test/windows-craft.js
           BOB_OPENAI_KEY: not-a-real-key
+          CRAFT_MS: 270000
+          CRAFT_LONGEST: 120000
+          CRAFT_MAY_STOP: 1
         run: |
           node node_modules/electron/install.js
           mkdir -p test-output
-          code=0; timeout -k 5 480 node_modules/electron/dist/electron.exe dist/win-unpacked/resources/app.asar > test-output/packed.log 2>&1 || code=$?
+          code=0; timeout -k 5 295 node_modules/electron/dist/electron.exe dist/win-unpacked/resources/app.asar > test-output/packed.log 2>&1 || code=$?
           cat test-output/packed.log
           exit $code
       - name: Select the revision before this push
@@ -114,6 +118,13 @@ jobs:
           npm run dist
       - name: Check rest memory, start time and installer size
         run: node test/rest/gate.js .perf-base ${{ steps.previous.outputs.base }}
+      # Also when the memory gate before it was not content: that says nothing about this.
+      - name: Put it over the published Bob, use it and remove it again
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # only to read which release is the last
+        run: node test/installed.js
       - name: Install it and check that it starts
         shell: pwsh
         run: |
