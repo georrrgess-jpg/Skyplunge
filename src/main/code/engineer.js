@@ -194,7 +194,7 @@ class Engineer {
   async fix({ wish, file = '' }, how) {
     const { dir, think, step = () => {}, signal } = how, files = await this.files(dir), seen = new talk.Seen(dir, files);
     step('Looking for the place');
-    const named = [...new Set([...wish.matchAll(/[\w./\\-]*[\w-]+\.\w{1,6}\b/g)].map((m) => m[0]).concat(file || []))];
+    const named = [...new Set([...wish.matchAll(/(?<![\w./\\-])[\w./\\-]{0,200}[\w-]{1,80}\.\w{1,6}\b/g)].map((m) => m[0]).concat(file || []))];
     for (const f of named.slice(0, 3)) await seen.add(f).catch(() => {});
     const hits = await find(dir, files, wish, { most: 5, signal });
     for (const h of hits.slice(0, seen.all.size ? 2 : 3)) await seen.near(h.file, h.line).catch(() => {});
