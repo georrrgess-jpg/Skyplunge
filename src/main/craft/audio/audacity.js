@@ -15,7 +15,7 @@ const net = require('net');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
-const { surroundings } = require('../run');
+const { surroundings, end } = require('../run');
 const { onPath, matching } = require('../find');
 const safe = require('../../safe-file');
 
@@ -281,7 +281,7 @@ async function open({ file = theExe(), cfg = cfgOf(file), signal, ask, ms = STAR
   child.on('exit', () => (there = false));
   child.unref(); // it may stay open when Bob ends
   if (!(await reach(pipe, ms, signal, () => there))) throw there ? fault(SAYS.asks, { asks: true }) : fault('Audacity didn’t start.');
-  pipe.ours = true;
+  Object.assign(pipe, { ours: true, child });
   return pipe;
 }
 
@@ -296,7 +296,10 @@ async function quit(pipe) {
     }
     await pipe.say('Exit:', { ms: 8000 }).catch((e) => { if (!e.gone && !e.late) throw e; }); // it is mostly gone before it could answer
     pipe.close(); // as long as somebody listens, it doesn’t end
-    for (let i = 0; i < 100 && await runs(); i++) await nap(150);
+    const over = async (n) => { for (let i = 0; i < n && await runs(); i++) await nap(150); return !(await runs()); };
+    // On Windows version 3.7 closes its window and then stays, unseen, and a new one could not start. It is our own child,
+    // so it is ended, but only when no project is open in it any more.
+    if (!(await over(25)) && !projects(pipe.cfg).length) { pipe.ended = true; end(pipe.child); await over(40); }
   } finally {
     pipe.close();
     await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
@@ -695,7 +698,7 @@ async function again(pipe, signal) {
   await quit(pipe);
   const next = await open({ file: pipe.file, cfg: pipe.cfg, signal, names: pipe.names });
   for (const s of [next.writer, next.reader]) s.removeAllListeners();
-  Object.assign(pipe, { used: false, known: null, streams: { writer: next.writer, reader: next.reader } });
+  Object.assign(pipe, { child: next.child, used: false, known: null, streams: { writer: next.writer, reader: next.reader } });
   await pipe.connect();
   pipe.streams = null;
 }

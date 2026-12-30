@@ -83,7 +83,7 @@ const lines = (cfg) => { try { return fs.readFileSync(cfg, 'utf8').split(/\r?\n/
       return null;
     }
   };
-  const known = await pipe.commands();
+  const known = await pipe.commands(); // so the noise after it needs a fresh start already
   for (const id of ['Compressor', 'LegacyCompressor', 'Limiter', 'LegacyLimiter', 'NoiseReduction', 'LoudnessNormalization', 'Export2']) console.log('  ', id, JSON.stringify(known.get(id)?.map((p) => p.key)));
 
   const files = { mp3: at('noise.mp3'), aup3: at('noise.aup3') };
@@ -115,7 +115,10 @@ const lines = (cfg) => { try { return fs.readFileSync(cfg, 'utf8').split(/\r?\n/
   await new Promise((r) => setTimeout(r, 1500));
   await pipe.connect();
   t = Date.now();
+  const look = setInterval(() => { try { console.log('   ', Date.now() - t, 'ms:', execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process Audacity | % { "$($_.Id) window=[$($_.MainWindowTitle)] answers=$($_.Responding) threads=$($_.Threads.Count)" }'], { timeout: 9000 }).toString().trim()); } catch { console.log('   ', Date.now() - t, 'ms: gone'); } }, 1200);
   await pipe.quit();
+  clearInterval(look);
+  console.log('    had to be ended:', !!pipe.ended);
   is(!(await audacity.running()), 'closed without a question', `${Date.now() - t} ms`);
   picture('end.png');
   is((await audacity.switchOff()) === 'off' && audacity.moduleOn() === 'off', 'switched off again');
