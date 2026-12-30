@@ -109,10 +109,14 @@ test('the diagram has exactly the nets of the circuit, and nothing lies on anyth
   assert.ok(schematic.verify(c, l).length); // a missing wire is noticed
 });
 
+test('a battery with everything in line is drawn as one closed loop', () => {
+  const l = schematic.layout(parse('part bat1 battery 9V\npart s1 switch\npart r1 resistor 470\npart led1 led white\nnet PLUS: bat1.+ s1.1\nnet ON: s1.2 r1.1\nnet N1: r1.2 led1.A\nnet GND: led1.C bat1.-'));
+  assert.deepEqual(l.ops.filter((o) => ['gnd', 'plus', 'flag', 'block'].includes(o.k)), []);
+});
+
 test('circuits of any kind come out right on the breadboard and in the diagram', () => {
   let seed = 4711;
   const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, pick = (a) => a[Math.floor(rnd() * a.length)], VALUE = { resistor: '220', capacitor: '100uF', pot: '10k', battery: '9V', diode: '1N4007', npn: '2N2222', mosfet: 'IRLZ44N' };
-  let good = 0, all = 0;
   for (let k = 0; k < 250; k++) {
     const key = pick(['uno', 'nano', 'mega', 'esp32', 'pico', 'none']), b = BOARDS[key], lines = [`board ${key}`], nets = { GND: b ? ['board.GND'] : [], PLUS: b ? [`board.${Object.keys(b.rails)[0]}`] : [] }, io = b ? [...b.gpio] : [];
     let count = 0;
@@ -124,12 +128,8 @@ test('circuits of any kind come out right on the breadboard and in the diagram',
     for (const [n, l] of Object.entries(nets)) if (l.length) lines.push(`net ${n}: ${l.join(' ')}`);
     const c = parse(lines.join('\n'));
     try { assert.deepEqual(breadboard.verify(c, breadboard.plan(c)), [], lines.join('\n')); } catch (e) { if (!e.full) throw e; }
-    all++;
-    const wrong = schematic.verify(c, schematic.layout(c));
-    if (!wrong.length) good++;
-    assert.deepEqual(wrong.filter((w) => !/ lies on /.test(w)), [], lines.join('\n'));
+    assert.deepEqual(schematic.verify(c, schematic.layout(c)), [], lines.join('\n'));
   }
-  assert.ok(good / all > 0.95, `${good} of ${all}`);
 });
 
 test('the project for Wokwi has its names, and says what it leaves out', () => {

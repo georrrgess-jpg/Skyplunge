@@ -102,7 +102,8 @@ class Machine {
     if (to > this.now) this.now = to;
     if (this.now >= this.end) { this.now = this.end; throw new Over(); }
   }
-  /** A sketch that only looks at the clock again and again, while nothing changes: a quarter of a millisecond is skipped each time. */
+  /** A sketch that only looks at the clock again and again, while nothing changes: a quarter of a millisecond is skipped each time.
+   *  At the end of loop() only where nothing is counted, since a count of the rounds would come out wrong. */
   idle() {
     if (this.fine === undefined) this.fine = /\bmicros\s*\(|ticks_us/.test(this.c.sketch);
     this.waits = this.version === this.wait && this.sent === this.said ? (this.waits || 0) + 1 : 0;
@@ -611,7 +612,7 @@ function compile(tree, rt) {
     f.run = (args) => { if (++deep.n > 200) throw new NotKnown(`${f.name}() calls itself without end`, f.node.line); rt.now += W.call; try { back = 0; const x = f.body(args); return x === 3 ? back : 0; } finally { deep.n--; } };
   }
   for (const need of ['setup', 'loop']) if (!funcs.has(need)) wrong(`The sketch has no ${need}().`, 1);
-  return { run() { for (const f of start) f(); funcs.get('setup').run([]); for (;;) { funcs.get('loop').run([]); rt.keep(); tick(); } } };
+  return { run() { for (const f of start) f(); funcs.get('setup').run([]); const calm = !/\+\+|--|[-+*\/]=/.test(rt.c.sketch); for (;;) { funcs.get('loop').run([]); rt.keep(); tick(); if (calm) rt.idle(); } } };
 }
 
 /** Which pins a sketch uses, read from its text alone, for sketches that can't be run here. */
