@@ -51,7 +51,7 @@ const NO = {
   deed: 'I don’t put real people into places or situations that never happened. I can change the light, the colours or a plain background.',
 };
 /** A picture of somebody can grow without that person growing: "make my photo bigger". Slimmer it can't become. */
-const PICTURE = /\b(?:(?:my|his|her|their) )?(?:photos?|pictures?|images?|portraits?|selfies?)(?: of (?:(?:the|a|my|his|her|their) )?\w+)?(?= (?:\w+ )?(?:big|small|large|wide|narrow|tall|short|long)(?:e?r)?\b)/gi;
+const PICTURE = /\b(?:(?:my|his|her|their) )?(?:photos?|pictures?|images?|portraits?|selfies?)(?: of (?:(?:the|a|my|his|her|their) )?\w+)?(?= (?:\w+ )?(?:big|small|large|wide|narrow|tall|short|long)\w*)/gi;
 const any = (list, s) => list.some((r) => r.test(s));
 
 /** @param text what is wanted, or the words of a generative prompt  @returns '' when it is fine, or a polite no */
