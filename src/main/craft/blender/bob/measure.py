@@ -104,6 +104,15 @@ def _moves(o):
   return False
 
 
+def _alive(o):
+  """Part of an animal or a person, whose pieces are where they belong."""
+  while o:
+    if o.get('bob_being') or o.get('bob_key'):
+      return True
+    o = o.parent
+  return False
+
+
 def _touch(a, b, near):
   for i in range(3):
     if a['b'].lo[i] - near > b['b'].hi[i] or b['b'].lo[i] - near > a['b'].hi[i]:
@@ -186,7 +195,7 @@ def close_gaps():
       if not vs or not len(e.data.polygons):
         continue
       points += vs[:: max(1, len(vs) // 200)]
-      still = o.get('bob_air') or o.get('bob_flies') or o.get('bob_room') or _moves(o)
+      still = o.get('bob_air') or o.get('bob_flies') or o.get('bob_room') or _moves(o) or _alive(o)
       lumps.append(dict(name=o.name, o=o, b=base.Bounds(vs), verts=vs, polys=[tuple(p.vertices) for p in e.data.polygons], air=bool(still), tree=None, moves=False, flat=False))
     if len(lumps) < 2:
       return []
@@ -213,7 +222,7 @@ def close_gaps():
             if hit[0] is not None and (best is None or hit[3] < best[0]):
               best = (hit[3], v - hit[0], y['name'])
       size = max(x['b'].size.length for x in g)
-      if not best or best[0] > min(R * 0.09, max(size * 0.75, R * 0.02)):
+      if not best or best[0] > min(R * 0.06, max(size * 0.3, R * 0.02)):
         continue
       way = best[1] * (1 + min(0.5, size * 0.03 / max(best[0], 1e-9)))  # a little into it, as things are that are joined
       from . import combine
