@@ -60,12 +60,12 @@ const programs = [
   },
   {
     key: 'ableton', exe: [...LIVE, 'ableton live'], title: / [-–] Ableton Live \d+(?: \w+)?$|^Ableton Live\b/i, said: /\bab(?:le|el) ?ton\b|\blive 1[0-3] (?:suite|lite|intro|standard)\b/i, ideas: ['Quantize this clip', 'Export all tracks', 'Set the tempo to 120'],
-    guide: 'Ableton Live. tab switches between Session (clips to launch) and Arrangement (the song from left to right); shift+tab between a clip and the devices of its track. space plays and stops, f9 records; ctrl+t new audio track, ctrl+shift+t new MIDI track, ctrl+f searches the browser on the left. A clip started in Session plays instead of the Arrangement until Back to Arrangement is pressed. Single letters are commands too, so type text only in a field that is open.',
+    guide: 'Ableton Live. tab switches between Session (clips to launch) and Arrangement (the song from left to right); shift+tab between a clip and the devices of its track. space plays and stops, f9 records; ctrl+t new audio track, ctrl+shift+t new MIDI track, ctrl+f searches the browser on the left. A clip started in Session replaces the Arrangement until Back to Arrangement is pressed. Single letters are commands too, so type only in an open field.',
     more: [
       [A.cut, 'ctrl+e splits the clip at the selection, ctrl+j joins the selection to one clip.'],
       [A.double, 'Select it, then Edit, Duplicate.'],
       [A.track, 'ctrl+alt+t is a return track, ctrl+g groups the selected tracks, ctrl+shift+m puts an empty MIDI clip into the selected slot.'],
-      [A.loop, 'Loop: select the bars in Arrangement, ctrl+l. In a clip: the Loop switch; an audio clip needs Warp on for that.'],
+      [A.loop, 'Loop: select the bars in Arrangement, ctrl+l. In a clip: the Loop switch; audio needs Warp on.'],
       [/\bwarp|\bstretch|\bmatch(?:es)? the tempo|\bin time with\b/i, 'Warp: double-click the audio clip, switch Warp on, and it follows the tempo of the set; ctrl+i puts in a warp marker.'],
     ],
     jobs: [

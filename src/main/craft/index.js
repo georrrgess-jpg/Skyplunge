@@ -9,6 +9,7 @@
 //     missing: 'Blender isn’t on this PC. It’s free at blender.org.',
 //     asks: 'May I start Blender out of sight …?',      // asked once, the first time; '' for what Bob does all by himself
 //     wants: (text) => boolean,       // a wish that is plainly for this tool, so that no model has to choose it
+//     about: /…/i,                          // words that bring it to the mind of the model on the screen; without it the general ones do, see ../packs/craft.js
 //     follows: (text, made) => boolean,   // “make it bigger”, about what was made last; sure: true when it needs no other sign
 //     before: async ({ request }) => text,  // if something has to be found out first, such as the tempo of their recording
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
