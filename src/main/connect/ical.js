@@ -39,7 +39,7 @@ function parse(text) {
   const files = root.kids.filter((k) => k.type === 'VCALENDAR');
   if (!files.length) return null;
   const kids = files.flatMap((f) => f.kids);
-  const zones = {};
+  const zones = Object.create(null);
   for (const z of kids.filter((k) => k.type === 'VTIMEZONE')) zones[z.props.TZID?.[0].value.trim()] = z;
   return { name: unescape(files[0].props['X-WR-CALNAME']?.[0].value || '').trim(), zones, events: series(kids.filter((k) => k.type === 'VEVENT')) };
 }
@@ -108,14 +108,19 @@ function written(zone) {
   };
 }
 
-const WINDOWS = { 'Eastern Standard Time': 'America/New_York', 'Central Standard Time': 'America/Chicago', 'Mountain Standard Time': 'America/Denver', 'Pacific Standard Time': 'America/Los_Angeles', 'GMT Standard Time': 'Europe/London', 'W. Europe Standard Time': 'Europe/Berlin', 'Romance Standard Time': 'Europe/Paris', 'Central Europe Standard Time': 'Europe/Budapest', 'India Standard Time': 'Asia/Kolkata', 'Tokyo Standard Time': 'Asia/Tokyo', 'AUS Eastern Standard Time': 'Australia/Sydney', 'China Standard Time': 'Asia/Shanghai' };
+const plainZone = (name) => (/^(?:UTC|GMT|Etc\/UTC|Z)$/i.test(name) ? UTC : known(name.replace(/^\/.*?\/(?=[A-Z][A-Za-z]+\/[A-Z])/, '')));
+const windowsZone = (name) => {
+  const zone = require('./windows-zones').fromWindows(name);
+  return zone ? known(zone) : null;
+};
+/** A zone by the name that the world or Windows has for it, or null. */
+const namedZone = (name) => plainZone(name) || windowsZone(name);
 
 /** The zone with this name. One that nobody knows counts as here. */
 function zoneOf(name, cal) {
   if (!name) return HERE;
-  if (/^(?:UTC|GMT|Etc\/UTC|Z)$/i.test(name)) return UTC;
-  cal.made ||= {};
-  return (cal.made[name] ||= known(name.replace(/^\/.*?\/(?=[A-Z][A-Za-z]+\/[A-Z])/, '')) || (cal.zones[name] && written(cal.zones[name])) || (WINDOWS[name] && known(WINDOWS[name])) || HERE);
+  cal.made ||= Object.create(null);
+  return (cal.made[name] ||= plainZone(name) || (cal.zones[name] && written(cal.zones[name])) || windowsZone(name) || HERE);
 }
 
 /** What the clock on the wall says to the moment that it is. */
@@ -137,10 +142,11 @@ function read(value, zone = '') {
 const moment = (p) => p && read(p.value, p.params.TZID);
 const moments = (p) => p.value.split(',').map((v) => read(v.split('/')[0], p.params.TZID)).filter(Boolean);
 
-/** "P1DT2H30M" to ms */
+/** "P1DT2H30M" to { days, ms }: a day is one by the clock on the wall, also when it has 23 hours */
 function lasting(text = '') {
   const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(text.trim());
-  return m ? (m[1] ? -1 : 1) * ((Number(m[2] || 0) * 7 + Number(m[3] || 0)) * DAY + Number(m[4] || 0) * HOUR + Number(m[5] || 0) * 60e3 + Number(m[6] || 0) * 1000) : 0;
+  if (!m || m[1] === '-') return { days: 0, ms: 0 }; // nothing ends before it begins
+  return { days: Number(m[2] || 0) * 7 + Number(m[3] || 0), ms: Number(m[4] || 0) * HOUR + Number(m[5] || 0) * 60e3 + Number(m[6] || 0) * 1000 };
 }
 
 // ------------------------------------------------------------------ repeating ---
@@ -152,7 +158,7 @@ function ruleOf(text) {
     days: r.BYDAY ? r.BYDAY.split(',').map((d) => /^([+-]?\d+)?([A-Z]{2})$/.exec(d)).filter(Boolean).map((m) => ({ nth: Number(m[1] || 0), day: WEEKDAYS.indexOf(m[2]) })) : null,
     dates: nums(r.BYMONTHDAY), months: nums(r.BYMONTH), yearDays: nums(r.BYYEARDAY), hours: nums(r.BYHOUR), minutes: nums(r.BYMINUTE), pick: nums(r.BYSETPOS),
     week: Math.max(0, WEEKDAYS.indexOf(r.WKST || 'MO')),
-    odd: !/^(?:DAILY|WEEKLY|MONTHLY|YEARLY)$/.test(r.FREQ) || !!r.BYWEEKNO || !!r.BYSECOND, // hardly ever seen in a calendar of people
+    odd: !/^(?:DAILY|WEEKLY|MONTHLY|YEARLY)$/.test(r.FREQ) || !!r.BYWEEKNO || !!r.BYSECOND || !!nums(r.BYSETPOS)?.includes(0), // hardly ever seen in a calendar of people, or no rule at all
   };
 }
 
@@ -177,7 +183,7 @@ function namedDays(rule, y, m, own) {
 
 function yearDays(rule, y) {
   const first = Date.UTC(y, 0, 1) / DAY, size = Date.UTC(y + 1, 0, 1) / DAY - first;
-  if (rule.yearDays) return rule.yearDays.map((d) => first + (d < 0 ? size + d : d - 1));
+  if (rule.yearDays) return rule.yearDays.filter((d) => d && Math.abs(d) <= size).map((d) => first + (d < 0 ? size + d : d - 1));
   // "The first Monday of the year"
   const out = [];
   for (let d = 0; d < size; d++) {
@@ -186,6 +192,9 @@ function yearDays(rule, y) {
   }
   return out;
 }
+
+/** Whether a rule has ended before this time on the wall. */
+const isOver = ({ until }, wall, utc) => !!until && (until.day ? Math.floor(wall / DAY) * DAY > until.wall : until.zone === 'UTC' ? utc(wall) > until.wall : wall > until.wall);
 
 /** The times on the wall at which a rule comes round, first to last, among those between `from` and `to` (on the wall as well). */
 function* repeat(start, rule, from, to, utc) {
@@ -227,7 +236,7 @@ function* repeat(start, rule, from, to, utc) {
     for (const wall of all) {
       if (wall <= start.wall) continue;
       if (rule.count && given >= rule.count) return;
-      if (rule.until && (rule.until.day ? Math.floor(wall / DAY) * DAY > rule.until.wall : rule.until.zone === 'UTC' ? utc(wall) > rule.until.wall : wall > rule.until.wall)) return;
+      if (isOver(rule, wall, utc)) return;
       given++;
       if (wall > to) return;
       if (wall >= from) yield wall;
@@ -265,16 +274,22 @@ function series(entries) {
 function events(cal, from, to) {
   const out = [];
   const utcOf = (m) => (m.day ? dayOf(new Date(m.wall).toISOString().slice(0, 10)).getTime() : toUtc(m.wall, zoneOf(m.zone, cal)));
+  // How long it lasts goes by the clock on the wall too: a night shift from 11 to 7 ends at 7 in every night of the year,
+  // whatever hour the clocks were changed at in its first one. Between two zones, as on a flight, only real time counts.
+  const endOf = (item, start, at) => {
+    if (item.ends && item.ends.zone === item.start.zone) return utcOf({ ...start, wall: start.wall + item.ends.wall - item.start.wall });
+    if (item.ends) return at + utcOf(item.ends) - utcOf(item.start);
+    return item.lasts ? utcOf({ ...start, wall: start.wall + item.lasts.days * DAY }) + item.lasts.ms : at;
+  };
   const emit = (uid, item, start, recurring) => {
-    const span = item.ends ? null : item.lasts;
     let e;
     if (start.day) {
-      const days = Math.max(1, Math.round((item.ends ? item.ends.wall - item.start.wall : span || DAY) / DAY));
+      const days = Math.max(1, Math.round((item.ends ? item.ends.wall - item.start.wall : item.lasts ? item.lasts.days * DAY + item.lasts.ms : DAY) / DAY));
       const day = new Date(start.wall).toISOString().slice(0, 10), last = new Date(start.wall + (days - 1) * DAY).toISOString().slice(0, 10);
       e = { allDay: true, day, lastDay: last, start: dayOf(day).getTime(), end: dayOf(last, 1).getTime() };
     } else {
       const at = utcOf(start);
-      e = { allDay: false, start: at, end: at + Math.max(0, item.ends ? utcOf(item.ends) - utcOf(item.start) : span || 0) };
+      e = { allDay: false, start: at, end: Math.max(at, endOf(item, start, at)) };
     }
     if (e.start >= to || (e.end <= from && !(e.end === e.start && e.start >= from))) return;
     out.push({ uid, title: item.title, place: item.place, text: item.text, recurring, busy: !item.free, declined: false, others: item.others, theirs: item.theirs, unsure: !!item.rule?.odd, ...e });
@@ -292,13 +307,14 @@ function events(cal, from, to) {
         seen.add(key);
         emit(uid, main, m, !!rule || !!main.also.length);
       };
-      once(start);
+      const zone = start.day ? UTC : zoneOf(start.zone, cal), utc = (w) => toUtc(w, zone);
+      // "This and all that follow" deleted from the first one on leaves a rule that ends before it begins, and nothing of it is left.
+      if (!rule || !isOver(rule, start.wall, utc)) once(start);
       main.also.forEach(once);
       if (rule && !rule.odd) {
         // On the wall it may be half a day off from here, and an event that began before `from` may still go on.
-        const long = Math.max(0, main.ends ? main.ends.wall - start.wall : main.lasts || 0);
-        const zone = start.day ? UTC : zoneOf(start.zone, cal);
-        for (const wall of repeat(start, rule, from - long - 2 * DAY, to + 2 * DAY, (w) => toUtc(w, zone))) once({ ...start, wall });
+        const long = Math.max(0, main.ends ? main.ends.wall - start.wall : main.lasts ? main.lasts.days * DAY + main.lasts.ms : 0);
+        for (const wall of repeat(start, rule, from - long - 2 * DAY, to + 2 * DAY, utc)) once({ ...start, wall });
       }
     }
     for (const c of moved) if (!c.off) emit(uid, c, c.start, !!main);
@@ -306,4 +322,4 @@ function events(cal, from, to) {
   return out;
 }
 
-module.exports = { parse, events, zoneOf, toUtc, dayKey };
+module.exports = { parse, events, zoneOf, namedZone, toUtc, dayKey };

@@ -3,11 +3,13 @@
 const { call, joined, match } = require('./google');
 const { Trouble } = require('./net');
 const mime = require('./mime');
-const { dayKey, dayOf } = require('./days');
+const { DAY, dayKey, dayOf } = require('./days');
 
 const ME = 'https://graph.microsoft.com/v1.0/me';
 const nextPage = (r) => /^https:\/\/graph\.microsoft\.com\/v1\.0\//.test(r['@odata.nextLink'] || '') ? r['@odata.nextLink'] : '';
 const person = (r) => ({ name: r?.emailAddress?.name || '', address: r?.emailAddress?.address || '' });
+// Without this an answer may come in the zone of the mailbox, or in the one that was last sent.
+const IN_UTC = { Prefer: 'outlook.timezone="UTC"' };
 const people = (list) => (list || []).map(person).filter((p) => p.address);
 
 class Outlook {
@@ -85,10 +87,11 @@ class OutlookCalendar {
 
   async events(from, to) {
     const out = [];
-    let next = `${ME}/calendarView?startDateTime=${new Date(from).toISOString()}&endDateTime=${new Date(to).toISOString()}&$top=200&$select=id,iCalUId,subject,location,bodyPreview,changeKey,start,end,isAllDay,isCancelled,showAs,attendees,organizer,isOrganizer,type,responseStatus,onlineMeeting`;
+    let next = `${ME}/calendarView?startDateTime=${new Date(from).toISOString()}&endDateTime=${new Date(to).toISOString()}&$top=200&$select=id,iCalUId,subject,location,bodyPreview,changeKey,start,end,originalStartTimeZone,originalEndTimeZone,isAllDay,isCancelled,showAs,attendees,organizer,isOrganizer,type,responseStatus,onlineMeeting`;
     for (let n = 0; next && n < 8; n++) {
-      const r = await call(this.pass, next, { right: 'calendarRead' }); // times come in UTC unless asked otherwise
-      out.push(...(r.value || []).filter((e) => !e.isCancelled).map(fromGraph));
+      const r = await call(this.pass, next, { right: 'calendarRead', headers: IN_UTC });
+      // Asked for by the hour in UTC, a whole day of yesterday or tomorrow comes along for everybody who does not live there.
+      out.push(...(r.value || []).filter((e) => !e.isCancelled).map(fromGraph).filter((e) => !e.allDay || (e.start < to && e.end > from)));
       next = nextPage(r);
     }
     return out;
@@ -105,7 +108,7 @@ class OutlookCalendar {
   }
 
   async inspect(ref) {
-    const raw = await call(this.pass, `${ME}/events/${encodeURIComponent(ref.id)}`, { right: 'calendarWrite' });
+    const raw = await call(this.pass, `${ME}/events/${encodeURIComponent(ref.id)}`, { right: 'calendarWrite', headers: IN_UTC });
     if (raw.isCancelled) return null;
     return { ...this.saved(raw), attendees: raw.attendees || [], original: {
       body: raw.body, showAs: raw.showAs, sensitivity: raw.sensitivity, isReminderOn: raw.isReminderOn, reminderMinutesBeforeStart: raw.reminderMinutesBeforeStart,
@@ -118,7 +121,7 @@ class OutlookCalendar {
   }
 
   add(e) {
-    return call(this.pass, `${ME}/events`, { right: 'calendarWrite', method: 'POST', body: { ...this.body(e), ...e.restore, ...(e.retryId && { transactionId: e.retryId }) } });
+    return call(this.pass, `${ME}/events`, { right: 'calendarWrite', headers: IN_UTC, method: 'POST', body: { ...this.body(e), ...e.restore, ...(e.retryId && { transactionId: e.retryId }) } });
   }
 
   async change(old, e) {
@@ -126,7 +129,7 @@ class OutlookCalendar {
     const body = this.body(e);
     if (e.guests?.length) body.attendees = joined(old.attendees || (await call(this.pass, `${ME}/events/${encodeURIComponent(old.ref.id)}?$select=attendees`, { right: 'calendarWrite' })).attendees, body.attendees, (a) => a.emailAddress?.address);
     Object.assign(body, e.restore);
-    return call(this.pass, `${ME}/events/${encodeURIComponent(old.ref.id)}`, { right: 'calendarWrite', headers: match(old), method: 'PATCH', body });
+    return call(this.pass, `${ME}/events/${encodeURIComponent(old.ref.id)}`, { right: 'calendarWrite', headers: { ...IN_UTC, ...match(old) }, method: 'PATCH', body });
   }
 
   remove(old) {
@@ -134,12 +137,31 @@ class OutlookCalendar {
   }
 }
 
+/** The moment that { dateTime, timeZone } means. The time is one on the wall there, and UTC only when it says so or says nothing. */
+function momentOf(t) {
+  const wall = Date.parse(`${t.dateTime.slice(0, 19)}Z`), name = t.timeZone;
+  if (!name || /^(?:UTC|tzone:\/\/Microsoft\/Utc)$/i.test(name)) return wall;
+  const { namedZone, toUtc } = require('./ical'), zone = namedZone(name);
+  return zone ? toUtc(wall, zone) : wall;
+}
+
+/**
+ * The day that a whole day begins or ends on. It is a date and belongs to no zone, so it is not to be converted.
+ * When Outlook has done so all the same, the time is no longer midnight, and the day is the one that it was where it was made.
+ */
+function dateOf(t, made) {
+  const wall = Date.parse(`${t.dateTime.slice(0, 19)}Z`), key = (ms) => new Date(ms).toISOString().slice(0, 10);
+  if (wall % DAY === 0) return key(wall);
+  const zone = made && require('./ical').namedZone(made), at = momentOf(t), there = zone ? at + zone.offset(at) : NaN;
+  return key(there % DAY === 0 ? there : Math.round(at / DAY) * DAY);
+}
+
 function fromGraph(e) {
-  const utc = (t) => Date.parse(`${t.dateTime.slice(0, 19)}Z`), allDay = !!e.isAllDay;
+  const allDay = !!e.isAllDay, day = allDay && dateOf(e.start, e.originalStartTimeZone), next = allDay && dateOf(e.end, e.originalEndTimeZone || e.originalStartTimeZone);
   const mine = e.isOrganizer !== false, organizer = person(e.organizer);
   return {
     uid: e.iCalUId || e.id, title: e.subject || '', place: e.location?.displayName || '', link: e.onlineMeeting?.joinUrl || '', text: e.bodyPreview || '', recurring: e.type && e.type !== 'singleInstance',
-    allDay, ...(allDay ? { day: e.start.dateTime.slice(0, 10), lastDay: dayKey(dayOf(e.end.dateTime.slice(0, 10), -1)), start: dayOf(e.start.dateTime.slice(0, 10)).getTime(), end: dayOf(e.end.dateTime.slice(0, 10)).getTime() } : { start: utc(e.start), end: utc(e.end) }),
+    allDay, ...(allDay ? { day, lastDay: dayKey(dayOf(next, -1)), start: dayOf(day).getTime(), end: dayOf(next).getTime() } : { start: momentOf(e.start), end: momentOf(e.end) }),
     busy: e.showAs !== 'free' && e.responseStatus?.response !== 'declined', declined: e.responseStatus?.response === 'declined',
     // The guests of the user's own event are told of a change. In somebody else's it is that person's business.
     others: mine ? people(e.attendees).map((p) => p.address).filter((a) => a !== organizer.address) : [organizer.address].filter(Boolean), theirs: mine ? '' : organizer.name || organizer.address, calendar: '',

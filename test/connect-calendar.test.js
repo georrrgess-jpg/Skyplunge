@@ -59,6 +59,37 @@ test('zones of Outlook count by the rules in the file or by their Windows name',
   assert.deepEqual(when(c, '2026-01-01T00:00', '2027-01-01T00:00'), ['2026-07-01 09:00', '2026-12-15 09:00', '2026-12-16 12:00']);
 });
 
+test('names that Windows has for zones are known all over the world', () => {
+  const start = (zone) => when(cal(`DTSTART;TZID=${zone}:20260701T120000\nDURATION:PT1H`), '2026-06-30T00:00', '2026-07-03T00:00')[0];
+  for (const [zone, here] of [['AUS Eastern Standard Time', '06-30 22:00'], ['E. South America Standard Time', '07-01 11:00'], ['Korea Standard Time', '06-30 23:00'], ['FLE Standard Time', '07-01 05:00'], ['US Mountain Standard Time', '07-01 15:00'], ['Newfoundland Standard Time', '07-01 10:30'], ['Pacific Standard Time (Mexico)', '07-01 15:00'], ['UTC-11', '07-01 19:00'], ['UTC', '07-01 08:00'], ['constructor', '07-01 12:00']]) assert.equal(start(zone), `2026-${here}`, zone);
+  for (const zone of require('../src/main/connect/windows-zones').ALL.values()) assert.doesNotThrow(() => new Intl.DateTimeFormat('en', { timeZone: zone }), zone);
+});
+
+test('a night shift ends at the same hour every night, whatever the clocks did in its first one', () => {
+  const ends = (start, r, from, to, more = 'DTEND') => events(cal(`DTSTART;TZID=America/New_York:${start}\n${more}\nRRULE:${r}`), at(from), at(to)).sort((a, b) => a.start - b.start).map((e) => stamp(e.end).slice(5));
+  // The clocks go back on November 1 and forward on March 8.
+  assert.deepEqual(ends('20261031T230000', 'FREQ=DAILY;COUNT=3', '2026-10-31T00:00', '2026-11-05T00:00', 'DTEND;TZID=America/New_York:20261101T070000'), ['11-01 07:00', '11-02 07:00', '11-03 07:00']);
+  assert.deepEqual(ends('20260307T230000', 'FREQ=DAILY;COUNT=3', '2026-03-07T00:00', '2026-03-11T00:00', 'DTEND;TZID=America/New_York:20260308T070000'), ['03-08 07:00', '03-09 07:00', '03-10 07:00']);
+  // A day is a day, 24 hours are 24 hours.
+  assert.deepEqual(ends('20260307T090000', 'FREQ=DAILY;COUNT=1', '2026-03-07T00:00', '2026-03-11T00:00', 'DURATION:P1D'), ['03-08 09:00']);
+  assert.deepEqual(ends('20260307T090000', 'FREQ=DAILY;COUNT=1', '2026-03-07T00:00', '2026-03-11T00:00', 'DURATION:PT24H'), ['03-08 10:00']);
+  // A flight begins in one zone and ends in another.
+  const [flight] = events(cal('DTSTART;TZID=America/New_York:20260701T180000\nDTEND;TZID=Europe/Berlin:20260702T080000'), at('2026-07-01T00:00'), at('2026-07-03T00:00'));
+  assert.equal((flight.end - flight.start) / 3600e3, 8);
+});
+
+test('a series that was deleted from its first time on is gone, and a rule that makes no sense says so', () => {
+  const around = ['2026-01-01T00:00', '2026-03-01T00:00'];
+  assert.deepEqual(when(cal('DTSTART;TZID=America/New_York:20260105T090000\nDURATION:PT1H\nRRULE:FREQ=WEEKLY;UNTIL=20260105T135959Z'), ...around), []);
+  assert.deepEqual(when(cal('DTSTART;VALUE=DATE:20260105\nRRULE:FREQ=WEEKLY;UNTIL=20260104'), ...around), []);
+  // One that ends with its first time still has that one.
+  assert.deepEqual(when(cal('DTSTART;TZID=America/New_York:20260105T090000\nDURATION:PT1H\nRRULE:FREQ=WEEKLY;UNTIL=20260105T140000Z'), ...around), ['2026-01-05 09:00']);
+  assert.deepEqual(when(cal('DTSTART;VALUE=DATE:20260105\nRRULE:FREQ=WEEKLY;UNTIL=20260105'), ...around), ['2026-01-05']);
+  const [odd, ...rest] = events(cal('DTSTART:20260105T090000\nDURATION:PT1H\nRRULE:FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=0'), at(around[0]), at(around[1]));
+  assert.deepEqual([odd.unsure, rest.length], [true, 0]);
+  assert.deepEqual(when(cal('DTSTART;VALUE=DATE:20251231\nRRULE:FREQ=YEARLY;BYYEARDAY=366,0'), '2026-01-01T00:00', '2028-01-10T00:00'), []);
+});
+
 test('lines that were folded, escaped or broken do not matter', () => {
   const c = cal('SUMMARY:x\nLOCATION:Room 4\\, 2nd\n  floor\nDTSTART:20261222T150000Z\nDTEND:20261222T160000Z\nNONSENSE\nX-A;B="c:d;e":f');
   const [e] = events(c, at('2026-12-22T00:00'), at('2026-12-23T00:00'));

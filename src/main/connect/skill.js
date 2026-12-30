@@ -4,7 +4,7 @@
 // words count. Whatever says more than that, or something else, is left to the model.
 const { request } = require('./selection');
 const { Trouble } = require('./net');
-const { span, dayName, clock, minutes, DAY } = require('./days');
+const { span, dayName, clock, minutes, dayOf, onClock, DAY } = require('./days');
 const { nameOf, cut } = require('./mail');
 const agenda = require('./agenda');
 const needs = require('./needs');
@@ -190,7 +190,7 @@ class Skill {
       // "from Dana yesterday" is from Dana, and the answer keeps to that day. A week begins on Monday, a morning ends at noon.
       const day = / (today|yesterday|this morning|this week)$/.exec(t)?.[1] || '', today = day === 'today', bare = day ? t.slice(0, -day.length - 1) : t;
       const d = day && span(day === 'this morning' ? 'today' : day, this.now());
-      const came = day && { since: day === 'this week' ? d.to - 7 * DAY : d.from, before: day === 'this morning' ? d.from + DAY / 2 : d.to, day };
+      const came = day && { since: day === 'this week' ? dayOf(d.to, -7).getTime() : d.from, before: day === 'this morning' ? onClock(d.from, 720) : d.to, day };
       for (const r of NEW_MAIL) {
         const m = r.exec(bare);
         if (m && /^new e?-?mail$/.test(t) && !/\?/.test(said)) continue; // "New email" may be an order for an empty one
@@ -289,12 +289,12 @@ class Skill {
     this.busy?.('Looking at your calendar');
     const got = await this.calendars.list(from, to), now = this.now();
     const today = from <= now && now < to && days === 1;
-    const inPart = (e) => !hours || e.allDay || (e.end > from + hours[0] * 60e3 && e.start < from + hours[1] * 60e3);
+    const inPart = (e) => !hours || e.allDay || (e.end > onClock(from, hours[0]) && e.start < onClock(from, hours[1]));
     const all = got.events.filter((e) => inPart(e));
     const left = today ? all.filter((e) => e.end > now || e.allDay) : all;
     const gone = all.length - left.length;
     // What he himself will remind them of is a part of their day as well.
-    const due = days === 1 ? this.reminders?.(Math.max(from + (hours ? hours[0] * 60e3 : 0), now), hours ? from + hours[1] * 60e3 : to) || [] : [];
+    const due = days === 1 ? this.reminders?.(Math.max(hours ? onClock(from, hours[0]) : from, now), hours ? onClock(from, hours[1]) : to) || [] : [];
     const also = due.length ? ` I’ll also remind you: ${due.length > 3 ? `${due[0]}, and ${due.length - 1} more` : and(due)}.` : '';
     if (!left.length) return { answer: `${gone ? `Nothing more today. ${gone === 1 ? 'One thing is' : `${gone} things are`} already over.` : `Nothing on your calendar ${on(label)}.`}${also}${this.but(got)}`, known: known(`Bob told them that the calendar is empty ${on(label)}`) };
     const say = (list) => and([...list.filter((e) => e.allDay).map((e) => `${title(e.title)} all day`), ...list.filter((e) => !e.allDay).map((e) => `${e.start < now && today ? `now ${title(e.title)}, until ${clock(e.end)}` : this.time(e)}`)]);
@@ -323,8 +323,8 @@ class Skill {
   async free({ from, to, label, days, hours }) {
     this.busy?.('Looking at your calendar');
     const got = await this.calendars.free(from, to, hours ? { hours } : {}), now = this.now();
-    const between = `between ${clock(from + got.hours[0] * 60e3)} and ${clock(from + got.hours[1] * 60e3)}`;
-    const times = (d) => and(d.gaps.map((g) => (g.start <= now + 15 * 60e3 && g.end > now ? `until ${clock(g.end)}` : g.end - d.day >= got.hours[1] * 60e3 ? `from ${clock(g.start)}` : `from ${clock(g.start)} to ${clock(g.end)}`)));
+    const between = `between ${clock(onClock(from, got.hours[0]))} and ${clock(onClock(from, got.hours[1]))}`;
+    const times = (d) => and(d.gaps.map((g) => (g.start <= now + 15 * 60e3 && g.end > now ? `until ${clock(g.end)}` : g.end >= onClock(d.day, got.hours[1]) ? `from ${clock(g.start)}` : `from ${clock(g.start)} to ${clock(g.end)}`)));
     const extra = (d) => (d.allDay.length ? ` You also have ${and(d.allDay.slice(0, 2).map((e) => title(e.title)))} all day.` : '');
     let answer;
     if (days === 1) {
@@ -342,7 +342,7 @@ class Skill {
 
   async at({ from, at, label }) {
     this.busy?.('Looking at your calendar');
-    const d = new Date(from), start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, at).getTime(), end = start + 3600e3;
+    const start = onClock(from, at), end = start + 3600e3;
     const got = await this.calendars.list(start, end), hit = got.events.filter((e) => e.busy && !e.allDay && e.end > start && e.start < end);
     const time = `${label} at ${clock(start)}`;
     if (!hit.length) return { answer: `Yes, you’re free ${time}.${this.but(got)}`, known: known(`Bob told them that they are free ${time}`) };
