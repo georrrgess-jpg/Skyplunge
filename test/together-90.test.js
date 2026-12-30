@@ -276,6 +276,15 @@ on('what was stopped or paused can go on', {}, async (w) => {
   assert.equal(w.asked.filter((a) => !a.aside).length, 0);
 });
 
+on('“make it again” right after a stop begins what was stopped once more', {}, async (w) => {
+  await w.tell('make a logo for Skyline Coffee');
+  await w.tell('stop');
+  await w.tell('actually no, make it again');
+  assert.match(last(w), /^All right, “.*[Ll]ogo.*” goes on after all\.$/);
+  await w.over();
+  assert.equal(w.asked.filter((a) => !a.aside).length, 0);
+});
+
 on('one thing leads to the next in a conversation, and what is only asked costs nothing', {}, async (w) => {
   for (const s of ['make a logo for Skyline Coffee', 'now a poster with it']) { await w.tell(s); await w.over(); }
   await w.tell('put the poster into a Word document with a short text about the shop');

@@ -174,6 +174,13 @@ test('two sentences about one thing are one wish, and right after an app a timer
   b.talk.jobs.asides.length = 0;
 });
 
+test('right after a stop he knows what was stopped, and says so without a model', { timeout: 60000 }, async (t) => {
+  const b = await everyone(t), { jobs } = b.talk, was = Date.now() - 20e3;
+  jobs.gone = [{ at: was, job: { id: 'j1', kind: 'craft', tool: 'picture', title: 'Logo', text: 'make a logo' } }];
+  assert.equal((await b.route('how far are you?')).said, 'Nothing is running. “Logo” was stopped a moment ago. Say “go on” and I start again.');
+  jobs.gone = [];
+});
+
 test('a plan that makes no sense is asked for once, and the wish is done as one thing', { timeout: 60000 }, async (t) => {
   const w = await world(t, { before: true, plan: 'I am not sure what you mean.' });
   try {
