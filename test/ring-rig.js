@@ -10,10 +10,11 @@ const { rig } = require('./rig');
 
 const sleep = (ms) => new Promise((go) => setTimeout(go, ms));
 
-/** @param more { settings, thing: what is under the pointer, eyeMs, screens, parts, article, ask, key } */
+/** @param more { counts: how often it was used before, settings, thing: what is under the pointer, eyeMs, screens, parts, article, ask, key } */
 function ring(t, more = {}) {
   const r = rig(t), dir = fs.mkdtempSync(path.join(home, 'ring-'));
   const values = { ...DEFAULTS, ringSets: {}, ...more.settings }, handlers = [], said = [], shown = [], pages = {}, quits = [], keys = new Map(), taken = new Set(), opened = [], copied = [], submitted = [], drafts = [], aloud = [], asked = [], deeds = [];
+  if (more.counts) fs.writeFileSync(path.join(dir, 'ring.json'), JSON.stringify(more.counts));
   const pc = { x: 500, y: 400, down: false, thing: more.thing || { kind: 'empty' }, front: 77 };
   let count = 0;
   class Win extends EventEmitter {

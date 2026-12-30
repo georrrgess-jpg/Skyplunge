@@ -1,7 +1,8 @@
 'use strict';
-// The ring at the mouse. The window that shows it is made a while after the start and stays there, unseen: so a press only
-// has to put it at the pointer. How a press goes is in ../ring/flow.js, what is under the pointer in ../ring/eye.js, what the
-// places do in ../ring/acts.js, which ones there are in ../ring/places.js.
+// The ring at the mouse. For whoever uses it, the window that shows it is made a while after the start and stays there, unseen:
+// so a press only has to put it at the pointer. For whoever never did, it comes with the first press, since it is a process of its own.
+// How a press goes is in ../ring/flow.js, what is under the pointer in ../ring/eye.js, what the places do in ../ring/acts.js,
+// which ones there are in ../ring/places.js.
 const fs = require('fs');
 const path = require('path');
 const { ask } = require('../daily/common');
@@ -36,6 +37,7 @@ module.exports = (ctx) => {
   function warm() {
     if (over || (win && !win.isDestroyed())) return win;
     ready = false;
+    waiting = []; // what was meant for one that is gone
     const one = (win = makeWindow('ring', { ...FLOATING, x: 0, y: 0, width: SIZE, height: SIZE, title: 'Bob’s ring' }));
     one.setAlwaysOnTop(true, 'screen-saver', 3);
     one.setContentProtection(!settings.get('seen')); // or he would take it for something on the screen
@@ -247,6 +249,7 @@ module.exports = (ctx) => {
   function press(how = 'key') {
     if (settings.get('ring') === false || over) return false;
     if (eyes?.locked || eyes?.asleep || (how && isGame())) return false;
+    warm(); // the page loads while he finds out what is under the pointer
     const opened = ring.press(how, { front: raw.foreground?.() });
     // Which file it is takes Explorer a moment to say.
     if (opened && EXPLORER.test(ring.on?.win?.exe || '')) shellsOf();
@@ -299,6 +302,10 @@ module.exports = (ctx) => {
     (watch = setInterval(game, 1000)).unref?.();
   }
   const bind = () => (bindKey(), bindButton());
+  /** Whether they use it: it was opened before, or they gave it a key, a button or places of their own. */
+  const theirs = () => settings.get('ring') !== false && !!(settings.get('ringKey') || settings.get('ringButton')) &&
+    !!(counts.total || settings.get('ringButton') || settings.get('ringKey') !== KEY || settings.get('ringSigns') || Object.keys(settings.get('ringSets') || {}).length);
+  const keepWarm = () => void (theirs() && warm());
   /** @returns view(), or says why these keys can't be */
   function setKey(keys = '') {
     if (keys && !KEYS.test(keys)) throw new Error('These keys don’t work. Use Ctrl, Alt, Shift or the Windows key with another key.');
@@ -312,6 +319,7 @@ module.exports = (ctx) => {
       throw new Error('Another program uses these keys already.');
     }
     ctx.broadcast?.();
+    keepWarm(); // they are about to try it
     return state();
   }
 
@@ -329,7 +337,7 @@ module.exports = (ctx) => {
       menu: right()?.status(),
     };
   }
-  const change = (next) => (settings.set({ ringSets: next }), ctx.broadcast?.(), state());
+  const change = (next) => (settings.set({ ringSets: next }), ctx.broadcast?.(), keepWarm(), state());
   home?.page?.('ring', {
     state,
     put: ({ kind, id, to } = {}) => change(put(settings.get('ringSets'), String(kind), String(id), Number(to))),
@@ -340,11 +348,12 @@ module.exports = (ctx) => {
       settings.set({ ringButton: b });
       bindButton();
       ctx.broadcast?.();
+      keepWarm();
       return state();
     },
     forget: async () => (await counts.clear(), state()),
     async menu() { await right().settled(); return state(); },
-    try: () => (setTimeout(() => press(''), 30), true),
+    try: () => (settings.get('ring') !== false && warm(), setTimeout(() => press(''), 30), true),
   }, { of: 'settings#s-ring' });
 
   // --- by voice ------------------------------------------------------------------------------------------------
@@ -389,7 +398,7 @@ module.exports = (ctx) => {
     if (settings.get('ring') === false && win && !win.isDestroyed()) win.close();
   });
   bind();
-  const warming = setTimeout(() => settings.get('ring') !== false && (settings.get('ringKey') || settings.get('ringButton')) && warm(), own.warm ?? WARM_MS);
+  const warming = setTimeout(keepWarm, own.warm ?? WARM_MS);
   warming.unref?.();
   onQuit(() => {
     over = true;
