@@ -2,7 +2,7 @@
 // Typing a text out in front of the user's eyes, like a person at the keyboard, instead of putting it in at once.
 // The typing itself is in ../pen.
 const { Aborted } = require('../input');
-const { minutes, lasts, elsewhere } = require('../pen/pen');
+const { minutes, lasts, elsewhere, bitten: missing } = require('../pen/pen');
 const { SPEEDS } = require('../pen/slips');
 const { toRich } = require('../markup');
 const { unescapeText } = require('../unescape');
@@ -13,8 +13,8 @@ const NOT_HERE = { terminal: 'a terminal; use type', excel: 'a spreadsheet; use 
 const WORDS = { slow: { speed: SPEEDS.steady }, fast: { speed: SPEEDS.quick }, clean: { slips: 'none' }, ask: { ask: true } };
 
 /** What came of it, for the model: only what was compared is called right. */
-function noted({ ms, sure, wrong, mended, plain, astray }) {
-  const how = `All of it is typed, in ${minutes(ms)}, and every slip is put right.`, end = (plain ? ' The headings and bold words could not be added at the end; tell them.' : '') + (astray ? ` ${elsewhere(astray)} Tell them.` : '');
+function noted({ ms, sure, wrong, mended, plain, astray, bitten }) {
+  const how = `All of it is typed, in ${minutes(ms)}, and every slip is put right.`, end = (plain ? ' The headings and bold words could not be added at the end; tell them.' : '') + (astray ? ` ${elsewhere(astray)} Tell them.` : '') + (bitten ? ` ${missing(bitten)} Tell them.` : '');
   if (sure) return `${how} I have compared it with the document: it reads as it should${mended ? ', after I put right what the program had changed' : ''}. No need to check it again.${end}`;
   if (sure === null || sure === undefined) return `${how} The text could not be read in this program, so it is not compared.${end}`;
   const places = (wrong || []).slice(0, 5).map((d) => `“${d.have}” instead of “${d.want}”`).join(', ');

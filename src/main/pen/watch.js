@@ -5,7 +5,7 @@
 // the pen takes its hands off. Where the text cannot be read, as in Google Docs, he goes by the window and
 // the box that has the keyboard, and says so in the end.
 const { Aborted } = require('../input');
-const { bare, spaced, exact, fits, mending, missing, near, remains, differences, cutBack, graphemes } = require('./match');
+const { bare, spaced, exact, fits, mending, missing, near, bitten, remains, differences, cutBack, graphemes } = require('./match');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const LOOK_MS = 450, OFTEN_MS = 120; // between two looks, at the least
@@ -20,6 +20,7 @@ const TAKES_MS = 1500; // so long a program may take to take a letter away
 const STUCK_MS = 9000; // a program that shows nothing new for so long
 const ASIDE_MS = 700; // so long letters may take to show up when nothing else is typed
 const CHANGED_MS = 170; // another word in the place of one is no letter on its way
+const OWN = 8; // letters of his behind the cursor that can be no chance
 const UNSURE = 0; // it may be his place, and it may be a space further on: as null, but worth another look
 const LONGEST = 24000; // letters that are compared in the end
 
@@ -31,7 +32,9 @@ class Watch {
     this.good = now.real; // what he has seen to stand there last,
     this.shown = ''; // how the program shows that,
     this.beyond = null; // and what stood behind it
-    this.back = ''; // letters of a slip that he has taken back since, whether the program has got to it or not
+    this.start = ''; // what stood before the first letter
+    this.slip = null; // { at, gone }: the letters of a slip that he has taken back since, behind `at`, whether the program has got to it or not
+    this.text = null; // how the document read, once the program is seen to be slow: a key may be on its way for long there
     this.box = null;
     this.often = !!pen.agent?.inBrowser?.(); // a page or its address bar can take the cursor at any moment
     this.over = false;
@@ -44,19 +47,24 @@ class Watch {
   /** So it stands there now. @param look he looks at the next chance */
   stands(real, look = false) {
     const was = this.now.real;
-    this.back = was.startsWith(real) ? was.slice(real.length) + this.back : '';
+    if (real.length < was.length && was.startsWith(real)) this.slip = { at: real, gone: was.slice(real.length) + (this.slip?.at === was ? this.slip.gone : '') };
     this.now.real = real;
     this.steps++;
-    if (!real.startsWith(this.good)) {
-      // Some of what he has seen there is taken back. What stands behind his place is the same as before.
-      const gone = this.good.slice(real.length).trimEnd(), shown = this.shown.trimEnd(), known = this.good.startsWith(real) && shown.endsWith(gone);
-      this.good = real;
-      this.shown = known ? shown.slice(0, shown.length - gone.length) : '';
-    }
+    this.cut();
     this.trail.push({ n: this.steps, real });
     if (this.trail.length > TRAIL) this.trail.shift();
     if (look) this.lookedAt = 0;
     if (look || this.steps - this.askedAt >= (this.often ? 2 : LETTERS) || /[\s.,;:!?)]$/.test(real)) this.glance();
+  }
+  /** Some of what he has seen there is taken back since. What stands behind his place is the same as before. */
+  cut() {
+    const { good, now: { real } } = this;
+    if (real.startsWith(good)) return;
+    let n = 0;
+    while (n < real.length && real[n] === good[n]) n++;
+    const gone = good.slice(n).trimEnd(), shown = this.shown.trimEnd(), known = shown.endsWith(gone);
+    this.good = good.slice(0, n);
+    this.shown = known ? shown.slice(0, shown.length - gone.length) : '';
   }
   /** Nobody knows how it looks now, as after a table. */
   lost() {
@@ -64,13 +72,20 @@ class Watch {
     this.base = this.now.solid.length;
     this.trail = [{ n: ++this.steps, real: '' }];
     this.lag = 0;
-    this.good = this.shown = this.back = '';
+    this.good = this.shown = '';
+    this.slip = null;
     this.beyond = null;
+  }
+  /** What stands around the cursor before the first letter. */
+  begins(at) {
+    this.start = this.shown = typeof at.text === 'string' ? at.text : '';
+    this.beyond = typeof at.after === 'string' ? at.after : null;
   }
   /** All is well: this is his place, up to `real`. */
   seen(real, at) {
-    if (real === this.now.real) this.back = '';
+    if (real === this.now.real) this.slip = null;
     Object.assign(this, { sees: true, good: real, shown: at.text, beyond: at.after ?? null });
+    this.cut(); // it may still have shown a slip that he has taken back
   }
   /** The words by which his place is known: those of this line, or some more when it has only just begun. @param shown as the program shows them, with quotes of its own */
   words(shown = false) {
@@ -89,12 +104,13 @@ class Watch {
    * Whether the cursor stands behind what was typed when it was as in `real`; null when that is too little to tell. Spaces do not
    * count there, as programs make their own of them, and the last words alone may stand in two places. So where something else
    * follows the cursor than before, that has to have a reason other than that it has moved by a few letters.
-   * @param nearly before a space that he has typed is near enough, see spaces()
+   * @param nearly before a space that he has typed is near enough, see spaces(), and so is one with some of a slip left behind it, see leftover()
    */
   at(at, real, nearly = false) {
     const is = fits(at.text, real), { beyond, now } = this;
     if (!is || this.same(at) !== false) return is;
-    if (bare(real).length < 12) return null;
+    // So few letters may stand anywhere: they never prove that it is his place, but what is behind them can still prove that it is not.
+    const open = bare(real).length < 12 ? null : true;
     const { after } = at, same = (gap) => after === (gap + beyond).slice(0, NEXT), spaces = (t, where) => where.exec(t)[0].length, HEAD = /^[^\S\n]*/, TAIL = /[^\S\n]*$/;
     const less = spaces(real, TAIL) - spaces(at.text, TAIL);
     if (less > 0 && real === now.real && same(real.slice(-less))) return nearly;
@@ -102,23 +118,42 @@ class Watch {
     for (let n = 1; n <= next.length; n++) if (same(next.slice(0, n))) return false;
     // His own letters are behind it, those that had arrived before it moved. A space may have gone astray in front of them.
     const words = at.text.trimEnd().slice(-Math.min(16, real.trimEnd().length)), left = after.trimStart(), whole = after.length < NEXT;
-    for (let i = now.real.indexOf(words); i >= 0; i = now.real.indexOf(words, i + 1)) {
-      const on = now.real.slice(i + words.length).trimStart();
+    const all = nearly ? [now.real] : this.typed();
+    for (const typed of all) for (let i = typed.indexOf(words); i >= 0; i = typed.indexOf(words, i + 1)) {
+      const on = typed.slice(i + words.length).trimStart();
       for (let n = 1; n <= on.length && n <= left.length && on[n - 1] === left[n - 1]; n++) {
         const line = on.slice(0, n) + beyond;
         if (whole ? line === left : line.startsWith(left)) return false;
       }
     }
-    if (this.astride(at, real)) return false;
+    if (this.amid(after, !nearly && this.slip ? 1 : OWN, all) || this.astride(at, real)) return false;
     // Or a space of his, or one of theirs is among his words.
     const more = spaces(after, HEAD) - spaces(beyond, HEAD), n = -more, rest = beyond.slice(n);
     const past = more > 0 ? same(after.slice(0, more)) : n > 0 && after.startsWith(rest) && (beyond.length >= NEXT || after === rest);
-    if (!past) return true;
+    if (!past) return open;
     // Check the whole unverified stretch first. A later matching space can
     // otherwise hide an earlier jump when a slow editor delivers a batch.
     if (!exact(at.text).endsWith(exact(real).slice(-Math.max(24, real.length - this.good.length + 12)))) return false;
     // One of theirs in front of the cursor looks just like one of his that is still on its way.
-    return n > 0 && spaces(real, TAIL) >= n ? UNSURE : true;
+    return n > 0 && spaces(real, TAIL) >= n ? UNSURE : open;
+  }
+
+  /** All that he has typed lately, and also as it was before he took a slip back, as the program may not have come to that yet. */
+  typed() {
+    const { trail, now } = this, all = new Set([now.real]);
+    for (let i = 1; i < trail.length; i++) if (trail[i].real.length < trail[i - 1].real.length) all.add(trail[i - 1].real);
+    return all;
+  }
+  /** Whether what stands behind the cursor is his own, up to where the text of theirs goes on: it has gone back into it. @param least so many letters of his */
+  amid(after, least, all = this.typed()) {
+    const there = exact(after), next = exact(this.beyond), whole = after.length < NEXT;
+    for (const typed of all) {
+      const own = exact(typed.slice(-LONGEST)), line = own + next;
+      for (let i = line.indexOf(there); i >= 0 && bare(own.slice(i, i + there.length)).length >= least; i = line.indexOf(there, i + 1)) if (!whole || i + there.length === line.length) return true;
+      // Or he has typed on there, and these are the ones that he had come to before.
+      for (let n = there.length; n > 0 && bare(there.slice(0, n)).length >= least; n--) if ((whole ? there.slice(n) === next : next.startsWith(there.slice(n))) && own.includes(there.slice(0, n))) return true;
+    }
+    return false;
   }
 
   /**
@@ -188,11 +223,18 @@ class Watch {
       if (!is) continue;
       this.seen(t.real, at);
       this.lag = Math.max(0, asked - t.n);
+      if (this.lag) this.slow();
       const { now } = this;
       now.brake = this.lag > 4 ? Math.min(4, now.brake * 1.25) : Math.max(1, now.brake * 0.96);
       return;
     }
     if (known) this.trouble = true;
+  }
+
+  /** The program is behind with the keys, or the cursor jumps in it, so one may be on its way when it jumps. What that would take is only known from how it reads now. */
+  slow() {
+    if (this.text || !this.pen.whole || !this.sees) return;
+    this.text = Promise.resolve(this.pen.whole(this.now.window)).catch(() => null);
   }
 
   /** Which box has the keyboard, for programs whose text cannot be read. */
@@ -258,16 +300,20 @@ class Watch {
     if (this.sees !== false) {
       const at = await this.look(), seen = at ? at.text : null;
       if (seen !== null && (seen.trim() || this.sees)) {
-        const is = this.at(at, now.real, true);
+        const is = this.at(at, now.real, true), back = this.slip?.at === now.real ? this.slip.gone : '';
         if (is) {
-          const { beyond, back } = this;
+          const { beyond } = this;
           this.seen(now.real, at);
           await this.spaces(at, beyond);
           if (back) await this.leftover(back, beyond);
         }
         // They have changed something further up in the line, and that is fine.
         const near = bare(now.real).slice(-16);
-        if (is === false && near.length === 16 && bare(seen).endsWith(near)) return this.takes(seen, at.after), true;
+        if (is === false && near.length === 16 && bare(seen).endsWith(near)) {
+          const clean = !!back && (await this.leftover(back, this.beyond));
+          // But not when it has gone back among his own words, and the last of them stand there by themselves.
+          if (clean || this.same(at) !== false || !this.amid(at.after, 1)) return this.takes(seen, clean ? this.beyond : at.after), true;
+        }
         return is === UNSURE ? null : is;
       }
       // Something is selected, and the next letter would take its place.
@@ -330,27 +376,32 @@ class Watch {
       return;
     }
   }
-  /** They stepped in while he took a slip back, and the last of the keys for it went to their place. So the slip still stands behind his. */
+  /** They stepped in while he took a slip back, and the last of the keys for it went to their place. So the slip still stands behind his. @returns whether some of it stood there and is gone */
   async leftover(back, beyond) {
     const { now, pen } = this, free = () => !now.touched || now.yields, at = typeof beyond === 'string' ? await this.look() : null;
-    if (typeof at?.after !== 'string' || at.after === beyond) return;
-    const letters = graphemes(back), left = letters.map((_, i) => letters.slice(0, i + 1).join('')).find((l) => exact(at.after) === exact((l + beyond).slice(0, NEXT)));
-    if (!left) return;
-    const n = graphemes(left).length, until = async (is) => {
-      for (const end = Date.now() + TAKES_MS; free() && Date.now() < end; await sleep(20)) if (is(await this.look())) return free();
+    if (typeof at?.after !== 'string' || at.after === beyond) return false;
+    // Such a key may have taken a letter further on, so not all of the rest has to be as it was.
+    const m = beyond.length < NEXT ? NEXT : 24, is = (after, more = '') => typeof after === 'string' && exact(after).slice(0, m) === exact(more + beyond).slice(0, m);
+    const letters = graphemes(back), left = letters.map((_, i) => letters.slice(0, i + 1).join('')).find((l) => is(at.after, l));
+    if (!left) return false;
+    const n = graphemes(left).length, until = async (so) => {
+      for (const end = Date.now() + TAKES_MS; free() && Date.now() < end; await sleep(20)) {
+        const l = await this.look();
+        if (is(l?.after) && so(exact(l.text))) return free() && (this.beyond = l.after, true);
+      }
       return false;
     };
     for (let i = 0; i < n && free(); i++) await pen.input.combo(['right']);
     for (let i = n; i > 0; i--) {
       const own = exact(at.text + letters.slice(0, i).join('')).slice(-60);
-      if (!(await until((l) => l?.after === beyond && exact(l.text).endsWith(own)))) return;
+      if (!(await until((text) => text.endsWith(own)))) return false;
       await pen.input.combo(['backspace']);
     }
-    if (await until((l) => l?.after === beyond && l.text === at.text)) this.beyond = beyond;
+    return until((text) => exact(at.text).endsWith(text.slice(-60)));
   }
   /** From now on it counts as it stands there. */
   takes(seen, after = this.beyond) {
-    this.back = '';
+    this.slip = null;
     this.now.real = seen.replace(/\r\n?/g, '\n');
     this.trail = [{ n: ++this.steps, real: this.now.real }];
     this.good = this.now.real;
@@ -372,7 +423,7 @@ class Watch {
       const is = seen === null ? false : this.at(at, now.real);
       if (is !== false && (is !== UNSURE || Date.now() - since > ASIDE_MS)) {
         this.lag = 0;
-        this.seen(now.real, at);
+        if (is !== null || this.same(at) !== false) this.seen(now.real, at); // else nobody knows, and what stood behind his place is not to be forgotten for it
         return;
       }
       if (seen !== was) [was, since] = [seen, Date.now()];
@@ -390,9 +441,12 @@ class Watch {
     // His place, and what stands there is not what he has typed.
     if (right && here) return this.put(fix, at, signal);
     // The cursor is somewhere else: what he has typed there goes again, and he goes back.
-    const gone = here ? null : await this.elsewhere(at);
+    const bite = here ? null : await this.bite(at), gone = here ? null : bite ? bite.gone : await this.elsewhere(at);
     if (gone !== null) {
-      this.without(gone, !!gone && !(await this.takesOut(gone, at, signal)));
+      const left = !!gone && !(await this.takesOut(gone, at, signal));
+      this.without(gone, left);
+      if (bite) await this.heals(bite, left, at, signal);
+      else if (!left) this.slow(); // it may jump again
       if (away()) return void (now.fresh = true);
       return (await pen.returned(signal)) ? undefined : void moved();
     }
@@ -434,17 +488,21 @@ class Watch {
     const { good } = this;
     return good.slice(good.trimEnd().length) + this.since();
   }
+  /** What stands between the two when he has seen nothing of his own yet, such as a line break of theirs. */
+  gap() {
+    return this.good ? '' : this.shown.slice(this.shown.trimEnd().length);
+  }
   /** The letters that are not at his place although he has typed them, for the cursor is somewhere else; null when nobody can tell. */
   async elsewhere(at) {
-    const { pen, beyond } = this, home = this.home(), mine = this.lately(), line = home.slice(home.lastIndexOf('\n') + 1);
+    const { pen, beyond } = this, home = this.home(), gap = this.gap(), mine = this.lately(), line = home.slice(home.lastIndexOf('\n') + 1);
     if (beyond === null || !this.now.real.startsWith(this.good)) return null;
-    const close = near(at.text, at.after || '', home, mine, beyond, NEXT);
+    const close = near(at.text, at.after || '', home + gap, mine, beyond, NEXT);
     if (close !== null) return close;
     // The shorter ones as well: what went astray may stand in the middle of the longer ones.
     for (const n of pen.beside ? [60, 30, 18] : []) {
       const words = (bare(line).length >= 12 ? line : home).slice(-n).trimStart();
-      const has = bare(words).length >= 12 ? await Promise.resolve(pen.beside(words, mine.length + NEXT + 8)).catch(() => null) : null;
-      if (typeof has === 'string') return missing(mine, has, beyond, beyond.length < NEXT);
+      const has = bare(words).length >= 12 ? await Promise.resolve(pen.beside(words, gap.length + mine.length + NEXT + 8)).catch(() => null) : null;
+      if (typeof has === 'string') return exact(has).startsWith(exact(gap)) ? missing(mine, has.slice(gap.length), beyond, beyond.length < NEXT) : null;
     }
     // Another box, with nothing in it but what he has just typed.
     const all = exact(at.text), letters = graphemes(mine);
@@ -452,12 +510,58 @@ class Watch {
     for (let n = letters.length; n > 0; n--) if (exact(letters.slice(-n).join('')) === all) return letters.slice(-n).join('');
     return null;
   }
+  /**
+   * Whether the last backspace for a slip was still on its way when the cursor jumped, and took a letter there. Then the slip still
+   * stands at his place, and all that he has typed after it went where the cursor is now.
+   * @returns { gone: those letters, lost: what the key has taken, or null when that cannot be told, where: the words before it }, or null when it was not so
+   */
+  async bite(at) {
+    const { now, slip, beyond, pen } = this;
+    if (!slip || typeof beyond !== 'string' || typeof at?.after !== 'string' || !slip.at.startsWith(this.good) || !now.real.startsWith(slip.at)) return null;
+    const gone = now.real.slice(slip.at.length), text = exact(at.text), home = this.home(), mine = this.gap() + this.good.slice(this.good.trimEnd().length) + slip.at.slice(this.good.length), rest = graphemes(slip.gone);
+    if (!text.endsWith(exact(gone))) return null;
+    const before = text.slice(0, text.length - exact(gone).length), whole = beyond.length < NEXT;
+    const line = home.slice(home.lastIndexOf('\n') + 1), local = (n) => {
+      const end = rest.slice(0, n).join('') + beyond;
+      return bitten(before, at.after, home + mine + end, n) || bitten(before, at.after, this.start + slip.at + end, n);
+    };
+    // What stands at his place settles it.
+    for (const n of pen.beside ? [60, 30, 18] : []) {
+      const words = (bare(line).length >= 12 ? line : home).slice(-n).trimStart();
+      const has = bare(words).length >= 12 ? await Promise.resolve(pen.beside(words, mine.length + slip.gone.length + NEXT + 8)).catch(() => null) : null;
+      if (typeof has !== 'string') continue;
+      const k = rest.findIndex((_, i) => missing(mine + rest.slice(0, i + 1).join(''), has, beyond, whole) === '') + 1, was = k && (await Promise.resolve(this.text).catch(() => null));
+      if (k) return { gone, lost: local(k) || (was ? bitten(before, at.after, was, k) : null), where: before.slice(-24) };
+      break;
+    }
+    // The key took a letter among his own last words: it has to be the only way in which it can have come to this.
+    if ((await this.elsewhere(at)) !== null) return null;
+    for (let n = 1; n <= rest.length; n++) {
+      const lost = local(n);
+      if (lost) return { gone, lost, where: before.slice(-24) };
+    }
+    return null;
+  }
+  /** Gives back what such a key has taken from them. @param left whether letters of his still stand there */
+  async heals({ gone, lost, where }, left, at, signal) {
+    const { now, pen } = this;
+    if (!left && lost && !lost.includes('\n')) {
+      const seen = await this.look(), stood = exact(at.text).slice(0, exact(at.text).length - exact(gone).length).slice(-24);
+      if (seen?.after === at.after && exact(seen.text).endsWith(stood) && (await this.step(signal, () => pen.input.type(lost)))) {
+        // Not before it is there may anything be selected, or it would land in that.
+        for (const end = Date.now() + TAKES_MS; Date.now() < end; await sleep(20)) if (exact((await this.look())?.text).endsWith((stood + lost).slice(-24))) return;
+      }
+    }
+    now.bitten = where.trim().split(/\s+/).slice(-3).join(' ');
+  }
   /** These letters do not stand at his place and are still to come. @param astray they may stand somewhere else */
   without(gone, astray) {
     const { now, pen } = this;
     if (!gone) return;
     if (astray) now.astray = gone;
+    const { slip } = this;
     this.stands(now.real.slice(0, now.real.length - gone.length));
+    this.slip = slip; // these were no slip, and the one before them may still stand there
     pen.rewind(gone);
   }
   /** Takes away what went to a wrong place, when exactly that stands there. @returns whether nothing of it is left */
@@ -506,6 +610,7 @@ class Watch {
       if (!at || (!at.text.trim() && !this.sees)) return !this.sees;
       if (fits(at.text, real) !== false && exact(at.text).endsWith(last)) return true;
       if (Date.now() > end) return false;
+      this.slow();
     }
   }
 
@@ -668,4 +773,4 @@ class Watch {
   }
 }
 
-module.exports = { Watch };
+module.exports = { Watch, READS, NEXT };

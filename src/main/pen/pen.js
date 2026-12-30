@@ -14,7 +14,7 @@ const { plan, thinking } = require('./slips');
 const { styleOf, sound } = require('./styles');
 const { strokes, onward, stateAt, handOf } = require('./layout');
 const { graphemes } = require('./match');
-const { Watch } = require('./watch');
+const { Watch, READS, NEXT } = require('./watch');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const REST_MS = 500; // after a move of the mouse, which is no reason to stop
@@ -35,6 +35,8 @@ const minutes = (ms) => (ms < 50e3 ? 'under a minute' : ms < 90e3 ? 'about a min
 const wordsIn = (text) => text.split(/\s+/).filter(Boolean).length;
 /** Letters of his that he could not fetch back, as nobody can say which of those there are his. */
 const elsewhere = (letters) => `The cursor had jumped, so “${letters.trim().slice(0, 40)}” may stand somewhere else in the document, where it has to go.`;
+/** A key of his took a letter of theirs as the cursor jumped, and he does not know which. */
+const bitten = (where) => `The cursor jumped just as a letter was taken back, so one letter of the document may be missing right after “${where}”.`;
 const SENTENCE = /[.!?…]["”’')\]]*\*{0,3}(?=\s)|\n+/g;
 
 /** How long it will take, in ms, without having made a plan of it. */
@@ -243,7 +245,7 @@ class Pen extends EventEmitter {
    * @param o { signal, speed, slips, style: numbers of ./styles.js, rest: go on with what was left, patient: he waits for as long as it takes when he is held up }
    * @returns { ms, letters, sure: whether it was found as it was meant, null when nobody can tell, wrong: [{ want, have }] or null when it is another text, mended } what it took and what came of it
    */
-  async write(source, { signal, speed, slips, style, rest = false, patient = false } = {}) {
+  async write(source, { signal = new AbortController().signal, speed, slips, style, rest = false, patient = false } = {}) {
     const { input, agent } = this, english = this.english?.() ?? true, app = agent.app?.() || '';
     if (this.now || this.begins) throw new Error('another text is being typed already');
     const how = { ...this.style, ...sound(style), ...(speed && { speed }), ...(slips !== undefined && slips !== null && { slips }) };
@@ -254,8 +256,9 @@ class Pen extends EventEmitter {
     let first = null;
     try {
       await this.open('nothing was typed');
-      // The look comes at the end only where he can select what he has typed, to put it in its place.
-      first = this.behind ? await Promise.resolve(this.behind(8)).catch(() => null) : null;
+      // The look comes at the end only where he can select what he has typed, to put it in its place. And what stands around
+      // the cursor now is all that tells his place before he has seen some of his own letters there.
+      first = this.behind ? await Promise.resolve(this.behind(READS, { after: NEXT })).catch(() => null) : null;
     } finally {
       this.begins = false;
     }
@@ -273,6 +276,7 @@ class Pen extends EventEmitter {
     this.lay(list);
     this.keepLeft(null);
     const eye = (now.eye = new Watch(this, now));
+    if (!rest && first) eye.begins(first);
     if (this.field) eye.box = await Promise.resolve(this.field()).catch(() => null);
     const onUser = (p) => {
       if (!p?.pressed) return void (now.moved = Date.now());
@@ -302,7 +306,7 @@ class Pen extends EventEmitter {
         this.tell();
       }
       const found = await this.compared(later && source, signal);
-      const did = { ms: Date.now() - began, letters: now.letters, ...found, ...(now.astray && { astray: now.astray }) };
+      const did = { ms: Date.now() - began, letters: now.letters, ...found, ...(now.astray && { astray: now.astray }), ...(now.bitten && { bitten: now.bitten }) };
       this.emit('done', did);
       return did;
     } catch (e) {
@@ -736,7 +740,7 @@ class Pen extends EventEmitter {
     const { now } = this, rest = this.remains(), s = now.list[now.at], stray = now.stray.join('');
     if (!rest.trim() || now.checking) return;
     this.keepLeft({
-      rest, ...stateAt(now.list, now.at, !!now.done, now.from), ends: (now.solid + (s?.text !== undefined ? s.text.slice(0, now.done) : '')).slice(-120), stray, wrong: now.stray.length, ...(now.astray && { astray: now.astray }),
+      rest, ...stateAt(now.list, now.at, !!now.done, now.from), ends: (now.solid + (s?.text !== undefined ? s.text.slice(0, now.done) : '')).slice(-120), stray, wrong: now.stray.length, ...(now.astray && { astray: now.astray }), ...(now.bitten && { bitten: now.bitten }),
       words: wordsIn(rest), app: now.hand.app, title: now.title, at: Date.now(),
     });
   }
@@ -749,7 +753,7 @@ class Pen extends EventEmitter {
   about() {
     const { left } = this;
     if (!left) return '';
-    return `Typed up to “${left.ends.slice(-60).replace(/\s+/g, ' ').trim()}”${left.wrong ? `, and the last ${left.wrong} letters after that are a slip that still has to go` : ''}. ${left.words} words are left; \`live rest\` goes on with them at the cursor, once that stands right after what was typed.${left.astray ? ` ${elsewhere(left.astray)}` : ''}`;
+    return `Typed up to “${left.ends.slice(-60).replace(/\s+/g, ' ').trim()}”${left.wrong ? `, and the last ${left.wrong} letters after that are a slip that still has to go` : ''}. ${left.words} words are left; \`live rest\` goes on with them at the cursor, once that stands right after what was typed.${left.astray ? ` ${elsewhere(left.astray)}` : ''}${left.bitten ? ` ${bitten(left.bitten)}` : ''}`;
   }
 
   /** A press on Bob's own bar is no reason to stop. */
@@ -759,4 +763,4 @@ class Pen extends EventEmitter {
   }
 }
 
-module.exports = { Pen, elsewhere, lasts, minutes, sentenceStart };
+module.exports = { Pen, elsewhere, bitten, lasts, minutes, sentenceStart };

@@ -171,6 +171,29 @@ function near(text, after, home, mine, next, room) {
   return ways.size === 1 ? letters.slice([...ways.values()][0]).join('') : null;
 }
 
+/**
+ * Which letters of theirs a backspace has taken that was on its way when the cursor jumped.
+ * @param text what stands before the cursor, with his own letters gone from there  @param after and behind it
+ * @param was how it read there before that, whole or a part of it  @param n so many letters went
+ * @returns them, or null when that cannot be told without a doubt
+ */
+function bitten(text, after, was, n) {
+  const all = exact(was), before = exact(text), behind = exact(after);
+  if (bare(before.slice(-24) + behind.slice(0, 24)).length < 12) return null;
+  // A part of it may have changed since, as his own text is growing there, so less on one side has to do then.
+  for (const [a, b] of [[24, 24], [24, 8], [8, 24]]) {
+    const left = before.slice(-a), right = behind.slice(0, b), found = new Set(), goes = (at) => all.startsWith(right, at) && (right.length === b || at + right.length === all.length);
+    if (!left) return null;
+    for (let i = all.indexOf(left); i >= 0; i = all.indexOf(left, i + 1)) {
+      const from = i + left.length, lost = graphemes(all.slice(from, from + n * 12)).slice(0, n).join('');
+      if (goes(from)) return null; // nothing is missing there
+      if (graphemes(lost).length === n && goes(from + lost.length)) found.add(lost);
+    }
+    if (found.size) return found.size === 1 ? [...found][0] : null;
+  }
+  return null;
+}
+
 /** What of `more` still stands behind `keep` right before the cursor, or null when something else stands there. */
 function remains(text, keep, more) {
   const letters = graphemes(more);
@@ -181,4 +204,4 @@ function remains(text, keep, more) {
   return null;
 }
 
-module.exports = { bare, spaced, exact, fits, mending, missing, near, remains, cutBack, differences, graphemes };
+module.exports = { bare, spaced, exact, fits, mending, missing, near, bitten, remains, cutBack, differences, graphemes };
