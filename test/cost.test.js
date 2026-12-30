@@ -793,7 +793,7 @@ test('the total is told during a job too, without disturbing it', async (t) => {
   spending({ talk: r.talk, agent: r.agent });
   await r.talk.start();
   r.talk.cost = 0.04;
-  r.script.push({ text: 'click 5 5 | A\n', ms: 60 }, { text: 'done ok\n' });
+  r.script.push({ text: 'click 5 5 | A\n', ms: 600 }, { text: 'done ok\n' }); // long enough that a busy computer still asks during it
   r.agent.send('book a table for two and tell me');
   await sleep(20);
   r.say('How much have I spent so far?');
