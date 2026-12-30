@@ -12,17 +12,17 @@ function poster(s, d) {
   s.shape('rect', 0, 0, W, 1, { fill: 'deep', role: 'card' });
   const band = s.all.at(-1);
   s.on('deep');
-  const t = s.text(d.title, { x: M, y: M, w: W - 2 * M - (upright ? 0 : 20 * u), h: 13 * u, max: 5 * u, min: 2.6 * u, step: 2, font: 'head', ph: 'title', role: 'title', lead: 0.98, balance: true, snug: true });
-  const by = [d.by, d.sub].filter(has), low = by.length ? s.text(by.map((x, i) => s.para(x, i ? { color: 'soft', before: 0.2 } : { b: true })), { x: M, y: t.y + t.h + 1 * u, w: W - 2 * M - (upright ? 0 : 20 * u), h: 5 * u, max: 1.6 * u, min: 1.2 * u, snug: true, role: 'by' }) : t;
-  if (!upright) s.art(d.art, W - M - 16 * u, M, 16 * u, Math.max(8 * u, low.y + low.h - M), { seed: d.title });
+  const t = s.text(d.title, { x: M, y: M, w: W - 2 * M - (upright ? 0 : 20 * u), h: 11 * u, max: 4.1 * u, min: 2.4 * u, step: 2, font: 'head', ph: 'title', role: 'title', lead: 0.98, balance: true, snug: true });
+  const by = [d.by, d.sub].filter(has), low = by.length ? s.text(by.map((x, i) => s.para(x, i ? { color: 'soft', before: 0.2 } : { b: true })), { x: M, y: t.y + t.h + 1 * u, w: W - 2 * M - (upright ? 0 : 20 * u), h: 5 * u, max: 1.45 * u, min: 1.1 * u, snug: true, role: 'by' }) : t;
+  if (!upright) s.art(d.art, W - M - 16 * u, M, 16 * u, Math.max(7 * u, low.y + low.h - M), { seed: d.title });
   band.h = low.y + low.h + M * 0.8;
   let top = band.h;
   // What was found.
   if (has(d.say)) {
     s.on('accent');
     s.shape('rect', 0, top, W, 1, { fill: 'ground', role: 'card' });
-    const strip = s.all.at(-1), say = s.text(d.say, { x: M, y: top + 1.6 * u, w: W - 2 * M, h: 9 * u, max: 3.1 * u, min: 1.8 * u, font: 'head', role: 'statement', lead: 1.02, balance: true, snug: true });
-    strip.h = say.h + 3.2 * u;
+    const strip = s.all.at(-1), say = s.text(d.say, { x: M, y: top + 1.2 * u, w: W - 2 * M, h: 8 * u, max: upright ? 3.1 * u : 2.5 * u, min: 1.8 * u, font: 'head', role: 'statement', lead: 1.02, balance: true, snug: true });
+    strip.h = say.h + 2.4 * u;
     top += strip.h;
   }
   s.on('bg');
@@ -43,11 +43,15 @@ function poster(s, d) {
     }
     return { ...best, m, space };
   };
-  let size = 1.75 * u, got = deal(size, 1);
-  while (got.h > room && size > 0.95 * u) got = deal((size -= 0.03 * u), 1);
-  let stretch = 1;
-  while (got.h < room * 0.97 && stretch < 1.5) { const next = deal(size, stretch + 0.04); if (next.h > room) break; stretch += 0.04; got = next; }
+  // Words first: a chart may shrink a little before the text gets smaller than can be read from an arm's length.
+  let size = 1.75 * u, stretch = 1, got = deal(size, 1);
+  while (got.h > room && size > 1.2 * u) got = deal((size -= 0.03 * u), 1);
+  while (got.h > room && stretch > 0.7) got = deal(size, (stretch -= 0.04));
+  while (got.h > room && size > 0.9 * u) got = deal((size -= 0.03 * u), stretch);
   got.out.forEach((list, c) => {
+    // What a column has left over goes into its charts and pictures.
+    const seen = list.filter((i) => got.m[i].vis), left = room - list.reduce((a, i) => a + total(got.m[i]), 0) - got.space * 1.4 * (list.length - 1);
+    if (left > 0) for (const i of seen) got.m[i].vis += Math.min(left / seen.length, w * 0.42);
     const x = M + c * (w + gap), used = list.reduce((a, i) => a + total(got.m[i]), 0), space = list.length > 1 ? Math.min(got.space * 2.4, (room - used) / (list.length - 1)) : 0;
     let y = y0;
     list.forEach((i) => {
@@ -55,7 +59,7 @@ function poster(s, d) {
       s.line(x, y, x + w, y, { color: 'a1', wide: u * 0.16 });
       s.text(g.head, { x, y: y + size * 0.5, w, h: m.head - size * 0.5, size: size * 1.45, font: 'head', b: true, color: 'a1', role: 'head' });
       let at = y + m.head;
-      if (has(g.figure)) { const [value, what = ''] = g.figure.split('|').map((v) => v.trim()), v = s.text(value, { x, y: at, w: w * 0.5, h: size * 4, max: size * 3.6, min: size * 1.6, step: 2, font: 'head', color: 'a1', role: 'figure', lead: 0.95 }), wide = v.measured ?? s.measure(v.paras, { w: w * 0.5, size: v.size, font: v.face, b: v.b }).wide; s.text(what, { x: x + wide + size, y: at, w: w - wide - size, h: size * 3.8, max: size * 1.1, min: size * 0.8, valign: 'm', role: 'text' }); at += m.big; }
+      if (has(g.figure)) { const [value, what = ''] = g.figure.split('|').map((v) => v.trim()), v = s.text(value, { x, y: at, w: w * 0.5, h: size * 4, max: size * 3.6, min: size * 1.6, step: 2, font: 'head', color: 'a1', role: 'figure', lead: 0.95 }), wide = s.measure(v.paras, { w: w * 0.5, size: v.size, font: v.face, b: v.b }).wide; v.w = Math.min(v.w, wide + size * 0.8); s.text(what, { x: x + wide + size, y: at, w: w - wide - size, h: size * 3.8, max: size * 1.1, min: size * 0.8, valign: 'm', role: 'text' }); at += m.big; }
       if (m.p.length) { s.text(m.p, { x, y: at, w, h: m.text + 2, size, role: 'text', lead: 1.08 }); at += m.text; }
       const vis = m.vis - size;
       if (shown(g) === 'chart') {

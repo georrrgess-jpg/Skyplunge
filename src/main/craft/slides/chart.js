@@ -54,7 +54,7 @@ function chartXml(e, clr) {
   const numbers = (ref, all) => `<c:numRef><c:f>${ref}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${all.length}"/>${all.map((v, i) => (v === null || Number.isNaN(v) ? '' : `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`)).join('')}</c:numCache></c:numRef>`;
   const format = `<c:numFmt formatCode="${esc(p.code)}" sourceLinked="0"/><c:spPr><a:noFill/>${none}</c:spPr>`;
   const ser = series.map((v, i) => {
-    const c = p.ofSeries[i], look = p.lines ? `<c:spPr>${stroke(c, i === e.mark || p.n === 1 ? 3.5 : 2.5)}</c:spPr>` : e.xy ? `<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>` : p.round ? '' : `<c:spPr>${fill(p.kind === 'area' ? { ...c, alpha: c.alpha * (p.n > 1 ? 0.75 : 0.85) } : c)}${none}</c:spPr>`;
+    const c = p.ofSeries[i], look = p.lines ? `<c:spPr>${stroke(c, i === e.mark || p.n === 1 ? 3.5 : 2.5)}</c:spPr>` : e.xy ? `<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>` : p.round ? '' : `<c:spPr>${fill(p.kind === 'area' ? { ...c, alpha: c.alpha * (p.n > 1 ? 0.92 : 0.85) } : c)}${none}</c:spPr>`;
     const mark = p.lines || e.xy ? `<c:marker><c:symbol val="${rows > 14 && !e.xy ? 'none' : 'circle'}"/>${rows > 14 && !e.xy ? '' : `<c:size val="${e.xy && !p.lines ? 9 : 7}"/><c:spPr>${fill(c)}${none}</c:spPr>`}</c:marker>` : '';
     const pts = p.ofPoint ? p.ofPoint.map((q, k) => `<c:dPt><c:idx val="${k}"/>${p.round ? '' : '<c:invertIfNegative val="0"/>'}<c:bubble3D val="0"/><c:spPr>${fill(q)}${p.round ? `<a:ln w="25400">${fill(e.c.ground)}</a:ln>` : none}</c:spPr></c:dPt>`).join('') : '';
     let labels = '';
@@ -155,7 +155,7 @@ function chartSvg(e, css) {
     }));
   } else e.series.forEach((s, k) => {
     const c = p.ofSeries[k], pts = s.map((v, i) => (v === null ? null : [X(i), Y(v), v])), there = pts.filter(Boolean), d = pts.map((q, i) => (q ? `${i && pts[i - 1] ? 'L' : 'M'}${f1(q[0])} ${f1(q[1])}` : '')).join('');
-    if (p.kind === 'area') { fill(`${d}L${f1(there.at(-1)[0])} ${f1(zero)}L${f1(there[0][0])} ${f1(zero)}Z`, { ...c, alpha: c.alpha * (p.n > 1 ? 0.75 : 0.85) }); return; }
+    if (p.kind === 'area') { fill(`${d}L${f1(there.at(-1)[0])} ${f1(zero)}L${f1(there[0][0])} ${f1(zero)}Z`, { ...c, alpha: c.alpha * (p.n > 1 ? 0.92 : 0.85) }); return; }
     if (p.lines) out.push(`<path d="${d}" fill="none" stroke="${css(c)}" stroke-width="${k === e.mark || p.n === 1 ? 3.5 : 2.5}" stroke-linejoin="round" stroke-linecap="round"/>`);
     if (e.xy || e.cats.length <= 14) for (const q of there) out.push(`<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${e.xy && !p.lines ? 4.5 : 3.5}" fill="${css(c)}"/>`);
     if (p.trend) { const [m, b] = trend(xs, s), lo = Math.min(...xs), hi = Math.max(...xs), at = (x) => left + ((x - xt.from) / (xt.to - xt.from)) * (right - left); line(at(lo), Y(m * lo + b), at(hi), Y(m * hi + b), e.c.a2, 2); }

@@ -39,6 +39,7 @@ source: Own figures, end of month
 
 == chart
 title: Customers stay longer with every group we win
+source: Own figures, March 2026
 kind: line
 unit: %
 y: Still subscribed, in %

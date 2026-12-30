@@ -43,6 +43,7 @@ source: Cost accounting
 
 == chart
 title: Half of the freight cost sits on one route
+source: Freight invoices, Q3 2026
 kind: doughnut
 unit: %
 mark: Rotterdam to Milan

@@ -47,6 +47,7 @@ source: Own measurement, uncertainties smaller than the points
 
 == chart
 title: Most of the uncertainty comes from the length
+source: Own error estimate
 kind: bar
 unit: %
 mark: Length

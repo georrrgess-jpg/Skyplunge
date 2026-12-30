@@ -39,7 +39,7 @@ class Slide {
   measure(paras, { w, size, font, b = false, lead = 1 }) {
     let h = 0, n = 0, wide = 0;
     paras.forEach((p, i) => {
-      const own = size * (p.k || 1), face = p.font || font, got = lines(p.runs, w - (p.indent || 0) * size, { font: face, size: own, bold: p.b ?? b });
+      const own = size * (p.k || 1), face = p.font || font, got = lines(p.runs, (w - (p.indent || 0) * size) * (p.runs.length === 1 && p.runs[0].text.length < 4 ? 1 : 0.985), { font: face, size: own, bold: p.b ?? b });
       h += got.length * leading(face, own, lead) + (i ? (p.before || 0) * size : 0);
       n += got.length;
       wide = Math.max(wide, ...got.map((l) => l.w + (p.indent || 0) * size));

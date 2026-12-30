@@ -1,9 +1,11 @@
 'use strict';
 // How each kind of slide is composed. All share one grid (margins of 56 points, a title that always stands in the same place, a
-// content area that always begins at the same height), so that nothing jumps when the slides change.
+// content area that begins at the same height, a little lower below a title of two lines), so that nothing jumps when the slides
+// change.
 const { number, runs, plain } = require('./source');
 const { find } = require('./icons');
 const { mix } = require('./themes');
+const { width } = require('./type');
 const { flow } = require('./flow');
 
 const M = 56, TOP = 44, BODY = 142;
@@ -15,12 +17,12 @@ const common = (s, list, look) => Math.min(look.max, ...list.map(({ paras, w, h 
 
 /** Title, small line above it, where it comes from; and what remains for the content. */
 function frame(s, d, { w = s.W - 2 * M, x = M, wide = 0.9 } = {}) {
-  let y = TOP;
+  let y = TOP, low = 0;
   if (has(d.kicker)) { s.text(d.kicker, { x, y: 30, w, h: 18, size: 13, font: 'label', color: 'a1', b: true, role: 'small' }); y = TOP + 6; }
-  if (has(d.title)) s.text(d.title, { x, y, w: w * (w > 700 ? wide : 1), h: BODY - 16 - y, max: s.theme.title, min: 22, font: 'head', ph: 'title', role: 'title', balance: true });
+  if (has(d.title)) low = s.text(d.title, { x, y, w: w * (w > 700 ? wide : 1), h: BODY - 16 - y, max: s.theme.title, min: 22, font: 'head', ph: 'title', role: 'title', balance: true }).lines > 1 ? 16 : 0;
   const bottom = s.H - (has(d.source) ? 78 : 56);
   if (has(d.source)) s.text(d.source, { x, y: s.H - 62, w, h: 16, max: 12, min: 10, color: 'soft', valign: 'b', role: 'source' });
-  return { x, y: BODY, w, h: bottom - BODY };
+  return { x, y: BODY + low, w, h: bottom - BODY - low };
 }
 
 /** The user's picture or a place for it, otherwise a drawing, to the edge of the slide. @returns whether there is one */
@@ -36,7 +38,7 @@ function listed(s, items, { bullets = true, detail = 'soft' } = {}) {
   const two = items.some((i) => has(i.parts[1])), out = [];
   items.forEach((it) => {
     const [lead, ...rest] = it.parts, more = rest.filter(has).join('. ');
-    out.push(two ? s.para(lead, { b: true, before: 0.85 }) : s.para(lead, { bullet: bullets ? '•' : '', indent: bullets ? 0.95 : 0, before: 0.55 }));
+    out.push(two ? s.para(lead, { b: true, before: 0.85 }) : s.para(lead, { bullet: bullets ? '•' : '', indent: bullets ? 0.95 : 0, before: items.length < 5 ? 0.8 : 0.55 }));
     if (more) out.push(s.para(more, { color: detail, k: 0.92, before: 0.12 }));
     for (const u of it.under) out.push(s.para(u.parts.filter(has).join(': '), { bullet: '–', indent: two ? 0.95 : 1.9, level: two ? 1 : 2, k: 0.9, color: detail, before: 0.25 }));
   });
@@ -56,7 +58,8 @@ function grid(s, rows, { x, y, w, h, cols, max = 20, min = 12, pad = 0.42, hair 
   while (highs.reduce((a, b) => a + b, 0) > h && size > min) highs = at((size -= 0.5));
   const used = highs.reduce((a, b) => a + b, 0), spare = Math.max(0, Math.min((h - used) / rows.length, size * stretch));
   highs = highs.map((v, i) => v + (head && !i ? spare * 0.25 : spare));
-  return s.add({ t: 'table', x, y, w, h: highs.reduce((a, b) => a + b, 0), widths, size, head, hair, mark, role, over: used > h + 1, line: solid(s.c.line, s.c.ground), strong: s.c.ink, markFill: s.c.panel, color: s.c.ink, face: s.theme.body,
+  const alt = `${rows.length} rows: ${rows.map((r) => r.slice(0, 2).map((c) => plain(c.text)).filter(has).join(' ')).join('; ')}`;
+  return s.add({ t: 'table', alt, x, y, w, h: highs.reduce((a, b) => a + b, 0), widths, size, head, hair, mark, role, over: used > h + 1, line: solid(s.c.line, s.c.ground), strong: s.c.ink, markFill: s.c.panel, color: s.c.ink, face: s.theme.body,
     rows: cellsOf.map((r, i) => ({ h: highs[i], cells: r.map((c, k) => ({ ...c, l: left(k), r: right(k), valign: head && !i ? 'b' : c.valign || 'm' })) })) });
 }
 
@@ -64,12 +67,12 @@ function grid(s, rows, { x, y, w, h, cols, max = 20, min = 12, pad = 0.42, hair 
 const solid = (c, back) => ({ scheme: '', hex: mix(back.hex, c.hex, c.alpha), alpha: 1 });
 
 /** What is short stands a little lower than the grid begins, near the middle as the eye sees it, and not under the title. */
-const SETTLE = new Set(['points', 'columns', 'compare', 'figures', 'steps', 'timeline', 'plan', 'team', 'table', 'formula', 'quiz', 'tree', 'sources']);
+const SETTLE = new Set(['points', 'columns', 'compare', 'figures', 'steps', 'timeline', 'plan', 'team', 'table', 'formula', 'quiz', 'tree']);
 function settle(s, d) {
   if (!SETTLE.has(s.layout)) return;
   const mine = s.all.filter((e) => e.y === undefined || (!['title', 'small', 'source', 'art', 'place'].includes(e.role) && e.t !== 'place' && e.t !== 'picture' && !(e.role === 'icon' && s.all.some((p) => p.t === 'place' && e.x > p.x && s.layout !== 'team'))));
   const low = Math.max(...mine.map((e) => (e.t === 'line' ? Math.max(e.y1, e.y2) : e.t === 'text' && e.valign === 't' ? e.y + Math.min(e.h, e.textH) : e.y + e.h))), room = s.H - (has(d.source) ? 78 : 56) - low, title = s.all.find((e) => e.role === 'title');
-  const by = Math.round(Math.min(64, Math.max(0, room - 24) * (title?.lines > 1 ? 0.45 : 0.36)));
+  const by = Math.round(Math.min((s.layout === 'points' ? 26 : 48) + (s.H - 540) * 0.3, Math.max(0, room - 24) * (title?.lines > 1 ? 0.4 : 0.34)));
   if (by < 6) return;
   for (const e of mine) { if (e.t === 'line') { e.y1 += by; e.y2 += by; } else e.y += by; if (e.t === 'text' && e.y + e.h > s.H - 40) e.h = s.H - 40 - e.y; }
 }
@@ -128,7 +131,7 @@ const LAYOUTS = {
     const b = frame(s, d, beside ? { w: at - M - 40 } : {}), two = items.some((i) => has(i.parts[1])), plainRows = two && !beside && items.length <= 6 && items.every((i) => !i.under.length && plain(i.parts[0]).length < 60);
     if (has(d.text)) { const t = s.text(d.text, { x: b.x, y: b.y, w: Math.min(b.w, 700), h: 60, max: 20, min: 16, color: 'soft', snug: true, role: 'sub' }); b.y += t.h + 18; b.h -= t.h + 18; }
     if (plainRows) return void grid(s, items.map((i) => [{ text: i.parts[0], b: true, valign: 't' }, { text: i.parts.slice(1).filter(has).join('. '), color: 'soft', valign: 't' }]), { ...b, cols: [1, 2.1], max: 24, min: 15, pad: 0.62, role: 'body', stretch: 1.3 });
-    s.text(listed(s, items), { ...b, w: beside ? b.w : Math.min(b.w, 760), max: two ? 23 : 28, min: 15, ph: 'body', role: 'body', step: 0.5 });
+    s.text(listed(s, items), { ...b, w: beside ? b.w : Math.min(b.w, 760), max: two ? 23 : items.length < 5 ? 30 : 27, min: 15, ph: 'body', role: 'body', step: 0.5 });
   },
 
   columns(s, d) {
@@ -172,11 +175,11 @@ const LAYOUTS = {
     if (n === 1) {
       const [value, label, detail] = items[0].parts, w = has(d.say) || has(detail) ? b.w * 0.56 : b.w, more = d.say || detail;
       const got = s.text(value, { x: b.x, y: b.y + 6, w, h: 190, max: 176, min: 64, step: 4, font: 'head', color: 'a1', role: 'figure', lead: 0.9, snug: true });
-      s.text(label || '', { x: b.x, y: got.y + got.h + 14, w: w * 0.92, h: b.y + b.h - got.y - got.h - 14, max: 26, min: 18, role: 'text' });
+      s.text(label || '', { x: b.x, y: got.y + got.h + 20, w: w * 0.92, h: b.y + b.h - got.y - got.h - 20, max: 26, min: 18, role: 'text' });
       if (has(more)) { const x = b.x + w + 40; s.line(x - 24, b.y + 14, x - 24, b.y + b.h - 20); s.text(more, { x, y: b.y + 14, w: s.W - M - x, h: b.h - 34, max: 22, min: 16, color: 'soft', role: 'text', lead: 1.08 }); }
       return;
     }
-    const gap = 40, w = (b.w - gap * (n - 1)) / n, top = b.y + 4, big = common(s, items.map((i) => ({ paras: [s.para(i.parts[0])], w, h: 106 })), { max: n > 3 ? 62 : 84, min: 30, step: 2, font: s.theme.head, b: s.theme.bold, lead: 0.95 });
+    const gap = 40, w = (b.w - gap * (n - 1)) / n, top = b.y + 4, big = common(s, items.map((i) => ({ paras: [s.para(i.parts[0])], w: w * 0.95, h: 106 })), { max: n > 3 ? 62 : 84, min: 30, step: 2, font: s.theme.head, b: s.theme.bold, lead: 0.95 });
     const bigH = s.measure([s.para('0')], { w, size: big, font: s.theme.head, lead: 0.95 }).h, room = has(d.say) ? 128 : 180;
     const label = common(s, items.map((i) => ({ paras: [s.para(i.parts[1] || '')], w, h: room * 0.55 })), { max: 23, min: 15, font: s.theme.body, b: true });
     const words = items.map((it) => [s.para(it.parts[1] || '', { b: true }), ...(has(it.parts[2]) ? [s.para(it.parts[2], { color: 'soft', k: Math.max(14 / label, 0.82), before: 0.35 })] : [])]), high = Math.min(room - 12, Math.max(...words.map((p) => s.measure(p, { w, size: label, font: s.theme.body }).h)));
@@ -195,7 +198,7 @@ const LAYOUTS = {
     const xy = /scatter/.test(kind), lit = has(d.mark) ? (names.length > 1 ? names : cats).findIndex((c) => plain(c).toLowerCase() === plain(d.mark).toLowerCase()) : -1;
     const top = has(d.y) ? 22 : 0;
     if (top) s.text(d.y, { x: b.x, y: b.y - 6, w: w, h: 18, size: 13, color: 'soft', role: 'axis' });
-    s.add({ t: 'chart', x: b.x, y: b.y + top, w, h: b.h - top - (has(d.x) ? 20 : 0), kind, xy, cats: cats.map(plain), names: names.map(plain), series: names.map((_, i) => values.map((r) => r[i])), unit: d.unit || '', mark: lit, c: s.c, face: s.theme.body, size: 14, lang: s.lang, places: Math.max(0, ...rows.flatMap((r) => r.slice(1)).map((v) => (/[.,](\d{1,2})(?!\d)/.exec(v || '')?.[1].length || 0))), alt: `${kind} chart: ${plain(d.title)}` });
+    s.add({ t: 'chart', x: b.x, y: b.y + top, w, h: b.h - top - (has(d.x) ? 20 : 0), kind, xy, cats: cats.map(plain), names: names.map(plain), series: names.map((_, i) => values.map((r) => r[i])), unit: d.unit || shared(rows), mark: lit, c: s.c, face: s.theme.body, size: 14, lang: s.lang, places: Math.max(0, ...rows.flatMap((r) => r.slice(1)).map((v) => (/[.,](\d{1,2})(?!\d)/.exec(v || '')?.[1].length || 0))), alt: `${kind} chart: ${plain(d.title)}` });
     if (has(d.x)) s.text(d.x, { x: b.x, y: b.y + b.h - 18, w, h: 18, size: 13, color: 'soft', align: 'r', role: 'axis' });
     if (wide) return;
     const x = b.x + w + 36, sw = s.W - M - x;
@@ -206,9 +209,9 @@ const LAYOUTS = {
 
   table(s, d) {
     const b = frame(s, d), [head, ...rows] = d.rows, n = head.length, at = marks(d, rows.map((r) => r[0])), nums = head.map((_, i) => i > 0 && rows.every((r) => !has(r[i]) || /^[-–—]$/.test(r[i]) || number(r[i]) !== null) && rows.some((r) => has(r[i])));
-    const longest = head.map((_, i) => Math.max(5, ...d.rows.map((r, k) => { const t = plain(r[i] || ''), word = Math.max(0, ...t.split(/\s+/).map((v) => v.length)); return Math.max(word * (k ? 1.05 : 1.15), Math.min(t.length, nums[i] ? 99 : 34)); })));
+    const wide = (t, k) => width(t, { font: s.theme.body, size: k ? 20 : 17, bold: true }), longest = head.map((_, i) => 34 + Math.max(24, ...d.rows.map((r, k) => { const t = plain(r[i] || ''); return Math.max(...t.split(/\s+/).map((v) => wide(v, k)), Math.min(wide(t, k), nums[i] ? 999 : 300)); })));
     // Few narrow columns do not need the whole width: figures that are far apart are hard to follow.
-    const w = has(d.say) ? b.w * 0.68 : Math.min(b.w, Math.max(b.w * 0.7, longest.reduce((x, y) => x + y, 0) * 12 + n * 40));
+    const w = has(d.say) ? b.w * 0.68 : Math.min(b.w, Math.max(b.w * 0.7, longest.reduce((x, y) => x + y, 0) * 1.25));
     grid(s, [head.map((t, i) => ({ text: t, b: true, k: 0.86, color: 'soft', align: nums[i] ? 'r' : 'l' })), ...rows.map((r, k) => head.map((_, i) => ({ text: r[i] ?? '', b: k === at || !i, color: k === at ? 'a1' : i && !nums[i] ? 'soft' : 'ink', align: nums[i] ? 'r' : 'l' })))], { ...b, w, cols: longest, head: true, max: 21, min: 13, mark: at < 0 ? -1 : at + 1, flush: at < 0, stretch: 1, role: 'table' });
     if (has(d.say)) s.text(d.say, { x: b.x + w + 36, y: b.y + 8, w: b.w - w - 36, h: b.h - 8, max: 22, min: 15, role: 'text', lead: 1.06 });
   },
@@ -259,13 +262,13 @@ const LAYOUTS = {
   matrix(s, d) {
     const b = frame(s, d), four = d.groups.slice(0, 4), left = has(d.y) ? 30 : 0, down = has(d.x) ? 26 : 0, gap = 12, w = (b.w - left - gap) / 2, h = (b.h - down - gap) / 2, pad = 18, lit = marks(d, four.map((g) => g.head));
     const texts = four.map((g, i) => { const was = s.ground; if (lit === i) s.on('accent'); const p = [...String(g.text || '').split('\n').filter(has).map((t) => s.para(t, {})), ...listed(s, clean(g.items))]; s.on(was); return p; });
-    const size = common(s, texts.filter((t) => t.length).map((paras) => ({ paras, w: w - 2 * pad, h: h - 2 * pad - 30 })), { max: 18, min: 13, step: 0.5, font: s.theme.body });
+    const size = common(s, texts.filter((t) => t.length).map((paras) => ({ paras, w: w - 2 * pad, h: h - 2 * pad - 34 })), { max: 22, min: 13, step: 0.5, font: s.theme.body });
     four.forEach((g, i) => {
       const x = b.x + left + (i % 2) * (w + gap), y = b.y + Math.floor(i / 2) * (h + gap), was = s.ground;
       s.rect(x, y, w, h, lit === i ? 'a1' : 'panel', { role: 'card' });
       if (lit === i) s.on('accent');
-      s.text(g.head, { x: x + pad, y: y + pad - 2, w: w - 2 * pad, h: 28, max: 20, min: 15, font: 'head', b: true, color: lit === i ? 'ink' : 'a1', role: 'head' });
-      if (texts[i].length) s.text(texts[i], { x: x + pad, y: y + pad + 30, w: w - 2 * pad, h: h - 2 * pad - 30, size, role: 'text' });
+      s.text(g.head, { x: x + pad, y: y + pad - 2, w: w - 2 * pad, h: 32, max: 23, min: 15, font: 'head', b: true, color: lit === i ? 'ink' : 'a1', role: 'head' });
+      if (texts[i].length) s.text(texts[i], { x: x + pad, y: y + pad + 34, w: w - 2 * pad, h: h - 2 * pad - 34, size, role: 'text' });
       s.on(was);
     });
     const ends = (t) => String(t).split(/\s*(?:->|→|–>)\s*/);
@@ -379,10 +382,11 @@ const LAYOUTS = {
   },
 
   code(s, d) {
-    const b = frame(s, d), all = d.code || String(d.text || '').split('\n'), side = has(d.say), w = side ? b.w * 0.66 : b.w, was = s.ground;
-    s.rect(b.x, b.y, w, b.h, 'deep', { role: 'card' });
+    const b = frame(s, d), all = d.code || String(d.text || '').split('\n'), side = has(d.say), w = side ? b.w * 0.7 : b.w, was = s.ground, look = { size: 100, font: 'Consolas' }, long = Math.max(...all.map((t) => width(t, look))) / 100, most = Math.max(10, Math.min(20, Math.floor((w - 48) / long * 2) / 2)); // a line of a program is never broken
+    const high = Math.min(b.h, Math.max(b.h * 0.6, all.length * s.measure([s.para('x')], { w: 99, size: most, font: 'Consolas', lead: 1.12 }).h + 44));
+    s.rect(b.x, b.y, w, high, 'deep', { role: 'card' });
     s.on('deep');
-    s.text(all.map((t) => ({ runs: [{ text: t || ' ' }] })), { x: b.x + 24, y: b.y + 20, w: w - 48, h: b.h - 40, max: 20, min: 12, step: 0.5, font: 'Consolas', b: false, role: 'code', lead: 1.12, pre: true });
+    s.text(all.map((t) => ({ runs: [{ text: t || ' ' }] })), { x: b.x + 24, y: b.y + 20, w: (w - 48) * 1.05, h: high - 40, max: most, min: 10, step: 0.5, font: 'Consolas', b: false, role: 'code', lead: 1.12, pre: true });
     s.on(was);
     if (side) s.text(d.say, { x: b.x + w + 32, y: b.y + 8, w: b.w - w - 32, h: b.h - 8, max: 21, min: 15, role: 'text', lead: 1.06 });
   },
@@ -392,22 +396,28 @@ const LAYOUTS = {
     s.on(s.theme.cover === 'swiss' || s.theme.section === 'accent' ? 'accent' : 'deep');
     if (s.theme.cover === 'full' && !items.length) s.art(d.art, Math.round(W * 0.62), 0, W - Math.round(W * 0.62), H, { seed: `${d.title} end` });
     const w = items.length ? W * 0.46 : W * 0.56;
-    s.text(d.title, { x: M, y: 70, w, h: 250, max: 58, min: 32, step: 2, font: 'head', ph: 'title', role: 'title', valign: items.length ? 't' : 'b', lead: 0.96, balance: true });
+    s.text(d.title, { x: M, y: items.length ? 104 : 70, w, h: items.length ? 230 : 250, max: 58, min: 32, step: 2, font: 'head', ph: 'title', role: 'title', valign: items.length ? 't' : 'b', lead: 0.96, balance: true });
     if (has(d.sub || d.text)) s.text(d.sub || d.text, { x: M, y: items.length ? 350 : 342, w, h: 110, max: 22, min: 16, color: 'soft', role: 'sub' });
     if (has(d.by)) s.text(d.by, { x: M, y: H - 74, w, h: 26, size: 16, valign: 'b', role: 'by' });
-    if (items.length) grid(s, items.map((i) => [{ text: `**${i.parts[0]}**${has(i.parts[1]) ? `  ${i.parts[1]}` : ''}`, color: 'ink' }]), { x: W * 0.56, y: 74, w: W * 0.44 - M, h: H - 150, cols: [1], max: 22, min: 15, pad: 0.6, role: 'body', stretch: 1.2 });
+    if (items.length) grid(s, items.map((i) => [{ text: `**${i.parts[0]}**${has(i.parts[1]) ? `  ${i.parts[1]}` : ''}`, color: 'ink' }]), { x: W * 0.56, y: 98, w: W * 0.44 - M, h: H - 190, cols: [1], max: 23, min: 15, pad: 0.7, role: 'body', stretch: 2 });
   },
 
   sources(s, d) {
     const b = frame(s, { title: 'Sources', ...d }), items = clean(d.items), two = items.length > 7, half = two ? Math.ceil(items.length / 2) : items.length, gap = 40, w = two ? (b.w - gap) / 2 : b.w * 0.92;
     const parts = two ? [items.slice(0, half), items.slice(half)] : [items], paras = parts.map((p, k) => p.map((i, n) => s.para(i.parts.filter(has).join('. '), { bullet: `${k * half + n + 1}.`, indent: 1.7, before: 0.5 })));
-    const size = common(s, paras.map((p) => ({ paras: p, w, h: b.h })), { max: 17, min: 12, step: 0.5, font: s.theme.body });
+    const size = common(s, paras.map((p) => ({ paras: p, w, h: b.h })), { max: 18, min: 12, step: 0.5, font: s.theme.body });
     paras.forEach((p, k) => s.text(p, { x: b.x + k * (w + gap), y: b.y, w, h: b.h, size, role: 'refs' }));
   },
 
   poster(s, d) { require('./poster').poster(s, d); },
 };
 LAYOUTS.funnel = (s, d) => LAYOUTS.pyramid(s, { ...d, kind: 'funnel' });
+
+/** The unit that every cell of a chart carries, when none was given: "41 %", "€20". */
+function shared(rows) {
+  const all = rows.flatMap((r) => r.slice(1)).filter(has).map((v) => v.replace(/[\d.,\s\u00a0−-]/g, ''));
+  return all.length && all.every((u) => u === all[0]) ? all[0] : '';
+}
 
 /** Heads and texts of things beside each other: one size for all heads, one for all texts. */
 function pair(s, items, w, h, { head, text }) {

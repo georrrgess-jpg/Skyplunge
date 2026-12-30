@@ -17,7 +17,7 @@ const THEMES = {
   scholar: { feel: 'burgundy and slate blue with a book typeface, sober', for: 'thesis defence, university, law, humanities', bg: 'FFFFFF', ink: '1E222B', soft: '5E6472', panel: 'F3F1EE', deep: '4B1528', a: ['7C1D3E', '2E5A88', 'A67C2D', '4B7A5E', '8A8F9C'], head: 'Cambria', body: 'Calibri', bold: true, cover: 'band', section: 'deep', cards: 'open', art: 'contours', corner: 0, title: 35 },
   velvet: { feel: 'dark plum with rose and gold, festive', for: 'events, weddings, music, theatre, fashion', dark: true, bg: '24112B', ink: 'FBF3F7', soft: 'C9B1C6', panel: '351C3E', deep: '351C3E', a: ['FF97AB', 'F0C268', '9FD3C7', 'B9A1F0', 'E9DCE6'], head: 'Georgia', body: 'Calibri', bold: false, cover: 'full', section: 'deep', cards: 'panel', art: 'arcs', corner: 0, title: 36 },
   citrus: { feel: 'leaf green and tangerine on white, fresh', for: 'food, health, sport, start-ups', bg: 'FFFFFF', ink: '1D2B16', soft: '5A6853', panel: 'F1F6E4', deep: '24421B', a: ['4C7F0D', 'E3650C', 'F0B400', '1D7F8C', 'B23A6B'], head: 'Century Gothic', body: 'Calibri', bold: true, cover: 'split', section: 'accent', cards: 'panel', art: 'arcs', corner: 10, title: 30 },
-  slate: { feel: 'graphite and safety orange on light grey, technical', for: 'engineering, projects, logistics, product', bg: 'F6F7F8', ink: '20262C', soft: '5B656E', panel: 'E6EAED', deep: '262D34', a: ['BD4B08', '2B6C9B', '5F7180', '2E8B6F', 'E0A200'], head: 'Calibri', body: 'Calibri', bold: true, cover: 'full', section: 'deep', cards: 'panel', art: 'blocks', corner: 2, title: 37 },
+  slate: { feel: 'graphite and safety orange on light grey, technical', for: 'engineering, projects, logistics, product', bg: 'F6F7F8', ink: '20262C', soft: '5B656E', panel: 'E6EAED', deep: '262D34', a: ['A94307', '2B6C9B', '5F7180', '2E8B6F', 'E0A200'], head: 'Calibri', body: 'Calibri', bold: true, cover: 'full', section: 'deep', cards: 'panel', art: 'blocks', corner: 2, title: 37 },
   sky: { feel: 'open blue, coral and sand, light and airy', for: 'travel, holidays, city trips, stories', bg: 'FFFFFF', ink: '0C2F46', soft: '4F6B7C', panel: 'E9F4F8', deep: '0D4A6B', a: ['0A7A93', 'E4533F', 'E3A32B', '5A7D3C', '7A6BB0'], head: 'Century Gothic', body: 'Calibri', bold: false, cover: 'band', section: 'accent', cards: 'open', art: 'sea', corner: 0, title: 31 },
 };
 
@@ -49,6 +49,7 @@ function theme(name, { accent = '', second = '', dark = null } = {}) {
   }
   if (accent) t.a[0] = readable(accent, t.bg, 4.5);
   if (second) t.a[1] = readable(second, t.bg, 3);
+  t.a[0] = readable(t.a[0], t.panel, 4.5); // it also stands on the quiet areas
   t.on = contrast(t.bg, t.a[0]) >= 4.5 ? 'bg' : 'ink';
   return t;
 }
@@ -67,9 +68,9 @@ function palette(t, ground = 'bg') {
   const light = t.dark ? col('tx1', t.ink) : col('bg1', t.bg), base = { bg: col('bg1', t.bg), deep: t.dark ? col('bg2', t.deep) : col('tx2', t.deep), dark: t.dark ? col('bg1', t.bg) : col('tx1', t.ink), light };
   if (ground === 'bg') return { ...base, ground: base.bg, ink: col('tx1', t.ink), soft: col('accent6', t.soft), line: col('accent6', t.soft, 0.38), panel: col('bg2', t.panel), ...accents, on: t.on === 'bg' ? col('bg1', t.bg) : col('tx1', t.ink) };
   const back = ground === 'deep' ? base.deep : accents.a1, front = ground === 'deep' ? light : t.on === 'bg' ? col('bg1', t.bg) : col('tx1', t.ink), veil = (a) => ({ ...front, alpha: a });
-  if (ground === 'accent') return { ...base, ground: back, ink: front, soft: veil(0.82), line: veil(0.35), panel: veil(0.12), ...accents, a1: front, a2: front, a3: veil(0.6), on: col(back.scheme, back.hex) };
+  if (ground === 'accent') return { ...base, ground: back, ink: front, soft: veil(0.92), line: veil(0.35), panel: { ...base.dark, alpha: 0.12 }, ...accents, a1: front, a2: front, a3: veil(0.6), on: col(back.scheme, back.hex) };
   // On the dark ground the theme's own colours, lighter until they can be read.
-  const strong = [0, 1, 2, 3, 4].map((i) => { const c = accents[`a${i + 1}`]; for (const k of [0, 0.2, 0.4, 0.6, 0.8]) { const l = k ? lighter(c, k) : c; if (contrast(l.hex, back.hex) >= 4.6) return l; } return front; });
+  const strong = [0, 1, 2, 3, 4].map((i) => { const c = accents[`a${i + 1}`]; for (const k of [0, 0.2, 0.4, 0.6, 0.8]) { const l = k ? lighter(c, k) : c; if (contrast(l.hex, i ? back.hex : mix(back.hex, front.hex, 0.12)) >= 4.6) return l; } return front; });
   return { ...base, ground: back, ink: front, soft: veil(0.8), line: veil(0.35), panel: veil(0.12), ...Object.fromEntries(strong.map((c, i) => [`a${i + 1}`, c])), on: col(back.scheme, back.hex) };
 }
 

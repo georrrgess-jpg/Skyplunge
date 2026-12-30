@@ -87,7 +87,7 @@ function runs(text, lang) {
   let at = 0;
   for (const m of text.matchAll(re)) {
     put(text.slice(at, m.index));
-    if (m[1]) put(m[1], { b: true }); else if (m[2]) put(m[2], { i: true }); else if (m[3]) put(m[3], { sub: true }); else if (m[4]) put(m[4], { sup: true }); else put(m[5], { href: m[6] });
+    if (m[1]) out.push(...runs(m[1], lang).map((r) => ({ ...r, b: true }))); else if (m[2]) out.push(...runs(m[2], lang).map((r) => ({ ...r, i: true }))); else if (m[3]) put(m[3], { sub: true }); else if (m[4]) put(m[4], { sup: true }); else put(m[5], { href: m[6] });
     at = m.index + m[0].length;
   }
   put(text.slice(at));
