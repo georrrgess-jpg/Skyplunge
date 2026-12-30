@@ -150,13 +150,14 @@ module.exports = {
     if (wants.has('capcut')) notes.push('CapCut has no way to take in a timeline that is documented for everyone; the finished film and the .srt go in by dragging.');
     const byHand = [...cut.video, ...cut.over].some((v) => v.steady || v.turn);
     if (byHand && files.some((f) => /^\.(?:fcpxml|xml|otio|edl)$/.test(path.extname(f.path)))) notes.push('The timeline shows the clips as they were filmed: steadying and turning is in the finished film, in the editor switch it on for the clip.');
-    if (!program && !onlyWords) notes.push('No finished film, as there is no ffmpeg here.');
+    const tells = !program && !onlyWords ? ['The film itself isn’t finished: that takes ffmpeg, a free program that isn’t on this PC. The timeline has every cut, for a video editor.'] : [];
+    if (tells.length) notes.push('No finished film, as there is no ffmpeg here.');
     if (opts.beats) notes.push('The cuts are on the beat.');
     const gone = cut.video.length - new Set(cut.video.map((v) => v.clip)).size;
     if (gone > 0) notes.push(`${gone} pause${gone > 1 ? 's were' : ' was'} cut out.`);
     const facts = { length: stamp(sec, 1), size: `${cut.width}x${cut.height}, ${Number(cut.fps.toFixed(2))} fps`, shots: videoFiles, ...(seenFilm?.heard ? { loudness: `${seenFilm.heard.lufs} LUFS` } : {}) };
     fs.rmSync(work0, { recursive: true, force: true });
-    return { files, pictures, facts, notes, film: seenFilm && { ...seenFilm, small: undefined }, cut, wanted: opts };
+    return { files, pictures, facts, notes, tells, film: seenFilm && { ...seenFilm, small: undefined }, cut, wanted: opts };
   },
   open: (p) => p.files[0]?.path,
 
