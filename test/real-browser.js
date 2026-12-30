@@ -93,14 +93,15 @@ async function start({ bob = path.join(__dirname, '..'), extension = bob, browse
   const at = folder || fs.mkdtempSync(path.join(WIN ? home : os.tmpdir(), 'bob-real-')), profile = path.join(at, 'profile');
   const { createSetup } = from('src/main/browser-link/host-setup.js');
   const resources = WIN ? path.join(bob, 'dist') : path.join(at, 'resources'), registered = path.join(at, 'registry.json');
-  require(path.join(extension, 'browser-extension/build.js')).build(path.join(resources, 'browser-63'));
+  const built = path.join(resources, 'browser-host-63', 'BobBrowserHost.exe');
+  if (!WIN || !fs.existsSync(built)) require(path.join(extension, 'browser-extension/build.js')).build(path.join(resources, 'browser-63'));
   let registry;
   if (WIN) {
     // Only a machine that is thrown away afterwards: this writes a registration for the browser of whoever is signed in.
     if (!process.env.CI) throw new Error('only on a test machine');
-    require(path.join(bob, 'browser-host/build.js')).build(path.join(resources, 'browser-host-63'));
+    if (!fs.existsSync(built)) require(path.join(bob, 'browser-host/build.js')).build(path.dirname(built));
   } else {
-    const relay = path.join(resources, 'browser-host-63', 'BobBrowserHost.exe');
+    const relay = built;
     fs.mkdirSync(path.dirname(relay), { recursive: true });
     fs.writeFileSync(relay, `#!${process.execPath}\nrequire(${JSON.stringify(path.join(__dirname, 'relay-stand-in.js'))})(${JSON.stringify(at)}, process.argv.slice(2));\n`, { mode: 0o755 });
     const all = fs.existsSync(registered) ? JSON.parse(fs.readFileSync(registered, 'utf8')) : {}, save = () => fs.writeFileSync(registered, JSON.stringify(all));

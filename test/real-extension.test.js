@@ -13,7 +13,8 @@ const { TASKS } = require('./link-world');
 const { manifest } = require('../browser-extension/build');
 
 const { ORIGIN, ID, until } = real;
-const skip = real.program() ? false : 'no browser to test with';
+// On Windows the relay only listens to Bob himself, so there it is windows-extension.js that does this from inside of him.
+const skip = process.platform === 'win32' ? 'see windows-extension.js' : real.program() ? false : 'no browser to test with';
 const HERE = path.join(__dirname, '../browser-extension');
 const at = (p, title, body) => [p, `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${body}`];
 
@@ -152,7 +153,7 @@ test('in a real browser', { skip, timeout: 170000 }, async (t) => {
     await v.close();
     const side = await b.panel();
     // Even its own page can only decide about sites. It cannot ask for work.
-    for (const op of ['read', 'click', 'fill', 'refill', 'settle', 'tabs', 'text']) {
+    for (const op of ['read', 'click', 'fill', 'refill', 'scroll', 'tabs', 'text']) {
       const r = await side.evaluate((op) => chrome.runtime.sendMessage({ type: op, op, tabId: 1, origin: 'https://bob.invalid', approved: true }), op);
       assert.equal(r.ok, false, op);
     }
