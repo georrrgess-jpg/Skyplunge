@@ -93,7 +93,9 @@ class Helper {
     if (!w.answer) return void w.worker.terminate();
     const { answer, stop } = w;
     this.abandon(w);
-    Atomics.wait(stop, 1, 0, this.parting);
+    try {
+      Atomics.wait(stop, 1, 0, this.parting);
+    } catch {} // where the main thread may not wait, the rest of the parting still has to happen
     answer({ ended: true });
   }
 }
