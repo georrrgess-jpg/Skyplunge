@@ -1,7 +1,7 @@
 'use strict';
 // What hangs on what in a workbook: which cells a formula reads, which formulas read a cell, and where a chain bites its
 // own tail. All other checks and pictures build on this.
-const { spot, at, LAST_ROW, LAST_COLUMN } = require('./refs');
+const { spot, at, meet, LAST_ROW, LAST_COLUMN } = require('./refs');
 const { walk, box } = require('./formula');
 
 const WIDE = 60; // a range over more columns than that is kept by itself, not by its columns
@@ -63,13 +63,29 @@ class Model {
     return { n: t.sheet, r1: first, r2: last, c1: t.c1 + (n.length ? Math.min(...n) : 0), c2: n.length ? t.c1 + Math.max(...n) : t.c2, table: t.name };
   }
 
+  /** The one box that two ranges with a blank between them have in common, null when they share none, undefined when it can't be told. */
+  cross(node, home) {
+    const one = (x) => {
+      if (x.k === 'group') return one(x.a);
+      if (x.k === 'cross') return this.cross(x, home);
+      if (x.k === 'name') { if (x.table !== undefined) return this.table(x, home) || undefined; const n = this.named(x, home); return n?.tree && n.tree.k !== 'name' ? one(n.tree) : undefined; }
+      const all = x.k === 'ref' ? this.places(x, home) : [];
+      return all.length === 1 && all[0].n !== undefined ? all[0] : undefined;
+    };
+    const a = one(node.a), b = one(node.b);
+    return a === undefined || b === undefined ? undefined : a && b && meet(a, b);
+  }
   /** All that a formula reads. @returns [{ n, r1, r2, c1, c2, node, fn }], also { link }, { bad } and { loose } */
   reads(cell, tree = cell.tree) {
     const own = tree === cell.tree;
     if (own && this.read.has(cell)) return this.read.get(cell);
     const out = [];
     const go = (t, deep) => walk(t, (node, up) => {
-      if (node.k === 'ref') for (const p of this.places(node, cell)) out.push({ ...p, node, up, ...(deep && { by: deep }) });
+      if (node.k === 'cross') {
+        const both = this.cross(node, cell);
+        if (both) out.push({ ...both, node, up });
+        if (both !== undefined) return false;
+      } else if (node.k === 'ref') for (const p of this.places(node, cell)) out.push({ ...p, node, up, ...(deep && { by: deep }) });
       else if (node.k === 'err' && node.v === '#REF!') out.push({ bad: true, node });
       else if (node.k === 'fn' && LOOSE.has(node.name)) out.push({ loose: true, node });
       else if (node.k === 'name') {

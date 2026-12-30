@@ -104,3 +104,17 @@ for (const width of [1180, 460]) test(`a very long name, and a number that can b
   await p.waitForFunction(() => /1\.23/.test(document.querySelector('.dc-cells ins')?.innerText));
   await clean(r, `sheet two readings ${width}`);
 });
+
+test('the look at what is sent names the private columns that stay here', { skip, timeout: 60000 }, async (t) => {
+  const { writeXlsx } = require('../src/main/toolkit/sheets');
+  const r = await open(t, { page: 'doctor', theme: 'dark', once: answer }), { p } = r;
+  await p.locator('.k-drop').waitFor();
+  await r.drop(r.file('Fees.xlsx', writeXlsx([{ name: 'S', rows: [['Diagnosis', 'Fee'], ['Flu', '10.50'], ['Flu', '11'], ['Cold', '12'], ['Flu', '€13'], ['Cold', '14'], ['Flu', '15']] }])));
+  await r.press('Say it in plain words');
+  const box = p.locator('dialog[open]');
+  await box.waitFor();
+  assert.match(await box.innerText(), /Not sent: what stands under “Diagnosis” \(health details\)\. Only that heading goes along\./);
+  assert.doesNotMatch(await box.innerText(), /Flu|Cold/);
+  assert.equal(r.state.sent.length, 0);
+  await clean(r, 'sheet plain held');
+});

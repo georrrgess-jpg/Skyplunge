@@ -269,7 +269,7 @@ export async function mount(el, { call, on, ui, ask: other, open, detail }) {
     const got = await work('Getting the cells ready…', () => ask('preview', {}));
     if (!got) return;
     ui.dialog({ title: 'Say it in plain words?', wide: true, text: `For ${got.items.length === 1 ? 'this finding' : `these ${got.items.length} findings`} the headings and the cells right around go to OpenAI, not the rest of the sheet and not the file’s name. It costs a cent or two.`,
-      body: h('div', { class: 'dk-scroll' }, ...got.items.map((x) => h('div', { class: 'dk-item' }, h('b', {}, `${x.sheet}, ${x.cells}`), h('span', {}, x.around.map(([a, v]) => `${a}: ${v}`).join('  ·  '))))),
+      body: h('div', { class: 'dk-scroll' }, got.held?.length ? ui.note(`Not sent: what stands under ${got.held.map((x) => `“${x.name}” (${x.why})`).join(', ')}. Only ${got.held.length === 1 ? 'that heading goes' : 'those headings go'} along.`, 'safe') : null, ...got.items.map((x) => h('div', { class: 'dk-item' }, h('b', {}, `${x.sheet}, ${x.cells}`), h('span', {}, x.finding), h('span', {}, x.around.map(([a, v]) => `${a}: ${v}`).join('  ·  '))))),
       acts: (close) => ui.acts({ other: button('Cancel', () => close()), main: button('Send and explain', async () => {
         close();
         const back1 = await work('Asking for plain words…', () => ask('plain', {}));

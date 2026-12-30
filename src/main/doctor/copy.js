@@ -10,6 +10,8 @@ const { UNKNOWN, alike } = require('./calc');
 const said = (message) => Object.assign(new Error(message), { said: true });
 const esc = (s) => String(s).replace(/[^\t\n\r\x20-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const rewrite = (xml, tag, fn) => xml.replace(new RegExp(`<((?:\\w+:)?)${tag}\\b((?:\\s[^>]*?)?)(/?)>`, 'g'), fn);
+/** An element without content, closed in either way: <a/> or <a></a>. */
+const entry = (tag) => new RegExp(`<(\\w+:)?${tag}\\b([^>]*?)(?:/>|>\\s*</(?:\\w+:)?${tag}>)`, 'g');
 const drop = (attrs, ...names) => names.reduce((s, n) => s.replace(new RegExp(`\\s${n}="[^"]*"`), ''), attrs);
 
 /**
@@ -36,8 +38,8 @@ function copy(bytes, model, { edits, values, shows = [], log }) {
   book1 = calc ? rewrite(book1, 'calcPr', (_, pre, attrs, end) => `<${pre}calcPr${drop(attrs, 'fullCalcOnLoad')} fullCalcOnLoad="1"${end}>`) : after(book1, p, ['definedNames', 'externalReferences', 'functionGroups', 'sheets'], `<${p}calcPr calcId="0" fullCalcOnLoad="1"/>`);
   out[wb] = book1;
   const relPart = `${wb.split('/').slice(0, -1).join('/')}/_rels/${wb.split('/').at(-1)}.rels`.replace(/^\//, ''), chain = Object.entries(links).find(([, l]) => l.type === 'calcChain');
-  out[relPart] = zip.get(relPart).replace(/<(\w+:)?Relationship\b[^>]*\/>/g, (t) => (chain && attr(t.slice(1, -2), 'Id') === chain[0] ? '' : t)).replace(/<\/(\w+:)?Relationships>/, (t, pre = '') => `<${pre}Relationship Id="${rel}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/${part}"/>${t}`);
-  out['[Content_Types].xml'] = zip.get('[Content_Types].xml').replace(/<(\w+:)?Override\b[^>]*\/>/g, (t) => (chain && attr(t.slice(1, -2), 'PartName') === `/${chain[1].target}` ? '' : t)).replace(/<\/(\w+:)?Types>/, (t, pre = '') => `<${pre}Override PartName="/${part}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>${t}`);
+  out[relPart] = zip.get(relPart).replace(entry('Relationship'), (t, pre, a) => (chain && attr(a, 'Id') === chain[0] ? '' : t)).replace(/<\/(\w+:)?Relationships>/, (t, pre = '') => `<${pre}Relationship Id="${rel}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/${part}"/>${t}`);
+  out['[Content_Types].xml'] = zip.get('[Content_Types].xml').replace(entry('Override'), (t, pre, a) => (chain && attr(a, 'PartName') === `/${chain[1].target}` ? '' : t)).replace(/<\/(\w+:)?Types>/, (t, pre = '') => `<${pre}Override PartName="/${part}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>${t}`);
   if (chain && zip.names.includes(chain[1].target)) out[chain[1].target] = null;
   out[part] = listed(log);
   const done = zip.with(out);

@@ -11,6 +11,7 @@ const OVER = /\b(?:totals?|sub-?totals?|sum|summe|gesamt|overall|grand|ytd|whole
 
 class Labels {
   constructor(model) { this.model = model; this.seen = new Map(); this.lines = new Map(); }
+  date(cell) { return show(cell.v, cell.look, { late: this.model.late }); }
   words(n, r, c) { const v = this.model.cell(n, r, c); return v && typeof v.v === 'string' && WORD.test(v.v) ? clean(v.v) : ''; }
   /** All that could be a heading in a column, from top to bottom: words, and years or days over numbers. */
   column(n, c) {
@@ -21,7 +22,7 @@ class Labels {
     for (const x of [...(this.lines.get(n).get(c) || [])].sort((a, b) => a.r - b.r)) {
       if (typeof x.v === 'string') { if (WORD.test(x.v)) words.push([x.r, clean(x.v)]); continue; }
       if (typeof x.v !== 'number' || this.number(n, x.r - 1, c)) continue;
-      if (x.look.kind === 'date' && x.f === undefined) years.push([x.r, show(x.v, x.look)]);
+      if (x.look.kind === 'date' && x.f === undefined) years.push([x.r, this.date(x)]);
       else if (x.v >= 1950 && x.v <= 2100 && Number.isInteger(x.v)) years.push([x.r, String(x.v)]);
     }
     const got = { words, years };
@@ -41,7 +42,7 @@ class Labels {
     if (beside) return beside;
     for (let i = 1; i < c; i++) { const w = this.words(n, r, i); if (w) return w; }
     const first = this.model.cell(n, r, 1);
-    return c > 1 && first?.look.kind === 'date' && typeof first.v === 'number' ? show(first.v, first.look) : '';
+    return c > 1 && first?.look.kind === 'date' && typeof first.v === 'number' ? this.date(first) : '';
   }
   total(cell) { return TOTAL.test(this.row(cell.n, cell.r, cell.c)) || OVER.test(this.head(cell.n, cell.r, cell.c)); }
   /** "Total, March" */

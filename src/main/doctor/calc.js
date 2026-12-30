@@ -2,6 +2,7 @@
 // Works formulas out on this PC, as far as it knows their functions. It is only believed where it comes to the same
 // result as the one that was saved in the file. Everything else is "not known", never a guess.
 const { format, show } = require('./styles');
+const { meet } = require('./refs');
 
 const UNKNOWN = Symbol('unknown'), MOST = 3e6; // cells that one question may look at
 const err = (e) => ({ e });
@@ -13,7 +14,8 @@ const unknown = () => { throw new Stop('unknown'); };
 class Fail extends Error { constructor(e) { super(e); this.e = e; } }
 const fail = (e) => { throw new Fail(e); };
 
-const EPOCH = 25569;
+// Days as Excel counts them from 1900. A workbook that counts from 1904 has a number 1,462 lower for the same day; see dated().
+const EPOCH = 25569, LATE = 1462;
 const toDate = (n) => new Date(Math.round((n - EPOCH) * 86400e3)), toDay = (y, m, d) => Date.UTC(y, m, d) / 86400e3 + EPOCH;
 function numberOf(s) {
   const t = s.trim();
@@ -135,6 +137,15 @@ class Calc {
       }
       case 'pct': return this.each(this.run(t.a, home), home, (v) => this.number(v) / 100);
       case 'un': return t.op === '@' ? this.single(this.run(t.a, home), home) : t.op === '+' ? this.run(t.a, home) : this.each(this.run(t.a, home), home, (v) => -this.number(v));
+      // Two ranges with a blank between them: the cells that lie in both.
+      case 'cross': {
+        const a = this.run(t.a, home), b = this.run(t.b, home);
+        if (isErr(a)) return a;
+        if (isErr(b)) return b;
+        if (!isRef(a) || !isRef(b) || a.more || b.more) return unknown();
+        const both = meet(a.ref, b.ref);
+        return both ? { ref: both } : err('#NULL!');
+      }
       case 'bin': return this.two(t.op, this.run(t.a, home), this.run(t.b, home), home);
       case 'fn': return Object.hasOwn(F, t.name) ? F[t.name].call(this, t.args, home) : unknown();
       default: return unknown();
@@ -246,6 +257,17 @@ const maths = (names, fn, least = 1) => def(names, function (args, home) {
   const rest = args.slice(1).map((a) => this.number(this.single(this.run(a, home), home)));
   return this.each(this.run(args[0], home), home, (v) => fn(this.number(v), ...rest));
 });
+/** The same for functions that take a day first. @param back whether they give one as well */
+const dated = (names, fn, { least = 1, back = false } = {}) => def(names, function (args, home) {
+  if (args.length < least) return fail('#VALUE!');
+  const shift = this.model.late ? LATE : 0, rest = args.slice(1).map((a) => this.number(this.single(this.run(a, home), home)));
+  return this.each(this.run(args[0], home), home, (v) => {
+    const n = this.number(v);
+    if (n < 0) fail('#NUM!');
+    const got = fn(n + shift, ...rest) - (back ? shift : 0);
+    return back && got < 0 ? fail('#NUM!') : got;
+  });
+});
 const texts = (names, fn) => def(names, function (args, home) { return fn(...args.map((a) => this.text(this.single(this.run(a, home), home)))); });
 const away = (n, d, how) => { const p = 10 ** d, x = Number((Math.abs(n) * p).toPrecision(15)); return Math.sign(n) * how(x) / p; };
 const round = (n, d = 0) => away(n, Math.trunc(d), (x) => Math.round(x));
@@ -304,10 +326,10 @@ def('SUMPRODUCT', function (args, home) {
 });
 const TOTALS = { 1: 'AVERAGE', 2: 'COUNT', 3: 'COUNTA', 4: 'MAX', 5: 'MIN', 6: 'PRODUCT', 7: 'STDEV', 8: 'STDEVP', 9: 'SUM', 10: 'VAR', 11: 'VARP' };
 /** @param all whether rows that somebody hid by hand are left out too */
-const subtotal = function (code, args, home, all) {
+const subtotal = function (code, args, home, all, nested = false) {
   const name = TOTALS[code];
   if (!name) return unknown();
-  const { sheets } = this.model, away1 = (cell) => (sheets[cell.n].rows.has(cell.r) && !this.shown?.has(`${cell.n}:${cell.r}`) && (all || sheets[cell.n].filtered)) || (cell.tree?.k === 'fn' && ['SUBTOTAL', 'AGGREGATE'].includes(cell.tree.name));
+  const { sheets } = this.model, away1 = (cell) => (sheets[cell.n].rows.has(cell.r) && !this.shown?.has(`${cell.n}:${cell.r}`) && (all || sheets[cell.n].filtered)) || (!nested && cell.tree?.k === 'fn' && ['SUBTOTAL', 'AGGREGATE'].includes(cell.tree.name));
   if (name === 'COUNT') return [...this.numbers(args, home, { skip: away1 })].length;
   const l = [];
   if (name === 'COUNTA') { let n = 0; for (const a of args) for (const c of this.model.filled((this.run(a, home)).ref || unknown())) if (!away1(c) && this.of(c) !== null) n++; return n; }
@@ -315,7 +337,7 @@ const subtotal = function (code, args, home, all) {
   return F[name].call(this, l.map((v) => ({ k: 'num', v })), home);
 };
 def('SUBTOTAL', function ([how, ...args], home) { const n = this.number(this.single(this.run(how, home), home)); return subtotal.call(this, n % 100, args, home, n > 100); });
-def('AGGREGATE', function ([how, option, ...args], home) { const o = this.number(this.single(this.run(option, home), home)); return [2, 3, 6, 7].includes(o) ? unknown() : subtotal.call(this, this.number(this.single(this.run(how, home), home)), args, home, o === 1 || o === 5); });
+def('AGGREGATE', function ([how, option, ...args], home) { const o = this.number(this.single(this.run(option, home), home)); return [2, 3, 6, 7].includes(o) ? unknown() : subtotal.call(this, this.number(this.single(this.run(how, home), home)), args, home, o === 1 || o === 5, o > 3); });
 
 maths('ABS', Math.abs); maths('SQRT', (n) => (n < 0 ? fail('#NUM!') : Math.sqrt(n))); maths('EXP', Math.exp); maths('SIGN', Math.sign); maths('INT', (n) => Math.floor(Number(n.toPrecision(15))));
 maths('LN', (n) => (n <= 0 ? fail('#NUM!') : Math.log(n))); maths('LOG10', (n) => (n <= 0 ? fail('#NUM!') : Math.log10(n))); maths('LOG', (n, b = 10) => (n <= 0 ? fail('#NUM!') : Math.log(n) / Math.log(b)));
@@ -400,14 +422,14 @@ def('SUBSTITUTE', function ([a, b, c, n], home) { const [s, x, y] = [a, b, c].ma
 def('REPT', function ([a, n], home) { const s = this.text(this.single(this.run(a, home), home)), k = this.number(this.single(this.run(n, home), home)); return k * s.length > 32767 ? fail('#VALUE!') : s.repeat(Math.max(0, Math.trunc(k))); });
 def('TEXT', function ([a, f], home) { const v = this.single(this.run(a, home), home), code = this.text(this.single(this.run(f, home), home)), look = format(-1, code); if (typeof v !== 'number' || look.kind === 'date' || !/^[#0,.%$€£ "-]+$/.test(code) || /#(?=\.)|\.\d*#|^0{2,}/.test(code)) return unknown(); return show(v, look); });
 
-def('DATE', function (args, home) { const [y, m, d] = args.map((a) => Math.trunc(this.number(this.single(this.run(a, home), home)))); return toDay(y < 1900 ? y + 1900 : y, m - 1, d); });
-const part = (name, fn) => maths(name, (n) => (n < 0 ? fail('#NUM!') : fn(toDate(n))));
+def('DATE', function (args, home) { const [y, m, d] = args.map((a) => Math.trunc(this.number(this.single(this.run(a, home), home)))); const n = toDay(y < 1900 ? y + 1900 : y, m - 1, d) - (this.model.late ? LATE : 0); return n < 0 ? fail('#NUM!') : n; });
+const part = (name, fn) => dated(name, (n) => fn(toDate(n)));
 part('YEAR', (d) => d.getUTCFullYear()); part('MONTH', (d) => d.getUTCMonth() + 1); part('DAY', (d) => d.getUTCDate()); part('HOUR', (d) => d.getUTCHours()); part('MINUTE', (d) => d.getUTCMinutes()); part('SECOND', (d) => d.getUTCSeconds());
-maths('WEEKDAY', (n, k = 1) => { const d = toDate(Math.floor(n)).getUTCDay(); return k === 1 ? d + 1 : k === 2 ? ((d + 6) % 7) + 1 : k === 3 ? (d + 6) % 7 : unknown(); });
+dated('WEEKDAY', (n, k = 1) => { const d = toDate(Math.floor(n)).getUTCDay(); return k === 1 ? d + 1 : k === 2 ? ((d + 6) % 7) + 1 : k === 3 ? (d + 6) % 7 : unknown(); });
 const months = (n, k, end) => { const d = toDate(Math.floor(n)), y = d.getUTCFullYear(), m = d.getUTCMonth() + Math.trunc(k); return end ? toDay(y, m + 1, 0) : Math.min(toDay(y, m, d.getUTCDate()), toDay(y, m + 1, 0)); };
-maths('EDATE', (n, k) => months(n, k, false), 2); maths('EOMONTH', (n, k) => months(n, k, true), 2); maths('DAYS', (a, b) => Math.trunc(a) - Math.trunc(b), 2);
-def('NETWORKDAYS', function ([a, b, off], home) { let x = Math.floor(this.number(this.single(this.run(a, home), home))), y = Math.floor(this.number(this.single(this.run(b, home), home))), n = 0; const free = new Set(off ? [...this.numbers([off], home)].map(Math.floor) : []), s = x > y ? -1 : 1; if (s < 0) [x, y] = [y, x]; if (y - x > 1e5) unknown(); for (; x <= y; x++) if (![0, 6].includes(toDate(x).getUTCDay()) && !free.has(x)) n++; return s * n; });
-def('DATEDIF', function ([a, b, u], home) { const x = toDate(this.number(this.single(this.run(a, home), home))), y = toDate(this.number(this.single(this.run(b, home), home))), k = this.text(this.single(this.run(u, home), home)).toUpperCase(), m = (y.getUTCFullYear() - x.getUTCFullYear()) * 12 + y.getUTCMonth() - x.getUTCMonth() - (y.getUTCDate() < x.getUTCDate() ? 1 : 0); return x > y ? fail('#NUM!') : k === 'D' ? Math.floor((y - x) / 864e5) : k === 'M' ? m : k === 'Y' ? Math.floor(m / 12) : unknown(); });
+dated('EDATE', (n, k) => months(n, k, false), { least: 2, back: true }); dated('EOMONTH', (n, k) => months(n, k, true), { least: 2, back: true }); maths('DAYS', (a, b) => Math.trunc(a) - Math.trunc(b), 2);
+def('NETWORKDAYS', function ([a, b, off], home) { let x = Math.floor(this.number(this.single(this.run(a, home), home))), y = Math.floor(this.number(this.single(this.run(b, home), home))), n = 0; const shift = this.model.late ? LATE : 0, free = new Set(off ? [...this.numbers([off], home)].map(Math.floor) : []), s = x > y ? -1 : 1; if (s < 0) [x, y] = [y, x]; if (y - x > 1e5) unknown(); for (; x <= y; x++) if (![0, 6].includes(toDate(x + shift).getUTCDay()) && !free.has(x)) n++; return s * n; });
+def('DATEDIF', function ([a, b, u], home) { const shift = this.model.late ? LATE : 0, x = toDate(this.number(this.single(this.run(a, home), home)) + shift), y = toDate(this.number(this.single(this.run(b, home), home)) + shift), k = this.text(this.single(this.run(u, home), home)).toUpperCase(), m = (y.getUTCFullYear() - x.getUTCFullYear()) * 12 + y.getUTCMonth() - x.getUTCMonth() - (y.getUTCDate() < x.getUTCDate() ? 1 : 0); return x > y ? fail('#NUM!') : k === 'D' ? Math.floor((y - x) / 864e5) : k === 'M' ? m : k === 'Y' ? Math.floor(m / 12) : unknown(); });
 
 const money = (names, fn) => def(names, function (args, home) { return fn(...args.map((a) => this.number(this.single(this.run(a, home), home)))); });
 money('PMT', (r, n, pv, fv = 0, t = 0) => (r === 0 ? -(pv + fv) / n : (-r * (pv * (1 + r) ** n + fv)) / ((1 + r * t) * ((1 + r) ** n - 1))));
