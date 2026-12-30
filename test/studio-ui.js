@@ -130,7 +130,7 @@ test('one thing: its versions side by side, its files, a change, and forgetting 
 test('a verdict with its points, and one click for another round where something is still wrong', T, async (t) => {
   const b = await rig(t), p1 = await b.make('blender', WISH, [FOX[0], 'score: 7.2\nwrong: the background is empty | the tail looks stiff\ndone Ready.']);
   const points = ['Shape', 'Light', 'Color', 'Details', 'Fits the wish'].map((name, i) => ({ name, score: 8 - i / 2, why: i === 3 ? 'The ears are one plain triangle each.' : '' }));
-  b.ctx.parts.critic = { of: (id) => (id === p1.id && b.craft.list()[0].version === 1 ? { score: 7.2, points, findings: [{ what: 'the background is empty', fix: 'add trees' }], rounds: [] } : null) };
+  b.ctx.parts.critic = { guide: () => ({}), keep() {}, drop() {}, of: (id) => (id === p1.id && b.craft.list()[0].version === 1 ? { score: 7.2, points, findings: [{ what: 'the background is empty', fix: 'add trees' }], rounds: [] } : null) };
   for (const how of [{ theme: 'light' }, { width: 760, height: 700 }, { contrast: 'high' }]) {
     const w = await open(t, browser, b, how);
     await w.p.getByRole('button', { name: /^Fox on a stump/ }).click();

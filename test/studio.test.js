@@ -75,7 +75,7 @@ test('a second wish for a thing that is being changed goes to that job, and does
 
 test('what the critic keeps himself comes first', async (t) => {
   const b = await setup(t), p = await b.make('blender', 'Make a fox', FOX);
-  b.ctx.parts.critic = { of: (id) => id === p.id && { score: 7.5, points: [{ name: 'Light', score: 6, why: 'flat' }, null, { name: 'Shape', score: 9 }], findings: ['the light is flat'], rounds: [{ n: 1, score: 4 }, { n: 2, score: 7.5 }] } };
+  b.ctx.parts.critic = { guide: () => ({}), keep() {}, drop() {}, of: (id) => id === p.id && { score: 7.5, points: [{ name: 'Light', score: 6, why: 'flat' }, null, { name: 'Shape', score: 9 }], findings: ['the light is flat'], rounds: [{ n: 1, score: 4 }, { n: 2, score: 7.5 }] } };
   const one = b.studio.one(p.id);
   assert.equal(one.score, 7.5);
   assert.deepEqual(one.points, [{ name: 'Light', score: 6, why: 'flat' }, { name: 'Shape', score: 9, why: '' }]);
@@ -238,4 +238,9 @@ test('sentences and signs go by what a tool makes, and a tool may bring its own'
   assert.match(sayings({ makes: 'edits of photos: crop, light, cutout, for one or a whole folder' })[0], /photo/);
   assert.deepEqual([plainly('Bob’s own workshop'), plainly('edits of the user’s clips, in Bob’s studio')], ['My workshop', 'edits of your clips, in my studio']);
   assert.deepEqual([[{ path: 'a.wav' }], [{ path: 'b.glb' }], [{ path: 'c.pptx' }], [{ path: 'd.xyz' }], []].map(kindOf), ['sound', 'model', 'slides', 'thing', 'thing']);
+});
+
+test('no control stands twice in the settings: the second one of a pair would do nothing', () => {
+  const ids = [...fs.readFileSync(path.join(__dirname, '../src/renderer/settings.html'), 'utf8').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
 });
