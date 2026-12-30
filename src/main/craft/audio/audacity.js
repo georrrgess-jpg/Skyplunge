@@ -187,7 +187,7 @@ class Pipe {
       if (signal?.aborted) return off();
       signal?.addEventListener('abort', off, { once: true });
       const late = () => reject(fault(SAYS.asks, { late: true }));
-      if (this.stuck) timer = setTimeout(late, ms); // the one before has not come back yet
+      if (this.stuck) timer = setTimeout(late, Math.min(ms, 8000)); // the one before has not come back yet
       this.line = this.line.then(async () => {
         if (signal?.aborted) return;
         clearTimeout(timer);
