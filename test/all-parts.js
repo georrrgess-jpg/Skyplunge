@@ -69,6 +69,7 @@ async function everyone(t, options) {
   const add = (n, more) => !options?.without?.includes(n) && ((part = n), (ctx.parts[n] = require(`../src/main/parts/${n}`)(ctx, more) || {}));
   const { jobs } = talk;
   // In the order of the app, which goes by the names of the files.
+  add('aides');
   add('around');
   add('bar');
   add('browsers');

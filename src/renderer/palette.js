@@ -61,6 +61,7 @@ export const COMMANDS = [
   { group: 'Ask', icon: 'detective', text: 'Number Detective', send: 'island:home', data: 'detective', words: 'numbers csv excel spreadsheet analysis questions charts totals joins', page: 'detective' },
   { group: 'Ask', icon: 'compare-tabs', text: 'Compare tabs', send: 'island:home', data: 'compare-tabs', words: 'prices deals compare options', page: 'compare-tabs' },
   { group: 'Ask', icon: 'webtable', text: 'Table from a website', send: 'island:home', data: 'webtable', words: 'website list table scrape extract rows columns excel csv google sheets', page: 'webtable' },
+  { group: 'Ask', icon: 'aides', text: 'AI projects', send: 'island:home', data: 'aides', words: 'plan steps chatgpt claude gemini codex prompt together build', page: 'aides' },
   { group: 'Ask', icon: 'translation', text: 'Translate a window', send: 'island:home', data: 'translation', words: 'translate screen language original overlay cost', page: 'translation' },
   { group: 'Ask', icon: 'sidekick', text: 'Help in a game', send: 'island:home', data: 'sidekick', words: 'game sidekick stuck game nudge hint quest build weak spot', page: 'sidekick' },
   { group: 'Ask', icon: 'desktopPlay', text: 'Play', send: 'island:home', data: 'play', words: 'desktop play come out and play companion desktop go home', page: 'play' },

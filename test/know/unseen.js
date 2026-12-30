@@ -18,7 +18,7 @@ module.exports = [
   [chrome('Posteingang (12) - eva@berg-sons.com - Berg and Sons Mail'), 'chrome', 'write to the landlord about the heating', 'gmail', /view=cm/],
   [chrome('Shared with me - Google Drive'), 'chrome', 'where is the photo folder from Eva', 'gdrive', /drive\/search/],
   [fox('Lisbon - Google Maps'), 'firefox', 'find a pharmacy that is open now', 'gmaps', /maps\/search/],
-  [chrome('ChatGPT'), 'chrome', 'ask it for a recipe with leeks', 'chatbots', /chatgpt\.com\/\?q=/],
+  [chrome('ChatGPT'), 'chrome', 'ask it for a recipe with leeks', 'chatgpt', /`aide chatgpt: WISH`/],
   [chrome('Notion – Reading list'), 'chrome', 'sort the books by rating', 'notion', /sort/],
   ['Eva Berg (DM) - Firm - Slack', 'slack', 'what did I miss since yesterday', 'slack', /ctrl\+shift\+a/],
   ['WhatsApp', 'whatsapp.root', 'what did Dad write last', 'whatsapp', /`read`/],
