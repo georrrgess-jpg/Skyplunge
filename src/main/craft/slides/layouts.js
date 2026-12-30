@@ -337,7 +337,7 @@ const LAYOUTS = {
 
   plan(s, d) {
     const b = frame(s, d), days = d.groups.filter((g) => g.items.length);
-    if (!days.length) return void grid(s, clean(d.items).map((i) => [{ text: i.parts[0], b: true, color: 'a1' }, { text: i.parts[1] || '', b: true }, ...(d.items.some((t) => has(t.parts[2])) ? [{ text: i.parts[2] || '', color: 'soft' }] : [])]), { ...b, cols: d.items.some((t) => has(t.parts[2])) ? [1.6, 4, 6] : [1.6, 10], max: 21, min: 14, pad: 0.42, role: 'body', stretch: 1.2 });
+    if (!days.length) return void grid(s, clean(d.items).map((i) => [{ text: i.parts[0], b: true, color: 'a1' }, { text: i.parts[1] || '', b: true }, ...(d.items.some((t) => has(t.parts[2])) ? [{ text: i.parts[2] || '', color: 'soft' }] : [])]), { ...b, cols: d.items.some((t) => has(t.parts[2])) ? [1.5, 3, 7] : [1.6, 10], max: 21, min: 14, pad: 0.42, role: 'body', stretch: 1.2 });
     const n = days.length, gap = 30, w = (b.w - gap * (n - 1)) / n, bodies = days.map((g) => g.items.flatMap((i) => (has(i.parts[1]) ? [s.para(i.parts[0], { b: true, color: 'a1', k: 0.86, before: 0.75, font: s.theme.label })].concat(s.para(i.parts.slice(1).filter(has).join('. '), { before: 0.08 })) : [s.para(i.parts[0], { before: 0.75 })])));
     const head = common(s, days.map((g) => ({ paras: [s.para(g.head)], w, h: 56 })), { max: 24, min: 16, font: s.theme.head, b: true }), headH = Math.max(...days.map((g) => s.measure([s.para(g.head)], { w, size: head, font: s.theme.head, b: true }).h));
     const size = common(s, bodies.map((paras) => ({ paras, w, h: b.h - headH - 32 })), { max: 18, min: 13.5, step: 0.5, font: s.theme.body });
