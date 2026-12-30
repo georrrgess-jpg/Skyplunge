@@ -22,6 +22,10 @@
 //     make: async ({ source, title, options, dir, program, signal, step, run, project, ready }) =>
 //             ({ files: [{ path, what }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'] }),
 //             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true })
+//             // more to give back: words: 'what the model reads' with words: true, and for files that belong together a `folder`
+//             // for each. `ask(question)`, or `ask(key, question)` when a yes is to be remembered, waits for theirs
+//     whole: true,                    // files refer to each other, so a newer version takes their places, the old ones are kept
+//     reread: (project) => source,    // the source with what the user has changed in the files since, '' when unknown
 //     finish: async ({ source, options, files, pictures, facts, …as for make }) => ({ files, pictures, … }), // may be left out: what takes
 //             // long is made once, of the best version, when all rounds are over; make then hears `finishes: true` and stays quick
 //     placed: async (entry, made, { ask }) => 'a sentence', // optional: once the files lie where they stay, see ./shelf.js

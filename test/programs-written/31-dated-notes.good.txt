@@ -1,0 +1,100 @@
+request: write a python script that puts the date in front of my text notes
+title: Dated Notes
+options: kind=script, main=dated_notes.py, does=puts the date in front of file names, try=try/notes --apply
+````
+=== dated_notes.py ===
+"""Puts the day on which a note was last changed in front of its file name."""
+import argparse
+import csv
+import sys
+from datetime import date
+from pathlib import Path
+
+ENDINGS = {".txt", ".md"}
+LIST = "renamed.csv"
+
+
+def dated(name: str, day: date) -> str:
+    """'Milk.txt' becomes '2026-03-01 Milk.txt'."""
+    return f"{day.isoformat()} {name}"
+
+
+def has_date(name: str) -> bool:
+    try:
+        date.fromisoformat(name[:10])
+    except ValueError:
+        return False
+    return True
+
+
+def free(target: Path, taken: set) -> Path:
+    """A name that nothing has yet, so that no file is written over."""
+    result, number = target, 2
+    while result.exists() or result in taken:
+        result = target.with_name(f"{target.stem} ({number}){target.suffix}")
+        number += 1
+    return result
+
+
+def plan(folder: Path) -> list:
+    pairs, taken = [], set()
+    for file in sorted(folder.iterdir()):
+        if not file.is_file() or file.suffix.lower() not in ENDINGS or has_date(file.name):
+            continue
+        day = date.fromtimestamp(file.stat().st_mtime)
+        target = free(file.with_name(dated(file.name, day)), taken)
+        taken.add(target)
+        pairs.append((file, target))
+    return pairs
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path, help="the folder with the notes")
+    parser.add_argument("--apply", action="store_true", help="really rename; without it you only see what would happen")
+    options = parser.parse_args()
+    if not options.folder.is_dir():
+        print(f"There is no folder {options.folder}", file=sys.stderr)
+        return 1
+    pairs = plan(options.folder)
+    failed = 0
+    done = []
+    for old, new in pairs:
+        print(f"{old.name}  ->  {new.name}")
+        if not options.apply:
+            continue
+        try:
+            old.rename(new)
+            done.append((old.name, new.name))
+        except OSError as error:
+            failed += 1
+            print(f"  left as it is: {error}", file=sys.stderr)
+    if done:
+        with open(options.folder / LIST, "a", newline="", encoding="utf-8-sig") as file:
+            csv.writer(file).writerows(done)
+    print(f"{len(done)} renamed, {failed} failed." if options.apply else f"{len(pairs)} would be renamed. Add --apply to do it.")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+=== README.md ===
+# Dated Notes
+
+Puts the day of the last change in front of the names of your .txt and .md files.
+
+```
+python dated_notes.py "C:\path\to\notes"          shows what would happen
+python dated_notes.py "C:\path\to\notes" --apply  does it
+```
+
+Old and new names are written to `renamed.csv` in the same folder. Files that begin with a date already stay as they are.
+=== try/notes/Milk and bread.txt ===
+milk
+=== try/notes/Übung.md ===
+# Übung
+=== try/notes/2026-01-02 Old.txt ===
+old
+=== try/notes/picture.csv ===
+1,2
+````

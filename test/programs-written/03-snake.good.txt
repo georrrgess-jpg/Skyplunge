@@ -1,0 +1,280 @@
+request: build me a snake game
+title: Garden Snake Game
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snake</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231b3a2c'/><path d='M7 22h12v-6h-8v-6h13' fill='none' stroke='%23b6e35a' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game">
+    <header>
+      <h1>Snake</h1>
+      <p>Score <strong id="score">0</strong></p>
+      <p>Best <strong id="best">0</strong></p>
+    </header>
+    <div class="board" id="board">
+      <canvas id="canvas" role="img" aria-label="The garden with the snake and an apple"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="title">Ready?</h2>
+        <p id="text">Eat the apples. Mind the walls and your own tail.</p>
+        <button type="button" id="start">Start</button>
+      </div>
+    </div>
+    <div class="bar">
+      <button type="button" id="pause" disabled>Pause</button>
+      <button type="button" id="restart">Restart</button>
+      <label>Speed
+        <select id="speed">
+          <option value="6">Slow</option>
+          <option value="9" selected>Normal</option>
+          <option value="13">Fast</option>
+        </select>
+      </label>
+    </div>
+    <div class="pad" role="group" aria-label="Steer">
+      <button type="button" data-turn="up" aria-label="Up">▲</button>
+      <button type="button" data-turn="left" aria-label="Left">◀</button>
+      <button type="button" data-turn="down" aria-label="Down">▼</button>
+      <button type="button" data-turn="right" aria-label="Right">▶</button>
+    </div>
+    <p class="help">Arrow keys or WASD steer, Space or P pauses, R starts again. On a phone, swipe over the garden.</p>
+    <p class="visually-hidden" id="status" role="status"></p>
+  </main>
+  <script src="snake.js"></script>
+</body>
+</html>
+=== style.css ===
+:root { color-scheme: dark; --night: #10231b; --leaf: #1b3a2c; --light: #e9f5ec; --soft: #a9c7b5; --lime: #b6e35a; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--night); color: var(--light); font: 16px/1.45 system-ui, 'Segoe UI', sans-serif; }
+.game { width: min(560px, 100%, max(290px, calc(100vh - 190px))); display: grid; gap: 12px; }
+header { display: flex; align-items: baseline; gap: 20px; }
+h1 { margin: 0 auto 0 0; font-size: 1.5rem; }
+header p { margin: 0; color: var(--soft); }
+header strong { color: var(--light); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.board { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 3px solid #2f5d47; touch-action: none; }
+canvas { display: block; width: 100%; height: 100%; }
+.overlay { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; background: rgb(10 24 18 / 0.82); }
+.overlay[hidden] { display: none; }
+.overlay h2 { margin: 0; font-size: 2rem; }
+.overlay p { margin: 0 0 8px; max-width: 26em; color: #d3e6da; }
+button, select { min-height: 46px; padding: 0 18px; border-radius: 10px; border: 1px solid #3d7258; background: var(--leaf); color: var(--light); font: inherit; cursor: pointer; }
+button:hover:not(:disabled), select:hover { background: #27543f; }
+button:disabled { color: var(--soft); cursor: default; }
+:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
+#start { min-width: 160px; border: 0; background: var(--lime); color: #17280a; font-weight: 700; font-size: 1.1rem; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.bar label { margin-left: auto; color: var(--soft); }
+.pad { display: none; grid-template: repeat(2, 56px) / repeat(3, 76px); gap: 8px; justify-content: center; }
+.pad button { padding: 0; font-size: 1.2rem; touch-action: manipulation; }
+.pad [data-turn='up'] { grid-area: 1 / 2; }
+.pad [data-turn='left'] { grid-area: 2 / 1; }
+.pad [data-turn='down'] { grid-area: 2 / 2; }
+.pad [data-turn='right'] { grid-area: 2 / 3; }
+.help { margin: 0; color: var(--soft); font-size: 0.9rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (pointer: coarse) {
+  .pad { display: grid; }
+  .game { width: min(560px, 100%, max(290px, calc(100vh - 320px))); }
+}
+=== snake.js ===
+'use strict';
+(() => {
+  const CONFIG = { size: 20, speedUp: 8, fastest: 5, start: [[8, 10], [7, 10], [6, 10]] }; // size: squares in a row; after so many apples one step a second more, up to `fastest` more
+  const TURNS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+  const BEST = 'garden-snake-best';
+  const { size } = CONFIG;
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('canvas'), ctx = canvas.getContext('2d');
+
+  let state = 'ready'; // ready, playing, paused or over
+  let snake, direction, waiting, apple, score, best = 0, last = 0, saved = 0, flash = 0;
+  try { best = Number(localStorage.getItem(BEST)) || 0; } catch { /* no saving here, it plays all the same */ }
+
+  function fresh() {
+    snake = CONFIG.start.map((part) => [...part]);
+    direction = 'right';
+    waiting = []; // turns that were pressed quickly, one for each step
+    score = 0;
+    saved = 0;
+    placeApple();
+    show();
+  }
+
+  function placeApple() {
+    const free = [];
+    for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) if (!snake.some(([a, b]) => a === x && b === y)) free.push([x, y]);
+    apple = free.length ? free[Math.floor(Math.random() * free.length)] : null;
+  }
+
+  function show() {
+    $('score').textContent = score;
+    $('best').textContent = best;
+  }
+
+  function overlay(title, text, button) {
+    $('title').textContent = title;
+    $('text').textContent = text;
+    $('start').textContent = button;
+    $('overlay').hidden = false;
+    $('start').focus({ preventScroll: true });
+    $('status').textContent = `${title}. ${text}`;
+  }
+
+  function play() {
+    if (state === 'over' || state === 'ready') fresh();
+    state = 'playing';
+    $('overlay').hidden = true;
+    $('pause').disabled = false;
+    $('pause').textContent = 'Pause';
+    document.activeElement?.blur(); // or Space would press the button again
+    last = performance.now();
+  }
+
+  const apples = () => `${score} ${score === 1 ? 'apple' : 'apples'}`;
+
+  function pause() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    $('pause').textContent = 'Go on';
+    overlay('Paused', `${apples()} so far.`, 'Go on');
+  }
+
+  const toggle = () => (state === 'playing' ? pause() : play());
+
+  function restart() {
+    state = 'ready';
+    play();
+  }
+
+  function over(won) {
+    state = 'over';
+    $('pause').disabled = true;
+    const record = score > best;
+    if (record) {
+      best = score;
+      try { localStorage.setItem(BEST, String(best)); } catch { /* only kept until the page is closed */ }
+    }
+    show();
+    overlay(won ? 'The garden is full!' : 'Game over', `${apples()}${record ? ', a new best!' : '.'}`, 'Play again');
+  }
+
+  function turn(to) {
+    if (state === 'ready') play();
+    if (state !== 'playing' || waiting.length > 2) return;
+    const now = waiting.at(-1) || direction;
+    const [fx, fy] = TURNS[now], [tx, ty] = TURNS[to];
+    if (now === to || (fx + tx === 0 && fy + ty === 0)) return; // it cannot turn back into itself
+    waiting.push(to);
+  }
+
+  function step() {
+    direction = waiting.shift() || direction;
+    const [dx, dy] = TURNS[direction], head = [snake[0][0] + dx, snake[0][1] + dy];
+    const eats = apple && head[0] === apple[0] && head[1] === apple[1];
+    const body = eats ? snake : snake.slice(0, -1); // the end of the tail moves away in this step
+    const outside = head[0] < 0 || head[1] < 0 || head[0] >= size || head[1] >= size;
+    if (outside || body.some(([x, y]) => x === head[0] && y === head[1])) return over(false);
+    snake = [head, ...body];
+    if (!eats) return;
+    score += 1;
+    flash = 1;
+    placeApple();
+    show();
+    if (!apple) over(true);
+  }
+
+  function draw() {
+    const box = Math.round(canvas.clientWidth * (window.devicePixelRatio || 1));
+    if (canvas.width !== box) { canvas.width = box; canvas.height = box; }
+    const s = box / size;
+    for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) {
+      ctx.fillStyle = (x + y) % 2 ? '#1a3a2b' : '#1d4030';
+      ctx.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+    }
+    if (apple) {
+      const cx = (apple[0] + 0.5) * s, cy = (apple[1] + 0.55) * s;
+      ctx.fillStyle = '#ff6b57';
+      ctx.beginPath(); ctx.arc(cx, cy, s * 0.36, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b6e35a';
+      ctx.beginPath(); ctx.ellipse(cx + s * 0.13, cy - s * 0.4, s * 0.17, s * 0.09, -0.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = state === 'over' ? '#8fa85a' : flash > 0 ? '#e6ff9e' : '#b6e35a';
+    ctx.lineWidth = s * 0.76;
+    ctx.beginPath();
+    snake.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo']((x + 0.5) * s, (y + 0.5) * s));
+    ctx.stroke();
+    const [hx, hy] = snake[0], [dx, dy] = TURNS[direction];
+    ctx.fillStyle = '#17280a';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc((hx + 0.5 + dx * 0.12 + dy * 0.18 * side) * s, (hy + 0.5 + dy * 0.12 + dx * 0.18 * side) * s, s * 0.085, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function frame(now) {
+    const passed = Math.min(now - last, 100); // after a hidden tab it does not jump
+    last = now;
+    flash = Math.max(0, flash - passed / 160);
+    if (state === 'playing') {
+      const each = 1000 / (Number($('speed').value) + Math.min(CONFIG.fastest, score / CONFIG.speedUp));
+      saved += Math.max(0, passed);
+      while (saved >= each && state === 'playing') { saved -= each; step(); }
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches('select')) return;
+    if (KEYS[e.code] && (state === 'playing' || state === 'ready')) { e.preventDefault(); turn(KEYS[e.code]); }
+    else if ((e.code === 'Space' || e.code === 'Enter') && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) toggle(); }
+    else if ((e.code === 'KeyP' || e.code === 'Escape') && (state === 'playing' || state === 'paused')) toggle();
+    else if (e.code === 'KeyR') restart();
+  });
+
+  $('start').addEventListener('click', play);
+  $('pause').addEventListener('click', toggle);
+  $('restart').addEventListener('click', restart);
+  $('speed').addEventListener('change', () => $('speed').blur());
+
+  const pad = document.querySelector('.pad');
+  const pressed = (e) => { const button = e.target.closest('button'); if (button) turn(button.dataset.turn); };
+  pad.addEventListener('pointerdown', pressed); // at once, not only when the finger is lifted
+  pad.addEventListener('click', (e) => { if (e.detail === 0) pressed(e); }); // by keyboard
+
+  let from = null;
+  canvas.addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!from) return;
+    const dx = e.clientX - from[0], dy = e.clientY - from[1];
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+    from = [e.clientX, e.clientY]; // one swipe may turn several times
+  });
+  for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => { from = null; });
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  window.addEventListener('blur', pause);
+
+  fresh();
+  requestAnimationFrame(frame);
+})();
+=== README.md ===
+# Snake
+
+Open `index.html` with a double click. Steer with the arrow keys or WASD, or swipe on a phone. Space or P pauses, R starts again.
+
+The size of the garden and how the speed grows stand at the top of `snake.js` under `CONFIG`; the colors at the top of `style.css`. The best score is kept in this browser.
+```

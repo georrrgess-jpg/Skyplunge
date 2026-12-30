@@ -16,7 +16,7 @@ test('which sentences ask for it, and which are about something else', () => {
   for (const t of WAYS) assert.ok(understand(t), t);
   for (const [t, how] of [['delete that', 'bare'], ['delete everything you just saved', 'last'], ['Bob, you accidentally saved that. Delete it', 'last'], ['delete the file you just made', 'kind'], ['delete the setup you just saved', 'kind'], ['delete the file you saved to my desktop', 'kind'], ['delete the save', 'last'], ['forget what you saved about my manager', 'about'], ['remove my manager from your memory', 'about']]) assert.equal(understand(t)?.how, how, t);
   assert.equal(understand('delete the file you just saved').sure, true);
-  for (const [name, kind] of [['calendar event', 'calendar'], ['appointment', 'calendar'], ['movie night preferences', 'movies'], ['writing preferences', 'writing'], ['proofreader words', 'proof'], ['template', 'template'], ['program guide', 'programs'], ['manuscript job', 'manuscript'], ['signature', 'signature'], ['browser form value', 'browserlink']]) {
+  for (const [name, kind] of [['calendar event', 'calendar'], ['appointment', 'calendar'], ['movie night preferences', 'movies'], ['writing preferences', 'writing'], ['proofreader words', 'proof'], ['template', 'template'], ['program guide', 'programs'], ['code project', 'projects'], ['manuscript job', 'manuscript'], ['signature', 'signature'], ['browser form value', 'browserlink']]) {
     assert.deepEqual(understand('delete the ' + name + ' you just saved').kinds, [kind]);
   }
   assert.deepEqual(understand('delete the dinner planner you just saved').kinds, ['dinner']);

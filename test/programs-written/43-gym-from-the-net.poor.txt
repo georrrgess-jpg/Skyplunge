@@ -1,0 +1,52 @@
+request: a landing page for my gym
+title: Iron Corner Gym
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iron Corner Gym</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&display=swap">
+  <link rel="stylesheet" href="css/theme.css">
+</head>
+<body>
+  <nav class="navbar navbar-dark bg-dark px-3">
+    <a class="navbar-brand" href="index.html">Iron Corner</a>
+    <ul class="nav">
+      <li class="nav-item"><a class="nav-link text-light" href="classes.html">Classes</a></li>
+      <li class="nav-item"><a class="nav-link text-light" href="#prices">Prices</a></li>
+    </ul>
+  </nav>
+  <header class="container py-5 text-center">
+    <h1 class="display-3">Stronger every week</h1>
+    <p class="lead">Free weights, good coaches, open from six in the morning.</p>
+    <img class="img-fluid rounded" src="images/hero.jpg" alt="People lifting weights in the gym">
+    <p class="mt-4"><button type="button" class="btn btn-danger btn-lg" id="join">Join now</button></p>
+  </header>
+  <section class="container py-5" id="prices">
+    <h2>Prices</h2>
+    <div class="row">
+      <div class="col-md-4"><div class="card p-4"><h3>Day</h3><p>12 €</p></div></div>
+      <div class="col-md-4"><div class="card p-4"><h3>Month</h3><p>39 €</p></div></div>
+      <div class="col-md-4"><div class="card p-4"><h3>Year</h3><p>390 €</p></div></div>
+    </div>
+  </section>
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script>
+    $(function () {
+      $('#join').on('click', function () {
+        $('html, body').animate({ scrollTop: $('#prices').offset().top }, 400);
+      });
+    });
+  </script>
+</body>
+</html>
+=== README.md ===
+# Iron Corner Gym
+
+Open `index.html`. The colors are in `css/theme.css`.
+```

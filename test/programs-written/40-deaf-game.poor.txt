@@ -1,0 +1,27 @@
+request: make a game where a ball jumps over boxes, with a counter for how often I played
+title: Ball Jump
+options: kind=web, main=index.html
+```
+=== index.html ===
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ball Jump</title>
+<style>body{margin:0;font-family:sans-serif} canvas{background:#def;display:block;width:900px;height:300px} .hint{color:#ccc} .unused{color:red}</style></head>
+<body>
+<h1>Ball Jump</h1>
+<p class="hint">Press space to jump over the boxes</p>
+<button id="again"></button>
+<button>Settings</button>
+<canvas id="c" width="900" height="300"></canvas>
+<script>
+const c = document.getElementById('c').getContext('2d');
+let y = 0, x = 900, plays = JSON.parse(localStorage.getItem('plays'));
+localStorage.setItem('plays', JSON.stringify({ n: 1 }));
+if (plays) document.title = plays.count.toString();
+function neverUsed() { return 1; }
+document.addEventListener('keydown', (e) => { if (e.key === 'space') y = 80; });
+document.getElementById('again').addEventListener('click', () => { x = 900; });
+function loop() { x -= 4; if (x < 0) x = 900; if (y > 0) y -= 2; c.clearRect(0, 0, 900, 300); c.fillRect(x, 250, 30, 50); c.beginPath(); c.arc(60, 280 - y, 20, 0, 7); c.fill(); requestAnimationFrame(loop); }
+loop();
+</script>
+</body></html>
+```
