@@ -329,11 +329,9 @@ export async function mount(el, { call, on, ui }) {
     const pictures = m.pictures > 0 && h('div', { class: 'sk-kept' }, h('p', {}, m.pictures === 1 ? 'I keep one picture of your screen for this, on this PC.' : `I keep ${m.pictures} pictures of your screen for this, on this PC.`),
       ui.sure('Delete pictures', 'I can still do the job, but find things less surely.', 'Delete them', () => attempt(() => call('forget_pictures', s.id), 'The pictures are gone.'), { kind: 'quiet' }));
     return h('div', { class: 'sk-recipe' },
-      made.understood(m),
-      h('ul', { class: 'sk-facts' },
+      made.lead(m, s.params, h('ul', { class: 'sk-facts' },
         h('li', {}, made.sign('speak'), h('span', {}, `Say “do my ${lower(s.name)}${must.length ? ' for …' : ''}”`)),
-        m.next && h('li', {}, made.sign('teach'), h('span', {}, m.next)),
-        m.beside && h('li', {}, made.sign('window'), h('span', {}, 'You can go on working while I do this'))),
+        m.beside && h('li', {}, made.sign('window'), h('span', {}, 'You can go on working while I do this')))),
       s.params.length > 0 && made.part('What it needs', null, h('div', { class: 'sk-values' }, ...s.params.map(param))),
       h('div', { class: 'sk-go' }, h('p', { class: 'note' }, 'A try-out works on a copy and stops before it sends, buys, deletes or writes over anything.'), ui.acts({ other: button('Try it out', () => start(s, 'trial')), main: button('Do it', () => start(s), 'main') })),
       made.part('How I do it', ui.acts({ quiet: button('Rehearse', () => start(s, 'rehearse'), 'quiet'), other: button('Edit steps', () => edit(s), 'quiet') }),
@@ -358,8 +356,9 @@ export async function mount(el, { call, on, ui }) {
     const m = s.master;
     if (m && !edit) actions.splice(1, 2, ...(isOpen ? [] : [button('Do it', () => start(s), 'main')]));
     const top = row({ mark: icon(...ICONS[checks ? 'shield' : 'skill']), title: upper(s.name), sub: m ? s.about || m.said?.[0] || sub : sub, acts: actions });
-    if (m) top.querySelector('.grow').append(h('div', { class: 'sk-state' }, made.grade(m), s.from === 'file' && h('span', { class: 'tag' }, 'From a file'), made.last(m.runs?.[0])));
-    const card = h('section', { class: 'group sk-card' }, h('div', { class: 'card' },
+    if (m) top.querySelector('.grow').append(h('div', { class: 'sk-state' }, !isOpen && made.grade(m), s.from === 'file' && h('span', { class: 'tag' }, 'From a file'), made.last(m.runs?.[0])));
+    const card = h('section', { class: `group sk-card${isOpen ? ' sk-open' : ''}` }, h('div', { class: 'card' },
+      !isOpen && made.cover(s),
       top,
       s.better && h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, 'Part of it went another way last time. Do it like that from now on?'), h('div', { class: 'sub' }, change(s.steps, s.better))), h('div', { class: 'acts' }, button('Leave it', () => attempt(() => call('better', { id: s.id, yes: false })), 'quiet'), button('Yes, like that', () => attempt(() => call('better', { id: s.id, yes: true }), 'It will go like that from now on.'), 'main'))),
       isOpen && !edit && m && recipeView(s),
@@ -379,7 +378,7 @@ export async function mount(el, { call, on, ui }) {
     return card;
   }
 
-  const mine = h('div', { class: 'ones' }); // stays, and with it the way back after one went
+  const mine = h('div', { class: 'ones sk-shelf' }); // stays, and with it the way back after one went
   function draw() {
     const at = document.activeElement?.getAttribute?.('aria-label'); // typing goes on where it was
     const parts = [head('Skills', 'Show me once or build a skill step by step. Rehearse it here without opening apps or changing anything.')];
