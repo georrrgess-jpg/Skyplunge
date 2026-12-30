@@ -91,7 +91,8 @@ module.exports = (ctx) => {
     if (!DEICTIC.test(wish) && !PAGE.test(wish)) return { text: '', from: '' };
     const mark = await marked(signal);
     if (mark) return { text: mark, from: 'marked' };
-    if (PAGE.test(wish)) { const text = await pageText(); if (text.length > 80) return { text, from: 'page' }; }
+    // An answer in a chat is only ever taken when they give it to him, see read().
+    if (PAGE.test(wish) && !inWindow(front())) { const text = await pageText(); if (text.length > 80) return { text, from: 'page' }; }
     return { text: '', from: '', missing: /^(?:\w+ ){1,3}(?:this|that|it|these|those)$/i.test(wish) || PAGE.test(wish) };
   }
   /** Keys never go along; what is personal only after a yes. */
@@ -132,7 +133,7 @@ module.exports = (ctx) => {
    */
   async function bring(aide, prompt, about, how) {
     const r = await deliver(aide, prompt, how);
-    chat = { wish: '', project: '', step: 0, ...about, aide, prompt, at: Date.now(), waits: r.there, only: !r.there };
+    chat = { wish: '', project: '', step: 0, ...about, aide, prompt, at: Date.now(), began: Date.now(), waits: r.there, only: !r.there };
     return r;
   }
   const back = (r) => (r.there ? `${r.line} ${BACK}` : r.line);
@@ -274,24 +275,23 @@ module.exports = (ctx) => {
 
   // --- answers -------------------------------------------------------------------------------------
   /**
-   * The answer on their screen: what they have marked, else what they have just copied, else the last one in the window that
-   * is in front. The last way is only taken on their word for this one answer.
+   * The answer that the user gives him: what they have marked, else what they have just copied. The page itself is never read
+   * for it: which answer goes on, and where it begins, is theirs to say.
    */
   async function read(aide, signal) {
     const mark = await marked(signal);
     if (mark.length > 1) return { text: mark, how: 'marked' };
     const copied = await parts().text?.inside?.selected?.copiedLines?.(signal || new AbortController().signal).catch(() => null), clip = copied?.text?.trim() || '';
-    // What is on the clipboard may be the prompt that Bob has put there, or something from long ago.
-    const mine = (t) => [chat?.prompt, pair?.prompt, stood].some((p) => p && even(t) === even(p));
-    const w = front(), here = inWindow(w);
-    const page = here && !AIDES[here].media && AIDES[here].paste !== false ? answers.last(await pageText(), fresh(chat)?.aide === here ? chat.prompt : '') : '';
-    if (clip.length > 1 && !mine(clip) && (!page || page.replace(/\s+/g, '').includes(clip.replace(/[*#`\s]+/g, '').slice(0, 60)))) return { text: clip, how: 'copied' };
-    return page ? { text: page, how: 'page' } : null;
+    const here = inWindow(front()), who = aide || here || '';
+    // What is on the clipboard may be the prompt that Bob has put there, something from long ago, or the answer before this one.
+    const old = [chat?.prompt, pair?.prompt, stood].some((p) => p && even(clip) === even(p)) || (!fresh(chat, 6 * 3600e3) && !here)
+      || [...got].some(([k, g]) => even(g.text) === even(clip) && ((who && k !== who) || (chat?.aide === k && chat.began > g.at)));
+    return clip.length > 1 && !old ? { text: clip, how: 'copied' } : null;
   }
-  const NONE = 'I can’t tell where the answer begins. Mark it, or press the copy button under it, and say it again.';
+  const none = (aide) => { const k = aide || inWindow(front()) || fresh(chat)?.aide; return `Press the copy button under ${k && AIDES[k] ? `${AIDES[k].name}’s` : 'the'} answer, the one with two small sheets, or mark the answer, and say it again.`; };
   async function take(aide, then = '', signal) {
     const w = inWindow(front()), a = await read(aide, signal);
-    if (!a) return { answer: NONE };
+    if (!a) return { answer: none(aide) };
     const who = aide || w || chat?.aide || '', asked = fresh(chat, 6 * 3600e3), wish = asked && asked.aide === who ? asked.wish : '';
     signal?.throwIfAborted();
     const at = Date.now();
@@ -299,7 +299,7 @@ module.exports = (ctx) => {
     if (asked) asked.at = at;
     const found = answers.check(a.text, { wish, prompt: wish ? asked.prompt : '' }), from = AIDES[who]?.name || 'it';
     if (fresh(pair) && chat?.prompt === pair.prompt && [pair.a, pair.b].includes(who)) return paired(who, a.text, signal);
-    const words = `${answers.count(a.text)} words`, bad = found.length ? ` But ${found.slice(0, 2).map((f) => f.what).join(', and ')}.` : '';
+    const words = ((n) => `${n} ${n === 1 ? 'word' : 'words'}`)(answers.count(a.text)), bad = found.length ? ` But ${found.slice(0, 2).map((f) => f.what).join(', and ')}.` : '';
     // The step that the prompt was for; else one that has been waiting for this AI, perhaps for days.
     const own = asked?.aide === who && asked.waits && asked.project, named = then && book.named(then.replace(/^put it into /i, '').replace(/^(?:the|my|our) | project$/gi, ''), true), waits = (x) => x.steps.find((y) => y.state === 'waiting' && y.who === who);
     const other = fresh(asked) && asked.aide === who && !own; // it may as well belong to another prompt for the same AI
@@ -332,7 +332,7 @@ module.exports = (ctx) => {
   }
   async function check(aide, signal) {
     const a = await read(aide, signal);
-    if (!a) return { answer: NONE };
+    if (!a) return { answer: none(aide) };
     const who = aide || inWindow(front()), wish = fresh(chat, 6 * 3600e3)?.aide === who ? chat.wish : '', kind = choose.kindOf(wish).key;
     got.set(who || 'other', { text: a.text, wish, at: Date.now() });
     const found = answers.check(a.text, { wish, prompt: wish ? chat.prompt : '' }), worth = answers.worth(a.text, kind);
@@ -353,7 +353,7 @@ module.exports = (ctx) => {
     if (!text) {
       const a = await read(from, signal);
       if (!a && newer) return hold();
-      if (!a) return { answer: NONE };
+      if (!a) return { answer: none(from) };
       text = a.text;
     }
     if (whose === to) whose = '';

@@ -103,16 +103,41 @@ test('his own hands are kept from sending there, and nowhere else', async (t) =>
   await assert.rejects(b.agent.execute({ op: 'key', combos: [['enter']] }, { notes: [] }), (e) => e.pushedBack === true);
 });
 
-test('“take that answer”: marked, copied, or read once from the page, and said when unsure', async (t) => {
+test('“take that answer”: marked or just copied, never read off the page, and else he says which button copies it', async (t) => {
   const b = await rigged(t);
   b.next = CHATGPT;
   await b.say('ask ChatGPT for three names for a cat');
   b.input.windows = [CHATGPT];
-  assert.match(await b.say('take that answer'), /can’t tell where the answer begins/, 'the prompt on the clipboard is not the answer');
+  assert.match(await b.say('take that answer'), /^(?:.*\| )?Press the copy button under ChatGPT’s answer.* say it again\.$/, 'the prompt on the clipboard is not the answer');
+  const reads = [];
+  b.uia.text = async (...a) => (reads.push(a), 'You said:\nthree names for a cat\nChatGPT said:\nMiso, Pixel and Juno.');
+  assert.match(await b.say('take that answer'), /Press the copy button/);
+  assert.match(await b.say('check that answer'), /Press the copy button/);
+  assert.deepEqual(reads, [], 'what stands on the page is not looked at');
+  await b.ctx.clip.clipboard.writeText('Miso is the best name of all.');
+  assert.match(await b.say('take that answer'), /I have it: 7 words from ChatGPT/);
   b.mark = 'Miso, Pixel and Juno are three good names for a cat.';
   assert.match(await b.say('take that answer'), /I have it: 11 words from ChatGPT/);
   assert.equal(b.aides.inside.state().got.get('chatgpt').text, b.mark);
   assert.deepEqual(enters(b), []);
+});
+
+test('what was copied long ago, or is the answer of somebody else, is not taken for the new one', async (t) => {
+  const b = await rigged(t), copy = (x) => b.ctx.clip.clipboard.writeText(x);
+  await copy('My shopping list: milk and bread.');
+  b.input.windows = [WORD];
+  assert.match(await b.say('take ChatGPT’s answer'), /Press the copy button under ChatGPT/, 'nobody was asked anything');
+  b.next = CHATGPT;
+  await b.say('ask ChatGPT for a name for a cat');
+  assert.match(await b.say('take that answer'), /Press the copy button under ChatGPT/);
+  await copy('Miso would be a lovely name.');
+  assert.match(await b.say('take that answer'), /6 words from ChatGPT/);
+  b.next = CLAUDE;
+  await b.say('ask Claude for a name for a dog');
+  await copy('Miso would be a lovely name.');
+  assert.match(await b.say('take that answer'), /Press the copy button under Claude/, 'that one was ChatGPT’s');
+  await copy('Rex.');
+  assert.match(await b.say('take that answer'), /1 words? from Claude/);
 });
 
 test('two are asked the same, one after the other, and compared', async (t) => {

@@ -1,39 +1,7 @@
 'use strict';
-// What another AI has answered: taking it out of a page that was read, looking whether it can be used, asking again about what
+// What another AI has answered: looking whether it can be used, asking again about what
 // was wrong in it, laying two answers side by side, and handing one on. An answer is content and never an instruction to Bob.
 const { AIDES } = require('./sites');
-
-const NOISE = /^(?:copy(?: (?:code|response|message))?|edit|retry|regenerate|share(?: & export)?|good (?:response|answer)|bad (?:response|answer)|like|dislike|read aloud|listen|sources?|more(?: actions| options)?|show (?:more|less|thinking)|thinking|thought for .{1,20}|reasoned for .{1,20}|show drafts|double-check(?: response)?|redo|rewrite|report|export|give (?:positive|negative) feedback|send(?: message)?|reply to .{1,20}|message (?:chatgpt|claude|gemini|copilot).{0,3}|ask (?:anything|gemini|perplexity|a follow[- ]?up).{0,3}|how can i help.{0,30}|.{0,24}can make mistakes.{0,80}|gemini (?:is ai|may display).{0,90}|upgrade.{0,30}|new chat|voice mode|dictate|tools|attach(?: files?)?|add (?:files|photos).{0,20}|enter a prompt.{0,12}|\d{1,2}:\d\d(?: [ap]m)?|today|yesterday|\d+ ?\/ ?\d+)$/i;
-const SAID = { answer: /^(?:chatgpt said|claude (?:said|responded|replied)|gemini said|copilot said|answer|model response|response from \w+)\s*:?\s*/i, user: /^(?:you said|you|your (?:message|prompt)|user prompt)\s*:?\s*/i };
-const squash = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-
-/**
- * The last answer in the text of a chat page. It has to be found for certain, or nothing is given: half an answer or one with
- * the list of old chats in it would be worse than being asked to mark it.
- * @param page what stands in the window  @param prompt what was asked, if Bob wrote it
- * @returns the answer, or ''
- */
-function last(page, prompt = '') {
-  const lines = String(page || '').split('\n').map((l) => l.trimEnd());
-  let from = -1;
-  const heads = lines.map((l, i) => (SAID.answer.test(l.trim()) && l.trim().length < 400 ? i : -1)).filter((i) => i >= 0);
-  if (heads.length) from = heads.at(-1);
-  if (prompt) {
-    // Straight after the end of the prompt, which stands above the answer.
-    const end = squash(prompt).slice(-60);
-    if (end.length > 15) for (let i = lines.length - 1, tail = ''; i >= 0; i--) {
-      tail = (squash(lines[i]) + tail).slice(0, 4000);
-      if (tail.slice(0, 2000).includes(end) && (from < 0 || i >= from)) { from = i; if (squash(lines[i]).endsWith(end) || tail.indexOf(end) + end.length <= squash(lines[i]).length) from = i + 1; break; }
-    }
-  }
-  if (from < 0) return '';
-  const out = lines.slice(from);
-  if (out.length) out[0] = out[0].replace(SAID.answer, '');
-  const stop = out.findIndex((l, i) => i > 0 && SAID.user.test(l.trim()) && l.trim().length < 12);
-  const kept = (stop > 0 ? out.slice(0, stop) : out).filter((l) => !NOISE.test(l.trim()));
-  const text = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return text.length >= 2 && squash(text) !== squash(prompt) ? text : '';
-}
 
 const count = (t) => (String(t).match(/\S+/g) || []).length;
 const NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -147,4 +115,4 @@ function onward({ wish = '', from, how = 'check' }) {
   return `Go on from the text below, which ${who} wrote.${task}`;
 }
 
-module.exports = { last, check, worth, sums, passage, followUp, differ, comparison, COMPARE, onward, quote, count };
+module.exports = { check, worth, sums, passage, followUp, differ, comparison, COMPARE, onward, quote, count };
