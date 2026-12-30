@@ -9,10 +9,13 @@
 .st-with { display: flex; align-items: center; gap: 10px; min-width: 0; padding-left: 4px; font-size: var(--t-2); color: var(--dust); }
 .st-with .input { width: auto; max-width: 100%; }
 .st-ideas { margin-top: 8px; }
+:is(.st-ideas, .st-tool-in) { container-type: inline-size; }
 .st-ideas header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; margin-bottom: 4px; padding-left: 4px; }
 .st-ideas h3 { font-size: var(--t-2); font-weight: var(--w-2); color: var(--dust); }
 .st-ideas header .btn { margin-right: -10px; }
-.st-ideas .says { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px * var(--text)), 1fr)); }
+:is(.st-ideas, .st-tool-in) .says { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px * var(--text)), 1fr)); }
+/* Where two stand side by side, the third takes a row of its own and leaves no hole. */
+@container (min-width: 390px) and (max-width: 589px) { .says > .say:nth-child(3) { grid-column: 1 / -1; } }
 .st-ideas .say { background: var(--fill); box-shadow: none; grid-template-columns: 34px minmax(0, 1fr); }
 .st-ideas .say > svg:last-child { display: none; }
 .st-ideas .say:hover { background: var(--wash), var(--fill); }
@@ -77,8 +80,10 @@
 .st-card > button { position: relative; display: grid; grid-template-rows: auto 1fr; overflow: hidden; padding: 0; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); text-align: left; transition: translate var(--d-move) var(--out), box-shadow var(--d-quick); }
 .st-card > button:hover { box-shadow: var(--tile-light), inset 0 0 0 1px var(--ring), var(--lift); translate: 0 -2px; }
 .st-card > button:active { translate: none; }
-.st-card .st-photo { aspect-ratio: 16 / 10.5; }
-.st-photo > .tall { object-position: 50% 0; }
+.st-card .st-photo { aspect-ratio: 16 / 9; }
+.st-photo.whole { grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 12px; background: var(--fill-2); }
+.st-photo.whole > img { width: auto; max-width: 100%; margin: auto; border-radius: 3px; box-shadow: var(--lift); }
+.st-strip .st-photo.whole { padding: 3px; }
 .st-card .st-photo > img { transition: scale var(--d-scene) var(--out); }
 .st-card > button:hover .st-photo > img { scale: 1.025; }
 .st-name { display: grid; align-content: start; gap: 3px; min-width: 0; padding: 12px 14px 14px; }
@@ -149,6 +154,11 @@
 .st-old { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--t-2); color: var(--dust); }
 .st-old[hidden] { display: none; }
 .st-old .grow { flex: 1; }
+.st-strip.pages { margin-top: 10px; }
+.heard .st-player { flex-direction: column; align-items: stretch; gap: 16px; margin: 0; padding: 22px; }
+.heard .st-wave { flex: none; height: 150px; }
+.heard .st-play { order: 2; align-self: center; width: 56px; height: 56px; }
+.heard .st-time { order: 3; text-align: center; }
 .st-change { display: grid; gap: 8px; margin-top: auto; padding-top: 4px; }
 .st-change h2 { font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.01em; }
 .st-change p { font-size: var(--t-2); line-height: var(--lh); color: var(--dust); }
@@ -169,6 +179,7 @@
 /* ------------------------------------------------ narrow, large, calm --- */
 @media (max-width: 860px) {
   .st-job, .st-show { grid-template-columns: minmax(0, 1fr); }
+  .st-sift > .input { flex: 1 1 100%; }
   .st-head { grid-template-columns: minmax(0, 1fr); }
   .st-head > .acts { grid-area: 3 / 1; justify-content: flex-start; margin-top: 10px; }
 }

@@ -42,9 +42,9 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
       const img = h('img', { alt, draggable: 'false' });
       img.src = src;
       await img.decode?.().catch(() => {});
-      img.classList.toggle('tall', img.naturalHeight > img.naturalWidth); // its head says more than its middle
       box.replaceChildren(img);
       box.classList.add('has');
+      box.classList.toggle('whole', img.naturalWidth < img.naturalHeight * 1.45); // a poster or a page is seen whole, on a ground of its own
     };
     seen.observe(box);
     return box;
@@ -233,7 +233,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
       t.needs && ui.row({ title: t.here ? 'Where it is' : 'It is here, but I don’t see it?', sub: t.file || 'Show me the program, and I’ll use that one.', acts: [
         t.named && button('Look by myself', tried(async () => take(await call('place', { key: t.key, usual: true }))), 'quiet'),
         button(t.here ? 'Choose another' : 'Show me where', tried(async () => take(await call('place', { key: t.key }))))].filter(Boolean) }));
-    const box = h('details', { class: `st-tool${t.here ? '' : ' away'}` }, h('summary', {}, h('span', { class: 'mark' }, icon(...SIGNS[t.kind])), h('span', { class: 'grow' }, h('b', {}, t.name), h('small', {}, t.makes)), h('span', { class: `st-there${t.here ? ' yes' : ''}` }, what), icon(...ICONS.chevron)), body);
+    const box = h('details', { class: `st-tool${t.here ? '' : ' away'}` }, h('summary', {}, h('span', { class: 'mark' }, icon(...SIGNS[t.kind])), h('span', { class: 'grow' }, h('b', {}, t.name), h('small', {}, first(t.makes))), h('span', { class: `st-there${t.here ? ' yes' : ''}` }, what), icon(...ICONS.chevron)), body);
     box.open = opened.has(t.key);
     box.addEventListener('toggle', () => (box.open ? opened.add(t.key) : opened.delete(t.key)));
     return box;
@@ -263,7 +263,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     drawOne();
     front.hidden = true;
     page.hidden = false;
-    detail({ title: p.title.slice(0, 80), key: p.id, close, open: () => openOne(p.id) });
+    detail({ title: p.title.length > 48 ? `${p.title.slice(0, 47).trimEnd()}…` : p.title, key: p.id, close, open: () => openOne(p.id) });
     page.querySelector('h1')?.focus({ preventScroll: true });
   });
   function drawOne() {
@@ -291,9 +291,15 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
       if (r) old.replaceChildren(h('span', { class: 'grow' }, `This is version ${r.n}${r.score === null ? '' : `, ${points(r.score)} out of 10`}.`), button('Newest', () => show({}), 'quiet'),
         r.back ? button('Go back to this one', tried(async () => (take(await call('bring', { id: p.id, which: r.back })), toast(`I’m bringing back version ${r.n}. The newest one is kept too.`)))) : '');
       for (const b of cards.children) b.setAttribute?.('aria-pressed', String(Number(b.dataset.n) === what.n));
-      if (p.pages > 1) turnTo?.replaceChildren(`${what.page === undefined ? 1 : what.page + 1} of ${p.pages}`);
+      if (p.pages > 1) {
+        const page_ = what.n ? -1 : what.page || 0;
+        turnTo.replaceChildren(page_ < 0 ? '' : `${page_ + 1} of ${p.pages}`);
+        [...sheets.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === page_)));
+        sheets.children[page_]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     }
     const turnTo = p.pages > 1 ? h('span', { class: 'st-turn' }) : null, turning = (by) => show({ page: ((at.page || 0) + by + p.pages) % p.pages });
+    const sheets = p.pages > 1 ? h('div', { class: 'st-strip pages', role: 'group', 'aria-label': 'Pages' }, ...Array.from({ length: p.pages }, (_, i) => h('button', { 'aria-pressed': 'false', 'aria-label': `Page ${i + 1}`, onclick: () => show({ page: i }) }, photo(pictureKey(p, { page: i }), p.kind)))) : null;
     if (turnTo) bar.append(small(ICONS.back, 'Page before', () => turning(-1)), turnTo, small(ICONS.next, 'Next page', () => turning(1)));
     if (p.sound) { sound = player(ui, { title: 'it', bytes: () => call('sound', { id: p.id }) }); }
 
@@ -310,14 +316,14 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     const start = (more) => async (text) => { take(await call('begin', { text, ...more })); if (!gone) close(), detail(null), work.scrollIntoView({ block: 'nearest' }); };
     const change = speak({ label: 'What should be different?', placeholder: 'What should be different?', send: 'Change it', kind: 'main', run: start({ project: p.id }) });
     const like = button('Make another like it', tried(() => busy(like, () => start({ like: p.id })('')))), broken = p.files.filter((f) => !f.there);
-    const files = p.files.map((f) => ui.row({ mark: ui.kind(f.name, icon(...ICONS.page)), title: f.name, sub: [f.what, f.there ? size(f.size) : 'No longer where I put it', f.changed && 'changed by you since'].filter(Boolean).join('  ·  '), acts: f.there ? [button('Show in folder', tried(() => call('show', { id: p.id, name: f.name })), 'quiet'), button('Open', tried(() => call('open', { id: p.id, name: f.name })))] : [] }));
+    const files = p.files.map((f) => ui.row({ mark: ui.kind(f.name, icon(...ICONS.page)), title: f.name, sub: [first(f.what), f.there ? size(f.size) : 'No longer where I put it', f.changed && 'changed by you since'].filter(Boolean).join('  ·  '), acts: f.there ? [button('Show in folder', tried(() => call('show', { id: p.id, name: f.name })), 'quiet'), button('Open', tried(() => call('open', { id: p.id, name: f.name })))] : [] }));
     const older = p.older.map((name) => ui.row({ mark: ui.kind(name, icon(...ICONS.page)), title: name, acts: [button('Open', tried(() => call('open', { id: p.id, older: name })))] }));
     page.replaceChildren(...[
       h('header', { class: 'page-head st-head' }, h('h1', { tabindex: '-1', title: p.title }, p.title), h('p', {}, [p.toolName, ago(p.at), p.version > 1 && `changed ${p.version - 1 === 1 ? 'once' : `${p.version - 1} times`}`, p.usd > 0 && cents(p.usd)].filter(Boolean).join('  ·  ')),
         ui.acts({ quiet: button('Show in folder', tried(() => call('show', { id: p.id })), 'quiet'), main: p.files.some((f) => f.there) ? button('Open', tried(() => call('open', { id: p.id })), 'flow') : null })),
       broken.length === p.files.length && p.files.length ? ui.notice({ what: 'Its files are gone from where I put them', means: `They were in Documents, in Bob\\${p.folder}. I still know how it was made, so I can make it again.`, acts: [button('Make it again', tried(() => start({ project: p.id })('Make it again just as it was')), 'main')] }) : null,
       h('div', { class: 'st-show' },
-        h('div', { class: 'st-look' }, glass, old, p.sound ? sound.el : null, turnTo && bar),
+        h('div', { class: `st-look${p.sound && !p.pictured ? ' heard' : ''}` }, p.sound && !p.pictured ? null : glass, old, p.sound ? sound.el : null, sheets, turnTo && bar),
         h('div', { class: 'st-verdict' },
           ring && h('div', { class: 'st-sum' }, ring, h('div', {}, h('h2', {}, p.score >= 8 ? 'Up to my standard' : p.score >= 5 ? 'Good, not perfect' : 'Not good enough yet'), h('p', {}, p.findings.length ? `Still to better: ${p.findings.slice(0, 3).join(', ')}.` : 'I looked it over as a strict expert and found nothing left to better.'))),
           p.points.length ? h('ul', { class: 'st-points' }, ...p.points.map((x) => { const li = h('li', { title: x.why }, h('span', {}, x.name), h('b', {}, points(x.score)), h('i', { class: tone(x.score) }), x.why && h('small', {}, x.why)); li.style.setProperty('--part', `${(x.score || 0) * 10}%`); return li; })) : null,
