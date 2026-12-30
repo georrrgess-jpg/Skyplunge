@@ -31,7 +31,7 @@ function tongueOf(lines) {
   const sums = BY.map(([k, set]) => [k, words.filter((w) => set.has(w)).length]).sort((a, b) => b[1] - a[1]);
   return sums[0][1] >= 3 && sums[0][1] >= 1.5 * sums[1][1] ? sums[0][0] : '';
 }
-const WORD = /^[^\p{L}\p{N}\s]{0,2}(?:\p{L}\p{Ll}*(?:['’.-]\p{L}?\p{Ll}*)*|\p{Lu}+(?:[-'’]\p{Lu}+)*(?:['’]?s)?|\p{Lu}\p{Ll}+\p{Lu}\p{Ll}+|[\p{Lo}\p{M}]+)[^\p{L}\p{N}\s]{0,3}$/u;
+const WORD = /^[^\p{L}\p{N}\s]{0,2}(?:\p{L}\p{Ll}*(?:['’.-](?:\p{L}\p{Ll}*)?)*|\p{Lu}+(?:[-'’]\p{Lu}+)*(?:['’]?s)?|\p{Lu}\p{Ll}+\p{Lu}\p{Ll}+|[\p{Lo}\p{M}]+)[^\p{L}\p{N}\s]{0,3}$/u;
 const NUMBER = /^[^\p{L}\p{N}\s]{0,2}[+-]?[$€£¥]?\p{N}[\p{N}.,:/ -]*(?:%|°|[$€£¥]|st|nd|rd|th|am|pm|[a-z]{1,2})?[^\p{L}\p{N}\s]{0,2}$/iu;
 const CODE = /^[^\p{L}\p{N}\s]{0,2}\p{Lu}{1,4}[-/]?\p{N}[\p{N}\p{Lu}/-]*[^\p{L}\p{N}\s]{0,2}$/u;
 const PLACE = /^[(<]?(?:https?:\/\/\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|de|uk|eu|io|exe|pdf|docx?|xlsx?|png|jpe?g|txt|js|py))[)>.,;]?$/i;

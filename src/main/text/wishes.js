@@ -4,6 +4,7 @@
 // same "this" may be a picture, a file or a widget. Whether anything is selected is found out
 // later, see lane.js; when nothing is, the sentence goes where it always went.
 const { tidy } = require('../language');
+const { linear } = require('../linear');
 const { lineWish } = require('./lines');
 const { NUMBER, SCOPE, scopeIn, demands } = require('./demands');
 
@@ -114,7 +115,7 @@ const READ = re(`(?:read|say|speak) ${IT} ${ALOUD}|read (?:out|aloud|out loud) $
 const ONWARD = /^(?:(?:please )?(?:start |keep |go on |carry on |continue )?read(?:ing)?(?: (?:on|out|aloud|out loud|to me|it|this|everything|the rest))*|start|continue|go on) (?:from here|from this (?:point|line|sentence|paragraph|part|bit)|from (?:the selected|the highlighted) .{2,20}|everything (?:from here|after this))(?: (?:on|onwards?|out loud|aloud|to me|down))*$/i;
 
 const LISTS = /\b(?:bullets?|bullet[- ]?points?|lists?|tables?)\b/;
-const CORRECTS = /^(?:(?:any|all|of|the|my|its|and|or|,|grammar|grammatical|spelling|punctuation|typos?|typing|capitali[sz]ation|commas|apostrophes|accents|(?:verb )?tenses?|word order|errors?|mistakes?|issues?|problems?|english)[ ,]*)+$/i;
+const CORRECTS = linear(/^(?:(?:any|all|of|the|my|its|and|or|,|grammar|grammatical|spelling|punctuation|typos?|typing|capitali[sz]ation|commas|apostrophes|accents|(?:verb )?tenses?|word order|errors?|mistakes?|issues?|problems?|english)[ ,]*)+$/i);
 /** These are never words in a text. */
 const AWAY = /\b(?:volume|brightness|music|song|channel|screen|window|tab|font|colou?r|size|wallpaper|theme|voice|settings?|alarm|timer|language)\b/i;
 const OTHER_THINGS = '(?:morning|afternoon|evening|night|day|week|weekend|month|year|time|summer|winter|spring|autumn|place|way|one|page|tab|window|screen|app|program|site|website|file|folder|song|track|album|video|movie|film|picture|image|photo|pdf|spreadsheet|slide|document|doc|chat|call|meeting|event|person|guy|man|woman|city|country|game|level|computer|pc|laptop|button|link|menu|setting|icon|symbol|sign|error|warning|popup|password|link|book|product|kind|sort|button)s?\\b';
