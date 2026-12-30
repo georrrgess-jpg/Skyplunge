@@ -109,22 +109,27 @@ function measured(text) {
 }
 
 // What makes a formula of letters and numbers. In "carbon dioxide" and "TCP" there is none of it.
-const MATH = /[=^*/+±√<>≤≥²³]|\\[a-z]|^\s*\$?\s*[-−–]\s?[\d.]|\d[.,]\d/i, SIGNS = /[=+\-*/^±√<>]/g;
+const PLAIN = /^\s*-?\d[\d.,\s]*%?\s*$|^\s*\d*\s?(?:[a-z]{1,2}|[A-Z])\s*$|^\s*\w{1,3}\s*[-−]\s*\w{1,3}\s*$/; // "2" and "2x", for which somebody may say "sqrt(4)" and "x + x"
+const MATH = /[=^*/+±√<>≤≥²³π|]|sqrt|\de(?!\p{L})|\\[a-z]|^\s*\$?\s*[-−–]\s?(?:[\d.]|\p{L}(?!\p{L}))|(?<!\p{L})(?:sin|cos|tan|ln|log|exp)h?(?:\s*\(|\s+\d*\p{L}(?!\p{L})|\s+\d)|\d[.,]\d/iu, SIGNS = /[=+\-*/^±√<>]/g;
 /**
  * Numbers and formulas can be written in many ways: 1/2 and 0,5, "x = 3 or x = 2", c²m for mc².
  * @returns 'right', 'unsure' where the words are the same and what stands between them is not, as in m/a and ma, or '' when it is for the words to tell
  */
-function reckoned(said, answer) {
-  if (!MATH.test(answer) || /\p{L}{4,}/u.test(answer.replace(/\\[a-z]+|sqrt/gi, ''))) return '';
-  const { sameAnswer, compare, numberIn, flat } = require('../sheets/sums'), own = bare(said);
-  const want = /\b(?:or|and)\b|;|=.*=/i.test(answer) ? null : numberIn(answer), got = want && numberIn(own);
+function reckoned(said, answer, asked) {
+  const own = bare(said), wordy = (t) => /\p{L}{4,}/u.test(t.replace(/\\[a-z]+|sqrt|(?:arc)?(?:sin|cos|tan)h?/gi, ''));
+  if (wordy(answer) || (!MATH.test(answer) && (!MATH.test(own) || !PLAIN.test(answer) || wordy(own) || /^[12]\d{3}$/.test(answer.trim())))) return ''; // "1945/46" is a time, not a sum
+  const { sameAnswer, compare, numberIn, flat } = require('../sheets/sums');
+  const is = sameAnswer(own, answer, { asked }), close = (t) => flat(t).toLowerCase().replace(/\s/g, '');
+  const lone = (t) => (/\b(?:or|and)\b|;|=.*=/i.test(t) || /=/.test(t.replace(/^\s*[a-z]\w{0,3}\s*=/i, '')) ? null : numberIn(t)), want = lone(answer), got = want && lone(own);
   if (got) {
     const { state } = compare({ value: want.n, unit: want.unit, tolerance: 0.0005 }, own);
     if (state === 'right') return state;
     // Fractions are read as numbers nowhere else, and a minus is easily passed over.
-    return state && !got.unit && (/\d\s*[/^]/.test(own + answer) || got.n === -want.n) ? 'wrong' : '';
+    if (state) return !got.unit && is !== true && (/\d\s*[/^]|sqrt|[√*|]/.test(`${own} ${answer}`) || got.n === -want.n) ? 'wrong' : '';
   }
-  if (sameAnswer(own, answer) === true) return 'right';
+  if (is) return 'right';
+  // The words of "R = IV" and "V = IR" are the same, and those of "sinh(2x)" and "2 sinh(x)".
+  if (((is === false && (MATH.test(own) || !/\p{L}{3}/u.test(own))) || [own, answer].every((t) => /=|\w\(/.test(t))) && close(own) !== close(answer)) return 'unsure';
   const signs = (t) => (flat(t).match(SIGNS) || []).sort().join('');
   return /[\d=^*/+±√<>²³]/.test(own) && signs(own) !== signs(answer) ? 'unsure' : '';
 }
@@ -160,10 +165,10 @@ function some(said, answer, others) {
   return !left.length && had.length < items.length && had.length * 2 >= items.length ? 'almost' : '';
 }
 
-function against(said, answer, { spoken, others, asked, who }) {
+function against(said, answer, { spoken, others, asked, who, question }) {
   const yes = yesNo(answer);
   if (yes && split(answer).length === 1) return yesNo(said) ? (yesNo(said) === yes ? 'right' : 'wrong') : /^(?:no|yes)$/i.test(answer.trim()) && yes < 0 && NOT.test(said) && wordsOf(said).every((w) => asked.has(w) || NOT.test(w)) ? 'right' : 'unsure';
-  const sum = reckoned(said, answer);
+  const sum = reckoned(said, answer, question);
   if (sum) return sum;
   if (/\p{L}/u.test(answer) && compact(said) === compact(answer) && !(/\d/.test(answer) && BELOW.test(bare(said)) !== BELOW.test(bare(answer)))) return 'right'; // "a t p", "carbondioxide"
   if (amount(said, answer)) return 'right';
@@ -225,7 +230,7 @@ function swapped(wants, has, answer) {
 function judge(card, said, { spoken = false, others = new Set() } = {}) {
   if (/\d/.test(card.a) && otherEra(String(said), card.a)) return 'wrong';
   const all = [card.a, ...(card.also || [])], own = new Set(all.flatMap(wordsOf)), rest = new Set([...others].filter((w) => !own.has(w)));
-  const how = { spoken, others: rest, asked: new Set(wordsOf(card.q || '').filter((w) => !own.has(w))), who: /^\s*(?:who|which (?:person|president|king|queen|composer|painter|writer|author|scientist)|name the (?:person|author|writer|composer|painter|scientist))\b/i.test(card.q || '') };
+  const how = { spoken, question: card.q || '', others: rest, asked: new Set(wordsOf(card.q || '').filter((w) => !own.has(w))), who: /^\s*(?:who|which (?:person|president|king|queen|composer|painter|writer|author|scientist)|name the (?:person|author|writer|composer|painter|scientist))\b/i.test(card.q || '') };
   const found = all.map((a) => against(said, a, how)), best = ['right', 'spelled'].find((f) => found.includes(f));
   if (best) return best;
   // "Canberra, not Sydney": what they rule out themselves is no answer.
