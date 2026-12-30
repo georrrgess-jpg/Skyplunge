@@ -92,6 +92,7 @@ function wants(text) {
   // A file of theirs, with something to be done to it. Only opening, sending or renaming it is not for here.
   if (file) return !/^(?:rename|move|copy|send)\b/.test(t) && (ON_FILE.test(t) || WITH_FILE.test(t));
   if (named && ON_THING.test(t)) return true;
+  if (!named && require('../tools/shape').wants(text)) return false; // “a phone stand I can 3D print” is a part with a job to do
 
   const turned = TURNS.exec(t);
   if (turned && !FLAT.test(turned[1]) && !/^(?:it|this|that|text|3d|low poly)\b/.test(turned[1]) && !/^(?:make|create) an? /.test(t) && !(/^(?:make|change|bring)/.test(t) && !/^\w+ (?:my|our)\b/.test(t))) return true;

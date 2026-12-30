@@ -11,7 +11,7 @@ const { parseLine } = require('../src/main/parser');
 
 const YES = [
   // Plain
-  'make me a 3D model of a fox', 'model a wooden chair in blender', 'create a low poly island for my game', 'render a coffee mug in 3D', 'design a phone stand I can 3D print',
+  'make me a 3D model of a fox', 'model a wooden chair in blender', 'create a low poly island for my game', 'render a coffee mug in 3D',
   'make a 3D animation of a rocket launch', 'turn my logo into 3D', 'make a game asset of a sci-fi crate as fbx', 'open house.blend in blender and fix the normals', 'rig this character in blender', 'a turntable of a sneaker',
   // As people speak
   'um can you make me like a cute 3D fox', 'bob, i need a 3d model of an old lighthouse', 'could you please make a three D model of a teapot', 'Hey Bob, create a 3-D model of a vintage camera, please', 'can you do a 3 d dragon for me',
@@ -30,6 +30,8 @@ const YES = [
   'model a 3D wine glass', 'make a stylized 3D tree and give it orange leaves', 'make two 3D penguins, one with a red scarf', 'create a 3D model of the Eiffel Tower', 'create a 3D book cover scene with an open book',
 ];
 const NO = [
+  // Parts to print are for the workshop, see ../src/main/craft/tools/shape.js
+  'design a phone stand I can 3D print', 'make a funnel for the 3d printer',
   // To look at, or to be told
   'explain the heart in 3D', 'show me a hologram of the earth', 'show me a 3D model of the heart', 'give me a 3D model of a water molecule', 'let me see a volcano in 3D', 'a 3D model of a castle', 'show me the solar system in 3D', 'build me a 3D castle', 'make a 3D model of the solar system', 'make me a 3D model of a DNA molecule', "I'd love a 3D model of the titanic", 'I want a 3D whale over my desk', 'create a 3D hologram of a turtle for me',
   'make a hologram of a skull', 'give me a 3D explanation of a toaster', 'make a 3D version of that', 'turn that into 3D', 'put it in 3D', 'make it 3D', 'cool, now do a 3D one', 'can I see this as a 3D model', 'explain how a volcano works in 3D',

@@ -110,6 +110,7 @@ const ASKS = /^(?:(?:hey |ok(?:ay)? )?bob,? )?(?:(?:could|can|would|will) you (?
 function wants(text) {
   const t = String(text).replace(/\s+/g, ' ').trim(), plain = t.replace(ASKS, '');
   if (/^(?:make|change|turn|move|give|scale|put) (?:the|its?|this|that|them|those|these)\b/i.test(plain)) return false; // that is about something which is there already
+  if (/\bfor (?:my|our|the|an?) (?!(?:board|card|party|tabletop|dice)\b)(?:[\w-]+ ){0,2}?(?:game|animation|film|movie|render)\b/i.test(t)) return false; // to be looked at, so for Blender
   if (t.length > 900 || NOT.test(plain) || /\?$/.test(t) && !ASKS.test(t)) return false;
   if (CUE.test(t)) return CUED.test(t);
   if (MAKES.test(t)) return !/\b(?:shifts?|up a gear|in gear|gears? up|gear (?:list|guide|review)|washing|key ?chain access|name ?tag in|buy|order)\b/i.test(t);
