@@ -301,6 +301,8 @@ def flush():
 
 
 def bring(name, globals=None, locals=None, fromlist=(), level=0):
+    # A library's compiled part asks here too when a cell calls it, always with a list; an import that is written in a cell has a tuple or nothing.
+    if type(fromlist) is list and not level: return __import__(name, globals, locals, fromlist)
     if level or name not in MODULES: raise ImportError('import %s is not allowed here' % name)
     return importlib.import_module(name) if fromlist else __import__(name)
 
@@ -346,6 +348,10 @@ keep = sys.stdout, sys.stderr
 import mimetypes
 try: mimetypes.init()
 except Exception: pass
+# Pillow brings in its kinds of files only when the first chart is saved, and writes types as texts there.
+if Image:
+    try: Image.init()
+    except Exception: pass
 # scikit-learn looks once which number libraries are loaded and how many cores there are, in ways that the wall refuses.
 if any('sklearn' in c['code'] for c in cells):
     try:

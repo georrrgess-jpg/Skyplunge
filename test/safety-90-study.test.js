@@ -198,3 +198,10 @@ test('no spelling of a card has Anki start LaTeX', () => {
   for (const s of ['[latex]x[/latex]', '[$]x[/$]', '[$$]x[/$$]']) assert.ok(read(`deck: A\n\nQ: What is ${s}?\nA: b\n`).errors.length, s);
   assert.deepEqual(read('deck: A\n\nQ: What does [$5] or \\([a]\\) cost?\nA: b\n').errors, []);
 });
+
+test('what the libraries bring in for themselves is not refused: numbers are printed and charts are saved', { skip: PY?.libs.includes('matplotlib') ? false : 'no matplotlib here' }, async (t) => {
+  const r = await cells(t, 'import numpy as np\nimport matplotlib.pyplot as plt\nimport datetime\nprint(np.arange(3.0), datetime.datetime.strptime("2024", "%Y").year)\nplt.plot([1, 2])\nplt.show()');
+  assert.equal(r.error, '');
+  assert.match(r.raw, /0\. 1\. 2\.\] 2024/);
+  assert.equal(r.figures.length, 1);
+});
