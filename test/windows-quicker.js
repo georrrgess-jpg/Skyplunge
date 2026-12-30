@@ -68,7 +68,7 @@ module.exports = async ({ app, socket, talk, agent, wake, parts, input, uia, set
     await wake({ quiet: true });
     talk.submit('turn on quicker ways');
     check('he says what it counts, and asks first', await until(() => /which buttons you press/i.test(agent.approval?.question), 5000) && settings.get('quicker') !== true, captions.at(-1));
-    await talk.submit('yes');
+    await talk.submit('yes', { during: agent.approval }); // a yes counts for the question that is open while it is said, as in the app
     await until(() => settings.get('quicker') === true, 5000);
     check('their yes turns it on', settings.get('quicker') === true, captions.at(-1));
     await sleep(1500); // until the presses are listened to

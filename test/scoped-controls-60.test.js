@@ -23,7 +23,7 @@ function setup(t, things = panel()) {
   Object.assign(pretend, { things, framework: 'Win32', guess: 0, coarse: false, did: [], searches: 0, hiddenWindow: 0 });
   const st = { active: 1, pid: 5, title: 'Orders', exe: 'orders', popups: [], yes: false, ms: 0 };
   const asks = [], jobs = [], clicks = [], glides = [], frames = [], replies = [], quit = [];
-  const talk = Object.assign(new EventEmitter(), { active: true, use(skill) { if (skill.order === 9) this.numbers = skill; } });
+  const talk = Object.assign(new EventEmitter(), { active: true, use(skill) { if (skill.order === 9.01) this.numbers = skill; } });
   const input = Object.assign(new EventEmitter(), {
     foreground: () => st.active, titleOf: () => st.title, exeOfWindow: () => st.exe, pidOf: () => st.pid,
     foregroundTitle: () => st.title, foregroundExe: () => st.exe, ownWindow: (id) => st.own === Number(id),

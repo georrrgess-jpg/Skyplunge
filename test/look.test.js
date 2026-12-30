@@ -18,7 +18,7 @@ const said = (f) => [...read(f).replace(/^\s*\/\/.*$|\/\*[\s\S]*?\*\/|\s\/\/ .*$
 
 test('a switch looks the same whether it is a button or a checkbox', () => {
   const css = read('panel.css');
-  assert.match(read('settings.html'), /type="checkbox" class="switch"/);
+  assert.match(read('settings.html'), /type="checkbox"[^>]* class="switch"/);
   assert.match(css, /\.switch \{[^}]*appearance: none/, 'or Chromium draws a box of its own under it');
   for (const rule of css.match(/^\.switch[^{]*aria-checked[^{]*\{/gm)) assert.match(rule, /:checked/, rule);
 });
