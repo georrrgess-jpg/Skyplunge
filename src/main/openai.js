@@ -26,6 +26,7 @@ const LISTEN_PER_MINUTE = 0.017; // with words that come while they speak; see l
 const SETTLE_MS = 110;
 const TAIL_MS = 200, TAIL_SILENT_MS = 300; // words trail the voice, so a pause only means something this long after it ended (the second when none have trailed in)
 const QUIET_MS = 30e3, PROD_MS = 5000; // a reply that stops for so long is given up, and the line is asked meanwhile
+const ABANDONED_MS = 300e3, SPENT = () => {}; // for how long the bill of a reply that nobody waits for any more is waited for, and what then has its lane
 const LATE_MS = 8000; // speech older than this must not turn into a surprise command
 const OTHERWISE = new Set(['auth', 'quota', 'rate', 'busy', 'network', 'permission', 'region', 'model_not_found']); // refused for a reason that no setting changes
 const GIVE_UP_MS = 10e3; // words that take longer than this to be written down don't come any more
@@ -143,6 +144,7 @@ function heartbeat(ws) {
 }
 
 function connect(url, key, signal) {
+  if (signal?.aborted) return Promise.reject(new ApiError('aborted', 'aborted'));
   if (!key) return Promise.reject(new ApiError('I need your OpenAI key for that. You can add it in Settings.', 'auth')); // nothing to knock with, so nobody is asked
   return new Promise((resolve, reject) => {
     // Tests point this at a stand-in server on this machine.
@@ -304,12 +306,21 @@ class ResponsesSocket {
         this.lane++;
         finish(reject, new ApiError('aborted', 'aborted'));
         // The server still finishes an abandoned reply, so keep counting its cost.
+        // Should it never do so, all that hangs on it (pictures too) is let go, but nobody else gets that lane.
+        let over;
+        const wait = () => {
+          clearTimeout(over);
+          over = setTimeout(() => handlers.get(lane) === late && handlers.set(lane, SPENT), ABANDONED_MS);
+          over.unref?.();
+        };
         const late = (e) => {
-          if (!/^(response\.(completed|failed|incomplete)|error|closed)$/.test(e.type)) return;
+          if (!/^(response\.(completed|failed|incomplete)|error|closed)$/.test(e.type)) return wait();
+          clearTimeout(over);
           if (handlers.get(lane) === late) handlers.delete(lane);
           receipt(e.response);
         };
         handlers.set(lane, late);
+        wait();
       };
       const onEvent = (e) => {
         arm();
@@ -469,9 +480,10 @@ class Transcriber extends EventEmitter {
     clearTimeout(this.retry);
     // A new start can follow stop before the first handshake finishes. Only
     // the current connection may receive hints or sound, or schedule a retry.
-    const opening = connect(EARS_URL, this.getKey())
+    const dial = (this.dial = new AbortController());
+    const opening = connect(EARS_URL, this.getKey(), dial.signal)
       .then((ws) => {
-        if (this.opening !== opening || !this.wanted) return ws.close();
+        if (this.opening !== opening || !this.wanted) return ws.terminate();
         this.ws = ws;
         this.reset();
         ws.on('message', (d) => {
@@ -734,13 +746,15 @@ class Transcriber extends EventEmitter {
    * A socket with outstanding work must go too. An unacknowledged recording
    * has no item ID yet, so its replies cannot safely share the next line. */
   cancel({ muted = false } = {}) {
-    const wanted = this.wanted && !muted;
+    const wanted = this.wanted && !muted, account = ['auth', 'quota', 'region'].includes(this.down?.code);
     if (this.opening || this.takes.length || this.turns.length || this.waiting?.length) this.disconnect();
     clearTimeout(this.retry);
     this.wanted = wanted;
     this.context = '';
     this.keywords = [];
     this.mark = null;
+    // He still listens, so the line is there again before the next word, and that is not the one to wait for it.
+    if (wanted && !this.ws && !account) this.retry = setTimeout(() => this.wanted && this.start().catch(() => {}), 0);
   }
 
   stop() {
@@ -753,6 +767,8 @@ class Transcriber extends EventEmitter {
   disconnect() {
     this.wanted = false;
     this.opening = null;
+    this.dial?.abort(); // one that still rings is hung up as well
+    this.dial = null;
     clearTimeout(this.retry);
     for (const x of this.takes) clearTimeout(x.timer);
     this.takes = [];
@@ -781,32 +797,38 @@ const KEY_TROUBLE = {
 const EARS_MS = 3000; // for the look at whether he may listen with it
 
 /** Would OpenAI write down what is said, with this key? One way of listening is enough, see listen.js. @returns why not, or null, also when it does not say */
-async function deafWith(key, patience) {
+async function deafWith(key, patience, signal) {
   let ws, timer;
+  const dial = new AbortController(), stop = () => dial.abort();
+  signal?.addEventListener('abort', stop, { once: true });
   const late = new Promise((resolve) => (timer = setTimeout(resolve, patience, null)));
+  const stopped = new Promise((resolve) => dial.signal.addEventListener('abort', () => resolve(null), { once: true }));
   const may = (model) => new Promise((resolve) => {
     ws.removeAllListeners('message');
     ws.on('close', () => resolve(null));
     ws.on('message', (d) => {
-      const e = JSON.parse(d);
-      if (e.type === 'error') resolve(friendly(0, e.error?.code, e.error?.message, e.error?.param));
-      else if (/session\.updated$/.test(e.type)) resolve(null);
+      let e;
+      try { e = JSON.parse(d); } catch { return; }
+      if (e?.type === 'error') resolve(friendly(0, e.error?.code, e.error?.message, e.error?.param));
+      else if (/session\.updated$/.test(e?.type)) resolve(null);
     });
     ws.send(JSON.stringify({ type: 'session.update', session: { type: 'transcription', audio: { input: { format: { type: 'audio/pcm', rate: 24000 }, transcription: { model }, turn_detection: null } } } }));
   });
   const look = (async () => {
     try {
-      ws = await connect(EARS_URL, key);
+      ws = await connect(EARS_URL, key, dial.signal);
       return (await may('gpt-transcribe')) && (await may('gpt-live-transcribe'));
     } catch (e) {
       return e.code === 'network' ? null : e;
     }
   })();
   try {
-    return await Promise.race([look, late]);
+    return await Promise.race([look, late, stopped]);
   } finally {
     clearTimeout(timer);
-    look.finally(() => ws?.close());
+    signal?.removeEventListener('abort', stop);
+    dial.abort(); // still ringing: nobody waits for it any more
+    ws?.terminate(); // nothing was said on it, so there is nothing to wait for
   }
 }
 /**
@@ -816,7 +838,7 @@ async function deafWith(key, patience) {
  * @returns { ok, code, message }, and when the key is fine but something else is not, `but` says what
  */
 async function checkKey(key, { patience = 8000 } = {}) {
-  const line = new ResponsesSocket(() => key), deaf = deafWith(key, Math.min(patience, EARS_MS));
+  const line = new ResponsesSocket(() => key), over = new AbortController(), deaf = deafWith(key, Math.min(patience, EARS_MS), over.signal);
   let timer, odd = null;
   try {
     await line.ready();
@@ -832,6 +854,7 @@ async function checkKey(key, { patience = 8000 } = {}) {
     return { ok: false, code: e.code, message: KEY_TROUBLE[e.code] || e.message };
   } finally {
     clearTimeout(timer);
+    over.abort();
     line.close();
   }
 }
