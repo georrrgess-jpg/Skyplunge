@@ -22,6 +22,7 @@ const { facts } = require('../facts');
 const { clicksOf } = require('../pace');
 const { sort } = require('../jobs');
 const { words: wordsOf } = require('../local');
+const { linear } = require('../linear');
 const { open: openOffer } = require('../packs/offer');
 const { VERBS } = require('../asked');
 const { orders } = require('../sense/talk');
@@ -47,7 +48,7 @@ const FOREVER_MS = 60e3; // of quiet, whatever seems to be going on
 const REST_MS = [20e3, 60e3, 5 * 60e3]; // after a line that failed, before the next one is tried
 
 /** "Uh-huh", "yeah", a laugh: they are listening, and he can go on. Their beginnings as well, as words come in pieces. */
-const LISTENING = /^(?:(?:u+h*|u+h+[ -]?h+u+h*|m+|m+[ -]?h+m*|h+m+|a+h*|o+h*|wow|yeah|yea|yep|yup|yes|right|okay|ok|k|sure|true|i see|i know|got it|gotcha|cool|nice|great|good|ha(?:ha)*|hehe|wow|really|exactly|of course|go on|interesting|alright|all right)[\s,.!?…-]*)+$/i;
+const LISTENING = linear(/^(?:(?:u+h*|u+h+[ -]?h+u+h*|m+|m+[ -]?h+m*|h+m+|a+h*|o+h*|wow|yeah|yea|yep|yup|yes|right|okay|ok|k|sure|true|i see|i know|got it|gotcha|cool|nice|great|good|ha(?:ha)*|hehe|wow|really|exactly|of course|go on|interesting|alright|all right)[\s,.!?…-]*)+$/i);
 /** They have thought of something else, or add to it. */
 const CHANGES = /^(?:(?:oh|uh|um|and|but|hey|bob|okay|ok|please|hmm)[\s,.]+)*(?:actually|no\b|wait|instead|not\b|don'?t|make (?:it|that|them)|change (?:it|that)|rather|sorry|i (?:meant|mean)|also|and\b|plus|with(?:out)?\b|use\b|only|just)/i;
 /** The same with nothing going on: it is about what he has just done, and that is for the brain, which also learns from it. */

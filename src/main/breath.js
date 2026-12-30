@@ -1,6 +1,7 @@
 'use strict';
 // Whether somebody has only stopped for a breath: "remind me to call Mom when", "a table for". How long
 // it pays to wait for the rest, and what is said while thinking and is meant for nobody.
+const { linear } = require('./linear');
 
 const SURE_MS = 2400; // nothing could end like that, so an answer now would be to half a sentence
 const LIKELY_MS = 1300; // more is likely to come. Whoever was done loses little
@@ -47,9 +48,9 @@ function restAfter(text) {
 }
 
 /** "Hmm", "um, let me think", "hold on, let me check": said while thinking. Nobody has to answer. */
-const HUMS = /^(?:(?:u+[hm]+|h+m+|m+h*m*|e+r+m*|ah+|oh+|so|well|okay|ok|wait|hold on|hang on|one (?:sec|second|moment)|just a (?:sec|second|moment|minute)|give me a (?:sec|second|moment|minute)|let me (?:think|see|check|look|have a look)(?: about (?:it|that|this))?|let's see|what was it(?: again)?|how do i (?:say|put) (?:it|this|that)|where was i|what else|i'm thinking|still thinking)[\s,.…!?-]*)+$/i;
-const ONLY_HUMS = /^(?:(?:u+[hm]+|h+m+|e+r+m*)[\s,.…!?-]*)+$/i;
-const NEEDS_WORD = /^(?:(?:so|well|okay|ok|wait|hold on|hang on|oh+|ah+|mhm+|mm-?hm+)[\s,.…!?-]*)+$/i; // these alone may be an answer, or about what he does
+const HUMS = linear(/^(?:(?:u+[hm]+|h+m+|m+h*m*|e+r+m*|ah+|oh+|so|well|okay|ok|wait|hold on|hang on|one (?:sec|second|moment)|just a (?:sec|second|moment|minute)|give me a (?:sec|second|moment|minute)|let me (?:think|see|check|look|have a look)(?: about (?:it|that|this))?|let's see|what was it(?: again)?|how do i (?:say|put) (?:it|this|that)|where was i|what else|i'm thinking|still thinking)[\s,.…!?-]*)+$/i);
+const ONLY_HUMS = linear(/^(?:(?:u+[hm]+|h+m+|e+r+m*)[\s,.…!?-]*)+$/i);
+const NEEDS_WORD = linear(/^(?:(?:so|well|okay|ok|wait|hold on|hang on|oh+|ah+|mhm+|mm-?hm+)[\s,.…!?-]*)+$/i); // these alone may be an answer, or about what he does
 /** @param busy while he works, "hold on, let me see" may be about that */
 const hums = (text, busy = false) => (busy ? ONLY_HUMS : HUMS).test(plain(text)) && !NEEDS_WORD.test(plain(text));
 
