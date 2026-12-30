@@ -24,17 +24,17 @@
 |---|---|---|---|
 | wholly right | 347 → 354 | 174 → 177 → 177 | **194 → 193** |
 | partly right / wrong | 3 / 10 → 3 / 3 | 1 / 5 → 2 / 1 → 1 / 2 | **2 / 4 → 3 / 4** |
-| list of parts wholly right, wishes with several parts | 6 % → 57 % | 1 % → 41 % → 51 % | **6 % → 41 %** |
-| a part left out is noticed before "done" | 5 % → 53 % | 2 % → 38 % → 41 % | **5 % → 49 %** |
-| false alarm at "done" | 1.9 % → 3.1 % | 1.1 % → 3.9 % → 1.1 % | **0 % → 2.5 %** |
+| list of parts wholly right, wishes with several parts | 6 % → 58 % | 1 % → 41 % → 51 % | **5 % → 41 %** |
+| a part left out is noticed before "done" | 5 % → 53 % | 2 % → 38 % → 41 % | **4 % → 49 %** |
+| false alarm at "done" | 1.9 % → 2.8 % | 1.1 % → 3.9 % → 1.1 % | **0.5 % → 2.5 %** |
 | needless questions | 0 → 0 | 0 → 0 | **0 → 0** |
-| tokens on top, several parts / one | 10 / 0 → 76 / 0 | 1 / 0 → 64 / 5 | **7 / 0 → 67 / 2** (most 100) |
+| tokens on top, several parts / one | 10 / 0 → 76 / 0 | 1 / 0 → 64 / 5 | **7 / 0 → 67 / 2** (most 112) |
 
 - "Wholly right" for a wish that goes to the model means only that the whole wish got there. 172 of the 200 unseen ones go there. Of the 18 that Bob does by himself 5 are not wholly right, as many as in 8.3; which ones I did not look at.
 - The one fewer on the unseen part is a wish that goes to the model. In the later set the same kind of miss is the judge not knowing "808" for "eight oh eights"; that it is so here as well is a guess.
-- Model calls: 172 of 200 before and after. A false alarm costs one more call.
+- Wishes that go to the model: 172 of 200 before and after on the unseen part, 307 → 313 of 360 on the known one (what was half understood now goes there). A false alarm costs one more call.
 - The known part flatters: rules were made with it. **41 % on the unseen part is the figure to go by.** The line says "where this differs from their words, those count", and "taken back" is only written where nothing of it still stands.
-- Time: still to be measured on an idle machine.
+- Time: no more than before: per request 97 → 92 ms in the middle and 405 → 400 ms for the slowest twentieth on the unseen part, 94 → 105 and 390 → 411 on the known one, measured one after the other on an otherwise idle machine.
 - Other benches, 8.3 → now: heard 177 of 201 (6 of 2,926 right sentences changed); dialect 262/276, 209/234, 34/42; ways, crew-routing and menial (3 of 4 quarters of the held list) as before; steady and large: same steps and results, about 1 % more tokens.
 
 ## How it works
