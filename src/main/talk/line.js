@@ -41,16 +41,16 @@ class Line extends EventEmitter {
 
   /** Resolves once it can be spoken into. */
   async start() {
-    const ws = (this.ws = await connect('wss://api.openai.com/v1/live/sessions', this.key));
-    if (this.closing) {
-      ws.close(); // hung up while it was still ringing
-      throw new ApiError('closed', 'closed');
-    }
+    this.dial = new AbortController();
+    const hungUp = () => { if (this.closing) throw new ApiError('closed', 'closed'); }; // while it was still ringing
+    const ws = (this.ws = await connect('wss://api.openai.com/v1/live/sessions', this.key, this.dial.signal).catch((e) => { hungUp(); throw e; }));
+    if (this.closing) ws.terminate();
+    hungUp();
     return new Promise((resolve, reject) => {
       this.fail = (e) => {
         clearTimeout(timer);
         this.fail = null;
-        ws.close();
+        ws.terminate();
         reject(e);
       };
       const timer = setTimeout(() => this.fail?.(new ApiError('OpenAI did not answer in time.', 'network')), START_MS);
@@ -158,15 +158,17 @@ class Line extends EventEmitter {
     // Without the final account the clock is the best there is.
     if (reason === 'dropped') this.bill(this.clock());
     this.emit('over', { reason: this.closing && reason === 'dropped' ? 'unconfirmed' : reason, seconds: this.seconds });
-    this.ws.close();
+    // Whoever has not answered until now does not answer a polite goodbye either.
+    reason === 'dropped' ? this.ws.terminate() : this.ws.close();
   }
 
   /** Hangs up politely: the last message is what it all cost. */
   close() {
     if (this.closing) return;
     this.closing = true;
-    if (!this.open) return void this.fail?.(new ApiError('closed', 'closed'));
-    this.send({ type: 'session.close' });
+    if (!this.open) return void (this.dial?.abort(), this.fail?.(new ApiError('closed', 'closed')));
+    if (!this.send({ type: 'session.close' })) return this.ended('dropped');
+    this.ws.prod?.(); // a line that is dead by now is given up as soon as it does not answer
     this.goodbye = setTimeout(() => this.ended('dropped'), CLOSE_MS);
     this.goodbye.unref?.();
   }

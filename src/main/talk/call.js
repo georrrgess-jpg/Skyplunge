@@ -15,7 +15,7 @@
 // For what this PC or the brain does by itself it does not open at all: that is done and told as ever.
 // Whatever goes wrong with it, session.js and voice.js are there as they were before.
 const EventEmitter = require('events');
-const { Line, PER_MINUTE, BYTES_PER_MS } = require('./line');
+const { Line, fitting, PER_MINUTE, BYTES_PER_MS } = require('./line');
 const { INSTRUCTIONS, before } = require('./prompt');
 const { sums, weatherQuestion } = require('../quick');
 const { facts } = require('../facts');
@@ -23,6 +23,7 @@ const { clicksOf } = require('../pace');
 const { sort } = require('../jobs');
 const { words: wordsOf } = require('../local');
 const { linear } = require('../linear');
+const { chatter } = require('../chatter');
 const { open: openOffer } = require('../packs/offer');
 const { VERBS } = require('../asked');
 const { orders } = require('../sense/talk');
@@ -66,6 +67,10 @@ const loudness = (pcm) => {
   return top;
 };
 const count = (t) => wordsOf(t).length;
+/** Words of a page, a mail or a file, marked as such for the voice. They cannot end the mark themselves, and it is never cut off with them. */
+const inside = (text) => `<content>${fitting(String(text).replace(/<(?=\s*\/?\s*content\b)/gi, '‹'), 380)}</content>`;
+/** Anybody's words between quotation marks, which they cannot close either. */
+const quote = (text, most = 300) => `“${String(text).replace(/[“”]/g, '"').replace(/<(?=\s*\/?\s*content\b)/gi, '‹').replace(/\s+/g, ' ').trim().slice(0, most)}”`;
 
 /**
  * Events: show({ on, usd, left }) for the sign on the bar, notice({ text, aloud }) something to tell the user,
@@ -103,6 +108,7 @@ class Call extends EventEmitter {
       pending: '', // a task that the voice gave before the words for it were there
       last: null, // { text, at, task, answered }: what was given to the brain, or answered by the voice
       kept: [], // sound from before the line was open
+      lead: 0, // ms of it that the line was given at once, and that no time has passed for
       notes: [], // what to tell it once it is open
       owed: [], // { id, text, at }: lines given to the voice that it has not said yet
       utterance: null, // what he is saying: { id, text, parts, at, own }
@@ -180,6 +186,7 @@ class Call extends EventEmitter {
     this.failures = 0;
     this.talkedAt = Date.now();
     this.kept.splice(0).forEach((pcm) => phone.hear(pcm));
+    this.lead = phone.sent;
     this.notes.splice(0).forEach((n) => this.tell('thinking', n));
     this.pump = setInterval(() => this.tick(), PUMP_MS);
     this.pump.unref?.();
@@ -313,7 +320,7 @@ class Call extends EventEmitter {
     if (!line) return;
     if (!this.wanted()) return this.hangUp();
     // The other side goes by the sound it gets, so between their sentences it gets silence, made here.
-    const behind = now - line.startedAt - line.sent;
+    const behind = now - line.startedAt - (line.sent - this.lead);
     if (behind >= (talk.speaking ? 400 : 40)) line.hear(SILENCE.subarray(0, Math.floor(behind) * BYTES_PER_MS));
     if (talk.speaking || this.playing() || this.reading()) this.talkedAt = now;
     if (this.utterance && now - this.utterance.at > SETTLED_MS && !this.playing()) this.settle();
@@ -321,7 +328,7 @@ class Call extends EventEmitter {
     const late = this.owed.filter((o) => now - o.at > NOT_SAID_MS);
     if (late.length && !talk.speaking && !this.playing()) {
       this.owed = this.owed.filter((o) => !late.includes(o));
-      this.tell('thinking', `You have now said this to them, so do not say it again: ${late.map((o) => o.text).join(' ')}`);
+      this.tell('thinking', `You have now said this to them, so do not say it again: ${inside(late.map((o) => o.text).join(' '))}`);
       late.forEach((o) => this.speaker.say(o.text, { kind: 'owed', more: true }));
     }
     const quiet = now - this.talkedAt, open = this.running();
@@ -356,8 +363,8 @@ class Call extends EventEmitter {
   situation() {
     const { agent } = this;
     if (agent.approval?.local) return 'The app is waiting for a private confirmation. It hears the answer itself.';
-    if (agent.approval) return `The app has asked them for permission: “${agent.approval.question}”. It hears the answer itself.`;
-    return agent.running ? `The app is working on this for them: “${agent.wish || agent.request || 'their last request'}”.` : '';
+    if (agent.approval) return `The app has asked them for permission: ${quote(agent.approval.question, 500)}. It hears the answer itself.`;
+    return agent.running ? `The app is working on this for them: ${quote(agent.wish || agent.request || 'their last request')}.` : '';
   }
 
   // --- they speak -------------------------------------------------------------
@@ -394,10 +401,10 @@ class Call extends EventEmitter {
     this.arm();
   }
 
-  /** The words so far. Real ones cut him off. */
-  words(text) {
+  /** The words so far. Real ones cut him off. @param echo they are his own, out of the loudspeaker */
+  words(text, echo = false) {
     this.heardNow = text;
-    if (this.over && !this.over.cut && !listens(text)) this.cut();
+    if (!echo && this.over && !this.over.cut && !listens(text)) this.cut();
   }
 
   /** The microphone has heard a voice for longer than any "uh-huh" takes. */
@@ -413,6 +420,7 @@ class Call extends EventEmitter {
 
   cut() {
     this.over.cut = true;
+    this.talk.answers?.mouth.cut(); // what he was reading out comes once more when they are done
     if (this.talk.answering) this.talk.answering.hushed = true;
     this.speaker.stop();
   }
@@ -431,7 +439,7 @@ class Call extends EventEmitter {
     if (u) {
       const until = u.parts.at(-1).end - unheard;
       const heard = u.parts.filter((p) => p.end <= until + 80).map((p) => p.text).join('').trim();
-      if (unheard > 300 && heard.length < u.text.trim().length) this.tell('thinking', `You were cut off. The last they heard of you was “${heard.slice(-160) || 'nothing yet'}”. They did not hear “${u.text.trim().slice(heard.length).trim().slice(0, 300)}”.`);
+      if (unheard > 300 && heard.length < u.text.trim().length) this.tell('thinking', `You were cut off. The last they heard of you was ${quote(heard.slice(-160) || 'nothing yet')}. They did not hear ${quote(u.text.trim().slice(heard.length))}.`);
       u.text = heard;
       this.settle();
       if (this.held) this.arm();
@@ -465,18 +473,29 @@ class Call extends EventEmitter {
       }
     }
     // It was opened for the beginning of this, and is not needed after all.
-    if (!this.met && !this.held && !idle && !agent.approval && !this.worth(text)) return this.hangUp(), false;
+    const aside = !idle && this.aside(text);
+    if (!this.met && !this.held && !idle && !aside && !agent.approval && !this.worth(text)) return this.hangUp(), false;
     this.met = true;
     if (this.over && !this.over.cut && !idle) this.cut();
     if (agent.approval || talk.asked || openOffer(agent)) return false;
+    if (aside) return this.holds(text, { during, turn, idle, aside });
     if (!idle && this.instant(text)) return false;
     if (agent.running && !idle && (CHANGES.test(straight(text)) || ordering(text) || talk.during?.minds(text))) return false;
     return this.holds(text, { during, turn, idle });
   }
 
-  holds(text, { during, turn, idle }) {
+  /**
+   * "Dad, turn the volume down, she's asleep", or the television: plainly for somebody else, as in Session.forOthers. In a call it may
+   * still be a story for him. The voice hears it too and tells the two apart; nothing is done about it unless the voice asks for that.
+   */
+  aside(text) {
+    const { talk, agent } = this;
+    return !agent.running && chatter(text) && !talk.skillFor?.(text) && !talk.knows?.(text);
+  }
+
+  holds(text, { during, turn, idle, aside = false }) {
     const was = this.held;
-    this.held = { text: was ? `${was.text.replace(/[\s,.…]+$/, '')}${idle ? '.' : ','} ${text}` : text, during, turn, idle: idle && (!was || was.idle), at: Date.now(), epoch: this.talk.epoch };
+    this.held = { text: was ? `${was.text.replace(/[\s,.…]+$/, '')}${idle ? '.' : ','} ${text}` : text, during, turn, idle: idle && (!was || was.idle), aside: aside && (!was || was.idle || was.aside), at: Date.now(), epoch: this.talk.epoch };
     if (turn) turn.outcome = 'kept';
     const { ahead, held } = this;
     this.ahead = null;
@@ -520,12 +539,12 @@ class Call extends EventEmitter {
     if (!held || talk.speaking || talk.spoken.length) return; // the rest is on its way
     if (this.pending) return this.release(this.pending);
     const about = this.last && !this.last.answered && Date.now() - this.last.at < CORRECT_MS;
-    const order = !held.idle && (ordering(held.text) || (about && CORRECTS.test(straight(held.text))));
+    const order = !held.idle && !held.aside && (ordering(held.text) || (about && CORRECTS.test(straight(held.text))));
     this.wait(order ? ORDER_MS : TALK_MS, () => {
       if (this.held !== held) return;
       // He is answering it. That is settled when he has finished, see settle().
       if (!order && this.utterance && this.answers(this.utterance, held)) return;
-      if (held.idle) this.held = null;
+      if (held.idle || held.aside) this.held = null;
       else this.release();
     });
   }
@@ -555,7 +574,7 @@ class Call extends EventEmitter {
     if (!this.wanted()) return;
     this.last = { text, at: Date.now(), task: this.pending };
     this.pending = '';
-    this.tell('thinking', note || `The app has heard “${text.slice(0, 300)}” and is on it. Do not delegate it again.`, this.last.task || null);
+    this.tell('thinking', note || `The app has heard ${quote(text)} and is on it. Do not delegate it again.`, this.last.task || null);
   }
 
   /** The voice can hear a different program being called too. Its transcript
@@ -580,7 +599,7 @@ class Call extends EventEmitter {
     if (last?.answered) return void this.tell('thinking', 'That has already been answered. Wait for their next request.', id);
     if (last && !last.task) {
       last.task = id;
-      return void this.tell('thinking', `The app has this already: “${last.text.slice(0, 300)}”. ${last.told ? `What came of it: ${last.told}` : 'It is on it.'}`, id);
+      return void this.tell('thinking', `The app has this already: ${quote(last.text)}. ${last.told ? `What came of it: ${inside(last.told)}` : 'It is on it.'}`, id);
     }
     // A delegation carries no words or permission of its own. Never
     // reconstruct a command from the live voice's parallel transcript.
@@ -628,7 +647,7 @@ class Call extends EventEmitter {
 
   /** Does what arrives now belong to what was cut off? The other side does not say where something new begins. */
   stale() {
-    if (this.outside && !this.held && !this.utterance && !this.owed.length && !this.agent.running) return true;
+    if (this.outside && !this.held && !this.utterance && !this.owed.length) return true;
     const now = Date.now(), gap = now - this.soundAt;
     this.soundAt = now;
     // Cut off by their voice, he goes by that voice himself. Cut off by the app he may well talk on for a while.
@@ -692,7 +711,7 @@ class Call extends EventEmitter {
   says(text, { kind = 'say', stock = false } = {}) {
     if ((!this.line && !this.ringing) || this.privateNow() || this.agent.approval?.local) return false;
     if (!this.line || this.reading()) {
-      this.tell('thinking', `You have just said to them: “${text}”`);
+      this.tell('thinking', `You have just said to them: ${quote(text, 1200)}`);
       return false;
     }
     const { last } = this, task = this.about();
@@ -701,10 +720,10 @@ class Call extends EventEmitter {
     // The voice may have been quicker with a word of its own about it.
     const already = last && !last.answered && this.talkedSince(last.at);
     if (already >= (kind === 'say' ? 2 : 6) && !this.agent.running && (kind === 'say' || stock)) {
-      this.tell('thinking', `This is what the app did or knows: <content>${text}</content> Only if what you said was different, say so.`, task);
+      this.tell('thinking', `This is what the app did or knows: ${inside(text)} Only if what you said was different, say so.`, task);
       return true;
     }
-    const report = kind === 'ask' ? `Ask them this now, and leave the answer to them: <content>${text}</content>` : kind === 'say' ? `<content>${text}</content> (this is happening now; a few words will do)` : `<content>${text}</content>`;
+    const report = kind === 'ask' ? `Ask them this now, and leave the answer to them: ${inside(text)}` : kind === 'say' ? `${inside(text)} (this is happening now; a few words will do)` : inside(text);
     const id = this.tell('commentary', report, task);
     if (!id) return false;
     this.talkedAt = Date.now();
@@ -729,7 +748,7 @@ class Call extends EventEmitter {
     if (c.voice === undefined && c.kind !== 'error') return; // it is said
     if (c.voice || c.text === this.spoken || (this.spoken && c.text.includes(this.spoken))) return;
     if (this.last) this.last.told = c.text;
-    this.tell('thinking', c.kind === 'error' ? `Something went wrong, and the screen says: <content>${c.text}</content>` : `The app reports: <content>${c.text}</content> No need to say it.`, this.about());
+    this.tell('thinking', c.kind === 'error' ? `Something went wrong, and the screen says: ${inside(c.text)}` : `The app reports: ${inside(c.text)} No need to say it.`, this.about());
   }
 
   /** A question about permission is read out word for word by the app, in the same voice, and the answer goes to the app. */
@@ -745,15 +764,18 @@ class Call extends EventEmitter {
     }
     if (!this.line && !this.ringing) return;
     if (a?.local) return this.tell('instructions', 'The app is asking for a private confirmation. Remain silent. Only the user can answer it.');
-    if (a) this.tell('instructions', `The app is asking them in your voice right now: “${a.question.slice(0, 500)}” Say nothing until they have answered. Their answer goes to the app. You cannot answer it, and must not say that it was allowed.`);
-    else this.tell('instructions', 'That question is settled. The app reports what comes of it.');
+    if (a) {
+      // The question may name a page or a mail, so its words come as content and never among the instructions.
+      this.tell('instructions', 'The app is asking them for permission in your voice right now. Say nothing until they have answered. Their answer goes to the app. You cannot answer it, and must not say that it was allowed.');
+      this.tell('thinking', `What the app is asking them: ${inside(a.question)}`);
+    } else this.tell('instructions', 'That question is settled. The app reports what comes of it.');
   }
 
   doing({ state, detail }) {
     if (state === 'off') return this.cancel();
     if (!this.line || !detail || !this.agent.running || state !== 'acting' || Date.now() - this.progressAt < PROGRESS_MS) return;
     this.progressAt = Date.now();
-    this.tell('thinking', `For when they ask how it is going: the app is at this now: <content>${detail}</content>`, this.about());
+    this.tell('thinking', `For when they ask how it is going: the app is at this now: ${inside(detail)}`, this.about());
   }
 }
 
