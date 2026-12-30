@@ -170,7 +170,7 @@ test('on the bar it is a picture with two things to do, and it opens by itself o
   const card = b.ctx.talk.jobs.cardOf([job]);
   assert.deepEqual([card.type, card.items[0].title, card.items[0].score, card.items[0].about], ['jobs', 'Fox', 9, 'Blender']);
   assert.match(card.items[0].picture, /^data:image\/png/);
-  assert.deepEqual(card.acts.slice(0, 2).map((a) => [a.label, a.send]), [['Change something', 'island:home'], ['Open', 'island:open']]);
+  assert.deepEqual(card.acts.slice(0, 2).map((a) => [a.label, a.send]), [['Open', 'island:open'], ['Change something', 'island:home']]);
   assert.equal(b.opened.length, 0);
   await b.studio.set({ opens: true, critic: 'off' });
   assert.deepEqual([b.set.craftOpen, b.set.critic], [true, 'off']);

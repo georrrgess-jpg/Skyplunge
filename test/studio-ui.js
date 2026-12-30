@@ -1,7 +1,7 @@
 'use strict';
 // The page "Studio" as people use it, in Chromium: asking for something, watching it, telling him what should be different,
 // comparing versions, the programs, and all of it by keyboard, large, narrow, in high contrast and with far too much of
-// everything. And the same things in the Workshop. BOB_STUDIO_SHOTS=folder keeps a picture of each.
+// everything. And the same things in the Workshop. BOB_DOCUMENTS_SHOTS=folder keeps a picture of each.
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,6 +11,8 @@ const path = require('node:path');
 const { studio, open, drawings, engine, until, skip } = require('./studio-rig');
 const { clean } = require('./documents-home');
 const { walk } = require('./access-checks');
+const { launch } = require('./ui-browser');
+const { easeOf } = require('../src/main/ease');
 
 const FOX = ['title: Fox on a stump\n```\nfox 1\n```', 'score: 4.5\nwrong: the ears are too small | flat grey light\n```\nfox 2\n```', 'score: 7\nwrong: the background is empty\n```\nfox 3\n```', 'score: 9\nwrong: nothing\ndone Your fox is ready.'];
 const WISH = 'Make a low-poly fox sitting on a tree stump', dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-studio-ui-'));
@@ -19,7 +21,6 @@ const T = { skip, timeout: 60e3 };
 test.before(async () => { if (!skip) { browser = await engine.chromium.launch(); shots = await drawings(browser, dir); } });
 test.after(async () => { await browser?.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 const rig = (t, options) => studio(t, { shots, settings: { critic: 'strict' }, ...options });
-const keep = async (w, name) => process.env.BOB_STUDIO_SHOTS && w.shot(path.join(process.env.BOB_STUDIO_SHOTS, `${name}.png`));
 /** One of each kind. */
 async function filled(b) {
   await b.make('slides', 'Make eight slides on how volcanoes work', ['title: How volcanoes work\n```\ndeck\n```', 'score: 8.5\nwrong: nothing\ndone Ready.']);
@@ -57,13 +58,13 @@ test('watching it: stage, versions, score, a word in between, pause and stop', T
   await p.waitForFunction(() => document.querySelectorAll('.st-strip button').length === 2 && document.querySelector('.st-job .st-glass img'));
   assert.match(await job.innerText(), /Fox on a stump/, 'its own name takes the place of the wish');
   assert.match(await job.innerText(), /The ears are too small|the background is empty/i);
-  await clean(w, 'studio at work');
   // Somebody writes while it goes on: what stands there stays, and so does the place in it.
   const box = job.getByRole('textbox', { name: 'What should be different?' });
   await box.fill('Give it a red scarf');
   await w.press(/^Pause/);
   await job.getByText('Paused').waitFor();
   assert.equal(await box.inputValue(), 'Give it a red scarf');
+  await clean(w, 'studio at work'); // held back, so that it does not go on while it is looked at
   await box.press('Enter');
   await until(() => w.calls.some((c) => c.name === 'tell' && c.data.text === 'Give it a red scarf'));
   await w.press(/^Resume/);
@@ -87,9 +88,10 @@ test('a program is started for the first time only after a yes, which stands on 
   await p.getByRole('textbox', { name: 'What shall I make?' }).fill(WISH);
   await w.press('Make it');
   await p.getByText('May I start Blender out of sight?').first().waitFor();
-  await clean(w, 'studio asks');
+  await p.waitForFunction(() => { const b = document.querySelector('.st-question')?.getBoundingClientRect(); return b && b.top > 0 && b.bottom < innerHeight; });
   await p.locator('.st-question').getByRole('button', { name: 'Yes' }).click();
   await p.locator('.st-card').waitFor();
+  await clean(w, 'studio allowed');
   assert.deepEqual(b.set.craftOk, ['blender']);
   w.fine();
 });
@@ -255,8 +257,10 @@ test('the Workshop shows the picture of what is made, and the result is one with
   const job = b.craft.start('blender', WISH);
   await p.getByText(/Blender\s+·\s+version 2/).waitFor();
   assert.match(await p.locator('.cw-glass img, .cw-stage img').first().getAttribute('src'), /^data:image\/png/);
+  await p.getByRole('button', { name: 'Pause', exact: true }).first().click();
+  await p.getByRole('button', { name: 'Resume', exact: true }).first().waitFor();
   await clean(w, 'workshop making');
-  await keep(w, 'workshop');
+  await p.getByRole('button', { name: 'Resume', exact: true }).first().click();
   await job.over;
   const card = p.locator('.rs-card').first();
   await card.locator('.rs-look img').waitFor();
@@ -269,4 +273,35 @@ test('the Workshop shows the picture of what is made, and the result is one with
   await until(() => b.craft.list()[0].version === 2);
   assert.equal(b.craft.list().length, 1);
   w.fine();
+});
+
+test('the bar shows the picture too, in a card that is as high as it, with Open first', T, async (t) => {
+  const b = await rig(t);
+  await filled(b);
+  const cards = b.craft.list().slice(0, 2).map((p) => b.ctx.talk.jobs.cardOf([{ title: p.title, made: p.id, ended: 'done', steps: [] }])), bar = launch();
+  try {
+    for (const [i, card] of cards.entries()) {
+      const p = await bar.page();
+      await p.open('island', 620, 640, (ease) => {
+        const on = {};
+        window.sent = [];
+        window.tell = (c, d) => (on[c] || []).forEach((f) => f(d));
+        window.bobApi = { ease, on: (c, f) => (on[c] ||= []).push(f), send: (c, d) => (c === 'island:ready' ? (window.ready = true) : c.startsWith('island:') && sent.push([c, d])) };
+      }, easeOf({ motion: 'less' }));
+      await p.evaluate((card) => {
+        tell('settings', { accent: '#FFB020', shortcut: 'Control+Shift+Space', look: 'dark' });
+        tell('mode', { typing: false, voice: true, muted: false });
+        tell('state', { state: 'ready' });
+        tell('caption', { kind: 'say', text: 'It is ready.', card, acts: card.acts });
+      }, card);
+      await p.waitFor(() => document.querySelector('.jobs-done .thing img')?.naturalWidth > 0);
+      await new Promise((r) => setTimeout(r, 500));
+      const seen = await p.evaluate(() => {
+        const keys = [...document.querySelectorAll('#acts button')], box = keys[0].getBoundingClientRect();
+        return { keys: keys.map((k) => k.textContent), there: keys[0].contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)), whole: document.querySelector('.thing img').classList.contains('whole') };
+      });
+      assert.deepEqual(seen, { keys: ['Open', 'Change something'], there: true, whole: i === 1 });
+      assert.deepEqual(p.errors, []);
+    }
+  } finally { await bar.close().catch(() => {}); }
 });
