@@ -62,19 +62,26 @@ def show():
 def build(job):
   if bpy.context.mode != 'OBJECT':
     bpy.ops.object.mode_set(mode='OBJECT')
-  if not untouched():  # what the user has made here is theirs: Bob opens another window
-    raise Theirs()
-  runner.clean()
   if job.get('file'):
     raise runner.Wrong('their own file is not opened here')
+  if not untouched():  # what the user has made here is theirs: Bob opens another window
+    raise Theirs()
+  runner.guard.build(job['source'], runner.bob.KIT)  # what may not run does not take away what they see now
+  runner.clean()
+  try:
+    fill(job)
+  finally:
+    S['mine'] = print_of()
+  bpy.ops.ed.undo_push(message='Bob')
+
+
+def fill(job):
   runner.run_source(job['source'])
   runner.tidy()
   materials.fit()
   stage.build(4 / 3)
   show()
   bpy.context.view_layer.update()
-  S['mine'] = print_of()
-  bpy.ops.ed.undo_push(message='Bob')
 
 
 def one():

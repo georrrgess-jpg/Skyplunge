@@ -145,11 +145,12 @@ def fall(things, on=None, seconds=3, bounce=0.35, friction=0.6, push=None, seed=
   hard = hard or base.on_floor()
   bpy.context.view_layer.update()
   rnd = random.Random(seed)
+  real, things = things, [_light(o) for o in things]
   for o in things + hard:
     rw.collection.objects.link(o)
     r = o.rigid_body
     r.type = 'PASSIVE' if o in hard else 'ACTIVE'
-    r.collision_shape = 'MESH' if o in hard else 'CONVEX_HULL'
+    r.collision_shape = 'MESH' if o in hard else 'SPHERE' if o.get('bob_round') else 'CONVEX_HULL'
     r.restitution, r.friction, r.mass = bounce, friction, weight
     r.use_margin, r.collision_margin = True, base.bounds(o).most * 0.002 if o not in hard else 0.0
   rw.point_cache.frame_start, rw.point_cache.frame_end = 1, end
@@ -173,6 +174,9 @@ def fall(things, on=None, seconds=3, bounce=0.35, friction=0.6, push=None, seed=
     rw.collection.objects.unlink(o)
   bpy.ops.rigidbody.world_remove()
   sc.frame_set(1)
+  seen = {o: seen[x] for o, x in zip(real, things)}
+  combine_remove(things)
+  things = real
   for o in things:
     o.animation_data_clear()
     last = None
@@ -187,6 +191,28 @@ def fall(things, on=None, seconds=3, bounce=0.35, friction=0.6, push=None, seed=
   combine_remove(made)
   _until(seconds)
   return things
+
+
+def _light(o):
+  """A plain stand-in with few corners in the same place: hundreds of round things fall in seconds instead of minutes."""
+  import bmesh
+  vs = o.data.vertices
+  pts = [v.co.copy() for v in list(vs)[:: max(1, len(vs) // 90)]] + [max(vs, key=lambda v: v.co[i] * s).co.copy() for i in range(3) for s in (1, -1)]
+  bm = bmesh.new()
+  for p in pts:
+    bm.verts.new(p)
+  got = bmesh.ops.convex_hull(bm, input=bm.verts)
+  bmesh.ops.delete(bm, geom=[g for g in got['geom_interior'] + got['geom_unused'] if isinstance(g, bmesh.types.BMVert)], context='VERTS')
+  me = bpy.data.meshes.new('Stand-in')
+  bm.to_mesh(me)
+  bm.free()
+  n = base.link(bpy.data.objects.new('Stand-in', me))
+  n.matrix_world = o.matrix_world.copy()
+  far = [p.length for p in pts]
+  if min(far) > max(far) * 0.96:
+    n['bob_round'] = True
+  bpy.context.view_layer.update()
+  return n
 
 
 def combine_remove(things):

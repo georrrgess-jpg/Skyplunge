@@ -145,6 +145,26 @@ def _bloom(a, stage_glow):
   return a
 
 
+def _covered(path, size):
+  """Which points of the picture show a thing and not the sky."""
+  import numpy as np
+  sc = bpy.context.scene
+  was = sc.render.film_transparent
+  small = (max(8, size[0] // 4), max(8, size[1] // 4))
+  sc.render.film_transparent = True
+  setup(small, 2, False)
+  bpy.ops.render.render()
+  _fmt('PNG')
+  bpy.data.images['Render Result'].save_render(path)
+  a = _pixels(path)[..., 3] > 0.5
+  sc.render.film_transparent = was
+  setup(size, sc.cycles.samples, sc.get('bob_gpu', False))
+  y = np.minimum(np.arange(size[1]) * small[1] // size[1], small[1] - 1)
+  x = np.minimum(np.arange(size[0]) * small[0] // size[0], small[0] - 1)
+  seen = a[y][:, x]
+  return seen if seen.mean() > 0.02 else None
+
+
 def picture(path, size, samples, seconds=40, tune=True):
   """One finished picture. Its brightness is put right afterwards, which costs no second rendering."""
   import numpy as np
@@ -159,16 +179,21 @@ def picture(path, size, samples, seconds=40, tune=True):
   rr.save_render(raw)
   a = _pixels(raw)
   lum = a[..., :3] @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-  v = sc.view_settings
+  v, redo = sc.view_settings, False  # redo: what Blender holds as its picture is no longer this one
   if tune and not stage.NOTE['look']:
     kind = stage.NOTE['light'][:2]
     aim = {'dark': 0.07, 'dramatic': 0.11, 'night': 0.09, 'colorful': 0.16, 'sunset': 0.24, 'evening': 0.18}.get(kind[1], 0.45)
+    if kind[0] == 'outdoor' and aim > 0.4 and not base.on_floor():
+      # A model before the open sky: only the model counts, or a bright sky would darken it.
+      seen, redo = _covered(path, size), True
+      if seen is not None:
+        lum, aim = lum[seen], 0.24
     mid = float(np.exp(np.mean(np.log(np.clip(lum, 1e-3, 4.0)))))
     v.exposure = float(np.clip(math.log2(aim / max(mid, 1e-4)), -1.6, 1.6)) * 0.75
   glow = any(m.get('bob_glow') and m.users for m in bpy.data.materials)
   _fmt('PNG')
-  if glow:
-    b = _bloom(a, 1.0)
+  if glow or redo:
+    b = _bloom(a, 1.0) if glow else a
     img = bpy.data.images.new('bob look', a.shape[1], a.shape[0], alpha=True, float_buffer=True)
     if b.shape[2] == 3:
       b = np.concatenate([b, np.ones((*b.shape[:2], 1), np.float32)], 2)
@@ -284,7 +309,7 @@ def _mp4(files, out, size, fps):
   sc = bpy.data.scenes.new('Film')
   try:
     ed = sc.sequence_editor_create()
-    strips = getattr(ed, 'strips', None) or ed.sequences
+    strips = ed.strips if hasattr(ed, 'strips') else ed.sequences
     s = strips.new_image('Film', files[0], 1, 1)
     for f in files[1:]:
       s.elements.append(os.path.basename(f))

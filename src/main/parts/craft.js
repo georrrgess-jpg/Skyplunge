@@ -98,9 +98,9 @@ module.exports = (ctx) => {
     order: 7.155, brief: 'make something in a program such as Blender',
     match(text, info = {}) {
       if (info.wasAsked || info.practice || info.running) return null;
-      const tool = craft.wanted(text), p = !tool && last();
+      const tool = craft.wanted(text), p = !tool && last(), of = p && craft.tools.get(p.tool);
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
-      if (p && ON.test(text) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
+      if (of && (of.sure || ON.test(text)) && of.follows?.(text, p)) return { care: 'certain', run: () => begin(of, text, p) };
       return null;
     },
   });

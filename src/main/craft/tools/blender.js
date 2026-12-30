@@ -194,5 +194,6 @@ module.exports = {
   wants: wish.wants, follows: wish.follows,
   brief, check, make, prepare, finish, critic: 'model',
   open: (made) => made.files.find((f) => /\.blend$/i.test(f.path))?.path || made.files[0]?.path,
-  live, theirs, wanted, told, kitTo,
+  sure: true, // follows() is strict enough by itself
+  live, theirs, wanted, told, kitTo, QUICK, FINE,
 };

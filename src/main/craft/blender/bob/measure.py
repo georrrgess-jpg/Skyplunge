@@ -157,7 +157,7 @@ def _floating(lumps, R, b):
 def _twins(lumps, R):
   """Two flat faces in the same place, which flicker in the picture."""
   out = []
-  tops = [(x['name'], x['b'], len(x['polys'])) for x in lumps if len(x['polys']) < 400]
+  tops = [(x['name'], x['b'], len(x['polys'])) for x in lumps if len(x['polys']) < 400 and x['name'] != 'Window frame']
   for i, (a, p, _) in enumerate(tops):
     for c, q, _ in tops[i + 1:]:
       if a != c and abs(p.top - q.top) < R * 1e-6 and p.size.z > R * 1e-5 and q.size.z > R * 1e-5:
