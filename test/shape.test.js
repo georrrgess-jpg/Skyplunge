@@ -231,6 +231,15 @@ test('letters that stand out 1 mm from a wall need no support, a shelf does', ()
   assert.match(found('translate([-30, 0, 0]) cube([60, 20, 40]); translate([-20, -8, 20]) cube([40, 8.01, 4]);'), /8 mm stick out over nothing at 20 mm height/);
 });
 
+test('letters stand as close as in other programs', () => {
+  const { widthOf, lineOf } = require('../src/main/craft/shape/font');
+  for (const w of ['Tom', 'AVATAR']) {
+    assert.ok(widthOf(w, 10, 'bold') < [...w].reduce((n, c) => n + widthOf(c, 10, 'bold'), 0) - 0.1, w);
+    near(widthOf(w, 10, 'bold'), lineOf(w, 10, { style: 'bold' }).width, 1e-6);
+  }
+  assert.equal(widthOf('HHH', 10, 'bold').toFixed(4), (3 * widthOf('H', 10, 'bold')).toFixed(4));
+});
+
 test('letters can be told how wide they are', () => {
   const b = checks.boxOf(whole('label("NOOR", 10, 1, w = 42);').points);
   near(b.size[0], 42, 0.01);
