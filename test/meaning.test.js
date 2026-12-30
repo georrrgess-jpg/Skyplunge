@@ -56,12 +56,13 @@ test('“the other one” has a name where only one can be meant', () => {
   assert.equal(spelled('switch to the other window', two), 'switch to bass.als');
   assert.equal(pointsTo('on the other hand', two), null);
   assert.equal(pointsTo('close the other tabs', two), null);
+  assert.equal(pointsTo('close that tab, no the other one', two), null);
   assert.equal(pointsTo('open the other Photoshop file', two), null);
 });
 
 test('he asks only where the wrong one could not be brought back', () => {
   const three = open('a - Word', 'b - Word', 'c - Word');
-  assert.match(lineOf('delete the last page in the other document', three), /ask which/);
+  assert.match(lineOf('delete the title in the other document', three), /ask which/);
   assert.match(lineOf('copy that into the other one', three), /likeliest.*no question/);
   assert.equal(costs('copy it, but don’t send it'), false);
   assert.ok(!/secret/.test(lineOf('use the other one', open('a - Word', 'secret - InPrivate - Microsoft Edge', 'b - Word'))));

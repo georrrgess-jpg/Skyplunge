@@ -20,7 +20,7 @@ const traces = require('../craft/traces');
 const critic = require('../critic');
 const { levelOf } = require('../cost-level');
 const { laid } = require('../craft/ask');
-const { collect, place, tell: listed } = require('../craft/inputs');
+const { collect, place, tell: listed, located } = require('../craft/inputs');
 const { isSmall } = require('../craft/small');
 const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
@@ -94,6 +94,11 @@ module.exports = (ctx) => {
   }
 
   // --- one job ------------------------------------------------------------------------------------------
+  /** What was handed on, where this version is made. A tool that opens files by their whole path finds them in its source, and is told that it may. */
+  const laidOut = (tool, { dir: to, source, given = '' }, inputs = []) => {
+    const list = place(inputs, to);
+    return { inputs: list, source, ...(tool.paths && list.length && { source: located(source, list), given: [given, ...list.map((i) => `“${i.path}”`)].filter(Boolean).join('\n') }) };
+  };
   const doing = (tool, { project = '', files = [] } = {}) => async (job, outer) => {
     const program = await craft.program(tool), entryOf = project ? (tool.reread ? shelf.newest(project, tool.reread) : shelf.get(project)) : null, words = [job.text, entryOf?.brief].filter(Boolean).join('\n');
     const undo = ctx.parts.undo?.inside, into = path.join(work, `${job.id}-${Date.now().toString(36)}`), ctl = new AbortController(), { signal } = ctl;
@@ -109,7 +114,7 @@ module.exports = (ctx) => {
       // What others have made, what they named, and what lay beside it the last time.
       const inputs = collect([...jobs.handed(job), ...files, ...(entryOf?.inputs || [])], path.join(into, 'in'));
       // Some look first at what the user named, a table or their notes. What they find may also change the question, or spare it.
-      const look = looking(job, signal, into, ask, { program, request: job.text, project: entryOf, given: jobs.givenTo(job), after: inputs.map((i) => i.path), inputs }), ready = (await tool.prepare?.(look)) || {};
+      const look = looking(job, signal, into, ask, { program, request: job.text, project: entryOf, given: jobs.givenTo(job), after: inputs.map((i) => i.was || i.path), inputs }), ready = (await tool.prepare?.(look)) || {};
       const asks = { ...tool, asks: ready.asks ?? tool.asks }, always = settings.get('approval') === 'always';
       const allowed = permitted(asks, job, signal);
       if (always) await allowed;
@@ -118,12 +123,12 @@ module.exports = (ctx) => {
       book = undo?.beside(job.text);
       const more = (tool.more || []).filter((m) => m.when.test(words)).map((m) => m.text), notes = [], spare = sparing();
       const fitted = Object.assign(Object.create(tool), {
-        check: (source, o) => tool.check?.(source, { ...o, inputs }) || [],
+        check: (source, o) => tool.check?.(tool.paths ? located(source, inputs) : source, { ...o, inputs }) || [],
         make: async (o) => {
           await allowed;
-          return tool.make({ ...o, inputs: place(inputs, o.dir), sparing: spare });
+          return tool.make({ ...o, ...laidOut(tool, o, inputs), sparing: spare });
         },
-        ...(tool.finish && { finish: (o) => tool.finish({ ...o, inputs: place(inputs, o.dir), sparing: spare }) }),
+        ...(tool.finish && { finish: (o) => tool.finish({ ...o, ...laidOut(tool, o, inputs), sparing: spare }) }),
       });
       const seat = { run: (file, args, o) => craft.run(file, args, { ...o, who: job.id, rank: () => (job.sooner || 0) * 1e3 + jobs.behind(job) }) };
       const asking = ({ small = false, on = true } = {}) => {
@@ -192,11 +197,21 @@ module.exports = (ctx) => {
   };
   const noting = (undo, book) => async (to) => undo?.journal.step(book.job, { op: 'made', how: 'craft', time: Date.now(), to, stamp: await require('../undo/hands').stamp(to) });
 
+  const dataOf = ({ files, picture, facts, score, version, title, folder }, tool) => ({
+    table: null, text: '', files: files.map((f) => f.path), picture, facts: facts || {}, score, version, tool: tool.key, name: tool.name, title, folder,
+    things: files.map(({ path: p, what, kind }) => ({ path: p, what, ...(kind && { kind }) })),
+  });
+  /** Something from the shelf as if its job had just ended, so that others can go on from it: "put the logo into the essay", a day later. */
+  function asJob(entry) {
+    const tool = craft.tools.get(entry.tool), files = entry.files.filter((f) => fs.existsSync(f.path)), line = `“${entry.title}” is ready.`;
+    return tool && files.length ? { id: `made-${entry.id}`, kind: 'craft', tool: tool.key, title: entry.title, text: entry.brief || entry.request || entry.title, state: 'done', ended: 'done', endedAt: entry.at, line, result: line, made: entry.id, after: [], spent: { usd: 0 }, data: dataOf({ ...entry, files }, tool) } : null;
+  }
+
   /** What the job has made, for its card and for those that go on from it, see ../crew/given.js. */
   function brought(job, entry, tool) {
-    const { files, picture, facts, score, version, id } = entry;
+    const { id } = entry;
     Object.assign(job, { changed: true, book: job.book || null, made: id, title: entry.title });
-    job.data = { table: null, text: '', files: files.map((f) => f.path), picture, facts: facts || {}, score, version, tool: tool.key, name: tool.name, title: entry.title, folder: entry.folder, things: files.map(({ path: p, what, kind }) => ({ path: p, what, ...(kind && { kind }) })) };
+    job.data = dataOf(entry, tool);
     ctx.home?.tell?.('craft', { made: id });
   }
 
@@ -256,7 +271,7 @@ module.exports = (ctx) => {
           fs.mkdirSync(at, { recursive: true });
           const was = { ...p, source: old.source, options: old.options || {} }, asked = old.request || p.request, ask = asksFor(job, signal), lying = p.inputs || [];
           const look = looking(job, signal, into, ask, { program, request: asked, project: was, given: '', after: lying.map((i) => i.path), inputs: lying }), ready = (await tool.prepare?.(look)) || {};
-          const o = (dir) => ({ source: old.source, title: p.title, options: { ...old.options, ...ready.options }, dir, program, finishes: !!tool.finish, signal, project: was, request: asked, given: '', ready, ask, hear: look.hear, inputs: place(lying, dir), sparing: sparing(), step: look.step, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how, who: job.id }) });
+          const o = (dir) => ({ source: old.source, title: p.title, options: { ...old.options, ...ready.options }, dir, program, finishes: !!tool.finish, signal, project: was, request: asked, given: '', ready, ask, hear: look.hear, ...laidOut(tool, { dir, source: old.source }, lying), sparing: sparing(), step: look.step, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how, who: job.id }) });
           const made = await tool.make(o(at)), whole = path.join(into, 'whole');
           if (!tool.finish) return made;
           fs.mkdirSync(whole, { recursive: true });
@@ -343,6 +358,6 @@ module.exports = (ctx) => {
     } } : null;
   }
   require('../packs/craft').craft = { here: () => craft.here(), fits, start };
-  const api = { start, begin, fits, helping, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
+  const api = { start, begin, fits, helping, bring, asJob, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
   return api;
 };

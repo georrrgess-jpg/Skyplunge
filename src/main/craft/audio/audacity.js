@@ -291,7 +291,7 @@ async function quit(pipe) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-audacity-')), name = (f) => quoted(path.join(dir, f));
   try {
     if (pipe.used) {
-      if (!(await pipe.tracks()).some((t) => t.kind === 'wave')) { fs.writeFileSync(path.join(dir, 'end.wav'), silent({})); await pipe.say(`Import2: Filename=${name('end.wav')}`); }
+      if (!(await pipe.tracks()).some((t) => t.kind === 'wave')) { fs.writeFileSync(path.join(dir, 'end.wav'), silent()); await pipe.say(`Import2: Filename=${name('end.wav')}`); }
       await pipe.say(`SaveProject2: Filename=${name('end.aup3')} AddToHistory=0`);
     }
     await pipe.say('Exit:', { ms: 8000 }).catch((e) => { if (!e.gone && !e.late) throw e; }); // it is mostly gone before it could answer
@@ -370,16 +370,21 @@ async function measure(file, { from = 0, to = 0, signal } = {}) {
   return { seconds: Math.round(w.seconds * 1000) / 1000, channels: w.channels, rate: w.rate, bits: w.bits, lufs: kept.length ? Math.round(loud(mean(kept)) * 10) / 10 : null, peak: dB(peak), part: z > a ? dB(Math.sqrt(part / Math.max(1, (z - a) * w.channels))) : null, top: z > a ? dB(top) : null };
 }
 
-// Audacity takes the tags of a file that is imported and gives them to all that it exports. That is the only way in without a window.
+// Audacity asks for tags in a window, so they are put into the finished MP3 here.
 const TAGS = { title: 'TIT2', artist: 'TPE1', album: 'TALB', year: 'TYER', genre: 'TCON', track: 'TRCK' };
-/** Half a second of nothing with tags in it. */
-function silent(tags, rate = 44100) {
-  const chunk = (id, body) => { const h = Buffer.alloc(8); h.write(id, 'latin1'); h.writeUInt32LE(body.length, 4); return Buffer.concat([h, body, Buffer.alloc(body.length & 1)]); };
-  const fmt = Buffer.alloc(16); fmt.writeUInt16LE(1, 0); fmt.writeUInt16LE(1, 2); fmt.writeUInt32LE(rate, 4); fmt.writeUInt32LE(rate * 2, 8); fmt.writeUInt16LE(2, 12); fmt.writeUInt16LE(16, 14);
+const seven = (n) => [(n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127]; // sizes in ID3 have seven bits in a byte
+/** An MP3 with these tags instead of those it had. */
+function tagged(mp3, tags) {
+  const old = mp3.toString('latin1', 0, 3) === 'ID3' ? 10 + ((mp3[6] << 21) | (mp3[7] << 14) | (mp3[8] << 7) | mp3[9]) + (mp3[5] & 16 ? 10 : 0) : 0;
   const frames = Object.entries(tags).map(([k, v]) => { const text = Buffer.concat([Buffer.from([1, 0xff, 0xfe]), Buffer.from(String(v), 'utf16le')]), h = Buffer.alloc(10); h.write(TAGS[k], 'latin1'); h.writeUInt32BE(text.length, 4); return Buffer.concat([h, text]); });
-  const body = Buffer.concat(frames), n = body.length, id3 = Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, (n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127]), body]);
-  const inside = Buffer.concat([Buffer.from('WAVE', 'latin1'), chunk('fmt ', fmt), chunk('data', Buffer.alloc(rate)), ...(frames.length ? [chunk('id3 ', id3)] : [])]);
-  return chunk('RIFF', inside);
+  const body = Buffer.concat(frames);
+  return Buffer.concat([...(frames.length ? [Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, ...seven(body.length)]), body] : []), mp3.subarray(old)]);
+}
+/** Half a second of nothing, as a sound. */
+function silent(rate = 44100) {
+  const chunk = (id, body) => { const h = Buffer.alloc(8); h.write(id, 'latin1'); h.writeUInt32LE(body.length, 4); return Buffer.concat([h, body]); };
+  const fmt = Buffer.alloc(16); fmt.writeUInt16LE(1, 0); fmt.writeUInt16LE(1, 2); fmt.writeUInt32LE(rate, 4); fmt.writeUInt32LE(rate * 2, 8); fmt.writeUInt16LE(2, 12); fmt.writeUInt16LE(16, 14);
+  return chunk('RIFF', Buffer.concat([Buffer.from('WAVE', 'latin1'), chunk('fmt ', fmt), chunk('data', Buffer.alloc(rate))]));
 }
 
 /* ---- The steps ---- */
@@ -387,7 +392,7 @@ function silent(tags, rate = 44100) {
 /** A name between quotes. What could end them early is refused; Bob's own copies never have it. */
 function quoted(s) {
   if (/["\0-\x1f\x7f]/.test(s)) throw fault('That name has a sign in it that Audacity can’t take.');
-  return `"${s}"`; // on Windows with its own backslashes: with others 3.7 didn’t recognise the file
+  return `"${s}"`;
 }
 const num = (x) => String(Math.round(x * 1e6) / 1e6);
 const span = (from, to, first = 0, count = 1) => `Select: Start=${num(from)} End=${num(to)} RelativeTo=ProjectStart Track=${first} TrackCount=${count} Mode=Set`;
@@ -630,13 +635,8 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
 
     step('Opening a copy in Audacity');
     touched = true;
-    const first = path.join(dir, `${mark}-tags.wav`);
-    fs.writeFileSync(first, silent(tags, k.rate));
-    await bring(first); // also so that the tags of the project before this one are gone
     await bring(await copy(file, mark));
     await say(`SetProject: Rate=${num(k.rate)}`);
-    await say('SelectTracks: Track=0 TrackCount=1 Mode=Set');
-    await say('RemoveTracks:');
     const waves = await k.mine();
     if (waves.length > 1) throw fault('That sound has more than two channels. Make it stereo first.', { mend: true });
     k.size(waves);
@@ -667,7 +667,8 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
       await say(what === 'aup3' ? `SaveCopy: Filename=${quoted(f)}` : `Export2: Filename=${quoted(f)} NumChannels=${k.channels}`, { ms: k.ms * 2 });
       if (!isFile(f) || !fs.statSync(f).size) throw fault(`Audacity didn’t write the ${what.toUpperCase()} file.`);
       fs.mkdirSync(path.dirname(out[what]), { recursive: true });
-      await fs.promises.copyFile(f, out[what]);
+      if (what === 'mp3') await fs.promises.writeFile(out.mp3, tagged(await fs.promises.readFile(f), tags));
+      else await fs.promises.copyFile(f, out[what]);
       files.push({ path: out[what], what: kinds[what] });
     }
     if (out.labels && chapters.length) files.push({ path: out.labels, what: 'The chapters' });

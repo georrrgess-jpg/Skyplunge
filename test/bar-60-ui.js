@@ -289,3 +289,24 @@ for (const [width, height, size, theme] of [[620, 560, 100, 'dark'], [486, 540, 
     await readable(p, theme === 'high' ? 7 : 4.5);
   });
 }
+
+test('“was that for me?” is a quiet line with a Yes and a No, and takes nothing away that is being read', async (t) => {
+  const p = await open(t), ask = { kind: 'say', maybe: true, voice: '', text: '“Can you make it a bit bigger”: was that for me?', acts: [{ label: 'Yes', send: 'island:maybe', data: true }, { label: 'No', send: 'island:maybe', data: false }] };
+  const show = (c) => p.evaluate((x) => tell('caption', x), c), press = (label) => p.evaluate((l) => [...document.querySelectorAll('#acts button, #notes button')].find((b) => b.textContent === l && !b.closest('[hidden]')).click(), label);
+  await show(ask);
+  await readable(p);
+  if (process.env.BOB_SHOT) require('node:fs').writeFileSync(process.env.BOB_SHOT, await p.screenshot());
+  await press('No');
+  await show(ask);
+  await press('Yes');
+  assert.deepEqual(await p.evaluate(() => actions), [['island:maybe', false], ['island:maybe', true]]);
+  await show(ask);
+  await show({ kind: 'clear', maybe: true });
+  await settle(p);
+  assert.equal(await p.evaluate(() => by('island').classList.contains('open')), false);
+  await show({ kind: 'done', text: 'Your train leaves at nine from platform four.' });
+  await show(ask);
+  assert.match(await p.evaluate(() => by('notes').innerText), /was that for me/);
+  await show({ kind: 'clear', maybe: true });
+  assert.deepEqual(await p.evaluate(() => [by('notes').innerText.trim(), by('caption').textContent, by('caption').hidden]), ['', 'Your train leaves at nine from platform four.', false]);
+});

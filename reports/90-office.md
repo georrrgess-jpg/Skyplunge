@@ -17,7 +17,7 @@ Branch `claude/bob90-office`, from 2c679feb. No real key, no real account and no
 - "When does event 95 start?" on a page that loads more as you scroll.
 - "Write to Ben that the plan is attached and send it" without a file.
 - "Write a 1,200 word essay in MLA about … with three sources" in an empty Google document.
-- "Page one without a number", "one page landscape", "who has not answered me this week?", "what is due in Canvas?"
+- "Page one without a number", "who has not answered me this week?", "what is due in Canvas?"
 
 ## Numbers
 
@@ -52,7 +52,8 @@ For essays there is a short note that comes only with such a wish: outline first
 
 ## Tried, and how
 
-- The full `npm test` on the merged code: still running, see the last commit of this file.
+- All of `test/*.test.js` on the merged code: 7,366 tests, 7,318 pass, 23 fail, 20 are cancelled, 5 skipped. The same 43 do not pass on 2c679feb here either: 22 in `detective*.test.js` (the SQLite of this Node), 20 in `proof-live` and `proof-worker-lifetime`, 1 in `self`.
+- The Chromium checks of the link and the extension: `extension-63-ui` 10 of 10, `extension-70-ui` 8 of 8, `browser-link-63-ui` 4 of 4. The other UI scripts (`npm run test:home`) and the Windows run were not started.
 - Real programs: Chromium with the extension's own code on pretend pages. Nothing else.
 
 ## Not tried
@@ -74,6 +75,5 @@ For essays there is a short note that comes only with such a wish: outline first
 ## Changes outside own files
 
 - `src/main/agent.js`, about 30 lines: hooks for the check of a draft (before a question to send), for sure writing (before and after `write`, `paste` and `done`), and no picture after a browser step that was told in words.
-- `src/main/packs/live-typing.js`, 1 line: text put in at once is checked too.
-- `src/main/web/helper.js`: days and numbers in the form that a box wants, 5 lines.
+- `src/main/packs/live-typing.js`, 1 line: text put in at once is checked too. `src/main/web/helper.js`, 5 lines: days and numbers in the form that a box wants.
 - `test/extension-63-ui.js` was changed on purpose in two places: his own words in a box may be replaced, and the Stop frame now lies over an open dialog, where before the page was refused. Both have stricter checks beside them. `test/extension-70.test.js`: the version.

@@ -16,12 +16,13 @@
 const fs = require('fs');
 const path = require('path');
 const { levelOf } = require('../cost-level');
+const { LateMap } = require('../late');
 const { Course, LEVELS, best } = require('./course');
 const { pointsOf } = require('./rubrics');
 const verdict = require('./verdict');
 
 const dir = path.join(__dirname, 'measures');
-const MEASURES = new Map((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith('.js')).map((f) => [f.slice(0, -3), require(path.join(dir, f))]));
+const MEASURES = new LateMap(Object.fromEntries((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith('.js')).map((f) => [f.slice(0, -3), () => require(path.join(dir, f))])));
 /** How often a thing is sent back, by what they are willing to spend, see ../cost-level.js */
 const ROUNDS = Object.fromEntries(['cheapest', 'balanced', 'best'].map((k) => [k, LEVELS[k].rounds]));
 const GRAVE = 2.5, SMALL = 0.7;

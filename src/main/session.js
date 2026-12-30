@@ -686,7 +686,10 @@ class Session extends EventEmitter {
     const { strip } = this.agent, asked = !start && !this.agent.approval && (this.asked || this.agent.offered?.among) && this.lastLine ? this.lastLine.replace(/\s+/g, ' ').slice(0, 160) : '';
     const tongues = [...new Set((this.languages?.() || []).map((l) => l.split('-')[0].toLowerCase()))].slice(0, 3);
     const speak = tongues.some((l) => l !== 'en') ? ` They speak ${tongues.map((l) => languages().of(l)).join(' or ')}, and names may be in another language.` : '';
-    const keywords = vocabulary({ near: asked ? namesIn(asked) : [], theirs: this.theirNames?.(), apps: this.apps.list, ...this.expected?.(start ? '' : this.windows().find((w) => w.front && !isPrivate(w.title))?.title), ...(start ? {} : { windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names }) });
+    const front = start ? '' : this.windows().find((w) => w.front && !isPrivate(w.title))?.title, here = this.expected?.(front);
+    // In a job they speak of the job: the words of its trade come before those of the window in front.
+    if (here && this.agent.running) here.trade = [...new Set([...this.expected(this.agent.goal?.words() || '').trade.slice(0, 5), ...here.trade])];
+    const keywords = vocabulary({ near: asked ? namesIn(asked) : [], theirs: this.theirNames?.(), apps: this.apps.list, ...here, ...(start ? {} : { windows: this.windows().map((w) => w.title), tabs: (!isPrivate(strip?.title) && strip?.names) || [], recent: this.names }) });
     return { context: `${ABOUT}${speak}${asked ? ` Bob has just asked them: “${asked}”` : ''}`, keywords, asked };
   }
 
@@ -1122,7 +1125,7 @@ class Session extends EventEmitter {
       if (this.held) this.waitForMore(this.held, THINK_MS);
       return;
     }
-    const { held } = this, original = text;
+    const { held } = this, original = text, paused = held ? Math.max(held.paused || 0, heard.began ? heard.began - held.ended : 0) : 0;
     if (held && !text) return this.waitForMore(held);
     // What they said was whole, and somebody else talks: the one has nothing to do with the other.
     if (held && held.how && !held.must && !named && chatter(text)) {
@@ -1157,7 +1160,7 @@ class Session extends EventEmitter {
       this.emit('overheard');
       return;
     }
-    const what = { found: this.ears.found, maybe: whose === 'show', text, said, ask: read.ask, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held, direct: direct && text === said ? 'spoken' : null };
+    const what = { found: this.ears.found, maybe: whose === 'show', text, said, ask: read.ask, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held, paused, direct: direct && text === said ? 'spoken' : null };
     if (personal) return this.begin(what, true);
     if (heard.how && !this.live?.line) {
       if (!held && this.wentOn(what)) return;
@@ -1211,10 +1214,10 @@ class Session extends EventEmitter {
   }
 
   /** Whether they are done, from all that is known: over.js. */
-  done({ text, how, resumed, known }) {
+  done({ text, how, resumed, paused, known }) {
     const { agent } = this;
     if (!agent.approval && known === undefined) known = this.knownAs(text);
-    return judge({ text, sound: how, stops: this.stops.usual, about: { asked: this.asked, approval: !!agent.approval, resumed, known: agent.approval ? null : known } });
+    return judge({ text, sound: how, stops: this.stops.usual, about: { asked: this.asked, approval: !!agent.approval, resumed, paused, known: agent.approval ? null : known } });
   }
 
   /** Is all of it understood on this PC, and what would it take to undo it? @returns 'now' | 'soon' | 'certain', or null */
@@ -1296,7 +1299,7 @@ class Session extends EventEmitter {
   /** Nothing came, and something is missing. One short question is better than half a sentence for the model. */
   askRest(held) {
     // "Show me" lacks nothing when he has just said that there is something to be shown.
-    const ask = !this.agent.running && !this.agent.approval && !this.asked && !this.live?.line && !this.knownAs(held.text) && missing(held.text);
+    const ask = !this.agent.running && !this.agent.approval && !this.asked && !this.live?.line && !this.knownAs(held.text) && missing(held.text, { must: !!held.must });
     if (!ask) return false;
     this.open = { text: held.text.replace(/[\s,.…]+$/, ''), at: Date.now() };
     this.lastTalk = Date.now();

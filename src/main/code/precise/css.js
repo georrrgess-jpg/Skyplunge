@@ -154,7 +154,7 @@ function refs(text) {
   return out;
 }
 
-const SETS = /(--[\w-]+)["']?\s*[:,]|@property\s+(--[\w-]+)/g; // in a sheet, a style="", setProperty('--x', …) or { '--x': … }
+const SETS = /(?<![\w-])(--[\w-]+)["']?\s*[:,]|@property\s+(--[\w-]+)/g; // in a sheet, a style="", setProperty('--x', …) or { '--x': … }
 /** The variables that a text sets, whatever kind of file it is. */
 const sets = (text) => new Set([...String(text).matchAll(SETS)].map((m) => m[1] || m[2]).filter(Boolean));
 

@@ -20,7 +20,7 @@ const LIST = {
   fractions: 'Fraction', datetime: 'datetime date time timedelta timezone UTC', time: 'time perf_counter monotonic strftime localtime gmtime', calendar: 'monthrange isleap month_name day_name month_abbr day_abbr Calendar monthcalendar timegm',
   re: 'compile match search fullmatch split sub subn findall finditer escape error IGNORECASE I MULTILINE M DOTALL S VERBOSE X ASCII A Pattern Match', string: 'ascii_letters ascii_lowercase ascii_uppercase digits punctuation whitespace printable hexdigits octdigits capwords Template',
   textwrap: 'dedent wrap fill shorten indent', itertools: '*', functools: 'lru_cache cache reduce partial wraps total_ordering cached_property cmp_to_key', collections: 'Counter defaultdict deque OrderedDict namedtuple ChainMap abc',
-  'collections.abc': '*', heapq: 'heappush heappop heapify heappushpop heapreplace nlargest nsmallest merge', bisect: 'bisect bisect_left bisect_right insort insort_left insort_right', copy: 'copy deepcopy', enum: 'Enum IntEnum Flag IntFlag StrEnum auto unique',
+  'collections.abc': 'Awaitable Coroutine AsyncIterable AsyncIterator AsyncGenerator Hashable Iterable Iterator Generator Reversible Sized Container Callable Collection Set MutableSet Mapping MutableMapping MappingView KeysView ItemsView ValuesView Sequence MutableSequence ByteString Buffer', heapq: 'heappush heappop heapify heappushpop heapreplace nlargest nsmallest merge', bisect: 'bisect bisect_left bisect_right insort insort_left insort_right', copy: 'copy deepcopy', enum: 'Enum IntEnum Flag IntFlag StrEnum auto unique',
   dataclasses: 'dataclass field asdict astuple replace fields', typing: 'Any Optional Union List Dict Tuple Set FrozenSet Iterable Iterator Sequence Mapping Callable NamedTuple TypedDict Literal Final ClassVar TypeVar Generic Protocol Self TextIO Generator Hashable Annotated cast overload TYPE_CHECKING MutableMapping Type NoReturn',
   json: 'dumps loads JSONDecodeError', hashlib: 'sha256 sha1 md5 sha512 blake2b', secrets: 'choice token_hex randbelow token_urlsafe compare_digest', uuid: 'uuid4 uuid5 UUID NAMESPACE_DNS', operator: 'add sub mul truediv floordiv mod pow neg itemgetter lt gt le ge eq ne and_ or_ not_ xor',
   argparse: 'ArgumentParser Namespace ArgumentTypeError ArgumentDefaultsHelpFormatter RawDescriptionHelpFormatter ArgumentError', sys: 'argv exit stderr stdout stdin version_info maxsize', io: 'StringIO BytesIO', contextlib: 'contextmanager redirect_stdout redirect_stderr suppress',
@@ -74,7 +74,7 @@ for name, text in files.items():
         for n in nodes:
             if isinstance(n, (ast.Import, ast.ImportFrom)) and n not in own_nodes and any(a.name.split('.')[0] not in own for a in n.names) and (getattr(n, 'module', None) or '').split('.')[0] not in own: want('an import in an example')
     for n in nodes:
-        if isinstance(n, ast.Name) and n.id in NAMES: want(n.id)
+        if isinstance(n, ast.Name) and (n.id in NAMES or (n.id.startswith('__') and n.id.endswith('__') and n.id not in DUNDER and n.id != '__file__')): want(n.id)
         if isinstance(n, ast.Attribute):
             # super().__new__(cls, …) and int.__new__ only make a number or a text of their own kind.
             made = n.attr == '__new__' and ((isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name) and n.value.func.id == 'super') or (isinstance(n.value, ast.Name) and n.value.id in ('int', 'float', 'str', 'tuple', 'object')))
@@ -91,34 +91,70 @@ for name, text in files.items():
 print(json.dumps(out))
 `;
 
-/** The watchman. `may` is '' or the one folder that may be read and written. */
-const watch = (may) => `
-import sys, os
-sys.dont_write_bytecode = True
-_home = os.path.realpath(os.getcwd())
-_lib = [os.path.realpath(p) for p in {sys.prefix, sys.base_prefix, os.path.dirname(os.__file__)}]
-_free = ${may ? 'True' : 'False'}
-def _within(p, dirs, _real=os.path.realpath, _str=str, _dec=os.fsdecode, _sep=os.sep):
-    if isinstance(p, int): return True
-    p = _real(_dec(p))
-    return any(p == d or p.startswith(d.rstrip(_sep) + _sep) for d in dirs)
-_BAD = ('subprocess.', 'os.system', 'os.exec', 'os.posix_spawn', 'os.spawn', 'os.fork', 'os.startfile', 'socket.', 'ctypes.', 'winreg.', 'urllib.', 'http.', 'ftplib.', 'smtplib.', 'webbrowser.', 'pty.', '_winapi.CreateProcess', 'code.__new__', 'os.kill', 'signal.', 'os.putenv', 'sqlite3.enable', 'sqlite3.load')
-_PATHS = ('os.remove', 'os.rename', 'os.rmdir', 'os.mkdir', 'os.link', 'os.symlink', 'os.truncate', 'os.chmod', 'os.chown', 'os.utime', 'os.setxattr', 'shutil.', 'os.listdir', 'os.scandir', 'os.walk', 'os.chdir', 'pathlib.', 'glob.', 'tempfile.', 'sqlite3.connect')
-def _guard(event, args, _exit=os._exit, _err=sys.stderr, _bad=_BAD, _paths=_PATHS, _in=_within, _home=_home, _lib=_lib, _free=_free, _W=os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND):
-    no = event.startswith(_bad)
+// The watchman stands in the same Python as the program, which can put other things in the place of `any`, `os.fspath` or
+// `os.getcwd`. So he brings along copies of all that he needs, is nowhere to be found from outside, and never calls anything
+// of the program's: what is no plain text or number is not asked for its name but refused.
+const WATCHMAN = String.raw`
+import sys, os, types, genericpath
+F = types.FunctionType
+def copied(ns, more={}):
+    new = dict(ns)
+    new.update(more)
+    new['__builtins__'] = __builtins__
+    for k, v in list(new.items()):
+        if type(v) is F:
+            new[k] = F(v.__code__, new, k, v.__defaults__, v.__closure__)
+            new[k].__kwdefaults__ = v.__kwdefaults__
+    return new
+paths = copied({**vars(genericpath), **vars(os.path)}, {'os': types.SimpleNamespace(**copied(vars(os)))})
+real, norm, sep, write, leave = paths['realpath'], paths['normcase'], os.sep, os.write, os._exit
+WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+BAD = ('subprocess.', 'os.system', 'os.exec', 'os.posix_spawn', 'os.spawn', 'os.fork', 'os.startfile', 'socket.', 'ctypes.', 'winreg.', 'urllib.', 'http.', 'ftplib.', 'smtplib.', 'webbrowser.', 'pty.', '_winapi.', 'msvcrt.open_osfhandle', 'code.__new__', 'os.kill', 'signal.', 'os.putenv', 'sqlite3.enable', 'sqlite3.load', 'gc.', 'sys.remote_exec', 'os.add_dll_directory')
+PATHS = ('os.remove', 'os.rename', 'os.rmdir', 'os.mkdir', 'os.link', 'os.symlink', 'os.truncate', 'os.chmod', 'os.chown', 'os.utime', 'os.setxattr', 'shutil.', 'os.listdir', 'os.scandir', 'os.walk', 'os.chdir', 'pathlib.', 'glob.', 'tempfile.', 'sqlite3.connect')
+def text(p):
+    if type(p) is str: return p
+    if type(p) is bytes: return bytes.decode(p, 'utf-8', 'surrogateescape')
+    if issubclass(type(p), str): return str.__str__(p)
+    return None
+home = norm(real(os.getcwd()))
+lib = tuple(norm(real(p)) for p in {sys.prefix, sys.base_prefix, os.path.dirname(os.__file__)})
+def within(p, dirs):
+    if type(p) is int: return True
+    p = text(p)
+    if p is None: return False
+    p = norm(real(p))
+    return any(p == d or p.startswith(d.rstrip(sep) + sep) for d in dirs)
+def stop(event, args):
+    said = ', '.join(ascii(text(a)) for a in args if text(a) is not None)
+    write(2, ('\nStopped by Bob: the program tried ' + event + ' (' + said[:160] + ')\n').encode('ascii', 'replace'))
+    leave(97)
+def guard(event, args):
+    no = event.startswith(BAD) and event != '_winapi.CreatePipe'
     if event == 'open':
         path, mode, flags = args
-        writes = (isinstance(mode, str) and any(c in mode for c in 'wax+')) or (isinstance(flags, int) and flags & _W)
-        no = not (_in(path, [_home]) if (writes and _free) else (not writes and _in(path, [_home] + _lib))) if path is not None else False
-    elif event.startswith(_paths):
+        writes = (type(mode) is str and any(c in mode for c in 'wax+')) or (type(flags) is int and flags & WRITES)
+        no = path is not None and not (within(path, (home,)) if writes and free else not writes and within(path, (home,) + lib))
+    elif event == 'import':
+        no = args[0] == '_posixsubprocess' or (args[1] is not None and not within(args[1], lib)) # a part made of machine code asks nobody
+    elif event.startswith(PATHS):
         reads = event in ('os.listdir', 'os.scandir')
-        ok = [a for a in args if isinstance(a, (str, bytes)) or hasattr(a, '__fspath__')]
-        no = not (reads and all(_in(a, [_home] + _lib) for a in ok)) and not (_free and all(_in(a, [_home]) for a in ok))
-    if no:
-        _err.write('\\nStopped by Bob: the program tried ' + event + ' ' + repr(args)[:160] + '\\n'); _err.flush()
-        _exit(97)
-sys.path.insert(0, _home)
-sys.addaudithook(_guard)
+        ok = [a for a in args if text(a) is not None]
+        no = not (reads and all(within(a, (home,) + lib) for a in ok)) and not (free and all(within(a, (home,)) for a in ok))
+    if no: stop(event, args)
+try: # on Linux this starts programs without telling anybody
+    import _posixsubprocess
+    _posixsubprocess.fork_exec = lambda *a: stop('subprocess.Popen', ())
+except ImportError: pass
+sys.path.insert(0, real(os.getcwd()))
+sys.addaudithook(guard)
+`;
+/** @param may '' or the one folder that may be read and written */
+const watch = (may) => `
+import sys, builtins
+sys.dont_write_bytecode = True
+_own = dict(vars(builtins))
+exec(compile(${JSON.stringify(WATCHMAN)}, 'bob', 'exec'), {'__builtins__': _own, 'free': ${may ? 'True' : 'False'}})
+del _own, builtins
 `;
 const TESTS = (may) => `${watch(may)}
 import unittest

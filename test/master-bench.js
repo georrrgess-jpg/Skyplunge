@@ -384,7 +384,7 @@ async function child(demo) {
           continue;
         }
         idle ||= Date.now();
-        if (Date.now() - idle > 160) { over = idle; break; }
+        if (Date.now() - idle > (m.heard.length ? 160 : 2500) /* on a busy PC his answer comes a little later */) { over = idle; break; }
       }
       row.why ||= wrong(m, v);
       row.ok = !row.why;

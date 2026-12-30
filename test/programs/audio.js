@@ -43,7 +43,7 @@ const picture = (name) => { try { execFileSync('powershell.exe', ['-NoProfile', 
 const lines = (cfg) => { try { return fs.readFileSync(cfg, 'utf8').split(/\r?\n/).filter((l) => /mod-script-pipe|^mod-mp3|ActiveProj|^\d+=/i.test(l)).join('\n   '); } catch (e) { return e.code; } };
 
 /** What stands in Audacity's windows, for whoever reads the log, and presses OK or No there so that the rest can still be tried. */
-const windows = () => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll($T::Children,$c)){ foreach($d in @($w)+@($w.FindAll($T::Children,$c)|?{$_.Current.ControlType.ProgrammaticName -match 'Window'})){ $k=$d.FindAll($T::Children,$c); '['+$d.Current.Name+'] '+(($k|%{$_.Current.Name}|select -First 14) -join ' / '); foreach($b in $k){ if($b.Current.Name -match '^(OK|No|Skip)$'){ 'pressing '+$b.Current.Name; $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); break } } } } }`], { timeout: 40000 }).toString().trim(); } catch (e) { return e.message.slice(0, 300); } };
+const windows = () => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; Add-Type -Namespace Bob -Name Press -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);'; $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll($T::Children,$c)){ foreach($d in @($w)+@($w.FindAll($T::Children,$c)|?{$_.Current.ControlType.ProgrammaticName -match 'Window'})){ $k=$d.FindAll($T::Children,$c); '['+$d.Current.Name+'] '+(($k|%{$_.Current.Name}|select -First 14) -join ' / '); foreach($b in $k){ if($b.Current.Name -match '^(OK|No|Skip)$'){ 'pressing '+$b.Current.Name; [Bob.Press]::PostMessage([IntPtr]$b.Current.NativeWindowHandle,0xF5,[IntPtr]0,[IntPtr]0); break } } } } }`], { timeout: 40000 }).toString().trim(); } catch (e) { return e.message.slice(0, 300); } };
 const real = audacity.Pipe.prototype.say;
 let seen = 0;
 audacity.Pipe.prototype.say = function (command, o) {
@@ -89,11 +89,40 @@ audacity.Pipe.prototype.say = function (command, o) {
     } catch (e) {
       is(false, what, `${e.message} [${Object.keys(e).join()}]`);
       picture(`fail-${name}.png`);
+      if (e.late || e.asks) { console.log('   ', (() => { try { return windows(); } catch { return ''; } })()); throw e; } // a window in the way spoils all the rest too
       return null;
     }
   };
   const known = await pipe.commands(); // so the noise after it needs a fresh start already
   for (const id of ['Compressor', 'LegacyCompressor', 'Limiter', 'LegacyLimiter', 'NoiseReduction', 'LoudnessNormalization', 'Export2']) console.log('  ', id, JSON.stringify(known.get(id)?.map((p) => p.key)));
+
+  // Whether it takes a file at all, by the way it was started. The first start is the one above.
+  const near = 'C:\\bob-probe', exe = 'C:\\Program Files\\Audacity\\Audacity.exe', wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  fs.mkdirSync(near, { recursive: true });
+  fs.copyFileSync(clean, path.join(near, 'ours.wav'));
+  const kill = async () => { pipe.close(); try { execFileSync('taskkill.exe', ['/IM', 'Audacity.exe', '/F'], { stdio: 'ignore' }); } catch {} await wait(2500); fs.rmSync(path.join(process.env.LOCALAPPDATA, 'Audacity', 'SessionData'), { recursive: true, force: true }); fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/(\[ActiveProjects\]\r?\n)(?:\d+=.*\r?\n)*/, '$1')); };
+  const takes = async (name) => {
+    let said = 'ok';
+    try { said = await pipe.say(`Import2: Filename="${path.join(near, 'ours.wav')}"`, { ms: 20000 }); } catch (e) { said = `${e.message} ${e.said || ''}`; }
+    const there = await pipe.tracks().catch(() => []);
+    console.log(`    import, ${name}: ${there.length} tracks. ${said.replace(/\s+/g, ' ')}`);
+  };
+  await takes('first start');
+  await kill();
+  for (const [name, start] of [
+    ['second start by Bob', null],
+    ['started by Windows', `Start-Process '${exe}'`],
+    ['started by Windows with the file', `Start-Process '${exe}' '${path.join(near, 'ours.wav')}'`],
+  ]) {
+    try {
+      if (start) { execFileSync('powershell.exe', ['-NoProfile', '-Command', start]); await wait(12000); }
+      pipe = start ? await new audacity.Pipe().connect() : await audacity.open({ ask: async () => true });
+      if (/with the file/.test(name)) { const there = await pipe.tracks().catch((e) => [e.message]); console.log(`    ${name}: ${JSON.stringify(there).slice(0, 200)}`); console.log(windows()); picture('with-file.png'); }
+      else await takes(name);
+    } catch (e) { console.log(`    ${name}: ${e.message}`); console.log(windows()); }
+    await kill();
+  }
+  pipe = await audacity.open({ ask: async () => true });
 
   const files = { mp3: at('noise.mp3'), aup3: at('noise.aup3') };
   let w = await go('noise', noisy, [{ do: 'noise', from: q[0], to: q[1], amount: 18 }], 'noise.wav', { out: files, tags: { title: 'Bees é', artist: 'Bob' } });

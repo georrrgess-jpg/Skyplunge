@@ -21,7 +21,7 @@ function pointsTo(text, windows = []) {
   const said = String(text || '').replace(/[‘’]/g, "'"), m = OTHER.exec(said) || ALONE.exec(said);
   if (!m) return null;
   const open = windows.filter((w) => title(w) && !isPrivate(title(w))), front = open.find((w) => w.front) || open[0], kind = (m.groups?.kind || 'one').toLowerCase(), what = (m.groups?.what || '').toLowerCase().trim();
-  if (!front || kind === 'tab' || kind === 'page') return null; // tabs are the browser's own, and he is told of those
+  if (!front || /\b(?:tab|page|slide|cell|row|column|line|layer|track|photo|picture|button|link)s?\b/i.test(said)) return null; // something in the window, which only the screen can tell
   const rest = open.filter((w) => w !== front);
   // "The other Ableton window", or one of the same program as what is in front; and only then any other at all.
   const named = what && rest.filter((w) => title(w).toLowerCase().includes(what)), same = rest.filter((w) => programOf(w) === programOf(front));

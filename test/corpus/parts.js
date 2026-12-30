@@ -443,7 +443,7 @@ exports.SAID = {
     'scan this page',
   ],
   craft: [
-    'design a logo for my bakery', 'make me a lo-fi beat', 'make me a presentation about volcanoes for school', 'programme a timer', 'make a poster for my garage sale',
+    'design a logo for my bakery', 'make a poster for our jazz night on friday', 'design a youtube thumbnail for my cooking video', 'make me a lo-fi beat', 'make me a presentation about volcanoes for school', 'programme a timer', 'make a poster for my garage sale',
   ],
   art: [
     'draw a fox in the snow at sunset', 'paint my garden as an oil painting', 'draw a cat for free', 'draw a cat yourself', 'um can you draw me a dragon',

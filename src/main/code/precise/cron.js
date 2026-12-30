@@ -16,7 +16,7 @@ function field(text, kind) {
     if (/^\d+$/.test(w)) return Number(w);
     const n = names ? names.indexOf(w.toUpperCase()) : -1;
     if (n >= 0) return n + base;
-    throw new Error(/^[LW#?]|\d+[LW]|#/.test(w) ? `“${text}” is Quartz or AWS and not cron. Cron has no L, W, # or ?.` : `“${w}” cannot be ${called}. It goes from ${low} to ${high}${names ? `, or ${names[0]} to ${names.at(-1)}` : ''}.`);
+    throw new Error(/^[LW#?]|\d[LW]|#/.test(w) ? `“${text}” is Quartz or AWS and not cron. Cron has no L, W, # or ?.` : `“${w}” cannot be ${called}. It goes from ${low} to ${high}${names ? `, or ${names[0]} to ${names.at(-1)}` : ''}.`);
   };
   for (const part of text.split(',')) {
     if (!part) throw new Error(`There is a comma too many in “${text}”.`);

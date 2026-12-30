@@ -48,7 +48,8 @@
 //
 // What other jobs have made is handed on as files: `inputs: [{ name, path, what, kind, from }]`. In `make` each lies in `dir`,
 // where the program runs, under its plain `name`: a source simply says open('fox.png'). kind: picture, sound, notes, film,
-// model, table, text, slides or file. See ./inputs.js.
+// model, table, text, slides or file. A tool that opens files by their whole path says `paths: true` and gets them put into its
+// source; in `prepare`, `after` has the places they came from, for those that only read. See ./inputs.js.
 //
 // `sparing` is true for `make` on battery, during a call and on a small PC they work on: fewer samples or a smaller preview then,
 // never a lesser result. Nothing else goes on in its folder, so files of several versions cannot get in each other's way.

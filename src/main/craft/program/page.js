@@ -151,6 +151,7 @@ async function pressAll(room, main) {
     let same = (await room.ask(inside.state)) === was;
     if (same) { await sleep(350); same = (await room.ask(inside.state)) === was; }
     if (same && !again) later.push(b);
+    else if (same && b.href.length > 1) return; // a link to a place that is in sight already
     else if (same) (b.listens ? out.still : out.dead).push(b.words || `<${b.tag.toLowerCase()}>`);
     if (/\b(?:dark|light|theme|night)\b|🌙|☀|🌓/iu.test(b.words) && !out.theme) out.theme = await room.ask(inside.audit, { phone: false });
   };

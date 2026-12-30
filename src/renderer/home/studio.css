@@ -140,6 +140,8 @@
 .st-points small { grid-column: 1 / -1; font-size: var(--t-1); line-height: var(--lh); color: var(--dust); }
 .st-facts { display: grid; gap: 0; margin: 0; }
 .st-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid var(--line); font-size: var(--t-2); line-height: var(--lh); }
+.st-facts > .long { display: grid; gap: 2px; }
+.st-facts > .long dd { text-align: left; font-weight: var(--w-1); }
 .st-facts dt { color: var(--dust); overflow-wrap: anywhere; }
 .st-facts dd { margin: 0; text-align: right; font-weight: var(--w-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .st-look > .group { margin: 28px 0 0; }
@@ -159,6 +161,9 @@
 .st-old[hidden] { display: none; }
 .st-old .grow { flex: 1; }
 .st-strip.pages { margin-top: 10px; }
+/* What was looked at, as large as there is room: it is full of small letters. */
+.st-sheet .st-photo, .st-sheet .st-photo.whole { display: block; aspect-ratio: auto; min-height: 120px; padding: 0; border-radius: var(--r-3); }
+.st-sheet .st-photo > img { display: block; width: 100%; height: auto; border-radius: 0; box-shadow: none; }
 .heard .st-player { flex-direction: column; align-items: stretch; gap: 16px; margin: 0; padding: 22px; }
 .heard .st-wave { flex: none; height: 150px; }
 .heard .st-play { order: 2; align-self: center; width: 56px; height: 56px; }
