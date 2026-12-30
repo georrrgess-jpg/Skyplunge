@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 
 const FILE = process.platform === 'win32' ? /^[a-z]:[\\/](?![\\/])[^<>"|?*\x00-\x1f]+$/i : /^(?:\/(?!\/)|[a-z]:[\\/](?![\\/]))[^<>"|?*\x00-\x1f]+$/i;
-const same = (s) => path.normalize(s).replace(/[\\/]+$/, '').toLowerCase();
+const same = (s) => path.normalize(s).replace(/(?<![\\/])[\\/]+$/, '').toLowerCase();
 const usual = () => {
   const roots = [os.homedir(), process.env.OneDrive, process.env.OneDriveConsumer, process.env.OneDriveCommercial].filter(Boolean);
   return [...roots.flatMap((r) => ['Pictures', 'Downloads', 'Desktop', 'Documents'].map((d) => path.join(r, d))), path.join(os.tmpdir(), 'bob-craft')];
