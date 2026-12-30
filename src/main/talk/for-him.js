@@ -136,7 +136,7 @@ class ForHim {
     if (!this.open) return;
     this.open = null;
     this.talk.emit('maybe', null);
-    this.talk.emit('caption', { kind: 'clear' });
+    this.talk.emit('caption', { kind: 'clear', maybe: true });
   }
 
   yes() {
