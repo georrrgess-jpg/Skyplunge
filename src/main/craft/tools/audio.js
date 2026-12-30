@@ -167,7 +167,7 @@ async function each(p, tool, o) {
     if (!one.pauses) delete one.pauses;
     const dir = path.join(o.dir, `part ${i + 1}`);
     fs.mkdirSync(dir, { recursive: true });
-    const made = await tool.make({ ...o, ready: o.seen, dir, title, source: JSON.stringify(one, (k, v) => (v === null || (k === 'voice' && p.kind !== 'voice') ? undefined : v)), step: (t) => o.step(`${i + 1} of ${p.use.length}: ${t}`) });
+    const made = await tool.make({ ...o, dir, title, source: JSON.stringify(one, (k, v) => (v === null || (k === 'voice' && p.kind !== 'voice') ? undefined : v)), step: (t) => o.step(`${i + 1} of ${p.use.length}: ${t}`) });
     all.push(made); files.push(...made.files);
     made.notes.filter((n) => !/^(?:\d|Taken care)/.test(n)).forEach((n) => notes.add(n));
   }
