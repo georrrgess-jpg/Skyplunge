@@ -552,7 +552,7 @@ const Settings = {
     const s = w.state, go = (page) => () => (s.page = page), [x, y] = alter(this, 260, 60);
     const nav = ['System', 'Bluetooth & devices', 'Personalization'].map((n, i) => ({ type: T.item, name: n, x: 10, y: 80 + i * 36, w: 220, h: 32, on: s.page === n, press: go(n) }));
     const turn = (n, dy) => ({ type: T.button, name: this.L(n), key: `turn:${n}`, x, y: y + dy, w: 300, h: 34, on: this.settings[n], press: () => (this.settings[n] = !this.settings[n]) }); // Windows 11 calls its switches buttons
-    const page = { System: [btn('Display', x, y + 50, go('Display'), { w: 300 }), btn('Sound', x, y + 90, go('Sound'), { w: 300 })], Display: [btn('Back', 10, 36, go('System')), turn('Night light', 50), label('Scale 100%', x, y + 100)], Sound: [label('Volume', x, y + 50)], 'Bluetooth & devices': [turn('Bluetooth', 50)], Personalization: [btn('Colors', x, y + 50, () => {})] }[s.page];
+    const page = { System: [btn('Display', x, y + 50, go('Display'), { w: 300 }), btn('Sound', x, y + 90, go('Sound'), { w: 300 })], Display: [btn('Back', 10, 36, go('System')), turn('Night light', 50), label('Scale 100%', x, y + 100)], Sound: [label('Volume', x, y + 50), label(this.L('Output device'), x, y + 90, 140), choice(w, this.L('Output device'), '', ['Speakers', 'Headphones', 'Monitor'], x + 150, y + 86, { value: this.settings.Output || 'Speakers', set: (v) => (this.settings.Output = v) })], 'Bluetooth & devices': [turn('Bluetooth', 50)], Personalization: [btn('Colors', x, y + 50, () => {})] }[s.page];
     return [...nav, { ...label(s.page, x, y, 300) }, ...page];
   },
 };
@@ -581,6 +581,12 @@ const PAGES = {
   'shop.example.com/thanks': words('Thank you', 'We have your order.'),
   'help.example.com/new': form(['Subject', 'Room'], { title: 'New ticket', heading: 'What is broken?', button: 'Send ticket', thanks: 'help.example.com/sent', log: 'ticket', extra(w, x, y) { const desk = this, s = w.state; s.extra ||= { Priority: 'Normal' }; return [label('Priority', x - 160, y - 6, 140), choice(w, 'Priority', '', ['Normal', 'High', 'Low'], x, y - 10, { value: s.extra.Priority, set: (v) => (s.extra = { Priority: v }), write(c) { const hit = (t) => ['Normal', 'High', 'Low'].find((n) => n.toLowerCase().startsWith(t.toLowerCase())); s.seek = hit((s.seek || '') + c) ? (s.seek || '') + c : c; if (hit(s.seek)) (s.extra = { Priority: hit(s.seek) }), (desk.menu = null); } })]; } }),
   'help.example.com/sent': words('Ticket sent', 'We will have a look at it.'),
+  'rooms.example.com/book': form(['Purpose', 'Date'], { title: 'Book a room', heading: 'Which room, and when?', button: 'Book room', thanks: 'rooms.example.com/booked', log: 'room', extra(w, x, y) {
+    const s = w.state, put = (more) => (s.extra = { ...s.extra, ...more });
+    s.extra ||= { Room: 'Blue room', Coffee: false };
+    return [label(this.L('Room'), x - 160, y - 6, 140), choice(w, this.L('Room'), '', ['Blue room', 'Garden room', 'Green room'], x, y - 10, { value: s.extra.Room, set: (v) => put({ Room: v }) }), { type: T.check, name: 'Coffee', x, y: y + 26, w: 140, h: 24, on: s.extra.Coffee, press: () => put({ Coffee: !s.extra.Coffee }) }];
+  } }),
+  'rooms.example.com/booked': words('Room booked', 'The room is yours.'),
   'calendar.example.com': words('Calendar', 'This week', function (w) { return [btn(this.L('New event'), this.moved ? 500 : 60, 180, () => Web.show(this, w, 'calendar.example.com/new')), btn('Today', 220, 180, () => {})]; }),
   'calendar.example.com/new': form(['Title', 'Date', 'Start time'], { title: 'New event', heading: 'New event', button: 'Save', thanks: 'calendar.example.com/saved', log: 'event' }),
   'calendar.example.com/saved': words('Event saved', 'It is in your calendar.'),

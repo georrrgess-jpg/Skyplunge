@@ -63,8 +63,8 @@ def setup(size, samples, gpu=False):
   c.samples, c.use_adaptive_sampling, c.adaptive_threshold, c.use_denoising = samples, True, 0.02, True
   try:
     c.denoiser = 'OPENIMAGEDENOISE'
-  except TypeError:
-    c.use_denoising = False
+  except TypeError:  # some builds of Linux come without one: then only more light paths help against the grain
+    c.use_denoising, c.samples = False, samples * 5
   for k, v in dict(max_bounces=8, diffuse_bounces=3, glossy_bounces=4, transmission_bounces=8, transparent_max_bounces=12, volume_bounces=0, sample_clamp_indirect=6.0, caustics_reflective=False, caustics_refractive=False, blur_glossy=0.8).items():
     if hasattr(c, k):
       setattr(c, k, v)

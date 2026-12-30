@@ -1,16 +1,19 @@
 """The kit that a source uses as `bob`: short words for what experts do in Blender. What is public is listed in KIT; only that,
 and nothing of Blender's own files or settings, can be reached from a source."""
-from . import base, beings, combine, materials, motion, nature, organic, solids, stage, things
+from . import base, beings, combine, creatures, materials, motion, nature, organic, ready, solids, stage, things, vehicles
 from .base import bounds, flat_shaded, hang, shade, spline, vec
 from .beings import act, animal, anchor, person, pose, rig, wear
 from .combine import array, copy, cut, decimate, group, join, mirror, move, overlap, remove, resize, rest, ring, row, scatter, solidify, stick, turn, union
+from .creatures import monster, robot
 from .materials import paint
 from .motion import animate, fall, glow_pulse, grow, hover, settle, spin, travel
 from .nature import bush, cloud, flower, grass, island, mushroom, palm, pine, rock, terrain, tree, water
 from .organic import bend, blob, drape, fuse, refine, rough, shape, skin, taper, twist
+from .ready import balloon, boat, building, burger, desk, donut, finger_ring, fries, house, rain, shoe, skateboard, sneakers, snowman, spaceship, street_lamp, sword, treehouse
 from .solids import box, capsule, circle, cone, cushion, cylinder, gear, lathe, loft, plate, polygon, rounded, sheet, sphere, star, text, torus, tube
 from .stage import camera, exposure, floor, fly, ground, interior, light, outdoor, room, studio, turntable
-from .things import books, car, curtain, flame, lamp, plant, sofa, steam, wheel
+from .things import books, curtain, flame, lamp, plant, sofa, steam, wheel
+from .vehicles import bike, car
 
 
 def mat(kind='plastic', color=None, **k):
@@ -78,8 +81,9 @@ blob fuse skin shape rough refine bend twist taper drape
 cut union overlap join group copy mirror row ring array scatter move turn resize size_to rest stick hang remove solidify decimate mend
 mat paint shade flat_shaded materials_list bounds spline units air scenery got all_objects
 tree pine palm bush rock terrain island grass flower mushroom cloud water
-person animal wear anchor pose act rig
-car wheel plant books sofa lamp curtain steam flame
+person animal robot monster wear anchor pose act rig
+car bike wheel plant books sofa lamp curtain steam flame
+balloon boat building burger desk donut finger_ring fries house rain shoe skateboard sneakers snowman spaceship street_lamp sword treehouse
 studio outdoor interior camera turntable fly light exposure ground floor room
 animate spin travel hover fall settle grow glow_pulse'''.split()
 
@@ -107,7 +111,7 @@ def _kindly(make):
   return one
 
 
-READY = 'tree pine palm bush terrain island flower mushroom cloud water person animal car wheel plant books sofa lamp curtain steam flame'.split()
+READY = 'tree pine palm bush terrain island flower mushroom cloud water person animal robot monster car bike wheel plant books sofa lamp curtain steam flame balloon boat building burger desk donut finger_ring fries house shoe skateboard sneakers snowman spaceship street_lamp sword treehouse'.split()
 
 # Other words for the same thing, as those who know Blender itself or another kit write them.
 SAME = {'radius': 'r', 'height': 'h', 'depth': 'h', 'width': 'w', 'thickness': 'thick', 'color': 'mat', 'colour': 'color', 'material': 'mat', 'location': 'at', 'loc': 'at', 'position': 'at', 'pos': 'at', 'center': 'at',

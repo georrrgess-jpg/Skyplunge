@@ -17,7 +17,7 @@
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
 //     check: (source, { options, ready, inputs, request, project }) => ['what is wrong, in words that help to mend it'],     // before anything runs
 //     make: async ({ source, title, options, dir, program, signal, step, run, project, request, given, ready, inputs, ask, hear }) =>
-//             ({ files: [{ path, what, kind, folder }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'] }),
+//             ({ files: [{ path, what, kind, folder }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'], unseen: true when it could not be tried: then no score is claimed }),
 //             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true }).
 //             // `folder` is where a file goes within that of the thing, “Stems” or “src/pages”. With words: true, `words` is
 //             // what the thing says, for the model to read
@@ -103,13 +103,14 @@ class Craft {
     const said = (this.asked ||= new Map());
     if (!said.has(text)) {
       if (said.size >= 40) said.clear();
-      said.set(text, [...this.tools.values()].filter((t) => t.wants?.(text)));
+      const plain = String(text).replace(SAVED, '');
+      said.set(text, [...this.tools.values()].filter((t) => t.wants?.(text) || (plain !== text && t.wants?.(plain))));
     }
     return said.get(text);
   }
   /** The tool for a wish that plainly is for one, whether its program is here or not. Named by the user, it is that one. */
   wanted(text) {
-    const plain = String(text).replace(SAVED, ''), all = plain === text ? this.wanting(text) : [...this.tools.values()].filter((t) => this.wanting(text).includes(t) || this.wanting(plain).includes(t));
+    const all = this.wanting(text);
     const named = all.filter((t) => new RegExp(`\\b${literally(t.name)}\\b`, 'i').test(text));
     if (!named.length && EXPLAINS.test(text)) return null;
     if (all.length < 2) return all[0] || null;

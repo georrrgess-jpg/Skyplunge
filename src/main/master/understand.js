@@ -5,7 +5,7 @@
 const path = require('path');
 const fs = require('fs');
 const { opOf, explain, flat, TYPES, gaps: gapsOf } = require('../teach/lines');
-const { settle, labelFor } = require('../teach/distil');
+const { settle, labelFor, questionFor } = require('../teach/distil');
 const { SECRET_BOX } = require('../teach/recorder');
 const { dates } = require('../teach/dates');
 const { labelRisk } = require('../risk');
@@ -43,6 +43,8 @@ function prune(steps) {
     const op = opOf(out[i].line);
     // What stood in a cell first was written over: going there and leaving it again is all that is left of it.
     if (op === 'cell' && /^key (?:enter|tab)$/.test(out[i + 1]?.line || '') && out[i + 2]?.line === out[i].line) { out.splice(i--, 2); continue; }
+    // What was typed into a cell and given up with Escape was never there.
+    if (op === 'type' && out[i + 1]?.line === 'key esc' && /^(?:type|key)\b/.test(out[i + 2]?.line || '') && /^(?:excel|scalc|soffice)/i.test(out[i].exe || '')) { left.push(`You typed ${q(out[i].text || '')} and took it back`); out.splice(i--, 2); continue; }
     if (op === 'set' && out[i].text !== undefined) {
       const box = boxOf(out[i].line);
       const again = out.findIndex((s, k) => k > i && opOf(s.line) === 'set' && boxOf(s.line) === box && s.screen === out[i].screen);
@@ -184,14 +186,22 @@ async function study(found, raw, { places, name = '' }) {
   const { steps, left: slips } = prune(own);
   // Files that came of an act go with the step that it belongs to.
   // What was written on a page, looked for, or typed as a row is what a job like this is about, so it is another one next time.
+  let hole = '', holes = false;
   for (const s of steps) for (const part of s.parts || (s.text ? [s] : [])) {
     const g = found.gaps.find((x) => x.value === part.text?.trim());
-    if (g && HOLDER.test(g.value)) { Object.assign(g, { score: 0, stays: true, changes: false }); continue; } // "[Name]" in a template is what is looked for each time
+    holes ||= HOLDER.test(part.over || '');
+    if (g && HOLDER.test(g.value)) { Object.assign(g, { score: 0, stays: true, changes: false }); hole = HOLDER.exec(g.value)[1]; continue; } // "[Name]" in a template is what is looked for each time
     const holder = part.over && HOLDER.exec(part.over)?.[1];
+    if (part.text && HOLDER.test(part.text.trim())) hole = HOLDER.exec(part.text.trim())[1];
+    else if (hole && g && /replac|ersetz|remplac|reempla/i.test(part.field || '')) { Object.assign(g, { label: labelFor(hole), key: '', ...(g.kind === 'date' ? {} : { score: Math.max(g.score, 8) }) }); hole = ''; holes = true; continue; }
     if (g && holder && g.kind !== 'date') Object.assign(g, { label: labelFor(holder), key: '', score: Math.max(g.score, 6) });
     else if (g && holder) Object.assign(g, { label: labelFor(holder), key: '' });
     if (g && g.kind !== 'date' && !g.stays && (['type', 'write'].includes(opOf(s.line)) || /\b(?:search|find|look|suche\w*|such\w*|filter|recherche\w*|buscar)\b/i.test(part.field || '')) && g.value.length > 2) g.score = Math.max(g.score, 6);
   }
+  // What was taken back is nothing to ask about.
+  const there = new Set(steps.flatMap((s) => (s.parts || [s]).map((x) => x.text?.trim()).filter(Boolean)));
+  for (const g of found.gaps) if (g.kind !== 'date' && !there.has(g.value) && slips.some((x) => x.includes(q(g.value)))) Object.assign(g, { stays: true, changes: false, score: 0 });
+  const more = cores(steps, found.gaps, name);
   const byStep = steps.map(() => []);
   acts.forEach((a, k) => {
     if (!a.files?.length || !steps.length) return;
@@ -240,17 +250,18 @@ async function study(found, raw, { places, name = '' }) {
       if (from) e.packs = path.join(path.dirname(e.to), from.name);
     }
     if (done.length) {
-      const inExplorer = mine.some((s) => /^explorer/i.test(s.exe)) || done.every((e) => ['renamed', 'moved', 'folder', 'gone'].includes(e.what) || e.packs);
+      const inExplorer = mine.some((s) => /^explorer/i.test(s.exe)) || done.every((e) => ['renamed', 'moved', 'folder', 'gone'].includes(e.what) || e.dir || e.packs);
       const straight = (inExplorer || done.every((e) => texts[e.to] !== undefined)) && ways.disk(done, places, texts);
       if (straight) stage.ways.push({ by: 'disk', lines: straight, all: done.every((e) => texts[e.to] !== undefined) });
       else if (done.length === 1 && done[0].what === 'made') {
         const from = await source(p.to), line = from && (await ways.kit({ lines: lines.slice(0, p.to), source: from, made: done[0].to, places }));
         if (line) { stage.ways.push({ by: 'kit', lines: [line], all: true }); stage.source = places.short(from); note(path.basename(from), { kind: 'file', label: 'File', source: true, score: 9 }); }
       }
-      for (const e of done) if (e.file) note(path.basename(e.file), { kind: 'file', label: 'File', source: true, score: 9 });
+      // What was copied and then called something else is a template, and the same one next time.
+      for (const e of done) if (e.file && !(e.what === 'copied' && path.basename(e.file) !== path.basename(e.to))) note(path.basename(e.file), { kind: 'file', label: 'File', source: true, score: 9 });
       for (const e of done) if (e.packs) note(path.basename(e.packs), { label: 'Folder', score: await siblings(path.join(e.packs, 'x')) ? 6 : 3, folder: true });
-      for (const e of done) if (['moved', 'copied'].includes(e.what) && path.dirname(e.to) !== path.dirname(e.file)) note(path.basename(path.dirname(e.to)), { kind: 'text', label: 'Folder', score: await siblings(e.to) ? 6 : 3, folder: true });
-      for (const e of done) if (e.what === 'renamed' || e.what === 'made') {
+      for (const e of done) if (['moved', 'copied'].includes(e.what) && path.dirname(e.to) !== path.dirname(e.file)) note(path.basename(path.dirname(e.to)), { kind: 'text', label: 'Folder', score: !e.dir && await siblings(e.to) ? 6 : 3, folder: true });
+      for (const e of done) if (e.what === 'renamed' || e.what === 'made' || (e.what === 'copied' && path.basename(e.file) !== path.basename(e.to))) {
         // Only a name that they gave it, or that follows from another, can be told next time. A page calls its download what it likes.
         const typed = path.basename(e.to, path.extname(e.to)).toLowerCase(), known = steps.slice(0, p.to).some((s) => (s.parts || [s]).some((x) => x.text?.trim().length > 1 && typed.includes(x.text.trim().replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase()))) || stage.ways.length || (await source(p.to).then((f) => f && typed.includes(path.basename(f, path.extname(f)).toLowerCase())));
         if (e.what === 'made' && !known) { e.free = true; continue; }
@@ -262,6 +273,20 @@ async function study(found, raw, { places, name = '' }) {
     if (heads) {
       stage.below = places.short(book.to);
       typed.forEach((x, k) => { const g = gaps.find((y) => y.value === x.text?.trim()); if (g && heads[k] && /^(?:[a-z]{1,3}\d+|text|date|amount)$/i.test(g.label)) Object.assign(g, { label: labelFor(heads[k]), key: '' }); });
+    }
+    // "120" beside "Visitors" is the number of the visitors.
+    if (book && !heads) {
+      let at = null;
+      for (const s of steps.slice(p.from, p.to)) {
+        const c = /^cell ([A-Z]{1,2})(\d+)$/i.exec(s.line), k = /^key (down|up|enter)$/.exec(s.line);
+        if (c) at = { c: c[1], r: Number(c[2]) };
+        else if (k && at) at.r += k[1] === 'up' ? -1 : 1;
+        else if (at && opOf(s.line) === 'type') {
+          const g = gaps.find((y) => y.value === (s.parts?.[0]?.text ?? s.text)?.trim()), side = await rows.beside(book.to, at.c, at.r);
+          if (g) { g.cell = true; if (side && /^(?:[a-z]{1,3}\d+|text|date|amount)$/i.test(g.label)) Object.assign(g, { label: labelFor(side), key: '' }); }
+          if (/\\n$/.test(s.line)) at.r++;
+        }
+      }
     }
     const row = ways.row(mine.filter((s) => !WAITS.has(opOf(s.line)) && !NAV.has(opOf(s.line)))) ;
     if (row && mine.every((s) => !NAV.has(opOf(s.line)))) stage.ways.push({ by: 'office', lines: row });
@@ -307,14 +332,53 @@ async function study(found, raw, { places, name = '' }) {
   // A file that something was made of is another one next time, and there is nothing to ask about that.
   // A template is the same one each time: something was made with it that is not called after it.
   const outs = stages.flatMap((x) => x.files).filter((e) => e.what === 'made').map((e) => path.basename(e.to)), named = (t) => { const b = path.basename(t, path.extname(t)).toLowerCase(); return outs.some((o) => o.toLowerCase().includes(b)); };
-  const opened = new Set(steps.filter((s) => opOf(s.line) === 'file' && !s.fixed && (!outs.length || named(s.text))).map((s) => s.text));
+  const opened = new Set(steps.filter((s) => opOf(s.line) === 'file' && !s.fixed && (!outs.length || (named(s.text) && !holes))).map((s) => s.text)); // one with holes to be filled is a template, whatever it is called
+  if (holes) for (const g of gaps) if (g.kind === 'file' && !g.made && steps.some((s) => opOf(s.line) === 'file' && s.text === g.value)) Object.assign(g, { source: false, stays: true, score: 0 });
   for (const g of gaps) if (g.kind === 'file' && !g.made && (opened.has(g.value) || g.source || stages.some((s) => s.source?.endsWith(`/${g.value}`)))) Object.assign(g, { source: true, score: 9, label: 'File' });
   for (const s of stages) for (const x of s.steps) if (x.kind === 'file' && x.text && opOf(x.line) === 'set' && /^(?:open|öffnen|ouvrir|abrir)/i.test(presses(s.steps[s.steps.indexOf(x) + 1]?.line || '')[0] || '')) { const g = gaps.find((y) => y.value === x.text); if (g) Object.assign(g, { source: true, score: 9, label: 'File' }); }
   // The job is about one file. A second one, such as a leaflet that goes along each time, stays the same unless they say otherwise.
   const about = gaps.filter((g) => g.source), place = (g) => { const i = steps.findIndex((s) => (s.parts || [s]).some((x) => x.text?.trim() === g.value) || s.line.includes(g.value)); return i < 0 ? steps.length : i; };
   about.sort((a, b) => place(a) - place(b)).slice(1).forEach((g, i) => Object.assign(g, { source: false, stays: true, score: 2, label: `${['Second', 'Third', 'Fourth'][i] || 'Other'} file` }));
-  return { lines, gaps, stages, whole, ...marksOf(acts), left: [...slips, ...detours(raw, acts)].slice(0, MOST_LEFT), name, questions: found.questions.filter((x) => { const g = gaps.find((y) => y.key === x.key); return g && !g.source && !g.made; }).map((x) => { const g = gaps.find((y) => y.key === x.key); return { ...x, text: g.label && /in “[A-Z]{1,3}\d+”/.test(x.text) ? x.text.replace(/in “[A-Z]{1,3}\d+”/, `in “${g.label}”`) : x.text }; }) };
+  return { lines, gaps, stages, whole, ...marksOf(acts), left: [...slips, ...detours(raw, acts)].slice(0, MOST_LEFT), name, questions: [...more.filter((g) => gaps.includes(g)).map((g) => ({ key: g.key, ...questionFor(g) })), ...found.questions].filter((x) => { const g = gaps.find((y) => y.key === x.key); return g && !g.source && !g.made && !g.stays; }).slice(0, Math.max(1, found.questions.length)).map((x) => { const g = gaps.find((y) => y.key === x.key); return { ...x, text: g.label && /in “[A-Z]{1,3}\d+”/.test(x.text) ? x.text.replace(/in “[A-Z]{1,3}\d+”/, `in “${g.label}”`) : x.text }; }) };
 }
+/**
+ * What is the same in two things that were typed is what the job is about: "Packing for Ottawa" in the text and "Packing
+ * Ottawa" as its name are both about Ottawa. Then only that is another one each time. The lines of a longer text can be told one by one.
+ */
+function cores(steps, gaps, name) {
+  const typed = gaps.filter((g) => g.kind === 'text' && !g.stays && !g.copied && g.value.length > 2 && !HOLDER.test(g.value)), fresh = [], job = new Set(keysOf(name));
+  for (const [i, a] of typed.entries()) for (const b of typed.slice(i + 1)) {
+    if (a.stays || b.stays || a.value.includes(b.value) || b.value.includes(a.value)) continue;
+    const first = (s) => s.trim().split(/\s+/)[0].toLowerCase(), words = a.value.split(/[\s,;:]+/).filter(Boolean);
+    let best = '';
+    for (let from = 0; from < words.length; from++) for (let to = from + 1; to <= Math.min(words.length, from + 4); to++) {
+      const run = words.slice(from, to).join(' ').replace(/[.!?]+$/, '');
+      if (run.length < 3 || run.length <= best.length || !/^[\p{Lu}\d]/u.test(run) || !within(a.value, run) || !within(b.value, run)) continue;
+      // What both begin with is what they are called: "Packing …", "Certificate …"
+      if (first(run) === first(a.value) && first(run) === first(b.value)) continue;
+      if (keysOf(run).every((w) => job.has(w))) continue;
+      best = run;
+    }
+    if (!best || gaps.some((g) => g.value === best)) continue;
+    for (const g of [a, b]) Object.assign(g, { stays: true, changes: false, score: 0 });
+    const g = { value: best, kind: 'text', label: 'Name', score: 8, key: '' };
+    fresh.push(g);
+    gaps.push(g);
+  }
+  // A text of several lines: each of them can be another one, and stays as it was unless they say so.
+  for (const g of typed) {
+    const lines = g.value.split('\n').map((l) => l.trim());
+    if (lines.length < 3 || lines.length > 8 || lines.some((l) => l.length > 80) || !(g.stays || g.score < 6)) continue;
+    g.stays = true;
+    lines.forEach((l, k) => { if (l.length > 2 && !gaps.some((x) => x.value === l || (fresh.includes(x) && l.includes(x.value)))) gaps.push({ value: l, kind: 'text', label: `Line ${k + 1}`, score: 4, key: '' }); });
+  }
+  const taken = new Set(gaps.map((g) => g.key).filter(Boolean));
+  for (const g of gaps) if (!g.key && (fresh.includes(g) || /^Line \d$/.test(g.label))) g.key = keyFor(g.label, taken);
+  return fresh;
+}
+const keysOf = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const within = (text, run) => new RegExp(`(?<![\\p{L}\\p{N}])${run.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(text);
+
 /** Whether a folder is one of several beside each other, such as one for each customer. */
 const siblings = async (file) => (await fs.promises.readdir(path.dirname(path.dirname(file)), { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory() && !e.name.startsWith('.')).length > 1;
 const keyFor = (label, taken) => { const base = labelFor(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 20) || 'text'; let k = base; for (let n = 2; taken.has(k); n++) k = `${base}_${n}`; taken.add(k); return k; };
@@ -323,6 +387,16 @@ const proofLine = (p) => `proof ${p.text}`;
 
 /** The skill as it stands with these answers: the lines and values as ever, and beside them what was understood. */
 function made(found, answers = {}) {
+  // What is called as the job is called is the same each time: "Piano lesson" as the title of the piano lesson.
+  const job = keysOf(found.name).join(' ');
+  answers = { ...answers };
+  for (const g of found.gaps) if (job && g.kind === 'text' && !answers[g.key] && keysOf(g.value).join(' ') === job) answers[g.key] = 'same';
+  // The subject of a mail that says nothing of its own goes with every one of them, when the text below it tells what it is about.
+  const typed = found.gaps.filter((g) => g.kind === 'text' && !g.stays), plain = (s) => !/\d|@/.test(s) && !/\s\p{Lu}/u.test(s);
+  for (const g of typed) if (/^(?:subject|betreff|objet|asunto|oggetto)$/i.test(g.label) && !answers[g.key] && !g.changes && plain(g.value) && typed.some((x) => x !== g && x.value.length > g.value.length && !plain(x.value) && !/@/.test(x.value))) answers[g.key] = 'same';
+  // Numbers that were typed cell by cell go together: if one of them changes, all do.
+  const cells = found.gaps.filter((g) => g.cell && g.kind === 'amount');
+  if (cells.length > 1 && (cells.some((g) => answers[g.key] === 'ask') || (cells.some((g) => g.score >= 6) && !cells.some((g) => answers[g.key])))) for (const g of cells) answers[g.key] ||= 'ask';
   const all = [...found.lines], at = [];
   const put = (l) => (all.push(l), all.length - 1);
   for (const s of found.stages) at.push({ ways: s.ways.map((w) => ({ by: w.by, lines: w.lines.map(put) })), proof: s.proof.map((p) => ({ is: p.is, line: put(proofLine(p)) })) });
@@ -361,6 +435,7 @@ function named(s, lines, w, proof, params) {
     if (e.what === 'made' && out) return `Save it as ${say(fileOf(out.text))} in ${say(dirOf(out.text))}`;
     if (e.what === 'renamed' && out && was) return `Rename ${say(fileOf(was.text))} to ${say(fileOf(out.text))}`;
     if (e.what === 'moved' && out) return `Put ${say(fileOf(out.text))} into ${say(dirOf(out.text))}`;
+    if (e.what === 'copied' && out && path.basename(e.file) !== path.basename(e.to)) return `Copy ${path.basename(e.file)} to ${say(dirOf(out.text))} and call it ${say(fileOf(out.text))}`;
     if (e.what === 'copied' && out) return `Copy ${say(fileOf(out.text))} to ${say(dirOf(out.text))}`;
     if (e.what === 'folder' && out) return `Make the folder ${say(fileOf(out.text))}`;
     if (e.what === 'gone' && was) return `Throw ${say(fileOf(was.text))} away`;

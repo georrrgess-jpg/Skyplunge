@@ -8,6 +8,7 @@ const { wanted, ready, ask, linesOf, repaired, fitting, straight } = require('./
 const { valueOf } = require('./lines');
 const { guarded, stop } = require('./checkpoint');
 const wants = require('../master/wants');
+const { crowded, offer } = require('../master/offer');
 const { gapWords, exampled } = require('../master/understand');
 const covers = require('../sense/covers');
 
@@ -79,7 +80,7 @@ class SkillTalk extends EventEmitter {
     const { rest, stage } = wants.once(asked);
     // "For all files in Downloads" is no name of a customer, so what says how many and as what is looked at first.
     const more = this.master && wants.read(rest, this.store.items, known), hit = (more && (more.list || more.scale || more.size || more.as) ? more : wanted(rest, this.store.items, this.about())) || more;
-    if (!hit) return null;
+    if (!hit || (this.master?.takes(hit.skill) && crowded(hit.skill, hit.values))) return null; // the model takes it apart, see ../master/offer.js
     if (this.master?.takes(hit.skill)) {
       if (running && !this.master.beside(hit)) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };
       const without = stage?.(hit.skill)?.id;
@@ -91,6 +92,9 @@ class SkillTalk extends EventEmitter {
     if (running) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };
     return { care: 'certain', run: () => this.go(hit.skill, hit.values, asked) };
   }
+
+  /** What the model is told of the jobs when a wish goes to it. */
+  offer(text) { return offer(text, this.store.items, { latest: this.recent() }); }
 
   /** "Watch me for a second" names nothing. */
   nameable(name) {

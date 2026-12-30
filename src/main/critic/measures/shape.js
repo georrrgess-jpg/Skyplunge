@@ -2,11 +2,14 @@
 // A second look at a solid part as an engineer who prints and builds things: what can be measured was measured while it was
 // made (../../craft/shape/checks.js); here it is held against the wish itself.
 const NUMBER = /(\d+(?:[.,]\d+)?)\s*(mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|inch(?:es)?|in\b|")/gi;
+/** "5 mm taller", "move the hole by 3 mm": a difference, which stands nowhere in what comes of it. */
+const N = `\\d+(?:[.,]\\d+)?\\s*(?:mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|inch(?:es)?|in\\b|")`;
+const DIFFERENCE = new RegExp(`${N}\\s*(?:taller|higher|wider|longer|deeper|thicker|thinner|shorter|narrower|lower|bigger|larger|smaller|more|less|further|farther|closer)\\b|\\b(?!(?:mm|cm|in|inch|inches|millimet\\w+|centimet\\w+)\\b)[a-z]+ by ${N}`, 'gi');
 const MM = (n, u) => Number(n.replace(',', '.')) * (/^(?:cm|centi)/i.test(u) ? 10 : /^(?:in|")/i.test(u) ? 25.4 : 1);
 
 /** The sizes that the wish names, in mm. “80 x 50 x 30 mm” are three. */
 function sizes(text) {
-  const all = String(text).replace(/(\d+(?:[.,]\d+)?)\s*(?:x|×|by)\s*(\d+(?:[.,]\d+)?)(?:\s*(?:x|×|by)\s*(\d+(?:[.,]\d+)?))?\s*(mm|cm|inch(?:es)?)/gi, (_, a, b, c, u) => [a, b, c].filter(Boolean).map((v) => `${v} ${u}`).join(' , '));
+  const all = String(text).replace(DIFFERENCE, ' ').replace(/(\d+(?:[.,]\d+)?)\s*(?:x|×|by)\s*(\d+(?:[.,]\d+)?)(?:\s*(?:x|×|by)\s*(\d+(?:[.,]\d+)?))?\s*(mm|cm|inch(?:es)?)/gi, (_, a, b, c, u) => [a, b, c].filter(Boolean).map((v) => `${v} ${u}`).join(' , '));
   return [...all.matchAll(NUMBER)].map((m) => ({ said: m[0], mm: MM(m[1], m[2]) }));
 }
 
