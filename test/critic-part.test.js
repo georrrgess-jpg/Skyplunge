@@ -77,7 +77,7 @@ test('a strict verdict on a text: points, three things to better, and an offer',
   assert.equal(asked, 1);
   assert.deepEqual([card.score, card.points.length, card.findings.length], ['4.5', 5, 3]);
   assert.deepEqual(card.points.map((p) => p.name), ['As asked', 'Structure', 'Substance', 'Style', 'Voice']);
-  assert.match(text, /4\.5 out of 10\. First: the first sentence: a stock phrase\. Should I better the first two\?/);
+  assert.match(text, /4\.5 out of 10\. The weakest place is the first sentence: a stock phrase\. Should I fix the first two\?/);
   assert.ok(acts.some((a) => a.label === 'Fix the first two' && a.send === 'island:critic'));
   const [job] = b.crew.past;
   assert.match(job.result, /## Better first\n1\. \*\*The first sentence\*\*: a stock phrase\. Begin with one person\./);
