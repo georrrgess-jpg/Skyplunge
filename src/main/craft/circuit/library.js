@@ -88,7 +88,7 @@ const BOARD_WORDS = { arduino: 'uno', 'arduino-uno': 'uno', uno_r3: 'uno', 'ardu
 // ---------- parts ----------
 
 // Forward voltage at 20 mA (white and blue ones are InGaN, about 3.2 V), and the colour they are drawn in.
-const LEDS = { red: [2.0, '#e5342b'], orange: [2.05, '#f5822a'], yellow: [2.1, '#f2c21a'], green: [2.2, '#2fae4a'], 'pure-green': [3.1, '#17b75a'], blue: [3.2, '#2f6fe0'], white: [3.2, '#e9eef5'], pink: [3.2, '#ee6fa8'], purple: [3.2, '#8d4fd0'], ultraviolet: [3.4, '#7a3fd0'], infrared: [1.3, '#6b5a5a'] };
+const LEDS = { red: [2.0, '#e5342b'], orange: [2.05, '#f5822a'], yellow: [2.1, '#f2c21a'], green: [2.2, '#2fae4a'], 'pure-green': [3.1, '#17b75a'], blue: [3.2, '#2f6fe0'], white: [3.2, '#e9eef5'], warm: [3.1, '#f8e3b0'], pink: [3.2, '#ee6fa8'], purple: [3.2, '#8d4fd0'], ultraviolet: [3.4, '#7a3fd0'], infrared: [1.3, '#6b5a5a'] };
 
 const P = (n, role = 'leg', ...is) => ({ n, role, is });
 const two = (more) => ({ sits: { as: 'two', span: 4 }, ...more });

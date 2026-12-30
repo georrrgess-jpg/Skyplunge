@@ -43,8 +43,16 @@ function cut(tree, z, box) {
 function inside(all, box) {
   const x = (box.min[0] + box.max[0]) / 2 + 0.0137, lo = box.min.map((v) => v - 5), hi = box.max.map((v) => v + 5), points = [[lo[0], lo[1]], [x, lo[1]], [x, hi[1]], [lo[0], hi[1]]].flatMap(([a, b]) => [[a, b, lo[2]], [a, b, hi[2]]]);
   const half = { solid: solid(points, [[0, 6, 4, 2], [1, 3, 5, 7], [0, 2, 3, 1], [2, 4, 5, 3], [4, 6, 7, 5], [6, 0, 1, 7]]) };
+  // The finished mesh is quick to cut, but its corners are rounded: where that goes wrong, the way it was made is cut instead.
+  const halved = (p) => {
+    const within = (m) => !m.open && (!m.points.length || checks.boxOf(m.points).min.every((v, k) => v > box.min[k] - 0.01)), quick = compute({ op: 'intersection', of: [{ solid: solid(p.points, p.faces) }, half] });
+    if (within(quick)) return quick;
+    if (p.faces.length > 20000) return null; // that would take too long for a picture
+    const sure = compute({ op: 'intersection', of: [p.tree, half] });
+    return within(sure) ? sure : null;
+  };
   const pale = (c) => { const n = rgb(c).map((v) => Math.round(255 - (255 - v) * 0.4)); return `#${n.map((v) => v.toString(16).padStart(2, '0')).join('')}`; };
-  return all.map((p) => { const cutColor = pale(p.color), m = compute({ op: 'intersection', of: [{ solid: solid(p.points, p.faces) }, half] }); return { ...p, points: m.points, faces: m.faces, mark: (i) => (m.faces[i].every((c) => Math.abs(m.points[c][0] - x) < 1e-4) ? cutColor : null) }; }).filter((p) => p.faces.length);
+  return all.map((p) => { const cutColor = pale(p.color), m = halved(p); return m && { ...p, points: m.points, faces: m.faces, mark: (i) => (m.faces[i].every((c) => Math.abs(m.points[c][0] - x) < 1e-4) ? cutColor : null) }; }).filter((p) => p?.faces.length);
 }
 
 /** @returns { files, pictures, facts, notes, found } */
@@ -84,12 +92,12 @@ function make({ source, title, dir, options = {} }, { step = () => {} } = {}) {
   const flat = laid.map((p) => ({ name: p.name, points: p.lies, faces: p.faces, color: p.color }));
   write(`${name}.3mf`, files.mf3(flat, title), parts.length > 1 ? 'all parts laid out for printing; opens in every slicer' : 'for printing; opens in every slicer');
   for (const p of laid) write(`${name}${parts.length > 1 ? ` - ${cleanName(p.name)}` : ''}.stl`, files.stl(p, p.name || title), parts.length > 1 ? `only ${p.name}` : 'for printing or for importing into Tinkercad');
-  const all = parts.map((p) => ({ name: p.name || title, points: p.mesh.points, faces: p.mesh.faces, color: p.color }));
+  const all = parts.map((p) => ({ name: p.name || title, points: p.mesh.points, faces: p.mesh.faces, tree: p.tree, color: p.color }));
   const box = checks.boxOf(all.flatMap((p) => p.points)), sum = (k) => got.reduce((n, g) => n + (g[k] || 0), 0), thin = Math.min(...got.map((g) => g.thin ?? Infinity));
   const long = (m) => { m = Math.max(5, Math.round(m / 5) * 5); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; }, facts = { size: `${box.size.map(mm).join(' × ')} mm` };
   if (parts.length > 1) facts.parts = parts.length;
   if (laser) Object.assign(facts, { sheet: `${[...new Set(laid.map((p) => mm(p.size[2])))].join(' and ')} mm thick, ${mm(right)} × ${mm(far)} mm for all pieces side by side` });
-  else Object.assign(facts, { volume: `${mm(sum('volume') / 1000)} cm³`, material: `about ${Math.max(1, Math.round(sum('gram')))} g of PLA`, time: `${long(sum('minutes'))} on a fast printer, ${long(sum('minutes') * 2.4)} on an older one`, support: sum('support') > 20 ? `${Math.round(sum('support'))} mm² need it` : 'none needed' });
+  else Object.assign(facts, { volume: `${mm(sum('volume') / 1000)} cm³`, material: `about ${Math.max(1, Math.round(sum('gram')))} g of PLA`, time: `${long(sum('minutes'))} on a fast printer, ${long(sum('minutes') * 2.4)} on an older one`, support: sum('support') > 20 ? `${Math.round(sum('support'))} mm² have to be held up` : 'none needed' });
   if (!laser && Number.isFinite(thin)) facts['thinnest wall'] = `${mm(thin)} mm`;
   if (play.length) facts.play = play.map((p) => `${mm(p.least)} mm between ${p.a} and ${p.b}`).join('; ');
   const values = Object.entries(shape.values).slice(0, 12).map(([k, v]) => `${k} = ${Array.isArray(v) ? v.map(mm).join(' × ') : typeof v === 'number' ? mm(v) : `“${v}”`}`.slice(0, 40));
