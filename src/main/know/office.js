@@ -12,7 +12,7 @@ const DECK = ['Add a slide', 'Tighten this slide', 'Write speaker notes'];
 
 const FORMULAS = [
   [/\b(?:look ?up|match (?:up )?|from the other (?:sheet|table)|find the price)\b/i, '=XLOOKUP(A2,Sheet2!A:A,Sheet2!B:B,"not found"); in old Excel =INDEX(Sheet2!B:B,MATCH(A2,Sheet2!A:A,0)).'],
-  [/\b(?:per|by|each) (?:category|month|person|type|group|region|store)|\bcount how many|\bhow many (?:are|have|of)\b|sum ?if|count ?if/i, 'Per group: =SUMIFS(amounts,groups,"Food"), =COUNTIFS(groups,"Food"). By month: =SUMPRODUCT((MONTH(dates)=3)*amounts).'],
+  [/\b(?:per|by|each) (?:category|month|person|type|group|region|store)|\bcount how many|\bhow many (?:are|have|of)\b|\bhow much (?:did|do|have) (?:i|we) (?:\w+ )?(?:spen[dt]|pay|paid|earn(?:ed)?)\b|sum ?if|count ?if/i, 'Per group: =SUMIFS(amounts,groups,"Food"), =COUNTIFS(groups,"Food"). By month: =SUMPRODUCT((MONTH(dates)=3)*amounts).'],
   [/\bpercent|%|\bgrowth\b|\bdifference\b|\bchange (?:from|between)\b/i, 'Growth is =(B2-A2)/A2, a share is =B2/SUM(B$2:B$9), both shown with key ctrl+shift+5.'],
   [/\bif\b.*\b(?:then|over|under|above|below|more|less)\b|\bpass or fail\b/i, '=IF(B2>=50,"Pass","Fail"); for several levels =IFS(B2>=90,"A",B2>=80,"B",TRUE,"C").'],
   [/#(?:n\/a|ref|value|div|name)|\berrors? in\b|formula (?:is|isn|does)/i, '#N/A: not found, check spaces and number-or-text. #REF!: a deleted cell. #DIV/0!: use =IFERROR(...,""). #NAME?: a typo. ####: widen the column.'],
@@ -26,9 +26,9 @@ const LATER = /\b(?:move|shift|push|postpone|put off|resched\w*)\b.*\b(?:to|unti
 const LOCKED = 'This file is locked (Protected View): nothing can be changed before press Enable Editing, and that only if the user trusts where it came from.';
 
 /** Said of mail in either Outlook, as in Gmail. */
-const UNANSWERED = /\bunanswered|\b(?:not|never|hasn[’']?t|haven[’']?t|didn[’']?t|nobody|who) (?:\w+ )?(?:answered|replied|reply|answer|responded|written back)\b|\bstill waiting|\bno (?:answer|reply)\b/i;
-const TRIAGE = /\btriage|\bimportant\b|\binbox zero|\bcatch up|\bwhat[’']?s new\b|\b(?:go|run) through (?:my |the |all )?(?:\w+ )?(?:inbox|e-?mails?|mail)|\bneeds? (?:an answer|a reply|me|my attention)/i;
-const IGNORE = /\bignore\b|\bmute\b|\b(?:leave|out of) (?:me out of )?(?:this|that) (?:conversation|thread)/i;
+const UNANSWERED = /\bunanswered|\b(?:not|never|hasn[’']?t|haven[’']?t|didn[’']?t|nobody|who) (?:\w+ )?(?:answered|replied|reply|answer|responded|written back)\b|\bstill waiting(?! .*\bfrom me)|\bno (?:answer|reply)\b/i;
+const TRIAGE = /\btriage|\bimportant\b|\binbox zero|\bcatch (?:me )?up|\b(?:reply|answer|something) from me\b|\bwhat[’']?s new\b|\b(?:go|run) through (?:my |the |all )?(?:\w+ )?(?:inbox|e-?mails?|mail)|\bneeds? (?:an answer|a reply|me|my attention)|\bdeal with\b/i;
+const IGNORE = /\bignore\b|\bstop .*\b(?:replies|this (?:thread|conversation))|\bmute\b|\b(?:leave|out of) (?:me out of )?(?:this|that) (?:conversation|thread)/i;
 const FOCUSED = /\bfocus(?:ed)? (?:in)?box|\bfocused\b|\bother tab|\btwo (?:inboxes|tabs)/i;
 
 const programs = [
@@ -144,11 +144,11 @@ const programs = [
       [IGNORE, 'Ignore: select it, press Ignore on Home (confirm): this conversation and all that still comes goes to Deleted Items. Ending it: the same button, there.'],
       [FOCUSED, 'Focused Inbox: `menu View > Show Focused Inbox` switches it on or off. An email on the wrong side: right-click, Move to Focused or Move to Other.'],
       [/\bclean ?up\b|\bredundant/i, 'Clean Up: Home, Clean Up, Clean Up Conversation or Folder: takes out emails that are quoted whole in later ones (confirm).'],
-      [/\bfind|\bsearch|\bemails? (?:from|about)|\bunread/i, 'Search: ctrl+e, then for example from:anna subject:invoice hasattachments:yes received:"last week" isread:no, enter; OR and NOT in capitals. Wider: Current Mailbox beside the box. esc clears it.'],
+      [/\bfind|\bsearch|\bwhere(?:[’']s| is| are)\b|\b(?:e-?)?mails? (?:from|about|with)|\bunread/i, 'Search: ctrl+e, then for example from:anna subject:invoice hasattachments:yes received:"last week" isread:no, enter; OR and NOT in capitals. Wider: Current Mailbox beside the box. esc clears it.'],
       [/\battach/i, 'Attachment: in the email press Attach File, then a recent one or Browse This PC and the full path. Saving: arrow on the attachment, Save As.'],
       [LATER, 'Another time for an appointment: ctrl+2, open it, change day and time, Save & Close, or Send Update when others are invited (confirm).'],
       [/\bmove\b|\bfolders?\b|\bfile (?:it|this|them)\b|\btidy/i, 'Moving mail: select (shift or ctrl for several), key ctrl+shift+v, type the folder’s name, enter. New folder: ctrl+shift+e. Archive: backspace.'],
-      [/\brules?\b|\bautomatically\b|\balways (?:move|put)/i, 'Rule: `menu on SUBJECT > Rules > Always Move Messages From`, choose the folder. All rules: Home, Rules, Manage Rules & Alerts.'],
+      [/\brules?\b|\bautomatically\b|\balways (?:move|put)|\bby themselves\b|\b(?:everything|all|mails?|e-?mails?) .*\bshould (?:go|land|be)\b/i, 'Rule: `menu on SUBJECT > Rules > Always Move Messages From`, choose the folder. All rules: Home, Rules, Manage Rules & Alerts.'],
       [/\bsignature/i, 'Signature: in a new email press Signature, press Signatures, New, name it, type it, choose it for new messages and replies, OK.'],
       [/\bout of (?:the )?office|\bautomatic repl|\bauto-?reply|\bvacation|\baway (?:message|until|from|next|this|for)|\b(?:am|be|i[’']m) away\b|\bon holiday/i, 'Away message: `menu File > Automatic Replies`, tick Send, set the dates, write it for inside and outside. Confirm before OK.'],
       [/\bschedul|\bmeeting|\binvite|\bcalendar|\bappointment/i, 'Meeting: ctrl+shift+q, title, required people, times, Teams on or off, agenda in the body. Scheduling Assistant shows who is free. Sending needs a confirm.'],
@@ -161,9 +161,9 @@ const programs = [
       [/\brecall|\bunsend|\bsent by mistake/i, 'Recall: open the sent email in its own window, File, Resend or Recall, Recall This Message. It works only inside the same company; whether read ones go too is up to its administrator. A report comes by email.'],
       [/\btasks?\b|\bto.?dos?\b/i, 'Tasks: ctrl+shift+k new task, ctrl+4 the list.'],
       [/\bprint/i, 'Print: ctrl+p, Memo Style for one email, Table Style for the list.'],
-      [/\bjunk|\bspam|\bblock\b|\bunsubscribe/i, 'Junk: right-click, Junk, Block Sender. Newsletters: press Unsubscribe above the email if it is there (confirm); never a link in what looks like spam.'],
+      [/\bjunk|\bspam|\bblock\b|\bstop (?:this|that|the) sender|\bunsubscribe/i, 'Junk: right-click, Junk, Block Sender. Newsletters: press Unsubscribe above the email if it is there (confirm); never a link in what looks like spam.'],
       [/\btemplate|\bquick parts?|\bcanned|\bsame (?:text|answer|reply|email|message) again/i, 'Text used often: select it in an email, Insert, Quick Parts, Save Selection. Then Insert, Quick Parts, its name. Whole email: File, Save As, Outlook Template.'],
-      [/\bfull|\bstorage|\bmailbox size|\bbig emails?/i, 'Big mail: search messagesize:large, sort by size. File, Tools, Mailbox Cleanup shows the total. Deleting needs a confirm.'],
+      [/\bfull|\bstorage|\bmailbox size|\b(?:big|biggest|large|largest|huge) (?:e-?)?mails?/i, 'Big mail: search messagesize:large, sort by size. File, Tools, Mailbox Cleanup shows the total. Deleting needs a confirm.'],
       [/\bsummar|\bthread|\bconversation/i, 'A long thread: open the newest email and `read`; the older ones are quoted below. Give who wants what by when.'],
     ],
   },
@@ -183,8 +183,8 @@ const programs = [
       [FOCUSED, 'Focused Inbox: gear, Mail, Layout or Message List: sort into Focused and Other, or not; Save. An email on the wrong side: right-click, Move.'],
       [/\btemplate|\bquick parts?|\bcanned|\bsame (?:text|answer|reply|e-?mail|message) again/i, 'Text used often: in a new email Message tab, My Templates (under Apps or … where it is missing), + Template, name and text, Save; a click on it puts it in.'],
       [/\bsnooz|\bremind me|\b(?:bring|show) (?:it|this|that) (?:\w+ )?(?:back|again)\b/i, 'Snooze: right-click the email, Snooze, the time; it is back on top of the inbox then, and in the folder Snoozed until then.'],
-      [/\bfind|\bsearch|\bemails? (?:from|about)|\bunread/i, 'Search: click the box on top, for example from:anna subject:invoice hasattachment:yes received:"last week", enter. Filter above the list has Unread and Has files.'],
-      [/\brules?\b|\bautomatically\b|\balways (?:move|put)/i, 'Rule: right-click an email, Rules, Create rule; or gear, Mail, Rules, Add new rule: name, condition, action, Save.'],
+      [/\bfind|\bsearch|\bwhere(?:[’']s| is| are)\b|\b(?:e-?)?mails? (?:from|about|with)|\bunread/i, 'Search: click the box on top, for example from:anna subject:invoice hasattachment:yes received:"last week", enter. Filter above the list has Unread and Has files.'],
+      [/\brules?\b|\bautomatically\b|\balways (?:move|put)|\bby themselves\b|\b(?:everything|all|mails?|e-?mails?) .*\bshould (?:go|land|be)\b/i, 'Rule: right-click an email, Rules, Create rule; or gear, Mail, Rules, Add new rule: name, condition, action, Save.'],
       [/\bsignature/i, 'Signature: gear, Accounts (or Account), Signatures; New signature, write it, choose it for new emails and replies, Save.'],
       [/\bout of (?:the )?office|\bautomatic repl|\bauto-?reply|\bvacation|\baway (?:message|until|from|next|this|for)|\b(?:am|be|i[’']m) away\b|\bon holiday/i, 'Away message: gear, Accounts (or Account), Automatic replies; switch on, set the time, write it, Save (confirm).'],
       [LATER, 'Another time for an appointment: calendar icon on the left, double-click it, change day and time, Save, or Send when others are invited (confirm).'],
@@ -192,7 +192,7 @@ const programs = [
       [/\bschedul|\bmeeting|\binvite|\bcalendar|\bappointment/i, 'Meeting: calendar icon on the left, press New event, title, invite attendees, time; Scheduling Assistant shows who is free. Sending needs a confirm.'],
       [/\blater\b|\btomorrow morning\b|\bschedule send/i, 'Sending later: the arrow next to Send, Schedule send (confirm). It goes out even with the PC switched off.'],
       [/\battach/i, 'Attachment: press Insert, press Attach file, Browse this computer, the full path, enter.'],
-      [/\bflag|\bpin\b|\bon top\b|\bcategor|\bcolou?r|\bfollow.?up/i, 'Right-click an email: Pin keeps it on top, Flag marks it to do, Categorize gives it a colour. insert flags as well.'],
+      [/\bflag|\bpin\b|\b(?:on|at the)(?: very)? top\b|\bcategor|\bcolou?r|\bfollow.?up/i, 'Right-click an email: Pin keeps it on top, Flag marks it to do, Categorize gives it a colour. insert flags as well.'],
       [/\bundo|\bunsend|\brecall/i, 'Recall: double-click the sent email, press Recall Message, OK; only inside the same company, and never from a private address. Undo send must be set up before: gear, Mail, Compose and reply, at most 10 seconds.'],
       [/\bmark\b|\bas (?:un)?read\b/i, 'Read ctrl+q, unread ctrl+u; a whole folder: right-click it, Mark all as read.'],
       [/\bunsubscribe|\bsubscriptions?/i, 'Newsletters: gear, Mail, Subscriptions lists them with Unsubscribe (private addresses), or press Unsubscribe above the email. Confirm. Links inside spam are not safe.'],
