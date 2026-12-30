@@ -53,7 +53,7 @@ const pointsOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x?.na
 /** The words of a tool were written for the model. On a page Bob speaks for himself, and to the user. */
 const plainly = (text) => String(text || '').replace(/\bBob’s (?:own )?/g, (m, at) => (at ? 'my ' : 'My ')).replace(/\bthe user’s\b/g, 'your').replace(/\bcolour/g, 'color').replace(/\bflashcard/g, 'flash card');
 const nameOf = (tool) => plainly(tool?.name).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
-const TITLE = /^\s*title:\s*(.+)$/mi, SCORE = /^\s*score:\s*([\d.]+)/mi, WRONG = /^\s*wrong:\s*(.+)$/mi;
+const TITLE = /^[ \t]*title:\s*(.+)$/mi, SCORE = /^[ \t]*score:\s*([\d.]+)/mi, WRONG = /^[ \t]*wrong:\s*(.+)$/mi;
 const markOf = (source) => (source ? createHash('sha256').update(String(source)).digest('hex').slice(0, 16) : ''); // tells one version from another
 const stampOf = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
 

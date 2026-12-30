@@ -240,3 +240,30 @@ test('what is said to Bob or about the room is no change of what was made last',
   for (const s of ['take a break', 'take me to the settings', 'now play some music', 'another question', 'less talking please', 'merge the two pdf files', 'fix my printer']) await b.talk.submit(s), await b.idle();
   assert.deepEqual(started, ['Give it a long red tail']);
 });
+
+test('an answer of nothing but empty lines does not make Bob stand still', async (t) => {
+  const b = await withCraft(t), run = b.craft.studio.during({ id: 'x' }, { key: 'pretend' }, { critic: {}, think: async () => '\n'.repeat(60000) }), from = Date.now();
+  require('../src/main/craft/source').read(await run.think([], {}));
+  b.craft.studio.over({ id: 'x' });
+  assert.ok(Date.now() - from < 1500, `${Date.now() - from} ms`);
+});
+
+test('a change is for what is being made just now, and not for the thing before it', async (t) => {
+  const b = await withCraft(t), tool = b.craft.craft.tools.get('pretend'), make1 = tool.make;
+  let go; const gate = new Promise((r) => (go = r));
+  tool.make = async (o) => { await gate; return make1(o); };
+  b.craft.shelf.all = [{ id: 'a', tool: 'pretend', title: 'Snowy Owl', request: 'an owl', brief: 'an owl', source: '1', files: [], folder: '', version: 1, at: Date.now() - 60000 }];
+  b.answers.push({ re: /a fox/, replies: [ONE, ONE, OK, OK, OK] }, { re: /scarf/, replies: ['```\ntwo\n```', '```\nthree\n```', OK, OK, OK] });
+  await b.talk.submit('make me a pretend thing of a fox');
+  await until(() => b.jobs.asides.length === 1);
+  await b.talk.submit('now add a hat');
+  assert.deepEqual(b.jobs.asides.map((j) => [j.project, j.said]), [['', ['Now add a hat']]]);
+  // And by its name the other one all the same, but not twice at once.
+  await b.talk.submit('give the snowy owl a scarf');
+  await until(() => b.jobs.asides.length === 2);
+  await b.talk.submit('give the snowy owl a longer beak');
+  assert.deepEqual(b.jobs.asides.map((j) => j.project), ['', 'a']);
+  assert.match(b.jobs.asides[1].said.join() + b.jobs.asides[1].text, /longer beak/);
+  go();
+  await until(() => !b.jobs.asides.length);
+});

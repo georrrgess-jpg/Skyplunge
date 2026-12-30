@@ -4,7 +4,8 @@
 // on a phone, presses its buttons and keys, and runs its tests where that can harm nothing, see ../program.
 const fs = require('fs');
 const path = require('path');
-const { split, about, write, reread, isTest, typeOf, TRY } = require('../program/files');
+const { hide } = require('../../code/hidden');
+const { split, about, write, reread, unmask, isTest, typeOf, TRY } = require('../program/files');
 const { wants, follows } = require('../program/wishes');
 const brief = require('../program/brief');
 const page = require('../program/page');
@@ -132,10 +133,11 @@ async function tests({ files, names, dir, main, run, signal, may, electron }) {
   return sum;
 }
 
-async function make({ source, title, options, dir, signal, step = () => {}, run, ask }) {
-  const { files } = split(source), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), electron = tool.electron();
+async function make({ source, title, options, dir, signal, step = () => {}, run, ask, project = null }) {
+  const { files, lost } = unmask(split(source).files, project), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), electron = tool.electron();
   const report = { kind, main, source: null, page: null, tests: null, trial: null, hosts: hostsOf(options) }, notes = [], tells = [], said = [];
   let pictures = [];
+  if (lost.length) tells.push(`Your key isn’t in ${lost.join(' and ')} any more. Put it in again where it says “left out”.`);
   write(files, at);
   if (names.some((n) => n.endsWith('.py'))) {
     await pythonHere();
@@ -188,7 +190,7 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
   const lines = names.reduce((n, f) => n + files.get(f).split('\n').length - 1, 0), order = [main, ...names.filter((n) => n !== main)];
   return {
     files: order.map((n) => ({ path: path.join(at, ...n.split('/')), folder: path.posix.dirname(n) === '.' ? '' : path.posix.dirname(n), what: n === main ? { web: 'open this one', script: 'the script', tool: 'the program' }[kind] : '' })),
-    pictures, report, notes, tells, words: said.join('\n\n'),
+    pictures, report, notes, tells, words: hide(said.join('\n\n')),
     facts: { files: names.length, lines, ...(report.tests && !report.tests.not ? { tests: `${report.tests.ok} of ${report.tests.ok + report.tests.failed} passed` } : {}), ...(report.page ? { pressed: count(report.page.press.pressed, 'button') } : {}) },
   };
 }
