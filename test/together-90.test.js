@@ -268,8 +268,9 @@ on('“undo that” right after a change brings back the version before, and pre
   await w.over();
   const before = w.asked.length;
   await w.tell('undo that');
-  assert.equal(last(w), 'Bringing back the version before of “poster for my yard sale”.');
-  await w.over();
+  await w.over(); // it may be back before he has said that he is at it
+  assert.ok(w.told.some((c) => c.text === 'Bringing back the version before of “poster for my yard sale”.'));
+  assert.match(last(w), /^“poster for my yard sale” is back to the version before\./);
   assert.equal(w.asked.length, before, 'without a request');
   await w.tell('what time is it?');
   await w.tell('undo that');
