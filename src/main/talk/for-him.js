@@ -6,7 +6,7 @@
 const { judge, Habits } = require('../addressed');
 const { short } = require('../tasks/words');
 const { clean } = require('../local');
-const { join, GOES_ON } = require('../listen');
+const { smallTalk } = require('../quick');
 
 const KEEPS_MS = 120e3; // lines of the last two minutes, and at most so many
 const LINES = 6;
@@ -14,7 +14,6 @@ const OPEN_MS = 14e3; // so long one word is enough for what he has shown
 const AGAIN_MS = 60e3; // who says the same again means him
 const REPEATED = 0.06; // unless it is next to impossible: a dog gets everything said twice
 const BLAME_MS = 45e3; // "I wasn't talking to you" is about what he took for his not longer ago than that
-const RIGHT_ON_MS = 1200; // what follows a sentence so soon goes on with it
 const VOICES = 5; // requests by which he knows how loud and how high they usually are
 
 const SOFT = "(?:(?:no|sorry|oh|bob|hey|wait|whoa|um+|uh+|ugh|yes|yeah|okay|ok|well)[\\s,.!]+)*";
@@ -50,25 +49,30 @@ class ForHim {
     return { level: been && has('loud') ? how.loud - middle(voices.map((v) => v.loud)) : null, tone: been && has('tone') ? how.tone - middle(voices.map((v) => v.tone)) : null, over: how?.over || 0 };
   }
 
-  scene(text, heard = {}, { known } = {}) {
+  scene(text, heard = {}, { grasp } = {}) {
     const { talk, lines } = this, { agent } = talk, now = heard.began || Date.now(), said = (by) => lines.filter((l) => l.by === by).at(-1);
     const front = talk.env?.front?.() || {}, others = said('room'), room = this.room() || {};
     const met = Math.max(talk.lastTalk || 0, agent.repliedAt || 0, talk.voice?.talking?.() ? now : 0);
     return {
       bob: agent.approval ? 'yes' : agent.running || talk.busy > 0 || agent.studio?.job ? 'works' : talk.asked || agent.offered ? 'asked' : heard.overBob ? 'talks' : 'awake',
       question: agent.approval?.question || (talk.asked || agent.offered ? agent.offered?.question || talk.lastLine : ''), job: agent.running ? agent.goal?.words() || agent.wish || '' : '',
-      known: known ?? this.known(text), quiet: met ? now - met : Infinity, room: others ? now - others.at : Infinity,
+      grasp: grasp || this.grasp(text), quiet: met ? now - met : Infinity, room: others ? now - others.at : Infinity,
       theirs: said('them')?.text || talk.said?.text, his: said('bob')?.text || talk.lastLine, others: lines.filter((l) => l.by === 'room').map((l) => l.text).join(' '),
       front: { exe: front.exe || '', title: front.title || '' }, named: (n) => !!talk.namesHere?.().some((x) => x.name.toLowerCase() === n.toLowerCase()),
       sound: room.sound || '', call: !!room.call, voice: this.voice(heard.how && { ...heard.how, over: heard.how.over ?? room.over }),
     };
   }
 
-  known(text) {
+  /** What could be done about it here: { plan: all of it is understood, skill: one of his has something to say to it, small: small talk } */
+  grasp(text) {
+    const { talk } = this;
     try {
-      return !!this.talk.knows(text);
+      return talk.weigh(() => {
+        const plan = !!talk.understand(text).complete, found = plan ? null : talk.skillFor(text), skill = !!found && !found.weak, small = !!smallTalk(text);
+        return { plan, skill, small, known: plan || skill || small || talk.knows(text) };
+      });
     } catch {
-      return false;
+      return {};
     }
   }
 
@@ -79,23 +83,22 @@ class ForHim {
 
   /** Half a sentence, while they still speak: is it so plainly for him that he may begin? */
   surely(text, heard) {
-    return this.weigh(text, heard).chance >= 0.8;
+    const plan = !!this.talk.understand(text).complete;
+    return this.weigh(text, heard, { grasp: { known: plan, plan } }).chance >= 0.8; // no skill is asked about half a sentence
   }
 
   /**
    * One sentence is over.
-   * @param before the sentence that it goes on with, when it came right after that: { text, gap }
    * @returns 'do', 'show', 'leave', or 'over' when it was about what he has shown or taken for his, and is dealt with
    */
-  hear(text, heard = {}, { before = null } = {}) {
+  hear(text, heard = {}) {
     const { talk, open } = this, t = straight(text), now = Date.now();
     if (open && now - open.at < OPEN_MS) {
       if (YES_YOU.test(t) || PLAIN_YES.test(t)) return this.yes(), 'over';
       if (NOT_YOU.test(t) || PLAIN_NO.test(t)) return this.no(), 'over';
     }
     if (NOT_YOU.test(t) && this.last && now - this.last.at < BLAME_MS) return this.sorry(), 'over';
-    const whole = before && before.gap < RIGHT_ON_MS && (GOES_ON.test(t) || /^\p{Ll}/u.test(t)) ? join(before.text, text, before.gap) : text;
-    const found = this.weigh(whole, heard, whole === text ? undefined : { known: this.known(whole) }), { passed } = this;
+    const found = this.weigh(text, heard), { passed } = this;
     // Whoever says it again means him, and had to say it twice.
     if (found.act !== 'do' && passed && now - passed.at < AGAIN_MS && clean(passed.text) && clean(passed.text) === clean(t) && passed.found.chance >= REPEATED && !this.room()?.call) {
       if (!passed.told) this.habits.learn(passed.found, true, 0.6);

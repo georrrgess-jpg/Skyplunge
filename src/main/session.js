@@ -1136,7 +1136,7 @@ class Session extends EventEmitter {
     text = read.text;
     this.emit('transcript', { text, final: true });
     if (!text || !(clean(text) || smallTalk(text))) return;
-    const whose = named ? 'do' : this.whose(text, heard, !!held);
+    const whose = named ? 'do' : this.whose(text, heard);
     if (whose === 'over') return this.setState(this.state === 'thinking' && !this.agent.running && !this.busy ? 'ready' : this.state);
     if (whose === 'leave') {
       turn.overheard = true;
@@ -1184,10 +1184,9 @@ class Session extends EventEmitter {
   }
 
   /** Was it said to him? See addressed.js. @returns 'do', 'show', 'leave', or 'over' when there is nothing left to do about it */
-  whose(text, heard, resumed = false) {
-    if (this.live?.line) return 'do';
-    const { sent } = this, before = sent && !resumed && sent.epoch === this.epoch && heard.began && sent.request === this.request ? { text: sent.text, gap: heard.began - sent.ended } : null;
-    return this.ears.hear(text, heard, { before });
+  whose(text, heard) {
+    if (this.live?.line || (isStop(text) && (this.agent.running || this.agent.approval || this.busy > 0 || heard.overBob))) return 'do'; // a stop from anybody, however far away
+    return this.ears.hear(text, heard);
   }
 
   /** It may have been for him. He says nothing and shows that he has heard it; one word or a click, and he does it. */
