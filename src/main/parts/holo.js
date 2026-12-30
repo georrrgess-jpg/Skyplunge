@@ -300,7 +300,7 @@ module.exports = (ctx) => {
 
   // ---------------------------------------------------------- what the model is asked for besides ---
   let asked = 0; // what the questions of this part have cost
-  const once = new Once({ socket: agent.socket, settings, spend: (usd, kind) => ((asked += usd), talk.addCost?.(usd, true, null, kind)) });
+  const once = new Once({ socket: agent.socket, settings, session: () => agent.thrift?.session, spend: (usd, kind, session) => ((asked += usd), talk.addCost?.(usd, true, null, kind, session)) });
   /** One small question, and never a second try. @returns what came back, or null */
   async function ask(brief, material, line, budget) {
     if (!settings.key?.() || (Number.isFinite(agent.limit) && (agent.spent || 0) + budget > agent.limit)) return null;

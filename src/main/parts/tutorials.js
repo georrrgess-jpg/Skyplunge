@@ -33,12 +33,12 @@ class FilmPanel extends WatchPanel {
 module.exports = (ctx) => {
   const { app, input, uia, eyes, talk, agent, settings, home, clip, clipboard, shell } = ctx, { nativeImage, dialog } = ctx.electron || require('electron');
   const store = new Tutorials(path.join(app.getPath('userData'), 'tutorials'));
-  const spend = (usd, kind = 'think') => talk.addCost(usd, true, null, kind);
-  const once = new Once({ socket: ctx.socket, settings, spend });
+  const session = () => agent.thrift?.session, spend = (usd, kind = 'think', asked = session()) => talk.addCost(usd, true, null, kind, asked);
+  const once = new Once({ socket: ctx.socket, settings, session, spend });
   const camera = new Camera({ eyes, input, uia, nativeImage });
   const watch = new Watch();
   const filmer = new Filmer({ watch, uia, input, camera, paused: () => agent.running, readClip: async () => ((await clip.isSecret()) ? null : clipboard.readText()) });
-  const narrator = new Narrator({ getKey: () => settings.key(), dir: path.join(app.getPath('userData'), 'voice'), spend: (usd) => spend(usd, 'speak') });
+  const narrator = new Narrator({ getKey: () => settings.key(), dir: path.join(app.getPath('userData'), 'voice'), session, spend: (usd, asked) => spend(usd, 'speak', asked) });
   const film = new Film({ ...ctx, accent: () => settings.get('accent') });
   const panel = new FilmPanel(ctx, { stop: () => finish(), cancel: () => cancel() });
 

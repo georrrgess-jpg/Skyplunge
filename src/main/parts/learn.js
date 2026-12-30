@@ -7,6 +7,6 @@ const { plain, spoken } = require('../learn/words');
 
 module.exports = (ctx) => {
   const { agent, talk, settings } = ctx;
-  const once = new Once({ socket: agent.socket, settings, spend: (usd, kind) => talk.addCost(usd, true, null, kind) });
+  const once = new Once({ socket: agent.socket, settings, session: () => agent.thrift?.session, spend: (usd, kind, session) => talk.addCost(usd, true, null, kind, session) });
   return { once, source: require('../learn/source')(ctx), subject, figure, plain, spoken };
 };

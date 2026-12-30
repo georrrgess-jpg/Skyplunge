@@ -18,10 +18,11 @@ function dataIn(text) {
 }
 
 class Once {
-  /** @param deps { socket, settings, spend(usd, kind) } */
-  constructor({ socket, settings, spend = () => {}, ...deps }) {
+  /** @param deps { socket, settings, spend(usd, kind, session), session: () => the one that is on now } */
+  constructor({ socket, settings, spend = () => {}, session = () => undefined, ...deps }) {
     this.writer = new Writer({ socket, settings, ...deps });
     this.spend = spend;
+    this.session = session;
   }
 
   /**
@@ -31,8 +32,9 @@ class Once {
    */
   async data(brief, material, ask, { signal = new AbortController().signal, onText, read = dataIn } = {}) {
     const said = `${Object.entries(material).map(([name, text]) => between(name, text)).join('\n')}\n${ask}`;
+    const session = this.session(), onCost = (usd, kind) => this.spend(usd, kind, session); // the bill may come after the next one has begun
     for (let i = 0; i < 2; i++) {
-      const { text } = await this.writer.sure(said, { signal, search: 'off', brief: `${brief}\n${RULES}`, asked: ask, raw: true, onText, onCost: this.spend });
+      const { text } = await this.writer.sure(said, { signal, search: 'off', brief: `${brief}\n${RULES}`, asked: ask, raw: true, onText, onCost });
       const got = read(text);
       if (got) return got;
       if (signal.aborted) return null;

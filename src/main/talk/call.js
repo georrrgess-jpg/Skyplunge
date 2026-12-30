@@ -182,6 +182,7 @@ class Call extends EventEmitter {
     if (this.line || this.ringing || (this.talk.gate && !named) || !this.may()) return;
     const { agent } = this;
     const phone = (this.ringing = new this.Phone({ key: this.settings.key(), voice: VOICES[this.voice], instructions: INSTRUCTIONS, input: before(agent.history, this.situation()) }));
+    phone.session = agent.thrift?.session; // its last account can come after he was woken again
     phone.on('sound', (pcm) => this.line === phone && this.sound(pcm));
     phone.on('said', (t) => this.line === phone && this.said(t));
     phone.on('task', (id) => this.line === phone && this.task(id));
@@ -306,7 +307,7 @@ class Call extends EventEmitter {
     phone.booked = seconds;
     const usd = (more / 60) * PER_MINUTE;
     this.allowance.spend(usd);
-    this.emit('cost', usd);
+    this.emit('cost', usd, phone.session);
   }
 
   /** The app is about to be gone, and nobody will hear the last account. */

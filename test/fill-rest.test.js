@@ -173,6 +173,11 @@ test('Days that can be read in two ways are asked about, and a 13th settles it',
   assert.deepEqual(look('01/01/2026','02/02/2026','03/04/2026','25/12/2026').question,{ i:2, choices:['2026-03-04','2026-04-03'] });
   // Neither way reads both of them, so nobody is told a day that may be wrong.
   assert.deepEqual(look('01/01/2026','02/02/2026','13/02/2026','12/25/2026').cells.slice(2).map(([v]) => v),['','']);
+  // And he says which two do not go together.
+  assert.deepEqual(look('01/01/2026','02/02/2026','13/02/2026','12/25/2026').mixed,['13/02/2026','12/25/2026']);
+  const chosen = new Filling({ rows:[['Date'],['13/02/2026'],['03/04/2026'],['12/25/2026']], heads:true, target:1, typed:[[0,'2026-02-13'],[1,'2026-04-03']] }).look();
+  assert.deepEqual([chosen.left,chosen.mixed],[[2],['13/02/2026','12/25/2026']]);
+  for (const days of [['01/01/2026','02/02/2026','13/02/2026',''],['01/01/2026','02/02/2026','12/25/2026','soon'],['01/01/2026','02/02/2026','13/02/2026','25/12/2026']]) assert.equal(look(...days).mixed,null,days.join());
 });
 
 test('Per cent are parts of a hundred when they are multiplied, taken off or worked out', () => {

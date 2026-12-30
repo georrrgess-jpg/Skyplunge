@@ -6,10 +6,12 @@ const { Vault } = require('../connect/vault');
 const { ownerOf } = require('../browser-link/activity');
 const { reviewed, parse, clean, email } = require('./booking');
 const { command, answer, filter, timeline, combine, mergeStatus, bound } = require('./plan');
-const { travelDay, provider, carrier, offer } = require('./status');
+const { departureDay, travelDay, provider, carrier, offer } = require('./status');
 const { mailboxes, accountOf, search, open, updates } = require('./mail');
 const { DAY } = require('./time');
 const INTERVAL = 15 * 60e3;
+// Which words a trip's checks were agreed to with. An approval that carries no such mark was given for "each departure day".
+const LANDED = 'until landed';
 const full = 'Save up to 24 trips. Remove one before adding another.';
 function keeper(ctx, { now = Date.now, paid, readStatus = provider(ctx, paid) } = {}) {
   const electron = ctx.electron || require('electron'), { agent, home, talk } = ctx;
@@ -55,13 +57,25 @@ function keeper(ctx, { now = Date.now, paid, readStatus = provider(ctx, paid) } 
     });
     return selected = summaries.reverse().sort((a, b) => a.next - b.next)[0]?.id;
   }
+  /** An older approval that could be made wider. Asked on the page only, and no more once it was answered. */
+  const offers = (trip) => !!trip.watching && trip.terms !== LANDED && !trip.answered &&
+    trip.legs.some((r) => r.kind === 'flight' && carrier(r.number) && (r.finish || r.begin) > now());
+  /** What he would do, in the words that are put to them. */
+  function question(trip, mailId) {
+    const watches = trip.legs.filter((r) => r.kind === 'flight' && carrier(r.number));
+    const sites = [...new Set(watches.filter((r) => r.statusUrl).map((r) => new URL(r.statusUrl).hostname))];
+    if (!watches.length || !mailId && !sites.length && !paid) throw Error('Choose a connected mailbox or add an airline status result link to a supported flight.');
+    const mailbox = mailId && accountOf(ctx, mailId).a;
+    const scope = [mailbox && 'read matching airline updates in ' + mailbox.address, sites.length && 'read public results at ' + sites.join(', '), paid && 'check the flight provider'].filter(Boolean).join(' and ');
+    return { mailbox, text: 'From a few hours before each flight until it has landed, ' + scope + ' every 15 minutes while Bob runs?' };
+  }
   function view() {
     safe();
     const id = pick(), trip = id && read(id);
     const plan = trip && timeline(trip, now());
     return {
       trips: mine().map(({ id }) => ({ id, name: read(id).name })).reverse(), id, mailboxes: mailboxes(ctx),
-      ...(trip && { name: trip.name, revision: entry(id).revision, watching: trip.watching, mailId: trip.mailId, checked: trip.checked,
+      ...(trip && { name: trip.name, revision: entry(id).revision, watching: trip.watching, landing: trip.terms === LANDED, offer: offers(trip), mailId: trip.mailId, checked: trip.checked,
         report: trip.report, margin: trip.margin, plan, highlights: query.kind || query.day ? filter(plan.rows, query, now()).map((r) => r.id) : [], query }),
     };
   }
@@ -100,7 +114,7 @@ function keeper(ctx, { now = Date.now, paid, readStatus = provider(ctx, paid) } 
         };
         let tried = 0, found = 0, changed = false, failed = 0;
         for (const leg of trip.legs) {
-          if (!travelDay(leg, time)) continue;
+          if (!(trip.terms === LANDED ? travelDay : departureDay)(leg, time)) continue;
           check();
           let site, mail;
           if (leg.statusUrl || paid) {
@@ -218,24 +232,36 @@ function keeper(ctx, { now = Date.now, paid, readStatus = provider(ctx, paid) } 
         case 'watch': {
           const trip = same(data);
           if (data.on === true) {
-            const watches = trip.legs.filter((r) => r.kind === 'flight' && carrier(r.number));
-            const sites = [...new Set(watches.filter((r) => r.statusUrl).map((r) => new URL(r.statusUrl).hostname))];
-            if (!watches.length || !data.mailId && !sites.length && !paid) throw Error('Choose a connected mailbox or add an airline status result link to a supported flight.');
-            const mailbox = data.mailId && accountOf(ctx, data.mailId).a;
-            const scope = [mailbox && 'read matching airline updates in ' + mailbox.address, sites.length && 'read public results at ' + sites.join(', '), paid && 'check the flight provider'].filter(Boolean).join(' and ');
-            const response = await agent.askApproval('From a few hours before each flight until it has landed, ' + scope + ' every 15 minutes while Bob runs?', { local: true });
+            const { mailbox, text } = question(trip, data.mailId), response = await agent.askApproval(text, { local: true });
             guard();
             if (!response.yes) return view();
             if (mailbox?.box.pass) await mailbox.box.pass.ensure('mailRead', 'I need to read matching airline messages to check for schedule changes on travel days.');
             guard();
             same(data);
             trip.mailId = mailbox?.id || '';
+            trip.terms = LANDED;
           }
           pending?.abort();
           trip.watching = data.on === true;
           save(data.id, trip);
           if (trip.watching) { running.checking = true; await poll(data.id); }
           guard();
+          break;
+        }
+        // Checks that run already, and were agreed to for the day of departure only.
+        case 'follow': {
+          const trip = same(data);
+          if (!offers(trip)) break;
+          if (data.on === true) {
+            const response = await agent.askApproval(question(trip, trip.mailId).text, { local: true });
+            guard();
+            if (!response.yes && response.why) return view(); // stopped or another question came between: that was no answer
+            same(data);
+            if (response.yes) trip.terms = LANDED;
+          }
+          trip.answered = true;
+          pending?.abort();
+          save(data.id, trip);
           break;
         }
         case 'check': same(data); running.checking = true; await poll(data.id); guard(); break;

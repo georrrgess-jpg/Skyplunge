@@ -173,12 +173,14 @@ function provider(ctx, paid) {
     return observe(text, leg, paid ? 'Flight provider' : 'Airline site', now);
   };
 }
+/** What an approval in the older words speaks of: the day of departure where the flight leaves, and no more. */
+const departureDay = (leg, now) => leg.kind === 'flight' && local(now, leg.zone).slice(0, 10) === leg.start.slice(0, 10);
 /** From the evening before an early flight until it has landed, also when that is after midnight or later than booked. */
 function travelDay(leg, now) {
   if (leg.kind !== 'flight') return false;
   const { begin, finish, cancelled, delayed } = leg.live || {};
   const landed = Math.max(leg.finish || leg.begin, finish || 0, (begin || leg.begin) + (leg.finish || leg.begin) - leg.begin);
   const until = Math.min(landed + (delayed && !finish ? 6 : 1) * HOUR, leg.begin + 48 * HOUR);
-  return local(now, leg.zone).slice(0, 10) === leg.start.slice(0, 10) || now >= leg.begin - 6 * HOUR && now <= (cancelled ? leg.begin : until);
+  return departureDay(leg, now) || now >= leg.begin - 6 * HOUR && now <= (cancelled ? leg.begin : until);
 }
-module.exports = { carrier, flightNumber, official, statusAddress, statusRequest, publicReader, observe, provider, travelDay, offer };
+module.exports = { carrier, flightNumber, official, statusAddress, statusRequest, publicReader, observe, provider, departureDay, travelDay, offer };

@@ -3,6 +3,12 @@
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { home } = require('./own-home');
+const { Vault } = require('../src/main/connect/vault');
+const { ownerOf } = require('../src/main/browser-link/activity');
+const { parse, reviewed } = require('../src/main/trips/booking');
 const { open, clean, skip } = require('./documents-home');
 const sample = 'Flight AA123 JFK to LHR\nDeparture: 2027-06-03 20:00\nArrival: 2027-06-04 08:00\nBooking reference: TEST42\n' +
   'Train 9034\nFrom: London\nTo: Paris\nDeparture: 2027-06-04 08:15 Europe/London\nArrival: 2027-06-04 12:20 Europe/Paris\n' +
@@ -69,5 +75,39 @@ test('A refresh or a changed choice in Trip Keeper leaves the cursor and unfinis
   assert.ok(await quote.isVisible());
   assert.equal(await at(), 'Quoted option with route, times and total');
   assert.equal(await quote.evaluate((e) => e.selectionStart), 3);
+  r.fine();
+});
+
+test('An older approval is widened from a line on the page, asked once and never by itself', { skip, timeout: 60000 }, async (t) => {
+  // What an older Bob had saved, with a flight that is still ahead.
+  const dir = fs.mkdtempSync(path.join(home, 'trips-old-')), day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('#' + Buffer.from(s).toString('base64')) };
+  const legs = parse(sample.split('\n').slice(0, 4).join('\n').replace('2027-06-03', day(20)).replace('2027-06-04', day(21))).map(reviewed);
+  legs[0].statusUrl = 'https://www.aa.com/flightstatus?flight=AA123';
+  const old = { legs, name: 'Paris', margin: 45, mailId: '', watching: true };
+  new Vault({ file: path.join(dir, 'trips-private.json'), safe }).add({ kind: 'trip', owner: ownerOf({ settings: { key: () => '' } }), count: 1, watching: true, revision: 1 }, old);
+  const r = await open(t, { page: 'trips', also: ['trips'], width: 470, theme: 'light', key: false, dir }), { p } = r, asked = [];
+  r.ctx.agent.askApproval = async (what) => { asked.push(what); return { yes: true }; };
+  const line = p.getByText('Shall I also follow each flight until it has landed?');
+  await line.waitFor();
+  assert.match(await p.locator('.trip-page').innerText(), /Every 15 minutes on each departure day/);
+  assert.equal(asked.length, 0);
+  await clean(r, 'Trip Keeper older approval');
+  await r.press('Until it has landed');
+  await line.waitFor({ state: 'detached' });
+  assert.match(asked[0], /until it has landed, read public results at www\.aa\.com/);
+  assert.match(await p.locator('.trip-page').innerText(), /until the flight has landed/);
+  r.fine();
+});
+
+test('Finish It says which two days do not go together', { skip, timeout: 60000 }, async (t) => {
+  const r = await open(t, { page: 'finish', also: ['finish'], width: 1180, theme: 'dark', key: false }), { p } = r;
+  await p.getByLabel('Or paste it here').first().evaluate((e) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'Booked\tDay\n01/01/2026\t2026-01-01\n02/02/2026\t2026-02-02\n13/02/2026\t\n12/25/2026\t');
+    e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await p.getByText('“13/02/2026” begins with the day and “12/25/2026” with the month').waitFor();
+  assert.match(await p.locator('.fill-status').innerText(), /2 left open\..*can’t be sure of the open ones\. Write those yourself\./s);
   r.fine();
 });

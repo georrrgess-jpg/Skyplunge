@@ -7,10 +7,11 @@ const LETTERS_A_SECOND = 15, USD_A_SECOND = 20 * 20 / 1e6; // twenty pieces of s
 const BYTES_A_SECOND = 48000; // 24 kHz, 16 bit
 
 class Narrator {
-  /** @param deps { getKey, dir: where the lines are that need no making, spend(usd), Voice } */
-  constructor({ getKey, dir, spend = () => {}, Voice: Kind = Voice }) {
+  /** @param deps { getKey, dir: where the lines are that need no making, spend(usd, session), session: () => the one that is on now, Voice } */
+  constructor({ getKey, dir, spend = () => {}, session, Voice: Kind = Voice }) {
     this.voice = new Kind({ getKey, mode: () => 'natural', dir });
-    this.voice.on('cost', (usd) => spend(usd));
+    this.voice.session = session;
+    this.voice.on('cost', (usd, asked) => spend(usd, asked));
   }
 
   /** What it is going to cost, about. */

@@ -19,6 +19,17 @@ function widest(options) {
   const all = options[0].results.map((_,i) => options.find((o) => o.results[i])?.results[i]);
   return options.find((o) => o.results.every((v,i) => (v || undefined) === (all[i] || undefined)));
 }
+/** A column that begins some days with the day and others with the month, such as 13/02 and 12/25. @returns one of each, or null */
+function mixed(rows,rule) {
+  if (rule?.op !== 'date') return null;
+  let day, month;
+  for (const row of rows) {
+    const s = (row[rule.col] || '').trim(), [, a, b] = /^(\d{1,2})[-./](\d{1,2})[-./]\d{2,4}$/.exec(s) || [];
+    if (a > 12 && b <= 12) day ??= s;
+    if (b > 12 && a <= 12) month ??= s;
+  }
+  return day && month ? [day,month] : null;
+}
 class Filling {
   /** @param s { rows, heads?: is the first row the headings, target, name, typed: [[row, text]], ... } what else comes along is kept */
   constructor({ rows, heads, target, name = '', typed = [], rule = null, ...from }) {
@@ -89,7 +100,7 @@ class Filling {
     });
     const left = first && !question ? cells.flatMap(([v],i) => (v ? [] : [i])) : [];
     const count = cells.filter(([,by]) => by === 'guess').length;
-    return { cells, count, left, label:first && !question ? first.label : '', alone, examples:edits.length,
+    return { cells, count, left, label:first && !question ? first.label : '', alone, mixed:left.length ? mixed(this.rows,first.rule) : null, examples:edits.length,
       question, unknown:edits.length > 1 && !first, helped:!!this.rule };
   }
   /** The examples as they would go to OpenAI, or null when something in them is private. */

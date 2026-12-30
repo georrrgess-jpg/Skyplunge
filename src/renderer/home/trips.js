@@ -104,7 +104,7 @@ export async function mount(el, { ui, call, on, go }) {
         setLine(op === 'save' ? 'Your local timeline is ready.' : op === 'quote' ? 'I checked this fare against your schedule.' : '', 'good');
       }
       draw(before === mode ? was : undefined);
-      if (!['check', 'watch', 'view'].includes(op) || state.highlights?.length) jump();
+      if (!['check', 'watch', 'follow', 'view'].includes(op) || state.highlights?.length) jump();
     } catch (e) { if (!gone) { setLine(e.message, 'bad'); line.scrollIntoView({ block: 'nearest' }); } }
     finally {
       busy = false;
@@ -202,10 +202,12 @@ export async function mount(el, { ui, call, on, go }) {
     if (!state.plan.rows.some((r) => r.kind === 'flight')) return;
     const box = mailbox(state.mailId || '', () => {}, 'Airline pages only');
     return panel(strip(title('Travel-day checks'), h('span', { class: 'trip-pill' }, state.watching ? 'On' : 'Off')),
-      text('Every 15 minutes from a few hours before each departure until the flight has landed, while Bob runs. Choose a mailbox for matching airline updates or add a public status result link to a flight. No login or booking code is sent to an airline page.'),
+      text('Every 15 minutes ' + (state.watching && !state.landing ? 'on each departure day' : 'from a few hours before each departure until the flight has landed') + ', while Bob runs. Choose a mailbox for matching airline updates or add a public status result link to a flight. No login or booking code is sent to an airline page.'),
       h('details', {}, h('summary', {}, 'Supported airlines and limits'), text('AA, UA, DL, WN, B6, BA, LH, AC, AF, KL, EK, QF, AS, VS and SQ. Use the result page for a single flight, with the flight number and date in view. Some sites require a form or block automatic checks. Email senders can be forged. Confirm changes with the airline.')),
       state.watching ? text((state.mailboxes.find((m) => m.id === state.mailId)?.address || (state.mailId ? 'Reconnect the mailbox' : 'Airline pages only')) +
         ' · ' + (state.checked ? new Date(state.checked).toLocaleString() + ' · ' + state.report : 'Waiting for departure day')) : label('Update source', box),
+      state.offer && stack(text('Shall I also follow each flight until it has landed? So far you agreed to the departure day only.'),
+        strip(button('Until it has landed', () => work('follow', { ...scope(), on: true })), button('Departure day only', () => work('follow', { ...scope(), on: false }), 'quiet'))),
       strip(state.watching && control('Check now', 'check', scope()), button(state.watching ? 'Stop checks' : 'Enable travel checks', () => work('watch', { ...scope(), mailId: box.value, on: !state.watching }))));
   }
   function plan() {
