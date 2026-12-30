@@ -281,7 +281,7 @@ function bindAgent(ctx, host, ledger, check, occupied, { patience = DECIDE } = {
         await act(el, 'fill', { value: fit.value, over: el.full === true, wait: send ? 'short' : 'normal',
           // Their day in the form that the box wants is still what they said.
           ...(fit.value !== value && { said: more.said + '\n' + fit.value }) });
-        if (el.suggests && !send) {
+        if (el.suggests && !send && el.act !== 'search') { // what a search box suggests is only a guess at what they want to look for
           const hit = await entry(fit.value, before);
           if (hit.el) await act(hit.el, 'click');
           else if (hit.open.length) batch.notes.push('It is written there. The page suggests entries, and none was plainly that one: press the right one.');
