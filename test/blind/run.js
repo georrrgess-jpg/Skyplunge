@@ -37,8 +37,9 @@ async function send(input, job, { judge = false } = {}) {
     pics.push(file);
     return `[picture: ${file}]`;
   }).join('\n\n');
-  // Whoever answers has read the brief and written the source itself, so only what is new is handed over; the count is of everything.
-  const news = judge || !job.turns.length ? input.map((m) => `## ${m.role}\n\n${text(m)}`).join('\n\n') : `## user\n\n${text(from)}`;
+  // Whoever answers has read the brief and written a whole source itself, so only what is new is handed over; the count is of everything.
+  const later = !judge && job.turns.length, changed = /^```change/m.test(job.turns.filter((t) => !t.judge).at(-1)?.answer || '') && input.at(-2)?.role === 'assistant';
+  const news = !later ? input.map((m) => `## ${m.role}\n\n${text(m)}`).join('\n\n') : [changed && `## The source as it is now\n\n${text(input.at(-2))}`, `## user\n\n${text(from)}`].filter(Boolean).join('\n\n');
   const tokens = input.reduce((s, m) => s + m.content.reduce((k, b) => k + (b.type === 'input_image' ? 700 : textTokens(b.text || '')), 0), 0);
   fs.writeFileSync(path.join(at, `${n}.ask.tmp`), judge ? `(This one is a question of its own. Forget what you made: judge what you see as a stranger.)\n\n${news}` : news);
   fs.renameSync(path.join(at, `${n}.ask.tmp`), path.join(at, `${n}.ask.md`));

@@ -33,6 +33,10 @@ function read(source, seen, title = 'Film') {
   for (const f of wants) if (!FOR.includes(f)) bad.push(`for: “${f}” is none of ${FOR.join(', ')}`);
   // Short forms that everybody writes.
   for (const c of Array.isArray(raw.clips) ? raw.clips : []) if (c && typeof c === 'object') { if (typeof c.cross === 'string') c.cross = { kind: c.cross }; if (typeof c.cross === 'number') c.cross = c.cross ? { seconds: c.cross } : null; if (typeof c.zoom === 'number') c.zoom = [c.zoom, c.zoom]; if (c.gain === null || c.gain === false || /^(?:mute|muted|none|silent)$/i.test(c.gain)) c.gain = 'off'; if (c.sound === false) { delete c.sound; c.gain = 'off'; } }
+  for (const c of [raw.clips].flat()) if (typeof c?.cross?.kind === 'string') {
+    const kind = c.cross.kind.toLowerCase(), as = { fade: 'dissolve', crossfade: 'dissolve', 'cross fade': 'dissolve', 'cross dissolve': 'dissolve', 'fade to black': 'dip', 'dip to black': 'dip', slide: 'wipe', push: 'wipe' }[kind];
+    if (/^(?:hard |straight |plain |jump )?cut$|^none$|^$/.test(kind)) c.cross = null; else if (as) c.cross = { ...c.cross, kind: as };
+  }
   if (Array.isArray(raw.captions)) raw.captions = { from: 'list', list: raw.captions };
   if (raw.voice === true) raw.voice = 'clean'; else if (raw.voice === false) raw.voice = 'as it is';
   const UP = { vertical: '9:16', upright: '9:16', portrait: '9:16', landscape: '16:9', wide: '16:9', square: '1:1' }[String(raw.shape).toLowerCase()];

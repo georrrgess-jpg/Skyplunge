@@ -1,15 +1,16 @@
 'use strict';
 // Films from the user's own clips: Bob looks at them first, the model writes an edit list as an editor would, and Bob makes the finished
 // film of it, and a timeline for DaVinci Resolve or Premiere to go on with. What an edit list may say is in ../film/edit.js.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { pick } = require('../film/media');
-const look = require('../film/look');
-const { read } = require('../film/edit');
-const { film } = require('../film/render');
-const T = require('../film/timelines');
-const { stamp } = require('../film/list');
-const { work } = require('../audio/work');
+const { pick } = late(() => require('../film/media'));
+const look = late(() => require('../film/look'));
+const { read } = late(() => require('../film/edit'));
+const { film } = late(() => require('../film/render'));
+const T = late(() => require('../film/timelines'));
+const { stamp } = late(() => require('../film/list'));
+const { work } = late(() => require('../audio/work'));
 const { script, QUESTION } = require('../audio/hear');
 const ff = require('../film/ffmpeg');
 const wishes = require('../film/wishes');

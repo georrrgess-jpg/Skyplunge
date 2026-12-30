@@ -1,10 +1,11 @@
 'use strict';
 // Decks for Anki and Quizlet: from the user's notes, or from a topic. Bob writes the file himself, so neither program has to be
 // here. "Make flashcards about X" and "quiz me" are not for this: those cards Bob keeps and asks himself, see ../../study.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { read, plain, blanks } = require('../cards/deck');
-const { write, txt, quizlet } = require('../cards/package');
+const { read, plain, blanks } = late(() => require('../cards/deck'));
+const { write, txt, quizlet } = late(() => require('../cards/package'));
 const { nameOf } = require('../shelf');
 
 const EXT = /\.(?:pdf|docx|pptx|odt|odp|txt|md|markdown|rtf|html?|epub|ipynb|tex)$/i, ALL = 1500000, MOST = 60000;
@@ -187,7 +188,7 @@ module.exports = {
   name: 'Study decks',
   makes: 'flashcard decks to import into Anki or Quizlet',
   asks: '',
-  words: true,
+  words: 'judge',
   critic: 'cards',
   brief: BRIEF,
   more,

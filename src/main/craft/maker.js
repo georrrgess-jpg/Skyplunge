@@ -17,6 +17,7 @@ const FEED = 3200; // letters of a message of the program that the model gets
 const NEXT = 768; // pixels: the longer side of a second picture, which only adds to the first
 const PRAISE = 8.5; // a maker that gives itself so much at the first look is not believed without a second one
 const SHOWN = 4; // pictures of what the user has named, before the first word
+const FULL = /\bENOSPC\b|No space left on device|not enough space on the disk/i; // whatever the model writes, it would not help
 const ASKS = 4; // findings that go back in one round: more at a time are mended worse
 
 /** @param judge who gives the verdicts: 'other', 'self', or '' when nobody does. The same for every job with this tool at this level, as the cache wants it. */
@@ -143,7 +144,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     try {
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
-      else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true, inner: true });
+      else throw Object.assign(new Error(project && !last && reply.done ? 'Nothing has been changed yet. They know it as it is and asked for this, so they want more of it than there is: change it so that they notice. If it really can’t be, answer cannot with what it does already.' : 'There was no source in that. Answer with one fenced block.'), { mend: true, inner: true });
       if (EMPTY.test(source)) throw Object.assign(new Error('There are thousands of blanks in a row in it. Write it without them.'), { mend: true, inner: true });
       const bad = tool.check?.(source, { options, ready, request, project }) || [];
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true, inner: true });
@@ -176,6 +177,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       course.sent++;
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
+      if (e.mend && FULL.test(e.message)) e = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' });
       if (!e.mend) { if (enough(e)) break; throw e; }
       if (++mends > MENDS) { if (versions.length) break; throw new Error(e.inner ? 'I couldn’t get it to work. I tried it several ways.' : `I couldn’t get it to work: ${e.message.split('\n')[0].slice(0, 160)}`); }
       fault = e.message;
@@ -183,9 +185,10 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     }
   }
   if (!versions.length) throw new Error('I couldn’t make it.');
-  // The last change has not been seen by anybody yet: a small look at both, side by side, before it may take the place of the other.
+  // What can be measured of a sound or a circuit has been measured by now, and nobody hears it in a picture. For everything else:
+  // the last change has not been seen by anybody yet: a small look at both, side by side, before it may take the place of the other.
   const end = versions.at(-1), before = versions.length > 1 ? critic.best(versions.slice(0, -1)) : null;
-  if (!cut && glance && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
+  if (!cut && glance && tool.glance !== false && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
   const pick = course.best;
   if (cut) pick.tells = [...(pick.tells || []), 'I was interrupted before I had looked it over to the end, so have a look at it yourself.'];
   // What takes long and nobody has to look at, such as the files for a printer, is only made of the version that stays.

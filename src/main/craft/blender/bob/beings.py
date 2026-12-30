@@ -365,6 +365,7 @@ def _being(name, body, extra, J, height, at, rot, on):
       scaled[k] = [x * f if isinstance(x, Vector) else (x[0], *(y * f for y in x[1:])) for x in v]
     else:
       scaled[k] = v
+  g['bob_key'] = g.name  # it keeps this when somebody gives it another name
   ANCHORS[g.name] = dict(points=scaled, body=body, size=f)
   g['bob_being'] = True
   return g
@@ -372,7 +373,7 @@ def _being(name, body, extra, J, height, at, rot, on):
 
 def anchor(being, name='neck'):
   """Where something is on an animal or a person, in the world: neck, head, nose, chest, hip, left hand, right hand, tail."""
-  a = ANCHORS[being.name]['points']
+  a = ANCHORS[being.get('bob_key', being.name)]['points']
   p = a.get(name.replace(' ', '_'), a.get(name))
   if isinstance(p, list):
     p = p[-1]
@@ -383,7 +384,7 @@ def anchor(being, name='neck'):
 
 def wear(being, what='scarf', color='#c9281f', mat=None):
   """Dresses an animal or a person: scarf, collar, bow tie, hat, top hat, cap, beanie, party hat, crown, glasses, sunglasses, backpack, cape."""
-  A = ANCHORS[being.name]
+  A = ANCHORS[being.get('bob_key', being.name)]
   a, body = A['points'], A['body']
   n, r, way, hc, hr = a['neck'], a['neck_r'], a['neck_way'], a['head'], a['head_r']
   person_ = 'left_hand' in a
@@ -635,6 +636,7 @@ def _fish(k, length, at, colors, rot, eyes):
   g.location = vec(at)
   if rot is not None:
     g.rotation_euler = base.euler(rot)
+  g['bob_key'] = g.name  # it keeps this when somebody gives it another name
   ANCHORS[g.name] = dict(points={a: (b * f if isinstance(b, (Vector, float)) and a != 'neck_way' else [x * f for x in b] if isinstance(b, list) else b) for a, b in J.items()}, body=body, size=f)
   g['bob_being'] = True
   return g
@@ -826,7 +828,7 @@ def _hair(kind, color, hc, hr, shz, head, beard):
 
 def rig(being):
   """Gives an animal or a person a skeleton. Every bone can then be turned with pose() and moved with act()."""
-  A = ANCHORS[being.name]
+  A = ANCHORS[being.get('bob_key', being.name)]
   if A.get('rig'):
     return A['rig']
   a = A['points']
@@ -944,7 +946,7 @@ def act(being, what='idle', seconds=4, to=None, speed=1.0):
     raise ValueError(f'it can {", ".join(T)}')
   T = max(0.2, seconds / max(1, round(seconds / (T[what] / speed))))
   four = any(b.startswith('front') for b in bones)
-  a, z0 = ANCHORS[being.name]['points'], being.location.z
+  a, z0 = ANCHORS[being.get('bob_key', being.name)]['points'], being.location.z
   high = bounds(being).size.z
   for i in range(0, n + 3, 3):
     p, f = 2 * math.pi * i / fps / T, 1 + i

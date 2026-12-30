@@ -78,7 +78,7 @@ class SenseSkill {
     const real = 'spoken' in about;
     if (!this.cards() || (real && !this.own())) return null;
     const found = this.find(text, about);
-    if (!real) return found && { care: found.care || 'certain', run: found.run };
+    if (!real) return found && { care: found.care || 'certain', run: found.run, means: found.means }; // what it means tells ./covers.js that a limit was read
     const { asked, did } = this;
     this.asked = null; // whatever they say, it was the answer
     const wrong = correction(text);
@@ -102,7 +102,7 @@ class SenseSkill {
     if (more) return { run: more, care: 'soon', more: true };
     const s = this.read(text);
     if (!s || !this.can(s) || (running && LATER.test(text))) return null;
-    return { run: () => this.make(s, text) };
+    return { run: () => this.make(s, text), means: s };
   }
 
   words(text) {

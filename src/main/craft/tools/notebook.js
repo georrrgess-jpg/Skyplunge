@@ -3,10 +3,11 @@
 // really run when there is a Python on the PC: out of sight, without the internet, with a copy of the one file that was named.
 // What it may do is a list in ../notebook/names.json, kept by ../notebook/runner.py. R and MATLAB files are read by the
 // program there, if there is one, but not run.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
 const { split, ipynb, rmd, plainR, html, told, codeOf } = require('../notebook/cells');
-const { preview } = require('../notebook/data');
+const { preview } = late(() => require('../notebook/data'));
 const programs = require('../notebook/programs');
 const given = require('../study/given');
 

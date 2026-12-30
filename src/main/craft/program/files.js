@@ -6,8 +6,10 @@
 //   <!doctype html>
 //   === js/game.js ===
 //   'use strict';
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { hide, GONE } = require('../../code/hidden');
 
 const HEAD = /^={3} ?([^=\n]{1,120}?) ?={3}[ \t]*$/;
 const KINDS = new Set(['web', 'script', 'tool']);
@@ -15,6 +17,7 @@ const KINDS = new Set(['web', 'script', 'tool']);
 const TYPES = new Set(['html', 'css', 'js', 'mjs', 'cjs', 'json', 'svg', 'md', 'txt', 'csv', 'tsv', 'py', 'ps1', 'sql', 'toml', 'ini', 'yml', 'yaml', 'webmanifest', 'xml', 'example', 'sh', 'ts']);
 const BARE = new Set(['.gitignore', '.editorconfig', 'license', 'dockerfile', 'makefile']);
 const MOST_FILES = 40, MOST_LETTERS = 400000;
+const MARK = /\[left out [0-9a-f]{6}\]/;
 const TRY = 'try/'; // made-up things to try a script on; they are not handed over
 
 const typeOf = (name) => path.posix.extname(name).slice(1).toLowerCase();
@@ -76,6 +79,26 @@ function write(files, dir) {
  * The source as it is in the user's folder now, when they have changed something in it since. Their work goes on being part of it.
  * @returns the source, or '' when it cannot be told any more
  */
+const markOf = (project, value) => `[left out ${crypto.createHash('sha256').update(`${project.folder}\n${value}`).digest('hex').slice(0, 6)}]`;
+/** The text with a mark for each key that they have written into it, and what each mark stands for. */
+function mask(text, project, kept = new Map()) {
+  const now = hide(text).split('\n');
+  const out = text.split('\n').map((line, i) => {
+    if (now[i] === line || now[i] === undefined) return line;
+    const parts = now[i].split(GONE), m = new RegExp(`^${parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.*?)')}$`).exec(line);
+    if (!m) { const mark = markOf(project, line); kept.set(mark, line); return mark; }
+    return parts.reduce((all, p, k) => { const mark = markOf(project, m[k]); kept.set(mark, m[k]); return all + mark + p; });
+  });
+  return { text: out.join('\n'), kept };
+}
+/** Puts the keys back before the files are written: they are read from the user's files again, and are kept nowhere else. */
+function unmask(files, project) {
+  const kept = new Map(), lost = new Set();
+  if (project && [...files.values()].some((t) => MARK.test(t))) for (const f of project.files || []) { try { mask(fs.readFileSync(f.path, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'), project, kept); } catch {} }
+  const out = new Map([...files].map(([n, t]) => [n, t.replace(new RegExp(MARK, 'g'), (mark) => { if (kept.has(mark)) return kept.get(mark); lost.add(n); return mark; })]));
+  return { files: out, lost: [...lost] };
+}
+
 function reread(project) {
   const { files } = split(project.source);
   let all = '';
@@ -85,11 +108,11 @@ function reread(project) {
     try {
       const text = fs.readFileSync(f.path, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
       if (text.length > MOST_LETTERS || text.includes('\0') || text.split('\n').some((l) => HEAD.test(l))) return '';
-      files.set(name, text);
+      files.set(name, mask(text, project).text); // the source goes to the model, and their keys don't
     } catch (e) { if (e.code !== 'ENOENT') return ''; } // what they have deleted is needed all the same
     all += name;
   }
   return all ? join(files) : '';
 }
 
-module.exports = { split, join, about, write, reread, isTest, typeOf, TRY, TYPES };
+module.exports = { split, join, about, write, reread, unmask, isTest, typeOf, TRY, TYPES };
