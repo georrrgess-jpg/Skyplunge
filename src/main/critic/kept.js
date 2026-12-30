@@ -9,9 +9,9 @@ const { keep, forKind } = require('./taste');
 const MOST = 40, PICTURES = 5, SIDE = 480;
 
 class Kept {
-  /** @param db { read, put } as from daily/common.js  @param dir for the pictures  @param shrink (file, side) => data URL or '' */
-  constructor({ db, dir, shrink = () => '', now = Date.now }) {
-    Object.assign(this, { db, dir, shrink, now, broken: false });
+  /** @param db { read, put } as from daily/common.js  @param dir for the pictures  @param shrink (file, side) => data URL or ''  @param unsaid whether they keep no history: then a verdict on something of theirs is only remembered until he is closed */
+  constructor({ db, dir, shrink = () => '', now = Date.now, unsaid = () => false }) {
+    Object.assign(this, { db, dir, shrink, now, unsaid, broken: false });
     this.load();
   }
   load() {
@@ -23,7 +23,7 @@ class Kept {
   }
   save() {
     if (this.broken) return; // what can not be read now may be readable again with the next start
-    try { this.db.put({ verdicts: this.verdicts, notes: this.notes, manner: this.manner }); } catch (e) { console.error('Critic:', e.message); }
+    try { this.db.put({ verdicts: this.verdicts.filter((v) => !v.passing), notes: this.notes, manner: this.manner }); } catch (e) { console.error('Critic:', e.message); }
   }
 
   get(id) { return this.verdicts.find((v) => v.id === id) || null; }
@@ -31,9 +31,9 @@ class Kept {
 
   /** @param v { id, by: 'made' | 'text' | 'asked', kind, title, request, score, points, findings, rounds: [{ n, score, picture: a file }], pick, … } */
   put(v) {
-    const old = this.get(v.id), some = this.choice(v.rounds || [], v.pick);
+    const old = this.get(v.id), passing = v.where !== 'made' && this.unsaid(), some = passing ? [] : this.choice(v.rounds || [], v.pick);
     const rounds = (v.rounds || []).map((r) => ({ n: r.n, score: r.score ?? null, points: (r.points || []).map((p) => ({ name: p.name, score: p.score })), picture: some.includes(r) ? this.picture(v.id, r) : '' }));
-    const entry = { ...v, rounds, at: this.now() };
+    const entry = { ...v, rounds, passing, at: this.now() };
     if (old) this.wipe(old, rounds.map((r) => r.picture));
     const gone = this.verdicts.filter((x) => x.id !== v.id).slice(MOST - 1);
     this.verdicts = [entry, ...this.verdicts.filter((x) => x.id !== v.id)].slice(0, MOST);
@@ -56,6 +56,13 @@ class Kept {
     } catch { return ''; }
   }
   wipe(v, but = []) { for (const r of v.rounds || []) if (r.picture && !but.includes(r.picture) && path.dirname(r.picture) === this.dir) try { fs.unlinkSync(r.picture); } catch {} }
+  /** They keep no history from now on: what he thought of their things goes, and what belongs to a thing that he made stays with it. */
+  withdraw() {
+    const gone = this.verdicts.filter((v) => v.where !== 'made');
+    this.verdicts = this.verdicts.filter((v) => v.where === 'made');
+    gone.forEach((v) => this.wipe(v));
+    if (gone.length) this.save();
+  }
   drop(id) {
     const v = this.get(id);
     if (!v) return false;
