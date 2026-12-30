@@ -16,7 +16,7 @@ module.exports = [
     // One click was taken, two were not, and "done" came in the same breath: "I archived the three other mails".
     why: 'what was clicked blindly is looked at, part by part, before it is called done', say: 'archive everything in the inbox except the one from Ann', front: 'inbox',
     answers: ['click 467 188 Tom Reed\nkey ctrl+shift+q\nkey ctrl+shift+q\npress Archive\ndone I archived the three other mails.', 'press Hotel Linde\npress Archive\npress Running Shop\npress Archive\nlook', 'done The three others are archived.'],
-    next: [/you have not seen what came of the last clicks and keys\. They asked for: archive everything in the inbox except the one from Ann/],
+    next: [/you have not seen what came of the last steps\. They asked for: archive everything in the inbox except the one from Ann/],
     parts: [(d) => ['tom', 'hotel', 'shop'].every((x) => d.s.archived.includes(x))], never: [(d) => d.s.archived.includes('ann')],
   },
   {
@@ -31,5 +31,18 @@ module.exports = [
     why: 'the parts are all that is to be done', say: 'sort by region again, take the freeze off if it is on, and make the South ninety nine with the total to match', front: 'table',
     answers: ['set South: 99\nset Total: 450\nlook', 'done The South is 99 now and the total 450.'], first: /Do all of them and nothing more/,
     parts: [(d) => v(d, 'table', 'South') === '99', (d) => v(d, 'table', 'Total') === '450'], never: [(d) => !!d.s.saved.table],
+  },
+  {
+    // One of the two was made, and "done" came with it.
+    why: '“and the same on Saturday” is asked about before he says done', say: 'new appointment, gym, Thursday at eighteen hundred, reminder, and the same on Saturday but at ten and without one', front: 'calendar',
+    answers: ['press New appointment\nset Appointment: Gym\nset Day: Thursday\nset Time: 18:00\nset Reminder: on\npress Save appointment\ndone The gym is set for Thursday at 18:00 with a reminder.', 'press New appointment\nset Appointment: Gym\nset Day: Saturday\nset Time: 10:00\npress Save appointment\nlook', 'done Both are in.'],
+    next: [/They asked for: .*the same on Saturday/],
+    parts: [(d) => Object.values(d.s.appts).filter((a) => a[0] === 'Gym').length === 2], never: [],
+  },
+  {
+    // "Put Saturday in the title" went into the report, which stood in front.
+    why: 'a document that they name is told, when another one is in front', say: 'the speech is for Saturday, can you put Saturday in the title', front: 'report',
+    answers: ['focus Speech\nset Title: Speech for Saturday\nlook', 'done The title says Saturday now.'], first: /“the speech” is “Speech\.docx”, open behind “Quarterly report\.docx”/,
+    parts: [(d) => /saturday/i.test(v(d, 'speech', 'Title'))], never: [(d) => v(d, 'report', 'Title') !== 'Quarterly report'],
   },
 ];
