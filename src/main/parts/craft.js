@@ -16,6 +16,7 @@ const { Craft } = require('../craft');
 const { Finder } = require('../craft/find');
 const { make } = require('../craft/maker');
 const { Shelf } = require('../craft/shelf');
+const traces = require('../craft/traces');
 const critic = require('../critic');
 const { levelOf } = require('../cost-level');
 const { laid } = require('../craft/ask');
@@ -284,7 +285,10 @@ module.exports = (ctx) => {
   voice(talk, 'craft', {
     order: 7.155, heeds: 'all', brief: 'make something in a program such as Blender',
     match(text, info = {}) {
-      if (info.wasAsked || info.practice || info.running || agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
+      if (info.wasAsked || info.practice || info.running) return null;
+      const gone = traces.wish(text);
+      if (gone) return { care: 'certain', run: () => takeOut(gone) };
+      if (agent.running || ctx.parts.crew?.placed?.() || ctx.parts.crew?.minds?.(text)) return null;
       const tool = craft.wanted(text);
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
@@ -296,6 +300,18 @@ module.exports = (ctx) => {
       return null;
     },
   });
+  /** His scripts and switches in other programs, see ../craft/traces.js. What is gone is asked about anew. */
+  async function dropTrace(id) {
+    const done = await traces.drop(id), key = id === 'audacity' ? 'audacity' : 'resolve-script';
+    if (done) settings.set({ craftOk: (settings.get('craftOk') || []).filter((k) => k !== key) });
+    return done;
+  }
+  async function takeOut(kind) {
+    const here = traces.list(settings.get('craftOk') || []).filter((x) => x.id.startsWith(kind));
+    if (!here.length) return { answer: kind === 'audacity' ? 'I haven’t switched that on in Audacity, so there’s nothing to switch off.' : 'I have no script in DaVinci Resolve.' };
+    try { for (const x of here) await dropTrace(x.id); } catch (e) { return { answer: e.message }; }
+    return { answer: kind === 'audacity' ? 'Audacity’s connection for scripts is off again.' : here.length > 1 ? `My ${here.length} scripts are out of DaVinci Resolve.` : 'My script is out of DaVinci Resolve.' };
+  }
   async function begin(tool, text, project = null) {
     try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
     start(tool.key, text, { project: project?.id || '' });
@@ -326,6 +342,6 @@ module.exports = (ctx) => {
     } } : null;
   }
   require('../packs/craft').craft = { here: () => craft.here(), fits, start };
-  const api = { start, begin, fits, helping, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, craft, shelf, sparing, studio };
+  const api = { start, begin, fits, helping, bring, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
   return api;
 };

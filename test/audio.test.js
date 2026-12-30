@@ -156,3 +156,15 @@ test('a whole job: found, listened to, mended after a mistake, measured, and gon
   assert.equal(path.basename(made.files[0].path), 'My talk.wav'); assert.deepEqual(made.local.findings, []); assert.ok(fs.readFileSync(file).equals(was), 'the original is as it was');
   const again = await go(['```change\n<<<<\n"keep": 0.5\n====\n"keep": 0.2\n>>>>\n```', 'done Shorter.'], { ...made, options: { ...made.options }, title: 'My talk' }); assert.ok(again.sound.after.seconds < made.sound.after.seconds - 0.3);
 });
+
+test('“in Audacity” gives it the cuts and the noise that were found here, and without Audacity the work is done all the same', async (t) => {
+  const d = folder(t), A = require('../src/main/craft/audio/in-audacity'), file = W.write(path.join(d, 'talk.wav'), speech(14, [[1, 5, -26], [8, 12, -26]], { noise: -54, hum: -44 }));
+  const order = { do: 'master', kind: 'voice', inputs: { a1: { file, words: [] } }, use: [{ file: 'a1', from: 0, to: null }], cut: [], clean: { hum: 'auto', noise: 'auto', gate: 'auto' }, voice: { high: 80, eq: [{ hz: 240, gain: -3, q: 1, kind: 'peak' }], compress: 'medium', deess: false, level: true }, pauses: { longer: 1.2, keep: 0.6 }, music: [], lead: 2, chapters: [{ at: 0, title: 'One' }, { at: 9, title: 'Two' }], lufs: null, ceiling: -1, bits: 16, out: path.join(d, 'out') };
+  const made = await work(order), ready = await work({ do: 'prepare', inputs: order.inputs, kept: made.kept, kind: 'voice', lead: 2, tail: 0, music: [], seconds: made.after.seconds, out: d });
+  assert.equal(made.set.hum, 50); assert.equal(ready.shift, 2); near(W.head(ready.file).seconds, 16, 0.01, 'the whole recording with the beginning for the music');
+  near(ready.cuts.reduce((n, [a, b]) => n + b - a, 0), 14 - (made.after.seconds - 2), 0.1, 'as much is cut there as here');
+  const list = A.steps({ order, set: made.set, cuts: ready.cuts, shift: 2, seconds: made.after.seconds, music: null, chapters: made.chapters }), kinds = list.map((s) => s.do);
+  assert.deepEqual(kinds, ['hum', 'highpass', 'noise', 'cut', 'loudness', 'eq', 'compress', 'loudness', 'chapters']); assert.ok(list[2].from >= 2 && list[2].to > list[2].from); assert.equal(list.at(-2).lufs, undefined, 'Audacity takes -16 or -19 by itself');
+  const c = A.curve(order.voice.eq); near(c.find((p) => p.hz === 240).db, -3, 0.05); assert.ok(c.length <= 20 && c.every((p, i) => !i || p.hz > c[i - 1].hz)); near(c.at(-1).db, 0, 0.1);
+  await assert.rejects(A.inAudacity({ order, made, dir: d, name: 'x', ask: async () => false, connect: async () => { throw new Error('Audacity isn’t on this PC.'); } }), /isn’t on this PC/);
+});

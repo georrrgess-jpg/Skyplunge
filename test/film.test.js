@@ -57,6 +57,13 @@ test('what makes no sense is said in words that can be mended', () => {
   const none = seen(); none.words = {}; assert.match(read('{"clips":[{"file":"c1"}],"captions":{"from":"speech"}}', none).bad.join(), /nothing that is said is known/);
 });
 
+test('what is plainly meant is taken as it is meant, instead of another paid turn', () => {
+  const a = cut({ shape: 'vertical', clips: ['a.mp4', { file: 'c2', start: 1, end: 3, cross: 'dissolve', gain: 'mute' }], titles: 'Hello', music: 'd.wav', voice: true });
+  assert.deepEqual([a.width, a.video.map((v) => v.media), a.video[1].cross.kind, a.titles[0].text, a.music[0].media], [1080, ['c1', 'c2'], 'dissolve', 'Hello', 'c4']);
+  const p = require('../src/main/craft/audio/plan').read('{"use": "talk.wav", "cut": [[1, 2]], "out": "mp3"}', { media: { a1: { id: 'a1', name: 'talk.wav', seconds: 60 } }, words: {} });
+  assert.deepEqual([p.bad, p.plan.use[0].file, p.plan.cut[0].to, p.plan.out.formats], [[], 'a1', 2, ['mp3']]);
+});
+
 test('pauses and ums go, and the jumps are hidden', () => {
   const c = cut({ clips: [{ file: 'c1' }], tighten: { longer: 0.8, keep: 0.2, fillers: true } });
   assert.equal(c.video.length, 3); assert.ok(c.frames / 25 < 20 - 1 - 2 - 1 + 0.7 && c.frames / 25 > 15.5, String(c.frames / 25));
@@ -110,4 +117,16 @@ test('a film is made, gone on with, and only captions make no film', async (t) =
   const [r, , bl] = at(1.9), [r2, , b2] = at(2.1); assert.ok(r > 150 && bl < 80 && r2 < 80 && b2 > 150, 'the cut is at two seconds'); assert.ok(Math.abs(made.film.heard.lufs + 14) < 1.1, String(made.film.heard.lufs));
   const again = await go('make it with a timeline for Resolve too', ['```change\n<<<<\n"to": 2}]\n====\n"to": 3}], "for": ["film", "resolve"]\n>>>>\n```', 'done Longer.'], { ...made }); assert.deepEqual(again.files.map((f) => path.extname(f.path)), ['.mp4', '.fcpxml']); assert.equal(again.cut.frames, 125);
   const only = await go(`subtitles for "${a}"`, ['```json\n{"clips": [{"file": "c1"}], "captions": {"from": "list", "list": [{"from": 0.5, "to": 2, "text": "Hello there"}], "burn": false}, "for": ["captions"]}\n```', 'done Ok.']); assert.deepEqual(only.files.map((f) => path.extname(f.path)).sort(), ['.srt', '.vtt']);
+});
+
+test('DaVinci Resolve gets a script only where it still runs them, and only after a yes', async (t) => {
+  const R = require('../src/main/craft/film/resolve'), had = { ...R }, d = folder(t), file = path.join(d, 'Sea.fcpxml'), c = cut({ clips: [{ file: 'c1', from: 1, to: 4 }] }), asks = [];
+  t.after(() => Object.assign(R, had));
+  let says = false;
+  const go = (files = [{ path: file }]) => TOOLS.get('film').placed({ files, folder: d, title: 'Sea' }, { cut: c }, { ask: async (k) => { asks.push(k); return says; } });
+  let put = null;
+  Object.assign(R, { where: async () => '', version: async () => ({ version: '20.2.1', studio: null }), install: (body, title) => { put = body; return { name: `${title}.lua` }; } });
+  assert.equal(await go([{ path: 'x.mp4' }]), ''); assert.match(await go(), /File, Import, Timeline/); assert.deepEqual(asks, [], 'nobody is asked about a program that is not there');
+  R.where = async () => 'C:\\Resolve.exe'; assert.match(await go(), /^Bring it/); assert.deepEqual(asks, ['resolve-script']); assert.equal(put, null);
+  says = true; assert.match(await go(), /Workspace, Scripts, as “Sea”/); assert.ok(put.startsWith(R.MARK) && put.includes('Sea.fcpxml'));
 });

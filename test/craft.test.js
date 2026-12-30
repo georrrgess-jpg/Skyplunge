@@ -163,6 +163,11 @@ test('a tool looks first, asks its second question once, and says what else was 
   assert.equal(seen[4], true, 'not asked again');
 });
 
+test('which sentences want something out of another program again', () => {
+  const traces = require('../src/main/craft/traces');
+  for (const [text, kind] of [['switch off Audacity’s connection for scripts', 'audacity'], ['turn the script module in Audacity off', 'audacity'], ['turn off the connection to Audacity', 'audacity'], ['remove your scripts from DaVinci Resolve', 'resolve'], ['take the script out of Resolve again', 'resolve'], ['write a script for DaVinci Resolve', ''], ['switch off the light', ''], ['how do I delete a clip in Resolve', '']]) assert.equal(traces.wish(text), kind, text);
+});
+
 test('each tool says what it is', () => {
   for (const t of TOOLS.values()) {
     for (const k of ['key', 'name', 'makes', 'brief', 'critic']) assert.ok(t[k], `${t.key} has no ${k}`);

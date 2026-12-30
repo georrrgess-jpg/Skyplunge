@@ -42,6 +42,15 @@ function pauses(w, below, least = 0.3) { const l = [], hop = 0.01; let from = -1
 const picture = (name) => { try { execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${at(name)}')`], { timeout: 30000 }); } catch (e) { console.log('no picture:', e.message.split('\n')[0]); } };
 const lines = (cfg) => { try { return fs.readFileSync(cfg, 'utf8').split(/\r?\n/).filter((l) => /mod-script-pipe|^mod-mp3|ActiveProj|^\d+=/i.test(l)).join('\n   '); } catch (e) { return e.code; } };
 
+/** What stands in Audacity's windows, for whoever reads the log, and presses OK or No there so that the rest can still be tried. */
+const windows = () => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $A=[System.Windows.Automation.AutomationElement]; $T=[System.Windows.Automation.TreeScope]; foreach($p in Get-Process Audacity){ $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty,$p.Id); foreach($w in $A::RootElement.FindAll($T::Children,$c)){ foreach($d in @($w)+@($w.FindAll($T::Children,$c)|?{$_.Current.ControlType.ProgrammaticName -match 'Window'})){ $k=$d.FindAll($T::Children,$c); '['+$d.Current.Name+'] '+(($k|%{$_.Current.Name}|select -First 14) -join ' / '); foreach($b in $k){ if($b.Current.Name -match '^(OK|No|Skip)$'){ 'pressing '+$b.Current.Name; $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); break } } } } }`], { timeout: 40000 }).toString().trim(); } catch (e) { return e.message.slice(0, 300); } };
+const real = audacity.Pipe.prototype.say;
+let seen = 0;
+audacity.Pipe.prototype.say = function (command, o) {
+  const from = Date.now(), slow = setTimeout(() => { if (seen++ < 8) console.log(`    no answer yet to: ${command.slice(0, 200)}\n${windows()}`); }, 9000);
+  return real.call(this, command, { ...o, ms: Math.min(o?.ms || 60000, 40000) }).finally(() => { clearTimeout(slow); if (Date.now() - from > 3000) console.log(`    ${Date.now() - from} ms for ${command.slice(0, 120)}`); });
+};
+
 (async () => {
   const v = read(at('voice.wav')), n = v.tracks[0].length, gap = pauses(v, -60, 2);
   let x = 1;

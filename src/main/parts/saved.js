@@ -31,6 +31,7 @@ module.exports = (ctx) => {
     critic: { quiet: true, all: () => parts().critic?.list?.() || [], drop: (id) => parts().critic.drop(id) }, // goes with the thing too, when that is deleted
     taste: { quiet: true, all: () => parts().critic?.taste.list() || [], drop: (id) => parts().critic.taste.drop(id) },
     aides: { all: () => parts().aides?.list?.() || [], drop: (id) => parts().aides.drop(id) }, // the files of the project stay
+    traces: { quiet: true, all: () => parts().craft?.traces?.() || [], drop: (id) => parts().craft.dropTrace(id) }, // his scripts and switches in other programs
     programs: { quiet: true, all: () => parts().programs?.list?.() || [], drop: (id) => parts().programs.drop(id) },
     projects: { quiet: true, all: () => parts().projects?.list?.() || [], drop: (id) => parts().projects.drop(id) }, // only that he knows them; the projects stay
     calendar: { all: () => parts().calendar?.list(), drop: (id) => parts().calendar.drop(id) },

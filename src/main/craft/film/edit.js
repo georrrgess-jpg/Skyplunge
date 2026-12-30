@@ -1,20 +1,20 @@
 'use strict';
 // The edit list of the model, checked and turned into a cut: whole frames, real files, nothing longer than what there is. What a cut
 // looks like is in ./README.md; everything that writes a film or a timeline reads only that.
-const { parse, clean, stamp } = require('./list');
+const { parse, clean, byName, stamp } = require('./list');
 const { captions: fromWords, wrap } = require('../audio/hear');
 const { FILLER } = require('../audio/orders');
 
 const SHAPES = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:5': [4, 5], '4:3': [4, 3], '21:9': [64, 27] };
 const RATES = { 23.976: [24000, 1001], 24: [24, 1], 25: [25, 1], 29.97: [30000, 1001], 30: [30, 1], 50: [50, 1], 59.94: [60000, 1001], 60: [60, 1] };
 const LOOK = { brightness: ['num', -0.3, 0.3, 0], contrast: ['num', 0.6, 1.6, 1], saturation: ['num', 0, 2, 1], warmth: ['num', -1, 1, 0], lut: ['text', 400, ''] };
-const BIT = { file: ['text', 8], from: ['time', 0], to: ['time', null], speed: ['num', 0.1, 16, 1], fit: ['one', ['fill', 'fit', 'blur'], null], focus: ['pair', 0, 1, null], zoom: ['pair', 1, 3, [1, 1]], look: ['some', LOOK] };
+const BIT = { file: ['text', 260], from: ['time', 0], to: ['time', null], speed: ['num', 0.1, 16, 1], fit: ['one', ['fill', 'fit', 'blur'], null], focus: ['pair', 0, 1, null], zoom: ['pair', 1, 3, [1, 1]], look: ['some', LOOK] };
 const PLAN = {
   shape: ['one', Object.keys(SHAPES), null], height: ['one', [720, 1080, 1440, 2160], 1080], fps: ['one', Object.keys(RATES).map(Number), null],
-  clips: ['many', { ...BIT, gain: ['num', -60, 12, 0, ['off']], sound: ['text', 8, ''], cross: ['some', { kind: ['one', ['dissolve', 'dip', 'wipe'], 'dissolve'], seconds: ['num', 0.1, 4, 0.5] }], note: ['text', 200, ''] }, 400],
+  clips: ['many', { ...BIT, gain: ['num', -60, 12, 0, ['off']], sound: ['text', 260, ''], cross: ['some', { kind: ['one', ['dissolve', 'dip', 'wipe'], 'dissolve'], seconds: ['num', 0.1, 4, 0.5] }], note: ['text', 200, ''] }, 400],
   over: ['many', { ...BIT, at: ['time', 0], clip: ['num', 1, 400, null], gain: ['num', -60, 12, 'off', ['off']], note: ['text', 200, ''] }, 100],
   titles: ['many', { text: ['text', 120], sub: ['text', 160, ''], at: ['time', 0], clip: ['num', 1, 400, null], for: ['num', 0.3, 60, 3], place: ['one', ['centre', 'lower', 'top'], 'lower'], colour: ['colour', '#ffffff'] }, 60],
-  music: ['many', { file: ['text', 8], from: ['time', 0], at: ['time', 0], to: ['time', null], gain: ['num', -40, 6, -12], duck: ['yes', true], fadeIn: ['num', 0, 20, 0.5], fadeOut: ['num', 0, 30, 2.5] }, 8],
+  music: ['many', { file: ['text', 260], from: ['time', 0], at: ['time', 0], to: ['time', null], gain: ['num', -40, 6, -12], duck: ['yes', true], fadeIn: ['num', 0, 20, 0.5], fadeOut: ['num', 0, 30, 2.5] }, 8],
   beat: ['some', { music: ['text', 8, ''], every: ['num', 1, 16, 1] }],
   tighten: ['some', { longer: ['num', 0.2, 10, 0.6], keep: ['num', 0.05, 3, 0.25], fillers: ['yes', false], zoom: ['yes', true] }],
   captions: ['some', { from: ['one', ['speech', 'list'], 'speech'], list: ['many', { from: ['time'], to: ['time'], text: ['text', 200] }, 2000], burn: ['yes', true] }],
@@ -31,9 +31,13 @@ function read(source, seen, title = 'Film') {
   delete raw.for;
   for (const f of wants) if (!FOR.includes(f)) bad.push(`for: “${f}” is none of ${FOR.join(', ')}`);
   // Short forms that everybody writes.
-  for (const c of Array.isArray(raw.clips) ? raw.clips : []) if (c && typeof c === 'object') { if (typeof c.cross === 'number') c.cross = c.cross ? { seconds: c.cross } : null; if (typeof c.zoom === 'number') c.zoom = [c.zoom, c.zoom]; if (c.gain === null || c.gain === false) c.gain = 'off'; if (c.sound === false) { delete c.sound; c.gain = 'off'; } }
+  for (const c of Array.isArray(raw.clips) ? raw.clips : []) if (c && typeof c === 'object') { if (typeof c.cross === 'string') c.cross = { kind: c.cross }; if (typeof c.cross === 'number') c.cross = c.cross ? { seconds: c.cross } : null; if (typeof c.zoom === 'number') c.zoom = [c.zoom, c.zoom]; if (c.gain === null || c.gain === false || /^(?:mute|muted|none|silent)$/i.test(c.gain)) c.gain = 'off'; if (c.sound === false) { delete c.sound; c.gain = 'off'; } }
   if (Array.isArray(raw.captions)) raw.captions = { from: 'list', list: raw.captions };
+  if (raw.voice === true) raw.voice = 'clean'; else if (raw.voice === false) raw.voice = 'as it is';
+  const UP = { vertical: '9:16', upright: '9:16', portrait: '9:16', landscape: '16:9', wide: '16:9', square: '1:1' }[String(raw.shape).toLowerCase()];
+  if (UP) raw.shape = UP;
   const p = clean(raw, plan, bad), media = seen?.media || {}, ids = Object.keys(media), no = (s) => bad.push(s);
+  byName([p.clips, p.over, p.music], media);
   const has = (id, where, kinds) => { const m = Object.hasOwn(media, id) && media[id]; if (!m) no(`${where}: there is no file “${id}”, only ${ids.join(', ')}`); else if (!kinds.includes(m.kind)) { no(`${where}: ${id} is ${m.kind === 'audio' ? 'only sound' : m.kind === 'image' ? 'a still picture' : 'a film'}, which does not fit there`); return false; } return !!m; };
   if (!p.clips.length) no('clips: there has to be at least one');
   p.clips.forEach((c, i) => { has(c.file, `clips[${i}]`, ['video', 'image']) || (c.bad = true); if (c.sound && has(c.sound, `clips[${i}].sound`, ['audio', 'video']) && seen.sync?.[`${c.file} ${c.sound}`] === undefined) no(`clips[${i}].sound: it is not known how ${c.sound} and ${c.file} belong together`); });
