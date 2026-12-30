@@ -48,7 +48,7 @@ class Wake {
     talk.on('caption', (c) => {
       this.words++;
       this.linger();
-      if (c?.text && c !== this.news && c.kind !== 'error') this.forMe();
+      if (c?.text && c !== this.news && !c.maybe && c.kind !== 'error') this.forMe();
     });
     talk.on('asked', () => this.watch());
     talk.on('approval', (a) => a && this.stir());

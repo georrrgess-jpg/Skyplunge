@@ -1,0 +1,180 @@
+'use strict';
+// What Bob knows about the moment when somebody speaks, for ../addressed.js, which decides whether it was for him; and
+// what comes of it when that is in doubt: he shows on his bar what he heard, says nothing, and one word or a click is
+// enough. From "I wasn't talking to you" and "yes, you" he learns what this user is like.
+// What was said in the room is only here, in memory, for two minutes. It is never saved and never sent anywhere.
+const { judge, Habits } = require('../addressed');
+const { short } = require('../tasks/words');
+const { clean } = require('../local');
+const { join, GOES_ON } = require('../listen');
+
+const KEEPS_MS = 120e3; // lines of the last two minutes, and at most so many
+const LINES = 6;
+const OPEN_MS = 14e3; // so long one word is enough for what he has shown
+const AGAIN_MS = 60e3; // who says the same again means him
+const REPEATED = 0.06; // unless it is next to impossible: a dog gets everything said twice
+const BLAME_MS = 45e3; // "I wasn't talking to you" is about what he took for his not longer ago than that
+const RIGHT_ON_MS = 1200; // what follows a sentence so soon goes on with it
+const VOICES = 5; // requests by which he knows how loud and how high they usually are
+
+const SOFT = "(?:(?:no|sorry|oh|bob|hey|wait|whoa|um+|uh+|ugh|yes|yeah|okay|ok|well)[\\s,.!]+)*";
+const NOT_YOU = new RegExp(`^${SOFT}(?:(?:i (?:was(?:n't| not)|am not|didn't|did not)|i'm not|we (?:were(?:n't| not)|are not)|we're not|not) (?:talking|speaking|talk|speak|mean|meaning)?\\s*(?:to|with)?\\s*you|(?:that|this|it) (?:was(?:n't| not)|is(?:n't| not)) (?:for|to|meant for|directed at|about) you|(?:that|this) was (?:for|to|meant for) (?:him|her|them|my \\w+|someone else|somebody else|\\p{Lu}\\p{L}+)|i was (?:talking|speaking) to (?!you\\b)[\\p{L}' ]{2,24}|(?:nobody|no one) (?:asked|was talking to) you|(?:not|wasn't) for you)(?:[\\s,]+(?:bob|sorry|though|just now|then))*[\\s.!]*$`, 'iu');
+const YES_YOU = new RegExp(`^${SOFT}(?:(?:i (?:was|am|did)|i'm|yes|yeah)?[\\s,]*(?:talking|speaking|mean|meant) (?:to |with )?you|(?:yes|yeah|yep|of course|sure)[\\s,]+(?:you|bob|for you|please|do(?: it| that)?|go ahead|i (?:was|did|am|do))|you[\\s,]+bob|(?:that|this|it) (?:was|is|'s) for you|(?:that's|that was) for you|for you|go (?:ahead|on)|do (?:it|that)|please do|bob)(?:[\\s,]+(?:bob|please|yes))*[\\s.!]*$`, 'iu');
+const PLAIN_YES = /^(?:(?:um+|oh|uh+)[\s,]+)*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|yes please)[\s.!]*$/i, PLAIN_NO = /^(?:(?:um+|oh|uh+)[\s,]+)*(?:no+|nope|nah|no thanks|not now|never ?mind|leave it|ignore (?:that|it))[\s.!]*$/i;
+const straight = (t) => String(t).replace(/[‘’]/g, "'").trim();
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+
+class ForHim {
+  /** @param room () => { sound: '' | 'music' | 'video' | 'game', call, over: 0-1 }, what is known of the PC's own sound, see parts/ears.js */
+  constructor(talk, { habits = new Habits(), room = () => ({}) } = {}) {
+    Object.assign(this, { talk, habits, room });
+    this.forget();
+    talk.on('asked', (text) => this.note('them', text));
+    talk.on('caption', (c) => c.text && !c.maybe && ['done', 'ask', 'say'].includes(c.kind) && this.note('bob', c.text));
+    talk.on('stopped', () => this.close());
+  }
+
+  /** He rests, or somebody else has the PC: nothing of what was said and of how it sounded is left. */
+  forget() {
+    clearTimeout(this.timer);
+    Object.assign(this, { lines: [], voices: [], open: null, last: null, passed: null });
+  }
+
+  note(by, text, at = Date.now()) {
+    this.lines = [...this.lines.filter((l) => at - l.at < KEEPS_MS), { by, text: String(text).slice(0, 300), at }].slice(-LINES);
+  }
+
+  /** How loud and how high it was, against what they usually sound like when they talk to him. Two numbers, and never kept. */
+  voice(how) {
+    const { voices } = this, been = voices.length >= 2, has = (k) => Number.isFinite(how?.[k]);
+    return { level: been && has('loud') ? how.loud - middle(voices.map((v) => v.loud)) : null, tone: been && has('tone') ? how.tone - middle(voices.map((v) => v.tone)) : null, over: how?.over || 0 };
+  }
+
+  scene(text, heard = {}, { known } = {}) {
+    const { talk, lines } = this, { agent } = talk, now = heard.began || Date.now(), said = (by) => lines.filter((l) => l.by === by).at(-1);
+    const front = talk.env?.front?.() || {}, others = said('room'), room = this.room() || {};
+    const met = Math.max(talk.lastTalk || 0, agent.repliedAt || 0, talk.voice?.talking?.() ? now : 0);
+    return {
+      bob: agent.approval ? 'yes' : agent.running || talk.busy > 0 || agent.studio?.job ? 'works' : talk.asked || agent.offered ? 'asked' : heard.overBob ? 'talks' : 'awake',
+      question: agent.approval?.question || (talk.asked || agent.offered ? agent.offered?.question || talk.lastLine : ''), job: agent.running ? agent.goal?.words() || agent.wish || '' : '',
+      known: known ?? this.known(text), quiet: met ? now - met : Infinity, room: others ? now - others.at : Infinity,
+      theirs: said('them')?.text || talk.said?.text, his: said('bob')?.text || talk.lastLine, others: lines.filter((l) => l.by === 'room').map((l) => l.text).join(' '),
+      front: { exe: front.exe || '', title: front.title || '' }, named: (n) => !!talk.namesHere?.().some((x) => x.name.toLowerCase() === n.toLowerCase()),
+      sound: room.sound || '', call: !!room.call, voice: this.voice(heard.how && { ...heard.how, over: heard.how.over ?? room.over }),
+    };
+  }
+
+  known(text) {
+    try {
+      return !!this.talk.knows(text);
+    } catch {
+      return false;
+    }
+  }
+
+  /** @returns { act, chance, why, signs }, see judge() */
+  weigh(text, heard, options) {
+    return judge(straight(text), this.scene(text, heard, options), { habits: this.habits.by });
+  }
+
+  /** Half a sentence, while they still speak: is it so plainly for him that he may begin? */
+  surely(text, heard) {
+    return this.weigh(text, heard).chance >= 0.8;
+  }
+
+  /**
+   * One sentence is over.
+   * @param before the sentence that it goes on with, when it came right after that: { text, gap }
+   * @returns 'do', 'show', 'leave', or 'over' when it was about what he has shown or taken for his, and is dealt with
+   */
+  hear(text, heard = {}, { before = null } = {}) {
+    const { talk, open } = this, t = straight(text), now = Date.now();
+    if (open && now - open.at < OPEN_MS) {
+      if (YES_YOU.test(t) || PLAIN_YES.test(t)) return this.yes(), 'over';
+      if (NOT_YOU.test(t) || PLAIN_NO.test(t)) return this.no(), 'over';
+    }
+    if (NOT_YOU.test(t) && this.last && now - this.last.at < BLAME_MS) return this.sorry(), 'over';
+    const whole = before && before.gap < RIGHT_ON_MS && (GOES_ON.test(t) || /^\p{Ll}/u.test(t)) ? join(before.text, text, before.gap) : text;
+    const found = this.weigh(whole, heard, whole === text ? undefined : { known: this.known(whole) }), { passed } = this;
+    // Whoever says it again means him, and had to say it twice.
+    if (found.act !== 'do' && passed && now - passed.at < AGAIN_MS && clean(passed.text) && clean(passed.text) === clean(t) && passed.found.chance >= REPEATED && !this.room()?.call) {
+      if (!passed.told) this.habits.learn(passed.found, true, 0.6);
+      this.close();
+      found.act = 'do';
+    }
+    this.found = found;
+    if (found.act === 'do') {
+      this.close();
+      this.last = { text, found, at: now };
+      if (Number.isFinite(heard.how?.loud) && Number.isFinite(heard.how?.tone) && found.chance > 0.75) this.voices = [...this.voices, { loud: heard.how.loud, tone: heard.how.tone }].slice(-VOICES);
+    } else {
+      this.passed = { text: t, found, at: now };
+      if (found.act === 'leave') this.note('room', text);
+    }
+    return found.act;
+  }
+
+  // --- in doubt -------------------------------------------------------------------------------------
+  /** @param go does it after all */
+  show(text, go) {
+    this.close();
+    const open = (this.open = { text, go, found: this.found, at: Date.now() });
+    this.timer = setTimeout(() => this.open === open && this.close(), OPEN_MS);
+    this.timer.unref?.();
+    this.note('room', text);
+    this.talk.emit('maybe', { text });
+    this.talk.emit('caption', { kind: 'say', maybe: true, voice: '', text: `“${short(text.replace(/[.\s]+$/, ''), 70)}”: was that for me?`, acts: [{ label: 'Yes', send: 'island:maybe', data: true }, { label: 'No', send: 'island:maybe', data: false }] });
+  }
+
+  close() {
+    clearTimeout(this.timer);
+    if (!this.open) return;
+    this.open = null;
+    this.talk.emit('maybe', null);
+    this.talk.emit('caption', { kind: 'clear' });
+  }
+
+  yes() {
+    const { open } = this;
+    if (!open) return;
+    this.close();
+    this.habits.learn(open.found, true);
+    this.lines = this.lines.filter((l) => l.text !== open.text);
+    this.last = { text: open.text, found: open.found, at: Date.now() };
+    open.go();
+  }
+
+  no() {
+    const { open } = this;
+    this.close();
+    if (open) this.habits.learn(open.found, false);
+    this.talk.emit('overheard');
+  }
+
+  /** He took something for his that was not. What came of it stops, and he keeps it in mind. */
+  sorry() {
+    const { last, talk } = this;
+    this.last = null;
+    this.habits.learn(last.found, false);
+    this.note('room', last.text);
+    talk.answers?.mouth?.cut?.();
+    talk.voice?.stop();
+    // Only what came of that sentence: a job from before goes on.
+    if (last.job ? talk.agent.running && talk.agent.goal === last.job : talk.busy > 0) talk.stopEverything();
+    else if (talk.answering) talk.answering.abort();
+    talk.emit('caption', { kind: 'say', voice: '', text: 'Sorry, I’ll keep out of it.', stock: true, aside: true });
+  }
+
+  /** What began with the sentence he has just taken. */
+  began() {
+    if (this.last && this.talk.agent.running && !this.last.job && Date.now() - this.last.at < 5000) this.last.job = this.talk.agent.goal;
+  }
+
+  /** Nothing in this room is for him at the moment, so nothing need be got ready when somebody begins to speak. */
+  get unlikely() {
+    const room = this.room() || {}, others = this.lines.filter((l) => l.by === 'room').at(-1), met = Math.max(this.talk.lastTalk || 0, this.talk.agent.repliedAt || 0);
+    return !this.talk.asked && Date.now() - met > 60e3 && !!(room.call || room.sound === 'video' || (others && others.at > met));
+  }
+}
+
+module.exports = { ForHim, NOT_YOU, YES_YOU };

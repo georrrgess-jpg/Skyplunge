@@ -45,6 +45,7 @@ const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
 const { Missing, waves } = require('./talk/missing');
 const { addressed } = require('./talk/addressed');
+const { ForHim } = require('./talk/for-him');
 const { directAfterName } = require('./wake-words');
 const { keyed, zoneOf } = require('./meant-field');
 const { typeInto } = require('./typing');
@@ -193,6 +194,7 @@ class Session extends EventEmitter {
     this.during = new During(this);
     this.answers = new Answers(this);
     this.threads = this.answers.threads; // all that he has going, for those who show it
+    this.ears = new ForHim(this); // was that said to him?
     this.phrase = phrase;
     this.opener = new Opener();
     input.on('panic', () => this.stopEverything());
@@ -724,6 +726,7 @@ class Session extends EventEmitter {
     }
     this.chat?.resetAccount?.();
     this.wrong.forget();
+    this.ears.forget();
     this.names = [];
     this.heardLast = this.unread = this.last = this.answered = null;
     this.lastLine = this.lastVoice = '';
@@ -750,6 +753,7 @@ class Session extends EventEmitter {
     this.jobs.clear();
     this.agent.halt();
     this.active = false;
+    this.ears.forget();
     this.discardTurn({ notifyMic: false });
     this.voice?.rest();
     this.stt.stop();
@@ -876,7 +880,7 @@ class Session extends EventEmitter {
   }
 
   speculative() {
-    return !this.settings.sessionSaver && !this.settings.sparing && !this.scribe?.on && !this.compose?.on && !this.agent.approval && !this.live?.line;
+    return !this.settings.sessionSaver && !this.settings.sparing && !this.ears.unlikely && !this.scribe?.on && !this.compose?.on && !this.agent.approval && !this.live?.line;
   }
 
   /** They have begun to speak or to type, so a request comes in a moment: what it needs is got ready meanwhile. */
@@ -911,7 +915,7 @@ class Session extends EventEmitter {
       Object.assign(this.heard, { how, ended: Date.now() - (how ? how.quiet + TRAILS_MS : 0) });
       this.spoken.push(this.heard);
       this.stt.commit(this.ahead.ear.voiced);
-      if (!this.agent.running && !this.holdScreen() && this.speculative()) this.agent.nearly?.(); // until their words are there
+      if (!this.agent.running && !this.ears.unlikely && !this.holdScreen() && this.speculative()) this.agent.nearly?.(); // until their words are there
     } else {
       this.stt.discard();
       if (this.answering) this.answering.hushed = false; // only a cough
@@ -971,6 +975,8 @@ class Session extends EventEmitter {
     // Act while listening: "open Chrome and..." opens Chrome mid-sentence.
     if (this.agent.running || this.held || (this.speaking && this.spoken.length)) return;
     if (this.agent.approval || this.review?.hold(text) || this.jobs.carriesOn(text)) return this.ahead.over();
+    // What is begun before the sentence is over had better be for him.
+    if (!this.gate && !this.ears.surely(text, heard)) return this.ahead.over();
     const sky = /weather|rain|snow|umbrella|cold|hot|warm|temperature|forecast/i.test(text) && weatherQuestion(text);
     let fresh = planEarly(text, this.env).slice(this.early.length);
     // "Open Paint and…" may be a single drawing request. Starting Paint
@@ -1126,12 +1132,17 @@ class Session extends EventEmitter {
     text = read.text;
     this.emit('transcript', { text, final: true });
     if (!text || !(clean(text) || smallTalk(text))) return;
-    if (!named && this.forOthers(text)) {
+    const whose = named ? 'do' : this.whose(text, heard, !!held);
+    if (whose === 'over') return this.setState(this.state === 'thinking' && !this.agent.running && !this.busy ? 'ready' : this.state);
+    if (whose === 'leave') {
+      turn.overheard = true;
+      this.early = [];
+      this.listens(false);
       this.emit('transcript', { text: '', final: true });
       this.emit('overheard');
       return;
     }
-    const what = { text, said, ask: read.ask, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held, direct: direct && text === said ? 'spoken' : null };
+    const what = { maybe: whose === 'show', text, said, ask: read.ask, during: heard.approval, turn, ended: heard.ended, began: heard.began, how: heard.how, resumed: !!held, direct: direct && text === said ? 'spoken' : null };
     if (personal) return this.begin(what, true);
     if (heard.how && !this.live?.line) {
       if (!held && this.wentOn(what)) return;
@@ -1156,14 +1167,33 @@ class Session extends EventEmitter {
   begin(what, personal = false) {
     const { text, during, turn, ended } = what;
     this.listens(false);
+    if (what.maybe) return this.inDoubt(what, personal);
     if (what.ask) return this.askWhich(text, what.ask);
     if (personal) this.live?.passOver?.();
     else if (this.live?.takes(text, { during, turn })) return;
     if (turn) turn.outcome = 'sent';
     if (ended) this.stops.over();
     const going = this.submit(text, { spoken: true, during, turn, direct: what.direct });
+    this.ears.began();
     this.sent = ended && !personal ? { text, ended, epoch: this.epoch, request: this.request } : null;
     return going;
+  }
+
+  /** Was it said to him? See addressed.js. @returns 'do', 'show', 'leave', or 'over' when there is nothing left to do about it */
+  whose(text, heard, resumed = false) {
+    if (this.live?.line) return 'do';
+    const { sent } = this, before = sent && !resumed && sent.epoch === this.epoch && heard.began && sent.request === this.request ? { text: sent.text, gap: heard.began - sent.ended } : null;
+    return this.ears.hear(text, heard, { before });
+  }
+
+  /** It may have been for him. He says nothing and shows that he has heard it; one word or a click, and he does it. */
+  inDoubt(what, personal) {
+    const { text, turn } = what;
+    if (turn) turn.outcome = 'dropped';
+    this.early = [];
+    this.emit('transcript', { text: '', final: true });
+    if (this.agent.approval) return void this.emit('caption', { kind: 'ask', maybe: true, text: 'Was that an answer? Say yes or no.', voice: '' });
+    this.ears.show(text, () => this.begin({ ...what, maybe: false, turn: null, ended: 0, direct: null }, personal));
   }
 
   /** Whether they are done, from all that is known: over.js. */
@@ -1293,18 +1323,6 @@ class Session extends EventEmitter {
   }
 
   /**
-   * Talk in the room that plainly isn't for him, told without the model. Never in the middle of a job or a talk with
-   * him, when it may add to what they said, and never twice: whoever says it again means him.
-   */
-  forOthers(text) {
-    const now = Date.now(), before = this.passed, { agent } = this;
-    if (this.asked || this.early.length || agent.running || agent.approval || agent.offered || this.live?.line || now - this.lastTalk < TALKING_MS) return false;
-    if (!chatter(text) || (before && now - before.at < AGAIN_MS && clean(before.text) === clean(text)) || this.skillFor(text) || this.knows(text)) return false;
-    this.passed = { text, at: now };
-    return true;
-  }
-
-  /**
    * An answer that started while Bob was still asking. His own "send it?" must
    * never count as a yes, so only words he did not use himself decide.
    * @returns the answer, or '' when it isn't clear
@@ -1334,7 +1352,7 @@ class Session extends EventEmitter {
     this.held = null;
     clearTimeout(this.holdTimer);
     this.listens(false);
-    if ((held.must || waitsFor(held.text)) && this.askRest(held)) return;
+    if (!held.maybe && (held.must || waitsFor(held.text)) && this.askRest(held)) return;
     this.begin(held);
   }
 
@@ -1346,6 +1364,7 @@ class Session extends EventEmitter {
     if (!this.active || this.state !== 'ready' || this.agent.running || this.agent.approval || this.held || this.spoken[0]?.overBob || this.live?.line) return;
     if ((this.gate && !(text = this.gate(text, false))) || isStop(text) || isUnfinished(text) || !clean(text)) return;
     if (this.otherVoice(text) || this.personal(text)) return;
+    if (!this.gate && this.ears.weigh(text, this.spoken[0]).act !== 'do') return;
     this.setState('thinking', 'One moment');
     this.signed = true;
   }
