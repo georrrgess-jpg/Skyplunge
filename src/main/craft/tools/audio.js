@@ -126,7 +126,9 @@ module.exports = {
     if (made.words.length && formats.includes('txt')) text('.txt', script(made.words, { most: 1e7 }).replace(/^[\d.]+-[\d.]+ /gm, '').replace(/\n/g, '\r\n'), 'what is said');
     if (counts.pauses) notes.push(`${counts.pauses} pause${counts.pauses > 1 ? 's were' : ' was'} shortened.`);
     if (counts.fillers) notes.push(`${counts.fillers} um${counts.fillers > 1 ? 's were' : ' was'} cut.`);
-    if (did.length) notes.push(`Taken care of: ${did.join('; ')}.`);
+    const care = did.filter((d) => !/^no noise/.test(d));
+    if (care.length) notes.push(`Taken care of: ${care.join('; ')}.`);
+    if (care.length < did.length) notes.push('The noise is still there, as there is no quiet moment to learn it from.');
     const facts = { length: `${stamp(after.seconds)}${Math.abs(after.seconds - before.seconds) > 1 ? ` (was ${stamp(before.seconds)})` : ''}`, loudness: `${after.lufs} LUFS (was ${before.lufs})`, 'true peak': `${after.truePeak} dB`, ...(p.kind === 'voice' ? { 'voice over noise': `${after.snr} dB (was ${before.snr})` } : {}) };
     return { files, pictures: [order.picture], facts, notes, sound: { before, after, counts, plan: p, target: order.lufs ?? (after.channels === 1 ? -19 : -16) } };
   },
