@@ -4,7 +4,7 @@
 const fs = require('fs');
 const { pointsOf, ask } = require('./rubrics');
 
-const FEED = 9000; // letters of a text that the judge reads: about 1,500 words
+const FEED = 14000; // letters of a text that the judge reads: about 2,300 words
 const LABELS = 'points|wrong|strongest|than before|lost|score|title|options';
 const LINE = '^[ \\t>*#-]*';
 
@@ -99,7 +99,7 @@ function question({ kind, request, v, before = null, small = false, own = {}, ta
     { role: 'user', content: [
       said([`The wish: ${brief(request, 2400)}`, taste && `What they have said of such things before, which counts as part of the wish:\n${taste}`, facts(v.facts) && `Figures: ${facts(v.facts)}.`, measured(v.local), words && `The work:\n<<<\n${brief(words)}\n>>>`, shown.length && (last ? 'The picture of it now:' : 'The picture of it:')].filter(Boolean).join('\n\n')),
       ...shown.map((f) => picture(f, { small, shrink })),
-      ...(last ? [said([`The version before${last.points?.length ? `, which got: ${list(last.points)}. Use the same scale` : ''}:`, !(last.pictures || []).length && last.words && `<<<\n${brief(last.words, 5000)}\n>>>`].filter(Boolean).join('\n')), ...(last.pictures || []).slice(0, 1).map((f) => picture(f, { small: true, shrink }))] : []),
+      ...(last ? [said([`The version before${last.points?.length ? `, which got: ${list(last.points)}. Use the same scale` : ''}:`, !(last.pictures || []).length && last.words && `<<<\n${brief(last.words, 6000)}\n>>>`].filter(Boolean).join('\n')), ...(last.pictures || []).slice(0, 1).map((f) => picture(f, { small: true, shrink }))] : []),
     ] },
   ];
   return { input, about };

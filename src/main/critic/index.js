@@ -26,6 +26,7 @@ const MEASURES = new Map((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(
 const ROUNDS = Object.fromEntries(['cheapest', 'balanced', 'best'].map((k) => [k, LEVELS[k].rounds]));
 const GRAVE = 2.5, SMALL = 0.7;
 
+/** What was measured goes in at once; the thing, its files and its words are in `made`. */
 function measure({ kind, ...rest }) {
   let findings = [];
   try { findings = MEASURES.get(kind)?.measure?.(rest) || []; } catch (e) { console.error('Critic:', kind, e.message); }
@@ -55,4 +56,4 @@ async function judge({ think, signal, ...what }) {
 const read = (reply, kind, local) => verdict.read(reply, { about: pointsOf(kind, own(kind).points), local });
 
 /** Set by parts/critic.js: (file, longest side) => a smaller picture as a data URL, or '' to send it as it is. */
-module.exports = { measure, rubric, best, plan, judge, read, picture: verdict.picture, Course, LEVELS, ROUNDS, MEASURES, shrink: null };
+module.exports = { measure, rubric, best, plan, judge, read, picture: verdict.picture, told: verdict.measured, Course, LEVELS, ROUNDS, MEASURES, shrink: null };
