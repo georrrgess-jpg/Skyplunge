@@ -223,7 +223,12 @@ class Pipe {
     }
     return false;
   }
-  async json(command, o) { const said = await this.say(command, o); try { return JSON.parse(said); } catch { throw fault('I couldn’t read what Audacity answered.'); } }
+  async json(command, o) {
+    const said = await this.say(command, o);
+    // On Windows it leaves the backslashes of paths as they are, which isn't JSON.
+    for (const text of [said, said.replace(/\\(?!")/g, '\\\\')]) try { return JSON.parse(text); } catch {}
+    throw fault('I couldn’t read what Audacity answered.', { said: said.slice(0, 300) });
+  }
   tracks(ms = 20000) { return this.json('GetInfo: Type=Tracks Format=JSON', { ms }); }
   /** The commands of this version with the names of their values: Map of id -> [{ key, enum }] */
   async commands() { return (this.known ||= new Map((await this.json('GetInfo: Type=Commands Format=JSON')).map((c) => [c.id, c.params || []]))); }

@@ -124,6 +124,11 @@ test('the pipe: one command at a time, answers in pieces, what failed, what take
   await assert.rejects(cut, (e) => e.gone);
 });
 
+test('the list of commands is understood on Windows too, where it has bare backslashes in it', async () => {
+  const p = await start({ answer: (c) => (/Commands/.test(c) ? '[ { "id":"Export2", "params":\n [ { "key":"Filename", "default":"C:\\Users\\bob\\new.wav" } ] } ]\nBatchCommand finished: OK\n\n' : undefined) });
+  assert.equal((await p.pipe.commands()).get('Export2')[0].default, 'C:\\Users\\bob\\new.wav');
+});
+
 test('whatever is not on the list is refused before anything is sent', async () => {
   const p = await start(), file = sound('in.wav', 1, sine(440, 0.3)), out = { wav: at('out.wav') };
   const wrong = [
