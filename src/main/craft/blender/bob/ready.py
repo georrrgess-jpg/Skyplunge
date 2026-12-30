@@ -27,6 +27,15 @@ def _whole(name, parts, at, rot, on, size=1.0):
   return g
 
 
+def _colour(c, other):
+  """“hat='top hat'” means the hat that is there anyway."""
+  try:
+    base.rgb(c)
+    return c
+  except Exception:
+    return other
+
+
 def _window(m, b, w, h, y, frame, lit):
   """A window in a wall that stands along x (or along y) at y, looking to the front of it."""
   s, t = (-1 if y <= 0 else 1), 0.05
@@ -404,10 +413,11 @@ def fries(height=0.11, n=34, color='#d5322b', label='', at=(0, 0, 0), rot=None, 
     parts.append(base.apply(o))
   parts.append(box((w0 * 1.9, d0 * 0.8, h * 0.03), at=(0, 0, h * 0.02), bevel=0, mat=P, name='Box bottom'))
   for i in range(n):
-    x, y = rnd.uniform(-0.86, 0.86), rnd.uniform(-0.62, 0.62)
+    x = rnd.uniform(-0.84, 0.84)
+    y = rnd.uniform(-0.26, 0.26) * (1 - 0.6 * x ** 4)
     l, t = height * rnd.uniform(0.66, 0.98), h * 0.052
     f = box((t * 2, t * 2, l), bevel=t * 0.35, mat=make('bread', rnd.choice(['#f0c04c', '#eab43f', '#f5cc62'])), name='Fry')
-    f.rotation_euler = (math.radians(rnd.uniform(-7, 7) + y * 8), math.radians(x * 15 + rnd.uniform(-6, 6)), rnd.uniform(0, 1.5))
+    f.rotation_euler = (math.radians(rnd.uniform(-3, 3) - y * 5), math.radians(x * 15 + rnd.uniform(-6, 6)), rnd.uniform(0, 1.5))
     f.location = (x * w0 * 0.92, y * d0, h * 0.10 + l / 2 + rnd.uniform(0, h * 0.10))
     parts.append(f)
   return _whole('Fries', parts, at, rot, on)
@@ -713,9 +723,10 @@ def balloon(height=18, colors=('#e4572e', '#f7c948', '#f5f0e1', '#2f86b7'), at=(
   return g
 
 
-def snowman(height=1.6, scarf='#c8323a', hat='#1f2024', at=(0, 0, 0), rot=None, on=0.0):
-  """A snowman with carrot, coal, scarf, hat and twigs for arms."""
+def snowman(height=1.6, scarf='#c8323a', hat='#1f2024', melt=0.0, at=(0, 0, 0), rot=None, on=0.0):
+  """A snowman with carrot, coal, scarf, hat and twigs for arms. melt: 0 to 1, how far it has melted into its puddle."""
   from .organic import rough
+  scarf, hat = _colour(scarf, '#c8323a'), _colour(hat, '#1f2024')
   S, C, parts = make('snow'), make('matte plastic', '#17171a'), []
   for i, (r, z) in enumerate(((0.255, 0.225), (0.190, 0.555), (0.140, 0.805))):
     o = sphere((r, r, r * 0.95), at=(0, 0, z), detail=6, mat=S, name='Snow')
@@ -733,6 +744,17 @@ def snowman(height=1.6, scarf='#c8323a', hat='#1f2024', at=(0, 0, 0), rot=None, 
   parts += [sphere(0.018, at=(0, y, z), detail=3, mat=C, name='Button') for y, z in ((-0.184, 0.625), (-0.194, 0.555), (-0.184, 0.485))]
   H = make('wool', hat)
   parts += [cylinder(0.158, 0.013, at=(0, 0, 0.912), mat=H, name='Hat brim'), cone(0.098, 0.145, tip=0.106, at=(0, 0, 0.985), mat=H, name='Hat'), cylinder(0.1015, 0.030, at=(0, 0, 0.936), mat=make('satin', scarf), name='Hat band')]
+  f = base.clamp(float(melt), 0, 1)
+  if f:
+    low, rest_ = parts[0], parts[1:]
+    combine.resize(low, (1 + 0.55 * f, 1 + 0.55 * f, 1 - 0.50 * f), about=(0, 0, 0))
+    combine.move(rest_, by=(0, 0, -0.455 * 0.50 * f))
+    top = [o for o in rest_ if base.bounds(o).bottom > 0.62 - 0.23 * f]
+    combine.turn(top, (3 * f, 9 * f, 0), about=(0, 0, 0.60 - 0.23 * f))
+    edge = [(0.42 + 0.30 * f) * (1 + 0.10 * math.sin(3 * a + 1) + 0.07 * math.sin(5 * a)) for a in [2 * math.pi * i / 40 for i in range(40)]]
+    pool = plate([(q * math.cos(2 * math.pi * i / 40), q * math.sin(2 * math.pi * i / 40)) for i, q in enumerate(edge)], 0.012, curve=True, bevel=0.005, mat=make('glossy plastic', '#a9cfe0', rough=0.05), name='Puddle')
+    combine.move(pool, by=(0, 0, -base.bounds(pool).bottom))
+    parts += [pool] + [sphere((0.012, 0.012, 0.020), at=(x, y, 0.30 - 0.12 * f + z), detail=3, mat=make('water', '#cfe6ee'), name='Drop') for x, y, z in ((0.10, -0.22, 0.0), (-0.12, -0.20, 0.05), (0.02, -0.25, -0.05))]
   return _whole('Snowman', parts, at, rot, on, height / 1.06)
 
 
@@ -1020,4 +1042,165 @@ def sneakers(length=0.29, color='#f4f4f2', color2='#2f6fd0', sole='#ffffff', at=
     g.rotation_euler = base.euler(rot)
   if on is not None:
     g.location.z += base.level(on) - base.bounds(g).bottom
+  return g
+
+
+def guitar(height=1.0, kind='acoustic', color=None, at=(0, 0, 0), rot=None, on=0.0):
+  """A guitar standing upright, its strings towards -y. kind: acoustic, electric."""
+  el = str(kind).lower() in ('electric', 'rock', 'bass')
+  neck, M = make('walnut'), make('steel')
+  if el:
+    half = [(0.030, 0.012), (0.115, 0.020), (0.158, 0.090), (0.140, 0.170), (0.112, 0.225), (0.128, 0.300), (0.150, 0.370), (0.118, 0.415), (0.075, 0.375), (0.040, 0.330)]
+    pts = [(x, z) for x, z in half] + [(-x * (1.02 if z > 0.2 else 1), z + (0.050 if z > 0.30 else 0)) for x, z in reversed(half)]
+    depth, top, C = 0.042, 0.36, make('car paint', color or '#c0282d')
+  else:
+    half = [(0.040, 0.004), (0.125, 0.030), (0.186, 0.110), (0.180, 0.190), (0.132, 0.262), (0.122, 0.305), (0.140, 0.360), (0.142, 0.410), (0.110, 0.462), (0.040, 0.486)]
+    pts = [(x, z) for x, z in half] + [(-x, z) for x, z in reversed(half)]
+    depth, top, C = 0.100, 0.486, make('birch', color) if color else make('pine', rough=0.25)
+  y = -depth / 2  # the front
+  side = C if el else make('walnut', rough=0.25)
+  parts = [plate(pts, depth, stand=True, curve=True, mat=side, bevel=0.006 if not el else 0.010, name='Body')]
+  if not el:
+    f = plate(pts, 0.004, stand=True, curve=True, mat=C, bevel=0.0015, name='Top')
+    f.location.y = y - 0.001
+    parts += [f, cylinder(0.050, 0.003, axis='y', at=(0, y - 0.0035, 0.315), bevel=0, mat=make('matte plastic', '#120c08'), name='Sound hole'), torus(0.055, 0.0035, axis='y', at=(0, y - 0.0035, 0.315), mat=make('walnut'), name='Rosette'), box((0.150, 0.010, 0.026), at=(0, y - 0.007, 0.135), bevel=0.004, mat=make('ebony'), name='Bridge'), box((0.075, 0.006, 0.004), at=(0, y - 0.013, 0.142), bevel=0.001, mat=make('cream', '#f4efe0'), name='Saddle')]
+    g = plate([(0.030, 0.275), (0.085, 0.262), (0.098, 0.205), (0.060, 0.170), (0.040, 0.215), (0.052, 0.255)], 0.002, stand=True, curve=True, mat=make('glossy plastic', '#2a1610'), bevel=0.0005, name='Pick guard')
+    g.location.y = y - 0.004
+    parts.append(g)
+  else:
+    g = plate([(-0.085, 0.300), (0.070, 0.290), (0.095, 0.180), (0.075, 0.095), (0.030, 0.110), (-0.045, 0.130), (-0.070, 0.210)], 0.003, stand=True, curve=True, mat=make('glossy plastic', '#f7f5ee'), bevel=0.001, name='Pick guard')
+    g.location.y = y - 0.001
+    parts += [g] + [box((0.072, 0.010, 0.018), at=(0, y - 0.005, z), bevel=0.004, mat=make('glossy black'), name='Pickup') for z in (0.165, 0.220, 0.275)] + [box((0.080, 0.014, 0.028), at=(0, y - 0.006, 0.120), bevel=0.003, mat=M, name='Bridge')]
+    parts += [cylinder(0.011, 0.014, axis='y', at=(x, y - 0.009, z), mat=make('glossy black'), name='Knob') for x, z in ((0.075, 0.150), (0.090, 0.118), (0.102, 0.086))]
+  hz = 0.90
+  parts += [loft([(0, y + 0.012, top - 0.03, 0.028, 0.014), (0, y + 0.010, top + 0.02, 0.027, 0.012), (0, y + 0.008, hz, 0.0225, 0.011)], square=0.25, caps='flat', mat=neck, name='Neck'), box((0.052, 0.008, hz - (0.345 if not el else 0.285)), at=(0, y - 0.006, (hz + (0.375 if not el else 0.295)) / 2), bevel=0.002, mat=make('ebony'), name='Fingerboard')]
+  head = plate([(-0.026, 0), (0.026, 0), (0.040, 0.030), (0.036, 0.125), (0.0, 0.135), (-0.036, 0.125), (-0.040, 0.030)], 0.014, stand=True, bevel=0.003, mat=neck, name='Head')
+  head.location, head.rotation_euler = (0, y + 0.006, hz - 0.004), (math.radians(-8), 0, 0)
+  parts.append(head)
+  scale, lo = hz - 0.140, 0.375 if not el else 0.30
+  z, n = hz, 0
+  while z > lo + 0.012:
+    n += 1
+    z = 0.140 + scale / 2 ** (n / 12)
+    if z > lo:
+      parts.append(box((0.050, 0.002, 0.0022), at=(0, y - 0.0105, z), bevel=0, mat=M, name='Fret'))
+      if n in (3, 5, 7, 9, 12, 15):
+        parts += [cylinder(0.0042, 0.001, axis='y', at=(x, y - 0.0102, z + 0.010 + 0.10 / n), sides=20, bevel=0, mat=make('cream', '#f4efe0'), name='Dot') for x in ((0,) if n != 12 else (-0.011, 0.011))]
+  parts.append(box((0.052, 0.012, 0.005), at=(0, y - 0.007, hz), bevel=0.001, mat=make('cream', '#f4efe0'), name='Nut'))
+  for i in range(6):
+    x = (i - 2.5) * 0.0074
+    s_ = -1 if i < 3 else 1
+    pz = hz + 0.040 + (i if i < 3 else 5 - i) * 0.032
+    py = y + 0.006 + (pz - hz) * math.sin(math.radians(8))
+    parts += [tube([(x * 1.25, y - 0.0165, 0.140), (x, y - 0.0140, hz), (s_ * 0.020, py - 0.012, pz)], 0.0008 + 0.00012 * (5 - i), curve=False, sides=6, mat=M, name='String'), cylinder(0.0042, 0.020, axis='y', at=(s_ * 0.020, py - 0.006, pz), sides=16, mat=M, name='Post'), capsule((s_ * 0.034, py, pz), (s_ * 0.054, py, pz), 0.0028, mat=M, name='Peg shaft'), sphere((0.010, 0.005, 0.0085), at=(s_ * 0.058, py, pz), detail=3, mat=make('cream', '#f4efe0') if not el else M, name='Peg')]
+  return _whole('Guitar', parts, at, rot, on, height / 1.035)
+
+
+def ice_cream(height=0.18, flavours=('#f5b7c4', '#6b4226'), cherry=True, sauce=None, at=(0, 0, 0), rot=None, on=0.0, seed=1):
+  """An ice cream cone with one to three scoops, the first flavour below. sauce: a colour that runs down the topmost."""
+  from .organic import rough
+  fl = list(flavours) if isinstance(flavours, (list, tuple)) else [flavours]
+  W, parts, rnd = make('bread', '#d9a05b'), [], random.Random(seed)
+  r1, zc = 0.185, 0.56
+  parts.append(lathe([(0, 0.0), (0.018, 0.004), (r1, zc), (r1 - 0.016, zc), (0.0, 0.05)], curve=False, mat=W, name='Cone'))
+  rib, turns = [], 10  # the waffle: two bundles of ridges that cross
+  for s in (-1, 1):
+    for i in range(turns):
+      a0 = 2 * math.pi * i / turns
+      rib.append(tube([(math.cos(a0 + s * u * 1.9) * (0.018 + (r1 - 0.018) * u) * 1.004, math.sin(a0 + s * u * 1.9) * (0.018 + (r1 - 0.018) * u) * 1.004, 0.004 + (zc - 0.004) * u) for u in [k / 16 for k in range(17)]], 0.0058, sides=8, curve=False, mat=make('bread', '#b97a38'), name='Waffle'))
+  parts.append(combine.join(rib, name='Waffle'))
+  parts.append(torus(r1 - 0.002, 0.012, at=(0, 0, zc), mat=W, name='Cone rim'))
+  z, R = zc + 0.085, 0.205
+  for i, c in enumerate(fl[:3]):
+    mat, q = make('cream', c, rough=0.45), R * (1 - 0.09 * i)
+    ball = sphere((q, q, q * 0.92), at=(0.012 * (-1) ** i, 0, z), detail=6, mat=mat, name='Scoop')
+    parts.append(rough(ball, q * 0.075, q * 0.16, seed + i) or ball)
+    skirt = [sphere((q * rnd.uniform(0.16, 0.25), q * rnd.uniform(0.16, 0.25), q * rnd.uniform(0.10, 0.17)), at=(math.cos(a) * q * 0.93, math.sin(a) * q * 0.93, z - q * 0.40 + rnd.uniform(-0.03, 0.03) * q), detail=3, mat=mat, name='Scoop edge') for a in [2 * math.pi * k / 18 for k in range(18)]]
+    parts.append(combine.join(skirt, name='Scoop edge'))
+    top, last = z + q * 0.92, q
+    z += q * 1.28
+  if sauce:
+    n, vs = 72, []
+    zq = top - last * 0.92
+    for k in range(9):
+      for i in range(n):
+        a = 2 * math.pi * i / n
+        t = k / 8 * math.radians(48 + 16 * math.sin(a * 5) + 9 * math.sin(a * 8 + 1))
+        vs.append((math.cos(a) * math.sin(t) * last * 1.05, math.sin(a) * math.sin(t) * last * 1.05, zq + math.cos(t) * last * 0.98))
+    o = finish(solid('Sauce', vs, [(k * n + i, (k + 1) * n + i, (k + 1) * n + (i + 1) % n, k * n + (i + 1) % n) for k in range(8) for i in range(n)]), edge=0, angle=80, mat=make('glossy plastic', sauce, rough=0.12))
+    combine.solidify(o, last * 0.09)
+    parts.append(base.apply(o))
+  if cherry:
+    parts += [sphere(0.048, at=(0.01, 0, top + 0.026), mat=make('glossy plastic', '#b3122a', rough=0.12), name='Cherry'), tube([(0.01, 0, top + 0.068), (0.025, 0.01, top + 0.115), (0.062, 0.01, top + 0.150)], 0.0045, mat=make('leaf', '#5b7a33'), name='Stalk')]
+  g = _whole('Ice cream', parts, at, rot, on)
+  f = height / base.bounds(g).size.z
+  combine.resize(g, f, about=tuple(base.vec(at)))
+  if on is not None:
+    g.location.z += base.level(on) - base.bounds(g).bottom
+  return g
+
+
+def tent(width=2.4, color='#e07a3f', lit=True, at=(0, 0, 0), rot=None, on=0.0):
+  """A ridge tent, its open entrance towards -y, with poles, ropes and pegs. lit: a warm light inside."""
+  w, d, h = 1.0, 1.25, 0.74
+  C, C2, P = make('cotton', color), make('cotton', shade(color, 0.80)), make('aluminium')
+  parts = [box((w * 0.98, d * 0.98, 0.012), at=(0, 0, 0.006), bevel=0, mat=make('cotton', '#5b6166'), name='Tent floor')]
+  def cloth(name, f, nu, nv, mat, thick=0.008):
+    vs = [f(i / nu, j / nv) for i in range(nu + 1) for j in range(nv + 1)]
+    o = finish(solid(name, vs, [(i * (nv + 1) + j, (i + 1) * (nv + 1) + j, (i + 1) * (nv + 1) + j + 1, i * (nv + 1) + j + 1) for i in range(nu) for j in range(nv)]), edge=0, angle=80, mat=mat)
+    combine.solidify(o, thick)
+    parts.append(base.apply(o))
+  sag = lambda u, v: 0.045 * math.sin(math.pi * u) * math.sin(math.pi * v)
+  for s in (-1, 1):
+    cloth('Tent wall', lambda u, v: (s * (w / 2 * (1 - v) - sag(u, v)), -d / 2 + d * u, h * v - 0.025 * math.sin(math.pi * u) * v), 18, 12, C)
+    # the door is rolled to the side: a narrow flap hangs from the ridge
+    cloth('Tent flap', lambda u, v: (s * ((w / 2) * (1 - v) * (1 - 0.34 * u)), -d / 2 - 0.012 - 0.030 * math.sin(u * 9) * (1 - v) * u, h * v * 0.985 + 0.004), 10, 12, C2)
+    parts += [tube([(s * 0.004, y * d / 2, h), (s * 0.02, y * (d / 2 + 0.55), 0.03)], 0.005, curve=False, sides=8, mat='#efe6cf', name='Guy rope') for y in ((-1, 1) if s > 0 else ())]
+    parts += [tube([(s * w * 0.29, y * d * 0.5, h * 0.42), (s * (w / 2 + 0.34), y * (d * 0.5 + 0.12), 0.03)], 0.005, curve=False, sides=8, mat='#efe6cf', name='Guy rope') for y in (-1, 1)]
+    parts += [capsule((s * (w / 2 + 0.33), y * (d * 0.5 + 0.12), -0.01), (s * (w / 2 + 0.37), y * (d * 0.5 + 0.125), 0.06), 0.010, mat=P, name='Peg') for y in (-1, 1)]
+  parts += [capsule((0.02, y * (d / 2 + 0.54), -0.01), (0.02, y * (d / 2 + 0.59), 0.06), 0.010, mat=P, name='Peg') for y in (-1, 1)]
+  back = plate([(-w / 2, 0), (w / 2, 0), (0, h)], 0.010, stand=True, bevel=0, mat=C2, name='Tent back')
+  back.location.y = d / 2 - 0.006
+  parts += [back, cylinder(0.011, h + 0.05, at=(0, -d / 2 + 0.012, (h + 0.05) / 2), mat=P, name='Pole'), cylinder(0.011, h + 0.05, at=(0, d / 2 + 0.012, (h + 0.05) / 2), mat=P, name='Pole'), capsule((0, -d / 2 - 0.02, h + 0.002), (0, d / 2 + 0.02, h + 0.002), 0.010, mat=C2, name='Ridge')]
+  parts += [box((0.34, 0.95, 0.07), at=(-0.17, 0.08, 0.045), bevel=0.03, mat=make('satin', '#2f5d7c'), name='Sleeping bag'), cushion((0.28, 0.18, 0.09), at=(-0.17, 0.48, 0.09), mat=make('cotton', '#f1ece0'), name='Pillow')]
+  if lit:
+    parts += [cylinder(0.035, 0.075, at=(0.14, -0.20, 0.055), mat=make('lamp', '#ffc46b', glow=9), name='Lantern'), cylinder(0.040, 0.016, at=(0.14, -0.20, 0.100), mat=make('gunmetal'), name='Lantern top')]
+  g = _whole('Tent', parts, at, rot, on, width)
+  if lit:
+    from .stage import light
+    try:
+      light('point', at=tuple(V(base.vec(at)) + V((0.12, -0.1, 0.40)) * width), power=0.10, size=0.05 * width, color='#ffb765')
+    except Exception:
+      pass
+  return g
+
+
+def campfire(size=1.0, lit=True, at=(0, 0, 0), rot=None, on=0.0, seed=1):
+  """A ring of stones with logs and a fire that lights what is around. size: how wide the ring is."""
+  from .nature import rock
+  from .things import flame
+  rnd, parts = random.Random(seed), []
+  for i in range(11):
+    a = 2 * math.pi * i / 11
+    s = rnd.uniform(0.17, 0.23)
+    parts.append(rock(s, seed=seed + i, at=(math.cos(a) * 0.43, math.sin(a) * 0.43, 0)))
+  B, E = make('bark', '#5a3b26'), make('bread', '#c99a62')
+  for i in range(6):
+    a = 2 * math.pi * i / 6 + 0.2
+    lo, hi = V((math.cos(a) * 0.29, math.sin(a) * 0.29, 0.035)), V((-math.cos(a) * 0.035, -math.sin(a) * 0.035, 0.29))
+    parts += [capsule(lo, hi, 0.036, 0.031, mat=B, name='Log')]
+  parts += [lathe([(0, 0), (0.30, 0), (0.24, 0.018), (0, 0.030)], mat=make('matte plastic', '#1c1816'), name='Ash')]
+  parts += [sphere(rnd.uniform(0.016, 0.030), at=(rnd.uniform(-0.16, 0.16), rnd.uniform(-0.16, 0.16), 0.035), detail=2, mat=make('glow', '#ff6a1f', glow=4), name='Ember') for _ in range(16)] if lit else []
+  g = _whole('Campfire', parts, at, rot, on, size)
+  if lit:
+    from .stage import light
+    p = V(base.vec(at))
+    if on is not None and not isinstance(on, (int, float)):
+      p.z = base.level(on)
+    for dx, dy, f in ((0, 0, 1.0), (0.09, 0.05, 0.66), (-0.09, 0.03, 0.70), (0.02, -0.09, 0.52)):
+      flame(at=tuple(p + V((dx, dy, 0.10)) * size), height=0.62 * f * size, width=0.26 * f * size)
+    try:
+      light('point', at=tuple(p + V((0, -0.05, 0.55)) * size), power=0.35, size=0.25 * size, color='#ff9a4a')
+    except Exception:
+      pass
   return g
