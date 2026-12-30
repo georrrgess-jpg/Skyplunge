@@ -1,0 +1,5 @@
+{
+ "wish": "make interview.wav sound like an old radio",
+ "learned": "A bass cut at 250 Hz, as an old radio has it.",
+ "answer": "title: Old radio voice\n\n```json\n{\n  \"kind\": \"voice\",\n  \"use\": [{\"file\": \"a1\", \"from\": 0, \"to\": null, \"cross\": 0}],\n  \"fillers\": false,\n  \"clean\": {\"hum\": \"auto\", \"noise\": 12, \"gate\": \"auto\"},\n  \"voice\": {\"high\": 250, \"eq\": [{\"hz\": 150, \"gain\": -3, \"q\": 0.9}, {\"hz\": 1200, \"gain\": 3, \"q\": 1.2}, {\"hz\": 4000, \"gain\": -4, \"q\": 0.9}], \"deess\": false, \"compress\": \"firm\", \"level\": true},\n  \"out\": {\"ceiling\": -1, \"channels\": \"auto\", \"formats\": [\"wav\"], \"bits\": 16},\n  \"tags\": {\"title\": \"\", \"artist\": \"\", \"album\": \"\", \"year\": \"\", \"genre\": \"\", \"track\": \"\", \"comment\": \"\"}\n}\n```\n"
+}

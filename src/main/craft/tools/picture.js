@@ -52,7 +52,7 @@ data-layer="Title" names a layer of the PSD: background, hero, title, details, w
 - Draw with few, large, exact geometric shapes, a clear silhouette, two or three flat tones; many lines of SVG only for the hero, 60 where it needs them. Rather a cropped detail drawn well than a whole scene drawn badly. People only as simple silhouettes.
 
 # Truth
-Use every fact they gave, exactly. Never invent a date, address, phone, price, website, sponsor, quote or star rating: what is missing is left out, without a placeholder; only an event on paper without its day or place gets ruled lines to write on (When, Where). A short tagline may be yours. Say in the done sentence what they may want to add.
+Use every fact they gave, exactly. Never invent a date, address, phone, price, website, sponsor, quote or star rating: what is missing is left out, without a placeholder; only what readers of a poster or flyer need (day, place, phone number) gets a ruled line to write on. A short tagline may be yours. Say in the done sentence what they may want to add.
 Real people stay as they are: no changes to face, body or clothes, nothing that misleads about them or makes them small. No fake documents, tickets, IDs, money, or designs passed off as another company’s: then answer with cannot.`;
 
 // What only some wishes need, see `doing` in ../../parts/craft.js. Rather one too many than one missing, so each also knows the words of those who don't name it.

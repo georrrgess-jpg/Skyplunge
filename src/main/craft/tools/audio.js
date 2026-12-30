@@ -51,7 +51,7 @@ const more = [
   },
   { // how a voice sounds
     when: /\b(?:sounds?|tone|eq|equali[sz]\w*|boom\w*|mud\w*|muffl\w*|box\w*|thin|tinny|nasal|harsh|sharp|hiss\w*|sibil\w*|ess?es|s-sounds?|deep\w*|warm\w*|clear\w*|clarity|crisp|dull|bright\w*|phone|telephone|call|laptop|zoom|teams|webcam|headset|voice ?mail|memo|bass|treble|better|profession\w*|studio|radio|improve\w*|enhance\w*|polish\w*|master\w*|quality|broadcast|understand\w*)\b/i,
-    text: 'THE NUMBERS OF A VOICE: mud at 200 to 300 Hz (-2 to -3), boxy at 400 to 600, clear at 3000 to 4500 (+1 to +3), sharp at 6000 to 8000 (leave that to deess), air as "kind": "highshelf" at 10000 (+1 to +2, only for clean recordings). A deep voice: high 70; a high one: 100. Telephone or laptop sound: +2 at 180, -3 at 1000 to 1500, +2 at 4500.',
+    text: 'THE NUMBERS OF A VOICE: mud at 200 to 300 Hz (-2 to -3), boxy at 400 to 600, clear at 3000 to 4500 (+1 to +3), sharp at 6000 to 8000 (leave that to deess), air as "kind": "highshelf" at 10000 (+1 to +2, only for clean recordings). A deep voice: high 70; a high one: 100. A tinny laptop: +2 at 180, -3 at 1000 to 1500, +2 at 4500. To sound like a phone or an old radio: high 300, low 3400, firm.',
   },
   { // music under or around it
     when: /\b(?:music\w*|songs?|jingles?|intros?|outros?|openers?|background|bed|theme|tunes?|soundtrack|instrumental|beats?|melody|underneath|under (?:it|the|my)|stings?|loop\w*|mix\w*|fade\w*|ambien\w+|meditation)\b/i,
