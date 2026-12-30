@@ -138,6 +138,25 @@ test('public feeds, Atom, malformed XML, site blocks and cross-origin redirects'
   for (const res of [{status:302,headers:{location:'https://else.example.org/rss'}},{status:200,text:rss,headers:{'x-robots-tag':'none'}}])
     await assert.rejects(collect(url,null,async (u) => u.endsWith('robots.txt') ? {status:404} : res));
 });
+test('a feed that moved within its site is still found, a bad address is not followed, and a stray % is no error',async () => {
+  const net = (pages, asked = []) => async (u) => { asked.push(u); return { status:404, headers:{}, text:'', ...pages[u] }; };
+  const to = (location, status = 301) => ({ status, headers:{ location } }), ok = { status:200, text:rss };
+  const moved = 'https://www.news.example.org/rss';
+  for (const status of [301,302,303,307,308]) assert.equal((await collect(url,null,net({ [url]:to(moved,status), [moved]:ok })))[0].title,'Local park opens');
+  // The rules of the new address count, and may themselves have moved.
+  await assert.rejects(collect(url,null,net({ [url]:to(moved), [moved]:ok, 'https://www.news.example.org/robots.txt':{ status:200, text:'User-agent: *\nDisallow: /rss' } })));
+  await assert.rejects(collect(url,null,net({ [url]:ok, 'https://news.example.org/robots.txt':to('https://www.news.example.org/robots.txt'), 'https://www.news.example.org/robots.txt':{ status:200, text:'User-agent: *\nDisallow: /' } })));
+  for (const bad of ['http://news.example.org/rss','https://192.168.1.4/rss','https://localhost/rss','https://127.0.0.1.nip.io/rss',undefined]) {
+    const asked = [];
+    await assert.rejects(collect(url,null,net({ [url]:to(bad), [bad]:ok },asked)),undefined,String(bad));
+    assert.equal(asked.includes(bad),false,String(bad));
+  }
+  const asked = [];
+  await assert.rejects(collect(url,null,net({ [url]:to(url) },asked)));
+  assert.ok(asked.length < 10,'it does not go round for ever');
+  const odd = 'https://news.example.org/100%-local';
+  assert.equal((await collect(odd,null,net({ [odd]:ok }))).length,1);
+});
 const items = ['Bridge opens after 10 months','Bridge opens after 11 months','Solar eclipse returns','Bakery turns fifty','Festival this spring','Art in the park','Tiny new planet'].map((title,i) => ({
   title,source:i === 1 ? 'river.example.org' : 'news.example.org',link:'https://news.example.org/story/'+i,summary:'Town news story '+i,date:0,
 }));
