@@ -59,4 +59,4 @@ The twelve best are in `docs/90/picture/`. Their sources, written by hand as a g
 
 ## Tests
 
-The whole suite ran here in three parts at once, on a busy machine: 22 tests of the spreadsheet detective fail because this Node's SQLite is too new for them, and they fail the same way without my changes; four that depend on timing failed under the load and pass alone. Ours: `picture`, `picture-wishes`, `pictures-know`, `photo-gimp` (skips without GIMP), `photopea`, `photoshop`, `photoshop-people`. In real Electron: `test/design-electron.js`.
+The whole suite ran here in three parts at once, on a busy machine: 22 tests of the spreadsheet detective fail because this Node (22) is too old for them, it has no `setAuthorizer`, and they fail the same way without my changes; four that depend on timing failed under the load and pass alone. Ours: `picture`, `picture-wishes`, `pictures-know`, `photo-gimp` (skips without GIMP), `photopea`, `photoshop`, `photoshop-people`. In real Electron: `test/design-electron.js`.
