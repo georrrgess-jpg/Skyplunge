@@ -1,0 +1,304 @@
+'use strict';
+// From "do my export for all pictures in Downloads" to the job: which files or rows are meant, what follows from what,
+// whether it can go straight on the files beside whatever the user is doing, or stage by stage with the mouse, and what
+// is honestly to be said and kept of it afterwards.
+const fs = require('fs');
+const path = require('path');
+const { ready, repaired } = require('../teach/run');
+const { opOf, fill, valueOf } = require('../teach/lines');
+const { guarded } = require('../teach/checkpoint');
+const { labelRisk } = require('../risk');
+const { follows, base, extOf } = require('./relate');
+const { grade } = require('./grade');
+const { Play } = require('./play');
+const { pathOf, there } = require('./straight');
+const { gapWords } = require('./understand');
+const { PRIVATE } = require('../undo/where');
+const wants = require('./wants');
+const rows = require('./rows');
+
+const MOST = 300, MOST_BY_MOUSE = 60, QUICK = 6; // files in one go; with the mouse; so many are done before he has answered
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1), count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+
+class Master {
+  /**
+   * @param deps { store, agent, talk, places, straight, explorer: async () => [{ id, folder, files }],
+   *   beside: (text) => { run(fn), over({ said, outcome }) } from ../parts/undo.js, aside: (text, options) => a job on the side }
+   */
+  constructor(deps) {
+    Object.assign(this, { explorer: async () => [], beside_: null, aside: null }, deps);
+    this.play = new Play({ agent: this.agent, straight: this.straight, places: this.places });
+    this.asks = async (question) => (await this.agent.askApproval(question, { local: true })).yes;
+  }
+
+  /** Whether more is known of a skill than its steps. Checkpoints and steps out of a video have ways of their own. */
+  takes(skill) { return !!skill?.master && !skill.how && !guarded(skill.lines); }
+
+  /** Whether all of it goes straight on the files, so that the user keeps the mouse. */
+  whole(skill, how = {}) {
+    const { whole, stages } = skill.master;
+    return !!whole && !how.without && !stages.some((s) => s.skip || s.ask || (s.risky && !s.ways.length)) && this.straight.can(whole.lines) && !whole.lines.some((l) => /^disk bin /.test(l) && this.agent.settings.get('approval') !== 'never');
+  }
+  beside(hit) { return this.whole(hit.skill); }
+
+  // --- which ones ---------------------------------------------------------------------------------------------------
+  /** Files that are selected in File Explorer, the window in front first. */
+  async selected() {
+    const all = await this.explorer().catch(() => []), front = String(this.agent.input.foreground?.() ?? '');
+    const own = all.find((w) => w.id === front && w.files.length) || all.find((w) => w.files.length);
+    return { files: own?.files || [], folder: (all.find((w) => w.id === front) || all.find((w) => w.id !== 'desktop') || all[0])?.folder || '' };
+  }
+
+  async folder(said) {
+    if (/^(?:this folder|the open folder|here)$/i.test(said)) { const { folder } = await this.selected(); return folder || null; }
+    const known = { photos: 'Pictures' }[said.toLowerCase()] || said;
+    try { const f = this.places.full(known); if ((await fs.promises.stat(f).catch(() => null))?.isDirectory()) return f; } catch {}
+    // "The invoices folder": one of that name in the user's own folders.
+    for (const dir of this.places.all()) {
+      const hit = (await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => [])).find((e) => e.isDirectory() && e.name.toLowerCase() === said.toLowerCase());
+      if (hit) return path.join(dir, hit.name);
+    }
+    return null;
+  }
+
+  /** The files in a folder that this skill is for: of the kind that was said, else of the kind that was shown. */
+  async inFolder(dir, kind, skill) {
+    const src = skill.params.find((p) => p.source) || skill.params.find((p) => p.kind === 'file'), shown = extOf(src?.value || '').toLowerCase();
+    const mine = kind ? wants.KINDS[kind] : wants.KINDS.picture.includes(shown) ? wants.KINDS.picture : shown ? [shown] : null;
+    const all = (await fs.promises.readdir(dir, { withFileTypes: true })).filter((e) => e.isFile() && !PRIVATE.test(e.name)).map((e) => e.name).filter((n) => !mine || mine.includes(extOf(n).toLowerCase()));
+    return all.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map((n) => path.join(dir, n));
+  }
+
+  /** @returns { items, values, missing, wrong, answer } where `answer` is why it can't be done */
+  async prepare(hit, about = {}) {
+    const { skill } = hit, src = skill.params.find((p) => p.source) || skill.params.find((p) => p.kind === 'file' && !p.of) || null;
+    let given = { ...hit.values }, all = [{}];
+    const it = hit.list;
+    if (it?.rows !== undefined) {
+      const from = skill.params.find((p) => p.src)?.src?.file, file = (await this.places.find(it.rows)) || (await this.listed(it.rows)) || (from && /^(?:it|that|the (?:sheet|list|table))$|^(?:sheet|list|table|spreadsheet)$/i.test(it.rows) ? await this.places.find(from) : null);
+      if (!file) return { answer: `I can’t find a list called “${it.rows}”.` };
+      const t = await rows.table(file).catch((e) => ({ error: e.message }));
+      if (!t || t.error) return { answer: t?.error || `I can’t read “${path.basename(file)}” as a list.` };
+      try { all = rows.given(t, skill.params); } catch (e) { return { answer: e.message }; }
+      if (it.from) all = all.slice(Math.max(0, it.from - 2), it.to - 1); // the row numbers of a sheet count its head
+      all = all.map((v) => ({ values: v, name: Object.values(v)[0] }));
+    } else if (it?.folder) {
+      const dir = await this.folder(it.folder);
+      if (!dir) return { answer: `I can’t find the folder “${it.folder}”.` };
+      all = (await this.inFolder(dir, it.kind, skill)).map((f) => ({ file: f }));
+      if (!all.length) return { answer: `There is nothing in ${path.basename(dir)} that this is for.` };
+    } else if (it?.selected) {
+      let { files } = await this.selected();
+      if (it.kind) files = files.filter((f) => wants.KINDS[it.kind].includes(extOf(f).toLowerCase()));
+      if (it.one || it.most) files = files.slice(0, it.one ? 1 : it.most);
+      if (!files.length && it.one) { const f = await this.inWindow(); if (f) files = [f]; }
+      if (!files.length) return { answer: it.one ? 'I can’t tell which file you mean. Select it in File Explorer, or say its name.' : 'Nothing is selected in File Explorer. Select the files, then say it again.' };
+      all = files.map((f) => ({ file: f }));
+    } else if (src && given[src.key] === undefined && src.ask) {
+      // Nobody said which file. If one of the right kind is selected or open in front, it is that one.
+      const { files } = await this.selected(), fit = files.filter((f) => extOf(f).toLowerCase() === extOf(src.value).toLowerCase() || (wants.KINDS.picture.includes(extOf(f).toLowerCase()) && wants.KINDS.picture.includes(extOf(src.value).toLowerCase())));
+      if (fit.length === 1) all = [{ file: fit[0] }];
+    }
+    if (all.length > MOST) return { answer: `Those are ${all.length}. I do ${MOST} at once at most.` };
+    if (!src && all.some((x) => x.file)) return { answer: 'I don’t know what to do with a file in this one.' };
+    // "Twice as large" of a size that was shown is a number; of a picture it depends on the picture.
+    if (hit.as || hit.scale || hit.size) given = wants.apply(skill, given, hit);
+    const items = [];
+    for (const x of all) {
+      let values = { ...given, ...(x.values || {}) };
+      if (x.file && src) values[src.key] = path.basename(x.file);
+      values = follows(skill.params, values);
+      const got = ready(skill, values, about);
+      if (got.missing) return { missing: got.missing, wrong: got.wrong, values: { ...given, ...(all.length === 1 ? values : {}) } };
+      const paths = {};
+      if (src) {
+        const file = x.file || (await this.places.find(got.values[src.key], src.dir ? this.places.full(src.dir) : ''));
+        if (file) paths[src.key] = file;
+        else if (skill.master.whole || src.dir) return { answer: `I can’t find “${got.values[src.key]}”.` };
+        if (file && !path.isAbsolute(got.values[src.key])) got.values[src.key] = path.basename(file);
+        else if (file) got.values[src.key] = path.basename(file);
+      }
+      const name = x.name || (src ? got.values[src.key] : skill.params.filter((p) => p.ask).map((p) => got.values[p.key]).join(', '));
+      items.push({ values: got.values, given: values, paths, name, ...(hit.scale && !wants.sizesOf(skill).length ? { scale: hit.scale } : {}) });
+    }
+    // Two files of one name with different endings would write over each other.
+    return items.length ? { items } : { answer: 'There is nothing to do.' };
+  }
+  async listed(said) {
+    for (const ext of ['csv', 'xlsx', 'xlsm', 'tsv']) { const f = await this.places.find(`${said}.${ext}`); if (f) return f; }
+    return null;
+  }
+  /** The file that is open in the window in front, by its title. */
+  async inWindow() {
+    const name = /^\*?(.+?\.[a-z0-9]{2,5})\b/i.exec(this.agent.input.foregroundTitle?.() || '')?.[1];
+    return name ? this.places.find(name) : null;
+  }
+
+  // --- before it starts -----------------------------------------------------------------------------------------------
+  /** Files that would be written over. Nothing of the user's is replaced without a yes, and the old one goes to the Recycle Bin. @returns false after a no that ends it */
+  async room(skill, items) {
+    const last = skill.master.stages.filter((s) => !s.skip).flatMap((s) => s.proof.filter((p) => p.is === 'file')), source = this.play.source();
+    const old = [];
+    for (const it of items) for (const p of last) {
+      let f;
+      try { f = pathOf(p.text, it, this.places, source); } catch { continue; }
+      const st = await fs.promises.stat(f).catch(() => null);
+      if (st?.isFile() && !Object.values(it.paths).includes(f)) old.push({ it, f });
+    }
+    if (!old.length) return true;
+    const some = list(old.slice(0, 3).map((o) => `“${path.basename(o.f)}”`));
+    const yes = await this.asks(old.length === 1 ? `${some} is in ${path.basename(path.dirname(old[0].f))} already. Shall I replace it?` : `${some}${old.length > 3 ? ` and ${old.length - 3} more` : ''} are there already. Shall I replace them?`);
+    if (!yes) {
+      for (const o of old) Object.assign(o.it, { ok: false, kept: true, why: `“${path.basename(o.f)}” stayed as it was` });
+      return items.some((x) => !x.kept);
+    }
+    for (const o of old) await this.straight.disk({ act: 'bin', files: o.f });
+    return true;
+  }
+
+  /**
+   * Does it. @param how { trial, without }
+   * @returns true when the job is under way, or { answer } when it is done already or can't be done
+   */
+  async go(skill, items, text, how = {}) {
+    const { agent, talk } = this, level = grade(skill.master.runs);
+    if (how.trial) items = await this.copies(skill, items.slice(0, 1));
+    const own = how.without ? { ...skill, master: { ...skill.master, stages: skill.master.stages.map((s) => (s.id === how.without ? { ...s, skip: true } : s)) } } : skill;
+    const run = this.play.begin({ ...own, grade: level.grade }, items, { trial: !!how.trial, first: !level.tried });
+    Object.assign(run, { id: skill.id, text, by: talk.by || null });
+    if (this.whole(own, how)) {
+      const work = async (signal) => {
+        if (!(await this.room(own, items))) return `Okay, ${items.length === 1 ? items[0].why : 'they all stay as they were'}.`;
+        for (const it of items) {
+          if (signal?.aborted) break;
+          if (it.kept) continue;
+          const r = await this.play.besides(it, signal);
+          Object.assign(it, { ok: r.ok, why: r.why || '', file: r.file || '', did: r.did });
+        }
+        return this.told(run, skill);
+      };
+      const mine = this.undo?.(text) || null, inside = async (signal) => {
+        let said = '';
+        try { return (said = await (mine ? mine.run(() => work(signal)) : work(signal))); } finally { mine?.over({ said, outcome: items.every((x) => x.ok || x.kept) ? 'done' : 'failed' }); }
+      };
+      if (items.length > QUICK && this.aside) { this.aside(text, { title: `${cap(skill.name)}: ${count(items.length, 'file')}`, work: (_job, signal) => inside(signal) }); return { answer: `I’m doing ${count(items.length, 'file')} on the side. Go on with what you’re doing.` }; }
+      const said = await inside();
+      // Straight did not work at all for the one that was asked for: then the way it was shown.
+      const one = items.length === 1 ? items[0] : null;
+      if (one && !one.ok && !one.kept && !one.did && !agent.running && this.canShow(own, one)) { run.shownInstead = one.why; one.ok = null; }
+      else return { answer: said };
+    } else {
+      if (items.length > MOST_BY_MOUSE) return { answer: `That needs the mouse, and ${items.length} are too many for one go. Try ${MOST_BY_MOUSE} at most.` };
+      if (this.straight.plan?.() && !(await this.room(own, items))) return { answer: `Okay, ${items[0].why}.` };
+    }
+    talk.emit('caption', { kind: 'clear' });
+    agent.screen?.followCursor?.();
+    talk.jobs.begin(text, { known: true });
+    run.following = true;
+    const lines = this.play.lines().filter((l) => !items[Number(/\d+/.exec(l)[0]) - 1].kept), told = items.length === 1 ? this.play.told(items[0]) : [`${skill.name} for ${items.map((i) => i.name).join(', ')}`];
+    const with_ = items.length === 1 ? items[0].name : '';
+    agent.follow({
+      text: `${text}${with_ && !text.includes(with_) ? ` (${with_})` : ''}`, lines, told,
+      // What there is to say is only known when all of it is done. He has checked each stage himself, so nobody needs to look for the words of the wish.
+      done: () => { agent.trail.noReplay = true; return this.told(run, skill); },
+      how: `by the skill “${skill.name}”, which the user taught him`,
+      failed: () => { run.went = 'model'; agent.trail.noReplay = false; }, worked: () => { run.went = 'well'; this.note(run, skill); },
+    });
+    return true;
+  }
+
+  /** Whether the way it was shown does the same for this file: it has to name it, or it is the very one. */
+  canShow(skill, item) {
+    const src = skill.params.find((p) => p.source);
+    return !src || item.values[src.key] === src.value || skill.lines.some((l) => l.includes(`{${src.key}}`));
+  }
+
+  /** For a try-out: the same with a copy of the file, so that nothing happens to the real one. */
+  async copies(skill, items) {
+    const src = this.play.source.call({ run: { skill } });
+    return Promise.all(items.map(async (it) => {
+      const f = src && it.paths[src.key];
+      if (!f || !(await there(f)) || !(await fs.promises.stat(f)).isFile()) return it;
+      let n = 1, to;
+      do { to = path.join(path.dirname(f), `${path.basename(f, path.extname(f))} (try${n > 1 ? ` ${n}` : ''})${path.extname(f)}`); n++; } while (await there(to));
+      await fs.promises.copyFile(f, to, fs.constants.COPYFILE_EXCL);
+      const p = skill.params.find((x) => x.source), values = follows(skill.params, { ...it.given, [p.key]: path.basename(to) });
+      for (const x of skill.params) if (!x.of && !x.source && !x.ask && x.value && it.values[x.key] === x.value && String(x.value).includes(base(p.value))) values[x.key] = x.value.replace(base(p.value), base(to));
+      return { ...it, values: { ...it.values, ...Object.fromEntries(Object.entries(values).filter(([k]) => skill.params.find((x) => x.key === k)?.kind !== 'date')) }, paths: { ...it.paths, [p.key]: to }, name: path.basename(to), copy: to };
+    }));
+  }
+
+  // --- afterwards --------------------------------------------------------------------------------------------------------
+  /** What came of it, as it was seen. Keeps it with the skill as well. */
+  told(run, skill) {
+    const { items } = run, good = items.filter((i) => i.ok), bad = items.filter((i) => i.ok === false && !i.kept), kept = items.filter((i) => i.kept);
+    if (!run.following) this.note(run, skill);
+    const name = cap(skill.name), help = [...new Set(run.helped)].slice(0, 2), more = help.length ? ` I ${list(help)}.` : '', doubt = run.unsure.length ? ` I couldn’t see whether ${run.unsure[0]}.` : '';
+    if (run.trial) return `${run.stopped ? `I tried it up to “${run.stopped}” and stopped there` : good.length ? `The try-out worked${items[0].copy ? `, on a copy: “${path.basename(items[0].copy)}”` : ''}` : `The try-out didn’t work: ${bad[0]?.why || 'I couldn’t see that it did'}`}.${more}`;
+    if (items.length === 1) {
+      const [it] = items;
+      if (it.kept) return `Okay, ${it.why}.`;
+      if (it.ok) return `${name}${it.name ? ` for ${it.name}` : ''}: done.${it.file ? ` It’s “${path.basename(it.file)}” in ${path.basename(path.dirname(it.file))}.` : ''}${more}${doubt}`.slice(0, 260);
+      return `${name} didn’t work: ${it.why || 'I couldn’t see that it did'}`.replace(/\.?$/, '.');
+    }
+    const some = bad.slice(0, 3).map((i) => `${i.name}: ${i.why || 'no result'}`).join('; ');
+    return `${name}: ${good.length === items.length ? `all ${items.length} are done` : `${good.length} of ${items.length} are done`}.${kept.length ? ` ${count(kept.length, 'one').replace('ones', 'of them')} stayed as ${kept.length === 1 ? 'it was' : 'they were'}.` : ''}${bad.length ? ` Not done: ${some}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''}.` : ''}${run.stopped && !bad.length ? ` I stopped: ${run.stopped}.` : ''}${more}${doubt}`;
+  }
+
+  /** One run more for the history, and the new names of buttons that proved right. */
+  note(run, skill, { model = false } = {}) {
+    if (run.noted) return;
+    run.noted = true;
+    const { items } = run, bad = items.filter((i) => i.ok === false && !i.kept), done = items.filter((i) => i.ok), now = this.store.get(run.id);
+    if (!now?.master || (!done.length && !bad.length && !run.trial)) return;
+    const ok = !bad.length && (done.length > 0 || run.trial);
+    if (ok && !model) for (const l of run.learned) {
+      const m = now.master.marks[l.name];
+      if (labelRisk(l.now) && !labelRisk(l.name)) continue;
+      if (m) m.now = l.now;
+      else now.master.marks[l.name] = { type: 0, rx: 0, ry: 0, near: [], now: l.now };
+    }
+    this.store.ran(run.id, { ok, ms: Date.now() - run.since, count: items.length, what: items.length === 1 ? items[0].name || '' : count(items.length, 'time'), helped: model ? 'asked for help with a step' : [...new Set(run.helped)].join('; ').slice(0, 240), why: bad[0]?.why || '', ...(run.trial ? { trial: true } : {}), ...(model ? { model: true } : {}) });
+  }
+
+  /** The job with the mouse is over. What the model did instead of a step may be the way from now on, once they say so. */
+  finished() {
+    const { run } = this.play, { agent } = this;
+    if (!run?.following || (agent.inbox.length && !agent.halted)) return null;
+    this.play.run = null;
+    const skill = this.store.get(run.id);
+    if (!skill) return null;
+    if (run.went === 'well') return null; // told() has kept it
+    const fine = !agent.halted && !agent.refused && agent.ended?.op === 'done';
+    if (agent.halted || agent.refused) return null; // a stop or a no says nothing about how well he can do it
+    if (run.items.length === 1) run.items[0].ok = fine;
+    if (!fine && !run.items[0].why) run.items[0].why = 'I couldn’t finish it';
+    this.note(run, skill, { model: true });
+    if (!fine || run.items.length > 1 || !run.gaveUp) return null;
+    const lines = this.better(run, skill);
+    if (lines) try { this.store.offer(skill.id, { lines }); return { skill, by: run.by }; } catch (e) { console.error('The new way cannot be kept:', e.message); }
+    return null;
+  }
+
+  /** The steps of the skill, with what the model did in the place of those that did not work. */
+  better(run, skill) {
+    const { values } = run.items[0], filled = skill.lines.map((l) => fill(l, values)), { gaveUp } = run, entries = [];
+    const stage = (id) => skill.master.stages.find((s) => s.id === id), as = (l) => ({ op: opOf(l), line: l, sure: true });
+    const failed = stage(gaveUp.stage);
+    entries.push(...filled.slice(0, failed.from + (gaveUp.i ?? failed.to - failed.from)).map(as));
+    for (const e of this.agent.trail.entries.slice(gaveUp.ran)) {
+      const s = e.op === 'stage' && stage(/(s\d+)/.exec(e.line)?.[1]);
+      if (s) entries.push(...filled.slice(s.from, s.to).map(as)); else entries.push(e);
+    }
+    return repaired({ ...skill, params: skill.params.filter((p) => skill.lines.some((l) => l.includes(`{${p.key}}`))) }, values, entries);
+  }
+
+  /** What a stage is called today, for the panel. */
+  called(line) {
+    const { run } = this.play, m = /^(\d+)\.(s\d+)$/.exec(line), stage = m && run && run.skill.master.stages.find((s) => s.id === m[2]);
+    return stage ? this.play.words(gapWords(stage.name, run.skill.params), run.items[Number(m[1]) - 1]).slice(0, 60) : 'The next stage';
+  }
+}
+
+module.exports = { Master, valueOf };

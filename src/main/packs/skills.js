@@ -9,12 +9,28 @@ const YOURS_MS = 180000; // so long he waits for the user's part
 const LOOK_MS = 350, REST_MS = 1600;
 
 const pack = (module.exports = {
+  stages: null, // { play, called(line) }, from ../parts/skills: one stage of a skill that is going on
   skills: null, // { find(name), names(), lines(skill, given) }, from ../parts/skills
   order: 66,
   when: /\b(?:skills?|taught|teach|the usual|(?:i|we) (?:have |once )?(?:showed|shown|taught))\b/i,
   section: `Skills the user taught you: \`skill NAME | value | value\` does one from start to end by itself, with values in the order given or as Label: value. Where the screen differs it stops and tells what is left. Skills are only made by the user: they say "watch this" and show you.`,
   ops: {
     checkpoint,
+    // Only within a job that is a skill, see ../master/play.js. It has the checks and the questions of the lines that it stands for.
+    stage: {
+      quiet: true,
+      words: true,
+      parse(rest) {
+        const m = /^(\d{1,3})\.(s\d{1,3})$/.exec(rest.trim());
+        if (!m) throw new Error('stage takes a number such as 1.s2, and only in a skill that is going on');
+        return { n: Number(m[1]) - 1, id: m[2], called: m[0] };
+      },
+      describe: (cmd) => pack.stages?.called(cmd.called) || 'The next stage',
+      async run(_agent, cmd, { batch }) {
+        if (!pack.stages) throw new Error('no skill is going on');
+        await pack.stages.play.stage(batch, cmd.n, cmd.id);
+      },
+    },
     skill: {
       hands: true,
       parse(rest) {
