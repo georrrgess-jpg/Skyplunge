@@ -28,7 +28,9 @@ const KIN = '(?:mum|mom|mummy|mommy|dad|daddy|papa|mama|granny|grandma|grandpa|n
 const CALLS_KIN = new RegExp(`^(?:(?:hey|hi|hello|yeah|yes|no|oh|okay|ok|well|thanks|thank you|sorry|come on|good (?:morning|night))[\\s,]+)*${KIN}\\s*[,!?]|[,\\s]\\s*${KIN}\\s*[.!?]*$`, 'i');
 const NAME_FIRST = /^(?:(?:hey|hi|hello|yeah|yes|no|oh|okay|ok|well|thanks|sorry|come on)[\s,]+)*(\p{Lu}\p{Ll}{1,11})\s*[,!]\s*\S/u, NAME_LAST = /[,!?.]\s*(\p{Lu}\p{Ll}{1,11})\s*[.!?]*$/u, NAME_HELLO = /^(?:hey|hi|hello|thanks|thank you|bye|good (?:morning|night)),? (\p{Lu}\p{Ll}{1,11})\b/iu;
 /** A name of somebody else who is spoken to, or ''. @param known whether a word is the name of something on this PC */
+const NEARLY = /^(?:(?:hey|hi|hello|okay|ok|oh|so)[\s,]+)?(?:bobby|bop|bub|bobs|baub|bab|pob|bawb|bobb)\s*[,.!]\s*\S/i; // "Bob", as it is sometimes heard or said
 function calledOther(t, known = () => false) {
+  if (NEARLY.test(t)) return '';
   if (CALLS_KIN.test(t)) return 'kin';
   for (const re of [NAME_FIRST, NAME_LAST, NAME_HELLO]) {
     const name = re.exec(t)?.[1];
@@ -44,6 +46,7 @@ const WITH_HIM = /\b(?:to|with|and|for|from|about|of|by|at|like|than|see|saw|see
 const CALLS_HIM = /(?:^|[.!?]\s+)(?:(?:good )?(?:morning|afternoon|evening|night|hey|hi|hello|okay|ok|yo|so|and|now|right|no|yes|please|thanks|sorry)[\s,]+){0,3}bob\s*[,.!?]\s*\S/i; // also as the second sentence, after something to somebody else
 function byName(t) {
   if (CALLS_HIM.test(t)) return 'to';
+  if (NEARLY.test(t)) return 'to';
   if (!BOB.test(t)) return OF_BOB.test(t) ? 'about' : '';
   if (afterName(t, { bare: !/^\W*(?:hey|hi|hello|ok|okay|yo)\b/i.test(t) }) !== null || /^\W*(?:\w+\W+){0,2}bob\s*[,!?.]*\s*$/i.test(t)) return WITH_HIM.test(t) ? 'about' : 'to';
   if (/^(?:(?:\w+)[\s,.!]+){0,3}bob\s*,/i.test(t) || /,\s*bob\s*[,.!?]/i.test(t)) return 'to';
@@ -162,7 +165,8 @@ function signs(text, scene, words) {
 
 // --- one judgement ----------------------------------------------------------------------------------
 const DO = 0.6, KNOWN = 0.55, NAMED = 0.3, GOES_ON = 0.35, ITS_JOB = 0.28, AGAIN = 0.2, HUSHES = 0.3; // the chances from which he does it
-const SHOW = 0.07, SHOW_TALK = 0.2; // and from which he shows that he heard: what could be a request, and mere talk
+const SHOW = 0.07, SHOW_ALONE = 0.03, SHOW_TALK = 0.2; // and from which he shows that he heard: what could be a request, the same when nobody else is there to have been meant, and mere talk
+const REFUSES = 0.3; // a no costs nothing
 const COSTLY_DO = 0.62; // what is hard to take back, and what a mistake would spoil: a call, a yes
 const TOLD = ['near', 'strangers', 'never', 'works', 'call', 'video', 'music', 'far', 'off', 'order', 'asks', 'canYou', 'me', 'back']; // what he learns about one user, see learn()
 const STEP = 0.35, MOST = 1.6, FADES = 0.985;
@@ -181,9 +185,10 @@ const weights = () => (kept ||= require('./addressed-weights.json'));
  * @param bold what has to be likelier before he shows it: they have let the last ones pass
  * Silence is the worst answer to somebody who means him: they stand there and nothing happens. So he is silent only when it is next to
  * impossible, and never when his name was said, he has asked, is at work, speaks, or they have just talked.
+ * @param whole there is no further sentence in it to look at
  * @returns { act: 'do' | 'show' | 'leave', chance: 0-1, why: the three signs that counted most, signs }
  */
-function judge(text, scene, { habits = {}, all = weights(), bold = 0 } = {}) {
+function judge(text, scene, { habits = {}, all = weights(), bold = 0, whole = false } = {}) {
   const found = signs(text, scene, all.words), parts = [];
   let sum = all.signs['*'], own = habits['*'] || 0;
   for (const [k, v] of Object.entries(found)) {
@@ -200,12 +205,21 @@ function judge(text, scene, { habits = {}, all = weights(), bold = 0 } = {}) {
   // A question to "you" while he works is mostly about his work, and an answer costs next to nothing. What he misses in a job, it goes wrong by,
   // and a "stop" that he misses is worse than one that was for the children.
   const goesOn = found.near >= 0.99 && !found.roomAt && (found.asks || found.order || found.wish || found.plan || found.skill);
-  const does = costly ? COSTLY_DO : found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : GOES_ON) : found.known || found.works ? KNOWN : DO;
-  const together = found.named || ((found.asked || found.yes || found.works || found.talks || found.near >= 0.75) && found.echo <= 0.6); // his own words out of the speakers are nobody's
-  const wants = found.order || found.asks || found.wish || found.canYou || found.plan || found.skill || found.lean || found.playing || found.cut;
-  const shows = found.named ? 0 : (together ? 0 : wants ? SHOW : SHOW_TALK) + bold;
+  const does = found.yesNo ? REFUSES : costly ? COSTLY_DO : found.named ? NAMED : found.hushes ? HUSHES : goesOn ? (begins(text, scene.theirs) ? AGAIN : found.worksYou ? ITS_JOB : GOES_ON) : found.known || found.works ? KNOWN : DO;
+  // His own words out of the speakers are nobody's. After a question they are an answer: "the second one".
+  const himself = found.echo > 0.6 && !found.asked && !found.yes && !found.named && !/\?\s*$/.test(text) && list(text).length > 2;
+  const together = found.named || found.asked || found.yes || found.works || found.talks || found.near >= 0.75;
+  const wants = found.order || found.asks || found.wish || found.canYou || found.plan || found.skill || found.lean || found.playing || (found.cut && !found.states);
+  const shows = found.named ? 0 : (together ? 0 : !wants ? SHOW_TALK : scene.call || found.roomAt || found.video ? SHOW : SHOW_ALONE) + bold;
   const why = parts.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(([k, by]) => `${by < 0 ? '-' : '+'}${k}`);
-  return { act: chance >= does ? 'do' : chance >= shows ? 'show' : 'leave', chance, why, signs: found };
+  const act = himself ? 'leave' : chance >= does ? 'do' : chance >= shows ? 'show' : 'leave';
+  // "Hang on, Mum. Open my calendar": the first is for Mum, and the second is looked at by itself before he says nothing.
+  const last = act === 'leave' && !himself && !whole && /[.!?…]\s+(\S[^.!?…]*[.!?…]*)$/.exec(text)?.[1];
+  if (last && list(last).length > 2) {
+    const then = judge(last, scene, { habits, all, bold, whole: true });
+    if (then.act !== 'leave' && (then.signs.order || then.signs.canYou || then.signs.wish || then.signs.named)) return { ...then, act: 'show' };
+  }
+  return { act, chance, why, signs: found };
 }
 
 /**

@@ -95,6 +95,8 @@ const labelsOf = (steps) => steps.map((s) => [s.kind, s.app?.name || s.target ||
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const interrupted = (reason = 'This request was interrupted. Check what changed before asking again.') => ({ ok: false, reason, retryBlocked: true });
 
+const MURMUR = /^\W*(?:m+-?h+m+|mm+|uh-?huh|hm+|huh)\W*$/i;
+
 class Session extends EventEmitter {
   constructor({ agent, socket, screen, input, apps, uia, settings, saveScreenshot, voice, chat, weather }) {
     super();
@@ -1201,6 +1203,7 @@ class Session extends EventEmitter {
   /** Was it said to him? See addressed.js. @returns 'do', 'show', 'leave', or 'over' when there is nothing left to do about it */
   whose(text, heard, begun) {
     if (this.live?.line || (isStop(text) && (this.agent.running || this.agent.approval || this.busy > 0 || heard.overBob))) return 'do'; // a stop from anybody, however far away
+    if (this.agent.approval && MURMUR.test(text)) return 'show'; // too little for a yes, and too much to say nothing to
     return this.ears.hear(text, heard, begun);
   }
 
