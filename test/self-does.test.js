@@ -303,6 +303,57 @@ test('the model can look, set and open, and asks for the same yes, for what was 
   await going;
   assert.equal(b.get('budget'), 8);
 });
+test('what sends, keeps or hears more is asked first by voice, and turning it off never is', async (t) => {
+  const b = await himself(t), risky = [
+    ['proofCloud', 'turn on your second look by OpenAI', true, 'turn off your second look by OpenAI', false],
+    ['suggest', 'turn on writing suggestions', true, 'turn off writing suggestions', false],
+    ['fileSearch', 'turn on your file search', true, 'turn off your file search', false],
+    ['quicker', 'turn on quicker ways', true, 'turn off quicker ways', false],
+    ['goOn', 'keep going when I take the mouse', true, 'stop going on when I take the mouse', false],
+    ['askMenu', 'put yourself in the right-click menu', true, 'take yourself out of the right-click menu', false],
+    ['doze', 'set your sleep time to never', 0, 'set your sleep time to 5 minutes', 5],
+  ];
+  for (const [key, open, to, close, back] of risky) {
+    const e = by.get(key);
+    b.store.set({ [key]: back });
+    assert.ok(e.risk(back, to), key);
+    assert.equal(e.risk(to, back), '', key);
+    const c = await b.say(open);
+    assert.match(c.asks || '', /\?/, open);
+    assert.equal(b.get(key), back, `${key}: not before the answer`);
+    await b.answer(false);
+    assert.equal(b.get(key), back, `${key}: no is no`);
+    b.store.set({ [key]: to });
+    assert.ok(!(await b.say(close)).asks, close);
+    assert.equal(b.get(key), back, close);
+  }
+  assert.equal(by.get('doze').risk(10, 30), '', 'half an hour is still an end');
+});
+
+test('reset says what it has left as it was, instead of claiming that all is as at first', async (t) => {
+  const b = await himself(t, { fileSearch: false });
+  const c = await b.say('reset all your settings');
+  assert.ok(!c.asks);
+  assert.match(c.text, /left this as you have it.*Searching inside your files/s);
+  assert.equal(b.get('fileSearch'), false);
+});
+
+test('wanting a thing done is not the wish to have it switched on for good', async (t) => {
+  const { speaksOf } = require('../src/main/self/understand'), of = (key, s) => speaksOf(by.get(key), s);
+  for (const [key, s] of [['proofCloud', 'do a grammar check on this letter'], ['proofCloud', 'set the title in bold and do a grammar check'], ['proofCloud', 'take a second look at my writing'], ['fileSearch', 'search inside my files for the contract'],
+    ['fileSearch', 'can you look through my documents and find the invoice'], ['suggest', 'I need writing help with this letter'], ['quicker', 'is there a faster way to do this'], ['askMenu', 'click the context menu item called Rename']]) assert.ok(!of(key, s), s);
+  for (const [key, s] of [['proofCloud', 'turn on the grammar check'], ['proofCloud', 'switch your second look by OpenAI on'], ['proofCloud', 'grammar check off please'], ['fileSearch', 'stop searching inside my files'], ['fileSearch', 'turn file search on'],
+    ['suggest', 'enable typing suggestions'], ['suggest', 'suggest words while I write'], ['quicker', 'turn the quicker ways off'], ['doze', 'set your sleep time to never'], ['doze', 'never stop listening'], ['askMenu', 'remove your line from the right-click menu']]) assert.ok(of(key, s), s);
+  const b = await himself(t), pack = require('../src/main/packs/own'), { ops: { own: op } } = pack;
+  const run = (line) => op.run(b.agent, op.parse(line), { batch: { notes: [] } });
+  b.agent.wish = 'search inside my files for the contract and do a grammar check on it';
+  b.store.set({ fileSearch: false });
+  await assert.rejects(run('set searching inside your files = on'), /only loosened/);
+  await assert.rejects(run('set second look by OpenAI = on'), /only loosened/);
+  assert.equal(b.agent.approval ?? null, null);
+  assert.deepEqual([b.get('fileSearch'), b.get('proofCloud')], [false, false]);
+});
+
 test('his own settings cost the model nothing where nobody speaks of them', () => {
   const { when } = require('../src/main/packs/own');
   for (const s of ['make your voice sound more like a pirate and tell me a story', 'change your settings so that you fit my new monitor', 'open your settings']) assert.match(s, when, s);
@@ -404,7 +455,10 @@ test('suggesting words is a switch like any other: it is turned by voice, found,
     ['turn on suggestions while I write', true], ['turn off writing suggestions', false], ['suggest words while I write', true], ['stop suggesting words', false],
     ['turn on word suggestions while I type', true], ["don't suggest words while I write", false], ['turn on writing help', true],
   ]) {
-    const c = await b.say(said);
+    let c = await b.say(said);
+    // It sends what they write to OpenAI, so that is a question first. Turning it off is none.
+    assert.equal(!!c.asks, on, said);
+    if (on) c = await b.answer(true);
     assert.equal(b.get('suggest'), on, said);
     assert.match(c.text, on ? /When you pause while you write.*OpenAI/ : /nothing any more/, said);
   }

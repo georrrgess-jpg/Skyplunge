@@ -218,9 +218,11 @@ module.exports = (ctx) => {
     if (what !== 'look' && what !== 'all') return set([{ e: what, to: what.usual, usual: true }]);
     if (trying && what === 'look') return leave();
     if (trying) over();
-    const some = all.filter((e) => e.kind !== 'hand' && !e.keys && !e.part && (what === 'all' || LOOKS_AT.includes(e.key) || e.kit))
-      // What needs a yes of its own is not loosened by the way.
-      .filter((e) => read.get(e) !== e.usual && !e.risk(read.get(e), e.usual)).map((e) => ({ e, to: e.usual }));
+    const other = all.filter((e) => e.kind !== 'hand' && !e.keys && !e.part && (what === 'all' || LOOKS_AT.includes(e.key) || e.kit)).filter((e) => read.get(e) !== e.usual);
+    // What needs a yes of its own is not loosened by the way.
+    const some = other.filter((e) => !e.risk(read.get(e), e.usual)).map((e) => ({ e, to: e.usual })), kept = other.filter((e) => e.risk(read.get(e), e.usual)).map((e) => e.name);
+    const stays = kept.length ? ` I left this as you have it, since I ask about it on its own: ${kept.join(', ')}.` : '';
+    if (!some.length && stays) return { answer: `Everything else about me is as it was at first already.${stays}` };
     if (!some.length) return { answer: what === 'look' ? 'I look as I did at first already.' : 'Everything about me is as it was at first already.' };
     if (what === 'all') {
       if (!who()) return { answer: 'I only do that when you tell me yourself.' };
@@ -230,7 +232,7 @@ module.exports = (ctx) => {
       if (!yes) return { answer: 'Okay, everything stays.' };
     }
     const got = await changer.set(some, { who: who() }), told = answered(got);
-    return { ...told, answer: what === 'look' ? 'I look as I did at first. Say “undo” to have your own look back.' : `I’m as I was at first: ${got.did.length} setting${got.did.length === 1 ? '' : 's'}. Say “undo” if you miss something.` };
+    return { ...told, answer: what === 'look' ? 'I look as I did at first. Say “undo” to have your own look back.' : `I’m as I was at first: ${got.did.length} setting${got.did.length === 1 ? '' : 's'}.${stays} Say “undo” if you miss something.` };
   }
   const reach = () => ctx.parts.desk?.monitors;
   /** To another monitor, where he stays until he is sent elsewhere. */

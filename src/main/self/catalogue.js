@@ -71,7 +71,7 @@ function build() {
     const e = {
       key, kind, usual, name: had.name || cap(w.is), is: w.is, help: had.help || DOES[key] || '', find: had.find || '', values, group: had.group || '', place: w.at ?? had.place ?? '',
       ...(had.max !== undefined || w.max !== undefined ? { min: w.min ?? had.min, max: w.max ?? had.max } : {}), ...(w.steps && { steps: w.steps }), step: w.step ?? had.step, bit: w.bit, much: w.much, unit: w.unit || '', money: !!w.money,
-      say: w.say, own: w.own === true || !w.own ? !!w.own : whole(w.own), named: !!w.named, bare: w.bare && whole(w.bare), wants: (w.wants || []).map(([re, v]) => [whole(re), v]), up: w.up, down: w.down, verbs: w.verbs, more: w.values || {}, on: w.on, off: w.off,
+      say: w.say, own: w.own === true || !w.own ? !!w.own : whole(w.own), named: !!w.named, task: !!w.task, bare: w.bare && whole(w.bare), wants: (w.wants || []).map(([re, v]) => [whole(re), v]), up: w.up, down: w.down, verbs: w.verbs, more: w.values || {}, on: w.on, off: w.off,
       asks: w.asks && whole(w.asks), elsewhere: w.elsewhere && whole(w.elsewhere), plainly: w.plainly && whole(w.plainly), plain: w.plain !== false, order: w.order, near: w.near, usualIs: w.usualIs, hand: w.hand || '', kit: !!had.kit, keys: w.keys, part: w.part, already: w.already,
       risk: w.risk || (() => ''),
     };
