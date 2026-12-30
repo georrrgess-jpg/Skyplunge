@@ -14,7 +14,7 @@ const go = (name, args) => {
   console.log(`== ${name}: ${r.status}\n${r.stdout.split('\n').filter((l) => !/^\s+(?:---|\.\.\.|duration_ms|type:)/.test(l)).slice(-260).join('\n')}\n${r.status ? r.stderr.slice(-3000) : ''}`);
   return r.status === 0;
 };
-const tests = fs.readdirSync(path.join(root, 'test')).filter((f) => /^(?:program|code-precise|projects|craft|know-engineer)[\w-]*\.test\.js$/.test(f)).map((f) => `test/${f}`);
+const tests = fs.readdirSync(path.join(root, 'test')).filter((f) => /^(?:program|program-routes|program-wishes|code-precise|projects[\w-]*|craft|know-engineer)\.test\.js$/.test(f)).map((f) => `test/${f}`);
 
 async function powershell() {
   const { run } = require('../../src/main/craft/run'), tool = require('../../src/main/craft/tools/program'), dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bob-ps-'));

@@ -26,6 +26,7 @@ async function all() {
   const from = path.join(__dirname, 'programs-written'), out = path.join(__dirname, '..', 'test-output', 'program'), names = (process.env.BOB_PROGRAM_ONLY || '').split(',').filter(Boolean);
   const craft = new Craft({ tools: new Map([['program', tool]]) });
   let bad = 0;
+  const sums = [], weigh = (input) => input.flatMap((m) => m.content).reduce((n, c) => n + (c.text ? c.text.length / 4 : 1105), 0); // letters / 4, and what a picture of this size costs
   await new Promise((r) => setTimeout(r, 300));
   for (const f of fs.readdirSync(from).filter((n) => n.endsWith('.txt') && (!names.length || names.some((x) => n.includes(x)))).sort()) {
     const text = fs.readFileSync(path.join(from, f), 'utf8').replace(/\r\n/g, '\n'), request = /^request: (.+)$/m.exec(text)[1], answer = text.replace(/^request: .+\n/, ''), good = /\.good\./.test(f), dir = path.join(out, f.replace(/\.txt$/, ''));
@@ -42,9 +43,11 @@ async function all() {
     // A good one may have small things to say about it, but none that is grave
     const kept = fs.existsSync(path.join(dir, 'v1', 'files')), fine = good ? !error && kept && !refused : refused || found.length > 0;
     if (!fine) bad++;
+    sums.push({ f, in: Math.round(asked.reduce((n, i) => n + weigh(i), 0)), out: Math.round(answer.length / 4) + 40, turns: asked.length, s: (Date.now() - start) / 1000 });
     console.log(`${fine ? 'ok ' : 'NOT'} ${f} ${((Date.now() - start) / 1000).toFixed(1)}s${questions.length ? `\n    asked: ${questions[0]}` : ''}\n    ${(error || back || 'nothing to say').split('\n').map((l) => l.slice(0, 330)).slice(0, 26).join('\n    ')}`);
     fs.writeFileSync(path.join(dir, 'told.txt'), error || back);
   }
+  console.log(`\n${sums.map((x) => `${x.f.padEnd(34)} ${x.turns} turns, ${x.in} tokens in, ${x.out} out, ${x.s.toFixed(1)}s on the PC`).join('\n')}`);
   assert.ok(fs.existsSync(out));
   return bad;
 }
