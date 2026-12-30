@@ -41,6 +41,7 @@ const SAYS = {
   yours: 'Audacity has a project of yours open. I don’t want to change it, so please save and close it, then ask me again.',
   other: 'Another project was opened in Audacity while I was working, so I stopped before I changed the wrong one.',
   asks: 'Audacity is waiting for an answer in a window. Please have a look at it, then ask me again.',
+  first: 'Audacity shows a window of its own first, about news or updates. Please answer it, then ask me again.',
   rescue: 'Audacity wasn’t closed properly last time and wants to ask you about an unsaved project. Please open it once and answer that, then ask me again.',
   gone: 'Audacity closed while I was working in it.',
 };
@@ -285,13 +286,42 @@ async function open({ file = theExe(), cfg = cfgOf(file), signal, ask, ms = STAR
   return pipe;
 }
 
+const READY = 'bob-ready';
+/**
+ * Waits until Audacity can open and save files. While its first window is open, about updates or news, it answers commands already but
+ * knows no kind of file yet, and an import would only open one window more. What that window asks is the user's to answer. Saving a tenth of
+ * a second of its own tells how it stands, without a window.
+ */
+async function awake(pipe, dir, { signal, step, ms = 90000 }) {
+  if (pipe.awake) return;
+  const until = Date.now() + ms, say = (c) => pipe.say(c, { signal, ms: 20000 });
+  await say('NewMonoTrack:');
+  await say(`SetTrackStatus: Name="${READY}"`);
+  await say(span(0, 0.1));
+  await say('Chirp: StartFreq=440 EndFreq=440 StartAmp=0.1 EndAmp=0.1');
+  for (let told = false; !pipe.awake; told = true) {
+    try { await say(`Export2: Filename=${quoted(path.join(dir, `${READY}.wav`))} NumChannels=1`); pipe.awake = true; } catch (e) {
+      if (!e.failed) throw e;
+      if (Date.now() > until) break;
+      if (!told) step('Audacity shows a window of its own. Please answer it there, then I go on');
+      await nap(1000);
+      stopped(signal);
+    }
+  }
+  const there = await pipe.tracks();
+  if (there.some((t) => t.name !== READY)) throw fault(SAYS.other, { yours: true });
+  await say('SelectAll:');
+  await say('RemoveTracks:');
+  if (!pipe.awake) throw fault(SAYS.first, { asks: true });
+}
+
 /** Closes an Audacity that Bob has started. It would ask whether to save, so what is left in it is saved into nowhere first. */
 async function quit(pipe) {
   if (!pipe.ours || !pipe.open) return pipe.close();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-audacity-')), name = (f) => quoted(path.join(dir, f));
   try {
     if (pipe.used) {
-      if (!(await pipe.tracks()).some((t) => t.kind === 'wave')) { fs.writeFileSync(path.join(dir, 'end.wav'), silent({})); await pipe.say(`Import2: Filename=${name('end.wav')}`); }
+      if (!(await pipe.tracks()).some((t) => t.kind === 'wave')) { fs.writeFileSync(path.join(dir, 'end.wav'), silent()); await pipe.say(`Import2: Filename=${name('end.wav')}`); }
       await pipe.say(`SaveProject2: Filename=${name('end.aup3')} AddToHistory=0`);
     }
     await pipe.say('Exit:', { ms: 8000 }).catch((e) => { if (!e.gone && !e.late) throw e; }); // it is mostly gone before it could answer
@@ -370,16 +400,21 @@ async function measure(file, { from = 0, to = 0, signal } = {}) {
   return { seconds: Math.round(w.seconds * 1000) / 1000, channels: w.channels, rate: w.rate, bits: w.bits, lufs: kept.length ? Math.round(loud(mean(kept)) * 10) / 10 : null, peak: dB(peak), part: z > a ? dB(Math.sqrt(part / Math.max(1, (z - a) * w.channels))) : null, top: z > a ? dB(top) : null };
 }
 
-// Audacity takes the tags of a file that is imported and gives them to all that it exports. That is the only way in without a window.
+// Audacity asks for tags in a window, so they are put into the finished MP3 here.
 const TAGS = { title: 'TIT2', artist: 'TPE1', album: 'TALB', year: 'TYER', genre: 'TCON', track: 'TRCK' };
-/** Half a second of nothing with tags in it. */
-function silent(tags, rate = 44100) {
-  const chunk = (id, body) => { const h = Buffer.alloc(8); h.write(id, 'latin1'); h.writeUInt32LE(body.length, 4); return Buffer.concat([h, body, Buffer.alloc(body.length & 1)]); };
-  const fmt = Buffer.alloc(16); fmt.writeUInt16LE(1, 0); fmt.writeUInt16LE(1, 2); fmt.writeUInt32LE(rate, 4); fmt.writeUInt32LE(rate * 2, 8); fmt.writeUInt16LE(2, 12); fmt.writeUInt16LE(16, 14);
+const seven = (n) => [(n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127]; // sizes in ID3 have seven bits in a byte
+/** An MP3 with these tags instead of those it had. */
+function tagged(mp3, tags) {
+  const old = mp3.toString('latin1', 0, 3) === 'ID3' ? 10 + ((mp3[6] << 21) | (mp3[7] << 14) | (mp3[8] << 7) | mp3[9]) + (mp3[5] & 16 ? 10 : 0) : 0;
   const frames = Object.entries(tags).map(([k, v]) => { const text = Buffer.concat([Buffer.from([1, 0xff, 0xfe]), Buffer.from(String(v), 'utf16le')]), h = Buffer.alloc(10); h.write(TAGS[k], 'latin1'); h.writeUInt32BE(text.length, 4); return Buffer.concat([h, text]); });
-  const body = Buffer.concat(frames), n = body.length, id3 = Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, (n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127]), body]);
-  const inside = Buffer.concat([Buffer.from('WAVE', 'latin1'), chunk('fmt ', fmt), chunk('data', Buffer.alloc(rate)), ...(frames.length ? [chunk('id3 ', id3)] : [])]);
-  return chunk('RIFF', inside);
+  const body = Buffer.concat(frames);
+  return Buffer.concat([...(frames.length ? [Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, ...seven(body.length)]), body] : []), mp3.subarray(old)]);
+}
+/** Half a second of nothing, as a sound. */
+function silent(rate = 44100) {
+  const chunk = (id, body) => { const h = Buffer.alloc(8); h.write(id, 'latin1'); h.writeUInt32LE(body.length, 4); return Buffer.concat([h, body]); };
+  const fmt = Buffer.alloc(16); fmt.writeUInt16LE(1, 0); fmt.writeUInt16LE(1, 2); fmt.writeUInt32LE(rate, 4); fmt.writeUInt32LE(rate * 2, 8); fmt.writeUInt16LE(2, 12); fmt.writeUInt16LE(16, 14);
+  return chunk('RIFF', Buffer.concat([Buffer.from('WAVE', 'latin1'), chunk('fmt ', fmt), chunk('data', Buffer.alloc(rate))]));
 }
 
 /* ---- The steps ---- */
@@ -387,7 +422,7 @@ function silent(tags, rate = 44100) {
 /** A name between quotes. What could end them early is refused; Bob's own copies never have it. */
 function quoted(s) {
   if (/["\0-\x1f\x7f]/.test(s)) throw fault('That name has a sign in it that Audacity can’t take.');
-  return `"${s}"`; // on Windows with its own backslashes: with others 3.7 didn’t recognise the file
+  return `"${s}"`;
 }
 const num = (x) => String(Math.round(x * 1e6) / 1e6);
 const span = (from, to, first = 0, count = 1) => `Select: Start=${num(from)} End=${num(to)} RelativeTo=ProjectStart Track=${first} TrackCount=${count} Mode=Set`;
@@ -578,10 +613,11 @@ const WORDS = { silence: 'Shortening the pauses', cut: 'Cutting', noise: 'Taking
 /**
  * Works through the steps on a copy and writes the results.
  * @param o { file: the sound, steps: [{ do: 'loudness', … }], out: { wav, mp3?, aup3?, labels? }, tags: { title, artist, album, year, genre, track, },
- *   signal, step(text), pipe: from open(), stay: leave it open in Audacity to look at }
+ *   signal, step(text), pipe: from open(), stay: leave it open in Audacity to look at,
+ *   patience: how long, in ms, a first window of Audacity may wait for the user }
  * @returns { files: [{ path, what }], facts, notes }
  */
-async function play({ file, steps = [], out = {}, tags = {}, signal, step = () => {}, pipe, stay = false }) {
+async function play({ file, steps = [], out = {}, tags = {}, signal, step = () => {}, pipe, stay = false, patience = 90000 }) {
   const { bad, steps: all } = read(steps);
   for (const k of Object.keys(out)) if (!['wav', 'mp3', 'aup3', 'labels'].includes(k) || typeof out[k] !== 'string' || !path.isAbsolute(out[k]) || (k !== 'labels' && path.extname(out[k]).toLowerCase() !== `.${k}`)) bad.push(`out: ${String(k).slice(0, 30)} can’t be written there`);
   if (!out.wav) bad.push('out: wav is missing');
@@ -603,6 +639,7 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
     if (noise && pipe.ours && pipe.known) { step('Starting Audacity afresh'); await again(pipe, signal); } // its noise profile can only be taken once
     if ((await pipe.tracks()).length) throw fault(SAYS.yours, { yours: true });
     pipe.used = true;
+    await awake(pipe, dir, { signal, step, ms: patience });
     const fresh = pipe.ours && !pipe.known;
     if (noise && fresh) { // before anything else, as the effect reads them when it is first looked at
       had = {};
@@ -626,17 +663,12 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
     k.up = async (n) => { await say(`SelectTracks: Track=${n} TrackCount=1 Mode=Set`); await say(`SetTrackStatus: Focused=1`); await say('TrackMoveUp:'); };
     k.mix = async () => { await k.mine(); await say('SelectAll:'); await say('MixAndRender:', { ms: k.ms }); const there = await pipe.tracks(); if (there.length !== 1) throw fault('Audacity couldn’t mix that.'); await say('SelectTracks: Track=0 TrackCount=1 Mode=Set'); await say(`SetTrackStatus: Name="${mark}"`); k.size(await k.mine()); };
     /** An import that Audacity can't do is the fault of the file. */
-    const bring = async (f) => { const n = (await pipe.tracks()).length; try { await say(`Import2: Filename=${quoted(f)}`, { ms: 45000 + fs.statSync(f).size / 2000 }); } catch (e) { if (e.failed) throw fault('Audacity can’t read that sound file. A WAV file always works.', { mend: true }); throw e; } if ((await pipe.tracks()).length <= n) throw fault('Audacity can’t read that sound file. A WAV file always works.', { mend: true }); };
+    const bring = async (f) => { const n = (await pipe.tracks()).length; try { await say(`Import2: Filename=${quoted(f)}`, { ms: 25000 + fs.statSync(f).size / 2000 }); } catch (e) { if (e.failed) throw fault('Audacity can’t read that sound file. A WAV file always works.', { mend: true }); throw e; } if ((await pipe.tracks()).length <= n) throw fault('Audacity can’t read that sound file. A WAV file always works.', { mend: true }); };
 
     step('Opening a copy in Audacity');
     touched = true;
-    const first = path.join(dir, `${mark}-tags.wav`);
-    fs.writeFileSync(first, silent(tags, k.rate));
-    await bring(first); // also so that the tags of the project before this one are gone
     await bring(await copy(file, mark));
     await say(`SetProject: Rate=${num(k.rate)}`);
-    await say('SelectTracks: Track=0 TrackCount=1 Mode=Set');
-    await say('RemoveTracks:');
     const waves = await k.mine();
     if (waves.length > 1) throw fault('That sound has more than two channels. Make it stereo first.', { mend: true });
     k.size(waves);
@@ -667,7 +699,8 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
       await say(what === 'aup3' ? `SaveCopy: Filename=${quoted(f)}` : `Export2: Filename=${quoted(f)} NumChannels=${k.channels}`, { ms: k.ms * 2 });
       if (!isFile(f) || !fs.statSync(f).size) throw fault(`Audacity didn’t write the ${what.toUpperCase()} file.`);
       fs.mkdirSync(path.dirname(out[what]), { recursive: true });
-      await fs.promises.copyFile(f, out[what]);
+      if (what === 'mp3') await fs.promises.writeFile(out.mp3, tagged(await fs.promises.readFile(f), tags));
+      else await fs.promises.copyFile(f, out[what]);
       files.push({ path: out[what], what: kinds[what] });
     }
     if (out.labels && chapters.length) files.push({ path: out.labels, what: 'The chapters' });
@@ -698,7 +731,7 @@ async function again(pipe, signal) {
   await quit(pipe);
   const next = await open({ file: pipe.file, cfg: pipe.cfg, signal, names: pipe.names });
   for (const s of [next.writer, next.reader]) s.removeAllListeners();
-  Object.assign(pipe, { child: next.child, used: false, known: null, streams: { writer: next.writer, reader: next.reader } });
+  Object.assign(pipe, { child: next.child, used: false, awake: false, known: null, streams: { writer: next.writer, reader: next.reader } });
   await pipe.connect();
   pipe.streams = null;
 }

@@ -180,9 +180,9 @@ def picture(path, size, samples, seconds=40, tune=True):
   a = _pixels(raw)
   lum = a[..., :3] @ np.array([0.2126, 0.7152, 0.0722], np.float32)
   v, redo = sc.view_settings, False  # redo: what Blender holds as its picture is no longer this one
-  if tune and not stage.NOTE['look']:
+  if tune and not stage.NOTE['look'] and stage.NOTE['light'][1] != 'space':
     kind = stage.NOTE['light'][:2]
-    aim = {'dark': 0.07, 'dramatic': 0.11, 'night': 0.09, 'colorful': 0.16, 'sunset': 0.24, 'evening': 0.18}.get(kind[1], 0.45)
+    aim = {'dark': 0.07, 'dramatic': 0.11, 'night': 0.09, 'space': 0.0, 'colorful': 0.16, 'sunset': 0.24, 'evening': 0.18}.get(kind[1], 0.45)
     if kind[0] == 'outdoor' and aim > 0.4 and not base.on_floor():
       # A model before the open sky: only the model counts, or a bright sky would darken it.
       seen, redo = _covered(path, size), True

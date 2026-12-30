@@ -84,6 +84,31 @@ studio outdoor interior camera turntable fly light exposure ground floor room
 animate spin travel hover fall settle grow glow_pulse'''.split()
 
 
+def _kindly(make):
+  """Ready things also take what every plain solid takes: a source should not fail over a name."""
+  import functools
+  import inspect
+  had = inspect.signature(make).parameters
+
+  @functools.wraps(make)
+  def one(*a, **k):
+    more = {x: k.pop(x) for x in ('name', 'rot', 'on', 'parent') if x in k and x not in had}
+    o = make(*a, **k)
+    if more.get('name') and hasattr(o, 'name'):
+      o.name = str(more['name'])
+    if more.get('rot') is not None:
+      turn(o, more['rot'], about=o.matrix_world.translation if hasattr(o, 'matrix_world') else None)
+    if more.get('on') is not None:
+      move(o, by=(0, 0, base.level(more['on']) - bounds(o).bottom))
+    if more.get('parent') is not None:
+      for x in base.flat(o):
+        hang(x, more['parent'])
+    return o
+  return one
+
+
+READY = 'tree pine palm bush terrain island flower mushroom cloud water person animal car wheel plant books sofa lamp curtain steam flame'.split()
+
 # Other words for the same thing, as those who know Blender itself or another kit write them.
 SAME = {'radius': 'r', 'height': 'h', 'depth': 'h', 'width': 'w', 'thickness': 'thick', 'color': 'mat', 'colour': 'color', 'material': 'mat', 'location': 'at', 'loc': 'at', 'position': 'at', 'pos': 'at', 'center': 'at',
         'rotation': 'rot', 'rotate': 'rot', 'h': 'height', 'segments': 'sides', 'vertices': 'sides', 'text': 'body', 'strength': 'power', 'energy': 'power', 'mode': 'kind', 'type': 'kind', 'smoothness': 'soft', 'count': 'n', 'number': 'n'}
@@ -91,14 +116,14 @@ SAME = {'radius': 'r', 'height': 'h', 'depth': 'h', 'width': 'w', 'thickness': '
 EXTRA = {'lowpoly', 'seed', 'name', 'bevel', 'sides', 'detail', 'smooth', 'soft', 'cute', 'shadow', 'segments'}
 
 
-def forgiving(f):
+def forgiving(f, more=()):
   """Takes other names for what a word of the kit knows, and does without what does not matter."""
   import functools
   import inspect
   p = inspect.signature(f).parameters
   if not inspect.isfunction(f) or any(x.kind == x.VAR_POSITIONAL for x in p.values()):
     return f
-  every = set(p)
+  every = set(p) | set(more)
   if any(x.kind == x.VAR_KEYWORD for x in p.values()):  # what it only hands on
     on = {'cone': solids.cylinder, 'torus': solids.lathe, 'capsule': solids.tube, 'gear': solids.plate, 'island': nature.terrain, 'mat': materials.make}.get(f.__name__)
     every |= set(inspect.signature(on).parameters) if on else set()
@@ -120,5 +145,5 @@ def forgiving(f):
   return g
 
 
-KIT = {n: forgiving(globals()[n]) for n in NAMES}
+KIT = {n: forgiving(_kindly(globals()[n]), ('name', 'rot', 'on', 'parent')) if n in READY else forgiving(globals()[n]) for n in NAMES}
 globals().update(KIT)

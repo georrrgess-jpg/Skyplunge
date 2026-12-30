@@ -13,7 +13,7 @@ function guess(sql) {
   const s = sql.replace(/'(?:[^']|'')*'/g, '\'\'');
   if (/\bAUTOINCREMENT\b|\bPRAGMA\s+\w|\bWITHOUT\s+ROWID\b|\bsqlite_master\b/i.test(s)) return 'sqlite';
   if (/\bAUTO_INCREMENT\b|\bENGINE\s*=|\bDELIMITER\b|\bON\s+DUPLICATE\s+KEY\b/i.test(s) || /`\w+`/.test(s)) return 'mysql';
-  if (/\bIDENTITY\s*\(|\bNVARCHAR\b|\bGETDATE\s*\(|^\s*GO\s*$|\bSELECT\s+(DISTINCT\s+)?TOP\b|\bdbo\./im.test(s)) return 'mssql';
+  if (/\bIDENTITY\s*\(|\bNVARCHAR\b|\bGETDATE\s*\(|^[ \t]*GO[ \t]*$|\bSELECT\s+(DISTINCT\s+)?TOP\b|\bdbo\./im.test(s)) return 'mssql';
   if (/\b(BIG|SMALL)?SERIAL\b|::\w|\bJSONB\b|\bTIMESTAMPTZ\b|\$\$|\bILIKE\b|\bplpgsql\b|\bCREATE\s+EXTENSION\b/i.test(s)) return 'postgres';
   return '';
 }
@@ -202,7 +202,7 @@ function check(text, { dialect = '' } = {}) {
   const clean = sql.replace(/^[ \t]*(\\\w.*|\.(?!\d)\w+.*|DELIMITER\b.*)$/gim, (m) => m.replace(/[^\n]/g, ' ')); // commands of the shells
   const { list, bad } = tokens(clean, kind), found = [];
   const tell = (t, what) => found.push({ pos: t.pos, what });
-  if (!/^\s*DELIMITER\b/im.test(sql)) for (const st of statements(list)) one(st, kind, tell);
+  if (!/^[ \t]*DELIMITER\b/im.test(sql)) for (const st of statements(list)) one(st, kind, tell);
   const out = [...found.filter((f) => !bad.length || f.pos < bad[0].pos - 200), ...bad].sort((a, b) => a.pos - b.pos).map((f) => at(line(f.pos), f.what));
   if (kind === 'sqlite' && !out.some((o) => !/Careful:/.test(o))) { const t = tryOut(sql); if (t.error && /^\s*create\s/im.test(sql)) out.push(at(t.line || 1, `SQLite says: ${t.error}`)); }
   return out;

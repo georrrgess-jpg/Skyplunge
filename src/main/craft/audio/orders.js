@@ -103,6 +103,7 @@ function master(o, step = () => {}) {
   const spots = [];
   let sum = o.lead || 0;
   for (const p of pieces) { if (p.cross && sum) sum -= p.cross; spots.push({ ...p, s: undefined, at: sum }); sum += p.to - p.from - 0.012; }
+  for (const p of [...pieces, ...Object.values(ready)]) { p.s = null; if (p.ch) p.ch = []; } // an hour of sound is a gigabyte, and the uncut one is not needed any more
   const place = (file, t) => { const hit = spots.find((p) => p.file === file && t < p.to) || spots.filter((p) => p.file === file).at(-1); return hit ? Math.max(0, hit.at + Math.max(0, t - hit.from)) : null; };
   if (o.music.length || o.lead) {
     step('Putting the music under it');

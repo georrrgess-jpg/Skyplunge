@@ -102,6 +102,14 @@ def _box(o):
   return [tuple(a[i]) for k in range(3) for i in (a[:, k].argmin(), a[:, k].argmax())]
 
 
+def footed(o, points):
+  """Points of a thing without what is under its foot: the roots of a tree."""
+  if not o.get('bob_roots') or not o.parent:
+    return points
+  z = world(o.parent).translation.z
+  return [p if p.z >= z else Vector((p.x, p.y, z)) for p in points]
+
+
 class Bounds:
   """lo, hi, size, centre of something; .top, .bottom, .left, .right, .front, .back as numbers."""
   def __init__(self, points):

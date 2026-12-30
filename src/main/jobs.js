@@ -517,7 +517,7 @@ class Jobs {
 
   settled(job, state) {
     if (job.ended) return;
-    job.ended = state;
+    Object.assign(job, { ended: state, endedAt: Date.now() });
     if (finished(job) && !job.delegated && !job.retried) this.pace.learn(paceOf(job), this.worked(job), { usd: job.spent?.usd || 0, program: programOf(job), size: sizeOf(job) });
     this.whenOver.forEach((f) => f(job, state));
     if (!finished(job)) for (const j of this.waitingFor(job)) this.skip(j);
@@ -1324,7 +1324,8 @@ class Jobs {
     // "I could not find any" is an answer that they should hear, and still nothing that is done.
     const failed = COULD_NOT.test(job.line), state = job.result && !failed ? 'done' : 'failed';
     if (failed) job.fell = true;
-    if (state === 'failed' && (job.after?.length || job.changed || job.agreed)) job.retryBlocked = true;
+    // A tool writes into a folder of its own, so another try with the same files does no harm, see again() in parts/crew.js.
+    if (state === 'failed' && ((job.after?.length && job.kind !== 'craft') || job.changed || job.agreed)) job.retryBlocked = true;
     const inner = this.waitingFor(job).length > 0;
     this.retire(job, state);
     job.settle(job);
@@ -1545,15 +1546,33 @@ class Jobs {
     const { agent } = this, { times } = this;
     // The job in front has its own goal. What somebody else has found is none of its business, until they say so.
     if (!inner || !this.waitingFor(job).every((j) => j.kind === 'hands')) job.own || !agent.running ? agent.note(this.noteOf(job)) : this.later.push(this.noteOf(job));
-    if (inner) return;
+    if (inner) return void (job.untold = true);
     if (job.own && agent.running) return; // that job says what is worth saying
+    // What was ready for it and now has nothing to go into is theirs all the same: the essay, though its picture never came.
+    if (job.ended === 'failed') for (const j of [job, ...(job.left || [])].flatMap((x) => x.after || [])) if (j.untold && !this.held.includes(j)) (j.untold = false), this.held.push(j);
     // Those of one wish are told in one go, unless one of them needs the user or the others take long.
     clearTimeout(this.telling);
     this.held.push(job);
     const under = [...this.asides, ...this.queue.filter((j) => !j.polite)].filter((j) => !j.paused && !j.own);
     const wait = job.card?.ready ? 0 : job.group && under.some((j) => j.group === job.group) ? (this.making(job.group) ? times.made ?? MADE_MS : times.together ?? TOGETHER_MS) : agent.running && this.asides.some((j) => !j.own && !j.paused && j.state === 'background' && j.kind) ? times.near : 0;
     if (!wait) return this.release(job);
-    this.telling = setTimeout(() => this.tellOf(this.held.splice(0)), wait);
+    // Each wish has its own clock: what is being made for one neither holds up the result of another nor is told early with it.
+    const now = Date.now(), makes = this.making(job.group);
+    if (makes) job.tellBy = this.held.find((j) => j !== job && j.group === job.group && j.tellBy)?.tellBy || now + wait;
+    else for (const j of this.held) if (!this.making(j.group)) j.tellBy = now + wait;
+    this.wait();
+  }
+  /** Until the first of those that are held back has waited long enough. */
+  wait() {
+    clearTimeout(this.telling);
+    if (!this.held.length) return;
+    const next = Math.min(...this.held.map((j) => j.tellBy || 0));
+    this.telling = setTimeout(() => {
+      const now = this.held.filter((j) => (j.tellBy || 0) <= next);
+      this.held = this.held.filter((j) => !now.includes(j));
+      this.wait();
+      this.tellOf(now);
+    }, Math.max(0, next - Date.now()));
     this.telling.unref?.();
   }
 
@@ -1561,9 +1580,8 @@ class Jobs {
   release(job = null) {
     const keep = this.held.filter((j) => j !== job && !j.card?.ready && this.making(j.group) && j.group !== job?.group);
     const now = this.held.filter((j) => !keep.includes(j));
-    clearTimeout(this.telling);
     this.held = keep;
-    if (keep.length) (this.telling = setTimeout(() => this.tellOf(this.held.splice(0)), this.times.made ?? MADE_MS)).unref?.();
+    this.wait();
     if (now.length) this.tellOf(now);
   }
 

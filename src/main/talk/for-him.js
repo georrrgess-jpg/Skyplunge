@@ -31,6 +31,9 @@ class ForHim {
     talk.on('asked', (text) => this.note('them', text));
     talk.on('caption', (c) => c.text && !c.maybe && ['done', 'ask', 'say'].includes(c.kind) && this.note('bob', c.text));
     talk.on('stopped', () => this.close());
+    // A question of his own takes the place of what he has shown, and the next yes is for that one.
+    talk.on('approval', (a) => a && this.close(false));
+    talk.on('caption', (c) => c.kind === 'ask' && !c.maybe && this.close(false));
   }
 
   /** He rests, or somebody else has the PC: nothing of what was said and of how it sounded is left. */
@@ -102,7 +105,8 @@ class ForHim {
     if (NOT_YOU.test(t) && this.last && now - this.last.at < BLAME_MS) return this.sorry(), 'over';
     const found = this.weigh(text, heard), { passed } = this;
     // Whoever says it again means him, and had to say it twice.
-    if (found.act !== 'do' && passed && now - passed.at < AGAIN_MS && clean(passed.text) && clean(passed.text) === clean(t) && passed.found.chance >= REPEATED && !this.room()?.call) {
+    if (found.act !== 'do' && passed && now - passed.at < AGAIN_MS && clean(passed.text) && clean(passed.text) === clean(t) && passed.found.chance >= (passed.found.signs.states || passed.found.signs.they ? 0.2 : REPEATED) && // whoever tells a story twice still tells a story
+      !this.room()?.call) {
       if (!passed.told) this.habits.learn(passed.found, true, 0.6);
       this.close();
       found.act = 'do';
@@ -131,12 +135,13 @@ class ForHim {
     this.talk.emit('caption', { kind: 'say', maybe: true, voice: '', text: `“${short(text.replace(/[.\s]+$/, ''), 70)}”: was that for me?`, acts: [{ label: 'Yes', send: 'island:maybe', data: true }, { label: 'No', send: 'island:maybe', data: false }] });
   }
 
-  close() {
+  /** @param clear false when something else stands on the bar by now */
+  close(clear = true) {
     clearTimeout(this.timer);
     if (!this.open) return;
     this.open = null;
     this.talk.emit('maybe', null);
-    this.talk.emit('caption', { kind: 'clear' });
+    if (clear) this.talk.emit('caption', { kind: 'clear', maybe: true });
   }
 
   yes() {

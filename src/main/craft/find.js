@@ -41,7 +41,7 @@ const registered = (exe) => new Promise((resolve) => {
 /** One on the PATH. On Windows only real programs count, as a .cmd would need a shell. */
 function onPath(name) {
   const ends = isWin ? ['.exe'] : [''];
-  for (const dir of (process.env.PATH || '').split(path.delimiter)) for (const end of ends) if (dir && exists(path.join(dir, name + end))) return path.join(dir, name + end);
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) for (const end of ends) if (path.isAbsolute(dir) && exists(path.join(dir, name + end))) return path.join(dir, name + end);
   return '';
 }
 

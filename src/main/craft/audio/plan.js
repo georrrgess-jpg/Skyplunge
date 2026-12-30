@@ -1,6 +1,7 @@
 'use strict';
 // The list that the model writes for a recording: what it may say, what holds when it says nothing, and what of it makes no sense.
 const { parse, clean, byName, stamp } = require('../film/list');
+const { LONGEST } = require('../film/ffmpeg');
 
 const PLAN = {
   kind: ['one', ['voice', 'music', 'as it is'], 'voice'],
@@ -36,6 +37,9 @@ function read(source, seen) {
   p.use.forEach((u, i) => { if (!has(u.file, `use[${i}]`)) return; const end = media[u.file].seconds; if (u.from >= end) bad.push(`use[${i}] begins at ${u.from} s, but ${u.file} ends at ${end.toFixed(1)} s`); if (u.to !== null && u.to <= u.from) bad.push(`use[${i}] ends before it begins`); });
   for (const [k, list] of [['cut', p.cut], ['chapters', p.chapters]]) list.forEach((c, i) => { c.file ||= p.use[0]?.file || first; if (has(c.file, `${k}[${i}]`) && (c.at ?? c.from) > media[c.file].seconds) bad.push(`${k}[${i}] is behind the end of ${c.file}, which is ${media[c.file].seconds.toFixed(1)} s long`); if (k === 'cut' && c.to <= c.from) bad.push(`cut[${i}] ends before it begins`); });
   p.music.forEach((m, i) => { if (has(m.file, `music[${i}]`) && m.from >= media[m.file].seconds) bad.push(`music[${i}] begins behind the end of ${m.file}`); });
+  const long = p.each ? 0 : p.use.reduce((n, u) => n + (Object.hasOwn(media, u.file) ? Math.max(0, Math.min(u.to ?? Infinity, media[u.file].seconds) - u.from) : 0), 0);
+  if (long > LONGEST) bad.push(`use would be ${stamp(long)} long together, but at most ${LONGEST / 3600} hours are possible`);
+  p.music.forEach((m, i) => { if (m.loop && Object.hasOwn(media, m.file) && media[m.file].seconds - m.from < 1) bad.push(`music[${i}] is too short to be played again and again: it needs at least a second`); });
   if (p.music.some((m) => p.use.some((u) => u.file === m.file)) && p.kind === 'voice') bad.push('The same file is the voice and the music under it');
   if (p.clean?.from != null && !(p.clean.to > p.clean.from)) bad.push('clean.from and clean.to have to name a stretch with nothing but noise');
   if (p.each && (p.split || p.music.length || new Set(p.use.map((u) => u.file)).size < p.use.length)) bad.push('each works on every file by itself: no split, no music, and each file once in use');

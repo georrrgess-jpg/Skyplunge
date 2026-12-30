@@ -69,7 +69,11 @@ function onePage(p) {
   if (families.size > 3) add(`${families.size} typefaces are too many: ${[...families].join(', ')}`, 'Two');
   if (sizes.length > 8) add(`${sizes.length} sizes of type are too many`, 'Three to five, clearly apart');
   if (colours.size > 5) add(`Words come in ${colours.size} colours`, 'Ink, one accent, and that inverted');
-  const letters = live.reduce((n, t) => n + t.own.length, 0), big = Math.max(0, ...live.map((t) => t.size)), rest = live.filter((t) => t.own.length > 2 && t.size < big * 0.72).map((t) => t.size), next = Math.max(0, ...rest);
+  const letters = live.reduce((n, t) => n + t.own.length, 0), big = Math.max(0, ...live.map((t) => t.size)), first = live.find((t) => t.size === big);
+  // A headline whose lines are each made as wide as the page has several sizes, and still is one.
+  const headline = new Set([first]);
+  for (let more = true; more;) { more = false; for (const t of live) if (!headline.has(t) && t.family === first?.family && t.size > big * 0.3 && [...headline].some((o) => o && t.y < o.y + o.h + o.size * 0.25 && o.y < t.y + t.h + t.size * 0.25 && Math.abs(t.w - o.w) < w * 0.06 && Math.abs(t.x - o.x) < w * 0.03)) { headline.add(t); more = true; } }
+  const rest = live.filter((t) => t.own.length > 2 && !headline.has(t) && t.size < big * 0.72).map((t) => t.size), next = Math.max(0, ...rest);
   if (live.length > 3 && (!rest.length || big < next * 1.7) && !/^(?:logo|icon|card|uscard|product)$/.test(size.name)) add('Nothing leads: the largest words are hardly larger than the rest', 'One headline, at least three times as large as what follows');
   if (letters > (size.mm ? 1400 : 420) && size.name !== 'slide') add(`${letters} letters are a lot to read here`, 'Say half of it');
   // Where nothing happens at all, and where too much does.

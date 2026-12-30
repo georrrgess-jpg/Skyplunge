@@ -1,0 +1,33 @@
+# Bob 9.0: the tools on real Windows, from the source and packed
+
+`test/windows-craft.js` starts the real Bob in the real Electron and says one wish for each of the 13 tools. Only the model is played (`test/craft-wishes.js`). It checks the files and their insides, that the pictures are not blank, the folder, the card in the Workshop, and that no program and no copy is left over. Documents lies in `OneDrive - Bäckerei & Söhne\Dokumente`, under a folder with a space and umlauts.
+
+| Where | What | Result |
+|---|---|---|
+| `windows.yml`, `windows-craft` | from the source, none of the programs installed | all green on 343f58ac; the last merge is still running |
+| `programs.yml`, `only=craft` | out of `win-unpacked\resources\app.asar`, with the real Blender, GIMP, ffmpeg, MiKTeX and Jupyter | 80 of 80 on f054b3df; the last merge is still running |
+| `windows.yml`, installer job, new step | the same archive before it is published, without the programs | **not run on GitHub yet**: that job does not start for a single script |
+
+If that new step fails, the installer is held back. The stock Electron loads the archive, since the packed Bob refuses the test switch. So the archive was tried, but not `Bob.exe` itself nor an installed Bob.
+
+**Packing:** nothing was missing in `build.files`, `asarUnpack` or `extraResources`. `test/packed-files.test.js` names each file that another program reads, and fails when a program is handed a path inside Bob.
+
+**Times, packed:** Blender 155 s, LaTeX 72 s (with packages fetched), GIMP 22 s, poster 18 s, music 15 s, the others under 6 s.
+
+**Pictures:** they are artifacts of the runs; small ones also stand in the log of `programs.yml` as lines `look NAME BASE64`, for those who cannot fetch artifacts. I looked at all 13 of the packed run on f054b3df: nothing cut off or blank, umlauts right.
+
+## Mended, also in other streams
+- LaTeX: a fresh MiKTeX has only the basics and no document came out. Bob now asks once whether MiKTeX may get its packages. On no, it stays with the project for Overleaf.
+- Sources: my pack had a command `cite` that replaced the one for essays. Mine is now `reference`.
+- Film and sound: file names that end in an accented letter (“Clip für Zoë.webm”) were not recognised.
+- Film: without ffmpeg he did not say why only a timeline came.
+- Crew: “read chapter 3 and make Anki cards”, “15 basic and 10 cloze cards”, “analyze the table and tell me what stands out” were split and reached no tool. A listener that was joined later brought it back; mended there, too.
+- Sound: several recordings in one go crashed. After the last merge again, as two repairs undid each other.
+
+## Not tried
+- Audacity, DaVinci Resolve, FL Studio and Photoshop were not part of these runs.
+- Tectonic was installed, but MiKTeX goes first, so Tectonic did not run on Windows.
+- What the real model writes. Slow antivirus programs, and paths longer than 260 letters.
+
+## Logic tests on the merged state
+Still running.

@@ -4,7 +4,7 @@
 // Best of a judge on a page of its own, who sees only the wish, the picture and the figures and does not know who made it.
 //
 //   measure({ kind, request, made, source }) => { findings: [{ what, fix, grave, at? }], score }      from ./measures/<kind>.js
-//   rubric(kind, request) => what a strict expert looks at, for a maker who has to judge itself
+//   rubric(kind, request) => what a strict expert looks at, for a maker who has to judge itself; scaleOf(kind) the part that never changes
 //   best(versions) => the one to keep
 //   plan({ setting, pace, fast }) => how far it goes: rounds, a judge of its own or not, when it is good enough, limits
 //   judge({ kind, request, v, before, small, think, … }) => { score, points: [{ name, score, why }], findings, better, lost } or null
@@ -16,12 +16,13 @@
 const fs = require('fs');
 const path = require('path');
 const { levelOf } = require('../cost-level');
+const { LateMap } = require('../late');
 const { Course, LEVELS, best } = require('./course');
 const { pointsOf } = require('./rubrics');
 const verdict = require('./verdict');
 
 const dir = path.join(__dirname, 'measures');
-const MEASURES = new Map((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith('.js')).map((f) => [f.slice(0, -3), require(path.join(dir, f))]));
+const MEASURES = new LateMap(Object.fromEntries((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith('.js')).map((f) => [f.slice(0, -3), () => require(path.join(dir, f))])));
 /** How often a thing is sent back, by what they are willing to spend, see ../cost-level.js */
 const ROUNDS = Object.fromEntries(['cheapest', 'balanced', 'best'].map((k) => [k, LEVELS[k].rounds]));
 const GRAVE = 2.5, SMALL = 0.7;
@@ -36,10 +37,14 @@ function measure({ kind, ...rest }) {
   return typeof findings.then === 'function' ? findings.then((f) => f || [], no).then(told) : told(findings);
 }
 
-/** For a maker who judges its own work. It is asked for the points first: whoever has written down a 4 can not go on to say that all is well. */
-const rubric = (kind, request = '') => `Now be the critic, not the maker: look at it as if a stranger had made it and you had to pay for it. Give each point a number by the examples, the lower one when in doubt. A first version is seldom above 6. Whatever you would mend if you had another hour is a finding.
-${verdict.scale(pointsOf(kind, MEASURES.get(kind)?.points))}${MEASURES.get(kind)?.rubric ? `\nAlso look at: ${MEASURES.get(kind).rubric.trim()}` : ''}
-First write “points: ${pointsOf(kind, MEASURES.get(kind)?.points).map((p) => `${p.key} N`).join(', ')}” and “wrong: place: what is wrong > what to do | …”, then the change that mends the worst of it. \`done\` only when no point is under 8 and nothing measured is left.${request ? `\nCompare it with the wish, word by word: ${request}` : ''}`;
+/** What a thing of this kind is judged by. It is the same each time, so a maker gets it with its brief, where it is read from the cache. */
+const scaleOf = (kind) => `${verdict.scale(pointsOf(kind, MEASURES.get(kind)?.points))}${MEASURES.get(kind)?.rubric ? `\nAlso look at: ${MEASURES.get(kind).rubric.trim()}` : ''}`;
+/**
+ * For a maker who judges its own work. It is asked for the points first: whoever has written down a 4 can not go on to say that all is well.
+ * @param o { known: the maker has had scaleOf() from the start }
+ */
+const rubric = (kind, request = '', { known = false } = {}) => `Now be the critic, not the maker: look at it as if a stranger had made it and you had to pay for it. Give each point a number by the examples${known ? ' you were given at the start' : ''}, the lower one when in doubt. A first version is seldom above 6. Whatever you would mend if you had another hour is a finding.
+${known ? '' : `${scaleOf(kind)}\n`}First write “points: ${pointsOf(kind, MEASURES.get(kind)?.points).map((p) => `${p.key} N`).join(', ')}” and “wrong: place: what is wrong > what to do | …”, then the change that mends the worst of it. \`done\` only when no point is under 8 and nothing measured is left.${known ? '\nCompare it with the wish, word by word.' : request ? `\nCompare it with the wish, word by word: ${request}` : ''}`;
 
 /** @param setting 'auto' | 'strict' | 'off'  @param pace as in the settings  @param fast they want this one quickly */
 function plan({ setting = 'auto', pace = 'smart', fast = false } = {}) {
@@ -59,4 +64,4 @@ async function judge({ think, signal, ...what }) {
 const read = (reply, kind, local) => verdict.read(reply, { about: pointsOf(kind, own(kind).points), local });
 
 /** Set by parts/critic.js: (file, longest side) => a smaller picture as a data URL, or '' to send it as it is. */
-module.exports = { measure, rubric, best, plan, judge, read, picture: verdict.picture, told: verdict.measured, Course, LEVELS, ROUNDS, MEASURES, shrink: null };
+module.exports = { measure, rubric, scaleOf, best, plan, judge, read, picture: verdict.picture, told: verdict.measured, Course, LEVELS, ROUNDS, MEASURES, shrink: null };

@@ -28,6 +28,8 @@ function laid(input, { more = [], notes = [], marks = true, on = true, shrink = 
   if (marks) {
     const brief = sizeOf(first.content);
     if (brief >= LEAST) first.content.push(mark(first.content.pop()));
+    // The next job of the same kind, and each change to this thing, needs the same chapters. A mark behind them costs nothing more, as the one behind the wish pays for them anyway.
+    if (on && more.length && brief >= LEAST && sizeOf(second.content.slice(0, more.length)) >= SMALL) second.content[more.length - 1] = mark(second.content[more.length - 1]);
     if (on && brief + sizeOf(second.content) >= LEAST && sizeOf(second.content) >= SMALL) second.content.push(mark(second.content.pop()));
   }
   if (effort && out.length) out.splice(out.length - 1, 0, { type: 'configuration_update', reasoning: { effort } });

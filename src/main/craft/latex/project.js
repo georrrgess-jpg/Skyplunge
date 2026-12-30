@@ -24,7 +24,14 @@ const ALWAYS = set('documentclass usepackage begin end input include includeonly
 const CLASSES = new Set(Object.keys(N.classes)), PACKAGES = new Set([...Object.keys(N.packages), 'fontenc', 'inputenc', 'babel', 'lmodern', 'helvet', 'charter', 'palatino', 'courier', 'newtxtext', 'newtxmath', 'times', 'mathpazo', 'xurl', 'fontawesome5', 'dsfont', 'bbm', 'mwe', 'textpos', 'eurosym', 'indentfirst', 'moresize', 'relsize', 'csvsimple', 'upgreek', 'tikzpeople', 'multibib', 'chngcntr', 'pgfgantt', 'fancyvrb', 'etoc', 'amscd']);
 const BRINGS = { mathtools: ['amsmath'], physics: ['amsmath', 'amssymb'], amssymb: ['amsfonts'], pgfplots: ['tikz', 'graphicx'], pgfplotstable: ['pgfplots', 'tikz'], circuitikz: ['tikz', 'graphicx'], 'tikz-cd': ['tikz', 'amsmath'], todonotes: ['tikz', 'graphicx', 'xcolor'], tikz: ['graphicx', 'xcolor'], tcolorbox: ['tikz', 'xcolor', 'verbatim', 'graphicx'], subcaption: ['caption'], hyperref: ['url', 'nameref'], colortbl: ['array'], tabularx: ['array'], siunitx: ['amstext', 'array'], xcolor: ['color'], mdframed: ['framed', 'xcolor'], xurl: ['url'], 'unicode-math': ['fontspec', 'amsmath'], esint: ['amsmath'], adjustbox: ['graphicx'], bm: [], mhchem: ['amsmath', 'graphicx'] };
 const CLASS_BRINGS = { beamer: ['amsmath', 'amssymb', 'amsthm', 'hyperref', 'graphicx', 'xcolor', 'url', 'geometry'], amsart: ['amsmath', 'amsthm', 'amsfonts'], amsbook: ['amsmath', 'amsthm', 'amsfonts'], acmart: ['amsmath', 'booktabs', 'graphicx', 'hyperref', 'natbib', 'xcolor', 'geometry', 'caption'], elsarticle: ['graphicx', 'natbib'], 'revtex4-2': ['natbib', 'url'], memoir: ['array', 'tabularx', 'booktabs'] };
-const VERB = /\\begin\{(verbatim\*?|lstlisting|Verbatim|minted|comment)\}[^]*?\\end\{\1\}|\\verb\*?([^A-Za-z\s*])[^\n]*?\2|\\lstinline(?:\[[^\]]*\])?([^A-Za-z\s{[])[^\n]*?\3/g;
+// Letter by letter from the left, as TeX reads: \\ and \% begin nothing, and a comment can hold no \begin{verbatim}.
+const VERB = /\\begin\{(verbatim\*?|lstlisting|Verbatim|minted|comment)\}[^]*?\\end\{\1\}|\\verb\*?([^A-Za-z\s*])[^\n]*?\2|\\lstinline(?:\[[^\]]*\])?([^A-Za-z\s{[])[^\n]*?\3|%[^\n]*|\\[^]/g;
+// What reads, writes, starts something or builds the name of a command out of letters. It is not even let through inside a
+// \verb or a listing, nor in the list of sources: TeX has often read these before it knows that they are only to be shown.
+const NEVER = /\\(?:@@?input\w*|(?:openin|openout|closein|closeout|read|readline|write\w*|immediate\w*|special|directlua|latelua\w*|luaexec|luadirect\w*|luafunction|csname|endcsname|ifcsname|catcode|scantokens|scantextokens|uppercase|lowercase|makeatletter|ExplSyntax\w*|csuse|cs(?:g|e|x)?def|cslet|csletcs|letcs|csappto|cspreto|nameuse|namedef|UseName|NameUse|\w*ShellEscape\w*|pdfshellescape|InputIfFileExists|subfile|import|subimport|\w*verbatim(?:tab)?input|VerbatimInput|lstinputlisting|inputminted|includepdf\w*|includestandalone|includesvg|pgfplotstableread|pgfplotstabletypesetfile|pgf(?:util|keys)\w*|pdf(?:obj|literal|extension|file\w*|mdfivesum|primitive|catalog)|XeTeX\w+|everyjob|everyeof|primitive|embedfile|attachfile\w*|tikzexternal\w*|tcbinput\w*|tcbinclude\w*|tcbverbatimwrite|tcbwritetemp|filecontents|loadlocalcfg|DeclareSourcemap|addglobalbib|addsectionbib|newread|newwrite|newinputstream|openinputfile|openoutputfile|read(?:stream|aline|verbatim|boxedverbatim)|(?:do)?processMPtoPDFfile|DeclareGraphicsRule|includecomment|Acrobatmenu)(?![A-Za-z]))/;
+// Texts that TeX or a viewer of PDFs would take for a place outside the project: another PC, a drive, the folder above.
+const PLACE = /(?<![\w:./])(?:\/\/[\w.-]+\/|[A-Za-z]:\/[\w.]|\.\.\/|~\/)[^\s,\]}]*/, SHOWN = /\\(?:url|href|nolinkurl|path|texttt|enquote)\s*\{[^{}]*\}/g;
+const ACTS = /\\(?:href|url|nolinkurl)\s*(?:\[[^\]]*\]\s*)?\{\s*(?:run|file|javascript|vbscript|data)\s*:|\b(?:pdfopenaction|onclick|onchange|onfocus|onblur|onenter|onexit|onmouse\w+)\s*=|\b(?:(?:keystroke|validate|calculate)\s*=\s*\{)\s*=?|\\use(?:tikz|pgfplots|pgf)library\s*\{[^}]*\bexternal|\\tcbuselibrary\s*\{[^}]*\b(?:external|minted)|\\addplot3?\b[^;{]*\b(?:shell|gnuplot)\b/i;
 const blank = (s) => s.replace(/[^\n]/g, ' ');
 const FILE = /^%{3,}\s*file:\s*(.+?)\s*$/i, NAME = /^(?:[\w-]{1,40}\/)?[\w-]{1,60}\.(?:tex|bib)$/;
 
@@ -43,7 +50,7 @@ const guard = (t) => worded(open(t)).replace(/(\\item|\\\\\*?|\\(?:top|mid|botto
 
 /** @returns { 'main.tex': text, … } */
 function files(source) {
-  const out = {};
+  const out = Object.create(null);
   let at = 'main.tex';
   for (const line of String(source).replace(/\r\n/g, '\n').split('\n')) {
     const m = FILE.exec(line);
@@ -53,7 +60,9 @@ function files(source) {
 }
 
 /** Without what is a comment or stands there word for word; every letter stays at its place. */
-const plain = (text) => text.replace(VERB, (x) => (/^\\begin\{comment/.test(x) || !/^\\begin/.test(x) ? blank(x) : blank(x))).replace(/(^|[^\\])((?:\\\\)*)%[^\n]*/g, (x, a, b) => a + b + ' '.repeat(x.length - a.length - b.length));
+const plain = (text) => text.replace(VERB, (x) => (/^\\[^](?!.)/s.test(x) ? x : blank(x)));
+/** The same, but what stands there word for word stays. */
+const bare = (text) => text.replace(VERB, (x) => (x[0] === '%' ? blank(x) : x));
 const lineOf = (text, i) => text.slice(0, i).split('\n').length;
 /** What stands in the braces that open at i. */
 function group(text, i) {
@@ -125,6 +134,26 @@ function look(source, { pictures = [] } = {}) {
   if (!/\\begin\s*\{document\}/.test(text['main.tex'])) add('\\begin{document} is missing in main.tex.');
   if (!/\\end\s*\{document\}/.test(text['main.tex'])) add('\\end{document} is missing at the end of main.tex.');
 
+  // Ways out, whatever is defined and wherever it stands
+  for (const [n, t] of Object.entries(all)) {
+    const at = n === 'main.tex' ? '' : `${n}, `, own = n.endsWith('.tex') ? bare(t) : t, no = (i, what) => add(`${at}line ${lineOf(own, i)}: ${what}`);
+    const out = NEVER.exec(own), env = /\\(?:begin|(?:re)?newenvironment\*?|(?:New|Renew|Provide|Declare)DocumentEnvironment)\s*\{\s*([A-Za-z]+)/g;
+    if (out) no(out.index, `${out[0]} is not allowed, not even to show it.`);
+    for (const m of own.matchAll(env)) if (/^(?:input|include)$/.test(m[1]) || m[1] !== 'filecontents' && NEVER.test(`\\${m[1]} `)) no(m.index, `${m[0]}} is not allowed.`);
+    for (const m of own.matchAll(/\\(?:(?:re)?newenvironment\*?|(?:New|Renew|Provide|Declare)DocumentEnvironment)\s*\{\s*(?:verbatim|Verbatim|lstlisting|minted|comment)\b|\\(?:def|let|(?:re|provide)?newcommand\*?|(?:New|Renew|Provide|Declare)DocumentCommand|DeclareRobustCommand)\s*\{?\s*\\(?:verb|lstinline|verbatim|Verbatim|lstlisting|comment)(?![A-Za-z])/g)) no(m.index, `${m[0].trim()} has to stay as it is.`);
+    for (const m of own.matchAll(/\\begin\s*\{filecontents\*?\}(?:\s*\[[^\]]*\])?(?:\s*\{([^}]*)\})?/g)) if (!/^[\w-]{1,60}\.(?:txt|dat|csv|tsv)$/.test(m[1] || '')) no(m.index, 'filecontents may only write a .txt, .dat or .csv; begin another file of the project with “%%% file: name.tex”.');
+    if (n.endsWith('.bib')) { const m = /\\(?:input|include)(?![A-Za-z])|\^\^/.exec(own); if (m) no(m.index, `${m[0]} is not allowed in a source.`); }
+    else {
+      const shown = /\\(?:input|include)(?![A-Za-z])/g, hid = own.replace(/[^]/g, (c, i) => (c === text[n][i] ? ' ' : c)), m = shown.exec(hid) || /\^\^/.exec(hid);
+      if (m) no(m.index, `${m[0]} is not allowed, not even to show it.`);
+      const place = PLACE.exec(text[n].replace(SHOWN, blank)), acts = ACTS.exec(text[n]);
+      if (place) no(place.index, `“${place[0].slice(0, 40)}” is a place outside of this project. Only the files that lie beside it can be used.`);
+      if (acts) no(acts.index, `“${acts[0].slice(0, 40)}” would start something and is not allowed.`);
+    }
+  }
+  // The names of these environments mean “only to be shown” to the check above as long as their package is there.
+  for (const [name, p] of [['lstlisting', ['listings']], ['Verbatim', ['fancyvrb']], ['comment', ['comment', 'verbatim']]]) if (!p.some((x) => got.has(x)) && !(cls === 'memoir' && name === 'comment') && new RegExp(`\\\\begin\\{${name}\\}`).test(Object.values(all).map(bare).join('\n'))) add(`The environment ${name} needs \\usepackage{${p[0]}}.`);
+
   // Own commands and environments
   const own = new Set([...whole.matchAll(/\\(?:re|provide)?newcommand\*?\s*\{?\s*\\([A-Za-z]+)|\\DeclareMathOperator\*?\s*\{?\s*\\([A-Za-z]+)|\\(?:def|let|newif|newlength|newcounter|newsavebox|newdimen|newcount|newtoks|newbox|DeclareRobustCommand|DeclarePairedDelimiterX?|NewDocumentCommand|RenewDocumentCommand|newlist|sisetup|providecommand|renewcommand|DeclareSIUnit|foreach|pgfmathsetmacro|pgfmathtruncatemacro|SetKwFunction|SetKwInOut|SetKwInput|SetKw)\*?\s*\{?\s*\\?([A-Za-z]+)/g)].flatMap((m) => m.slice(1).filter(Boolean)));
   for (const a of args(whole, 'pgfplotstableread')) add(`\\pgfplotstableread{${a.body.slice(0, 20)}} is not allowed; write the numbers into the document.`);
@@ -186,8 +215,13 @@ function look(source, { pictures = [] } = {}) {
   }
   // Files that are meant
   for (const a of args(whole, 'input|include')) { const n = a.body.trim(), file = /\.\w+$/.test(n) ? n : `${n}.tex`; if (!all[file]) add(`\\input{${n}}, but there is no file ${file}. Add it behind “%%% file: ${file}”.`); }
-  const shown = args(whole, 'includegraphics').map((a) => a.body.trim());
-  for (const n of shown) if (!/^example-(?:image|grid)/.test(n) && !pictures.some((p) => p === n || p.replace(/\.\w+$/, '') === n)) add(`There is no picture “${n}”.${pictures.length ? ` There are: ${pictures.join(', ')}.` : ' Draw it with TikZ or pgfplots, or leave it out.'}`);
+  const drawn = whole.replace(/(\\includegraphics\*?)(\s*<[^<>\n]*>)/g, '$1'), shown = args(drawn, 'includegraphics').map((a) => a.body.trim());
+  if ((drawn.match(/\\includegraphics(?![A-Za-z])/g) || []).length > shown.length) add('\\includegraphics needs the name of a picture in braces.');
+  // Numbers and pictures of a plot: written out there, or in a file that lies beside it
+  const data = [...whole.matchAll(/\\addplot[^;]*?\b(?:table|file|graphics)\b\s*(?:\[(?:[^\]{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\]\s*)?(?=\{)|\bplot\s*(?:\[[^\]]*\]\s*)?file\s*(?=\{)|\\pgfplotstabletypeset\s*(?:\[(?:[^\]{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\]\s*)?(?=\{)/g)].map((m) => group(whole, m.index + m[0].length)?.body.trim() || '');
+  const kept = [...pictures, ...[...whole.matchAll(/\\begin\s*\{filecontents\*?\}(?:\s*\[[^\]]*\])?\s*\{([^}]*)\}/g)].map((m) => m[1])];
+  for (const d of data) if (!/\n|\\\\/.test(d) && !kept.includes(d)) add(`There is no file “${d.slice(0, 60)}” with numbers for a plot. Write the numbers into the table, a line for each.`);
+  for (const n of shown) if (!/^example-(?:image|grid)[\w.-]*$/.test(n) && !pictures.some((p) => p === n || p.replace(/\.\w+$/, '') === n)) add(`There is no picture “${n}”.${pictures.length ? ` There are: ${pictures.join(', ')}.` : ' Draw it with TikZ or pgfplots, or leave it out.'}`);
   // Sources
   const bibs = Object.entries(all).filter(([n]) => n.endsWith('.bib')), entries = [];
   for (const [n, t] of bibs) { const b = bib(t); entries.push(...b.entries); for (const x of b.bad) add(`${n}: ${x}.`); }

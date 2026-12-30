@@ -1,11 +1,12 @@
 'use strict';
 // One lesson, from "watch this" to a skill in the list: watching, boiling it
 // down, and the few questions that only the user can answer.
+const { late } = require('../late');
 const EventEmitter = require('events');
 const { distil, settle, tidy, lasting } = require('./distil');
 const { explain, flat, visible, fill, valueOf } = require('./lines');
-const { study, made } = require('../master/understand');
-const { compare } = require('../master/merge');
+const { study, made } = late(() => require('../master/understand'));
+const { compare } = late(() => require('../master/merge'));
 
 const LONGEST_MS = 20 * 60000; // nobody shows something for longer; they have forgotten about it
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);

@@ -4,6 +4,7 @@
 const { parse, clean, byName, stamp } = require('./list');
 const { captions: fromWords, wrap } = require('../audio/hear');
 const { FILLER } = require('../audio/orders');
+const { LONGEST } = require('./ffmpeg');
 
 const SHAPES = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:5': [4, 5], '4:3': [4, 3], '21:9': [64, 27] };
 const RATES = { 23.976: [24000, 1001], 24: [24, 1], 25: [25, 1], 29.97: [30000, 1001], 30: [30, 1], 50: [50, 1], 59.94: [60000, 1001], 60: [60, 1] };
@@ -113,6 +114,7 @@ function read(source, seen, title = 'Film') {
       sound: c.sound ? { media: c.sound, from: round(b.a + b.later) } : null, look: look(c.look), note: c.note, clip: p.clips.indexOf(c) });
     at += n;
   });
+  if (at / fps > LONGEST) no(`The film would be ${stamp(at / fps)} long, but at most ${LONGEST / 3600} hours are possible`);
   const frames = at, total = frames / fps, startOf = (n) => { const i = starts[Math.round(n) - 1]; return i === undefined ? null : video[i]?.at ?? null; };
   const place = (x, where) => { if (x.clip === null) return F(x.at); const s = startOf(x.clip); if (s === null) { no(`${where}: there is no clip ${x.clip}`); return 0; } return s + F(x.at); };
   const over = p.over.map((c, i) => {

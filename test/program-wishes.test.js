@@ -173,7 +173,19 @@ make the timer 45 minutes
 replace the logo with a loaf
 move the menu to the left
 add an undo button`.split('\n');
-const OTHER = `add milk to my shopping list
+const OTHER = `turn the music up
+turn up the music please
+make the screen brighter
+turn on the light
+switch to dark mode
+pause the music
+turn the page
+go to the next page
+close the page
+dim the screen
+open the menu
+turn the sound off
+add milk to my shopping list
 add a meeting tomorrow at ten to my calendar
 turn the volume up
 turn on dark mode in Windows

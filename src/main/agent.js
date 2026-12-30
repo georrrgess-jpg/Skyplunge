@@ -899,7 +899,7 @@ class Agent extends EventEmitter {
   /** @returns true when it got to the end, false when the model has to go on from here */
   async followRoute() {
     if (this.assistPrivate?.()) return this.assistLocal();
-    const { text, lines, done, how, failed, worked, menuWindow, told = lines } = this.route; // `told`: the same in words that the model knows
+    const { text, lines, done, how, failed, worked, declined, menuWindow, told = lines } = this.route; // `told`: the same in words that the model knows
     this.route = null;
     this.ctl = new AbortController();
     const { signal } = this.ctl;
@@ -916,6 +916,12 @@ class Agent extends EventEmitter {
     await batch.end();
     if (this.halted) return true;
     const smooth = !batch.stopped && !signal.aborted && !this.inbox.length;
+    // After a no there is nothing left to find out, so no model is asked.
+    if (declined && this.refused && !signal.aborted && !this.inbox.length) {
+      this.remember('user', text);
+      await this.execute({ op: 'done', text: declined() }, batch);
+      return true;
+    }
     // It all went through, but did it do anything? Words that it waited for may have been there all along,
     // so either another page is in front now, or the picture has to be another one.
     if (smooth && batch.acts.length && shot.look && this.input.foregroundTitle() === title) {
@@ -1244,6 +1250,15 @@ class Agent extends EventEmitter {
       this.emit('finished');
       if (this.inbox.length && !this.halted) this.loop(); // arrived while finishing
     }
+  }
+
+  /** Resolves once nothing of a job runs any more, or after so many ms. */
+  over(ms) {
+    return new Promise((done) => {
+      if (!this.running) return done();
+      const end = () => (clearTimeout(timer), this.off('finished', end), done()), timer = setTimeout(end, ms);
+      this.on('finished', end);
+    });
   }
 
   /** Stops and lets the user decide whether it goes on. Their answer finds the job as it was. */
@@ -2056,7 +2071,7 @@ class Agent extends EventEmitter {
       }
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       if (moves(cmd) && !['type', 'key'].includes(cmd.op)) meantField.moved(this);
-      landed.moving(this, cmd);
+      await landed.moving(this, cmd, signal);
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
@@ -2422,6 +2437,7 @@ class Agent extends EventEmitter {
         }
         if (cmd.op === 'done' && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) await landed.paper(this, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: await this.vouch(cmd.text, batch, signal) };
+        if (cmd.op === 'done' && this.owed) cmd = { ...cmd, text: await this.owed(cmd.text, signal) }; // a taught job knows how it looks when it has worked
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: landed.honest(this, cmd.text) };
         await this.heed(signal); // the checks take a while

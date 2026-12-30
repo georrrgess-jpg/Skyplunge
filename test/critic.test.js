@@ -4,7 +4,11 @@
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const critic = require('../src/main/critic');
+const { make } = require('../src/main/craft/maker');
 const verdict = require('../src/main/critic/verdict');
 const { KINDS, pointsOf, kindOf } = require('../src/main/critic/rubrics');
 const { Course, LEVELS } = require('../src/main/critic/course');
@@ -122,6 +126,47 @@ test('the maker who judges itself has to give points before it may say done', ()
   assert.ok(words.indexOf('First write “points:') < words.indexOf('`done` only when'));
   assert.match(words, /3: .* 6: .* 9: /);
   assert.ok(words.length < 2600, `${words.length} letters go along with each round`);
+});
+
+test('what a thing is judged by stands with the brief, word for word the same each time, and is not sent again with each look', async (t) => {
+  const seen = [], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-judged-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const tool = { key: 'x', name: 'X', brief: 'Write.', critic: 'music', words: true, async make({ dir: d, source }) { const f = path.join(d, 'a.txt'); fs.writeFileSync(f, 'x'); return { files: [{ path: f }], pictures: [], words: `it says ${source}`, facts: {} }; } };
+  const run = (request, plan, more = {}) => { let n = 0; const of = []; seen.push(of); return make({ tool: { ...tool, ...more }, request, dir: fs.mkdtempSync(path.join(dir, 'r')), plan, critic, craft: {}, think: async (input) => { of.push(JSON.parse(JSON.stringify(input))); return n++ ? 'score: 9\nwrong: nothing\ndone Ready.' : '```\none\n```'; }, examine: async () => 'score: 9\nwrong: nothing' }); };
+  await run('a waltz', critic.LEVELS.balanced);
+  await run('a march in C', critic.LEVELS.balanced);
+  await run('a tango', critic.LEVELS.cheapest);
+  await run('a polka', critic.LEVELS.balanced, { words: 'judge' });
+  const head = (i) => seen[i][0][0].content[0].text, look = (i) => JSON.stringify(seen[i][1]?.at(-1) || '');
+  assert.equal(head(0), head(1));
+  assert.ok(head(0).includes(critic.scaleOf('music')) && !head(2).includes('The points:'), 'only who judges itself needs it');
+  assert.match(look(0), /given at the start.*First write/s);
+  assert.doesNotMatch(look(0), /The points:/);
+  assert.match(look(0), /it says one/);
+  assert.doesNotMatch(look(3), /it says one/);
+});
+
+test('nobody is asked to judge a sound by its picture: what is measured of the change decides', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-heard-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const go = async (glance) => {
+    let asked = 0, n = 0;
+    const tool = { key: 'x', name: 'X', brief: 'Write.', critic: 'nothing', glance, async make({ dir: d }) { const f = path.join(d, 'a.png'); fs.writeFileSync(f, PNG); return { files: [{ path: f }], pictures: [f], facts: {} }; } };
+    const got = await make({ tool, request: 'a beat', dir: fs.mkdtempSync(path.join(dir, 'g')), plan: critic.LEVELS.balanced, critic, craft: {}, think: async () => (n++ ? 'score: 6\nwrong: the start: too thin > double it\n```change\n<<<<\none\n====\ntwo\n>>>>\n```' : '```\none\n```'), examine: async () => (asked++, 'score: 7\nwrong: nothing\nthan before: better') });
+    return [asked, got.source, got.looks.map((l) => l.score)];
+  };
+  assert.deepEqual(await go(false), [0, 'two', [6, null]]);
+  assert.deepEqual((await go(undefined)).slice(0, 2), [1, 'two']);
+});
+
+test('the last look at two versions side by side is a short one', () => {
+  const v = { words: 'a', facts: {}, local: { findings: [] } }, whole = 'Listen from a stranger’s seat. '.repeat(20), ask = (o) => JSON.stringify(verdict.question({ kind: 'music', request: 'x', v, own: { rubric: whole }, ...o }).input);
+  const short = ask({ small: true, before: { ...v, points: [] } });
+  assert.match(short, /than before.*lost/s);
+  assert.doesNotMatch(short, /Also look at/);
+  assert.match(ask({ small: true }), /Also look at/, 'one that is looked at alone is looked at thoroughly');
+  assert.ok(short.length < ask({}).length * 0.85);
 });
 
 test('what a text did not say before does not come in', () => {

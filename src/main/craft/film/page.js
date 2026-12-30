@@ -60,7 +60,7 @@ const sound = (file, into, how) => open(file, path.dirname(into), how, async (as
 const film = (file, dir, { at, wide = 160, ...how }) => open(file, dir, how, async (ask, url) => {
   const m = await ask(`open(${url})`);
   if (!m?.width) throw new Error('There is no picture in it.');
-  const w = wide, h = Math.max(2, Math.round((wide * m.height) / m.width / 2) * 2), fps = await ask('rate()').catch(() => 0), frames = [];
+  const w = wide, h = Math.max(2, Math.min(wide * 4, Math.round((wide * m.height) / m.width / 2) * 2)), fps = await ask('rate()').catch(() => 0), frames = [];
   for (const t of at(m.seconds)) frames.push({ at: t, rgb: Buffer.from(await ask(`frame(${Number(t)}, ${w}, ${h})`)) });
   return { ...m, fps, frames, w, h };
 });

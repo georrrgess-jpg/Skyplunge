@@ -1,6 +1,6 @@
 'use strict';
-// Makes the PDF with the TeX of the user, if there is one. Never with shell escape, never with a latexmkrc, and without new
-// packages being fetched: a document may only use the files that lie beside it.
+// Makes the PDF with the TeX of the user, if there is one. Never with shell escape, never with a latexmkrc, and new packages
+// are only fetched, by MiKTeX itself, when the user has said yes to that: a document may only use the files that lie beside it.
 const fs = require('fs');
 const path = require('path');
 const { matching, onPath } = require('../find');
@@ -34,10 +34,10 @@ function read(log, texts = {}) {
 }
 
 /**
- * @param o { dir with main.tex in it, tool: of engine(), look: of ./project.js, run, step }
+ * @param o { dir with main.tex in it, tool: of engine(), look: of ./project.js, run, step, fetching() => whether MiKTeX may get what it lacks }
  * @returns { pdf, pages, warnings }
  */
-async function pdf({ dir, tool, look, run, step = () => {} }) {
+async function pdf({ dir, tool, look, run, step = () => {}, fetching = async () => false }) {
   const env = { openin_any: 'p', openout_any: 'p', shell_escape: 'f', max_print_line: '1000', TEXMFHOME: path.join(dir, '.none'), LC_ALL: 'C' }, out = path.join(dir, 'main.pdf');
   if (tool.kind === 'tectonic') {
     step('Making the PDF');
@@ -48,9 +48,11 @@ async function pdf({ dir, tool, look, run, step = () => {} }) {
   }
   const xe = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:fontspec|unicode-math|polyglossia)\b/.test(look.whole), tex = xe ? tool.xelatex : tool.pdflatex;
   if (!tex) throw mend('There is no XeLaTeX here. Do without fontspec and unicode-math.');
-  const args = ['-interaction=nonstopmode', '-file-line-error', '-no-shell-escape', ...(tool.miktex ? ['-disable-installer'] : []), 'main.tex'];
+  // A fresh MiKTeX brings the basics only and is meant to get the rest as it is needed.
+  let fetch = false;
+  const args = () => ['-interaction=nonstopmode', '-file-line-error', '-no-shell-escape', ...(tool.miktex ? [fetch ? '-enable-installer' : '-disable-installer'] : []), 'main.tex'];
   const once = async () => {
-    const r = await run(tex, args, { cwd: dir, ms: 180000, env }).catch((e) => { throw e.late ? mend('TeX did not come to an end. Look for a loop, or an \\end that is missing.') : e; });
+    const r = await run(tex, args(), { cwd: dir, ms: fetch ? 900000 : 180000, env }).catch((e) => { throw e.late ? mend('TeX did not come to an end. Look for a loop, or an \\end that is missing.') : e; });
     return { ...read(fs.existsSync(path.join(dir, 'main.log')) ? fs.readFileSync(path.join(dir, 'main.log'), 'latin1') : r.out, look.files), code: r.code };
   };
   const failed = (got) => {
@@ -60,6 +62,11 @@ async function pdf({ dir, tool, look, run, step = () => {} }) {
   };
   step('Making the PDF');
   let got = await once();
+  if (tool.miktex && got.missing.length && (await fetching())) {
+    fetch = true;
+    step('MiKTeX is getting the packages it needs');
+    got = await once();
+  }
   if (got.errors.length || got.missing.some((f) => /\.(?:sty|cls)$/.test(f)) || !fs.existsSync(out)) throw failed(got);
   if (look.entries.length && look.cites.length) {
     const biber = look.packages.includes('biblatex') && !/backend\s*=\s*bibtex/.test(look.whole), prog = biber ? tool.biber : tool.bibtex;

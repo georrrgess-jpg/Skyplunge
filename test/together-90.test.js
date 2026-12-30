@@ -137,3 +137,80 @@ on('a pause holds a thing between two versions, and what waits for a program tha
   assert.equal(w.craft.list().length, 1);
   void inTime; void unzip;
 });
+
+const REAL = { slides: require('../src/main/craft/tools/slides'), program: require('../src/main/craft/tools/program') };
+const PAGE = `title: Fox Coffee
+\`\`\`
+=== index.html ===
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fox Coffee</title></head><body><h1>Fox Coffee</h1><img src="poster.png" alt="The logo"></body></html>
+\`\`\``;
+const says = (told) => (/Go on with “Foxes”/.test(told) ? '```change\n<<<<\ntitle: A fox sees with its ears\n====\ntitle: Foxes hear mice\n>>>>\n```' : /expert for Slides/.test(told) ? 'title: Foxes\n```\n== picture\npicture: fox.png | A fox\ntitle: A fox sees with its ears\n```' : /expert for Small programs/.test(told) ? PAGE : '');
+
+on('Bob’s own slides and websites really take in what another job has made', { real: REAL, tools: ['blender', 'music', 'picture', 'slides', 'film', 'program'], says }, async (w) => {
+  await w.tell('build a low-poly fox in Blender and make slides with a render of it');
+  await w.over();
+  const deck = w.told.at(-1).card, file = [path.join(w.dir, 'Bob')].flatMap((d) => fs.readdirSync(d, { recursive: true }).map((f) => path.join(d, f))).find((f) => /\.pptx$/.test(f));
+  assert.ok(file, JSON.stringify(deck));
+  assert.ok(fs.readFileSync(file).includes('ppt/media/'), 'the render is in the deck');
+  fs.rmSync(path.join(w.dir, 'bob-craft'), { recursive: true, force: true }); // as after a restart
+  await w.tell('use a shorter title in the slides');
+  await w.over();
+  const [again] = w.craft.shelf.list();
+  assert.deepEqual([again.title, again.version, /picture: fox\.png \| A fox\ntitle: Foxes hear mice/.test(again.source)], ['Foxes', 2, true], last(w));
+  assert.ok(fs.readFileSync(again.files[0].path).includes('ppt/media/'), 'and still in the next version');
+  await w.tell('design a logo for Fox Coffee and a website that shows it');
+  await w.over();
+  const site = fs.readdirSync(path.join(w.dir, 'Bob'), { recursive: true }).map(String);
+  const page = site.find((f) => /index\.html$/.test(f));
+  assert.ok(page && site.includes(path.join(path.dirname(page), 'poster.png')), site.join(' '));
+});
+
+const cannot = (re, when) => (told) => (when() && re.test(told) ? 'cannot I have no idea of it.' : '');
+let broken = true;
+on('what goes wrong keeps nobody from the rest, and “try the fox again” goes on with what waited for it', { says: cannot(/expert for Blender/, () => broken) }, async (w) => {
+  await w.tell('write an essay about foxes, build a low-poly fox in Blender and put a render of it into the essay');
+  await w.over();
+  assert.equal(last(w), 'One of three is done. “Essay about foxes” is ready. I couldn’t finish “Low-poly fox”: I have no idea of it. So I haven’t begun “Essay with render”.');
+  assert.deepEqual(w.told.at(-1).card.items.map((i) => i.state), ['done', 'failed'], 'the essay is there to be read');
+  broken = false;
+  const before = w.asked.length;
+  await w.tell('try the fox again');
+  assert.equal(last(w), 'I’ll have another go at “Low-poly fox”, and then “Essay with render”.');
+  await w.over();
+  assert.match(last(w), /^“Essay about foxes\.docx” is in Documents.* “low-poly fox in Blender” is there, too\.$/);
+  assert.equal(w.asked.length - before, 2, 'the essay is not written a second time');
+});
+
+on('the last step again has the same files as before', { says: cannot(/expert for the film/, () => broken) }, async (w) => {
+  broken = true;
+  await w.tell('build a low-poly fox in Blender, make a lo-fi beat and then make a short video with both');
+  await w.over();
+  assert.match(last(w), /^Ready: “low-poly fox in Blender” and “lo-fi beat”\. .* I couldn’t finish “Short video”: I have no idea of it\.$/);
+  broken = false;
+  await w.tell('try the video again');
+  assert.equal(last(w), 'I’ll have another go at “Short video”.');
+  await w.over();
+  assert.deepEqual(w.made.at(-1).inputs, ['fox.blend', 'fox.png', 'beat.wav', 'beat.mid']);
+  assert.match(last(w), /^“short video with both” is ready\./);
+});
+
+on('one thing leads to the next in a conversation, and what is only asked costs nothing', {}, async (w) => {
+  for (const s of ['make a logo for Skyline Coffee', 'now a poster with it']) { await w.tell(s); await w.over(); }
+  await w.tell('put the poster into a Word document with a short text about the shop');
+  await w.over();
+  assert.match(last(w), /\.docx” is in Documents/);
+  const [poster] = w.craft.shelf.list().filter((p) => /poster/.test(p.title));
+  await w.tell('add the logo to the poster');
+  await w.over();
+  assert.deepEqual([w.craft.shelf.get(poster.id).version, w.craft.shelf.list().length], [2, 2], 'the poster has a new version, and there is no third thing');
+  assert.match(last(w), /^“poster with it” is ready/);
+  await w.tell('make a jingle that fits and put the jingle under a video of the poster');
+  await w.over();
+  assert.ok(['poster.png', 'beat.wav'].every((f) => w.made.at(-1).inputs.includes(f)), String(w.made.at(-1).inputs));
+  const before = w.asked.length;
+  await w.tell('what have you made today?');
+  assert.match(last(w), /^Today I made “video of the poster with the jingle”, .*They’re on the page Studio or Workshop\.$/);
+  await w.tell('how much did all that cost?');
+  assert.match(last(w), /^All of it came to \d+ cents\. “/);
+  assert.equal(w.asked.length, before);
+});
