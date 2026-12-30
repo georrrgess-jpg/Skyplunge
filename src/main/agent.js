@@ -2541,7 +2541,7 @@ class Agent extends EventEmitter {
    * came of them. He looks once, part by part, before they hear that it is all done.
    */
   eachPart(batch) {
-    if (this.partsSeen || batch.blind < 2 || this.refused || this.trail.noReplay || this.stuck >= GIVE_IN) return;
+    if (batch.known || this.partsSeen || batch.blind < 2 || this.refused || this.trail.noReplay || this.stuck >= GIVE_IN) return;
     const { parts } = this.outlineFor(this.goal.words()), all = /\b(?:all|every|each|both|everything|except|but not|only)\b/i.test(this.goal.text);
     if (parts.length < 2 && !all) return;
     this.partsSeen = true;
