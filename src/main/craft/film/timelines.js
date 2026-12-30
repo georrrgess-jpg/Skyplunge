@@ -77,7 +77,7 @@ function source(cut, clip, { exact = false } = {}) {
   const df = Boolean(media.df) && drops(rate), zero = still || sound ? 0 : counted(media.tc, rate, df), tc = div(frac(zero), rate);
   const src = (k) => add(div(frac(first), rate), mul(div(frac(k), fps), speed));
   /** The same on a frame of the source. */
-  const frame = (k) => round(mul(src(k), rate));
+  const frame = (k) => (still ? 0 : round(mul(src(k), rate)));
   return { media, still, sound, rate, speed, total, first, zero, tc, df, src, frame };
 }
 
@@ -97,25 +97,29 @@ function tracks(list) {
   for (const c of list) { const free = out.find((t) => t.at(-1).at + t.at(-1).frames <= c.at); free ? free.push(c) : out.push([c]); }
   return out;
 }
-const audible = (cut, clip) => clip.gain !== null && clip.gain !== undefined && cut.media[clip.media]?.kind === 'video' && cut.media[clip.media].channels !== 0;
+const loud = (clip) => clip.gain !== null && clip.gain !== undefined;
+/** Whether a clip is heard with the sound of its own file. */
+const audible = (cut, clip) => loud(clip) && !clip.sound && cut.media[clip.media]?.kind === 'video' && cut.media[clip.media].channels !== 0;
+/** What is heard with a clip: itself, the piece of another file that stands in for its sound (a separate microphone), or null. */
+const voice = (cut, clip) => (audible(cut, clip) ? clip : loud(clip) && clip.sound && cut.media[clip.sound.media] ? { id: clip.id, media: clip.sound.media, from: clip.sound.from || 0, at: clip.at, frames: clip.frames, speed: clip.speed, gain: clip.gain, cross: clip.cross, apart: true } : null);
 
 /**
- * Where the picture stands. `size`: times its own pixels to fill the frame (or fit into it); at(zoom) gives the place of its middle in pixels
- * from the middle of the frame (right and down count up). The focus is a share of what sticks out, as in the crop of ffmpeg, so no edge is ever bare.
+ * Where the picture stands, reckoned as render.js does it. `size`: times its own pixels to fill the frame (or fit into it); at(zoom) gives the place of
+ * its middle in pixels from the middle of the frame (right and down count up). The focus comes to the middle as far as the picture reaches, so no edge is ever bare.
  */
 function picture(cut, clip) {
   const m = cut.media[clip.media], w = m.width || cut.width, h = m.height || cut.height, fill = (clip.fit || 'fill') === 'fill';
-  const size = (fill ? Math.max : Math.min)(cut.width / w, cut.height / h), [fx, fy] = clip.focus || [0.5, 0.5], [a, b] = clip.zoom || [1, 1];
-  const off = (focus, long, room) => (0.5 - focus) * Math.max(0, long - room) + 0;
-  return { w, h, size, fill, zoom: [a, b], at: (z) => [off(fx, w * size * z, cut.width), off(fy, h * size * z, cut.height)] };
+  const size = (fill ? Math.max : Math.min)(cut.width / w, cut.height / h), focus = clip.focus || [0.5, 0.5], [a, b] = clip.zoom || [1, 1];
+  const off = (k, long, room, z) => { const reach = Math.max(0, long - room) / 2, still = fill ? Math.max(-reach, Math.min(reach, (0.5 - focus[k]) * long)) : 0; return still * z + (0.5 - (fill ? [0.5, 0.42][k] : focus[k])) * (z - 1) * room + 0; };
+  return { w, h, size, fill, zoom: [a, b], at: (z) => [off(0, w * size, cut.width, z), off(1, h * size, cut.height, z)] };
 }
 
-/** Looks as slope, offset, power and saturation (ASC CDL), which grading programs share. The whole film’s look first, then the clip’s own. */
+/** Looks as slope, offset, power and saturation (ASC CDL), which grading programs share. The clip’s own first, then the whole film’s, as in render.js; the warmth is measured from what ffmpeg’s colorbalance does there to a mid grey. */
 function cdl(...looks) {
   const slope = [1, 1, 1], offset = [0, 0, 0], got = looks.filter(Boolean);
   let sat = 1, any = false;
   for (const l of got) {
-    const c = l.contrast ?? 1, b = l.brightness ?? 0, warm = Math.max(-1, Math.min(1, l.warmth ?? 0)) * 0.12;
+    const c = l.contrast ?? 1, b = l.brightness ?? 0, warm = Math.max(-1, Math.min(1, l.warmth ?? 0)) * 0.125;
     if (c !== 1 || b || warm || (l.saturation ?? 1) !== 1) any = true;
     [1 + warm, 1, 1 - warm].forEach((w, i) => { const s = c * w, o = (1 - c) / 2 + b; slope[i] *= s; offset[i] = offset[i] * s + o; });
     sat *= l.saturation ?? 1;
@@ -200,22 +204,24 @@ function fcpxml(cut) {
     return clip.gain || fades.length ? el('adjust-volume', { amount: db(clip.gain) }, fades.length ? el('param', { name: 'amount', value: db(clip.gain) }, fades) : []) : '';
   };
   /** One clip on the timeline. @param more what hangs on it: a function of its clock, as connected clips are placed in the time of their host */
-  function put(clip, { offset, frames, head = 0, lane, more = () => [] }) {
+  function put(clip, { offset, frames, head = 0, lane, role = 'music', more = () => [] }) {
     const at = source(cut, clip, { exact: true }), ref = asset(at), plain = at.speed.n === at.speed.d;
     // The clip's clock: the source's timecode, stretched when the speed is another. It begins on a frame of the source.
     const begin = at.still ? ZERO : add(at.tc, div(div(frac(at.frame(head)), at.rate), at.speed)), local = (k) => add(begin, T(k - head));
     const common = { ref, lane, offset: secs(offset), name: at.media.name, start: secs(begin), duration: s(frames) };
     if (at.still) return el('video', common, [...placed(clip, local), ...more(local)]);
-    const heard = at.sound ? clip.gain !== null : audible(cut, clip), length = div(frac(at.total), at.rate);
-    return el('asset-clip', { ...common, srcEnable: !at.sound && !heard && at.media.channels !== 0 ? 'video' : undefined, format: at.sound ? undefined : format(at.media.width || cut.width, at.media.height || cut.height, at.rate), tcFormat: at.sound ? undefined : at.df ? 'DF' : 'NDF', audioRole: heard ? (at.sound ? 'music' : 'dialogue') : undefined }, [
+    const only = at.sound || clip.apart, heard = only ? loud(clip) : audible(cut, clip), length = div(frac(at.total), at.rate);
+    return el('asset-clip', { ...common, srcEnable: at.sound ? undefined : clip.apart ? 'audio' : !heard && at.media.channels !== 0 ? 'video' : undefined, format: at.sound ? undefined : format(at.media.width || cut.width, at.media.height || cut.height, at.rate), tcFormat: at.sound ? undefined : at.df ? 'DF' : 'NDF', audioRole: heard ? (only ? role : 'dialogue') : undefined }, [
       !at.sound && secs(at.rate) !== secs(fps) ? el('conform-rate', { scaleEnabled: 0, srcFrameRate: CONFORM[short(at.rate)] }) : '',
       plain ? '' : el('timeMap', {}, [[at.tc, at.tc], [add(at.tc, div(length, at.speed)), add(at.tc, length)]].map(([time, value]) => el('timept', { time: secs(time), value: secs(value), interp: 'linear' }))),
-      ...(at.sound ? [] : placed(clip, local)),
+      ...(only ? [] : placed(clip, local)),
       // A program that does not know srcEnable must not play what is meant to be silent.
       !heard && at.media.channels !== 0 ? el('adjust-volume', { amount: '-96dB' }) : volume(clip, heard), ...more(local)]);
   }
 
   const over = tracks(inside(cut, cut.over)), titles = tracks(inside(cut, cut.titles)), music = tracks(inside(cut, cut.music)), line1 = spine(cut);
+  // Sound from another file hangs below its clip at full length and fades where the pictures cross, as the cross itself only blends what is in the clips.
+  const voices = tracks(inside(cut, [...line1.map((i, n) => ({ ...voice(cut, i.clip), fadeIn: i.cross?.frames || (n ? 0 : cut.fadeIn), fadeOut: line1[n + 1]?.cross?.frames || (line1[n + 1] ? 0 : cut.fadeOut) })), ...(cut.over || []).map((c) => ({ ...voice(cut, c) }))].filter((v) => v.apart)));
   const hosts = (at, item) => at >= item.start && at < item.end;
   let styles = 0;
   const title = (t, offset, lane) => {
@@ -230,7 +236,8 @@ function fcpxml(cut) {
     return [
       ...over.flatMap((t, i) => mine(t).map((c) => put(c, { offset: at(c.at), frames: c.frames, lane: i + 1 }))),
       ...titles.flatMap((t, i) => mine(t).map((c) => title(c, at(c.at), over.length + i + 1))),
-      ...music.flatMap((t, i) => mine(t).map((c) => put(c, { offset: at(c.at), frames: c.frames, lane: -1 - i }))),
+      ...voices.flatMap((t, i) => mine(t).map((c) => put(c, { offset: at(c.at), frames: c.frames, lane: -1 - i, role: 'dialogue' }))),
+      ...music.flatMap((t, i) => mine(t).map((c) => put(c, { offset: at(c.at), frames: c.frames, lane: -1 - voices.length - i }))),
       ...mine((cut.markers || []).filter((m) => m.at >= 0 && m.at < cut.frames)).map((m) => el('marker', { start: secs(at(m.at)), duration: s(1), value: line(m.name) || 'Marker', note: line(m.note) })),
     ];
   };
@@ -308,7 +315,7 @@ function xmeml(cut) {
   const sounds = [];
   rows.forEach((row, r) => {
     row.items.forEach((x, n) => { x.id = `clipitem-${++ids.clip}`; x.where = ['video', r + 1, n + 1]; });
-    const heard = row.items.filter((x) => audible(cut, x.clip));
+    const heard = row.items.filter((x) => (x.voice = voice(cut, x.clip)));
     if (heard.length) sounds.push({ items: heard, main: row.main });
   });
   music.forEach((row) => sounds.push({ items: row.map((c) => ({ clip: c, at: free(c) })) }));
@@ -322,7 +329,7 @@ function xmeml(cut) {
       const first = row.main && i.i === 0 && cut.fadeIn > 0, last = row.main && i.i === v1.length - 1 && cut.fadeOut > 0;
       if (before) out.push(cross(i.cross.kind, i.cross.at, i.cross.at + i.cross.frames, 'center', media));
       if (first) out.push(cross('dissolve', 0, cut.fadeIn, 'start-black', media));
-      out.push(place(x.clip, { ...i, crossIn: before || first, crossOut: after || last }, media, list?.channel, { id: media === 'video' ? x.id : list.row[n].id, links: links(x) }));
+      out.push(place(media === 'audio' && x.voice ? x.voice : x.clip, { ...i, crossIn: before || first, crossOut: after || last }, media, list?.channel, { id: media === 'video' ? x.id : list.row[n].id, links: links(x) }));
       if (last) out.push(cross('dissolve', cut.frames - cut.fadeOut, cut.frames, 'end-black', media));
     });
     return out.join('');
@@ -365,13 +372,13 @@ function otio(cut) {
   const track = (kind, name, children) => item('Track.1', { kind, name, children, source_range: null, effects: [], markers: [], enabled: true });
   const free = (row) => { let at = 0; const out = []; for (const c of row) { if (c.at > at) out.push(gap(c.at - at)); out.push(clip(c, 0, c.frames)); at = c.at + c.frames; } return out; };
   const v1 = spine(cut), main = (kept) => v1.flatMap((i, n) => {
-    const here = kept(i.clip), both = here && i.cross && kept(v1[n - 1].clip), half = i.head;
-    return [both && cross(i.cross.kind, half, i.cross.frames - half), !n && here && cut.fadeIn > 0 && cross('dissolve', 0, cut.fadeIn), here ? clip(i.clip, i.head, i.frames) : gap(i.frames), n === v1.length - 1 && here && cut.fadeOut > 0 && cross('dissolve', cut.fadeOut, 0)].filter(Boolean);
+    const here = kept(i.clip), both = here && i.cross && kept(v1[n - 1].clip), half = i.head; // `kept` gives what lies on this track for a clip, or nothing
+    return [both && cross(i.cross.kind, half, i.cross.frames - half), !n && here && cut.fadeIn > 0 && cross('dissolve', 0, cut.fadeIn), here ? clip(here, i.head, i.frames) : gap(i.frames), n === v1.length - 1 && here && cut.fadeOut > 0 && cross('dissolve', cut.fadeOut, 0)].filter(Boolean);
   });
-  const heard = (c) => audible(cut, c), over = tracks(inside(cut, cut.over)), music = tracks(inside(cut, cut.music));
-  const list = [track('Video', 'V1', main(() => true)), ...over.map((row, i) => track('Video', `V${i + 2}`, free(row)))];
+  const heard = (c) => voice(cut, c), over = tracks(inside(cut, cut.over)), music = tracks(inside(cut, cut.music));
+  const list = [track('Video', 'V1', main((c) => c)), ...over.map((row, i) => track('Video', `V${i + 2}`, free(row)))];
   if (v1.some((i) => heard(i.clip))) list.push(track('Audio', 'A1', main(heard)));
-  over.forEach((row, i) => { const some = row.filter(heard); if (some.length) list.push(track('Audio', `Sound of V${i + 2}`, free(some))); });
+  over.forEach((row, i) => { const some = row.map(heard).filter(Boolean); if (some.length) list.push(track('Audio', `Sound of V${i + 2}`, free(some))); });
   music.forEach((row, i) => list.push(track('Audio', i ? `Music ${i + 1}` : 'Music', free(row))));
   const marker = (at, frames, name, colour, note) => item('Marker.2', { name, color: colour, comment: note, marked_range: range(time(at), time(frames)) });
   const markers = [...inside(cut, cut.titles).map((x) => marker(x.at, x.frames, `Title: ${line([x.text, x.sub].filter(Boolean).join(' / '))}`, 'WHITE', '')),
@@ -411,7 +418,7 @@ function edl(cut) {
     if (speed !== 1) out.push(`M2   ${reel(m).padEnd(8)}       ${(num(fps) * speed).toFixed(1).padStart(5, '0')}                ${label(a)}`);
     out.push(`* FROM CLIP NAME: ${line((before || at).media.name)}`);
     if (before) out.push(`* TO CLIP NAME: ${line(m.name)}`);
-    const c = cdl(cut.look, item.clip.look), v = (list) => `(${list.map((x) => x.toFixed(4)).join(' ')})`;
+    const c = cdl(item.clip.look, cut.look), v = (list) => `(${list.map((x) => x.toFixed(4)).join(' ')})`;
     if (c) out.push(`* ASC_SOP ${v(c.slope)}${v(c.offset)}${v(c.power)}`, `* ASC_SAT ${c.saturation.toFixed(4)}`);
     loc(begin, n === last ? cut.frames : end);
     if (n === last && fades.out) {
@@ -448,4 +455,4 @@ function chapters(cut) {
   return `${list.map((c) => `${say(c.at)} ${c.name}`).join('\n')}\n`;
 }
 
-module.exports = { fcpxml, xmeml, otio, edl, srt, vtt, chapters, url, timecode, counted, rateOf, source, spine, inside, tracks, audible, picture, cdl, lutOf, line };
+module.exports = { fcpxml, xmeml, otio, edl, srt, vtt, chapters, url, timecode, counted, rateOf, source, spine, inside, tracks, audible, voice, picture, cdl, lutOf, line };

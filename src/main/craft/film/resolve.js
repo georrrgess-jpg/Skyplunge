@@ -14,7 +14,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const safe = require('../../safe-file');
 const { matching } = require('../find');
-const { rateOf, source, spine, inside, tracks, audible, picture, cdl, lutOf, timecode, line } = require('./timelines');
+const { rateOf, source, spine, inside, tracks, audible, voice, picture, cdl, lutOf, timecode, line } = require('./timelines');
 
 const MARK = '-- Made by Bob for DaVinci Resolve.'; // the first line of our scripts: only files with it are ever changed or removed
 const QUESTION = 'Shall I put a small script into DaVinci Resolve’s own script folder? You then start it there under Workspace > Scripts, and it builds the film as a new project without touching your others.';
@@ -145,20 +145,22 @@ local function main()
     for _ = (call(timeline, "GetTrackCount", "audio") or 1) + 1, job.sounds do if not call(timeline, "AddTrack", "audio", "stereo") then problem("There is an audio track too few.") end end
 
     -- endFrame is the frame after the last one (reported, the README does not say). Should a version count otherwise, the length shows it.
+    -- For a file of another rate it is no whole frame; the README allows that.
     local slack = 0
     local function put(clip)
       if media[clip.media] == nil then return nil end
+      local more = slack
       for try = 1, 3 do
-        local info = { mediaPoolItem = media[clip.media], startFrame = clip.first, endFrame = clip.last + math.floor(slack * clip.per + 0.5), trackIndex = clip.track, recordFrame = zero + clip.at }
+        local info = { mediaPoolItem = media[clip.media], startFrame = clip.first, endFrame = clip.last + more * clip.per, trackIndex = clip.track, recordFrame = zero + clip.at }
         if clip.only then info.mediaType = clip.only end
         local got = call(pool, "AppendToTimeline", { info })
         local item = type(got) == "table" and got[1] or nil
         if item == nil then problem(clip.name .. " could not be put at frame " .. clip.at .. ".") return nil end
         local off = clip.frames - (call(item, "GetDuration") or clip.frames)
-        if off == 0 then return item end
+        if off == 0 then slack = more return item end
         if try == 3 or math.abs(off) > 2 or not can(timeline, "DeleteClips") then problem(clip.name .. " at frame " .. clip.at .. " is " .. math.abs(off) .. " frame(s) too " .. (off > 0 and "short" or "long") .. ".") return item end
         call(timeline, "DeleteClips", got, false)
-        slack = slack + off
+        more = more + off
       end
     end
     for _, clip in ipairs(job.clips) do
@@ -170,13 +172,16 @@ local function main()
         look(item, clip)
       end
     end
-    for _, clip in ipairs(job.music) do put(clip) end
+    for _, clip in ipairs(job.heard) do put(clip) end
 
     -- Titles go in at the playhead, on a track that Resolve chooses. The tracks below are locked meanwhile, so that no title can push the film.
     if #job.titles > 0 then
-      local under, ok = job.pictures, call(timeline, "AddTrack", "video") and can(timeline, "SetTrackLock") and can(timeline, "InsertFusionTitleIntoTimeline") and zero == job.zero
-      for kind, count in pairs({ video = under, audio = job.sounds }) do for i = 1, count do if ok and not call(timeline, "SetTrackLock", kind, i, true) then ok = false end end end
+      local ok = can(timeline, "SetTrackLock") and can(timeline, "InsertFusionTitleIntoTimeline") and zero == job.zero
+      for kind, count in pairs({ video = job.pictures, audio = job.sounds }) do for i = 1, count do if ok and not call(timeline, "SetTrackLock", kind, i, true) then ok = false end end end
+      local top = job.pictures
       for _, title in ipairs(job.titles) do
+        -- each on a track of its own, as they may overlap at Resolve's own length
+        if ok and call(timeline, "AddTrack", "video") then top = top + 1 else ok = false end
         local item = ok and call(timeline, "SetCurrentTimecode", title.timecode) and call(timeline, "InsertFusionTitleIntoTimeline", "Text+") or nil
         local from = item and call(item, "GetStart")
         if item and (from ~= zero + title.at or from + (call(item, "GetDuration") or 0) > zero + job.frames) then call(timeline, "DeleteClips", { item }, false) item = nil end
@@ -190,8 +195,9 @@ local function main()
           problem("Put the title “" .. title.name .. "” in yourself, at " .. title.timecode .. " (see the marker).")
           call(timeline, "AddMarker", title.at, "Cream", "Title: " .. title.name, title.text, title.frames, "")
         end
+        if ok and not call(timeline, "SetTrackLock", "video", top, true) then ok = false end
       end
-      for kind, count in pairs({ video = under, audio = job.sounds }) do for i = 1, count do call(timeline, "SetTrackLock", kind, i, false) end end
+      for kind, count in pairs({ video = top, audio = job.sounds }) do for i = 1, count do call(timeline, "SetTrackLock", kind, i, false) end end
     end
   end
 
@@ -251,10 +257,10 @@ function script(cut, { mode, fcpxml = '', captions = '', folder = '', name = '',
   /** Source frames from the start of the file. A clip with another speed goes in at its own speed, as scripts have no way to set one. */
   const piece = (clip, head, at, frames, track) => {
     const src = source(cut, clip), srcRate = Number(src.rate.n) / Number(src.rate.d), per = src.still ? 1 : srcRate / rate, first = src.frame(head);
-    return { name: line(src.media.name), media: media(clip.media), first, last: first + Math.max(1, Math.round(frames * per)), per, at, frames, track };
+    return { name: line(src.media.name), media: media(clip.media), first, last: first + Math.max(1, Math.round(frames * per * 1e6) / 1e6), per, at, frames, track };
   };
   const seen = (clip, head, at, frames, track) => {
-    const p = picture(cut, clip), [x, y] = p.at(p.zoom[0]), colour = cdl(cut.look, clip.look), all = (v) => v.join(' '), lut = lutOf(cut, clip);
+    const p = picture(cut, clip), [x, y] = p.at(p.zoom[0]), colour = cdl(clip.look, cut.look), all = (v) => v.join(' '), lut = lutOf(cut, clip);
     return { ...piece(clip, head, at, frames, track), only: audible(cut, clip) ? undefined : 1, scaling: p.fill ? 3 : 2, // SCALE_FIT and SCALE_FILL
       zoom: p.zoom[0] === 1 ? undefined : p.zoom[0], pan: Math.round(x) || undefined, tilt: -Math.round(y) || undefined, lut: lut ? need(lut, 'the LUT') : undefined,
       cdl: colour ? { slope: all(colour.slope), offset: all(colour.offset), power: all(colour.power), saturation: String(colour.saturation) } : undefined };
@@ -268,11 +274,14 @@ function script(cut, { mode, fcpxml = '', captions = '', folder = '', name = '',
     if (all.some((c) => c.gain) || cut.music?.length) limits.push('Scripts cannot set levels: turn the music down yourself, or import the .fcpxml file.');
     if (all.some((c) => c.zoom && c.zoom[0] !== c.zoom[1])) limits.push('Slow zooms stand still here, at their first size.');
   }
+  if (all.some((c) => c.look?.lut && cut.look?.lut && c.look.lut !== cut.look.lut)) limits.push('A clip can carry one LUT here: those with their own do without the one for the whole film.');
+  if (all.some((c) => c.fit === 'blur')) limits.push('The blurred picture behind upright clips is missing: their sides are black.');
   const f = Math.round(rate), job = {
-    title: line(cut.title).slice(0, 80) || 'Film', width: cut.width, height: cut.height, rate: String(Math.round(rate * 1000) / 1000).replace(/^(23\.976|29\.97|59\.94).*/, '$1'), fps: rate, frames: cut.frames, zero: f * 3600,
+    title: line(cut.title).slice(0, 80) || 'Film', width: cut.width, height: cut.height, rate: String(Math.round(rate * 1000) / 1000), fps: rate, frames: cut.frames, zero: f * 3600,
     file: importing ? need(fcpxml, 'the .fcpxml file') : undefined, captions: captions ? need(captions, 'the subtitles') : undefined, folder: folder ? need(folder, 'the folder for the film') : undefined,
     name: (line(name || cut.title).replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').replace(/[ .]+$/, '') || 'Film').slice(0, 100), start: render === true,
-    pictures: 1 + over.length, sounds: sound + music.length, clips, music: importing ? [] : music.flatMap((r, t) => r.map((c) => ({ ...piece(c, 0, c.at, c.frames, sound + t + 1), only: 2 }))),
+    pictures: 1 + over.length, sounds: sound + music.length, clips, heard: importing ? [] : [...main.map((i) => [voice(cut, i.clip), i.head, i.start, i.frames, 1]), ...over.flatMap((r, t) => r.map((c) => [voice(cut, c), 0, c.at, c.frames, t + 2]))].filter(([v]) => v?.apart)
+      .concat(music.flatMap((r, t) => r.map((c) => [c, 0, c.at, c.frames, sound + t + 1]))).map((v) => ({ ...piece(...v), only: 2 })), // sound that is not from the picture's own file
     titles: importing ? [] : inside(cut, cut.titles).map((t) => { const [red, green, blue] = (/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(t.colour || '') || [0, 'ff', 'ff', 'ff']).slice(1, 4).map((v) => parseInt(v, 16) / 255); return { name: line(t.text), text: [t.text, t.sub].filter(Boolean).join('\n'), at: t.at, frames: t.frames, seconds: Math.round(t.frames / rate * 10) / 10, timecode: timecode(f * 3600 + t.at, fps, false), y: { lower: 0.18, top: 0.82 }[t.place] || 0.5, red, green, blue }; }),
     markers: (cut.markers || []).filter((m) => m.at >= 0 && m.at < cut.frames).map((m) => ({ at: m.at, name: line(m.name) || 'Marker', note: line(m.note), colour: COLOURS[m.colour] || 'Blue' })), limits,
   };
@@ -298,7 +307,7 @@ function install(text, name, { dir = folders()[0] } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   let file = path.join(dir, fileName(name));
   for (let i = 2; fs.existsSync(file) && !ours(file); i++) file = path.join(dir, fileName(`${name} ${i}`)); // somebody else’s script stays
-  safe.write(file, text);
+  safe.writeSync(file, text);
   return { file, name: path.basename(file, '.lua') };
 }
 function installed({ dir = folders()[0] } = {}) {
@@ -307,7 +316,7 @@ function installed({ dir = folders()[0] } = {}) {
 /** @returns whether there was one of ours by this name */
 function remove(name, options) {
   const one = installed(options).find((s) => s.name === name || s.name === fileName(name).replace(/\.lua$/, ''));
-  if (one) fs.unlinkSync(one.file);
+  if (one) safe.drop(one.file);
   return Boolean(one);
 }
 
