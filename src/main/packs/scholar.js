@@ -3,12 +3,16 @@
 // has to write a reference out of its memory, which is where invented ones come from.
 const { tame } = require('../outside');
 const { styleOf, NAMES } = require('../scholar/cite');
+const { cite: written } = require('./essay').ops;
 
 const SAID = /\b(?:doi|dois|zotero|bibtex|\.bib|bibliograph\w*|citations?|cite[sd]?|citing|works cited|reference (?:list|section)|references (?:in|for|to|section)|literature (?:review|table|search)|peer[- ]reviewed|(?:scientific|academic|scholarly|research|journal) (?:papers?|articles?|sources?|studies|literature)|papers (?:about|on)|studies (?:about|on|show)|pubmed|arxiv|crossref|apa|mla|ieee style|vancouver style)\b/i;
 const needs = (rest, what) => { const t = rest.trim().slice(0, 600); if (!t) throw new Error(`${what} is missing`); return t; };
 const none = () => { if (!pack.scholar) throw new Error('that is not possible here'); };
 /** Lets a failure of the way there be told as it is, so that nothing is made up instead. */
 const honest = async (run) => { try { return await run(); } catch (e) { throw new Error(e.kind ? 'the catalogues can’t be reached now; do not write references from memory' : e.message); } };
+
+/** Both packs know `cite`, and only one command can have that name: with a style and fields it is one that they write out from what they have read. */
+const FIELDS = /^\S+\s+(?:[a-z]+=)/i;
 
 const pack = (module.exports = {
   scholar: null, // from ../parts/scholar
@@ -34,9 +38,11 @@ Never write a reference from memory: what these don’t find is not cited.`,
     },
     cite: {
       quiet: true,
-      parse: (rest) => { const [id, how = ''] = needs(rest, 'the DOI').split('|').map((x) => x.trim()); return { id, style: /bib/i.test(how) ? 'bibtex' : styleOf(how) || (how ? '' : 'apa'), how }; },
-      describe: () => 'Looking up a reference',
-      run: async (agent, { id, style, how }, { batch, signal }) => {
+      parse: (rest) => { if (FIELDS.test(rest.trim())) return written.parse(rest); const [id, how = ''] = needs(rest, 'the DOI').split('|').map((x) => x.trim()); return { id, style: /bib/i.test(how) ? 'bibtex' : styleOf(how) || (how ? '' : 'apa'), how }; },
+      describe: (cmd) => (cmd.fields ? written.describe(cmd) : 'Looking up a reference'),
+      run: async (agent, cmd, { batch, signal }) => {
+        if (cmd.fields) return written.run(agent, cmd, { batch, signal });
+        const { id, style, how } = cmd;
         none();
         if (!style) throw new Error(`there is no style “${how}”; there is ${Object.values(NAMES).join(', ')} and BibTeX`);
         const { idOf } = require('../scholar/lookup'), number = idOf(id);
