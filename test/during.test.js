@@ -458,3 +458,26 @@ test('“forget that and …”: what they said to the old job stays with it', a
   await r.idle();
   assert.ok(!r.requests.slice(from).some((b) => /March/.test(words(b))));
 });
+
+test('what they ask for right after a stop is done, also while the stopped job is still ending', async (t) => {
+  const r = rig(t);
+  await r.talk.start();
+  r.script.push({ text: 'click 1 1 a\n' }, { text: 'done The letter is ready.\n', ms: 60 });
+  r.talk.submit('write the letter');
+  await until(() => r.log.includes('click 1'));
+  let tell;
+  r.talk.during.request = () => new Promise((f) => (tell = f));
+  r.agent.halted = true; // as halt() leaves it while a call to Windows has yet to come back
+  r.say('Play my gym playlist');
+  await until(() => tell, 'it is asked about');
+  r.agent.halt();
+  await until(() => !r.agent.running);
+  r.agent.halted = true;
+  const from = r.requests.length;
+  r.script.length = 0;
+  r.script.push({ text: 'done It plays.\n' });
+  tell({ word: '', rest: '' });
+  await until(() => r.requests.length > from, 'he begins with it');
+  assert.match(words(r.requests.at(-1)), /gym playlist/);
+  assert.ok(!r.captions.some((c) => /job before/.test(c)), r.captions.join(' | '));
+});

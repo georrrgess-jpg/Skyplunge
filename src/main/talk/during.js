@@ -176,9 +176,12 @@ class During {
     return true;
   }
 
-  /** The job that what is said now can be about, or null. Another one has another goal, also when it takes this one's place. */
+  /**
+   * The job that what is said now can be about, or null. Another one has another goal, also when it takes this one's place.
+   * One that they have stopped may need a moment to end: what they say in it is something new, and must not go with it.
+   */
   get job() {
-    return this.agent.running ? this.agent.goal : null;
+    return this.agent.running && !this.agent.halted ? this.agent.goal : null;
   }
 
   /**
