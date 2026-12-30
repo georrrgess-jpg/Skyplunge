@@ -132,8 +132,9 @@ class GeminiStream extends Stream {
 }
 
 const HOME = () => os.homedir();
-/** Which names of the user's own surroundings say who pays. They are passed on as they are, since leaving them out in silence would change that. */
-const PAYS = { 'claude-code': ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'], codex: ['CODEX_API_KEY'], 'gemini-cli': ['GEMINI_API_KEY', 'GOOGLE_API_KEY'] };
+/** Which names of the user's own surroundings say who pays. They are passed on as they are, since leaving them out in silence would change that;
+ *  so is the address that a key is for, or a key for a company's own server would go to the maker's. */
+const PAYS = { 'claude-code': ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL'], codex: ['CODEX_API_KEY'], 'gemini-cli': ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL'] };
 const TOOLS = {
   'claude-code': {
     name: 'Claude Code', command: 'claude', pkg: '@anthropic-ai/claude-code', entry: ['bin/claude.exe', 'bin/claude', 'cli.js'],
