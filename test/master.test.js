@@ -215,3 +215,13 @@ test('several taught jobs one after the other', async (t) => {
   assert.ok(b.has('Pictures/sea small.png'));
   assert.match(b.heard.at(-1), /beach.*done/);
 });
+
+test('the box of a rename that is called what is typed there gives no name, and the file knows how it is written', async (t) => {
+  const b = sit(t, { files: { 'Downloads/scan.pdf': 'a', 'Downloads/letter.pdf': 'b' }, setup: (d) => d.start(d.at('Downloads')) });
+  const s = await b.teach('scan title', async (h) => { await h.click('scan.pdf'); await h.key('f2'); await h.type('Invoice Miller'); await h.key('enter'); });
+  assert.ok(s.params.some((p) => p.label === 'Name'));
+  const { renaming } = require('../src/main/master/understand'), steps = [{ line: 'key f2' }, { line: 'set I: Invoice MIller\\n', text: 'Invoice MIller' }], gaps = [{ key: 'i', label: 'I', value: 'Invoice MIller' }];
+  renaming(steps, [{ files: [{ what: 'renamed', file: 'x/scan.pdf', to: 'x/Invoice Miller.pdf' }] }], gaps);
+  assert.equal(steps[1].line, 'type Invoice Miller\\n');
+  assert.deepEqual(gaps, [{ key: '', label: 'Name', value: 'Invoice Miller' }]);
+});

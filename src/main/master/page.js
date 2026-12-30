@@ -2,7 +2,7 @@
 // What the page about his skills shows of one: the recipe in plain words, how he knows that a stage has worked, how sure
 // he is, and how it went. Only words for people, no commands.
 const { told } = require('./grade');
-const { gapWords } = require('./understand');
+const { gapWords, exampled } = require('./understand');
 const { TEXT } = require('./ways');
 const { words } = require('./proof');
 const { opOf, explain } = require('../teach/lines');
@@ -11,7 +11,7 @@ const { opOf, explain } = require('../teach/lines');
 function shownTo(skill, { whole = () => !!skill.master.whole } = {}) {
   const m = skill.master, say = (t) => gapWords(t, skill.params), by = (s) => s.ways[0]?.by || 'shown', beside = !!whole(skill);
   return {
-    ...told(m.runs || []), said: m.said || [], left: m.left || [], beside, pictures: m.stages.filter((s) => s.pic).length,
+    ...told(m.runs || []), said: exampled(m.said || [], skill.params), left: m.left || [], beside, pictures: m.stages.filter((s) => s.pic).length,
     stages: m.stages.map((s) => ({ id: s.id, name: say(s.name), from: s.from, to: s.to, way: { by: beside ? m.whole.by : by(s), text: TEXT[beside ? m.whole.by : by(s)] }, proof: s.proof.map((p) => { const t = words(p, say); return t.charAt(0).toUpperCase() + t.slice(1); }).filter(Boolean), risky: !!s.risky, skip: !!s.skip, ask: !!s.ask, pic: s.pic || null })),
     runs: (m.runs || []).map((r) => ({ ...r })),
   };

@@ -40,7 +40,7 @@ const newSkill = (pic) => ({ id: 'new', name: 'picture for the web', about: 'Mak
   steps: [step('Open [File]'), step('Press “File”'), step('Press “Export”'), step(`Type “${EVIL}”`), step('Press Alt+F4'), step('Press “Send”', { risky: true })] });
 const base = () => ({ skills: [], kinds: STEPS, ready: [], watching: false, missed: false, draft: null, incoming: null, canWatch: true, file: '' });
 
-async function opened(t, state, { width = 1030, theme = 'dark' } = {}) {
+async function opened(t, state, { width = 1030, theme = 'dark', real = null } = {}) {
   const browser = await tool.chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width, height: 860 }, reducedMotion: 'reduce' }), reader = await browser.newPage(), errors = [], calls = [];
@@ -51,8 +51,9 @@ async function opened(t, state, { width = 1030, theme = 'dark' } = {}) {
   page.on('pageerror', (e) => errors.push(e.message));
   let now = state(pic);
   await page.exposeFunction('request', (name, data) => {
-    if (name === 'list') return now;
+    if (name === 'list') return real ? real.view() : now;
     calls.push([name, data]);
+    if (real) return Promise.resolve(real.pages[name](data)).then((r) => r ?? null);
     return name === 'rehearse' ? { steps: now.skills[0].steps.map((s) => ({ ...s, hint: 'x' })), version: '1', strict: false } : name === 'save' ? now.draft.name : null;
   });
   const root = path.resolve(__dirname, '../src/renderer'), assets = path.resolve(__dirname, '../assets');
@@ -271,4 +272,32 @@ test('a draft and one from a file', { skip }, async (t) => {
     assert.match(await card.innerText(), /Its one step.*Open Notepad/s);
     await p.sound();
   }
+});
+
+test('a job that was really shown stands there as it was understood, and the buttons really change it', { skip }, async (t) => {
+  const { station, picture, sleep } = require('./master-desk'), pic = picture('jpg', 800, 400);
+  const b = station(t, { files: { 'Pictures/beach.jpg': pic, 'Pictures/sea.jpg': pic }, setup: (d) => d.start(d.at('Pictures/beach.jpg')) }), h = b.hands;
+  await b.talk.submit('let me teach you how to do my web export');
+  await sleep(20);
+  for (const [what, v] of [['click', 'File'], ['click', 'Export…'], ['click', 'File name'], ['key', 'ctrl+a'], ['type', 'beach small'], ['click', 'Export']]) await h[what](v);
+  await sleep(60);
+  await b.talk.submit('that’s it');
+  for (let i = 0; i < 60 && !b.part.store.items.length; i++) await sleep(50);
+  if (b.part.talk.pending) await b.talk.submit('it changes');
+  const skill = () => b.part.store.items[0], p = await opened(t, () => b.part.view(), { real: { view: () => b.part.view(), pages: b.pages } }), { page, button } = p, fresh = () => p.tell(() => b.part.view());
+  await button('View: Web export').click();
+  const text = await page.locator('.sk-card').innerText();
+  assert.match(text, /Learned/);
+  assert.match(text, /straight on the files, without a window/i);
+  assert.match(text, /There is a new file|is in Pictures/i);
+  await p.sound();
+  await p.shot('real-dark');
+  assert.match(text, /save it as “beach small\.jpg” in Pictures/);
+  await page.getByRole('textbox', { name: 'File', exact: true }).fill('sea.jpg');
+  await button('Try it out').click();
+  for (let i = 0; i < 80 && !skill().master.runs.length; i++) await sleep(50);
+  assert.equal(skill().master.runs[0]?.trial, true, JSON.stringify([p.calls, b.asked]));
+  await fresh();
+  assert.match(await page.locator('.sk-runs').innerText(), /try-out/);
+  assert.deepEqual(p.errors, []);
 });
