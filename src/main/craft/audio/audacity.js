@@ -591,6 +591,7 @@ async function play({ file, steps = [], out = {}, tags = {}, signal, step = () =
   try {
     const before = await measure(file, { from: noise?.from, to: noise?.to, signal }).catch((e) => { if (signal?.aborted) throw e; return null; });
     if (before && before.channels > 2) throw fault('That sound has more than two channels. Make it stereo first.', { mend: true });
+    if (before && before.lufs === null && all.some((s) => s.do === 'loudness')) throw fault('There is nothing to hear in that file, or it is shorter than half a second.', { mend: true });
     if (noise && pipe.ours && pipe.known) { step('Starting Audacity afresh'); await again(pipe, signal); } // its noise profile can only be taken once
     if ((await pipe.tracks()).length) throw fault(SAYS.yours, { yours: true });
     pipe.used = true;
