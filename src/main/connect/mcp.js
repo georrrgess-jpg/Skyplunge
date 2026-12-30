@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const { Trouble, request } = require('./net');
+const { straight } = require('./mcp-auth');
 
 const VERSION = '2025-06-18', KNOWN = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const CALL_MS = 60000, START_MS = 90000; // the first start of a local one may have to download it
@@ -30,7 +31,7 @@ const asksUs = (m) => m && m.method && m.id !== undefined;
 class HttpLink {
   /** @param pass gives the sign-in, where one is needed: get({ again }) */
   constructor({ fetch, url, who, pass = null, token = '' }) {
-    Object.assign(this, { fetch, url, who, pass, token });
+    Object.assign(this, { fetch: straight(fetch, who), url, who, pass, token });
   }
 
   async open() {}
@@ -50,7 +51,7 @@ class HttpLink {
         }
         return !!answer;
       };
-      const r = await request(this.fetch, this.url, {
+      const r = await this.send({
         method: 'POST', who: this.who, wait, signal, body: JSON.stringify(message),
         headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(this.session ? { 'Mcp-Session-Id': this.session } : {}), ...(this.version ? { 'MCP-Protocol-Version': this.version } : {}), ...(key ? { Authorization: `Bearer ${key}` } : {}) },
         enough: (text, headers) => wanted !== undefined && /event-stream/.test(headers.get('content-type') || '') && look(text),
@@ -68,6 +69,24 @@ class HttpLink {
       if (!answer && /json/.test(r.headers.get('content-type') || '')) answer = [r.json()].flat().find((m) => m.id === wanted || (m.error && m.id == null));
       if (!answer) throw new Trouble(`${this.who} did not answer.`, 'odd');
       return answer;
+    }
+  }
+
+  /**
+   * A request may carry what the user said, so it never follows where the server points. Many servers only want
+   * the slash at the end of their own address, or none, and that much is found without trusting anybody.
+   */
+  async send(options) {
+    try {
+      return await request(this.fetch, this.url, options);
+    } catch (e) {
+      if (!e.moved || this.session || this.turned) throw e;
+      this.turned = true;
+      const u = new URL(this.url);
+      u.pathname = u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : `${u.pathname}/`;
+      const r = await request(this.fetch, u.href, options);
+      this.url = u.href;
+      return r;
     }
   }
 
@@ -110,10 +129,14 @@ function forWindows(file, args, env = process.env) {
     }
   }
   if (!/\.(?:cmd|bat)$/i.test(found)) return { file: found, args, options: {} };
+  // The shell reads a new line as the next command, and no quoting changes that.
+  if ([found, ...args].some((x) => /[\r\n\0]/.test(x))) throw new Trouble('The command that starts this program has a line break in it. Enter it again in one line.', 'refused');
   // As the module cross-spawn does it: quoted for the program itself, then for the shell. The scripts
   // that npm puts into .bin hand their words on once more.
   const shell = (x) => x.replace(/([()\][%!^"`<>&|;, *?])/g, '^$1'), twice = /node_modules[\\/]\.bin[\\/][^\\/]+$/i.test(found);
   const quoted = (x) => shell(`"${x.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1')}"`);
+  // Other scripts read their words a second time as well, where a quotation mark inside one ends the quotes.
+  if (!twice && args.some((x) => /"/.test(x) && /[&|<>^]/.test(x))) throw new Trouble('Windows would take part of that command for a command of its own. Leave out the quotation marks or the & | < > ^ in it.', 'refused');
   const line = [shell(path.win32.normalize(found)), ...args.map((x) => (twice ? shell(quoted(x)) : quoted(x)))].join(' ');
   return { file: env.ComSpec || env.COMSPEC || 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`], options: { windowsVerbatimArguments: true } };
 }
