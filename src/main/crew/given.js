@@ -47,6 +47,7 @@ function within(job, most, tame) {
     const { text: rows, left } = rowsIn(table, Math.max(400, most - parts.join('\n').length));
     parts.push(rows, left > 0 ? `(${left} more rows are not here.)` : '');
   }
+  if (job.data?.words) parts.push(`What stands in it:\n${job.data.words}`);
   const room = most - parts.join('\n').length;
   if (text && (room > 80 || text.length <= room)) parts.push(text.length > room ? `${text.slice(0, room).replace(/\n[^\n]*$/, '')}\n…` : text);
   return tame(parts.filter(Boolean).join('\n'));
@@ -71,7 +72,7 @@ function before(from, fits, seen = new Set(from)) {
 function given(after, { fits, tame = (s) => s, all = ALL }) {
   const from = sources(after, fits).filter((j) => j.result || j.data), older = before(from, fits).filter((j) => j.result || j.data);
   // What needs less than its share leaves the rest to the others.
-  const sizeOf = (j) => { const b = brought(j); return b.line.length + b.text.length + (b.table ? rowsIn(b.table, 1e6).text.length : 0) + 40; };
+  const sizeOf = (j) => { const b = brought(j); return b.line.length + b.text.length + (j.data?.words?.length || 0) + (b.table ? rowsIn(b.table, 1e6).text.length : 0) + 40; };
   let left = all, open = from.length;
   const share = new Map();
   for (const j of [...from].sort((a, b) => sizeOf(a) - sizeOf(b))) {

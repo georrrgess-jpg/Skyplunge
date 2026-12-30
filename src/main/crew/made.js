@@ -106,6 +106,8 @@ function meantBy(phrase, parts) {
 
 const REF = "(?:it|(?:them|these|those)(?: both| all)?|both(?: of (?:them|these|those))?|all (?:of (?:them|it)|three|four)|everything|that|this|those|these|(?:the|my|our|that|this|its) [\\w'-]+(?: (?!(?:in|into|to|on|onto|under|for|as|when|once|and|at|of|with)\\b)[\\w'-]+){0,3})";
 const WHEN = /,? (?:when|once|as soon as|after) (?:it|that|they|both|this|everything|the [\w-]+)(?:'s| is|'re| are| has| have) (?:all )?(?:ready|done|finished|there|made|written|been written)$/i;
+/** What these make consists of words and numbers: a paper about the analysis is nothing without what came of it. */
+const TELLS = /^craft:(?:latex|slides|cards|notebook)$/;
 /** "Put a render of it into the essay". */
 const JOIN = new RegExp(`^(?:then )?(?:put|insert|include|embed|place|paste|drop|lay|add|use|set|attach|stick|work) (.{2,80}?) (?:in|into|to|onto|on|on top of|under|underneath|beneath|behind|inside|at the (?:end|top|start|beginning) of|as (?:the |a |an )?[\\w -]{3,24}? (?:of|for|in|on)) (${REF})(?: as (?:a |an )?(?:pictures?|figures?|illustrations?|soundtrack|background))?$`, 'i');
 const OF = new RegExp(`\\b(?:of|from) (${REF})$`, 'i');
@@ -279,7 +281,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     };
     let told = false;
     for (const [, ref] of plain.matchAll(MADE_OF)) told = refer(ref, true) || told;
-    for (const [, ref] of plain.matchAll(GOES_WITH)) told = refer(ref, NEEDS.test(headOf(p)) || !isCraft(kind)) || told;
+    for (const [, ref] of plain.matchAll(GOES_WITH)) told = refer(ref, NEEDS.test(headOf(p)) || !isCraft(kind) || TELLS.test(kind)) || told;
     // "Compare three phones, make a chart of their prices and a poster about the winner": that is only known once they are compared.
     if (!after.length && parts.length) {
       const found = OUTCOME.test(plain) ? parts.findLast(looksUp) : null, theirs = THEIRS.test(plain) ? parts.at(-1) : null;

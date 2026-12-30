@@ -15,7 +15,7 @@ const pack = (module.exports = {
   order: 74,
   when: { test: (text) => !!pack.scholar && SAID.test(String(text)) },
   section: `papers QUERY     real papers from open catalogues, with DOI; add “since 2020” if wanted
-cite DOI | STYLE     one finished reference, also ISBN, arXiv number, PMID; STYLE: ${Object.values(NAMES).join(', ')}, BibTeX
+reference DOI | STYLE     one finished reference, also ISBN, arXiv number, PMID; STYLE: ${Object.values(NAMES).join(', ')}, BibTeX
 zotero QUERY     what they have in their own Zotero
 Never write a reference from memory: what these don’t find is not cited.`,
   ops: {

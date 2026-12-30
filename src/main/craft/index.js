@@ -17,7 +17,7 @@
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
 //     check: (source, { options, ready, inputs, request, project }) => ['what is wrong, in words that help to mend it'],     // before anything runs
 //     make: async ({ source, title, options, dir, program, signal, step, run, project, request, given, ready, inputs, ask, hear }) =>
-//             ({ files: [{ path, what, kind, folder }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'] }),
+//             ({ files: [{ path, what, kind, folder }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'], unseen: true when it could not be tried: then no score is claimed }),
 //             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true }).
 //             // `folder` is where a file goes within that of the thing, “Stems” or “src/pages”. With words: true, `words` is
 //             // what the thing says, for the model to read
