@@ -11,7 +11,7 @@ const ASKS = /^(?:(?:can|could|would|will) you (?:please |just |maybe |quickly )
 
 /** What can be judged, by the words for it. The words that stand for much else as well need “my”, or a thing of Bob's. */
 const NOUNS = {
-  text: 'essays?|cover letters?|letters?|e-?mails?|mails?|reports?|papers?|articles?|speech(?:es)?|toasts?|personal statements?|statements?|stor(?:y|ies)|poems?|compositions?|proposals?|blog ?posts?|posts?|thes[ie]s|dissertations?|abstracts?|introductions?|intros?|conclusions?|paragraphs?|drafts?|texts?|writing|scripts?|chapters?|resumes?|résumés?|cvs?|applications?|lyrics|answers?|documents?|captions?|bios?|summar(?:y|ies)',
+  text: 'essays?|cover letters?|letters?|e-?mails?|mails?|reports?|papers?|articles?|speech(?:es)?|toasts?|personal statements?|statements?|stor(?:y|ies)|poems?|compositions?|proposals?|blog ?posts?|posts?|thes[ie]s|dissertations?|abstracts?|introductions?|intros?|arguments?|conclusions?|paragraphs?|drafts?|texts?|writing|scripts?|chapters?|resumes?|résumés?|cvs?|applications?|lyrics|answers?|documents?|captions?|bios?|summar(?:y|ies)',
   slides: 'slides?|slide ?decks?|decks?|presentations?|power ?points?|pitch(?: deck)?|keynotes?',
   sheet: 'spread ?sheets?|excel(?: sheets?| files?)?|workbooks?|sheets?|budgets?|tables?',
   model: '3-?d models?|models?|renders?|renderings?|sculpts?|sculptures?|meshe?s?|blender (?:scenes?|files?|models?)|scenes?|characters?',
@@ -57,10 +57,19 @@ const HOW = '(?:(?:very|really|super|brutally?|totally|extremely|as) )*(?:strict
 const HOWS = `(?:${HOW}(?:,? (?:and |but )?${HOW})*)`;
 const X = '(.{2,120}?)';
 // Every one with the thing in the first group. The strong ones may be about a bare “this”.
+const WHO = '(?:client|customer|professional|pro|teacher|professor|examiner|boss|agency|label|publisher|editor|critic|judge|jury|expert|art director|designer|producer|director|investor|recruiter|engineer|reviewer|musician|photographer)';
+const DOING = '(?:submit(?:ted)?|hand(?:ed)? in|turn(?:ed)? in|publish(?:ed)?|print(?:ed)?|present(?:ed)?|release(?:d)?|show(?:n)?|be (?:seen|sent|submitted|published|printed|handed in|turned in|shown|released))';
+const THINK = `(?:do|would) you (?:${HOWS} |really )?(?:think|say)(?: that)?|tell me (?:${HOWS} )?(?:if|whether)`;
 const STRONG = [
+  `(?:${THINK}) ${X} (?:is|are) (?:really )?(?:good|strong|clean|professional|polished) enough(?: (?:for|to) .{2,60})?`,
+  `(?:would|should|could|can) (?:you|i|we|anybody|anyone) (?:hand|turn) ${X} in`, `(?:would|should) (?:you|i|we) (?:submit|publish|release|present) ${X}(?: (?:like (?:this|that)|as it is|now|yet))?`, `(?:am i|are we) ready to (?:submit|hand in|turn in|publish|release|print|present) ${X}`,
+  `(?:is|are) ${X} (?:really |already )?(?:ready|good|fit) (?:to ${DOING}|for (?:an? |the |my )?${WHO})(?: .{2,30})?`,
+  `what (?:would|might|will) (?:an? |the |my )?(?:\\w+ )?${WHO} (?:say|think) (?:about|of|to) ${X}`, `give me (?:a |an |your )?(?:honest )?(?:score|grade|rating|mark|verdict) (?:for|on|of) ${X}`, `how many (?:points|stars) (?:would|does|do|should|will) (?:you give )?${X}(?: (?:get|deserve|be worth))?`,
+  `(?:point out|list|show me|find|name|spot|tell me|look for) (?:(?:all|every|any|some) )?(?:of )?(?:the )?(?:weak (?:spots?|points?|parts?|sides?)|weaknesses|flaws|holes|everything (?:that(?:'s| is) )?(?:wrong|weak|bad)|all that(?:'s| is) (?:wrong|weak|bad)) (?:in|with|of|about) ${X}`, `(?:pick|poke) holes in ${X}`,
+  `which (?:part|point|bit|side|half) of ${X} (?:is|are) (?:the )?(?:weakest|worst|least (?:good|convincing))`, `(?:look at|read|judge|review|check|see) ${X} as if (?:you|it|somebody|someone|i) (?:were|was|are|had) .{3,50}`,
   `(?:be|give me|act as|act like|play|pretend to be|imagine you(?:'re| are)) (?:an? |the |my )?(?:${HOWS} )?(?:art |film |music |food )?(?:critic|critique|judge|examiner|reviewer|editor)(?:'s (?:view|opinion|verdict))?(?:,? (?:of|on|for|about|with|and (?:judge|rate|review|look at|tell me about)))? ${X}`,
   `(?:${HOWS} )?(?:critique|criti[cz]i[sz]e|assess|evaluate|judge|grade|score|rate|appraise)(?: (?:me|for me))? ${X}`,
-  `(?:tear|rip|pick|take|pull) ${X} (?:apart|to (?:pieces|shreds))`, `roast ${X}`,
+  `(?:tear|rip|pull) ${X} (?:apart|to (?:pieces|shreds))`, `roast ${X}`,
   `be ${HOWS}(?: with me)?[:, ]+(?:about |on |with )?(?:how (?:good |bad )?is |what do you think (?:of|about) )?${X}`,
   `(?:is|are|was) ${X} (?:really |actually )?(?:good|strong|clean|professional|polished|ready|finished) enough(?: yet)?(?: (?:for|to) .{2,60})?`,
   `(?:would|will) (?:a|an|the|any|my) (?:client|customer|professional|pro|teacher|professor|examiner|boss|agency|label|publisher) (?:pay for|accept|take|like|be happy with|sign off(?: on)?|buy) ${X}`,
@@ -70,17 +79,23 @@ const STRONG = [
   `what (?:would|should) (?:you|i) (?:still )?(?:improve|better|do better)(?: (?:about|in|on|with|at))? ${X}`,
   `(?:how many points|how much) (?:would you give|out of (?:10|ten)(?: would you give| for| is)?) ${X}`,
 ];
+/** Small talk on its own, a wish for a verdict when they have asked for the truth: “don't sugarcoat it, how is my essay?” */
+const PLAIN = [`(?:how|what) (?:is|are|about) ${X}`];
 const WEAK = [
+  `(?:${THINK}) ${X} (?:is|are) (?:any )?(?:good|strong|convincing|professional)(?: enough)?(?: or not)?`, `(?:does|do) ${X} (?:sound|look|read|feel) (?:good|right|professional|convincing|ok(?:ay)?|natural)(?: enough)?`, `how (?:does|do) ${X} (?:sound|look|read|come across)`,
+  `what (?:could|should|can|would) (?:be|get) (?:better|improved|stronger|different|changed) (?:in|about|with|on) ${X}`, `(?:how|what) to (?:improve|better|change|fix)(?: (?:in|about|on))? ${X}`, `(?:do you have |have you |got |i(?:'d| would) like )?(?:any |some )?(?:suggestions|improvements|feedback|notes|thoughts|criticism) (?:for|on|about) ${X}`,
   `what (?:would|could|should|can|do) (?:you|i|we) (?:still )?(?:improve|change|better|fix|do (?:better|differently)|need to (?:improve|change|fix))(?: (?:about|in|on|with|to|for|at))? ${X}`,
-  `how (?:would|could|can|should|do) (?:you|i|we) (?:improve|better|make) ${X}(?: (?:better|stronger|more professional))?`,
+  `how (?:would|could|can|should|do) (?:you|i|we) (?:improve|better) ${X}`, `how (?:would|could|can|should|do) (?:you|i|we) make ${X} (?:better|stronger|more (?:professional|convincing|interesting))`, `(?:pick|take) ${X} (?:apart|to (?:pieces|shreds))`,
   `what(?:'s| is| are)(?: the)? (?:wrong|weak(?:nesse?s?)?|missing|bad|the weaknesses|weakest|biggest (?:problem|weakness)|problem)(?: (?:about|in|on|with|of|from))? ${X}`,
-  `how (?:good|bad|strong|professional) (?:is|are|do you think|would you say)(?: (?:is|are))? ${X}(?: (?:is|are))?`, `is ${X} (?:any )?good(?: or not)?`,
-  `(?:give me |i (?:want|need) |may i have |can i (?:get|have) )?(?:your |some |an? )?(?:${HOWS} )?(?:feedback|opinion|critique|verdict|thoughts|assessment|review|notes)(?: from you)? (?:on|about|of|for|to) ${X}`,
+  `how (?:good|bad|strong|professional) (?:(?:is|are|do you think|would you say)(?: (?:is|are))? )?${X}(?: (?:is|are))?`, `is ${X} (?:any )?good(?: or not)?`,
+  `(?:give me |i (?:want|need) |may i have |can i (?:get|have) )?(?:your |some |an? )?(?:second |outside )?(?:${HOWS} )?(?:feedback|opinion|critique|verdict|thoughts|assessment|review|notes)(?: from you)? (?:on|about|of|for|to) ${X}`,
   `(?:${HOWS}(?: ))?(?:review|look at|go over|read|check|judge) ${X} (?:like|as) (?:an? |the |my )?(?:${HOWS} )?(?:critic|teacher|professor|examiner|editor|client|judge|expert|art director|professional|pro|jury|reviewer|producer|boss)`,
   `(?:${HOWS}) (?:review|look at|go over) ${X}`, `(?:review|look at|go over|check) ${X} ${HOWS}`, `what do you (?:honestly |really )?think (?:of|about) ${X}`, `do you like ${X}`,
 ];
 const all = (list) => list.map((p) => new RegExp(`^${p}$`, 'i'));
-const S = all(STRONG), W = all(WEAK);
+const S = all(STRONG), W = all(WEAK), P = all(PLAIN);
+/** What stands before the wish and only says how it is meant. */
+const BEFORE = new RegExp(`^(?:(?:please |just )?(?:be (?:${HOWS})(?: with me)?|honestly|don't (?:sugar ?-?coat (?:it|anything|this)|hold back|be (?:nice|polite|kind|gentle)))(?:,|:| and| -)? (?:and )?(?:tell me )?|(?:act|pretend|imagine|play)(?: (?:like|as|to be|(?:that )?you(?:'re| are)))? (?:an? |the |my )?(?:[\\w-]+ ){0,3}?${WHO}(?:,)? and |on a scale (?:of|from) \\w+ to \\w+,? |tell me (?:${HOWS} |straight )?(?:if |whether )?|(?:do|would) you (?:${HOWS} |really )?(?:think|say)(?: that)? )+`, 'i');
 /** What stands behind it and does not name the thing: “…, be honest”, “out of ten”, “like a client would”. */
 const TAIL = new RegExp(`(?:[,.;:!?]? (?:and |but |so )?(?:please|be ${HOWS}(?: (?:with me|about it))?|${HOWS}|don't (?:hold back|sugar ?-?coat (?:it|anything)|be (?:nice|polite|kind|gentle))|no sugar ?-?coating|tell me the truth|out of (?:10|ten|100|5|five)|(?:from |on a scale (?:of|from) )?(?:1|one|0|zero) to (?:10|ten)|with a score|(?:and )?(?:give|tell) me (?:a|the|your) (?:score|grade|points|rating)|like (?:a|an|my) [\\w ]{3,24}(?: would)?|as if (?:you were|i were|it were) .{3,40}|for me|bob|right now|in front of me|on (?:my|the) screen|i (?:just )?(?:made|wrote|did|drew|built|have|created)|so far|and (?:say|tell me) what (?:i (?:can|could|should|have to)|to|you'?d?(?: would)?) (?:improve|change|better|fix|do better)(?: first)?|and (?:be )?(?:really )?picky))[.!?]*$`, 'i');
 const HONEST = new RegExp(`\\b(?:strict|harsh|brutal|honest|merciless|ruthless|tough|picky|tear|rip|roast|blunt|don't hold back|sugar)`, 'i');
@@ -88,18 +103,20 @@ const FOR = /\b(?:for|to) ((?:a |an |the |my )?(?:client|customer|teacher|profes
 
 /** @returns { do: 'judge', kind, noun, mine, bare, loose, name, strict, use, strong } or null */
 function judging(text) {
-  let t = clean(text).replace(LEAD, '').replace(ASKS, '').replace(LEAD, '').trim();
+  const whole = clean(text).replace(LEAD, '').replace(/[.!?]+$/, '').trim(), t = clean(text).replace(LEAD, '').replace(ASKS, '').replace(LEAD, '').trim();
   const strict = HONEST.test(t), use = FOR.exec(t.replace(/[.!?]+$/, ''))?.[1] || '';
   let rest = t.replace(/[.!?]+$/, '');
-  for (let i = 0; i < 4; i++) {
-    for (const [list, strong] of [[S, true], [W, false]]) {
+  if (/^(?:be|play|act like|act as) (?:an? |the |my )?(?:\w+ ){0,2}(?:critic|examiner)$/i.test(rest)) return { do: 'judge', ...thing('this'), strict: true, use: '', strong: true };
+  for (let i = 0; i < 6; i++) {
+    for (const [list, strong, said] of [...(i ? [] : [[S, true, whole]]), [S, true, rest], [W, false, rest], [strict ? P : [], false, rest]]) {
       for (const re of list) {
-        const m = re.exec(rest), x = m && thing(m[1]);
+        const m = re.exec(said), x = m && thing(m[1]);
         // “What’s wrong with this?” may be about anything; “tear this apart” is about a piece of work.
         if (x && (strong || !x.bare) && !(x.kind === 'any' && !strong && !x.mine) && !(x.kind === 'any' && x.noun && !x.mine && !/^(?:work|homework|assignment|creation|attempt|project)$/i.test(x.noun))) return { do: 'judge', ...x, strict, use, strong };
       }
     }
-    const less = rest.replace(TAIL, '').trim();
+    // First what stands behind it goes, then what stands before it.
+    const cut = rest.replace(TAIL, '').trim(), less = cut !== rest && cut ? cut : rest.replace(BEFORE, '').trim();
     if (less === rest || !less) break;
     rest = less;
   }

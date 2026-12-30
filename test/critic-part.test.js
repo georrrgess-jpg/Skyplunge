@@ -56,6 +56,31 @@ test('and what is about something else', () => {
     'grade 5 math worksheet', 'fix the first two', 'do them all', 'why only a 5', 'good as it is', 'no polishing', 'how strong is the wind', 'do you like music', 'what should I change in my diet', 'judge Judy', 'how good is this restaurant']) assert.equal(understand(text), null, text);
 });
 
+test('the many ways to ask for it, and what only sounds like it', () => {
+  for (const text of [
+    'can you tear my essay apart', 'what are the weaknesses of my essay', 'be my harshest critic', 'be brutal about my beat', 'how can I make my slides better', 'is my poster good', 'is my poster any good',
+    'do you think my essay is good', 'do you think this is good enough to hand in', 'would you hand this in', 'am I ready to submit this', 'is this ready to submit', 'is this essay ready to hand in',
+    'what would a professor say about my essay', 'what would my teacher say about this essay', 'give this a score', 'give my essay a grade', 'give me a score for my presentation', 'how many points would my essay get',
+    'on a scale of one to ten how good is my logo', 'rate my presentation from 1 to 10', 'can you critique my design', 'please review my code strictly', 'point out everything wrong with my essay', 'find the weak spots in my essay',
+    'find flaws in my argument', 'pick holes in my essay', 'what is bad about my poster', 'what do you honestly think of my website', 'I want your honest opinion on my cover letter', 'honest feedback on my beat please',
+    'I need a second opinion on my logo', 'look at my slides as if you were an investor', 'judge my drawing', 'does my essay sound good', 'how does my beat look', 'is my mix good', 'is my model ready for a client',
+    'act like a professor and grade my essay', 'pretend you are an art director and critique my poster', 'tell me what is wrong with my poster', 'tell me honestly how good my essay is', 'tell me how to improve my essay',
+    'what should I improve in my essay', 'which part of my essay is the weakest', 'what could be better in my slides', 'any suggestions for my essay', 'how would you improve my poster', 'critique my portfolio',
+    'be honest about my drawing', 'don’t sugarcoat it, how is my essay', 'is my resume good enough for google', 'be honest, is my beat any good', 'be honest and tell me what is wrong with my poster',
+    'what would a client think of this', 'should I submit this essay',
+  ]) assert.equal(understand(text)?.do, 'judge', text);
+  for (const text of [
+    'how can I make my computer faster', 'is my computer good', 'is my mic ready', 'is my meeting ready', 'what are the weaknesses of React', 'find flaws in my wall', 'rate my day', 'give this a try', 'give me a score update',
+    'what would my teacher say', 'is this ready', 'would you do this', 'tell me what is wrong', 'tell me how to improve my English', 'any suggestions for dinner', 'find the weak spots in the enemy defence',
+    'on a scale of one to ten how tired are you', 'is my file saved', 'is my email sent', 'does my mic work', 'is my document open', 'is my picture uploaded', 'is my code compiled', 'how does my calendar look',
+    'what could be better than pizza', 'is my presentation tomorrow', 'is my resume attached', 'which part of Paris is the nicest', 'give my mom a call', 'review my calendar', 'be honest, do you like me',
+    'be honest, are you human', 'tell me about my essay', 'how is my essay', 'how is my battery', 'tell me if it rains', 'do you think it will rain', 'would you say that again', 'can I print this', 'print this',
+    'should I print this page', 'hand in my essay', 'submit my essay', 'find mistakes in my essay', 'what would you say to him', 'is my document ready', 'is the print ready', 'show me my slides', 'how to fix my printer',
+    'what about my essay', 'any thoughts', 'any feedback from Dana', 'do you think so', 'is this photo good for my passport', 'act like a pirate', 'play my beat', 'play jazz', 'is this song by Queen', 'should I buy this',
+    'are my friends ready to go', 'is dinner ready to be served', 'give me the score of the Suns game', 'how many points does LeBron have', 'how many points did the Suns get', 'is this good for my health',
+  ]) assert.equal(understand(text), null, text);
+});
+
 test('what they say to a verdict', () => {
   const at = { verdict: true, working: true };
   for (const [text, what] of [['fix the first two', [1, 2]], ['Yes, do the first one', [1]], ['fix number 1 and 3', [1, 3]], ['fix all of them', 'all'], ['apply your suggestions', 'all'], ['fix the worst one', [1]], ['do the second and the third', [2, 3]]]) assert.deepEqual(understand(text, at), { do: 'fix', which: what }, text);
