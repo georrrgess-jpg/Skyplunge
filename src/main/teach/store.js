@@ -47,7 +47,7 @@ function proper(raw, { from = '' } = {}) {
 function belongs(p, all, from) {
   const other = (k) => k !== p.key && all.some((x) => x?.key === k), short = (s, n) => visible(String(s)).trim().slice(0, n);
   return {
-    ...(p.of && other(p.of) && typeof p.like === 'string' && p.like.includes('{}') ? { of: p.of, like: short(p.like, 200) } : {}), ...(p.ends && other(p.ends) ? { ends: p.ends } : {}), ...(p.source ? { source: true } : {}), ...(p.dir ? { dir: short(p.dir, 200) } : {}),
+    ...(p.of && other(p.of) && typeof p.like === 'string' && p.like.includes('{}') ? { of: p.of, like: short(p.like, 200) } : {}), ...(p.ends && other(p.ends) ? { ends: p.ends } : {}), ...(p.source ? { source: true } : {}), ...(/^s\d{1,3}$/.test(p.made || '') ? { made: p.made } : {}), ...(p.dir ? { dir: short(p.dir, 200) } : {}),
     ...(Array.isArray(p.options) && p.options.length ? { options: p.options.slice(0, 20).map((o) => tidyText(o, 60)).filter(Boolean) } : {}), ...(from !== 'file' && p.src?.file ? { src: { file: short(p.src.file, 300), column: short(p.src.column || '', 60), row: Number(p.src.row) || 0 } } : {}),
   };
 }
