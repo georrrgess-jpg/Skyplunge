@@ -2,6 +2,18 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'guard', page: 'guard', title: 'Fewer fake pages get past me', text: 'I now know look-alike letters, made-up forms and brand names in the wrong country, and I leave real addresses alone more often.', does: 'Open Scam guard' },
+  { icon: 'keys', title: 'Your letters stay where you typed them', text: 'When you click elsewhere while I type live, no letter gets lost and no sentence stands there twice.' },
+  { icon: 'trips', page: 'trips', title: 'Trips from more kinds of bookings', text: 'I read European dates, night flights and several legs, and ask when a date is unclear. If you like, I follow a flight until it lands.', does: 'Open Trip Keeper' },
+  { icon: 'pdf', page: 'pdf', title: 'What is blacked out is really gone', text: 'I also remove it from the hidden parts of a PDF, and tell you first when I cannot read what is under a box.', does: 'Open a PDF' },
+  { icon: 'compare-tabs', page: 'compare-tabs', title: 'Prices compared more honestly', text: 'I read more currencies. When tax, shipping or the billing is unclear, the total stays blank instead of wrong.', does: 'Compare' },
+  { icon: 'settings', small: true, title: 'More of it is asked first', text: 'A word alone no longer switches on what sends, keeps or hears more. I say what it does and wait for your yes.' },
+  { icon: 'mic', small: true, title: 'No more standing still', text: 'A long “hmmm”, a laugh or an endless word can no longer keep me busy, and I listen again right after “stop”.' },
+  { icon: 'lock', small: true, title: 'Private windows stay private', text: 'I recognise them in more browsers and languages, and keep nothing of what is in them.' },
+  { icon: 'detective', small: true, title: 'Steadier with numbers and files', text: 'Currencies are never added together, workbooks from older Macs show the right dates, and the files of a code project stay where they are.' },
+];
+
+export const EIGHT_TWO = [
   { icon: 'pc-doctor', title: 'Find out why a program stopped', text: 'Say “why did it crash?” to check what Windows recorded. I show a timeline, how sure I am and one small step to try. Dump files stay closed.', does: 'Open PC Doctor', page: 'pc-doctor' },
   { icon: 'trips', title: 'See your trip in local time', text: 'Add booking messages to a timeline. I look for connections that no longer fit. Checking your mail is optional.', page: 'trips', does: 'Open Trip Keeper' },
   { icon: 'detective', title: 'Ask a spreadsheet a question', text: 'Drop CSV or Excel files into Number Detective. Check the chart, the rows I left out and the totals behind the answer.', page: 'detective', does: 'Ask about numbers' },

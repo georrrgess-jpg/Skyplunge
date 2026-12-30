@@ -4,6 +4,15 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
+## Bob 8.3
+
+No new pages this time. About two hundred places in Bob were checked and mended.
+
+- **Safer:** allergies in recipes and age limits for films are read more carefully, blacked out text is removed from the hidden parts of a PDF as well, and private windows, passwords and account numbers stay out of what Bob keeps. A word alone no longer switches on what sends, keeps or hears more.
+- **Steadier:** no long sound, text or web page can make him stand still any more. When you click elsewhere while he types live, no letter is lost and nothing stands there twice.
+- **More careful:** Scam guard knows more tricks, compared prices stay blank where tax, shipping or billing is unclear, and Trip Keeper asks when a date can be read in two ways.
+- Reload the browser extension once (8.2).
+
 ## Bob 8.2
 
 - Ask **“How much memory are you using?”** to see Bob’s private Windows memory and its three biggest users.
