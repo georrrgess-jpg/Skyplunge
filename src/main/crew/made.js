@@ -31,9 +31,15 @@ const begun = (said) => { const p = said.replace(/^(?:write|do|make)(?: me| us)?
 const MORE_OF_IT = /^(?:(?:animate|rig|texture|colou?r|paint|smooth|shade|light|master|mix|loop|crop|resize|round|name|call|title|label|sign|frame|rotate|scale|speed|slow|fade|tune|transpose|decorate) (?:it|them)\b|(?:export|save|render|give|convert) (?:it|them|that)(?: to me)? (?:as|to|into) (?:an? )?\.?(?:pdf|png|jpe?g|svg|psd|mp3|wav|flac|midi?|stl|obj|fbx|glb|gltf|step|usdz?|dae|ply|gif|mp4|mov|pptx?|html|transparent)\b|(?:write|add|fill in|come up with) (?:the|its|all the|some) (?:texts?|copy|content|words|wording|labels)(?: (?:for|on|in|to) (?:it|that|them|the [\w-]+))?$)/i;
 /** "Put a crown on it", "make it blue": the same, unless it is another thing from the wish that goes on it, or something else that it becomes. */
 const MORE_ON_IT = /^(?:(?:put|add|write|print|include|draw|place|use) (.+?) (?:on|in|to|into|under|over|around|above|below|behind|at the (?:top|bottom|end|start|beginning) of) (it|them)|(?:make|give|keep|let) (it|them) (?!(?:in)?to |from |out of ).+)$/i;
+const SOUND = /^craft:(?:music|audio)$/;
+/** What something goes on, and what is hardly ever put on something else. */
+const GOODS = /\b(?:cards?|flyers?|posters?|banners?|letterheads?|menus?|invitations?|covers?|thumbnails?|websites?|slides|presentation|brochures?|stickers?|labels?|t-?shirts?|posts?|tickets?|signs?|bookmarks?|calendars?)\b/i;
 const MORE_OF_FILM = /^(?:add|put|give|burn) (?:it )?(?:some |the |an? )?(?:[\w-]+ ){0,2}?(?:subtitles|captions|titles?|title card|intro|outro|transitions?|voice-?over|text)(?: (?:to|on|under|over|in|into) (?:it|that))?$/i;
 /** "Slides on black holes with a 3D render of one in it": two tools, and the second waits for the first. */
 const INSIDE = /^((?:please )?(?:make|create|build|design|write|prepare)(?: me| us)? .+?) with (an? [^,]*?) (?:in|on|inside) (?:it|them)$/i, CARRIED = /^craft:(?:blender|shape|music|film)$/;
+/** "I like it but make it red", "great, now make a poster with it": what he is to do stands after the praise. */
+const PRAISE = /^(?:(?:oh|ok(?:ay)?|hey|bob|well|yeah|yes|wow|and|so|hmm+)[, ]+)*(?:i (?:really |do )?(?:like|love) (?:it|that|this|them|the [\w-]+|how it (?:looks|sounds))(?: (?:a lot|so much|already))?|(?:(?:that|it|this|they)(?:'s| is|'re| are| looks?| sounds?)|looks|sounds) (?:(?:really|very|pretty|so|quite|already|almost) )*(?:good|great|nice|cool|perfect|fine|ok(?:ay)?|awesome|amazing|beautiful|lovely|not bad)|(?:very |really |pretty )?(?:good|great|nice|cool|perfect|awesome|amazing|beautiful|lovely|not bad|thanks|thank you|well done)(?: (?:job|work|one|start))?)(?: so far| already)?(?:[,.!;]+ *(?:(?:but|and|now|just|only|though)[, ]+)*|,? (?:(?:but|and|now|just|only)[, ]+)+|[, ]+(?=(?:make|add|give it|change|remove|can you|could you)\b))(?=\S+ \S)/i;
+const unpraised = (t) => String(t).replace(/[‘’]/g, "'").replace(PRAISE, '');
 const plainly = (v) => Object.keys(ING).find((k) => k === v.toLowerCase() || `${ING[k]}ing` === v.toLowerCase());
 const WISHED = /^(?:(?:i|we)(?:'d| would)?(?: also| really)? (?:need|want|like)|give me|get me|let's have|there should be) (?=(?:an?|some|two|three|\d) )/i;
 const A = '(?:an?|another|one|two|three|four|five|some|\\d{1,2}|a (?:few|couple of|set of))';
@@ -52,7 +58,7 @@ const PICTURED = /\b(?:render|picture|image|photo|screenshot|snapshot|shot|figur
 const headOf = (p) => p.split(/\b(?:about|on|of|for|with|in|from|that|which|to)\b/i)[0];
 const words = (s) => (s.toLowerCase().match(/[\p{L}\d][\p{L}\d-]*/gu) || []).map(singular);
 const EMPTY = new Set(['make', 'write', 'create', 'build', 'the', 'and', 'for', 'about', 'with', 'from', 'into', 'some', 'that', 'this', 'short', 'long', 'good', 'nice', 'small', 'little', 'new', 'high', 'quality', 'low', 'poly', 'blender', 'word', 'minute', 'second']);
-const KEEPS = /^(?:make|create|build|design|write|draft|compose|produce|develop|generate|prepare|come up with|put together|render|animate|draw|record)(?: me| us)? (?=(?:an?|the|some|my|our) )/i;
+const KEEPS = /^(?:make|create|build|design|model|sculpt|code|program|write|draft|compose|produce|develop|generate|prepare|come up with|put together|render|animate|draw|record)(?: me| us)? (?=(?:an?|the|some|my|our) )/i;
 /** "Low-poly fox" for "Build a low-poly fox in Blender": what he calls it in the list and when he speaks of it. */
 function called(text) {
   const t = text.split('\n')[0].replace(KEEPS, '').replace(/^(?:make|create|build|write|draft|compose) /i, '').replace(/^(?:an?|the|some|my|our) /i, '').replace(/ (?:in|with|using) (?:blender|word|excel|powerpoint|photoshop|jupyter|fl studio|ableton(?: live)?|bandlab|canva|tinkercad)\b/i, '').replace(/ (?:from|of|about|for|with|out of|based on) (?:it|that|this|them|both|those|these)$/i, '').trim();
@@ -134,7 +140,7 @@ const more = (p, out) => {
 
 /** @returns [{ text, next, bare: the same without what is only more about the thing itself }] in the order they were said */
 function pieces(text) {
-  const t = straight(text).replace(UM, '$1').replace(/^(?:(?:ok(?:ay)?|hey|hi|so|and|now)[, ]+)*(?:bob[, ]+)?(?=\S)/i, '').replace(AT_IT, ' and also ').replace(MEANWHILE, ' and also ').replace(/^((?:make|create|design|draw|do)(?: me| us)?) both (?=an? )/i, '$1 ').replace(WHILE, (_, v) => ` and also ${plainly(v)}`).replace(LEAD, '').replace(WISHED, ''), list = clauses(t, JOINT), out = [];
+  const t = unpraised(straight(text).replace(UM, '$1')).replace(/^(?:(?:ok(?:ay)?|hey|hi|so|and|now)[, ]+)*(?:bob[, ]+)?(?=\S)/i, '').replace(AT_IT, ' and also ').replace(MEANWHILE, ' and also ').replace(/^((?:make|create|design|draw|do)(?: me| us)?) both (?=an? )/i, '$1 ').replace(WHILE, (_, v) => ` and also ${plainly(v)}`).replace(LEAD, '').replace(WISHED, ''), list = clauses(t, JOINT), out = [];
   let doubt = false;
   for (let i = 0; i < list.length; i += 2) {
     const joint = list[i - 1] || '', raw = (list[i] || '').trim();
@@ -202,7 +208,12 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
   MADE_OF.lastIndex = GOES_WITH.lastIndex = 0;
   /** "Make a poster with it", when that was made a moment ago. */
   const refers = (p) => before.length > 0 && [...p.matchAll(MADE_OF), ...p.matchAll(GOES_WITH)].some(([, ref]) => !!meantBy(ref, before));
+  // "Now make a business card and a flyer with it": both with the logo that was made before, and not a flyer with a card on it.
+  const goods = list.length > 1 && before.some((b) => isCraft(b.kind) && lately(b)) && /\b(?:with|from|using) (?:it|that|this)$/i.test(list.at(-1).text) && list.every(({ text: p }) => GOODS.test(headOf(p)));
+  if (goods) for (const x of list.slice(0, -1)) if (!/\b(?:with|from|using) /i.test(x.text)) x.text += ' with it';
   const parts = [], said = [], end = (sure) => ({ parts, sure, whole: text, jobs, said }), use = (p) => { if (p?.job) jobs.set(p.n, p.job); return p?.n; };
+  /** "A flyer with it", after a logo and a jingle: what can be seen on one. */
+  const seen = (kind) => (/^craft:(?:picture|photo|photoshop|slides|shape)$/.test(kind) ? before.findLast((b) => lately(b) && isCraft(b.kind) && !SOUND.test(b.kind)) : null);
   let changed = null;
   for (const { text: raw, next, bare = raw } of list) {
     // "Make a t-shirt design and put a dragon on it": "it" is what stands before in the same wish, and nothing that was made earlier.
@@ -257,9 +268,11 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     if (!own && known(p)) { parts.push({ n: parts.length + 1, kind: 'now', text: capital(p), after: next && parts.length ? [parts.at(-1).n] : [] }); continue; }
     let kind = own || (film ? '' : place(unquoted(p))) || (WRITING.test(p.replace(WRITE, '')) || WRITE.test(p) ? 'think' : ''), after = [];
     const refer = (phrase, needed) => {
+      if (goods && /^(?:it|that|this)$/i.test(phrase)) return after.push(use(seen(kind) || before.filter(lately).at(-1))), true;
       const few = fewOf(phrase, parts) || (parts.length ? (parts.length === 1 && /^(?:both|the two)\b/i.test(phrase) && before.some(lately) ? [before.filter(lately).at(-1), parts[0]] : null) : fewOf(phrase, before));
       if (few) return after.push(...few.map(use).filter((n) => !after.includes(n))), true;
-      const found = meantBy(phrase, parts) ?? meantBy(phrase, before);
+      let found = meantBy(phrase, parts) ?? meantBy(phrase, before);
+      if (found?.job && SOUND.test(found.kind) && /^(?:it|that|this)$/i.test(phrase)) found = seen(kind) || found;
       if (found === false) sure = false;
       else if (found && (needed || looksUp(found)) && !after.includes(use(found))) after.push(found.n);
       return found !== null;
@@ -291,4 +304,4 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
   return all ? { ...end(false), parts: all, sure: sure && all.length + said.length > 0 && all.length <= planner.MOST && all.every((p) => p.kind) } : end(false);
 }
 
-module.exports = { JOIN, made, fitting, meantBy, namesOf, isCraft, headOf, PICTURED, WHEN };
+module.exports = { JOIN, made, called, unpraised, fitting, meantBy, namesOf, isCraft, headOf, PICTURED, WHEN };
