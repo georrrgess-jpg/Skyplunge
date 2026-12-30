@@ -2,11 +2,15 @@
 // Whether a stage has worked, seen the way it looked when it was shown: a new file, one that is gone, a title, a word.
 // All of it is looked up on this PC. A file is certain; a word may be another one today, so it only raises doubts.
 const fs = require('fs');
+const path = require('path');
 const { sleep, Aborted } = require('../input');
 const { fill } = require('../teach/lines');
 
 const EVERY_MS = 120;
 const at = async (file) => fs.promises.stat(file).catch(() => null);
+
+/** The files of a kind in a folder, for "*.pdf": what a web page calls its download is not known before. */
+const names = async (file) => new Set((await fs.promises.readdir(path.dirname(file)).catch(() => [])).filter((n) => n.toLowerCase().endsWith(path.basename(file).slice(1).toLowerCase())));
 
 /** The proofs of a stage with the values in them. @returns [{ is, text, file }] */
 function filled(stage, values, places) {
@@ -18,7 +22,7 @@ function filled(stage, values, places) {
 
 /** How the files were before, so that an old one is not taken for a new one. */
 async function before(proofs) {
-  return Promise.all(proofs.map(async (p) => { const s = p.file && (await at(p.file)); return s ? { time: s.mtimeMs, size: s.size, ino: s.ino } : null; }));
+  return Promise.all(proofs.map(async (p) => { if (p.is === 'any') return { names: await names(p.file) }; const s = p.file && (await at(p.file)); return s ? { time: s.mtimeMs, size: s.size, ino: s.ino } : null; }));
 }
 
 /**
@@ -33,7 +37,8 @@ async function shown(proofs, was, { ms = 4000, signal, uia, input } = {}) {
     for (const o of open) {
       const { p } = o, s = p.file && (await at(p.file));
       let ok;
-      if (p.is === 'nofile') ok = !s;
+      if (p.is === 'any') { const got = [...(await names(p.file))].find((n) => !o.was?.names.has(n)); ok = !!got; if (got) p.found = path.join(path.dirname(p.file), got); }
+      else if (p.is === 'nofile') ok = !s;
       else if (p.file) {
         ok = !!s && (s.isDirectory() || s.size > 0) && (!o.was || s.mtimeMs !== o.was.time || s.ino !== o.was.ino || s.size !== o.was.size);
         // A big file grows for a while: it is there once it has stopped.
@@ -51,7 +56,7 @@ async function shown(proofs, was, { ms = 4000, signal, uia, input } = {}) {
 /** "There is a new file “beach.png” in Pictures" */
 function words(p, say = (t) => t) {
   const name = say(p.text.split('/').at(-1)), dir = say(p.text.split('/').slice(0, -1).join('/'));
-  return { file: `“${name}” is in ${dir || 'your files'}`, nofile: `“${name}” is no longer in ${dir}`, changed: `“${name}” in ${dir} was saved just now`, word: `it says “${say(p.text)}”`, title: `the window is called “${say(p.text)}”` }[p.is] || '';
+  return { any: `there is a new ${name.slice(2).toUpperCase()} in ${dir}`, file: `“${name}” is in ${dir || 'your files'}`, nofile: `“${name}” is no longer in ${dir}`, changed: `“${name}” in ${dir} was saved just now`, word: `it says “${say(p.text)}”`, title: `the window is called “${say(p.text)}”` }[p.is] || '';
 }
 
 module.exports = { filled, before, shown, words };

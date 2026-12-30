@@ -16,13 +16,25 @@ const endingIn = (v) => (/\.([a-z0-9]{2,5})\b/i.exec(v)?.[1] || /\b(png|jpe?g|we
 function relate(params) {
   const out = params.map((p) => ({ ...p }));
   out.forEach((p, i) => {
-    if (p.kind === 'date' || !p.value) return;
+    if (p.kind === 'date' || !p.value || p.src) return; // what stands in a list of its own is looked up there
     // Only from what was there earlier: the file that was opened, the name that was typed first.
     for (const src of out.slice(0, i)) {
       if (src.of || src.kind === 'choice' || src.kind === 'date' || !src.value) continue;
       const v = src.kind === 'file' ? base(src.value) : src.value;
       if (v.length < 3 || !new RegExp(`(?<![\\p{L}\\p{N}])${safe(v)}(?![\\p{L}\\p{N}])`, 'iu').test(p.value) || p.value === src.value) continue;
       Object.assign(p, { of: src.key, like: p.value.replace(new RegExp(safe(v), 'i'), '{}'), ask: false });
+      break;
+    }
+  });
+  // And the other way round: a scan was called "Invoice Miller" before it went into the folder "Miller".
+  out.forEach((p, i) => {
+    if (p.of || p.src || p.source || ['date', 'choice'].includes(p.kind) || !p.value) return;
+    for (const src of out.slice(i + 1)) {
+      if (src.of || src.kind !== 'text' || !src.value || src.value.length < 3 || src.value.length >= p.value.length || out.some((x) => x.of === p.key)) continue;
+      const re = new RegExp(`(?<![\\p{L}\\p{N}])${safe(src.value)}(?![\\p{L}\\p{N}])`, 'iu');
+      if (!re.test(p.value)) continue;
+      Object.assign(p, { of: src.key, like: p.value.replace(re, '{}'), ask: false });
+      src.ask = true;
       break;
     }
   });

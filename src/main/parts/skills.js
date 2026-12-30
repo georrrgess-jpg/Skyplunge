@@ -22,7 +22,7 @@ const { Effects } = require('../master/effects');
 const { Straight } = require('../master/straight');
 const { Master } = require('../master/run');
 const scene = require('../master/scene');
-const { shownTo, asksOf } = require('../master/page');
+const { shownTo, asksOf, straightSteps } = require('../master/page');
 
 const labelOf = (title) => title.split(/\s[-–—|]\s/).at(-1).trim();
 
@@ -120,7 +120,7 @@ module.exports = (ctx) => {
       ready: store.ready().map((r) => ({ name: r.name, about: r.about, steps: steps(r) })),
       watching: teacher.watching, missed: !!teacher.missed,
       draft: draft && { name: draft.name, questions: draft.questions.map((x) => ({ ...x, answer: draft.answers[x.key] || '' })), steps: steps(made), params: made.params.map((p) => ({ ...p, today: today(p) })), ...(made.master ? { master: shownTo({ ...made, name: draft.name }, {}) } : {}) },
-      incoming: incoming && { name: incoming.name, about: incoming.about, steps: steps({ ...incoming, params: incoming.params.map((p) => (p.value ? { ...p, label: `${p.label}: ${p.value}` } : p)) }), params: incoming.params, ...(incoming.master ? { stages: shownTo(incoming, {}).stages.map((x) => ({ name: x.name, way: x.way, risky: x.risky })) } : {}), asks: asksOf(incoming) },
+      incoming: incoming && { name: incoming.name, about: incoming.about, steps: [...steps({ ...incoming, params: incoming.params.map((p) => (p.value ? { ...p, label: `${p.label}: ${p.value}` } : p)) }), ...straightSteps(incoming)], params: incoming.params, ...(incoming.master ? { stages: shownTo(incoming, {}).stages.map((x) => ({ name: x.name, way: x.way, risky: x.risky })) } : {}), asks: asksOf(incoming) },
       canWatch: process.platform === 'win32' || !!watch.pretend,
       file: store.file,
     };

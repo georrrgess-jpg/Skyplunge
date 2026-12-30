@@ -45,7 +45,7 @@ class Master {
   // --- which ones ---------------------------------------------------------------------------------------------------
   /** Files that are selected in File Explorer, the window in front first. */
   async selected() {
-    const all = await this.explorer().catch(() => []), front = String(this.agent.input.foreground?.() ?? '');
+    const got = await this.explorer().catch(() => []), all = Array.isArray(got) ? got : got ? [got] : [], front = String(this.agent.input.foreground?.() ?? '');
     const own = all.find((w) => w.id === front && w.files.length) || all.find((w) => w.files.length);
     return { files: own?.files || [], folder: (all.find((w) => w.id === front) || all.find((w) => w.id !== 'desktop') || all[0])?.folder || '' };
   }
@@ -74,6 +74,7 @@ class Master {
   async prepare(hit, about = {}) {
     const { skill } = hit, src = skill.params.find((p) => p.source) || skill.params.find((p) => p.kind === 'file' && !p.of) || null;
     let given = { ...hit.values }, all = [{}];
+    if (src && !hit.list && !hit.told) given = await this.meant(skill, src, given);
     const it = hit.list;
     if (it?.rows !== undefined) {
       const from = skill.params.find((p) => p.src)?.src?.file, file = (await this.places.find(it.rows)) || (await this.listed(it.rows)) || (from && /^(?:it|that|the (?:sheet|list|table))$|^(?:sheet|list|table|spreadsheet)$/i.test(it.rows) ? await this.places.find(from) : null);
@@ -99,7 +100,13 @@ class Master {
       // Nobody said which file. If one of the right kind is selected or open in front, it is that one.
       const { files } = await this.selected(), fit = files.filter((f) => extOf(f).toLowerCase() === extOf(src.value).toLowerCase() || (wants.KINDS.picture.includes(extOf(f).toLowerCase()) && wants.KINDS.picture.includes(extOf(src.value).toLowerCase())));
       if (fit.length === 1) all = [{ file: fit[0] }];
+      // What was moved or renamed away and is there again under the same name, such as “scan.pdf”, is the next one.
+      else if (!fit.length && src.dir && src.value && skill.master.stages.some((s) => s.proof.some((p) => p.is === 'nofile' && p.text === `${src.dir}/{${src.key}}`))) {
+        const f = path.join(this.places.full(src.dir), src.value);
+        if (await there(f)) all = [{ file: f }];
+      }
     }
+    if (all.length === 1 && !all[0].values) given = await this.fromList(skill, given);
     if (all.length > MOST) return { answer: `Those are ${all.length}. I do ${MOST} at once at most.` };
     if (!src && all.some((x) => x.file)) return { answer: 'I don’t know what to do with a file in this one.' };
     // "Twice as large" of a size that was shown is a number; of a picture it depends on the picture.
@@ -125,6 +132,25 @@ class Master {
     // Two files of one name with different endings would write over each other.
     return items.length ? { items } : { answer: 'There is nothing to do.' };
   }
+  /** "For Miller", where the first thing to be told is a file, and there is none of that name: then it is the customer. */
+  async meant(skill, src, given) {
+    const said = given[src.key];
+    if (said === undefined || extOf(said) || (await this.isFile(await this.places.find(said, src.dir ? this.places.full(src.dir) : '')))) return given;
+    const free = skill.params.filter((p) => p !== src && !p.of && !(p.key in given) && !['date', 'choice'].includes(p.kind)), to = free.find((p) => p.ask) || free[0];
+    if (!to) return given;
+    const { [src.key]: _, ...rest } = given;
+    return { ...rest, [to.key]: said };
+  }
+  /** "For Baker", where the form was filled in from a list: the rest of that row comes along. */
+  async fromList(skill, given) {
+    const own = skill.params.filter((p) => p.src?.file), key = own.find((p) => given[p.key] !== undefined);
+    if (!key || own.every((p) => given[p.key] !== undefined)) return given;
+    const file = await this.places.find(key.src.file), t = file && (await rows.table(file).catch(() => null)), at = (p) => t.head.indexOf(p.src.column);
+    const hits = t && at(key) >= 0 ? t.rows.filter((r) => String(r[at(key)]).toLowerCase() === String(given[key.key]).toLowerCase()) : [];
+    if (hits.length !== 1) return given; // nobody of that name, or two
+    return { ...Object.fromEntries(own.filter((p) => p.src.file === key.src.file && hits[0][at(p)]).map((p) => [p.key, hits[0][at(p)]])), ...given };
+  }
+  async isFile(f) { return !!f && !!(await fs.promises.stat(f).catch(() => null))?.isFile(); }
   async listed(said) {
     for (const ext of ['csv', 'xlsx', 'xlsm', 'tsv']) { const f = await this.places.find(`${said}.${ext}`); if (f) return f; }
     return null;
@@ -147,6 +173,10 @@ class Master {
       if (st?.isFile() && !Object.values(it.paths).includes(f)) old.push({ it, f });
     }
     if (!old.length) return true;
+    if (this.play.run.trial) { // nothing is written over in a try-out, so it does not even ask
+      for (const o of old) Object.assign(o.it, { ok: false, kept: true, why: `“${path.basename(o.f)}” is there already, and a try-out writes over nothing` });
+      return false;
+    }
     const some = list(old.slice(0, 3).map((o) => `“${path.basename(o.f)}”`));
     const yes = await this.asks(old.length === 1 ? `${some} is in ${path.basename(path.dirname(old[0].f))} already. Shall I replace it?` : `${some}${old.length > 3 ? ` and ${old.length - 3} more` : ''} are there already. Shall I replace them?`);
     if (!yes) {
@@ -169,7 +199,7 @@ class Master {
     Object.assign(run, { id: skill.id, text, by: talk.by || null });
     if (this.whole(own, how)) {
       const work = async (signal) => {
-        if (!(await this.room(own, items))) return `Okay, ${items.length === 1 ? items[0].why : 'they all stay as they were'}.`;
+        if (!(await this.room(own, items))) return `${run.trial ? 'I stopped' : 'Okay'}${run.trial ? ': ' : ', '}${items.length === 1 ? items[0].why : 'they all stay as they were'}.`;
         for (const it of items) {
           if (signal?.aborted) break;
           if (it.kept) continue;

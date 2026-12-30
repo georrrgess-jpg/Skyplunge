@@ -8,7 +8,7 @@ const { ACTS } = require('./straight');
 const { RUNS, NAMES } = require('./places');
 const { presses, boxOf, cut } = require('./understand');
 
-const BY = new Set(['disk', 'kit', 'office', 'settings']), IS = new Set(['file', 'nofile', 'changed', 'word', 'title']);
+const BY = new Set(['disk', 'kit', 'office', 'settings']), IS = new Set(['any', 'file', 'nofile', 'changed', 'word', 'title']);
 const PIC = /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i;
 const text = (s, most) => visible(String(s ?? '')).replace(/\s+/g, ' ').trim().slice(0, most);
 const num = (n) => (Number.isFinite(n) ? n : 0);
@@ -17,7 +17,7 @@ const inPlaces = (t) => NAMES.some((n) => t.toLowerCase().startsWith(n.toLowerCa
 function lineOk(l, from) {
   if (typeof l !== 'string' || l.length > 4000 || /[\r\n]/.test(l) || visible(l) !== l) return false;
   if (!ACTS.test(l)) { try { check(l, { from }); return true; } catch { return false; } }
-  if (from === 'file' && !/^(?:disk (?:rename|move|copy|folder) |make |settings )/.test(l)) return false;
+  if (from === 'file' && !/^(?:disk (?:rename|move|copy|zip|folder) |make |settings )/.test(l)) return false;
   if (/^(?:disk|make) /.test(l)) {
     const files = l.replace(/^(?:disk \w+|make) /, '').replace(/^([^:]*): [^]*$/, /^disk text /.test(l) ? '$1' : '$&').replace(/ \| .*$/, '').split(' => ');
     if (!inPlaces(files[0]) || (files[1] && !/^disk rename /.test(l) && !inPlaces(files[1])) || files.some((f) => RUNS.test(f))) return false;
@@ -36,7 +36,7 @@ function proper(raw, lines, { from = '' } = {}) {
     const mine = lines.slice(s.from, s.to), risky = !!s.risky || mine.some((l) => presses(l).some((x) => !!labelRisk(x)));
     const ways = (Array.isArray(s.ways) ? s.ways : []).slice(0, 3).filter((w) => w && BY.has(w.by) && Array.isArray(w.lines) && w.lines.length && w.lines.length <= 40 && w.lines.every((l) => lineOk(l, from))).map((w) => ({ by: w.by, lines: [...w.lines] }));
     const proof = (Array.isArray(s.proof) ? s.proof : []).slice(0, 8).filter((p) => p && IS.has(p.is) && typeof p.text === 'string' && (['word', 'title'].includes(p.is) || inPlaces(p.text))).map((p) => ({ is: p.is, text: text(p.text, 300) }));
-    stages.push({ id: `s${n + 1}`, name: text(s.name, 160) || `Stage ${n + 1}`, from: s.from, to: s.to, ways, proof, risky, ...(s.only ? { only: true } : {}), ...(s.skip ? { skip: true } : {}), ...(s.ask ? { ask: true } : {}), ...(!foreign && typeof s.pic === 'string' && s.pic.length < 60000 && PIC.test(s.pic) ? { pic: s.pic } : {}) });
+    stages.push({ id: `s${n + 1}`, name: text(s.name, 160) || `Stage ${n + 1}`, from: s.from, to: s.to, ways, proof, risky, ...(typeof s.below === 'string' && inPlaces(s.below) ? { below: text(s.below, 300) } : {}), ...(s.only ? { only: true } : {}), ...(s.skip ? { skip: true } : {}), ...(s.ask ? { ask: true } : {}), ...(!foreign && typeof s.pic === 'string' && s.pic.length < 60000 && PIC.test(s.pic) ? { pic: s.pic } : {}) });
   }
   if (at !== lines.length) return null;
   const whole = raw.whole && ['disk', 'kit'].includes(raw.whole.by) && Array.isArray(raw.whole.lines) && raw.whole.lines.length && raw.whole.lines.length <= 40 && raw.whole.lines.every((l) => /^(?:disk|make) /.test(l) && lineOk(l, from)) ? { by: raw.whole.by, lines: [...raw.whole.lines] } : null;
@@ -74,9 +74,10 @@ function refit(master, was, now) {
     delete s.n;
     if (before === after) continue;
     same = false;
-    Object.assign(s, { ways: [], proof: s.proof.filter((p) => !['file', 'nofile', 'changed'].includes(p.is)) });
+    Object.assign(s, { ways: [], proof: s.proof.filter((p) => !['any', 'file', 'nofile', 'changed'].includes(p.is)) });
     delete s.pic;
     delete s.only;
+    if (!now.slice(s.from, s.to).some((l) => /^cell A\d+$/i.test(l))) delete s.below;
   }
   if (stages.length !== master.stages.length) same = false;
   const next = { ...master, stages: stages.map((s, i) => ({ ...s, id: `s${i + 1}` })) };

@@ -62,7 +62,9 @@ function assign(rest, params, about) {
   if (!LINKS.test(s)) return null; // "invoice template" is not the skill "invoice"
   s = undated(s.replace(LINKS, ''));
   if (!s) return values;
-  const to = must().length ? must() : open().filter((p) => p.kind !== 'date');
+  // What was chosen from a list is only meant when it is said as it stands there.
+  const free = open().filter((p) => p.kind !== 'date' && !p.of), choice = free.find((p) => p.kind === 'choice' && [p.value, ...(p.options || [])].some((o) => same(String(o), s)));
+  const to = must().length ? must() : choice ? [choice] : free.some((p) => p.kind !== 'choice') ? free.filter((p) => p.kind !== 'choice') : free;
   if (!to.length) return null;
   share(s, to);
   return values;

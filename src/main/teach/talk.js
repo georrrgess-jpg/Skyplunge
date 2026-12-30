@@ -208,9 +208,12 @@ class SkillTalk extends EventEmitter {
       if (p.again) return null;
       return () => (this.ask(`I didn’t get that as a date. Say it like “today” or “March 3”.`, { ...p, again: true }), true);
     }
+    // The full stop at the end of a sentence that is to be written belongs to it.
+    const end = /[.!?]$/.exec(missing.value || '')?.[0];
+    if (end && missing.kind === 'text' && !/[.!?]$/.test(v) && /\s/.test(v)) v += end;
     return () => {
       this.pending = null;
-      if (p.hit) return this.goMaster({ ...p.hit, values: { ...p.values, [missing.key]: v } }, p.text, p.how);
+      if (p.hit) return this.goMaster({ ...p.hit, told: true, values: { ...p.values, [missing.key]: v } }, p.text, p.how);
       return this.go(p.skill, { ...p.values, [missing.key]: v }, p.text);
     };
   }

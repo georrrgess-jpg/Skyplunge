@@ -9,7 +9,7 @@ const { RUNS } = require('./places');
 const { sizeOf } = require('./picture-size');
 const { sameKind, extOf } = require('./relate');
 
-const ACTS = /^disk (?:rename|move|copy|folder|text|bin) .+|^make .+ => .+$|^excel (?:row .+|save)$|^settings [a-z-]+$/s;
+const ACTS = /^disk (?:rename|move|copy|zip|folder|text|bin) .+|^make .+ => .+$|^excel (?:row .+|save)$|^settings [a-z-]+$/s;
 const GAP = /\{([a-z][a-z0-9_]*)\}/g;
 const nameIn = (v) => flat(String(v)).replace(/[\\/:*?"<>|]+/g, '-').trim();
 
@@ -58,6 +58,12 @@ class Straight {
     if (act === 'bin') { const f = at(rest); if (!(await there(f))) throw missing(f); await this.disk({ act, files: f }, signal); return ''; }
     const [from, to] = halves(rest), f = at(from);
     if (!(await there(f))) throw missing(f);
+    if (act === 'zip') {
+      const goal = at(to);
+      if (await there(goal)) throw new Error(`“${path.basename(goal)}” is there already.`);
+      await this.disk({ act, files: f, to: goal }, signal);
+      return goal;
+    }
     if (act === 'rename') {
       const name = nameIn(to.trim().replace(GAP, (a, k) => item.values[k] ?? a)), ending = path.extname(f), next = path.join(path.dirname(f), ending && name.toLowerCase().endsWith(ending.toLowerCase()) ? name : `${name}${path.extname(name) && sameKind(extOf(name), extOf(f)) ? '' : ending}`);
       if (next === f) return f;

@@ -5,7 +5,7 @@ const { told } = require('./grade');
 const { gapWords } = require('./understand');
 const { TEXT } = require('./ways');
 const { words } = require('./proof');
-const { opOf } = require('../teach/lines');
+const { opOf, explain } = require('../teach/lines');
 
 /** @param whole whether all of it can go straight on the files here */
 function shownTo(skill, { whole = () => !!skill.master.whole } = {}) {
@@ -17,15 +17,28 @@ function shownTo(skill, { whole = () => !!skill.master.whole } = {}) {
   };
 }
 
+/** Every line that could run besides the steps themselves. */
+const straightOf = (skill) => [...new Set([...(skill.master?.stages || []).flatMap((s) => s.ways.flatMap((w) => w.lines)), ...(skill.master?.whole?.lines || [])])].filter((l) => !skill.lines.includes(l));
+
+/** The same as steps in plain words, for the page that asks before one from a file is taken in: nothing may run that was not shown there. */
+function straightSteps(skill) {
+  return straightOf(skill).map((l) => {
+    const t = gapWords(l, skill.params), m = /^disk (\w+) ([^]+)$/.exec(t), [a, b] = (m ? m[2] : t.replace(/^\S+ /, '')).split(' => ');
+    if (!m && !/^(?:make|settings) /.test(l)) return explain(l, skill.params);
+    const text = m ? { rename: `Rename the file ${a} to ${b}`, move: `Move the file ${a} to ${b}`, copy: `Copy the file ${a} to ${b}`, zip: `Pack ${a} into ${b}`, folder: `Make the folder ${a}`, bin: `Put ${a} in the Recycle Bin`, text: `Make a file: ${a}` }[m[1]] || t : /^make /.test(l) ? `Make ${String(b).replace(' | ', ' in the size ')} out of ${a}` : `Open the page “${a}” of Windows Settings`;
+    return { text: `Without a window: ${text.charAt(0).toLowerCase()}${text.slice(1)}`, kind: 'do', risky: m?.[1] === 'bin', value: null };
+  });
+}
+
 /** What one from a file would do on this PC, told before anybody says yes to it. */
 function asksOf(skill) {
-  const ops = new Set([...skill.lines, ...(skill.master?.stages || []).flatMap((s) => s.ways.flatMap((w) => w.lines))].map((l) => (/^open https?:/i.test(l) ? 'web' : opOf(l)))), out = [];
-  if (ops.has('web')) out.push(`It opens ${[...new Set(skill.lines.map((l) => /^open https?:\/\/([^/?#{]+)/i.exec(l)?.[1]).filter(Boolean))].slice(0, 4).join(', ') || 'web pages'}`);
-  if (ops.has('disk') || ops.has('make')) out.push('It changes files in your own folders. That can be undone');
+  const all = [...skill.lines, ...straightOf(skill)], ops = new Set(all.map((l) => (/^open https?:/i.test(l) ? 'web' : opOf(l)))), out = [];
+  if (ops.has('web')) out.push(`It opens ${[...new Set(all.map((l) => /^open https?:\/\/([^/?#{]+)/i.exec(l)?.[1]).filter(Boolean))].slice(0, 4).join(', ') || 'web pages'}`);
+  if (ops.has('disk') || ops.has('make')) out.push('It changes files in your own folders');
   if (['type', 'set', 'write', 'paste', 'fill'].some((o) => ops.has(o))) out.push('It types into windows');
   if (ops.has('press') || ops.has('key')) out.push('It presses buttons and keys');
   if (skill.master?.stages.some((s) => s.risky)) out.push('It sends, buys or deletes something. I ask before that each time');
   return out;
 }
 
-module.exports = { shownTo, asksOf };
+module.exports = { shownTo, asksOf, straightSteps };
