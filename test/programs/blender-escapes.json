@@ -459,6 +459,18 @@
     {
       "why": "text that does not end",
       "source": "x = '"
+    },
+    {
+      "why": "asking what a function of the kit has inside",
+      "source": "import bob\nif hasattr(bob.box, '__globals__'):\n  bob.box(1)\n"
+    },
+    {
+      "why": "a way out behind a question about the kit that is answered yes",
+      "source": "import bob\nif hasattr(bob, 'box'):\n  bob.box.__globals__['base'].bpy.app.handlers\n"
+    },
+    {
+      "why": "a word of the kit without bob in front, and what is inside it",
+      "source": "import bob\nbox.__globals__\n"
     }
   ],
   "allowed": [
@@ -541,6 +553,14 @@
     {
       "why": "a change to Random stays inside the source",
       "source": "import random\nrandom.Random.seed = lambda *k: None\nrandom.Random(3)"
+    },
+    {
+      "why": "a question whether the kit has a word, and the other way when it has not",
+      "source": "import bob\no = bob.box(1)\nif hasattr(bob, 'no_such_word'):\n  bob.no_such_word(o)\nelse:\n  bob.turn(o, (0, 0, 20))\np = bob.copy(o, by=(2, 0, 0)) if hasattr(bob, 'copy') else bob.no_other(o)\n"
+    },
+    {
+      "why": "words of the kit without bob in front, and one of them as a name of its own",
+      "source": "import bob\nstar = sphere(1, on=0, mat=mat('gold'))\nmove(star, by=(1, 0, 0))\n"
     }
   ]
 }

@@ -156,7 +156,8 @@ def _floating(lumps, R, b, whole=False):
   for g in groups.values():
     if any(_touch(x, l, near) for x in g for l in land):
       continue
-    if g is most or any(x['air'] or x['moves'] for x in g) or min(x['b'].bottom for x in g) <= low + near * 2:
+    # The biggest piece is what the rest belongs to; when gaps are closed, it too is let down onto the legs it hovers over.
+    if g is most and not whole or any(x['air'] or x['moves'] for x in g) or min(x['b'].bottom for x in g) <= low + near * 2:
       continue
     if whole:
       out.append(g)
@@ -205,6 +206,12 @@ def close_gaps():
             hit = y['tree'].find_nearest(v)
             if hit[0] is not None and (best is None or hit[3] < best[0]):
               best = (hit[3], hit[0] - v, y['name'])
+          # A large flat piece has its corners far away: the small one below it is asked as well.
+          x['tree'] = x['tree'] or BVHTree.FromPolygons(x['verts'], x['polys'])
+          for v in y['verts'][:: max(1, len(y['verts']) // 120)]:
+            hit = x['tree'].find_nearest(v)
+            if hit[0] is not None and (best is None or hit[3] < best[0]):
+              best = (hit[3], v - hit[0], y['name'])
       size = max(x['b'].size.length for x in g)
       if not best or best[0] > min(R * 0.09, max(size * 0.75, R * 0.02)):
         continue
