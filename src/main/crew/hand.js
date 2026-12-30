@@ -495,7 +495,7 @@ class Hand extends Helper {
   async do_office({ name, cmd }) {
     if (!this.office) throw new Error('that is not possible on this PC');
     if (cmd.changes || cmd.file || cmd.do === 'create') this.tabs.forEach((page) => page.touchedByUs?.());
-    this.step(`Working in ${{ word: 'Word', excel: 'Excel', slides: 'PowerPoint', outlook: 'Outlook' }[name]}`);
+    this.step(`Working in ${{ word: 'Word', excel: 'Excel', slides: 'PowerPoint', outlook: 'Outlook', photoshop: 'Photoshop' }[name]}`);
     if (cmd.changes || cmd.file || cmd.do === 'create') this.touched = true;
     this.on.office?.(name, cmd);
     return this.outcome(await this.timed(() => this.office(name, cmd, this.signal)));

@@ -2,6 +2,7 @@
 // The commands of the hand that works in windows behind the user's own, one on each line of its reply.
 const { parse, OPS, withRest, need } = require('../web/commands');
 const office = require('../packs/office');
+const photoshop = require('../packs/photoshop');
 const disk = require('../undo/disk');
 
 const unescape = (s) => s.replace(/\\(n|t|\\)/g, (_, c) => (c === 'n' ? '\n' : c === 't' ? '\t' : '\\'));
@@ -22,6 +23,7 @@ const COMMANDS = {
   more: OPS.more, read: OPS.read, find: OPS.find, wait: OPS.wait, picture: OPS.picture, note: OPS.note, user: OPS.user,
   close: () => ({}),
   word: inside('word'), excel: inside('excel'), slides: inside('slides'), outlook: inside('outlook'),
+  photoshop: (rest) => ({ op: 'office', name: 'photoshop', cmd: photoshop.ops.photoshop.parse(rest, unescape) }),
   disk: (rest) => ({ cmd: disk.parse(rest, unescape) }),
 };
 const ENDS = new Set(['done', 'hands']);

@@ -136,6 +136,7 @@ async function everyone(t, options) {
   add('numbers');
   add('ocr');
   add('office');
+  add('photoshop');
   add('own');
   add('paperwork');
   add('pc');

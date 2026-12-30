@@ -14,7 +14,7 @@ const { fileName, once } = require('./words');
 
 /**
  * @param dir where it is written; the stems are in its folder "Stems". What points at them does so from `dir`, so it can be moved
- * @returns [{ path, what, in }], `in` being the folder below the top one. `skipped` on it says what could not be written, and why
+ * @returns [{ path, what, folder }], `folder` being the one below the top one. `skipped` on it says what could not be written, and why
  */
 async function exportAll({ piece, stems = [], mix, dir }) {
   const name = mix?.path ? path.parse(mix.path).name : fileName(piece.title), out = [], skipped = []; // all of them called as the mix is

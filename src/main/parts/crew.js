@@ -23,7 +23,7 @@ const { Uia } = require('../uia');
 const { read: load, write } = require('../safe-file');
 const { appOf } = require('../guides');
 const { REVIEW_AGAIN, unsuccessful } = require('../jobs');
-const packs = { office: require('../packs/office'), disk: require('../packs/disk'), crew: require('../packs/crew') };
+const packs = { office: require('../packs/office'), photoshop: require('../packs/photoshop'), disk: require('../packs/disk'), crew: require('../packs/crew') };
 
 const KEPT = 24; // cards of jobs that are over
 const MOVE_MS = 2600; // so long the user has to be at the mouse before the job makes room for them
@@ -32,7 +32,7 @@ const LOOKS_UP = /^(?:find|look (?:up|for|into)|search|check|compare|research|ge
 const CLOSE_LOOK_MS = 700; // between two pictures of the job that is watched
 const GLANCE_MS = 3600; // and of the others
 const FOLDER = /\b(?:my|the|in|from|to) (downloads|desktop|documents|pictures|music|videos)\b(?! (?:pc|computer|background|wallpaper|app))/gi;
-const AMISS = /could not be done|The rest was stopped|did not approve|did not want|\bErrors:|Changed in 0 places|does not know everybody/;
+const AMISS = /could not be done|The rest was stopped|did not approve|did not want|\bErrors:|Changed in 0 places|does not know everybody|\b\d+ failed: |It ended early: /;
 const TRAIL = 40; // steps kept for each job
 const PAPERS = new Set(['word', 'gdocs', 'lowriter']); // where "write a report" means the page that is open
 const SHEETS = new Set(['excel', 'gsheets', 'localc', ...PAPERS]); // and where "put it in a sheet" may mean the one that is open
@@ -109,6 +109,7 @@ module.exports = (ctx) => {
     });
     // Another document may be meant than the one that somebody else works on.
     if (whole) mine.office = Object.assign(Object.create(Office.prototype), whole, { agent: mine, pins: new Map(), mails: [], draft: null });
+    if (packs.photoshop.shop) mine.photoshop = Object.assign(packs.photoshop.shop.apart(), { about: job.text });
     return mine;
   }
 
@@ -145,10 +146,10 @@ module.exports = (ctx) => {
       desk: theDesk(), taken, id: job.id, folder: folders.length === 1 ? short(folders[0].charAt(0).toUpperCase() + folders[0].slice(1), 40) : '', mode: () => settings.get('approval'), spent: () => job.spent.usd,
       busy: (id) => agent.running && !jobs.current?.moved && String(input.foreground()) === String(id) && mood !== 'yielding',
       ask: (body, options) => ctx.parts.web.think(job, body, { ...options, kind: 'crew' }),
-      lines: packs.office.office?.on ? Object.values(packs.office.lines).join('\n') : '',
+      lines: packs.office.office?.on ? [...Object.values(packs.office.lines), packs.photoshop.manual(job.text)].filter(Boolean).join('\n') : '',
       office: packs.office.office?.on ? async (name, cmd) => {
         const b = batch();
-        await packs.office.ops[name].run(mine, cmd, { batch: b, signal });
+        await (packs.office.ops[name] || packs.photoshop.ops[name]).run(mine, cmd, { batch: b, signal });
         const said = b.notes.join('\n') || 'The user did not want that.', did = !!(cmd.changes || cmd.file || cmd.do === 'create');
         return { said, sure: did && !AMISS.test(said), count: did && b.notes.length && !/Changed in 0 places/.test(said) ? 1 : 0 };
       } : null,
