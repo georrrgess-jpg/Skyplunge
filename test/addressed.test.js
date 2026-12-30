@@ -29,6 +29,15 @@ test('what is plainly for him, he does; what is plainly for others, he leaves', 
   for (const t of ['My brother Bob is coming over for dinner tonight.', 'I saw Bob. He looked tired.']) assert.notEqual(at(t).act, 'do', `about another Bob: ${t}`);
 });
 
+test('right after his answer the talk simply goes on', () => {
+  const talks = [
+    ['What do you think of the sea?', 'I like it a lot.', ['And of mountains?', 'What do you think of mountains then?', 'Why?', 'Have you ever seen it?', 'Would you live there?', 'Tell me more.', 'I like it too.', 'What else?']],
+    ['How tall is the Eiffel Tower?', '330 metres.', ['And how old is it?', 'Who built it?', 'Is that taller than the Shard?', 'Can you book me a ticket?', 'Where is it again?', 'Are you sure?']],
+    ['Move the lamp to the left.', 'Done.', ['A bit more.', 'Is it straight now?', 'No, too far.', 'Does that look right to you?', 'Now the chair.']],
+  ];
+  for (const quiet of [2000, 8000, 20e3]) for (const [theirs, his, more] of talks) for (const text of more) assert.equal(at(text, { quiet, theirs, his }).act, 'do', `${text} after ${quiet} ms`);
+});
+
 test('what may be for him is never met with silence once his name was said, he has asked, is at work, or they have just talked', () => {
   const odd = 'The green ones over there.';
   for (const scene of [{ bob: 'asked', question: 'Which file?', quiet: 9000 }, { bob: 'works', job: 'Write a letter', quiet: 60e3 }, { bob: 'yes', question: 'Shall I send it?', quiet: 9000 }, { quiet: 5000, his: 'Here you are.' }]) assert.notEqual(at(odd, scene).act, 'leave', JSON.stringify(scene));
