@@ -7,8 +7,11 @@ const { saveNew } = require('../save-once');
 
 const two = (n) => String(n).padStart(2, '0');
 const day = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
-/** A cell that a spreadsheet would work out. Signed figures and phone numbers are none, but "+1+cmd|…" is. */
-const guard = (s) => { const v = String(s ?? '').replace(/[\t\r\n]+/g, ' '); return /^\s*[=@+\-|%]/.test(v) && !/^\s*[+-]?[\d.,\s()/-]*%?\s?(?:[€$£¥]|[a-z°]{1,3})?$/i.test(v) ? `'${v}` : v; };
+// A signed figure, with its currency or unit: "-12.50 €", "-$5", "-20 °C". And a phone number that no spreadsheet can work
+// out, since a bracket follows a figure: "+1 (555) 010-0123". "+1-555-0100" would become -654, so that one is marked too.
+const FIGURE = /^\s*[+-]?\s?[€$£¥]?\s?(?:\d[\d.,\s]*|[.,]\d+)%?\s?(?:[€$£¥]|[a-z°]{1,3})?$/i, PHONE = /^\s*\+\d{1,4}\s*\(\d{1,5}\)[\d\s./-]*$/;
+/** A cell that a spreadsheet would work out. */
+const guard = (s) => { const v = String(s ?? '').replace(/[\t\r\n]+/g, ' '); return /^\s*[=@+\-|%＝＠＋－]/.test(v) && !FIGURE.test(v) && !PHONE.test(v) ? `'${v}` : v; };
 
 /** @param t { recipe, rows, diff } @returns [[head], [cells]] with what is new in front when there is something to compare with */
 function grid({ recipe, rows, diff, gone = [] }) {

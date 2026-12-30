@@ -7,7 +7,7 @@ async function tabs() {
   return { close: () => browser.close(), async open() {
     const page = await context.newPage(), tab = { page, status: 0, gone: [],
       get url() { return page.url(); },
-      async go(url) { const r = await page.goto(url, { waitUntil: 'load' }); tab.status = r?.status() || 0; tab.gone.push(url); },
+      async go(url) { const r = await page.goto(url, { waitUntil: 'load' }); tab.status = r?.status() || 0; tab.said = r ? await r.allHeaders() : {}; tab.gone.push(url); },
       settle: () => page.waitForLoadState('load'),
       inside: async ([{ code }]) => page.evaluate(code),
       close: () => page.close() };

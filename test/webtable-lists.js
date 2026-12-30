@@ -128,6 +128,8 @@ function serve(world = {}) {
     if (url.pathname === '/robots.txt') return world.robots === undefined ? html('', 404) : html(world.robots, 200, 'text/plain');
     if (url.pathname === '/terms') return html(`<title>Terms</title><main><h1>Terms of use</h1><p>${world.terms || 'You may look at this site and share links to it. Prices may change.'}</p></main>`);
     if (id === 'entry') { for (const s of world.site ? [world.site] : LISTS) { const e = entry(s, sub, world.site ? world.rows : undefined); if (e) return html(e); } return html('gone', 404); }
+    if (world.head?.[id]) for (const [k, v] of Object.entries(world.head[id])) r.setHeader(k, v); // what the server says of a page
+    if (world.pages?.[id]?.to) { r.writeHead(302, { location: world.pages[id].to }); return r.end(); }
     if (world.pages?.[id]) return html(`<!doctype html>${world.pages[id]}`); // one that a test writes itself
     const site = LISTS.find((l) => l.id === id);
     if (!site) return html('nothing here', 404);

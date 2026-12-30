@@ -4,7 +4,7 @@
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { robots, fromAnswer, forbids, official, people, person, refusal } = require('../src/main/webtable/allowed');
+const { asks, robots, fromAnswer, forbids, official, people, person, refusal } = require('../src/main/webtable/allowed');
 const { draft, answered, question, named, add, drop, rename, mend, sound } = require('../src/main/webtable/recipe');
 const { compare, told } = require('../src/main/webtable/diff');
 const { differs, report } = require('../src/main/webtable/checks');
@@ -21,11 +21,18 @@ test('The robots file is read as its standard says', () => {
   assert.equal(robots('User-agent: *\nDisallow: /a\nAllow: /a').allows('https://a.example/a'), true);
   assert.equal(robots('User-agent: *\nDisallow:').allows('https://a.example/a'), true);
   assert.equal(robots('User-agent: *\nDisallow: /%7Ejoe').allows('https://a.example/~joe/x'), false);
-  // No file allows all, one that cannot be had allows nothing, a page in its place is no file.
+  // No file allows all, one that cannot be had allows nothing, nor does a page in its place, which may be a check for robots.
   assert.equal(fromAnswer({ status: 404 }).allows('https://a.example/a'), true);
   assert.equal(fromAnswer({ status: 503 }), null);
   assert.equal(fromAnswer({ status: 0 }), null);
-  assert.equal(fromAnswer({ status: 200, text: '<!doctype html><p>Disallow: /' }).allows('https://a.example/a'), true);
+  for (const text of ['<!doctype html><p>Disallow: /', '\ufeff\n<!-- x --><html>', '<head><title>One moment</title>']) assert.equal(fromAnswer({ status: 200, text }), null, text);
+});
+
+test('A page may ask to be left alone in its head or in the answer of the server, and a very long pause stays one', () => {
+  for (const [page, said] of [[{ robots: 'noai' }], [{ robots: 'index,none' }], [{ tdm: '1' }], [{}, { 'x-robots-tag': ['index', 'NoAI, noimageai'] }], [{}, { 'x-robots-tag': 'bob: none' }], [{}, { 'x-robots-tag': '*: noai' }], [undefined, { 'tdm-reservation': ['1'] }]]) assert.equal(asks(page, said), true, JSON.stringify([page, said]));
+  for (const [page, said] of [[{ robots: 'index, follow', tdm: '0' }], [{ robots: 'max-image-preview:large' }], [undefined], [{}, { 'x-robots-tag': 'googlebot: none' }], [{}, { 'x-robots-tag': 'noarchive', 'tdm-reservation': '0' }], [{}, { 'x-robots-tag': 'unavailable_after: 25 Jun 2030' }]]) assert.equal(asks(page, said), false, JSON.stringify([page, said]));
+  for (const n of ['99999999', '1e300', 'Infinity']) { const ms = robots('User-agent: *\nCrawl-delay: ' + n).delay * 1000 + 6000; assert.ok(ms > 1e9 && ms < 2 ** 31, n); }
+  assert.equal(robots('User-agent: *\nCrawl-delay: -4').delay, 0);
 });
 
 test('Terms that forbid collecting are found, others are left in peace', () => {
@@ -48,6 +55,30 @@ test('Lists of private people are not collected; firms, clubs and the authors of
   assert.equal(people({ columns: [col('Title', ['Blue Lamp', 'Red Kettle', 'Oak Chair']), col('Author', ['Anna Berger', 'Tom Hill', 'Sara Lind'])] }, page), '');
   assert.equal(people({ columns: [col('Name', ['Harbor Rowing Club', 'Chess Circle North']), col('Phone', ['0123 4567', '0124 7788'])] }, page), '');
   assert.ok(person('Maria del Carmen') && !person('Maria') && !person('Victoria Station 4') && !person('Norvik Foods'));
+});
+
+test('People stay out when their names are split, further back, in capitals or in other scripts, and things that look alike do not', () => {
+  const col = (name, samples, more) => ({ name, take: 'text', samples, fill: 1, unique: 1, ...more }), page = { url: 'https://a.example/x', title: 'List', heading: '' };
+  const phone = col('Phone', ['0555 0112', '0555 0113', '0555 0114']), no = (columns, where) => assert.equal(people({ columns }, { ...page, ...where }), 'people', JSON.stringify(columns.map((c) => c.samples[0])));
+  no([col('First name', ['Anna', 'Tom', 'Sara']), col('Last name', ['Berger', 'Hill', 'Lind'])]);
+  no([col('Nachname', ['Berger', 'Hill', 'Lind']), col('Vorname', ['Anna', 'Thomas', 'Sara'])]);
+  no([col('Surname', ['Raman', 'Mensah', 'Ellery']), col('Given name', ['Priya', 'Kofi', 'Rowan']), phone]);
+  no([col('Member no.', ['M-001', 'M-002', 'M-003']), col('Who', ['Anna Berger', 'Tom Hill', 'Sara Lind'])]);
+  no([col('Flat', ['Garden flat', 'Upper flat', 'Attic flat']), col('Contact', ['Anna Berger', 'Tom Hill', 'Sara Lind']), phone]);
+  no([col('Name', ['ANNA BERGER', 'TOM HILL', 'SARA LIND'])]);
+  no([col('Name', ['anna berger', 'tom hill', 'sara lind'])]);
+  no([col('Name', ['ROWAN ELLERY', 'PRIYA RAMAN', 'KOFI MENSAH']), phone]);
+  no([col('姓名', ['王小明', '李小红', '张大伟'])]);
+  no([col('Text', ['田中太郎', '佐藤花子', '鈴木 一郎']), phone]);
+  no([col('이름', ['김철수', '이영희', '박민준'])], { title: '회원 명단' });
+  const yes = (columns, where) => assert.equal(people({ columns }, { ...page, ...where }), '', JSON.stringify(columns.map((c) => c.samples[0])));
+  yes([col('Title', ['Blue Lamp', 'Red Kettle', 'Oak Chair']), col('Author', ['Anna Berger', 'Tom Hill', 'Sara Lind']), col('Price', ['$1', '$2', '$3'])]);
+  yes([col('Name', ['Harbor Rowing Club', 'Chess Circle North', 'Mill Lane Garage']), col('Contact', ['Anna Berger', 'Tom Hill', 'Sara Lind']), phone]);
+  yes([col('Name', ['OAK LAMP', 'RED KETTLE', 'BLUE CHAIR']), col('Price', ['$1', '$2', '$3'])]);
+  yes([col('Name', ['黄瓜', '白菜', '金枪鱼']), col('Price', ['¥3', '¥4', '¥50'])]);
+  yes([col('Name', ['高橋屋', '山本食堂', '田中商店']), phone], { title: '商店' });
+  yes([col('Name', ['Amsterdam', 'Berlin', 'Oslo']), col('Family name', ['', '', '']), col('Country', ['NL', 'DE', 'NO'])]);
+  yes([col('Section', ['North wing', 'South wing', 'East wing']), col('Opened', ['2001', '2002', '2003'])]);
 });
 
 const FOUND = { site: { title: 'Lamps', heading: 'Lamps' }, next: { how: 'link' }, claim: null, fields: [{ name: 'Weight', value: '2 kg', at: { pair: 'Weight' } }], lists: [{ kind: 'cards', entry: { css: 'ul > li' }, count: 3, columns: [
@@ -107,8 +138,8 @@ test('While it runs: a column that is empty all at once, another width, doubles 
 });
 
 test('No cell becomes a formula, on none of the ways out, and figures stay figures', () => {
-  for (const s of ['=1+1', '+cmd|x', '@SUM(A1)', '-2+3+cmd|" /C calc"!A0', '\t=1', ' =HYPERLINK("x")', '%0A=1']) assert.match(guard(s), /^'/, s);
-  for (const s of ['-12.50 €', '+49 123 456', '12', '-3%', 'plain', '–']) assert.equal(guard(s), s);
+  for (const s of ['=1+1', '+cmd|x', '@SUM(A1)', '-2+3+cmd|" /C calc"!A0', '\t=1', ' =HYPERLINK("x")', '%0A=1', '+(1/0)', '-1-1', '+1-(555)-010-0123', '+1-555-0100', '-(5)', '+1/0', '＝1+1', '＋1-1', '-1 1-1', '-A1', '+49 40/1234']) assert.match(guard(s), /^'/, s);
+  for (const s of ['-12.50 €', '+49 123 456', '12', '-3%', 'plain', '–', '-1,234.56', '-1.234,56 €', '-$5.00', '-€12', '-.5', '- 12', '-20 °C', '+3.5%', '+1 (555) 010-0123', '+49 (0)40 123456', '(555) 010-0123', '0555-0100', '-1 234,50 €']) assert.equal(guard(s), s);
   const cells = grid({ recipe: { columns: [{ name: 'A' }] }, rows: [{ cells: ['=1+1'], from: 'https://a.example', at: Date.UTC(2027, 0, 5, 12) }] });
   assert.deepEqual(cells, [['A', 'Source', 'Date read'], ['=1+1', 'https://a.example', '2027-01-05']]);
   assert.match(forPaste(cells).text, /\n'=1\+1\t/);
@@ -166,4 +197,17 @@ test('a table that is saved from the browser or the ring keeps its decimal comma
   const [sheet] = sheets.readXlsx(sheets.writeXlsx([{ name: 'Table', rows, comma: sheets.commasOf(rows) }]));
   assert.deepEqual(sheet.rows.slice(1).map((r) => r.slice(1)), [['1234.5', '1.234'], ['0.99', '2.345']], 'and what can be read in two ways stays as it is');
   for (const f of ['browser-link/jobs-tables', 'parts/ring']) assert.match(require('node:fs').readFileSync(require.resolve(`../src/main/${f}`), 'utf8'), /comma: commasOf\(rows\)/, f);
+});
+
+test('A site that leads on from shop.example to www.shop.example still has its entries opened, each by the rules there', async () => {
+  const { collect } = require('../src/main/webtable/run'), went = [], www = 'https://www.shop.example';
+  const tab = { url: '', status: 200, async go(u) { went.push(u); tab.url = u === 'https://shop.example/l' ? www + '/l' : u; }, async settle() {}, async inside([{ code }]) {
+    const { op } = JSON.parse(/\)\((\{.*\})\)$/s.exec(code)[1]);
+    if (op === 'read') return { url: tab.url, wall: '', rows: [['A', ''], ['B', ''], ['C', '']], entries: 3, odd: 0, links: [www + '/a', www + '/shut/b', 'https://other.example/c'], next: { how: 'none' }, claim: { n: 3 } };
+    return { url: tab.url, wall: '', values: ['2 kg'] };
+  } };
+  const recipe = { v: 1, entry: { css: 'li' }, columns: [{ name: 'Name', at: {}, take: 'text' }, { name: 'Weight', detail: { pair: 'Weight' } }], key: ['Name'], next: { how: 'none' }, open: {} };
+  const out = await collect(tab, { recipe, url: 'https://shop.example/l', rules: robots(''), rulesOf: async () => robots('User-agent: *\nDisallow: /shut/'), wait: async () => {}, on: { rows() {}, step() {}, odd: async () => true } });
+  assert.deepEqual(out.rows.map((r) => r.cells[1]), ['2 kg', '', '']);
+  assert.deepEqual(went.slice(1), [www + '/a']);
 });

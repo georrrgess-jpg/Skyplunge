@@ -2,10 +2,11 @@
 // The first look at a page: may a program read it, where is the list on it, and which columns would one want? Everything
 // that says no stands here, before a single row is taken.
 const { ask } = require('./run');
-const { fromAnswer, forbids, official, people, refusal } = require('./allowed');
+const { fromAnswer, forbids, official, people, asks, refusal } = require('./allowed');
 const { draft, question, answered, named, candidates } = require('./recipe');
 
 const FRESH_MS = 60 * 60e3;
+const LONG = 30; // seconds between two pages, from which on nobody waits for a look into the first entry
 const no = (why, more) => Object.assign(Error(refusal(why, more)), { short: true, refused: why, offers: more.offers || [] });
 const words = (html) => String(html).replace(/<(script|style|noscript|svg|head)\b[^]*?<\/\1>/gi, ' ').replace(/<\/(?:p|li|div|h\d|td|section)>/gi, '. ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&(?:#39|rsquo|apos);/g, "'").replace(/&[a-z#\d]+;/gi, ' ').replace(/(?:\s*\.){2,}/g, '.').replace(/\s+/g, ' ').trim();
 
@@ -58,12 +59,14 @@ function visitor({ get, now = Date.now }) {
     for (let i = 0; i < 4 && !found.wall && !(found.lists[0]?.count >= 3); i++) { await wait(900, signal); found = await ask(tab, { op: 'find' }); }
     const offers = official(tab.url, found.site.offers);
     if (found.wall) throw no(found.wall, { host, offers });
-    if (/\b(?:noai|none)\b/.test(found.site.robots)) throw no('asks', { host, offers });
+    if (asks(found.site, tab.said)) throw no('asks', { host, offers });
     const said = await terms(site, found, tab);
     if (said.quote) throw no('terms', { host, quote: said.quote, offers });
     if (!found.lists.length) throw Object.assign(Error('I can’t find a list on that page: nothing on it repeats. Open the page with the entries themselves.'), { short: true });
     const page = { url: tab.url, title: found.site.title, heading: found.site.heading }, who = people(found.lists[0], page);
     if (who) throw no(who, { host });
+    // "Another list" and the model choose among all of them, so none of people may be left.
+    found.lists = found.lists.filter((l) => !people(l, page));
     await inside(tab, found, site.rules, { wait, step }, signal);
 
     let recipe = draft(found, 0), at = 0, by = 'pc', why = '';
@@ -87,13 +90,13 @@ function visitor({ get, now = Date.now }) {
   /** Looks into the first entry for values that only stand there, and comes back. */
   async function inside(tab, found, rules, { wait, step }, signal) {
     const link = found.lists[0].columns.find((c) => c.take === 'link' && c.unique > 0.9)?.samples[0], home = tab.url;
-    if (!link || new URL(link).origin !== new URL(home).origin || !rules.allows(link) || /\.(?:pdf|zip|docx?|xlsx?|jpe?g|png|mp[34])$/i.test(new URL(link).pathname)) return;
+    if (rules.delay > LONG || !link || new URL(link).origin !== new URL(home).origin || !rules.allows(link) || /\.(?:pdf|zip|docx?|xlsx?|jpe?g|png|mp[34])$/i.test(new URL(link).pathname)) return;
     step('Looking into the first entry');
     try {
       await wait(1800 + rules.delay * 1000, signal);
       await tab.go(link, signal);
       const got = tab.status < 400 ? await ask(tab, { op: 'fields' }) : null;
-      if (got && !got.wall) found.fields = got.fields;
+      if (got && !got.wall && !asks(got.asked, tab.said)) found.fields = got.fields;
     } catch (e) { if (signal?.aborted || e.cancelled) throw e; }
     await wait(1200 + rules.delay * 1000, signal);
     await tab.go(home, signal);

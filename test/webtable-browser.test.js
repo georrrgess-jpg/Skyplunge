@@ -34,6 +34,6 @@ test('Tables out of real pages, in the browser that Bob uses', { skip: why || fa
   child.stderr.on('data', (d) => (wrong += d));
   await new Promise((r) => child.once('close', r));
   const results = [...said.matchAll(/^CHECK (.*)$/gm)].map((m) => JSON.parse(m[1]));
-  assert.ok(results.length === 7, `it did not run to the end: ${said.slice(-800)}\n${wrong.slice(-1500)}`);
+  assert.ok(results.length === 9, `it did not run to the end: ${said.slice(-800)}\n${wrong.slice(-1500)}`);
   for (const r of results) await t.test(r.name, () => assert.equal(r.problem, ''));
 });
