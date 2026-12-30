@@ -207,10 +207,19 @@ module.exports = (ctx) => {
   async function allBack() {
     const from = Date.now() - JUST_MS, some = changer.all().filter((c) => !c.undone && c.at > from);
     if (some.length < 2) return back(some[0]);
-    for (const c of some) await changer.turn(c);
+    let did = 0, moved = 0;
+    const left = [];
+    for (const c of some) {
+      const got = await changer.turn(c);
+      did += got.did.length;
+      moved += got.moved;
+      left.push(...got.left.map((x) => x.why));
+    }
     changedNow();
     emptied = Date.now();
-    return { answer: 'All that I changed just now is as before.' };
+    const why = [...new Set(left)], since = moved === 1 ? 'One thing has been changed since, so I left it.' : `${moved} things have been changed since, so I left them.`;
+    if (!why.length && !moved) return { answer: 'All that I changed just now is as before.' };
+    return { answer: [did ? (did === 1 ? 'One of them is as before.' : `${did} of them are as before.`) : 'Nothing of it went back.', ...why, moved ? since : ''].filter(Boolean).join(' ') };
   }
   const LOOKS_AT = ['accent', 'look'];
   async function reset(what) {

@@ -43,7 +43,7 @@ const N = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
 class Answers {
   constructor(talk) {
     Object.assign(this, { talk, agent: talk.agent, line: [], going: new Set(), groups: 0, heard: 0, most: AT_ONCE });
-    this.board = null; // draws lines on the board where the job is not, see parts/threads.js: async (head, lines) => whether it is there
+    this.board = null; // draws lines on the board where the job is not, see parts/threads.js: async (head, lines, signal) => whether it is there
     this.times = { patience: PATIENCE_MS, slow: SLOW_MS, lookup: LOOKUP_MS };
     this.threads = new Threads(talk);
     this.mouth = new Mouth(talk, this.threads);
@@ -101,7 +101,7 @@ class Answers {
     // A yes is for what he said last. A helper may have asked something since, or the job is over and has told so.
     if (this.doubt && talk.lastLine === this.doubt.line && now - this.doubt.at < 30e3 && !talk.agent.approval) {
       const { doubt } = this;
-      if (NOD.test(text)) return run(() => ((this.doubt = null), this.agent.running ? talk.during.pass(doubt.text, { kind: 'fix' }) : (talk.work(doubt.text), true)));
+      if (NOD.test(text)) return run(() => ((this.doubt = null), talk.during.late(doubt.text, 'fix', doubt.job)));
       if (NOPE.test(text)) return run(() => ((this.doubt = null), { answer: 'Okay, then the job goes on as it was.', other: true }));
     }
     if (!list.length) return null;
@@ -197,7 +197,7 @@ class Answers {
     const { talk, threads } = this, store = this.scope.getStore() || {}, before = on || store.leans || null;
     this.heard++;
     const t = threads.begin(text, { state: 'waiting', note: 'Waits for its turn', parent: before?.id || store.parent || null, group: store.group || null });
-    Object.assign(t, { how, given, before, found: sources, turn, by: talk.by || null, epoch: talk.epoch, session: this.agent.thrift?.session, actions: ['stop'] });
+    Object.assign(t, { how, given, before, found: sources, turn, by: talk.by || null, epoch: talk.epoch, job: talk.during.job, session: this.agent.thrift?.session, actions: ['stop'] });
     t.over = new Promise((resolve) => (t.leave = resolve));
     this.line.push(t);
     this.pump();
@@ -208,12 +208,13 @@ class Answers {
     return this.ask(text, { how: thread.how === 'look' || thread.how === 'work' ? thread.how : 'world', follows: thread });
   }
 
-  /** The quick ones first: an answer that takes a search, or a picture, never holds up one that takes a second. */
+  /** The quick ones first: an answer that takes a search, or a picture, never holds up one that takes a second. But it lets only a few by: they would come all day. */
   pump() {
     const slow = (t) => (t.how === 'world' ? (t.given || !ABOUT_NOW.test(t.ask) ? 0 : 2) : t.how === 'look' ? 1 : 0);
     while (this.going.size < this.most && this.line.length) {
-      const next = this.line.reduce((a, b) => (slow(b) < slow(a) ? b : a));
-      this.line.splice(this.line.indexOf(next), 1);
+      const rank = (t) => Math.max(0, slow(t) - (t.passed || 0)), next = this.line.reduce((a, b) => (rank(b) < rank(a) ? b : a)), at = this.line.indexOf(next);
+      for (const t of this.line.slice(0, at)) t.passed = (t.passed || 0) + 1;
+      this.line.splice(at, 1);
       void this.work(next);
     }
   }
@@ -289,7 +290,7 @@ class Answers {
   async drawing(t, { signal, onText, pay }) {
     this.threads.change(t, { state: 'thinking', note: 'Drawing it for you' });
     const past = this.past(t), all = await this.send(t, DRAWN, [{ type: 'input_text', text: `${past ? `Said just before:\n<<<\n${tame(past)}\n>>>\n` : ''}They ask: “${t.ask.slice(0, 700)}”` }], { signal, pay, onText: (s) => onText(s.split(/^\s*diagram\b/im)[0].trim()) });
-    const { said, head, lines } = read(all), there = !signal.aborted && lines.length > 0 && (await this.board(head, lines).catch((e) => console.error('Drawing beside a job:', e.message)));
+    const { said, head, lines } = read(all), there = !signal.aborted && lines.length > 0 && (await this.board(head, lines, signal).catch((e) => console.error('Drawing beside a job:', e.message)));
     if (!said && !there) throw Object.assign(new Error('The answer was empty.'), { code: 'incomplete' });
     return { text: there ? said || 'It’s on the board.' : `${said} I couldn’t draw it, though.`.trim() };
   }
@@ -330,7 +331,7 @@ class Answers {
       threads.forget(t);
       // It takes hands, and he has them full. In line it goes, and not round in a circle of who could answer it.
       if (word === 'TASK' && agent.running) return void talk.jobs.deal({ kind: 'later', text: t.ask }, t.ask, t.turn).then((fine) => fine || talk.during.pass(t.ask));
-      return agent.running ? void talk.during.pass(t.ask, { kind: word === 'CHANGE' ? 'fix' : 'add' }) : void talk.work(t.ask);
+      return void talk.during.late(t.ask, word === 'CHANGE' ? 'fix' : 'add', t.job, t.turn);
     }
     const links = [...new Map(sources.map((s) => [s.url, s])).values()].slice(0, 6);
     threads.end(t, 'done', { text, sources: links, actions: ['copy', 'more', ...(links.length ? ['open'] : []), 'pin'] });

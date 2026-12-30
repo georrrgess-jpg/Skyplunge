@@ -31,6 +31,16 @@ const alike = (there, mine) => {
 const letters = (t) => Array.from(new Intl.Segmenter().segment(t)).length;
 const words = (t) => (t.match(/[\p{L}\p{N}'’@.-]+/gu) || []).length;
 
+/** Where these words were written last, as words of their own: "it" is not in "wait", and "can" not in "can't". @returns the place, or -1 */
+function placeOf(text, wanted) {
+  const all = text.toLowerCase(), it = wanted.toLowerCase(), within = (i) => /[\p{L}\p{N}]{2}/u.test(all.slice(Math.max(0, i - 1), i + 1));
+  for (let i = all.lastIndexOf(it); it && i >= 0; i = i ? all.lastIndexOf(it, i - 1) : -1) {
+    const end = i + it.length;
+    if (!within(i) && !within(end) && !/^['’](?!s\b)\p{L}/u.test(all.slice(end))) return i;
+  }
+  return -1;
+}
+
 /** Events: wrote(all), note(text) something to be shown */
 class Scribe extends EventEmitter {
   /** @param deps { input, uia, agent, own: () => whether his own text box has the keyboard, onBob: (point) => whether that is a click on his bar, stopMs, handsMs } */
@@ -121,7 +131,7 @@ class Scribe extends EventEmitter {
   }
 
   async write(h) {
-    if (h.maybe && !this.moved && this.tail.toLowerCase().includes(h.maybe.from.toLowerCase())) {
+    if (h.maybe && !this.moved && placeOf(this.tail, h.maybe.from) >= 0) {
       await this.change(h.maybe.from, h.maybe.to);
       return void (this.owes && this.later(this.stopMs));
     }
@@ -281,7 +291,8 @@ class Scribe extends EventEmitter {
 
   /** Changes a word in what he has just written. */
   change(from, to) {
-    const i = this.tail.toLowerCase().lastIndexOf(from.toLowerCase());
+    const i = placeOf(this.tail, from);
+    if (i < 0) return;
     const was = this.tail.slice(i), rest = was.slice(from.length);
     return this.again((/^\p{Lu}/u.test(was) ? large(to) : to) + rest, was);
   }

@@ -18,6 +18,8 @@ const CONTENT = /["“”«»]|^(?:(?:please|can you|could you|would you|will yo
 const ABOUT = /\b(?:mean|means|meaning|stands? for|in (?:french|german|spanish|italian|english|polish|dutch|portuguese|scottish|irish|welsh)|the (?:word|phrase|term|expression|saying))\b/i;
 /** "Remind me ... to ...": what comes after it is theirs. */
 const REMIND = /^(.*?\b(?:remind|remainder|reminder|remember|mind|nudge|ping|holler|shout|bell|buzz|hit|prod|poke|intimate|wake)\b.*?)( (?:to|tae|about) )(.+)$/i;
+/** "Add … to my list": what stands between is theirs as well. */
+const LISTED = /^(.*?\b(?:add|put|pit|stick|pop|chuck|bung|jot|write|slap|whack|lob)\b(?: down)? )(.+?)( (?:to|on|onto|on to|in|tae|oan|pon) .{0,30}\blist\b.*)$/i;
 /** What a reading would have him do that cannot be left to a guess. */
 const HARD = /^(?:please )?(?:close|quit|exit|force|shut|turn (?:off|the \w+ off)|switch off|restart|reboot|sleep|put (?:the|my) (?:computer|pc)|lock|log|sign|delete|remove|erase|empty|clear|send|submit|post|publish|reply|forward|buy|order|pay|uninstall|cancel|discard|format|reset|kill|end|stop)\b/i;
 
@@ -25,7 +27,8 @@ const tidied = (t) => t.replace(/\s+([,.!?])/g, '$1').replace(/^[\s,.!-]+|[\s,]+
 
 /** One sentence in everybody's spelling and times; what a reminder is about stays, but for the time at its end. */
 function plain(text, now) {
-  const m = REMIND.exec(text);
+  const m = REMIND.exec(text), on = !m && LISTED.exec(text);
+  if (on) return tidied(`${spell(on[1])} ${on[2]} ${times(spell(on[3]), now)}`);
   if (!m) return tidied(times(spell(text), now));
   const end = times(m[3], now), kept = end !== m[3] && end.startsWith(m[3].slice(0, 3)) ? end : m[3];
   return tidied(times(spell(m[1]), now).replace(/\b(remind|wake|tell) us\b/i, '$1 me') + (/tae/i.test(m[2]) ? ' to ' : m[2]) + kept);

@@ -365,7 +365,7 @@ class Voice extends EventEmitter {
               conversation: 'none',
               output_modalities: ['audio'],
               metadata: { line: String(line.id) },
-              input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: `<line>${line.text}</line>` }] }],
+              input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: `<line>${line.text.replace(/<\s*\/?\s*line\b[^>]*>?/gi, ' ')}</line>` }] }],
             },
           }),
         );

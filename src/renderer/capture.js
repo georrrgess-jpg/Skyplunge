@@ -354,6 +354,21 @@ function retireModels() {
   releaseTimer.unref?.();
 }
 
+/** They switched his name off while he is awake: what listens for it goes, and does not wait until he rests. */
+let nameTimer;
+function retireSpotter() {
+  clearTimeout(nameTimer);
+  if (!spotter || hearing.wanted !== false || want.name) return;
+  nameTimer = setTimeout(() => {
+    if (!spotter || mode === 'name') return;
+    const old = spotter;
+    listener = spotter = null;
+    following = false;
+    old.then((s) => Promise.allSettled([s.ears, s.pair, s.join].map((model) => model?.release?.()))).catch(() => {});
+  }, 60000); // it may have been a slip
+  nameTimer.unref?.();
+}
+
 async function startMic() {
   stopMic();
   const mine = ++gen, { deviceId } = want; // a newer start or stop makes this one give up
@@ -366,7 +381,11 @@ async function startMic() {
     if (mine !== gen) return;
     detector = d;
     detector.reset();
-    if (mode === 'name') await loadSpotter(d);
+    // They may have begun to talk to him meanwhile: that goes on, whatever has become of his name.
+    if (mode === 'name') await loadSpotter(d).catch((e) => {
+      if (mode === 'name') throw e;
+      console.error(e);
+    });
   }, (error) => {
     if (vad === loading) vad = null;
     throw error;
@@ -451,12 +470,19 @@ async function loadSpotter(detector) {
 }
 
 /** The test hears even what would not quite wake him, to say so. */
+let tuning = null;
 async function tune() {
   if (!listener) return;
-  const { ease, bare } = hearing;
-  listener.set({ ease: want.trying ? 'easy' : ease });
-  if (!!bare !== following) await (await spotter).follow(bare ? CALLS : undefined);
-  following = !!bare;
+  listener.set({ ease: want.trying ? 'easy' : hearing.ease });
+  // Learning what to listen for takes a moment. Whatever they switch meanwhile comes after it, never beside it.
+  await (tuning ||= follow().finally(() => (tuning = null)));
+}
+async function follow() {
+  while (listener && !!hearing.bare !== following) {
+    const bare = !!hearing.bare, mine = listener;
+    await (await spotter).follow(bare ? CALLS : undefined);
+    if (listener === mine) following = bare;
+  }
 }
 
 const WHY = {
@@ -514,7 +540,7 @@ async function serve(patch) {
   try {
     if (mode === 'name') await loadSpotter(await vad);
   } catch (e) {
-    micError(e);
+    if (mode === 'name') micError(e); // else he is being talked to already, and hears that well
   }
 }
 
@@ -536,6 +562,7 @@ bobApi.on('mic', async ({ on, deviceId, generation = want.generation, finish }) 
 bobApi.on('wake', ({ on, deviceId, trying = false, ...how }) => {
   hearing = how;
   serve({ name: on || trying, trying, deviceId });
+  retireSpotter();
   tune().catch(micError);
 });
 bobApi.on('duck', (kind) => (bobTalking = kind || ''));

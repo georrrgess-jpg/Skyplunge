@@ -168,12 +168,33 @@ class During {
   pass(text, { kind = 'add', strong = false } = {}, turn = null) {
     const { talk, agent } = this;
     if (!agent.running) return talk.work(text, { reply: true }), true;
-    if (turn) turn.taken = true; // should it turn out to be misheard, the job has to hear what it really was
+    if (turn) Object.assign(turn, { taken: true, job: agent.goal }); // should it turn out to be misheard, the job has to hear what it really was
     if (kind !== 'signal') talk.answers.told(text);
     const waits = agent.send(text, { how: kind, strong });
     talk.emit('taken', { text, how: kind });
     if (waits && kind !== 'signal') talk.emit('caption', { kind: 'say', text: 'Got it.', stock: true, aside: true });
     return true;
+  }
+
+  /** The job that what is said now can be about, or null. Another one has another goal, also when it takes this one's place. */
+  get job() {
+    return this.agent.running ? this.agent.goal : null;
+  }
+
+  /**
+   * What took a request to be known as a wish. The job may be over by then, and another one in its place, which must not get it.
+   * @param how for pass()  @param job the one in hand when they said it
+   */
+  late(text, how, job, turn = null) {
+    const { talk, agent } = this;
+    if (!agent.running && !(job && agent.halted)) return talk.work(text, { reply: !!job }), true;
+    if (agent.running && job === agent.goal) return this.pass(text, { kind: how });
+    const left = () => {
+      talk.emit('caption', { kind: 'say', text: `“${short(text, 60)}” was about the job before, so I left it out. Say it again if you still want it.`, aside: true });
+      return true;
+    };
+    // It was about no job when they said it, so it is one of its own.
+    return job ? left() : Promise.resolve(talk.jobs.deal({ kind: 'later', text }, text, turn)).then((fine) => fine || left());
   }
 
   /** "No!" and nothing else: he holds still, and what they say next tells what it should be. */
@@ -282,9 +303,9 @@ ${past ? `Said lately:\n<<<\n${tame(past)}\n>>>\n` : ''}${agent.approval ? `You 
   }
 
   /** One small request about something that may be a wish. While it is on its way nothing final happens in the job, see heed() in agent.js. */
-  async ask(text, { look = false, turn = null } = {}) {
+  async ask(text, { look = false, turn = null, job = this.job } = {}) {
     const { talk, agent } = this, { epoch, answers } = talk, { approval } = agent, ctl = new AbortController(), mark = {};
-    if (agent.spent >= agent.limit) return this.settle(text, { word: '' }, turn);
+    if (agent.spent >= agent.limit) return this.settle(text, { word: '' }, turn, job);
     this.going.add(mark);
     const { signal } = talk.stopped, stop = () => ctl.abort(), timer = setTimeout(stop, this.times.patience * (look ? 1.6 : 1));
     signal.addEventListener('abort', stop, { once: true });
@@ -305,26 +326,26 @@ ${past ? `Said lately:\n<<<\n${tame(past)}\n>>>\n` : ''}${agent.approval ? `You 
     answers.threads.forget(shown);
     // They have answered his own question meanwhile, and that settled it.
     if (approval && approval !== agent.approval && !['ANSWER', 'NOTHING'].includes(reply.word) && !agent.running) return true;
-    if (reply.word === 'LOOK' && !look) return this.ask(text, { look: true, turn });
-    return this.settle(text, reply, turn);
+    if (reply.word === 'LOOK' && !look) return this.ask(text, { look: true, turn, job });
+    return this.settle(text, reply, turn, job);
   }
 
-  settle(text, { word, rest }, turn) {
+  settle(text, { word, rest }, turn, job) {
     const { talk, agent } = this;
     if (word === 'ANSWER' && rest) return this.tell(text, rest);
     if (word === 'NOTHING') return this.quiet();
     if (word === 'SEARCH' && talk.chat && agent.spent < agent.limit) return talk.answers.ask(text, { turn });
     if (word === 'TASK' && agent.running) return this.another(text, text, turn);
-    if (word === 'ADD') return this.pass(text, { kind: 'add' });
-    if (word === 'CHANGE') return this.pass(text, { kind: 'fix' });
+    if (word === 'ADD') return this.late(text, 'add', job, turn);
+    if (word === 'CHANGE' || !agent.running || job !== agent.goal) return this.late(text, 'fix', job, turn);
     // Nobody could tell. The job hears a wish as it is, and knows that it may be anything. A question would only be in its way.
     if (agent.running && talk.answers.asks(text)) {
       const line = 'I couldn’t tell: is that something to change in the job?';
-      talk.answers.doubt = { text, line, at: Date.now() };
+      talk.answers.doubt = { text, line, job, at: Date.now() };
       talk.emit('caption', { kind: 'say', text: line, aside: true });
       return true;
     }
-    return agent.running ? (agent.send(text, { how: 'maybe' }), true) : (talk.work(text), true);
+    return agent.send(text, { how: 'maybe' }), true;
   }
 
   async request(text, { look, signal }) {

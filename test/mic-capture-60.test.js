@@ -271,3 +271,75 @@ for (const stage of ['warm-up', 'confirmation']) {
     assert.equal(runs, 1);
   });
 }
+
+/** Lets everything that waits for nothing but promises go on. */
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(setImmediate); };
+
+test('what listens for his name cannot start, and whoever is talking to him already is still heard', async (t) => {
+  const { Spotter } = await import('../src/renderer/wake-spotter.js');
+  const failing = Promise.withResolvers();
+  t.mock.method(Spotter, 'load', () => failing.promise);
+  t.mock.method(console, 'error', () => {});
+  const { on, mic, node, feed, of, samples } = await capture(t);
+  await mic(0, false);
+  on.wake({ on: true, deviceId: '' });
+  await settle();
+  const resting = node();
+  await mic(1);
+  resting.acknowledge();
+  failing.reject(new Error('no such file'));
+  await settle();
+  assert.equal(node(), resting);
+  assert.deepEqual(of('error'), [], 'nothing is wrong with the microphone');
+  await feed(1, 2, 3, 4, 5, ...pause);
+  assert.deepEqual(samples(), [1, 2, 3, 4, 5].map(pcm));
+  assert.deepEqual(of('end'), [true]);
+});
+
+test('“Bob” alone, switched on and off again at once, stays off', async (t) => {
+  const { Spotter } = await import('../src/renderer/wake-spotter.js');
+  const steps = [];
+  let now = 'hey', running = 0;
+  t.mock.method(Spotter, 'load', async () => ({ follow: (calls) => {
+    const step = Promise.withResolvers();
+    assert.equal(++running, 1, 'one after the other');
+    steps.push(() => { now = calls ? 'bob' : 'hey'; running--; step.resolve(); });
+    return step.promise;
+  } }));
+  const { on, mic } = await capture(t);
+  await mic(0, false);
+  on.wake({ on: true, deviceId: '' });
+  await settle();
+  on.wake({ on: true, deviceId: '', bare: true });
+  await settle();
+  on.wake({ on: true, deviceId: '', bare: false });
+  await settle();
+  while (steps.length) steps.shift()(), await settle();
+  assert.equal(now, 'hey');
+  on.wake({ on: true, deviceId: '', bare: true });
+  await settle();
+  while (steps.length) steps.shift()(), await settle();
+  assert.equal(now, 'bob');
+});
+
+test('his name switched off while he is awake frees what listened for it, and the talk goes on', async (t) => {
+  const { Spotter } = await import('../src/renderer/wake-spotter.js');
+  const gone = [], part = (name) => ({ release: () => gone.push(name) });
+  t.mock.method(Spotter, 'load', async () => ({ ears: part('ears'), pair: part('pair'), join: part('join') }));
+  const { on, mic, node, feed, samples } = await capture(t);
+  await mic(0, false);
+  on.wake({ on: true, deviceId: '', wanted: true });
+  await settle();
+  await mic(1);
+  on.wake({ on: false, deviceId: '', wanted: true });
+  t.mock.timers.tick(3600000);
+  await settle();
+  assert.deepEqual(gone, [], 'he is only awake, and will rest again');
+  on.wake({ on: false, deviceId: '', wanted: false });
+  t.mock.timers.tick(60001);
+  await settle();
+  assert.deepEqual(gone, ['ears', 'pair', 'join']);
+  while (node().queue.length) node().acknowledge();
+  await feed(1, 2, 3, 4, 5, ...pause);
+  assert.deepEqual(samples(), [1, 2, 3, 4, 5].map(pcm));
+});

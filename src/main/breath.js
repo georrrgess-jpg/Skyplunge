@@ -1,6 +1,7 @@
 'use strict';
 // Whether somebody has only stopped for a breath: "remind me to call Mom when", "a table for". How long
 // it pays to wait for the rest, and what is said while thinking and is meant for nobody.
+const { linear } = require('./linear');
 
 const SURE_MS = 2400; // nothing could end like that, so an answer now would be to half a sentence
 const LIKELY_MS = 1300; // more is likely to come. Whoever was done loses little
@@ -12,7 +13,7 @@ const NEVER = /\b(?:the|a|an|my|your|our|their|to|and|or|(?:and|but|so) then|wit
 // These end only a sentence of a kind of its own: "what is it for", "who are you with", "where to".
 const TAIL = /\b(?:to|for|with|of|from|about|at|into|than|like|every|then|so)$/i;
 const ASKS = /^(?:and |so |but |then |now )?(?:what|who|whom|which|where|how|when|why|since|is|are|was|were|do|does|did|has|have|can you tell me what|something|nothing|anything|someone|things?|places?|the (?:one|thing|person)s?)\b/i;
-const CLAUSE = /\b(?:what|who|whom|where|which|how|that|nothing|something|anything|nowhere|somewhere|idea|one|ones|place|thing|things|way|reason) (?:\p{L}+'?\p{L}* ){0,7}(?:to|for|with|of|from|about|at|into|like)$/iu;
+const CLAUSE = /\b(?:what|who|whom|where|which|how|that|nothing|something|anything|nowhere|somewhere|idea|one|ones|place|thing|things|way|reason) (?:\p{L}+(?:'\p{L}*)? ){0,7}(?:to|for|with|of|from|about|at|into|like)$/iu;
 // Begun, and nothing after it. As a whole sentence they say nothing at all.
 const BEGUN = /^(?:(?:so|and|but|also|then|now|okay|ok|well|please|actually|basically|anyway|alright|oh|um|uh|like|yeah),? ?)*(?:(?:no,? )?(?:i|we) (?:need|want|think|guess|mean|meant|was wondering(?: if)?|wonder(?: if)?|wanted|wish|have|got|would like|'d like|just want|just need)|i'(?:d like|m looking)|(?:can|could|would|will) you(?: please| just)?|if|because|when|while|before|after|which|whose|how (?:do i|do you (?:spell|say|pronounce|write)|many|much|long|far|often|about|can i|does|did|would)|what (?:about|if|is|are|do|does|did|kind of|time is|time is it in)|what's|where (?:is|are|do|can i)|where's|who (?:is|was)|when (?:is|does|do|will)|why (?:is|does|do|are)|is (?:it|there|the)|are there|do you know(?: if| what| how| when| where| who| why)?|do you have|my (?:[a-z']+ ){1,3}is|the (?:code|password|pin|number|address|name|title|subject|answer|problem|question|reason|plan) is|the one with|one more thing|let's|let me|make sure(?: that)?|it's|there's|remind me(?: in)?|please|i was (?:thinking|going)|(?:i(?:'d| would) like to|i want to) know(?: how| what| when| where| who| why| if)?|make the \w+)$/i;
 const LACKS = /^(?:(?:what|who|where)(?:'s| is| are| was) the|(?:look up|find|check|show me|get) the) \p{L}+ (?:of|in|for|at|between)$|\b(?:take|have|need|supposed|able|going|want|used|like|has|had|wants) to$|^(?:please |can you )?(?:find|get|show|book|buy|open|look for|search for|give)\b.* the \p{L}{2,}est$/iu;
@@ -47,9 +48,9 @@ function restAfter(text) {
 }
 
 /** "Hmm", "um, let me think", "hold on, let me check": said while thinking. Nobody has to answer. */
-const HUMS = /^(?:(?:u+[hm]+|h+m+|m+h*m*|e+r+m*|ah+|oh+|so|well|okay|ok|wait|hold on|hang on|one (?:sec|second|moment)|just a (?:sec|second|moment|minute)|give me a (?:sec|second|moment|minute)|let me (?:think|see|check|look|have a look)(?: about (?:it|that|this))?|let's see|what was it(?: again)?|how do i (?:say|put) (?:it|this|that)|where was i|what else|i'm thinking|still thinking)[\s,.…!?-]*)+$/i;
-const ONLY_HUMS = /^(?:(?:u+[hm]+|h+m+|e+r+m*)[\s,.…!?-]*)+$/i;
-const NEEDS_WORD = /^(?:(?:so|well|okay|ok|wait|hold on|hang on|oh+|ah+|mhm+|mm-?hm+)[\s,.…!?-]*)+$/i; // these alone may be an answer, or about what he does
+const HUMS = linear(/^(?:(?:u+[hm]+|h+m+|m+h*m*|e+r+m*|ah+|oh+|so|well|okay|ok|wait|hold on|hang on|one (?:sec|second|moment)|just a (?:sec|second|moment|minute)|give me a (?:sec|second|moment|minute)|let me (?:think|see|check|look|have a look)(?: about (?:it|that|this))?|let's see|what was it(?: again)?|how do i (?:say|put) (?:it|this|that)|where was i|what else|i'm thinking|still thinking)[\s,.…!?-]*)+$/i);
+const ONLY_HUMS = linear(/^(?:(?:u+[hm]+|h+m+|e+r+m*)[\s,.…!?-]*)+$/i);
+const NEEDS_WORD = linear(/^(?:(?:so|well|okay|ok|wait|hold on|hang on|oh+|ah+|mhm+|mm-?hm+)[\s,.…!?-]*)+$/i); // these alone may be an answer, or about what he does
 /** @param busy while he works, "hold on, let me see" may be about that */
 const hums = (text, busy = false) => (busy ? ONLY_HUMS : HUMS).test(plain(text)) && !NEEDS_WORD.test(plain(text));
 

@@ -959,7 +959,7 @@ class Session extends EventEmitter {
     }
     if (!this.scribe?.on && (this.otherVoice(text, heard) || this.personal(text))) return this.ahead.over();
     this.emit('transcript', { text: this.held ? `${this.held.text} ${text}` : text, final: false });
-    if (heard?.overBob && this.voice?.isEcho(text)) return;
+    if (heard?.overBob && this.voice?.isEcho(text)) return void this.live?.words(text, true);
     if (this.scribe?.on) return; // every word is only written down, see parts/dictation.js
     this.live?.words(text);
     // "Stop" must not wait for the end of the sentence.
@@ -1371,6 +1371,7 @@ class Session extends EventEmitter {
     if (['dropped', 'stopped'].includes(turn.outcome) || turn.epoch !== this.epoch) return;
     if (this.jobs.revise(turn, text)) return; // it is still waiting in line
     if (this.answers.revise(turn, text)) return;
+    if (turn.taken && turn.job && turn.job !== this.agent.goal) return; // the job that it was said to is over, and the next one never heard it
     if (turn.beside && !turn.taken) return void this.submit(text, { spoken: true, turn }); // the job never heard of it, so it is not the job that was misheard
     this.answering?.abort(); // it is answering the wrong question
     this.clearing?.abort();

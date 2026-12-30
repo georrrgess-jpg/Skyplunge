@@ -248,3 +248,36 @@ test('a long talk beside a job does not send all of it along each time, nor keep
   for (let x = t; x; x = x.before) kept++;
   assert.ok(kept <= 7, `${kept} are kept`);
 });
+
+test('a question that turns out to be a change of the job before stays out of the one after it', { timeout: 60000 }, async (t) => {
+  const r = await busy(t, { steps: 8 });
+  await r.begin();
+  let tell;
+  r.talk.answers.reply = () => new Promise((f) => (tell = f));
+  r.say('What’s the capital of Peru?');
+  await r.until(() => tell);
+  await r.over();
+  const before = r.clicks(), from = r.big.length;
+  r.talk.submit('fill in the other form as well');
+  await r.until(() => r.agent.running);
+  tell({ word: 'CHANGE' });
+  await r.over();
+  assert.ok(before >= 8);
+  assert.ok(!r.big.slice(from).some((b) => /Peru/.test(b.said)));
+  assert.ok(r.told.some((c) => /Peru.*job before/.test(c.text)));
+});
+
+test('a question that takes a search gets its turn, even when quick ones keep coming', () => {
+  const { Answers } = require('../src/main/talk/answers');
+  const done = [], a = Object.assign(Object.create(Answers.prototype), { line: [], going: new Set(), most: 1 });
+  a.work = (t) => { done.push(t.ask); a.going.add(t); };
+  a.going.add('busy');
+  a.line.push({ how: 'world', ask: 'What is the latest news today?' }, { how: 'world', ask: 'q0' });
+  for (let i = 1; i < 8; i++) {
+    a.going.clear();
+    a.pump();
+    a.line.push({ how: 'world', ask: `q${i}` });
+  }
+  assert.equal(done[0], 'q0', 'the quick one still goes first');
+  assert.ok(done.indexOf('What is the latest news today?') > 0 && done.indexOf('What is the latest news today?') <= 3, done.join(' | '));
+});

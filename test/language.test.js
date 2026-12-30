@@ -360,6 +360,10 @@ test('changing your mind mid-sentence is understood, and taking it back does not
   const r = await ready(t, [CHROME]);
   assert.deepEqual(await r.tell('Open Chrome, no wait, Spotify'), ['launch spotify']);
   assert.deepEqual(await r.tell('Open Spotify, actually never mind'), []);
+  for (const t of ['Open Spotify and never mind', 'Open Spotify and then never mind', 'Open Spotify but forget it']) {
+    assert.deepEqual(await r.tell(t), [], t);
+    assert.equal(r.captions.at(-1), 'Okay, I’ll leave it.', t);
+  }
   assert.equal(r.captions.at(-1), 'Okay, I’ll leave it.');
   assert.equal(r.requests.length, 0);
 });

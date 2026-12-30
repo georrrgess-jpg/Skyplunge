@@ -17,6 +17,18 @@ const SIGN = new RegExp(`([\\s,.;:…]*)(?<![\\p{L}\\d'’-])(?:(${SIGNS.map(([w
 const NOUN = /(?:^|[\s,])(?:an?|the|this|that|these|those|each|every|any|no|some|word|words|letter|short|long|brief|whole|entire|same|first|second|third|last|final|next|trial|grace|notice|waiting|holding|time|class|test|reporting|of|with|in|your|my|his|her|its|our|their|product|\p{L}+ian|\p{L}+ic|\p{L}+al)$/iu;
 const LOOSE = new Set(['.', ',', ':', ' – ', '/', '-', '\n', '\n- ', '_', '*', '#', '…', ';']); // these names are words as well
 const GOES_ON = /^\s+(?:of|between|for (?:the|a)|when|during|costume|drama|cancer|key|bar|separated|board|cam)\b/i;
+// "A rough period", "we had to dash", "they will slash prices", "a big question mark over it": what stands beside a name tells as well.
+const AN = '\\b(?:an?|the|another|such an?)', THE = `(?:${AN}|\\b(?:my|your|his|her|its|our|their)) (?:(?:very|really|pretty|quite|rather|extremely) )?`; // not "that" or "no": "is it that late?"
+const COUNTED = '(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|ninety)[ -](?:second|minute|hour|day|week|month|year)';
+const beside = (before, after = '') => ({ before: new RegExp(`(?:${before})$`, 'i'), after: new RegExp(`^\\s+(?:${after})`, 'i') });
+const MARK = beside(`${AN}(?: (?:big|bigger|huge|giant|large|real|major|serious))?`);
+const WORD = {
+  '.': beside(`${THE}(?:rough|tough|difficult|hard|good|great|busy|quiet|slow|happy|sad|golden|dark|early|late|new|old|recent|current|previous|limited|extended|fixed|cooling[- ]off|gestation|settling[- ]in|warranty|probation|probationary|transition|payment|billing|notice)|${COUNTED}`),
+  ' – ': beside(`\\b(?:to|must|gotta|yards?|met(?:er|re)s?)|${THE}(?:mad|quick|sudden|last[- ]minute|final)`),
+  '/': beside("\\b(?:to|will|would|could|should|must|might|may|can|gonna|let's|i|you|we|they)", "(?:the|his|her|their|our|my|your|its|it|them|prices?|costs?|jobs?|spending|budgets?|tax(?:es)?|rates?|wages|salaries|funding|t[iy]res|and burn)\\b"),
+  '?': MARK, '!': MARK,
+  '\n- ': beside(`${THE}(?:silver|speeding|magic|rubber|stray|single)`),
+};
 const FORMAT = /^(?:comma|dash|hyphen|period|colon)$/i;
 // Said last, after a plain word, the name is the sign: "thank you for the letter period".
 const ENDS = /\b(?:letter|(?:is|are|was|were|be|been|very|too|so|quite) (?:short|long|brief))$/i;
@@ -35,7 +47,8 @@ function signed(text) {
   for (const m of text.matchAll(SIGN)) {
     const [, sign] = SIGNS[m.slice(2, 2 + SIGNS.length).findIndex((x) => x !== undefined)];
     const before = text.slice(from, m.index), prior = `${t}${before}`, after = text.slice(m.index + m[0].length);
-    const noun = LOOSE.has(sign) && ((NOUN.test(prior) && !/[,.;:]/.test(m[1]) && !(!/[\p{L}\d]/u.test(after) && ENDS.test(prior.trimEnd()))) || (GOES_ON.test(after) && !/[,.;:]/.test(m[1])));
+    const by = !/[,.;:]/.test(m[1]) && WORD[sign];
+    const noun = (by && by.before.test(prior.trimEnd()) && by.after.test(after || ' ')) || LOOSE.has(sign) && ((NOUN.test(prior) && !/[,.;:]/.test(m[1]) && !(!/[\p{L}\d]/u.test(after) && ENDS.test(prior.trimEnd()))) || (GOES_ON.test(after) && !/[,.;:]/.test(m[1])));
     if (noun) {
       t += before + m[0];
       from = m.index + m[0].length;
@@ -75,7 +88,7 @@ const ORDERS = [
   ['read', /^(?:read (?:that|it|this|it all|everything|what (?:i|you|we) (?:have |just )?(?:said|wrote|written|have))(?: back)?(?: to me)?|read (?:me )?back what (?:i|you) (?:have |just )?(?:said|wrote|written)|what (?:have i|did i) (?:said?|write|written|dictated?)(?: so far)?)$/],
   ['enter', /^(?:press|hit) (?:enter|return)$/], ['tab', /^(?:press|hit) tab$|^next (?:field|box)$/],
 ];
-const CHANGE = /^(?:change|replace|correct|swap|switch) (.{1,60}?) (?:to|with|by|for|into) (.{1,60}?)$/i, SPELLS = /^(?:(?:that's|that is|it's|it is|i|spell(?:ed)?(?: that| it)?|spelled|spelt)\s+)*(?:spelled|spelt|spell(?: that| it)?)\s+(.+)$/i;
+const CHANGE = /^(?:change|replace|correct|swap|switch) (.{1,60}?) (?:to|with|by|for|into) (.{1,60}?)$/i, SPELLS = /^(?:(?:that's|that is|it's|it is|i|spell(?:ed)?(?: that| it)?|spelt)\s+)*(?:spelled|spelt|spell(?: that| it)?)\s+(.+)$/i;
 const FILLERS = /(?:^|(?<=[.!?]\s)|(,)\s)(?:u+[hm]+|e+r+m+|h+m+)(?:,|\.{1,3}|…)(?:\s+|$)/gi; // "I like, um, cake". Without the commas it may be a word of another language
 const NAMED = /^\W*(?:hey |okay |ok )?bob\b[\s,.!:-]+(?=\S)/i; // "Hi Bob, thanks for your letter" is how a letter begins
 

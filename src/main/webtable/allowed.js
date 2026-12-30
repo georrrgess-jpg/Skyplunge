@@ -2,6 +2,7 @@
 // What a site allows, before anything is collected: its robots file, its terms, what it offers for download instead, and
 // whether the list is one of private people. Pure: whoever calls it has fetched the texts.
 
+const LONGEST = 2000; // letters of a path in a robots file
 const EXPORT = 'Look for a download on the site, or ask its owner.';
 
 /** robots.txt after RFC 9309. @returns { allows(path), delay } for Bob, who counts as "bob" or else as anybody ("*") */
@@ -9,9 +10,9 @@ function robots(text = '', me = 'bob') {
   const groups = [];
   let group = null, names = false;
   for (const line of String(text).slice(0, 512 * 1024).split(/\r\n|\r|\n/)) {
-    const m = /^\s*([a-z-]+)\s*:\s*(.*?)\s*(?:#.*)?$/i.exec(line);
+    const m = /^\s*([a-z-]+)\s*:(.*)$/i.exec(line.split('#')[0]);
     if (!m) continue;
-    const [, key, value] = m, k = key.toLowerCase();
+    const k = m[1].toLowerCase(), value = m[2].trim();
     if (k === 'user-agent') {
       if (!names) groups.push((group = { names: [], rules: [], delay: 0 }));
       group.names.push(value.toLowerCase());
@@ -19,20 +20,38 @@ function robots(text = '', me = 'bob') {
     } else {
       names = false;
       if (!group) continue;
-      if ((k === 'allow' || k === 'disallow') && value) group.rules.push({ yes: k === 'allow', path: value });
+      // A path of thousands of letters is none. Cut short, a ban still covers all that it did, and a permission would cover more.
+      if (value.length > LONGEST && k === 'allow') continue;
+      if ((k === 'allow' || k === 'disallow') && value) group.rules.push({ yes: k === 'allow', path: value.slice(0, LONGEST) });
       if (k === 'crawl-delay' && Number(value) > 0) group.delay = Math.max(group.delay, Number(value));
     }
   }
   const mine = groups.filter((g) => g.names.includes(me)), use = mine.length ? mine : groups.filter((g) => g.names.includes('*'));
-  const rules = use.flatMap((g) => g.rules).map((r) => ({ ...r, path: norm(r.path) })).map((r) => ({ ...r, re: new RegExp('^' + r.path.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '[^]*?').replace(/\\\$$/, '$')) }));
+  const rules = use.flatMap((g) => g.rules).map((r) => ({ ...r, path: norm(r.path) })).map((r) => ({ ...r, fits: glob(r.path) }));
   return {
     delay: Math.max(0, ...use.map((g) => g.delay)),
     allows(url) {
       const u = new URL(url), at = norm(u.pathname + u.search);
       if (u.pathname === '/robots.txt') return true;
-      const hits = rules.filter((r) => r.re.test(at)).sort((a, b) => b.path.length - a.path.length || b.yes - a.yes);
+      const hits = rules.filter((r) => r.fits(at)).sort((a, b) => b.path.length - a.path.length || b.yes - a.yes);
       return hits[0]?.yes ?? true;
     },
+  };
+}
+/** "*" is anything, "$" at the end is the end. The file is a stranger's: a pattern with many stars, made into a RegExp, would keep all of Bob busy
+ *  for minutes. So its pieces are looked for one after the other: the first place of each will do. @returns (path) -> whether it begins like that */
+function glob(path) {
+  const end = path.endsWith('$'), [first, ...rest] = (end ? path.slice(0, -1) : path).split(/\*+/), last = end ? rest.pop() : undefined;
+  return (at) => {
+    if (!at.startsWith(first)) return false;
+    let i = first.length;
+    for (const piece of rest) {
+      const found = at.indexOf(piece, i);
+      if (found < 0) return false;
+      i = found + piece.length;
+    }
+    if (!end) return true;
+    return last === undefined ? i === at.length : at.length - last.length >= i && at.endsWith(last);
   };
 }
 /** %7E and ~ are the same place. */

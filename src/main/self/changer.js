@@ -125,8 +125,10 @@ module.exports = (ctx) => {
     const still = items.filter((i) => same(read.get(i.e), i.from)), got = still.length ? await set(still, { back: true }) : { did: [], same: [], left: [] };
     const moved = items.length - still.length;
     if (got.did.length) {
-      for (const { i } of items) i.back = !redo;
-      change.undone = change.items.every((i) => i.back) ? Date.now() : 0;
+      // What was refused or could not be changed is still open. What they have set otherwise since is theirs, and settled.
+      const done = new Set([...got.did, ...got.same].map((x) => x.e)), theirs = new Set(items.filter((x) => !still.includes(x)).map((x) => x.i));
+      for (const { i, e } of still) if (done.has(e)) i.back = !redo;
+      change.undone = change.items.every((i) => i.back || theirs.has(i)) && change.items.some((i) => i.back) ? Date.now() : 0;
       const { journal } = history() || {}, { entry } = change;
       if (journal?.jobs.includes(entry)) {
         for (const s of entry.steps) if (s.op === 'self') journal.mark(entry, s, { items: s.items, undone: !!change.undone });
@@ -140,10 +142,11 @@ module.exports = (ctx) => {
   }
   /** The same for one step, as the history asks for it. See `others` in parts/undo.js. */
   function step({ items }, { redo }) {
-    const list = items.filter((i) => by(i.k)).map((i) => ({ e: by(i.k), from: redo ? i.was : i.now, to: redo ? i.now : i.was })), still = list.filter((i) => same(read.get(i.e), i.from));
+    const list = items.filter((i) => by(i.k)).map((i) => ({ i, e: by(i.k), from: redo ? i.was : i.now, to: redo ? i.now : i.was })), still = list.filter((i) => same(read.get(i.e), i.from));
     if (!still.length) return { why: `you have changed ${list.length === 1 ? `“${list[0].e.name}”` : 'those settings'} since` };
     return { act: async () => {
       const { did, left } = await set(still, { back: true });
+      for (const { i, e } of still) if (did.some((x) => x.e === e)) i.back = !redo;
       if (!did.length) throw new Error(left[0]?.why.replace(/\.$/, '') || 'that could not be changed');
     } };
   }

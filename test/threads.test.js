@@ -129,3 +129,17 @@ test('a drawing stands beside the window that he works in, on another monitor, o
   assert.equal(await r.over(), 40);
   assert.ok(!r.big.some((b) => /water cycle/i.test(b.said)));
 });
+
+test('a drawing that they have let go of is never put on the board', async (t) => {
+  const { agent, talk, ctx } = await shown(t), drawn = [];
+  agent.sketch = { draft: true, begin: (h) => drawn.push(h), add() {}, finish() {} };
+  ctx.parts ||= {};
+  ctx.parts.canvas ||= {};
+  const ctl = new AbortController(), going = talk.answers.board('a cycle', ['x'], ctl.signal);
+  await sleep(20);
+  ctl.abort(); // while the job itself is drawing
+  agent.sketch.draft = false;
+  assert.equal(await going, false);
+  assert.equal(await talk.answers.board('a cycle', ['x'], ctl.signal), false);
+  assert.deepEqual(drawn, []);
+});

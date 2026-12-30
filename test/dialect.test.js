@@ -41,6 +41,17 @@ test('names, quotes, and what is to be typed, written, sent or explained are lef
   assert.ok(first('mind me the morn tae get ma da a wee cake').includes('remind me tomorrow to get ma da a wee cake'), JSON.stringify(first('mind me the morn tae get ma da a wee cake')));
 });
 
+test('letters that stand for something, artists and what goes on a list are no dialect; dialect still is', async (t) => {
+  for (const s of ['Add VAT to the invoice', 'Restart the WAN port', 'Open the MSG file', 'Play Sam Smith', 'play Sam Cooke', 'play sam smith songs', 'Cal Newport is on', 'Cal is late', 'Wan Chai', 'the vat return for June']) assert.equal(spell(s), s);
+  for (const [said, is] of [['play sam music', 'play some music'], ['I wan some music', 'I want some music'], ['close dat wan', 'close that one'], ['Vat time is it', 'What time is it'], ['Vat is the veather', 'What is the weather'], ['gimme the vol', 'give me the volume'], ['whats on my cal tmrw', 'whats on my calendar tomorrow'], ['GIMME THE VOL', 'Give me THE volume']]) assert.equal(spell(said), is);
+  const b = await bench(t), { talk } = b;
+  const read = (text) => { Object.assign(talk, { last: null, held: null, answered: null, said: null }); return talk.reading(talk.heardAs(text).text).text; };
+  for (const s of ['Play Sam Smith', 'Add VAT to my list', 'Add MSG to the shopping list']) assert.equal(read(s), s);
+  assert.equal(read('add ting to the list'), 'add ting to my list', 'what is to stand there is theirs');
+  assert.match(read('gimme some music'), /^play some music/);
+  assert.match(read('finna turn it up'), /^turn the volume up/);
+});
+
 test('no reading makes something risky of a sentence that did not order it', () => {
   const risky = /^(?:close|quit|force|shut|turn off|restart|put the computer|lock|delete|empty|send|buy|pay)\b/i;
   for (const s of ['the boss shut that window yesterday', 'she binned that file', 'should I shut this window', 'don’t close that tab', 'never bin that', 'gonnae no shut that window', 'dinnae shut the tab', 'don’t you dare bin that', 'if I shut the computer down will I lose it', 'the wifi cut off', 'I closed the tab', 'he told me to lock the computer', 'we need to get rid of the tab in the spreadsheet', 'put it to bed', 'close to the window', 'lock in the price', 'kill time', 'leave the tab open', 'bin day is tomorrow', 'my computer keeps shutting down', 'he finna close the shop', 'y’all closing the shop'])
