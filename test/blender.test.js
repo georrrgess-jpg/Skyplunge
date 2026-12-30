@@ -37,7 +37,7 @@ test('a source is looked at before Blender starts', () => {
 
 test('the words of the kit that the model is told are really there', () => {
   const names = new Set(fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'craft', 'blender', 'bob', '__init__.py'), 'utf8').match(/\b[a-z_]+\b/g));
-  const told = tool.brief.slice(tool.brief.indexOf('WHAT SOLIDS TAKE'), tool.brief.indexOf('OPTIONS,'));
+  const told = [tool.brief.slice(tool.brief.indexOf('WHAT SOLIDS TAKE'), tool.brief.indexOf('OPTIONS,')), ...tool.more.map((m) => m.text)].join('\n');
   for (const [, name] of told.matchAll(/(?:^|[\s;:])([a-z_]+)\(/g)) if (!['lambda', 'mat'].includes(name)) assert.ok(names.has(name), `${name} is not in the kit`);
 });
 
