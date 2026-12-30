@@ -10,8 +10,9 @@ const { read, writeSync } = require('../safe-file');
 const MOST = 60;
 const EARLIER = 'Earlier versions'; // in the folder of the thing
 const BEFORE = 8; // versions of one thing that can be brought back
+const HELD = new Set(['EBUSY', 'EPERM', 'EACCES']); // it is open in another program
 const INPUTS = 60 << 20; // what lay beside a source is copied as long as it is no larger than this in all
-const nameOf = (title) => String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '').replace(/^(?:con|prn|aux|nul|com\d|lpt\d)$/i, '$& from Bob') || 'Made by Bob';
+const nameOf = (title) => String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '').replace(/^(?:con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i, '$& from Bob') || 'Made by Bob';
 const stamp = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
 
 class Shelf {
@@ -21,7 +22,14 @@ class Shelf {
     this.all = null;
   }
 
-  list() { return (this.all ||= (read(this.file)?.made || []).filter((p) => p && p.id && p.tool)); }
+  /** One written by another version of Bob, or by a hand, may lack something: whatever is asked about every sentence must not trip over it. */
+  list() {
+    const made = this.all ? null : read(this.file)?.made, text = (s, or = '') => (typeof s === 'string' && s ? s : or);
+    return (this.all ||= (Array.isArray(made) ? made : []).filter((p) => p && text(p.id) && text(p.tool)).map((p) => {
+      const files = (Array.isArray(p.files) ? p.files : []).filter((f) => text(f?.path));
+      return { ...p, title: text(p.title, nameOf(text(p.request))), source: text(p.source), files, folder: text(p.folder, files[0] ? path.dirname(files[0].path) : ''), version: p.version > 0 ? p.version : 1 };
+    }));
+  }
   get(id) { return this.list().find((p) => p.id === id) || null; }
   save() { fs.mkdirSync(this.dir, { recursive: true }); writeSync(this.file, JSON.stringify({ made: this.list() })); }
 
@@ -40,58 +48,97 @@ class Shelf {
    * @param note(file) is told of each file, for undoing
    * @param made what ./maker.js gives, and inputs: what lay beside the source, see ./inputs.js. A file may name a `folder` within
    *   that of the thing: “Stems”, or “src/pages”
+   * It is all or nothing: when the disk is full or they press stop in the middle, everything lies as it did before.
    * @returns the entry { id, tool, title, request, source, options, folder, files: [{ path, what, stamp }], picture, score, at, version, inputs }
    */
-  async put({ tool, title, request, source, options, files, pictures = [], facts, score, findings, inputs = [], versions = [] }, { project = null, whole = false, note = async () => {} } = {}) {
-    const known = (x) => project.theirs?.[x.path] ?? x.stamp; // as it was when the source was last read
-    const lost = whole && project && project.files.some((x) => fs.existsSync(x.path) && stamp(x.path) !== known(x));
-    let folder = project && !lost && fs.existsSync(project.folder) ? project.folder : '';
-    for (let n = 1; !folder; n++) {
-      const at = path.join(this.home(), n === 1 ? nameOf(title) : `${nameOf(title)} ${n}`);
-      if (!fs.existsSync(at)) await fsp.mkdir((folder = at), { recursive: true });
+  async put(thing, { note = async () => {}, ...how } = {}) {
+    const back = []; // what takes each step back
+    let entry;
+    try {
+      entry = await this.lay(thing, how, back);
+    } catch (e) {
+      for (const undo of back.reverse()) try { await undo(); } catch {}
+      if (e.held && !how.fresh) return this.put(thing, { note, ...how, fresh: true });
+      throw e;
     }
-    const version = (project?.version || 0) + 1, out = [];
+    for (const f of entry.fresh) await Promise.resolve(note(f)).catch((e) => console.error('Shelf:', e.message));
+    return entry.entry;
+  }
+
+  /** @param fresh a folder of its own, as a file in the old one is held by another program  @param back steps to take it back are added here */
+  async lay({ tool, title, request, source, options, files, pictures = [], facts, score, findings, inputs = [], versions = [] }, { project = null, whole = false, fresh = false, signal = null }, back) {
+    const now = project && this.get(project.id), going = () => { if (signal?.aborted) throw new Error('stopped'); };
+    if (now && now.version > project.version) project = now; // another job has changed it meanwhile: that version is kept as well
+    const known = (x) => project.theirs?.[x.path] ?? x.stamp; // as it was when the source was last read
+    const lost = whole && project && (fresh || project.files.some((x) => fs.existsSync(x.path) && stamp(x.path) !== known(x)));
+    const room = (dir) => { // one after the other, so that those that are new are known
+      if (fs.existsSync(dir)) return;
+      room(path.dirname(dir));
+      fs.mkdirSync(dir);
+      back.push(() => fs.rmdirSync(dir)); // only when nothing is in it
+    };
+    let folder = project && !lost && fs.existsSync(project.folder) ? project.folder : '';
+    if (!folder) fs.mkdirSync(this.home(), { recursive: true });
+    for (let n = 1; !folder; n++) { // looked for and made in one go: another job may be putting away one of the same name
+      const at = path.join(this.home(), n === 1 ? nameOf(title) : `${nameOf(title)} ${n}`);
+      if (!fs.existsSync(at)) room((folder = at));
+    }
+    const version = (project?.version || 0) + 1, out = [], added = [];
     for (const f of files) {
+      going();
       const { name, ext } = path.parse(f.name || f.path), base = nameOf(name.replace(project && !whole ? / v\d+$/ : /$^/, '')), sub = String(f.folder || '').split(/[\\/]/).filter(Boolean).map(nameOf).join(path.sep);
       const at = path.join(sub, `${base}${ext}`), into = path.join(folder, sub), before = project?.files.find((x) => path.relative(project.folder, x.path).toLowerCase() === at.toLowerCase()), about = { what: f.what || '', ...(f.kind && { kind: f.kind }) };
       let to = path.join(folder, at);
-      if (sub) await fsp.mkdir(into, { recursive: true });
-      if (whole && fs.existsSync(to) && fs.readFileSync(to).equals(fs.readFileSync(f.path))) { out.push({ path: to, ...about, stamp: stamp(to) }); continue; }
+      if (sub) room(into);
+      const same = () => { try { return fs.readFileSync(to).equals(fs.readFileSync(f.path)); } catch (e) { throw HELD.has(e.code) ? Object.assign(e, { held: true }) : e; } };
+      if (whole && fs.existsSync(to) && same()) { out.push({ path: to, ...about, stamp: stamp(to) }); continue; }
       if (fs.existsSync(to)) {
         if (before && stamp(to) === known(before)) { // still as Bob made it, or what they changed is in the new one: the old one is kept beside it
           const old = path.join(folder, EARLIER, sub, `${base} v${project.version}${ext}`);
-          await fsp.mkdir(path.dirname(old), { recursive: true });
-          if (!fs.existsSync(old)) await fsp.rename(to, old);
+          room(path.dirname(old));
+          if (!fs.existsSync(old)) await fsp.rename(to, old).then(() => back.push(() => fs.renameSync(old, to)), (e) => {
+            if (!HELD.has(e.code)) throw e;
+            if (whole) throw Object.assign(e, { held: true }); // its files belong together, so none may go by another name
+          }); // else the new one lies beside it, as when they had changed it
         }
         for (let n = version; fs.existsSync(to); n++) to = path.join(into, `${base} v${n}${ext}`);
       }
-      await fsp.copyFile(f.path, to, fs.constants.COPYFILE_EXCL);
+      await fsp.copyFile(f.path, to, fs.constants.COPYFILE_EXCL).catch((e) => {
+        if (e.code !== 'EEXIST') fs.rmSync(to, { force: true }); // half of it may be there
+        throw e;
+      });
+      back.push(() => fs.rmSync(to, { force: true }));
       out.push({ path: to, ...about, stamp: stamp(to) });
-      await note(to);
+      added.push(to);
     }
+    going();
     const id = project?.id || `${this.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    let picture = '';
-    if (pictures[0]) {
-      picture = path.join(this.dir, `${id}${path.extname(pictures[0])}`);
-      await fsp.mkdir(this.dir, { recursive: true });
-      await fsp.copyFile(pictures[0], picture);
-    }
-    if (project) this.keepBefore(project);
+    // The thing itself is there now. What only Bob needs may fail, and is known until he is closed all the same.
+    const own = (go) => { try { return go(); } catch (e) { return void console.error('Shelf:', e.message); } };
+    const picture = (pictures[0] && own(() => {
+      const to = path.join(this.dir, `${id}${path.extname(pictures[0])}`);
+      fs.mkdirSync(this.dir, { recursive: true });
+      fs.copyFileSync(pictures[0], to);
+      return to;
+    })) || '';
+    if (project) own(() => this.keepBefore(project));
     const entry = { id, tool, title: project?.title || title, brief: project?.brief || request, request, source, options, folder, files: out, picture, facts, score: score ?? null, findings: findings || [], at: this.now(), version };
-    const lay = this.keepInputs(id, inputs);
+    const lay = own(() => this.keepInputs(id, inputs)) || [];
     if (lay.length) entry.inputs = lay;
     // Of a first version the drafts are what can still be chosen between.
-    if (!project && versions.length > 1) this.writeBefore(id, versions.slice(0, BEFORE).map((v) => ({ draft: v.n, source: v.source, options: v.options, facts: v.facts, score: v.score })));
-    this.all = [entry, ...this.list().filter((p) => p.id !== id)].slice(0, MOST);
-    this.save();
-    return entry;
+    if (!project && versions.length > 1) own(() => this.writeBefore(id, versions.slice(0, BEFORE).map((v) => ({ draft: v.n, source: v.source, options: v.options, facts: v.facts, score: v.score }))));
+    const all = [entry, ...this.list().filter((p) => p.id !== id)];
+    this.all = all.slice(0, MOST);
+    own(() => this.save());
+    for (const p of all.slice(MOST)) this.wipe(p); // nobody could find it any more, to delete it
+    return { entry, fresh: added };
   }
 
   /** What belongs to one thing and is too much for the list. */
   own(id) { return path.join(this.dir, id.replace(/[^\w-]/g, '')); }
 
   /** @returns [{ version, … }] or [{ draft, … }], each with its source, the oldest first */
-  before(id) { return read(path.join(this.own(id), 'before.json'))?.versions || []; }
+  before(id) { const all = read(path.join(this.own(id), 'before.json'))?.versions; return (Array.isArray(all) ? all : []).filter((v) => v && (v.version || v.draft)); }
   writeBefore(id, versions) {
     fs.mkdirSync(this.own(id), { recursive: true });
     writeSync(path.join(this.own(id), 'before.json'), JSON.stringify({ versions }));
@@ -138,10 +185,14 @@ class Shelf {
     const p = this.get(id);
     if (!p) return false;
     this.all = this.list().filter((x) => x !== p);
-    if (p.picture) try { fs.unlinkSync(p.picture); } catch {}
-    try { fs.rmSync(this.own(id), { recursive: true, force: true }); } catch {}
+    this.wipe(p);
     this.save();
     return true;
+  }
+  /** What he keeps of one thing beside the list. */
+  wipe(p) {
+    if (p.picture) try { fs.unlinkSync(p.picture); } catch {}
+    try { fs.rmSync(this.own(p.id), { recursive: true, force: true }); } catch {}
   }
 }
 
