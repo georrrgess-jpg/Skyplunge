@@ -97,7 +97,7 @@ test('a script is tried after a question that says what it does, and not without
   assert.deepEqual(r.files.map((f) => path.basename(f.path)), ['find.js', 'README.md'], 'made-up files are not handed over');
   const no = await make(t, DUPES.replace('EXTRA', ''), options, async () => false);
   assert.equal(no.report.trial, null);
-  assert.match(no.tell.join(' '), /haven’t run it/);
+  assert.match(no.tells.join(' '), /haven’t run it/);
   for (const bad of ["fs.writeFileSync('../../out.txt', '1');", "require('child_process').execSync('echo 1');", "fs.readFileSync(require('os').tmpdir() + '/../etc/hostname');", "fetch('http://127.0.0.1:9');", "require('net').connect(9);"]) {
     const x = await make(t, DUPES.replace('EXTRA', bad), options, async () => true);
     assert.notEqual(x.report.trial.code, 0, bad);

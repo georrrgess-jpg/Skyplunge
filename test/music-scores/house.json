@@ -1,0 +1,16 @@
+{ "genre": "house", "tempo": 124, "key": "A minor",
+ "chords": { "main": "Am9 | Am9 | Fmaj7 | G6" },
+ "tracks": {
+  "drums": { "kit": "909", "patterns": {
+    "a": { "kick": "X...X...X...X...", "clap": "....x.......x...", "openhat": "..x...x...x...x.", "hat": "o.oxo.oxo.oxo.ox", "shaker": "x.o.x.o.x.o.x.oo" } } },
+  "bass": { "sound": "house bass", "patterns": { "a": ".:2 1:2 .:1 1:1 8:2 .:2 1:2 .:1 5:1 7:2 | .:2 1:2 .:1 1:1 8:2 .:2 5:2 1:4" } },
+  "stab": { "sound": "house stab", "patterns": { "a": ".:3 x:2* .:3 x:2* .:6 | .:3 x:2* .:5 x:2* .:4" } },
+  "rhodes": { "sound": "electric piano", "vol": -2, "patterns": { "a": "x:16" } },
+  "vox": { "sound": "vocal chop", "patterns": { "a": "e5:2 .:2 c5:2 d5:4 .:6 | .:4 a4:2 c5:2 e5:4 .:4" } },
+  "pad": { "sound": "warm pad", "patterns": { "a": "x:16" } } },
+ "sections": [
+  { "name": "Intro", "bars": 8, "play": { "drums": "a -clap -openhat", "stab": "a" }, "auto": { "stab": { "cutoff": [300, 4000] } } },
+  { "name": "Groove", "bars": 8, "play": { "drums": "a", "bass": "a", "stab": "a" }, "fill": true },
+  { "name": "Break", "bars": 8, "play": { "pad": "a", "rhodes": "a", "vox": "a" }, "fx": "downlifter riser4" },
+  { "name": "Drop", "bars": 16, "play": { "drums": "a", "bass": "a", "stab": "a", "vox": "a", "pad": "a" }, "fx": "impact crash", "fill": true },
+  { "name": "Outro", "bars": 8, "play": { "drums": "a -clap", "bass": "a" } } ] }

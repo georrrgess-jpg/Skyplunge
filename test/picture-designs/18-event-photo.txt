@@ -1,0 +1,12 @@
+request: a facebook event cover for our pet photo day with my picture {PHOTO}, saturday 7 march at the Corner Studio
+title: Pet photo day
+options: size=event
+<style>
+.pic{position:absolute;right:0;top:0;width:52cqw;height:100cqh;object-fit:cover}
+.words{position:absolute;left:5cqw;top:12cqh;bottom:12cqh;width:41cqw;display:flex;flex-direction:column}
+h1{font-size:17.5cqmin;line-height:.94;letter-spacing:-.025em;font-weight:800}
+</style>
+<page size="event" fonts="Bricolage Grotesque + Onest" ground="#ffd9c2" ink="#3a1430" accent="#c22f5d">
+<img class="pic" src="{PHOTO}" alt="A cat looking at the camera" data-layer="Photo">
+<div class="words"><h1 data-layer="Title">Pet photo day</h1><p class="push t4" style="font-weight:600" data-layer="Details">Saturday 7 March<br>Corner Studio</p></div>
+</page>

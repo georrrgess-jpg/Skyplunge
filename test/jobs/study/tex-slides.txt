@@ -1,0 +1,99 @@
+tool: latex
+wish: make a beamer presentation on binary search for my programming class
+=====
+title: Binary search
+```latex
+\documentclass[aspectratio=169,11pt]{beamer}
+\usetheme{default}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,tikz,listings,booktabs}
+\definecolor{ink}{HTML}{1C2330}
+\definecolor{mark}{HTML}{0B6E99}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{structure}{fg=mark}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{\hfill\footnotesize\insertframenumber\hspace*{4mm}\vspace{3mm}}
+\lstset{language=Python,basicstyle=\ttfamily\small,keywordstyle=\color{mark}\bfseries,showstringspaces=false}
+\newcommand{\cells}[3]{% low, middle, high
+  \begin{tikzpicture}[x=1cm,y=1cm]
+    \foreach \v [count=\i from 0] in {2,5,8,12,16,23,38,56,72,91} {
+      \pgfmathtruncatemacro{\inside}{(\i>=#1) && (\i<=#3)}
+      \ifnum\inside=1 \draw[fill=mark!12] (\i,0) rectangle ++(1,1); \else \draw[black!25] (\i,0) rectangle ++(1,1); \fi
+      \ifnum\i=#2 \draw[fill=mark!55] (\i,0) rectangle ++(1,1); \fi
+      \node at (\i+0.5,0.5) {\v};
+      \node[font=\footnotesize,black!60] at (\i+0.5,-0.3) {\i};
+    }
+  \end{tikzpicture}}
+\title{Binary Search}
+\subtitle{How to find one name among a million in 20 looks}
+\author{[[your name]]}
+\date{[[class and date]]}
+\begin{document}
+\begin{frame}[plain]\titlepage\end{frame}
+\begin{frame}{Looking at everything takes too long}
+  Finding a number in a list of $n$ items, one by one:
+  \begin{itemize}
+    \item on average $n/2$ looks, at worst $n$
+    \item one million items: up to 1\,000\,000 looks
+  \end{itemize}
+  \vfill If the list is \alert{sorted}, each look can tell us much more.
+\end{frame}
+\begin{frame}{Each look throws away half of the list}
+  We search for 23. The middle is 16, which is too small.\par\medskip
+  \cells{0}{4}{9}\par\bigskip
+  So 23 can only be to the right.\par\medskip
+  \cells{5}{7}{9}
+\end{frame}
+\begin{frame}{After three looks it is found}
+  56 is too large, so only 23 and 38 are left.\par\medskip
+  \cells{5}{5}{6}\par\bigskip
+  The middle of 5 and 6, rounded down, is 5: there it is.
+\end{frame}
+\begin{frame}[fragile]{The program is eleven lines long}
+\begin{lstlisting}
+def find(items, wanted):
+    low, high = 0, len(items) - 1
+    while low <= high:
+        middle = (low + high) // 2
+        if items[middle] == wanted:
+            return middle
+        if items[middle] < wanted:
+            low = middle + 1
+        else:
+            high = middle - 1
+    return -1
+\end{lstlisting}
+\end{frame}
+\begin{frame}{Twice as many items cost only one more look}
+  \centering
+  \begin{tabular}{rrr}
+    \toprule
+    Items & One by one, at worst & Binary search, at worst \\
+    \midrule
+    10 & 10 & 4 \\
+    1\,000 & 1\,000 & 10 \\
+    1\,000\,000 & 1\,000\,000 & 20 \\
+    \bottomrule
+  \end{tabular}
+  \par\bigskip
+  With $k$ looks we can search $2^k - 1$ items, so $k = \lceil \log_2 (n+1) \rceil$.
+\end{frame}
+\begin{frame}{Three mistakes that everybody makes once}
+  \begin{enumerate}
+    \item The list is not sorted: the answer is simply wrong.
+    \item \texttt{low < high} instead of \texttt{low <= high}: the last item is never looked at.
+    \item \texttt{low = middle}: the program may run forever.
+  \end{enumerate}
+\end{frame}
+\begin{frame}{Remember: sorted list, look in the middle, drop half}
+  \begin{itemize}
+    \item It only works on sorted lists.
+    \item It needs about $\log_2 n$ looks.
+    \item Sorting first pays off if you search often.
+  \end{itemize}
+  \vfill\structure{Try it:} which items are looked at when you search for 72?
+\end{frame}
+\end{document}
+```

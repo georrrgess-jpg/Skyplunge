@@ -213,6 +213,7 @@ module.exports = (ctx) => {
     order: 7.081,
     match(text, { practice, wasAsked = false, running = false } = {}) {
       if (!text || text.length > TOO_LONG) return null;
+      if (/\bthumbnails?\b/i.test(text) && require('../craft/picture/wishes').wants(text)) return null; // a picture for a video is designed, see ./craft.js
       const s = made && !practice ? made.session : null, l = made && !practice ? made.lesson : null;
       if (l && !running) {
         if (l.phase === 'choose' && wasAsked) { const go = l.chapterOf(text); if (go) return { care: 'soon', run: () => run(() => l.read(l.player, go), text) }; }

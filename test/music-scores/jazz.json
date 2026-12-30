@@ -1,0 +1,13 @@
+{ "genre": "jazz", "tempo": 128, "key": "Bb major",
+ "chords": { "main": "Cm9 | F13 | Bbmaj9 | G7b9", "b": "Ebmaj7 | Ab9 | Dm7 G7 | Cm7 F7" },
+ "tracks": {
+  "drums": { "kit": "jazz", "patterns": { "a": { "ride": "x...x.x.x...x.x.", "hat": "....x.......x...", "kick": "o...o...o...o...", "snare": "..........o.....|......o........." } } },
+  "bass": { "sound": "upright bass", "patterns": { "a": "auto walking" } },
+  "piano": { "sound": "piano", "patterns": { "a": ".:6 x:2* .:4 x:4? | x:3* .:7 x:2* .:4" } },
+  "vibes": { "sound": "vibraphone", "patterns": { "a": ".:2 g4:2 bb4:2 d5:2 eb5:4 d5:2 c5:2 | a4:6 g4:2 f4:8 | .:2 d5:2 f5:2 a5:2 g5:4 f5:4 | b4:6 ab4:2 g4:4 .:4" } } },
+ "sections": [
+  { "name": "Intro", "bars": 4, "chords": "main", "play": { "bass": "a", "drums": "a -kick -snare" } },
+  { "name": "Head", "bars": 8, "chords": "main", "play": { "drums": "a", "bass": "a", "piano": "a", "vibes": "a" } },
+  { "name": "Bridge", "bars": 8, "chords": "b", "play": { "drums": "a", "bass": "a", "piano": "a" } },
+  { "again": "Head", "name": "Head 2" },
+  { "name": "End", "bars": 2, "chords": "Bbmaj9", "play": { "piano": "auto hold", "vibes": "auto hold", "bass": "auto root" } } ] }

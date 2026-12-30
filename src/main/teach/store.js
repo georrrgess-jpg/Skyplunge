@@ -7,8 +7,10 @@ const { read, write, writeSync } = require('../safe-file');
 const { check, visible, gaps, valueOf, filledIn, MOST } = require('./lines');
 const { READY } = require('./ready');
 const know = require('../video/knowhow');
+const keep = require('../master/keep');
+const { added } = require('../master/grade');
 
-const KINDS = new Set(['text', 'date', 'amount', 'file']);
+const KINDS = new Set(['text', 'date', 'amount', 'file', 'choice', 'folder', 'number']);
 const MOST_SKILLS = 200, FILE_KIND = 'bob-skill';
 const tidyText = (s, most) => visible(String(s ?? '')).replace(/[|{}\s]+/g, ' ').trim().slice(0, most);
 
@@ -23,12 +25,14 @@ function proper(raw, { from = '' } = {}) {
   if (!Array.isArray(raw.lines) || !raw.lines.length) throw new Error('This skill has no steps.');
   if (raw.lines.length > MOST.lines) throw new Error(`A skill can have ${MOST.lines} steps at most.`);
   const lines = raw.lines.map((l) => (check(l, { from }), l.trim()));
-  const used = new Set(lines.flatMap(gaps)), params = [];
+  // What was understood of it, see ../master. A skill from before that has none, and works as it always did.
+  const master = keep.proper(raw.master, lines, { from });
+  const used = new Set([...lines.flatMap(gaps), ...keep.gapsIn(master)]), params = [];
   for (const p of (Array.isArray(raw.params) ? raw.params : []).slice(0, MOST.params)) {
     if (!p || !/^[a-z][a-z0-9_]{0,23}$/.test(p.key) || !used.has(p.key) || params.some((x) => x.key === p.key)) continue;
     const kind = KINDS.has(p.kind) ? p.kind : 'text';
     if (kind === 'date' && !/^(?=.*[YM])[YMD\s,./-]{2,20}$/.test(p.format || '')) throw new Error('One of the dates in this skill is written in a way I don’t know.');
-    params.push({ key: p.key, label: tidyText(p.label, 40) || p.key, kind, value: visible(String(p.value ?? '')).trim().slice(0, 600), ask: !!p.ask, ...(kind === 'date' ? { format: p.format } : {}) });
+    params.push({ key: p.key, label: tidyText(p.label, 40) || p.key, kind, value: visible(String(p.value ?? '')).trim().slice(0, 600), ask: !!p.ask, ...(kind === 'date' ? { format: p.format } : {}), ...belongs(p, raw.params, from) });
   }
   for (const k of used) if (!params.some((p) => p.key === k)) throw new Error(`The skill has a gap called “${k}” that nothing is said about.`);
   // What a gap is filled with when nobody says anything is part of the step: "key {a}" is fine, and with "win+r" in it it is not.
@@ -37,7 +41,15 @@ function proper(raw, { from = '' } = {}) {
   // What he has learned from a video about each step, see ../video/knowhow.js. Somebody else's program is another one.
   const learned = lines.map((l) => /^learned\s+(s\d+)/i.exec(l)?.[1]).filter(Boolean), how = learned.length ? know.proper(raw.how) : null;
   if (learned.some((id) => !how?.steps.some((s) => s.id === id))) throw new Error('One of the steps from the video is no longer known.');
-  return { name, about: tidyText(raw.about, 160), wordings, lines, params, ...(how ? { how } : {}) };
+  return { name, about: tidyText(raw.about, 160), wordings, lines, params, ...(how ? { how } : {}), ...(master ? { master } : {}) };
+}
+/** How a value goes with another one: "beach small" follows from the file "beach.jpg", ".png" from the format. */
+function belongs(p, all, from) {
+  const other = (k) => k !== p.key && all.some((x) => x?.key === k), short = (s, n) => visible(String(s)).trim().slice(0, n);
+  return {
+    ...(p.of && other(p.of) && typeof p.like === 'string' && p.like.includes('{}') ? { of: p.of, like: short(p.like, 200) } : {}), ...(p.ends && other(p.ends) ? { ends: p.ends } : {}), ...(p.source ? { source: true } : {}), ...(p.dir ? { dir: short(p.dir, 200) } : {}),
+    ...(Array.isArray(p.options) && p.options.length ? { options: p.options.slice(0, 20).map((o) => tidyText(o, 60)).filter(Boolean) } : {}), ...(from !== 'file' && p.src?.file ? { src: { file: short(p.src.file, 300), column: short(p.src.column || '', 60), row: Number(p.src.row) || 0 } } : {}),
+  };
 }
 
 /** Events: 'changed' */
@@ -128,7 +140,9 @@ class Skills extends EventEmitter {
     if (!s) throw new Error('This skill is no longer there.');
     if (change.name !== undefined && this.named(change.name) && this.named(change.name) !== s) throw new Error('Another skill has that name already.');
     // One from a file stays under its stricter rules, or a change could smuggle in what the import refused.
-    const next = proper({ ...s, ...change }, { from: s.from });
+    const master = change.master === undefined && change.lines && s.master ? keep.refit(s.master, s.lines, change.lines) : change.master === undefined ? s.master : change.master;
+    const next = proper({ ...s, ...change, master }, { from: s.from });
+    if (!next.master) delete s.master;
     Object.assign(s, next);
     if (change.lines) delete s.better;
     this.changed();
@@ -139,7 +153,9 @@ class Skills extends EventEmitter {
   offer(id, { lines, params }) {
     const s = this.get(id);
     if (!s) return false;
-    s.better = { ...proper({ ...s, lines, params: params || s.params }, { from: s.from }), at: Date.now() };
+    // It is the same skill with other steps: what he knows of its stages is not needed twice.
+    const { master, ...way } = proper({ ...s, master: s.master && keep.refit(s.master, s.lines, lines), lines, params: params || s.params }, { from: s.from });
+    s.better = { ...way, at: Date.now() };
     this.changed();
     return true;
   }
@@ -149,14 +165,17 @@ class Skills extends EventEmitter {
     if (!s?.better) return null;
     const { lines, params } = s.better;
     delete s.better;
-    if (yes) Object.assign(s, { lines, params });
+    if (yes) Object.assign(s, { lines, params, ...(s.master ? { master: keep.proper(keep.refit(s.master, s.lines, lines), lines, { from: s.from }) || undefined } : {}) });
     this.changed();
     return s;
   }
 
-  ran(id) {
+  /** @param run how it went, see ../master/grade.js */
+  ran(id, run = null) {
     const s = this.get(id);
     if (!s) return;
+    if (run && s.master) s.master.runs = added(s.master.runs, run);
+    if (run?.trial) return this.changed();
     s.runs++;
     s.last = Date.now();
     this.changed();
@@ -185,7 +204,7 @@ class Skills extends EventEmitter {
 }
 
 /** For somebody else: what it does, and none of what was filled in last time. */
-const pack = (s) => JSON.stringify({ kind: FILE_KIND, version: 1, name: s.name, about: s.about, wordings: s.wordings, lines: s.how ? s.lines.flatMap((l) => know.shared(l, s.how)) : s.lines, params: s.params.map((p) => ({ ...p, value: p.kind === 'date' || !p.ask ? p.value : '' })) }, null, 2);
+const pack = (s) => JSON.stringify({ kind: FILE_KIND, version: 1, name: s.name, about: s.about, wordings: s.wordings, lines: s.how ? s.lines.flatMap((l) => know.shared(l, s.how)) : s.lines, params: s.params.map(({ src, ...p }) => ({ ...p, value: p.kind === 'date' || !p.ask ? p.value : '' })), ...(s.master ? { master: keep.shared(s.master) } : {}) }, null, 2);
 
 /** @returns a skill out of a file, or throws with the reason */
 function unpack(text) {

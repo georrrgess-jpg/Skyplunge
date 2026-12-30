@@ -1,0 +1,79 @@
+theme: harbour
+footer: Quarterly review, Q3 2026
+by: Finance and operations
+date: 14 October 2026
+
+== cover
+title: Q3 grew by 12%, but margins need attention
+sub: Results, reasons, and three decisions for today
+
+== figures
+title: Sales are ahead of plan, profit is not
+- €8.4 m | sales | plan: €8.1 m
+- 31.2% | gross margin | plan: 34.0%
+- 94% | delivered on time | plan: 95%
+- 412 | new customers | plan: 380
+say: Every point of margin is worth €84,000 a quarter. We are missing almost three.
+
+== chart
+title: Growth comes from the north, the south has stalled
+kind: column
+unit: m €
+mark: Q3 2026
+| Region | Q3 2025 | Q3 2026
+| North | 2.6 | 3.5
+| West | 2.2 | 2.4
+| South | 1.8 | 1.7
+| Online | 0.9 | 0.8
+say: The north gained two large accounts. The south lost one and waited eleven weeks for a new sales lead.
+source: Sales ledger, 30 September 2026
+
+== chart
+title: Freight has eaten the margin since spring
+kind: stacked column
+unit: %
+| Month | Material | Labour | Freight
+| Apr | 41 | 19 | 6
+| Jun | 41 | 19 | 8
+| Aug | 42 | 19 | 10
+| Sep | 42 | 20 | 11
+figure: +5 pts
+say: Freight as a share of sales since April. Material and labour have hardly moved.
+source: Cost accounting
+
+== chart
+title: Half of the freight cost sits on one route
+source: Freight invoices, Q3 2026
+kind: doughnut
+unit: %
+mark: Rotterdam to Milan
+| Route | Share
+| Rotterdam to Milan | 49
+| Hamburg to Vienna | 22
+| Lyon to Madrid | 17
+| All others | 12
+say: The contract ends on 31 December. Three offers are on the table.
+
+== columns
+title: Three decisions we need today
+# Freight contract | truck
+Sign with the second bidder. Saves €210,000 a year.
+# Sales lead south | person
+Start on 1 November instead of January.
+# Prices | tag
+Raise small orders under €500 by 4%.
+
+== table
+title: With all three, margin returns to plan by spring
+mark: Gross margin
+| | Q3 2026 | Q4 2026 | Q1 2027
+| Sales, m € | 8.4 | 8.8 | 8.6
+| Freight, % of sales | 11 | 9 | 6
+| Gross margin, % | 31.2 | 32.6 | 34.1
+source: Forecast, finance team
+
+== close
+title: Decide today, see it in the numbers by March
+- Freight | Sign with the second bidder
+- People | Sales lead south from 1 November
+- Prices | 4% more on small orders

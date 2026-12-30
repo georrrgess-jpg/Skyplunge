@@ -17,7 +17,7 @@ const SMALL_MS = 30e3, SMALL_CENTS = 2; // less than that is not worth a word be
 const CALL_MS = 30e3; // "I'll call you" makes no sense for something shorter
 const QUICKLY = 'Take the quickest way from here: the fewest further steps, no second look, and say what you left out.';
 const ENOUGH_NOW = 'That is enough. Finish now with `done` and what you have, and say in half a sentence what is missing.';
-const NAMES = { web: 'jobs in my browser', research: 'research', writing: 'writing', files: 'jobs with files', office: 'documents', windows: 'jobs in other windows', hands: 'jobs on your screen' };
+const NAMES = { web: 'jobs in my browser', research: 'research', writing: 'writing', files: 'jobs with files', office: 'documents', windows: 'jobs in other windows', hands: 'jobs on your screen', made: 'things I make in programs' };
 const APPS = { word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint', outlook: 'Outlook', chrome: 'Chrome', msedge: 'Edge', firefox: 'Firefox', explorer: 'File Explorer', code: 'VS Code', files: '' };
 const MANY = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
@@ -292,7 +292,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
   function kinds() {
     const by = new Map();
     for (const x of jobs.pace.all()) {
-      const app = APPS[x.program] ?? '', key = `${x.kind}|${app ? x.program : ''}`;
+      const app = APPS[x.program] ?? (x.kind === 'made' ? ctx.parts?.craft?.craft.tools.get(x.program)?.name || '' : ''), key = `${x.kind}|${app ? x.program : ''}`;
       if (!by.has(key)) by.set(key, { key, name: app ? (['office', 'files', 'windows'].includes(x.kind) ? app : `${NAMES[x.kind]}, ${app}`) : NAMES[x.kind], s: [], cents: [] });
       by.get(key).s.push(x.s);
       if (x.cents !== null) by.get(key).cents.push(x.cents);

@@ -285,7 +285,7 @@ module.exports = (ctx) => {
         throw new Error(now === from ? `${name} did not go back to the text from before, so I left it as it was` : `${name} did not go all the way back to the text from before. Please look at it there`);
       } };
     },
-    office: async (step, how) => ctx.parts.office?.inside.office.way(step, how) || no(`I can’t reach “${step.title}” any more`),
+    office: async (step, how) => (step.app === 'photoshop' ? ctx.parts.photoshop?.inside.shop : ctx.parts.office?.inside.office)?.way(step, how) || no(`I can’t reach “${step.title}” any more`),
     /** Only as long as the box still holds what Bob put there. */
     async field(step, { redo }) {
       const w = windowOf(step), name = title(step.title), [from, to] = redo ? [step.before, step.after] : [step.after, step.before];
@@ -661,5 +661,5 @@ module.exports = (ctx) => {
     if (job) journal.close(job);
   });
 
-  return { inside: { journal, some, watch, disk, diskOf, beside, done, forget, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job ? current() : null), settled: () => settling }, last: () => lastJob().target };
+  return { inside: { journal, some, watch, disk, diskOf, beside, done, forget, undoJob, back, where, takeBack, whatWasDone, current: () => (agent.running || job || alongside.getStore() ? current() : null), settled: () => settling }, last: () => lastJob().target };
 };

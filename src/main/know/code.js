@@ -8,7 +8,7 @@ const AGENT = /\bagents?\b|\bcopilot\b|\bcascade\b|\bcomposer\b|\b(?:the |its |w
 
 const programs = [
   {
-    key: 'vscode', exe: ['code', 'code - insiders', 'cursor', 'windsurf', 'devin', 'vscodium'], page: /(?:^| [-–—] )Visual Studio Code$/i, said: /\b(?:vs|visual studio) ?code\b|\b(?:cursor|windsurf|devin) (?:editor|ide|desktop)\b/i, ideas: CODING,
+    key: 'vscode', exe: ['code', 'code - insiders', 'cursor', 'windsurf', 'devin', 'vscodium'], page: /(?:^| [-–—] )Visual Studio Code$/i, said: /\b(?:vs|visual studio) ?code\b|\b(?:windsurf|devin) (?:editor|ide|desktop)\b/i, ideas: CODING,
     guide: 'VS Code. ctrl+shift+p runs any command by name, ctrl+p opens a file by name: enter only when it is on top of the list, then ctrl+g for a line. Put code in with `paste`: typing adds its own brackets. It may save by itself or not: ctrl+s, then ctrl+shift+m lists the problems.',
     more: [
       [/\b(?:find|search|where|everywhere|all files|replace|every)\b/i, 'ctrl+shift+f searches all files, ctrl+shift+h replaces in all, ctrl+h here.'],

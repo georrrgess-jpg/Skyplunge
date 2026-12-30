@@ -5,7 +5,7 @@
 // With the seconds go the cents, the program and the size, where those are known: numbers and the name of a program, so that
 // a big job in Excel is measured by other big jobs in Excel. What is made of them when somebody asks is in ./times.js.
 
-const KINDS = ['web', 'research', 'writing', 'files', 'office', 'windows', 'hands']; // nothing else is ever kept
+const KINDS = ['web', 'research', 'writing', 'files', 'office', 'windows', 'hands', 'made']; // nothing else is ever kept
 const KEEP = 60; // of each kind so many, the latest
 const LOOK = 40; // so many of them a range is made from
 const LATELY = 12; // and so many of them say what is usual
@@ -19,6 +19,7 @@ const LOOKS = /^(?:please )?(?:research|find|look|compare|check|investigate|sear
 const PROGRAMS = [['word', /\b(?:word|docx?)\b/i], ['excel', /\b(?:excel|(?:spread)?sheets?|workbook|xlsx)\b/i], ['powerpoint', /\b(?:power ?point|slides?|deck|pptx)\b/i], ['outlook', /\b(?:outlook|mails?|inbox)\b/i]];
 /** The program a job is in, as far as its name or its words tell, or ''. A name is kept, and never what stands in it. */
 function programOf(job, exe = '') {
+  if (job.kind === 'craft') return String(job.tool || '').toLowerCase().slice(0, 24);
   const said = PROGRAMS.find(([, re]) => re.test(job.text || ''))?.[0], name = String(job.program || exe || '').toLowerCase().replace(/\.exe$/, '');
   return said || (/^[\w][\w .+-]{0,23}$/.test(name) && !['web', 'think'].includes(job.kind) ? name : '');
 }
@@ -43,6 +44,7 @@ function sizeOf(job) {
 /** The kind of a job, or '' when nothing is to be learned from it. */
 function kindOf(job) {
   if (job.data?.files?.length && !job.spent?.usd) return ''; // written down here without anybody's help: that is over at once
+  if (job.kind === 'craft') return job.project ? '' : 'made'; // a change to a thing says little about how long a new one takes
   if (job.kind === 'web') return 'web';
   if (job.kind === 'think') return job.spent?.searches || LOOKS.test(job.text || '') ? 'research' : 'writing';
   if (job.kind === 'pc') return FILES.test(job.text || '') && !OFFICE.test(job.text) ? 'files' : OFFICE.test(job.text || '') ? 'office' : 'windows';
@@ -81,9 +83,9 @@ class Pace {
     this.save();
   }
 
-  /** @returns ms that one of this kind usually takes, or null as long as that is not known */
-  usual(kind) {
-    const list = this.kept[kind];
+  /** @returns ms that one of this kind usually takes, or null as long as that is not known. A beat tells nothing about a render: of what is made, only the same tool counts. */
+  usual(kind, program = '') {
+    const list = kind === 'made' ? this.kept.made?.filter((x) => Array.isArray(x) && x[2] === program) : this.kept[kind];
     if (!list || list.length < ENOUGH) return null;
     const sorted = list.slice(-LATELY).map(seconds).sort((a, b) => a - b);
     return sorted[Math.floor(sorted.length * 0.6)] * 1000; // rather a little too long than too short
@@ -101,14 +103,14 @@ class Pace {
   }
 
   /** @returns 0 to 0.95, or null */
-  far(kind, ms) {
-    const usual = this.usual(kind);
+  far(kind, ms, program = '') {
+    const usual = this.usual(kind, program);
     return usual ? Math.min(TOP, (ms / usual) * 0.9) : null;
   }
 
   /** @returns ms still to go, or null when nobody can say */
-  left(kind, ms) {
-    const usual = this.usual(kind);
+  left(kind, ms, program = '') {
+    const usual = this.usual(kind, program);
     return usual && ms < usual ? usual - ms : null;
   }
 }
