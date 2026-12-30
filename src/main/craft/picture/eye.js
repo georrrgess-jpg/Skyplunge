@@ -34,6 +34,14 @@ function look() {
     for (const t of el.childNodes) if (t.nodeType === 3 && t.textContent.trim()) { range.selectNodeContents(t); rects.push(...range.getClientRects()); }
     const live = rects.filter((r) => r.width > 0.5 && r.height > 0.5);
     if (!live.length) continue;
+    // Letters one by one, as a leaf of the same colour may hide just two of them; and what must not be torn apart.
+    const bits = [], torn = [];
+    for (const t of el.childNodes) {
+      if (t.nodeType !== 3) continue;
+      const box = (from, to) => { range.setStart(t, from); range.setEnd(t, to); return [...range.getClientRects()].filter((r) => r.width > 0.5); };
+      for (const m of t.data.matchAll(/[\p{L}\p{N}%&]/gu)) if (bits.length < 220) { const r = box(m.index, m.index + m[0].length); if (r.length === 1) bits.push([r[0].left, r[0].top, r[0].width, r[0].height, m[0]]); }
+      for (const m of t.data.matchAll(/\+?\d[\d ()/-]{5,}\d|[$€£]\s?\d[\d.,]*|\b\d{1,2}(?::\d\d)? ?(?:am|pm)\b/gi)) { const r = box(m.index, m.index + m[0].length); if (r.length > 1 && Math.abs(r[0].top - r[r.length - 1].top) > 2) torn.push(m[0]); }
+    }
     const s = getComputedStyle(el), x = Math.min(...live.map((r) => r.left)), y = Math.min(...live.map((r) => r.top)), right = Math.max(...live.map((r) => r.right)), bottom = Math.max(...live.map((r) => r.bottom));
     // Letters that a box with overflow:hidden cuts off, or that run out of the page.
     let cut = '';
@@ -41,7 +49,7 @@ function look() {
     for (let e = el; e && e !== page; e = e.parentElement) { const c = getComputedStyle(e); if (/hidden|clip/.test(c.overflowX + c.overflowY) && !e.ownerSVGElement && e.tagName.toLowerCase() !== 'svg') { const b = e.getBoundingClientRect(); if (x < b.left - slack || right > b.right + slack || y < b.top - size * 0.35 || bottom > b.bottom + size * 0.35) cut = 'by its box'; } }
     if (x < P.left - slack || right > P.right + slack || y < P.top - size * 0.3 || bottom > P.bottom + size * 0.3) cut = 'by the edge of the page';
     const m = svg ? el.getScreenCTM() : null, turned = (() => { for (let e = el; e && e !== page; e = e.parentElement) { const t = getComputedStyle(e).transform; if (t && t !== 'none' && !/^matrix\([\d.]+, 0, 0,/.test(t)) return true; if (getComputedStyle(e).writingMode !== 'horizontal-tb') return true; } return false; })();
-    out.push({ n: n++, text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 120), own: [...el.childNodes].filter((t) => t.nodeType === 3).map((t) => t.textContent.trim()).join(' ').slice(0, 120), x, y, w: right - x, h: bottom - y, size: size * (m ? Math.hypot(m.b, m.d) : 1), weight: Number(s.fontWeight) || 400, family: family(s.fontFamily), color: s.color, align: svg ? s.textAnchor : s.textAlign, caps: s.textTransform === 'uppercase', deco: !!el.closest('[aria-hidden=true],[data-deco]'), turned, cut, block: (() => { let b = el; while (b.parentElement && b.parentElement !== page && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement; return name(b) + Math.round(b.getBoundingClientRect().left) + ',' + Math.round(b.getBoundingClientRect().top); })(), path: (() => { const p = []; for (let e = el; e && e !== page; e = e.parentElement) p.push([...e.parentElement.children].indexOf(e)); return p.reverse().join('.'); })() });
+    out.push({ n: n++, text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 120), own: [...el.childNodes].filter((t) => t.nodeType === 3).map((t) => t.textContent.trim()).join(' ').slice(0, 120), x, y, w: right - x, h: bottom - y, size: size * (m ? Math.hypot(m.b, m.d) : 1), weight: Number(s.fontWeight) || 400, family: family(s.fontFamily), color: s.color, align: svg ? s.textAnchor : s.textAlign, caps: s.textTransform === 'uppercase', deco: !!el.closest('[aria-hidden=true],[data-deco]'), turned, cut, bits, torn, block: (() => { let b = el; while (b.parentElement && b.parentElement !== page && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement; return name(b) + Math.round(b.getBoundingClientRect().left) + ',' + Math.round(b.getBoundingClientRect().top); })(), path: (() => { const p = []; for (let e = el; e && e !== page; e = e.parentElement) p.push([...e.parentElement.children].indexOf(e)); return p.reverse().join('.'); })() });
   }
   const pictures = [...document.images].map((i) => { const r = i.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, real: [i.naturalWidth, i.naturalHeight], fit: getComputedStyle(i).objectFit }; });
   const codes = [...page.querySelectorAll('qr')].map((q) => { const r = q.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
@@ -66,6 +74,23 @@ function wordless(on) {
     put(e, '-webkit-text-fill-color', 'transparent'); put(e, 'text-shadow', 'none'); put(e, '-webkit-text-stroke', '0'); put(e, 'text-decoration-color', 'transparent');
     for (const c of e.children) if (!/^(?:text|tspan)$/i.test(c.tagName)) put(c, '-webkit-text-fill-color', 'transparent');
     return color && edges;
+  });
+  return true;
+}
+
+/** The words alone on nothing, to know how much of each there should be to see. */
+function wordy(on) {
+  for (const [e, was] of globalThis.bobWas || []) was === null ? e.removeAttribute('style') : e.setAttribute('style', was);
+  globalThis.bobWas = [];
+  if (!on) return true;
+  document.documentElement.style.background = 'none';
+  const all = [document.body, ...document.querySelectorAll('page, page *')], clip = all.map((e) => getComputedStyle(e).webkitBackgroundClip === 'text'), seen = all.map((e) => getComputedStyle(e).visibility !== 'hidden');
+  all.forEach((e, i) => {
+    globalThis.bobWas.push([e, e.getAttribute('style')]);
+    const put = (k, v) => e.style.setProperty(k, v, 'important'), worded = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    put('visibility', worded && seen[i] ? 'visible' : 'hidden');
+    if (!clip[i]) put('background', 'none');
+    put('border-color', 'transparent'); put('box-shadow', 'none'); put('mix-blend-mode', 'normal');
   });
   return true;
 }
@@ -124,4 +149,4 @@ function drawing() {
 
 const call = (fn, ...args) => `(${fn})(${args.map((a) => JSON.stringify(a)).join(',')})`;
 
-module.exports = { settle, look, wordless, layers, only, drawing, call };
+module.exports = { settle, look, wordless, wordy, layers, only, drawing, call };

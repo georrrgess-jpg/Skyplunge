@@ -1,0 +1,33 @@
+request: a poster for our jazz night, friday 12 june at 8 pm in the Old Boiler House, tickets are 15 dollars, A3
+title: Jazz night
+options: size=a3
+<style>
+.horn{position:absolute;inset:0;width:100%;height:100%}
+h1 span{letter-spacing:-.035em;line-height:.8}
+.fact{font-weight:650;font-stretch:88%}
+.big{font-family:var(--display);font-size:11cqmin;line-height:.85;font-weight:400}
+</style>
+<page size="a3" palette="noir" fonts="Anton + Archivo" ground="#e9402a" ink="#1b0f0c" accent="#ffcf5c" second="#f6ead2">
+<svg class="horn" data-layer="Trumpet" viewBox="0 0 297 420" preserveAspectRatio="xMidYMid slice">
+<circle cx="205" cy="206" r="112" fill="#ffcf5c"/>
+<g transform="rotate(-32 150 210)">
+<path d="M232 210C262 206 288 190 306 154V266C288 230 262 214 232 210Z" fill="#1b0f0c"/>
+<ellipse cx="306" cy="210" rx="13" ry="56" fill="#f6ead2"/>
+<ellipse cx="308" cy="210" rx="7" ry="40" fill="#1b0f0c"/>
+<rect x="-10" y="205" width="250" height="10" fill="#1b0f0c"/>
+<path d="M-24 199L-8 204V216L-24 221Z" fill="#1b0f0c"/>
+<path d="M66 210V246A20 20 0 0 0 86 266H188A20 20 0 0 0 208 246V210" fill="none" stroke="#1b0f0c" stroke-width="10"/>
+<g fill="#1b0f0c"><rect x="98" y="182" width="16" height="76" rx="3"/><rect x="122" y="182" width="16" height="76" rx="3"/><rect x="146" y="182" width="16" height="76" rx="3"/></g>
+<g fill="#f6ead2"><rect x="96" y="166" width="20" height="7" rx="3.5"/><rect x="120" y="172" width="20" height="7" rx="3.5"/><rect x="144" y="166" width="20" height="7" rx="3.5"/><rect x="104" y="173" width="4" height="9"/><rect x="128" y="179" width="4" height="4"/><rect x="152" y="173" width="4" height="9"/></g>
+<g stroke="#e9402a" stroke-width="1.6"><path d="M98 194H114M122 194H138M146 194H162M98 246H114M122 246H138M146 246H162"/></g>
+</g>
+</svg>
+<i class="grain" data-layer="Grain"></i>
+<div class="margin">
+<h1 class="caps" data-layer="Title" style="letter-spacing:0"><span data-fit="width">Jazz night</span></h1>
+<div class="row between push" data-layer="Details" style="align-items:flex-end">
+<div class="big">Friday<br>12 June</div>
+<div class="fact t5 end">8 pm<br>Old Boiler House<br>Tickets $15</div>
+</div>
+</div>
+</page>

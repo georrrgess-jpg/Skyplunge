@@ -35,8 +35,9 @@ function onePage(p) {
   // Words that cannot be told from what is behind them.
   const large = (t) => t.size >= short * 0.045 || (t.weight >= 700 && t.size >= short * 0.034), pale = live.filter((t) => !t.cut && t.contrast < (large(t) ? 3 : 4.5));
   for (const t of pale.sort((a, b) => a.contrast - b.contrast).slice(0, 4)) add(t.contrast <= 1.05 ? `${quote(t)} can’t be seen: it is hidden or has the colour of its ground` : `${quote(t)} has a contrast of only ${round(t.contrast)}:1`, t.contrast <= 1.05 ? 'Bring it to the front (z-index) or change its colour' : 'Change its colour, or put a calm ground under it', t.contrast < (large(t) ? 2.2 : 3.2));
-  const patchy = live.filter((t) => !t.cut && !pale.includes(t) && t.worst < 1.7 && !t.turned);
-  if (patchy.length) add(`${quote(patchy[0])} gets lost in places, where what is behind it has nearly its colour`, 'Move it, or calm what is behind it');
+  for (const t of live.filter((x) => !x.cut && !pale.includes(x) && x.lost?.length > (x.own.length > 60 ? 1 : 0)).slice(0, 3)) add(`${quote(t)} gets lost at “${t.lost.slice(0, 6).join('')}”, where what is behind it has nearly its colour or something covers it`, 'Move one of them, or change a colour', true);
+  const torn = live.flatMap((t) => t.torn || []);
+  if (torn.length) add(`“${torn[0]}” is broken over two lines`, 'Give it class="nb" and room for it');
   const tiny = live.filter((t) => t.size < least * 0.985 && t.text.length > 1);
   if (tiny.length) { const t = tiny.sort((a, b) => a.size - b.size)[0], unit = (n) => (size.mm ? `${round(n * PT)} pt` : `${Math.round(n)} px (${round((n / short) * 100)}cqmin)`); add(`${tiny.length === 1 ? `${quote(t)} is` : `${tiny.length} texts are`} too small, down to ${unit(t.size)}`, `At least ${unit(least)}, or leave it out`, t.size < least * 0.78); }
   // Words on words.
@@ -62,8 +63,8 @@ function onePage(p) {
   if (families.size > 3) add(`${families.size} typefaces are too many: ${[...families].join(', ')}`, 'Two');
   if (sizes.length > 8) add(`${sizes.length} sizes of type are too many`, 'Three to five, clearly apart');
   if (colours.size > 5) add(`Words come in ${colours.size} colours`, 'Ink, one accent, and that inverted');
-  const letters = live.reduce((n, t) => n + t.own.length, 0), big = Math.max(0, ...live.map((t) => t.size)), usual = live.filter((t) => t.own.length > 2).map((t) => t.size).sort((a, b) => a - b), middle = usual[Math.floor(usual.length / 2)] || big;
-  if (live.length > 3 && big < middle * 2.1 && !/^(?:logo|icon|card|uscard|product)$/.test(size.name)) add('Nothing leads: the largest words are hardly larger than the rest', 'One headline, at least three times as large as what follows');
+  const letters = live.reduce((n, t) => n + t.own.length, 0), big = Math.max(0, ...live.map((t) => t.size)), rest = live.filter((t) => t.own.length > 2 && t.size < big * 0.72).map((t) => t.size), next = Math.max(0, ...rest);
+  if (live.length > 3 && (!rest.length || big < next * 1.7) && !/^(?:logo|icon|card|uscard|product)$/.test(size.name)) add('Nothing leads: the largest words are hardly larger than the rest', 'One headline, at least three times as large as what follows');
   if (letters > (size.mm ? 1400 : 420) && size.name !== 'slide') add(`${letters} letters are a lot to read here`, 'Say half of it');
   // Where nothing happens at all, and where too much does.
   const { cols, rows, busy } = p.tones, filled = busy.map((b, i) => { const x = ((i % cols) + 0.5) * (w / cols), y = (Math.floor(i / cols) + 0.5) * (h / rows); return b > 0.015 || texts.some((t) => x > t.x - w / cols / 2 && x < t.x + t.w + w / cols / 2 && y > t.y - h / rows / 2 && y < t.y + t.h + h / rows / 2) || p.things.some((t) => t.w * t.h < w * h * 0.8 && x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h); }), row = (r) => filled.slice(r * cols, (r + 1) * cols).some(Boolean);

@@ -14,6 +14,7 @@
 //     make: async ({ source, title, options, dir, program, signal, step, run, project }) =>
 //             ({ files: [{ path, what }], pictures: [png files], facts: {…}, notes: ['…'] }),
 //             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true })
+//     finish: async (the same) =>      // optional: writes the files of the version that stays, when `make` only made what is looked at
 //     critic: 'model',                // the measure for it, see ../critic
 //     open: (made) => file,           // what is opened when they want to see it; the first file otherwise
 //   }

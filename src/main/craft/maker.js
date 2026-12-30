@@ -37,7 +37,7 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
     { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, project?.brief && `At the start it was asked for as: ${project.brief}`].filter(Boolean).join('\n\n'))] },
   ];
   let source = project?.source || '', title = project?.title || '', options = { ...project?.options }, best = null, mends = 0, looks = 0, news = null, fault = '';
-  const versions = [];
+  const versions = [], about = (text, chosen, into) => ({ source: text, title: title || tool.name, options: chosen, dir: into, program, signal, step, project, request, given, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
   for (let turn = 0; turn < TURNS; turn++) {
     if (signal?.aborted) throw new Error('stopped');
     // Only the newest source and what came of it go along: older ones cost money and lead back to old mistakes.
@@ -57,7 +57,7 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
       const into = path.join(dir, `v${versions.length + 1}`);
       fs.mkdirSync(into, { recursive: true });
-      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, given, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+      const made = await tool.make(about(source, options, into));
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
       fault = '';
       const local = critic.measure({ kind: tool.critic, request, made, source });
@@ -82,6 +82,14 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
   }
   if (!versions.length) throw new Error('I couldn’t make it.');
   const pick = critic.best(versions);
+  // What takes long and nobody has to look at, such as the files for a printer, is only made of the version that stays.
+  if (tool.finish) {
+    const into = path.join(dir, 'whole');
+    fs.mkdirSync(into, { recursive: true });
+    step('Writing the files');
+    const { files, facts, notes } = await tool.finish(about(pick.source, pick.options, into));
+    Object.assign(pick, { files, facts, notes });
+  }
   return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: best?.said || '', findings: pick.findings, turns: looks };
 }
 

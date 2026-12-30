@@ -65,12 +65,14 @@ const SHAPES = {
 };
 
 const svgUrl = (s) => `url("data:image/svg+xml,${encodeURIComponent(s).replace(/%20/g, ' ')}")`;
-const noise = (freq, octaves, alpha, extra = '') => svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="${octaves}" stitchTiles="stitch" seed="7"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${alpha}"/>${extra}</filter><rect width="400" height="400" filter="url(#n)"/></svg>`);
+const noise = (freq, octaves, matrix, extra = '') => svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="${octaves}" stitchTiles="stitch" seed="7"/><feColorMatrix values="${matrix}"/>${extra}</filter><rect width="400" height="400" filter="url(#n)"/></svg>`);
+// Around the middle grey, which leaves the colours under it as they are.
+const GREY = '1.6 0 0 0 -.3  1.6 0 0 0 -.3  1.6 0 0 0 -.3  0 0 0 0 1';
 
 const CSS = `
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-page{display:block;position:relative;width:var(--page-w);height:var(--page-h);overflow:hidden;container-type:size;isolation:isolate;background:var(--ground);color:var(--ink);font-family:var(--text);font-size:3.2cqmin;line-height:1.35;font-kerning:normal;text-rendering:geometricPrecision;-webkit-font-smoothing:antialiased;font-optical-sizing:auto}
+page{display:block;position:relative;width:var(--page-w);height:var(--page-h);overflow:hidden;container-type:size;isolation:isolate;background:var(--ground);color:var(--ink);font-family:var(--text);font-size:3.2cqmin;line-height:1.35;font-kerning:normal;text-rendering:geometricPrecision;-webkit-font-smoothing:antialiased;font-optical-sizing:auto;font-synthesis:none}
 img,svg{display:block;max-width:100%}
 svg{overflow:visible}
 ul,ol{list-style:none}
@@ -83,7 +85,7 @@ table{border-collapse:collapse}
 h1,h2,h3,.display{font-family:var(--display);font-weight:var(--display-weight,700);line-height:.95;text-wrap:balance}
 p{text-wrap:pretty}
 .t1{font-size:25cqmin;line-height:.84}.t2{font-size:16cqmin;line-height:.88}.t3{font-size:10cqmin;line-height:.94}.t4{font-size:6.4cqmin;line-height:1.04}.t5{font-size:4.2cqmin;line-height:1.2}.t6{font-size:3cqmin;line-height:1.35}.t7{font-size:2.3cqmin;line-height:1.4}
-.caps{text-transform:uppercase;letter-spacing:.12em}.tight{letter-spacing:-.035em}.num{font-variant-numeric:tabular-nums lining-nums}
+.caps{text-transform:uppercase;letter-spacing:.12em}.tight{letter-spacing:-.035em}.nb{white-space:nowrap}.num{font-variant-numeric:tabular-nums lining-nums}
 [data-fit]{white-space:nowrap;display:block;width:100%}[data-fit=box]{white-space:normal}
 .rule{height:0;border-top:.25cqmin solid currentColor;width:100%}
 .tag{display:inline-flex;align-items:center;gap:.5em;padding:.45em .95em;border-radius:99cqmin;background:var(--accent);color:var(--on-accent);line-height:1.1;width:max-content}
@@ -95,9 +97,8 @@ p{text-wrap:pretty}
 shape{display:block;width:1em;height:1em;flex:none}shape svg{width:100%;height:100%}
 qr{display:block;width:16cqmin;height:16cqmin;background:#fff;flex:none}qr svg{width:100%;height:100%}
 .grain,.paper,.halftone,.dots,.stripes,.squares,.rays,.mesh,.vignette,.scan{position:absolute;inset:0;pointer-events:none}
-.grain{background:${noise(0.8, 2, '0 0 0 -1.5 1.15')};background-size:400px;opacity:.22;mix-blend-mode:multiply}
-.grain.light{filter:invert(1);mix-blend-mode:screen}
-.paper{background:${noise(0.035, 4, '0 0 0 -.5 .42')};background-size:900px;opacity:.35;mix-blend-mode:multiply}
+.grain{background:${noise(0.8, 2, GREY)};background-size:400px;opacity:.3;mix-blend-mode:soft-light}
+.paper{background:${noise(0.035, 4, '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -.5 .42')};background-size:900px;opacity:.35;mix-blend-mode:multiply}
 .halftone{background:radial-gradient(circle,currentColor 32%,transparent 36%) 0 0/2cqmin 2cqmin;-webkit-mask:linear-gradient(var(--to,to top),#000,transparent 70%);mask:linear-gradient(var(--to,to top),#000,transparent 70%)}
 .dots{background:radial-gradient(circle,currentColor 18%,transparent 21%) 0 0/3cqmin 3cqmin}
 .stripes{background:repeating-linear-gradient(var(--turn,45deg),currentColor 0 1.4cqmin,transparent 1.4cqmin 2.8cqmin)}

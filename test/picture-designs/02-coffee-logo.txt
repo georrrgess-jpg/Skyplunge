@@ -1,0 +1,21 @@
+request: a logo for my coffee roastery called Northbound
+title: Northbound logo
+options: size=logo
+<page name="Logo" size="logo" fonts="Archivo + Archivo" ground="#f3ecdf" ink="#1f2a24" accent="#b0401a">
+<svg viewBox="0 0 1600 1600" style="width:100%;height:100%">
+<g transform="translate(800 640)">
+<path d="M0 -330C120 -210 190 -90 190 50C190 190 110 290 0 290C-110 290 -190 190 -190 50C-190 -90 -120 -210 0 -330Z" fill="#1f2a24"/>
+<path d="M0 -330C-46 -190 62 -90 26 30C-2 124 -34 190 0 290" fill="none" stroke="#f3ecdf" stroke-width="30"/>
+</g>
+<text x="800" y="1160" text-anchor="middle" font-family="Archivo" font-weight="800" font-size="170" letter-spacing="-5" style="font-stretch:115%" fill="#1f2a24">Northbound</text>
+<text x="808" y="1262" text-anchor="middle" font-family="Archivo" font-weight="600" font-size="60" letter-spacing="16" fill="#b0401a">COFFEE ROASTERY</text>
+</svg>
+</page>
+<page name="Mark" size="logo" ground="#1f2a24" fonts="Archivo + Archivo">
+<svg viewBox="0 0 1600 1600" style="width:100%;height:100%">
+<g transform="translate(800 830) scale(1.75)">
+<path d="M0 -330C120 -210 190 -90 190 50C190 190 110 290 0 290C-110 290 -190 190 -190 50C-190 -90 -120 -210 0 -330Z" fill="#f3ecdf"/>
+<path d="M0 -330C-46 -190 62 -90 26 30C-2 124 -34 190 0 290" fill="none" stroke="#1f2a24" stroke-width="30"/>
+</g>
+</svg>
+</page>

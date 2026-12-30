@@ -19,7 +19,7 @@ Typefaces that are always there: ${Object.keys(FONTS).join(', ')}. fonts="DISPLA
 
 # The kit (classes; your own CSS may do all else)
 .margin the text area with even margins (--m sets them, 6.5cqmin), a column; .fill to all edges, behind; .col .row .grid (12 columns) .between .push (to the bottom) .mid .g1–.g4 (gaps).
-Type: .t1 25cqmin .t2 16 .t3 10 .t4 6.4 .t5 4.2 .t6 3 .t7 2.3; h1 h2 h3 .display use the display face; .caps .tight .num.
+Type: .t1 25cqmin .t2 16 .t3 10 .t4 6.4 .t5 4.2 .t6 3 .t7 2.3; h1 h2 h3 .display use the display face; .caps .tight .num .nb (never broken: phone numbers, prices, dates).
 data-fit="width" on a line sets its size so that it fills the width exactly: the surest way to a strong headline; put each line in its own element. data-fit="box" fills an element that has a height. data-max="300" is the largest size in px.
 <shape name="…"> one colour, takes currentColor and is 1em large: ${Object.keys(SHAPES).join(' ')}.
 <qr text="https://…"> a real QR code; only for an address that they gave. Never draw one.
@@ -32,7 +32,7 @@ data-layer="Title" names a layer of the PSD; give one to each part that somebody
 - Grid: pick 2 or 3 left edges and hold them. Margins the same on all sides. What belongs together is close, what does not is far apart. Leave a third of the page empty on purpose, in one large piece and not in crumbs. Centred only for formal or symmetrical things.
 - Type: one or two families. Big type tight (line-height .82–.95, letter-spacing -.02 to -.04em), small caps lines loose (.08–.14em). Never stretch or outline to rescue contrast. Real quotes “ ”, dashes –, ’ and × signs. No widows; break headlines by sense.
 - Colour: one ground, one ink, one accent, at most one more; about 70/20/10. Text on a photo gets a calm spot, a flat block or a gradient under it. Contrast at least 4.5:1 for small text, 3:1 for large.
-- Depth and life: crop big things over the edge, let the hero overlap the type once, turn one thing by a few degrees. One texture at low opacity. No drop shadow on text, no rainbow gradients, no clip-art corners, no row of three icons in circles, no pill buttons on paper.
+- Depth and life: crop big things over the edge, let the hero overlap the type once where every letter can still be read, turn one thing by a few degrees. One texture at low opacity. No drop shadow on text, no rainbow gradients, no clip-art corners, no row of three icons in circles, no pill buttons on paper.
 - Drawings: build them from few, large, exact geometric shapes with a clear silhouette and two or three flat tones, 60 or more lines of SVG where the hero needs it. Rather a cropped detail drawn well than a whole scene drawn badly. Draw people only as simple silhouettes.
 - Thumbnail: 2 to 4 words, enormous, one subject, strong contrast; keep the lower right corner free (the time stands there). Logo: works in one colour and at 16 px; one idea; a page with nothing but one <svg viewBox> gives an SVG too; no gradients, no tagline smaller than a third of the name. Offer the mark alone as a second page. Card: name, what they do, two ways to reach them; back side calm. Product picture: the product fills 80%, pure or soft ground, no text unless asked. Print: nothing important nearer than 5 mm to the edge. Menu, price list: names left, prices right on one line, groups by space and not by boxes.
 
@@ -63,11 +63,15 @@ module.exports = {
     const { wrong } = read(source), sizes = [options.size, ...String(options.also || '').split(/\s*[+,]\s*|\s+and\s+/)].filter(Boolean);
     return [...wrong, ...sizes.filter((s) => !sizeOf(s)).map((s) => `options: there is no size “${s}”`)];
   },
-  async make({ source, title, options, dir, signal, step, request = '', given = '', project = null }) {
-    const refuses = (() => { try { return require('../picture/people').refuses; } catch { return null; } })(), no = refuses?.(request);
-    if (no) throw Object.assign(new Error(no), { cannot: true });
-    const known = [request, given, project?.brief, project?.request].filter(Boolean).join('\n');
-    return require('../picture/render').render({ source, title, options, dir, signal, step, known: project ? `${known}\n${project.source}` : known });
-  },
+  /** A round only needs to be looked at; the files, which take longer, come once it is good. */
+  make: (o) => work(o, false),
+  finish: (o) => work(o, true),
   open: (made) => made.files.find((f) => /\.png$/i.test(f.path))?.path,
 };
+
+async function work({ source, title, options, dir, signal, step, request = '', given = '', project = null }, whole) {
+  const refuses = (() => { try { return require('../picture/people').refuses; } catch { return null; } })(), no = refuses?.(request);
+  if (no) throw Object.assign(new Error(no), { cannot: true });
+  const known = [request, given, project?.brief, project?.request].filter(Boolean).join('\n');
+  return require('../picture/render').render({ source, title, options, dir, signal, step, known: project ? `${known}\n${project.source}` : known, whole });
+}

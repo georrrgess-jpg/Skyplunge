@@ -22,21 +22,32 @@ const light = (d, i) => 0.2126 * linear[d[i]] + 0.7152 * linear[d[i + 1]] + 0.07
 const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 /** How well each run of words stands out from what is really behind it, by comparing the page with and without words. */
-function contrasts(texts, full, bare, k) {
+function contrasts(texts, full, bare, k, words) {
   for (const t of texts) {
-    const x0 = Math.max(0, Math.floor(t.x * k)), y0 = Math.max(0, Math.floor(t.y * k)), x1 = Math.min(full.w, Math.ceil((t.x + t.w) * k)), y1 = Math.min(full.h, Math.ceil((t.y + t.h) * k)), step = Math.max(1, Math.round(Math.sqrt(((x1 - x0) * (y1 - y0)) / 60000))), got = [];
-    let seen = 0;
-    for (let y = y0; y < y1; y += step) for (let x = x0; x < x1; x += step) {
-      const i = (y * full.w + x) * 4, a = full.data, b = bare.data, d = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
-      seen++;
+    Object.assign(t, stands(t.x, t.y, t.w, t.h));
+    t.lost = t.contrast < 1.3 ? [] : t.bits.filter(([x, y, w, h]) => { const should = there(x, y, w, h); return should > 6 && stands(x, y, w, h).count < should * 0.8; }).map((b) => b[4]);
+    delete t.bits;
+  }
+  /** How many of the points looked at belong to letters. */
+  function there(x, y, w, h) {
+    let n = 0;
+    walk(x, y, w, h, (i) => { if (words.data[i + 3] > 90) n++; });
+    return n;
+  }
+  function walk(x, y, w, h, visit) {
+    const x0 = Math.max(0, Math.floor(x * k)), y0 = Math.max(0, Math.floor(y * k)), x1 = Math.min(full.w, Math.ceil((x + w) * k)), y1 = Math.min(full.h, Math.ceil((y + h) * k)), step = Math.max(1, Math.round(Math.sqrt(((x1 - x0) * (y1 - y0)) / 60000)));
+    for (let j = y0; j < y1; j += step) for (let g = x0; g < x1; g += step) visit((j * full.w + g) * 4);
+  }
+  function stands(x, y, w, h) {
+    const got = [], a = full.data, b = bare.data;
+    walk(x, y, w, h, (i) => {
+      const d = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
       if (d > 12) got.push({ d, r: ratio(light(a, i), light(b, i)) });
-    }
-    t.ink = seen ? got.length / seen : 0;
+    });
     // The edges of letters are half-tones: the strongest half of the pixels shows the colour itself.
     got.sort((p, q) => q.d - p.d);
     const core = got.slice(0, Math.max(1, Math.ceil(got.length * 0.5))).map((g) => g.r).sort((p, q) => p - q);
-    t.contrast = got.length < 4 ? 1 : core[Math.floor(core.length / 2)];
-    t.worst = got.length < 4 ? 1 : core[Math.floor(core.length * 0.12)];
+    return { count: got.filter((g) => g.d > 40).length, contrast: got.length < 4 ? 1 : core[Math.floor(core.length / 2)] };
   }
 }
 
@@ -45,11 +56,14 @@ async function layered(stage, { w, h }, scale) {
   const list = await stage.ask(eye.call(eye.layers, LAYERS)), out = [], W = Math.round(w * scale), H = Math.round(h * scale);
   for (const [n, l] of list.entries()) {
     await stage.ask(eye.call(eye.only, n));
-    const shot = png.decode(await stage.shot({ scale, clear: n > 0 }));
-    let x0 = shot.w, y0 = shot.h, x1 = -1, y1 = -1;
-    for (let y = 0; y < shot.h; y++) for (let x = 0; x < shot.w; x++) if (shot.data[(y * shot.w + x) * 4 + 3] > 1) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (!n) { out.push({ ...l, x: 0, y: 0, image: png.decode(await stage.shot({ scale })) }); continue; }
+    // A small look first says where the layer is, so that only that part is fetched in full size.
+    const k = Math.min(1, 700 / Math.max(w, h)), small = png.decode(await stage.shot({ scale: k, clear: true })), { data } = small;
+    let x0 = small.w, y0 = small.h, x1 = -1, y1 = -1;
+    for (let y = 0; y < small.h; y++) for (let x = 0; x < small.w; x++) if (data[(y * small.w + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 < 0) continue;
-    out.push({ ...l, x: x0, y: y0, image: x0 || y0 || x1 < shot.w - 1 || y1 < shot.h - 1 ? png.cut(shot, x0, y0, x1 - x0 + 1, y1 - y0 + 1) : shot });
+    const px = (v, most) => Math.max(0, Math.min(most, v)), X = px(Math.floor(((x0 - 1) / k) * scale), W), Y = px(Math.floor(((y0 - 1) / k) * scale), H), cw = px(Math.ceil(((x1 + 2) / k) * scale), W) - X, ch = px(Math.ceil(((y1 + 2) / k) * scale), H) - Y;
+    out.push({ ...l, x: X, y: Y, image: png.decode(await stage.shot({ scale, clear: true, part: [X / scale, Y / scale, cw / scale, ch / scale] })) });
   }
   await stage.ask(eye.call(eye.only, -1));
   return { layers: out, W, H };
@@ -76,10 +90,10 @@ async function forPrint(pages) {
 }
 
 /**
- * @param o { source, title, options: { size, also, files }, dir, signal, step(text), known: all that was said, for which files may be read }
+ * @param o { whole: with all its files, or only what it takes to judge it, which is ten times as quick; source, title, options: { size, also, files }, dir, signal, step(text), known: all that was said, for which files may be read }
  * @returns { files, pictures, facts, notes, seen: what was measured, for ../../critic/measures/picture.js }
  */
-async function render({ source, title, options = {}, dir, signal, step = () => {}, known = '' }) {
+async function render({ source, title, options = {}, dir, signal, step = () => {}, known = '', whole = true }) {
   const design = read(source), files = [], notes = [], seen = [], shown = [], printed = [];
   if (design.wrong.length) throw bad(design.wrong.join('\n'));
   const photos = design.images.map((src) => {
@@ -106,14 +120,18 @@ async function render({ source, title, options = {}, dir, signal, step = () => {
       await stage.ask(eye.call(eye.wordless, true));
       const bare = png.decode(await stage.shot({ scale: k }));
       await stage.ask(eye.call(eye.wordless, false));
-      contrasts(found.texts, full, bare, k);
+      await stage.ask(eye.call(eye.wordy, true));
+      const words = png.decode(await stage.shot({ scale: k, clear: true }));
+      await stage.ask(eye.call(eye.wordy, false));
+      contrasts(found.texts, full, bare, k, words);
       seen.push({ ...found, page: nameOf(j), size: j.size, scale: m.scale, tones: tonesOf(bare) });
+      const shot = path.join(dir, `look-${shown.length + 1}.png`);
+      fs.writeFileSync(shot, await stage.shot({ scale: Math.min(2, LOOK / long) }));
+      shown.push({ file: shot, w: m.w, h: m.h });
+      if (!whole) continue;
       const picture = await stage.shot({ scale }), dpi = j.size.mm ? Math.round((scale / m.scale) * 300) : 0;
       save(`${nameOf(j)}.png`, dpi ? png.withDpi(picture, dpi) : picture, `${Math.round(m.w * scale)} x ${Math.round(m.h * scale)} pixels${dpi ? `, ${dpi} dpi` : ''}`);
       if (want.has('jpg') || want.has('jpeg')) save(`${nameOf(j)}.jpg`, await stage.shot({ scale, jpeg: 92 }), 'smaller, for sending and uploading');
-      const shot = path.join(dir, `look-${shown.length + 1}.png`);
-      fs.writeFileSync(shot, long > LOOK || scale !== 1 ? await stage.shot({ scale: Math.min(1, LOOK / long) * (long < 700 ? 2 : 1) }) : picture);
-      shown.push({ file: shot, w: m.w, h: m.h });
       if (j.main && (j.size.mm || want.has('pdf'))) printed.push({ size: j.size, m, image: j.size.mm ? png.decode(picture) : null, pdf: await stage.pdf() });
       const own = j.main && (want.has('svg') || /^(?:logo|icon)$/.test(j.size.name) || /^\s*<svg\b[^]*<\/svg>\s*$/.test(j.page.html)) ? await stage.ask(eye.call(eye.drawing)) : null;
       if (own) save(`${nameOf(j)}.svg`, drawn(own), 'sharp at every size');
@@ -129,6 +147,7 @@ async function render({ source, title, options = {}, dir, signal, step = () => {
       save(`${base}${paper ? ' for print' : ''}.pdf`, paper ? await forPrint(printed) : await joined(printed), paper ? `for the printer, with ${BLEED} mm bleed` : 'PDF');
     }
     const pictures = shown.length > 1 ? [await sheet(stage, shown, dir)] : [shown[0].file], first = jobs[0].size;
+    if (!whole) files.push({ path: pictures[0], what: 'a first look' });
     files.sort((a, b) => rank(a.path) - rank(b.path));
     return { files, pictures, facts: { size: first.mm ? `${first.mm.join(' x ')} mm` : `${first.w} x ${first.h}`, ...(jobs.length > 1 ? { pictures: jobs.length } : {}) }, notes, seen, known };
   } catch (e) {

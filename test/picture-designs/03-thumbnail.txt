@@ -1,0 +1,15 @@
+request: youtube thumbnail for my video about how I learned to code in 90 days
+title: Code in 90 days
+options: size=thumbnail
+<style>
+.n{font-family:var(--display);font-size:92cqh;line-height:.74;letter-spacing:-.045em;color:var(--accent);left:3.5cqw;top:14cqh;position:absolute}
+.t{position:absolute;left:58cqw;top:12cqh;font-family:var(--display);font-size:20.5cqh;line-height:.92;text-transform:uppercase}
+.bar{position:absolute;left:58cqw;top:59cqh;width:36cqw;display:grid;grid-template-columns:repeat(9,1fr);gap:.7cqw}
+.bar i{aspect-ratio:1;background:#2a3150;border-radius:.5cqw}.bar i.on{background:#3ddc84}
+</style>
+<page size="thumbnail" fonts="Anton + Archivo" ground="#0f1428" ink="#ffffff" accent="#ffd60a">
+<i class="squares" style="color:#ffffff;opacity:.05" data-layer="Grid"></i>
+<div class="n" data-layer="Number">90</div>
+<div class="t" data-layer="Title">Days<br>to code</div>
+<div class="bar" data-layer="Progress"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+</page>
