@@ -24,15 +24,16 @@ function disk(effects, places, texts = {}) {
     else if (e.what === 'renamed') {
       const ending = path.posix.extname(from);
       if (path.posix.extname(to).toLowerCase() !== ending.toLowerCase()) return null;
-      out.push(`disk rename ${from} => ${path.posix.basename(to, path.posix.extname(to))}`);
+      out.push(`disk rename ${from} => ${path.posix.basename(to)}`); // with its ending, as that is how it was typed
     } else if (['moved', 'copied'].includes(e.what)) {
       if (!dirTo) return null;
       if (dirFrom !== dirTo || e.what === 'moved') out.push(`disk ${e.what === 'moved' ? 'move' : 'copy'} ${from} => ${dirTo}`);
       if (path.posix.basename(from) !== path.posix.basename(to)) {
-        if (e.what === 'copied') return null; // a copy with another name in one go is not something that disk does
+        if (e.what === 'copied' && dirFrom === dirTo) return null; // a copy beside itself gets a name that nobody can tell before
         out.push(`disk rename ${dirTo}/${path.posix.basename(from)} => ${path.posix.basename(to, path.posix.extname(to))}`);
       }
-    } else if (e.what === 'gone') out.push(`disk bin ${from}`);
+    } else if (e.packs && places.short(e.packs) && !bad(e.packs)) out.push(`disk zip ${places.short(e.packs)} => ${to}`);
+    else if (e.what === 'gone') out.push(`disk bin ${from}`);
     else if (e.what === 'made' && texts[e.to] !== undefined) out.push(`disk text ${to}: ${escape(texts[e.to])}`);
     else return null;
   }
@@ -74,10 +75,13 @@ function settings(steps) {
   if (!steps.length || !/^systemsettings$/i.test(steps.find((s) => s.exe)?.exe || '')) return null;
   const { pages } = require('../pc/destinations');
   let best = null;
+  const last = steps.findLastIndex((s) => opOf(s.line) === 'press');
   steps.forEach((s, i) => {
-    if (opOf(s.line) !== 'press') return;
+    // The last press is what it was all for: "Night light" is a switch as well as a page.
+    if (opOf(s.line) !== 'press' || (i === last && best)) return;
     for (const name of words(s.line)) {
       const hit = pages.get(name.toLowerCase().replace(/\s*&\s*/g, ' and ').trim()), to = hit?.cmd?.[1] || '';
+      if (i === last && steps.length > 1 && last === steps.findIndex((x) => opOf(x.line) === 'press')) continue;
       if (hit?.kind === 'settings' && /^ms-settings:[a-z-]+$/.test(to)) best = { lines: [`settings ${to.slice(12)}`], n: i + 1 };
     }
   });

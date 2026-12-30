@@ -25,15 +25,16 @@ const SAME = [
   ['email', 'e mail', 'email address', 'mail address', 'e mail address', 'your email'],
   ['phone', 'phone number', 'telephone', 'mobile', 'telefon'], ['filter', 'filters', 'refine'], ['print', 'drucken', 'imprimer', 'imprimir'],
   ['date', 'day', 'when', 'datum', 'fecha'], ['amount', 'total', 'sum', 'price', 'betrag', 'montant'], ['customer', 'client', 'account', 'kunde'],
+  ['quantity', 'how many', 'qty', 'number of items', 'count', 'menge', 'anzahl', 'quantité', 'cantidad'],
   ['format', 'file type', 'type', 'save as type', 'dateityp', 'kind'], ['settings', 'options', 'preferences', 'einstellungen'],
 ];
 const plain = (s) => String(s).toLowerCase().replace(/&/g, '').replace(/(?:…|\.{3})$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const group = (name) => SAME.filter((g) => g.includes(plain(name)));
+const bare = (s) => plain(s).replace(/ as$/, ''), group = (name) => SAME.filter((g) => g.includes(plain(name)) || g.includes(bare(name)));
 
 /** How alike two names are in meaning: 1 the same, 0.85 what other programs call it. */
 function named(a, b) {
   if (plain(a) === plain(b) || keyOf(a) === keyOf(b) || others(a).includes(keyOf(b))) return 1;
-  if (group(a).some((g) => g.includes(plain(b)))) return 0.85;
+  if (group(a).some((g) => g.includes(plain(b)) || g.includes(bare(b)))) return 0.85;
   return alike(a, b);
 }
 const sameKind = (a, b) => (a === b ? 1 : (PRESSED.includes(a) && PRESSED.includes(b)) || (BOXES.has(a) && BOXES.has(b)) ? 0.7 : 0);
@@ -54,12 +55,12 @@ function closest(items, want, { mark = null, known = [], box = false } = {}) {
     const place = Math.max(0, 1 - off * 3);
     const around = all.filter((o) => o !== it).map((o) => ({ n: plain(o.name), d: Math.hypot(o.rx - it.rx, o.ry - it.ry) })).sort((a, b) => a.d - b.d).slice(0, 5).map((o) => o.n);
     const with_ = near.length ? near.filter((n) => around.includes(n)).length / Math.min(near.length, 3) : 0;
-    return { it, like, score: like >= 1 ? 1 + place / 10 : like * 0.55 + kind * 0.15 + place * 0.15 + Math.min(1, with_) * 0.15 + (known.length ? 0.1 : 0) };
+    return { it, like, by: near.filter((n) => all.some((o) => o !== it && plain(o.name) === n)).length, score: like >= 1 ? 1 + place / 10 : like * 0.55 + kind * 0.15 + place * 0.15 + Math.min(1, with_) * 0.15 + (known.length ? 0.1 : 0) };
   }).filter(Boolean).sort((a, b) => b.score - a.score);
   const [one, two] = scored;
   if (!one || one.score < ENOUGH) {
     // It has a name that says nothing to him, but it is the only new one of its kind, where the old one was, among the same neighbours.
-    const fresh = scored.filter((s) => mark && sameKind(mark.type, s.it.type) === 1 && Math.hypot(mark.rx - s.it.rx, mark.ry - s.it.ry) < 0.08);
+    const fresh = scored.filter((s) => mark && sameKind(mark.type, s.it.type) === 1 && (Math.hypot(mark.rx - s.it.rx, mark.ry - s.it.ry) < 0.08 || !near.length || s.by * 2 >= Math.min(near.length, 3)));
     const gone = !all.some((it) => plain(it.name) === plain(want));
     if (known.length > 3 && gone && fresh.length === 1 && scored.filter((s) => sameKind(mark.type, s.it.type) === 1).length === 1 && !!labelRisk(fresh[0].it.name) === risky) return { name: fresh[0].it.name, score: fresh[0].score, by: 'place' };
     return null;

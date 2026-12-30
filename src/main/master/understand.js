@@ -20,6 +20,7 @@ const NAV = new Set(['open', 'focus', 'tab', 'file']), WAITS = new Set(['expect'
 const COMMIT = /^(?:save\w*|export\w*|ok(?:ay)?|send\w*|submit\w*|done|finish\w*|apply|create\w*|add\w*|book\w*|print\w*|download\w*|convert\w*|publish\w*|upload\w*|order\w*|pay\w*|buy\w*|confirm\w*|search|find|go|sign up|register|place order|speichern|senden|absenden|fertig|übernehmen|drucken|enregistrer|envoyer|guardar|enviar)\b/i;
 const OPENS = /(?:…|\.{3})$/;
 const DONE = /\b(?:saved|sent|done|thanks?|thank you|success\w*|created|added|ready|completed?|booked|exported|submitted|received|confirmed|updated|uploaded|downloaded|printed|finished|registered|published|scheduled|deleted|gespeichert|gesendet|fertig|erstellt|hinzugefügt|erfolgreich|danke|enregistré|envoyé|merci|guardado|enviado|gracias)\b/i;
+const HOLDER = /^(?:\[|<+|\{+|%|_{2,}|«)\s*([\p{L}\p{N} _-]{2,30}?)\s*(?:\]|>+|\}+|%|_{2,}|»)$/u;
 const MOST_LEFT = 4, MOST_KNOWN = 120;
 
 const q = (s, n = 40) => `“${s.length > n ? `${s.slice(0, n - 1)}…` : s}”`;
@@ -29,6 +30,8 @@ const fleeting = (n) => dates(n).length > 0 || /\d{3,}|\b\d{1,2}:\d{2}\b/.test(n
 const boxOf = (line) => { const m = /^set\s+(?:"([^"]+)"|([^:]+?))\s*:/i.exec(line); return (m?.[1] || m?.[2] || '').trim(); };
 const presses = (line) => (opOf(line) === 'press' ? line.slice(5).split('|').map((n) => n.trim()).filter(Boolean) : []);
 
+const host = (line) => /^open https?:\/\/([^/?#]+)/i.exec(line)?.[1]?.toLowerCase();
+
 /** Slips that the first pass can't see: a box filled in twice, a window that was only visited to copy something. */
 function prune(steps) {
   const out = [...steps], left = [];
@@ -37,20 +40,23 @@ function prune(steps) {
     if (op === 'set' && out[i].text !== undefined) {
       const box = boxOf(out[i].line);
       const again = out.findIndex((s, k) => k > i && opOf(s.line) === 'set' && boxOf(s.line) === box && s.screen === out[i].screen);
-      if (again > 0 && out.slice(i + 1, again).every((s) => opOf(s.line) === 'set' || (opOf(s.line) === 'press' && !COMMIT.test(presses(s.line)[0] || '')))) {
+      if (again > 0 && out.slice(i + 1, again).every((s) => opOf(s.line) === 'set')) {
         if (out[again].line !== out[i].line) left.push(`You put ${q(out[i].text || 'nothing')} into “${box}” first and then changed it`);
         out.splice(i--, 1);
         continue;
       }
     }
-    if (['focus', 'open'].includes(op) && !/^open https?:/i.test(out[i].line)) {
+    if (['focus', 'open', 'file'].includes(op) && !/^open https?:/i.test(out[i].line)) {
       let k = i + 1;
-      while (out[k] && WAITS.has(opOf(out[k].line))) k++;
+      const quiet = (x) => WAITS.has(opOf(x.line)) || (opOf(x.line) === 'cell' && !TYPES.has(opOf(out[out.indexOf(x) + 1]?.line || ''))) || /^key ctrl\+c$/.test(x.line);
+      while (out[k] && quiet(out[k])) k++;
       const next = out[k];
-      if (!next || !['focus', 'open'].includes(opOf(next.line)) || (op === 'open' && out.slice(k).some((s) => opOf(s.line) === 'focus' && s.exe === out[i].exe))) continue;
+      if (!next || !['focus', 'open', 'file'].includes(opOf(next.line)) || (op === 'open' && out.slice(k).some((s) => opOf(s.line) === 'focus' && s.exe === out[i].exe))) continue;
       out.splice(i, k - i); // what was copied there is a value now
       const before = out.slice(0, i).findLast((s) => NAV.has(opOf(s.line)));
-      if (before && opOf(next.line) === 'focus' && (before.line === next.line || before.exe === next.exe)) {
+      // Back in the page that is being filled in: opening it again would empty it.
+      const back = before && /^open https?:/i.test(next.line) && /^open https?:/i.test(before.line) && before.exe === next.exe && host(before.line) === host(next.line);
+      if (before && (back || (opOf(next.line) === 'focus' && (before.line === next.line || before.exe === next.exe)))) {
         let e = i + 1;
         while (out[e] && WAITS.has(opOf(out[e].line))) e++;
         out.splice(i, e - i);
@@ -112,18 +118,63 @@ function cut(steps, filesOf) {
   return out;
 }
 
+/** Steps that only did the right thing because of how the screen was at that moment, said in a way that always does. */
+async function clearer(steps, acts, places) {
+  for (const s of steps) if (s.copied && s.text && /[\r\n]$/.test(s.text)) { // a cell is copied with the end of its row
+    if (opOf(s.line) === 'set') s.line = s.line.replace(/(?:\\n)+$/, '');
+    s.text = s.text.replace(/[\r\n]+$/, '');
+  }
+  // A box that is filled in by its name need not be marked first.
+  for (let i = steps.length - 2; i >= 0; i--) if (steps[i].line === 'key ctrl+a' && opOf(steps[i + 1].line) === 'set') steps.splice(i, 1);
+  steps.forEach((s, i) => { if (opOf(s.line) === 'set' && steps[i - 1]?.text && opOf(steps[i - 1].line) === 'set' && /\b(?:replace|ersetzen|remplacer|reemplazar)\b/i.test(boxOf(s.line))) s.over = steps[i - 1].text.trim(); });
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i], op = opOf(s.line), before = steps[i - 1], act = acts[s.i];
+    // A program that is opened for a file: the file, whatever is open there today.
+    const file = op === 'expect' && before && opOf(before.line) === 'open' && !/^open https?:/i.test(before.line) && /^(.+?\.[a-z0-9]{2,5})(?=\s*[-–—|]|$)/i.exec((s.screen || '').replace(/^\*/, ''))?.[1];
+    if (file && (await places.find(file))) Object.assign(before, { line: `file ${flat(file)}`, text: flat(file), kind: 'file', field: 'File' });
+    // Writing goes where the cursor is, and after a box was filled in by its name that is not the page.
+    if (['type', 'write'].includes(op) && act?.field?.name && !s.cells && opOf(before?.line || '') !== 'cell' && opOf(steps.slice(0, i).findLast((x) => !WAITS.has(opOf(x.line)))?.line || '') === 'set') steps.splice(i++, 0, { line: `press ${flat(act.field.name).slice(0, 60)}`, i: s.i, exe: s.exe, screen: s.screen });
+    // A switch that was turned on is to be on, not to be turned over.
+    if (op === 'press' && act?.k === 'click') {
+      const of = (scene) => scene?.items?.find((it) => it.name === act.name && it.on !== undefined)?.on, was = act.on ?? of(act.was), now = of(act.then) ?? (was === undefined ? undefined : !was);
+      if (typeof now === 'boolean' && was !== now && !LISTED.has(act.type) && act.type !== 50019 && act.type !== 50013) s.line = `set ${/[:|]/.test(act.name) ? `"${flat(act.name).replace(/"/g, '')}"` : flat(act.name)}: ${now ? 'on' : 'off'}`;
+    }
+  }
+}
+
 /**
  * @param found from distil()  @param raw all acts as they were seen  @param env { places, name }
  * @returns what is known of it, with the values still in it, see made()
  */
 async function study(found, raw, { places, name = '' }) {
-  const { steps, left: slips } = prune(found.steps), acts = found.acts;
+  const { acts } = found, own = [...found.steps];
+  await clearer(own, acts, places);
+  const { steps, left: slips } = prune(own);
   // Files that came of an act go with the step that it belongs to.
+  // What was written on a page, looked for, or typed as a row is what a job like this is about, so it is another one next time.
+  for (const s of steps) for (const part of s.parts || (s.text ? [s] : [])) {
+    const g = found.gaps.find((x) => x.value === part.text?.trim());
+    if (g && HOLDER.test(g.value)) { Object.assign(g, { score: 0, stays: true, changes: false }); continue; } // "[Name]" in a template is what is looked for each time
+    const holder = part.over && HOLDER.exec(part.over)?.[1];
+    if (g && holder && g.kind !== 'date') Object.assign(g, { label: labelFor(holder), key: '', score: Math.max(g.score, 6) });
+    else if (g && holder) Object.assign(g, { label: labelFor(holder), key: '' });
+    if (g && g.kind !== 'date' && !g.stays && (['type', 'write'].includes(opOf(s.line)) || /\b(?:search|find|look|suche\w*|such\w*|filter|recherche\w*|buscar)\b/i.test(part.field || '')) && g.value.length > 2) g.score = Math.max(g.score, 6);
+  }
   const byStep = steps.map(() => []);
   acts.forEach((a, k) => {
     if (!a.files?.length || !steps.length) return;
     const at = Math.max(0, steps.findLastIndex((s) => s.i <= k && !WAITS.has(opOf(s.line))));
     byStep[at].push(...a.files);
+  });
+  // "New folder" that is called "Miller" a moment later was "Miller" from the start.
+  byStep.forEach((mine, i) => {
+    for (const e of [...mine]) for (let k = i; ['made', 'folder', 'copied'].includes(e.what) && k < byStep.length; k++) {
+      const r = byStep[k].find((x) => x.what === 'renamed' && x.file === e.to);
+      if (!r) continue;
+      mine.splice(mine.indexOf(e), 1);
+      byStep[k][byStep[k].indexOf(r)] = { ...e, to: r.to };
+      break;
+    }
   });
   const lines = steps.map((s) => s.line), pieces = cut(steps, (i) => settled(byStep[i]).filter((e) => e.what !== 'changed'));
   const stages = [], gaps = [...found.gaps];
@@ -143,8 +194,13 @@ async function study(found, raw, { places, name = '' }) {
       const text = await fs.promises.readFile(e.to, 'utf8').catch(() => null), typed = steps.slice(0, p.to).filter((s) => ['write', 'type'].includes(opOf(s.line)) && s.text).map((s) => s.text).join('');
       if (text !== null && text.length < 3000 && typed && text.replace(/^\ufeff/, '').replace(/\r\n/g, '\n').trim() === typed.replace(/\r\n/g, '\n').trim()) texts[e.to] = typed;
     }
+    // A folder that was packed: the one that was clicked beside it.
+    for (const e of done) if (e.what === 'made' && /\.zip$/i.test(e.to)) {
+      const from = acts.slice(0, range[1]).findLast((a) => a.k === 'click' && a.name && !/[\\/]/.test(a.name) && a.name !== path.basename(e.to) && fs.existsSync(path.join(path.dirname(e.to), a.name)));
+      if (from) e.packs = path.join(path.dirname(e.to), from.name);
+    }
     if (done.length) {
-      const inExplorer = mine.some((s) => /^explorer/i.test(s.exe)) || done.every((e) => ['renamed', 'moved', 'folder', 'gone'].includes(e.what));
+      const inExplorer = mine.some((s) => /^explorer/i.test(s.exe)) || done.every((e) => ['renamed', 'moved', 'folder', 'gone'].includes(e.what) || e.packs);
       const straight = (inExplorer || done.every((e) => texts[e.to] !== undefined)) && ways.disk(done, places, texts);
       if (straight) stage.ways.push({ by: 'disk', lines: straight, all: done.every((e) => texts[e.to] !== undefined) });
       else if (done.length === 1 && done[0].what === 'made') {
@@ -152,8 +208,20 @@ async function study(found, raw, { places, name = '' }) {
         if (line) { stage.ways.push({ by: 'kit', lines: [line], all: true }); stage.source = places.short(from); }
       }
       for (const e of done) if (e.file) note(path.basename(e.file), { kind: 'file', label: 'File', source: true, score: 9 });
-      for (const e of done) if (['moved', 'copied'].includes(e.what) && path.dirname(e.to) !== path.dirname(e.file)) note(path.basename(path.dirname(e.to)), { kind: 'text', label: 'Folder', score: 5, folder: true });
-      for (const e of done) if (e.what === 'renamed' || e.what === 'made') { const b = path.basename(e.to, path.extname(e.to)); if (!gaps.some((g) => g.value === b || g.value === path.basename(e.to) || (g.value.length > 2 && b.includes(g.value)))) note(b, { label: 'Name', score: 6 }); }
+      for (const e of done) if (e.packs) note(path.basename(e.packs), { label: 'Folder', score: await siblings(path.join(e.packs, 'x')) ? 6 : 3, folder: true });
+      for (const e of done) if (['moved', 'copied'].includes(e.what) && path.dirname(e.to) !== path.dirname(e.file)) note(path.basename(path.dirname(e.to)), { kind: 'text', label: 'Folder', score: await siblings(e.to) ? 6 : 3, folder: true });
+      for (const e of done) if (e.what === 'renamed' || e.what === 'made') {
+        // Only a name that they gave it, or that follows from another, can be told next time. A page calls its download what it likes.
+        const typed = path.basename(e.to, path.extname(e.to)).toLowerCase(), known = steps.slice(0, p.to).some((s) => (s.parts || [s]).some((x) => x.text?.trim().length > 1 && typed.includes(x.text.trim().replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase()))) || stage.ways.length || (await source(p.to).then((f) => f && typed.includes(path.basename(f, path.extname(f)).toLowerCase())));
+        if (e.what === 'made' && !known) { e.free = true; continue; }
+        const b = path.basename(e.to, path.extname(e.to)); if (!gaps.some((g) => g.value === b || g.value === path.basename(e.to) || (g.value.length > 2 && b.includes(g.value)))) note(b, { label: 'Name', score: 6 }); }
+    }
+    // A row under the last one goes under the last one again, wherever that is by then; the heads say what is what.
+    const cell = mine.findIndex((s) => /^cell A\d+$/i.test(s.line)), typed = cell >= 0 && mine[cell + 1]?.parts, book = files.find((e) => e.what === 'changed' && rows.LIST.test(e.to));
+    const heads = typed && book && (await rows.below(book.to, Number(/\d+/.exec(mine[cell].line)[0]), typed.map((x) => x.text)));
+    if (heads) {
+      stage.below = places.short(book.to);
+      typed.forEach((x, k) => { const g = gaps.find((y) => y.value === x.text?.trim()); if (g && heads[k] && /^(?:[a-z]{1,3}\d+|text|date|amount)$/i.test(g.label)) Object.assign(g, { label: labelFor(heads[k]), key: '' }); });
     }
     const row = ways.row(mine.filter((s) => !WAITS.has(opOf(s.line)) && !NAV.has(opOf(s.line)))) ;
     if (row && mine.every((s) => !NAV.has(opOf(s.line)))) stage.ways.push({ by: 'office', lines: row });
@@ -161,7 +229,8 @@ async function study(found, raw, { places, name = '' }) {
     if (page) stage.ways.push({ by: 'settings', lines: [...page.lines, ...mine.slice(page.n).filter((s) => !(WAITS.has(opOf(s.line)))).map((s) => s.line)] });
     // How it looks when it has worked.
     for (const e of done) {
-      if (e.to && places.short(e.to)) stage.proof.push({ is: 'file', text: places.short(e.to) });
+      if (e.free && places.short(e.to)) { if (path.extname(e.to)) stage.proof.push({ is: 'any', text: `${places.short(e.to).split('/').slice(0, -1).join('/')}/*${path.extname(e.to).toLowerCase()}` }); }
+      else if (e.to && places.short(e.to)) stage.proof.push({ is: 'file', text: places.short(e.to) });
       if (e.file && ['renamed', 'moved', 'gone'].includes(e.what) && places.short(e.file)) stage.proof.push({ is: 'nofile', text: places.short(e.file) });
     }
     for (const e of files) if (e.what === 'changed' && places.short(e.to)) stage.proof.push({ is: 'changed', text: places.short(e.to) });
@@ -186,14 +255,20 @@ async function study(found, raw, { places, name = '' }) {
   for (const s of stages) for (const w of s.ways) delete w.all;
   // What was pasted out of a sheet has a column there.
   for (const s of steps) for (const part of s.parts || [s]) if (part.copied) { const g = gaps.find((x) => x.value === part.text?.trim()), src = g && (await rows.origin(part.text, part.copied, places)); if (src) g.src = src; }
+  // A file that the job writes into is always the same one; one that something is made of is another one each time.
+  for (const s of steps) if (opOf(s.line) === 'file' && stages.some((x) => x.proof.some((p) => p.is === 'changed' && p.text.endsWith(`/${s.text}`)))) { const g = gaps.findIndex((x) => x.value === s.text); if (g >= 0) gaps.splice(g, 1); s.fixed = true; }
   const taken = new Set(gaps.map((g) => g.key).filter(Boolean));
   for (const g of gaps) if (!g.key) g.key = keyFor(g.label, taken);
   // A file that something was made of is another one next time, and there is nothing to ask about that.
-  const opened = new Set(steps.filter((s) => opOf(s.line) === 'file').map((s) => s.text));
+  // A template is the same one each time: something was made with it that is not called after it.
+  const outs = stages.flatMap((x) => x.files).filter((e) => e.what === 'made').map((e) => path.basename(e.to)), named = (t) => { const b = path.basename(t, path.extname(t)).toLowerCase(); return outs.some((o) => o.toLowerCase().includes(b)); };
+  const opened = new Set(steps.filter((s) => opOf(s.line) === 'file' && !s.fixed && (!outs.length || named(s.text))).map((s) => s.text));
   for (const g of gaps) if (g.kind === 'file' && (opened.has(g.value) || g.source || stages.some((s) => s.source?.endsWith(`/${g.value}`)))) Object.assign(g, { source: true, score: 9, label: 'File' });
   for (const s of stages) for (const x of s.steps) if (x.kind === 'file' && x.text && opOf(x.line) === 'set' && /^(?:open|öffnen|ouvrir|abrir)/i.test(presses(s.steps[s.steps.indexOf(x) + 1]?.line || '')[0] || '')) { const g = gaps.find((y) => y.value === x.text); if (g) Object.assign(g, { source: true, score: 9, label: 'File' }); }
-  return { lines, gaps, stages, whole, ...marksOf(acts), left: [...slips, ...detours(raw, acts)].slice(0, MOST_LEFT), name, questions: found.questions.filter((x) => !gaps.find((g) => g.key === x.key)?.source) };
+  return { lines, gaps, stages, whole, ...marksOf(acts), left: [...slips, ...detours(raw, acts)].slice(0, MOST_LEFT), name, questions: found.questions.filter((x) => { const g = gaps.find((y) => y.key === x.key); return g && !g.source; }).map((x) => { const g = gaps.find((y) => y.key === x.key); return { ...x, text: g.label && /in “[A-Z]{1,3}\d+”/.test(x.text) ? x.text.replace(/in “[A-Z]{1,3}\d+”/, `in “${g.label}”`) : x.text }; }) };
 }
+/** Whether a folder is one of several beside each other, such as one for each customer. */
+const siblings = async (file) => (await fs.promises.readdir(path.dirname(path.dirname(file)), { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory() && !e.name.startsWith('.')).length > 1;
 const keyFor = (label, taken) => { const base = labelFor(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 20) || 'text'; let k = base; for (let n = 2; taken.has(k); n++) k = `${base}_${n}`; taken.add(k); return k; };
 
 const proofLine = (p) => `proof ${p.text}`;
@@ -217,7 +292,7 @@ function made(found, answers = {}) {
     const w = at[i].ways.map((x) => ({ by: x.by, lines: x.lines.map((l) => lines[l]) }));
     const proof = at[i].proof.map((p) => ({ is: p.is, text: lines[p.line].slice(6) }));
     const mine = body.slice(s.from, s.to), used = new Set(mine.flatMap(gapsOf));
-    return { id: s.id, name: named(s, mine, w, proof, params), from: s.from, to: s.to, ways: w, proof, risky: s.risky, ...(w.some((x) => x.lines.flatMap(gapsOf).some((k) => !used.has(k))) || mine.some((l) => opOf(l) === 'byeye') ? { only: true } : {}), ...(s.pic ? { pic: s.pic } : {}) };
+    return { id: s.id, name: named(s, mine, w, proof, params), from: s.from, to: s.to, ways: w, proof, risky: s.risky, ...(s.below ? { below: s.below } : {}), ...(w.some((x) => x.lines.flatMap(gapsOf).some((k) => !used.has(k))) || mine.some((l) => opOf(l) === 'byeye') ? { only: true } : {}), ...(s.pic ? { pic: s.pic } : {}) };
   });
   const master = { stages, ...(whole ? { whole: { by: whole.by, lines: whole.lines.map((l) => lines[l]) } } : {}), marks: found.marks, known: found.known, left: found.left };
   master.said = said({ params, master, lines: body, name: found.name });
@@ -227,10 +302,14 @@ function made(found, answers = {}) {
 const gapWords = (text, params) => text.replace(/\{([a-z][a-z0-9_]*)\}/g, (a, k) => { const p = params.find((x) => x.key === k); return p ? `[${p.label}]` : a; });
 const fileOf = (short) => short.split('/').at(-1), dirOf = (short) => short.split('/').slice(0, -1).join('/');
 
+const used = (lines, k) => lines.some((l) => l.includes(`{${k}}`));
+
 /** "Save it as [Name].png", "Fill in Customer and Amount, then press “Save”" */
 function named(s, lines, w, proof, params) {
-  const say = (t) => gapWords(t, params), e = s.files[0], out = proof.find((p) => p.is === 'file'), was = proof.find((p) => p.is === 'nofile');
+  const say = (t) => gapWords(t, params), e = s.files[0], out = proof.find((p) => p.is === 'file'), any = proof.find((p) => p.is === 'any'), was = proof.find((p) => p.is === 'nofile');
   if (e && s.files.length === 1) {
+    if (any) { const p = lines.flatMap(presses).at(-1); return `${p ? `Press ${q(say(p))}` : 'Get the file'}, which brings a ${path.extname(any.text).slice(1).toUpperCase()} into ${dirOf(any.text)}`; }
+    if (e.packs && out && w[0]) return `Pack ${say(fileOf(w[0].lines[0].replace(/^disk zip | => .*$/g, '')))} into ${say(fileOf(out.text))}`;
     if (e.what === 'made' && out) return `Save it as ${say(fileOf(out.text))} in ${say(dirOf(out.text))}`;
     if (e.what === 'renamed' && out && was) return `Rename ${say(fileOf(was.text))} to ${say(fileOf(out.text))}`;
     if (e.what === 'moved' && out) return `Put ${say(fileOf(out.text))} into ${say(dirOf(out.text))}`;
@@ -242,6 +321,7 @@ function named(s, lines, w, proof, params) {
   if (boxes.length) return `Fill in ${list([...new Set(boxes)].slice(0, 4))}${boxes.length > 4 ? ' and more' : ''}${last && opOf(lines.filter((l) => !WAITS.has(opOf(l))).at(-1)) === 'press' ? `, then press ${q(say(last))}` : ''}`;
   const does = lines.filter((l) => !WAITS.has(opOf(l)));
   if (press.length > 1 && press.length === does.length) return `Press ${press.slice(0, 4).map((x) => q(say(x))).join(', then ')}`;
+  if (s.below) return `Write ${list(params.filter((p) => used(lines, p.key)).map((p) => `[${p.label}]`)) || 'a row'} under the last row of ${fileOf(s.below)}`;
   const key = does.find((l) => !NAV.has(opOf(l))) || does[0] || lines[0];
   return explain(key, params).text;
 }

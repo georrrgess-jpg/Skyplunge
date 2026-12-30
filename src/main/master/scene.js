@@ -21,11 +21,12 @@ async function look({ uia, input }, { most = 260, patience = 600 } = {}) {
   if (!list) return null;
   const a = input.area?.(w.id) || { x: 0, y: 0, w: 1, h: 1 }, items = [], words = [];
   for (const it of list.items || []) {
+    const on = it.toggle === undefined ? it.on : it.toggle === 1 || it.toggle === true ? true : it.toggle === 0 || it.toggle === false ? false : undefined;
     const name = tidy(it.name);
     if (it.type === TEXT) { if (name) words.push(name); continue; }
     if (!PRESS.has(it.type)) continue;
     const secret = it.password || SECRET_BOX.test(name);
-    items.push({ name, type: it.type, rx: (it.x - a.x) / (a.w || 1), ry: (it.y - a.y) / (a.h || 1), ...(it.on === undefined ? {} : { on: it.on }), ...(it.front ? { front: true } : {}), ...(secret || it.value === undefined ? {} : { value: String(it.value ?? '').slice(0, 200) }) });
+    items.push({ name, type: it.type, rx: (it.x - a.x) / (a.w || 1), ry: (it.y - a.y) / (a.h || 1), ...(on === undefined ? {} : { on }), ...(it.front ? { front: true } : {}), ...(secret || it.value === undefined ? {} : { value: String(it.value ?? '').slice(0, 200) }) });
   }
   for (const n of [...(list.headings || []), ...(list.notes || [])]) { const s = tidy(n.name ?? n); if (s) words.push(s); }
   return { id: w.id, title: w.title, exe: (w.exe || '').toLowerCase(), items, words: [...new Set(words)].slice(0, 120), at: Date.now() };

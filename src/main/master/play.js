@@ -12,7 +12,7 @@ const heal = require('./heal');
 const { ACTS } = require('./straight');
 
 const WAIT_MS = 4500, LONG_MS = 20000; // for a stage to show that it worked; for one that makes a file
-const PRESS = new Set(['press', 'set']);
+const PRESS = new Set(['press', 'set']), BLIND = new Set(['key', 'type', 'write', 'cell']), BOXED = new Set([50002, 50013]);
 const stopped = (e) => e instanceof Aborted;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -80,6 +80,8 @@ class Play {
     batch.failing = null;
     this.halt(batch);
     if (agent.refused) return { no: true };
+    // The box could not be reached, so nothing was typed yet: that can be mended.
+    if (batch.stopped && /the cursor did not go into/.test(batch.notes.at(-1) || '')) { batch.stopped = false; return { fine: false, missed: true, why: batch.notes.pop() }; }
     // Something may have gone through, or they took the mouse: that is nothing to try again.
     if (batch.stopped) return { fine: false, missed: true, why: batch.notes.at(-1) || 'it did not work', hard: true };
     return { fine: fine && !missed, missed, why };
@@ -92,7 +94,9 @@ class Play {
     if (!item || !stage) throw new Error('that stage is not part of a job that is going on');
     if (item.ok === false || stage.skip || run.stopped) return;
     const risky = stage.risky && !stage.ways.some((w) => ['disk', 'kit'].includes(w.by));
-    if (run.trial && risky) { run.stopped = this.words(gapWords(stage.name, run.skill.params), item); return; }
+    // A try-out writes over nothing that is the user's: a save into a file that is no copy of his counts like sending.
+    const saves = stage.proof.some((p) => p.is === 'changed') || this.own(stage, item).some((l) => /^key (?:.* )?ctrl\+s\b/.test(l));
+    if (run.trial && (risky || (saves && !item.copy) || stage.ways.some((w) => w.lines.some((l) => /^disk bin /.test(l))))) { run.stopped = this.words(gapWords(stage.name, run.skill.params), item); return; }
     const mode = agent.settings.get('approval');
     // The step itself asks before it sends or buys. Only who has switched that off is still asked the first time.
     if (stage.ask || (risky && run.first && n === 0 && mode === 'never')) {
@@ -100,6 +104,7 @@ class Play {
       this.halt(batch);
       if (!yes) { run.refused = true; return void batch.deny(stage.name, why); }
     }
+    const free = stage.below ? await this.freeRow(stage) : 0;
     const proofs = this.proofs(stage, item), was = await proof.before(proofs), began = this.now(), lost = run.lost;
     run.lost = null;
     if (lost) this.mended(lost); // the model got past the one before
@@ -110,7 +115,9 @@ class Play {
       if (stage.only && !this.asShown(item)) return this.toModel(stage, item, batch, 'this one is another file than the one that was shown', 0, n);
       how = await this.shown(stage, item, batch, n);
       if (!how) return;
+      how = 'shown';
     }
+    if (stage.below && !(await this.written(stage, item, batch, { free, how, n }))) return;
     if (proofs.length && !(await this.check(stage, item, batch, { proofs, was, began, n }))) return;
     run.done.push(`${n}.${id}`);
     if (stage === this.stages().filter((s) => !s.skip).at(-1)) item.ok = true;
@@ -175,11 +182,24 @@ class Play {
   /** The way it was shown. @returns true, or false when the model has it now or they said no */
   async shown(stage, item, batch, n) {
     const { skill } = this.run, sure = skill.grade === 'mastered', lines = skill.lines.slice(stage.from, stage.to);
+    let looked = false;
     for (const [i, raw] of lines.entries()) {
-      const line = fill(raw, item.values), op = opOf(line), key = /^file \{([a-z][a-z0-9_]*)\}$/.exec(raw)?.[1];
+      let line = fill(raw, item.values);
+      if (stage.below && /^cell A\d+$/i.test(line)) line = await this.free(line, stage);
+      const op = opOf(line), key = /^file \{([a-z][a-z0-9_]*)\}$/.exec(raw)?.[1];
       if (key && item.paths?.[key] && (await this.openFile(item.paths[key], batch))) continue;
       // What he has done many times he need not wait to see the title of, where the next step waits for its button anyway.
       if (sure && op === 'expect' && lines[i + 1] && PRESS.has(opOf(lines[i + 1]))) continue;
+      // Keys and text go to whatever is in front, and nothing says so when that is a tip that came up.
+      const blind = BLIND.has(op);
+      if (blind && (!looked || !sure) && (await this.clear(batch)) === 'no') return false;
+      looked = blind;
+      const turn = /^set (?:"([^"]+)"|([^:]+)): (on|off)$/.exec(line);
+      if (turn) {
+        const t = await this.turn(turn[1] || turn[2], turn[3] === 'on', batch);
+        if (t === 'no') return false;
+        if (t) continue;
+      }
       const r = await this.line(this.known(line), batch);
       if (r.fine) continue;
       if (r.no) return false;
@@ -188,6 +208,50 @@ class Play {
       if (did) continue;
       return this.toModel(stage, item, batch, r.why, i, n);
     }
+    return true;
+  }
+
+  /** The first free row of the sheet, where the one of the demonstration was. */
+  async free(line, stage) { const n = await this.freeRow(stage); return n > 1 ? `cell A${n}` : line; }
+  async freeRow(stage) { try { return await require('./rows').next(this.places.full(stage.below)); } catch { return 0; } }
+
+  /** Whether the row is in the sheet now, and not only a sheet that was saved. Once more, if nothing at all came of it. */
+  async written(stage, item, batch, { free, how, n }) {
+    if (!free) return true;
+    for (let round = 0; ; round++) {
+      for (const end = this.now() + 2500; (await this.freeRow(stage)) <= free && this.now() < end; await sleep(120)) this.halt(batch);
+      if ((await this.freeRow(stage)) > free) return true;
+      if (round || how !== 'shown') break;
+      if (!(await this.shown(stage, item, batch, n))) return false;
+    }
+    return this.toModel(stage, item, batch, 'the steps went through, but there is no new row in the sheet. Look whether it is there before doing anything twice', null, n);
+  }
+
+  /** A switch that is no box to tick, such as those in Windows Settings: pressed only if it is not as it should be. @returns whether it is now, or 'no' */
+  async turn(name, on, batch) {
+    const { master } = this.run.skill, wants = master.marks[name]?.now || name;
+    const find = async () => { const scene = await this.look(this.agent), it = scene?.items.find((x) => heal.plain(x.name) === heal.plain(wants) && x.on !== undefined); if (it || !scene) return it; const hit = heal.closest(scene.items, name, { mark: master.marks[name], known: master.known }); return scene.items.find((x) => x.name === hit?.name && x.on !== undefined); };
+    let it = null;
+    for (const end = this.now() + 1500; !(it = await find()) && this.now() < end; await sleep(150)) this.halt(batch);
+    this.halt(batch);
+    if (!it || BOXED.has(it.type)) return false; // `set` knows boxes to tick itself
+    if (it.on === on) return true;
+    const r = await this.line(`press ${it.name.replace(/\|/g, ' ')}`, batch);
+    if (r.no) return 'no';
+    if (!r.fine) return false;
+    for (const end = this.now() + 2000; ; await sleep(120)) { const now = await find(); this.halt(batch); if (now?.on === on) break; if (this.now() > end) return false; }
+    if (heal.plain(it.name) !== heal.plain(name)) { this.run.helped.push(`found “${it.name.slice(0, 40)}” instead of “${name.slice(0, 40)}”`); this.run.learned.push({ name, now: it.name }); }
+    return true;
+  }
+
+  /** Closes what came up on top by itself. @returns 'no' after a no */
+  async clear(batch) {
+    const { run, agent } = this, scene = await this.look(agent), away = scene && heal.inTheWay(scene, run.skill.master.known);
+    this.halt(batch);
+    if (!away) return true;
+    const c = await this.line(`press ${away}`, batch);
+    if (c.no) return 'no';
+    if (c.fine) { run.helped.push(`closed “${away.slice(0, 40)}”, which was in the way`); await agent.settle({ quiet: 120, max: 900, expectChange: true }, batch.signal); }
     return true;
   }
 
