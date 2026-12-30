@@ -20,6 +20,15 @@ function sensitive(s) {
   return isSecret(s) || CREDENTIAL.test(s) || SECRET.test(label) || PAYMENT.test(label) ||
     JOINED.test(label.replaceAll(' ', '')) || /\d(?:[ -]?\d){11}|[•●*]{3}/.test(s);
 }
+/**
+ * Whether a box is for something secret by what it is called, where Windows does not say so. Milder than `sensitive`: a channel
+ * called "Billing" and a document about a bank are written in like any other. @param type a document has the name of what is in it
+ */
+function secretBox({ name = '', type } = {}) {
+  const label = words(String(name));
+  if (type === DOCUMENT || !label.trim() || /^\s*(?:message|reply|comment)\b/i.test(label)) return false;
+  return CREDENTIAL.test(name) || SECRET.test(label) || JOINED.test(label.replaceAll(' ', '')) || /\b(?:card (?:number|no|details|security)|cv[cv]2?|iban|ssn|social security|(?:account|routing) number)\b/i.test(label);
+}
 // For what never leaves the PC: "the payment is due on Friday" is a sentence like any other, a key or a card number is not.
 const secretive = (s) => isSecret(s) || /\d(?:[ -]?\d){11}|[•●]{3}/.test(s);
 function unsafe(label) {
@@ -133,4 +142,4 @@ async function context(ctx, { suggest = false, position = false, whole = false, 
   }
 }
 
-module.exports = { context, accepts, verified, unsafe, paragraph, sensitive, secretive, MAX };
+module.exports = { context, accepts, verified, unsafe, paragraph, sensitive, secretive, secretBox, MAX };

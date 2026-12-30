@@ -152,7 +152,7 @@ test('marks: whole ones only, the longer one first, forgotten with the field', (
 
 test('nobody listens in a password box, a private window or a program on the list', async () => {
   let field = { type: 50004, password: false, readonly: false }, w = { id: 7, exe: 'notepad.exe', title: 'Notes' }, worker;
-  const sent = [], ctx = { input: { raw: { foreground: () => w.id, frontWindow: () => w } }, uia: { focused: async () => field, focusedIsPassword: async () => field.password }, parts: {} };
+  const sent = [], ctx = { input: { raw: { foreground: () => w.id, frontWindow: () => w } }, uia: { focused: async () => field, focusedIsPassword: async () => field.password, address: async () => ({ hidden: false, address: 'a.example' }) }, parts: {} };
   const hits = [], l = letters(ctx, { marks: () => [';a'], blocked: () => ['putty'], found: (h) => hits.push(h), failed() {} }, { make: () => (worker = Object.assign(new EventEmitter(), { postMessage: (m) => sent.push(m) })) });
   l.start();
   const ask = async () => { worker.emit('message', { place: 1, hwnd: 7 }); await new Promise((r) => setTimeout(r, 30)); return sent.at(-1).listen; };
@@ -170,4 +170,54 @@ test('nobody listens in a password box, a private window or a program on the lis
   assert.equal(await ask(), false);
   l.stop();
   assert.equal(sent.at(-1), 'stop');
+});
+
+test('in a browser nobody listens before it has said that the window is no private one, and it is asked only once', async () => {
+  let w = { id: 7, exe: 'chrome', title: 'Mail - Google Chrome' }, field = { type: 50004, name: 'Message Body', password: false, readonly: false }, worker, said = { hidden: false, address: 'a.example' };
+  const sent = [], asked = [];
+  const ctx = { input: { raw: { foreground: () => w.id, frontWindow: () => w, pidOf: () => 9 }, windowInfo: () => ({ y: 0, scale: 1 }) }, parts: {},
+    uia: { focused: async () => field, focusedIsPassword: async () => field.password, address: async (id, _info, o) => (asked.push([id, !!o?.privacy]), typeof said === 'function' ? said(o) : said) } };
+  const l = letters(ctx, { marks: () => [';a'], blocked: () => [], found() {}, failed() {} }, { make: () => (worker = Object.assign(new EventEmitter(), { postMessage: (m) => sent.push(m) })) });
+  l.start();
+  const ask = async () => { worker.emit('message', { place: 1, hwnd: w.id }); await new Promise((r) => setTimeout(r, 30)); return sent.at(-1).listen; };
+  for (let i = 0; i < 20; i++) assert.equal(await ask(), true);
+  assert.deepEqual(asked.splice(0), [[7, true]], 'not with every box');
+  w = { ...w, id: 8 };
+  said = { hidden: true, address: '' };
+  assert.equal(await ask(), false, 'a private window with an ordinary title');
+  assert.equal(await ask(), false);
+  assert.equal(asked.splice(0).length, 1);
+  w = { ...w, id: 9 };
+  said = null;
+  assert.equal(await ask(), false, 'it does not answer');
+  said = (o) => (o?.privacy ? null : { hidden: false, address: '' });
+  assert.equal(await ask(), true, 'an app in a window of its own has no address bar');
+  l.stop();
+});
+
+test('a box that is called like a secret is left alone, and a chat or a document about money is not', () => {
+  const { secretBox } = require('../src/main/writing/context');
+  for (const name of ['Password', 'Passwort', 'Enter your PIN', 'cardNumber', 'CVV', 'Security code', 'One-time code', 'API key', 'IBAN', 'Mot de passe']) assert.ok(secretBox({ name, type: 50004 }), name);
+  for (const name of ['', 'Message #billing', 'Message Secret Santa', 'Subject', 'Message Body', 'Search', 'Payment terms', 'Notes', 'Description', 'Billing address', 'Reply to the bank']) assert.ok(!secretBox({ name, type: 50004 }), name);
+  assert.ok(!secretBox({ name: 'Password policy - draft.docx', type: 50030 }));
+});
+
+test('Caps Lock is followed by its own key, and an accent and its letter are one', () => {
+  const { CapsLock, Accents, compose } = require('../src/main/writing/letters-keys');
+  const caps = new CapsLock(0);
+  for (const down of [true, true, true, false]) caps.key(down);
+  assert.equal(caps.on, true, 'held down it turns once');
+  caps.key(true);
+  assert.equal(caps.on, false);
+  for (const [a, c, want] of [['´', 'e', 'é'], ['`', 'A', 'À'], ['^', 'o', 'ô'], ['¨', 'u', 'ü'], ['~', 'n', 'ñ'], ["'", 'c', 'ç'], ['ˇ', 's', 'š'], ['´', 'x', '´x'], ['^', ' ', '^'], ['^', '^', '^^'], ['´', 'é', 'é']]) assert.equal(compose(a, c), want);
+  const typed = (mark, keys) => {
+    const m = new Marks([mark]), accents = new Accents();
+    let hit = null;
+    for (const k of keys) for (const c of accents.next(k) ?? (m.clear(), '')) hit = m.char(c) || hit;
+    return hit?.mark || (m.waits && m.still()?.mark) || '';
+  };
+  const text = (s) => [...s].map((c) => ({ text: c }));
+  assert.equal(typed(';café', [...text(';caf'), { accent: '´' }, { text: 'e' }]), ';café');
+  assert.equal(typed(';^a', [...text(';'), { accent: '^' }, { text: ' ' }, ...text('a')]), ';^a');
+  assert.equal(typed(';ab', [...text(';a'), null, ...text('b')]), '', 'an arrow key in between');
 });
