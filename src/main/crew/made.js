@@ -92,6 +92,21 @@ const OPEN = /\b(?:fl studio|ableton(?: live)?|bandlab|tinkercad|canva|photoshop
 /** "Import it into FL Studio": that is done in the user's own window, so it is a job of its own once the thing is there. */
 const INTO = new RegExp(`^(?:then )?(?:import|open|load|bring|drag|get|send|upload|put|drop) (${REF}) (?:in|into|to|up in|with) (?:my |the |a new project in )?(${OPEN.source.replace(/\\b/g, '')})(?: project| for me)?$`, 'i');
 
+/** "…, 8 slides, with notes" and "… and make it an MP3" say how the thing before it is to be, and wish for no second one. */
+const SIZE = /^(?:(?:about|around|maybe|only|just|at most|up to|max(?:imum)?) )?(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|\d{1,3})(?: or \w+| to \w+|-\d{1,3})? (?:slides?|pages?|cards?|minutes?|seconds?|bars?|scenes?|questions?|frames?)\b(?! (?:about|on|of)\b)/i;
+const FORM = /^(?:make|save|export|store|turn|convert|give me|render|output)(?: (?:it|them|that|this|the \w+))?(?: (?:as|to|into|in))?(?: (?:an?|the))? (?:pdf|png|jpe?g|svg|webp|gif|mp3|mp4|mov|wav|flac|ogg|m4a|midi|stl|pptx|power ?point)s?(?: (?:file|version|format))?(?: (?:of|from) (?:it|them|that|this))?$/i;
+/** "A business card for me, name on the front": that is no name to be given. */
+const THERE = /^(?:name|address|title|date|logo|photo|text) (?:on|in|at) (?!the (?:web|internet)\b)/i;
+const HOW = /^(?:make|keep) (?:it|them|that|this) (?!into\b|for\b|with\b)/i;
+/** @returns whether it only says more about the thing before it, which a tool makes */
+function detail(p, before) {
+  const was = before && part(before.text);
+  if (!was) return false;
+  if (SIZE.test(p) || THERE.test(p)) return true;
+  const mine = FORM.test(p) || HOW.test(p) ? part(p) : null;
+  return FORM.test(p) || (mine !== null && (!mine || mine === was));
+}
+
 /** @returns [{ text, next, wished }] in the order they were said */
 function pieces(text) {
   const t = straight(text).replace(/^(?:(?:ok(?:ay)?|hey|hi)[, ]+)?bob[, ]+/i, '').replace(WHILE, (_, v) => ` and also ${plainly(v)}`).replace(LEAD, '').replace(WISHED, ''), list = clauses(t, JOINT), out = [];
@@ -102,6 +117,7 @@ function pieces(text) {
     const next = /\bthen\b/i.test(joint) || /^(?:after that|next|then|finally)\b/i.test(p), before = out.at(-1);
     p = p.replace(COUNTED, '').replace(POLITE, '').trim();
     if (!p) continue;
+    if (!next && detail(p, before)) { before.text += joint + raw; continue; }
     if (begins(p) || INTO.test(p) || (!THING.test(p) && !!tool(p)) || ((NEW.test(p) || /^(?:3-?d[- ]?print|set|cut|clean up|edit|master|trim|plot|wire) /i.test(p)) && !!part(p))) { out.push({ text: p, next }); continue; }
     const named = THING.test(p) && (WRITING.test(p) ? `write ${p}` : part(`make ${p}`) ? `make ${p}` : '');
     if (named) {
