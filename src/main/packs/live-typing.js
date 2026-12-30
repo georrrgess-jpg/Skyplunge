@@ -49,7 +49,7 @@ It is there to be watched, not to deceive. When they say that somebody is to bel
       run: async (agent, cmd, { batch, signal }) => {
         const { pen } = pack, app = agent.appInFront();
         if (NOT_HERE[app]) throw new Error(`this is ${NOT_HERE[app]}`);
-        const atOnce = () => agent.insert(toRich(cmd.text), signal);
+        const atOnce = () => agent.insert({ ...toRich(cmd.text), source: cmd.text, sure: true }, signal);
         if (!pen) return cmd.rest ? Promise.reject(new Error('nothing is left to type')) : atOnce();
         if (cmd.ask) {
           const quiet = agent.by || agent.settings.get('liveOffer') === false || cmd.text.length < SHORT || Date.now() - pack.refusedAt < NO_MS;
