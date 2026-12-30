@@ -134,7 +134,7 @@ function giveWay(text, to) {
 }
 
 // --- putting it together ---------------------------------------------------------------------------------
-const clean = (s) => s.replace(/(?:^|[\s,]+)(?:um+|uh+m?|erm|hmm+)(?=[\s,.!?]|$)[,.]*/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:!–—-]+|(?:[\s,.;:!–—-]+(?:please|bob|thanks|thank you|and|then|but|or|also|cheers|you know))*[\s,.;:!–—-]*$/gi, '').trim();
+const clean = (s) => s.replace(/(?:^|[\s,]+)(?:um+|uh+m?|erm|hmm+)(?=[\s,.!?]|$)[,.]*/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:!–—-]+|(?:[\s,.;:!–—-]+(?:please|bob|thanks|thank you|and|then|but|or|also|cheers|(?<=,\s*)you know))*[\s,.;:!–—-]*$/gi, '').trim();
 
 // Any language has more verbs than a list. A word in front of what it is done to, "nudge the bass", "frost it", is one by its
 // place, when it is none of the little words that stand there as well and doesn't end like something else.
@@ -261,6 +261,9 @@ function read(text) {
         continue;
       }
       // "Actually leave Marlene off", "no, leave the logo where it is": a limit on it, and it stays.
+      const spared = KEEPS.test(to) && telling(to.replace(/^\w+ /, '')), at0 = parts.indexOf(open || last());
+      // "Take the second verse out, no, keep the second verse": nothing is left of it.
+      if (spared && at0 >= 0 && spared.length && telling(parts[at0].text.replace(/^\w+ /, '')).every((w) => spared.includes(w))) { out.off.push(parts[at0].text); parts.splice(at0, 1); open = last() || null; out.keep.push(to); continue; }
       if (KEEPS.test(to) && last() && / /.test(to.replace(/^\w+ /, ''))) { (open || last()).not.push(to); (open || last()).text += `, but ${to}`; continue; }
       if (SUB.test(to) && !begins(to, true)) { (open || last()).text += `, ${to}`; continue; }
       const number = new RegExp(`^${NUMBERS}(?= |$)`, 'i').exec(to)?.[0], counted = number && fits((open || last())?.text, to.slice(number.length)) && to !== clean(wish) && last() && giveWay((open || last()).text, number);

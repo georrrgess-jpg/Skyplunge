@@ -24,7 +24,18 @@ test('limits stay with what they are about, and what is taken back is gone', () 
   assert.equal(w.parts.length, 1);
   assert.match([...w.keep, ...w.parts.flatMap((p) => p.not)].join(' '), /send/);
   assert.deepEqual(parts('close the Ableton window, no not that one, the other'), ['close the other Ableton window']);
+  assert.deepEqual(parts('double the chorus, take the second verse out, no wait, keep the second verse, take the bridge out'), ['double the chorus', 'take the bridge out']);
+  assert.deepEqual(parts('set a timer for twenty minutes, no, make that twenty five'), ['set a timer for twenty five minutes']);
+  assert.deepEqual(parts('look for a flat for four people, a week, or make that ten days'), ['look for a flat for four people, ten days']);
+  assert.deepEqual(parts('swap figure two and three, wait, two and four I mean, and fix the captions'), ['swap figure two and four', 'fix the captions']);
   assert.ok(!parts('open Word and Excel, no, forget Excel').join(' ').includes('Excel'));
+});
+
+test('what is to be done is known by its place, also without a verb that is on a list', () => {
+  assert.deepEqual(parts('nudge the bass, frost the glass and then smooch it'), ['nudge the bass', 'frost the glass', 'smooch it']);
+  assert.deepEqual(parts('lights off downstairs, heating to eighteen, and lock the front door').length, 3);
+  assert.deepEqual(wish('check if it rains tonight and if so remind me at eight').parts.at(-1).when, ['if so']);
+  assert.equal(outlineOf('make the title blue, or no, red, and mail the red one to Tom').text.includes('Taken back'), true);
 });
 
 test('a skill that reads only half of a sentence does not get it', () => {
