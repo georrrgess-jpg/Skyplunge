@@ -119,7 +119,17 @@ class Bounds:
 
 
 def bounds(things):
-  return Bounds(corners(things))
+  import numpy as np
+  lo, hi = [], []
+  for o in meshes(things):
+    n = len(o.data.vertices)
+    if n:
+      a, m = np.empty(n * 3, np.float32), np.array(world(o))
+      o.data.vertices.foreach_get('co', a)
+      a = a.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
+      lo.append(a.min(axis=0))
+      hi.append(a.max(axis=0))
+  return Bounds([Vector(np.min(lo, axis=0).tolist()), Vector(np.max(hi, axis=0).tolist())] if lo else [])
 
 
 def euler(rot):

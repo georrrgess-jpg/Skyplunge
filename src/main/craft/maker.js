@@ -36,6 +36,9 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
     { role: 'developer', content: [said(COMMON(tool) + tool.brief.trim())] },
     { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, project?.brief && `At the start it was asked for as: ${project.brief}`].filter(Boolean).join('\n\n'))] },
   ];
+  // What a tool has to know before a word is written, such as what is in a file of theirs that is named.
+  const before = await tool.prepare?.({ request, project, dir, program, signal, step, run: (file, args, how) => craft.run(file, args, { cwd: dir, signal, ...how }) });
+  if (before) head[1].content.push(said(before));
   let source = project?.source || '', title = project?.title || '', options = { ...project?.options }, best = null, mends = 0, looks = 0, news = null, fault = '';
   const versions = [];
   for (let turn = 0; turn < TURNS; turn++) {
@@ -57,7 +60,7 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
       const into = path.join(dir, `v${versions.length + 1}`);
       fs.mkdirSync(into, { recursive: true });
-      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, finishes: !!tool.finish, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
       fault = '';
       const local = critic.measure({ kind: tool.critic, request, made, source });
@@ -82,6 +85,8 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
   }
   if (!versions.length) throw new Error('I couldn’t make it.');
   const pick = critic.best(versions);
+  // What takes long and is needed only once, such as a film or the files for other programs, is made of the best version alone.
+  if (tool.finish) Object.assign(pick, await tool.finish({ ...pick, title: title || project?.title || tool.name, dir: path.join(dir, `v${pick.n}`), program, signal, step, project, request, run: (file, args, how) => craft.run(file, args, { cwd: path.join(dir, `v${pick.n}`), signal, ...how }) }));
   return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: best?.said || '', findings: pick.findings, turns: looks };
 }
 

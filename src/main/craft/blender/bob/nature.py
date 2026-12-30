@@ -20,18 +20,18 @@ def _col_mat(kind='matte plastic', **k):
 def _faces_colored(o, color):
   """Each face gets its own colour: color(centre, normal) => (r, g, b) linear."""
   me = o.data
-  layer = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
-  for p in me.polygons:
-    c = (*color(p.center, p.normal), 1)
-    for i in p.loop_indices:
-      layer.data[i].color = c
+  data = []
+  for p in me.polygons:  # the corners of the faces stand in the mesh in the order of the faces
+    data += [*color(p.center, p.normal), 1.0] * p.loop_total
+  me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER').data.foreach_set('color', data)
 
 
 def _points_colored(o, color):
   me = o.data
-  layer = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+  data = []
   for v in me.vertices:
-    layer.data[v.index].color = (*color(v.co, v.normal), 1)
+    data += [*color(v.co, v.normal), 1.0]
+  me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', data)
 
 
 def _mix(a, b, t):
@@ -158,13 +158,13 @@ def _crown(balls, H, color, seed, lowpoly, kind):
 def _leaves(tips, H, color, rnd, detail):
   """Thousands of small leaves round the ends of the branches."""
   verts, faces, cols, col = [], [], [], rgb(color)
-  n = int(9000 * detail / max(1, len(tips)))
+  n = int(16000 * detail / max(1, len(tips)))
   for t in tips:
-    r = H * rnd.uniform(0.07, 0.12)
+    r = H * rnd.uniform(0.09, 0.14)
     for _ in range(n):
       d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 0.8)))
       p = t + d * r * 0.62
-      s = H * rnd.uniform(0.009, 0.016)
+      s = H * rnd.uniform(0.013, 0.022)
       m = Matrix.Rotation(rnd.uniform(0, 6.28), 3, 'Z') @ Matrix.Rotation(rnd.uniform(-0.9, 0.9), 3, 'X')
       i = len(verts)
       verts += [p + m @ Vector(q) * s for q in ((0, -1, 0), (0.5, 0, 0.12), (0, 1.1, 0), (-0.5, 0, 0.12))]
@@ -391,9 +391,9 @@ def grass(on=None, size=(2, 2), n=1500, height=0.08, color='#5c9a3a', seed=1, wh
 
 
 ZONES = {
-  'hills': ['#6b8f45', '#7fa64a', '#93b557', '#7f8a5a'],
+  'hills': ['#7ba04e', '#8fb558', '#a5c768', '#98a56c'],
   'mountains': ['#4d6b3a', '#6b6a5c', '#837c72', '#f4f7fa'],
-  'island': ['#e2cc97', '#6fa347', '#4f8a3a', '#8b8378'],
+  'island': ['#ecd9a8', '#86b957', '#66a34a', '#9b9388'],
   'dunes': ['#c99f66', '#dcb47a', '#e8c891', '#f0d6a4'],
   'canyon': ['#a8552f', '#c4723f', '#d99a63', '#e0b07c'],
   'snow': ['#dde8f0', '#eaf1f6', '#f6fafc', '#ffffff'],
@@ -401,9 +401,9 @@ ZONES = {
 }
 
 
-def terrain(size=20, height=3, kind='hills', seed=1, lowpoly=False, cells=None, colors=None, thick=0.0, flat=None, rule=None):
+def terrain(size=20, height=3, kind='hills', seed=1, lowpoly=False, cells=None, colors=None, thick=None, flat=None, rule=None):
   """Land. kind: hills, mountains, island, dunes, canyon, snow, moon. size: a number or (x, y). flat=(x, y, r): level ground there to build on.
-  rule(x, y, z) => z to shape it yourself. thick > 0 gives a block with sides, as a diorama."""
+  rule(x, y, z) => z to shape it yourself. It is a block with sides, thick below its lowest place; 0 leaves only the surface."""
   if kind not in ZONES:
     raise ValueError(f'kind is one of {", ".join(ZONES)}')
   w, d = (size, size) if isinstance(size, (int, float)) else size
@@ -473,6 +473,7 @@ def terrain(size=20, height=3, kind='hills', seed=1, lowpoly=False, cells=None, 
     i = min(len(zone) - 2, int(x))
     c = _mix(zone[i], zone[i + 1], x - i)
     return _mix(c, tuple(a * 0.62 for a in c), (steep - 0.3) * 1.6) if kind in ('hills', 'canyon') else c
+  thick = m * 0.035 if thick is None else thick
   if thick:
     _sides(o, lo - thick)
   if lowpoly:

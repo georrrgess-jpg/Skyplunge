@@ -220,12 +220,28 @@ def mirror(things, axis='x', at=0.0):
 
 
 def _tree_of(things):
+  """All faces of it, to be asked where a line meets them."""
+  if len(meshes(things)) == 1 and len(meshes(things)[0].data.vertices) > 4000:
+    return _big_tree(meshes(things)[0])
   verts, faces = [], []
   for o in meshes(things):
     m, n = world(o), len(verts)
     verts += [m @ v.co for v in o.data.vertices]
     faces += [[n + i for i in p.vertices] for p in o.data.polygons]
   return BVHTree.FromPolygons(verts, faces) if faces else None
+
+
+BIG = {}
+
+
+def _big_tree(o):
+  """Land is asked again and again, so its faces are looked through only once."""
+  m = world(o)
+  key = (o.name, o.data.name, len(o.data.vertices), len(o.modifiers), tuple(round(x, 6) for r in m for x in r), round(sum(v.co.z for v in list(o.data.vertices)[::97]), 6))
+  if key not in BIG:
+    BIG.clear()
+    BIG[key] = BVHTree.FromPolygons([m @ v.co for v in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons])
+  return BIG[key]
 
 
 def rest(things, on=0.0, at=None):
@@ -253,9 +269,9 @@ def rest(things, on=0.0, at=None):
 def stick(things, onto, way=(0, 0, -1), sink=0.0):
   """Moves it along `way` until it touches the other, and `sink` deeper: buttons, handles, eyes that must not float."""
   d, other = vec(way).normalized(), _tree_of(onto)
-  best = None
+  best, far = None, d * bounds(onto).most * 4
   for p in base.corners(things, 300):
-    hit = other.ray_cast(p - d * bounds(onto).most * 4, d)
+    hit = other.ray_cast(p - far, d)
     if hit[0]:
       s = (hit[0] - p).dot(d)
       best = s if best is None else min(best, s)
@@ -303,7 +319,18 @@ def scatter(surface, things, n=100, seed=1, size=(0.8, 1.2), align=0.0, where=No
         continue
       cells.setdefault(key, []).append(p)
     pts.append((p, normal))
-  kinds = [base.tree(t)[0] for t in flat(things)]
+  kinds = []
+  for t in flat(things):  # a group becomes one mesh, as the nodes take single objects
+    if t.type == 'MESH' and not t.children:
+      kinds.append(t)
+      continue
+    one = join(t)
+    m = world(t).inverted() @ world(one)
+    one.parent = None
+    one.data.transform(m)
+    one.matrix_basis = Matrix.Identity(4)
+    remove(t)
+    kinds.append(one)
   return _instances(name, kinds, pts, rnd, size, align, sink)
 
 
