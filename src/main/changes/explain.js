@@ -18,7 +18,7 @@ function packet(result) {
   const shown = [], excerpts = [];
   for (const c of result.changes.slice(0, 10)) {
     const row = result.rows[c.row];
-    if ((c.column && secretColumn(c.column)) || [row.a, row.b].some((p) => p && (p.sensitive || secretText(p.text)))) continue;
+    if ((c.column && secretColumn(c.column)) || [row.a, row.b].some((p) => p && (p.sensitive || p.personal || secretText(p.text)))) continue;
     const around = (side) => {
       if (!row[side]) return '';
       const text = row[side].text;

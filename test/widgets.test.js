@@ -436,6 +436,22 @@ test('the longest row of days', () => {
   assert.equal(longest(['2026-03-28', '2026-03-29', '2026-03-30', '2026-03-30']), 3, 'also over the night the clocks change');
 });
 
+test('a key, card or password that nobody marked as private stays off the shelf, which says so', async () => {
+  const { Copied } = require('../src/main/widgets/copied');
+  const now = { text: '', n: 1 };
+  let heard = 0;
+  const shelf = new Copied({ clip: { isSecret: async () => false }, clipboard: { readText: async () => now.text, read: async () => [] }, number: () => now.n, heard: () => heard++ });
+  const copy = async (text) => (Object.assign(now, { text, n: now.n + 1 }), await shelf.look());
+  await copy('Lunch at 12:30, call 202-555-0112');
+  for (const secret of ['AS' + 'IA' + 'FAKE1234FAKE5678', 'eyJ' + 'fakefake.eyJ' + 'fakefake.fakefakefake', '4111 1111 ' + '1111 1111', 'password: hunter2', '123 45 6789']) {
+    const before = heard;
+    await copy(secret);
+    assert.deepEqual([shelf.items.length, shelf.held, heard - before], [1, true, 1], secret);
+  }
+  await copy('Order 123 45 6789');
+  assert.deepEqual([shelf.items.map((i) => i.text), shelf.held], [['Order 123 45 6789', 'Lunch at 12:30, call 202-555-0112'], false]);
+});
+
 test('the shelf of copied things: each once, never what is private or Bob’s own', async () => {
   const { Copied, sortOf } = require('../src/main/widgets/copied');
   const now = { text: 'one', n: 1, secret: false }, clip = { saved: null, mine: null, isSecret: async () => now.secret };

@@ -70,7 +70,7 @@ function makeLive({ store, clip, clipboard, file, fetch, hardware, battery = () 
 
   /** What the page gets for one of them on top of what is kept. */
   const data = {
-    clips: (d) => ({ items: [...d.pins.map((text, i) => ({ id: `pin${i}`, pin: true, text: text.slice(0, 240), more: text.length > 240, sort: sortOf(text) })), ...copied.view().filter((x) => !d.pins.includes(copied.get(x.id)?.text))] }),
+    clips: (d) => ({ held: copied.held, items: [...d.pins.map((text, i) => ({ id: `pin${i}`, pin: true, text: text.slice(0, 240), more: text.length > 240, sort: sortOf(text) })), ...copied.view().filter((x) => !d.pins.includes(copied.get(x.id)?.text))] }),
     convert: (d) => ({ ...d, ...sane(d), table: units, ...(d.group === 'money' ? { rates: rates.got?.rates || null, day: rates.got?.day || '' } : {}) }),
     pc: () => ({ ...state }),
     month: (d) => ({ ...d, monday, busy: days.list }),

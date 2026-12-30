@@ -234,3 +234,9 @@ test('no retry on a dropped connection and no unfiltered provider text on unexpe
     assert.ok(!ctx.sent[0].body.prompt_cache_options);
   }
 });
+
+test('a birthday or diagnosis in a document is not among the passages for OpenAI, and neither is its column', () => {
+  const pages = [page('Date of birth: 1990-01-02'), page('Patient Name | Fee\n---|---\nNora | 50'), page('Fee due Friday')];
+  assert.deepEqual(prepare(pages, ['Fee', 'Date of birth', 'SSN', 'IBAN']), { fields: ['Fee'], excerpts: ['Fee due Friday'] });
+  assert.deepEqual(prepare([page('Address: 5 Pine St\nFee: 20')], ['Fee']).excerpts, ['Address: 5 Pine St\nFee: 20']);
+});

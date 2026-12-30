@@ -204,3 +204,11 @@ test('map requests take the private voice route with the other parts installed',
     assert.equal(opened.at(-1), 'map');
   }
 });
+
+test('keywords about health or belief are not offered to OpenAI for naming a group', () => {
+  const { graph } = require('../src/main/map/graph');
+  const text = 'diagnosis medication diagnosis magnolia garden magnolia medication garden';
+  const { groups } = graph(['One', 'Two', 'Three'].map((title) => ({ key: title, title, text, kind: 'Text' })));
+  const words = groups.flatMap((g) => g.keywords);
+  assert.deepEqual(words.sort(), ['garden', 'magnolia']);
+});

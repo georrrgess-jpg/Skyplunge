@@ -97,9 +97,11 @@ export async function mount(el, { call, on, ui }) {
       line(...suggestions.map((s) => button(s, () => askText(s)))));
   }
   function consent() {
-    const { body, id } = preview;
+    const { body, id, held = [] } = preview;
     const card = panel(title('Check what would leave this PC'),
       small('One paid request to OpenAI. @0, @1 and similar marks stand for words or numbers I kept here. The examples are invented. Check the headings for private information.'),
+      held.length ? note('Not sent, not even by name: ' + held.map((f) => '“' + f.name + '” (' + f.why + ')').join(', ') + '. OpenAI only sees ' + held.map((f) => f.id).join(', ') +
+        '. Ask about ' + (held.length > 1 ? 'these columns' : 'this column') + ' with a question that runs on this PC, such as “Count rows by ' + held[0].name + '”.', 'safe') : null,
       h('pre', { class: 'nd-packet', tabindex: '0', 'aria-label': 'Exact data for OpenAI' }, JSON.stringify(body, null, 2)),
       line(button('Send once and calculate', () => act('confirm', { id }, 'Writing one query and checking it here…'), 'main'),
         button('Keep it local', () => { preview = null; ask('cancel').catch(() => {}); draw(); })));

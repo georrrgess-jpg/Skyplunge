@@ -1,7 +1,9 @@
 'use strict';
 // The clipboard shelf: what was copied lately, to be had again with a click. It only looks while the shelf
 // is on the screen, keeps everything in memory and never on the disk, except what is pinned, and leaves alone
-// what a password manager marks as private and what Bob himself puts there for a moment.
+// what a password manager marks as private, what looks like a password, key or card number, and what Bob himself
+// puts there for a moment.
+const { isSecret } = require('../memory/secrets');
 const isWin = process.platform === 'win32';
 const MOST = 20, LONG = 100000, PICTURES = 6, HEAVY = 12 << 20;
 let count = 0;
@@ -22,7 +24,7 @@ class Copied {
    * @param heard () => called when there is something new
    */
   constructor({ clip, clipboard, thumb = () => '', heard = () => {}, now = Date.now, number = counter() }) {
-    Object.assign(this, { clip, clipboard, thumb, heard, now, number, items: [], last: null, words: null, timer: null });
+    Object.assign(this, { clip, clipboard, thumb, heard, now, number, items: [], held: false, last: null, words: null, timer: null });
   }
 
   watch(on) {
@@ -63,8 +65,10 @@ class Copied {
     }
   }
 
-  /** The newest first, each once. */
+  /** The newest first, each once. A secret stays off, so that it can neither be read off the screen nor be pinned to the disk. */
   put(one) {
+    this.held = one.text !== undefined && isSecret(one.text);
+    if (this.held) return this.heard();
     const same = (x) => (one.text !== undefined ? x.text === one.text : !!x.png && x.png.equals(one.png));
     const old = this.items.find(same);
     this.items = [{ id: old?.id || `p${++count}`, at: this.now(), ...one }, ...this.items.filter((x) => x !== old)].slice(0, MOST);
@@ -79,6 +83,7 @@ class Copied {
     this.items = this.items.filter((x) => x.id !== id);
   }
   clear() {
+    this.held = false;
     this.items = [];
   }
   /** What the page shows: beginnings, and what sort of thing it is. */

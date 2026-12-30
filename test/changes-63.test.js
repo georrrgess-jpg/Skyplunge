@@ -486,3 +486,18 @@ test('Files from the door of Documents are there when the page opens, one of the
   assert.equal(r.sent.length, 0);
   assert.ok(r.talk.skill.match('compare two versions of a contract', { direct: 'typed' }));
 });
+
+test('A table with somebody’s birthday or diagnosis in it can be compared, and neither gets into the letter or the request', (t) => {
+  const r = rig(t), sheet = (...rows) => ({ tables: [{ name: 'Staff', rows: [['ID','Fee','DOB','Medical Diagnosis','IBAN note'], ...rows] }] });
+  const answer = compare(sheet(['a','9','1990-01-02','Asthma',''],['b','10','1980-05-06','Flu','']), sheet(['a','8','1990-01-03','Asthma',''],['b','10','1980-05-06','Migraine',''],['c','7','1970-07-08','Cold','']));
+  const letter = draft(answer,[]);
+  assert.match(letter, /Fee: “9” is now “8”/, 'an ordinary column beside it can still be named');
+  assert.doesNotMatch(letter, /1990|1970|Asthma|Flu|Migraine|Cold/);
+  assert.match(letter, /go through with you in person/);
+  assert.throws(() => prepare(r.ctx, answer), /suitable/, 'the excerpts would show the whole row');
+  assert.ok(answer.warnings.some((w) => /“DOB”, “Medical Diagnosis” looks private/.test(w)), answer.warnings.join());
+  const plain = compare({ tables: [{ name: 'S', rows: [['ID','Fee'],['a','9']] }] }, { tables: [{ name: 'S', rows: [['ID','Fee'],['a','8']] }] });
+  assert.ok(!plain.warnings.some((w) => /private/.test(w)));
+  const byName = (fee) => ({ tables: [{ name: 'S', rows: [['Patient Name','Fee'],['Nora Vale',fee]] }] });
+  assert.doesNotMatch(draft(compare(byName('9'), byName('8')),[]), /Nora/, 'nor does the name that a row goes by');
+});

@@ -1,7 +1,7 @@
 'use strict';
 // Align columns by header and records by an unambiguous key. A sort or a
 // different column order must not make every figure look like a new value.
-const { secretColumn, secretText } = require('../evidence/sensitive');
+const { heldBack, codeColumn, secretText } = require('../evidence/sensitive');
 const norm = (s) => s.trim().normalize('NFC').toLowerCase();
 const title = (s) => s.replace(/^sheet /i, '') || 'Table';
 function prepare(table) {
@@ -20,10 +20,12 @@ function prepare(table) {
   };
   // Test the real headers before any are rearranged, collapsed into a label,
   // or chosen as a row key. A neighbouring cell can carry a secret too.
-  const sensitive = names.map((s) => secretColumn(s));
+  const sensitive = names.map((s) => codeColumn(s)), personal = names.map((s) => !!heldBack(s));
   const privateRow = (r) => r.cells.some((value, i) => value && (sensitive[i] || secretText(names[i] + ': ' + value))) ||
     secretText(r.cells.join('\t'));
-  return { names, cols, unique, records, cell, privateRow, name: title(table.name) };
+  // Somebody's date of birth in a row does not make its price private, unless the row goes by it.
+  const personalRow = (r) => r.cells.some((value, i) => value && personal[i]);
+  return { names, cols, unique, records, cell, privateRow, personalRow, personal: new Set(names.filter((_, i) => personal[i])), name: title(table.name) };
 }
 function sheets(left, right, selected, kindOf) {
   const rows = [], warnings = ['In tables I take the first row that has something in it as the headings, and I compare the values, not the formulas. Hidden sheets are left out.'];
@@ -59,7 +61,7 @@ function sheets(left, right, selected, kindOf) {
     if (old && next) for (const s of old.names) if (!next.cols.has(norm(s))) columns.push(s);
     const missing = new Map(old?.records.map((r) => [old.cell(r, name), r]));
     const block = (sheet, r, value) => r && ({ where: title(sheet.name) + ' · row ' + r.line + ' · ' + name + ' ' + value,
-      index: r.line, sheetRow: r.line, sensitive: sheet.privateRow(r) });
+      index: r.line, sheetRow: r.line, sensitive: sheet.privateRow(r) || sheet.personal.has(name), personal: sheet.personalRow(r) });
     function pair(x, y) {
       const value = (y ? next.cell(y, name) : old.cell(x, name));
       const a = block(old, x, value), b = block(next, y, value);
@@ -93,6 +95,9 @@ function sheets(left, right, selected, kindOf) {
     if (!next) for (const x of old.records) pair(x, null);
     else for (const x of missing.values()) pair(x, null);
   }
+  const held = [...new Set([...a, ...b].flatMap((sheet) => [...sheet.personal]))];
+  if (held.length) warnings.push('What stands under ' + held.slice(0, 6).map((s) => '“' + s + '”').join(', ') + (held.length > 6 ? ' and ' + (held.length - 6) + ' more' : '') +
+    ' looks private. You see it here, but I leave it out of the message about the changes and out of what goes to OpenAI.');
   if (!rows.length) throw Error('Choose sheets with at least one record under the headings.');
   return { rows, keys, key, warnings };
 }

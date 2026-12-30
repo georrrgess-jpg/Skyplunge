@@ -237,3 +237,14 @@ test('Direct voice follow-ups stay scoped to the front page and idle data is rel
   assert.deepEqual(events[1], { idle: true });
   assert.equal(call('view').report, undefined);
 });
+
+test('A private column stays out of the AI request, which says so, and can still be counted and grouped on this PC', (t) => {
+  const d = open(t, csv('Patient Name,Medical Diagnosis,SSN,DOB,Region,Amount\nNora,Flu,123-45-6789,1990-01-02,West,10\nElena,Flu,987-65-4321,1980-01-03,East,20'));
+  const { body, held } = packet(d.report, 'total amount by medical diagnosis in West');
+  assert.doesNotMatch(JSON.stringify(body), /diagnosis|patient|ssn|dob|nora|flu|west/i);
+  assert.match(JSON.stringify(body), /Amount.*Region/);
+  assert.deepEqual(held.map((f) => [f.id, f.name, f.why]), [['t0c1', 'DOB', 'personal details'], ['t0c2', 'Medical Diagnosis', 'health details'], ['t0c3', 'Patient Name', 'personal details'], ['t0c5', 'SSN', 'a private number or code']]);
+  assert.equal(d.say('total amount by medical diagnosis').series[0].result, 30);
+  assert.equal(d.say('count distinct ssn').value, 2);
+  assert.deepEqual(packet(open(t, csv('Region,Credit card fee,Votes\nWest,2,3')).report, 'total votes').held, []);
+});

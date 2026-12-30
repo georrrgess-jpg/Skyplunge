@@ -8,7 +8,7 @@ const { publish, saveNew } = require('../save-once');
 const { safeStat, safeParent } = require('../evidence/local');
 const { current } = require('./read');
 const { legible } = require('../outside');
-const { secretText } = require('../evidence/sensitive');
+const { secretText, secretColumn } = require('../evidence/sensitive');
 
 function selected(result, omit) {
   if (!Array.isArray(omit) || omit.length > result.changes.length ||
@@ -51,7 +51,9 @@ function draft(result, omit) {
   const focus = skipped.size ? result.changes.filter((c) => skipped.has(c.n)) : result.changes;
   const lines = focus.slice(0, 5).map((c) => {
     const loc = short(c.where, 80) + (c.column ? ', ' + short(c.column, 40) : ''), row = result.rows[c.row];
-    if (row.a?.sensitive || row.b?.sensitive || secretText(loc) || secretText((row.a?.text || '') + '\n' + (row.b?.text || ''))) {
+    // In a row with something personal in it, one changed value of another column can still be named.
+    const personal = (c.column && secretColumn(c.column)) || (!c.column && (row.a?.personal || row.b?.personal));
+    if (personal || row.a?.sensitive || row.b?.sensitive || secretText(loc) || secretText((row.a?.text || '') + '\n' + (row.b?.text || ''))) {
       const line = (row.b || row.a).sheetRow;
       return 'Change ' + c.n + (line ? ' in row ' + line : '') + ', which I would rather go through with you in person.';
     }

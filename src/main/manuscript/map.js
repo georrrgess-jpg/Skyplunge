@@ -1,7 +1,7 @@
 'use strict';
 // The full index stays on this PC. All locations refer to the exact paragraph
 // in the selected version, even when a file has no reliable page boundaries.
-const { secretColumn, secretText } = require('../evidence/sensitive');
+const { codeColumn, secretText } = require('../evidence/sensitive');
 
 const NUMBER = /(?<![\p{L}\p{N}])[+$£€¥−-]?\d+(?:[,.]\d+)*(?:\s?%|\b)/gu;
 const REFERENCE = /\[[\d,\s–-]+\]|\([^()\n]{0,70}\b(?:19|20)\d\d[a-z]?(?:\s*[,;:][^()\r\n]{1,100})?\)|\b(?:section|appendix|chapter|table|figure|fig\.?|eq\.?|reference)\s+[\dA-Z]+(?:\.\d+)*\b|https?:\/\/[^\s)]+|\b10\.\d{4,9}\/[^\s)]+/gi;
@@ -45,13 +45,13 @@ function privateRows(paragraphs) {
       const first = i;
       let sensitive = false;
       do {
-        sensitive ||= secretColumn(paragraphs[i].text.trim());
+        sensitive ||= codeColumn(paragraphs[i].text.trim());
         i++;
       } while (table(paragraphs[i]));
       if (sensitive) for (let n = first; n < i; ++n) hidden.add(n);
       i--;
     } else if (secretText(text) || p.protection === 'Private value') hidden.add(i);
-    else if (text.length < 100 && secretColumn(text.trim().replace(/[:：]$/, ''))) {
+    else if (text.length < 100 && codeColumn(text.trim().replace(/[:：]$/, ''))) {
       hidden.add(i);
       let next = i + 1;
       while (next < paragraphs.length && !paragraphs[next].text.trim()) next++;

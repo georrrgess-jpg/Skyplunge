@@ -10,9 +10,10 @@ const ago = (at) => {
 
 // ------------------------------------------------------------------ copied lately ---
 export function clips(ctx) {
-  const box = h('ul', { class: 'w-items w-clips' }), none = h('p', { class: 'w-note w-none' }, 'What you copy next shows up here. Click it to copy it again.');
+  const box = h('ul', { class: 'w-items w-clips' }), none = h('p', { class: 'w-note w-none' });
   const clear = h('button', { class: 'w-pill', type: 'button', onclick: () => ctx.act('clips', { how: 'clear' }) }, 'Clear');
-  const foot = h('div', { class: 'w-foot' }, h('span', { class: 'w-note' }, 'Kept only while Bob runs'), clear), el = h('div', {}, box, none, foot);
+  const kept = h('span', { class: 'w-note' });
+  const foot = h('div', { class: 'w-foot' }, kept, clear), el = h('div', {}, box, none, foot);
   const show = rows(box, (first) => {
     let one = first, back = 0;
     const words = h('span', { class: 'w-words' }), pic = h('img', { alt: 'Picture' }), sort = h('i', { class: 'w-sort', 'aria-hidden': 'true' }), at = h('span', { class: 'w-at' });
@@ -43,6 +44,10 @@ export function clips(ctx) {
   return { el, tick, set(w) {
     d = w.data;
     const n = (d.items || []).length;
+    // Otherwise it would look as if the shelf had missed it.
+    const held = d.held ? 'The last thing you copied looks like a password or a private number, so I left it off.' : '';
+    put(none, held || 'What you copy next shows up here. Click it to copy it again.');
+    put(kept, held || 'Kept only while Bob runs');
     none.hidden = !!n;
     foot.hidden = !(d.items || []).some((i) => !i.pin);
     ctx.badge(n ? `${n}` : '');

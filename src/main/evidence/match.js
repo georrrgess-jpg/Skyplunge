@@ -1,6 +1,6 @@
 'use strict';
 // Only copy values that a label in the same passage supports. Never compute a missing total or date.
-const { secretColumn, secretText } = require('./sensitive');
+const { codeColumn, secretText } = require('./sensitive');
 const groups = [
   ['total', 'grand total', 'invoice total', 'total amount', 'order total', 'gross total', 'total including tax', 'total incl. tax', 'invoice total including tax'],
   ['amount due', 'balance due', 'total due', 'total amount due', 'amount payable', 'total payable'],
@@ -89,7 +89,7 @@ const formHead = (names) => /^(?:field|name|label|property|key)$/.test(names[0])
 function* tableLines(rows, fields, { marked = false, pipes = false } = {}) {
   const labels = known(fields.map(key));
   const data = rows.filter((row) => row.some(Boolean)).map((row) => row.map((s) => s.replace(/\s+/g, ' ').trim()));
-  const privateLabel = (v) => v && secretColumn(key(v));
+  const privateLabel = (v) => v && codeColumn(key(v));
   const isLabel = (v) => v && (labels.has(key(v)) || privateLabel(v));
   const labelledColumn = (row) => row.some(isLabel);
   let at = data.findIndex((row) => row.filter(Boolean).length > 1 ||
@@ -245,7 +245,7 @@ function localCells(passages, fields) {
   for (const { text, where, rows } of passages) {
     const put = (name, value, quote) => {
       if (!targets.has(name) || !/[\p{L}\p{N}]/u.test(value) || value.length > 220 || quote.length > 500 || key(value) === name) return;
-      if (secretColumn(name) || secretText(quote) || secretText(value)) return;
+      if (codeColumn(name) || secretText(quote) || secretText(value)) return;
       if (name === 'notice' && !duration.test(value)) return;
       if (name === 'invoice' && !/^\S*\d\S*$/.test(value)) return;
       const kind = family.get(name);
