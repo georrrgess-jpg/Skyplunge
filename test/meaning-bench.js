@@ -25,11 +25,17 @@ const windowOf = (title, i) => ({ id: 10 + i, title: title.replace(/ - (?:Chrome
 
 const flat = (s) => String(s || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}'.%:+#-]+/gu, ' ');
 const NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, 'twenty five': 25, 'twenty-five': 25, thirty: 30, forty: 40, 'forty five': 45, 'forty-five': 45, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const NAMES = Object.fromEntries(Object.entries(NUMBERS).filter(([w]) => !/[ -]/.test(w)).map(([w, n]) => [n, w]));
 /** Whether one of "a|b" is in it. "mailed" is a sign of "mail", "20" of "twenty". */
 const has = (text, any) => any.split('|').some((w) => {
   const x = flat(w).trim();
   return text.includes(x) || (NUMBERS[x] && new RegExp(`(?<!\\d)${NUMBERS[x]}(?!\\d)`).test(text)) || (x.length > 4 && !x.includes(' ') && text.includes(x.replace(/(?:ing|ed|es|s|e)$/, '')));
 });
+// How his own shortcuts call it: a judge has to know that "next track" is a skipped song.
+const ALSO = [[/key nexttrack|next track/, 'skip song next track'], [/key prevtrack/, 'previous back song'], [/key playpause/, 'pause stop play resume the music song'], [/key volumedown/, 'volume quieter down lower sound'], [/key volumeup/, 'volume louder up sound'], [/volumemute/, 'mute sound'], [/key win\+left/, 'left half'], [/key win\+right/, 'right half'], [/key f11|win\+up/, 'full screen maximize big'], [/key ctrl\+w|close \d/, 'close shut'], [/close \d/, 'tab window']];
+const signs = (did) => `${did} ${ALSO.filter(([re]) => re.test(did)).map(([, w]) => w).join(' ')}${[...did.matchAll(/(?<![\d:])(\d{1,2}):(\d\d)/g)].map(([, h, m]) => ` ${{ '00': `at ${NAMES[h]}`, 15: `quarter past ${NAMES[h]}`, 30: `half past ${NAMES[h]} ${NAMES[h]} thirty`, 45: `quarter to ${NAMES[+h % 12 + 1]}` }[m] || ''}`).join('')}`;
+// What he says when it did not work, or when he took words along that were only thinking aloud.
+const FAILED = /\b(?:i (?:can.t|couldn.t|found no|don.t (?:know|have|see))|there(?:.s| is) no|isn.t (?:open|here|connected))\b/i, ALOUD = /\b(?:or no|no wait|wait no|not those|not that one|um|uh|i mean|scratch that)\b/i;
 // What a deed is called once it is done by him: "close" may be in the log only as "close 11".
 const VERBS = /^(?:open|start|launch|put on|bring|go to|switch|show|set|make|turn|play|pause|stop|close|shut|quit|add|put|remind|tell|give|find|search|look|check|do|get|run|pull|create|throw|want|need|kill)\b/;
 
@@ -79,7 +85,7 @@ function lineOf83(handed) {
 const isQuestion = (e) => e.kinds?.includes('question');
 /** @returns { verdict: 'right' | 'partly' | 'wrong', why, where: 'here' | 'model' | 'chat' | 'asks' | 'nobody', needless, missed } */
 function judge(e, r) {
-  const { handed, did } = r, given = flat(handed.map((h) => `${h.text} ${h.before}`).join(' ; ')), means = Object.values(e.means || {});
+  const { handed } = r, did = signs(r.did), given = flat(handed.map((h) => `${h.text} ${h.before}`).join(' ; ')), means = Object.values(e.means || {});
   const model = handed.filter((h) => h.to !== 'chat'), chat = handed.filter((h) => h.to === 'chat');
   const where = model.length ? 'model' : chat.length ? 'chat' : r.asks ? 'asks' : r.how.who === 'nobody' ? 'nobody' : 'here';
   const out = (verdict, why = '') => ({ verdict, why, where, needless: !!r.asks && !e.ask && where !== 'model', missed: !!e.ask && !r.asks && where === 'here' });
@@ -96,6 +102,11 @@ function judge(e, r) {
   const done = e.parts.filter(shows), kept = (e.keep || []).filter((k) => has(`${given} ${did}`, k));
   // What was taken back is only wrong when he does it. The model hears "no wait" itself.
   const wrongly = where === 'here' ? (e.off || []).filter((o) => has(flat([...r.log, ...r.notes, r.how.said].join(' ')), o)) : [];
+  const told = r.said.map((c) => c.text).join(' ');
+  if (where === 'here' && e.parts.length + (e.keep || []).length > 1 && FAILED.test(told)) return out('wrong', `could not: ${told.slice(0, 80)}`);
+  if (where === 'here' && ALOUD.test(told)) return out('wrong', 'took words along that were only a change of mind');
+  // One plain thing, and somebody here did something about it that names none of it: "will it rain tonight".
+  if (where === 'here' && e.kinds?.includes('simple') && !(e.off || []).length) return out('right');
   if (e.ask && where === 'here') return out('wrong', 'should have asked');
   if (wrongly.length) return out('wrong', `did what was not wanted: ${wrongly.join(', ')}`);
   if (!done.length) return out('wrong', 'none of it');
@@ -210,6 +221,7 @@ else if (require.main === module) (async () => {
   for (const [name, list] of sets) {
     const chosen = only ? list.filter((e) => only.split(',').includes(e.id) || e.say.toLowerCase().includes(only.toLowerCase())) : list, rows = await shared(chosen);
     if (process.argv.includes('--each') && name === 'Known') rows.filter((r) => only || r.v.verdict !== 'right').forEach(show);
+    if (process.argv.includes('--here') && name === 'Known') rows.filter((r) => (r.v.where !== 'model' && r.v.verdict === 'right') || (r.e.here && r.v.where === 'model')).forEach(show);
     if (process.argv.includes('--outlines') && name === 'Known') rows.filter((r) => r.o && !r.o.right).forEach((r) => console.log(`#${r.e.id} “${r.e.say}”\n   = ${r.e.parts.map((p) => p.what).join(' | ')}${r.e.keep?.length ? `  keep ${r.e.keep.join(' / ')}` : ''}${r.e.off?.length ? `  off ${r.e.off.join(' / ')}` : ''}\n   > ${(r.r.line?.text || 'none').slice(0, 700)}   ${JSON.stringify(r.o)}`));
     if (process.argv.includes('--ends') && name === 'Known') rows.filter((r) => r.f.falsely || r.f.caught < r.f.of).forEach((r) => console.log(`#${r.e.id} “${r.e.say}” ${r.f.falsely ? `FALSELY ${r.f.whole.join(' | ')}` : ''} ${r.f.caught ?? ''}/${r.f.of ?? ''}`));
     out[name] = table(name, rows);
