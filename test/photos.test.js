@@ -191,6 +191,66 @@ test('faces: groups by likeness, names, somebody else, one press for all of it, 
   assert.equal(new Faces({ file, safe: { isEncryptionAvailable: () => false } }).able, false);
 });
 
+/** Many faces: people who come up often, in two groups each that turn out to be one, and strangers. */
+function crowd(n) {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); }, some = () => unit(Array.from({ length: 128 }, () => rnd() + rnd() + rnd() - 1.5));
+  const file = path.join(tmp('crowd'), 'faces.bin'), f = new Faces({ file, safe }), photos = [];
+  const pack = (v) => Buffer.from(Int8Array.from(v, (x) => Math.round(x * 254)).buffer).toString('base64'), known = Array.from({ length: 20 }, some);
+  const groups = [], one = (v, group) => photos.push([photos.length + 1, [[[0.1, 0.1, 0.2, 0.2], pack(v), group, 0.9]]]);
+  known.forEach((v, i) => { for (const id of [i * 2 + 1, i * 2 + 2]) { groups.push([id, '']); for (let k = 0; k < 3; k++) one(v, id); } });
+  while (photos.length < n) groups.push([groups.length + 1, '']), one(some(), groups.length);
+  fs.writeFileSync(file, safe.encryptString(JSON.stringify({ next: groups.length + 1, apart: [], groups, photos })));
+  return { f, file, known };
+}
+
+test('thousands of faces are tidied up in slices: Bob has his turn meanwhile, and the groups of one person become one', async () => {
+  const { f } = crowd(6000);
+  f.load();
+  let turns = 0, going = true;
+  const tick = () => { turns++; if (going) setImmediate(tick); };
+  setImmediate(tick);
+  await f.tidy();
+  going = false;
+  assert.ok(turns >= 2, `${turns} turns`);
+  assert.deepEqual(f.list().map((g) => g.n), Array(20).fill(6));
+  assert.equal(f.groups.size, 20 + 6000 - 120);
+  f.clear();
+});
+
+test('faces deleted in the middle of the tidying stay deleted', async () => {
+  const { f, file } = crowd(6000), work = f.tidy();
+  assert.deepEqual(f.clear(), []);
+  await work;
+  f.save();
+  assert.equal(f.timer, null, 'nothing is waiting to be saved');
+  assert.equal(f.photos.size + f.groups.size, 0);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('a folder of photos that is gone takes its faces along in one go, and each group keeps the best picture that is left', () => {
+  const { f } = crowd(200);
+  f.load();
+  let ways = 0;
+  const { photos } = f, walk = photos[Symbol.iterator].bind(photos);
+  photos[Symbol.iterator] = () => (ways++, walk());
+  photos.get(6)[0].box = [0.1, 0.1, 0.3, 0.3];
+  f.forget([1, 2, 4, 5, 7, 8, 10, 11]);
+  assert.ok(ways <= 1, `${ways} ways through all photos`);
+  assert.deepEqual([1, 2, 3, 4].map((id) => [f.groups.get(id).n, f.cover(id)[0]]), [[1, 3], [1, 6], [1, 9], [1, 12]]);
+  f.clear();
+});
+
+test('a new face is written down small once, not anew with every save', () => {
+  const f = new Faces({ file: path.join(tmp('once'), 'faces.bin'), safe }), from = Int8Array.from;
+  f.add(1, [{ box: [0.1, 0.1, 0.2, 0.2], sure: 0.9, vector: Float32Array.from({ length: 128 }, (_, i) => (i ? 0 : 1)) }]);
+  let n = 0;
+  Int8Array.from = function (...a) { n++; return from.apply(this, a); };
+  try { f.save(), f.save(); } finally { Int8Array.from = from; }
+  assert.equal(n, 1);
+  f.clear();
+});
+
 test('the download goes on where it broke off, and a file that is not the known one is thrown away', async () => {
   const dir = tmp('models'), real = { ...FILES }, asked = [];
   const body = { find: crypto.randomBytes(5000), tell: crypto.randomBytes(9000) };

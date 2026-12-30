@@ -282,7 +282,7 @@ class Photos extends EventEmitter {
         if (Date.now() - told > 700) (told = Date.now()), this.note({ done: Math.min(done, total), total, numbers: await this.ask('numbers') });
       }
     }
-    if (faces && !this.stopped) this.people.tidy();
+    if (faces && !this.stopped) await this.people.tidy();
     if (faces) this.people.save();
     if (!this.stopped) this.note({ numbers: await this.ask('numbers') });
   }
