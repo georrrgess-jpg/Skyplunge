@@ -62,7 +62,8 @@ function telling(told, { all = told, open = 0, finished }) {
   }
   const made = things(jobs, kind, { done, of, open });
   if (made) return { title, done, of, text: made };
-  const lines = jobs.map((j) => whole(said(j, kind.get(j)))), short = jobs.length <= 3 && lines.reduce((n, l) => n + words(l), 0) <= WORDS;
+  // Beside something that failed, what there is to look at is named, and does not begin to speak for itself.
+  const fell = jobs.some((j) => kind.get(j) === 'bad'), lines = jobs.map((j) => (fell && kind.get(j) === 'done' && isThing(j) ? `“${aloud(j.title)}” is ready.` : whole(said(j, kind.get(j))))), short = jobs.length <= 3 && lines.reduce((n, l) => n + words(l), 0) <= WORDS;
   const good = is('done'), rest = jobs.filter((j) => !good.includes(j)), count = done < of && every.length > 2 && !open ? tally({ done, yours, of }) : '';
   if (short) return { title, done, of, text: [count, ...lines].filter(Boolean).join(' ') };
   // The one that the others were for has something to say; of the rest it is enough that they are done.

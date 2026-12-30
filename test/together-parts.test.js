@@ -41,6 +41,11 @@ test('each part of a wish goes to the tool that makes it, after what it needs', 
     'create a website for my band, a logo and a demo song': 'true program picture music',
     'design a business card and a letterhead for Miller & Sons': 'true picture picture',
     'make a thumbnail for my video, and a title and description for it': 'true picture think<1',
+    'build a low-poly fox in Blender, make a lo-fi beat and then make a short video with both': 'true blender music film<1,2',
+    'make a beat, render a spinning vinyl in Blender, and put them together into a video': 'true music blender film<1,2',
+    'make a logo and a jingle, then a short video with them': 'true picture music film<1,2',
+    'write an essay about bees, make a poster about bees and a beat, and put everything on a website': 'true think picture music program<1,2,3',
+    'write an essay about bees and turn it into slides': 'true think slides<1',
   };
   for (const [wish, parts] of Object.entries(says)) assert.equal(short(made(wish)), parts, wish);
 });
@@ -50,7 +55,8 @@ test('one thing stays one thing, and what is not plain is asked about instead of
   for (const wish of ['make a logo with a fox and a mountain', 'make a poster with a fox, a tree and a moon on it', 'build a chess set in Blender with a king, a queen and pawns', 'make a jazz song with piano, bass and drums', 'make a beat like Drake and Travis Scott', 'make slides about Blender and FL Studio', 'make a house in blender with a garden, a pool and a garage']) assert.equal(made(wish)?.parts.length, 1, wish);
   for (const wish of ['write a story about a fox and a rabbit', 'find a poster of the Eiffel Tower and buy it', 'compare Blender and Maya and write a summary', 'write an essay about how to make a beat and why music matters', 'open Spotify and play lo-fi beats', 'write an essay and send it to Sam', 'turn down the volume']) assert.equal(made(wish), null, wish);
   // The trailer is nobody's by its words, and the show notes may be about the recording: one small question to the model decides.
-  for (const wish of ['make a 90 bpm beat, a poster for the concert and a short trailer with the beat under it', 'cut my podcast recording, make a cover for it and write the show notes']) assert.equal(made(wish).sure, false, wish);
+  // A film needs something to show, and a printer is no tool of his.
+  for (const wish of ['make a beat and then a video with it', 'make a logo and print it', 'make a 90 bpm beat, a poster for the concert and a short trailer with the beat under it', 'cut my podcast recording, make a cover for it and write the show notes']) assert.equal(made(wish).sure, false, wish);
 });
 
 test('“it” is what was made a moment ago, and an older thing is meant by its name', (t) => {

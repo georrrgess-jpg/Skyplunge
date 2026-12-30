@@ -1324,7 +1324,8 @@ class Jobs {
     // "I could not find any" is an answer that they should hear, and still nothing that is done.
     const failed = COULD_NOT.test(job.line), state = job.result && !failed ? 'done' : 'failed';
     if (failed) job.fell = true;
-    if (state === 'failed' && (job.after?.length || job.changed || job.agreed)) job.retryBlocked = true;
+    // A tool writes into a folder of its own, so another try with the same files does no harm, see again() in parts/crew.js.
+    if (state === 'failed' && ((job.after?.length && job.kind !== 'craft') || job.changed || job.agreed)) job.retryBlocked = true;
     const inner = this.waitingFor(job).length > 0;
     this.retire(job, state);
     job.settle(job);
@@ -1545,8 +1546,10 @@ class Jobs {
     const { agent } = this, { times } = this;
     // The job in front has its own goal. What somebody else has found is none of its business, until they say so.
     if (!inner || !this.waitingFor(job).every((j) => j.kind === 'hands')) job.own || !agent.running ? agent.note(this.noteOf(job)) : this.later.push(this.noteOf(job));
-    if (inner) return;
+    if (inner) return void (job.untold = true);
     if (job.own && agent.running) return; // that job says what is worth saying
+    // What was ready for it and now has nothing to go into is theirs all the same: the essay, though its picture never came.
+    if (job.ended === 'failed') for (const j of [job, ...(job.left || [])].flatMap((x) => x.after || [])) if (j.untold && !this.held.includes(j)) (j.untold = false), this.held.push(j);
     // Those of one wish are told in one go, unless one of them needs the user or the others take long.
     clearTimeout(this.telling);
     this.held.push(job);

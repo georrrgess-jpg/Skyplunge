@@ -670,6 +670,8 @@ module.exports = (ctx) => {
     if (f?.w > 1) (jobs.current.spot = { x: (p.x - f.x) / f.w, y: (p.y - f.y) / f.h, act, text: '', at: Date.now() }), changed();
   }
 
+  // Of a result of today also the job itself, with what the others had brought it: for another try it need not be said again.
+  const began = new WeakMap(), supplied = (j) => j?.kind === 'craft' && !j.retryBlocked && !jobs.reviews.get(j)?.review && j.after?.length > 0 && j.after.every((x) => x.ended === 'done');
   jobs.whenOver.push((job, state) => {
     forgetFrame(job.id);
     if (job.delegated) return; // the workers have their own result cards
@@ -685,10 +687,11 @@ module.exports = (ctx) => {
       console.error('Outcome:', e.message);
     }
     if (job.noReplay) face.noReplay = true;
-    if (job.retryBlocked || (state === 'failed' && (job.after?.length || jobs.reviews.get(job)?.review))) face.retryBlocked = true;
+    if (job.retryBlocked || (state === 'failed' && ((job.after?.length && !supplied(job)) || jobs.reviews.get(job)?.review))) face.retryBlocked = true;
     if (job.partial) face.partial = true;
-    if (job.kind === 'craft') Object.assign(face, { tool: job.tool || '', made: job.made || '' });
+    if (job.kind === 'craft') Object.assign(face, { tool: job.tool || '', made: job.made || '', ...(job.project && { project: job.project }) });
     past.unshift({ ...face, state, line: said, result: short(job.result || '', 12000), usd, ms: job.at ? Date.now() - job.at : 0, over: Date.now(), web: job.card?.id || '', ready: !!job.card?.ready, show, book: job.book?.id || '', undone: '', wish: wish?.text || '', wishAt: wish?.at || 0 });
+    began.set(past[0], job);
     if (temporary.has(job) || settings.get('keepUndo') === 0) temporary.add(past[0]);
     // A file or a page may have come from the web, but what is opened from here is only what is listed here.
     while (past.length > KEPT) frames.delete(past.pop().id);
@@ -706,7 +709,7 @@ module.exports = (ctx) => {
     queued = true;
     writing = Promise.resolve().then(() => {
       queued = false;
-      return write(file, JSON.stringify({ past: past.filter(recent), under: settings.get('keepUndo') === 0 ? [] : under }));
+      return write(file, JSON.stringify({ past: past.filter(recent).map((p) => (p.state === 'failed' && supplied(began.get(p)) ? { ...p, retryBlocked: true } : p)), under: settings.get('keepUndo') === 0 ? [] : under }));
     }).catch((e) => console.error('Workshop:', e.message));
     return writing;
   }
@@ -933,8 +936,19 @@ module.exports = (ctx) => {
     if (!past.includes(p)) throw new Error('That job is no longer there.');
     if (retryReason(p)) throw new Error(retryReason(p));
     const failed = p.state === 'failed', kind = fullKind(p);
-    const job = start({ kind, title: p.title, text: p.ask }, { now: true, carry: failed && p.kind !== 'think' ? `[This was tried before and did not work out: ${short(p.line || 'no answer came', 200)}${p.steps.length ? ` Done then: ${p.steps.slice(-6).join('; ')}.` : ''} Look first at how things are, do nothing twice, and go another way than before.]` : '' });
-    if (failed && past.includes(p)) past.splice(past.indexOf(p), 1), save();
+    const was = failed ? began.get(p) : null, open = (j) => past.find((x) => x.id === j.id && x.state === 'failed');
+    // What was not begun because of it follows now: with the fox comes the essay that its picture goes into.
+    const next = (was?.left || []).filter((j) => open(j) && !jobs.reviews.get(j)?.review), group = next.length ? ++groups : 0, made = new Map();
+    const job = jobs.bundle([kind, ...next.map(fullKind)], () => {
+      if (group) wishes.set(group, { text: p.wish || p.ask, at: Date.now() });
+      const first = start({ kind, title: p.title, text: p.ask }, { now: true, group, ...(supplied(was) && { after: was.after }), ...(p.project && ctx.parts.craft?.get(p.project) && { project: p.project }), carry: failed && !['think', 'craft'].includes(p.kind) ? `[This was tried before and did not work out: ${short(p.line || 'no answer came', 200)}${p.steps.length ? ` Done then: ${p.steps.slice(-6).join('; ')}.` : ''} Look first at how things are, do nothing twice, and go another way than before.]` : '' });
+      made.set(was, first);
+      for (const j of next) made.set(j, start({ kind: fullKind(j), title: j.title, text: j.text }, { now: true, group, after: j.after.map((x) => made.get(x) || x), ...(j.context && { context: j.context }), ...(j.project && { project: j.project }) }));
+      return first;
+    });
+    job.along = next.map((j) => j.title);
+    if (failed) for (const x of [p, ...next.map(open)]) if (past.includes(x)) past.splice(past.indexOf(x), 1);
+    save();
     changed();
     return job;
   }
@@ -1197,6 +1211,13 @@ module.exports = (ctx) => {
       return list.length ? reportStart(list, told) : done('Okay, I stopped.');
     } } : null;
   }
+  /** "Try the video again": the one that did not work out. */
+  const failed = (text) => { const said = past.some((x) => x.state === 'failed' && x.kind === 'craft') && read(text); return said?.act === 'again' && said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : null; };
+  function onceMore(said) {
+    const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
+    if (p && retryReason(p)) return { care: 'certain', run: async () => done(retryReason(p)) };
+    return p && jobs.room ? { care: 'soon', run: async () => { const { along } = again(p); return done(`I’ll have another go at “${p.title}”${along.length ? `, and then ${along.length > 1 ? `the ${num(along.length)} that wait for it` : `“${along[0]}”`}` : ''}.`); } } : null;
+  }
   // "Flashcards about the cell, slides about it and a summary" begins like a wish for the study page alone. With a tool among
   // several things it is asked here first, before those that would hear only the first or the last of them.
   talk.use({
@@ -1204,6 +1225,8 @@ module.exports = (ctx) => {
     match(text, { practice } = {}) {
       if (practice || jobs.submitting()?.fromSide || within || !ctx.parts.craft) return null;
       const said = read(text), p = madeOf(said?.text || text);
+      // One that did not work out is meant by its name before a tool hears a new wish in it.
+      if (failed(text)) return onceMore(said);
       return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) ? together(text, said) : null;
     },
   });
@@ -1249,11 +1272,7 @@ module.exports = (ctx) => {
           return done(`${days ? `${days === 1 ? 'A day' : `${days} days`} ago I found: ` : ''}${p.line}${more ? ` ${more}` : ''}`);
         } } : null;
       }
-      if (said.act === 'again') {
-        const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;
-        if (p && retryReason(p)) return { care: 'certain', run: async () => done(retryReason(p)) };
-        return p && jobs.room ? { care: 'soon', run: async () => (again(p), done(`I’ll have another go at “${p.title}”.`)) } : null;
-      }
+      if (said.act === 'again') return onceMore(said);
       return ['pause', 'resume', 'drop', 'first', 'tell'].includes(said.act) ? steered(said) : null;
     },
   });
@@ -1302,7 +1321,7 @@ module.exports = (ctx) => {
   });
   /** Whether something that a tool can make is only one of several things in this. */
   const several = (text) => { const p = !within && madeOf(text); return !!p?.whole && (p.parts.length > 1 || p.jobs.size > 0 || p.said.length > 0); };
-  const api = { several, placed, minds: (text) => !!minding.match(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
+  const api = { several, placed, minds: (text) => !!minding.match(text) || !!failed(text), partsOf, broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
   agent.crew = packs.crew.crew = api;
   return api;
 };

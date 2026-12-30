@@ -164,3 +164,32 @@ on('Bob’s own slides and websites really take in what another job has made', {
   const page = site.find((f) => /index\.html$/.test(f));
   assert.ok(page && site.includes(path.join(path.dirname(page), 'poster.png')), site.join(' '));
 });
+
+const cannot = (re, when) => (told) => (when() && re.test(told) ? 'cannot I have no idea of it.' : '');
+let broken = true;
+on('what goes wrong keeps nobody from the rest, and “try the fox again” goes on with what waited for it', { says: cannot(/expert for Blender/, () => broken) }, async (w) => {
+  await w.tell('write an essay about foxes, build a low-poly fox in Blender and put a render of it into the essay');
+  await w.over();
+  assert.equal(last(w), 'One of three is done. “Essay about foxes” is ready. I couldn’t finish “Low-poly fox”: I have no idea of it. So I haven’t begun “Essay with render”.');
+  assert.deepEqual(w.told.at(-1).card.items.map((i) => i.state), ['done', 'failed'], 'the essay is there to be read');
+  broken = false;
+  const before = w.asked.length;
+  await w.tell('try the fox again');
+  assert.equal(last(w), 'I’ll have another go at “Low-poly fox”, and then “Essay with render”.');
+  await w.over();
+  assert.match(last(w), /^“Essay about foxes\.docx” is in Documents.* “low-poly fox in Blender” is there, too\.$/);
+  assert.equal(w.asked.length - before, 2, 'the essay is not written a second time');
+});
+
+on('the last step again has the same files as before', { says: cannot(/expert for the film/, () => broken) }, async (w) => {
+  broken = true;
+  await w.tell('build a low-poly fox in Blender, make a lo-fi beat and then make a short video with both');
+  await w.over();
+  assert.match(last(w), /^Ready: “low-poly fox in Blender” and “lo-fi beat”\. .* I couldn’t finish “Short video”: I have no idea of it\.$/);
+  broken = false;
+  await w.tell('try the video again');
+  assert.equal(last(w), 'I’ll have another go at “Short video”.');
+  await w.over();
+  assert.deepEqual(w.made.at(-1).inputs, ['fox.blend', 'fox.png', 'beat.wav', 'beat.mid']);
+  assert.match(last(w), /^“short video with both” is ready\./);
+});
