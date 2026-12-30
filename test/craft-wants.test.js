@@ -31,6 +31,7 @@ const FOR = {
   slides: of('slides-wishes.test.js', 'FOR_IT'),
   program: of('program-wishes.test.js', 'YES'),
   shape: maker.shape,
+  circuit: maker.circuit,
   cards: of('craft-cards.test.js', 'FOR'),
   latex: of('craft-latex.test.js', 'yes'),
   notebook: of('craft-notebook.test.js', 'yes'),

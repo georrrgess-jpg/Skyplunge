@@ -75,7 +75,7 @@ module.exports = (ctx) => {
     saved.forget(file); // and what was left beside it
   };
   talk.use({
-    order: 44,
+    order: 43.5,
     match: (text) => (FORGET.test(String(text).replace(/’/g, "'").trim()) ? { care: 'soon', run: async () => {
       const had = habits.times;
       forget();

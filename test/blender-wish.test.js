@@ -32,7 +32,7 @@ const YES = [
   'I\'d love it if you could make a 3D model of my dream house', 'make a little 3D robot that waves', 'hey bob make something cool in blender', 'make a 3D dragon breathing fire',
   'can you make a 3D model of a shoe for me, like a running shoe with a big sole', 'create an animated 3D logo for my youtube channel', 'create a 3D animation where a ball rolls down a hill',
   'I need a low poly character for unity, under 2000 triangles', 'make a chess piece I can 3D print', 'make a 3D model of a guitar and export it as obj', 'make a 3D model of a robot arm', 'design a 3D sci-fi corridor',
-  'make me a vase to 3D print', 'render a glass of whisky in blender with cycles', 'make a rocket launch animation in blender', 'generate a 3D asset pack with crates and barrels', 'create me a 3D person walking',
+  'render a glass of whisky in blender with cycles', 'make a rocket launch animation in blender', 'generate a 3D asset pack with crates and barrels', 'create me a 3D person walking',
   'make a 3D coin that spins', 'could we make a 3D model of a dinosaur', 'can you make me a 3D model? A fox with a scarf', 'make a sofa in 3D for my website', 'make a 3D island with palm trees and a small hut',
   'make a 3d scene of a rainy street at night', 'I want to make a 3D model of a chair', 'bob can you build a 3d character for my game', 'make a 3D model of a watch', 'animate a 3D fish swimming',
   'use blender to make a nice render of a watch', 'create a photorealistic render of a bottle in blender', 'make a 3D render of a living room with a big window', 'make a spinning 3D globe', 'make a 3D keychain with my name on it',
@@ -43,7 +43,7 @@ const YES = [
 ];
 const NO = [
   // Parts to print are for the workshop, see ../src/main/craft/tools/shape.js
-  'design a phone stand I can 3D print', 'make a funnel for the 3d printer',
+  'design a phone stand I can 3D print', 'make a funnel for the 3d printer', 'make me a vase to 3D print', 'make a 3D keychain with my name on it',
   // To look at, or to be told
   'explain the heart in 3D', 'show me a hologram of the earth', 'show me a 3D model of the heart', 'give me a 3D model of a water molecule', 'let me see a volcano in 3D', 'a 3D model of a castle', 'show me the solar system in 3D', 'build me a 3D castle', 'make a 3D model of the solar system', 'make me a 3D model of a DNA molecule', "I'd love a 3D model of the titanic", 'I want a 3D whale over my desk', 'create a 3D hologram of a turtle for me',
   'make a hologram of a skull', 'give me a 3D explanation of a toaster', 'make a 3D version of that', 'turn that into 3D', 'put it in 3D', 'make it 3D', 'cool, now do a 3D one', 'can I see this as a 3D model', 'explain how a volcano works in 3D',
