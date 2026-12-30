@@ -1167,21 +1167,38 @@ module.exports = (ctx) => {
     },
   });
 
+  /** Several things that can go on side by side, or beside what is under way. */
+  function together(text, said) {
+    if (within || !jobs.room) return null;
+    const extra = besideIt(text) || severalIn(text, said);
+    if (extra) return { care: 'certain', run: async () => {
+      const report = agent.running ? toldBeside : told;
+      return reportStart(await carryOut(extra.parts, { text, background: said?.background, jobs: extra.jobs, said: extra.said }), report);
+    } };
+    return tangled(text, said) ? { care: 'certain', run: async () => {
+      const list = await split(text, { own: true });
+      return list.length ? reportStart(list, told) : done('Okay, I stopped.');
+    } } : null;
+  }
+  // "Flashcards about the cell, slides about it and a summary" begins like a wish for the study page alone. With a tool among
+  // several things it is asked here first, before those that would hear only the first or the last of them.
+  talk.use({
+    heeds: 'all', order: 5.96,
+    match(text, { practice } = {}) {
+      if (practice || jobs.submitting()?.fromSide || within || !ctx.parts.craft) return null;
+      const said = read(text), p = partsOf(said?.text || text);
+      return p?.whole && p.parts.length > 1 && p.parts.some((x) => isCraft(x.kind)) ? together(text, said) : null;
+    },
+  });
+
   talk.use({
     heeds: 'all', order: 17, // before the background browser, which would take the first half of "find a hotel and write to Sam"
     match(text, { practice } = {}) {
       if (practice || jobs.submitting()?.fromSide) return null;
       const said = read(text), here = !['split', 'behind', 'study'].includes(said?.act) && control(text);
       if (here) return here;
-      const extra = !within && (besideIt(text) || severalIn(text, said));
-      if (extra && jobs.room) return { care: 'certain', run: async () => {
-        const report = agent.running ? toldBeside : told;
-        return reportStart(await carryOut(extra.parts, { text, background: said?.background, jobs: extra.jobs, said: extra.said }), report);
-      } };
-      if (!extra && !within && jobs.room && tangled(text, said)) return { care: 'certain', run: async () => {
-        const list = await split(text, { own: true });
-        return list.length ? reportStart(list, told) : done('Okay, I stopped.');
-      } };
+      const some = together(text, said);
+      if (some) return some;
       if (!said) return null;
       if (said.act === 'split') return jobs.room ? { care: 'certain', run: async () => {
         const list = await split(said.text, { background: said.background });

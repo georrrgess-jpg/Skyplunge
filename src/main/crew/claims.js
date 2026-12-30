@@ -44,7 +44,7 @@ function claims({ text = '', title = '', kind = 'hands', project = '', tool = ''
   return { on: [...on], changes: CHANGES.test(text) || DOWNLOAD.test(text) };
 }
 
-const of = (job) => (job.claims?.for === job.text ? job.claims : (job.claims = { ...claims(job), for: job.text }));
+const of = (job) => (job.claims && job.claims.for === job.text ? job.claims : (job.claims = { ...claims(job), for: job.text }));
 /** What two jobs would both have their hands on, or ''. */
 function clash(a, b) {
   const x = of(a), y = of(b);

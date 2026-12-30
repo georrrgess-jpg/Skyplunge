@@ -108,7 +108,7 @@ function cut(text) {
 
 // --- where each belongs ----------------------------------------------------------------------------
 /** What is in front of them, which only the hand with the mouse can mean. */
-const FRONT = /\b(?:this(?! (?:year|month|week|weekend|morning|afternoon|evening|spring|summer|autumn|fall|winter|season)\b)|these(?! days\b)|here|(?:the|that|current|open) (?:document|page|sheet|slide|window|tab|form|cell|text|picture|image|file|selection|screen|title|table|paragraph|column|row|button|field|box|link|list|inbox|e?mail|message))\b/i;
+const FRONT = /\b(?:this(?! (?:year|month|week|weekend|morning|afternoon|evening|spring|summer|autumn|fall|winter|season)\b)|these(?! days\b)|here|(?:the|that|current|open) (?:document|page|sheet|slide|window|tab|form|cell(?! (?:cycles?|division|membranes?|biology|walls?|nucleus|theory|growth|phones?|counts?|structures?)\b)|text|picture|image|file|selection|screen|title|table|paragraph|column|row|button|field|box|link|list|inbox|e?mail|message))\b/i;
 const LEANS = /\b(?:it|its|them|they|their|that|those|these|this|ones?|which|both|results?|there|each|same|all of|whichever|everything|the (?:best|cheapest|winner|first|second|third|last|other))\b/i;
 // "The cheapest flights to Tokyo" says itself what it is about, and "a note to IT" is for the people with that name.
 const ITSELF = /\bthe (?:best|cheapest|fastest|nearest|latest)(?= (?:[\w-]+ ){1,3}?(?:from|to|in|for|near|under|around|on)\b)/gi, IT_DESK = /\bIT\b(?=[^a-z]*[a-z])|(?<=[a-z][^a-z]*)\bIT\b/g;

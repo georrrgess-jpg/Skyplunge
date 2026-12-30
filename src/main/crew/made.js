@@ -195,7 +195,8 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     // "Subtitle it", "print it": what is done to a thing goes on from it.
     if (!after.length && !told && LEANS.test(plain.replace(/(?<=\S )\p{Lu}[\p{L}\d-]+/gu, '_').replace(/\bthat (?=\w+s\b|is\b|are\b|can\b)/gi, '')) && !(own && !/\b(?:it|them|these|those)\b/i.test(plain))) {
       const found = here().at(-1);
-      if (found && /\b(?:it|them|that|those|these|both)\b/i.test(plain)) after.push(use(found)); else sure = false;
+      if (found && /\b(?:it|them|that|those|these|both)\b/i.test(plain)) after.push(use(found));
+      else if (found || !/\bthe (?:best|cheapest|first|last|other) \S/i.test(plain)) sure = false; // with nothing before it "the best e-bikes" speak for themselves
     }
     if (!after.length && !told && parts.length && SUMS.test(plain)) sure = false; // "the show notes", "a summary": of what came before, or of all of it?
     if (next && parts.length && !after.includes(parts.at(-1).n)) after.push(parts.at(-1).n);
