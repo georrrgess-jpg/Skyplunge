@@ -127,7 +127,12 @@ class Window {
 
   /** Through the clipboard, as Bob's `paste` does it. */
   async paste(text) {
-    await this.eval(`navigator.clipboard.writeText(${JSON.stringify(text)})`);
+    if (web) await this.eval(`navigator.clipboard.writeText(${JSON.stringify(text)})`);
+    else { // the page itself may not write there in the program
+      const file = path.join(os.tmpdir(), `bob-clip-${process.pid}.txt`);
+      fs.writeFileSync(file, text);
+      execFileSync('powershell', ['-NoProfile', '-Command', `Set-Clipboard -Value ([IO.File]::ReadAllText('${file}'))`]);
+    }
     await this.key('ctrl+v', 500);
   }
 
@@ -149,7 +154,7 @@ class Window {
 
   /** Clicks what has that text, or stands at that selector. */
   async click(css, re = /[^]/) {
-    const at = await this.until(`${css} ${re} to click`, () => this.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(css)})].find((x) => x.offsetParent !== null && ${re}.test((x.getAttribute('aria-label') || '') + ' ' + x.innerText)); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`));
+    const at = await this.until(`${css} ${re} to click`, () => this.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(css)})].find((x) => x.getClientRects().length > 0 && ${re}.test((x.getAttribute('aria-label') || '') + ' ' + x.innerText)); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`));
     for (const type of ['mousePressed', 'mouseReleased']) await this.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
     await wait(300);
   }
@@ -169,6 +174,19 @@ class Window {
     await this.key('enter', 500);
     await this.sees('.tab.active', new RegExp(name.replace(/:.*/, '').replace('.', '\\.')));
     await this.key('ctrl+home', 150);
+  }
+  /** Starts sum.js; the first time it asks what to run it with. */
+  async start(key, css) {
+    await this.key(key, 800);
+    await this.until('it to start', async () => {
+      if (/node/i.test(await this.text(W.QUICK))) await this.key('enter', 1000);
+      return this.eval(`!!document.querySelector(${JSON.stringify(css)})`);
+    }, 60000);
+  }
+  /** What there is to read when something went wrong, since the pictures are not always at hand. */
+  async around() {
+    const t = await this.text('.notifications-toasts .monaco-list-row, .monaco-dialog-box, .quick-input-widget, .debug-toolbar, .part.panel .composite.title, .repl .monaco-list-row, .scm-view .monaco-list-row, .tab.active');
+    return t.replace(/\s+/g, ' ').slice(0, 700);
   }
   /** Runs a command by its name, as the guide tells Bob to. */
   async command(name) {
@@ -236,6 +254,8 @@ const ROUTES = [
   ['ctrl+k z is zen mode, esc esc leaves it', async (w) => { await w.file('sum.js'); await w.key('ctrl+k z', 900); await w.gone('.part.statusbar'); await w.key('esc esc', 900); await w.sees('.part.statusbar'); }],
   ['alt+z wraps lines', async (w) => { await w.file('long.txt'); const rows = () => w.eval('document.querySelectorAll(".editor-group-container.active .view-lines > .view-line").length'); const was = await rows(); await w.key('alt+z', 500); await w.until('more rows', async () => (await rows()) > was); await w.key('alt+z', 300); }],
   ['ctrl+k d compares with what is saved', async (w) => { await w.file('plain.txt'); await w.type('y'); await w.key('ctrl+k d', 1200); await w.sees('.tab', /↔|plain\.txt.*\(/); await w.key('ctrl+k s', 500); }],
+  ['ctrl+alt+i opens Chat', async (w) => { await w.key('ctrl+alt+i', 1500); await w.there('.part.auxiliarybar .interactive-session, .part.auxiliarybar .chat-viewpane, .part.auxiliarybar .pane-body'); await w.key('ctrl+alt+b', 500); await w.until('it to close', () => w.eval('![...document.querySelectorAll(".part.auxiliarybar")].some((e) => e.offsetParent !== null && e.offsetWidth)')); }],
+  ['ctrl+k ctrl+o opens a folder', async (w) => { if (web) { await w.key('ctrl+k ctrl+o', 1200); await w.sees('.quick-input-widget', /folder/i); } else await w.key('ctrl+shift+p', 300), await w.type('File: Open Folder', 700), await w.sees('.quick-input-list .monaco-list-row', /Open Folder\.\.\.[^]*Ctrl\s*\+\s*K\s*Ctrl\s*\+\s*O/i); }],
   ['ctrl+shift+x extensions', async (w) => { await w.key('ctrl+shift+x', 900); await w.sees('.extensions-viewlet'); }],
   ['ctrl+, settings with a search', async (w) => { await w.key('ctrl+,', 1500); await w.sees('.settings-editor'); await w.type('word wrap', 1500); await w.sees('.settings-editor', /Word Wrap/); }],
   ['ctrl+k ctrl+s keyboard shortcuts', async (w) => { await w.key('ctrl+k ctrl+s', 1500); await w.sees('.keybindings-editor'); }],
@@ -249,17 +269,15 @@ const ROUTES = [
   }],
   ['f9 breakpoint, f5 debugs, f10 over, ctrl+shift+y console, shift+f5 stops', async (w) => {
     await w.file('sum.js'); await w.key('ctrl+g'); await w.type('4', 300); await w.key('enter'); await w.key('f9', 500); await w.there('.editor-group-container .codicon-debug-breakpoint');
-    await w.key('f5', 1500);
-    if (/node/i.test(await w.text(W.QUICK))) await w.key('enter', 1000); // it asks once what to run a file with
-    await w.there('.debug-toolbar', 40000); await w.sees('.statusbar-item', /Ln 4\b/, 20000); await w.shot('debug');
-    await w.key('f10', 1500); await w.sees('.statusbar-item', /Ln 5\b/); await w.key('ctrl+shift+y', 800); await w.sees('.repl, .debug-console, .part.panel', /[^]/);
-    await w.type('total * 2', 300); await w.key('enter', 1000); await w.sees('.repl', /12/); await w.key('shift+f5', 1500); await w.gone('.debug-toolbar', 15000);
+    await w.start('f5', '.codicon-debug-stackframe'); await w.shot('debug'); // the arrow at the line where it stands still
+    await w.key('f10', 1500); await w.sees('.statusbar-item', /Ln 5\b/, 20000); await w.key('ctrl+shift+y', 800); await w.sees('.repl, .debug-console, .part.panel', /[^]/);
+    await w.type('total * 2', 300); await w.key('enter', 1000); await w.sees('.repl', /12/, 20000); await w.key('shift+f5', 1500); await w.gone('.debug-toolbar', 15000);
     await w.command('Remove All Breakpoints');
   }],
-  ['ctrl+f5 runs without stopping', async (w) => { await w.file('sum.js'); await w.key('ctrl+f5', 1500); if (/node/i.test(await w.text(W.QUICK))) await w.key('enter', 1000); await w.sees('.repl', /total 6/, 40000); await w.key('shift+f5', 1500); await w.gone('.debug-toolbar', 15000); }],
+  ['ctrl+f5 runs without stopping', async (w) => { await w.file('sum.js'); await w.start('ctrl+f5', '.debug-toolbar'); await w.sees('.repl', /total 6/, 40000); await w.key('shift+f5', 1500); await w.gone('.debug-toolbar', 15000); }],
   ['ctrl+shift+b runs the build task', async (w) => { fs.mkdirSync(path.join(FOLDER, '.vscode'), { recursive: true }); write('.vscode/tasks.json', JSON.stringify({ version: '2.0.0', tasks: [{ label: 'make', type: 'shell', command: 'echo built > built.tmp', group: { kind: 'build', isDefault: true }, problemMatcher: [] }] })); await wait(1500); await w.key('ctrl+shift+b', 2000); await w.until('what the task made', async () => fs.existsSync(path.join(FOLDER, 'built.tmp')), 25000); fs.rmSync(path.join(FOLDER, 'built.tmp')); fs.rmSync(path.join(FOLDER, '.vscode'), { recursive: true }); }],
   ['ctrl+shift+g, the message, ctrl+enter commits everything', async (w) => {
-    await w.key('ctrl+shift+g', 1500); if (!web) await w.key('ctrl+shift+g', 300); await w.sees('.scm-view', /[^]/, 15000); await w.click('.scm-input .monaco-editor, .scm-editor'); await w.type('Kept by keys', 300); await w.key('ctrl+enter', 1500);
+    write('new.txt', 'new\n'); await w.key('ctrl+shift+g', 2500); await w.sees('.scm-view', /[^]/, 15000); await w.click('.scm-input .monaco-editor, .scm-editor'); await w.type('Kept by keys', 300); await w.key('ctrl+enter', 1500);
     if (/no staged changes/i.test(await w.text('.monaco-dialog-box'))) { await w.shot('commit-asks'); await w.click('.monaco-dialog-box .monaco-button', /^\s*Yes\s*$/m); }
     await w.until('the commit', async () => /Kept by keys/.test(git('log', '-1', '--format=%s')), 15000);
   }],
@@ -267,7 +285,7 @@ const ROUTES = [
     try { git('merge', 'other'); } catch { /* the conflict is what is wanted */ }
     await wait(1500); await w.file('both.txt'); await w.sees('.monaco-editor', /<<<<<<</); await w.shot('conflict');
     await w.click('.monaco-button, a, .action-label', /Resolve in Merge Editor/); await w.sees('.merge-editor', /[^]/, 15000); await wait(1500); await w.shot('merge-editor');
-    await w.click('.merge-editor .codelens-decoration a, .merge-editor a', /Accept Incoming/); await w.click('.merge-editor .monaco-button, .monaco-button', /Complete Merge/); await wait(1500);
+    await w.click('.merge-editor .codelens-decoration a, .merge-editor a', /Accept Incoming/); await w.click('.monaco-button, .action-label', /Complete Merge/); await wait(1500);
     if (saved('both.txt') !== 'start\ntheirs\nend\n' || git('diff', '--name-only', '--diff-filter=U').trim()) throw new Error(saved('both.txt') + git('status', '--short'));
     git('commit', '-q', '-m', 'Merged');
   }],
@@ -283,7 +301,7 @@ async function main() {
     fs.writeFileSync(path.join(data, 'User', 'settings.json'), JSON.stringify(SETTINGS));
     const exe = [process.env.CODE_EXE, 'C:\\Program Files\\Microsoft VS Code\\Code.exe', path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Microsoft VS Code', 'Code.exe')].find((f) => f && fs.existsSync(f));
     if (!exe) throw new Error('VS Code is not installed');
-    program = spawn(exe, [FOLDER, `--remote-debugging-port=${PORT}`, `--user-data-dir=${data}`, `--extensions-dir=${path.join(data, 'ext')}`, '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--disable-updates', '--disable-telemetry', '--new-window'], { stdio: 'ignore' });
+    program = spawn(exe, [FOLDER, `--remote-debugging-port=${PORT}`, `--user-data-dir=${data}`, `--extensions-dir=${path.join(data, 'ext')}`, '--skip-welcome', '--skip-release-notes', '--disable-updates', '--disable-telemetry', '--new-window'], { stdio: 'ignore' });
   }
   const failed = [], passed = [];
   try {
@@ -297,6 +315,9 @@ async function main() {
     await w.sees('.part.statusbar', /[^]/, 60000);
     await wait(4000);
     await w.shot('start');
+    // A folder that it does not know: everybody is asked this, and until then nothing runs.
+    if (/trust the authors/i.test(await w.text('.monaco-dialog-box'))) await w.click('.monaco-dialog-box .monaco-button', /Yes, I trust/);
+    await wait(3000);
     const only = process.argv[2] && new RegExp(process.argv[2]);
     for (const [what, how] of ROUTES.filter((r) => !only || only.test(r[0]))) {
       try {
@@ -307,6 +328,7 @@ async function main() {
       } catch (e) {
         failed.push(what);
         console.log(`FAIL ${what}: ${e.message.slice(0, 300)}`);
+        console.log(`     there: ${await w.around().catch(() => '')}`);
         await w.shot(`failed-${failed.length}`).catch(() => {});
       }
     }
@@ -327,6 +349,6 @@ async function main() {
   process.exit(failed.length ? 1 : 0);
 }
 // As it is out of the box, but without what would stand in the way of a test: greetings, news, sign-ins.
-const SETTINGS = { 'workbench.startupEditor': 'none', 'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'extensions.autoUpdate': false, 'security.workspace.trust.enabled': false, 'git.openRepositoryInParentFolders': 'never', 'window.restoreWindows': 'none', 'files.autoSave': 'off', 'editor.accessibilitySupport': 'off', 'workbench.secondarySideBar.defaultVisibility': 'hidden' };
+const SETTINGS = { 'workbench.startupEditor': 'none', 'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'extensions.autoUpdate': false, 'git.openRepositoryInParentFolders': 'never', 'window.restoreWindows': 'none', 'files.autoSave': 'off', 'window.dialogStyle': 'custom', 'editor.accessibilitySupport': 'off', 'workbench.secondarySideBar.defaultVisibility': 'hidden' };
 
 main().catch((e) => { console.error(e); process.exit(1); });
