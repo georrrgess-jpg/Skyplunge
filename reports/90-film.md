@@ -6,6 +6,7 @@
 - **Timelines to go on with**: FCPXML for DaVinci Resolve, XML for Premiere, OTIO, EDL, SRT and VTT. Where Resolve still runs scripts he offers one under Workspace, Scripts.
 - **Recordings like from a studio**: hum, noise, s-sounds, EQ, compression, pauses, ums, retakes, chapters, one file for each chapter, many files in one go, music with ducking, -16 LUFS in stereo and -19 in mono, MP3 with tags.
 - **"In Audacity"** the same work is done in the real program on a copy, and its project comes along. Without Audacity, or with a project open in it, he does it with his own tools and says so.
+- **He sees his cut**: titles, shots, words, music and sound on their tracks over the seconds, above the pictures of the film. Still one picture for the judge. Without ffmpeg he sees the tracks and what each shot shows in its clip; before, he saw nothing.
 - He goes on with a thing: "make it shorter", "put the music lower". The originals are only ever read.
 - He asks once each (Audacity's own first window he never answers himself): before he sends sound away to be written down, before he gets ffmpeg, before he switches on Audacity's connection, before he puts a script into Resolve. "Switch off Audacity's connection for scripts" and "remove your script from DaVinci Resolve" take these back.
 - Expert answers about Resolve, Premiere, After Effects, CapCut, Clipchamp, Descript, Audacity and OBS (`know/film.js`, `know/make.js`).
@@ -24,7 +25,8 @@
 | Two cameras and a separate microphone | 3.40 and 2.75 s apart | found by ear, exact to a hundredth; the timelines within one frame |
 | Shaky clip, movement from picture to picture | 21.9 pixels | 0.4 (4.2 with an ffmpeg without vidstab) |
 | Music at 112 beats a minute | first bar at 0.37 s | found at 0.36 s; every cut within half a frame of a beat |
-| Memory for five minutes of sound | 331 MB | 198 MB, the same result bit by bit |
+| Two hours in stereo | refused as too long | done in 5:40 with 1.5 GB |
+| Memory for 45 minutes of sound | 2850 MB | 607 MB, the same result bit by bit (2.3 GB with music under all of it) |
 | Wishes that start the right tool without the model, on sentences written after the rules | 338 of 411, 6 wrong starts in 158 others | 405 of 411 after mending, on the same sentences |
 | The same talk in Audacity 3.4.2, with music | -31.4 LUFS | -16.0 LUFS, true peak -1.1, 15 s of work, project kept |
 | The same talk in Audacity, voice only | -31.4 LUFS, 19.5 dB | -19.0 LUFS, 35.8 dB, true peak -1.1 |
@@ -54,18 +56,20 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 - Stabilising and turning are only in the finished film, not in the timelines.
 - Some menu names in the guides come from general knowledge: Resolve's stabilisation modes, 3D Keyer on the Edit page, Relink, proxy resolution, render cache, LUT folder; Premiere's ducking keyframes; Clipchamp's auto cut.
 - An audiobook made from a noisy recording may still miss the shops' rule for quiet moments (-58.5 dB here, -60 asked); he measures it and says so.
-- Long recordings need memory: 45 minutes took up to 3.3 GB while he worked on them. Two hours on a small PC may not fit.
+- Music under a whole long recording still needs memory: 2.3 GB for 45 minutes.
 
 ## Tests
 
-- The whole suite ran once here: 7352 of 7403 passed. One failure was from this stream (guides over 900 letters) and is mended. The files this stream touches were run again at the end: 242 passed, none failed.
-- 42 fail in the same way without this stream: `detective*` (this machine's SQLite is too old) and `proof-*`.
-- For whoever merges, both from the core: `self.test.js` misses words for `critic`, `craftOk` and `craftPlaces`; `sense.test.js` finds the craft note next to the widgets for "make flashcards", as soon as any tool is there.
+- The whole suite ran here after merging `bob90-join`: 8433 of 8522 passed, 28 failed, 20 were cancelled, the rest skipped. No failure is from this stream.
+- `detective*` (this machine's SQLite is too old) and `proof-*` fail here without this stream as well.
+- In `bob90-join` itself, for whoever looks after it: `briefs-a.test.js` (the briefs of shape and blender), `routes-3.test.js` ("watch me do this and learn it" goes to the model), `hearing-terms.test.js` (a file it loads doesn't parse), `call.test.js` ("without access it says so once": the usual voice doesn't answer in time).
+- `packed-files.test.js` fails once Blender's Python files were compiled beside their source, as a test run does.
+- Windows, after merging: film and Audacity trials passed again.
 
 ## Changes outside the files of this stream
 
 - `craft/maker.js`, `craft/index.js`: a tool may look at the user's files first (`look`), do something once the files are in place (`placed`), ask a second question, find files and hear speech.
 - `parts/craft.js`: these second questions are asked once and remembered; what he left in other programs is taken out again (`craft/traces.js`).
 - `parts/saved.js`: one line for the same. `know/make.js`: the OBS guide is better.
-- Merging, as of 23:00: conflicts with `bob90-blender` (`craft/index.js`, `craft/maker.js`, `parts/craft.js`) and `bob90-critic` (`craft/maker.js`, `parts/craft.js`, `parts/saved.js`), clean with all other streams. In these files both sides add; `look`, `placed`, `hear` and the traces are what this stream needs.
+- `bob90-join` as of 23:10 is merged in.
 - Tests: `craft.test.js`, `saved.test.js`; trials `test/programs/film.*` and `audio.*`.
