@@ -131,11 +131,13 @@ export async function mount(el, { call, on, ui }) {
       small('Closing this page clears the report. Your preferences and notes about checks you choose to track are encrypted under your Windows account.'));
     const results = r?.choices.length ? readout() : r ? [note('I found no matching failure in the Windows records I could read.')] : [];
     body.replaceChildren(...[intro, state.guide && instructions(), state.trial && history(), ...results, missing, !state.trial && state.actions.length > 0 && history(), settings].filter(Boolean));
+    // One wait at a time, and one try: a page that is drawn again must not ask Windows twice, nor again after a failure.
+    clearTimeout(auto);
     if (state.auto) {
       const until = Date.now() + 5000;
       const check = () => {
         if (left || !state.auto) return;
-        if (document.hasFocus()) void work('scan', { only: state.only });
+        if (document.hasFocus()) { state.auto = false; void work('scan', { only: state.only }); }
         else if (Date.now() < until) auto = setTimeout(check, 100);
       };
       auto = setTimeout(check, 100);

@@ -58,6 +58,19 @@ async function undo(state, save, pc = windows, now = Date.now, repeat = false, g
   } catch {}
   save(change(state, { ...t, mode: 'review' }, 'Could not confirm the original plan. Review Power Options in Control Panel.', now()));
 }
+/** Bob or the PC stopped while the plan was being changed. What Windows has selected now tells how far it got. */
+async function recover(state, save, pc = windows, now = Date.now, guard = () => {}) {
+  const t = state.trial;
+  if (t?.mode !== 'pending') return state;
+  let current;
+  try { current = await pc.active(); } catch {}
+  guard();
+  const next = !current ? change(state, { ...t, mode: 'review' }, 'The change was interrupted. Check Power Options before continuing.', now()) :
+    current === balanced ? change(state, { ...t, mode: 'watching' }, 'The change to Balanced went through before I was interrupted. I’m watching for a repeat.', now()) :
+      change(state, null, current === high ? 'I was interrupted before the change. High Performance is still selected.' : 'The power plan changed elsewhere. I left it alone.', now());
+  save(next);
+  return next;
+}
 async function inspect(raw, state, save, pc = windows, now = Date.now, guard = () => {}) {
   const t = state.trial, at = now();
   if (!t || !['watching', 'likely'].includes(t.mode)) return;
@@ -77,4 +90,4 @@ async function inspect(raw, state, save, pc = windows, now = Date.now, guard = (
   if (t.plan && await pc.active() !== balanced) return save(change(state, null, 'The power plan changed elsewhere. The check ended.', at));
   save(change(state, { ...t, mode: 'likely' }, 'No matching failure in the usual interval. That was probably it, though usage may have changed.', at));
 }
-module.exports = { apply, observe, undo, inspect, change, summary };
+module.exports = { apply, recover, observe, undo, inspect, change, summary };

@@ -32,14 +32,15 @@ const table = {
   '116': ['graphics', 'Windows could not restart the display driver after a timeout.', 'driver', 'graphics'],
   '9F': ['power-state', 'A driver did not finish changing power state.', 'driver', 'driver'],
   '124': ['hardware', 'Windows reported an uncorrectable hardware error.', 'backup', 'hardware'],
-  '1A': ['memory-check', 'Windows stopped after a memory management error, which can involve a driver or hardware.', 'backup', 'check'],
+  // A driver, a program, memory chips or a damaged file can all end in these, so the record alone is not strong evidence.
+  '1A': ['memory-check', 'Windows stopped after a memory management error, which can involve a driver or hardware.', 'backup', 'check', 'Possible'],
   '7A': ['storage-read', 'Windows could not read required data from storage into memory.', 'backup', 'check'],
   '7B': ['boot-device', 'Windows lost access to the system drive during startup.', 'backup', 'check'],
   'D1': ['driver-access', 'A driver tried to use an invalid or unavailable memory address.', 'driver', 'check'],
   '133': ['watchdog', 'Windows stopped because a high-priority operation took too long.', 'driver', 'check'],
   'EF': ['critical-process', 'An essential Windows process ended unexpectedly.', 'restart', 'check'],
-  '50': ['page-fault', 'Windows tried to use invalid system memory.', 'restart', 'check'],
-  'C0000005': ['access', 'The program tried to access memory it could not use.', 'app', 'error'],
+  '50': ['page-fault', 'Windows tried to use invalid system memory.', 'restart', 'check', 'Possible'],
+  'C0000005': ['access', 'The program tried to access memory it could not use.', 'app', 'error', 'Possible'],
   'C0000374': ['heap', 'Windows detected corruption in the program’s memory.', 'app', 'error'],
   'C00000FD': ['stack', 'The program ran out of stack space.', 'app', 'status'],
   'C0000017': ['allocation', 'The program could not allocate the memory it needed.', 'memory', 'status'],
@@ -67,6 +68,22 @@ const fact = {
   update: 'Windows update installed', driver: 'Device configured', display: 'Display driver recovered',
   report: 'Error report', reliability: 'Reliability record', dump: 'Dump file created', log: 'Unexpected shutdown logged',
 };
+// Windows Error Reporting numbers its details differently for each kind of failure: where the program, the module, its
+// version and the code are. Apps from the Store come with the name of their package.
+const forms = {
+  APPCRASH: { app: 1, module: 4, version: 5, code: 7 }, BEX: { app: 1, module: 4, version: 5, code: 8 }, BEX64: { app: 1, module: 4, version: 5, code: 8 },
+  MOAPPCRASH: { store: 1, module: 5, version: 6, code: 8 }, MOBEX: { store: 1, module: 5, version: 6, code: 9 },
+  CLR20R3: { app: 1, module: 4, version: 5, always: 'E0434352' },
+  APPHANGB1: { app: 1, hang: true }, APPHANGXPROCB1: { app: 1, hang: true }, MOAPPHANG: { store: 1, hang: true }, MOAPPHANGXPROC: { store: 1, hang: true },
+};
+/** @param e.type the kind of report  @param e.p its details, in order. Reports already taken apart are left as they are. */
+function unpack(e) {
+  if (!e.type) return e;
+  const form = Object.hasOwn(forms, String(e.type).toUpperCase()) && forms[String(e.type).toUpperCase()];
+  if (!form || !Array.isArray(e.p)) return;
+  const p = (n) => (n ? String(e.p[n - 1] ?? '') : '');
+  return { ...e, app: form.store ? p(form.store).split('_')[0] : p(form.app), module: p(form.module), version: p(form.version), code: form.always || p(form.code), hang: !!form.hang };
+}
 function event(e) {
   const name = String(e.source).toLowerCase().replace(/^microsoft-windows-/, '');
   const id = Number(e.id), at = Number(e.at);
@@ -87,12 +104,14 @@ function event(e) {
     name === 'windows error reporting' && id === 1001 ? 'report' : null;
   if (!k) return;
   const row = { k, at, id, from: e.reliability ? 'Reliability history' : 'Event log' };
-  if (k === 'log' && e.shutdown > 0 && e.shutdown <= at) row.shutdown = Number(e.shutdown);
+  if (k === 'report' && !(e = unpack(e))) return;
+  if (['log', 'heat'].includes(k) && e.shutdown > 0 && e.shutdown <= at) row.shutdown = Number(e.shutdown);
   if (k === 'restart' || k === 'check') row.code = code(e.code, k === 'restart');
   if (['crash', 'hang', 'report'].includes(k)) Object.assign(row, {
     app: leaf(e.app), module: leaf(e.module), version: version(e.version), code: code(e.code),
   });
   if (k === 'report' && !row.app) return;
+  if (e.hang === true) row.hang = true;
   if (k === 'update') row.item = String(e.item || '').match(/\bKB\d{5,10}\b/i)?.[0];
   if (k === 'driver') row.item = leaf(e.item);
   return row;
@@ -112,8 +131,8 @@ function assessment(crash, rows) {
   const pc = crash.kind === 'pc';
   const matches = k => before.some(r => r.k === k);
   // A thermal record may arrive at the following boot, long after the actual shutdown.
-  if (pc && (crash.k === 'heat' || rows.some(r => r.k === 'heat' && Math.abs(r.at - crash.logged) <= MIN)))
-    return ['heat', 'Windows recorded an emergency shutdown due to heat.', 'heat', 'heat'];
+  if (pc && (crash.k === 'heat' || crash.heat))
+    return ['heat', 'Windows recorded an emergency shutdown due to heat.', 'heat', 'heat', crash.heat || 'Strong'];
   if (pc && matches('whea') && !listed) return ['hardware', 'Windows reported a hardware error shortly before the restart.', 'backup', 'hardware', 'Possible'];
   if (listed && (pc ? crash.code.length < 8 : crash.code.length === 8)) return listed;
   if (crash.k === 'hang') return ['hang', 'The app stopped responding and Windows could not tell why.', 'app', 'error', 'Unclear'];
@@ -124,6 +143,21 @@ function assessment(crash, rows) {
   if (crash.code) return ['unknown', 'Windows recorded an unfamiliar code and the cause is still unclear.', 'restart', pc ? 'check' : 'error', 'Unclear'];
   return pc ? ['unknown', 'Windows restarted unexpectedly and the log does not establish why.', 'restart', 'restart', 'Unclear'] :
     ['unknown', 'The program closed unexpectedly and Windows did not record a precise cause.', 'restart', 'error', 'Unclear'];
+}
+/**
+ * A PC that got too hot is often left alone to cool down, so its restart is recorded much later than the heat. They belong
+ * together when nothing shows that the PC ran in between. Strong when the restart itself names the same time of shutdown.
+ */
+function cooled(boots, rows) {
+  for (const hot of boots.filter(b => b.some(r => r.k === 'heat') && !b.some(r => r.k !== 'heat'))) {
+    const heat = hot.at(-1), off = heat.shutdown || heat.at;
+    const later = boots.filter(b => b !== hot && b[0].at > heat.at).sort((a, b) => a[0].at - b[0].at)[0];
+    if (!later || later.some(r => r.k === 'heat' || r.code) || later[0].at - off > 12 * 60 * MIN) continue;
+    const said = later.find(r => r.shutdown)?.shutdown, first = Math.min(...later.map(r => r.at));
+    if (said ? Math.abs(said - off) > 5 * MIN : rows.some(r => !['dump', 'report'].includes(r.k) && r.at > heat.at + 3 * MIN && r.at < first - 3 * MIN)) continue;
+    later.push({ ...heat, sure: said ? 'Strong' : 'Possible' });
+    boots.splice(boots.indexOf(hot), 1);
+  }
 }
 function incidents(rows) {
   const found = [];
@@ -139,9 +173,11 @@ function incidents(rows) {
     if (!boot) boots.push(boot = []);
     boot.push(e);
   }
+  cooled(boots, rows);
   for (const boot of boots) {
+    const heat = boot.find(r => r.k === 'heat');
     const first = boot.find(r => r.code) || boot.find(r => r.k === 'restart') || boot[0];
-    add(first, 'pc', boot.find(r => r.shutdown)?.shutdown || first.at);
+    add(heat ? { ...first, heat: heat.sure || 'Strong' } : first, 'pc', boot.find(r => r.shutdown)?.shutdown || (heat && Math.min(heat.at, first.at)) || first.at);
   }
   for (const e of rows) if (['crash', 'hang'].includes(e.k)) {
     if (e.from === 'Reliability history' && rows.some(r => r.k === e.k && r.from === 'Event log' && Math.abs(r.at - e.at) < 3000)) continue;
@@ -149,7 +185,9 @@ function incidents(rows) {
     const report = e.app && rows.find(r => r.k === 'report' && r.app?.toLowerCase() === e.app.toLowerCase() && Math.abs(e.at - r.at) < MIN && (!e.code || !r.code || e.code === r.code));
     add({ ...e, code: e.code || report?.code, module: e.module || report?.module, version: e.version || report?.version }, 'app');
   }
-  for (const e of rows) if (e.k === 'report' && e.app && e.code && !found.some(r => r.app === e.app && Math.abs(r.at - e.at) < MIN)) add(e, 'app');
+  for (const e of rows) if (e.k === 'report' && e.app && (e.code || e.hang) && !found.some(r => r.kind === 'app' && Math.abs(r.at - e.at) < MIN &&
+    (r.app?.toLowerCase() === e.app.toLowerCase() || e.code && r.code === e.code && (r.module || '').toLowerCase() === (e.module || '').toLowerCase())))
+    add(e.hang ? { ...e, k: 'hang' } : e, 'app');
   return found.sort((a, b) => b.at - a.at);
 }
 function match(a, b) {

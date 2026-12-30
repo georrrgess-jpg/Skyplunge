@@ -12,6 +12,8 @@ $missing = [Collections.Generic.List[string]]::new()
 $events = [Collections.Generic.List[object]]::new()
 $reports = [Collections.Generic.List[object]]::new()
 $dumps = [Collections.Generic.List[object]]::new()
+# Programs from the Store, .NET programs and blocked ones have reports of their own kinds. diagnose.js knows how to read each.
+$kinds = @('APPCRASH','BEX','BEX64','CLR20r3','MoAppCrash','MoBEX','AppHangB1','AppHangXProcB1','MoAppHang','MoAppHangXProc')
 function millis($date) { ([DateTimeOffset]$date).ToUnixTimeMilliseconds() }
 function mark($name) { if (!$missing.Contains($name)) { $missing.Add($name) } }
 function readEvents($log, $ids, $label, $limit) {
@@ -44,9 +46,17 @@ function readEvents($log, $ids, $label, $limit) {
           1002 { $r.app = $d.AppName; if (!$r.app) { $r.app=$e.Properties[0].Value } }
           1001 {
             if ($log -eq 'System' -and [string]$e.Properties[0].Value -match '^0x[0-9a-f]{1,8}\b') { $r.code=$Matches[0] }
-            if ($log -eq 'Application' -and $d.EventName -eq 'APPCRASH') {
-              $r.app = $d.P1; $r.module = $d.P4; $r.version = $d.P5; $r.code = $d.P7
+            if ($log -eq 'Application' -and $kinds -contains $d.EventName) {
+              $r.type = $d.EventName; $r.p = @(1..9 | ForEach-Object { [string]$d["P$_"] })
             }
+          }
+          86 {
+            # The heat is recorded at the next start. The time of the shutdown is in UTC, as a number or in ISO form.
+            $t = [string]$d.ShutdownTime
+            try {
+              if ($t -match '^\d{17,19}$') { $r.shutdown = millis ([datetime]::FromFileTimeUtc([long]$t)) }
+              elseif ($t -match '^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)') { $r.shutdown = millis ([datetime]::new($Matches[1],$Matches[2],$Matches[3],$Matches[4],$Matches[5],$Matches[6],[DateTimeKind]::Utc)) }
+            } catch {}
           }
           19 { if ($d.updateTitle -match '\bKB\d{5,10}\b') { $r.item = $Matches[0] } }
           400 { $r.item = [IO.Path]::GetFileName([string]$d.DriverName) }
@@ -62,7 +72,7 @@ readEvents 'System' @(1,7,18,19,20,46,129,153,2004,4101) 'System warnings and up
 readEvents 'Microsoft-Windows-Kernel-PnP/Configuration' @(400) 'Device history' 120
 try {
   Get-CimInstance -ClassName Win32_ReliabilityRecords -Filter 'EventIdentifier = 1000 OR EventIdentifier = 1002 OR EventIdentifier = 19' -OperationTimeoutSec 4 -ErrorAction Stop |
-    Where-Object { $_.TimeGenerated -ge $since } | Select-Object -First 160 | ForEach-Object {
+    Where-Object { $_.TimeGenerated -ge $since } | Sort-Object TimeGenerated -Descending | Select-Object -First 160 | ForEach-Object {
       $events.Add(@{source=$_.SourceName;id=$_.EventIdentifier;at=millis $_.TimeGenerated;app=[IO.Path]::GetFileName([string]$_.ProductName);reliability=$true})
     }
 } catch { mark 'Reliability history' }
@@ -77,16 +87,16 @@ foreach ($root in @($env:ProgramData,$env:LOCALAPPDATA)) {
         if (!(plain (Get-Item -LiteralPath $base -Force -ErrorAction Stop))) { $base=$null; break }
       }
       if (!$base) { continue }
-      Get-ChildItem -LiteralPath $base -Directory -Filter 'AppCrash_*' -ErrorAction Stop |
-        Where-Object { $_.LastWriteTime -ge $since -and (plain $_) } | Sort-Object LastWriteTime -Descending | Select-Object -First 20 | ForEach-Object {
+      Get-ChildItem -LiteralPath $base -Directory -Filter 'App*_*' -ErrorAction Stop |
+        Where-Object { $_.Name -match '^App(?:Crash|Hang)_' -and $_.LastWriteTime -ge $since -and (plain $_) } | Sort-Object LastWriteTime -Descending | Select-Object -First 20 | ForEach-Object {
           $file = Get-Item -LiteralPath (Join-Path $_.FullName 'Report.wer') -ErrorAction Stop
           if ((plain $file) -and $file.Length -le 262144) {
             $d = @{}
             foreach ($line in [IO.File]::ReadLines($file.FullName)) {
-              if ($line -match '^(EventType|EventTime|Sig\[[0346]\]\.Value)=(.{1,160})$') { $d[$Matches[1]]=$Matches[2] }
+              if ($line -match '^(EventType|EventTime|Sig\[[0-8]\]\.Value)=(.{1,160})$') { $d[$Matches[1]]=$Matches[2] }
             }
-            if ($d.EventType -eq 'APPCRASH' -and $d.EventTime) {
-              $reports.Add(@{at=millis ([datetime]::FromFileTimeUtc([long]$d.EventTime));app=$d['Sig[0].Value'];module=$d['Sig[3].Value'];version=$d['Sig[4].Value'];code=$d['Sig[6].Value']})
+            if ($kinds -contains $d.EventType -and $d.EventTime) {
+              $reports.Add(@{at=millis ([datetime]::FromFileTimeUtc([long]$d.EventTime));type=$d.EventType;p=@(0..8 | ForEach-Object { [string]$d["Sig[$_].Value"] })})
             }
           }
         }

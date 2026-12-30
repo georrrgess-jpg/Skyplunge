@@ -51,13 +51,20 @@ module.exports = (ctx, deps = ctx.pcDoctorTest || {}) => {
   async function background() {
     if (closed || checking || operation || !eligible()) return;
     try {
-      const key = owner(), previous = state(key);
-      if (!['watching', 'likely'].includes(previous.trial?.mode)) return;
+      const key = owner();
+      let previous = state(key);
+      if (!['watching', 'likely', 'pending'].includes(previous.trial?.mode)) return;
       checking = new AbortController();
-      const { signal } = checking, data = await pc().scan(signal);
+      const { signal } = checking;
       const guard = () => {
         if (signal.aborted || key !== owner() || closed || !eligible()) throw Error('This PC Doctor check has ended.');
       };
+      previous = await trial().recover(previous, value => save(value, key), pc(), now, guard);
+      if (previous.trial?.mode !== 'watching' && previous.trial?.mode !== 'likely') {
+        if (visit.active()) home.tell(name, { refresh: true });
+        return;
+      }
+      const data = await pc().scan(signal);
       guard();
       await trial().inspect(data, previous, value => {
         save(value, key);
@@ -153,6 +160,7 @@ module.exports = (ctx, deps = ctx.pcDoctorTest || {}) => {
     scan: action(async ({ data: choice, guard, signal, put }) => {
       const data = await pc().scan(signal);
       guard();
+      await trial().recover(state(), put, pc(), now, guard);
       await trial().inspect(data, state(), put, pc(), now, guard);
       guard();
       raw = data;
