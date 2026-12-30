@@ -171,7 +171,7 @@ test('set up before: no question again, after an update only Reload, and said on
   for (let i = 0; i < 2; i++) b.talk.emit('state', { state: 'ready' });
   await b.until(() => b.said.length);
   for (let i = 0; i < 20; i++) await turn();
-  assert.deepEqual(b.said, ['I’ve been updated. Chrome still has my old extension: say “reload the browser link”, and I’ll press Reload.']);
+  assert.deepEqual(b.said, ['I’ve been updated. Chrome still has my old extension, which goes on working. For the new one say “reload the browser link”, and I’ll press Reload.']);
   await b.say('reload the browser link');
   await b.until(async () => (await b.view()).flow?.phase === 'done');
   assert.deepEqual(b.pc.log.filter((l) => l.startsWith('press')), ['press dev-reload-button']);

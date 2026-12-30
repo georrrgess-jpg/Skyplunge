@@ -27,6 +27,12 @@ module.exports = (folder, args) => {
     process.stdin.once('end', gone).resume(); // Bob is gone. He says nothing before somebody has joined
   } else {
     if (args[0] !== 'chrome-extension://jijickbbihkinhfaedbphfjhelpidnhi/') process.exit(1);
-    const socket = net.connect(at('chrome'), () => join(socket)).on('error', () => process.exit(1));
+    // Bob puts up a new listener when the last one was used, so there is a moment in which nobody is there. Relay.cs waits as long.
+    const end = Date.now() + 1800;
+    const reach = () => {
+      const socket = net.connect(at('chrome'), () => { socket.removeAllListeners('error'); socket.on('error', gone); join(socket); })
+        .on('error', () => (Date.now() < end ? setTimeout(reach, 60) : process.exit(1)));
+    };
+    reach();
   }
 };
