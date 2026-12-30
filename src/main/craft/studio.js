@@ -7,6 +7,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const { cover } = require('./cover');
+const { openMade } = require('./opened');
 const { createHash } = require('crypto');
 const { read, writeSync } = require('../safe-file');
 
@@ -386,7 +387,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     },
     async open({ id, name, older } = {}) {
       const p = known(id), where = older ? here(path.join(p.folder, 'Earlier versions', path.basename(String(older)))) : name ? here(fileOf(p, name)) : '';
-      const said = where ? await (ctx.files?.open ? ctx.files.open(where) : ctx.shell.openPath(where)) : await open(p.id);
+      const said = where ? await openMade(ctx, where) : await open(p.id);
       if (typeof said === 'string' && said) throw new Error(said);
       return true;
     },

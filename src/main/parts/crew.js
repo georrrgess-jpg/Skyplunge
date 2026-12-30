@@ -20,6 +20,7 @@ const { Preview } = require('../crew/preview');
 const { outcome, gist } = require('../crew/outcome');
 const maker = require('../crew/maker');
 const { Pace } = require('../crew/pace');
+const { openMade } = require('../craft/opened');
 const resume = require('../crew/resume');
 const { Uia } = require('../uia');
 const { read: load, write } = require('../safe-file');
@@ -962,7 +963,7 @@ module.exports = (ctx) => {
     changed();
     return begun;
   }
-  const openFile = (where) => (ctx.files?.open ? ctx.files.open(where) : ctx.shell.openPath(where));
+  const openFile = async (where) => { const told = await openMade(ctx, where); if (told) throw new Error(told); };
   const exporting = require('../save-once').shareExports();
   const paperOf = (p, as) => exporting(`${p.id}:${as}`, () => require('../crew/save').save({
     title: p.title, line: p.line, result: p.result, ...(p.show || {}), at: p.over, print: ctx.print,

@@ -112,3 +112,13 @@ test('a program is never taken from the folder that Bob happens to be in', (t) =
   process.env.PATH = dir;
   assert.equal(onPath('odd'), path.join(dir, name));
 });
+
+test('what a program leaves running ends with it, also when it ends by itself', async (t) => {
+  const d = folder(t), mark = path.join(d, 'late.txt');
+  const child = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(mark)}, 'x'), 1500); setTimeout(() => {}, 4000)`;
+  // The child begins only after a moment: a real program needs far longer until it can start another.
+  const parent = `setTimeout(() => { require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(child)}], { stdio: 'ignore', windowsHide: true }).unref(); setTimeout(() => process.exit(0), 200); }, 200)`;
+  assert.equal((await run(process.execPath, ['-e', parent], { cwd: d })).code, 0);
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.ok(!fs.existsSync(mark), 'the child went on by itself');
+});
