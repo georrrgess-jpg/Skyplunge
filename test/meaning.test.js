@@ -87,3 +87,13 @@ test('through the whole app: half of a sentence is never done as if it were all'
   assert.ok(took('set a timer for 5 minutes'));
   assert.ok(!took('set a timer for 5 minutes and tell me which of these flats is cheapest'));
 });
+
+test('what is no step of its own is none in the outline either', () => {
+  const steps = (s) => outlineOf(s).parts.map((p) => p.text);
+  assert.deepEqual(steps("uninstall what I haven't used in a year, ask me before each one, and grab that farming game"), ["uninstall what I haven't used in a year, ask me before each one", 'grab that farming game']);
+  assert.equal(steps('football training goes in every Wednesday at five, bar the Easter weeks').length, 0);
+  assert.equal(steps("my laptop's crawling again, see what's hogging it, and shut that down").length, 2);
+  assert.match(outlineOf("save it, but don't print it, and then close Word").text, /1\. save it, but don't print it {2}2\. close Word/);
+  assert.match(outlineOf('rename the button to Join, actually call it Sign up, and centre it').text, /1\. rename the button to Join, or rather call it Sign up/);
+  assert.match(outlineOf('turn the notifications off, I have the call with Tom now, and move that to three').text, /move that \(the call with Tom\) to three/);
+});

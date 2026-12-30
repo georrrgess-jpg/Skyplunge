@@ -23,7 +23,7 @@ function outlineOf(request) {
   const stands = new Set(parts.flatMap((p) => telling(p.text))), off = w.off.filter((o) => { const t = telling(o); return t.length && !t.some((x) => stands.has(x)); });
   const line = parts.map((p, i) => `${i + 1}. ${short(p.text, PART)}`).join('  ');
   return {
-    text: `[Parts of this request: ${line}.${w.keep.length ? ` For all of it: ${w.keep.map((k) => short(k, LIMIT)).join('; ')}.` : ''}${off.length ? ` Taken back, so not to be done: ${off.map((o) => short(o, LIMIT)).join('; ')}.` : ''} Make them your plan; their own words count.${soon.length ? ` First what is bound to a time: ${soon.join(', ')}.` : ''} What needs no screen goes into \`aside\` first.]`,
+    text: `[Parts of this request: ${line}.${w.keep.length ? ` For all of it: ${w.keep.map((k) => short(k, LIMIT)).join('; ')}.` : ''}${off.length ? ` Taken back, so not to be done: ${off.map((o) => short(o, LIMIT)).join('; ')}.` : ''} Do all of them, nothing beyond; their own words count.${soon.length ? ` First what is bound to a time: ${soon.join(', ')}.` : ''} What needs no screen goes into \`aside\` first.]`,
     parts, keep: w.keep, off,
   };
 }
