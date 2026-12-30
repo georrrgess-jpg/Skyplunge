@@ -8,7 +8,7 @@ const { FILLER } = require('../audio/orders');
 const SHAPES = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:5': [4, 5], '4:3': [4, 3], '21:9': [64, 27] };
 const RATES = { 23.976: [24000, 1001], 24: [24, 1], 25: [25, 1], 29.97: [30000, 1001], 30: [30, 1], 50: [50, 1], 59.94: [60000, 1001], 60: [60, 1] };
 const LOOK = { brightness: ['num', -0.3, 0.3, 0], contrast: ['num', 0.6, 1.6, 1], saturation: ['num', 0, 2, 1], warmth: ['num', -1, 1, 0], lut: ['text', 400, ''] };
-const BIT = { file: ['text', 260], from: ['time', 0], to: ['time', null], speed: ['num', 0.1, 16, 1], fit: ['one', ['fill', 'fit', 'blur'], null], focus: ['pair', 0, 1, null], zoom: ['pair', 1, 3, [1, 1]], look: ['some', LOOK] };
+const BIT = { file: ['text', 260], from: ['time', 0], to: ['time', null], speed: ['num', 0.1, 16, 1], fit: ['one', ['fill', 'fit', 'blur'], null], focus: ['pair', 0, 1, null], zoom: ['pair', 1, 3, [1, 1]], steady: ['yes', false], turn: ['one', [0, 90, 180, 270], 0], look: ['some', LOOK] };
 const PLAN = {
   shape: ['one', Object.keys(SHAPES), null], height: ['one', [720, 1080, 1440, 2160], 1080], fps: ['one', Object.keys(RATES).map(Number), null],
   clips: ['many', { ...BIT, gain: ['num', -60, 12, 0, ['off']], sound: ['text', 260, ''], cross: ['some', { kind: ['one', ['dissolve', 'dip', 'wipe'], 'dissolve'], seconds: ['num', 0.1, 4, 0.5] }], note: ['text', 200, ''] }, 400],
@@ -46,8 +46,8 @@ function read(source, seen, title = 'Film') {
   if (bad.length) return { cut: null, bad };
 
   // --- the frame -----------------------------------------------------------------------------------------------------------
-  const films = p.clips.map((c) => media[c.file]).filter((m) => m.kind === 'video'), first = films[0] || media[p.clips[0].file];
-  const shape = p.shape ? SHAPES[p.shape] : first.height > first.width ? [9, 16] : Math.abs(first.width / first.height - 1) < 0.02 ? [1, 1] : [16, 9], short = p.height, even = (x) => Math.round(x / 2) * 2;
+  const films = p.clips.map((c) => media[c.file]).filter((m) => m.kind === 'video'), first = films[0] || media[p.clips[0].file], turned = p.clips.every((c) => c.turn % 180);
+  const shape = p.shape ? SHAPES[p.shape] : (first.height > first.width) !== turned ? [9, 16] : Math.abs(first.width / first.height - 1) < 0.02 ? [1, 1] : [16, 9], short = p.height, even = (x) => Math.round(x / 2) * 2;
   const [width, height] = shape[0] >= shape[1] ? [even((short * shape[0]) / shape[1]), short] : [short, even((short * shape[1]) / shape[0])];
   const votes = new Map();
   for (const m of films) { const r = m.rate[0] / m.rate[1] > 60.5 ? [60, 1] : m.rate, k = r.join('/'); votes.set(k, (votes.get(k) || 0) + m.seconds); }
@@ -104,7 +104,7 @@ function read(source, seen, title = 'Film') {
     }
     if (n < 2) return no(`clips[${p.clips.indexOf(c)}] is shorter than two frames`);
     const own = c.sound ? media[c.sound] : m, base = own.sound ? (own.sound.snr > 14 && own.sound.lufs > -50 ? Math.max(-12, Math.min(12, -20 - own.sound.lufs)) : Math.min(0, -26 - own.sound.lufs)) : 0;
-    video.push({ id: `v${video.length + 1}`, media: c.file, from: round(b.a), at, frames: n, speed: c.speed, gain: c.gain === 'off' || !own.sound ? null : Math.round((base + c.gain) * 10) / 10, fit: c.fit || fitOf(m, width, height), focus: c.focus || m.focus || [0.5, 0.5], zoom: b.zoom, cross: over ? { kind: c.cross.kind, frames: over } : null,
+    video.push({ id: `v${video.length + 1}`, media: c.file, from: round(b.a), at, frames: n, speed: c.speed, gain: c.gain === 'off' || !own.sound ? null : Math.round((base + c.gain) * 10) / 10, fit: c.fit || fitOf(m, width, height, c.turn), focus: c.focus || (c.turn ? null : m.focus) || [0.5, 0.5], zoom: b.zoom, ...(c.steady ? { steady: true } : {}), ...(c.turn ? { turn: c.turn } : {}), cross: over ? { kind: c.cross.kind, frames: over } : null,
       sound: c.sound ? { media: c.sound, from: round(b.a + b.later) } : null, look: look(c.look), note: c.note, clip: p.clips.indexOf(c) });
     at += n;
   });
@@ -114,7 +114,7 @@ function read(source, seen, title = 'Film') {
     const m = media[c.file], still = m.kind === 'image', from = place(c, `over[${i}]`), end = still ? c.to ?? 4 : Math.min(c.to ?? m.seconds, m.seconds);
     if (end <= (still ? 0 : c.from)) no(`over[${i}] ends before it begins, or behind the end of ${c.file}`);
     if (from >= frames) no(`over[${i}] is at ${stamp(from / fps, 1)}, but the film is only ${stamp(total, 1)} long`);
-    return { id: `o${i + 1}`, media: c.file, from: still ? 0 : c.from, at: from, frames: Math.max(1, Math.min(frames - from, F((end - (still ? 0 : c.from)) / c.speed))), speed: c.speed, gain: c.gain === 'off' || !m.sound ? null : c.gain, fit: c.fit || fitOf(m, width, height), focus: c.focus || m.focus || [0.5, 0.5], zoom: c.zoom, cross: null, sound: null, look: look(c.look), note: c.note };
+    return { id: `o${i + 1}`, media: c.file, from: still ? 0 : c.from, at: from, frames: Math.max(1, Math.min(frames - from, F((end - (still ? 0 : c.from)) / c.speed))), speed: c.speed, gain: c.gain === 'off' || !m.sound ? null : c.gain, fit: c.fit || fitOf(m, width, height, c.turn), focus: c.focus || (c.turn ? null : m.focus) || [0.5, 0.5], zoom: c.zoom, ...(c.steady ? { steady: true } : {}), ...(c.turn ? { turn: c.turn } : {}), cross: null, sound: null, look: look(c.look), note: c.note };
   }).sort((a, b) => a.at - b.at);
   over.forEach((o, i) => { if (i && o.at < over[i - 1].at + over[i - 1].frames) no(`over[${i}] begins before the one before it ends (${stamp((over[i - 1].at + over[i - 1].frames) / fps, 1)})`); });
   const titles = p.titles.map((t, i) => { const from = place(t, `titles[${i}]`); if (from >= frames) no(`titles[${i}] is at ${stamp(from / fps, 1)}, but the film is only ${stamp(total, 1)} long`); return { text: t.text, sub: t.sub, at: from, frames: Math.max(1, Math.min(frames - from, F(t.for))), place: t.place, colour: t.colour }; }).sort((a, b) => a.at - b.at);
@@ -136,6 +136,6 @@ function read(source, seen, title = 'Film') {
 }
 
 /** An upright film in a wide frame, or the other way round, needs a background; small differences are cut off. */
-function fitOf(m, w, h) { const a = m.width / m.height / (w / h); return a < 0.72 ? 'blur' : 'fill'; }
+function fitOf(m, w, h, turn = 0) { const own = m.width / m.height, a = (turn % 180 ? 1 / own : own) / (w / h); return a < 0.72 ? 'blur' : 'fill'; }
 
 module.exports = { read, SHAPES, RATES };
