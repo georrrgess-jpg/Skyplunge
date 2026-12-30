@@ -9,14 +9,22 @@ const ENDS = { done: /^\s*done\b[:\s]*(.{0,400}?)\s*$/im, cannot: /^\s*cannot\b[
 /** "size=2 m, format=glb" as { size: '2 m', format: 'glb' } */
 const options = (s) => Object.fromEntries((s || '').split(/[,;]\s*(?=[\w-]+\s*=)/).map((p) => /^\s*([\w-]+)\s*=\s*(.+?)\s*$/.exec(p)).filter(Boolean).map((m) => [m[1].toLowerCase(), m[2]]));
 
+// A folder of files as one source begins with the name of its first file. A README in it often has fences of its own, whatever
+// the brief says, so such a block goes to the last fence of the answer. The same goes for changes of a README.
+// Some also put each file into a block of its own; ../craft/program/files.js takes those fences off.
+const FOLDER = /^([ \t]*`{3,}[\w+-]*[ \t]*\n)?(===[ \t]+\S[^\n]*===[ \t]*\n[^]*\n)([ \t]*`{3,}[ \t]*)$/m;
+const folderOf = (text) => { const m = FOLDER.exec(text); return !m ? '' : m[1] ? m[2].slice(0, -1) : m[2] + m[3]; };
+const CHANGES = /^[ \t]*`{3,}[ \t]*change\b[^\n]*\n([^]*)$/im;
+
 /** @returns { title, options, score, wrong: [], source: '' | whole text, change: [[old, new]], done, cannot } */
 function read(reply) {
   const text = String(reply).replace(/\r\n/g, '\n'), blocks = [...text.matchAll(FENCE)].map((m) => ({ kind: m[2].toLowerCase(), body: m[3] })), plain = text.replace(FENCE, '');
   const of = (re) => re.exec(plain)?.[1]?.trim() || '', wholes = blocks.filter((b) => b.kind !== 'change');
-  const change = blocks.filter((b) => b.kind === 'change').flatMap((b) => [...b.body.matchAll(/^<{4,}[^\n]*\n([^]*?)\n?^={4,}[ \t]*\n([^]*?)\n?^>{4,}[^\n]*$/gm)].map((m) => [m[1], m[2]]));
+  const change = [...(CHANGES.exec(text)?.[1] || '').matchAll(/^<{4,}[^\n]*\n([^]*?)\n?^={4,}[ \t]*\n([^]*?)\n?^>{4,}[^\n]*$/gm)].map((m) => [m[1], m[2]]);
+  const folder = change.length ? '' : folderOf(text);
   return {
     title: of(HEAD.title).replace(/^["“]|["”.]$/g, ''), options: options(of(HEAD.options)), score: HEAD.score.test(plain) ? Math.min(10, Number(of(HEAD.score))) : null, wrong: of(HEAD.wrong).split(/\s*\|\s*/).filter(Boolean),
-    source: wholes.sort((a, b) => b.body.length - a.body.length)[0]?.body || '', change,
+    source: folder || wholes.sort((a, b) => b.body.length - a.body.length)[0]?.body || '', change,
     done: !blocks.length && ENDS.done.test(plain) ? of(ENDS.done) || 'It’s ready.' : '', cannot: blocks.length ? '' : of(ENDS.cannot),
   };
 }

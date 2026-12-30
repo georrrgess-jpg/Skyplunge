@@ -29,7 +29,14 @@ function named(name) {
 function split(source) {
   const files = new Map(), wrong = [];
   let at = '', lines = [];
-  const over = () => { if (at) files.set(at, `${lines.join('\n').replace(/^\n+|\s+$/g, '')}\n`); };
+  // A model may close a block after each file, or open one for each: those fences are not part of the file.
+  const bare = () => {
+    while (lines.length && !lines.at(-1).trim()) lines.pop();
+    while (lines.length && !lines[0].trim()) lines.shift();
+    const fence = (l) => /^\s*`{3,}[\w+-]*\s*$/.test(l || ''), n = lines.filter(fence).length;
+    if (/^\s*`{3,}\s*$/.test(lines.at(-1) || '') && (typeOf(at) !== 'md' || n % 2)) { lines.pop(); if (typeOf(at) !== 'md' && fence(lines[0])) lines.shift(); }
+  };
+  const over = () => { bare(); if (at) files.set(at, `${lines.join('\n').replace(/^\n+|\s+$/g, '')}\n`); };
   for (const line of String(source).replace(/\r\n/g, '\n').split('\n')) {
     const m = HEAD.exec(line);
     if (!m) { if (at) lines.push(line); else if (line.trim() && !wrong.length) wrong.push('The block has to begin with the name of its first file, on a line of its own: === index.html ==='); continue; }
@@ -38,7 +45,7 @@ function split(source) {
     at = named(m[1]);
     if (!at) wrong.push(`“${m[1]}” can’t be the name of a file. Use a path inside the folder, such as js/game.js.`);
     else if (files.has(at)) wrong.push(`${at} is there twice.`);
-    else if (!(at.startsWith(TRY) && !/^(?:exe|dll|com|bat|cmd|scr|lnk|msi|vbs|js?e|wsf|hta|reg)$/.test(typeOf(at))) && !TYPES.has(typeOf(at)) && !BARE.has(path.posix.basename(at).toLowerCase())) wrong.push(`${at}: files of this kind are not made. Use ${[...TYPES].slice(0, 12).join(', ')} and the like; pictures are SVG or drawn on a canvas.`);
+    else if (!(at.startsWith(TRY) && !/^(?:com|bat|cmd|scr|lnk|url|vbs|js?e|wsf|hta|reg)$/.test(typeOf(at))) && !TYPES.has(typeOf(at)) && !BARE.has(path.posix.basename(at).toLowerCase())) wrong.push(`${at}: files of this kind are not made. Use ${[...TYPES].slice(0, 12).join(', ')} and the like; pictures are SVG or drawn on a canvas.`);
   }
   over();
   if (files.size > MOST_FILES) wrong.push(`${files.size} files are too many; ${MOST_FILES} at most.`);
