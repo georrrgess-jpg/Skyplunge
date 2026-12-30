@@ -32,7 +32,7 @@ function against(dir, { home = os.homedir(), own = [], env = process.env } = {})
   if (system.some((s) => inside(s, at))) return 'That folder belongs to Windows or to a program.';
   const kept = ['.ssh', '.aws', '.gnupg', '.claude', '.codex', '.gemini', '.config', 'AppData', '.azure', '.kube'].map((n) => path.join(real(home), n));
   const temp = real(os.tmpdir());
-  if (kept.some((k) => inside(k, at)) && !(inside(temp, at) && !same(temp, at))) return 'Programs keep their settings and keys there. I leave that folder alone.';
+  if (kept.some((k) => inside(k, at) && !(path.basename(k) === 'AppData' && inside(temp, at) && !same(temp, at)))) return 'Programs keep their settings and keys there. I leave that folder alone.';
   const whole = [...['Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos', 'OneDrive'].map((n) => path.join(real(home), n)), ...own.filter(Boolean).map(real)].find((d) => same(d, at) || (inside(at, d) && !same(at, d)));
   if (whole) return `That is all of your ${path.basename(at)} folder. Make a folder for the project in it, and I hand over that one.`;
   return '';
@@ -129,7 +129,7 @@ function verdict({ code, out = '', err = '' }) {
   const failed = [n(/^[#ℹ\s]*fail(?:ed|ures)?[: ]+(\d+)/im), n(/(\d+) (?:tests? )?fail(?:ed|ing|ures?)/i), n(/failures=(\d+)/i)].find((x) => !Number.isNaN(x)), passed = [n(/^[#ℹ\s]*pass(?:ed)?[: ]+(\d+)/im), n(/(\d+) (?:tests? )?pass(?:ed|ing)/i), n(/^Ran (\d+) tests?/im)].find((x) => !Number.isNaN(x));
   const none = code !== 0 && /no tests? (?:found|files|ran|collected)|collected 0 items|Ran 0 tests/i.test(all) || (code === 0 && passed === 0 && !failed);
   if (none) return { ok: null, line: 'There were no tests to run.', tail: '' };
-  if (code === 0) return { ok: true, line: passed ? `All ${passed} tests pass.` : 'The tests pass.', tail: '' };
+  if (code === 0) return { ok: true, line: passed === 1 ? 'The one test passes.' : passed ? `All ${passed} tests pass.` : 'The tests ended without an error.', tail: '' };
   return { ok: false, line: failed ? `${failed} ${failed === 1 ? 'test fails' : 'tests fail'}${passed ? `, ${passed} pass` : ''}.` : 'The tests do not pass.', tail: all.trim().split('\n').slice(-40).join('\n').slice(-3000) };
 }
 
