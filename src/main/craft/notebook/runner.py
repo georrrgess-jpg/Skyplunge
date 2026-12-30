@@ -363,6 +363,10 @@ if any('sklearn' in c['code'] for c in cells):
             warnings.simplefilter('ignore')
             joblib.cpu_count(only_physical_cores=True)
     except Exception: pass
+# Before it warns of a copy, pandas looks through Python's memory, which the wall refuses, so that a plain df["a"] = … failed. Without the warning it does not look.
+if 'pandas' in sys.modules:
+    try: sys.modules['pandas'].set_option('mode.chained_assignment', None)
+    except Exception: pass
 sys.addaudithook(watch)
 allow = os.path.dirname(os.path.realpath(told))
 failed = None
