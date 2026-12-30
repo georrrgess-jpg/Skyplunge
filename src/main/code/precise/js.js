@@ -3,8 +3,10 @@
 // exports are turned into plain lines of the same length first. Where V8 only says "Unexpected end of input", the bracket
 // that was left open is looked for, since that is where one has to mend.
 const vm = require('node:vm');
-const { builtinModules } = require('node:module');
 const { at, liner, near, filesOf, target, there } = require('./common');
+
+// The well-known ones by name: each Node has others, and Bob's own is not the one the user runs.
+const MODULES = 'assert async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns domain events fs http http2 https inspector module net os path perf_hooks process punycode querystring readline repl stream string_decoder sys timers tls trace_events tty url util v8 vm wasi worker_threads zlib'.split(' ');
 
 const BEFORE_REGEX = /^(return|typeof|case|in|of|do|else|void|delete|throw|new|instanceof|await|yield|default)$/;
 
@@ -199,7 +201,7 @@ function check(text, { name = '', files = null, module: asked = false } = {}) {
       if (t && !t.startsWith('..') && !ENDS.some((e) => all.has(t + e) || there(all, t + e)) && !(/\.js$/.test(t) && there(all, t.replace(/\.js$/, '.ts')))) out.push(at(r.line, `${r.ref} is not there. Write that file too, or take this out.`));
     } else if (/^[\w-]+$/.test(r.ref) && all && !r.ref.startsWith('.')) {
       const packed = [...all.entries()].find(([n]) => /(^|\/)package\.json$/.test(n))?.[1] || '';
-      if (!builtinModules.includes(r.ref) && !packed.includes(`"${r.ref}"`)) { const meant = near(r.ref, builtinModules.filter((m) => !m.startsWith('_'))); if (meant) out.push(at(r.line, `Node has no “${r.ref}”. Did you mean ${meant}?`)); }
+      if (!MODULES.includes(r.ref) && !packed.includes(`"${r.ref}"`)) { const meant = near(r.ref, MODULES); if (meant) out.push(at(r.line, `Node has no “${r.ref}”. Did you mean ${meant}?`)); }
     }
   }
   if (isModule && /\.cjs$/i.test(name)) out.push(at(1, 'A .cjs file has no import and export. Use require and module.exports, or name it .mjs.'));

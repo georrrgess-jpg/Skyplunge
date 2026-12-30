@@ -73,7 +73,7 @@ good('a.js', [
 ]);
 bad('a.js', [
   ['function f() {\n  if (a) {\n    b();\n}\n', 1, /never closed/], ['foo(1,\n  2;', 2, /./], ['const a = "x;\nlet b;', 1, /not closed/], ['const a = 1;\nconst a = 2;', 2, /declared twice/], ['let x = `abc\n${1}', 1, /not closed/], ['function f() { await x; }', 1, /async/], ['const a = { b: 1 c: 2 };', 1, /./], ['import { a } from "./gone.js";\na();', 1, /gone\.js is not there/, ['b.js']], ['const x = require("./gone");', 1, /not there/, ['b.js']],
-  ['import a from "x";\nimport { a } from "y";', 2, /imported twice/], ['import a from "x";\nconst a = 1;', 2, /declared twice/], ['const fs = require("fss");', 1, /Did you mean fs/, ['a.js']], ['const x;', 1, /value at once/], ['if (a) }', 1, /./], ['/* x', 1, /comment|./], ['export const a = 1;\nexport const b = ;', 2, /./], ['document.getElementById("go").onclick = f;', 1, /the id "go"/, { 'index.html': '<button id="start">' }],
+  ['import a from "x";\nimport { a } from "y";', 2, /imported twice/], ['import a from "x";\nconst a = 1;', 2, /declared twice/], ['const h = require("htttp");', 1, /Did you mean http/, ['a.js']], ['const x;', 1, /value at once/], ['if (a) }', 1, /./], ['/* x', 1, /comment|./], ['export const a = 1;\nexport const b = ;', 2, /./], ['document.getElementById("go").onclick = f;', 1, /the id "go"/, { 'index.html': '<button id="start">' }],
 ]);
 
 // ── YAML ──
