@@ -311,9 +311,13 @@ module.exports = (ctx) => {
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
-      for (const p of new Set([named(text), last()])) {
+      // What is being made or changed just now is what they mean, and not the thing before it: that would be changed, and paid for, by mistake.
+      const live = jobs.asides.filter((j) => j.kind === 'craft' && j.tool && !j.own && !j.ended), at = (p) => live.findLast((j) => (p ? j.project === p.id : true));
+      const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
+      const newest = at();
+      for (const p of new Set([named(text), ...(newest && !newest.project && newest.since > (last()?.at || 0) ? [{ job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] }] : [last()])])) {
         const before = p && craft.tools.get(p.tool); // one that is `sure` tells by itself what is about its things: “without the melody”
-        if (before && !NOT_IT.test(text) && (before.sure || ON.test(text)) && before.follows?.(text, p)) return { care: 'certain', run: () => begin(before, text, p) };
+        if (before && !NOT_IT.test(text) && (before.sure || ON.test(text)) && before.follows?.(text, p)) return p.job || at(p) ? into(p.job || at(p)) : { care: 'certain', run: () => begin(before, text, p) };
       }
       return null;
     },
