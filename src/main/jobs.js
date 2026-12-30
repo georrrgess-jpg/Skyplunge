@@ -1001,7 +1001,8 @@ class Jobs {
   }
 
   clear() {
-    const had = this.busy;
+    const had = this.busy, off = this.asides.filter((j) => !j.own && !j.ended && ['craft', 'think', 'web'].includes(j.kind) && !j.changed && !j.agreed);
+    if (off.length) this.off = { at: Date.now(), jobs: off, session: this.agent.thrift?.session }; // for "actually no, make it again"
     for (const j of [...this.queue, ...this.asides, this.starting, this.rendering, this.awaiting, this.current?.source]) {
       if (j) j.ended = 'stopped';
     }
@@ -1129,8 +1130,8 @@ class Jobs {
     if (queue.length) parts.push(`${current ? 'After that' : 'Waiting for a quiet moment'}: ${list(queue.slice(0, 3).map((j) => low(j.title)))}.`);
     const under = asides.filter((j) => j.state === 'background'), waits = asides.filter((j) => j.state !== 'background');
     // One of them is told in one breath with how far it is; of several, first what they are.
-    const single = under.length === 1 && !queue.length && !!current;
-    if (under.length) parts.push(`${current ? 'On the side' : 'I’m on'}: ${and(under.map((j) => low(j.title)))}${single ? `, ${this.standing(under[0])}` : ''}.`);
+    const single = under.length === 1 && !queue.length, each = under.length > 1 && under.length < 4 && !queue.length && !current;
+    if (under.length && !each) parts.push(`${current ? 'On the side' : 'I’m on'}: ${and(under.map((j) => low(j.title)))}${single ? `, ${this.standing(under[0])}` : ''}.`);
     if (waits.length) parts.push(`${under.length || current ? 'Waiting' : 'Still waiting'}: ${and(waits.map((j) => `${low(j.title)}${this.why(j)}`))}.`);
     // How far each is, as far as that is known. How long still is only said when earlier ones of each kind tell.
     const groups = new Set(asides.map((j) => j.group).filter(Boolean));

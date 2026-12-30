@@ -1132,6 +1132,8 @@ module.exports = (ctx) => {
   function severalIn(text, said) {
     if (agent.running || placed() || (said && !['split', 'study'].includes(said.act))) return null;
     const made = ctx.parts.craft && partsOf(said?.text || text);
+    // "Put the box into Tinkercad", and the box is there: that is one request for the hands, now, and not something that waits.
+    if (made?.whole && made.parts.length === 1 && made.parts[0].kind === 'hands' && !made.said.length && [...made.jobs.values()].every((j) => j.ended)) return null;
     if (made?.whole) return made.sure && (made.parts.length > 1 || made.jobs.size || made.said.length) && (able() || !made.parts.some((p) => p.kind === 'pc')) && !made.parts.some((p) => p.kind === 'hands' && !needsWork(p, made.parts)) ? made : null;
     const { parts, sure } = apartIn(said?.text || text, { known: atOnce, several: true }), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
     if (!sure || parts.length < 2 || (!able() && side.some((p) => p.kind === 'pc'))) return null;
@@ -1214,6 +1216,16 @@ module.exports = (ctx) => {
           const days = Math.floor((Date.now() - p.over) / 86400e3), more = p.show?.type === 'report' ? gist(p.show).map((g) => g.text.replace(/[.…]*$/, '.')).filter((g) => !p.line.includes(g.slice(0, 30))).join(' ') : '';
           return done(`${days ? `${days === 1 ? 'A day' : `${days} days`} ago I found: ` : ''}${p.line}${more ? ` ${more}` : ''}`);
         } } : null;
+      }
+      if (said.act === 'again' && said.stopped) {
+        const { off } = jobs;
+        if (!off || Date.now() - off.at > 2 * 60e3 || off.session !== agent.thrift?.session || agent.running || pending().length || jobs.carriesOn(text) || !jobs.room) return null;
+        return { care: 'soon', run: async () => {
+          jobs.off = null;
+          const n = new Map(off.jobs.map((j, i) => [j, i + 1]));
+          dispatch(off.jobs.map((j) => ({ n: n.get(j), kind: j.kind === 'craft' ? `craft:${j.tool}` : j.kind, title: j.title, text: j.text, project: j.project || '', after: (j.after || []).map((a) => n.get(a)).filter(Boolean) })), text, true);
+          return done(`Okay, I’ll start again with ${both(off.jobs.map((j) => `“${short(j.title, 40)}”`))}.`);
+        } };
       }
       if (said.act === 'again') {
         const p = said.name ? meant(said.name, past.filter((x) => x.state === 'failed')) : past[0]?.state === 'failed' && Date.now() - past[0].over < 5 * 60e3 && !agent.running ? past[0] : null;

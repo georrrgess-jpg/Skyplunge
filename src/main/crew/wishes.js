@@ -242,7 +242,7 @@ function akin(a, b) {
 }
 
 // Waiting for a local shortcut says nothing about whether this job can use a background worker.
-const needsWork = (p, parts) => p.after.some((n) => parts[n - 1].kind !== 'now');
+const needsWork = (p, parts) => p.after.some((n) => parts[n - 1]?.kind !== 'now'); // one of an earlier wish, 'job:7', is not in the list and was work
 
 /**
  * Whether something said during a job is a thing of its own, or several, that need not disturb it.

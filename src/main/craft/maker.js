@@ -121,7 +121,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     try {
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
-      else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true });
+      else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true, own: true });
       const bad = tool.check?.(source, { options, ready, request, project }) || [];
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
       const into = path.join(dir, `v${versions.length + 1}`);
@@ -153,7 +153,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
       if (!e.mend) throw e;
-      if (++mends > MENDS) { if (versions.length) break; throw new Error(`I couldn’t get it to work: ${e.message.split('\n')[0].slice(0, 160)}`); }
+      if (++mends > MENDS) { if (versions.length) break; throw new Error(e.own ? 'I tried several times and nothing I wrote for it could be used' : `I couldn’t get it to work: ${(e.message.replace(/^Not run yet:\n- /, '').split('\n')[0]).slice(0, 160)}`); }
       fault = e.message;
       news = [said(`That did not work. Put it right.\n${brief(fault)}`)];
     }

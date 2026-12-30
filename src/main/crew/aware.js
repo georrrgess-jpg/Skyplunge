@@ -34,6 +34,9 @@ const AS_SAID = /^((?:the|my) (?!same\b)[\w-]+(?: [\w-]+)?) (?:a (?:bit|little) 
 const PLAYS = /^(?:the|my|that|this) (?:music|songs?|tracks?|videos?|films?|movies?|clips?|sounds?|audio|playlist)$/i;
 const ELSEWHERE = /\b(?:volume|brightness|window|tab|font size|timer|alarm|widget|bob|yourself|your voice|the screen|playlist)\b/i;
 
+/** "Put the box into Tinkercad": it goes there as it is, and is not made anew. */
+const HANDED = /^(?:put|take|bring|move|get|use|swap) .{2,60}? (?:in|into|to|on|onto|over to|up in|with) (?:my |the |a new project in )?(?:tinkercad|wokwi|fl studio|ableton(?: live)?|bandlab|reaper|lmms|cubase|logic|garageband|audacity|canva|figma|photoshop|illustrator|premiere(?: pro)?|(?:davinci )?resolve|capcut|blender|unity|unreal|cura|(?:bambu|orca|prusa) ?(?:studio|slicer)?|(?:my |the )?slicer|fusion(?: 360)?|onshape|freecad|(?:the )?arduino ide|overleaf|colab|vs code|anki|quizlet|notion|(?:google )?(?:docs|slides|drive|classroom)|word|powerpoint|excel|onenote|obsidian)(?: (?:project|app|online|for me|now|as it is))*$/i;
+
 /** What could be named by "the red fox" in a sentence, the longest first. */
 function phrases(t) {
   const out = [];
@@ -48,7 +51,8 @@ function phrases(t) {
 function who(phrase, items, programs = []) {
   const p = phrase.trim(), at = programs.filter((x) => new RegExp(`\\b${x.name.replace(/^the /i, '').replace(/[^\w ]/g, '.')}\\b`, 'i').test(p));
   if (at.length) return items.filter((j) => at.some((x) => j.kind === `craft:${x.key}`));
-  return fitting(p, items);
+  const now = fitting(p, items), owner = !now.length && /^(.{2,40}?)'s? [\w-]/.exec(p.replace(/’/g, "'"));
+  return owner && !/^(?:it|that|this|today|tomorrow|yesterday)$/i.test(owner[1]) ? fitting(owner[1], items) : now; // "the fox's tail" is the fox
 }
 
 /**
@@ -110,7 +114,7 @@ function aware(text, { live = [], made = [], others = [], programs = [], stray =
 
 /** "Make the fox bigger and the beat slower": each for its own thing, or none of it at all. */
 function changing(t, { live, find, stray, into }) {
-  if (ELSEWHERE.test(t)) return null;
+  if (ELSEWHERE.test(t) || HANDED.test(t)) return null;
   const parts = clauses(t, /(\s*[,;]\s*(?:and |then |also )*|\s+(?:and then|and also|and|then|but)\s+)/i), list = [];
   let verb = '', open = null;
   for (let i = 0; i < parts.length; i += 2) {

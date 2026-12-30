@@ -179,7 +179,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
     asked.ring = null;
     tick();
     if (!left) {
-      const v = asked && look(), n = v?.of ? ` ${cap(MANY[v.n] || String(v.n))} of ${MANY[v.of] || v.of} ${list.length > 1 ? 'jobs' : 'steps'} done.` : '';
+      const v = asked && look(), n = v?.of && (v.n || list.length === 1) ? ` ${cap(MANY[v.n] || String(v.n))} of ${MANY[v.of] || v.of} ${list.length > 1 ? 'jobs' : 'steps'} done.` : '';
       return `${one ? unknown(one) : 'I can’t tell yet. I haven’t done all of these kinds of jobs often enough.'}${n}`;
     }
     const v = look(), n = v?.of && v.n ? `${v.n} of ${v.of} done, ` : '', wait = v?.waits ? ', once I have your answer' : '';
