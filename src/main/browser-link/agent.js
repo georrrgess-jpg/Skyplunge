@@ -58,11 +58,12 @@ function bindAgent(ctx, host, ledger, check, occupied, { patience = DECIDE } = {
     }
     return false;
   }
-  /** The page in front, read just now and still in front after that. */
-  async function look(c, batch, front) {
+  /** The page in front, read just now and still in front after that. @param ask false to leave a site alone that they would first be asked about */
+  async function look(c, batch, front, ask = true) {
     let asked = false;
     for (const wait of [250, 600, 1200, 2000, 0]) {
       const t = await foreground(ctx, c, front);
+      if (!ask && t.permission === 'ask') throw again(errorText({ code: 'PERMISSION' }));
       let p;
       try {
         p = await c.read(t);
@@ -141,13 +142,15 @@ function bindAgent(ctx, host, ledger, check, occupied, { patience = DECIDE } = {
       guard();
       if (cmd.selection) throw again('Read the whole tab in Browser link. Selection access is unavailable here.');
       let t, p;
-      const see = async () => ({ t, p, front } = await look(c, batch, front));
+      const see = async (ask) => ({ t, p, front } = await look(c, batch, front, ask));
       await see();
       const base = (batch.linked ||= { from: p, note: '' });
       /** What the page has done since this batch began. One note for all its steps, always the newest. */
       const report = async (extra = '') => {
         if (!p.able) return;
-        await see();
+        // It may have led to a page that he may not read, or has to ask about first. The step has worked all the same; what
+        // comes next there goes through the checks of its own.
+        try { await see(false); } catch { guard(); return void (last = null); }
         const at = batch.notes.indexOf(base.note);
         if (at >= 0) batch.notes.splice(at, 1);
         const text = blot([extra, news(base.from, p) || 'Nothing on the page has changed.'].filter(Boolean).join('\n'));
