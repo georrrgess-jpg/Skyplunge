@@ -37,6 +37,8 @@
 //     reread: (project) => source,    // the source with what the user has changed in the files since, '' when unknown
 //     more: [{ when: /\banimat/i, text: '…' }],   // parts of the brief that few wishes need, paid for by those alone
 //     eye: false,                     // its figures tell all there is to know, so no picture goes to the model
+//     words: 'judge',                 // what it says is all in the source, so only a judge has to be given it
+//     side: 768,                      // pixels: how large its picture has to be for the model, 1024 when nothing is said
 //     alone: true,                    // its program can be at work only once
 //     warm: ({ program, run }) => {}, // gets ready what takes long, while the first answer is still on its way
 //     small: (text) => boolean,       // a change that the small model can write, beside those that ./small.js knows
