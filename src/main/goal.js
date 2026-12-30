@@ -95,8 +95,9 @@ class Goal {
       else if (at <= s.at && !telling(s.text).some((w) => said.has(w))) parts.push(s.text.replace(/[.!?\s]+$/, ''));
       else if (!parts.length) values.push(...unsaid(s.text, trail, words));
     }
-    // The whole wish, part by part. Only when nobody has changed it since: then its first words may no longer be what they want.
-    const { missing, broken } = known && !fixes.length ? ticked(this.text, trail, words) : { missing: [], broken: [] };
+    // The whole wish, part by part. Only when nobody has changed it since: then its first words may no longer be what they want;
+    // and not when a part has failed before, as he knows of that.
+    const { missing, broken } = known && !fixes.length && !/\bfailed\b/.test(this.before) ? ticked(this.text, trail, words) : { missing: [], broken: [] };
     if (!parts.length && !values.length) parts.push(...missing);
     return { parts: once(parts).slice(0, 2), values: once(values), broken: once(broken) };
   }

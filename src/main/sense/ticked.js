@@ -6,11 +6,17 @@
 // It keeps quiet about what may well have been left out on purpose or cannot be seen: parts with a condition, questions, and
 // jobs that have left no trace in words at all.
 const { wish, telling, begins } = require('./wish');
+const { SIGNS } = require('../asked');
 
+/** What ends in words that need none of theirs: "the third one" may be the answer. */
 const TELLS = /^(?:tell|explain|say|give me|show|describe|compare|read|answer|find out|list|recommend|suggest|ping|let me know|check|see|look|summari[sz]e|count|work out|figure out)\b/i;
 /** What leaves nothing behind that could be looked for: leaving something alone, waiting, and what they do themselves. */
 const TRACELESS = /^(?:keep|leave|let me|wait|give (?:it|that|them)|stop|hold|go (?:on|ahead|easy)|carry on|take your time|have|i|we|you)\b/i;
-const BRIEF = 4; // words in "All done.": whoever was to tell them something has not
+const SILENT = /^\s*(?:key |click \d+ \d+\s*$|drag |double |set )/m, FEW = 3;
+/** "Tell me when it is there": the last words are just that. */
+const LATER = /^(?:tell|let|ping|warn|call|notify|alert) (?:me|us)\b.*\b(?:when|once|if|as soon as|know)\b/i;
+/** "Play it" has no thing of its own to look for, and pressing the right link does it. */
+const things = (p, own) => own.length > (own.includes(telling(p.text.split(' ')[0])[0]) ? 1 : 0);
 /** Deeds that must not happen when they said so, and what they leave behind. */
 const FORBIDS = /^(?:(?:but |and )?(?:please )?(?:don'?t|do not|never|without|no)) (send|submit|publish|post|share|save|print|close|quit|delete|remove|buy|order)(?:ing)?\b/i;
 const LEFT = {
@@ -33,12 +39,14 @@ function ticked(request, trail, said = '') {
   const w = wish(request);
   const broken = [...w.keep, ...w.parts.flatMap((p) => p.not)].filter((k) => { const m = FORBIDS.exec(k); return m && LEFT[m[1].toLowerCase()]?.test(did) && !w.parts.some((p) => p.text.toLowerCase().startsWith(m[1].toLowerCase())); });
   if (w.hint || w.unsure || w.parts.length < 2) return { missing: [], broken };
-  const seen = new Set([...telling(`${did}\n${said}`), ...numbers(`${did}\n${said}`)]), told = said.trim().split(/\s+/).length;
+  const seen = new Set([...telling(`${did}\n${said}`), ...numbers(`${did}\n${said}`)]);
   const own = w.parts.map((p, i) => { const others = new Set(w.parts.flatMap((q, n) => (n === i ? [] : telling(q.text)))); return telling(p.text).filter((x) => !others.has(x)); });
   const shows = own.map((list) => list.some((x) => seen.has(x)));
-  // Not one part shows: what was done does not speak in their words, and says nothing about what is missing.
-  if (!shows.some(Boolean)) return { missing: [], broken };
-  const missing = w.parts.filter((p, i) => own[i].length && !shows[i] && !p.when.length && !p.under && !p.loose && (p.question || begins(p.text, true)) && !TRACELESS.test(p.text) && !((p.question || TELLS.test(p.text)) && told > BRIEF));
+  // Most parts do not show: what was done does not speak in their words, and says nothing about what is missing.
+  if (shows.filter(Boolean).length < w.parts.length / 2) return { missing: [], broken };
+  // "Save it" leaves ctrl+s behind, and "make it bold" a key: a short part may be behind what has no words.
+  const silent = SILENT.test(did), signed = (p) => { const sign = SIGNS.find(([re]) => re.test(p.text)); return sign && (sign[1](did, `${request}\n${did}`) || sign[2].test(said)); };
+  const missing = w.parts.filter((p, i) => things(p, own[i]) && !(silent && own[i].length < FEW) && !signed(p) && !shows[i] && !p.when.length && !p.under && !p.loose && begins(p.text, true) && !TRACELESS.test(p.text) && !LATER.test(p.text) && !(p.question || TELLS.test(p.text)));
   return { missing: missing.map((p) => p.text), broken };
 }
 

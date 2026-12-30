@@ -1,5 +1,5 @@
 'use strict';
-// Requests of engineers, makers, artists and musicians with what they mean, looked at while Bob is made better (see meaning-format.md).
+// Requests of engineers, makers, artists and musicians with what they mean, looked at while Bob is made better (see meaning-bench.md).
 module.exports = [
   // Programming
   { area: 'code', kinds: ['several', 'order', 'condition'], windows: ['auth.ts - webshop - Visual Studio Code', 'Pull requests - Google Chrome'], say: "run the tests in the terminal and if they're all green commit it with the message fix login redirect and push, but don't open a pull request yet", parts: [{ what: 'run the tests', words: ['run', 'tests'] }, { what: 'commit with the message fix login redirect', words: ['commit', 'fix login redirect'], after: 1 }, { what: 'push', words: ['push'], after: 2 }], keep: ["if they're all green|all green"], off: ['pull request'] },

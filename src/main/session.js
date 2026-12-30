@@ -317,7 +317,7 @@ class Session extends EventEmitter {
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
       const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief) && s.match(text, now);
-      if (found && (now.running || now.wasAsked || heardAll(s, text, now))) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
+      if (found && (now.running || now.wasAsked || heardAll(s, text, now, found))) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
     }
   }
 

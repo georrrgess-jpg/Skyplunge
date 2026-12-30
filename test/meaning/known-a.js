@@ -1,5 +1,5 @@
 'use strict';
-// Requests as people really speak them, with what they mean: the open set, looked at while Bob is made better (see meaning-format.md).
+// Requests as people really speak them, with what they mean: the open set, looked at while Bob is made better (see meaning-bench.md).
 module.exports = [
   // Short ones and small things on the PC
   { area: 'apps', kinds: ['simple'], here: true, say: "open Spotify please", parts: [{ what: 'open Spotify', words: ['open', 'spotify'] }] },
