@@ -73,7 +73,7 @@ test('what is grave goes back once, and the material is put in by Bob and not by
   const r = await write({ wish: 'make 10 quiz questions from this', aide: 'gemini', given: 'Secret garden facts.', ask: async (i, p) => { asked.push(p); return replies.shift(); } });
   assert.equal(asked.length, 2);
   assert.match(asked[1].wrong.join(), /leaves out 10/);
-  assert.match(r.prompt, /^Secret garden facts\.\n\nWrite 10/);
+  assert.match(r.prompt, /^<text>\nSecret garden facts\.\n<\/text>\n\nWrite 10/);
   assert.equal(r.by, 'model');
   // A reply that is no use falls back to the plain one.
   assert.equal((await write({ wish: 'a poem about rain', aide: 'claude', ask: async () => null })).by, 'plain');
