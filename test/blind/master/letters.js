@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const HOURS = 3 * 3600e3;
+const at = process.argv.indexOf('--answers'), KEPT = at > 0 ? JSON.parse(fs.readFileSync(process.argv[at + 1], 'utf8')) : null;
 const LOOKS = { 50004: 'box', 50030: 'box', 50003: 'choice', 50000: 'button', 50002: 'tick', 50013: 'tick' };
 const safe = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
@@ -59,6 +60,12 @@ function post(b, dir, name) {
       const t = text(i.content || i.output);
       if (t) talk.push({ who: i.type === 'custom_tool_call_output' ? 'result of your last `do`' : i.role || 'user', t });
     }
+    if (KEPT) { // what was answered once, for the tests: no picture, and nobody to wait for
+      const said = KEPT[id];
+      if (!said) throw new Error('nobody answered');
+      b.letters.push({ asked: talk.at(-1)?.t.slice(-1500), said });
+      return answered(said, body, how);
+    }
     if (pics.length) await picture(b.desk, pics.at(-1));
     fs.writeFileSync(`${at}.tmp`, talk.map((x) => `## ${x.who}\n\n${x.t}`).join('\n\n'));
     fs.renameSync(`${at}.tmp`, `${at}.ask.md`);
@@ -71,11 +78,14 @@ function post(b, dir, name) {
     const said = fs.readFileSync(file, 'utf8').replace(/^\s*```\w*\n|\n```\s*$/g, '').trim();
     talk.push({ who: 'you wrote into `do`', t: said });
     b.letters.push({ asked: talk.at(-2)?.t.slice(-1500), said });
-    // Into the same path as the scripted answers.
+    return answered(said, body, how);
+  };
+  // Into the same path as the scripted answers.
+  async function answered(said, body, how) {
     const script = b.script.shift;
     b.script.shift = () => ({ text: `${said}\n`, ms: 5 });
     try { return await create.call(socket, body, how); } finally { b.script.shift = script; }
-  };
+  }
 }
 
 /** The values of a run by one of the sentences: everywhere the shown one stood, the new one stands. */

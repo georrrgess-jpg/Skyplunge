@@ -5,7 +5,7 @@ import { ICONS } from '../icons.js';
 const WAYS = { disk: 'folder', kit: 'bolt', office: 'page', menu: 'menu', keys: 'keyboard', settings: 'settings', shown: 'hand' };
 const DOTS = { learned: 1, practised: 2, mastered: 3 }, WORDS = { learned: 'Learned', practised: 'Practised', mastered: 'Mastered' };
 const PICTURE = /^data:image\/(?:jpeg|png|webp);base64,[a-z\d+/=\s]+$/i; // a skill may come from somebody else, and nothing is fetched for it
-const FEW = 5;
+const FEW = 5, FULL = 5; // good runs in a row, see ../../main/master/grade.js
 const DAY = 864e5;
 
 export const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -48,6 +48,32 @@ export function recipe(ui) {
   function grade(m) {
     const n = DOTS[m.grade] || 1;
     return h('span', { class: `sk-grade sk-${m.grade}` }, h('span', { class: 'sk-dots', 'aria-hidden': 'true' }, ...[1, 2, 3].map((i) => h('i', { class: i <= n ? 'on' : '' }))), h('span', {}, m.gradeText || WORDS[m.grade] || WORDS.learned));
+  }
+
+  /** How sure he is, as the good runs in a row out of the five that make a master. The words beside it say the same. */
+  const sure = (m) => (m.runs?.[0] && !m.runs[0].ok ? 'bad' : DOTS[m.grade] === 3 ? 'good' : m.streak ? 'half' : 'new');
+  const row = (m) => Math.min(FULL, m.streak || 0);
+  const ring = (m) => { const el = h('div', { class: `sk-ring sk-is-${sure(m)}`, 'aria-hidden': 'true' }, h('b', {}, String(row(m))), h('small', {}, `of ${FULL}`)); el.style.setProperty('--part', String((row(m) / FULL) * 100)); return el; };
+  /** The parts with a picture, the last one first: that is what comes of it. */
+  const shots = (m) => (m?.stages || []).filter((x) => PICTURE.test(x.pic || '') && !x.skip).reverse();
+  /** What stands over a closed job: the last screen of it, or its sign. */
+  function cover(s) {
+    const m = s.master, pics = shots(m).map((x) => x.pic), img = pics.length > 0 && h('img', { src: pics.shift(), alt: '' });
+    if (img) img.addEventListener('error', () => (pics.length ? (img.src = pics.shift()) : img.replaceWith(sign('skill')))); // one that is torn: the one before it
+    return h('div', { class: 'sk-cover', 'aria-hidden': 'true' }, img || sign('skill'), m && h('span', { class: `sk-pill sk-is-${sure(m)}` }, `${row(m)} of ${FULL}`));
+  }
+  /** The head of an opened job: its screen, how sure he is, and what he understood. */
+  function lead(m, params, more) {
+    const all = shots(m), shot = all.length > 0 && h('div', { class: 'sk-shot' }), next = () => {
+      const stage = all.shift(), key = stage && picture(stage, plainName(stage.name, params));
+      key?.querySelector('img').addEventListener('error', next);
+      key ? shot.replaceChildren(key) : shot.remove();
+    };
+    if (shot) next();
+    return h('div', { class: 'sk-lead' }, shot,
+      h('div', { class: 'sk-verdict' },
+        h('div', { class: 'sk-sum' }, ring(m), h('div', {}, h('strong', {}, m.gradeText || WORDS[m.grade] || WORDS.learned), m.next && h('p', {}, ended(m.next)))),
+        understood(m), more));
   }
 
   const part = (title, act, ...body) => h('section', { class: 'sk-part' }, h('header', {}, h('h3', {}, title), act), ...body);
@@ -113,5 +139,5 @@ export function recipe(ui) {
   /** The last run in a few words, for the closed card. */
   const last = (r) => (r ? h('span', { class: `sk-last${r.ok ? '' : ' bad'}` }, r.ok ? `Last done ${day(r.at)}` : `Didn’t work ${day(r.at)}`) : null);
 
-  return { grade, understood, part, stages, history, leftOut, last, sign, careful, plainName };
+  return { grade, cover, lead, understood, part, stages, history, leftOut, last, sign, careful, plainName };
 }

@@ -4,10 +4,10 @@
 // something unexpected in between. Whether it worked is read off the pretend desk (see master-desk.js), never from what
 // he says. The model is scripted: it sees the screen as it is and does the sensible next steps.
 //
-//   node test/master-bench.js [--root DIR] [--set unseen|blind] [--only NAME] [--json FILE] [--compare OLDJSON] [--jobs N] [--list] [--verbose]
+//   node test/master-bench.js [--root DIR] [--set unseen|blind|blind2] [--only NAME] [--json FILE] [--compare OLDJSON] [--jobs N] [--list] [--verbose]
 //
-// --set unseen takes the demonstrations of master-unseen.js, which nobody tuned him for, --set blind those of blind/master/demos.js.
-// --letters FOLDER has somebody else play the model, see blind/master/letters.js; --others RESULT.json puts the jobs of another run beside.
+// --set unseen takes the demonstrations of master-unseen.js, which nobody tuned him for, --set blind those of blind/master/demos.js, blind2 of more.js there.
+// --letters FOLDER [--answers answers.json] has somebody else play the model, see blind/master/letters.js; --others RESULT.json puts the jobs of another run beside.
 // BOB_ROOT or --root is the version of Bob to measure. Not part of `npm test`, as it takes minutes.
 const fs = require('node:fs');
 const os = require('node:os');
@@ -216,7 +216,7 @@ const KNOWN = [
     goal: (v) => ({ files: { [`Documents/${v.who} backup.zip`]: (b) => b.toString('latin1').startsWith('PK') && b.toString('latin1').includes('a.txt') } }),
   },
 ];
-const DEMOS = opt('set') === 'unseen' ? require('./master-unseen') : opt('set') === 'blind' ? require('./blind/master/demos') : KNOWN;
+const DEMOS = opt('set') === 'unseen' ? require('./master-unseen') : opt('set') === 'blind' ? require('./blind/master/demos') : opt('set') === 'blind2' ? require('./blind/master/more') : KNOWN;
 
 const RUNS = [
   ...(opt('letters') ? [{ id: 'x', what: 'first sentence' }, { id: 'y', what: 'second sentence' }, { id: 'z', what: 'third sentence' }, { id: 'm', what: 'the model does it' }] : []),
@@ -474,7 +474,7 @@ async function main() {
     for (let d; (d = left.shift()); ) {
       const out = path.join(dir, `${d.name}.json`);
       await new Promise((resolve) => {
-        const p = spawn(process.execPath, [__filename, '--child', d.name, '--out', out, ...(opt('set') ? ['--set', opt('set')] : []), ...(flag('verbose') ? ['--verbose'] : []), ...(opt('run') ? ['--run', opt('run')] : []), ...['letters', 'others'].flatMap((o) => (opt(o) ? [`--${o}`, opt(o)] : []))], { env: { ...process.env, BOB_ROOT: root }, stdio: ['ignore', 'ignore', flag('verbose') ? 'inherit' : 'pipe'] });
+        const p = spawn(process.execPath, [__filename, '--child', d.name, '--out', out, ...(opt('set') ? ['--set', opt('set')] : []), ...(opt('answers') ? ['--answers', opt('answers')] : []), ...(flag('verbose') ? ['--verbose'] : []), ...(opt('run') ? ['--run', opt('run')] : []), ...['letters', 'others'].flatMap((o) => (opt(o) ? [`--${o}`, opt(o)] : []))], { env: { ...process.env, BOB_ROOT: root }, stdio: ['ignore', 'ignore', flag('verbose') ? 'inherit' : 'pipe'] });
         let words = '';
         p.stderr?.on('data', (c) => (words = (words + c).slice(-3000)));
         const timer = setTimeout(() => p.kill('SIGKILL'), opt('letters') ? 60 * 60000 : 7 * 60000);
