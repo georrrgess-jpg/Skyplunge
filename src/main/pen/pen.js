@@ -699,15 +699,18 @@ class Pen extends EventEmitter {
       }
     } else for (let i = graphemes(gone).length; i > 0; i--) await pause(), await input.combo(['backspace']);
     const target = now.real.length - now.eye.lengthOf(gone), start = text.length - gone.length;
+    // Of what counts as typed, whole strokes go: the one that he was in was not part of it yet, and neither is the one that he goes back into.
     let at = 0;
+    const whole = parts.filter((p) => p.i < now.at);
     for (const p of parts) {
       if (start < at + p.text.length || p === parts.at(-1)) {
+        const again = whole.filter((x) => x.i >= p.i).reduce((n, x) => n + x.text.length, 0);
+        now.solid = now.solid.slice(0, Math.max(0, now.solid.length - again));
         [now.at, now.done] = [p.i, now.list[p.i].text !== undefined ? Math.max(0, start - at) : 0];
         break;
       }
       at += p.text.length;
     }
-    now.solid = now.solid.slice(0, Math.max(0, now.solid.length - gone.length));
     now.eye.stands(now.real.slice(0, Math.max(0, target)), true);
     now.carry = { ended: true };
     now.fresh = true; // right where that sentence began, or not at all

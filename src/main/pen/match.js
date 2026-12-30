@@ -183,8 +183,8 @@ function bitten(text, after, was, n) {
   // A part of it may have changed since, as his own text is growing there, so less on one side has to do then.
   for (const [a, b] of [[24, 24], [24, 8], [8, 24]]) {
     const left = before.slice(-a), right = behind.slice(0, b), found = new Set(), goes = (at) => all.startsWith(right, at) && (right.length === b || at + right.length === all.length);
-    if (!left) return null;
-    for (let i = all.indexOf(left); i >= 0; i = all.indexOf(left, i + 1)) {
+    // With nothing in front of it, it was the very first letter.
+    for (let i = all.indexOf(left); i >= 0; i = left ? all.indexOf(left, i + 1) : -1) {
       const from = i + left.length, lost = graphemes(all.slice(from, from + n * 12)).slice(0, n).join('');
       if (goes(from)) return null; // nothing is missing there
       if (graphemes(lost).length === n && goes(from + lost.length)) found.add(lost);
