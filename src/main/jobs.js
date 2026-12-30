@@ -1234,7 +1234,7 @@ class Jobs {
         job.retryBlocked = true;
         job.problem = 'I couldn’t verify the result.';
         text = '';
-      }
+      } else if (!job.work && this.polish) text = await this.polish(job, text, ctl.signal); // a longer text is read once more, see parts/critic.js
     } catch (e) {
       job.problem = ctl.signal.aborted ? 'it took too long' : e?.message || 'no answer came';
       if (e?.cancelled) job.cancelled = true;

@@ -35,14 +35,14 @@ const brief = (s) => (s.length > FEED ? `${s.slice(0, FEED / 4)}\n…\n${s.slice
 const facts = (made) => (Object.keys(made.facts || {}).length ? ` Measured: ${Object.entries(made.facts).map(([k, x]) => `${k} ${x}`).join(', ')}.` : '');
 
 /**
- * @param o { tool, request, given: what other jobs brought, project: { source, title } to go on with, dir: an empty folder of its own,
- *   plan: how far the critic goes, see critic.plan(), or only rounds: how often he may send it back,
- *   think(input, { stuck, first, judge }) => reply, critic: see ../critic, craft, program, signal, step(text),
+ * @param o { tool, request, given: what other jobs brought, ready: what tool.prepare found, project: { source, title } to go on with, dir: an empty folder of its own,
+ *   plan: how far the critic goes, see critic.plan(), and rounds: how often he may send it back at most,
+ *   think(input, { stuck, first }) => reply, ask(input, { judge }) => reply of the judge, when it goes another way, critic: see ../critic, craft, program, signal, step(text),
  *   spent: () => dollars so far, hurry: () => they want it now, taste: what they have said of such things }
  * @returns { title, source, options, files, pictures, facts, notes, score, points, findings, rounds, said, why, looks: [{ n, score, points, picture }] }
  */
-async function make({ tool, request, given = '', project = null, dir, rounds = 1, plan = null, think, critic, craft, program = null, signal, step = () => {}, spent, hurry, taste = '', now }) {
-  const course = new critic.Course(plan || { rounds }, { spent, hurry, now }), { own, glance } = course.plan, kind = tool.critic;
+async function make({ tool, request, given = '', ready = {}, project = null, dir, rounds, plan = null, think, ask = think, critic, craft, program = null, signal, step = () => {}, spent, hurry, taste = '', now }) {
+  const course = new critic.Course(plan ? { ...plan, rounds: Math.min(plan.rounds, rounds ?? plan.rounds) } : { rounds: rounds ?? 1 }, { spent, hurry, now }), { own, glance } = course.plan, kind = tool.critic;
   const head = [
     { role: 'developer', content: [said(COMMON(tool, own) + tool.brief.trim())] },
     { role: 'user', content: [said([project ? `Go on with “${project.title}”. Its source is below. Change only what is asked for.` : '', `Asked for: ${request}`, given && `Known already:\n${given}`, project?.brief && `At the start it was asked for as: ${project.brief}`, taste && `What they have said of such things before, so do it right away:\n${taste}`].filter(Boolean).join('\n\n'))] },
@@ -54,7 +54,7 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
   async function judge(v, { small = false, than = null } = {}) {
     step(small ? 'Taking a last look' : 'Looking at it as a critic');
     try {
-      return await critic.judge({ kind, request: project?.brief ? `${request}\n(It is a change to what was asked for as: ${project.brief})` : request, v: { ...v, words: words(v) }, before: than && { ...than, words: words(than) }, small, taste, signal, think });
+      return await critic.judge({ kind, request: project?.brief ? `${request}\n(It is a change to what was asked for as: ${project.brief})` : request, v: { ...v, words: words(v) }, before: than && { ...than, words: words(than) }, small, taste, signal, think: ask });
     } catch (e) {
       if (signal?.aborted) throw new Error('stopped');
       console.error('Critic:', e.message);
@@ -118,14 +118,14 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
       if (reply.change.length) source = amend(source, reply.change);
       else if (reply.source) source = reply.source;
       else throw Object.assign(new Error('There was no source in that. Answer with one fenced block.'), { mend: true });
-      const bad = tool.check?.(source, { options }) || [];
+      const bad = tool.check?.(source, { options, ready, request, project }) || [];
       if (bad.length) throw Object.assign(new Error(`Not run yet:\n- ${bad.slice(0, 8).join('\n- ')}`), { mend: true });
       const into = path.join(dir, `v${versions.length + 1}`);
       fs.mkdirSync(into, { recursive: true });
-      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
+      const made = await tool.make({ source, title: title || tool.name, options, dir: into, program, signal, step, project, request, given, ready, run: (file, args, how) => craft.run(file, args, { cwd: into, signal, ...how }) });
       if (!made.files?.length || made.files.some((f) => !fs.existsSync(f.path) || !fs.statSync(f.path).size)) throw Object.assign(new Error('It ran, but the file it should have written is not there or empty.'), { mend: true });
       fault = '';
-      const than = course.top, v = course.add({ ...made, source, options: { ...options }, local: critic.measure({ kind, request, made, source }), score: null, findings: [] });
+      const than = course.top, v = course.add({ ...made, source, options: { ...options }, local: await critic.measure({ kind, request, made, source, ready }), score: null, findings: [] });
       last = v;
       told = '';
       const nothing = !(made.pictures || []).length && !words(v); // nothing that a second look could tell
@@ -157,7 +157,7 @@ async function make({ tool, request, given = '', project = null, dir, rounds = 1
   if (!versions.length) throw new Error('I couldn’t make it.');
   // The last change has not been seen by anybody yet: a small look at both, side by side, before it may take the place of the other.
   const end = versions.at(-1), before = versions.length > 1 ? critic.best(versions.slice(0, -1)) : null;
-  if (glance && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
+  if (glance && course.plan.rounds && before && end.score === null && !course.hurry()) course.judged(end, await judge(end, { small: true, than: before }), before);
   const pick = course.best;
   return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '', findings: pick.findings, points: pick.points || [], turns: course.sent, why: course.why, looks: course.rounds };
 }

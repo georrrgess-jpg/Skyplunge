@@ -28,9 +28,12 @@ const GRAVE = 2.5, SMALL = 0.7;
 
 /** What was measured goes in at once; the thing, its files and its words are in `made`. */
 function measure({ kind, ...rest }) {
+  const no = (e) => (console.error('Critic:', kind, e.message), []);
+  const told = (findings) => ({ findings, score: Math.max(0, 10 - findings.reduce((n, f) => n + (f.grave ? GRAVE : SMALL), 0)) });
   let findings = [];
-  try { findings = MEASURES.get(kind)?.measure?.(rest) || []; } catch (e) { console.error('Critic:', kind, e.message); }
-  return { findings, score: Math.max(0, 10 - findings.reduce((n, f) => n + (f.grave ? GRAVE : SMALL), 0)) };
+  try { findings = MEASURES.get(kind)?.measure?.(rest) || []; } catch (e) { no(e); }
+  // One that has to listen to a whole song may take its time.
+  return typeof findings.then === 'function' ? findings.then((f) => f || [], no).then(told) : told(findings);
 }
 
 /** For a maker who judges its own work. It is asked for the points first: whoever has written down a 4 can not go on to say that all is well. */

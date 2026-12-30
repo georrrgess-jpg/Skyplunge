@@ -31,7 +31,7 @@ module.exports = (ctx) => {
   planner.maker = { tools: () => craft.here(), wanted: (text) => craft.wanted(text)?.key || '' };
 
   const step = (job, text) => { job.detail = text; (job.steps ||= []).push(text); jobs.show(); };
-  const rounds = (job) => (job.fast ? 0 : { off: 0, strict: 4 }[settings.get('critic')] ?? critic.ROUNDS[levelOf(settings.get('pace'))]);
+  const rounds = (job) => (job.fast ? 0 : job.careful || job.once ? 4 : { off: 0, strict: 4 }[settings.get('critic')] ?? critic.ROUNDS[levelOf(settings.get('pace'))]);
 
   /** Another program is started for the first time only after a yes, and from then on without a question. */
   async function permitted(tool, job, signal) {
@@ -51,7 +51,7 @@ module.exports = (ctx) => {
     let entry = null;
     try {
       const go = () => make({
-        tool, craft, program, critic, signal, dir: into, project: entryOf, request: job.text, given: jobs.givenTo(job), rounds: rounds(job), step: (text) => step(job, text),
+        tool, craft, program, critic, signal, dir: into, project: entryOf, request: job.text, given: jobs.givenTo(job), rounds: rounds(job), ...ctx.parts.critic?.guide(job, tool, signal, entryOf), step: (text) => step(job, text),
         think: (input, { stuck, first }) => ctx.parts.web.think(job, { input, reasoning: { effort: first || stuck ? 'low' : 'none' } }, { signal, asked: job.text, stuck, kind: 'craft' }),
       });
       const made = await (book ? book.run(go) : go());
@@ -64,6 +64,7 @@ module.exports = (ctx) => {
       job.made = entry.id;
       job.data = { table: null, text: '', files: entry.files.map((f) => f.path), picture: entry.picture };
       ctx.home?.tell?.('craft', { made: entry.id });
+      ctx.parts.critic?.keep(entry, made, { tool, job });
       return tell(entry, made, tool);
     } finally {
       book?.over({ said: entry ? `Made “${entry.title}”` : '', outcome: signal.aborted ? 'stopped' : entry ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
@@ -76,7 +77,7 @@ module.exports = (ctx) => {
     const main = entry.files[0], facts = Object.entries(entry.facts || {}).map(([k, v]) => `${k} ${v}`).join(', ');
     const line = made.said && made.said.length < 160 ? made.said.replace(/[.\s]*$/, '.') : `“${entry.title}” is ready.`;
     return [`${line} It’s in Documents, in Bob\\${path.basename(entry.folder)}.`, `**${entry.title}**, made with ${tool.name}${entry.version > 1 ? `, version ${entry.version}` : ''}\n${entry.files.map((f) => `- ${path.basename(f.path)}${f.what ? `: ${f.what}` : ''}`).join('\n')}`,
-      facts && `Measured: ${facts}.`, made.turns ? `I looked it over ${made.turns === 1 ? 'once' : `${made.turns} times`}${made.score !== null && made.score !== undefined ? ` and give it ${made.score} out of 10` : ''}.` : '',
+      facts && `Measured: ${facts}.`, ctx.parts.critic?.of(entry.id) ? ctx.parts.critic.course(entry.id) : made.turns ? `I looked it over ${made.turns === 1 ? 'once' : `${made.turns} times`}${made.score !== null && made.score !== undefined ? ` and give it ${made.score} out of 10` : ''}.` : '',
       made.findings?.length ? `Still not perfect: ${made.findings.slice(0, 3).join('; ')}.` : '', main ? '' : null].filter(Boolean).join('\n\n');
   }
 
@@ -111,5 +112,5 @@ module.exports = (ctx) => {
   }
 
   require('../packs/craft').craft = { here: () => craft.here(), start };
-  return { start, open, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => shelf.drop(id), craft, shelf };
+  return { start, open, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return shelf.drop(id); }, craft, shelf };
 };

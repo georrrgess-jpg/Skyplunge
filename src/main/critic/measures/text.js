@@ -129,10 +129,12 @@ function manner(text) {
   const { sentences } = parts(text), words = sentences.flatMap((s) => s.words), per = (re) => ((text.match(re) || []).length / Math.max(1, words.length)) * 100;
   return { words: words.length, long: words.length / Math.max(1, sentences.length), short: per(/\b\w+['’](?:s|t|re|ve|ll|d|m)\b/gi), formal: per(/\b(?:therefore|thus|hence|moreover|furthermore|consequently|regarding|pursuant|herewith|utili[sz]e|commence|endeavou?r)\b/gi), calls: per(/!/g) };
 }
-function unlike(text, sample) {
-  if (!sample || wordsOf(sample).length < 80) return null;
-  const a = manner(sample), b = manner(text), off = [];
-  if (b.words < 100) return null;
+/** The same in words, for a model that is to write like them. */
+const described = (m) => (m ? [`sentences of about ${Math.round(m.long)} words`, m.short > 1.2 ? '“don’t” and “it’s” rather than “do not” and “it is”' : m.short < 0.2 ? '“do not” and “it is”, never “don’t” or “it’s”' : '', m.formal < 0.1 ? 'no words such as “furthermore”' : '', m.calls < 0.1 ? 'no exclamation marks' : ''].filter(Boolean).join(', ') : '');
+/** @param like how they write themselves: the figures of manner(), or a text of theirs */
+function unlike(text, like) {
+  const a = typeof like === 'string' ? manner(like) : like, b = manner(text), off = [];
+  if (!a || a.words < 80 || b.words < 100) return null;
   if (a.short > 1.2 && b.short < 0.25) off.push('they write “don’t” and “it’s”, this never does');
   if (a.short < 0.2 && b.short > 1.5) off.push('they never write “don’t” or “it’s”, this does');
   if (b.long > a.long * 1.6 && b.long > 19) off.push(`their sentences have about ${Math.round(a.long)} words, these ${Math.round(b.long)}`);
@@ -142,7 +144,7 @@ function unlike(text, sample) {
 }
 
 /**
- * @param made { words } as every tool gives them, or the text itself is the source  @param voice something the user wrote
+ * @param made { words } as every tool gives them, or the text itself is the source  @param voice how the user writes, see manner()
  * @returns findings, the worst first
  */
 function measure({ request = '', made = {}, source = '', voice = '' }) {
@@ -204,5 +206,5 @@ const sorted = (list) => list.map((f) => ({ grave: false, ...f })).sort((a, b) =
 module.exports = {
   measure,
   rubric: 'Does the first sentence make one want the second? Is there a thought that not everybody would have had? Is anything claimed that the writer can not know? Which sentence could go without being missed?',
-  lengthOf, kindOf, readerOf, gradeOf, manner, parts, wordsOf,
+  lengthOf, kindOf, readerOf, gradeOf, manner, described, parts, wordsOf,
 };
