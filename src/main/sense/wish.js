@@ -181,6 +181,7 @@ function inner(rest) {
 /** "Yellow's ugly", "thirty is too much": why it was taken back. */
 const REASON = /^(?:(?:the|that|this) )?[\w-]+(?:'s| is| are| looks?| sounds?| runs?) (?:too|not|a bit|so|very|risky|ugly|cheesy|plenty|enough|fine|good|better|wrong|boring|\w+y$)/i;
 const MORE = i("^(?:(?:bar|barring|except|excluding|minus|apart from|other than|say,|give or take) |(?:ask|check with|tell) me (?:first|before(?:hand)?)\\b)");
+const GREETS = /^(?:okay|ok|right|hey|hi|hello|good|sorry|thanks?|yes|no|yeah|well|so|honestly|listen|bob|end of the day|for (?:today|now)|last (?:thing|one)|one (?:more|last) thing|quick (?:one|thing|question)|first (?:thing|of all))\b/i;
 const SEEKS = /^i need (?!to |you )/i, LOOKS = /^(?:compare|look (?:for|around|round)|have a look|find|search|browse|check out|shop) ?/i;
 const COMPLAINS = i("^(?:my|our|the|this) (?:\\S+ ){0,2}?\\S+(?:'s| is| are| keeps?) (?:\\S+ ){0,3}?(?:\\w+ing|slow|broken|full|wrong|gone|dead|a mess|a dump)(?: again| up)?$");
 const HAS = /(^|, )i(?:'ve got| have|'ve) ((?:the|a|an|my|this) (?:(?!that\b|to\b|and\b)[^\s,]+ ?){1,6}?)(?: ?(?:now|today|tomorrow|soon|later|tonight|at [^,]+|on [^,]+))?$/i, THAT = /^(?!do |put |keep |leave |mail |send )[a-z]+ (?:that|it)(?= |$)/i;
@@ -188,6 +189,11 @@ const HAS = /(^|, )i(?:'ve got| have|'ve) ((?:the|a|an|my|this) (?:(?!that\b|to\
 function tidy(out) {
   const all = out.parts;
   if (out.hint) return;
+  // "For each region below a hundred put a hundred in", "in the speech, bigger letters, sixteen": wishes without a verb that is known. Left out of
+  // the list they would look as if they had been heard and set aside.
+  const lost = all.length && (out.early || []).filter((c) => !SAYS.test(c) && !WHY.test(c) && !COMPLAINS.test(c) && !GREETS.test(c));
+  if (lost?.length && telling(lost.join(' ')).length > 2) all.unshift({ text: lost.join(', '), then: false, not: [], when: [], loose: true });
+  for (const p of all) p.text = p.text.replace(/^actually /i, '');
   for (let n = 0; n < all.length; n++) {
     const p = all[n], next = all[n + 1], prior = all[n - 1];
     if (prior && !p.when.length && MORE.test(p.text)) { prior.text += `, ${p.text}`; prior.not.push(p.text, ...p.not); all.splice(n--, 1); continue; }
@@ -371,7 +377,7 @@ function read(text) {
     if (PASSIVE.test(bare)) { add(bare); continue; }
     if (SAYS.test(bare) && !asked) { out.context.push(clean(bare)); if (open && !hard) goOn(', ', clean(bare)); continue; }
     if ((!open || firm) && WITHIN.test(bare)) { add(bare); continue; }
-    if (!open && !waiting.length) { if ((!out.context.length || SWITCH.test(bare) || STATE.test(clean(bare)) || /^(?:timer|alarm|reminder|volume|brightness)\b/i.test(bare)) && NOUNS.test(bare) && !/^(?:too|so|very|good|great|nice|sorry|thanks?|morning|yes|no|right$)\b/i.test(bare) && !/^right$/i.test(bare)) add(bare, { loose: true }); else out.context.push(clean(bare)); continue; }
+    if (!open && !waiting.length) { if ((!out.context.length || SWITCH.test(bare) || STATE.test(clean(bare)) || /^(?:timer|alarm|reminder|volume|brightness)\b/i.test(bare)) && NOUNS.test(bare) && !/^(?:too|so|very|good|great|nice|sorry|thanks?|morning|yes|no|right$)\b/i.test(bare) && !/^right$/i.test(bare)) add(bare, { loose: true }); else { out.context.push(clean(bare)); if (!parts.length) (out.early ||= []).push(clean(bare)); } continue; }
     if (waiting.length && !open) { waiting.push(`${waiting.pop()}, ${clean(bare)}`); continue; }
     goOn(/^(?:and|or|but)\b/i.test(said) ? `${joint.trim() ? joint : ' '}${said.trim().split(/[\s,]+/)[0]} ` : joint, clean(bare));
   }
