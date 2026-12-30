@@ -2,11 +2,12 @@
 // What is kept beside the steps of a skill: its stages, the straight ways, what shows that they worked, how the buttons
 // looked, and how it went. Whatever comes in goes through here, also from the user's own file, and more strictly from
 // somebody else's: nothing that was not made for it gets into a run.
+const { late } = require('../late');
 const { check, visible, opOf, gaps } = require('../teach/lines');
 const { labelRisk } = require('../risk');
 const { ACTS } = require('./straight');
 const { RUNS, NAMES } = require('./places');
-const { presses, boxOf, cut } = require('./understand');
+const { presses, boxOf, cut } = late(() => require('./understand'));
 
 const BY = new Set(['disk', 'kit', 'office', 'settings']), IS = new Set(['any', 'file', 'nofile', 'changed', 'word', 'title']);
 const PIC = /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i;
