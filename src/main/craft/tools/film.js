@@ -106,7 +106,8 @@ module.exports = {
     if (!wants.size || (!program && wants.has('film') && wants.size === 1)) wants.add(program ? 'film' : 'resolve');
     const put = (end, body, what) => { const f = path.join(dir, `${name}${end}`); fs.writeFileSync(f, body); files.push({ path: f, what }); return f; };
     let seenFilm = null;
-    if (program) { // the critic wants to see it, whatever else was asked for
+    const onlyWords = wants.size === 1 && wants.has('captions') && !opts.burn; // no film that nobody asked for
+    if (program && !onlyWords) { // the critic wants to see it, whatever else was asked for
       const sound = path.join(work0, 'sound.wav'), clips = [], add = async (v) => {
         const from = v.sound || v, m = media[from.media];
         if (v.gain === null || !m.wav) return;
@@ -134,7 +135,7 @@ module.exports = {
       seenFilm = { ...(await look.clip(out, 'film', work0, { program, run, signal })), heard };
       // Each shot once, a little after its beginning, and each title when it can be read.
       const spots = [...cut.video.map((v) => (v.at + Math.min(v.frames * 0.5, cut.fps * 1.2)) / cut.fps), ...cut.titles.map((t) => (t.at + t.frames / 2) / cut.fps), ...cut.over.map((v) => (v.at + v.frames / 2) / cut.fps)].sort((a, b) => a - b);
-      const few = spots.length > 48 ? spots.filter((_, i) => i % Math.ceil(spots.length / 48) === 0) : spots.length < 6 ? [...spots, ...Array.from({ length: 8 }, (_, i) => ((i + 0.5) * sec) / 8)].sort((a, b) => a - b) : spots;
+      const few = spots.length > 48 ? spots.filter((_, i) => i % Math.ceil(spots.length / 48) === 0) : spots.length < 6 ? [...spots, ...Array.from({ length: 8 }, (_, i) => ((i + 0.5) * sec) / 8)].sort((a, b) => a - b).filter((t, i, l) => !i || t - l[i - 1] > 0.4) : spots;
       pictures.push(look.sheet(path.join(dir, 'look.png'), few.map((at) => ({ m: seenFilm, at, name: stamp(at, 1) }))));
     }
     const videoFiles = cut.video.length + cut.over.length;
@@ -146,10 +147,10 @@ module.exports = {
     const marks = cut.markers.length ? T.chapters(cut) : '';
     if (marks) put(' chapters.txt', marks, 'the chapters for YouTube');
     if (wants.has('capcut')) notes.push('CapCut has no way to take in a timeline that is documented for everyone; the finished film and the .srt go in by dragging.');
-    if (!program) notes.push('No finished film, as there is no ffmpeg here.');
+    if (!program && !onlyWords) notes.push('No finished film, as there is no ffmpeg here.');
     if (opts.beats) notes.push('The cuts are on the beat.');
     const gone = cut.video.length - new Set(cut.video.map((v) => v.clip)).size;
-    if (gone > 0) notes.push(`${gone} pauses were cut out.`);
+    if (gone > 0) notes.push(`${gone} pause${gone > 1 ? 's were' : ' was'} cut out.`);
     const facts = { length: stamp(sec, 1), size: `${cut.width}x${cut.height}, ${Number(cut.fps.toFixed(2))} fps`, shots: videoFiles, ...(seenFilm?.heard ? { loudness: `${seenFilm.heard.lufs} LUFS` } : {}) };
     fs.rmSync(work0, { recursive: true, force: true });
     return { files, pictures, facts, notes, film: seenFilm && { ...seenFilm, small: undefined }, cut, wanted: opts };

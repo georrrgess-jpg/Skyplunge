@@ -20,6 +20,8 @@ function measure({ made, request = '' }) {
   if (jump.length) add(`The picture jumps at ${some(jump, (v) => at(sec(v.at)))}: two pieces of the same shot follow each other`, 'Put another picture over it, or zoom [1.15, 1.15] on the second one');
   const slow = cut.video.filter((v) => v.speed < 0.75 && cut.media[v.media].kind === 'video' && (cut.media[v.media].rate[0] / cut.media[v.media].rate[1]) * v.speed < Math.min(fps, 24) * 0.8);
   if (slow.length) add(`The slow motion at ${some(slow, (v) => at(sec(v.at)))} stutters, as the clip has too few pictures a second`, 'Less slow, or as it is');
+  const wish = asked(request);
+  if (wish && Math.abs(total - wish) > Math.max(1.5, wish * 0.15)) add(`It is ${total.toFixed(0)} seconds long, and they asked for ${wish}`, total > wish ? 'Fewer or shorter clips' : 'More of the clips, as long as there is something to see', Math.abs(total - wish) > wish * 0.4);
   // --- letters
   for (const t of cut.titles) {
     const words = `${t.text} ${t.sub}`.trim().split(/\s+/).length, need = Math.max(1.2, 0.5 + words * 0.3);
@@ -52,6 +54,13 @@ function measure({ made, request = '' }) {
   } else if (/\b(?:music|song|sound|voice|audio)\b/i.test(request)) add('The film has no sound', 'Add the music, or a gain for the clips', true);
   return out;
 }
+/** The length that a wish names for the whole film: "a 20 second trailer", "one minute long". Not "the first 20 seconds" or "after 5 seconds". */
+function asked(text) {
+  const m = /\b(\d{1,4}(?:\.\d)?|one|two|three|five|ten|half a)[ -]?(seconds?|secs?|s|minutes?|mins?)[ -](?:long\b|(?:\w+ ){0,2}(?:film|video|trailer|teaser|short|reel|clip|cut|montage|edit|version|tiktok|highlights?|recap|ad|story)\b)/i.exec(text) || /\b(?:make|keep|cut|trim|shorten)\b[^.]{0,60}?\b(?:down )?to (?:about |around )?(\d{1,4}|one|two|three|five|ten|half a)[ -]?(seconds?|secs?|s|minutes?|mins?)\b/i.exec(text);
+  if (!m) return 0;
+  const n = { one: 1, two: 2, three: 3, five: 5, ten: 10, 'half a': 0.5 }[m[1].toLowerCase()] ?? Number(m[1]);
+  return n * (/^m/i.test(m[2]) ? 60 : 1);
+}
 /** Stretches of neighbouring frames for which something is true. */
 function runs(frames, test, step) { const out = []; for (const f of frames) if (test(f)) { if (out.length && f.at - out.at(-1)[1] <= step * 1.5) out.at(-1)[1] = f.at + step; else out.push([f.at, f.at + step]); } return out; }
 
@@ -62,4 +71,4 @@ const rubric = `You are the editor who signs off this film; the sheet shows it i
 - Do the clips fit together in light and colour? Is skin still skin?
 - Is it as long and in the shape they asked for, with the music, the clips and the words they named?`;
 
-module.exports = { measure, rubric };
+module.exports = { measure, rubric, asked };
