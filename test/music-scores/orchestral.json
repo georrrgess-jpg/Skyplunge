@@ -1,0 +1,17 @@
+{ "genre": "orchestral", "tempo": 92, "key": "D minor",
+ "chords": { "main": "Dm | Bb | F | C", "dark": "Dm | Gm | Bb | A" },
+ "tracks": {
+  "drums": { "kit": "cinematic", "patterns": { "a": { "tomlow": "X.....x.X...x...", "crash": "................" }, "b": { "tomlow": "X..x..x.X..x..xx", "tomhigh": "..x...x...x...x.", "kick": "X.......X......." } } },
+  "celli": { "sound": "cello", "octave": -1, "patterns": { "a": "auto root" } },
+  "ostinato": { "sound": "staccato", "patterns": { "a": "1:2! 5:2 8:2 5:2 1:2! 5:2 8:2 5:2" } },
+  "strings": { "sound": "strings", "patterns": { "a": "x:16" } },
+  "horns": { "sound": "french horns", "vol": 1, "patterns": { "a": "d4:8 a4:8 | f4:12 g4:4 | a4:8 c5:8 | g4:16" } },
+  "brass": { "sound": "brass", "patterns": { "a": "x:6 x:2 x:8" } },
+  "choir": { "sound": "choir", "patterns": { "a": "x:16" } },
+  "violin": { "sound": "violin", "patterns": { "a": "d5:6 e5:2 f5:4 a5:4 | bb5:8 d5:8 | c6:6 a5:2 f5:8 | e5:12 .:4" } } },
+ "sections": [
+  { "name": "Quiet", "bars": 4, "chords": "main", "play": { "celli": "a", "violin": "a" } },
+  { "name": "March", "bars": 8, "chords": "dark", "play": { "drums": "a", "celli": "a", "ostinato": "a", "strings": "a" }, "fx": "riser" },
+  { "name": "Theme", "bars": 8, "chords": "main", "play": { "drums": "b", "celli": "a", "ostinato": "a", "strings": "a", "horns": "a", "choir": "a" }, "fx": "crash impact" },
+  { "name": "Climax", "bars": 8, "chords": "main", "play": { "drums": "b", "celli": "a", "ostinato": "a", "brass": "a", "horns": "a", "choir": "a", "violin": "a" }, "fx": "crash" },
+  { "name": "After", "bars": 2, "chords": "Dm", "play": { "strings": "a", "celli": "a" } } ] }

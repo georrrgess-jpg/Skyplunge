@@ -3,7 +3,7 @@
 // All of it works on whole tracks in place, as [left, right] of the same length.
 const { SVF } = require('./voices');
 const { filter, biquad } = require('./dsp');
-const { hear } = require('./ears');
+const { hear, loudness } = require('./ears');
 
 const TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), gain = (d) => 10 ** (d / 20);
 
@@ -70,13 +70,21 @@ function reverb([l, r], space, rate) {
   const s = SPACES[space] || SPACES.plate, n = l.length, ol = new Float32Array(n), or = new Float32Array(n), K = 16, sizes = LINES.map((x) => Math.round(x * s.size * rate / 44100)), bufs = sizes.map((x) => new Float32Array(x + 64)), pos = new Int32Array(K), lp = new Float64Array(K), out = new Float64Array(K);
   const g = sizes.map((x) => 10 ** (-3 * x / (s.seconds * rate))), damp = 1 - Math.exp(-TAU * s.dark / rate);
   const wait = Math.round(s.wait * rate), pre = new Float32Array(16384), mask = 16383, taps = [[0.0071, 0.8, 0.3], [0.0113, -0.35, 0.75], [0.0179, 0.6, -0.4], [0.0237, -0.3, -0.55], [0.0311, 0.4, 0.35], [0.0419, -0.3, 0.3]].map(([t, a, b]) => [Math.round((t * s.size + s.wait * 0.4) * rate), a * s.early, b * s.early]);
-  const diff = [142, 107, 379, 277].map((x) => new Float32Array(Math.round(x * rate / 44100))), dp = [0, 0, 0, 0], hp = new SVF().set(220, 0.6, rate);
+  const diff = [142, 107, 379, 277].map((x) => new Float32Array(Math.round(x * rate / 44100))), dp = [0, 0, 0, 0], hp = new SVF().set(220, 0.6, rate), sway = new Float64Array(K);
+  const rest = Math.round((s.seconds * 1.4 + 0.1) * rate); let quiet = rest;
   for (let i = 0; i < n; i++) {
+    if (!(i & 63)) {
+      // Where nothing comes in and the room has died away, there is nothing to reckon.
+      let loud = false; for (let k = i, e = Math.min(n, i + 64); k < e; k++) if (l[k] > 1e-5 || l[k] < -1e-5 || r[k] > 1e-5 || r[k] < -1e-5) { loud = true; break; }
+      quiet = loud ? 0 : quiet + 64;
+      if (quiet > rest) { i += 63; continue; }
+      for (let k = 0; k < 6; k++) sway[k] = 8 + 7.5 * Math.sin(i * (0.00003 + k * 0.000011) + k);
+    }
     const p = i & mask; hp.run((l[i] + r[i]) * 0.5); pre[p] = hp.hp;
     let x = pre[(p - wait) & mask];
     for (let k = 0; k < 4; k++) { const b = diff[k], q = dp[k], c = k < 2 ? 0.72 : 0.6, v = b[q], w = x - c * v; b[q] = w; x = v + c * w; if (++dp[k] === b.length) dp[k] = 0; }
     let sum = 0;
-    for (let k = 0; k < K; k++) { const b = bufs[k]; let q = pos[k] - (k < 6 ? 8 + 7.5 * Math.sin(i * (0.00003 + k * 0.000011) + k) : 0); if (q < 0) q += b.length; const a = q | 0, f = q - a, v = b[a] * (1 - f) + b[a + 1 === b.length ? 0 : a + 1] * f; lp[k] += (v - lp[k]) * damp; out[k] = lp[k] * g[k]; sum += out[k]; }
+    for (let k = 0; k < K; k++) { const b = bufs[k]; let q = pos[k] - sway[k]; if (q < 0) q += b.length; const a = q | 0, f = q - a, v = b[a] * (1 - f) + b[a + 1 === b.length ? 0 : a + 1] * f; lp[k] += (v - lp[k]) * damp; out[k] = lp[k] * g[k]; sum += out[k]; }
     sum *= 2 / K;
     let a = 0, c = 0;
     for (let k = 0; k < K; k++) { const b = bufs[k]; b[pos[k]] = out[k] - sum + x * (k & 1 ? -0.35 : 0.35); if (++pos[k] === b.length) pos[k] = 0; if (k & 1) c += out[k] * (k & 2 ? -1 : 1); else a += out[k] * (k & 2 ? -1 : 1); }
@@ -97,8 +105,8 @@ function shape(heard) {
   const all = POINTS.map(oct), mid = (oct(700) + oct(1000) + oct(1400)) / 3;
   return all.map((x) => x - mid);
 }
-/** What has to be done to lie where such music lies, at most 5 dB and never all of it: the mix is still its own. */
-const correction = (heard, tilt) => shape(heard).map((x, i) => (i === 3 ? 0 : clamp((USUAL[i] + (tilt?.[i] || 0) - x) * 0.72, -6, i === 0 ? 3 : 5)));
+/** What has to be done to lie where such music lies, at most 5 dB and never all of it: the mix is still its own. Where next to nothing is, nothing was meant to be. */
+const correction = (heard, tilt) => shape(heard).map((x, i) => (i === 3 ? 0 : (USUAL[i] + (tilt?.[i] || 0) - x > 13 ? 0 : clamp((USUAL[i] + (tilt?.[i] || 0) - x) * 0.72, -6, i === 0 ? 3 : 5))));
 
 /** Glue: when the whole gets loud, it is held back a little, left and right alike. The lowest notes do not decide it alone. */
 function glue([l, r], rate, { over = -16, ratio = 2, attack = 0.02, release = 0.16 } = {}) {
@@ -135,17 +143,20 @@ function master(x, rate, { target = -10, tilt = null, drive = 0.3, ceiling = -1 
   const high = filter(side, [biquad('high', 110, rate, 0.55), biquad('high', 110, rate, 1.3)]);
   for (let i = 0; i < l.length; i++) { const m = (l[i] + r[i]) / 2; l[i] = m + high[i]; r[i] = m - high[i]; }
   let heard = hear(x, rate); const moved = POINTS.map(() => 0);
-  for (let turn = 0; turn < 2 && heard.lufs > -100; turn++) { const c = correction(heard, tilt).map((v, i) => clamp(v, -7 - moved[i], 6 - moved[i])); const eq = c.map((v, i) => (Math.abs(v) > 0.3 ? bell(POINTS[i], v, rate, i === 0 || i === 5 ? 0.6 : 0.85) : null)).filter(Boolean); c.forEach((v, i) => (moved[i] += v)); if (eq.length) for (const y of x) filter(y, eq, y); heard = hear(x, rate); }
+  for (let turn = 0; turn < 2 && heard.lufs > -100; turn++) { const c = correction(heard, tilt).map((v, i) => clamp(v, -6 - moved[i], 5 - moved[i])); const eq = c.map((v, i) => (Math.abs(v) > 0.3 ? bell(POINTS[i], v, rate, i === 0 || i === 5 ? 0.6 : 0.85) : null)).filter(Boolean); c.forEach((v, i) => (moved[i] += v)); if (eq.length) for (const y of x) filter(y, eq, y); heard = hear(x, rate); }
   const first = gain(-15 - heard.lufs); for (const c of x) for (let i = 0; i < c.length; i++) c[i] *= first;
   const held = glue(x, rate, { over: -14, ratio: 1.6 + drive * 0.8 });
-  let now = hear(x, rate).lufs;
-  if (drive > 0.15) { clip(x, gain(clamp(target - now, 0, 9)) * (0.92 + drive * 0.2), drive); now = hear(x, rate).lufs; }
-  const a = Float32Array.from(l), b = Float32Array.from(r); let push = target - now;
+  let now = loudness(x, rate).lufs;
+  if (drive > 0.15) { clip(x, gain(clamp(target - now, 0, 9)) * (0.92 + drive * 0.2), drive); now = loudness(x, rate).lufs; }
+  const a = Float32Array.from(l), b = Float32Array.from(r); let push = target - now, under = ceiling - 0.1;
   for (let turn = 0; turn < 4; turn++) {
-    l.set(a); r.set(b); limit(x, gain(push), ceiling - 0.15, rate); heard = hear(x, rate);
-    const off = target - heard.lufs; if (Math.abs(off) < 0.25) break;
-    push += off * 1.25; if (push > 16 || turn === 2 && off > 1.5) { push = Math.min(push, 16); }
+    l.set(a); r.set(b); limit(x, gain(push), under, rate);
+    const off = target - loudness(x, rate).lufs; if (Math.abs(off) < 0.25) break;
+    push = Math.min(16, push + off * 1.25);
   }
+  heard = hear(x, rate);
+  // What is still too high between the samples is taken off the whole; that is a fraction of a decibel.
+  if (heard.truePeak > ceiling) { const g = gain(ceiling - heard.truePeak - 0.02); for (const c of x) for (let i = 0; i < c.length; i++) c[i] *= g; heard = hear(x, rate); }
   return { heard, moved: moved.map((v) => +v.toFixed(1)), held: +held.toFixed(1) };
 }
 

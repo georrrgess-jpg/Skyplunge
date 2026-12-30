@@ -1,0 +1,14 @@
+{ "genre": "reggaeton", "tempo": 94, "key": "B minor",
+ "chords": { "main": "Bm | G | D | A" },
+ "tracks": {
+  "drums": { "kit": "latin", "patterns": { "a": { "kick": "X...X...X...X...", "snare": "...x..x....x..x.", "hat": "x.x.x.x.x.x.x.x.", "perc": "..............o." } } },
+  "bass": { "sound": "808 bass", "patterns": { "a": "1:3 1:3 .:2 1:3 5:3 .:2" } },
+  "guitar": { "sound": "nylon guitar", "patterns": { "a": "b4:2 d5:2 f#5:4 e5:2 d5:2 c#5:2 d5:2 | b4:6 a4:2 g4:4 .:4 | a4:2 d5:2 f#5:4 g5:2 f#5:2 e5:2 d5:2 | e5:8 c#5:4 .:4" } },
+  "pluck": { "sound": "pluck", "patterns": { "a": ".:3 x:2 .:1 x:2 .:3 x:2 .:1 x:2" } },
+  "pad": { "sound": "warm pad", "patterns": { "a": "x:16" } } },
+ "sections": [
+  { "name": "Intro", "bars": 4, "play": { "guitar": "a", "pad": "a" }, "fx": "riser stop" },
+  { "name": "Coro", "bars": 8, "play": { "drums": "a", "bass": "a", "guitar": "a", "pluck": "a" }, "fx": "impact", "fill": true },
+  { "name": "Verso", "bars": 8, "play": { "drums": "a -hat", "bass": "a", "pad": "a", "pluck": "a" } },
+  { "again": "Coro", "name": "Coro 2", "play": { "pad": "a" } },
+  { "name": "Fin", "bars": 2, "chords": "Bm", "play": { "guitar": "auto hold", "pad": "a" } } ] }

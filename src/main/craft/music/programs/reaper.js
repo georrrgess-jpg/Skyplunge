@@ -7,7 +7,7 @@ const { plain, num, gain, colour, guid } = require('./words');
 
 /** A word in the file. There is no way to escape a quote in it: another kind of quote is put around instead. */
 const quoted = (s) => {
-  const t = plain(s);
+  const t = plain(s, 400);
   const mark = ['"', "'", '`'].find((q) => !t.includes(q));
   return mark ? mark + t + mark : `\`${t.replaceAll('`', "'")}\``;
 };

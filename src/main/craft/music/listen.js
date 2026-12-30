@@ -303,13 +303,13 @@ function grid(notes) {
   return { bpm: top.bpm, phase: top.phase, sure: clamp((top.raw - 0.35) * 1.1 * clamp((top.score - (rival?.score || 0)) * 8 + 0.35) * Math.min(1, notes.length / 10)), others: rival ? [{ bpm: rival.bpm, weight: rival.score / top.score }] : [] };
 }
 
-/** How much of the sound is struck (short and broad, as drums are) and not held: 0 to 1. From up to 30 seconds out of the middle. */
+/** How much of the sound is struck (short and broad, as drums are) and not held: 0 to 1. From up to 24 seconds out of the middle. */
 function struck(x) {
-  const long = Math.min(x.length, RATE * 30), from = (x.length - long) >> 1, rows = [];
+  const long = Math.min(x.length, RATE * 24), from = (x.length - long) >> 1, rows = [];
   stft(x.subarray(from, from + long), { size: 1024, hop: 512 }, (p) => rows.push(Float32Array.from(p.subarray(3, 460), (v) => Math.sqrt(v))));
   const T = 8, few = new Float32Array(2 * T + 1), mid = () => { few.sort(); return few[T]; }, bins = rows[0].length;
   let hit = 0, held = 0;
-  for (let t = 0; t < rows.length; t++) for (let k = t % 2; k < bins; k += 2) {
+  for (let t = 0; t < rows.length; t++) for (let k = t % 4; k < bins; k += 4) {
     const v = rows[t][k];
     if (v < 1e-3) continue;
     for (let i = -T; i <= T; i++) few[i + T] = rows[t + i]?.[k] ?? 0;
@@ -337,7 +337,7 @@ function listen({ channels, rate }) {
   if (top < 0.001 || x.length < RATE * 0.3) return none;
   for (let i = 0; i < x.length; i++) x[i] /= top;
 
-  const hits = struck(x), part = Math.min(x.length, RATE * 20), start = (x.length - part) >> 1;
+  const hits = struck(x), part = Math.min(x.length, RATE * 12), start = (x.length - part) >> 1;
   let line = voice(x, start, start + part);
   const loud = line.looks.filter((l) => l.loud > line.high * 0.15), clear = loud.filter((l) => l.midi && l.clear < 0.18).length / (loud.length || 1);
   const heights = loud.filter((l) => l.midi).map((l) => l.midi), one = clear > 0.8 && hits < 0.5 && median(heights) > 38;

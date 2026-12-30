@@ -7,15 +7,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
-const { SOUNDS } = require('./sounds');
-const { DRUMS } = require('./sounds');
+const { SOUNDS, DRUMS } = require('./sounds');
 const { GENRES } = require('./genres');
 const { VOICES, SVF } = require('./voices');
 const { hit } = require('./drums');
 const { random, clamp } = require('./theory');
 const { filter, biquad } = require('./dsp');
 const fx = require('./effects');
-const { hear } = require('./ears');
+const { hear, loudness } = require('./ears');
 const wav = require('./wav');
 
 const RATE = 44100, KICK = -15; // where the kick stands in LUFS before the master; all others are measured against it
@@ -87,7 +86,7 @@ function produce(piece, track, n) {
   const floor = track.lowcut || (track.drum ? PHASE[track.voice] || 60 : { bass: 26, chords: /distorted/.test(track.sound) ? 95 : 130, lead: track.sound === 'cello' ? 60 : 170, fx: track.sound === 'impact' ? 26 : 160 }[track.group]);
   for (const c of x) { filter(c, [biquad('high', floor, RATE)], c); if (track.cutoff) filter(c, [biquad('low', track.cutoff, RATE)], c); if (g.tape && track.group !== 'bass') filter(c, [biquad('low', 15000 - 7500 * g.tape, RATE, 0.6)], c); }
   // To its place by ear, not by chance: measured as it is, then set against the kick.
-  const was = hear(x, RATE), want = KICK + (drum ? drum.level : sound.level) + (g.mix[track.voice] ?? g.mix[drum ? 'drums' : track.group] ?? 0) + track.vol, loud = drum || track.group === 'fx' ? was.momentary : was.lufs;
+  const was = loudness(x, RATE), want = KICK + (drum ? drum.level : sound.level) + (g.mix[track.voice] ?? g.mix[drum ? 'drums' : track.group] ?? 0) + track.vol, loud = drum || track.group === 'fx' ? was.momentary : was.lufs;
   if (loud < -100) return null;
   const level = fx.gain(clamp(want - loud, -60, 60)), pan = track.pan, gl = level * Math.min(1, 1 - pan) , gr = level * Math.min(1, 1 + pan), width = track.width ?? 1;
   for (let i = 0; i < n; i++) { const m = (l[i] + r[i]) / 2, s = (l[i] - r[i]) / 2 * width; l[i] = (m + s) * gl; r[i] = (m - s) * gr; }

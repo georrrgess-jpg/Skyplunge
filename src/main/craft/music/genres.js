@@ -14,13 +14,13 @@ const GENRES = {
     is: /\btrap\b|\brage\b|\bplugg/, tempo: [130, 160], usual: 142, keys: 'F minor, C# minor', kit: 'trap', half: true,
     chords: ['Fm | Fm | Db | C', 'i | bVI | iv | V'], sounds: '808 bass, bell, piano, dark pad, flute, choir', target: -8.5, space: 'plate', drive: 0.55,
     grid: { kick: 'x.....x...x.....|x..x......x...x.', clap: '........X.......', hat: 'x.x.x.x.x.x.x3x.|x.x.x.x4x.x.x.36', openhat: '..............o.|................' },
-    feel: { loose: 0.002 }, mix: { bass: 0.8, hat: 0.5, chords: -1.5, lead: -0.5 }, tilt: [3, 1, -1, 0, 0, 1],
+    feel: { loose: 0.002 }, mix: { bass: -0.5, hat: 1, chords: -1, lead: 0 }, tilt: [3, 1, -1, 0, 0, 1],
   }),
   drill: G({
     is: /\bdrill\b/, tempo: [138, 146], usual: 142, keys: 'C# minor, G minor', kit: 'trap', half: true,
     chords: ['i | i | bVI | V'], sounds: 'distorted 808 with slides, piano, strings, choir, bell', target: -8.5, drive: 0.55,
     grid: { kick: 'x.....x.....x...|...x.....x......', snare: '......X.......o.|............X...', hat: 'x..x..x..x..x.x.|x..x..x..x..x3x.', perc: '...o......o.....' },
-    feel: { loose: 0.003 }, mix: { bass: 0.8, chords: -1.5 }, tilt: [3, 1, -1, 0, 0, 0.5],
+    feel: { loose: 0.003 }, mix: { bass: -1.5, kick: -1, hat: 0.5, chords: -0.5, lead: 0.5 }, tilt: [3, 1, -1, 0, 0, 0.5],
   }),
   lofi: G({
     is: /\blo-?\s?fi\b|\bchill ?hop\b|\bstudy beat/, tempo: [70, 90], usual: 80, swing: 0.55, keys: 'Eb major, D minor', kit: 'dusty',
@@ -38,13 +38,13 @@ const GENRES = {
     is: /\b(?:deep |tech |afro |french |progressive )?house\b|\bedm\b|\bdance (?:track|music|song)\b/, tempo: [118, 128], usual: 124, swing: 0.12, keys: 'A minor, C minor', kit: '909',
     chords: ['Am9 | Am9 | Fmaj7 | G', 'Cm7 | Fm9 | Cm7 | Abmaj7'], sounds: 'house bass, house stab, electric piano, organ, warm pad, vocal chop', target: -8.5, drive: 0.4,
     grid: { kick: 'X...X...X...X...', clap: '....x.......x...', openhat: '..x...x...x...x.', hat: 'o.oxo.oxo.oxo.ox', shaker: 'x.o.x.o.x.o.x.oo' },
-    feel: { loose: 0.002 }, mix: { openhat: 0.5, clap: 0.5 }, duck: 0.25, tilt: [1, 1.5, -0.5, 0, 0, 0.5],
+    feel: { loose: 0.002 }, mix: { kick: -2.5, bass: -1.5, openhat: 0, hat: -1, clap: 0.5, chords: 1 }, duck: 0.25, tilt: [1, 1.5, -0.5, 0, 0, 0.5],
   }),
   techno: G({
     is: /\btechno\b|\bhard ?style\b|\brave\b/, tempo: [128, 140], usual: 134, keys: 'F minor, A minor', kit: '909',
     chords: ['Fm | Fm | Fm | Fm'], sounds: 'acid bass, sub bass, reese bass, house stab, dark pad, fm bell', target: -8.5, drive: 0.7, space: 'hall',
     grid: { kick: 'X...X...X...X...', hat: '..x...x...x...x.', openhat: '..o...o...o...o.', clap: '....o.......o...', perc: '...o..o....o.o..', ride: '................' },
-    feel: { loose: 0.001 }, mix: { kick: 1, chords: -2 }, duck: 0.3, tilt: [1.5, 1.5, -0.5, 0, 0, 0],
+    feel: { loose: 0.001 }, mix: { kick: -2, bass: -2.5, hat: -1, chords: 0, clap: 0.5 }, duck: 0.3, tilt: [1.5, 1.5, -0.5, 0, 0, 0],
   }),
   dnb: G({
     is: /\bdrum ?(?:and|&|n|'n'?) ?bass\b|\bdnb\b|\bd ?& ?b\b|\bjungle\b|\bliquid\b/, tempo: [170, 176], usual: 174, keys: 'F minor, E minor', kit: 'break',
@@ -68,13 +68,13 @@ const GENRES = {
     is: /\bafro ?(?:beats?|pop|swing|fusion)\b|\bama ?piano\b/, tempo: [98, 116], usual: 104, swing: 0.2, keys: 'F# minor, G major', kit: 'latin',
     chords: ['F#m7 | D | A | E', 'Gmaj7 | Bm7 | Em7 | D'], sounds: 'nylon guitar, kalimba, electric piano, sub bass or synth bass, flute, vocal chop', target: -9.5, drive: 0.35,
     grid: { kick: 'x.....x...x.....|x..x......x.....', rim: '...x..x...x..x..', shaker: 'xoxoxoxoxoxoxoxo', conga: '..o...x...o..x..|..o..xx...o.x.x.', snare: '............x...', hat: '..x...x...x...x.' },
-    feel: { loose: 0.006, shaker: 0.003 }, mix: { conga: 1, rim: 1, bass: 0.5 }, tilt: [1.5, 1, -0.5, 0, 0, 0],
+    feel: { loose: 0.006, shaker: 0.003 }, mix: { conga: 1, rim: 1, bass: -0.5, kick: -1 }, tilt: [1.5, 1, -0.5, 0, 0, 0],
   }),
   reggaeton: G({
     is: /\breggaeton\b|\breggaetón\b|\bdembow\b|\blatin (?:beat|pop|trap)\b|\bperreo\b/, tempo: [88, 100], usual: 94, keys: 'B minor, A minor', kit: 'latin',
     chords: ['Bm | G | D | A'], sounds: 'nylon guitar, pluck, sub bass or 808 bass, flute, brass, warm pad', target: -8.5, drive: 0.45,
     grid: { kick: 'X...X...X...X...', snare: '...x..x....x..x.', hat: 'x.x.x.x.x.x.x.x.', perc: '..............o.' },
-    feel: { loose: 0.003 }, mix: { snare: 1, bass: 0.5 }, tilt: [2, 1, -0.5, 0, 0, 0.5],
+    feel: { loose: 0.003 }, mix: { kick: -2.5, bass: -1.5, snare: 1, lead: 0.5 }, tilt: [2, 1, -0.5, 0, 0, 0.5],
   }),
   ambient: G({
     is: /\bambient\b|\bmeditat|\bsleep (?:music|sounds?)\b|\brelax(?:ing|ation) (?:music|track|piece)\b|\bsoundscape\b|\bcalm (?:music|track|piece|background)\b/, tempo: [50, 90], usual: 66, keys: 'D major, Eb lydian', kit: 'dusty',

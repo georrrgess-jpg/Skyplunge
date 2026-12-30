@@ -149,11 +149,12 @@ const VERB = /^(?:make|give|add|remove|take|change|turn|put|move|try|use|swap|re
 /** @returns whether a sentence is about the piece in `made`, which is the newest thing that was made */
 function follows(text, made) {
   if (!made || !text || String(text).length > 400) return false;
-  const s = plain(text).replace(/^(?:but|or|instead|again) /, '');
+  const s = plain(text).replace(/^(?:but|or|instead|again|(?:the )?same(?: thing| again| one)?,?(?: but)?) /, '');
   if (!s || FOREIGN.test(s) || IDIOM.test(s) || SPEAKERS.test(s) || ALONE.test(s) || ELSEWHERE.test(s) || /^(?:don't|do not) (?:make|change|do) (?:anything|it)\b/i.test(s)) return false;
   if (QUESTION.test(s)) return false;
   const about = PART.test(s) || SECTION.test(s) || NOTE.test(s) || /\b\d{2,3} ?(?:bpm|beats per minute)\b/i.test(s);
   const it = /\b(?:it|this|that|the (?:song|track|beat|loop|piece|tune|whole thing|music))\b/i;
+  if (/^(?:the )?[\w-]+(?: and (?:the )?[\w-]+)?(?: only| alone)?$/.test(s) && /\b(?:only|just|alone)\b/i.test(text) && about) return true;
   if (VERB.test(s)) {
     if (about) return !/\b(?:vocals?|sounds?|bells?|keys|organ|horns?|parts?|bars|instruments?)$/i.test(s) || !/^(?:do|have|start|let|save|set)\b/i.test(s);
     if (LOOKS_LIKE.test(s)) return !/\b(?:easier|cheaper|safer)\b/i.test(s);

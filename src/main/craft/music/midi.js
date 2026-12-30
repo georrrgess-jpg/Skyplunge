@@ -125,8 +125,9 @@ const decode = (b) => {
 };
 
 /** One track: its events with their times in ticks. */
-function events(b, from, to) {
-  let i = from, now = 0, running = 0;
+function events(b, from, length) {
+  const to = Math.min(b.length, from + length);
+  let i = from, now = 0, running = 0, ended = false;
   const out = [];
   const byte = () => { if (i >= to) throw broken('This MIDI file is cut off in the middle, so it can’t be read. Export it again or get a fresh copy.'); return b[i++]; };
   const number = () => {
@@ -146,7 +147,7 @@ function events(b, from, to) {
     if (status < 0x80) { if (!(status = running)) throw broken('This MIDI file is damaged, so it can’t be read.'); } else i++;
     if (status === 0xff) {
       const type = byte(), data = some(number());
-      if (type === 0x2f) break;
+      if (type === 0x2f) { ended = true; break; }
       out.push({ at: now, meta: type, data });
     } else if (status === 0xf0 || status === 0xf7) some(number());
     else if (status > 0xf0) i += status === 0xf2 ? 2 : status === 0xf3 ? 1 : 0; // belongs on a cable, not in a file
@@ -157,6 +158,8 @@ function events(b, from, to) {
     }
     if (out.length > MOST * 4) throw broken('This MIDI file is far too large to be a song.');
   }
+  // some programs write a wrong length; it only matters when the end of the track isn't there either
+  if (!ended && from + length > b.length) throw broken('This MIDI file is cut off in the middle, so it can’t be read. Export it again or get a fresh copy.');
   return out;
 }
 
@@ -196,7 +199,7 @@ function read(buffer) {
   for (let i = 8 + b.readUInt32BE(4); i + 8 <= b.length;) {
     const length = b.readUInt32BE(i + 4), id = b.toString('latin1', i, i + 4);
     if (!/^[\x20-\x7e]{4}$/.test(id)) break;
-    if (id === 'MTrk') lists.push(events(b, i + 8, Math.min(b.length, i + 8 + length)));
+    if (id === 'MTrk') lists.push(events(b, i + 8, length));
     i += 8 + length;
   }
   if (!lists.length) throw broken('There is no music in this MIDI file.');
@@ -257,10 +260,11 @@ function explain(read) {
     seconds += Math.max(0, Math.min(to, beats) - from) * 60 / t.tempo;
   });
   const different = new Set(tempos.map((t) => Math.round(t.tempo))).size, guessed = read.key ? null : guessKey(tracks);
+  const flats = read.key ? !!read.key.flats : [1, 3, 5, 8, 10].includes(guessed?.root);
   const lines = [
     `${count(tracks.length, 'track')} with ${count(notes, 'note')}, ${count(Math.max(1, Math.ceil(beats / bar - 0.05)), 'bar')}, about ${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')} long.`,
     `Tempo ${+read.tempo.toFixed(1)} BPM${different > 1 ? `, and it changes ${tempos.length - 1 === 1 ? 'once' : `${tempos.length - 1} times`}` : ''}, in ${meter.join('/')}.`,
-    read.key ? `Key: ${read.key.name}, as the file says.` : guessed ? `The file doesn’t name a key; by its notes it sounds like ${named(guessed.root, guessed.mode, [1, 3, 5, 8, 10].includes(guessed.root)).name}.` : 'The file doesn’t name a key.',
+    read.key ? `Key: ${read.key.name}, as the file says.` : guessed ? `The file doesn’t name a key; by its notes it sounds like ${named(guessed.root, guessed.mode, flats).name}.` : 'The file doesn’t name a key.',
   ];
   const drums = tracks.filter((t) => t.channel === 9), rest = tracks.filter((t) => t.channel !== 9).sort((a, b) => b.notes.length - a.notes.length);
   if (drums.length) {
@@ -272,7 +276,7 @@ function explain(read) {
   rest.slice(0, shown).forEach((t) => {
     const low = Math.min(...t.notes.map((n) => n.pitch)), high = Math.max(...t.notes.map((n) => n.pitch)), sound = GM[t.program];
     const starts = new Set(t.notes.map((n) => Math.round(n.beat * 16)));
-    lines.push(`${t.name}${sound && t.program && !t.name.includes(sound) ? ` (${sound})` : ''}: ${count(t.notes.length, 'note')} from ${nameOf(low)} to ${nameOf(high)}, ${t.notes.length > starts.size * 1.5 ? 'mostly chords' : 'one at a time'}.`);
+    lines.push(`${t.name}${sound && t.program && !t.name.includes(sound) ? ` (${sound})` : ''}: ${count(t.notes.length, 'note')} from ${nameOf(low, flats)} to ${nameOf(high, flats)}, ${t.notes.length > starts.size * 1.5 ? 'mostly chords' : 'one at a time'}.`);
   });
   if (rest.length > shown) lines.push(`And ${rest.length - shown} more: ${rest.slice(shown, shown + 6).map((t) => t.name).join(', ')}${rest.length > shown + 6 ? ' …' : ''}.`);
   if (markers.length) lines.push(`Marked parts: ${markers.slice(0, 8).map((m) => `${m.name || 'a marker'} (bar ${Math.floor(m.beat / bar + 1e-6) + 1})`).join(', ')}${markers.length > 8 ? ' …' : ''}.`);

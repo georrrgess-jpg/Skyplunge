@@ -170,4 +170,10 @@ function hear(channels, rate) {
   };
 }
 
-module.exports = { hear, BANDS, SILENT };
+/** Only how loud it is, in a tenth of the time: { lufs, momentary }. */
+function loudness(channels, rate) {
+  const blocks = over(tenths(channels, Math.min(...channels.map((c) => c.length)), rate), 4), kept = gated(blocks, 10);
+  return { lufs: kept.length ? lufs(mean(kept)) : SILENT, momentary: blocks.length ? lufs(blocks.reduce((a, b) => Math.max(a, b), 0)) : SILENT };
+}
+
+module.exports = { hear, loudness, BANDS, SILENT };

@@ -16,7 +16,7 @@ const foldersOf = (documents) => {
 };
 
 /** Text for Python in plain ASCII: whatever a title says, it stays a title. */
-const py = (s) => `'${[...plain(s)].map((c) => {
+const py = (s, most) => `'${[...plain(s, most)].map((c) => {
   const n = c.codePointAt(0);
   return n > 31 && n < 127 && c !== '\\' && c !== "'" ? c : n < 256 ? `\\x${n.toString(16).padStart(2, '0')}` : n < 65536 ? `\\u${n.toString(16).padStart(4, '0')}` : `\\U${n.toString(16).padStart(8, '0')}`;
 }).join('')}'`;
@@ -35,7 +35,7 @@ function pyscript({ piece }) {
 import flpianoroll as flp
 
 TITLE = ${py(piece.title)}
-ABOUT = ${py(`${about}. Set FL's tempo to ${piece.tempo}. Pick a track and a part; the notes go into the piano roll that is open.`)}
+ABOUT = ${py(`${about}. Set FL's tempo to ${piece.tempo}. Pick a track and a part; the notes go into the piano roll that is open.`, 400)}
 PPQ = ${PPQ}
 
 # (start, length, key, velocity 1-127, 1 when it slides here from the note before)
@@ -97,6 +97,8 @@ def apply(form):
             notes.append((at, max(1, min(end, part[2]) - at), n[2], n[3], len(n) > 4))
     if call(form, 'GetInputValue', 'Slide notes'):
         notes = slides(notes)
+    else:
+        notes = [n[:4] + (0,) for n in notes]
     move = part[1] if call(form, 'GetInputValue', 'Start at bar 1') else 0
     scale = flp.score.PPQ / PPQ
     if call(form, 'GetInputValue', 'Clear first'):
@@ -117,9 +119,9 @@ const scriptName = (piece) => `${fileName(piece.title)}.pyscript`;
 
 const STEPS = [
   `Copy the .pyscript file to Documents\\${SCRIPTS} (FL Studio 21.1 or later).`,
-  'In FL Studio open the piano roll of a channel, click the arrow at its top left and choose the script under Script.',
-  'Pick a track and a part, then Accept. Slide notes work with FL’s own instruments such as Sampler and 3x Osc, not with VST plugins.',
-  'Or use File > Import > MIDI file; switch off "Start new project" there to keep what is open.',
+  'In FL Studio open the piano roll of a channel, click the arrow at its top left and choose the script under Script (in some versions Tools > Scripts or Tools > Scripting).',
+  'Pick a track and a part in the dialog and confirm it. Slide notes work with FL’s own instruments such as Sampler and 3x Osc, not with VST plugins.',
+  'Or use File > Import > MIDI file; the dialog there also asks whether to begin a new project.',
   'To see the stems in the Browser, add their folder in Options > File settings > Browser extra search folders, or drag them into the Playlist.',
 ];
 

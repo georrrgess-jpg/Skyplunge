@@ -274,13 +274,13 @@ function bowed(o, { freq, vel, gate, rate, rnd, bend }) {
     oscillator(tl, tr, 'saw', freq * at(solo ? 0 : (rnd() - 0.5) * 17), 0.55 / Math.sqrt(o.players), pan, rate, rnd(), pitches(n, rate, { vib: o.short ? null : [5.2 + rnd() * 0.9, solo ? 17 : 9 + rnd() * 6, solo ? 0.22 : 0.15], drift: 0.6, bend, scoop: solo ? 12 : 0 }, rnd));
   }
   const attack = o.attack * (1.25 - 0.5 * vel), e = envelope([attack, o.short ? 0.3 : 0.8, o.short ? 0.45 : 0.88, o.short ? 0.12 : 0.26], gate, rate, n), wide = r !== l;
-  const bright = (900 + 5200 * o.bright * touch(vel)) * (freq / 300) ** 0.25;
+  const bright = (1300 + 8200 * o.bright * touch(vel)) * (freq / 300) ** 0.25;
   for (const x of wide ? [l, r] : [l]) {
     const lp = new SVF(), peaks = [[290, 2.2, 0.5], [520, 2.5, 0.4], [1150, 1.6, 0.35], [2900, 1.5, 0.4]].map(([f, q, a]) => [new SVF().set(f, q, rate), a]), rub = new SVF().set(3800, 0.8, rate), hp = new SVF().set(Math.min(170, freq * 0.75), 0.7, rate);
     for (let i = 0; i < n; i++) {
       if (!(i & 31)) lp.set(bright * (0.35 + 0.65 * e[i]), 0.6, rate);
       rub.run(rnd() * 2 - 1);
-      const v = x[i] + rub.bp * (0.035 + (i < rate * 0.05 ? 0.14 * vel : 0));
+      const v = x[i] + rub.bp * (0.055 + (i < rate * 0.05 ? 0.14 * vel : 0));
       let y = v * 0.55; for (const [f, a] of peaks) { f.run(v); y += f.bp * f.k * a; }
       y = lp.run(y); hp.run(y);
       x[i] = hp.hp * e[i] * (0.4 + 0.6 * vel);
