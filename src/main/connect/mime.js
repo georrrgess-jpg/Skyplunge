@@ -2,6 +2,7 @@
 // Mails as they travel: reading the words out of one, and writing a new one.
 const { randomUUID } = require('crypto');
 const { Trouble } = require('./net');
+const { fromHtml } = require('./html');
 
 const LINE = 76;
 
@@ -52,28 +53,6 @@ function words(text = '') {
     }
     return joined.map((p) => decode(p.bytes, p.charset)).join('') + (/\s$/.test(run) ? ' ' : '');
   }).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
-}
-
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', euro: '€', pound: '£', copy: '©', bull: '•', middot: '·', zwnj: '', zwj: '', shy: '', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', eacute: 'é', egrave: 'è', agrave: 'à', ccedil: 'ç', ntilde: 'ñ' };
-
-/** The words of a web page or mail, without its looks. */
-function fromHtml(html) {
-  return html
-    .replace(/<!--[^]*?-->/g, '')
-    .replace(/<(style|script|head|title)\b[^]*?<\/\1\s*>/gi, '')
-    // What the sender hid from the reader is nobody's text, and a favourite place for tricks.
-    .replace(/<(\w+)[^>]*(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d]))[^>]*>[^]*?<\/\1\s*>/gi, '')
-    .replace(/\s+/g, ' ')
-    .replace(/<li\b[^>]*>/gi, '\n- ')
-    .replace(/<\/t[dh]>/gi, ' ')
-    .replace(/<br\b[^>]*>/gi, '\n')
-    .replace(/<\/?(?:p|div|tr|table|ul|ol|h[1-6]|blockquote|section|article|header|footer)\b[^>]*>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) => {
-      if (name) return ENTITIES[name] ?? all;
-      const n = hex ? parseInt(hex, 16) : Number(dec);
-      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
-    });
 }
 
 /** Tidy lines, and none of the letters that cannot be seen. */

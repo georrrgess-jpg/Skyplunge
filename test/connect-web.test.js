@@ -89,6 +89,80 @@ test('an answer that nobody asked for is not taken, a no is a no, and waiting ca
   await assert.rejects(signIn({ fetch, open: browser, about: { ...about, authorize: 'http://example.com/x' } }), /https/);
 });
 
+test('an answer has to say who it is from where that page always does, and a wrong name is never taken', async (t) => {
+  const from = async (issuer, iss, namesItself) => {
+    const { about } = await guard(t, { says: iss ? { iss } : {} });
+    return signIn({ fetch, open: browser, about: { ...about, issuer, namesItself } });
+  };
+  const own = 'https://id.example';
+  assert.equal((await from(own, own, true)).pass.access, 'pass-1');
+  assert.equal((await from(own, '', false)).pass.access, 'pass-1'); // many do not say it, and need not
+  await assert.rejects(from(own, '', true), /does not say who it is from/);
+  await assert.rejects(from(own, 'https://evil.example', false), /somebody else/);
+});
+
+test('signing in at “localhost” takes both of its addresses, or another port when somebody sits on one of them', async (t) => {
+  const { listen: door } = require('../src/main/connect/oauth'), real = http.Server.prototype.listen, tried = [];
+  let fail = [];
+  t.mock.method(http.Server.prototype, 'listen', function (port, address, ...rest) {
+    if (address !== '::1') return real.call(this, port, address, ...rest);
+    tried.push(port);
+    const code = fail.shift();
+    if (code) return setImmediate(() => this.emit('error', Object.assign(new Error(code), { code }))), this;
+    return real.call(this, 0, '127.0.0.1', ...rest); // stands for the second address, also where there is none
+  });
+  const open = async () => { const d = await door({ host: 'localhost', state: 's' }); d.stop(); return Number(new URL(d.redirect).port); };
+  fail = ['EADDRINUSE', 'EACCES'];
+  assert.equal(await open(), tried[2]);
+  assert.equal(new Set(tried).size, 3);
+  fail = ['EADDRNOTAVAIL']; // a PC without the second kind of address
+  assert.equal(await open(), tried[3]);
+  assert.equal(tried.length, 4);
+  fail = Array(20).fill('EADDRINUSE');
+  await assert.rejects(open(), /local return address/);
+});
+
+test('a renewed sign-in is never lost: not when it cannot be saved, nor when somebody in between answers', async (t) => {
+  const kept = [];
+  let full = true, answer = { access_token: 'new', refresh_token: 'second', expires_in: 3600 }, status = 200;
+  const about = { who: 'Google', token: 'https://id.example/token', client: { id: 'me' } }, sent = [];
+  t.mock.method(console, 'error', () => {});
+  const p = new Pass({ about, upgrade: async () => {}, pass: { access: 'old', refresh: 'first', until: 0 }, fetch: async (_, o) => (sent.push(new URLSearchParams(o.body).get('refresh_token')), typeof answer === 'string' ? new Response(answer, { status }) : json(answer, status)), keep: (x) => { if (full) throw Object.assign(new Error('full'), { code: 'ENOSPC' }); kept.push(x.refresh); } });
+  assert.equal(await p.get(), 'new');
+  p.pass.until = 0;
+  answer = { access_token: 'newer', expires_in: 3600 };
+  full = false;
+  assert.equal(await p.get(), 'newer');
+  assert.deepEqual([sent, kept], [['first', 'second'], ['second', 'second']]);
+  // A page of the hotel or the office instead of the provider's answer.
+  p.pass.until = 0;
+  [answer, status] = ['<html>Please accept our terms</html>', 403];
+  await assert.rejects(p.get(), { code: 'auth' });
+  [answer, status] = [{ access_token: 'back', expires_in: 3600 }, 200];
+  assert.equal(await p.get(), 'back');
+  p.pass.until = 0;
+  [answer, status] = [{ error: 'invalid_grant' }, 400];
+  await assert.rejects(p.get(), /has ended/);
+  await assert.rejects(p.get(), /has ended/);
+  assert.equal(sent.length, 5, 'what was withdrawn is not tried again');
+});
+
+test('requests that are turned down together get one new pass, not one each', async () => {
+  let made = 0, slow;
+  const waits = new Promise((r) => (slow = r));
+  const p = new Pass({ about: { who: 'Google', token: 'https://id.example/token', client: { id: 'me' } }, pass: { access: 'pass-0', refresh: 'r', until: Date.now() + 1e7 }, keep() {}, fetch: async (url, o) => {
+    if (url.endsWith('/token')) return json({ access_token: `pass-${++made}`, refresh_token: `r${made}`, expires_in: 3600 });
+    const mine = o.headers.Authorization;
+    if (url.endsWith('/late') && mine === 'Bearer pass-0') await waits;
+    return json({}, mine === `Bearer pass-${Math.max(1, made)}` ? 200 : 401);
+  } });
+  const late = p.request('https://api.example/late');
+  assert.deepEqual((await Promise.all([p.request('https://api.example/a'), p.request('https://api.example/b')])).map((r) => r.status), [200, 200]);
+  slow();
+  assert.equal((await late).status, 200);
+  assert.equal(made, 1);
+});
+
 // --- Google ---
 const PASS = (fetch, who = 'google') => new Pass({ fetch, about: { ...PROVIDERS[who], client: { id: 'x' } }, pass: { access: 'tok', refresh: '', until: Date.now() + 1e7 }, keep() {} });
 const b64 = (s) => Buffer.from(s).toString('base64url');

@@ -2,7 +2,7 @@
 // Questions about the calendar that a look at it answers, and small changes to it: "am I
 // double booked", "when is the dentist", "find me an hour this week", "move the dentist to
 // 4". Only plain words count; what is not found there is left to the model.
-const { span, dayName, clock, minutes, dayOf, dayKey, daysBetween, DAY } = require('./days');
+const { span, dayName, clock, minutes, dayOf, dayKey, onClock, daysBetween, DAY } = require('./days');
 const { pull, settle, nextAfter, spanIn, MINUTE } = require('../tasks/when');
 const { clashes, both, noBreak, timed, place, where, span: length, title, count } = require('./brief');
 const { request, label, one } = require('./selection');
@@ -268,6 +268,9 @@ function enter(on, said, sure, block = false) {
   return () => on.enter({ about: about || 'Blocked time', spec: got.spec, lasts: hours ? hours.to - hours.from : long?.ms ? long.ms / MINUTE : lasts ? Math.round((spanIn(lasts[1])?.ms || 3600e3) / MINUTE) : /\bcall\b/.test(about) ? 30 : 60, part: part?.[1], block, exact: hours, place: where && cap(where.replace(/(^| )(?!(?:the|of|and|on|in|at) )(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase())) });
 }
 
+/** Minutes after midnight, as the clock on the wall shows them. */
+const minuteOf = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes();
+
 /** A moment out of a rule of the task list. */
 function moment(spec, { now, old = null }) {
   const t = settle(spec, { now, old });
@@ -349,7 +352,7 @@ const answers = {
 
   /** What is on after five, or before noon. */
   async side(before, hour, d) {
-    const now = this.now(), at = dayOf(d.from).getTime() + hour * MINUTE, got = await this.look(d.from, d.to);
+    const now = this.now(), at = onClock(d.from, hour), got = await this.look(d.from, d.to);
     const list = timed(got.events).filter((e) => e.end > now && (before ? e.start < at : e.end > at)), said = `${on(d.label)} ${before ? 'before' : 'after'} ${clock(at)}`;
     this.days = null;
     if (!list.length) return { answer: `No, nothing ${said}.${this.but(got)}` };
@@ -358,7 +361,7 @@ const answers = {
   },
 
   async extreme(most, d) {
-    const now = this.now(), got = await this.look(d.from, d.to), all = this.byDay(got.events, d).filter((x) => x.day + DAY > now && (![0, 6].includes(new Date(x.day).getDay()) || /weekend/.test(d.label)));
+    const now = this.now(), got = await this.look(d.from, d.to), all = this.byDay(got.events, d).filter((x) => dayOf(x.day, 1) > now && (![0, 6].includes(new Date(x.day).getDay()) || /weekend/.test(d.label)));
     if (!all.length) return null;
     const best = all.reduce((a, b) => (most ? b.ms > a.ms : b.ms < a.ms) ? b : a);
     return { answer: `${cap(dayName(best.day, now))}, ${best.list.length ? `with ${count(best.list.length)} thing${best.list.length > 1 ? 's' : ''} and ${length(best.ms)} taken` : 'with nothing on it'}.${this.but(got)}` };
@@ -372,7 +375,7 @@ const answers = {
   },
 
   async window({ from, to }, d) {
-    const at = (m) => dayOf(d.from).getTime() + m * MINUTE, got = await this.look(at(from), at(to));
+    const at = (m) => onClock(d.from, m), got = await this.look(at(from), at(to));
     const hit = timed(got.events).filter((e) => e.start < at(to) && e.end > at(from)), time = `${d.label} from ${clock(at(from))} to ${clock(at(to))}`;
     if (!hit.length) return { answer: `Yes, you’re free ${time}.${this.but(got)}` };
     hit.forEach((e) => this.of(e));
@@ -381,7 +384,7 @@ const answers = {
 
   /** "What do I have at 3?" */
   async during(minute, d) {
-    const from = dayOf(d.from).getTime() + minute * MINUTE, got = await this.look(from, from + 60 * MINUTE), hit = timed(got.events).filter((e) => e.start < from + 60 * MINUTE && e.end > from), time = `${d.label} at ${clock(from)}`;
+    const from = onClock(d.from, minute), got = await this.look(from, from + 60 * MINUTE), hit = timed(got.events).filter((e) => e.start < from + 60 * MINUTE && e.end > from), time = `${d.label} at ${clock(from)}`;
     if (!hit.length) return { answer: `Nothing ${on(time)}.${this.but(got)}` };
     hit.forEach((e) => this.of(e));
     return { answer: `${hit.slice(0, 3).map((e) => `${title(e.title)}, ${clock(e.start)} to ${clock(e.end)}${place(e) ? `, ${where(e)}` : ''}${e.others?.length ? `, with ${and(e.others.slice(0, 3).map(person))}` : ''}.`).join(' ')}${this.but(got)}`, known: this.known(`Bob told them about event ${hit[0].n} “${title(hit[0].title)}”`) };
@@ -398,8 +401,8 @@ const answers = {
       const options = d.gaps.flatMap((g) => {
         const out = [];
         for (let s = Math.ceil(g.start / (30 * MINUTE)) * 30 * MINUTE; s + lasts * MINUTE <= g.end; s += 30 * MINUTE) {
-          const m = (s - d.day) / MINUTE, e = m + lasts;
-          const lunch = !hours && m < 780 && e > 720, close = s - g.start < 15 * MINUTE && g.start - d.day > usual[0] * MINUTE, tight = g.end - s - lasts * MINUTE < 15 * MINUTE && g.end - d.day < usual[1] * MINUTE;
+          const m = minuteOf(s), e = m + lasts;
+          const lunch = !hours && m < 780 && e > 720, close = s - g.start < 15 * MINUTE && g.start > onClock(d.day, usual[0]), tight = g.end - s - lasts * MINUTE < 15 * MINUTE && g.end < onClock(d.day, usual[1]);
           out.push({ start: s, end: s + lasts * MINUTE, cost: lunch * 3 + close + tight + (m >= 1020 && !hours ? 2 : 0) });
         }
         if (!out.length) out.push({ start: g.start, end: g.start + lasts * MINUTE, cost: 4 });
@@ -411,7 +414,7 @@ const answers = {
     const some = days.days === 1 ? (each[0] || []).reduce((list, o) => (list.length < 3 && list.every((x) => Math.abs(x.start - o.start) >= Math.max(90, lasts) * MINUTE) ? [...list, o] : list), []) : each.filter((x) => x.length).slice(0, 3).map((x) => x[0]);
     some.sort((a, b) => a.start - b.start);
     const lengthText = length(lasts * MINUTE), label = named ? on(days.label) : 'in the next week';
-    if (!some.length) return { answer: `There is no ${lasts === 60 ? 'free hour' : `gap of ${lengthText}`} ${label}${hours ? ` between ${clock(days.from + usual[0] * MINUTE)} and ${clock(days.from + usual[1] * MINUTE)}` : ''}.${this.but(got)}` };
+    if (!some.length) return { answer: `There is no ${lasts === 60 ? 'free hour' : `gap of ${lengthText}`} ${label}${hours ? ` between ${clock(onClock(days.from, usual[0]))} and ${clock(onClock(days.from, usual[1]))}` : ''}.${this.but(got)}` };
     this.offer = { at: now, some, what, calendar: request.getStore()?.calendar };
     const say = (o, i) => `${i && days.days === 1 ? '' : `${dayName(o.start, now)} `}at ${clock(o.start)}`;
     const others = /\bwith (\w+)/.exec(what)?.[1];
@@ -532,7 +535,7 @@ const answers = {
 
   async beside(side, said) {
     const now = this.now(), hour = said === 'lunch' ? 720 : said && minutes(said);
-    let mark = hour !== null && hour !== undefined ? { start: dayOf(now).getTime() + hour * MINUTE, end: dayOf(now).getTime() + hour * MINUTE } : null;
+    let mark = hour !== null && hour !== undefined ? { start: onClock(now, hour), end: onClock(now, hour) } : null;
     if (!mark) mark = said ? (await this.which(said, { back: 12 * 3600e3 })).e || find((await this.look(dayOf(now).getTime(), now + DAY)).events, said, 0)[0] : this.recentEvent();
     if (!mark) return null;
     const got = await this.look(dayOf(mark.start).getTime(), dayOf(mark.start, 1).getTime()), list = timed(got.events).filter((e) => e.n !== mark.n);
@@ -570,12 +573,12 @@ const answers = {
       const keep = !to.spec.clock && !to.spec.rel?.ms && !to.spec.mark, onDay = ['date', 'wd', 'md', 'dom', 'rel', 'nextWeek', 'end'].some((k) => to.spec[k] !== undefined);
       start = moment(keep ? { ...to.spec, clock: [{ h: Math.floor(minute / 60), m: minute % 60, sure: true }] } : to.spec, { now });
       // "Move it to 4" is about the day it is on.
-      if (start && !onDay) start = dayOf(e.start).getTime() + (new Date(start).getHours() * 60 + new Date(start).getMinutes()) * MINUTE;
+      if (start && !onDay) start = onClock(e.start, minuteOf(start));
       // Something at 6 PM that moves "to 7" moves to the evening.
-      const bare = to.spec.clock?.length === 1 && !to.spec.clock[0].sure && !to.spec.clock[0].half && to.spec.clock[0].h <= 12, half = 12 * 60 * MINUTE;
+      const bare = to.spec.clock?.length === 1 && !to.spec.clock[0].sure && !to.spec.clock[0].half && to.spec.clock[0].h <= 12;
       if (start && bare) {
-        const m = (new Date(start).getHours() * 60 + new Date(start).getMinutes()) % 720, near = Math.abs(m - minute) <= Math.abs(m + 720 - minute) ? m : m + 720;
-        start = dayOf(start).getTime() + near * MINUTE + (dayOf(start).getTime() + near * MINUTE < now && near < 720 ? half : 0);
+        const m = minuteOf(start) % 720, near = Math.abs(m - minute) <= Math.abs(m + 720 - minute) ? m : m + 720;
+        start = onClock(start, near < 720 && onClock(start, near) < now ? near + 720 : near);
       }
       if (start && start < now) return { answer: `${cap(dayName(start, now))} at ${clock(start)} has already passed.` };
     } else start = to.days ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + to.days, d.getHours(), d.getMinutes()).getTime() : e.start + to.by;
@@ -627,7 +630,7 @@ const answers = {
       const day = moment({ ...spec, clock: [{ h: 23, m: 59, sure: true }] }, { now });
       if (!day) return null;
       const [from, to] = { morning: [540, 720], afternoon: [720, 1020], evening: [1080, 1260] }[part];
-      [start, lasts] = [dayOf(day).getTime() + from * MINUTE, to - from];
+      [start, lasts] = [onClock(day, from), to - from];
     } else if (!spec.clock && !spec.rel) {
       const day = moment(spec, { now });
       if (!day) return null;

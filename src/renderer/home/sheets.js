@@ -3,6 +3,7 @@
 import { ICONS } from '../icons.js';
 import { coach, cover, dial, dots, figure, options, pick, prose, rich, stat, stats, styled } from './learn.js';
 import { paper } from './sheets-paper.js';
+import { drawingFrom } from '../svg-rules.js';
 
 await Promise.all([styled('home/sheets.css'), styled('home/sheets-paper.css')]);
 
@@ -488,11 +489,10 @@ export async function mount(el, { call, on, ui, go, open: wanted, detail = () =>
   ];
   let withKey = false;
   const deskNote = h('p', {}), which = h('div', { class: 'sh-out' }), sheetBox = h('div', {}), desk = h('div', { class: 'on-desk' }, h('div', { class: 'sh-bar' }, deskNote, which), sheetBox);
-  /** A drawing that came as text; what could run in it is not taken along. */
+  /** A drawing that came as text; what is no plain drawing in it is not taken along. */
   function drawnFor(f) {
-    if (!globalThis.DOMParser) return null;
-    const doc = new DOMParser().parseFromString(String(f.light), 'image/svg+xml'), svg = doc.documentElement;
-    return svg?.localName === 'svg' && !doc.querySelector('parsererror, script, foreignObject, iframe') ? h('div', { class: 'drawn' }, document.importNode(svg, true)) : null;
+    const svg = globalThis.DOMParser ? drawingFrom(f.light) : null;
+    return svg && h('div', { class: 'drawn' }, svg);
   }
   async function drawPaper() {
     const s = state.open, got = await attempt(() => call('paper', { id: s.id, key: withKey }));

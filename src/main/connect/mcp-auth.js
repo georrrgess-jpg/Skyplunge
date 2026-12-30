@@ -74,6 +74,7 @@ async function discover({ fetch: out, url, challenge = '', who, resolve = lookUp
   const about = {
     who, host: '127.0.0.1', local, issuer: how.issuer || '', authorize: await checked(how.authorization_endpoint), token: await checked(how.token_endpoint),
     revoke: how.revocation_endpoint ? await checked(how.revocation_endpoint) : '', scope, resource: guarded?.resource || server.href.replace(/\/$/, ''), extra: {},
+    namesItself: how.authorization_response_iss_parameter_supported === true,
   };
   const register = how.registration_endpoint && (async (redirect) => {
     const ways = how.token_endpoint_auth_methods_supported || ['none'];

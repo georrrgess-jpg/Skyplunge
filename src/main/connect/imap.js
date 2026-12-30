@@ -51,7 +51,11 @@ function read(pieces) {
 }
 
 const text = (v) => (v === null || v === undefined || Array.isArray(v) ? '' : Buffer.isBuffer(v) ? mime.guess(v) : v);
-const quote = (s) => `"${s.replace(/[\\"]/g, '\\$&')}"`;
+/** A line break would end the command, and what follows it would be one of its own. */
+const quote = (s) => {
+  if (/[\r\n\0]/.test(s)) throw new Trouble('There is a line break in the address, the password or the name of a folder, so I sent nothing. Copy it again without it.', 'odd');
+  return `"${s.replace(/[\\"]/g, '\\$&')}"`;
+};
 
 /** "a, b (c d)" pairs of a FETCH to { UID: 5, FLAGS: [...] } */
 function pairs(list) {
@@ -74,7 +78,7 @@ function parts(structure, at = '') {
   const placed = structure.slice(7).find((x) => Array.isArray(x) && Buffer.isBuffer(x[0]) && /^(?:attachment|inline)$/i.test(text(x[0])));
   const p = given(params), d = given(placed?.[1]);
   const name = mime.words(d.filename || p.name || '');
-  return [{ at: at || '1', type: text(type).toLowerCase(), sub: text(sub).toLowerCase(), charset: p.charset || '', encoding: text(encoding), size: Number(text(size)) || 0, name, attached: /^attachment$/i.test(text(placed?.[0])) || !!name }];
+  return [{ at: at || '1', type: text(type).toLowerCase(), sub: text(sub).toLowerCase(), charset: p.charset || '', encoding: text(encoding), size: Number(text(size)) || 0, name, apart: /^attachment$/i.test(text(placed?.[0])), attached: /^attachment$/i.test(text(placed?.[0])) || !!name }];
 }
 
 // -------------------------------------------------------------------- client ---
@@ -236,7 +240,9 @@ class Imap {
       await this.go(ref);
       const [m] = await this.fetch([ref.uid], 'UID BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (REFERENCES)]');
       if (!m) throw new Trouble('That mail is no longer there. It may have been moved or deleted.', 'gone');
-      const all = parts(m.BODYSTRUCTURE), words = all.filter((p) => p.type === 'text' && !p.attached);
+      const all = parts(m.BODYSTRUCTURE), nameless = all.filter((p) => p.type === 'text' && !p.attached);
+      // Exchange gives the words of a mail a file name at times. They count as such when there are no others.
+      const words = nameless.length ? nameless : all.filter((p) => p.type === 'text' && /^(?:plain|html)$/.test(p.sub) && !p.apart).slice(0, 2);
       // The plain version if there is one, or else the one with looks. A mail can have several pieces of either.
       const plain = words.filter((p) => p.sub === 'plain'), chosen = (plain.length ? plain : words.filter((p) => p.sub === 'html')).slice(0, 6);
       const inspect = inspectHtml && plain.length ? words.filter((p) => p.sub === 'html').slice(0, 2) : [];
@@ -246,10 +252,10 @@ class Imap {
         const raw = got[`BODY[${p.at}]`];
         const s = raw ? mime.decode(mime.unpack(Buffer.isBuffer(raw) ? raw : Buffer.from(raw, 'latin1'), p.encoding), p.charset || 'utf-8') : '';
         if (p.sub === 'html') inspectHtml?.(s);
-        return p.sub === 'html' ? mime.fromHtml(s) : s;
+        return p.sub === 'html' ? mime.fromHtml(s, { strict: true }) : s;
       }).slice(0, chosen.length).join('\n');
       const head = Object.entries(m).find(([k]) => k.startsWith('BODY[HEADER'))?.[1];
-      return { text: mime.tidy(body), files: all.filter((p) => p.attached && p.name).map((p) => p.name), references: text(head).replace(/^references:/i, '').replace(/\s+/g, ' ').trim() };
+      return { text: mime.tidy(body), files: all.filter((p) => p.attached && p.name && !words.includes(p)).map((p) => p.name), references: text(head).replace(/^references:/i, '').replace(/\s+/g, ' ').trim() };
     });
   }
 

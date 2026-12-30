@@ -226,6 +226,9 @@ test('the cheat sheet has everything that matters, marks what was added, and is 
   assert.match(await paper.html(paper.dress(added, look, true), 'sheet'), /† not in your notes/);
   assert.doesNotMatch(await paper.html(paper.dress(plain, look, true), 'sheet'), /† not in/, 'what is not on the sheet is not explained on it');
   assert.equal(paper.svg('<svg><script>1</script></svg>'), null);
+  const drawn = String(paper.svg('<svg viewBox="0 0 9 9"><style>body{display:none}</style><image href="https://x.example/a.png"/><use href="https://x.example/a.svg#a"/><rect width="9" height="9" fill="#123"/></svg>'));
+  assert.match(drawn, /<rect width="9" height="9" fill="#123"\/>/);
+  assert.doesNotMatch(drawn, /style|image|x\.example/, 'the looks and pictures of others stay out of the page');
   assert.equal(paper.layout({ a4: false, title: 'x' }, 'sheet').pageSize, 'Letter');
   const guide = await paper.html(paper.dress(g, look, false), 'guide');
   assert.match(guide, /not in your notes/);

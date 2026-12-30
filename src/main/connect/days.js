@@ -18,6 +18,11 @@ function dayOf(day, more = 0) {
   const d = new Date(day);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + more);
 }
+/** So many minutes after midnight by the clock on the wall. On a day when the clocks change, midnight and nine hours is not nine o'clock. */
+const onClock = (day, minute) => {
+  const d = new Date(day);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, minute).getTime();
+};
 const daysBetween = (a, b) => Math.round((dayOf(b) - dayOf(a)) / DAY);
 
 /** Whether '2026-02-30' is a day at all. */
@@ -109,4 +114,4 @@ function minutes(text) {
   return h * 60 + min;
 }
 
-module.exports = { DAY, WEEKDAY, MONTH, dayKey, dayOf, isDay, span, dayName, clock, stamp, minutes, daysBetween };
+module.exports = { DAY, WEEKDAY, MONTH, dayKey, dayOf, onClock, isDay, span, dayName, clock, stamp, minutes, daysBetween };
