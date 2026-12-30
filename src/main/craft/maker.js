@@ -207,7 +207,7 @@ async function make({ tool, request, given = '', ready = null, project = null, d
       pick.tells = [...(pick.tells || []), 'I couldn’t write all of its files, only those you find there.'];
     }
   }
-  // Typesetting that nobody has seen gets no number, whatever its maker thinks of the words.
+  // Pages that nobody has seen and a notebook that never ran get no number, whatever their maker thinks of the words.
   if (pick.unseen) for (const v of [pick, ...versions]) Object.assign(v, { score: null, points: [] });
   return { ...pick, title: title || project?.title || tool.name, rounds: versions.length, versions, said: pick === last ? told : '',
     findings: [...new Set([...pick.local.findings.filter((f) => f.grave).map((f) => f.what), ...pick.findings])], // what is measured is no matter of taste, so it is told first

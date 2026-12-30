@@ -178,6 +178,15 @@ test('somebody new without Blender and LaTeX hears what is missing, and what the
   await b.tell('write a lab report in LaTeX about free fall');
   await b.over();
   assert.match(b.said().at(-1), /There’s no LaTeX on this PC, so I haven’t seen the pages\.$/, 'what he could not try is said, not only written down');
+  // No Python either: a notebook that never ran has no results, and nobody can say how good they are.
+  const programs = require('../src/main/craft/notebook/programs'), { python } = programs;
+  t.after(() => (programs.python = python));
+  programs.python = () => null;
+  b.answers.push({ tool: 'notebook', make: maker({ title: 'Pendulum', source: '# %% [markdown]\n# # Pendulum\n# How it swings.\n# %% shows: the time of one swing\nimport math\nprint(2 * math.pi * math.sqrt(1 / 9.81))' }) });
+  await b.tell('make a jupyter notebook that plots a pendulum');
+  await b.over();
+  assert.match(b.said().at(-1), /There’s no Python here, so I couldn’t run it: the results aren’t in it yet\.$/);
+  assert.equal(b.craft.list()[0].score ?? null, null);
   await b.tell('write an essay about foxes and build a fox in Blender');
   await b.over();
   assert.match(b.said().at(-1), /Essay about foxes.*ready\..*Blender isn’t on this PC/);
