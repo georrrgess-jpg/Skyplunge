@@ -3,6 +3,7 @@
 // beside it and never in its place, and a question in between changes nothing. The model hears it again after every
 // interruption, on a fresh page and every so many steps; and nothing is called done while a part of it is plainly open.
 const { leftOut, unsaid } = require('./asked');
+const { ticked } = require('./sense/ticked');
 
 const EVERY = 10; // turns without a word of it, and he is told again
 const MOST = 8; // things said on the way that are kept word for word
@@ -75,7 +76,7 @@ class Goal {
   /**
    * What of it is plainly open, although he wants to call it done. Each thing is brought up once.
    * @param now the trail: what was done  @param words with which he wants to finish  @param at how many things are done by now
-   * @returns { parts, values }
+   * @returns { parts, values, broken }: `broken` is what they had forbidden and what seems to have been done
    */
   open(now, words, at) {
     let trail = now;
@@ -94,7 +95,10 @@ class Goal {
       else if (at <= s.at && !telling(s.text).some((w) => said.has(w))) parts.push(s.text.replace(/[.!?\s]+$/, ''));
       else if (!parts.length) values.push(...unsaid(s.text, trail, words));
     }
-    return { parts: once(parts).slice(0, 2), values: once(values) };
+    // The whole wish, part by part. Only when nobody has changed it since: then its first words may no longer be what they want.
+    const { missing, broken } = known && !fixes.length ? ticked(this.text, trail, words) : { missing: [], broken: [] };
+    if (!parts.length && !values.length) parts.push(...missing);
+    return { parts: once(parts).slice(0, 2), values: once(values), broken: once(broken) };
   }
 }
 

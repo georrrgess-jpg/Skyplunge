@@ -6,7 +6,8 @@ const { assess, replaces } = require('./risk');
 const { INSTRUCTIONS, TOOL, notesFor } = require('./prompt');
 const { ApiError } = require('./openai');
 const { Thrift, LUNA, oneStep, leans } = require('./thrift');
-const { Pace, partsOf } = require('./pace');
+const { Pace } = require('./pace');
+const { outlineOf } = require('./sense/outline');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
 const { loading } = require('./loading');
@@ -1433,8 +1434,8 @@ class Agent extends EventEmitter {
         if (line) this.outside.add(line); // it goes nowhere either
       }
     }
-    const parts = texts.length && !this.underWay ? partsOf(texts.join(' ')) : [];
-    if (parts.length) context.push(`[Parts of this request: ${parts.map((p, i) => `${i + 1}. ${short(p, 80)}`).join('  ')}. Make them your plan.${pressing(parts).length ? ` First what is bound to a time: ${pressing(parts).join(', ')}.` : ''} What needs no screen goes into \`aside\` first and is done meanwhile.]`);
+    const { text: outline } = this.outlineFor(texts.length && !this.underWay ? texts.join(' ') : '');
+    if (outline) context.push(outline);
     // The goal once more after every interruption, on a fresh page and now and then, so that he does not lose sight of it.
     const cutInto = texts.length > 0 && this.interrupted;
     this.goalSent = this.goal.wanted({ turn: this.done, fresh: !this.previousId }) || cutInto;
@@ -1462,6 +1463,11 @@ class Agent extends EventEmitter {
       input.push({ role: 'user', content: [{ type: 'input_text', text: [...context, ...(texts.length ? texts : ['Continue.'])].join('\n') }, ...(this.carried || []), ...view.items] });
     }
     return input;
+  }
+
+  /** The parts of a longer wish, with what they are to keep to: see sense/outline.js. */
+  outlineFor(text) {
+    return outlineOf(text);
   }
 
   /** What the words that follow are to the job. */
@@ -2406,7 +2412,8 @@ class Agent extends EventEmitter {
         // The original request may still name items the user unchecked.
         // Never ask the model to put them back as "missing" work.
         if (cmd.op === 'done' && !this.refused && !this.trail.noReplay && this.request && this.tried) {
-          const { parts: missing, values } = this.goal.open(this.trail, cmd.text, this.doneSoFar);
+          const { parts: missing, values, broken } = this.goal.open(this.trail, cmd.text, this.doneSoFar);
+          if (broken.length) throw Object.assign(new Error(`Not said to the user yet: they said “${broken.join('” and “')}”, and it looks as if just that was done. If it was, undo it where that is possible and tell them plainly; if it was not, repeat the done.`), { pushedBack: true });
           if (values.length) throw Object.assign(new Error(`Not said to the user yet: ${values.map((v) => `“${v}”`).join(' and ')} from the request is in nothing you entered. If it is there after all, repeat the done. Otherwise put it in now.`), { pushedBack: true });
           if (missing.length) throw Object.assign(new Error(`Not said to the user yet: they also asked “${missing.join('” and “')}”, and nothing you did looks like that. If it is done after all, or cannot be done, say so with done. Otherwise do it now.`), { pushedBack: true });
         }
