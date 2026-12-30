@@ -84,6 +84,7 @@ async function everyone(t, options) {
   add('connections');
   add('drive');
   add('crew');
+  add('craft');
   add('deck');
   add('desk');
   add('dictation');

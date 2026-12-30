@@ -1,0 +1,39 @@
+name: Real programs
+
+# Tries Bob's tools with the real programs on a real Windows, one at a time and only when asked:
+#   gh api -X POST repos/OWNER/REPO/actions/workflows/programs.yml/dispatches -f ref=BRANCH -f 'inputs[only]=blender'
+# test/programs/NAME.ps1 installs what is needed (choco is there), test/programs/NAME.js does the test and puts pictures into test-output.
+on:
+  workflow_dispatch:
+    inputs:
+      only: { description: 'The name in test/programs, such as blender', required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  program:
+    name: Try ${{ inputs.only }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      ONLY: ${{ inputs.only }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - name: Install the program
+        shell: pwsh
+        run: |
+          if ($env:ONLY -notmatch '^[\w-]+$') { exit 1 }
+          if (Test-Path "test/programs/$env:ONLY.ps1") { & "test/programs/$env:ONLY.ps1" }
+      - name: Try it
+        shell: bash
+        run: |
+          mkdir -p test-output
+          node "test/programs/$ONLY.js"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "program-${{ inputs.only }}", path: test-output }

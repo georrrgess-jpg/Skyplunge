@@ -5,6 +5,9 @@ const { ORDER } = require('../jobs');
 const { clauses, unquoted } = require('./clauses');
 
 const KINDS = new Set(['web', 'pc', 'think', 'hands']);
+// What can be made inside other programs here, from ../parts/craft: { tools() => [{ key, makes }], wanted(text) => key or '' }
+let maker = null;
+const makes = (kind) => !!maker?.tools().some((t) => `craft:${t.key}` === kind);
 const MOST = 12;
 const HERE = /\b(?:files?|folders?|downloads|desktop|documents?|pictures folder|word|excel|power ?point|outlook|spreadsheet|sheet|workbook|slides?|notepad|window|program|app|pdfs?|rename|zip|unzip|inbox|(?:my|the|these|those) (?:photos|screenshots|invoices|receipts))\b/i;
 const ONLINE = /\b(?:website|online|price|cheapest|in stock|flights?|hotels?|trains?|restaurants?|shop|buy|book|reviews?|[\w-]+\.(?:com|org|net|io|co|ca|uk|de|fr))\b/i;
@@ -30,12 +33,18 @@ Example: find three hotels in Rome under 150, put them in an excel sheet, and ti
 2 pc after 1 | Hotel sheet | Make a new Excel sheet of the three hotels that were found, with name, price, rating and link
 3 pc | Tidy downloads | Tidy the Downloads folder: sort the files into folders by kind`;
 
+function brief() {
+  const tools = maker?.tools() || [];
+  if (!tools.length) return BRIEF;
+  return BRIEF.replace('hands  only', `craft:TOOL  something made in a program, by a specialist, without its window. TOOL is one of ${tools.map((t) => `${t.key} (${t.makes})`).join(', ')}\nhands  only`);
+}
+
 /** @param begun numbers of those that are under way already  @returns [{ n, kind, title, text, after: [numbers] }], in an order in which every job comes after those that it waits for; [] when the reply makes no sense */
 function parse(reply, begun = []) {
   const out = [];
   for (const line of String(reply).split('\n')) {
-    const m = /^\s*(\d{1,2})[.):]?\s+(\w+)(?:\s+after\s+([\d,\s&and]+?))?\s*\|\s*([^|]{2,80}?)\s*\|\s*(.{3,})$/i.exec(line);
-    if (!m || !KINDS.has(m[2].toLowerCase()) || begun.includes(Number(m[1])) || out.some((j) => j.n === Number(m[1]))) continue;
+    const m = /^\s*(\d{1,2})[.):]?\s+([\w:-]+)(?:\s+after\s+([\d,\s&and]+?))?\s*\|\s*([^|]{2,80}?)\s*\|\s*(.{3,})$/i.exec(line);
+    if (!m || !(KINDS.has(m[2].toLowerCase()) || makes(m[2].toLowerCase())) || begun.includes(Number(m[1])) || out.some((j) => j.n === Number(m[1]))) continue;
     const opening = /^(.{3,}?)\s*\|\s*((?:search|go)\s+\S.*)$/i.exec(m[5]), kind = m[2].toLowerCase();
     out.push({ n: Number(m[1]), kind, title: m[4], text: (opening ? opening[1] : m[5]).trim().slice(0, 2000), ...(opening && kind === 'web' ? { opening: opening[2].slice(0, 400) } : {}), after: [...new Set((m[3]?.match(/\d+/g) || []).map(Number))] });
   }
@@ -82,7 +91,7 @@ function simple(text) {
   return parts.map((p, i) => ({ n: i + 1, kind: kindOf(p), title: '', text: p.charAt(0).toUpperCase() + p.slice(1), after: [] }));
 }
 /** Whether the words really say what it takes; kindOf() has an answer for everything. */
-const evident = (p) => HERE.test(p) || ONLINE.test(p) || KNOWN.test(p);
+const evident = (p) => !!maker?.wanted(p) || HERE.test(p) || ONLINE.test(p) || KNOWN.test(p);
 
 /**
  * The first step of a job on the web that begins with looking for something: the search itself. Then the first page is there
@@ -98,6 +107,8 @@ function openingOf(text) {
 /** What one single wish takes, by its words alone. */
 function kindOf(text) {
   text = unquoted(text);
+  const tool = maker?.wanted(text);
+  if (tool && makes(`craft:${tool}`)) return `craft:${tool}`;
   if (/\b(?:draw|paint|sketch|play (?:a |the )?(?:game|level)|drag)\b/i.test(text)) return 'hands';
   const here = HERE.test(text);
   if (here) return 'pc';
@@ -106,4 +117,4 @@ function kindOf(text) {
   return 'pc';
 }
 
-module.exports = { BRIEF, parse, simple, kindOf, openingOf, MOST, HERE, ONLINE, KNOWN };
+module.exports = { BRIEF, brief, set maker(m) { maker = m; }, get maker() { return maker; }, parse, simple, kindOf, openingOf, MOST, HERE, ONLINE, KNOWN };

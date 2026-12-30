@@ -7,7 +7,10 @@ const MECHANICS = require('./know/mechanics');
 const { BROWSER, inBrowser, onDesktop } = require('./know/where');
 const { known: asKnown, ofPC } = require('./know/said');
 
-const PROGRAMS = ['google', 'code', 'web', 'make', 'work', 'office', 'windows'].flatMap((f) => require(`./know/${f}`).programs);
+// These come first and in this order, as two of them may know the same title; every other file in ./know that has `programs` follows by itself.
+const FIRST = ['google', 'code', 'web', 'make', 'work', 'office', 'windows'];
+const MORE = require('fs').readdirSync(require('path').join(__dirname, 'know')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).filter((f) => !FIRST.includes(f)).sort();
+const PROGRAMS = [...FIRST, ...MORE].flatMap((f) => require(`./know/${f}`).programs || []);
 const BY_EXE = new Map(PROGRAMS.flatMap((p) => (p.exe || []).map((exe) => [exe, p.key])));
 const PAGES = PROGRAMS.filter((p) => p.page).sort((a, b) => !!b.first - !!a.first); // "How to use Google Calendar - YouTube" is a video
 const TITLES = PROGRAMS.filter((p) => p.title);

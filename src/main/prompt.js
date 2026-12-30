@@ -141,7 +141,7 @@ Sound like a thoughtful person and not like a brochure: say what is concrete and
     asked: /\b(?:research|find out|compare|look (?:it |this |that )?up|look into|cheapest|best|reviews?|latest|sources?|prices?)\b/i,
     text: `Good research: open the sources, never answer from search snippets alone when it matters. Say where a figure comes from and how recent it is. If you are unsure or sources disagree, say so.`,
   },
-  ...PACKS.filter((p) => p.when && p.section).map((p) => ({ key: p.name, ...(p.when === 'interrupted' ? { interrupted: true } : { asked: p.when }), text: p.section.trim() })),
+  ...PACKS.filter((p) => p.when && p.section).map((p) => ({ key: p.name, ...(p.when === 'interrupted' ? { interrupted: true } : { asked: p.when }), get text() { return p.section.trim(); } })),
   ...PACKS.flatMap((p) => p.notes || []),
 ];
 

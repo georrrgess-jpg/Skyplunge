@@ -27,6 +27,7 @@ module.exports = (ctx) => {
     browserlink: { quiet: true, all: () => parts().browserlink?.list?.() || [], drop: (id) => parts().browserlink.drop(id) },
     manuscript: { all: () => parts().manuscript?.list?.() || [], drop: (id) => parts().manuscript.drop(id) },
     signature: { quiet: true, all: () => parts().pdf?.list?.() || [], drop: () => parts().pdf.drop() }, // “delete that” never means it, “delete my signature” does
+    craft: { quiet: true, all: () => parts().craft?.list?.().map((p) => ({ id: p.id, name: `how I made “${p.title}”` })) || [], drop: (id) => parts().craft.drop(id) }, // the files stay
     programs: { quiet: true, all: () => parts().programs?.list?.() || [], drop: (id) => parts().programs.drop(id) },
     calendar: { all: () => parts().calendar?.list(), drop: (id) => parts().calendar.drop(id) },
     movies: { all: () => parts().movies?.list(), drop: (id) => parts().movies.drop(id) },

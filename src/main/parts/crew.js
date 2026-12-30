@@ -260,6 +260,7 @@ module.exports = (ctx) => {
   // --- beginning ---------------------------------------------------------------------------------
   /** @param options { own, after: [jobs], carry, group } @returns the job */
   function start({ kind, title = '', text, opening = '' }, options = {}) {
+    if (kind.startsWith('craft:') && ctx.parts.craft) return ctx.parts.craft.start(kind.slice(6), text, { title, ...options });
     if (kind === 'hands' || (kind === 'pc' && !able())) {
       const { after, group } = options;
       return jobs.lineUp(text, { title, after, group, note: options.carry || '', polite: !options.now });
@@ -303,7 +304,7 @@ module.exports = (ctx) => {
       jobs.planning.add(job);
       jobs.show();
       try {
-        const input = [{ role: 'developer', content: [{ type: 'input_text', text: planner.BRIEF }] }, { role: 'user', content: [{ type: 'input_text', text: first.size ? `${text}\n\n[Under way already, so leave it out and begin with number 2; others may come after 1: 1 ${lead.kind} | ${lead.text}]` : text }] }];
+        const input = [{ role: 'developer', content: [{ type: 'input_text', text: planner.brief() }] }, { role: 'user', content: [{ type: 'input_text', text: first.size ? `${text}\n\n[Under way already, so leave it out and begin with number 2; others may come after 1: 1 ${lead.kind} | ${lead.text}]` : text }] }];
         list = planner.parse(await ctx.parts.web.think(job, { input, reasoning: { effort: 'none' } }, { signal: ctl.signal, asked: text, stuck: 0, kind: 'crew' }), [...first.keys()]);
       } catch (e) {
         if (!ctl.signal.aborted) console.error('Not split:', e.message);
@@ -1120,7 +1121,7 @@ module.exports = (ctx) => {
     desk?.uia.close();
     eyes?.uia.close();
   });
-  const api = { broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
+  const api = { broken, goOnWith, pace, desk: theDesk, start, split, hear, asking, ask: (question, signal, job) => asking.ask(question, signal, job), goOnFrom, moveBehind, canMove, changed, able, view, handlers, live, past, openPage, taken, again, saving: () => writing };
   agent.crew = packs.crew.crew = api;
   return api;
 };
