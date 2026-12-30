@@ -115,6 +115,12 @@ test('whatever he keeps has a name when he asks about deleting it', async (t) =>
   assert.doesNotMatch(pack.find('craft: how I made “Red fox”'), /undefined/);
 });
 
+test('work in their code project or their Drive that was cut off is looked at first, and not simply begun again', () => {
+  const { broken } = require('../src/main/crew/resume'), job = (more) => [{ id: 1, title: 'Committing in shop', ask: 'commit and push it', kind: 'craft', begun: true, ...more }];
+  assert.deepEqual([broken(job({ tool: '' })).go.length, broken(job({ tool: '' })).check.length], [0, 1]);
+  assert.deepEqual([broken(job({ tool: 'picture' })).go.length, broken(job({ tool: 'picture' })).check.length], [1, 0], 'a new thing in a folder of its own');
+});
+
 test('the privacy page names the new things that he keeps and sends, and every catalogue that hears of a search', () => {
   const page = fs.readFileSync(path.join(__dirname, '../src/renderer/home/privacy.js'), 'utf8'), polite = fs.readFileSync(path.join(__dirname, '../src/main/scholar/polite.js'), 'utf8');
   const asked = Object.keys(new Function(`return ${/const GAP = (\{[^}]+\})/.exec(polite)[1]}`)()), names = { 'api.crossref.org': 'Crossref', 'api.openalex.org': 'OpenAlex', 'export.arxiv.org': 'arXiv', 'eutils.ncbi.nlm.nih.gov': 'PubMed', 'api.semanticscholar.org': 'Semantic Scholar', 'openlibrary.org': 'Open Library' };
