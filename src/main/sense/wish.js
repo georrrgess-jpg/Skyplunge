@@ -205,6 +205,7 @@ function tidy(out) {
     const has = next && !p.when.length && HAS.exec(p.text), points = has && THAT.exec(next.text);
     if (points) {
       next.text = `${points[0]} (${has[2].trim()})${next.text.slice(points[0].length)}`;
+      next.points = true;
       p.text = p.text.slice(0, has.index);
       if (!p.text) { all.splice(n--, 1); continue; }
     }
