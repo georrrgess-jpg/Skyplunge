@@ -11,7 +11,7 @@ function manifest(target) {
   const common = {
     manifest_version: 3,
     name: 'Bob for Browser',
-    version: '8.1.0',
+    version: '8.2.0',
     description: 'Let Bob on this PC work on the sites you choose. He asks before he sends, buys or deletes, and one press stops him.',
     incognito: 'not_allowed',
     permissions: ['nativeMessaging', 'tabs', 'storage', 'scripting', 'contextMenus'],
@@ -31,7 +31,8 @@ function manifest(target) {
     browser_specific_settings: {
       gecko: {
         id: 'bob-browser@skyplunge.com', strict_min_version: '140.0',
-        data_collection_permissions: { required: ['none'] },
+        // What he is asked about leaves the browser for Bob, and part of it may go on to OpenAI. See README.md.
+        data_collection_permissions: { required: ['websiteContent', 'browsingActivity'] },
       },
     },
   };

@@ -7,7 +7,7 @@ const bobSites = (() => {
   // Keep the exclusions in Bob's spaces/safe.js even in a standalone build.
   const KINDS = {
     bank: 'a banking site', payment: 'a payment site', health: 'a health site', password: 'a password manager',
-    id: 'a government ID site', signin: 'a sign-in site',
+    id: 'a government ID site', signin: 'a sign-in site', tax: 'a tax site', credit: 'a site about your credit',
   };
   const HOSTS = [
     ['bank', /(?:^|[.-])(?:sparkasse|raiffeisen|bnp|banque)/i],
@@ -25,6 +25,13 @@ const bobSites = (() => {
     ['password', /(?:^|\.)passwarden\./i],
     ['signin', /(?:^|[.-])(?:myaccount|account\.(?:live|microsoft))/i],
     ['signin', /(?:^|\.)(?:account|konto|kundenkonto|anmelden|anmeldung|connexion|inloggen)\.[^.]+\.|^id\.[^.]+\.[a-z]+$/i],
+    // Whole names of their own from here on, so that no ordinary word in an address is taken for one of them.
+    ['tax', /(?:^|\.)(?:finanzonline\.bmf\.gv\.at|belastingdienst\.nl|skatteverket\.se|skatteetaten\.no|skat\.dk|vero\.fi|agenziaentrate\.gov\.it|(?:sede\.)?agenciatributaria\.(?:gob\.)?es|portaldasfinancas\.gov\.pt|receita\.fazenda\.gov\.br|incometax\.gov\.in|cra-arc\.gc\.ca|ato\.gov\.au|ird\.govt\.nz|ros\.ie|revenue\.ie|podatki\.gov\.pl|nalog\.(?:ru|gov\.ru)|freetaxusa\.com|taxact\.com|taxslayer\.com|eftps\.gov|wiso-steuer\.de|taxfix\.de|smartsteuer\.de)$/i],
+    ['credit', /(?:^|\.)(?:experian|equifax|transunion|creditkarma|annualcreditreport|myfico|clearscore|checkmyfile|noddle|schufa|meineschufa|creditreform|crif|ksv)\.(?:com?(?:\.[a-z]{2})?|de|at|ch|it|ie|es|ca|in)$/i],
+    ['bank', /(?:^|\.)(?:regions\.com|53\.com|huntington\.com|mtb\.com|marcus\.com|mercury\.com|brex\.com|synchrony\.com|syf\.com|firstdirect\.com|virginmoney\.com|kbc\.be|belfius\.be|argenta\.be|sbi\.co\.in|kotak\.com|cimb\.com(?:\.my)?|dbs\.com(?:\.sg)?|ocbc\.com|uob\.com\.sg|uobgroup\.com|fnb\.co\.za|absa\.co\.za|banorte\.com|sicredi\.com\.br|sicoob\.com\.br|postepay\.it|swissquote\.(?:ch|com)|viseca\.ch|cembra\.ch|neon-free\.ch|yuh\.com|cler\.ch|bcv\.ch|bcge\.ch|valiant\.ch|migrosbank\.ch|gkb\.ch|sgkb\.ch|lukb\.ch|bekb\.ch|nordnet\.(?:se|no|dk|fi)|avanza\.se)$/i],
+    ['payment', /(?:^|\.)(?:twint\.ch|swish\.nu|satispay\.com|lydia-app\.com|bizum\.es|razorpay\.com|authorize\.net|cybersource\.com|worldpay\.com|globalpayments\.com)$/i],
+    ['health', /(?:^|\.)(?:monespacesante\.fr|gesundheitsinformation\.de|gematik\.de|elga\.gv\.at|optum\.com|optumrx\.com|express-scripts\.com|humana\.com|onemedical\.com|myuhc\.com|goodrx\.com|forhims\.com|hims\.com|patientslikeme\.com|1177\.se|sundhed\.dk|helsenorge\.no|kanta\.fi|css\.ch|swica\.ch|helsana\.ch|sanitas\.com|visana\.ch|kpt\.ch|assura\.ch|concordia\.ch|groupemutuel\.ch|sympany\.ch|medbase\.ch)$/i],
+    ['signin', /(?:^|\.)(?:icloud\.com(?:\.cn)?|(?:appleid|iforgot|idmsa)\.apple\.com)$/i],
     ['payment', /(?:^|[.-])(?:pay|payments?|stripe|credit)[.-]/i],
     ['bank', /(?:^|[.-])(?:pnc|hsa|boa|bofa|financial|finance)[.-]/i],
     ['health', /(?:^|[.-])(?:pharmacy|care|insurance)[.-]/i],
@@ -45,10 +52,18 @@ const bobSites = (() => {
     'kontostand|ums[aä]e?tze|[uü]e?berweisung(?:en)?|virements?|transferencias?|bonific[io]|medikamente|befunde?|ordonnances?',
     'sso|saml2?|two-(?:factor|step)(?:-[a-z]+)?|2-step(?:-[a-z]+)?|recovery-codes|api-?keys|(?:personal-)?access-tokens|tokens',
   ].join('|') + ')$', 'iu');
+  // The same words with others around them, "kunden-einloggen" or "войти-в-кабинет". Only those that nobody uses for
+  // anything else, and only in something short: "how to enter history" is a headline in Russian too.
+  const PHRASES = /(?:^|-)(?:einloggen|kundenlogin|kundenanmeldung|se-connecter|iniciar-sesi[oó]n|inicio-de-sesi[oó]n|inloggen|iniciar-sess[aã]o|zaloguj-si[eę]|logga-in|logg-inn|log-ind|kirjaudu-sis[aä][aä]n|p[rř]ihl[aá]sit-se|giris-yap|giriş-yap|đăng-nhập|online-?banking|e-?banking)(?:-|$)/iu;
+  const LETTERS = /(?:^|-)(?:войти|вход-в|авторизац[а-я]+|личный-кабинет|увійти|особистий-кабінет|банковск[а-я]+|медицинск[а-я]+)(?:-|$)|парол[а-я]?(?:-|$)|登录|登錄|登入|帳號|账户|账号|ログイン|サインイン|会員登録|로그인|비밀번호|결제|تسجيل-الدخول|كلمة-المرور|התחברות|סיסמה|σύνδεση|κωδικός|เข้าสู่ระบบ|รหัสผ่าน|लॉग-?इन|पासवर्ड/iu;
+  const within = (s) => {
+    const words = s.trim().replace(/\.(?:html?|php|aspx?|jsp|do)$/i, '').replace(/[\s_+-]+/g, '-');
+    return words.split('-').length <= 4 && words.length <= 40 && (PHRASES.test(words) || LETTERS.test(words));
+  };
   const exactly = (s) => EXACT.test(s.trim().replace(/\.(?:html?|php|aspx?|jsp|do)$/i, '').replace(/[\s_+-]+/g, '-'));
   const HEADLINE = 5; // words; a page of an account is called something shorter
   const counted = (s) => (s.match(/[\p{L}\p{N}]+/gu) || []).length;
-  const tells = (s) => DOES.test(s) || exactly(s) || LOCAL.test(s) || (ABOUT.test(s) && counted(s) < HEADLINE);
+  const tells = (s) => DOES.test(s) || exactly(s) || within(s) || LOCAL.test(s) || (ABOUT.test(s) && counted(s) < HEADLINE);
 
   /** The origin of a page Bob could work on at all, or ''. Only https, only names that are found on the internet. */
   function originOf(address) {

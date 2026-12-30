@@ -47,7 +47,8 @@ function marksOnPage(request) {
       const id = nodes.push(node) - 1, linked = !!node.parentElement.closest('a[href]'), was = now.text.length;
       for (let i = 0; i < data.length; i++) {
         if (/\s/.test(data[i])) { now.gap = true; continue; }
-        if (/[\u00ad\u200b-\u200f\u2060\ufeff]/.test(data[i])) continue;
+        // Letters nobody sees, and those that turn the order of the others around.
+        if (/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\x00-\x08\x0e-\x1f\x7f-\x9f]/.test(data[i])) continue;
         if (now.gap && now.text) now.text += ' ', now.node.push(-1), now.at.push(0);
         now.gap = false;
         now.text += data[i], now.node.push(id), now.at.push(i);
@@ -55,10 +56,14 @@ function marksOnPage(request) {
       if (linked) now.link += now.text.length - was;
       letters += now.text.length - was;
     }
+    // Bob puts what comes from outside between <<< and >>>, so a page must not be able to write these itself. Letter for
+    // letter, so that every place in a block stays the same; what is kept here for finding the words is not touched.
+    const calmed = (s) => s.replace(/<{3,}/g, (m) => '‹'.repeat(m.length)).replace(/>{3,}/g, (m) => '›'.repeat(m.length));
+    const hidden = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\x00-\x1f\x7f-\x9f]/g;
     const head = (el) => !!el.closest('h1,h2,h3,h4,h5,h6,[role=heading],legend,caption,dt,th');
     const good = blocks.filter((b) => b.text.length > 1 && !secret.test(b.text) && !(b.link > b.text.length * 0.7 && !/[.!?]["”’)]*$/.test(b.text)));
     globalThis[key] = { doc, url, nodes, blocks: good, root };
-    return { ok: true, url: location.href, title: document.title.slice(0, 300), lang: (document.documentElement.lang || '').slice(0, 12), cut, blocks: good.map((b) => [head(b.box) ? 'h' : 'p', b.text]) };
+    return { ok: true, url: location.href, title: calmed(document.title.replace(hidden, '').slice(0, 300)), lang: (document.documentElement.lang || '').slice(0, 12), cut, blocks: good.map((b) => [head(b.box) ? 'h' : 'p', calmed(b.text)]) };
   }
   if (op !== 'mark') return denied;
 
