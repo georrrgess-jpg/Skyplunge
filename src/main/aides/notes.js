@@ -25,23 +25,29 @@ function facts(dir) {
 }
 
 /**
+ * What other AIs have reported stands in the notes too, and those who open the folder take the notes for the user's word. So nothing
+ * in there can end Bob's part early, nor call for another file, as “@~/some/file” does in CLAUDE.md.
+ */
+const tame = (s) => s.replace(/<!--/g, '< !--').replace(/-->/g, '-- >').replace(/(^|[\s(])@(?=[~./\\]|[a-z]:|\S*\.\.)/gim, '$1@ ');
+
+/**
  * The notes. Short on purpose: what stands in such a file is read anew with every request.
  * @param o { dir: '' for a project without code, now }
  */
 function handover(p, { dir = '', now = Date.now() } = {}) {
   const n = next(p), f = dir ? facts(dir) : [], open = p.questions.filter((q) => !q.answer), done = p.steps.filter((s) => s.state === 'done'), rest = p.steps.filter((s) => !over(s));
   const part = (title, lines) => (lines.length ? `## ${title}\n${lines.join('\n')}` : '');
-  return [
+  return tame([
     `# ${p.title}`, p.goal,
     part('How to run it', f),
     part('Decided, please keep to it', p.decisions.map((d) => `- ${d.text}`)),
-    part('Done', done.map((s) => `- ${s.title}${s.result ? `: ${s.result.replace(/\s+/g, ' ').slice(0, 200)}` : ''}`)),
+    part('Done, as it was reported', done.map((s) => `- ${s.title}${s.result ? `: ${s.result.replace(/\s+/g, ' ').slice(0, 200)}` : ''}`)),
     part('Next', n.step ? [`${n.step.title}, by ${n.step.who === 'you' ? 'the user' : n.step.who === 'bob' ? 'Bob' : nameOf(n.step.who).replace(/^me, with /, 'Bob with ')}.`, n.step.what, n.step.check && `It is right when: ${n.step.check}`].filter(Boolean) : ['Nothing. All steps are done.']),
     part('After that', rest.filter((s) => s !== n.step).map((s) => `- ${s.title}`)),
     part('Open questions, not to be decided alone', open.map((q) => `- ${q.text}`)),
     dir ? part('Ways of working', ['- Make the smallest change that does the job, and leave the rest as it is.', f.some((x) => /Tests/.test(x)) ? '- Run the tests before you say that it is done. Do not weaken or skip one to make it pass.' : '- Add a test for what you change, if that is possible without new dependencies.', '- Never write passwords or keys into files.']) : '',
     `State of ${day(now)}.`,
-  ].filter(Boolean).join('\n\n');
+  ].filter(Boolean).join('\n\n'));
 }
 
 /** The text of the file with Bob's part put in or renewed; everything else stays as it is, letter for letter. */
