@@ -90,8 +90,9 @@ async function prepare({ ctx, request, project, after = [], signal, step = () =>
   let works = [];
   if (SOURCED.test(request) && !UNSOURCED.test(request) && !/^(?:cv|letter|exam)$/.test(kind) && (!project || /\b(?:sources?|references?|citations?|literature)\b/i.test(request))) {
     step('Looking for sources. Only the search words leave this PC');
-    const { forWriting } = scholar || require('../../scholar');
-    const got = await forWriting({ request: project ? `${project.brief} ${request}` : request, fetch: ctx.fetch || globalThis.fetch, signal, step }).catch((e) => { if (signal?.aborted) throw e; return null; });
+    // Bob's own part shares one line for each catalogue with everything else that asks there.
+    const about = project ? `${project.brief || project.title || ''} ${request}` : request, part = !scholar && ctx.parts?.scholar;
+    const got = await (part ? part.forWriting(about, { signal, step }) : (scholar || require('../../scholar')).forWriting({ request: about, fetch: ctx.fetch || globalThis.fetch, signal, step })).catch((e) => { if (signal?.aborted) throw e; return null; });
     if (got?.works?.length) (works = got.works), (own += `\n${got.bib}`), out.push(got.given);
     else { out.push('No sources could be found just now. Cite nothing; write [[source for …]] where one is needed.'); tells.push('I couldn’t find sources just now, so I marked the places where one belongs.'); }
   }

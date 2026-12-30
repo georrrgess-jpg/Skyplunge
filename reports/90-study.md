@@ -14,7 +14,7 @@ Branch `claude/bob90-study`. Nothing here was tried with a real model, on Window
 "Analyse penguins.csv" · "Make a Jupyter notebook on the central limit theorem" · "Do a regression on cars.csv" · "Use a log scale" · "Write a lab report in LaTeX about my pendulum" · "Make beamer slides on binary search" · "Create an exam in LaTeX on derivatives, 30 points, with solutions" · "Make Anki cards from my cell notes" · "Put them into Anki" · "Find papers about naps and memory" · "Cite the second one in APA" · "Is this reference real: …" · "What's in my Zotero about sleep?" · "Give me the LaTeX for the integral from zero to pi of sine x squared" · "Graph sine of 2x in Desmos" · "Draw a parabola with sliders in GeoGebra"
 
 ## Tried with real programs (Linux, in the cloud)
-20 jobs in `test/jobs/study` go through the real maker, programs and critic; what a model would answer is written by hand. `node test/jobs/study/run.js` makes them all. I looked at every chart and page of the good ones.
+20 jobs in `test/jobs/study` go through the real maker, programs and critic; what a model would answer is written by hand. `node test/jobs/study/run.js` makes them all. Every chart and page of the good ones was looked at; of the cards one sheet of eight for each deck, though all were rendered.
 
 | | Program | Jobs |
 |---|---|---|
@@ -33,7 +33,8 @@ What looking brought to light and is mended: an exam whose points counted twice;
 The code is checked against a list made from the real libraries (112 modules), and a second wall inside Python refuses the network, other programs and files outside its folder. It is not a sandbox of the system. LaTeX: a list of commands, shell escape off, no reading outside the folder.
 
 ## Numbers
-SUITE
+- Whole logic suite: 7,346 passed, 25 failed, 20 cancelled, 17 skipped. 22 failures in the `detective` files (the SQLite of this Node is too old) and all 20 cancelled `proof-*` tests are the same without this work. `sense` was mine and is mended; `crew-results` failed once under load and passed three times alone. **Still red: `self.test.js`**, as the core's `critic`, `craftOk` and `craftPlaces` have no words yet; the stream `critic` has them. The suite was not run again as a whole after the last mending, only the tests around it.
+- Citations against the official styles, 50 works, entry and mention in the text: APA 100 of 100, MLA 97, Chicago 97 and 94, Harvard 97; entry only: IEEE 49 of 50, Vancouver 50. What differs is listed in `test/scholar-cite.test.js`. Titles keep the capitals of the catalogue, also in APA, which wants small ones.
 - 60 wishes for each tool arrive there with all of Bob's parts listening (`test/study-who.test.js`); 60 others for each are left alone by it.
 
 ## Not tried, and open
@@ -47,5 +48,6 @@ SUITE
 
 ## Changed outside my files
 - `craft/index.js`, `craft/maker.js`, `parts/craft.js`: a tool may have `prepare` (look at what was named before anything is asked) and hands `ready` to check, make and measure; `made.tells` are lines for the user; grave findings of the kept version are told. **Other streams changed `maker.js` too: join by hand.**
+- `packs/craft.js`: plain "flashcards" no longer brings up the makers, only Anki and Quizlet. `features.js`: four names for the new tools.
 - `guides.js`: a know file may add lines to a program from another file (`adds`).
 - `video/phrases.js`: "lecture 2 notes" is no video. `settings.js`, `self/words.js`: `scholarTold`. `test/all-parts.js`: `scholar`, `formulas`.
