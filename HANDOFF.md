@@ -25,7 +25,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 8.3.0, from commit `5ad9b9e` (Windows run 52799251875, 62 of 62, one job only when repeated) |
-| Version in this checkout | 8.3.0, published as [v8.3.0](https://github.com/georrrgess-jpg/Skyplunge/releases/tag/v8.3.0) from `5ad9b9e`. The shared branch holds it once `claude/busy-lovelace-ifr3ld` has been merged into it |
+| Version in this checkout | 8.3.0, published as [v8.3.0](https://github.com/georrrgess-jpg/Skyplunge/releases/tag/v8.3.0) from `5ad9b9e`. The shared branch holds it |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -205,14 +205,14 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 
 ### 2026-12-30, Bob 8.3.0 is published
 
-- Branch and last commit: `claude/busy-lovelace-ifr3ld`. Nothing of it is on the shared branch or on `bob-browser-source` (which needs the extension 8.2.0).
+- Branch and last commit: `claude/busy-lovelace-ifr3ld`. Since the owner's yes the shared branch holds it, and `bob-browser-source` the extension 8.2.0. What that builds is byte for byte what this source builds.
 - Done: the four phases of an audit of 8.2, about two hundred places. See [the review](BOB-8.3-REVIEW.md).
 - Not done: the points under “Left for later” in the review, and the proposal for pages that overlap, which is for the owner to decide.
 - Tested: Windows run 52799251875 on `5ad9b9e`, 62 of 62; `windows-music` only when repeated, since the sound on that machine stood still. With Node 24 on Linux 7,326 logic tests, 5 skipped, and 400 of 400 Home checks. Later commits change only notes. A release takes that run and that commit.
 - Not checked: anything with a real key, account, mailbox or a second monitor; the list is in the review.
 - Watch out for: Windows scripts that open Chrome (`windows-web`, `windows-brain`) or wait for a window of their own (`windows-skills`, `windows-write`, `windows-quicker`) fail now and then on a slow machine and pass when repeated.
 - Published from Windows run 52799251875; size and SHA-256 of the download match what GitHub shows. Not installed on a real PC.
-- Next step: the shared branch, then `bob-browser-source`, each with the owner's yes. A new update begins from 8.3.0.
+- Next step: a new update begins from the shared branch.
 
 ### 2026-12-29, Bob 8.2.0 is published
 
