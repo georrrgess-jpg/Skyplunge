@@ -42,7 +42,7 @@ class Browser {
     this.statusOnly = statusOnly;
     this.partition = statusOnly ? 'bob-trip-status' : PARTITION;
     this.session = sessions.fromPartition(this.partition);
-    this.gate = new Gate({ allow, resolve: async (host) => (await this.session.resolveHost(host)).endpoints.map((e) => e.address) });
+    this.gate = new Gate({ allow, online: () => require('electron').net.isOnline(), proxied: async (url) => !/^\s*DIRECT\b/i.test(await this.session.resolveProxy(url)), resolve: async (host) => (await this.session.resolveHost(host)).endpoints.map((e) => e.address) });
     this.busy = new Map(); // webContents id -> requests under way, with when they began
     this.transfers = new Downloads(this);
     this.guard();

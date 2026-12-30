@@ -58,6 +58,39 @@ test('no address of this PC or the home network, however it is written', () => {
   assert.deepEqual(['https://www.shop.co.uk/x', 'my.bank.com', 'http://127.0.0.1:80/', 'acme.com:8080'].map(siteOf), ['shop.co.uk', 'bank.com', '127.0.0.1', 'acme.com']);
 });
 
+test('a name is looked up before each visit: it cannot turn into the router later, or while nobody can look it up', async () => {
+  const { Gate } = require('../src/main/web/address');
+  let now = 0, answers = [], asked = 0, proxied = false, online = true;
+  const gate = new Gate({ now: () => now, wait: 1, proxied: async () => proxied, online: () => online, resolve: async () => {
+    asked++;
+    const got = answers.length > 1 ? answers.shift() : answers[0];
+    if (got instanceof Error) throw got;
+    return got;
+  } });
+  const go = async (...list) => ((answers = list), (now += 2000), gate.check('https://shop.example/x', { frame: true }));
+  const gone = new Error('net::ERR_NAME_NOT_RESOLVED');
+  assert.equal(await go(['93.184.216.34']), '');
+  assert.match(await go(['192.168.1.1']), /on this PC or network/, 'two seconds later it is the router');
+  assert.match(await go(['93.184.216.34', 'fe80::1']), /on this PC or network/);
+  // Many things from one host at once are one question.
+  asked = 0;
+  answers = [['93.184.216.34']];
+  now += 2000;
+  assert.deepEqual(await Promise.all(Array.from({ length: 50 }, () => gate.check('https://shop.example/a.png'))), Array(50).fill(''));
+  assert.equal(asked, 1);
+  // Not found, and what is said of it stays as it was.
+  assert.equal(await go(gone), 'there is no such site');
+  assert.equal(await go([]), 'there is no such site');
+  assert.equal(await go(gone, ['93.184.216.34']), '', 'a short hiccup is asked again');
+  assert.match(await go(gone, ['10.0.0.1']), /on this PC or network/);
+  online = false;
+  assert.equal(await go(gone), 'there is no connection to the internet');
+  // In an office the proxy looks names up, and the PC itself often cannot.
+  proxied = online = true;
+  assert.equal(await go(gone), '');
+  assert.match(await go(['10.0.0.1']), /on this PC or network/);
+});
+
 test('what is read behind a sign-in is not carried elsewhere', () => {
   assert.ok(fromRequest('road bike 600', 'Find a road bike under 600'));
   assert.ok(!fromRequest('ZX81-7734', 'How many orders do I have'));

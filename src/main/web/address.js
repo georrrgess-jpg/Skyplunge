@@ -41,13 +41,20 @@ function problem(url, { frame = false } = {}) {
   return '';
 }
 
+const AGAIN_MS = 1000; // a page asks for a hundred things of one host at once
+const RETRY_MS = 300;
+
 /**
- * The same with the name looked up, as a public name can stand for a private address.
+ * The same with the name looked up, as a public name can stand for a private address. The browser looks names up in the same
+ * place as `resolve` and remembers them there. An answer is not kept here for long: a name that stood for a public address
+ * a minute ago may stand for the router by now.
  * @param resolve (host) => addresses
+ * @param proxied (url) => whether a proxy fetches it. Then names are its business, and this PC may not be able to look them up.
+ * @param online () => whether there is a network at all, for the words only
  */
 class Gate {
-  constructor({ resolve, allow = [], now = Date.now }) {
-    Object.assign(this, { resolve, allow: new Set(allow), now });
+  constructor({ resolve, proxied = () => false, online = () => true, allow = [], now = Date.now, wait = RETRY_MS }) {
+    Object.assign(this, { resolve, proxied, online, allow: new Set(allow), now, wait });
     this.known = new Map();
   }
 
@@ -59,15 +66,28 @@ class Gate {
     const host = new URL(url).hostname.replace(/^\[|\]$/g, '');
     if (net.isIP(host)) return '';
     const known = this.known.get(host);
-    if (known && this.now() - known.at < 60e3) return known.why;
-    return this.resolve(host).then(
-      (ips) => (ips.some(isNear) ? 'that name stands for an address on this PC or network' : ''),
-      () => '', // a name that cannot be looked up here leads nowhere, or is looked up by a proxy
-    ).then((found) => {
-      if (this.known.size > 2000) this.known.clear();
-      this.known.set(host, { why: found, at: this.now() });
-      return found;
-    });
+    if (known && this.now() - known.at < AGAIN_MS) return known.why;
+    const entry = { at: this.now(), why: this.look(host, url) };
+    if (this.known.size > 2000) this.known.clear();
+    this.known.set(host, entry);
+    entry.why.then((why) => Object.assign(entry, { why, at: this.now() }));
+    return entry.why;
+  }
+
+  /** A name that cannot be looked up is not let through: the next moment it could stand for something at home. */
+  async look(host, url) {
+    let ips = [], trouble = '';
+    for (let tries = 0; tries < 2 && !ips.length; tries++) {
+      if (tries) await new Promise((done) => setTimeout(done, this.wait));
+      try {
+        ips = await this.resolve(host);
+      } catch (e) {
+        trouble = String(e?.message || e);
+        if (await Promise.resolve(url).then(this.proxied).catch(() => false)) return '';
+      }
+    }
+    if (ips.length) return ips.some(isNear) ? 'that name stands for an address on this PC or network' : '';
+    return /INTERNET_DISCONNECTED/.test(trouble) || !this.online() ? 'there is no connection to the internet' : 'there is no such site';
   }
 }
 
