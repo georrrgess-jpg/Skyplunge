@@ -153,7 +153,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
       if (!same('question', job.question)) {
         question.hidden = !job.question;
         if (job.question) {
-          const reply = (yes) => tried(() => busy(answers, () => ask('crew', 'reply', { id: job.question.id, yes }))), answers = ui.acts({ other: button('No', reply(false)), main: button('Yes', reply(true), 'main') });
+          const reply = (yes) => tried(() => busy(answers, () => ask('crew', job.question.to, { id: job.question.id, yes }))), answers = ui.acts({ other: button('No', reply(false)), main: button('Yes', reply(true), 'main') });
           question.replaceChildren(h('b', {}, job.question.text), answers);
         } else question.replaceChildren();
       }

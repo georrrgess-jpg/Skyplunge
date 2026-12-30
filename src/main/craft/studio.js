@@ -208,11 +208,12 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   async function making() {
     const state = await home()?.ask?.('crew', 'state').catch?.(() => null), cards = new Map((state?.jobs || []).map((c) => [c.id, c]));
     return jobs.asides.filter((j) => j.kind === 'craft' && !j.ended).map((j) => {
-      const run = under.get(j.id), card = cards.get(j.id) || {}, tool = craft.tools.get(run?.tool || j.tool);
+      // The usual place for a question is his bar, and one of a helper is told in between: each is answered where it was asked.
+      const run = under.get(j.id), card = cards.get(j.id) || {}, up = state?.ask?.job === j.id ? state.ask : null, tool = craft.tools.get(run?.tool || j.tool);
       const versions = (run?.versions || []).map(({ n, score, findings, picture }) => ({ n, score, findings, pictured: !!picture }));
       return {
         id: j.id, title: (!j.project && run?.title) || cut(j.title, 200), ask: cut(j.text, 600), tool: tool?.key || '', toolName: tool?.name || '', kind: kindOfTool(tool), state: card.state || (j.paused ? 'paused' : j.state === 'background' ? 'working' : 'waiting'),
-        step: cut(j.detail || card.step, 200), stage: stageOf(j, run), versions, usd: j.spent?.usd || 0, at: j.at || j.since || 0, question: card.question ? { id: card.question, text: cut(card.step, 400) } : null, project: j.project || '',
+        step: cut(j.detail || card.step, 200), stage: stageOf(j, run), versions, usd: j.spent?.usd || 0, at: j.at || j.since || 0, question: up ? { id: up.id, to: 'answer', text: cut(up.question, 400) } : card.question ? { id: card.question, to: 'reply', text: cut(card.step, 400) } : null, project: j.project || '',
       };
     });
   }
