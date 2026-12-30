@@ -1,0 +1,290 @@
+request: write a python script that renames my photos by the date they were taken
+title: Rename Photos By Date
+options: kind=script, main=rename_photos.py, does=renames photos by the date taken, try=try/photos --apply
+````
+=== rename_photos.py ===
+#!/usr/bin/env python3
+"""Rename photos by the date they were taken.
+
+Without --apply it only shows what would happen. Nothing is ever overwritten,
+and every run that renames writes a list with which it can be taken back.
+"""
+import argparse
+import csv
+import datetime as dt
+import os
+import re
+import struct
+from pathlib import Path
+
+PHOTOS = {".jpg", ".jpeg", ".tif", ".tiff", ".png", ".heic", ".heif", ".dng", ".cr2", ".nef", ".arw"}
+BESIDE = {".xmp", ".aae", ".mov", ".mp4"}  # these belong to a photo and have to keep its name
+LOG = "renamed-photos.csv"
+SHOWN = 40  # so many lines of the plan are printed
+HEAD = 1024 * 1024  # the date stands in the first bytes of a photo
+DATE_TAGS = (0x9003, 0x9004, 0x0132)  # taken, digitized, changed: the first that is there counts
+TAG_DETAILS = 0x8769
+
+
+def read_date(text):
+    """'2024:05:17 14:03:22' as a date; cameras without a set clock write zeros."""
+    try:
+        date = dt.datetime.strptime(text.strip().replace("-", ":")[:19], "%Y:%m:%d %H:%M:%S")
+    except ValueError:
+        return None
+    return date if date.year >= 1980 else None
+
+
+def exif_date(data):
+    """The date in a block of EXIF data (a small TIFF file), or None."""
+    order = {b"II": "<", b"MM": ">"}.get(data[:2])
+    if not order:
+        return None
+
+    def entries(offset):
+        """{tag: (kind, value)} of one table."""
+        found = {}
+        count = struct.unpack_from(order + "H", data, offset)[0]
+        for i in range(count):
+            tag, kind, _, value = struct.unpack_from(order + "HHII", data, offset + 2 + i * 12)
+            found[tag] = (kind, value)
+        return found
+
+    try:
+        main = entries(struct.unpack_from(order + "I", data, 4)[0])
+        details = entries(main[TAG_DETAILS][1]) if TAG_DETAILS in main else {}
+    except struct.error:  # cut off or damaged
+        return None
+    for tag in DATE_TAGS:
+        for table in (details, main):
+            kind, start = table.get(tag, (0, 0))
+            date = kind == 2 and read_date(data[start:start + 19].decode("ascii", "ignore"))
+            if date:
+                return date
+    return None
+
+
+def jpeg_exif(data):
+    at = 2
+    while at + 4 <= len(data) and data[at] == 0xFF:
+        kind, size = data[at + 1], struct.unpack_from(">H", data, at + 2)[0]
+        if kind == 0xE1 and data[at + 4:at + 10] == b"Exif\0\0":
+            return data[at + 10:at + 2 + size]
+        if kind == 0xDA:  # from here on there is only the picture
+            break
+        at += 2 + size
+    return b""
+
+
+def png_exif(data):
+    at = 8
+    while at + 8 <= len(data):
+        size, kind = struct.unpack_from(">I4s", data, at)
+        if kind == b"eXIf":
+            return data[at + 8:at + 8 + size]
+        at += 12 + size
+    return b""
+
+
+def date_taken(path):
+    """When a photo was taken, from what the camera wrote into it, or None."""
+    with path.open("rb") as file:
+        data = file.read(HEAD)
+    if data[:2] == b"\xff\xd8":
+        return exif_date(jpeg_exif(data))
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return exif_date(png_exif(data))
+    if data[:2] in (b"II", b"MM"):
+        return exif_date(data)
+    # HEIC holds its EXIF somewhere in the file, behind the same six letters.
+    at = data.find(b"Exif\0\0")
+    return exif_date(data[at + 6:]) if at >= 0 else None
+
+
+def date_in_name(name):
+    """Phones and messengers often write the date into the name."""
+    match = re.search(r"(?<!\d)(20\d\d)[-_.]?(\d\d)[-_.]?(\d\d)(?:[-_ T.]+(\d\d)[-_.h]?(\d\d)[-_.m]?(\d\d))?(?!\d)", name)
+    try:
+        return dt.datetime(*(int(part or 0) for part in match.groups())) if match else None
+    except ValueError:  # 2024-13-45 is no date
+        return None
+
+
+def find_photos(folder, deep):
+    files = folder.rglob("*") if deep else folder.iterdir()
+    return sorted(p for p in files if p.is_file() and p.suffix.lower() in PHOTOS and not p.name.startswith("."))
+
+
+def same(one, two):
+    try:
+        return os.path.samefile(one, two)
+    except OSError:
+        return False
+
+
+def free_name(photo, base, taken):
+    """base.jpg, or base_2.jpg if that one is there already."""
+    number = 1
+    while True:
+        new = photo.with_name(f"{base}{'' if number == 1 else f'_{number}'}{photo.suffix.lower()}")
+        key = str(new).lower()  # Windows does not tell big and small letters apart
+        if key not in taken and (not new.exists() or same(new, photo)):
+            taken.add(key)
+            return new
+        number += 1
+
+
+def plan(photos, pattern, use_file_date):
+    """[(old, new)] and [(photo, why it stays)]."""
+    changes, stays, taken = [], [], set()
+    for photo in photos:
+        try:
+            date = date_taken(photo) or date_in_name(photo.stem)
+            if not date and use_file_date:
+                date = dt.datetime.fromtimestamp(photo.stat().st_mtime)
+        except OSError as error:
+            stays.append((photo, error.strerror or "cannot be read"))
+            continue
+        if not date:
+            stays.append((photo, "no date in it"))
+            continue
+        new = free_name(photo, date.strftime(pattern), taken)
+        if new.name == photo.name:
+            continue
+        changes.append((photo, new))
+        for other in sorted(photo.parent.iterdir()):
+            target = new.with_suffix(other.suffix.lower())
+            if other.stem == photo.stem and other.suffix.lower() in BESIDE and not target.exists():
+                changes.append((other, target))
+    return changes, stays
+
+
+def write_log(path, rows):
+    with path.open("w", newline="", encoding="utf-8-sig") as file:
+        csv.writer(file).writerows([("old", "new"), *rows])
+
+
+def read_log(path):
+    if not path.exists():
+        return []
+    with path.open(newline="", encoding="utf-8-sig") as file:
+        return [tuple(row) for row in csv.reader(file)][1:]
+
+
+def rename(changes, folder):
+    """Renames, and returns how many it were and what went wrong."""
+    done, failed = [], []
+    try:
+        for old, new in changes:
+            try:
+                if new.exists() and not same(old, new):
+                    raise OSError(0, f"{new.name} is there already")
+                old.rename(new)
+                done.append((str(old.relative_to(folder)), str(new.relative_to(folder))))
+            except OSError as error:
+                failed.append((old, error.strerror or str(error)))
+    finally:  # also when it is interrupted, so that what was done can be taken back
+        if done:
+            write_log(folder / LOG, [*read_log(folder / LOG), *done])
+    return len(done), failed
+
+
+def undo(folder):
+    rows, left = read_log(folder / LOG), []
+    if not rows:
+        print(f"There is no list {LOG} in {folder}, so there is nothing to take back.")
+        return 1
+    for old_name, new_name in reversed(rows):
+        old, new = folder / old_name, folder / new_name
+        try:
+            if old.exists() and not same(old, new):
+                raise OSError(0, f"{old_name} is there again")
+            new.rename(old)
+        except OSError as error:
+            left.insert(0, (old_name, new_name))
+            print(f"  stays: {new_name} ({error.strerror})")
+    write_log(folder / LOG, left)
+    print(f"{len(rows) - len(left)} files have their old names again.")
+    return 1 if left else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Rename photos by the date they were taken. Only shows the plan unless --apply is given.")
+    parser.add_argument("folder", type=Path, nargs="?", help="the folder with the photos")
+    parser.add_argument("--apply", action="store_true", help="really rename them")
+    parser.add_argument("--undo", action="store_true", help="give the photos of earlier runs their old names back")
+    parser.add_argument("--deep", action="store_true", help="also look in the folders inside")
+    parser.add_argument("--file-date", action="store_true", help="use the date of the file where the photo has none (less sure)")
+    parser.add_argument("--pattern", default="%Y-%m-%d_%H-%M-%S", help="how the new names look, like 2024-05-17_14-03-22")
+    args = parser.parse_args(argv)
+
+    if args.folder is None:
+        parser.print_help()
+        print('\nTry it with your own folder: python rename_photos.py "C:\\Users\\me\\Pictures\\Holiday"')
+        return 0
+    folder = args.folder.expanduser().resolve()
+    if not folder.is_dir():
+        parser.error(f"there is no folder {folder}")
+    if args.undo:
+        return undo(folder)
+    if re.search(r'[<>:"/\\|?*]', dt.datetime.now().strftime(args.pattern)):
+        parser.error('a name cannot hold any of < > : " / \\ | ? *')
+
+    photos = find_photos(folder, args.deep)
+    changes, stays = plan(photos, args.pattern, args.file_date)
+    for old, new in changes[:SHOWN]:
+        print(f"  {old.relative_to(folder)}  ->  {new.name}")
+    if len(changes) > SHOWN:
+        print(f"  … and {len(changes) - SHOWN} more")
+    for photo, why in stays:
+        print(f"  stays: {photo.relative_to(folder)} ({why})")
+    if not photos:
+        print(f"There are no photos in {folder}.")
+    elif not changes:
+        print("Nothing to rename.")
+    elif not args.apply:
+        print(f"\nThis was only a preview, nothing has changed. To rename {len(changes)} files, add --apply.")
+    else:
+        count, failed = rename(changes, folder)
+        for old, why in failed:
+            print(f"  not renamed: {old.name} ({why})")
+        print(f"\n{count} files renamed. To take it back: python rename_photos.py \"{folder}\" --undo")
+        return 1 if failed else 0
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+=== README.md ===
+# Rename photos by date
+
+`IMG_4711.JPG` becomes `2024-05-17_14-03-22.jpg`, after the time that the camera wrote into the photo. If there is none, a date in the name counts.
+
+You need Python 3.8 or newer, nothing else.
+
+```
+python rename_photos.py "C:\Users\me\Pictures\Holiday"           shows what would happen
+python rename_photos.py "C:\Users\me\Pictures\Holiday" --apply   renames
+python rename_photos.py "C:\Users\me\Pictures\Holiday" --undo    gives the old names back
+```
+
+- Nothing is overwritten or deleted. Two photos of the same second become `…_2`.
+- `--deep` also takes the folders inside.
+- `--file-date` uses the date of the file where a photo has none. After copying, that is often the day of the copy.
+- `--pattern "%Y%m%d %H%M"` changes how the names look.
+- Films and edits of a photo (`.mov`, `.xmp`, `.aae`) keep its name.
+
+What was renamed stands in `renamed-photos.csv` in the same folder. Keep it for as long as you may want to go back.
+=== try/photos/IMG_20240517_140322.jpg ===
+made up, the date is in the name
+=== try/photos/IMG_20240517_140322.xmp ===
+an edit that belongs to it
+=== try/photos/Größe und Meer 2024-05-17 14.03.22.JPG ===
+the same second, an umlaut and spaces
+=== try/photos/PXL_20231231_235959.png ===
+made up
+=== try/photos/scan 12.jpg ===
+no date anywhere
+=== try/photos/notes 2024-01-01.txt ===
+not a photo
+````
