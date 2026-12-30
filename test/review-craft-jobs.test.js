@@ -267,3 +267,11 @@ test('a change is for what is being made just now, and not for the thing before 
   go();
   await until(() => !b.jobs.asides.length);
 });
+
+test('changes that are begun over and over and never closed do not make Bob stand still', () => {
+  const { read } = require('../src/main/craft/source'), from = Date.now();
+  assert.deepEqual(read('```change\n' + '<<<<\na\n====\n'.repeat(1300)).change, []);
+  assert.ok(Date.now() - from < 1000, `${Date.now() - from} ms`);
+  // What was closed before the answer broke off still counts.
+  assert.deepEqual(read('```change\n<<<<\na\n====\nb\n>>>>\n<<<<\nc\n====\nd').change, [['a', 'b']]);
+});
