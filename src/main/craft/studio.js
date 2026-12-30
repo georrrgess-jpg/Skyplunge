@@ -6,6 +6,7 @@
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
+const { createHash } = require('crypto');
 const { read, writeSync } = require('../safe-file');
 
 const VERSIONS = 16, PAGES = 12; // kept for one thing
@@ -49,6 +50,7 @@ const words = (list) => (Array.isArray(list) ? list : []).map((f) => (typeof f =
 const number = (n) => (n === null || n === undefined || n === '' || !Number.isFinite(Number(n)) ? null : Math.max(0, Math.min(10, Number(n))));
 const pointsOf = (list) => (Array.isArray(list) ? list : []).filter((x) => x?.name || x?.key).map((x) => ({ name: cut(x.name || x.key, 80), score: number(x.score), why: cut(x.why, 400) })).slice(0, 12);
 const TITLE = /^\s*title:\s*(.+)$/mi, SCORE = /^\s*score:\s*([\d.]+)/mi, WRONG = /^\s*wrong:\s*(.+)$/mi;
+const markOf = (source) => (source ? createHash('sha256').update(String(source)).digest('hex').slice(0, 16) : ''); // tells one version from another
 const stampOf = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
 
 module.exports = (ctx, { craft, shelf, start, open }) => {
@@ -63,10 +65,11 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   const became = new Map(); // job id -> the id on the shelf
   /**
    * Looks on while a job makes something: each version as it comes, and what the critic says of it.
-   * @param critic see ../critic  @returns { critic: to be handed to the maker in its place, through(think) => the same, looked on }
+   * @param given { critic, think } of the job  @returns the same two, to be handed to the maker in their place
    */
-  function during(job, tool, critic) {
-    const run = { tool: tool.key, versions: [], making: false };
+  function during(job, tool, { critic, think }) {
+    // One job can go to the maker more than once: a small change that did not do, or what was said at the very end.
+    const run = under.get(job.id) || { tool: tool.key, versions: [], making: false }, before = run.versions.length;
     under.set(job.id, run);
     changed();
     dress();
@@ -76,25 +79,25 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       ...critic,
       measure(given) {
         const local = critic.measure(given), v = { n: run.versions.length + 1, picture: given.made.pictures?.[0] || '', score: null, findings: [] };
-        const told = (l) => { v.findings = words(l.findings); changed(); return l; };
         run.versions.push(v);
         run.making = false;
         look(job, run);
-        return typeof local.then === 'function' ? local.then(told) : told(local); // one that listens to a whole song takes its time
+        // Some things take a while to be measured, a whole song for example.
+        const told = (l) => { v.findings = words(l?.findings); changed(); return l; };
+        return typeof local?.then === 'function' ? local.then(told) : told(local);
       },
     };
     // Where the critic leads the rounds himself, his verdict is taken from him; elsewhere it stands in the reply, see below.
     if (critic.Course) eye.Course = class extends critic.Course {
-      base = run.versions.length; // a job may go through the maker more than once, each time with versions 1, 2, 3
       judged(v, verdict, ...more) {
-        const out = super.judged(v, verdict, ...more), mine = run.versions[this.base + v.n - 1];
+        const out = super.judged(v, verdict, ...more), mine = run.versions[before + v.n - 1];
         if (verdict && mine) Object.assign(mine, { score: number(v.score), points: pointsOf(v.points), findings: words(v.findings) }), changed();
         return out;
       }
     };
     return {
       critic: eye,
-      through: (think) => async (input, how) => {
+      async think(input, how) {
         const reply = String(await think(input, how) ?? ''), last = run.versions.at(-1), score = SCORE.exec(reply)?.[1], wrong = WRONG.exec(reply)?.[1];
         run.title ||= cut(TITLE.exec(reply)?.[1] || '', 200);
         if (last && !critic.Course && score !== undefined) Object.assign(last, { score: number(score), findings: wrong && !/^nothing\b/i.test(wrong) ? words(wrong.split('|').map((s) => s.trim())) : [] });
@@ -123,7 +126,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       if (card?.type === 'critic') return card; // his own shows the first version beside the last, with what can be done about it
       const things = list.map((j) => ({ j, p: j.ended === 'done' || j.state === 'done' ? shelf.get(j.made || became.get(j.id)) : null }));
       if (!things.some((x) => x.p)) return card;
-      const face = ({ j, p }) => ({ title: p.title, kind: 'craft', state: 'done', lines: [], picture: dataOf(p.picture, 'small'), about: [craft.tools.get(p.tool)?.name, p.version > 1 && `version ${p.version}`].filter(Boolean).join(' · '), score: number(p.score), job: j.id });
+      const face = ({ j, p }) => ({ title: p.title, kind: 'craft', state: 'done', lines: [], picture: pictureOf({ id: p.id }), about: [craft.tools.get(p.tool)?.name, p.version > 1 && `version ${p.version}`].filter(Boolean).join(' · '), score: number(p.score), job: j.id });
       if (list.length > 1) return card && { ...card, items: card.items.map((item) => { const x = things.find((y) => y.p && (y.j.title === item.title || y.p.title === item.title)); return x ? { ...item, ...face(x) } : item; }) };
       const [{ p }] = things, file = p.files.find((f) => fs.existsSync(f.path))?.path;
       return { type: 'jobs', items: [face(things[0])], acts: [...(file ? [{ label: 'Open', send: 'island:open', data: file }] : []), { label: 'Change something', send: 'island:home', data: `studio#${p.id}` }, ...(card?.acts || []).filter((a) => a.label === 'Undo')] };
@@ -159,8 +162,8 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     try {
       const all = made.versions?.length ? made.versions : [made], rounds = [];
       for (const [i, v] of all.entries()) {
-        const seen = run?.versions.find((x) => x.picture && x.picture === v.pictures?.[0]) || run?.versions[i];
-        rounds.push({ v: entry.version, n: had.rounds.length + i + 1, score: number(v.score ?? seen?.score), findings: words(v.findings?.length ? v.findings : seen?.findings), points: pointsOf(v.points || seen?.points), best: v.n === made.n || all.length === 1, at: Date.now(),
+        const seen = run?.versions.find((x) => x.picture && x.picture === v.pictures?.[0]) || (run?.versions.length === all.length ? run.versions[i] : null);
+        rounds.push({ mark: markOf(v.source), v: entry.version, n: had.rounds.length + i + 1, score: number(v.score ?? seen?.score), findings: words(v.findings?.length ? v.findings : seen?.findings), points: pointsOf(v.points || seen?.points), best: v.n === made.n || all.length === 1, at: Date.now(),
           asked: i ? '' : cut(job.text, 400), file: await putPicture(v.pictures?.[0], path.join(dir, `v${entry.version}-${i + 1}`)) });
       }
       const pages = [];
@@ -222,7 +225,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       };
     });
   }
-  const line = (p) => ({ id: p.id, title: cut(p.title, 400), tool: p.tool, toolName: craft.tools.get(p.tool)?.name || '', kind: kindOf(p.files), brief: cut(p.brief || p.request, 200), score: number(ctx.parts.critic?.of?.(p.id)?.score ?? p.score), at: p.at, version: p.version || 1, files: p.files?.length || 0, pictured: !!p.picture || !!kept()[p.id]?.pages?.length });
+  const line = (p) => ({ id: p.id, title: cut(p.title, 400), tool: p.tool, toolName: craft.tools.get(p.tool)?.name || '', kind: kindOf(p.files), brief: cut(p.brief || p.request, 200), score: number(broughtBack(p)?.score ?? ctx.parts.critic?.of?.(p.id)?.score ?? p.score), at: p.at, version: p.version || 1, files: p.files?.length || 0, pictured: !!p.picture || !!kept()[p.id]?.pages?.length });
   async function programs() {
     const ok = settings.get('craftOk') || [], places = settings.get('craftPlaces') || {};
     return Promise.all([...craft.tools.values()].map(async (t) => {
@@ -253,6 +256,9 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     if (!judged?.rounds?.length || judged.rounds.length < mine.length) return mine;
     return judged.rounds.map((r, i) => ({ v: 1, best: false, asked: '', findings: [], ...mine[i], ...r, n: r.n ?? i + 1, score: number(r.score), picture: r.picture || mine[i]?.picture || '' }));
   }
+  /** Which of the versions they have now: the best of the newest ones, or an earlier one that was brought back. */
+  const current = (p, list = kept()[p.id]?.rounds || []) => list.findLast((r) => r.best && r.v === p.version) || list.findLast((r) => r.mark && r.mark === markOf(p.source)) || null;
+  const broughtBack = (p) => { const r = current(p); return r && r.v !== p.version ? r : null; };
   function pictureOf({ id, job, n, page, size = 'small' }) {
     if (job) {
       const run = under.get(String(job)), v = run?.versions.filter((x) => x.picture && fs.existsSync(x.picture));
@@ -263,26 +269,28 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       const src = rounds(p).find((r) => r.n === Number(n))?.picture || '';
       return /^data:image\/(?:png|jpeg);base64,/.test(src) ? src : dataOf(src, size);
     }
+    const was = broughtBack(p);
+    if (was?.file) return dataOf(path.join(room, p.id, was.file), size);
     return dataOf(k?.pages?.length ? path.join(room, p.id, k.pages[Number(page) || 0] || '') : p.picture, size) || (page ? '' : dataOf(p.picture, size));
   }
   /** What is said to ../parts/craft.js to have an earlier version once more: its number, or that of a draft of the first one. */
   function whichOf(p, r) {
-    if (typeof ctx.parts.craft?.bring !== 'function' || (r.best && r.v === p.version)) return 0;
+    if (typeof ctx.parts.craft?.bring !== 'function' || r.n === current(p, rounds(p))?.n) return 0;
     const old = shelf.before?.(p.id) || [];
     if (r.v < p.version) return r.best && old.some((o) => o.version === r.v) ? r.v : 0;
     return p.version === 1 && old.some((o) => o.draft === r.n) ? r.n : 0;
   }
   function one(id) {
-    const p = known(id), judged = ctx.parts.critic?.of?.(p.id), k = kept()[p.id], own = k?.rounds || [], tool = craft.tools.get(p.tool);
+    const p = known(id), judged = ctx.parts.critic?.of?.(p.id), k = kept()[p.id], list = rounds(p), now = current(p, list), was = broughtBack(p), tool = craft.tools.get(p.tool);
     const files = p.files.map((f) => { const now = stampOf(f.path); return { name: path.basename(f.path), what: cut(f.what, 200), size: now ? Number(now.split(':')[0]) : 0, there: !!now, changed: !!now && now !== f.stamp }; });
     const sound = p.files.find((f) => SOUND.test(f.path) && fs.existsSync(f.path));
     let older = [];
     try { older = fs.readdirSync(path.join(p.folder, 'Earlier versions')).slice(0, 60); } catch {}
     return {
-      ...line(p), brief: cut(p.brief || p.request, TEXT_MOST), request: cut(p.request, TEXT_MOST), folder: path.basename(p.folder), pages: k?.pages?.length || 0, files, older, sound: sound ? path.basename(sound.path) : '',
-      facts: Object.entries(p.facts || {}).map(([name, value]) => [cut(name, 60), cut(value, 200)]).slice(0, 24), findings: words(judged?.findings || p.findings),
-      points: pointsOf(judged?.points?.length ? judged.points : own.findLast((r) => r.best)?.points),
-      rounds: rounds(p).map(({ picture, file: _, points: __, ...r }) => ({ ...r, asked: cut(r.asked, 400), pictured: !!picture, back: whichOf(p, r) })), usd: k?.usd || 0, canChange: !!tool, slides: [...craft.tools.values()].some((t) => t.key !== p.tool && kindOfTool(t) === 'slides' && craft.there.get(t.key)),
+      ...line(p), brief: cut(p.brief || p.request, TEXT_MOST), request: cut(p.request, TEXT_MOST), folder: path.basename(p.folder), pages: was ? 0 : k?.pages?.length || 0, files, older, sound: sound ? path.basename(sound.path) : '',
+      facts: Object.entries(p.facts || {}).map(([name, value]) => [cut(name, 60), cut(value, 200)]).slice(0, 24), findings: words(was?.findings || judged?.findings || p.findings),
+      points: pointsOf(!was && judged?.points?.length ? judged.points : now?.points),
+      rounds: list.map(({ picture, file: _, points: __, mark: ___, ...r }) => ({ ...r, now: r.n === now?.n, asked: cut(r.asked, 400), pictured: !!picture, back: whichOf(p, r) })), usd: k?.usd || 0, canChange: !!tool, slides: [...craft.tools.values()].some((t) => t.key !== p.tool && kindOfTool(t) === 'slides' && craft.there.get(t.key)),
     };
   }
 

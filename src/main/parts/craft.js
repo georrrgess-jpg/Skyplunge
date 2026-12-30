@@ -103,7 +103,7 @@ module.exports = (ctx) => {
     job.program = tool.name;
     job.tool = tool.key;
     let entry = null, book = null;
-    const ask = asksFor(job, signal), { critic: eye, through } = studio.during(job, tool, critic);
+    const ask = asksFor(job, signal);
     try {
       // What others have made, what they named, and what lay beside it the last time.
       const inputs = collect([...jobs.handed(job), ...files, ...(entryOf?.inputs || [])], path.join(into, 'in'));
@@ -127,7 +127,7 @@ module.exports = (ctx) => {
       const seat = { run: (file, args, o) => craft.run(file, args, { ...o, who: job.id, rank: () => (job.sooner || 0) * 1e3 + jobs.behind(job) }) };
       const asking = ({ small = false, on = true } = {}) => {
         let turns = 0;
-        return through(async (input, { stuck, first }) => {
+        return async (input, { stuck, first }) => {
           if (small && ++turns > CHANGES) throw Object.assign(new Error('That is more than a small change.'), { more: true });
           await jobs.hold(job, signal); // between two versions is where a pause takes hold
           notes.push(...jobs.heard(job));
@@ -135,7 +135,7 @@ module.exports = (ctx) => {
             const { refused } = thrift, marks = !refused.has('marks'), less = small || first || stuck || refused.has('updates') ? '' : 'none';
             return { ...(small && { model: LUNA }), input: laid(input, { more, notes, marks, on, effort: less, shrink: level() === 'best' ? null : shrink }), reasoning: { effort: 'low' }, ...(marks && { prompt_cache_options: { mode: 'explicit' } }) };
           }, { signal, asked: job.text, stuck, kind: 'craft' });
-        });
+        };
       };
       // The examiner asks once for each version. Nothing of that is read again, so nothing of it is put into the cache.
       const examined = async (input, { judge, first, stuck = 0 } = {}) => {
@@ -143,7 +143,8 @@ module.exports = (ctx) => {
         return ctx.parts.web.think(job, () => ({ input, reasoning: { effort: judge || first || stuck ? 'low' : 'none' }, ...(!thrift.refused.has('marks') && { prompt_cache_options: { mode: 'explicit' } }) }), { signal, asked: job.text, stuck, kind: 'craft' });
       };
       const given = [look.given, listed(inputs)].filter(Boolean).join('\n\n');
-      const one = (o) => make({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), examine: examined, ask, hear: look.hear, tool: fitted, craft: seat, program, critic: eye, signal, dir: into, project: entryOf, request: job.text, given, ready, rounds: rounds(job), step: (text) => step(job, text), think: asking({ on: rounds(job) > 0 }), ...o });
+      const seen = (o) => ({ ...o, ...studio.during(job, tool, { critic, think: o.think }) }); // what the Studio and the Workshop show of it
+      const one = (o) => make(seen({ ...ctx.parts.critic?.guide(job, tool, signal, entryOf), examine: examined, ask, hear: look.hear, tool: fitted, craft: seat, program, signal, dir: into, project: entryOf, request: job.text, given, ready, rounds: rounds(job), step: (text) => step(job, text), think: asking({ on: rounds(job) > 0 }), ...o }));
       const from = (n) => { const d = path.join(into, n); fs.mkdirSync(d, { recursive: true }); return d; };
 
       async function whole() {

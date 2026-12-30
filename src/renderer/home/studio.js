@@ -286,7 +286,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
         glass.style.setProperty('--ratio', String(Math.max(1, Math.min(2.2, img.naturalWidth / img.naturalHeight || 1.6)).toFixed(3)));
         glass.replaceChildren(img);
       } else glass.replaceChildren(h('span', { class: 'st-waits' }, icon(...SIGNS[p.kind]), h('span', {}, p.sound ? '' : 'There is no picture of this one')));
-      const r = versions.find((x) => x.n === what.n && !(x.best && x.v === p.version));
+      const r = versions.find((x) => x.n === what.n && !x.now);
       old.hidden = !r;
       if (r) old.replaceChildren(h('span', { class: 'grow' }, `This is version ${r.n}${r.score === null ? '' : `, ${points(r.score)} out of 10`}.`), button('Newest', () => show({}), 'quiet'),
         r.back ? button('Go back to this one', tried(async () => (take(await call('bring', { id: p.id, which: r.back })), toast(`I’m bringing back version ${r.n}. The newest one is kept too.`)))) : '');
@@ -303,8 +303,8 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     if (turnTo) bar.append(small(ICONS.back, 'Page before', () => turning(-1)), turnTo, small(ICONS.next, 'Next page', () => turning(1)));
     if (p.sound) { sound = player(ui, { title: 'it', bytes: () => call('sound', { id: p.id }) }); }
 
-    const cards = h('div', { class: 'st-versions' }, ...versions.map((r) => h('button', { 'data-n': String(r.n), 'aria-pressed': 'false', class: r.best ? 'best' : '', onclick: () => show(r.pictured ? { n: r.n } : {}, `version ${r.n}`) },
-      photo(r.pictured ? { id: p.id, v: `${p.version}:${p.at}`, n: r.n } : null, p.kind), h('span', { class: 'st-line' }, h('b', {}, `Version ${r.n}`), r.best && h('span', { class: 'st-kept' }, icon(...KEPT), 'Kept'), score(h, r.score)),
+    const cards = h('div', { class: 'st-versions' }, ...versions.map((r) => h('button', { 'data-n': String(r.n), 'aria-pressed': 'false', class: r.now ? 'best' : '', onclick: () => show(r.pictured ? { n: r.n } : {}, `version ${r.n}`) },
+      photo(r.pictured ? { id: p.id, v: `${p.version}:${p.at}`, n: r.n } : null, p.kind), h('span', { class: 'st-line' }, h('b', {}, `Version ${r.n}`), r.now && h('span', { class: 'st-kept' }, icon(...KEPT), 'Current'), score(h, r.score)),
       h('small', {}, r.asked && r.v > 1 ? h('em', {}, `You: ${r.asked}`) : '', r.findings.length ? `${first(r.findings.slice(0, 3).join(', '))}.` : r.score !== null ? 'Nothing left to improve.' : ''))));
     const use = button('Use it in…', () => ui.menu(use, [
       { text: 'A document', icon: icon(...SIGNS.page), run: tried(async () => (await call('use', { id: p.id, as: 'document' }), toast('I’m writing a page about it.', ['Show me', () => go('crew')]))) },
