@@ -369,7 +369,7 @@ module.exports = (ctx) => {
   }
 
   // --- what is said about things that are made -------------------------------------------------------
-  const LATELY_MS = 2 * 24 * 3600e3, SPOKEN_MS = 2 * 60e3, WHICH_MS = 60e3;
+  const LATELY_MS = 2 * 24 * 3600e3, SPOKEN_MS = 2 * 60e3, WHICH_MS = 60e3, FRESH_MS = 10 * 60e3;
   let focus = null, asked = null; // the one they spoke of last; a question of which one, that is still open
   /** What is going on and what was made lately, as ../crew/aware.js looks at it. */
   function around() {
@@ -378,17 +378,30 @@ module.exports = (ctx) => {
     const made = (craft?.list() || []).filter((p) => Date.now() - p.at < LATELY_MS && !busy.has(p.id)).slice(0, 20).reverse().map((p) => ({ n: `made:${p.id}`, kind: `craft:${p.tool}`, text: p.brief || p.request || '', title: p.title, entry: p }));
     const near = focus && Date.now() - focus.at < SPOKEN_MS ? [...live, ...made].find((x) => x.n === focus.n) : null;
     const others = (jobs.results || []).filter((j) => j.ended === 'done' && !j.own && j.kind !== 'craft').map(of);
-    return { live, made, others, focus: near, stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
+    return { live, made, others, focus: near, fresh: past.some((p) => p.made && p.state === 'done' && Date.now() - p.over < FRESH_MS), stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
   }
   const quoted = (x) => `“${short(x.title, 40)}”`, both = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] || '');
   const cost = (usd) => (usd < 0.0005 ? 'nothing yet' : usd < 0.01 ? 'less than a cent' : usd < 1 ? `${Math.round(usd * 100)} cent${Math.round(usd * 100) === 1 ? '' : 's'}` : `$${usd.toFixed(2)}`);
+  /** "What have you made today?": things and texts, by their names. Which page they are on is more than where each file lies. */
+  function madeLately(when) {
+    const day = new Date().setHours(0, 0, 0, 0), [from, to, say] = { today: [day, Infinity, 'Today'], yesterday: [day - 864e5, day, 'Yesterday'], 'this week': [day - 6 * 864e5, Infinity, 'This week'] }[when] || [Date.now() - LATELY_MS, Infinity, 'Lately'];
+    const mine = [...(ctx.parts.craft?.list() || []).map((p) => ({ title: p.title, at: p.at })), ...past.filter((p) => p.state === 'done' && !p.made && ((p.kind === 'think' && /^(?:write|draft|compose)\b/i.test(p.ask || '')) || p.show?.files?.length)).map((p) => ({ title: p.title, at: p.over }))].sort((a, b) => b.at - a.at);
+    const list = mine.filter((x, i) => x.at >= from && x.at < to && mine.findIndex((y) => y.title === x.title) === i), named = list.slice(0, list.length > 5 ? 4 : 5).map(quoted);
+    if (!list.length) return mine.length ? `Nothing ${say === 'Lately' ? 'in the last two days' : say.toLowerCase()}. The last thing was ${quoted(mine[0])}.` : 'Nothing yet.';
+    return `${say} I made ${both(list.length > named.length ? [...named, `${list.length - named.length} more`] : named)}. ${list.length > 1 ? 'They’re' : 'It’s'} on the page Studio${past.some((p) => list.some((x) => x.title === p.title) && !p.made) ? ' or Workshop' : ''}.`;
+  }
   /** @returns what he says to it */
-  async function heed({ act, items, all: whole, name, last, which, text }) {
+  async function heed({ act, items, all: whole, name, last, which, text, when }) {
     if (act === 'several') return '';
+    if (act === 'list') return madeLately(when);
     const [one] = items, { job, entry } = one || {}, { craft } = ctx.parts;
     if (one) focus = { n: one.n, at: Date.now() };
     if (act === 'where') return items.length ? `In ${name}: ${both(items.map((x) => `${quoted(x)}, ${jobs.standing(x.job)}`))}.` : last ? `Nothing in ${name} just now. The last thing I made there is ${quoted(last)}.` : `Nothing in ${name} just now.`;
     if (act === 'how') return `${quoted(one)}: ${job ? jobs.standing(job) : 'done'}.`;
+    if (act === 'cost' && !items.length) { // all is done: what the last wish came to
+      const [newest] = past.filter((p) => p.made && p.state === 'done'), all = past.filter((p) => p === newest || (newest.wishAt && p.wishAt === newest.wishAt)), dear = all.filter((p) => p.usd >= 0.005).sort((a, b) => b.usd - a.usd).slice(0, 3);
+      return `${all.length > 1 ? 'All of it' : quoted(newest)} came to ${cost(all.reduce((n, p) => n + (p.usd || 0), 0))}.${all.length > 1 && dear.length > 1 ? ` ${both(dear.map((p) => `${quoted(p)} ${cost(p.usd)}`))}.` : ''}`;
+    }
     if (act === 'cost') {
       const all = [...new Set(items.flatMap((x) => (x.job?.group && whole ? jobs.kin(x.job.group) : [x.job])).filter(Boolean))], sum = all.reduce((n, j) => n + (j.spent?.usd || 0), 0);
       if (!all.length) { const usd = past.find((p) => p.made && p.made === entry?.id)?.usd; return usd ? `${quoted(one)} came to ${cost(usd)}.` : 'I no longer know that.'; }
@@ -418,7 +431,7 @@ module.exports = (ctx) => {
   }
   async function heeding(found) {
     asked = null;
-    const list = found.act === 'several' ? found.list : [found], open = list.find((x) => x.items.length > 1 && !['cost', 'where'].includes(x.act)), said = [];
+    const list = found.act === 'several' ? found.list : [found], open = list.find((x) => x.items.length > 1 && !['cost', 'list', 'where'].includes(x.act)), said = [];
     for (const x of list) if (x !== open) said.push(await heed(x));
     if (found.act === 'several') focus = null; // of two, "it" is neither
     if (open) {
@@ -427,7 +440,7 @@ module.exports = (ctx) => {
       asked.items = some;
       said.push(`Which one: ${names.slice(0, -1).join(', ')} or ${names.at(-1)}?`);
     }
-    return { ...done(said.join(' ').replace(/(Okay, I’ll work that into “[^”]*”)\. Okay, I’ll work that into/, '$1, and that into')), ...(open && { ask: true }) };
+    return { ...done(said.join(' ').replace(/(Okay, I’ll work that into “[^”]*”)\. Okay, I’ll work that into/, '$1, and that into').replace(/(I’ll change “[^”]*”)\. I’ll change (?=“)/, '$1 and ')), ...(open && { ask: true }) };
   }
   // Before the making of something new, for which "make the model bigger" would be a wish as well, and before what was asked
   // earlier: "how much has it cost so far?" said twice is no going back to an answer.
@@ -447,8 +460,8 @@ module.exports = (ctx) => {
       const list = found.act === 'several' ? found.list : [found];
       // The mouse is at work on something of that name: what is said now is about that. And what is no making is dealt with below as before.
       if (agent.running && list.some((x) => x.act === 'change') && akin([agent.wish, jobs.current?.text].filter(Boolean).join(' '), text)) return null;
-      if (!list.some((x) => x.act === 'cost' || x.act === 'where' || x.act === 'later' || x.both || x.items.some((i) => isCraft(i.kind)))) return null;
-      const asks = ['cost', 'where', 'how', 'open'].includes(found.act);
+      if (!list.some((x) => x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.both || x.items.some((i) => isCraft(i.kind)))) return null;
+      const asks = ['cost', 'list', 'where', 'how', 'open'].includes(found.act);
       return { care: asks ? 'now' : 'certain', ...(asks && { weak: true }), run: () => heeding(found) }; // asked twice is not said again because it was wrong
     },
   };

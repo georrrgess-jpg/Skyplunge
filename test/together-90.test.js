@@ -193,3 +193,24 @@ on('the last step again has the same files as before', { says: cannot(/expert fo
   assert.deepEqual(w.made.at(-1).inputs, ['fox.blend', 'fox.png', 'beat.wav', 'beat.mid']);
   assert.match(last(w), /^“short video with both” is ready\./);
 });
+
+on('one thing leads to the next in a conversation, and what is only asked costs nothing', {}, async (w) => {
+  for (const s of ['make a logo for Skyline Coffee', 'now a poster with it']) { await w.tell(s); await w.over(); }
+  await w.tell('put the poster into a Word document with a short text about the shop');
+  await w.over();
+  assert.match(last(w), /\.docx” is in Documents/);
+  const [poster] = w.craft.shelf.list().filter((p) => /poster/.test(p.title));
+  await w.tell('add the logo to the poster');
+  await w.over();
+  assert.deepEqual([w.craft.shelf.get(poster.id).version, w.craft.shelf.list().length], [2, 2], 'the poster has a new version, and there is no third thing');
+  assert.match(last(w), /^“poster with it” is ready/);
+  await w.tell('make a jingle that fits and put the jingle under a video of the poster');
+  await w.over();
+  assert.ok(['poster.png', 'beat.wav'].every((f) => w.made.at(-1).inputs.includes(f)), String(w.made.at(-1).inputs));
+  const before = w.asked.length;
+  await w.tell('what have you made today?');
+  assert.match(last(w), /^Today I made “video of the poster with the jingle”, .*They’re on the page Studio or Workshop\.$/);
+  await w.tell('how much did all that cost?');
+  assert.match(last(w), /^All of it came to \d+ cents\. “/);
+  assert.equal(w.asked.length, before);
+});

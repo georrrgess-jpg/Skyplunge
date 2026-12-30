@@ -21,6 +21,7 @@ const isCraft = (kind) => /^craft(?::|$)/.test(kind || '');
 const ING = { make: 'mak', build: 'build', create: 'creat', design: 'design', model: 'model', render: 'render', compose: 'compos', produce: 'produc', develop: 'develop', write: 'writ', draw: 'draw', edit: 'edit', cut: 'cutt', record: 'record', draft: 'draft', prepare: 'prepar', code: 'cod', animate: 'animat' };
 /** "While you build a model", "while building a model": a thing of its own, and at the same time. */
 const WHILE = new RegExp(`,? (?:while|as) (?:you(?:'re| are)? |also |at the same time )*(?:also )?(${Object.entries(ING).flatMap(([v, ing]) => [v, `${ing}ing`]).join('|')})(?= )`, 'gi');
+const AT_IT = /,?(?: and| but| then)? (?:while|when) you(?:'re| are) at it,?(?: (?:please|also|can you|could you))* (?=\S)/gi, UM = /(^|[\s,])(?:u+m+|u+h+m*|e+r+m*|h+m+)\b[,.]?\s*/gi; // as it is spoken
 const plainly = (v) => Object.keys(ING).find((k) => k === v.toLowerCase() || `${ING[k]}ing` === v.toLowerCase());
 const WISHED = /^(?:(?:i|we)(?:'d| would)?(?: also| really)? (?:need|want|like)|give me|get me|let's have|there should be) (?=(?:an?|some|two|three|\d) )/i;
 const A = '(?:an?|another|one|two|three|four|five|some|\\d{1,2}|a (?:few|couple of|set of))';
@@ -65,7 +66,8 @@ function fitting(phrase, parts) {
   if (!said.length) return [];
   const known = parts.map((p) => ({ p, ...namesOf(p) })), named = (is) => known.filter((n) => said.some((w) => is(n).has(w)) && said.every((w) => is(n).has(w) || n.about.has(w))).map((n) => n.p);
   // First by its own name, then by what its program is for: "the model" is the fox in Blender, too.
-  const own = named((n) => n.is), fit = own.length ? own : named((n) => new Set(isCraft(n.p.kind) ? words(n.p.makes || planner.maker?.makes?.(n.p.kind.slice(6)) || '').filter((w) => !EMPTY.has(w)) : []));
+  // And "the poster" is the poster, even though the logo is a picture as well, and not the job that has put it into a letter.
+  const kin = named((n) => n.is), literal = kin.length > 1 ? kin.filter((p) => said.some((w) => words(`${headOf(p.text.split('\n')[0])} ${headOf(p.title || '')}`).includes(w))) : [], nearer = literal.length ? literal : kin, selves = nearer.filter((p) => !['pc', 'hands'].includes(p.kind)), own = selves.length ? selves : nearer, fit = own.length ? own : named((n) => new Set(isCraft(n.p.kind) ? words(n.p.makes || planner.maker?.makes?.(n.p.kind.slice(6)) || '').filter((w) => !EMPTY.has(w)) : []));
   if (fit.length) return fit;
   const about = known.filter((n) => said.every((w) => n.about.has(w))).map((n) => n.p), made = about.filter((p) => isCraft(p.kind));
   return made.length === 1 ? made : about; // "the fox" is the model of one, rather than the essay about them
@@ -110,9 +112,12 @@ const FILMED = /^(?:make|create|edit|cut|produce)(?: me| us)? (?:an? |the )?(?:[
 const films = () => !!planner.maker?.tools?.().some((t) => t.key === 'film');
 const WITH = new RegExp(`\\b(?:with|from|of|using|out of) (?:it|them|both|these|those|everything|all)\\b`, 'i');
 
+/** "Put the logo on a business card", "put the poster into a Word document": something new, with that in it. */
+const ON_NEW = new RegExp(`^(?:then )?(?:put|insert|include|place|paste|embed|use|add|lay) (${REF}) (?:in|into|on|onto|under|behind) (an? (?:new |blank |fresh )?(.+))$`, 'i'), PAPER = /^(?:word (?:doc(?:ument)?|file|page)|word|pdf(?: (?:document|file))?|doc(?:ument)?|page)\b/i, PAPER_TEXT = /^with ((?:an? |some )?(?:[\w-]+ ){0,3}?(?:text|description|paragraph|introduction|story|poem|words)\b(?: (?:about|on|for|that|which|describing) .+)?)$/i;
+
 /** @returns [{ text, next, wished }] in the order they were said */
 function pieces(text) {
-  const t = straight(text).replace(/^(?:(?:ok(?:ay)?|hey|hi)[, ]+)?bob[, ]+/i, '').replace(WHILE, (_, v) => ` and also ${plainly(v)}`).replace(LEAD, '').replace(WISHED, ''), list = clauses(t, JOINT), out = [];
+  const t = straight(text).replace(UM, '$1').replace(/^(?:(?:ok(?:ay)?|hey|hi|so|and|now)[, ]+)*(?:bob[, ]+)?(?=\S)/i, '').replace(AT_IT, ' and also ').replace(WHILE, (_, v) => ` and also ${plainly(v)}`).replace(LEAD, '').replace(WISHED, ''), list = clauses(t, JOINT), out = [];
   let doubt = false;
   for (let i = 0; i < list.length; i += 2) {
     const joint = list[i - 1] || '', raw = (list[i] || '').trim();
@@ -160,7 +165,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
   const { list, doubt } = pieces(text), jobs = new Map(), before = others.map((j) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind, text: j.text || j.title, title: j.title, job: j }));
   let sure = !doubt;
   // Most of what is said has nothing to do with tools, and that is seen before anybody else is asked what he knows.
-  const near = (p) => before.length > 0 && (INTO.test(p) || JOIN.test(p) || LEANS.test(p) || MADE_OF.test(p) || GOES_WITH.test(p));
+  const near = (p) => before.length > 0 && (INTO.test(p) || JOIN.test(p) || ON_NEW.test(p) || LEANS.test(p) || MADE_OF.test(p) || GOES_WITH.test(p));
   if (!list.some(({ text: p }) => { MADE_OF.lastIndex = GOES_WITH.lastIndex = 0; return tool(p) || part(p) || near(p) || changes?.(p); })) return null;
   MADE_OF.lastIndex = GOES_WITH.lastIndex = 0;
   /** "Make a poster with it", when that was made a moment ago. */
@@ -175,7 +180,16 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
       continue;
     }
     if (c?.entry) { parts.push({ n: parts.length + 1, kind: `craft:${c.entry.tool}`, title: c.entry.title, text: capital(raw), project: c.entry.id, after: [] }); continue; }
-    const p = raw.replace(WHEN, ''), plain = unquoted(p), here = () => [...before, ...parts], own = tool(p) || (list.length > 1 || refers(plain) ? part(p) : ''), film = !own && FILMED.test(p) && films();
+    const here = () => [...before, ...parts], fresh = ON_NEW.exec(raw.replace(WHEN, '')), goes = fresh && (meantBy(fresh[1], parts) ?? meantBy(fresh[1], before));
+    if (goes && PAPER.test(fresh[3])) {
+      // The words that go with it are written beside it; laying both into a file then takes nobody's thoughts.
+      const rest = fresh[3].replace(PAPER, '').trim(), wrote = PAPER_TEXT.exec(rest), as = /\bpdf\b/i.test(fresh[2]) ? 'PDF' : 'Word document';
+      if (wrote) parts.push({ n: parts.length + 1, kind: 'think', title: '', text: `Write ${wrote[1]}`, after: [] });
+      const simple = wrote || !rest || /^(?:document|file)$/i.test(rest);
+      parts.push({ n: parts.length + 1, kind: 'pc', title: capital(`Document with ${fresh[1]}`).slice(0, 60), text: simple ? `Put ${fresh[1]} into ${wrote ? 'the text' : 'a new document'}, and save it as a ${as}` : `${capital(raw.replace(WHEN, ''))}, and save it`, after: [...(wrote ? [parts.length] : []), use(goes)] });
+      continue;
+    }
+    const on = goes ? `make ${fresh[2]} with ${fresh[1]}` : '', p = on && (part(on) || (FILMED.test(on) && films())) ? on : raw.replace(WHEN, ''), plain = unquoted(p), own = tool(p) || (list.length > 1 || refers(plain) ? part(p) : ''), film = !own && FILMED.test(p) && films();
     const open = INTO.exec(plain), it = open && (meantBy(open[1], parts) ?? meantBy(open[1], before));
     if (it === false) return end(false);
     if (it && isCraft(it.kind)) {
@@ -187,6 +201,10 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
       const [, what, where] = join, into = meantBy(where, parts) ?? meantBy(where, before), rest = here().filter((x) => x !== into), of = OF.exec(what)?.[1] || what, thing = meantBy(of, rest.filter((x) => parts.includes(x))) ?? meantBy(of, rest) ?? (PICTURED.test(what) && !OF.test(what) ? rest.filter((x) => isCraft(x.kind)).at(-1) : null);
       if (into === false || thing === false) return end(false);
       if (thing && !thing.job && isCraft(thing.kind) && PICTURED.test(what) && !/PNG/.test(thing.text)) thing.text += '. Also save a rendered picture of it as a PNG';
+      if (thing && into?.job && isCraft(into.kind)) { // the poster that is there, or is being made, goes on as it is, with the logo in it
+        parts.push({ n: parts.length + 1, kind: into.kind, title: into.title || '', text: capital(p), project: into.job.made || into.job, after: [...new Set([...(into.job.ended ? [] : [use(into)]), use(thing)])] });
+        continue;
+      }
       if (thing && into && isCraft(into.kind) && !into.job) { // the tool lays it in itself, once it is there
         into.after.push(use(thing));
         into.text += `. ${capital(p)}`;
@@ -203,7 +221,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     if (!own && known(p)) { parts.push({ n: parts.length + 1, kind: 'now', text: capital(p), after: next && parts.length ? [parts.at(-1).n] : [] }); continue; }
     let kind = own || (film ? '' : place(unquoted(p))) || (WRITING.test(p.replace(WRITE, '')) || WRITE.test(p) ? 'think' : ''), after = [];
     const refer = (phrase, needed) => {
-      const few = fewOf(phrase, parts) || (parts.length ? null : fewOf(phrase, before));
+      const few = fewOf(phrase, parts) || (parts.length ? (parts.length === 1 && /^(?:both|the two)\b/i.test(phrase) && before.some(lately) ? [before.filter(lately).at(-1), parts[0]] : null) : fewOf(phrase, before));
       if (few) return after.push(...few.map(use).filter((n) => !after.includes(n))), true;
       const found = meantBy(phrase, parts) ?? meantBy(phrase, before);
       if (found === false) sure = false;
