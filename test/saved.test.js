@@ -288,6 +288,14 @@ test('how far earlier jobs got is kept as well: the model can take it out, and â
   assert.equal(journal.get(job.id), null);
 });
 
+test('a project with other AIs stands in the list and goes at a word, and its files stay', async (t) => {
+  const b = await set(t), { book } = b.parts.aides.inside;
+  book.add({ title: 'Snake game', steps: [{ title: 'Build it', who: 'claude', what: 'Build it.' }] });
+  assert.deepEqual(b.parts.saved.kept().filter((x) => x.kind === 'aides').map((x) => x.name), ['Snake game']);
+  b.parts.aides.drop(b.parts.saved.kept().find((x) => x.kind === 'aides').id);
+  assert.deepEqual(b.parts.aides.projects(), []);
+});
+
 test('which buttons they press is kept as counts, stands in the list, and one sentence deletes it', async (t) => {
   const b = await set(t), { counts } = b.parts.quicker;
   counts.pressed('word Ctrl+B');
