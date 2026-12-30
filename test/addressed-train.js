@@ -1,9 +1,10 @@
 'use strict';
 // Works out how much each sign counts in src/main/addressed.js, and writes src/main/addressed-weights.json.
 //   node test/addressed-train.js [--check]   (--check: only says how well it does on what it has not seen, in five parts)
-// Two steps, both a plain logistic regression. First the words: sentences for him and sentences between people, all
-// written for this (corpus/addressed-words.json) or taken from the corpora of commands that are here already. Then
-// everything together, on the known moments of corpus/addressed.jsonl. The held-out ones are never read here.
+// Three steps. The first two are a plain logistic regression. First the words: sentences for him and sentences between people, all
+// written for this (corpus/addressed-words.txt: + for him, - not) or taken from the corpora of commands that are here already. Then
+// everything together, on the known moments of corpus/addressed.jsonl and addressed-more.jsonl (which is only for this).
+// And small trees over the same signs, for what only counts together. The held-out moments are never read here.
 const fs = require('node:fs');
 const path = require('node:path');
 const { traits, wording, signs, judge } = require('../src/main/addressed');
@@ -13,7 +14,7 @@ const strings = (x, out = []) => (typeof x === 'string' ? out.push(x) : Array.is
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function sentences() {
-  const { room, bob } = JSON.parse(fs.readFileSync(corpus('addressed-words.json'), 'utf8'));
+  const all = fs.readFileSync(corpus('addressed-words.txt'), 'utf8').split('\n'), those = (sign) => all.filter((l) => l[0] === sign).map((l) => l.slice(2)), room = those('-'), bob = those('+');
   const natural = JSON.parse(fs.readFileSync(corpus('natural.json'), 'utf8')), menial = JSON.parse(fs.readFileSync(corpus('menial.json'), 'utf8')), everyday = JSON.parse(fs.readFileSync(corpus('everyday.json'), 'utf8'));
   const more = [...strings([...natural.here, ...natural.question, ...natural.model].map((x) => [].concat(x)[0])), ...strings(menial.said), ...everyday.map((x) => x[0])].map((s) => upper(s.replace(/^(?:\[[^\]]*\]\s*)+/, '')));
   return [...room.map((text) => ({ text, y: 0, w: 1 })), ...bob.map((text) => ({ text, y: 1, w: 1 })), ...[...new Set(more)].filter((s) => !/\bbob\b/i.test(s)).map((text) => ({ text, y: 1, w: 0.35 }))];
@@ -71,9 +72,51 @@ async function whatIsKnown(list) {
   return out;
 }
 
-const L2 = 1.6;
+/** Small trees, one after the other, each for what those before it got wrong. The same numbers give the same trees. */
+const TREES = 150, RATE = 0.05, DEPTH = 4, LEAST = 8, HOLD = 4;
+function forest(rows) {
+  let seed = 7;
+  const chance = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), names = Object.keys(rows[0].x), at = rows.map(() => 0), out = [];
+  const limits = Object.fromEntries(names.map((f) => {
+    const all = [...new Set(rows.map((r) => r.x[f] || 0))].sort((a, b) => a - b);
+    return [f, all.length > 12 ? [...new Set(Array.from({ length: 11 }, (_, i) => all[Math.floor(((i + 1) * all.length) / 12)]))] : all.slice(1)];
+  }));
+  const grow = (list, depth, some) => {
+    let G = 0, H = 0, best = null;
+    for (const r of list) (G += r.g), (H += r.h);
+    const leaf = Math.round((-G / (H + HOLD)) * RATE * 1e4) / 1e4;
+    if (!depth || list.length < 2 * LEAST) return leaf;
+    for (const f of some) for (const limit of limits[f]) {
+      let g = 0, h = 0, n = 0;
+      for (const r of list) if ((r.x[f] || 0) < limit) (g += r.g), (h += r.h), n++;
+      if (n < LEAST || list.length - n < LEAST) continue;
+      const gain = (g * g) / (h + HOLD) + (G - g) ** 2 / (H - h + HOLD) - (G * G) / (H + HOLD);
+      if (!best || gain > best.gain) best = { gain, f, limit };
+    }
+    if (!best || best.gain < 0.5) return leaf;
+    const under = (r) => (r.x[best.f] || 0) < best.limit;
+    return [best.f, Math.round(best.limit * 1e4) / 1e4, grow(list.filter(under), depth - 1, some), grow(list.filter((r) => !under(r)), depth - 1, some)];
+  };
+  const climb = (tree, x) => {
+    while (Array.isArray(tree)) tree = (x[tree[0]] || 0) < tree[1] ? tree[2] : tree[3];
+    return tree;
+  };
+  for (let n = 0; n < TREES; n++) {
+    const now = rows.map((r, i) => {
+      const p = sigmoid(at[i]);
+      return { x: r.x, g: (p - r.y) * r.w, h: p * (1 - p) * r.w };
+    }).filter(() => chance() < 0.7);
+    out.push(grow(now, DEPTH, names.filter(() => chance() < 0.5)));
+    rows.forEach((r, i) => (at[i] += climb(out[n], r.x)));
+  }
+  return out;
+}
+
+const L2 = 2;
+const round = (w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Math.round(v * 1000) / 1000]));
 function together(cases, words) {
-  return regress(cases.map(({ x, known }) => ({ x: signs(x.text, sceneOf(x, known), words), y: x.forHim ? 1 : 0, w: 0.7 + x.harm * 0.3 })), { l2: L2, rounds: 500 });
+  const rows = cases.map(({ x, known }) => ({ x: signs(x.text, sceneOf(x, known), words), y: x.forHim ? 1 : 0, w: 0.7 + x.harm * 0.3 }));
+  return { words, signs: round(regress(rows, { l2: L2, rounds: 400 })), trees: forest(rows) };
 }
 function tally(cases, all) {
   const t = { acts: 0, shows: 0, of: 0, silent: 0, asks: 0, his: 0, wrong: [] };
@@ -92,16 +135,18 @@ async function main() {
   const part = wordWeights(said.filter((_, i) => i % 5));
   said.forEach((s, i) => !(i % 5) && s.w === 1 && (held++, (right += (wording(s.text, part) > 0) === !!s.y)));
   console.log(`${said.length} sentences, ${Object.keys(words).length} weights; by the words alone ${((right / held) * 100).toFixed(1)}% of unseen ones`);
-  const list = fs.readFileSync(corpus('addressed.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), known = await whatIsKnown(list), cases = list.map((x, i) => ({ x, known: known[i] }));
+  const read = (n) => fs.readFileSync(corpus(n), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), first = read('addressed.jsonl'), list = [...first, ...read('addressed-more.jsonl')], known = await whatIsKnown(list), cases = list.map((x, i) => ({ x, known: known[i] }));
   const sum = { acts: 0, shows: 0, of: 0, silent: 0, asks: 0, his: 0, wrong: [] };
   for (let k = 0; k < 5; k++) {
-    const t = tally(cases.filter((_, i) => i % 5 === k), { words, signs: together(cases.filter((_, i) => i % 5 !== k), words) });
+    const t = tally(cases.filter((_, i) => i % 5 === k), together(cases.filter((_, i) => i % 5 !== k), words));
     for (const key of Object.keys(sum)) sum[key] = Array.isArray(sum[key]) ? [...sum[key], ...t[key]] : sum[key] + t[key];
   }
+  // And as somebody who has never seen the way these were written: made from the one half, tried on the other.
+  const [one, two] = [cases.slice(0, first.length), cases.slice(first.length)], cross = [tally(one, together(two, words)), tally(two, together(one, words))];
   const say = (t) => `not for him: ${t.acts} done, ${t.shows} shown of ${t.of}; for him: ${t.silent} missed, ${t.asks} shown of ${t.his}`;
-  const all = { words, signs: Object.fromEntries(Object.entries(together(cases, words)).map(([k, v]) => [k, Math.round(v * 1000) / 1000])) };
+  const all = together(cases, words);
   if (process.argv.includes('--each')) console.log(sum.wrong.sort().join('\n'));
-  console.log(`in five parts, each unseen:  ${say(sum)}\non what it was made from:    ${say(tally(cases, all))}`);
+  console.log(`in five parts, each unseen:  ${say(sum)}\nthe first by the second:     ${say(cross[0])}\nthe second by the first:     ${say(cross[1])}\non what it was made from:    ${say(tally(cases, all))}`);
   if (process.argv.includes('--weights')) console.log(Object.entries(all.signs).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(2)}`).join('  '));
   if (!process.argv.includes('--check')) fs.writeFileSync(path.join(__dirname, '../src/main/addressed-weights.json'), `${JSON.stringify(all)}\n`);
   process.exit(0);

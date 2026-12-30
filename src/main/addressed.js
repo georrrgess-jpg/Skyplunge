@@ -15,6 +15,8 @@ const { statusOf, amid } = require('./talk/amid');
 const { VERBS } = require('./asked');
 const { COSTLY } = require('./over');
 const { linear } = require('./linear');
+const { hums } = require('./breath');
+const { isUnfinished } = require('./local');
 
 const straight = (t) => String(t).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -58,14 +60,29 @@ const ASK = /^(?:(?:so|and|okay|ok|hey|wait|but|um+|uh+|well)[\s,]+)*(?:what|who
 const FACT = /^(?:(?:so|and|okay|ok|hey|wait|but|um+|uh+)[\s,]+)*(?:what|who|where|when|how|which|why)(?:'s| is| are| was| were| do| does| did| many| much| far| long| old| tall| big)\b/i;
 // What there is on a screen and in what one makes there. It says no more than that a sentence may be about this PC.
 const THINGS = /\b(?:screen|window|tab|page|browser|file|folder|document|doc|desktop|download|screenshot|app|program|menu|button|cursor|mouse|link|website|site|url|email|mail|inbox|attachment|pdf|spreadsheet|sheet|cell|row|column|table|chart|graph|formula|slide|slides|presentation|title|heading|paragraph|sentence|font|text|bullet|footnote|citation|reference|section|layer|mask|filter|brush|background|foreground|colou?r|opacity|contrast|brightness|saturation|shadow|mesh|model|vertex|cube|sphere|render|camera angle|keyframe|clip|timeline|transition|subtitle|audio|track|beat|bpm|tempo|kick|snare|hi-?hats?|bass|melody|chord|reverb|mixer|volume|song|playlist|music|function|variable|code|script|terminal|branch|commit|bug|error|line \d+|test|loop|class|resistor|led|circuit|wire|pin|board|timer|alarm|reminder|calendar|wi-?fi|bluetooth|printer|password|settings?|version|draft|equation|plot|notebook|preset|template|pixels?|percent|centimet(?:er|re)s?|millimet(?:er|re)s?)s?\b/gi;
-const BACK = linear(/^(?:(?:yeah|yes|yep|yup|no|nope|nah|ok|okay|right|sure|cool|nice|great|good|fine|true|exactly|totally|absolutely|mm+|mhm+|m-?hm+|uh-?huh|ah|oh|hm+|wow|really|seriously|same|i know|i see|got it|alright|thanks|thank you|haha|ha|lol|god|jesus|damn|shit|ugh|oops|whoops|well|so|anyway|bye|cheers|perfect|lovely|brilliant|awesome)[\s,.!?…-]*)+$/i);
+const BACK = linear(/^(?:(?:h+u+h+|h+m+-?h+m+|uh-huh-huh|(?:ha)+h?|a+w+|phew|oops|yay|yeah|yes|yep|yup|no|nope|nah|ok|okay|right|sure|cool|nice|great|good|fine|true|exactly|totally|absolutely|mm+|mhm+|m-?hm+|uh-?huh|ah|oh|hm+|wow|really|seriously|same|i know|i see|got it|alright|thanks|thank you|haha|ha|lol|god|jesus|damn|shit|ugh|oops|whoops|well|so|anyway|bye|cheers|perfect|lovely|brilliant|awesome)[\s,.!?…-]*)+$/i);
 const LEANS = /^(?:(?:and|or|but|no|not|yeah|okay|ok|so|then|now|also|actually|wait|sorry|um+|uh+)[\s,]+)*(?:(?:a (?:bit|little|lot|tiny bit)|much|way|even|still|slightly|too) )?(?:more|less|fewer|again|bigger|smaller|larger|longer|shorter|louder|quieter|softer|darker|lighter|brighter|faster|slower|higher|lower|warmer|cooler|wider|thicker|thinner|rounder|simpler|closer|further|left|right|up|down|the (?:first|second|third|last|next|other|left|right|top|bottom|big|small|red|blue|green|old|new|same)(?: one)?|that one|this one|both|neither|all of (?:them|it)|another one|one more|instead)\b/i;
 const NAY = /\b(?:not what i (?:meant|wanted|asked|said)|that's (?:wrong|not (?:right|it))|wrong (?:one|word|file|tab|window|colou?r|way)|too (?:big|small|dark|bright|loud|quiet|fast|slow|long|short|much|high|low|wide|thick|thin|close|far)|i (?:meant|said|mean)|doesn't (?:look|sound|work|fit)|looks (?:wrong|weird|off|better|good|great)|sounds (?:wrong|weird|off|better|good|great)|undo|put it back|try again)\b/i;
 const YESNO = /^(?:(?:um+|uh+|oh|well|okay|ok)[\s,]+)*(?:yes|yeah|yep|yup|sure|go ahead|do it|please do|no|nope|nah|don't|not (?:yet|now)|okay|ok|fine|wait|hold on|cancel)\b/i;
 
+// What is about the sound itself, when there is one: "pause it", "turn it off", "next song please", "louder".
+const PLAYS = /\b(?:pause|unpause|resume|mute|unmute|skip|rewind|louder|quieter|volume|playlist|next (?:song|track|one|episode)|(?:stop|turn|switch) (?:it|that|this|the \p{L}+)(?: \p{L}+)? ?(?:off|down|up)?|(?:music|sound|radio|film|movie|video|song|audio) (?:off|down|up|louder|quieter)|go back (?:\p{L}+ ){1,2}(?:seconds?|minutes?)|play\b)/iu;
+const HUSH = /^(?:(?:no|oi|hey|okay|ok|bob|please|sh+|wait)[\s,.!]*){0,3}(?:stop|quiet|hush|sh+|shut up|be quiet|enough|that's enough|wait|hold on|hang on|cancel|pause|don't|never ?mind)\b/i;
+const OWN_ASK = /^(?:(?:so|now|and|okay|oh|hm+|right|god)[\s,]+)*(?:where|why|what|how|when|who|should|do|did|am|was|can)(?:'s| is| are| did| do| have| was| am)? ?(?:the hell |on earth )?(?:i|we|my|our)\b/i;
+const MINE = /\b(?:mine|my (?:mum|mom|dad|sister|brother|wife|husband|keys|glasses|phone|coat|shoes|bag|hands?|head|feet|back|tea|coffee|dinner|lunch)|ourselves|myself)\b/i;
+
 const PLAIN = new Set("a an the and or but so if of in on at to for from with by as is are was were be been am do does did has have had i you he she it we they me him her us them my your his its our their this that these those there here what who when where why how which not no yes yeah okay ok just like really very can could would will should may might about up down out off over then than now some any all one two more get got go going make made let please thanks want need know think see look say said tell thing things it's i'm don't that's what's can't".split(' '));
 const stem = (w) => w.replace(/'s$/, '').replace(/(?:ing|ed|es|s)$/, '');
 const bearing = (text) => new Set(list(straight(text).toLowerCase()).filter((w) => w.length > 2 && !PLAIN.has(w)).map(stem));
+/** How much of it he has just said himself, in the same order: his own voice, back out of the speakers. 0 to 1. */
+function echoes(t, his) {
+  const mine = list(t.toLowerCase()), was = ` ${list(straight(his || '').toLowerCase()).join(' ')} `;
+  if (mine.length < 2 || was.length < 6) return 0;
+  let best = 0;
+  for (let i = 0; i < mine.length; i++) for (let k = mine.length; k > i + best; k--) if (was.includes(` ${mine.slice(i, k).join(' ')} `)) best = k - i;
+  return best < 2 ? 0 : best / mine.length;
+}
+
 /** How many of the words that mean something are in the other text as well, 0 to 1. */
 function shared(mine, text) {
   if (!text || !mine.size) return 0;
@@ -115,12 +132,15 @@ function signs(text, scene, words) {
   const far = Number.isFinite(voice.level) ? clamp((-voice.level - 4) / 8) : 0, off = Number.isFinite(voice.tone) ? clamp((Math.abs(voice.tone) - 3) / 5) : 0;
   const same = Number.isFinite(voice.level) && Number.isFinite(voice.tone) ? (1 - far) * (1 - off) : 0, over = voice.over || 0;
   const on = (x) => (x ? 1 : 0), short = on(n <= 4), asked = on(bob === 'asked'), yes = on(bob === 'yes'), works = on(bob === 'works' || bob === 'yes'), talks = on(bob === 'talks');
+  const echo = quiet < 6e3 || bob === 'talks' ? echoes(t, s.his) : 0, open = asked || yes || works || talks;
+  const states = !asks && !order && !WISH.test(t) && !YOU.test(t) && n > 5, playing = !!s.sound && PLAYS.test(t), late = on(quiet > 180e3);
   const kind = on(s.sound === 'video' || s.sound === 'game');
   return {
     words: says / 2, wordsFor: Math.max(0, says - 2) / 2, short, long: on(n > 16), known: on(s.known), order: on(order), things,
     named: on(name === 'to'), about: on(name === 'about'), namedCall: on(name === 'to' && s.call), other: on(other),
     fact: on(FACT.test(t) && !YOU.test(t) && !THEY.test(t)), asks: on(asks), canYou: on(CAN_YOU.test(t)), ofYou: on(OF_YOU.test(t) && !works), they: on(THEY.test(t)), told: on(THEY.test(t) && PAST.test(t) && !asks),
-    me: on(ME.test(t) && !WISH.test(t)), wish: on(WISH.test(t)), back: on(back), backNear: back ? near : 0,
+    me: on(ME.test(t) && !WISH.test(t)), wish: on(WISH.test(t)), back: on(back), backNear: back ? near : 0, idle: on(back && !open), echo, echoFar: echo * Math.max(far, off), cut: on(isUnfinished(t)), states: on(states), playing: on(playing), hush: on(HUSH.test(t)), hushes: on(HUSH.test(t)) * on(works || talks), ownAsk: on(OWN_ASK.test(t)), mine: on(MINE.test(t)), loud: on(/!\s*$/.test(t)),
+    lateOrder: late * on(order), lateAsk: late * on(asks), replies: strangers * on(/\?\s*$/.test(s.others || '') && !asks), wide: Math.min(3, n / 8), often: Math.min(4, Math.log10(1 + quiet / 1000)), roomAt: room < quiet ? 1 / (1 + room / 15e3) : 0, thinks: on(hums(t)),
     near, talking, strangers, never: on(quiet > 600e3), nearOrder: near * on(order), nearLean: near * on(leans || puts), lean: on(leans || puts), nearShort: near * short, nearAsk: near * on(asks),
     works, worksJob: works * on(['status', 'add', 'fix', 'swap', 'pause', 'on', 'faster', 'slower', 'object', 'signal'].includes(about) && !back), worksNothing: works * on(about === 'nothing' || back), worksShares: works * shared(mine, s.job),
     asked, askedShort: asked * on(n <= 6), askedBack: asked * on(back), askedShares: asked * shared(mine, s.question), askedAsks: asked * on(asks),
@@ -133,31 +153,43 @@ function signs(text, scene, words) {
 }
 
 // --- one judgement ----------------------------------------------------------------------------------
-const DO = 0.5, SHOW = 0.24; // the chances from which he does it, and from which he shows that he heard
-const COSTLY_DO = 0.68, COSTLY_SHOW = 0.16; // what is hard to take back, and what a mistake would spoil: a call, a yes
+const DO = 0.55, SHOW = 0.2; // the chances from which he does it, and from which he shows that he heard
+const COSTLY_DO = 0.62, COSTLY_SHOW = 0.15; // what is hard to take back, and what a mistake would spoil: a call, a yes
+const LIKELY = 0.35; // a mere statement has to be likelier than that
 const TOLD = ['near', 'strangers', 'never', 'works', 'call', 'video', 'music', 'far', 'off', 'order', 'asks', 'canYou', 'me', 'back']; // what he learns about one user, see learn()
 const STEP = 0.35, MOST = 1.6, FADES = 0.985;
+
+/** One tree: [sign, limit, below, from there on], or a number at its end. Together they see what a sum can't: that "Yeah." is for him after a question, and for nobody otherwise. */
+const climb = (tree, found) => {
+  while (Array.isArray(tree)) tree = (found[tree[0]] || 0) < tree[1] ? tree[2] : tree[3];
+  return tree;
+};
 
 let kept = null;
 const weights = () => (kept ||= require('./addressed-weights.json'));
 
 /**
  * @param habits { sign: number }, see Habits  @param all other weights, while they are being worked out
+ * @param bold what has to be likelier before he shows it: they have let the last ones pass
  * @returns { act: 'do' | 'show' | 'leave', chance: 0-1, why: the three signs that counted most, signs }
  */
-function judge(text, scene, { habits = {}, all = weights() } = {}) {
+function judge(text, scene, { habits = {}, all = weights(), bold = 0 } = {}) {
   const found = signs(text, scene, all.words), parts = [];
-  let sum = all.signs['*'];
+  let sum = all.signs['*'], own = habits['*'] || 0;
   for (const [k, v] of Object.entries(found)) {
     if (!v) continue;
-    const by = v * ((all.signs[k] || 0) + (habits[k] || 0));
+    const by = v * (all.signs[k] || 0), his = v * (habits[k] || 0);
     sum += by;
-    parts.push([k, by]);
+    own += his;
+    parts.push([k, by + his]);
   }
-  sum += habits['*'] || 0;
+  if (all.trees) sum = (sum + all.trees.reduce((s, tree) => s + climb(tree, found), 0)) / 2;
+  sum += own;
   const chance = 1 / (1 + Math.exp(-sum)), costly = COSTLY.test(text) || scene.call || scene.bob === 'yes', [does, shows] = costly ? [COSTLY_DO, COSTLY_SHOW] : [DO, SHOW];
   const why = parts.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(([k, by]) => `${by < 0 ? '-' : '+'}${k}`);
-  return { act: chance >= does ? 'do' : chance >= shows ? 'show' : 'leave', chance, why, signs: found };
+  // It is only worth showing when there would be something to do.
+  const matters = found.order || found.asks || found.wish || found.named || found.asked || found.yes || found.lean || found.playing || found.cut || chance > LIKELY;
+  return { act: chance >= does ? 'do' : chance >= shows + bold && matters ? 'show' : 'leave', chance, why, signs: found };
 }
 
 /**

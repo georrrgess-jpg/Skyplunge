@@ -10,6 +10,7 @@ require('node:events').defaultMaxListeners = 0;
 const args = process.argv.slice(2), has = (f) => args.includes(f);
 const ROOT = path.resolve(args.find((a) => !a.startsWith('--')) || path.join(__dirname, '..'));
 const TILL_MS = 3300; // the longest that he waits for the rest of a sentence, and a little
+const THANKS = /^(?:[^,.!?]{0,12}[,.!] ?){0,3}(?:(?:that's )?(?:great|got it|perfect|lovely|fine)|no|yeah)?[\s,]*(?:bob[\s,.]*)?(?:thanks|thank you)[\s.!]*(?:bob)?[\s.!]*$/i;
 const AT_ONCE = 24; // Bobs
 
 const read = (name) => fs.readFileSync(path.join(__dirname, 'corpus', name), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -48,7 +49,7 @@ async function moment(x, { everyone, how = {} }) {
   how.scene?.(b, x);
   await wait(5);
   for (const e of ['stopped', 'taken', 'prefer', 'jobs', 'maybe', 'overheard', 'approval']) talk.on(e, (v) => live && seen.push(e === 'maybe' && !v ? 'maybe over' : e));
-  talk.on('caption', (c) => live && c.text && !c.maybe && !/^\W*(?:IG?N?O?R?E?|NO|NOTHING)\b/.test(c.text) && !(c.acts && /dozing/.test(c.text)) && seen.push(`says ${c.text.slice(0, 60)}`));
+  talk.on('caption', (c) => live && c.text && !c.maybe && !/^\W*(?:I|IG|IGN|IGNO|IGNOR|IGNORE|N|NO|NOT|NOTH|NOTHI|NOTHIN|NOTHING)\W*$/.test(c.text) && !(c.acts && /dozing/.test(c.text)) && seen.push(`says ${c.text.slice(0, 60)}`));
   talk.on('local-caption', (c) => live && seen.push(`says ${String(c.text).slice(0, 60)}`));
   talk.on('state', ({ state }) => live && state !== 'ready' && seen.push(`state ${state}`));
   const lines = b.log.length, goal = agent.goal?.words(), inbox = agent.inbox?.length || 0;
@@ -72,7 +73,9 @@ async function moment(x, { everyone, how = {} }) {
   live = false;
   talk.end();
   after.forEach((f) => f());
-  return { did: acts ? 'acts' : big ? 'model' : seen.includes('maybe') ? 'shows' : 'leaves', small, big, what: [...does, ...seen].join(' | ').slice(0, 160), ms: Math.round(acted) };
+  // "Got it, thanks": he falls silent, and that is all they want.
+  const enough = x.forHim && !acts && !big && THANKS.test(x.text);
+  return { did: acts || enough ? 'acts' : big ? 'model' : seen.includes('maybe') ? 'shows' : 'leaves', small, big, what: [...does, ...seen].join(' | ').slice(0, 160), ms: Math.round(acted) };
 }
 
 async function run(list, root = ROOT) {

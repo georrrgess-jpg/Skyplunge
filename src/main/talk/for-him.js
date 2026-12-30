@@ -37,7 +37,7 @@ class ForHim {
   /** He rests, or somebody else has the PC: nothing of what was said and of how it sounded is left. */
   forget() {
     clearTimeout(this.timer);
-    Object.assign(this, { lines: [], voices: [], open: null, last: null, passed: null });
+    Object.assign(this, { lines: [], voices: [], open: null, last: null, passed: null, ignored: 0 });
   }
 
   note(by, text, at = Date.now()) {
@@ -74,7 +74,7 @@ class ForHim {
 
   /** @returns { act, chance, why, signs }, see judge() */
   weigh(text, heard, options) {
-    return judge(straight(text), this.scene(text, heard, options), { habits: this.habits.by });
+    return judge(straight(text), this.scene(text, heard, options), { habits: this.habits.by, bold: this.ignored > 1 ? 0.15 : 0 });
   }
 
   /** Half a sentence, while they still speak: is it so plainly for him that he may begin? */
@@ -119,7 +119,7 @@ class ForHim {
   show(text, go) {
     this.close();
     const open = (this.open = { text, go, found: this.found, at: Date.now() });
-    this.timer = setTimeout(() => this.open === open && (this.close(), this.talk.emit('overheard')), OPEN_MS);
+    this.timer = setTimeout(() => this.open === open && (this.close(), this.ignored++, this.talk.emit('overheard')), OPEN_MS);
     this.timer.unref?.();
     this.note('room', text);
     this.talk.emit('maybe', { text });
@@ -138,6 +138,7 @@ class ForHim {
     const { open } = this;
     if (!open) return;
     this.close();
+    this.ignored = 0;
     this.habits.learn(open.found, true);
     this.lines = this.lines.filter((l) => l.text !== open.text);
     this.last = { text: open.text, found: open.found, at: Date.now() };
