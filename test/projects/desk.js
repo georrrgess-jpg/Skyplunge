@@ -1,6 +1,7 @@
 'use strict';
 // Bob with the pretend projects on a pretend desk, VS Code in front: real git, real node, a model whose answers are written
 // down, and every question answered as the test wants. Everything that went to the model is kept, to be counted.
+const fs = require('node:fs');
 const { build } = require('./builder');
 const { bob, until } = require('../crew-rig');
 
@@ -9,7 +10,9 @@ async function coder(t, { yes = () => true, front = { exe: 'Code', title: 'total
   t.after(b.gone);
   Object.assign(r.ctx.settings, { get: (k) => (k in more ? more[k] : get(k)), set: (p) => Object.assign(more, p), key: () => 'x' });
   r.ctx.code = { home: b.home, places: b.places, editors: [] };
-  r.ctx.parts.undo ||= require('../../src/main/parts/undo')(r.ctx);
+  const { undo } = r.ctx.parts;
+  r.ctx.shell = { ...r.ctx.shell, trashItem: async (f) => fs.rmSync(f) }; // the Recycle Bin
+  if (!undo) r.ctx.parts.undo = require('../../src/main/parts/undo')(r.ctx);
   r.ctx.parts.projects = require('../../src/main/parts/projects')(r.ctx);
   r.input.windows = front ? [{ id: 5, front: true, ...front }] : [];
   if (terminal) r.ctx.uia = { ...r.ctx.uia, text: async () => terminal(b) };
