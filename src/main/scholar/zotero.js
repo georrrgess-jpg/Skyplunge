@@ -17,7 +17,8 @@ const WORDS = {
   old: 'This Zotero is too old for that. I need version 7 or newer, which is free at zotero.org.',
 };
 const no = (state) => Object.assign(new Error(WORDS[state]), { state });
-const flat = (s) => plainAscii(bare(s)).toLowerCase().replace(/[^a-z0-9\u0370-\uffff]+/g, ' ').trim();
+const oops = (words) => Object.assign(new Error(words), { said: true }); // in words for the user
+const flat = (s) => plainAscii(bare(s)).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const TYPE = { journalArticle: 'article-journal', magazineArticle: 'article-magazine', newspaperArticle: 'article-newspaper', conferencePaper: 'paper-conference', bookSection: 'chapter', book: 'book', thesis: 'thesis', report: 'report', webpage: 'webpage', blogPost: 'webpage', preprint: 'article', dataset: 'dataset', computerProgram: 'dataset' };
 
 /** An entry of its answer. It adds CSL-JSON when asked; what it leaves out is read from its own fields. */
@@ -46,14 +47,14 @@ class Zotero {
       if (signal?.aborted) throw Object.assign(new Error('stopped'), { kind: 'stopped' });
       throw no('closed');
     }
-    if (Number(r.headers?.get?.('content-length')) > MOST) throw new Error('That’s more than I can take from Zotero at once.');
+    if (Number(r.headers?.get?.('content-length')) > MOST) throw oops('That’s more than I can take from Zotero at once.');
     return { status: r.status, text: await r.text() };
   }
   async api(path, options) {
     const r = await this.ask(`/api/users/0/${path}`, options);
     if (r.status === 403) throw no('off');
     if (r.status === 404) throw no(await this.state(options) === 'old' ? 'old' : 'closed');
-    if (r.status !== 200) throw new Error(`Zotero couldn’t answer that (${r.status}).`);
+    if (r.status !== 200) throw oops(`Zotero couldn’t answer that (${r.status}).`);
     return r.text;
   }
   async state({ signal } = {}) {
@@ -77,7 +78,7 @@ class Zotero {
     let at = '';
     if (collection) {
       const all = await this.collections({ signal }), c = all.find((x) => flat(x.name) === flat(collection)) || all.find((x) => flat(x.name).includes(flat(collection)));
-      if (!c) throw new Error(`There’s no collection “${collection}” in your Zotero.`);
+      if (!c) throw oops(`There’s no collection “${collection}” in your Zotero.`);
       at = `collections/${c.key}/`;
     }
     return this.items(`${at}items/top?${p}`, { signal });
@@ -86,7 +87,9 @@ class Zotero {
   async tags(options) { return JSON.parse(await this.api('tags', options)).map((t) => ({ name: t.tag, count: t.meta?.numItems ?? null })); }
   async export(works, format = 'bibtex', options) {
     const keys = works.map((w) => w.custom?.zotero || w).filter((k) => /^[A-Z0-9]{8}$/.test(k));
-    return keys.length ? this.api(`items?itemKey=${keys.join(',')}&format=${format}`, options) : '';
+    const parts = [];
+    for (let i = 0; i < keys.length; i += 100) parts.push(await this.api(`items?itemKey=${keys.slice(i, i + 100).join(',')}&format=${format}`, options)); // an address can only be so long
+    return parts.length > 1 && format === 'csljson' ? JSON.stringify(parts.flatMap((x) => JSON.parse(x))) : parts.join('\n');
   }
   /** The same work in there already, by DOI or by its title. */
   async has(work, { signal } = {}) {
@@ -101,12 +104,12 @@ class Zotero {
     for (const w of works) (state === 'ready' && (await this.has(w, { signal })) ? already : fresh).push(w);
     if (!fresh.length) return { added: [], already, seen: true };
     const r = await this.ask(`/connector/import?session=${Math.random().toString(36).slice(2, 12)}`, { method: 'POST', body: toRis(fresh), type: 'application/x-research-info-systems', signal });
-    if (r.status === 500 && /libraryEditable/.test(r.text)) throw new Error('The library that is chosen in Zotero can’t be changed. Choose “My Library” there and ask me again.');
-    if (r.status !== 201) throw new Error('Zotero didn’t take it.');
+    if (r.status === 500 && /libraryEditable/.test(r.text)) throw oops('The library that is chosen in Zotero can’t be changed. Choose “My Library” there and ask me again.');
+    if (r.status !== 201) throw oops('Zotero didn’t take it.');
     if (state !== 'ready') return { added: fresh, already, seen: false };
     const seen = [];
     for (const w of fresh) for (let i = 0; i < 4; i++) { if (await this.has(w, { signal })) { seen.push(w); break; } await new Promise((go) => setTimeout(go, 250)); }
-    if (seen.length < fresh.length) throw new Error(seen.length ? `Only ${seen.length} of ${fresh.length} are in Zotero now. Please look there.` : 'Zotero took it, but I can’t find it in your library. Please look there.');
+    if (seen.length < fresh.length) throw oops(seen.length ? `Only ${seen.length} of ${fresh.length} are in Zotero now. Please look there.` : 'Zotero took it, but I can’t find it in your library. Please look there.');
     return { added: seen, already, seen: true };
   }
 }

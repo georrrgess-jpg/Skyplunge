@@ -149,6 +149,7 @@ async function everyone(t, options) {
   add('ring');
   add('rules');
   add('saved');
+  add('scholar');
   add('self');
   add('sense');
   add('sheets');

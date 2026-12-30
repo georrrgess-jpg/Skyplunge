@@ -6,7 +6,7 @@
 //   parseBib(text)           [{ key, kind, fields, work, line }], work in CSL-JSON
 //   toRis(works), parseRis(text)
 //   checkBib(text, used)     what is wrong in it: [{ key, kind, say }]; used: a .tex text or a list of keys
-const { bare, smart, people, when, doiOf } = require('./words');
+const { bare, smart, people, when, nth, doiOf } = require('./words');
 
 const KIND = { 'article-journal': 'article', 'article-newspaper': 'article', 'article-magazine': 'article', 'paper-conference': 'inproceedings', chapter: 'incollection', book: 'book', report: 'techreport', thesis: 'phdthesis' };
 const plainAscii = (s) => String(s || '').replace(/ß/g, 'ss').replace(/[øØ]/g, 'o').replace(/[łŁ]/g, 'l').replace(/[æÆ]/g, 'ae').replace(/[œŒ]/g, 'oe').replace(/[đĐðÐ]/g, 'd').replace(/[ıİ]/g, 'i').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
@@ -53,9 +53,9 @@ function entry(w, key) {
   const house = kind === 'techreport' ? 'institution' : /thesis/.test(kind) ? 'school' : 'publisher', authors = who(w.author), editors = who(w.editor);
   const fields = {
     title: w.title && `{${title(w.title)}}`, author: authors && `{${authors}}`, editor: editors && `{${editors}}`,
-    [kind === 'article' ? 'journal' : /^in/.test(kind) ? 'booktitle' : 'howpublished']: box,
+    [kind === 'article' ? 'journal' : /^in/.test(kind) ? 'booktitle' : 'howpublished']: box || (kind === 'misc' && text(w.number || w.publisher)), // the old styles print nothing else of a preprint
     year: d.year && `{${d.year}}`, month: d.year && d.month && kind !== 'book' && MONTH[d.month - 1], volume: text(w.volume), number: kind !== 'misc' && text(w.issue || w.number),
-    version: text(w.version), pages: w.page && `{${escape(String(w.page).replace(/\s*[-–—]+\s*/g, '--')).replace(/-{3,}/g, '--')}}`, edition: text(w.edition), type: kind === 'techreport' || (kind === 'phdthesis' && !/ph\.?d|doctor/i.test(w.genre || 'phd')) ? text(w.genre) : '',
+    version: text(w.version), pages: w.page && `{${escape(String(w.page).replace(/\s*[-–—]+\s*/g, '--')).replace(/-{3,}/g, '--')}}`, edition: text(/^\d+$/.test(w.edition || '') ? nth(w.edition) : String(w.edition || '').replace(/\s*\bed(?:ition|n|\.)?\.?$/i, '')), type: kind === 'techreport' || (kind === 'phdthesis' && !/ph\.?d|doctor/i.test(w.genre || 'phd')) ? text(w.genre) : '',
     [house]: kind !== 'article' && text(w.publisher), address: text(w['publisher-place']), isbn: text(w.ISBN), doi: w.DOI && `{${doiOf(w.DOI)}}`, eprint: arxiv && `{${arxiv}}`, archivePrefix: arxiv && '{arXiv}',
     url: w.URL && !(w.DOI && /doi\.org/.test(w.URL)) && `{${String(w.URL).replace(/[{}\s]/g, encodeURIComponent)}}`, language: w.language && !/^en/i.test(w.language) && text(w.language),
     urldate: w.URL && !w.DOI && w.accessed?.['date-parts']?.[0]?.length === 3 && `{${w.accessed['date-parts'][0].map((x, i) => String(x).padStart(i ? 2 : 4, '0')).join('-')}}`,
@@ -66,14 +66,14 @@ function toBib(works, keys = keysOf(works)) { return works.map((w) => entry(w, k
 
 // --- reading -------------------------------------------------------------------------------------------------------------
 const ACCENT = { '`': '\u0300', "'": '\u0301', '^': '\u0302', '~': '\u0303', '=': '\u0304', u: '\u0306', '.': '\u0307', '"': '\u0308', r: '\u030a', H: '\u030b', v: '\u030c', d: '\u0323', c: '\u0327', k: '\u0328' };
-const LETTER = { ss: 'ß', o: 'ø', O: 'Ø', l: 'ł', L: 'Ł', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', aa: 'å', AA: 'Å', i: 'ı', j: 'ȷ', dh: 'ð', th: 'þ', textendash: '–', textemdash: '—', textquoteright: '’', textquoteleft: '‘', textquotedblleft: '“', textquotedblright: '”', textbackslash: '\\', textasciitilde: '~', textasciicircum: '^', ldots: '…', dots: '…', copyright: '©' };
+const LETTER = { ss: 'ß', o: 'ø', O: 'Ø', l: 'ł', L: 'Ł', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', aa: 'å', AA: 'Å', i: 'ı', j: 'ȷ', dh: 'ð', th: 'þ', textendash: '–', textemdash: '—', textquoteright: '’', textquoteleft: '‘', textquotedblleft: '“', textquotedblright: '”', textbackslash: '\u0003', textasciitilde: '\u0004', textasciicircum: '^', ldots: '…', dots: '…', copyright: '©' };
 /** What a value of a .bib says, without the commands of LaTeX. */
 function untex(s) {
   let t = String(s || '').replace(/\s+/g, ' ');
   t = t.replace(/\\(?:([`'^~=."])\s*|([uvHcdkr])(?:\s+|(?=\{)))(?:\{\s*(\\?[A-Za-z])\s*\}|(\\?[A-Za-z]))/g, (_, a, b, x, y) => { const c = (x || y).replace(/^\\/, ''); return (c + ACCENT[a || b]).normalize('NFC'); });
   for (let i = 0; i < 4; i++) t = t.replace(/\\(?:emph|textit|textsl)\s*\{([^{}]*)\}/g, '<i>$1</i>').replace(/\{\\(?:it|em)\s+([^{}]*)\}/g, '<i>$1</i>').replace(/\\textbf\s*\{([^{}]*)\}/g, '<b>$1</b>').replace(/\\textsubscript\s*\{([^{}]*)\}/g, '<sub>$1</sub>').replace(/\\textsuperscript\s*\{([^{}]*)\}/g, '<sup>$1</sup>').replace(/\\(?:text|textrm|textsc|textsf|texttt|mbox|url|mathrm)\s*\{([^{}]*)\}/g, '$1');
-  t = t.replace(/\\([A-Za-z]+)(?:\{\}|\s+|(?![A-Za-z]))/g, (all, w) => LETTER[w] ?? '').replace(/~/g, ' ').replace(/\\([&%$#_{}])/g, (_, c) => ({ '{': '\u0001', '}': '\u0002' }[c] || c)).replace(/[{}]/g, '').replace(/\u0001/g, '{').replace(/\u0002/g, '}');
-  return t.replace(/---/g, '—').replace(/--/g, '–').replace(/``/g, '“').replace(/''/g, '”').replace(/\\[-/, ]/g, '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/~/g, ' ').replace(/\\([A-Za-z]+)(?:\{\}|\s+|(?![A-Za-z]))/g, (all, w) => LETTER[w] ?? '').replace(/\\([&%$#_{}])/g, (_, c) => ({ '{': '\u0001', '}': '\u0002' }[c] || c)).replace(/[{}]/g, '').replace(/\u0001/g, '{').replace(/\u0002/g, '}');
+  return t.replace(/---/g, '—').replace(/--/g, '–').replace(/``/g, '“').replace(/''/g, '”').replace(/\\[-/, ]/g, '').replace(/\u0003/g, '\\').replace(/\u0004/g, '~').replace(/\s+/g, ' ').trim();
 }
 /** Splits where the words stand outside of all braces. */
 function outside(s, re) {
@@ -109,9 +109,9 @@ function workOf(key, kind, f) {
   const seen = /^(\d{4})-(\d\d)-(\d\d)/.exec(f.urldate || '');
   return clean({
     id: key, type, title: untex([f.title, f.subtitle].filter(Boolean).join(': ')), author: names(f.author), editor: names(f.editor),
-    'container-title': untex(f.journal || f.journaltitle || f.booktitle || f.maintitle || (/https?:|\\url/.test(f.howpublished || '') ? '' : f.howpublished)), issued: year && { 'date-parts': [[Number(year), month, Number(date?.[3])].filter(Boolean)] },
+    'container-title': untex(f.journal || f.journaltitle || f.booktitle || f.maintitle || (/https?:|\\url/.test(f.howpublished || '') || f.publisher || f.eprint ? '' : f.howpublished)), issued: year && { 'date-parts': [[Number(year), month, Number(date?.[3])].filter(Boolean)] },
     volume: untex(f.volume), issue: type === 'article-journal' ? untex(f.number || f.issue) : '', number: type !== 'article-journal' ? untex(f.number) || (/arxiv/i.test(f.archiveprefix || f.eprinttype || '') && f.eprint ? `arXiv:${untex(f.eprint)}` : '') : '',
-    page: untex(f.pages).replace(/\s*–\s*/g, '-'), edition: untex(f.edition), genre: untex(f.type) || { mastersthesis: 'Master’s thesis', phdthesis: 'PhD thesis' }[kind] || '',
+    page: untex(f.pages).replace(/\s*–\s*/g, '-'), edition: untex(f.edition).replace(/^(\d+)(?:st|nd|rd|th)$/, '$1'), genre: untex(f.type) || { mastersthesis: 'Master’s thesis', phdthesis: 'PhD thesis' }[kind] || '',
     publisher: untex(f.publisher || f.institution || f.school || f.organization) || (/arxiv/i.test(f.archiveprefix || f.eprinttype || '') ? 'arXiv' : ''), 'publisher-place': untex(f.address || f.location),
     version: untex(f.version), ISBN: untex(f.isbn), ISSN: untex(f.issn), DOI: doiOf(untex(f.doi)) || doiOf(url), URL: url, abstract: untex(f.abstract), language: untex(f.language || f.langid), accessed: seen && { 'date-parts': [seen.slice(1, 4).map(Number)] },
   });

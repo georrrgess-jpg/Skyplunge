@@ -10,7 +10,7 @@ function clean(s, marks = true) {
   let t = String(s ?? '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
   t = decode(t).replace(/<\/?(?:jats:)?(?:italic|i|em)(?:\s[^>]*)?>/gi, (m) => (m[1] === '/' ? '</i>' : '<i>')).replace(/<\/?(?:jats:)?(?:bold|strong|b)(?:\s[^>]*)?>/gi, (m) => (m[1] === '/' ? '</b>' : '<b>')).replace(/<\/?(?:jats:)?(sub|sup)(?:\s[^>]*)?>/gi, (m, x) => (m[1] === '/' ? `</${x.toLowerCase()}>` : `<${x.toLowerCase()}>`));
   t = t.replace(/<(?:jats:)?title(?:\s[^>]*)?>\s*abstract\s*<\/(?:jats:)?title>/gi, '').replace(/<\/(?:jats:)?title>/gi, ': ').replace(/<\/?(?!(?:i|b|sub|sup)>)[a-z][^<>]*>/gi, ' ');
-  t = t.replace(/\s+/g, ' ').replace(/ (<\/(?:i|b|sub|sup)>)/g, '$1 ').replace(/ ([.,;:!?])/g, '$1').replace(/\s+/g, ' ').trim();
+  t = t.replace(/\s+/g, ' ').replace(/ (<\/(?:i|b|sub|sup)>)/g, '$1 ').replace(/ ([.,;:!?])(?!\d)/g, '$1').replace(/\s+/g, ' ').trim();
   return marks ? t : bare(t);
 }
 /** A title that shouts is put into ordinary letters; short ones such as DNA stay. */
@@ -104,7 +104,7 @@ function semantic(m) {
 function openlibrary(json, isbn) {
   const m = json?.[`ISBN:${isbn}`];
   if (!m?.title) return null;
-  return keep({ id: `isbn:${isbn}`, type: 'book', title: title(m.subtitle ? `${m.title}: ${m.subtitle}` : m.title), author: (m.authors || []).map((a) => person(a.name)).filter(Boolean), publisher: clean(m.publishers?.[0]?.name, false), 'publisher-place': clean(m.publish_places?.[0]?.name, false), issued: date(/\b(1[4-9]\d\d|20\d\d)\b/.exec(m.publish_date || '')?.[1]), ISBN: isbn, URL: m.url, custom: { from: ['Open Library'] } });
+  return keep({ id: `isbn:${isbn}`, type: 'book', title: title(m.subtitle ? `${m.title}: ${m.subtitle}` : m.title), author: (m.authors || []).map((a) => person(a.name)).filter(Boolean), publisher: clean(m.publishers?.[0]?.name, false), 'publisher-place': clean(m.publish_places?.[0]?.name, false), issued: date(/\b(1[4-9]\d\d|20\d\d)\b/.exec(m.publish_date || '')?.[1]), ISBN: isbn, custom: keep({ from: ['Open Library'], page: m.url }) /* a book is cited without the page that told of it */ });
 }
 
 module.exports = { crossref, openalex, arxiv, pubmed, semantic, openlibrary, person, clean, decode };

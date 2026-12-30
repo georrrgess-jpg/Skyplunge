@@ -14,7 +14,7 @@ const { plainAscii } = require('./bib');
 
 const S2 = 'title,abstract,year,authors,venue,externalIds,citationCount,publicationDate,journal,publicationTypes,openAccessPdf,url';
 const q = encodeURIComponent, json = (r) => { try { return r.status === 200 ? JSON.parse(r.text) : null; } catch { throw Object.assign(new Error('that answer can’t be read'), { kind: 'refused' }); } };
-const flat = (s) => plainAscii(bare(s)).toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9\u0370-\uffff]+/g, ' ').trim();
+const flat = (s) => plainAscii(bare(s)).toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const tokens = (s) => flat(s).split(' ').filter(Boolean);
 const DULL = new Set('a an the of on in and or for to from with by at is are was were be as it its this that these those about into over under between among during after before using via how what why does do did can effect effects study studies paper papers article articles research'.split(' '));
 const stem = (w) => (w.length > 4 ? w.replace(/(?:ies|ing|ed|es|s|al|ly|ic)$/, '') : w);
@@ -95,12 +95,20 @@ class Lookup {
     }
   }
 
-  async search(text, { since, until, limit = 10, signal, step = () => {}, places = Object.keys(PLACES) } = {}) {
+  async search(text, { since, until, limit = 10, signal, step = () => {}, places = Object.keys(PLACES), patience = 9000 } = {}) {
     const words = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 300), failed = [], lists = [];
     if (!words) return { works: [], asked: [], failed, offline: false };
-    await Promise.all(places.map(async (name, i) => {
-      try { lists[i] = (await this.ask(name, words, { since, until, signal })).filter((w) => w?.title); step(`${PLACES[name]}: ${lists[i].length}`); } catch (e) { if (e.kind === 'stopped') throw e; failed.push({ name: PLACES[name], kind: e.kind || 'refused' }); }
+    const open = new Set(places);
+    const all = Promise.all(places.map(async (name, i) => {
+      try { const got = (await this.ask(name, words, { since, until, signal })).filter((w) => w?.title); if (open.has(name)) { lists[i] = got; step(`${PLACES[name]}: ${got.length}`); } } catch (e) { if (e.kind === 'stopped') throw e; if (open.has(name)) failed.push({ name: PLACES[name], kind: e.kind || 'refused' }); }
+      open.delete(name);
     }));
+    // One slow catalogue does not hold up what the others have found already.
+    let timer;
+    const enough = new Promise((resolve) => { const look = (more) => { timer = setTimeout(() => (lists.some((l) => l?.length) ? resolve() : look(1000)), more); }; look(patience); });
+    try { await Promise.race([all, enough]); } finally { clearTimeout(timer); }
+    all.catch(() => {});
+    for (const name of [...open]) { failed.push({ name: PLACES[name], kind: 'slow' }); open.delete(name); }
     const want = content(words), now = new Date().getFullYear();
     const works = together(lists.filter(Boolean)).map(({ work, score }) => {
       const head = new Set(tokens(work.title).map(stem)), all = new Set([...head, ...tokens(work.abstract || '').map(stem), ...tokens(work['container-title'] || '').map(stem), ...(work.author || []).flatMap((n) => tokens(n.family || n.literal).map(stem))]);
@@ -154,9 +162,9 @@ class Lookup {
     const r = await this.search(titleOf(text) || text, { signal, limit: 8, places: ['crossref', 'openalex'] }).catch((e) => { if (e.kind === 'stopped') throw e; return { works: [], failed: [1, 2], offline: true }; });
     let list = r.works;
     if (!list.some((w) => likeness(text, w).title >= 0.9) && !r.offline) list = [...list, ...(await this.ask('crossref', text, { rows: 8, signal }).catch(() => [])).filter((w) => w?.title)];
-    const best = list.map((work) => ({ work, ...likeness(text, work) })).sort((a, b) => b.title * 3 + b.author + b.year - (a.title * 3 + a.author + a.year))[0];
+    const best = list.map((work) => ({ work, ...likeness(text, work) })).sort((a, b) => b.title * 3 + b.author + b.year + b.box * 0.5 - (a.title * 3 + a.author + a.year + a.box * 0.5))[0];
     // A short title is quickly in any sentence, so there the author or the year has to fit as well.
-    if (best && best.title >= 0.9 && (best.words > 3 ? best.author || best.year || best.words > 6 : best.author && (best.year || !/\b(?:1[4-9]|20)\d\d\b/.test(text)))) {
+    if (best && best.title >= 0.9 && (best.words > 3 ? best.author || best.year || best.words > 6 : best.author && (best.year || best.box || !/\b(?:1[4-9]|20)\d\d\b/.test(text)))) {
       const v = verdict(text, best.work);
       if (byId) { v.status = 'differs'; v.differs.unshift({ what: 'DOI', theirs: id.id, right: best.work.DOI || '' }); v.say = `That work exists, but the DOI in it belongs to something else: “${bare(byId.title)}”.`; }
       else if (id && !away && id.kind === 'doi' && best.work.DOI && best.work.DOI !== id.id.toLowerCase()) { v.status = 'differs'; v.differs.unshift({ what: 'DOI', theirs: id.id, right: best.work.DOI }); v.say = say(v); }
@@ -170,13 +178,18 @@ class Lookup {
 }
 
 const lineOf = (w) => `${people(w.author).map((n) => n.literal || `${n.pre ? `${n.pre} ` : ''}${n.family}, ${n.given}`).join('; ')} (${yearOf(w) || 'n.d.'}). ${bare(w.title)}. ${w['container-title'] || ''} ${w.volume || ''} ${w.page || ''} ${w.DOI || ''}`.replace(/\s+/g, ' ');
-/** The title within a reference, as far as its form shows it: in quotation marks, or behind the year. */
-function titleOf(s) {
+/** The title within a reference, where its form shows it: in quotation marks, or behind the year. */
+function shown(s) {
   const quote = /[“"]([^”"]{8,})[”"]/.exec(s)?.[1];
   if (quote) return quote.replace(/[.,]$/, '');
-  const after = /\((?:[^()]*\b)?(?:1[4-9]|20)\d\d[a-z]?(?:,[^()]*)?\)[.,:]?\s+(.{8,}?)(?:[.?!](?:\s|$)|$)/.exec(s)?.[1];
-  if (after) return after;
-  return s.replace(/\bhttps?:\S+|\bdoi:?\s*\S+|10\.\d{4,9}\/\S+/gi, '').split(/\.\s+/).filter((p) => !/^[\p{Lu}][\p{L}'’-]+,?\s+\p{Lu}\.?/u.test(p)).sort((a, b) => b.length - a.length)[0]?.trim() || '';
+  return /\((?:[^()]*\b)?(?:1[4-9]|20)\d\d[a-z]?(?:,[^()]*)?\)[.,:]?\s+(.{8,}?)(?:[.?!](?:\s|$)|$)/.exec(s)?.[1] || '';
+}
+/** The same, or the first sentence that is no list of authors. */
+function titleOf(s) {
+  const sure = shown(s);
+  if (sure) return sure;
+  const parts = s.replace(/\bhttps?:\S+|\bdoi:?\s*\S+|10\.\d{4,9}\/\S+/gi, '').split(/[.?!]\s+/).map((p) => p.trim()).filter(Boolean), names = (p) => /^(?:\p{Lu}[\p{L}'’-]+,?\s+\p{Lu}{1,3}\b\.?(?:,|$|\s+(?:and|&|et al))|(?:\p{Lu}|and|&|et al)$|(?:,|and|&)\s|[^\s]+,\s+\p{Lu}$)/u.test(p);
+  return parts.find((p) => !names(p) && p.split(' ').length > 1 && !/^\W*\d/.test(p)) || '';
 }
 /** How much of this work is in the text: title from 0 to 1 by its words in their order, and whether its author and year are there. */
 function likeness(text, w) {
@@ -193,9 +206,10 @@ function likeness(text, w) {
     return best;
   };
   // Without the subtitle it is the same work, unless what stands before the colon could begin anything.
-  const theirs = titleOf(text), over = theirs ? Math.min(1, need.length / Math.max(1, tokens(theirs).length) + 0.12) : 1, whole = part(need);
+  const theirs = shown(text), over = theirs ? Math.min(1, need.length / Math.max(1, tokens(theirs).length) + 0.12) : 1, whole = part(need);
   const title = Math.max(whole, short.length > 3 ? part(short) * 0.95 : 0) * (over < 0.75 ? over : 1), names = people(w.author), at = names[0];
-  return { title, words: need.length, author: at && ` ${hay.join(' ')} `.includes(` ${flat(at.family || at.literal)} `) ? 1 : 0, year: yearOf(w) && hay.some((x) => x.replace(/[a-z]$/, '') === String(yearOf(w))) ? 1 : 0 };
+  const box = flat(w['container-title']);
+  return { title, words: need.length, box: box && ` ${hay.join(' ')} `.includes(` ${box} `) ? 1 : 0, author: at && ` ${hay.join(' ')} `.includes(` ${flat(at.family || at.literal)} `) ? 1 : 0, year: yearOf(w) && hay.some((x) => x.replace(/[a-z]$/, '') === String(yearOf(w))) ? 1 : 0 };
 }
 /** What the text says otherwise than the catalogue. */
 function verdict(text, work, onlyNumber = false) {
