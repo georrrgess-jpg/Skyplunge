@@ -110,7 +110,7 @@ const programs = [
   },
   {
     key: 'kicad', exe: ['kicad', 'eeschema', 'pcbnew'], said: /\bki ?cad\b/i, ideas: ['Run the rules check', 'Lay out the board', 'Export the Gerber files'],
-    guide: 'KiCad: schematic first, then the board. Schematic: a adds a symbol (search), w wire, l label, p power, v value, r turns, m moves, g drags with its wires. Board: x track, v via while routing, f flips to the other side, b fills the zones, u selects the whole track. esc ends a tool. ctrl+s often. Check before you call it done: ERC in the schematic, DRC on the board, both under Inspect.',
+    guide: 'KiCad. Schematic first, then the board. Schematic: a adds a symbol (search), w wire, l label, p power, v value, r turns, m moves, g drags with its wires. Board: x track, v via while routing, f flips to the other side, b fills the zones, u selects the whole track. esc ends a tool. ctrl+s often. Check before you call it done: ERC in the schematic, DRC on the board, both under Inspect.',
     more: [
       [/\bfootprint|\bto (?:the |a )?(?:board|pcb)|\bannotat|\bupdate/i, 'From schematic to board: Tools, Annotate Schematic; Tools, Assign Footprints for each part; then on the board f8, Update PCB from Schematic, and click to put them down.'],
       [/\brout|\btracks?\b|\btraces?\b|\blay ?out|\bzone|\bground plane|\boutline|\bpcb\b|\bwid(?:th|e)/i, 'Board: outline on Edge.Cuts first, connectors at the edge, parts close to what they serve; 0.25 mm signals, 1 mm for 1 A or more; short tracks. Ground: Place, Draw Filled Zones, net GND, around the board, then b.'],

@@ -297,7 +297,7 @@ module.exports = (ctx) => {
       if (v.by === 'made') acts.push({ label: 'Open', send: 'island:critic', data: { id: v.id, do: 'open' }, said: 'Opening' });
       acts.push(act('Better it once more', 'again', 'On it'), act('Good as it is', 'good', 'Good'));
     }
-    acts.push({ label: 'See it all', send: 'island:home', data: job ? `crew#${job.id}` : 'crew', quiet: acts.length > 2 });
+    acts.push({ label: 'See it all', send: 'island:home', data: v.by === 'made' ? `studio#${v.id}` : job ? `crew#${job.id}` : 'crew', quiet: acts.length > 2 });
     return view.card(v, { show, acts });
   }
   const before = jobs.cardOf;

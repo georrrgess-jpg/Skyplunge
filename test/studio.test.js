@@ -30,9 +30,9 @@ test('every version is kept with its picture, its score and what was wrong with 
   assert.deepEqual(one.files.map((f) => [f.name, f.there]), [['Model.glb', true], ['Model.blend', true]]);
   assert.ok(!JSON.stringify(await b.studio.view()).includes(b.dir), 'no page is told a path in the user’s folders');
   // A change goes on in the same row, and the words that asked for it stand with it.
-  await b.make('blender', 'Make the tail longer', ['```\nfox 3\n```', 'score: 9.5\nwrong: nothing\ndone Longer.'], { project: p.id });
+  await b.make('blender', 'Make the tail longer and put it in a forest at night with fog', ['```\nfox 3\n```', 'score: 9.5\nwrong: nothing\ndone Longer.'], { project: p.id });
   const again = b.studio.one(p.id);
-  assert.deepEqual(again.rounds.map((r) => [r.n, r.v, r.score, r.asked]), [[1, 1, 4, 'Make a fox'], [2, 1, 9, ''], [3, 2, 9.5, 'Make the tail longer']]);
+  assert.deepEqual(again.rounds.map((r) => [r.n, r.v, r.score, r.asked]), [[1, 1, 4, 'Make a fox'], [2, 1, 9, ''], [3, 2, 9.5, 'Make the tail longer and put it in a forest at night with fog']]);
   assert.equal(again.version, 2);
   assert.ok(again.older.length, 'the files of before are there too');
 });
@@ -51,8 +51,9 @@ test('a critic who leads the rounds himself is listened to as well', async (t) =
   const b = await setup(t), seen = [];
   const lead = { measure: () => ({ findings: [], score: 10 }), Course: class { constructor() { this.versions = []; } judged(v, verdict) { Object.assign(v, { score: verdict.score, points: verdict.points, findings: verdict.findings.map((f) => f.text) }); return { worse: false, lost: [] }; } } };
   const job = { id: 'x' }, { critic } = b.craft.studio.during(job, b.craft.craft.tools.get('blender'), lead);
+  const course = new critic.Course();
   critic.measure({ made: { pictures: [] } });
-  const v = { n: 1 }, out = new critic.Course().judged(v, { score: 6, points: [{ key: 'light', name: 'Light', score: 6 }], findings: [{ text: 'left ear: too small', what: 'too small' }] });
+  const v = { n: 1 }, out = course.judged(v, { score: 6, points: [{ key: 'light', name: 'Light', score: 6 }], findings: [{ text: 'left ear: too small', what: 'too small' }] });
   assert.deepEqual([out, v.score], [{ worse: false, lost: [] }, 6]);
   b.ctx.talk.jobs.find = () => job;
   seen.push(b.studio.job('x'));
@@ -62,7 +63,7 @@ test('a critic who leads the rounds himself is listened to as well', async (t) =
 
 test('while it is made one sees how far it is, a pause holds it, and what is said goes along', async (t) => {
   const b = await setup(t, { ms: 60 }), { jobs } = b.ctx.talk, asked = [], { think } = b.ctx.parts.web;
-  b.ctx.parts.web.think = (job, body, ...more) => { asked.push(JSON.stringify(body.input)); return think(job, body, ...more); };
+  b.ctx.parts.web.think = (job, body, ...more) => { asked.push(JSON.stringify((typeof body === 'function' ? body() : body).input)); return think(job, body, ...more); };
   b.answers.push({ re: /Make a fox/, replies: [...FOX] });
   const job = b.craft.start('blender', 'Make a fox');
   await until(() => b.studio.job(job.id)?.version === 1);

@@ -279,7 +279,7 @@ module.exports = (ctx) => {
   };
 
   voice(talk, 'craft', {
-    order: 7.155, brief: 'make something in a program such as Blender',
+    order: 7.155, hands: 'all', brief: 'make something in a program such as Blender',
     match(text, info = {}) {
       if (info.wasAsked || info.practice || info.running || agent.running || ctx.parts.crew?.minds?.(text)) return null;
       const tool = craft.wanted(text);

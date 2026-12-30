@@ -14,16 +14,21 @@ const fs = require('fs');
 const path = require('path');
 
 function loadParts(ctx) {
-  const dir = path.join(__dirname, 'parts');
+  const dir = path.join(__dirname, 'parts'), { talk } = ctx, use = talk?.use, mine = use && Object.hasOwn(talk, 'use');
+  let name = '';
+  if (use) talk.use = (skill) => use.call(talk, Object.assign(skill, { part: skill.part || name })); // whose it is decides how much of a sentence he has to have heard, see sense/covers.js
   ctx.parts = {};
   for (const f of (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((x) => x.endsWith('.js')).sort()) {
+    name = path.basename(f, '.js');
     try {
-      ctx.parts[path.basename(f, '.js')] = require(path.join(dir, f))(ctx) || {};
+      ctx.parts[name] = require(path.join(dir, f))(ctx) || {};
     } catch (e) {
       (ctx.note || console.error)(`Part ${f} did not start: ${e?.stack || e}`); // the rest of Bob still works
-      (ctx.lame ||= []).push(path.basename(f, '.js')); // and parts/trouble.js says what does not
+      (ctx.lame ||= []).push(name); // and parts/trouble.js says what does not
     }
   }
+  if (mine) talk.use = use;
+  else if (use) delete talk.use;
   return ctx.parts;
 }
 
