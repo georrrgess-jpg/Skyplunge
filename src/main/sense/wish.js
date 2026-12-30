@@ -171,6 +171,9 @@ function inner(rest) {
     if (/^(?:to|you|i|we|they|he|she|and|or|the|a|an|my|not|don't|can|could|will|would|should|must|just|never|n't|is|are|'s|of|your|their|his|her)$|'(?:ll|d|t)$/.test(last)) continue;
     return m.index;
   }
+  // "Once you've got them they ought to go into Zotero"
+  const falls = /(?<=\s\S+\s\S+\s)(?:they|it|those|these|that) (?:should|must|ought to|can|needs? to|has to|have to|goes?) (?!be\b)\w/i.exec(rest);
+  if (falls && !/(?:that|if|and|or|because)$/i.test(rest.slice(0, falls.index).trim())) return falls.index;
   const so = /^(?:(?:if|when) (?:so|not|(?:it|he|she|they|that|there)(?: (?:is|are|has|have|does|do|did|hasn't|haven't|isn't|aren't|doesn't|don't|didn't)|'s not|'re not))|before you do (?:that|it|so)),? /i.exec(rest);
   if (so && begins(rest.slice(so[0].length).replace(ASKS, ''), true)) return so[0].length;
   // "If I pick it up myself what do I save"
@@ -185,6 +188,16 @@ const GREETS = /^(?:okay|ok|right|hey|hi|hello|good|sorry|thanks?|yes|no|yeah|we
 const SEEKS = /^i need (?!to |you )/i, LOOKS = /^(?:compare|look (?:for|around|round)|have a look|find|search|browse|check out|shop) ?/i;
 const COMPLAINS = i("^(?:my|our|the|this) (?:\\S+ ){0,2}?\\S+(?:'s| is| are| keeps?) (?:\\S+ ){0,3}?(?:\\w+ing|slow|broken|full|wrong|gone|dead|a mess|a dump)(?: again| up)?$");
 const HAS = /(^|, )i(?:'ve got| have|'ve) ((?:the|a|an|my|this) (?:(?!that\b|to\b|and\b)[^\s,]+ ?){1,6}?)(?: ?(?:now|today|tomorrow|soon|later|tonight|at [^,]+|on [^,]+))?$/i, THAT = /^(?!do |put |keep |leave |mail |send )[a-z]+ (?:that|it)(?= |$)/i;
+/**
+ * ", and either way colour the holidays yellow", ", and whatever we need goes on the list", ", and Yusuf should get a copy", ", and in half
+ * an hour give me a shout": something to do that does not begin with its verb. Only after a comma and "and", where no thing is in a list.
+ */
+const ANYWAY = /^(?:either way|in any case|anyway|while you're (?:at it|there)|on top of that|for (?:the|that) \w+)[, ]+/i;
+const FALLS = i(`^(?:any(?:thing|one)?|whatever|whichever|whoever|everything|everyone|every|each|all) .*(?:\\b(?:goes?|gets?|belongs?|needs?|wants?|should|must|can go|ought to)\\b|\\b(?:just )?${VERB} (?:it|them|that|those|into?|to|on|up|out|away|aside)\\b)`);
+const OWES = /^(?!(?:i|we|you|he|she|it|they|that|this|which|who|what|the one)\b)(?:(?:the|my|our|a|every|each) )?[\w'-]+(?: [\w'-]+)? (?:should (?:get|have|go|come)|needs? (?:a|an|its|their|to (?:go|get|be|have))|gets? (?:a|an|the|its|their)|goes (?:in|on|to|into|under|at)|wants? (?:a|an|to be)) ?\S/i;
+const LATER = i(`^in (?:an?|half an?|about|${NUMBERS}) [^,]*? ${VERB} (?:the|a|an|my|me|it|them|us|him|her|everything)\\b`);
+const elsewise = (s) => FALLS.test(s) || OWES.test(s) || LATER.test(s);
+
 /** What came out as a step of its own and is none: "bar the Easter weeks", "I need a new kettle … compare three", "my laptop's crawling again". */
 function tidy(out) {
   const all = out.parts;
@@ -370,6 +383,12 @@ function read(text) {
     }
     either = open && isOr && clean(bare).split(' ').length < 5 ? { part: open, before: open.text, to: clean(bare) } : null;
     const free = open && THEIRS.test(open.text), verb = begins(wish, firm, joined);
+    const apart = open && /[,;.]/.test(joint) && joined && !isOr && !open.text.startsWith('watch');
+    if (apart && !verb) {
+      const s = wish.replace(ANYWAY, ''), later = s !== wish && begins(s, true);
+      if (later || (!LETTER.test(open.text) && !/\b(?:that|say(?:ing)?)\b/i.test(open.text) && elsewise(wish))) { add(later ? s : wish); continue; }
+      if (QUESTION.test(bare) && !THEIRS.test(open.text) && clean(bare).split(' ').length > 3) { add(bare, { question: true }); continue; }
+    }
     if (verb && !isOr && !(free && !hard && !isThen && !asked && !/,/.test(joint))) { add(wish); continue; }
     if (isThen && /\b(?:then|after that|afterwards?|finally)\b/i.test(said) && open && !verb && / /.test(clean(bare)) && !/^(?:by|to|for|from|in|on|at|with|of|into|the (?:rest|others?))\b/i.test(bare) && !SAYS.test(bare) && !ONLY.test(bare) && !QUESTION.test(bare) && !/^(?:only )?then$/i.test(bare) && !free) { add(bare); continue; } // "then a fade", "and then once more, properly"
     if (asked && !verb && /^(?:i|we|it)\b/i.test(bare) && !SAYS.test(wish)) { add(bare); continue; } // "I need three slides"
