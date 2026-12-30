@@ -580,6 +580,13 @@ class Uia {
     return r?.bits ? { ...r, area } : null;
   }
 
+  /** Where the password boxes stand that can be seen in a window: [{ x, y, w, h }] around their middles, or null when it does not say. */
+  async passwords(hwnd) {
+    if (!hwnd || isProtected(hwnd)) return null;
+    const r = await this.scout.ask({ kind: 'passwords', hwnds: this.layers(hwnd) }, 1500);
+    return Array.isArray(r) ? r : null;
+  }
+
   /** Starts a program without bringing it to the front, as far as it lets itself be told. */
   async launch(file, args = []) {
     return (await this.scout.ask({ kind: 'launch', file, args }, 8000)) === true;

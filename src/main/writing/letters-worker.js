@@ -8,6 +8,7 @@
 const { parentPort } = require('node:worker_threads');
 const koffi = require('koffi');
 const { Marks } = require('./marks');
+const { CapsLock, Accents } = require('./letters-keys');
 
 const user32 = koffi.load('user32.dll'), kernel32 = koffi.load('kernel32.dll');
 koffi.struct('BOB_RAW_DEVICE', { page: 'uint16', usage: 'uint16', flags: 'uint32', hwnd: 'intptr' });
@@ -36,14 +37,18 @@ const SHIFT = 0x10, CTRL = 0x11, ALT = 0x12, CAPS = 0x14, RIGHT_ALT = 0xa5, WIN 
 const SILENT = new Set([SHIFT, CTRL, ALT, CAPS, ...WIN, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4, RIGHT_ALT, 0x90, 0x91, 0xff, 0xad, 0xae, 0xaf]);
 
 const marks = new Marks(), self = GetCurrentProcessId();
-let listening = false, place = 0, off = false, at = 0, dead = false;
+const caps = new CapsLock(GetKeyState(CAPS) & 1), accents = new Accents();
+let listening = false, place = 0, off = false, at = 0;
 const down = (vk) => (GetAsyncKeyState(vk) & 0x8000) !== 0;
 
+function clear() {
+  marks.clear();
+  accents.clear();
+}
 /** The field is another one. Whether this one may be listened to, main finds out. */
 function moved() {
-  marks.clear();
+  clear();
   listening = false;
-  dead = false;
   place++;
   parentPort.postMessage({ place, hwnd: Number(GetForegroundWindow()) });
 }
@@ -52,6 +57,7 @@ const found = (hit) => {
   parentPort.postMessage({ hit: hit.mark, after: hit.after, place, hwnd: Number(GetForegroundWindow()), at: Date.now() });
 };
 
+/** @returns { text } or { accent } for one that waits for its letter, or null */
 function charOf(vk, scan) {
   const pid = [0], layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), pid)), altgr = down(RIGHT_ALT) && down(CTRL);
   if (pid[0] === self) return null;
@@ -59,10 +65,9 @@ function charOf(vk, scan) {
   const keys = new Uint8Array(256), buf = new Uint16Array(8);
   if (down(SHIFT)) keys[SHIFT] = 0x80;
   if (altgr) keys[CTRL] = keys[ALT] = 0x80;
-  if (GetKeyState(CAPS) & 1) keys[CAPS] = 1;
+  if (caps.on) keys[CAPS] = 1;
   const n = ToUnicodeEx(vk, scan, keys, buf, 8, 4, layout); // 4: the user's own half-typed accents stay as they are
-  dead = n < 0;
-  return n > 0 ? String.fromCharCode(...buf.subarray(0, n)) : null;
+  return n < 0 ? { accent: String.fromCharCode(buf[0]) } : n > 0 ? { text: String.fromCharCode(...buf.subarray(0, n)) } : null;
 }
 
 const data = new Uint8Array(256), size = [0];
@@ -72,19 +77,22 @@ function raw(handle) {
   if (n > data.length || n < HEAD) return;
   const view = new DataView(data.buffer), kind = view.getUint32(0, true);
   if (kind === MOUSE) {
-    if (view.getUint16(HEAD + 4, true) & 0x15) marks.clear(); // a button went down
+    if (view.getUint16(HEAD + 4, true) & 0x15) clear(); // a button went down
     return;
   }
-  if (kind !== KEYBOARD || !listening) return;
+  if (kind !== KEYBOARD) return;
   const scan = view.getUint16(HEAD, true), flags = view.getUint16(HEAD + 2, true), vk = view.getUint16(HEAD + 6, true);
+  if (vk === CAPS) return caps.key(!(flags & 1)); // the one key that is noticed everywhere, as it says nothing of what is typed
+  if (!listening) return;
   if (flags & 1 || SILENT.has(vk)) return; // let go, or Shift and the like
   at = Date.now();
-  if (vk === BACK) return down(CTRL) ? marks.clear() : marks.back();
-  if (vk === PACKET) return marks.clear(); // put in by a program, such as Bob himself
-  const was = dead, c = charOf(vk, scan);
-  if (dead) return;
-  if (!c || c.length > 1 || was || /[\p{Cc}]/u.test(c)) return marks.clear();
-  found(marks.char(c));
+  if (vk === BACK) return down(CTRL) || accents.waits ? clear() : marks.back();
+  if (vk === PACKET) return clear(); // put in by a program, such as Bob himself
+  const letters = accents.next(charOf(vk, scan));
+  if (letters === null) return clear();
+  let hit = null;
+  for (const c of letters) hit = marks.char(c) || hit;
+  found(hit);
 }
 
 const callback = koffi.register((_hook, event, hwnd) => { if (hwnd || event === FRONT) moved(); }, koffi.pointer(Told));

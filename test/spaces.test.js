@@ -15,7 +15,7 @@ const { Opener } = require('../src/main/spaces/open');
 const { SpacesSkill } = require('../src/main/spaces/skill');
 const { pair, fit } = require('../src/main/spaces/place');
 const { cleanUrl, forbidden, openTitle } = require('../src/main/spaces/safe');
-const { work, bare } = require('../src/main/spaces/history');
+const { work, bare, filesOf } = require('../src/main/spaces/history');
 const { read: readFacts, script } = require('../src/main/spaces/facts');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -113,8 +113,49 @@ test('the addresses of tabs in the back come from the history of the browser', (
   assert.deepEqual(Object.fromEntries(r.found), { Notes: 'https://a.example/new', '(3) Inbox': 'https://mail.example/' });
   assert.deepEqual(r.seen, [['uni.example/l4', 'https://www.uni.example/l4']]);
   assert.deepEqual([r.profile, r.read], ['Profile 1', 1]);
+  // When a page was opened is asked in every profile: the newest counts.
+  const other = path.join(dir, 'other'), late = new DatabaseSync(other), at = Date.UTC(2026, 11, 23), chrome = BigInt(at + 11644473600000) * 1000n;
+  late.exec(`CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, hidden INTEGER, last_visit_time INTEGER); INSERT INTO urls (url, title, hidden, last_visit_time) VALUES ('https://www.uni.example/l4', 'Lecture', 0, ${chrome})`);
+  late.close();
+  const both = work({ files: [{ file, kind: 'chrome', profile: 'a' }, { file: other, kind: 'chrome', profile: 'b' }], titles: [], urls: ['uni.example/l4'], visits: true });
+  assert.deepEqual([both.visits, both.seen], [[['uni.example/l4', at]], [['uni.example/l4', 'https://www.uni.example/l4']]]);
   assert.equal(bare('• Inbox (4)'), 'inbox');
   assert.equal(pageTitle('Lecture 4 and 3 more pages - Personal - Microsoft\u200b Edge'), 'Lecture 4');
+});
+
+test('the history of Opera, Opera GX and Arc is found where they keep it', (t) => {
+  const dir = temp(t), env = { APPDATA: path.join(dir, 'Roaming'), LOCALAPPDATA: path.join(dir, 'Local') };
+  const put = (...parts) => { const f = path.join(dir, ...parts); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); return f; };
+  assert.deepEqual([filesOf('opera', env), filesOf('arc', env)], [[], []]);
+  const files = [put('Roaming', 'Opera Software', 'Opera Stable', 'Default', 'History'), put('Roaming', 'Opera Software', 'Opera GX Stable', 'History')];
+  const arc = put('Local', 'Packages', 'TheBrowserCompany.Arc_ttt1ap7aakyb4', 'LocalCache', 'Local', 'Arc', 'User Data', 'Default', 'History');
+  assert.deepEqual(filesOf('opera', env).map((f) => f.file), files);
+  assert.deepEqual(filesOf('arc', env).map((f) => [f.file, f.kind]), [[arc, 'chrome']]);
+});
+
+test('without a history to ask, a page is counted and not written down, and so is a window that does not answer', async (t) => {
+  const b = bob(t);
+  school(b);
+  const { lookUp } = b.look;
+  b.look.lookUp = async () => ({ found: new Map(), seen: new Map(), profile: '', read: 0 });
+  assert.match(await b.tell('Save this as my school setup'), /I couldn’t see the address of 3 tabs/);
+  assert.ok(!/uni\.example/.test(fs.readFileSync(b.store.file, 'utf8')));
+  // Asked twice, as a busy browser may only be slow.
+  b.look.lookUp = lookUp;
+  const { address } = b.d.uia;
+  let asked = 0;
+  b.d.uia.address = async (...a) => (asked++ ? address(...a) : null);
+  assert.doesNotMatch(await b.tell('Save this as my work setup'), /couldn’t see/);
+  b.d.uia.address = async () => null;
+  assert.match(await b.tell('Save this as my evening setup'), /I couldn’t see the address of 3 tabs/);
+  assert.ok(!b.store.items.find((s) => s.name === 'Evening').items.some((i) => i.tabs?.length));
+});
+
+test('a file in the cloud with a percent sign in its name does not stop a setup from being saved', async (t) => {
+  const b = bob(t), w = b.d.add('100% done.docx - Word', 'winword');
+  b.d.office.set(String(w.id), 'https://cloud.example/docs/100% done.docx');
+  b.look.lately = async (name) => (name === '100% done.docx' ? 'C:\\docs\\100% done.docx' : '');
+  assert.equal((await b.look.one(b.d.by(w.id))).item.file, 'C:\\docs\\100% done.docx');
 });
 
 test('what Windows says about folders, Office and programs is read whatever its shape', () => {

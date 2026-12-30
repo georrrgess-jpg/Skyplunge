@@ -39,7 +39,7 @@ const PROPERTIES = {
   30001: () => null, 30003: (t) => t.type, 30005: (t) => t.name || '', 30008: (t) => !!t.focused, 30010: (t) => !t.off, 30012: (t) => t.cls || '', 30019: (t) => !!t.password, 30022: (t) => !!(t.away || t.lies), 30090: (t) => t.state !== undefined, 30096: (t) => t.state ?? 0, 30012: (t) => t.cls || '', 30020: (t) => t.hwnd || 0, 30095: () => 0, 30100: () => '', 30028: (t) => t.open !== undefined, 30035: (t) => !t.fixed, 30036: (t) => t.selected !== undefined, 30041: (t) => t.toggle !== undefined, 30024: () => pretend.framework, 30006: (t) => t.keys || '', 30007: (t) => t.key || '', 30011: (t) => t.own || '', 30013: (t) => t.help || '', 30108: (t) => !!t.holds, 30034: (t) => t.scrolls !== undefined,
   30031: (t) => !!t.invokes, 30040: (t) => !!t.writes, 30045: (t) => t.value ?? '', 30047: (t) => Number(t.value) || 0, 30070: (t) => t.open ?? 3, 30077: (t) => !!t.modal, 30079: (t) => !!t.selected, 30086: (t) => t.toggle ?? 2, 30173: (t) => 80050 + (t.heading || 0), 30174: (t) => !!t.dialog,
 };
-const root = (hwnd) => ({ type: 50032, name: 'App', x: 500, y: 500, w: 1000, h: 1000, hwnd });
+const root = (hwnd) => ({ type: 50032, name: pretend.title || 'App', x: 500, y: 500, w: 1000, h: 1000, hwnd });
 const windowOf = (t) => t.hwnd || (t.front ? MENU : WINDOW);
 const parentOf = (t) => (t.hwnd ? null : t.in || root(windowOf(t)));
 const inside = (t, e) => (e.hwnd ? windowOf(t) === e.hwnd : !!t.in && (t.in === e || inside(t.in, e)));
@@ -54,6 +54,14 @@ function meets(c, t) {
   return c.flags & 2 ? a.includes(b) : a === b;
 }
 
+// Objects and lists that a property handed over: each has to be let go of, once. `odd` { id: kind } makes a property such a one.
+pretend.owned = new Set();
+let nextOwned = 1n;
+const hand = (buf, kind) => (buf.writeUInt16LE(kind, 0), buf.writeBigUInt64LE(nextOwned, 8), pretend.owned.add(nextOwned++), 0);
+const cleared = (buf) => {
+  if (!pretend.owned.delete(buf.readBigUInt64LE(8))) throw new Error('let go of too often');
+  return buf.fill(0), 0;
+};
 const element = (t, request) => make(ELEMENT, { t, request });
 const cached = (e, id) => {
   if (!e.request?.ids.has(id)) throw new Error(`property ${id} was not asked for`);
@@ -116,7 +124,7 @@ const RANGE = table({
     r.to = coarse || next < 0 ? words.length : next + 1;
     return 0;
   },
-  9: (r, id, buf) => (buf.fill(0), id === 40015 && r.t.fixedText !== undefined && (buf.writeUInt16LE(11, 0), buf.writeInt16LE(r.t.fixedText ? -1 : 0, 8)), 0),
+  9: (r, id, buf) => (buf.fill(0), r.t.mixed ? hand(buf, 13) : id === 40015 && r.t.fixedText !== undefined && (buf.writeUInt16LE(11, 0), buf.writeInt16LE(r.t.fixedText ? -1 : 0, 8)), 0),
   10: (r, out) => (pretend.arrays++, give(out, new Float64Array(r.t.grid && r.to === r.from + 1 ? letterBox(r.t, r.from) : (r.from === r.to ? r.t.caret : r.t.lastRect) || []))),
   12: (r, max, out) => {
     r.t.onRead?.(r.from, r.to, max);
@@ -141,11 +149,12 @@ const ELEMENT = table({
   3: (e) => (pretend.things.forEach((t) => (t.focused = t === e.t)), 0),
   4: (e, out) => give(out, e.t.runtime && (pretend.arrays++, [...e.t.runtime])),
   8: (e, _scope, condition, request, out) => (pretend.searches = (pretend.searches || 0) + 1, 0) || give(out, make(ARRAY, { list: pretend.things.filter((t) => !t.mute && inside(t, e.t) && meets(condition, t)), request })),
-  10: (e, id, buf) => (buf.fill(0), typeof PROPERTIES[id](e.t) === 'boolean' ? (buf.writeUInt16LE(11, 0), buf.writeInt16LE(PROPERTIES[id](e.t) ? -1 : 0, 8)) : (buf.writeUInt16LE(3, 0), buf.writeInt32LE(PROPERTIES[id](e.t), 8)), 0),
+  10: (e, id, buf) => (buf.fill(0), e.t.odd?.[id] ? hand(buf, e.t.odd[id]) : typeof PROPERTIES[id](e.t) === 'boolean' ? (buf.writeUInt16LE(11, 0), buf.writeInt16LE(PROPERTIES[id](e.t) ? -1 : 0, 8)) : (buf.writeUInt16LE(3, 0), buf.writeInt32LE(PROPERTIES[id](e.t), 8)), 0),
   12: (e, id, buf) => {
     const v = cached(e, id);
     buf.fill(0);
-    if (typeof v === 'string') buf.writeUInt16LE(8, 0), buf.writeBigUInt64LE(bstr(v), 8);
+    if (e.t.odd?.[id]) hand(buf, e.t.odd[id]);
+    else if (typeof v === 'string') buf.writeUInt16LE(8, 0), buf.writeBigUInt64LE(bstr(v), 8);
     else if (typeof v === 'boolean') buf.writeUInt16LE(11, 0), buf.writeInt16LE(v ? -1 : 0, 8);
     else if (id === 30047) buf.writeUInt16LE(5, 0), buf.writeDoubleLE(v, 8);
     else buf.writeUInt16LE(3, 0), buf.writeInt32LE(v, 8);
@@ -204,6 +213,8 @@ const FUNCTIONS = {
   CoCreateInstance: (_a, _b, _c, _d, out) => give(out, make(AUTOMATION)),
   SysFreeString: (s) => void (strings.delete(s) && pretend.strings--),
   SysAllocString: bstr,
+  VariantClear: cleared,
+  ShellExecuteW: (...asked) => ((pretend.launched = asked), 42),
   WindowFromPoint: (p) => (pretend.coarse ? 0 : (pretend.at(p.x, p.y)?.front ? MENU : WINDOW)),
   GetAncestor: (hwnd) => hwnd,
   SysStringLen: (s) => strings.get(s)?.length || 0,

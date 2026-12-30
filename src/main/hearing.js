@@ -4,6 +4,7 @@
 // installed. They help it to write "Figma" where it would hear "sigma".
 const { shortNames } = require('./apps');
 const { norm } = require('./names');
+const { ownMark } = require('./private-window');
 
 const MOST = 80;
 // Written right without help, so they only take up room.
@@ -12,7 +13,7 @@ const plain = (name) => norm(name).split(' ').every((w) => PLAIN.has(w) || w.len
 const PRIVATE = /\S+@\S+|https?:\S+|\b\d[\d\s.,:/-]{3,}\b/g; // addresses and long numbers help nobody
 const clean = (s) => s.replace(PRIVATE, ' ').replace(/\.(?:docx?|xlsx?|pptx?|pdf|txt|png|jpe?g|csv)\b/gi, '').replace(/[<>\r\n\t"“”|()[\]{}]+/g, ' ').replace(/^\W*\d*\W+(?=\p{L})/u, '').replace(/\s+/g, ' ').trim();
 // Pages that are to leave no trace. Chrome gives its incognito windows an ordinary title, except for a new tab.
-const isPrivate = (title = '') => /\binprivate\b|\bincognito\b|\bprivate (?:browsing|window|tab)\b|\(private\)/i.test(title);
+const isPrivate = (title = '') => /\binprivate\b|\bincognito\b|\bprivate (?:browsing|window|tab)\b|\(private\)/i.test(title) || ownMark(title);
 const JUNK = /\b(uninstall\w*|readme|documentation|release notes|license|help|driver|redistributable|sdk|debug\w*|sample|website|manual|faq)\b/i;
 // Installed on many PCs and asked for by name, but not a word that people know how to spell.
 const KNOWN = /^(?:chrome|edge|firefox|brave|slack|discord|spotify|zoom|teams|excel|powerpoint|outlook|onenote|onedrive|figma|notion|obs|obs studio|vlc|steam|photoshop|illustrator|premiere pro|lightroom|after effects|acrobat|audacity|gimp|blender|visual studio code|visual studio|github|postman|docker|whatsapp|telegram|signal|dropbox|evernote|canva|chatgpt|grammarly|trello|asana|unity|unity hub|davinci resolve|capcut|clipchamp|copilot|roblox|minecraft|epic games|notepad\+\+|cursor|pycharm|xbox)$/;

@@ -273,6 +273,78 @@ test('a program that is slow to say what is being typed into: the private box th
   }
 });
 
+test('a password box is covered although nobody could say what was typed into, and also when it has no name', async (t) => {
+  const s = studio(t), { things, hands, tutorials } = s;
+  const box = { type: 50004, name: '', x: 500, y: 400, w: 200, h: 30, value: 'hushhush', private: true };
+  things.pass = box;
+  const where = { x: 500, y: 400, w: 200, h: 30 };
+  // It stands there filled in already; it is typed into and Windows says nothing of it; and nobody can say where it is at all.
+  for (const [types, says] of [[false, async () => [where]], [true, async () => [where]], [true, async () => null]]) {
+    s.ctx.uia.passwords = says;
+    s.ctx.uia.focused = async () => null;
+    await s.talk.start({ voice: false });
+    await s.talk.submit('record a tutorial on how to sign a report');
+    await hands.click(things.save);
+    if (types) {
+      await hands.click({ type: 50004, x: 500, y: 450 }); // where Windows knows of nothing
+      Object.assign(box, { value: '' });
+      s.ctx.uia.lookAt = async () => null;
+      for (const char of 'hushhush') box.value += char, tutorials.watch.emit('event', { own: false, mods: [], at: Date.now(), kind: 'key', name: char, char });
+      await sleep(420);
+    }
+    const shown = types && !(await says()) ? 2 : 1; // the first press was before anything was typed there
+    await hands.click(things.save);
+    await s.talk.submit('that’s it');
+    const [made] = tutorials.store.list().sort((a, b) => (b.at || 0) - (a.at || 0)), pics = made.steps.filter((x) => x.pic).map((x) => tutorials.store.picture(made.id, x.pic));
+    assert.ok(pics.length > 1);
+    for (const p of pics.slice(shown > 1 ? 1 : 0)) assert.ok(!seenSecret(p), `${types} ${p}`);
+    const plain = fs.readFileSync(pics[0]).subarray(8);
+    if (shown === 1) assert.equal(plain[(20 * 200 + 20) * 4], PLAIN, 'and nothing else is');
+  }
+});
+
+test('a card number typed where nobody knows the box covers that window while its page stays, and no other', async () => {
+  const { Filmer } = require('../src/main/tutorial/filmer');
+  const filmer = new Filmer({ camera: { reset() {} }, uia: {}, input: {} });
+  const area = { x: 0, y: 0, w: 800, h: 600 }, pic = (title, front = 1, boxes = []) => ({ front, title, boxes, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, windows: [{ id: front, title, area }] });
+  filmer.blinded(1, pic('Pay'), true);
+  assert.deepEqual(await filmer.secretsIn(pic('Pay')), [area], 'that there is no password box says nothing of a card number');
+  assert.deepEqual(await filmer.secretsIn(pic('Pay', 1, null)), [area]);
+  assert.deepEqual(await filmer.secretsIn(pic('Thank you')), [], 'the next page');
+  assert.deepEqual(await filmer.secretsIn(pic('Pay', 2)), [], 'another window');
+  // After a password Windows is believed when it says that no box for one is there any more.
+  filmer.reset();
+  filmer.blinded(1, pic('Sign in'), false);
+  assert.deepEqual(await filmer.secretsIn(pic('Sign in')), []);
+  assert.deepEqual(await filmer.secretsIn(pic('Sign in', 1, null)), [area]);
+});
+
+test('a browser window is asked again with each page, and one that says nothing for once stays what it was', async () => {
+  const { Camera } = require('../src/main/tutorial/camera');
+  let said = { hidden: false }, asked = 0;
+  const camera = new Camera({ eyes: {}, input: { windowInfo: () => ({}) }, uia: { address: async () => (asked++, said) } });
+  const w = (title, id = 1) => ({ id, exe: 'chrome', title: `${title} - Google Chrome` });
+  for (let i = 0; i < 9; i++) camera.meet(w('Cats'));
+  await camera.known();
+  camera.meet(w('(3) Cats'));
+  await camera.known();
+  assert.equal(asked, 1, 'once for each page, and a number in its title makes no other one');
+  said = null;
+  camera.meet(w('Dogs'));
+  await camera.known();
+  assert.deepEqual([camera.isShut(w('Dogs')), asked], [false, 3]);
+  // The sign of a new window came up only after the first look.
+  said = { hidden: true };
+  camera.meet(w('Presents'));
+  await camera.known();
+  assert.ok(camera.isShut(w('Presents')));
+  said = null;
+  camera.meet(w('Never says a word', 2));
+  await camera.known();
+  assert.ok(camera.isShut(w('Never says a word', 2)));
+  assert.ok(camera.isShut({ id: 3, exe: 'chrome', title: 'Katzen - Google Chrome (Inkognito)' }));
+});
+
 test('filmed once: steps, pictures, passwords and keys covered before anything is saved', async (t) => {
   const s = studio(t), { things, hands, tutorials, pages } = s;
   things.password.private = things.note.private = true;

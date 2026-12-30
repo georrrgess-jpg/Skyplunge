@@ -6,8 +6,10 @@ const { Worker } = require('node:worker_threads');
 const { version, isProtected } = require('../private-view');
 const { program } = require('./places');
 const { allowed: safeWindow } = require('../translation/target');
+const { secretBox } = require('./context');
+const { BROWSER } = require('../know/where');
 
-const EDIT = 50004, DOCUMENT = 50030, PANE = 50033, CUSTOM = 50025, WINDOW = 50032, GROUP = 50026, COMBO = 50003; // a box on a page is often a group, a search box a combo box
+const EDIT = 50004, DOCUMENT = 50030, PANE = 50033, CUSTOM = 50025, WINDOW = 50032, GROUP = 50026, COMBO = 50003, KNOWN_MS = 10 * 60e3; // a box on a page is often a group, a search box a combo box
 
 /**
  * @param marks () => the marks that are in use  @param blocked () => programs where they are off, such as ['keepass']
@@ -27,13 +29,32 @@ function letters(ctx, { marks, blocked, found, failed }, { make = () => new Work
     return exe;
   }
 
+  // A window never turns into a private one or back, so each is asked once and not with every box. After a while its number may
+  // be that of another. Only an answer is remembered: a browser that says nothing is asked again at the next box.
+  const answers = new Map(); // window and program to { open, until }
+  /** Whether a browser has said that this window of it is no private one. Its title does not. */
+  async function open(hwnd) {
+    const key = `${hwnd} ${raw.pidOf?.(hwnd) ?? ''}`, now = Date.now(), had = answers.get(key);
+    if (had && now < had.until) return had.open;
+    for (const [k, a] of answers) if (now >= a.until) answers.delete(k);
+    const asked = (async () => {
+      const info = input.windowInfo?.(hwnd), ask = async (how) => Promise.resolve(ctx.uia.address?.(hwnd, info, how)).catch(() => null);
+      // The strict way finds no address bar in an app of its own window, or while something is typed in the bar. The other one looks for the same signs.
+      const said = info && ((await ask({ privacy: true })) || (await ask()));
+      if (typeof said?.hidden !== 'boolean') return answers.delete(key), false;
+      return !said.hidden;
+    })();
+    answers.set(key, { open: asked, until: now + KNOWN_MS });
+    return asked;
+  }
+
   /** Where the keyboard is must be known, and known to be no password box. @param off the programs that don't count, when it is not about a mark */
   async function mayListen(hwnd, off) {
-    const since = version();
-    if (!where(hwnd, off)) return '';
+    const since = version(), exe = where(hwnd, off);
+    if (!exe || (BROWSER.test(exe) && !(await open(hwnd)))) return '';
     for (let i = 0; i < 3; i++) {
       const f = await Promise.resolve(ctx.uia.focused?.({ value: false })).catch(() => null);
-      if (f?.password) return '';
+      if (f?.password || secretBox(f || {})) return '';
       if (f?.type && f.type !== WINDOW) return ([EDIT, DOCUMENT, PANE, CUSTOM, GROUP, COMBO].includes(f.type) || f.readonly === false) && !(await ctx.uia.focusedIsPassword()) && version() === since ? where(hwnd, off) : '';
       await new Promise((r) => setTimeout(r, 70));
     }

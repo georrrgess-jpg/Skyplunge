@@ -15,6 +15,7 @@ const koffi = require('koffi');
 const { blockedAt } = require('./private-view');
 const { holds, tidyName, stateOf } = require('./outline');
 const { getVolume } = require('./system');
+const { ownMark, saysPrivate } = require('./private-window');
 
 const ole32 = koffi.load('ole32.dll');
 const oleaut32 = koffi.load('oleaut32.dll');
@@ -23,6 +24,7 @@ const CoCreateInstance = ole32.func('int32 __stdcall CoCreateInstance(void *clsi
 const SysFreeString = oleaut32.func('void __stdcall SysFreeString(void *s)');
 const SysAllocString = oleaut32.func('void * __stdcall SysAllocString(str16 s)');
 const SysStringLen = oleaut32.func('uint32 __stdcall SysStringLen(void *s)');
+const VariantClear = oleaut32.func('int32 __stdcall VariantClear(void *variant)');
 
 // A VARIANT holding a 32-bit integer; 24 bytes on 64-bit Windows.
 koffi.struct('UIA_VARIANT', { vt: 'uint16', r1: 'uint16', r2: 'uint16', r3: 'uint16', value: 'int64', pad: 'int64' });
@@ -84,7 +86,7 @@ const CACHED = { ControlType: 53, Name: 55, HasFocus: 58, IsEnabled: 60, IsPassw
 
 const RECT = 30001, TYPE = 30003, NAME = 30005, FOCUS = 30008, ENABLED = 30010, PASSWORD = 30019, NATIVE = 30020, OFFSCREEN = 30022, FRAMEWORK = 30024;
 const INVOKES = 30031, HAS_TEXT = 30040, VALUE = 30045, RANGE = 30047, OPEN = 30070, MODAL = 30077, SELECTED = 30079, TOGGLE = 30086, HEADING = 30173, DIALOG = 30174;
-const ACCELERATOR = 30006, ACCESS = 30007, OWN_ID = 30011, HELP = 30013, HOLDS_MORE = 30108;
+const ACCELERATOR = 30006, ACCESS = 30007, OWN_ID = 30011, CLASS = 30012, HELP = 30013, HOLDS_MORE = 30108;
 const HAS_STATE = 30090, STATE = 30096, TICKED = 0x10; // how older programs say what something is like, the menus of Windows itself among them
 // STATE_SYSTEM_* flags from oleacc.h. HIDDEN covers both invisible and offscreen.
 const UNAVAILABLE = 0x1, MIXED = 0x20, HIDDEN = 0x8000 | 0x10000, PROTECTED = 0x20000000;
@@ -123,12 +125,15 @@ function using(obj, fn, otherwise = null) {
   }
 }
 
-function takeString(s) {
+/** The text of a string that Windows has handed over, which is let go of. @param last only so many letters from its end */
+function takeString(s, last = 0) {
   // Through a buffer: spreading a long page into one call would overflow the stack.
-  const n = SysStringLen(s);
-  const text = n ? Buffer.from(koffi.decode(s, koffi.array('uint8', n * 2, 'Typed'))).toString('utf16le') : '';
-  SysFreeString(s);
-  return text;
+  try {
+    const all = SysStringLen(s), n = last ? Math.min(all, last) : all;
+    return n ? Buffer.from(koffi.decode(s, (all - n) * 2, koffi.array('uint8', n * 2, 'Typed'))).toString('utf16le') : '';
+  } finally {
+    SysFreeString(s);
+  }
 }
 
 const answer = Buffer.alloc(24);
@@ -149,16 +154,31 @@ function readRect(obj, slot) {
   return { x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2), w: right - left, h: bottom - top };
 }
 
-/** A property that came along with the search: a number, some text, or null. */
-function property(el, id) {
-  answer.fill(0);
-  if (method(el, ELEMENT.CachedPropertyValue, PropertyInto)(el, id, answer) !== 0) return null;
+/**
+ * Takes what `answer` holds as a VARIANT: a number, some text, or null. A text, a list or an object in it belongs to us
+ * from then on and is let go of here, once: takeString frees the text, and Windows all else. Numbers own nothing.
+ */
+function taken() {
   const kind = answer.readUInt16LE(0);
   if (kind === 3) return answer.readInt32LE(8);
   if (kind === 11) return answer.readInt16LE(8) ? 1 : 0;
   if (kind === 5) return answer.readDoubleLE(8);
-  const s = kind === 8 && answer.readBigUInt64LE(8);
-  return s ? takeString(s) : null;
+  if (kind === 8) {
+    const s = answer.readBigUInt64LE(8);
+    return s ? takeString(s) : null;
+  }
+  if (kind > 1) VariantClear(answer);
+  return null;
+}
+/** A property that came along with the search. When the call failed there is nothing to let go of. */
+function property(el, id) {
+  answer.fill(0);
+  return method(el, ELEMENT.CachedPropertyValue, PropertyInto)(el, id, answer) === 0 ? taken() : null;
+}
+/** The same as it is at this moment. */
+function currently(el, id) {
+  answer.fill(0);
+  return method(el, ELEMENT.CurrentPropertyValue, PropertyInto)(el, id, answer) === 0 ? taken() : null;
 }
 
 const variant = (vt, value) => ({ vt, r1: 0, r2: 0, r3: 0, value, pad: 0 });
@@ -515,6 +535,13 @@ function privacyOutline(hwnd, popups, most, pageOnly, subjects) {
   return withoutProtectedChildren(out);
 }
 
+/** Where the password boxes stand that can be seen in these windows, for a picture that is to be covered there. Null when nobody can say. */
+function passwords(hwnds) {
+  const out = [], secret = once('passwords', () => { const yes = where(PASSWORD, truth(true)); return yes && both(yes, inView()); });
+  for (const h of hwnds) if (!using(window(h), (root) => complete(root, secret, basics(), 60, (all) => (out.push(...all.map((el) => readRect(el, CACHED.BoundingRectangle))), true)))) return null;
+  return out.filter((r) => r.w > 0 && r.h > 0);
+}
+
 // Direct local commands require a complete list from the *top* surface. A
 // short list, a menu with no names or a dialog we cannot read must never
 // redirect a press to a similarly named button behind it.
@@ -728,11 +755,8 @@ function act(hwnds, target, how) {
 /** How an element is right now: { on } for what is on or off, chosen or open. Null when it is nothing of that kind. */
 function stateNow(el, way) {
   const id = { toggle: TOGGLE, select: SELECTED, expand: OPEN }[way];
-  if (!id) return null;
-  answer.fill(0);
-  if (method(el, ELEMENT.CurrentPropertyValue, PropertyInto)(el, id, answer) !== 0) return null;
-  const kind = answer.readUInt16LE(0);
-  return kind === 3 ? answer.readInt32LE(8) : kind === 11 ? Math.abs(answer.readInt16LE(8)) : null;
+  const now = id ? currently(el, id) : null;
+  return typeof now === 'number' ? now : null;
 }
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
@@ -876,27 +900,26 @@ function tabs(hwnd, bottom, identity = false, close = null) {
   }
 }
 
+// Windows can look for a few words by itself, but not for those of forty languages: each more costs a look at everything on
+// a page. The sign of a private window is a button in all but Firefox, so the names of the buttons in view are fetched and
+// compared here. Firefox says it in its title as well.
+const privateSigns = () => either([containing(['incognito', 'inprivate', 'private brows', 'private window', 'private tab', 'guest mode']), both(isType(50000), inView()), containing(['private-browsing-indicator'], OWN_ID)]);
+const signed = () => request('private signs', [...BASICS, OWN_ID, CLASS]);
+const signSays = (el, r, above) => saysPrivate({ type: r.type, name: r.name, id: property(el, OWN_ID) || '', cls: property(el, CLASS) || '', w: r.w, above });
+
 /**
  * What a browser's window says about itself above its page: { address, hidden }. `address` is what its bar
  * shows, and `hidden` whether it says that it is a private window, which its title does not.
  */
 function address(hwnd, bottom) {
-  const IGNORE_CASE = 1, SUBSTRING = 2, ITSELF = 1;
-  const says = once('private', () => either(['incognito', 'inprivate', 'private brows'].map((word) => {
-    const text = SysAllocString(word);
-    try {
-      return get(uia, AUTOMATION.CreatePropertyConditionEx, NameIs, NAME, variant(8, text), IGNORE_CASE | SUBSTRING);
-    } finally {
-      SysFreeString(text);
-    }
-  })));
+  const ITSELF = 1;
   return using(window(hwnd), (root) => {
-    let hidden = false, best = null;
-    using(get(root, ELEMENT.FindAllBuildCache, FindCached, ITSELF | DESCENDANTS, says, basics()), (found) => {
-      for (let i = 0, n = Math.min(readInt(found, ARRAY.Length), 200); i < n && !hidden; i++) {
+    let hidden = ownMark(readString(root, ELEMENT.CurrentName, 2000)), best = null;
+    if (!hidden) using(get(root, ELEMENT.FindAllBuildCache, FindCached, ITSELF | DESCENDANTS, once('private', privateSigns), signed()), (found) => {
+      for (let i = 0, n = Math.min(readInt(found, ARRAY.Length), 1500); i < n && !hidden; i++) {
         using(get(found, ARRAY.GetElement, GetElement, i), (el) => {
           const r = basic(el);
-          hidden = r.type === WINDOW || (r.type !== 50019 && r.w > 0 && r.y + r.h / 2 <= bottom); // a page may speak of it as well, and so may the name of a tab
+          hidden = signSays(el, r, r.y + r.h / 2 <= bottom); // a page may speak of it as well, and so may the name of a tab
         });
       }
     });
@@ -926,7 +949,6 @@ function chromePart(el, depth = 0) {
 }
 
 const BAR = /^(?:address(?: and search)? bar|search or enter (?:web )?address|search with .{1,40} or enter address|location bar)$/i;
-const PRIVATE = /\b(?:incognito|inprivate|private (?:browsing|window|tab)|guest mode)\b/i;
 function containing(names, id = NAME) {
   return either(names.map((name) => {
     const word = SysAllocString(name);
@@ -939,14 +961,13 @@ function containing(names, id = NAME) {
 // Paperwork additionally pins the selected tab and the address control.
 function browserBar(root, top, bottom, identity = false, dialog) {
   const hidden = { hidden: true, address: '' };
-  if (PRIVATE.test(readString(root, ELEMENT.CurrentName, 2000))) return hidden;
+  if (ownMark(readString(root, ELEMENT.CurrentName, 2000))) return hidden;
   if (!Number.isFinite(top) || !Number.isFinite(bottom) || bottom <= top) return null;
   const strip = once('form strip', () => {
     const address = either([containing(['address', 'location bar']), containing(['omnibox', 'urlbar-input', 'addressEditBox'], OWN_ID)]);
-    const marker = containing(['incognito', 'inprivate', 'private brows', 'private window', 'private tab', 'guest mode']);
-    return both(either([isType(50019), both(isType(EDIT), address), isDialog(), marker]), inView());
+    return both(either([isType(50019), both(isType(EDIT), address), isDialog(), privateSigns()]), inView());
   });
-  return complete(root, strip, request('form strip', [...BASICS, OWN_ID, SELECTED, DIALOG, MODAL]), 500, (all) => {
+  return complete(root, strip, request('form strip', [...BASICS, OWN_ID, CLASS, SELECTED, DIALOG, MODAL]), 900, (all) => {
     const ids = new Set();
     let bar, tab;
     for (const el of all) {
@@ -957,7 +978,7 @@ function browserBar(root, top, bottom, identity = false, dialog) {
       const r = corner(readRect(el, CACHED.BoundingRectangle));
       if (r.y >= bottom || r.y < top || r.w < 1 || r.h < 1) continue;
       const type = property(el, TYPE), name = property(el, NAME) || '';
-      if (PRIVATE.test(name)) return hidden;
+      if (signSays(el, { ...r, type, name }, true)) return hidden;
       if (r.y + r.h > bottom) continue;
       if (identity && type === 50019) {
         const runtime = runtimeOf(el), selected = property(el, SELECTED);
@@ -1086,16 +1107,9 @@ function formFields(page, { area, document }, discovery, stopped, use) {
 // The cached element could have been disabled, hidden, or changed to a
 // password after the search. Use fresh properties on the same live object.
 function stillEditable({ el, label, runtime }) {
-  const current = (id) => {
-    answer.fill(0);
-    if (method(el, ELEMENT.CurrentPropertyValue, PropertyInto)(el, id, answer) !== 0) return null;
-    const kind = answer.readUInt16LE(0);
-    if (kind === 3) return answer.readInt32LE(8);
-    if (kind === 11) return answer.readInt16LE(8) !== 0;
-    return null;
-  };
-  if (current(TYPE) !== EDIT || current(ENABLED) !== true || current(OFFSCREEN) !== false ||
-      current(INVOKES) !== false || current(PASSWORD) !== false || runtimeOf(el) !== runtime) return false;
+  const current = (id) => currently(el, id);
+  if (current(TYPE) !== EDIT || current(ENABLED) !== 1 || current(OFFSCREEN) !== 0 ||
+      current(INVOKES) !== 0 || current(PASSWORD) !== 0 || runtimeOf(el) !== runtime) return false;
   const name = readString(el, ELEMENT.CurrentName, 101);
   return name.length <= 100 && name.trim().replace(/ +/g, ' ') === label;
 }
@@ -1274,7 +1288,6 @@ function around(x, y, target) {
  * What lies at a point, for the ring at the mouse: the thing with all that it is in, the line of text there and which letter of
  * it the point is at, and what is selected. Nothing of a field for passwords, whatever says that it is one.
  */
-const CLASS = 30012;
 const beneath = () => request('beneath', [...BASICS, ...GUARDS, VALUE, CLASS]);
 function under(x, y) {
   const seen = { chain: [], password: false }, corner = ({ x: a, y: b, w, h }) => ({ x: Math.round(a - w / 2), y: Math.round(b - h / 2), w, h });
@@ -1365,6 +1378,7 @@ function inPage(el, type) {
   return found;
 }
 
+const LONG_FIELD = 20000;
 /** What has the keyboard. @param value also what is written in it, unless it is a password  @param where also whether it is part of a page, and its author's id */
 function focus(value, most, identity, where) {
   return using(get(uia, AUTOMATION.GetFocusedElementBuildCache, FromOne, request('focus', [...BASICS, ...GUARDS, HAS_TEXT, OWN_ID])), (el) => {
@@ -1380,17 +1394,27 @@ function focus(value, most, identity, where) {
       if (!r.password && (r.type === EDIT || r.type === DOCUMENT)) r.runtime = runtimeOf(el);
     }
     // A whole book is not fetched only to see that it is one.
-    if (value && most && r.type === EDIT && !r.password && patternText(el, most + 1).length > most) r.long = true;
-    else if (value && !r.password) r.value = valueOf(el);
+    const text = value && most && r.type === EDIT && !r.password ? patternText(el, most + 1) : null;
+    if (text?.length > most) r.long = true;
+    else if (value && !r.password) {
+      r.value = valueOf(el);
+      // Some boxes share their text and have no value. Taken for empty, they would be written in a second time.
+      if (!r.value?.trim() && r.type === EDIT && property(el, HAS_TEXT) === 1 && !using(pattern(el, PATTERNS.value), () => true, false)) {
+        const own = text ?? patternText(el, LONG_FIELD + 1);
+        if (own.length <= LONG_FIELD) r.value = own.replace(/\r?\n?$/, '');
+      }
+    }
     return r;
   });
 }
 
-/** All the text an element shares through its text pattern, or ''. */
+/** All the text an element shares through its text pattern, or ''. @param max so many letters from its start, or below zero from its end */
 function patternText(el, max) {
   return using(pattern(el, PATTERNS.text), (p) => using(get(p, TEXT.DocumentRange, GetObject), (range) => {
+    // Windows has no way to ask for the end only. Going there letter by letter takes some programs seconds, so it hands over
+    // the whole text, and of that only the end is copied.
     const s = get(range, RANGE_OF.GetText, GetText, max < 0 ? -1 : max);
-    const text = s ? takeString(s) : '';
+    const text = s ? takeString(s, max < 0 ? -max : 0) : '';
     return max < 0 ? text.slice(max) : text;
   }, ''), '');
 }
@@ -1458,10 +1482,8 @@ const wordsOf = (range, max) => {
 function readOnly(range) {
   answer.fill(0);
   if (method(range, RANGE_OF.Attribute, PropertyInto)(range, READ_ONLY, answer) !== 0) return null;
-  const kind = answer.readUInt16LE(0);
-  if (kind === 11) return answer.readInt16LE(8) !== 0;
-  if (kind === 13) release(koffi.decode(answer, 8, 'void *')); // "mixed" and "not supported" are objects
-  return null;
+  const says = answer.readUInt16LE(0) === 11, value = taken(); // "mixed" and "not supported" are objects
+  return says ? value === 1 : null;
 }
 
 /** Runs `use` with the first range that is selected, asking what has the keyboard first and then what that is in. */
@@ -1981,8 +2003,7 @@ function picture(hwnds, area, width, single = false, expected) {
 /** Starts a program and asks it not to come to the front. @returns whether Windows took it */
 function launch(file, args) {
   const start = once('launch', () => koffi.load('shell32.dll').func('intptr __stdcall ShellExecuteW(intptr hwnd, str16 how, str16 file, str16 args, str16 dir, int show)'));
-  const quoted = args.map((a) => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)).join(' ');
-  return Number(start(0, 'open', file, quoted || null, null, 4)) > 32; // 4: as large as usual, without the keyboard
+  return Number(start(0, 'open', file, require('./command-line').commandLine(args) || null, null, 4)) > 32; // 4: as large as usual, without the keyboard
 }
 
 CoInitializeEx(null, 0);
@@ -2120,6 +2141,7 @@ const JOBS = {
   address: (m) => m.privacy ? privateAddress(m.hwnd, m.top) : address(m.hwnd, m.bottom),
   webForm,
   text: (m) => textOf(m.hwnd, m.tail, m.page),
+  passwords: (m) => passwords(m.hwnds),
   named: (m) => named(m.hwnds, m.names, m.partly),
   links: (m) => links(m.hwnd, m.words),
   outline: (m) => outline(m.hwnd, m.popups, m),

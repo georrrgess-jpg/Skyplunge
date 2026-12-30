@@ -3,6 +3,7 @@
 // nothing. Password fields, password managers, private windows and games are left alone, and of Bob's own windows nothing is said.
 const { kindOf, kindFromLetters } = require('./kinds');
 const { offLimits } = require('../text/selected');
+const { cropFor } = require('./crop');
 const { isProtected } = require('../private-view');
 
 const BROWSER = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc)$/i;
@@ -33,7 +34,7 @@ const linesOf = (read) => (read?.lines || []).filter((l) => l.length).map((l) =>
 });
 
 class Eye {
-  /** @param deps input, uia, picture(p, w, h) => { png, dots, at: { x, y } where the pointer is in it }, read(png) => as the recogniser, game(win) */
+  /** @param deps input, uia, picture(p, box) => { png, dots, at: { x, y } where the pointer is in it }, read(png) => as the recogniser, game(win) */
   constructor(deps) {
     Object.assign(this, deps);
   }
@@ -62,9 +63,9 @@ class Eye {
     const why = this.closed(win);
     if (why) return { kind: 'window', closed: why, win };
     // A browser says by itself whether its window is private, and does not write it in the title in every language.
-    const hidden = BROWSER.test(win.exe) ? Promise.race([Promise.resolve().then(() => this.uia.address(win.id, this.input.windowInfo(win.id))).then((a) => !!a?.hidden, () => false), new Promise((r) => setTimeout(r, HIDDEN_MS, null))]) : false;
+    const hidden = BROWSER.test(win.exe) ? Promise.race([Promise.resolve().then(() => this.uia.address(win.id, this.input.windowInfo(win.id))).then((a) => a?.hidden !== false, () => true), new Promise((r) => setTimeout(r, HIDDEN_MS, null))]) : false;
     const seen = await Promise.resolve(this.uia.under(p.x, p.y)).catch(() => null);
-    // When it could not say so in time, nothing of the page goes on.
+    // When it could not say so, or not in time, nothing of the page goes on.
     if ((await hidden) !== false) return { kind: 'window', closed: 'private', win };
     if (isProtected(win.id)) return { kind: 'window', closed: 'private', win };
     const kind = kindOf({ ...(seen || {}), win, at: p });
@@ -72,8 +73,16 @@ class Eye {
     return { ...(await this.letters(p, seen, win)), win, from: 'letters' };
   }
 
+  /** So much around the pointer as belongs to that window and is not covered by another. */
+  part(p, win) {
+    const { input } = this, raw = input.raw || input, place = (id) => input.frame?.(id) || input.area(id);
+    const all = (raw.listWindows?.(true) || []).filter((w) => !w.minimized), at = all.findIndex((w) => String(w.id) === String(win.id));
+    // They come from the top down. One that is not in the list, such as the taskbar, may have any of them above it.
+    return cropFor(p, VIEW, place(win.id), all.slice(0, at < 0 ? all.length : at).map((w) => place(w.id)));
+  }
+
   async letters(p, seen, win) {
-    const pic = await Promise.resolve(this.picture(p, VIEW.w, VIEW.h)).catch(() => null);
+    const pic = await Promise.resolve().then(() => this.part(p, win)).then((box) => box && this.picture(p, box)).catch(() => null);
     if (!pic) return { kind: 'empty' };
     const look = lookOf(pic.dots);
     if (look.flat) return { kind: 'empty' };

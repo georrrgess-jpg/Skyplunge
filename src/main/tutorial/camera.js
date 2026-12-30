@@ -4,6 +4,7 @@
 // beside other windows is covered before the picture goes anywhere.
 const { offLimits } = require('../text/selected');
 const { isBrowser } = require('../apps');
+const { bare } = require('../spaces/history');
 
 const WIDTH = 1920, QUALITY = 88; // of what is kept
 
@@ -54,18 +55,28 @@ class Camera {
 
   reset() {
     this.hidden = new Set(); // private windows of a browser whose title does not say so
-    this.asked = new Map(); // window to the answer that is still to come
+    this.asked = new Map(); // window to { title, open, done: the answer that is still to come }
   }
 
-  /** A browser says it only when it is asked. */
+  /** A browser says it only when it is asked, and is asked again with each other page: one that has only just opened may not have had its sign yet. */
   meet(w) {
-    if (!w || !isBrowser(w) || this.asked.has(w.id) || !this.uia.address) return;
+    if (!w || !isBrowser(w) || this.hidden.has(w.id) || !this.uia.address) return;
+    const title = bare(w.title || ''), was = this.asked.get(w.id);
+    if (was?.title === title) return;
+    const { hidden, asked } = this, now = { title, open: false };
     const ask = () => Promise.resolve().then(() => this.uia.address(w.id, this.input.windowInfo(w.id))).catch(() => null);
-    // One that does not answer, twice, counts as private.
-    this.asked.set(w.id, ask().then((r) => r || ask()).then((r) => (!r || r.hidden) && this.hidden.add(w.id)));
+    now.done = Promise.resolve(was?.done).then(async () => {
+      now.open = !!was?.open;
+      if (asked.get(w.id) !== now || hidden.has(w.id)) return; // the page is another one by now, and that one is asked about
+      const r = (await ask()) || (await ask());
+      // One that does not answer, twice, counts as private, unless it has said before that it is not.
+      if (r ? r.hidden !== false : !now.open) hidden.add(w.id);
+      else if (r) now.open = true;
+    });
+    asked.set(w.id, now);
   }
   known() {
-    return Promise.all(this.asked.values());
+    return Promise.all([...this.asked.values()].map((a) => a.done));
   }
   isShut(w) {
     return !!w && (offLimits(w) || this.hidden.has(w.id));

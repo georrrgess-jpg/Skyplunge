@@ -2,6 +2,7 @@
 // Windows input through user32.dll. No helper process, so a click costs
 // microseconds. Coordinates are physical pixels on the virtual desktop.
 const koffi = require('koffi');
+const { usualPlace } = require('./placement');
 
 const user32 = koffi.load('user32.dll');
 const kernel32 = koffi.load('kernel32.dll');
@@ -488,9 +489,8 @@ function placement(id) {
   if (!seen || !GetWindowPlacement(id, p)) return null;
   const state = IsIconic(id) ? 'min' : IsZoomed(id) ? 'max' : 'normal';
   if (state === 'normal') return { state, ...seen };
-  // Those are counted from the corner of the work area, and with the unseen edge around the window.
-  const [x, y, right, bottom] = p.subarray(7), edge = sizable(id) ? Math.round(7 * ((GetDpiForWindow(id) || 96) / 96)) : 0, main = workAreaOf(MonitorFromPoint(0, 1));
-  return { state, x: x + edge + (main?.x || 0), y: y + (main?.y || 0), w: right - x - 2 * edge, h: bottom - y - edge };
+  const rect = [...p.subarray(7)], [x, y, right, bottom] = rect;
+  return { state, ...usualPlace(rect, monitorAt((x + right) / 2, (y + bottom) / 2), (GetDpiForWindow(id) || 96) / 96, sizable(id)) };
 }
 
 /** Shows a window at its usual, full or no size, and leaves the keyboard where it is as far as Windows lets it. */
