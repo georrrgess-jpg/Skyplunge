@@ -10,7 +10,7 @@ source (`from`) are seconds from the start of the file. Gains are dB.
 cut = {
   title: 'Beach day', width: 1920, height: 1080, fps: 29.97, rate: [30000, 1001], frames: 900,
   media: { c1: { id: 'c1', path: 'C:\\Users\\…\\IMG 1.mp4', name: 'IMG 1.mp4', kind: 'video' /* audio, image */, seconds: 12.5,
-                 width: 1920, height: 1080, rate: [30, 1], channels: 2 /* 0: no sound */, hz: 48000, tc: 0 /* start timecode in seconds */ } },
+                 width: 1920, height: 1080, rate: [30, 1], channels: 2 /* 0: no sound */, hz: 48000, tc: 0 /* start timecode in seconds, as its numbers read */, df: false /* drop-frame timecode */ } },
   // Track V1 with its sound on A1, in order and without gaps. With a `cross` a clip begins that many frames BEFORE the one before it
   // ends (they overlap, as in ffmpeg's xfade). In an editor that is a transition centred on the cut at + cross.frames / 2.
   video: [{ id: 'v1', media: 'c1', from: 2.0, at: 0, frames: 120, speed: 1, gain: 0 /* null: silent */, fit: 'fill' /* fit, blur */,

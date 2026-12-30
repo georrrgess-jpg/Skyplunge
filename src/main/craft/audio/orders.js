@@ -149,28 +149,38 @@ function quietest(lv, t, near = 0.12) {
   return Math.max(0, (low === Infinity ? t : (best + 0.5) * D.FRAME));
 }
 
-/** The sound of a film: what the clips say, and music under it. @param o { voice: file or '', seconds, music: [{ file, from, at, seconds, gain, fadeIn, fadeOut, duck }], lufs, out } */
-function mix(o, step = () => {}) {
-  const n = Math.round(o.seconds * HZ), s = { hz: HZ, ch: [new Float32Array(n), new Float32Array(n)] };
-  let said = null, talks = false;
-  if (o.voice) {
-    said = D.channels(W.read(o.voice), 2);
-    const l = D.loudness(said).lufs;
-    talks = l > -60;
-    if (talks) D.louder(said, clamp(-20 - l, -20, 30));
-    D.mix(s, said);
-  }
+/**
+ * The sound of a film: what the clips say, each at its place, and music under it.
+ * @param o { clips: [{ file, from, seconds, at, gain, cross }], seconds, clean, music: [{ file, from, at, seconds, gain, fadeIn, fadeOut, duck }], lufs, fadeIn, fadeOut, out }
+ */
+function film(o, step = () => {}) {
+  const n = Math.round(o.seconds * HZ), s = { hz: HZ, ch: [new Float32Array(n), new Float32Array(n)] }, EDGE = 0.006;
   step('Setting the sound');
+  // A whole file is cleaned once, as its quiet moments may lie outside of what is used.
+  const ready = new Map();
+  const part = (c) => {
+    if (!o.clean) { const p = W.read(c.file, { from: c.from, to: c.from + c.seconds }); return D.channels(p.hz === HZ ? p : D.resample(p, HZ), 2); }
+    if (!ready.has(c.file)) ready.set(c.file, voice(W.read(c.file), { clean: { hum: 'auto', noise: 'auto', gate: 'auto' }, voice: { high: 80, level: true, eq: [], deess: 'auto', compress: 'medium' } }, [], () => {}).s);
+    const w = ready.get(c.file), a = Math.round(c.from * w.hz), b = a + Math.round(c.seconds * w.hz);
+    return D.channels({ hz: w.hz, ch: w.ch.map((x) => x.slice(a, b)) }, 2);
+  };
+  o.clips.forEach((c, i) => {
+    const p = part(c), next = o.clips[i + 1], over = next && next.cross && Math.abs(next.at - (c.at + c.seconds - next.cross)) < 0.1 ? next.cross : 0;
+    if (!p.ch[0].length) return;
+    D.louder(p, c.gain);
+    D.fade(p, { from: c.cross || EDGE, to: over || EDGE });
+    D.mix(s, p, c.at);
+  });
+  const said = { hz: HZ, ch: o.clips.length ? s.ch.map((x) => x.slice()) : s.ch }, l = D.loudness(said).lufs, talks = o.clips.length > 0 && l > -55;
   for (const m of o.music) {
-    let t = D.channels(W.read(m.file), 2);
+    let t = D.channels(W.read(m.file, { from: m.from, to: m.from + m.seconds }), 2);
     if (t.hz !== HZ) t = D.resample(t, HZ);
-    const have = D.seconds(t) - m.from;
-    if (have <= 0) continue;
-    const part = { hz: HZ, ch: t.ch.map((x) => x.slice(Math.round(m.from * HZ), Math.round((m.from + Math.min(have, m.seconds)) * HZ))) };
-    D.louder(part, clamp(-20 + (talks ? m.gain + (m.duck ? 10 : 0) : 0) - D.loudness(part).lufs, -50, 30));
-    if (m.duck && talks) D.duck(part, said, { by: 10, at: m.at });
-    D.fade(part, { from: m.fadeIn, to: Math.min(m.fadeOut, D.seconds(part) / 2) });
-    D.mix(s, part, m.at);
+    if (!t.ch[0].length) continue;
+    const down = m.duck && talks ? 10 : 0;
+    D.louder(t, clamp((talks ? l : -20) + (talks ? m.gain + down : 0) - D.loudness(t).lufs, -50, 30));
+    if (down) D.duck(t, said, { by: down, at: m.at });
+    D.fade(t, { from: m.fadeIn || EDGE, to: Math.min(m.fadeOut || EDGE, D.seconds(t) / 2) });
+    D.mix(s, t, m.at);
   }
   D.toLoudness(s, { lufs: o.lufs });
   D.fade(s, { from: o.fadeIn || 0, to: o.fadeOut || 0 });
@@ -178,4 +188,28 @@ function mix(o, step = () => {}) {
   return D.measure(s, { min: 1.5 });
 }
 
-module.exports = { measure, beats, master, mix, FILLER };
+/**
+ * How much later one recording began than another of the same scene, by what both have heard: the loudness of each hundredth of a second
+ * first, then the wave itself around the best place.
+ * @returns { later: seconds that must be added to a time in `a` for the time in `b`, sure: 0 to 1 }
+ */
+function sync({ a, b }) {
+  const A = D.resample(D.channels(W.read(a, { to: 1200 }), 1), 8000), B = D.resample(D.channels(W.read(b, { to: 1200 }), 1), 8000), H = 80;
+  const env = (s) => { const x = s.ch[0], e = new Float64Array(Math.floor(x.length / H)); for (let i = 0; i < e.length; i++) { let v = 0; for (let k = 0; k < H; k++) v += x[i * H + k] ** 2; e[i] = Math.log10(v / H + 1e-9); } const m = e.reduce((p, q) => p + q, 0) / e.length; return e.map((v) => v - m); };
+  const p = env(A), q = env(B), N = 2 ** Math.ceil(Math.log2(p.length + q.length)), go = D.fft(N), pr = new Float64Array(N), pi = new Float64Array(N), qr = new Float64Array(N), qi = new Float64Array(N);
+  pr.set(p); qr.set(q); go(pr, pi); go(qr, qi);
+  for (let i = 0; i < N; i++) { const r = qr[i] * pr[i] + qi[i] * pi[i], j = qi[i] * pr[i] - qr[i] * pi[i]; pr[i] = r; pi[i] = j; }
+  go(pr, pi, true);
+  let best = 0;
+  for (let i = 1; i < N; i++) if (pr[i] > pr[best]) best = i;
+  const size = (e) => Math.sqrt(e.reduce((m, v) => m + v * v, 0)), lag = best > N / 2 ? best - N : best, sure = pr[best] / (size(p) * size(q) || 1);
+  // A loud second that both have, compared wave by wave.
+  let from = Math.max(0, -lag) + 10, top = -Infinity;
+  for (let i = from; i + 100 < p.length && i + lag + 100 < q.length; i += 25) { let v = 0; for (let k = 0; k < 100; k++) v += p[i + k]; if (v > top) { top = v; from = i; } }
+  const x = A.ch[0], y = B.ch[0], x0 = from * H, len = 8000;
+  let fine = 0, high = -1;
+  for (let d = -240; d <= 240; d++) { let v = 0, e = 1e-9; for (let k = 0; k < len; k += 2) { const w = y[x0 + lag * H + d + k] || 0; v += (x[x0 + k] || 0) * w; e += w * w; } v = Math.abs(v) / Math.sqrt(e); if (v > high) { high = v; fine = d; } }
+  return { later: round(lag * 0.01 + fine / 8000, 4), sure: round(clamp(sure, 0, 1), 2) };
+}
+
+module.exports = { measure, beats, master, film, sync, FILLER };

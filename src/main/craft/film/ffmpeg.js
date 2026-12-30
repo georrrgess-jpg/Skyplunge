@@ -39,12 +39,12 @@ const num = (s) => { const [a, b = 1] = String(s).split('/').map(Number); return
 function understand(said, file) {
   const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(said), v = said.split('\n').filter((l) => /Stream #.*Video:/.test(l) && !/attached pic/.test(l))[0] || '', a = /Stream #.*Audio: (\w+).*?, (\d+) Hz, ([\w.() ]+)/.exec(said);
   const size = /, (\d{2,5})x(\d{2,5})/.exec(v), fps = /([\d.]+k?) fps/.exec(v)?.[1] || /([\d.]+k?) tbr/.exec(v)?.[1], turn = Math.abs(Math.round(Number(/rotation of (-?[\d.]+) degrees/.exec(said)?.[1] || /rotate\s*:\s*(-?\d+)/.exec(said)?.[1] || 0))) % 180 === 90;
-  const sar = /SAR (\d+):(\d+)/.exec(v), tc = /timecode\s*:\s*(\d+):(\d+):(\d+)[:;](\d+)/.exec(said), rate = rateOf(Number(String(fps || 0).replace('k', '000')));
+  const sar = /SAR (\d+):(\d+)/.exec(v), tc = /timecode\s*:\s*(\d+):(\d+):(\d+)([:;])(\d+)/.exec(said), rate = rateOf(Number(String(fps || 0).replace('k', '000')));
   let width = Number(size?.[1] || 0), height = Number(size?.[2] || 0);
   if (sar && Number(sar[1]) && sar[1] !== sar[2]) width = Math.round((width * sar[1]) / sar[2] / 2) * 2;
   if (turn) [width, height] = [height, width];
   const seconds = d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0, ch = a ? (/mono/.test(a[3]) ? 1 : /stereo/.test(a[3]) ? 2 : /5\.1/.test(a[3]) ? 6 : Number(/(\d+) channels/.exec(a[3])?.[1]) || 2) : 0;
-  return { path: file, name: path.basename(file), seconds, width, height, rate: v ? rate : null, hdr: /smpte2084|arib-std-b67/.test(v), channels: ch, hz: Number(a?.[2] || 0), codec: /Video: (\w+)/.exec(v)?.[1] || a?.[1] || '', tc: tc ? Number(tc[1]) * 3600 + Number(tc[2]) * 60 + Number(tc[3]) + Number(tc[4]) / (num(rate.join('/')) || 25) : 0 };
+  return { path: file, name: path.basename(file), seconds, width, height, rate: v ? rate : null, hdr: /smpte2084|arib-std-b67/.test(v), channels: ch, hz: Number(a?.[2] || 0), codec: /Video: (\w+)/.exec(v)?.[1] || a?.[1] || '', tc: tc ? Number(tc[1]) * 3600 + Number(tc[2]) * 60 + Number(tc[3]) + Number(tc[5]) / Math.round(num(rate.join('/')) || 25) : 0, df: tc?.[4] === ';' };
 }
 /** 29.97 is really 30000/1001; a phone's 29.88 is meant to be 30. */
 function rateOf(fps) {

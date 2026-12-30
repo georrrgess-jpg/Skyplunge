@@ -53,8 +53,9 @@ If the picture comes back: above the original with what was cut in red, below th
 const need = { mend: true };
 
 module.exports = {
-  key: 'audio', name: 'sound', makes: 'clean, cut and mixed recordings: podcast, voice memo, lecture; noise, pauses, loudness, MP3', critic: 'audio', asks: '', brief,
+  key: 'audio', name: 'sound', makes: 'clean, cut, mixed recordings: podcast, voice memo, lecture; no noise, right loudness, MP3', critic: 'audio', asks: '', brief,
   wants: (text) => wishes.audio(text),
+  knows: true,
   follows: (text, made) => wishes.followsAudio(text, made),
 
   async look({ request, given, project, dir, signal, step, run, ask, files, hear }) {

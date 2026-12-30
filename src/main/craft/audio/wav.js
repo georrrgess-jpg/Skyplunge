@@ -39,15 +39,16 @@ function head(file) {
   }
 }
 
-function read(file) {
-  const h = head(file), { channels, bits, float, frames, hz } = h;
+/** @param o { from, to } seconds, for a part of it */
+function read(file, { from = 0, to = Infinity } = {}) {
+  const h = head(file), { channels, bits, float, hz } = h, first = Math.min(h.frames, Math.max(0, Math.round(from * hz))), frames = Math.max(0, Math.min(h.frames, Math.round(Math.min(to, 1e6) * hz)) - first);
   if (frames * channels > MOST) throw bad(`That recording is ${plain(h.seconds)} long, which is more than I can hold at once. Split it in two and I’ll do both.`);
   const ch = Array.from({ length: channels }, () => new Float32Array(frames)), step = (bits / 8) * channels, BLOCK = 65536;
   const buf = Buffer.alloc(BLOCK * step), fd = fs.openSync(file, 'r');
   const one = float ? (bits === 64 ? (p) => buf.readDoubleLE(p) : (p) => buf.readFloatLE(p)) : { 8: (p) => (buf[p] - 128) / 128, 16: (p) => buf.readInt16LE(p) / 32768, 24: (p) => buf.readIntLE(p, 3) / 8388608, 32: (p) => buf.readInt32LE(p) / 2147483648 }[bits];
   try {
     for (let i = 0; i < frames; ) {
-      const n = Math.floor(fs.readSync(fd, buf, 0, Math.min(BLOCK, frames - i) * step, h.at + i * step) / step);
+      const n = Math.floor(fs.readSync(fd, buf, 0, Math.min(BLOCK, frames - i) * step, h.at + (first + i) * step) / step);
       if (!n) break;
       for (let c = 0; c < channels; c++) { const to = ch[c], off = (c * bits) / 8; for (let k = 0; k < n; k++) { const v = one(k * step + off); to[i + k] = v === v ? v : 0; } }
       i += n;

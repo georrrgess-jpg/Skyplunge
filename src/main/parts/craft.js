@@ -70,12 +70,13 @@ module.exports = (ctx) => {
       entry = await shelf.put({ ...made, tool: tool.key, request: job.text }, {
         project: entryOf, note: async (to) => undo?.journal.step(book.job, { op: 'made', how: 'craft', time: Date.now(), to, stamp: await require('../undo/hands').stamp(to) }),
       });
+      const more = await tool.placed?.(entry, made, { ask: asking(job, signal) }); // what can only be done once the files are where they stay
       job.changed = true;
       job.book = book?.job || null;
       job.made = entry.id;
       job.data = { table: null, text: '', files: entry.files.map((f) => f.path), picture: entry.picture };
       ctx.home?.tell?.('craft', { made: entry.id });
-      return tell(entry, made, tool);
+      return [tell(entry, made, tool), more].filter(Boolean).join('\n\n');
     } finally {
       book?.over({ said: entry ? `Made “${entry.title}”` : '', outcome: signal.aborted ? 'stopped' : entry ? 'done' : 'failed', usd: job.spent.usd, turns: 0 });
       // What it was made from is on the shelf; these are only Bob's own copies.
@@ -111,7 +112,7 @@ module.exports = (ctx) => {
       if (info.wasAsked || info.practice || info.running) return null;
       const tool = craft.wanted(text), p = !tool && last();
       if (tool) return { care: 'certain', run: () => begin(tool, text) };
-      if (p && ON.test(text) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
+      if (p && (craft.tools.get(p.tool)?.knows || ON.test(text)) && craft.tools.get(p.tool)?.follows?.(text, p)) return { care: 'certain', run: () => begin(craft.tools.get(p.tool), text, p) };
       return null;
     },
   });
