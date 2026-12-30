@@ -316,6 +316,23 @@ what font is that
 another song
 make the picture on my phone brighter
 take a break
+make this shorter
+make it more formal
+make this photo smaller
+turn this text into a table
+turn on the subtitles
+it is busy
+it should be sunny tomorrow
+put word left and chrome right
+use edge
+make your text bigger
+change my time zone
+change the date in this pdf to the 4th of may
+add the date to the letter
+remove my phone number from the email
+remove duplicate lines from this text
+use my details to fill out this form
+make the icons bigger
 make space
 add a line break
 make a text for anna
