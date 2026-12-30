@@ -18,6 +18,7 @@ const FILM = '(?:videos?|clips?|films?|movies?|footage|recordings?|shots?|vlogs?
 const NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, few: 4 };
 const LATEST = new RegExp(`\\b(?:latest|newest|last|most recent)(?: (\\d+|${Object.keys(NUMBER).join('|')}))? (?:(?:phone|gopro|drone|obs|zoom|screen|holiday|vacation|downloaded) )?(${FILM}|${AUDIO}|downloads?|files?|pictures?|photos?)\\b`, 'i');
 const FOLDER = new RegExp(`\\b(?:in|from|inside|on)(?: (?:the|my))? (?:folder (?:called |named )?["“]?([\\w -]{2,60}?)["”]?(?=$|[,.!?]| (?:and|into|to|with|for|as)\\b)|["“]?([\\p{L}\\p{N}][\\p{L}\\p{N} _-]{1,60}?)["”]? folder\\b|(desktop|documents|downloads|pictures|videos|music)\\b)`, 'iu');
+const THEIRS = new RegExp(`\\b(?:this|these|my|our|the (?:open|selected)) (?:[\\p{L}\\p{N}'-]+ ){0,2}(?:${FILM}|${AUDIO})\\b`, 'iu');
 const HERE = /\b(?:in|from) (?:this|the open|the current) folder\b/i;
 const no = (message) => Object.assign(new Error(message), { said: true });
 
@@ -25,16 +26,22 @@ async function list(dir, ext) { return (await inside(dir).catch(() => [])).filte
 const there = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 
 /**
- * @param o { request, found: see ../../toolkit/found.js, or null, kind: 'film' | 'audio', most }
- * @returns [paths], in the order they were named, or by name when they come from a folder
+ * @param o { request, found: see ../../toolkit/found.js, or null, kind: 'film' | 'audio', most, brought: files that other jobs have made for it }
+ * @returns [paths], in the order they were named, or by name when they come from a folder; then what was brought
  */
-async function pick({ request, found = null, kind = 'film', most = 40 }) {
+async function pick({ brought = [], ...o }) {
+  const film = o.kind !== 'audio', mine = brought.filter((f) => (film ? ALL : SOUND).test(f) && there(f)).map((f) => path.resolve(f)), enough = mine.some((f) => !film || VIDEO.test(f) || IMAGE.test(f));
+  // With that at hand, what happens to be selected or open is meant only if they say so. A beat alone still needs its clips.
+  const found = await named({ ...o, guess: !enough || THEIRS.test(o.request) }).catch((e) => { if (enough) return []; throw e; });
+  return [...new Set([...found, ...mine])].slice(0, o.most || 40);
+}
+async function named({ request, found = null, kind = 'film', most = 40, guess = true }) {
   const text = String(request), out = [], add = (f) => { const p = path.resolve(f); if (!out.includes(p) && there(p)) out.push(p); }, missing = [];
   const main = kind === 'film' ? VIDEO : new RegExp(`${SOUND.source}|${VIDEO.source}`, 'i');
   const home = (p) => (/^~[\\/]/.test(p) ? path.join(require('os').homedir(), p.slice(2)) : p);
   let rest = text;
   for (const m of text.match(PATHS) || []) { there(home(m)) ? add(home(m)) : missing.push(path.basename(m)); rest = rest.replace(m, ' '); }
-  const named = async (name) => { const hit = found?.files && (await found.files.find(name, { also: ALL })).filter((h) => ALL.test(h.file)); return hit?.find((h) => main.test(h.file) && h.score >= 2)?.file || hit?.[0]?.file || ''; };
+  const called = async (name) => { const hit = found?.files && (await found.files.find(name, { also: ALL })).filter((h) => ALL.test(h.file)); return hit?.find((h) => main.test(h.file) && h.score >= 2)?.file || hit?.[0]?.file || ''; };
   // “holiday 1.mp4”: the words before a name belong to the sentence, so the longest name that exists counts.
   for (const m of rest.match(NAMES) || []) {
     const words = m.split(/\s+/);
@@ -46,7 +53,7 @@ async function pick({ request, found = null, kind = 'film', most = 40 }) {
     file ? add(file) : missing.push(words.at(-1));
     rest = rest.replace(m, ' ');
   }
-  for (const [, m] of rest.matchAll(/["“]([^"”]{2,80})["”]/g)) { const file = await named(m); if (file) add(file); }
+  for (const [, m] of rest.matchAll(/["“]([^"”]{2,80})["”]/g)) { const file = await called(m); if (file) add(file); }
   const both = (re) => (kind === 'film' && /song|music|track|mp3/i.test(re) ? SOUND : kind === 'film' && /photo|picture/i.test(re) ? IMAGE : /downloads?|files?/i.test(re) ? new RegExp(`${main.source}|${SOUND.source}`, 'i') : main);
   if (found) {
     const known = found.where?.known?.() || {}, folder = HERE.test(rest) ? 'here' : FOLDER.exec(rest)?.slice(1).find(Boolean) ?.replace(/^.*\b(?:in|from|inside|on|of) (?:(?:the|my|our|this) )?/i, '') || '', last = LATEST.exec(rest);
@@ -62,8 +69,8 @@ async function pick({ request, found = null, kind = 'film', most = 40 }) {
       seen.slice(0, most).forEach(add);
     }
     if (!out.some((f) => main.test(f) || (kind === 'film' && IMAGE.test(f)))) {
-      const fits = (f) => (kind === 'film' ? ALL : main).test(f), made = found.last?.();
-      const rows = await Promise.resolve(found.selected()).catch(() => []), w = found.front?.(), mine = rows.filter((r) => r.id === String(w?.id));
+      const fits = (f) => (kind === 'film' ? ALL : main).test(f), made = guess && found.last?.();
+      const rows = guess ? await Promise.resolve(found.selected()).catch(() => []) : [], w = guess && found.front?.(), mine = rows.filter((r) => r.id === String(w?.id));
       for (const r of [...mine, ...rows.filter((x) => !mine.includes(x))]) { const files = (r.files || []).filter(fits); if (files.length) { files.sort(natural).slice(0, most).forEach(add); break; } }
       if (!out.some((f) => main.test(f) || IMAGE.test(f))) { const open = w && !/^explorer$/i.test(w.exe || '') ? await Promise.resolve(found.shown(w)).catch(() => '') : ''; if (open && fits(open)) add(open); }
       if (!out.some((f) => main.test(f) || IMAGE.test(f)) && /\b(?:it|this|that|these|them)\b/i.test(rest)) made?.files?.filter(fits).forEach(add);

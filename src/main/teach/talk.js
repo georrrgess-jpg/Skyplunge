@@ -8,7 +8,8 @@ const { wanted, ready, ask, linesOf, repaired, fitting, straight } = require('./
 const { valueOf } = require('./lines');
 const { guarded, stop } = require('./checkpoint');
 const wants = require('../master/wants');
-const { gapWords } = require('../master/understand');
+const { gapWords, exampled } = require('../master/understand');
+const covers = require('../sense/covers');
 
 // "Then do my weekly invoice", said while he is at something else.
 const THEN = /^(?:(?:ok(?:ay)?|so|and)[, ]+)*(?:then|after (?:that|this)|afterwards?|next(?=,)|when you(?:['’]re| are) (?:done|finished))[, ]+(?=\w)/i;
@@ -81,7 +82,10 @@ class SkillTalk extends EventEmitter {
     if (!hit) return null;
     if (this.master?.takes(hit.skill)) {
       if (running && !this.master.beside(hit)) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };
-      return { care: 'certain', run: () => this.goMaster(hit, asked, { without: stage?.(hit.skill)?.id }) };
+      const without = stage?.(hit.skill)?.id;
+      // “But skip the last step” is a limit that is heeded here. What else was said still has to be understood.
+      const all = !!without && !covers.torn(rest) && !covers.unheard(rest, (t) => this.match(t, { running })).length;
+      return { care: 'certain', all, run: () => this.goMaster(hit, asked, { without }) };
     }
     if (hit.list || hit.as || hit.scale || hit.size || stage) return null; // it is only known as a row of steps
     if (running) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };
@@ -105,6 +109,9 @@ class SkillTalk extends EventEmitter {
   }
 
   // --- being taught ---------------------------------------------------------------------
+  /** What he has understood, in two sentences. */
+  shownIn({ master, params }) { return exampled(master.said, params).join(' '); }
+
   begin(name, said = '', again = null) {
     if (this.agent.running) return { answer: 'I’m still busy. Say it again when I’m done and I’ll watch.' };
     this.pending = null;
@@ -137,7 +144,7 @@ class SkillTalk extends EventEmitter {
   further() {
     const open = this.teacher.open(), { draft } = this.teacher;
     // What he has understood comes with the first thing that he says; the page shows it as well.
-    const said = draft?.study && !draft.told ? this.teacher.made().master.said.join(' ') : '';
+    const said = draft?.study && !draft.told ? this.shownIn(this.teacher.made()) : '';
     if (said) draft.told = true;
     if (open) return void (this.talk.active && this.ask(open.text, { kind: 'draft', open }, said ? `${said} ${open.text}` : open.text));
     const { seen } = draft || {};

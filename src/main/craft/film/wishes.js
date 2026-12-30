@@ -31,7 +31,7 @@ function plain(text) {
 
 // --- what is worked on -------------------------------------------------------------------------------------------------------
 const NOT_IT = "(?!'s| ?-| (?:folders?|names?|titles?|descriptions?|notes?|scripts?|covers?|thumbnails?|playlists?|lists?|cards?|games?|calls?|chats?|players?|lessons?|tutorials?(?: about| please)|settings|summar\\w+|transcripts?|ideas?|topics?|questions?|outlines?|agenda|invitation|website|page|links?|tabs?|windows?|editor|app|program|software|equipment|studio|conference)\\b)";
-const FILM_FILE = '\\S*[\\w)]\\.(?:mp4|mov|mkv|avi|m4v|webm|mts|wmv)\\b', SOUND_FILE = '\\S*[\\w)]\\.(?:mp3|wav|m4a|flac|ogg|opus|aac|wma|aiff?)\\b';
+const FILM_FILE = '\\S*[\\w)\u00c0-\uffff]\\.(?:mp4|mov|mkv|avi|m4v|webm|mts|wmv)\\b', SOUND_FILE = '\\S*[\\w)\u00c0-\uffff]\\.(?:mp3|wav|m4a|flac|ogg|opus|aac|wma|aiff?)\\b';
 const CLIPS = `${some('(?:video |film |movie |gopro |drone |phone |raw |screen )?(?:clips|footage)', 'videos', 'video files?', 'movie files?', '(?:raw |phone |drone |gopro )?(?:shots|takes)', FILM_FILE)}\\b${NOT_IT}`;
 const VIDEO = `${some('videos?', 'clips?', 'footage', 'films?', 'movies?', 'vlogs?', 'screencasts?', 'timelapses?', 'reels?', FILM_FILE)}\\b${NOT_IT}`;
 const RECORDING = `${some('voice (?:recordings?|memos?|notes?|over)', '(?:audio|sound|wav|mp3|m4a|flac) (?:recordings?|files?|tracks?)', '(?<!screen )(?<!video )recordings?', 'podcasts?(?: episodes?)?', '(?<!video )episodes?', 'narration', 'dictation', 'audio ?books?(?: files?)?', SOUND_FILE)}\\b${NOT_IT}`;

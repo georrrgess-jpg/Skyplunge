@@ -41,14 +41,26 @@ function unheard(text, takes, hands = '') {
   const w = wish(text);
   if (hands === 'all' || simple(w)) return [];
   const limits = hands === 'limits' ? [] : [...w.parts.flatMap((p) => [...p.not, ...p.when]), ...w.keep], parts = w.parts.length > 1 ? w.parts.map((p) => p.text).filter((p) => hands !== 'limits' || !takes(p)) : []; // "more formal and remove the emojis": both are his
-  return [...parts, ...limits].filter((p) => { const t = without(text, p), gone = t && cut(text, p); return t && takes(t) && (!gone || takes(gone)); });
+  return [...parts, ...limits].filter((p) => { const t = without(text, p), gone = !hands && t && cut(text, p); return t && takes(t) && (!gone || takes(gone)) && !(limits.includes(p) && read(text, p, takes)); });
+}
+
+/** "But don't start it yet" was read when without it something else comes of the sentence, and its words are not merely handed on. */
+function read(text, part, takes) {
+  const plain = text.replace(/[‘’]/g, "'"), at = plain.toLowerCase().indexOf(part.toLowerCase());
+  if (at < 0) return false;
+  const [whole, less] = [text, `${text.slice(0, at)}${text.slice(at + part.length)}`.replace(/[\s,]+(?:but|and)?\s*$/i, '')].map((t) => { const x = takes(t); try { return x && typeof x === 'object' ? JSON.stringify(x) : ''; } catch { return ''; } });
+  const words = telling(part);
+  return !!whole && !!less && whole !== less && !telling(whole.replace(/[^\p{L}\p{N}'’]+/gu, ' ')).some((w) => words.includes(w));
 }
 
 /** They changed their mind in it, and it still says both: "at four, or no, quarter past five". */
 const torn = (text) => { const w = wish(text); return w.turned && w.parts.length > 0; };
 
+/** What a skill is told when it is only asked again with other words: nobody has said those, so nothing that it waits for or remembers may change by them. */
+const again = ({ spoken, ...about } = {}) => ({ ...about, practice: true });
+
 /** Whether the skill that has found something in a sentence may have it. Those that are about his own things on the screen know what they hear. */
-const heard = (skill, text, about, found) => skill.own || skill.all || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, (t) => skill.match(t, about), skill.heeds).length);
+const heard = (skill, text, about, found) => skill.own === true || skill.all === true || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, (t) => skill.match(t, again(about)), skill.heeds).length);
 /** The same for what answers before all of them: one that says whether a sentence is his. */
 const all = (text, match) => { const found = match(text); return found && !torn(text) && !unheard(text, match).length ? found : null; };
 

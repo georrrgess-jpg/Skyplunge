@@ -101,13 +101,13 @@ const jobs = (list) => list.map(([when, text, where, unless]) => [unless ? { tes
 const programs = [
   {
     key: 'photoshop', exe: ['photoshop'], said: /\bphoto ?shop\b/i, ideas: ['Remove the background', 'Resize this picture', 'Export for the web'],
-    guide: 'Photoshop. Check first which layer is selected (f7). Keep the original: ctrl+j copies a layer; prefer adjustment layers, masks, smart objects. Letters are tools once no text is open (ctrl+enter ends it): v move, w select, c crop, b brush, j heal, t text. ctrl+t transform: enter accepts, esc drops. ctrl+d deselect, ctrl+0 fit, ctrl+z undo. An open dialog blocks the rest. Any command: ctrl+f, its name, enter. Generate costs credits: ask first. ctrl+s overwrites.',
+    guide: 'Photoshop. Check first which layer is selected (f7). Keep the original: ctrl+j copies a layer; prefer adjustment layers, masks, smart objects. Letters are tools once no text is open (ctrl+enter ends it): v move, w select, c crop, b brush, j heal, t text. ctrl+t transform: enter accepts, esc drops. ctrl+d deselect, ctrl+0 fit, ctrl+z undo. Any command: ctrl+f, its name, enter. Generate costs credits: ask first. ctrl+s overwrites, ctrl+alt+s copies.',
     more: [
       [/\b(?:brush|paint|draw|erase)\b/i, 'Brush: b, [ and ] size, shift+[ softer, shift+] harder, digits opacity, alt+click picks a colour, x swaps the two, d makes them black and white. Paint on a new layer: ctrl+shift+n, enter.'],
+      [/\b(?:new|blank|empty|start) (?:file|document|picture|image|canvas|project)\b/i, 'New file: key ctrl+n, a preset or Width and Height, 300 ppi for print, press Create.'],
       [/\b(?:add|insert|place|put|import|bring in) .*\b(?:picture|photo|image|logo|file)\b/i, 'Another picture in: `menu File > Place Embedded`, type its path, enter; size it by a corner, enter. It is a smart object then.'],
-      [/\bsave\b/i, 'ctrl+s saves as PSD with all layers, over the old one; ctrl+shift+s under another name, ctrl+alt+s a copy.'],
     ],
-    jobs: [...jobs(photoshop), [/\b(?:new|blank|empty|start) (?:file|document|picture|image|canvas|project)\b/i, 'New file: key ctrl+n, a preset or Width and Height, 300 ppi for print and 72 for screens, press Create.']],
+    jobs: jobs(photoshop),
   },
   {
     key: 'gimp', exe: ['gimp', 'gimp-3', 'gimp-3.0', 'gimp-3.2', 'gimp-3.4', 'gimp-2.10', 'gimp-2.99'], said: /\bgimp\b/i, ideas: ['Remove the background', 'Scale this picture', 'Export as PNG'],

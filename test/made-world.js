@@ -95,9 +95,10 @@ function looks(text) {
 }
 
 /**
- * @param o { level: 'cheapest' | 'balanced' | 'best', tools: which of PROGRAMS are here, before: Bob as he was, without tools, plan: what the planner would answer }
+ * @param o { level: 'cheapest' | 'balanced' | 'best', tools: which of PROGRAMS are here, before: Bob as he was, without tools, plan: what the planner would answer,
+ *   real: { key: one of Bob's own tools instead of the pretend one }, says: (what the model is told) => its answer, or '' for the usual one }
  */
-async function world(t, { level = 'balanced', tools = Object.keys(PROGRAMS), before = false, plan = '', more = {} } = {}) {
+async function world(t, { level = 'balanced', tools = Object.keys(PROGRAMS), before = false, plan = '', more = {}, real = {}, says = null } = {}) {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1.75e12 });
   const after = [], b = await inTime(bob({ after: (f) => after.push(f) }));
   const values = { budget: 100, pace: { cheapest: 'saver', balanced: 'smart', best: 'best' }[level], ...more }, { settings } = b.ctx, { get } = settings;
@@ -105,7 +106,7 @@ async function world(t, { level = 'balanced', tools = Object.keys(PROGRAMS), bef
   const server = new Server(), made = [], state = { n: 0, looked: {}, plan }, asked = [], shots = { n: 0 };
   if (!before) {
     b.ctx.craft = new Craft({
-      tools: new Map(tools.map((k) => [k, tool(k, made)])), finder: { where: async (x) => ({ file: `${x.key}.exe` }) },
+      tools: new Map(tools.map((k) => [k, real[k] || tool(k, made)])), finder: { where: async (x) => ({ file: `${x.key}.exe` }) },
       run: async (file, [ms], { signal } = {}) => (await sleep(Number(ms), signal), { code: 0, out: '', err: '' }),
     });
     await b.ctx.craft.look();
@@ -121,7 +122,7 @@ async function world(t, { level = 'balanced', tools = Object.keys(PROGRAMS), bef
     const from = Date.now(), parts = (body.input || []).flatMap((i) => (Array.isArray(i.content) ? i.content : i.output || []));
     state.n++;
     let text;
-    if (aside) text = writes(body, state);
+    if (aside) text = says?.(JSON.stringify(body.input)) || writes(body, state);
     else {
       const wish = b.agent.wish || b.talk.jobs.current?.text || '';
       if (wish !== of) [of, left] = [wish, looks(wish)]; // a conversation that begins a fresh page is still about the same

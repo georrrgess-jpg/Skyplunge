@@ -215,3 +215,79 @@ test('several taught jobs one after the other', async (t) => {
   assert.ok(b.has('Pictures/sea small.png'));
   assert.match(b.heard.at(-1), /beach.*done/);
 });
+
+test('the box of a rename that is called what is typed there gives no name, and the file knows how it is written', async (t) => {
+  const b = sit(t, { files: { 'Downloads/scan.pdf': 'a', 'Downloads/letter.pdf': 'b' }, setup: (d) => d.start(d.at('Downloads')) });
+  const s = await b.teach('scan title', async (h) => { await h.click('scan.pdf'); await h.key('f2'); await h.type('Invoice Miller'); await h.key('enter'); });
+  assert.ok(s.params.some((p) => p.label === 'Name'));
+  const { renaming } = require('../src/main/master/understand'), steps = [{ line: 'key f2' }, { line: 'set I: Invoice MIller\\n', text: 'Invoice MIller' }], gaps = [{ key: 'i', label: 'I', value: 'Invoice MIller' }];
+  renaming(steps, [{ files: [{ what: 'renamed', file: 'x/scan.pdf', to: 'x/Invoice Miller.pdf' }] }], gaps);
+  assert.equal(steps[1].line, 'type Invoice Miller\\n');
+  assert.deepEqual(gaps, [{ key: '', label: 'Name', value: 'Invoice Miller' }]);
+});
+
+test('what people say of it, in their own words, and what is none of it', () => {
+  const wants = require('../src/main/master/wants'), { wanted } = require('../src/main/teach/run');
+  const p = (key, label, kind, value, more = {}) => ({ key, label, kind, value, ask: true, ...more });
+  const skill = (name, params) => ({ id: name, name, params, lines: ['press A'], wordings: [], master: { stages: [{ id: 's1', name: 'Save it' }, { id: 's2', name: 'Send it' }] } });
+  const all = [skill('web export', [p('file', 'File', 'file', 'beach.jpg', { source: true, dir: 'Pictures' }), p('format', 'Format', 'choice', 'JPG', { ask: false }), p('width', 'Width', 'amount', '800', { ask: false })]), skill('invoice filing', [p('file', 'File', 'file', 'scan.pdf', { source: true }), p('customer', 'Customer', 'text', 'Miller')]), skill('monthly report', [p('month', 'Month', 'text', 'February')])];
+  const read = (s, latest = null) => wants.read(s, all, { latest, was: {} });
+  for (const [say, name, more, latest] of [
+    ['do the thing with the invoices for all files in Downloads', 'invoice filing', { list: { folder: 'Downloads', kind: '' } }],
+    ['do the invoice thing for all PDFs in Downloads', 'invoice filing', { list: { folder: 'Downloads', kind: 'pdf' } }],
+    ['please run the web export on every photo in my Pictures folder', 'web export', { list: { folder: 'Pictures', kind: 'picture' } }],
+    ['export this one like I showed you but as PNG and twice as large', 'web export', { list: { selected: true, one: true }, as: 'png', scale: 2 }],
+    ['do my web export, but 1200 wide', 'web export', { size: [1200, 0] }],
+    ['do my invoice filing for rows 2 to 5 of customers.xlsx', 'invoice filing', { list: { rows: 'customers.xlsx', from: 2, to: 5 } }],
+    ['can you do the invoices like I showed you', 'invoice filing', {}, all[0]], // not the one from a moment ago
+    ['the same for March', 'monthly report', { values: { month: 'March' } }, all[2]],
+    ['same again but for sea.jpg', 'web export', { values: { file: 'sea.jpg' } }, all[0]],
+  ]) {
+    const hit = read(say, latest);
+    assert.equal(hit?.skill?.name, name, say);
+    for (const [k, v] of Object.entries(more)) assert.deepEqual(hit[k], v, say);
+  }
+  assert.deepEqual(wanted('do my monthly report for March', all)?.values, { month: 'March' });
+  for (const say of ['what is the same for March in France', 'write a report about invoices', 'send all files in Downloads to Kim', 'make this picture twice as large', 'show me all invoices', 'export this as PDF']) assert.equal(read(say, all[0]), null, say);
+  assert.equal(wants.change('use PNG from now on for the web export', all, null).param.label, 'Format');
+  for (const say of ['skip this song', 'always ask me for permission', 'show me that again', 'use the car from now on']) assert.equal(wants.change(say, all, all[0]), null, say);
+});
+
+const portal = async (h) => {
+  await h.click('Search invoices'); await h.type('Miller'); await h.key('enter'); await h.click('Status'); await h.click('Paid'); await h.click('Download');
+  await h.taskbar('File Explorer'); await h.click('Invoice-1041.pdf'); await h.key('ctrl+x'); await h.click('Documents'); await h.double('Miller'); await h.key('ctrl+v');
+};
+const clients = { 'Downloads/old.pdf': 'old', 'Documents/Miller/a.txt': 'a', 'Documents/Baker/a.txt': 'a' };
+const atPortal = (d) => { d.start(d.at('Downloads')); d.browse('portal.example.com/invoices'); };
+
+test('a file that the job downloads itself is not asked for, and the next stage goes on with the one that came', async (t) => {
+  const b = sit(t, { files: clients, setup: atPortal }), s = await b.teach('paid invoice', portal), file = s.params.find((p) => p.value === 'Invoice-1041.pdf');
+  assert.equal(file.made, 's1');
+  assert.equal(file.ask, false);
+  assert.ok(!b.part.view().skills[0].params.some((p) => p.key === file.key));
+  atPortal(b.desk);
+  await b.tell('do my paid invoice for Baker');
+  for (let i = 0; i < 2 && b.part.talk.pending; i++) await b.tell('Paid');
+  assert.ok(b.has('Documents/Baker/Invoice-1043.pdf'), b.heard.slice(-3).join(' / '));
+  assert.ok(b.has('Downloads/old.pdf'));
+  assert.equal(b.requests.length, 0);
+});
+
+test('the model may say that it is done; he only says so when it looks like it', async (t) => {
+  const b = sit(t, { files: { 'Documents/Stock.xlsx': 'Item\tCount\nChairs\t20' }, setup: (d) => d.start(d.at('Documents/Stock.xlsx')) });
+  await b.teach('paper count', async (h) => { await h.click('B2'); await h.type('14'); await h.key('enter'); await h.key('ctrl+s'); });
+  const { play } = b.part.master, { line } = play;
+  play.line = async function (text, batch) { return /^(?:type|key ctrl\+s)/.test(text) ? { fine: false, missed: true, why: 'it did not go in' } : line.call(this, text, batch); };
+  b.script.shift = () => ({ text: 'done It’s all done.\n' });
+  const said = await b.tell('do my paper count with 25');
+  assert.doesNotMatch(said, /all done/i);
+  assert.match(said, /couldn’t finish/);
+  assert.equal(b.skill().master.runs[0]?.ok, false);
+});
+
+test('a window that takes its name from what is typed does not cut the typing in two', async (t) => {
+  const b = sit(t, { files: {}, setup: (d) => d.start('Outlook') });
+  const s = await b.teach('welcome mail', async (h) => { await h.click('New mail'); await h.click('To'); await h.type('sam@example.com'); await h.key('tab'); await h.type('Welcome Miller'); await h.key('tab'); await h.type('Hello there'); await h.click('Send'); });
+  assert.ok(s.params.some((p) => p.value === 'Welcome Miller'), JSON.stringify(s.lines));
+  assert.ok(!s.lines.some((l) => /^(?:yours|byeye)/.test(l)), s.lines.join(' / '));
+});

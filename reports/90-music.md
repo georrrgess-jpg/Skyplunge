@@ -39,6 +39,8 @@ Wishes: 104 for it, 123 not for it, 101 about the piece just made or not; all go
 - **Electron 45** (Linux): MP3, M4A, OGG, FLAC and Opus are decoded in under a second in a hidden, sandboxed window without network, in time to a sample; `test/electron-sound.js`, by hand.
 - DAWproject files pass the official schema; the sheet was looked at in Chromium; the FL script ran in Python against a stand-in.
 
+- **All 498 logic test files**: 492 pass. Six do not in this container, and do the same on the shared branch without my work: `detective` and `detective-answers` (this Node's SQLite is too old), `proof-live`, `proof-worker-lifetime`, `access` (hangs), `self` (one test). The decoder came while that run was going; the music and craft tests ran again after it.
+
 ## Not tried
 
 - FL Studio, Ableton Live, BandLab, REAPER, Bitwig, Studio One, Cubase: none was here. Their steps come from documentation read through a search engine, as the makers' sites were blocked. The FL script needs FL 21.1 or later.

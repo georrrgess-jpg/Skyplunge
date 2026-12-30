@@ -3,6 +3,7 @@
 // Only the one that was named or pointed at is taken, never one that merely might fit: a wrong table would give a wrong answer.
 const fs = require('fs');
 const path = require('path');
+const { hide } = require('../../code/hidden');
 
 const DEEP = 4, MOST = 30000;
 const SKIP = /^(?:node_modules|\.|\$|appdata$|library$|venv$|__pycache__$)/i;
@@ -98,7 +99,7 @@ async function words(file, most = 60000) {
   const { passages, large, privateForm } = await extract(file);
   if (large) throw no(`${path.basename(file)} is too large for me.`);
   if (privateForm) throw no(`${path.basename(file)} is a form with personal details, so I leave it alone.`);
-  const text = passages.map((p) => `[${p.where || ''}${p.head ? ` ${p.head}` : ''}]\n${p.text}`).join('\n\n');
+  const text = hide(passages.map((p) => `[${p.where || ''}${p.head ? ` ${p.head}` : ''}]\n${p.text}`).join('\n\n')); // a key in their notes goes nowhere
   if (!text.trim()) throw no(`There are no words in ${path.basename(file)} that I can read. It may be a scan.`);
   return { text: text.slice(0, most), cut: text.length > most };
 }

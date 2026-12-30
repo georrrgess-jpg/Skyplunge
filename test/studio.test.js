@@ -75,7 +75,7 @@ test('a second wish for a thing that is being changed goes to that job, and does
 
 test('what the critic keeps himself comes first', async (t) => {
   const b = await setup(t), p = await b.make('blender', 'Make a fox', FOX);
-  b.ctx.parts.critic = { of: (id) => id === p.id && { score: 7.5, points: [{ name: 'Light', score: 6, why: 'flat' }, null, { name: 'Shape', score: 9 }], findings: ['the light is flat'], rounds: [{ n: 1, score: 4 }, { n: 2, score: 7.5 }] } };
+  b.ctx.parts.critic = { guide: () => ({}), keep() {}, drop() {}, of: (id) => id === p.id && { score: 7.5, points: [{ name: 'Light', score: 6, why: 'flat' }, null, { name: 'Shape', score: 9 }], findings: ['the light is flat'], rounds: [{ n: 1, score: 4 }, { n: 2, score: 7.5 }] } };
   const one = b.studio.one(p.id);
   assert.equal(one.score, 7.5);
   assert.deepEqual(one.points, [{ name: 'Light', score: 6, why: 'flat' }, { name: 'Shape', score: 9, why: '' }]);
@@ -238,4 +238,34 @@ test('sentences and signs go by what a tool makes, and a tool may bring its own'
   assert.match(sayings({ makes: 'edits of photos: crop, light, cutout, for one or a whole folder' })[0], /photo/);
   assert.deepEqual([plainly('Bob’s own workshop'), plainly('edits of the user’s clips, in Bob’s studio')], ['My workshop', 'edits of your clips, in my studio']);
   assert.deepEqual([[{ path: 'a.wav' }], [{ path: 'b.glb' }], [{ path: 'c.pptx' }], [{ path: 'd.xyz' }], []].map(kindOf), ['sound', 'model', 'slides', 'thing', 'thing']);
+});
+
+test('no control stands twice in the settings: the second one of a pair would do nothing', () => {
+  const ids = [...fs.readFileSync(path.join(__dirname, '../src/renderer/settings.html'), 'utf8').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
+});
+
+test('a song has a cover of its own, drawn from how it sounds, and what the critic looked at is kept apart', async (t) => {
+  const { peaks, draw, cover } = require('../src/main/craft/cover'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-cover-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const wav = (name, bits, loud, float = false) => {
+    const n = 48000, wide = bits / 8, b = Buffer.alloc(44 + n * wide);
+    b.write('RIFF', 0); b.writeUInt32LE(b.length - 8, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(float ? 3 : 1, 20); b.writeUInt16LE(1, 22);
+    b.writeUInt32LE(48000, 24); b.writeUInt32LE(48000 * wide, 28); b.writeUInt16LE(wide, 32); b.writeUInt16LE(bits, 34); b.write('data', 36); b.writeUInt32LE(n * wide, 40);
+    for (let i = 0; i < n; i++) { const v = Math.sin(i / 9) * loud(i / n); float ? b.writeFloatLE(v, 44 + i * 4) : b.writeIntLE(Math.round(v * (2 ** (bits - 1) - 1)), 44 + i * wide, wide); }
+    fs.writeFileSync(path.join(dir, name), b);
+    return path.join(dir, name);
+  };
+  const rising = (x) => x;
+  for (const [bits, float] of [[16], [24], [32, true]]) {
+    const wave = peaks(wav(`${bits}.wav`, bits, rising, float), 8);
+    assert.ok(wave.every((v, i) => !i || v > wave[i - 1]), `${bits}: ${wave}`);
+    assert.equal(wave.at(-1), 1);
+  }
+  // What cannot be seen has no cover, and nothing breaks for it.
+  fs.writeFileSync(path.join(dir, 'no.wav'), 'RIFF');
+  assert.deepEqual([peaks(path.join(dir, 'no.wav')), peaks(wav('still.wav', 16, () => 0)), cover(path.join(dir, 'gone.wav'), path.join(dir, 'x.png'))], [null, null, '']);
+  const png = draw(peaks(path.join(dir, '24.wav')));
+  assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', 800, 500]);
+  assert.notDeepEqual(png, draw(peaks(wav('other.wav', 16, (x) => 1 - x))));
 });

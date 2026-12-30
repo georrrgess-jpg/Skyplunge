@@ -3,10 +3,11 @@
 // really run when there is a Python on the PC: out of sight, without the internet, with a copy of the one file that was named.
 // What it may do is a list in ../notebook/names.json, kept by ../notebook/runner.py. R and MATLAB files are read by the
 // program there, if there is one, but not run.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
 const { split, ipynb, rmd, plainR, html, told, codeOf } = require('../notebook/cells');
-const { preview } = require('../notebook/data');
+const { preview } = late(() => require('../notebook/data'));
 const programs = require('../notebook/programs');
 const given = require('../study/given');
 
@@ -51,31 +52,38 @@ import pandas as pd
 df = pd.read_csv("penguins.csv")
 df.head()
 
-A text cell begins with "# %% [markdown]", a code cell with "# %%" and, behind "shows:", what the reader will see. As in Jupyter the last expression of a cell is shown, and a chart by itself; plt.show() ends a chart. One step to a cell, at most about 25 lines. Say in a text cell before each step why it is done, in one to three plain sentences; do not retell the code.
-options: language=python makes a Jupyter notebook (the usual). language=r makes an R Markdown file, format=r a plain R script; use the same cells, with R in them. language=matlab or language=octave makes a .m script: there the source is the script itself, sections begin with "%% Title", explanations with "% ", local functions stand at the end.
+A text cell begins with "# %% [markdown]", a code cell with "# %%" and, behind "shows:", what the reader will see. As in Jupyter the last expression of a cell is shown, and a chart by itself; plt.show() ends a chart. One step to a cell, at most about 25 lines. A text cell before each step says why it is done, in one to three plain sentences; do not retell the code. Only the steps that the question needs: short code does as well.
+options: language=python makes a Jupyter notebook (the usual), language=r an R Markdown file, language=matlab or language=octave a .m script.
 
 WHAT RUNS. Python code is run on their PC out of sight, without internet, in a folder that holds only a copy of their data file. Allowed: numpy, pandas, matplotlib, seaborn, scipy, statsmodels, sklearn, sympy and math, statistics, random, datetime, itertools, collections, re, textwrap, json, dataclasses, as far as you are told that they are there. Not allowed: os, sys, pathlib, open(), files outside the folder, downloads, pip, "!" and "%" lines, exec, eval, getattr, seaborn.load_dataset. Read a file by its bare name. Take columns as df["name"], not df.name. query() and formulas only with plain text; names with spaces in a formula as Q("name").
 
-THE FIRST VERSION is written before you have seen any result. So where a sentence depends on the numbers, write only "(to be written)", above all under "## Conclusion". You then get all outputs and the charts, and write these sentences from them, with a change. Never write a number into a text cell that is not in an output: if you want to say “10 hp more”, let the code print the value for 10 hp. Round the same way: two or three significant digits, p as p = 0.032 or p < 0.001, never p = 0.000.
+THE FIRST VERSION is written before you have seen any result. So where a sentence depends on the numbers, write only "(to be written)", above all under "## Conclusion". You then get all outputs and the charts, and write these sentences from them, with a change. Never write a number into a text cell that is not in an output: if you want to say “10 hp more”, let the code print the value for 10 hp. Two or three significant digits everywhere, p as p = 0.032 or p < 0.001, never p = 0.000.
+Never invent data, results, sources or quotations.
 
-DATA. Only the file they named. Never invent data, results, sources or quotations. If there is no file: when the wish is about a method or a simulation, make example data in the code with a fixed seed (rng = np.random.default_rng(1)) and say "simulated example data, not measurements" in the first text cell, in the chart titles where it matters and in the conclusion. When they have data but it is not here, write the notebook so that the name of the file is the only thing to change, and say so.
-Clean before you count: kinds of columns, gaps (also "NA", "-", -99), doubled rows, the same group spelled in two ways, impossible values. Show how many rows each step takes away and why. Never drop an outlier only because it is one: say it, and show the result with and without it when it matters. Do not fill gaps with the mean without a word.
-
-THE QUESTION DECIDES THE TEST. First say what one independent observation is, the groups and their sizes. Then:
-- a number in two independent groups: Welch's t-test (equal_var=False); clearly skewed and small: Mann-Whitney U (it compares ranks, not means). The same subjects twice: paired t-test or Wilcoxon on the differences.
-- three or more groups: ANOVA with Tukey HSD afterwards; unequal spread: Welch's ANOVA or Games-Howell if there, else Kruskal-Wallis with corrected pairs (Holm). The same subjects: repeated measures or a mixed model.
-- two categories: chi-squared if the expected counts are 5 or more, else Fisher's exact test. Show the table with percentages.
-- two numbers: Pearson for a straight relation, Spearman for a steady one, always with a scatter plot. An outcome from several numbers: linear regression (look at the residuals against the fitted values, and at VIF); yes or no as outcome: logistic regression with odds ratios. Counts: Poisson or negative binomial.
-- over time: values of neighbouring days are not independent; say so, show the trend and the season, no plain t-test.
-Check what the test needs with a chart (Q-Q, box plot, residuals), and with Shapiro or Levene as a help only, since with many rows they always object. Say in words what came out and what follows from it.
-Always give an effect size with its 95% confidence interval beside p: difference of means, Cohen's d or Hedges' g, eta squared or omega squared, r, Cramér's V, odds ratio. Several tests: correct (Holm). Not significant is "no clear difference was found", never "there is none". From what was only observed nothing is a cause: write "goes together with". A prediction model is judged on data that it has not seen, against a simple guess.
-
-CHARTS answer one question each; two to five are enough. The title says what is to be seen or what it is, both axes have a name with the unit. Show the data themselves (points, box plot with points), not a bar of a mean alone; bars begin at zero; error bars say what they are (95% CI, SD, SE). No pie with more than four parts, no 3-D, no double axes, no rainbow. Colours that the colour-blind can tell apart ("colorblind", "viridis", or #0072B2, #D55E00, #009E73, #CC79A7), the same group always in the same colour. Direct labels or a legend, never both. fig, ax = plt.subplots(figsize=(7, 4.2)); fig.tight_layout(); long names of categories go on a horizontal chart. Number of cases in the title or on the axis ("Gentoo (n = 119)").
+CHARTS answer one question each; two to five are enough. The title says what is to be seen, with the number of cases there or on the axis ("Gentoo (n = 119)"); both axes have a name with the unit. Show the data themselves (points, box plot with points), not a bar of a mean alone; bars begin at zero; error bars say what they are (95% CI, SD, SE). No pie with more than four parts, no 3-D, no double axes, no rainbow. Colours that the colour-blind can tell apart ("colorblind", "viridis", or #0072B2, #D55E00, #009E73, #CC79A7), the same group always in the same one. Direct labels or a legend, never both. fig, ax = plt.subplots(figsize=(7, 4.2)); fig.tight_layout(); long names of categories go on a horizontal chart.
 
 THE END: "## Conclusion" with two to five sentences in everyday words: the answer to the question first, the size of the effect with its unit, how sure, then "## Limits": what the data cannot tell. A table of all results before it if there were several. Somebody who reads only the first cell, the charts and the conclusion must understand it.
-Is it homework or a thesis: explain each choice so that they can defend it, and put questions that only they can answer (how was it measured?) under Limits, not in made-up sentences.
+Is it homework or a thesis: explain each choice so that they can defend it, and put questions that only they can answer (how was it measured?) under Limits.`;
 
-R: base R and stats always work; library(ggplot2), dplyr, readr only if asked for or usual, named in the first code cell. t.test, aov with TukeyHSD, chisq.test, lm, glm, cor.test; set.seed for chance. MATLAB: clear names, preallocated arrays, vectors before loops, readtable, labels on every plot, no clear all; for Octave no toolbox functions, "pkg load statistics" only if needed. These are read for mistakes on the PC where the program is there, but not run: write no results into the text, say what to look at instead.`;
+const IN_R = /\br ?(?:markdown|studio|script|notebook|code|file)\b|\brmd\b|\b(?:in|with|using) r\b|\bggplot|\btidyverse|\bdplyr|\.rmd?\b/i, IN_M = /\b(?:matlab|octave|simulink)\b|\.m\b|\bm[- ]files?\b/i;
+/** The chapters that only some wishes need, see `doing` in ../../parts/craft.js. One too many costs little, one missing costs quality. */
+const more = [
+  { // which test, and what belongs to its result
+    when: /\b(?:analy[sz]\w*|statistic\w*|stats?|tests?|t-?tests?|anova|ancova|manova|chi|compar\w*|differ\w*|effects?|correlat\w*|regress\w*|relat\w*|associat\w*|depend\w*|influenc\w*|affect\w*|impact|predict\w*|signific\w*|hypothes\w*|p-?values?|confidence|groups?|treatment|control|placebo|patients?|experiment\w*|survey\w*|questionnaire|measurements?|samples?|studies|study|trials?|a\/b|data\w*|explor\w*|eda|results?|csv|tsv|xlsx?|spreadsheet|columns?|trend|season\w*|time[- ]series|forecast\w*|classif\w*|cluster\w*|machine learning|logistic|linear|kaggle|thesis|homework|grades|scores?|sales|make sense|find out|whether|better|matters?)\b/i,
+    text: 'THE QUESTION DECIDES THE TEST. First say what one independent observation is, the groups and their sizes. Then:\n- a number in two independent groups: Welch\'s t-test (equal_var=False); clearly skewed and small: Mann-Whitney U (it compares ranks, not means). The same subjects twice: paired t-test or Wilcoxon on the differences.\n- three or more groups: ANOVA with Tukey HSD afterwards; unequal spread: Welch\'s ANOVA or Games-Howell if there, else Kruskal-Wallis with corrected pairs (Holm). The same subjects: repeated measures or a mixed model.\n- two categories: chi-squared if the expected counts are 5 or more, else Fisher\'s exact test. Show the table with percentages.\n- two numbers: Pearson for a straight relation, Spearman for a steady one, always with a scatter plot. An outcome from several numbers: linear regression (residuals against the fitted values, VIF); yes or no as outcome: logistic regression with odds ratios. Counts: Poisson or negative binomial.\n- over time: values of neighbouring days are not independent; say so, show the trend and the season, no plain t-test.\nCheck what the test needs with a chart (Q-Q, box plot, residuals); Shapiro or Levene only help, since with many rows they always object.\nBeside p always an effect size with its 95% confidence interval: difference of means, Cohen\'s d or Hedges\' g, eta or omega squared, r, Cramér\'s V, odds ratio. Several tests: correct (Holm). Not significant is "no clear difference was found", never "there is none". From what was only observed nothing is a cause: write "goes together with". A prediction model is judged on data that it has not seen, against a simple guess.',
+  },
+  {
+    when: IN_R,
+    text: 'R. The same cells with R in them; the option format=r makes a plain R script instead of R Markdown. Base R and stats always work; library(ggplot2), dplyr, readr only if asked for or usual, named in the first code cell. t.test, aov with TukeyHSD, chisq.test, lm, glm, cor.test; set.seed for chance. It is read for mistakes on the PC where R is there, but not run: write no results into the text, say what to look at instead.',
+  },
+  {
+    when: IN_M,
+    text: 'MATLAB and Octave. Here the source is the script itself, without "# %%": sections begin with "%% Title", explanations with "% ", local functions stand at the end. Clear names, preallocated arrays, vectors before loops, readtable, labels on every plot, no clear all; for Octave no toolbox functions, "pkg load statistics" only if needed. It is read for mistakes on the PC where the program is there, but not run: write no results into the text, say what to look at instead.',
+  },
+];
+// Said where the data are described, or where it is said that there are none.
+const CLEAN = 'Only this data. Clean before you count: kinds of columns, gaps (also "NA", "-", -99), doubled rows, the same group spelled in two ways, impossible values. Show how many rows each step takes away and why. Never drop an outlier only because it is one: say it, and show the result with and without it when it matters. Do not fill gaps with the mean without a word.';
+const NONE = 'No data file was named or found. If the wish is about a method or a simulation, make example data in the code with a fixed seed (rng = np.random.default_rng(1)) and say "simulated example data, not measurements" in the first text cell, in the chart titles where it matters and in the conclusion. If they have data that is not here, write the notebook so that the name of the file is the only thing to change, and say so.';
 
 // --- beforehand -------------------------------------------------------------------------------------------------
 async function prepare({ ctx, request, project, after = [], step = () => {} }) {
@@ -89,7 +97,7 @@ async function prepare({ ctx, request, project, after = [], step = () => {} }) {
   const kind = kindOf({}, { language });
   const python = kind === 'python' ? programs.python(ctx.settings?.get?.('craftPlaces')?.python) : null, checker = kind === 'r' ? programs.r() : kind === 'python' ? '' : programs.octave();
   out.push(`Language: ${kind === 'python' ? 'Python (Jupyter)' : NAME[kind]}, unless they ask for another.`, ...data.map((d) => d.given));
-  if (!data.length) out.push('No data file was named or found.');
+  if (!data.length) out.push(NONE); else out.push(CLEAN);
   if (kind === 'python') out.push(python ? `In their Python there are: ${python.libs.join(', ') || 'only the standard library, so do it with csv, statistics and math, and without charts'}. Nothing else is there.` : 'There is no Python on this PC, so it cannot be run here. Write no results into the text; say under “(to be written)” places what to look at instead.');
   const runs = python && python.libs.includes('numpy');
   const names = data.map((d) => d.name).join(' and ');
@@ -101,17 +109,63 @@ async function prepare({ ctx, request, project, after = [], step = () => {} }) {
 
 // --- checking ---------------------------------------------------------------------------------------------------
 // These files are not run by Bob, yet nothing is written into them that would touch more than the data when the user runs them.
-const R_NEVER = /\b(?:system2?|shell(?:\.exec)?|eval|parse|source|download\.file|url|curl\w*|socketConnection|unlink|file\.(?:remove|rename|copy|create)|install\.packages|setwd|Sys\.(?:setenv|getenv)|dyn\.load|reticulate|sink|write(?:Lines)?\s*\([^)]*[\\/])\s*(?:\(|::)/;
-const M_NEVER = /(?:^|[^\w.])(?:system|dos|unix|shell_cmd|popen2?|eval(?:in|c)?|feval|urlread|urlwrite|webread|websave|webwrite|delete|rmdir|movefile|copyfile|mex|java\w*|py\.\w+|unlink|exec|fork|cd|addpath|pkg\s+install)\s*(?:\(|'|-)/m;
-const noStrings = (s) => s.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""');
+const R_NEVER = /\b(?:system2?|shell(?:\.exec)?|eval(?:q)?|parse|source|sys\.source|download\.file|url|curl\w*|socketConnection|file\.(?:remove|rename|copy|create)|setwd|Sys\.(?:setenv|getenv)|reticulate|sink|get|mget|match\.fun|getExportedValue|getFromNamespace|getAnywhere|\.(?:C|Call|External2?|Internal|Primitive|Fortran)|write(?:Lines)?\s*\([^)]*[\\/])\s*(?:\(|::)|(?<![\w.$@])\.(?:C|Call|External2?|Internal|Primitive|Fortran)\s*\(|\b(?:processx|callr|sys|rJava|Rcpp|devtools|remotes)\s*::/;
+// These do harm by their name alone, as a function may be handed on: f <- system.
+const R_NAMES = /(?<![\w.$@])(?:system2?|shell(?:\.exec)?|pipe|unlink|download\.file|install\.packages|socketConnection|dyn\.load|library\.dynam)(?![\w.])(?!\s*=[^=])/;
+const M_NEVER = /(?:^|[^\w.])(?:system|dos|unix|shell_cmd|popen2?|eval(?:in|c)?|feval|urlread|urlwrite|webread|websave|webwrite|delete|rmdir|movefile|copyfile|mex|java\w*|py\.\w+|unlink|exec|fork|cd|addpath|pkg\s+install)\s*(?:\(|'|"|-)/m;
+const M_NAMES = /(?<![\w.])(?:system|dos|unix|shell_cmd|popen2?|evalin|evalc?|feval|str2func|builtin|assignin|urlread|urlwrite|webread|websave|webwrite|movefile|copyfile|rmdir|mex|perl|winopen|actxserver|dlopen|loadlibrary)(?!\w)(?!\s*=[^=])|(?<![\w.])(?:java|javax|py|NET|System|matlab\.(?:net|internal))\s*\.\s*\w+|^\s*!.*/m;
+
+/**
+ * A script without its comments, and with "" for each text in it. It goes letter by letter, as a # in a text begins no comment
+ * and the ' of a transposed matrix no text: what stands behind them has to be looked at too.
+ * @param slash whether \ guards a quote. Octave does it so, MATLAB does not  @returns { code, texts }
+ */
+function bare(source, { r = false, slash = r } = {}) {
+  const s = r ? source : source.replace(/^[ \t]*%\{[ \t]*\n[^]*?^[ \t]*%\}[ \t]*$/gm, ''), texts = [];
+  let code = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i], raw = r && !/[\w.]$/.test(code) && /^[rR](["'])(-*)([([{])/.exec(s.slice(i, i + 40));
+    if (raw) {
+      const end = s.indexOf(`${{ '(': ')', '[': ']', '{': '}' }[raw[3]]}${raw[2]}${raw[1]}`, i + raw[0].length), to = end < 0 ? s.length : end;
+      texts.push(s.slice(i + raw[0].length, to));
+      code += '""';
+      i = to + raw[2].length + 1;
+    } else if (r ? c === '#' : c === '%' || c === '#' || s.startsWith('...', i)) {
+      while (i < s.length && s[i] !== '\n') i++;
+      if (c !== '.') code += '\n';
+    } else if (r && c === '`') continue; // `system`("x") is system("x")
+    else if (c === '"' || (c === "'" && (r || !/[\w)\]}.'"]$/.test(code)))) {
+      let text = '';
+      for (i++; i < s.length && (r || s[i] !== '\n'); i++) {
+        if (s[i] === '\\' && slash && (r || c === '"')) { text += s[++i] || ''; continue; }
+        if (s[i] === c && !(!r && s[i + 1] === c && ++i)) break;
+        text += s[i];
+      }
+      texts.push(text);
+      code += '""';
+      if (s[i] === '\n') code += '\n';
+    } else code += c;
+  }
+  return { code, texts };
+}
+/** What must not be in a script, or ''. A function can be called by its name in a text as well: do.call("system", …). */
+function never(source, r) {
+  for (const slash of r ? [true] : [true, false]) {
+    const { code, texts } = bare(source, { r, slash }), m = (r ? R_NEVER : M_NEVER).exec(code) || (r ? R_NAMES : M_NAMES).exec(code) || (r && /\bdo\.call\s*\(\s*(?!""\s*,|[\w.:]+\s*,)/.exec(code));
+    if (m) return m[0].trim().replace(/\W+$/, '').slice(0, 40) || m[0].trim().slice(0, 40);
+    const said = texts.find((t) => (r ? R_NAMES : M_NAMES).exec(t)?.[0] === t);
+    if (said) return said;
+  }
+  return '';
+}
 
 function check(source, { options = {}, ready = {}, project = null } = {}) {
   const language = kindOf(options, ready, project), bad = [];
   if (language === 'matlab' || language === 'octave') {
     if (!/^%%\s*\S/m.test(source)) bad.push('Begin each part of the script with a line “%% Title”.');
     if (/^#\s*%%/m.test(source)) bad.push('A .m file has “%%” for its sections and “%” for comments, not “#”.');
-    const m = M_NEVER.exec(noStrings(source.replace(/%.*$/gm, '')));
-    if (m) bad.push(`${m[0].trim().replace(/\W+$/, '')} is not allowed in a script from me.`);
+    const m = never(source, false);
+    if (m) bad.push(`${m} is not allowed in a script from me.`);
     return bad;
   }
   const cells = split(source), code = codeOf(cells);
@@ -119,8 +173,13 @@ function check(source, { options = {}, ready = {}, project = null } = {}) {
   if (!cells.some((c) => c.kind === 'text')) bad.push('There is no text cell. It begins with “# %% [markdown]”, and each of its lines with “# ”.');
   for (const c of cells) if (c.kind === 'text' && /^(?:import |from \w+ import |df\s*=|library\()/m.test(c.text)) bad.push(`Cell ${c.n} is a text cell, but there is code in it.`);
   if (language === 'r') {
-    const m = R_NEVER.exec(noStrings(code.replace(/#.*$/gm, '')));
-    if (m) bad.push(`${m[0].replace(/\W+$/, '')} is not allowed in a script from me.`);
+    const m = never(code, true);
+    if (m) bad.push(`${m} is not allowed in a script from me.`);
+    // Knitting an .Rmd runs more than its code cells: `r …` in a sentence, a chunk of any language in a text, options that are code.
+    for (const c of cells) {
+      if (c.kind === 'text' && (/`r[\s#]|^\s*(?:>\s*)*(?:```+|~~~+)\s*\{/m.test(c.text) || /<\s*(?:script|iframe|object|embed)\b/i.test(c.text))) bad.push(`Cell ${c.n} is a text cell, so nothing in it may be run: no \`r …\`, no \`\`\`{r}, no script.`);
+      if (c.kind === 'code' && (/^\s*(?:```+|~~~+)/m.test(c.text) || /^\s*#\|.*(?:!expr|!r\b|\()/m.test(c.text))) bad.push(`Cell ${c.n}: no \`\`\` in the code, and no code in the options behind #|.`);
+    }
   } else for (const c of cells) if (c.kind === 'code') {
     const m = /^\s*(?:!|%(?!matplotlib inline|config InlineBackend))(.*)$/m.exec(c.text.replace(/("""|''')[^]*?\1/g, '""'));
     if (m) bad.push(`Cell ${c.n}: “${m[0].trim().slice(0, 40)}” is no Python. Lines with ! or % are not allowed.`);
@@ -174,7 +233,7 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
     const plain = /^r(?:script)?$/i.test(options.format || ''), ext = language !== 'r' ? 'm' : plain ? 'R' : 'Rmd';
     // The name of a .m file is what it is called by, so it may only have letters, digits and _.
     const file = path.join(dir, `${ext === 'm' ? name.replace(/\W+/g, '_').replace(/^[^A-Za-z]+/, '') || 'bob_script' : name}.${ext}`);
-    fs.writeFileSync(file, language !== 'r' ? `${source}\n` : plain ? plainR(cells) : rmd(cells, { title, date: new Date().toISOString().slice(0, 10) }));
+    fs.writeFileSync(file, language !== 'r' ? `${source}\n` : plain ? plainR(cells) : rmd(cells, { title: title.replace(/`/g, '’'), date: new Date().toISOString().slice(0, 10) }));
     files.push({ path: file, what: `the ${ext === 'Rmd' ? 'report for RStudio: press Knit' : `${NAME[language]} script`}` }, ...beside());
     tells.push(read ? `${language === 'r' ? 'R' : 'Octave'} has read it and found no mistake in the writing. I haven’t run it.` : `I haven’t run it, and there was no ${NAME[language]} here to check it with.`);
     return { files, pictures: [], facts: { lines: own.split('\n').length }, notes: ['It was not run, so there are no results to describe.'], tells, words: '', language, cells, ran: null, read };
@@ -205,12 +264,12 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
     files.push({ path: file, folder: 'Charts', what: `chart ${i + 1} as a picture`, kind: 'picture' });
   });
   if (ran) notes.push('Write what depends on the results from the outputs below, and only from them.');
-  return { files, pictures, facts: { cells: cells.length, charts: ran ? ran.figures.length : 'not run', ...(ran ? { 'run in': `${(ran.ms / 1000).toFixed(1)} s` } : {}) }, notes, tells, words: ran ? told(ran) : '', language, cells, ran };
+  return { files, pictures, facts: { cells: cells.length, charts: ran ? ran.figures.length : 'not run', ...(ran ? { 'run in': `${(ran.ms / 1000).toFixed(1)} s` } : {}) }, notes, tells, words: ran ? told(ran) : '', text: `${cells.filter((c) => c.kind === 'text').map((c) => c.text.trim()).join('\n\n').slice(0, 6000)}${ran ? `\n\nThe outputs:\n${told(ran)}` : ''}`, language, cells, ran };
 }
 
 module.exports = {
   key: 'notebook', name: 'Notebooks', makes: 'Jupyter notebooks, data analysis with statistics, R and MATLAB scripts',
   asks: 'May I run notebooks in the Python on this PC, out of sight? The code gets no internet and only a copy of the file you name.',
-  wants, follows, brief, prepare, check, make, critic: 'notebook', words: true,
+  wants, follows, brief, more, prepare, check, make, critic: 'notebook', words: true,
   open: (p) => (p.files.find((f) => /\.html$/i.test(f.path)) || p.files[0])?.path,
 };

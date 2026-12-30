@@ -3,12 +3,12 @@
 // (turns-said.js), with their pauses, go through the real turns.js, listen.js and session.js in made-up time; what
 // writes them down and the model are stand-ins, and no network is used. How a voice sounds where it stops is drawn
 // from what was measured on recordings (turns-ends.js). Whoever says things of one kind is one person, one after the other.
-//   node test/turns-bench.js [folder of another version of Bob] [--unseen | --all] [--live] [--each] [--kind=lists]
+//   node test/turns-bench.js [folder of another version of Bob] [--unseen | --all | --fresh] [--live] [--each] [--kind=lists]
 const path = require('node:path');
 const { mock } = require('node:test');
 const args = process.argv.slice(2), has = (f) => args.includes(f);
 const ROOT = path.resolve(args.find((a) => !a.startsWith('--')) || path.join(__dirname, '..'));
-const { said } = require('./turns-said');
+const said = has('--fresh') ? () => require('./turns-fresh').said : require('./turns-said').said;
 const ENDS = require('./turns-ends');
 
 const BLOCK = 32, SYLLABLE = 170;
@@ -192,8 +192,8 @@ function table(out) {
   if (others.length) console.log(`not for him: ${others.length}, passed over without the model: ${others.filter((u) => !u.deeds.length).length}`);
 }
 
-if (require.main === module) run({ live: has('--live'), unseen: has('--all') ? null : has('--unseen') }).then((out) => {
-  console.log(`${ROOT}\n${has('--live') ? 'live words' : 'the thrifty way'}, ${has('--unseen') ? 'what was kept away' : 'what it was tuned on'}`);
+if (require.main === module) run({ live: has('--live'), unseen: has('--all') ? null : has('--unseen') || has('--fresh') }).then((out) => {
+  console.log(`${ROOT}\n${has('--live') ? 'live words' : 'the thrifty way'}, ${has('--unseen') || has('--fresh') ? 'what was kept away' : 'what it was tuned on'}`);
   if (has('--each')) for (const u of out) console.log(`${u.kind.slice(0, 12).padEnd(13)}${u.cut ? 'CUT ' : '    '}${u.parts.map((p) => (typeof p === 'number' ? `<${p}>` : p)).join(' ')}\n                 ${u.deeds.join('\n                 ')}  (${u.why.join(', ')})${u.asks.length ? `  ASKS ${u.asks.join(' / ')}` : ''}`);
   table(out);
   if (has('--trace')) console.error(`${Math.round(process.memoryUsage().rss / 1e6)} MB, ${Math.round(performance.now() / 1000)} s`);

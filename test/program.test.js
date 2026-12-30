@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { split, join, about, reread } = require('../src/main/craft/program/files');
 const { run } = require('../src/main/craft/run');
+const { read } = require('../src/main/craft/source');
 const { Craft } = require('../src/main/craft');
 const { Shelf } = require('../src/main/craft/shelf');
 const { measure, dead } = require('../src/main/critic/measures/program');
@@ -28,6 +29,12 @@ test('one text is a folder of files, and stays one', () => {
   const { files, wrong } = split(SITE);
   assert.deepEqual([[...files.keys()], wrong], [['index.html', 'css/style.css', 'app.js'], []]);
   assert.equal(join(files), SITE);
+  // A README with fences of its own, in an answer that did not take four backticks
+  const readme = '=== a.js ===\nlet a;\n=== README.md ===\n# A\n\n```js\nlet a;\n```\n\nand\n\n```\nnode a.js\n```\nend';
+  assert.equal(read(`title: A\noptions: kind=tool\n\`\`\`\n${readme}\n\`\`\``).source, readme);
+  const plain = [['a.js', 'let a;\n'], ['b.md', '# B\n```\nx\n```\n'], ['c.js', 'let c;\n']];
+  for (const odd of ['```\n=== a.js ===\nlet a;\n```\n=== b.md ===\n# B\n```\nx\n```\n```\n=== c.js ===\nlet c;\n```', '=== a.js ===\n```js\nlet a;\n```\n\n=== b.md ===\n# B\n```\nx\n```\n\n=== c.js ===\n```js\nlet c;\n```']) assert.deepEqual([...split(read(`title: A\n${odd}`).source).files], plain);
+  assert.deepEqual(read('```change\n<<<<\n```js\nlet a;\n```\n====\n```js\nlet b;\n```\n>>>>\n```').change, [['```js\nlet a;\n```', '```js\nlet b;\n```']]);
   assert.deepEqual(about(files, {}), { kind: 'web', main: 'index.html', names: [...files.keys()], said: '' });
   for (const bad of ['../up.js', '/etc/x.js', 'C:\\x.js', 'a/../../b.js', 'con.js', 'run.exe', 'start.bat', 'a|b.js', 'x.lnk']) assert.equal(split(`=== ${bad} ===\nx`).wrong.length, 1, bad);
   assert.match(split('<!doctype html>').wrong[0], /name of its first file/);
@@ -125,6 +132,21 @@ test('what the user changed in a file goes along, and nothing of theirs is lost'
   const three = await put(before.source, before);
   assert.notEqual(three.folder, one.folder);
   assert.match(fs.readFileSync(css, 'utf8'), /#0a0/);
+});
+
+test('a key that the user has put into a script stays on the PC, and stays in the script', async (t) => {
+  const home = folder(t), work = folder(t), key = `sk-${'a1B2'.repeat(6)}`, more = 'Kitten-4711', shelf = new Shelf({ dir: path.join(work, 'shelf'), home: () => home });
+  const source = '=== get.js ===\nconst apiKey = "";\nconst password = "";\nconsole.log(1);\n=== README.md ===\nx', at = folder(t);
+  require('../src/main/craft/program/files').write(split(source).files, at);
+  const one = await shelf.put({ tool: 'program', title: 'Get', request: 'x', source, files: ['get.js', 'README.md'].map((n) => ({ path: path.join(at, n) })) }, { project: null, whole: true });
+  fs.writeFileSync(path.join(one.folder, 'get.js'), `const apiKey = "${key}";\nconst password = "${more}";\nconsole.log(1);\n`);
+  const now = shelf.newest(one.id, reread);
+  assert.ok(!now.source.includes(key) && !now.source.includes(more), now.source);
+  const r = await tool.make({ source: now.source.replace('log(1)', 'log(2)'), title: 'Get', options: { kind: 'script', main: 'get.js' }, dir: folder(t), run, ask: async () => false, project: now });
+  assert.equal(fs.readFileSync(r.files[0].path, 'utf8'), `const apiKey = "${key}";\nconst password = "${more}";\nconsole.log(2);\n`);
+  fs.writeFileSync(path.join(one.folder, 'get.js'), 'console.log(1);\n');
+  const later = await tool.make({ source: now.source, title: 'Get', options: { kind: 'script', main: 'get.js' }, dir: folder(t), run, ask: async () => false, project: now });
+  assert.match(later.tells.join(' '), /key isn’t in get\.js any more/);
 });
 
 test('said to Bob, it is a job beside the others; then “add a dark mode” goes on with it', async (t) => {
