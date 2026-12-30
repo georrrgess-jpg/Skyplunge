@@ -237,6 +237,30 @@ test('cards that are there already are read here: lists, tables, Quizlet, questi
   assert.deepEqual(parse(out).map((c) => [c.q, c.also, c.topic]), [['What, exactly?', ['two', '2'], 'Sums'], ['Below zero?', [], 'General']]);
 });
 
+test('no card is lost or cut in two on the way from Quizlet, Anki or a plain table, and what is no list stays notes', () => {
+  const qa = (s) => parse(s).map((c) => [c.q, c.a]);
+  // Quizlet: a tab between the sides, with commas, quotes and lines inside of them
+  assert.deepEqual(qa('Berlin, Germany\tcapital, and largest city\nParis, France\tcapital\nRome, Italy\tcapital'), [['Berlin, Germany', 'capital, and largest city'], ['Paris, France', 'capital'], ['Rome, Italy', 'capital']]);
+  assert.deepEqual(qa('question, open\twhat needs more than a yes\nquestion, closed\tyes or no'), [['question, open', 'what needs more than a yes'], ['question, closed', 'yes or no']]);
+  assert.deepEqual(qa('"Hi" there\tHallo\n5" pipe\tRohr; dick\n"Bye"\tTschüss'), [['"Hi" there', 'Hallo'], ['5" pipe', 'Rohr; dick'], ['Bye', 'Tschüss']]);
+  assert.deepEqual(qa('mitosis\tdivision of\nthe nucleus\nmeiosis\ttwo divisions'), [['mitosis', 'division of the nucleus'], ['meiosis', 'two divisions']]);
+  // Anki: lines above the cards, columns that are no side, pieces of a web page, and one card is a deck too
+  assert.deepEqual(parse('#separator:tab\n#html:true\n#tags column:3\n<b>Hund</b>\tdog<br>(animal)\tgerman::nouns old\nx<sup>2</sup> &lt; 4\t-2 &lt; x&nbsp;&lt; 2\t').map((c) => [c.q, c.a, c.topic]), [['Hund', 'dog (animal)', 'nouns'], ['x² < 4', '-2 < x < 2', 'General']]);
+  assert.deepEqual(qa('#separator:Semicolon\n#html:false\nHund;dog'), [['Hund', 'dog']]);
+  assert.deepEqual(qa('#separator:tab\n#guid column:1\n#notetype column:2\n#deck column:3\nab$1\tBasic\tGerman\tHund\t"dog, ""the"" animal"\nab$2\tBasic\tGerman\tKatze\tcat'), [['Hund', 'dog, "the" animal'], ['Katze', 'cat']]);
+  assert.deepEqual(qa('<div>Hund</div>\t<img src="dog.jpg">dog\nKatze [sound:cat.mp3]\t<span style="color:red">cat</span>'), [['Hund', 'dog'], ['Katze', 'cat']]);
+  assert.deepEqual(qa('<b>\tmakes it bold\n<br>\ta new line\na < b\tless'), [['<b>', 'makes it bold'], ['<br>', 'a new line'], ['a < b', 'less']]);
+  // a table without a head and without quotes
+  assert.deepEqual(qa('Hund,dog\nKatze,cat'), [['Hund', 'dog'], ['Katze', 'cat']]);
+  assert.deepEqual(qa('Hund;dog\nKatze;cat\nPferd;horse, stallion'), [['Hund', 'dog'], ['Katze', 'cat'], ['Pferd', 'horse, stallion']]);
+  assert.deepEqual(qa('front,back\nHund,dog'), [['Hund', 'dog']]);
+  assert.deepEqual(qa('1.\tHund\tdog\n2.\tKatze\tcat'), [['Hund', 'dog'], ['Katze', 'cat']]);
+  assert.deepEqual(qa('1\tone\n2\ttwo'), [['1', 'one'], ['2', 'two']]);
+  const many = Array.from({ length: 300 }, (_, i) => `word ${i}\tmeaning, number ${i}`).join('\n');
+  assert.equal(parse(many).length, 300);
+  for (const notes of ['Roses are red, violets are blue\nSugar is sweet, and so are you', 'Smith, John\nDoe, Jane\nLee, Ann', '12,5\n13,7\n14,1', 'Milk, eggs, bread\nButter, jam', 'I came,I saw\nI conquered.', '\tFirst of all the cell.\nThen the nucleus, which holds the DNA.\nThen the rest of it.', 'Ann, Bob and Tim met on Friday.\nThey talked, and then they left.', '# Biology: the cell\nCells are small. They divide.', '#1: be kind\n#2: be quick', 'We met at ten; it was cold.\nWe left at noon; it was warm.']) assert.deepEqual(parse(notes), [], notes);
+});
+
 test('cards on a topic are general knowledge and say so; what does not hold up is thrown away', async () => {
   const good = { q: 'In which year did the French Revolution begin?', a: '1789', wrong: ['1815', '1776', '1789'], from: 'The French Revolution began in 1789.', topic: 'Beginning' }, asked = [];
   const cards = [good, { ...good, q: 'When did the French Revolution begin?' }, { q: 'What is the capital Paris?', a: 'Paris' }, { q: 'What is 12 * 12?', a: '142' }, { q: 'What is 12 * 11?', a: '132' }, { q: 7 }, null, { q: 'Who stormed the Bastille?', a: 'The people of Paris', hint: 'The people of Paris', from: 7 }];
