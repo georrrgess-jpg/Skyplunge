@@ -18,7 +18,7 @@ const YES = [
   'uh so could you maybe design me a low-poly tree', 'make me a, like, low poly forest scene', 'i want a 3D model of a medieval sword', 'We need a 3D character for our game', "I'd like a 3D render of a perfume bottle", 'i want you to make a three-dimensional model of a pirate ship',
   "let's make a 3D castle", 'Would you mind making a 3D model of a bakery?', 'please generate a 3d mesh of a sofa', 'make a 3D fox', 'can you create some low poly rocks', 'create a set of low poly mushrooms',
   // With the name of the program
-  'make a donut in blender', 'open blender and make a snowman', 'use Blender to build a small village', 'in blender, model a coffee machine', 'Blender: a cosy cabin in the snow'.replace('Blender: a', 'Blender: make a'), 'create a cosy living room scene in Blender', 'animate a bouncing ball in blender',
+  'make a donut in blender', 'open blender and make a snowman', 'use Blender to build a small village', 'in blender, model a coffee machine', 'Blender: make a cosy cabin in the snow', 'create a cosy living room scene in Blender', 'animate a bouncing ball in blender',
   'make a 3D model of the human heart in Blender', 'sculpt a dragon head in blender', 'design a bracket with two holes in blender', 'I need a blender scene of a desert at night', 'build me a spaceship in blender', 'make a product animation of a watch in blender', 'texture my robot in blender', 'animate this character in blender', 'retopologize the dragon in blender',
   'make a bowl of soup in blender with 3D steam', 'recreate the golden gate bridge in blender', 'make a cartoon house in blender and render it in cycles',
   // Files
@@ -26,8 +26,20 @@ const YES = [
   // For games, printing, films
   'create a game-ready barrel', 'make a low poly car for unity', 'design a stylised 3D character for my Roblox game', 'make a 3D printable dragon', 'design a figurine of a knight for my 3D printer', 'create a small sculpture of an owl I can 3D print', 'make a gear shaped 3D logo for my game', 'model a 3D gear for my steampunk game', 'make a model of a castle for my game', 'create a 3D animation of the solar system', 'make a 3D model of a planet for my game',
   'make a 3D logo that says Nova', 'create 3D text saying hello world in gold', 'turn our logo into a 3D model', 'make my name in 3D', 'create a 3D scene with a campfire and two tents', 'do a 3D render of a modern kitchen', 'make a realistic apple in 3D', 'sculpt a bust of an old man', 'create a voxel style 3D city',
-  'make a short 3D animated loop of a jellyfish', 'a 3D animation of a bouncing ball', 'a low poly scene of a farm', 'make a 3D model of a rubber duck as a glb', 'build a 3D model of a castle', 'build a low poly village', 'create a 3D version of my logo', 'design a 3D mascot for my coffee shop', 'make a 3D chess set', 'make a detailed 3d model of a treasure chest with gold coins and send me a render of it'.replace(' and send me a render of it', ''),
+  'make a short 3D animated loop of a jellyfish', 'a 3D animation of a bouncing ball', 'a low poly scene of a farm', 'make a 3D model of a rubber duck as a glb', 'build a 3D model of a castle', 'build a low poly village', 'create a 3D version of my logo', 'design a 3D mascot for my coffee shop', 'make a 3D chess set', 'make a detailed 3d model of a treasure chest with gold coins',
   'model a 3D wine glass', 'make a stylized 3D tree and give it orange leaves', 'make two 3D penguins, one with a red scarf', 'create a 3D model of the Eiffel Tower', 'create a 3D book cover scene with an open book',
+  // Written after the rules had been, to see what they do with words that nobody had in mind
+  'I\'d love it if you could make a 3D model of my dream house', 'make a little 3D robot that waves', 'hey bob make something cool in blender', 'make a 3D dragon breathing fire',
+  'can you make a 3D model of a shoe for me, like a running shoe with a big sole', 'create an animated 3D logo for my youtube channel', 'create a 3D animation where a ball rolls down a hill',
+  'I need a low poly character for unity, under 2000 triangles', 'make a chess piece I can 3D print', 'make a 3D model of a guitar and export it as obj', 'make a 3D model of a robot arm', 'design a 3D sci-fi corridor',
+  'make me a vase to 3D print', 'render a glass of whisky in blender with cycles', 'make a rocket launch animation in blender', 'generate a 3D asset pack with crates and barrels', 'create me a 3D person walking',
+  'make a 3D coin that spins', 'could we make a 3D model of a dinosaur', 'can you make me a 3D model? A fox with a scarf', 'make a sofa in 3D for my website', 'make a 3D island with palm trees and a small hut',
+  'make a 3d scene of a rainy street at night', 'I want to make a 3D model of a chair', 'bob can you build a 3d character for my game', 'make a 3D model of a watch', 'animate a 3D fish swimming',
+  'use blender to make a nice render of a watch', 'create a photorealistic render of a bottle in blender', 'make a 3D render of a living room with a big window', 'make a spinning 3D globe', 'make a 3D keychain with my name on it',
+  'create 3D art of a dragon', 'make a stylized low poly pine tree, game ready, with a glb', 'open blender for me and make a cute penguin', 'make a 3D model of a house with two windows and a door', 'model a sword in 3d',
+  'can you open blender and model a mug', 'turn my name into 3D text', 'model me a spaceship in blender please and let me watch', 'make a low poly phone booth', 'rig my character.fbx', 'clean up scan.ply',
+  'i need a 3d printed-looking miniature of a wizard', 'please make an fbx of a wooden barrel for unreal', 'make a wooden barrel as an fbx', 'make a 3D snowman, please, and make it cute',
+  'make a blender animation of a dancing robot', 'create a scene in blender with a campfire', 'create a small house in blender',
 ];
 const NO = [
   // To look at, or to be told
@@ -47,6 +59,17 @@ const NO = [
   'open tinkercad', 'make a 3D model of a box in tinkercad', 'design a phone stand in Fusion 360', 'write it in openscad', 'design a bracket I can 3D print', 'make a 3D printable box with a lid and four screw holes', 'create an STL of a 40 mm spacer', 'model a gear for 3D printing', 'make a raspberry pi case to 3D print', 'sculpt my abs',
   // More than one kind of wish, later, or not at all
   'make a 3D fox and write an essay about foxes', 'make a 3D model of a chair and email it to Anna', 'make a 3D logo, a beat and a poster', 'write an essay while you make a 3D fox', 'make a 3D fox tomorrow at 8 am', 'remind me to make a 3D model', 'make a 3D model', 'make me a 3D model please', 'make a game asset', "don't make a 3D model", 'never mind the 3D fox', 'search for 3D models of cars', 'find a free 3D model of a chair', 'download a 3D model of a tree', '',
+  // Written after the rules had been, to see what they do with words that nobody had in mind
+  'make a 3D printer shopping list', 'make it look 3D', 'can you make this picture 3D', 'add a 3D effect to the title', 'make a movie list', 'what\'s a good 3D model of a car', 'make the blender window full screen',
+  'move blender to the left monitor', 'put blender next to chrome', 'open blender and spotify', 'switch to the camera view in blender', 'make a render', 'render this', 'render it in blender', 'render this scene in blender',
+  'create a new file in blender', 'make a new project in blender', 'create a backup of my blender files', 'make a shortcut to blender on my desktop', 'make a reservation for the 3D cinema', 'make the 3D model bigger',
+  'make an appointment at the 3D print shop', 'do the dishes', 'do you like 3D movies', 'make a cake', 'create an event called 3D modelling class on friday', 'make a flyer with a 3D look', 'make a note that I need a 3D printer',
+  'make a budget for a 3D printer', 'sculpt a plan for my week', 'build a pc', 'make a table in word', 'design a flyer', 'model behaviour examples', 'animate this slide', 'animate my presentation',
+  'animate the title on this slide', 'make a lamp in fusion', 'make sure blender is closed', 'create a workspace in blender', 'make a photo of my car look 3D', 'convert this image to 3D', 'make my desktop icons 3D',
+  'create a presentation with 3D models of planets', 'write a story about a 3D fox', 'make a sound effect in 3D audio', 'design a kitchen', 'design a 3D floor plan of my flat', 'render a video in davinci', 'render my video as mp4',
+  'make a game', 'make an stl file smaller', 'create a low poly image of a fox', 'make a mesh wifi network', 'make a figure for my report', 'create a figure in matplotlib', 'make a scene',
+  'make a character sheet for my d&d wizard', 'i need a model for tomorrow\'s shoot', 'i need a new blender', 'get me a blender', 'is there a 3D model of the titanic', 'make a 3D scan of my face',
+  'make a milkshake with my new blender', 'play a 3d animation video on youtube', 'put a 3D model into my powerpoint', 'make a 3D picture frame for printing',
 ];
 
 test('a plain wish for something in 3D is heard at once', () => {
@@ -72,10 +95,24 @@ const GOES_ON = [
   'make the tail longer', 'give it a red scarf', 'now animate it', 'export it for unity', 'a bit darker', 'make it low poly', 'turn it around', 'from the side', 'add trees', 'can I get an stl', 'show it at sunset', 'less shiny', 'give him a hat', 'bigger ears',
   'make it bigger', 'Can you make the ears a bit bigger please?', 'remove the hat', 'change the colour to blue', 'put a hat on it', 'swap the scarf for a bow tie', 'make it look older', 'make it wave', 'its nose is too big', 'the legs are too thin', 'it looks too dark', 'more realistic', 'rotate it 90 degrees', 'use wood instead', 'add some snow', 'without the background', 'save it as glb', 'what about a green scarf',
   'nice, now add a second fox', 'move the camera closer', 'make the lighting softer', 'I need it as an fbx', 'render it in 4k', 'try it in gold', 'make him smile', 'same but in blue', 'show it from above', 'get rid of the scarf', 'give the fox glasses', 'rig it', 'closer', 'smoother please', 'can we have it in the snow', 'make the eyes glow', 'spin it slowly', 'add a wooden floor',
+  // Written after the rules had been, to see what they do with words that nobody had in mind
+  'I don\'t like the tail, make it shorter', 'can you put it on a rock', 'make the fur more fluffy', 'and a blue scarf', 'could it have wings', 'add a tree behind it', 'add a hat', 'add a little campfire next to him',
+  'its tail should be longer', 'now render it again', 'make it sit down', 'give it a friend', 'make it a wolf', 'turn it into a wolf', 'can you make it move', 'open its mouth', 'i want to see it from behind', 'i want it in blue',
+  'please make the background white', 'the background should be darker', 'make it brighter', 'a different colour', 'different colours please', 'too dark', 'that\'s too big', 'it needs a longer tail', 'it needs shoes',
+  'put sunglasses on him', 'put it on a table', 'change the lighting', 'change the pose', 'bake the textures', 'make a turntable of it', 'let him jump', 'make it ready for printing', 'make the head smaller and the ears bigger',
+  'export that as an obj please', 'fewer polygons', 'make it 10 cm tall', 'scale it to 10 centimeters', 'move the tree to the left', 'rotate the head a bit', 'take the hat off', 'remove the background', 'more trees', 'more detail',
+  'make the animation slower', 'make it loop', 'use cycles',
 ];
 const GOES_NOT = [
   'make it louder', 'make the text bigger', 'add milk to my list', 'add a meeting', 'turn off the light', 'take a screenshot', 'make the window smaller', 'change the volume', 'turn it up', 'put it in my calendar', 'move this window', 'give me the weather',
   'turn it down', 'turn off the lights', 'dim the lights', 'add milk', 'add a reminder for five', 'make a note', 'put it on my shopping list', 'change the wallpaper on my desktop', 'make the font smaller', 'move the mouse', 'take a break', 'give me a minute', 'open the browser', 'what is a fox', 'how old do foxes get', 'write to Anna', 'play some music', 'it is too loud', 'the meeting is too long', 'make the title bold', 'remove the last paragraph', 'use Chrome', 'change my password', 'move the file to downloads', 'turn on bluetooth', 'make it full screen', 'thanks', 'it looks great', 'give the news', 'the weather is nice', 'add Anna to the meeting', 'replace the word fox with dog', 'make me a sandwich', 'stop', 'water', 'make the screen brighter', 'now play it', 'turn the kitchen lamp red', 'take me to the inbox', 'remove the second row', 'give me a break', 'try again tomorrow',
+  // Written after the rules had been, to see what they do with words that nobody had in mind
+  'add a slide', 'make it a pdf', 'make an appointment', 'the tv is too loud', 'make the call', 'give anna a call', 'give me the news', 'put on some music', 'put the kettle on', 'put the phone on silent', 'make the room warmer',
+  'change the channel', 'change the subject', 'change my name', 'change the language to german', 'add a contact', 'add an event', 'add two eggs', 'add 5 and 7', 'add him on facebook', 'use the other microphone',
+  'use my headphones', 'move everything to the second monitor', 'move it to the trash', 'remove the app', 'delete the file', 'remove the duplicates', 'it is raining', 'it\'s late', 'it is Monday', 'the train is late',
+  'the food is cold', 'it\'s not working', 'the internet is slow', 'make it stop', 'make it snappy', 'take a note', 'take a picture', 'take the first one', 'more coffee', 'now what', 'now open word', 'now show me the weather',
+  'the end', 'set the timer to ten minutes', 'set the temperature to 20', 'turn off the computer', 'change the time of the meeting to 3', 'the first one', 'now close it', 'it was good', 'the email is too long',
+  'make the answer shorter', 'make your answers shorter', 'put it away', 'put this in a word document', 'add a formula', 'replace all commas with dots', 'add a signature to it', 'scroll down', 'move the cursor',
 ];
 
 test('a change to the last thing is told from everything else', () => {

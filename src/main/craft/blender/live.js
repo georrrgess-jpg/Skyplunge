@@ -23,6 +23,9 @@ class Live {
   }
 
   async open(file, { env } = {}) {
+    this.leave();
+    this.file = file;
+    this.env = env;
     this.dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bob-blender-live-'));
     this.word = crypto.randomBytes(24).toString('hex');
     this.n = 0;
@@ -36,8 +39,22 @@ class Live {
     throw new Error('I couldn’t open Blender’s window beside it, so you’ll see it when it’s done.');
   }
 
-  /** Has the next version built there. @returns { ok } or { error } */
+  /** The window is theirs alone from now on: without its folder the script in it stops looking. */
+  leave() {
+    if (this.dir) fs.rmSync(this.dir, { recursive: true, force: true });
+    Object.assign(this, { dir: '', child: null, busy: false });
+  }
+
+  /** Has the next version built there. If they have changed something in that window it stays as it is, and a new one opens. */
   async show(job, signal) {
+    const r = await this.build(job, signal);
+    if (!r.theirs) return r;
+    await this.open(this.file, { env: this.env });
+    return this.build(job, signal);
+  }
+
+  /** @returns { ok }, { theirs } or { error } */
+  async build(job, signal) {
     const n = ++this.n, at = path.join(this.dir, 'jobs', `${n}.json`), answer = path.join(this.dir, 'jobs', `${n}.done`);
     await fsp.writeFile(`${at}.part`, JSON.stringify({ ...job, word: this.word }));
     await fsp.rename(`${at}.part`, at); // it never sees half a job

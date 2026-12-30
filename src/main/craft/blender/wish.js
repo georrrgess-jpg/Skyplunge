@@ -24,7 +24,7 @@ const HEAR = [
 const plain = (text) => HEAR.reduce((t, [re, to]) => t.replace(re, to), String(text || '').toLowerCase()).trim();
 // "Make me, like, a sort of cute 3D fox"
 const FILLER = /(?<=^\w+(?: me| us)?),? (?:like|maybe|perhaps|just|please|kind of|sort of|something like|quickly)(?:,| )(?= ?(?:an?|the|some|my|like|\d|two|three)\b)|\b(?:kind|sort) of (?=an? )|(?<=\ban? )(?:kind of |sort of |like )/g;
-const heard = (text) => plain(tidy(String(text || ''))).replace(FILLER, ' ').replace(/^(?:like|maybe|perhaps|i was thinking|(?:i|we) (?:want|need|would like|'d like|'d love)(?: you)? to) (?=\w)/, '').replace(/ {2,}/g, ' ').trim();
+const heard = (text) => plain(tidy(String(text || ''))).replace(FILLER, ' ').replace(/^(?:bob,? )?(?:i(?:'d| would) (?:love|like) it if you (?:could|would)|(?:can|could|shall) (?:you|we)|like|maybe|perhaps|i was thinking|(?:i|we) (?:want|need|would like|'d like|'d love)(?: you)? to) (?=\w)/, '').replace(/ {2,}/g, ' ').trim();
 
 const EXT = 'blend|glb|gltf|fbx|obj|stl|3mf|usd[acz]?|ply|dae|abc';
 const MODEL_FILE = new RegExp(`(?:^|[\\w)"'])\\.(?:${EXT})\\b`);
@@ -39,9 +39,9 @@ const NEED = /^(?:(?:i|we)(?: (?:really|just|also))?(?: (?:need|want|would (?:re
 const NAMED = /^(?:(?:do |give me |i want |i need )?(?:an? |another )?(?:[\w-]+ ){0,4}?(?:turntable(?: (?:animation|video|render|spin))?|(?:3d|low poly|blender) (?:[\w-]+ ){0,2}?(?:animation|render(?:ing)?|scene|game asset|sculpt(?:ure)?|figurine))) (?:of|showing|with) (?!(?:it|this|that|these|those)$)(.+)$/;
 const TURNS = /^(?:turn|convert|transform|make|change|bring) (?:(?:my|our|the|an?) (.+?)) (?:in|into|to|as|a)? ?(?:an? )?(?:[\w-]+ ){0,3}?(?:3d(?: (?:model|object|logo|version|animation|text|file|asset|figure|render|scene|character|sculpture|print(?:able)?(?: model| file)?))?|low poly(?: (?:model|version))?)(?: (?:for|with|that|and|as|in) .+)?$/;
 
-const KINDS = 'models?|meshe?s?|scenes?|animations?|renders?|renderings?|assets?|props?|characters?|figures?|figurines?|sculptures?|sculpts?|statues?|statuettes?|busts?|objects?|environments?|worlds?|levels?|avatars?|mascots?|creatures?|miniatures?|minis?|toys?|ornaments?|loops?|turntables?|files?|versions?|logos?|text|lettering|letters|things?|stuff|designs?|items?|art|artworks?';
+const KINDS = 'models?|mesh(?:es)?|scenes?|animations?|renders?|renderings?|assets?|props?|characters?|figures?|figurines?|sculptures?|sculpts?|statues?|statuettes?|busts?|objects?|environments?|worlds?|levels?|avatars?|mascots?|creatures?|miniatures?|minis?|toys?|ornaments?|loops?|turntables?|files?|versions?|logos?|text|lettering|letters|things?|stuff|designs?|items?|art|artworks?';
 // What "3D" says of these is something else, or another tool makes them better.
-const OTHER_3D = /\b3d (?:[\w-]+ ){0,2}?(?:charts?|graphs?|plots?|diagrams?|maps?|movies?|films?|glasses|prints?(?! ?able)|printers?|printing|effects?|shadows?|borders?|buttons?|tables?|websites?|web ?pages?|web ?sites?|apps?|viewers?|scan(?:s|ner|ners)?|tours?|explanations?|explainers?|lessons?|demos?|views?|pictures?|images?|photos?|drawings?|paintings?|illustrations?|sketch(?:es)?|posters?|icons?|stickers?|wallpapers?|backgrounds?|patterns?|holograms?|audio|sound|touch|tv|games?(?! (?:assets?|characters?|props?|models?|levels?|environments?|worlds?|objects?|items?|ready))|word ?art|transitions?|slides?|cards?|puzzles?|pens?|cad|floor ?plans?|nails?|lashes|tattoos?)\b/;
+const OTHER_3D = /\b3d (?:(?!(?:for|in|on|of|with|as|and|to)\b)[\w-]+ ){0,2}?(?:charts?|graphs?|plots?|diagrams?|maps?|movies?|films?|glasses|prints?(?! ?able)|printers?|printing|effects?|shadows?|borders?|buttons?|tables?|websites?|web ?pages?|web ?sites?|apps?|viewers?|scan(?:s|ner|ners)?|tours?|explanations?|explainers?|lessons?|demos?|views?|pictures?|images?|photos?|drawings?|paintings?|illustrations?|sketch(?:es)?|posters?|icons?|stickers?|wallpapers?|backgrounds?|patterns?|holograms?|audio|sound|touch|tv|games?(?! (?:assets?|characters?|props?|models?|levels?|environments?|worlds?|objects?|items?|ready))|word ?art|transitions?|slides?|cards?|puzzles?|pens?|cad|floor ?plans?|nails?|lashes|tattoos?)\b/;
 const FLAT = /\b(?:charts?|graphs?|plots?|diagrams?|headings?|titles?|headlines?|slides?|presentations?|power ?points?|spreadsheets?|tables? of|cells?|columns?|rows?|paragraphs?|buttons?|icons?|websites?|web ?pages?|pages?|documents?|windows?|screens?|cursor|mouse|widgets?|photos?|pictures?|images?|selfies?|drawings?|paintings?|sketch(?:es)?|posters?|maps?|movies?|films?|videos?|wallpapers?|background|2d|pixel art|sprites?)\b/;
 // The head of the wish is one of these, and the 3D thing is only what it is about.
 const PAPER = /\b(?:lists?|notes?|folders?|slide ?shows?|presentations?|power ?points?|slides?|essays?|documents?|docs?|reports?|e-?mails?|letters?|messages?|appointments?|reminders?|events?|meetings?|timers?|alarms?|tables?(?= (?:of|with|about|comparing))|spreadsheets?|websites?|web ?pages?|web ?sites?|pages?|posts?|playlists?|tutorials?|guides?|plans?|budgets?|stor(?:y|ies)|poems?|songs?|beats?|quiz(?:zes)?|flash ?cards?|summar(?:y|ies)|cheat ?sheets?|short ?cuts?|courses?|questions?|articles?|blogs?|surveys?|invoices?|orders?|bookings?|scripts?|code|apps?|programs?|add-?ons?|plug-?ins?|games?(?![ -](?:assets?|characters?|props?|models?|levels?|environments?|ready|worlds?|objects?|items?|pieces?|boards?|controllers?|consoles?))|posters?|flyers?|holograms?|pictures?|photos?|images?|drawings?|paintings?|illustrations?|icons?|wallpapers?|videos?|podcasts?|screenshots?|copy|copies|back ?-?ups?|contracts?|speech(?:es)?)\b/;
@@ -64,8 +64,9 @@ const PRINTS = /\b(?:(?:i|we) (?:can|could|want to|will) 3d[ -]?print|to (?:be )
 /** The thing itself, without what it is for, with and about. */
 const headOf = (thing) => thing.replace(/\b(?:sets?|packs?|bunch|couple|pairs?|groups?|collection|lots?|series|piece) of /, '').split(/,| (?=(?:of|about|for|with|in|into|as|that|which|to|on|from|called|named|where|who|showing|saying|and|i|we|like|so|at|using|by|under|inside)\b)/)[0].trim();
 const BARE = /^(?:(?:an?|the|some|another|new|my|one|two|three|few|more|\d+|nice|good|great|cool|really|very|simple|quick|small|little|big|basic|detailed|3d|low|poly|blender|game|printable|beautiful|high|quality|realistic|professional|for|me|us|please|file|in|with|using|it|now) ?)*$/;
+const VAGUE = /\b(?:models?|mesh(?:es)?|scenes?|animations?|renders?|renderings?|assets?|props?|objects?|loops?|turntables?|files?|versions?|logos?|text|things?|stuff|designs?|items?|art|artworks?|environments?)\b/g;
 /** Is there anything to make in it? "Make a 3D model" alone is better asked back by whoever leads the talk. */
-const empty = (thing) => !/ (?:of|showing|with|that says|saying) (?:an? |the |my |our |some |two |three )?(?!(?:it|something|anything|a|an|the|my|blender)$)[\w'-]+/.test(thing) && BARE.test(thing.replace(new RegExp(`\\b(?:${KINDS})\\b`, 'g'), ' ').replace(/\b(?:animated|of|a)\b/g, ' ').replace(/\s+/g, ' ').trim());
+const empty = (thing) => !/ (?:of|showing|with|that says|saying) (?:an? |the |my |our |some |two |three )?(?!(?:it|something|anything|a|an|the|my|blender)$)[\w'-]+/.test(thing) && BARE.test(thing.replace(VAGUE, ' ').replace(/\b(?:animated|of|a)\b/g, ' ').replace(/\s+/g, ' ').trim());
 
 const WORK = '(?:fix|repair|clean(?: up)?|convert|export|render|animate|rig|texture|re-?texture|unwrap|re-?topologi[sz]e|remesh|simplify|decimate|optimi[sz]e|light|bake|add|remove|change|replace|make|give|put|colou?r|paint|smooth|recalculate|scale|resize|turn|combine|merge|join|improve|finish|build|create|model|sculpt|design|set up|swap|reduce|prepare|split|center|centre|apply|show me a render of)';
 const ON_FILE = new RegExp(`^(?:(?:open|load|import|take|use|get|grab|start with|go into)\\b.*?(?:,| and| then|,? and then) (?:also |then )?${WORK}\\b.+|${WORK}\\b.+)$`);
@@ -75,7 +76,7 @@ const ON_THING = /^(?:(?:re-?)?rig|(?:re-?)?texture|unwrap|re-?topologi[sz]e|ani
 
 /** The words after "in Blender," or "open Blender and", and whether there was such a beginning. */
 function opened(t) {
-  const m = /^(?:(?:open|start|launch|use|go (?:in)?to|fire up|boot up|get|take|run)(?: up)? blender(?:,? and(?: then)?|,? then| to|,)|(?:in|with|using|inside|over in) blender,?(?: can you| could you| please| i want you to| i want to| i need you to)*|blender[,:]) (?:please |then |you )?(.+)$/.exec(t);
+  const m = /^(?:(?:open|start|launch|use|go (?:in)?to|fire up|boot up|get|take|run)(?: up)? blender(?: for me| please| up)?(?:,? and(?: then)?|,? then| to|,)|(?:in|with|using|inside|over in) blender,?(?: can you| could you| please| i want you to| i want to| i need you to)*|blender[,:]) (?:please |then |you )?(.+)$/.exec(t);
   return m ? { rest: m[1].replace(/ in blender$/, ''), named: true } : { rest: t, named: false };
 }
 
@@ -94,7 +95,7 @@ function wants(text) {
   if (named && ON_THING.test(t)) return true;
 
   const turned = TURNS.exec(t);
-  if (turned && !FLAT.test(turned[1]) && !/^(?:it|this|that|text|3d|low poly)\b/.test(turned[1]) && !/^(?:make|create) an? /.test(t) && !(/^(?:make|change|bring)/.test(t) && !/^\w+ (?:my|our)\b/.test(t))) return true;
+  if (turned && !FLAT.test(t.split(/\b(?:3d|low poly)\b/)[0]) && !/^(?:it|this|that|text|3d|low poly)\b/.test(turned[1]) && !/^(?:make|create) an? /.test(t) && !(/^(?:make|change|bring)/.test(t) && !/^\w+ (?:my|our)\b/.test(t))) return true;
 
   const verb = MAKES.exec(t), need = !verb && NEED.exec(t), bare = !verb && NAMED.exec(t);
   if (bare && !OTHER_3D.test(t) && !(need && TECH.test(t)) && !PAPER.test(headOf(bare[0]))) return true;
@@ -107,7 +108,7 @@ function wants(text) {
   if (need && /^the\b/.test(thing)) return false;
 
   if (named) {
-    if (IN_WINDOW.test(thing) || empty(thing.replace(PROGRAM, ' '))) return false;
+    if ((IN_WINDOW.test(thing) && !/\b(?:scene|file|project)\b.* (?:with|of|showing|where) (?:an?|some|two|three|the|my) \w/.test(thing)) || empty(thing.replace(PROGRAM, ' '))) return false;
     // "Make the roof bigger in Blender" is a change to what is open there.
     return !/^(?:the|this|that|my|its|his|her) (?:[\w-]+ ){1,3}(?:\w+er|more|less|look|move|red|green|blue|black|white|transparent|visible)\b/.test(thing);
   }
@@ -118,10 +119,11 @@ function wants(text) {
   const strong = new RegExp(`\\b(?:3d|low poly)(?: [\\w'-]+){0,4}? (?:${KINDS})\\b|\\blow poly\\b`).test(head);
   const asset = /\bgame ?-?(?:ready )?(?:assets?|props?|models?)\b|\bgame[- ]ready\b/.test(thing);
   const how = /\bin 3d\b/.test(thing) && !FLAT.test(head);
-  const as = new RegExp(`\\bas (?:an? )?(?:3d (?:[\\w-]+ )?(?:model|file|object|animation|scene|render|sculpture)|${EXT})\\b`).test(thing) && !/\bas (?:an? )?(?:abc)\b/.test(thing);
+  const as = new RegExp(`\\bas (?:an? )?(?:3d (?:[\\w-]+ )?(?:model|file|object|animation|scene|render|sculpture)|${EXT})\\b`).test(thing) || new RegExp(`^an? (?:${EXT})(?: file| model)? (?:of|for|with) `).test(thing);
   const model = /\bmodels? of\b/.test(thing) && new RegExp(`\\b(?:for|in|into) (?:my |our |the |an? )?(?:[\\w-]+ )?(?:game|unity|unreal|godot|roblox)\\b|\\bto render\\b|\\b(?:${EXT})\\b`).test(thing);
   if (need ? !(strong || asset || prints) : !(strong || asset || how || as || prints || model || /\b3d\b/.test(head) || (does === 'sculpt' && /^(?:an?|some|two|my) /.test(thing) && !/\b(?:abs|body|eyebrows?|brows|muscles|career|future|hair)\b/.test(head)))) return false;
-  if (/^the\b/.test(head) && !strong && !how && !as) return false;
+  if (/^the\b/.test(head) && !how && !as && !/^the [^,]*\b3d [\w-]+ of /.test(thing)) return false;
+  if (/^(?:my|our|your|his|her|their)\b.*\b(?:3d|low poly)\b/.test(head)) return false; // “make my 3D model bigger”: one that is there
   if (/^(?:my|our|the) .* 3d$/.test(thing) && FLAT.test(head)) return false;
   if (empty(thing)) return false;
   if (TECH.test(t) && !ART.test(t)) return false;
@@ -133,15 +135,18 @@ function wants(text) {
 // ------------------------------------------------------------------ about the thing that is there ---
 const FORMATS = 'glb|gltf|fbx|obj|stl|3mf|usdz?|usd|ply|blend';
 const ENGINE = 'unity|unreal(?: engine)?|godot|roblox|blender|three\\.?js|(?:my |the |a )?(?:3d ?)?(?:printer|printing|game|website|web|slicer)';
-const FOREIGN = /\b(?:volume|music|songs?|tracks?|playlists?|radio|podcasts?|texts?|fonts?|words?|sentences?|paragraphs?|titles?|headings?|headlines?|slides?|presentations?|documents?|essays?|e-?mails?|mails?|letters?|messages?|replies|calendar|meetings?|appointments?|events?|reminders?|timers?|alarms?|tasks?|to-?dos?|lists?|notes?|weather|news|windows?|tabs?|browser|web ?pages?|pages?|screens?|screenshots?|monitor|desktop|task ?bar|mouse|cursor|keyboard|files?|folders?|downloads?|spreadsheets?|columns?|rows?|cells?|charts?|tables?|contacts?|recipes?|bluetooth|wi-?fi|lights? (?:on|off)|lamps?|heating|thermostat|account|password|settings|brightness|subtitles?|video|movie|bookmark|widgets?|bubble|dot|captions?|voice|bob|phone number|address)\b/g;
-const GROCERIES = /\badd (?:some |more |a )?(?:milk|eggs?|bread|butter|cheese|sugar|flour|coffee|bananas?|apples?|toilet paper|washing powder|groceries|\d+ (?:dollars|euros|pounds))$/;
-const NOT_LOOKS = /\b(?:louder|quieter|too loud|too quiet|too late|too early|too expensive|too cold|too hot|volume|full ?screen|too hard|too much work|no sense|clear|a rule|a habit|quick(?:er)?|snappy|stop|sure|happen|work|public|private|bold|italic|default)\b/;
+const FOREIGN = /\b(?:volume|music|songs?|tracks?|playlists?|radio|podcasts?|texts?|fonts?|words?|sentences?|paragraphs?|titles?|headings?|headlines?|slides?|presentations?|documents?|essays?|e-?mails?|mails?|letters?|messages?|replies|calendar|meetings?|appointments?|events?|reminders?|timers?|alarms?|tasks?|to-?dos?|lists?|notes?|weather|news|windows?|tabs?|browser|web ?pages?|pages?|screens?|screenshots?|monitor|desktop|task ?bar|mouse|cursor|keyboard|files?|folders?|downloads?|spreadsheets?|columns?|rows?|cells?|charts?|tables?|contacts?|recipes?|bluetooth|wi-?fi|lights? (?:on|off)|lamps?|heating|thermostat|account|password|settings|brightness|subtitles?|video|movie|bookmark|widgets?|bubble|dot|captions?|voice|bob|phone|address|pdf|trash|bin|apps?|temperature|kettle|oven|dishwasher|room|language|names?|duplicates|answers?|formulas?|signature|food|coffee|tea|cake|drinks?|subject|channel|internet|train|tv|computer|laptop|headphones|microphone|dentist|gym|photos?|photographs?|pictures?|images?|holograms?|explanations?|diagrams?|drawings?|paintings?|posters?|study|flash ?cards?|cards?|board|review|deadline|budget|sheets?|plans?|invoices?|dates?|jokes?|commas?|lines?|greeting|closing|opening|ending|cart|basket|fridge|italics|writing|excel|chrome|edge|buttons?|icons?|quiz|deck|jobs?|minutes?|hours?|days?|weeks?|months?|passage|dialogue|typos?|emojis?|extension|filter|totals?|options?|information|info|results?|ideas?|tools?|question|grammar|spelling|mistakes?|bullets?|zoom|map|sidebar|menu|terminal|chat|deal|reports?|rules?|steps?|price|calculator|printer|poem|haiku|csv|sound|spotify|youtube|jazz|posts?|requests?|articles?|introduction|invitation|numbers?|call|checkpoint|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|january|february|april|june|july|august|september|october|november|december|\d+ ?[ap]m)\b/g;
+const GROCERIES = /^more (?:milk|sugar|water|salt)$|\badd (?:some |more |a )?(?:milk|eggs?|bread|butter|cheese|sugar|flour|coffee|bananas?|apples?|toilet paper|washing powder|groceries|\d+ (?:dollars|euros|pounds))$|\badd \w+ eggs$|^(?:make|move|change|set|put) (?:it|that|them) (?:to |at )?(?:\d+|daily|weekly|weekdays only)$|\badd \d+ (?:and|plus|to) \d+/;
+const NOT_LOOKS = /\b(?:louder|quieter|too loud|too quiet|too late|too early|too expensive|too cold|too hot|volume|full ?screen|too hard|too much work|no sense|clear|a rule|a habit|quick(?:er)?|snappy|stop|sure|happen|work|public|private|bold|italic|default|friendl\w+|formal|polite\w*|professional|confident|punch\w+|wordy|fun(?:ny|nier)|aggressive|boring|persuasive|searchable|visual|easier|follow|about that)\b/;
 const MORE_SO = '(?:(?:a (?:bit|little|lot|tad|touch)|much|way|even|slightly|far|some|just|still|quite|really|very|not so|not as|too|no) )*';
-const LOOK = '(?:\\w{2,}(?:er|ier)|more \\w+|less \\w+|fewer \\w+|(?:big|small|long|short|tall|wide|thin|thick|round|smooth|rough|shiny|dark|bright|light|soft|sharp|flat|fluffy|furry|cute|realistic|cartoony|low poly|metallic|matte?|glossy|transparent|glowing|curved|pointy|chubby|happy|sad|angry|old|new|rusty|wooden|golden|gold|silver|red|green|blue|yellow|orange|purple|pink|black|white|brown|gr[ae]y|beige|turquoise|colou?rful|detailed|simple|symmetrical|hollow|solid|heavy|empty|busy|straight|upright))';
-const NOT_ER = /\b(?:water|paper|corner|number|order|weather|letter|answer|computer|dinner|whatever|never|ever|over|under|after|other|another|user|folder|printer|river|flower|leather|copper|silver|tower|feather)\b/;
-const THING = "(?:it|him|her|them|this|that|this one|that one|the (?:whole )?(?:[\\w'-]+ ){0,3}?[\\w'-]+|(?:its|his|their|both|all the) (?:[\\w'-]+ ){0,2}?[\\w'-]+|everything)";
-const DO = '(?:animate|rig|texture|sculpt|smooth(?: out)?|round(?: off)?|bevel|paint|colou?r|bend|twist|stretch|shrink|enlarge|scale(?: up| down)?|resize|rotate|spin|tilt|mirror|flip|duplicate|decimate|simplify|unwrap|re-?mesh|render(?: out)?|re-?render|light|thicken|lengthen|shorten|widen|lower|raise|lift|open|close|fill|hollow(?: out)?|straighten|cent(?:er|re)|colou?r|darken|lighten|brighten|soften|sharpen|pose|age|decorate|polish|refine|improve|fix)';
-const FIRST = /^(?:(?:and|also|then|now|but|or|next|ok(?:ay)?|great|nice|cool|perfect|good|lovely|yes|no|hmm|well|actually|alright|maybe|wait|oh|awesome|thanks|thank you|love it|looks (?:good|great|nice)|i like it|not bad)[ ,.!]+)+(?=\w)/;
+// Real comparatives only: “sender”, “power” and “customer” end the same way.
+const ER = '(?:(?:bigg|small|larg|long|short|tall|wid|narrow|thinn|thick|round|smooth|rough|shin[iy]|dark|bright|light|soft|hard|sharp|flatt|fluff[iy]|furr[iy]|fuzz[iy]|cut|deep|high|low|old|young|fatt|slimm|curl[iy]|curv[iy]|heav[iy]|strong|clean|dirt[iy]|rust[iy]|simpl|nic|warm|cool|pal|rich|redd|blu|green|happ[iy]|sadd|angr[iy]|scar[iy]|spook[iy]|spik[iy]|point[iy]|chubb[iy]|skinn[iy]|straight|clos|slow|fast|quick|gloss[iy]|bold|fin|steep|gentl|full|hair[iy]|mess[iy])e?r|better)';
+const LOOK_ER = `(?:${ER}|(?:more|less|fewer) (?!or\\b|of\\b|for\\b)[\\w-]+)`;
+const LOOK = `(?:${LOOK_ER}|(?:big|small|long|short|tall|wide|thin|thick|round|smooth|rough|shiny|dark|bright|light|soft|sharp|flat|fluffy|furry|cute|realistic|cartoony|low poly|metallic|matte?|glossy|transparent|glowing|curved|pointy|chubby|happy|sad|angry|old|new|rusty|wooden|golden|gold|silver|red|green|blue|yellow|orange|purple|pink|black|white|brown|gr[ae]y|beige|turquoise|colou?rful|detailed|simple|symmetrical|hollow|solid|heavy|empty|busy|straight|upright))`;
+// “This” mostly points at the screen, so it is not taken for the model.
+const THING = "(?:it|him|her|them|that|that one|the (?:whole )?(?:[\\w'-]+ ){0,3}?[\\w'-]+|(?:its|his|their|both|all the) (?:[\\w'-]+ ){0,2}?[\\w'-]+|everything)";
+const DO = '(?:animate|rig|texture|sculpt|smooth(?: out)?|round(?: off)?|bevel|paint|colou?r|bend|twist|stretch|shrink|enlarge|scale(?: up| down)?|resize|rotate|spin|tilt|mirror|flip|duplicate|decimate|simplify|unwrap|re-?mesh|render(?: out)?|re-?render|light|thicken|lengthen|shorten|widen|lower|raise|lift|fill|hollow(?: out)?|straighten|cent(?:er|re)|colou?r|darken|lighten|brighten|soften|sharpen|pose|age|bake|decorate|polish|refine|improve|fix)';
+const FIRST = /^(?:(?:and|also|then|now|but|or|next|ok(?:ay)?|great|nice|cool|perfect|good|lovely|yes|no|hmm|well|actually|alright|maybe|wait|oh|awesome|thanks|thank you|i (?:don't|do not) like (?:it|that|the [\w' -]+?)(?=,)|love it|looks (?:good|great|nice)|i like it|not bad)[ ,.!]+)+(?=\w)/;
 const STEPS = [
   // Files
   `(?:(?:export|save|store|convert|give|get|send|prepare|download|have|make)(?: me)?(?: ${THING})? ?)?(?:(?:as|to|into|in|for|also) )?(?:(?:an?|the) )?(?:${FORMATS})(?: (?:file|version|format|export))?(?: (?:of ${THING}|too|as well|for .+))?`,
@@ -149,24 +154,29 @@ const STEPS = [
   `(?:(?:can|could|may) (?:i|we)|i(?:'d| would)? (?:need|want|like)|(?:give|get|send) me|let me)(?: also| to)?(?: have| get| see)? (?:it |that |this )?(?:as |in )?(?:an? |the )?(?:${FORMATS}|(?:3d ?)?printable (?:file|version)|low poly version|higher resolution(?: version)?|turntable|(?:closer|better|side|back|top|front) (?:view|look)|render)\\b.*`,
   // Looks
   `(?:make|get|have|turn|colou?r|paint) ${THING} (?:look |be |seem |feel |to be |a )?${MORE_SO}(?:like |as if |out of |of |into |from )?.*`,
-  `${MORE_SO}(?:${LOOK})(?: (?:please|now|again|overall|[\\w'-]+))?(?: (?:please|on ${THING}|for ${THING}|and .+))?`,
-  `(?:${THING}|it's|it is|that's|he's|she's|they're|these|those) ?(?:is|are|looks?|seems?|should be|needs? to be|could be|has|have|need|needs|can be)? ?(?:still )?(?:${MORE_SO}(?:${LOOK})|too \\w+|not \\w+ enough|wrong|weird|odd|strange|off|crooked|upside down|floating|an? .+|more .+|some .+)(?: .+)?`,
+  // “Bigger ears” is a wish, “old lighthouses” may be anything.
+  `${MORE_SO}${LOOK_ER}(?: [\\w'-]+)?(?: (?:please|on ${THING}|for ${THING}|and .+))?`,
+  `${MORE_SO}${LOOK}(?: (?:please|overall))?`,
+  `(?:it|that|he|she|they|(?:the|its|his|her) (?:[\\w'-]+ )?[\\w'-]+)(?:'s| is|'re| are| looks?| seems?) (?:still )?(?:(?:a (?:bit|little) |way |much |far )?too \\w+|not \\w+ enough|(?:a (?:bit|little) )?(?:wrong|weird|odd|strange|off|crooked|upside down|floating))(?: .{1,40})?`,
+  `(?:it|he|she|they|(?:the|its|his|her) (?:[\\w'-]+ )?[\\w'-]+) (?:should|could|must|needs? to) (?:be|look|have|get) (?:${MORE_SO}(?:${LOOK})|an? .+|more .+|some .+)(?: .+)?`,
   // Parts
   `(?:give|get|put) (?:it|him|her|them|the [\\w'-]+(?: [\\w'-]+)?) (?:an?|some|two|three|four|more|bigger|smaller|longer|shorter|\\w+er|on|in|onto|next|behind|under|inside|at|the)\\b.*|give (?:it|him|her|them|the [\\w'-]+) [\\w-]+s`,
-  '(?:add|put|include|place|insert) (?:in |on )?(?:an?|some|two|three|four|five|six|\\d+|more|another|the|lots of|a few|[\\w-]+s|snow|grass|fog|smoke|fire|water|rain|fur|hair|moss|rust|dust|detail|text|light(?:ing)?|motion|sound|physics|glow|[\\w-]+ [\\w-]+s)\\b.*',
+  '(?:add|put|include|place|insert) (?:in |on )?(?:an?|some|two|three|four|five|six|\\d+(?= [a-z])|more|another|the|lots of|a few|[\\w-]+s|snow|grass|fog|smoke|fire|water|rain|fur|hair|moss|rust|dust|detail|text|light(?:ing)?|motion|sound|physics|glow|[\\w-]+ [\\w-]+s)\\b.*',
   `(?:remove|take (?:off|away|out)|delete|lose|drop|get rid of|hide) (?:the|its|his|her|that|those|all the|all|one of the) .+|take (?:the|its|his|her) .+ (?:off|away|out)`,
   `(?:replace|swap|exchange|switch) (?:the|its|his|her|it|them) ?.*(?:with|for|to|by|out)\\b.*`,
   `(?:change|set|turn) (?:the|its|his|her|it|them|all the) ?.*?(?:to|into|so|colou?rs?|materials?|pose|background|shape|size|angle)\\b.*`,
   `(?:move|shift|slide|push|pull|bring|raise|lower|lift|tilt|rotate|turn|scale|spin|bend|stretch) ${THING}(?: .+)?`,
   `${DO} ${THING}(?: .+)?`,
+  '(?:can|could|should|let|may) (?:it|he|she|they|him|her|them) (?:have|be|get|wear|hold|stand|sit|lie|look|jump|walk|run|fly)\\b.+|(?:it|he|she|they|the [\\w-]+) needs? (?:an? |some |more )?[\\w -]+',
+  '(?:an? |some )?(?:different|other|another) (?:colou?rs?|poses?|backgrounds?|styles?|angles?|materials?|shapes?)|change (?:the|its|his|her) (?:colou?rs?|light(?:ing)?|pose|background|materials?|shape|camera|angle|style|textures?|proportions|size|face|ears|eyes|hair|floor|scene)',
   `(?:make|let|have) (?:it|him|her|them|the [\\w'-]+(?: [\\w'-]+)?) (?:walk|run|jump|wave|spin|turn|rotate|fly|swim|dance|sit|stand|smile|blink|nod|bounce|roll|swing|open|close|glow|move|breathe|look|hold|wear|sleep|loop)\\b.*`,
   '(?:with|without|no|more|fewer|less|maybe|use|try|in)(?: (?:an?|the|some|more|any|only))? (?:different |other |real |brighter |darker )?(?:[\\w-]+ ){0,3}?(?:hat|scarf|trees?|grass|snow|background|floor|ground|base|shadows?|colou?rs?|wood|metal|gold|glass|stone|marble|plastic|clay|bronze|chrome|leather|brick|concrete|fabric|wool|water|light(?:ing)?|detail|details|fur|wings|legs|arms|eyes|ears|tail|roof|doors?|materials?|textures?|polygons|polys|triangles|faces|cycles|eevee|sunset|night|daylight|red|green|blue|yellow|orange|purple|pink|black|white|brown|gr[ae]y|silver)(?: .+)?',
   // The camera
   '(?:(?:show|render|look at|view|see|do|make|turn|now|let me see)(?: me)?(?: (?:it|him|her|them|that|this|the \\w+|one))? )?(?:again )?(?:from (?:(?:the|a|above|below|behind|underneath|further|farther|closer|up|down)\\b).*|at (?:sunset|sunrise|night|dawn|dusk|noon|golden hour)|(?:in (?:the )?(?:snow|rain|fog|sunset|sunlight|moonlight|daylight|a studio|the dark|close-?up|4k|8k|full hd|1080p)).*|by night|closer|close up|(?:the |its )?(?:back|other side|front|side|top|underside|inside)(?: (?:view|of it))?)',
-  '(?:zoom (?:in|out)|(?:go|move|come|get) (?:closer|further away|back a bit))(?: (?:on|to) .+)?|(?:spin|turn|rotate) (?:it|him|her|them)(?: .+)?',
+  '(?:go|move|come|get) (?:closer|further away|back a bit)(?: (?:on|to) .+)?|(?:open|close) (?:(?:its|his|her|their) \\w+|the (?:mouth|eyes?|wings?|lid|doors?|hands?|beak|fist|petals))|(?:spin|turn|rotate) (?:it|him|her|them)(?: .+)?',
   '(?:render|do|make|give me)(?: (?:it|that|this|one|a|an))?(?: (?:again|new|final|better|nicer|proper|bigger|higher|quality|render|image|picture|turntable|animation|version|animated|short|slow))+(?: .+)?',
   // Another try
-  '(?:the )?same (?:thing |one |model )?(?:but|in|with|as) .+|(?:try|do it) again(?: .+)?|another (?:one|version|try)(?: .+)?|(?:make|do|give me|try) (?:another|a different|a second|two|three|one more)(?: .+)?|undo that|go back to the (?:last|previous|first|old) (?:one|version)|i (?:liked|prefer|preferred) the (?:last|previous|first|old|other|original) (?:one|version)',
+  '(?:the )?same (?:thing |one |model )?(?:but|in|with|as) .+|(?:try|do it) again(?: .+)?|another (?:one|version|try)(?: .+)?|(?:make|do|give me|try) (?:another|a different|a second|two|three|one more)(?: .+)?|go back to the (?:last|previous|first|old) (?:one|version)|i (?:liked|prefer|preferred) the (?:last|previous|first|old|other|original) (?:one|version)',
   "(?:how|what) about (?:an? |some |the |in |with |making |adding |giving |if ).+|what if (?:it|he|she|they|the|we) .+|i (?:want|need|would like|'d like|'d love) (?:it|him|her|them|the \\w+(?: \\w+)?) (?:to |in |with |on |a |\\w+er|more|less).*",
 ].map((p) => new RegExp(`^(?:${p})$`));
 const QUESTION = /^(?:how(?! about)|what(?! about| if)|why|when|where|who|which|is|are|was|does|did|do you|tell|explain|open (?!it|the)|play|call|write|send (?!me)|remind|search|google|find|read|give me (?:the|some|a) (?:weather|news|moment|minute|break|hint|summary)|turn (?:on|off)|switch (?:on|off)|(?:turn|switch) (?:it|that|this|everything|the \w+(?: \w+)?) (?:up|down|on|off)|dim|mute|stop|pause|cancel|close (?:it|this|that)|take an? |thanks?|thank you|make (?:me|us) )\b/;
@@ -182,11 +192,15 @@ function follows(text, project) {
   const about = plain([project.title, project.request, project.brief].filter(Boolean).join(' ')), known = new Set(about.match(/[\p{L}\d]+/gu) || []);
   // "Window" is a thing of the desktop, unless the model is a house and its windows were spoken of.
   const strange = (t.match(FOREIGN) || []).filter((w) => !known.has(w) && !known.has(w.replace(/s$/, '')) && !known.has(`${w}s`));
-  if (strange.some((w) => !(/^(?:files?)$/.test(w) && new RegExp(`\\b(?:${FORMATS}|print\\w*|3d) file`).test(t)) && !(w === 'light' || w === 'lights'))) return false;
+  if (strange.some((w) => !(/^(?:files?)$/.test(w) && new RegExp(`\\b(?:${FORMATS}|print\\w*|3d) file`).test(t)) && !(w === 'light' || w === 'lights') && !(w === 'printer' && /\b(?:for|to) (?:my|the|a) (?:3d )?printer$/.test(t)) && !(w === 'table' && /\bon (?:an?|the) (?:[\w-]+ )?table$/.test(t)))) return false;
   if (NOT_LOOKS.test(t) && !/\bspin|\bmove|\bturn|\bclear (?:glass|water|coat)/.test(t)) return false;
   if (/^(?:it|this|that)(?:'s| is| looks?| seems?) (?:an? |very |really |so )?(?:\w+)$/.test(t) && !/\btoo\b|\b(?:wrong|weird|odd|strange|off|crooked|floating)$/.test(t)) return false; // praise, not a wish
-  if (/^\w+(?: please)?$/.test(t) && NOT_ER.test(t)) return false;
-  return STEPS.some((re, i) => re.test(t) && !(i === 4 && NOT_ER.test(t.replace(/^.*\b(?:more|less|fewer)\b.*$/, ''))));
+  if (/\b(?:these|those|this)\b/.test(t)) return false; // points at the screen
+  // Pace is about something that moves. Otherwise it is his voice or the music that is meant.
+  if (/^(?:a (?:bit|little|lot) |much |way )?(?:faster|slower|quicker)$/.test(t) && !/animat|turntable|spin|walk|loop|second|rotat|video|fly/.test(about)) return false;
+  if (/^(?:and|with|plus|also|but with) (?:an? |some |two |three )[\w' -]+$/.test(plain(text).replace(/[,.!?]+/g, '').replace(FIRST, (m) => (/\band\b/.test(m) ? 'and ' : '')))) return true;
+  // “Put it on a table” is no table in a document.
+  return STEPS.some((re) => re.test(t));
 }
 
 // ---------------------------------------------------------------------------- what it is for ---

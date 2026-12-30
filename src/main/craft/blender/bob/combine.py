@@ -127,9 +127,13 @@ def resize(things, factor, about=(0, 0, 0)):
 
 
 def move(things, by=None, to=None):
-  """by: how far; to: where the middle of it goes."""
+  """by: how far; to: the place, as at= was when it was made; for several at once where their middle goes. Two numbers keep the height."""
   objs = flat(things)
-  d = vec(by) if by is not None else vec(to) - bounds(objs).centre
+  if by is not None:
+    d = vec(by)
+  else:
+    c = world(objs[0]).translation if len(objs) == 1 else bounds(objs).centre
+    d = Vector((*to, c.z)) - c if len(to) == 2 else vec(to) - c
   for o in objs:
     m = Matrix.Translation(d) @ world(o)
     _put(o, m)

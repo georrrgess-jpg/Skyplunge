@@ -58,7 +58,7 @@ def scene(picture=None, printing=False):
     bm.faces.ensure_lookup_table()
     holes = sum(1 for x in bm.edges if not x.is_manifold)
     clear = any(s.material and s.material.get('bob_clear') for s in o.material_slots)
-    if holes and (printing or clear or holes < len(bm.edges) * 0.02):
+    if holes and (printing or clear or holes < min(60, len(bm.edges) * 0.02)):
       out['holes'] += holes
     if not holes and bm.calc_volume(signed=True) < 0:
       out['flipped'].append(o.name)
@@ -88,7 +88,8 @@ def scene(picture=None, printing=False):
   out['materials'] = len({s.material.name for o in objs for s in o.material_slots if s.material})
   out['frames'] = sc.frame_end if stage.NOTE.get('moves') or stage.NOTE['turn'] or stage.NOTE['fly'] else 1
   if sc.camera:
-    out['view'] = _view(sc, points)
+    only = (stage.NOTE.get('camera') or {}).get('focus')
+    out['view'] = _view(sc, stage._points([o for o in base.meshes([o for o in only if o.name in bpy.data.objects])]) if only else points)
   if picture:
     out['picture'] = look(picture)
   return out
