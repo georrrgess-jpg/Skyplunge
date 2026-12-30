@@ -7,6 +7,7 @@
 - **Recordings like from a studio**: hum, noise, s-sounds, EQ, compression, pauses, ums, retakes, chapters, one file for each chapter, many files in one go, music with ducking, -16 LUFS in stereo and -19 in mono, MP3 with tags.
 - **"In Audacity"** the same work is done in the real program on a copy, and its project comes along. Without Audacity, or with a project open in it, he does it with his own tools and says so.
 - **He sees his cut**: titles, shots, words, music and sound on their tracks over the seconds, above the pictures of the film. Still one picture for the judge. Without ffmpeg he sees the tracks and what each shot shows in its clip; before, he saw nothing.
+- **A film from one single clip** no longer is one shot from end to end: he cuts between the whole picture and a nearer one on the face, in the pauses and with the sound running through, begins with a title and goes back at the end. Silent clips are taken apart into their best moments. Slow zooms go to where something happens, and titles come slowly nearer. This was the weak spot of the blind test (`90-blind.md`); it has not been judged blind again.
 - He goes on with a thing: "make it shorter", "put the music lower". The originals are only ever read.
 - He asks once each (Audacity's own first window he never answers himself): before he sends sound away to be written down, before he gets ffmpeg, before he switches on Audacity's connection, before he puts a script into Resolve. "Switch off Audacity's connection for scripts" and "remove your script from DaVinci Resolve" take these back.
 - Expert answers about Resolve, Premiere, After Effects, CapCut, Clipchamp, Descript, Audacity and OBS (`know/film.js`, `know/make.js`).
@@ -63,6 +64,7 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 - The whole suite ran here after merging `bob90-join`: 8433 of 8522 passed, 28 failed, 20 were cancelled, the rest skipped. No failure is from this stream.
 - `detective*` (this machine's SQLite is too old) and `proof-*` fail here without this stream as well.
 - In `bob90-join` itself, for whoever looks after it: `briefs-a.test.js` (the briefs of shape and blender), `routes-3.test.js` ("watch me do this and learn it" goes to the model), `hearing-terms.test.js` (a file it loads doesn't parse), `call.test.js` ("without access it says so once": the usual voice doesn't answer in time).
+- After the last merge only the files of this stream were run again, not the whole suite. `blind.test.js` can't be read there: it takes the scripts in `test/blind/meaning` for JSON.
 - `packed-files.test.js` fails once Blender's Python files were compiled beside their source, as a test run does.
 - Windows, after merging: film and Audacity trials passed again.
 
@@ -71,5 +73,5 @@ Twenty jobs were run through the real tool with answers written by hand, good an
 - `craft/maker.js`, `craft/index.js`: a tool may look at the user's files first (`look`), do something once the files are in place (`placed`), ask a second question, find files and hear speech.
 - `parts/craft.js`: these second questions are asked once and remembered; what he left in other programs is taken out again (`craft/traces.js`).
 - `parts/saved.js`: one line for the same. `know/make.js`: the OBS guide is better.
-- `bob90-join` as of 23:10 is merged in.
+- `bob90-join` as of 23:52 is merged in.
 - Tests: `craft.test.js`, `saved.test.js`; trials `test/programs/film.*` and `audio.*`.
