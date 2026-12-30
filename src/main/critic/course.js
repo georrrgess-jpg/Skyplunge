@@ -43,6 +43,7 @@ class Course {
     this.stuck = 0;
     this.top = null;
     this.why = '';
+    this.begun = now();
   }
 
   add(v) {
@@ -52,7 +53,10 @@ class Course {
     v.findings ||= [];
     v.local ||= { findings: [], score: 10 };
     if (this.versions.length) this.round = { usd: usd - this.from.usd, ms: at - this.from.at };
-    else this.start = { usd, at };
+    else {
+      this.start = { usd, at }; // the limits are for bettering it, not for the first version
+      this.round = { usd: 0, ms: at - this.begun };
+    }
     this.from = { usd, at };
     this.versions.push(v);
     this.top ||= v;
@@ -86,8 +90,8 @@ class Course {
     // What the PC itself has found wrong gets one more turn than the plan has.
     if (this.sent >= plan.rounds + (grave ? 1 : 0)) return (this.why = 'rounds');
     // The next round costs about as much as the last one. One is begun only if it can be ended.
-    if (plan.usd && this.spent() - start.usd + (round?.usd || 0) > plan.usd) return (this.why = 'cost');
-    if (plan.ms && this.now() - start.at + (round?.ms || 0) > plan.ms) return (this.why = 'time');
+    if (plan.usd && this.spent() - start.usd + round.usd > plan.usd) return (this.why = 'cost');
+    if (plan.ms && this.now() - start.at + round.ms > plan.ms) return (this.why = 'time');
     return '';
   }
 

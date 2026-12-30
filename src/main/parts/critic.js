@@ -4,7 +4,8 @@
 // they made themselves, they get it: a number for each point, the three things to better first, and an offer to do them.
 //
 //   ctx.parts.critic.of(id) => { score, points: [{ name, score, why }], findings, rounds: [{ n, score, picture }] } or null
-//        id is that of a thing on the shelf (../craft/shelf.js) or of the job that wrote or judged a text
+//        id is that of a thing on the shelf (../craft/shelf.js) or of the job that wrote or judged a text; before: the last change
+//        was not judged any more, so that score and points are those of the version before it
 //   ctx.parts.critic.guide(job, tool, signal, project) => { plan, spent, hurry, taste, ask }, to be spread into make() of ../craft/maker.js
 //   ctx.parts.critic.keep(entry, made, { tool, job })     what the rounds have come to, once it is on the shelf
 //   ctx.parts.critic.list(), .drop(id), .taste.list(), .taste.drop(id)      what is kept, see saved.js
@@ -94,9 +95,11 @@ module.exports = (ctx) => {
         request: job.text, text: cut[2], plan: p, signal, step, given: jobs.givenTo(job), taste: [own() && `- In general: ${own()}`, taste('text')].filter(Boolean).join('\n'), voice: mine ? kept.manner : null,
         spent: () => job.spent?.usd || 0, hurry: () => !!job.fast && !was, think: asker(job, signal, 'alongside'),
       });
-      if (got.score !== null && got.score !== undefined) {
-        const v = kept.put({ id: job.id, by: 'text', where: 'text', kind: 'text', title: job.title, request: job.text, score: got.score, points: got.points, findings: open(got), rounds: got.rounds, pick: got.n, strongest: got.strongest || '', why: got.why, usd: job.spent?.usd || 0 });
-        shown.set(job.id, v.id);
+      // With one pass nobody has judged the last change, so the number is that of the text before it, and says so.
+      const known = got.score !== null && got.score !== undefined ? got : got.versions.findLast((x) => x.score !== null);
+      if (known) {
+        const v = kept.put({ id: job.id, by: 'text', where: 'text', kind: 'text', title: job.title, request: job.text, score: known.score, points: known.points || [], findings: open(known), rounds: got.rounds, pick: got.n, strongest: known.strongest || '', why: got.why, before: known !== got, usd: job.spent?.usd || 0 });
+        if (!v.before) shown.set(job.id, v.id);
       }
       return got.changed ? `${cut[1]}\n\n${got.text}` : text;
     } catch (e) {
@@ -246,7 +249,7 @@ module.exports = (ctx) => {
   }
   function why(point) {
     const v = verdict(), p = view.pointBy(v, point);
-    if (!p) return { answer: `I gave no points for ${point}. There are ${v.points.map((x) => view.nameOf(x.name).toLowerCase()).join(', ')}.` };
+    if (!p) return { answer: `I gave no points for ${point}. I looked at ${v.points.map((x) => view.nameOf(x.name).toLowerCase()).join(', ')}.` };
     const f = v.findings.find((x) => `${x.place} ${x.what}`.toLowerCase().includes(p.name)) || v.findings[v.points.filter((x) => x.score < p.score).length] || v.findings[0];
     return { answer: `${view.nameOf(p.name)} got ${view.n1(p.score)}${p.why ? `: ${view.end(p.why)}` : ''}.${f ? ` ${p.why ? 'What I would do' : 'What I saw'}: ${view.end(p.why ? f.fix || f.what : f.text || f.what)}.` : ''} That is my opinion, and you may see it otherwise.` };
   }
@@ -316,7 +319,7 @@ module.exports = (ctx) => {
   // --- for others ---------------------------------------------------------------------------------------
   const of = (id) => {
     const v = kept.get(id);
-    return v && { id: v.id, title: v.title, kind: v.kind, at: v.at, by: v.by, score: v.score, points: v.points.map((p) => ({ name: view.nameOf(p.name), key: p.name, score: p.score, why: p.why || '' })), findings: v.findings, rounds: v.rounds.map((r) => ({ n: r.n, score: r.score, picture: r.picture, url: r.picture ? pathToFileURL(r.picture).href : '' })), pick: v.pick, course: view.course(v), good: !!v.good };
+    return v && { id: v.id, title: v.title, kind: v.kind, at: v.at, by: v.by, score: v.score, points: v.points.map((p) => ({ name: view.nameOf(p.name), key: p.name, score: p.score, why: p.why || '' })), findings: v.findings, before: !!v.before, rounds: v.rounds.map((r) => ({ n: r.n, score: r.score, picture: r.picture, url: r.picture ? pathToFileURL(r.picture).href : '' })), pick: v.pick, course: view.course(v), good: !!v.good };
   };
   return {
     of, guide, keep, plan, judge: judged, learn, course: (id) => view.course(kept.get(id) || {}),

@@ -37,7 +37,8 @@ function honest(score, local) {
 
 /** @param about the points of this kind @returns { score, points: [{ name, score, why }], findings: [{ place, what, fix, text }], better: 'now' | 'before' | 'same' | '', lost: [key], strongest } or null when there is no verdict in it */
 function read(reply, { about, local = null } = {}) {
-  const text = String(reply || '').replace(/\r\n/g, '\n').replace(/^([ \t]*)(`{3,})[^]*?^[ \t]*\2[ \t]*$/gm, ''), given = section(text, 'points'), points = [];
+  // Some say something nice first and go on in the same line.
+  const text = String(reply || '').replace(/\r\n/g, '\n').replace(/^([ \t]*)(`{3,})[^]*?^[ \t]*\2[ \t]*$/gm, '').replace(/([.!?:])[ \t]+(?=(?:points|score|wrong):)/gi, '$1\n'), given = section(text, 'points'), points = [];
   for (const p of about) {
     const m = new RegExp(`\\b${p.key}\\b[^\\d\\n]{0,14}?(10|\\d(?:[.,]\\d+)?)(?:\\s*/\\s*10)?(?:\\s*\\(([^)\\n]{2,160})\\)|\\s*[-–:]\\s*([^\\n,;|]{3,160}))?`, 'i').exec(given);
     if (m) points.push({ key: p.key, name: p.key, score: Number(m[1].replace(',', '.')), why: bare(m[2] || m[3] || '') });

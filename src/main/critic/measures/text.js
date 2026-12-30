@@ -4,7 +4,7 @@
 // contradict each other, a level that does not suit the reader, and a tone that is not the user's. Every finding has a
 // place in the words of the text, so that it can be found and mended. English only; elsewhere the form alone is looked at.
 const { cut } = require('../../marker/sentences');
-const { check, looksEnglish } = require('../../proof/check');
+const { check } = require('../../proof/check');
 const { toPlain } = require('../plain');
 
 const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
@@ -49,6 +49,13 @@ const SOURCED = /\[[^\]]+\]\(https?:|https?:\/\/|\[\d+\]|\((?:[^()]*\D)?(?:1[6-9
 const GAP = /\[(?:your|the|insert|name|date|company|address|city|phone|recipient|job|position|title|xx+|\.\.\.|…)[^\]\n]{0,40}\](?!\()|\b(?:lorem ipsum|tbd|todo|xxx+)\b|\{\{?\w[^}\n]{0,30}\}\}?|<(?:name|date|insert)[^>\n]{0,30}>/gi;
 const SMALL = new Set('the a an and or but nor so yet for of to in on at by with from as into over under about after before between through during without within against among is are was were be been being am do does did have has had will would can could should may might must shall not no yes it its this that these those there here he she they them their his her him we us our you your i me my mine who whom whose which what when where why how all any each every some many much more most other another such only own same than then too very just also even still because if while although though however therefore one two three first second new people'.split(' '));
 
+/** Hard English has few small words, so what counts is that they are English ones. */
+function inEnglish(text) {
+  const all = text.toLowerCase().match(/\p{L}+/gu) || [], n = (re) => all.filter((w) => re.test(w)).length;
+  const here = n(/^(?:the|of|and|to|in|is|are|was|for|with|that|this|it|you|we|they|not|have|has|from|by|at|be|my|i)$/), there = n(/^(?:der|die|das|und|ist|ein|eine|nicht|mit|ich|sie|zu|den|le|la|les|et|est|un|une|des|du|que|pour|el|los|las|y|es|de|en|por|con|il|di|che|per|een|het|van|och|att|o|os|um|uma)$/);
+  return all.length < 4 || (here / all.length > 0.06 && here > there * 1.5);
+}
+
 /** Syllables as the ear counts them, near enough for a level of reading. */
 const syllables = (w) => Math.max(1, (w.toLowerCase().replace(/[^a-z]/g, '').replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '').match(/[aeiouy]{1,2}/g) || []).length);
 function gradeOf(sentences) {
@@ -80,9 +87,11 @@ function parts(text) {
 function contradictions(all, sentences) {
   const out = [];
   for (const s of sentences) {
-    // "rose from 40 to 50, an increase of 20 percent"
-    const m = /\bfrom \D{0,3}([\d.,]+)\s?(?:%|\w+)? to \D{0,3}([\d.,]+)[^.]{0,60}?\b(?:increase|rise|growth|gain|jump|drop|decrease|fall|decline|up|down|by)\D{0,16}?([\d.]+)\s?(?:%|percent|per cent)/i.exec(s.text), a = m && num(m[1]), b = m && num(m[2]);
-    if (a && b && !/%|percent/.test(s.text.slice(m.index, m.index + 30))) { const real = Math.abs((b - a) / a) * 100, told = Number(m[3]); if (Math.abs(real - told) > Math.max(2, real * 0.12)) out.push({ at: short(s.text), what: `from ${m[1]} to ${m[2]} is ${Math.round(real)} percent, not ${m[3]}`, fix: 'correct the figure', grave: true }); }
+    const rise = '(?:increase|rise|growth|gain|jump|drop|decrease|fall|decline|up|down|by)', share = '(\\d+(?:\\.\\d+)?)\\s?(?:%|percent|per cent)', span = 'from [^\\d.]{0,3}(\\d+(?:,\\d{3})*(?:\\.\\d+)?)(\\s?%| percent)?(?: \\w+)? to [^\\d.]{0,3}(\\d+(?:,\\d{3})*(?:\\.\\d+)?)(\\s?%| percent)?';
+    // "rose from 40 to 50, an increase of 20 percent", "(a 20% increase)", "fell by 30%, from 200 to 150"
+    const m = new RegExp(`\\b${span}(?:(?!\\. )[^]){0,60}?(?:\\b${rise}\\D{0,16}?${share}|\\b${share} ${rise})`, 'i').exec(s.text), w = !m && new RegExp(`\\bby (?:about |around |roughly |some )?${share},? ${span}`, 'i').exec(s.text);
+    const [from, to, told] = m ? [m[1], m[3], m[5] || m[6]] : w ? [w[2], w[4], w[1]] : [], a = from && num(from), b = to && num(to), points = m ? m[2] || m[4] : w && (w[3] || w[5]);
+    if (a && b && !points) { const real = Math.abs((b - a) / a) * 100; if (Math.abs(real - told) > Math.max(2, real * 0.12)) out.push({ at: short(s.text), what: `from ${from} to ${to} is ${Math.round(real)} percent, not ${told}`, fix: 'correct the figure', grave: true }); }
     // "12 apples and 15 pears, a total of 28"
     const t = /\b(?:a|for a|in) total of \D{0,2}([\d.,]*\d)|\b([\d.,]*\d)\D{0,3} in total\b|\bmakes \D{0,2}([\d.,]*\d) (?:altogether|in all)\b/i.exec(s.text), before = t && [...s.text.slice(0, t.index).matchAll(/(?<![\d.,])\d[\d.,]*\d|(?<![\d.,])\d(?![\d.,]*\d)/g)].map((x) => num(x[0])).filter((n) => !(n >= 1600 && n <= 2100)), sum = before?.reduce((n, x) => n + x, 0), given = t && num(t[1] || t[2] || t[3]);
     if (before?.length > 1 && before.length < 7 && given && before.every((n) => n < given * 1.05) && Math.abs(sum - given) > given * 0.02 && Math.abs(sum - given) < given * 0.35) out.push({ at: short(s.text), what: `the parts come to ${sum}, not ${given}`, fix: 'correct one of the figures', grave: true });
@@ -150,7 +159,7 @@ function unlike(text, like) {
 function measure({ request = '', made = {}, source = '', voice = '' }) {
   const text = String(made.words || source || '').trim(), out = [], wish = String(request);
   if (!text) return [{ what: 'there is no text', fix: 'write it', grave: true }];
-  const { heads, items, paragraphs, sentences } = parts(text), count = wordsOf(toPlain(text)).length, kind = kindOf(wish), english = looksEnglish(text), factual = ['essay', 'report', 'text'].includes(kind);
+  const { heads, items, paragraphs, sentences } = parts(text), count = wordsOf(toPlain(text)).length, kind = kindOf(wish), english = inEnglish(text), factual = ['essay', 'report', 'text'].includes(kind);
   const want = lengthOf(wish);
   if (want && (count < want.min || count > want.max)) {
     const off = count < want.min ? (want.min - count) / want.min : (count - want.max) / want.max;
