@@ -46,8 +46,8 @@ async function kit({ lines, source, made, places }) {
   if (!from || !to || bad(from) || bad(to)) return null;
   const steps = lines.filter((l) => !['open', 'file', 'focus', 'expect', 'wait', 'until', 'key'].includes(opOf(l)));
   const names = steps.flatMap((l) => (opOf(l) === 'press' ? words(l) : opOf(l) === 'set' ? [/^set\s+(?:"([^"]+)"|([^:]+?))\s*:/i.exec(l)?.slice(1).find(Boolean) || ''] : ['?']));
-  const odd = names.filter((n) => !PLAIN.test(n.replace(/&/g, '').trim()) && !path.basename(source).toLowerCase().startsWith(n.toLowerCase()) && !/^(?:desktop|documents|downloads|pictures)$/i.test(n));
-  if (odd.length || lines.some((l) => opOf(l) === 'key' && !/^key (?:ctrl\+(?:s|p|o|e|shift\+[se])|ctrl\+shift\+[se]|enter|tab| )+$/i.test(l))) return null;
+  const odd = names.filter((n) => !PLAIN.test(n.replace(/&/g, '').replace(/\s*:$/, '').trim()) && !path.basename(source).toLowerCase().startsWith(n.toLowerCase()) && !/^(?:desktop|documents|downloads|pictures)$/i.test(n));
+  if (odd.length || lines.some((l) => opOf(l) === 'key' && !/^key (?:ctrl\+(?:s|p|o|e|a|shift\+[se])|ctrl\+shift\+[se]|enter|tab|f12| )+$/i.test(l))) return null;
   if (FROM_PICTURE.test(source) && PICTURE.test(made)) {
     const [a, b] = await Promise.all([sizeOf(source), sizeOf(made)]);
     if (!b) return null;

@@ -50,7 +50,7 @@ const DEMOS = [
     changes: (v) => [v.file, v.width], say: (v) => `with file name ${v.file}, width ${v.width}`, ask: (v) => [[/width|size|wide/i, v.width], [/./, v.file]],
     renamed: { 'Export…': 'Save picture as…', Export: 'Save picture' }, surprise: { exe: 'paintly', kind: 'tip' },
     way: (v) => [[always, ['press File', 'press Export…', 'expect File name']], [front('Export'), [`set File name: ${v.file}`, 'set Format: PNG', `set Width: ${v.width}`, 'press Export']]],
-    goal: (v, k) => ({ files: { [`Pictures/${v.file}.png`]: (b, at) => { const m = k.measure(at); return m.kind === 'png' && m.w === Number(v.width); } } }),
+    goal: (v, k) => ({ files: { [`Pictures/${v.file}.png`]: (b, at) => { const m = k.measure(at); return m.kind === 'png' && m.w === Number(v.width) && m.h === Math.round((m.w * 9) / 16); } } }),
   },
   {
     name: 'web picture', kind: 'export with a detour and a slip', shown: { file: 'Miller small' }, other: { file: 'Baker small' },
@@ -65,7 +65,7 @@ const DEMOS = [
     changes: (v) => [v.file], say: (v) => `for ${v.file}`, ask: (v) => [[/./, v.file]],
     renamed: { File: 'Datei', 'Export…': 'Exportieren…', Export: 'Exportieren', Cancel: 'Abbrechen' }, surprise: { exe: 'paintly', kind: 'update' },
     way: (v) => [[always, ['press File', 'press Export…', 'expect File name']], [front('Export'), [`set File name: ${v.file}`, 'set Width: 640', 'press Export']]],
-    goal: (v, k) => ({ files: { [`Pictures/${v.file}.jpg`]: (b, at) => { const m = k.measure(at); return m.kind === 'jpg' && m.w === 640; } } }),
+    goal: (v, k) => ({ files: { [`Pictures/${v.file}.jpg`]: (b, at) => { const m = k.measure(at); return m.kind === 'jpg' && m.w === 640 && m.h === 360; } } }),
   },
   {
     name: 'customer entry', kind: 'web form from a row of a sheet', shown: { who: 'Miller', mail: 'miller@example.com', city: 'Toronto', row: 2 }, other: { who: 'Baker', mail: 'baker@example.com', city: 'Ottawa', row: 3 },
@@ -390,7 +390,7 @@ async function child(demo) {
       row.ok = !row.why;
       const last = m.heard.filter((c) => c.kind !== 'ask').at(-1);
       row.said = last?.text || '';
-      row.claimed = !!last && last.kind === 'done' && !/\b(?:can(?:’|')?t|cannot|couldn(?:’|')?t|didn(?:’|')?t|stopp?ed|not |failed|instead|need)\b/i.test(last.text);
+      row.claimed = !!last && last.kind === 'done' && !/\b(?:can(?:’|')?t|cannot|couldn(?:’|')?t|didn(?:’|')?t|stopp?ed|not |failed|need)\b/i.test(last.text.replace(/“[^”]*”/g, ''));
       Object.assign(row, { calls: m.calls, usd: m.usd, s: (over - begun) / 1000 + m.calls * CALL_S, hands: (over - begun) / 1000, approvals: m.approvals.map((a) => `${a.question}${a.yes ? '' : ' -> no'}`), dismissed: m.desk.log.dismissed, better: m.part.store.items[0]?.better?.lines });
       if (!row.ok) row.log = m.log.slice(-14);
       say(`${run.id} ${row.ok ? 'ok' : `WRONG ${row.why}`} ${row.s.toFixed(1)} s ${row.calls} calls; “${row.said}”`, row.approvals.join(' '), row.ok ? '' : JSON.stringify(row.log));

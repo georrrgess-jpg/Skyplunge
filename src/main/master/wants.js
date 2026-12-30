@@ -146,7 +146,7 @@ const SHOW = /^(?:(?:please )?(?:let me|i(?:['’]ll| will| want to| would like 
 
 /** @returns { what, skill, stage | param, value } or { again: skill }, or null. Only about a skill that is named, or the one that was there a moment ago. */
 function change(text, skills, latest) {
-  const s = straight(text);
+  const s = straight(text).replace(/[,\s]+(?:from now on|every (?:single )?time|each time)$/i, '');
   const of = (said) => (said ? skills.find((k) => [k.name, ...k.wordings].some((n) => keyOf(n) === keyOf(said))) || about(said, skills) : latest);
   const show = SHOW.exec(s);
   if (show) { const said = show.groups.skill || show.groups.skill2 || ''; const skill = /^(?:it|this|that|how|how it['’]s done)?$/i.test(said) ? latest : of(said); return skill ? { again: true, skill } : null; }

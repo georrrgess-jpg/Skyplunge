@@ -76,7 +76,8 @@ class SkillTalk extends EventEmitter {
     const parts = this.master && wants.several(asked, this.store.items, known);
     if (parts) return { care: 'certain', run: () => this.several(parts, running) };
     const { rest, stage } = wants.once(asked);
-    const hit = wanted(rest, this.store.items, this.about()) || (this.master && wants.read(rest, this.store.items, known));
+    // "For all files in Downloads" is no name of a customer, so what says how many and as what is looked at first.
+    const more = this.master && wants.read(rest, this.store.items, known), hit = (more && (more.list || more.scale || more.size || more.as) ? more : wanted(rest, this.store.items, this.about())) || more;
     if (!hit) return null;
     if (this.master?.takes(hit.skill)) {
       if (running && !this.master.beside(hit)) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };

@@ -9,6 +9,9 @@ const { fill } = require('../teach/lines');
 const EVERY_MS = 120;
 const at = async (file) => fs.promises.stat(file).catch(() => null);
 
+/** What is in a file, in short; '' for one that is too large to read just for this. */
+const sum = async (file, size) => (size > 2e7 ? '' : fs.promises.readFile(file).then((b) => require('crypto').createHash('sha1').update(b).digest('hex'), () => ''));
+
 /** The files of a kind in a folder, for "*.pdf": what a web page calls its download is not known before. */
 const names = async (file) => new Set((await fs.promises.readdir(path.dirname(file)).catch(() => [])).filter((n) => n.toLowerCase().endsWith(path.basename(file).slice(1).toLowerCase())));
 
@@ -22,7 +25,7 @@ function filled(stage, values, places) {
 
 /** How the files were before, so that an old one is not taken for a new one. */
 async function before(proofs) {
-  return Promise.all(proofs.map(async (p) => { if (p.is === 'any') return { names: await names(p.file) }; const s = p.file && (await at(p.file)); return s ? { time: s.mtimeMs, size: s.size, ino: s.ino } : null; }));
+  return Promise.all(proofs.map(async (p) => { if (p.is === 'any') return { names: await names(p.file) }; const s = p.file && (await at(p.file)); return s ? { ...(p.is === 'changed' ? { sum: await sum(p.file, s.size) } : {}), time: s.mtimeMs, size: s.size, ino: s.ino } : null; }));
 }
 
 /**
@@ -42,6 +45,8 @@ async function shown(proofs, was, { ms = 4000, signal, uia, input } = {}) {
       else if (p.file) {
         ok = !!s && (s.isDirectory() || s.size > 0) && (!o.was || s.mtimeMs !== o.was.time || s.ino !== o.was.ino || s.size !== o.was.size);
         // A big file grows for a while: it is there once it has stopped.
+        // Saved again as it was is not what was wanted.
+        if (ok && p.is === 'changed' && o.was?.sum && s.size === o.was.size && (await sum(p.file, s.size)) === o.was.sum) ok = false;
         if (ok && !s.isDirectory() && o.size !== s.size) { ok = false; o.size = s.size; }
       } else ok = (input?.foregroundTitle?.() || '').toLowerCase().includes(p.text.toLowerCase()) || !!(await uia?.sees?.(input.foreground(), [p.text])?.catch?.(() => false));
       if (!ok) still.push(o);

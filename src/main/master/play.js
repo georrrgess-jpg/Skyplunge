@@ -50,7 +50,7 @@ class Play {
     const { pathOf } = require('./straight');
     return stage.proof.flatMap((p) => {
       try {
-        return [p.is === 'word' || p.is === 'title' ? { is: p.is, text: this.words(p.text, item) } : { is: p.is, text: p.text, file: pathOf(p.text, item, this.places, this.source()) }];
+        return [p.is === 'word' || p.is === 'title' ? { is: p.is, text: this.words(p.text, item) } : { is: p.is, text: this.words(p.text, item), file: pathOf(p.text, item, this.places, this.source()) }];
       } catch { return []; }
     });
   }
@@ -119,6 +119,8 @@ class Play {
     }
     if (stage.below && !(await this.written(stage, item, batch, { free, how, n }))) return;
     if (proofs.length && !(await this.check(stage, item, batch, { proofs, was, began, n }))) return;
+    // A page that has just been sent off is on its way: going somewhere else at once would stop it.
+    if (how === 'shown' && stage.risky && !proofs.length && n < run.items.length - 1) await agent.settle({ quiet: 500, max: 4000, expectChange: true }, batch.signal);
     run.done.push(`${n}.${id}`);
     if (stage === this.stages().filter((s) => !s.skip).at(-1)) item.ok = true;
   }
@@ -282,7 +284,7 @@ class Play {
     for (let round = 0; round < 2; round++) {
       const scene = await this.look(agent);
       this.halt(batch);
-      if (!scene) return false;
+      if (!scene || scene.bare) return false;
       const away = heal.inTheWay(scene, master.known);
       if (away) {
         const c = await this.line(`press ${away}`, batch);

@@ -28,6 +28,7 @@ const SAME = [
   ['quantity', 'how many', 'qty', 'number of items', 'count', 'menge', 'anzahl', 'quantité', 'cantidad'],
   ['format', 'file type', 'type', 'save as type', 'dateityp', 'kind'], ['settings', 'options', 'preferences', 'einstellungen'],
 ];
+const DOING = 7; // the first of them say what is done, the others what something is
 const plain = (s) => String(s).toLowerCase().replace(/&/g, '').replace(/(?:…|\.{3})$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const bare = (s) => plain(s).replace(/ as$/, ''), group = (name) => SAME.filter((g) => g.includes(plain(name)) || g.includes(bare(name)));
 
@@ -35,7 +36,9 @@ const bare = (s) => plain(s).replace(/ as$/, ''), group = (name) => SAME.filter(
 function named(a, b) {
   if (plain(a) === plain(b) || keyOf(a) === keyOf(b) || others(a).includes(keyOf(b))) return 1;
   if (group(a).some((g) => g.includes(plain(b)) || g.includes(bare(b)))) return 0.85;
-  return alike(a, b);
+  // "New event" and "Create", "Submit order" and "Send form": the same thing is done, only said another way.
+  const [x, y] = [a, b].map((s) => plain(s).split(' ')[0]);
+  return Math.max(alike(a, b), x !== y && SAME.slice(0, DOING).some((g) => g.includes(x) && g.includes(y)) ? 0.72 : 0);
 }
 const sameKind = (a, b) => (a === b ? 1 : (PRESSED.includes(a) && PRESSED.includes(b)) || (BOXES.has(a) && BOXES.has(b)) ? 0.7 : 0);
 

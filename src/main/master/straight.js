@@ -13,13 +13,17 @@ const ACTS = /^disk (?:rename|move|copy|zip|folder|text|bin) .+|^make .+ => .+$|
 const GAP = /\{([a-z][a-z0-9_]*)\}/g;
 const nameIn = (v) => flat(String(v)).replace(/[\\/:*?"<>|]+/g, '-').trim();
 
+/** Another format is chosen than when it was shown: what was called .png then is a .jpg now. @param ends { from, to } */
+const ended = (text, { from, to }) => text.replace(/\.([a-z0-9]{2,5})(?=$| => | \| )/gi, (a, e) => (sameKind(e, from) ? `.${to}` : a));
+
 /**
  * A name of a file with the values in it, as a path on this PC.
  * @param item { values, paths: { key: where that file really is } }  @param source { key, dir } the file that the skill is about, and the folder where it was shown
  */
-function pathOf(text, { values, paths = {} }, places, source = null) {
+function pathOf(text, { values, paths = {}, ends = null }, places, source = null) {
+  if (ends) text = ended(text, ends);
   const own = /^(.*\/)?\{([a-z][a-z0-9_]*)\}$/.exec(text);
-  if (own && paths[own[2]]) return paths[own[2]];
+  if (own && paths[own[2]] && (!source?.dir || (own[1] || '') === `${source.dir}/`)) return paths[own[2]];
   const at = text.split('/'), into = (s) => s.replace(GAP, (a, k) => (values[k] === undefined ? a : nameIn(values[k])));
   // What came to lie beside the file goes beside it again, wherever that is today.
   if (source?.dir && paths[source.key] && at.slice(0, -1).join('/') === source.dir) return path.join(path.dirname(paths[source.key]), into(at.at(-1)));
@@ -102,7 +106,7 @@ class Straight {
     if (!sameKind(want, have)) made.push((now = await one({ do: want === 'pdf' ? 'topdf' : 'convert', to: want === 'jpeg' ? 'jpg' : want }, now)));
     if (!made.length) { // the same picture under another name
       const tmp = path.dirname(goal);
-      if (tmp === dir) { await this.disk({ act: 'copy', files: src, to: dir }, signal); throw new Error('that is the same picture'); }
+      if (tmp === dir) { throw new Error('that is the same picture'); }
       await this.disk({ act: 'copy', files: src, to: tmp }, signal);
       now = path.join(tmp, path.basename(src));
     }

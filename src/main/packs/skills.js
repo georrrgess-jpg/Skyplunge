@@ -43,6 +43,7 @@ const pack = (module.exports = {
         const { skills } = pack;
         const skill = skills?.find(cmd.name);
         if (!skill) throw new Error(`there is no skill called "${cmd.name}". There are: ${skills?.names() || 'none'}`);
+        if (skills.within && (await skills.within(skill, cmd.values, batch)) !== false) return;
         const lines = skills.lines(skill, cmd.values), strict = guarded(lines);
         try {
           for (const [i, line] of lines.entries()) {

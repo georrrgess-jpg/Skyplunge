@@ -20,6 +20,9 @@ const NAV = new Set(['open', 'focus', 'tab', 'file']), WAITS = new Set(['expect'
 const COMMIT = /^(?:save\w*|export\w*|ok(?:ay)?|send\w*|submit\w*|done|finish\w*|apply|create\w*|add\w*|book\w*|print\w*|download\w*|convert\w*|publish\w*|upload\w*|order\w*|pay\w*|buy\w*|confirm\w*|search|find|go|sign up|register|place order|speichern|senden|absenden|fertig|übernehmen|drucken|enregistrer|envoyer|guardar|enviar)\b/i;
 const OPENS = /(?:…|\.{3})$/;
 const DONE = /\b(?:saved|sent|done|thanks?|thank you|success\w*|created|added|ready|completed?|booked|exported|submitted|received|confirmed|updated|uploaded|downloaded|printed|finished|registered|published|scheduled|deleted|gespeichert|gesendet|fertig|erstellt|hinzugefügt|erfolgreich|danke|enregistré|envoyé|merci|guardado|enviado|gracias)\b/i;
+/** What a window or page is called, without the name of the program at its end. */
+const titled = (scene) => (scene?.title || '').replace(/^[*●\s]+/, '').split(/\s+[-–—]\s+/)[0].trim();
+const ENDLESS = /^(?:mspaint|paint|photos|excel|winword|powerpnt|wordpad|photoshop|notepad)/i, SHELLS = /\b(?:powershell|pwsh|command prompt|cmd|terminal|console|python|node(?:\.js)?|java)\b/i;
 const HOLDER = /^(?:\[|<+|\{+|%|_{2,}|«)\s*([\p{L}\p{N} _-]{2,30}?)\s*(?:\]|>+|\}+|%|_{2,}|»)$/u;
 const MOST_LEFT = 4, MOST_KNOWN = 120;
 
@@ -132,6 +135,15 @@ async function clearer(steps, acts, places) {
     // A program that is opened for a file: the file, whatever is open there today.
     const file = op === 'expect' && before && opOf(before.line) === 'open' && !/^open https?:/i.test(before.line) && /^(.+?\.[a-z0-9]{2,5})(?=\s*[-–—|]|$)/i.exec((s.screen || '').replace(/^\*/, ''))?.[1];
     if (file && (await places.find(file))) Object.assign(before, { line: `file ${flat(file)}`, text: flat(file), kind: 'file', field: 'File' });
+    // Some programs leave the ending out of their title: "harbor - Paint".
+    const plain = !file && op === 'expect' && before && opOf(before.line) === 'open' && ENDLESS.test(s.exe || '') && /^\*?(.+?)\s+[-–—]\s+([^-–—]+)$/.exec(s.screen || ''), its = plain && (await places.find(plain[1]));
+    if (its && path.extname(its)) {
+      Object.assign(before, { line: `file ${flat(path.basename(its))}`, text: flat(path.basename(its)), kind: 'file', field: 'File' });
+      s.line = `expect ${flat(plain[2])}`;
+    }
+    // A small program that runs in a shell of its own: that window is meant, and no shell is ever opened for it.
+    const own = op === 'open' && SHELLS.test(s.line.slice(5)) && opOf(steps[i + 1]?.line || '') === 'expect' && steps[i + 1].screen;
+    if (own && !SHELLS.test(own)) s.line = `focus ${flat(own)}`;
     // Writing goes where the cursor is, and after a box was filled in by its name that is not the page.
     if (['type', 'write'].includes(op) && act?.field?.name && !s.cells && opOf(before?.line || '') !== 'cell' && opOf(steps.slice(0, i).findLast((x) => !WAITS.has(opOf(x.line)))?.line || '') === 'set') steps.splice(i++, 0, { line: `press ${flat(act.field.name).slice(0, 60)}`, i: s.i, exe: s.exe, screen: s.screen });
     // A switch that was turned on is to be on, not to be turned over.
@@ -205,7 +217,7 @@ async function study(found, raw, { places, name = '' }) {
       if (straight) stage.ways.push({ by: 'disk', lines: straight, all: done.every((e) => texts[e.to] !== undefined) });
       else if (done.length === 1 && done[0].what === 'made') {
         const from = await source(p.to), line = from && (await ways.kit({ lines: lines.slice(0, p.to), source: from, made: done[0].to, places }));
-        if (line) { stage.ways.push({ by: 'kit', lines: [line], all: true }); stage.source = places.short(from); }
+        if (line) { stage.ways.push({ by: 'kit', lines: [line], all: true }); stage.source = places.short(from); note(path.basename(from), { kind: 'file', label: 'File', source: true, score: 9 }); }
       }
       for (const e of done) if (e.file) note(path.basename(e.file), { kind: 'file', label: 'File', source: true, score: 9 });
       for (const e of done) if (e.packs) note(path.basename(e.packs), { label: 'Folder', score: await siblings(path.join(e.packs, 'x')) ? 6 : 3, folder: true });
@@ -236,7 +248,7 @@ async function study(found, raw, { places, name = '' }) {
     for (const e of files) if (e.what === 'changed' && places.short(e.to)) stage.proof.push({ is: 'changed', text: places.short(e.to) });
     const first = own.find((a) => a.was)?.was, last = own.findLast((a) => a.then)?.then;
     if (last && opOf(mine.at(-1)?.line || '') !== 'yours') {
-      const before = new Set(first?.words || []), fresh = last.words.filter((w) => !before.has(w) && w.length >= 3 && w.length <= 60 && DONE.test(w) && !w.includes('|'));
+      const before = new Set([...(first?.words || []), titled(first)]), fresh = [...last.words, titled(last)].filter((w) => !before.has(w) && w.length >= 3 && w.length <= 60 && DONE.test(w) && !w.includes('|'));
       if (fresh.length) stage.proof.push({ is: 'word', text: fresh.sort((a, b) => a.length - b.length)[0] });
     }
     const pic = own.findLast((a) => a.pic)?.pic;

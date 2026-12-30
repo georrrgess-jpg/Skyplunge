@@ -8,7 +8,8 @@ const { ready, repaired } = require('../teach/run');
 const { opOf, fill, valueOf } = require('../teach/lines');
 const { guarded } = require('../teach/checkpoint');
 const { labelRisk } = require('../risk');
-const { follows, base, extOf } = require('./relate');
+const { follows, base, extOf, endingIn, sameKind } = require('./relate');
+const { Aborted } = require('../input');
 const { grade } = require('./grade');
 const { Play } = require('./play');
 const { pathOf, there } = require('./straight');
@@ -28,6 +29,7 @@ class Master {
    */
   constructor(deps) {
     Object.assign(this, { explorer: async () => [], beside_: null, aside: null }, deps);
+    this.made = new Set(); // files that came of his runs
     this.play = new Play({ agent: this.agent, straight: this.straight, places: this.places });
     this.asks = async (question) => (await this.agent.askApproval(question, { local: true })).yes;
   }
@@ -98,12 +100,17 @@ class Master {
       all = files.map((f) => ({ file: f }));
     } else if (src && given[src.key] === undefined && src.ask) {
       // Nobody said which file. If one of the right kind is selected or open in front, it is that one.
-      const { files } = await this.selected(), fit = files.filter((f) => extOf(f).toLowerCase() === extOf(src.value).toLowerCase() || (wants.KINDS.picture.includes(extOf(f).toLowerCase()) && wants.KINDS.picture.includes(extOf(src.value).toLowerCase())));
+      // What his last run has left selected in its folder is not what they mean now.
+      const { files } = await this.selected(), fit = files.filter((f) => !this.made.has(f) && !this.shownResult(skill, f)).filter((f) => extOf(f).toLowerCase() === extOf(src.value).toLowerCase() || (wants.KINDS.picture.includes(extOf(f).toLowerCase()) && wants.KINDS.picture.includes(extOf(src.value).toLowerCase())));
       if (fit.length === 1) all = [{ file: fit[0] }];
       // What was moved or renamed away and is there again under the same name, such as “scan.pdf”, is the next one.
       else if (!fit.length && src.dir && src.value && skill.master.stages.some((s) => s.proof.some((p) => p.is === 'nofile' && p.text === `${src.dir}/{${src.key}}`))) {
         const f = path.join(this.places.full(src.dir), src.value);
         if (await there(f)) all = [{ file: f }];
+      } else if (!fit.length) {
+        // The picture that is open in front of them.
+        const f = await this.inWindow();
+        if (f && extOf(f).toLowerCase() === extOf(src.value).toLowerCase()) all = [{ file: f }];
       }
     }
     if (all.length === 1 && !all[0].values) given = await this.fromList(skill, given);
@@ -115,6 +122,7 @@ class Master {
     for (const x of all) {
       let values = { ...given, ...(x.values || {}) };
       if (x.file && src) values[src.key] = path.basename(x.file);
+      const told = values; // what follows from it follows anew the next time
       values = follows(skill.params, values);
       const got = ready(skill, values, about);
       if (got.missing) return { missing: got.missing, wrong: got.wrong, values: { ...given, ...(all.length === 1 ? values : {}) } };
@@ -127,11 +135,17 @@ class Master {
         else if (file) got.values[src.key] = path.basename(file);
       }
       const name = x.name || (src ? got.values[src.key] : skill.params.filter((p) => p.ask).map((p) => got.values[p.key]).join(', '));
-      items.push({ values: got.values, given: values, paths, name, ...(hit.scale && !wants.sizesOf(skill).length ? { scale: hit.scale } : {}) });
+      items.push({ values: got.values, given: told, paths, name, ends: endsOf(skill, got.values), ...(hit.scale && !wants.sizesOf(skill).length ? { scale: hit.scale } : {}) });
     }
     // Two files of one name with different endings would write over each other.
     return items.length ? { items } : { answer: 'There is nothing to do.' };
   }
+  /** Whether a file is the one that came of it when it was shown. */
+  shownResult(skill, f) {
+    const values = Object.fromEntries(skill.params.map((p) => [p.key, p.value]));
+    return skill.master.stages.some((s) => s.proof.some((p) => { if (p.is !== 'file') return false; try { return pathOf(p.text, { values }, this.places) === f; } catch { return false; } }));
+  }
+
   /** "For Miller", where the first thing to be told is a file, and there is none of that name: then it is the customer. */
   async meant(skill, src, given) {
     const said = given[src.key];
@@ -204,6 +218,7 @@ class Master {
           if (signal?.aborted) break;
           if (it.kept) continue;
           const r = await this.play.besides(it, signal);
+          if (r.file) this.made.add(r.file);
           Object.assign(it, { ok: r.ok, why: r.why || '', file: r.file || '', did: r.did });
         }
         return this.told(run, skill);
@@ -236,6 +251,35 @@ class Master {
       failed: () => { run.went = 'model'; agent.trail.noReplay = false; }, worked: () => { run.went = 'well'; this.note(run, skill); },
     });
     return true;
+  }
+
+  /**
+   * As one step of a longer job that the model plans: the same stages, ways and checks as when it is asked for alone.
+   * @returns false when a taught job is going on already, so that this one is done line by line
+   */
+  async within(skill, values, batch, about) {
+    if (this.play.run?.following) return false;
+    const got = await this.prepare({ skill, values, told: true }, about);
+    if (got.missing) throw new Error(`the skill needs “${got.missing.label}”: skill ${skill.name} | ${skill.params.map((p) => p.label).join(' | ')}. If you don't know it, ask`);
+    if (got.answer) throw new Error(got.answer);
+    const { items } = got, [it] = items, run = this.play.begin({ ...skill, grade: grade(skill.master.runs).grade }, items, { first: !grade(skill.master.runs).tried });
+    Object.assign(run, { id: skill.id, text: `do my ${skill.name}` });
+    if (!(await this.room(skill, items))) return void (this.agent.refused = true);
+    if (this.whole(skill)) {
+      const r = await this.play.besides(it, batch.signal);
+      Object.assign(it, { ok: r.ok, why: r.why || '', file: r.file || '', did: r.did });
+      if (r.file) this.made.add(r.file);
+      if (!r.ok && (r.did || !this.canShow(skill, it))) { this.told(run, skill); throw new Error(`the skill didn't work: ${it.why}`); }
+      if (r.ok) return void batch.notes.push(this.told(run, skill));
+      it.ok = null;
+    }
+    for (const line of this.play.lines()) {
+      if (batch.signal.aborted || this.agent.halted) throw new Aborted();
+      if (await batch.attempt(line)) continue;
+      run.following = true; // the model does what is left of it, and finished() sees what came of that
+      return undefined;
+    }
+    return void batch.notes.push(this.told(run, skill));
   }
 
   /** Whether the way it was shown does the same for this file: it has to name it, or it is the very one. */
@@ -329,6 +373,12 @@ class Master {
     const { run } = this.play, m = /^(\d+)\.(s\d+)$/.exec(line), stage = m && run && run.skill.master.stages.find((s) => s.id === m[2]);
     return stage ? this.play.words(gapWords(stage.name, run.skill.params), run.items[Number(m[1]) - 1]).slice(0, 60) : 'The next stage';
   }
+}
+
+/** The ending that goes with the format that was chosen, when that is another one than was shown. */
+function endsOf(skill, values) {
+  const p = skill.params.find((x) => x.kind === 'choice' && endingIn(x.value || '')), from = p && endingIn(p.value), to = p && endingIn(values[p.key] || '');
+  return from && to && !sameKind(from, to) ? { from, to: to === 'jpeg' ? 'jpg' : to } : null;
 }
 
 module.exports = { Master, valueOf };
