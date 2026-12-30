@@ -414,6 +414,7 @@ def wear(being, what='scarf', color='#c9281f', mat=None):
     out += [t, tag_, torus(r * 0.09, r * 0.025, at=n + V((0, -r * 1.27, -r * 0.18)), axis='x', mat='gold')]
   elif k == 'bow tie':
     m = make(mat or 'satin', color)
+    n = n + V((0, _front_gap(being, n + V((0, -r * 1.25, -r * 0.1)), r), 0))
     for s in (-1, 1):
       b = loft([(s * r * 0.10, 0, 0, r * 0.12, r * 0.16), (s * r * 0.55, 0, 0, r * 0.17, r * 0.42), (s * r * 0.95, 0, 0, r * 0.12, r * 0.46)], mat=m, square=0.4)
       b.location = n + V((0, -r * 1.25, -r * 0.1))
@@ -491,6 +492,19 @@ def wear(being, what='scarf', color='#c9281f', mat=None):
   o.parent = being
   o.matrix_basis = m
   return o
+
+
+def _front_gap(being, p, r):
+  """How far back a thing at p has to go to lie on the chest; 0 when it touches already or nothing is behind it."""
+  up, gap = base.world(being), None
+  a, b = up @ p, up @ (p + Vector((0, 1, 0)))
+  for o in base.meshes(being):
+    inv = base.world(o).inverted()
+    ok, hit, _, _ = o.ray_cast(inv @ a, (inv @ b - inv @ a).normalized())
+    if ok:
+      y = (up.inverted() @ (base.world(o) @ hit) - p).y
+      gap = y if gap is None else min(gap, y)
+  return gap - r * 0.06 if gap and r * 0.06 < gap < r * 1.5 else 0
 
 
 def _bird(k, height, at, colors, cute, eyes, rot, on):
