@@ -66,3 +66,58 @@ test('words that are changed or explained count for the session they were asked 
   await lane.tell({ text: 'Some words' }, { about: 'true', wish: 'Is it true?' }, signal).catch(() => {});
   assert.deepEqual(booked, [1, 1]);
 });
+
+test('cards, rules, plans, holograms, tutorials, pictures, phone talk and reworded typing: a late bill stays with the session that asked', async (t) => {
+  // Each part keeps its line to OpenAI to itself, so it is noted here as it is made.
+  const made = [], note = (file, name) => { const all = require(file), Kind = all[name]; all[name] = class extends Kind { constructor(o) { super(o); made.push([name, this]); } }; };
+  note('../src/main/text/once', 'Once');
+  note('../src/main/art/images', 'ImageMaker');
+  note('../src/main/tutorial/narrator', 'Narrator');
+  const b = await require('./all-parts').everyone(t, { bare: true, real: true }), { talk, agent, ctx } = b, { thrift } = agent, owners = new Map();
+  for (const part of ['learn', 'rules', 'buildplan', 'holo', 'tutorials', 'art']) {
+    made.length = 0;
+    // On its own once more, to know which line is whose. What else it does at the start is not looked at.
+    try { require('../src/main/parts/' + part)({ ...ctx, parts: { ...ctx.parts } }); } catch (e) { if (!made.length) throw e; }
+    owners.set(part, [...made]);
+  }
+  const booked = [];
+  talk.addCost = (usd, here, by, kind, session) => booked.push([usd > 0, kind, session]);
+  const late = async (what, kind, ask) => {
+    booked.length = 0;
+    const { session } = thrift;
+    await ask(() => { thrift.session = session + 1; });
+    assert.deepEqual(booked, [[true, kind, session]], what);
+  };
+  const line = (part, name) => owners.get(part).find(([n]) => n === name)[1];
+  const once = (part) => late(part, 'think', (wake) => {
+    const o = line(part, 'Once');
+    o.writer.sure = async (said, { onCost }) => { wake(); onCost(0.01, 'think'); return { text: '{}' }; };
+    return o.data('brief', {}, 'ask');
+  });
+  await once('learn');
+  await once('rules');
+  await once('buildplan');
+  await once('holo');
+  await once('tutorials');
+  await late('the voice of a tutorial', 'speak', (wake) => { const { voice } = line('tutorials', 'Narrator'), session = voice.session(); wake(); voice.emit('cost', 0.01, session); });
+  await late('art', 'picture', async (wake) => {
+    const fake = await require('./fake-images').start(), maker = line('art', 'ImageMaker');
+    process.env.BOB_API_BASE = fake.base;
+    maker.getKey = () => 'k';
+    try { const picture = maker.make({ prompt: 'A fox' }); wake(); await picture; } finally { delete process.env.BOB_API_BASE; await fake.close(); }
+  });
+  await late('talk', 'call', (wake) => {
+    const call = talk.live;
+    Object.assign(call, { may: () => true, Phone: class extends EventEmitter { start() { return new Promise(() => {}); } close() {} clock() { return 0; } } });
+    call.ring({ named: true });
+    const phone = call.ringing;
+    call.cancel();
+    wake();
+    phone.emit('seconds', 30);
+  });
+  await late('typing', 'think', (wake) => {
+    const { Typist } = require('../src/main/pen/typist'), typist = Object.create(Typist.prototype);
+    Object.assign(typist, { talk, agent, pen: { left: { rest: 'Some words.' }, emit() {} }, writer: () => ({ change: async (rest, wish, { onCost }) => { wake(); onCost(0.01, 'think'); throw new Error('that is all'); } }) });
+    return typist.reword('shorter').catch(() => {});
+  });
+});

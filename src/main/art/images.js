@@ -113,8 +113,9 @@ function post(path, body, key, { signal, onEvent, timeout = LONGEST_MS }) {
 const PNG = 'data:image/png;base64,', JPEG = 'data:image/jpeg;base64,';
 
 class ImageMaker {
-  constructor({ getKey, onCost = () => {} }) {
+  constructor({ getKey, onCost = () => {}, session }) {
     this.getKey = getKey;
+    this.session = session;
     this.onCost = onCost;
     this.denied = new Set(); // models this account may not use, until the key changes
     this.key = null;
@@ -140,7 +141,7 @@ class ImageMaker {
    */
   async make({ prompt, size = [1024, 1024], quality = 'medium', background = 'opaque', images = [], glances = GLANCES[quality] || 0 }, { signal, onPartial, agree, onCost = () => {} } = {}) {
     let tries = 0, bare = false;
-    const paid = (usd) => (onCost(usd), this.onCost(usd));
+    const session = this.session?.(), paid = (usd) => (onCost(usd), this.onCost(usd, session));
     for (;;) {
       const model = this.model;
       if (!model) throw new ApiError(this.key ? 'This OpenAI account cannot make pictures yet.' : 'There is no OpenAI key yet.', this.key ? 'noaccess' : 'nokey');

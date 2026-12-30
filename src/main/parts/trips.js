@@ -7,7 +7,7 @@ module.exports = (ctx, deps) => {
   const { talk } = ctx;
   let loaded, first;
   const keeper = () => loaded ||= require('../trips/keeper').keeper(ctx, deps);
-  const actions = ['view', 'parse', 'file', 'search', 'import', 'save', 'load', 'watch', 'check', 'quote', 'delete', 'cancel'];
+  const actions = ['view', 'parse', 'file', 'search', 'import', 'save', 'load', 'watch', 'follow', 'check', 'quote', 'delete', 'cancel'];
   const visit = page(ctx, 'trips', Object.fromEntries(actions.map((op) => [op, (data, check) => keeper().act(op, data, check)])),
     () => loaded?.close());
   voice(talk, 'trips', {

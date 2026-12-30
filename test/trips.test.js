@@ -274,6 +274,66 @@ test('travel day only, one alert for a change and no readings after disable', as
   await k.poll();
   assert.equal(calls.length, 4);
 });
+/** Trip Keeper opened again on what an older Bob had saved: checks that were agreed to for "each departure day". */
+async function older(t, options = {}) {
+  let time = today;
+  const f = fixture(t, options), { ctx, dir, act, save, k } = f, { calls } = connected(ctx), v = await save();
+  k.stop();
+  const file = path.join(dir, 'trips-private.json'), saved = JSON.parse(fs.readFileSync(file, 'utf8')), [row] = saved.accounts;
+  const { name, margin, legs } = JSON.parse(Buffer.from(row.secret, 'base64'));
+  row.watching = true;
+  row.secret = Buffer.from(JSON.stringify({ legs, name, margin, mailId: 'mail1', watching: true, checked: today - 3600000, report: '1 of 1 sources matched a flight.' })).toString('base64');
+  fs.writeFileSync(file, JSON.stringify(saved));
+  const next = keeper(ctx, { now: () => time });
+  t.after(next.stop);
+  return { ...f, calls, id: v.id, file, k: next, act: (op, data = {}) => next.act(op, data), at: (s) => (time = Date.parse(s)) };
+}
+// In New York the day ends at 04:00Z, and the flight lands at 07:00Z.
+const FLYING = '2027-06-04T05:00Z';
+test('an older approval for the departure day covers that day and nothing else, until they say yes to more', async (t) => {
+  const r = await older(t), { k, calls, approvals, at } = r;
+  assert.equal(k.view().watching, true, 'it goes on as it was');
+  assert.deepEqual([k.view().landing, k.view().offer], [false, true]);
+  await k.poll();
+  assert.equal(calls.length, 2, 'on the day itself');
+  at(FLYING);
+  await k.poll();
+  assert.equal(calls.length, 2, 'not after midnight, though it is in the air');
+  assert.equal(approvals.length, 0, 'and nothing pops up by itself');
+  const wide = await r.act('follow', { ...ref(k.view()), on: true });
+  assert.match(approvals[0].what, /until it has landed, read matching airline updates in traveler@example\.invalid every 15 minutes/);
+  assert.ok(approvals[0].how.local);
+  assert.deepEqual([wide.landing, wide.offer, wide.watching], [true, false, true]);
+  await k.poll();
+  assert.equal(calls.length, 4);
+});
+test('whoever wants no more than the departure day is asked once, also after a restart', async (t) => {
+  for (const [on, yes] of [[false, true], [true, false]]) {
+    const r = await older(t, { yes }), v = await r.act('follow', { ...ref(r.k.view()), on });
+    assert.deepEqual([v.landing, v.offer, v.watching, r.approvals.length], [false, false, true, on ? 1 : 0]);
+    r.k.stop();
+    const later = keeper(r.ctx, { now: () => Date.parse(FLYING) });
+    t.after(later.stop);
+    assert.equal(later.view().offer, false);
+    await later.poll();
+    assert.deepEqual(r.calls, []);
+    await later.act('follow', { ...ref(later.view()), on: true });
+    assert.equal(later.view().landing, false, 'nothing is widened that is not offered');
+  }
+  const cut = await older(t);
+  cut.ctx.agent.askApproval = async () => ({ yes: false, why: 'they pressed stop' });
+  assert.equal((await cut.act('follow', { ...ref(cut.k.view()), on: true })).offer, true, 'a question that was cut off is no answer');
+});
+test('checks that are switched on now are followed until the landing, and nothing is offered', async (t) => {
+  let time = today;
+  const { ctx, act, save, k, approvals } = fixture(t, {}, { now: () => time }), { calls } = connected(ctx);
+  const on = await act('watch', { ...ref(await save()), on: true, mailId: 'mail1' });
+  assert.deepEqual([on.landing, on.offer, approvals.length], [true, false, 1]);
+  const before = calls.length;
+  time = Date.parse(FLYING);
+  await k.poll();
+  assert.equal(calls.length, before + 2);
+});
 test('an offline page keeps the last report and clearly marks it stale', async (t) => {
   let available = true;
   const { save, act } = fixture(t, {}, { readStatus: async (leg) => {

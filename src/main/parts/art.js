@@ -155,7 +155,7 @@ module.exports = (ctx) => {
   const board = new Proxy({}, { get: (_, k) => (...a) => { const b = ctx.parts.canvas; if (!b?.[k]) throw new Error('the board is not available'); return b[k](...a); } });
   const heard = [];
   const later = { onAction: (fn) => heard.push(fn) };
-  const maker = new ImageMaker({ getKey: () => settings.key(), onCost: (usd) => talk.addCost(usd, true, null, 'picture') });
+  const maker = new ImageMaker({ getKey: () => settings.key(), session: () => ctx.agent.thrift?.session, onCost: (usd, session) => talk.addCost(usd, true, null, 'picture', session) });
   // Where a picture of theirs may be. The screen itself is looked at last, and only the window in front.
   const { input } = ctx;
   const sources = new Sources({

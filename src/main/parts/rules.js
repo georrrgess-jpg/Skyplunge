@@ -36,7 +36,7 @@ module.exports = (ctx) => {
 
   // Nobody asked for it just now, so it comes out of what the tasks may use in a day.
   const purse = () => parts.tasks?.inside?.list;
-  const once = new Once({ socket: agent.socket || socket, settings, spend: (usd, kind) => (talk.addCost(usd, true, null, kind), purse()?.spend(usd)) });
+  const once = new Once({ socket: agent.socket || socket, settings, session: () => agent.thrift?.session, spend: (usd, kind, session) => (talk.addCost(usd, true, null, kind, session), purse()?.spend(usd)) });
   const within = { data: async (...a) => {
     const spent = purse()?.spentToday() || 0, most = settings.get('budget');
     if (spent > 0 && most - spent < 0.01) throw new Error(`today’s limit of $${Number(most).toFixed(2)} for tasks and rules is used up. Raise it in the settings, or do this one tomorrow`);

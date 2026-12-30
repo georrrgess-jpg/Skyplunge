@@ -36,7 +36,7 @@ module.exports = function buildplanPart(ctx) {
   let last = null; // the request that was the last one about it
   const mine = () => (last = talk.request || 0);
   const near = () => !!holo().attention().near || (last !== null && (talk.request || 0) - last <= 1 && !ctx.parts.canvas?.attention?.().fresh);
-  const once = new Once({ socket: agent.socket, settings, spend: (usd, kind) => ((asked += usd), talk.addCost?.(usd, true, null, kind)) });
+  const once = new Once({ socket: agent.socket, settings, session: () => agent.thrift?.session, spend: (usd, kind, session) => ((asked += usd), talk.addCost?.(usd, true, null, kind, session)) });
   /** Inches where wood is sold in inches */
   const region = () => (/^(?:US|CA|LR)$/.test(app?.getLocaleCountryCode?.() || 'US') ? 'in' : 'cm');
   const caption = (text) => talk.emit?.('caption', { kind: 'done', text });

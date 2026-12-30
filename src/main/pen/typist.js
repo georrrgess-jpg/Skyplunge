@@ -152,11 +152,12 @@ class Typist {
     if (!writer) return ahead?.free(), { answer: 'I can’t reword text just now.' };
     this.asks?.abort();
     const mine = (this.asks = new AbortController());
+    const session = this.agent.thrift?.session;
     let usd = 0;
     this.pen.emit('moment');
     try {
       const signal = talk.stopped ? AbortSignal.any([talk.stopped.signal, mine.signal]) : mine.signal;
-      const out = await writer.change(rest, wish, { rich: true, signal, onCost: (n, kind) => ((usd += n), talk.addCost?.(n, true, talk.by || null, kind)) });
+      const out = await writer.change(rest, wish, { rich: true, signal, onCost: (n, kind) => ((usd += n), talk.addCost?.(n, true, talk.by || null, kind, session)) });
       if (signal.aborted) return { answer: '', usd };
       if (!out?.trim()) return { answer: 'I couldn’t change it like that. The text is as it was.', usd };
       if (!(ahead ? ahead.set(out) : pen.rewrite(out))) return { answer: 'By then it was typed already.', usd };
