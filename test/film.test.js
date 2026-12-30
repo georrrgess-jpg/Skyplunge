@@ -57,6 +57,13 @@ test('what makes no sense is said in words that can be mended', () => {
   const none = seen(); none.words = {}; assert.match(read('{"clips":[{"file":"c1"}],"captions":{"from":"speech"}}', none).bad.join(), /nothing that is said is known/);
 });
 
+test('what is plainly meant is taken as it is meant, instead of another paid turn', () => {
+  const a = cut({ shape: 'vertical', clips: ['a.mp4', { file: 'c2', start: 1, end: 3, cross: 'dissolve', gain: 'mute' }], titles: 'Hello', music: 'd.wav', voice: true });
+  assert.deepEqual([a.width, a.video.map((v) => v.media), a.video[1].cross.kind, a.titles[0].text, a.music[0].media], [1080, ['c1', 'c2'], 'dissolve', 'Hello', 'c4']);
+  const p = require('../src/main/craft/audio/plan').read('{"use": "talk.wav", "cut": [[1, 2]], "out": "mp3"}', { media: { a1: { id: 'a1', name: 'talk.wav', seconds: 60 } }, words: {} });
+  assert.deepEqual([p.bad, p.plan.use[0].file, p.plan.cut[0].to, p.plan.out.formats], [[], 'a1', 2, ['mp3']]);
+});
+
 test('pauses and ums go, and the jumps are hidden', () => {
   const c = cut({ clips: [{ file: 'c1' }], tighten: { longer: 0.8, keep: 0.2, fillers: true } });
   assert.equal(c.video.length, 3); assert.ok(c.frames / 25 < 20 - 1 - 2 - 1 + 0.7 && c.frames / 25 > 15.5, String(c.frames / 25));

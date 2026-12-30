@@ -30,8 +30,8 @@ You are a film editor. The clips are below with what was seen and measured, and 
   ],
   "over": [{"file": "c2", "from": 1, "to": 4, "clip": 1, "at": 2.0}],      // pictures over the main track while its sound goes on; silent unless "gain" is a number
   "titles": [{"text": "Beach day", "sub": "July", "clip": 1, "at": 0.3, "for": 3, "place": "centre", "colour": "#ffffff"}],   // centre, lower (name of a person or place), top
-  "music": [{"file": "m1", "from": 0, "at": 0, "to": null, "gain": -12, "duck": true, "fadeIn": 0.5, "fadeOut": 2.5}],
-  "beat": {"music": "m1", "every": 4},     // moves each cut to the nearest beat; every: 1 each beat, 2, 4 each bar
+  "music": [{"file": "c4", "from": 0, "at": 0, "to": null, "gain": -12, "duck": true, "fadeIn": 0.5, "fadeOut": 2.5}],
+  "beat": {"music": "c4", "every": 4},     // moves each cut to the nearest beat; every: 1 each beat, 2, 4 each bar
   "tighten": {"longer": 0.6, "keep": 0.25, "fillers": false, "zoom": true},     // cuts the pauses out of clips in which somebody speaks; fillers: ums too, if the words are known; zoom hides the jumps
   "captions": {"from": "speech", "burn": true},      // or {"from": "list", "list": [{"from": 0.5, "to": 2, "text": "…"}]} with seconds of the finished film. burn false: only an .srt file
   "markers": [{"clip": 1, "at": 0, "name": "Intro", "note": "", "colour": "blue"}],

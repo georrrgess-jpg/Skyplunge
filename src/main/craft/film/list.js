@@ -1,6 +1,7 @@
 'use strict';
 // Reads the lists that a model writes for a film or a recording: JSON, forgiving about commas and remarks and strict about everything
 // else. Each field is known by name, kind and range; what is not known is refused with words that say what there is.
+const path = require('path');
 
 /** @returns the object. Throws { mend: true } */
 function parse(source) {
@@ -27,6 +28,21 @@ function parse(source) {
 /** Seconds, also from "1:23.5" or "01:02:03". */
 const time = (v) => (typeof v === 'number' ? v : typeof v === 'string' && /^\s*(?:\d+:){0,2}\d+(?:\.\d+)?\s*s?\s*$/.test(v) ? v.replace(/s\s*$/, '').split(':').reduce((a, x) => a * 60 + Number(x), 0) : NaN);
 
+/** What is meant is plain, so it isn't worth another turn: one entry without its [ ], a file or a text alone, [from, to], and start and end. */
+const easy = (v, plan) => (typeof v === 'string' || (v && typeof v === 'object' && !Array.isArray(v)) ? [v] : v)?.map?.((x) => {
+  if (typeof x === 'string') return plan.file ? { file: x } : plan.text ? { text: x } : x;
+  if (Array.isArray(x)) return plan.from && x.length === 2 ? { from: x[0], to: x[1] } : x;
+  if (!x || typeof x !== 'object') return x;
+  const y = { ...x };
+  for (const [a, b] of [['start', 'from'], ['end', 'to']]) if (a in y && !(b in y) && plan[b] && !plan[a]) { y[b] = y[a]; delete y[a]; }
+  return y;
+}) ?? v;
+/** The files by their names, where the model has not written their short ones. */
+function byName(lists, media) {
+  const ids = Object.fromEntries(Object.values(media).map((m) => [m.name, m.id]));
+  for (const list of lists) for (const x of list || []) for (const k of ['file', 'sound']) if (typeof x?.[k] === 'string' && !Object.hasOwn(media, x[k])) x[k] = ids[path.basename(x[k])] || ids[x[k]] || x[k];
+}
+
 /**
  * Goes through an object by a plan of its fields and gives back a clean copy.
  * Kinds: ['num', from, to, default], ['time', default], ['text', letters, default], ['yes', default], ['one', [values], default], ['many', plan, most], ['some', plan] an object or
@@ -37,9 +53,9 @@ function clean(o, plan, bad, at = '') {
   if (!o || typeof o !== 'object' || Array.isArray(o)) { bad.push(`${at || 'The source'} has to be an object in { }`); return out; }
   for (const k of Object.keys(o)) if (!Object.hasOwn(plan, k)) bad.push(`“${where(k)}” is not known. There is ${Object.keys(plan).join(', ')}`);
   for (const [k, [kind, ...p]] of Object.entries(plan)) {
-    const v = Object.hasOwn(o, k) ? o[k] : undefined, none = v === undefined || v === null;
+    let v = Object.hasOwn(o, k) ? o[k] : undefined; const none = v === undefined || v === null;
     const def = (d) => { if (none && d === undefined) bad.push(`${where(k)} is missing`); return d; };
-    if (kind === 'many') { if (!none && !Array.isArray(v)) bad.push(`${where(k)} has to be a list in [ ]`); else if (v?.length > (p[1] || 400)) bad.push(`${where(k)} has more than ${p[1] || 400} entries`); out[k] = Array.isArray(v) ? v.slice(0, p[1] || 400).map((x, i) => clean(x, p[0], bad, `${where(k)}[${i}]`)) : []; }
+    if (kind === 'many') { if (!none) v = easy(v, p[0]); if (!none && !Array.isArray(v)) bad.push(`${where(k)} has to be a list in [ ]`); else if (v?.length > (p[1] || 400)) bad.push(`${where(k)} has more than ${p[1] || 400} entries`); out[k] = Array.isArray(v) ? v.slice(0, p[1] || 400).map((x, i) => clean(x, p[0], bad, `${where(k)}[${i}]`)) : []; }
     else if (kind === 'some') out[k] = none || v === false ? null : clean(v === true ? {} : v, p[0], bad, where(k));
     else if (none) out[k] = kind === 'num' ? def(p[2]) : kind === 'text' ? def(p[1]) : kind === 'one' ? def(p[1]) : kind === 'pair' ? def(p[2]) : def(p[0]);
     else if (kind === 'num') { const n = typeof v === 'string' && !p[3]?.includes(v) && v.trim() ? Number(v.replace(/\s*(?:db|lufs|hz|%|s|x)$/i, '')) : v; if (p[3]?.includes(n)) out[k] = n; else if (typeof n !== 'number' || !Number.isFinite(n) || n < p[0] || n > p[1]) { bad.push(`${where(k)} has to be a number from ${p[0]} to ${p[1]}${p[3] ? ` or ${p[3].map((x) => JSON.stringify(x)).join(', ')}` : ''}`); out[k] = p[2] ?? p[0]; } else out[k] = n; }
@@ -55,4 +71,4 @@ function clean(o, plan, bad, at = '') {
 
 const stamp = (t, dec = 0) => { const x = Math.max(0, t), h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), s = (dec ? (x % 60).toFixed(dec) : String(Math.floor(x % 60))).padStart(dec ? 3 + dec : 2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };
 
-module.exports = { parse, clean, time, stamp };
+module.exports = { parse, clean, byName, time, stamp };
