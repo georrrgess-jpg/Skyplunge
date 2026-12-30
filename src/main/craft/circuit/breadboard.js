@@ -79,7 +79,8 @@ function attempt(c, board, wide) {
     }
     const at = flat ? room(4) + 2 : room(1);
     if (flat) { for (const d of [-2, -1, 1, 2]) for (const h of 'tb') columns.add(h + (at + d)); }
-    const score = (n) => (signal(n) && wants(n) ? 2 : signal(n) ? 1 : 0), first = score(nets[0]) > score(nets[1]) ? 1 : 0; // what goes to the board is below
+    // Each leg on the side where the rest of its net is, so that few wires cross the gap; what goes to the board is below.
+    const pull = (n) => (!signal(n) ? 0 : (strip(n, 't').length ? 3 : 0) - (strip(n, 'b').length ? 3 : 0) - (wants(n) ? 2 : 1)), first = pull(nets[1]) > pull(nets[0]) ? 1 : 0;
     leg(place, [a, z][first], up + at, nets[first]);
     leg(place, [a, z][1 - first], down + at, nets[1 - first]);
     places.push(place);
@@ -115,6 +116,7 @@ function attempt(c, board, wide) {
   if (plus[1]) { const side = (n, x) => strip(n, x).length; if (side(plus[0], 't') + side(plus[1], 'b') > side(plus[0], 'b') + side(plus[1], 't')) Object.assign(rails, { '+b': plus[1], '+t': plus[0] }); }
 
   // ----- the wires -----
+  const spans = []; // [row, from, to] of the wires that lie along the rows
   const color = new Map(), palette = [...COLORS];
   const colorOf = (n) => { if (n === gnd || n.kind === 'gnd') return 'black'; if (n === plus[0]) return 'red'; if (n === plus[1]) return 'orange'; if (!color.has(n)) color.set(n, palette[color.size % palette.length]); return color.get(n); };
   const wire = (from, to, net) => { for (const h of [from, to]) if (where(board, h) && !h.includes('.')) put(h, `wire ${net.name}`, net); wires.push({ from, to, color: colorOf(net), net: net.name }); };
@@ -161,12 +163,14 @@ function attempt(c, board, wide) {
       if (rows) for (const r of rows) { // both ends in one row, and no leg in the way
         const [x, y] = [Number(from.slice(1)), Number(to.slice(1))];
         if ([x, y].some((q) => used.has(r + q) || covered.has(r + q))) continue;
+        if (spans.some(([w, l, h]) => w === r && l < y && h > x)) { pair ||= [r + x, r + y]; continue; }
         if (Array.from({ length: y - x - 1 }, (_, q) => r + (x + 1 + q)).some((h) => used.has(h) || covered.has(h))) { pair ||= [r + x, r + y]; continue; }
         pair = [r + x, r + y];
         break;
       }
       pair ||= [hole(from), hole(to)];
       if (!pair[0] || !pair[1]) throw new Full();
+      if (pair[0][0] === pair[1][0]) spans.push([pair[0][0], Number(pair[0].slice(1)), Number(pair[1].slice(1))]);
       wire(pair[0], pair[1], n);
       same.set(root(from), root(to));
     }
