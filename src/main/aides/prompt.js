@@ -38,7 +38,7 @@ What makes it good:
 - Say it no sharper than they did. “Another place” is not “another warehouse”, a boat is no sailing boat. Where a word can be read two ways (“Saturday at nine”), take the likelier for that kind of thing and list it in "assumed".
 - What somebody is not to know stays out altogether, also as “do not mention the …”: “give no reason” is enough, and no other reason is made up.
 - NEVER invent a fact about the user, the product or the topic. What is missing but not decisive: take the usual thing. What is missing and changes the result: let the prompt ask for it (“Before you start, ask me at most three questions about …”). Names and addresses for a letter are not asked for: the other side marks their places. The prompt itself has no gap such as [your name] for the user to fill in.
-- "assumed" has every guess that is in the prompt, and nothing that is not in it.
+- "assumed" has every guess that is in the prompt, and nothing that is not in it, the most doubtful first.
 - When two wishes collide (“in depth, in two sentences”, “half, but keep everything”), say which one wins and what may go, in the prompt and in "assumed".
 - Leave the work to the other side: no sample questions, claims, laws or explanations of your own, which may be wrong.
 - Limits that matter, each once, with numbers where possible (length, readers, budget, versions). A length only where the user gave one or the thing has a usual one, and with room for all that is asked. The form of the answer: what comes first, length, table or text.
@@ -98,12 +98,13 @@ function faults(p, { wish = '', given = '', aide = 'chatgpt', assumed = [] } = {
   if (/\b(?:I(?:'|’)?ll tip|\$\d+ tip|my (?:job|life) depends|or else|you will be penali[sz]ed)\b/i.test(p)) add('it threatens or bribes', 'leave it out', true);
   if ((p.match(/\b[A-Z]{4,}\b/g) || []).filter((w) => !known.includes(w) && /^(?:MUST|NEVER|ALWAYS|IMPORTANT|CRITICAL|ONLY|VERY|DON'?T)$/.test(w)).length > 1) add('it shouts', 'write it in normal letters, with the reason');
   const has = numbers(inFigures(known)), secret = hushed(wish).filter((w) => new RegExp(`\\b${w}\\b`, 'i').test(p));
-  if (secret.length) add(`it tells what somebody is not to know: ${secret.slice(0, 3).join(', ')}`, 'leave it out altogether, also in “do not mention”', true);
+  if (secret.length) add(`it tells what somebody is not to know: ${secret.slice(0, 3).join(', ')}`, 'leave it out altogether, also in “do not mention”: “give no reason” is enough', true);
   // “Seven in the evening” is 19:00; “nine” alone is not 21:00 unless the user is told of it.
   const late = [...p.matchAll(/\b(1[3-9]|2[0-3]):[0-5]\d\b/g)].map((m) => [m[0], Number(m[1]) - 12]).filter(([t, h]) => !known.includes(t) && !assumed.some((a) => a.includes(t)) && !new RegExp(`\\b(?:${h}|${Object.keys(SAID).find((w) => SAID[w] === h)})\\b[^.;,]{0,12}(?:evening|afternoon|night|p\\.?m)`, 'i').test(known));
   if (late.length) add(`it has times that nobody said like that: ${late.map(([t]) => t).join(', ')}`, 'take the hour as it was said, or put your reading of it under "assumed"', true);
   const year = new Date().getFullYear(), ago = /\b(?:years?|recent|new(?:est)?|latest|since)\b/i.test(wish);
-  const said = [...numbers(p)].filter((n) => !has.has(n) && !(ago && Math.abs(Number(n) - year) <= 10) && !(aide === 'suno' && /^19\d0$/.test(n)) && Number(n.replace(/,/g, '')) > 12);
+  const laws = new Set([...p.matchAll(/\b(?:Act|Law|Code|Regulations?),? \(?((?:19|20)\d\d)\b/g)].map((m) => m[1])); // the name of a law has its year in it
+  const said = [...numbers(p)].filter((n) => !has.has(n) && !laws.has(n) && !(ago && Math.abs(Number(n) - year) <= 10) && !(aide === 'suno' && /^19\d0$/.test(n)) && Number(n.replace(/,/g, '')) > 12);
   // A length in words or a shape of a picture is a decision and no invented fact.
   const made = said.filter((n) => !new RegExp(`(?:--\\w+ |\\d:)?${n.replace(/[.]/g, '\\.')}(?:\\s*(?:-|–|to)\\s*\\d+)?\\s*(?::\\d|words?|letters|characters|sentences|lines|minutes?|seconds?|pages?|bpm|px|pixels|mm|fps|points|times|runs|euros? for|%? of the (?:text|answer))|--\\w+ \\d*:?${n}\\b|(?:words?|letters|bpm).{0,12}${n}`, 'i').test(p) && !assumed.some((a) => a.includes(n)));
   if (made.length) add(`it has numbers that nobody gave: ${made.slice(0, 4).join(', ')}`, 'take them out, or put them under "assumed" if they are your decision', true);
@@ -176,6 +177,9 @@ async function write({ wish, aide, kind, given = '', known = '', was = '', ask =
     wrong = grave(r.faults);
     if (!wrong.length) break;
   }
+  // Twice asked and still there: a sentence that only says what is not to be mentioned can go without a loss.
+  if (best) for (const w of hushed(wish)) best.prompt = best.prompt.replace(new RegExp(`(?:^|(?<=[.!?\\n])) ?(?=[^.!?\\n]*\\b(?:not|n['’]t|never|without|avoid)\\b)[^.!?\\n]*\\b${w}\\b[^.!?\\n]*[.!?]?`, 'gi'), '').trim();
+  if (best) best.faults = faults(best.prompt, { ...about, assumed: best.assumed });
   if (best && g.cut) best.attach = [...best.attach, 'the whole text as a file, as it is too long for the box'];
   return best || fallback();
 }
