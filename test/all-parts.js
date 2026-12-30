@@ -85,6 +85,8 @@ async function everyone(t, options) {
   add('drive');
   add('crew');
   add('craft');
+  add('critic');
+  add('producer');
   add('formulas');
   add('deck');
   add('desk');
@@ -135,6 +137,7 @@ async function everyone(t, options) {
   add('numbers');
   add('ocr');
   add('office');
+  add('photoshop');
   add('own');
   add('paperwork');
   add('pc');
@@ -158,6 +161,7 @@ async function everyone(t, options) {
   add('sidekick');
   add('signals');
   add('skills');
+  add('slides');
   add('spaces');
   add('speech');
   add('study-guides');
@@ -178,6 +182,7 @@ async function everyone(t, options) {
   add('web');
   add('workspace');
   add('writing');
+  add('projects');
   add('proof');
   add('templates');
   // A request containing a personal answer now has its own route before

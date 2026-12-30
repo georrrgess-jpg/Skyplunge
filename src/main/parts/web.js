@@ -107,8 +107,8 @@ module.exports = (ctx) => {
       await allowed(signal);
       signal.throwIfAborted();
       if (session !== thrift.session) throw new Error('The previous session ended.');
-      const { model } = thrift.pick({ asked, stuck, strong: stuck >= 2 });
-      const request = { model, store: false, service_tier: 'default', ...body };
+      // A body may be made anew for each try, as what OpenAI does not take is left out then, and may name its own model.
+      const request = { model: thrift.pick({ asked, stuck, strong: stuck >= 2 }).model, store: false, service_tier: 'default', ...(typeof body === 'function' ? body() : body) }, { model } = request;
       let all = '', billed = false;
       const charge = (r) => {
         billed = true;

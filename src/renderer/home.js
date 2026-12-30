@@ -85,6 +85,7 @@ const PAGES = [
   { name: 'compare-tabs', title: 'Compare tabs', icon: 'compare-tabs', at: 'automate', words: 'compare open tabs options deals links prices cheaper products plans jobs flats' },
   { name: 'webtable', title: 'Table from a website', icon: 'webtable', at: 'automate', words: 'website list to table scrape extract web page rows columns shops jobs results export excel csv google sheets monitor what is new' },
   { name: 'finish', title: 'Fill in the rest', icon: 'finish', at: 'automate', words: 'finish it you start he finishes learn examples table list folder spreadsheet patterns' },
+  { name: 'studio', title: 'Studio', icon: 'studio', of: 'crew', leaf: 'Studio', words: 'make create things 3D model beat music song poster picture film slides circuit Blender versions score critic programs made' },
   { name: 'review', title: 'Show me first', icon: 'review', of: 'crew', words: 'review preview plan changes approve check before' },
   { name: 'web', title: 'Background browser', icon: 'globe', of: 'crew', leaf: 'Browser', words: 'web internet research look up results sign-ins signed in' },
   { name: 'learned', title: 'What I’ve learned', icon: 'bulb', of: 'memory', leaf: 'What I’ve learned', words: 'lessons corrections mistakes tricks' },
@@ -237,7 +238,8 @@ async function go(name, part, { to = null } = {}) {
   if (!page || document.querySelector('dialog[open]:not(.figure-large)')) return false; // a drawing that was made larger holds nothing that could be lost, and goes with its page
   if (page.to) return go(...page.to.split('#'), { to });
   // An active job, opened from the toolbar, is the one to watch in the Workshop.
-  if (name === 'crew' && typeof part === 'string') part = { open: part };
+  // One thing in the Studio, or its programs, are named in the same way.
+  if (['crew', 'studio'].includes(name) && typeof part === 'string') part = { open: part };
   if (page.panel) {
     names(false);
     return ask('start', 'tasks', part).then(() => true, (e) => { ui.toast(e.message); return false; });

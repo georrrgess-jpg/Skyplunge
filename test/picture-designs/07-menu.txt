@@ -1,0 +1,29 @@
+request: a menu for my cafe Little Fern, A4. Breakfast: porridge with pear 7.50, eggs on rye 9, mushroom toast 10.50. Lunch: lentil soup 8, beet salad 11, fish of the day 16. Drinks: filter coffee 3.50, flat white 4, mint tea 3.20, elderflower soda 4.50
+title: Little Fern menu
+options: size=a4
+<style>
+.fern{position:absolute;right:-7cqw;top:-3cqh;height:46cqh;width:52cqw}
+.item{display:flex;justify-content:space-between;gap:4cqmin;padding:1.25cqmin 0;font-size:3.1cqmin;font-weight:450}
+h2{font-size:6.6cqmin;font-weight:400;margin-bottom:1.6cqmin}
+.cols{display:grid;grid-template-columns:1fr 1fr;column-gap:9cqmin;row-gap:6cqmin}
+</style>
+<page palette="sage" fonts="Instrument Serif + Onest" ground="#f4f1e6" ink="#22332a" accent="#4d7358">
+<svg class="fern" data-layer="Fern" viewBox="0 0 300 420">
+<defs><path id="l" d="M0 0C14 -20 52 -30 92 -22C62 -2 28 8 0 0Z"/></defs>
+<path d="M214 430C206 300 178 170 96 40" fill="none" stroke="#4d7358" stroke-width="4"/>
+<g fill="#4d7358">
+<use href="#l" transform="translate(211 400) rotate(-14) scale(1.35)"/><use href="#l" transform="translate(206 356) rotate(-18) scale(1.3)"/><use href="#l" transform="translate(199 312) rotate(-22) scale(1.22)"/><use href="#l" transform="translate(190 268) rotate(-26) scale(1.12)"/><use href="#l" transform="translate(178 224) rotate(-31) scale(1)"/><use href="#l" transform="translate(164 182) rotate(-36) scale(.86)"/><use href="#l" transform="translate(148 142) rotate(-41) scale(.7)"/><use href="#l" transform="translate(131 106) rotate(-46) scale(.54)"/><use href="#l" transform="translate(114 72) rotate(-52) scale(.4)"/>
+</g>
+<g fill="#86a686">
+<use href="#l" transform="translate(211 400) rotate(172) scale(1.35 -1.35)"/><use href="#l" transform="translate(206 356) rotate(168) scale(1.3 -1.3)"/><use href="#l" transform="translate(199 312) rotate(164) scale(1.22 -1.22)"/><use href="#l" transform="translate(190 268) rotate(160) scale(1.12 -1.12)"/><use href="#l" transform="translate(178 224) rotate(156) scale(1 -1)"/><use href="#l" transform="translate(164 182) rotate(152) scale(.86 -.86)"/><use href="#l" transform="translate(148 142) rotate(148) scale(.7 -.7)"/><use href="#l" transform="translate(131 106) rotate(144) scale(.54 -.54)"/><use href="#l" transform="translate(114 72) rotate(140) scale(.4 -.4)"/>
+</g>
+</svg>
+<div class="margin" style="--m:8cqmin">
+<h1 class="tight" data-layer="Name" style="font-size:25cqmin;line-height:.8;font-weight:400">Little<br>Fern</h1>
+<div class="cols push num" data-layer="Dishes">
+<section><h2>Breakfast</h2><p class="item"><span>Porridge with pear</span><span>7.50</span></p><p class="item"><span>Eggs on rye</span><span>9.00</span></p><p class="item"><span>Mushroom toast</span><span>10.50</span></p></section>
+<section><h2>Drinks</h2><p class="item"><span>Filter coffee</span><span>3.50</span></p><p class="item"><span>Flat white</span><span>4.00</span></p><p class="item"><span>Mint tea</span><span>3.20</span></p><p class="item"><span>Elderflower soda</span><span>4.50</span></p></section>
+<section><h2>Lunch</h2><p class="item"><span>Lentil soup</span><span>8.00</span></p><p class="item"><span>Beet salad</span><span>11.00</span></p><p class="item"><span>Fish of the day</span><span>16.00</span></p></section>
+</div>
+</div>
+</page>

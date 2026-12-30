@@ -23,6 +23,7 @@ const DEFAULTS = {
   critic: 'auto', // auto | strict | off: how often a thing that he makes is sent back until it is good, see critic/; auto goes by the pace
   craftOk: [], // programs that he may start out of sight, once they have said yes: ['blender']
   craftPlaces: {}, // where one of them is, when he does not find it: { blender: 'D:\\Tools\\blender.exe' }
+  craftOpen: false, // whether a finished thing opens by itself, on top of what they are doing
   scholarTold: false, // has been told what goes out when papers are looked for, see parts/scholar.js
   quicker: false, // count which buttons with keys of their own are pressed, and show the keys; see parts/quicker.js
   callMe: 'word', // how he tells that a job is done: 'word', 'sound' or 'light'; see parts/times.js

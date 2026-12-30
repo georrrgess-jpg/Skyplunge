@@ -1,0 +1,62 @@
+theme: forest
+size: 4:3
+accent: 8A3B12
+title: Sorting with fewer steps
+== cover
+title: Sorting with fewer steps
+sub: How merge sort works, and when it wins
+by: Computer science, year 11
+== code
+title: Merge sort splits, then zips
+say: Each level looks at every number once. There are **log n** levels.
+> def sort(a):
+>     if len(a) < 2:
+>         return a
+>     m = len(a) // 2
+>     left, right = sort(a[:m]), sort(a[m:])
+>     out = []
+>     while left and right:
+>         out.append((left if left[0] < right[0] else right).pop(0))
+>     return out + left + right
+== points
+title: Three things decide which sort to take
+art: contours
+- How many numbers there are
+- Whether they are nearly sorted already
+- Whether there is room for a copy
+== matrix
+title: Take the sort that fits the data
+x: few numbers -> many numbers
+y: random -> nearly sorted
+mark: 2
+# Insertion
+Quick and simple
+# Timsort
+Finds runs that are already there
+# Any
+It does not matter
+# Merge or quick
+Splitting pays off
+== timeline
+title: Sorting is older than computers
+- 1890 | Punch cards | The US census is sorted by machine
+- 1945 | Merge sort | Described for the first stored programs
+- 1961 | Quicksort | Still in most libraries
+- 2002 | Timsort | Made for real data
+== plan
+title: What we do this week
+- Mon | Cards | Sort 32 cards by hand and count the steps
+- Wed | Code | Write merge sort in pairs
+- Fri | Race | Measure 10,000 numbers
+== picture
+picture: Two hands sorting playing cards on a desk
+== table
+title: Merge sort does not mind bad luck
+mark: Merge
+| Sort | Best | Usual | Worst | Extra room |
+| Insertion | n | n^2^ | n^2^ | none |
+| Quick | n log n | n log n | n^2^ | little |
+| Merge | n log n | n log n | n log n | n |
+== sources
+- Knuth, D. (1998) | The Art of Computer Programming, vol. 3
+- Course script, chapter 7

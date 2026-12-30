@@ -1,0 +1,16 @@
+{ "genre": "techno", "tempo": 134, "key": "F minor", "chords": "Fm | Fm | Fm | Fm",
+ "tracks": {
+  "drums": { "kit": "909", "patterns": {
+    "a": { "kick": "X...X...X...X...", "hat": "..x...x...x...x.", "clap": "....o.......o...", "perc": "...o..o....o.o.." },
+    "b": { "kick": "X...X...X...X...", "openhat": "..x...x...x...x.", "ride": "x...x...x...x...", "clap": "....x.......x...", "perc": "...o..o....o.o..", "hat": "xoxoxoxoxoxoxoxo" } } },
+  "rumble": { "sound": "sub bass", "duck": 0.8, "reverb": 0.1, "patterns": { "a": ".:1 1:1 1:1 1:1 .:1 1:1 1:1 1:1 .:1 1:1 1:1 1:1 .:1 1:1 1:1 1:1" } },
+  "acid": { "sound": "acid bass", "octave": 1, "patterns": { "a": "f2:1 f3:1! .:1 f2:1 ab2:1~ f2:1 .:1 eb3:1! f2:1 .:1 f3:1 c3:1~ .:1 f2:1 gb2:1! f2:1" } },
+  "stab": { "sound": "house stab", "delay": 0.5, "reverb": 0.5, "patterns": { "a": ".:6 [f4 ab4 c5]:2* .:8 | .:16" } },
+  "drone": { "sound": "dark pad", "patterns": { "a": "[f3 c4]:16" } } },
+ "sections": [
+  { "name": "Intro", "bars": 8, "play": { "drums": "a -clap -perc", "drone": "a" } },
+  { "name": "Build", "bars": 8, "play": { "drums": "a", "rumble": "a", "acid": "a" }, "auto": { "acid": { "cutoff": [250, 3500] } }, "fx": "riser" },
+  { "name": "Peak", "bars": 16, "play": { "drums": "b", "rumble": "a", "acid": "a", "stab": "a" }, "fx": "crash" },
+  { "name": "Break", "bars": 8, "play": { "drone": "a", "stab": "a" }, "fx": "downlifter riser4" },
+  { "again": "Peak", "name": "Peak 2", "play": { "drone": "a" } },
+  { "name": "Out", "bars": 4, "play": { "drums": "a -clap" } } ] }

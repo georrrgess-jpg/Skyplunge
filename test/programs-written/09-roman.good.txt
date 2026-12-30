@@ -1,0 +1,248 @@
+request: python library for roman numerals with unittest please
+title: Roman Numeral Library
+options: kind=tool, main=roman.py
+````
+=== roman.py ===
+"""Roman numerals: numbers to numerals and back.
+
+>>> to_roman(2024)
+'MMXXIV'
+>>> from_roman('MMXXIV')
+2024
+"""
+import re
+
+__all__ = ["MAX", "MIN", "Roman", "from_roman", "is_roman", "to_roman"]
+
+MIN, MAX = 1, 3999  # there was no zero, and four thousand needs signs that no keyboard has
+
+_VALUES = (
+    (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"),
+    (100, "C"), (90, "XC"), (50, "L"), (40, "XL"),
+    (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"),
+)
+# Only the one right way to write a number: IV and not IIII, XCIX and not IC.
+_RIGHT = re.compile(r"M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})", re.ASCII)
+
+
+def to_roman(number: int) -> str:
+    """Write a whole number from 1 to 3999 as a Roman numeral.
+
+    Raises TypeError for what is not a whole number, ValueError outside of 1 to 3999.
+    """
+    if isinstance(number, bool) or not isinstance(number, int):
+        raise TypeError(f"only whole numbers can be written in Roman numerals, not {number!r}")
+    if not MIN <= number <= MAX:
+        raise ValueError(f"Roman numerals go from {MIN} to {MAX}, not {number}")
+    parts = []
+    for value, sign in _VALUES:
+        count, number = divmod(number, value)
+        parts.append(sign * count)
+    return "".join(parts)
+
+
+def from_roman(text: str) -> int:
+    """Read a Roman numeral. Small letters and spaces around it are fine.
+
+    Raises TypeError for what is not a text, ValueError for what is no right numeral.
+    """
+    if not isinstance(text, str):
+        raise TypeError(f"a Roman numeral is a text, not {text!r}")
+    numeral = text.strip().upper()
+    if not numeral or not _RIGHT.fullmatch(numeral):
+        raise ValueError(f"{text!r} is not a Roman numeral{_hint(numeral)}")
+    total = at = 0
+    for value, sign in _VALUES:
+        while numeral.startswith(sign, at):
+            total += value
+            at += len(sign)
+    return total
+
+
+def is_roman(text: object) -> bool:
+    """Whether a text is a rightly written Roman numeral."""
+    try:
+        from_roman(text)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _hint(numeral: str) -> str:
+    """How it was probably meant, for the error message."""
+    worth = {sign: value for value, sign in _VALUES if len(sign) == 1}
+    if not numeral or any(sign not in worth for sign in numeral):
+        return ""
+    values = [worth[sign] for sign in numeral]
+    total = sum(-v if any(v < later for later in values[i + 1:i + 2]) else v for i, v in enumerate(values))
+    return f", did you mean {to_roman(total)} ({total})?" if MIN <= total <= MAX else ""
+
+
+class Roman(int):
+    """A whole number that shows itself as a Roman numeral.
+
+    >>> Roman("XIV") + 1
+    Roman('XV')
+    """
+
+    def __new__(cls, value):
+        if isinstance(value, str):
+            value = from_roman(value)
+        to_roman(value)  # raises for what cannot be written
+        return super().__new__(cls, value)
+
+    def __str__(self):
+        return to_roman(int(self))
+
+    def __repr__(self):
+        return f"Roman('{self}')"
+
+    def __format__(self, spec):
+        """f'{Roman(4):>5}' fills up the numeral, f'{Roman(4):d}' gives the number."""
+        return format(int(self), spec) if spec.endswith(tuple("bcdoxXneEfFgG%")) else format(str(self), spec)
+
+    def __add__(self, other):
+        return self._result(int.__add__(self, other))
+
+    def __sub__(self, other):
+        return self._result(int.__sub__(self, other))
+
+    def __mul__(self, other):
+        return self._result(int.__mul__(self, other))
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    @staticmethod
+    def _result(value):
+        return value if value is NotImplemented else Roman(value)
+
+
+def main(arguments):
+    """python roman.py 2024 XIV: turns each one into the other kind."""
+    if not arguments or arguments[0] in ("-h", "--help"):
+        print("Usage: python roman.py NUMBER_OR_NUMERAL …\nExample: python roman.py 2024 MCMXCIX")
+        return 0 if arguments else 2
+    wrong = 0
+    for word in arguments:
+        try:
+            print(f"{word} = {to_roman(int(word)) if re.fullmatch(r'-?[0-9]+', word) else from_roman(word)}")
+        except ValueError as error:
+            wrong = 1
+            print(f"{word}: {error}")
+    return wrong
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(main(sys.argv[1:]))
+=== test_roman.py ===
+import doctest
+import unittest
+
+import roman
+from roman import Roman, from_roman, is_roman, to_roman
+
+KNOWN = {
+    1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 8: "VIII", 9: "IX", 10: "X", 14: "XIV", 19: "XIX", 40: "XL", 44: "XLIV",
+    49: "XLIX", 50: "L", 90: "XC", 99: "XCIX", 100: "C", 400: "CD", 444: "CDXLIV", 500: "D", 888: "DCCCLXXXVIII", 900: "CM",
+    1000: "M", 1066: "MLXVI", 1666: "MDCLXVI", 1984: "MCMLXXXIV", 1999: "MCMXCIX", 2024: "MMXXIV", 3999: "MMMCMXCIX",
+}
+
+
+class ToRoman(unittest.TestCase):
+    def test_known_numbers(self):
+        for number, numeral in KNOWN.items():
+            with self.subTest(number=number):
+                self.assertEqual(to_roman(number), numeral)
+
+    def test_outside_of_the_range(self):
+        for number in (0, -1, 4000, 10**9):
+            with self.subTest(number=number), self.assertRaisesRegex(ValueError, "1 to 3999"):
+                to_roman(number)
+
+    def test_only_whole_numbers(self):
+        for wrong in (1.0, "5", None, True, [1]):
+            with self.subTest(wrong=wrong), self.assertRaises(TypeError):
+                to_roman(wrong)
+
+
+class FromRoman(unittest.TestCase):
+    def test_known_numerals(self):
+        for number, numeral in KNOWN.items():
+            with self.subTest(numeral=numeral):
+                self.assertEqual(from_roman(numeral), number)
+
+    def test_there_and_back_for_every_number(self):
+        for number in range(roman.MIN, roman.MAX + 1):
+            self.assertEqual(from_roman(to_roman(number)), number)
+
+    def test_small_letters_and_spaces_around(self):
+        self.assertEqual(from_roman(" mcmXcix\n"), 1999)
+
+    def test_wrongly_written(self):
+        for wrong in ("", "  ", "IIII", "VV", "IC", "XM", "VX", "IXI", "IVI", "MMMM", "X I", "ABC", "12", "Ⅳ", "I\nI"):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                from_roman(wrong)
+
+    def test_the_message_says_what_was_meant(self):
+        with self.assertRaisesRegex(ValueError, r"did you mean IV \(4\)"):
+            from_roman("IIII")
+        with self.assertRaisesRegex(ValueError, r"did you mean XCIX \(99\)"):
+            from_roman("IC")
+
+    def test_only_texts(self):
+        for wrong in (None, 5, b"X"):
+            with self.subTest(wrong=wrong), self.assertRaises(TypeError):
+                from_roman(wrong)
+
+
+class IsRoman(unittest.TestCase):
+    def test_says_yes_or_no_and_never_raises(self):
+        self.assertTrue(is_roman("MMXXIV"))
+        for wrong in ("MMXXIIII", "", None, 4):
+            self.assertFalse(is_roman(wrong))
+
+
+class RomanNumber(unittest.TestCase):
+    def test_counts_and_shows_itself(self):
+        self.assertEqual(str(Roman("XIV") + 1), "XV")
+        self.assertEqual(str(2 + Roman(3)), "V")
+        self.assertEqual(repr(Roman(9) * 2), "Roman('XVIII')")
+        self.assertEqual(Roman("X"), 10)
+        self.assertEqual(sorted([Roman("IX"), Roman("V")]), [5, 9])
+
+    def test_cannot_leave_the_range(self):
+        with self.assertRaises(ValueError):
+            Roman(5) - 5
+        with self.assertRaises(ValueError):
+            Roman("MMMCMXCIX") + 1
+
+    def test_format(self):
+        self.assertEqual(f"{Roman(4):>5}|{Roman(4):d}|{Roman(4)}", "   IV|4|IV")
+
+
+def load_tests(loader, tests, ignore):
+    """The examples in the documentation have to be true as well."""
+    tests.addTests(doctest.DocTestSuite(roman))
+    return tests
+
+
+if __name__ == "__main__":
+    unittest.main()
+=== README.md ===
+# Roman numerals
+
+```python
+from roman import to_roman, from_roman, is_roman, Roman
+
+to_roman(2024)       # 'MMXXIV'
+from_roman("mcmxcix")  # 1999
+is_roman("IIII")     # False, only the right way of writing counts
+Roman("XIV") + 1     # Roman('XV')
+```
+
+Numbers from 1 to 3999. Whatever is outside raises a `ValueError`, whatever is no number or text a `TypeError`; for a wrong numeral the message says what was probably meant.
+
+`python roman.py 2024 XIV` turns numbers and numerals into each other. `python -m unittest` runs the tests. Python 3.8 or newer, nothing to install.
+````

@@ -1,0 +1,69 @@
+theme: slate
+footer: Robotics club, autumn meeting
+date: 6 October 2026
+by: Robotics club
+
+== cover
+title: One robot, one season, eleven weeks
+sub: Autumn meeting
+
+== agenda
+title: What we do in the next hour
+- Where the club stands
+- This season’s task
+- Who builds what
+- Money
+- Dates
+- Open questions
+
+== figures
+title: We have never been so many
+- 23 | members | 14 last year
+- 9 | of them new
+- 3 | teams at the regional final
+
+== flow
+title: The robot has to do four things without help
+- Start -> Find the cube -> Pick it up -> Drive to the goal -> Drop it
+- Drop it -> Find the cube | until time runs out
+
+== tree
+title: Three teams share the work
+- Robot 2026
+  - Mechanics | led by Noor
+    - Chassis
+    - Gripper
+  - Electronics | led by Finn
+    - Motors
+    - Sensors
+  - Software | led by Aylin
+    - Vision
+    - Driving
+
+== chart
+title: The gripper is the biggest item in the budget
+source: Budget of the club, October 2026
+kind: bar
+unit: €
+mark: Gripper and servos
+| Item | Cost
+| Gripper and servos | 340
+| Motors | 260
+| Camera | 120
+| Metal and screws | 95
+| Travel | 180
+say: €995 in all. The school pays 600, so we still look for *395*.
+
+== timeline
+title: Four dates that cannot move
+mark: 12 Dec
+- 20 Oct | Drawings done | All parts ordered
+- 17 Nov | First drive | Without gripper
+- 1 Dec | Full run | Two minutes, no hands
+- 12 Dec | Regional final | Bus leaves at 7:00
+
+== points
+title: Before you go home today
+- Put your name down for one team
+- Bring your laptop next Tuesday
+- Ask at home: who knows a sponsor?

@@ -1,0 +1,48 @@
+theme: forest
+size: a1
+
+== poster
+title: Hedgerows double the number of wild bee species on farms
+by: A. Lindqvist, R. Osei, M. Haddad
+sub: Department of Landscape Ecology
+say: One hundred metres of hedge do more for wild bees than one hectare of flower strip.
+source: Funded by the Regional Biodiversity Programme. Data and code: doi.org/10.0000/example. All figures are means with 28 farms.
+# Why hedgerows?
+Wild bees pollinate two thirds of all crops, and they are in decline. Farms are asked to sow flower strips, which bloom for eight weeks. Hedges bloom from March to September and offer places to nest.
+# What we asked
+- Do farms with hedges have more species?
+- How far from the hedge does the effect reach?
+- What matters more, length or age?
+# Methods
+- 28 farms | in pairs of the same size, soil and crops
+- Transects | 100 m walks, six times between March and September 2025
+- Identification | 11,482 bees, 97% to species
+# More hedge, more species
+kind: scatter trend
+y: Species per farm
+| Hedge in m per ha | Species
+| 0 | 14
+| 12 | 17
+| 25 | 21
+| 38 | 24
+| 51 | 29
+| 64 | 30
+| 80 | 36
+| 95 | 37
+Each additional 10 m per hectare adds 2.5 species.
+# The effect fades after 300 m
+kind: column
+mark: 0 m
+| Distance | Bees per walk
+| 0 m | 41
+| 100 m | 33
+| 200 m | 24
+| 300 m | 13
+| 500 m | 11
+# Old hedges are better
+figure: 2.1× | as many nests in hedges older than 20 years as in young ones
+Dead wood and bare soil at the foot of old hedges are what nesting bees look for.
+# What it means
+- Keep | old hedges before planting new ones
+- Connect | no field centre further than 300 m from a hedge
+- Pay | by length and age, not by area

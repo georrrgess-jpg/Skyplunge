@@ -1,0 +1,17 @@
+{ "genre": "rock", "tempo": 132, "key": "E minor",
+ "chords": { "verse": "E5 | G5 | D5 | A5", "chorus": "C5 | G5 | D5 | E5" },
+ "tracks": {
+  "drums": { "kit": "rock", "patterns": {
+    "a": { "kick": "X.....x.X.......|X..x..x.X.x.....", "snare": "....X.......X...", "hat": "X.x.X.x.X.x.X.x." },
+    "c": { "kick": "X.....x.X.x.....", "snare": "....X.......X...", "crash": "X...............|................", "ride": "x.x.x.x.x.x.x.x." } } },
+  "bass": { "sound": "pick bass", "patterns": { "a": "auto eighths" } },
+  "rhythm": { "sound": "distorted guitar", "patterns": { "a": "x:2* x:2* x:4 .:2 x:2* x:4", "c": "x:12 x:4" } },
+  "clean": { "sound": "clean guitar", "patterns": { "a": "auto arp8" } },
+  "solo": { "sound": "lead guitar", "patterns": { "a": "e5:4 g5:4 b5:6 a5:2 | g5:8 d5:8 | f#5:4 a5:4 d6:6 b5:2 | b5:14 .:2" } } },
+ "sections": [
+  { "name": "Intro", "bars": 4, "chords": "verse", "play": { "clean": "a" }, "fx": "stop" },
+  { "name": "Verse", "bars": 8, "chords": "verse", "play": { "drums": "a", "bass": "a", "rhythm": "a" }, "fill": true, "fx": "crash" },
+  { "name": "Chorus", "bars": 8, "chords": "chorus", "play": { "drums": "c", "bass": "a", "rhythm": "c", "solo": "a" }, "fill": true },
+  { "again": "Verse", "name": "Verse 2", "play": { "clean": "a" } },
+  { "again": "Chorus", "name": "Chorus 2" },
+  { "name": "End", "bars": 2, "chords": "E5", "play": { "rhythm": "c", "bass": "auto root" }, "fx": "crash" } ] }
