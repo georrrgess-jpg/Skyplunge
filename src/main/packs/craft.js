@@ -4,7 +4,7 @@
 const pack = (module.exports = {
   craft: null, // from ../parts/craft
   order: 73,
-  when: { test: (text) => !!pack.craft?.here().length && /\b(?:3-?d|blender|model|render|animat\w+|beat|song|melody|track|music|midi|drums?|audio|podcast|poster|flyer|logo|banner|photo|picture|image|slides?|deck|presentation|video|clip|subtitles?|circuit|arduino|stl|print|notebook|jupyter|latex|paper|chart|plot|flash ?cards|anki|website|app|game|character|asset)\b/i.test(text) },
+  when: { test: (text) => !!pack.craft?.here().length && /\b(?:3-?d|blender|model|render|animat\w+|beat|song|melody|track|music|midi|drums?|audio|podcast|poster|flyer|logo|banner|photo|picture|image|slides?|deck|presentation|video|clip|subtitles?|circuit|arduino|stl|print|notebook|jupyter|latex|paper|chart|plot|flash ?cards|anki|web ?(?:site|page|app)|app|game|python|scripts?|character|asset)\b/i.test(text) },
   get section() {
     return `craft TOOL: REQUEST   a specialist makes it from the inside, without any window, while you or the user go on, and puts the files into Documents\\Bob. Several run side by side. Say all that is known about what they want, also what it is for. Much better than clicking it together yourself. It tells by itself when it is ready; \`gather\` if you need it now.
 TOOL: ${pack.tools()}`;

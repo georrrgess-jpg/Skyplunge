@@ -21,6 +21,13 @@ const EMPTY = [
   [/\bcoming soon\b|\bplaceholder (?:text|image|content)\b/i, 'has a placeholder in it; make it whole or leave it out'],
 ];
 const OUTSIDE = /<(?:script|img|iframe|video|audio|source|link)\b[^>]*?\b(?:src|href)\s*=\s*["']?((?:https?:)?\/\/[^"'\s>]+)|@import\s+(?:url\()?["']?((?:https?:)?\/\/[^"')\s]+)|url\(\s*["']?((?:https?:)?\/\/[^"')\s]+)/gi;
+const CALLS = /\b(?:fetch|WebSocket|EventSource|sendBeacon|importScripts|\.open)\(\s*(?:['"`]\w+['"`]\s*,\s*)?['"`]((?:https?|wss?):\/\/[^'"`\s]+)/g;
+// What a script does besides reckoning, for whoever is going to start it
+const DEEDS = [
+  ['deletes files for good', /\bos\.(?:remove|unlink|rmdir|removedirs)\b|\.unlink\(|\brmtree\b|\b(?:unlink|rm|rmdir)(?:Sync)?\(|\bRemove-Item\b/],
+  ['goes to the internet', /\burllib\.request\b|\bhttp\.client\b|\bimport (?:requests|socket|smtplib|ftplib)\b|\brequire\(['"](?:node:)?(?:https?|net|http2)['"]\)|\bfetch\(|\bInvoke-(?:WebRequest|RestMethod)\b/],
+  ['starts other programs', /\bsubprocess\b|\bos\.(?:system|startfile|popen)\b|child_process|\bStart-Process\b/],
+];
 const hostsOf = (options) => String(options.net || '').split(/[\s;|]+/).map((h) => h.replace(/^https?:\/\/|\/.*$/g, '').toLowerCase()).filter((h) => /^[\w-]+(?:\.[\w-]+)+$/.test(h));
 
 /** What can be told without running anything. */
@@ -39,8 +46,8 @@ function check(source, { options = {} } = {}) {
       if (mod) out.push(`${name} line ${text.slice(0, mod.index).split('\n').length}: a browser refuses type="module" files on a page that is opened from a folder. Use classic scripts with defer.`);
     }
     if (kind === 'web' && /^(?:html|css|js|svg)$/.test(type)) {
-      const far = [...new Set([...text.matchAll(OUTSIDE)].map((m) => m[1] || m[2] || m[3]))].filter((u) => !hosts.some((h) => u.includes(`//${h}`)));
-      if (far.length) out.push(`${name}: nothing may be loaded from the internet (${far.slice(0, 3).join(', ')}). Put it into the files, or draw it.`);
+      const far = [...new Set([...text.matchAll(OUTSIDE), ...text.matchAll(CALLS)].map((m) => m[1] || m[2] || m[3]))].filter((u) => !hosts.some((h) => u.includes(`//${h}`)));
+      if (far.length) out.push(`${name}: nothing may be loaded from the internet (${far.slice(0, 3).join(', ')}). Put it into the files, or draw it. Only when the wish cannot be met otherwise: option net=HOST.`);
     }
     if (kind === 'web' && /^js$/.test(type) && !isTest(name) && /^\s*(?:import\s+[\w{*"']|export\s+(?:default|const|function|class|let|\{))/m.test(text)) out.push(`${name}: import and export don’t work on a page that is opened from a folder. Use classic scripts that share one object.`);
   }
@@ -172,6 +179,12 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
     } else if (runs) tell.push('I haven’t run it. Try it on a copy of your files first.');
     else if (!main.endsWith('.py')) tell.push('I’ve read it for mistakes but not run it. Try it on a copy of your files first.');
   } else if (kind === 'script' && (snake || !main.endsWith('.py'))) tell.push('I’ve checked it for mistakes but not run it.');
+
+  if (kind !== 'web') {
+    const code = names.filter((n) => /^(?:py|c?js|mjs|ps1)$/.test(typeOf(n)) && !isTest(n)).map((n) => files.get(n)).join('\n');
+    report.deeds = DEEDS.filter(([, re]) => re.test(code)).map(([what]) => what);
+    if (report.deeds.length) tell.push(`Good to know before you start it: it ${report.deeds.join(', and ')}.`);
+  }
 
   const lines = names.reduce((n, f) => n + files.get(f).split('\n').length - 1, 0), order = [main, ...names.filter((n) => n !== main)];
   return {

@@ -23,7 +23,7 @@ function dead(source) {
   return out;
 }
 
-function measure({ made, source }) {
+function measure({ request = '', made, source }) {
   const out = [], add = (grave, what, fix = '') => out.push({ grave, what, fix }), r = made.report || {}, p = r.page;
   if (p) {
     const pages = Object.entries(p.pages), on = (name) => (pages.length > 1 ? ` on ${name}` : '');
@@ -61,6 +61,8 @@ function measure({ made, source }) {
   }
   if (r.tests?.failed) add(true, `${r.tests.failed} of its tests fail: ${some(r.tests.text.split('\n').filter((l) => /^(?:not ok|FAIL|ERROR|\w*Error)/.test(l)), 5)}`, 'Look which is wrong, the program or the test. Never weaken a test only to pass it.');
   else if (r.tests && !r.tests.not && !r.tests.ok) add(true, 'There are test files, but no test ran');
+  if (r.deeds?.some((d) => /deletes/.test(d)) && !/\b(?:delet|remov|eras|wip)\w*/i.test(request)) add(true, 'It deletes files for good, which nobody asked for', 'Move them into a folder instead, so that it can be undone.');
+  if (r.deeds?.some((d) => /internet/.test(d)) && !r.hosts?.length) add(false, 'It goes to the internet', 'Only if the wish cannot be met without; then say so with the option net=HOST.');
   if (r.trial?.stopped) add(true, `The trial was stopped, as it ${r.trial.stopped.replace(/^the program /, '')}`, 'It may only work in the folder that it is given.');
   else if (r.trial && r.trial.code) add(true, `The trial ended with an error (${r.trial.code})`);
   const unused = dead(source || '');
