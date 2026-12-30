@@ -2,14 +2,15 @@
 // Papers, lab reports, thesis chapters, letters, CVs, slides and exams in LaTeX. The project is checked here first, see
 // ../latex/project.js, becomes a PDF when there is a TeX on the PC, and always a zip that Overleaf takes. Sources are only
 // ever those that were really found in the open catalogues or that the user has given; the model cannot add one.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { look, bib, letters, lacks } = require('../latex/project');
-const build = require('../latex/build');
+const { look, bib, letters, lacks } = late(() => require('../latex/project'));
+const build = late(() => require('../latex/build'));
 const given = require('../study/given');
 const { heard } = require('../study/phrases');
-const { preview } = require('../notebook/data');
-const { make: zip } = require('../../rules/pages');
+const { preview } = late(() => require('../notebook/data'));
+const { make: zip } = late(() => require('../../rules/pages'));
 
 const mend = (text) => Object.assign(new Error(text), { mend: true });
 const TAKES = /\.(?:tex|bib|docx|md|markdown|txt|pdf|csv|tsv|xlsx|png|jpe?g)$/i, PIC = /\.(?:png|jpe?g)$/i, SHEET = /\.(?:csv|tsv|xlsx)$/i, WORDS = /\.(?:docx|md|markdown|txt|pdf)$/i;

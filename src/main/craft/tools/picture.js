@@ -1,8 +1,9 @@
 'use strict';
 // Posters, flyers, logos, thumbnails, posts and whatever else is designed on one page. It needs no program: the model writes the design as
 // HTML, CSS and SVG with the kit in ../picture/kit.js, and Bob renders it out of sight, see ../picture/render.js.
+const { late } = require('../../late');
 const { PALETTES, SHAPES } = require('../picture/kit');
-const { read } = require('../picture/page');
+const { read } = late(() => require('../picture/page'));
 const { sizeOf } = require('../picture/sizes');
 
 // The palettes in words: a model chooses by them as well as by their figures, at a third of the tokens.

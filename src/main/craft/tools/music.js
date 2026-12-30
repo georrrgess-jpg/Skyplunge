@@ -1,13 +1,14 @@
 'use strict';
 // Beats, songs and sounds without any music program: the model writes a compact score, Bob's own engine (../music) plays it,
 // mixes and masters it, and writes it out for whichever program the user goes on in.
+const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { compile } = require('../music/score');
-const { render } = require('../music/engine');
+const { compile } = late(() => require('../music/score'));
+const { render } = late(() => require('../music/engine'));
 const { SOUNDS, DRUMS } = require('../music/sounds');
 const { GENRES } = require('../music/genres');
-const { nameOf } = require('../music/piece');
+const { nameOf } = late(() => require('../music/piece'));
 const wishes = require('../music/wishes');
 const listening = require('../music/study');
 const { study, fileIn, drop, KINDS } = listening;
@@ -143,6 +144,6 @@ module.exports = {
   key: 'music', name: 'Bob’s studio',
   makes: 'beats, songs, melodies, loops as WAV, stems, MIDI, projects for FL, Live, Reaper',
   about: /\b(?:beats?|songs?|melod(?:y|ies)|music|midi|drums?|bass ?lines?|chords?|jingles?|instrumentals?|soundtracks?|ringtones?|remix|stems?|hum(?:ming)?)\b/i,
-  asks: '', wants: wishes.wants, follows: wishes.follows, brief, more, critic: 'music',
+  side: 768, asks: '', wants: wishes.wants, follows: wishes.follows, brief, more, critic: 'music',
   check: (source) => compile(source).wrong, make, prepare, sure: true,
 };
