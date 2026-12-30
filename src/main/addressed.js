@@ -117,7 +117,7 @@ function wording(text, words) {
 /**
  * All that speaks for it or against it, as numbers. Each is 0 when nothing is known of it.
  * @param scene { bob: 'awake' | 'works' | 'asked' | 'yes' | 'talks', question, job, grasp: { plan, skill, small, known }, what could be done about it on this PC, see talk/for-him.js,
- *   quiet: ms since they last had to do with each other, room: ms since something was said that was not for him,
+ *   quiet: ms since they last had to do with each other, room: ms since something was said that was not for him, roomSure: how sure that is, 0-1,
  *   theirs, his, others: what was said last, by them to him, by him, and by somebody to somebody else,
  *   front: { exe, title }, named: whether a word is a name on this PC, sound: '' | 'music' | 'video' | 'game', call,
  *   voice: { level: dB, tone: semitones, over: 0-1 } compared with the last requests, each null when unknown }
@@ -127,7 +127,7 @@ function signs(text, scene, words) {
   const name = byName(t), other = calledOther(t, s.named), mine = bearing(t), asks = ASK.test(t), order = ORDER.test(t);
   const about = bob === 'works' || bob === 'yes' ? amid(t, { job: s.job || '' })?.kind || '' : '';
   const quiet = s.quiet ?? Infinity, room = s.room ?? Infinity, talking = quiet < 12e3 ? 1 : quiet < 30e3 ? 0.75 : quiet < 60e3 ? 0.5 : quiet < 180e3 ? 0.25 : 0;
-  const strangers = room < quiet ? (room < 15e3 ? 1 : room < 45e3 ? 0.6 : room < 120e3 ? 0.3 : 0) : 0, near = talking * (1 - strangers);
+  const sure = s.roomSure ?? 1, strangers = sure * (room < quiet ? (room < 15e3 ? 1 : room < 45e3 ? 0.6 : room < 120e3 ? 0.3 : 0) : 0), near = talking * (1 - strangers);
   const says = wording(t, words), back = BACK.test(t), leans = LEANS.test(t) && n <= 9, puts = NAY.test(t), things = Math.min(2, (t.match(THINGS) || []).length) / 2;
   const far = Number.isFinite(voice.level) ? clamp((-voice.level - 4) / 8) : 0, off = Number.isFinite(voice.tone) ? clamp((Math.abs(voice.tone) - 3) / 5) : 0;
   const same = Number.isFinite(voice.level) && Number.isFinite(voice.tone) ? (1 - far) * (1 - off) : 0, over = voice.over || 0;
@@ -140,7 +140,7 @@ function signs(text, scene, words) {
     named: on(name === 'to'), about: on(name === 'about'), namedCall: on(name === 'to' && s.call), other: on(other),
     fact: on(FACT.test(t) && !YOU.test(t) && !THEY.test(t)), asks: on(asks), canYou: on(CAN_YOU.test(t)), ofYou: on(OF_YOU.test(t) && !works), they: on(THEY.test(t)), told: on(THEY.test(t) && PAST.test(t) && !asks),
     me: on(ME.test(t) && !WISH.test(t)), wish: on(WISH.test(t)), back: on(back), backNear: back ? near : 0, idle: on(back && !open), echo, echoFar: echo * Math.max(far, off), cut: on(isUnfinished(t)), states: on(states), playing: on(playing), hush: on(HUSH.test(t)), hushes: on(HUSH.test(t)) * on(works || talks), ownAsk: on(OWN_ASK.test(t)), mine: on(MINE.test(t)), loud: on(/!\s*$/.test(t)),
-    lateOrder: late * on(order), lateAsk: late * on(asks), replies: strangers * on(/\?\s*$/.test(s.others || '') && !asks), wide: Math.min(3, n / 8), often: Math.min(4, Math.log10(1 + quiet / 1000)), roomAt: room < quiet ? 1 / (1 + room / 15e3) : 0, thinks: on(hums(t)),
+    lateOrder: late * on(order), lateAsk: late * on(asks), replies: strangers * on(/\?\s*$/.test(s.others || '') && !asks), wide: Math.min(3, n / 8), often: Math.min(4, Math.log10(1 + quiet / 1000)), roomAt: room < quiet ? sure / (1 + room / 15e3) : 0, thinks: on(hums(t)),
     near, talking, strangers, never: on(quiet > 600e3), nearOrder: near * on(order), nearLean: near * on(leans || puts), lean: on(leans || puts), nearShort: near * short, nearAsk: near * on(asks),
     works, worksJob: works * on(['status', 'add', 'fix', 'swap', 'pause', 'on', 'faster', 'slower', 'object', 'signal'].includes(about) && !back), worksNothing: works * on(about === 'nothing' || back), worksShares: works * shared(mine, s.job),
     asked, askedShort: asked * on(n <= 6), askedBack: asked * on(back), askedShares: asked * shared(mine, s.question), askedAsks: asked * on(asks),
