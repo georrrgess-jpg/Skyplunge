@@ -26,6 +26,16 @@ An audit of 8.2 named about two hundred places, in four phases. Each claim was r
 | 4 | Speed | Home rests while minimized, holograms with holes, 10,000 faces and 90 days of Rewind without a standstill, no waiting window for a ring that is never used |
 | 4 | Ease of use and packaging | Switches are told as such, larger drawings keep the keyboard, each part has its own place in the line, C++ sources stay out of the installer, Node 24 everywhere |
 
+## What was run
+
+| Check | Result |
+| --- | --- |
+| Logic tests, Linux with Node 24 | 7,326, none failed, 5 skipped (they need Windows). 8.2 had 6,919 |
+| Home window, real Chromium | 400 of 400, one of them only when repeated: the test did not wait for an answer, and does now. 8.2 had 384 |
+| GitHub's Windows, a real desktop, and the installer | 62 of 62 jobs, run 52799251875 on `5ad9b9e`; `windows-music` only when repeated |
+| Memory at rest on Windows, five starts each | 249 MB instead of 264 MB for somebody who never used the ring at the mouse |
+| Start and size of the installer | the same within the noise of the measurement |
+
 ## Claims that did not hold
 
 Checked and left as they were:

@@ -99,6 +99,7 @@ for (const width of [1180, 460]) test(`a very long name, and a number that can b
   await p.locator('.dc-own input').fill('1.234');
   await r.press('Try it');
   const ways = p.getByRole('radiogroup', { name: 'What you mean' });
+  await ways.waitFor(); // the answer comes from a worker
   assert.deepEqual(await ways.locator('b').allInnerTexts(), ['Read “1.234” as 1234', 'Read “1.234” as 1.234, which is between 1 and 2']);
   await ways.getByRole('radio').nth(1).check();
   await p.waitForFunction(() => /1\.23/.test(document.querySelector('.dc-cells ins')?.innerText));

@@ -186,7 +186,7 @@ Who works where right now. A request to others, not a lock. Only seen once it is
 
 | Area (paths) | Branch | What for | Since (UTC) | Until (UTC) |
 | --- | --- | --- | --- | --- |
-| nearly all of `src/main`, `src/renderer`, `browser-extension`, `browser-host`, `windows-menu` and their tests | `claude/busy-lovelace-ifr3ld` | Fixes from an audit of 8.2, in four phases: safety and privacy first, then the core, the features, and speed. Not merged, not published | 2026-12-30 | 2027-01-02 |
+| – | – | – | – | – |
 
 ## Handoffs
 
@@ -208,7 +208,7 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Branch and last commit: `claude/busy-lovelace-ifr3ld`. Nothing of it is on the shared branch or on `bob-browser-source` (which needs the extension 8.2.0).
 - Done: the four phases of an audit of 8.2, about two hundred places. See [the review](BOB-8.3-REVIEW.md).
 - Not done: the points under “Left for later” in the review, and the proposal for pages that overlap, which is for the owner to decide.
-- Tested, with Node 24 on Linux: all logic tests and all Home checks. On GitHub's Windows: every job. The numbers stand in the review.
+- Tested: Windows run 52799251875 on `5ad9b9e`, 62 of 62; `windows-music` only when repeated, since the sound on that machine stood still. With Node 24 on Linux 7,326 logic tests, 5 skipped, and 400 of 400 Home checks. Later commits change only notes. A release takes that run and that commit.
 - Not checked: anything with a real key, account, mailbox or a second monitor; the list is in the review.
 - Watch out for: Windows scripts that open Chrome (`windows-web`, `windows-brain`) or wait for a window of their own (`windows-skills`, `windows-write`, `windows-quicker`) fail now and then on a slow machine and pass when repeated.
 - Next step: the owner's yes to publish, then the shared branch and `bob-browser-source`, each with a yes of its own.
