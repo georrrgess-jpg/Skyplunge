@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const kit = require('./kit');
 const qr = require('./qr');
-const { sizeOf, MM } = require('./sizes');
+const { sizeOf, DPI } = require('./sizes');
 
 const HTML = new Set('page div section article header footer main aside figure figcaption h1 h2 h3 h4 h5 h6 p span strong em b i u s small sup sub br hr ul ol li dl dt dd blockquote img table thead tbody tr th td time mark shape qr'.split(' '));
 const SVG = new Set('svg g path circle ellipse rect line polyline polygon text tspan textpath defs lineargradient radialgradient stop clippath mask pattern use symbol marker title desc filter fegaussianblur feoffset feblend fecolormatrix fecomposite feflood femerge femergenode feturbulence fedisplacementmap femorphology fedropshadow fecomponenttransfer fefuncr fefuncg fefuncb fefunca'.split(' '));
@@ -116,13 +116,14 @@ function photo(file) {
 /** The size of the page in CSS pixels, and how many real ones each of them has. */
 function measureOf(size) {
   if (!size.mm) return { w: size.w, h: size.h, scale: 1 };
-  const [mw, mh] = size.mm;
-  return { w: Math.round(mw * MM), h: Math.round(mh * MM), scale: 300 / 96 };
+  // Not in whole pixels of the page, so that what comes out has exactly the pixels that a printer counts.
+  const scale = DPI / 96;
+  return { w: size.w / scale, h: size.h / scale, scale };
 }
 
 /** One page as a document of its own. @param photos { src: data address } */
 function html(design, page, size, photos = []) {
-  const { w, h } = measureOf(size), a = page.attrs, set = [`--page-w:${w}px`, `--page-h:${h}px`];
+  const { w, h } = measureOf(size), a = page.attrs, set = [`--page-w:${w + 0.5}px`, `--page-h:${h + 0.5}px`]; // a hair more than what is cut out of it, so that no edge is half covered
   const colours = kit.PALETTES[a.palette || 'mono'];
   kit.NAMES.forEach((n, i) => set.push(`--${n}:${/^[#\w(),.%\s/-]+$/.test(a[n] || '') ? a[n] : colours[i]}`));
   const fonts = (a.fonts || 'Archivo + Archivo').split(/\s*\+\s*/), family = (f) => { const name = Object.keys(kit.FONTS).find((k) => k.toLowerCase() === f.toLowerCase()); return name ? `"${name}",${kit.FONTS[name].as}` : `"${f.replace(/[^\w -]/g, '')}",sans-serif`; };

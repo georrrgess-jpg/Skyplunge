@@ -16,6 +16,7 @@ const SIZES = {
   channel: px(2560, 1440, 'YouTube channel art; what matters within the middle 1546 x 423'),
   linkedin: px(1584, 396, 'LinkedIn cover'),
   facebook: px(1640, 624, 'Facebook cover'),
+  event: px(1920, 1005, 'Facebook event cover'),
   pin: px(1000, 1500, 'Pinterest pin, 2:3'),
   etsy: px(2000, 2000, 'shop picture'),
   product: px(2000, 2000, 'product picture for a shop, plain background'),
@@ -40,7 +41,7 @@ const SIZES = {
   cover: px(3000, 3000, 'album cover for streaming'),
   book: px(1600, 2560, 'e-book cover'),
 };
-const SAME = { instagram: 'portrait', post: 'portrait', reel: 'story', tiktok: 'story', shorts: 'story', youtube: 'thumbnail', facebookcover: 'facebook', twitter: 'x', pinterest: 'pin', wallpaper: 'desktop', flyer: 'a5', postcard: 'a6', businesscard: 'card', album: 'cover', ebook: 'book' };
+const SAME = { instagram: 'portrait', post: 'portrait', reel: 'story', tiktok: 'story', shorts: 'story', youtube: 'thumbnail', facebookcover: 'facebook', facebookevent: 'event', eventcover: 'event', twitter: 'x', pinterest: 'pin', wallpaper: 'desktop', flyer: 'a5', postcard: 'a6', businesscard: 'card', album: 'cover', ebook: 'book' };
 
 /** "a3 landscape", "1200x800", "210x297mm", "instagram" as { w, h, mm, name }, or null */
 function sizeOf(said) {

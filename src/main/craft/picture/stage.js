@@ -45,8 +45,9 @@ async function open({ signal, ms = 45000 } = {}) {
   const stage = {
     close,
     async show(html, { w, h }) {
-      size = { w, h };
-      await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+      // A little larger than the page: at the very edge of the window Chromium paints half pixels from the opposite side.
+      size = { w, h, W: Math.ceil(w) + 4, H: Math.ceil(h) + 4 };
+      await send('Emulation.setDeviceMetricsOverride', { width: size.W, height: size.H, deviceScaleFactor: 1, mobile: false });
       await send('Page.setDocumentContent', { frameId: frameTree.frame.id, html });
       world = (await send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'bob' })).executionContextId;
     },
@@ -57,10 +58,11 @@ async function open({ signal, ms = 45000 } = {}) {
     },
     /** @returns a PNG. @param clear: nothing behind it  @param part [x, y, w, h] of the page */
     async shot({ scale = 1, clear = false, jpeg = 0, part = null } = {}) {
-      await send('Emulation.setDeviceMetricsOverride', { width: size.w, height: size.h, deviceScaleFactor: scale, mobile: false });
+      const [x, y, w, h] = part || [0, 0, Math.round(size.w * scale) / scale, Math.round(size.h * scale) / scale];
+      await send('Emulation.setDeviceMetricsOverride', { width: size.W, height: size.H, deviceScaleFactor: scale, mobile: false });
       if (clear) await send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
       try {
-        const { data } = await send('Page.captureScreenshot', { format: jpeg ? 'jpeg' : 'png', ...(jpeg ? { quality: jpeg } : {}), captureBeyondViewport: false, ...(part ? { clip: { x: part[0], y: part[1], width: part[2], height: part[3], scale: 1 } } : {}) });
+        const { data } = await send('Page.captureScreenshot', { format: jpeg ? 'jpeg' : 'png', ...(jpeg ? { quality: jpeg } : {}), captureBeyondViewport: false, clip: { x, y, width: w, height: h, scale: 1 } });
         return Buffer.from(data, 'base64');
       } finally {
         if (clear) await send('Emulation.setDefaultBackgroundColorOverride', {});

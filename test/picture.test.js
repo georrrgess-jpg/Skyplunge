@@ -131,6 +131,17 @@ test('letters that grow together and lines that run into each other are found', 
   for (const x of [loose, wide]) assert.doesNotMatch(x, /grow together|runs into the/);
 });
 
+test('a design has exactly the pixels it should have, right up to every edge', { skip, timeout: 60000 }, async (t) => {
+  const mark = '<i style="position:absolute;left:0;top:0;width:30%;height:100%;background:#000"></i><i style="position:absolute;right:-1px;top:0;width:30%;height:100%;background:#00f"></i>';
+  await Promise.all([['a6', 1240, 1748], ['card', 1004, 650], ['letter', 2550, 3300], ['dl', 1169, 2480], ['landscape', 1200, 630]].map(async ([size, w, h]) => {
+    const made = await tool.finish({ source: `<page size="${size}" ground="#ff0000">${mark}</page>`, request: '', title: 'Edge', options: { files: 'nopsd' }, dir: folder(t), step() {} });
+    const p = png.decode(fs.readFileSync(made.files.find((f) => f.path.endsWith('Edge.png')).path)), at = (x, y) => [...p.data.subarray((y * p.w + x) * 4, (y * p.w + x) * 4 + 3)];
+    assert.deepEqual([p.w, p.h], [w, h], size);
+    for (const y of [0, h - 1]) { assert.deepEqual(at(0, y), [0, 0, 0], size); assert.deepEqual(at(w - 1, y), [0, 0, 255], size); assert.deepEqual(at(w >> 1, y), [255, 0, 0], size); }
+    if (made.files.some((f) => f.path.endsWith('.pdf'))) assert.equal((await require('pdf-lib').PDFDocument.load(fs.readFileSync(made.files.find((f) => f.path.endsWith('.pdf')).path))).getPageCount(), 1, size);
+  }));
+});
+
 test('the version that stays is written as PNG, print PDF and PSD, and only that one', { skip, timeout: 60000 }, async (t) => {
   const d = design('11-wedding.txt'), craft = new Craft({ tools: new Map([['picture', tool]]) }), dir = folder(t), asked = [];
   const answers = [`title: ${d.title}\noptions: size=a5\n\`\`\`html\n${d.source}\n\`\`\``, 'score: 6\nwrong: too pale\n```change\n<<<<\nh1{font-weight:400;font-size:24cqmin\n====\nh1{font-weight:400;font-size:27cqmin\n>>>>\n```', 'score: 9\nwrong: nothing\ndone Your invitation is ready.'];
@@ -142,7 +153,7 @@ test('the version that stays is written as PNG, print PDF and PSD, and only that
   const { PDFDocument } = require('pdf-lib'), [page] = (await PDFDocument.load(fs.readFileSync(made.files[1].path))).getPages(), mm = (n) => Math.round((n / 72) * 25.4);
   assert.deepEqual([mm(page.getWidth()), mm(page.getHeight()), mm(page.getTrimBox().x), mm(page.getTrimBox().width)], [154, 216, 3, 148]);
   const p = png.decode(fs.readFileSync(made.files[0].path));
-  assert.deepEqual([p.w, p.h], [1747, 2481]);
+  assert.deepEqual([p.w, p.h], [1748, 2480]);
 });
 
 test('even a script that slipped into the page would not run, and nothing is fetched', { skip }, async () => {

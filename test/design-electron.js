@@ -26,6 +26,12 @@ app.whenReady().then(async () => {
     console.log('pixel', [...data.subarray(39 * 4 * 40 + 156, 39 * 4 * 40 + 160)], 'asked for', heard);
     assert.deepEqual(heard, []);
     await stage.close();
+    // And with the policy that every design carries, a script does not even begin.
+    const { read, html } = require('../src/main/craft/picture/page'), { sizeOf } = require('../src/main/craft/picture/sizes'), d = read('<page ground="#ff0000">a</page>'), second = await stages.open();
+    await second.show(html(d, d.pages[0], sizeOf('square')).replace('</body>', "<script>document.title='ran'</script></body>"), { w: 40, h: 40 });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.notEqual(await second.ask('document.title'), 'ran');
+    await second.close();
     console.log('all fine');
     app.exit(0);
   } catch (e) { console.error(e.stack); app.exit(1); }
