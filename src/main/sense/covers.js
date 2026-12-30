@@ -62,9 +62,11 @@ const torn = (text) => { const w = wish(text); return !NAMES.test(text.trim()) &
 
 /** What a skill is told when it is only asked again with other words: nobody has said those, so nothing that it waits for or remembers may change by them. */
 const again = ({ spoken, ...about } = {}) => ({ ...about, practice: true });
+/** How to ask it: one that does not practise at all would seem to have read everything, so it is asked as it was the first time. */
+const probe = (skill, text, about) => { const quiet = again(about), { spoken, ...plain } = about || {}, now = skill.match(text, quiet) ? quiet : plain; return (t) => skill.match(t, now); };
 
 /** Whether the skill that has found something in a sentence may have it. Those that are about his own things on the screen know what they hear. */
-const heard = (skill, text, about, found) => skill.own === true || skill.all === true || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, (t) => skill.match(t, again(about)), skill.heeds).length);
+const heard = (skill, text, about, found) => skill.own === true || skill.all === true || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, probe(skill, text, about), skill.heeds).length);
 /** The same for what answers before all of them: one that says whether a sentence is his. */
 const all = (text, match) => { const found = match(text); return found && !torn(text) && !unheard(text, match).length ? found : null; };
 

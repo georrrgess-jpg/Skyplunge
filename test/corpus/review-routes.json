@@ -351,7 +351,7 @@
     ["[made:music] add a bridge","music"],
     ["[made:music] loop it to two minutes","music"],
     ["[made:picture] in blue","picture"],
-    ["[made:slides] make slide 4 simpler","slides"],
+    ["[made:slides] make slide 4 simpler","crew+slides"],
     ["[made:program] make the cards bigger","program"],
     ["[made:program] add a dark mode to it","program"],
     ["[made:film] make it shorter","film"],

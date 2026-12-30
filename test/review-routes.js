@@ -25,6 +25,7 @@ function asker(root) {
     moment = begun = null;
     const b = await everyone(t, options), { jobs } = b.talk, { craft } = b.parts, aside = jobs.aside.bind(jobs);
     jobs.aside = (text, x = {}) => (list.push(x.mark?.tool || x.kind || (x.work ? 'web' : 'think')), aside(text, x));
+    if (craft) craft.craft.finder.where = async () => null; // whatever is on this computer: with the program the job would be told as well
     if (now) {
       const [title, text, ext] = MADE[now.tool];
       if (now.how === 'making') jobs.asides.push({ id: 'side-90', title, text, state: 'background', own: false, by: 'them', kind: craft ? 'craft' : 'think', tool: now.tool, after: [], group: 0, since: Date.now(), spent: { usd: 0, searches: 0, going: true } });
