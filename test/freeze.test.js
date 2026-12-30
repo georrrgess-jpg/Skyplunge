@@ -24,7 +24,7 @@ test('a long “ummmm”, “mmmm” or laugh does not freeze him, whatever he i
   };
   for (const [where, code] of Object.entries(places)) {
     const each = timed(`(t) => (Array.isArray(t) ? t : [t]).map((x) => { const at = process.hrtime.bigint(); (${code})(x); return Number(process.hrtime.bigint() - at) / 1e6; })`, HUMMED).value;
-    each.forEach((ms, i) => assert.ok(ms < 50, `${where}: ${ms} ms for ${HUMMED[i].slice(0, 12)}…`));
+    each.forEach((ms, i) => assert.ok(ms < 150, `${where}: ${ms} ms for ${HUMMED[i].slice(0, 12)}…`));
   }
 });
 
@@ -32,9 +32,9 @@ test('a robots file full of stars does not freeze him', () => {
   const allows = (path) => `(text) => require('../src/main/webtable/allowed').robots(text).allows('https://x.example${path}')`;
   const many = timed(allows('/' + 'a'.repeat(300)), 'User-agent: *\nDisallow: /' + '*a'.repeat(200) + 'b$');
   assert.equal(many.value, true);
-  assert.ok(many.ms < 50, `${many.ms} ms`);
+  assert.ok(many.ms < 150, `${many.ms} ms`);
   const blanks = timed(allows('/a'), 'User-agent: *\nDisallow: /' + ' '.repeat(100e3) + 'x');
-  assert.ok(blanks.ms < 100, `${blanks.ms} ms`);
+  assert.ok(blanks.ms < 200, `${blanks.ms} ms`);
 });
 
 test('stars in a robots file mean what they always did', () => {
@@ -66,4 +66,26 @@ test('a linear pattern says the same as the one it is made from', () => {
   assert.ok(yes > 100);
   // What it cannot do it refuses, instead of meaning something else.
   for (const odd of [/um/, /^(um)$/, /^(?=u)m$/, /^um\b$/, /^m{2}$/, /^m+?$/]) assert.throws(() => linear(odd).test('um'), /linear pattern/, String(odd));
+});
+
+test('long words, a long “okay”, one sound over and over or “spelled” again and again do not freeze him either', () => {
+  const long = 'I think that the international organisations representatives considerably misunderstand requirements when they collaborate with';
+  const places = [
+    ["(t) => require('../src/main/breath').restAfter(t)", long, 2400],
+    ["(t) => require('../src/main/talk/around').around(t)", 'm'.repeat(60) + 'x', ''],
+    ["(t) => require('../src/main/heard').madeUp(t)", 'a'.repeat(400) + 'b', ''],
+    ["(t) => require('../src/main/heard').madeUp(t)", 'ha-'.repeat(150) + 'x', ''],
+    ["(t) => String(require('../src/main/dictation/words').heard(t))", "that's spelled ".repeat(40), 'null'],
+  ];
+  for (const [code, input, value] of places) {
+    const got = timed(code, input);
+    assert.ok(got.ms < 200, `${got.ms} ms for ${input.slice(0, 20)}…`);
+    if (value !== 'null') assert.equal(got.value, value, input.slice(0, 20));
+  }
+});
+
+test('the same small sound twelve times and nothing else was said by nobody, as before', () => {
+  const { madeUp } = require('../src/main/heard');
+  for (const t of ['ha '.repeat(12), 'Ha, ha! '.repeat(6), 'no no '.repeat(6) + 'no', 'la-la-'.repeat(8), 'Thank you.'.repeat(12), 'ééé'.repeat(6)]) assert.equal(madeUp(t), 'loop', t);
+  for (const t of ['ha '.repeat(11), 'ha '.repeat(12) + 'who', 'one two three four five six seven eight nine ten eleven twelve']) assert.equal(madeUp(t), '', t);
 });

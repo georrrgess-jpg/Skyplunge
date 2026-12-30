@@ -88,7 +88,7 @@ const ORDERS = [
   ['read', /^(?:read (?:that|it|this|it all|everything|what (?:i|you|we) (?:have |just )?(?:said|wrote|written|have))(?: back)?(?: to me)?|read (?:me )?back what (?:i|you) (?:have |just )?(?:said|wrote|written)|what (?:have i|did i) (?:said?|write|written|dictated?)(?: so far)?)$/],
   ['enter', /^(?:press|hit) (?:enter|return)$/], ['tab', /^(?:press|hit) tab$|^next (?:field|box)$/],
 ];
-const CHANGE = /^(?:change|replace|correct|swap|switch) (.{1,60}?) (?:to|with|by|for|into) (.{1,60}?)$/i, SPELLS = /^(?:(?:that's|that is|it's|it is|i|spell(?:ed)?(?: that| it)?|spelled|spelt)\s+)*(?:spelled|spelt|spell(?: that| it)?)\s+(.+)$/i;
+const CHANGE = /^(?:change|replace|correct|swap|switch) (.{1,60}?) (?:to|with|by|for|into) (.{1,60}?)$/i, SPELLS = /^(?:(?:that's|that is|it's|it is|i|spell(?:ed)?(?: that| it)?|spelt)\s+)*(?:spelled|spelt|spell(?: that| it)?)\s+(.+)$/i;
 const FILLERS = /(?:^|(?<=[.!?]\s)|(,)\s)(?:u+[hm]+|e+r+m+|h+m+)(?:,|\.{1,3}|…)(?:\s+|$)/gi; // "I like, um, cake". Without the commas it may be a word of another language
 const NAMED = /^\W*(?:hey |okay |ok )?bob\b[\s,.!:-]+(?=\S)/i; // "Hi Bob, thanks for your letter" is how a letter begins
 

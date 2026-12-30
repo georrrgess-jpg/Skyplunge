@@ -3,6 +3,7 @@
 // "hurry up", "I can't hear anything", "oh dear, I clicked the wrong thing". Each has one exact answer on this
 // PC, or one good question. Only tells which it is; the answers are in ../parts/around.js.
 const { straight } = require('../language');
+const { linear } = require('../linear');
 
 const FRONT = /^(?:(?:hey|hi|hello|ok|okay|so|and|um+|uh+|oh|ah|well|please|sorry|listen|bob|oh dear|oh no|oops|whoops|ugh|dear|honestly|seriously|wait)(?=[\s,.!])[\s,.!]+)+/i;
 const BACK = /(?:[\s,.!]+(?:please|bob|then|now|mate|dear|love|thanks|thank you|today))+$/i;
@@ -23,7 +24,7 @@ const KINDS = [
   ['hears', /^(?:are you (?:even |still |actually )*(?:listening|there|awake|paying attention)(?: to me)?|(?:can|do) you (?:even |still |actually )?hear me|did you (?:get|hear|catch) that|hello\W*(?:anyone|anybody) (?:there|home))$/i],
   ['privacy', /^(?:(?:are|do) you (?:always|constantly|secretly )?(?:listening|listen|recording|record|spying|spy)(?: (?:to|on))?(?: (?:me|us|everything(?: i say)?|my (?:room|conversations?)))?(?: (?:all the time|all day|constantly|always|right now))?|when (?:are|do) you listen(?:ing)?|(?:is|does) (?:the|your) mic(?:rophone)? (?:always )?(?:on|listening|recording)(?: all the time)?|who (?:can hear|hears|listens to) (?:me|us|what i say)|what happens (?:with|to) what i say)$/i],
   // --- a word with nothing in it ---
-  ['okay', /^(?:(?:ok(?:ay)?|alright|all right|right|fine|cool|got it|i see|gotcha|understood|noted|good|sure|fair enough|sounds good|makes sense|very well|mm+|mhm+|uh[ -]?huh)[\s,.!]*)+$/i],
+  ['okay', linear(/^(?:(?:ok(?:ay)?|alright|all right|right|fine|cool|got it|i see|gotcha|understood|noted|good|sure|fair enough|sounds good|makes sense|very well|mm+|mhm+|uh[ -]?huh)[\s,.!]*)+$/i)],
   ['yes', /^(?:(?:yes+|yeah+|yep|yup|yes please|go ahead|do it|please do)[\s,.!]*)+$/i],
   ['no', /^(?:(?:no+|nope|nah)[\s,.!]*)+$/i],
   // --- something is wrong with the PC, and there is one thing to try ---

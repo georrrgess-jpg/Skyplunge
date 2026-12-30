@@ -266,6 +266,25 @@ const COUNTED = /(?<=\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|e
 /** What can only be one thing, whether the rest makes sense or not: "ten minuets". */
 const plainly = (text) => text.replace(COUNTED, (all, m, s, sec, s2, h, s3, at) => (m ? `minute${s || (/\b(?:one|1) $/i.test(text.slice(0, at)) ? '' : 's')}` : sec ? 'seconds' : 'hours'));
 
+const BETWEEN = /[\s.,!?…-]/u;
+/** "ha ha ha…", twelve times or more and nothing else. As one pattern this took seconds for some long texts. */
+function overAndOver(text) {
+  const all = [...text.toLowerCase()], first = all.findIndex((c) => !BETWEEN.test(c)), letters = all.slice(Math.max(0, first));
+  for (let size = 1; size <= 12 && size * 12 <= letters.length; size++) {
+    let at = 0, times = 0;
+    while (at < letters.length) {
+      let n = 0;
+      while (n < size && letters[at + n] === letters[n]) n++;
+      if (n < size) break;
+      at += size;
+      times++;
+      while (at < letters.length && BETWEEN.test(letters[at])) at++;
+    }
+    if (at >= letters.length && times >= 12) return true;
+  }
+  return false;
+}
+
 /** @returns what is left without the signs for music and noise */
 const bare = (text) => text.replace(NOTES, ' ').replace(/\s+/g, ' ').trim();
 
@@ -293,7 +312,7 @@ function madeUp(text, { voiced = 0, languages = [], hint = {}, known = () => fal
   // "I'm going to go. I'm going to go. I'm going to go. I'm going to go."
   const again = /^(.{6,80}?)(?:[\s.,!?…-]+\1){3,}[\s.,!?…-]*$/iu.exec(t);
   if (again && again[1].trim().split(/\s+/).length > 1 && !known(again[1])) return 'loop';
-  if (/^(.{1,12}?)(?:[\s.,!?…-]*\1){11,}[\s.,!?…-]*$/iu.test(t)) return 'loop';
+  if (overAndOver(t)) return 'loop';
   if (voiced > 0 && !other && syllables(t) >= 6 && voiced < syllables(t) * FASTEST - 120) return 'fast';
   return '';
 }
