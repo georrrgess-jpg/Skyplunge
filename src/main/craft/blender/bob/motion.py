@@ -143,6 +143,11 @@ def fall(things, on=None, seconds=3, bounce=0.35, friction=0.6, push=None, seed=
     made = [box((s, s, s * 0.1), at=(0, 0, -s * 0.05), bevel=0)]
     hard = made
   hard = hard or base.on_floor()
+  if on is not None and hard:  # what misses it lands beside it and does not drop out of the picture for ever
+    from .solids import box
+    h, s = base.bounds(hard), base.bounds(things + hard).size.length * 8 + 1
+    made = [box((s, s, s * 0.1), at=(h.centre.x, h.centre.y, h.bottom - s * 0.05), bevel=0)]
+    hard = hard + made
   bpy.context.view_layer.update()
   rnd = random.Random(seed)
   real, things = things, [_light(o) for o in things]
@@ -155,11 +160,14 @@ def fall(things, on=None, seconds=3, bounce=0.35, friction=0.6, push=None, seed=
     r.use_margin, r.collision_margin = True, base.bounds(o).most * 0.002 if o not in hard else 0.0
   rw.point_cache.frame_start, rw.point_cache.frame_end = 1, end
   if push:
-    for o in things:
+    for o, own in zip(things, real):
+      go = push.get(own) if isinstance(push, dict) else push
+      if not go:
+        continue
       o.rigid_body.kinematic = True
       p = o.location.copy()
       o.keyframe_insert('location', frame=1)
-      o.location = p + vec(push) * (2 / fps()) * rnd.uniform(0.8, 1.2)
+      o.location = p + vec(go) * (2 / fps()) * rnd.uniform(0.8, 1.2)
       o.keyframe_insert('location', frame=3)
       o.keyframe_insert('rigid_body.kinematic', frame=1)
       o.rigid_body.kinematic = False
@@ -202,7 +210,7 @@ def _light(o):
   for p in pts:
     bm.verts.new(p)
   got = bmesh.ops.convex_hull(bm, input=bm.verts)
-  bmesh.ops.delete(bm, geom=[g for g in got['geom_interior'] + got['geom_unused'] if isinstance(g, bmesh.types.BMVert)], context='VERTS')
+  bmesh.ops.delete(bm, geom=list({g for g in got['geom_interior'] + got['geom_unused'] if isinstance(g, bmesh.types.BMVert)}), context='VERTS')
   me = bpy.data.meshes.new('Stand-in')
   bm.to_mesh(me)
   bm.free()
@@ -220,10 +228,10 @@ def combine_remove(things):
   remove(things)
 
 
-def settle(things, on=None, seconds=3, **k):
+def settle(things, on=None, seconds=3, bounce=0.05, **k):
   """Lets them fall as above and keeps only where they come to lie: fruit in a bowl, scattered dice, a heap of stones."""
   was = (stage.NOTE.get('moves'), bpy.context.scene.frame_end)
-  things = fall(things, on, seconds, **k)
+  things = fall(things, on, seconds, bounce=bounce, **k)
   bpy.context.scene.frame_set(bpy.context.scene.frame_end)
   for o in things:
     m = o.matrix_basis.copy()

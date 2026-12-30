@@ -60,6 +60,7 @@ test('a file of theirs is found by its name, the newest first', (t) => {
 test('the critic finds what is wrong with a model, and nothing in a good one', () => {
   const m = (more, request = 'a fox') => model.measure({ request, made: { facts: tool.told({ ...FACTS, ...more }) } });
   assert.deepEqual(m({}), []);
+  assert.equal(tool.told({ ...FACTS, size: [72, 90, 107], unit: 0.0010000000474974513 }).size, '72 × 90 × 107 mm');
   assert.match(m({ floating: [{ name: 'Hat', pieces: 1, above: 0.3, size: 0.4 }] })[0].what, /“Hat” hangs in the air/);
   assert.ok(m({ flipped: ['Box'] })[0].grave);
   assert.ok(m({ picture: { mean: 0.02, spread: 0.02, dark: 0.99, burnt: 0 } })[0].grave);
@@ -130,6 +131,8 @@ test('with a real Blender: a film, things to print, and a source that wants out'
   const print = await direct(file, { for: 'print', formats: ['stl', '3mf'], source: source('stand'), sheet: false }, folder(t));
   assert.equal(print.facts.print.open, 0);
   assert.deepEqual(print.facts.print.mm, [72, 90, 107]);
+  const hero = await direct(file, { for: 'game', formats: ['glb'], sheet: false, source: 'import bob\np = bob.person(1.7)\nbob.act(p, "walk", 1)' }, folder(t));
+  assert.ok(hero.files.some((f) => f.path.endsWith('.glb')) && hero.facts.export_faces <= 41000, JSON.stringify(hero).slice(0, 600));
   const out = await direct(file, { source: 'import bob\nimport os\nos.remove("x")' }, folder(t));
   assert.ok(out.mend && /os/.test(out.error));
 });

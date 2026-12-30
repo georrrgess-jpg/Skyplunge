@@ -82,4 +82,30 @@ person animal wear anchor pose act rig
 car wheel plant books sofa lamp curtain steam flame
 studio outdoor interior camera turntable fly light exposure ground floor room
 animate spin travel hover fall settle grow glow_pulse'''.split()
-KIT = {n: globals()[n] for n in NAMES}
+
+
+def _kindly(make):
+  """Ready things also take what every plain solid takes: a source should not fail over a name."""
+  import functools
+  import inspect
+  had = inspect.signature(make).parameters
+
+  @functools.wraps(make)
+  def one(*a, **k):
+    more = {x: k.pop(x) for x in ('name', 'rot', 'on', 'parent') if x in k and x not in had}
+    o = make(*a, **k)
+    if more.get('name') and hasattr(o, 'name'):
+      o.name = str(more['name'])
+    if more.get('rot') is not None:
+      turn(o, more['rot'], about=o.matrix_world.translation if hasattr(o, 'matrix_world') else None)
+    if more.get('on') is not None:
+      move(o, by=(0, 0, base.level(more['on']) - bounds(o).bottom))
+    if more.get('parent') is not None:
+      for x in base.flat(o):
+        hang(x, more['parent'])
+    return o
+  return one
+
+
+READY = 'tree pine palm bush terrain island flower mushroom cloud water person animal car wheel plant books sofa lamp curtain steam flame'.split()
+KIT = {n: _kindly(globals()[n]) if n in READY else globals()[n] for n in NAMES}

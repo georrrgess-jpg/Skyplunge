@@ -105,6 +105,7 @@ def tree(height=4, at=(0, 0, 0), kind='round', leaves='summer', seed=1, lowpoly=
     branch(p, Vector((math.cos(a) * spread, math.sin(a) * spread, rnd.uniform(0.4, 0.9))).normalized(), H * rnd.uniform(0.22, 0.32) * (1.15 - z * 0.7), r0 * 0.42, 2 if kind in ('bare', 'real') else 0)
   tips.append(top)
   wood = combine.join(parts, name='Trunk')
+  wood['bob_roots'] = True  # they go into the ground, and do not say where the ground is
   paint(wood, tr)
   out = [wood]
   if kind != 'bare' and leaves:
@@ -230,6 +231,7 @@ def palm(height=5, at=(0, 0, 0), seed=1, on=None, rot=None, coconuts=3):
   pts = base.spline([tuple(p) for p in line], 10)
   radii = [H * (0.034 - 0.014 * i / len(pts)) * (1.13 if i % 2 else 0.95) for i in range(len(pts))]
   trunk = tube(pts, radii, curve=False, sides=16, mat=make('#a98a62', rough=0.85))
+  trunk['bob_roots'] = True
   top, out = line[-1], [trunk]
   verts, faces = [], []
   for k in range(13):
@@ -273,7 +275,7 @@ def bush(size=1, at=(0, 0, 0), color='#4f8f38', seed=1, lowpoly=False, on=None, 
     for _ in range(26):
       v = o.data.vertices[rnd.randrange(len(o.data.vertices))]
       if v.normal.z > -0.2:
-        parts.append(sphere(size * 0.022, at=v.co + v.normal * size * 0.008, detail=2, mat=make('glossy plastic', berries)))
+        parts.append(sphere(size * 0.022, at=v.co + v.normal * size * 0.008, detail=2, mat=make('glossy plastic', '#c2272d' if berries is True else berries)))
   return combine.group('Bush', parts, at=at, on=on)
 
 
@@ -387,7 +389,11 @@ def grass(on=None, size=(2, 2), n=1500, height=0.08, color='#5c9a3a', seed=1, wh
   if on is None:
     from .solids import sheet
     on = made = sheet(size, cells=4, mat=make('grass'))
-  return combine.scatter(on, tufts, n, seed, (0.7, 1.25), align=0.4, where=where, sink=height * 0.03, name='Grass')
+    made['bob_land'] = True
+  o = combine.scatter(on, tufts, n, seed, (0.7, 1.25), align=0.4, where=where, sink=height * 0.03, name='Grass')
+  if o and any(x.get('bob_set') for x in base.meshes(on)):
+    base.tag(o, 'bob_set')  # what grows on scenery is scenery
+  return o
 
 
 ZONES = {
@@ -483,6 +489,7 @@ def terrain(size=20, height=3, kind='hills', seed=1, lowpoly=False, cells=None, 
     _points_colored(o, color)
     base.smooth(o, 60 if thick else 180)
   o.name = o.data.name = 'Terrain'
+  o['bob_land'] = True
   paint(o, _col_mat('matte plastic', rough=0.95) if lowpoly else _col_mat('stone', bump=0.35))
   return o
 
@@ -490,10 +497,13 @@ def terrain(size=20, height=3, kind='hills', seed=1, lowpoly=False, cells=None, 
 def island(size=10, height=2.5, seed=1, lowpoly=True, sea=True, **k):
   """An island in the sea: land and water in one group. The beach is a little above z = 0, the water at 0."""
   land = terrain(size, height, 'island', seed, lowpoly, **k)
+  del land['bob_land']  # an island is always meant as a whole
   if not sea:
     return land
   w = size * 1.04
-  return land, water(w, lowpoly=lowpoly, seed=seed, thick=max(w * 0.05, w * 0.004 - base.bounds(land).bottom))  # the sea hides its foot
+  sea = water(w, lowpoly=lowpoly, seed=seed, thick=max(w * 0.05, w * 0.004 - base.bounds(land).bottom))  # it hides the foot of the land
+  del sea['bob_land']
+  return land, sea
 
 
 def _sides(o, z):
@@ -532,4 +542,5 @@ def water(size=10, z=0.0, mat='sea', wave=None, lowpoly=False, seed=1, thick=Non
   if thick is None or thick:
     _sides(o, -(thick or w * 0.05))
   finish(o, name='Water', at=(*at, z), edge=0, angle=40, mat=make('sea' if lowpoly and mat == 'sea' else mat, color or ('#2f9db5' if lowpoly else None), bump=0 if lowpoly else None, rough=0.18 if lowpoly else None))
+  o['bob_land'] = True
   return flat_shaded(o) if lowpoly else o
