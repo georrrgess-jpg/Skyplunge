@@ -574,7 +574,7 @@ function browserSession(api, page, post, tell = () => {}, inVideo = null, marker
     if (!job || job.doc !== doc || !page.calm) return stale;
     begin(tabId, origin);
     if (tab.url !== job.url || tab.pendingUrl || tab.status === 'loading') return ok({ moved: true });
-    const input = wait === 'short' ? { first: 220, quiet: 90, most: 1200, busy: 2500 } : wait === 'long' ? { first: 1500 } : {};
+    const input = wait === 'short' ? { first: 220, quiet: 90, most: 1200, busy: 700 } : wait === 'long' ? { first: 1500 } : {};
     let timer;
     const frames = await Promise.race([
       api.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: page.calm, args: [input] }).catch(() => null),

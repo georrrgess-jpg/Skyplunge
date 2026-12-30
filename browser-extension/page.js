@@ -383,7 +383,7 @@ function inPage(request) {
     if (role === 'textbox' && facts(now).full === true && !(request.over === true && request.approved === true)) return { code: 'FULL', error: 'Something is written there already.' };
     const refused = { code: 'VALUE', error: 'The page did not take that.' };
     if (el.getBoundingClientRect().bottom < 0 || el.getBoundingClientRect().top > innerHeight) el.scrollIntoView({ block: 'center', behavior: 'instant' });
-    if (el.type !== 'range') el.focus({ preventScroll: true });
+    if (el.type !== 'range' && !el.isContentEditable) entered(el);
     if (role === 'combobox') {
       const loose = (t) => clean(t).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), want = loose(filling);
       const open = [...el.options].filter((o) => !o.matches(':disabled')), names = open.map((o) => loose(o.label));
@@ -408,6 +408,11 @@ function inPage(request) {
     return { ok: true, name };
   }
 
+  /** Tells the page that somebody has gone into a control. The cursor itself stays where the person has it. */
+  function entered(el) {
+    el.dispatchEvent(new FocusEvent('focus', { composed: true }));
+    el.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+  }
   /** The way a mouse does it. Menus and lists of the large libraries open when the button goes down, not with a bare click. */
   function press(el) {
     if (el.getBoundingClientRect().bottom < 0 || el.getBoundingClientRect().top > innerHeight) el.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -421,7 +426,7 @@ function inPage(request) {
       over(kind + 'move');
     }
     const goesOn = pointer('pointerdown', { buttons: 1 });
-    if (goesOn && mouse('mousedown', { buttons: 1 }) && root.activeElement !== el && el.isConnected) el.focus({ preventScroll: true });
+    if (goesOn && mouse('mousedown', { buttons: 1 }) && root.activeElement !== el && el.isConnected) entered(el);
     pointer('pointerup');
     if (goesOn) mouse('mouseup');
     if (el.isConnected) el.click();
@@ -449,16 +454,19 @@ function inPage(request) {
       }),
       () => el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: given(value), bubbles: true, cancelable: true, composed: true })),
     ];
+    // An editor writes where its selection is, so for a moment it has to be there. What was marked before is put back.
+    const held = getSelection(), kept = held.rangeCount && !el.contains(held.anchorNode) ? held.getRangeAt(0).cloneRange() : null;
+    const back = (r) => { if (kept?.startContainer.isConnected) { held.removeAllRanges(); held.addRange(kept); } return r; };
     mine.add(el);
     for (const way of ways) {
       all();
       await new Promise((resolve) => setTimeout(resolve, 20)); // they hear of the selection a moment later
       way();
       await new Promise((resolve) => setTimeout(resolve, 80));
-      if (there()) return good();
+      if (there()) return back(good());
       if (plainly(el.textContent) !== before) break; // half of it: not to be made worse
     }
-    return refused;
+    return back(refused);
   }
 
   prior?.close();
@@ -592,7 +600,13 @@ function inPage(request) {
       if (event.isTrusted) stop();
     });
   }
-  document.documentElement.append(frame);
+  // Over an open dialog nothing else can lie or be pressed, so there the frame goes into it.
+  const dialogs = all('dialog[open]').filter((d) => d.matches(':modal')), over = dialogs.at(-1);
+  (over || document.documentElement).append(frame);
+  if (over && !visibleFrame(frame) && frame.showPopover) {
+    frame.popover = 'manual';
+    frame.showPopover();
+  }
   window.addEventListener('pagehide', close, { once: true });
   runtime?.onMessage?.addListener(dismiss);
   if (!visibleFrame(frame)) {

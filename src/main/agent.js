@@ -1856,7 +1856,7 @@ class Agent extends EventEmitter {
     this.lastActs = batch.acts;
     this.wantsAll = !!batch.wantsAll;
     this.named = !batch.stopped && worded.byName(batch.lines);
-    this.byWords = (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
+    this.byWords = !!batch.worded || (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
     this.failed = batch.failed || false;
     if (this.repeats(batch)) {
       this.lastReport += ' You did exactly this before, and it gave the same. Go by what you have, try another way, or say what you could not find.';

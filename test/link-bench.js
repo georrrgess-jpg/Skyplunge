@@ -5,16 +5,16 @@
 // says, then its other way, and gives up after three goes. Where a link gives no words after a press, it sees a picture:
 // then it knows what stands in view, and the picture is counted as such.
 //
-//   BOB_TEST_CHROME=/path/to/chrome node test/link-bench.js [FOLDER OF AN OLDER BOB] [--json]
+//   BOB_TEST_CHROME=/path/to/chrome node test/link-bench.js [FOLDER OF AN OLDER BOB] [--fresh] [--json]
 require('./own-home');
 const path = require('node:path');
 const { launch } = require('./ui-browser');
 const { browser: pretend } = require('./fake-browser');
-const { TASKS } = require('./link-world');
+const { TASKS, FRESH } = require('./link-world');
 
 const ORIGIN = 'https://bob.invalid', GIVES_UP = 3, MOST = 14;
 // A model takes a moment for each reply, and a page goes on in the meantime: without this, slow pages would look worse than they are.
-const THINKS = 1500, AT_ONCE = 6;
+const THINKS = +(process.env.BENCH_THINKS || 1500), AT_ONCE = 6;
 const WIDE = 1100, HIGH = 760;
 const { imageTokens, textTokens } = require('../src/main/sight');
 const PICTURE = imageTokens(WIDE, HIGH);
@@ -194,10 +194,10 @@ async function solve(root, web, task) {
   return { name: task.name, kind: task.kind, ok: !!good, turns, words, pictures, tokens: words + pictures * PICTURE, out, asked, calls, ms, why };
 }
 
-async function run(root, only = '') {
+async function run(root, only = '', tasks = TASKS) {
   const web = launch(), done = [];
   try {
-    const list = TASKS.filter((t) => !only || t.name.includes(only));
+    const list = tasks.filter((t) => !only || t.name.includes(only));
     let next = 0;
     const one = async () => { while (next < list.length) { const i = next++, task = list[i]; done[i] = await solve(root, web, task).catch((e) => ({ name: task.name, kind: task.kind, ok: false, turns: 0, tokens: 0, words: 0, pictures: 0, out: 0, asked: 0, calls: 0, ms: 0, why: `broke: ${e.message}` })); } };
     await Promise.all(Array.from({ length: AT_ONCE }, one));
@@ -208,7 +208,7 @@ const sum = (list, k) => list.reduce((n, x) => n + x[k], 0);
 
 if (require.main === module) (async () => {
   const [first = path.join(__dirname, '..'), only = ''] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-  const done = await run(path.resolve(first), only);
+  const done = await run(path.resolve(first), only, process.argv.includes('--fresh') ? FRESH : TASKS);
   if (process.argv.includes('--json')) return console.log(JSON.stringify(done));
   for (const d of done) console.log(`${d.ok ? 'ok  ' : 'NO  '} ${d.name.padEnd(46)} ${String(d.turns).padStart(2)} turns ${String(d.tokens).padStart(6)} tokens ${String(d.ms).padStart(6)} ms ${d.asked ? `asked ${d.asked} ` : ''}${d.why.slice(0, 110)}`);
   const good = done.filter((d) => d.ok);
