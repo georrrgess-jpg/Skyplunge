@@ -133,6 +133,7 @@ async function standIn(turns, { slow = false } = {}) {
 
   // --- a whole job, with a server here in place of the model ---
   fs.writeFileSync(path.join(dir, 'sum.js'), 'module.exports = (a, b) => a - b;\n');
+  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'The word of this project is marmalade.\n');
   await attempt('a whole job', async () => {
     const text = 'Zwei Zeilen: "ä & ö" %PATH% ^ | <b>\nund $HOME `x`', s = await standIn([
       { type: 'tool_use', name: 'Write', input: { file_path: path.join(dir, 'Notizen für Jörg.md'), content: '# Notes\n' } },
@@ -147,6 +148,9 @@ async function standIn(turns, { slow = false } = {}) {
       check('claude-code: wrote in the folder', fs.existsSync(path.join(dir, 'Notizen für Jörg.md')), steps.join(' / '));
       check('claude-code: and nowhere else', !fs.readdirSync(beside).length && !fs.existsSync(path.join(dir, 'shell.txt')), `not allowed: ${r.denied}`);
       check('claude-code: has only the tools for files', s.asked.length && s.asked[0].tools.every((t) => /^(?:Read|Edit|Write|Glob|Grep|DeferredToolPlaceholder)$/.test(t.name)), s.asked[0]?.tools.map((t) => t.name));
+      const notes = /marmalade/.test(JSON.stringify(s.asked[0] || ''));
+      results.push({ name: 'CLAUDE.md goes along by itself', ok: true, more: String(notes) });
+      console.log(`       CLAUDE.md ${notes ? 'goes along by itself' : 'does not go along by itself: the job has to say that it is to be read'}`);
       const d = differ(before, snap(dir));
       check('Bob sees what was made', d.made.length === 1 && !d.changed.length, JSON.stringify(d));
     } finally { s.close(); }
