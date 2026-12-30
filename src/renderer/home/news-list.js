@@ -3,7 +3,7 @@
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
   { icon: 'guard', page: 'guard', title: 'Fewer fake pages get past me', text: 'I now know look-alike letters, made-up forms and brand names in the wrong country, and I leave real addresses alone more often.', does: 'Check a link' },
-  { icon: 'keys', title: 'Your letters stay where you typed them', text: 'When you click elsewhere while I type live, no letter gets lost and no sentence stands there twice.' },
+  { icon: 'keys', title: 'Your letters stay where you typed them', text: 'When you click elsewhere while I type live, I find my way back. Nothing stands there twice, and a letter that I hit by mistake comes back.' },
   { icon: 'trips', page: 'trips', title: 'Trips from more kinds of bookings', text: 'I read European dates, night flights and several legs, and ask when a date is unclear. If you like, I follow a flight until it lands.', does: 'Open Trip Keeper' },
   { icon: 'pdf', page: 'pdf', title: 'What is blacked out is really gone', text: 'I also remove it from the hidden parts of a PDF, and tell you first when I cannot read what is under a box.', does: 'Open a PDF' },
   { icon: 'compare-tabs', page: 'compare-tabs', title: 'Prices compared more honestly', text: 'I read more currencies. When tax, shipping or the billing is unclear, the total stays blank instead of wrong.', does: 'Compare' },

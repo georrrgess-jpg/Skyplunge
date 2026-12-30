@@ -15,14 +15,15 @@ An audit of 8.2 named about two hundred places, in four phases. Each claim was r
 | 1 | Asking first | Risky wording in more forms; seven settings that send, keep or hear more wait for a yes |
 | 1 | Private windows | More browsers and languages; nothing of them reaches Rewind, tutorials or the ring |
 | 1 | Pictures and calendars | Drawings pass a list of what is allowed; meetings keep their hour when the clocks change |
-| 2 | Typing | When the cursor jumps, no letter is lost and nothing stands there twice |
+| 2 | Typing | When the cursor jumps, he finds his way back: 0 of 2,880 tries in real time went wrong, and 1 of 26,000 on a simulated clock lost a letter (41 of 12,000 before) |
+| 2 | Windows | The marks of “Explain this right here” no longer flicker, “hold on” before sending goes with its button, a password on the clipboard is never overwritten, and moving windows and Bob's own drawings are two commands |
 | 2 | Running | Bob brings back a page that crashed, says when he cannot start, and closes only once Windows has let go |
 | 2 | Voice | Hanging connections end, no double answers, a wish for one job never reaches the next |
 | 3 | Web | Scam guard, comparing, price alerts, feeds, tables from websites, the browser extension 8.2 |
 | 3 | Documents | Number Detective, Spreadsheet Doctor, Office, library, comments, evidence, maps |
 | 3 | Everyday | Trip Keeper, PC Doctor, Photos, videos, undo, rules, tasks, forms, morning paper, PC controls |
 | 3 | Learning and making | Marking maths, build plans, study cards, translation, game help, reference pictures |
-| 4 | Speed | Home rests while minimized, holograms with holes, the list of what is kept, the ring at the mouse |
+| 4 | Speed | Home rests while minimized, holograms with holes, 10,000 faces and 90 days of Rewind without a standstill, no waiting window for a ring that is never used |
 | 4 | Ease of use and packaging | Switches are told as such, larger drawings keep the keyboard, each part has its own place in the line, C++ sources stay out of the installer, Node 24 everywhere |
 
 ## Claims that did not hold
@@ -42,6 +43,9 @@ Checked and left as they were:
 - An address that changes its target within the second between check and call (about 1 s) is not caught.
 - White letters on white ground are not found when blacking out by voice.
 - “Help me while I write” switches suggestions on without a further question, since it is a direct request.
+- When everything left is put in at once and the cursor jumps just then, he sometimes stops and says so instead of finishing.
+- If a program freezes while its text can still be read, live typing may wait for it without an end.
+- For marks in a browser, checking the address and taking the picture wait for each other. At the new pace it matters little.
 - Grouping 2,000 loosely tied files in a map takes about 3.4 s in the background; the aim was 1 to 2 s.
 - `/.well-known/tdmrep.json` is not read, only the header and the tag in the page.
 

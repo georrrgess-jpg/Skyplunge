@@ -9,7 +9,7 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 No new pages this time. About two hundred places in Bob were checked and mended.
 
 - **Safer:** allergies in recipes and age limits for films are read more carefully, blacked out text is removed from the hidden parts of a PDF as well, and private windows, passwords and account numbers stay out of what Bob keeps. A word alone no longer switches on what sends, keeps or hears more.
-- **Steadier:** no long sound, text or web page can make him stand still any more. When you click elsewhere while he types live, no letter is lost and nothing stands there twice.
+- **Steadier:** no long sound, text or web page can make him stand still any more. When you click elsewhere while he types live, he finds his way back: nothing stands there twice, and a letter of yours that he hits by mistake comes back. “Explain this right here” no longer flickers.
 - **More careful:** Scam guard knows more tricks, compared prices stay blank where tax, shipping or billing is unclear, and Trip Keeper asks when a date can be read in two ways.
 - Reload the browser extension once (8.2).
 
