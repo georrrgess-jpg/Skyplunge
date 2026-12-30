@@ -94,6 +94,22 @@ test('the next moment of a rule, by the clock on the wall', () => {
   }
 });
 
+test('a monthly rule that begins later, comes every few months or needs a fifth Monday still finds its day', () => {
+  const now = at(2026, 12, 22, 10), next = (more, from = now) => { const n = nextAfter({ type: 'month', n: 1, times: [540], anchor: '2026-12-22', ...more }, from); return n && say(n); };
+  assert.equal(next({ dom: 5, anchor: '2027-08-05' }), '2027-08-05 09:00', 'more than three months ahead');
+  assert.equal(next({ dom: 1, anchor: '2027-08-05' }), '2027-09-01 09:00', 'not before it begins');
+  assert.equal(next({ n: 6, dom: 31, anchor: '2026-08-31' }), '2027-02-28 09:00');
+  assert.equal(next({ n: 12, dom: 29, anchor: '2024-02-29' }), '2027-02-28 09:00');
+  assert.equal(next({ n: 12, dom: 29, anchor: '2024-02-29' }, at(2027, 3, 1)), '2028-02-29 09:00');
+  assert.equal(next({ nth: 5, wd: 1 }), '2027-03-29 09:00');
+  let from = now;
+  const fifths = [];
+  for (let i = 0; i < 8; i++) { from = nextAfter({ type: 'month', n: 2, nth: 5, wd: 1, times: [540], anchor: '2026-12-01' }, from); fifths.push(new Date(from)); }
+  assert.ok(fifths.every((d) => d.getDay() === 1 && d.getDate() > 28 && d.getMonth() % 2 === 1 && d.getHours() === 9), fifths.join());
+  assert.equal(next({ n: 12, nth: 5, wd: 2, anchor: '2028-02-01' }), '2028-02-29 09:00', 'a February with five Tuesdays');
+  assert.equal(next({ n: 12, nth: 5, wd: 2, anchor: '2028-02-01' }, at(2028, 3, 1)), '2056-02-29 09:00');
+});
+
 test('daylight saving: nine stays nine, and a missing or double hour counts once', () => {
   // In Toronto the clocks go from 2 to 3 on March 14, 2027, and from 2 back to 1 on November 7.
   const nine = rule('every day at 9', at(2027, 3, 13, 10));

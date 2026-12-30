@@ -369,6 +369,15 @@ test('they are offered once somebody is there', async (t) => {
   assert.match(b.said[0], /^I was off at 9 AM, when it was time to check your email\. Should I do it now\?$/);
 });
 
+test('when Bob is closed while the PC is locked, nothing waits any more and nothing is said', async (t) => {
+  const b = set(t, { presence: 'locked' }), mail = b.job();
+  const offer = b.runner.missed([{ task: mail, at: Date.now() - 3600e3 }]);
+  await sleep(50);
+  b.runner.end();
+  await offer;
+  assert.deepEqual([b.said.length, b.list.get(mail.id).last.how], [0, 'missed']);
+});
+
 // --------------------------------------------------------------- the model's way ---
 // --------------------------------------------------- words that are for something else ---
 test('a “yes” to Bob’s question reaches him, although a reminder of this morning is still on the list', async (t) => {

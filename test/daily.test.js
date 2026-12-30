@@ -188,6 +188,38 @@ test('Sunday can use two extra briefs, with one surprise, and copied passages fa
   assert.ok(stories.at(-1).surprise);
   assert.equal(stories[0].body,'');
 });
+test('a PC that is not online yet when Bob starts still gets its paper that morning, and only one',async (t) => {
+  t.mock.timers.enable({ apis:['setInterval','setTimeout','Date'], now:new Date(2026,11,22,7).getTime() });
+  let online = false, news = false, looked = 0;
+  const s = await setup(t,'paper',{fetchFeed:async () => { looked++; return news ? items : []; }});
+  s.ctx.electron.net = { isOnline:() => online };
+  s.ctx.response = reply;
+  await s.call('save',{feeds:url,schedule:'start'});
+  const minutes = async (n) => { for (let i=0;i<n;i++) { t.mock.timers.tick(60000); for (let k=0;k<30;k++) await new Promise(setImmediate); } };
+  await minutes(3);
+  assert.equal(looked,0,'without a net nobody is asked');
+  online = true;
+  await minutes(1);
+  assert.equal(looked,1);
+  assert.match((await s.call('view')).message,/try again in a while/);
+  await minutes(3);
+  assert.equal(looked,1,'not every minute');
+  news = true;
+  await minutes(4);
+  assert.equal((await s.call('view')).issue.stories.length > 0,true);
+  await minutes(200);
+  assert.deepEqual([looked,s.calls.length],[2,1]);
+});
+test('a paper that finds nothing gives up after a few times',async (t) => {
+  t.mock.timers.enable({ apis:['setInterval','setTimeout','Date'], now:new Date(2026,11,22,7).getTime() });
+  let looked = 0;
+  const s = await setup(t,'paper',{fetchFeed:async () => { looked++; return []; }});
+  await s.call('save',{feeds:url,schedule:'start'});
+  for (let i=0;i<400;i++) { t.mock.timers.tick(60000); for (let k=0;k<20;k++) await new Promise(setImmediate); }
+  assert.equal(looked,5);
+  assert.match((await s.call('view')).message,/found no news today/);
+  assert.deepEqual(s.calls,[]);
+});
 test('withdrawing a feed during collection leaves no edition or model request',async (t) => {
   let release;
   const waiting = new Promise((resolve) => { release = resolve; });

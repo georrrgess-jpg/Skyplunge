@@ -11,6 +11,7 @@ const { tidy } = require('../language');
 const { saveNew } = require('../save-once');
 const { size } = require('../sheets/paper');
 const WHOLE_MS = 170000, SITE_MS = 16000, STORY_MS = 12000;
+const AGAIN_MIN = [5, 15, 45, 90]; // so long after no news came, as when the PC has only just started and is not online yet
 const PICTURE_WIDE = 1100, PICTURE_MOST = 420000;
 
 async function local(ctx, p) {
@@ -33,7 +34,7 @@ async function local(ctx, p) {
 /** @param fetch* what the tests put in place of the internet */
 module.exports = (ctx,{ fetchFeed = collect, fetchStory = article, fetchPicture = picture, find = discover } = {}) => {
   const db = record(ctx,'paper'), { home, speaker, talk } = ctx;
-  let job, step = 0, selected = 0, reading = false, ends, wake = false, schedule;
+  let job, step = 0, selected = 0, reading = false, ends, wake = false, schedule, tries = 0, again = 0, begun = false;
   const rememberSchedule = (s) => {
     schedule = {schedule:s.p?.schedule,time:s.p?.time,done:s.attempted};
   };
@@ -125,16 +126,17 @@ module.exports = (ctx,{ fetchFeed = collect, fetchStory = article, fetchPicture 
     } catch { return null; }
   }
   /** @param again asks for another edition on a day that has one already. Only the button and the sentence for it do. */
-  async function make(manual,again = false) {
+  async function make(manual,anew = false) {
     idle();
     const state = db.read(), { attempted } = state, date = new Date(), today = localDay(date);
     if (!state.p || (!manual && !due(state.p,attempted,date))) return show();
-    if (state.issue?.day === today && !(manual && again)) return show();
+    if (state.issue?.day === today && !(manual && anew)) return show();
     const p = { ...state.p, interests:state.p.interests || [] };
     db.put({ ...state, attempted:today, message:'The last paper was interrupted. Press Make my paper to try again.' });
     rememberSchedule({p,attempted:today});
     const controller = job = new AbortController();
     const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(WHOLE_MS)]);
+    let cost = 0;
     try {
       at(1);
       const facts = local(ctx,p).catch(() => ({})), { items, missed } = await gather(p,signal);
@@ -144,7 +146,7 @@ module.exports = (ctx,{ fetchFeed = collect, fetchStory = article, fetchPicture 
       at(2);
       const picked = await deepen(choose(pool,p,date),signal), image = p.picture === false ? null : photo(picked.stories[0],signal);
       const request = packet(picked);
-      let reply, cost = 0, why = '';
+      let reply, why = '';
       at(3);
       try { reply = await ask(ctx,BRIEF,request,signal,2000 + picked.minutes * 450,(usd) => { cost += usd; }); }
       catch (e) { why = !ctx.settings.key() ? 'key' : ctx.agent.spent >= ctx.agent.limit ? 'limit' : 'writer'; }
@@ -152,9 +154,17 @@ module.exports = (ctx,{ fetchFeed = collect, fetchStory = article, fetchPicture 
       const issue = { day:today, at:date.getTime(), missed, stories, cost, picture:await image, facts:await facts, votes:{}, linksOnly:stories.some((s) => !s.body), why };
       signal.throwIfAborted();
       db.put({ ...state, attempted:today, issue, message:'', costs:{ ...state.costs, ...(cost > 0 && { [picked.minutes]:cost }) } });
-      selected = 0;
+      selected = tries = again = 0;
+      begun = false;
     } catch (e) {
-      if (job === controller) db.put({ ...state, attempted:today, message:signal.aborted ? 'The news sites took too long. Try again later.' : 'I found no news today. Are you online? Look at “Where the news comes from” under Change my paper.' });
+      if (job === controller) {
+        // Nothing came and nothing was paid, so it is tried again by itself, a few times and with more and more time between.
+        const later = !cost && !!p.schedule && tries < AGAIN_MIN.length, next = { ...state, attempted:later ? attempted : today };
+        again = later ? Date.now() + AGAIN_MIN[tries++] * 60000 : 0;
+        if (!later) begun = false;
+        db.put({ ...next, message:later ? 'No news came yet. Are you online? I’ll try again in a while.' : signal.aborted ? 'The news sites took too long. Try again later.' : 'I found no news today. Are you online? Look at “Where the news comes from” under Change my paper.' });
+        rememberSchedule(next);
+      }
     } finally {
       if (job === controller) {
         job = null;
@@ -289,14 +299,16 @@ module.exports = (ctx,{ fetchFeed = collect, fetchStory = article, fetchPicture 
       return { answer:issue.day === localDay(new Date()) ? 'Here’s your paper.' : 'Here’s your last paper. Say “Make a new paper” for today’s.' };
     } };
   } });
-  // At most one automatic attempt per local day even after waking or restarting.
+  // At most one paper by itself per local day even after waking or restarting.
   async function tick(first=false) {
     if (wake || job || !db.list().length) return;
     wake = true;
     try {
       if (!schedule) rememberSchedule(db.read());
-      if (schedule.schedule === 'start' && !first) return;
-      if (due(schedule,schedule.done,new Date())) await make(false);
+      if (first) begun = true;
+      if (schedule.schedule === 'start' && !begun) return;
+      if (!due(schedule,schedule.done,new Date())) begun = false;
+      else if (Date.now() >= again && ctx.electron?.net?.isOnline?.() !== false) await make(false);
     } catch {} finally { wake = false; }
   }
   const timer = setInterval(tick,60000), start = setTimeout(() => tick(true),3500);

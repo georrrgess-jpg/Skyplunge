@@ -167,6 +167,26 @@ test('Two meanings are a question, one odd row stays theirs, and a rule that fit
   assert.deepEqual([s.unknown,s.count,s.label],[true,0,'']);
 });
 
+test('Days that can be read in two ways are asked about, and a 13th settles it', () => {
+  const look = (...days) => new Filling({ rows:[['Date'],...days.map((d) => [d])], heads:true, target:1, typed:[[0,'2026-01-01'],[1,'2026-02-02']] }).look();
+  assert.deepEqual(look('01/01/2026','02/02/2026','13/02/2026','25/12/2026').cells.map(([v]) => v),['2026-01-01','2026-02-02','2026-02-13','2026-12-25']);
+  assert.deepEqual(look('01/01/2026','02/02/2026','03/04/2026','25/12/2026').question,{ i:2, choices:['2026-03-04','2026-04-03'] });
+  // Neither way reads both of them, so nobody is told a day that may be wrong.
+  assert.deepEqual(look('01/01/2026','02/02/2026','13/02/2026','12/25/2026').cells.slice(2).map(([v]) => v),['','']);
+});
+
+test('Per cent are parts of a hundred when they are multiplied, taken off or worked out', () => {
+  const third = (heads,rows,typed) => new Filling({ rows:[heads,...rows], heads:true, target:heads.length, typed:typed.map((v,i) => [i,v]) }).look().cells.at(-1)[0];
+  const net = [['200','10%'],['300','20%'],['100','15%'],['50','8%']];
+  assert.equal(third(['Net','Tax'],net,['20','60','15']),'4');
+  assert.equal(third(['Net','Tax'],net,['220','360','115']),'54');
+  assert.equal(third(['Net','Off'],net,['180','240','85']),'46');
+  assert.equal(third(['Done','All'],[['50','200'],['30','40'],['1','5'],['1','8']],['25%','75%','20%']),'13%');
+  assert.equal(third(['Rate','Of'],[['10%','50%'],['20%','40%'],['50%','50%'],['8%','50%']],['5%','8%','25%']),'4%');
+  assert.equal(third(['Rate'],[['10%'],['20%'],['50%'],['8%']],['20%','40%','100%']),'16%');
+  assert.equal(third(['Rate'],[['10%'],['20%'],['50%'],['8%']],['15%','25%','55%']),'13%');
+});
+
 test('Parts of several cells are put together, and money is multiplied', () => {
   const first = (rows,ex,names) => infer(rows.map((s) => s.split('|')),ex.map((after,i) => ({ i, after })),false,null,names).map((o) => o.results.slice(ex.length));
   assert.deepEqual(first(['Ana|Ruiz','Tom|Berg','Lea|Kim','Jo Ann|de Vries'],['ana.ruiz@x.example','tom.berg@x.example'],['First','Last']),[['lea.kim@x.example',null]],'an address has no spaces');

@@ -157,7 +157,7 @@ class Ahead {
   guess(worked, n, of) {
     const k = this.known?.ms;
     if (of && n >= of) return 1000;
-    if (of && n >= 1) {
+    if (of && n >= 1 && this.stepAt > 0) { // those that were done before he began to count tell nothing
       // Its own steps tell more about it with every one that is done.
       const own = (this.stepAt / n) * of, w = n / (n + 1), whole = k ? Math.exp(w * Math.log(own) + (1 - w) * Math.log(Math.max(k.mid, worked))) : own;
       const each = whole / of, begun = worked - this.stepAt;
