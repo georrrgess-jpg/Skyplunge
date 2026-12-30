@@ -460,8 +460,21 @@ def wear(being, what='scarf', color='#c9281f', mat=None):
     w = a.get('body_w', s_ * 0.8)
     y = c.y + a.get('body_d', s_ * 0.5)
     out += [cushion((w * 1.55, w * 0.85, w * 1.9), at=(0, y + w * 0.38, c.z), puff=0.22, mat=m), cushion((w * 1.15, w * 0.42, w * 0.85), at=(0, y + w * 0.84, c.z - w * 0.4), puff=0.25, mat=make(mat or 'canvas', shade(color, 0.8)))]
+    # The straps lie on the body: from behind over the shoulder and under the arm back again.
+    from mathutils.bvhtree import BVHTree
+    body = next((o for o in base.meshes(being) if o.name.startswith(('Shirt', 'Body'))), None)
+    bm = base.world(body)
+    skin = BVHTree.FromPolygons([bm @ v.co for v in body.data.vertices], [tuple(p.vertices) for p in body.data.polygons]) if body else None
+    up = base.world(being)
     for s in (-1, 1):
-      out.append(tube([(s * w * 0.55, y + w * 0.1, c.z + w * 0.75), (s * w * 0.60, c.y, c.z + w * 1.10), (s * w * 0.62, c.y - a.get('body_d', s_ * 0.5) * 1.12, c.z + w * 0.3), (s * w * 0.66, y, c.z - w * 0.65)], w * 0.09, mat=make('leather')))
+      pts, mid = [], V((s * w * 0.66, c.y, c.z + w * 0.15))
+      for i in range(15):
+        g = math.radians(-20 + i * 16.5)  # 0 is behind, 90 above, 180 in front
+        d = V((s * 1.5 * max(0, (i - 8) / 6) ** 2, math.cos(g), math.sin(g))).normalized()
+        a0, a1 = up @ (mid + d * w * 4), up @ mid
+        hit = skin.ray_cast(a0, (a1 - a0).normalized())[0] if skin else None
+        pts.append((up.inverted() @ hit if hit else mid + d * w * 0.8) + d * w * 0.03)
+      out.append(tube([tuple(q) for q in pts], w * 0.085, mat=make(mat or 'canvas', shade(color, 0.7))))
   elif k == 'cape':
     from .solids import sheet
     h, w = n.z - (a['hip'].z * 0.35), a.get('body_w', hr) * 2.5
@@ -648,9 +661,15 @@ def person(height=1.7, at=(0, 0, 0), style='cartoon', skin='#e8b48f', hair='shor
   for s in (-1, 1):
     headp.append(paint(sphere((hr * 0.13, hr * 0.17, hr * 0.23), at=hc + V((s * hr * 0.90, hr * 0.06, -hr * 0.10))), S))
   headp.append(paint(sphere((hr * 0.105, hr * 0.15, hr * 0.10), at=hc + V((0, -hr * 0.93, -hr * 0.16))), make('skin', shade(skin, 0.94, 1.1))))
-  for s in (-1, 1):
-    headp.append(paint(sphere((hr * 0.18, hr * 0.05, hr * 0.12), at=hc + V((s * hr * 0.46, -hr * 0.690, -hr * 0.33))), make('skin', shade(skin, 0.96, 1.35))))
   head = fuse(headp, detail=110, soft=5, blend=0.9, name='Head', mat=make('skin', color='attribute'))
+  # A breath of red on the cheeks: only colour, as a bump there looks like a swelling.
+  red, col = base.rgb(shade(skin, 0.95, 1.5)), head.data.color_attributes['Col'].data
+  for i, v in enumerate(head.data.vertices):
+    q = v.co - hc
+    if q.y < -hr * 0.3:
+      k = 0.75 * math.exp(-(((abs(q.x) - hr * 0.47) / (hr * 0.17)) ** 2 + ((q.z + hr * 0.33) / (hr * 0.12)) ** 2))
+      if k > 0.02:
+        col[i].color = [*(x + (y - x) * k for x, y in zip(col[i].color[:3], red)), 1]
   # torso with sleeves
   top = [paint(loft([(0, 0, hipz - 0.012, sw * 0.80 * thick, 0.066 * thick), (0, 0.002, (hipz + shz) / 2, sw * 0.80 * thick, 0.064 * thick), (0, 0.0, shz - 0.055, sw * 0.96, 0.068 * thick), (0, 0.004, shz - 0.012, sw * 0.66, 0.050 * thick)], sides=40, square=0.15), H)]
   arm = body_h * 0.40
