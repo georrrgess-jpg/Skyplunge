@@ -29,6 +29,7 @@ const { aim, hold } = require('./marksman');
 const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
 const { Drafts } = require('./office/draft-check');
+const landed = require('./office/landed');
 const { Trail, Routines, placeOf } = require('./routines');
 const { Lessons } = require('./lessons');
 const carry = require('./carry');
@@ -234,6 +235,7 @@ class Batch {
     this.unseen = false; // it did something that may leave the screen as it is
     this.proof = false; // it has seen words that it waited for
     this.committed = false; // the last thing it did may have been turned down, see aftermath.js
+    landed.looked(agent);
     this.home = shot.front || ''; // the window that the keys are meant for, as long as nothing was done that may bring up another
     this.came = null; // how many things had been done when what was opened had come up
     this.starting = null; // the title in front before a program was opened, until its window is there
@@ -1653,7 +1655,7 @@ class Agent extends EventEmitter {
     if (!this.by && this.holds.size) return false;
     const texts = this.inbox.splice(0), asked = texts.join(' ');
     texts.forEach((t) => this.remember('user', t));
-    if (texts.length) this.granted = false; // a new instruction voids an earlier yes
+    if (texts.length) this.granted = false, landed.anew(this); // a new instruction voids an earlier yes
     if (texts.length && this.done) this.wish = this.replaced ? asked : `${this.wish} ${asked}`; // it goes on with this as well
     this.replaced = false;
     if (texts.length && this.cutInto) {
@@ -2054,6 +2056,7 @@ class Agent extends EventEmitter {
       }
       this.before = input.foregroundTitle(); // to tell the next screen from this one
       if (moves(cmd) && !['type', 'key'].includes(cmd.op)) meantField.moved(this);
+      landed.moving(this, cmd);
       this.actedAt = Date.now();
       if (cmd.op !== 'move') this.screen.mark?.();
       if (cmd.op !== 'move') {
@@ -2275,11 +2278,11 @@ class Agent extends EventEmitter {
         if (cmd.at) await this.goToCell(cmd.at.replace(/:[^:]*$/, ''), signal);
         // LibreOffice asks how to take in a pasted table; typed, the cells go in as they are.
         if (appOf(this.front()) === 'localc') await this.typeCells(toCells(cmd.text), signal);
-        else await this.insert({ text: toCells(cmd.text) }, signal);
+        else await this.insert({ text: toCells(cmd.text), sure: true }, signal);
         break;
       case 'write':
       case 'paste': {
-        const data = cmd.op === 'write' ? toRich(cmd.text) : { text: cmd.text };
+        const data = { ...(cmd.op === 'write' ? { ...toRich(cmd.text), source: cmd.text } : { text: cmd.text }), sure: true };
         if (batch.activeField) await verifyField(this, batch.activeField, signal);
         await this.insert(data, signal);
         replay.entered(this, data.text);
@@ -2417,8 +2420,10 @@ class Agent extends EventEmitter {
           if (values.length) throw Object.assign(new Error(`Not said to the user yet: ${values.map((v) => `“${v}”`).join(' and ')} from the request is in nothing you entered. If it is there after all, repeat the done. Otherwise put it in now.`), { pushedBack: true });
           if (missing.length) throw Object.assign(new Error(`Not said to the user yet: they also asked “${missing.join('” and “')}”, and nothing you did looks like that. If it is done after all, or cannot be done, say so with done. Otherwise do it now.`), { pushedBack: true });
         }
+        if (cmd.op === 'done' && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) await landed.paper(this, signal);
         if (cmd.op === 'done') cmd = { ...cmd, text: await this.vouch(cmd.text, batch, signal) };
         if (cmd.op === 'done') await this.lookOver(cmd.text, batch, signal);
+        if (cmd.op === 'done') cmd = { ...cmd, text: landed.honest(this, cmd.text) };
         await this.heed(signal); // the checks take a while
         batch.outcome = cmd.op;
         this.ended = { op: cmd.op, title: input.foregroundTitle() };
@@ -3160,16 +3165,22 @@ class Agent extends EventEmitter {
   }
 
   /** Pastes in one go what would take long to type, and keeps formatting. */
-  async insert({ text, html }, signal) {
-    if (!this.clip) return this.input.type(text, signal);
-    if (html !== undefined && appOf(this.front()) === 'terminal') throw new Error('this is a terminal; use type');
+  async insert(data, signal) {
+    if (!this.clip) return this.input.type(data.text, signal);
+    if (data.html !== undefined && appOf(this.front()) === 'terminal') throw new Error('this is a terminal; use type');
+    if (data.sure && landed.minds(this)) return landed.land(this, data, signal, (d, sure) => this.pasteIn(d, signal, sure));
     await toEditor(this, signal);
+    return this.pasteIn(data, signal);
+  }
+
+  async pasteIn({ text, html }, signal, sure = () => true) {
     const steady = this.steady(signal), window = String(this.input.foreground());
     await meantField.ready(this, text, { signal, notes: this.batch?.notes });
     await this.clip.put({ text, html });
     this.ownUp();
     steady();
     if (String(this.input.foreground()) !== window) throw new Error('another window came to the front, so nothing was pasted');
+    if (!sure()) throw Object.assign(new Error('another document came to the front just now, so nothing was written; bring the right one back'), { missing: true, waited: true });
     await this.input.combo(['ctrl', 'v'], signal);
     this.clip.pasted();
     this.typed += text;
