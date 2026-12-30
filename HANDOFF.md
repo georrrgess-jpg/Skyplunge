@@ -25,9 +25,23 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 8.2.0, from commit `3d9cc6e` (Windows run 52637971510, 62 of 62, one job only when repeated) |
-| Version in this checkout | 8.2.0, on the branch `claude/release-8.2.0-c4e1`. The shared branch holds the same |
+| Version in this checkout | 8.3.0, on the branch `claude/busy-lovelace-ifr3ld`. **Not published and not merged**: the shared branch still holds 8.2.0 |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 8.3.0
+
+[BOB-8.3-REVIEW.md](BOB-8.3-REVIEW.md) lists all of it: what was mended, which claims of the audit did not hold, what is left and what has to be tried on a real PC. What the next session should know:
+
+- Patterns for speech, files and websites: one with a repeat inside a repeat can stand still for minutes. `src/main/linear.js` runs the simple ones without that, and `test/freeze.test.js` holds the known cases.
+- Threads that call Windows are never ended from outside. They register with `known()` in `src/main/leave.js` and end by themselves; Bob waits up to 1.5 s for them when he closes.
+- What is said during a job belongs to that job (`During.job`), or to none if it has been stopped. A late answer of the model must not reach the next job.
+- A switch that sends, keeps or hears more asks first, also by voice. A Windows script answers with `talk.submit('yes', { during: agent.approval })`, as the app does.
+- Every skill has a place of its own in the line (`order`); `test/routes.test.js` fails when two are equal.
+- `arrange` in the model's commands is for windows only. What Bob made himself is moved with `place`.
+- The ring's window is only made at the start for people who have used or set up the ring.
+- “Explain this right here” reads the page every 0.5 to 1 s and looks cheaply every 32 ms. A test has to call `tick` again and again.
+- An approval for flight checks from 8.2 covers the departure day only, until they agree to more (`trips`, the wording is saved with each trip).
 
 ### Changes in 8.2.0
 
@@ -188,6 +202,16 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Watch out for:
 - Next step:
 ```
+
+### 2026-12-30, Bob 8.3.0 is ready, not published
+
+- Branch and last commit: `claude/busy-lovelace-ifr3ld`. Nothing of it is on the shared branch or on `bob-browser-source` (which needs the extension 8.2.0).
+- Done: the four phases of an audit of 8.2, about two hundred places. See [the review](BOB-8.3-REVIEW.md).
+- Not done: the points under “Left for later” in the review, and the proposal for pages that overlap, which is for the owner to decide.
+- Tested, with Node 24 on Linux: all logic tests and all Home checks. On GitHub's Windows: every job. The numbers stand in the review.
+- Not checked: anything with a real key, account, mailbox or a second monitor; the list is in the review.
+- Watch out for: Windows scripts that open Chrome (`windows-web`, `windows-brain`) or wait for a window of their own (`windows-skills`, `windows-write`, `windows-quicker`) fail now and then on a slow machine and pass when repeated.
+- Next step: the owner's yes to publish, then the shared branch and `bob-browser-source`, each with a yes of its own.
 
 ### 2026-12-29, Bob 8.2.0 is published
 
