@@ -25,6 +25,7 @@ const resume = require('../crew/resume');
 const { Uia } = require('../uia');
 const { read: load, write } = require('../safe-file');
 const { appOf } = require('../guides');
+const { isBrowser } = require('../apps');
 const { REVIEW_AGAIN, unsuccessful } = require('../jobs');
 const packs = { office: require('../packs/office'), photoshop: require('../packs/photoshop'), disk: require('../packs/disk'), crew: require('../packs/crew') };
 
@@ -373,6 +374,12 @@ module.exports = (ctx) => {
   const LATELY_MS = 2 * 24 * 3600e3, SPOKEN_MS = 2 * 60e3, TEXT_MS = 2 * 3600e3, WHICH_MS = 60e3, FRESH_MS = 10 * 60e3;
   let focus = null, asked = null; // the one they spoke of last; a question of which one, that is still open
   /** What is going on and what was made lately, as ../crew/aware.js looks at it. */
+  /** What they have in front themselves, if it has a title, a font or slides of its own and is none of what he made. */
+  function ofTheirs(made) {
+    const w = agent.front?.(), app = w ? appOf(w) : '';
+    if (!w || made.some((x) => x.title && String(w.title || '').toLowerCase().includes(x.title.toLowerCase().slice(0, 40)))) return '';
+    return /^(?:powerpoint|gslides)$/.test(app) ? 'craft:slides' : SHEETS.has(app) || isBrowser(w) || /^(?:outlook|notepad|pdf|onenote|notion)$/.test(app) ? 'page' : '';
+  }
   function around() {
     const { craft } = ctx.parts, of = (j) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind || 'hands', text: j.text || '', title: j.title || '', job: j, wish: j.group ? `g${j.group}` : '' });
     const live = [...jobs.asides.filter((j) => !j.own && !j.ended), ...jobs.queue].map(of), busy = new Set(live.map((x) => x.job.project).filter(Boolean));
@@ -383,7 +390,7 @@ module.exports = (ctx) => {
     made.sort((a, b) => (a.entry?.at || a.past?.over || 0) - (b.entry?.at || b.past?.over || 0));
     const near = focus && Date.now() - focus.at < SPOKEN_MS ? [...live, ...made].find((x) => x.n === focus.n) : null;
     const others = (jobs.results || []).filter((j) => j.ended === 'done' && !j.own && j.kind !== 'craft').map(of);
-    return { live, made, others, focus: near, fresh: past.some((p) => p.made && p.state === 'done' && Date.now() - p.over < FRESH_MS), stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
+    return { live, made, others, theirs: ofTheirs(made), focus: near, fresh: past.some((p) => p.made && p.state === 'done' && Date.now() - p.over < FRESH_MS), stray: agent.running, programs: craft ? [...craft.craft.tools.values()].map(({ key, name }) => ({ key, name })) : [] };
   }
   const quoted = (x) => `“${short(x.title, 40)}”`, both = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] || '');
   const cost = (usd) => (usd < 0.0005 ? 'nothing yet' : usd < 0.01 ? 'less than a cent' : usd < 1 ? `${Math.round(usd * 100)} cent${Math.round(usd * 100) === 1 ? '' : 's'}` : `$${usd.toFixed(2)}`);
