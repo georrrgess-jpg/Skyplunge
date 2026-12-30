@@ -4,6 +4,7 @@
 // ../scholar/lookup.js; everything else happens on this PC.
 //
 //   ctx.parts.scholar.search(words, { since, until, limit, signal })   { works, … }, see ../scholar/lookup.js
+//   ctx.parts.scholar.forWriting(request, { signal, step })           { works, bib, given }, see ../scholar/index.js
 //   ctx.parts.scholar.last()                                          the works on the last list, for a while
 const fs = require('fs');
 const path = require('path');
@@ -187,7 +188,8 @@ module.exports = (ctx) => {
   });
 
   const api = {
-    search: (text, o) => look().search(text, o), find: (id, o) => look().find(id, o), verify: (r, o) => look().verify(r, o), last: () => fresh()?.works || [], run, understand,
+    search: (text, o) => look().search(text, o), find: (id, o) => look().find(id, o), verify: (r, o) => look().verify(r, o), last: () => fresh()?.works || [], run,
+    forWriting: (request, o) => s().forWriting({ request, ...o, lookup: look() }), // shares the line of each site with everything else understand,
     get lookup() { return look(); }, get zotero() { return zot(); }, remember,
   };
   require('../packs/scholar').scholar = api;

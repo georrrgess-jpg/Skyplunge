@@ -11,10 +11,10 @@ const { doiOf } = require('./words');
 const POLITE = /^(?:(?:hey |ok(?:ay)? |hi )?bob[,!.]? |please |ok(?:ay)?[, ]+|now |and |then |also |so |can you |could you |would you |will you |i (?:want|need) you to |i(?:’|')d like you to |go (?:ahead )?and )+/i;
 const MINE = /\b(?:my|mine|our|his|her|their)\b|\b(?:on|from|in) (?:this|the|my) (?:pc|computer|laptop|desktop|desk|drive|folder|usb)\b|\b(?:in|from) (?:downloads|documents|onedrive|google drive|dropbox|outlook|gmail|word)\b/i;
 const PAST = /\b(?:last (?:week|month|night|year|monday|tuesday|wednesday|thursday|friday)|yesterday|this morning|earlier|(?:i|we|you) (?:had|have|was|were|wrote|saved|opened|read|downloaded|sent|scanned|printed|signed|got)|that (?:paper|article|study) (?:i|we|from|about))\b/i;
-const HOME = /^(?:the |a |an )?(?:lease|rent|rental|invoices?|tax(?:es| returns?)?|insurance|landlord|mortgage|contracts?|warrant(?:y|ies)|receipts?|bills?|passports?|visas?|divorce|car|house|apartment|deposit|payslips?|salary)\b(?: (?:agreement|papers?|documents?|contract|return|policy|payments?))?$/i;
+const HOME = /^(?:(?:the|a|an) )?(?:\w+ )?(?:lease|rent|rental|invoices?|tax(?:es| returns?)?|insurance|landlord|mortgage|contracts?|warrant(?:y|ies)|receipts?|bills?|passports?|visas?|divorce|car|house|apartment|deposit|payslips?|salary)\b(?: (?:agreement|papers?|documents?|contract|return|policy|payments?))?$/i;
 const SCI = '(?:scientific|academic|scholarly|peer[- ]reviewed|research|journal|medical|clinical|conference|published)';
 const ADJ = `(?:(?:some|any|a few|a couple of|several|more|all|good|great|new|newer|recent|the (?:latest|newest|most recent|best|most cited)|latest|newest|important|key|relevant|real|open access|free|top|famous|highly cited|${SCI}|\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twenty)\\s+)*`;
-const THING = `(?:(?:papers|studies|publications|preprints|literature|citations|references|meta-analyses|systematic reviews|clinical trials|sources)|${SCI} (?:articles|work|evidence|research|literature|texts)|(?:recent |latest |new )?research)`;
+const THING = `(?:(?:an? |one |another )(?:(?:good|recent|new) )?(?:${SCI} )?(?:paper|study|meta-analysis|systematic review)|(?:papers|studies|publications|preprints|literature|citations|references|meta-analyses|systematic reviews|clinical trials|sources)|${SCI} (?:articles|work|evidence|research|literature|texts)|(?:recent |latest |new )?research)`;
 const VERB = '(?:find|search for|search|look for|look up|get|get me|show me|show|give me|fetch|list|pull up|dig up|recommend|suggest|hunt down)';
 const ABOUT = '(?:about|on|regarding|concerning|that (?:discuss|study|cover|deal with|look at)|dealing with|which (?:discuss|study)|related to|into)';
 const SEARCH = new RegExp(`^(?:${VERB}(?: me| us)? |are there (?:any )?|is there (?:any )?|what (?:are|is) (?=the )|i(?:’|')m looking for |i need |i want |any )(${ADJ})${THING}(?:\\s+(?:papers|articles))?\\s+(?:(${ABOUT})|by|from (?=[A-Z]))\\s+(.+)$`, 'i');
@@ -54,8 +54,11 @@ function idsIn(text) {
   return out;
 }
 
+const ids0 = (s) => idsIn(s).length === 1;
 function understand(said, { last = false, now } = {}) {
-  const raw = String(said || '').trim(), text = raw.replace(/\s+/g, ' ').replace(POLITE, '').replace(/[.!?]+$/, (m) => (/\?/.test(m) ? '?' : '')).trim(), low = text.toLowerCase(), bare = text.replace(/\?$/, '');
+  const raw = String(said || '').trim();
+  const text = raw.replace(/\s+/g, ' ').replace(POLITE, '').replace(/[.!?]+$/, (m) => (/\?/.test(m) ? '?' : '')).trim();
+  const low = text.toLowerCase(), bare = text.replace(/\?$/, '').replace(/^how (?:do|would|should|can) (?:i|you|we) (?=cite\b)/i, '');
   if (!text || text.length > 6000) return null;
   let m;
 
@@ -93,38 +96,42 @@ function understand(said, { last = false, now } = {}) {
 
   // --- is it real? -------------------------------------------------------------------------------------------------------
   const REF = '(?:reference|citation|source|paper|study|article|book)', REFS = '(?:references|citations|sources|papers)';
-  if ((m = new RegExp(`^(?:is|are) (?:this|that|these|those|the following) (?:${REFS}|${REF}) (?:real|genuine|made up|fake|invented|legit|correct|right|hallucinated|true)\\??\\s*[:?—-]?\\s*(.*)$`, 'is').exec(raw.replace(POLITE, '')))
+  if ((m = new RegExp(`^(?:is|are) (?:this|that|these|those) (?:an? )?(?:real|genuine|existing|actual) (?:${REFS}|${REF})\\??\\s*[:—-]\\s*(.*)$`, 'is').exec(raw.replace(POLITE, '')))
+    || (m = new RegExp(`^(?:is|are) (?:this|that|these|those|the following) (?:${REFS}|${REF}) (?:real|genuine|made up|fake|invented|legit|correct|right|hallucinated|true)\\??\\s*[:?—-]?\\s*(.*)$`, 'is').exec(raw.replace(POLITE, '')))
     || (m = new RegExp(`^(?:(?:please )?(?:check|verify|find out|see|tell me)) (?:(?:if|whether|that) )?(?:this|these|the following|that|those) (?:${REFS}|${REF})(?: (?:is|are) (?:real|correct|genuine|made up|right)| exists?| really exists?)?\\??\\s*[:—-]?\\s*(.*)$`, 'is').exec(raw.replace(POLITE, '')))
     || (m = new RegExp(`^(?:does|do) (?:this|these|the following|that) (?:${REFS}|${REF}) (?:really |actually )?exist\\??\\s*[:?—-]?\\s*(.*)$`, 'is').exec(raw.replace(POLITE, '')))
     || (m = new RegExp(`^did (?:chat ?gpt|claude|gemini|copilot|an ai|the ai|it|you|they) (?:make up|invent|hallucinate) (?:this|these) (?:${REFS}|${REF})\\??\\s*[:—-]?\\s*(.*)$`, 'is').exec(raw.replace(POLITE, '')))) {
+    if (m[1] === undefined) return null;
     const list = m[1].trim(), science = /\b(?:references?|citations?)\b/i.test(raw.slice(0, 60));
     if (list.length >= 12) return { do: 'verify', refs: list.split(/\r?\n+/).map((x) => x.replace(/^\s*(?:\[\d+\]|\d+[.)]|[-•*])\s+/, '').trim()).filter((x) => x.length > 8).slice(0, 20) };
     return science || /\b(?:copied|clipboard)\b/i.test(list) ? { do: 'verify', copied: true } : null;
   }
 
+  if (ids0(text) && /^(?:is|does|check|verify)\b.*\b(?:doi|real|exists?|valid|correct)\b/i.test(text)) return { do: 'verify', refs: [raw.replace(/^.*?\b(?=10\.\d{4}|arxiv|pmid|isbn)/i, '')] };
+
   // --- a file with references ---------------------------------------------------------------------------------------------
   if ((m = /^(?:check|look over|go over|find (?:the )?(?:mistakes|errors|problems) in|clean up|validate|is there anything wrong (?:in|with)|what(?:’|')?s wrong with)\b.*?((?:[A-Za-z]:)?[^\s"“”]+\.bib)\b(?:.*?((?:[A-Za-z]:)?[^\s"“”]+\.tex)\b)?/i.exec(bare))) return { do: 'check', file: m[1], tex: m[2] || '' };
 
   // --- a table ------------------------------------------------------------------------------------------------------------
-  if ((m = /^(?:make|create|build|give|give me|make me|put together|prepare|i need|i want|do)(?: me)? (?:a|an|the) (?:(?:\w+ )?(?:literature|lit|research|evidence)(?: review)? (?:table|matrix|overview|spreadsheet|summary table)|(?:table|matrix|spreadsheet|excel(?: sheet| file)?) (?:of|with) (?:the )?(?:(?:\d+|recent|latest|scientific|relevant|main|important) )*(?:papers|studies|literature|publications|scientific articles|research papers))\s*(.*)$/i.exec(bare))) {
-    const tail = m[1], about = /^(?:(?:with|of) (\w+) (?:papers|studies|sources) )?(?:about|on|for|of|regarding|into)\s+(.+)$/i.exec(tail);
+  if ((m = /^(?:make|create|build|give|give me|make me|put together|prepare|i need|i want|do)(?: me)? (?:a|an|the) (?:(?:\w+ )?(?:literature|lit|research)(?: review)? (?:table|matrix|overview|spreadsheet|summary table)|(?:table|matrix|spreadsheet|excel(?: sheet| file)?) (?:of|with) (?:the )?(?:(?:\d+|recent|latest|scientific|relevant|main|important) )*(?:papers|studies|literature|publications|scientific articles|research papers))\s*(.*)$/i.exec(bare))) {
+    const tail = m[1], lead = /\b(?:of|with) (?:the )?(\d+)\b/i.exec(bare.slice(0, bare.length - m[1].length))?.[1], about = /^(?:(?:with|of) (\w+) (?:papers|studies|sources) )?(?:about|on|for|of|regarding|into)\s+(.+)$/i.exec(tail);
     if (last && /^(?:of|from|with|about|out of) (?:them|these|those|it|that)\b/i.test(tail) || (last && !tail)) return { do: 'table', pick: 'all' };
-    if (about && !MINE.test(about[2]) && !which(about[2].split(' ').slice(0, 1).join(' '))) { const y = years(about[2].replace(/,? (?:with|of) (\w+) (?:papers|studies|sources)$/i, ''), now); return y.rest.length > 1 ? { do: 'table', query: topic(y.rest), since: y.since, until: y.until, limit: many(about[1] || /(?:with|of) (\w+) (?:papers|studies|sources)$/i.exec(about[2])?.[1]) } : null; }
+    if (about && !MINE.test(about[2]) && !which(about[2].split(' ').slice(0, 1).join(' '))) { const y = years(about[2].replace(/,? (?:with|of) (\w+) (?:papers|studies|sources)$/i, ''), now); return y.rest.length > 1 ? { do: 'table', query: topic(y.rest), since: y.since, until: y.until, limit: many(about[1] || lead || /(?:with|of) (\w+) (?:papers|studies|sources)$/i.exec(about[2])?.[1]) } : null; }
     return null;
   }
 
   // --- citing -------------------------------------------------------------------------------------------------------------
   const ids = idsIn(text), style = styleOf(text) || (/\b(?:bibtex|bib entry)\b/i.test(text) ? 'bibtex' : /\bris\b/i.test(text) ? 'ris' : ''), WISH = /^(?:make|create|give|give me|make me|build|generate|write|format|turn|put|convert|cite|get|get me|i need|i want|what(?:’|')?s|what is|reference|quote|show|show me|look up|copy|produce|export|save|do)\b/i;
   if (WISH.test(text) && /\b(?:bibliography|reference list|list of references|references?(?: section)?|works cited|\.?bib(?:tex)? file|citations)\b/i.test(low)) {
-    if (ids.length) return { do: 'list', ids, style };
+    if (ids.length > 1 || (ids.length && !/\breference\b(?! list)|\bcitation\b/i.test(low))) return { do: 'list', ids, style };
     if (/\b(?:these|those|the|my|copied) (?:copied )?(?:dois|doi numbers|isbns)\b|\bdois? (?:i(?:’|')?ve |i )?copied\b/i.test(low)) return { do: 'list', copied: true, style };
     if (last && which(low.replace(/\breferences?\b/g, '')) === 'all') return { do: 'list', pick: 'all', style };
   }
-  if (ids.length && (/^(?:cite|quote|reference|format)\b/i.test(text) || (WISH.test(text) && (style || /\b(?:citation|citations|cite|reference|bibtex)\b/i.test(low))))) return ids.length > 1 ? { do: 'list', ids, style } : { do: 'cite', id: ids[0], style };
+  if (ids.length && (/^(?:cite|quote|reference|format)\b/i.test(bare) || (WISH.test(text) && (style || /\b(?:citation|citations|cite|reference|bibtex)\b/i.test(low))))) return ids.length > 1 ? { do: 'list', ids, style } : { do: 'cite', id: ids[0], style };
   if (ids.length && /^(?:what(?:’|')?s|what is|which paper is|look up|find|who wrote|tell me about|open)\b/i.test(text) && text.replace(/\S*10\.\d{4}\S*/g, '').length < 60 && !/^open/i.test(text)) return { do: 'look', id: ids[0] };
   if (ids.length === 1 && /^\S+$/.test(bare) && ids[0].kind === 'doi') return { do: 'look', id: ids[0] };
   if ((m = new RegExp(`^(?:cite|reference|(?:give me|make|get me|write|create|i need|what(?:’|')?s|what is) (?:the |a |an )?(?:in-text )?(?:${STYLES} )?(?:style )?(?:citation|reference|bibtex(?: entry)?) (?:for|of|to)) (.+)$`, 'i').exec(bare))) {
-    const work = m[1].replace(new RegExp(`,?\\s+(?:in|as|using|with)(?: the)? ${STYLES}(?:\\s+(?:style|format|notes?|with notes|footnotes?))*$`, 'i'), '').trim(), pick = last && which(work);
+    const work = m[1].replace(new RegExp(`,?\\s+(?:in|as|using|with)(?: the)? ${STYLES}(?:\\s+(?:style|format|notes?|with notes|footnotes?))*$`, 'i'), '').replace(/^(?:the )?(?:paper|book|article|study)(?: called| titled| named)? (?=\S+ \S)/i, '').trim(), pick = last && which(work);
     if (pick === 'all') return { do: 'list', pick, style };
     if (pick && work.split(' ').length < 4) return { do: 'cite', pick, style };
     if (style && !/^(?:this|that|it|these|those|the|a|an|my|your|me|him|her)\b(?!.*["“])/i.test(work) && !/\bhttps?:|\bwww\./i.test(work) && work.split(' ').length > 1) return { do: 'cite', title: work.replace(/^(?:the )?(?:paper|book|article) /i, ''), style };
