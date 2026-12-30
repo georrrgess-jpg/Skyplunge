@@ -58,8 +58,8 @@ const PIECES = [
   ['craft:music', /\b(?:the|my) (?:drums?|chorus|verse|bass ?line|melody|hi-?hats?|kick|snare|tempo)\b/i],
   ['craft:picture', /\b(?:the|my) (?:headline|slogan|tagline)\b/i],
 ];
-/** Pieces that nearly everything has: these are of what was made last. */
-const OF_ALL = /^(?:the|my) (?:(?:whole|main|big|small) )?(?:date|time|name|address|title|text|font|letters|background|colou?rs?|layout|spelling|price|numbers?)$/i, PIECE_MS = 3600e3;
+/** Pieces that nearly everything has: these are of what was made last, if that was a moment ago. "The time is wrong on my watch" is not. */
+const OF_ALL = /^the (?:(?:whole|main|big|small) )?(?:date|time|name|address|title|text|font|letters|background|colou?rs?|layout|spelling) (?:is|are|looks?) (?:(?:way|much|a bit|a little|far|still|really|just) )*(?:too \w+|not (?:\w+ ){1,2}enough|ugly|wrong|weird|off|blurry|crooked|cut off|unreadable)$/i;
 /** "The fox is too small", "the beat is boring". */
 const COMPLAINT = /^((?:the |my |(?=slide \w+ ))[\w' -]{2,40}?) (?:is|are|looks?|sounds?|seems?) (?:(?:way|much|a bit|a little|far|still|kind of|really|very|just|so) )*(?:too \w+|not (?:[\w]+ ){1,2}enough|boring|ugly|wrong|weird|bad|off|blurry|crooked|cut off|broken|unreadable|missing .+)(?:[,.]? .*)?$/i;
 /** What is only done to a text, and what "it" can be to have that done. */
@@ -93,12 +93,12 @@ function who(phrase, items, programs = []) {
 }
 
 /**
- * @param o { fresh: whether something was made in the last minutes, focus: the one they spoke of a moment ago, live: jobs that are under way or wait, made: things on the shelf, the newest last, programs: [{ key, name }], stray: true while
+ * @param o { fresh: whether something was made in the last minutes, focus: the one they spoke of a moment ago, live: jobs that are under way or wait, made: things on the shelf, the newest last, theirs: something of their own is in front that has pieces as well, and what kind of thing it is, programs: [{ key, name }], stray: true while
  *   something else is in front that "it" may mean as well, others: what else was finished lately, such as an essay, which is only
  *   looked at for "put it into the essay" }. live, made and others: [{ n, kind, text, title }]
  * @returns { act, items: one or more of those, … } or a list of such under { act: 'several', list }, or null
  */
-function aware(text, { live = [], made = [], others = [], programs = [], stray = false, focus = null, fresh = false } = {}) {
+function aware(text, { live = [], made = [], others = [], programs = [], stray = false, theirs = '', focus = null, fresh = false } = {}) {
   const t = tidy(unpraised(tidy(text))).replace(/^i(?:'d| would)? (?:want|need|like|prefer) ((?:the|my) [\w' -]{2,40}?) to (?=(?:be|have|look|sound|get)\b)/i, '$1 should ')
     .replace(/^i (?:don't|do not) (?:really )?like ((?:the|my) [\w' -]{2,40}?)[,.;]? (?:(?:so|please|can you|could you|and)[, ]+)*(make|give|change|turn) it\b/i, '$2 $1'), all = [...made, ...live], crafts = live.filter((j) => /^craft:/.test(j.kind));
   if (!all.length || t.length > 240) return null;
@@ -152,8 +152,14 @@ function aware(text, { live = [], made = [], others = [], programs = [], stray =
   }
   if (crafts.length && !stray && WHOLE.some((r) => r.test(t))) return live.length > 1 ? { act: 'several', list: live.slice(0, 4).map((x) => ({ act: 'how', items: [x] })) } : { act: 'how', items: live };
   for (const r of DONE_YET) { const what = mine(r), items = what ? [...who(what, made, programs), ...who(what, others, programs)] : []; if (items.length) return { act: 'how', items: items.slice(-1), over: true }; }
-  return changing(t, { of: (kind) => { const is = (j) => (kind ? j.kind === kind : isCraft(j.kind) && !/^craft:(?:music|audio)$/.test(j.kind)); return live.findLast(is) || made.findLast((j) => is(j) && Date.now() - (j.entry?.at || 0) < PIECE_MS); }, together: () => (together(live).length > 1 ? together(live) : together(made)), live, find, stray, into: (phrase) => [...find(phrase), ...who(phrase, others, programs)] });
+  return changing(t, { of, together: () => (together(live).length > 1 ? together(live) : together(made)), live, find, stray, into: (phrase) => [...find(phrase), ...who(phrase, others, programs)] });
 
+  /** Whose piece it is: of what is being made, or was made a moment ago. What they have in front themselves has pieces as well, and then it has to be fresher, or is not meant at all. */
+  function of(kind) {
+    if (kind && kind === theirs) return null;
+    const is = (j) => (kind ? j.kind === kind : isCraft(j.kind) && !/^craft:(?:music|audio)$/.test(j.kind)), minutes = kind ? 10 : theirs ? 1 : 5;
+    return ((kind || !theirs) && live.findLast(is)) || made.findLast((j) => is(j) && Date.now() - (j.entry?.at || 0) < minutes * 60e3) || null;
+  }
   /** What came of the last wish that made something. */
   function together(list) {
     const crafts = list.filter((j) => isCraft(j.kind)), last = crafts.at(-1);
@@ -199,7 +205,7 @@ function changing(t, { live, find, stray, into, together, of }) {
     for (const ph of named ? [named] : phrases(p)) if ((items = find(ph).filter((j) => (isCraft(j.kind) && !TEXTUAL.test(p)) || ph.split(' ').slice(1).some((w) => `${j.title} ${j.text}`.toLowerCase().includes(w.toLowerCase())))).length) { phrase = ph; break; }
     const piece = !stray && PIECES.find(([kind, r]) => r.test(p) && !items.some((j) => j.kind === kind)), whose = piece && of(piece[0]);
     if (whose) items = [whose];
-    if (!items.length && !stray && COMPLAINT.test(p) && OF_ALL.test(named)) items = [of('')].filter(Boolean);
+    if (!items.length && !stray && OF_ALL.test(p)) items = [of('')].filter(Boolean);
     // "The last slide is wrong, it should say thank you": that same one.
     if (list.length && /^(?:it|that|this)$/i.test(named || '')) items = list.at(-1).items;
     // "Make the logo bigger on the poster": it is the poster that changes.
