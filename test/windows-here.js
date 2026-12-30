@@ -56,7 +56,7 @@ module.exports = async ({ app, windows, eyes }) => {
       }
       return false;
     };
-    const looks = () => wc.executeJavaScript('document.getElementById("here")?.innerHTML ?? ""'), before = await looks();
+    const looks = () => wc.executeJavaScript('document.getElementById("here")?.toDataURL() ?? ""'), before = await looks();
     first.y += 52;
     assert.ok(await within(2500, async () => (await drawn()) && (await looks()) !== before), 'the line follows what it points at');
     shown = [first];
