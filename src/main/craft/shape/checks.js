@@ -126,7 +126,7 @@ function part(mesh, { bed = [220, 220, 250], name = '', laser = false } = {}) {
       const l = Math.hypot(v[0] - u[0], v[1] - u[1]);
       held += l; pull = [pull[0] + (v[1] - u[1]), pull[1] - (v[0] - u[0])];
     }
-    const one = Math.hypot(...pull) > held * 0.55, reach = held ? a / (one ? held : held / 2) : Infinity;
+    const one = Math.hypot(...pull) > held * 0.55, span = boxOf(r.flatMap((i) => faces[i].map((c) => points[c]))).size, reach = held ? Math.min(a / (one ? held : held / 2), one ? Math.min(span[0], span[1]) : Infinity) : Infinity; // the feet of letters on a wall stick out no further than the letters are thick
     if (a < 0.8) continue;
     if (one || !held ? reach > 1.6 : reach > 28) { support += a; for (const i of r) hang.add(i); if (one || !held) add(`${mm(Math.min(reach, 999))} mm stick out over nothing at ${mm(points[faces[r[0]][0]][2])} mm height${where(r)}`, 'Put a slant of 45 degrees below it (rib, wedge), or turn the part so that this side lies on the bed'); else add(`a bridge of ${mm(reach)} mm at ${mm(points[faces[r[0]][0]][2])} mm height${where(r)} is too long to print without support`, 'Up to 25 mm hold. Put a wall or slants of 45 degrees below it, or end the opening in a gable'); } else bridge = Math.max(bridge, one ? 0 : reach);
   }

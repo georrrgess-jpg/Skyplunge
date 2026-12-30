@@ -40,6 +40,19 @@ class Font {
 
   wide(g) { return this.b.readUInt16BE(this.t.hmtx + Math.min(g, this.wides - 1) * 4); }
 
+  /** How much closer (below 0) two letters stand than their widths say, as in “AV”. */
+  near(g, next) {
+    if (!this.pairs) {
+      this.pairs = new Map();
+      const { b, t: { kern } } = this;
+      for (let i = 0, at = kern + 4, n = kern ? b.readUInt16BE(kern + 2) : 0; i < n; i++, at += b.readUInt16BE(at + 2)) {
+        if ((b.readUInt16BE(at + 4) & 0xff07) !== 1) continue; // only plain pairs, side by side
+        for (let k = 0, p = at + 14, m = b.readUInt16BE(at + 6); k < m; k++, p += 6) this.pairs.set(b.readUInt32BE(p), b.readInt16BE(p + 4));
+      }
+    }
+    return this.pairs.get(g * 65536 + next) || 0;
+  }
+
   /** Contours of points { x, y, on } in font units, y up. */
   raw(g) {
     const { b, t } = this, loca = (i) => (this.long ? b.readUInt32BE(t.loca + i * 4) : b.readUInt16BE(t.loca + i * 2) * 2);
@@ -103,17 +116,18 @@ function font(style = 'regular') {
   return open.get(name);
 }
 
-const widthOf = (text, size, style, gap = 0) => { const f = font(style), all = [...String(text)]; return all.reduce((n, ch) => n + (f.wide(f.glyph(ch.codePointAt(0))) / f.unit) * size, 0) + gap * Math.max(0, all.length - 1); };
+const widthOf = (text, size, style, gap = 0) => { const f = font(style), all = [...String(text)].map((ch) => f.glyph(ch.codePointAt(0))); return all.reduce((n, g, i) => n + ((f.wide(g) + (i + 1 < all.length ? f.near(g, all[i + 1]) : 0)) / f.unit) * size, 0) + gap * Math.max(0, all.length - 1); };
 
 /** The contours of a line of text, y up, its left end on the base line at 0, 0. @returns { letters: [{ ch, contours }], width } */
 function lineOf(text, size, { style = 'regular', steps = 6, gap = 0 } = {}) {
   const f = font(style), letters = [];
   let x = 0;
-  for (const ch of String(text)) {
-    const g = f.glyph(ch.codePointAt(0));
+  const all = [...String(text)], ids = all.map((ch) => f.glyph(ch.codePointAt(0)));
+  for (const [i, ch] of all.entries()) {
+    const g = ids[i];
     const contours = f.outline(g, steps).map((c) => c.map(([a, b]) => [x + a * size, b * size]));
     if (contours.length) letters.push({ ch, contours });
-    x += (f.wide(g) / f.unit) * size + gap;
+    x += ((f.wide(g) + (i + 1 < ids.length ? f.near(g, ids[i + 1]) : 0)) / f.unit) * size + gap;
   }
   return { letters, width: Math.max(0, x - gap) };
 }
