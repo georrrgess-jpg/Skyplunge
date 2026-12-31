@@ -24,35 +24,56 @@ On pretend windows (`node test/master-bench.js`, `--set unseen`, `--root FOLDER`
 | the same, now, **first try** | 34–35/40 | 0–1 | 1.8–2.3 | 0.2 | 0.16–0.18 |
 | the same, now, after mending what they showed | 40/40 | 0 | 1.9 | 0.2 | 0.17 |
 
-**The first try is the fairest guess for a new job: about as often right as 8.3, but he hardly ever claims what is not so.** Both 100 % figures are for demonstrations the code has been mended against. First-try range: two measurements while the code was moving. The five failures were one demonstration (a file downloaded, then filed), where 8.3 got through.
+**These 100 % figures hold only for demonstrations that the code has been mended against.** The honest measure is this:
+**New demonstrations, written by somebody else who had not seen the code.** Two sets of ten, five runs each (`--set blind`, `--set blind2`):
 
-The model in these runs is a script that gives a sensible answer, so calls and cost are counted, but its judgement is not tested. Questions to the user: 0.2–0.3 a run (8.3: 0.1 or fewer). Approvals before sending: 15 against 20, and 10 against 10.
+| | first try | wrongly "done" | after mending |
+|---|---|---|---|
+| first ten | **23/50** | 27 | 49/50 |
+| second ten, after mending the first | **37/50** | 8 | 49/50 |
 
-The kinds: picture export, web picture, form from a sheet, order, renaming, filing, report from a template, notes, download, Windows setting, mails, expenses, statements, site visit, backup; unseen: repair ticket, paid invoice, quiet devices, project closing, contract papers, welcome mail, paper count, call log.
+**For a job nobody has tried, expect about three in four, and now and then a "done" that is not so.** What the first ten showed: a word shared by two values, sheets filled with the arrow keys, copied folders, templates, values taken back. The run still wrong in each set has a notice that opens while the scripted model types blindly.
 
-## Tried with real programs
-On GitHub's Windows machine, `test/windows-master.js`, 22 checks, all passed on the last commit that changed the source, with no model call: Notepad with its Save dialog, File Explorer (rename one, rename all, filing), Paint (a copy as JPEG), and a small form of our own, renamed, resized, and with a notice on top. A password typed there is stored nowhere, and there is no picture of it. `windows-skills` (old taught jobs) passed too.
+## The model's part, with a small and cheap model
+Fresh helpers got the requests just as Bob sends them, and nothing else; their answers went through the real code. Three sentences for each job, as people talk ("next reading club is on April 15th 2027 and we're reading A Long Road").
 
-Two earlier runs failed (4 checks, then 1) and led to fixes. Logic tests: see the end.
+| | right at the first or second answer |
+|---|---|
+| first ten, after three rounds of bettering the request | 29/30 |
+| second ten, **never seen before** | **18/30**, 8 wrongly "done" |
+| the same second ten, after mending what it showed | **24/30**, 4 wrongly "done" |
+
+**So nine in ten was reached only on the first set, not on the second.** On the first set the model also did 9 of 10 jobs by itself with Bob's own ways shut. The first set's answers are kept (`test/blind/master/answers.json`, replayed by `master-offer.test.js`).
+
+What it misreads: it asks "shall I" for no reason, asks for values nobody mentioned, does not know which line of a list is meant, writes a line about the text in place of the text. Which job is meant and dates are nearly always right. Bob's own part of the 12 misses: a copy made twice when the PC was busy, "opening at 9:00" typed as the time, "low priority" taken as the subject, a list that lost its lines. These are mended. **Not mended: a name in the middle of a sentence** ("… and talk about Quiet Rivers") is not offered as a value, so the mail went out with the old book and he said it was done.
+
+## Tried with real programs, on GitHub's Windows machine, with no model call
+- `test/windows-master.js`, 22 checks, passed: Notepad, File Explorer, Paint, a small form of our own, a password that is stored nowhere. `windows-skills` passed.
+- `test/windows-master-more.js`, 19 passed, 2 failed: an order form in Edge with other values in a smaller window, with a dialog and with a banner in between; a sheet in LibreOffice Calc saved under another name; every picture of another folder renamed. Send and delete stop first: a "no" left everything, a "yes" did it.
+- **The two that fail are one case, overwriting a file:** a window of Bob's own lies over the file, so the click never reaches it and the lesson goes wrong. The question before overwriting was seen to work in one earlier run only.
+- Found there and mended: a drop-down in Edge was not learned, and Bob still said "done"; an http page on this PC was learned as https. The drop-down passed in three runs since, after failing in one with the same source.
+- The last Windows run was one commit before the end; after it only an idle rule was taken out of `understand.js` again.
+- The page: jobs are now cards with a picture and a pill ("3 of 5"), like the Studio page; colours tell taught, doubtful and mastered. Pictures: `docs/90/master/`.
 
 ## Not tried
-- Real Excel, Word or Outlook, and so filling rows over COM. Real web pages in a real browser. Photoshop and the like.
-- What the real model answers. A slow PC. A real Windows in another language (only renamed buttons).
+- Real Excel, Word or Outlook, and so filling rows over COM. Pages of the real web. Photoshop and the like.
+- What Bob's real model answers (only a small stand-in). A real Windows in another language (only renamed buttons).
 - The page has been tested in Chromium with pretend and with the real handlers, not looked at in the app on Windows.
 
 ## Open points
+- The name in the middle of a sentence, see above: the next thing to mend.
+- Bob's own window can cover what the user clicks while he watches. It should let clicks through then; `main.js` belongs to everybody, so it is left.
+- Where a job leaves nothing to check, he says "done" on trust.
+- `windows-master.js` and the first run of `windows-master-more.js` let Bob's voice knock at api.openai.com with a made-up key, which was refused. Both now end on the PC itself; other Windows scripts may still do it.
 - `risk.js` takes "Format" for risky and asks "Click “Format”?" for no reason. Left alone, as it belongs to everybody.
-- When a program is slow to say what is in a box, a step can be learned as "type what belongs here", and that step costs a call each time.
-- Jobs with checkpoints or made by "how" keep the old path and get no stages or grade.
-- A second file in a job stays the shown one unless the user says that it changes.
-- Turning a switch in Windows Settings has no proof of its own beyond the switch.
+- Jobs with checkpoints or made by "how" get no stages or grade. A second file in a job stays the shown one. A cell in Calc gets a poor name.
 
 ## Changes outside my own files
+- `src/main/session.js`: 2 lines, the note about taught jobs before a sentence goes to the model.
 - `src/main/agent.js`: a followed route can bring its own ending, a "no" ends it, and "done" is checked with the job first (15 lines).
-- `src/main/parts/undo.js`: one line, so that jobs beside the mouse can be undone too.
-- `src/main/packs/skills.js`: the lines for the model about stages.
-- `.github/workflows/windows.yml`: `windows-master` in the list.
+- `src/main/parts/undo.js`: one line, so that jobs beside the mouse can be undone too. `src/main/packs/skills.js`: the lines for the model about stages.
+- `.github/workflows/windows.yml`: the two scripts in the list, LibreOffice and an address on the PC in place of OpenAI's for the second.
 - `test/teaching-checkpoints.test.js`: one expectation; a typed heading is a named value now.
 
 ## Logic tests
-The whole suite on Node 22 in a Linux container, on the last source: 7331 tests, 7283 passed, 23 failed, 20 cancelled. The files concerned (`detective-answers`, `proof-live`, `proof-worker-lifetime`, `self`) end the same way there on 8.3 without this work, run one by one. New: `master` (20), `master-safe` (6), `master-page` (7), `master-desk` (3).
+After the last change: `master` 20 (before the idle rule was taken out), `master-offer` 8, `master-safe` 6, `skills` 17, `skills-parts` 23, `teaching-checkpoints` 12, `teaching-ui` 1, all passed. `master-page` 8, `master-desk` 3, `safety-90-master` 5, `undo` 24, `routes` 3, `saved` 28 as well. The whole suite was last run before this second job: 7331 tests, 7283 passed; what failed fails the same way on 8.3.

@@ -397,14 +397,8 @@ function cores(steps, gaps, name) {
     g.stays = true;
     lines.forEach((l, k) => { if (l.length > 2 && !gaps.some((x) => x.value === l || (fresh.includes(x) && l.includes(x.value)))) gaps.push({ value: l, kind: 'text', label: `Line ${k + 1}`, score: 4, key: '' }); });
   }
-  // "We meet on 01/21/2027 and talk about Quiet Rivers.": a name in a sentence of which another part changes can be another one too.
-  for (const s of steps) for (const { text } of s.parts || (s.text ? [s] : [])) {
-    if (!text || text.length > 300 || !/\s\p{Ll}/u.test(text) || !gaps.some((g) => g.value !== text.trim() && text.includes(g.value) && !g.stays)) continue;
-    for (const [run] of text.matchAll(/(?<=\p{Ll}\s)\p{Lu}[\p{L}\p{N}'’-]+(?: \p{Lu}[\p{L}\p{N}'’-]+){1,3}(?![\p{L}\p{N}])/gu)) if (!gaps.some((g) => g.value.includes(run) || run.includes(g.value)) && !keysOf(run).every((w) => job.has(w))) gaps.push({ value: run, kind: 'text', label: 'Topic', score: 4, key: '' });
-    for (const g of gaps) if (g.label === 'Topic' && text.trim() !== g.value) for (const w of gaps) if (w.value === text.trim()) Object.assign(w, { stays: true, changes: false, score: 0 });
-  }
   const taken = new Set(gaps.map((g) => g.key).filter(Boolean));
-  for (const g of gaps) if (!g.key && (g.label === 'Topic' || fresh.includes(g) || /^Line \d$/.test(g.label))) g.key = keyFor(g.label, taken);
+  for (const g of gaps) if (!g.key && (fresh.includes(g) || /^Line \d$/.test(g.label))) g.key = keyFor(g.label, taken);
   return fresh;
 }
 const keysOf = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
