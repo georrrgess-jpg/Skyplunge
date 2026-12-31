@@ -193,6 +193,8 @@ body.sliding.toolbox::before { margin: 0 6px 6px; }
 :root body.sliding:not([data-page='welcome']) #page { background: none; box-shadow: none; }
 /* A page that holds something private leaves without a word of it: only its cards are seen going. */
 .parting .more span { display: none; } /* what leaves the narrow list is a sign still, and what leaves the wide one still words */
+.parting #pins button:not(.more) { display: flex !important; justify-content: flex-start; padding: 0 4px 0 12px; }
+.parting #pins button:not(.more) > span { display: block; }
 .parting :is(.me span, #live div) { clip-path: none !important; }
 .veiled * { visibility: hidden !important; }
 .veiled :is(.card, .emblem, .emblem *) { visibility: visible !important; }

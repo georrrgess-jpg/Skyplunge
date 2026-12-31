@@ -108,13 +108,13 @@ export async function mount(el, { call, on, ui, go: navigate, ask, appearance, s
   document.addEventListener('arrange-start', arrange);
 
   /** What comes, goes or grows on this page pushes the rest along, and nothing jumps while somebody is about to press it. */
-  const parts = () => [...el.children, ...reply.children, day, done, ...el.querySelectorAll('.daily-recap .card, .daily-recap .row, .daily-recap h3, .needs .row, .ideas .card > .row')];
+  const parts = () => [...el.children, ...reply.children, day, done, ...el.querySelectorAll('.daily-recap .card, .daily-recap .row, .daily-recap h3, .whole-day, .needs .row, .ideas .card > .row')];
   const nameOf = (x) => {
     const task = x.querySelector?.(':scope > .tick')?.dataset.task;
     if (task !== undefined) return `task ${task}`;
     if (x.dataset.recent) return `job ${x.dataset.recent}`;
     if (x.matches('.daily-recap .card')) return day.contains(x) ? 'today' : 'lately';
-    return x.matches('.row, h3') ? x.textContent : x;
+    return x.matches('.row, h3, .whole-day') ? x.textContent : x;
   };
   const together = (change) => ui.flow(el, change, { rows: parts, key: nameOf });
 

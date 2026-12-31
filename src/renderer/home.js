@@ -23,7 +23,7 @@ import { keySheet, keyTable } from './home/keys.js';
 import { startTips } from './tooltips.js';
 import { clearAnnouncements } from './live.js';
 import { calm } from './ease.js';
-import { arrive, flow, swapText } from './motion.js';
+import { arrive, flow, swapText, sweep } from './motion.js';
 import { rails, turn } from './home/turn.js';
 import { wayfinder } from './home/wayfinder.js';
 import { panelCard, sidePanel } from './home/companion.js';
@@ -737,6 +737,7 @@ api.on('account-changed', () => {
   now = null;
   bob.setDoing(null);
   mood({ state: how.state && how.state !== 'off' ? 'ready' : 'off' });
+  sweep(); // not even for the moment in which words fade
   // Restart only a visible or already requested Start. Never interrupt an
   // unrelated page or a pending departure. loadPage revokes the old mount.
   if (loading === 'start' || (!loading && current === 'start')) {
