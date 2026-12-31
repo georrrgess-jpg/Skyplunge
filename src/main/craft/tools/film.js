@@ -32,6 +32,7 @@ You are a film editor. The clips are below with what was seen and measured, and 
   ],
   "over": [{"file": "c2", "from": 1, "to": 4, "clip": 1, "at": 2.0}], // pictures over the main track while its sound goes on; silent unless "gain" is a number
   "titles": [{"text": "Beach day", "sub": "July", "clip": 1, "at": 0.3, "for": 3, "place": "centre", "colour": "#ffffff"}], // centre, lower (name of a person or place), top
+  "style": "editorial", // titles: clean, editorial (fine serif), bold (sport, shorts), handwritten (trips), cinema
   "music": [{"file": "c4", "from": 0, "at": 0, "to": null, "gain": -12, "duck": true, "fadeIn": 0.5, "fadeOut": 2.5}],
   "look": {"brightness": 0, "contrast": 1.05, "saturation": 1.08, "warmth": 0.1}, // for all; -0.3 to 0.3, 0.6 to 1.6, 0 to 2, -1 to 1
   "fadeIn": 0, "fadeOut": 0.7, "voice": "clean", "lufs": -14
@@ -44,12 +45,12 @@ What an expert does:
 - Take the best part of each clip: begin after the camera has come to rest and end before it drops; leave out dark, blurred (sharp under 4) and empty stretches. Movement goes on over the cut.
 - Lengths: 2 to 4 seconds for pictures without speech, 0.7 to 2 for a fast piece, 4 to 7 for wide or quiet ones; vary them. Speech stays whole: from the pause before a sentence to the pause after it. Never under half a second unless cut to a beat.
 - After a wide shot comes a closer one. Two pieces of the same picture in a row jump: put something over it, or "zoom": [1.15, 1.15] on the second one.
-- Transitions: a plain cut is right nine times out of ten. "dissolve" for time passing, "dip" between chapters, "wipe" hardly ever. Not on a beat.
+- A plain cut is right nine times out of ten. "dissolve" for time passing, "dip" between chapters, "flash" (white) for a memory, "slide" or "zoom" (0.35) in a lively film. Not on a beat.
 - Sound: where clips have wind or noise and music plays, "gain": "off". Where somebody speaks, keep it, with "voice": "clean" and the music at -14 to -18 with duck. Music alone: 0, always with a fadeOut of 2 seconds or more.
 - Titles: at least 1.5 seconds and a third of a second for each word, never over a face, at most seven words; one kind of place for one kind of thing. The title of a film on the first strong picture, not on black.
 - Another shape than the clip: "fit": "fill" with "focus" on where people are (0 is left, 1 is right); "blur" only if both sides matter.
 - Look: match the clips to each other first (a dark one brightness 0.05 to 0.12), then one common look in small steps. Skin must stay skin: saturation at most 1.2, warmth at most 0.3.
-- "steady": true holds a shaky camera still and costs a few percent of the edges; only for clips that shake or when asked. "turn": 90, 180, 270 (clockwise) sets a clip upright that lies on its side. Slow motion ("speed": 0.5) only from clips with 50 fps or more.
+- "steady": true only for clips that shake, or when asked. "turn": 90, 180, 270 (clockwise) sets a clip upright that lies on its side. Slow motion ("speed": 0.5) only from clips with 50 fps or more.
 - "Trim to the first minute" is one clip with "to": 60. Do only what was asked, but do that like a professional.`;
 
 /** One shot from end to end is what the camera made, not an editor. Said only where there is a single clip. */
@@ -65,7 +66,7 @@ const more = [
   },
   { // somebody speaks
     when: /\b(?:talk\w*|spe(?:ak\w*|ech\w*)|say\w*|said|words?|spoken|dialog\w*|interviews?|vlogs?|tutorials?|podcasts?|lectures?|lessons?|webinar|presentation|explain\w*|reviews?|toast|silen\w+|pauses?|gaps?|dead air|quiet (?:parts|bits)|u+m+s?|u+h+s?|filler\w*|jump ?cuts?|tight\w*|shorten|captions?|subtitles?|subs|srt|vtt|transcri\w+|youtube|shorts?|reels?|tik ?toks?|stor(?:y|ies)|insta\w*|vertical\w*|clean\w*|mistakes?|retakes?)\b|\b9 ?[:x] ?16\b/i,
-    text: 'SPEECH. "tighten": {"longer": 0.6, "keep": 0.25, "fillers": false, "zoom": true} cuts the pauses out of clips in which somebody speaks; fillers: ums too, if the words are known; zoom hides the jumps. "captions": {"from": "speech", "burn": true}, or {"from": "list", "list": [{"from": 0.5, "to": 2, "text": "…"}]} with seconds of the finished film; burn false: only an .srt file. "Remove the silences" is the whole clip with "tighten" and nothing else, "add subtitles" the whole clip with "captions".',
+    text: 'SPEECH. "tighten": {"longer": 0.6, "keep": 0.25, "fillers": false, "zoom": true} cuts the pauses out of clips in which somebody speaks; fillers: ums too, if the words are known; zoom hides the jumps. "captions": {"from": "speech", "burn": true}, or {"from": "list", "list": [{"from": 0.5, "to": 2, "text": "…"}]} with seconds of the finished film; burn false: only an .srt file; upright, the word that is said lights up ("lit": false: not). "Remove the silences" is the whole clip with "tighten" and nothing else, "add subtitles" the whole clip with "captions".',
   },
   { // for another program, or for the chapters of a long one
     when: /\b(?:da ?vinci|resolve|premiere|cap ?cut|final cut|avid|edl|otio|xml|fcpxml|open ?timeline|timelines?|project file|markers?|chapters?|youtube|srt|vtt|subtitle file|caption file|editor|vegas|kdenlive)\b/i,
@@ -73,7 +74,7 @@ const more = [
   },
   { // like in the cinema
     when: /\b(?:cinema\w*|cinematic\w*|movie|film look|like a film|filmic|moody|dramatic|epic|hollywood|documentary)\b/i,
-    text: 'CINEMATIC: "shape": "21:9" where heads have room, 24 fps, contrast 1.08, saturation 0.92, warmth 0.12, slow pushes ("zoom": [1, 1.06]) and never a hectic cut, "fadeIn" 0.8, one title in the centre, small in words, "fadeOut" 1.5.',
+    text: 'CINEMATIC: "shape": "21:9" where heads have room, 24 fps, contrast 1.08, saturation 0.92, warmth 0.12, slow pushes ("zoom": [1, 1.06]) and never a hectic cut, "fadeIn" 0.8, one title in the centre, "style": "cinema", small in words, "fadeOut" 1.5.',
   },
   { // for the phone
     when: /\b(?:shorts?|reels?|tik ?toks?|vertical\w*|upright|portrait|insta\w*|snap\w*|stor(?:y|ies)|phones?|social|whats ?app|status|viral|captions?|subtitles?)\b|\b9 ?[:x] ?16\b/i,

@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const ff = require('./ffmpeg');
+const { ass, faces } = require('./titles');
 
 const GROUP = 12; // so many files are open at a time; more are done in parts
 const n6 = (x) => Number(x.toFixed(6)).toString();
@@ -47,7 +48,7 @@ function input(v, cut) {
 }
 
 /** Puts pieces one after the other, with their transitions. @returns lines of filters that end in [name] */
-function row(list, cut, name) {
+function row(list, cut, name, plain) {
   const lines = [], at0 = list[0].at, tb = `settb=${cut.rate[1]}/${cut.rate[0]}`;
   let runs = [];
   list.forEach((v, k) => { if (!k || v.cross) runs.push({ from: k, to: k, v }); else runs.at(-1).to = k; });
@@ -55,36 +56,11 @@ function row(list, cut, name) {
   let had = runs[0].tag;
   runs.slice(1).forEach((r, k) => {
     const { kind, frames } = r.v.cross, dur = (frames * cut.rate[1]) / cut.rate[0], off = ((r.v.at - at0) * cut.rate[1]) / cut.rate[0];
-    lines.push(`[${had}][${r.tag}]xfade=transition=${{ dissolve: 'fade', dip: 'fadeblack', wipe: 'wipeleft' }[kind]}:duration=${n6(dur)}:offset=${n6(off)},${tb}[x${k}]`);
+    lines.push(`[${had}][${r.tag}]xfade=transition=${{ dissolve: 'fade', dip: 'fadeblack', flash: 'fadewhite', wipe: 'smoothleft', slide: 'slideleft', zoom: plain ? 'fade' : 'zoomin' }[kind]}:duration=${n6(dur)}:offset=${n6(off)},${tb}[x${k}]`);
     had = `x${k}`;
   });
   lines.push(`[${had}]null[${name}]`);
   return lines;
-}
-
-// --- titles and captions ------------------------------------------------------------------------------------------------------
-const tidy = (s) => String(s).replace(/\\/g, '⧵').replace(/\{/g, '(').replace(/\}/g, ')').replace(/\r?\n/g, '\\N').replace(/[\x00-\x1f]/g, ' ');
-const when = (s) => { const c = Math.max(0, Math.round(s * 100)); return `${Math.floor(c / 360000)}:${String(Math.floor(c / 6000) % 60).padStart(2, '0')}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`; };
-const bgr = (hex) => `&H00${hex.slice(5, 7)}${hex.slice(3, 5)}${hex.slice(1, 3)}`.toUpperCase();
-/** Breaks a title into lines that fit, at spaces. */
-function lines(text, most) { const out = ['']; for (const w of String(text).split(/\s+/)) { if (out.at(-1) && out.at(-1).length + w.length + 1 > most) out.push(w); else out[out.length - 1] += (out.at(-1) ? ' ' : '') + w; } return out.join('\n'); }
-
-function ass(cut, { burn = true, font = process.platform === 'win32' ? 'Segoe UI' : 'DejaVu Sans' } = {}) {
-  const { width: W, height: H } = cut, up = H > W, unit = Math.min(W, H), big = Math.round(unit * (up ? 0.095 : 0.1)), low = Math.round(unit * (up ? 0.062 : 0.06)), cap = Math.round(unit * (up ? 0.066 : 0.052)), side = Math.round(W * (up ? 0.09 : 0.07));
-  // Upright: the lowest fifth and the right edge belong to the buttons of the app that shows it.
-  const capV = Math.round(H * (up ? 0.25 : 0.065)), lowV = Math.round(H * (up ? 0.4 : 0.12)), topV = Math.round(H * (up ? 0.14 : 0.08)), t = (f) => when((f * cut.rate[1]) / cut.rate[0]);
-  const style = (name, size, bold, align, v, line, shadow, l = side, r = side) => `Style: ${name},${font},${size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H80000000,${bold ? -1 : 0},0,0,0,100,100,0,0,1,${line},${shadow},${align},${l},${r},${v},1`;
-  const out = ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 2', 'ScaledBorderAndShadow: yes', 'YCbCr Matrix: TV.709', '', '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    style('Centre', big, true, 5, 0, unit * 0.0025, unit * 0.003), style('Lower', low, true, 1, lowV, unit * 0.002, unit * 0.0025, Math.round(side * 1.25)), style('Top', Math.round(big * 0.8), true, 8, topV, unit * 0.0025, unit * 0.003), style('Caption', cap, true, 2, capV, unit * 0.0045, unit * 0.001), '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'];
-  const say = (layer, a, b, name, text) => out.push(`Dialogue: ${layer},${a},${b},${name},,0,0,0,,${text}`);
-  for (const x of cut.titles) {
-    const a = t(x.at), b = t(x.at + x.frames), long = Math.round((x.frames / cut.fps) * 1000), ms = Math.min(x.place === 'lower' ? 300 : 600, Math.round(long * 0.2)), size = { centre: big, lower: low, top: Math.round(big * 0.8) }[x.place], most = Math.floor((W - side * 2) / (size * 0.52)), text = tidy(lines(x.text, most)), sub = x.sub && tidy(lines(x.sub, Math.floor(most / 0.58)));
-    say(2, a, b, { centre: 'Centre', lower: 'Lower', top: 'Top' }[x.place], `{\\fad(${ms},${ms})\\c${bgr(x.colour)}&${x.place === 'lower' ? '' : `\\t(0,${long},\\fscx104\\fscy104)`}}${text}${sub ? `\\N{\\fs${Math.round(size * 0.55)}\\b0\\c&HE6E6E6&}${sub}` : ''}`);
-    // One that stands alone comes slowly nearer, as a still one looks pasted on.
-    if (x.place === 'lower') { const h = Math.round(size * 1.16 * (text.split('\\N').length + (sub ? 0.58 * sub.split('\\N').length : 0))), w = Math.max(4, Math.round(unit * 0.006)); say(1, a, b, 'Lower', `{\\fad(${ms},${ms})\\an7\\pos(${side},${H - lowV - h})\\bord0\\shad0\\c${bgr(x.colour)}&\\p1}m 0 0 l ${w} 0 ${w} ${h} 0 ${h}{\\p0}`); }
-  }
-  if (burn) for (const c of cut.captions) say(3, when(c.from), when(c.to), 'Caption', tidy(c.text));
-  return `\uFEFF${out.join('\r\n')}\r\n`;
 }
 
 /** The frame that a film is packed into. */
@@ -99,12 +75,14 @@ async function film({ program, cut, sound, out, dir, run, signal, step = () => {
   for (const l of [cut.look, ...all.map((v) => v.look)]) if (l?.lut && !luts.has(l.lut)) { const name = `look${luts.size}.cube`; fs.copyFileSync(l.lut, path.join(dir, name)); luts.set(l.lut, name); }
   const words = cut.titles.length || (burn && cut.captions.length);
   if (words) fs.writeFileSync(path.join(dir, 'words.ass'), ass(cut, { burn }));
-  let encoder = 'libx264', tone = true, script1 = '-filter_complex_script';
+  const face = words ? faces(dir) : '';
+  let encoder = 'libx264', tone = true, plain = false, script1 = '-filter_complex_script';
   const go = async (args, seconds, from, share) => {
     for (;;) try { return await ff.go(program, args(), run, { signal, cwd: dir, seconds, step: (p) => step(`Making the film, ${Math.round(from + (p * share) / 100)} percent`) }); } catch (e) {
       if (encoder === 'libx264' && /Unknown encoder 'libx264'/i.test(e.err || '')) encoder = process.platform === 'win32' ? 'h264_mf' : 'mpeg4';
       else if (script1 !== '-/filter_complex' && /filter_complex_script/i.test(e.err || '')) script1 = '-/filter_complex'; // its name since version 8
       else if (tone && /zscale/i.test(e.err || '')) tone = false; // this ffmpeg cannot do HDR; the film is a little pale then
+      else if (!plain && /zoomin/i.test(e.err || '')) plain = true; // an old ffmpeg does not know this transition
       else throw e;
     }
   };
@@ -121,7 +99,7 @@ async function film({ program, cut, sound, out, dir, run, signal, step = () => {
     f.push(`${first}[base]`);
     overs.forEach((o, k) => { f.push(chain(o, cut, base + k, `q${k}`, luts, tone), `[q${k}]setpts=PTS+${n6(sec(o.at))}/TB[w${k}]`, `[${had}][w${k}]overlay=enable='between(t\\,${n6(sec(o.at - 0.4))}\\,${n6(sec(o.at + o.frames - 0.6))})':eof_action=pass[y${k}]`); had = `y${k}`; });
     const g = [];
-    if (words) g.push('ass=words.ass');
+    if (words) g.push(`ass=words.ass${face ? `:fontsdir=${face}` : ''}`);
     if (cut.fadeIn) g.push(`fade=t=in:s=0:n=${cut.fadeIn}`);
     if (cut.fadeOut) g.push(`fade=t=out:s=${cut.frames - cut.fadeOut}:n=${cut.fadeOut}`);
     f.push(`[${had}]${[...g, 'format=yuv420p'].join(',')}[out]`);
@@ -131,7 +109,7 @@ async function film({ program, cut, sound, out, dir, run, signal, step = () => {
   const audio = (i) => (sound ? ['-map', `${i}:a:0`, '-c:a', 'aac', '-b:a', '256k'] : []);
   const script = (lines0) => { const file = path.join(dir, 'filters.txt'); fs.writeFileSync(file, lines0.join(';\n')); return [script1, 'filters.txt']; };
   if (cut.video.length + cut.over.length <= GROUP) {
-    await go(() => { const n = cut.video.length, list = [...cut.video.map((v, i) => chain(v, cut, i, `p${i}`, luts, tone)), ...row(cut.video, cut, 'v'), ...finish('[v]null', cut.over, n)]; return [...cut.video.flatMap((v) => input(v, cut)), ...cut.over.flatMap((v) => input(v, cut)), ...(sound ? ['-i', sound] : []), ...script(list), ...audio(n + cut.over.length), ...tail()]; }, sec(cut.frames), 0, 99);
+    await go(() => { const n = cut.video.length, list = [...cut.video.map((v, i) => chain(v, cut, i, `p${i}`, luts, tone)), ...row(cut.video, cut, 'v', plain), ...finish('[v]null', cut.over, n)]; return [...cut.video.flatMap((v) => input(v, cut)), ...cut.over.flatMap((v) => input(v, cut)), ...(sound ? ['-i', sound] : []), ...script(list), ...audio(n + cut.over.length), ...tail()]; }, sec(cut.frames), 0, 99);
     return out;
   }
   // Many pieces: a dozen at a time, cut where there is no transition.
@@ -141,7 +119,7 @@ async function film({ program, cut, sound, out, dir, run, signal, step = () => {
   let done = 0;
   for (const [k, g] of groups.entries()) {
     const name = `part${k}.mp4`, frames = g.at(-1).at + g.at(-1).frames - g[0].at;
-    await go(() => [...g.flatMap((v) => input(v, cut)), ...script([...g.map((v, i) => chain(v, cut, i, `p${i}`, luts, tone)), ...row(g, cut, 'v')]), '-map', '[v]', ...pack(cut, encoder, false), '-frames:v', String(frames), '-video_track_timescale', String(cut.rate[0]), name], sec(frames), (done / cut.frames) * 60, (frames / cut.frames) * 60);
+    await go(() => [...g.flatMap((v) => input(v, cut)), ...script([...g.map((v, i) => chain(v, cut, i, `p${i}`, luts, tone)), ...row(g, cut, 'v', plain)]), '-map', '[v]', ...pack(cut, encoder, false), '-frames:v', String(frames), '-video_track_timescale', String(cut.rate[0]), name], sec(frames), (done / cut.frames) * 60, (frames / cut.frames) * 60);
     done += frames;
     names.push(name);
   }
@@ -151,4 +129,4 @@ async function film({ program, cut, sound, out, dir, run, signal, step = () => {
   return out;
 }
 
-module.exports = { film, ass, lines };
+module.exports = { film, ass };
