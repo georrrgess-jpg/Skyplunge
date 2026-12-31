@@ -4,6 +4,7 @@
 // made a file of what others had found passes on what is in the file, so that a letter about it knows what it is about.
 const { lift } = require('./outcome');
 const { csv } = require('../web/result');
+const { bare } = require('../aides/private');
 
 const ALL = 14000; // letters for one job, from all that it goes on from
 const LEAST = 1500; // and for each of these at least so many
@@ -47,7 +48,7 @@ function within(job, most, tame) {
     const { text: rows, left } = rowsIn(table, Math.max(400, most - parts.join('\n').length));
     parts.push(rows, left > 0 ? `(${left} more rows are not here.)` : '');
   }
-  if (job.data?.words) parts.push(`What stands in it:\n${job.data.words}`);
+  if (job.data?.words) parts.push(`What stands in it:\n${bare(job.data.words, job.text)}`);
   const room = most - parts.join('\n').length;
   if (text && (room > 80 || text.length <= room)) parts.push(text.length > room ? `${text.slice(0, room).replace(/\n[^\n]*$/, '')}\n…` : text);
   return tame(parts.filter(Boolean).join('\n'));
