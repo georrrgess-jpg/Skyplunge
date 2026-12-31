@@ -234,14 +234,25 @@ test('a longer job is looked over by itself before it is called done, and put ri
   assert.deepEqual(b.captions.filter((c) => /Done|done/.test(c)), ['Done, it goes to Dana Fox.']);
 });
 
-test('he may stand by his work, and nobody looks twice at the same', async (t) => {
+test('he may stand by his work; then somebody looks once more at just that, and he is not held up again', async (t) => {
   const b = await bob(t);
   b.uia.buttons = buttons;
-  b.chats.push('FIX: Something is off.');
+  b.chats.push('FIX: Something is off.', 'OK');
   b.script.push(...LONG, { text: 'done It is right as it is.\n' });
   await b.ask('Go through all the boxes for the chairs');
-  assert.equal(b.asides.length, 1);
+  assert.equal(b.asides.length, 2);
+  assert.match(JSON.stringify(b.asides[1].input), /Somebody who looked before found: “Something is off\.”/);
   assert.equal(b.captions.at(-1), 'It is right as it is.');
+});
+
+test('when it is still so, they hear of it together with the “done”', async (t) => {
+  const b = await bob(t);
+  b.uia.buttons = buttons;
+  b.chats.push('FIX: The date says May.', 'FIX: The date still says May.');
+  b.script.push(...LONG, { text: 'done It is right as it is.\n' });
+  await b.ask('Go through all the boxes for the chairs');
+  assert.equal(b.asides.length, 2);
+  assert.equal(b.captions.at(-1), 'It is right as it is. I could not confirm one thing: The date says May.');
 });
 
 test('a small job is not held up, and a look that fails holds up nothing', async (t) => {
@@ -291,7 +302,7 @@ test('where the words of the window tell how things are, the second look goes by
   b.chats.push('LOOK', 'FIX: There is an error.');
   b.script.push(...LONG, { text: 'done It is right as it is.\n' });
   await b.ask('Go through all the boxes for the chairs once more');
-  assert.deepEqual(b.asides.slice(1).map(images), [0, 1]);
+  assert.deepEqual(b.asides.slice(1).map(images), [0, 1, 1]); // the last one as he stands by it
   assert.match(JSON.stringify(b.requests.at(-1).input), /There is an error/);
 });
 

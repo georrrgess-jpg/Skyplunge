@@ -167,6 +167,12 @@ class Unsaved {
       const on = top.find((r) => r.type === BUTTON && !r.off && ONWARD.test(r.name)), text = on && once(`button ${on.name}`, said(mine, on.name));
       if (text) return text;
     }
+    // A box with a "Cancel" in which something was put in or chosen, and still there: whatever its other button is called, it takes that.
+    const cancel = lies && top.some((r) => r.type === BUTTON && OFF.test(r.name)), other = cancel && top.filter((r) => r.type === BUTTON && !r.off && !OFF.test(r.name) && !ASIDE.test(r.name) && !this.used.has(plain(r.name)));
+    if (!holds && other.length === 1 && (mine.length || chosen.length)) {
+      const text = once(`button ${other[0].name}`, mine.length ? said(mine, other[0].name) : `“${short(chosen.at(-1).name, 40)}” was chosen, and “${short(other[0].name, 40)}” is there and has not been pressed`);
+      if (text) return text;
+    }
     if (!holds && (!program || lies) && (mine.length || chosen.length || going)) {
       const verb = (n) => SENDS.exec(n)?.[1].toLowerCase().split(' ').at(-1);
       const takes = (r) => (mine.length ? TAKES.test(r.name) || this.takers.has(plain(r.name)) : chosen.length ? PLAINLY.test(r.name) : LAST.test(r.name) && !this.used.has(plain(r.name))), sends = (r) => verb(r.name) && new RegExp(`\\b${verb(r.name)}`, 'i').test(asked) && !/\bdraft\b/i.test(`${asked} ${says}`);

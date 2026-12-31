@@ -37,6 +37,24 @@ test('the wrong one of two is held back once, and only where the right one is th
   assert.equal(c.d.s.w, 'Misty Lane');
 });
 
+test('the same button for something they did not name is held back while one that they named is still to come', async () => {
+  const names = ['Chatter', 'Family', 'Newsfeed', 'Newsletter'], task = (ask) => ({ ask, start: 'p', state: { m: [] }, screens: { p: (d) => page(`Muted: ${d.s.m.join(', ') || 'none'}`, names.map((n) => ['button', `${d.s.m.includes(n) ? 'Unmute' : 'Mute'} ${n}`, { does: (x) => (x.s.m.push(n), x.version++) }])) } });
+  const r = await scene(task('mute Chatter and Newsfeed but not Family'), ['press Mute Chatter\npress Mute Newsletter', 'press Mute Newsfeed', 'done They are muted.']);
+  assert.match(r.told[1], /“Mute Newsletter” was not pressed: they said “newsfeed”, and “Mute Newsfeed” is there too/);
+  assert.deepEqual(r.d.s.m, ['Chatter', 'Newsfeed']);
+  const all = await scene(task('mute all of them but Family'), ['press Mute Chatter\npress Mute Newsletter\npress Mute Newsfeed', 'done They are muted.']);
+  assert.equal(all.d.s.m.length, 3);
+});
+
+test('words behind the box do not prove that the box has sent anything', async () => {
+  const r = await scene({ ask: 'ask for Friday off', start: 'p', state: {}, screens: {
+    p: (d) => page(`Time off\n10 days left${d.s.sent ? '\nFriday: waiting' : ''}`, [['button', 'New request', { does: (x) => x.show('b') }]]),
+    b: () => ({ box: true, title: 'New request', text: 'New request', items: [['field', 'When', {}], ['button', 'Cancel', { does: (d) => d.close() }], ['button', 'Send request', { ms: 1900, does: (d) => ((d.s.sent = true), d.close()) }]] }),
+  } }, ['press New request\nexpect Cancel\nset When: Friday\npress Send request\nexpect days left', 'done It is asked for.']);
+  assert.doesNotMatch(r.told[1], /Nothing on the screen has changed|probably did nothing/);
+  assert.equal(r.states?.at?.(-1) && r.d.s.sent, true);
+});
+
 test('a piece without a trace is found, and one that shows is not', () => {
   for (const [wish, lines, out] of [
     ['set it to 17 degrees at night and 21 in the day', ['press Schedule', 'set Night temperature: 17', 'press Done'], ['21 in the day']],
@@ -45,6 +63,11 @@ test('a piece without a trace is found, and one that shows is not', () => {
     ['buy milk and eggs', ['set Search: milk', 'press Add', 'set Search: eggs', 'press Add'], []],
     ['write to Sam that I am late and will bring wine', ['write Hi Sam, I am late and will bring some wine'], []],
     ['turn it up', ['key volumeup'], []],
+    ['find a pancake recipe and play it', ['open videos.example/search?q=pancake+recipe', 'press Fluffy pancakes'], []],
+    ['fill in the form with the name Sam Reed, the town Ottawa and go to the next page', ['set Name: Sam Reed', 'set Town: Ottawa', 'press Next'], []],
+    ['delete Omar Bell and Tess Crane from my contacts', ['press Omar Bell', 'confirm Delete Omar Bell and Tess Crane?', 'press Delete contact'], ['Tess Crane from my contacts']],
+    ['pick seat 12A and a vegetarian meal for my train', ['press Seat 12A', 'press Next: meals'], ['a vegetarian meal for my train']],
+    ['turn off the sounds and set the text size to large', ['set Sounds: off'], ['set the text size to large']],
     ['archive the three mails from the bank', ['press Bank: terms', 'press Archive'], ['archive the three']],
     ['archive the three mails from the bank', ['press Bank: terms', 'press Archive', 'press Bank: card', 'press Archive', 'press Bank: letter', 'press Archive'], []],
     ['archive the three mails from the bank', ['key ctrl+a', 'press Archive'], []],

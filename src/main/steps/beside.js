@@ -61,6 +61,21 @@ function near(name, request) {
   return null;
 }
 
+const parts = (name) => /^(\S+) (.+)$/.exec(plain(name || '')) || [];
+// "Mute these two but not that": what comes behind the "not" is not to be pressed at all.
+const wanted = (request) => tokens(request.split(/\b(?:but not|not|except|without)\b/i)[0]), OPEN = /\b(?:all|every\w*|each|any|others?|rest|too|also|first|instead|similar)\b/i;
+/** "Mute Newsletter", when they said "mute" but never "Newsletter". */
+function strays(name, request) {
+  const [, verb, rest] = parts(name), all = wanted(request);
+  return !!rest && all.includes(verb) && !inside(tokens(rest), all) && !OPEN.test(request);
+}
+/** Then the same button for something that they did name, if one of these is still to come. */
+function sibling(name, request, items) {
+  const all = wanted(request), [, verb] = parts(name);
+  const meant = items.map((r) => ({ name: r.name, said: parts(r.name)[1] === verb ? parts(r.name)[2] : '' })).filter((x) => x.said.length > 2 && inside(tokens(x.said), all));
+  return meant.at(-1) || null;
+}
+
 class Beside {
   constructor() {
     this.told = new Set();
@@ -68,18 +83,23 @@ class Beside {
 
   /** @param name what is about to be pressed, or the choice put into a box  @param into the box, when it is one  @throws when they plainly named its neighbour */
   async check(bob, name, { into = '' } = {}) {
-    const request = bob.goal?.words() || '', key = plain(`${into} ${name}`), hit = this.told.has(key) ? null : near(name, request);
-    if (!hit || (into && !hit.sure)) return;
-    let there = '';
-    if (!into) {
-      const list = await Promise.resolve(bob.uia.outline?.(bob.input.foreground(), { patience: 400 })).catch(() => null), items = list?.items || [], top = items.some((r) => r.front) ? items.filter((r) => r.front) : items;
-      const fits = top.filter((r) => r.name && plain(r.name) !== plain(name)).find((r) => { const t = tokens(hit.whole ? r.name : head(r.name)); return t.join(' ') === hit.said; });
-      if (!fits || bob.unsaved?.used.has(plain(fits.name))) return; // it isn't there, or it has had its turn
-      there = fits.name;
+    const request = bob.goal?.words() || '', key = plain(`${into} ${name}`);
+    if (!request || this.told.has(key)) return;
+    const hit = near(name, request), what = into ? `“${short(name, 60)}” was not put into “${short(into, 40)}”` : `“${short(name, 60)}” was not pressed`;
+    let { said } = hit || {}, there = '';
+    if (into) {
+      if (!hit?.sure) return;
+    } else {
+      if (!hit && !strays(name, request)) return; // as nearly always, and Windows need not be asked
+      const list = await Promise.resolve(bob.uia.outline?.(bob.input.foreground(), { patience: 400 })).catch(() => null), items = (list?.items || []).filter((r) => r.name), top = items.some((r) => r.front) ? items.filter((r) => r.front) : items;
+      const left = top.filter((r) => !bob.unsaved?.used.has(plain(r.name))); // who had its turn is not meant any more
+      const same = hit && left.find((r) => plain(r.name) !== plain(name) && tokens(hit.whole ? r.name : head(r.name)).join(' ') === said), kin = !same && strays(name, request) && sibling(name, request, left);
+      there = same?.name || kin?.name;
+      if (!there) return;
+      if (kin) said = kin.said;
     }
     this.told.add(key);
-    const what = into ? `“${short(name, 60)}” was not put into “${short(into, 40)}”` : `“${short(name, 60)}” was not pressed`;
-    throw Object.assign(new Error(`${what}: they said “${hit.said}”${there ? `, and “${short(there, 60)}” is there too` : ''}. Take that one. If you do mean this one, do it again`), { pushedBack: true });
+    throw Object.assign(new Error(`${what}: they said “${said}”${there ? `, and “${short(there, 60)}” is there too` : ''}. Take that one. If you do mean this one, do it again`), { pushedBack: true });
   }
 }
 

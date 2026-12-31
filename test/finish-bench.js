@@ -1,6 +1,6 @@
 'use strict';
 // How many everyday jobs end rightly with a model that errs, what they take, and how often “done” is said wrongly. Costs nothing.
-// node test/finish-bench.js [root of a checkout] [--fresh: the 15 jobs of finish-fresh.js] [--check always] [--brief] [--only WORDS] [--day N] [--days N] [--turns] [--json FILE] [--none: no mistakes of the model]
+// node test/finish-bench.js [root of a checkout] [--fresh: the 15 jobs of finish-fresh.js, --ten: those of finish-ten.js] [--check always] [--brief] [--only WORDS] [--day N] [--days N] [--turns] [--json FILE] [--none: no mistakes of the model]
 const path = require('node:path'), fs = require('node:fs');
 process.env.BOB_TEST = 'whole';
 const argv = process.argv.slice(2), arg = (n) => { const i = argv.indexOf(n); return i < 0 ? '' : argv[i + 1] || ''; };
@@ -8,7 +8,7 @@ const root = path.resolve(argv[0] && !argv[0].startsWith('--') ? argv[0] : path.
 T('own-home');
 const { whole } = T('whole'), { Server, textTokens } = T('cost-bench'), { clock } = T('steady-clock'), { desktop } = T('steady-world');
 const { PACES } = require(path.join(root, 'src/main/settings'));
-const { tasks } = require(argv.includes('--fresh') ? './finish-fresh' : './finish-everyday'), { model, said, images, HABITS } = require('./finish-model');
+const { tasks } = require(argv.includes('--ten') ? './finish-ten' : argv.includes('--fresh') ? './finish-fresh' : './finish-everyday'), { model, said, images, HABITS } = require('./finish-model');
 const THINKS = 700, SEES = 250, READS = 20, WRITES = 11;
 
 async function run(task, time, { day = 0, verbose = false, habits = HABITS } = {}) {

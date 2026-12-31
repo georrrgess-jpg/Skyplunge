@@ -72,9 +72,10 @@ async function pressOn(bob, batch, p) {
 /** Whether nothing at all has come of a press: the same things in the same words on the same page, and no wheel turns. */
 async function silent(bob, p, signal) {
   const { input } = bob, before = p?.list, names = (l) => [...(l.spots || []), ...(l.notes || []), ...(l.headings || [])].map((r) => plain(r.name || '')).sort().join('|');
+  const inBox = !!before?.spots?.some((r) => r.front); // it was pressed in a box, and that box is still there
   if (!before?.spots?.length || String(input.foreground()) !== String(p.hwnd) || input.foregroundTitle() !== p.title) return false;
   const list = await outline(bob);
-  return !!list?.spots && !list.items.some((r) => r.front) && names(list) === names(before) && !(await loading(bob, signal));
+  return !!list?.spots && (inBox || !list.items.some((r) => r.front)) && names(list) === names(before) && !(await loading(bob, signal));
 }
 
 /**
@@ -92,6 +93,17 @@ async function refusal(bob, p, more = null) {
   const old = new Set([...before.notes, ...(before.headings || [])].map((n) => plain(n.name || ''))), typed = plain(`${bob.typed || ''}${bob.lastTyped || ''}`);
   const fresh = [...list.notes, ...(list.headings || [])].map((n) => (n.name || '').trim()).filter((n) => n.length > 5 && n.length <= LONGEST && !old.has(plain(n)) && !typed.includes(plain(n)));
   return fresh.filter((n) => WANTS.test(n) || complaint(n) || more?.test(n)).slice(0, 3).join(' | ');
+}
+
+/**
+ * "Send request" in a box, and then he waits for words that stood behind that box all along: they prove nothing. So first the box
+ * has to go, for as long as it may take. When it stays, it is told as it is.
+ */
+async function boxGone(bob, names, signal, ms) {
+  const p = bob.pressed, { hit } = p || {}, all = [...(p?.list?.spots || []), ...(p?.list?.notes || []), ...(p?.list?.headings || [])];
+  if (!hit?.front || !hit.name || Date.now() - p.at > FRESH_MS || !names.some((n) => all.some((r) => !r.front && plain(r.name || '').includes(plain(n))))) return;
+  const there = async () => (await outline(bob))?.items.some((r) => r.front && r.type === hit.type && plain(r.name || '') === plain(hit.name));
+  while (!signal.aborted && String(bob.input.foreground()) === String(p.hwnd) && Date.now() - p.at < ms && (await there())) await sleep(90);
 }
 
 /** A box has been waved off: the words may come now, or once what the box had come in between of is asked for again. @returns whether they are there */
@@ -126,4 +138,4 @@ async function keepOn(bob, names, { pressed, left, soon, slow }, signal) {
   return bob.awaited(names, signal, { max: 1 }); // it may have come up while he looked at the wheel
 }
 
-module.exports = { loading, pressOn, silent, refusal, goOn, keepOn };
+module.exports = { boxGone, loading, pressOn, silent, refusal, goOn, keepOn };

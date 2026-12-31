@@ -2146,6 +2146,8 @@ class Agent extends EventEmitter {
         // Much may have happened since the picture that the model saw, so this is what a new page is told from.
         batch.since = batch.awaits && this.screen.look ? { title: input.foregroundTitle(), look: this.glimpse({ calm: true }).catch(() => null) } : null;
         if (batch.committed && this.screen.look) batch.before = { title: input.foregroundTitle(), look: this.glimpse().catch(() => null) };
+        // And this for a mere press after which he calls it done: what came before it has changed the picture as well.
+        batch.from = !batch.before && !batch.since && batch.moves > 1 && cmd.op === 'press' && this.screen.look ? { title: input.foregroundTitle(), look: this.glimpse().catch(() => null) } : null;
         this.tried++;
       }
     }
@@ -2622,6 +2624,11 @@ class Agent extends EventEmitter {
       if (signal.aborted) throw new Aborted();
       return yes;
     };
+    // Here it is only waited for: a press that shows nothing is no failure when the ones before it did show.
+    if (batch.from) {
+      const from = { title: batch.from.title, look: await batch.from.look };
+      if (from.look) return void (await this.stirs(batch, () => signal.aborted, EFFECT_MS, undefined, from));
+    }
     for (;;) {
       if (await there(EFFECT_MS)) return;
       if (await this.coming(batch)) {
