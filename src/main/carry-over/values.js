@@ -108,7 +108,7 @@ function amountBehind(rest, how, rate) {
 
 /** What stands behind a label, as the values that it holds. @param strict without a colon the value has to follow at once */
 function behind(line, label, info, rest, { how, near, strict }) {
-  const r = rest.replace(/^[\s.:#–=>|-]+(?=[\p{L}\d+($€£"“])/u, (x) => (/[-–]\s?$/.test(x) && /^\s*[-–]$/.test(x) ? x : '')).trim(), out = [], { role, weak } = info, type = info.type;
+  const r = rest.replace(info.type === 'text' ? /^[\s.:#–|]+(?=[\p{L}\d+=@($€£"“-])/u : /^[\s.:#–=>|-]+(?=[\p{L}\d+($€£"“])/u, (x) => (/[-–]\s?$/.test(x) && /^\s*[-–]$/.test(x) ? x : '')).trim(), out = [], { role, weak } = info, type = info.type;
   const add = (t, ro, raw, value, more) => out.push(make(line, t, ro, label, raw, value, { weak, ...more }));
   if (!r) return out;
   if (type === 'date' || (!type && dates.all(r)[0]?.at === 0)) {

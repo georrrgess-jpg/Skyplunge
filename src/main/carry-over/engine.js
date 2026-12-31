@@ -156,8 +156,8 @@ class Engine extends EventEmitter {
 
   async make({ source, target, want }, wish, signal) {
     const near = new Date(this.now()).toISOString().slice(0, 10), found = Values.find(source, { want, near }), who = found.rows[0]?.find((v) => v.role === 'vendor' && v.value)?.value || '', way = want === 'one' ? this.ways.find(source, target, { who }) : null;
-    let plan = Plan.make(source, found, target, { way, now: this.now(), only: wish.only || [] });
-    if (!plan.rows.length && want !== 'one') return plan;
+    let plan = Plan.make(source, found, target, { way, now: this.now(), only: wish.only || [], blank: want === 'one' });
+    if (!plan.rows.length) return plan;
     this.plan = plan;
     this.at('reading');
     plan = await this.small(plan, source, signal);
@@ -189,7 +189,7 @@ class Engine extends EventEmitter {
     const plan = await this.make(got, wish, signal);
     signal.throwIfAborted();
     Object.assign(this, { plan, source: got.source, refs: got.refs, want: got.want, wish });
-    if (!plan.rows.length) {
+    if (Plan.bare(plan)) {
       this.plan = null;
       this.at('empty');
       return { out: outcome('nothing', { from: got.source.name, to: got.target.name, unasked: this.unasked }, true) };
@@ -286,8 +286,9 @@ class Engine extends EventEmitter {
       result = await this.beside(`${plural[before.source.what] || 'Values'} into ${target.name}`, async () => {
         const got = await this.to.write(target, rows, { signal });
         const wrong = rows.filter((r) => !got.rows.find((x) => x.id === r.id)?.ok), there = wrong.map((r) => ({ ...r, at: got.rows.find((x) => x.id === r.id)?.at ?? '' })).filter((r) => r.at !== '');
-        if (there.length) await this.to.takeOut(target, there);
-        return got;
+        if (!there.length) return got;
+        try { await this.to.takeOut(target, there); } catch (e) { console.error('Carry over could not take a row out:', e.message); return { ...got, stuck: true }; }
+        return Plan.moved(got, there);
       });
     } catch (e) {
       this.plan = before;
@@ -305,7 +306,7 @@ class Engine extends EventEmitter {
   }
   over(before, result) {
     const good = result.rows.filter((r) => r.ok), wrong = result.rows.filter((r) => !r.ok), label = (key) => before.rows.flatMap((r) => r.cells).find((c) => c.key === key)?.label || '', { target } = Plan.inner(before);
-    const written = Plan.rowsToWrite(before).filter((r) => good.some((g) => g.id === r.id)), data = { to: target.name, kind: target.kind, what: before.source.what, by: result.by, rows: good.length, of: result.rows.length, cells: written.reduce((n, r) => n + r.cells.length, 0), at: good[0]?.at ?? '', wrong: [...new Set(wrong.flatMap((r) => (r.wrong || []).map((w) => label(w.key))).filter(Boolean))], how: before.rows.find((r) => r.on)?.how || 'add', left: before.rows.filter((r) => !r.on).length };
+    const written = Plan.rowsToWrite(before).filter((r) => good.some((g) => g.id === r.id)), data = { to: target.name, kind: target.kind, what: before.source.what, by: result.by, rows: good.length, of: result.rows.length, cells: written.reduce((n, r) => n + r.cells.length, 0), at: good[0]?.at ?? '', wrong: [...new Set(wrong.flatMap((r) => (r.wrong || []).map((w) => label(w.key))).filter(Boolean))], how: before.rows.find((r) => r.on)?.how || 'add', left: before.rows.filter((r) => !r.on).length, ...(result.stuck && { stuck: true }) };
     this.plan = Plan.written(before, result);
     if (good.length) {
       if (result.by !== 'none') this.learnt = this.ways.learn(this.plan);

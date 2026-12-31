@@ -1,7 +1,8 @@
 'use strict';
 // The plan of one carry: which value goes where, row by row, and what they change about it before the yes. Every function
 // gives back a new plan and leaves the old one as it was.
-//   make(source, found, target, { way, now, only }) -> Plan      found: what values.find gave
+//   make(source, found, target, { way, now, only, blank }) -> Plan      found: what values.find gave; blank: with a row even if nothing fits
+//   bare(plan) -> whether nothing at all fits
 //   change(plan, change) -> { plan, changed, said }              change as follow.js gives it. `id` names the row where there are several;
 //                                                                `n` of a pick counts from 1, as on the card. said: what came of it, without values
 //   card(plan, { stage }) -> Card                                the only thing that leaves the main process
@@ -9,6 +10,7 @@
 //   rowsToWrite(plan) -> [{ id, how, at, cells: [{ key, typed, put, value }] }]
 //   again(plan, target) -> Plan                                  the same source against a target that has changed; what they had set by hand stays set
 //   written(plan, result) -> Plan                                after writing: where the rows went and what did not arrive
+//   moved(result, taken) -> result              the row numbers after some were taken out again
 //   inner(plan) -> { source, found, target, way, changes }       what stays private; put(plan, id, cells, asked) for ask.js
 const { match, empty, infoOf } = require('./match');
 const { check } = require('./check');
@@ -41,7 +43,7 @@ function build(p, more = {}) {
     const { notes, twin, against } = check({ cells: r.base }, r.values, p.target, { now: p.now }), known = twin && p.target.known.find((k) => k.at === twin.at), update = r.how === 'update' && twin;
     let cells = judged(r.base, against);
     if (update) cells = cells.map((c) => { const was = known?.cells[c.key] || ''; return c.value && was && !same(was, c.value, c.type) ? { ...c, was } : c; });
-    if (p.source.held && cells.some((c) => c.state === 'yours')) notes.push({ kind: 'held', text: 'Private numbers stay in the document. Those boxes are yours.' });
+    if (p.held && cells.some((c) => c.state === 'yours')) notes.push({ kind: 'held', text: 'Private numbers stay in the document. Those boxes are yours.' });
     if (twin) notes.unshift({ kind: 'twin', text: twin.same ? `It is there already, in row ${twin.at}.` : `Row ${twin.at} looks like the same entry, with other values.` });
     return { id, name: nameOfRow(cells, r.values, p.source), on: r.on ?? !(twin && !r.how), cells, notes, twin, how: update ? 'update' : 'add', at: update ? twin.at : r.at || '' };
   });
@@ -58,17 +60,18 @@ function build(p, more = {}) {
 
 const wanted = (label, only) => { const f = fold(label), role = roleOf(label).role; return only.some((o) => { const g = fold(o); return g === f || (role && roleOf(o).role === role) || (g.length > 3 && ` ${f} `.includes(` ${g} `)); }); };
 
-function make(source, found, target, { way = null, now = Date.now(), only = [], id = '' } = {}) {
+function make(source, found, target, { way = null, now = Date.now(), only = [], id = '', blank = false } = {}) {
   const rows = new Map(), one = target.many === false ? 1 : LIMITS.rows;
-  for (const values of found.rows.slice(0, one)) {
+  // `blank`: a paper without any label that he knows still gets its row, so that the one small question can be asked about it.
+  for (const values of (blank && !found.rows.length ? [[]] : found.rows).slice(0, one)) {
     let read = values;
     // The order of the dates was settled for this sender once.
     if (way?.order) read = values.map((v) => { const got = v.type === 'date' && v.options.length ? dates.readings(v.raw, { order: way.order }) : null; return got?.value ? { ...v, value: got.value, options: [], proof: [...v.proof, 'order'], doubt: v.doubt === dates.TWO ? '' : v.doubt } : v; });
     let base = match(read, target, { way, row: rows.size });
     if (only.length && base.some((c) => wanted(c.label, only))) base = base.map((c) => (c.state === 'yours' || wanted(c.label, only) ? c : empty(fieldOf({ target }, c.key), { label: c.label, type: c.type, by: 'you' })));
-    if (base.some((c) => c.value || c.options.length)) rows.set(`r${rows.size + 1}`, { base, values: read });
+    if ((blank && found.rows.length <= 1) || base.some((c) => c.value || c.options.length)) rows.set(`r${rows.size + 1}`, { base, values: read });
   }
-  return build({ id: id || `carry-${now.toString(36)}-${++count}`, source, found, target, way, now, only, rows, changes: [], held: Math.max(source.held || 0, found.held || 0), asked: { lines: 0, fields: 0, usd: 0 } });
+  return build({ id: id || `carry-${now.toString(36)}-${++count}`, source, found, target, way, now, only, blank, rows, changes: [], held: Math.max(source.held || 0, found.held || 0), asked: { lines: 0, fields: 0, usd: 0 } });
 }
 
 const copy = (p) => ({ ...p, rows: new Map([...p.rows].map(([id, r]) => [id, { ...r, base: r.base.map((c) => ({ ...c })) }])), changes: [...p.changes] });
@@ -205,7 +208,7 @@ function put(plan, id, cells, asked) {
 
 function again(plan, target) {
   const p = inner(plan);
-  let next = make(p.source, p.found, target, { way: p.way, now: p.now, only: p.only, id: p.id });
+  let next = make(p.source, p.found, target, { way: p.way, now: p.now, only: p.only, id: p.id, blank: p.blank });
   // What a small model found has been paid for already.
   for (const [id, r] of p.rows) {
     const found = Object.fromEntries(r.base.filter((c) => c.by === 'model' && next.rows.find((x) => x.id === id)?.cells.some((y) => y.key === c.key && y.label === c.label && y.state === 'empty')).map((c) => [c.key, c]));
@@ -222,6 +225,9 @@ const alike = (a, b) => {
   const seen = (plan) => JSON.stringify(plan.rows.map((r) => [r.on, r.how, r.how === 'update' ? r.at : '', r.twin?.at || '', r.cells.map((c) => [c.key, c.label, c.state, c.value, c.put, c.was, c.options.map((o) => o.value)])]));
   return seen(a) === seen(b);
 };
+
+/** Nothing was found in it, or nothing that fits. */
+const bare = (plan) => !plan.rows.some((r) => r.cells.some((c) => c.value || c.options.length));
 
 const writes = (c, how) => (c.state === 'sure' || c.state === 'doubt') && c.value !== '' && !c.options.length && (!c.was || how === 'update' || c.over);
 function rowsToWrite(plan) {
@@ -243,6 +249,11 @@ function written(plan, result) {
   const next = { ...plan, state: all ? 'done' : some ? 'done' : 'failed', result, rows: plan.rows.map((r) => { const w = result.rows.find((x) => x.id === r.id); return w?.ok ? { ...r, at: w.at } : r; }) };
   hidden.set(next, p);
   return next;
+}
+/** Rows below one that was taken out again have moved up: the numbers that are told have to be the ones of now. */
+function moved(result, out) {
+  const gone = out.filter((r) => r.how !== 'update' && typeof r.at === 'number').map((r) => r.at);
+  return gone.length ? { ...result, rows: result.rows.map((r) => (r.ok && typeof r.at === 'number' ? { ...r, at: r.at - gone.filter((n) => n < r.at).length } : r)) } : result;
 }
 /** The same plan in another state, such as 'writing' or 'undone'. */
 function as(plan, state) { const next = { ...plan, state }; hidden.set(next, inner(plan)); return next; }
@@ -275,4 +286,4 @@ function card(plan, { stage = '' } = {}) {
   };
 }
 
-module.exports = { make, change, card, counts, rowsToWrite, again, alike, written, as, put, inner, showDate, wanted };
+module.exports = { make, change, card, counts, rowsToWrite, bare, again, alike, written, moved, as, put, inner, showDate, wanted };

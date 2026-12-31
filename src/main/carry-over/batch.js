@@ -70,7 +70,7 @@ class Batch {
     this.note();
     try {
       const source = await this.from.read(item.ref, { signal }), found = Values.find(source, { want: this.want, near: new Date(this.now()).toISOString().slice(0, 10) });
-      let plan = Plan.make(source, found, this.target, { way: this.way, now: this.now(), only: this.only });
+      let plan = Plan.make(source, found, this.target, { way: this.way, now: this.now(), only: this.only, blank: !!this.ask && this.want === 'one' });
       if (this.ask && plan.rows.length === 1) plan = await this.ask(plan, source, signal) || plan;
       const sender = senderOf(plan), order = this.confirmed.order[sender];
       if (order) plan = Plan.change(plan, { act: 'order', order }).plan;
@@ -91,7 +91,8 @@ class Batch {
   /** Whether it goes in by itself, is there already, or waits for a look, and for what. */
   judge(item, plan) {
     const reasons = [], sender = senderOf(plan), add = (kind, key, text) => reasons.push({ kind, key, text, group: `${kind}|${key}|${['order', 'habit', 'label', 'other'].includes(kind) ? sender : ''}` });
-    let there = 0, rows = plan.rows;
+    let there = 0;
+    const rows = Plan.bare(plan) ? [] : plan.rows;
     if (!rows.length) add('nothing', '', 'I found nothing in it that fits.');
     for (const r of rows) {
       if (r.twin && r.twin.same && !r.on) { there++; continue; }
@@ -194,16 +195,19 @@ class Batch {
       throw e;
     }
     let good = true;
+    // All that are wrong go in one step, from the last to the first: after each single one the others would stand elsewhere.
+    const out = go.filter((i) => i.rows.some((r) => !result.rows.find((x) => x.id === r.id)?.ok)).flatMap((i) => i.rows.flatMap((r) => { const at = result.rows.find((x) => x.id === r.id)?.at; return at === undefined || at === '' ? [] : [{ ...r, at }]; }));
+    let stuck = false;
+    if (out.length) await Promise.resolve(this.to.takeOut(this.target, out)).catch((e) => { stuck = true; console.error('Carry over could not take a row out:', e.message); });
+    if (!stuck) result = Plan.moved(result, out);
     for (const i of go) {
-      const mine = i.rows.map((r) => result.rows.find((x) => x.id === r.id)), wrong = i.rows.filter((r, k) => !mine[k]?.ok);
-      if (!wrong.length) {
+      const mine = i.rows.map((r) => result.rows.find((x) => x.id === r.id)), wrong = mine.some((x) => !x?.ok);
+      if (!wrong) {
         Object.assign(i, { state: 'in', at: mine[0]?.at ?? '', rows: [] });
         this.bad = 0;
         continue;
       }
-      const out = i.rows.filter((r, k) => mine[k]).map((r) => ({ ...r, at: result.rows.find((x) => x.id === r.id).at }));
-      await Promise.resolve(this.to.takeOut(this.target, out)).catch((e) => console.error('Carry over could not take a row out:', e.message));
-      const why = 'It didn’t arrive as it should, so I took it out again.';
+      const why = stuck ? 'It didn’t arrive as it should, and I couldn’t take it out again. Please look at it.' : 'It didn’t arrive as it should, so I took it out again.';
       Object.assign(i, { state: 'look', why, rows: [], reasons: [{ kind: 'arrive', key: '', text: why, group: 'arrive||' }] });
       if (++this.bad >= 2) good = false;
     }
@@ -323,7 +327,7 @@ class Batch {
     for (const item of this.items) {
       if (item.state !== 'look' || !(id ? item.id === id : item.reasons.some((r) => !why || r.group === why || r.kind === why))) continue;
       const plan = this.plans.get(item.id);
-      if (!plan || !plan.rows.length || plan.rows.some((r) => r.on && r.cells.some((c) => c.options.length)) || item.reasons.some((r) => ['nothing', 'twin'].includes(r.kind))) continue;
+      if (!plan || Plan.bare(plan) || plan.rows.some((r) => r.on && r.cells.some((c) => c.options.length)) || item.reasons.some((r) => ['nothing', 'twin'].includes(r.kind))) continue;
       if (why && !id && item.reasons.some((r) => r.group !== why && r.kind !== why)) continue; // it waits for something else as well
       for (const r of plan.rows) for (const c of r.cells) if (c.by === 'habit') this.confirmed.words[`${item.sender}|${c.key}`] = c.value;
       item.accepted = true;
