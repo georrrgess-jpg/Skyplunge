@@ -199,11 +199,23 @@ module.exports = (ctx) => {
   });
 
   // --- the clock --------------------------------------------------------------------------------
-  clock.on('due', (task, at) => {
-    runner.due(task, at);
+  const came = (task, at, line) => {
+    runner.due(task, at, line);
     showCards([task.id], { stay: 12000 });
+  };
+  // One that hangs on a mail is looked up first, see awaiting.js; most of the time there is nothing to say.
+  const awaited = async (task, at) => {
+    const news = await Promise.resolve(ctx.parts.awaiting?.look(task)).catch((e) => console.error('Awaiting:', e.message));
+    if (news !== false && !quitting) came(task, at, news?.line);
+  };
+  let quitting = false;
+  ctx.onQuit(() => (quitting = true));
+  clock.on('due', (task, at) => void (task.awaits ? awaited(task, at) : came(task, at)));
+  clock.on('missed', (items) => {
+    for (const { task } of items) if (task.awaits) awaited(task, Date.now());
+    const others = items.filter(({ task }) => !task.awaits);
+    if (others.length) runner.missed(others);
   });
-  clock.on('missed', (items) => runner.missed(items));
   runner.on('missed', (ids, jobs) => {
     panel.show(ids, { stay: 45000 });
     if (jobs.length) skill.ask('', { ask: 'missed', ids: jobs });

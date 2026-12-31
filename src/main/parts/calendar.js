@@ -11,7 +11,7 @@ const { event, range, reminder, colors, at, modes, preferences, defaults } = req
 const { intervals, conflicts, openings, named, upcoming } = require('../calendar/planner');
 const { Whole, between } = require('../calendar/whole');
 const { clock, dayName } = require('../connect/days');
-const { command } = require('../calendar/voice');
+const { command, entry } = require('../calendar/voice');
 const { period } = require('../calendar/dates');
 const { respond } = require('../calendar/requests');
 const { wish } = require('../sense/wish');
@@ -321,6 +321,7 @@ module.exports = (ctx) => {
     // The exam of a subject that they learn with him is for the study plan. And what is only told is taken from themselves alone.
     if (request.told && (info.direct === null || ctx.parts.study?.skill?.match(text, info))) return;
     if (request.kind === 'undo' && (parts.last || !(back && back.revision === revision && Date.now() - back.at < AFTER_MS))) return;
+    if (info.agreed && request.words && !entry(request.words, Date.now())) return; // a yes to "add the flight?": the day stands in the talk before it, which the model has
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');
     return { care: 'soon', brief: !!request.words && !/\b(?:it|this|that|them|these|those) (?:all )?(?:in|into|to|on)\b|\b(?:once|when|if|after|until|unless) (?:i|we|you|it)\b/i.test(text), all: alone !== text && wish(alone).parts.length < 2, run() {

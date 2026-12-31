@@ -27,16 +27,23 @@ const end = (s) => flat(String(s || '')).replace(/^open(?:ed|ing)?(?: the)? /, '
 /** @returns { right: [], wrong: [{ row, got, how }], caught: [] } */
 async function measure(b, list) {
   const { talk } = b, right = [], wrong = [], caught = [], open = [...b.input.windows], known = new Map();
-  // Each one on a PC as it was: no task of the one before, and no window that it closed.
+  // Each one on a PC as it was: no task of the one before, no window that it closed, and nothing of it on hand or to be undone.
+  const anew = () => {
+    const { hand, last } = b.parts;
+    if (hand) hand.hand.noted = [], hand.hand.times.clear(), (hand.pick.open = null);
+    if (last) last.last.own = [], (last.last.undone = null);
+  };
   const goes = async (text) => {
     if (!known.has(text)) {
       for (const x of [...b.list.items]) b.list.remove(x.id);
       b.input.windows = [...open];
+      anew();
       known.set(text, await b.goes(text));
     }
     return known.get(text);
   };
   const read = (text) => {
+    anew();
     Object.assign(b.agent, { approval: null, offered: null, running: false });
     Object.assign(talk, { asked: false, chatted: false, last: null, held: null, answered: null, said: null });
     const { text: heard, ask } = talk.heardAs(text), r = talk.reading(heard);

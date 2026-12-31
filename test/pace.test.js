@@ -38,7 +38,7 @@ test('a request in its parts', () => {
 });
 
 test('an offer is a question, and a yes to it the request', () => {
-  assert.deepEqual(asQuestion('Add the flight to your calendar.'), { question: 'Should I add the flight to your calendar?', request: 'Yes, add the flight to your calendar' });
+  assert.deepEqual(asQuestion('Add the flight to your calendar.'), { question: 'Should I add the flight to your calendar?', request: 'Yes, add the flight to my calendar' });
   assert.equal(asQuestion('Want me to email it to Dana?').question, 'Should I email it to Dana?');
 });
 

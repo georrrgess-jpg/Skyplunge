@@ -143,7 +143,7 @@ function stated(words, now, connected = false) {
     const said = (m[3] && /^seeing$/i.test(m[1]) ? '' : /^meeting$/i.test(m[1]) ? 'Meeting with ' : cap(m[1].toLowerCase()) + ' ') + m[4];
     return sound(said, now, true) ? { words: said } : undefined;
   }
-  m = /^(?:put|note|pop|stick) (?:(?:an?|my|the|our) )?(.+)$/i.exec(words);
+  m = /^(?:put|note|pop|stick) (?!(?:me|us|him|her|them|it|this|that) )(?:(?:an?|my|the|our) )?(.+)$/i.exec(words);
   if (m && !/\b(?:list|note|board|document|page|slide|sheet|table|screen|desktop|folder|volume|light|lights|heating|oven|music|on at|off at|on (?:today|tomorrow|tonight)$)\b/i.test(m[1]) && sound(m[1], now, true)) return { words: m[1] };
 }
 /** Whether it is a whole event: a name of a few words, a day, and the hour where that is needed. */

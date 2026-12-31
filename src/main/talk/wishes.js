@@ -116,6 +116,11 @@ const ofTheWorld = (p) => (WORLD.test(p) && !NOT_WORLD.test(p) && !hangs(p) && p
 /** "Scratch that, open Notepad" is one wish: the first half only takes back what was said before it. */
 const TAKES_BACK = /^(?:(?:no|oh|wait|actually|sorry)[\s,]+)*(?:scratch|strike|forget|never ?mind|ignore|leave)(?: (?:that|it|this|about (?:that|it)))?\s*[,.;]/i;
 
+/** A greeting or a thank-you before the wish is no wish of its own: "ta mate, close Excel". */
+const COURTESY = /^(?:good (?:morning|afternoon|evening)|morning|afternoon|evening|ta|cheers|thanks(?: a (?:lot|bunch|million))?|thank you(?: (?:so|very) much)?|hey|hi|hello|hiya)(?: (?:there|mate|pal|love|buddy|dude|man|friend|bob))*\s*[,.!]\s*(?=\S)/i;
+/** The same thing said twice. */
+const TWICE = /^(?:take (?:that|it) back|undo(?: (?:that|it))?)[\s,.;]+(?:and )?(?:take (?:that|it) back|undo(?: (?:that|it))?)$/i;
+
 /** The places where a sentence may be cut, with what is said there. */
 function joints(text) {
   const plain = unquoted(text), out = [];
@@ -135,8 +140,8 @@ function joints(text) {
  * @returns { parts } in their order, { whole, ask } when only the first is sure, or null when it is one wish or for somebody else
  */
 function wishes(text, { known }) {
-  const t = straight(text).replace(/[!…\s]+$/, '').replace(/(?<=\w\w)\.$/, '');
-  if (t.length > LONGEST) return null;
+  const t = straight(text).replace(/[!…\s]+$/, '').replace(/(?<=\w\w)\.$/, '').replace(COURTESY, '');
+  if (t.length > LONGEST || TWICE.test(t)) return null;
   const at = joints(t);
   if (!at.length || at.length > MOST) return null;
   const HANG = /^(?:if|when|whenever|once|unless|after|before|as soon as|until)\b/i;

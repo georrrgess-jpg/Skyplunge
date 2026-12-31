@@ -87,7 +87,8 @@ class Wrong {
     const heard = straight(did.text).replace(/[.!?\s]+$/, '');
     // A reminder that is there is changed. What it was about need not stand at the end, so there "almond milk" only gives way to "oat milk".
     const last = (s) => s.split(' ').at(-1).toLowerCase();
-    const tries = [t, ...(did.how === 'said' ? [`make it ${t}`, inPlace(heard, t), last(heard) === last(t) && amended(heard, t)[0]] : [inPlace(heard, t), ...amended(heard, t)])].filter(Boolean);
+    // A whole sentence is a new try, and no other name for what is there.
+    const tries = [t, ...(did.how === 'said' ? t.split(' ').length > 7 ? [] : [`make it ${t}`, inPlace(heard, t), last(heard) === last(t) && amended(heard, t)[0]] : [inPlace(heard, t), ...amended(heard, t)])].filter(Boolean);
     // "Search Amazon for blue shoes", "I meant red shoes", or only "no, red ones": what was looked for gives way, and the rest stays. See ./swap.js.
     const { query } = did.step || {}, at = query ? heard.toLowerCase().indexOf(query.toLowerCase()) : -1, slips = [], aim = AIM.exec(t)?.[1];
     const bare = (x) => x.replace(/^(?:the|my) /i, ''), trip = /^((?:.* )?directions (?:from .+ )?to )(?:the |my )?\S.*$/i.exec(heard);

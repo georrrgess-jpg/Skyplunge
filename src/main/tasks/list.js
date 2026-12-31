@@ -61,6 +61,10 @@ const looked = (s) => {
   return (s.print === '' || isPrint(s.print)) && typeof s.url === 'string' && s.url.length < 2000 ? { url: s.url, print: s.print, at: s.at } : null;
 };
 
+/** The answer it waits for, see ../parts/awaiting.js */
+const awaited = (a) => a && ['missing', 'comes'].includes(a.how) && line(a.who, 80)
+  ? { how: a.how, who: line(a.who, 80), address: line(a.address, 200), since: moment(a.since), about: line(a.about, 120), todo: line(a.todo, 120) } : null;
+
 /** A task as it may be, whatever the file or a caller says. Null when there is nothing to save. */
 function sound(t, now) {
   const title = line(t?.title, 140);
@@ -84,6 +88,7 @@ function sound(t, now) {
     made: moment(t.made) || now,
     ...(t.foreign ? { foreign: true } : {}),
     ...(looked(t.seen) ? { seen: looked(t.seen) } : {}),
+    ...(awaited(t.awaits) ? { awaits: awaited(t.awaits) } : {}),
   };
 }
 

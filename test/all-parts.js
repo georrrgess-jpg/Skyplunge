@@ -118,6 +118,9 @@ async function everyone(t, options) {
   add('last');
   add('lab');
   add('learn');
+  add('just-now');
+  add('awaiting');
+  add('plainly');
   add('learned');
   add('lens');
   add('here');

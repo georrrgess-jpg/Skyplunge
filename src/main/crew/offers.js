@@ -3,6 +3,7 @@
 // of step and fade with time, so that he stops asking what they never want and does not take one no for a no for ever.
 const fs = require('fs');
 const { write } = require('../safe-file');
+const { classifyAnswer } = require('../risk');
 
 const HALF = 30 * 86400e3; // after a month an answer counts for half
 const APART_MS = 8 * 60e3; // offers of his own accord, "now and then"
@@ -21,6 +22,18 @@ const KINDS = [
 ];
 const kindOf = (text) => KINDS.find(([, re]) => re.test(text))?.[0] || 'other';
 const nameOf = (kind) => KINDS.find(([k]) => k === kind)?.[2] || 'other next steps';
+
+// How people take an offer or put it off, where "not" is no "no". For offers of a next step only: a question before something
+// risky wants a plain yes, see ../risk.js.
+const flat = (text) => String(text).trim().replace(/[‘’]/g, "'").replace(/^(?:(?:o+h+|a+h+|hey|ok|okay|well|hm+|uh|um|bob)[\s,.!]+)*/i, '').replace(/(?:[\s,]+(?:bob|thanks|thank you))*[\s.!?]*$/i, '');
+const TAKES = /^(?:(?:yes|yeah|sure|okay|ok|please|and)[\s,]+)*(?:why not|(?:i )?(?:don'?t|do not) (?:see|know) why not|(?:it |that )?(?:can'?t|couldn'?t|wouldn'?t|won'?t|doesn'?t) hurt|if you (?:don'?t|do not|wouldn'?t) mind|(?:i |i'?d )?(?:wouldn'?t|don'?t|do not) mind(?: (?:that|it|at all))?|no (?:problem|objections?)|not a bad idea|(?:i(?:'d| would) (?:like|love|appreciate) (?:that|it)|i(?:'d| would) love (?:you )?to)|(?:that|it)(?:'d| would|'ll| will)(?: be)? (?:great|good|nice|lovely|helpful|perfect|wonderful|amazing|awesome|fantastic|useful|kind(?: of you)?|help(?: a lot)?)|(?:good|great|nice|excellent) (?:idea|thinking|call)|(?:do|go) (?:for it|ahead)|please(?: do)?|you (?:may|can|should)|(?:yes|yeah|sure|ok|okay)[\s,]+do that|do that|let'?s do (?:it|that))(?:[\s,]+(?:please|then|go ahead|do it|do that))*$/i;
+const LATER = /^(?:(?:no|yes|yeah|sure|maybe|perhaps|hm+)[\s,]+)*(?:(?:maybe|perhaps|ask me|do (?:it|that)|we can do (?:it|that))[\s,]*(?:a bit |a little )?(?:later|another time|some other time|tomorrow)|(?:not (?:now|right now|yet|just yet|today|at the moment)|later(?: (?:today|on|maybe))?|in a (?:bit|while|minute|moment)))(?:[\s,]+(?:maybe|please|perhaps|though))*$/i;
+/** @returns 'yes' | 'no' | 'later' | 'other': what somebody says to "Should I put it in your calendar?" */
+function answered(text) {
+  const t = flat(text);
+  const a = TAKES.test(t) ? 'yes' : LATER.test(t) ? 'later' : classifyAnswer(text);
+  return a === 'other' && t ? classifyAnswer(t) : a; // "ooh yes"
+}
 
 class Offers {
   /** @param how() 'quiet' | 'normal' | 'eager', see the settings */
@@ -52,9 +65,9 @@ class Offers {
     this.last = this.now();
   }
 
-  /** @param answer 'yes', 'no', or anything else when they went on with something else */
+  /** @param answer 'yes', 'no', 'later', or anything else when they went on with something else */
   heard({ question = '', learn = true } = {}, answer) {
-    if (!learn) return;
+    if (!learn || answer === 'later') return; // a bad moment says nothing about what they like
     const kind = kindOf(question), was = this.score(kind), yes = answer === 'yes', no = answer === 'no';
     this.kept[kind] = { yes: Math.min(6, was.yes + (yes ? 1 : 0)), no: yes ? was.no / 2 : Math.min(6, was.no + (no ? 1 : IGNORED)), at: this.now() };
     this.row = no ? this.row + 1 : yes ? 0 : this.row;
@@ -76,4 +89,4 @@ class Offers {
   }
 }
 
-module.exports = { Offers, kindOf };
+module.exports = { Offers, kindOf, answered };
