@@ -76,6 +76,15 @@ test('photos and scanned pages are read on this PC, and one that is blurry is sa
   try { await assert.rejects(d.from.read(refOf(photo)), { code: 'scan-bad' }); } finally { console.error = said; }
 });
 
+test('labels and amounts far apart stay on their line, also when the photo leans', async (t) => {
+  const { printedLines } = require('../src/main/carry-over/from/scan'), text = 'Harbour Print Ltd and its friends\nNet\t2.50\nVAT 20%\t0.50\nTotal\t3.00\nThank you for your visit today', flat = picture(text);
+  assert.equal(printedLines(flat), text);
+  // Columns come as lines of their own, and everything goes down to the right.
+  const apart = { ...flat, lines: flat.lines.flatMap((l) => [l.filter((w) => w.x < 600), l.filter((w) => w.x >= 600)]).filter((l) => l.length).map((l) => l.map((w) => ({ ...w, y: w.y + w.x * 0.04 }))) };
+  assert.equal(printedLines(apart), text);
+  assert.equal(printedLines({ lines: [] }), '');
+});
+
 test('a long scan ends after twelve pages and says so; reading can be stopped', async (t) => {
   const d = await reach(t), file = d.put('Documents/long.pdf', pdf(Array(15).fill(''))), steps = [];
   d.set.scans['long.pdf'] = 'Minutes of the meeting of the garden club in Northwick\nwhere everybody agreed that the hedge has to be cut on 3 June 2026 by the two of them';

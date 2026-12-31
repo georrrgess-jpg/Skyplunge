@@ -14,7 +14,8 @@ const KIND = /\b(?:the|my|our|this|that|an?|please|open|new|excel|word|csv|googl
 const wordsOf = (name) => fold(clear(String(name || '').replace(/\.(?:xls[xm]?|csv|tsv|docx?)$/i, '').replace(KIND, ' '))).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 /** How well a name is meant by what was said: 3 it is the same, 2 all words are in it, 1 their beginnings are, 0 not at all. */
 function fits(said, name) {
-  const want = wordsOf(said), full = fold(clear(name)).split(/[^\p{L}\p{N}]+/u).filter(Boolean), have = wordsOf(name);
+  // "New members.xlsx" is another file than "Members.xlsx", though "my new expenses sheet" is Expenses.
+  const want = wordsOf(said), full = fold(clear(name)).split(/[^\p{L}\p{N}]+/u).filter(Boolean), own = wordsOf(name), have = own.length && /\bnew\b/i.test(clear(name)) && !/\bnew\b/i.test(said) ? ['new', ...own] : own;
   if (!want.length || !full.length) return 0;
   if (want.join(' ') === (have.length ? have : full).join(' ')) return 3;
   if (want.every((w) => full.includes(w))) return 2;

@@ -4,6 +4,29 @@
 const { layout, worth } = require('../../ocr/layout');
 const { LIMITS, Trouble } = require('../types');
 
+/**
+ * The lines of a page as they are printed: all that stands at one height is one line, with a tab where a column begins. The
+ * layout for reading puts a column of labels and a column of amounts one under the other, and nobody could tell which is whose.
+ */
+function printedLines(read) {
+  const words = (read.lines || []).flat().filter((w) => w.text?.trim()), middle = (list) => list.sort((a, b) => a - b)[list.length >> 1] || 0;
+  if (!words.length) return '';
+  // A photo is never quite straight. How much it leans is what most of its lines say.
+  const lean = Math.max(-0.15, Math.min(0.15, middle((read.lines || []).filter((l) => l.length > 2).map((l) => { const a = l[0], b = l.at(-1); return (b.y + b.h / 2 - a.y - a.h / 2) / Math.max(1, b.x - a.x); }))));
+  const rows = [];
+  for (const line of (read.lines || []).filter((l) => l.length)) {
+    const h = middle(line.map((w) => w.h)), y = middle(line.map((w) => w.y + w.h / 2 - lean * w.x));
+    const row = rows.find((r) => Math.abs(r.y - y) < Math.min(r.h, h) * 0.55 && !line.some((w) => r.words.some((o) => w.x < o.x + o.w - 2 && o.x < w.x + w.w - 2)));
+    if (row) row.words.push(...line);
+    else rows.push({ y, h, words: [...line] });
+  }
+  return rows.sort((a, b) => a.y - b.y).map((r) => {
+    let out = '', end = 0;
+    for (const w of r.words.sort((a, b) => a.x - b.x)) { out += (out && (w.x - end > r.h * 1.5 ? '\t' : ' ')) + w.text.trim(); end = w.x + w.w; }
+    return out;
+  }).join('\n');
+}
+
 const FEW = 20; // words of a page; a till slip may have less when it is sharp
 const BLURRY = 'I can hardly read that scan. A sharper photo would do.';
 
@@ -28,7 +51,7 @@ module.exports = (ctx) => {
       signal?.throwIfAborted();
       if (now.length > 1) step(`Reading page ${page}`);
       let got, laid;
-      try { got = await reader.read({ file, page, full: deep || /\.pdf$/i.test(file) }); laid = layout(got); } catch (e) {
+      try { got = await reader.read({ file, page, full: deep || /\.pdf$/i.test(file) }); laid = { ...layout(got), text: printedLines(got) }; } catch (e) {
         if (signal?.aborted) break;
         trouble = e;
         continue;
@@ -49,4 +72,4 @@ module.exports = (ctx) => {
   }
   return { read };
 };
-module.exports.legible = legible;
+Object.assign(module.exports, { legible, printedLines });
