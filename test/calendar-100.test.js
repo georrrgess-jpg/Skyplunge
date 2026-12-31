@@ -127,3 +127,19 @@ test('the calendar stands in the one order of undo, and what is told of an event
   assert.match(await told('undo that'), /eggs/i, 'the newest of all, and not the newest in the calendar');
   assert.equal(b.parts.calendar.items().length, 1);
 });
+
+test('“the 12th”, “not Friday, Monday” and “what’s next?” are understood as they are said', async (t) => {
+  const b = await everyone(t, { pages: new Map(), real: true }), told = async (s) => { b.say(s); await b.answered(); return b.captions.at(-1); }, [day] = [() => b.parts.calendar.items()[0].day];
+  const soon = new Date(new Date().getFullYear(), new Date().getMonth() + 2, 3), month = soon.toLocaleDateString('en-US', { month: 'long' }), start = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}`;
+  await told(`add dentist to my calendar on ${month} 3 at 3 pm`);
+  assert.equal(day(), `${start}-03`);
+  for (const [say, is] of [['move it to the 12th', '12'], ['not the 12th, the 14th', '14'], ['actually, not the 14th, the day after', '15'], ['make it the 20th', '20'], ['the 18th instead of the 20th', '18']]) {
+    assert.match(await told(say), /^Dentist is .* at 3 PM now\.$/, say);
+    assert.equal(day(), `${start}-${is}`, say);
+  }
+  assert.match(await told('undo that'), /^Dentist is as it was/);
+  assert.match(await told('actually, not the 20th'), /^To when, then\? Dentist is still /);
+  assert.equal(day(), `${start}-20`);
+  assert.match(await told('what’s next?'), /^Nothing in your calendar today|^Today/);
+  assert.equal(b.requests.length, 0);
+});

@@ -85,6 +85,8 @@ const KIND = /\b(?:meetings?|appointments?|event|call|interview|dentist|doctor|p
 const EVERY = { day: 'daily', weekday: 'weekdays', week: 'weekly', month: 'monthly', year: 'yearly', daily: 'daily', weekly: 'weekly', monthly: 'monthly', yearly: 'yearly' };
 
 /** What a short sentence does to the event that they have just made, moved or heard of. */
+// “The 12th”, with an hour or without: which month is only known from the event, see monthOf() in requests.js.
+const BARE_DAY = /^(?:the )?\d{1,2}(?:st|nd|rd|th)(?: (?:at|from) .+)?$/i;
 function onIt(words, now) {
   const t = words.replace(/^(?:(?:actually|no|oh|sorry|wait|and|ok|okay|then|hmm|also|please|better)[, ]+)+/i, '').replace(/,? (?:instead|then|please|actually)$/i, '').trim(), name = 'it';
   const clocked = (s) => {
@@ -113,7 +115,12 @@ function onIt(words, now) {
   m = new RegExp('^(?:make|have) ' + IT + ' (.+?)(?: long)$|^(?:it|that) (?:takes|lasts|will take|will last|goes on for)(?: about)? (.+)$|^(?:it[\'’]s |it is )?for (.+? (?:minutes?|mins?|hours?))$', 'i').exec(t);
   if (m && duration(m[1] || m[2] || m[3])) return { kind: 'resize', name, value: m[1] || m[2] || m[3] };
   m = new RegExp('^(?:(?:move|change|make|set|put|shift|push|reschedule|have|switch) ' + IT + '|(?:it|that)(?:[\'’]s| is| starts| begins)) (?:to |at |for |on |from )?(.+)$', 'i').exec(t);
-  if (m && (clocked(m[1]) || clocked('at ' + m[1]))) return { kind: 'move', name, value: clocked(m[1]) ? m[1] : 'at ' + m[1] };
+  if (m && (BARE_DAY.test(m[1]) || clocked(m[1]) || clocked('at ' + m[1]))) return { kind: 'move', name, value: BARE_DAY.test(m[1]) || clocked(m[1]) ? m[1] : 'at ' + m[1] };
+  // “Not tomorrow, the day after”, “not the 10th, the 12th”, “not at 3, at 4”
+  m = /^not (?:on |at )?(.+?),? (?:but |make it |i meant? )?(?:on |to )?((?:the day after|the next day|(?:the )?\d{1,2}(?:st|nd|rd|th)|(?:at )?\d{1,2}(?::\d\d)?(?: ?[ap]m)?|today|tomorrow|(?:next )?\w+day)(?: at .+)?)$/i.exec(t);
+  if (m && (BARE_DAY.test(m[1]) || clocked(m[1]) || clocked('at ' + m[1]))) return { kind: 'move', name, value: /^\d{1,2}(?::\d\d)?(?: ?[ap]m)?$/i.test(m[2]) ? 'at ' + m[2] : m[2] };
+  m = /^not (?:on |at )?(.+)$/i.exec(t);
+  if (m && (BARE_DAY.test(m[1]) || clocked(m[1]) || clocked('at ' + m[1]))) return { kind: 'move', name, value: t }; // he asks when, then
   // The hour alone: “at 3”, “3 pm”, “at half past two”
   m = /^(?:at |from )?(noon|\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\.?| o['’]?clock)?|(?:half|quarter) (?:past|to) \w+|\w+ (?:o['’]?clock|thirty|fifteen))$/i.exec(t);
   if (m && (/^(?:at|from) /i.test(t) || /[ap]\.?m|clock|noon|:/i.test(m[1])) && clocked('at ' + m[1])?.clock) return { kind: 'move', name, value: 'at ' + m[1] };
@@ -229,9 +236,10 @@ function command(text, { connected = false, recent = false, several = null, know
   m = /^make (.+?) ((?:an?|half an?|\d+|one|two|three)(?: and a half)?[- ](?:minutes?|mins?|hours?)(?: and a half)?)(?: long)?$/i.exec(clean);
   if (m && duration(m[2]) && known(m[1])) return { kind: 'resize', name: m[1], value: m[2] };
   // A name alone, without a word for an appointment, is an event only if one is called so and nothing else can be meant.
+  const dated = (value) => BARE_DAY.test(value) || !!period(value, now);
   const target = (name, value) => scope || /\b(?:meeting|appointment|event|dentist|doctor|lunch|dinner|breakfast|standup|stand-up|rehearsal|practice|haircut|lesson|checkup|interview)\b/i.test(name) ||
-    (recent && /^(?:it|that|that one|this one|the first one|the second one|the third one)$/i.test(name) && (value === undefined || /^rename/i.test(clean) || !!period(value, now) || !!duration(value))) ||
-    (value === undefined ? /^(?:cancel|when)/i.test(clean) : !!period(value, now) || !!duration(value)) && known(name);
+    (recent && /^(?:it|that|that one|this one|the first one|the second one|the third one)$/i.test(name) && (value === undefined || /^rename/i.test(clean) || dated(value) || !!duration(value))) ||
+    (value === undefined ? /^(?:cancel|when)/i.test(clean) : dated(value) || !!duration(value)) && known(name);
   m = /^(?:cancel|delete|remove|edit|update|when is|when's|what time is|how long is|find|show me) (.+)$/i.exec(clean);
   if (m && target(m[1]) && !computer.test(m[1]) && !/\b(?:file|document|folder|video|link|notes|recording|window|tab|app|all|every)\b/i.test(m[1])) {
     if (/^(cancel|delete|remove) /i.test(clean)) return { kind: 'cancel', name: m[1] };

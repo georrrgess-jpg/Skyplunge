@@ -241,6 +241,8 @@ module.exports = (ctx) => {
     if (face(here) !== face(is || undefined)) return null;
     change({ ...read(), items: [...items.filter((x) => x !== here), ...(was ? [was] : [])] }, !was);
     back = null;
+    // “Make it 5” right after that is about the event as it is again.
+    if (was) spoken({ id: was.id, start: +new Date(was.day + 'T' + (was.time || '00:00')), account: { local: true } }), onHand(recent?.rows[0]);
     if (edge.active()) home.tell('calendar', { refresh: true });
     const title = (was || is).title.slice(0, 70);
     return !was ? 'Took ' + title + ' out of your calendar again.' : !is ? title + ' is back in your calendar.' : title + ' is as it was: ' + placed(was) + (was.time ? ', until ' + clock(+new Date(was.day + 'T' + was.time) + was.minutes * MINUTE) : '') + '.';
@@ -288,9 +290,11 @@ module.exports = (ctx) => {
     const item = row && mine.items().find((x) => x.id === row.id);
     if (!item) return;
     const then = (request) => { const r = act({ name: 'it', ...request }, { rows: [row], kind: 'lookup' }); return r?.then ? r.then((x) => x?.answer || null) : r?.answer || null; };
+    // “Monday instead of Friday”, as hand/follow.js reads it. With `only` it says no more than whether it is a day or an hour.
+    const change = ({ to }, only = false) => { const move = command('move it to ' + to, { recent: true }); return move?.kind !== 'move' ? null : only || then(move); };
     parts.hand?.note?.({ kind: 'event', name: item.title, id: item.id, at: Date.now(), ...(before && { before }), can: {
       answer: told.event({ ...item, start: row.start, end: row.start + item.minutes * MINUTE, allDay: !item.time }).can.answer,
-      remove: () => then({ kind: 'cancel' }), rename: (to) => then({ kind: 'rename', value: String(to) }), change: (to) => then({ kind: 'move', value: String(to) }), open: () => { open({ day: dayKey(new Date(row.start)), mode: 'day', focusId: item.id }); return 'Here is ' + item.title + '.'; }, undo,
+      remove: () => then({ kind: 'cancel' }), rename: (to) => then({ kind: 'rename', value: String(to) }), change, open: () => { open({ day: dayKey(new Date(row.start)), mode: 'day', focusId: item.id }); return 'Here is ' + item.title + '.'; }, undo,
     } });
   }
   function act(request, context) {
@@ -325,7 +329,9 @@ module.exports = (ctx) => {
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');
     return { care: 'soon', brief: !!request.words && !/\b(?:it|this|that|them|these|those) (?:all )?(?:in|into|to|on)\b|\b(?:once|when|if|after|until|unless) (?:i|we|you|it)\b/i.test(text), all: alone !== text && wish(alone).parts.length < 2, run() {
-      if (!['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() || ctx.agent?.approval ||
+      // “What’s next?” is read here as “what do I have today”: looking changes nothing.
+      const looks = ['list', 'next', 'free', 'lookup', 'until', 'conflicts', 'follow'].includes(request.kind);
+      if (!looks && !['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() || ctx.agent?.approval ||
           talk.jobs?.starting || talk.jobs?.submitting?.()) return { answer: 'Ask me directly to use Calendar.', voice: '' };
       if (before !== revision || connected !== linked() || context && recent !== context) return { answer: 'Your calendar changed. Ask me again.' };
       try {
@@ -364,14 +370,14 @@ module.exports = (ctx) => {
     /** The same, for whoever only wants the events and can do without what could not be read. */
     events: (from, to) => whole.list(from, to, { interactive: false }).then((r) => r.events, () => between(mine.items(), from, to)),
     undo,
-    /** What is still to come on that day or part of it, as a sentence that goes along with the tasks; '' for nothing, a promise with a connected calendar. */
-    along(day) {
+    /** What is still to come on that day or part of it but for those events, as a sentence that goes along with the tasks; '' for nothing, a promise with a connected calendar. */
+    along(day, but = new Set()) {
       let p = null;
       try { p = period(String(day), Date.now(), weekStart); } catch {}
       if (!p) return '';
       const [from, to] = p.window ? [p.window.from, p.window.to].map((n) => p.from + n * MINUTE) : [p.from, p.to];
       const say = (events) => {
-        const left = events.filter((e) => e.end > Math.max(Date.now(), from) && e.start < to && (e.allDay || e.start >= from)), some = left.slice(0, 3).map((e) => (e.allDay ? '' : clock(e.start) + ' ') + String(e.title || 'something').replace(/\s+/g, ' ').slice(0, 60) + (e.allDay ? ' all day' : ''));
+        const left = events.filter((e) => !but.has(e.id) && e.end > Math.max(Date.now(), from) && e.start < to && (e.allDay || e.start >= from)), some = left.slice(0, 3).map((e) => (e.allDay ? '' : clock(e.start) + ' ') + String(e.title || 'something').replace(/\s+/g, ' ').slice(0, 60) + (e.allDay ? ' all day' : ''));
         return some.length ? 'In your calendar: ' + (some.length < 2 ? some[0] : some.slice(0, -1).join(', ') + (left.length > 3 ? ', ' : ' and ') + some.at(-1)) + (left.length > 3 ? ', and ' + (left.length - 3) + ' more' : '') + '.' : '';
       };
       if (!linked()) return say(between(mine.items(), from, to));
@@ -390,5 +396,7 @@ module.exports = (ctx) => {
       drop(id);
       if (edge.active()) home.tell('calendar', { refresh: true });
     },
+    /** When their day begins and ends, for whoever looks for room in it. */
+    hours: () => { try { const { start, end } = read().prefs; return { start, end }; } catch { return null; } },
   };
 };

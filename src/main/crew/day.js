@@ -16,9 +16,12 @@ class Day {
   /** All events between the two, his own and the connected ones, see calendar/whole.js. What is too slow is left out: then it is his own alone. */
   async events(from, to, { wait = SLOW } = {}) {
     const { calendar } = this.parts, own = () => { try { return calendar?.between?.(from, to) || []; } catch { return []; } };
-    if (!calendar?.events) return own();
+    // Without the page "Calendar" there are still the connected ones.
+    const linked = this.parts.connections?.has?.('calendar') && this.parts.connections.calendars;
+    const all = calendar?.events ? () => calendar.events(from, to) : linked ? () => linked.list(from, to, { interactive: false }).then((r) => r.events) : null;
+    if (!all) return own();
     let timer;
-    const got = await Promise.race([Promise.resolve(calendar.events(from, to)).catch(() => null), new Promise((r) => { timer = setTimeout(r, wait, null); timer.unref?.(); })]);
+    const got = await Promise.race([Promise.resolve().then(all).catch(() => null), new Promise((r) => { timer = setTimeout(r, wait, null); timer.unref?.(); })]);
     clearTimeout(timer);
     return (got || own()).toSorted((a, b) => a.start - b.start);
   }

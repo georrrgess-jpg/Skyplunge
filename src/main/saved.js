@@ -28,6 +28,7 @@ const KINDS = [
   ['documents', '(?:(?:recent|last) documents? (?:list|(?:from|on|off|in) (?:the|my|your) list(?: of documents)?))'],
   ['detective', '(?:number detective |spreadsheet |saved )questions?'],
   ['aides', '(?:(?:ai )?projects?(?: with (?:the |other )?ais?)?)'],
+  ['goals', 'goals?'],
   ['trips', '(?:trips?|itinerar(?:y|ies))'],
   ['compare-tabs', '(?:(?:tab |saved )?comparisons?|comparison tables?)'],
   ['marks', '(?:marks|marked (?:sentences|texts?))'], ['webtable', '(?:(?:website|web) (?:tables?|lists?)|tables? from (?:a |the |that |this )?web ?sites?|recipes? for (?:the |that |a )?web ?sites?)'],

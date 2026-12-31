@@ -70,8 +70,8 @@ function asker(skill, text, about) {
 
 /** Whether the skill that has found something in a sentence may have it. Those that are about his own things on the screen know what they hear. */
 const heard = (skill, text, about, found) => skill.own === true || skill.all === true || found?.whole === true || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, asker(skill, text, about), skill.heeds).length);
-/** The same for what answers before all of them: one that says whether a sentence is his. */
-const all = (text, match) => { const found = match(text); return found && !torn(text) && !unheard(text, match).length ? found : null; };
+/** The same for what answers before all of them: one that says whether a sentence is his. “Yes to the hotel, no to the day trip” takes nothing back when whoever has asked has read all of it. */
+const all = (text, match) => { const found = match(text); return found && (found.whole === true || (!torn(text) && !unheard(text, match).length)) ? found : null; };
 
 /**
  * The wish as things that are each understood here: in their order, without what was taken back. Only when nothing hangs on

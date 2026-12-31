@@ -324,6 +324,21 @@ test('a project with other AIs stands in the list and goes at a word, and its fi
   assert.deepEqual(b.parts.aides.projects(), []);
 });
 
+test('a goal goes at a word, with its plan and results, and comes back until he is closed', async (t) => {
+  const b = await set(t), { Goals } = require('../src/main/goals/store'), { record } = require('../src/main/daily/common'), store = new Goals({ db: record(b.ctx, 'goals') });
+  let last = '';
+  b.parts.goals = { list: () => store.list().map((g) => ({ id: g.id, name: g.title, at: g.at })), drop: (id) => store.drop((last = id)), restore: () => store.back(last) };
+  assert.deepEqual(understand('delete the goal you just saved').kinds, ['goals']);
+  await b.say('hello');
+  store.add({ title: 'Trip to Lisbon', wish: 'Get me ready for my trip to Lisbon', steps: [{ title: 'Check your passport', who: 'you' }] });
+  assert.equal(pack.saved.find('goals: Trip to Lisbon'), 'the goal “Trip to Lisbon”');
+  assert.match((await b.say('delete that')).said, /^Deleted/);
+  assert.deepEqual(store.list(), []);
+  assert.equal(fs.readdirSync(b.ctx.app.getPath('userData')).some((f) => /^goals-/.test(f)), false, 'the last one takes the file along');
+  assert.match((await b.say('bring it back')).said, /back/);
+  assert.deepEqual(store.list().map((g) => g.title), ['Trip to Lisbon']);
+});
+
 test('what he learned about when they talk to him stands in the list, and one sentence deletes it', async (t) => {
   const b = await set(t), { habits } = b.parts.ears;
   habits.learn({ chance: 0.7, signs: { asks: 1 } }, false);

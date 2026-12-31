@@ -58,6 +58,7 @@ const PAGES = [
   { name: 'guides', title: 'Study guides', icon: 'book', at: 'learn', of: 'study', leaf: 'Study guides', words: 'study guide summary cheat sheet key terms glossary outline revise overview' },
   { name: 'tutorials', title: 'Tutorials', icon: 'clapper', at: 'learn', words: 'tutorial record video guide how to steps screenshots' },
   { name: 'video', title: 'Videos', icon: 'video', at: 'learn', words: 'video youtube vimeo tutorial ask questions main points chapters captions follow steps do what it shows' },
+  { name: 'goals', title: 'Goals', icon: 'goals', at: 'everyday', words: 'goal plan project trip deadline steps milestones progress prepare get ready big' },
   { name: 'calendar', title: 'Calendar', icon: 'calendar', at: 'everyday', words: 'appointments agenda schedule date events month week planner' },
   { name: 'widgets', title: 'Widgets', icon: 'widgets', at: 'everyday', words: 'timer checklist note clock focus stopwatch' },
   { name: 'paper', title: 'Morning paper', icon: 'paper', at: 'everyday', words: 'newspaper news rss atom feeds sports daily briefing' },
@@ -119,7 +120,7 @@ let how = {}, now = null, shortcut = ''; // his state, the job he is on, and the
 const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pageOf(name)?.of || name, house = (name) => pageOf(name)?.at || pageOf(root(name))?.at || '';
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
-const PRIVATE = new Set(['carry-over', 'detective', 'trips', 'pc-doctor', 'photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks', 'aides']);
+const PRIVATE = new Set(['carry-over', 'detective', 'trips', 'pc-doctor', 'photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks', 'aides', 'goals']);
 // While one of these is open, pictures of the screen do not show the window, and that ends as soon as it is left: so its words must be
 // gone by then, and do not fade. test/motion-film-home.test.js compares this with the pages that ask for it in src/main.
 const SHIELDED = new Set([...PRIVATE, 'compare-tabs', 'drive', 'map', 'webtable']);
@@ -248,8 +249,8 @@ async function go(name, part, { to = null } = {}) {
   if (!page || document.querySelector('dialog[open]:not(.figure-large)')) return false; // a drawing that was made larger holds nothing that could be lost, and goes with its page
   if (page.to) return go(...page.to.split('#'), { to });
   // An active job, opened from the toolbar, is the one to watch in the Workshop.
-  // One thing in the Studio, or its programs, are named in the same way.
-  if (['crew', 'studio'].includes(name) && typeof part === 'string') part = { open: part };
+  // One thing in the Studio, or its programs, and one goal are named in the same way.
+  if (['crew', 'studio', 'goals'].includes(name) && typeof part === 'string') part = { open: part };
   if (page.panel) {
     names(false);
     return ask('start', 'tasks', part).then(() => true, (e) => { ui.toast(e.message); return false; });

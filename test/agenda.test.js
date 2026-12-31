@@ -236,6 +236,8 @@ test('a meeting is made shorter or longer, put in the first free hour, or into a
   assert.match(await w.say('put the parents evening on the calendar for the 14th of January at 6'), /^Parents evening is on your calendar for Thursday, January 14, 6 PM/);
   assert.match(await w.say('schedule a 45 minute call with Olga on Monday at 10'), /^Call with Olga is on your calendar for Monday, 10 AM to 10:45 AM/);
   assert.match(await w.say('move the client visit to Monday at the same time'), /^Client visit is now on Monday at 4 PM/);
+  assert.match(await w.say('move the client visit to the 28th'), /^Client visit is now .* at 4 PM/);
+  assert.equal(new Date(w.done.at(-1)[1]?.start ?? w.done.at(-1)[2]?.start).getDate(), 28);
   assert.match(await w.say("cancel my 3 o'clock"), /^Delete Dentist, today, 3 PM/);
   assert.equal(await w.say('no'), 'Okay, I’ll leave it.');
   assert.match(await w.say('schedule a call with Dana for tomorrow at 11 for half an hour'), /^Call with Dana is on your calendar for tomorrow, 11 AM to 11:30 AM/);

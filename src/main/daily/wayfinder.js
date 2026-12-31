@@ -13,6 +13,7 @@ const pages = {
   automate: ['Automate', 'automation', 'automation page'],
   coach: ['Cost', 'cost page', 'cost coach', 'spending', 'costs', 'cost breakdown', 'spending dashboard', 'budget tracker', 'usage costs'],
   crew: ['Workshop', 'active jobs', 'running tasks', 'work queue', 'jobs', 'job manager'],
+  goals: ['Goals', 'goals page', 'big goals', 'big plans', 'goal planner'],
   play: ['Play', 'desktop play', 'game sidekick', 'gaming sidekick', 'game help', 'help in games', 'desktop buddy', 'desktop buddy settings', 'play settings', 'play mode settings', 'desktop pet settings'],
   history: ['History', 'task history', 'past jobs', 'recent tasks'],
   rules: ['When this, do that', 'automation rules', 'automations'],

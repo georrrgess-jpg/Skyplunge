@@ -105,18 +105,18 @@ function week(days, jobs = null, at = Date.now()) {
   });
 }
 
-const own = ({ id, title, kind, when, next, repeats }) => ({ id, title, kind, when, next, repeats });
+const own = ({ id, title, kind, when, next, repeats, by }) => ({ id, title, kind, when, next, repeats, ...(by && { by }) });
 /** Today's tasks in the order they come up: what is going on, then what has a time today. One without a date is not for
  *  today: the list of tasks says so too, and Start must not count it otherwise. */
 function today(tasks, at = Date.now()) {
-  const end = new Date(at).setHours(24, 0, 0, 0);
+  const end = new Date(at).setHours(24, 0, 0, 0), here = dayKey(new Date(at)); // a step of a goal has only the day by which it is good
   return tasks
-    .filter((t) => t.on && !t.done && (t.live || (t.next && t.next < end) || t.kind === 'timer'))
+    .filter((t) => t.on && !t.done && (t.live || (t.next && t.next < end) || t.kind === 'timer' || (t.by && t.by <= here)))
     .sort((a, b) => !!b.live - !!a.live || (a.next || Infinity) - (b.next || Infinity))
     .map(own);
 }
 /** What is only to be done some time, as it stands in the list. */
-const undated = (tasks) => tasks.filter((t) => t.on && !t.done && !t.live && !t.next && !t.when && t.kind === 'todo').map(own);
+const undated = (tasks) => tasks.filter((t) => t.on && !t.done && !t.live && !t.next && !t.when && t.kind === 'todo' && !t.by).map(own);
 /** Timers are gone once they have rung, so nobody counts them. */
 const counted = (tasks) => tasks.filter((t) => t.kind !== 'timer');
 
@@ -333,7 +333,7 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     const [rules, study, connections, skills] = await Promise.all([quick('rules', 'view'), quick('study', 'view'), quick('connections', 'state'), quick('skills', 'list')]);
     const known = ctx.parts.tasks?.inside?.list, tasks = (ctx.parts.tasks?.list?.() || []).map((x) => ({ ...x, rang: known?.get?.(x.id)?.rang || 0 }));
     const key = settings.key();
-    return { hasKey: !!key, stopped: stopped && stopped.key === key ? stopped.code : '', crew: ctx.parts.crew?.view?.(), rules, study, connections, skills: skills?.skills ?? skills, tasks };
+    return { hasKey: !!key, stopped: stopped && stopped.key === key ? stopped.code : '', crew: ctx.parts.crew?.view?.(), rules, study, connections, skills: skills?.skills ?? skills, tasks, goals: ctx.parts.goals?.waiting?.() || [] };
   }
 
   // What can be answered without a look at the screen is answered in the window as well, right below the box.
@@ -565,7 +565,8 @@ module.exports = (ctx, { check = checkKey } = {}) => {
     everyday: async () => {
       const widgets = await quick('widgets', 'list'), open = (widgets?.items || []).filter((w) => w.open !== false && w.shown !== false).length;
       const next = [...agenda(await local()), ...lookAhead()].filter((e) => !e.allDay).sort((a, b) => a.start - b.start)[0];
-      return { widgets: open ? `${open} on your screen` : '', calendar: next ? `${next.now ? 'Now' : new Date(next.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: ${next.title.slice(0, 40)}` : '' };
+      const goals = (ctx.parts.goals?.inside?.store?.list?.() || []).filter((g) => g.state === 'on').length;
+      return { goals: goals ? `${goals} under way` : '', widgets: open ? `${open} on your screen` : '', calendar: next ? `${next.now ? 'Now' : new Date(next.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: ${next.title.slice(0, 40)}` : '' };
     },
     automate: async () => {
       const [rules, skills, setups, links] = await Promise.all([quick('rules', 'view'), quick('skills', 'list'), quick('spaces', 'list'), quick('connections', 'state')]);

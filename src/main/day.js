@@ -64,6 +64,10 @@ function needs(s, now = Date.now()) {
   const c = s.connections, away = [...list(c?.mail), ...list(c?.calendar), ...list(c?.apps)].filter((a) => a.trouble && !PASSES.test(a.trouble));
   if (away.length) put({ id: `link-${away[0].id}`, icon: 'plug', title: `I can’t get into ${away.length === 1 ? short(away[0].name, 40) : `${away.length} of your accounts`}`, sub: sentence(away[0].trouble), acts: [{ label: 'Set it right', main: true, go: 'connections' }] });
 
+  // One line for all goals: what is urgent has been named, and they have days.
+  const goals = list(s.goals);
+  if (goals.length) put({ id: 'goals', icon: 'goals', title: goals.length === 1 ? short(goals[0].title) : `${goals.length} goals wait for you`, sub: goals.length === 1 ? sentence(goals[0].sub) : sentence(goals.map((g) => short(g.title, 40)).slice(0, 3).join(', ')), acts: [{ label: 'View', main: true, go: goals.length === 1 ? `goals#${goals[0].id}` : 'goals' }] });
+
   const due = list(s.study?.decks).reduce((n, d) => n + (d.all || 0), 0);
   if (due > 0 && s.study.hasKey !== false) {
     const exam = s.study.decks.filter((d) => d.exam && d.all).sort((a, b) => a.exam.days - b.exam.days)[0];

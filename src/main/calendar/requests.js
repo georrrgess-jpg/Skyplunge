@@ -38,6 +38,20 @@ function find(items, text, recent, now) {
 
 const minutesOf = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 const clockOf = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+/** “The 12th” of something in March is in March, unless that is over; “the day after” counts from the day it is on. */
+function monthOf(target, item, now) {
+  const next = /^the (?:day after|next day)\b/i.exec(target), long = (d) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const [y, mo, d] = item.day.split('-').map(Number);
+  if (next) return long(new Date(y, mo - 1, d + 1)) + target.slice(next[0].length);
+  const m = /^(?:the )?(\d{1,2})(?:st|nd|rd|th)(?= (?:at|from) |$)/i.exec(target), n = m && Number(m[1]);
+  if (!m || n < 1 || n > 31) return target;
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  for (let i = 0, from = new Date(Math.max(+new Date(y, mo - 1, 1), +new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1))); i < 12; i++) {
+    const day = new Date(from.getFullYear(), from.getMonth() + i, n);
+    if (day.getDate() === n && +day >= today) return long(day) + target.slice(m[0].length);
+  }
+  return target;
+}
 function updated(item, request, now, prefs) {
   const { kind, value } = request, patch = {};
   if (kind === 'rename') patch.title = cap(value);
@@ -46,7 +60,7 @@ function updated(item, request, now, prefs) {
   else if (kind === 'alert') patch.alert = duration(value);
   else if (kind === 'repeat') patch.repeat = value;
   else if (kind === 'move') {
-    let target = value.trim();
+    let target = monthOf(value.trim(), item, now);
     const { spec, rest } = pull(target, { ...options(now), terse: true });
     if (!rest && spec.clock && !spec.date && !spec.md && !spec.dom && !spec.rel && spec.wd === undefined) {
       // “Move it to 6” of something at three in the afternoon is six in the evening, and nothing is moved into the night.
@@ -211,6 +225,7 @@ function respond(request, { current, first: monday, recent, now, open, save, can
   }
   let changed;
   try { changed = updated(item, request, now, prefs); } catch {}
+  if (!changed && request.kind === 'move' && /^not /i.test(request.value)) return result('To when, then? ' + name + ' is still ' + when + '.');
   if (!changed) return result('I couldn’t work out that change. ' + name + ' is still ' + when + '.');
   const saved = save(changed, true);
   if (!saved) return result('That would be the same event twice. Nothing was changed.');

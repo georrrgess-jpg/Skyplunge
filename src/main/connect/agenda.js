@@ -202,7 +202,7 @@ function change(on, t) {
       const sign = /earlier|\bup\b/.test(way) || (/forward/.test(way) && /^bring/.test(t)) ? -1 : 1;
       return () => on.move(by[1], { by: days ? 0 : lasts.ms * sign, days: days * sign });
     }
-    const to = /^(.+?) (?:to|until|till|for|on) (.+)$/.exec(m[1].replace(/,? (?:at )?(?:the )?same time$/, '')), got = to && [to[2], `at ${to[2]}`].map((x) => pull(x, { now: on.now(), monthFirst: on.monthFirst })).find((x) => x.found && !x.rest && !x.spec.sooner);
+    const to = /^(.+?) (?:to|until|till|for|on) (.+)$/.exec(m[1].replace(/,? (?:at )?(?:the )?same time$/, '')), got = to && [to[2], `at ${to[2]}`, /^(?:the )?\d{1,2}(?:st|nd|rd|th)(?: |$)/.test(to[2]) ? `on ${to[2]}` : ''].filter(Boolean).map((x) => pull(x, { now: on.now(), monthFirst: on.monthFirst })).find((x) => x.found && !x.rest && !x.spec.sooner);
     if (got) return () => on.move(to[1], { spec: got.spec });
     return null;
   }
@@ -573,7 +573,7 @@ const answers = {
     let start;
     if (to.spec) {
       const keep = !to.spec.clock && !to.spec.rel?.ms && !to.spec.mark, onDay = ['date', 'wd', 'md', 'dom', 'rel', 'nextWeek', 'end'].some((k) => to.spec[k] !== undefined);
-      start = moment(keep ? { ...to.spec, clock: [{ h: Math.floor(minute / 60), m: minute % 60, sure: true }] } : to.spec, { now });
+      start = moment(keep ? { ...to.spec, clock: [{ h: Math.floor(minute / 60), m: minute % 60, sure: true }] } : to.spec, { now: to.spec.dom === undefined ? now : Math.max(now, dayOf(e.start).setDate(1)) }); // “the 12th” of something in March is in March
       // "Move it to 4" is about the day it is on.
       if (start && !onDay) start = onClock(e.start, minuteOf(start));
       // Something at 6 PM that moves "to 7" moves to the evening.

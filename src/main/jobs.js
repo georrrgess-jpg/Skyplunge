@@ -215,7 +215,7 @@ class Jobs {
     this.whenOver = []; // (job, state) => void, for those who keep more of a job than this list does
     const { agent } = this;
     this.line = new Line(() => agent.socket.ready(), {
-      gone: () => talk.active && this.asides.some((j) => j.offline) && talk.emit('caption', { kind: 'say', text: 'The internet is gone. I’ll go on by myself when it’s back.', voice: '' }),
+      gone: () => talk.active && this.asides.some((j) => j.offline && !j.goal) && talk.emit('caption', { kind: 'say', text: 'The internet is gone. I’ll go on by myself when it’s back.', voice: '' }),
       back: () => this.side(),
     });
     this.beat = new Beat(() => this.ticks());
@@ -682,6 +682,7 @@ class Jobs {
 
   /** The short-lived copy for the bar is independent from the saved result. */
   retire(job, state, detail = '') {
+    if (job.goal) return this.show(); // the goal keeps it, and says so on its page
     job = { ...job, state, detail };
     this.recent.push(job);
     const go = () => {
@@ -1021,7 +1022,7 @@ class Jobs {
 
   /** What was stopped can be had back for a while: "no wait, keep the poster", "go on with them". */
   remember(list) {
-    const at = Date.now(), mine = list.filter((j) => j?.text && j.kind && !j.own && !this.gone.some((x) => x.job === j));
+    const at = Date.now(), mine = list.filter((j) => j?.text && j.kind && !j.own && !j.goal && !this.gone.some((x) => x.job === j));
     this.gone = [...this.gone, ...mine.map((job) => ({ job, at }))].slice(-12);
   }
   clear() {
@@ -1285,6 +1286,7 @@ class Jobs {
       } else if (!job.work && this.polish) text = await this.polish(job, text, ctl.signal); // a longer text is read once more, see parts/critic.js
     } catch (e) {
       job.problem = ctl.signal.aborted ? 'it took too long' : e?.message || 'no answer came';
+      job.code = String(e?.code || '');
       if (e?.cancelled) job.cancelled = true;
       if (e?.refused) job.refused = true;
       if (e?.retryBlocked || e?.uncertain || e?.stopped || job.changed || job.agreed) job.retryBlocked = true;
@@ -1307,6 +1309,9 @@ class Jobs {
       text = '';
     } else if (screen && job.noReplay) {
       job.problem = REVIEW_AGAIN;
+      text = '';
+    } else if (screen && job.goal) {
+      job.problem = 'It needs your hands'; // a goal never takes the mouse, see goals/run.js
       text = '';
     } else if (screen && acted) {
       // Local shortcuts run before the agent can read the worker’s notes.
@@ -1345,7 +1350,7 @@ class Jobs {
     job.result = rest.join('\n\n').trim() || job.line;
     this.asides = this.asides.filter((j) => j !== job);
     if (job.group) this.brought = [...(this.brought || []), job].slice(-24);
-    this.results = [...(this.results || []).filter((j) => j.title !== job.title), job].slice(-12);
+    if (!job.goal) this.results = [...(this.results || []).filter((j) => j.title !== job.title), job].slice(-12); // “insert that” never means what a goal has brought
     // "I could not find any" is an answer that they should hear, and still nothing that is done.
     const failed = COULD_NOT.test(job.line), state = job.result && !failed ? 'done' : 'failed';
     if (failed) job.fell = true;
@@ -1420,7 +1425,7 @@ class Jobs {
     // A stand-alone assignment needs none of the other jobs' conversation. Keep it for real
     // follow-ups, where leaving it out could change who or what the user meant.
     const needsPast = followsUp(job.text) || /\b(?:my|our|mine|we|previously|discussed|usual|above|earlier|as before|like me)\b/i.test(job.text);
-    const past = needsPast ? agent.history.slice(-6).filter((h) => h.text !== job.text).map((h) => `${h.role}: ${h.text}`).join('\n').slice(-1500) : '';
+    const past = needsPast && !job.goal ? agent.history.slice(-6).filter((h) => h.text !== job.text).map((h) => `${h.role}: ${h.text}`).join('\n').slice(-1500) : '';
     // A date can be the occasion for a greeting. Keep live subjects such as
     // "today's news" and explicit requests for sources searchable.
     const request = plainly(job.text);
@@ -1440,7 +1445,7 @@ class Jobs {
     for (;;) {
       await this.hold(job, signal);
       if (signal.aborted) throw new Error('stopped');
-      if (agent.spent >= agent.limit) {
+      if (agent.spent >= agent.limit || job.enough?.()) { // enough: a goal has a limit of its own, see goals/run.js
         if (good) return keep();
         throw new Error('there was not enough left of the limit for it');
       }
@@ -1569,6 +1574,7 @@ class Jobs {
 
   /** @param inner another job goes on from it, so it is not the end of anything yet */
   report(job, inner = false) {
+    if (job.goal) return;
     const { agent } = this, { times } = this;
     // The job in front has its own goal. What somebody else has found is none of its business, until they say so.
     if (!inner || !this.waitingFor(job).every((j) => j.kind === 'hands')) job.own || !agent.running ? agent.note(this.noteOf(job)) : this.later.push(this.noteOf(job));
@@ -1580,7 +1586,7 @@ class Jobs {
     clearTimeout(this.telling);
     this.held.push(job);
     const under = [...this.asides, ...this.queue.filter((j) => !j.polite), ...this.planning].filter((j) => !j.paused && !j.own);
-    const wait = job.card?.ready ? 0 : job.group && under.some((j) => j.group === job.group) ? (this.making(job.group) ? times.made ?? MADE_MS : times.together ?? TOGETHER_MS) : agent.running && this.asides.some((j) => !j.own && !j.paused && j.state === 'background' && j.kind) ? times.near : 0;
+    const wait = job.card?.ready ? 0 : job.group && under.some((j) => j.group === job.group) ? (this.making(job.group) ? times.made ?? MADE_MS : times.together ?? TOGETHER_MS) : agent.running && this.asides.some((j) => !j.own && !j.goal && !j.paused && j.state === 'background' && j.kind) ? times.near : 0;
     if (!wait) return this.release(job);
     // Each wish has its own clock: what is being made for one neither holds up the result of another nor is told early with it.
     const now = Date.now(), makes = this.making(job.group);

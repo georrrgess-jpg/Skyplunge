@@ -30,6 +30,7 @@ const ALSO = {
   writing: 'writing (?:page|helper|assistant|tools)|dictation(?: page)?',
   proof: 'proof ?read(?:er|ing)(?: page| settings)?|spell(?:ing)? ?check(?:er)?',
   templates: '(?:text |my |mail )?templates?(?: page| list)?|text shortcuts|short marks|snippets',
+  goals: 'goals?|goal planner|big (?:goals|plans)',
   dinner: 'dinner(?: planner| plan)?|meal plan(?:ner)?|recipes?|meals',
   paper: 'morning paper|newspaper|(?:daily )?news(?:letter)?|daily paper|headlines',
   finish: 'finish it|pattern helper|fill (?:in )?the rest(?: page)?',
@@ -136,7 +137,7 @@ function pageFor(s, { here = false } = {}) {
     return null;
   }
   const page = pages.find((p) => p.say.test(bare)) || pages.find((p) => p.say.test(words));
-  if (page && (owned || kind || !(ELSEWHERE.test(bare) || ANYBODYS.test(bare)))) return { place: page.name, page: page.name, name: page.title };
+  if (page && (owned || kind || !(ELSEWHERE.test(bare) || ANYBODYS.test(bare) || (!here && /\bthe goals\b/.test(s))))) return { place: page.name, page: page.name, name: page.title };
   const part = parts.find((p) => p.say.test(bare));
   return part && (owned || kind || part.tab || /^(?:accessibility|ease of access)$/.test(bare)) ? { place: part.place, part: part.id || part.tab, name: part.title || titleOf(part.id) } : null;
 }

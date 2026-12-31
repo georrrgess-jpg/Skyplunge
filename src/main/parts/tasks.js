@@ -132,8 +132,13 @@ module.exports = (ctx) => {
   });
   // “What do I have to do today” is also what stands in the calendar.
   const lists = skill.do_list.bind(skill);
+  /** Steps of a goal that stand on the list and in the calendar: they are told once. */
+  const twice = () => {
+    const { goals } = ctx.parts || {}, open = (id) => { const t = id && list.get(id); return t && !t.done; };
+    return new Set((goals?.list?.() || []).flatMap(({ id }) => goals.get(id)?.steps || []).filter((s) => s.event && open(s.task)).map((s) => s.event));
+  };
   skill.do_list = (r) => {
-    const told = lists(r), also = r.day && !r.kind && told?.answer ? ctx.parts?.calendar?.along?.(r.day) : '';
+    const told = lists(r), also = r.day && !r.kind && told?.answer ? ctx.parts?.calendar?.along?.(r.day, twice()) : '';
     const both = (words) => (!words ? told : { ...told, answer: /^Nothing /.test(told.answer) ? words : `${told.answer} ${words}` });
     return also?.then ? also.then(both) : both(also);
   };
@@ -171,6 +176,7 @@ module.exports = (ctx) => {
       when: spoken(t.when), repeats: repeats(t.when), next: list.next(t), offer: skill.offered === t.id && !t.prompt,
       timer: t.when?.type === 'timer' ? { ms: t.when.ms, ends: t.when.ends, left: t.when.left } : null,
       last: t.last, live: live || null,
+      ...(t.by && { by: t.by }), ...(t.goal && { goal: t.goal, goalTitle: ctx.parts?.goals?.get?.(t.goal)?.title || '' }), // a step of a goal, and the day by which it is good
     };
   }
   let told = 0, soonTold = null;
