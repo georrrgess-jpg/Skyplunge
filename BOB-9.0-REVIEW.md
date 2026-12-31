@@ -1,6 +1,6 @@
 # Bob 9.0 · what is new, what was measured, what is open
 
-Put together from the reports of all streams (`reports/90-*.md`) on 30 December 2026, and checked against the joined code where they differed. **No real key, no account and no real model of Bob's was used, and no person has tried it.** Sources and prompts were written by hand or by other models standing in for his. So how good his first try is, and what it really costs, is not known.
+Put together from the reports of all streams (`reports/90-*.md`) as of 00:20 UTC on 31 December 2026, and checked against the joined code where they differed. **No real key, no account and no real model of Bob's was used, and no person has tried it.** Sources and prompts were written by hand or by other models standing in for his. So how good his first try is, and what it really costs, is not known.
 
 ## What is new
 
@@ -9,8 +9,8 @@ Put together from the reports of all streams (`reports/90-*.md`) on 30 December 
 3. **Several things at once**: an essay, a model and a beat side by side, and one is handed to the next (the poster goes into the letter).
 4. **Critic mode**: he judges what he makes, mends the worst first and hands over the best version. He also judges the user's own work.
 5. **Watch and master**: shown once, he repeats a job with other files, names and numbers, often without the mouse.
-6. **Whole wishes**: a sentence with several parts is no longer half done, and what was left out is named.
-7. **He knows better when he is meant**: less answering to TV, phone calls and talk in the room, and he waits when a sentence still lacks something.
+6. **Whole wishes**: a quick skill no longer takes half of a sentence with several parts. A part that was forgotten is noticed before “done” about every second time, before hardly ever.
+7. **He knows better when he is meant**: he keeps out of TV, calls and talk in the room. In doubt the bar asks quietly “was that for me?”. He waits when a sentence still lacks something.
 8. **Other AIs**: a well-made prompt that the user sends, jobs for Claude Code in one folder, and projects over days.
 9. **Browser, mail and documents**: more kinds of pages, a check of each mail before it goes, writing that is read back.
 10. **The Studio**, a new page with all he makes, and guides for well over a hundred programs and sites.
@@ -19,26 +19,28 @@ Put together from the reports of all streams (`reports/90-*.md`) on 30 December 
 
 | What | 8.3 | 9.0 | How, and what it does not show |
 | --- | ---: | ---: | --- |
-| Twelve wishes for several things: time / price | 1,225 s / $2.27 | 696 s / $0.53 | `together-bench`, made-up time; how long things take on the screen in 8.3 is a guess. Three of the twelve take longer now |
-| Not meant for him, but he acts (121 unseen moments) | 13 % | 4 % | `addressed-bench --unseen`; written moments, no microphone |
-| The same, sent to the large model | 63 % | 6 % | as above |
-| **Meant for him, but he stays silent** (119 unseen) | 0 % | **7 %** | the price of the two lines above; in 15 % more he only asks quietly on the bar |
-| Cut off in the middle of a sentence (135 fresh) | 15 % | 11 % | `turns-bench --fresh`, pauses drawn from recordings |
-| An hour of TV with a command every 6 minutes | 9.1 cents | 5.2 cents | `ears-bench`. TV without commands costs a little more (1.2 to 1.5), a phone call too (1.2 to 2.5) |
-| Wishes that go the right way (200 unseen) | 194 | 193 | `meaning-bench`: no gain here |
-| A forgotten part is noticed before “done” | 4 % | 49 % | the same; a false alarm in 2.5 % instead of 0.5 % |
+| Twelve wishes for several things: time / price | 1,225 s / $2.27 | 690 s / $0.53 | `together-bench`, made-up time; how long 8.3 needs at the screen is a guess. Two or three of them take longer now |
+| An ordinary day | 13.80 cents | 13.80 cents | `cost-bench`, pretend server. Making things comes on top: about 1 to 3 cents each at Balanced |
+| Not meant for him, but he acts | 9 % of 120 | 2.5 % | written moments by somebody who had not seen the code; no microphone |
+| The same, sent to the large model | 59 % | 3 % | as above |
+| Not meant for him: the quiet line “was that for me?” | 0 % | **41 %** | the price of it, in hard moments; about 5 times in an hour of TV |
+| Meant for him, and he stays silent | 1 of 219 | 0 of 220 | as above; in 19 % he shows the quiet line first |
+| Cut off in the middle of a sentence | 15 % | 13 % | fresh set of 151, pauses drawn from recordings |
+| From the end of a sentence to the deed | 122 ms | **193 ms** | slower, as more parts are asked about each sentence |
+| Wishes done wholly right by a stand-in model | 104 of 120 | 107 of 120 | 60 unseen wishes, twice; the report says itself that this may be chance |
+| Sentences that go the right way, without a model | 194 of 200 | **189 of 200** | `meaning-bench`: a little worse since all was joined, cause open |
 | Taught jobs, 40 runs of unseen ones | 33 right, 7 wrongly “done” | 34 to 35 right, 0 to 1 | `master-bench`, pretend windows, first try. After mending 40 of 40, which proves less |
-| 37 pages in the browser: done / tokens | 13 / 114,400 | 37 / 9,500 | `link-bench`, pretend pages made next to the code. Of 8 later ones: 2 before, 6 at first try |
-| Ten jobs in a code project, tokens | 163,204 (estimate) | 5,216 | pretend repository, plus 9 questions to the user |
-| One poster at Balanced / Best | $0.020 / $0.033 | $0.023 / $0.042 | `critic-bench`: the critic costs more; whether it gets better was not measured |
-| Prompts for other AIs, strangers' wishes, of 10 | – | 7.3 | ten unseen wishes, graded by a helper; 1 of 10 would have done harm |
-| Blender, sixteen blind wishes | – | 8 good at first try | the faults were mended afterwards, not tried blind again |
+| 37 pretend pages in the browser: done / tokens | 13 / 122,590 | 37 / 7,810 | the real extension in a real browser. Pages and code were made side by side; of 8 later pages 2 before, 7 now |
+| Things made that ran by the second answer | – | 212 of 216 | small models playing Bob's, 137 wishes, after mending. “Ran” does not mean beautiful: Bob's own score lies around 6 to 7 of 10 |
+| Blender, eight new wishes at the end | – | 1 good, 3 passable, 4 weak | judged by the stream that made it; what the kit was built for (20 wishes) came out good |
+| Prompts for other AIs, strangers' wishes, of 10 | – | 7.3 | ten unseen wishes, graded by a helper; one would have done harm |
+| Size of the installer | 139.5 MB | 141.7 MB | measured |
 
 ## Which real programs were used
 
 | Program | Where | What worked |
 | --- | --- | --- |
-| Blender 4.2, 5.0, 5.3 | Linux; 5.3.0 on Windows | models, pictures, film, exports. No graphics card anywhere |
+| Blender 4.0, 4.2, 5.0, 5.3 | Linux; 5.3.0 on Windows | models, pictures, film, exports. No graphics card anywhere |
 | GIMP 2.10 and 3.2 | Linux; one job on Windows | photos and folders without a window |
 | ffmpeg 6.1, 9.0 / 9.1 | Linux / Windows | films, shorts, podcasts |
 | Audacity 3.4.2 / 3.7.7 | Linux / Windows | every step measured, a whole podcast |
@@ -50,12 +52,14 @@ Put together from the reports of all streams (`reports/90-*.md`) on 30 December 
 | Claude Code 2.1.358, Codex 0.180.0, Gemini CLI 0.74.1 | Linux, Windows | found and stopped; whole jobs only for Claude Code, against a made-up server |
 | VS Code, git, PowerShell, Python 3.12 | Windows | git and scripts yes; of about 63 checks 52 to 57 in one run, each passed at least once |
 | Notepad, File Explorer, Paint | Windows | taught jobs, 22 checks |
-| Bob with all 13 tools, from the packed archive | Windows | 80 of 80 checks, model played. Not `Bob.exe` itself, not an installed Bob |
+| Chrome and Edge with the extension 9.0.0 | Windows | 44 of 45 pretend pages in each |
+| Bob with all 13 tools, out of the packed archive | Windows | 80 of 80 checks, model played |
+| The installer: 8.3.0, this one over it, used, removed | Windows | settings kept, one song made, documents left alone |
 
 ## Not tried: what to try first on your own PC
 
-1. **Install it and speak to it with your key.** “Bob, open the Studio.” The page opens and shows examples and which programs he found.
-2. **Is he meant?** Talk to somebody in the room, then say “what's the weather tomorrow?”. He leaves the talk alone and answers the question. If he misses you: “yes, you”.
+1. **Install it and speak to it with your key.** “What can you make?” The Studio opens with examples and with the programs he found.
+2. **Is he meant?** Talk to somebody in the room, then say “what's the weather tomorrow?”. He leaves the talk alone, or asks quietly on the bar, and answers the question. If he got it wrong: “I wasn't talking to you”, or “yes, you”.
 3. **A first thing.** “Make a presentation about volcanoes for my class, 8 slides.” A card shows the stages; a .pptx and a PDF lie in Documents\Bob. Open it in the real PowerPoint.
 4. **Blender with a graphics card.** “Make me a 3D fox with a red scarf”, then “let me watch”. One question, then a picture and a .blend; a Blender window shows each version. That window has never been seen on a real screen.
 5. **Listen.** “Make a lo-fi beat, 80 bpm.” Nobody has heard any of his music. Then “put it into FL Studio”.
@@ -80,20 +84,25 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 **Left to the owner**
 - **May Bob start Claude Code by himself in a published version?** Anthropic asks for its Commercial Terms when it runs inside a product. One line in `TERMS` (`src/main/aides/tools.js`) switches it off, which is the advice until this is settled.
 - **Are the guards for Python enough?** They are no sandbox: script and guard share one process with the user's rights. A real wall would be a restricted process or a container.
-- **7 % missed to have 4 % instead of 13 % wrong deeds:** is that the right balance?
+- **Critic mode is on by default.** Whoever comes from 8.3 pays for at least one more request on longer texts and more rounds on what is made. Keep it, or start with it off?
+- **“Make me a 3D fox” without Blender** ends with a hint where to get it. He could offer a hologram or a part to print.
+- **“Keep no history”**: the Studio still writes the wish into its list of made things. Is that right?
+- The quiet “was that for me?” comes often in talk with others. Too often?
 - The extension 9.0.0 has to be reloaded by everybody, or go through the stores.
 - And, as always, the yes to publish this version.
 
 ## Known faults and limits
 
-- A guard for scripts or notebooks may still have a hole. After a coding helper's job Bob runs the project's tests, which the helper may have written; nothing confines them.
-- For about 20 minutes after making something, “make it darker” goes to that thing, whatever is in front.
-- Long sound needs memory: 45 minutes took up to 3.3 GB. Without a graphics card a few seconds of 3D film take minutes.
+- A guard for scripts or notebooks may still have a hole. After a coding helper's job Bob runs the project's tests, which the helper may have written; nothing confines them. A page that Bob made can put a network address together while it runs, once the user opens it.
+- Free modelling in Blender is often plain or crooked when no ready piece fits. Slides and papers without facts are mostly blanks to fill in.
+- “Cut the silence out of my recording”, with no file chosen, fails instead of asking which one.
+- A beat takes about 217 MB on the disk, and earlier versions are kept whole.
+- Music under 45 minutes of sound needs 2.3 GB of memory (0.6 GB without music). Without a graphics card a few seconds of 3D film take minutes.
 - Free DaVinci Resolve from 21.1 on takes no scripts for sure; the timeline file remains. Without ffmpeg there is no finished film and no MP3.
 - New typefaces and engraved letters are Latin only. The print PDF is RGB. Words in a PSD are pixels.
 - Many menu names in the guides come from search results or from memory, since makers' sites were blocked here.
 - The references for MLA, APA and Chicago were partly checked from memory; APA titles keep their capitals.
-- **Tests:** the whole suite on the joined code is still running while this is written.
+- **Tests:** the last Windows run of the joined code that has ended (52867218695, `e38aeb71`) had 63 of 66 jobs green, the installer among them. Red: one logic test (what somebody new hears without Blender and LaTeX), filling tables into the right cells of a sheet, and a taught job that would overwrite a file. A trial of the guards on `adfa8889` had one red notebook test. The run of `456d44ab` was still waiting. **No state of 9.0 has been green in every job yet.**
 
 ## Privacy and safety
 
@@ -106,11 +115,11 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 | ffmpeg, MiKTeX packages | downloaded | one question each |
 | Audacity, Resolve, FL Studio | a switch or script is put there | a question; Audacity and Resolve can be undone by a sentence |
 | Google Slides, Photopea | the deck or picture goes to their site | a question each time |
-| Papers | search words go to five catalogues | no question; he says so the first time |
+| Papers | search words go to five catalogues | no question; he says so with the first answer, so after the first search |
 | Zotero, Anki | something is added | a question each time |
 | Claude Code, Codex, Gemini CLI | what it reads goes to its maker | one for each tool, for reading and changing apart; again for a folder that Bob found by himself, and every time when the model worded the job |
 | Prompts for other AIs | nothing until the user sends | the user reads and sends; private details are hidden by patterns, which miss some |
 | Is he meant? | names of programs that play sound or use the microphone are looked at; a dozen numbers are kept | none |
 
 New things that he keeps and that can be listed and deleted by voice: what he made, verdicts, taste, projects with AIs, known code projects, what he learned about being spoken to, what he put into other programs.
-An attack review found and closed eleven groups of holes, among them four ways in which a sent project started programs without a question (`reports/90-safety.md`).
+The attack review (`reports/90-safety.md`) and the general one (`reports/90-review.md`) found and closed many holes, among them sent projects that started programs without a question, and keys in a text that went to the model with critic mode. On a real Windows 110 of 112 attack tests passed and 2 were left out, before the last join.
