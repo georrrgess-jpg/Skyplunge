@@ -243,7 +243,9 @@ module.exports = (ctx) => {
       if (w.form === 'example' && state.on === 'explain' && moreOf(text)) return null; // the board draws it beside its picture
       if (['refs', 'look', ''].includes(w.form) && theirOwn(w.subject)) return null;
       // Nothing is up and nothing was told: "show me what you mean" is about the window in front, and that the model sees.
-      return { care: 'soon', all: true, run: async () => {
+      // "Words aren't doing it for me, show me": in a short one that means what was said before, all the words belong to the asking.
+      const whole = !!w.ref && text.split(/\s+/).length <= 12 && !/\b(?:no|not|without|only|then)\b/i.test(text);
+      return { care: 'soon', all: true, whole, run: async () => {
         const m = await resolve(w, text);
         if (!m) return agent.front?.() && /\b(?:this|these|here)\b/i.test(text) ? look(w, text) : ask(w, text);
         return show(w, m, text);
