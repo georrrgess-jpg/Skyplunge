@@ -21,8 +21,9 @@ function preload({ settings, ease }) {
     ideas: [{ icon: 'clock', text: 'Set a timer for ten minutes' }], spent: { session: 0.03, month: 0.4 }, week: [] };
   const news = { interests: [], sources: [], prices: {}, step: 0, aloud: false, key: true };
   const project = (id, title, kind) => ({ id, title, kind, tool: kind, toolName: 'Program', version: 2, versions: 2, pictured: false, at: now - 3e6, made: now - 3e6, bytes: 1000, score: 8.2, files: [], state: 'done', line: 'Ready.', older: [], request: title, brief: title, findings: [], notes: [] });
+  const tool = (key, name) => ({ key, name, kind: 'model', makes: 'things with a shape', says: ['Make a lamp for the desk'], starts: ['Make a lamp for the desk'], here: true, needs: true, asks: true, allowed: true, file: '', missing: '' });
   const res = { 'start.view': view, 'start.due': 3, 'review.view': { current: null, waiting: 0 }, 'history.list': { days: 30, bytes: 2e6, left: [], jobs: [1, 2, 3].map((id) => ({ id, text: ['Rename the photos', 'Prepare a reading list', 'Sort the invoices'][id - 1], said: 'Done.', did: ['Opened the folder'], at: now - id * 7e6 })) }, 'finish.view': {}, 'finish.clear': {}, 'camera.here': 1, 'paper.view': news, 'coach.view': { options: [], days: [], categories: { week: [] } },
-    'start.find': [{ name: 'Your files', items: [{ icon: 'page', text: 'Settlement with the insurance', note: 'Documents', go: 'files', find: 'x' }] }], 'studio.view': { projects: [project('p1', 'A lamp for the desk', 'model'), project('p2', 'Poster for the fair', 'picture')], tools: [], jobs: [], ideas: [], kinds: [] }, 'studio.state': { projects: [project('p1', 'A lamp for the desk', 'model')], tools: [], jobs: [] } };
+    'start.find': [{ name: 'Your files', items: [{ icon: 'page', text: 'Settlement with the insurance', note: 'Documents', go: 'files', find: 'x' }] }], 'studio.view': { made: [project('p1', 'A lamp for the desk', 'model'), project('p2', 'Poster for the fair', 'picture'), project('p3', 'A beat', 'code')], making: [], tools: [tool('blender', 'Blender'), tool('music', 'Music')], failed: null, hasKey: true }, 'studio.one': { ...project('p1', 'A lamp for the desk', 'model'), rounds: [], points: [{ name: 'Shape', score: 8, why: 'Clear' }], findings: [], facts: [['size', 'Forty centimetres']], older: [], pages: 0, usd: 0.1, folder: 'Studio', brief: 'A lamp', request: 'A lamp' }, 'studio.old': { projects: [project('p1', 'A lamp for the desk', 'model'), project('p2', 'Poster for the fair', 'picture')], tools: [], jobs: [], ideas: [], kinds: [] }, 'studio.state': { projects: [project('p1', 'A lamp for the desk', 'model')], tools: [], jobs: [] } };
   window.bobApi = { ease, send() {}, on: (n, f) => (heard[n] ||= []).push(f),
     async invoke(ch, r) {
       if (ch === 'settings:get') return settings;
@@ -69,6 +70,11 @@ const CASES = {
   'job-first': ['crew', sync('update(2, [])'), sync('update(3, [first[0]])')],
   'result-ready': ['crew', sync('update(2, [first[0]])'), sync("update(3, [first[0]], null, [over('w', 'Fill in the form', 'It waits for your last click.', { ready: true })])")],
   'result-removed': ['crew', sync(`update(2, [first[0]], null, [over('p1', 'Read the lease'), over('p2', 'Sort the photos', 'Forty-two moved.')]); setTimeout(() => (document.querySelector('.cw-over').open = true), 200)`), sync("update(3, [first[0]], null, [over('p2', 'Sort the photos', 'Forty-two moved.')])")],
+  'results-open': ['crew', sync(`update(2, [first[0]], null, [over('p1', 'Read the lease'), over('p2', 'Sort the photos', 'Forty-two moved.')])`), sync("document.querySelector('.cw-over > summary').click()")],
+  'studio-open': ['studio', '', sync("document.querySelector('.st-card button').click()")],
+  'studio-back': ['studio', sync("document.querySelector('.st-card button').click()"), sync("document.querySelector('#strip button[aria-label^=Back]').click()")],
+  'studio-tabs': ['studio', '', sync("[...document.querySelectorAll('.st-sides button')].at(-1).click()")],
+  'studio-gone': ['studio', '', sync("tell('home:event', { page: 'studio', data: { made: [] } })")],
   'finder-open': ['start', '', sync("document.querySelector('#seek').click()")],
   'finder-types': ['start', sync("document.querySelector('#seek').click()"), type('sett')],
   'finder-types-on': ['start', `() => { document.querySelector('#seek').click(); (${type('sett')})(); }`, type('settl')],

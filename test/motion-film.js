@@ -48,7 +48,10 @@ function clockAndEyes() {
   const bare = new WeakMap(), empty = (el) => (bare.has(el) ? bare : bare.set(el, el.tagName === 'BUTTON' && !drawn(el))).get(el);
   const boxOf = (el, box) => {
     if (!box && el.tagName !== 'svg' && (!SIGN.test(el.tagName) || empty(el))) { const g = document.createRange(); g.selectNodeContents(el); const r = g.getBoundingClientRect(); if (r.width) return r; }
-    return el.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (!el.classList.contains('ground')) return r;
+    const m = new DOMMatrix(getComputedStyle(el, '::before').transform); // its ground is what is seen of it, and that may still have another size
+    return m.isIdentity ? r : new DOMRect(r.left + m.e, r.top + m.f, r.width * m.a, r.height * m.d);
   };
   const visible = (el, box) => {
     if (!el.checkVisibility()) return null; // such as what lies in a fold that is closed

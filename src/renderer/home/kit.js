@@ -308,7 +308,7 @@ export function menu(at, items) {
     at.setAttribute('aria-expanded', 'false');
     // It is gone at once, for clicks and for the keyboard. What is still seen of it for a moment is only a picture.
     const was = held(box);
-    was?.copy?.node.removeAttribute('popover');
+    for (const a of ['popover', 'role']) was?.copy?.node.removeAttribute(a); // Escape asks whether a menu is open: this one is not
     part(was, { y: below ? -4 : 4, time: 90 });
   });
   box.addEventListener('toggle', (e) => { if (e.newState === 'closed') box.remove(); });

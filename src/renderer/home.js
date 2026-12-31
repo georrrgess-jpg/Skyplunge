@@ -119,6 +119,9 @@ const pageOf = (name) => PAGES.find((p) => p.name === name), root = (name) => pa
 // A focused button can contain a form value, an address or recognized text.
 // Even an in-memory Back entry must not keep a copy of those words.
 const PRIVATE = new Set(['detective', 'trips', 'pc-doctor', 'photos', 'documents', 'changes', 'manuscript', 'comments', 'doctor', 'pdf', 'programs', 'browserlink', 'calendar', 'writing', 'proof', 'templates', 'movies', 'dinner', 'paper', 'finish', 'paperwork', 'camera', 'evidence', 'translation', 'guard', 'sidekick', 'lessons', 'marks', 'aides']);
+// While one of these is open, pictures of the screen do not show the window, and that ends as soon as it is left: so its words must be
+// gone by then, and do not fade. test/motion-film-home.test.js compares this with the pages that ask for it in src/main.
+const SHIELDED = new Set([...PRIVATE, 'compare-tabs', 'drive', 'map', 'webtable']);
 // Keep a reference to each edited control, never its private contents. A saved
 // form is redrawn, so its old controls no longer count. Grocery checkmarks are
 // saved as they change. Pantry filters and replacement previews are temporary.
@@ -334,17 +337,15 @@ async function loadPage(page, part, to) {
   }
   /** Puts what is made in place of what is there. */
   function put(fresh, away, hears) {
-    const from = current, goes = !from ? null : turn({ old: shown(), next: own ? $('settings') : fresh, from, to: name, secret: PRIVATE.has(from) });
+    const from = current, goes = !from ? null : turn({ old: shown(), next: own ? $('settings') : fresh, from, to: name, secret: SHIELDED.has(from) });
     const was = document.activeElement, lost = !was || was === document.body || room.contains(was), inLeaves = !!was?.closest?.('.leaves');
     if (from !== name) remember();
     if (typeof leave === 'function') leave();
     leave = away;
     current = name;
     heard = hears;
-    slide(() => {
-      document.body.dataset.page = name;
-      rail();
-    });
+    const change = () => ((document.body.dataset.page = name), rail());
+    narrow() === document.body.classList.contains('rail') ? change() : slide(change);
     $('settings').hidden = !own;
     // Coming back to the settings one finds all of them, not what was searched for the last time.
     if (!own && $('find')?.value) ($('find').value = ''), $('find').dispatchEvent(new Event('input'));
@@ -398,7 +399,7 @@ function step(by) {
   if (next.name === current && next.name === here.name) { // only something on this page opens or closes
     remember();
     trail.step(by);
-    const goes = turn({ old: shown(), next: shown(), from: current, to: current, secret: PRIVATE.has(current) });
+    const goes = turn({ old: shown(), next: shown(), from: current, to: current });
     const done = here.close && by < 0 ? here.close() : next.open?.(), end = () => next.name === current && goes({ x: by * 14 });
     where();
     typeof done?.then === 'function' ? done.then(end, end) : end(); // what has to be fetched first comes when it is there
@@ -435,7 +436,7 @@ const above = (name) => house(name) || (pageOf(name).of ? root(name) : '');
 function up(index) {
   const parent = above(current);
   if (!trail.here?.detail || (index === 0 && parent)) return go(parent || current);
-  const goes = turn({ old: shown(), next: shown(), from: current, to: current, secret: PRIVATE.has(current) });
+  const goes = turn({ old: shown(), next: shown(), from: current, to: current });
   trail.here.close();
   detail(current, null);
   goes({ x: -14 });
@@ -776,8 +777,9 @@ function names(on) {
 }
 // Too narrow for the names, or settings that bring a list of their own: then the pages are a row of signs.
 const small = matchMedia('(max-width: 860px)'), tight = matchMedia('(max-width: 1399px)');
+const narrow = () => small.matches || (tight.matches && current === 'settings') || document.documentElement.classList.contains('icon-sidebar');
 function rail() {
-  const on = small.matches || (tight.matches && current === 'settings') || document.documentElement.classList.contains('icon-sidebar');
+  const on = narrow();
   if (on === document.body.classList.contains('rail')) return;
   document.body.classList.toggle('rail', on);
   names(false);

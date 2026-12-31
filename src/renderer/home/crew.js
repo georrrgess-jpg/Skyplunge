@@ -280,16 +280,18 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
   function drawStage() {
     const job = onStage();
     stage.hidden = !job;
-    drawTell(job);
-    drawQuestion(job);
     if (!job) return queueMicrotask(() => { // likewise
       if (!stage.hidden) return;
+      drawTell(job);
+      drawQuestion(job);
       picture.removeAttribute('src');
       paper.replaceChildren();
       bubble.textContent = '';
       links.replaceChildren();
       delete links.dataset.of;
     });
+    drawTell(job);
+    drawQuestion(job);
     const kind = KIND[job.kind];
     renew(plate, [icon(...ICONS[kind.icon]), h('span', { class: job.kind === 'web' ? 'cw-address' : '' }, placeOf(job))]);
     if (job.kind === 'craft') drawMaking(job);
@@ -482,15 +484,16 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
   const overBox = ui.fold('Finished jobs', brought.el, clear), overSum = overBox.querySelector('summary');
   overBox.classList.add('cw-over');
   overBox.addEventListener('toggle', () => now && drawOver());
+  overSum.addEventListener('click', () => now && !overBox.open && drawOver(true)); // it opens with all that is in it, and is not filled afterwards
   let ledTo = open || '';
-  function drawOver() {
+  function drawOver(opens = overBox.open) {
     const busy = new Set(now.jobs.map((j) => j.group).filter(Boolean)), list = now.past.filter((p) => !busy.has(p.group)), asks = list.filter((p) => p.ready), rest = list.filter((p) => !p.ready);
-    if (ledTo && rest.some((p) => p.id === ledTo)) overBox.open = true;
+    if (ledTo && rest.some((p) => p.id === ledTo)) opens = overBox.open = true;
     const bad = rest.filter((p) => p.state !== 'done').length;
     wanting.draw(asks);
     overBox.hidden = !rest.length;
     renew(overSum, [h('b', {}, `${rest.length} finished job${rest.length === 1 ? '' : 's'}`), h('small', {}, bad ? `${bad === rest.length ? 'None' : bad} of them ${bad === rest.length ? 'worked' : 'didn’t work'}` : '')]);
-    if (!overBox.open) return;
+    if (!opens) return;
     brought.draw(rest);
     const one = ledTo && brought.el.querySelector(`[data-id="${CSS.escape(ledTo)}"]`);
     if (one) one.scrollIntoView({ block: 'center' });
@@ -546,15 +549,16 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
     ] : [h('p', { class: 'cw-dim' }, 'Nothing here yet. I need three jobs of a kind.')]));
   }
   const slow = ui.fold('How long my jobs take', h('p', { class: 'cw-dim' }, 'What jobs like these usually take, the slowest first. I only keep numbers, on this PC, never what a job was about.'), pace);
-  slow.addEventListener('toggle', () => slow.open && call('times').then(drawPace, () => {}));
+  slow.addEventListener('toggle', () => slow.open && call('times').then((kinds) => ui.flow(slow, () => drawPace(kinds)), () => {}));
 
   /** What can move on this page, the outer ones first. The same words in the same place are the same thing, however it was drawn. */
   const seen = () => [desk, wish, ...desk.lastChild.children, calmLine, left, flowing.el, stage, stage.firstElementChild, ...side.children, ...about.children, ...links.children, ...timeline.children, ...tell.children, ...keys.children,
-    boardBox, title, ...board.querySelectorAll('.cw-card, .cw-card > *'), ...[wanting.el, none, overBox].flatMap((x) => [x, ...x.children]), ...wanting.el.querySelectorAll('.rs-card, .rs-group > .h2'), ...brought.el.querySelectorAll('.rs-group, .rs-card'), slow];
+    boardBox, title, ...board.querySelectorAll('.cw-card, .cw-card > *'), ...[wanting.el, none, overBox].flatMap((x) => [x, ...x.children]), ...[wanting, brought].flatMap((x) => [...x.el.querySelectorAll('.rs-card, .rs-wish, .rs-group > .h2')]), slow];
   const nameOf = (x) => {
     const card = x.closest('.cw-card'), done = x.closest('.rs-card');
     if (card) return `job ${card.dataset.id} ${x === card ? '' : x.classList[0]}`;
     if (done) return `result ${done.dataset.id}`;
+    if (x.closest('.rs-group')) return x.textContent; // of the headings
     return [about, links, timeline, keys].includes(x.parentElement) ? `${x.parentElement.className} ${x.localName} ${x.textContent}` : x;
   };
   const moves = flows(el, { rows: seen, key: nameOf, many: 24 });

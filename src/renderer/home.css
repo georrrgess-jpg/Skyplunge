@@ -67,7 +67,8 @@ body { display: grid; grid-template: 44px minmax(0, 1fr) / 248px minmax(0, 1fr);
 .where button:hover { background: var(--fill-2); color: var(--cream); }
 .deep .where { pointer-events: auto; container: breadcrumb / inline-size; flex: 1; }
 .where svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.where button svg, .deep .where::before { display: none; }
+.where button svg { display: none; }
+.deep .where::before { opacity: 0; } /* its room stays, or every name would jump by it */
 /* Prioritize the current title over a row of cut-off ancestor names. The up
    button keeps the full parent name for keyboards, screen readers and tips. */
 @container breadcrumb (max-width: 390px) {
@@ -235,7 +236,7 @@ body[data-page='start'] #page { padding: clamp(14px, 2.15vw, 28px); scroll-paddi
 .seekbox input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-size: var(--t-4); font-weight: var(--w); letter-spacing: -0.015em; user-select: text; }
 .seekbox input::placeholder { color: var(--dust); }
 .hits > .parting { position: absolute; inset: 0; overflow: clip; }
-.hits { position: relative; flex: 1; min-height: 0; overflow: hidden auto; padding: 4px 10px 10px; scroll-padding: 34px 0 10px; }
+.hits { scrollbar-gutter: stable; position: relative; flex: 1; min-height: 0; overflow: hidden auto; padding: 4px 10px 10px; scroll-padding: 34px 0 10px; }
 .hits h3 { margin: 12px 12px 5px; font-size: var(--t-1); font-weight: var(--w-2); line-height: 16px; color: var(--dust); }
 .hit-line { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 6px 12px 6px 8px; border-radius: var(--r-2); text-align: left; font-size: var(--t-3); font-weight: var(--w-2); line-height: 19px; }
 .hit-line svg { width: 32px; height: 32px; padding: 7px; border-radius: var(--r-2); background: var(--fill-2); fill: none; stroke: var(--dust); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }

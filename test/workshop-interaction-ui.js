@@ -14,7 +14,7 @@ function preload(ease) {
   window.update = (a = {}, b = {}, ask = null) => emit('home:event', { page: 'crew', data: {
     ...initial, jobs: [a && { ...job('a'), ...a }, b && { ...job('b'), ...b }].filter(Boolean), ask,
   } });
-  window.field = () => document.querySelector('.cw-tell input');
+  window.field = () => document.querySelector('.cw-tell input:not(.parting *)');
   window.pick = (id) => document.querySelector('[data-id="' + id + '"] .cw-pick').click();
   window.calls = [];
   window.finish = (i, ok = true) => pending[i]({ ok, value: structuredClone(initial), message: 'Try again.' });

@@ -407,7 +407,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     const had = new Map(now.made.map((p) => [p.id, p.version])), fresh = now.making.length && data.made?.find((p) => had.get(p.id) !== p.version);
     now = { ...now, ...data };
     if (fresh && !shown) toast(`“${fresh.title.slice(0, 60)}” is ready.`, ['See it', () => openOne(fresh.id)]);
-    if (!shown) return void ui.flow(front, draw, { rows: () => [...front.children, ...work.children] });
+    if (!shown) return void ui.flow(front, draw, { rows: () => [...front.children, ...work.children, ...shelf.children] });
     const p = data.made?.find((x) => x.id === shown.id);
     if (p && JSON.stringify([p.version, p.at]) !== last && !page.contains(document.activeElement?.closest?.('textarea'))) call('one', p.id).then((one) => shown?.id === one.id && ((shown = one), drawOne()), () => {});
   });

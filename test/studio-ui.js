@@ -36,9 +36,9 @@ test('nothing made yet: one field, ideas that go with this PC, and a click on on
   assert.equal(await p.locator('.st-ideas .say').count(), 3);
   const names = (await b.studio.view()).tools.filter((x) => x.here).map((x) => x.name);
   for (const small of await p.locator('.st-ideas .say small').allTextContents()) assert.ok(names.includes(small), `${small} is on this PC`);
-  const before = await p.locator('.st-ideas').innerText();
+  const before = await p.locator('.st-ideas:not(.parting *)').innerText();
   await w.press('Other ideas');
-  assert.notEqual(await p.locator('.st-ideas').innerText(), before);
+  assert.notEqual(await p.locator('.st-ideas:not(.parting *)').innerText(), before);
   await clean(w, 'studio empty');
   await p.locator('.st-ideas .say').first().click();
   await p.locator('.st-job').waitFor();

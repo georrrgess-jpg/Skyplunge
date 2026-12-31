@@ -141,7 +141,7 @@ export function results(ui, { call, draw: redraw, tried, studio = async () => nu
         redraw(state);
       }), 'quiet'),
     ].filter(Boolean), other = [kept?.open, p.ready && button('View', tried(() => call('show', p.web || p.id))), failed && !p.noReplay && !p.retryBlocked && button('Try again', tried(async () => redraw(await call('again', p.id))))].filter(Boolean);
-    const c = h('article', { class: `rs-card ${show?.type || 'words'}${failed ? ' failed' : ''}${wide ? ' wide' : ''}${p.undone ? ' undone' : ''}` },
+    const c = h('article', { class: `rs-card ground ${show?.type || 'words'}${failed ? ' failed' : ''}${wide ? ' wide' : ''}${p.undone ? ' undone' : ''}` },
       h('header', {}, h('span', { class: 'rs-sign' }, icon(...ICONS[failed ? 'warn' : (p.kind !== 'craft' && SIGN[show?.type]) || sign])), h('div', {}, h('h3', {}, p.title), h('p', {}, [status, show?.type === 'report' ? 'Research' : tag, time(p.ms), p.usd && cents(p.usd)].filter(Boolean).join('  ·  '))), small('close', `Remove ${p.title}`, tried(async () => redraw(await call('remove', p.id))))),
       p.line && h('p', { class: 'rs-line' }, failed && !p.noReplay && !p.retryBlocked && !/work out|couldn’t|could not/i.test(p.line) ? `That didn’t work. ${p.line}` : p.line),
       p.undone && h('p', { class: 'rs-undone' }, icon(...ICONS.undo), p.undone),

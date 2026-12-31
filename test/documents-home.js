@@ -75,7 +75,7 @@ async function clean(r, name, { least = 4.5 } = {}) {
   await settle(p);
   r.fine();
   assert.deepEqual((await nameless(p)).bad, [], name + ': without a name');
-  assert.doesNotMatch(await p.locator('#page').innerText(), /\b(?:undefined|null|NaN|\[object)\b/, name);
+  assert.doesNotMatch(await p.locator('#page:not([data-shell])').innerText(), /\b(?:undefined|null|NaN|\[object)\b/, name);
   const seen = await p.evaluate(look);
   assert.ok(seen.wide <= 1, `${name}: ${seen.wide} px wider than the window`);
   // A mark in the middle of a sentence is as large as its words, as a link is.
