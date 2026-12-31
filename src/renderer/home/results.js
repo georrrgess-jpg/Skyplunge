@@ -32,7 +32,7 @@ export function results(ui, { call, draw: redraw, tried, studio = async () => nu
     whole.has(p.id) ? whole.delete(p.id) : whole.add(p.id);
     made.delete(p.id);
     laid = '';
-    draw(last);
+    ui.flow(el, () => draw(last), { rows: () => [...el.querySelectorAll('.rs-group, .rs-card')], key: (x) => x.dataset.id });
   }, 'quiet rs-more');
 
   // --- by kind --------------------------------------------------------------------------
@@ -164,9 +164,8 @@ export function results(ui, { call, draw: redraw, tried, studio = async () => nu
       h('div', { class: 'rs-stats' }, stat(time(took), sum > took * 1.25 ? `instead of ${time(sum)} one by one` : 'in all'), usd > 0 && stat(cents(usd), 'spent')));
   }
 
-  /** A fresh result comes in from below, one after the other, and is said aloud where a screen reader listens. */
+  /** A fresh result is said aloud where a screen reader listens. The page it stands on lets it come in. */
   function come(c, i) {
-    ui.arrive(c, { y: 14, delay: i * 40 });
     if (!i) ui.tell(`${c.dataset.status}. ${c.querySelector('h3').textContent}`);
   }
 

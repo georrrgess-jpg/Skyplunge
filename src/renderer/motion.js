@@ -12,6 +12,7 @@
 //   scene(container, parts)      something opens: the container first, then the main thing, then the rest, all begun within 160 ms
 //   arrive / leave / recall      one thing comes or goes     marker(box)   the mark of what is chosen glides     pop(el)   a tick
 //   play(el, frames)             anything else that runs once
+//   part(held(old))              what is gone already leaves by itself
 //
 // What all of them keep to:
 // - `change` has done its work when the call returns. Focus, clicks and keys count from the first frame; nothing waits.
@@ -247,6 +248,7 @@ function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, di
     if (!there) n.removeAttribute('id');
     n.removeAttribute('name'); // two sets of one name would share their choice
     n.removeAttribute('autofocus');
+    if (n.tagName === 'SELECT') n.selectedIndex = old[i].selectedIndex; // a copy would show the first choice
     if (n.tagName === 'CANVAS' && old[i].width) try { n.getContext('2d')?.drawImage(old[i], 0, 0); } catch {} // what the graphics card drew may be gone
     if (/^(?:IFRAME|VIDEO|AUDIO|WEBVIEW|OBJECT|EMBED)$/.test(n.tagName)) n.removeAttribute('src');
   });
@@ -288,7 +290,9 @@ function away(copy, { time = 130, y = 0 } = {}) {
   Object.assign(node.style, { left: px(rect.x - base.left), top: px(rect.y - base.top) });
   let top = node; // in empty shells of what it stood in, so that it keeps its look
   for (const e of chain) {
-    const shell = e.cloneNode(false);
+    // Out of the copy of a fold that is closed by now nothing would be seen.
+    const shell = e.localName === 'details' ? document.createElement('div') : e.cloneNode(false);
+    if (e.localName === 'details') for (const { name, value } of e.attributes) shell.setAttribute(name, value);
     if (!e.isConnected) shell.removeAttribute('id');
     shell.dataset.shell = ''; // nor what ::before and ::after draw
     shell.hidden = false;
@@ -453,6 +457,11 @@ function opened(el, below, next, by) {
   const v = speedOf(next.on).y;
   gaps.set(el, run(el, steps(by.time, (t) => ({ clipPath: `inset(-40px -40px ${px(Math.max(-40, below - by.left(next.off.y, v, t)[0]))} -40px)` })), { duration: by.time, easing: 'linear' }));
 }
+/** The other way round: what leaves is covered by what moves up from below it, so that no words are read through others. */
+function covered(node, bottom, next, by) {
+  const v = speedOf(next.on).y;
+  run(node, steps(by.time, (t) => ({ clipPath: `inset(-40px -40px ${px(Math.max(-40, bottom - next.y - by.left(next.off.y, v, t)[0]))} -40px)` })), { duration: by.time, easing: 'linear' });
+}
 /** Cuts something at the moving edges of a box that is being stretched, so that nothing of it is ever seen outside. Call it after stretch().
  *  @param rect where `el` stands once all is still  @param box what is stretched  @param to where that stands once all is still  @param o.only which edges cut: some of 'xywh' for left, top, right, bottom */
 export function within(el, rect, box, to, { pseudo = '', radius = 0, only = SIDES } = {}) {
@@ -531,6 +540,10 @@ export function shared(from, to, { grows = false, by = SCENE, delay = 0 } = {}) 
 }
 /** Remembers where something is and what it looks like, for shared(), before it is taken away. */
 export const held = (el) => (can(el) && visible(el) ? { rect: rectOf(el), copy: copyOf(el) } : null);
+/** What held() has kept of something that is gone by now leaves by itself: a page that another one takes the place of. */
+export function part(old, { x = 0, y = 0, time = 110 } = {}) {
+  if (away(old?.copy, { time }) && !calm() && (x || y)) travel(old.copy.node, AT_REST, { to: { x, y, s: 0 } });
+}
 
 // --- lists ------------------------------------------------------------------------------------------------------
 let typedAt = -1e4;
@@ -667,13 +680,20 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
       const pushed = moves.filter(([n]) => n.off.y < -4 && !less && !(cross && row(n.el))).map(([n]) => n);
       fresh.forEach((n, i) => {
         if (!inView(n, 200)) return;
-        const next = pushed.filter((m) => m.up === n.up && m.y >= n.y + n.h - 1 && m.x < n.x + n.w && m.x + m.w > n.x).sort((a, b) => a.y - b.y)[0];
+        const ups = [n.up]; // what it lies in may be what pushes the others: a fold that opens
+        while (ups.at(-1) !== undefined) ups.push(now.get(ups.at(-1))?.up);
+        const next = pushed.filter((m) => ups.includes(m.up) && m.y >= n.y + n.h - 1 && m.x < n.x + n.w && m.x + m.w > n.x).sort((a, b) => a.y - b.y)[0];
         if (next) opened(n.el, n.y + n.h - next.y, next, by); // it is seen as far as the gap is open
         const on = at.get(n.el)?.on, still = less || (cross && row(n.el)), delay = still || on ? 0 : opens ? 40 + Math.min(120, i * 25) : 40;
         if (!still) travel(n.el, { x: 0, y: opens ? 8 : -6, s: 0 }, { delay, base: newBase.get(n) });
         fade(n.el, on?.o ?? 0, null, { time: still ? 130 : 160, delay });
       });
-      for (const g of leaving) away(g, { time: 120 });
+      leaving.forEach((g) => {
+        if (!away(g, { time: typed && typing() ? 70 : 120 }) || // for who types the next letter is sooner
+          less || g.node.style.clipPath) return;
+        const { x, y, w, h } = g.rect, next = moves.filter(([m]) => m.off.y > 4 && !(cross && row(m.el)) && m.y + m.off.y >= y + h - 1 && m.x < x + w && m.x + m.w > x && !g.lay.has(m.el)).map(([m]) => m).sort((a, b) => a.y - b.y)[0];
+        if (next) covered(g.node, y + h, next, by);
+      });
       // Words that were changed a moment ago fade where they were: on something that moves they go along with it.
       if (!less) for (const g of shown) {
         const n = [...now.values()].filter((n) => old.has(n.id) && g.lay.has(n.el)).at(-1); // the row it lay on, which may have been moved before the words were

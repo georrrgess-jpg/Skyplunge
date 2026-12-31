@@ -61,7 +61,7 @@ async function open(t, page, { width = 1160, height = 700, pins = [], used = {},
 }
 /** The names in the list from top to bottom that can be seen whole, and whether one lies on another. */
 const list = (p) => p.evaluate(() => {
-  const at = [...document.querySelectorAll('#nav [data-page], #pins [data-page]')].filter((b) => b.checkVisibility()).map((b) => ({ name: b.dataset.page, b: b.getBoundingClientRect() }));
+  const at = [...document.querySelectorAll('#nav [data-page], #pins [data-page]')].filter((b) => b.checkVisibility() && !b.closest('.parting')).map((b) => ({ name: b.dataset.page, b: b.getBoundingClientRect() }));
   const seen = at.filter(({ b }) => b.top >= 0 && b.bottom <= innerHeight && document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-page]')?.dataset.page);
   const over = at.filter(({ b }, i) => at.some(({ b: o }, j) => j > i && o.top < b.bottom - 1 && b.top < o.bottom - 1 && o.left < b.right - 1 && b.left < o.right - 1));
   return { seen: seen.map((x) => x.name), over: over.map((x) => x.name) };

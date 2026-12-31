@@ -4,7 +4,8 @@
 import { Bob } from './bob.js';
 import { THEMES, applyTheme } from './themes.js';
 import { bob } from './home/him.js';
-import { ago, arrows, button, empty, h, icon, keys, marker, notice, scene, toast } from './home/kit.js';
+import { ago, arrive, arrows, button, empty, flow, h, icon, keys, marker, notice, scene, toast } from './home/kit.js';
+import { held, part, swapText } from './motion.js';
 import { onEase } from './ease.js';
 import { ICONS } from './icons.js';
 import { tryIt } from './wake-try.js';
@@ -423,7 +424,7 @@ often = showOften($('s-often'));
 /** The parts of the list, each with the blocks of the page that it shows. */
 const parts = [$('s-often'), ...sections.filter((s) => !TOGETHER['s-key'].slice(1).includes(s.id))].map((first) => ({ id: first.id, blocks: (TOGETHER[first.id] || [first.id]).map($), name: NAMES[first.id] || first.querySelector('h2').textContent }));
 const partOf = (el) => parts.find((p) => p.blocks.some((b) => b.contains(el)));
-let here = parts[0];
+let here = parts[0], searching = false;
 const links = parts.map((p) => h('a', { href: `#${p.id}`, onclick: (e) => {
   e.preventDefault();
   if ($('find').value) search('');
@@ -444,7 +445,8 @@ const glide = marker($('jump'), () => $('jump').querySelector('[aria-current]'))
 function turn(id) {
   const to = partOf($(id));
   if (!to) return;
-  const other = to !== here;
+  const other = to !== here, by = Math.sign(parts.indexOf(to) - parts.indexOf(here));
+  const goes = other && !searching && main.contains(to.blocks[0]) && !document.body.classList.contains('finding') ? here.blocks.map(held) : []; // a chapter goes the way the list goes
   here = to;
   const finding = document.body.classList.contains('finding'); // then all of them are open
   for (const p of parts) for (const b of p.blocks) b.inert = p !== here && !finding;
@@ -453,6 +455,9 @@ function turn(id) {
   chapter.value = here.id;
   lead();
   if (other) main.scrollTop = 0;
+  if (!goes.some(Boolean)) return;
+  for (const old of goes) part(old, { y: by * -7, time: 90 });
+  for (const b of here.blocks) arrive(b, { y: by * 10, delay: 20 });
 }
 /** The mark in the list goes to the part that is open. */
 function lead() {
@@ -519,7 +524,13 @@ const nothing = (words) => empty(`No setting for “${words.slice(0, 40)}”`, '
   says: [button('Search everywhere', () => document.dispatchEvent(new CustomEvent('seek', { detail: $('find').value })), 'quiet')],
 });
 let telling = null;
+/** What is left of the settings moves together, and what does not fit goes. */
 function search(words) {
+  searching = true;
+  const rows = () => [...$('settings').querySelectorAll(':scope > *, #jump > a, :scope > * > .card > .line')];
+  try { flow($('settings'), () => sift(words), { rows }); } finally { searching = false; }
+}
+function sift(words) {
   $('find').value = words;
   const want = words.toLowerCase().split(/\s+/).filter(Boolean);
   document.body.classList.toggle('finding', want.length > 0);
@@ -539,7 +550,7 @@ function search(words) {
   parts.forEach((p, i) => (links[i].hidden = p.blocks[0].hidden || (want.length > 0 && !found.has(p))));
   turn(here.id);
   clearTimeout(telling);
-  telling = setTimeout(() => ($('found').textContent = want.length && hits ? `${hits} found` : ''), 400);
+  telling = setTimeout(() => swapText($('found'), want.length && hits ? `${hits} found` : ''), 400);
   const none = want.length > 0 && !hits;
   if (none) $('none').replaceChildren(nothing(words.trim()));
   $('none').hidden = !none;

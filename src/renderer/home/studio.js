@@ -2,6 +2,7 @@
 // wish; below it what is being made just now, with each version as it comes; then everything that was made, and the programs
 // there are. Something that was made opens as a page of its own, with its versions side by side and how good each one was.
 // Titles, notes and names of files come from outside and go in as text; pictures come from the main process as data.
+import { turn as across } from './turn.js';
 import { ICONS } from '../icons.js';
 import { cents, time } from './results.js';
 import { SIGNS, points, score, tone } from './score.js';
@@ -119,8 +120,9 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     others.hidden = n < 2;
     if (ideas.dataset.of === key) return;
     ideas.dataset.of = key;
-    ideas.replaceChildren(...three.map(({ t, text }) => ui.say(icon(...SIGNS[t.kind]), text, (e) => (e.currentTarget.disabled ? null : begin(text, t.key)), t.name)));
-    if (asked) ui.arrive(ideas, { y: 4 });
+    const put = () => ideas.replaceChildren(...three.map(({ t, text }) => ui.say(icon(...SIGNS[t.kind]), text, (e) => (e.currentTarget.disabled ? null : begin(text, t.key)), t.name)));
+    if (asked) ui.swap(ideas, put); else put();
+    
   }
 
   // --- what is being made ----------------------------------------------------------------------------
@@ -192,7 +194,6 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
         const card = workCard(j.id);
         working.set(j.id, card);
         work.append(card);
-        ui.arrive(card, { y: 8 });
       }
       working.get(j.id).draw(j);
     }
@@ -204,7 +205,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
   const card = (p) => {
     const of = [p.toolName, ago(p.at)].filter(Boolean).join('  ·  ');
     // The list makes each of its children an item of a list, so what is pressed stands inside of one.
-    const b = h('button', { 'aria-label': `${p.title}. ${[p.toolName, ago(p.at), p.score !== null && `score ${points(p.score)} out of 10`, p.version > 1 && `version ${p.version}`].filter(Boolean).join(', ')}`, onclick: () => openOne(p.id) },
+    const b = h('button', { 'aria-label': `${p.title}. ${[p.toolName, ago(p.at), p.score !== null && `score ${points(p.score)} out of 10`, p.version > 1 && `version ${p.version}`].filter(Boolean).join(', ')}`, onclick: (e) => openOne(p.id, e.currentTarget.firstElementChild) },
       photo(pictureKey(p), p.kind), h('span', { class: 'st-name' }, h('b', {}, p.title), h('small', {}, of)), score(h, p.score));
     return h('div', { class: 'st-card' }, b);
   };
@@ -269,14 +270,17 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
   const sides = ui.tabs('Studio', [['made', 'Made', now.made.length], ['programs', 'Programs', now.tools.filter((t) => t.here).length]], side, (to) => ((side = to), drawSides()));
   let sound = null, last = null;
   const close = () => { shown = null; sound?.stop(); sound = null; page.hidden = true; front.hidden = false; page.replaceChildren(); draw(); };
-  const openOne = tried(async (id) => {
+  /** @param from the picture of it that was pressed: that one becomes the large one */
+  const openOne = tried(async (id, from) => {
     const p = await call('one', id);
     if (gone) return;
+    const goes = from && across({ old: front, next: page, pair: [from, () => page.querySelector('.st-glass')] });
     shown = p;
     drawOne();
     front.hidden = true;
     page.hidden = false;
-    detail({ title: p.title.length > 48 ? `${p.title.slice(0, 47).trimEnd()}…` : p.title, key: p.id, close, open: () => openOne(p.id) });
+    goes?.({ x: 14 });
+    detail({ came: !!goes, title: p.title.length > 48 ? `${p.title.slice(0, 47).trimEnd()}…` : p.title, key: p.id, close, open: () => openOne(p.id) });
     page.querySelector('h1')?.focus({ preventScroll: true });
   });
   function drawOne() {
@@ -372,7 +376,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     if (side === 'made') drawShelf();
     else drawPrograms();
     const want = side === 'made' ? shelf : programs;
-    if (body.firstChild !== want) body.replaceChildren(want);
+    if (body.firstChild !== want) ui.swap(body, () => body.replaceChildren(want), { x: want === programs ? 10 : -10 });
   }
   const trouble = h('p', { class: 'note signed wait', hidden: true, role: 'status' });
   function drawTrouble() {
@@ -403,7 +407,7 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     const had = new Map(now.made.map((p) => [p.id, p.version])), fresh = now.making.length && data.made?.find((p) => had.get(p.id) !== p.version);
     now = { ...now, ...data };
     if (fresh && !shown) toast(`“${fresh.title.slice(0, 60)}” is ready.`, ['See it', () => openOne(fresh.id)]);
-    if (!shown) return draw();
+    if (!shown) return void ui.flow(front, draw, { rows: () => [...front.children, ...work.children] });
     const p = data.made?.find((x) => x.id === shown.id);
     if (p && JSON.stringify([p.version, p.at]) !== last && !page.contains(document.activeElement?.closest?.('textarea'))) call('one', p.id).then((one) => shown?.id === one.id && ((shown = one), drawOne()), () => {});
   });

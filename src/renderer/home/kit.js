@@ -1,11 +1,13 @@
 // What the pages of Bob's window are made of, one function for each part, so that no page builds a second kind of its own.
 // Everything shown goes in as text, never as HTML. All of them stand on one page to look at: test/kit-page.js.
-import { arrive, glide, leave, recall } from '../motion.js';
+import { arrive, held, leave, part, recall, swap, swapText } from '../motion.js';
+import { flow, glide, reshape } from './ground.js';
 import { calm, lasts } from '../ease.js';
 import { say as tell } from '../live.js';
 import { ICONS } from '../icons.js';
 
-export { arrive, glide, leave, marker, play, swap } from '../motion.js';
+export { arrive, leave, marker, play, swap } from '../motion.js';
+export { flow, glide } from './ground.js';
 export { calm } from '../ease.js';
 export { tell };
 
@@ -123,7 +125,10 @@ export function trouble({ what, means = 'Nothing is lost.', again, acts: more = 
   const box = h('div', { class: 'trouble', role: 'group' }, icon(...ICONS.warn), h('b', {}, what), h('p', {}, means));
   const words = details && h('pre', { tabindex: '0' }, String(details)), copy = details && button('Copy details', () => navigator.clipboard.writeText(String(details)).then(() => toast('Copied.'), () => {}), 'quiet');
   if (words) words.hidden = copy.hidden = true;
-  const open = words && button('Show details', () => ((words.hidden = copy.hidden = !words.hidden), (open.textContent = words.hidden ? 'Show details' : 'Hide details')), 'quiet');
+  const open = words && button('Show details', () => flow(box, () => {
+    words.hidden = copy.hidden = !words.hidden;
+    swapText(open, words.hidden ? 'Show details' : 'Hide details');
+  }), 'quiet');
   const retry = again && button('Try again', () => busy(retry, again), 'main');
   box.append(acts({ quiet: [copy, open], other: more, main: retry }), words || '');
   tell(what, true);
@@ -249,21 +254,22 @@ export function undone(row, text, back, { ms = 8000 } = {}) {
   const undo = button('Undo', async () => {
     if ((await busy(undo, back)) === false) return;
     const next = line.nextElementSibling || line.previousElementSibling, box = line.parentElement;
-    line.remove(); // the row is there again
+    flow(box || line, () => line.remove()); // the row is there again
     (box?.querySelector('.fresh-row') || next)?.focus?.({ preventScroll: true });
   }), line = h('div', { class: 'undone' }, h('span', {}, text), undo);
   const held = row.contains(document.activeElement);
-  newest?.remove(); // what keeps the last thing deleted keeps only that one
-  newest = line;
-  row.replaceWith(line);
-  arrive(line, { y: 0 });
+  flow(row.parentElement || row, () => {
+    newest?.remove(); // what keeps the last thing deleted keeps only that one
+    newest = line;
+    row.replaceWith(line);
+  });
   tell(text);
   if (held) undo.focus();
   const go = () => {
     if (!line.isConnected) return;
     if (line.matches(':hover') || line.contains(document.activeElement)) return void setTimeout(go, 1500);
     const box = line.parentElement;
-    leave(line, () => glide(box || line, () => (line.remove(), bare(box))));
+    glide(box, () => (line.remove(), bare(box)));
   };
   if (lasts(ms) !== Infinity) setTimeout(go, lasts(ms));
   return line;
@@ -298,7 +304,12 @@ export function menu(at, items) {
   at.setAttribute('aria-expanded', 'true');
   // Native light dismissal should leave focus on the newly clicked control.
   box.addEventListener('beforetoggle', (e) => {
-    if (e.newState === 'closed') at.setAttribute('aria-expanded', 'false');
+    if (e.newState !== 'closed') return;
+    at.setAttribute('aria-expanded', 'false');
+    // It is gone at once, for clicks and for the keyboard. What is still seen of it for a moment is only a picture.
+    const was = held(box);
+    was?.copy?.node.removeAttribute('popover');
+    part(was, { y: below ? -4 : 4, time: 90 });
   });
   box.addEventListener('toggle', (e) => { if (e.newState === 'closed') box.remove(); });
   box.addEventListener('keydown', (e) => {
@@ -562,13 +573,18 @@ export const bars = (list) => list.map((x) => {
 export function sure(text, ask, yes, fn, { kind = 'danger', no = 'Keep it' } = {}) {
   const box = h('span', { class: 'sure' });
   let timer = null, sub = null, was = [];
+  /** The question takes the place of the button and goes again. Where it needs another line, the row grows. */
+  const put = (words, buttons) => flow(box.closest('.row') || box, () => {
+    if (sub) swapText(sub, words);
+    if (box.isConnected) swap(box, () => box.replaceChildren(...buttons), { y: 0 });
+    else box.replaceChildren(...buttons);
+  }, { rows: () => [...(box.parentElement?.children || [])].filter((x) => x !== box) }); // the buttons beside it make room
   const rest = (focus) => {
     clearTimeout(timer);
-    sub?.replaceChildren(...was);
-    sub = null;
     const b = button(text, asks, kind);
     named(b, box.closest('.row'));
-    box.replaceChildren(b);
+    put(was, [b]);
+    sub = null;
     if (focus) b.focus();
   };
   /** Nobody is hurried: while the mouse or the keyboard is at it, the question stays. */
@@ -576,9 +592,8 @@ export function sure(text, ask, yes, fn, { kind = 'danger', no = 'Keep it' } = {
   function asks() {
     sub = box.closest('.row')?.querySelector('.sub') || null;
     was = sub ? [...sub.childNodes] : [];
-    sub?.replaceChildren(ask);
     const go = button(yes, async () => (rest(), await fn()), 'danger'), stay = button(no, () => rest(true));
-    box.replaceChildren(...(sub ? [] : [h('small', {}, ask)]), go, stay); // where the first button was stands the harmless one, for whoever pressed twice
+    put([ask], [...(sub ? [] : [h('small', {}, ask)]), go, stay]); // where the first button was stands the harmless one, for whoever pressed twice
     stay.focus();
     wait();
   }
@@ -610,10 +625,11 @@ export function toast(text, act) {
   const away = () => (clearTimeout(hiding), leave(el, () => (el.hidden = true), { y: 10 }));
   const due = lasts(Math.max(3200, 1400 + words.length * 65) + (act ? 4000 : 0)), forever = due === Infinity;
   const later = (ms) => (hiding = setTimeout(() => (el.matches?.(':hover') || el.contains?.(document.activeElement) ? later(1200) : away()), ms));
-  el.replaceChildren(h('span', {}, words), act ? h('button', { onclick: () => (away(), act[1]()) }, act[0]) : '', forever ? h('button', { class: 'shut', 'aria-label': 'Close', onclick: away }, icon('M7 7l10 10', 'M17 7L7 17')) : '');
+  const put = () => el.replaceChildren(h('span', {}, words), act ? h('button', { onclick: () => (away(), act[1]()) }, act[0]) : '', forever ? h('button', { class: 'shut', 'aria-label': 'Close', onclick: away }, icon('M7 7l10 10', 'M17 7L7 17')) : '');
+  const goes = el.leaving; // called back on its way out
   recall(el);
-  el.hidden = false;
-  if (was) arrive(el, { y: 12 });
+  if (was || goes) put(), (el.hidden = false), arrive(el, { y: 12 });
+  else reshape(el, put);
   tell(words);
   clearTimeout(hiding);
   if (!forever) later(due);
