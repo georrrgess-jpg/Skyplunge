@@ -29,7 +29,7 @@ Put together from the reports of all streams (`reports/90-*.md`) as of 00:45 UTC
 | From the end of a sentence to the deed | 35 to 39 ms | **82 ms** | one Bob, warmed up; slowest twentieth 104 to 108 ms. Started cold, six at once: 98 → 179 ms. 9.0 is slower |
 | Wishes done wholly right by a stand-in model | 104 of 120 | 107 of 120 | 60 unseen wishes, twice; the report says itself that this may be chance |
 | Sentences that go the right way, without a model | 194 of 200 | 194 of 200 | `meaning-bench`. The 200 were read while mending, so they are no longer unseen: nothing is lost, no more. Of 98 new everyday sentences none goes elsewhere than in 8.3 |
-| Taught jobs somebody else thought up, first try | not measured on this set | **37 of 50 right, 8 wrongly “done”** | `master-bench`, pretend windows. The first such set gave only 23 of 50. After mending 49 of 50 on both, which proves less |
+| Taught jobs somebody else thought up, first try | not measured on this set | **32 of 50 right, 13 wrongly “done”** | `master-bench`, pretend windows, the third such set. The first gave 23 of 50, the second 37 with 8 wrongly “done”. After mending 49 of 50 on each and no wrong “done”, which proves less: no fresh set has been tried since |
 | The same, asked for in a sentence never tried | – | **18 of 30 right, 8 wrongly “done”** | a small stand-in model; 28 of 30 after mending |
 | 37 pretend pages in the browser: done / tokens | 13 / 122,590 | 37 / 7,810 | the real extension in a real browser. Pages and code were made side by side; of 8 later pages 2 before, 7 now |
 | Things made that ran by the second answer | – | 214 of 218 | small models playing Bob's, 141 wishes, after mending. “Ran” does not mean beautiful: Bob's own score lies around 6 to 7 of 10 |
@@ -97,7 +97,7 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 
 - A guard for scripts or notebooks may still have a hole. After a coding helper's job Bob runs the project's tests, which the helper may have written; nothing confines them. A page that Bob made can put a network address together while it runs, once the user opens it.
 - Free modelling in Blender is often plain or crooked when no ready piece fits. Slides and papers without facts are mostly blanks to fill in.
-- On a busy PC a taught job now and then notes “the roof” for “The roof”. A notice that opens while he types can swallow what he types, and he may still say “done”.
+- On a busy PC a taught job now and then notes “the roof” for “The roof”. A notice that opens while he types can swallow what he types; he now mostly notices and says so. For a job that nobody has tried, a “done” that is not so must still be expected.
 - A song of 80 seconds takes about 50 MB on the disk, and each further version as much again. Nothing is removed by itself; “clean up the old versions of my beat” asks one question first.
 - “Keep no history” holds for the Studio too, but the source of a made thing stays on the disk, or it could not be changed later.
 - Music under 45 minutes of sound needs 2.3 GB of memory (0.6 GB without music). Without a graphics card a few seconds of 3D film take minutes.

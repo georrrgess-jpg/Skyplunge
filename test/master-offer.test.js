@@ -72,6 +72,24 @@ for (const [set, answers] of [['blind', 'answers.json'], ['blind2', 'answers-2.j
   assert.ok(!wrong.some((w) => (w.match(/"subject"/g) || []).length > 1), wrong.join('\n'));
 });
 
+// A busy PC tells late that there is a new file, and by then they have gone on. He must not wait for that file a second time.
+test('a job that was shown on a PC with a slow disk is done all the same', { timeout: 120000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-slow-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const ms of [120, 300]) {
+    const out = path.join(dir, `${ms}.json`);
+    await new Promise((done, no) => execFile(process.execPath, [path.join(__dirname, 'master-bench.js'), '--set', 'blind2', '--only', 'flyer', '--run', 'xyz', '--jobs', '1', '--letters', dir, '--answers', path.join(__dirname, 'blind/master/answers-2.json'), '--json', out], { env: { ...process.env, BOB_SLOW_DISK: String(ms), NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --require ${JSON.stringify(path.join(__dirname, 'slow-disk.js').replace(/\\/g, '/'))}` } }, (e) => (e ? no(e) : done())));
+    const [demo] = JSON.parse(fs.readFileSync(out, 'utf8')).demos;
+    assert.deepEqual(demo.runs.filter((r) => !r.ok).map((r) => `${ms} ms, ${r.id}: ${r.why}`), []);
+  }
+});
+
+test('a file that is seen in its new place before the old one is empty has moved', () => {
+  const { settled } = require('../src/main/master/effects'), from = path.join('Pictures', 'a.jpg'), to = path.join('Flyers', 'a.jpg');
+  assert.deepEqual(settled([{ what: 'copied', file: from, to }, { what: 'gone', file: from }]), [{ what: 'moved', file: from, to }]);
+  assert.deepEqual(settled([{ what: 'copied', file: from, to }]), [{ what: 'copied', file: from, to }]);
+});
+
 test('what was chosen in the list of a web page is seen in its box afterwards', () => {
   const { distil } = require('../src/main/teach/distil');
   const at = { was: { items: [{ name: 'Size', type: 50003, value: 'Small' }] } }, then = { was: { items: [{ name: 'Size', type: 50003, value: 'Medium' }] } };

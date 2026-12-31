@@ -11,7 +11,7 @@ const { gapWords, boxOf, presses } = require('./understand');
 const proof = require('./proof');
 const heal = require('./heal');
 const { follows } = require('./relate');
-const { ACTS } = require('./straight');
+const { ACTS, there } = require('./straight');
 const account = require('./account');
 
 const WAIT_MS = 4500, LONG_MS = 20000; // for a stage to show that it worked; for one that makes a file
@@ -37,7 +37,7 @@ class Play {
   begin(skill, items, { trial = false, first = false } = {}) {
     const run = (this.run = { skill, items, trial, first, helped: [], since: this.now(), lost: null, done: [], fails: 0, unsure: [], stopped: '', learned: [], looked: new Set(), saw: false, text: '' });
     this.telling();
-    for (const [n, it] of items.entries()) Object.assign(it, { n, was: {}, ok: null, why: '', home: homeOf(skill, it) }); // where it lay before anything moved it
+    for (const [n, it] of items.entries()) Object.assign(it, { n, was: {}, old: null, ok: null, why: '', home: homeOf(skill, it) }); // where it lay before anything moved it
     return run;
   }
 
@@ -181,6 +181,17 @@ class Play {
   halt(batch) { if (batch.signal.aborted || this.agent.halted) throw new Aborted(); }
 
   /** @param n which time, @param id of the stage  */
+  /**
+   * On a slow PC a file is noticed late while he is shown a job, and is put down to the stage after the one that made it. What was not
+   * there when the job began is new all the same, or he would wait for a second one. Unless a stage before has shown it already.
+   */
+  async early(stage, item, proofs, was) {
+    const all = this.stages(), made = (s) => this.proofs(s, item).filter((p) => p.is === 'file' && p.file);
+    item.old ||= new Set((await Promise.all(all.flatMap(made).map(async (p) => ((await there(p.file)) ? p.file : '')))).filter(Boolean));
+    const shown = new Set(all.slice(0, all.indexOf(stage)).flatMap(made).map((p) => p.file));
+    proofs.forEach((p, i) => { if (p.is === 'file' && was[i] && !item.old.has(p.file) && !shown.has(p.file)) was[i] = null; });
+  }
+
   async stage(batch, n, id) {
     const { run, agent } = this, item = run?.items[n], stage = run && this.stages().find((s) => s.id === id);
     if (!item || !stage) throw new Error('that stage is not part of a job that is going on');
@@ -198,6 +209,7 @@ class Play {
     }
     const free = stage.below ? await this.freeRow(stage) : 0;
     const proofs = this.proofs(stage, item), was = await proof.before(proofs), began = this.now(), lost = run.lost;
+    await this.early(stage, item, proofs, was);
     (item.owes ||= {})[id] = { proofs, was };
     run.lost = null;
     if (lost) this.mended(lost); // the model got past the one before

@@ -119,6 +119,9 @@ function settled(list) {
   for (const e of list) {
     const before = out.findIndex((o) => o.to && (o.to === e.to || o.to === e.file));
     if (e.what === 'changed' && before >= 0) continue;
+    // A slow look sees the new place before the old one is empty: that is one file on its way, not a copy and one thrown away.
+    const twin = e.what === 'gone' && out.find((o) => o.what === 'copied' && !o.dir && o.file === e.file);
+    if (twin) { twin.what = path.dirname(twin.file) === path.dirname(twin.to) ? 'renamed' : 'moved'; continue; }
     if (e.what === 'gone' && before >= 0 && out[before].what !== 'changed') { const [o] = out.splice(before, 1); if (o.file && o.what !== 'copied') out.push({ what: 'gone', file: o.file }); continue; }
     if (['renamed', 'moved'].includes(e.what) && before >= 0) {
       const o = out[before];

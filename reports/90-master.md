@@ -33,6 +33,8 @@ On pretend windows (`node test/master-bench.js`, `--set unseen`, `--root FOLDER`
 **For a job nobody has tried, expect about two in three, and still a "done" that is not so: 13 of 50 at the first try, where 1 was the aim.** (One of the 13 was counted wrongly by the bench: he had said "isn't finished".) After mending there is no wrong "done" in the 270 runs of all five sets, but those are jobs the code has been mended against; no fourth, fresh set has been tried. The one run still missing in each set of ten has a notice that swallows the typing, and he now says that it did not work, or stops.
 What the third ten showed: a town in the form and in the greeting, a new name taken back with Esc, a fetched file asked for as if it had been there, "the coffee machine" put where a sentence stood, and a second file in Notepad whose opening was lost, so that its text went into the first.
 
+On a slow disk Bob noticed a new file only after the next step had been shown, put it down to that step, and then waited 15 seconds for a second one and gave up. That happened on Windows under load. What was not there when the job began now counts as new; `master-offer.test.js` shows a job with a slow disk (`test/slow-disk.js`).
+
 ## Nothing under the table
 - Each name, number, date, file and quoted word of a wish has its place in the job, or he asks: "I don't know where “Quiet Rivers” goes. In “Topic” or “Text”, or without it?" The places are said, not shown as buttons.
 - The first time with other values he says what changes: "March instead of February".
