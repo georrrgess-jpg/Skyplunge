@@ -9,18 +9,20 @@ const { clauses, unquoted } = require('./clauses');
 const planner = require('./plan');
 const { SCENES } = require('../craft/parts');
 const { unfold } = require('./unfold');
-const { begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
+const { OWN_IT, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|thanks|thank you)$/i, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const singular = (w) => w.toLowerCase().replace(/(?:ies)$/, 'y').replace(/(?<=s|x|sh|ch)es$|(?<!s|u|i)s$/, '');
 const tool = (p) => { const key = planner.maker?.wanted(p); return key ? `craft:${key}` : ''; };
 /** The same for one part among several, or one that goes on from something that was made: there the name of the thing is enough. */
-const part = (p) => { const key = planner.maker?.part?.(p) || planner.maker?.wanted(p); return key ? `craft:${key}` : ''; };
+const part = (p) => { const it = IT_IN.exec(p), named = it ? `${it[1]} a ${/fl studio|compose/i.test(p) ? 'song' : 'house'} ${it[2]}` : p, key = planner.maker?.part?.(named) || planner.maker?.wanted(named); return key ? `craft:${key}` : ''; };
+/** "Look up how tall it is and model it in Blender": the program says which tool is meant. */
+const IT_IN = /^((?:please )?(?:model|render|build|make|recreate|draw|design|sculpt|compose|produce)) (?:it|them|that) ((?:in|with|using) (?:blender|openscad|3-?d|fl studio|python))$/i;
 /** Names that are plain only among other things to make: "a card for Leo" alone may be a letter, "flashcards" alone are for the study page. */
 const AMONG = [
   ['cards', /\b(?:flash ?cards|cloze cards|study cards)$/], ['music', /\b(?:sounds?|sound effects?|ring ?tones?|theme tunes?|intro music|audio logos?)$/],
-  ['picture', /\b(?:(?:birthday|greeting|christmas|valentine'?s?|thank[- ]you|anniversary|wedding|get[- ]well|place|name|gift|holiday|easter|mother'?s day|father'?s day) cards?|cards?|(?:timeline|title|cover|header|hero|front|background|promo) (?:pictures?|images?|graphics?)|timelines?|brochures?|certificates?|stickers?|menus?|tickets?|bookmarks?|badges?|coupons?|gift tags?|signs?)$/],
+  ['picture', /\b(?:(?:birthday|greeting|christmas|valentine'?s?|thank[- ]you|anniversary|wedding|get[- ]well|place|name|gift|holiday|easter|mother'?s day|father'?s day) cards?|cards?|(?:timeline|title|cover|header|hero|front|background|promo) (?:pictures?|images?|graphics?)|timelines?|brochures?|certificates?|stickers?|menus?|tickets?|bookmarks?|badges?|coupons?|gift tags?|signs?|(?!(?:web|website|interior|garden|room|game|level|sound|app|ui)\b)(?:[\w-]+ )+(?:pictures?|images?|graphics?|illustrations?|designs?|labels?|tags?))$/],
 ];
 const MAKING = /^(?:please )?(?:make|create|build|design|draw|produce|generate|prepare|come up with|put together|do)(?: me| us)? (?:(?:an?|the|some|one|two|three|four|five|ten|twenty|\d+|my|our|another) )?/i;
 const among = (p) => {
@@ -138,6 +140,7 @@ const GOES_WITH = new RegExp(`\\b(?:for|about|on|to go with) (${REF})\\b`, 'gi')
 const NEEDS = /\b(?:subtitles?|captions?|thumbnail|voice-?over|transcript|summary|chart|plot|flash ?cards|quiz|slides|trailer|cover picture|case|enclosure|housing|holder|mount)\b/i;
 const MADE_FROM = new RegExp(`\\b(?:from|of|with|using|about|out of|has|uses) (?:${REF})\\b`, 'i');
 const OUTCOME = /\bcomparison\b|\b(?:the|your) (?:winner|winning \w+|best(?: one| of them)?|cheapest(?: one)?|top (?:one|two|three|pick|\w+)|results?|findings|data|numbers|figures|prices|facts|answer)\b/i, THEIRS = /\b(?:of|about|for|from|with|on|under) (?:their|its) /i;
+const VERSION = /\b(?:the|your) (?:[\w-]+ )?(?:version|translation)\b/i, REWORKS = /^(?:translate|rewrite|shorten|simplify|turn|summari[sz]e)\b/i;
 /** Writing that is about something else in the same wish, which it does not name. */
 const SUMS = /^(?:write|draft)(?: me| us)? (?:(?:the|its|their) (?!essay|article|story|letter|poem|speech)|an? (?:[\w-]+ )?(?:summary|conclusion|overview|caption|description)\b(?! (?:of|on|about|for) ))/i;
 const OPEN = /\b(?:fl studio|ableton(?: live)?|bandlab|tinkercad|canva|photoshop|premiere|davinci|capcut|blender)\b/i;
@@ -147,7 +150,7 @@ const FINDS = /^(?:find(?: out)?|look (?:up|for|into)|research|compare|search(?:
 const INTO = new RegExp(`^(?:then )?(?:import|open|load|bring|drag|get|send|upload|put|drop) (${REF}) (?:in|into|to|up in|with) (?:my |the |a new project in )?(${OPEN.source.replace(/\\b/g, '')})(?: project| for me)?$`, 'i');
 
 /** "Put them together into a video": the thing that is to be made, with what goes into it. */
-const TOGETHER = new RegExp(`^(?:then )?(?:put|combine|merge|join|mix|edit|cut|turn|make|bring) (it|(?:them|these|those)(?: both| all)?|both(?: of (?:them|these|those))?|all (?:of (?:them|it)|three|four)|everything)(?: together)? (?:in|into|on|onto|as|to) ((?:an? (?:[\\w-]+ ){0,4}?|)[\\w-]+(?: (?:about|for|of|that|with|on) .+)?)$`, 'i');
+const TOGETHER = new RegExp(`^(?:then )?(?:put|combine|merge|join|mix|edit|cut|turn|make|bring) (it|(?:them|these|those)(?: both| all)?|both(?: of (?:them|these|those))?|all (?:of (?:them|it)|three|four)|everything)(?: together)? (?:in|into|on|onto|as|to) ((?:(?:an?|one) (?:[\\w-]+ ){0,4}?|)[\\w-]+(?: (?:about|for|of|that|with|on) .+)?)$`, 'i');
 const joined = (p) => { const m = TOGETHER.exec(p); return m ? `make ${m[2]} ${/ with /i.test(m[2]) ? 'and use' : 'with'} ${m[1]}` : ''; };
 /** A film needs something to show: with a picture or a model from the same wish the film tool can make one. */
 const FILMED = /^(?:make|create|edit|cut|produce)(?: me| us)? (?:an? |the )?(?:[\w-]+ ){0,4}?(?:videos?|clips?|films?|movies?|trailers?|teasers?|reels?|slide ?shows?|montages?)\b/i, SHOWN = /^craft:(?:blender|picture|photo|photoshop|film|notebook|shape|slides)$/;
@@ -225,7 +228,7 @@ function pieces(text) {
 }
 
 /** What is written about a thing from the wish needs to know what it is, and not that it is there: a story about the fox is begun beside the model of it. */
-const ONLY_NAMED = /\b(?:story|stories|poems?|slogans?|taglines?|rhymes?|announcements?|titles?|names?|headlines?|lyrics|posts?|toasts?|messages?|letters?|invitation texts?|press texts?|hashtags?|(?:menu|flyer|website|ad|promo|press|welcome|marketing) (?:text|copy)|bio)\b/i, NEEDS_IT = /\b(?:descriptions?|notes|summar(?:y|ies)|reviews?|manuals?|instructions|documentation|reports?|captions?|subtitles|transcripts?)\b/i;
+const ONLY_NAMED = /\b(?:story|stories|poems?|slogans?|taglines?|rhymes?|announcements?|titles?|names?|headlines?|lyrics|posts?|toasts?|messages?|letters?|invitation texts?|press texts?|hashtags?|(?:menu|flyer|website|ad|promo|press|welcome|marketing|product) (?:text|copy|descriptions?)|bio)\b/i, NEEDS_IT = /\b(?:(?<!product )descriptions?|notes|summar(?:y|ies)|reviews?|manuals?|instructions|documentation|reports?|captions?|subtitles|transcripts?)\b/i;
 const DOUBT = Symbol('doubt');
 /** Every part after those that it waits for, numbered anew. null when they wait for each other. */
 function sorted(parts) {
@@ -364,17 +367,23 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
     // "Compare three phones, make a chart of their prices and a poster about the winner": that is only known once they are compared.
     if (!after.length && parts.length) {
       const found = OUTCOME.test(plain) ? parts.findLast(looksUp) : null, theirs = THEIRS.test(plain) ? parts.at(-1) : null;
-      if (found || theirs) { after.push((found || theirs).n); told = true; }
+      // "A poster with the French version": of what was translated.
+      const version = !found && !theirs && VERSION.test(plain) ? parts.findLast((x) => x.kind === 'think' && REWORKS.test(x.text)) : null;
+      if (found || theirs || version) { after.push((found || theirs || version).n); told = true; }
     }
     if (!after.length && !told && parts.length && kind && !isCraft(kind) && /\blike (?:it|that|this|them|these|those)\b/i.test(plain)) named = told = true; // "what mugs like that sell for"
+    // "A complaint to my phone company, and look up their number": whose, the whole wish says, and nothing has to be there first.
+    if (!after.length && !told && parts.length && ['web', 'think'].includes(kind) && FINDS.test(plain) && /\b(?:their|its|his|her)\b/i.test(plain) && !/\b(?:it|them|that|those|these|both)\b/i.test(plain) && !parts.some(looksUp)) named = told = true;
     // "Subtitle it", "print it": what is done to a thing goes on from it.
-    if (!after.length && !told && LEANS.test(plain.replace(PLAIN_TIME, 'a').replace(/\bthe (?:best|cheapest|nearest|latest|[\w-]+est)(?= (?!ones?\b)[\w-]+ [\w-])/gi, 'a').replace(/(?<=\S )\p{Lu}[\p{L}\d-]+/gu, '_').replace(/\bthat (?=\w+s\b|is\b|are\b|can\b)/gi, '')) && !(own && !/\b(?:it|them|these|those)\b/i.test(plain))) {
+    if (!after.length && !told && !(!parts.length && OWN_IT.test(plain)) && LEANS.test(plain.replace(PLAIN_TIME, 'a').replace(/\bthe (?:best|cheapest|nearest|latest|[\w-]+est)(?= (?!ones?\b)[\w-]+ [\w-])/gi, 'a').replace(/(?<=\S )\p{Lu}[\p{L}\d-]+/gu, '_').replace(/\bthat (?=\w+s\b|is\b|are\b|can\b)/gi, '')) && !(own && !/\b(?:it|them|these|those)\b/i.test(plain))) {
       const found = here().filter(lately).at(-1);
       if (found && /\b(?:it|them|that|those|these|both)\b/i.test(plain)) after.push(use(found));
       else if (found || !/\bthe (?:best|cheapest|first|last|other) \S/i.test(plain)) (sure = false), (dim = true); // with nothing before it "the best e-bikes" speak for themselves
     }
     if (!after.length && !told && parts.length === 1 && SUMS.test(plain) && isCraft(parts[0].kind)) { after.push(1); told = true; }
-    if (!after.length && !told && parts.length && SUMS.test(plain)) (sure = false), (dim = true); // "the show notes", "a summary": of what came before, or of all of it?
+    // "The show notes", "a summary": of what came before, or of all of it? Whoever has all of it before him is right either way.
+    if (!after.length && !told && parts.length && kind === 'think' && SUMS.test(plain)) { after.push(...parts.filter((x) => ['think', 'web'].includes(x.kind) || isCraft(x.kind)).map((x) => x.n)); told = after.length > 0; }
+    if (!after.length && !told && parts.length && SUMS.test(plain)) (sure = false), (dim = true);
     const file = NAMED_FILE.exec(plain)?.[0].toLowerCase(), hold = file && parts.findLast((x) => (x.kind === 'pc' || x.project) && x.text.toLowerCase().includes(file));
     if (hold && !after.includes(hold.n)) after.push(hold.n);
     if (next && parts.length && !after.includes(parts.at(-1).n)) after.push(parts.at(-1).n);

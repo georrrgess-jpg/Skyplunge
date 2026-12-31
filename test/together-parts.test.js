@@ -55,9 +55,11 @@ test('one thing stays one thing, and what is not plain is asked about instead of
   real(t);
   for (const wish of ['make a logo with a fox and a mountain', 'make a poster with a fox, a tree and a moon on it', 'build a chess set in Blender with a king, a queen and pawns', 'make a jazz song with piano, bass and drums', 'make a beat like Drake and Travis Scott', 'make slides about Blender and FL Studio', 'make a house in blender with a garden, a pool and a garage']) assert.equal(made(wish)?.parts.length, 1, wish);
   for (const wish of ['write a story about a fox and a rabbit', 'find a poster of the Eiffel Tower and buy it', 'compare Blender and Maya and write a summary', 'write an essay about how to make a beat and why music matters', 'open Spotify and play lo-fi beats', 'write an essay and send it to Sam', 'turn down the volume']) assert.equal(made(wish), null, wish);
-  // The show notes may be about the recording or about all of it: one small question to the model decides.
+  // The show notes may be about the recording or about all of it: whoever writes them has both before him, and nobody has to be asked.
+  const notes = made('cut my podcast recording, make a cover for it and write the show notes');
+  assert.deepEqual([notes.sure, notes.parts.at(-1).after], [true, [1, 2]]);
   // A film needs something to show, and a printer is no tool of his.
-  for (const wish of ['make a beat and then a video with it', 'make a logo and print it', 'cut my podcast recording, make a cover for it and write the show notes']) assert.equal(made(wish).sure, false, wish);
+  for (const wish of ['make a beat and then a video with it', 'make a logo and print it']) assert.equal(made(wish).sure, false, wish);
 });
 
 test('“it” is what was made a moment ago, and an older thing is meant by its name', (t) => {
