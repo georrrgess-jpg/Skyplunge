@@ -9,7 +9,7 @@
 //   view() -> what the page shows; card(id) -> the Card of one that waits (it may have to be read again: await open(id) first)
 //   take(id, change) -> { changed, said, also }  a correction, which counts for all that wait for the same reason from the same sender
 //   accept({ id, why }) -> how many              "Put in 3": what they show is right. leave(id), retry(id)
-//   States: 'waiting' 'read' 'ready' 'writing' 'in' 'there' 'look' 'failed' 'left'
+//   States: 'waiting' 'read' 'ready' 'writing' 'in' 'there' 'look' 'failed' 'left' 'out' (taken back)
 const { randomUUID } = require('node:crypto');
 const { LIMITS } = require('./types');
 const Values = require('./values');
@@ -29,6 +29,7 @@ class Batch {
     Object.assign(this, { id, from, to, ref, way, ask, known, store, note, now, name, want, only, at, more, running: false, why: '', code: '', bad: 0 });
     this.items = items || files.slice(0, LIMITS.files).map((r, i) => ({ id: `f${i + 1}`, ref: r, name: r.name, state: 'waiting', why: '', reasons: [], changes: [], rows: [], at: '' }));
     this.plans = new Map();
+    this.entries = [];
     this.confirmed = confirmed || this.lessons(plan);
     this.target = null;
   }
@@ -344,6 +345,18 @@ class Batch {
     this.note();
     return n;
   }
+  /** Each time it goes on is an entry of its own in the history. Which papers it has put in is known while Bob runs. */
+  wrote(job, items) { if (job && items.length) this.entries.push({ job, items }); }
+  /** What was taken back meanwhile, here or by "undo that", is not in any more. @returns how many */
+  lapse() {
+    const gone = this.entries.filter((e) => e.job.undone), items = gone.flatMap((e) => e.items).filter((i) => i.state === 'in');
+    if (!gone.length) return 0;
+    this.entries = this.entries.filter((e) => !gone.includes(e));
+    for (const i of items) Object.assign(i, { state: 'out', at: '' });
+    this.save();
+    this.note();
+    return items.length;
+  }
   leave(id) { return this.put(id, 'left'); }
   retry(id) { return this.put(id, 'waiting'); }
   put(id, state) {
@@ -357,10 +370,10 @@ class Batch {
   }
 
   view() {
-    const groups = new Map(), done = this.items.filter((i) => ['in', 'there', 'look', 'failed', 'left'].includes(i.state));
+    const groups = new Map(), done = this.items.filter((i) => ['in', 'out', 'there', 'look', 'failed', 'left'].includes(i.state));
     for (const i of this.items) if (i.state === 'look') { const [r] = i.reasons; if (r) (groups.get(r.group) || groups.set(r.group, { why: r.group, kind: r.kind, items: [] }).get(r.group)).items.push({ id: i.id, name: i.name, why: i.why, open: this.plans.has(i.id) }); }
     const result = this.result();
-    return { id: this.id, name: this.name, to: this.ref.name, total: this.items.length, more: this.more, done: done.length, running: this.running, ...result,
+    return { id: this.id, name: this.name, to: this.ref.name, total: this.items.length, more: this.more, done: done.length, running: this.running, ...result, out: this.count('out'), undo: this.entries.length > 0,
       last: this.items.filter((i) => ['in', 'there', 'look', 'failed'].includes(i.state)).slice(-SHOWN).map((i) => ({ id: i.id, name: i.name, state: i.state, at: i.at })), ready: this.count('ready'),
       waiting: [...groups.values()].map((g) => ({ ...g, text: `${g.items.length} ${g.items.length === 1 ? (TEXT[g.kind] || TEXT.other).replace(/^(dates|values|entries|papers|rows)/, (w) => (w === 'entries' ? 'entry' : w.slice(0, -1))).replace(/ that can\b/, ' that can').replace(/ that are\b/, ' that is') : TEXT[g.kind] || TEXT.other}` })), failed: this.items.filter((i) => i.state === 'failed').map((i) => ({ id: i.id, name: i.name, why: i.why })), broken: result.failed };
   }

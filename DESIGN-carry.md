@@ -582,11 +582,13 @@ Section 9 leaves open what some page actions take and give. The page is built ag
 | `drop` | nothing | `view()`: what waits in the batch is let go of |
 | `lines` | nothing | `[{ text, from }]` (`engine.sent()`) |
 | `skip` | `{ id }` of one that waits | `view()`: it stays out (`engine.leave(id)`). **Not `leave`**, as section 9 has it: `daily/common.page` has a `leave(id)` of its own that ends the visit, and an action of that name would take its place, so that the window stayed hidden from recordings for good |
+| `putAll` | `{ why }` for all of one reason, or `{ id }` for the one that is open | `view()`: they are agreed to and written |
 
 - Every action answers as soon as it is known what happens next: `begin`, `write` and `goOn` do not wait for the yes or for the end of a batch. What comes later is told with `ctx.home.tell('carry-over', view())`.
 - `view()` may carry `said`, one short sentence without a value ("That is no date that I can read."). The page shows it once, below the head. A `change` or `take` that changed nothing should bring one.
 - `view()` carries `paused` (true while a batch is held) and `asking` (true while the bar has the same question open).
 - `view()` may carry `step`, such as "Reading page 3 of 8", while a source is read. Without it the page says "Reading" after 700 ms.
 - An action that fails throws an `Error` whose message may be shown.
+- **Undo of a folder.** `engine.entry` is the entry of the one card only. A folder has one entry in the history for each time it goes on (at first, and after each answer), in `batch.entries`; the action `undo` takes back all of them while the folder is what stands on the page. `batch.lapse()` turns what was taken back, there or by "undo that", into the state `out`; `view().batch` has `out` (how many) and `undo` (whether there is anything to take back; after a restart only the history can).
 - `stage: 'done'` with `fresh: false` is shown as "taken back" (`engine.undone()` lets go of `done`).
 - **On the bar**: `ctx.send(island, 'carry', card)` after the question has been put, whenever the card changes, and `null` when it is over. Back come `island:carry` with a `Change` or one of `card.others` as it is (`{ act: 'twin:add', id }`, `{ act: 'show', at }`), so that `engine.change` can take it. What cannot be read is told by sending the same card again with `said`; the box then opens again with that sentence below it. Without an answer the box opens again after a second and a half.

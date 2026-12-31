@@ -162,3 +162,16 @@ test('no more than sixty at a time, and what is stored names no path outside its
   assert.equal(b.items.length, LIMITS.files);
   assert.ok(!JSON.stringify(b.view()).includes('/papers/'));
 });
+
+test('what was taken back is not in any more, each time for its own papers', async () => {
+  const w = world(papers(4)), b = batch(w), one = { id: 'j1' }, two = { id: 'j2' };
+  await b.run();
+  b.wrote(one, b.items.slice(0, 3));
+  b.wrote(two, b.items.slice(3));
+  b.wrote({ id: 'j3' }, []);
+  assert.deepEqual([b.entries.length, b.lapse(), b.view().undo], [2, 0, true]);
+  two.undone = 1;
+  assert.deepEqual([b.lapse(), b.lapse(), b.view().in, b.view().out, b.view().done], [1, 0, 3, 1, 4]);
+  one.undone = 1;
+  assert.deepEqual([b.lapse(), b.view().in, b.view().out, b.view().undo], [3, 0, 4, false]);
+});

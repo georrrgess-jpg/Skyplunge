@@ -319,11 +319,11 @@ class Engine extends EventEmitter {
     return wrong.length ? outcome('partly', data, !good.length) : outcome('written', data);
   }
   /** Everything within is one entry in the history, with one undo. */
-  async beside(text, work) {
+  async beside(text, work, mine = (job) => { this.entry = job; }) {
     const { beside, journal } = this.ctx.parts?.undo?.inside || {};
     if (!beside) return work();
     const group = beside(text);
-    this.entry = group.job || null;
+    mine(group.job || null);
     try {
       const got = await group.run(work);
       group.over({ said: '', outcome: 'done' });
@@ -426,14 +426,17 @@ class Engine extends EventEmitter {
     if (signal?.aborted) ctl.abort();
     this.paused = null;
     this.at('batch');
+    const before = new Set(batch.items.filter((i) => i.state === 'in'));
+    let entry = null;
     const held = { hold: async (s) => { await job?.hold?.(s); while (this.paused && !s?.aborted) await this.paused.wait; } };
     let result;
     try {
-      result = await this.beside(`${batch.items.length} ${batch.name ? `from ${batch.name}` : 'papers'} into ${batch.ref.name}`, () => batch.run(held, ctl.signal));
+      result = await this.beside(`${batch.items.length} ${batch.name ? `from ${batch.name}` : 'papers'} into ${batch.ref.name}`, () => batch.run(held, ctl.signal), (job) => { entry = job; });
     } catch (e) {
       return this.failed(e);
     } finally {
       signal?.removeEventListener('abort', stop);
+      batch.wrote(entry, batch.items.filter((i) => i.state === 'in' && !before.has(i)));
       this.tell();
       const next = this.later.shift();
       if (next) setImmediate(() => !this.closed && this.emit('later', next));

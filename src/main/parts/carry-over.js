@@ -270,7 +270,7 @@ module.exports = (ctx) => {
   }
   talk.on('account-changed', () => { made?.stop(); away(); folders.clear(); });
   /** "Undo that" took the entry back: the card says so, and it is no example for others any more. */
-  function lapsed() { if (made?.entry?.undone && made.done) { made.entry = null; made.undone(); } }
+  function lapsed() { if (made?.entry?.undone && made.done) { made.entry = null; made.undone(); } made?.batch?.lapse(); }
   talk.on('caption', () => lapsed());
 
   // --- the bar -----------------------------------------------------------------------------------------------------------
@@ -389,11 +389,13 @@ module.exports = (ctx) => {
     skip({ id } = {}) { engine().leave(word(id)); return view(); },
     async show({ at } = {}) { await engine().show(Number.isInteger(at) ? at : word(at)); return view(); },
     async undo() {
-      const e = engine(), undo = ctx.parts.undo?.inside;
-      if (!undo || !e.entry) throw oops('There is nothing left to take back.');
-      const { entry } = e, said = await undo.undoJob(entry.id);
-      if (entry.undone && e.entry === entry) { e.entry = null; e.undone(); }
-      return view(typeof said === 'string' ? said : '');
+      const e = engine(), undo = ctx.parts.undo?.inside, many = ['batch', 'batch-done'].includes(e.stage), { entry } = e;
+      // A folder that went on after an answer has one entry for each time, the last one first.
+      const all = many ? e.batch.entries.map((x) => x.job).reverse() : entry ? [entry] : [], said = [];
+      if (!undo || !all.length) throw oops('There is nothing left to take back.');
+      for (const x of all) said.push(await undo.undoJob(x.id));
+      if (!many && entry.undone && e.entry === entry) { e.entry = null; e.undone(); }
+      return view(said.filter((x) => typeof x === 'string').join(' '));
     },
     rename({ id, name } = {}) { return view(engine().rename(word(id), word(name)) ? '' : 'That name won’t do.'); },
     forget({ id } = {}) { forgotten = engine().forget(word(id)); return view(); },
