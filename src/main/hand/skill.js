@@ -66,6 +66,11 @@ class ChoiceSkill {
     this.open = { ...q, choice: choice(q), at: this.now(), again: 0 };
     return { answer: q.question };
   }
+  /** Whether this is an answer to the question that is open, for whoever hears a "no" before the skills do. */
+  awaits(text) {
+    const q = this.open;
+    return !!q && this.now() - q.at <= ASK_MS && this.own() && !!q.choice.read(text);
+  }
   match(text, about = {}) {
     const q = this.open, real = 'spoken' in about;
     if (!q || (real && !this.own())) return null;

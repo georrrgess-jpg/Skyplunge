@@ -102,6 +102,11 @@ module.exports = (ctx) => {
     if (now) turned = { ...now, at: Date.now(), request: request() + 1 };
     return all;
   };
+  // "No" is an answer to his question, and no word about what he did before it.
+  if (talk.wrong?.hear) {
+    const hear = talk.wrong.hear.bind(talk.wrong);
+    talk.wrong.hear = (text, ...more) => (pick.awaits(text) ? null : hear(text, ...more));
+  }
   talk.on('stopped', () => (pick.open = null));
 
   return {

@@ -10,7 +10,7 @@ const { everyone, sleep } = require('./all-parts');
 // Who took them in 8.3, all in the same pretended world: "here" is done on the PC at once, "agent" goes to the model.
 const DAY = {
   music: ['play my gym playlist', 'play some jazz', 'play Hey Jude by the Beatles'],
-  here: ['pause the music', 'play the music', 'next song', 'turn shuffle on', 'turn the music down', 'open Chrome', 'open the downloads folder', 'open YouTube', 'turn it up', 'set the volume to 30', 'mute', 'brightness to 50 percent', 'close this window', 'minimize everything', 'put Word on the left', 'switch to Slack', 'maximize this', 'take a screenshot', 'undo that'],
+  here: ['pause the music', 'play the music', 'next song', 'turn shuffle on', 'turn the music down', 'open Chrome', 'open the downloads folder', 'open YouTube', 'turn it up', 'set the volume to 30', 'mute', 'brightness to 50 percent', 'close this window', 'minimize everything', 'put Word on the left', 'switch to Slack', 'maximize this', 'take a screenshot'],
   sense: ['set a timer for 10 minutes', 'start a stopwatch'],
   tasks: ['cancel the timer', 'set an alarm for 7 tomorrow', 'remind me to call Mia at five'],
   times: ['how long is left'],
@@ -20,6 +20,7 @@ const DAY = {
   widgets: ['add milk to my shopping list'],
   desk: ['close all windows except Chrome'],
   pc: ['turn on dark mode'],
+  last: ['undo that'], // since 10.0: what he has just done himself, and no longer ctrl+z in what they are writing
   rewind: ['open the last file I worked on'],
   agent: ['skip this one', 'open my budget spreadsheet', 'open settings', 'mail Mia that I am late', 'reply that I will be there'],
 };

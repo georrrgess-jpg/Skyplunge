@@ -294,7 +294,7 @@ function change(s) {
 const level = (s) => { const m = /^(?:it's |on |in |at |the )*([a-z]{3,12}) (\d{1,4}|[a-z])$/i.exec(s); return m ? { from: m[1], to: `${m[1]} ${m[2]}`, after: true } : null; };
 
 // What begins like this is a wish of its own and no thing for a list.
-const DEED = /^(?:open|close|play|pause|stop|start|set|turn|show|tell|find|search|google|send|write|make|create|remind|call me|go|switch|mute|read|what|when|where|who|why|how|is|are|do|does|did|can|could|would|will|the same|then|now|to|in|on|at|for|with|not|no|yes|that|this|it|if|also|please|delete|remove|take|move|copy|save|check|click|scroll|press|type|print|download|change|summari[sz]e|translate|minimi[sz]e|maximi[sz]e|remember|forget|undo)\b/i;
+const DEED = /^(?:(?:the )?one (?:before|more|after)|again|open|close|play|pause|stop|start|set|turn|show|tell|find|search|google|send|write|make|create|remind|call me|go|switch|mute|read|what|when|where|who|why|how|is|are|do|does|did|can|could|would|will|the same|then|now|to|in|on|at|for|with|not|no|yes|that|this|it|if|also|please|delete|remove|take|move|copy|save|check|click|scroll|press|type|print|download|change|summari[sz]e|translate|minimi[sz]e|maximi[sz]e|remember|forget|undo)\b/i;
 const thing = (what, c, e) => !DEED.test(what) && what.split(' ').length < 7 && !/\b(?:timer|alarm|reminder|minutes?|hours?|o'clock|tomorrow|volume|window|tab|email)\b/i.test(what) && !c.named?.(what) && !!e;
 
 module.exports = { follow, change, more };

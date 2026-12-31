@@ -1,0 +1,107 @@
+'use strict';
+// "Undo that", said to him: one order for everything that he did, whichever part of him did it, the newest first. Each
+// thing says itself what it was and how it is taken back. Ctrl+Z in the program in front is only for what he did there
+// himself, for what they plainly say was done there, and for when he has done nothing for a while.
+const { plain, ONES } = require('../hand/words');
+const { several } = require('./many');
+
+const LATELY_MS = 10 * 60e3, OWN_MS = 60 * 60e3; // "that" is about something of his for so long, and "the last thing you did" for longer
+const TYPED_MS = 15e3, SOON_MS = 2 * 60e3; // what they typed a moment after his deed, and until when a bare "undo" may still mean that deed
+const MOST = 30;
+
+const THAT = /^(?:(?:no|oh no|oops|whoops|wait|sorry|hmm)[ ,]+)?(?:(?:undo|reverse|revert)(?: (?:that|it|this|the last (?:one|thing|change|step|action)|that last (?:one|thing|change|step)))?(?: again| too| as well)?|(?:take|roll) (?:that|it|this) back(?: again| too| as well)?|take back (?:that|the last (?:one|thing|change)))$/i;
+const BACK = /^(?:(?:no|oh no|oops|whoops|wait|sorry)[ ,]+)?(?:put|bring|change|get) (?:it|that|them|those) back(?: (?:the way|how|where|like|as|to how|to where) (?:it|they|that) (?:was|were)(?: before)?)?$/i;
+const MINE = /^(?:(?:undo|reverse|revert|take back) (?:the last thing (?:that )?you(?:'ve)? (?:just )?(?:did|done|changed|made)|your last (?:action|change|step|thing)|(?:what|that thing) you(?:'ve)? (?:just )?(?:did|done))|take (?:what you (?:just )?did|your last (?:change|step)) back)$/i;
+const MORE = /^(?:and )?(?:(?:undo |take back )?(?:the one before(?: that)?|the (?:one|thing) before (?:that|it)|one more(?: back)?|another one)(?: too| as well)?|again|once more|one more time|keep going)$/i;
+const REDO = /^(?:redo(?: (?:that|it|this))?|(?:no[ ,]+)?(?:put|bring) (?:it|that) back(?: again)?|undo (?:the|that) undo|(?:no[ ,]+)?do (?:it|that) again|(?:no[ ,]+)?i (?:did )?want(?:ed)? (?:it|that)(?: after all)?)$/i;
+const THERE = /^undo (?:(?:that|it|this|the last (?:thing|change|edit|step)|what i (?:just )?(?:did|typed|wrote)|my (?:last )?(?:change|edit|typing))? ?)?(?:in|on) (?:the |my |this )?(.{2,40})$/i;
+const TYPING = /^undo (?:my (?:last )?(?:typing|sentence|words?|paragraph)|what i (?:just )?(?:typed|wrote))$/i;
+
+/** @returns { kind: 'that' | 'back' | 'mine' | 'more' | 'redo' | 'there' | 'n' | 'n?', n, place } or null */
+function wish(text) {
+  const t = plain(text);
+  if (!t || t.length > 90) return null;
+  if (THAT.test(t)) return { kind: 'that', n: 1 };
+  if (MINE.test(t)) return { kind: 'mine', n: 1 };
+  if (BACK.test(t)) return { kind: 'back', n: 1 };
+  if (MORE.test(t)) return { kind: 'more', n: 1 };
+  if (REDO.test(t)) return { kind: 'redo', n: 1 };
+  if (TYPING.test(t)) return { kind: 'there', place: '' };
+  const there = THERE.exec(t);
+  if (there) return { kind: 'there', place: there[1] };
+  const both = /^(?:undo|take back) (both|(?:the )?last (?:couple|few))(?: of (?:them|those|these))?(?: things)?$/i.exec(t);
+  if (both) return { kind: 'n', n: /few/i.test(both[1]) ? 3 : 2 };
+  const n = several(text) || several(t);
+  if (n?.act === 'last' && n.n > 0) return { kind: 'n', n: n.n, sure: n.sure, loose: n.loose };
+  const bare = /^undo (?:the )?last (\w+)$/i.exec(t);
+  return bare && ONES[bare[1].toLowerCase()] > 1 ? { kind: 'n', n: ONES[bare[1].toLowerCase()], loose: true } : null;
+}
+
+/** The deeds, newest first. */
+class Last {
+  /**
+   * @param deps { now, request() the number of the request that is being answered, others() → more entries, kept elsewhere }
+   * An entry: { at, request, label: "take milk off your shopping list", back() → what he says, again() likewise or null,
+   *   only: what to say when there is nothing in it to take back, keys: it was done in the program in front, closed: nobody can take it back }
+   */
+  constructor({ now = Date.now, request = () => 0, others = () => [] } = {}) {
+    Object.assign(this, { now, request, others, own: [], undone: null });
+  }
+  push(e) {
+    this.own.unshift({ at: this.now(), request: this.request(), ...e });
+    this.own.length = Math.min(this.own.length, MOST);
+    if (!e.quiet) this.undone = null;
+    return this.own[0];
+  }
+  all(ms = OWN_MS) {
+    const now = this.now();
+    this.own = this.own.filter((e) => now - e.at < OWN_MS && !e.gone);
+    return [...this.own, ...this.others()].filter((e) => now - e.at < ms).sort((a, b) => b.at - a.at);
+  }
+  /** How many requests lie between the entry, or the last thing taken back, and this one. */
+  since(e) {
+    return this.request() - Math.max(e.request ?? 0, this.undone?.request ?? 0);
+  }
+}
+
+/**
+ * What is to be done about a sentence.
+ * @param s { typedAt: when they last used the keyboard or the mouse, writing: whether the program in front is one to write in }
+ * @returns { back: [entries], ask: 'which' | 'sure' | '' } | { tell } | { again: entry } | { there: place } | null: it is not his
+ */
+function decide(want, last, { typedAt = 0, writing = false } = {}) {
+  if (!want) return null;
+  const now = last.now(), chain = last.undone && last.request() - last.undone.request <= 1;
+  if (want.kind === 'there') return { there: want.place };
+  // Straight after an undo, "put it back" is about that.
+  if (want.kind === 'redo' || (want.kind === 'back' && chain)) return chain && last.undone.entry.again ? { again: last.undone.entry } : null;
+  if (want.kind === 'more' && !chain) return null;
+  const all = last.all(want.kind === 'mine' || want.sure ? OWN_MS : LATELY_MS), [top] = all;
+  // All of his is taken back, and what they wrote themselves is not to go next.
+  if (!top && chain && !(writing && typedAt > last.undone.at + 1500)) return { tell: 'There’s nothing before that, from me.' };
+  if (!top || top.keys || top.closed) return null;
+  const near = last.since(top) <= 1, typed = writing && typedAt > (last.undone?.at > top.at ? last.undone.at : top.at) + 1500 && now - top.at > TYPED_MS, own = want.kind === 'mine' || want.sure;
+  if (top.only) return near && !typed ? { tell: top.only, top } : null;
+  if (want.kind === 'n') {
+    const back = [];
+    for (const e of all) {
+      if (e.keys || e.closed || back.length === want.n) break;
+      if (!e.only) back.push(e);
+    }
+    if (typed && !own) return near ? { back, n: want.n, ask: 'which' } : null;
+    return { back, n: want.n, ask: back.some((e) => e.big) || !(near || own) ? 'sure' : '' };
+  }
+  if (want.kind === 'back' && !near) return null;
+  // What one sentence of theirs has done is one thing: "add milk and set a timer".
+  const back = [top];
+  for (const e of all.slice(1)) {
+    if (e.request === undefined || e.request !== top.request || e.keys || e.closed) break;
+    if (!e.only) back.push(e);
+  }
+  if (own) return { back, ask: now - top.at > LATELY_MS ? 'sure' : '' };
+  if (typed) return near || now - top.at < SOON_MS ? { back, ask: 'which' } : null;
+  if (top.job && now - top.at > 60e3) return { back, ask: 'sure' }; // files may have been used since
+  return { back, ask: near ? '' : writing && now - top.at > SOON_MS ? 'which' : 'sure' };
+}
+
+module.exports = { Last, wish, decide, LATELY_MS };

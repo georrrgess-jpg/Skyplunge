@@ -1,0 +1,129 @@
+'use strict';
+// "Undo that": what he did last goes first, he says what it was, and ctrl+z in what they are writing is only pressed
+// when that is what they mean.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { everyone, sleep } = require('./all-parts');
+const { Last, wish, decide } = require('../src/main/undo/last');
+
+async function ready(t) {
+  const b = await everyone(t), { talk, agent, list, input } = b;
+  let model = false;
+  for (const [o, k] of [[agent, 'send'], [talk.jobs, 'enqueue'], [talk.jobs, 'aside'], [talk, 'answer']]) o[k] = async () => ((model = true), null);
+  const say = async (...all) => {
+    let out = '';
+    for (const text of all) {
+      model = false;
+      const heard = talk.heardAs(text).text, how = await b.route(heard, { spoken: true, direct: heard === text ? 'spoken' : null });
+      await sleep(3);
+      out = model ? 'MODEL' : how.said || '';
+    }
+    return out;
+  };
+  const { store } = b.widgets.inside, z = () => b.log.filter((l) => /ctrl\+z/.test(l)).length;
+  const fresh = () => { list.remove(...list.items.map((x) => x.id)); store.remove(...store.items.map((w) => w.id)); b.parts.last.last.own = []; b.parts.last.last.undone = null; input.lastUserAt = 0; b.parts.undo.inside.journal.jobs = []; };
+  fresh();
+  return { b, say, fresh, list, store, input, z, last: b.parts.last.last, things: () => store.items.filter((w) => w.kind === 'list').flatMap((w) => w.data.items.map((i) => i.text)).join() };
+}
+
+test('one after another, the newest first, and he says which', async (t) => {
+  const { say, list, store, z, things } = await ready(t);
+  await say('add bread to my shopping list', 'remind me tomorrow at 9 to call Ben', 'sticky note: buy glue', 'add milk to my shopping list');
+  assert.equal(await say('undo that'), 'Took milk off your shopping list.');
+  assert.equal(things(), 'Bread');
+  assert.match(await say('undo that'), /^The note “Buy glue” is gone again\.$/);
+  assert.equal(store.items.length, 1);
+  assert.equal(await say('and the one before'), 'The reminder to call Ben is gone again.');
+  assert.equal(list.items.length, 0);
+  assert.equal(await say('no, put it back'), 'Done again.');
+  assert.equal(list.items.length, 1);
+  assert.equal(await say('undo that'), 'The reminder to call Ben is gone again.');
+  assert.match(await say('undo that'), /^Your shopping list with bread on it is gone again\.$/);
+  assert.match(await say('undo that'), /nothing before that/);
+  assert.equal(z(), 0, 'never in the program in front');
+});
+
+test('several at once', async (t) => {
+  const { say, fresh, z, list, store } = await ready(t);
+  for (const [text, left] of [['undo the last three things', 0], ['undo the last two things', 1], ['take back your last two changes', 1], ['undo the last five things', 0]]) {
+    fresh();
+    await say('remind me tomorrow at 9 to call Ben', 'add milk to my shopping list', 'sticky note: buy glue');
+    const told = await say(text);
+    assert.equal(list.items.length + store.items.length, left, `${text}: ${told}`);
+    assert.match(told, /Buy glue.*milk/, text);
+  }
+  assert.equal(z(), 0);
+});
+
+test('what was changed comes back as it was', async (t) => {
+  const { say, fresh, list, store, things } = await ready(t);
+  await say('remind me tomorrow at 9 to call Ben', 'make it 10');
+  assert.equal(await say('undo that'), 'The reminder to call Ben is tomorrow at 9 AM again.');
+  assert.deepEqual(list.items.map((x) => x.when.times), [[540]]);
+  fresh();
+  await say('add milk and eggs to my shopping list', 'take the eggs off');
+  assert.equal(await say('put them back'), 'Eggs are back on your shopping list.');
+  assert.equal(things(), 'Milk,Eggs');
+  fresh();
+  await say('scoreboard for Ana and Luis', 'two more for Ana');
+  assert.equal(await say('oops, undo that'), 'Back to Ana 0 and Luis 0.');
+  fresh();
+  await say('add milk to my shopping list', 'delete the shopping list');
+  if (!store.items.length) assert.match(await say('undo that'), /shopping list is back/);
+});
+
+test('theirs stays theirs', async (t) => {
+  const { b, say, fresh, input, store, z, things } = await ready(t);
+  // They have changed the same list by hand since.
+  await say('add milk to my shopping list', 'add eggs');
+  const w = store.items[0];
+  store.tick(w.id, [w.data.items[0].id]);
+  assert.match(await say('undo that'), /changed that since/);
+  assert.equal(things(), 'Milk,Eggs');
+  // They have been writing since, for a while: then it is a question.
+  fresh();
+  await say('add milk to my shopping list');
+  b.widgets.inside.skill.front = () => 'writing';
+  const [e] = b.parts.last.last.own;
+  e.at -= 40e3;
+  input.lastUserAt = Date.now() - 1000;
+  const asks = await say('undo that');
+  assert.match(asks, /^Shall I take your shopping list.*, or undo what you did in Word\?$/);
+  assert.equal(z(), 0);
+  await say('in Word');
+  assert.equal(z(), 1);
+  assert.equal(things(), 'Milk');
+  await say('undo that in Word');
+  assert.equal(z(), 2);
+  fresh();
+  await say('undo that');
+  assert.equal(z(), 3, 'he has done nothing, so it is about their text');
+});
+
+test('what changed nothing is said to have changed nothing', async (t) => {
+  const { say, z, b } = await ready(t);
+  assert.match(await say('open Spotify', 'undo that'), /only opened Spotify/i);
+  await say('add milk to my shopping list', 'what time is it');
+  assert.match(await say('undo that'), /^Take your shopping list.*\?$/, 'it was a moment ago, so he makes sure');
+  assert.equal(await say('no'), 'Okay, I’ll leave it.');
+  assert.equal(b.widgets.inside.store.items.length, 1);
+  assert.equal(z(), 0);
+});
+
+test('the words for it', () => {
+  for (const s of ['undo', 'undo that', 'undo that again', 'take that back', 'whoops, undo that', 'undo the last thing', 'revert that']) assert.equal(wish(s)?.kind, 'that', s);
+  for (const s of ['put it back', 'put it back the way it was', 'change that back']) assert.equal(wish(s)?.kind, 'back', s);
+  for (const s of ['undo the last thing you did', 'undo your last action']) assert.equal(wish(s)?.kind, 'mine', s);
+  for (const s of ['undo my last sentence', 'undo that in the document', 'undo what I just typed']) assert.equal(wish(s)?.kind, 'there', s);
+  for (const s of ['undo the formatting', 'take back the car', 'put it on the left', 'bring me back', 'undo my last change', 'what did you do', 'undo everything you just did', 'don’t undo that']) assert.equal(wish(s), null, s);
+  let now = 1e12, r = 1;
+  const last = new Last({ now: () => now, request: () => r });
+  last.push({ label: 'a', back: () => 'a' });
+  r = 2;
+  assert.equal(decide(wish('undo that'), last).back.length, 1);
+  now += 11 * 60e3;
+  assert.equal(decide(wish('undo that'), last), null, 'long ago');
+  assert.equal(decide(wish('undo the last thing you did'), last).ask, 'sure');
+  last.push({ keys: true });
+  assert.equal(decide(wish('undo that'), last), null, 'he typed there himself, so ctrl+z is right');
+});
