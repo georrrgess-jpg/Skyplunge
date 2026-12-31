@@ -2,6 +2,13 @@
 
 Four reviewers looked at one area each, without being told what the authors think: files that 8.3 already had, the making of things with all 13 tools, where sentences go, and settings and privacy. Compared with 8.3 (`5e44ba2f`). Each fault under "wrong and mended" was shown by a test or a run before the mend. No real key was used, and Bob's own model was never asked.
 
+## What would make somebody with 8.3 wish they had not updated?
+In my judgement, likeliest first. Ordinary days cost the same as before (13.80¢, see `90-costs.md`), and settings survive.
+1. **The first thing they have made is poor.** No tool was ever tried with the real model. Everything rests on answers written for the tests. That is the largest unknown, and a small paid trial by the owner would settle it.
+2. **A sentence that always worked does something else.** This was the commonest fault of the review, and nearly every join of the streams brought new ones. 415 sentences are guarded now, not everything people say.
+3. **Writing costs more and takes longer without being asked for**: critic mode is on by default, an essay costs about 13% more.
+4. **"Make me a 3D fox" ends with "get Blender".** The best-known example is a dead end for most people (`90-first-quarter.md`).
+
 ## Wrong and mended, worst first
 **What was sent or kept though it should not be**
 - Keys and passwords in a text or in a program Bob made went to the model with critic mode, flash cards, LaTeX and changes to that program. They are hidden now, and put back in the file. `24f9d5ec`, `3ef77358`, `9e6a598e`
@@ -35,13 +42,13 @@ Four reviewers looked at one area each, without being told what the authors thin
 **Smaller**: a false warning about an attachment (`e6bb690b`), "put the essay into Word" when the essay was worked over or made into slides (`75489502`), "model of bicycle gears" (`204a6557`), about nine more in the making of things.
 
 ## Shown, for the owner to decide
-- **Critic mode is on by default.** People who come from 8.3 pay for at least one more request on longer texts, and more rounds on things that are made.
-- With "keep no history" the Studio still writes the wish into `craft/made.json` and `craft/looks.json`, and keeps the list of code projects.
-- During an open approval "Who is it going to?" was answered in 8.3. Now: "Was that an answer? Say yes or no."
+- **Critic mode is on by default.** People who come from 8.3 pay for at least one more request on longer texts, and more rounds on things that are made. `src/main/settings.js:23`
+- With "keep no history" the Studio still writes the wish into `craft/made.json` and `craft/looks.json`, and keeps the list of code projects. `src/main/craft/shelf.js:21`, `src/main/craft/studio.js:69`
+- During an open approval "Who is it going to?" was answered in 8.3. Now: "Was that an answer? Say yes or no." `src/main/session.js:1236`
 - 60,000 backticks in an answer hold Bob for about 2.7 seconds.
 
 ## Suspected, not shown
-- "Only your search words go to those sites" is said only after the first search in the catalogues.
+- "Only your search words go to those sites" is said only after the first search in the catalogues. `src/main/parts/scholar.js:16`
 - "1.234" in a number box is typed as it stands; a German user may mean 1234.
 - On Windows: a program's children that outlive the stop, a thing titled "CON", time asleep counted against a tool's limit.
 
@@ -64,6 +71,7 @@ Four reviewers looked at one area each, without being told what the authors thin
 **The whole suite has not run to its end on the last commit. Do that before publishing.**
 - Whole suite on `1656e57e`, before most mends: 8,228 passed, 31 failed, 20 cancelled. 22 failures and the 20 cancelled need a newer Node than this computer has. The other nine are mended, or came from the load here.
 - Whole suite on `874451b3`, stopped about half way for time: 4,109 passed, 37 failed. 22 of those need the newer Node. The files of the other 15 pass on the last commit, run by themselves.
-- Last commit `49a87902`: the first 136 of the 302 files that this run had not reached, 1,693 tests passed. `proof-worker-lifetime` fails here, as it did in the run before (Node). `pdf-page` did not end within 70 seconds here, twice; whether that is new was not looked into.
+- `49a87902`: the first 136 of the 302 files that this run had not reached, 1,693 tests passed. `proof-worker-lifetime` fails here, as it did in the run before (Node).
+- `409f2143`, joined with all streams as of 00:18 UTC, where nothing differs from the join but this report: the review tests and five more files pass, and `pdf-page` (12), which was only slow.
 - Windows, workflow "Real programs", part `program`: green on `49a87902`. The run before it found Critic mode standing twice in Settings (`cd96df77`). Nothing else was tried on Windows.
 - One test changed its meaning on purpose: how many kinds of jobs are timed (`c5ffc11b`).
