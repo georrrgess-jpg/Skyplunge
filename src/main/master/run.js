@@ -17,6 +17,7 @@ const { pathOf, there } = require('./straight');
 const { gapWords } = require('./understand');
 const { PRIVATE } = require('../undo/where');
 const wants = require('./wants');
+const { fitted } = require('./offer');
 const rows = require('./rows');
 
 const MOST = 300, MOST_BY_MOUSE = 60, QUICK = 6; // files in one go; with the mouse; so many are done before he has answered
@@ -77,6 +78,7 @@ class Master {
   async prepare(hit, about = {}) {
     const { skill } = hit, src = skill.params.find((p) => p.source) || skill.params.find((p) => p.kind === 'file' && !p.of && !p.made) || null;
     let given = { ...hit.values }, all = [{}];
+    for (const p of skill.params) if (p.kind === 'text' && !p.of && p.value && typeof given[p.key] === 'string') given[p.key] = fitted(p.value, given[p.key]);
     if (src && !hit.list && !hit.told) given = await this.meant(skill, src, given);
     const it = hit.list;
     if (it?.rows !== undefined) {
@@ -149,7 +151,10 @@ class Master {
 
   /** "For Miller", where the first thing to be told is a file, and there is none of that name: then it is the customer. */
   async meant(skill, src, given) {
-    const said = given[src.key];
+    const said = given[src.key], as = said !== undefined && /^(?<file>\S.*?\.\w{2,5})[,\s]+(?:(?:and )?(?:as|named?|called?|call (?:it|that)|name (?:it|that)) )(?<name>\S.*)$/i.exec(said)?.groups;
+    // "garden.png as Garden web": the second is what the new file is called.
+    const called = as && skill.params.find((p) => p !== src && p.kind === 'text' && !(p.key in given) && (p.of === src.key || /name|titel|title/i.test(p.label)));
+    if (called) return { ...given, [src.key]: as.file, [called.key]: as.name };
     if (said === undefined || extOf(said) || (await this.isFile(await this.places.find(said, src.dir ? this.places.full(src.dir) : '')))) return given;
     const free = skill.params.filter((p) => p !== src && !p.of && !(p.key in given) && !['date', 'choice'].includes(p.kind)), to = free.find((p) => p.ask) || free[0];
     if (!to) return given;

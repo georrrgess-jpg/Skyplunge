@@ -16,6 +16,11 @@ const essay = { id: 'aaaa1111', title: 'Harbour essay' }, notes = { id: 'bbbb222
 async function run(t, docs, script, options = {}, asks = 'Write my essay about the harbour into the document') {
   const r = rig(t), w = world(r, docs, options);
   options.start?.(w);
+  if (options.bare) { // a page that tells no address, and a user who may have touched the mouse
+    w.input = r.input;
+    r.uia.address = async () => ({ hidden: false, address: 'file:///budget.html' });
+    r.input.userIdleFor = () => (w.input.lastly ? Date.now() - w.input.lastly : 1e6);
+  }
   // What happens after he has looked and before his answer is there.
   const { create } = r.agent.socket;
   if (options.thinks) r.agent.socket.create = (...a) => sleep(20).then(() => (options.thinks(w), create(...a)));
@@ -103,6 +108,14 @@ test('the same document under its new name is still the same', async (t) => {
 test('a document that he goes to himself is meant, and so is one that the user names', async (t) => {
   const { lines } = await run(t, [essay, notes], [`write ${TEXT}\nkey ctrl+pagedown\nwrite Milk and bread\ndone Both are in.\n`], { happens: { 'ctrl+pagedown': (w) => (w.show(1), true) } });
   assert.deepEqual(lines, [LINES, ['Milk and bread']]);
+});
+
+test('a sheet that changes its own title is still the same one, unless the user has done something meanwhile', async (t) => {
+  for (const [idle, tables] of [[1e6, 2], [0, 1]]) {
+    const { w } = await run(t, [{ id: 's1', title: 'Budget', kind: 'Google Sheets' }], ['fill Food\\t20\nfill Rent\\t900\ndone In.\n'], {
+      start: (x) => { x.pastes = 0; }, happens: { 'ctrl+v': (x) => { x.pastes++; x.doc.title = `Budget ${x.pastes}`; if (!idle) x.input.lastly = Date.now(); return false; } } , bare: true });
+    assert.equal(w.pastes, tables);
+  }
 });
 
 test('a comment that is meant goes into the comment', async (t) => {

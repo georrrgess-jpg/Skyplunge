@@ -134,7 +134,8 @@ test('in Google Docs the cursor gets from the box for the name back into the tex
   let box = 'Rename', stuck = false;
   r.uia.focused = async () => (box ? { name: box, type: EDIT } : { name: 'Document content', type: EDIT });
   const { combo } = r.input;
-  r.input.combo = async (k) => (await combo(k), !stuck && k[0] === (/^Address/.test(box) ? 'f6' : 'esc') && (box = ''));
+  // What stands there can be copied once it is selected, as in the real one.
+  r.input.combo = async (k) => (await combo(k), (k.at(-1) === 'v' || k.at(-1) === 'right') && (r.input.selected = k.at(-1) === 'v' ? 'Hello' : ''), !stuck && k[0] === (/^Address/.test(box) ? 'f6' : 'esc') && (box = ''));
   await r.run('write Hello');
   assert.deepEqual(r.log.slice(0, 2), ['key esc', 'key ctrl+v']);
   Object.assign(r.log, { length: 0 });
