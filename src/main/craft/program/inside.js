@@ -93,7 +93,17 @@ function audit({ phone }) {
   for (const e of document.querySelectorAll('img:not([alt]),svg[role="img"]:not([aria-label]):not([aria-labelledby])')) if (e.tagName === 'IMG' || !e.querySelector('title')) add(out.noalt, which(e));
   const empty = !document.body.innerText.trim() && !document.querySelector('canvas,svg,img,video');
   const canvases = [...document.querySelectorAll('canvas')].filter(shown).map((c) => { const r = c.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), bottom: Math.round(r.bottom) }; });
-  return { ...out, empty, canvases, title: document.title, lang: document.documentElement.lang, words: document.body.innerText.trim().split(/\s+/).length, high: document.documentElement.scrollHeight, h1: document.querySelectorAll('h1').length };
+  // How much of the window has something in it: a narrow column in a wide and otherwise empty window looks unfinished.
+  let left = innerWidth, right = 0, low = 0;
+  for (const e of all) {
+    if (!/^(?:IMG|SVG|CANVAS|VIDEO|INPUT|BUTTON|SELECT|TEXTAREA|TABLE|FIGURE)$/i.test(e.tagName) && ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
+    const r = e.getBoundingClientRect(), top = r.top + scrollY;
+    if (!r.width || top > innerHeight || r.right < 0 || css(e).visibility === 'hidden') continue;
+    left = Math.min(left, Math.max(0, r.left)); right = Math.max(right, Math.min(innerWidth, r.right)); low = Math.max(low, Math.min(innerHeight, top + r.height));
+  }
+  const used = Math.round((Math.max(0, right - left) * low * 100) / (innerWidth * innerHeight));
+  const blue = [...document.querySelectorAll('a[href]')].filter((e) => shown(e) && /^rgb\((?:0, 0, 238|85, 26, 139)\)$/.test(css(e).color)).slice(0, 4).map(which);
+  return { ...out, used, blue, empty, canvases, title: document.title, lang: document.documentElement.lang, words: document.body.innerText.trim().split(/\s+/).length, high: document.documentElement.scrollHeight, h1: document.querySelectorAll('h1').length };
 }
 
 /** Puts something sensible into every field, as a person would before pressing the button. */
@@ -170,6 +180,11 @@ const keysHeard = () => {
   if (window.onkeydown || document.onkeydown || document.body.onkeydown || window.onkeyup || document.onkeyup) on.add('keydown');
   return [...on];
 };
+/** Lists, tables and charts in sight, when not one of them has anything in it. */
+const hollow = () => {
+  const all = [...document.querySelectorAll('ul,ol,tbody,[data-chart]')].filter((e) => !e.closest('[hidden],nav,.toasts') && (e.checkVisibility?.() ?? true)), bare = all.filter((e) => !e.children.length && !e.textContent.trim());
+  return bare.length === all.length ? bare.slice(0, 4).map((e) => `<${e.tagName.toLowerCase()}${e.id ? ` id="${e.id}"` : ''}>`) : [];
+};
 const kept = () => window.__bob || { said: [], saves: [], opened: [] };
 
-module.exports = { before, audit, fill, pressable, forget, spot, state, keysHeard, kept };
+module.exports = { before, audit, fill, pressable, forget, spot, state, keysHeard, hollow, kept };

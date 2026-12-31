@@ -1,0 +1,52 @@
+request: Make a water tracker app that shows how much I drank this week
+title: Water
+options: kind=web, main=index.html
+````
+=== index.html ===
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>Water</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3c7 9 10 13 10 18a10 10 0 0 1-20 0c0-5 3-9 10-18z' fill='%230f7c8c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="kit.css" data-theme="sea">
+</head>
+<body>
+<header class="top"><span class="name"><i data-icon="drop"></i>Water</span><button class="plain icon" data-theme-switch aria-label="Light or dark"><i data-icon="moon"></i></button></header>
+<main class="app">
+<section class="card s5 tall" style="align-items:center;justify-content:center;gap:1.5rem"><h1>Today</h1><div class="ring" id="ring" style="--size:min(17rem,60vw)"><p class="num" id="now">0</p><p class="soft" id="of" aria-live="polite"></p></div><div class="row"><button class="icon" id="less" aria-label="Take one glass back">&minus;</button><button class="main large" id="add"><i data-icon="plus"></i>A glass</button></div></section>
+<section class="card s7"><h2>This week</h2><figure data-chart="bars" id="week" aria-label="Glasses a day" data-unit="glasses"></figure></section>
+<section class="card s4"><h2>In a row</h2><p class="num" id="row">0</p><p class="soft">days with the goal reached</p></section>
+<section class="card s3"><div class="field"><label for="goal">Glasses a day</label><input id="goal" type="number" min="1" max="30" inputmode="numeric"></div><p class="soft last"><small>A glass is 0.25 litres.</small></p></section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
+=== app.js ===
+'use strict';
+const KEY = 'water-1', $ = (id) => document.getElementById(id);
+const kept = kit.load(KEY, null), state = { goal: Number(kept?.goal) || 8, days: kept?.days && typeof kept.days === 'object' ? kept.days : {} };
+const keyOf = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-'); };
+const name = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return d.toLocaleDateString(document.documentElement.lang, { weekday: 'short' }); };
+const drunk = (back) => Number(state.days[keyOf(back)]) || 0;
+
+function draw() {
+  const n = drunk(0);
+  let row = 0;
+  for (let back = n >= state.goal ? 0 : 1; drunk(back) >= state.goal; back++) row++;
+  kit.count($('now'), n, { ms: 400 });
+  $('ring').style.setProperty('--p', Math.min(1, n / state.goal));
+  $('of').textContent = n >= state.goal ? 'Goal reached' : `of ${state.goal} glasses`;
+  $('row').textContent = row;
+  $('less').disabled = !n;
+  $('week').dataset.goal = state.goal;
+  $('week').dataset.values = [6, 5, 4, 3, 2, 1, 0].map((b) => `${name(b)} ${drunk(b)}`).join(', ');
+  $('goal').value = state.goal;
+  kit.save(KEY, state);
+}
+const change = (by) => { state.days[keyOf(0)] = Math.max(0, drunk(0) + by); draw(); };
+$('add').addEventListener('click', () => { change(1); if (drunk(0) === state.goal) kit.toast('That is your goal for today'); });
+$('less').addEventListener('click', () => { change(-1); kit.toast('One glass taken back', { undo: () => change(1) }); });
+$('goal').addEventListener('change', (e) => { state.goal = Math.min(30, Math.max(1, Math.round(Number(e.target.value)) || 8)); draw(); });
+draw();
+````

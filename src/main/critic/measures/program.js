@@ -65,9 +65,23 @@ function measure({ request = '', made, source }) {
   if (r.deeds?.some((d) => /internet/.test(d)) && !r.hosts?.length) add(false, 'It goes to the internet', 'Only if the wish cannot be met without; then say so with the option net=HOST.');
   if (r.trial?.stopped) add(true, `The trial was stopped, as it ${r.trial.stopped.replace(/^the program /, '')}`, 'It may only work in the folder that it is given.');
   else if (r.trial && r.trial.code) add(true, `The trial ended with an error (${r.trial.code})`);
+  plain({ request, r, source, add });
   const unused = dead(source || '');
   if (unused.length) add(false, `Not used by anything: ${some(unused, 6)}`, 'Take it out, or use it.');
   return out;
+}
+
+/** What works and still looks as if nobody had cared: what the browser gives by itself, and a window that stays empty. */
+function plain({ request, r, source, add }) {
+  const { files } = split(source || ''), all = [...files.values()].join('\n'), kit = /href\s*=\s*["'][^"']*kit\.css/i.test(all), p = r.page, main = p?.pages[r.main]?.desk || Object.values(p?.pages || {})[0]?.desk;
+  if (!main || /\b(?:plain|bare|unstyled|raw|only|just) (?:html|page|text)\b|\b(?:without|no) (?:css|styles?|styling|design)\b/i.test(request)) return;
+  const game = main.canvases.some((c) => c.w > 200), site = (main.words > 60 || Object.keys(p.pages).length > 1) && !game;
+  if (main.blue?.length) add(false, `Links in the blue of the browser: ${some(main.blue)}`, 'var(--accent-ink), as the kit has it.');
+  if (site && !kit && !/@font-face/.test(all)) add(false, 'Only the typefaces of the system, as on a form of an office', 'The kit (kit.css) with a data-theme that suits the subject.');
+  if (!kit && !/:hover/.test(all) && /<(?:button|a)\b/i.test(all)) add(false, 'Nothing answers when the mouse is over it', ':hover for what can be pressed, or the kit.');
+  if (!game && !main.empty && main.used < 34) add(false, `Only ${main.used} percent of a desktop window are used, the rest is empty`, 'Let it fill the window: what they look at large, numbers and history beside it (main.app), or larger type.');
+  if (p.hollow?.length) add(false, `Still empty after everything was pressed: ${some(p.hollow)}`, 'See whether it works; and begin with an example, or say in its place what will stand there.');
+  if (site && !/<(?:img|svg|canvas|video|picture)\b/i.test(all.replace(/<link\b[^>]*>/gi, ''))) add(false, 'A website without a single picture', 'A .svg file with one line that Bob paints, large in the first screen.');
 }
 
 const rubric = `You are a senior engineer who also knows design, and this goes to a customer today. Look at both pictures (desktop; then phone and in use) and at your own source:

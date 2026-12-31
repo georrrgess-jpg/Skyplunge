@@ -9,6 +9,8 @@ const { hide } = require('../../code/hidden');
 const { split, about, write, reread, unmask, isTest, typeOf, TRY } = require('../program/files');
 const { wants, follows } = require('../program/wishes');
 const { brief, more } = require('../program/brief');
+const kit = late(() => require('../program/kit'));
+const stages = late(() => require('../picture/stage'));
 const page = late(() => require('../program/page'));
 const inPage = require('../program/node-in-page');
 const python = require('../program/python');
@@ -45,11 +47,11 @@ function elsewhere(text) {
 
 /** What can be told without running anything. */
 function check(source, { options = {}, inputs = [] } = {}) {
-  const { files, wrong } = split(source), { kind, main, names, said } = about(files, options), out = [...wrong];
+  const { files: written, wrong } = split(source), { files, wrong: unkind } = kit.dress(written), { kind, main, said } = about(written, options), names = [...files.keys()].filter((n) => !n.startsWith(TRY) && (written.has(n) || !/^kit\.(?:css|js)$/.test(n))), out = [...wrong, ...unkind];
   if (!files.size) return out.length ? out : ['There is no file in it.'];
   if (said && said !== main) out.push(`main=${said}, but there is no such file.`);
   else if (!main) out.push(kind === 'web' ? 'There is no .html file to open.' : 'There is no file to start.');
-  const hosts = hostsOf(options), all = new Map([...files].filter(([n]) => names.includes(n))), beside = new Map([...inputs.map((i) => [i.name, null]), ...all]);
+  const hosts = hostsOf(options), all = new Map([...files].filter(([n]) => names.includes(n))), beside = new Map([...inputs.map((i) => [i.name, null]), ...files]);
   for (const [name, text] of all) {
     for (const problem of precise.check(name, text, { files: beside })) out.push(`${name} ${problem}`);
     for (const [re, what] of EMPTY) { const m = re.exec(text); if (m) out.push(`${name} line ${text.slice(0, m.index).split('\n').length}: ${what}.`); }
@@ -172,10 +174,23 @@ async function tests({ files, names, dir, main, run, signal, may, electron }) {
   return sum;
 }
 
+/** Cuts the paper round each painted drawing away, which only a window can measure. Where that fails it stays as wide as it was. */
+async function trim(files, crop, signal) {
+  if (!crop.length) return;
+  let stage;
+  try {
+    stage = await stages.open({ signal });
+    await stage.show(crop.map((n) => files.get(n).replace('<svg ', '<svg data-crop ')).join(''), { w: 800, h: 800 });
+    const boxes = await stage.ask(`(${require('../motion/play').cropped})()`);
+    crop.forEach((n, i) => { if (boxes[i]) files.set(n, files.get(n).replace(/viewBox="[^"]*"/, `viewBox="${boxes[i]}"`)); });
+  } catch (e) { if (signal?.aborted) throw e; console.error('Drawings of a page:', e.message); } finally { await stage?.close?.(); }
+}
+
 async function make({ source, title, options, dir, signal, step = () => {}, run, ask, inputs = [], project = null }) {
-  const { files, lost } = unmask(split(source).files, project), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), lab = path.join(dir, 'lab'), electron = tool.electron(); // it is run in the lab, so that what is handed over is what was read and nothing that it made of itself
+  const { files: written, lost } = unmask(split(source).files, project), { files, crop } = kit.dress(written), { kind, main, names } = about(files, options), at = path.join(dir, 'files'), lab = path.join(dir, 'lab'), electron = tool.electron(); // it is run in the lab, so that what is handed over is what was read and nothing that it made of itself
   const report = { kind, main, source: null, page: null, tests: null, trial: null, hosts: hostsOf(options) }, notes = [], tells = [], said = [];
   let pictures = [];
+  if (tool.electron()) await trim(files, crop, signal);
   if (lost.length) tells.push(`Your key isn’t in ${lost.join(' and ')} any more. Put it in again where it says “left out”.`);
   write(files, at);
   write(files, lab);
@@ -230,7 +245,7 @@ async function make({ source, title, options, dir, signal, step = () => {}, run,
     if (report.deeds.length) tells.push(`Good to know before you start it: it ${report.deeds.join(', and ')}.`);
   }
 
-  const lines = names.reduce((n, f) => n + files.get(f).split('\n').length - 1, 0), order = [main, ...names.filter((n) => n !== main)];
+  const lines = names.filter((n) => written.has(n)).reduce((n, f) => n + files.get(f).split('\n').length - 1, 0), order = [main, ...names.filter((n) => n !== main)];
   return {
     files: [...order.map((n) => ({ path: path.join(at, ...n.split('/')), folder: path.posix.dirname(n) === '.' ? '' : path.posix.dirname(n), what: n === main ? { web: 'open this one', script: 'the script', tool: 'the program' }[kind] : '' })), ...guests.map((i) => ({ path: path.join(at, i.name), folder: '', what: i.what || '' }))],
     pictures, report, notes, tells, words: hide(said.join('\n\n')),
