@@ -152,3 +152,17 @@ test('what background jobs hand over is set the same way, with the title once an
   assert.match(unzip(word(doc)).text('word/_rels/document.xml.rels'), /example\.org/);
   assert.equal(setIn({ ...p, text: '```\ncode\n```' }), null, 'code is left to the plain way');
 });
+
+test('short lists to tick stand side by side, and what is paid is no balance of nothing', () => {
+  const list = (n, k) => `== check | List ${n}\n${Array.from({ length: k }, (_, i) => `- Thing ${i + 1}`).join('\n')}`;
+  const { doc, bad } = build(`type: form\ntitle: Packing\n\n${[list(1, 6), list(2, 7), list(3, 5), list(4, 4)].join('\n\n')}\n\n## After\nWords.`, { request: '' });
+  assert.deepEqual(bad, []);
+  const both = doc.blocks.find((b) => b.kind === 'check');
+  assert.deepEqual(both.beside.map((l) => l.length), [2, 2]);
+  assert.equal((unzip(word(doc)).text('word/document.xml').match(/<w14:checkbox>/g) || []).length, 22, 'each box once');
+  const one = build(`type: form\ntitle: Packing\n\n${list(1, 6)}`, { request: '' }).doc.blocks[0];
+  assert.equal(one.beside, undefined);
+  const items = (paid) => build(`type: receipt\ntitle: Receipt\ncurrency: €\n\n== items\n| Item | Price\n| Bike | 180\npaid: ${paid}`, { request: '' }).doc.blocks.find((b) => b.kind === 'items').sums.map((x) => `${x.label} ${x.value}`);
+  assert.deepEqual(items(180), ['Total €180.00', 'Paid €180.00']);
+  assert.deepEqual(items(80), ['Total €180.00', 'Already paid -€80.00', 'Balance due €100.00']);
+});

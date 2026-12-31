@@ -73,6 +73,8 @@ async function make({ source, title, options = {}, dir, signal, step = () => {},
   });
   if (laid) { doc.pagesSeen = laid.pages; files.push({ path: pdf, name: `${base}.pdf`, what: `${NAMES[doc.type] || 'the document'}, ${laid.pages} page${laid.pages === 1 ? '' : 's'}, to send or to print` }); } else notes.push('There is no PDF this time.');
   const docx = path.join(dir, 'document.docx');
+  // Word breaks lines a little otherwise: where the last page is nearly full it gets some air, so that nothing slips onto one more.
+  if (laid?.last > 0.84) Object.assign(doc, { tight: laid.tight * 0.95, snug: true });
   fs.writeFileSync(docx, word(doc, { art }));
   files.push({ path: docx, name: `${base}.docx`, what: 'the same for Word, to go on writing' });
   if (laid && ready.render) {

@@ -66,6 +66,7 @@ function onePage(p) {
   if (hit.length) add(`${quote(hit[0][0])} and ${quote(hit[0][1])} run into each other${hit.length > 1 ? `, and ${hit.length - 1} more` : ''}`, 'Give each its own room; let the layout flow in one column instead of placing by hand', true);
   // Something lies over the face of a drawing, or over much of a hero.
   for (const k of p.keeps || []) {
+    if (k.face && k.away > 0.14) add(`The edge of the page cuts off ${Math.round(k.away * 100)}% of the face or main part of the ${k.name}`, 'Move it in; feet and tails may be cut, faces not');
     if (k.covered < (k.face ? 0.1 : 0.2)) continue;
     add(`${k.by === 'words' ? 'Words lie' : `“${k.by}” lies`} over ${Math.round(k.covered * 100)}% of ${k.face ? `the face or main part of the ${k.name}` : `what matters in the drawing (${k.name})`}`, `Move it${roomFor(p, k)}, or move the ${k.face ? k.name : 'drawing'}`, k.face);
   }

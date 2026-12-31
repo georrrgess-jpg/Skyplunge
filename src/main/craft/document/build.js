@@ -78,6 +78,15 @@ function build(source, { options = {}, request = '', us = false } = {}) {
     }
     if (b.kind === 'recipe' && (!b.items.some((i) => !i.ordered) || !b.items.some((i) => i.ordered))) bad.push(`${at(b)}a recipe needs ingredients ("- 200 g | flour") and steps ("1. …")`);
   }
+  // Several short lists to tick, one after the other, stand in two columns: a packing list is one page and not two.
+  for (let i = 0; i < blocks.length && size && size[0] > 450; i++) {
+    let n = i;
+    while (blocks[n]?.kind === 'check' && blocks[n].args[0] && blocks[n].items.every((x) => plain(x.parts.join(' ')).length < 42)) n++;
+    const run = blocks.slice(i, n), high = (l) => l.reduce((k, b) => k + b.items.length + 1.8, 0);
+    if (run.length < 2 || high(run) < 14) { i = Math.max(i, n - 1); continue; }
+    const at = run.map((_, k) => k).slice(1).sort((a, b) => Math.max(high(run.slice(0, a)), high(run.slice(a))) - Math.max(high(run.slice(0, b)), high(run.slice(b))))[0];
+    blocks.splice(i, run.length, { ...run[0], args: [], items: run.flatMap((b) => b.items), beside: [run.slice(0, at), run.slice(at)] });
+  }
   doc.sides = blocks.some((b) => b.kind === 'h' && b.how.includes('side'));
   if (type === 'letter' && !head.to && !head.from) bad.push('a letter needs from: and to:, with [[…]] for what is not known');
   if (/lorem ipsum|\bTODO\b|\bTBD\b|xxx+/i.test(source)) bad.push('write out what is not finished, or [[what is missing]] where only they can know it');

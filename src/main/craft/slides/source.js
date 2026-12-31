@@ -22,7 +22,7 @@ function parse(source) {
     const line = raw.replace(/\t/g, '  ').trimEnd(), at = `line ${n + 1}`;
     const head = /^={2,}\s*([\w-]+)\s*=*$/.exec(line);
     if (head) {
-      slide = { layout: head[1].toLowerCase(), line: n + 1, groups: [], items: [], rows: [], notes: '' };
+      slide = { layout: ({ closing: 'close', end: 'close', thanks: 'close', title: 'cover', section_title: 'section' })[head[1].toLowerCase()] || head[1].toLowerCase(), line: n + 1, groups: [], items: [], rows: [], notes: '' };
       slides.push(slide);
       group = last = null;
       noting = false;

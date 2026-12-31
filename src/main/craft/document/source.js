@@ -151,7 +151,10 @@ function reckon(b, { show, words }) {
     if (/\b(?:included|incl\.?|enthalten|inkl\.?|compris\w*|incluido|incluso)\b/i.test(t)) { within = cent(net - net / (1 + k)); sums.push({ label: `${words.included} ${of} ${naming(t, words.tax)}`, value: show(within), quiet: true }); } else { const by = cent(net * k); total = cent(total + by); put(`${naming(t, words.tax)} ${of}`, by); }
   }
   const label = b.fields.total || words.total;
-  if (b.fields.paid) { const by = cent(amount(b.fields.paid) || 0); put(label, total); put(words.paid, -by); total = cent(total - by); put(words.due, total, true); } else put(label, total, true);
+  if (b.fields.paid) { const by = cent(amount(b.fields.paid) || 0); put(label, total);
+    // All of it is paid: then that is the line that counts, and not a balance of nothing.
+    if (by === total && by > 0) { put(words.settled || words.paid, by, true); } else { put(words.paid, -by); total = cent(total - by); put(words.due, total, true); }
+  } else put(label, total, true);
   sums.sort((x, y) => (x.quiet || 0) - (y.quiet || 0));
   return { head, rows: out, nums, sums, total };
 }

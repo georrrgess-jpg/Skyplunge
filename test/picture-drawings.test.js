@@ -30,6 +30,8 @@ test('drawings and photographs in a source', () => {
   const ids = [...d.pages[0].html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(ids).size, ids.length, 'two drawings do not take each other’s colours');
   assert.match(read(page('<draw of="quarterly tax"/>')).wrong.join(), /no drawing of “quarterly tax”.*cat dog/);
+  assert.match(read('<page fonts="Bagel Sans + Onest">a</page>').wrong.join(), /“Bagel Sans” is not on this PC/);
+  assert.deepEqual(read('<page fonts="Georgia + Segoe UI">a</page>').wrong, []);
   assert.match(read(page('<photo>')).wrong.join(), /needs of=/);
   assert.match(read(page('<draw of="dog" onload="x()"/>')).wrong.join(), /onload/);
 });
@@ -58,6 +60,8 @@ test('something over a face is found, and so is a letter over a dark spot; a bad
   const made = await make('<draw class="dog" of="brown dog"/><h1 class="margin t2">Out</h1><div class="badge" data-layer="Price"><p class="t4">12</p></div>'), free = score(made);
   assert.ok(!free.findings.some((f) => /lies over|gets lost/.test(f.what)), JSON.stringify(free.findings));
   assert.ok(made.seen[0].keeps[0].covered < 0.02);
+  const cut = score(await make('<draw class="dog" of="brown dog" style="right:-40cqmin"/><h1 class="margin t2">Out</h1>'));
+  assert.ok(cut.findings.some((f) => /edge of the page cuts off \d+% of the face/.test(f.what)), JSON.stringify(cut.findings));
   const lost = score(await make('<draw class="dog" of="brown dog" style="right:-26cqmin"/><div class="margin"><p class="t5" style="margin-top:52cqmin">Walks in the park with Mia</p></div>'));
   assert.ok(lost.findings.some((f) => /gets lost/.test(f.what)), JSON.stringify(lost.findings));
 });

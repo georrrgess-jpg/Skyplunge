@@ -101,7 +101,8 @@ const KEEP = 40;
 const extOf = (data) => /^data:image\/(\w+)/.exec(data)?.[1].replace('jpeg', 'jpg') || '';
 
 /** @returns { data: Buffer, ext, w, h, credit, page } or null */
-async function photo(words, { ctx, signal, wide = true, taken = new Set() }) {
+async function photo(asked, { ctx, signal, wide = true, taken = new Set() }) {
+  const words = String(asked).replace(/\S+@\S+|\+?\d[\d ()/-]{5,}|https?:\/\/\S+/g, ' ').trim(); // nothing of theirs goes along to a collection
   const key = `${wide ? 'w' : 'h'}|${String(words).toLowerCase().trim()}`, had = chosen.get(key);
   if (had && !taken.has(had.page)) { taken.add(had.page); return had; }
   const { finder, pictures } = ctx?.parts?.refs?.inside || {};

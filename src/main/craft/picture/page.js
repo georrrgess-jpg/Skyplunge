@@ -12,6 +12,8 @@ const { drawn, scene, list } = late(() => require('../pictures'));
 
 const HTML = new Set('page div section article header footer main aside figure figcaption h1 h2 h3 h4 h5 h6 p span strong em b i u s small sup sub br hr ul ol li dl dt dd blockquote img table thead tbody tr th td time mark shape qr draw photo month'.split(' '));
 const SVG = new Set('svg g path circle ellipse rect line polyline polygon text tspan textpath defs lineargradient radialgradient stop clippath mask pattern use symbol marker title desc filter fegaussianblur feoffset feblend fecolormatrix fecomposite feflood femerge femergenode feturbulence fedisplacementmap femorphology fedropshadow fecomponenttransfer fefuncr fefuncg fefuncb fefunca'.split(' '));
+// What every Windows has besides the typefaces of the kit.
+const WINDOWS = /^(?:arial(?: black| narrow)?|bahnschrift.*|calibri.*|cambria.*|candara.*|cascadia.*|comic sans ms|consolas|constantia|corbel.*|courier new|ebrima|franklin gothic.*|gabriola|gadugi|georgia|impact|ink free|javanese text|leelawadee ui|lucida.*|malgun gothic|marlett|microsoft .*|mingliu.*|mongolian baiti|ms .*|myanmar text|nirmala.*|palatino linotype|segoe .*|simsun.*|sitka.*|sylfaen|symbol|tahoma|times new roman|trebuchet ms|verdana|webdings|wingdings|yu gothic.*|sans-serif|serif|monospace|system-ui)$/i;
 const VOID = new Set(['br', 'hr', 'img', 'draw', 'photo', 'month']);
 const COMMON = /^(?:class|id|style|lang|dir|title|role|alt|name|data-[\w-]+|aria-[\w-]+)$/;
 const OWN = {
@@ -106,6 +108,7 @@ function read(source) {
       page = { attrs, html: '' };
       stack = ['page'];
       if (attrs.size && !sizeOf(attrs.size)) say(`there is no size “${attrs.size}”; use a name such as portrait, story, a4, or 1200x800, or 210x297mm`);
+      for (const f of (attrs.fonts || '').split(/\s*\+\s*/).filter(Boolean)) if (!Object.keys(kit.FONTS).some((k) => k.toLowerCase() === f.toLowerCase()) && !WINDOWS.test(f)) say(`the typeface “${f}” is not on this PC; there are ${Object.keys(kit.FONTS).join(', ')}`);
       if (attrs.palette && !Object.hasOwn(kit.PALETTES, attrs.palette)) say(`there is no palette “${attrs.palette}”; there are ${Object.keys(kit.PALETTES).join(', ')}`);
       continue;
     }

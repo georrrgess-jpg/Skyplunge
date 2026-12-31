@@ -109,9 +109,10 @@ function word(d, { art = {}, at = Date.now() } = {}) {
       return GAPLINE(10) + table([one, 34, one], rows) + GAPLINE(4);
     },
     // Boxes that Word itself ticks.
-    check: (b, w) => {
+    check: (b, w, narrow = false) => {
+      if (b.beside) return table([w / 2, w / 2], [b.beside.map((l) => ({ x: l.map((x) => BLOCK.check(x, w / 2, true)).join('') }))]) + GAPLINE(8);
       const box = '<w:sdt><w:sdtPr><w14:checkbox><w14:checked w14:val="0"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox></w:sdtPr><w:sdtContent>' + `<w:r><w:rPr><w:rFonts w:ascii="MS Gothic" w:eastAsia="MS Gothic" w:hAnsi="MS Gothic" w:hint="eastAsia"/><w:color w:val="${k.accent}"/></w:rPr><w:t>☐</w:t></w:r></w:sdtContent></w:sdt>`;
-      const one = (i) => para(`${box}${TAB}${i.parts.length > 1 ? `${text(i.parts[0], { b: true })}${run(' ')}${text(i.parts.slice(1).join(' '))}` : text(i.parts[0])}`, { left: 20, hang: 20, tabs: [['left', 20]], after: 4 }), pair = b.items.length > 5 && b.items.every((i) => plain(i.parts.join(' ')).length < 42), mid = Math.ceil(b.items.length / 2);
+      const one = (i) => para(`${box}${TAB}${i.parts.length > 1 ? `${text(i.parts[0], { b: true })}${run(' ')}${text(i.parts.slice(1).join(' '))}` : text(i.parts[0])}`, { left: 20, hang: 20, tabs: [['left', 20]], after: 4 }), pair = !narrow && b.items.length > 5 && b.items.every((i) => plain(i.parts.join(' ')).length < 42), mid = Math.ceil(b.items.length / 2);
       return `${b.args[0] ? para(text(b.args[0]), { style: 'Heading3' }) : ''}${pair ? table([w / 2, w / 2], [[{ x: b.items.slice(0, mid).map(one).join('') }, { x: b.items.slice(mid).map(one).join('') }]]) + GAPLINE(8) : b.items.map(one).join('')}`;
     },
     fill: (b, w) => {
@@ -129,7 +130,7 @@ function word(d, { art = {}, at = Date.now() } = {}) {
       if (!i?.data) return '';
       const own = i.svg && i.name !== 'picture', said = [b.fields.caption && text(b.fields.caption), i.credit && run(i.credit)].filter(Boolean).join(run('  ')), cap = said ? para(said, { style: 'Caption', before: 3, after: 12 }) : '', alt = plain(b.fields.caption || i.name || '');
       if (b.place === 'left' || b.place === 'right') return para(floating(i, w * 0.38, w * 0.3, b.place, alt) + (said || ''), said ? { style: 'Caption', after: 0 } : { after: 0 });
-      const big = b.place === 'small' ? [w * 0.46, w * 0.26] : [w, w * 0.42];
+      const big = b.place === 'small' ? [w * 0.46, w * 0.26] : [w, w * (d.snug ? 0.37 : 0.42)];
       if (own) { const hh = Math.min(b.place === 'small' ? big[1] : d.wide * 0.3, (big[0] * i.h) / i.w); return para(inlinePic(i, (hh * i.w) / i.h, hh, alt, false), { align: 'center', before: 6, after: 4, keep: !!cap }) + cap; }
       return para(inlinePic(i, big[0], big[1], alt), { before: 6, after: cap ? 0 : 14, keep: !!cap, ...(b.place === 'small' && { align: 'center' }) }) + cap;
     },

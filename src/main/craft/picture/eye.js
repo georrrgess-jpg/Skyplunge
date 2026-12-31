@@ -106,10 +106,10 @@ function look() {
   });
   for (const [el, face] of [...[...page.querySelectorAll('[data-keep]')].map((e) => [e, true]), ...heroes.map((e) => [e, false])]) {
     const all = face ? [el] : [...el.querySelectorAll('svg')], boxes = all.map((e) => e.getBoundingClientRect()), l = Math.min(...boxes.map((b) => b.left)), t = Math.min(...boxes.map((b) => b.top)), r = Math.max(...boxes.map((b) => b.right)), b = Math.max(...boxes.map((x) => x.bottom)), whole = face ? el.parentElement : el, by = new Map();
-    let seen = 0, hidden = 0, mid = 0, gone = 0;
+    let out = 0, seen = 0, hidden = 0, mid = 0, gone = 0;
     for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) {
       const x = l + ((i + 0.5) / 24) * (r - l), y = t + ((j + 0.5) / 24) * (b - t);
-      if (!inView(x, y)) continue;
+      if (!inView(x, y)) { out++; continue; }
       const stack = document.elementsFromPoint(x, y), own = stack.findIndex((e) => whole.contains(e) && (e.ownerSVGElement ? e.tagName !== 'svg' : false));
       if (own < 0) continue;
       const upper = i > 3 && i < 20 && j < 14; // where the face of a figure is, most of the time
@@ -122,7 +122,7 @@ function look() {
       const who = over ? name(over.closest('[data-layer]') || over) : 'words';
       by.set(who, (by.get(who) || 0) + 1);
     }
-    if (seen > 20) keeps.push({ face, name: face ? el.dataset.keep : name(el), x: l, y: t, w: r - l, h: b - t, covered: face || mid < 20 ? hidden / seen : Math.max(hidden / seen, gone / mid), by: [...by].sort((p, q) => q[1] - p[1])[0]?.[0] || '' });
+    if (seen > 20) keeps.push({ face, name: face ? el.dataset.keep : name(el), x: l, y: t, w: r - l, h: b - t, away: out / 576, covered: face || mid < 20 ? hidden / seen : Math.max(hidden / seen, gone / mid), by: [...by].sort((p, q) => q[1] - p[1])[0]?.[0] || '' });
   }
   for (const t of out) delete t.el;
   return { w: P.width, h: P.height, texts: out, keeps, pictures, codes, things, over: [page.scrollWidth > P.width + 2, page.scrollHeight > P.height + 2] };
