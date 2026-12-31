@@ -105,6 +105,17 @@ function follow(text, c) {
         }
       }
     }
+    // "The lasagna is going to need a bit longer, another 5 minutes": an amount of more, a timer by its name, and only small words around
+    m = /(?:^|[\s,])((?:about |another |an extra |an? additional )*(?:\d+(?:\.\d+)?|half an|an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|a couple(?: of)?|a few)(?: more| extra)? ?(?:minutes?|mins?|seconds?|secs?|hours?)(?: more| extra| longer)?)(?=$|[\s,])/i.exec(s);
+    if (m && /\b(?:more|longer|extra|another|additional)\b/i.test(s) && !/\b(?:less|earlier|sooner|shorter|don't|every|new|set|start)\b/i.test(s) && (ms = more(m[1].replace(/^(?:about )?(?:another |an extra |an? additional )/i, '')))) {
+      const rest = telling(`${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`).filter((w) => !LONGER.has(w));
+      if (rest.length && (f = which(rest.join(' '), ['timer'])) && !f.bare) return on(f, does('add', ms));
+    }
+    // "Which one is first", "which timer goes off next"
+    if (!c.running && /^(?:which|what)(?: one| timer)?(?: of (?:them|those|these))? (?:is|goes off|rings?|will (?:be|ring|go off)|comes|finishes|ends|needs to come out)(?: (?:done|ready|up|finished|over))? (?:first|next|soonest)$/i.test(s) && hand.latest()?.kind === 'timer') {
+      const all = hand.all('timer').filter((e) => e.time).sort((a, b) => a.time - b.time);
+      if (all.length > 1) return { first: true, run: () => all[0].can.ask() };
+    }
     // "How long left", with a timer going and nothing newer that it could be about
     if (!c.running && /^how (?:long|much (?:longer|time|more time))(?: (?:is|have i|do i have|is there|is it))?(?: (?:left|to go|remaining|got left|got))?(?: (?:on|for) (?:it|that))?$/i.test(s) && hand.latest()?.kind === 'timer') return { first: true, run: () => hand.latest('timer').can.ask() };
     // "How long on the eggs", "when is the pasta done", "how long does the bread still need"
@@ -151,6 +162,10 @@ function follow(text, c) {
   };
   const lists = () => {
     let m, f;
+    if (/^how many(?: (?:things|items))?(?: (?:is|are|was|were) (?:that|there|those|it|left)(?: (?:on (?:it|there|the list)|now|altogether|in all|in total|left))*| (?:do i have|have i got|are on (?:it|the list|there)))$/i.test(s) && hand.latest()?.kind === 'list') {
+      const e = hand.latest(), open = e.items.filter((i) => !e.ticked?.(i)).length;
+      return { first: true, run: () => (e.items.length === open ? `${open === 1 ? 'One thing' : `${open} things`}.` : `${e.items.length}, and ${open} of them still to do.`) };
+    }
     const all = hand.all('list'), now = hand.latest('list'), shopping = (only) => all.find((e) => /shop|grocer/i.test(e.name) && (!only || e.items.length));
     // "What do I need to buy", "what's on the packing list", "read the whole thing"
     if (/^what (?:do|else do) (?:i|we)(?: still)? (?:need|have) to (?:buy|get)(?: from the (?:shop|store|supermarket))?$|^what do (?:i|we)(?: still)? need (?:from|at) the (?:shop|shops|store|supermarket)$|^what(?:'s| is) (?:there )?to (?:buy|get)$/i.test(s) && shopping(true)) return { first: true, run: () => shopping(true).can.ask() };
@@ -187,7 +202,7 @@ function follow(text, c) {
     // "And mozzarella too", "put coffee on there as well", "oh and eggs", "don't forget the bin bags"
     const soon = c.now() - now.at < 2 * 60e3;
     m = /^(?:add|put|stick|write|throw|pop|get) (.+?) (?:on|to|onto|in|down)(?: (?:there|it|that|this|the list))?(?: as well| too| also)*$/i.exec(s);
-    const added = m || (soon && (/^(?:(?:oh|ah|and|also),? )*don't forget (?:the |some )?(.+)$/i.exec(s) || /^(?:(?:oh|ah),? )?(?:and|plus|also)(?: also)? (?:some |the )?(.+)$/i.exec(t) || /^(?:we|i) (?:also|still) need (?:some )?(.+)$/i.exec(s) || (ALSO.test(s) && /^(?:add )?(.+)$/i.exec(s))));
+    const added = m || (soon && (/^(?:(?:oh|ah|and|also),? )*don't forget (?:the |some )?(.+)$/i.exec(s) || /^(?:(?:oh|ah),? )?(?:and|plus|also)(?: also)? (?:some |the )?(.+)$/i.exec(t) || /^(?:we|i) (?:also|still) need (?:some )?(.+)$/i.exec(s) || (ALSO.test(s) && /^(?:add )?(.+)$/i.exec(s)) || (c.now() - now.at < 60e3 && hand.latest()?.id === now.id && !PROGRAM.test(s) && /^add (?!(?:it|that|this|them|these|those|me|my|your|an?|the|another|one|two|up|in|on|to)\b)((?:[\p{L}'-]+,? ?){1,5})$/iu.exec(s))));
     if (added) {
       const what = added[1].replace(ALSO, '').replace(ALSO, '').trim(), texts = thing(what, c, now) && answers(what);
       if (texts?.length) return { run: () => now.can.more(texts) };
@@ -195,12 +210,16 @@ function follow(text, c) {
     return null;
   };
   const notes = () => {
+    const near1 = hand.latest();
     let m = /^(?:change|make|edit|update|correct) (?:the |my |that )(?:sticky )?note(?: (?:to|say|so it says|to say|read))+ (.+)$/i.exec(s) || /^(?:the |my )?note should (?:say|read|be) (.+)$/i.exec(s), f;
     const note = hand.all('note')[0];
     if (m && note) {
       const all = hand.all('note').filter((e) => e.open);
       if (all.length < 2 || note.at) return { first: true, run: () => note.can.set(m[1].replace(/^["“'](.*)["”']$/, '$1')) };
     }
+    // "Add his number 555 to it", "also write bring cash"
+    m = near1?.kind === 'note' && (/^(?:add|put|write|jot down|stick) (.{2,120}?) (?:to|on|onto|in) (?:it|that|there|the note|my note|that note)(?: too| as well)?$/i.exec(s) || /^(?:and )?(?:also |then )+(?:write|add|put|note)(?: down| on it| there)? (.{2,120})$/i.exec(s));
+    if (m) return { run: () => near1.can.more([m[1]]) };
     m = /^(?:what does (?:the|my|that) note say|read (?:me )?(?:the|my|that) note|what(?:'s| is) on (?:the|my) note)$/i.exec(s);
     if (m && note) return { first: !!note.open, run: () => note.can.ask() };
     const near2 = hand.latest(), swap = near2?.kind === 'note' && change(s);
@@ -239,6 +258,12 @@ function follow(text, c) {
     const fresh = c.now() - e.at < 3 * 60e3;
     if (/^(?:when|what time) (?:was|is|were) (?:that|it)(?: again| for| set for)*$|^(?:when|what time) (?:did i say|did you say|again)$/i.test(s) && e.can.ask && [...CLOCKED, 'event', 'countdown'].includes(e.kind)) return { run: () => e.can.ask() };
     if (/^(?:i (?:don't|do not) (?:need|want) (?:that|it|this)(?: (?:any ?more|after all|now|one))?|(?:you can )?(?:forget|drop|scrap|cancel|delete|remove|lose) (?:about )?(?:that|it|this)(?: (?:again|one|then))*|don't(?: do (?:that|it))?|please don't|(?:no,? )?on second thought,? (?:no|don't|leave it))$/i.test(s) && fresh && e.can.remove && e.made) return { run: () => e.can.remove() };
+    // "Hmm, better 6:15", "let's say Monday", "quarter past would be nicer"
+    if (fresh && e.can.set && (CLOCKED.includes(e.kind))) {
+      const m = /^(?:(?:hmm+|or|well|no|maybe)[, ]+)*(?:better|rather|let's (?:say|do|make it)|i'd (?:rather|prefer)|make (?:it|that)|more like|say)(?: (?:at|to|have it at|do))? (.{1,30}?)(?: (?:instead|then|please))?$/i.exec(t) || /^(.{1,30}?) (?:would be|is|sounds?) (?:better|nicer|best)$/i.exec(t);
+      const value = m && m[1].replace(/^(?:at|for) /i, ''), long = value && e.kind === 'timer' && /\d|minute|hour|second/i.test(value) && lengthOf(value);
+      if (long || (value && e.kind !== 'timer' && e.can.reads?.(value))) return { run: () => e.can.set(long || value) };
+    }
     if (e.can.change && fresh) { const swap = change(s) || level(s); const run = swap && e.can.change(swap, true); if (run) return { run: () => e.can.change(swap) }; }
     if (e.kind === 'file' && /^(?:open|show me) (?:it|that)$/i.test(s) && e.can.open) return { run: () => e.can.open() };
     if (e.can.answer) { const said = e.can.answer(s); if (said) return { first: c.now() - e.at < 90e3, run: async () => said }; }
@@ -266,6 +291,8 @@ function follow(text, c) {
 
 /** Every way to cut it in two, the longest first part first. */
 const splits = (s) => { const w = s.split(' '); return w.slice(1).map((_, i) => [w.slice(0, w.length - 1 - i).join(' '), w.slice(w.length - 1 - i).join(' ')]); };
+// What people say around "five more minutes", which names nothing.
+const LONGER = new Set(telling('need needs needed want wants think longer bit little going gonna cook cooking bake baking still quite there done ready enough time timer take takes extra additional will ll about so but because looks look seems like okay give let leave oven stove yet isn\'t aren\'t not'));
 const NUMS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const amount = (w) => NUMS[w.toLowerCase()] || (/^\d{1,3}$/.test(w) ? Number(w) : 0);
 /** Whether these words name this thing on a list. */
@@ -294,6 +321,8 @@ function change(s) {
 const level = (s) => { const m = /^(?:it's |on |in |at |the )*([a-z]{3,12}) (\d{1,4}|[a-z])$/i.exec(s); return m ? { from: m[1], to: `${m[1]} ${m[2]}`, after: true } : null; };
 
 // What begins like this is a wish of its own and no thing for a list.
+// "Add borders", "add a row": what is added to a document or a picture, and not to a list.
+const PROGRAM = /\b(?:rows?|columns?|cells?|tables?|borders?|comments?|pages?|numbers?|numbering|headings?|headers?|footers?|footnotes?|titles?|captions?|bullets?|bullet points|lines?|paragraphs?|sections?|slides?|charts?|graphs?|shapes?|pictures?|images?|photos?|links?|hyperlinks?|text|words?|spac(?:es?|ing)|margins?|emphasis|colou?rs?|shadows?|effects?|filters?|layers?|animations?|transitions?|formulas?|people|friends?|contacts?|attendees|guests|guides?|music|songs?|tracks?|events?|tasks?|notes?|widgets?|columns|breaks?|references|citations?|sources?|dates?|times?|tags?|labels?|emojis?|punctuation|commas?|quotes?|details?|more|tests?|files?|folders?|attachments?|signatures?|subtitles?|everything|all)\b/i;
 const DEED = /^(?:(?:the )?one (?:before|more|after)|again|open|close|play|pause|stop|start|set|turn|show|tell|find|search|google|send|write|make|create|remind|call me|go|switch|mute|read|what|when|where|who|why|how|is|are|do|does|did|can|could|would|will|the same|then|now|to|in|on|at|for|with|not|no|yes|that|this|it|if|also|please|delete|remove|take|move|copy|save|check|click|scroll|press|type|print|download|change|summari[sz]e|translate|minimi[sz]e|maximi[sz]e|remember|forget|undo)\b/i;
 const thing = (what, c, e) => !DEED.test(what) && what.split(' ').length < 7 && !/\b(?:timer|alarm|reminder|minutes?|hours?|o'clock|tomorrow|volume|window|tab|email)\b/i.test(what) && !c.named?.(what) && !!e;
 

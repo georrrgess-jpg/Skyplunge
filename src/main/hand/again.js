@@ -36,6 +36,12 @@ function again(text, { last = null, answered = null } = {}) {
     m = /^(?:and |also |now )*(?:what about |how about )?(?:some |any )?(.{3,40}?) (?:there|around there|nearby|near there|for (?:it|that))(?: too| as well)?$/i.exec(s);
     if (m && w && !/^(?:is|are|do|put|go|look|open|click|stay|get|over|what|how|who|why)\b/i.test(m[1])) out.push(go(`${m[1]} in ${w[3]}`));
     m = /^(?:and |now |do |then )*(?:the same|same(?: thing| search)?|that) (?:for|with|in|to) (.{2,40})$/i.exec(s) || (w && /^(?:and |what about |how about )+(?:for |to |in )?(\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)?)$/u.exec(s));
+    // "Now for rye bread", "try rye bread instead": another thing of the same sort takes its place, as far as that sort can be told
+    const other = !m && (/^(?:and |now |then |ok(?:ay)? )*(?:for|try|look (?:for|up)|find|search(?: for)?) (.{2,40}?)(?: instead| now| too| as well)?$/i.exec(s) || /^(.{2,40}?) instead$/i.exec(s));
+    if (other && (/^\W*(?:and|now|then|ok(?:ay)?)\b/i.test(text) || /(?:instead|too|as well)$/i.test(s)) && !/\b(?:pictures?|images?|photos?|videos?|clips?|show|open|it|that|them|this|here)\b/i.test(other[1])) {
+      const kind = /^(?!.*\b(?:in|at|to|from|near)\b)[^\s].* (tutorials?|recipes?|reviews?|lessons?|songs?|music|trailers?|courses?|tips|ideas|instructions|prices?|jobs|images|videos)$/i.exec(q), what = other[1].replace(/^(?:some |the )/i, '');
+      out.push(go(kind && !new RegExp(`\\b${kind[1]}\\b`, 'i').test(what) ? `${what} ${kind[1]}` : what));
+    }
     if (m) out.push(go(w ? `${w[1]} ${w[2]} ${name(m[1])}` : `${q} ${name(m[1])}`));
     if (/^(?:and |just |now )*(?:show me |i want |give me |only |as |the )*(?:pictures?|images?|photos?)(?: (?:of (?:it|that|them)|instead|only|please|then))*$/i.test(s)) out.push(`search for pictures of ${q}`);
     if (/^(?:and |just |now )*(?:show me |i want |give me |only |as |the )*(?:videos?|clips?)(?: (?:of (?:it|that|them)|instead|only|about (?:it|that)))*$/i.test(s)) out.push(`search youtube for ${q}`);

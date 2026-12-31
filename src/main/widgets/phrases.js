@@ -49,7 +49,9 @@ function lookIn(text) {
   const got = end && readLook(end[1]);
   if (got) [rest, look] = [rest.slice(0, end.index).trim(), got];
   const front = rxi`^(${MAKE}(?: me)?(?: up)? (?:an? |the |my |another )?(?:new )?)(${COLOUR}|big|large|small|dark|light|see[- ]?through) (?=\\w)`.exec(rest);
-  const c = front && readLook(front[2]);
+  // What goes onto a list keeps its colour: "add orange juice to my shopping list" is not an orange list with juice.
+  const thing = front && /^add\b/i.test(front[1]) && /\b(?:to|on|onto) (?:the |my |our |a )?(?:[\p{L}-]+ ){0,3}list\b/iu.test(rest.slice(front[0].length));
+  const c = front && !thing && readLook(front[2]);
   if (c) [rest, look] = [front[1] + rest.slice(front[0].length), { ...look, ...c }];
   // "... list in blue called Trip", "... note with a handwritten font that says ..."
   const mid = !c && !got && /^(.{0,60}?\b(?:(?:check ?-?)?list|note|sticky|card|widget|counter|tracker|countdown)) ((?:in|with|using) .{3,70}?),? ((?:called|named|titled|with|containing|including|that|saying|for|to) .+)$/i.exec(rest);

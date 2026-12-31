@@ -219,3 +219,13 @@ test('a sentence that points back and goes to the model takes one short line alo
   assert.equal(newest().length, 1);
   assert.ok(newest()[0].length < 340 && /list "Shopping list"/.test(newest()[0]), newest()[0]);
 });
+
+test('what was still sent away in fresh talk: more time in passing, a better time, one more thing, how many', async (t) => {
+  const { say, fresh } = await ready(t);
+  const asks = async (all) => { fresh(); for (const [text, re] of all) assert.match(String(await say(text)), re, text); };
+  await asks([['set a timer for 25 minutes for the lasagna', /./], ['the lasagna is going to need a bit longer, another 5 minutes', /30 minutes left/]]);
+  await asks([['wake me at 6', /./], ['hmm, better 6:15', /6:15/]]);
+  await asks([['put orange juice and stamps on my shopping list', /2 things/], ['add glue', /Added glue/], ['how many things is that', /3 things/]]);
+  assert.equal(again('now for rye bread', { last: { kind: 'search', query: 'sourdough tutorials', where: 'youtube' } })[0], 'search youtube for rye bread tutorials');
+  assert.deepEqual(again('for rye bread', { last: { kind: 'search', query: 'sourdough tutorials', where: 'youtube' } }), []);
+});

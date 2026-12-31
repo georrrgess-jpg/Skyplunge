@@ -34,7 +34,7 @@ function mails(skill) {
     if (/^(?:is|are|was|were) there (?:an? |any )?(?:attachments?|files?|anything attached)(?: (?:to|with|on|in) (?:it|that))?$|^(?:does|did) (?:it|that) have (?:an? |any )?(?:attachments?|files?)$|^(?:is )?anything attached$/i.test(s) && Array.isArray(m.files)) {
       return m.files.length ? `Yes, ${m.files.length === 1 ? 'one' : m.files.length}: ${m.files.slice(0, 3).map((f) => `“${f.name || f}”`).join(', ')}.` : 'No, there is nothing attached.';
     }
-    if (/^when (?:did (?:it|that) (?:come|arrive|get here)(?: in)?|was (?:it|that) (?:sent|written))$/i.test(s) && m.date) return `${new Date(m.date).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' }).replace(/\u202f/g, ' ')}.`;
+    if (/^(?:when|what time|how long ago) (?:did (?:it|that) (?:come|arrive|get here)(?: in)?|(?:was|is) (?:it|that|this) (?:sent|written|from)|did (?:he|she|they|\p{L}+) (?:send|write|mail) (?:it|that|this)(?: to me)?)$/iu.test(s) && m.date) return `${new Date(m.date).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' }).replace(/\u202f/g, ' ')}.`;
     return '';
   } } }];
 }
