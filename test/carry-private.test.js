@@ -7,6 +7,7 @@ const { isPrivate, isPersonal } = require('../src/main/carry-over/private');
 const Values = require('../src/main/carry-over/values');
 const Plan = require('../src/main/carry-over/plan');
 const Ask = require('../src/main/carry-over/ask');
+const pieces = require('./carry-over/pieces');
 
 const PRIVATE = [
   // What lets somebody in, with and without a colon.
@@ -46,4 +47,14 @@ test('what is about the person goes into their own form, and not to a model', ()
   // For a box of words, a line with a long number that nobody can name is not sent either.
   assert.ok(!asked('Our file 998877665544 for you', (f) => !['code', 'phone'].includes(f.type)).model.includes('998877665544'));
   assert.ok(asked('For the garden shed project').model.includes('garden shed'));
+});
+
+test('what is typed or said for a box is looked at in the same way', () => {
+  const plan = pieces.plan(pieces.text('Quay Tools Ltd\nInvoice 77\nDate: 14.03.2026\nTotal: 45.00')), { key } = Plan.card(plan).rows[0].cells.find((c) => c.label === 'Category');
+  for (const s of ['password hunter2', 'DE89 3704 0044 0532 0130 00', '4539 1488 0343 6467']) {
+    const got = Plan.change(plan, { act: 'set', key, text: s });
+    assert.equal(got.changed, false, s);
+    assert.ok(!JSON.stringify(Plan.card(got.plan || plan)).includes(s) && !got.said.includes(s), s);
+  }
+  assert.equal(Plan.change(plan, { act: 'set', key, text: 'Travel' }).changed, true);
 });

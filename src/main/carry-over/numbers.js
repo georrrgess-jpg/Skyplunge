@@ -57,9 +57,9 @@ const known = (coin) => {
   return !c ? '' : new RegExp(`^(?:${CODES})$`, 'i').test(c) ? c.toUpperCase() : SIGNS[low] || (c === '$' ? '$' : /^kr\.?$/i.test(c) ? 'kr' : '');
 };
 
-function from(m, how, prose) {
+function from(m, how, prose, again) {
   const [raw, open, minus1, before, minus2, digits, minus3, after, close] = m, list = read(digits, how).map((v) => (how.plain ? v : money(v)));
-  const less = !!minus1 || !!minus2 || !!minus3 || (!!open && !!close), sign = (v) => (less && Number(v) ? `-${v}` : v);
+  const less = !!minus1 || !!minus2 || !!minus3 || (!!open && !!close && !again), sign = (v) => (less && Number(v) ? `-${v}` : v);
   const all = list.map(sign), loose = /\s$/.test(minus1 || '') && !open;
   // "Total - 12.00": a dash between two words, or a minus. Nobody can tell from this line alone.
   const bracket = prose && !!open && !!close && !minus1 && !minus2 && !minus3; // "the fee (12.00)" takes nothing away, "Discount (12.00)" does
@@ -72,7 +72,7 @@ function amountsIn(text, how = {}) {
   for (const m of line.matchAll(AMOUNT)) {
     // One bracket alone belongs to the words around it.
     const lone = m[1] && !m[8] ? m[1].length : 0, tail = m[8] && !m[1] ? m[8].length : 0;
-    const got = from(lone || tail ? [m[0].slice(lone, m[0].length - tail || undefined), '', ...m.slice(2, 8), ''] : [...m], how, /\S/.test(line.slice(0, m.index)));
+    const got = from(lone || tail ? [m[0].slice(lone, m[0].length - tail || undefined), '', ...m.slice(2, 8), ''] : [...m], how, /\S/.test(line.slice(0, m.index)), !!out.length && !line.slice(out.at(-1).end, m.index).trim()); // "45.00 (EUR 41.20)" is the same in other money
     if (got.value || got.options.length) out.push({ at: m.index + lone, end: m.index + m[0].length - tail, ...got });
   }
   return out;

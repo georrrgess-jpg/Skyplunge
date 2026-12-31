@@ -58,6 +58,9 @@ test('amounts: signs, brackets, and points and commas of both kinds', () => {
   const open = readAmount('1.190', { dec: '.' });
   assert.deepEqual([open.value, open.options.map(Number)], ['', [1190, 1.19]]);
   assert.equal(amountsIn('Call 10:30, A-1042', {}).length, 0);
+  // The same sum in other money, in brackets behind it, takes nothing away. A bracket alone does.
+  assert.deepEqual(one('Tallow Ltd\nInvoice 3\nTotal 45.00 (EUR 41.20)', 'total').options.filter((v) => v.startsWith('-')), []);
+  assert.equal(one('Tallow Ltd\nInvoice 3\nTotal: (41.20)', 'total').value, '-41.20');
 });
 
 test('what was handed over, given back or left to pay is no total', () => {

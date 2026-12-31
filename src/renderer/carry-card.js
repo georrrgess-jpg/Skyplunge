@@ -253,8 +253,8 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     list = h('div', { class: 'cc-list' });
     list.addEventListener('keydown', walk);
     box = h('section', { class: 'cc', 'aria-label': 'What goes where' },
-      h('header', { class: 'cc-head' }, h('span', { class: 'cc-sign' }, sign('carry')), h('div', {}, (title = h('h2', { class: 'cc-title' })), (sub = h('small', {})))),
-      (notes = h('div', { class: 'cc-notes' })), list, (more = h('div', { class: 'cc-more' })), (rest = h('p', { class: 'cc-rest' })), (tip = h('p', { class: 'cc-tip' })), (others = h('div', { class: 'cc-others', role: 'group', 'aria-label': 'Other ways' })));
+      h('header', { class: 'cc-head' }, h('span', { class: 'cc-sign' }, sign('carry')), h('div', {}, (title = h('h2', { class: 'cc-title' })), (sub = h('small', {})), (tip = h('small', { class: 'cc-tip' })))),
+      (notes = h('div', { class: 'cc-notes' })), list, (more = h('div', { class: 'cc-more' })), (rest = h('p', { class: 'cc-rest' })), (others = h('div', { class: 'cc-others', role: 'group', 'aria-label': 'Other ways' })));
     box.addEventListener('scroll', fades, { passive: true });
     yesWord = h('span', { class: 'cc-yes' });
     yes.append(yesWord);

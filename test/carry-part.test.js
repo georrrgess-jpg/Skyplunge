@@ -425,3 +425,10 @@ test('two real files, picked in the dialog: the paper is read, and the row stand
   await sleep(100);
   assert.match(JSON.stringify([v.said, (await call('view'))]), /itself/);
 });
+
+test('when neither the paper nor the place is anywhere, somebody else has a go: it never ends in silence', async (t) => {
+  const { everyone } = require('./all-parts'), b = await everyone(t);
+  const got = await b.route('paste the clipboard into my expenses sheet');
+  assert.ok(got.tried.includes('carry-over'));
+  assert.equal(got.who, 'agent');
+});

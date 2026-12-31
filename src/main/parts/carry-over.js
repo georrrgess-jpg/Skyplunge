@@ -326,7 +326,8 @@ module.exports = (ctx) => {
     if (card && !understand(text) && reads(text, card)) return { care: 'now', whole: true, run: safely(() => correct(text, card)) };
     if (info.wasAsked && !e?.waiting) return null;
     const wish = understand(text, { fresh: !!e?.fresh(), waiting: !!e?.batch, ready: !!card && !open });
-    return wish && { care: wish.act === 'carry' || wish.act === 'many' ? 'certain' : 'soon', run: safely(() => follows(wish, info)) };
+    // `passes`: a null is no answer but means that it is not for him, and then the longer way has its turn.
+    return wish && { care: wish.act === 'carry' || wish.act === 'many' ? 'certain' : 'soon', passes: true, run: safely(() => follows(wish, info)) };
   } };
   voice(talk, 'carry-over', skill);
   // While his card is open, what is said is first of all about the card. The others are asked right after it.
