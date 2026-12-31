@@ -20,7 +20,7 @@ const NEEDS = {
   picture: {
     'make a poster for our jazz night on Friday 12 June': ['# On paper'],
     'something for the wall that says keep calm': ['# On paper'],
-    'I need a flyer for a lost cat': ['# On paper'],
+    'I need a flyer for a lost cat': ['# On paper', '# Drawings'],
     'design a logo for my bakery': ['# Logo'],
     'make an app icon for a water tracker': ['# Logo'],
     'a thumbnail for my video about sharks': ['# Thumbnail'],

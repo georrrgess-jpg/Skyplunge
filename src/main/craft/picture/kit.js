@@ -95,6 +95,9 @@ p{text-wrap:pretty}
 .lift{filter:drop-shadow(0 1.4cqmin 2.4cqmin rgb(0 0 0/.3))}
 .duo{position:relative;isolation:isolate;background:var(--ground);overflow:hidden}.duo img{filter:grayscale(1) contrast(1.15);mix-blend-mode:multiply}.duo::after{content:"";position:absolute;inset:0;background:var(--accent);mix-blend-mode:lighten}
 shape{display:block;width:1em;height:1em;flex:none}shape svg{width:100%;height:100%}
+draw{display:block;position:relative;width:46cqmin;flex:none}draw svg{width:100%;height:100%}
+.badge{position:absolute;width:25cqmin;aspect-ratio:1;border-radius:50%;background:var(--accent);color:var(--on-accent);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.05;padding:2cqmin;transform:rotate(-7deg);z-index:3}
+.credits{position:absolute;left:1.2cqmin;bottom:1cqmin;max-width:80cqw;padding:.25em .7em;border-radius:9em;background:rgb(0 0 0/.45);color:#fff;font:500 max(1.2cqmin,6.4px)/1.3 var(--text);z-index:4}
 qr{display:block;width:16cqmin;height:16cqmin;background:#fff;flex:none}qr svg{width:100%;height:100%}
 .grain,.paper,.halftone,.dots,.stripes,.squares,.rays,.mesh,.vignette,.scan{position:absolute;inset:0;pointer-events:none}
 .grain{background:${noise(0.8, 2, GREY)};background-size:400px;opacity:.3;mix-blend-mode:soft-light}

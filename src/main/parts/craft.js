@@ -98,10 +98,13 @@ module.exports = (ctx) => {
   }
 
   /** A question of a tool itself, such as sending sound away or trying a script on made-up files. With a `key` a yes counts from then on. */
+  const refused = new WeakMap(); // job: what they said no to, which holds for all rounds of it
   const asksFor = (job, signal) => async (question, { key = '' } = {}) => {
     if (key && (settings.get('craftOk') || []).includes(key)) return true;
+    if (key && refused.get(job)?.has(key)) return false;
     const yes = !!(await jobs.duringWait(job, signal, () => ctx.parts.crew.ask(question, signal, job)));
     if (yes && key) settings.set({ craftOk: [...(settings.get('craftOk') || []), key] });
+    if (!yes && key && !signal?.aborted) refused.set(job, (refused.get(job) || new Set()).add(key));
     return yes;
   };
   /** What is said in a recording, see ../craft/audio/hear.js. Null without a key. */
