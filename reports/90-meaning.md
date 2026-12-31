@@ -1,6 +1,6 @@
 # Bob 9.0, stream `meaning`: he does what was meant, and all of it
 
-**In short:** measured with a stand-in for the model, 60 unseen wishes, two rounds: 8.3 did 104 of 120 wholly right, 9.0 did 107. **That is 16 misses down to 13, not the half that was asked for, and with so few wishes it may be chance.** What did change: nothing forbidden was done any more (2 → 0) and "done" was said less often though something was missing (9 → 5), for about 6 % more tokens. Without a model: a skill that reads only half of a wish no longer gets it, as far as that can be told from its words.
+**In short:** measured with a stand-in for the model, 60 unseen wishes, two rounds: 8.3 did 104 of 120 wholly right, 9.0 did 107. **That is 16 misses down to 13, not the half that was asked for, and with so few wishes it may be chance.** What did change: nothing forbidden was done any more (2 → 0) and he stopped less often without a word though something was missing (9 → 5), for about 6 % more tokens. Without a model: a skill that reads only half of a wish no longer gets it, as far as that can be told from its words.
 
 ## What a user notices
 - "Set a timer for ten minutes and tell me which of these flats is cheapest": the timer no longer swallows the rest.
@@ -32,7 +32,7 @@ A small model, and a larger one for a third of the second round, got what Bob wo
 
 - The larger model did all 20 of its wishes right with both versions: the difference, if there is one, is with the small one (84 → 87 of 100).
 - Not the same 9.0 in both rounds: round 1 ran before the check at "done" was narrowed to long wishes; in round 2 the first and last twenty ran before one more, smaller narrowing. Round 1 of 8.3 had one player that gave up before its first answer; another took its place.
-- The wishes, the pretend programs and the marking are my own. Five of the first 60 were looked at after a false start, moved to the tuning set and replaced by new ones before these numbers. The screen was given as text, not as a picture.
+- The wishes, the pretend programs and the marking are my own. Every wish whose miss was looked at went to the tuning set and was replaced before these runs, the last five after a false start; of the others only totals were read, some of them on earlier states too. The screen was given as text, not as a picture.
 
 Causes that were found on the 51 wishes used for tuning, and what changed:
 - After a "yes" the model was never told that it had got one, and asked again. Now it is.
@@ -61,7 +61,7 @@ Causes that were found on the 51 wishes used for tuning, and what changed:
 
 ## Tested and not tested
 - The whole suite (602 files) ran before the last fixes. What failed then through my changes is fixed. Nine files still fail: `briefs-a`, `call`, `during`, `quiet`, `together-parts`, `proof-live`, `proof-worker-lifetime`, `detective`, `detective-answers`. The first seven fail on the joined branch without my last work as well, the last two already did in 8.3.
-- The files that send sentences through all parts are running again on the final code.
+- 124 of the 124 files that send sentences through the parts or check these rules ran again on the final code: only `together-parts` fails. The rest of the suite was not run again on it, but for some twenty files around the agent.
 - New: `test/meaning.test.js`, `test/hearing-terms.test.js` (over 9,000 other sentences must stay as they are).
 - **Not tested: the model that Bob really uses, any real Windows program, any microphone.** Everything ran on the pretend PC on Linux; no Windows run was started.
 
