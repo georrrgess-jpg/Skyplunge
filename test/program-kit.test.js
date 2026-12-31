@@ -93,3 +93,10 @@ test('the critic says what looks as if nobody had cared, and leaves alone who wa
   for (const re of [/blue of the browser/, /typefaces of the system/, /mouse is over/, /Only 22 percent/, /Still empty/, /without a single picture/]) assert.match(all, re);
   assert.equal(await say('a plain html page without css', page('', '<a href="#x">Prices</a>')), '');
 });
+
+test('a class that nothing knows is named, one that a script looks for or the kit has is not', () => {
+  const { measure } = require('../src/main/critic/measures/program'), empty = { contrast: [], overflow: [], nameless: [], unlabelled: [], noalt: [], tiny: [], small: [], cut: [], canvases: [], blue: [], words: 5, used: 60 };
+  const of = (body) => measure({ request: 'a bill splitter', source: page('<link rel="stylesheet" href="kit.css">', body), made: { report: { main: 'index.html', page: { pages: { 'index.html': { desk: empty, phone: empty } }, wrong: [], again: [], asked: [], own: [], press: { dead: [], still: [], covered: [] } } } } }).map((f) => f.what).join();
+  assert.match(of('<p class="num">1</p><p class="grand">9</p>'), /no?r you have a style for \.grand$/i);
+  assert.doesNotMatch(of('<main class="app"><p class="num row-a">1</p><i class="switch tick"></i></main><script>document.querySelector(".row-a, .tick")</script>'), /have a style for/);
+});

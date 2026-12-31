@@ -1,6 +1,8 @@
 'use strict';
 // How good a small program is, by what was found when it was opened, pressed, played and tested, see ../../craft/program/page.js.
 // Here it is only weighed: what a user would run into is grave, what a careful engineer would still put right is not.
+const fs = require('fs');
+const path = require('path');
 const { split, typeOf, isTest } = require('../../craft/program/files');
 
 const some = (list, most = 4) => `${list.slice(0, most).join('; ')}${list.length > most ? ` and ${list.length - most} more` : ''}`;
@@ -71,6 +73,10 @@ function measure({ request = '', made, source }) {
   return out;
 }
 
+/** All that the kit has a style or a behaviour for, as one text. */
+let kitText = '';
+const ofKit = () => (kitText ||= ['kit.css', 'behave.js', 'index.js'].map((f) => fs.readFileSync(path.join(__dirname, '../../craft/program/kit', f), 'utf8')).join('\n'));
+
 /** What works and still looks as if nobody had cared: what the browser gives by itself, and a window that stays empty. */
 function plain({ request, r, source, add }) {
   const { files } = split(source || ''), all = [...files.values()].join('\n'), kit = /href\s*=\s*["'][^"']*kit\.css/i.test(all), p = r.page, main = p?.pages[r.main]?.desk || Object.values(p?.pages || {})[0]?.desk;
@@ -80,6 +86,10 @@ function plain({ request, r, source, add }) {
   if (site && !kit && !/@font-face/.test(all)) add(false, 'Only the typefaces of the system, as on a form of an office', 'The kit (kit.css) with a data-theme that suits the subject.');
   if (!kit && !/:hover/.test(all) && /<(?:button|a)\b/i.test(all)) add(false, 'Nothing answers when the mouse is over it', ':hover for what can be pressed, or the kit.');
   if (!game && !main.empty && main.used < 34) add(false, `Only ${main.used} percent of a desktop window are used, the rest is empty`, 'Let it fill the window: what they look at large, numbers and history beside it (main.app), or larger type.');
+  // A class that they thought the kit had: nothing happens, and the largest number on the page looks like all other words.
+  const names = kit ? [...new Set([...files].filter(([n]) => typeOf(n) === 'html').flatMap(([, t]) => [...t.replace(/<script[^]*?<\/script>/gi, '').matchAll(/\sclass\s*=\s*"([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/))))].filter((c) => /^[a-z][\w-]*$/i.test(c)) : [];
+  const known = names.length && `${ofKit()}\n${[...files].map(([n, t]) => (typeOf(n) === 'html' ? [...t.matchAll(/<(?:style|script)[^>]*>([^]*?)<\/(?:style|script)>/gi)].map((m) => m[1]).join('\n') : t)).join('\n')}`, lost = names.filter((c) => !new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(known));
+  if (lost.length) add(false, `Neither the kit nor you have a style for ${some(lost.map((c) => `.${c}`))}`, 'Take a class of the kit (.num for a large number), write the style, or take it out.');
   if (p.hollow?.length) add(false, `Still empty after everything was pressed: ${some(p.hollow)}`, 'See whether it works; and begin with an example, or say in its place what will stand there.');
   if (site && !/<(?:img|svg|canvas|video|picture)\b/i.test(all.replace(/<link\b[^>]*>/gi, ''))) add(false, 'A website without a single picture', 'A .svg file with one line that Bob paints, large in the first screen.');
 }
