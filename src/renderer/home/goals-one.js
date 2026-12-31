@@ -107,7 +107,7 @@ export function one(c) {
     const set = (n) => (picks.set(d.id, n), box.querySelectorAll('.gl-own').forEach((x) => x.classList.toggle('gl-on', n === 'own')));
     const box = h('div', { class: 'gl-decide', role: d.options.length ? 'radiogroup' : 'group', 'aria-label': d.question, 'data-row': `decide/${d.id}` }, h('h3', { dir: 'auto' }, d.question),
       d.options.length > 0 && h('div', { class: 'gl-options' }, ...d.options.map((o, n) => h('label', { class: 'gl-option' }, key(`pick/${d.id}/${n}`, h('input', { type: 'radio', name, checked: pickOf(d) === n, onchange: () => (set(n), (own.value = ''), c.typed.delete(`own/${d.id}`)) })),
-        h('span', {}, h('b', { dir: 'auto' }, o.label), o.why && h('small', { dir: 'auto' }, o.why)), n === d.pick && h('em', {}, 'My pick')))),
+        h('span', {}, h('b', {}, h('span', { dir: 'auto' }, o.label), n === d.pick && h('em', {}, 'My pick')), o.why && h('small', { dir: 'auto' }, o.why))))),
       h('div', { class: `gl-own${pickOf(d) === 'own' ? ' gl-on' : ''}` }, own, key(`you/${d.id}`, button('You decide', () => c.alter([{ op: 'give', step: d.id, who: 'bob' }]), 'quiet'))));
     box.lastChild.lastChild.setAttribute('aria-label', `You decide: ${d.question}`);
     own.addEventListener('input', () => {

@@ -69,7 +69,7 @@ async function open(t, { goals = [example.going], part = null, width = 1180, hei
     return fs.existsSync(f) ? route.fulfill({ path: f }) : route.fulfill({ status: 404 });
   });
   await p.exposeFunction('askBob', async (req) => {
-    if (req.page === 'home') return req.name === 'start' ? { page: 'goals', part, pages: ['start', 'settings', 'goals', 'calendar', 'trips', 'aides'], state: { state: 'ready' } } : {};
+    if (req.page === 'home') return req.name === 'start' ? { page: part ? `goals#${part}` : 'goals', pages: ['start', 'settings', 'goals', 'calendar', 'trips', 'aides'], state: { state: 'ready' } } : {};
     if (req.page !== 'goals') return { ok: true };
     calls.push(req);
     try {
@@ -126,7 +126,9 @@ async function clean(r, name, { least = 4.5 } = {}) {
     const seen = await p.evaluate(look);
     assert.ok(seen.wide <= 1, `${name}: ${seen.wide} px wider than the window`);
     assert.deepEqual([seen.cut, seen.small], [[], []], name + ': cut off, or too small to press');
-    assert.deepEqual(await faint(p, r.reader, seen.words, least), [], name + ': hard to read');
+    // In the folded side bar his name is there for a screen reader only, one pixel wide: what is judged behind it is the page.
+    const folded = await p.evaluate(() => [...document.querySelectorAll('b')].some((b) => b.textContent === 'Bob' && b.offsetWidth === 1)), words = seen.words.filter((w) => !(folded && w.text === 'Bob' && w.x < 48));
+    assert.deepEqual(await faint(p, r.reader, words, least), [], name + ': hard to read');
   }
   await p.evaluate(() => (document.getElementById('page').scrollTop = 0));
 }

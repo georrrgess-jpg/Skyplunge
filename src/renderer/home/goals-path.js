@@ -15,7 +15,8 @@ const curve = (a, b, n = 48) => Array.from({ length: n + 1 }, (_, i) => { const 
 /** What a reader hears of it. */
 export function told({ path, span, done, all, due, next }) {
   const at = path.filter((s) => s.state === 'going').map((s) => s.title);
-  return [`The way from ${span?.from || 'now'} to ${span?.to || due?.text || 'the end'}: ${done} of ${all} steps done.`, at.length && `Under way: ${at.join(', ')}.`, next && `Next: ${next}.`].filter(Boolean).join(' ');
+  const then = typeof next === 'string' ? next : next?.yours?.title;
+  return [`The way from ${span?.from || 'now'} to ${span?.to || due?.text || 'the end'}: ${done} of ${all} steps done.`, at.length && `Under way: ${at.join(', ')}.`, then && `Next: ${then}.`].filter(Boolean).join(' ');
 }
 
 /**
