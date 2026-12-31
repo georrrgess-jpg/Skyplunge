@@ -39,7 +39,7 @@ Smaller: a few milliseconds between the start of a program and the job object. A
 
 ## On a real Windows
 
-`test/programs/safety-90.js` (workflow “Real programs”, `only=safety-90`) runs all of these tests with git, the Python that GitHub puts on its Windows machines (not checked: an installer from python.org) and its libraries. 112 tests, 110 passed, 0 failed, 2 left out (no Octave; a file name that Windows cannot have). New there: 14 ways to name a file outside (share, `\\?\`, short name, stream, other letters …), 11 of them first shown to lead there when nobody is on guard; junctions; device names. (That run was before the last join.) The Python of the Microsoft Store is never used by Bob.
+`test/programs/safety-90.js` (workflow “Real programs”, `only=safety-90`) runs all of these tests with git, the Python that GitHub puts on its Windows machines (not checked: an installer from python.org) and its libraries. Last run, with join 1c158197 in it: 116 tests, 113 passed, 2 left out (no Octave; a file name that Windows cannot have), 1 failed: a notebook test that did not know the new chart files yet; the next join has it mended. New there: 14 ways to name a file outside (share, `\\?\`, short name, stream, other letters …), 11 of them first shown to lead there when nobody is on guard; junctions; device names. The Python of the Microsoft Store is never used by Bob.
 
 ## Not tested
 
