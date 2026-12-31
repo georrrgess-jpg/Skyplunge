@@ -93,6 +93,8 @@ button.gl-due:not(:disabled):hover { background: var(--fill-2); }
 .gl-early .gl-path { opacity: 0.6; }
 .gl-notes { display: grid; gap: 8px; margin: calc(-1 * var(--gap-2)) 0 var(--gap-5); }
 .gl-notes .note { margin: 0; }
+.gl-notes > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.gl-notes.gl-room { margin-top: 0; }
 
 /* --------------------------------------------------- changing a day, a fact --- */
 .gl-edit { margin: calc(-1 * var(--gap-3)) 0 var(--gap-5); padding: 14px 20px 16px; }
@@ -296,8 +298,11 @@ button.gl-tick:active .gl-sign { scale: 0.9; }
   .gl-part { flex-direction: column; gap: 0; font-size: var(--t-2); line-height: calc(18px * var(--text)); }
   .gl-price .acts { flex: 1 1 100%; }
   .gl-price .btn { flex: 1; }
-  .gl-need .row .acts { gap: 2px; }
-  .gl-need .row .btn { padding-inline: 11px; }
+  .gl-need .row .acts { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; gap: 2px; margin-right: -4px; }
+  .gl-yours .acts { gap: 2px; }
+  .gl-yours .acts .btn { padding-inline: 10px; }
+  .gl-foot:not(.gl-plain) > .acts > .away:first-child { flex: 1 1 100%; justify-content: flex-start; margin-right: 0; text-align: left; }
+  .gl-need .row .btn { padding-inline: 10px; }
   .gl-own { flex-wrap: wrap; }
   .gl-own .input { flex-basis: 100%; }
   .gl-cost label { margin-left: 0; }
@@ -321,5 +326,6 @@ button.gl-tick:active .gl-sign { scale: 0.9; }
   .gl-dot, .gl-sign, .gl-bobs > i, .gl-stand > i { forced-color-adjust: none; --own: CanvasText; --ground: Canvas; background-color: Canvas; border: 1.5px solid CanvasText; }
   :is(.gl-dot, .gl-sign)[data-is='done'], .gl-bobs[data-is='going'] > i, .gl-stand[data-is='ask'] > i { background: CanvasText; }
   .gl-line, .gl-walked { stroke: CanvasText; }
-  .gl-meter { border: 1px solid CanvasText; }
+  .gl-meter { forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas; }
+  .gl-meter::after, .gl-flag, .gl-flag::after { forced-color-adjust: none; background: CanvasText; }
 }

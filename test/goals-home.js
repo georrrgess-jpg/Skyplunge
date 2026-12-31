@@ -20,7 +20,7 @@ const tool = playwright(), ROOT = path.join(__dirname, '..');
 function stand(goals, tell, { now = example.NOW, doing = { lisbonab: ['s4'] }, jobs = {} } = {}) {
   let at = now;
   const lie = (g) => ({ rows: [], partial: false, hours: { start: 9, end: 17 }, load: {}, now: at, tools: null, id: g.id });
-  const state = { planning: [], offline: false, awake: true, key: true, kept: true, left: null, moved: null, partial: false, cut: [], jobs, doing, sent: [], pictures: true, fail: '' };
+  const state = { planning: [], offline: false, awake: true, key: true, kept: true, left: null, moved: null, partial: false, cut: [], jobs, doing, sent: [], pictures: true, fail: '', hidden: false };
   let saved = structuredClone(goals);
   const db = { read: () => ({ goals: saved }), put: (v) => { saved = structuredClone(v.goals); }, list: () => [], drop() {}, wipe() {}, clear: () => { saved = []; } };
   const store = new Goals({ db, unsaid: () => !!state.unsaid, now: () => ++at, changed: (id) => tell({ id }) });
@@ -30,8 +30,8 @@ function stand(goals, tell, { now = example.NOW, doing = { lisbonab: ['s4'] }, j
   const change = (id, ops) => { const { goal, did } = apply(the(id), ops, lie(the(id))); store.put(goal, { note: ops[0].op, undo: true }); return did; };
   const say = (id, patch) => store.put({ ...the(id), ...patch }, { undo: false });
   const api = {
-    view: () => ({ goals: store.list().map((g) => ({ ...summary(g, now, { doing: runs(g.id) }), ...line(g, now) })), planning: state.planning, kept: state.kept, key: state.key, awake: state.awake, offline: state.offline }),
-    get: (id) => { const g = store.get(id); return g ? { ...whole(g, { now, doing: runs(g.id).filter((s) => ['open', 'going'].includes(g.steps.find((x) => x.id === s)?.state)), left: state.left, moved: state.moved, back: store.can(g.id) }), partial: state.partial, cut: state.cut, now: state.jobs } : null; },
+    view: () => ({ goals: store.list().map((g) => ({ ...summary(g, now, { doing: runs(g.id) }), ...line(g, now), ...(state.hidden && { private: true }) })), planning: state.planning, kept: state.kept, key: state.key, awake: state.awake, offline: state.offline }),
+    get: (id) => { const g = store.get(id); return g ? { ...whole(g, { now, doing: runs(g.id).filter((s) => ['open', 'going'].includes(g.steps.find((x) => x.id === s)?.state)), left: state.left, moved: state.moved, back: store.can(g.id) }), partial: state.partial, cut: state.cut, now: state.jobs, ...(state.hidden && { private: true }) } : null; },
     start: ({ wish, id }) => { note('start')({ wish, id }); state.planning = [{ id: id || 'planned1', title: '', wish, due: null, question: '', trouble: '' }]; tell({ id: 'planned1' }); return { id: id || 'planned1' }; },
     begin: (id) => (note('begin')(id), say(id, { state: 'on', begun: at }), true),
     later: (id) => note('later')(id),
@@ -102,6 +102,32 @@ async function open(t, { goals = [example.going], part = null, width = 1180, hei
       if (full) await p.setViewportSize({ width, height });
     } };
 }
+/** The little window with the tasks. @param items as `view()` of parts/tasks.js gives them */
+async function taskList(t, items, { theme = 'dark' } = {}) {
+  const browser = await tool.chromium.launch();
+  t.after(() => browser.close());
+  const p = await browser.newPage({ viewport: { width: 400, height: 620 } }), errors = [];
+  p.on('pageerror', (e) => errors.push(e.stack || e.message));
+  await p.clock.setFixedTime(example.NOW);
+  await p.route('**/*', (route) => {
+    const url = new URL(route.request().url()), f = path.join(ROOT, url.pathname.startsWith('/assets/') ? '' : 'src/renderer', url.pathname);
+    return url.origin === 'https://bob.invalid' && fs.existsSync(f) ? route.fulfill({ path: f }) : route.abort();
+  });
+  await p.addInitScript((ease) => {
+    const heard = {};
+    window.sent = [];
+    window.tell = (n, d) => (heard[n] || []).forEach((fn) => fn(d));
+    window.bobApi = { ease, on: (n, fn) => (heard[n] ||= []).push(fn), send: (n, d) => window.sent.push([n, d]), invoke: async () => null };
+  }, easeOf({ ...require('../src/main/settings').DEFAULTS }));
+  await p.goto('https://bob.invalid/tasks.html');
+  await p.evaluate(([look, items]) => {
+    window.tell('settings', { look, accent: '#FFB020' });
+    window.tell('tasks:list', { items, h12: true, pinned: true, autostart: false });
+    window.tell('tasks:show', { ids: [], pinned: true, keyboard: false });
+  }, [theme, items]);
+  await p.waitForSelector('.card');
+  return { p, errors };
+}
 /** A picture as a job may have made it: lemons on paper. */
 async function art(browser) {
   const p = await browser.newPage({ viewport: { width: 360, height: 480 } });
@@ -132,4 +158,4 @@ async function clean(r, name, { least = 4.5 } = {}) {
   }
   await p.evaluate(() => (document.getElementById('page').scrollTop = 0));
 }
-module.exports = { open, clean, stand, example, tool, skip: tool ? false : 'Playwright is not installed' };
+module.exports = { open, taskList, clean, stand, example, tool, skip: tool ? false : 'Playwright is not installed' };

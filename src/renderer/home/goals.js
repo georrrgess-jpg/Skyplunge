@@ -10,7 +10,7 @@ import { dueLine, dueWords, many, refusal, standing, touches } from './goals-wor
 
 const SAYS = ['Get me ready for a trip to Lisbon in March', 'Help me with my science fair project, it’s due in three weeks', 'Plan my sister’s birthday party for the 14th'];
 
-export async function mount(el, { call, on, ui, detail, open: first }) {
+export async function mount(el, { call, on, ui, go, detail, open: first }) {
   const { h, icon, button, note } = ui, sign = (name) => icon(...ICONS[name]);
   let view = await call('view'), whole = null, at = '', solo = false, gone = false, busyWith = null, again = false, composing = false, later = false, ticked = '';
   const typed = new Map(), folds = new Set(), say = new Map(); // what redrawing must not lose
@@ -120,7 +120,8 @@ export async function mount(el, { call, on, ui, detail, open: first }) {
     return did;
   }
 
-  const state = () => ({ awake: view.awake !== false, offline: !!view.offline, key: view.key !== false, now: Date.now() });
+  const toKey = () => key('to-settings', button('Add it in Settings', () => go('settings')));
+  const state = () => ({ awake: view.awake !== false, offline: !!view.offline, key: view.key !== false, kept: view.kept !== false, now: Date.now() });
   /** From a dot on the path to its step. */
   function lead(id) {
     const done = whole.steps.find((g) => g.title === 'Done')?.list.some((s) => s.id === id);
@@ -136,7 +137,7 @@ export async function mount(el, { call, on, ui, detail, open: first }) {
     if (await act('drop', w.id) === undefined) return;
     ui.toast(`“${w.title}” is forgotten.`, ['Undo', () => act('undo', w.id).then((ok) => ok && open(w.id))]);
   }
-  const lent = { ui, call, act, alter, key, find, fold, typed, folds, say, state, lead, drop, toldUndo, redraw: () => draw(), close: () => close(), made: made(ui, call) };
+  const lent = { ui, call, act, alter, key, find, fold, typed, folds, say, state, toKey, lead, drop, toldUndo, redraw: () => draw(), close: () => close(), made: made(ui, call) };
   const goal = one(lent);
 
   // --- all of them ---
@@ -166,8 +167,8 @@ export async function mount(el, { call, on, ui, detail, open: first }) {
     return [
       ['head', 0, () => ui.head('Goals', 'Say what you want to get done. I plan it, do my part and keep the rest in view.')],
       ['new', 0, () => wishBox('What do you want to get done?')],
-      !st.key && ['key', 0, () => note('I need your OpenAI key to plan something. It goes into Settings.', 'bad')],
-      view.kept === false && ['kept', 0, () => note('I can’t save goals on this PC just now, so they stay only until I’m closed.', 'safe')],
+      !st.key && ['key', 0, () => h('div', { class: 'gl-notes gl-room' }, h('div', {}, note('I need your OpenAI key to plan something.', 'tip'), toKey()))],
+      view.kept === false && ['kept', 0, () => h('div', { class: 'gl-notes gl-room' }, note('I can’t save goals on this PC just now, so they stay only until I’m closed.', 'safe'))],
       !goals.length && !plans.length && ['none', 0, () => h('section', { class: 'group' }, h('div', { class: 'card' }, ui.empty('Nothing planned yet', 'A trip, a project, a party: say it in one sentence, with the day if you know it.', {
         mark: sign('goals'), says: SAYS.map((text) => ui.say(sign('spark'), text, () => { const wish = find('wish'); wish.value = text; typed.set('wish', text); wish.focus(); })) })))],
       open_.length + plans.length > 0 && ['going', [open_, plans, st.awake, st.offline, st.key], () => h('div', { class: 'gl-cards' }, ...plans.map((p) => key(`open/${p.id}`, h('button', { class: 'gl-card', 'data-row': `open/${p.id}`, onclick: () => open(p.id) }, h('span', { class: 'gl-line1' }, h('b', { class: 'gl-title', dir: 'auto' }, p.title || p.wish), h('span', { class: 'gl-when' }, p.due ? dueLine(p.due) : '')),

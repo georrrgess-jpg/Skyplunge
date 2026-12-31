@@ -254,12 +254,13 @@ export function one(c) {
 
   /** Something that holds for all of it, as one line. */
   function notes(w) {
-    const { awake, offline, key: has } = c.state(), active = w.state === 'on';
+    const { awake, offline, kept, key: has } = c.state(), active = w.state === 'on';
     return [
       w.state === 'paused' && ['Paused. I do nothing for it until you say so. Your own steps stay open.', 'wait'],
-      active && !has && ['I need your OpenAI key for my steps. It goes into Settings; until then you can go on with yours.', 'bad'],
+      active && !has && ['I need your OpenAI key for my steps. Until then you can go on with yours.', 'tip', c.toKey],
       active && has && offline && ['The line is down. I go on by myself when it is back.', 'wait'],
       active && has && !offline && !awake && ['I’m resting. I go on when I’m awake.', 'wait'],
+      !kept && !w.private && ['I can’t save goals on this PC just now, so they stay only until I’m closed.', 'safe'],
       w.private && ['This goal is private: it stays only until I’m closed.', 'safe'],
       w.partial && ['I couldn’t see all of your calendar, so a day may be fuller than I think.', 'tip'],
     ].filter(Boolean);
@@ -275,7 +276,7 @@ export function one(c) {
       back && ['back', 0, () => h('div', { class: 'gl-back' }, key('back', h('button', { class: 'btn quiet', onclick: () => c.close() }, icon('M14.5 6l-6 6 6 6'), 'All goals')))],
       ['hero', top.id, () => hero(w), (el) => el.set(w, { ticked })],
       editing?.key === 'due' && ['edit-due', [w.due, w.id], () => editor(w)],
-      told.length > 0 && ['notes', told, () => h('div', { class: 'gl-notes' }, ...told.map(([t, k]) => ui.note(t, k)))],
+      told.length > 0 && ['notes', told, () => h('div', { class: 'gl-notes' }, ...told.map(([t, k, more]) => h('div', {}, ui.note(t, k), more?.())))],
       draft && ['begin', [w.id, w.guess, w.limit, w.spent, w.path.map((s) => s.who)], () => begin(w)],
       needs && ['need', [w.id, w.need, w.limit], () => need(w)],
       !done && !draft && (w.next.yours || w.next.mine.length > 0) && ['next', [w.id, w.next, w.span?.day], () => next(w), (el) => el.querySelectorAll('[data-now]').forEach((p) => { swapText(p, w.now?.[p.dataset.now] || ''); })],

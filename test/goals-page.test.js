@@ -4,7 +4,7 @@
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { open, example, skip } = require('./goals-home');
+const { open, taskList, example, skip } = require('./goals-home');
 const { step } = example;
 const wait = (p, fn, arg) => p.waitForFunction(fn, arg);
 
@@ -387,4 +387,23 @@ test('keyboard alone, from the top to a decision, and less motion moves nothing'
   await wait(p, () => /5 of 16/.test(document.querySelector('.gl-how').innerText));
   assert.equal(await p.evaluate(() => window.moves), 0);
   r.fine();
+});
+
+test('the task list says until when a step of a goal is good, and to what it belongs', { skip }, async (t) => {
+  const { NOW } = example, day = (n) => { const d = new Date(NOW); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const task = (id, title, by, more) => ({ id, title, kind: 'task', prompt: '', when: '', next: 0, on: true, done: 0, at: NOW, by, goal: 'lisbonab', goalTitle: by ? 'Trip to Lisbon' : '', ...more });
+  const { p, errors } = await taskList(t, [task('a', 'Check your passport', day(-1)), task('b', 'Book the flight', day(0)), task('c', 'Book the hotel', day(1)), task('d', 'Buy a plug', day(4)), task('e', 'Pack', day(17)), task('f', 'Old one', day(-9)), task('g', 'Call home', '')]);
+  const rows = await p.locator('.card').evaluateAll((all) => all.map((c) => c.innerText.replace(/\s+/g, ' ').trim()));
+  const at = (title) => rows.find((r) => r.includes(title));
+  assert.match(at('Check your passport'), /was for yesterday/);
+  assert.match(at('Check your passport'), /Trip to Lisbon/);
+  assert.match(at('Book the flight'), /Today/);
+  assert.match(at('Book the hotel'), /by tomorrow/);
+  assert.match(at('Buy a plug'), new RegExp(`by ${new Date(NOW + 4 * 864e5).toLocaleDateString('en-US', { weekday: 'long' })}`));
+  assert.match(at('Pack'), /by Mar \d+/);
+  assert.match(at('Old one'), /was for Feb \d+/);
+  assert.doesNotMatch(at('Call home'), /Lisbon|by |was for/);
+  assert.ok(rows.indexOf(at('Book the flight')) < rows.indexOf(at('Book the hotel')), 'today stands above later');
+  if (process.env.BOB_GOALS_SHOTS) await p.waitForTimeout(600), await p.screenshot({ path: `${process.env.BOB_GOALS_SHOTS}/tasks.png` });
+  assert.deepEqual(errors, []);
 });
