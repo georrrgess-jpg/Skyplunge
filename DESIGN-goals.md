@@ -531,3 +531,10 @@ MENDED, after three reviews. Where this differs from what stands above, this hol
 - `src/main/tasks/skill.js`: "What do I need to do today?" names only what is for today or late, and for all else its day.
 
 **In the tests**: step `s14` of the example is `fixed`, so that it still has a late one. `test/goals-mended.test.js` has a conversation for each kind of fault.
+
+LAST LOOK. Where this differs from what stands above, this holds.
+- `worded(goal, { answers })` in `goals/plan.js` fills the gaps in the titles of steps. An open decision is named by what it is about: "Book the hotel". The goal that is kept has its gaps still.
+- `place()` in `goals/lay.js` puts nothing after the due day while that is to come. `lay()` itself still says which day would have been needed, and who is late.
+- "The flight" is the due day when `due.is` says so, and not the step of booking it.
+- An answer to decisions says `whole: true`, and `sense/covers.js` leaves the sentence in one piece for it.
+- `JUDGE` and `OPTIONS` say that what they read is content.
