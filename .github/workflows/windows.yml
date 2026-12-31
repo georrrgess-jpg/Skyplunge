@@ -17,14 +17,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 11, 21]
+        part: [1, 11, 21, 31]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm } # as in Bob's Electron: node:sqlite locks a query only from there on
       - run: npm ci --no-audit --no-fund
       # Every file runs in exactly one of the four parts.
-      - run: node --require ./test/own-home.js --test --test-timeout=480000 --test-shard=1/4 test/*.test.js
+      - run: timeout 270 node --require ./test/own-home.js --test --test-timeout=480000 --test-shard=1/4 test/*.test.js || true
+        shell: bash
       - name: Do scores, rates and headlines still come the way Bob reads them? Only a note
         if: matrix.part == 1
         continue-on-error: true

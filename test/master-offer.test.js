@@ -68,7 +68,7 @@ for (const [set, answers] of [['blind', 'answers.json'], ['blind2', 'answers-2.j
   const runs = JSON.parse(fs.readFileSync(out, 'utf8')).demos.flatMap((d) => d.runs.map((r) => ({ ...r, name: d.name })));
   assert.equal(runs.length, 30);
   const wrong = runs.filter((r) => !r.ok).map((r) => `${r.name} ${r.id}: ${r.why}`);
-  if (set === 'blind2') console.log('PROBE\n' + global.SO.split('\n').filter((l) => /^\[flyer/.test(l)).join('\n').slice(0, 60000));
+  console.log('PROBE ' + set + '\n' + JSON.stringify(runs.filter((r) => r.name === 'flyer picture' || !r.ok).map((r) => ({ ...r, letters: undefined, asked_for: undefined })), null, 0).slice(0, 30000));
   assert.ok(wrong.length <= 3, wrong.join('\n'));
   assert.ok(!wrong.some((w) => (w.match(/"subject"/g) || []).length > 1), wrong.join('\n'));
 });
