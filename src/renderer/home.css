@@ -212,6 +212,7 @@ body[data-page='start'] #page { padding: clamp(14px, 2.15vw, 28px); scroll-paddi
   .seg.leaves button { padding-inline: 5px; }
 }
 .toast { position: fixed; left: calc(50% + 120px); bottom: 28px; translate: -50% 0; z-index: 9; max-width: min(520px, calc(100vw - 48px)); padding: 12px 20px; border-radius: var(--r-3); --ground: var(--key-face); --ground-shade: var(--key-light), var(--lift); color: var(--on-key); font-size: var(--t-3); font-weight: var(--w-2); line-height: 20px; }
+.toast:not(.ground) { background: var(--ground); box-shadow: var(--ground-shade); }
 .toast:has(button) { display: flex; align-items: center; gap: 16px; padding-right: 10px; }
 .toast button { flex: none; height: 30px; padding: 0 12px; border-radius: var(--r-2); background: color-mix(in srgb, currentColor 14%, transparent); font-weight: var(--w-2); }
 .toast .shut { width: 30px; padding: 0; }
@@ -221,6 +222,7 @@ body[data-page='start'] #page { padding: clamp(14px, 2.15vw, 28px); scroll-paddi
 /* From page to page: a short fade. From the introduction to the start, Bob goes where he is needed. */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.14s; }
 /* From dark to light: every part of the window at the same time, Bob where he is. */
+::view-transition { pointer-events: none; } /* a press meanwhile is meant for the window */
 .recolor::view-transition-old(root), .recolor::view-transition-new(root) { animation-duration: 0.2s; }
 ::view-transition-group(bob) { animation-duration: 0.28s; animation-timing-function: var(--glide); }
 
@@ -376,7 +378,8 @@ body[data-page='start'] #page { padding: clamp(14px, 2.15vw, 28px); scroll-paddi
 .ask .btn svg { width: 20px; height: 20px; margin: 0; stroke-width: 2.1; }
 
 /* The answer to what was asked in the box */
-.reply { display: flex; align-items: flex-start; gap: 16px; margin: -8px 0 24px; padding: 14px 12px 16px 20px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
+.reply { display: flex; align-items: flex-start; gap: 16px; margin: -8px 0 24px; padding: 14px 12px 16px 20px; border-radius: var(--r-3); }
+.card.ground { background: none; box-shadow: none; } /* the layer behind it draws both, and can grow without its words growing */
 .reply .grow { flex: 1; min-width: 0; }
 .reply small { display: block; font-size: var(--t-2); line-height: var(--lh); color: var(--dust); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reply p { margin-top: 2px; max-height: 40vh; overflow-y: auto; font-size: var(--t-3); line-height: var(--lh); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
@@ -535,9 +538,10 @@ body.rail[data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
 .rail #names { display: grid; flex: none; align-self: center; width: 44px; height: 34px; margin-bottom: 2px; -webkit-app-region: no-drag; }
 .rail .me { margin-bottom: 6px; }
 /* The list over the page, with all its names */
-.rail[data-list='open'] #side { position: fixed; inset: 0 auto 0 0; width: 264px; background: var(--sheet-face); box-shadow: var(--lift), inset -1px 0 0 var(--line-2); animation: from-left var(--d-move) var(--out); }
+.rail[data-list='open'] #side { position: fixed; inset: 0 auto 0 0; width: 264px; background: var(--sheet-face); box-shadow: var(--lift), inset -1px 0 0 var(--line-2); animation: from-rail var(--d-move) var(--out); }
 .rail[data-list='open'] #names { align-self: flex-start; }
-.rail[data-list='open'] #page { opacity: 0.4; transition: opacity var(--d-quick); }
+.rail #page { transition: opacity var(--d-quick); }
+.rail[data-list='open'] #page { opacity: 0.4; }
 .rail:not([data-list='open']) {
   .me { justify-content: center; padding: 0; }
   .me canvas { margin: 0 -8px; }
@@ -626,7 +630,7 @@ body.rail[data-page='welcome'] { grid-template-columns: 0 minmax(0, 1fr); }
   .stepIn h1 { font-size: var(--t-6); line-height: 38px; }
   .stepIn > p:not(.note) { margin: 8px 0 16px; font-size: var(--t-3); line-height: 23px; }
 }
-@keyframes from-left { from { transform: translateX(-24px); opacity: 0; } }
+@keyframes from-rail { from { clip-path: inset(0 calc(100% - 72px) 0 0); } to { clip-path: inset(0 -80px 0 0); } } /* the signs stay, and their names are uncovered */
 @media (max-height: 740px) {
   #side { padding-top: 8px; }
   :root:not([data-roomy]) { --row: 30px; }

@@ -20,6 +20,7 @@ const CALM = {
   'settings-find': {}, 'job-picked': {}, 'job-asks': {}, 'job-answered': {}, 'job-step': {}, 'results-open': {}, 'studio-tabs': {}, 'studio-gone': {},
   'finder-open': {}, 'finder-close': {}, 'fold-opens': {}, 'fold-closes': {}, 'fold-both': {}, 'row-gone': {}, 'row-new': {}, 'rows-few': {}, 'row-undone': {},
   sure: {}, 'menu-opens': {}, 'menu-closes': {}, 'toast-next': {}, 'dialog-opens': {}, 'dialog-closes': {},
+  'start-answer': {}, 'start-answer-shut': {}, 'start-ticked': {}, 'start-job': {}, 'start-needs': {}, 'start-task': {}, 'start-lately': {},
 };
 for (const [name, { but = /$^/ } = {}] of Object.entries(CALM)) test(`the window is calm: ${name}`, async (t) => {
   if (!browser) return t.skip(why);
@@ -102,6 +103,26 @@ test('a question that takes the place of other buttons is not answered by a pres
   await p.evaluate(sync(press));
   await wait(50);
   assert.equal((await p.evaluate(() => asked)).length, 1);
+});
+
+test('what needs a yes on the first page is not answered by a press that was meant for what stood there', async (t) => {
+  if (!browser) return t.skip(why);
+  const p = await home(browser, t);
+  const count = await p.evaluate(async () => {
+    const own = bobApi.invoke, asked = [], till = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 5)); return f(); };
+    bobApi.invoke = (ch, r) => (r?.page === 'rules' && asked.push(r.name), own(ch, r));
+    res['start.view'].needs = [{ id: 'n1', icon: 'rules', title: 'A rule waits for you', sub: '', acts: [{ label: 'Allow', call: ['rules', 'allow'], main: true }] }];
+    tell('home:event', { page: 'start', data: {} });
+    const allow = () => [...document.querySelectorAll('.needs .btn')].find((b) => b.textContent === 'Allow' && !b.closest('.parting')), press = () => allow().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await till(allow);
+    press();
+    const early = asked.length;
+    await new Promise((r) => setTimeout(r, 300));
+    press();
+    await till(() => asked.length);
+    return [early, asked];
+  });
+  assert.deepEqual(count, [0, ['allow']]);
 });
 
 test('a button that looks as it did before belongs to the job that is shown now', async (t) => {

@@ -121,8 +121,8 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
     if (ideas.dataset.of === key) return;
     ideas.dataset.of = key;
     const put = () => ideas.replaceChildren(...three.map(({ t, text }) => ui.say(icon(...SIGNS[t.kind]), text, (e) => (e.currentTarget.disabled ? null : begin(text, t.key)), t.name)));
-    if (asked) ui.swap(ideas, put); else put();
-    
+    if (asked) ui.swap(ideas, put);
+    else put();
   }
 
   // --- what is being made ----------------------------------------------------------------------------

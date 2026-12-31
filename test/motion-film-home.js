@@ -24,6 +24,7 @@ function preload({ settings, ease }) {
   const tool = (key, name) => ({ key, name, kind: 'model', makes: 'things with a shape', says: ['Make a lamp for the desk'], starts: ['Make a lamp for the desk'], here: true, needs: true, asks: true, allowed: true, file: '', missing: '' });
   const res = { 'start.view': view, 'start.due': 3, 'review.view': { current: null, waiting: 0 }, 'history.list': { days: 30, bytes: 2e6, left: [], jobs: [1, 2, 3].map((id) => ({ id, text: ['Rename the photos', 'Prepare a reading list', 'Sort the invoices'][id - 1], said: 'Done.', did: ['Opened the folder'], at: now - id * 7e6 })) }, 'finish.view': {}, 'finish.clear': {}, 'camera.here': 1, 'paper.view': news, 'coach.view': { options: [], days: [], categories: { week: [] } },
     'start.find': [{ name: 'Your files', items: [{ icon: 'page', text: 'Settlement with the insurance', note: 'Documents', go: 'files', find: 'x' }] }], 'studio.view': { made: [project('p1', 'A lamp for the desk', 'model'), project('p2', 'Poster for the fair', 'picture'), project('p3', 'A beat', 'code')], making: [], tools: [tool('blender', 'Blender'), tool('music', 'Music')], failed: null, hasKey: true }, 'studio.one': { ...project('p1', 'A lamp for the desk', 'model'), rounds: [], points: [{ name: 'Shape', score: 8, why: 'Clear' }], findings: [], facts: [['size', 'Forty centimetres']], older: [], pages: 0, usd: 0.1, folder: 'Studio', brief: 'A lamp', request: 'A lamp' }, 'studio.old': { projects: [project('p1', 'A lamp for the desk', 'model'), project('p2', 'Poster for the fair', 'picture')], tools: [], jobs: [], ideas: [], kinds: [] }, 'studio.state': { projects: [project('p1', 'A lamp for the desk', 'model')], tools: [], jobs: [] } };
+  window.res = res; // a case may say what the parts will answer next
   window.bobApi = { ease, send() {}, on: (n, f) => (heard[n] ||= []).push(f),
     async invoke(ch, r) {
       if (ch === 'settings:get') return settings;
@@ -43,6 +44,7 @@ const LIST = "window.draw = (x) => ui.row({ title: x.t, sub: x.s || '', acts: [u
 const FOLD = "const v = document.querySelector('#view').firstChild; const f = ui.fold('How it works', ui.card(...['One', 'Two', 'Three'].map((t) => ui.row({ title: t, sub: 'A line about it' })))); f.id = 'myfold'; v.replaceChildren(ui.head('A page', 'With a fold.'), f, ui.group('Below', ui.row({ title: 'What stands below' })));";
 const type = (words) => sync(`const i = document.querySelector('#finder input'); i.value = '${words}'; i.dispatchEvent(new Event('input', { bubbles: true }));`);
 const chapter = (n) => sync(`[...document.querySelectorAll('#jump a')].filter((e) => !e.hasAttribute('aria-current') && e.checkVisibility())[${n}].click();`);
+const fresh = (code) => sync(`${code} tell('home:event', { page: 'start', data: {} })`);
 const PAST = "[over('p1', 'Read the lease')]";
 
 /** name: [page, before, change, { again, frames }] */
@@ -94,6 +96,13 @@ const CASES = {
   'rows-few': ['start', async_(LIST), async_("ui.list(L, X.filter((x) => /Rice/.test(x.t)), (x) => x.t, draw)")],
   'row-undone': ['start', async_(LIST), async_("ui.undone(L.children[1], 'Bread is deleted.', () => true)")],
   sure: ['start', async_(`${LIST} L.lastElementChild.querySelector('.acts').append(ui.sure('Delete', 'It goes for good.', 'Delete it', () => {}));`), sync("document.querySelector('.sure .btn').click()")],
+  'start-answer': ['start', '', sync("tell('home:event', { page: 'start', data: { answer: { asked: 'How far is the moon?', text: 'About 384,000 kilometres, a little more than one light second away.' } } })")],
+  'start-answer-shut': ['start', sync("tell('home:event', { page: 'start', data: { answer: { asked: 'How far is the moon?', text: 'About 384,000 kilometres.' } } })"), sync("document.querySelector('.reply .icon-btn').click()")],
+  'start-ticked': ['start', '', sync("res['start.view'].tasks.splice(0, 1); document.querySelector('.day-list .tick').click()")],
+  'start-job': ['start', '', sync("tell('home:event', { page: 'home', data: { now: { title: 'Compare two phones', since: Date.now(), plan: { at: 2, steps: ['Look for tests', 'Read the prices', 'Write the table'] }, others: [] } } })")],
+  'start-needs': ['start', '', fresh("res['start.view'].needs = [{ id: 'n1', icon: 'rules', title: 'A rule waits for you', sub: 'It has not run yet', acts: [{ label: 'Allow', call: ['rules', 'allow'], main: true }, { label: 'Not now', call: ['rules', 'later'] }] }];")],
+  'start-task': ['start', '', fresh("res['start.view'].tasks.splice(1, 0, { id: 'n', title: 'Buy bread', kind: 'todo', on: true, when: 'Today at five', next: Date.now() + 36e5 });")],
+  'start-lately': ['start', '', fresh("res['start.view'].jobs.unshift({ id: 9, text: 'Rename the photos', said: 'Forty photos', at: Date.now() });")],
 };
 
 /** Bob's window on one of its pages. */

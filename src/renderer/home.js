@@ -23,7 +23,7 @@ import { keySheet, keyTable } from './home/keys.js';
 import { startTips } from './tooltips.js';
 import { clearAnnouncements } from './live.js';
 import { calm } from './ease.js';
-import { arrive, flow } from './motion.js';
+import { arrive, flow, swapText } from './motion.js';
 import { rails, turn } from './home/turn.js';
 import { wayfinder } from './home/wayfinder.js';
 import { panelCard, sidePanel } from './home/companion.js';
@@ -509,16 +509,23 @@ function mood(next) {
   $('me').onclick = () => ask('start', 'wake', state === 'off').catch((e) => ui.toast(e.message));
   foot();
 }
-/** The line below the list: how he is, or what he is on and how far he has come. */
+/** The line below the list: how he is, or what he is on and how far he has come. Its words change into the next ones, and the
+ *  list makes room for the steps; how he is comes several times a second at times, so only what has changed is touched. */
 let lastPath = '';
+const says = (el, words) => swapText(el, words, { still: !current });
 function foot() {
+  const steps = !!now?.title && how.state !== 'off' && !!now.plan;
+  if (!current || steps !== $('stages').hidden) return sayHow();
+  flow($('live'), sayHow, { rows: () => [...$('side').children, $('stages')] });
+}
+function sayHow() {
   const { state, detail } = how, on = !!now?.title && state !== 'off', plan = on && now.plan, side = now?.others?.length || 0;
   $('live').classList.toggle('busy', on && !LAMP[state]);
   $('live').title = on ? now.title : '';
   $('live').querySelector('.lamp').className = `lamp ${LAMP[state] || 'lit'}`;
-  $('mood').textContent = on && !['asking', 'yielding', 'error'].includes(state) ? now.title : MOOD[state] || MOOD.ready;
+  says($('mood'), on && !['asking', 'yielding', 'error'].includes(state) ? now.title : MOOD[state] || MOOD.ready);
   const doing = [plan && `Step ${plan.at} of ${plan.steps.length}`, detail || (on && MOOD[state])].filter(Boolean).join(' · ');
-  $('more').textContent = state === 'off' ? shortcut && `${shortcut} wakes me` : (on && doing) || (side && `${side} more on the side`) || detail || MORE[state] || '';
+  says($('more'), state === 'off' ? (shortcut ? `${shortcut} wakes me` : '') : (on && doing) || (side && `${side} more on the side`) || detail || MORE[state] || '');
   $('stages').hidden = !plan;
   const key = plan ? plan.at + '/' + plan.steps.length : '';
   if (plan && key !== lastPath) $('stages').replaceChildren(...ui.path(plan).children);
