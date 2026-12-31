@@ -29,11 +29,11 @@ The scripts of the audit, 9.2 against this branch:
 
 | | 9.2 | now |
 | --- | --- | --- |
-| 76 everyday chains right | 20 | @BENCH@ |
+| 76 everyday chains right | 20 | 47 |
 | … of which calendar (12) | 1 | 12 |
 | … files (9) | 2 | 8 |
 | … lists (6) | 1 | 5 |
-| 862 everyday sentences settled without a model | 540 (63%) | @SHARE@ |
+| 862 everyday sentences settled without a model | 540 (63%) | 598 (69%) |
 | 18 small file and list errands without a model | 9 | 18 |
 | names of programs and sites that open a page of Bob's | 9 of 64 | 4 of 64 (each a real page of his: templates, studio) |
 | 40 everyday words that find nothing in the command box | 17 | 0 |
@@ -41,7 +41,7 @@ The scripts of the audit, 9.2 against this branch:
 
 **Ten fresh cases**, thought of after building, each a Bob of its own: 9.2 had 1 right, this branch 8 at the first try. Missed were "I'm seeing the optician on Tuesday at 10" and "make yoga 90 minutes long"; both were mended by their cause (how people speak of seeing somebody; a named event with a new length), so they count no more. An earlier round of fifteen, before the last work, had shown three more gaps ("which documents did I change", "who's got my ladder" kind of questions, "what's my Friday like"), mended too.
 
-Tokens: the lines about Bob's own tools are 90 to 150 tokens and go along in 4 of 279 model sentences of the corpus; those about his own calendar are 160 and go along in 3 of 279, where 9.2 sent none without a connected calendar. That is about 3 tokens more for an average job. Against it stand the errands that need no model any more: in the 862 sentences @LESS@ fewer trips.
+Tokens: the lines about Bob's own tools are 90 to 150 tokens and go along in 4 of 279 model sentences of the corpus; those about his own calendar are 160 and go along in 3 of 279, where 9.2 sent none without a connected calendar. That is about 3 tokens more for an average job. Against it stand the errands that need no model any more: in the 862 sentences 59 fewer jobs for the model.
 
 ## Not reached
 
@@ -63,7 +63,9 @@ Changed on purpose:
 - `map`: a bare "open maps" is the map of the streets, no longer his page of files.
 - `dinner-routing`: "show my grocery list" with only a "Shopping list" shows that list, not an empty dinner planner.
 
-@TESTS@
+- `corpus/review-routes.json`: "open maps" and "show me the browser" now go to the street maps and to the browser, no longer to his own pages.
+
+Run at the end: every test that belongs to these files and all those that send sentences through the whole of Bob, about 1,900 tests in 200 files, two at a time. They pass. Nothing was skipped or weakened. Earlier runs, while eight streams shared the computer, had four failures that did not come back when the file was run again: typing after a click and switching windows (`aim`), the mail question (`connect-oauth`), a film taken for something else (`review-routes`) and one limit in milliseconds (`slides-wishes`). The whole suite was not run; that is for after joining.
 
 ## For joining
 
@@ -71,11 +73,11 @@ Changed on purpose:
 - Follow-ups are reported with a guarded `ctx.parts.hand?.note(…)` (kind `event`, with `remove`, `rename`, `change`, `open`). Until `thread` is joined, the calendar's own five minutes do the work. Lists and files are not reported yet.
 - Small lines in files of others: `connect/skill.js` (one), `connect/agenda.js`, `widgets/phrases.js` (shopping = grocery, when referring), `widgets/skill.js` (`join`), `parts/widgets.js`, `parts/tasks.js` (a wrapper around `do_list` that adds the day's events), `parts/forward.js`, `parts/handy.js`, `parts/connections.js`, `parts/quick.js`, `parts/dinner.js`, `parts/study.js`, `study/phrases.js`, `parts/rewind.js`, `packs/features.js`, `local.js`, `daily/wayfinder.js`, `parts/drive.js`, `parts/map.js`.
 - `memory/skill.js` was changed in few places (what is kept without "that", `heardOf`, "my dentist is Dr Weiss"); `store.js` not at all.
-- `test/understood.test.js` (six hundred sentences) is the one to run after joining: every new skill that matches by form can take a sentence that is not its own. It caught four of this stream's.
+- `test/understood.test.js` (six hundred sentences) is the one to run after joining: every new skill that matches by form can take a sentence that is not its own. It caught four of this stream's, and `dialect`, `together`, `together-70`, `routes` and `review-routes` more: they belong to the same round.
 - New orders among the skills: lists 7.095; files 14.005 ("it"), 61.9 (by name), 62.1 ("open the …" when nothing else knew it).
 
 ## Not tried
 
-- Windows itself: whether a reminder names nothing on a locked PC (`getSystemIdleState`), opening and showing files, real Desktop and OneDrive folders with many files. Looking through folders ends after 1.2 seconds (0.4 for "open"); if it was cut short, he asks before he moves or renames.
+- Windows itself: whether a reminder names nothing on a locked PC (`getSystemIdleState`), opening and showing files, real Desktop and OneDrive folders with many files. A sentence is only taken for a file or a folder when a look of at most 0.06 seconds, two levels deep, finds one of that name (or when they say where it lies). Looking through folders ends after 1.2 seconds (0.4 for "open"); if it was cut short, he asks before he moves or renames.
 - What the model makes of the new lines. It was always a stand-in.
 - "Undo that" said while a file is still being moved presses Ctrl+Z, as in 9.2. Seen here only because the computer was very busy.
