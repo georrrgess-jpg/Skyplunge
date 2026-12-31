@@ -54,6 +54,7 @@ step {
   tries: 0, why: '', hold: 0, usd: 0, at: 0, look: '',      // look: done by the user, and something it used has changed
   out: null | { line, text, table: { head, rows }, files: ['C:\\…'], sources: [{ title, url }], project: '', checked: true, print },
   old: null | out,                                          // what stood there before it was done again
+  base: '',                                                 // the print of the result or answer that those behind it have worked with
   options: [{ label, why }], pick: 0, answer: '', assumed: false,   // of decisions
   task: '', event: '' }                                     // the task and the calendar event that stand for it
 ```
@@ -124,7 +125,7 @@ budget(goal) → { guess, limit }             // sum of what is open; limit = gu
 
 ```js
 lay(goal, { rows, partial, hours, load, now }) →
-  { days: { s1: '2027-02-23' }, tight: ['s4'], late: ['s2'], cut: ['s7'], fits: true, partial }
+  { days: { s1: '2027-02-23' }, last: { s1: day | null }, tight: ['s4'], late: ['s2'], cut: ['s7'], fits: true, partial }
 // rows: [{ start, end }] busy times; hours: { start: 9, end: 17 }; load: { '2027-02-20': minutes } the user's steps of the other goals
 ```
 Backwards: the last day of a step is the due day less `latest`, and before the last day of what builds on it (the same day is allowed between two of Bob's). Forwards: not before `earliest`, nor before what it needs. The user's steps go in the order of their last days to the first day with an opening (`calendar/planner.openings`) long enough, one a day where it can be, two at the most, 60 minutes a day over all goals, weekends for what is longer than the opening of a working day; one free day before the due day unless that makes it tight. `fixed` days stay and only make others tight. Without a due day the user's steps go to the next free days and nothing is late. `cut`: the fewest steps with nothing behind them whose loss would heal it. Days are counted by the calendar (`daysBetween`), never by 24 hours. Same input, same result. 24 steps over a year in under 20 ms.
@@ -137,7 +138,7 @@ One list of changes for voice, page and model:
 { op: 'set', key, value, label?, type? }   { op: 'due', day }        { op: 'add', step }        { op: 'drop', step }
 { op: 'edit', step, title?, what?, check?, minutes? }                { op: 'move', step, day }  { op: 'give', step, who }
 { op: 'tick', step, on }                   { op: 'answer', step, pick? , text?, assumed? }      { op: 'take', step }   // take: a `part` is good enough
-{ op: 'again', step }                      { op: 'limit', usd }      { op: 'name', title }
+{ op: 'again', step }                      { op: 'limit', usd }      { op: 'name', title }     { op: 'skip', step, on? }
 ```
 ```js
 apply(goal, ops, lie) → { goal, did }      // lie: what lay() needs. A new goal; the old one is untouched
@@ -188,7 +189,7 @@ Object.assign(job, { goal: { id, step, pressed }, awaited: true, cleared: true, 
 - Then `measure`, and `judge` only when that is null and it is a text. Lacking: once more with the reason; then `part` with what is missing, or `failed` when there is nothing. A file made by a tool of `craft/` has its own critic and is only measured. Then `settle`, `mark` with the true cost, `tick`.
 - A tool of `craft/` may run alone when it has no `asks`, or is in `craftOk`. Others, and all of them with approval "always", become `held` with `why: 'press'`.
 - A job that has cost three times its price and would break the limit is dropped, and its step is `part` or `failed`.
-- A decision whose followers would be late today (`day` reached) is taken as picked: `answer` with `assumed: true`. He goes on preparing; nothing binding can follow, as nothing in a goal binds. A different answer later is a change like any other.
+- A decision whose followers would be late today (`lay().last[id]`, or `lasts(goal)[id]`, is today or past; its `day` is only when it would be good) is taken as picked: `answer` with `assumed: true`. He goes on preparing; nothing binding can follow, as nothing in a goal binds. A different answer later is a change like any other.
 
 **When it ticks:** a job of a goal is over, a goal changes, `talk` wakes, the PC wakes, the line is back, midnight, and once a minute while a goal is on (unref'd; no timer without one). At the start of Bob nothing is loaded unless the file exists, and then after 3 s. Each day the open steps are laid anew; a late step of the user moves what follows and is only shown. No goal wakes the PC or Bob.
 
@@ -397,4 +398,28 @@ CORE’s example, then all four side by side, then VOICE joins them in `parts/go
 
 ## Changes
 
-(none yet)
+CORE, as it is built. The head of each file in `src/main/goals/` has the exact signatures; these are the differences from section 5.
+
+**For REACH**
+- A decision is assumed when its *last* day has come (`last` of `lay`, or `lasts(goal)` without a calendar), not when its `day` has: that is laid early, so that they have some days to think. Without a due day `last` is null and nothing is assumed.
+- A result: `settle(goal, step, out, { state: 'done'|'part', why, guess })` → also `{ halt, usd, redo }`. Then `store.put(goal, { undo: false })`, then `store.mark(id, step, { at, usd }, { spent })`. With `part` nothing behind it moves until `take`. Stop the jobs in `halt`.
+- `store.mark(…, { spent, note })`; a step that is gone still has its money counted; null when the goal is gone. A goal is `done` by itself once all steps are over, and `on` again when one is open.
+- The days of each day: `store.put(place(goal, lie).goal, { undo: false })`. A missed step of the user's keeps its day for two days and is `late`, then it gets a new one if there is time.
+- Options: `choices(goal, ids, { tame })` is the payload, `chosen(json, goal, ids)` reads the answer. Mark a decision with `tries: 1` once it has been looked at, also when `options` is empty: then the page asks for their own words.
+- `why: 'press'` is the one word that means a press; every other `why` is shown. `guess(kind, tool)` for prices gets `research`, `writing` or `made` and gives dollars (`parts/times.js` counts cents).
+
+**For VOICE**
+- `new Goals({ db: () => record(ctx, 'goals'), … })`: as a function it reads nothing before the first use. `.can(id)`: whether there is something to undo. `.trouble`: `'unreadable'` when Windows would not open the file (it is put aside). `drop` throws when the file would not let go of it.
+- `lie` of `apply` also takes `tools` (without it any `make` that has the form of a key is believed) and `guess`; `load: loadOf(store.list(), id)`. `did` has also `redo` (what is stale starts by itself), `asks` (this change needs a yes, which is an op `again` for each stale step) and `lay`. `moved` names steps of theirs and decisions only. The reasons in `refused` are words like `past`, `binds`, `gone`, listed in `change.js`; the sentences are yours.
+- One more op, `skip { step, on }`; the page's "skip" needs it. `move` with day `''` lets it be laid again, `set` with value `''` takes a fact away, `due` with `''` the day. `give` to `bob` of a decision is "you decide". `due` takes `from`, `event`, `is`, `sure` too.
+- Undo: `const was = store.get(id), now = store.back(id); run.halt(id, halts(was, now))`. After a drop `back` brings it without task and event ids, so `chores.sync` makes new ones.
+- `asked(goal, said, now)` is the payload of CHANGE, `read(json, goal, { said })` drops a limit and calls a value that they did not say a guess. `shape` takes also `words`, `facts` (known before), `guess`. A new plan: `store.add(place(shape(…).goal, lie).goal)`.
+- `deadlineIn` gives `last` too for "from the 9th to the 13th", and both take `{ monthFirst }`. "In March" in March is the middle of what is left.
+- In a private session a goal that they change lives on in memory as `private`; the file keeps it as it was. Only deleting is written then.
+
+**For FACE**
+- `summary` and `whole` have `private`, and `due.is`. `needs` is 0 in a draft. A row of `need.steps` with `state: 'look'` names in `why` what has changed (a label, no sentence); `failed` and `held` have `mine` (op `give` to `you`) and `skip`. `need.decisions` can have `options: []`: a box for their own words.
+- `need.other`: `text` is the number of steps (`limit`), the day in words (`day`), or the titles of the steps (`redo`). Rows of `steps` have also `fixed`, `answer`, `why`; groups are "Earlier", "This week", "Next week", "Week of 1 March", "No day yet", "Done". `made` has `state`; `early` says how many days before the due day a finished goal was done.
+- `test/goals-example.js`: `NOW`, `goals`, `draft`, `going`, `done`, `view(id, more)`, `list()`.
+
+**In `daily/common.js`** `record()` has three more functions for all: `wipe()` (the copies beside the file), `clear()` (the file too), `aside()` (keeps one that will not open).
