@@ -6,12 +6,14 @@ const { Aborted, sleep } = require('./input');
 const { split, choose, called, inARow, mark, anchor, texted, saying } = require('./which');
 const { reference, resolve, position } = require('./relative');
 const { needless } = require('./needless');
+const { almost } = require('./almost');
 const { runOK } = require('./active-field');
 const { watch } = require('./slipped');
 const { onTop: onTopOf } = require('./steps/box');
 
 const FRESH_MS = 1200; // a list older than this may no longer be true
 const PATIENCE_MS = 1300; // a page may still be drawing the button
+const OTHERWISE_MS = 350; // by then what has the very name would most likely be there, and the same in other letters will do
 
 const DROPDOWN = 50003, PAGE = 50030, MENU = 50011;
 const OPENS_MS = 450; // a menu that he has just pressed may take this long to come open
@@ -176,7 +178,7 @@ async function bring(bob, names, signal) {
  * @param fits a test for where it has to be; then only what is in the list counts
  */
 async function locate(bob, names, signal, { exact = false, types = null, patience = PATIENCE_MS, again = false, fits = null } = {}) {
-  const { uia } = bob;
+  const { uia } = bob, begun = Date.now();
   let list = null, tied = '', moved = false;
   for (let i = 0, end = Date.now() + patience; ; i++) {
     if (signal?.aborted) throw new Aborted();
@@ -212,6 +214,9 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
         tied = at?.tied || '';
       }
     }
+    // Nothing has that name. It may be written another way, or be nearly that.
+    const over = Date.now() >= end;
+    if (!hit && !exact && !fits && !tied && list && (over || Date.now() - begun >= OTHERWISE_MS) && !(over && !types && bob.knownWay?.(names))) hit = almost(list.items, names, { types, close: over });
     if (signal?.aborted) throw new Aborted();
     // He has just pressed a menu, and what has this name was there before: the one in the menu is on its way.
     if (hit && !fits && comingUp(bob, hit.many || [hit.item])) {

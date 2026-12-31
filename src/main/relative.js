@@ -80,6 +80,12 @@ function relativeTo(many, by, side) {
   return fitting.filter((r) => gap(r) <= nearest + 5);
 }
 
+/** Of several texts on one line, such as the names of the months, the one that a thing stands closest to. */
+const nearest = (it, by, words) => !words.some((r) => r !== by && r.type === by.type && Math.abs(r.y - by.y) <= 6 && Math.abs(r.x - it.x) < Math.abs(by.x - it.x));
+
+/** "April" for "April 2027": a name and nothing but numbers behind it. */
+const dated = (said, name) => plain(name).startsWith(`${plain(said)} `) && /^[\d ]+$/.test(plain(name).slice(plain(said).length));
+
 /** Return the one match, or the options to show. Never fill in an unknown state or guess which label was meant. */
 function resolve(ref, all, { types, only } = {}) {
   const { what, edge, side, where, state, nth } = ref, roles = ROLES.get(what);
@@ -98,12 +104,16 @@ function resolve(ref, all, { types, only } = {}) {
   if (side && many.length) {
     const words = texted(all).filter((r) => !r.password && !r.off && many.some((item) => sameLayer(item, r)));
     const label = pick(words, [where], { exact: true }) || pick(words, [where]);
-    if (!label?.item || label.near) return { many: choices };
+    if (!label?.item || (label.near && !dated(where, label.item.name))) return { many: choices };
     by = label.item;
     // A section heading may start at the other side of the form from its buttons.
     if (side === 'below' && by.heading) {
       many = owned(by, many.filter((r) => sameLayer(r, by) && r.y > by.y), words);
-    } else many = relativeTo(many, by, side);
+    } else {
+      // The days of a month are not in line with its name, but they are nobody else's.
+      const near = relativeTo(many, by, side);
+      many = near.length || side !== 'below' ? near : owned(by, many.filter((r) => sameLayer(r, by) && r.y > by.y && nearest(r, by, words)), words);
+    }
     mark = `${['left', 'right'].includes(side) ? 'to the ' + side + ' of' : side} “${short(by.name, 30)}”`;
   }
   if (edge && many.length) {

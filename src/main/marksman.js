@@ -6,6 +6,7 @@ const { fresh, workIn, missing, barePart, tellApart } = require('./aim');
 const { choose, called, mark, pointed, texted } = require('./which');
 const { FIELDS, holds, isCloser, plain, nearby, PRESSABLE, tidyName, short } = require('./outline');
 const { named, wantsOut, stands, telling, bare } = require('./agree');
+const { doing, piece, among } = require('./parts-of');
 const { labelRisk } = require('./risk');
 const { sleep } = require('./input');
 
@@ -21,6 +22,7 @@ const beside = (r, p) => Math.hypot(Math.max(0, Math.abs(p.x - r.x) - r.w / 2), 
 
 const AGAIN_MS = 30e3; // a click that was held back and comes again in the next reply is meant
 const SETTLES_MS = 400; // so long a browser may be behind with what lies at a point after its page has moved
+const NEAR_PART = 28; // so far beside the only part of a row that has no name
 const ROW = 220; // so far beside at most, when the label says in which row or part it is
 const FILL = /^(?:the|a|an|of|in|on|at|for|to|my|your|this|that|and|with|from|by|row|line|entry|item|section|card|first|second|third|last|next|icon|button|link|box|field|checkbox|tab|menu|option)$/;
 
@@ -77,6 +79,14 @@ function partOf(label, under, spots) {
   return some.length === 1 ? some[0] : null;
 }
 
+/** The star, the bell or the arrow of the row that a label names: "star of Landlord rent", with the point on the star of the row above it. */
+async function ofRow(bob, hwnd, label, spots, p, ratio) {
+  const some = among(label, spots), where = some.length ? besides(label.replace(doing(label).re, ' '), '') : '';
+  const all = where ? await bob.uia.surroundings?.(hwnd) : null, many = all ? all.items.filter((r) => some.some((s) => s.type === r.type && s.name === r.name)) : [];
+  const one = many.length ? choose(bob, hwnd, many, all, { where }) : null;
+  return one && beside(one.item, p) <= ROW * ratio ? { ...one.item, mark: one.mark } : null;
+}
+
 /** Something that is there several times: whether the one that was aimed at is the one that is meant. @param doubt whether it need not be, as the picture is old or the point between two of them */
 async function ofTwins(bob, hwnd, it, list, p, ratio, doubt) {
   const { uia } = bob, all = await uia.surroundings?.(hwnd), some = all && called(all, it.name, { exact: true });
@@ -96,6 +106,14 @@ function instead(bob, list, label, p, ratio) {
   if (!some.length) return '';
   bob.uia.numbered = list; // these numbers now count
   return `. Here ${some.length > 1 ? 'are' : 'is'} ${some.map((r) => `#${r.id} ${short(r.name, 40)}`).join(', ')}`;
+}
+
+/** The parts of a row, with their numbers where they have one. */
+function listed(bob, list, parts, ratio) {
+  const some = parts.map((s) => list.items.find((r) => r.type === s.type && r.name === s.name && Math.hypot(r.x - s.x, r.y - s.y) <= 3 * ratio)).filter(Boolean);
+  if (!some.length) return '';
+  bob.uia.numbered = list; // these numbers now count
+  return `. It has ${some.slice(0, 6).map((r) => `#${r.id} ${short(r.name, 30)}`).join(', ')}`;
 }
 
 /** A click that does not go with what is there is held back once. Whoever says it again in the next reply means it. */
@@ -143,7 +161,9 @@ async function aim(bob, cmd, p, anew = false) {
     if (plainClick && (known()?.grey || []).some(same)) await greyed(bob, hwnd, under, same);
     if (!label || !under.name) return middle(under, { name: under.name }) || { ...asIs, hit: under };
     const more = besides(label, under.name), list = more || fit < 2 ? await seen(fit < 2 && !more ? 120 : undefined) : known();
-    const other = partOf(label, under, list?.spots || []) || (more ? await neighbour(bob, hwnd, under, label, list, p, ratio) : null);
+    const part = more ? piece(label, under, list?.spots || [], (r) => beside(r, p) <= NEAR_PART * ratio) : null;
+    if (part?.many && plainClick && !insists(bob, label, p, ratio)) holdBack(bob, label, p, `"${short(under.name, 40)}" is at ${p.said}, and it is not certain which part of it is meant`, listed(bob, list, part.many, ratio));
+    const other = part?.item || partOf(label, under, list?.spots || []) || (more ? await neighbour(bob, hwnd, under, label, list, p, ratio) : null);
     if (other && !same(other)) return (await there(bob, other, other, scale, true)) || asIs;
     // Save is meant, and the point is on Save as beside it.
     const exact = fit < 2 && under.type !== FIELD && (list?.spots || []).filter((r) => r.name && !same(r) && named(label, r.name) === 2 && beside(r, p) <= NAMED * ratio);
@@ -169,7 +189,13 @@ async function aim(bob, cmd, p, anew = false) {
   const x = out && input.closeSpot?.(hwnd), toX = x ? beside(x, p) : Infinity;
   // Another button with a name of its own only gives way to one that is called just what was said, unless it can't be the one.
   const close = around.filter((c) => c.far <= NAMED * ratio), least = !on || !tidyName(under.name) ? 1 : says !== 'other' ? 2 : close.filter((c) => c.fit).length === 1 ? 1 : 2;
-  const [meant, second] = close.filter((c) => c.fit >= least);
+  // Of the two arrows on a number box it is the other one, when that is the only button there with a word of the label.
+  const kin = says === 'other' && least === 2 ? close.filter((c) => c.fit && c.r.type === under.type) : [];
+  const [meant, second] = kin.length === 1 && !close.some((c) => c.fit === 2) ? kin : close.filter((c) => c.fit >= least);
+  // Something small without a name, in a row that has the name: the row only says whose it is.
+  if (meant && on && !tidyName(under.name) && meant.r.w * meant.r.h > under.w * under.h * 1.5 && holds(meant.r, under) && besides(label, meant.r.name)) {
+    return { ...(middle(under) || { ...asIs, hit: under }), name: `${doing(label)?.say || 'part'} of ${short(meant.r.name, 40)}`, mark: '' };
+  }
   if (toX <= NAMED * ratio && !(meant && meant.fit === 2 && meant.far <= toX)) return { x: x.x, y: x.y, moved: true, name: 'Close', window: hwnd };
   if (meant && meant.r === list.shutter) return { x: meant.r.x, y: meant.r.y, moved: true, name: 'Close', window: hwnd };
   if (meant) {
@@ -204,6 +230,8 @@ async function aim(bob, cmd, p, anew = false) {
   }
   // What is there has a name, and it is another one. That is held against the words written around it before anything is said.
   if (on && !inBox && against === 'other' && plainClick && !again) {
+    const star = await ofRow(bob, hwnd, label, list?.spots || [], p, ratio), to = star && (await there(bob, star, star, scale, true));
+    if (to) return to;
     const lax = (bob.odd?.[input.foregroundExe?.() || ''] || 0) >= ODD && !labelRisk(under.name) && !isCloser(under.name);
     if (!lax && !(await written(bob, hwnd, label, under, p, ratio))) holdBack(bob, label, p, `"${short(tidyName(under.name), 60)}" is at ${p.said}, not "${short(label, 60)}"`, instead(bob, list, label, p, ratio));
   }
