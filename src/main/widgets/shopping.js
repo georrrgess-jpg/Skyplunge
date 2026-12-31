@@ -83,7 +83,7 @@ function listSkill({ skill, dinner = () => null, now = Date.now }) {
   }
 
   return {
-    order: 7.09, brief: true,
+    order: 7.095, brief: true,
     match(text, info = {}) {
       if (info.wasAsked || info.practice || ('spoken' in info && !skill.own())) return null;
       const t = tidy(text), does = (run) => ({ care: 'soon', run: async () => run() });

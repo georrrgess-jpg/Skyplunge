@@ -264,7 +264,7 @@ function namedSkills({ library, source, tools, journal, talk, open, reveal }) {
   const does = (text, wish, chosen) => ({ care: wish.do === 'bin' ? 'certain' : 'soon', files: true, run: () => act(text, wish, chosen) });
   const idle = ({ wasAsked, running } = {}) => !wasAsked && !running;
   return [{
-    order: 14.01, brief: true,
+    order: 14.005, brief: true,
     /** “It” is the document that he has just found or opened, and not what is selected somewhere. */
     match(text, info = {}) {
       if (!idle(info) || info.practice) return null;

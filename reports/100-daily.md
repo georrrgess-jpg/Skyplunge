@@ -72,7 +72,7 @@ Changed on purpose:
 - Small lines in files of others: `connect/skill.js` (one), `connect/agenda.js`, `widgets/phrases.js` (shopping = grocery, when referring), `widgets/skill.js` (`join`), `parts/widgets.js`, `parts/tasks.js` (a wrapper around `do_list` that adds the day's events), `parts/forward.js`, `parts/handy.js`, `parts/connections.js`, `parts/quick.js`, `parts/dinner.js`, `parts/study.js`, `study/phrases.js`, `parts/rewind.js`, `packs/features.js`, `local.js`, `daily/wayfinder.js`, `parts/drive.js`, `parts/map.js`.
 - `memory/skill.js` was changed in few places (what is kept without "that", `heardOf`, "my dentist is Dr Weiss"); `store.js` not at all.
 - `test/understood.test.js` (six hundred sentences) is the one to run after joining: every new skill that matches by form can take a sentence that is not its own. It caught four of this stream's.
-- New orders among the skills: lists 7.09; files 14.01 ("it"), 61.9 (by name), 62.1 ("open the …" when nothing else knew it).
+- New orders among the skills: lists 7.095; files 14.005 ("it"), 61.9 (by name), 62.1 ("open the …" when nothing else knew it).
 
 ## Not tried
 
