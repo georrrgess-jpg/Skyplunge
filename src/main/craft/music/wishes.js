@@ -5,7 +5,8 @@
 // speakers unless something was made just now, and "how do I make a beat" wants an answer.
 
 const one = (...list) => `(?:${list.join('|')})`;
-const re = (s) => new RegExp(s, 'i');
+const built = new Map(); // each only once: some are needed for every sentence
+const re = (s) => built.get(s) || built.set(s, new RegExp(s, 'i')).get(s);
 
 // --- the words of music --------------------------------------------------------------------------------------------------
 const GENRE = one('trap', 'techno', 'tech house', 'deep house', 'house', 'hip[- ]?hop', 'rap', 'lo-?fi', 'drill', 'phonk', 'drum (?:and|n|&|\'n\') bass', 'd&b', 'dnb', 'jungle', 'dubstep', 'dub', 'ambient', 'jazz', 'jazzy', 'rock', 'pop', 'k-?pop', 'r ?(?:&|and|n) ?b', 'rnb', 'reggaeton',
@@ -25,10 +26,11 @@ const LEAD = new RegExp(`^${one('hey', 'hi', 'hello', 'ok', 'okay', 'alright', '
   "(?:can|could|would|will|can't|couldn't) you(?: (?:please|maybe|just|quickly|kindly|possibly|also))*(?: (?:help me(?: to)?|try to|go ahead and))?", '(?:would|do) you mind', "(?:would|could) it be possible to", 'can we', 'could we', "let's", 'let us', 'go ahead and', 'try to', 'help me(?: to)?', 'start(?: to)?', 'be so kind and',
   "(?:i want|i need|i(?:'d| would) like|i want for|i wish|i(?:'d| would) love)(?: for)? you to", "(?:i want|i(?:'d| would) like|i wish)(?: it)?(?:,)? (?:that|if) you(?: (?:can|could|would))?", 'you (?:can|could|should|must)', "i(?:'d| would) love it if you(?: could)?", 'how about you', "why don't you")}(?:[,!.:]* |[,!.:]+$)`, 'i');
 const TAIL = /[,. ]+(?:please|thanks|thank you|bob|buddy|for me|if you can|if possible|okay|ok|right now|now|quickly|will you|can you|would you)$/i;
+const BASE_LINE = new RegExp(`\\b(${GENRE}|heavy|deep|fat|slap|funky) base ?lines?\\b`, 'g');
 function plain(text) {
   let s = String(text || '').toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, ', ').replace(/\s+/g, ' ').trim();
   s = s.replace(/\bmusi[ck]k?\b/g, 'music').replace(/\bmusics\b/g, 'music').replace(/\blow[- ]?(?:fi|five|fly|phi)\b/g, 'lofi').replace(/\blo[- ](?:fi|five|phi)\b/g, 'lofi').replace(/\bhip[- ]hop\b/g, 'hiphop').replace(/\bdrum (?:and|in|n) (?:base|bass)\b/g, 'drum and bass').replace(/\btekk?no\b/g, 'techno').replace(/\b(instrument)(?:ell?|al)\b/g, '$1al')
-    .replace(new RegExp(`\\b(${GENRE}|heavy|deep|fat|slap|funky) base ?lines?\\b`, 'g'), '$1 bassline').replace(STYLED, '$1$2 beat').replace(/, please,? (?=\S)/g, ', ').replace(/ please,? (?=\S)/g, ' ');
+    .replace(BASE_LINE, '$1 bassline').replace(STYLED, '$1$2 beat').replace(/, please,? (?=\S)/g, ', ').replace(/ please,? (?=\S)/g, ' ');
   for (let was = ''; was !== s;) { was = s; s = s.replace(/[.!?;,\s]+$/, '').replace(LEAD, '').replace(TAIL, '').trim(); }
   return s;
 }

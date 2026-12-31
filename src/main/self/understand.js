@@ -30,13 +30,21 @@ const flat = (text) => clean(unwrapped(straight(String(text))).toLowerCase().rep
 
 const said = new Map(); // a setting's name as it is looked for in a sentence, made once
 function namesOf(e) {
-  if (!said.has(e.key)) said.set(e.key, new RegExp(`(?<![\\w'])(?:(your(?: own)?|bob's) |(?:the|a|an|my|any|all|some|those|these|that) )?(${e.say})(?: (?:settings?|options?))?(?![\\w'])`, 'gi'));
+  // Sentences come here in small letters, see flat(). Looking for both kinds takes several times as long, and there are hundreds.
+  if (!said.has(e.key)) said.set(e.key, new RegExp(`(?<![\\w'])(?:(your(?: own)?|bob's) |(?:the|a|an|my|any|all|some|those|these|that) )?(${e.say})(?: (?:settings?|options?))?(?![\\w'])`, /[A-Z]/.test(e.say.replace(/\\./g, '')) ? 'gi' : 'g'));
   const r = said.get(e.key);
   r.lastIndex = 0;
   return r;
 }
 /** Each place where a sentence names this setting. @returns [{ rest, owned, long }]: the sentence without the name */
 function named(e, s) {
+  if (!seen.has(s)) (seen.size >= 24 && seen.clear(), seen.set(s, new Map()));
+  const there = seen.get(s);
+  if (!there.has(e)) there.set(e, places(e, s));
+  return there.get(e);
+}
+const seen = new Map(); // the same few words are gone through several times, once for each way to mean them
+function places(e, s) {
   const out = [];
   for (const m of s.matchAll(namesOf(e))) {
     if (!m[2]) continue;
