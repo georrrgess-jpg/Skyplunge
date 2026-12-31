@@ -85,7 +85,7 @@ test('the guide grows with the words, is plain in high contrast, and says the wa
   assert.deepEqual(at, [true, true, true]);
   assert.equal(await usual.locator('#note .ways').textContent(), 'Say next, back or stop');
   const mute = await open(t, 'overlay', { tells: [['draw', { ...STEP, ways: 'Back and Skip are on my bar' }], ['draw', { op: 'spot', late: 'Not there? Press Skip on my bar' }]] });
-  assert.equal(await mute.locator('#note.late .ways').textContent(), 'Not there? Press Skip on my bar');
+  assert.equal(await mute.locator('#note.late > .ways').textContent(), 'Not there? Press Skip on my bar');
   const high = await open(t, 'overlay', { ease: { contrast: 'high' }, tells: [['settings', { accent: '#FFB020', look: 'dark' }], ['draw', STEP]] });
   assert.equal(await high.evaluate(() => getComputedStyle(document.querySelector('#note .sheet-glass')).backgroundColor), 'rgb(0, 0, 0)');
 });

@@ -46,6 +46,8 @@ const picture = (id, title, w, h, colour, more = {}) => board(id, title, [w, h],
 const { render } = require('../src/main/drawing');
 const told = (id, i, title, text, scene, more = {}) => `tell('canvas:show', ${json({ id, kind: 'diagram', talks: true, title: 'How a kettle works', scene, room: {}, actions: [], seat: null })}); tell('canvas:talk', ${json({ id, title: 'How a kettle works', i, n: 3, titles: ['Water', 'Heat', 'Steam'], text, marks: [], ms: 9000, at: 0, playing: false, over: false, path: ['How a kettle works'], terms: [], speed: 1, level: 3, ...more })});`;
 const [WATER, HEAT] = [render('flow The water', ['Tap > Kettle', 'Kettle > Element'], {}).scene, render('flow The heat', ['Element > Water', 'Water > Bubbles', 'Bubbles > Steam', 'Steam > Switch'], {}).scene];
+const over = (what) => `document.querySelector('${what}').dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));`;
+const TITLED = video('ask', 'Your choice', 'How long shall it be?') + "document.querySelector('footer button').title = 'Stop'; document.querySelectorAll('footer button')[1].title = 'Leave this step out';";
 const card = (kind, more) => `tell('signs:card', ${json({ id: kind, kind, ...more })});`;
 
 const PAGES = {
@@ -115,6 +117,8 @@ const CASES = {
   'board-shelf': ['canvas', picture('p1', 'A teapot', 960, 640, '#3f7f6a'), "tell('canvas:shelf', { list: [], font: '' });"],
   'board-tells': ['canvas', told('k', 0, 'Water', 'You fill the kettle with cold water.', WATER), told('k', 1, 'Heat', 'The element under it gets hot and passes that heat on to the water, which begins to move and to make small bubbles.', HEAT, { terms: [{ of: 'Element', text: 'A wire that gets hot when current runs through it' }] })],
   'board-close': ['canvas', picture('p1', 'A teapot', 960, 640, '#3f7f6a'), "tell('canvas:close');"],
+  'tip-comes': ['video', TITLED, over('footer button'), { frames: 60 }],
+  'tip-next': ['video', TITLED + over('footer button'), over('footer button + button')],
   'offer-comes': ['writing-card', '', card('offer', { title: 'Put this in a table?', words: 'Four names with a number each.', yes: 'Do it', no: 'Not now' })],
   'offer-goes': ['writing-card', card('offer', { title: 'Put this in a table?', words: 'Four names with a number each.', yes: 'Do it', no: 'Not now' }), "tell('signs:card', null);"],
   'offer-other': ['writing-card', card('dot', { count: 3 }), card('mark', { mark: { kind: 'spelling', words: 'recieve', fix: ['receive'] } })],

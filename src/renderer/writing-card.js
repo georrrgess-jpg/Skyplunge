@@ -1,6 +1,7 @@
 // The small card beside the text. All of it is built from words alone; what they press goes to main/writing/card.js.
 import { applyTheme } from './themes.js';
 import { say } from './live.js';
+import { play } from './motion.js';
 
 const api = window.bobApi, card = document.getElementById('card'), PAD = 16;
 let now = null;
@@ -86,7 +87,7 @@ function field(g) {
 
 api.on('settings', (s) => s.accent && applyTheme(s.accent, s.look));
 api.on('signs:card', (d) => {
-  if (!d) { now = null; card.hidden = true; card.replaceChildren(); return; }
+  if (!d) return gone();
   if (d.again && now?.id === d.id && d.kind === 'gaps') { // what is wrong with what they wrote
     for (const f of now.fields) { const w = d.wrong?.[f.key]; f.row.classList.toggle('bad', !!w); f.bad.textContent = w || ''; }
     now.fields.find((f) => d.wrong?.[f.key])?.input.focus();
@@ -94,6 +95,9 @@ api.on('signs:card', (d) => {
     return void requestAnimationFrame(tell);
   }
   now = d;
+  card.inert = false;
+  card.getAnimations?.().forEach((a) => a.cancel()); // the one before may still be fading
+  if (!card.hidden) (card.hidden = true), void card.offsetWidth; // so that this one comes in as well
   card.className = `${d.kind}${['list', 'gaps', 'hold', 'offer'].includes(d.kind) ? ' wide' : ''}`;
   card.setAttribute('role', d.kind === 'hold' ? 'alertdialog' : 'group');
   card.setAttribute('aria-label', ['hold', 'offer'].includes(d.kind) ? d.title : d.kind === 'gaps' ? d.name : 'Bob’s corrections');
@@ -103,6 +107,15 @@ api.on('signs:card', (d) => {
   if (d.kind === 'gaps') requestAnimationFrame(() => { const f = now?.fields?.find((x) => !x.input.value) || now?.fields?.[0]; f?.input.focus(); f?.input.select?.(); });
   if (['hold', 'offer'].includes(d.kind)) say(`${d.title}. ${d.words || ''}`);
 });
+/** What is on it can't be pressed any more, and for a moment it is still seen. */
+async function gone() {
+  now = null;
+  if (card.hidden) return;
+  card.inert = true;
+  const { opacity } = getComputedStyle(card);
+  await play(card, [{ opacity }, { opacity: 0 }], { time: 110, curve: 'linear' });
+  if (!now) (card.hidden = true), card.replaceChildren();
+}
 function tell() {
   if (!now) return;
   const b = card.getBoundingClientRect();

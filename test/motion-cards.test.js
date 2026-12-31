@@ -13,18 +13,18 @@ test.before(() => {
 });
 test.after(() => browser?.close());
 
-const CALM = /^(?:tasks|widget|teach|video|guide|draw|board)(?:-|$)/;
-const GOES_ON = /-(?:delete|clear|job-.*|rings)$/; // a clock or the time to undo runs on in it
+const CALM = /^(?:tasks|widget|teach|video|guide|draw|board|tip|offer)(?:-|$)/;
+const GOES_ON = /-(?:delete|clear|job-.*|rings)$|^guide-(?:first|next)$/; // a clock or the time to undo runs on in it, or the pointer walks there
 const PASSES = /-(?:job-ends|look|look-ends)$/; // a card goes over the others to its new place, a sheet is uncovered row by row
-const KNOWN = { 'board-ready': /^img/, 'board-shelf': /icon-btn/, 'board-tells': /^svg.untitled/ }; // the picture lies under the waiting, which fades over it; the light in a button that is on comes up in it; the paper of the next scene is another one, and what was drawn on it stays where it was
-const names = Object.keys(CASES).filter((n) => CALM.test(n));
+const KNOWN = { 'board-ready': /^img/, 'board-shelf': /icon-btn/, 'board-tells': /^svg.untitled/, 'offer-other': /“3”/ }; // the picture lies under the waiting, which fades over it; the light in a button that is on comes up in it; the paper of the next scene is another one, and what was drawn on it stays where it was; another card means that the window itself goes elsewhere
+const names = Object.keys(CASES).filter((n) => CALM.test(n) && new RegExp(process.env.ONLY || '').test(n));
 for (const name of names) test(`calm: ${name}`, async (t) => {
   if (!browser) return t.skip(why);
   const last = Math.max(0, ...[CASES[name][3]?.again || []].flat(2).filter(Number.isFinite)) * 16.7; // when something else happens on the way
   const ms = (/tick/.test(name) ? 860 : 440) + last, r = await film(browser, t, name, { frames: Math.round(ms / 16.7) + 6 }), told = (l) => l.slice(0, 4).map((x) => `${x.at} ms ${x.name} ${x.way || ''}`);
   assert.deepEqual(r.errors, []);
   if (PASSES.test(name)) for (const k of ['popIn', 'popOut']) r[k] = r[k].filter((x) => x.way !== 'covered');
-  if (KNOWN[name]) for (const k of ['popIn', 'jumps']) r[k] = r[k].filter((x) => !KNOWN[name].test(x.name));
+  if (KNOWN[name]) for (const k of ['popIn', 'popOut', 'jumps']) r[k] = r[k].filter((x) => !KNOWN[name].test(x.name));
   for (const k of ['popIn', 'popOut', 'jumps', 'cuts', 'spill']) assert.deepEqual(told(r[k]), [], `${name} ${k}`);
   assert.ok(r.kick <= 0.25, `${name}: ${r.kick} of the way in one picture (${r.quickest})`);
   if (!GOES_ON.test(name)) assert.ok(r.ms <= ms, `${name}: ${r.ms} ms`);

@@ -101,7 +101,7 @@ test('the guide grows with the words, takes the letters that were chosen, and sa
   assert.ok(b[0] >= 0 && b[1] >= 0 && b[2] <= 1100 && b[3] <= 700, `it stands outside: ${b}`);
   assert.equal(await p.locator('#note .ways').textContent(), 'Say next, back or stop');
   await p.evaluate(() => window.tell('draw', { op: 'spot', late: 'Not there? Say “skip”' }));
-  assert.match(await p.locator('#note.late .ways').textContent(), /skip/);
+  assert.match(await p.locator('#note.late > .ways').textContent(), /skip/);
   await p.close();
   await q.close();
 });

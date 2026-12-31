@@ -59,9 +59,12 @@
 .marked > :not(.marker) { position: relative; z-index: 1; }
 .pill { padding: 3px 9px; border-radius: 99px; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 12px; font-weight: 550; color: var(--cream); }
 /* What a button does, under it; see tooltips.js */
-.tooltip { position: fixed; z-index: 99; display: flex; align-items: center; gap: 4px; max-width: 280px; padding: 6px 10px; border-radius: 10px; background: #2b2e39; color: #f6f5f2; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 6px 18px -4px rgba(0, 0, 0, 0.55); font-size: 12px; font-weight: 500; line-height: 16px; pointer-events: none; opacity: 0; translate: 0 -3px; transition: opacity var(--d-press), translate var(--d-quick) var(--glide); }
+.tooltip { position: fixed; z-index: 99; max-width: 280px; padding: 6px 10px; border-radius: 10px; --ground: #2b2e39; color: #f6f5f2; --ground-shade: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 6px 18px -4px rgba(0, 0, 0, 0.55); font-size: 12px; font-weight: 500; line-height: 16px; pointer-events: none; opacity: 0; translate: 0 -3px; transition: opacity var(--d-press), translate var(--d-quick) var(--glide); }
+/* Its look lies on a ground of its own, which is stretched from one button to the next. */
+.tooltip span { display: flex; align-items: center; gap: 4px; }
+.tooltip .old { position: absolute; left: 10px; top: 6px; white-space: nowrap; }
 .tooltip.over { translate: 0 3px; }
 .tooltip.shown { opacity: 1; translate: none; }
 .tooltip kbd { padding: 0 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.16); font: inherit; font-size: 11px; font-weight: 600; }
 .tooltip kbd:first-of-type { margin-left: 4px; }
-:root[data-look='light'] .tooltip { background: #1f2027; }
+:root[data-look='light'] .tooltip { --ground: #1f2027; }
