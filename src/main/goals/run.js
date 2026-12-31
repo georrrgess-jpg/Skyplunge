@@ -35,6 +35,7 @@ const SIDE = 3, ALL = 8; // so many jobs of goals at once, and so many of all ki
 const ROOM = 1.5, DEAR = 3; // times its price: what is kept free for a step, and where one is stopped that would break the limit
 const TRIES = 2, EPS = 1e-9;
 const TIMES = {
+  first: 3000, // after his start, until the file is opened
   minute: 60e3,
   settle: 250, // after something has changed in the line of jobs
   bill: 10e3, // a request that was stopped may send its bill a little later
@@ -84,7 +85,7 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
   const live = new Map(); // `goal step` → what runs for it: { id, step, job, price, tries, billed, ctl }
   const tried = new Map(); // `goal step` → the result of a first try that was not enough
   const pressed = new Set(), asking = new Map(), unable = new Map(), places = new Map(); // places: goal → where its event lies now
-  let closed = false, still = false, ticking = false, again = false, clock = null, due = null, day = '', daily = false, assuming = false, offTill = 0, outs = 0, knocking = false;
+  let closed = false, still = false, ticking = false, again = false, clock = null, due = null, day = '', daily = false, assuming = false, offTill = 0, outs = 0, knocking = false, waking = null;
   const key = (id, step) => `${id} ${step}`, exists = (f) => measure({ make: 'file' }, { files: [f], line: 'x' }, {}).ok === true;
   const says = ask || ((instructions, payload, { signal, max, paid }) => require('../daily/common').ask(ctx, instructions, payload, signal, max, paid));
   const going = () => (store.goals || []).filter((g) => g.state === 'on');
@@ -345,7 +346,11 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
 
   // --- when --------------------------------------------------------------------------------------------------------------------------------------------
   function look() {
-    store.load();
+    // Bob starts with other things to do. Whoever needs a goal before that loads them itself.
+    if (!store.goals) {
+      if (!waking) (waking = setTimeout(() => { store.load(); tick(); }, T.first)).unref?.();
+      return;
+    }
     // What a change, an undo or a deletion has taken from under a job: nobody waits for it any more.
     for (const run of [...live.values()]) if (stepOf(store.get(run.id), run.step)?.state !== 'going') halt(run.id, [run.step]);
     const goals = going();
@@ -474,6 +479,7 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
     closed = true;
     clearInterval(clock);
     clearTimeout(due);
+    clearTimeout(waking);
     for (const ctl of asking.values()) ctl.abort();
     for (const [on, name, fn] of wires) (on.off || on.removeListener)?.call(on, name, fn);
   }

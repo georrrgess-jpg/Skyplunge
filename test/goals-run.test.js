@@ -506,3 +506,19 @@ test('whatever they do in whatever order: one job a step at most, nothing held f
   await until(() => !r.talk.jobs.asides.some((j) => j.goal));
   assert.deepEqual({ ...r.silent(), captions: r.captions.filter((c) => c !== 'Stopped.') }, QUIET, 'only their own “stop” has an answer');
 });
+
+test('at the start of Bob the file is left alone for a moment, and then what was on goes on', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-goals-again-')), first = await desk(t, { dir }), id = first.goal([plain('s1', 'Write a page')]), open = first.gate(/The job/, GOOD);
+  first.run.begin(id);
+  await until(() => first.sent.length === 1);
+  first.run.stop();
+  open();
+  const r = await desk(t, { dir, times: { first: 60 } });
+  r.reply(/The job/, GOOD);
+  r.run.tick();
+  r.run.tick();
+  assert.equal(r.store.goals, null);
+  await until(() => r.store.goals && r.store.get(id).state === 'done');
+  assert.equal(r.sent.length, 1);
+  assert.deepEqual(r.silent(), QUIET);
+});

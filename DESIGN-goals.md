@@ -446,6 +446,7 @@ REACH, as it is built. The heads of `run.js`, `check.js`, `busy.js` and `chores.
 - `ask` of `runner` and `judge` is `ask(instructions, payload, { signal, max, paid }) → JSON`. Leave it out and the runner takes the one of `daily/common.js`; what it costs goes onto the goal.
 - `runner` has more: `lie(goal)` → everything that `apply` and `place` need (busy times, hours, load, now, tools, guess), so `alter` can begin with `await run.lie(goal)`; `guess(kind, tool)` in dollars; `moved(id)` as of the last look (once a day); `seen(id)` for `now` of `get`; `offline()`.
 - `begin`, `pause` and `go` write the state themselves, with a place in the undo, and give the goal back. `pause` and `halt` stop the jobs. After an undo call `run.halt(id, halts(was, now))` as CORE says; when it is forgotten, the next tick finds the job and stops it.
+- `run.tick()` at the start reads nothing: it opens the file by itself after 3 s, unless somebody has done so before.
 - After “Stop” that has hit a step of a goal nothing new begins, not even another step, until `begin`, `go` or `press`, or until Bob is woken the next time. One that is stopped in the Workshop is held alone.
 - `left(id)`: only when the limit really keeps something from beginning; `steps` are all steps of Bob's that are still open, `usd` is what they cost.
 - Deletion: `const goal = store.get(id); run.halt(id); store.drop(id); chores.drop(goal)`. At the end of Bob: `run.stop(); chores.stop()`.
