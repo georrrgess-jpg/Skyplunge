@@ -564,3 +564,27 @@ The head of each file in `carry-over/` says exactly what goes in and out. Where 
 - An amount with the proof `sum` counts shipping, tip and discount in the ways that papers do.
 
 **How well it reads.** 60 papers in `sources.js` were used while building: 257 of 258 values, none sure and wrong. 26 in `fresh.js` were written afterwards, in two rounds. First run of the first 12: 44 of 49 values, and one sure and wrong ("City tax" taken for VAT). First run of the other 14, after mending: about 78 % of the values, which is below the 85 % aimed at; the rest stayed empty or a doubt, and none was sure and wrong (on a reminder he took the date of the invoice that it is about, which the key first counted as open). After mending both all are right, so they no longer count as unseen. All papers are made up; real ones, real scans and real answers of the model are untried.
+
+## 15. Notes of FACE: what the page and the bar need from VOICE
+
+Section 9 leaves open what some page actions take and give. The page is built against this; whoever writes `parts/carry-over.js` keeps to it. As in `daily/common.page`, the page sends `{ id, data }`, so `data` is what stands below.
+
+| Action | Takes | Gives |
+|---|---|---|
+| `choose` | `{ what: 'source' \| 'target' \| 'folder' }` opens the dialog of Windows | `{ ref, name }`, or `null` when they closed it. `ref` is a name of its own that the part remembers; the path stays in the main process |
+| `begin` | `{ from, to }`, each `{ ref }` (from `choose`), `{ front: true }` (what is in front, behind Bob's window) or `{ say: words }` (typed: "expenses", "my calendar"); `to` may also be `{ way: id }` | `view()` |
+| `pick` | `{ id }`, one of `view().choose.options` | `view()`, after going on with `engine.chosen(id)` |
+| `many` | `{ ref }` of a chosen folder, or `{}` for the folder of the last source | `view()` |
+| `open` | `{ id }` of one that waits | its `Card`, or `null` (`engine.open`) |
+| `again` | nothing | `view()`: reads the same two once more and shows the card. It writes nothing without a yes |
+| `close` | nothing | `view()`: the card is put away, its values are let go of, an open question counts as "no" |
+| `restore` | nothing | `view()`: brings back the way that `forget` took away last |
+| `drop` | nothing | `view()`: what waits in the batch is let go of |
+| `lines` | nothing | `[{ text, from }]` (`engine.sent()`) |
+
+- Every action answers as soon as it is known what happens next: `begin`, `write` and `goOn` do not wait for the yes or for the end of a batch. What comes later is told with `ctx.home.tell('carry-over', view())`.
+- `view()` may carry `said`, one short sentence without a value ("That is no date that I can read."). The page shows it once, below the head. A `change` or `take` that changed nothing should bring one.
+- `view()` may carry `step`, such as "Reading page 3 of 8", while a source is read. Without it the page says "Reading" after 700 ms.
+- An action that fails throws an `Error` whose message may be shown.
+- `stage: 'done'` with `fresh: false` is shown as "taken back" (`engine.undone()` lets go of `done`).
+- **On the bar**: `ctx.send(island, 'carry', card)` after the question has been put, whenever the card changes, and `null` when it is over. Back come `island:carry` with a `Change` or one of `card.others` as it is (`{ act: 'twin:add', id }`, `{ act: 'show', at }`), so that `engine.change` can take it. What cannot be read is told by sending the same card again with `said`; the box then opens again with that sentence below it. Without an answer the box opens again after a second and a half.
