@@ -42,17 +42,25 @@ function clockAndEyes() {
   const SIGN = /^(?:BUTTON|INPUT|TEXTAREA|SELECT|IMG|CANVAS|KBD)$/;
   const own = (el) => [...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join('').trim(); // its own words, without those of what is in it
   const leaf = (el) => SIGN.test(el.tagName) || el.tagName === 'svg' || !!own(el);
-  // The window's own film also follows the grounds that ::before draws; the one of the bar, which came first, does not yet.
-  const drawn = (el) => { if (window.film.grounds && el.classList.contains('ground')) return true; const s = getComputedStyle(el); return +(/[,/] ?([\d.]+)\)$/.exec(/^rgb\(/.test(s.backgroundColor) ? '' : s.backgroundColor)?.[1] ?? 1) > 0.2 || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || s.borderLeftWidth !== '0px'; };
+  // The window's own film also follows the grounds that ::before draws, and takes a line above something for a line; the one of the bar, which came first, does not yet.
+  const drawn = (el) => {
+    if (window.film.grounds && el.classList.contains('ground')) return true;
+    const s = getComputedStyle(el), side = window.film.grounds ? 'Left' : 'Top';
+    return +(/[,/] ?([\d.]+)\)$/.exec(/^rgb\(/.test(s.backgroundColor) ? '' : s.backgroundColor)?.[1] ?? 1) > 0.2 || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || (s[`border${side}Width`] !== '0px' && !/, 0\)$/.test(s[`border${side}Color`]));
+  };
   /** The place of what is seen: for words the words, and not the empty room their element takes. */
   // A row that is chosen gets a ground, and is the same row all the same: how it was measured first, it is measured on.
   const bare = new WeakMap(), empty = (el) => (bare.has(el) ? bare : bare.set(el, el.tagName === 'BUTTON' && !drawn(el))).get(el);
   const boxOf = (el, box) => {
     if (!box && el.tagName !== 'svg' && (!SIGN.test(el.tagName) || empty(el))) { const g = document.createRange(); g.selectNodeContents(el); const r = g.getBoundingClientRect(); if (r.width) return r; }
     const r = el.getBoundingClientRect();
-    if (!el.classList.contains('ground')) return r;
-    const m = new DOMMatrix(getComputedStyle(el, '::before').transform); // its ground is what is seen of it, and that may still have another size
-    return m.isIdentity ? r : new DOMRect(r.left + m.e, r.top + m.f, r.width * m.a, r.height * m.d);
+    if (el.classList.contains('ground')) {
+      const m = new DOMMatrix(getComputedStyle(el, '::before').transform); // its ground is what is seen of it, and that may still have another size
+      return m.isIdentity ? r : new DOMRect(r.left + m.e, r.top + m.f, r.width * m.a, r.height * m.d);
+    }
+    if (el.tagName !== 'IMG' || !el.naturalWidth || getComputedStyle(el).objectFit !== 'contain') return r;
+    const k = Math.min(r.width / el.naturalWidth, r.height / el.naturalHeight), w = el.naturalWidth * k, h = el.naturalHeight * k; // the picture, and not the room around it
+    return new DOMRect(r.x + (r.width - w) / 2, r.y + (r.height - h) / 2, w, h);
   };
   const visible = (el, box) => {
     if (!el.checkVisibility()) return null; // such as what lies in a fold that is closed
@@ -76,6 +84,8 @@ function clockAndEyes() {
   };
   const ids = new WeakMap(), like = (s) => s.replace(/\d/g, '0');
   let count = 0, last = {};
+  /** How far apart, in the page or on the card that carries them: what stands still on a card that travels has not gone anywhere. */
+  const apart = (a, b) => Math.min(Math.abs(a.x - b.x) + Math.abs(a.y - b.y), Math.abs(a.x - a.on.x - b.x + b.on.x) + Math.abs(a.y - a.on.y - b.y + b.on.y));
   window.film = {
     hold: () => hold(),
     freeze() { at = real.now(); frozen = true; hold(null); last = {}; },
@@ -99,26 +109,27 @@ function clockAndEyes() {
     look(ignore) {
       const seen = {}, copies = [];
       for (const el of document.body.querySelectorAll('*')) {
-        if (!(el instanceof HTMLElement || el.tagName === 'svg') || el.closest('svg') !== (el.tagName === 'svg' ? el : null) || el.closest('.only-read') || (ignore && el.matches(ignore))) continue;
+        if (!(el instanceof HTMLElement || el.tagName === 'svg') || el.closest('svg') !== (el.tagName === 'svg' ? el : null) || el.closest('.only-read') || el.dataset.shell !== undefined || (ignore && el.matches(ignore))) continue;
         const box = !leaf(el);
-        if ((box || (el.tagName === 'BUTTON' && !el.textContent.trim())) && !drawn(el)) continue;
+        if ((box || (el.tagName === 'BUTTON' && (!el.innerText.trim() || el.matches('.ground')))) && !drawn(el)) continue;
         const v = visible(el, box);
         if (!v || v.all < 40 || v.o < 0.03) continue; // what is only covered is known all the same: to be uncovered is no pop
         if (!ids.has(el)) ids.set(el, ++count);
         const cls = String(el.className?.baseVal ?? el.className).trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.');
         const kind = el.tagName.toLowerCase() + (el.id ? `#${el.id}` : ''), text = own(el);
-        const one = { ...v, el: () => el, box, kind, text, name: `${kind}${cls && `.${cls}`}${text && ` “${text.slice(0, 24)}”`}` };
+        const on = el.closest('[data-leaving]')?.getBoundingClientRect();
+        const one = { ...v, on: { x: on?.x || 0, y: on?.y || 0 }, el: () => el, box, kind, text, name: `${kind}${cls && `.${cls}`}${text && ` “${text.slice(0, 24)}”`}` };
         if (el.closest('.parting')) {
           one.copy = text.length < 2; // a figure that rolls
           if (!last[ids.get(el)]) { copies.push([el, one]); continue; }
         } else if (!last[ids.get(el)]) { // drawn anew where it stood: nobody sees that
-          const same = Object.entries(last).find(([id, l]) => !seen[id] && !l.taken && l.kind === kind && like(l.text) === like(text) && Math.abs(l.x - one.x) + Math.abs(l.y - one.y) < 12 && !document.contains(l.el()));
+          const same = Object.entries(last).find(([id, l]) => !seen[id] && !l.taken && l.kind === kind && like(l.text) === like(text) && apart(l, one) < (window.film.grounds ? 12 : 3) && !document.contains(l.el()));
           if (same) (same[1].taken = true), ids.set(el, +same[0]);
         }
         seen[ids.get(el)] = one;
       }
       for (const [el, one] of copies) {
-        const was = Object.entries(last).find(([id, l]) => (!seen[id] || seen[id].text !== l.text) && l.kind.split('#')[0] === one.kind.split('#')[0] && l.text === one.text && !l.taken && Math.abs(l.x - one.x) + Math.abs(l.y - one.y) < 24);
+        const was = Object.entries(last).find(([id, l]) => (!seen[id] || seen[id].text !== l.text) && l.kind.split('#')[0] === one.kind.split('#')[0] && l.text === one.text && !l.taken && apart(l, one) < 24);
         if (was && !seen[was[0]]) ids.set(el, +was[0]);
         one.copy = !was || ids.get(el) !== +was[0] || one.copy; // the words that something had which is still there
         seen[ids.get(el)] = one;

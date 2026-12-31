@@ -15,16 +15,16 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 
 .panel {
   position: absolute; left: 24px; top: 24px; width: calc(100vw - 48px); max-height: var(--max, 600px);
-  display: flex; flex-direction: column; border: 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), var(--shade);
+  display: flex; flex-direction: column; border: 0;
   opacity: 0; visibility: hidden; transform: translateX(-18px) scale(0.965); transform-origin: 0 28px;
   transition: opacity var(--d-quick) ease-in, transform var(--d-quick) ease-in, visibility 0s var(--d-quick);
   will-change: transform, opacity;
 }
-.panel.rim::after { z-index: 6; }
+.sheet-glass { background: radial-gradient(260px 84px at 12% 0, color-mix(in srgb, var(--bob) 12%, transparent), transparent), var(--glass); }
 .shown .panel { opacity: 1; visibility: visible; transform: none; transition: opacity var(--d-quick) ease-out, transform var(--d-scene) var(--out); }
 
 /* ------------------------------------------------------------------- head --- */
-.panel-head { position: relative; gap: 2px; padding: 18px 12px 12px 18px; touch-action: none; background: radial-gradient(ellipse 70% 115% at 12% 0, color-mix(in srgb, var(--bob) 12%, transparent), transparent); }
+.panel-head { position: relative; gap: 2px; padding: 18px 12px 12px 18px; touch-action: none; }
 .when-is { flex: 1; min-width: 0; }
 .panel-head h1 { font-size: var(--t-5); line-height: 1.08; font-weight: var(--w-3); letter-spacing: -0.024em; }
 .panel-head p { font-size: var(--t-2); line-height: 1.38; font-weight: var(--w); letter-spacing: 0; color: var(--dust); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -38,8 +38,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .today .s1 { stop-color: var(--bob); }
 .today .s2 { stop-color: var(--bob-2); }
 .today b { font-size: var(--t-1); font-weight: var(--w-2); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.today .tick { position: absolute; width: 22px; height: 22px; color: var(--dust); stroke-width: 2; opacity: 0; }
-.today.full b { display: none; }
+.today .tick { position: absolute; width: 22px; height: 22px; color: var(--dust); stroke-width: 2; opacity: 0; transition: opacity var(--d-quick); }
+.today b { transition: opacity var(--d-quick); }
+.today.full b { opacity: 0; }
 .today:is(.full, .none) .tick { opacity: 1; }
 .today.full .tick { color: var(--tint); stroke-width: 2.4; }
 .today.none .tick { opacity: 0.6; }
@@ -53,11 +54,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 
 /* ------------------------------------------------------------------- list --- */
 .scroll { position: relative; flex: 0 1 auto; min-height: 0; overflow: hidden scroll; padding: 0 4px 6px 12px; overscroll-behavior: contain; }
-/* The bar runs in the margin, so nothing moves when it comes. */
+/* The bar runs in the margin, so nothing moves when it comes. While all of it fits, nothing that is on its way is cut off. */
+.scroll.loose { overflow: visible; padding-right: 12px; mask-image: none !important; }
 .scroll::-webkit-scrollbar { width: 8px; }
 .scroll::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--r-1); background: none; }
 .near .scroll::-webkit-scrollbar-thumb { background: var(--fill-3) padding-box; }
-.gliding.scroll::-webkit-scrollbar-thumb { background: none; }
 .near .scroll::-webkit-scrollbar-thumb:hover { background-color: var(--dust); }
 .scroll.more { mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
 .scroll.above { mask-image: linear-gradient(transparent, #000 22px); }
@@ -65,25 +66,23 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 
 /* A group: a quiet word, and a tile with its rows. */
 .group { padding-bottom: 14px; }
-.shown .group { animation: come var(--d-scene) var(--out) backwards; }
-.shown .group:nth-child(2) { animation-delay: 0.02s; }
-.shown .group:nth-child(3) { animation-delay: 0.04s; }
-.shown .group:nth-child(n + 4), .shown #past { animation-delay: 0.06s; }
-@keyframes come { from { opacity: 0; transform: translateY(8px); } }
 .label { display: flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 6px 4px 8px; font-size: var(--t-1); font-weight: var(--w-2); color: var(--dust); }
 .label h2 { font-size: var(--t-2); font-weight: var(--w-2); }
 .label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--edge); }
 [data-group='now'] .label::before { background: var(--bob); }
 [data-group='today'] .label::before { background: var(--c-web); }
 [data-group='done'] .label::before { background: var(--mint); }
-.card.next { background: linear-gradient(100deg, color-mix(in srgb, var(--bob) 9%, transparent), transparent); }
+.card.next { --ground: linear-gradient(100deg, color-mix(in srgb, var(--bob) 9%, transparent), transparent); }
 .next .title { font-weight: var(--w-2); }
 .label i { flex: 1; font-style: normal; font-weight: var(--w); font-variant-numeric: tabular-nums; opacity: 0.85; }
-.group > ul { display: grid; gap: 1px; padding: 4px; border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
+.group > ul { display: grid; gap: 1px; padding: 4px; border-radius: var(--r-3); }
 .group > ul > li { min-width: 0; }
 
-.card { position: relative; border-radius: var(--r-2); transition: background var(--d-quick), box-shadow var(--d-scene), opacity var(--d-move); }
-.near .card:hover, .card:focus-within { background: var(--sheet); }
+.card { --ground: none; --ground-shade: none; border-radius: var(--r-2); }
+.card::before { transition: background-color var(--d-quick), box-shadow var(--d-quick); }
+.near .card:hover, .card:focus-within { --ground: var(--sheet); }
+/* On its way to another part of the list it is lifted, or its words would run through those of the others. */
+.card.travels { z-index: 4; --ground: var(--sheet); --ground-shade: 0 12px 26px -10px rgba(0, 0, 0, 0.5); }
 .row { --pad: 7px; position: relative; display: flex; align-items: center; min-height: 46px; padding: var(--pad) 10px var(--pad) 8px; }
 /* In a tall row the signs stay beside its title. */
 .row > :is(.mark, .when, .switch, .act) { align-self: flex-start; }
@@ -105,7 +104,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .near .card:not(.done) .mark.round:hover svg:first-child { color: var(--mint); stroke-dashoffset: 0; transition-delay: 0s; }
 .mark.round:active { scale: 0.92; }
 .mark.round:focus-visible { outline-offset: 1px; }
-.done .title { color: var(--dust); text-decoration: line-through; }
+:is(.done, .ticked) .title { color: var(--dust); text-decoration: line-through; }
+.ticked .title { animation: strike var(--d-quick) ease-out backwards; }
+@keyframes strike { from { text-decoration-color: transparent; color: var(--cream); } }
+.title { transition: color var(--d-quick); }
+.ticked .mark.round::after { scale: 1; }
+.ticked .mark.round svg:first-child { color: var(--ink-2) !important; stroke-dashoffset: 0; }
 /* What is done steps back. */
 .done .mark.round::before { box-shadow: none; }
 .done .mark.round::after { scale: 1; opacity: 0.2; }
@@ -119,10 +123,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion='less']) {
     .row[data-completed]::before { content: ''; position: absolute; inset: 0; border-radius: var(--r-2); pointer-events: none; transform-origin: left; background: linear-gradient(95deg, color-mix(in srgb, var(--mint) 15%, transparent), transparent); animation: task-light 720ms var(--out) both; }
-    .row[data-completed] .mark { animation: mark-arrives 430ms var(--out) both; }
-    .row[data-completed] .mark.round svg:first-child { animation: draw-check 230ms 90ms ease-out backwards; }
+    .row[data-completed=''] .mark.round svg:first-child { animation: draw-check 230ms 90ms ease-out backwards; }
     .today[data-completed]::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; border: 1.5px solid var(--mint); animation: check-ripple 580ms 80ms var(--out) both; }
-    .today[data-completed] b, .today.full[data-completed] .tick { animation: mark-arrives 390ms var(--out) both; }
+    .today.full[data-completed] .tick { animation: mark-arrives 390ms var(--out) both; }
   }
 }
 
@@ -169,26 +172,24 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .act svg { fill: currentColor; }
 .act:empty { display: none; }
 
-.card.fresh:not(.still) { animation: arrive 0.5s var(--spring); }
-@keyframes arrive { from { opacity: 0; transform: translateY(-10px) scale(0.96); } }
 /* The glow lies over the card and stands still until it fades: an animation costs drawing even while nothing changes. */
 .card.fresh::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; background: linear-gradient(90deg, color-mix(in srgb, var(--bob) 14%, transparent), transparent 70%); box-shadow: inset 0 0 0 1.5px var(--bob); }
 .card.fading::after { animation: glow 1.54s ease-out both; }
 @keyframes glow { to { opacity: 0; } }
-.near .card.lifted, .card.lifted { z-index: 5; background: var(--sheet); box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--line-2); cursor: grabbing; }
+.near .card.lifted, .card.lifted { z-index: 5; --ground: var(--sheet); --ground-shade: 0 14px 30px -10px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--line-2); cursor: grabbing; }
 .card.lifted * { cursor: grabbing; }
 
 /* ------------------------------------------------------------ what is on now --- */
 /* Here each one is a tile of its own, and the live one is large and lit. */
-[data-group='now'] > ul { gap: 8px; padding: 0; background: none; box-shadow: none; }
-[data-group='now'] .card { border-radius: var(--r-3); background: var(--tile); box-shadow: var(--tile-light); }
-[data-group='now'] .card:has(.words:focus-visible) { box-shadow: 0 0 0 1.5px var(--tint); }
+[data-group='now'] > ul { gap: 8px; padding: 0; --ground: none; --ground-shade: none; }
+[data-group='now'] .card { border-radius: var(--r-3); --ground: var(--tile); --ground-shade: var(--tile-light); }
+[data-group='now'] .card:has(.words:focus-visible) { --ground-shade: 0 0 0 1.5px var(--tint); }
 [data-group='now'] .extras { border-radius: 0 18px 18px 0; }
 [data-group='now'] .row { --pad: 10px; min-height: 54px; padding: var(--pad) 14px var(--pad) 12px; }
-.near [data-group='now'] .card:not(.hero):hover { background: var(--sheet); }
+.near [data-group='now'] .card:not(.hero):hover { --ground: var(--sheet); }
 .card.hero { --lamp: var(--bob); --word: var(--tint); }
 .card:is(.ringing, .soon, .asking) { --lamp: var(--warn); --word: var(--amber); }
-[data-group='now'] .card.hero { background: linear-gradient(120deg, color-mix(in srgb, var(--lamp) 11%, transparent), transparent 80%), var(--tile); box-shadow: var(--tile-light), inset 0 0 0 1px color-mix(in srgb, var(--lamp) 26%, transparent); }
+[data-group='now'] .card.hero { --ground: linear-gradient(120deg, color-mix(in srgb, var(--lamp) 11%, transparent), transparent 80%), var(--tile); --ground-shade: var(--tile-light), inset 0 0 0 1px color-mix(in srgb, var(--lamp) 26%, transparent); }
 .hero .row > * { align-self: center; margin-top: 0; }
 .hero .row { display: grid; grid-template: 'mark over act' auto 'words words words' auto / auto 1fr auto; align-items: center; row-gap: 9px; padding: 14px 14px 14px 16px !important; }
 .hero .mark { grid-area: mark; width: 30px; height: 30px; margin-right: 11px; border-radius: 50%; color: var(--on-bob); background: var(--flow); }
@@ -211,9 +212,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 /* The way he has come, step by step */
 .track { display: flex; gap: 5px; padding: 0 16px 16px; }
 .track i { flex: 1; height: 4px; border-radius: 4px; background: var(--fill-3); overflow: hidden; }
-.track .past, .track .now::before { background: color-mix(in oklab, var(--bob), var(--bob-2) var(--k)); }
-.track .now::before { content: ''; display: block; width: 55%; height: 100%; border-radius: 4px; transform-origin: 0 50%; animation: grow var(--d-scene) var(--out); }
-@keyframes grow { from { transform: scaleX(0); } }
+.track i::before { content: ''; display: block; height: 100%; border-radius: 4px; background: color-mix(in oklab, var(--bob), var(--bob-2) var(--k)); transform: translateX(-101%); transition: transform var(--d-scene) var(--out); }
+.track .past::before { transform: none; }
+.track .now::before { transform: translateX(-45%); }
 .bar { display: none; height: 4px; margin: 0 16px 16px; border-radius: 4px; background: var(--fill-3); overflow: hidden; }
 .card:is(.soon, .running) .bar { display: block; }
 .bar i { display: block; height: 100%; border-radius: 4px; background: var(--spectrum); transform-origin: 0 50%; }
@@ -254,9 +255,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .near .timer:hover .when, .timer:focus-within .when { translate: -50px 0; }
 
 /* ------------------------------------------------------------ deleted, undo --- */
-.gone { position: relative; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 6px 0 16px; border-radius: var(--r-2); background: var(--fill); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); overflow: hidden; animation: fade 0.2s; }
+.gone { position: relative; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 6px 0 16px; border-radius: var(--r-2); background: var(--fill); font-size: var(--t-2); font-weight: var(--w); color: var(--dust); overflow: hidden; }
 .gone span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gone i { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--spectrum); transform-origin: 0 50%; animation: drain 5s linear forwards; }
+/* The way back stays as long as somebody is about to take it. */
+.gone:is(:hover, :focus-within) i { animation-play-state: paused; }
+.gone i { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--spectrum); transform: scaleX(0); transform-origin: 0 50%; animation: drain 5s linear forwards; }
 @keyframes fade { from { opacity: 0; } }
 .link { min-height: 28px; padding: 0 10px; border-radius: var(--r-1); font-size: var(--t-2); font-weight: var(--w-2); color: var(--tint); transition: background var(--d-quick); }
 .link:hover { background: var(--fill-2); }
@@ -264,17 +267,17 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 /* -------------------------------------------------------------------- done --- */
 .label .link { min-height: 24px; padding: 0 8px; margin-right: -4px; border-radius: var(--r-1); font-size: var(--t-1); color: var(--dust); }
 .label .link:hover { color: var(--cream); }
-[data-group='done'] > ul { padding: 0; background: none; box-shadow: none; }
+[data-group='done'] > ul { padding: 0; --ground: none; --ground-shade: none; }
 .done .row { min-height: 36px; padding: 3px 14px 3px 12px; }
 .done .title { font-size: var(--t-2); font-weight: var(--w); color: var(--dust); -webkit-line-clamp: 1; }
 .done .words { cursor: default; }
 
 /* ----------------------------------------------------------------- editing --- */
-.card.editing, .near .card.editing:hover { background: none; box-shadow: none; }
-[data-group='now'] .card.editing { background: var(--tile); box-shadow: var(--tile-light); }
+.card.editing, .near .card.editing:hover { --ground: none; --ground-shade: none; }
+[data-group='now'] .card.editing { --ground: var(--tile); --ground-shade: var(--tile-light); }
 /* A saved schedule can still ring or start while a draft waits for correction. */
 .card.editing:not(.hero, .waiting, .locked) > :not(.edit) { display: none; }
-.edit { padding: 9px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; animation: fade 0.16s; }
+.edit { padding: 9px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; }
 .edit label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; font-size: var(--t-1); font-weight: var(--w-2); color: var(--dust); }
 .edit :is(input, textarea) { width: 100%; padding: 9px 12px; border: 0; border-radius: var(--r-2); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-3); font-weight: var(--w); color: var(--cream); user-select: text; cursor: text; resize: none; transition: box-shadow var(--d-quick); }
 .edit > input { font-size: var(--t-3); font-weight: var(--w-2); letter-spacing: -0.01em; }
@@ -312,9 +315,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .art i:nth-child(3)::after { top: 30px; width: 58px; background: var(--fill-2); }
 .art b { position: absolute; left: 13px; top: 52px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--on-bob); background: var(--flow); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 22px color-mix(in srgb, var(--bob) 50%, transparent); }
 .art svg { width: 21px; height: 21px; stroke-width: 2.8; stroke-dasharray: 18; }
-.shown .art b { animation: arrive 0.5s 0.12s var(--spring) backwards; }
+.shown .art b { animation: arrive 0.42s 0.12s var(--spring) backwards; }
 .shown .art svg { animation: draw 0.3s 0.34s ease-out backwards; }
 .shown .art i { animation: slide 0.4s var(--glide) backwards; }
+@keyframes arrive { from { opacity: 0; transform: scale(0.8); } }
 @keyframes slide { from { transform: translateY(18px); opacity: 0; } }
 @keyframes draw { from { stroke-dashoffset: 18; } }
 
@@ -336,7 +340,7 @@ footer { position: relative; flex: none; padding: 6px 12px 12px; }
 .typed .go { opacity: 1; scale: 1; pointer-events: auto; }
 .typed .go:active { scale: 0.92; }
 .told { padding: 0 8px; font-size: var(--t-2); line-height: 1.38; font-weight: var(--w); color: var(--dust); }
-.told:not(:empty) { padding-top: 8px; animation: come var(--d-quick) var(--out); }
+.told:not(:empty) { padding-top: 8px; }
 .told:empty { display: none; }
 .told b { font-weight: var(--w-2); color: var(--mint); }
 .told.job b { color: var(--tint); }

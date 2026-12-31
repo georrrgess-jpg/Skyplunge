@@ -10,12 +10,18 @@
 .dk-sign { display: grid; flex: none; }
 .dk-sign svg { width: calc(15px * var(--sign)); height: calc(15px * var(--sign)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
+.dk-signs { display: grid; }
+.dk-signs:empty { display: none; }
+/* What leaves a card goes along with it. */
+:is(.dk-in, .tg, .rv, .dk-foot, .tg-foot) > .parting { position: absolute; }
+.dk-foot, .tg-foot { position: relative; }
+
 /* ------------------------------------------------------- the living line --- */
 .rv { position: relative; container-type: inline-size; }
 .rv-track i { position: absolute; height: 4px; margin-top: -2px; border-radius: 4px; }
 .rv-rest { background: var(--fill-3); }
 .rv-done { background: var(--mint); transition: width var(--d-scene) var(--out), height var(--d-scene) var(--out); }
-.rv-now { overflow: hidden; background: linear-gradient(90deg, var(--bob), color-mix(in srgb, var(--bob) 20%, transparent)); }
+.rv-now { overflow: hidden; background: linear-gradient(90deg, var(--bob), color-mix(in srgb, var(--bob) 20%, transparent)); transition: left var(--d-scene) var(--out), top var(--d-scene) var(--out), width var(--d-scene) var(--out), height var(--d-scene) var(--out); }
 .rv-spark { left: 0; top: 2px; width: 90px; opacity: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bob) 30%, white), transparent); }
 .rv-stages { position: relative; display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); height: 100%; margin: 0; padding: 0; list-style: none; }
 .rv-stages li { display: flex; flex-direction: column; align-items: center; padding-top: calc(var(--him) / 2 - 7px); text-align: center; }
@@ -76,9 +82,9 @@ li[data-state='left'] > .rv-node::after { content: ''; position: absolute; left:
 .tg-text.large { font-size: var(--t-3); font-weight: 550; color: var(--cream); }
 .tg-foot { display: flex; flex-wrap: wrap; gap: 0 2px; margin-top: auto; padding: 5px 8px 8px 6px; }
 .tg-foot .main { margin: 0 4px 0 8px; }
-.tg[data-state='asking'] .tg-foot { gap: 8px; padding: 10px 14px 14px; }
-.tg[data-state='asking'] .tg-foot .dk-key { flex: 1; min-width: 88px; margin: 0; font-size: var(--t-2); }
-.tg[data-state='asking'] .tg-foot .dk-key:not(.main) { background: var(--fill-2); color: var(--cream); }
+.tg-foot.asks { gap: 8px; padding: 10px 14px 14px; }
+.tg-foot.asks .dk-key { flex: 1; min-width: 88px; margin: 0; font-size: var(--t-2); }
+.tg-foot.asks .dk-key:not(.main) { background: var(--fill-2); color: var(--cream); }
 .dk-key.stops:hover { color: var(--coral); }
 .tg-bar { position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--ink-of), color-mix(in srgb, var(--ink-of) 50%, transparent)); transform: scaleX(var(--part, 0)); transform-origin: 0 50%; transition: transform 0.5s var(--out); }
 .tg-view { position: relative; overflow: hidden; margin: 3px 10px 4px; aspect-ratio: 16 / 9.4; border-radius: 12px; background: #1b1d25; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); container-type: size; }
@@ -110,4 +116,4 @@ li[data-state='left'] > .rv-node::after { content: ''; position: absolute; left:
 }
 /* With less motion the theme gives every element a very short transition, and what is measured in that moment is still the
    old size. All of this is laid by measuring. */
-:root[data-motion='less'] :is(.rv, .tg, .dk, .stream, .hero, .next, .cw-asked) :is(*, *::before, *::after), :root[data-motion='less'] :is(.rv, .tg, .dk, .stream, .hero, .next, .cw-asked) { transition: none !important; }
+:root[data-motion='less'] :is(.rv, .tg, .dk, .stream, .hero, .next, .cw-asked) *, :root[data-motion='less'] :is(.rv, .tg, .dk, .stream, .hero, .next, .cw-asked) *::before, :root[data-motion='less'] :is(.rv, .tg, .dk, .stream, .hero, .next, .cw-asked) *::after, :root[data-motion='less'] :is(.rv, .tg, .dk, .stream, .hero, .next, .cw-asked) { transition: none !important; }

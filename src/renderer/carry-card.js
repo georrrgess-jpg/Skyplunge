@@ -2,18 +2,9 @@
 // between the question and its two answers. valueBox() is one value that can be put right by hand; the page in Bob's window
 // (home/carry-over.js) is built from the same ones. What a card holds stands in DESIGN-carry.md, section 10.
 // Nothing here says yes. A value that is put right is only told to the main process, which sends the new card.
-import * as motion from './motion.js';
+import { arrive, flow, morph, place, scene, swapText } from './motion.js';
 import { ICONS } from './icons.js';
 
-// The one place that knows which helpers motion.js has. Where an older one is loaded, the nearest thing it has does it.
-export const move = {
-  flow: motion.flow || motion.glide,
-  morph: motion.morph || ((_el, change) => change()),
-  swapText: motion.swapText || ((el, text) => el.textContent !== text && motion.swap(el, () => { el.textContent = text; }, { y: 3 })),
-  scene: motion.scene || ((box) => motion.arrive(box)),
-  shared: motion.shared || ((_from, to) => motion.arrive(to, { y: 4 })),
-  pop: motion.pop || ((el, { delay = 0 } = {}) => motion.play(el, [{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'none' }], { curve: motion.CURVE.spring, delay })),
-};
 const MOST = 6, ROWS = 5; // on the bar; all of them are on the page
 const LATE_MS = 1500; // so long a value that was put right waits for the card that says so
 const NO = { date: 'I can’t read that as a date.', time: 'I can’t read that as a time.', amount: 'I can’t read that as an amount.', number: 'I can’t read that as a number.', mail: 'That is no mail address.' };
@@ -34,11 +25,6 @@ export function sign(name) {
   svg.setAttribute('aria-hidden', 'true');
   for (const d of ICONS[name] || []) svg.appendChild(document.createElementNS(svg.namespaceURI, 'path')).setAttribute('d', d);
   return svg;
-}
-/** Puts these into the box in this order. What is in its place already is not touched, so the keyboard stays where it is. */
-export function place(box, nodes) {
-  for (const o of [...box.childNodes]) if (!nodes.includes(o)) o.remove();
-  nodes.forEach((n, i) => box.childNodes[i] === n || box.insertBefore(n, box.childNodes[i] || null));
 }
 export const many = (n, one, more = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : more}`;
 /** Names in a row that can be read as a sentence: "Net, VAT and Total" */
@@ -97,9 +83,9 @@ export function valueBox(cell, row, host) {
     if (box.editing) return;
     const shown = el.querySelector('.cc-show'), press = el.querySelector('.cc-value');
     if (JSON.stringify(old) !== JSON.stringify(next)) told = '', busy = false;
-    if (looks(old) !== looks(next) || still !== !!host.still?.()) return void (el.isConnected ? move.morph(el, draw) : draw());
+    if (looks(old) !== looks(next) || still !== !!host.still?.()) return void (el.isConnected ? morph(el, draw) : draw());
     if (!shown || busy) return;
-    if (shown.textContent !== (next.show || 'Empty')) move.swapText(shown, next.show || 'Empty');
+    if (shown.textContent !== (next.show || 'Empty')) swapText(shown, next.show || 'Empty');
     if (still) return;
     press.removeAttribute('aria-busy');
     press.setAttribute('aria-label', `${said(next)}. Change it`);
@@ -316,7 +302,7 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     l.tick.checked = row.on;
     l.el.dataset.state = doubt ? 'doubt' : 'sure';
     l.el.toggleAttribute('data-off', !row.on);
-    if (l.name.textContent !== row.name) l.name.textContent ? move.swapText(l.name, row.name) : (l.name.textContent = row.name);
+    if (l.name.textContent !== row.name) l.name.textContent ? swapText(l.name, row.name) : (l.name.textContent = row.name);
     const words = row.notes.find((n) => n.kind === 'twin')?.text || about;
     if (l.sub.textContent !== words) l.sub.textContent = words;
     const sig = JSON.stringify([doubt?.why, pickable]);
@@ -324,7 +310,7 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
       l.sig = sig;
       const next = () => l.why.replaceChildren(...[doubt && h('small', { class: 'cc-why' }, sign('warn'), h('span', {}, `${doubt.label}: ${doubt.why}`)),
         pickable && h('div', { class: 'cc-options', role: 'group', 'aria-label': `${row.name}, ${pickable.label}: which one is right?` }, ...pickable.options.map((o) => h('button', { type: 'button', class: 'cc-option', onclick: () => host.send({ act: 'pick', key: pickable.key, n: o.n, id: row.id }) }, o.show)))].filter(Boolean));
-      l.why.isConnected ? move.morph(l.why, next) : next();
+      l.why.isConnected ? morph(l.why, next) : next();
     }
     return l.el;
   }
@@ -339,7 +325,7 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
   function draw(card) {
     const single = card.rows.length === 1, [row] = card.rows, before = title.textContent;
     title.replaceChildren(...titled(card));
-    if (before && before !== title.textContent) motion.arrive(title, { y: 0 });
+    if (before && before !== title.textContent) arrive(title, { y: 0 });
     const words = [card.place, card.note].filter(Boolean).join(' · ');
     if (sub.textContent !== words) sub.textContent = words;
     const told = JSON.stringify(single ? row.notes : []);
@@ -373,14 +359,14 @@ export function carryCard(root, { send, changed = () => {}, keys = () => {} }) {
     now = card;
     if (card.look) opened.add(card.look.key);
     if (first) draw(card);
-    else move.flow(list, () => draw(card));
+    else flow(list, () => draw(card));
     for (const w of [...waits]) over(w, card.said || '');
     grown();
     // They asked about one value: it comes into view, once.
     const look = card.look ? `${card.look.id}|${card.look.key}` : '';
     if (look && look !== looked) (boxes.get(look)?.el || lines.get(card.look.id)?.el)?.scrollIntoView({ block: 'nearest' });
     looked = look;
-    if (first) move.scene(box, [title.parentElement, ...list.children, more, rest, others].filter((el) => !el.hidden));
+    if (first) scene(box, [title.parentElement, ...list.children, more, rest, others].filter((el) => !el.hidden));
   }
   function away() {
     clearTimeout(leaving);

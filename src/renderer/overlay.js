@@ -4,6 +4,7 @@ import { styleOf } from './appearance.js';
 import { drawPointer } from './pointer.js';
 import { applyTheme } from './themes.js';
 import { paintStrokes } from './canvas-strokes.js';
+import { play, TIME } from './motion.js';
 import { clearSpot, restyleSpot, showSpot } from './overlay-spot.js';
 import { clearHere, showHere, restyleHere } from './here.js';
 import { ARROW, PEN, arrow, boxPath, curve, lengthOf, loop, path, placeLabels, reach, ribbon, ringPath, stopAt, sweep, tail } from './marks.js';
@@ -221,6 +222,14 @@ function snug(el) {
 /** Bob's own bar, as far as it hangs down when he talks. */
 const bar = () => ({ x: innerWidth / 2 - 235, y: 0, w: 470, h: 84 });
 
+const still = () => calm() || document.body.classList.contains('still');
+/** A label goes from the box it is seen in to its new one, as a picture. It grows from the point that it shows. */
+function travel(el, from, to) {
+  const s = from.width / to.w, [ox, oy] = ['--ox', '--oy'].map((k) => parseFloat(el.style.getPropertyValue(k)) || 0);
+  const x = from.left - to.x - ox * (1 - s), y = from.top - to.y - oy * (1 - s);
+  if (Math.abs(x) + Math.abs(y) > 1 || Math.abs(s - 1) > 0.01) play(el, [{ transform: `translate(${x}px, ${y}px) scale(${s})` }, { transform: 'none' }]);
+}
+
 /** Finds a place for all labels together; those that are in the way of a new one step aside. */
 function arrange() {
   const own = items.filter((i) => i.about?.el);
@@ -230,12 +239,15 @@ function arrange() {
     const { el, target: t, w, h } = i.about, { x, y, apart } = spots.get(i);
     if (i.spot && i.spot.x === x && i.spot.y === y && el.dataset.set) continue;
     if (i.spot && !el.dataset.set) el.classList.add('settled');
+    const from = i.about.seen || (el.dataset.set ? el.getBoundingClientRect() : null);
+    i.about.seen = null;
     i.spot = i.about.was = { x, y };
     el.dataset.set = 1;
     Object.assign(el.style, { left: `${x}px`, top: `${y}px` });
     const end = reach(t, { x, y, w, h }), to = { x: end.x - x, y: end.y - y };
     el.style.setProperty('--ox', `${clamp(to.x, 0, w)}px`);
     el.style.setProperty('--oy', `${clamp(to.y, 0, h)}px`);
+    if (from && !still()) travel(el, from, { x, y, w, h });
     el.querySelector('svg')?.remove();
     const d = i.spec.op === 'bubble' || apart ? tail({ w, h }, to, sizeOf(i.spec)) : '';
     if (!d) continue;
@@ -331,14 +343,18 @@ function sketch(s) {
 
 /** @param settled true to swap in a new look without playing the drawing again */
 function render(item, settled = false) {
-  const old = item.nodes || [];
+  const old = item.nodes || [], soft = settled && !still();
   const after = old.filter((n) => n.parentNode === marks).at(-1)?.nextSibling;
-  old.forEach((n) => n.remove());
+  const seen = soft && item.about?.el?.isConnected ? item.about.el.getBoundingClientRect() : null;
+  if (soft) setTimeout(() => old.forEach((n) => n.remove()), 220); // it fades where it stands, under the new look that comes up
+  else old.forEach((n) => n.remove());
   calmly = settled;
   item.nodes = DRAW[item.spec.op](item.spec, item);
   calmly = false;
   if (!settled) return;
   item.nodes.forEach((n) => n.classList.add('settled'));
+  if (soft) for (const n of item.nodes) n.animate([{ opacity: 0 }, {}], TIME.quick);
+  if (item.about) item.about.seen = seen;
   // Keep its place in the pile, so a restyled background stays in the background.
   if (after) for (const n of item.nodes) if (n.parentNode === marks) marks.insertBefore(n, after);
 }

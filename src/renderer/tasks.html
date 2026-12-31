@@ -26,7 +26,7 @@
     <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 20.500a7.500 7.500 0 1 0 0-15 7.500 7.500 0 0 0 0 15zM12 9v4l2.500 1.800M10 2.800h4"/></symbol>
   </svg>
 
-  <section class="panel rim" id="panel" aria-label="Your tasks">
+  <section class="panel" id="panel" aria-label="Your tasks">
     <header class="panel-head" id="head">
       <button class="handle" id="handle" aria-label="Move this panel. Use the arrow keys."></button>
       <div class="today" id="ring" role="img">
@@ -52,7 +52,7 @@
       </section>
     </div>
 
-    <footer>
+    <footer id="footer">
       <p class="hint" id="hint" hidden><span>I can only keep time while I’m running.</span><button class="link" id="autostart">Start with Windows</button></p>
       <form id="add">
         <label class="field"><svg aria-hidden="true"><use href="#i-plus"/></svg><input id="text" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Add “call Sam at 3”" aria-label="Add a task" aria-describedby="told"></label>

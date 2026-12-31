@@ -1,6 +1,8 @@
 import { calm, lasts } from './ease.js';
 import { say } from './live.js';
 import { applyTheme } from './themes.js';
+import { TIME, play, remember, scene, swapText } from './motion.js';
+import { sheet } from './sheet.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -12,6 +14,8 @@ let fresh = new Set(); // cards to point out as soon as they are there
 let editing = null, dragging = null, late = false; // a list that came while a card was in the user's hand
 const cards = new Map(); // id -> { el, set(task) }
 const gone = new Map(); // id -> { el, group, after } what was just deleted, with its undo
+const rests = new Map(); // id -> { group, rank } of what was ticked off just now: it stays where it is for a moment
+const REST_MS = 420; // whoever ticks off several has them all stay put until the last one; then they go together
 const began = new Map(); // id -> when Bob started on it, or 0 when that was before this page was there
 
 /** The window gets the keyboard only for a text field. Until it has it, pages hear nothing of a focus, so this asks for it. */
@@ -132,6 +136,8 @@ function groupOf(t) {
 /** In "Now" the most urgent comes first. Within one rank the order is the user's own. */
 const URGENT = { asking: 0, ringing: 0, soon: 1, running: 1, waiting: 2, locked: 2, '': 3, missed: 4, failed: 4 };
 const rankOf = (t) => (groupOf(t) === 'now' ? URGENT[stateOf(t)] : 9);
+/** Where a card stands in the list, which for a moment after the tick is still where it was. */
+const seatOf = (t) => (t.done && rests.get(t.id)) || { group: groupOf(t), rank: rankOf(t) };
 const alike = (a, b) => groupOf(a) === groupOf(b) && rankOf(a) === rankOf(b);
 
 // ------------------------------------------------------------------- a card ---
@@ -144,7 +150,7 @@ const setAside = (t) => t.kind === 'job' && t.done && ['stopped', 'skipped'].inc
 function card(t) {
   const { id } = t;
   let task = t;
-  const el = make('li', { className: 'card' });
+  const el = make('li', { className: 'card ground' });
   el.dataset.id = id;
   const over = make('span', { className: 'over' }), title = make('span', { className: 'title' });
   const rest = make('span'), line = make('span', { className: 'line' }, ...(t.repeats ? [icon('again')] : []), rest);
@@ -181,17 +187,24 @@ function card(t) {
   const fill = make('i'), bar = make('div', { className: 'bar' }, fill), track = make('div', { className: 'track', aria: { hidden: 'true' } });
   const acts = make('div', { className: 'acts' });
   over.append(make('b'), spent);
+  let drawnAs = ''; // a card of another make has its words elsewhere: then the old ones fade and the new ones come
   const row = make('div', { className: 'row' }, mark, over, words, when, act, ...(round || t.kind === 'timer' ? [] : [flip]), extras);
   el.append(row, bar, track, make('div', { className: 'live' }, acts));
 
-  let buttons = '';
+  let buttons = '', shownAs = '';
   const button = (text, channel, more = {}, main = false) => make('button', { type: 'button', className: main ? 'main' : '', textContent: text, onclick: () => send(channel, { id, ...more }) });
   function set(next) {
     task = next;
     const v = stateOf(next), hero = ['running', 'asking', 'ringing', 'soon'].includes(v);
-    const keep = ['fresh', 'still', 'fading', 'editing', 'lifted'].filter((c) => el.classList.contains(c));
-    el.className = ['card', next.kind, v, hero ? 'hero' : '', next.done ? 'done' : '', next.on || next.done ? '' : 'off', el.contains(flip) ? 'has-switch' : '', ...keep].filter(Boolean).join(' ');
-    put(title, next.title);
+    const keep = ['fresh', 'still', 'fading', 'editing', 'lifted', 'travels'].filter((c) => el.classList.contains(c)), ticked = next.done && rests.has(id), before = drawnAs;
+    drawnAs = `${hero ? 'hero' : next.kind === 'timer' ? 'timer' : 'row'}${el.classList.contains('editing') ? ' editing' : ''}`;
+    const other = before && before !== drawnAs, word = other || !before ? put : swapText;
+    if (other || (v !== shownAs && buttons)) for (const part of el.children) remember(part);
+    shownAs = v;
+    if (el.classList.contains('ticked') && next.done && !ticked && !other) play(title, [{ transformOrigin: '0 50%', transform: 'scale(1.15)' }, { transformOrigin: '0 50%', transform: 'none' }], { time: TIME.move }); // it becomes smaller on its way
+    row.dataset.as = drawnAs;
+    el.className = ['card ground', next.kind, v, hero ? 'hero' : '', next.done ? (ticked ? 'ticked' : 'done') : '', next.on || next.done ? '' : 'off', el.contains(flip) ? 'has-switch' : '', ...keep].filter(Boolean).join(' ');
+    word(title, next.title);
     const stopped = !!setAside(next);
     el.classList.toggle('set-aside', stopped);
     const r = next.kind === 'job' && !next.live && (!next.done || stopped) && next.last && RESULT[next.last.how];
@@ -199,15 +212,15 @@ function card(t) {
     if (next.offer) {
       result.className = 'result';
       put(how, '');
-      put(what, 'Is this one for me? Say “you do it”');
+      word(what, 'Is this one for me? Say “you do it”');
       result.title = '';
     } else if (r) {
       result.className = `result ${r[1]}`;
-      put(how, `${r[0]} ${ago(next.last.at)}`);
-      put(what, !stopped && next.last.text ? `  ${next.last.text}` : '');
+      word(how, `${r[0]} ${ago(next.last.at)}`);
+      word(what, !stopped && next.last.text ? `  ${next.last.text}` : '');
       result.title = next.last.text;
     }
-    time();
+    time(word);
     mark.setAttribute('aria-label', stopped ? `Reopen ${next.title}, ${RESULT[next.last.how][0]}` : round ? next.title : next.kind === 'timer' ? `${next.on ? 'Pause' : 'Go on with'} ${next.title}` : '');
     if (round) {
       mark.firstChild.firstChild.setAttribute('href', stopped ? '#i-again' : '#i-tick');
@@ -267,16 +280,16 @@ function card(t) {
     track.hidden = v !== 'running' || !track.children.length;
   }
   /** What changes while nothing happens. */
-  function time() {
+  function time(word = put) {
     const [a, b] = lineFor(task), busy = began.get(id);
     const end = task.kind === 'timer' && !task.live ? clock(task.timer.ends ? task.timer.ends - Date.now() : task.timer.left) : chipFor(task);
-    put(over.firstChild, a);
-    put(spent, busy ? clock(Date.now() - busy) : '');
-    put(rest, b);
-    put(when, end);
     over.hidden = !a;
     when.hidden = !end;
     line.hidden = !b || !!task.done;
+    word(over.firstChild, a);
+    put(spent, busy ? clock(Date.now() - busy) : '');
+    word(rest, b);
+    (task.kind === 'timer' ? put : word)(when, end); // its seconds are read, not watched
     line.classList.toggle('late', task.last?.how === 'missed' && !task.live);
     words.setAttribute('aria-label', [task.title, a, end, b, task.on || task.done ? '' : 'Off', result.hidden ? '' : result.textContent, task.done ? '' : 'Edit'].filter(Boolean).join('. '));
     if (task.kind === 'timer') {
@@ -289,39 +302,28 @@ function card(t) {
 }
 
 // ---------------------------------------------------------------- the list ---
+/** Everything that can move by itself, each before what is in it. */
+const parts = () => [$('empty'), ...document.querySelectorAll('.group, .label, .group > ul, .card, .gone, .card > *'), $('footer'), $('hint'), $('add'), $('told')];
+const panel = sheet($('panel'), {
+  scroll: $('scroll'), rows: parts, frame: (el) => el.matches('.group, ul, footer'), row: (el) => el.matches('.card, .gone'),
+  key: (el) => (el.matches('.card') ? `card ${el.dataset.id}` : el.matches('.row') ? `row ${el.parentElement.dataset.id} ${el.dataset.as}` : el),
+});
 /** Does something to the layout and lets everything glide to its new place. */
 function glide(change) {
-  const box = $('scroll');
-  const move = shown && !calm();
-  const before = new Map(move ? [...document.querySelectorAll('.card, .gone, .label')].filter((el) => el.offsetParent).map((el) => [el, el.getBoundingClientRect().top]) : []);
-  const tall = box.offsetHeight;
-  change();
-  if (move) {
-    const now = box.offsetHeight;
-    if (now !== tall) {
-      box.classList.add('gliding');
-      box.animate([{ height: `${tall}px` }, { height: `${now}px` }], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).onfinish = () => {
-        box.classList.remove('gliding');
-        edges();
-      };
-    }
-    for (const [el, top] of before) {
-      const by = el.offsetParent ? top - el.getBoundingClientRect().top : 0;
-      if (Math.abs(by) > 1 && el !== dragging?.el) el.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-    }
-  }
+  panel.soft(change);
   edges();
 }
 
 const lists = {}; // the name of a group -> its list
 for (const [name, text] of Object.entries(GROUPS)) {
   const id = `g-${name}`;
-  lists[name] = make('ul', { aria: { labelledby: id } });
+  lists[name] = make('ul', { className: 'ground', aria: { labelledby: id } });
   const box = make('section', { className: 'group', hidden: true }, make('header', { className: 'label' }, make('h2', { id, textContent: text }), make('i', { aria: { hidden: 'true' } })), lists[name]);
   box.dataset.group = name;
   $('list').append(box);
 }
 lists.done = $('finished');
+lists.done.classList.add('ground');
 
 function render() {
   if (dragging) return void (late = true);
@@ -332,6 +334,7 @@ function render() {
   const wasTick = focus?.matches('.mark.round');
   const checks = wasTick && byKeys ? [...$('list').querySelectorAll('.mark.round')] : [];
   const at = checks.indexOf(focus);
+  const moving = [];
   glide(() => {
     const seen = new Set(items.map((t) => t.id));
     for (const [id, c] of cards) {
@@ -341,15 +344,20 @@ function render() {
       if (editing?.id === id) editing = null;
     }
     const groups = Object.fromEntries(Object.keys(lists).map((name) => [name, []]));
-    for (const t of [...items].sort((a, b) => rankOf(a) - rankOf(b))) {
+    for (const id of rests.keys()) if (!items.find((t) => t.id === id)?.done) rests.delete(id);
+    for (const t of [...items].sort((a, b) => seatOf(a).rank - seatOf(b).rank)) {
+      const { group } = seatOf(t);
       let c = cards.get(t.id);
+      const from = c?.el.parentElement;
       if (c && c.shape !== shape(t) && editing?.id !== t.id) {
+        for (const part of c.el.children) remember(part); // another card takes its place: this one's words fade as it looked
         c.el.remove();
         c = null;
       }
       if (c) c.set(t);
       else cards.set(t.id, (c = card(t)));
-      groups[groupOf(t)].push(c.el);
+      if (shown && from && from !== lists[group]) moving.push(c.el);
+      groups[group].push(c.el);
     }
     const past = groups.done.length, mixed = items.some(setAside);
     put($('pastTitle'), mixed ? 'Past tasks' : 'Done');
@@ -360,9 +368,9 @@ function render() {
       arrange(lists[name], els);
       const box = lists[name].closest('.group'), n = els.filter((el) => el.dataset.id).length;
       box.hidden = !els.length;
-      put(box.querySelector('.label i'), n > 1 ? String(name === 'done' ? past : n) : '');
+      if (els.length) swapText(box.querySelector('.label i'), n > 1 ? String(name === 'done' ? past : n) : '');
     }
-    $('clear').hidden = !past;
+    $('clear').hidden = !past && groups.done.length > 0; // without any the whole part goes, and its button as it was
     // The next thing today is the one to look out for.
     const next = items.filter((t) => groupOf(t) === 'today').sort((a, b) => a.next - b.next)[0]?.id;
     for (const [id, c] of cards) c.el.classList.toggle('next', id === next);
@@ -371,6 +379,11 @@ function render() {
     $('empty').classList.toggle('done-all', !!past);
     put($('emptyTitle'), past && !mixed ? 'All done' : 'All clear');
     put($('emptyText'), past ? 'Nothing else is on your list.' : 'Tell me what to remember, or what to do for you and when.');
+    for (const el of moving) {
+      el.classList.add('travels');
+      clearTimeout(el.lands);
+      el.lands = setTimeout(() => el.classList.remove('travels'), calm() ? 0 : TIME.move);
+    }
   });
   today();
   if (at >= 0 && $('finished').contains(focus)) {
@@ -389,10 +402,10 @@ function today() {
   const did = items.filter((t) => (t.done ? t.done >= from && !setAside(t) : t.last?.how === 'done' && t.last.at >= from && !['now', 'today'].includes(groupOf(t)))).length;
   const all = left + did, ring = $('ring');
   put($('day'), day(now, { weekday: 'long' }));
-  put($('date'), [day(now, { month: 'long', day: 'numeric' }), left ? `${left} to go` : did ? `${did} done today` : items.length ? 'nothing due today' : ''].filter(Boolean).join(' · '));
+  swapText($('date'), [day(now, { month: 'long', day: 'numeric' }), left ? `${left} to go` : did ? `${did} done today` : items.length ? 'nothing due today' : ''].filter(Boolean).join(' · '));
   ring.className = `today ${all ? (left ? '' : 'full') : 'none'}`;
   ring.style.setProperty('--part', all ? did / all : 0);
-  put($('share'), all ? `${did}/${all}` : '');
+  swapText($('share'), all ? `${did}/${all}` : '');
   ring.setAttribute('aria-label', all ? `${did} of ${all} done today` : 'Nothing due today');
 }
 function arrange(ul, els) {
@@ -437,7 +450,7 @@ function finished(before, t) {
 }
 function celebrate(el) {
   if (!el?.isConnected || calm()) return;
-  el.dataset.completed = '';
+  el.dataset.completed = el.closest('.ticked') ? 'here' : ''; // where it was ticked its tick has been drawn already
   clearTimeout(el.settles);
   el.settles = setTimeout(() => delete el.dataset.completed, 900);
 }
@@ -447,9 +460,12 @@ const whereIs = (id) => {
   const el = cards.get(id)?.el;
   return { group: el?.closest('.group')?.dataset.group || 'whenever', after: el?.previousElementSibling?.dataset.id || '' };
 };
+/** The line that runs down beside an undo stands still where it is, for as long as it is still seen going. */
+const stop = (line) => (line.style.transform = getComputedStyle(line).transform);
 function remove(t) {
   const el = cards.get(t.id)?.el;
   const undo = make('button', { type: 'button', className: 'link', textContent: 'Undo', aria: { label: `Undo, bring back ${t.title}` }, onclick: () => {
+    stop(line);
     gone.delete(t.id);
     fresh.add(t.id);
     send('undo', { id: t.id });
@@ -504,7 +520,7 @@ function lift(e, el, grip) {
   grip.setPointerCapture(e.pointerId);
   dragging = { el };
   el.classList.add('lifted');
-  all.forEach((x) => x !== el && (x.style.transition = calm() ? '' : 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)'));
+  all.forEach((x) => x !== el && (x.style.transition = calm() ? '' : 'transform var(--d-move) var(--glide)'));
   const draw = () => {
     const r = box.getBoundingClientRect();
     if (y > r.bottom - 34) box.scrollTop += 6;
@@ -523,22 +539,16 @@ function lift(e, el, grip) {
   const end = (cancelled) => {
     cancelAnimationFrame(frame);
     grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
-    const now = new Map(all.map((x) => [x, x.getBoundingClientRect().top]));
+    panel.begin(); // from where they are seen now they go on
     all.forEach((x) => (x.style.transform = x.style.transition = ''));
     el.classList.remove('lifted');
     dragging = null;
     if (!cancelled && to !== from) {
       const rest = all.filter((x) => x !== el);
       rest.splice(to, 0, el);
-      const was = calm();
       place(el.dataset.id, rest[to + 1]?.dataset.id || after(rest[to - 1].dataset.id, el.dataset.id));
-      if (!was) for (const x of all) {
-        const by = now.get(x) - x.getBoundingClientRect().top;
-        x.getAnimations().filter((a) => !(a instanceof CSSAnimation)).forEach((a) => a.cancel());
-        if (Math.abs(by) > 1) x.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-      }
       say(`${items.find((t) => t.id === el.dataset.id)?.title}, ${to + 1} of ${all.length}`);
-    } else if (late) render();
+    } else render();
   };
   grip.onpointerup = () => end(false);
   grip.onpointercancel = () => end(true);
@@ -652,8 +662,12 @@ const KIND = { todo: 'To-do', reminder: 'Reminder', job: 'Bob does it', timer: '
 let toldTimer, readTimer;
 function tell(text, className = '', bold = '') {
   clearTimeout(toldTimer);
-  $('told').className = `told ${className}`;
-  $('told').replaceChildren(...(bold ? [make('b', { textContent: bold })] : []), text);
+  if (!text && !bold) remember($('told'));
+  const change = () => {
+    $('told').className = `told ${className}`;
+    swapText($('told'), [...(bold ? [make('b', { textContent: bold })] : []), ...(text ? [text] : [])]);
+  };
+  $('told').textContent === `${bold}${text}` ? change() : glide(change);
   clearTimeout(readTimer);
   if (text || bold) readTimer = setTimeout(() => say(`${bold} ${text}`), 700); // once they pause, and not at every letter
 }
@@ -789,6 +803,7 @@ const pinned = (yes) => {
   $('pin').title = yes ? 'Let it close by itself' : 'Keep it open';
   $('pin').setAttribute('aria-label', 'Keep it open');
 };
+let resting;
 let heard = false; // the list has come at least once
 on('list', (l) => {
   const first = !heard;
@@ -806,8 +821,18 @@ on('list', (l) => {
   // What comes back needs no undo any more.
   for (const t of items) gone.delete(t.id);
   pinned(l.pinned);
-  $('hint').hidden = !l.autostart;
-  render();
+  if (shown && !byKeys && !calm()) for (const id of completed) { // with the keyboard one goes on to the next at once
+    const was = before.get(id), box = cards.get(id)?.el.closest('.group')?.dataset.group;
+    if (ticks(was) && box && box !== 'done') rests.set(id, { group: box, rank: rankOf(was) });
+  }
+  if (rests.size && completed.length) {
+    clearTimeout(resting);
+    resting = setTimeout(() => (rests.clear(), render()), REST_MS);
+  }
+  glide(() => {
+    $('hint').hidden = !l.autostart;
+    render();
+  });
   if (completed.length && !dragging) {
     for (const id of completed) celebrate(cards.get(id)?.row);
     celebrate($('ring'));
@@ -836,6 +861,8 @@ on('show', ({ ids, pinned: yes, keyboard }) => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!shown) return;
       root.classList.add('shown');
+      panel.show();
+      scene(null, [...document.querySelectorAll('#empty, .group')].filter((el) => el.offsetParent));
       // Stop trying as soon as the user moves focus, or once the opening transition is over.
       const until = performance.now() + 300;
       function focusTask() {
@@ -855,6 +882,7 @@ on('hide', () => {
   clearTimeout(coming);
   coming = 0;
   root.classList.remove('shown', 'near');
+  panel.hide();
   editing?.close(true, { away: true });
   document.activeElement?.blur();
   sent = '';
@@ -887,6 +915,7 @@ on('told', ({ text, ids = [], bad }) => {
 on('gone', ({ ids, text }) => {
   const [key] = ids;
   const undo = make('button', { type: 'button', className: 'link', textContent: 'Undo', onclick: () => {
+    stop(line);
     gone.delete(key);
     ids.forEach((id) => fresh.add(id));
     send('undo', { id: key, all: true });

@@ -3,10 +3,11 @@
 // correction, the list of corrections where a program doesn't tell where its words are, and "Hold on" before sending. It
 // takes the keyboard only for the gaps, and gives it back to the program it came from.
 const PAD = 16, GAP = 6, EDGE = 8;
+const LEAVES_MS = 130; // as long as the page takes to fade it
 
 function writingCard(ctx, name = 'card') {
   const { screen } = ctx;
-  let win, ready = false, now = null, serial = 0, before = null, size = null;
+  let win, ready = false, now = null, serial = 0, before = null, size = null, leaving = null;
 
   const front = () => win && !win.isDestroyed();
   function warm() {
@@ -64,18 +65,34 @@ function writingCard(ctx, name = 'card') {
   function show(about, on) {
     if (now) hide(false);
     warm();
+    stay();
     now = { ...about, id: ++serial, on };
     deliver();
     return now.id;
   }
   /** Other words in the card that is there. */
   const update = (more) => { if (now) { Object.assign(now, more); if (ready) ctx.send(win, 'signs:card', { ...now, on: undefined, at: undefined, again: true }); } };
+  /** Nothing can be pressed on it while it fades, and what lies under it is reached at once. */
+  function fade() {
+    const mine = win;
+    mine.setIgnoreMouseEvents?.(true);
+    leaving = setTimeout(() => { stay(); if (win === mine && front() && !now) mine.hide(); }, LEAVES_MS);
+    leaving.unref?.();
+  }
+  function stay() {
+    if (!leaving) return;
+    clearTimeout(leaving);
+    leaving = null;
+    if (front()) win.setIgnoreMouseEvents?.(false);
+  }
   /** @param back whether the program they came from gets the keyboard again */
   function hide(back = true) {
     const had = now;
     now = size = null;
     if (!front()) return;
     if (ready) ctx.send(win, 'signs:card', null);
+    if (!had && leaving) return; // it is on its way out already
+    if (had && !had.keyboard && ready) return fade();
     win.hide();
     if (!had?.keyboard) return;
     win.setFocusable(false);

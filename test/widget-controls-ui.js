@@ -67,7 +67,8 @@ test('Custom colours and Windows fonts remain keyboard reachable, with Escape ba
   await p.evaluate((font) => show('own:' + font), WINDOWS[1]);
   assert.equal(await p.evaluate(() => document.querySelectorAll('.w-fonts:not(.w-more) [tabindex="0"]').length), 1);
   await p.keyboard.press('Escape');
-  assert.deepEqual(await p.evaluate(() => [!!document.querySelector('.w-look'), document.activeElement.matches('.w-paint'), sent.some((d) => d.on === false)]), [false, true, false]);
+  // What is on its way out is a copy in a layer of its own, and not the sheet.
+  assert.deepEqual(await p.evaluate(() => [!!document.querySelector('.w > .w-look'), document.activeElement.matches('.w-paint'), sent.some((d) => d.on === false)]), [false, true, false]);
   await p.keyboard.press('Escape');
   assert.equal(await p.evaluate(() => sent.at(-1).on), false);
 });

@@ -90,6 +90,8 @@
 .w-tools .icon-btn svg { width: 15px; height: 15px; stroke-width: 1.9; }
 .w-tools .icon-btn[aria-expanded='true'] { background: color-mix(in srgb, var(--lit) 20%, transparent); color: var(--tint); }
 .w:not(.near) .w-tools { display: none; }
+.w.near .w-tools { animation: w-shows var(--d-quick) ease-out; }
+@keyframes w-shows { from { opacity: 0; } }
 .w.near .w-badge { display: none; }
 .w-body { padding: 0 16px; }
 
@@ -229,8 +231,9 @@
 .w-round.soon .w-digits { color: var(--amber); }
 .w-round.over .w-digits { color: var(--coral); }
 .w-round.over .w-ring .dim { stroke: color-mix(in srgb, var(--coral) 32%, transparent); }
-.w.ringing { animation: w-ring 1.1s ease-in-out 40; }
-@keyframes w-ring { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--coral) 50%, transparent), 0 0 34px -4px var(--coral), var(--lift); } }
+/* Only faded, never painted again while it rings */
+.w.ringing .sheet-glass::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 4px color-mix(in srgb, var(--coral) 50%, transparent), 0 0 34px -4px var(--coral); opacity: 0; animation: w-ring 1.1s ease-in-out 40; }
+@keyframes w-ring { 50% { opacity: 1; } }
 .w-time { display: flex; align-items: baseline; justify-content: center; }
 .w-time small { min-width: 1.5em; font-size: 23px; font-weight: var(--w); letter-spacing: -0.02em; color: var(--dust); text-align: left; font-variant-numeric: tabular-nums; }
 .w[data-kind='clock'] .w-time small { min-width: 0; padding-left: 4px; font-size: 13px; font-weight: var(--w-2); letter-spacing: 0; }
@@ -517,7 +520,7 @@
 .w[data-kind='day'] .w-pill { margin: 8px 0; }
 
 /* ---------------------------------------------------------------- a coin, a game --- */
-.w-coin { position: relative; width: 104px; height: 104px; display: grid; place-items: center; margin: 4px 0; border-radius: 50%; background: radial-gradient(circle at 32% 24%, color-mix(in oklab, var(--bob) 45%, white), var(--bob) 48%, color-mix(in oklab, var(--bob-2) 80%, black)); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 5px rgba(0, 0, 0, 0.22), 0 10px 22px -8px rgba(0, 0, 0, 0.6); animation: w-flip 0.62s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.w-coin { position: relative; width: 104px; height: 104px; display: grid; place-items: center; margin: 4px 0; border-radius: 50%; background: radial-gradient(circle at 32% 24%, color-mix(in oklab, var(--bob) 45%, white), var(--bob) 48%, color-mix(in oklab, var(--bob-2) 80%, black)); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 5px rgba(0, 0, 0, 0.22), 0 10px 22px -8px rgba(0, 0, 0, 0.6); animation: w-flip 0.62s var(--out); }
 .w-coin::before { content: ''; position: absolute; inset: 8px; border-radius: 50%; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.4); }
 .w-coin b { position: relative; font: var(--w-3) 46px/1 var(--round); color: var(--on-bob); }
 @keyframes w-flip { from { transform: translateY(24px) rotateX(1080deg); } 45% { transform: translateY(-34px) rotateX(500deg); } }

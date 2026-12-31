@@ -212,7 +212,8 @@ button { border: 0; background: none; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
-:root[data-motion='less'] :is(*, *::before, *::after) { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+/* One after the other: :is() silently leaves out ::before and ::after. */
+:root[data-motion='less'] *, :root[data-motion='less'] *::before, :root[data-motion='less'] *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 
 /* The high contrast of Windows takes away every ground and shadow, and with them all that was shown by those alone:
    where a button ends, which way a switch stands, what is chosen, what a sign is. Here they are drawn with lines. */

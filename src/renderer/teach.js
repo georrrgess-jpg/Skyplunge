@@ -3,6 +3,8 @@
 import { applyTheme } from './themes.js';
 import { startTips } from './tooltips.js';
 import { say } from './live.js';
+import { swapText } from './motion.js';
+import { sheet } from './sheet.js';
 
 const api = window.bobApi, $ = (id) => document.getElementById(id);
 const send = (channel, data) => api.send(`teach:${channel}`, data);
@@ -17,6 +19,7 @@ const ICONS = {
 };
 const list = $('list'), scroll = $('scroll');
 let shown = [];
+const panel = $('panel'), moves = sheet(panel, { scroll, rows: () => [$('head'), $('count'), $('steps'), ...list.children, $('start'), $('footer')], frame: (el) => el === $('steps') });
 
 function drawn(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -25,14 +28,15 @@ function drawn(name) {
   return svg;
 }
 
-/** Only what is new comes in moving; a step that was taken back is simply gone. */
-function draw(steps) {
+/** Only what is new comes in; a step that was taken back goes, and the panel grows and shrinks with them. */
+const draw = (steps) => moves.soft(() => put(steps));
+function put(steps) {
   const same = steps.findIndex((s, i) => s.text !== shown[i]?.text || s.kind !== shown[i]?.kind);
   const keep = same < 0 ? steps.length : same;
   while (list.children.length > keep) list.lastChild.remove();
   for (const s of steps.slice(keep)) {
     const li = document.createElement('li'), mark = document.createElement('span'), text = document.createElement('span');
-    li.className = `fresh ${s.kind === 'eye' ? 'eye-less' : s.kind}`;
+    li.className = s.kind === 'eye' ? 'eye-less' : s.kind;
     mark.className = 'mark';
     mark.append(drawn(s.kind));
     text.textContent = text.title = s.text;
@@ -44,7 +48,7 @@ function draw(steps) {
   const n = steps.filter((s) => !['screen', 'said'].includes(s.kind)).length;
   $('start').hidden = steps.length > 0;
   $('count').hidden = !n;
-  $('count').textContent = n === 1 ? '1 step' : `${n} steps`;
+  if (n) swapText($('count'), n === 1 ? '1 step' : `${n} steps`); // at none it goes as it was
   scroll.scrollTop = scroll.scrollHeight;
   scroll.classList.toggle('above', scroll.scrollTop > 4);
 }
@@ -54,13 +58,13 @@ api.on('teach:show', ({ steps, words }) => {
   [HEAD.textContent, $('start').textContent] = words ? [words.heading, words.start] : OWN;
   draw(steps);
   document.body.classList.add('shown');
+  moves.show();
   tell();
 });
 api.on('teach:steps', ({ steps }) => draw(steps));
-api.on('teach:hide', () => document.body.classList.remove('shown'));
+api.on('teach:hide', () => (document.body.classList.remove('shown'), moves.hide()));
 api.on('settings', (s) => s.accent && applyTheme(s.accent, s.look));
 
-const panel = $('panel');
 const tell = () => send('rect', { x: panel.offsetLeft, y: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight });
 new ResizeObserver(tell).observe(panel);
 $('stop').addEventListener('click', () => send('stop'));

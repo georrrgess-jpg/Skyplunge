@@ -5,6 +5,7 @@ import { Bob } from './bob.js';
 import { calm } from './ease.js';
 import { Spring, faceOf, isOver, needsYou } from './deck-logic.js';
 import { el, put, set } from './deck-kit.js';
+import { arrive, vanish } from './motion.js';
 
 /** One loop for some springs, which ends when all of them stand still. @param draw puts them on the page */
 export function mover(draw) {
@@ -46,7 +47,7 @@ export function river({ size = 92, accent = '#FFB020' } = {}) {
   const face = el('canvas', { 'aria-hidden': 'true' }), bob = new Bob(face, { accent, size, body: 0.62 });
   const him = el('div', { class: 'rv-him', 'aria-hidden': 'true' }, el('i', { class: 'rv-halo' }), face), list = el('ol', { class: 'rv-stages' });
   const rest = el('i', { class: 'rv-rest' }), done = el('i', { class: 'rv-done' }), spark = el('i', { class: 'rv-spark' }), now = el('i', { class: 'rv-now' }, spark);
-  const root = el('div', { class: 'rv', role: 'group', 'aria-label': 'How far the large job is' }, el('div', { class: 'rv-track', 'aria-hidden': 'true' }, rest, done, now), list, him);
+  const root = el('div', { class: 'rv', role: 'group', 'data-leaving': '', 'aria-label': 'How far the large job is' }, el('div', { class: 'rv-track', 'aria-hidden': 'true' }, rest, done, now), list, him);
   root.style.setProperty('--him', `${size}px`);
   let laid = '', noted = '', run = 0, spots = [], at = -1, came = false, state = null, resting = null;
   const x = new Spring(0, { stiff: 120, damp: 0.72 }), y = new Spring(0, { stiff: 120, damp: 0.72 });
@@ -104,6 +105,9 @@ export function river({ size = 92, accent = '#FFB020' } = {}) {
       laid = key;
       list.replaceChildren(...stages.map((s, i) => {
         const li = old[i]?.dataset.name === s.name ? old[i] : el('li', { 'data-name': s.name }, el('i', { class: 'rv-node', 'aria-hidden': 'true' }), el('span', {}, el('b', {}, s.name)), el('span', { class: 'only-read' }));
+        // The name of the present stage is larger than the others: it becomes so softly.
+        const name = li.children[1], here = (state) => state === 'now' || state === 'ask';
+        if (li.isConnected && here(li.dataset.state) !== here(s.state)) vanish(name, () => (li.dataset.state = s.state), { y: 0 }), name.animate && arrive(name, { y: 0 });
         li.dataset.state = s.state;
         li.style.setProperty('--x', s.x);
         put(li.lastElementChild, { done: 'Done', now: 'At this now', ask: 'Waits for your answer', later: 'Still to come', left: 'Left out' }[s.state]);

@@ -81,7 +81,7 @@ test('Show Me keeps a keyboard chord on screen at 200% and stops the pointer on 
     guide({ n: 3, total: 4, act: 'press', keys: ['ctrl', 'shift', 'enter'], label: 'Open the search box' });
     await document.fonts.ready;
     const box = note.getBoundingClientRect(), chord = [...note.querySelectorAll('kbd')].map((k) => k.textContent);
-    const steps = [...note.querySelectorAll('.road i')].map((i) => i.className);
+    const steps = [...note.querySelectorAll('.road i')].map((i) => i.className.replace('ground', '').trim());
     const visible = box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
     const quiet = document.querySelectorAll('.guide.veil').length === 0 && getComputedStyle(note).pointerEvents === 'none';
     const status = note.getAttribute('role'), side = note.dataset.side;

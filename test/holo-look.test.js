@@ -200,6 +200,12 @@ test('written part by part and then put right, it comes up once on the real page
   // A press on a name that stayed is about the part as it is now.
   await page.evaluate(() => document.querySelector('#signs button').click());
   await page.waitForFunction(() => document.querySelector('#signs button.on')?.textContent.startsWith('Base'), null, { timeout: 15000 });
+  // Another thing takes its place: what stood there fades over it as a picture that nobody can press, and is gone after that.
+  await tell('holo:show', { ...whole, id: 'other', title: 'Kettle', parts: right.slice(0, 2) });
+  const ghost = () => page.evaluate(() => [...document.querySelectorAll('.ghost')].map((g) => [g.inert, g.querySelector('canvas').width > 0]));
+  assert.deepEqual(await page.evaluate(() => [document.getElementById('signs').textContent, document.getElementById('name').textContent]), ['BaseShell', 'Kettle']);
+  assert.ok((await ghost()).every(([inert, seen]) => inert && seen));
+  await page.waitForFunction(() => !document.querySelector('.ghost'), null, { timeout: 15000 });
   assert.deepEqual(errors, []);
 });
 

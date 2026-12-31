@@ -6,6 +6,7 @@
 // Everything shown goes in as text, never as HTML.
 import { h, icon as draw } from '../home/kit.js';
 import { ICONS } from '../icons.js';
+import { TIME, play, vanish } from '../motion.js';
 import { cards, chooser, progress, table, weather } from './makers.js';
 import { clips, convert, month, pc } from './shelf.js';
 import { whole } from './places.js';
@@ -331,7 +332,10 @@ function note(ctx) {
     e.stopPropagation();
   });
   return { el, write: () => ctx.type(box), set(w) {
-    if (!wait && box.value !== w.data.text) box.value = w.data.text;
+    if (!wait && box.value !== w.data.text) {
+      if (id === w.id) play(box, [{ opacity: 0.2 }, { opacity: 1 }], { time: TIME.move }); // other words: they come up, and do not just stand there
+      box.value = w.data.text;
+    }
     if (id !== w.id) (id = w.id), requestAnimationFrame(grow);
     grow();
   } };
@@ -589,7 +593,7 @@ export const SIGN = { list: 'tasks', timer: 'clock', stopwatch: 'clock', focus: 
     shows something else than what one gets. @param how { tools: buttons on its head, more: what else hangs on it } */
 export function frame(kind, { tools = [], more = [], ...ctx } = {}) {
   const title = h('span', { class: 'w-title' }), badge = h('span', { class: 'w-badge' }), mark = h('span', { class: 'w-mark' }, icon(SIGN[kind]));
-  const made = KINDS[kind]({ badge: (text) => put(badge, text), ...ctx });
+  const made = KINDS[kind]({ badge: (text) => (text || !badge.textContent ? put(badge, text) : vanish(badge, () => put(badge, ''), { y: 0 })), ...ctx });
   const top = h('header', { class: 'w-head' }, mark, title, badge, tools.length > 0 && h('span', { class: 'w-tools' }, ...tools));
   const el = h('section', { class: 'w panel' }, top, h('div', { class: 'w-body' }, made.el), ...more);
   el.dataset.kind = kind;

@@ -8,6 +8,7 @@ import { Stage, Pace, LIGHTS, FLOOR } from './holo-stage.js';
 import { hides, passing, share, sideFor, stack, staying } from './holo-signs.js';
 import { Seat, clamp } from './seat.js';
 import { hand } from './hand.js';
+import { TIME, flow, play, swapText } from './motion.js';
 import { PlanView } from './holo-plan.js';
 
 const $ = (id) => document.getElementById(id);
@@ -540,6 +541,10 @@ tools.addEventListener('click', (e) => {
 
 // ------------------------------------------------------------- what he is told ---
 function press() {
+  if (!tools.animate || holo.hidden) return pressed();
+  flow(tools, pressed, { within: holo }); // its bar is as wide as its words, which are others when it is apart
+}
+function pressed() {
   const set = (what, on) => tools.querySelector(`[data-do=${what}]`).setAttribute('aria-pressed', String(!!on));
   set('apart', want.apart);
   set('open', want.cut);
@@ -550,7 +555,7 @@ function press() {
   show('open', model?.opens && !writing);
   show('tour', !writing && body?.parts.some((x) => x.p.note));
   const t = tools.querySelector('[data-do=apart] span');
-  t.textContent = want.apart ? 'Put together' : 'Take apart';
+  swapText(t, want.apart ? 'Put together' : 'Take apart');
 }
 
 /** How far it has to turn for the cut to be seen */
@@ -585,7 +590,27 @@ function act(m) {
   press();
 }
 
+/** What stands there now stays as a picture for a moment and fades over what comes. @param all with its names and their lines */
+function parting(all) {
+  if (!body || holo.hidden || calm() || holo.querySelector('.ghost') || !(getComputedStyle(holo).opacity > 0.05)) return;
+  const g = document.createElement('div'), p = document.createElement('canvas'), k = Math.min(1, 1200 / canvas.width); // it is only seen while it fades
+  Object.assign(p, { width: Math.round(canvas.width * k), height: Math.round(canvas.height * k) });
+  p.style.cssText = `position:absolute;left:${canvas.style.left};top:${canvas.style.top};width:${canvas.clientWidth}px;height:${canvas.clientHeight}px`;
+  try {
+    draw();
+    p.getContext('2d').drawImage(canvas, 0, 0, p.width, p.height);
+  } catch { return; } // then the next one is simply there
+  g.className = 'ghost';
+  g.inert = true;
+  g.setAttribute('aria-hidden', 'true');
+  g.append(p);
+  if (all) for (const el of [lines, signs]) g.append(el.cloneNode(true)); // after those in the page, whose ids they share: nobody finds these
+  head.before(g);
+  play(g, [{ opacity: 1 }, { opacity: 0 }], { time: TIME.move, curve: 'linear' }).then(() => g.remove());
+}
+
 function show(m) {
+  parting(true);
   body?.free();
   const before = model?.id === m.id;
   model = m;
@@ -604,8 +629,8 @@ function show(m) {
   easing = false;
   if (holo.hidden) stand.at = m.seat || null; // where they had put the last one; one that takes the place of another stands where that stood
   lights();
-  $('name').textContent = m.title;
-  $('about').textContent = m.about || '';
+  swapText($('name'), m.title);
+  swapText($('about'), m.about || '');
   born = performance.now();
   weary &&= stage.soft; // a graphics card may have had much to do just then, and gets another chance
   pace.clear();
@@ -621,6 +646,7 @@ function show(m) {
 /** The same thing, written better: it takes the place of the old one as it stands and turns, without a new entrance. */
 function swap(m) {
   if (!body || !model) return show(m);
+  parting(false);
   body.free();
   model = m;
   body = new Body(m);
@@ -683,6 +709,7 @@ function more({ part, done, model: whole }) {
 function gone() {
   if (!model) return;
   model = null;
+  if (!calm()) want.zoom *= 0.88; // it draws back while it fades, as it came forward
   holo.classList.remove('on');
   setTimeout(() => {
     if (model) return;
@@ -695,7 +722,7 @@ function gone() {
     signOf.clear();
     told = '';
     bobApi.send('holo:gone');
-  }, calm() ? 0 : 460);
+  }, calm() ? 0 : TIME.scene * 0.7 + 30); // as long as holo.css takes
 }
 
 /** A picture of it, on nothing, twice as fine. With its names if they are on. */

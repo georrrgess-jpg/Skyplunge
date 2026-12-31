@@ -3,8 +3,8 @@
 // look put together by their reason, and the ways he remembers. The work is done in main/parts/carry-over.js; a value and
 // the box to put it right in are the ones of the bar (../carry-card.js). No path of a file is known here.
 import { ICONS } from '../icons.js';
-import { fixed, listed, many, move, notesOf, place, titled, valueBox } from '../carry-card.js';
-import { arrive } from '../motion.js';
+import { fixed, listed, many, notesOf, titled, valueBox } from '../carry-card.js';
+import { arrive, flow, place, pop, scene, shared, swapText } from '../motion.js';
 
 const LATE_MS = 700; // what is there sooner needs no word about waiting
 const LONG = 32; // letters: a value up to that stands on one line in a table, a longer one is broken between its words
@@ -155,7 +155,7 @@ export async function mount(el, { call, on, ui }) {
       const was = m.dataset.how;
       m.dataset.how = how;
       m.replaceChildren(...(how === 'done' ? [sign('check')] : how === 'doubt' ? [sign('warn')] : []));
-      if (how === 'done' && was) move.pop(m.firstChild, { delay: Math.min(ticks.n++, TICKS) * 25 });
+      if (how === 'done' && was) pop(m.firstChild, { delay: Math.min(ticks.n++, TICKS) * 25 });
     }
     const why = (s) => ({ doubt: '', none: '', done: 'It is in.', goes: 'It is on its way.', sure: 'Sure.' })[s];
 
@@ -255,7 +255,7 @@ export async function mount(el, { call, on, ui }) {
       const says = now === 'one' ? next.rows[0].notes : [];
       if (told.dataset.of !== JSON.stringify(says)) told.dataset.of = JSON.stringify(says), place(told, notesOf(says));
       const rows = () => place(body, now === 'one' ? single(next.rows[0], ticks) : several(next, ticks));
-      fresh || !box.isConnected ? rows() : move.flow(body, rows);
+      fresh || !box.isConnected ? rows() : flow(body, rows);
       wide.toggleAttribute('data-busy', ['reading', 'writing'].includes(next.stage));
       // While it is written there is less to press. The card keeps its height, so that nothing below it moves twice.
       foot.style.minHeight = next.stage === 'writing' && foot.offsetHeight ? foot.style.minHeight || `${foot.offsetHeight}px` : '';
@@ -271,7 +271,7 @@ export async function mount(el, { call, on, ui }) {
     function fly() {
       if (kind !== 'one') return;
       const area = [...body.children].filter((tr) => { const r = tr.getBoundingClientRect(), q = tr.querySelector('q'); return q && !q.hidden && r.top >= 0 && r.bottom <= innerHeight; }).slice(0, SEEN);
-      area.forEach((tr, i) => { const show = tr.querySelector('.cc-show'); if (show) move.shared(tr.querySelector('q'), show, { delay: i * 25 }); });
+      area.forEach((tr, i) => { const show = tr.querySelector('.cc-show'); if (show) shared(tr.querySelector('q'), show, { delay: i * 25 }); });
     }
     return { el: box, set, title, land: () => { const f = pending; pending = null; f?.(); } };
   }
@@ -330,7 +330,7 @@ export async function mount(el, { call, on, ui }) {
     if (name.dataset.of !== title) name.dataset.of = title, name.replaceChildren(...titled({ title }));
     const sum = [b.in && `${b.in} ${b.in === 1 ? 'is' : 'are'} in`, b.out && `${b.out} ${b.out === 1 ? 'was' : 'were'} taken back`, b.there && `${b.there} ${b.there === 1 ? 'was' : 'were'} there already`, b.wait && `${b.wait} ${b.wait === 1 ? 'waits' : 'wait'} for you`, b.failed.length && `${b.failed.length} could not be read`, !b.running && b.left && `${b.left} not done yet`].filter(Boolean).join(', ');
     const words = b.running ? `${b.done} of ${b.total}${state.paused ? ', paused' : ''}` : sum ? `${sum}.` : 'Nothing is done yet.';
-    if (count.textContent !== words) count.textContent && /\d/.test(words) ? move.swapText(count, words) : (count.textContent = words);
+    if (count.textContent !== words) count.textContent && /\d/.test(words) ? swapText(count, words) : (count.textContent = words);
     bar.set(b.total ? b.done / b.total : 0);
     bar.hidden = !b.total || (!b.running && !b.left);
     batch.toggleAttribute('data-held', !b.running || !!state.paused);
@@ -343,7 +343,7 @@ export async function mount(el, { call, on, ui }) {
       text(li.children[2], at || told);
       return li;
     }) : [];
-    move.flow(last, () => place(last, rows));
+    flow(last, () => place(last, rows));
     last.hidden = !rows.length;
     const wrong = !b.running && b.why ? b.why : '', more = !b.running && b.more ? `${many(b.more, 'more paper')} ${b.more === 1 ? 'is' : 'are'} in the folder. I take ${b.total.toLocaleString('en-US')} at a time.` : '';
     if (oops.dataset.of !== wrong + more) oops.dataset.of = wrong + more, oops.replaceChildren(...[wrong && note(`${wrong} ${b.in ? `The ${b.in} that are in stay in.` : 'Nothing was written.'}`, 'bad'), more && note(more, 'tip')].filter(Boolean));
@@ -376,7 +376,7 @@ export async function mount(el, { call, on, ui }) {
     inner.set(got, {});
     row.append(inner.el);
     turn(press, true);
-    move.scene(inner.el, []);
+    scene(inner.el, []);
     inner.land();
     inner.title.focus({ preventScroll: true });
     inner.el.scrollIntoView({ block: 'nearest' });
@@ -398,7 +398,7 @@ export async function mount(el, { call, on, ui }) {
     const n = g.items.length, one = g.items[0].id, put = !['order', 'nothing', 'twin', 'arrive', 'sum'].includes(g.kind);
     let box = groups.get(g.why);
     if (!box) groups.set(g.why, (box = { title: h('h3', {}), acts: h('div', { class: 'acts' }), list: h('div', { class: 'card' }) })), (box.el = h('section', { class: 'cv-group' }, h('header', {}, box.title, box.acts), box.list));
-    if (box.title.textContent !== g.text) box.title.textContent ? move.swapText(box.title, g.text) : (box.title.textContent = g.text);
+    if (box.title.textContent !== g.text) box.title.textContent ? swapText(box.title, g.text) : (box.title.textContent = g.text);
     const sig = JSON.stringify([n, one, g.kind]), press = (words, fn, kind = '') => button(words, (e) => fn(e.currentTarget), kind);
     if (box.sig !== sig) box.sig = sig, keepFocus(box.acts, () => box.acts.replaceChildren(...(g.kind === 'order' ? [press('Day first', (b) => work('take', { id: one, change: { act: 'order', order: 'dmy' } }, b)), press('Month first', (b) => work('take', { id: one, change: { act: 'order', order: 'mdy' } }, b))]
       : put ? [press(n === 1 ? 'Put it in' : `Put in ${n}`, (b) => work('putAll', { why: g.why }, b), 'main')] : g.kind === 'sum' ? [press(n === 1 ? 'Put it in as printed' : `Put in ${n} as printed`, (b) => work('putAll', { why: g.why }, b), 'quiet')] : g.kind === 'arrive' ? [press('Try again', (b) => each('retry', g.items, b))] : [press(n === 1 ? 'Leave it out' : `Leave out ${n}`, (b) => each('skip', g.items, b))])));
@@ -420,7 +420,7 @@ export async function mount(el, { call, on, ui }) {
     });
     for (const k of [...have.keys()]) if (!list.some((i) => i.id === k)) have.delete(k);
     box.setAttribute('role', 'list');
-    move.flow(box, () => place(box, next));
+    flow(box, () => place(box, next));
   }
   const bad = { list: h('div', { class: 'card' }) };
   bad.el = h('section', { class: 'cv-group' }, h('header', {}, (bad.title = h('h3', {}))), bad.list);
@@ -435,7 +435,7 @@ export async function mount(el, { call, on, ui }) {
     }
     if (!all.length) return null;
     if (!needs.head) needs.append((needs.head = h('header', { class: 'k-over' }, h('h2', {}, 'Needs you'), h('p', {}, 'They didn’t hold up the others. One answer is often enough for all of a kind.'))), (needs.all = h('div', { class: 'cv-groups' })));
-    move.flow(needs.all, () => place(needs.all, all));
+    flow(needs.all, () => place(needs.all, all));
     return needs;
   }
 
@@ -495,7 +495,7 @@ export async function mount(el, { call, on, ui }) {
     if (shown !== own) {
       shown = own;
       place(front, [now]);
-      if (before) move.scene(now, name_ === 'first' ? [from, into] : [...now.children].slice(0, 5));
+      if (before) scene(now, name_ === 'first' ? [from, into] : [...now.children].slice(0, 5));
       if (had && !now.contains(document.activeElement)) (now.querySelector('h2[tabindex]') || start).focus({ preventScroll: true });
       if (before && front.getBoundingClientRect().top < 0) front.scrollIntoView({ block: 'start' });
     }
