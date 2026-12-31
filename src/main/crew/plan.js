@@ -40,20 +40,45 @@ function brief() {
     .replace('\n- Keep together', `\n- What only goes with another thing (a beat for the video, a poster for the talk) does not wait for it. What is made of it or holds it does (slides from the essay, the film with the beat under it).\n- A picture of what a craft job makes goes into a document with one pc job after both. Opening it in a program of the user's, such as FL Studio, is hands, after it.\n- Keep together`);
 }
 
-/** @param begun numbers of those that are under way already  @returns [{ n, kind, title, text, after: [numbers] }], in an order in which every job comes after those that it waits for; [] when the reply makes no sense */
-function parse(reply, begun = []) {
-  const out = [];
+/** A kind as the model writes it, in ours: "write" and "search" say what is meant, and a tool that is not here leaves the words to decide. '' when neither does. */
+const ALIKE = { write: 'think', writing: 'think', research: 'think', text: 'think', search: 'web', browser: 'web', internet: 'web', file: 'pc', files: 'pc', office: 'pc', word: 'pc', excel: 'pc', mouse: 'hands', screen: 'hands' };
+const kindIn = (said, text) => (KINDS.has(said) || makes(said) ? said : makes(`craft:${said}`) ? `craft:${said}` : ALIKE[said] || kindOf(text));
+const titleFrom = (text) => text.split(/\s+/).slice(0, 5).join(' ').slice(0, 60);
+/**
+ * A slip in one line is mended or costs that line its order, never the job itself: a part that vanishes from a plan is a part
+ * of the wish that nobody does, and nobody would say so.
+ * @param begun numbers of those that are under way already  @param same (request) => the number of the one under way that it only repeats, or 0
+ * @returns [{ n, kind, title, text, after: [numbers] }], in an order in which every job comes after those that it waits for; [] when the reply is no plan
+ */
+function parse(reply, begun = [], same = null) {
+  const out = [], renamed = new Map();
   for (const line of String(reply).split('\n')) {
-    const m = /^\s*(\d{1,2})[.):]?\s+([\w:-]+)(?:\s+after\s+([\d,\s&and]+?))?\s*\|\s*([^|]{2,80}?)\s*\|\s*(.{3,})$/i.exec(line);
-    if (!m || !(KINDS.has(m[2].toLowerCase()) || makes(m[2].toLowerCase())) || begun.includes(Number(m[1])) || out.some((j) => j.n === Number(m[1]))) continue;
-    const opening = /^(.{3,}?)\s*\|\s*((?:search|go)\s+\S.*)$/i.exec(m[5]), kind = m[2].toLowerCase();
-    out.push({ n: Number(m[1]), kind, title: m[4], text: (opening ? opening[1] : m[5]).trim().slice(0, 2000), ...(opening && kind === 'web' ? { opening: opening[2].slice(0, 400) } : {}), after: [...new Set((m[3]?.match(/\d+/g) || []).map(Number))] });
+    const m = /^\s*(?:[-*]\s*)?(\d{1,2})[.):]?\s+([\w:-]+)(?:\s+after\s+([\d,\s&and]+?))?\s*\|\s*(.+)$/i.exec(line);
+    if (!m) continue;
+    const cells = m[4].split(/\s*\|\s*/).map((c) => c.trim()).filter(Boolean), start = cells.length > 1 && /^(?:search|go)\s+\S/i.test(cells.at(-1)) && !(cells.length === 2 && /^search\b/i.test(cells[1]) && cells[0].split(' ').length < 4) ? cells.pop() : '';
+    const text = (cells.length > 1 ? cells.slice(1).join(' | ') : cells[0] || '').slice(0, 2000), title = (cells.length > 1 ? cells[0] : titleFrom(text)).slice(0, 80), n = Number(m[1]);
+    const word = m[2].toLowerCase();
+    const again = same?.(`${title} ${text}`) || 0;
+    if (again) { renamed.set(n, again); continue; }
+    if (text.length < 3 || (begun.includes(n) && !same) || (!KINDS.has(word) && !makes(word) && !ALIKE[word] && !/\S\s+\S/.test(text))) continue;
+    const kind = kindIn(word, text), taken = begun.includes(n) || out.some((j) => j.n === n);
+    if (taken && begun.includes(n)) renamed.set(n, Math.max(...out.map((j) => j.n), ...begun) + 1);
+    out.push({ n: taken ? Math.max(...out.map((j) => j.n), ...begun) + 1 : n, kind, title, text, ...(start && kind === 'web' ? { opening: start.slice(0, 400) } : {}), after: [...new Set((m[3]?.match(/\d+/g) || []).map(Number))] });
+  }
+  if (renamed.size) {
+    const mine = new Set(out.map((j) => j.n));
+    for (const j of out) j.after = [...new Set(j.after.map((n) => (mine.has(n) ? n : renamed.get(n) ?? n)))].filter((n) => n !== j.n);
   }
   const known = new Set(begun), sorted = [];
   if (out.length > MOST) return []; // no truncated job or missing prerequisite
   let left = out;
   const all = new Set([...begun, ...left.map((j) => j.n)]);
-  if (left.some((j) => j.after.some((n) => !all.has(n) || n === j.n))) return [];
+  for (const j of left) {
+    // It waits for something that the plan does not have: then for whatever stands right before it, which is what the words mean most often.
+    const gone = j.after.some((n) => !all.has(n) || n === j.n), before = left[left.indexOf(j) - 1]?.n ?? begun.at(-1);
+    if (gone && !before) return []; // the first of all cannot wait for what is not there
+    j.after = [...new Set([...j.after.filter((n) => all.has(n) && n !== j.n), ...(gone && before ? [before] : [])])];
+  }
   while (left.length) {
     const next = left.filter((j) => j.after.every((n) => known.has(n)));
     if (!next.length) return []; // they wait for each other
@@ -110,6 +135,7 @@ function kindOf(text) {
   text = unquoted(text);
   const tool = maker?.wanted(text);
   if (tool && makes(`craft:${tool}`)) return `craft:${tool}`;
+  if (/^(?:write|draft|compose)\b/i.test(text) && !HERE.test(text)) return 'think'; // "a poem about trains" is no trip
   if (/\b(?:draw|paint|sketch|play (?:a |the )?(?:game|level)|drag)\b/i.test(text)) return 'hands';
   const here = HERE.test(text);
   if (here) return 'pc';

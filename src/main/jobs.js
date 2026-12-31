@@ -1561,7 +1561,7 @@ class Jobs {
     // Those of one wish are told in one go, unless one of them needs the user or the others take long.
     clearTimeout(this.telling);
     this.held.push(job);
-    const under = [...this.asides, ...this.queue.filter((j) => !j.polite)].filter((j) => !j.paused && !j.own);
+    const under = [...this.asides, ...this.queue.filter((j) => !j.polite), ...this.planning].filter((j) => !j.paused && !j.own);
     const wait = job.card?.ready ? 0 : job.group && under.some((j) => j.group === job.group) ? (this.making(job.group) ? times.made ?? MADE_MS : times.together ?? TOGETHER_MS) : agent.running && this.asides.some((j) => !j.own && !j.paused && j.state === 'background' && j.kind) ? times.near : 0;
     if (!wait) return this.release(job);
     // Each wish has its own clock: what is being made for one neither holds up the result of another nor is told early with it.

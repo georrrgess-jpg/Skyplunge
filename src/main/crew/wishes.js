@@ -6,6 +6,7 @@
 const { ORDER } = require('../jobs');
 const { clauses, unquoted } = require('./clauses');
 const { kindOf, HERE, ONLINE, KNOWN, MOST } = require('./plan');
+const { unfold } = require('./unfold');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -40,7 +41,9 @@ const MAKES = /^(?:make|create|prepare|put together|give me|build|plan)(?: me)? 
 const SUMS_UP = /^(?:write|draft|make|create|prepare|put together|give me|tell me)\b.*\b(?:recommendation|summary|overview|comparison|conclusion|itinerary|verdict)\b(?! of (?:the|my|our|his|her) )/i;
 // A list of what to pack or to do stands by itself, whatever was looked for before it.
 const OWN_LIST = /\b(?:(?:packing|to-?do|guest|reading|wish|play) list|check-?list|agenda|quiz)\b/i;
-const begins = (p) => ORDER.test(p) || MAKES.test(p) || /^(?:tell|show|let) (?:me|\p{Lu})/iu.test(p) || /^(?:plan|suggest|recommend|collect|gather|investigate|figure out|summari[sz]e|proofread|rename|zip|tidy|sort)\b/i.test(p);
+const begins = (p) => ORDER.test(p) || MAKES.test(p) || /^(?:tell|show|let) (?:me|\p{Lu})/iu.test(p) || /^(?:plan|suggest|recommend|collect|gather|investigate|figure out|summari[sz]e|proofread|rename|zip|tidy|sort|come up with|think of|brainstorm|explain|translate|list|text|email)\b/i.test(p);
+/** "Who won last night, and also draft a message": a question that stands by itself is one of the things to do. */
+const ASKED = /^(?:who|what|when|where|why|how (?:much|many|long|far|old|tall|big|do|does|did|is|are|can)|is|are|does|did|will|which)\b(?= \S+ \S)/i;
 const TOGETHER = new RegExp(`^(?:and )?${PARALLEL}(?:[, ]+|$)`, 'i');
 
 const A_FEW = '(?:an?|some|two|three|four|five|six|seven|eight|nine|ten|\\d{1,2})';
@@ -59,7 +62,7 @@ function eachSought(part) {
   return [{ ...part, text: first, more: [] }, ...more.map(({ p }) => {
     // "Four about science": of what, was said the first time.
     const bare = new RegExp(`^(${A_FEW}) (?=(?:about|for|on|in|of|under|over|below|above)\\b)`, 'i').exec(p);
-    return { text: `${verb} ${bare && noun ? `${bare[1]} ${noun} ${p.slice(bare[0].length)}` : p}${where && !/\b(?:in|near|around) \p{Lu}/u.test(p) ? ` ${where}` : ''}`, next: false };
+    return { text: `${verb} ${bare && noun ? `${bare[1]} ${noun} ${p.slice(bare[0].length)}` : p}${where && !/\b(?:in|near|around) \p{Lu}/u.test(p) ? ` ${where}` : ''}`, next: false, sought: true };
   })];
 }
 const EACH = /^(?:make|write|create|prepare|give me)(?: me)? (?:an?|the) ((?:[\w-]+ )?(?:report|summary|overview|page|profile)) (?:of|on|about|for) each(?: (?:one|of them))?$/i;
@@ -80,7 +83,7 @@ function things(text) {
 
 /** The things to do, each with whether it was said to come after the one before. "Milk, bread and pears" stay together. */
 function cut(text) {
-  const out = [], pieces = clauses(straight(text).replace(LEAD, ''), JOINT);
+  const out = [], pieces = clauses(straight(unfold(straight(text))).replace(LEAD, ''), JOINT);
   for (let i = 0; i < pieces.length; i += 2) {
     const joint = pieces[i - 1] || '';
     let p = pieces[i].trim().replace(POLITE, '');
@@ -91,11 +94,12 @@ function cut(text) {
     const next = /\bthen\b/i.test(joint) || /^(?:after that|next|then|finally)\b/i.test(p);
     p = p.replace(COUNTED, '').replace(POLITE, '').trim();
     if (!p || /^while you(?:'re| are) at it$/i.test(p)) continue;
-    if (begins(p)) out.push({ text: p, next });
+    // Behind another thing to do a question may as well be what that one is about: "find out who won and what it cost".
+    if (begins(p) || (ASKED.test(p) && (!out.length ? pieces.length > 2 : /[;.\n]|\balso\b/i.test(joint)))) out.push({ text: p, next });
     else if (out.length) {
       // "find a hotel in Rome and a flight to Rome": two searches with one word for both.
       const verb = /^(?:find|look up|search for)(?: me| us)?(?= (?:an?|some) .*\b(?:in|to|for|from|near|under) \S)/i.exec(out.at(-1).text);
-      if (verb && /^(?:an?|some) (?:[\w-]+ ){1,3}(?:in|to|for|from|near|under) \S/i.test(p)) out.push({ text: `${verb[0]} ${p}`, next });
+      if (verb && /^(?:an?|some) (?:[\w-]+ ){1,3}(?:in|to|for|from|near|under|by|at|close to|next to) \S/i.test(p)) out.push({ text: `${verb[0]} ${p}`, next });
       else {
         (out.at(-1).more ||= []).push({ joint, said: pieces[i].trim(), p });
         out.at(-1).text += joint + pieces[i].trim();
@@ -103,7 +107,7 @@ function cut(text) {
     }
     else return [];
   }
-  return eachStudied(out.flatMap(eachSought)).map(({ text: t, next, alone = false }) => ({ text: t, next, ...(alone && { alone }) }));
+  return eachStudied(out.flatMap(eachSought)).map(({ text: t, next, alone = false, sought = false }) => ({ text: t, next, ...(alone && { alone }), ...(sought && { sought }) }));
 }
 
 // --- where each belongs ----------------------------------------------------------------------------
@@ -116,23 +120,40 @@ const ITSELF = /\bthe (?:best|cheapest|fastest|nearest|latest)(?= (?:[\w-]+ ){1,
 const WHO_DOES = /(?<=\b(?:an?|any|some|two|three|four|five) (?:[\p{L}\d-]+ ){1,5})(?:that|which|who) (?=(?:is|are|has|have|can|will|do|does|I|we|you|[\p{L}]{3,}s?)\b)/giu;
 /** "A sheet with deadlines", straight after a search, is one of what was found. */
 const SHEET_OF = /^(?:make|create|prepare|put together)(?: me)? (?:an?|the) (?:[\w-]+ )?(?:sheet|spreadsheet|workbook)(?: (?:with|of|showing) .+)?$/i;
+/** "This week's news" and "a one page summary" point at nothing that was said before. */
+const PLAIN_TIME = /\b(?:this (?:year|month|week|weekend|morning|afternoon|evening|spring|summer|autumn|fall|winter|season|time)|these days|one(?=[ -](?:page|paragraph|sentence|minute|hour|day|week|month|year|person|way)\b)|(?<=\b(?:if|when|whether|what time|how (?:cold|warm|hot)) )it(?= (?:will|is|gets|'s|was|might|may|could|going)\b)|(?<=\bhow long )it(?= takes\b))/gi;
 const LIST = /^(?:add|put|note|write) .+ (?:to|on|onto|in|into) (?:my|the|our) (?:[\w-]+ )?list$/i; // which is one of his own
 const LOOKUP = /^(?:find(?: out)?|look (?:up|for|into)|search|check|compare|research|get me|see (?:if|what|when|how)|investigate|what|who|when|where|which|how)\b/i;
 const BARE = /^\S+(?: (?:up|for|me|out|into))* the \S+(?: \S+)?$/i; // "check the price": of what they have before them
-const SENDS = /^(?:(?:e-?)?mail|send|text|message|forward|share|post|book|buy|order|reserve|pay|submit|publish|add|put|save) .*\b(?:it|them|that|those|both|one)\b/i;
+const SENDS = /^(?:(?:e-?)?mail|send|text|message|forward|share|post|print|book|buy|order|reserve|pay|submit|publish|add|put|save) .*\b(?:it|them|that|those|both|one)\b/i;
 const PAPER = /\b(?:(?:spread)?sheet|excel|word|document|power ?point|slides?|file|pdf|notepad|folder)\b/i;
+// What lies on this PC without its place being said: "my last invoice from Staples", "budget.xlsx".
+const NAMED_FILE = /\b[\w-]+\.(?:xlsx?|docx?|pptx?|pdf|csv|tsv|txt|md)\b/i;
+const MY_FILE = /^(?:find|look for|search for|get|open|check|read|go through|rename|sort|zip|copy|move) (?:me )?(?:(?:the|all) )?(?:my|our) (?:(?!(?:of|for|from|about|on|in|with)\b)[\w'-]+ ){0,3}?(?:invoices?|receipts?|bills?|contracts?|leases?|photos?|pictures|screenshots?|recordings?|resumes?|cv|cover letters?|essays?|homework|assignments?|tax (?:return|forms?)|bank statements?|statements?|certificates?|drafts?|spreadsheets?|slides|presentations?|scans?|manuals?|tickets?)\b/i;
+/** What is written, however the making of it is called. A resume may be one of a tool here, which has been asked first. */
+const TEXTS = /^(?:make|create|prepare|put together|produce|do|give me|get me)(?: me| us)? (?:an?|the|my|our|some) (?:(?!(?:of|for|about|on|with|in|from)\b)[\w'-]+ ){0,4}?(?:resumes?|cv|cover letter|letter|messages?|notes?|essay|article|story|poem|speech|script|description|captions?|slogans?|bio|post|recipe|toast|(?:shopping |packing |grocery |to-?do |guest |bucket )?list|statement|proposal|faqs?)\b/i;
+const SKY = /\b(?:weather|forecast|(?:will|going to) (?:rain|snow))\b/i;
+const SIDE_BY_SIDE = /^(?:put|show|lay|list|line|set) (?:it|them|both|all|everything|these|those)\b.* (?:in|into|as) (?:an? |one )?(?:[\w-]+ )?(?:table|list|overview)$/i;
 const HANDS = /\b(?:draw|paint|sketch|drag|play (?:a |the )?(?:game|level|chess))\b/i;
 
 const OF_THEIRS = /\b(?:summary of|summari[sz]e|translate|proofread|review|rewrite|shorten|edit|reply to|answer) (?:the|my|our|his|her)\b/i;
 
+/** "The report" and "my letter" are theirs; "the French Revolution" is a thing that everybody knows. */
+const theirs = (p) => { const m = OF_THEIRS.exec(p); return !!m && !(/ the$/i.test(m[0]) && /^ \p{Lu}/u.test(p.slice(m.index + m[0].length))); };
+
 /** @returns 'web' | 'think' | 'pc' | 'hands', 'front' for what only the one at the screen can mean, or '' when the words do not say */
 function place(p) {
   p = unquoted(p);
-  if (HANDS.test(p)) return 'hands';
-  if (FRONT.test(p)) return 'front';
+  if (HANDS.test(p) || /^(?:please )?play \S/i.test(p)) return 'hands';
+  if (FRONT.test(p.replace(PLAIN_TIME, 'a'))) return 'front';
   // Written about something that he would have to read first. Where that is may be said: "the report in my documents folder".
-  if (OF_THEIRS.test(p)) return /\b(?:in|from|on) (?:my|the) (?:[\w-]+ )?(?:documents|downloads|desktop|pictures)\b(?: folder)?/i.test(p) ? 'pc' : '';
+  if (theirs(p)) return /\b(?:in|from|on) (?:my|the) (?:[\w-]+ )?(?:documents|downloads|desktop|pictures)\b(?: folder)?/i.test(p) ? 'pc' : '';
+  if (MY_FILE.test(p) || NAMED_FILE.test(p)) return 'pc';
+  if (SKY.test(p) && LOOKUP.test(p)) return 'think';
+  if (/^check (?:which|if|whether|what|when|how)\b(?!.*\b(?:my|our|calendar|inbox|mail)\b)/i.test(p)) return 'web';
+  if (/^(?:write|draft|compose)\b/i.test(p) && !HERE.test(p)) return 'think'; // "a poem about trains" is no trip
   if (HERE.test(p) || ONLINE.test(p) || KNOWN.test(p)) return kindOf(p);
+  if (TEXTS.test(p)) return 'think';
   if (/^plan\b/i.test(p) && !/\b(?:meeting|appointment|call|calendar|event)\b/i.test(p)) return 'think';
   return MAKES.test(p) ? 'think' : /^(?:compare|find|search|look for|get me|recommend|suggest)\b/i.test(p) && p.split(' ').length > 3 ? 'web' : '';
 }
@@ -171,13 +192,13 @@ function origins(parts, n) {
  * @returns { parts: [{ n, kind: 'now' | 'web' | 'think' | 'pc' | 'hands' | 'front' | '', text, after: [n] }], sure }
  */
 function wishes(text, { known = () => false, several = false } = {}) {
-  const requests = cut(text), parts = [];
+  const requests = cut(text), parts = [], doubts = [];
   // Asking whether a clause is local can walk every skill again. No classification can turn one clause into two.
-  if (several && requests.length < 2) return { parts, sure: false };
+  if (several && requests.length < 2) return { parts, sure: false, doubts };
   let sure = true;
-  for (const { text: said, next, alone } of requests) {
+  for (const { text: said, next, alone, sought: looks } of requests) {
     let p = said;
-    const looked = parts.filter((x) => ['web', 'think', 'pc'].includes(x.kind)), before = looked.at(-1);
+    const looked = parts.filter((x) => ['web', 'think', 'pc'].includes(x.kind) || x.theirs), before = looked.at(-1);
     // "Also find a hotel there": where the one before was about.
     const talked = looked.findLast((x) => x.kind !== 'pc') || before, where = before && /\b(?:over )?there\b/i.test(p) && placeIn(talked.text);
     if (where) p = resolveReference(p, /\b(?:over )?there\b/i, `in ${where}`);
@@ -189,22 +210,28 @@ function wishes(text, { known = () => false, several = false } = {}) {
     if (name && /^remind me\b/i.test(p)) p = resolveReference(p, /\b(?:it|them|that one|those)\b(?=(?: (?:at|on|by|tomorrow|today|tonight|before|in)\b.*)?$)/i, name);
     const now = known(p);
     if (now) {
-      if (next && before) sure = false; // an immediate action can't be done ahead of its prerequisite
+      if (next && before) (sure = false), doubts.push(parts.length + 1); // an immediate action can't be done ahead of its prerequisite
       parts.push({ n: parts.length + 1, kind: 'now', text: capital(p), after: [] });
       continue;
     }
     // "The hotel" of a later part is the one of an earlier part.
     const nouns = (s) => (s.toLowerCase().match(/\p{L}{4,}/gu) || []).map((w) => w.replace(/s$/, ''));
     const known1 = new Map(looked.flatMap((x) => [...nouns(x.text), ...(BRINGS[x.text.split(' ')[0].toLowerCase()] || [])].map((w) => [w, x.n])));
-    const instruction = unquoted(p).replace(ITSELF, 'a').replace(IT_DESK, 'the desk').replace(WHO_DOES, ' '), told = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' ')).filter((w) => !near || !near.toLowerCase().includes(w));
+    const instruction = unquoted(p).replace(PLAIN_TIME, 'a').replace(ITSELF, 'a').replace(IT_DESK, 'the desk').replace(WHO_DOES, ' '), told = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' ')).filter((w) => !near || !near.toLowerCase().includes(w));
     const again = told.map((w) => known1.get(w.replace(/s$/, ''))).find(Boolean);
     // "The reports" are all of those that are written, and not only the last one.
     const all = told.filter((w) => /s$/.test(w)).map((w) => looked.filter((x) => nouns(x.text).includes(w.slice(0, -1))).map((x) => x.n)).find((l) => l.length > 1);
     const own = OWN_LIST.test(instruction) && !LEANS.test(instruction), sums = !own && looked.some((x) => LOOKUP.test(x.text)) && SUMS_UP.test(instruction), makes = (MAKES.test(instruction) && !own) || (looked.some((x) => LOOKUP.test(x.text)) && SHEET_OF.test(instruction));
     const leans = (!alone && LEANS.test(instruction)) || !!again || sums || WE_FOUND.test(instruction), many = /\b(?:them|both|all|those|these|each|everything|results|which)\b/i.test(instruction) || makes || sums || /^(?:compare them|plan\b.*\b(?:that|it))\b/i.test(instruction);
-    let kind = place(instruction);
+    let kind = place(instruction) || (looks ? 'web' : '');
     if (kind === 'front' && before && !/\b(?:this|here)\b/i.test(p) && again) kind = place(p.replace(FRONT, '')) || 'pc';
     if (!kind && again && /^(?:translate|summari[sz]e|shorten|rewrite|proofread)\b/i.test(instruction)) kind = 'think'; // of what an earlier part brings
+    if (before && SIDE_BY_SIDE.test(p)) kind = 'think';
+    // "Sort my downloads and tell me how much space is left": whoever does the one has the other before them.
+    if (before && before === parts.at(-1) && !next && ['web', 'think', 'pc'].includes(before.kind) && /^(?:tell|show) (?:me|us) (?:what|which|how|if|whether|when|where|who)\b/i.test(p) && (before.kind === 'pc' || LOOKUP.test(before.text))) {
+      before.text += ` and ${p}`;
+      continue;
+    }
     // A table of what was found that is to be saved is one file, and nothing that has to be written out in between.
     if (before && before === parts.at(-1) && TABLE.test(before.text) && before.after.length && /^(?:save|store|export|put) (?:it|that|this|the table)\b/i.test(p)) {
       Object.assign(before, { kind: 'pc', text: `${before.text} and ${p}` });
@@ -217,6 +244,11 @@ function wishes(text, { known = () => false, several = false } = {}) {
     }
     let after = alone ? [] : all || (again && !many) ? all || [again] : (leans || makes) && looked.length ? (many ? looked.map((x) => x.n) : [WE_FOUND.test(instruction) ? sought.n : before.n]) : next && before ? [before.n] : [];
     if (next && before && after.length && !after.includes(before.n)) after.push(before.n);
+    // "Add it to the spreadsheet": to the one, and what was found after it was begun.
+    if (again && !all && !alone && before && before.n !== again && !after.includes(before.n) && /^\S+ (?:it|them|that|those|both|everything)\b/i.test(instruction)) after.push(before.n);
+    // Two that have the same file in hand go one after the other, or the second reads what the first is about to change.
+    const file = NAMED_FILE.exec(p)?.[0].toLowerCase(), hold = file && looked.findLast((x) => x.kind === 'pc' && x.text.toLowerCase().includes(file));
+    if (hold && !after.includes(hold.n)) after.push(hold.n);
     if (kind && kind !== 'think' && (LETTER.test(instruction) || (after.length && /^(?:write|draft|compose|translate)\b/i.test(instruction))) && !PROGRAM.test(instruction)) kind = 'think';
     // A letter "with the best option" goes on from what was found, and need not wait for the sheet that is made of the same.
     if (['web', 'think'].includes(kind) && !next && !FILE_ITSELF.test(instruction)) after = [...new Set(after.flatMap((n) => origins(parts, n)))];
@@ -224,13 +256,13 @@ function wishes(text, { known = () => false, several = false } = {}) {
     if (LOOKUP.test(instruction) && after.some((n) => LOOKUP.test(parts[n - 1].text))) after = after.filter((n) => LOOKUP.test(parts[n - 1].text));
     if (after.length && (!kind || kind === 'front')) kind = PAPER.test(p) ? 'pc' : SENDS.test(p) || /\bcalendar\b/i.test(p) || (again && /^(?:(?:e-?)?mail|send|forward|text)\b/i.test(p)) || LIST.test(p) ? 'hands' : MAKES.test(p) || /^compare|^summari|^tell|^write/i.test(p) ? 'think' : '';
     if (after.length && kind === 'pc' && /\b(?:calendar|inbox)\b/i.test(p)) kind = 'hands';
-    if (!kind || kind === 'front' || (leans && !after.length) || (['web', 'think'].includes(kind) && BARE.test(p) && !after.length)) sure = false;
+    if (!kind || kind === 'front' || (leans && !after.length) || (['web', 'think'].includes(kind) && BARE.test(p) && !after.length)) (sure = false), doubts.push(parts.length + 1);
     // A timer or another local step is absent from looked, but “then” still requires it to succeed.
     if (next && parts.at(-1)?.kind === 'now') after.push(parts.at(-1).n);
-    parts.push({ n: parts.length + 1, kind, text: capital(p), after });
+    parts.push({ n: parts.length + 1, kind, text: capital(p), after, ...(!kind && theirs(p) && { theirs: true }) });
   }
   if (parts.length > MOST) sure = false;
-  return { parts, sure: sure && parts.length > 0 };
+  return { parts, sure: sure && parts.length > 0, doubts };
 }
 
 const SMALL = new Set(['find', 'make', 'look', 'also', 'with', 'from', 'that', 'this', 'then', 'them', 'some', 'into', 'under', 'please', 'check', 'write', 'search', 'online', 'price', 'prices', 'cheap', 'best', 'good', 'three', 'compare', 'about', 'what', 'when', 'where']);
@@ -292,4 +324,4 @@ function onlyNamed(command, said) {
   return from > 0 && LEANS.test(was) && lost < 2 && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
 }
 
-module.exports = { begins, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, needsWork, onlyNamed, LEANS, FRONT };
+module.exports = { begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };

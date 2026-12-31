@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { read, meant } = require('../crew/phrases');
 const planner = require('../crew/plan');
+const { deal, missing, unsure, twin } = require('../crew/deal');
 const { wishes: apartIn, apart, akin, marked, needsWork, onlyNamed, LEANS, FRONT } = require('../crew/wishes');
 const { about } = require('../crew/about');
 const { made: madeIn, isCraft } = require('../crew/made');
@@ -296,39 +297,53 @@ module.exports = (ctx) => {
       const crafty = list.length > 1 && kinds.some(isCraft);
       for (const [i, p] of list.entries()) {
         const after = [...new Set(p.after.map((n) => made.get(n) || local.get(n)).filter(Boolean))];
-        made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.project && { project: p.project }), ...(p.carry && { carry: p.carry }), ...(crafty && isCraft(kinds[i]) && { context: short(whole || text, 600) }) }));
+        made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.project && { project: p.project }), ...(p.carry && { carry: p.carry }), ...((crafty && isCraft(kinds[i]) || p.leans) && { context: short(whole || text, 600) }) }));
       }
-      return [...new Set(made.values())];
+      return Object.assign([...new Set(made.values())], { of: made });
     });
   }
 
   /** One request for all: what is in it, and what waits for what. @returns the jobs */
-  /** @param own he has seen himself that it is several, and they have not said so: then it goes the usual way when that turns out wrong */
+  /**
+   * What is plain is under way at once, whatever stands behind it. Only what the words leave open is asked about, and only what
+   * nobody can place goes to the one hand at the screen.
+   * @param own he has seen himself that it is several, and they have not said so: then it goes the usual way when that turns out wrong
+   */
   async function split(text, { background = false, own = false } = {}) {
     const { epoch } = talk;
-    const found = partsOf(text), plainly = found.sure && found.parts.some((p) => p.kind !== 'now'); // what is plainly apart costs nothing to take apart
-    if (plainly) return carryOut(found.parts, { text, background, jobs: found.jobs, said: found.said });
-    let list = planner.simple(text), group = 0;
-    // What stands first and is plain waits for no plan: it is under way while the rest is thought out.
-    const first = new Map(), leads = [];
-    for (const p of found.parts) {
-      const plain = !p.after.length && !LEANS.test(p.text) && (isCraft(p.kind) ? !p.doubt : ['web', 'think'].includes(p.kind) && LOOKS_UP.test(p.text));
-      if (!plain || leads.length === found.parts.length - 1) break;
-      leads.push(p);
-    }
-    if (!list.length && leads.length && (found.parts.length > 2 || leads.some((p) => isCraft(p.kind)))) {
+    const found = partsOf(text), plainly = found.sure && found.parts.some((p) => p.kind !== 'now'), dealt = own && dealing(text); // what is plainly apart costs nothing to take apart
+    if (dealt && !dealt.ask.length) return carryOut(dealt.parts, { text, background, jobs: found.jobs, said: found.said });
+    if (plainly && !dealt) return carryOut(found.parts, { text, background, jobs: found.jobs, said: found.said });
+    const all = dealt || { parts: found.parts.map((p) => ({ ...p, kind: p.kind === 'front' ? 'hands' : p.kind })), ask: [] };
+    if (!dealt) all.ask = open(found);
+    // By the count alone fewer would be fine, but then two things stand in one job and one of them is easily forgotten.
+    const words = planner.simple(text), simple = words.length >= found.parts.length ? words : [];
+    let group = 0, list = simple;
+    const leads = simple.length ? [] : all.parts.filter((p) => !all.ask.includes(p.n)), first = new Map(), made = [];
+    let said = [], lack = null, blocked = false;
+    const over = () => (made.length || said.length || lack || blocked ? Object.assign(made, { said, lack, blocked }) : []);
+    if (leads.length && (leads.length > 1 || leads.some((p) => p.kind !== 'now')) && all.parts.length > 1) {
       group = ++groups;
       wishes.set(group, { text: short(text, 200), at: Date.now() });
-      leads.forEach((p, i) => first.set(i + 1, start(p, { group, ...(isCraft(p.kind) && { context: short(text, 600) }) })));
-    }
+      // What has begun gets the numbers from one on, so that the rest can say after which it comes.
+      const n = new Map(leads.map((p, i) => [p.n, i + 1])), going = leads.map((p) => ({ ...p, was: p.n, n: n.get(p.n), after: p.after.map((x) => n.get(x) ?? x) }));
+      const begun = await carryOut(going, { text, background, jobs: found.jobs, said: found.said, group });
+      ({ said = [], lack = null, blocked = false } = begun);
+      for (const p of going) if (begun.of?.get(p.n)) first.set(p.n, begun.of.get(p.n));
+      made.push(...begun);
+      leads.splice(0, 99, ...going);
+      if (epoch !== talk.epoch || closing || !talk.active) return over();
+    } else leads.length = 0;
+    const left = leads.length ? all.parts.filter((p) => all.ask.includes(p.n)) : [];
     if (!list.length) {
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), SPLIT_MS);
-      const job = { id: `plan-${jobs.next++}`, title: 'Planning your request', text: '', kind: 'think', state: 'background', detail: 'Deciding which jobs can run together', ctl, by: talk.by || null, spent: { usd: 0, searches: 0 } };
+      const job = { id: `plan-${jobs.next++}`, title: 'Planning your request', text: '', kind: 'think', state: 'background', detail: 'Deciding which jobs can run together', ctl, by: talk.by || null, group, spent: { usd: 0, searches: 0 } };
       jobs.planning.add(job);
       jobs.show();
       try {
-        const input = [{ role: 'developer', content: [{ type: 'input_text', text: planner.brief() }] }, { role: 'user', content: [{ type: 'input_text', text: first.size ? `${text}\n\n[Under way already, so leave ${first.size > 1 ? 'them' : 'it'} out and begin with number ${first.size + 1}; others may come after ${[...first.keys()].join(' or ')}: ${leads.map((p, i) => `${i + 1} ${p.kind} | ${p.text}`).join('; ')}]` : text }] }];
-        list = planner.parse(await ctx.parts.web.think(job, { input, reasoning: { effort: 'none' } }, { signal: ctl.signal, asked: text, stuck: 0, kind: 'crew' }), [...first.keys()]);
+        const rest = left.map((p) => p.text.split('\n')[0]).join('; ');
+        const input = [{ role: 'developer', content: [{ type: 'input_text', text: planner.brief() }] }, { role: 'user', content: [{ type: 'input_text', text: leads.length ? `${text}\n\n[Under way ${leads.some((p) => p.kind === 'now') ? 'or done ' : ''}already, so leave ${leads.length > 1 ? 'them' : 'it'} out and begin with number ${leads.length + 1}; others may come after ${leads.map((p) => p.n).join(' or ')}: ${leads.map((p) => `${p.n} ${p.kind} | ${p.text.split('\n')[0]}`).join('; ')}. Left to plan: ${rest}]` : text }] }];
+        list = planner.parse(await ctx.parts.web.think(job, { input, reasoning: { effort: 'none' } }, { signal: ctl.signal, asked: text, stuck: 0, kind: 'crew' }), leads.map((p) => p.n), leads.length ? (line) => twin(line, leads, left) : null);
       } catch (e) {
         if (!ctl.signal.aborted) console.error('Not split:', e.message);
       } finally {
@@ -336,23 +351,42 @@ module.exports = (ctx) => {
         jobs.planning.delete(job);
         jobs.show();
       }
-      if (ctl.signal.aborted || epoch !== talk.epoch || closing) return [];
+      if (epoch !== talk.epoch || closing || (ctl.signal.aborted && !leads.length)) return over();
     }
-    // Without a plan the rest is one job, which gets what the first one brings.
+    // A plan that leaves out a part would leave it undone, and nobody would hear of it.
+    const from = list.length && !simple.length && found.parts.length > 1 ? missing(leads.length ? left : found.parts.filter((p) => p.kind !== 'now'), list) : [];
+    for (const p of from) list.push({ n: Math.max(leads.length, ...list.map((j) => j.n)) + 1, kind: p.kind || planner.kindOf(p.text), title: '', text: p.text, after: LEANS.test(p.text) && list.length ? [list.at(-1).n] : [] });
+    // Without a plan the rest is one job, which gets what the ones before it bring.
     const whole = !list.length;
-    if (whole) list = first.size ? [{ n: first.size + 1, kind: 'hands', title: '', text: found.parts.slice(first.size).map((p) => p.text).join('. '), after: [...first.keys()] }] : [{ n: 1, kind: own ? 'hands' : planner.kindOf(text), title: '', text, after: [] }];
+    if (whole) list = leads.length ? [{ n: leads.length + 1, kind: 'hands', title: '', text: left.map((p) => p.text.split('\n')[0]).join('. '), after: left.some((p) => LEANS.test(p.text)) ? [...first.keys()] : [...new Set(left.flatMap((p) => p.after.map((n) => leads.findIndex((l) => l.was === n) + 1)))].filter((n) => first.has(n)) }] : [{ n: 1, kind: own ? 'hands' : planner.kindOf(text), title: '', text, after: [] }];
     if (!talk.active) return [];
-    const made = [...first.values(), ...dispatch(list, text, own, first, group, text)];
+    const more = dispatch(list, text, own, first, group, text);
+    made.push(...more);
     // Its turn at the mouse is no new wish: it would be taken apart again and again, each time for money.
-    if (whole && made.length) made.at(-1).one = true;
+    if (whole && more.length) more.at(-1).one = true;
     changed();
-    return made;
+    return over();
+  }
+  /** Which parts of a reading nobody is sure of, and what waits for them. */
+  function open({ parts, doubts = [], sure }) {
+    const ask = unsure(parts, new Set(parts.filter((p) => doubts.includes(p.n) || !p.kind || p.kind === 'front').map((p) => p.n)));
+    return !sure && !ask.size ? parts.map((p) => p.n) : [...ask]; // else the doubt is about the whole of it
+  }
+  /** What stands before them that "my letter" or "the table" may mean. */
+  const before = () => { const w = agent.front?.(), app = w ? appOf(w) : ''; return !!w && (SHEETS.has(app) || isBrowser(w) || /^(?:outlook|notepad|pdf|onenote|notion|powerpoint|gslides)$/.test(app)); };
+  /** Steps of this PC that change what is in front, such as opening a program: what follows may well be meant for that. */
+  const moves = (p) => { const { steps, complete } = talk.understand(p); return !complete || !steps.length || steps.some((s) => ['open', 'tab', 'close', 'window', 'paste', 'file', 'focus', 'nothing', 'key', 'type'].includes(s.kind)); };
+  /** Part by part who does it, see ../crew/deal.js. Asked by several skills about the same words. */
+  function dealing(text) {
+    if (agent.running) return null;
+    const { parts, doubts, jobs: from } = madeOf(text) || manyOf(text);
+    return deal({ parts, doubts, jobs: from }, { front: before(), able: able(), spot: (p) => !!talk.skillFor(p, { brief: true }) || !moves(p), here: (p) => /^(?:write|draft|compose)\b/i.test(p) && !NOT_HERE.test(p) && PAPERS.has(appOf(agent.front())) });
   }
 
   /** What is begun just now is a part of a wish that was taken apart already: it is done as it was meant then. */
   const placed = () => { const j = jobs.submitting(); return !!j && (j.fromSide || j.one || !!j.group); };
   /** What a wish consists of, with what a tool makes as parts of their own. `jobs`: those that it goes on from, "put it into the essay". */
-  const { made: madeOf, all: partsOf } = (() => {
+  const { made: madeOf, many: manyOf, all: partsOf } = (() => {
     let seen = {}; // the same words are looked at by several skills, one right after the other
     const once = (name, look) => (text) => {
       const key = `${name}${within ? '-' : ''}${talk.passing ? '~' : ''}`; // what is found while the others are asked is only true then
@@ -362,7 +396,9 @@ module.exports = (ctx) => {
       return (mine.found = look(text));
     };
     const made = once('made', (text) => (ctx.parts.craft ? lookInto(text) : null));
-    return { made, all: once('all', (text) => made(text) || apartIn(text, { known: atOnce })) };
+    // What only asks whether it is several is done with one clause at once. Of more it has read all there is, and it is read only once.
+    const many = once('many', (text) => apartIn(text, { known: atOnce, several: true }));
+    return { made, many, all: once('all', (text) => { const some = made(text) || many(text); return some.parts.length ? some : apartIn(text, { known: atOnce }); }) };
   })();
   const aboutOf = (c) => c.items.map((i) => `${i.title} ${i.text}`).join(' ');
   function lookInto(text) {
@@ -573,11 +609,11 @@ module.exports = (ctx) => {
    * Each part of a wish goes where it belongs: at once what this PC knows, side by side what needs no screen, in line what does.
    * @returns the jobs, with `said`: what there is to say to the parts that are done already
    */
-  async function carryOut(parts, { text = '', background = false, jobs: from = null, said: news = [] } = {}) {
+  async function carryOut(parts, { text = '', background = false, jobs: from = null, said: news = [], group: of = 0 } = {}) {
     const { epoch } = talk;
     const local = parts.filter((p) => p.kind === 'now'), gates = new Map(from || []);
     // What goes on from a job of before belongs to its wish, so that all of it is told at the end, once.
-    const kin = [...gates.values()].filter((j) => !j.ended), group = kin.length ? kin.find((j) => j.group)?.group || ++groups : 0;
+    const kin = [...gates.values()].filter((j) => !j.ended), group = kin.length ? kin.find((j) => j.group)?.group || of || ++groups : of;
     for (const j of kin) if (!j.group) (j.group = group), jobs.join(j);
     for (const s of news) jobs.steer(s.job.id, s.text);
     // A local prerequisite holds only its followers. Its text and result need no saved job or model context.
@@ -596,6 +632,7 @@ module.exports = (ctx) => {
     if (epoch !== talk.epoch || !talk.active) return Object.assign([], { said: [] });
     // A local split must keep “while I work” even when a step falls back to the mouse.
     const list = dispatch(parts.filter((p) => p.kind !== 'now' && p !== without), text, !background, gates, group);
+    list.of = list.of || new Map();
     list.said = [];
     list.lack = lack;
     for (const p of local) {
@@ -1278,7 +1315,7 @@ module.exports = (ctx) => {
     // "Put the box into Tinkercad", and the box is there: that is one request for the hands, now, and not something that waits.
     if (made?.whole && made.parts.length === 1 && made.parts[0].kind === 'hands' && !made.said.length && [...made.jobs.values()].every((j) => j.ended)) return null;
     if (made?.whole) return made.sure && (made.parts.length > 1 || made.jobs.size || made.said.length) && (able() || !made.parts.some((p) => p.kind === 'pc')) && !made.parts.some((p) => p.kind === 'hands' && !needsWork(p, made.parts)) ? made : null;
-    const { parts, sure } = apartIn(said?.text || text, { known: atOnce, several: true }), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
+    const { parts, sure } = manyOf(said?.text || text), side = parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind));
     if (!sure || parts.length < 2 || (!able() && side.some((p) => p.kind === 'pc'))) return null;
     if (said?.act === 'split') return { parts };
     const free = side.filter((p) => !needsWork(p, parts)), chain = parts.every((p) => side.includes(p) || (p.kind === 'hands' && needsWork(p, parts))) && (side.length > 2 || (side.length === parts.length && (maker.wanted(side.at(-1).text) ? !SHEETS.has(appOf(agent.front())) : side.every((p) => p.kind !== 'pc') && !PAPERS.has(appOf(agent.front()))))), now = parts.filter((p) => p.kind === 'now');
@@ -1290,15 +1327,13 @@ module.exports = (ctx) => {
 
   /** "A drill beat, then loop it, and name the project night bus": one thing, and what is to be done with it. The one who makes it, or the hands in the program in front, take it whole. */
   const oneThing = (parts) => !LEANING.test(parts[0].text) && parts.slice(1).every((p) => LEANING.test(p.text));
-  /** Three things or more in one breath, of which the words alone do not tell how they hang together: one small question to the model does. */
+  /** Several things of which not all are plain, or not all can be done behind the windows: each gets what it needs, and none holds up the others. */
   function tangled(text, said) {
-    if (placed()) return false;
-    const made = !agent.running && (!said || said.act === 'study') && madeOf(text);
-    if (made?.whole) return !made.sure && made.parts.length > 1 && !made.parts.some((p) => p.kind === 'front') && !oneThing(made.parts);
-    if (agent.running || (said && said.act !== 'study') || FRONT.test(text) || /\battach(?:ed|ment)/i.test(text)) return false;
-    const { parts, sure } = apartIn(text, { known: atOnce, several: true });
-    return !sure && parts.length > 2 && parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind)).length > 1 && !parts.some((p) => ['now', 'front'].includes(p.kind) || (p.kind === 'hands' && !needsWork(p, parts)))
-      && (able() || !parts.some((p) => p.kind === 'pc')) && !PAPERS.has(appOf(agent.front()));
+    if (placed() || agent.running || (said && said.act !== 'study')) return false;
+    if (settings.key && !settings.key()) return false;
+    const made = madeOf(text);
+    if (made?.whole && (made.parts.length < 2 || oneThing(made.parts))) return false;
+    return !!dealing(text);
   }
 
   // A yes or a no to the question of a helper, while something else is in front. Right after it was asked nobody else is
