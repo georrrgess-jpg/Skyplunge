@@ -49,13 +49,50 @@ test('the answer to a question in between leaves the yes to them', async (t) => 
   assert.ok(r.log.includes('click 2'), r.captions.join(' / '));
 });
 
-for (const typed of [false, true]) for (const back of ['Yes?', 'Sure?', 'Okay?', 'Go ahead?', 'Send it?']) test(`“${back}” ${typed ? 'typed' : 'said'} asks back and is no yes`, async (t) => {
+// What is typed is settled in the bar: there only a bare yes or no is an answer, see typedAnswer in src/renderer/bar.js.
+for (const call of [false, true]) for (const back of ['Yes?', 'Sure?', ...(call ? [] : ['Okay?', 'OK?']), 'Go ahead?', 'Send it?']) for (const then of ['Yes.', back])
+  test(`“${back}” said${call ? ' on a call' : ''} is asked about once, and “${then}” after it counts`, async (t) => {
+    const { r, open, from } = await asking(t, call);
+    r.say(back);
+    await until(() => r.captions.length > from);
+    await sleep(40);
+    assert.equal(r.agent.approval, open);
+    assert.ok(!r.log.includes('click 2'), 'nothing was sent');
+    assert.deepEqual(r.captions.slice(from), ['Is that a yes?']);
+    r.say(then);
+    await until(() => r.log.includes('click 2'));
+    assert.ok(r.log.includes('click 2'), r.captions.join(' / '));
+    assert.equal(r.captions.filter((c) => c === 'Is that a yes?').length, 1);
+  });
+
+test('an “Okay?” on a call may be for the others: he asks, and only a clear yes counts', async (t) => {
+  const { r, open, from } = await asking(t, true);
+  for (let i = 0; i < 2; i++) { r.say('Okay?'); await sleep(50); }
+  assert.equal(r.agent.approval, open);
+  assert.ok(r.captions.slice(from).every((c) => c === 'Was that an answer? Say yes or no.') && r.captions.length > from);
+  r.say('Yes.');
+  await until(() => r.log.includes('click 2'));
+  assert.ok(r.log.includes('click 2'));
+});
+
+test('after “Yes?” a no is a no, and a question in between begins it anew', async (t) => {
+  const one = (await asking(t)).r;
+  one.say('Yes?');
+  await sleep(40);
+  one.say('No.');
+  await until(() => !one.agent.approval);
+  assert.ok(!one.agent.approval && !one.log.includes('click 2'));
   const { r, open } = await asking(t);
-  if (typed) r.talk.submit(back); else r.say(back);
+  r.say('Yes?');
+  await sleep(40);
+  r.say('Send it to whom?');
   await sleep(60);
   assert.equal(r.agent.approval, open);
-  assert.ok(!r.log.includes('click 2'), 'nothing was sent');
-  assert.ok(r.captions.includes('Was that an answer? Say yes or no.'));
+  r.say('Yes?');
+  await sleep(60);
+  assert.equal(r.agent.approval, open, 'that yes may have been about the answer');
+  assert.equal(r.captions.filter((c) => c === 'Is that a yes?').length, 2);
+  assert.ok(!r.log.includes('click 2'));
 });
 
 test('what is no question about it is still weighed as before', () => {
