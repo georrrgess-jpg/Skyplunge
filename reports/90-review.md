@@ -11,7 +11,7 @@ Four reviewers looked at one area each, without being told what the authors thin
 
 **What did something else than was said**
 - "Yes" to an approval ran a half-heard sentence instead, when "was that for me?" was showing. `264f3b94`
-- **The rest of a wish was lost without a word**: "do the table again every Monday and email it to Dana" left out the mail. The joined code asks skills "only for practice", and skills that say nothing to that counted as having heard everything. Many files leave early like this. `75489502`
+- **The rest of a wish was lost without a word**: "do the table again every Monday and email it to Dana" left out the mail. The joined code asks skills "only for practice", and skills that say nothing to that counted as having heard everything. About 45 places in the code leave early like this. Another stream found the same at the same time (`309a1f43`), and its mend is the one that stayed. Kept in `test/review-covers.test.js`
 - "To Jonas and Mira, no, just Mira" reached the model as "not to be done: Mira". `3dc8d34b`
 - After something was made, everyday sentences ("turn the music up", "make this a heading") began a paid change of that thing: 105 of about 1,300 tried. `41e7ef1d`, `48ec8554`, `1656e57e`
 - "Now add a hat" changed the older thing instead of the one in the making. `77c5fed7`
@@ -22,12 +22,12 @@ Four reviewers looked at one area each, without being told what the authors thin
 - A good first version was lost when the net, the limit or the disk failed in round two; a full disk left half things behind. `8a1abac8`
 - A link to another site ended the browser part of a job as if the user had said no. `0b23983f`
 - A taught job with a step left out went to the model. `b57e1b22`
-- Two commands were called `cite`, so an essay's list of sources failed. Now `cite` and `reference`. `9e9b1b96`, `75489502`
+- Two commands were called `cite`, so an essay's list of sources failed. Now one command does both. `9e9b1b96`, joined with `947d0d8b`
 - Several recordings as separate files always failed (`e0ca5b65`). Nonsense from the model froze Bob for up to 15 seconds (`704bb8d0`).
 - Results were told up to 6 minutes late, or too early. `f6a6d181`
 
 **What cost more than it should**
-- A way that had proven itself went to the model again when the wish had "both" or "all" in it. `75489502`
+- A way that had proven itself went to the model again when the wish had "both" or "all" in it. `75489502`, also found as `879e6ee7`
 - "Disk full" went back to the model five times, paid each time. `2392ff6b`
 - One wish became two jobs: "a presentation, 8 slides, with notes", "a beat and make it an MP3", "analyze sales.xlsx and tell me what stands out". `a4dbdf06`, `c5ffc11b`
 - Seven kinds of sentences that 8.3 did by itself went to the model. `92a52933`
@@ -39,7 +39,6 @@ Four reviewers looked at one area each, without being told what the authors thin
 - With "keep no history" the Studio still writes the wish into `craft/made.json` and `craft/looks.json`, and keeps the list of code projects.
 - During an open approval "Who is it going to?" was answered in 8.3. Now: "Was that an answer? Say yes or no."
 - 60,000 backticks in an answer hold Bob for about 2.7 seconds.
-- `fz1.json`, `fz22.json`, `fz333.json`, `fz4444.json` and `fz5.json` in the main folder are left-over test music, used nowhere. They came with `624733a2`. Not deleted, as they are not ours.
 
 ## Suspected, not shown
 - "Only your search words go to those sites" is said only after the first search in the catalogues.
@@ -56,10 +55,15 @@ Four reviewers looked at one area each, without being told what the authors thin
 - A kept test sends 415 sentences through all of Bob (`test/review-routes.test.js`, under a minute).
 
 ## Not checked
-- Real Windows, Office and browsers, and what the real model answers. There was no Windows run after these mends.
+- Real Office and browsers on Windows, and what the real model answers. Only the programs Bob writes ran on Windows.
 - Hidden instructions in files were only looked for by reading. Connections that hang, and quitting Bob while a program runs, were not tried.
 - "Ask before every step" was not tried tool by tool, nor a change of key in the middle of a job.
 - Most of the guides in `know/`, parts of `crew/` and the CSS were only skimmed.
 
 ## Tests
-NUMBERS
+**The whole suite has not run to its end on the last commit. Do that before publishing.**
+- Whole suite on `1656e57e`, before most mends: 8,228 passed, 31 failed, 20 cancelled. 22 failures and the 20 cancelled need a newer Node than this computer has. The other nine are mended, or came from the load here.
+- Whole suite on `874451b3`, stopped about half way for time: 4,109 passed, 37 failed. 22 of those need the newer Node. The files of the other 15 pass on the last commit, run by themselves.
+- Last commit `49a87902`: the first 136 of the 302 files that this run had not reached, 1,693 tests passed. `proof-worker-lifetime` fails here, as it did in the run before (Node). `pdf-page` did not end within 70 seconds here, twice; whether that is new was not looked into.
+- Windows, workflow "Real programs", part `program`: green on `49a87902`. The run before it found Critic mode standing twice in Settings (`cd96df77`). Nothing else was tried on Windows.
+- One test changed its meaning on purpose: how many kinds of jobs are timed (`c5ffc11b`).
