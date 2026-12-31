@@ -49,11 +49,10 @@ Fresh helpers got the requests just as Bob sends them, and nothing else; their a
 What it misreads: it asks "shall I" for no reason, asks for values nobody mentioned, does not know which line of a list is meant, writes a line about the text in place of the text. Which job is meant and dates are nearly always right. Bob's own part of the 12 misses: a copy made twice when the PC was busy, "opening at 9:00" typed as the time, "low priority" taken as the subject, a list that lost its lines, a book's name in the middle of a sentence that he did not offer, and **a mail that went out two or three times**, because his own check doubted it afterwards. These are mended: nothing is sent, bought or deleted twice for one request. Still wrong: "half past nine the next morning" typed as the time, and one sentence that another part of Bob answers with "Sure."
 
 ## Tried with real programs, on GitHub's Windows machine, with no model call
-- `test/windows-master.js`, 22 checks, passed: Notepad, File Explorer, Paint, a small form of our own, a password that is stored nowhere. `windows-skills` passed.
-- `test/windows-master-more.js`, 19 passed, 2 failed: an order form in Edge with other values in a smaller window, with a dialog and with a banner in between; a sheet in LibreOffice Calc saved under another name; every picture of another folder renamed. Send and delete stop first: a "no" left everything, a "yes" did it.
-- **The two that fail are one case, overwriting a file:** a window of Bob's own lies over the file, so the click never reaches it and the lesson goes wrong. The question before overwriting was seen to work in one earlier run only.
+- `test/windows-master.js`, 22 checks, on the last source once all passed and once 20 (capitals, see Open points): Notepad, File Explorer, Paint, a small form of our own, a password that is stored nowhere. `windows-skills` passed.
+- `test/windows-master-more.js`, 22 checks, all passed in four runs in a row, two of them on the last source: an order form in Edge with other values in a smaller window, with a dialog and with a banner in between; a sheet in LibreOffice Calc saved under another name; every picture of another folder renamed. Sending, deleting and overwriting stop first: a "no" left everything, a "yes" did it.
+- **Overwriting failed at first, and Bob was at fault, not the script:** his bar and what hangs below it took the click that was meant for the file. While somebody shows him a job, only the bar itself takes the mouse now.
 - Found there and mended: a drop-down in Edge was not learned, and Bob still said "done"; an http page on this PC was learned as https. The drop-down passed in three runs since, after failing in one with the same source.
-- The last Windows run was one commit before the end; after it only an idle rule was taken out of `understand.js` again.
 - The page: jobs are now cards with a picture and a pill ("3 of 5"), like the Studio page; colours tell taught, doubtful and mastered. Pictures: `docs/90/master/`.
 
 ## Not tried
@@ -62,14 +61,15 @@ What it misreads: it asks "shall I" for no reason, asks for values nobody mentio
 - The page has been tested in Chromium with pretend and with the real handlers, not looked at in the app on Windows.
 
 ## Open points
+- **Capitals on a busy PC:** now and then he notes "the roof" or "ROof" where "The roof" and "Roof" were typed, as he seems to look at Shift too late. The file itself was right. Seen in 2 of the last 9 Windows runs of the two scripts; the next thing to mend, in the watching of keys.
 - A notice that opens while he types can swallow what he types; once in some runs he still says "done" (weekly figures, supply mail).
-- Bob's own window can cover what the user clicks while he watches. It should let clicks through then; `main.js` belongs to everybody, so it is left.
+- His card can still hide a file from sight while he watches, though clicks go through.
 - Where a job leaves nothing to check, he says "done" on trust.
 - `windows-master.js` and the first run of `windows-master-more.js` let Bob's voice knock at api.openai.com with a made-up key, which was refused. Both now end on the PC itself; other Windows scripts may still do it.
-- `risk.js` takes "Format" for risky and asks "Click “Format”?" for no reason. Left alone, as it belongs to everybody.
-- Jobs with checkpoints or made by "how" get no stages or grade. A second file in a job stays the shown one. A cell in Calc gets a poor name.
+- Jobs with checkpoints or made by "how" get no stages or grade. A second file in a job stays the shown one. Calc cells get poor names.
 
 ## Changes outside my own files
+- `src/main/main.js`: 3 lines, so that clicks reach what lies below his card during a lesson; a test in `test/main-voice.test.js`.
 - `src/main/session.js`: 2 lines, the note about taught jobs before a sentence goes to the model.
 - `src/main/agent.js`: a followed route can bring its own ending, a "no" ends it, and "done" is checked with the job first (15 lines).
 - `src/main/parts/undo.js`: one line, so that jobs beside the mouse can be undone too. `src/main/packs/skills.js`: the lines for the model about stages.
@@ -77,4 +77,4 @@ What it misreads: it asks "shall I" for no reason, asks for values nobody mentio
 - `test/teaching-checkpoints.test.js`: one expectation; a typed heading is a named value now.
 
 ## Logic tests
-After the last change: `master` 20 (before the idle rule was taken out), `master-offer` 8, `master-safe` 6, `skills` 17, `skills-parts` 23, `teaching-checkpoints` 12, `teaching-ui` 1, all passed. `master-page` 8, `master-desk` 3, `safety-90-master` 5, `undo` 24, `routes` 3, `saved` 28 as well. The whole suite was last run before this second job: 7331 tests, 7283 passed; what failed fails the same way on 8.3.
+After the last change, all passed: `master` 20, `master-offer` 9, `master-safe` 6, `master-page` 8, `master-desk` 3, `skills` 17, `skills-parts` 23, `teaching-checkpoints` 12, `teaching-ui` 1, `main-voice` 9, `own` 5, `undo` 24, `safety-90-master` 5, `safety-90-late` 3, `journeys-90` 9, `routes` 3, `saved` 28, `agent` 28, `together` 9. The whole suite was last run before this second job: 7331 tests, 7283 passed; what failed fails the same way on 8.3.
