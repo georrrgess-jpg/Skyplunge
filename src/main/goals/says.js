@@ -127,7 +127,7 @@ const HOUR = /\b(?:at|by|until|till|before|from) (?:about )?(?:\d{1,2}(?::\d\d)?
 function alone(rest, kind, frame) {
   const head = rest.split(CUT)[0].trim();
   if (/^prepare (?!for\b|me\b|us\b|everything\b)/i.test(frame) || /\bprepare (?:my|a|an|the|our) /i.test(frame) && !/\bprepare \w+ [^.]*\bfor\b/i.test(frame)) return false; // “prepare a proposal” is something to make now
-  if (kind === 'learn') return false;
+  if (kind === 'learn' || (/\bproposals?$/i.test(head) && !/\b(?:marriage|wedding)\b/i.test(head))) return false; // one is mostly a paper
   if (kind === 'trip' && /\btrips?$/i.test(head) && !/\btrips? (?:to|in|through|across|around|along) (?:the |our |my )?(?:\w+ )?\p{Lu}/u.test(rest)) return /\b(?:road|city|ski|hiking|class|school|sailing|camping|study|business|cycling|summer|winter|family|round-the-world|big)\b/i.test(head) || !/\btrips? \w/i.test(rest);
   return !(kind === 'project' && /^(?:the |my |our |a |an |this |that )?(?:projects?|applications?|portfolio|launch|campaign|extension|market)$/i.test(head));
 }
@@ -643,7 +643,7 @@ function reply(text, t, { pending, goals, now, vetoed }) {
   if (t.length > 300 || t.length < 3 || COMMANDS.test(t) || REMARK.test(t) || /\bhttps?:|\b[\w-]+\.(?:com|org|net|de|co|io)\b/i.test(t) || vetoed(text)) return null;
   return { do: 'reply', kind: pending.kind, id: pending.id, text: straight(text) };
 }
-const COMMANDS = /^(?:open|close|stop|play|pause|show|remind|turn|set|send|call|yes|no|cancel|undo|redo|take|go|make|read|mute|unmute|write|type|click|scroll|press|search|google|find|look|tell|give|put|add|delete|remove|move|copy|paste|save|print|start|restart|shut|lock|unlock|switch|change|help|wait|hold|hang|come|speak|say|repeat|again|check|translate|summari[sz]e|draw|minimi[sz]e|maximi[sz]e|zoom|forget|record|download|upload|install|buy|order|book|skip|next|previous|back|continue|louder|quieter|faster|slower|darker|brighter|bigger|smaller|never ?mind|let me|let's|please|good (?:morning|evening|night|afternoon)|hello|hi|bye|quiet|enough|just|don't|do|be|wake|sleep|log|sign|run|try|use|pick|answer|hang up|listen|leave)\b/i;
+const COMMANDS = /^(?:open|close|stop|play|pause|show|remind|turn|set|send|call|yes|no|cancel|undo|redo|take|go|make|read|mute|unmute|write|type|click|scroll|press|search|google|find|look|tell|give|put|add|delete|remove|move|copy|paste|save|print|start|restart|shut|lock|unlock|switch|change|help|wait|hold|hang|come|speak|say|repeat|again|check|translate|summari[sz]e|draw|minimi[sz]e|maximi[sz]e|zoom|forget|record|download|upload|install|buy|order|book|skip|next|previous|back|continue|louder|quieter|faster|slower|darker|brighter|bigger|smaller|never ?mind|let me|let's|please|good (?:morning|evening|night|afternoon)|hello|hi|bye|quiet|enough|just|don't|do|be|wake|sleep|log|sign|run|try|use|pick|answer|hang up|listen|leave|thanks?|cheers|sorry|oops|volume (?:to|up|down|\d+)|brightness|(?:great|nice|cool|perfect|wonderful|lovely|super)$)\b/i;
 const REMARK = /^(?:(?:that|this|it|you|i|we|he|she|they)(?:'s|'re|'m|'ve|'ll|'d)?(?: (?:is|are|am|was|were|have|has|need|want|think|don't|do|did|will|would|can|can't|had|got|feel|like|meant))\b|(?:that|it|this)(?:'s)\b|(?:i|we|you)(?:'m|'re|'ve|'ll|'d)\b|(?:\p{L}+ ){1,2}(?:is|are) (?:\p{L}+ing|here|there|back|ready|wrong|broken|off|on|empty|full|low)\b)/iu;
 
 const nothing = () => false;
