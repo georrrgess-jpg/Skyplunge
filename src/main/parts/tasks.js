@@ -198,7 +198,7 @@ module.exports = (ctx) => {
   };
   // One that hangs on a mail is looked up first, see awaiting.js; most of the time there is nothing to say.
   const awaited = async (task, at) => {
-    const news = await ctx.parts.awaiting?.look(task);
+    const news = await Promise.resolve(ctx.parts.awaiting?.look(task)).catch((e) => console.error('Awaiting:', e.message));
     if (news !== false && !quitting) came(task, at, news?.line);
   };
   let quitting = false;

@@ -37,7 +37,8 @@ class Day {
 
   /** What is on the list with a time, open and to come: { title, at }. */
   due() {
-    return (this.parts.tasks?.list?.() || []).filter((t) => t.next > this.now() && !t.done && !t.timer && t.on !== false).map((t) => ({ id: t.id, title: t.title, at: t.next }));
+    const waits = (id) => !!this.parts.tasks?.inside?.list?.get?.(id)?.awaits; // his own look into the mail is nothing they have to do
+    return (this.parts.tasks?.list?.() || []).filter((t) => t.next > this.now() && !t.done && !t.timer && t.on !== false && !waits(t.id)).map((t) => ({ id: t.id, title: t.title, at: t.next }));
   }
 
   /**

@@ -48,7 +48,7 @@ module.exports = (ctx) => {
     if (had?.wrong) return null;
     if (had && known(had.lines)) return (latest = { said: text, lines: had.lines, at: now }), had.lines;
     const { thrift, history = [] } = agent, near = !!history.length && now - Math.max(talk.lastTalk || 0, agent.repliedAt || 0) < RECENT_MS;
-    if (!thrift || thrift.refused.has('luna') || settings.pace().tier === 'fast' || state.rest > now || !worth(text, near)) return null;
+    if (!thrift || thrift.refused.has('luna') || settings.pace().tier === 'fast' || state.rest > now || agent.spent >= agent.limit || !worth(text, near)) return null;
     // Only what is still fresh is what "it" could mean.
     const before = near ? history.slice(-6).map((h) => `${h.role === 'user' ? 'User' : 'Bob'}: ${String(h.text).replace(/\s+/g, ' ').slice(0, 200)}`).join('\n') : '';
     // Of the windows only which programs they belong to: titles are nobody's business here.

@@ -145,7 +145,7 @@ module.exports = (ctx, more = {}) => {
     const { inside } = ctx.parts.widgets || {}, { tasks } = ctx.parts;
     const run = offer.kind === 'reminder' && tasks?.add ? async () => (tasks.add({ title: offer.title, when: { type: 'at', at: offer.at } }), { answer: `I’ll remind you on ${new Date(offer.at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} at 9 AM.` })
       : offer.kind === 'list' && inside ? async () => inside.skill.act({ act: 'list', title: offer.title, texts: offer.items })
-      : offer.kind === 'page' && ctx.shell?.openExternal ? async () => (await ctx.shell.openExternal(offer.url), { answer: 'It’s open.' }) : null;
+      : offer.kind === 'page' && (ctx.openLink || ctx.shell?.openExternal) ? async () => (await (ctx.openLink || ctx.shell.openExternal)(offer.url), { answer: 'It’s open.' }) : null;
     if (!run && !offer.request) return null;
     offers.made();
     return { question: offer.question, request: offer.request || offer.question, ...(run && { run }), next: true, at: Date.now() };

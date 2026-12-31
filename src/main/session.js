@@ -1693,7 +1693,7 @@ class Session extends EventEmitter {
       }
     }
     // "Should I add it to your calendar?" A yes to that is the request itself.
-    const offer = !guarded && !this.agent.running && !(this.unread && GO_ON.test(text)) && openOffer(this.agent);
+    const offer = !guarded && !by && !this.agent.running && !(this.unread && GO_ON.test(text)) && openOffer(this.agent);
     if (!guarded) this.agent.offered = null;
     this.wasOffered = offer || null; // "how long would that take?" is about it, see parts/times.js
     let agreed = null; // they have said yes to it: what is done now is their own wish, as if they had said it
@@ -1709,7 +1709,7 @@ class Session extends EventEmitter {
         return this.say(text, { answer: 'Okay.' });
       }
       // It is all there and needs no words: a date, a list, an address. See parts/forward.js.
-      if (a === 'yes' && offer.run && !by) {
+      if (a === 'yes' && offer.run) {
         this.agent.declined = 0;
         this.request = (this.request || 0) + 1;
         const { epoch } = this, told = await offer.run().catch((e) => ({ answer: `That didn’t work: ${String(e.message).replace(/[.\s]+$/, '')}.` }));
@@ -1717,7 +1717,7 @@ class Session extends EventEmitter {
       }
       const one = offer.among?.map((x) => ({ x, s: alike(text.replace(/^(?:the |i (?:mean|meant|said) |no,? )+/i, ''), x.to) })).sort((p, q) => q.s - p.s)[0]; // "Word or WordPad?" "Word."
       if (one?.s > 0.75) text = one.x.text;
-      else if (a === 'yes') (text = offer.request), (agreed = !by && offer), (this.agent.declined = 0);
+      else if (a === 'yes') (text = offer.request), (agreed = offer), (this.agent.declined = 0);
     }
     text = rightAtTheStart(text);
     this.seen = null; // look again
@@ -1912,6 +1912,7 @@ class Session extends EventEmitter {
     }
     // The same wish in words that are known here costs a twentieth of a picture and an answer, see parts/plainly.js.
     if (this.inPlainWords && !done.length && !early.length && !ran.error && !guarded && !wasAsked && !unanswered && !taught && !menu && !this.agent.running && !this.agent.approval && !this.by && !this.jobs.carriesOn(text) && !this.agent.routines.ready(text, { place: placeOf(this.agent.front()), title: this.input.foregroundTitle() })) {
+      this.setState('thinking', 'Thinking');
       const { request } = this, lines = await this.inPlainWords(text);
       if (epoch !== this.epoch || request !== this.request || !this.active || lost()) return interrupted();
       if (lines) return this.together(lines, { spoken });

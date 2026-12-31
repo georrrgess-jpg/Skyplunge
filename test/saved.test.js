@@ -24,6 +24,7 @@ test('which sentences ask for it, and which are about something else', () => {
   assert.deepEqual(understand('delete the recipe you just saved').kinds, ['recipe']);
   assert.deepEqual(understand('delete the list I’m filling in').kinds, ['filling']);
   assert.deepEqual(understand('delete the evidence table you just saved').kinds, ['evidence']);
+  assert.deepEqual(understand('delete the phrasing you just saved').kinds, ['plainly']);
   assert.deepEqual(understand('delete the table from my files you just made').kinds, ['evidence']);
   assert.deepEqual(understand('delete the last document from my list').kinds, ['documents']);
   assert.deepEqual(understand('delete the game notes you just saved').kinds, ['game']);
