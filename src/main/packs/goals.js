@@ -8,7 +8,7 @@ const FITS = /\b(?:(?:my|our|the|this|that|a|new|big) goals?\b(?! (?:difference|
 const pack = (module.exports = {
   goals: null, // what parts/goals.js is for others
   order: 76,
-  when: { test: (text) => !!pack.goals && (FITS.test(text) || !!pack.goals.about(text)) },
+  when: { test: (text) => !!pack.goals && (FITS.test(text) || pack.goals.fits(text)) },
   section: `# Their goals
 Something large that takes days, planned and carried on beside everything else.
 goal NAME: CHANGE   change one that is there, in their words: goal Lisbon: the budget is 700

@@ -5,18 +5,21 @@
 //
 //   apply(goal, ops, lie) → { goal, did }
 //       lie: what lay() needs, and `tools` (keys that a new step may use) and `guess` (see price()) if they are at hand
-//       ops: set { key, value, label?, type?, from? }   due { day, from?, event?, is?, sure? } (day '' takes it away)   add { step }   drop { step }
+//       ops: set { key, value, label?, type?, from? }   due { day, last?, from?, event?, is?, sure? } (day '' takes it away)   add { step }   drop { step }
 //            edit { step, title?, what?, check?, minutes? }   move { step, day } (day '': where it fits)   give { step, who }   tick { step, on }
+//            end {}: it is over, and what is still open is left out
 //            answer { step, pick?, text?, assumed? }   take { step }   again { step }   skip { step, on }   limit { usd }   name { title }
 //       did: { set: [keys], moved, stale, open, halt, added, dropped, look: [ids], refused: [{ op, why }], usd, redo, asks, lay }
 //            moved: open steps of the user's and decisions whose day is another now;  stale: done, and what it goes by has changed
 //            open: not done yet, and will go by the new value;  halt: their jobs have to stop now (also of steps that are dropped)
 //            look: the user has done it, and something it used has changed
+//            which: a decision that a tick has made needless to choose, but others go by what they took: it is asked for once
 //            usd: what doing the stale steps again costs;  redo: they start by themselves, as that is little;  asks: this change needs a yes for them
-//            why, of what is refused: gone, over, past, empty, full, last, binds, answer, first, no-result, same-day, wrong
+//            why, of what is refused: gone, over, past, empty, sum, full, last, binds, answer, first, no-result, same-day, wrong
 //   take, for a `part`: it is good enough;  for a stale one or a `look`: it stays as it is
 //   again, of a stale step: the yes to doing it again
-//   asked(goal, said, now) → payload of CHANGE;  read(json, goal, { said }) → { ops } | { ask } | { wrong }
+//   settledBy(goal, stepId) → { skip: [ids], ask: id | '' }   what their own step, once done, leaves of the choice before it
+//   asked(goal, said, now) → payload of CHANGE;  read(json, goal, { said }) → { ops } | { ask } | { other: true } | { wrong }
 //   settle(goal, stepId, out, { state, why }) → { goal, stale, look, halt, usd, redo }
 //       a result has come in. state 'part': something is missing, and what builds on it waits until take. The rest goes to store.mark()
 //   halts(before, after) → [ids]   jobs to stop when a goal goes from one state to another, for undo
@@ -26,7 +29,8 @@
 const { createHash } = require('node:crypto');
 const { refine, price, said: stands, binds } = require('./plan');
 const { place } = require('./lay');
-const { isDay, today } = require('./when');
+const { isDay, today, add, between } = require('./when');
+const { tidy } = require('./sums');
 const { result, stepOf, factOf, over, straighten, line, KEY, LIMITS } = require('./store');
 
 const BY_ITSELF = 0.1; // dollars: doing it again for less than that needs no question
@@ -89,10 +93,13 @@ function redone(goal, did, guess) {
 const collector = () => ({ set: new Set(), stale: new Set(), open: new Set(), halt: new Set(), added: new Set(), dropped: new Set(), look: new Set(), refused: [] });
 
 const OPS = {
-  set(g, op, did) {
-    const name = String(op.key ?? '').trim(), key = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 31), value = line(op.value, 300);
-    if (key === 'due') return OPS.due(g, { ...op, day: value }, did);
+  set(g, op, did, lie) {
+    const name = String(op.key ?? '').trim(), key = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 31);
+    let value = line(op.value, 300);
+    if (key === 'due') return OPS.due(g, { ...op, day: value }, did, lie);
     const f = factOf(g, name) || g.facts.find((x) => same(x.label, name)) || factOf(g, key);
+    // “2k” and “a thousand euros” are kept as figures, or no price could be held against them.
+    if (value && (f?.type || op.type) === 'money') value = tidy(value, f?.value) || no('sum');
     if (!f) {
       if (!KEY.test(key) || !value) no('empty');
       if (g.facts.length >= LIMITS.FACTS) no('full');
@@ -110,8 +117,8 @@ const OPS = {
     const day = String(op.day ?? '');
     if (day && !isDay(day)) no('wrong');
     if (day && day < today(now)) no('past');
-    const old = g.due, sure = op.sure !== false;
-    g.due = day ? { day, sure, from: ['calendar', 'guess'].includes(op.from) ? op.from : 'said', is: line(op.is, 40) || old?.is || '', event: typeof op.event === 'string' ? op.event : op.from === 'calendar' ? old?.event || '' : '' } : null;
+    const old = g.due, sure = op.sure !== false, stays = old?.last ? between(old.day, old.last) : 0, last = isDay(String(op.last ?? '')) && op.last > day ? op.last : stays && !op.last ? add(day, stays) : '';
+    g.due = day ? { day, ...(last && { last }), sure, from: ['calendar', 'guess'].includes(op.from) ? op.from : 'said', is: line(op.is, 40) || old?.is || '', event: typeof op.event === 'string' ? op.event : op.from === 'calendar' ? old?.event || '' : '' } : null;
     if ((old?.day || '') === day) return;
     did.set.add('due');
     for (const s of g.steps) if (s.uses.includes('due')) touch(g, s, g.due?.is || old?.is || 'day', did);
@@ -190,6 +197,11 @@ const OPS = {
       if (s.state === 'part') return OPS.take(g, op, did);
       theirs(s, did, 'done');
       Object.assign(s, { look: '', at: lie.now });
+      if (s.who === 'you') {
+        const { skip, ask } = settledBy(g, s.id);
+        for (const id of skip) theirs(stepOf(g, id), did, 'skipped');
+        if (ask) did.which = ask;
+      }
     } else if (s.who === 'bob' && s.out) OPS.again(g, op, did);
     else if (s.state !== 'open') Object.assign(s, { state: 'open', look: '', why: '', tries: 0, redo: false, ...(s.who === 'decide' && { answer: '', assumed: false }) });
   },
@@ -231,6 +243,11 @@ const OPS = {
     g.limit = Math.round(usd * 100) / 100;
     did.set.add('limit');
   },
+  end(g, op, did) {
+    for (const s of g.steps) if (!over(s)) theirs(s, did, s.state === 'part' || (s.state === 'stale' && s.out) ? 'done' : 'skipped');
+    g.state = 'on'; // the store sees that nothing is left
+    did.set.add('end');
+  },
   name(g, op, did) {
     const title = line(op.title, 60);
     if (!title) no('empty');
@@ -238,6 +255,14 @@ const OPS = {
     did.set.add('title');
   },
 };
+/** “I’ve booked the hotel”: nobody has to choose one any more, and nothing is looked up for the choice. */
+function settledBy(goal, id) {
+  const skip = [], out = (s) => over(s) || skip.includes(s.id), s = stepOf(goal, id), before = s.needs.map((n) => stepOf(goal, n)).filter((d) => d?.who === 'decide' && !over(d));
+  const ask = before.find((d) => followers(goal, d.id).some((f) => f !== s && !over(f)))?.id || '';
+  const leave = (x) => { skip.push(x.id); for (const n of x.needs) { const b = stepOf(goal, n); if (b && !out(b) && b.who !== 'you' && b.state !== 'part' && !b.out && followers(goal, n).every(out)) leave(b); } };
+  for (const d of before) if (d.id !== ask && !out(d)) leave(d);
+  return { skip, ask };
+}
 const the = (g, op) => stepOf(g, op.step) || no('gone');
 /** The user has it in hand, or it is off: what Bob does for it stops. */
 function theirs(s, did, state = 'open') {
@@ -264,7 +289,7 @@ function apply(goal, ops, lie) {
   redone(g, did, lie.guess);
   const { goal: laid, lay } = place(g, lie), was = new Map(goal.steps.map((s) => [s.id, s]));
   const moved = laid.steps.filter((s) => s.who !== 'bob' && !over(s) && was.get(s.id)?.day && !over(was.get(s.id)) && was.get(s.id).day !== s.day).map((s) => s.id), order = (set) => laid.steps.filter((s) => set.has(s.id)).map((s) => s.id);
-  return { goal: laid, did: { set: [...did.set], moved, stale: order(did.stale), open: order(did.open), halt: [...did.halt], added: [...did.added], dropped: [...did.dropped], look: order(did.look), refused: did.refused, usd: did.usd, redo: did.redo, asks: did.asks, lay } };
+  return { goal: laid, did: { set: [...did.set], moved, stale: order(did.stale), open: order(did.open), halt: [...did.halt], added: [...did.added], dropped: [...did.dropped], look: order(did.look), refused: did.refused, usd: did.usd, redo: did.redo, asks: did.asks, ...(did.which && !over(stepOf(laid, did.which)) && { which: did.which }), lay } };
 }
 
 function settle(goal, stepId, out, { state = 'done', why = '', guess } = {}) {
@@ -291,9 +316,10 @@ function asked(goal, said, now) {
   return { today: `${today(now)}`, said: line(said, 500), goal: { title: goal.title, ...(goal.due && { due: goal.due.day }), facts: goal.facts.map(({ key, label, value, type }) => ({ key, label, value, type })),
     steps: goal.steps.map((s) => ({ id: s.id, title: s.title, who: s.who, ...(s.day && !over(s) && { day: s.day }), state: s.state, ...(s.uses.length && { uses: s.uses }), ...(s.needs.length && { needs: s.needs }), ...(s.answer && { answer: s.answer }) })) } };
 }
-const MODEL = ['set', 'due', 'name', 'add', 'edit', 'drop', 'move', 'give', 'tick', 'again', 'answer']; // never the limit
+const MODEL = ['set', 'due', 'name', 'add', 'edit', 'drop', 'move', 'give', 'tick', 'again', 'answer', 'end']; // never the limit
 /** @param said their words: a value that does not stand in them is a guess */
 function read(json, goal, { said = '' } = {}) {
+  if (json?.other === true) return { other: true };
   if (typeof json?.ask === 'string' && json.ask.trim()) return { ask: line(json.ask, 160) };
   const raw = Array.isArray(json?.ops) ? json.ops.filter((o) => o && MODEL.includes(o.op)).slice(0, 12) : [];
   if (!raw.length) return { wrong: 'no change that can be made' };
@@ -302,6 +328,11 @@ function read(json, goal, { said = '' } = {}) {
     if (o.op === 'add') {
       if (!o.step || typeof o.step !== 'object' || !line(o.step.title)) return { wrong: 'a new step without a title' };
       ops.push({ op: 'add', step: { ...o.step, needs: (Array.isArray(o.step.needs) ? o.step.needs : []).map(String).filter((n) => ids.has(n) || fresh.has(n)), day: '', fixed: false } });
+    } else if (o.op === 'end') {
+      ops.push({ op: 'end' });
+    } else if (o.op === 'set' && o.key === 'due') {
+      if (!isDay(String(o.value))) return { wrong: 'a day that is none' };
+      ops.push({ op: 'due', day: o.value });
     } else if (o.op === 'set') {
       if (!KEY.test(String(o.key || '')) || !line(o.value)) return { wrong: 'a fact without a key or a value' };
       ops.push({ op: 'set', key: o.key, value: line(o.value, 300), ...(o.label && { label: line(o.label, 60) }), ...(TYPES.includes(o.type) && { type: o.type }), from: !said || stands(o.value, said) ? 'said' : 'guess' });
@@ -321,4 +352,4 @@ function read(json, goal, { said = '' } = {}) {
   return { ops };
 }
 
-module.exports = { apply, settle, halts, asked, read, print, BY_ITSELF, OPS: Object.keys(OPS) };
+module.exports = { apply, settle, settledBy, halts, asked, read, print, BY_ITSELF, OPS: Object.keys(OPS) };

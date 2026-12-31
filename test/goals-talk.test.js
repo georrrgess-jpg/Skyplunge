@@ -23,7 +23,7 @@ test('1: a trip is planned while he asks for the day, one yes begins it, and thr
   const [row] = (await r.page.view()).planning;
   assert.deepEqual([row.title, row.question, `goals#${row.id}`], ['Trip to Lisbon', 'Which day do you leave?', r.opened[0]]);
   const b = await r.say('The 9th.');
-  assert.equal(b.said, '11 steps, 5 of them yours. About 33 cents, never more than 55. Shall I begin?');
+  assert.equal(b.said, 'Planned for 9 March: 11 steps, 5 of them yours. About 33 cents, never more than 55. Shall I begin?');
   const [goal] = r.store.list();
   assert.deepEqual([goal.id, goal.due.day, goal.state], [row.id, '2027-03-09', 'draft']);
   assert.equal(r.run.doing(goal.id).length, 0, 'nothing runs before the yes');
@@ -35,7 +35,7 @@ test('1: a trip is planned while he asks for the day, one yes begins it, and thr
 test('1: without an answer the plan stands on a guess, which is said; and what is in the calendar is not asked', async (t) => {
   const r = await hear(t);
   await r.say('Get me ready for my trip to Lisbon in March.');
-  assert.equal(await r.planned(), '11 steps, 5 of them yours. I’ve planned for 1 March, as you didn’t name a day. About 33 cents, never more than 55. Shall I begin?');
+  assert.equal(await r.planned(), 'Planned for 1 March: 11 steps, 5 of them yours. The day is my guess, as you didn’t name one. About 33 cents, never more than 55. Shall I begin?');
   assert.equal(r.store.list()[0].due.sure, false);
   r.goals.drop(r.store.list()[0].id);
   r.ctx.parts.calendar.add({ title: 'Lisbon with Anna', day: '2027-03-09', until: '', time: '', repeat: 'once' });
@@ -51,9 +51,9 @@ test('2: a project without a subject waits for it', async (t) => {
   const a = await r.say('Help me with my science fair project, it is due on the 14th.');
   assert.deepEqual([a.said, a.asked], ['What is it about?', []]);
   const b = await r.say('Plants and music.');
-  assert.equal(b.all[0], 'I’m planning it.');
+  assert.equal(b.all[0], 'About plants and music. I’m planning it.');
   await r.planned();
-  assert.match(r.last(), /^5 steps, 3 of them yours\./);
+  assert.match(r.last(), /^Planned for 14 March: 5 steps, 3 of them yours\./);
   assert.equal(r.asked.length, 1);
   assert.match(JSON.stringify(r.asked[0].payload.facts), /Plants and music/);
   assert.equal(r.store.list()[0].due.day, '2027-03-14');
@@ -64,7 +64,7 @@ test('3: a draft is changed in passing, without the model', async (t) => {
   await r.say('Get me ready for my trip to Lisbon on the 9th of March.');
   await r.planned();
   const a = await r.say('Leave out the museum, and I’ll pack myself.');
-  assert.equal(a.said, 'Done. 10 steps, 5 of them yours. Shall I begin?');
+  assert.equal(a.said, 'All right. 10 steps, 5 of them yours. Shall I begin?');
   assert.deepEqual([a.asked, a.thought], [[], 0]);
   free(r);
   assert.match((await r.say('Go ahead.')).said, /^I’m on the first (?:one|two|three)\.$/);
@@ -131,7 +131,7 @@ test('9 and 10: nobody is told of what failed or of a limit, but whoever asks he
   const r = await hear(t), id = r.put(LIS([bob('s1', 'Find the opening times of the tile museum', { state: 'failed', tries: 2, why: 'the page did not open' }), you('s2', 'Pack')])).id;
   await sleep(60);
   assert.deepEqual(r.captions, []);
-  assert.equal((await r.say('What do you need from me?')).said, 'I couldn’t find the opening times of the tile museum: the page did not open. The rest goes on. Shall I try again, or do you want to look yourself?');
+  assert.equal((await r.say('What do you need from me?')).said, 'I couldn’t find the opening times of the tile museum. The page did not open. The rest goes on. Shall I try again, or do you want to look yourself?');
   assert.equal((await r.say('I’ll do that myself.')).said, '“Find the opening times of the tile museum” is yours now.');
   assert.equal(r.store.get(id).steps[0].who, 'you');
   r.goals.drop(id);
@@ -162,7 +162,7 @@ test('12: four days are tight, and he says what has to be done first', async (t)
   r.plans.plan = PARTY;
   await r.say('Plan Mum’s 60th, it’s on Saturday.');
   await r.planned();
-  assert.match(r.last(), /^6 steps, 4 of them yours\. That’s tight: “.+” has to be done (?:today|tomorrow)\. .*Shall I begin\?$/);
+  assert.match(r.last(), /^Planned for .+: 6 steps, 4 of them yours\. That’s tight: “.+” has to be done (?:today|tomorrow)\. .*Shall I begin\?$/);
   assert.equal(r.store.list()[0].due.day, '2027-02-20');
 });
 
@@ -231,7 +231,7 @@ test('A plan that cannot be used is asked for once more, and after that the wish
   r.plans.plan = () => ({ steps: [] });
   await r.say('Help me move to Leeds by June.');
   await r.wait(() => /couldn’t make a good plan/.test(r.last()));
-  assert.equal(r.last(), 'I couldn’t make a good plan just now. I’ve kept your wish; try again on the page.');
+  assert.equal(r.last(), 'I couldn’t make a good plan just now. Your wish stays on the page until I’m closed, so you can try again there.');
   const [row] = (await r.page.view()).planning;
   assert.match(row.trouble, /^I couldn’t make a good plan/);
   r.plans.plan = PARTY;
@@ -258,9 +258,9 @@ test('Eight goals are enough, and without a key nothing is lost', async (t) => {
   r.goals.drop(r.store.list()[0].id);
   r.agent.settings.key = () => '';
   await r.say('Help me organise our wedding on the 20th of June.');
-  await r.wait(() => /Add a key/.test(r.last()));
+  await r.wait(() => /need your OpenAI key to plan this/.test(r.last()));
   assert.equal(r.asked.length, 0);
-  assert.match((await r.page.view()).planning[0].trouble, /Add a key/);
+  assert.match((await r.page.view()).planning[0].trouble, /need your OpenAI key to plan this/);
 });
 
 test('The buttons on the bar do the same as the words, once', async (t) => {

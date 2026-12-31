@@ -6,12 +6,12 @@
 //   answers(text, batch) → { list: [{ id, step, pick?, text? }], open: [steps] } | null
 //       list: what has been decided; open: the names of the steps that were left out of it. A plain “no” decides nothing and
 //       leaves all of them open; null: that was no answer to them
-const { over } = require('./store');
+const { choosable, over } = require('./store');
 const { fill } = require('./plan');
 const { bare } = require('./says');
 
 const MOST = 4;
-const batch = (goals) => goals.filter((g) => g.state === 'on').flatMap((g) => g.steps.filter((s) => s.who === 'decide' && !over(s) && s.options.length > 0).map((s) => ({ day: s.day || '9999', row: { id: g.id, step: s.id, question: fill(s.title, g), options: s.options, pick: s.pick } })))
+const batch = (goals) => goals.filter((g) => g.state === 'on').flatMap((g) => g.steps.filter((s) => choosable(g, s)).map((s) => ({ day: s.day || '9999', row: { id: g.id, step: s.id, question: fill(s.title, g), options: s.options, pick: s.pick } })))
   .sort((a, b) => a.day.localeCompare(b.day)).slice(0, MOST).map((x) => x.row);
 
 const plain = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’`]/g, "'");
@@ -103,4 +103,24 @@ function asSaid(text, own) {
   return (at >= 0 && plain(s).length === s.length ? s.slice(at, at + own.length) : own).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 }
 
-module.exports = { batch, answers };
+/**
+ * “Take Alfama after all”: an answer that was given long ago, or is taken before it is asked for. Only by the name of an option,
+ * and with a word that takes one, as nothing of the kind has been asked just now.
+ */
+const TAKES = /\b(?:take|taking|go (?:for|with)|going (?:for|with)|choose|pick|prefer|rather|want|like)\b/i, AFTER = /[\s,]+(?:after all|instead|now|please|though|then)(?=[\s.!,]*$)/i;
+/** @param sure they have taken back what they said before: “I changed my mind, Cascais for the day trip” */
+function later(text, goals, { sure = false } = {}) {
+  const said = String(text).trim(), t = said.replace(/^(?:(?:no|actually|sorry|wait|oh|hm+|well)[\s,]+)+/i, '').replace(AFTER, '');
+  if (!(sure || TAKES.test(t) || AFTER.test(said)) || t.length > 160 || /\?\s*$/.test(t)) return null;
+  const rows = goals.filter((g) => ['on', 'paused'].includes(g.state)).flatMap((g) => g.steps.filter((s) => s.who === 'decide' && s.state !== 'skipped' && s.options.length && (over(s) || choosable(g, s))).map((s) => ({ id: g.id, step: s.id, question: fill(s.title, g), options: s.options, pick: s.pick })));
+  if (!rows.length || !named(t, rows)) return null;
+  const got = answers(t, rows), list = (got?.list || []).filter((x) => !x.text);
+  return list.length && list.length === got.list.length ? list : null;
+}
+/** Whether a word of one of the options stands in it, and not only of the question. */
+function named(text, rows) {
+  const has = new Set(words(text));
+  return rows.some((r) => { const asked = new Set(words(r.question)); return r.options.some((o) => words(o.label).some((w) => w.length > 2 && !asked.has(w) && has.has(w))); });
+}
+
+module.exports = { batch, answers, later, named };

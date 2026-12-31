@@ -14,6 +14,7 @@
 //   .mark(id, stepId, patch, { spent, note })   how a step goes. No undo, written at once. The goal, or null when there is none any more
 //   .back(id)  .can(id)           the state before the last put, or a goal that was just dropped; whether there is one
 //   .drop(id)                     gone from the file and its copies; true when it was there. Throws when the file would not let go of it
+//   choosable(goal, step): a decision with options that still hold;  holds(goal, step): nothing before it is looked for anew
 //   .kept                         false while the last change is only in memory; .trouble: 'unreadable' when the file could not be opened
 //
 // A goal goes to `done` by itself when all of its steps are over, and back to `on` when one is open again.
@@ -24,7 +25,7 @@
 // In a private session a change by the user (`undo` true) must never reach the file, not even later: the goal lives on in memory
 // as `private`, and the file keeps it as it was. What a job brings meanwhile is written when the session is over.
 const { randomBytes } = require('node:crypto');
-const { look } = require('../aides/private');
+const { bare } = require('../aides/private');
 const { isDay } = require('./when');
 
 const OPEN = 8, ALL = 40, STEPS = 24, FACTS = 24, LETTERS = 6000, ROWS = 40, SOURCES = 8, UNDO = 10, LOG = 30, FILES = 12;
@@ -32,9 +33,12 @@ const STATES = ['draft', 'on', 'paused', 'done'], KINDS = ['trip', 'project', 'e
 const STEP = ['open', 'going', 'done', 'part', 'failed', 'stale', 'held', 'skipped'], TYPES = ['text', 'day', 'money', 'number'], FROM = ['said', 'calendar', 'guess'];
 
 // --- a goal as it may be ---------------------------------------------------------------------------------------------------------
-/** Words of the user or of a page: one line, so long at most, and without keys and passwords. */
-const line = (s, most = 200) => (typeof s === 'string' || typeof s === 'number' ? look(String(s).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, most)).text : '');
-const long = (s, most = LETTERS) => (typeof s === 'string' ? look(s.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '').trim().slice(0, most)).text : '');
+// The number of a passport or another paper, which no plan needs and nobody should find in a file.
+const PAPER = /\b((?:passports?|visa|identity cards?|id cards?|ids?|driving licen[cs]e|licen[cs]e|insurance|policy|social security|tax|account|membership|booking)(?: card)?(?: (?:number|no\.?|nr\.?|code|id))?(?: is|:| =|,)? {1,3})((?=[A-Z\d-]{0,20}\d)(?=(?:[-A-Z]*\d){4})[A-Z\d][A-Z\d-]{5,19})\b/gi;
+const secret = (s) => bare(s).replace(PAPER, '$1[number left out]');
+/** Words of the user or of a page: one line, so long at most, and without keys, passwords and the numbers of cards and papers. */
+const line = (s, most = 200) => (typeof s === 'string' || typeof s === 'number' ? secret(String(s).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, most)) : '');
+const long = (s, most = LETTERS) => (typeof s === 'string' ? secret(s.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '').trim().slice(0, most)) : '');
 const one = (list, v, other) => (list.includes(v) ? v : other);
 const count = (v, most, other = 0) => (Number.isFinite(v) ? Math.min(most, Math.max(0, v)) : other);
 const cents = (v) => Math.round(count(v, 1000) * 1e6) / 1e6;
@@ -72,7 +76,7 @@ function step(raw, name = '') {
   return { id: id(raw.id) || name, title, who, make: who === 'bob' ? (typeof raw.make === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(raw.make) ? raw.make : 'text') : '',
     what: long(raw.what, 1200), check: who === 'bob' ? checkOf(raw.check) || { say: title, count: 0, fields: [], max: '' } : null,
     uses: [...new Set(list(raw.uses).filter((k) => KEY.test(k)))].slice(0, FACTS), needs: [...new Set(list(raw.needs).filter(id))].slice(0, STEPS), minutes: Math.round(count(raw.minutes, 1440, 15)),
-    latest, earliest: earliest !== null && latest !== null && earliest < latest ? null : earliest, // it would have no day at all
+    latest, ...(raw.extra === true && { extra: true }), earliest: earliest !== null && latest !== null && earliest < latest ? null : earliest, // it would have no day at all
     day: day(raw.day), fixed: raw.fixed === true && !!day(raw.day), state: one(STEP, raw.state, 'open'), redo: raw.redo === true, tries: Math.round(count(raw.tries, 99)), why: line(raw.why, 240), hold: cents(raw.hold), usd: cents(raw.usd),
     at: count(raw.at, 1e14), look: line(raw.look, 120), out: result(raw.out), old: result(raw.old), base: id(raw.base),
     options, pick: options.length ? Math.min(options.length - 1, Math.round(count(raw.pick, 3))) : 0, answer: who === 'decide' ? line(raw.answer, 200) : '', assumed: who === 'decide' && raw.assumed === true, task: id(raw.task), event: id(raw.event) };
@@ -95,7 +99,8 @@ function straighten(steps) {
 }
 function fact(raw) {
   if (!raw || !KEY.test(raw.key || '') || raw.key === 'due') return null; // the due day has a place of its own
-  return { key: raw.key, label: line(raw.label, 60) || raw.key.replace(/_/g, ' '), value: line(raw.value, 300), type: one(TYPES, raw.type, 'text'), from: one(FROM, raw.from, 'guess') };
+  const label = line(raw.label, 60) || raw.key.replace(/_/g, ' '), head = `${label}: `, value = line(`${head}${raw.value ?? ''}`, 360); // “Passport number” says what the letters beside it are
+  return { key: raw.key, label, value: value.startsWith(head) ? value.slice(head.length) : line(raw.value, 300), type: one(TYPES, raw.type, 'text'), from: one(FROM, raw.from, 'guess') };
 }
 const only = (all, key) => { const seen = new Set(); return all.filter((x) => x && !seen.has(x[key]) && seen.add(x[key])); };
 
@@ -105,8 +110,9 @@ function sound(raw) {
   if (!title) return null;
   const taken = new Set(list(raw.steps).map((s) => s?.id)), free = () => { let n = 1; while (taken.has(`s${n}`)) n++; taken.add(`s${n}`); return `s${n}`; };
   const steps = straighten(only(list(raw.steps).filter((s) => line(s?.title)).map((s) => step(s, id(s?.id) ? '' : free())), 'id').slice(0, STEPS)), due = day(raw.due?.day);
+  const lastDay = day(raw.due?.last);
   return { id: id(raw.id), title, names: words(list(raw.names).map((n) => String(n ?? '').toLowerCase()), 6, 40), kind: one(KINDS, raw.kind, 'other'), wish, done: line(raw.done, 300), state: one(STATES, raw.state, 'draft'),
-    due: due ? { day: due, sure: raw.due.sure === true, from: one(FROM, raw.due.from, 'guess'), is: line(raw.due.is, 40), event: typeof raw.due.event === 'string' ? raw.due.event.slice(0, 300) : '' } : null,
+    due: due ? { day: due, ...(lastDay > due && { last: lastDay }), sure: raw.due.sure === true, from: one(FROM, raw.due.from, 'guess'), is: line(raw.due.is, 40), event: typeof raw.due.event === 'string' ? raw.due.event.slice(0, 300) : '' } : null,
     facts: only(list(raw.facts).map(fact), 'key').slice(0, FACTS), steps, limit: cents(raw.limit), guess: cents(raw.guess), spent: cents(raw.spent), private: raw.private === true,
     at: count(raw.at, 1e14), changed: count(raw.changed, 1e14), begun: count(raw.begun, 1e14), log: list(raw.log).map((l) => ({ at: count(l?.at, 1e14), text: line(l?.text, 200) })).filter((l) => l.text).slice(-LOG) };
 }
@@ -117,6 +123,10 @@ const factOf = (goal, key) => goal?.facts.find((f) => f.key === key) || null;
 const over = (s) => !!s && (s.state === 'done' || s.state === 'skipped');
 /** Whether all that a step builds on is there. */
 const free = (goal, s) => s.needs.every((n) => { const need = stepOf(goal, n); return !need || over(need); });
+
+/** Whether what a choice was made from still holds: while that is looked for anew, the old options are none to recommend. */
+const holds = (goal, s) => s.needs.every((n) => { const need = stepOf(goal, n); return !need || ((over(need) || !need.out) && holds(goal, need)); });
+const choosable = (goal, s) => s.who === 'decide' && !over(s) && s.options.length > 0 && holds(goal, s);
 
 /** Bob's steps that could begin now, the one with the least room first, then the one that most others wait for. */
 function ready(goal, today) {
@@ -333,4 +343,4 @@ class Goals {
   }
 }
 
-module.exports = { Goals, newId, sound, step, result, straighten, stepOf, factOf, over, free, ready, progress, line, KEY, KINDS, LIMITS: { OPEN, ALL, STEPS, FACTS, LETTERS } };
+module.exports = { Goals, newId, sound, step, result, straighten, stepOf, factOf, over, free, holds, choosable, ready, progress, line, KEY, KINDS, LIMITS: { OPEN, ALL, STEPS, FACTS, LETTERS } };

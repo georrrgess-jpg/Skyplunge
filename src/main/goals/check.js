@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const { fill } = require('./plan');
 const { factOf, line } = require('./store');
 const { date, between } = require('./when');
+const { sumIn } = require('./sums');
 const { lift } = require('../crew/outcome');
 const { amount } = require('../web/result');
 const { listed } = require('../crew/check');
@@ -86,7 +87,7 @@ function measure(step, out, goal, { exists = size } = {}) {
   const made = !!step.make && step.make !== 'text';
   if (made) return out.files?.length ? { ok: true, missing: '' } : says('there is no file'); // its tool has looked it over itself
   const { count = 0, fields = [], max = '' } = step.check || {};
-  const budget = max && factOf(goal, max), most = budget ? priceIn(budget.value) : null;
+  const budget = max && factOf(goal, max), most = budget?.value ? sumIn(budget.value) : null;
   const table = out.table?.rows?.length ? out.table : lift(out.text).table, whole = low(`${out.line} ${out.text}`);
   if (!table) return { ok: null, missing: '' };
   const { head, rows: all } = upright(table, fields), rows = all.filter((r) => r.some((c) => !empty(c))), nameOf = (r) => line(String(r.find((c) => !empty(c)) || '').replace(/[*_`]/g, ''), 50) || 'one';
@@ -109,6 +110,7 @@ function measure(step, out, goal, { exists = size } = {}) {
     good = good.filter(there);
     if (good.length < enough) return says(`the ${low(f)} of ${some(lack.map(nameOf))} is missing`);
   }
+  if (budget?.value && !most) doubts.push('price'); // “not too much” cannot be held against a price here
   if (most) {
     const cols = head.map((h, n) => (about(h, 'price') ? n : -1)).filter((n) => n >= 0), total = cols.find((n) => /total|whole|all|sum/i.test(head[n])) ?? cols[0];
     const cost = (r) => (total === undefined ? null : priceIn(r[total])), dear = good.filter((r) => { const p = cost(r); return p && p.low > most.value && !(p.sign && most.sign && p.sign !== most.sign); });

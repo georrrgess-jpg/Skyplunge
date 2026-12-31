@@ -13,7 +13,7 @@
 //   A step in `need.steps` has `state: 'look'` when the user has done it and something it used has changed.
 const { win32 } = require('node:path');
 const { nice, date, today, between, number, keyed } = require('./when');
-const { progress, stepOf, over, free, ready } = require('./store');
+const { progress, stepOf, over, free, holds, ready } = require('./store');
 const { fill, price } = require('./plan');
 const { strain } = require('./lay');
 
@@ -30,7 +30,7 @@ function mine(goal, now, doing) {
   return [...runs, ...ready(goal, today(now)).filter((s) => !runs.includes(s))].slice(0, 2);
 }
 /** Decisions that can be taken: with options, or looked at and found to have none, which takes an answer in their own words. */
-const decisions = (goal) => goal.steps.filter((s) => s.who === 'decide' && !over(s) && (s.options.length || (free(goal, s) && (s.tries > 0 || !s.needs.length))));
+const decisions = (goal) => goal.steps.filter((s) => s.who === 'decide' && !over(s) && holds(goal, s) && (s.options.length || (free(goal, s) && (s.tries > 0 || !s.needs.length))));
 
 /** What of the steps wants a word. */
 function wants(goal) {

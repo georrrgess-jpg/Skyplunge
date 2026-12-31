@@ -69,3 +69,30 @@ test('long and odd texts are over at once', () => {
   for (const text of ['the '.repeat(500), '1'.repeat(2000), 'in a '.repeat(400), '9th '.repeat(400), 'by the end of '.repeat(150)]) deadlineIn(text, NOW);
   assert.ok(Number(process.hrtime.bigint() - from) / 1e6 < 400);
 });
+
+test('a bare number is of the month that they speak of', () => {
+  const now = +new Date(2027, 1, 18, 9, 30), day = (text, near, more) => { const d = deadlineIn(text, now, { near, ...more }); return d && [d.day, d.last || '']; };
+  const june = { day: '2027-06-01', month: true }, party = { day: '2027-03-13' };
+  assert.deepEqual(day('The 9th.', june), ['2027-06-09', '']);
+  assert.deepEqual(day('9', june, { answer: true }), ['2027-06-09', '']);
+  assert.deepEqual(day('the 20th', june), ['2027-06-20', ''], 'the last days of the month too');
+  assert.equal(day('31', june, { answer: true }), null, 'June has none');
+  assert.deepEqual(day('from the 9th to the 13th', june), ['2027-06-09', '2027-06-13']);
+  assert.equal(dayIn('the flight is on the 9th now', now, { near: { day: '2027-06-12' } }), '2027-06-09');
+  assert.deepEqual(day('the party is on the 27th now', party), ['2027-03-27', ''], 'two weeks later, and not two weeks earlier');
+  assert.deepEqual(day('the 12th', party), ['2027-03-12', '']);
+  assert.deepEqual(day('the 27th of February', party), ['2027-02-27', ''], 'unless they say so');
+  assert.deepEqual(day('Get me ready for my trip to Lisbon in March, the 9th until the 13th', null), ['2027-03-09', '2027-03-13']);
+  assert.deepEqual(day('my trip is in June, we leave on the 9th', null), ['2027-06-09', '']);
+});
+
+test('stretches, the first Saturday of a month, and what can be two days', () => {
+  const now = +new Date(2027, 1, 18, 9, 30), read = (text) => { const d = deadlineIn(text, now); return d && [d.day, d.last || '', d.sure]; };
+  for (const [text, day, last, sure] of [['the 9th until the 13th', '2027-03-09', '2027-03-13', true], ['Tuesday the 9th until Saturday the 13th', '2027-03-09', '2027-03-13', true], ['Tuesday to Saturday', '2027-02-23', '2027-02-27', true], ['the first Saturday in March', '2027-03-06', '', true],
+    ['on the last weekend of March', '2027-03-27', '', true], ['the third Friday of January', '2028-01-21', '', true], ['a week on Tuesday', '2027-03-02', '', true], ['the week after next', '2027-03-01', '', false], ['09.03.', '2027-03-09', '', true], ['9.3.2027', '2027-03-09', '', true],
+    ['the 9th or the 10th', '2027-03-09', '', false], ['the exam was moved from the 9th to the 10th', '2027-03-10', '', true]]) assert.deepEqual(read(text), [day, last, sure], text);
+  assert.equal(deadlineIn('on 12/3', now).took, '12/3', 'what it was read from is kept, to be said');
+  assert.equal(deadlineIn('on the 9th or the 10th', now).took, 'the 9th or the 10th');
+  assert.equal(deadlineIn('on 13/3', now).took, undefined);
+  assert.equal(deadlineIn('9', now), null, 'a number alone is a day only where one was asked for');
+});
