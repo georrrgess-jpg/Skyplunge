@@ -62,10 +62,10 @@ for (const [width, look] of [[1240, 'light'], [520, 'dark']]) {
     await p.evaluate(() => document.querySelector('.nw-old summary').click());
     assert.deepEqual((await seen()).map(([, open]) => open).slice(0, 2), [true, false]);
     assert.equal(await p.evaluate(() => document.querySelectorAll('.nw-lead').length), 1);
-    // Studio and Skills stand on other pages, not in the list at the side. What is new about them is shown all the same;
+    // Studio stands on another page, not in the list at the side. What is new about it is shown all the same;
     // what needs a page that this Bob doesn't have is not.
     const areas = await p.evaluate(() => [...document.querySelectorAll('#page [data-area]')].map((x) => x.dataset.area));
-    assert.ok(areas.includes('studio') && areas.includes('skills') && !areas.includes('aides'), areas.join(' '));
+    assert.ok(areas.includes('studio') && areas.includes('crew') && !areas.includes('aides'), areas.join(' '));
     assert.equal(await p.evaluate(() => document.querySelector('.nw-lead').dataset.area), 'studio');
     await p.evaluate(() => window.tell({ version: '8.0.0', on: true, looked: 1, newer: { version: '8.0.1' }, doing: '', part: 0 }));
     await p.waitFor(() => /Bob 8\.0\.1 is ready to install/.test(document.querySelector('#page').textContent));
