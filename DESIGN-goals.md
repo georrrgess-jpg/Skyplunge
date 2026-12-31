@@ -422,4 +422,18 @@ CORE, as it is built. The head of each file in `src/main/goals/` has the exact s
 - `need.other`: `text` is the number of steps (`limit`), the day in words (`day`), or the titles of the steps (`redo`). Rows of `steps` have also `fixed`, `answer`, `why`; groups are "Earlier", "This week", "Next week", "Week of 1 March", "No day yet", "Done". `made` has `state`; `early` says how many days before the due day a finished goal was done.
 - `test/goals-example.js`: `NOW`, `goals`, `draft`, `going`, `done`, `view(id, more)`, `list()`.
 
+FACE, what the page needs beyond section 5.7. Everything marked (may be missing) is left out by the page when it is not there.
+
+**For VOICE**, the handlers of `home.page('goals', …)`:
+- `view()`: each of `goals` is `summary` and `path: path(goal, now)` of `view.js` (may be missing), for the small path on a card. Also `offline: true` while the line is down.
+- `planning`: `[{ id, title, wish, due, question, trouble }]`. `id` is the id that the goal gets, so that what is open stays open. `due` as in `summary` or null; `question`: '' or the one that is open; `trouble`: '' or the sentence of section 9 when it did not work out. What they answer comes as `say({ id, text })`, "Stop" as `drop(id)`, and "Try again" as `start({ wish, id })`.
+- `start({ wish })` → `{ id }`, at once.
+- `get(id)`: `whole`, or null when it is gone, and (may be missing) `partial: true` (not all of the calendar could be seen), `cut: ['title']` (what `lay` would leave out), `now: { s4: 'Reading a page about hotels' }` (what the job of a step does just now, a line as the Workshop shows it).
+- `picture({ id, step, n })` → `'data:image/…'` or ''. A small picture (at most 640 wide) of the file `n` of a result, also of a PDF or slides when the shelf of `craft` has one. The page never gets a path.
+- `open({ id, step, url })` opens an address that stands in that result, its sources or its text, and no other; besides `open({ id, step, n, how })` for files. With `old: true` both mean what stood there before.
+- `say({ id, text })` → `{ said }`, the sentence of what became of it, shown at the box; `did` too when something changed. `answers` → `did`. `paper` → the name of the file. `calendar({ id })` → how many were put in.
+- `undo(id)` also brings back a goal that was just dropped.
+
+**For REACH**: `parts/tasks.js view()` gives, beside `by` and `goal` (the id), `goalTitle: ctx.parts.goals?.get(t.goal)?.title || ''`, as the panel has no other way to know it.
+
 **In `daily/common.js`** `record()` has three more functions for all: `wipe()` (the copies beside the file), `clear()` (the file too), `aside()` (keeps one that will not open).
