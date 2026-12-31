@@ -512,6 +512,8 @@ class Session extends EventEmitter {
     // "Put off the bluetooth" is no line for a list, see dialect/.
     const about = { terms: this.terms?.() || [] }, meantBy = dialect.sure(text, about).find((t) => this.knows(t));
     if (meantBy) return { text: meantBy };
+    const half = this.onHand?.(text).find((t) => this.knows(t)); // "and hotels there", see hand/again.js
+    if (half) return { text: half };
     if (this.knows(text)) return as;
     const last = this.answered && Date.now() - this.answered.at < ONWARD_MS && this.answered.request === this.request ? this.answered : null;
     const front = this.windows().find((w) => w.front);

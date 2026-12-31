@@ -108,6 +108,7 @@ async function everyone(t, options) {
   add('features');
   add('forward');
   add('guard');
+  add('hand');
   add('handy');
   add('many');
   add('heard');

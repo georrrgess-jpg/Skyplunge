@@ -1,0 +1,99 @@
+'use strict';
+// "And hotels there", "the same for Madrid", "only Chrome", "one more", "20 percent": half a sentence, whose other half
+// is what they said just before. Written out in full, it is a wish that Bob already knows how to do. Nothing is done
+// here, and whoever asks makes sure that the full sentence is understood.
+const { plain } = require('./words');
+
+const WHERE = /^(.*?)\s+(to|in|near|at|for|from|around|about|of|with)\s+((?:the |my )?[^\s].*)$/i;
+const SITE = { google: 'google', youtube: 'youtube', amazon: 'amazon', maps: 'maps' };
+const name = (s) => s.trim().replace(/^(?:the same |same )?(?:for|to|in|near) /i, '');
+
+/**
+ * @param last what is on hand from the sentence just before: { kind: 'search', query, where } | { kind: 'volume', level, up } | { kind: 'window', name, side } |
+ *   { kind: 'picture' } | { kind: 'file', asked } | { kind: 'event', name } | { kind: 'switch', what, on }, or null
+ *   { kind: 'open', from: the program that was in front }; { kind: 'timer' } a timer that was just set
+ * @param answered { kind, text } the question he has just answered himself, or null
+ * @returns sentences to try, best first
+ */
+function again(text, { last = null, answered = null } = {}) {
+  const t = plain(text), s = t.replace(/^(?:(?:no|nope|oh|wait|actually|sorry)[\s,.]+)+/i, ''), out = [];
+  if (!t || t.length > 90) return out;
+  let m;
+  if (answered?.kind === 'sum') {
+    // The question once more with another number in it, never the answer taken further: "20 percent" after "15 percent of 240".
+    const was = answered.text.replace(/[.!?]+$/, ''), sum = /(\d[\d,.]*) ?(?:%|percent) (of|off) (\D{0,2}\d[\d,.]*)/i.exec(was);
+    if (sum) {
+      m = /^(?:and |what about |make (?:it|that) |i meant? )*(\d[\d.]*) ?(?:%|percent)(?: instead)?$/i.exec(s);
+      if (m) out.push(`what is ${m[1]} percent ${sum[2]} ${sum[3]}`);
+      m = /^(?:and |what about |make (?:it|that) )*(?:of|off|from) (\D{0,2}\d[\d,.]*)$/i.exec(s);
+      if (m) out.push(`what is ${sum[1]} percent ${sum[2]} ${m[1]}`);
+    }
+    return out;
+  }
+  if (!last) return out;
+  if (last.kind === 'search') {
+    const q = last.query, w = WHERE.exec(q), at = SITE[last.where] || 'google', go = (what) => (at === 'google' || at === 'maps' ? `google ${what}` : `search ${at} for ${what}`);
+    m = /^(?:and |also |now )*(?:what about |how about )?(?:some |any )?(.{3,40}?) (?:there|around there|nearby|near there|for (?:it|that))(?: too| as well)?$/i.exec(s);
+    if (m && w && !/^(?:is|are|do|put|go|look|open|click|stay|get|over|what|how|who|why)\b/i.test(m[1])) out.push(go(`${m[1]} in ${w[3]}`));
+    m = /^(?:and |now |do |then )*(?:the same|same(?: thing| search)?|that) (?:for|with|in|to) (.{2,40})$/i.exec(s) || (w && /^(?:and |what about |how about )+(?:for |to |in )?(\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)?)$/u.exec(s));
+    if (m) out.push(go(w ? `${w[1]} ${w[2]} ${name(m[1])}` : `${q} ${name(m[1])}`));
+    if (/^(?:and |just |now )*(?:show me |i want |give me |only |as |the )*(?:pictures?|images?|photos?)(?: (?:of (?:it|that|them)|instead|only|please|then))*$/i.test(s)) out.push(`search for pictures of ${q}`);
+    if (/^(?:and |just |now )*(?:show me |i want |give me |only |as |the )*(?:videos?|clips?)(?: (?:of (?:it|that|them)|instead|only|about (?:it|that)))*$/i.test(s)) out.push(`search youtube for ${q}`);
+  }
+  if (last.kind === 'volume') {
+    m = /^(?:just |only )?(?:a (?:tiny |little )?(?:touch|tad|bit|little|hair|smidge|notch)|slightly|even|some|a (?:tiny|wee) bit) ?(more|louder|higher|up|less|softer|quieter|lower|down)$/i.exec(s) || /^(?:even )?(more|louder|less|softer|quieter)(?: still| please| than (?:that|this))?$/i.exec(s);
+    if (m) out.push(/^(?:less|softer|quieter|lower|down)$/i.test(m[1]) !== (/^(?:more|less)$/i.test(m[1]) && last.up === false) ? 'volume down' : 'volume up');
+    m = /^(?:only|just) (?:for |in |on )?([\p{L}\d][\p{L}\d .+-]{1,24})$/iu.exec(s) || /^(?:only|just) (?:the )?([\p{L}\d .+-]{2,24}?)(?:'s)? (?:volume|sound)$/iu.exec(s);
+    if (m && Number.isFinite(last.level)) out.push(`set the volume of ${m[1]} to ${last.level}`);
+    if (last.before >= 0 && /^(?:like|as|back to (?:what|how)|the way) (?:it was )?(?:before|it was)$|^(?:put|turn|set) it back(?: (?:to )?(?:how|where|what) it was)?$/i.test(s)) out.push(`set the volume to ${last.before}`);
+  }
+  if (last.kind === 'timer') {
+    // "And one for the eggs, six minutes", "another one for the rice, ten minutes"
+    m = /^(?:(?:and|also|plus|then) )*(?:(?:start|set|make|add|give me|i need) )?(?:(?:another|a second|one more|a new) (?:one|timer)|another(?= for)|one) (.+)$/i.exec(s);
+    const long = m && /(?:^|[\s,])((?:for )?(?:(?:an?|half an|[a-z]+(?:[ -][a-z]+)?(?: and a half)?|\d+(?:\.\d+)?) )(?:seconds?|secs?|minutes?|mins?|hours?))\b/i.exec(m[1]), what = long && `${m[1].slice(0, long.index)} ${m[1].slice(long.index + long[0].length)}`.replace(/[\s,]+/g, ' ').trim().replace(/^for /i, '');
+    if (long && what) out.push(`set another timer for ${long[1].trim().replace(/^for /i, '')} for ${what}`);
+  }
+  if (last.kind === 'open' && last.from && /^(?:(?:take|bring) me |go |switch |get )?back(?: again| there|(?: to)? (?:where|what) i was(?: (?:at|doing|on|before))*)?$/i.test(s)) out.push(`switch to ${last.from}`);
+  if (last.kind === 'window') {
+    const other = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }[last.side];
+    m = other && (/^(?:and |now |then |put |with )*(.{2,30}?) (?:on|to|next to) (?:the other (?:side|half)|it|that)$/i.exec(s) || /^(?:and |now |then )*(.{2,30}?) (?:beside|next to) (?:it|that)$/i.exec(s));
+    if (m) out.push(`put ${m[1].replace(/^(?:put|move|have) /i, '')} on the ${other}`);
+  }
+  if (last.kind === 'picture' && /^(?:and |just )*(?:one more|another(?: one)?|again|once more|do (?:it|that) again|one more time|take another(?: one)?)$/i.test(s)) out.push('take a screenshot');
+  if (last.kind === 'file') {
+    m = /^(?:the |my )?([\p{L}\d][\p{L}\d' -]{1,40}?) (?:one|file|document|pdf)(?: instead)?$/iu.exec(s) || /^(?:i meant?|i mean|not that one,?)(?: the| my)? ([\p{L}\d' -]{2,40}?)(?: one)?$/iu.exec(s);
+    if (m && !/^(?:first|second|third|fourth|last|other|new|newer|newest|old|older|oldest|latest|right|wrong|next|previous|same|that|this|which)$/i.test(m[1])) out.push(`${last.asked === 'open' ? 'open' : 'find'} my ${m[1]}`, `${last.asked === 'open' ? 'open' : 'find'} my ${m[1]} document`);
+  }
+  if (last.kind === 'event') {
+    m = /^remind me (?:about (?:it|that) )?((?:.{1,24}?) (?:before|after))(?: (?:it|that|then|it starts))?$/i.exec(s);
+    if (m) out.push(`remind me ${m[1]} the ${last.name}`);
+  }
+  if (last.kind === 'switch') {
+    m = /^(?:turn (?:it|that) |switch (?:it|that) |put (?:it|that) |and |now )*(?:back )?(on|off)(?: again| then| back)*$/i.exec(s);
+    if (m) out.push(`turn ${m[1].toLowerCase()} the ${last.what}`);
+    if (/^(?:turn|switch|put) (?:it|that) back$/i.test(s)) out.push(`turn ${last.on ? 'off' : 'on'} the ${last.what}`);
+    m = /^is (?:it|that) (?:really )?(on|off)(?: now| again| already| yet)*$/i.exec(s);
+    if (m) out.push(`is the ${last.what} on`);
+  }
+  return out;
+}
+
+/** What a thing done at once leaves on hand. @param steps from the session's 'instant' @returns { kind, name, … } or null */
+function instantly(steps, before = null) {
+  const search = steps.find((x) => x.query), volume = steps.find((x) => x.kind === 'volume' || /^volume(?:up|down)$/.test(x.combo || '')), at = steps.find((x) => /^win\+(?:left|right|up|down)$/.test(x.combo || '')), shot = steps.find((x) => x.kind === 'screenshot');
+  if (search) return { kind: 'search', name: search.query, query: search.query, where: search.where || 'google' };
+  if (volume) return { kind: 'volume', name: 'volume', level: volume.kind === 'volume' ? volume.level : NaN, up: volume.combo ? volume.combo === 'volumeup' : before?.level >= 0 && volume.level < before.level ? false : true, before: before?.level >= 0 ? before.level : -1 };
+  if (at) return { kind: 'window', name: steps.find((x) => x.kind === 'focus')?.name || 'window', side: at.combo.slice(4).replace('up', 'top').replace('down', 'bottom') };
+  if (shot) return { kind: 'picture', name: 'screenshot', file: shot.file };
+  return null;
+}
+
+/** "Turn off the wifi": what was switched, and which way. */
+function switched(text) {
+  const m = /^(?:please |can you |could you )*(?:turn|switch) (on|off) (?:the |my )?(wi-?fi|bluetooth|night light|dark mode|airplane mode|hotspot|touchpad|do not disturb)\b/i.exec(plain(text)) || /^(?:please )?(?:turn|switch) (?:the |my )?(wi-?fi|bluetooth|night light|dark mode|airplane mode|hotspot|touchpad|do not disturb) (on|off)\b/i.exec(plain(text));
+  if (!m) return null;
+  const on = /^on$/i.test(m[1]) || /^on$/i.test(m[2]), what = /^o(?:n|ff)$/i.test(m[1]) ? m[2] : m[1];
+  return { kind: 'switch', name: what, what: what.toLowerCase(), on };
+}
+
+module.exports = { again, instantly, switched };

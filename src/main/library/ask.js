@@ -78,7 +78,7 @@ const mayOpen = (file) => DOCUMENT.test(file) || /\.(?:markdown|eml)$/i.test(fil
  * @param deps { library, on(), own(), open(file), reveal(file), page(query) shows the page, request() }
  * @returns something for session.use()
  */
-function filesSkill({ library, on, own = () => true, open, reveal, page, request = () => 0 }) {
+function filesSkill({ library, on, own = () => true, open, reveal, page, request = () => 0, noted = () => {} }) {
   let source = null, others = [], revision = 0;
   let gone = 0; // how often all of it was let go, as when they take a folder away from him
   let choice = false; // he has just asked which one
@@ -154,7 +154,7 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
           // "Open the lease" is the one that he has just quoted from, if it can be that one at all.
           if (said && (!got || got.found.some((p) => p.path === source.path))) return bring(source);
           if (!got) return null; // the model may still find it by its name, or on the screen
-          if (got.found.length) about(got.found);
+          if (got.found.length) about(got.found), noted(got.found, want.act); // what "how old is it" is about
           if (got.open) return bring(source, title(got.open));
           choice = !!got.asks;
           return { answer: got.answer, voice: got.voice };

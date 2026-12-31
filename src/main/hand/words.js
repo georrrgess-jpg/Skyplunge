@@ -15,7 +15,7 @@ const PAST = { bought: 'buy', paid: 'pay', sent: 'send', took: 'take', taken: 't
 const stem = (w) => {
   const s = PAST[w] || w.replace(/'s?$/, '');
   if (s.length < 4) return s;
-  return s.replace(/ies$/, 'y').replace(/(ch|sh|ss|x|o)es$/, '$1').replace(/([^aeious])s$|([aeiou])s$/, '$1$2').replace(/(?:ing|ed|ion|ation|er)$/, (e) => (s.length - e.length >= 3 ? '' : e)).replace(/([^aeiou])\1$/, '$1').replace(/e$/, '');
+  return s.replace(/ies$/, 'y').replace(/(ch|sh|ss|x|o)es$/, '$1').replace(/([^aeious])s$|([aeiou])s$/, '$1$2').replace(/(\w{3,})(?:ing|ed|ation|ion)$/, (_, w) => w.replace(/([^aeiouls])\1$/, '$1')).replace(/e$/, '');
 };
 const all = (s) => (straight(String(s || '')).toLowerCase().match(/[\p{L}\p{N}]+(?:'[\p{L}]+)?/gu) || []);
 /** The words that say which one, by their stem. */

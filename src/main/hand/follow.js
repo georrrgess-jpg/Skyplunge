@@ -1,0 +1,300 @@
+'use strict';
+// How people go on about something that is there: "the pasta needs three more minutes", "take the basil off again",
+// "is there a charger on it", "two more for Ana", "not Peter, Petra". Each rule looks whether what the sentence names
+// is on hand. Without it a sentence is nobody's here, so that a new wish is never taken for a word about an old one.
+const { plain, telling, near, place } = require('./words');
+const { lengthOf } = require('../sense/kind');
+const { answers } = require('../widgets/phrases');
+const { cap } = require('../tasks/when');
+
+const IT = /^(?:it|that|this|that one|this one|that thing|them|those|that again|it again)$/i;
+const CLOCKED = ['timer', 'alarm', 'reminder'], SET = ['alarm', 'reminder'];
+const NO = /^(?:(?:no|nope|wait|oh|actually|sorry|hang on|hold on|hmm)[\s,.]+)+/i;
+const ALSO = /[\s,]+(?:too|as well|also|while you're at it)$/i;
+const WANT = '(?:cancel|delete|remove|drop|scrap|stop|kill|end|forget(?: about)?|lose|get rid of|turn off|switch off|ditch|clear|bin|call off|take off|take back)';
+
+/** "Three more", "another 2 minutes", "half a minute extra". @returns milliseconds or 0; a bare number is minutes */
+function more(said) {
+  const s = said.toLowerCase().replace(/^(?:for |by |an? extra |just |about )/, '').replace(/\b(?:more|extra|additional|longer|further)\b/g, ' ').replace(/^ *another (?=\d|two|three|four|five|six|seven|eight|nine|ten|couple|few|half)/, '').replace(/^ *another /, 'a ')
+    .replace(/\ba couple(?: of)?\b/, 'two').replace(/\s+/g, ' ').trim();
+  return s ? lengthOf(s) : 0;
+}
+const small = (s) => (/^(?:\p{Lu}{2}|I\b)/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+
+/**
+ * @param c { hand, now, running, asked: a question of his own is open }
+ * @returns null or { first: whether it goes before the other skills, run: () => what he says or null, many: { question, options, then } }
+ */
+function follow(text, c) {
+  const t = plain(text), { hand } = c;
+  if (!t || t.length > 140 || /[\n?].*\S/.test(t)) return null;
+  const s = t.replace(NO, ''), low = s.toLowerCase();
+
+  /** Which things these words mean. @returns { all: [hits], named } all of them equally likely */
+  function which(said, kinds, { items = false, lately = false } = {}) {
+    let words = String(said).trim().replace(/^(?:about|for|of|on) /i, '');
+    if (/^(?:an?|another|some|new|one more|every|each|no|any)\b/i.test(words)) return null; // that is a new one
+    if (IT.test(words)) {
+      const e = hand.latest(kinds);
+      return e ? { all: [{ entry: e, item: '' }], named: false } : null;
+    }
+    if (!/^(?:the|my|our|that|this|those|both|all)\b|\b(?:timer|alarm|reminder|list|note)s?\b/i.test(words) && !items && telling(words).length > 3) return null;
+    words = words.replace(/^the one (?:about|for|called|with|to|at|on) /i, '');
+    const nth = place(words);
+    if (nth !== null) {
+      const last = c.told?.();
+      if (last?.length > 1 && last.at(nth)) return { all: [{ entry: last.at(nth), item: '' }], named: true };
+      // Of several timers the first is the one set first and the one that rings first. When these are two, he asks.
+      const all = hand.all('timer').filter(() => [].concat(kinds).includes('timer')), by = (k) => [...all].sort((a, b) => a[k] - b[k]).at(nth), two = [...new Set([by('set'), by('time')])].filter(Boolean);
+      return all.length > 1 && two.length ? { all: two.map((entry) => ({ entry, item: '' })), named: true } : null;
+    }
+    const hits = hand.find(words, { kinds }).filter((h) => (items || !h.item) && (!lately || h.entry.at));
+    if (!hits.length) return null;
+    const best = hits[0].sure, all = hits.filter((h) => h.sure > best - 0.12 || (best < 0.95 && h.sure > 0.6 && !h.item === !hits[0].item));
+    const bare = best <= 0.5 && !hits[0].item;
+    // "The timer", with several: the one just spoken of.
+    if (bare && all.length > 1 && all[0].entry.at && c.now() - all[0].entry.at < 2 * 60e3 && all[0].entry.at - (all[1].entry.at || 0) > 50) return { all: [all[0]], named: true };
+    return { all, named: true, bare };
+  }
+  /** Does it to the one that is meant, or asks which. */
+  function on(found, does, { first = found.named, verbs = '' } = {}) {
+    const can = found.all.filter((h) => does(h, true));
+    if (!can.length) return null;
+    if (can.length === 1) return { first, run: () => does(can[0]), entry: can[0].entry };
+    return { first, ask: { verbs, options: can.slice(0, 6).map((h) => ({ label: h.item || h.entry.name, words: `${h.entry.words || ''} ${h.entry.kind}`, time: h.entry.time, h })), then: (h) => does(h) } };
+  }
+  const does = (name, ...args) => (h, test) => (typeof h.entry.can[name] === 'function' ? test || h.entry.can[name](...args) : null);
+
+  // --- a timer or a reminder, by what it is for ------------------------------------------------
+  const clocked = () => {
+    let m, ms, f;
+    // "Give the pasta five more minutes", "add 2 minutes to the pasta timer", "the pasta needs three more"
+    m = /^(?:give|allow|grant) (.+)$/i.exec(s);
+    if (m && /\b(?:more|extra|another|longer)\b/i.test(m[1])) for (const [who, what] of splits(m[1])) if ((ms = more(what)) && (f = which(who, CLOCKED))) return on(f, does('add', ms));
+    m = /^(?:add|put|tack(?: on)?|stick) (.+?) (?:more |extra )?(?:to|on|onto) (.+?)$/i.exec(s);
+    if (m && (ms = more(m[1])) && (f = which(m[2], CLOCKED))) return on(f, does('add', ms));
+    m = /^(?:take|knock|cut|shave|subtract|remove) (.+?) (?:off|from|off of) (.+?)$/i.exec(s);
+    if (m && (ms = more(m[1])) && (f = which(m[2], CLOCKED))) return on(f, does('add', -ms));
+    m = /^(extend|lengthen|prolong|shorten|reduce|cut|increase|decrease) (.+?) by (.+)$/i.exec(s);
+    if (m && (ms = more(m[3])) && (f = which(m[2], CLOCKED))) return on(f, does('add', /^[selpi]\w*(?<!shorten)$/i.test(m[1]) ? ms : -ms));
+    m = /^(.+?) (?:still )?(?:needs?|wants?|could (?:use|do with)|gets?|takes?|has to have) (?:(.+?(?: more| longer| extra)?.*))$/i.exec(s);
+    if (m && /\b(?:more|longer|extra|another)\b/i.test(m[2]) && (ms = more(m[2])) && (f = which(m[1], ['timer']))) return on(f, does('add', ms));
+    m = /^(.+?(?: more| extra| longer).*?|another .+?) (?:for|on|to) (.+)$/i.exec(s);
+    if (m && (ms = more(m[1])) && (f = which(m[2], ['timer']))) return on(f, does('add', ms));
+    // "Set the alarm half an hour earlier", "push the reminder for Peter back an hour"
+    m = /^(?:set|make|move|put|push|bring|shift) (.+?) (?:(?:back|forward|up|on|out) )?(?:by )?((?:an? |half |\d|two|three|four|five|ten|fifteen|twenty|thirty|forty).*?(?:minutes?|mins?|hours?))(?: (earlier|later|sooner|back|forward|out|longer|shorter))?$/i.exec(s);
+    if (m && (m[3] || /\b(?:back|forward|up|out)\b/i.test(s)) && (ms = more(m[2])) && (f = which(m[1], CLOCKED))) {
+      const earlier = /earlier|sooner|shorter/i.test(m[3] || '') || (/^bring/i.test(s) && /forward|up/i.test(s));
+      return on(f, does('add', earlier ? -ms : ms));
+    }
+    // "Make the pasta timer 15 minutes", "change the alarm to 7:30", "the reminder for Peter should be at 11"
+    m = /^(?:make|set|change|switch|turn|move|put|reset|adjust|update) (.+)$/i.exec(s) || /^(.+? (?:should be|ought to be|to) .+)$/i.exec(s);
+    if (m && !/\b(?:louder|quieter|bigger|smaller|blue|red|green)\b/i.test(m[1])) {
+      for (const [front, back] of splits(m[1])) {
+        const who = front.replace(/ (?:to|for|at|into|be|as|should be|ought to be)$/i, '').replace(/ (?:should|ought to)$/i, ''), value = back.replace(/^(?:to|for|at|into|be|as) /i, '').replace(/ (?:instead|now|rather)$/i, '');
+        if (!who || IT.test(who)) continue;
+        const f1 = which(who, CLOCKED);
+        if (!f1) continue;
+        ms = lengthOf(value);
+        const timers = f1.all.filter((h) => h.entry.kind === 'timer'), rest = f1.all.filter((h) => h.entry.kind !== 'timer');
+        const long = ms && (/\b(?:minutes?|mins?|seconds?|secs?|hours?|hrs?)\b/i.test(value) || (!rest.length && /^\d+$|^[a-z]+$/i.test(value)));
+        if (long && timers.length) return on({ ...f1, all: timers }, does('set', ms));
+        if (!long && rest.length && !/^(?:on|off|louder|again)$/i.test(value)) {
+          const fits = rest.filter((h) => h.entry.can.reads ? h.entry.can.reads(value) : true);
+          if (fits.length) return on({ ...f1, all: fits }, does('set', value));
+        }
+      }
+    }
+    // "How long left", with a timer going and nothing newer that it could be about
+    if (!c.running && /^how (?:long|much (?:longer|time|more time))(?: (?:is|have i|do i have|is there|is it))?(?: (?:left|to go|remaining|got left|got))?(?: (?:on|for) (?:it|that))?$/i.test(s) && hand.latest()?.kind === 'timer') return { first: true, run: () => hand.latest('timer').can.ask() };
+    // "How long on the eggs", "when is the pasta done", "how long does the bread still need"
+    m = /^how (?:long|much (?:longer|time|more time))(?: (?:is|has|have|have i|do i have|is there|does|do|did|until|till|before|'?s))?(?: (?:left|remaining|to go))?(?: (?:is|on|for|until|till|before|does|do|has|with|of|in))* (.+?)(?: (?:is|are|will be|be|still|yet|got|have|has|to go))*(?: (?:left|need|needs|take|takes|have|has|got|going|remaining|to go|done|ready|finished|up|over|yet|still|out|for))*$/i.exec(s)
+      || /^(?:when|at what time) (?:is|are|will|'?s|does|do) (.+?) (?:be )?(?:done|ready|finished|up|over|out|finish|end|ring|go off|due)$/i.exec(s) || /^(?:is|are) (.+?) (?:done|ready|finished|up|over)(?: yet| now)?$/i.exec(s) || /^how(?:'s| is| are) (.+?)(?: doing| coming along| coming on| getting on| going)$/i.exec(s) || /^(?:what about|how about) (.+)$/i.exec(s);
+    if (m && !IT.test(m[1]) && !/^(?:left|to go|remaining|it|the (?:drive|flight|trip|film|movie))$/i.test(m[1])) {
+      f = which(m[1], ['timer']);
+      if (f) return f.all.length > 1 && f.bare ? { first: true, run: async () => f.all.slice(0, 4).map((h) => `${cap(h.entry.name)}: ${h.entry.state()}`).join('. ') + '.' } : on(f, does('ask'));
+      if (/^(?:when|at what time)/i.test(s) && (f = which(m[1], SET))) return on(f, does('ask'));
+    }
+    // "Pause the eggs", "restart the pasta timer"
+    m = /^(pause|hold|freeze|resume|continue|unpause|restart|start over|reset) (.+?)(?: again)?$/i.exec(s);
+    if (m && !IT.test(m[2]) && (f = which(m[2], ['timer']))) return on(f, does(/^(?:pause|hold|freeze)/i.test(m[1]) ? 'pause' : /^(?:restart|start|reset)/i.test(m[1]) ? 'again' : 'go'));
+    // "The bread is out, you can stop that", "I don't need the pasta timer any more", "forget about calling Peter"
+    m = /^(.+?) (?:is|are|'s) (?:out|done|ready|finished|cooked|off the (?:stove|heat))(?: already| now)?(?:[,;.]? (?:so |and )?(?:you can |please |just )?(?:stop|cancel|end|turn off|forget|drop) (?:that|it|the timer))?$/i.exec(s);
+    if (m && !/^(?:it|that|this|is|are|what|who|when|how|everything|all)\b/i.test(m[1]) && (f = which(m[1], ['timer']))) return on(f, does('remove'));
+    m = new RegExp(`^(?:you can )?${WANT} (.+?)(?: again| then| for me| now)?$`, 'i').exec(s) || /^i (?:don't|do not|no longer) (?:need|want) (.+?)(?: any ?more| any longer| after all| now)?$/i.exec(s) || /^(?:there's )?no need for (.+?)(?: any ?more)?$/i.exec(s);
+    if (m && !IT.test(m[1]) && !/^(?:the|my) (?:timer|alarm|reminder)s$/i.test(m[1]) && !/\b(?:everything|all)\b/i.test(m[1]) && (f = which(m[1], CLOCKED)) && !(f.bare && f.all.length > 3)) {
+      if (/^(?:turn|switch) off/i.test(s) && f.all.some((h) => h.entry.kind !== 'timer')) return f.bare && f.all.length === 1 ? null : on(f, (h, test) => does(h.entry.kind === 'timer' ? 'remove' : 'pause')(h, test));
+      return on(f, does('remove'));
+    }
+    return null;
+  };
+
+  // --- what is on a list, a note, a scoreboard -------------------------------------------------
+  const score = () => {
+    const board = hand.all('counter').find((e) => (e.rows.length > 1 || /score/i.test(e.name)) && e.open);
+    if (board && /^(?:what(?:'s| is) (?:the|our) (?:score|count)|who(?:'s| is) (?:winning|ahead|leading|in the lead)|how(?:'s| is) (?:the|our) (?:score|game)|what(?:'s| is) it at)(?: now| right now)?$/i.test(s)) return { first: true, run: () => board.can.ask() };
+    let m = /^(?:(?:give |add |that's |and )?(?:an?other )?(\w+)(?: more)?(?: points?| goals?| wins?)? (?:for|to)|(?:(?:a |another |one more )?(?:point|goal|win)) (?:for|to)) (.+)$/i.exec(s), n = m && (m[1] ? amount(m[1]) : 1);
+    if (m && n) for (const e of hand.all('counter').filter((x) => x.open)) {
+      const row = e.rows.findIndex((r) => r.name && r.name.toLowerCase() === m[2].toLowerCase().replace(/^the /, ''));
+      if (row >= 0) return { run: () => e.can.count(row, /^(?:take|minus)/i.test(s) ? -n : n) };
+    }
+    m = /^(?:i|we)(?:'ve| have)?(?: already| just)? (?:did (?:my |some |the )?)?([a-z]+(?: [a-z]+){0,3}?)(?: (?:today|just now|this morning|already|tonight|earlier))*$/i.exec(s);
+    if (m) for (const e of hand.all('habits').filter((x) => x.open)) {
+      const hit = e.items.find((i) => sameDeed(m[1], i));
+      if (hit) return { run: () => e.can.done(hit) };
+    }
+    return null;
+  };
+  const until = () => {
+    const m = /^(?:how (?:many (?:more )?(?:days|weeks|nights|sleeps)|long|much longer)(?: (?:is it|are there|is there|do we have|do i have|left|to go))*(?: until| till| to| before)|when(?:'s| is)) (.+?)(?: starts| begins)?$/i.exec(s), f = m && which(m[1], ['countdown']);
+    return f && on(f, does('ask'));
+  };
+  const lists = () => {
+    let m, f;
+    const all = hand.all('list'), now = hand.latest('list'), shopping = (only) => all.find((e) => /shop|grocer/i.test(e.name) && (!only || e.items.length));
+    // "What do I need to buy", "what's on the packing list", "read the whole thing"
+    if (/^what (?:do|else do) (?:i|we)(?: still)? (?:need|have) to (?:buy|get)(?: from the (?:shop|store|supermarket))?$|^what do (?:i|we)(?: still)? need (?:from|at) the (?:shop|shops|store|supermarket)$|^what(?:'s| is) (?:there )?to (?:buy|get)$/i.test(s) && shopping(true)) return { first: true, run: () => shopping(true).can.ask() };
+    m = /^(?:what(?:'s| is| do i have| have i got| did i put)|read(?: me| out)?|tell me what(?:'s| is)) (?:left |still |written )?(?:on )?(.+?)(?: (?:again|now|so far|out|out loud|to me|back))*$/i.exec(s);
+    if (m && /\blist\b/i.test(m[1]) && !/\b(?:to[- ]?dos?|tasks?|today)\b/i.test(m[1]) && (f = which(m[1], ['list']))) return on(f, does('ask'));
+    if (now && /^read (?:me )?(?:(?:it|that|them|the (?:whole )?(?:list|thing|lot))(?: all)?|all of (?:it|them))(?: (?:out|out loud|to me|back|again))*$/i.test(s)) return { run: () => now.can.ask() };
+    // "Did I put basil on it", "is there a charger on the packing list"
+    m = /^(?:did (?:i|we|you) (?:already )?(?:put|add|have|get|write)(?: down)?|is there|are there|is|are|do (?:i|we) (?:already )?have|have (?:i|we) got|was) (?:already )?(?:any )?(.+?)(?: already)? (?:on|to|in) (it|there|that|this|(?:the|my|our) .+?|.+? list)(?: already| yet| now)?$/i.exec(s);
+    if (m && (f = /^(?:there|the list)$/i.test(m[2]) ? now && { all: [{ entry: now }] } : which(m[2], ['list']))) {
+      const e = f.all[0].entry, there = e.items.find((i) => hits(m[1], i));
+      if (f.all.length === 1 && (IT.test(m[2]) || /list|there/i.test(m[2]) || there) && telling(m[1]).length) return { first: /list/i.test(m[2]), run: async () => (hand.seen(e.id), there ? `Yes, ${small(there)} ${/s$/i.test(there) && !/ss$/i.test(there) ? 'are' : 'is'} on ${whose(e)}${e.ticked?.(there) ? ', and ticked off' : ''}.` : `No, ${m[1].replace(/^(?:the|a|an|some|any) /i, '')} ${/s$/i.test(m[1]) ? 'are' : 'is'} not on ${whose(e)}. Say “add it” if you want it there.`), then: there ? null : { add: m[1].replace(/^(?:the|a|an|some|any) /i, ''), entry: e } };
+    }
+    // From here on it is about the list just spoken of.
+    if (!now) return null;
+    if (c.missing && /^(?:(?:yes|yeah|ok(?:ay)?|sure|please|then)[, ]+)*(?:add|put) (?:it|that|them)(?: (?:on|there|on there|on it|then))*$/i.test(s)) return { run: () => c.missing.entry.can.more([cap(c.missing.add)]) };
+    // "Take the basil off again", "we don't need the milk", "no basil"
+    m = /^(?:(?:please |and )?(?:take|get|remove|cross|strike|scratch|delete|drop|leave)) (.+?) (?:back )?(?:off|out|from)(?: (?:it|there|that|the list|my list|of (?:it|there)|this))?(?: again| please| then)*$/i.exec(s) || /^(?:remove|delete|scratch|drop|cross off|take off|leave out|lose|skip) (.+?)(?: again)?$/i.exec(s) || /^(?:(?:actually )?(?:we|i) (?:don't|do not) (?:need|want)) (.+?)(?: any ?more| after all| now)?$/i.exec(t);
+    if (m && !IT.test(m[1])) {
+      const all2 = itemsOf(m[1], now);
+      if (all2) return { run: () => one(all2, (i) => now.can.drop(i)) };
+    }
+    // "I have the tomatoes", "got the milk": done, not gone.
+    m = /^(?:(?:i|we)(?:'ve| have)?(?: already| just)? ?(?:got|have|bought|found|picked up|grabbed|packed|put in|took|did)|got|bought|found|packed)(?: already)? (.+?)(?: already| now| in the (?:cart|basket|bag|trolley))?$/i.exec(s) || /^(.+?) (?:is|are) (?:done|in the (?:cart|basket|bag|trolley)|packed|sorted)(?: already| now)?$/i.exec(s);
+    if (m) {
+      const all2 = itemsOf(m[1], now);
+      if (all2) return { run: () => one(all2, (i) => now.can.done(i)) };
+    }
+    // "Make it cherry tomatoes", "not milk, oat milk", "change the eggs to six eggs"
+    const swap = change(s);
+    if (swap) {
+      const from = swap.from ? now.items.find((i) => hits(swap.from, i)) : now.items.filter((i) => telling(swap.to).some((w) => telling(i).some((h) => near(w, h)))).at(-1) || (/^(?:make (?:it|that)|i meant?|i mean)/i.test(s) && c.fresh?.(now) && now.items.length === 1 ? now.items[0] : null);
+      if (from && from.toLowerCase() !== swap.to.toLowerCase()) return { run: () => now.can.rename(from, whole(from, swap)) };
+    }
+    // "And mozzarella too", "put coffee on there as well", "oh and eggs", "don't forget the bin bags"
+    const soon = c.now() - now.at < 2 * 60e3;
+    m = /^(?:add|put|stick|write|throw|pop|get) (.+?) (?:on|to|onto|in|down)(?: (?:there|it|that|this|the list))?(?: as well| too| also)*$/i.exec(s);
+    const added = m || (soon && (/^(?:(?:oh|ah|and|also),? )*don't forget (?:the |some )?(.+)$/i.exec(s) || /^(?:(?:oh|ah),? )?(?:and|plus|also)(?: also)? (?:some |the )?(.+)$/i.exec(t) || /^(?:we|i) (?:also|still) need (?:some )?(.+)$/i.exec(s) || (ALSO.test(s) && /^(?:add )?(.+)$/i.exec(s))));
+    if (added) {
+      const what = added[1].replace(ALSO, '').replace(ALSO, '').trim(), texts = thing(what, c, now) && answers(what);
+      if (texts?.length) return { run: () => now.can.more(texts) };
+    }
+    return null;
+  };
+  const notes = () => {
+    let m = /^(?:change|make|edit|update|correct) (?:the |my |that )(?:sticky )?note(?: (?:to|say|so it says|to say|read))+ (.+)$/i.exec(s) || /^(?:the |my )?note should (?:say|read|be) (.+)$/i.exec(s), f;
+    const note = hand.all('note')[0];
+    if (m && note) {
+      const all = hand.all('note').filter((e) => e.open);
+      if (all.length < 2 || note.at) return { first: true, run: () => note.can.set(m[1].replace(/^["“'](.*)["”']$/, '$1')) };
+    }
+    m = /^(?:what does (?:the|my|that) note say|read (?:me )?(?:the|my|that) note|what(?:'s| is) on (?:the|my) note)$/i.exec(s);
+    if (m && note) return { first: !!note.open, run: () => note.can.ask() };
+    const near2 = hand.latest(), swap = near2?.kind === 'note' && change(s);
+    return swap?.from ? { run: () => near2.can.change(swap.from, swap.to) } : null;
+  };
+
+  // --- a word of what he has just written down -------------------------------------------------
+  const renamed = () => {
+    const e = hand.latest(), swap = change(s);
+    // "I meant minutes, not hours", of the timer just set
+    const unit = e?.kind === 'timer' && c.now() - e.at < 2 * 60e3 && /^(?:i (?:meant?|said) )?(second|minute|hour)s?,? not (second|minute|hour)s?$/i.exec(s);
+    if (unit) return { first: true, run: () => e.can.unit(unit[2].toLowerCase(), unit[1].toLowerCase()) };
+    if (!e || c.now() - e.at > 3 * 60e3 || !e.can.rename || !['reminder', 'todo', 'job', 'timer', 'event', 'file'].includes(e.kind)) return null;
+    const call = /^(?:call|name|rename) (?:it|that|this|the timer|the reminder)(?: to)? (.+)$/i.exec(s);
+    if (call) return { run: () => e.can.rename(call[1]) };
+    if (!swap || !swap.from) {
+      // "And also to call Paul"
+      const m = e.can.also && /^(?:and |oh and |also )+(?:also )?to ([a-z]+ .{2,60})$/i.exec(t);
+      return m ? { run: () => e.can.also(m[1]) } : null;
+    }
+    const words = e.name.split(' '), from = swap.from.split(' '), i = words.findIndex((_, k) => from.every((w, j) => words[k + j] && near(w.toLowerCase().replace(/[^\p{L}\d]/gu, ''), words[k + j].toLowerCase().replace(/[^\p{L}\d]/gu, ''))));
+    return i < 0 ? null : { run: () => e.can.rename([...words.slice(0, i), swap.to, ...words.slice(i + from.length)].join(' ')) };
+  };
+
+  /** "I got the milk already", of a thing on their own list */
+  const did = () => {
+    const m = /^(?:i|we)(?:'ve| have)? (?:already |just )?(?:got|bought|did|paid|done|finished|called|sent|fixed|picked up) (.+?)(?: already| now| today)?$/i.exec(s);
+    const hit = m && hand.find(m[1], { kinds: 'todo' }).find((h) => h.sure > 0.95);
+    return hit ? { run: () => hit.entry.can.done() } : null;
+  };
+
+  // --- "it", of the newest thing ------------------------------------------------------------------
+  const it = () => {
+    const e = hand.latest();
+    if (!e) return null;
+    const fresh = c.now() - e.at < 3 * 60e3;
+    if (/^(?:when|what time) (?:was|is|were) (?:that|it)(?: again| for| set for)*$|^(?:when|what time) (?:did i say|did you say|again)$/i.test(s) && e.can.ask && [...CLOCKED, 'event', 'countdown'].includes(e.kind)) return { run: () => e.can.ask() };
+    if (/^(?:i (?:don't|do not) (?:need|want) (?:that|it|this)(?: (?:any ?more|after all|now|one))?|(?:you can )?(?:forget|drop|scrap|cancel|delete|remove|lose) (?:about )?(?:that|it|this)(?: (?:again|one|then))*|don't(?: do (?:that|it))?|please don't|(?:no,? )?on second thought,? (?:no|don't|leave it))$/i.test(s) && fresh && e.can.remove && e.made) return { run: () => e.can.remove() };
+    if (e.can.change && fresh) { const swap = change(s) || level(s); const run = swap && e.can.change(swap, true); if (run) return { run: () => e.can.change(swap) }; }
+    if (e.kind === 'file' && /^(?:open|show me) (?:it|that)$/i.test(s) && e.can.open) return { run: () => e.can.open() };
+    if (e.can.answer) { const said = e.can.answer(s); if (said) return { first: c.now() - e.at < 90e3, run: async () => said }; }
+    return null;
+  };
+
+  return (c.running ? clocked() : clocked() || score() || until() || lists() || did() || notes() || renamed() || it()) || null;
+
+  /** Those things on the list that were named, every one of them, or null. */
+  function itemsOf(said, e) {
+    const parts = said.split(/\s*(?:,|\band\b)\s*/i).filter(Boolean), each = parts.map((p) => e.items.filter((i) => hits(p, i)));
+    const whole2 = e.items.filter((i) => hits(said, i));
+    if (whole2.length === 1) return whole2;
+    if (!each.length || each.some((x) => !x.length)) return null;
+    // Of "milk" and "oat milk", "the milk" is the one that is called just that.
+    return each.map((x, k) => (x.length === 1 ? x[0] : x.find((i) => telling(i).join(' ') === telling(parts[k]).join(' ')) || x[0]));
+  }
+  async function one(all, fn) { let said = null; for (const i of all) said = await fn(i); return said; }
+  function whole(from, { from: was, to }) {
+    if (!was) return to;
+    const at = from.toLowerCase().indexOf(was.toLowerCase());
+    return at < 0 ? to : cap(from.slice(0, at) + to + from.slice(at + was.length));
+  }
+}
+
+/** Every way to cut it in two, the longest first part first. */
+const splits = (s) => { const w = s.split(' '); return w.slice(1).map((_, i) => [w.slice(0, w.length - 1 - i).join(' '), w.slice(w.length - 1 - i).join(' ')]); };
+const NUMS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const amount = (w) => NUMS[w.toLowerCase()] || (/^\d{1,3}$/.test(w) ? Number(w) : 0);
+/** Whether these words name this thing on a list. */
+function hits(said, item) {
+  const want = telling(said), has = telling(item);
+  return want.length > 0 && want.every((w) => has.some((h) => near(w, h)));
+}
+/** "I meditated", of a habit called "Meditating" */
+const sameDeed = (said, habit) => { const a = telling(said), b = telling(habit), short = (w) => w.slice(0, Math.max(4, w.length - 3)); return a.length > 0 && b.length > 0 && a.every((w) => b.some((h) => near(w, h) || (w.length > 3 && h.length > 3 && short(w) === short(h)))); };
+const whose = (e) => (/\blist$/i.test(e.name) ? `your ${small(e.name)}` : `“${e.name}”`);
+
+/** "Not Peter, Petra", "Petra, not Peter", "change milk to oat milk", "I meant basil", "make it six eggs" @returns { from, to } or null */
+function change(s) {
+  let m = /^not (?:the |a )?(.{2,40}?)(?:,| but| -) ?(?:but )?(?:the |a )?(.{2,40})$/i.exec(s);
+  if (m) return { from: m[1], to: m[2] };
+  m = /^(?:i (?:meant?|said) |it's |it should be |make (?:it|that) )?(?:the |a )?(.{2,40}?),? (?:and )?not (?:the |a )?(.{2,40})$/i.exec(s);
+  if (m) return { from: m[2], to: m[1] };
+  m = /^(?:change|swap|replace|switch|correct|turn) (?:the |my )?(.{2,40}?) (?:to|for|with|into|by) (?:the |a )?(.{2,60})$/i.exec(s);
+  if (m && !IT.test(m[1])) return { from: m[1], to: m[2] };
+  m = /^(?:the )?(.{2,40}?) instead of (?:the )?(.{2,40})$/i.exec(s);
+  if (m) return { from: m[2], to: m[1].replace(/^(?:make (?:it|that)|put|take|use) /i, '') };
+  m = /^(?:make (?:it|that)|i meant?|i mean|it should be|that should be) (?:the )?(.{2,60}?)(?: instead)?$/i.exec(s);
+  return m ? { from: '', to: m[1] } : null;
+}
+/** "Level 4", of something that has a level in it. */
+const level = (s) => { const m = /^(?:it's |on |in |at |the )*([a-z]{3,12}) (\d{1,4}|[a-z])$/i.exec(s); return m ? { from: m[1], to: `${m[1]} ${m[2]}`, after: true } : null; };
+
+// What begins like this is a wish of its own and no thing for a list.
+const DEED = /^(?:open|close|play|pause|stop|start|set|turn|show|tell|find|search|google|send|write|make|create|remind|call me|go|switch|mute|read|what|when|where|who|why|how|is|are|do|does|did|can|could|would|will|the same|then|now|to|in|on|at|for|with|not|no|yes|that|this|it|if|also|please|delete|remove|take|move|copy|save|check|click|scroll|press|type|print|download|change|summari[sz]e|translate|minimi[sz]e|maximi[sz]e|remember|forget|undo)\b/i;
+const thing = (what, c, e) => !DEED.test(what) && what.split(' ').length < 7 && !/\b(?:timer|alarm|reminder|minutes?|hours?|o'clock|tomorrow|volume|window|tab|email)\b/i.test(what) && !c.named?.(what) && !!e;
+
+module.exports = { follow, change, more };

@@ -298,6 +298,7 @@ class Skill {
     const also = due.length ? ` I’ll also remind you: ${due.length > 3 ? `${due[0]}, and ${due.length - 1} more` : and(due)}.` : '';
     if (!left.length) return { answer: `${gone ? `Nothing more today. ${gone === 1 ? 'One thing is' : `${gone} things are`} already over.` : `Nothing on your calendar ${on(label)}.`}${also}${this.but(got)}`, known: known(`Bob told them that the calendar is empty ${on(label)}`) };
     const say = (list) => and([...list.filter((e) => e.allDay).map((e) => `${title(e.title)} all day`), ...list.filter((e) => !e.allDay).map((e) => `${e.start < now && today ? `now ${title(e.title)}, until ${clock(e.end)}` : this.time(e)}`)]);
+    this.toldOf = { at: now, events: left.slice(0, 8) }; // what "how long does it take" is about, see hand/told.js
     let answer;
     if (days === 1) {
       const shown = left.slice(0, 7);
@@ -316,6 +317,7 @@ class Skill {
     const e = got.events.find((x) => !x.allDay && x.start > now);
     if (!e) return { answer: `Nothing in the next month.${this.but(got)}` };
     this.of(e);
+    this.toldOf = { at: now, events: [e] };
     const mins = Math.round((e.start - now) / 60e3);
     return { answer: `${cap(dayName(e.start, now))} at ${this.time(e)}${mins < 90 ? `, in ${mins} minute${mins === 1 ? '' : 's'}` : ''}.${this.but(got)}`, known: known(`Bob told them their next event, ${e.n} “${cut(e.title, 60)}”`) };
   }

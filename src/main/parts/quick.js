@@ -177,6 +177,8 @@ module.exports = (ctx) => {
         // original checks, undo and follow-ups such as “add eggs” still work.
         const title = shoppingTitle(text);
         const lists = title && store()?.items.filter((w) => w.kind === 'list' && w.title.toLowerCase() === title);
+        const asked = lists?.length === 1 && /^(?:so |and )?(?:what|read|tell me)\b/i.test(text.trim()) && ctx.parts.hand?.all('list').find((e) => e.id === lists[0].id);
+        if (asked) return asked.can.ask().then((answer) => ({ answer })); // they want to hear it, the card says it as well
         if (lists?.length === 1) return ctx.parts.widgets.inside.skill.act({act:'show',ids:[lists[0].id]});
       }
       if (act === 'openScreen') {

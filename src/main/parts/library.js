@@ -34,7 +34,7 @@ module.exports = ({ app, agent, talk, settings, home, files, shell, parts, onSet
     home.open('files');
     home.tell('files', { query: text });
   };
-  const skill = filesSkill({ library, on, own, open, reveal, page, request: () => talk.request || 0 });
+  const skill = filesSkill({ library, on, own, open, reveal, page, request: () => talk.request || 0, noted: (found, act) => parts.hand?.told(found, act) });
   talk.use(skill);
   talk.on('caption', (c) => c.text && !['clear', 'stream'].includes(c.kind) && skill.heard(c.text));
   const service = (pack.library = { library, on, open, reveal, about: skill.about });
