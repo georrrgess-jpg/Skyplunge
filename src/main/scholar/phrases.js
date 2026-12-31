@@ -36,6 +36,7 @@ function years(s, now = new Date().getFullYear()) {
   return { rest: t.replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,.?!]+$/g, ''), since, until };
 }
 const many = (s) => { const m = /\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twenty)\b/i.exec(s || ''); return m ? Math.min(25, Number(m[1]) || NTH[m[1].toLowerCase()] || 20) : 0; };
+const UNREAD = /,\s*(?:let'?s say|no wait|wait|actually|sorry|i mean|or rather|(?:only|just) \w+|[\w -]{2,30} only|[\w ]{2,16} (?:is|are|will be) (?:plenty|enough|fine)|not (?:too|more|older)|nothing (?:older|before|from))\b|\b(?:since|before|after) (?:nineteen|twenty) \w+/i;
 /** Which of the ones on the list: [2], 'all', or null. */
 function which(s) {
   if (/\b(?:them|these|those|they|all(?: of (?:them|these|those))?)\b/i.test(s)) return 'all';
@@ -153,6 +154,8 @@ function understand(said, { last = false, now } = {}) {
     // “Sources”, “references” and “research” are many things; without a word of science they have to be asked for as something to find.
     if (/\b(?:sources|references|citations)\s+(?:about|on|into|by|from|regarding|concerning|related to|dealing with)\s*$/i.test(thing) && !new RegExp(`\\b${SCI}\\b`, 'i').test(thing) && (/^(?:show|list|pull up)\b/i.test(thing) || /\b(?:power|light|energy|food|water|heat|noise) sources\b/i.test(thing))) return null;
     if (/^(?:what|show|i need|i want|any|get|is there|give)/i.test(thing) && /\bresearch\s+\S+\s*$/i.test(thing) && !/\b(?:latest|newest|recent|scientific)\b/i.test(thing) && !/\bresearch papers\b/i.test(thing)) return null;
+    // "Since twenty eighteen, let's say since twenty twenty, reviews only, five is plenty": no subject any more, but a wish for somebody who hears all of it.
+    if (UNREAD.test(subject)) return null;
     return { do: 'search', query: (/\bby\s*$/i.test(thing) ? subject.replace(/\s+(?:about|on)\s+/i, ' ') : subject), since: y.since, until: y.until, limit: many(m[1]) };
   }
   return null;

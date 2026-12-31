@@ -409,7 +409,8 @@ module.exports = (ctx) => {
   }
   async function begin(tool, text, project = null, title = '') {
     if (settings.key && !settings.key()) return { answer: 'I need your OpenAI key before I can make anything. You add it in Settings; it takes about three minutes.' };
-    try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
+    // "It isn't on this PC", with its window in front: found or not, it is there, and he can do it by hand in it as before.
+    try { await craft.program(tool); } catch (e) { return !project && tool.name && String(agent.front?.()?.title || '').toLowerCase().includes(tool.name.toLowerCase()) ? null : { answer: e.message }; }
     text = text.replace(/^(?:and )?(?:meanwhile|in the meantime|at the same time|while you(?:’|')re at it)[, ]+/i, '');
     // "And also a flyer": for what, stands in the wish before.
     const near = !project && ALSO.test(text) && last(), context = near ? short(`Just before that they asked for: ${near.request || near.title}`, 300) : '';

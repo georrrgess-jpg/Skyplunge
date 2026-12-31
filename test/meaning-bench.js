@@ -69,7 +69,7 @@ async function hear(entry) {
     const how = await b.route(heard, { spoken: true });
     const ms = Number(process.hrtime.bigint() - from) / 1e6;
     // What the helpers have put in line for the mouse goes past `enqueue`.
-    for (const j of talk.jobs.list || []) if (j.text && !handed.some((h) => h.text === j.text)) handed.push({ to: 'line', text: j.text, how: '', before: '', work: j.kind || '' });
+    for (const j of talk.jobs.queue || []) if (j.text && !handed.some((h) => h.text === j.text)) handed.push({ to: 'line', text: j.text, how: '', before: '', work: j.kind || '' });
     all.push(...how.all);
     const now = lists(), log = b.log.slice(was.log), notes = agent.sideNotes.slice(was.notes);
     const line = agent.outlineFor ? agent.outlineFor(handed.filter((h) => h.to === 'model').at(-1)?.text || '') : lineOf83(handed);
