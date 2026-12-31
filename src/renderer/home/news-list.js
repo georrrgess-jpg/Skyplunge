@@ -2,6 +2,24 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'studio', page: 'studio', title: 'I make whole things for you', text: 'Say “Make a 3D fox with a red scarf” or “Make a trap beat”. I make it out of sight, look at it, improve it and show you each version.', does: 'Open Studio' },
+  { icon: 'spark', page: 'studio', title: 'Blender, from one sentence', text: 'Models, scenes, animations, and parts to print or for a game. Then say “Make the tail longer” or “Export it for Unity”. Blender has to be on your PC.', does: 'Make something' },
+  { icon: 'sound', page: 'studio', title: 'Beats and songs', text: 'A finished mix, every track on its own and MIDI, ready for FL Studio, Ableton Live or BandLab. Then try “Make the drums harder”.', does: 'Make a beat' },
+  { icon: 'panelRight', page: 'studio', title: 'Slides you want to show', text: 'Decks with real charts and speaker notes for PowerPoint, Google Slides and Canva. Try “Make slide 4 simpler”.', does: 'Make slides' },
+  { icon: 'flow', page: 'crew', title: 'An essay, a model and a beat at once', text: 'Ask for all of it in one go. I work side by side, hand one result to the next and tell you once when everything is done.', does: 'See my jobs' },
+  { icon: 'teach', page: 'skills', title: 'Watch and master', text: 'Show me a job once. I find out what changes in it and do it again with other files or names. If something has no place, I ask first.', does: 'Show me a job' },
+  { icon: 'review', page: 'studio', title: 'My own strict critic', text: 'Before I say done, I judge what I made and mend the weakest point. Ask “Be a strict critic of this essay” for your own work.', does: 'See the scores' },
+  { icon: 'aides', page: 'aides', title: 'Projects with other AIs', text: 'I pick the right AI, write the prompt, and you press send. Mark its answer and say “Take that answer” to bring it back.', does: 'Start a project' },
+  { icon: 'plug', small: true, title: 'Circuits and parts for Tinkercad', text: 'I check the circuit, draw the wiring and write the sketch, or make a part to print with its sizes.' },
+  { icon: 'clapper', small: true, title: 'Films, podcasts and Audacity', text: 'I cut your clips, clean up recordings and leave a timeline for DaVinci Resolve or Premiere.' },
+  { icon: 'photos', small: true, title: 'Posters, logos and photo edits', text: 'Designs with real layers, and photo work in Photoshop or GIMP on a copy.' },
+  { icon: 'learn', small: true, title: 'For studies and research', text: 'Notebooks with the right test, LaTeX papers, flash cards and sources that really exist.' },
+  { icon: 'ear', small: true, title: 'I know better when you mean me', text: 'I weigh what you say, what is going on and who else might be meant. When I am not sure, I ask quietly on my bar.' },
+  { icon: 'check', small: true, title: 'Fewer things forgotten', text: 'When you ask for several things in one go, I look through the list before I say done.' },
+  { icon: 'browserlink', small: true, title: 'Much surer in web pages', text: 'Forms, lists and editors take far fewer steps. The extension is new as well, so reload it once.' },
+];
+
+export const EIGHT_THREE = [
   { icon: 'guard', page: 'guard', title: 'Fewer fake pages get past me', text: 'I now know look-alike letters, made-up forms and brand names in the wrong country, and I leave real addresses alone more often.', does: 'Check a link' },
   { icon: 'keys', title: 'Your letters stay where you typed them', text: 'When you click elsewhere while I type live, I find my way back. Nothing stands there twice, and a letter that I hit by mistake comes back.' },
   { icon: 'trips', page: 'trips', title: 'Trips from more kinds of bookings', text: 'I read European dates, night flights and several legs, and ask when a date is unclear. If you like, I follow a flight until it lands.', does: 'Open Trip Keeper' },
