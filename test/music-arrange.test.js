@@ -37,6 +37,8 @@ test('length, form, only, without and parts do what they say', () => {
   assert.deepEqual(names(made({ genre: 'pop', form: 'hook 8, verse 8, hook 8' })), ['Hook', 'Verse', 'Hook']);
   assert.deepEqual(names(made({ genre: 'jazz', form: 'intro 4, head 8, wandering 8, head 8, coda 4' })), ['Intro', 'Theme', 'Solo', 'Theme', 'Outro']);
   assert.equal(made({ genre: 'lofi', form: 'loop' }).sections.length, 1);
+  const long = made({ genre: 'pop', tempo: 100, length: '2:40', form: 'intro 4, verse 8, hook 8, verse 8, hook 8, outro 4' }).seconds;
+  assert.ok(long > 125 && long < 175, `asked for 160 s, got ${long}`);
   const piano = made({ genre: 'orchestral', only: 'piano' });
   assert.ok(piano.tracks.filter((t) => t.group !== 'fx').every((t) => t.sound === 'piano'), piano.tracks.map((t) => t.sound).join());
   assert.ok(!made({ genre: 'lofi', without: 'drums' }).tracks.some((t) => t.drum));

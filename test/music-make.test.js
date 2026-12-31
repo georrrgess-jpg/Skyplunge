@@ -154,7 +154,7 @@ test('a recording that a beat should fit is listened to first', async (t) => {
   assert.match(text, /120/);
   assert.match(text, /A minor|C major/);
   assert.match(text, /A3@/);
-  assert.deepEqual(await tool.prepare({ request: 'make a beat' }), {});
+  assert.match((await tool.prepare({ request: 'make a beat' })).given, /^Drawn by lot/);
   await assert.rejects(tool.prepare({ request: 'make a beat for nowhere.wav' }), /can’t find/);
 });
 

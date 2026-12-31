@@ -73,7 +73,7 @@ const ALSO = {
   orchestral: /\bstrings?\b|\bsymphon\w*|\bbattle\b|\bboss\b|\bheroic\b|\bfantasy\b|\bfilm\b|\bwaltz\w*|\bviolins?\b|\bcello\b|\bchoir\b|\bhorror\b|\bdramatic\b|\badventure\b|\bsad\b|\bpiano\b|\bwedding\b|\bvideo ?game|\bgame\b/,
   rock: /\belectric guitars?\b|\bband\b|\bdistort\w*|\briffs?\b|\bcountry\b/, funk: /\bfunk\w*|\bgroov\w*|\bslap\b|\br ?(?:&|and|n) ?b\b/, jazz: /\bbossa\w*|\bswing\w*|\blounge\b|\bsax\w*|\bwalking bass\b|\bbig band\b|\bblues\w*/,
 };
-const chapterOf = (g) => ({ genre: g.key, when: new RegExp(`${g.is.source}|${ALSO[g.key].source}`, 'i'), text: `How ${g.key} is made: ${g.tempo[0]} to ${g.tempo[1]} bpm${g.swing ? `, swing ${g.swing}` : ''}; ${g.chords[0]}; ${g.sounds}.` });
+const chapterOf = (g) => ({ genre: g.key, when: new RegExp(`${g.is.source}|${ALSO[g.key].source}`, 'i'), text: `Usual in ${g.key}, though nobody asked for each of it: ${g.tempo[0]} to ${g.tempo[1]} bpm${g.swing ? `, swing ${g.swing}` : ''}; ${g.chords[0]}; ${g.sounds}.` });
 /** The chapters that only some wishes need, see `doing` in ../../parts/craft.js. */
 const more = [
   ...Object.values(GENRES).map(chapterOf),

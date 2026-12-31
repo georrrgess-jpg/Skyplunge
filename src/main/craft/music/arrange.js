@@ -142,17 +142,22 @@ function arrange(s, { line, progression, title = '' }) {
 
   // The parts
   const loop = /\bloop\b/i.test(`${s.form || ''} ${s.length || ''}`), asked = s.bars ? Number(s.bars) : seconds(s.length) ? Math.max(2, ((seconds(s.length) - 2) * tempo) / 60 / perBar) : loop ? 8 : ((genre.key === 'ambient' ? 110 : 80) * tempo) / 60 / perBar;
+  /** What is left over goes to the longest parts, what is too much comes off them. */
+  const sum = (f) => f.reduce((a, x) => a + x.bars, 0), evenOut = (near4) => {
+    for (let i = 0, by = near4 < 14 ? 2 : 4; i < 40 && Math.abs(sum(form) - near4) >= by; i++) { const more = sum(form) < near4, order = more ? ['verse', 'hook', 'bridge'] : ['build', 'intro', 'verse', 'hook', 'outro'], f = order.map((p) => form.filter((x) => x.part === p && (more ? x.bars < 16 : x.bars > (p === 'hook' ? by : 2)))).find((x) => x.length)?.sort((a, b) => (more ? a.bars - b.bars : b.bars - a.bars))[0]; if (!f) break; f.bars += more ? by : -by; }
+  };
   let form = [...String(Array.isArray(s.form) ? s.form.map((f) => (isMap(f) ? `${f.name} ${f.bars || ''}` : f)).join(' ') : s.form || '').toLowerCase().matchAll(/\b([a-z]+)[\s-]*(\d+)?\b/g)].map((m) => ({ part: Object.hasOwn(PART, m[1]) ? PART[m[1]] : /^(?:bars?|and|then|of|x|the|loop|with|a)$/.test(m[1]) ? '' : 'verse', bars: Number(m[2]) || 0 })).filter((x) => x.part);
   if (loop && !form.length) form = [{ part: 'hook', bars: Math.max(4, Math.round(asked / 4) * 4) }];
   if (form.length) { // sizes that are not said come from the length, if there is one
     const open = form.filter((f) => !f.bars), said = form.reduce((a, f) => a + f.bars, 0), usually = open.reduce((a, f) => a + SIZE[f.part], 0), k = s.length || s.bars ? Math.max(0.5, (asked - said) / Math.max(1, usually)) : 1;
     for (const f of open) f.bars = Math.max(2, Math.round((SIZE[f.part] * k) / 4) * 4);
+    // Bars that they counted wrong for the length that was asked for.
+    if (s.length && !loop && Math.abs(sum(form) - asked) > asked * 0.2) evenOut(Math.round(asked / 2) * 2);
   } else {
-    const forms = FORMS.map((f) => f.split(' ').map((x) => ({ part: x.replace(/\d+/, ''), bars: Number(/\d+/.exec(x)[0]) }))), sum = (f) => f.reduce((a, x) => a + x.bars, 0), near4 = asked < 14 ? Math.max(2, Math.round(asked / 2) * 2) : Math.round(asked / 4) * 4;
+    const forms = FORMS.map((f) => f.split(' ').map((x) => ({ part: x.replace(/\d+/, ''), bars: Number(/\d+/.exec(x)[0]) }))), near4 = asked < 14 ? Math.max(2, Math.round(asked / 2) * 2) : Math.round(asked / 4) * 4;
     const least = Math.min(...forms.map((f) => Math.abs(sum(f) - near4)));
     form = pick('form', forms.filter((f) => Math.abs(sum(f) - near4) <= (near4 >= 32 ? Math.max(4, least) : least))).map((x) => ({ ...x }));
-    // What is left over goes to the longest parts, what is too much comes off them.
-    for (let i = 0, by = near4 < 14 ? 2 : 4; i < 40 && Math.abs(sum(form) - near4) >= by; i++) { const more = sum(form) < near4, order = more ? ['verse', 'hook', 'bridge'] : ['build', 'intro', 'verse', 'hook', 'outro'], f = order.map((p) => form.filter((x) => x.part === p && (more ? x.bars < 16 : x.bars > (p === 'hook' ? by : 2)))).find((x) => x.length)?.sort((a, b) => (more ? a.bars - b.bars : b.bars - a.bars))[0]; if (!f) break; f.bars += more ? by : -by; }
+    evenOut(near4);
   }
 
   // Who plays
