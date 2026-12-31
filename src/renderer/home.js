@@ -5,6 +5,7 @@
 //   ui                the helpers of home/kit.js
 //   go(page, part)    opens another page, at the element with that id, or with { find: words } in its search, or { open: key }
 //   ask(page, name, data)  as call, but of another page's part
+//   pages             the names of all pages that this Bob has, whether or not they stand in the list at the side
 //   open              the key of what is to be open on it at once, when one comes back to that
 //   state             local to this visit, restored with Back and Forward, never written to disk
 //   detail({ title, key, close, open })  something is open on the page now, such as one of many: it gets a step of its own
@@ -309,7 +310,7 @@ async function loadPage(page, part, to) {
       el.dataset.area = name;
       const { mount } = await moduleOf(page);
       if (mine !== asked) return false;
-      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: headOf(page) }, go, ask, state, back: () => mine === asked && step(-1),
+      left = await mount(el, { call: (what, data) => ask(name, what, data), on: (fn) => ears.push(fn), ui: { ...ui, head: headOf(page) }, go, ask, state, pages: there.map((p) => p.name), back: () => mine === asked && step(-1),
         recent: name === 'start' ? startRecent : undefined, overview: page.house || name === 'start' ? overview(name) : undefined,
         appearance: () => firstLook.then(() => currentLook),
         open: part?.open ?? trail.all[to]?.key ?? null, detail: (d) => mine === asked && (placed ? detail(name, d) : (early = d)) });
