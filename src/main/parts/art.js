@@ -213,6 +213,7 @@ module.exports = (ctx) => {
   });
   /** A picture let go over his bar or his board. The bytes say what it is, not the page. */
   function dropped({ name, image } = {}) {
+    if (ctx.parts.lacking?.took()) return; // it was the answer to “which photo?”
     const bytes = Buffer.from(String(image || '').split(';base64,')[1] || '', 'base64'), kind = kindOf(bytes), called = String(name || '').replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 80) || 'your picture';
     if (!kind) return talk.emit('caption', { kind: 'done', text: `I can’t open ${called} as a picture. A JPG or PNG up to 40 MB works.`, voice: '' });
     try {

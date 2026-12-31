@@ -25,6 +25,9 @@ function asker(root) {
     moment = begun = null;
     const b = await everyone(t, options), { jobs } = b.talk, { craft } = b.parts, aside = jobs.aside.bind(jobs);
     jobs.aside = (text, x = {}) => (list.push(x.mark?.tool || x.kind || (x.work ? 'web' : 'think')), aside(text, x));
+    // No file of theirs lies here, so he asks which one before he begins. Whose question it is, is known all the same.
+    const { lacking } = b.parts, before = lacking?.before;
+    if (lacking) lacking.before = async (tool, ...more) => { const got = await before(tool, ...more); if (lacking.open?.kind === 'file' && got) list.push(tool.key), (list.asked = true); return got; };
     if (craft) craft.craft.finder.where = async () => null; // whatever is on this computer: with the program the job would be told as well
     if (now) {
       const [title, text, ext] = MADE[now.tool];
@@ -44,7 +47,7 @@ function asker(root) {
     [moment, begun] = [m && { how: m[1], tool: m[2] }, list];
     const got = await ask(t, m ? line.slice(m[0].length) : line), last = got.all.at(-1);
     // The hand behind the windows is only the way there, see ./all-parts.js; what it was given says more.
-    const who = [got.who === 'web' && list.length && list[0] !== 'web' ? got.all.find((x) => x === 'crew') || '' : got.who, ...list, /^(?:agent|question)$/.test(last) ? last : ''];
+    const who = [list.asked && got.who === 'craft' ? '' : got.who === 'web' && list.length && list[0] !== 'web' ? got.all.find((x) => x === 'crew') || '' : got.who, ...list, /^(?:agent|question)$/.test(last) ? last : ''];
     return { who: [...new Set(who.filter(Boolean))].join('+') || 'nobody', said: got.said, asks: got.asks };
   };
 }

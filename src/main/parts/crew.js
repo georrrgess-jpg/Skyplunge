@@ -580,9 +580,20 @@ module.exports = (ctx) => {
     for (const p of local) if (parts.some((x) => x.after.includes(p.n))) {
       gates.set(p.n, { id: `local-${jobs.next++}`, title: 'An earlier shortcut', delegated: true });
     }
+    // One of them may need a program that is not here, or a file that nobody has named: that is asked, and the others go on.
+    let lack = null, without = null;
+    for (const p of parts) {
+      if (!p.kind.startsWith('craft:') || p.after?.length || parts.some((x) => x.after?.includes(p.n))) continue;
+      const rest = parts.filter((x) => x !== p), tool = ctx.parts.craft?.craft.tools.get(p.kind.slice(6)), lead = rest.length ? `I’ll do the rest: ${rest.map((x) => `“${short(x.title || x.text, 44)}”`).join(', ')}.` : '';
+      if (!tool || !(lack = await ctx.parts.lacking?.before(tool, p.text, p.title, lead))) continue;
+      without = p;
+      break;
+    }
+    if (epoch !== talk.epoch || !talk.active) return Object.assign([], { said: [] });
     // A local split must keep “while I work” even when a step falls back to the mouse.
-    const list = dispatch(parts.filter((p) => p.kind !== 'now'), text, !background, gates, group);
+    const list = dispatch(parts.filter((p) => p.kind !== 'now' && p !== without), text, !background, gates, group);
     list.said = [];
+    list.lack = lack;
     for (const p of local) {
       if (epoch !== talk.epoch || !talk.active) break;
       const gate = gates.get(p.n);
@@ -607,6 +618,7 @@ module.exports = (ctx) => {
   }
 
   function reportStart(list, describe) {
+    if (list.lack && !list.blocked) return { ...done(list.lack.answer), ...list.lack };
     if (!list.blocked) return done(describe(list));
     const reason = 'I couldn’t confirm a step. I stopped the work that depended on it.';
     return { ...done(reason), ok: false, reason, retryBlocked: true };

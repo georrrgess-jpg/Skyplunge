@@ -363,8 +363,10 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       await ready();
       if (!chosen) return await home().ask('crew', 'start', { text: said }), { elsewhere: !jobs.asides.some((j) => j.kind === 'craft'), ...(await view()) };
       await craft.program(chosen);
+      const whole = from ? said : await (ctx.parts.lacking?.onPage(chosen, said) ?? said);
+      if (!whole) return view(); // they closed the window for the file
       if (like) start(chosen.key, `${sentence(from.brief || from.request)}\n${said}`, { carry: `[It should be in the manner of “${from.title}”, which was made before, but a new thing of its own. The source of that one:\n${String(from.source || '').slice(0, 24000)}\n]` });
-      else follow(start(chosen.key, said, { project: project ? from.id : '' }), said, tool);
+      else follow(start(chosen.key, whole, { project: project ? from.id : '', ...(whole !== said && { title: cut(said, 60) }) }), said, tool);
       return view();
     },
     /** Another round for something that is not perfect yet, with what was found wrong and as strict as it goes. */

@@ -12,14 +12,20 @@ Tried in the real program (Electron on Linux, no real key, the model played by a
 7. **“Open it”** right after something was ready cost a request and a look at the screen. Now it opens.
 8. “I couldn’t get it to work. I tried it several ways.” named no way on; it does now. Two full stops in a row are gone.
 
+## Mended afterwards: one question before any promise (`src/main/parts/lacking.js`, `test/lacking.test.js`)
+- **A program is missing.** “Blender isn’t on this PC. It’s free at blender.org. Shall I show it as a hologram?”, with a button. “Yes”, “the hologram” and “it’s installed now” work by voice, and after the last he looks again and goes on with the same wish. “Make a part to print” stands beside it for things, not for animals, people or scenes: his workshop builds from plain shapes. If the wish is one that his own workshop takes anyway, such as a phone stand, it just makes it. Without GIMP he offers his own darkroom, only where that understands the wish.
+- **He doesn’t know which file.** “Which recording? The newest is “Interview.m4a”. You can also drop it on me.” Buttons: that file, or choose one. Selecting it and saying “this one” works too. The same wish then goes on with the file. It holds for sound, film, photos in GIMP, notes for Anki cards, “judge this”, and for a bare “edit my photo” or “make a video” with nothing in front.
+- In the Studio the window for the file opens at once, as they have just pressed a button there.
+- Of several wishes only the one with something missing is asked about; the others begin.
+- A tool says what it needs with `needs` and `without`, see `src/main/craft/lacks.js`; a new tool gets the question for nothing.
+- Buttons under answers of private skills never reached the bar (`privateRequest` in `src/main/session.js`). They do now, which is also new for other everyday skills.
+- Not tried: the file window and dropping in real Windows. With two things missing in one sentence he asks about the first; the second fails with the old sentence.
+
 ## Not mended, the worst first
-1. **The best-known example is a dead end without Blender.** “Make me a 3D fox” ends with “It’s free at blender.org”. He could offer the hologram or a part to print, both without Blender. Which one is a decision for the owner.
-2. **An update tells nobody of the Studio.** “What’s new” still speaks of 8.3 and shows 8.3.0, and the Studio is the second tab of Workshop. It has to be the first thing in the news before publishing.
-3. **Work on a file that he doesn’t know yet fails instead of asking.** “Cut the silence out of my recording”: first “I’ll make it”, then “I couldn’t finish … I can’t tell which clips you mean” (a sound, and he speaks of clips). One question with a button to choose the file would do. It also stands under “Needs you” on Start.
-4. “Make a video” and “edit my photo”, with nothing chosen, go to the hand on the screen, which looks at the desktop for money.
-5. “How long will it take?” has no number the first times: “thinking it through, just begun”. Nothing is said of the usual cost either.
-6. On the smallest window the stage and the buttons of a running job still lie under its picture.
-7. When Bob quits, `src/main/screen.js:25` can throw “Object has been destroyed” into the log.
+1. **An update tells nobody of the Studio.** “What’s new” still speaks of 8.3 and shows 8.3.0, and the Studio is the second tab of Workshop. It has to be the first thing in the news before publishing.
+2. “How long will it take?” has no number the first times: “thinking it through, just begun”. Nothing is said of the usual cost either.
+3. On the smallest window the stage and the buttons of a running job still lie under its picture.
+4. When Bob quits, `src/main/screen.js:25` can throw “Object has been destroyed” into the log.
 
 ## In good order
 - All tried settings from 8.3 (pace, voice, mouse, look, size of ink, limit, doze, approval) are kept; 9.0 only adds some.
@@ -30,4 +36,5 @@ Tried in the real program (Electron on Linux, no real key, the model played by a
 - Pass: the new file, crew, craft, studio (with its 13 in a browser), self, routes, browser link, home pages, understood.
 - Fail in the joined branch without my changes too: `test/blind-wishes.test.js` “the parts are all that is to be done”; `test/blind.test.js` is a script that wants a file, but its name lets `npm test` start it.
 - Still fails from the earlier report: `test/call.test.js` “without access it says so once” (a follow-up question gets “was that for me?”). The one in `test/master.test.js` passes now. `fz1.json` to `fz5.json` are still in the main folder.
+- After the second round: `test/lacking.test.js` and the files nearest to it pass. The whole suite was begun and cut off by the clock after about 1,860 tests, in the order of their names up to “detective”; all that failed there are the detective tests, as the SQLite on the machine used is too old for them (“can’t lock the query”).
 - Not tried: Windows itself, real voices, real answers of a model, a screen reader.

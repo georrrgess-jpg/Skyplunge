@@ -79,6 +79,7 @@ module.exports = {
   sure: true,
   follows: (text, made) => wishes.followsAudio(text, made),
 
+  needs: (o) => require('../film/media').lacks('audio', o),
   async prepare({ request, given, after = [], project, dir, signal, step, run, ask, files, hear }) {
     step('Finding the recording');
     let old = [];
