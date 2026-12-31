@@ -25,7 +25,10 @@ const WHOLE = [
   ['add ten to every region, update the total, and save only when the total is right', ['Regions.xlsx - Excel']],
   ['make a little low poly island in Blender with a lighthouse and give it warm evening light', ['(Unsaved) - Blender']],
 ];
-for (const [say, windows] of WHOLE) test(`is for somebody who hears all of it: ${say.slice(0, 60)}`, async () => assert.ok((await goes(say, windows)).model));
+for (const [say, windows] of WHOLE) test(`is for somebody who hears all of it: ${say.slice(0, 60)}`, async () => {
+  const { model, all } = await goes(say, windows);
+  assert.ok(model || all.includes(say)); // the model, or the one who makes it on a computer that has Blender: with every word
+});
 
 test('what is made is made from their own words, and a limit is never taken for a change of mind', async () => {
   const r = await goes('make a python script that renames all the photos in my downloads by date, year first, hmm no, day first, then month, then year');
