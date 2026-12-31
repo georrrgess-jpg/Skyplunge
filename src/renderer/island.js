@@ -760,12 +760,15 @@ function render() {
   if (before) $('lastWords').textContent = before.words.split('\n')[0];
   if (task) $('wish').textContent = task;
   $('guideBack').hidden = !guide?.back;
+  // What the answer shows of a job needs no row of its own above it. Once the answer is gone, the row is there again.
+  const told = new Set((shown && free && reply?.card?.type === 'jobs' ? reply.card.items : []).map((i) => i.id && String(i.id)).filter(Boolean));
+  for (const li of $('jobList').children) li.hidden = told.has(li.children[1].dataset.job);
   const blocks = {
     wish: listed && !!task && task !== line.textContent,
     guide: !!guide && free,
     plan: listed,
     whole: cut && (!listed || line.textContent === task),
-    jobs: $('jobList').children.length > 0 && free && !deck.has() && (hovering || tracking || now < jobsUntil),
+    jobs: [...$('jobList').children].some((li) => !li.hidden) && free && !deck.has() && (hovering || tracking || now < jobsUntil),
     sky: !!sky && free,
     fresh: fresh && free,
     caption: shown && free && !(stopped && !all && !acts.length && !reply.card && reply.words === 'Stopped.'),

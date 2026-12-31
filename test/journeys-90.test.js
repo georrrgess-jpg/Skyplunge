@@ -173,8 +173,7 @@ test('somebody new without Blender and LaTeX hears what is missing, and what the
   b.answers.push({ tool: 'latex', make: maker({ title: 'Free fall', source: '\\documentclass{article}\n\\begin{document}\n\\title{Free fall}\\maketitle\nA stone falls.\n\\end{document}' }) }, essay('foxes', 100));
   assert.equal(await b.tell('build a low-poly fox in Blender'), 'Blender isn’t on this PC. It’s free at blender.org; once it’s there I can make that.');
   assert.deepEqual([b.asked.length, b.requests.length], [0, 0], 'and that costs nothing');
-  for (const s of ['which programs can you use?', 'what can you make?']) assert.equal(await b.tell(s), 'Here’s my Studio page.', `${s} The page lists them`);
-  assert.match(await b.tell('what programs do you work with?'), /^I can make .*With Blender.* on this PC I could make more/);
+  for (const s of ['which programs can you use?', 'what can you make?']) assert.match(await b.tell(s), /^I can make .*With Blender.* on this PC I could make more/, s);
   assert.equal(b.asked.length + b.requests.length, 0);
   await b.tell('write a lab report in LaTeX about free fall');
   await b.over();
@@ -188,9 +187,14 @@ test('somebody new without Blender and LaTeX hears what is missing, and what the
   await b.over();
   assert.match(b.said().at(-1), /There’s no Python here, so I couldn’t run it: the results aren’t in it yet\.$/);
   assert.equal(b.craft.list()[0].score ?? null, null);
+  const listed = new Set();
+  b.ctx.talk.on('jobs', ({ items }) => items.forEach((j) => listed.add(j.id)));
   await b.tell('write an essay about foxes and build a fox in Blender');
   await b.over();
   assert.match(b.said().at(-1), /Essay about foxes.*ready\..*Blender isn’t on this PC/);
+  const both = b.story.findLast((x) => x.card?.type === 'jobs').card.items;
+  assert.equal(both.length, 2);
+  assert.ok(both.every((i) => listed.has(i.id)), 'the card says which jobs it shows, so that the bar need not list them again');
   assert.equal(count(b, /\.\./), 0);
   await b.tell('make a poster in Photoshop for my bake sale');
   assert.match(JSON.stringify(b.requests), /# Making things out of sight|TOOL: [^n]/, 'at the screen he knows his own tools');

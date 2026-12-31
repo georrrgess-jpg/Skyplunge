@@ -61,3 +61,4 @@ that never ran (no Python) no longer get the 8.6 their writer gave them.
   `detective` (fails here on the shared branch as well) seven tests had failed. One was a real fault (Critic mode twice in Settings).
   All seven pass when run again; four of them were only run again, not looked into. After the last merge these are green: journeys,
   crew, together, craft, LaTeX, scholar, ops, times, office, saved, during, blind, code-precise, home-pages, addressed.
+- Mended last: while the answer of the bar shows finished jobs as a card, the list above it leaves them out; it has them again once the answer is closed.
