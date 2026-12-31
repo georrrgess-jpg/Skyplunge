@@ -13,16 +13,16 @@ test.before(() => {
 });
 test.after(() => browser?.close());
 
-const CALM = /^(?:tasks)-/;
+const CALM = /^(?:tasks|widget)-/;
 const GOES_ON = /-(?:delete|clear|job-.*|rings)$/; // a clock or the time to undo runs on in it
-const PASSES = /-job-ends$/; // a card goes over the others to its new place
+const PASSES = /-(?:job-ends|look|look-ends)$/; // a card goes over the others to its new place, a sheet is uncovered row by row
 const names = Object.keys(CASES).filter((n) => CALM.test(n));
 for (const name of names) test(`calm: ${name}`, async (t) => {
   if (!browser) return t.skip(why);
   const last = Math.max(0, ...[CASES[name][3]?.again || []].flat(2).filter(Number.isFinite)) * 16.7; // when something else happens on the way
   const ms = (/tick/.test(name) ? 860 : 440) + last, r = await film(browser, t, name, { frames: Math.round(ms / 16.7) + 6 }), told = (l) => l.slice(0, 4).map((x) => `${x.at} ms ${x.name} ${x.way || ''}`);
   assert.deepEqual(r.errors, []);
-  if (PASSES.test(name)) r.popOut = r.popOut.filter((x) => x.way !== 'covered');
+  if (PASSES.test(name)) for (const k of ['popIn', 'popOut']) r[k] = r[k].filter((x) => x.way !== 'covered');
   for (const k of ['popIn', 'popOut', 'jumps', 'cuts', 'spill']) assert.deepEqual(told(r[k]), [], `${name} ${k}`);
   assert.ok(r.kick <= 0.25, `${name}: ${r.kick} of the way in one picture (${r.quickest})`);
   if (!GOES_ON.test(name)) assert.ok(r.ms <= ms, `${name}: ${r.ms} ms`);

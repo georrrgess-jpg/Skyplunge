@@ -220,8 +220,10 @@ export function scene(container, parts = [], { y = 8 } = {}) {
 // --- what leaves: a copy that nobody can touch ----------------------------------------------------------
 const layers = new WeakMap(); // the box it lies over -> the layer
 const cuts = (el) => { const s = getComputedStyle(el); return s.overflowX !== 'visible' || s.overflowY !== 'visible'; };
-const rectOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
-const inView = (r, by = 0) => r.y < innerHeight + by && r.y + r.h > -by && r.x < innerWidth + by && r.x + r.w > -by;
+/** Where it is seen, in its own px: those of a widget that is shown larger are larger, and so are all that it is moved by. */
+export const rectOf = (el) => rectIn(el.getBoundingClientRect(), el.currentCSSZoom || 1);
+const rectIn = (r, z) => ({ x: r.left / z, y: r.top / z, w: r.width / z, h: r.height / z, z });
+const inView = ({ x, y, w, h, z = 1 }, by = 0) => y * z < innerHeight + by && (y + h) * z > -by && x * z < innerWidth + by && (x + w) * z > -by;
 const visible = (el) => el.isConnected && (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : !!el.offsetParent);
 const hostOf = (el) => el.closest('[data-leaving]') || holderOf(el);
 function holderOf(el) {
@@ -285,8 +287,8 @@ function goesAlong(g) {
 /** Shows a copy and lets it fade. @param y how far it goes meanwhile */
 function away(copy, { time = 130, y = 0 } = {}) {
   if (!copy) return null;
-  const { node, rect, host, chain, shells } = copy, layer = layerOf(host), base = layer.getBoundingClientRect();
-  Object.assign(node.style, { left: px(rect.x - base.left), top: px(rect.y - base.top) });
+  const { node, rect, host, chain, shells } = copy, layer = layerOf(host), base = rectOf(layer);
+  Object.assign(node.style, { left: px(rect.x - base.x), top: px(rect.y - base.y) });
   let top = node; // in empty shells of what it stood in, so that it keeps its look
   for (const [i, e] of chain.entries()) {
     const shell = shells[i];
@@ -340,22 +342,22 @@ export function swapText(el, words, { still = false } = {}) {
 }
 /** Each figure that is another one comes up from below while the one before it goes. The true one is in the page all the time. */
 function roll(el, before, rolling) {
-  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), found = [], room = el.getBoundingClientRect(), all = [];
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), found = [], room = rectOf(el), all = [];
   for (let at = 0; walk.nextNode();) {
     const n = walk.currentNode;
     for (let i = 0; i < n.data.length; i++, at++) if (n.data[i] !== before[at]) found.push([n, i, before[at], at]);
   }
-  const host = hostOf(el), layer = layerOf(host), base = layer.getBoundingClientRect(), lay = new Map();
+  const host = hostOf(el), layer = layerOf(host), base = rectOf(layer), lay = new Map();
   for (let e = el; e && e !== host; e = e.parentElement) lay.set(e, rectOf(e));
   rolls.set(el, new Map());
   for (const [node, i, was, place] of found.slice(0, 6)) {
     const range = document.createRange();
     range.setStart(node, i);
     range.setEnd(node, i + 1);
-    const r = range.getBoundingClientRect(), look = getComputedStyle(node.parentElement), h = r.height;
-    if (!r.width || r.right > room.right + 1) continue;
+    const r = rectIn(range.getBoundingClientRect(), room.z), look = getComputedStyle(node.parentElement), { h } = r;
+    if (!r.w || r.x + r.w > room.x + room.w + 1) continue;
     const box = document.createElement('span'), [a, b] = [was, node.data[i]].map((d) => Object.assign(document.createElement('span'), { textContent: d }));
-    box.style.cssText = `position:absolute;left:${px(r.left - base.left)};top:${px(r.top - base.top)};width:${px(r.width)};height:${px(h)};overflow:hidden;font:${look.font};letter-spacing:${look.letterSpacing};line-height:${px(h)};color:${look.color};font-variant-numeric:${look.fontVariantNumeric}`;
+    box.style.cssText = `position:absolute;left:${px(r.x - base.x)};top:${px(r.y - base.y)};width:${px(r.w)};height:${px(h)};overflow:hidden;font:${look.font};letter-spacing:${look.letterSpacing};line-height:${px(h)};color:${look.color};font-variant-numeric:${look.fontVariantNumeric}`;
     for (const s of [a, b]) s.style.cssText = 'position:absolute;inset:0';
     box.append(a, b);
     layer.append(box);
@@ -365,7 +367,7 @@ function roll(el, before, rolling) {
     rolls.get(el).set(place, b);
     travel(b, { x: 0, y: h * 0.6, s: 0 });
     fade(b, 0, null, { time: 160 });
-    goesAlong({ node: box, el, rect: { x: r.left, y: r.top, w: r.width, h }, lay, y: 0 });
+    goesAlong({ node: box, el, rect: r, lay, y: 0 });
     all.push({ box, show: cover(range) });
   }
   const end = () => {
@@ -459,6 +461,7 @@ function opened(el, below, next, by) {
 export function within(el, rect, box, to, { pseudo = '', radius = 0, only = SIDES } = {}) {
   clips.get(el)?.cancel();
   clips.delete(el);
+  if (['running', 'paused'].includes(gaps.get(el)?.playState)) return; // it comes up in a gap, which is never wider than the box
   const r = boxes.get(box)?.[pseudo], own = over(ways.get(el)) ? null : ways.get(el);
   if (over(r) || !can(el)) return;
   const t0 = own ? spent(own) / 1000 : 0, side = (k, n) => (only.includes(k) ? px(n) : '-300px');
@@ -587,8 +590,8 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
   const grab = (els) => {
     caught = new Map();
     for (const el of els) {
-      const on = stateOf(el), box = stretched(el, '::before');
-      if (on || box) caught.set(el, { on, box });
+      const on = stateOf(el), box = stretched(el, '::before'), gap = ['running', 'paused'].includes(gaps.get(el)?.playState);
+      if (on || box || gap) caught.set(el, { on, box, gap });
       if (on) halt(el), stopped.set(el, on);
       gaps.get(el)?.cancel(); // the gap it came up in is another one now
       if (box) unstretch(el, '::before');
@@ -666,9 +669,11 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
         }
       });
       const pushed = moves.filter(([n]) => n.off.y < -4 && !less && !(cross && row(n.el))).map(([n]) => n);
+      const under = (n) => pushed.filter((m) => m.up === n.up && m.y >= n.y + n.h - 1 && m.x < n.x + n.w && m.x + m.w > n.x).sort((a, b) => a.y - b.y)[0];
+      for (const n of now.values()) if (at.get(n.el)?.gap && under(n)) opened(n.el, n.y + n.h - under(n).y, under(n), by); // still coming up in one
       fresh.forEach((n, i) => {
         if (!inView(n, 200)) return;
-        const next = pushed.filter((m) => m.up === n.up && m.y >= n.y + n.h - 1 && m.x < n.x + n.w && m.x + m.w > n.x).sort((a, b) => a.y - b.y)[0];
+        const next = under(n);
         if (next) opened(n.el, n.y + n.h - next.y, next, by); // it is seen as far as the gap is open
         const box = now.get(n.up), grown = !next && !less && box?.ground && old.has(box.id) && stretched(box.el, '::before')?.h < -4;
         const on = at.get(n.el)?.on, still = less || (cross && row(n.el)), delay = still || on ? 0 : opens ? 40 + Math.min(120, i * 25) : 40;

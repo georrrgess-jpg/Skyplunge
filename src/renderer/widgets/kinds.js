@@ -6,6 +6,7 @@
 // Everything shown goes in as text, never as HTML.
 import { h, icon as draw } from '../home/kit.js';
 import { ICONS } from '../icons.js';
+import { TIME, play } from '../motion.js';
 import { cards, chooser, progress, table, weather } from './makers.js';
 import { clips, convert, month, pc } from './shelf.js';
 import { whole } from './places.js';
@@ -331,7 +332,10 @@ function note(ctx) {
     e.stopPropagation();
   });
   return { el, write: () => ctx.type(box), set(w) {
-    if (!wait && box.value !== w.data.text) box.value = w.data.text;
+    if (!wait && box.value !== w.data.text) {
+      if (id === w.id) play(box, [{ opacity: 0.2 }, { opacity: 1 }], { time: TIME.move }); // other words: they come up, and do not just stand there
+      box.value = w.data.text;
+    }
     if (id !== w.id) (id = w.id), requestAnimationFrame(grow);
     grow();
   } };

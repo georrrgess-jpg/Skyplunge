@@ -5,6 +5,8 @@ import { h } from './home/kit.js';
 import { chime } from './chime.js';
 import { ease, lasts, onEase } from './ease.js';
 import { say } from './live.js';
+import { play, swapText } from './motion.js';
+import { sheet as glassy } from './sheet.js';
 import { dress, fit, frame, icon, zoomOf } from './widgets/kinds.js';
 import { lookSheet } from './widgets/look.js';
 import { GAP, EDGE, COLUMN, meet, snapped, onGrid, clear, columns, pulled } from './widgets/places.js';
@@ -45,7 +47,7 @@ function make(w) {
   title.title = 'Double-click or press F2 to rename';
   head.setAttribute('aria-keyshortcuts', 'F2');
   el.classList.add('coming');
-  const card = { el, kind, w, timer: 0, open: null };
+  const card = { el, kind, w, timer: 0, open: null, ...soft(el, w.kind) };
   const raise = () => (el.style.zIndex = String(++top));
   raise();
   el.addEventListener('pointerdown', raise, true);
@@ -56,13 +58,16 @@ function make(w) {
     if (!['score', 'music', 'timer', 'weather'].includes(what) && (what !== 'pick' || card.w.data.stay)) offer(`${card.w.title} is put away`, card.w.id);
   }
   function sheet() {
-    if (card.open) {
-      card.open.remove();
-      card.open = null;
-    } else {
-      card.open = lookSheet(card.w, env, act);
-      head.after(card.open);
-    }
+    move(() => {
+      if (card.open) {
+        card.open.remove();
+        card.open = null;
+      } else {
+        card.open = lookSheet(card.w, env, act);
+        head.after(card.open);
+      }
+      again(card);
+    });
     paint.setAttribute('aria-expanded', String(!!card.open));
     report();
   }
@@ -116,7 +121,7 @@ function make(w) {
   };
   card.set = (next) => {
     card.w = next;
-    if (title.textContent !== next.title) title.textContent = next.title;
+    swapText(title, next.title, { still: !card.placed });
     el.setAttribute('aria-label', next.title);
     head.setAttribute('aria-label', `${next.title}. The arrow keys move it. F2 renames it.`);
     dress(el, next.look, !isLight());
@@ -138,6 +143,43 @@ function make(w) {
   }, lasts(14000));
   return card;
 }
+
+// --------------------------------------------------------------------- in motion ---
+/** What of a card moves by itself. The lines of a list slide apart and together; of the others the content is one thing. */
+function soft(el, kind) {
+  const body = el.querySelector('.w-body'), LINES = { list: '.w-bar, .w-items > li, .w-add', habits: '.w-body > div > *, .w-body > div > * > li', clips: '.w-clips > *' }[kind] || '.w-body > div > *';
+  const panel = glassy(el, {
+    moves: true, loose: [body, ...body.querySelectorAll('.w-items, .w-clips')], typed: false, frame: (x) => x.matches('.w-head, .w-body'), row: (x) => !x.matches('.w-look'),
+    rows: () => [...el.querySelectorAll(`.w-head, .w-mark, .w-title, .w-look, .w-body, ${LINES}`)],
+  });
+  return { panel };
+}
+let changing = false;
+/** Whatever may change the size or the place of a card is done in here: they all go there together, and what is in them with them. */
+function move(change) {
+  if (changing) return change();
+  changing = true;
+  const all = [...cards.values()].filter((c) => c.up && !c.gone && c !== moving?.card && c !== pulling);
+  try {
+    for (const c of all) c.panel.hold();
+    const before = all.map((c) => [zoomOf(c.el), c.el.getBoundingClientRect()]), out = change();
+    all.forEach((c, i) => {
+      if (c.gone || !c.el.isConnected) return;
+      const [z, r] = before[i], now = zoomOf(c.el);
+      if (z === now) return c.panel.go();
+      c.panel.show(); // larger or smaller as a whole, letters and all: like a picture that is brought nearer
+      const to = c.el.getBoundingClientRect(), origin = { transformOrigin: '0 0' };
+      play(c.el, [{ ...origin, transform: `translate(${(r.x - to.x) / now}px, ${(r.y - to.y) / now}px) scale(${r.width / to.width}, ${r.height / to.height})` }, { ...origin, transform: 'none' }]);
+    });
+    return out;
+  } finally {
+    changing = false;
+    for (const c of cards.values()) c.was = sizeNow(c.el);
+  }
+}
+const sizeNow = (el) => `${el.offsetWidth} ${el.offsetHeight} ${zoomOf(el)}`;
+/** It is as large as it is now: its place, and room for it. */
+const again = (card) => card.placed && (place(card), makeRoom(card));
 
 // ------------------------------------------------------------------------- places ---
 const size = (el) => ({ width: el.offsetWidth * zoomOf(el), height: el.offsetHeight * zoomOf(el) });
@@ -195,7 +237,7 @@ function roomFor(card, corner) {
   }
   all.forEach((c, i) => {
     if (!spots[i] || c === card) return;
-    glide(c, spots[i].x, spots[i].y);
+    stand(c, spots[i].x, spots[i].y);
     hangs(c, spots[i]);
   });
   const own = spots[all.indexOf(card)];
@@ -280,7 +322,7 @@ function report() {
 const sizes = new ResizeObserver((all) => {
   for (const { target } of all) {
     const card = [...cards.values()].find((c) => c.el === target);
-    if (card?.placed) place(card), makeRoom(card);
+    if (card?.placed && card.was !== sizeNow(target)) move(() => again(card)); // it grew by itself: words that were typed, a picture that came
   }
   report();
 });
@@ -325,8 +367,9 @@ function grab(card, e) {
     if (moved && !loose && inRoom(card)) {
       // What lines up with nothing lines up with the grid, and what lies on another makes way.
       const even = onGrid(box(card), space()), at = clear({ ...even, x: held.onx ? card.x : even.x, y: held.ony ? card.y : even.y }, beside, space());
-      if (at) glide(card, at.x, at.y);
-    }
+      card.panel.begin();
+      if (at) move(() => stand(card, at.x, at.y));
+    } else card.panel.begin();
     moved ? send('drop', { id: card.w.id, ...box(card), loose }) : send('let');
     report();
   };
@@ -338,19 +381,15 @@ const inRoom = (card) => {
   const b = box(card);
   return b.x + b.width / 2 > 0 && b.x + b.width / 2 < innerWidth && b.y + b.height / 2 > 0 && b.y + b.height / 2 < innerHeight;
 };
-function glide(card, x, y) {
-  if (Math.hypot(card.x - x, card.y - y) < 1) return;
-  card.el.classList.add('gliding');
-  stand(card, x, y);
-  setTimeout(() => card.el.classList.remove('gliding'), 240);
-}
 
 /** Those that something has grown over move, each by as little as possible. */
 function makeWay(under) {
-  for (const c of under) {
-    const at = clear(box(c), others(c), space());
-    if (at) glide(c, at.x, at.y), send('drop', { id: c.w.id, ...box(c), here: true });
-  }
+  move(() => {
+    for (const c of under) {
+      const at = clear(box(c), others(c), space());
+      if (at) stand(c, at.x, at.y), send('drop', { id: c.w.id, ...box(c), here: true });
+    }
+  });
 }
 
 let pulling = null;
@@ -382,6 +421,8 @@ function pull(card, side, e) {
     handle.removeEventListener('pointermove', move);
     card.el.classList.remove('pulling');
     pulling = null;
+    card.panel.begin();
+    card.was = sizeNow(card.el);
     if (!any) return void send('let');
     send('act', { id: card.w.id, act: 'fit', ...to });
     send('drop', { id: card.w.id, ...box(card), here: true });
@@ -394,11 +435,11 @@ function pull(card, side, e) {
 function arrange(side = 'right') {
   const all = [...cards.values()].filter((c) => c.placed && !c.gone).sort((a, b) => Math.round((b.x - a.x) / 80) || a.y - b.y);
   const spots = columns(all.map((c) => size(c.el)), [bar()], space(), side);
-  all.forEach((c, i) => {
+  move(() => all.forEach((c, i) => {
     if (!spots[i]) return;
-    glide(c, spots[i].x, spots[i].y);
+    stand(c, spots[i].x, spots[i].y);
     send('drop', { id: c.w.id, ...box(c), here: true });
-  });
+  }));
   lined = side;
   report();
 }
@@ -434,22 +475,25 @@ on('list', ({ items }) => {
     clearTimeout(c.timer);
     clearTimeout(c.leave);
     c.el.classList.add('going');
-    setTimeout(() => (sizes.unobserve(c.el), c.el.remove(), cards.get(id) === c && cards.delete(id), loosen()), 180);
+    setTimeout(() => (sizes.unobserve(c.el), c.el.remove(), cards.get(id) === c && cards.delete(id), move(loosen)), 180);
   }
   const fresh = [];
-  for (const w of items) {
-    let c = cards.get(w.id);
-    if (c?.gone) c.el.remove(), sizes.unobserve(c.el), cards.delete(w.id), (c = null);
-    if (!c) {
-      cards.set(w.id, (c = make(w)));
-      room.append(c.el);
-      fresh.push(c);
+  move(() => {
+    for (const w of items) {
+      let c = cards.get(w.id);
+      if (c?.gone) c.el.remove(), sizes.unobserve(c.el), cards.delete(w.id), (c = null);
+      if (!c) {
+        cards.set(w.id, (c = make(w)));
+        room.append(c.el);
+        fresh.push(c);
+      }
+      c.set(w);
+      if (!c.placed || !w.place?.corner) place(c);
     }
-    c.set(w);
-    if (!c.placed || !w.place?.corner) place(c);
-  }
-  for (const w of items) if (w.place?.corner) place(cards.get(w.id)); // one that is sent somewhere comes last: others make way for it
-  if (fresh.length) requestAnimationFrame(() => requestAnimationFrame(() => fresh.forEach((c) => (c.el.classList.remove('coming'), sizes.observe(c.el)))));
+    for (const w of items) if (w.place?.corner) place(cards.get(w.id)); // one that is sent somewhere comes last: others make way for it
+    for (const c of cards.values()) if (c.up && !c.gone && c.was !== sizeNow(c.el)) makeRoom(c);
+  });
+  if (fresh.length) requestAnimationFrame(() => requestAnimationFrame(() => fresh.forEach((c) => (c.el.classList.remove('coming'), (c.up = true), c.panel.show(), (c.was = sizeNow(c.el)), sizes.observe(c.el)))));
   report();
   if (wantsKeys) write(wantsKeys);
 });
@@ -476,13 +520,15 @@ document.addEventListener('keydown', (e) => {
   byKeys = false;
   send('type', { on: false });
 });
-on('room', () => setTimeout(() => cards.forEach(place), 50));
+on('room', () => setTimeout(() => (cards.forEach(place), settled()), 50));
 on('chime', (kind) => chime(kind));
 on('settings', (s) => {
   applyTheme(s.accent, s.look);
   cards.forEach((c) => dress(c.el, c.w.look, !isLight()));
 });
-onEase(() => cards.forEach((c) => (fit(c.el, c.w.fit, ease().text), place(c))));
-addEventListener('resize', () => cards.forEach(place));
-document.fonts.addEventListener?.('loadingdone', () => cards.forEach((c) => c.placed && place(c)));
+/** The screen itself is another one: they stand where they belong, without a way there. */
+const settled = () => cards.forEach((c) => c.up && !c.gone && (c.panel.begin(), (c.was = sizeNow(c.el))));
+onEase(() => (cards.forEach((c) => (fit(c.el, c.w.fit, ease().text), place(c))), settled()));
+addEventListener('resize', () => (cards.forEach(place), settled()));
+document.fonts.addEventListener?.('loadingdone', () => move(() => cards.forEach((c) => c.placed && place(c))));
 send('ready');
