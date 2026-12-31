@@ -10,16 +10,17 @@ const SHAPES = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:5': [4, 5],
 const RATES = { 23.976: [24000, 1001], 24: [24, 1], 25: [25, 1], 29.97: [30000, 1001], 30: [30, 1], 50: [50, 1], 59.94: [60000, 1001], 60: [60, 1] };
 const LOOK = { brightness: ['num', -0.3, 0.3, 0], contrast: ['num', 0.6, 1.6, 1], saturation: ['num', 0, 2, 1], warmth: ['num', -1, 1, 0], lut: ['text', 400, ''] };
 const BIT = { file: ['text', 260], from: ['time', 0], to: ['time', null], speed: ['num', 0.1, 16, 1], fit: ['one', ['fill', 'fit', 'blur'], null], focus: ['pair', 0, 1, null], zoom: ['pair', 1, 3, [1, 1]], steady: ['yes', false], turn: ['one', [0, 90, 180, 270], 0], look: ['some', LOOK] };
+const LOOKS = Object.keys(require('./titles').STYLES); // of the titles
 const PLAN = {
   shape: ['one', Object.keys(SHAPES), null], height: ['one', [720, 1080, 1440, 2160], 1080], fps: ['one', Object.keys(RATES).map(Number), null],
-  clips: ['many', { ...BIT, gain: ['num', -60, 12, 0, ['off']], sound: ['text', 260, ''], cross: ['some', { kind: ['one', ['dissolve', 'dip', 'wipe'], 'dissolve'], seconds: ['num', 0.1, 4, 0.5] }], note: ['text', 200, ''] }, 400],
+  clips: ['many', { ...BIT, gain: ['num', -60, 12, 0, ['off']], sound: ['text', 260, ''], cross: ['some', { kind: ['one', ['dissolve', 'dip', 'flash', 'slide', 'zoom', 'wipe'], 'dissolve'], seconds: ['num', 0.1, 4, 0.5] }], note: ['text', 200, ''] }, 400],
   over: ['many', { ...BIT, at: ['time', 0], clip: ['num', 1, 400, null], gain: ['num', -60, 12, 'off', ['off']], note: ['text', 200, ''] }, 100],
-  titles: ['many', { text: ['text', 120], sub: ['text', 160, ''], at: ['time', 0], clip: ['num', 1, 400, null], for: ['num', 0.3, 60, 3], place: ['one', ['centre', 'lower', 'top'], 'lower'], colour: ['colour', '#ffffff'] }, 60],
+  titles: ['many', { text: ['text', 120], sub: ['text', 160, ''], at: ['time', 0], clip: ['num', 1, 400, null], for: ['num', 0.3, 60, 3], place: ['one', ['centre', 'lower', 'top'], 'lower'], colour: ['colour', '#ffffff'], style: ['one', LOOKS, null] }, 60], style: ['one', LOOKS, 'clean'],
   music: ['many', { file: ['text', 260], from: ['time', 0], at: ['time', 0], to: ['time', null], gain: ['num', -40, 6, -12], duck: ['yes', true], fadeIn: ['num', 0, 20, 0.5], fadeOut: ['num', 0, 30, 2.5] }, 8],
   beat: ['some', { music: ['text', 8, ''], every: ['num', 1, 16, 1] }],
   tighten: ['some', { longer: ['num', 0.2, 10, 0.6], keep: ['num', 0.05, 3, 0.25], fillers: ['yes', false], zoom: ['yes', true] }],
   angles: ['some', { every: ['num', 1.5, 60, 5], near: ['num', 1.12, 2, 1.25] }],
-  captions: ['some', { from: ['one', ['speech', 'list'], 'speech'], list: ['many', { from: ['time'], to: ['time'], text: ['text', 200] }, 2000], burn: ['yes', true] }],
+  captions: ['some', { from: ['one', ['speech', 'list'], 'speech'], list: ['many', { from: ['time'], to: ['time'], text: ['text', 200] }, 2000], burn: ['yes', true], lit: ['yes', null] }],
   markers: ['many', { at: ['time', 0], clip: ['num', 1, 400, null], name: ['text', 80], note: ['text', 300, ''], colour: ['one', ['blue', 'red', 'green', 'yellow', 'purple', 'cyan', 'pink'], 'blue'] }, 200],
   look: ['some', LOOK], fadeIn: ['num', 0, 5, 0], fadeOut: ['num', 0, 8, 0], voice: ['one', ['clean', 'as it is'], 'as it is'], lufs: ['num', -31, -8, -14],
   for: ['words'],
@@ -70,7 +71,7 @@ function read(source, seen, title = 'Film') {
   for (const c of Array.isArray(raw.clips) ? raw.clips : []) if (c && typeof c === 'object') { if (typeof c.cross === 'string') c.cross = { kind: c.cross }; if (typeof c.cross === 'number') c.cross = c.cross ? { seconds: c.cross } : null; if (typeof c.zoom === 'number') c.zoom = [c.zoom, c.zoom]; if (c.gain === null || c.gain === false || /^(?:mute|muted|none|silent)$/i.test(c.gain)) c.gain = 'off'; if (c.sound === false) { delete c.sound; c.gain = 'off'; } }
   for (const c of [raw.clips].flat()) if (c?.sound && c.sound === c.file) delete c.sound; // its own sound comes with it
   for (const c of [raw.clips].flat()) if (typeof c?.cross?.kind === 'string') {
-    const kind = c.cross.kind.toLowerCase(), as = { fade: 'dissolve', crossfade: 'dissolve', 'cross fade': 'dissolve', 'cross dissolve': 'dissolve', 'fade to black': 'dip', 'dip to black': 'dip', slide: 'wipe', push: 'wipe' }[kind];
+    const kind = c.cross.kind.toLowerCase(), as = { fade: 'dissolve', crossfade: 'dissolve', 'cross fade': 'dissolve', 'cross dissolve': 'dissolve', 'fade to black': 'dip', 'dip to black': 'dip', push: 'slide', 'fade to white': 'flash', 'dip to white': 'flash', white: 'flash', 'zoom in': 'zoom' }[kind];
     if (/^(?:hard |straight |plain |jump )?cut$|^none$|^$/.test(kind)) c.cross = null; else if (as) c.cross = { ...c.cross, kind: as };
   }
   if (Array.isArray(raw.captions)) raw.captions = { from: 'list', list: raw.captions };
@@ -161,7 +162,7 @@ function read(source, seen, title = 'Film') {
     return { id: `o${i + 1}`, media: c.file, from: still ? 0 : c.from, at: from, frames: Math.max(1, Math.min(frames - from, F((end - (still ? 0 : c.from)) / c.speed))), speed: c.speed, gain: c.gain === 'off' || !m.sound ? null : c.gain, fit: c.fit || fitOf(m, width, height, c.turn), focus: c.focus || (c.turn ? null : m.focus) || [0.5, 0.5], zoom: c.zoom, ...(c.steady ? { steady: true } : {}), ...(c.turn ? { turn: c.turn } : {}), cross: null, sound: null, look: look(c.look), note: c.note };
   }).sort((a, b) => a.at - b.at);
   over.forEach((o, i) => { if (i && o.at < over[i - 1].at + over[i - 1].frames) no(`over[${i}] begins before the one before it ends (${stamp((over[i - 1].at + over[i - 1].frames) / fps, 1)})`); });
-  const titles = p.titles.map((t, i) => { const from = place(t, `titles[${i}]`); if (from >= frames) no(`titles[${i}] is at ${stamp(from / fps, 1)}, but the film is only ${stamp(total, 1)} long`); return { text: t.text, sub: t.sub, at: from, frames: Math.max(1, Math.min(frames - from, F(t.for))), place: t.place, colour: t.colour }; }).sort((a, b) => a.at - b.at);
+  const titles = p.titles.map((t, i) => { const from = place(t, `titles[${i}]`); if (from >= frames) no(`titles[${i}] is at ${stamp(from / fps, 1)}, but the film is only ${stamp(total, 1)} long`); return { text: t.text, sub: t.sub, at: from, frames: Math.max(1, Math.min(frames - from, F(t.for))), place: t.place, colour: t.colour, style: t.style || p.style }; }).sort((a, b) => a.at - b.at);
   titles.forEach((t, i) => { const b = titles.slice(0, i).find((x) => x.place === t.place && x.at + x.frames > t.at); if (b) no(`The titles “${b.text}” and “${t.text}” are at the same place at the same time`); });
   const music = p.music.map((m, i) => { const have = media[m.file].seconds - m.from, from = F(m.at), end = Math.min(m.to === null ? frames : F(m.to), frames); if (have <= 0) no(`music[${i}] begins behind the end of ${m.file}`); return { media: m.file, from: m.from, at: from, frames: Math.max(1, Math.min(end - from, Math.floor(have * fps))), gain: m.gain, fadeIn: F(m.fadeIn), fadeOut: F(m.fadeOut), duck: m.duck }; });
 
@@ -173,6 +174,7 @@ function read(source, seen, title = 'Film') {
     const words = video.flatMap((v) => { const id = v.sound?.media || v.media, from = v.sound?.from ?? v.from, to = from + (v.frames / fps) * v.speed; return v.gain === null ? [] : (seen.words?.[id] || []).filter((w) => (w.start + w.end) / 2 >= from && (w.start + w.end) / 2 < to).map((w) => ({ word: w.word, start: Math.max(0, (w.start - from) / v.speed) + v.at / fps, end: (Math.min(w.end, to) - from) / v.speed + v.at / fps })); });
     if (!words.length) no('captions: nothing that is said is known here. Leave them out, or give a list');
     captions = fromWords(words, upright ? { wide, lines: 2, most: 2.6 } : { wide }).filter((c) => c.from < total).map((c) => ({ ...c, to: Math.min(c.to, round(total)) }));
+    if (!(p.captions.lit ?? upright)) for (const c of captions) delete c.words; // the lit word belongs to the phone
   }
   const markers = p.markers.map((m, i) => ({ at: Math.min(frames - 1, place(m, `markers[${i}]`)), name: m.name, note: m.note, colour: m.colour })).sort((a, b) => a.at - b.at);
   const cut = { title, width, height, fps: round(fps), rate, frames, media: Object.fromEntries(Object.values(media).map((m) => [m.id, { id: m.id, path: m.path, name: m.name, kind: m.kind, seconds: m.seconds, width: m.width || 0, height: m.height || 0, rate: m.rate || [30, 1], channels: m.channels || 0, hz: m.hz || 48000, tc: m.tc || 0, df: !!m.df }])), video, over, titles, music, captions, markers, look: look(p.look), fadeIn: F(p.fadeIn), fadeOut: F(p.fadeOut), loudness: p.lufs };

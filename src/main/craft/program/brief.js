@@ -33,6 +33,7 @@ More options where they apply: does=WHAT IT DOES TO THEIR FILES IN SIX WORDS (al
 You see it on a desktop, then on a phone, then in use, and what was found by opening it, pressing its buttons and keys, and running its tests. First what does not work, then what looks poor. A finding that is wrong for a good reason may stay.
 When going on with an earlier program: keep the user’s own changes, names and style; what worked must still work; saved data of the older version must still load.`;
 
+const SIGNS = Object.keys(require('../motion/icons').ICONS).join(' ');
 const GAMES = /\b(?:games?|gam(?:ing|ey)|snake|tetris|pong|break ?out|bricks?|arkanoid|flappy|(?:space )?invaders|pac-?man|tic[- ]?tac[- ]?toe|noughts|connect (?:four|4)|hangman|mine ?sweeper|memory|2048|asteroids|platformer|sudoku|jump|solitaire|chess|checkers|draughts|simon|whack\w*|rac(?:e|er|ing)|maze|labyrinth|puzzles?|quiz\w*|trivia|typing|arcade|shooter|shoot\w*|frogger|battleships?|mastermind|wordle|clicker|play\w*|player|levels?|lives|high ?scores?|scores?|enem(?:y|ies)|catch\w*|dodge\w*|fight\w*|sprites?|kids?|fun|dice|doodle|pinball|billiards|golf|football|tower defen[cs]e|simulat\w+|animat\w+)\b/i;
 // A page is what most wishes are, also those that name no kind. It is left out only where the words plainly ask for a script or for logic alone.
 const PAGE = /\b(?:web\w*|pages?|site|html|css|browser|app|apps|interface|gui|button\w*|dashboard|form|look\w*|design|dark mode|theme|canvas)\b|^(?![^]*\b(?:scripts?|python|power ?shell|bash|batch|node(?:\.?js)?|cli|command[- ]line|terminal|console|library|module|package|algorithms?|functions?|(?<!\b(?:my|our|the|a) )class|unit ?tests?|with tests|renam\w*|csv|java|c\+\+|c#|rust|golang)\b)/i;
@@ -40,16 +41,25 @@ const PAGE = /\b(?:web\w*|pages?|site|html|css|browser|app|apps|interface|gui|bu
 // Rather one too many than one missing.
 const more = [
   { when: PAGE, text: `## kind=web
-It is opened from a folder by double click (file://), with no internet. Therefore: classic scripts at the end of body or with defer, NOT type="module", no import/export between files, no fetch of own files (put data into a js file), no CDN, no web fonts, no external pictures. Pictures: inline SVG, CSS or canvas, drawn with care; icons as SVG, or a well-known emoji where that is enough. Fonts: a good system stack, e.g. "Segoe UI Variable", "Segoe UI", system-ui, sans-serif, or Georgia/Cambria for headings with character.
+It is opened from a folder by double click (file://), with no internet. Therefore: classic scripts at the end of body or with defer, NOT type="module", no import/export between files, no fetch of own files (put data into a js file), no CDN, no web fonts, no external pictures.
 - <html lang>, <title>, <meta name="viewport" content="width=device-width, initial-scale=1">, a data-URL SVG favicon.
-- A mood that suits the subject; one accent colour plus neutrals as CSS variables; a type scale (0.875, 1, 1.25, 1.75, 2.75rem), spacing in steps of 4 or 8px, lines under 70 characters, one clear main thing on each screen. Not the generic look: purple gradients, everything in centred cards, emoji in every heading.
 - Works from 320 to 1920px: grid/flex with minmax and clamp(), max-width: 100% on media, min-width: 0 on flex children, wide tables in a box that scrolls. Touch targets at least 44px.
-- Real buttons and links, <label for> on every field, headings in order, aria-live for what changes by itself, visible :focus-visible, <dialog> for dialogs, full use by keyboard. Contrast at least 4.5:1, also for hints, placeholders, disabled-looking text, and in every colour theme.
-- color-scheme and, for apps, a dark theme through prefers-color-scheme; with a switch, set data-theme on <html> and remember it. prefers-reduced-motion switches movement off.
-- What people make in it is kept: localStorage in try/catch, one key with a version, broken or old data must not stop the page from starting. Offer export where losing it would hurt.
+- Real buttons and links, <label for> on every field, headings in order, aria-live for what changes by itself, <dialog> for dialogs, full use by keyboard. Contrast of your own colours at least 4.5:1, light and dark.
+- What people make in it is kept: kit.load(KEY, fallback) and kit.save(KEY, value), one key with a version; old or odd data must not stop the page from starting. Offer export where losing it would hurt.
 - User text goes in with textContent, never innerHTML. Numbers and dates through Intl. Dates as local dates, not through toISOString.
 - Time is measured with performance.now() or Date.now() against an end point, not counted in intervals: background tabs slow them down. Sounds: short WebAudio tones, only after a click, with a switch.
-- A click must visibly do something. A button that cannot be used now is disabled.` },
+- A click must visibly do something. A button that cannot be used now is disabled.
+
+## The kit: the look is there already
+<link rel="stylesheet" href="kit.css" data-theme="clay"> in the head, then style.css if one is needed. Bob adds kit.css and kit.js: typefaces, colours light and dark, hover, focus, movement, print. Never write those two, no resets, no styles for what they have. Your own CSS is for what only this page has, with --ground --ink --panel --accent --on-accent --accent-ink (accent as text) --soft --line --quiet --second --good --bad --r --display.
+- data-theme by the subject: ember midnight forest sea mono ink clay candy lemon grape ice sage noir cobalt, or data-accent="#…" of their brand; data-look: soft crisp bold paper. No kit only when they want it plain or bring a design.
+- Plain HTML looks right by itself. Classes: header.top(.stay) with a.name and nav; section.band(.quiet|.accent|.dark); .hero with .split|.mid|.cover; .wrap .grid .split .row(.apart) .stack .mid; .kicker .lead .num .tag(.good|.bad) .card(.lifts) .sign .list ol.steps ul.ticks blockquote .foot; button or a.btn with .main .plain .bad .large .icon; .field round label and input; .seg round choices; input.switch; .empty.
+- An app: main.app, a board of 12 columns, cards in it .s3 to .s9, .tall. Fill the window with what helps: the thing itself, numbers, history. An empty state invites, or starts with an example that can be cleared.
+- .bar and .ring take style="--p:.6"; <figure data-chart="bars|line" data-values="Mon 3, Tue 5" data-goal="8" data-unit="glasses"> follows its data-values.
+- <i data-icon="cart"></i>: ${SIGNS}.
+- Pictures: a .svg file with one line in it instead of a drawing is painted by Bob, for <img src="hero.svg" alt="…">: one thing (vase, bicycle red, dog brown, 200 more) or a view (sky sunset | mountains | sea 62 | sun 70 45 7 | boat 40 74 16). One in the first screen of every site; your own SVG for what only this subject has.
+- data-in on what comes in while scrolling, "each" for its children one by one; data-count on a number that runs up; .sway, .new. kit.toast('Deleted', { undo }), kit.change(() => …) melts one view into the next, kit.count(el, 12).
+- One idea that only this page has: a headline that says something, an unusual first screen. Not three equal cards under a centred slogan.` },
   { when: /\b(?:web ?sites?|sites?|home ?pages?|landing|pages?|blog|portfolio|cv|resume|shop|store|restaurant|caf[eé]|bakery|salon|club|school|church|wedding|business|company|studio|hotel|museum|event|festival|band|photographer|yoga|invoice|recipe|receipt|plan(?:ner)?|menu|print\w*|contact|about (?:me|us)|online|advert\w*|presence|article)\b/i, text: `## A website
 - Real content: specific, well written, enough of it, a clear next step for the visitor. Several pages share style.css and the same navigation, with aria-current on the open one. No form that pretends to send: use mailto: or tel:.
 - print styles where somebody would print it (invoice, recipe, plan).` },

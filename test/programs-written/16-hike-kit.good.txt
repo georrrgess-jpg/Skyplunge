@@ -1,0 +1,16 @@
+request: Make a website for our hiking club with the next walks
+title: Hiking club
+options: kind=web, main=index.html
+````
+=== index.html ===
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Blue Ridge Hikers</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="kit.css" data-theme="forest"></head><body>
+<header class="top"><a class="name" href="#"><i data-icon="pin"></i>Blue Ridge Hikers</a><nav aria-label="Main"><a href="#walks" aria-current="true">Walks</a><a href="#join">Join</a><a href="#gear">Gear</a></nav></header>
+<main><section class="hero cover"><img src="hero.svg" alt="Mountains at sunset"><div><p class="kicker">Every second Sunday</p><h1>Out before the fog lifts</h1><p class="lead">Forty people, two dogs, one thermos too few. Come along.</p><p class="row"><a class="btn main large" href="#walks">The next walks</a></p></div></section>
+<section class="band" id="walks"><h2>Next on the map</h2><div class="split wide-left"><ul class="list" data-in="each"><li><i data-icon="calendar"></i><span><strong>12 May, Old Mill Loop</strong><br><small class="soft">9 km, flat, dogs welcome</small></span><span class="tag good">Easy</span></li><li><i data-icon="calendar"></i><span><strong>26 May, Ridge Walk</strong><br><small class="soft">17 km, 800 m up</small></span><span class="tag bad">Hard</span></li><li><i data-icon="calendar"></i><span><strong>9 June, Lake at dawn</strong><br><small class="soft">6 km, bring a swimsuit</small></span><span class="tag calm">Easy</span></li></ul><div class="card" data-in="right"><h3>Kilometres this year</h3><p class="num" data-count>1,284 km</p><figure data-chart="line" data-values="Jan 60, Feb 90, Mar 190, Apr 344, May 600" data-unit="km" aria-label="Kilometres"></figure></div></div></section>
+<section class="band accent" id="join"><div class="split"><blockquote>I came for the view and stayed for the sandwiches.<cite>A member since 2016</cite></blockquote><form class="card stack"><h3>Walk with us once</h3><div class="field"><label for="n">Your name</label><input id="n" required></div><div class="field"><label for="m">Which walk</label><select id="m"><option>Old Mill Loop</option><option>Ridge Walk</option></select></div><label class="row"><input type="checkbox" class="switch" checked> I bring a dog</label><button class="main">Write the mail</button></form></div></section>
+<section class="band quiet" id="gear"><h2>What to pack</h2><ul class="ticks"><li>Water, a litre and a half</li><li>A jacket, whatever the forecast says</li><li>Something to share</li></ul></section></main>
+<footer class="foot"><p>Blue Ridge Hikers</p><p>Leave nothing but footprints</p></footer>
+<script>document.querySelector('form').addEventListener('submit',(e)=>{e.preventDefault();kit.toast('Your mail is ready');});</script></body></html>
+=== hero.svg ===
+sky sunset | mountains | hills | pine 14 78 16 | pine 84 80 20 | sun 66 44 7
+````

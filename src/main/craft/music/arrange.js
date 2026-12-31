@@ -89,6 +89,17 @@ const COMP = {
 };
 COMP.drill = COMP.half; COMP.funk = [['.:2 x:1* x:1* .:4 .:2 x:1* x:1* .:4', '.:3 x:1* .:2 x:2* .:3 x:1* .:4'], ['x:1* .:2 x:1* .:2 x:2* .:1 x:1* .:2 x:2* .:2', '.:2 x:1* x:1* .:2 x:2* .:3 x:1* x:2* .:2']]; COMP.dembow = COMP.afro;
 
+// One instrument that two hands play alone: what the left hand, or the thumb, does under the tune. Tones of the chord from its root on,
+// 8 an octave up, 10 the third above that; the first is the bass and rings on, those after it are soft.
+const LEFT = {
+  calm: { verse: '1:4 5:4? 10:8?', hook: '1:2 5:2? 8:2? 10:2? 12:4? 10:2? 8:2? | 1:2 5:2? 10:2? 8:2? 12:4? 8:2? 5:2?', full: '1:2 5:2? 8:2? 10:2? 12:2? 10:2? 8:2? 5:2?', long: '1:4 5:4? 8:8?' },
+  song: { verse: '1:4 5:4? 8:4? 5:4?', hook: '[1 8]:4 5:2? 8:2? 10:4? 8:2? 5:2? | [1 8]:4 5:2? 10:2? 8:4? 5:4?', full: '[1 8]:2 5:2? 8:2? 10:2? 1:2 5:2? 8:2? 10:2?', long: '[1 8]:8 5:8?' },
+  stride: { verse: '1:4 [7 10]:4*? 5:4 [7 10]:4*?', hook: '1:4 [7 10]:4*? 5:4 [7 10]:4*? | 1:4 3:4? 5:4 7:4?', full: '1:4 3:4? 5:4 7:4? | 8:4 7:4? 5:4 3:4?', long: '1:8 [7 10]:8?' },
+  picked: { verse: '1:4 5:2? 8:2? 5:4 8:4?', hook: '1:2 8:2? 5:2 10:2? 1:2 8:2? 5:2 10:2?', full: '1:2 8:2? 5:2 10:2? 1:2 8:2? 5:2 12:2? | 1:2 10:2? 5:2 8:2? 1:2 8:2? 5:2 10:2?', long: '1:4 5:4? 8:8?' },
+  waltz: { verse: '1:4 [8 12]:4? [8 12]:4?', hook: '1:4 [8 12]:4? [10 12]:4? | 1:2 5:2? 8:2? 10:2? 8:2? 5:2?', full: '1:2 5:2? 8:2? 10:2? 12:2? 10:2?', long: '1:12' },
+};
+const HANDS = /piano|wurlitzer|harp$|(?:nylon|steel|clean) guitar/;
+
 // Motifs for whoever has none: steps of the scale from a tone of the chord, with the length in sixteenths. Each has rests and one peak.
 const IDEAS = ['0:3 1:1 2:4 4:4 .:4 | 3:3 2:1 0:6 .:6', '4:2 .:2 4:2 5:2 2:4 .:4 | 4:2 .:2 7:6 5:2 .:4', '0:2 0:2 .:2 2:2 1:4 -1:4 | 0:8 .:8', '2:6 4:2 3:4 .:4 | 2:4 1:2 0:6 .:4', '.:4 0:2 2:2 4:6 2:2 | 5:4 4:2 2:6 .:4', '0:3 0:3 4:2 3:4 .:4 | 0:3 0:3 6:2 4:4 .:4', '7:4 4:2 5:2 .:4 2:4 | 4:6 .:2 2:2 1:2 0:4', '0:1 1:1 2:2 .:4 4:6 .:2 | 2:3 1:3 2:6 .:4', '4:8 2:4 3:4 | 0:10 .:6', '0:2 .:2 3:2 .:2 2:6 .:2 | 0:2 .:2 5:2 .:2 4:8'];
 
@@ -196,6 +207,17 @@ function arrange(s, { line, progression, title = '' }) {
     used.add(soundOf(name)?.name);
     tracks[r] = { ...LEVEL[r], ...wishes[r], sound: name, patterns: {} };
   }
+  // A piano, a harp or a guitar alone has two hands: without the left one there is a tune with chords and nothing under it.
+  const alone = [...new Set(Object.values(tracks).map((t) => soundOf(t.sound)?.name))], hands = !tracks.bass && (out.has('drums') || !DRUM[family]) && !wishes.drums && !Object.keys(extra).length && tracks.lead && tracks.chords && alone.length === 1 && HANDS.test(alone[0]) ? alone[0] : null;
+  if (hands) {
+    const guitar = /guitar/.test(hands), how = three ? 'waltz' : guitar ? 'picked' : family === 'jazz' ? 'stride' : soft || energy < 0.45 || family === 'film' ? 'calm' : 'song', L = Object.fromEntries(Object.entries(LEFT[how]).map(([k, t]) => [k, grid === 16 || three ? t : evened(t, grid)]));
+    if (guitar && how === 'waltz') L.verse = L.hook;
+    // From G1 to F#2 on the keys, from E2 on for the lowest string of a guitar.
+    tracks.bass = { sound: hands, vol: 1, pedal: true, centre: guitar ? 49 : 40, ...(guitar ? {} : { pan: -0.12 }), patterns: L };
+    delete tracks.arp; delete tracks.pad; delete tracks.answer;
+    tracks.chords = { ...tracks.chords, voices: 3, vol: (parseFloat(tracks.chords.vol) || 0) - 4 };
+    tracks.lead = { ...tracks.lead, pedal: !guitar, vol: (parseFloat(tracks.lead.vol) || 0) + 0.5 };
+  }
   const written = Object.fromEntries(Object.entries(wishes).filter(([r, w]) => r !== 'drums' && (w.patterns || w.pattern)).map(([r, w]) => [r, w.patterns || w.pattern]));
 
   // Drums
@@ -245,7 +267,7 @@ function arrange(s, { line, progression, title = '' }) {
     at.forEach((a, i) => { const end = at[i + 1] ?? grid, room = end - a, len = Math.max(1, Math.min(room, long ? 7 : room > 4 ? room - 2 : room)), last = i === at.length - 1 && i > 0, tone = !i ? '1' : last ? (b === 3 ? '5' : ['8', '5', '1', '7'][Math.floor(rnd() * 4)]) : ['1', '1', '5', '1', '8'][Math.floor(rnd() * 5)]; t += ` ${tone}${last && b % 2 ? slide : ''}${room <= 2 && !last ? '*' : ''}:${len}${room > len ? ` .:${room - len}` : ''}`; });
     return t.trim();
   }).join(' | ');
-  if (tracks.bass && !written.bass && tracks.bass.sound && soundOf(tracks.bass.sound)?.name === 'timpani') {
+  if (hands) { /* the left hand has its own */ } else if (tracks.bass && !written.bass && tracks.bass.sound && soundOf(tracks.bass.sound)?.name === 'timpani') {
     // Timpani mark the bars, they do not walk.
     tracks.bass.patterns = { verse: `1!:4 .:${grid - 4} | .:${grid}`, hook: `1!:4 .:${grid - 8} 1:4 | 1!:4 .:${grid - 8} 1:2 1:2`, long: `1!:4 .:${grid - 4}` };
   } else if (tracks.bass && !written.bass) {
@@ -255,7 +277,7 @@ function arrange(s, { line, progression, title = '' }) {
   }
 
   // Chords, pad, arpeggio
-  const comp = COMP[three ? 'three' : family] || COMP.back, held = `x:${grid}`;
+  const comp = hands && family !== 'jazz' ? [['x:' + grid], [family === 'back' && !three ? 'x:8 x:8' : 'x:' + grid]] : COMP[three ? 'three' : family] || COMP.back, held = `x:${grid}`;
   if (tracks.chords && !written.chords) { const still = /pad|strings$|choir/.test(tracks.chords.sound); tracks.chords.patterns = { verse: still ? held : pick('comping', comp[0]), hook: still ? held : pick('hook comping', comp[1]), long: held }; }
   if (tracks.pad && !written.pad) tracks.pad.patterns = { long: held };
   if (tracks.arp && !written.arp) tracks.arp.patterns = { arp: three ? '1:2 5:2 8:2 10:2 8:2 5:2' : pick('arpeggio', ['1:2 5:2 8:2 10:2 12:2 10:2 8:2 5:2', '.:2 8:1* 5:1* .:2 10:2 .:2 8:1* 5:1* 3:2 .:2', '8:3* 5:3* 3:2* 8:3* 5:3* 10:2*', '5:1* 8:1* 10:1* 8:1* .:4 5:1* 8:1* 12:1* 10:1* .:4', '10:2* .:2 8:2* 5:2* .:2 8:2* .:2 5:2*']) };
@@ -385,6 +407,8 @@ function arrange(s, { line, progression, title = '' }) {
       if (hit) { on('drums', 'end'); on('bass', 'long'); }
       sec.auto.all = { vol: hit ? [-3, 0] : soft ? [-2, -6] : [-2, -8] };
     }
+    // The left hand is there from the first bar to the last, and does more where the piece does.
+    if (hands) play.bass = f.part === 'hook' ? (last ? 'full' : 'hook') : f.part === 'verse' && k > 1 || f.part === 'build' ? 'verse hook' : f.part === 'verse' ? 'verse' : 'long';
     if (end && f.part !== 'outro' && !loop && f.bars >= 4) { const p = split(chords[sec.chords]); sec.chords = Array.from({ length: f.bars }, (_, b) => (b === f.bars - 1 ? tonic : p[b % p.length])).join(' | '); }
     for (const [name, t] of Object.entries(own3)) { const where = listOf(t.in).map((x) => PART[x.toLowerCase()]).filter(Boolean); if (where.length ? where.includes(f.part) : ['hook', 'bridge'].includes(f.part) || (f.part === 'verse' && k > 1)) play[name] = true; }
     // Not in a fill either.
@@ -419,9 +443,13 @@ function arrange(s, { line, progression, title = '' }) {
   // Nobody stands there who never plays, nor a pattern that nobody needs.
   const all = { ...tracks, ...own3 };
   for (const k of Object.keys(all)) if (!sections.some((x) => x.play[k])) delete all[k];
+  if (hands && all.bass) { // by the name that a player gives it
+    all['left hand'] = all.bass; delete all.bass;
+    for (const x of sections) if ('bass' in x.play) { x.play['left hand'] = x.play.bass; delete x.play.bass; if (x.auto?.bass) { x.auto['left hand'] = x.auto.bass; delete x.auto.bass; } }
+  }
   const { motif: _m, mood: _o, length: _l, form: _f, seed: _s, sounds: _u, without: _w, bars: _b, only: _y, parts: _p, ...rest } = s;
   // A little quieter than the loudest records, so that the hook can still stand out from the verse.
-  return { loudness: genre.target <= -14 ? genre.target : Math.max(-14, genre.target - (energy > 0.8 ? 1 : 2)), ...rest, genre: genre.key, tempo, key: keyName, meter, chords, tracks: all, sections };
+  return { ...(hands && genre.swingOn !== 8 ? { loose: 2 } : {}), loudness: genre.target <= -14 ? genre.target : Math.max(-14, genre.target - (energy > 0.8 ? 1 : 2)), ...rest, genre: genre.key, tempo, key: keyName, meter, chords, tracks: all, sections };
 }
 
 /** What was made of a sketch, in few words, so that a change can name it. */

@@ -132,8 +132,14 @@ class Room {
   }
 }
 
-/** Presses everything once, and what seemed dead a second time after the rest, as “Pause” does nothing before “Start”. */
-async function pressAll(room, main) {
+// What takes away, or changes only the light, comes last: the picture of the page in use is taken before, with something in it.
+const TAKES = /^(?:delete|remove|clear|reset|undo|start over|less|minus|take|subtract|decrease|[-−–]$)|\b(?:dark|light|theme|night)\b|[🌙☀🌓]/iu, GIVES = /^(?:\+|add\b|one more|another|log\b|plus\b|increase|more$)|^(?:a|an|one) \p{L}+$/iu;
+
+/**
+ * Presses everything once, and what seemed dead a second time after the rest, as “Pause” does nothing before “Start”.
+ * @param full called when the page has the most in it
+ */
+async function pressAll(room, main, full = async () => {}) {
   const out = { pressed: 0, dead: [], still: [], covered: [], theme: null };
   const seen = new Set();
   let list = await room.ask(inside.pressable), next = list.length;
@@ -150,23 +156,26 @@ async function pressAll(room, main) {
     if (!room.wc.getURL().startsWith(pathToFileURL(path.join(room.dir, ...main.split('/'))).href)) { await room.load(main, true); list = []; later.length = 0; return; } // a link to another page of it
     let same = (await room.ask(inside.state)) === was;
     if (same) { await sleep(350); same = (await room.ask(inside.state)) === was; }
+    // One entry says little about how a list or a chart looks.
+    if (!same && !again && GIVES.test(b.words)) for (let i = 0; i < 3; i++) { await room.ask(inside.fill); const spot = await room.ask(inside.spot, { n: b.n }); if (!spot?.free) break; await room.press(spot); }
     if (same && !again) later.push(b);
     else if (same && b.href.length > 1) return; // a link to a place that is in sight already
     else if (same) (b.listens ? out.still : out.dead).push(b.words || `<${b.tag.toLowerCase()}>`);
-    if (/\b(?:dark|light|theme|night)\b|🌙|☀|🌓/iu.test(b.words) && !out.theme) out.theme = await room.ask(inside.audit, { phone: false });
+    if (/\b(?:dark|light|theme|night)\b|🌙|☀|🌓/iu.test(b.words) && !out.theme) out.theme = (await sleep(450), await room.ask(inside.audit, { phone: false }));
   };
   for (let i = 0; i < list.length && out.pressed < MOST_PRESSED; i++) {
     const b = list[i], key = `${b.tag}${b.words}`;
     if ([...seen].filter((s) => s === key).length || seen.has(key)) continue; // ten rows with the same button are tried once
     seen.add(key);
     if (!b.listens) { out.dead.push(b.words || `<${b.tag.toLowerCase()}>`); continue; }
-    if (/^(?:delete|remove|clear|reset)\b/i.test(b.words)) { later.push(b); continue; } // the rest wants something to work with
+    if (TAKES.test(b.words)) { later.push(b); continue; } // the rest wants something to work with
     await one(b, false);
     const more = await room.ask(inside.pressable, { first: next }); // what has only come up now
     next += more.length;
     list.push(...more);
     if (more.length) await room.ask(inside.fill);
   }
+  await full();
   for (const b of later.splice(0, 10)) await one(b, true);
   return out;
 }
@@ -265,7 +274,14 @@ async function looking({ dir, main, pages = [], text = '', dark = false, out, ho
     await room.load(main);
     const heard = await room.ask(inside.keysHeard), says = `${await room.ask(() => document.body.innerText)}\n${text.slice(0, 4000)}`, keys = told(says), game = report.pages[main].desk.canvases.length > 0 || /\b(?:game|score|lives|level)\b/i.test(says);
     await room.ask(inside.fill);
-    report.press = await pressAll(room, main);
+    let used = null; // a game is played for its picture, see below
+    report.press = await pressAll(room, main, async () => {
+      if (game) return;
+      await room.ask(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); scrollTo({ top: 0, behavior: 'instant' }); });
+      await sleep(700); // for what comes in slowly
+      used = await room.shot();
+      report.hollow = await room.ask(inside.hollow);
+    });
     for (const [name, p] of beside) {
       report.press.pressed += p.pressed;
       report.press.theme ||= p.theme;
@@ -279,7 +295,7 @@ async function looking({ dir, main, pages = [], text = '', dark = false, out, ho
       for (const k of keys.slice(0, 4)) { await room.key(KEYS[k], 'keyDown'); await sleep(180); await room.key(KEYS[k], 'keyUp'); }
     }
     report.did = await room.ask(inside.kept);
-    pictures.push({ data: await room.shot(), w: 1 });
+    pictures.push({ data: used || (await room.shot()), w: 1 });
     // What it has kept has to be readable for it the next time.
     const until = room.wrong.length;
     await room.load(main, true);

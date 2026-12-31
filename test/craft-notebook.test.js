@@ -113,7 +113,7 @@ test('a notebook is run, shows its results, and its chart is measured', only, as
   const bad = measure({ made: m, ready: { data } }).map((f) => f.what).join('\n');
   assert.match(bad, /do not begin at zero/);
   assert.match(bad, /has no title/);
-  assert.equal(JSON.parse(fs.readFileSync(m.files[0].path)).cells[2].outputs[0].data['image/png'].slice(0, 5), 'iVBOR');
+  assert.equal(JSON.parse(fs.readFileSync(m.files[0].path)).cells[3].outputs[0].data['image/png'].slice(0, 5), 'iVBOR'); // the look of the charts stands before the first code
 });
 
 test('a mistake comes back with its place and the names that there are', only, async (t) => {
@@ -170,4 +170,44 @@ test('a column of some of the rows can be set, although pandas would look throug
   const m = await make(t, `${SMALL}# %%\nimport pandas as pd\ndf = pd.DataFrame({"group": ["a", "b", "a"], "n": [1, 2, 3]})\nsome = df[df["n"] > 1]\nsome["group"] = some["group"].str.upper()\nprint("".join(some["group"]), "".join(df["group"]))`);
   assert.ok(JSON.stringify(JSON.parse(fs.readFileSync(m.files.find((f) => f.path.endsWith('.ipynb')).path, 'utf8'))).includes('BA aba'));
   await assert.rejects(make(t, `${SMALL}# %%\nimport gc\ngc.get_objects()`), 'and that memory stays shut');
+});
+
+test('charts get their look from a first cell that the user has as well, and only where there are charts', () => {
+  const { styled } = require('../src/main/craft/notebook/cells'), text = '# %% [markdown]\n# # T\n# %% shows: a line\nimport matplotlib.pyplot as plt\nplt.plot([1, 2])\n', all = styled(split(text));
+  assert.deepEqual(all.map((c) => [c.n, c.kind]), [[1, 'text'], [0, 'code'], [2, 'code']]); assert.match(all[1].text, /axes\.titlelocation/);
+  // The others keep their numbers, so what the model is told about cell 2 is about its cell 2.
+  assert.equal(new Set(JSON.parse(ipynb(all, null, {})).cells.map((c) => c.id)).size, 3);
+  // No lines of the grid across a map of colours.
+  const maps = (code) => styled(split(`# %% shows: a map\nimport matplotlib.pyplot as plt\n${code}`)).at(-1).text.split('\n').slice(1).join('\n');
+  assert.equal(maps('im = ax.imshow(g(1, ")"), aspect="auto")\nax.set_title("A")'), 'im = ax.imshow(g(1, ")"), aspect="auto"); ax.grid(False)\nax.set_title("A")');
+  assert.equal(maps('for a, d in both: a[0].pcolormesh(d)  # each'), 'for a, d in both: a[0].pcolormesh(d); a[0].grid(False)  # each');
+  assert.equal(maps('sns.heatmap(\n  t,\n  ax=axs[0, 1],\n)'), 'sns.heatmap(\n  t,\n  ax=axs[0, 1],\n); axs[0, 1].grid(False)');
+  for (const same of ['bars = [a.imshow(x) for a in b]', 'ax.imshow(x)\nax.grid(True)', 'ax.plot(x)']) assert.equal(maps(same), same);
+  assert.equal(styled(split(SMALL)).length, 2); assert.equal(styled(split(`${text}plt.rcParams["font.size"] = 9\n`)).length, 2); assert.equal(styled(split(text.replace('import matplotlib', 'import seaborn as sns\nsns.set_theme()\nimport matplotlib'))).length, 2);
+});
+
+test('the look runs, charts are sharp, and names or a legend that cover something are found', { skip: !real && 'no Python with pandas and matplotlib' }, async (t) => {
+  const made = await make(t, `# %% [markdown]
+# # T
+# %% shows: three charts
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.plot([1, 2, 3], [1, 2, 4])
+ax.annotate("Mineral", (3, 4), xytext=(6, 0), textcoords="offset points", va="center")
+ax.set(title="Fine", xlabel="Week", ylabel="Height (cm)")
+plt.show()
+fig, ax = plt.subplots()
+ax.bar(["A very long name of a group %d" % i for i in range(8)], range(1, 9))
+ax.set(title="Tight", xlabel="Group", ylabel="Count")
+plt.show()
+fig, ax = plt.subplots()
+ax.scatter([1, 1.1, 1.2, 1.3, 9], [9, 8.9, 8.8, 8.7, 1], label="All of them")
+ax.legend(loc="upper left")
+ax.set(title="Hidden", xlabel="Week", ylabel="Height (cm)")
+plt.show()
+`);
+  const png = Buffer.from(made.ran.figures[0].png, 'base64'); assert.ok(png.readUInt32BE(16) > 900, `${png.readUInt32BE(16)} wide`);
+  const found = measure({ made }).map((f) => f.what).filter((w) => /[Cc]hart/.test(w)).join('\n');
+  assert.doesNotMatch(found, /chart 1/); assert.match(found, /Names on the axis of chart 2/); assert.match(found, /legend of chart 3[^]* covers \d+% of the data/);
+  const book = JSON.parse(fs.readFileSync(made.files[0].path, 'utf8')); assert.match(book.cells[1].source.join(''), /The look of all charts/); assert.ok(book.cells[2].outputs[0].metadata['image/png'].width < 800);
 });

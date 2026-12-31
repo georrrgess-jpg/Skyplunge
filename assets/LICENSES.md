@@ -42,6 +42,8 @@ e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a  hey-pair.onnx
 | `design/space-grotesk.woff2` | [Space Grotesk](https://github.com/floriankarsten/space-grotesk), Copyright 2020 The Space Grotesk Project Authors | SIL Open Font License 1.1 |
 | `design/unbounded.woff2` | [Unbounded](https://github.com/googlefonts/unbounded), Copyright 2022 The Unbounded Project Authors | SIL Open Font License 1.1 |
 
+The five files in `film/` are made from `instrument-serif`, `anton`, `caveat` and `onest` by `scripts/make-film-fonts.py`, for the titles of films: other names (Bob Serif, Loud, Hand, Clean, Text), one weight, their own line height. The SIL Open Font License 1.1 holds for them as well.
+
 The words of both licences are in `ofl-1.1.txt` and `apache-2.0.txt`. The files hold the Latin letters of each typeface.
 
 ## Dictionaries, in `dictionaries`

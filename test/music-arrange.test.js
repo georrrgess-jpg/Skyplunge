@@ -89,3 +89,19 @@ test('one section in a sketch makes that part special and leaves the song whole'
   const b = p.sections.find((x) => x.name === 'Bridge');
   assert.ok(of(p, 'bass').notes.filter((x) => x.at >= b.beat && x.at < b.beat + b.beats).length >= b.beats - 1, 'the bass walks there');
 });
+
+test('a piano, a harp or a guitar alone plays with two hands: a bass under the tune, broken chords that ring on, in every kind of music', () => {
+  for (const [sketch, below] of [[{ genre: 'ambient', mood: 'calm, rainy' }, 43], [{ genre: 'pop' }, 43], [{ genre: 'jazz' }, 43], [{ genre: 'ambient', meter: '3/4' }, 43], [{ genre: 'orchestral' }, 43], [{ genre: 'pop', only: 'nylon guitar' }, 52]].map((x) => [{ only: 'piano', seed: 'hands', ...x[0] }, x[1]])) {
+    const p = made(sketch), left = of(p, 'left hand'), say = JSON.stringify(sketch);
+    assert.ok(left, `${say}: ${p.tracks.map((t) => t.name)}`);
+    assert.ok(p.sections.every((s) => left.notes.some((n) => n.at >= s.beat && n.at < s.beat + s.beats)), `${say}: from the first part to the last`);
+    assert.ok(Math.min(...left.notes.map((n) => n.pitch)) < below && Math.min(...left.notes.map((n) => n.pitch)) >= 28, `${say}: low, and still a key that sounds`);
+    assert.equal(new Set(p.tracks.map((t) => t.sound)).size, 1, 'nobody else came in');
+    // The first of each bar rings on under what follows, and is the loudest.
+    const bar = left.notes.filter((n) => n.at >= p.perBar && n.at < 2 * p.perBar - 0.01);
+    assert.ok(bar.length >= 1 && bar[0].length > 0.8 * p.perBar || sketch.genre === 'jazz' || sketch.only !== 'piano', `${say}: ${bar.map((n) => n.length)}`);
+    for (const n of left.notes) { const c = p.chords.filter((x) => x.beat <= n.at + 0.01).at(-1); assert.ok(n.at + n.length <= c.beat + c.length + 0.3, `${say}: the pedal is lifted when the chord changes`); }
+  }
+  assert.ok(!of(made({ genre: 'pop', only: 'piano, bass' }), 'left hand') && !of(made({ genre: 'pop' }), 'left hand'), 'where there is a bass it does that');
+  assert.ok(!of(made({ genre: 'pop', sounds: { bass: 'piano' }, only: 'piano' }), 'left hand'), 'one that they gave a bass of its own keeps it');
+});

@@ -3,7 +3,7 @@ and nothing of Blender's own files or settings, can be reached from a source."""
 from . import base, beings, combine, creatures, materials, motion, nature, organic, ready, solids, stage, things, vehicles
 from .base import bounds, flat_shaded, hang, shade, spline, vec
 from .beings import act, animal, anchor, person, pose, rig, wear
-from .combine import array, copy, cut, decimate, group, join, mirror, move, overlap, remove, resize, rest, ring, row, scatter, solidify, stick, turn, union
+from .combine import array, copy, cut, decimate, group, inlay, join, mirror, move, overlap, remove, resize, rest, ring, row, scatter, solidify, stick, turn, union
 from .creatures import monster, robot
 from .fruit import fruit
 from .materials import paint
@@ -80,7 +80,7 @@ def size_to(things, size, axis=None):
 
 NAMES = '''box cylinder cone sphere torus lathe tube capsule loft plate circle rounded star polygon gear text sheet cushion
 blob fuse skin shape rough refine bend twist taper drape
-cut union overlap join group copy mirror row ring array scatter move turn resize size_to rest stick hang remove solidify decimate mend
+cut inlay union overlap join group copy mirror row ring array scatter move turn resize size_to rest stick hang remove solidify decimate mend
 mat paint shade flat_shaded materials_list bounds spline units air scenery got all_objects
 tree pine palm bush rock terrain island grass flower mushroom fruit cloud water
 person animal robot monster wear anchor pose act rig

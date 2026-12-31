@@ -310,6 +310,73 @@ def stick(things, onto, way=(0, 0, -1), sink=0.0):
   return things
 
 
+SIDES = {'front': ('x', 'z', (0, 1, 0)), 'back': ('x', 'z', (0, -1, 0)), 'left': ('y', 'z', (1, 0, 0)), 'right': ('y', 'z', (-1, 0, 0)), 'top': ('x', 'y', (0, 0, -1)), 'bottom': ('x', 'y', (0, 0, 1))}
+
+
+def inlay(body, w, h, at=(0, 0), side='front', mat='tinted glass', r=None, frame='rubber', thick=None, name='Window'):
+  """A window, door, panel or screen that lies in the skin of a body and follows its bend, instead of standing off it as a flat box does.
+  at: the middle on that side, (x, z) for front and back, (y, z) for left and right, (x, y) for top; side: front, back, left, right, top,
+  or 'both' for left and right. r: round corners; frame: the material of the seal round it, None for none."""
+  from .solids import rounded, tube
+  if side in ('both', 'sides'):
+    return [inlay(body, w, h, at, s, mat, r, frame, thick, name) for s in ('left', 'right')]
+  if side not in SIDES:
+    raise ValueError(f'side is one of {", ".join(SIDES)}, both')
+  across, up, way = SIDES[side]
+  way, whole = Vector(way), bounds(body)
+  if len(at) == 3:  # written as a point in space: only two of the numbers count
+    at = tuple(at['xyz'.index(c)] for c in (across, up))
+  size = max(whole.size)
+  hit = _skin(body)
+  if not hit:
+    raise ValueError('inlay needs a body to lie in')
+  thick = thick or min(w, h) * 0.05
+  lift = max(min(w, h) * 0.012, size * 0.0008)
+  def on(a, b):
+    p = Vector((0, 0, 0))
+    p['xyz'.index(across)], p['xyz'.index(up)] = at[0] + a, at[1] + b
+    k = [i for i in range(3) if way[i]][0]
+    p[k] = whole.centre[k] - way[k] * size
+    q, n, _, _ = hit.ray_cast(p, way)
+    if q is None:  # past the edge of the body: the nearest place on it
+      q, n, _, _ = hit.find_nearest(p + way * size)
+    return q, n if n.dot(way) < 0 else -n
+  corners, edge, long = rounded(w, h, min(w, h) * 0.18 if r is None else r), [], min(w, h) / 10
+  for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):  # straight edges in small steps, or they would cut through the bend
+    n = max(1, math.ceil(math.hypot(x1 - x0, y1 - y0) / long))
+    edge += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n)]
+  rings, inner = [], 12
+  for j in range(inner, 0, -1):
+    rings.append([on(x * j / inner, y * j / inner) for x, y in edge])
+  mid, n, m = on(0, 0), len(edge), len(rings)
+  verts = [q - d * thick for q, d in rings[0]] + [q + d * lift for ring_ in rings for q, d in ring_] + [mid[0] + mid[1] * lift, mid[0] - mid[1] * thick]
+  faces = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(m) for i in range(n)]
+  faces += [(m * n + i, m * n + (i + 1) % n, len(verts) - 2) for i in range(n)] + [((i + 1) % n, i, len(verts) - 1) for i in range(n)]
+  pane = base.finish(base.solid(name, verts, faces), name=name, mat=mat, edge=0, angle=50)
+  out = [pane]
+  if frame:
+    line = [q + d * lift * 0.5 for q, d in rings[0]]
+    out.append(tube(line, min(w, h) * 0.022, closed=True, curve=False, sides=10, mat=frame, name=f'{name} seal'))
+  owner = meshes(body)
+  if len(owner) == 1:
+    for o in out:
+      base.hang(o, owner[0])
+  return out if len(out) > 1 else pane
+
+
+def _skin(things):
+  """The faces as they are seen, with bevels and all that still hangs on them as a modifier."""
+  bpy.context.view_layer.update()
+  dg, verts, faces = bpy.context.evaluated_depsgraph_get(), [], []
+  for o in meshes(things):
+    e, m, n = o.evaluated_get(dg), world(o), len(verts)
+    me = e.to_mesh()
+    verts += [m @ v.co for v in me.vertices]
+    faces += [[n + i for i in p.vertices] for p in me.polygons]
+    e.to_mesh_clear()
+  return BVHTree.FromPolygons(verts, faces) if faces else None
+
+
 def scatter(surface, things, n=100, seed=1, size=(0.8, 1.2), align=0.0, where=None, gap=0.0, sink=0.0, flat_only=0.0, name='Scattered'):
   """Spreads copies of the things over a surface at random: trees on a hill, sprinkles on a doughnut, grass. align 1 follows the
   slope, 0 stands upright; where(x, y, z) says if a place is fine; gap: least distance; flat_only: 0.8 leaves out steep places.

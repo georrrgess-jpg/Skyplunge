@@ -27,6 +27,7 @@ const FOR = {
   music: of('music-wishes.test.js', 'YES'),
   picture: sentences('picture-wishes.test.js', 'YES', (s) => s.split('\n')).filter((s) => s && !s.endsWith('|no')), // “|no”: left to the model
   film: of('film-wishes.test.js', 'FILM', 'MORE_FILM'),
+  motion: of('craft-motion.test.js', 'YES'),
   audio: of('film-wishes.test.js', 'AUDIO', 'MORE_AUDIO'),
   slides: of('slides-wishes.test.js', 'FOR_IT'),
   program: of('program-wishes.test.js', 'YES'),

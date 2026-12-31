@@ -100,13 +100,14 @@ function unmask(files, project) {
 }
 
 function reread(project) {
-  const { files } = split(project.source);
+  const { files } = split(project.source), { wished, PAINTED } = require('./kit');
   let all = '';
   for (const f of project.files || []) {
     const name = path.relative(project.folder, f.path).split(path.sep).join('/');
     if (!files.has(name)) continue;
     try {
       const text = fs.readFileSync(f.path, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+      if (wished(name, files.get(name)) && text.startsWith(PAINTED)) { all += name; continue; } // painted by Bob after a line of the model, which is what counts
       if (text.length > MOST_LETTERS || text.includes('\0') || text.split('\n').some((l) => HEAD.test(l))) return '';
       files.set(name, mask(text, project).text); // the source goes to the model, and their keys don't
     } catch (e) { if (e.code !== 'ENOENT') return ''; } // what they have deleted is needed all the same

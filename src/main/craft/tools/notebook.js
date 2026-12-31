@@ -6,7 +6,7 @@
 const { late } = require('../../late');
 const fs = require('fs');
 const path = require('path');
-const { split, ipynb, rmd, plainR, html, told, codeOf } = require('../notebook/cells');
+const { split, styled, ipynb, rmd, plainR, html, told, codeOf } = require('../notebook/cells');
 const { preview } = late(() => require('../notebook/data'));
 const programs = require('../notebook/programs');
 const given = require('../study/given');
@@ -60,7 +60,7 @@ WHAT RUNS. Python code is run on their PC out of sight, without internet, in a f
 THE FIRST VERSION is written before you have seen any result. So where a sentence depends on the numbers, write only "(to be written)", above all under "## Conclusion". You then get all outputs and the charts, and write these sentences from them, with a change. Never write a number into a text cell that is not in an output: if you want to say “10 hp more”, let the code print the value for 10 hp. Two or three significant digits everywhere, p as p = 0.032 or p < 0.001, never p = 0.000.
 Never invent data, results, sources or quotations.
 
-CHARTS answer one question each; two to five are enough. The title says what is to be seen, with the number of cases there or on the axis ("Gentoo (n = 119)"); both axes have a name with the unit. Show the data themselves (points, box plot with points), not a bar of a mean alone; bars begin at zero; error bars say what they are (95% CI, SD, SE). No pie with more than four parts, no 3-D, no double axes, no rainbow. Colours that the colour-blind can tell apart ("colorblind", "viridis", or #0072B2, #D55E00, #009E73, #CC79A7), the same group always in the same one. Direct labels or a legend, never both. fig, ax = plt.subplots(figsize=(7, 4.2)); fig.tight_layout(); long names of categories go on a horizontal chart.
+CHARTS answer one question each; two to five are enough. The title says what is to be seen, with the number of cases there or on the axis ("Gentoo (n = 119)"); both axes have a name with the unit. Show the data themselves (points, box plot with points), not a bar of a mean alone; bars begin at zero; error bars say what they are (95% CI, SD, SE). No pie with more than four parts, no 3-D, no double axes, no rainbow. The look is set already, by a cell that Bob puts first: fonts, grid, line widths, colours that the colour-blind can tell apart (C0 to C5). So no rcParams, no style.use, no sns.set_theme and no despine; name a colour only to say something with it, the same group always in the same one, what does not matter in "0.75" grey. Direct labels or a legend, never both. fig, ax = plt.subplots(); fig.tight_layout(); long names of categories go on a horizontal chart.
 
 THE END: "## Conclusion" with two to five sentences in everyday words: the answer to the question first, the size of the effect with its unit, how sure, then "## Limits": what the data cannot tell. A table of all results before it if there were several. Somebody who reads only the first cell, the charts and the conclusion must understand it.
 Is it homework or a thesis: explain each choice so that they can defend it, and put questions that only they can answer (how was it measured?) under Limits.`;
@@ -238,19 +238,19 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
     tells.push(read ? `${language === 'r' ? 'R' : 'Octave'} has read it and found no mistake in the writing. I haven’t run it.` : `I haven’t run it, and there was no ${NAME[language]} here to check it with.`);
     return { files, pictures: [], facts: { lines: own.split('\n').length }, notes: ['It was not run, so there are no results to describe.'], tells, words: '', language, cells, ran: null, read, unseen: true };
   }
-  const cells = split(source), needs = [...new Set([...codeOf(cells).matchAll(/^\s*(?:import|from)\s+(\w+)/gm)].map((m) => m[1]))].filter((m) => m in programs.LIBS);
+  const cells = split(source), all = styled(cells), needs = [...new Set([...codeOf(cells).matchAll(/^\s*(?:import|from)\s+(\w+)/gm)].map((m) => m[1]))].filter((m) => m in programs.LIBS);
   let ran = null;
   const missing = ready.python ? needs.filter((m) => !ready.python.libs.includes(m)) : [];
   if (missing.length) throw mend(`${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} not installed in their Python. There are: ${ready.python.libs.join(', ')}.`);
   if (ready.python) {
-    ran = await runPython({ cells, dir, ready, run, step });
+    ran = await runPython({ cells: all, dir, ready, run, step });
     if (!ran.ok) throw mend(ran.error);
   } else tells.push(ready.bare ? 'Your Python has no numpy and pandas, so I couldn’t run it: the results aren’t in it yet. “pip install pandas matplotlib scipy statsmodels jupyter” gets them.' : 'There’s no Python here, so I couldn’t run it: the results aren’t in it yet. It works in Google Colab: File, Upload notebook, and upload the data there too.');
   const book = path.join(dir, `${name}.ipynb`), page = path.join(dir, `${name}.html`);
-  fs.writeFileSync(book, ipynb(cells, ran, { title }));
+  fs.writeFileSync(book, ipynb(all, ran, { title }));
   files.push({ path: book, what: ran ? 'the notebook with all results, for Jupyter, VS Code or Colab' : 'the notebook, not run yet' });
   if (ran) {
-    fs.writeFileSync(page, html(cells, ran, { title, note: `Run with Python ${ran.python}${Object.entries(ran.versions).map(([k, v]) => `, ${k} ${v}`).join('')}.` }));
+    fs.writeFileSync(page, html(all, ran, { title, note: `Run with Python ${ran.python}${Object.entries(ran.versions).map(([k, v]) => `, ${k} ${v}`).join('')}.` }));
     files.push({ path: page, what: 'the same to read in the browser, and to print' });
   }
   const known = new Set([...files, ...beside()].map((f) => path.basename(f.path)));

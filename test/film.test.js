@@ -93,6 +93,36 @@ test('captions follow the cut, two short lines at most, and no letter of them is
   const text = ass(c, { burn: true }), title = text.split('\n').find((l) => /Sea/.test(l)); assert.ok(title); assert.doesNotMatch(title.slice(title.indexOf('Sea')), /\{\\b1\}|[^\\\u2060]\\N$/);
 });
 
+test('titles have five looks, stay inside the picture, and come in frame by frame', () => {
+  const { STYLES } = require('../src/main/craft/film/titles'), long = 'Everything we wanted to see before the winter came back to the valley';
+  const made = (o, more = {}) => ass(cut({ clips: [{ file: 'c1', from: 1, to: 6.5 }], titles: [{ text: 'Three days away', at: 0.5, for: 3, place: 'centre', ...o }], ...more }));
+  const faces = new Set();
+  for (const style of Object.keys(STYLES)) for (const shape of ['16:9', '9:16']) for (const place of ['centre', 'lower', 'top']) for (const text of ['Three days away', long]) {
+    const t = made({ style, place, text, sub: 'Spring in the mountains' }, { shape }), [W, H] = [...t.matchAll(/PlayRes[XY]: (\d+)/g)].map((m) => Number(m[1])), rows = t.split(/\r\n/).filter((l) => /^Dialogue: 3/.test(l));
+    assert.ok(rows.length > 8, `${style} ${place}: it moves`);
+    for (const l of rows) { const [x, y] = /\\pos\((-?[\d.]+),(-?[\d.]+)\)/.exec(l).slice(1).map(Number); assert.ok(x > 0 && x < W && y > 0 && y < H * 1.02, `${style} ${shape} ${place}: ${x},${y}`); }
+    assert.doesNotMatch(t, /NaN|undefined|null/);
+    faces.add(/\\fn([^\\]+)/.exec(rows[0])[1]);
+  }
+  assert.ok(faces.size >= 4, [...faces].join());
+  // Letters that Bob's faces lack come from the PC, a whole line in one face.
+  assert.match(made({ text: 'Летние каникулы', style: 'editorial' }), /\\fn(?:Segoe UI|DejaVu Sans)/); assert.match(made({ text: 'Größe und Süße', style: 'editorial' }), /\\fnBob Serif/);
+  // One look for the film, another for a single title, and a word that is none is said.
+  const c = cut({ clips: [{ file: 'c1', from: 1, to: 6.5 }], style: 'bold', titles: [{ text: 'A', at: 0, for: 1 }, { text: 'B', at: 2, for: 1, style: 'cinema' }] }); assert.deepEqual(c.titles.map((t) => t.style), ['bold', 'cinema']);
+});
+
+test('the new transitions are what ffmpeg calls them, and other words for them are understood', () => {
+  const kinds = ['slide', 'push', 'zoom', 'flash', 'fade to white', 'dip'].map((kind) => cut({ clips: [{ file: 'c1', from: 1, to: 3 }, { file: 'c2', from: 1, to: 3, cross: { kind, seconds: 0.4 } }] }).video[1].cross.kind);
+  assert.deepEqual(kinds, ['slide', 'slide', 'zoom', 'flash', 'flash', 'dip']);
+});
+
+test('upright, the word that is being said is lit, and only one at a time', () => {
+  const words = (o) => ass(cut({ clips: [{ file: 'c1', from: 1, to: 6.5 }], captions: { from: 'speech', ...o } , shape: '9:16' })).split('\r\n').filter((l) => /,Caption,/.test(l) && /^Dialogue/.test(l));
+  const lit = words({}), at = new Map(); for (const l of lit) { const k = l.split(',')[1]; at.set(k, (at.get(k) || 0) + (l.match(/&H4AD8FF&/g) || []).length); }
+  assert.ok(at.size > 4); assert.ok([...at.values()].every((n) => n === 1), JSON.stringify([...at]));
+  assert.doesNotMatch(words({ lit: false }).join(), /&H4AD8FF&/);
+});
+
 test('the editor who judges it finds what a viewer would stumble over', () => {
   const finds = (o, request = '') => measure({ made: { cut: cut(o) }, request }).map((f) => f.what).join('\n');
   assert.equal(finds({ clips: [{ file: 'c1', from: 1, to: 6 }, { file: 'c2', to: 4 }] }), '');
