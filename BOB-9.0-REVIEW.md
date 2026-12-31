@@ -11,7 +11,7 @@ Put together from the reports of all streams (`reports/90-*.md`) as of 00:20 UTC
 5. **Watch and master**: shown once, he repeats a job with other files, names and numbers, often without the mouse.
 6. **Whole wishes**: a quick skill no longer takes half of a sentence with several parts. A part that was forgotten is noticed before “done” about every second time, before hardly ever.
 7. **He knows better when he is meant**: he keeps out of TV, calls and talk in the room. In doubt the bar asks quietly “was that for me?”. He waits when a sentence still lacks something.
-8. **Other AIs**: a well-made prompt that the user sends, jobs for Claude Code in one folder, and projects over days.
+8. **Other AIs**: a well-made prompt that the user sends, jobs for Claude Code in one folder (once its switch is on), and projects over days.
 9. **Browser, mail and documents**: more kinds of pages, a check of each mail before it goes, writing that is read back.
 10. **The Studio**, a new page with all he makes, and guides for well over a hundred programs and sites.
 
@@ -69,11 +69,12 @@ Put together from the reports of all streams (`reports/90-*.md`) as of 00:20 UTC
 9. **Sources.** “Find papers about naps and memory”, “cite the second one in APA”. The catalogues could not be reached from here.
 10. **Photoshop, if you have it.** With a photo open: “remove the background”, then “undo”. His scripts have only met a stand-in.
 
-After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, Google Slides and Canva, Claude Code with your sign-in.
+After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, Google Slides and Canva, Claude Code with your sign-in (switch it on first).
 
 ## Decisions
 
 **Taken while the owner was away**
+- **Claude Code is not started by Bob until the user switches it on**: a switch under AI projects and in Settings, off at first, or “you may start Claude Code yourself” and a yes. Until then he writes the job and the user starts it.
 - Bob never presses send in other AIs, and does not read their answers off the page: the user marks or copies them.
 - Codex and Gemini CLI start only with the user's own API key; the terms for private plans are not clear or forbid it.
 - No Ableton set and no KiCad or Fritzing files are written, as nothing here could prove that they open.
@@ -82,7 +83,7 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 - Projects that somebody sent and whose git settings would start programs are left alone.
 
 **Left to the owner**
-- **May Bob start Claude Code by himself in a published version?** Anthropic asks for its Commercial Terms when it runs inside a product. One line in `TERMS` (`src/main/aides/tools.js`) switches it off, which is the advice until this is settled.
+- **Claude Code in a published version.** Anthropic asks for its Commercial Terms when it runs inside a product. The switch is off at first, which may not settle that question for those who turn it on. The default is one line, `CLAUDE_CODE_AT_FIRST` in `src/main/aides/terms.js`.
 - **Are the guards for Python enough?** They are no sandbox: script and guard share one process with the user's rights. A real wall would be a restricted process or a container.
 - **Critic mode is on by default.** Whoever comes from 8.3 pays for at least one more request on longer texts and more rounds on what is made. Keep it, or start with it off?
 - **“Make me a 3D fox” without Blender** ends with a hint where to get it. He could offer a hologram or a part to print.
@@ -117,7 +118,7 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 | Google Slides, Photopea | the deck or picture goes to their site | a question each time |
 | Papers | search words go to five catalogues | no question; he says so with the first answer, so after the first search |
 | Zotero, Anki | something is added | a question each time |
-| Claude Code, Codex, Gemini CLI | what it reads goes to its maker | one for each tool, for reading and changing apart; again for a folder that Bob found by himself, and every time when the model worded the job |
+| Claude Code, Codex, Gemini CLI | what it reads goes to its maker | one for each tool, for reading and changing apart; a switch for Claude Code, off at first; again for a folder that Bob found by himself, and every time when the model worded the job |
 | Prompts for other AIs | nothing until the user sends | the user reads and sends; private details are hidden by patterns, which miss some |
 | Is he meant? | names of programs that play sound or use the microphone are looked at; a dozen numbers are kept | none |
 

@@ -167,7 +167,10 @@ export async function mount(el, { call, on, ui, detail, open: first }) {
       const line = row({ mark: sign('prompt'), title: t.name, sub: about(t), acts: [t.here && h('span', { class: `tag${t.ready ? ' good' : ''}` }, t.ready ? 'Ready' : t.ready === false ? 'Not signed in' : 'Not known'), copy, back].filter(Boolean) });
       line.classList.add('ad-tool');
       return line;
-    })));
+    }), ...tools.filter((t) => t.key === 'claude-code').map((t) => ui.switchRow({
+      title: 'Let me start Claude Code by myself', sub: 'It uses your own sign-in, and Anthropic has terms for this. When this is off, I prepare the job and you start it.', on: !t.off,
+      change: (yes) => act('byMyself', { on: yes }), acts: [key('terms', button('Read the terms', () => act('terms', {}), 'quiet'))],
+    }))));
   }
   function wishes(prefer, kinds, aides) {
     const n = prefer.length;

@@ -23,6 +23,7 @@ const folder = late(() => require('../aides/folder'));
 const planner = late(() => require('../aides/planner'));
 const notes = late(() => require('../aides/notes'));
 const { Tools, TOOLS } = require('../aides/tools');
+const { TERMS } = require('../aides/terms');
 const { hand } = late(() => require('../aides/hand'));
 const { collect } = require('../craft/inputs');
 const { Projects, next, standing, nextLine, sheet, known: knownOf, before, nameOf } = require('../aides/projects');
@@ -69,8 +70,13 @@ module.exports = (ctx) => {
   const status = (text) => talk.emit('caption', { kind: 'say', text, voice: '', stock: true });
   const model = (signal) => (settings.key?.() ? (instructions, payload, most = 2600) => askModel(ctx, instructions, payload, signal, most).catch((e) => { if (signal?.aborted) throw e; console.error('Aides:', e.message); return null; }) : null);
   const prefer = () => settings.get('aidesPrefer') || {};
+  /** Claude Code has a switch of its own besides the terms; it is read each time, as it can be turned while a job waits. */
+  const switchedOff = (key) => key === 'claude-code' && !settings.get('claudeCode');
+  const may = (s) => s.allowed && !switchedOff(s.key);
+  let wasOff = switchedOff('claude-code');
+  ctx.onSettings?.(() => wasOff !== (wasOff = switchedOff('claude-code')) && ctx.home?.tell?.('aides', {})); // switched by a word: the page that is open shows it
   /** What Bob may start by himself here and now. */
-  const alone = async (signal) => new Set((await tools.all({ signal }).catch(() => [])).filter((s) => s.here && s.ready !== false && s.allowed).map((s) => s.key));
+  const alone = async (signal) => new Set((await tools.all({ signal }).catch(() => [])).filter((s) => s.here && s.ready !== false && may(s)).map((s) => s.key));
   let asking = 0; // questions of a prompt that nobody has answered yet
   const put = async (question, signal, job) => { if (!job) asking++; try { return await ask1(question, signal, job); } finally { if (!job) asking--; } };
   const ask1 = (question, signal, job) => (parts().crew?.ask ? parts().crew.ask(question, signal, job) : agent.askApproval(question).then((r) => !!r.yes));
@@ -233,13 +239,14 @@ module.exports = (ctx) => {
     const why = barred(dir);
     if (why) return { answer: why };
     if (known) ({ texts: [known] } = await cleaned([known], t.name, signal));
-    if (!s.allowed) return prepared(key, wish, { dir, known, signal, project, step });
+    if (!may(s)) return prepared(key, wish, { dir, known, signal, project, step });
     const other = [...busy].find(([d, j]) => jobs.asides.includes(j) && (folder.inside(d, dir) || folder.inside(dir, d)));
     if (other) return { answer: `There is a job going on in “${path.basename(other[0])}” already. Two at once would get in each other’s way, so tell me again when it’s done.` };
     const job = jobs.aside(`${t.name}: ${wish}`, { title: short(wish, 50), kind: 'web', work: async (job, sig) => {
       job.noReplay = true; // it changes files, so it is never begun anew by itself
       const say = (text) => { job.detail = text; (job.steps ||= []).push({ text }); jobs.show(); };
       await permitted(s, dir, { sure, look, signal: sig, job, theirs: byModel ? wish : '' }); // the model may have the folder and the job from a page: so it is shown each time
+      if (!may(s)) throw Object.assign(new Error(`I may not start ${t.name} by myself any more.`), { cancelled: true, refused: true });
       say('Writing the job down');
       const clean = priv.look(wish).text, r = await prompts.write({ wish: clean, aide: key, kind: choose.kindOf(wish), known: [known, notesIn(dir), look ? 'Only look and answer. Change nothing.' : '', folder.testsOf(dir) ? 'Whoever gave you this job runs the tests afterwards, as you cannot run commands. Say what they should look at.' : ''].filter(Boolean).join('\n\n'), ask: model(sig) });
       const undo = parts().undo?.inside, entry = undo?.beside(job.text);
@@ -274,7 +281,10 @@ module.exports = (ctx) => {
     if (link) { await open(link); return { answer: `I’ve put the job into Codex for “${path.basename(dir)}”. Read it over and send it yourself.` }; }
     await ctx.clip.leave(r.prompt);
     stood = even(r.prompt);
-    return { answer: `The job for ${TOOLS[key].name} is on the clipboard. Open a terminal in ${dir}, type “${TOOLS[key].command}” and paste it. I don’t start it by myself, as its terms don’t clearly allow that with a subscription.`, voice: `The job for ${TOOLS[key].name} is on the clipboard. Start it in “${path.basename(dir)}” and paste it.` };
+    // Where the switch is he says once; after that they know, and it would only be in the way.
+    const off = switchedOff(key), why = !off ? 'I don’t start it by myself, as its terms don’t clearly allow that with a subscription.' : settings.get('claudeCodeTold') ? '' : 'If I’m to start it myself, there is a switch for that under AI projects.';
+    if (off && why) settings.set({ claudeCodeTold: true });
+    return { answer: `The job for ${TOOLS[key].name} is on the clipboard. Open a terminal in ${dir}, type “${TOOLS[key].command}” and paste it. ${why}`.trim(), voice: `The job for ${TOOLS[key].name} is on the clipboard. Start it in “${path.basename(dir)}” and paste it.${off ? ` ${why}`.trimEnd() : ''}` };
   }
 
   // --- answers -------------------------------------------------------------------------------------
@@ -596,7 +606,7 @@ module.exports = (ctx) => {
     take: (w, signal) => take(w.aide, w.then, signal), check: (w, signal) => check(w.aide, signal), follow: (w, signal) => follow(w.aide, w.about, signal), use: (w, signal) => use(w.then, signal),
     compare: (w, signal) => compare(w, signal), onward: (w, signal) => onward(w.to, w.from, w.how, signal, w.wish),
     async tools(w, signal) {
-      const all = await tools.all({ signal, fresh: true }), one = w.aide && all.find((s) => s.key === w.aide), say = (s) => (!s.here ? `${s.name} isn’t on this PC` : s.ready === false ? `${s.name} is here, but not signed in` : s.allowed ? `${s.name} is here, and I can give it jobs` : `${s.name} is here; I can prepare jobs for it, and you start them`);
+      const all = await tools.all({ signal, fresh: true }), one = w.aide && all.find((s) => s.key === w.aide), say = (s) => (!s.here ? `${s.name} isn’t on this PC` : s.ready === false ? `${s.name} is here, but not signed in` : may(s) ? `${s.name} is here, and I can give it jobs` : `${s.name} is here; I can prepare jobs for it, and you start them`);
       if (one) return { answer: `${say(one)}.` };
       const here = all.filter((s) => s.here);
       return { answer: `${here.length ? `${here.map(say).join('. ')}. ` : 'Claude Code, Codex and Gemini CLI aren’t on this PC. '}With ChatGPT, Claude, Gemini and the others I write the prompt and you press send.` };
@@ -700,7 +710,7 @@ module.exports = (ctx) => {
     return {
       projects: book.list().map((p) => ({ ...structuredClone(p), standing: standing(p), next: next(p).step?.id || null, whoNames: Object.fromEntries(p.steps.map((s) => [s.id, whoName(s)])) })),
       prefer: Object.entries(prefer()).map(([kind, aide]) => ({ kind, name: kind === 'any' ? 'everything' : choose.kindNamed(kind).name, aide, aideName: AIDES[aide]?.name || aide })),
-      tools: (await tools.all().catch(() => [])).map((s) => ({ ...s, ok: (settings.get('aidesOk') || []).some((k) => k.startsWith(`${s.key}:`)) })),
+      tools: (await tools.all().catch(() => [])).map((s) => ({ ...s, allowed: may(s), off: switchedOff(s.key), ok: (settings.get('aidesOk') || []).some((k) => k.startsWith(`${s.key}:`)) })),
       kinds: [...choose.KINDS.map((k) => ({ key: k.key, name: k.name })), { key: 'any', name: 'everything' }], aides: KEYS.filter((k) => !AIDES[k].cli).map((key) => ({ key, name: AIDES[key].name })), privateNow: offRecord(),
     };
   }
@@ -726,6 +736,7 @@ module.exports = (ctx) => {
     openFolder: ({ id }) => ctx.shell.openPath(folderOf(mine(id))),
     openFile: ({ id, path: f }) => { const x = mine(id).files.find((y) => y.path === f); if (!x || !fs.existsSync(x.path)) throw new Error('That file isn’t there any more.'); if (RUNS.test(x.path) || /\.pyw?$/i.test(x.path)) return ctx.shell.showItemInFolder(x.path); return ctx.files?.open ? ctx.files.open(x.path) : ctx.shell.openPath(x.path); },
     drop: ({ id }) => (book.drop(mine(id).id), null),
+    byMyself: ({ on }) => { settings.set({ claudeCode: on === true }); ctx.broadcast?.(); return null; }, terms: () => { open(TERMS['claude-code'].page); return null; },
     prefer: ({ kind, aide }) => { const p = { ...prefer() }; if (AIDES[aide] && (kind === 'any' || choose.kindNamed(kind).key === kind)) p[kind] = aide; else delete p[kind]; settings.set({ aidesPrefer: p }); return null; },
     forget: ({ key }) => { settings.set({ aidesOk: (settings.get('aidesOk') || []).filter((k) => !k.startsWith(`${key}:`)) }); for (const id of [...agreed]) if (id.startsWith(`${key}|`)) agreed.delete(id); return null; },
   });
