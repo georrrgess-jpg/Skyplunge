@@ -1,4 +1,4 @@
-"""Things that are asked for again and again and are tedious to build: wheels, a car, plants, books, a sofa, lamps, curtains, steam, fire."""
+"""Things that are asked for again and again and are tedious to build: wheels, plants, books, a sofa, lamps, curtains, steam, fire."""
 import math
 import random
 
@@ -15,10 +15,9 @@ def wheel(r=0.33, width=0.22, at=(0, 0, 0), spokes=5, rim='aluminium', tyre='rub
   """A wheel with tyre, rim, spokes and hub. style: sport, truck, retro."""
   w = width / 2
   t = lathe([(r * 0.70, -w * 0.86), (r * 0.80, -w), (r * 0.93, -w * 0.97), (r * 0.995, -w * 0.72), (r, -w * 0.3), (r, w * 0.3), (r * 0.995, w * 0.72), (r * 0.93, w * 0.97), (r * 0.80, w), (r * 0.70, w * 0.86), (r * 0.70, -w * 0.86)], axis=axis, sides=72, mat=tyre, name='Tyre', angle=50)
-  grooves = [lathe([(r * 1.0005, z - w * 0.05), (r * 1.004, z - w * 0.05), (r * 1.004, z + w * 0.05), (r * 1.0005, z + w * 0.05)], axis=axis, sides=72, mat='#0c0c0d') for z in ()]
   R = r * 0.72
   ring = lathe([(R * 0.90, -w * 0.9), (R, -w * 0.92), (R * 1.02, -w * 0.84), (R * 0.97, -w * 0.7), (R * 0.97, w * 0.7), (R * 1.02, w * 0.84), (R, w * 0.92), (R * 0.90, w * 0.9), (R * 0.90, -w * 0.9)], axis=axis, sides=72, mat=rim, name='Rim', angle=30)
-  parts = [t, ring, *grooves]
+  parts = [t, ring]
   turn = {'x': Matrix.Rotation(math.pi / 2, 4, 'Y'), 'y': Matrix.Rotation(-math.pi / 2, 4, 'X'), 'z': Matrix.Identity(4)}[axis]
   for side in (1, -1):
     z = side * w * 0.55
@@ -27,182 +26,17 @@ def wheel(r=0.33, width=0.22, at=(0, 0, 0), spokes=5, rim='aluminium', tyre='rub
         a = 2 * math.pi * i / spokes
         for da in (-0.17, 0.17):
           p = [(math.cos(a + da * 0.55) * R * 0.16, math.sin(a + da * 0.55) * R * 0.16, z), (math.cos(a + da) * R * 0.94, math.sin(a + da) * R * 0.94, z + side * w * 0.12)]
-          parts.append(tube([turn @ Vector(q) for q in p], [R * 0.085, R * 0.055], curve=False, sides=8, mat=rim))
+          parts.append(tube([turn @ Vector(q) for q in p], [R * 0.085, R * 0.055], curve=False, sides=8, caps='flat', mat=rim))
     else:
-      disc = lathe([(0, z - w * 0.1), (R * 0.93, z - w * 0.1), (R * 0.93, z), (R * 0.6, z + side * w * (0.24 if style == 'retro' else -0.1)), (0, z + side * w * 0.3)], axis=axis, mat=rim, angle=30)
+      disc = lathe([(0, z - side * w * 0.1), (R * 0.93, z - side * w * 0.1), (R * 0.93, z), (R * 0.6, z + side * w * (0.24 if style == 'retro' else -0.1)), (0, z + side * w * 0.3)], axis=axis, mat=rim, angle=30)
       parts.append(disc)
-    parts.append(cylinder(R * 0.2, w * 0.35, at=turn @ Vector((0, 0, z)), axis=axis, mat=rim, sides=32))
-  parts.append(cylinder(R * 0.60, w * 0.12, axis=axis, mat='gunmetal', bevel=0))
+  parts.append(cylinder(R * 0.2, w * 1.45, axis=axis, mat=rim, sides=32))
+  parts.append(cylinder(R * 0.60, w * (0.12 if style == 'sport' else 1.0), axis=axis, mat='gunmetal', bevel=0))
   if style == 'sport':
     parts.append(cylinder(R * 0.88, w * 0.04, axis=axis, mat='#101113', bevel=0))
   o = combine.join(parts, name='Wheel')
   o.location = vec(at)
   return o
-
-
-CARS = {  # length, width, height, wheelbase, wheel radius, ground clearance; belt: height of the shoulder; roof from … to as share of the length
-  'sport': (4.4, 1.9, 1.22, 2.6, 0.35, 0.13, 0.62, (0.30, 0.42, 0.62, 0.90)),
-  'sedan': (4.7, 1.82, 1.43, 2.8, 0.33, 0.17, 0.66, (0.26, 0.40, 0.68, 0.86)),
-  'hatchback': (4.0, 1.76, 1.48, 2.55, 0.32, 0.17, 0.64, (0.22, 0.38, 0.80, 0.97)),
-  'suv': (4.6, 1.92, 1.72, 2.7, 0.38, 0.24, 0.62, (0.24, 0.37, 0.84, 0.97)),
-  'mini': (3.2, 1.62, 1.45, 2.15, 0.30, 0.16, 0.62, (0.20, 0.36, 0.76, 0.95)),
-}
-
-
-def car(kind='sedan', color='#b3141c', at=(0, 0, 0), rot=None, trim='gunmetal', on=0.0, spokes=5):
-  """A whole car, its nose towards -y. kind: sedan, sport, hatchback, suv, mini."""
-  if kind not in CARS:
-    raise ValueError(f'kind is one of {", ".join(CARS)}')
-  L, W, H, WB, r, low, belt, (g0, g1, g2, g3) = CARS[kind]
-  hw, body = W / 2, make('car paint', color)
-  shoulder = H * belt
-  y = lambda s: (s - 0.5) * L
-  # The lower body: stations from nose to tail with half width, underside and upper side.
-  nose = shoulder * (0.80 if kind == 'sport' else 0.90)
-  st = [(0.0, 0.74, low + 0.14, nose - 0.17), (0.018, 0.86, low + 0.05, nose - 0.08), (0.06, 0.95, low, nose - 0.02), (0.16, 0.995, low, nose + 0.02), (g0 + 0.02, 1.0, low, shoulder), (0.5, 1.0, low, shoulder + 0.012), (g3 - 0.06, 1.0, low, shoulder + 0.02), (0.94, 0.965, low + 0.02, shoulder + (0.0 if kind in ('sedan', 'sport') else 0.02)), (0.982, 0.90, low + 0.08, shoulder - 0.05), (1.0, 0.80, low + 0.16, shoulder - 0.12)]
-  rows = base.spline([(s * 10, w, a, b) for s, w, a, b in st], 6)
-  n, verts, m = 40, [], len(rows)
-  for s, w, a, b in rows:
-    c, h = (a + b) / 2, (b - a) / 2
-    for i in range(n):
-      t = 2 * math.pi * i / n
-      cx, cz = math.cos(t), math.sin(t)
-      x = math.copysign(abs(cx) ** 0.36, cx) * hw * w
-      z = c + math.copysign(abs(cz) ** 0.42, cz) * h
-      # Sides that lean in above the shoulder line and a crease that catches the light.
-      up = base.clamp((z - c) / max(h, 1e-6))
-      x *= 1 - 0.075 * up ** 2.2 - 0.05 * base.clamp((c - z) / max(h, 1e-6)) ** 2
-      if cz > 0.2:
-        z += 0.030 * (1 - (x / hw) ** 2)
-      verts.append((x, y(s / 10), z))
-  faces = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(m - 1) for j in range(n)] + [tuple(range(n)), tuple(range((m - 1) * n, m * n))]
-  hull = finish(solid('Body', verts, faces), edge=0, angle=32, mat=body)
-  front, rear = y(0.5) - WB / 2 - (0.02 if kind != 'sport' else -0.02) * L, y(0.5) + WB / 2 - 0.02 * L
-  tw = W * 0.125
-  for wy in (front, rear):
-    combine.cut(hull, cylinder(r * 1.17, W * 1.2, at=(0, wy, r + 0.012), axis='x', bevel=0, sides=72, mat='#0b0c0d'))
-  # The cabin: glass all around, a painted roof on top of it, pillars between.
-  roof, foot = H, shoulder - 0.03
-  def cabin(grow, zlo, zhi, mat, name):
-    rings, k = [], 14
-    for q in range(k + 1):
-      t = zlo + (zhi - zlo) * q / k
-      z = foot + (roof - foot) * t
-      e = t ** 1.25
-      f0, f1 = y(g0) + (y(g1) - y(g0)) * t ** 0.92, y(g3) + (y(g2) - y(g3)) * t ** (1.1 if kind in ('sedan', 'sport') else 1.7)
-      half = hw * (0.90 - 0.20 * e) + grow
-      rings.append((z + grow * (q == k), f0 - grow, f1 + grow, half))
-    # rounded over at the top
-    vs, ns = [], 48
-    for i, (z, a, b, h) in enumerate(rings):
-      for j in range(ns):
-        t = 2 * math.pi * j / ns
-        cx, cy = math.cos(t), math.sin(t)
-        vs.append((math.copysign(abs(cx) ** 0.38, cx) * h * (1 - 0.06 * abs(cy) ** 3), (a + b) / 2 + math.copysign(abs(cy) ** 0.30, cy) * (b - a) / 2, z))
-    fs = [(i * ns + j, i * ns + (j + 1) % ns, (i + 1) * ns + (j + 1) % ns, (i + 1) * ns + j) for i in range(k) for j in range(ns)]
-    top = len(vs)
-    z, a, b, h = rings[-1]
-    for ring_, up in ((0.90, 0.020), (0.6, 0.036), (0.25, 0.042)):
-      for j in range(ns):
-        q = vs[(k * ns) + j]
-        vs.append((q[0] * ring_, (a + b) / 2 + (q[1] - (a + b) / 2) * ring_, z + up))
-    for i in range(3):
-      p0 = k * ns if i == 0 else top + (i - 1) * ns
-      p1 = top + i * ns
-      fs += [(p0 + j, p0 + (j + 1) % ns, p1 + (j + 1) % ns, p1 + j) for j in range(ns)]
-    fs += [tuple(range(top + 2 * ns, top + 3 * ns)), tuple(range(ns))]
-    return finish(solid(name, vs, fs), edge=0, angle=40, mat=mat)
-  glass = cabin(0, 0, 0.965, make('glossy black', '#0d1114', rough=0.03), 'Windows')
-  shell = cabin(0.012, 0.0, 1.0, body, 'Roof')
-  # Out of the painted shell the windows are cut: front, back, and two on each side.
-  mid = y((g1 + g2) / 2)
-  z0, z1 = foot + (roof - foot) * 0.13, foot + (roof - foot) * 0.86
-  side = []
-  lean0 = lambda t: y(g0) + (y(g1) - y(g0)) * t ** 0.92
-  lean1 = lambda t: y(g3) + (y(g2) - y(g3)) * t ** (1.1 if kind in ('sedan', 'sport') else 1.7)
-  pil, half = L * 0.030, mid + L * 0.012
-  for a, b in (((lambda t: lean0(t) + pil * 1.5), (lambda t: half - pil * 0.45)), ((lambda t: half + pil * 0.45), (lambda t: lean1(t) - pil * 2.1))):
-    if kind == 'sport' and a(0.5) > half:
-      pass
-    pts = [(a(0.13), z0), (b(0.13), z0), (b(0.5), (z0 + z1) / 2), (b(0.86), z1), (a(0.86), z1), (a(0.5), (z0 + z1) / 2)]
-    p = plate(pts, W * 1.3, bevel=0)
-    p.data.transform(Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))))
-    side.append(p)
-  for y0, sgn in ((lean0, -1), (lean1, 1)):
-    # windscreen and rear window are cut from the front and the back
-    f = plate(rounded(W * 0.90, z1 - z0, 0.05, at=(0, (z0 + z1) / 2)), L * 0.22, stand=True, bevel=0)
-    f.location.y = y0(0.45) + sgn * L * 0.045
-    for v in f.data.vertices:
-      t = (v.co.z - z0) / (z1 - z0)
-      v.co.x *= 1 - 0.19 * t
-    side.append(f)
-  shell = base.apply(shell)
-  keep = shell
-  for s in side:
-    combine.cut(keep, s)
-  parts = [hull, glass, keep]
-  # Doors, sills, lights, grille, mirrors, plate.
-  zc = (low + shoulder) / 2
-  black, clear = make('matte plastic', '#121314', rough=0.5), make('chrome')
-  for s in (-1, 1):
-    xs = s * hw
-    for d in (lean0(0.0) + L * 0.055, half + L * 0.012, lean1(0.05) - L * 0.075):
-      g = box((0.03, 0.007, shoulder - low - 0.17), at=(xs, d, zc + 0.05), bevel=0)
-      combine.cut(hull, g)
-    for d in (half - L * 0.03, half + L * 0.155):
-      h = capsule((0, d - 0.075, shoulder - 0.115), (0, d + 0.075, shoulder - 0.115), 0.014, mat=body)
-      combine.move(h, (xs * 1.2, 0, 0))
-      combine.stick(h, hull, way=(-s, 0, 0), sink=-0.004)
-      parts.append(h)
-    m = loft([(0, 0.02, 0, 0.09, 0.05), (0, -0.05, 0.004, 0.10, 0.065), (0, -0.11, 0.0, 0.06, 0.04)], mat=body, square=0.3)
-    m.location = (s * (hw * 0.90 + 0.10), lean0(0.18) + L * 0.055, shoulder + 0.075)
-    parts += [m, capsule((s * hw * 0.80, lean0(0.18) + L * 0.055, shoulder + 0.01), (s * (hw * 0.90 + 0.06), lean0(0.18) + L * 0.05, shoulder + 0.06), 0.018, mat=black)]
-    # headlight and tail light lie in the skin of the body
-    hl = _patch(hull, [(s * hw * 0.50, nose - 0.115), (s * hw * 0.88, nose - 0.10), (s * hw * 0.90, nose - 0.175), (s * hw * 0.54, nose - 0.20)], -1, make('glass', '#f4f8ff', rough=0.05), y(0) - 0.4)
-    dl = sphere((0.055, 0.03, 0.05), at=(s * hw * 0.70, y(0.03), nose - 0.15), mat=make('lamp', '#ffffff', glow=5))
-    combine.stick(dl, hull, way=(0, 1, 0), sink=0.022)
-    tl = _patch(hull, [(s * hw * 0.52, shoulder - 0.13), (s * hw * 0.86, shoulder - 0.12), (s * hw * 0.86, shoulder - 0.20), (s * hw * 0.52, shoulder - 0.205)], 1, make('glossy plastic', '#c01018', glow=0.8), y(1) + 0.4)
-    parts += [x for x in (hl, dl, tl) if x]
-    parts.append(box((0.05, WB - r * 2.6, 0.09), at=(s * (hw - 0.045), (front + rear) / 2, low + 0.045), mat=black, bevel=0.02))
-  gr = _patch(hull, [(-hw * 0.44, low + 0.30), (hw * 0.44, low + 0.30), (hw * 0.50, low + 0.12), (-hw * 0.50, low + 0.12)], -1, black, y(0) - 0.4)
-  rb = _patch(hull, [(-hw * 0.6, low + 0.22), (hw * 0.6, low + 0.22), (hw * 0.55, low + 0.10), (-hw * 0.55, low + 0.10)], 1, black, y(1) + 0.4)
-  np = box((0.46, 0.012, 0.10), at=(0, y(1) + 0.3, (low + shoulder) / 2 + 0.02), mat='#eef0ee', bevel=0.004)
-  combine.stick(np, hull, way=(0, -1, 0), sink=0.0)
-  parts += [x for x in (gr, rb, np) if x]
-  if gr:
-    for i in range(4):
-      z = low + 0.145 + i * 0.045
-      b = _patch(hull, [(-hw * 0.46, z + 0.008), (hw * 0.46, z + 0.008), (hw * 0.46, z), (-hw * 0.46, z)], -1, make(trim), y(0) - 0.4, lift=0.012)
-      parts.append(b)
-  under = box((W * 0.80, L * 0.86, 0.10), at=(0, 0, low + 0.07), mat=black, bevel=0.03)
-  parts.append(under)
-  wheels = []
-  for wy in (front, rear):
-    for s in (-1, 1):
-      wheels.append(wheel(r, tw * 2, at=(s * (hw - tw * 1.02), wy, r), spokes=spokes, style='sport' if kind != 'mini' else 'retro'))
-  shell_ = combine.join([p for p in parts if p], name='Car body')
-  g = combine.group('Car', shell_, wheels, at=at, rot=rot, on=on)
-  return g
-
-
-def _patch(hull, outline, way, mat, start, lift=0.004):
-  """A piece laid onto the front or the back of a body, following its curve."""
-  from mathutils.bvhtree import BVHTree
-  tree = combine._tree_of(hull)
-  (a, b, c, d), n, m, vs, fs = [Vector((p[0], p[1])) for p in outline], 14, 5, [], []
-  for j in range(m + 1):
-    for i in range(n + 1):
-      u, v = i / n, j / m
-      p = a.lerp(b, u).lerp(d.lerp(c, u), v)
-      hit = tree.ray_cast(Vector((p.x, start, p.y)), Vector((0, -way, 0)))
-      if not hit[0]:
-        return None
-      vs.append(hit[0] + Vector((0, way * lift, 0)))
-  fs = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(m) for i in range(n)]
-  o = solid('Patch', vs, fs, fix=False)
-  t = o.modifiers.new('t', 'SOLIDIFY')
-  t.thickness, t.offset = 0.02, 0
-  return finish(base.apply(o), edge=0, angle=40, mat=mat)
 
 
 def plant(height=0.9, at=(0, 0, 0), kind='monstera', pot='#e8e2d8', seed=1, on=None, rot=None):
@@ -315,7 +149,9 @@ def sofa(width=2.0, color='#7d8f8a', at=(0, 0, 0), seats=2, mat='linen', legs='w
   for sx in (-1, 1):
     for sy in (-1, 1):
       out.append(cone(0.024, 0.15, at=(sx * (W / 2 - 0.12), sy * (D / 2 - 0.12), 0.075), mat=legs, rot=(180, 0, 0), tip=0.016))
-  return combine.group('Sofa', out, at=at, rot=rot)
+  g = combine.group('Sofa', out, at=at, rot=rot)
+  g['bob_seat'] = (0.0, -0.17, 0.53)  # “on the sofa” is there, and not on top of its back
+  return g
 
 
 def lamp(height=1.5, at=(0, 0, 0), kind='floor', color='#f3e8d2', metal='brass', on=None, lit=True):
@@ -328,6 +164,7 @@ def lamp(height=1.5, at=(0, 0, 0), kind='floor', color='#f3e8d2', metal='brass',
     lit and stage.light('point', at=b, power=0.0, size=0.1) and None
     if lit:
       stage.NOTE['extra'][-1:] = [('point', b, b + Vector((0, 0, -1)), 1.2, 0.12, '#ffd9a0')]
+      stage.carry(g)
     return g
   r = H * (0.13 if kind == 'floor' else 0.36)
   sh = H * (0.19 if kind == 'floor' else 0.42)
@@ -343,6 +180,7 @@ def lamp(height=1.5, at=(0, 0, 0), kind='floor', color='#f3e8d2', metal='brass',
   if lit:
     p = base.world(g).translation + Vector((0, 0, H - sh * 0.5))
     stage.NOTE['extra'].append(('point', p, p + Vector((0, 0, -1)), 0.55, 0.1, '#ffd9a0'))
+    stage.carry(g)
   return g
 
 

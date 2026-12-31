@@ -463,6 +463,9 @@ test('what they ask for right after a stop is done, also while the stopped job i
   const r = rig(t);
   await r.talk.start();
   r.script.push({ text: 'click 1 1 a\n' }, { text: 'done The letter is ready.\n', ms: 60 });
+  // Windows does not come back for longer than he waits for it, see LET_GO_MS. When it does in time, nothing is asked: day-as-before.test.js
+  const back = Promise.withResolvers(), { click } = r.input;
+  r.input.click = async (...a) => { await click(...a); await back.promise; };
   r.talk.submit('write the letter');
   await until(() => r.log.includes('click 1'));
   let tell;
@@ -470,6 +473,7 @@ test('what they ask for right after a stop is done, also while the stopped job i
   r.agent.halted = true; // as halt() leaves it while a call to Windows has yet to come back
   r.say('Play my gym playlist');
   await until(() => tell, 'it is asked about');
+  back.resolve();
   r.agent.halt();
   await until(() => !r.agent.running);
   r.agent.halted = true;

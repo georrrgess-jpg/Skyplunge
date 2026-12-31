@@ -18,8 +18,8 @@ const READY = {
   audio: { media: Object.fromEntries(['a1', 'a2', 'a3', 'a4'].map((id) => [id, clip(id, 'audio')])), words: {} },
 };
 
-for (const tool of fs.readdirSync(HERE, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
-  for (const file of fs.readdirSync(path.join(HERE, tool)).filter((f) => f.endsWith('.json') && fs.existsSync(path.join(__dirname, '..', 'src', 'main', 'craft', 'tools', `${tool}.js`)))) { // other tests keep their own things beside these
+for (const tool of fs.readdirSync(HERE, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(__dirname, '../src/main/craft/tools', `${d.name}.js`))).map((d) => d.name)) {
+  for (const file of fs.readdirSync(path.join(HERE, tool)).filter((f) => f.endsWith('.json'))) {
     const it = JSON.parse(fs.readFileSync(path.join(HERE, tool, file), 'utf8'));
     test(`${tool}: “${it.wish}” ${it.learned}`, async () => {
       const reply = read(it.answer), source = reply.change.length ? amend(it.before, reply.change) : reply.source;

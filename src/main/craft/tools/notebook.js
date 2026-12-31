@@ -236,7 +236,7 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
     fs.writeFileSync(file, language !== 'r' ? `${source}\n` : plain ? plainR(cells) : rmd(cells, { title: title.replace(/`/g, '’'), date: new Date().toISOString().slice(0, 10) }));
     files.push({ path: file, what: `the ${ext === 'Rmd' ? 'report for RStudio: press Knit' : `${NAME[language]} script`}` }, ...beside());
     tells.push(read ? `${language === 'r' ? 'R' : 'Octave'} has read it and found no mistake in the writing. I haven’t run it.` : `I haven’t run it, and there was no ${NAME[language]} here to check it with.`);
-    return { files, pictures: [], facts: { lines: own.split('\n').length }, notes: ['It was not run, so there are no results to describe.'], tells, words: '', language, cells, ran: null, read };
+    return { files, pictures: [], facts: { lines: own.split('\n').length }, notes: ['It was not run, so there are no results to describe.'], tells, words: '', language, cells, ran: null, read, unseen: true };
   }
   const cells = split(source), needs = [...new Set([...codeOf(cells).matchAll(/^\s*(?:import|from)\s+(\w+)/gm)].map((m) => m[1]))].filter((m) => m in programs.LIBS);
   let ran = null;
@@ -256,8 +256,15 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
   const known = new Set([...files, ...beside()].map((f) => path.basename(f.path)));
   files.push(...beside(), ...fs.readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile() && !known.has(f.name) && /\.(?:csv|xlsx|png|svg|pdf|txt|html|tex|md)$/i.test(f.name) && fs.statSync(path.join(dir, f.name)).size).slice(0, 12).map((f) => ({ path: path.join(dir, f.name), what: 'written by the notebook' })));
   const pictures = (ran ? (ran.sheets.length ? ran.sheets : ran.figures.map((f) => f.png)) : []).map((png, i) => { const f = path.join(dir, '.look', `${i + 1}.png`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(png, 'base64')); return f; });
+  // The charts as pictures of their own: for a paper, for slides, or to send.
+  (ran?.figures || []).slice(0, 8).forEach((f, i) => {
+    const file = path.join(dir, '.charts', `Chart ${i + 1}.png`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, Buffer.from(f.png, 'base64'));
+    files.push({ path: file, folder: 'Charts', what: `chart ${i + 1} as a picture`, kind: 'picture' });
+  });
   if (ran) notes.push('Write what depends on the results from the outputs below, and only from them.');
-  return { files, pictures, facts: { cells: cells.length, charts: ran ? ran.figures.length : 'not run', ...(ran ? { 'run in': `${(ran.ms / 1000).toFixed(1)} s` } : {}) }, notes, tells, words: ran ? told(ran) : '', text: `${cells.filter((c) => c.kind === 'text').map((c) => c.text.trim()).join('\n\n').slice(0, 6000)}${ran ? `\n\nThe outputs:\n${told(ran)}` : ''}`, language, cells, ran };
+  return { files, pictures, facts: { cells: cells.length, charts: ran ? ran.figures.length : 'not run', ...(ran ? { 'run in': `${(ran.ms / 1000).toFixed(1)} s` } : {}) }, notes, tells, words: ran ? told(ran) : '', text: `${cells.filter((c) => c.kind === 'text').map((c) => c.text.trim()).join('\n\n').slice(0, 6000)}${ran ? `\n\nThe outputs:\n${told(ran)}` : ''}`, language, cells, ran, ...(!ran && { unseen: true }) };
 }
 
 module.exports = {

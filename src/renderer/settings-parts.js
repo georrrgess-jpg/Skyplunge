@@ -48,7 +48,7 @@ export const HELP = {
   conversation: { quick: 'You speak, I do it or answer. You pay only while one of us talks.', natural: 'Like on the phone: cut in whenever you like. 5¢ a minute while the line is open, on top of the rest.' },
   pace: { best: 'I think before I act and don’t wait in line. Thinking costs nearly twice as much.', smart: 'Cheap for every day. When OpenAI is busy, I may answer more slowly.', careful: 'I think before I act, and may answer more slowly. Costs about a third more than Balanced.', saver: 'A smaller model for simple things and the Windows voice. I may answer more slowly.' },
   check: { long: 'A second look at long jobs before I say they are done.', always: 'A second look at every job. A little slower and dearer.', off: 'I say it is done as soon as I think it is.' },
-  critic: { auto: 'I look over what I make like a strict expert and improve it: once at Balanced, up to three times at Best.', strict: 'Up to four rounds, whatever the pace. Longer, and a few cents more.', off: 'You get the first version that works.' },
+  critic: { auto: 'I look over what I make like a strict expert and improve it: not at all at Cheapest, once at Balanced, up to three times at Best.', strict: 'Up to four rounds, whatever the pace. Longer, and a few cents more.', off: 'You get the first version that works.' },
   forward: { quiet: 'I do what you ask and offer nothing.', normal: 'I mention what matters, and offer a next step where you tend to say yes.', eager: 'I offer the next step whenever there is one.' },
   approval: { risky: 'Before sending, buying or deleting.', always: 'Before every click and keystroke.', never: 'I won’t check with you, even before sending or deleting.' },
 };

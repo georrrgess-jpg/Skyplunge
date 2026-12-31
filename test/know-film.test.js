@@ -43,14 +43,14 @@ test('short, with a name in front, and nothing twice', () => {
 
 const LINES = {
   resolve: {
-    'import the timeline that you made': /^Import a timeline/, 'open the fcpxml': /^Import a timeline/, 'export the timeline as an xml': /^Hand on/, 'run the script you wrote': /^Script/, 'add subtitles': /^Subtitles/, 'make a vertical version for TikTok': /^Vertical/,
+    'do I need the paid version for magic mask': /^Only in Studio/, 'import the timeline that you made': /^Import a timeline/, 'open the fcpxml': /^Import a timeline/, 'export the timeline as an xml': /^Hand on/, 'run the script you wrote': /^Script/, 'add subtitles': /^Subtitles/, 'make a vertical version for TikTok': /^Vertical/,
     'my media is offline': /^Media offline/, 'playback is choppy': /^Smooth playback/, 'export it for YouTube': /^Export/, 'render this as mp4': /^Export/, 'lower the music when I talk': /^Music under voice/, 'bring it to -14 LUFS': /^Loudness/,
     'remove the background noise': /^Noise/, 'the voice sounds muffled, use the EQ': /^Voice/, 'stabilise this clip': /^Stabilise/, 'the footage is shaky': /^Stabilise/, 'slow this down to half speed': /^Speed/, 'key out the green screen': /^Green/,
     'add a merge node in fusion': /^Fusion/, 'track her face': /^One part/, 'put a power window on the car': /^One part/, 'use the qualifier on the sky': /^One colour/, 'apply this LUT': /^LUT/, 'match these two shots': /^Match/, 'it looks too dark': /^Colour/,
     'grade this clip': /^Colour/, 'put a title at the start': /^Title/, 'add a cross dissolve': /^Transition/, 'cut out the first two seconds': /^Cut/, 'trim the end': /^Cut/, 'split the clip here': /^Cut/,
   },
   audacity: {
-    'cut out the long pauses': /^Pauses/, 'remove the noise': /^Noise, in two/, 'there is a hum in the recording': /^Noise, in two/, 'take out the clicks': /^Clicks/, 'make it louder': /^Loudness/, 'normalize to -16 LUFS': /^Loudness/, 'put a compressor on it': /^Even level/,
+    'open my old project in audacity 4': /^Audacity 4/, 'cut out the long pauses': /^Pauses/, 'remove the noise': /^Noise, in two/, 'there is a hum in the recording': /^Noise, in two/, 'take out the clicks': /^Clicks/, 'make it louder': /^Loudness/, 'normalize to -16 LUFS': /^Loudness/, 'put a compressor on it': /^Even level/,
     'he sounds muffled': /^EQ/, 'put the music under my voice': /^Music under voice/, 'fade out at the end': /^Fade/, 'add a label here': /^Into several/, 'split it into separate songs': /^Into several/, 'export as mp3': /^Export/, 'make it a bit faster': /^Speed/,
     'record my microphone': /^Record/, 'add the intro music file': /^Another file/, 'delete the first ten seconds': /^Cut out/,
   },

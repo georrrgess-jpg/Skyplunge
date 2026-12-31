@@ -89,11 +89,31 @@ test('through the whole app: half of a sentence is never done as if it were all'
 });
 
 test('what is no step of its own is none in the outline either', () => {
-  const steps = (s) => outlineOf(s).parts.map((p) => p.text);
+  const { wish } = require('../src/main/sense/wish'), steps = (s) => wish(s).parts.map((p) => p.text);
   assert.deepEqual(steps("uninstall what I haven't used in a year, ask me before each one, and grab that farming game"), ["uninstall what I haven't used in a year, ask me before each one", 'grab that farming game']);
-  assert.equal(steps('football training goes in every Wednesday at five, bar the Easter weeks').length, 0);
+  assert.equal(steps('football training goes in every Wednesday at five, bar the Easter weeks').length, 1);
   assert.equal(steps("my laptop's crawling again, see what's hogging it, and shut that down").length, 2);
-  assert.match(outlineOf("save it, but don't print it, and then close Word").text, /1\. save it, but don't print it {2}2\. close Word/);
-  assert.match(outlineOf('rename the button to Join, actually call it Sign up, and centre it').text, /1\. rename the button to Join, or rather call it Sign up/);
+  assert.match(outlineOf("save it, but don't print it, mail it to Ann, and then close Word").text, /1\. save it, but don't print it {2}2\. mail it to Ann {2}3\. close Word/);
+  assert.match(outlineOf('rename the button to Join, actually call it Sign up, centre it, and save the page').text, /1\. rename the button to Join, or rather call it Sign up/);
   assert.match(outlineOf('turn the notifications off, I have the call with Tom now, and move that to three').text, /move that \(the call with Tom\) to three/);
+});
+
+test('somebody who takes nothing while it is only practice is held to the whole sentence all the same', () => {
+  const { heard } = require('../src/main/sense/covers'), say = 'add a Redis to this file, start it, and write down how, because Tomasz asks me every week';
+  const half = { match: (text, info = {}) => (!info.practice && /^add a\b/.test(text) ? { run() {} } : null) };
+  assert.equal(heard(half, say, {}, half.match(say)), false);
+  assert.equal(heard(half, 'add a Redis to this file', {}, half.match('add a Redis to this file')), true);
+});
+
+test('before “done” he looks once more only when a part has left no trace, not because “both” was said', () => {
+  const { Goal } = require('../src/main/goal'), unseen = (say, did) => new Goal(say).unseen({ text: () => did });
+  const gym = 'press New appointment\nset Appointment: Gym\nset Day: Thursday\nset Time: 18:00\npress Save appointment';
+  assert.deepEqual(unseen('new appointment, gym, Thursday at six, and the same on Saturday but at ten', gym), ['the same on Saturday']);
+  assert.deepEqual(unseen('new appointment, gym, Thursday at six, and the same on Saturday but at ten', `${gym}\npress New appointment\nset Day: Saturday`), []);
+  for (const say of ['refresh both of the panels', 'refresh it four times over', 'close all of the tabs']) assert.deepEqual(unseen(say, 'key f5\nkey f6'), [], say);
+  // An answer, or something said on the way, is for ./goal.js's own look at what is open.
+  const answered = new Goal('book the gym on Monday and then the same for Lisa');
+  assert.deepEqual(answered.unseen({ text: () => 'press Book\nset Class: gym\nset Day: Monday' }), ['the same for Lisa']);
+  answered.hear('my work account', 'answer');
+  assert.deepEqual(answered.unseen({ text: () => 'press Book\nset Class: gym\nset Day: Monday' }), []);
 });

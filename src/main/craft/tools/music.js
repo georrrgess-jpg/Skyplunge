@@ -15,6 +15,8 @@ const listening = require('../music/study');
 const { study, fileIn, drop, KINDS } = listening;
 
 const no = (text) => Object.assign(new Error(text), { mend: true });
+/** One bar that they wrote goes into the patterns of several sections: its slip is told once, and not under names that nobody has written. */
+const once = (wrong, source) => [...new Set(wrong.map((w) => w.replace(/, pattern “([^”]+)”/, (all, name) => (source.includes(`"${name}"`) ? all : ''))))];
 const soundsOf = (group) => Object.values(SOUNDS).filter((s) => s.group === group).map((s) => s.name).join(', ');
 
 const brief = `The source is a score as JSON. An engine on this PC arranges it, plays it with its own synthesizers and drums, mixes and masters it and writes the WAV, stems, MIDI and project files. You are the producer: you have the idea, the engine does the craft.
@@ -27,7 +29,7 @@ A SKETCH is enough, and usually better than writing all of it out:
  "sounds": { "lead": "vocal chop", "pad": "choir" }
 }
 From it come intro, verse, build, hook, bridge and end, drums that vary and fill, a bass on the kick, chords and pad, and a tune that says the motif, answers it, climbs to a peak and comes home. Everything but the genre may be missing. Put your work into what makes this one unlike any other:
-- motif: one or two bars to hum after one hearing. 3 to 7 notes, a rhythm of its own (long and short, a rest, one leap, one highest note), not a scale. It is what they remember.
+- motif: one or two bars to hum after one hearing. 3 to 7 notes, a rhythm of its own (long and short, a rest, one leap, one highest note), not a scale.
 - chords: with a turn that one does not expect, the hook's unlike the verse's.
 - seed: another one gives other patterns, sounds and form.
 - mood, tempo, key and sounds that fit just this wish. Roles: drums (a kit), bass, chords, pad, lead, answer, arp, texture (rain, vinyl).
@@ -152,5 +154,5 @@ module.exports = {
   makes: 'beats, songs, melodies, loops as WAV, stems, MIDI, projects for FL, Live, Reaper',
   about: /\b(?:beats?|songs?|melod(?:y|ies)|music|midi|drums?|bass ?lines?|chords?|jingles?|instrumentals?|soundtracks?|ringtones?|remix|stems?|hum(?:ming)?)\b/i,
   side: 768, glance: false, asks: '', wants: wishes.wants, follows: wishes.follows, brief, more, critic: 'music',
-  check: (source) => compile(source).wrong, make, prepare, lot, sure: true,
+  check: (source) => once(compile(source).wrong, source), make, prepare, lot, sure: true,
 };

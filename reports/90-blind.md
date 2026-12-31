@@ -1,6 +1,6 @@
 # Bob 9.0: the blind test for all 13 tools
 
-Branch `claude/bob90-music`. 102 wishes were played by small models that saw only what Bob would send, and their answers went through the real maker. **After the mending, 147 of 151 pieces of work (97 %) ran at the first or second answer, 134 of them at the first.** Every tool is at nine in ten or better.
+Branch `claude/bob90-music`. 137 wishes were played by small models that saw only what Bob would send, and their answers went through the real maker. **After the mending, 212 of 216 pieces of work (98 %) ran at the first or second answer, 192 of them at the first.** Every tool is at nine in ten or better.
 
 | Tool | Wishes | Before: ran at 1st, by 2nd | After: at 1st, by 2nd | The last fresh wishes, by 2nd | Tokens in / out | Bob's own score, middle (range) |
 |---|---|---|---|---|---|---|
@@ -10,7 +10,7 @@ Branch `claude/bob90-music`. 102 wishes were played by small models that saw onl
 | circuit | 7 | 4, 4 of 4 | 8, 10 of 10 | 4 of 4 | 8.6k / 0.6k | 7.8 (7.2 to 8.5) |
 | film | 7 | 3, 4 of 4 | 9, 10 of 10 | 4 of 4 | 7.0k / 0.5k | 5.8 (3.8 to 7.8) |
 | latex | 8 | 2, 3 of 4 | 11, 11 of 12 | 4 of 4 | 5.8k / 0.9k | 7.2 (5.7 to 7.9) |
-| music | 8 | 4, 4 of 4 | 12, 12 of 12 | 6 of 6 | 7.6k / 0.6k | 5.7 (5.1 to 7.0) |
+| music | 43 | 4, 4 of 4 | 70, 77 of 77 | 71 of 71 | 7.0k / 0.4k | about 5.8 (4.2 to 8.2), see below |
 | notebook | 8 | 2, 2 of 4 | 11, 12 of 12 | 4 of 4 | 9.4k / 1.6k | 7.1 (6.4 to 8.1) |
 | photo | 8 | 3, 4 of 4 | 8, 11 of 12 | 5 of 6 | 6.9k / 0.2k | 6.8 (5.8 to 7.5) |
 | picture | 9 | 4, 4 of 4 | 12, 13 of 14 | 4 of 4 | 7.9k / 0.6k | 6.3 (4.3 to 8.3) |
@@ -54,11 +54,19 @@ A wish and its follow-up count as two pieces of work. "Before" is the first roun
 
 - **Good**: circuits, the chess pawn, donut and robot, the birthday card, charts and notebooks, the tip calculator, the coffee truck pitch.
 - **Middling**: slides and LaTeX are mostly blanks when no facts are given. That is honest, but thin.
-- **Weak**: music (no phrase to hum, plain hats; steady drums are now pointed out, but one more try still came out at 5.5), landscapes and night scenes in Blender, animals drawn as vectors, films made of a single clip and without sound.
+- **Weak**: landscapes and night scenes in Blender, animals drawn as vectors, films made of a single clip and without sound.
+
+## Music, worked on again (23:30 to 00:20 UTC)
+
+- **A sketch of a few lines is now a whole song** (`craft/music/arrange.js`): genre, mood, length, chords and a motif become intro, verse, build, hook, bridge and end, drums that vary and fill, a bass on the kick, a tune that repeats, answers, climbs and comes home, automation and levels. What is written out is played as written; full scores are as before.
+- **Old against new, side by side**: two blind judges saw only pictures of five pairs (lo-fi, orchestral, trap, techno, boom bap). Both chose the new one all five times: 7.1 and 7.0 against 4.4 and 4.6. The wishes in a pair were alike, not the same.
+- **The aim of 7 by Bob's own strict judge was not reached.** At first sight it gives 5.8 in the middle to the last 15 songs, as before; 8 of 35 came to 6.8 or more after a change, the best to 8.2. Its complaints did change, from "one loop" to details: tune too sparse, low end, hats. It contradicts itself about loudness and bass.
+- **Not the same song each time**: of the 45 pairs among ten new songs none shared form, chords or tune; 3 shared the first kick bars (all four to the floor), 2 the hats. But nearly half of the songs were in D minor, and two of three vague wishes became the same night drive. So the key, and the genre when none is named, are now drawn by lot. That came last and no blind talk has tried it.
+- Nobody has listened. The measures found nothing grave in the 18 sketches that I rendered, and the few light things they named are mended. Films from a single clip were not begun.
 
 ## For whoever goes on
 
-- 24 answers that taught something lie in `test/blind/<tool>/`; `test/blind.test.js` plays them again without any model. `test/blind/run.js` runs a new talk: it lays each letter in a folder and waits for the answer.
+- 26 answers that taught something lie in `test/blind/<tool>/`; `test/blind.test.js` plays them again without any model. `test/blind/run.js` runs a new talk: it lays each letter in a folder and waits for the answer.
 - The briefs were hardly touched: a few lines in picture and audio. `claude/bob90-picture` had no brief changes when I last looked (23:25 UTC).
-- Tests after merging what had joined by 23:30 UTC: the 614 of these tools and of the critic pass. The whole suite and the Windows run were not started.
-- Next: play the same wishes with Bob's real model and a real key, then work on melodies.
+- Tests after merging what had joined by 00:14 UTC: TESTLINE
+- Next: play the same wishes with Bob's real model and a real key, listen to the music, then let Bob's judge compare two versions instead of giving points; that told far more.
