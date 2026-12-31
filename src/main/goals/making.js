@@ -2,7 +2,7 @@
 // A plan in the making: from the wish to a draft that waits for its yes. What is being planned has the id that the goal will get,
 // so that the page stays on it. A question about the day holds nothing up, one about what it is all about does.
 //
-//   making(ctx, { run, store, now, ask, unsaid, changed, over }) → {
+//   making(ctx, { run, store, now, ask, changed, over }) → {
 //     start({ wish, words, title, kind, due, ask, facts, id }) → row, at once.  ask: '' | 'due' | 'about', what is to be asked
 //         row = { id, wish, title, kind, due, facts, question: '' | 'due' | 'about', trouble, looked }
 //         looked: a promise; after it the calendar has been asked, and `question` is what is really left to ask

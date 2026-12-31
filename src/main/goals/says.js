@@ -97,6 +97,8 @@ const BABY = /^(?:(?:the|our|a|my) )?(?:new )?(?:baby|birth|twins|new tenants|ar
 const ALWAYS = /^(?:(?:(?:a |my |our |the )?(?:new|next|another|big)|(?:start|set|add|create|make|begin)(?: me| us)?(?: up)? (?:a|another)(?: (?:new|big))?|(?:i|we) have (?:a|another)(?: (?:new|big))?) goal)(?:\s*[:,;–—-]\s*| (?:is )?(?=to )|: ?| (?:called|named|for) )(?:to )?(.{3,})$/i;
 const OF_IT = /^(?:(?:make|turn) (?:(?:it|that|this) (?:in)?(?:to )?(?:a |my )?(?:new )?goal|(?:a )?(?:new )?goal (?:out )?of (?:it|that|this))|(?:start|add|set|make) (?:it|that|this) as (?:a |my )?(?:new )?goal)$/i;
 const QUESTION = /^(?:how|what|what's|which|when|where|who|whose|why|should|shall|is|are|do|does|did|was|were|am|has|have (?:you|i|we)|may|any|if)\b/i;
+/** In which states a goal can be begun, held or gone on with. */
+const FROM = new Map([['begin', ['draft', 'paused']], ['pause', ['on']], ['go', ['paused', 'on']]]);
 const NEVER = /\b(?:claude|chat ?gpt|gpt|gemini|copilot|perplexity|grok|mistral|deepseek|le chat)\b|\b(?:remind(?:er)?s?|alarm|timer|check-?list|shopping list|to-?do(?: list)?|packing list|calendar|sticky note|countdown|widget|spreadsheet|sheet|slides?|powerpoint|excel|e-?mail|ideas? (?:for|of|about)|quote|playlist|seating|menu|route|flash ?cards?|quiz|homework|folder|files?|photos|photo(?! ?book)|pictures?|video|poster|screen|window|tab|browser|document|invitations?|speech|toast)\b|\b(?:in|with|using) (?:word|excel|notion|photoshop|canva|blender|outlook|trello|google \w+)\b|\bstudy (?:plan|for|session)\b/i;
 const NOT_LONG = /\b(?:today|tonight|tomorrow|right now|this (?:morning|afternoon|evening)|in (?:\w+ )?(?:minutes?|hours?|an hour))\b/i;
 
@@ -340,10 +342,10 @@ function known(text, t, about) {
       if (open.length) return { do: what };
       continue;
     }
-    if (ALL_OF.test(phrase)) return { do: ['next', 'far', 'needs', 'open'].includes(what) ? what : null, all: true }.do ? { do: what } : null;
+    if (ALL_OF.test(phrase)) return ['next', 'far', 'needs', 'open'].includes(what) ? { do: what } : null;
     const who = whom(phrase, ['open', 'forget'].includes(what) ? goals : what === 'undo' ? about.lost.concat(goals) : open);
     if (!who) continue;
-    const states = { begin: ['draft', 'paused'], pause: ['on'], go: ['paused', 'on'] }[what], ids = states ? who.ids.filter((id) => states.includes(goals.find((g) => g.id === id)?.state)) : who.ids;
+    const states = FROM.get(what), ids = states ? who.ids.filter((id) => states.includes(goals.find((g) => g.id === id)?.state)) : who.ids;
     if (!ids.length) continue;
     // What does something, or could mean a file or a program of that name, has to be called what it is.
     if (need === 'plan' && !(who.called && (who.by === 'name' || tokens(phrase).some((w) => CALLED.has(w))))) continue;
