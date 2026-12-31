@@ -110,9 +110,11 @@ test('A real Session restores an exact saved shopping list and still reaches Din
   assert.deepEqual(opened.filter(Boolean),['dinner','dinner','dinner']);
   assert.equal(grocery.open,false);
   store.edit(grocery.id,{title:'Weekend grocery list'});
+  // One list for the shop, whatever it is called: the shopping list stands in for a grocery list, and not the dinner planner.
+  await typed('Hide my shopping list');
   await typed('Show my grocery list');
-  assert.equal(opened.at(-1),'dinner');
-  assert.equal(opened.filter(Boolean).length,4);
+  assert.equal(original.open,true);
+  assert.equal(opened.filter(Boolean).length,3);
   assert.equal(grocery.open,false);
   assert.equal(send.mock.callCount(),0);
   assert.equal(requests.length,count);

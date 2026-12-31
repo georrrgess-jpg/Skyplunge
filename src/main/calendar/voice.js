@@ -10,7 +10,7 @@ const local = /\b(?:on|in|into|to) (?:(?:the|my|your|local|bob'?s|own) )*calenda
 const open = /^(?:(?:open(?: up)?|show(?: me)?|pull up|bring up|go to|view|launch|display|see|pop up|take me to|switch to) )?(?:(?:the|my|your|local|bob'?s|own) )*calendar(?: up| page)?(?: (?:in |to )?(month|week|day|agenda)(?: view)?)?(?: (.*))?$/i;
 const elsewhere = /\b(?:google|outlook(?:\.com)?|[\w.+-]+@[\w.-]+|icloud|microsoft|apple|windows|connected|shared|work|online|exchange|gmail|office 365) (?:\w+ )?calendar\b|\b(?:invite|email|send|text (?:him|her|them)|call me|remind me to|share|notify .+ that)\b/i;
 const dateWords = /\b(?:today|tonight|tomorrow|yesterday|every|daily|weekly|weekdays?|monthly|yearly|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}|\d{4}-\d\d-\d\d)\b/i;
-const task = /\b(?:reminders?|alarms?|timers?|tasks?|to[ -]?dos?|checklist|shopping list|my list|grocery list|playlist|countdown|sticky note|widget|spreadsheet|a (?:row|column|line|sentence|slide|paragraph))\b/i;
+const task = /\b(?:reminders?|alarms?|timers?|tasks?|to[ -]?dos?|checklist|shopping list|my list|grocery list|playlist|countdown|sticky note|note(?= ?:)|widget|spreadsheet|a (?:row|column|line|sentence|slide|paragraph))\b/i;
 const computer = /\b(?:restart|shut ?down|reboot|hibernate|log off|sign out|launch|open|turn off|turn on|run a script|press enter|close the window|download|back up|delete|cancel|automate)\b/i;
 
 function entry(words, now, color, length = 60) {
@@ -79,11 +79,15 @@ function entry(words, now, color, length = 60) {
     until: when.until ? dayKey(new Date(when.until)) : '' });
 }
 
+// "Block an hour tomorrow at 3 for deep work". A connected calendar has its own way with it.
+const BLOCK = /^(?:block|set aside|reserve)(?: off| out)? ((?:an?|half an|\w+)(?: and a half)? (?:minutes?|hours?)) ((?:(?:on|this|next) )?(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day),? at [\w:.' ]{1,12}?) (?:for|to) (.{2,60})$/i;
+
 // Short replies are meaningful only during a recent, still open private visit.
 // A provider name, guest action or a different app always belongs to its own route.
 function command(text, { connected = false, recent = false, now = Date.now() } = {}) {
   if (typeof text !== 'string' || text.length > 600) return;
   let words = tidy(text).replace(/[?!.]+$/, '').trim().replace(/^whats /i, "what's ");
+  if (!connected) words = words.replace(BLOCK, 'add $3 to my calendar $2 for $1');
   if (elsewhere.test(words) || task.test(words) || /\b(?:and then|then (?:add|open|go)|on (?:google|outlook|icloud)|in (?:outlook|icloud|google))\b/i.test(words)) return;
   const explicitLocal = /\b(?:local|bob'?s|own|private) calendar\b|\bcalendar (?:in bob|on this pc)\b/i.test(words);
   words = words.replace(/\b(?:local|bob'?s|own|private) calendar\b|\bcalendar (?:in bob|on this pc)\b/ig, 'calendar');

@@ -303,6 +303,8 @@ module.exports = (ctx, { fetchPage = (url, signal) => load(url, signal, { most: 
   } });
   return {
     list: db.list,
+    /** What the week still needs, as lines for the shopping list, see widgets/shopping.js. */
+    groceries: () => (pending || !db.read().ids ? [] : show().list || []).filter((i) => !i.done).map((i) => (i.quantity ? `${i.name} (${i.quantity})` : i.name)),
     recipes: () => own.map((r) => ({ id: r.id, name: r.name, at: r.at })),
     forget(id) { forget(id); home.tell('dinner', { refresh: true }); },
     restore() { if (lost) restore(); home.tell('dinner', { refresh: true }); },

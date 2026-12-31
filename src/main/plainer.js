@@ -47,6 +47,8 @@ const EVERYDAY = /^(?:paint|signal|cursor|camera|photos?|pictures?|weather|news|
 const NO_NAME = /^(?:open|close|next|back|again|more|less|stop|go|up|down|left|right|on|off|yes|no|ok(?:ay)?|undo|redo|bob|target|visa|ring|shell|apple|canvas|orange|gap|indeed|monster|here|there|now|then|today|tomorrow|tonight|help|what|why|who|how|when|where)\b/i; // a word people say for itself
 const THING = '((?!(?:it|this|that|them|these|those|me|you|us|him|her|some|any|something|a|an)\\b)[\\p{L}\\d][\\p{L}\\d .\'&+-]{1,34}?)';
 const SITE = '(youtube|netflix|facebook|instagram|gmail|reddit|amazon|ebay|twitter|tiktok|wikipedia|twitch|pinterest|linkedin|disney plus|prime video|bbc iplayer|iplayer|google docs|google drive|google classroom)';
+/** What follows "write down" and is not itself what is to stand there. */
+const NO_LINE = /^(?:it|this|that|these|those|them|here|in|on|to|for|of|from|about|with|and|or|app|widget|what(?:ever)?|how|why|who|when|where|which|everything|all|every|each|both|some|any|(?:a|an|the|my|\w+) (?:\w+ )?(?:lists?|summary|points?|steps?|names?|numbers?|ideas?|facts?|answers?|questions?|results?|minutes|words?|ingredients|pros|address|text|title|date|quotes?|recipe|plan|poem|story|letter|e-?mail)\b)\b|\b(?:from|on|in|of) (?:this|that|the|my) (?:page|video|screen|site|website|document|doc|file|e-?mail|article|text|book|tab|picture|photo|slide|sheet|notes?)\b/i;
 const PUT = '(?:pop|get|stick|chuck|whack|bung|have|put|bring|throw|fire|load|give me|let me have|slap|start)';
 // [as it is said, as it is usually said]: the first that anybody understands counts.
 const USUAL = [
@@ -102,6 +104,15 @@ const USUAL = [
   [/^what date is (?:it )?(next .+|this .+)$/i, (m) => `what's the date ${m[1]}`],
   [/^(.*\bto )([\w-]+)[\s,.]+(?:(?:no|actually|wait|sorry|i mean)[\s,.]+)+(?:make (?:it|that) )?([\w-]+)$/i, (m) => (/\d|^(?:ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a hundred)/i.test(m[3]) ? `${m[1]}${m[3]}` : null)],
   [/^mute it(?: (?:again|back))?$/i, () => 'mute'],
+  [/^(un)?mute (?:that|this)$/i, (m) => `${m[1] ? 'un' : ''}mute`],
+  // The thing and what it should be, without a verb: "dark mode on", "the sound off". Whoever has such a switch knows its name.
+  [/^(?!(?:go|come|hold|carry|move|keep|log|sign|get|take|put|turn|switch|shut|set|cut|call|back|play|leave|day|time|what|is|are|how|why|who|not|no|i|we|you)\b)((?:[\w'-]+ ){1,3})(on|off)(?: please)?$/i, (m) => `turn ${m[2]} ${m[1].trim()}`],
+  // Words at the end that say nothing more: "how much space do I have left on this thing", "lock this thing".
+  [/^(.{8,}?) (?:on|of|in) this (?:thing|machine|box)$/i, (m) => m[1]],
+  [/^((?:lock|restart|reboot|shut down|turn off|switch off|clean up|speed up) )(?:this|the) (?:thing|machine)$/i, (m) => `${m[1]}this computer`],
+  [/^(.{6,}?),? (?:but|and) only (on|at|in|for|until|during) (.+)$/i, (m) => `${m[1]} ${m[2]} ${m[3]}`],
+  [/^(play|put on) (?:something|anything) (?!(?:else|new|different|on|from|by|for|like|similar|good|nice|that|to|about|i)\b)([a-z][a-z-]{2,20})(?: (?:and|&) ([a-z-]{3,20}))?(?: please| for me| now)?$/i, (m) => `${m[1]} some ${m[2]}${m[3] ? ` ${m[3]}` : ''} music`],
+  [/^(?:open|show(?: me)?|get|bring up) (?:the |my )?(?:(?:last|latest|newest|most recent) (?:thing|file|one|document) (?:that )?i(?:'ve| have)? (?:just )?(?:downloaded|got)|(?:thing|file|document) (?:that )?i(?:'ve| have)? just downloaded|(?:last|latest|newest|most recent) download)$/i, () => 'open the last file i downloaded'],
   [/^(?:kill|cut) the (?:sound|audio|noise)$/i, () => 'mute'],
   [/^(?:get|come|go|take (?:me|it)|bring (?:me|it)) out of full ?screen(?: mode)?$/i, () => 'exit full screen'],
   // "Chrome." "Spotify now." "Downloads folder.": a name and nothing else is a wish to see it.
@@ -145,6 +156,19 @@ const USUAL = [
   [/^(?:write|make|take|leave|jot|put)(?: me)? (?:down )?a (?:quick |little )?note (?:saying|that says|to say|reading) (.+)$/i, (m) => `make a sticky note that says ${m[1]}`],
   [/^(?:(?:take|make|write|jot|keep)(?: me)?(?: down)? a (?:quick |little )?(?:mental )?note|note(?: down)?|write down) that (.{4,120})$/i, (m) => (/^i (?:need|have|should|must|ought)\b/i.test(m[1]) ? null : `make a note that ${m[1]}`)],
   [/^(?:(?:write|note|jot) (?:this|that|it) down|(?:take|make) a (?:quick )?note(?: of this)?|quick note|note to self)\s*[:,.]\s*(.{4,120})$/i, (m) => `make a sticky note that says ${m[1]}`],
+  // Any other way of having a line kept. What takes finding out ("the main points of this") is no line of theirs, and a thing to do goes to what there is to do.
+  [/^(?:make|take|leave|write|add|jot|put)(?: me)?(?: down)? an? (?:quick |little |short |mental |new )*note to (?:myself to |self to )?(?!(?:the|my|a|an|him|her|them|us|everyone|self|myself)\b)(\p{Ll}[\p{L}'-]+ .{2,100})$/iu, (m) => `add ${m[1]} to my to-do list`],
+  [/^(?:note\s*:|(?:write|jot|note)(?: (?:this|that|it))? down\s*:|(?:make|take|write|add|jot|put|leave)(?: me)?(?: down)? an? (?:quick |little |short |new )*note\s*[:,–-])\s*(.{2,200})$/i, (m) => `make a sticky note that says ${m[1]}`],
+  [/^(?:(?:(?:make|take|write|add|jot)(?: me)?(?: down)? an? (?:quick |little |short |new )*|(?:quick|new) )note|(?:write|jot|note) down)(?: for me)? (?!that\b)(.{2,120})$/i, (m) => (NO_LINE.test(m[1]) ? null : `make a sticky note that says ${m[1]}`)],
+  // One shopping list, whatever it is called and however they put something on it, see widgets/shopping.js.
+  [/^((?:add|put|stick|chuck|pop|throw|get|write) (?!(?:it|this|that|these|those|them)\b).{2,120}? )(?:to|on|onto|in) (?:the|my|our) (?:groceries|shopping|food shop(?:ping)?)$/i, (m) => `${m[1]}to my shopping list`],
+  [/^(?:i|we)(?:'ll)? (?:also )?need (?!to\b|(?:it|this|that|these|those|them)\b)(.{2,120}?) (?:on|added to) (?:the|my|our) ((?:shopping|grocery) list|groceries|shopping)$/i, (m) => `add ${m[1]} to my shopping list`],
+  [/^(?:jot|scribble|get|put) (?:this |it )?down that (.{4,})$/i, (m) => `write down that ${m[1]}`],
+  [/^(?:(?:set|add|make|create|give me|i need) )?(?:me )?(?:an? )?reminder (?:for |on )?((?:(?:on|this|next) )?(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:(?:,? at)? [\w:.' ]{1,16}?)?) to (.{3,120})$/i, (m) => `remind me ${/^(?:mon|tues|wednes|thurs|fri|satur|sun)day/i.test(m[1]) ? 'on ' : ''}${m[1]} to ${m[2]}`],
+  // "I have to call the dentist tomorrow morning, don't let me forget"
+  [/^(?:i|we) (?:have to|need to|must|should|have got to|got to|ought to|'ve got to) (.{4,120}?)[,.;]?(?: and| so)? (?:don't let me forget|don't forget(?: to remind me)?|remind me(?: (?:of|about) (?:it|that))?)$/i, (m) => `remind me to ${m[1]}`],
+  [/^(?:it's|its|it is) (?:(?:way|far|much|a bit|really|so|too|very) )*(?:bright|dark|dim)(?: in here| here)?[,;]? (?:so )?(?:can you )?(?:turn|make) (?:the |my )?(?:screen|display|it) (up|down|brighter|darker)$/i, (m) => `turn the brightness ${/up|bright/i.test(m[1]) ? 'up' : 'down'}`],
+  [/^((?:my|the) [\p{L}' -]{3,40}?) (?:is|was) what(?: again)?$/iu, (m) => `what is ${m[1]}`],
   // With no list on the screen, "the list" is what they have to do.
   [/^add (.+) to the list$/i, (m) => (/^(?:it|this|that|these|those|them)$/i.test(m[1]) ? null : `add ${m[1]} to my list`)],
   [/^(put|stick|chuck|pop|add|get) (.+) on (?:the |my )?(?:shopping |grocery )?list$/i, (m) => `add ${m[2]} to the list`],
@@ -286,4 +310,4 @@ function switched(text, was) {
   return `${does.toLowerCase()} ${thing}`;
 }
 
-module.exports = { readings, unwrapped, pieces, onward, switched, refused, pardon };
+module.exports = { NAMES: NAME, readings, unwrapped, pieces, onward, switched, refused, pardon };

@@ -50,7 +50,7 @@ const DATA = {
   quick: (d) => ({ pins: require('../daily/desktop').preferences(d).pins }),
   list: (d) => ({
     items: some(d.items, ITEMS).map((i) => (typeof i === 'string' ? { text: i } : i || {})).map((i) => ({ id: /^i\w{4,20}$/.test(i.id) ? i.id : newId('i'), text: line(i.text, 200), done: num(i.done === true ? Date.now() : i.done, 0, 1e14) })).filter((i) => i.text),
-    daily: !!d.daily, day: isDay(d.day) ? d.day : '', made: isDay(d.made) ? d.made : '',
+    daily: !!d.daily, ...(d.apart ? { apart: true } : {}), day: isDay(d.day) ? d.day : '', made: isDay(d.made) ? d.made : '',
   }),
   stopwatch: (d) => ({ from: num(d.from, 0, 1e14), sum: num(d.sum, 0, 1e12), laps: some(d.laps, 200).map((n) => num(n, 0, 1e12)) }),
   focus: (d) => ({

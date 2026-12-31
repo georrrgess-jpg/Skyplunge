@@ -36,7 +36,7 @@ function halves(text, ways, { known, alone, here, taken }) {
 }
 
 const AT = "(?:\\d{1,2}(?:[:. ]\\d{2})?(?: ?(?:[ap]\\.?m\\.?|o'clock))?|(?:half|quarter|ten|five|twenty) (?:past |to )?(?:\\d{1,2}|[a-z]+)|noon|midnight)";
-const TWO = new RegExp(`^(?:(?:please )?(?:set|make|give me|put|i need|i want|create)(?: me)? (?:(?:an|two|2|a couple of|some|my) )?alarms?(?: (?:for|at)|,)?|wake me(?: up)? at) (${AT})(?:,? and (?:then )?|, )(?:(?:set )?(?:an(?:other)?|a second)(?: (?:alarm|one))? (?:for|at) |again at |(?:for|at) )?(${AT})((?: (?:tomorrow|today|tonight|every (?:day|morning|weekday|week|\\w+day)|on \\w+days?|in the morning))*)$`, 'i');
+const TWO = new RegExp(`^(?:(?:please )?(?:set|make|give me|put|i need|i want|create)(?: me)? (?:(?:an|two|2|a couple of|some|my) )?alarms?(?: (?:for|at)|,)?|wake me(?: up)? at) (${AT})(?:,? and (?:then )?|, )(?:(?:set )?(?:an(?:other)?|a second|one)(?: (?:alarm|one))? (?:for|at) |again at |(?:for|at) )?(${AT})((?: (?:tomorrow|today|tonight|every (?:day|morning|weekday|week|\\w+day)|on \\w+days?|in the morning))*)$`, 'i');
 
 /** Two alarms in one sentence: "set two alarms, 7 and 7:15", "wake me at 7 and again at 7:15 tomorrow". */
 function alarms(text) {

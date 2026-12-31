@@ -232,7 +232,7 @@ module.exports = (ctx) => {
       const open = asked && wasAsked && Date.now() - asked.at < REPLY_MS ? asked : null, state = now();
       if (!practice) asked = null;
       // "Mock up a poster" is a free sketch in the studio first, and painted for money only after a yes.
-      if (!open && mockWish(text)) return null;
+      if (!open && (mockWish(text) || /\bnote ?:|\bnote (?:saying|that says)\b/i.test(text))) return null; // what is in a note is theirs, also a "top shelf, left side"
       const w = visualWish(text, wasAsked ? { ...state, asked: true } : state);
       if (open && !(w && !w.ref)) return answered(open.wish, text);
       if (!w || w.sure === false || (wasAsked && !open)) return null;

@@ -218,7 +218,8 @@ module.exports = (ctx) => {
     return { answer: 'Deleted the local calendar event and its reminder.' };
   }
 
-  voice(talk, 'calendar', { order: 7.11, match(text, info = {}) {
+  // Beside another wish only what stands by itself: "put it all in my calendar once I've said it's okay" is about what comes before.
+  voice(talk, 'calendar', { order: 7.11, briefly: true, match(text, info = {}) {
     if (info.practice) return;
     const connected = !!parts.connections?.has?.('calendar');
     const context = recent && recent.expires > Date.now() && edge.active() && home.window()?.isFocused() ? recent : null;
@@ -226,7 +227,7 @@ module.exports = (ctx) => {
     if (!request) return;
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');
-    return { care: 'soon', all: alone !== text && wish(alone).parts.length < 2, run() {
+    return { care: 'soon', brief: !!request.words && !/\b(?:it|this|that|them|these|those) (?:all )?(?:in|into|to|on)\b|\b(?:once|when|if|after|until|unless) (?:i|we|you|it)\b/i.test(text), all: alone !== text && wish(alone).parts.length < 2, run() {
       if (!['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() || info.wasAsked || ctx.agent?.approval ||
           talk.jobs?.starting || talk.jobs?.submitting?.()) return { answer: 'Ask me directly to use Calendar.', voice: '' };
       if (before !== revision || connected !== !!parts.connections?.has?.('calendar') ||

@@ -3,6 +3,9 @@
 // said about all of them.
 const { preferences, tools, available, command, target, shoppingTitle } = require('../daily/desktop');
 const { guideFor } = require('../daily/guide');
+const { listQuestion } = require('../daily/dinner-commands');
+const { which } = require('../widgets/shopping');
+const { tidy } = require('../language');
 const { wayfinding, pages } = require('../daily/wayfinder');
 
 module.exports = (ctx) => {
@@ -176,8 +179,9 @@ module.exports = (ctx) => {
         // Include hidden lists. Use the widget's normal show action so the
         // original checks, undo and follow-ups such as “add eggs” still work.
         const title = shoppingTitle(text);
-        const lists = title && store()?.items.filter((w) => w.kind === 'list' && w.title.toLowerCase() === title);
-        if (lists?.length === 1) return ctx.parts.widgets.inside.skill.act({act:'show',ids:[lists[0].id]});
+        const list = title && which(store()?.items || [], title);
+        // Asked what is on it, he tells it; asked to see it, he shows it.
+        if (list) return ctx.parts.widgets.inside.skill.act(listQuestion.test(tidy(text).toLowerCase()) ? {act:'left',id:list.id} : {act:'show',ids:[list.id]});
       }
       if (act === 'openScreen') {
         home.open();

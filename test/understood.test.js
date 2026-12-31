@@ -390,7 +390,7 @@ test('two alarms, two timers and the week are exact, and cost nothing', async (t
   assert.equal(asked('How long until midnight?'), '9 hours and 40 minutes until midnight.');
   assert.equal(asked('How long until the meeting?'), undefined);
   // The second alarm became a reminder "about an alarm for".
-  for (const say of ['set an alarm for 7 and an alarm for 7:15', 'set two alarms, 7 and 7:15', 'wake me at 7 and again at 7:15']) {
+  for (const say of ['set an alarm for 7 and an alarm for 7:15', 'set two alarms, 7 and 7:15', 'set an alarm for 7 and one for 7:15', 'wake me at 7 and again at 7:15']) {
     const { lines, out, b } = await said(t, [say]);
     assert.match(lines[0], /^Alarm set for \w+ at 7.AM\. Alarm set for \w+ at 7:15.AM\.$/, say);
     assert.ok(!out.some(byModel));

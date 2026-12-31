@@ -5,6 +5,8 @@ const { clean } = require('../local');
 const { readWhen, readSpan, spanIn, toNumber, NUMBER, cap } = require('../tasks/when');
 const { readLook, COLOUR, FONT, fontOf, colourOf } = require('./look');
 const { rx, rxi } = require('../patterns');
+const { ANOTHER_TIME } = require('../sense/kind');
+const { isShopping, which, understand: shopping } = require('./shopping');
 
 const FRESH_MS = 120000; // for this long "it" may be the widget they just talked about
 const BARE_MS = 45000; // ...and "make it blue", which could be about a document, only for this long
@@ -35,8 +37,9 @@ function things(said) {
   // Only the last of a row may still hold an "and" of the row: "milk, eggs and bread". Without commas "a and b" are two when short.
   const last = parts.pop();
   const two = last.split(/\s+and\s+/i), row = parts.length && !/,\s*and\s/i.test(s); // "milk, bread and butter" are three
-  const pair = /^(?:mac|salt|fish|bed|pros|rock|peanut butter|black|washing|gin|surf|bread|cookies|oil|bits|arts|drag|copy|research)$/i;
-  if (two.length === 2 && (row || !pair.test(two[0])) && two.every((p) => p.split(' ').length < 6)) parts.push(...two);
+  // "Bread and butter" is one, "bread and olive oil" are two.
+  const pair = /^(?:(?:mac|bed|pros|rock|peanut butter|black|washing|surf|cookies|bits|arts|drag|copy|research) and .*|bread and butter|(?:salt|oil) and (?:pepper|vinegar)|fish and chips|gin and tonic)$/i;
+  if (two.length === 2 && (row || !pair.test(last)) && two.every((p) => p.split(' ').length < 6)) parts.push(...two);
   else if (two.length > 2 && !parts.length && two.every((p) => p.split(' ').length < 4)) parts.push(...two);
   else parts.push(last);
   return parts.flatMap(apart).map((p) => strip(p.replace(/^(?:some|a|an|the|then) (?=\w{3})/i, (m) => (/^some/i.test(m) ? '' : m)))).filter(Boolean).map((p) => cap(p));
@@ -86,6 +89,10 @@ function refer(said, c, { put = false, kinds = null } = {}) {
   if (/^(?:it|that|this|that one|this one|(?:the|that|this) (?:widget|card))$/.test(r)) return last ? [last.id] : /widget|card/.test(r) && pool.length === 1 ? [pool[0].id] : null;
   const called = pool.filter((w) => w.title.toLowerCase() === r.replace(/^(?:the|my|our|that|this) /, ''));
   if (called.length === 1) return [called[0].id];
+  if ((!kinds || kinds.includes('list')) && isShopping(r)) {
+    const shop = which(pool, r);
+    if (shop) return [shop.id];
+  }
   const kind = kindIn(r), want = tokens(r.replace(KIND_WORDS.find(([k]) => k === kind)?.[1] || /$^/, ' '));
   const fit = pool.filter((w) => !kind || w.kind === kind || (kind === 'list' && w.kind === 'habits' && /habit/.test(r)));
   if (!want.length) {
@@ -137,11 +144,30 @@ const zoneWords = { utc: 'UTC', gmt: 'UTC', eastern: 'America/New_York', pacific
 function understand(raw, c) {
   const text = clean(String(raw).replace(/[‘’]/g, "'")).replace(/[“”]/g, '"');
   if (!text || text.length > 600) return null;
-  for (const read of [setup, tickOff, stopwatch, counting, sticky, picks, clocks, habits, days, countdown, shelf, list, looks, screens]) {
+  const buy = shopping(text), shop = buy && which(c.items);
+  if (buy && (buy.act !== 'join' || shop)) return buy.act === 'buy' && shop ? { act: 'left', id: shop.id, care: care.soon } : { ...buy, care: buy.act === 'buy' ? care.soon : care.certain };
+  const asked = /^(?:(?:tell me |show me )?what(?:'s| is| do i have| have i got) (?:still )?on|read(?: me)?(?: out)?(?: what(?:'s| is) on)?|go through) (?:the|my|our) ((?:[\w'-]+ ){0,4}?(?:check ?list|list)|groceries)(?: (?:out|to me|aloud|out loud|now|again))?$/i.exec(text), ids = asked && !/^(?:to-?do|task|check) ?list$|^list$/i.test(asked[1]) && refer(asked[1], c, { put: true, kinds: ['list'] });
+  if (ids?.length === 1) return { act: 'left', id: ids[0], care: care.soon };
+  if (asked && isShopping(asked[1])) return { act: 'buy', care: care.soon };
+  for (const read of [meeting, setup, tickOff, stopwatch, counting, sticky, picks, clocks, habits, days, countdown, shelf, list, looks, screens]) {
     const got = read(text, c);
     if (got) return { care: care.certain, ...got };
   }
   return null;
+}
+
+/** With a meeting open, "note that ...", "we agreed ..." and "action item for Dana: ..." are for its own notes and list, and not for his memory. */
+const TAKEN_DOWN = /^(?:(?:please |also |and )*(?:(?:note|write|jot|take)(?: (?:this|that|it))? down(?: that)?|note(?: that)?|(?:minute|record) that|(?:take|make|add) a note(?: that)?|(?:for|add (?:to|this to)|put in) the (?:notes|minutes|record)(?: that)?)(?:\s*[:,]\s*|\s+))(?!(?:it|this|that|down)$|.*\b(?:from|of|on) (?:this|that|the|my) (?:page|screen|document|file|e-?mail|site|video|chat)\b)(\S.{2,300})$/i;
+const SETTLED = /^(?:(?:so|okay|ok|right|and),? )*((?:we(?:'ve| have)? (?:all )?(?:agreed|decided|settled)|(?:it (?:is|was)|that's) (?:agreed|decided)|(?:the )?(?:decision|agreement)(?: is|:)?)\b.{4,300})$/i;
+const TO_DO = /^(?:(?:please |also |and )*(?:add |note |new |put down )?(?:an? |the |another )?(?:action (?:item|point)(?: for ([\p{L}'-]+(?: and [\p{L}'-]+)?))?(?:\s*[:,]| is\b)?|(?:action|follow[ -]?up|next step)(?: for ([\p{L}'-]+))?(?:\s*:| is\b)))\s+(?:that |to )?(\S.{2,200})$/iu;
+const FOLLOW = /^follow[ -]?up (?:with|on) \S.{2,200}$/i;
+function meeting(text, c) {
+  const at = (key) => c.shown.find((w) => w.key === `meeting-${key}`), notes = at('notes'), actions = at('actions');
+  let m = actions && TO_DO.exec(text);
+  const who = m && (m[1] || m[2]), what = m ? m[3] : actions && FOLLOW.test(text) ? text : '';
+  if (what) return { act: 'put', id: actions.id, texts: [cap(who ? `${cap(who)}: ${what}` : what)], care: care.certain };
+  m = notes && (TAKEN_DOWN.exec(text) || SETTLED.exec(text));
+  return m ? { act: 'jot', id: notes.id, text: cap(m[1]), whole: true } : null;
 }
 
 // --------------------------------------------------------------- five daily things ---
@@ -152,16 +178,16 @@ function setup(text, c) {
   // "Set up a meeting with John" is for the calendar, "start a meeting with John" is about to happen.
   if (m && !(/^set up\b/i.test(text) && / with /i.test(text)) && !ELSEWHERE.test(text) && !/\b(?:zoom|teams|google|meet|webex|recording|online|video)\b/i.test(text)) {
     const span = m[2] && spanIn(m[2]);
-    const about = strip((span ? m[2].toLowerCase().replace(span.said, ' ') : m[2] || '').replace(/^(?:for|about|with|called|and)\b/i, '').replace(/\s+/g, ' '));
+    const about = strip((span ? m[2].toLowerCase().replace(span.said, ' ') : m[2] || '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:for|about|with|called|and) )+|(?: (?:for|about|with|and|of))+$/gi, ''));
     const name = m[1] && spanIn(m[1]) ? '' : m[1] || '';
     const long = span || (m[1] && spanIn(m[1]));
     return { act: 'setup', which: 'meeting', ms: long?.ms || 0, title: cap(strip(name || about)) };
   }
   if (/^(?:wrap up|end|finish|close|stop|conclude) (?:the |my |this )?meeting(?: mode| board)?$/i.test(text) && c.shown.some((w) => /^meeting/.test(w.key))) return { act: 'setup', which: 'meeting-end' };
   m = /^(?:help me (?:to )?(?:focus|concentrate)|(?:start|begin|set up|give me|do|let's do|i need)(?: an?| my| the)?(?: new)? (?:(.{2,30}?) )?(?:focus (?:session|time|timer|block|mode)|pomodoro(?: timer| session)?|deep work(?: session)?|work sprint)|(?:focus|pomodoro|focus mode)(?: time| session)?|(?:it's )?time to focus)(?:,? (?:on|for|to|with|of|about) (.+))?$/i.exec(text);
-  if (m) {
+  if (m && !ANOTHER_TIME.test(text)) {
     const said = [m[1], m[2]].filter(Boolean).join(' '), span = spanIn(said);
-    const goal = strip((span ? said.toLowerCase().replace(span.said, ' ') : said).replace(/\s+/g, ' ').replace(/^(?: ?(?:for|on|to|of|and|with|a|an|new|quick|long|short)\b)+/gi, '').replace(/(?: (?:for|on|of|and))+$/gi, ''));
+    const goal = strip((span ? said.toLowerCase().replace(span.said, ' ') : said).replace(/\s+/g, ' ').trim().replace(/^(?: ?(?:for|on|to|of|and|with|a|an|new|quick|long|short)\b)+/gi, '').replace(/(?: (?:for|on|of|and|about))+$/gi, ''));
     if (goal.length < 80 && !(span && span.ms > 4 * 3600e3)) return { act: 'setup', which: 'focus', ms: span?.ms || 0, goal: goal ? cap(goal) : '' };
   }
   if (/^(?:(?:stop|end|finish|quit|leave) (?:the |my |this )?(?:focus|focusing|pomodoro|deep work)(?: session| time| mode| timer)?|stop focusing)$/i.test(text) && c.shown.some((w) => w.kind === 'focus')) return { act: 'focus', how: 'end', care: care.now };
@@ -219,6 +245,7 @@ function shelf(text, c) {
 function tickOff(text, c) {
   const lists = c.shown.filter((w) => w.kind === 'list');
   if (!lists.length) return null;
+  text = text.replace(/,? (?:already|again|now)$/i, ''); // "I got the milk already", "take the apples off again"
   const from = '(?: (?:off|from|on|in) (?:of )?(?:the|my|that|this) ((?:[\\w\' ]+ )?(?:check ?list|list)))?';
   let m;
   const one = c.recent && lists.find((w) => w.id === c.recent.id) || (lists.length === 1 ? lists[0] : null);
@@ -346,15 +373,20 @@ function counting(text, c) {
 }
 
 // ----------------------------------------------------------------- notes and choices ---
+/** What joins a note to its words. Each is a whole word, or "tomorrow" would lose its "to"; behind a colon all of it is theirs. */
+const JOINS = '(?:\\s*:\\s*|,?\\s+(?:that\\s+)?(?:(?:saying|says?|reading|reads|with(?: the text)?|about|to|for|called)\\b\\s*[:,]?\\s*|-\\s*)?)';
 function sticky(text, c) {
   if (/^(?:open|start|launch|run|close|quit)(?: up)? (?:my |the )?sticky ?notes?(?: app)?$/i.test(text)) return null; // a program of Windows
+  // "Note: call the plumber". Behind the colon everything is theirs, also a colour, a day or an order.
+  const down = /^(?:(?:please )?(?:(?:make|take|write|add|jot|put|leave)(?: me)?(?: down)? )?(?:an? |another )?(?:quick |little |short |new )*note(?: to (?:self|myself))?|(?:write|jot|note)(?: (?:this|that|it))? down)\s*:\s*(\S.{1,300})$/i.exec(text);
+  if (down && !c.running) return { act: 'note', text: cap(down[1].trim()), look: {}, whole: true };
   const { rest, look } = lookIn(text);
   const S = '(?:sticky(?: note)?|post-?it(?: note)?|note (?:widget|card))';
-  let m = new RegExp(`^(?:${MAKE}(?: me)?|put|stick|write|leave(?: me)?|pin|place|save)?(?: up| down)?(?: an?| another| the)? ?(?:new |little |quick )?${S}(?: (?:on|to) (?:the|my) (?:screen|desktop))?(?:[:,]? (?:that )?(?:says?|saying|reading|with(?: the text)?|about|to|for|called|:|-)? ?(.+))?$`, 'i').exec(rest)
-    || /^(?:put|stick|write|leave(?: me)?|pin|place) (?:up |down )?an? (?:new |little |quick )?note (?:on|to) (?:the|my) (?:screen|desktop)(?:[:,]? (?:that )?(?:says?|saying|reading|with|about|to|:)? ?(.+))?$/i.exec(rest);
+  let m = new RegExp(`^(?:${MAKE}(?: me)?|put|stick|write|leave(?: me)?|pin|place|save)?(?: up| down)?(?: an?| another| the)? ?(?:new |little |quick )?${S}(?: (?:on|to) (?:the|my) (?:screen|desktop))?(?:${JOINS}(.+))?$`, 'i').exec(rest)
+    || new RegExp(`^(?:put|stick|write|leave(?: me)?|pin|place) (?:up |down )?an? (?:new |little |quick )?note (?:on|to) (?:the|my) (?:screen|desktop)(?:${JOINS}(.+))?$`, 'i').exec(rest);
   if (m && !ELSEWHERE.test(rest.slice(0, rest.length - (m[1] || '').length))) {
     const said = strip((m[1] || '').replace(/^on (?:the|my) screen ?/i, ''));
-    return { act: 'note', text: /^(?:on|to|for me|please)$/i.test(said) ? '' : cap(said), look };
+    return { act: 'note', text: /^(?:on|to|for me|please)$/i.test(said) ? '' : cap(said), look, whole: /(?::|\b(?:saying|says?|reading|reads))\s*$/i.test(rest.slice(0, rest.length - (m[1] || '').length)) };
   }
   m = /^(?:put|stick|pin|show) (?:"(.+)"|(.{3,200}?)) (?:up )?(?:on|to) (?:the|my) (?:screen|desktop) as a (?:sticky )?note$/i.exec(rest);
   if (m) return { act: 'note', text: cap(m[1] || m[2]), look };
@@ -365,6 +397,8 @@ function sticky(text, c) {
   if (m) return { act: 'jot', id: last.id, text: cap(strip(m[1])) };
   m = /^(?:add|write|append|note) (.+) (?:to|on|onto|in) (?:the|my|that) (?:(?:sticky|meeting) )?(?:notes?|sticky)$/i.exec(rest) || /^(?:add|write|append) (?:to|on) (?:the|my|that) (?:sticky |meeting )?(?:notes?)[:,]? (.+)$/i.exec(rest);
   if (m && only) return { act: 'jot', id: only.id, text: cap(strip(m[1])) };
+  m = /^(?:change|update|edit|rewrite|replace) (?:the|my|that|this) (?:sticky )?note(?: to say| so (?:that )?it says| to| with|:) (?!(?:be|the|a|an|blue|red|yellow|green|pink|bigger|smaller)\b)(\S.{1,300})$/i.exec(text);
+  if (m && only) return { act: 'jot', id: only.id, text: cap(strip(m[1])), anew: true, whole: true };
   return null;
 }
 
@@ -479,8 +513,9 @@ function list(text, c) {
   // "Add milk" straight after the list came up
   const last = c.recent && c.now - c.recent.at < FRESH_MS && c.shown.find((w) => w.id === c.recent.id && w.kind === 'list');
   if (last && c.now - c.recent.at < BARE_MS) {
-    if (/^(?:what(?:'s| is) on (?:it|there|the list)|read (?:it|that|the list|them)(?: out| back| to me| out loud)*)(?: now| again)?$/i.test(rest)) return { act: 'read', id: last.id, care: care.now };
-    m = /^(?:put|stick|add) (?!(?:it|this|that|them)\b)(.{2,60}) (?:on|to) (?:it|there)$/i.exec(rest);
+    if (/^what(?:'s| is) on (?:it|there|the list)(?: now| again)?$/i.test(rest)) return { act: 'left', id: last.id, care: care.now };
+    if (/^(?:read (?:it|that|the list|them)(?: out| back| to me| out loud)*)(?: now| again)?$/i.test(rest)) return { act: 'read', id: last.id, care: care.now };
+    m = /^(?:put|stick|add) (?!(?:it|this|that|them)\b)(.{2,60}) (?:on|to) (?:it|there)(?:,? (?:as well|too|also))?$/i.exec(rest);
     if (m) return { act: 'put', id: last.id, texts: things(m[1]) };
     m = /^(?:remove|delete|scrap|drop|take out) (?:the )?(.+)$/i.exec(rest);
     const e = m && entry(m[1], { ...c, shown: [last] }, { sure: true });
@@ -501,7 +536,9 @@ function list(text, c) {
   const today = /^(?:to-?do|to do|task)$/i.test(name) && /^for (?:today|the day)\b(?:[:,]? (?:with|containing|including|that has)? ?(.+))?$/i.exec(tail);
   if (today) return { act: 'list', key: 'today', title: 'Today’s list', texts: today[1] ? things(today[1]) : [], look: looked.look, exact: true };
   if (/^(?:to-?do|to do|task|reminders?|contact|mailing|e-?mail|price|play|bullet|numbered|ordered|drop-?down|black|white|block)$/i.test(name)) return null;
-  if (!(/check/i.test(noun) || known || here)) return null;
+  // "A list of books to read" has a name and is for them to fill; "of good books to read" is asked of him.
+  const theirs = !name && /^of (?!(?:the|some|good|best|great|top|popular|cheap|new|\d+)\b)[\w'-]+ to (?:read|watch|visit|see|try|pack|buy|play|listen to|call|do)$/i.test(tail);
+  if (!(/check/i.test(noun) || known || here || theirs)) return null;
   if (/^(?:open|show|bring up|pull up)/i.test(rest) && !tail) {
     const ids = refer(`${name} ${noun}`, c, { put: true, kinds: ['list'] });
     if (ids) return { act: 'show', ids };
@@ -516,6 +553,7 @@ function list(text, c) {
     if (called) [name, tail] = [called[1], called[2] || ''];
     else if (forIt) [name, tail] = [forIt[1], forIt[2]];
     else if (items && !/^of\b/i.test(tail)) tail = items[1];
+    else if (theirs) [name, tail] = [tail.slice(3), ''];
     else return null; // "for a beach trip", "of the best laptops": what belongs on it takes the model
     if (tail) {
       // "With everything I need", "with ten ideas": his to think up
