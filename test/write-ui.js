@@ -66,6 +66,7 @@ for (const [width, theme] of [[1180, 'dark'], [460, 'light']]) test(`a pasted ma
   fs.writeFileSync(path.join(dir, 'Bill.template.txt'), 'Name: Bill\nKind: excel\nFile: Bill.template.xlsx\n---\n');
   await p.evaluate(() => window.tell({ page: 'templates', data: { refresh: true } }));
   await p.locator('.tp-list .row').nth(3).waitFor();
+  await p.locator('.toast').waitFor({ state: 'hidden' }); // the words it lies on for a moment are read as well
   await clean(r, `templates list ${width}`);
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.tp-list .row')].filter((row) => { const k = row.querySelector('.mark kbd')?.getBoundingClientRect(), n = row.querySelector('.title').getBoundingClientRect(); return k && k.right > n.left + 1 && k.bottom > n.top + 1; }).map((row) => row.innerText)), [], 'a mark lies on a name');
   await p.getByRole('button', { name: 'More for Thank you' }).click();

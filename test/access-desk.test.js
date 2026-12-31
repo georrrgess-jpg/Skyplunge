@@ -121,7 +121,8 @@ test('while a guide waits his bar has a key for back, once more and skip', { ski
   await p.locator('#guide button').last().click();
   assert.deepStrictEqual((await p.evaluate(() => window.sent)).at(-1), ['island:guide', 'next']);
   await p.evaluate(() => window.tell('guide', null));
-  assert.match((await p.locator('#guide button:visible').allTextContents()).join(), /^$/, 'and then they are gone');
+  assert.match((await p.locator('#guide button:not(.parting *):visible').allTextContents()).join(), /^$/, 'and then they are gone');
+  assert.ok(await p.evaluate(() => [...document.querySelectorAll('.parting')].every((e) => e.inert && e.getAttribute('aria-hidden') === 'true')), 'what is still seen fading can no longer be pressed or read out');
   await p.close();
 });
 

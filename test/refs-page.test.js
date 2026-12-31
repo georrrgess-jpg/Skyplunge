@@ -137,12 +137,12 @@ test('by hand: pulled to another place it stays there, and a press without movin
   assert.deepEqual((await sent('hold')).slice(-2), ['drag', false]);
   await p.close();
 });
-test('with less motion it is all there at once', { skip: WITHOUT, timeout: 60000 }, async () => {
+test('with less motion it is all where it belongs at once, and only fades in, within a tenth of a second', { skip: WITHOUT, timeout: 60000 }, async () => {
   const { p } = await open({ ease: { motion: 'less' } });
   await p.locator('.pic .face').first().click();
   const [frame, big] = await p.evaluate(() => ['frame', 'big'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
   assert.ok(big[2] <= frame[2] + 1 && big[3] <= frame[3] + 1 && (big[2] > frame[2] - 2 || big[3] > frame[3] - 2), 'as large as there is room');
-  assert.equal(await p.evaluate(() => document.getAnimations().filter((a) => a.effect.getComputedTiming().duration > 1).map((a) => [a.transitionProperty || a.animationName, a.effect.target.id || a.effect.target.className, a.effect.getComputedTiming().duration].join(' ')).join()), '');
+  assert.equal(await p.evaluate(() => document.getAnimations().filter((a) => a.effect.getComputedTiming().duration > 1 && !(a.effect.getComputedTiming().endTime <= 100 && a.effect.getKeyframes().every((f) => !f.transform && !f.scale && !f.clipPath))).map((a) => [a.transitionProperty || a.animationName, a.effect.target.id || a.effect.target.className, a.effect.getComputedTiming().duration].join(' ')).join()), '');
   await p.close();
 });
 test('the board as a picture to keep, and what says so when it cannot be made', { skip: WITHOUT, timeout: 60000 }, async () => {

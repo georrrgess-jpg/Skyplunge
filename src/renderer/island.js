@@ -8,7 +8,8 @@ import { callText, snapWidth, barRect, barWidth, barHeight, factsOf, faceLabel, 
 import { drawLive } from './live-cards.js';
 import { ears, showEars, restLine } from './wake-bar.js';
 import { startTips, setTip } from './tooltips.js';
-import { seen, grow as growGlass } from './grow.js';
+import { bar as glassOf } from './grow.js';
+import { MOVE, SCENE, flows, marker, place, pop, remember, renew, swapText, sweep, together } from './motion.js';
 import { sign } from './signs.js';
 import { calm, ease, onEase, lasts } from './ease.js';
 import { say, clearAnnouncements } from './live.js';
@@ -115,12 +116,8 @@ function setLine(words, { quiet = false, live = false } = {}) {
   if (line.textContent === words && line.classList.contains('live') === live) return;
   const wasLive = line.classList.contains('live');
   line.className = 'line' + (quiet ? ' quiet' : '') + (live ? ' live' : '');
-  if (live) line.innerHTML = '<bdi></bdi>';
-  (live ? line.firstChild : line).textContent = words;
-  if (!(live && wasLive)) {
-    void line.offsetWidth;
-    line.classList.add('swap');
-  }
+  if (live && wasLive) line.firstChild.textContent = words;
+  else swapText(line, live ? [Object.assign(document.createElement('bdi'), { textContent: words })] : words);
 }
 
 let laid = '', drawnPlan, drawnStep, drawnTimes; // the plan as it stands in the list
@@ -137,14 +134,17 @@ function renderPlan() {
     const li = box.children[plan.at - 1];
     if (!li) return;
     const words = detail !== line.textContent && addsDetail(detail, li.children[1].textContent) ? detail : '';
-    if (li.children[3].textContent !== words) li.children[3].textContent = words;
+    swapText(li.children[3], words);
     return;
   }
   drawnPlan = plan;
   drawnStep = plan.at;
   drawnTimes = took;
   if (laid !== (laid = JSON.stringify(plan.steps)) || box.children.length !== plan.steps.length) {
-    box.replaceChildren(...plan.steps.map((s) => {
+    const there = [...box.children]; // a step that is still in the plan keeps its row, and slides to its new place
+    place(box, plan.steps.map((s) => {
+      const at = there.findIndex((li) => li.children[1].textContent === s);
+      if (at >= 0) return there.splice(at, 1)[0];
       const li = document.createElement('li');
       li.append(sign('next'), Object.assign(document.createElement('span'), { textContent: s }), document.createElement('time'), document.createElement('small'));
       return li;
@@ -153,8 +153,10 @@ function renderPlan() {
   [...box.children].forEach((li, i) => {
     const how = plan.left?.includes(i + 1) ? 'failed' : i + 1 < plan.at ? 'done' : i + 1 === plan.at ? 'now' : 'next';
     if (li.how !== how) {
-      li.replaceChildren(sign(li.how = how, { done: 'Done', now: 'Now', next: 'To come', failed: 'Left out' }[how]), ...[...li.children].slice(1));
+      const first = !li.how;
+      renew(li, [sign(li.how = how, { done: 'Done', now: 'Now', next: 'To come', failed: 'Left out' }[how]), ...[...li.children].slice(1)]);
       li.className = how;
+      if (!first) pop(li.children[0]);
       li.children[2].textContent = '';
     }
     if (i + 1 === plan.at) li.setAttribute('aria-current', 'step');
@@ -162,18 +164,20 @@ function renderPlan() {
     const [, label, time, action] = li.children;
     if (how !== 'now') {
       const elapsed = how === 'done' && took[i] >= 1000 ? clockText(took[i]) : '';
-      if (time.textContent !== elapsed) time.textContent = elapsed;
+      swapText(time, elapsed);
     }
     // The compact header gives way to the task title on hover. Keep the
     // actual action with the current step so opening the plan loses nothing.
     const words = how === 'now' && detail !== line.textContent && addsDetail(detail, label.textContent) ? detail : '';
-    if (action.textContent !== words) action.textContent = words;
+    swapText(action, words);
   });
 }
 /** A plan that is longer than its room shows the step he is at: when it opens, when he goes on, and when the room becomes another. */
 let planAt = '';
 function showStep(open) {
-  const box = $('plan'), on = open && !box.hidden ? [...box.children].find((li) => li.how === 'now') : null, at = on ? `${laid} ${plan.at} ${box.clientHeight}` : '';
+  const box = $('plan');
+  box.classList.toggle('ground', box.scrollHeight <= box.clientHeight + 1); // one that scrolls has its ground behind it, not in it
+  const on = open && !box.hidden ? [...box.children].find((li) => li.how === 'now') : null, at = on ? `${laid} ${plan.at} ${box.clientHeight}` : '';
   if (planAt === (planAt = at) || !on || box.scrollHeight <= box.clientHeight + 4) return;
   box.scrollTop = Math.max(0, on.offsetTop - box.clientHeight / 3);
 }
@@ -201,7 +205,7 @@ function renderMeta() {
   if (on) {
     $('clock').textContent = clockText(now - since);
     const at = plan && $('plan').children[plan.at - 1]?.children[2];
-    if (at && now - stepAt >= 1000 && (plan.at > 1 || stepAt - since >= 1000)) at.textContent = clockText(now - stepAt);
+    if (at && now - stepAt >= 1000 && (plan.at > 1 || stepAt - since >= 1000)) at.textContent ? (at.textContent = clockText(now - stepAt)) : swapText(at, clockText(now - stepAt)); // it comes in once, and counts on in place
   }
 }
 function tick() {
@@ -231,6 +235,24 @@ for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () =
   pressed = false;
   if (owed) renderJobs(), render();
 }));
+/** The row of a job. It keeps it for as long as it is there, so that its words can change in place and the row can slide. */
+function jobRow(id) {
+  const li = Object.assign(document.createElement('li'), { job: id }), make = (tag, name, more) => { const el = Object.assign(document.createElement(tag), more); if (name) el.className = name; return el; };
+  const title = make('button', 'title', { type: 'button' }), x = make('button', 'icon-btn', { type: 'button', innerHTML: svg('close'), title: 'Drop this job' });
+  li.parts = { kind: make('i', 'kind'), title, when: make('em'), doing: make('small'), x };
+  title.dataset.job = x.dataset.job = String(id);
+  title.onclick = forAccount(() => bobApi.send('island:home', `crew#${id}`));
+  x.onclick = forAccount(() => {
+    // It is gone at once, whatever becomes of it elsewhere.
+    pressed = false;
+    dropped.set(id, performance.now());
+    jobs = jobs.filter((i) => i.id !== id);
+    bobApi.send('island:dropjob', id);
+    renderJobs();
+    render();
+  });
+  return li;
+}
 function renderJobs() {
   if (pressed) return void (owed = true);
   owed = false;
@@ -244,52 +266,40 @@ function renderJobs() {
   jobKey = key;
   renderMore();
   const before = document.activeElement;
-  const track = $('jobTrack');
+  const track = $('jobTrack'), there = new Map([...$('jobList').children].map((li) => [li.job, li]));
+  if (!list.length) remember($('jobs')); // the list goes with what it held
   track.hidden = list.length < 2;
-  track.replaceChildren(...list.slice(0, 20).map((j) => Object.assign(document.createElement('i'), { className: jobStatus(j) })));
+  renew(track, list.slice(0, 20).map((j) => Object.assign(document.createElement('i'), { className: `ground ${jobStatus(j)}` })));
   const next = list.find((j) => jobStatus(j) === 'waiting');
-  $('jobsSum').textContent = jobsText(list);
+  swapText($('jobsSum'), jobsText(list));
   $('jobsBrief').textContent = `${list.length} job${list.length === 1 ? '' : 's'}`;
   $('watch').setAttribute('aria-label', list.length > 6 ? `See all ${list.length} jobs in Workshop` : 'Open Workshop');
   $('jobs').classList.toggle('attention', list.some((j) => ['attention', 'resume'].includes(jobStatus(j))));
-  $('jobList').replaceChildren(...list.slice(0, 6).map((j) => {
-    const li = document.createElement('li');
+  // A job keeps its row for as long as it is there, so that it can slide when others come or go.
+  place($('jobList'), list.slice(0, 6).map((j) => {
+    const li = there.get(j.id) || jobRow(j.id), { kind, title, when, doing, x } = li.parts;
     const status = jobStatus(j);
-    const known = Object.hasOwn(SAYS, status) ? status : 'waiting';
-    li.className = known;
-    const kind = Object.assign(document.createElement('i'), { innerHTML: svg(KIND[j.kind || 'hands'] || 'window') });
-    kind.className = 'kind';
-    const title = Object.assign(document.createElement('button'), { type: 'button', textContent: j.title, title: `Open “${j.title}” in Workshop` });
-    title.className = 'title';
-    title.dataset.job = String(j.id);
-    const doing = Object.assign(document.createElement('small'), { textContent: j.detail || '' });
-    const when = document.createElement('em');
-    if (known === 'paused') when.innerHTML = svg('pause');
-    else if (known === 'resume') when.innerHTML = svg('play');
-    else if (known !== 'waiting') when.append(sign({ running: 'now', background: 'now', attention: 'failed' }[known] || known));
-    when.append(known === 'waiting' && next && j !== next ? 'Later' : SAYS[known]);
-    title.setAttribute('aria-label', `${j.title}, ${when.textContent}. Open in Workshop`);
-    title.onclick = forAccount(() => bobApi.send('island:home', `crew#${j.id}`));
-    li.dataset.kind = j.kind || 'hands';
-    li.append(kind, title, when);
-    if (j.detail && !['paused', 'resume', 'attention'].includes(known)) li.append(doing);
-    const x = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', innerHTML: svg('close'), title: 'Drop this job' });
+    const known = Object.hasOwn(SAYS, status) ? status : 'waiting', says = known === 'waiting' && next && j !== next ? 'Later' : SAYS[known];
+    if (li.how !== known) {
+      if (li.how) li.classList.remove(li.how);
+      li.classList.add(li.how = known);
+    }
+    if (li.dataset.kind !== (li.dataset.kind = j.kind || 'hands') || !kind.children.length) kind.innerHTML = svg(KIND[li.dataset.kind] || 'window');
+    if (li.says !== (li.says = says)) {
+      const mark = document.createElement('i');
+      if (['paused', 'resume'].includes(known)) mark.innerHTML = svg(known === 'paused' ? 'pause' : 'play');
+      swapText(when, [...(known === 'waiting' ? [] : [mark.children[0] || sign({ running: 'now', background: 'now', attention: 'failed' }[known] || known)]), says]);
+    }
+    swapText(title, j.title);
+    title.title = `Open “${j.title}” in Workshop`;
+    title.setAttribute('aria-label', `${j.title}, ${says}. Open in Workshop`);
     x.setAttribute('aria-label', `Drop “${j.title}”`);
-    x.dataset.job = String(j.id);
-    x.onclick = forAccount(() => {
-      // It is gone at once, whatever becomes of it elsewhere.
-      pressed = false;
-      dropped.set(j.id, performance.now());
-      jobs = jobs.filter((i) => i.id !== j.id);
-      bobApi.send('island:dropjob', j.id);
-      renderJobs();
-      render();
-    });
-    li.append(x);
+    swapText(doing, j.detail || '');
+    renew(li, [kind, title, when, ...(j.detail && !['paused', 'resume', 'attention'].includes(known) ? [doing] : []), x]);
     li.about = `the job “${j.title}”, ${SAYS[known].toLowerCase()}`;
     return li;
   }));
-  if (before?.dataset?.job) {
+  if (before?.dataset?.job && (document.activeElement !== before || !$('jobList').contains(before))) {
     const row = [...$('jobList').children].find((li) => li.children[1].dataset.job === before.dataset.job);
     if (row) (before.classList.contains('title') ? row.children[1] : row.lastElementChild)?.focus({ preventScroll: true });
   }
@@ -383,6 +393,7 @@ function renderPalette() {
   // An app-specific suggestion may already be one of the default choices.
   if (offer && !text.value && fitting.length) list = list.filter((c, i) => !c.say || list.findIndex((a) => a.say === c.say && a.review === c.review) === i);
   const all = offer && text.value.trimStart().startsWith('/');
+  if (!typing) return void (pick = -1); // it leaves as it is, and render() clears it afterwards
   pick = all && text.value.trim().length > 1 && list.length ? 0 : -1;
   $('palette').replaceChildren(...list.map((c, i) => {
     const li = document.createElement('li');
@@ -479,6 +490,7 @@ function renderTools(on) {
 /** The buttons under an answer, and with the pointer there its tools: the one before, copy, keep, close. @returns whether there are any */
 let laidActs = '';
 function renderActs(all) {
+  if (!shown) return (laidActs = ''), false; // they leave together with the answer, as they are
   const bad = caption.classList.contains('error'), whole = !caption.classList.contains('streaming');
   const at = page < 0 ? past.length - 1 : page;
   const tools = all && whole && shown ? [
@@ -566,7 +578,9 @@ function clearNotes() {
   renderNotes();
 }
 function renderNotes() {
-  $('notes').replaceChildren(...notes.map((n) => {
+  if (!notes.length) remember($('notes'));
+  place($('notes'), notes.map((n) => {
+    if (n.li) return n.li;
     const li = document.createElement('li'), x = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', innerHTML: svg('close'), title: 'Close' });
     li.innerHTML = svg('bell');
     li.append(Object.assign(document.createElement('span'), { textContent: n.words }));
@@ -578,7 +592,7 @@ function renderNotes() {
     x.setAttribute('aria-label', 'Close this');
     x.onclick = () => dropNote(n.id);
     li.append(x);
-    return li;
+    return (n.li = li);
   }));
 }
 
@@ -637,7 +651,7 @@ function fitHeader({ all, busy, stop }) {
   const fixed = stop ? ($('stop').clientWidth || 0) + 12 : 0; // gap and forced-colour borders
   // Measure against the new window even when the old row was wrapped.
   island.style.setProperty('--limit', limit + 'px');
-  const extras = $('extras').scrollWidth || 0;
+  const extras = $('extras').scrollWidth || 0; // render() has stopped all that moves in it, or it would count as wider
   const free = limit - LENS - fixed - 16;
   const needed = near() ? Math.max(measure(REST.off()), sessionSaver ? measure('Cheapest way today', 1) : 0)
     : busy || shown ? measure('Working') : measure(typing ? 'Type or talk' : 'I’m listening');
@@ -650,9 +664,24 @@ function fitHeader({ all, busy, stop }) {
 const fade = (box) => box.classList.toggle('more-below', box.scrollHeight - box.scrollTop - box.clientHeight > 6);
 for (const box of [caption, $('palette'), $('approvalText'), $('plan')]) box.onscroll = () => fade(box);
 
-let shutTimer, stood = '';
+// What is on the bar and in the drawer, each to slide, come and go by itself (motion.js). The glass and what it cuts is in grow.js.
+const glass = glassOf({ glass: $('glass'), steady: [...$('glass').children], drawer: $('drawer'), status: $('status'), moved: [$('lane')], layer: () => document.querySelector?.('#island > .parting') });
+const onBar = flows($('bar'), {
+  rows: () => [$('neck'), $('lane'), $('lids'), $('face'), $('status'), $('over'), line, $('controls'), ...$('extras').children, $('stop')],
+  hangs: (el) => (el === $('lids') || el === $('neck') ? 0.5 : $('controls').contains(el) ? 1 : 0), typed: false,
+});
+const inDrawer = flows($('drawer'), {
+  rows: () => [$('drawer'), ...$('drawerIn').children, ...['plan', 'jobList', 'notes', 'acts', 'foot'].flatMap((id) => [...$(id).children]), ...$('jobTrack').children],
+  frame: (el) => el === $('drawer') || el === $('foot'), key: (el) => (el.parentElement === $('acts') ? `${el.className} ${el.textContent}` : el), typed: false, loose: [$('drawer'), $('drawerIn')],
+});
+inDrawer.forget();
+const planMark = marker($('plan'), () => [...$('plan').children].find((li) => li.how === 'now'), { pseudo: '::after' });
+let shutTimer, planFresh = true, resized = false, filled = 0; // how high all that is in the drawer was
 function render() {
-  const now = performance.now(), was = seen($('glass')), opened = island.classList.contains('open');
+  const now = performance.now(), opened = island.classList.contains('open');
+  onBar.hold(); // from here to the end of it nothing is on its way, so that everything can be measured where it belongs
+  inDrawer.hold();
+  glass.look({ again: resized });
   const drawing = isDrawing(state, detail), busy = BUSY.has(state) || !!approval, quiet = !canHear({ voice, muted }) || dozing();
   const listening = hearing && canHearNow() && state !== 'off';
   setTip($('mic'), muted || !voice ? 'Unmute' : dozing() ? 'Listen again' : 'Mute');
@@ -734,7 +763,7 @@ function render() {
 
   const over = overLine({ step, listed, read, live, now, room, wait });
   $('over').hidden = !over.length;
-  $('over').replaceChildren(...over);
+  if (over.length) swapText($('over'), over);
   $('face').setAttribute('aria-label', faceLabel(state));
   if (plan) renderPlan();
   const free = !approval, idle = state === 'ready' && !shown && !transcript;
@@ -793,9 +822,11 @@ function render() {
       $('byKeys').replaceChildren(icon, Object.assign(document.createElement('kbd'), { textContent: combo }), Object.assign(document.createElement('span'), { textContent: ' to type it' }));
     }
   }
-  $('ahead').hidden = !typing || !!approval || !pages.includes('review');
-  renderTips();
-  renderTools(blocks.foot);
+  if (open) { // closing, all of it stays as it is until the glass has closed over it
+    $('ahead').hidden = !typing || !!approval || !pages.includes('review');
+    renderTips();
+    renderTools(blocks.foot);
+  }
   $('hint').textContent = typing ? approval?.hint || 'or type yes or no, then Enter' : 'or say yes or no';
   $('hint').hidden = !canHearNow() && !typing;
   $('hint').classList.toggle('needed', typing && !!approval?.hint);
@@ -806,7 +837,7 @@ function render() {
   clearTimeout(shutTimer);
   const apply = () => Object.entries(blocks).forEach(([id, on]) => ($(id).hidden = !on));
   if (open) apply();
-  else shutTimer = setTimeout(apply, 260); // the words go once the glass has closed over them
+  else shutTimer = setTimeout(() => (apply(), inDrawer.forget(), typing || $('palette').replaceChildren()), 260); // the words go once the glass has closed over them
 
   const natural = width(open, buttons);
   const w = snapWidth(wrap ? limit : natural, innerWidth), head = state === 'off' && !near() ? 20 : barHeight(large());
@@ -825,10 +856,10 @@ function render() {
     island.style.setProperty('--dw', `${w}px`);
     $('drawerIn').style.width = `${w}px`;
   }
-  size = { w, bar, h: open ? Math.max(0, Math.min($('drawerIn').offsetHeight, innerHeight - bar - margin)) : 0 };
+  filled = open ? $('drawerIn').offsetHeight : 0;
+  size = { w, bar, h: open ? Math.max(0, Math.min(filled, innerHeight - bar - margin)) : 0 };
   island.style.setProperty('--h', `${size.h}px`);
   if (open) island.style.setProperty('--dh', `${size.h}px`);
-  if (stood !== (stood = `${w} ${bar} ${size.h}`)) growGlass(was, PARTS, { time: open && !opened ? 300 : !open && opened ? 180 : 220, leaves: opened && !open });
   showStep(open);
   if (open) for (const id of ['caption', 'palette', 'jobList', 'plan']) if (!$(id).hidden) fade($(id));
   if (open && approval) {
@@ -837,6 +868,18 @@ function render() {
     copy.setAttribute('aria-label', copy.tabIndex === 0 ? 'Question and details. Scroll to read more.' : 'Question and details');
     fade(copy);
   }
+  if (blocks.plan) planMark({ time: opened && !planFresh ? MOVE.time : 1 }); // the mark of the step he is at glides on to the next one
+  planFresh = !blocks.plan;
+  const by = open && !opened ? SCENE : MOVE, still = resized;
+  resized = false;
+  together(glass.measure(), () => {
+    const moves = [onBar.go({ by, still, later: true }), open && inDrawer.go({ by, still, opens: !opened, later: true })]; // all is read before anything is set going, so that it is laid out once
+    for (const move of moves) if (move) move();
+    if (!open) inDrawer.close();
+    glass.go({ open, opened, by });
+  });
+  if (!over.length) $('over').replaceChildren();
+  if (open && !typing && $('palette').children.length) $('palette').replaceChildren();
 
   const face = listening ? 'hearing' : approval || (read && reply?.kind === 'ask') ? 'asking' : stopped ? 'yielding'
     : now < happyUntil && state === 'ready' ? mood : drawing ? 'drawing' : near() || (state === 'ready' && !canHearNow() && !typing) ? 'muted' : state;
@@ -849,7 +892,6 @@ function render() {
 
 // The window is bigger than the bar; tell the main process which part is real.
 let size = { w: 76, bar: 20, h: 0 }, told = '';
-const PARTS = { glass: $('glass'), left: [$('face'), $('status'), $('lane')], right: [$('extras'), $('stop')], drawer: $('drawer'), inner: $('drawerIn') };
 function report() {
   const rect = barRect({ state, hovering, ...size, bar: Math.max(48, size.bar), room: innerWidth });
   if (told === (told = JSON.stringify(rect))) return;
@@ -886,8 +928,7 @@ function lay(a) {
   reply = a;
   acts = a.acts;
   renderSky(a.card);
-  caption.textContent = a.words;
-  caption.classList.toggle('told', caption.classList.contains('streaming')); // it is there already and does not come in a second time
+  swapText(caption, a.words, { still: caption.classList.contains('streaming') }); // what was written word by word is there already
   caption.classList.remove('streaming');
   caption.classList.toggle('error', a.kind === 'error');
   caption.classList.toggle('noticed', !!a.noticed); // he saw it for himself: a tick stands beside it
@@ -928,7 +969,12 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
   }
   const now = performance.now(), streamed = caption.classList.contains('streaming');
   if (kind === 'stream') {
-    caption.textContent = words;
+    const goesOn = streamed && shown && reply?.kind === kind && words;
+    swapText(caption, words, { still: streamed });
+    if (goesOn && island.classList.contains('open') && $('drawerIn').offsetHeight === filled) { // one more word on the same line: nothing else in the bar has to be asked
+      caption.scrollTop = caption.scrollHeight;
+      return fade(caption);
+    }
     caption.classList.remove('error');
     caption.classList.add('streaming');
     acts = [];
@@ -938,13 +984,7 @@ function showCaption({ kind, text: words, card, mood: feeling, acts: can, code, 
     caption.scrollTop = caption.scrollHeight;
   } else if (kind === 'clear' || !words) hideCaption();
   else {
-    if (!(streamed && caption.textContent && words.startsWith(caption.textContent.slice(0, 20)))) {
-      caption.classList.remove('streaming');
-      if (caption.textContent !== words) {
-        caption.hidden = true; // so that it comes in anew
-        void caption.offsetWidth;
-      }
-    }
+    if (!(streamed && caption.textContent && words.startsWith(caption.textContent.slice(0, 20)))) caption.classList.remove('streaming'); // another answer than the one that was being written
     const top = caption.scrollTop, work = since ? { ms: now - since, steps: plan?.steps.length } : ended && now - ended.at < 1500 ? ended : {};
     const own = !local && kind !== 'say' && kind !== 'error';
     page = -1;
@@ -1527,6 +1567,7 @@ addEventListener('keydown', (e) => {
 });
 // Another screen, or another scale: everything is drawn anew, so that it is sharp there.
 addEventListener('resize', () => {
+  resized = true;
   bob.wake();
   thread.wake();
   render();
@@ -1602,8 +1643,12 @@ bobApi.on('account-changed', () => {
   shuffleIdeas();
   renderChips();
   grow();
+  $('palette').replaceChildren();
   renderPalette();
+  sweep(); // nothing of theirs is seen leaving
+  inDrawer.forget();
   render();
+  sweep();
   if (typing && !document.activeElement.offsetParent) text.focus();
 });
 

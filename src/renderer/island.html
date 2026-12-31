@@ -15,13 +15,13 @@
 <link rel="stylesheet" href="deck.css">
 </head>
 <body>
-  <main id="island" data-state="off">
-    <svg class="neck" viewBox="0 0 76 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H76C62 0 60 4 60 8S62 16 76 16H0C14 16 16 12 16 8S14 0 0 0Z"/></svg>
+  <main id="island" data-state="off" data-leaving>
+    <svg class="neck" id="neck" viewBox="0 0 76 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H76C62 0 60 4 60 8S62 16 76 16H0C14 16 16 12 16 8S14 0 0 0Z"/></svg>
     <div class="slab" id="slab" aria-hidden="true">
-      <div class="glass rim" id="glass"><i class="spill"></i></div>
+      <div class="glass rim" id="glass"><i class="sheen"><i class="spill"></i></i><i class="glint-in"></i></div>
       <div class="lane" id="lane">
         <canvas class="thread" id="thread"></canvas>
-        <svg class="lids" viewBox="0 0 76 20">
+        <svg class="lids" id="lids" viewBox="0 0 76 20">
           <path class="glint" d="M12 5c.4 2.8 1.1 3.5 4 4-2.9.5-3.6 1.2-4 4-.5-2.8-1.2-3.5-4-4 2.8-.5 3.5-1.2 4-4Z"/>
           <path class="moon" d="M62 4a4.8 4.8 0 1 0 5 6A5.3 5.3 0 0 1 62 4Z"/>
           <path class="blush" d="M20 13h4m26 0h4"/>
@@ -87,8 +87,8 @@
           <button id="guideAgain">Show me again</button>
           <button id="guideNext" class="main">Skip</button>
         </div>
-        <ol class="plan" id="plan" aria-label="Bob’s plan" hidden></ol>
-        <section class="jobs" id="jobs" aria-label="What Bob is doing" hidden>
+        <ol class="plan ground" id="plan" aria-label="Bob’s plan" hidden></ol>
+        <section class="jobs ground" id="jobs" aria-label="What Bob is doing" hidden>
           <header><span id="jobsSum"></span><span id="jobsBrief" aria-hidden="true"></span><button class="link" id="watch">Workshop<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></button></header>
           <div id="jobTrack" aria-hidden="true" hidden></div>
           <ul id="jobList"></ul>

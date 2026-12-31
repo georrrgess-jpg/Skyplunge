@@ -472,9 +472,11 @@ test('a job that is over leaves the bar, and the cross takes off any of them at 
   p.fire('pointerdown', within);
   p.tell('jobs', { items: [{ ...items[1], detail: 'Reading' }] });
   assert.equal(p.byId.jobList.kids[0], row);
+  assert.doesNotMatch(row.textContent, /Reading/);
   p.fire('pointerup', within);
   p.wait(10);
-  assert.notEqual(p.byId.jobList.kids[0], row, 'and then it is up to date');
+  assert.equal(p.byId.jobList.kids[0], row, 'a job keeps its row');
+  assert.match(row.textContent, /Reading/, 'and then it is up to date');
   p.press(cross(0));
   assert.deepEqual([rows(), p.shown('jobs')], [[], false]);
   assert.deepEqual(p.own.last.jobs, [], 'Bob knows what stands there');
@@ -651,11 +653,8 @@ test('open it has one of two widths, closed it goes in steps, and it is as high 
 });
 
 test('it grows by transforms alone, and its corners stay round on the way', async () => {
-  const { corners, along } = await load('grow.js');
-  assert.ok(along(0) < 0.001 && along(1) > 0.999 && along(0.2) > 0.6);
-  const [first, ...rest] = corners(24, 0.5, 0.125);
-  assert.equal(first.borderRadius, '48.0px / 192.0px');
-  assert.equal(rest.at(-1).borderRadius, '24.0px / 24.0px');
+  const { MOVE } = await load('motion.js'); // test/ui-motion.test.js looks at the corners, on a real page
+  assert.ok(MOVE.at(0) === 0 && MOVE.at(16.7) < 0.08 && MOVE.at(200) > 0.9 && MOVE.at(340) === 1, 'it sets off gently, and is nearly there within 0.2 s');
   for (const f of ['island.css', 'answers.css']) for (const [, what] of read(f).matchAll(/transition: ([^;}]*)/g)) assert.doesNotMatch(what, /\b(?:width|height|left|top|margin|padding|all)\b/, `${f}: ${what}`);
 });
 
@@ -733,7 +732,6 @@ test('a plan that is longer than the room for it gives way before the foot does,
   const css = read('island.css') + read('answers.css');
   assert.match(css, /\.drawer-in > \.plan \{ flex: 0 1 auto;[^}]*overflow-y: auto/);
   assert.match(css, /\.drawer-in > \.jobs \{ flex: 0 100 auto;/, 'the list of jobs is the first to be shorter');
-  assert.match(css, /@keyframes turn \{ from \{[^}]*opacity: 0\.4/, 'the title is never empty while its words change');
   assert.match(css, /\[data-roomy\] \.jobs \.icon-btn \{[^}]*grid-area: 1 \/ 4/, 'closing stands in the line of the job');
 });
 

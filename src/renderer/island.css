@@ -3,16 +3,18 @@
 html, body { height: 100%; background: transparent; overflow: hidden; }
 [hidden] { display: none !important; }
 :root {
-  --face: radial-gradient(ellipse 180px 76px at top right, color-mix(in srgb, var(--bob) 6%, transparent), transparent),
-          linear-gradient(180deg, #25242d, #17171e 66px, #111116);
+  --face: linear-gradient(180deg, #25242d, #17171e 66px, #111116);
+  --face-on: linear-gradient(180deg, #25242d, #17171e 66px, #111116 140px); /* how it goes on below, while the glass is still larger than it will be */
+  --glint: color-mix(in srgb, var(--bob) 6%, transparent);
   --neck: #24242d;
 }
 :root[data-look='light'] {
-  --face: radial-gradient(ellipse 180px 76px at top right, color-mix(in srgb, var(--bob) 10%, transparent), transparent),
-          linear-gradient(180deg, #fffefa, #f7f5f2 72px, #f3f1ef);
+  --face: linear-gradient(180deg, #fffefa, #f7f5f2 72px, #f3f1ef);
+  --face-on: linear-gradient(180deg, #fffefa, #f7f5f2 72px, #f3f1ef 140px);
+  --glint: color-mix(in srgb, var(--bob) 10%, transparent);
   --neck: #fffefa;
 }
-:root:is([data-glass='solid'], [data-contrast='high']) { --face: var(--glass); --neck: var(--glass); }
+:root:is([data-glass='solid'], [data-contrast='high']) { --face: linear-gradient(var(--glass), var(--glass)); --face-on: none; --glint: transparent; --neck: var(--glass); }
 
 #island {
   --w: 76px; /* always set so that the edges land on whole pixels, at 125% and 150% too */
@@ -28,7 +30,10 @@ html, body { height: 100%; background: transparent; overflow: hidden; }
 
 /* ----------------------------------------------------------- the material --- */
 .slab, .glass, .lane { position: absolute; inset: 0; border-radius: var(--r-4); }
-.glass { overflow: hidden; background: var(--face); box-shadow: var(--glass-shadow); transform-origin: 0 0; will-change: transform; }
+.glass { overflow: hidden; box-shadow: var(--glass-shadow); transform-origin: 0 0; will-change: transform; transition: box-shadow var(--d-quick); }
+/* What lies on the glass keeps its size and place while the glass is stretched under it, see `steady` in motion.js. */
+.sheen { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; transform-origin: 0 0; background: var(--face) 0 0 / 100% calc(var(--bar) + var(--h)) no-repeat, var(--face-on); }
+.glint-in { position: absolute; right: 0; top: 0; width: 180px; height: 76px; transform-origin: 100% 0; background: radial-gradient(ellipse 100% 100% at top right, var(--glint), transparent); }
 .lane { overflow: hidden; }
 /* While he is at it, his light runs into the edge of the glass. */
 .lit .glass { box-shadow: var(--glass-shadow), 0 14px 44px -16px color-mix(in srgb, var(--tone) 55%, transparent); }
@@ -52,15 +57,15 @@ body:has([data-state='off']) { cursor: pointer; }
 #island[data-state='off']:not(.near) .glass { box-shadow: 0 2px 3px #07071030, 0 7px 18px -6px #0707108c; }
 #island[data-state='off']:not(.near) .glass::after { background: linear-gradient(0deg, color-mix(in srgb, var(--bob) 52%, transparent), transparent 76%), var(--rim); }
 #island[data-state='off'] .face canvas { scale: 0.25; opacity: 0; }
-#island[data-state='off'] :is(.status, .combo) { opacity: 0; visibility: hidden; }
-.lids { position: absolute; top: 0; left: 50%; width: 76px; height: 20px; margin-left: -38px; fill: none; stroke-linecap: round; opacity: 0; transition: opacity var(--d-quick); }
+#island[data-state='off'] :is(.status, .combo) { opacity: 0; visibility: hidden; transition: opacity var(--d-quick), visibility 0s var(--d-quick); }
+.lids { position: absolute; top: 0; left: 50%; width: 76px; height: 20px; margin-left: -38px; fill: none; stroke-linecap: round; opacity: 0; transition: opacity var(--d-press); } /* his closed eyes are gone before the words come */
 .lids .eyes, .lids .smile { stroke: color-mix(in srgb, var(--tint) 55%, var(--cream)); stroke-width: 1.9; }
 .lids .smile { stroke-width: 1.45; }
 .lids .blush { stroke: var(--coral); stroke-width: 2.4; opacity: 0.7; }
 .lids :is(.glint, .moon) { fill: var(--tint); }
 .lids .glint { opacity: 0.72; }
 .slab.listening .moon { opacity: 0; } /* the wake word indicator gets this spot */
-#island[data-state='off']:not(.near) .lids { opacity: 1; }
+#island[data-state='off']:not(.near) .lids { opacity: 1; transition-duration: var(--d-quick); }
 #island[data-state='off']:not(.near) .spill { left: -23px; top: -30px; width: 120px; height: 55px; opacity: 0.48; }
 #island[data-state='off']:not(.near) .eyes { transform-origin: 37px 9px; animation: settle-lids var(--d-scene) var(--out); }
 @keyframes settle-lids { from { transform: translateY(-2px) scaleY(0.3); } }
@@ -69,7 +74,7 @@ body:has([data-state='off']) { cursor: pointer; }
 #island[data-state='off'].near :is(.status, .combo) { opacity: 1; visibility: visible; transition: opacity var(--d-quick) 0.1s, visibility 0s 0.1s; } /* once the glass is wide enough to hold them */
 #island[data-state='off'].near .spill { opacity: 0.48; }
 /* The last drop of glass between him and the edge of the screen, as he comes away from it */
-.neck { position: absolute; left: calc(50% - 38px); top: -13px; width: 76px; height: 16px; fill: var(--neck); transform-origin: 50% 0; scale: 0.3 0; transition: scale var(--d-move) var(--in); }
+.neck { position: absolute; left: calc(50% - 38px); top: -13px; width: 76px; height: 16px; fill: var(--neck); transform-origin: 50% 0; scale: 0.3 0; transition: scale var(--d-press) var(--in); }
 #island[data-state='off']:not(.near) .neck { scale: 1 1; }
 
 /* -------------------------------------------------------------------- bar --- */
@@ -96,7 +101,7 @@ body:has([data-state='off']) { cursor: pointer; }
 .face:focus-visible { outline-offset: 6px; }
 #island[data-state='off']:not(.near) .face { height: 20px; }
 
-.status { flex: 1; min-width: 0; overflow: hidden; transition: opacity var(--d-quick), translate var(--d-move) var(--out); }
+.status { flex: 1; min-width: 0; overflow-x: clip; transition: opacity var(--d-quick) 0.06s, visibility 0s, translate var(--d-move) var(--out); }
 .over { display: block; font-size: var(--t-1); font-weight: var(--w); line-height: var(--lh-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dust); }
 .over b { font-weight: var(--w-2); font-variant-numeric: tabular-nums; color: var(--tint); }
 .over b.ok { color: var(--mint); }
@@ -108,9 +113,6 @@ body:has([data-state='off']) { cursor: pointer; }
 .line.cut { display: flex; justify-content: flex-end; mask: linear-gradient(90deg, transparent, #000 44px); }
 .line.cut > bdi { flex: none; }
 .hearing .status { translate: 0 -3px; } /* room for the waves of your voice */
-.line.swap { animation: turn var(--d-quick) var(--out); } /* never quite gone, so the bar is at no moment without words */
-@keyframes turn { from { transform: translateY(4px); opacity: 0.4; } }
-@keyframes rise { from { transform: translateY(6px); opacity: 0; } }
 .near .status { cursor: grab; }
 #island.drawn, #island.drawn * { cursor: grabbing; }
 
@@ -134,14 +136,12 @@ kbd { font: inherit; }
 #controls, .controls { display: flex; align-items: center; flex: none; }
 .controls > *, .stop { flex: none; transition: background var(--d-quick), color var(--d-quick), scale var(--d-press); }
 #controls .gone { display: none; }
-.controls > :not(.gone), .stop:not(.gone) { animation: come var(--d-quick) ease-out; }
 /* Stop stays in the upper right even if the call, clock and jobs grow.
    The secondary row contributes to the actual window hit area in island.js. */
 .wrap-tools .controls { position: absolute; top: 100%; right: 12px; width: max-content; max-width: calc(var(--limit) - 24px); flex-wrap: wrap; row-gap: 4px; justify-content: flex-end; }
 .wrap-tools .combo { max-width: calc(100% - 6px); white-space: normal; overflow-wrap: anywhere; }
 #costCoach { display: inline-flex; align-items: center; gap: 4px; min-height: var(--hit); color: var(--cream); margin-left: 4px; }
 #costCoach svg { width: calc(15px * var(--sign)); height: calc(15px * var(--sign)); stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; fill: none; }
-@keyframes come { from { opacity: 0; } }
 .controls .icon-btn { border-radius: 50%; }
 #follow { color: var(--cream); }
 #follow svg { rotate: 30deg; transition: rotate var(--d-move) var(--spring); }
@@ -190,9 +190,9 @@ kbd { font: inherit; }
 :root[data-motion='less'] #island, :root[data-motion='less'] #island * { transition: none !important; }
 .drawer-in { display: flex; flex-direction: column; max-height: calc(100vh - var(--bar) - var(--margin, 52px)); padding: 12px; overflow-y: auto; overscroll-behavior: contain; container-type: inline-size; font-size: var(--t-3); }
 .drawer-in > * { flex: none; }
-.drawer-in > :not([hidden]) { animation: rise var(--d-move) 40ms var(--out) backwards; }
 /* What he has to say or show lies on the glass as a tile of its own. */
-:is(.plan, .jobs, .approval, .whole, .last, .notes li, .fresh) { border-radius: var(--r-2); background: var(--tile); box-shadow: var(--tile-light); }
+:is(.plan, .jobs, .approval, .whole, .last, .notes li, .fresh) { border-radius: var(--r-2); }
+:is(.plan, .jobs, .approval, .whole, .last, .notes li, .fresh):not(.ground) { background: var(--tile); box-shadow: var(--tile-light); }
 .drawer-in > :not([hidden]) ~ :is(.jobs, .notes, .caption, .acts, .composer, .foot, .launch, .chips, .last) { margin-top: 10px; }
 
 /* What was asked for, over the way there. It is added when the drawer opens; the lines on the bar stay as they are. */
@@ -210,11 +210,14 @@ kbd { font: inherit; }
 .plan small { grid-column: 2 / -1; margin-top: 2px; color: color-mix(in srgb, var(--cream) 45%, var(--dust)); font-size: var(--t-2); font-weight: var(--w); overflow-wrap: anywhere; }
 .plan small:empty { display: none; }
 .plan time { font-size: var(--t-1); line-height: 1.7; font-variant-numeric: tabular-nums; }
-.plan .sign { display: grid; place-items: center; width: calc(20px * var(--sign)); height: calc(20px * var(--sign)); border-radius: 50%; }
+.plan .sign { display: grid; place-items: center; width: calc(20px * var(--sign)); height: calc(20px * var(--sign)); border-radius: 50%; transition: background-color var(--d-quick); }
 .plan .sign.done { background: color-mix(in srgb, var(--mint) 17%, transparent); stroke-width: 2.25; }
 .plan svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); }
 .plan li:not(:last-child)::after { content: ''; position: absolute; left: calc(9px + 10px * var(--sign)); top: calc(9px + 20px * var(--sign)); bottom: -4px; width: 2px; border-radius: 1px; background: var(--line-2); }
-.plan .now { color: var(--cream); font-weight: var(--w-2); background: linear-gradient(108deg, color-mix(in srgb, var(--bob) 16%, transparent), color-mix(in srgb, var(--bob-2) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bob) 27%, transparent); }
+.plan .now { color: var(--cream); font-weight: var(--w-2); }
+/* The mark of the step he is at lies under the rows and glides from one to the next; motion.js sets where it is. */
+.plan { isolation: isolate; }
+.plan.marks::after { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: var(--mark-w); height: var(--mark-h); transform: translate(var(--mark-x), var(--mark-y)); transform-origin: 0 0; border-radius: var(--r-1); pointer-events: none; background: linear-gradient(108deg, color-mix(in srgb, var(--bob) 16%, transparent), color-mix(in srgb, var(--bob-2) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bob) 27%, transparent); }
 .plan .now:not(:last-child)::after { background: linear-gradient(var(--bob), var(--line-2)); }
 .plan .done time { color: var(--mint); }
 .plan .now time { color: var(--tint); }
@@ -222,7 +225,7 @@ kbd { font: inherit; }
 /* A working state is driven by the session, never by a timer. The sweep
    only runs during the active step, inside the bar's existing footprint. */
 #island.at-work:not([data-work='classic']) .over { color: var(--tint); }
-#island.at-work:not([data-work='classic']) .plan li.now {
+#island.at-work:not([data-work='classic']) .plan.marks::after {
   background: linear-gradient(105deg, color-mix(in srgb, var(--bob) 15%, transparent), color-mix(in srgb, var(--bob-3) 5%, transparent));
   box-shadow: inset 3px 0 var(--bob), inset 0 0 0 1px color-mix(in srgb, var(--bob) 28%, transparent);
 }
@@ -231,11 +234,12 @@ kbd { font: inherit; }
 #island.at-work[data-work='steady'] .glass { box-shadow: var(--glass-shadow), inset 0 0 0 1px var(--edge); }
 #island.at-work[data-work='steady'] .spill { opacity: .18; }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion='less']) #island.at-work[data-work='pulse'] .sign.now { animation: step-pulse 1.8s ease-in-out infinite; }
-  :root:not([data-motion='less']) #island.at-work[data-work='pulse'] .plan li.now { animation: step-arrival 230ms var(--out); }
+  :root:not([data-motion='less']) #island.at-work[data-work='pulse'] .sign.now::after { animation: step-pulse 1.8s ease-in-out infinite; }
 }
-@keyframes step-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bob) 12%, transparent); } }
-@keyframes step-arrival { from { translate: -4px; opacity: .74; } }
+/* A ring that comes and goes by itself, so that nothing has to be painted again for as long as he works */
+#island.at-work[data-work='pulse'] .sign.now { position: relative; }
+#island.at-work[data-work='pulse'] .sign.now::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; background: color-mix(in srgb, var(--bob) 12%, transparent); mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px)); opacity: 0; pointer-events: none; }
+@keyframes step-pulse { 0%, 100% { transform: scale(0.72); } 50% { opacity: 1; transform: none; } }
 .plan .done:not(:last-child)::after { background: color-mix(in srgb, var(--mint) 55%, transparent); }
 /* A sign for how something stands: a ring waits, a ring with a dot is at work, a tick, an exclamation mark. Lines, so that they last in high contrast. */
 .sign { fill: none; stroke: var(--dust); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -246,7 +250,6 @@ kbd { font: inherit; }
 :root[data-look='light'] .sign.now { stroke: color-mix(in srgb, var(--bob) 70%, #14100a); }
 
 .caption { padding: 2px 6px; font-size: var(--t-3); line-height: 1.6; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; max-height: min(calc(276px * var(--text)), calc(100vh - 190px)); overflow-y: auto; user-select: text; }
-.caption:is(.streaming, .told) { animation: none; }
 /* When it is a lot, the words give way and scroll; what can be done with them stays in sight. */
 .drawer-in > :is(.caption, .palette) { flex: 0 1 auto; min-height: 0; }
 .drawer-in > .jobs:has(~ .caption:not([hidden])) { flex: 0 2 auto; min-height: 50px; }
@@ -277,7 +280,7 @@ kbd { font: inherit; }
 .chips button:is(:hover, :focus-visible) { background: var(--fill-3); }
 .chips button:active { scale: 0.97; }
 
-.foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--t-1); line-height: 1.35; color: var(--dust); }
+.foot { transition: box-shadow var(--d-quick); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--t-1); line-height: 1.35; color: var(--dust); }
 .link { min-height: 28px; padding: 3px 10px; border-radius: var(--r-1); font-size: var(--t-1); font-weight: var(--w-2); line-height: var(--lh-1); color: var(--tint); transition: background var(--d-quick); }
 .foot > :empty { display: none; }
 #all { display: inline-flex; align-items: center; gap: 5px; min-height: var(--hit); margin-left: 4px; padding: 4px 12px; border-radius: 99px; background: color-mix(in srgb, var(--bob) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bob) 28%, transparent); }
@@ -287,7 +290,7 @@ kbd { font: inherit; }
 :root[data-roomy] :is(.link, .more) { min-height: var(--hit); }
 /* While he works his tools are down here, with their names: the line above keeps its whole width */
 .tools { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 4px; }
-.drawer-in:has(> :not(.foot, [hidden])) .foot { border-top: 1px solid var(--line); padding-top: 9px; }
+.drawer-in:has(> :not(.foot, [hidden])) .foot { box-shadow: inset 0 1px var(--line); padding-top: 10px; }
 .tools button { display: flex; flex: auto; justify-content: center; align-items: center; gap: 4px; min-height: var(--hit); padding: 4px 6px; border-radius: var(--r-1); font-size: var(--t-2); font-weight: var(--w); color: color-mix(in srgb, var(--cream) 64%, var(--dust)); background: var(--fill); transition: background var(--d-quick), color var(--d-quick); }
 .tools button:is(:hover, :focus-visible) { background: var(--fill-3); color: var(--cream); }
 .tools button[aria-pressed='true'] { color: var(--tint); box-shadow: inset 0 0 0 1px currentColor; }

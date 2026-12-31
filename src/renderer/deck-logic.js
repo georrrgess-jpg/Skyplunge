@@ -69,29 +69,8 @@ export const took = (t, now = Date.now()) => {
 export const readMs = (t) => Math.max(t.state === 'failed' ? 14000 : 6500, wordsOf(t).length * 70);
 
 // --- how it moves ----------------------------------------------------------------------------------
-const STEP = 1 / 240;
-/** A real spring: it takes on a new goal with the speed it has. @param stiff how hard it pulls  @param damp below 1 it goes past a little */
-export class Spring {
-  constructor(at = 0, { stiff = 260, damp = 0.86, near = 0.3 } = {}) {
-    Object.assign(this, { at, to: at, v: 0, stiff, damp, near });
-  }
-  /** @returns whether it is still on its way */
-  step(dt) {
-    if (this.at === this.to && !this.v) return false;
-    const c = 2 * this.damp * Math.sqrt(this.stiff);
-    for (let left = Math.min(dt, 0.2); left > 1e-6; left -= STEP) { // a slow computer shows fewer pictures of it, and not a slower one
-      const h = Math.min(left, STEP);
-      this.v += (this.stiff * (this.to - this.at) - c * this.v) * h;
-      this.at += this.v * h;
-    }
-    if (Math.abs(this.to - this.at) < this.near && Math.abs(this.v) < this.near * 12) return this.jump(this.to), false;
-    return true;
-  }
-  jump(to) {
-    this.at = this.to = to;
-    this.v = 0;
-  }
-}
+/** A real spring: it takes on a new goal with the speed it has. It lives with the rest of the motion. */
+export { Spring } from './motion.js';
 
 // --- where it stands -----------------------------------------------------------------------------------
 export const SIZE = { bead: 46, gap: 10, card: 290, peek: 9, pad: 14, chip: 52, drop: 20 };
