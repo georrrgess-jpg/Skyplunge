@@ -37,13 +37,14 @@ module.exports = async ({ app }) => {
     for (const browser of browsers) {
       const b = await real.start({ browser });
       try {
-        const { registered } = { registered: b.setup.inspect(browser) };
+        const registered = b.setup.inspect(browser);
         check(`${browser}: the link stands in Windows and is Bob’s own`, registered.link === 'ours', registered.link);
         check(`${browser}: the version that runs is told`, b.host.detail(browser).running === require('../browser-extension/build').manifest('chromium').version, b.host.detail(browser).running);
         await b.allow();
         await b.reload();
-        await real.until(() => b.host.status().connected.includes(browser), 'it connects again after Reload');
-        check(`${browser}: after Reload every site is still allowed`, JSON.stringify(await b.host.request(browser, { op: 'grants' })).includes('always'));
+        // For a moment the connection from before still counts, so what tells is an answer and not the state.
+        const grants = await real.until(() => b.host.request(browser, { op: 'grants' }).catch(() => null), 'it answers again after Reload');
+        check(`${browser}: after Reload every site is still allowed`, JSON.stringify(grants).includes('always'));
       } finally { await b.stop(); }
       check(`${browser}: taken out, nothing of it is left in Windows`, b.setup.inspect(browser).link === 'none', b.setup.inspect(browser).link);
     }

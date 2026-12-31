@@ -102,7 +102,7 @@ function docs({ tabs, title, late, save, mode }) {
     else if (k === 'down' || k === 'up' || k === 'end' || k === 'home') {
       const n = lines.findLastIndex((l) => l.at <= d.at), l = lines[k === 'down' ? n + 1 : k === 'up' ? n - 1 : n];
       if (l) Object.assign(d, { at: k === 'home' ? l.at : k === 'end' ? l.at + l.text.length : Math.min(l.at + l.text.length, l.at + (d.at - lines[n].at)), mark: null });
-    } else if (k === 'enter') { d.save(); d.put([{ kind: 'p', text: '' }, { kind: 'p', text: '' }]); changed(); } else if (k === 'ctrl+z') { d.back(); changed(); }
+    } else if (k === 'enter' || k === 'ctrl+enter') { d.save(); d.put([{ kind: 'p', text: '' }, { kind: 'p', text: '' }]); changed(); } else if (k === 'ctrl+z') { d.back(); changed(); }
     draw();
   }
   function ready() {

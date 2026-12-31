@@ -11,7 +11,7 @@ const n6 = (x) => Number(x.toFixed(6)).toString();
 
 /** The picture of one piece, exactly v.frames long. */
 function chain(v, cut, i, out, luts, tone) {
-  const { width: W, height: H, rate } = cut, m = cut.media[v.media], R = `${rate[0]}/${rate[1]}`, up = v.zoom[0] !== v.zoom[1], near = up ? 1 : v.zoom[0], [Z, Y] = [W, H].map((x) => Math.round((x * near) / 2) * 2), [fx, fy] = v.focus.map(n6), f = [];
+  const { width: W, height: H, rate } = cut, m = cut.media[v.media], R = `${rate[0]}/${rate[1]}`, up = v.zoom[0] !== v.zoom[1], near = !up || v.fit === 'fill' ? Math.min(...v.zoom) : 1, [Z, Y] = [W, H].map((x) => Math.round((x * near) / 2) * 2), [fx, fy] = v.focus.map(n6), f = [];
   if (m.hdr && tone) f.push('zscale=t=linear:npl=203', 'format=gbrpf32le', 'zscale=p=bt709', 'tonemap=hable:desat=0', 'zscale=t=bt709:m=bt709:r=tv');
   if (v.steady && m.kind === 'video') f.push(v.steady === 'trf' ? `vidstabtransform=input=${v.id}.trf:smoothing=25:optzoom=1:interpol=bicubic,unsharp=5:5:0.4:3:3:0` : 'deshake=rx=48:ry=48:edge=mirror,crop=iw*0.94:ih*0.94');
   if (v.turn) f.push({ 90: 'transpose=clock', 180: 'hflip,vflip', 270: 'transpose=cclock' }[v.turn]);
@@ -24,12 +24,17 @@ function chain(v, cut, i, out, luts, tone) {
   else body += `${body ? ',' : ''}scale=${Z}:${Y}:force_original_aspect_ratio=increase:force_divisible_by=2:flags=lanczos,crop=${W}:${H}:${at('iw', W, fx)}:${at('ih', H, fy)}`;
   const g = ['setsar=1'];
   if (up) {
-    const z = `${n6(v.zoom[0])}+${n6(v.zoom[1] - v.zoom[0])}*min(1\\,on/${Math.max(1, v.frames - 1)})`;
+    const z = `${n6(v.zoom[0] / near)}+${n6((v.zoom[1] - v.zoom[0]) / near)}*min(1\\,on/${Math.max(1, v.frames - 1)})`, [px, py] = spot(v, m, W, H, Z, Y);
     // Twice the size first, or a slow zoom trembles from pixel to pixel.
-    g.push(`scale=${W * 2}:${H * 2}:flags=bilinear`, `zoompan=z='${z}':d=1:x='(iw-iw/zoom)*${v.fit === 'fill' ? 0.5 : fx}':y='(ih-ih/zoom)*${v.fit === 'fill' ? 0.42 : fy}':s=${W}x${H}:fps=${R}`);
+    g.push(`scale=${W * 2}:${H * 2}:flags=bilinear`, `zoompan=z='${z}':d=1:x='(iw-iw/zoom)*${n6(px)}':y='(ih-ih/zoom)*${n6(py)}':s=${W}x${H}:fps=${R}`);
   }
   g.push(...looks(v.look, luts), ...looks(cut.look, luts), 'format=yuv420p', 'setsar=1', 'tpad=stop=-1:stop_mode=clone', `trim=end_frame=${v.frames}`, 'setpts=PTS-STARTPTS', `settb=${rate[1]}/${rate[0]}`);
   return `[${i}:v:0]${body},${g.join(',')}[${out}]`;
+}
+/** Where the focus of a clip lies in the finished frame, 0 to 1: a slow zoom goes there, and not to the middle of the picture. */
+function spot(v, m, W, H, Z, Y) {
+  const [w, h] = v.turn % 180 ? [m.height, m.width] : [m.width, m.height], k = v.fit === 'fill' ? Math.max(Z / w, Y / h) : Math.min(W / w, H / h);
+  return [[w * k, W, v.focus[0]], [h * k, H, v.focus[1]]].map(([size, frame, f]) => { const off = size > frame ? Math.max(0, Math.min(size - frame, size * f - frame / 2)) : (size - frame) / 2, p = (size * f - off) / frame; return p >= 0 && p <= 1 ? p : 0.5; });
 }
 function looks(l, luts) {
   if (!l) return [];
@@ -73,8 +78,9 @@ function ass(cut, { burn = true, font = process.platform === 'win32' ? 'Segoe UI
     style('Centre', big, true, 5, 0, unit * 0.0025, unit * 0.003), style('Lower', low, true, 1, lowV, unit * 0.002, unit * 0.0025, Math.round(side * 1.25)), style('Top', Math.round(big * 0.8), true, 8, topV, unit * 0.0025, unit * 0.003), style('Caption', cap, true, 2, capV, unit * 0.0045, unit * 0.001), '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'];
   const say = (layer, a, b, name, text) => out.push(`Dialogue: ${layer},${a},${b},${name},,0,0,0,,${text}`);
   for (const x of cut.titles) {
-    const a = t(x.at), b = t(x.at + x.frames), ms = Math.min(300, Math.round((x.frames / cut.fps) * 200)), size = { centre: big, lower: low, top: Math.round(big * 0.8) }[x.place], most = Math.floor((W - side * 2) / (size * 0.52)), text = tidy(lines(x.text, most)), sub = x.sub && tidy(lines(x.sub, Math.floor(most / 0.58)));
-    say(2, a, b, { centre: 'Centre', lower: 'Lower', top: 'Top' }[x.place], `{\\fad(${ms},${ms})\\c${bgr(x.colour)}&}${text}${sub ? `\\N{\\fs${Math.round(size * 0.55)}\\b0\\c&HE6E6E6&}${sub}` : ''}`);
+    const a = t(x.at), b = t(x.at + x.frames), long = Math.round((x.frames / cut.fps) * 1000), ms = Math.min(x.place === 'lower' ? 300 : 600, Math.round(long * 0.2)), size = { centre: big, lower: low, top: Math.round(big * 0.8) }[x.place], most = Math.floor((W - side * 2) / (size * 0.52)), text = tidy(lines(x.text, most)), sub = x.sub && tidy(lines(x.sub, Math.floor(most / 0.58)));
+    say(2, a, b, { centre: 'Centre', lower: 'Lower', top: 'Top' }[x.place], `{\\fad(${ms},${ms})\\c${bgr(x.colour)}&${x.place === 'lower' ? '' : `\\t(0,${long},\\fscx104\\fscy104)`}}${text}${sub ? `\\N{\\fs${Math.round(size * 0.55)}\\b0\\c&HE6E6E6&}${sub}` : ''}`);
+    // One that stands alone comes slowly nearer, as a still one looks pasted on.
     if (x.place === 'lower') { const h = Math.round(size * 1.16 * (text.split('\\N').length + (sub ? 0.58 * sub.split('\\N').length : 0))), w = Math.max(4, Math.round(unit * 0.006)); say(1, a, b, 'Lower', `{\\fad(${ms},${ms})\\an7\\pos(${side},${H - lowV - h})\\bord0\\shad0\\c${bgr(x.colour)}&\\p1}m 0 0 l ${w} 0 ${w} ${h} 0 ${h}{\\p0}`); }
   }
   if (burn) for (const c of cut.captions) say(3, when(c.from), when(c.to), 'Caption', tidy(c.text));

@@ -19,6 +19,8 @@ const programs = [
       [/\b(?:mp4|mkv|format|remux|convert)\b/i, 'The format is in Settings, Output, Recording. An .mkv becomes .mp4 with File, Remux Recordings, without loss.'],
       [/\b(?:mic|microphone|noise|quiet|loud(?:er)?|voice)\b/i, 'Microphone: right-click it in the Audio Mixer, Filters, +: Noise Suppression, then Compressor, then Limiter last. Yellow is loud enough, red too loud.'],
       [/\bblack\b|\bnothing (?:there|shows)|\b(?:can.?t|cannot) see\b/i, 'Black picture: try the other capture, then see that nothing hides it.'],
+    ],
+    jobs: [
       [/\b(?:size|fit|full|bigger|smaller|move|corner|resize|crop)\b/i, 'Drag the red edges to size it, alt and drag crops, or right-click it, Transform, Fit to Screen.'],
     ],
   },

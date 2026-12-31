@@ -241,7 +241,54 @@ on('what was written is worked over with one request, and nobody looks at the sc
   assert.match(last(w), /^I’ll make it with the slide studio/, 'something new, and the essay stays');
   await w.over();
   await w.tell('put the essay into Word');
+  await w.over();
   assert.match(last(w), /“Essay about foxes” as a Word document/);
+});
+
+on('a piece says which thing is meant: the last slide, the drums, the headline', {}, async (w) => {
+  await w.tell('write an essay about foxes and make slides from it');
+  await w.over();
+  await w.tell('the last slide is wrong, it should say thank you');
+  assert.match(last(w), /^I’ll change “slides/);
+  assert.match(w.jobs.asides.at(-1).text, /it should say thank you$/, 'these words are not politeness');
+  await w.over();
+  await w.tell('make a poster for my yard sale and a beat');
+  await w.over();
+  await w.tell('make the headline bigger and the drums quieter');
+  assert.equal(last(w), 'I’ll change “poster for my yard sale” and “beat”.');
+  await w.over();
+  await w.tell('the date is wrong, it’s the 5th');
+  assert.equal(last(w), 'I’ll change “poster for my yard sale”.', 'a beat has no date');
+});
+
+on('what they have in front themselves is not mixed up with what he made', {}, async (w) => {
+  const { minds } = w.ctx.parts.crew, front = (title, exe) => { w.input.windows = [{ id: 78, title, exe, front: true }]; };
+  await w.tell('make a poster for my yard sale and slides about owls');
+  await w.over();
+  for (const s of ['the time is wrong on my watch', 'the wifi is too slow', 'my address is wrong', 'rewrite this paragraph', 'translate this page into Spanish', 'turn it back on', 'next slide', 'how do I write a good essay']) assert.equal(minds(s), false, s);
+  assert.ok(minds('the date is wrong'), 'nothing else is there that has a date');
+  await w.pass(() => false, 90e3);
+  front('Letter.docx - Word', 'WINWORD');
+  assert.equal(minds('the font is too small'), false, 'that of the letter');
+  assert.ok(minds('the last slide is wrong'), 'a letter has no slides');
+  front('Trip.pptx - PowerPoint', 'POWERPNT');
+  assert.equal(minds('delete the last slide'), false, 'that of their own slides');
+});
+
+on('“undo that” right after a change brings back the version before, and presses no key in another window', {}, async (w) => {
+  await w.tell('make a poster for my yard sale');
+  await w.over();
+  await w.tell('make it darker');
+  await w.over();
+  const before = w.asked.length;
+  await w.tell('undo that');
+  await w.over(); // it may be back before he has said that he is at it
+  assert.ok(w.told.some((c) => c.text === 'Bringing back the version before of “poster for my yard sale”.'));
+  assert.match(last(w), /^“poster for my yard sale” is back to the version before\./);
+  assert.equal(w.asked.length, before, 'without a request');
+  await w.tell('what time is it?');
+  await w.tell('undo that');
+  assert.equal(last(w), 'Undone', 'something else came after it, so it is meant as ever');
 });
 
 on('what was stopped or paused can go on', {}, async (w) => {
@@ -256,6 +303,15 @@ on('what was stopped or paused can go on', {}, async (w) => {
   assert.equal(last(w), 'All right, “Beat”, “Logo” and “Essay about jazz” go on after all.');
   await w.over();
   assert.match(last(w), /^All three are ready/);
+  assert.equal(w.asked.filter((a) => !a.aside).length, 0);
+});
+
+on('“make it again” right after a stop begins what was stopped once more', {}, async (w) => {
+  await w.tell('make a logo for Skyline Coffee');
+  await w.tell('stop');
+  await w.tell('actually no, make it again');
+  assert.match(last(w), /^All right, “.*[Ll]ogo.*” goes on after all\.$/);
+  await w.over();
   assert.equal(w.asked.filter((a) => !a.aside).length, 0);
 });
 
