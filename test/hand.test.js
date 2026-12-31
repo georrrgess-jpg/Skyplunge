@@ -303,3 +303,20 @@ test('a name, a number of them, another time, twice as long', async (t) => {
   assert.equal(again('what about hotels', { last: { ...last, query: 'flights to Lisbon' } })[0], 'google hotels in Lisbon');
   assert.deepEqual(again('what about us', { last: { ...last, query: 'flights to Lisbon' } }), []);
 });
+
+test('too early, another hall, no ham, and a no that is about something else', async (t) => {
+  const { say, fresh, list, things, store, timers, minutes } = await ready(t);
+  const run = async (...all) => { fresh(); let said; for (const x of all) said = await say(x); return said; };
+  await run('set an alarm for 5 am', 'that\'s too early, 5:30');
+  assert.deepEqual(list.items[0].when.times, [330]); // and not in the evening
+  await run('sticky note: rehearsal moved to hall B', 'hall C, sorry');
+  assert.equal(store.items.find((w) => w.kind === 'note').data.text, 'Rehearsal moved to hall C');
+  await run('add ham to my shopping list', 'no ham, turkey');
+  assert.deepEqual(things().map((i) => i.text), ['Turkey']);
+  assert.equal(await run('add milk to my shopping list', 'no idea, ask Ana'), 'MODEL');
+  assert.deepEqual(things().map((i) => i.text), ['Milk']);
+  await run('set a timer for 35 minutes for the roast', 'the roast can have another ten');
+  assert.equal(minutes(timers()[0]), 45);
+  await run('set a timer for 10 minutes for the tea', 'I took the tea off already');
+  assert.equal(timers().length, 0);
+});

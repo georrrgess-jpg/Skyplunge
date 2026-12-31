@@ -81,7 +81,7 @@ function decide(want, last, { typedAt = 0, writing = false } = {}) {
   // "Delete it", said of the eggs that were put on the list a moment ago, is not about the whole list.
   if (want.kind === 'off') {
     const [e] = last.all(SOON_MS);
-    return e?.adds && !chain && last.since(e) <= 1 && !(writing && typedAt > e.at + 1500) ? { back: [e], ask: '' } : null;
+    return e?.adds && !chain && last.since(e) <= 2 && !(writing && typedAt > e.at + 1500) ? { back: [e], ask: '' } : null;
   }
   const all = last.all(want.kind === 'mine' || want.sure ? OWN_MS : LATELY_MS), [top] = all;
   // All of his is taken back, and what they wrote themselves is not to go next.

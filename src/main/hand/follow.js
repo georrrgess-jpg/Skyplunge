@@ -28,7 +28,7 @@ const small = (s) => (/^(?:\p{Lu}{2}|I\b)/u.test(s) ? s : s.charAt(0).toLowerCas
 function follow(text, c) {
   const t = plain(text), { hand } = c;
   if (!t || t.length > 140 || /[\n?].*\S/.test(t)) return null;
-  const s = t.replace(NO, ''), low = s.toLowerCase();
+  const s = t.replace(NO, '').replace(/(?!^)[\s,]+(?:sorry|actually|i mean|rather)$/i, ''), low = s.toLowerCase();
 
   /** Which things these words mean. @returns { all: [hits], named } all of them equally likely */
   function which(said, kinds, { items = false, lately = false } = {}) {
@@ -77,7 +77,7 @@ function follow(text, c) {
     if (m && (ms = more(m[1])) && (f = which(m[2], CLOCKED))) return on(f, does('add', -ms));
     m = /^(extend|lengthen|prolong|shorten|reduce|cut|increase|decrease) (.+?) by (.+)$/i.exec(s);
     if (m && (ms = more(m[3])) && (f = which(m[2], CLOCKED))) return on(f, does('add', /^[selpi]\w*(?<!shorten)$/i.test(m[1]) ? ms : -ms));
-    m = /^(.+?) (?:still )?(?:needs?|wants?|could (?:use|do with)|gets?|takes?|has to have) (?:(.+?(?: more| longer| extra)?.*))$/i.exec(s);
+    m = /^(.+?) (?:still )?(?:needs?|wants?|(?:can|could|may|should) (?:have|get|take|use|do with|stay in)|gets?|takes?|has to have) (?:(.+?(?: more| longer| extra)?.*))$/i.exec(s);
     if (m && /\b(?:more|longer|extra|another)\b/i.test(m[2]) && (ms = more(m[2])) && (f = which(m[1], ['timer']))) return on(f, does('add', ms));
     m = /^(.+?(?: more| extra| longer).*?|another .+?) (?:for|on|to) (.+)$/i.exec(s);
     if (m && (ms = more(m[1])) && (f = which(m[2], ['timer']))) return on(f, does('add', ms));
@@ -116,8 +116,14 @@ function follow(text, c) {
       const all = hand.all('timer').filter((e) => e.time).sort((a, b) => a.time - b.time);
       if (all.length > 1) return { first: true, run: () => all[0].can.ask() };
     }
+    m = /^i(?:'ve| have)? (?:already )?(?:took|taken|got|pulled) (?:the |my )?(.+?) (?:off|out)(?: of the (?:oven|water|pan|dryer|fridge))?(?: already| now| earlier)?$/i.exec(s);
+    if (m && !IT.test(m[1]) && (f = which(m[1], ['timer'])) && !f.bare) return on(f, does('remove'));
+    // "Water the ferns every three days", of the reminder with just that name
+    m = /^(.{4,60}?) ((?:every|each|on|at|tomorrow|next|daily|weekly)\b.{0,40})$/i.exec(s);
+    const newest = m && hand.latest(SET);
+    if (newest && newest.made && c.now() - newest.at < 2 * 60e3 && hand.latest().id === newest.id && plain(newest.name).toLowerCase() === m[1].toLowerCase() && newest.can.reads?.(m[2])) return { run: () => newest.can.set(m[2]) };
     // "How long left", with a timer going and nothing newer that it could be about
-    if (!c.running && /^how (?:long|much (?:longer|time|more time))(?: (?:is|have i|do i have|is there|is it))?(?: (?:left|to go|remaining|got left|got))?(?: (?:on|for) (?:it|that))?$/i.test(s) && hand.latest()?.kind === 'timer') return { first: true, run: () => hand.latest('timer').can.ask() };
+    if (!c.running && /^(?:(?:show|tell) me )?how (?:long|much (?:longer|time|more time))(?: (?:is|have i|do i have|is there|is it|it has|it's got|has it|does it have))?(?: (?:left|to go|remaining|got left|got))?(?: (?:on|for) (?:it|that))?$/i.test(s) && hand.latest()?.kind === 'timer') return { first: true, run: () => hand.latest('timer').can.ask() };
     // "How long on the eggs", "when is the pasta done", "how long does the bread still need"
     m = /^how (?:long|much (?:longer|time|more time))(?: (?:is|has|have|have i|do i have|is there|does|do|did|until|till|before|'?s))?(?: (?:left|remaining|to go))?(?: (?:is|on|for|until|till|before|does|do|has|with|of|in))* (.+?)(?: (?:is|are|will be|be|still|yet|got|have|has|to go))*(?: (?:left|need|needs|take|takes|have|has|got|going|remaining|to go|done|ready|finished|up|over|yet|still|out|for))*$/i.exec(s)
       || /^(?:when|at what time) (?:is|are|will|'?s|does|do) (.+?) (?:be )?(?:done|ready|finished|up|over|out|finish|end|ring|go off|due)$/i.exec(s) || /^(?:is|are) (.+?) (?:done|ready|finished|up|over)(?: yet| now)?$/i.exec(s) || /^how(?:'s| is| are) (.+?)(?: doing| coming along| coming on| getting on| going)$/i.exec(s) || /^(?:what about|how about) (.+)$/i.exec(s);
@@ -199,10 +205,14 @@ function follow(text, c) {
     // "The seeded kind", straight after the bread
     m = /^(?:the |just the )([\p{L}-]{3,20}(?: [\p{L}-]{3,20})?) (?:kind|sort|type|ones?|version)$/iu.exec(s);
     if (m && c.now() - now.at < 60e3 && hand.latest()?.id === now.id && now.items.length && !NTH.test(m[1])) return { run: () => now.can.rename(now.items.at(-1), `${m[1]} ${small(now.items.at(-1))}`) };
+    // "No ham, turkey"
+    m = /^no (.{2,30}?)(?:,| but| -) ?(?:but |just )?(.{2,40})$/i.exec(t);
+    const gone = m && now.items.filter((i) => hits(m[1], i));
+    if (gone?.length === 1) return { run: () => now.can.rename(gone[0], m[2]) };
     // "Make it cherry tomatoes", "not milk, oat milk", "change the eggs to six eggs"
     const swap = change(s);
     if (swap) {
-      const from = swap.from ? now.items.find((i) => hits(swap.from, i)) : now.items.filter((i) => telling(swap.to).some((w) => telling(i).some((h) => near(w, h)))).at(-1) || (/^(?:make (?:it|that)|i meant?|i mean)/i.test(s) && c.fresh?.(now) && now.items.length === 1 ? now.items[0] : null);
+      const from = swap.from ? now.items.find((i) => hits(swap.from, i)) : now.items.filter((i) => telling(swap.to).some((w) => telling(i).some((h) => near(w, h)))).at(-1) || (/^(?:make (?:it|that)|i meant?|i mean)/i.test(s) && THING.test(swap.to) && c.fresh?.(now) && now.items.length === 1 ? now.items[0] : null);
       if (from && from.toLowerCase() !== swap.to.toLowerCase()) return { run: () => now.can.rename(from, whole(from, swap)) };
     }
     // "And mozzarella too", "put coffee on there as well", "oh and eggs", "don't forget the bin bags"
@@ -228,9 +238,11 @@ function follow(text, c) {
     if (m && !/^(?:an?|some|any|all|more|the|this|that|these|those|it)\b/i.test(m[1])) return { run: () => near1.can.more([m[1]]) }; // "a signature" is nothing they dictate
     m = /^(?:what does (?:the|my|that) note say|read (?:me )?(?:the|my|that) note|what(?:'s| is) on (?:the|my) note)$/i.exec(s);
     if (m && note) return { first: !!note.open, run: () => note.can.ask() };
-    const near2 = hand.latest(), swap = near2?.kind === 'note' && change(s);
+    const near2 = hand.latest(), at = near2?.kind === 'note' && c.now() - near2.at < 3 * 60e3 && level(s), there = at && (near2.text() || '').match(new RegExp(`\\b${at.from} [\\p{L}\\d-]+`, 'giu'));
+    if (there?.length === 1) return { run: () => near2.can.change(there[0], at.to) }; // "hall C", of a note with a hall in it
+    const swap = near2?.kind === 'note' && change(s);
     // "It's 4417 actually": the one number in it that is made of nearly the same digits
-    const digits = (w) => [...w.replace(/\D/g, '')].sort().join(''), nums = swap && !swap.from && /\d/.test(swap.to) && c.now() - near2.at < 3 * 60e3 ? (near2.text?.() || '').match(/\S*\d\S*/g) || [] : [];
+    const digits = (w) => [...w.replace(/\D/g, '')].sort().join(''), nums = swap && !swap.from && /\d/.test(swap.to) && c.now() - near2.at < 3 * 60e3 ? (near2.text() || '').match(/\S*\d\S*/g) || [] : [];
     if (nums.length === 1 && digits(nums[0]).length === digits(swap.to).length) return { run: () => near2.can.change(nums[0], swap.to) };
     return swap?.from ? { run: () => near2.can.change(swap.from, swap.to) } : null;
   };
@@ -272,11 +284,12 @@ function follow(text, c) {
     if (/^(?:i (?:don't|do not) (?:need|want) (?:that|it|this)(?: (?:any ?more|after all|now|one))?|(?:you can )?(?:forget|drop|scrap|cancel|delete|remove|lose) (?:about )?(?:that|it|this)(?: (?:again|one|then))*|don't(?: do (?:that|it))?|please don't|(?:no,? )?on second thought,? (?:no|don't|leave it))$/i.test(s) && fresh && e.can.remove && e.made) return { run: () => e.can.remove() };
     // "Hmm, better 6:15", "let's say Monday", "quarter past would be nicer"
     if (fresh && e.can.set && (CLOCKED.includes(e.kind))) {
-      const m = /^(?:(?:hmm+|or|well|no|maybe)[, ]+)*(?:better|rather|(?:can|could|shall) (?:we|you|i) (?:do|make (?:it|that)|say|have (?:it|that))(?: at)?|let's (?:say|do|make it)|i'd (?:rather|prefer)|make (?:it|that)|more like|say)(?: (?:at|to|have it at|do))? (.{1,30}?)(?: (?:instead|then|please))?$/i.exec(t) || /^(.{1,30}?) (?:would be|is|sounds?) (?:better|nicer|best)$/i.exec(t);
+      const early = t.replace(/^(?:no[, ]+)?(?:(?:that's|it's|that is) )?(?:(?:a bit|way|much|far|still) )?too (?:early|late|soon|long|short)[,;. ]+(?:make (?:it|that) )?(?=\S)/i, 'better ');
+      const m = /^(?:(?:hmm+|or|well|no|maybe)[, ]+)*(?:better|rather|(?:can|could|shall) (?:we|you|i) (?:do|make (?:it|that)|say|have (?:it|that))(?: at)?|let's (?:say|do|make it)|i'd (?:rather|prefer)|make (?:it|that)|more like|say)(?: (?:at|to|have it at|do))? (.{1,30}?)(?: (?:instead|then|please))?$/i.exec(early) || /^(.{1,30}?) (?:would be|is|sounds?) (?:better|nicer|best)$/i.exec(t);
       const value = m && m[1].replace(/^(?:at|for) /i, ''), long = value && e.kind === 'timer' && /\d|minute|hour|second/i.test(value) && lengthOf(value);
       if (long || (value && e.kind !== 'timer' && e.can.reads?.(value))) return { run: () => e.can.set(long || value) };
     }
-    if (e.can.change && fresh) { const swap = change(s) || level(s); const run = swap && e.can.change(swap, true); if (run) return { run: () => e.can.change(swap) }; }
+    if (e.can.change && fresh && e.kind !== 'note') { const swap = change(s) || level(s); const run = swap && e.can.change(swap, true); if (run) return { run: () => e.can.change(swap) }; }
     if (e.kind === 'file' && /^(?:open|show me) (?:it|that)$/i.test(s) && e.can.open) return { run: () => e.can.open() };
     if (e.can.answer) { const said = e.can.answer(s); if (said) return { first: c.now() - e.at < 90e3, run: async () => said }; }
     return null;
@@ -336,6 +349,8 @@ const level = (s) => { const m = /^(?:it's |on |in |at |the )*([a-z]{3,12}) (\d{
 // What begins like this is a wish of its own and no thing for a list.
 // "Add borders", "add a row": what is added to a document or a picture, and not to a list.
 const PROGRAM = /\b(?:rows?|columns?|cells?|tables?|borders?|comments?|pages?|numbers?|numbering|headings?|headers?|footers?|footnotes?|titles?|captions?|bullets?|bullet points|lines?|paragraphs?|sections?|slides?|charts?|graphs?|shapes?|pictures?|images?|photos?|links?|hyperlinks?|text|words?|spac(?:es?|ing)|margins?|emphasis|colou?rs?|shadows?|effects?|filters?|layers?|animations?|transitions?|formulas?|people|friends?|contacts?|attendees|guests|guides?|music|songs?|tracks?|events?|tasks?|notes?|widgets?|columns|breaks?|references|citations?|sources?|dates?|times?|tags?|labels?|emojis?|punctuation|commas?|quotes?|details?|more|tests?|files?|folders?|attachments?|signatures?|subtitles?|everything|all)\b/i;
+// What may take the place of the one thing on a list: "shampoo", and not "idea, ask Ana".
+const THING = /^(?!(?:idea|problem|way|thanks|worries|need|chance|clue|matter|it|that|this|fun|good|bad|wrong|right|bigger|smaller|louder|\w+er)\b)[^,;]+$/i;
 const DEED = /^(?:(?:the )?one (?:before|more|after)|again|open|close|play|pause|stop|start|set|turn|show|tell|find|search|google|send|write|make|create|remind|call me|go|switch|mute|read|what|when|where|who|why|how|is|are|do|does|did|can|could|would|will|the same|then|now|to|in|on|at|for|with|not|no|yes|that|this|it|if|also|please|delete|remove|take|move|copy|save|check|click|scroll|press|type|print|download|change|summari[sz]e|translate|minimi[sz]e|maximi[sz]e|remember|forget|undo)\b/i;
 const thing = (what, c, e) => !DEED.test(what) && what.split(' ').length < 7 && !/\b(?:timer|alarm|reminder|minutes?|hours?|o'clock|tomorrow|volume|window|tab|email)\b/i.test(what) && !c.named?.(what) && !!e;
 
