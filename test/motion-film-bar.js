@@ -36,6 +36,9 @@ const CASES = {
   notice: ['', say('Your timer for the laundry is over.', { news: true })],
   off: ['', STATE('off')],
   wakes: [STATE('off'), STATE('ready')],
+  'goes-off': [NEAR + jobs(A, B), `${AWAY} ${STATE('off')}`, { again: [6, `${STATE('ready')} ${NEAR}`] }],
+  'ask-later': [`${NEAR} ${WORK('Book the hall', 'Looking')} ${steps(HALL, 2)}`, STATE('asking'), { again: [9, ASK] }],
+  'job-last': [NEAR + jobs(A), jobs()],
   interrupted: ['', NEAR, { again: [6, AWAY] }],
 };
 

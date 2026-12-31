@@ -22,7 +22,8 @@ async function calm(t, what, { most = 0.5, ms = 440 } = {}) {
   assert.ok(r.kick <= 0.23 && r.most <= most, `${what}: the quickest picture has ${r.most} of the way (${r.quickest}), in the middle ${r.kick}`);
   assert.ok(r.ms <= ms, `${what}: ${r.ms} ms`);
 }
-for (const name of Object.keys(CASES)) test(`the bar is calm: ${name}`, (t) => calm(t, name, name === 'interrupted' ? { ms: 540 } : {}));
+const more = (name) => !!CASES[name][2]; // something else happens on the way
+for (const name of Object.keys(CASES)) test(`the bar is calm: ${name}`, (t) => calm(t, name, more(name) ? { ms: 540 } : {}));
 
 test('less motion: the bar has its size at once, and only fades', async (t) => {
   if (!browser) return t.skip(why);

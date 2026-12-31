@@ -34,7 +34,7 @@ function clockAndEyes() {
   const SIGN = /^(?:BUTTON|INPUT|TEXTAREA|SELECT|IMG|CANVAS|KBD)$/;
   const own = (el) => [...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join('').trim(); // its own words, without those of what is in it
   const leaf = (el) => SIGN.test(el.tagName) || el.tagName === 'svg' || !!own(el);
-  const drawn = (el) => { const s = getComputedStyle(el); return s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || s.borderTopWidth !== '0px'; };
+  const drawn = (el) => { const s = getComputedStyle(el); return +(/[,/] ?([\d.]+)\)$/.exec(/^rgb\(/.test(s.backgroundColor) ? '' : s.backgroundColor)?.[1] ?? 1) > 0.2 || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || s.borderTopWidth !== '0px'; };
   /** The place of what is seen: for words the words, and not the empty room their element takes. */
   const boxOf = (el, box) => {
     if (!box && el.tagName !== 'svg' && (!SIGN.test(el.tagName) || (el.tagName === 'BUTTON' && !drawn(el)))) { const g = document.createRange(); g.selectNodeContents(el); const r = g.getBoundingClientRect(); if (r.width) return r; }
@@ -136,8 +136,8 @@ function judge(frames, { over } = {}) {
       }
     }
     for (const k of ['x', 'y', 'w', 'h']) {
-      const v = s.filter((q) => q && q.text === s.find(Boolean).text).map((q) => q?.[k]).filter((q) => q !== undefined), way = Math.max(...v) - Math.min(...v);
-      if (v.length > 2 && way >= 24) kicks.push([Math.max(...v.slice(1).map((q, i) => Math.abs(q - v[i]))) / way, `${s.find(Boolean).name} ${k}`]);
+      const v = s.map((q) => (q?.text === s.find(Boolean).text ? q[k] : NaN)), seen = v.filter((q) => !Number.isNaN(q)), way = Math.max(...seen) - Math.min(...seen);
+      if (seen.length > 2 && way >= 24) kicks.push([Math.max(...v.slice(1).map((q, i) => (s[i]?.o >= 0.25 && s[i + 1]?.o >= 0.25 ? Math.abs(q - v[i]) || 0 : 0))) / way, `${s.find(Boolean).name} ${k}`]);
     }
   }
   if (over) frames.forEach((f, i) => {

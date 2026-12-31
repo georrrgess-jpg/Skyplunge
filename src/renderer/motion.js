@@ -129,7 +129,7 @@ function travel(el, from, { v = AT_REST, to = AT_REST, by = MOVE, delay = 0, bas
   ways.get(el)?.a.cancel();
   ways.delete(el);
   const near = (k) => (k === 's' ? 0.002 : 0.3), speeds = !small(v.x, 8) || !small(v.y, 8) || !small(v.s, 0.02);
-  if (!speeds && ['x', 'y', 's'].every((k) => small(from[k] - to[k], near(k)))) return null;
+  if (!speeds && ['x', 'y', 's'].every((k) => small(from[k] - to[k], near(k)) && small(to[k], near(k)))) return null;
   const put = (at) => `translate(${px(at.x)}, ${px(at.y)})${at.s ? ` scale(${+(1 + at.s).toFixed(4)})` : ''}${base && ` ${base}`}`;
   const home = to === AT_REST && !base ? 'none' : put(to);
   const at = (t) => Object.fromEntries(['x', 'y', 's'].map((k) => [k, to[k] + by.left(from[k] - to[k], v[k], t)[0]]));
@@ -248,6 +248,10 @@ function copyOf(el, { rect = rectOf(el), bare = false, up = el.parentElement, di
     if (n.tagName === 'CANVAS' && old[i].width) try { n.getContext('2d')?.drawImage(old[i], 0, 0); } catch {} // what the graphics card drew may be gone
     if (/^(?:IFRAME|VIDEO|AUDIO|WEBVIEW|OBJECT|EMBED)$/.test(n.tagName)) n.removeAttribute('src');
   });
+  for (let i = 1; i < old.length; i++) { // what was on its way in it is seen where it had got to
+    const on = stateOf(old[i]);
+    if (on) all[i].style.cssText += `;transform:${stopped.has(old[i]) ? `translate(${px(on.x)}, ${px(on.y)}) scale(${(1 + on.s).toFixed(4)}) ${baseOf(old[i])}` : getComputedStyle(old[i]).transform}${on.o === undefined ? '' : `;opacity:${on.o.toFixed(3)}`}`;
+  }
   node.hidden = false;
   if (display) node.style.setProperty('display', display, 'important'); // it may wear by now what hides it
   if (bare) node.classList.remove('ground');
@@ -304,6 +308,7 @@ function away(copy, { time = 130, y = 0 } = {}) {
 const going = new WeakMap(); // element -> takes away at once what is still left of its last words
 const wide = new WeakMap(); // element -> how wide it was when flows() last looked: its new room may be narrower by now, and its old words were not cut then
 const roomOf = (el) => { const r = rectOf(el); return { ...r, w: Math.max(r.w, wide.get(el) || 0) }; };
+const rolls = new WeakMap(); // element -> place in its text -> the figure that is just coming up there
 const skeleton = (s) => s.replace(/\d/g, '0');
 /** Words change softly: the old ones go up and out while the new ones come. Where only figures differ, those that do roll over.
  *  @param words a string, or a list of nodes and strings  @param o.still puts them there at once, for what is written while one speaks or types
@@ -318,28 +323,29 @@ export function swapText(el, words, { still = false } = {}) {
     if (!still && can(el) && before !== text && visible(el)) arrive(el, { y: 0 });
     return before !== text;
   }
-  const from = stateOf(el)?.o ?? 1; // words that change again at once come up from where they are
-  if (from < 0.2) return put(), true; // nobody has seen the ones before, so those that are going go on
+  if ((stateOf(el)?.o ?? 1) < 0.2) return put(), true; // nobody has seen the ones before, so those that are going go on
+  const rolling = new Map([...(rolls.get(el) || [])].map(([i, s]) => [i, stateOf(s)]));
   going.get(el)?.(); // only one set of old ones is ever seen going
   const figures = /\d/.test(text) && skeleton(before) === skeleton(text) && !calm(), old = figures ? null : copyOf(el, { bare: true, rect: roomOf(el), at: roomOf });
   put();
   wide.delete(el);
-  if (figures) return roll(el, before, text), true;
+  if (figures) return roll(el, before, rolling), true;
   const top = away(old, { time: 110, y: -4 });
   going.set(el, () => top?.remove());
-  fade(el, from < 0.99 ? from : 0, null, { time: 160, delay: from < 0.99 ? 0 : 30 }); // the old ones have a small start, so that two lines are not read at once
+  fade(el, 0, null, { time: 160, delay: 30 }); // the old ones have a small start, so that two lines are not read at once
   return true;
 }
 /** Each figure that is another one comes up from below while the one before it goes. The true one is in the page all the time. */
-function roll(el, before, text) {
+function roll(el, before, rolling) {
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), found = [], room = el.getBoundingClientRect(), all = [];
   for (let at = 0; walk.nextNode();) {
     const n = walk.currentNode;
-    for (let i = 0; i < n.data.length; i++, at++) if (n.data[i] !== before[at]) found.push([n, i, before[at]]);
+    for (let i = 0; i < n.data.length; i++, at++) if (n.data[i] !== before[at]) found.push([n, i, before[at], at]);
   }
   const host = hostOf(el), layer = layerOf(host), base = layer.getBoundingClientRect(), lay = new Map();
   for (let e = el; e && e !== host; e = e.parentElement) lay.set(e, rectOf(e));
-  for (const [node, i, was] of found.slice(0, 6)) {
+  rolls.set(el, new Map());
+  for (const [node, i, was, place] of found.slice(0, 6)) {
     const range = document.createRange();
     range.setStart(node, i);
     range.setEnd(node, i + 1);
@@ -350,8 +356,10 @@ function roll(el, before, text) {
     for (const s of [a, b]) s.style.cssText = 'position:absolute;inset:0';
     box.append(a, b);
     layer.append(box);
-    travel(a, AT_REST, { to: { x: 0, y: -h * 0.6, s: 0 } });
-    fade(a, 1, 0, { time: 130 });
+    const on = rolling.get(place); // it had not quite come up yet
+    travel(a, on || AT_REST, { v: speedOf(on), to: { x: 0, y: -h * 0.6, s: 0 } });
+    fade(a, on?.o ?? 1, 0, { time: 130 });
+    rolls.get(el).set(place, b);
     travel(b, { x: 0, y: h * 0.6, s: 0 });
     fade(b, 0, null, { time: 160 });
     goesAlong({ node: box, el, rect: { x: r.left, y: r.top, w: r.width, h }, lay, y: 0 });
@@ -359,7 +367,7 @@ function roll(el, before, text) {
   }
   const end = () => {
     for (const { box, show } of all.splice(0)) box.remove(), show();
-    if (going.get(el) === end) going.delete(el);
+    if (going.get(el) === end) going.delete(el), rolls.delete(el);
     empty(layer);
   };
   going.set(el, end);
@@ -554,6 +562,7 @@ const stills = new WeakMap(); // a box that scrolls -> what keeps its bar from f
  */
 export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = () => false, row = () => true, many = 12, typed = true, once = false, loose = [] } = {}) {
   let was = null, caught = null, scrolls = new Map();
+  const stays = new Set(); // what close() keeps where it was
   const works = can(root);
   /** Where everything stands once it is still. */
   const measure = () => {
@@ -594,6 +603,18 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
     if (!works || caught) return;
     for (const s of scrolls.keys()) scrolled(s); // the page may not have told of it yet
     grab([...(was?.values() || [])].map((r) => r.el));
+    for (const el of stays) halt(el);
+    stays.clear();
+  };
+
+  /** Boxes that have room for all that is in them: they neither cut off what is still on its way, nor show their bar for a moment. */
+  const roomy = () => [...scrolls.keys()].filter((s) => s.scrollHeight <= s.clientHeight + 1 && (loose.includes(s) || ['auto', 'scroll'].includes(getComputedStyle(s).overflowY) || stills.get(s)?.playState === 'running'));
+  const quieten = (boxes, time) => {
+    for (const s of boxes) {
+      stills.get(s)?.cancel();
+      const free = { overflow: loose.includes(s) || s.closest('.ground') ? 'visible' : 'hidden' };
+      stills.set(s, s.animate([free, free], { duration: time }));
+    }
   };
 
   /** @param o.still only remembers where things are  @param o.opens what is new comes as a scene, one after the other  @param o.by the spring */
@@ -603,12 +624,12 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
     const at = caught, old = was, rooms = scrolls, now = measure(), less = calm();
     was = now;
     caught = null;
-    for (const el of at.keys()) stopped.delete(el);
-    if (still || !old) return;
+    const free = () => { for (const el of at.keys()) stopped.delete(el); };
+    if (still || !old) return free();
     /** Where it was seen, with all that carried it */
     const seen = (id) => { let { x, y } = old.get(id); for (let i = id; i !== undefined; i = old.get(i)?.up) { const on = at.get(old.get(i)?.el)?.on; x += on?.x || 0; y += on?.y || 0; } return { x, y }; };
     const fresh = [...now.values()].filter((n) => !old.has(n.id) && !frame(n.el) && (n.up === undefined || old.has(n.up) || frame(now.get(n.up).el)));
-    const gone = [...old.values()].filter((o) => !now.has(o.id) && !frame(o.el) && (o.up === undefined || now.has(o.up)));
+    const gone = [...old.values()].filter((o) => !now.has(o.id) && !frame(o.el) && (o.up === undefined || now.has(o.up) || frame(old.get(o.up).el)));
     const cross = (typed && typing()) || fresh.length + gone.length > many, moves = [];
     for (const n of now.values()) {
       const o = old.get(n.id), p = o && n.up !== undefined && old.get(n.up), q = p && now.get(n.up);
@@ -624,15 +645,15 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
       const rect = { ...seen(o.id), w: o.w, h: o.h }, on = at.get(o.el)?.on, before = kept.get(o.el), up = o.parent?.isConnected ? o.parent : now.get(o.up)?.el;
       return before ? { ...before, rect } : copyOf(o.el, { rect, up, display: o.display, at: where, opacity: on?.o ?? 1 });
     });
-    // A box that has room for all of it neither cuts off what is still on its way, nor shows its bar for a moment.
-    const calmed = !less && (moves.length || fresh.length) ? [...scrolls.keys()].filter((s) => s.scrollHeight <= s.clientHeight + 1 && (loose.includes(s) || ['auto', 'scroll'].includes(getComputedStyle(s).overflowY) || stills.get(s)?.playState === 'running')) : [];
+    free();
+    const calmed = !less && (moves.length || fresh.length) ? roomy() : [];
     // Everything has been read. From here on it is only written, so that the page is laid out once.
     together(at.size > 0, () => {
       for (const [n, base] of moves) {
-        const fades = cross && row(n.el);
-        if (!less && !fades) travel(n.el, n.off, { v: speedOf(n.on), by, base });
-        if (n.on?.o < 0.99) fade(n.el, n.on.o, null, { time: 130 });
-        else if (!less && fades) fade(n.el, 0.3, null, { time: 130 });
+        const still = cross && row(n.el);
+        if (!less && !still) travel(n.el, n.off, { v: speedOf(n.on), by, base });
+        if (n.on?.o < 0.99 && !fades.has(n.el)) fade(n.el, n.on.o, null, { time: 130 });
+        else if (!less && still) fade(n.el, 0.3, null, { time: 130 });
       }
       for (const n of now.values()) {
         const o = n.ground && old.get(n.id), box = o && at.get(o.el)?.box;
@@ -657,25 +678,39 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
       const from = { x: was.x + wide - lay.x - hung * lay.w, y: was.y - lay.y, s: 0 }, to = { x: n.x - lay.x + hung * (n.w - lay.w), y: n.y - lay.y, s: 0 };
       if (['x', 'y'].some((k) => !small(from[k]) || !small(to[k]))) travel(g.node, from, { to: { ...to, y: to.y + g.y }, by });
     }
-    for (const s of calmed) {
-      stills.get(s)?.cancel();
-      const free = { overflow: loose.includes(s) || s.closest('.ground') ? 'visible' : 'hidden' };
-      stills.set(s, s.animate([free, free], { duration: by.time }));
-    }
+    quieten(calmed, by.time);
   }
   return {
     hold, go,
     /** Instead of go(), for a place that closes as a whole and keeps what it holds until then. Call forget() when it has. */
     close() {
-      for (const { el } of was?.values() || []) if (kept.has(el)) away(kept.get(el), { time: 110 });
-      for (const el of caught?.keys() || []) stopped.delete(el);
-      if (caught) together(true, () => {
-        for (const [el, { on }] of caught) if (on) {
-          travel(el, on, { v: speedOf(on), base: baseOf(el) });
-          if (on.o < 0.99) fade(el, on.o, 0, { time: 110 }); // what was only just coming does not come up any more
+      if (!works || !was) return;
+      for (const { el, id, up } of [...was.values()]) { // what is emptied leaves now, with all in it, and does not do so again
+        if (kept.has(el)) away(kept.get(el), { time: 110 });
+        if (kept.has(el) || (up !== undefined && !was.has(up))) was.delete(id);
+      }
+      const at = caught || new Map(), now = new Map(), moves = [];
+      for (const r of was.values()) if (r.el.isConnected && r.el.getClientRects().length) now.set(r.id, rectOf(r.el));
+      for (const [id, n] of now) {
+        const o = was.get(id);
+        if (o.el === root) continue; // that goes as a whole
+        const p = now.get(o.up) && was.get(o.up), q = p && now.get(o.up), on = at.get(o.el)?.on;
+        const off = ['x', 'y'].map((k) => o[k] - n[k] - (p ? p[k] - q[k] : 0));
+        if (on || off.some((d) => !small(d))) moves.push([o.el, on, { x: off[0] + (on?.x || 0), y: off[1] + (on?.y || 0), s: on?.s || 0 }, off.every((d) => small(d)), baseOf(o.el)]);
+      }
+      for (const el of at.keys()) stopped.delete(el);
+      caught = null;
+      for (const [id, n] of now) Object.assign(was.get(id), n); // from there it comes back, if it is opened again
+      const less = calm(), calmed = moves.length ? roomy() : [];
+      together(at.size > 0, () => {
+        for (const [el, on, off, goesOn, base] of moves) {
+          if (goesOn && less) continue;
+          if (goesOn) travel(el, off, { v: speedOf(on), base });
+          else travel(el, off, { to: off, base }), stays.add(el); // it would have moved up, but nothing in it moves any more
+          if (on?.o < 0.99) fade(el, on.o, 0, { time: 110 }); // what was only just coming does not come up any more
         }
       });
-      caught = null;
+      quieten(calmed, MOVE.time);
     },
     /** What is there now is what it was. */
     begin() { if (works) grab([...rows()].filter(Boolean)), (was = measure()); },

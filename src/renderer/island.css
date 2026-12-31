@@ -210,7 +210,7 @@ kbd { font: inherit; }
 .plan small { grid-column: 2 / -1; margin-top: 2px; color: color-mix(in srgb, var(--cream) 45%, var(--dust)); font-size: var(--t-2); font-weight: var(--w); overflow-wrap: anywhere; }
 .plan small:empty { display: none; }
 .plan time { font-size: var(--t-1); line-height: 1.7; font-variant-numeric: tabular-nums; }
-.plan .sign { display: grid; place-items: center; width: calc(20px * var(--sign)); height: calc(20px * var(--sign)); border-radius: 50%; }
+.plan .sign { display: grid; place-items: center; width: calc(20px * var(--sign)); height: calc(20px * var(--sign)); border-radius: 50%; transition: background-color var(--d-quick); }
 .plan .sign.done { background: color-mix(in srgb, var(--mint) 17%, transparent); stroke-width: 2.25; }
 .plan svg { width: calc(18px * var(--sign)); height: calc(18px * var(--sign)); }
 .plan li:not(:last-child)::after { content: ''; position: absolute; left: calc(9px + 10px * var(--sign)); top: calc(9px + 20px * var(--sign)); bottom: -4px; width: 2px; border-radius: 1px; background: var(--line-2); }
