@@ -95,6 +95,8 @@ module.exports = (ctx) => {
 
   /** Something that was done on the spot by another part of him, which can be taken back. */
   function done(step, { text = '', said = '' } = {}) {
+    const own = alongside.getStore();
+    if (own) { journal.step(own, step); changed(); return own; } // it belongs to that one, whether the agent rests or not
     if (agent.running) return void journal.step(current(), step);
     const at = journal.begin({ text: String(text).slice(0, 300), how: 'instant', said });
     journal.step(at, step);
@@ -290,7 +292,7 @@ module.exports = (ctx) => {
     async field(step, { redo }) {
       const w = windowOf(step), name = title(step.title), [from, to] = redo ? [step.before, step.after] : [step.after, step.before];
       if (!w) return no(`${name} is closed`);
-      const box = await uia.find(w.id, [step.target.name], { exact: true, types: new Set([step.target.type]) });
+      const box = 'x' in step.target ? await require('../carry-over/to/form').again(uia, w.id, step.target) : await uia.find(w.id, [step.target.name], { exact: true, types: new Set([step.target.type]) });
       if (!box || box.many || box.value !== from.slice(0, 300)) return no(`the box “${short(step.target.name, 40)}” in ${name} has been changed since, so I left it`);
       const same = (s) => String(s).replace(/\r\n?/g, '\n') === from.replace(/\r\n?/g, '\n');
       return { act: async () => {
@@ -302,6 +304,8 @@ module.exports = (ctx) => {
         if (!(await uia.setIn(w.id, box, to)).quiet) throw new Error(`${name} did not take the old text back`);
       } };
     },
+    /** Dates in his calendar and entries in his lists, see ../carry-over/to/added.js. */
+    added: async (step, how) => require('../carry-over/to/added').way(ctx, step, how),
     async setting(step, { redo }) {
       const [from, to] = redo ? [step.before, step.after] : [step.after, step.before];
       if (settings.get(step.name) !== from) return no('you have changed that setting since');
@@ -529,7 +533,7 @@ module.exports = (ctx) => {
       if (what === 'redo' && (running || !lastJob().target?.undone)) return null;
       if (what === 'back' || what === 'that') {
         const { target, sure } = lastJob();
-        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.steps.some((s) => ['move', 'bin', 'doc', 'pc', 'windows', 'own', 'self', 'calendar'].includes(s.op) && !s.undone && !s.failed)) return null;
+        if (running || !sure || Date.now() - (target.end || target.at) > (what === 'that' ? THAT_MS : BACK_MS) || !target.carried && !target.steps.some((s) => ['move', 'bin', 'doc', 'pc', 'windows', 'own', 'self', 'calendar'].includes(s.op) && !s.undone && !s.failed)) return null;
       }
       return { care: 'certain', run: async () => {
         if (agent.running) {

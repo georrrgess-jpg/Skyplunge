@@ -258,6 +258,12 @@ module.exports = (ctx) => {
   timer = setTimeout(arm, 1500);
   timer.unref?.();
   return {
+    /** Puts one in for the user. @returns the event as it is kept, or false when it is there already */
+    add(item) {
+      const saved = save(item, true);
+      if (saved && edge.active()) home.tell('calendar', { refresh: true });
+      return saved;
+    },
     /** What is in it, for the gaps of a template. */
     items: () => { try { return read().items.map((x) => ({ ...x })); } catch { return []; } },
     list: () => read().items.map(({ id, at }) => ({ id, at, name: 'Calendar event' })),

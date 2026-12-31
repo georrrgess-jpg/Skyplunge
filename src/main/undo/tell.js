@@ -16,7 +16,7 @@ const money = (usd) => require('../parts/spending').money(usd);
 function groups(steps) {
   const out = new Map();
   for (const s of steps) {
-    const k = { move: `${s.how} ${s.how === 'rename' ? path.dirname(s.to || '') : path.dirname(s.to || '')}`, made: `made ${s.how} ${path.dirname(s.to || '')}`, bin: `bin ${path.dirname(s.from || '')}`, typed: `typed ${s.title}`, field: `field ${s.title}`, acts: `acts ${s.title}`, doc: `doc ${s.file}`, calendar: `calendar ${s.how}`, page: 'page', out: 'out', setting: 'setting', tasks: 'tasks', window: 'window', folder: 'folder', pc: 'pc', windows: 'windows', own: 'own', office: `office ${s.title}` }[s.op];
+    const k = { move: `${s.how} ${s.how === 'rename' ? path.dirname(s.to || '') : path.dirname(s.to || '')}`, made: `made ${s.how} ${path.dirname(s.to || '')}`, bin: `bin ${path.dirname(s.from || '')}`, typed: `typed ${s.title}`, field: `field ${s.title}`, acts: `acts ${s.title}`, added: `added ${s.to} ${s.id}`, doc: `doc ${s.file}`, calendar: `calendar ${s.how}`, page: 'page', out: 'out', setting: 'setting', tasks: 'tasks', window: 'window', folder: 'folder', pc: 'pc', windows: 'windows', own: 'own', office: `office ${s.title}` }[s.op];
     out.set(k, [...(out.get(k) || []), s]);
   }
   return [...out.values()];
@@ -55,6 +55,8 @@ function moved(steps) {
   const all = new Map(steps.flatMap((s) => s.was.map((w) => [w.id, w.name])));
   return all.size > 3 ? count(all.size, 'window') : list([...all.values()]);
 }
+/** What went into a calendar or a list, by number only: what it says there is nobody's business here. */
+const into = (g) => { const [s] = g, n = g.reduce((all, x) => all + x.n, 0); return s.to === 'calendar' ? { n, what: count(n, 'date'), place: 'your calendar' } : { n, what: s.id === 'tasks' ? count(n, 'task') : count(n, 'entry', 'entries'), place: s.id === 'tasks' ? 'your tasks' : `“${short(s.name)}”` }; };
 const kept = (s) => `the ${s.what} “${short(s.name)}”`;
 
 /** "Renamed 12 files in Photos" for each kind of thing. @param name (folder) => what to call it */
@@ -71,6 +73,7 @@ function gist(steps, name = path.basename) {
       case 'office': return `Changed “${short(s.title)}”`;
       case 'field': return `Filled in ${count(g.length, 'box', 'boxes')} in ${title(s.title)}`;
       case 'typed': return `Typed in ${title(s.title)}`;
+      case 'added': return `Added ${into(g).what} to ${into(g).place}`;
       case 'setting': case 'self': return `Changed ${settingsOf(g)}`;
       case 'calendar': return one ? calendar[s.how] : `${g.length} calendar changes`;
       case 'tasks': return s.made?.length ? `Added ${count(s.made.length, 'task')}` : s.gone?.length ? `Deleted ${count(s.gone.length, 'task')}` : 'Changed your tasks';
@@ -98,6 +101,7 @@ function restored(steps) {
       case 'doc': return `“${base(s.file)}” is as it was`;
       case 'office': return `“${short(s.title)}” is as it was`;
       case 'field': return `${count(g.length, 'box', 'boxes')} in ${title(s.title)} ${one ? 'reads' : 'read'} as before`;
+      case 'added': return `the ${into(g).n === 1 ? into(g).what.slice(2) : into(g).what} ${into(g).n === 1 ? 'is' : 'are'} out of ${into(g).place} again`;
       case 'typed': return `what I typed in ${title(s.title)} is gone`;
       case 'setting': case 'self': return `${settingsOf(g)} ${alone(g) ? 'is' : 'are'} as before`;
       case 'calendar': return one ? { add: 'the new event is gone', change: 'the calendar event is back as before', delete: 'a copy of the event is back without guests' }[s.how] : `${g.length} calendar changes reversed`;
