@@ -10,11 +10,13 @@ const { wordOf } = require('./openai');
 const { blot } = require('./memory/secrets');
 const { textTokens, imageTokens } = require('./sight');
 const { appOf } = require('./guides');
+const { untold } = require('./asked');
 const { isProtected, version } = require('./private-view');
 
 const PATIENCE_MS = 9000; // after that he goes by his own judgement
 const MOST = 2; // looks at the end of one job
 const TURNS = 3, DEEDS = 5, STAGES = 3; // what makes a job a longer one
+const PICKED = 4, ENTERED = new Set(['set', 'fill', 'cell', 'type']);
 const WORDS = 5000; // letters of what is in front
 const FEW = 200, SOME = 2600; // where there are fewer, they don't tell how things are; without a picture this many are enough
 
@@ -41,6 +43,8 @@ function worth(agent, mode) {
   if (mode === 'always') return turns > 1 || deeds > 1;
   if (proven(agent)) return false;
   if (agent.steps && agent.steps.list.length >= STAGES) return true;
+  // Two replies with a form in them are no small job either: what was entered or picked wrongly shows to nobody else.
+  if (turns >= 2 && deeds >= PICKED && agent.trail.entries.some((e) => ENTERED.has(e.op))) return true;
   return turns >= TURNS && (deeds >= DEEDS || made > 0);
 }
 
@@ -88,15 +92,16 @@ function verdict(reply) {
 }
 
 /**
- * @param job { wish, did, made, words: what he is about to say, asking: the question he is about to ask, lessons, title, text, shot }
+ * @param job { wish, did, made, facts: what else is known, as sentences, words: what he is about to say, asking: the question he is about to ask, lessons, title, text, shot }
  * @returns the request for the model, without its settings
  */
-function question({ wish, did, made = [], words = '', asking = '', lessons = '', title = '', text = '', shot = null }) {
+function question({ wish, did, made = [], words = '', asking = '', lessons = '', title = '', text = '', shot = null, facts = [] }) {
   const parts = [
     `The user asked: “${wish.slice(0, 1800)}”`,
     lessons,
     `What was done, in order: ${blot(tame(did)) || 'nothing that can be listed'}`,
     made.length && `Done for good, and no longer on the screen: ${blot(tame(made.join('; ')))}`,
+    ...(asking ? [] : facts).filter(Boolean).map((f) => `${blot(tame(f)).slice(0, 400)}.`),
     asking ? `He is about to ask the user for permission: “${tame(asking).slice(0, 600)}”. It has NOT happened yet, so do not report it as missing. Is it the right one, to the right person, complete?` : `He is about to say that it is finished, with: “${tame(words).slice(0, 400)}”`,
     `In front now: ${tame(title) || 'the desktop'}`,
     text && `The words in that window, perhaps not all of them:\n<<<\n${shot ? blot(tame(text)).slice(0, WORDS) : gist(blot(tame(text)), `${wish} ${words}`)}\n>>>`,
@@ -143,6 +148,12 @@ async function wordsInFront(agent, signal) {
   }
 }
 
+/** Stages of his plan of which nobody knows whether he got to them. */
+const unticked = ({ steps, trail }) => {
+  const left = steps ? untold(steps.list.slice(steps.at), trail) : [];
+  return left.length ? `Stages of his plan that he did not tick off, though they may be done: ${left.join('; ')}` : '';
+};
+
 /**
  * Has the work looked at.
  * @param about { words } what he is about to say, or { asking } what he is about to ask
@@ -158,7 +169,7 @@ async function look(agent, { words = '', asking = '' }, signal) {
     const view = await untilStopped(ctl.signal, () => Promise.all([agent.screen.grab(), wordsInFront(agent, ctl.signal)]));
     if (!view || ctl.signal.aborted) return '';
     const [shot, text] = view, title = agent.input.foregroundTitle();
-    const about = { wish: agent.wish, did: agent.trail.short(1800), made: agent.made, words, asking, lessons: agent.corrections?.(agent.wish) || '', title, text };
+    const about = { wish: agent.wish, did: agent.trail.short(1800), made: agent.made, words, asking, lessons: agent.corrections?.(agent.wish) || '', title, text, facts: [agent.unsaved?.facts(agent), unticked(agent)] };
     const exe = agent.input.listWindows?.().find((w) => w.front)?.exe || '';
     if (told({ ...about, exe })) {
       const said = await untilStopped(ctl.signal, () => put(agent, question(about), ctl.signal));

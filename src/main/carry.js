@@ -5,6 +5,7 @@
 // questions to the user as any other step. Anything else is for the model.
 const { clearTheWay, inTheWay } = require('./way');
 const { hitIt } = require('./aim');
+const replay = require('./replay');
 const { isBrowser } = require('./apps');
 const { plain, short } = require('./outline');
 const { tame } = require('./outside');
@@ -39,6 +40,7 @@ async function closeNote(bob, batch) {
   } finally {
     bob.granted = granted;
   }
+  replay.boxSaid(bob, found.words);
   bob.cleared = (bob.cleared || 0) + 1;
   Object.assign(batch, { touched: true, settled: false, moves: (batch.moves || 0) + 1 });
   await bob.settle({ quiet: 110, max: 1100, expectChange: true }, signal);

@@ -67,15 +67,46 @@ function values(request) {
   return [...new Set([...quotes, ...names])].slice(0, 12);
 }
 
+const SWAPS = /\b(?:change|replace|instead|rather than|convert|from \d|between \d)\b/i;
+const OWNS = /\b(?:not|couldn.t|can.?t|didn.t|missing|instead|without|left out|already|only)\b/i;
+/** "In my Pennywise budget rename Fun to …", "tell Slack to …": where it is to be done, which nobody types. */
+function isPlace(v, request, titles) {
+  const name = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (/\d/.test(v)) return false;
+  return new RegExp(`(?:^|\\W)${name}(?:\\W|$)`, 'i').test(titles) || new RegExp(`\\b(?:in|on|at|from|open|tell|using|with) (?:the |my |our )?${name}\\b`).test(request.slice(0, 40)) || new RegExp(`\\b(?:in|on|from) (?:the |my |our )?${name}(?: (?:app|site|page|website|program))?\\W*$`).test(request);
+}
+
+const LOOKS_BACK = /^(?:check|verify|make sure|confirm|review|look (?:at|over|it over)|report|tell|test|done|finish)\b/i;
+/**
+ * The stages of a plan that have left no trace in what was done. He often forgets to tick one off, and that is no work left undone.
+ * @param looked he has seen what came of the last step
+ */
+function untold(stages, trail, { looked = false } = {}) {
+  const did = trail.text().toLowerCase(), words = (s) => (s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []).filter((w) => !/^(?:the|and|for|with|into|from|its|all|then|them|each)$/.test(w));
+  return stages.filter((s) => {
+    if (LOOKS_BACK.test(s)) return !looked;
+    const own = words(s);
+    return !own.length || !own.every((w) => did.includes(w.replace(/(?:ing|ed|es|s)$/, '')));
+  });
+}
+
+/** A stage that says "write it down" when not one thing was typed, filled in or made. */
+const unwritten = (stage, trail) => /\b(?:write|note|jot|type|fill|enter)\b/i.test(stage) && !trail.entries.some((e) => /^(?:type|write|live|paste|set|fill|cell|cells|table|doc|sheet|file|note)$/.test(e.op));
+
 /**
  * Values from the request that are nowhere in what Bob typed, pressed or says. Only where most of them are,
  * as then it is plain that they were to be put in, and that one was forgotten.
  */
-function unsaid(request, trail, said = '') {
+function unsaid(request, trail, said = '', titles = '') {
   if (!request || request.length > 600 || !ENTERS.test(request) || DEPENDS.test(request.replace(/[‘’]/g, "'"))) return [];
   const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   const all = bare(`${trail.text()} ${said}`), wanted = values(request);
-  const missing = wanted.filter((v) => !v.split(/\s+/).every((w) => all.includes(bare(w))));
+  // "Both are in: 42.90 and 18", and only the first of them was ever typed: what he says is no proof of an amount.
+  // "Change 120 to 150" leaves only one of them behind, and rightly so.
+  const did = (trail.text().match(/\d+(?:[.,]\d+)?/g) || []).map((n) => Number(n.replace(',', '.'))), sums = (SWAPS.test(request) ? [] : wanted).filter((v) => /^\d+(?:[.,]\d{1,2})?$/.test(v) && new RegExp(`(?:\\b(?:and|add|put|enter|type)|,) [$€£]?${v.replace('.', '\\.')}[€$]? (?:for|on|to|in|under|as)\\b`, 'i').test(request)).map((v) => [v, Number(v.replace(',', '.'))]);
+  const absent = sums.filter(([, n]) => !did.includes(n)).map(([v]) => v);
+  if (absent.length === 1 && sums.length > 1 && !OWNS.test(said)) return absent;
+  const missing = wanted.filter((v) => !isPlace(v, request, titles)).filter((v) => !v.split(/\s+/).every((w) => all.includes(bare(w))));
   return missing.length && wanted.length - missing.length >= 2 && missing.length <= 2 ? missing : [];
 }
 
@@ -111,4 +142,4 @@ function startsElsewhere(request, { front = '', known = (name) => !!siteFor(name
   return false;
 }
 
-module.exports = { SIGNS, wishes, leftOut, unsaid, values, startsElsewhere, VERBS };
+module.exports = { untold, unwritten, SIGNS, wishes, leftOut, unsaid, values, startsElsewhere, VERBS };

@@ -69,11 +69,20 @@ async function pressOn(bob, batch, p) {
   return true;
 }
 
+/** Whether nothing at all has come of a press: the same things in the same words on the same page, and no wheel turns. */
+async function silent(bob, p, signal) {
+  const { input } = bob, before = p?.list, names = (l) => [...(l.spots || []), ...(l.notes || []), ...(l.headings || [])].map((r) => plain(r.name || '')).sort().join('|');
+  if (!before?.spots?.length || String(input.foreground()) !== String(p.hwnd) || input.foregroundTitle() !== p.title) return false;
+  const list = await outline(bob);
+  return !!list?.spots && !list.items.some((r) => r.front) && names(list) === names(before) && !(await loading(bob, signal));
+}
+
 /**
  * What the page has written since the press about why it does not go on, or ''. Only where it is still the same page: the next one
  * may well say "Enter your name" without anything being wrong.
+ * @param more other words that count, besides what a page writes when it wants something
  */
-async function refusal(bob, p) {
+async function refusal(bob, p, more = null) {
   const { input } = bob, before = p?.list;
   if (!before?.notes || Date.now() - p.at > FRESH_MS || String(input.foreground()) !== String(p.hwnd) || input.foregroundTitle() !== p.title) return '';
   const list = await outline(bob);
@@ -82,7 +91,7 @@ async function refusal(bob, p) {
   if (was.length < 2 || was.filter((r) => names.has(`${r.type} ${plain(r.name)}`)).length < was.length * 0.9) return '';
   const old = new Set([...before.notes, ...(before.headings || [])].map((n) => plain(n.name || ''))), typed = plain(`${bob.typed || ''}${bob.lastTyped || ''}`);
   const fresh = [...list.notes, ...(list.headings || [])].map((n) => (n.name || '').trim()).filter((n) => n.length > 5 && n.length <= LONGEST && !old.has(plain(n)) && !typed.includes(plain(n)));
-  return fresh.filter((n) => WANTS.test(n) || complaint(n)).slice(0, 3).join(' | ');
+  return fresh.filter((n) => WANTS.test(n) || complaint(n) || more?.test(n)).slice(0, 3).join(' | ');
 }
 
 /** A box has been waved off: the words may come now, or once what the box had come in between of is asked for again. @returns whether they are there */
@@ -117,4 +126,4 @@ async function keepOn(bob, names, { pressed, left, soon, slow }, signal) {
   return bob.awaited(names, signal, { max: 1 }); // it may have come up while he looked at the wheel
 }
 
-module.exports = { loading, pressOn, refusal, goOn, keepOn };
+module.exports = { loading, pressOn, silent, refusal, goOn, keepOn };

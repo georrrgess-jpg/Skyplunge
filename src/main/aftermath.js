@@ -54,9 +54,12 @@ const within = (ms, promise) => {
   return Promise.race([Promise.resolve(promise).catch(() => null), new Promise((r) => (timer = setTimeout(r, ms, null)))]).finally(() => clearTimeout(timer));
 };
 
+/** Whether he says himself that something is not as they wanted. */
+const ownsUp = (words) => OWNS_UP.test(words.replace(/[‘’]/g, "'"));
+
 /** @returns what speaks against saying `words`, as a sentence, or '' */
 async function look(agent, words, { was = '' } = {}) {
-  if (OWNS_UP.test(words.replace(/[‘’]/g, "'"))) return '';
+  if (ownsUp(words)) return '';
   const id = agent.input.foreground(), w = agent.front() || {};
   if (!id || appOf(w) === 'terminal') return '';
   const [list, text] = await Promise.all([within(900, agent.uia.outline?.(id, { patience: 700 })), within(900, agent.uia.text?.(id, { page: isBrowser(w) }))]);
@@ -67,4 +70,4 @@ async function look(agent, words, { was = '' } = {}) {
   return line && `the window says “${line}”`;
 }
 
-module.exports = { lasts, look, complaint, asking, commits };
+module.exports = { lasts, ownsUp, look, complaint, asking, commits };
