@@ -255,6 +255,8 @@ test('by its name: open first, then files, and two that fit are a question', asy
   d.windows();
   d.ctx.files.found = [{ file: x, score: 3 }];
   assert.deepEqual(await d.from.find(from('', 'expenses')), []);
+  assert.deepEqual(await d.from.find(from('', 'expenses', { to: { kind: 'sheet-file', name: x, sheet: '' } })), [], 'chosen on the page, by its path');
+  assert.equal((await d.from.find(from('', 'expenses', { to: { kind: 'sheet-file', name: d.at('Downloads/Expenses.xlsx'), sheet: '' } }))).length, 1, 'one of the same name elsewhere is another file');
 });
 
 test('in a folder: the invoice there, or all of them, without the target and what cannot be read', async (t) => {
@@ -315,6 +317,9 @@ test('a connected mail by the name of its sender, a forwarded one with what was 
   assert.equal((await d.from.find(from('mail'))).length, 2, 'none is open: it asks which');
   const got = await d.from.files({ ...from('mail', 'Dana'), act: 'many' });
   assert.deepEqual([got.refs.length, got.name], [1, 'the mails from Dana']);
+  // A mail that was saved as a file is a mail too, and the day it was sent is not the day of the invoice in it.
+  const saved = await d.from.read(refOf(d.put('Documents/x.eml', 'From: "Fox, Dana" <dana.fox@example.com>\r\nTo: a@example.com\r\nSubject: Bill\r\nDate: Tue, 3 Mar 2026 10:00:00 +0100\r\n\r\nInvoice number: HP-3\r\nInvoice date: 27 February 2026\r\nTotal: 9.00\r\n')));
+  assert.deepEqual([saved.what, saved.fields.map((f) => [f.label, f.value]), roles(saved).date], ['mail', [['Mail from', 'Fox, Dana <dana.fox@example.com>'], ['Mail to', 'a@example.com'], ['Subject', 'Bill'], ['Mail sent', '2026-03-03']], '2026-02-27']);
   d.parts.connections.mail.read = async () => { throw Object.assign(new Error('There is no mail number 9.'), { name: 'Trouble', code: 'gone' }); };
   await assert.rejects(d.from.read(ref), { code: 'no-source' });
 });

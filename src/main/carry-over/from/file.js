@@ -3,13 +3,14 @@
 // pictures through scan.js. One that is only in the cloud is not fetched, and nothing is ever written here.
 const fs = require('node:fs');
 const path = require('node:path');
-const { away, clear, hashOf } = require('../to/common');
+const { away, hashOf } = require('../to/common');
 const { sheetsOf } = require('../../rules/sheet');
 const { LIMITS, Trouble } = require('../types');
 const { tablesIn } = require('../../office/lines');
-const { cellText, sheetParts } = require('./tables');
+const { sheetParts } = require('./tables');
+const { head } = require('./mail');
 
-const SHEET = /\.(?:xlsx|xlsm|csv|tsv)$/i, PICTURE = /\.(?:png|jpe?g|webp|bmp|tiff?|heic)$/i, OLD = /\.(?:doc|xls|ppt|xlsb|odt|ods|pages|numbers)$/i;
+const SHEET = /\.(?:xlsx|xlsm|csv|tsv)$/i, PICTURE = /\.(?:png|jpe?g|webp|bmp|tiff?|heic)$/i, OLD = /\.(?:doc|xls|ppt|xlsb|odt|ods|pages|numbers|msg)$/i;
 const READS = /\.(?:pdf|docx|docm|xlsx|xlsm|csv|tsv|txt|md|markdown|html?|rtf|eml|pptx|pptm|png|jpe?g|webp|bmp|tiff?|heic)$/i;
 const reads = (file) => READS.test(file) && !/^(?:~\$|\.)/.test(path.basename(file));
 const nameOf = (file) => path.basename(file);
@@ -17,7 +18,7 @@ const refOf = (file) => ({ id: `file:${file}`, kind: 'file', name: nameOf(file),
 
 module.exports = (ctx, scan) => {
   const gone = (file) => new Trouble(`“${nameOf(file)}” is not there any more.`, 'no-source');
-  /** Size and time, and the words of it too where a program may write without changing both. */
+  /** By its size and time: programs that write into a file change at least one of them. */
   async function stampOf(file, stat = null) {
     const s = stat || (await fs.promises.stat(file).catch(() => null));
     return s?.isFile() ? hashOf([s.size, Math.round(s.mtimeMs)]) : '';
@@ -60,6 +61,13 @@ module.exports = (ctx, scan) => {
       if (got.large) throw new Trouble(`“${nameOf(file)}” is too large for me.`);
       if (got.privateForm) throw new Trouble('That one is a private form, so I leave it alone.');
       out.passages = got.passages || [];
+      if (/\.eml$/i.test(file) && out.passages.length) {
+        // Its head comes as lines, and the day on which it was sent would pass for the day of the invoice in it.
+        const lines = out.passages[0].text.split('\n'), about = {};
+        for (let m; (m = /^(From|To|Date|Subject|Cc):\s*(.*)$/.exec(lines[0] || '')); lines.shift()) about[m[1].toLowerCase()] = m[2];
+        out.passages[0] = { ...out.passages[0], text: lines.join('\n') };
+        Object.assign(out, { what: 'mail', fields: head({ from: about.from, to: about.to ? about.to.split(/,(?=[^,]*@)/) : [], subject: about.subject, date: about.date }) });
+      }
       for (const table of got.tables || []) {
         const p = sheetParts({ sheet: '', values: table.rows, at: table.rows.map((_, i) => i + 1), tables: tablesIn(table.rows) }), where = (r) => ({ ...r, where: [table.where, r.where.replace('line', 'row')].filter(Boolean).join(', ') });
         out.tables.push(...p.tables.map((x) => ({ ...x, where: table.where, rows: x.rows.map(where) })));
@@ -86,4 +94,4 @@ module.exports = (ctx, scan) => {
   const fresh = async (source) => !!source.stamp && (await stampOf(source.file)) === source.stamp;
   return { read, fresh };
 };
-Object.assign(module.exports, { refOf, reads, nameOf, SHEET, PICTURE, OLD, cellText, clear });
+Object.assign(module.exports, { refOf, reads, nameOf, SHEET, PICTURE });

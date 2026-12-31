@@ -39,9 +39,10 @@ module.exports = (ctx) => {
 
   // --- never the target itself ------------------------------------------------------------------------------
   function targetOf(wish) {
-    const { kind = '', name = '', ref = null } = wish.to || {}, said = name || (ref && !['calendar', 'list'].includes(ref.kind) ? path.parse(ref.name || '').name.replace(/, sheet .*$/, '') : '');
+    // The page hands over a whole path when a file was chosen there.
+    const { kind = '', name: given = '', ref = null } = wish.to || {}, whole = path.isAbsolute(given) || /[\\/]/.test(given), name = whole ? path.win32.parse(given).name : given, said = name || (ref && !['calendar', 'list'].includes(ref.kind) ? path.parse(ref.name || '').name.replace(/, sheet .*$/, '') : '');
     return {
-      file: (f) => !!f && ((ref?.file && lower(ref.file) === lower(f)) || (!!said && fits(said, path.basename(f)) === 3 && (kind === 'document' ? /\.docx?$/i : File.SHEET).test(f))),
+      file: (f) => !!f && (whole ? lower(given) === lower(f) : (ref?.file && lower(ref.file) === lower(f)) || (!!said && fits(said, path.basename(f)) === 3 && (kind === 'document' ? /\.docx?$/i : File.SHEET).test(f))),
       async window(w) {
         const title = screen.nameOf(w), sheet = /^excel$/i.test(w.exe || '') || /(?:google sheets|google tabellen|excel (?:for the web|online)| - excel)/i.test(w.title);
         if (ref?.id === `form:${w.id}`) return true;

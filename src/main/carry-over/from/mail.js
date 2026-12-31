@@ -6,9 +6,13 @@ const { withoutQuotes } = require('../../connect/mime');
 const { LIMITS, Trouble } = require('../types');
 
 const FORWARDED = /^\s*(?:fwd?|wg|tr|rv|i|doorst)\s*:/i;
-const person = (p) => (typeof p === 'string' ? { name: clear(p), address: /[^\s<>,;]+@[^\s<>,;]+/.exec(p)?.[0] || '' } : { name: clear(p?.name), address: clear(p?.address) });
+const person = (p) => (typeof p === 'string' ? { name: clear(p.replace(/<[^>]*>/g, '').replace(/"/g, '')), address: /[^\s<>,;]+@[^\s<>,;]+/.exec(p)?.[0] || '' } : { name: clear(p?.name), address: clear(p?.address) });
 const named = ({ name, address }) => (name && address && !name.includes(address) ? `${name} <${address}>` : name || address);
 const day = (d) => { const t = new Date(d); return d && !Number.isNaN(t.getTime()) ? `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` : ''; };
+
+/** The head of a mail names people and a day, but nothing in the words of an invoice: so the labels are not those of one. */
+const head = ({ from, to = [], subject = '', date = '' }) => [['Mail from', named(person(from))], ['Mail to', to.slice(0, 5).map((p) => named(person(p))).join('; ')], ['Subject', clear(subject)], ['Mail sent', day(date)]]
+  .filter(([, v]) => v).map(([label, value]) => ({ label, value, where: 'the head of the mail' }));
 
 module.exports = (ctx) => {
   const box = () => (ctx.parts.connections?.has?.('mail') === false ? null : ctx.parts.connections?.mail || null), office = () => ctx.parts.office?.inside?.office || null;
@@ -49,8 +53,7 @@ module.exports = (ctx) => {
     signal?.throwIfAborted();
     const text = String(m.text || '').slice(0, LIMITS.letters), from = person(m.from), to = (Array.isArray(m.to) ? m.to.map(person) : String(m.to || '').split(/;\s*/).map(person)).filter((p) => p.name || p.address), files = Array.isArray(m.files) ? m.files.length : Number(m.files) || 0; // Outlook only counts them
     if (!text.trim() && !m.subject) throw new Trouble('That mail has no text.');
-    // The head of a mail names people and a day, but nothing in the words of an invoice: so the labels are not those of one.
-    const fields = [['Mail from', named(from)], ['Mail to', to.slice(0, 5).map(named).join('; ')], ['Subject', clear(m.subject)], ['Mail sent', day(m.date)]].filter(([, v]) => v).map(([label, value]) => ({ label, value, where: 'the head of the mail' }));
+    const fields = head({ from, to, subject: m.subject, date: m.date });
     return {
       id: hashOf([ref.id, text]), kind: 'mail', name: ref.name, what: 'mail', stamp: hashOf([m.subject, text]), ref: ref.id,
       passages: [{ where: 'the mail', text }], tables: [], fields, unsure: [], scanned: false, held: 0,
@@ -59,3 +62,4 @@ module.exports = (ctx) => {
   }
   return { find, open, read, fresh: async () => true, refOf }; // a mail does not change
 };
+module.exports.head = head;
