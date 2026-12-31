@@ -99,6 +99,13 @@ async function prepare(o) {
   const got = await gather(o);
   return { ...got, count: o.project?.source ? read(o.project.source).cards.length : 0 };
 }
+/** Which notes, before anything is promised. A topic is enough, and then none are needed. */
+async function needs({ ctx, request }) {
+  if (!(FROM.test(request) || POINT.test(request)) || ownDeck(ctx, request)?.cards?.length) return '';
+  const { find } = require('../study/given'), short = request.replace(/[’‘]/g, "'").replace(GOAL, '');
+  for (const text of new Set([request, short])) if ((await find({ ctx, request: text, ext: EXT, project: null, after: [] })).files.length) return '';
+  return 'notes';
+}
 async function gather({ ctx, request, project = null, after = [], step = () => {} }) {
   const { find, words } = require('../study/given');
   const deck = project || after.length ? null : ownDeck(ctx, request);
@@ -194,7 +201,7 @@ module.exports = {
   more,
   wants,
   follows,
-  prepare,
+  prepare, needs,
   check: (source, { ready = {} } = {}) => {
     const { errors, cards } = read(source);
     if (!errors.length && ready.from === 'general' && cards.some((c) => /\b(?:page|slide|p\.)\s*\d/i.test(c.s))) errors.push('There are no notes, so no card can name a page of them. Take out the S: lines.');

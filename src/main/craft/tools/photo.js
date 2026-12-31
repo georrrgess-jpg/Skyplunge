@@ -146,6 +146,9 @@ module.exports = {
     linux: ['/usr/bin/gimp-console-3*', '/usr/bin/gimp-console', '/usr/local/bin/gimp-console'],
   },
   missing: 'GIMP isn’t on this PC. It’s free at gimp.org.',
+  // His own darkroom crops, turns and brightens without any program; `mine`: only if it understands this wish.
+  without: (text) => [{ label: 'Do it without GIMP', can: 'shall I do it without GIMP', words: /\bwithout\b/i, mine: true, say: text.replace(/,? ?\b(?:in|with|using|use|through|via|by) (?:the )?(?:program |app )?gimp\b(?: to)?/i, '').replace(/^[\s,]*(?:gimp\s*[,:]\s*)?/i, '') }],
+  needs: async ({ request, files }) => (/\.(?:jpe?g|png|webp|tiff?|bmp|gif|heic|psd|xcf)\b|\b(?:folder|director(?:y|ies)|photos|pictures|images|new (?:image|picture)|from scratch)\b|["“]/i.test(request) || !/\b(?:my|this|that|the|an?) (?:\w+ )?(?:photo|picture|pic|image|snapshot|portrait|selfie)\b/i.test(request) ? '' : (await files?.selected?.().catch(() => []))?.some((r) => r.files?.length) ? '' : 'photo'),
   asks: 'May I start GIMP out of sight to edit your pictures? Your originals stay as they are.',
   critic: 'photo', paths: true,
 

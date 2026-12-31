@@ -4,6 +4,29 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
+## Bob 9.0
+
+Bob makes whole things now, in the programs people really use, and he works in several of them at once while the mouse stays yours.
+
+![The Studio: what Bob is making right now, its versions and his score](docs/90/window/1-being-made.jpg)
+
+- **Studio** (Workshop → Studio, or just ask): *“Make a low-poly island with a hut”*, *“Make a lo-fi beat”*, *“Slides about volcanoes for my class, eight of them”*. Bob makes it out of sight, looks at the result, betters it and keeps every version. Then go on: *“Make the tail longer”*, *“Darker, and slower”*, *“Put it into Canva”*. Everything lands in `Documents\Bob`.
+  - **Blender** (yours, 4.0 or newer; without it he offers a hologram or a part to print): models, scenes, animations, parts to print, assets for games.
+  - **Music**: a mixed song, its tracks and MIDI for FL Studio, Ableton Live, BandLab, REAPER and others.
+  - **Pictures**: posters, logos and covers with real layers; photo work in Photoshop and GIMP on a copy.
+  - **Slides** for PowerPoint, Google Slides and Canva, with charts that can be edited and speaker notes.
+  - **Films and sound**: cuts, captions, clean recordings, timelines for DaVinci Resolve and Premiere; Audacity from the inside.
+  - **Parts and circuits** for a 3D printer, Tinkercad, Arduino and Wokwi, checked before you build them.
+  - **Programs, notebooks, LaTeX papers and flash cards** for engineers, researchers and students.
+- **Several programs at once**: *“Write an essay about foxes, make a 3D fox and put a picture of it into the essay”*. The parts run side by side, one hands its result to the next, and you hear one summary.
+- **Watch and master**: show Bob a job once. He finds out what changes in it and does it again with other files and settings: *“The same for March”*, *“Do that for every file in this folder”*. Look at the first run of a new job: about one in four still needs a correction.
+- **Critic mode**: Bob judges what he makes, mends the weakest point first and keeps the best version. *“Be a strict critic of this essay”* does the same for your work. Settings → *What I make for you*.
+- **Other AIs**: Bob picks one, writes the prompt and opens it; **you** press send. *“Take that answer”* brings back what you marked or copied. If Claude Code is on your PC, he can hand it jobs himself and check the outcome, once you switch that on under Automate → *AI projects*. It uses your own sign-in and is off at first, as Anthropic has terms for it. Projects over several days stand on the same page.
+- **Listening**: he weighs whether you mean him, and asks quietly on his bar when he is not sure. A wish with several parts gets a list that he goes through before he says done.
+- **Google Docs, mail and web pages**: he makes sure of the document and the place before he writes, reads back what stands there, and looks a mail over before he asks to send it. Reload the browser extension once; “Show me how” leads you there.
+
+The [9.0 checks](BOB-9.0-REVIEW.md) say what was measured, what was tried with which real program, and what still has to be tried on a real PC.
+
 ## Bob 8.3
 
 No new pages this time. About two hundred places in Bob were checked and mended.
@@ -751,6 +774,7 @@ An ordinary day, 48 things said and 23 jobs, comes to about 22¢ by these prices
 - **Dozing:** after ten minutes without a word for him, or a few sentences in a row that were not for him, such as a TV or a call, he only listens for "Hey Bob", on your PC and for free. The bar says so. Call him, click him or press the shortcut and he is back, with all he knew. The time is in Settings, and so is "Never".
 - **Web searches** are estimated at about $0.01 each, plus the cost of processing results. Where supported, Bob requests limits of one search per question and five per research job. **Best** allows three and twelve. Cheapest skips the search if the provider cannot enforce the cap. At the other paces, a provider without cap support can perform more searches.
 - The instant commands above skip the model.
+- **Making things:** about 1 to 3¢ for a model, a song, a deck or a poster at **Balanced**, a round of critic mode about 1¢ of it. An essay costs about a tenth more, as he reads it once more himself; **Settings → What I make for you** switches that off. Worked out with `node test/cost-bench.js` and `node test/critic-bench.js` on a pretend server; it is no measured bill.
 
 The page **Cost** says in one line what today and this month came to, then the three things that cost most, in your own words. "How much did you cost me today?" and "where does my money go?" get their answer for free. The counts and estimates come from this PC; your OpenAI account has the actual charges.
 
@@ -782,6 +806,10 @@ If OpenAI turns down one of its two ways of writing down speech, or a setting th
 - With the ring at your mouse, words, a picture or a table go to OpenAI only when you choose a place with a price. For the captions of a video, questions send the passages that fit, and a tutorial sends its captions with up to 40 still pictures.
 - Quicker ways, once it is on, and the ring count what you press, only as numbers on your PC. Neither keeps what you write or which file it was.
 - What Bob notices of your own steps, and what "tell me when" watches, stays in memory on your PC and is not saved.
+- What Bob makes: your wish, the source he writes and small pictures of the result go to OpenAI, and with “Be a strict critic of this” the text or a picture of the window. Keys and passwords are taken out first. Speech in a recording goes there only after a question.
+- Blender, GIMP, Python and LaTeX are started on your PC after one question each. Scripts for Python are checked against a list of what is allowed and kept to Bob's folders, but that is no sandbox: they run with your rights.
+- What you hand to another AI leaves only when you press send. Claude Code, once you have switched it on, sends what it reads to its maker. With “keep no history” on, the Studio doesn't write down what you asked for.
+- For papers, your search words go to open catalogues such as Crossref and OpenAlex.
 - Your key is encrypted with your Windows account and is never shown to the interface.
 - Before sending, posting, buying or deleting, he asks, unless you choose **Never** under "Ask before acting" in Settings. The model is told to, and a separate check on your PC looks at the real button name and window. Neither is perfect, so watch him around anything important.
 - He won't type into password boxes that Windows identifies as such.
@@ -830,6 +858,13 @@ Working on this with Claude, from several accounts or chats? Read [CLAUDE.md](CL
 
 | File | What it does |
 | --- | --- |
+| `src/main/craft`, `src/main/parts/craft.js`, `src/renderer/home/studio.js` | What he makes himself: one file for each tool in `craft/tools`, writing, trying, looking, bettering; the shelf of made things and the Studio page. The contract stands at the head of `craft/index.js` |
+| `src/main/craft/run.js`, `fence.js`, `find.js` | Starts programs out of sight without Bob's secrets, ends them together, and finds what is installed |
+| `src/main/critic`, `src/main/parts/critic.js` | Critic mode: what the PC measures in `critic/measures`, the judge, when it is good enough, your taste |
+| `src/main/master`, `src/main/parts/skills.js` | Watch and master: what changes in a job he was shown, doing it again with other values, checking it |
+| `src/main/aides`, `src/main/parts/aides.js`, `projects.js` | Other AIs: which one, the prompt, taking the answer, jobs for coding helpers, projects. `terms.js` and `TERMS` say what he may start himself |
+| `src/main/talk/for-him.js`, `src/main/parts/ears.js`, `src/main/sense/covers.js` | Whether he is meant, and whether all of a sentence was understood |
+| `src/main/know` | What he knows about programs and sites, sent only when that program is in front or named |
 | `src/main/agent.js` | Runs the model's commands as they stream in |
 | `src/main/steps`, `src/main/packs/rest.js` | Steady long tasks: waiting, what got in the way, how often to try, a new look, a checked end |
 | `src/main/notice`, `src/main/parts/notice.js` | What the user has done himself, and "Tell me when" |

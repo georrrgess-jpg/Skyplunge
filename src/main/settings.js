@@ -5,6 +5,7 @@ const { app, safeStorage } = require('electron');
 const { LUNA } = require('./thrift');
 const { read, writeSync, keep, drop, forget } = require('./safe-file');
 const { EASE } = require('./ease');
+const { CLAUDE_CODE_AT_FIRST } = require('./aides/terms');
 const { along, dayPatch, levelOf, dayKey } = require('./cost-level');
 
 const DEFAULTS = {
@@ -26,6 +27,8 @@ const DEFAULTS = {
   craftOpen: false, // whether a finished thing opens by itself, on top of what they are doing
   scholarTold: false, // has been told what goes out when papers are looked for, see parts/scholar.js
   aidesOk: [], // AI programs that may be given jobs, once they have said yes, for what and on whose account: ['claude-code:change:plan']; see parts/aides.js
+  claudeCode: CLAUDE_CODE_AT_FIRST, // whether he may start Claude Code by himself at all; the question for a folder comes on top
+  claudeCodeTold: false, // has been told where that switch is
   aidesPrefer: {}, // which AI they want for what: { writing: 'claude' }
   quicker: false, // count which buttons with keys of their own are pressed, and show the keys; see parts/quicker.js
   callMe: 'word', // how he tells that a job is done: 'word', 'sound' or 'light'; see parts/times.js

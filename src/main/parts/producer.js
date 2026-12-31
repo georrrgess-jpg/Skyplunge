@@ -5,6 +5,7 @@
 //   "put it into FL Studio", "open the beat in Reaper"     “what key is loop.wav in”, “explain song.mid”
 const { late } = require('../late');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { voice } = require('../daily/common');
 const tool = require('../craft/tools/music');
@@ -24,6 +25,7 @@ const INTO = [
   { key: 'project', ext: '.dawproject', name: 'Cubase', said: /\bcubase\b/ },
 ];
 const BRING = /^(?:open|put|bring|send|take|import|load|move|drop|get|show|transfer|continue|go on)\b/;
+const CLEAN = /^(?:clean up|tidy up|clear out|delete|remove|get rid of|throw away) (?:all |all of )?(?:the |my )?(?:old|older|earlier|previous) (?:versions?|stems|tracks) of\b/;
 const THIS = /\b(?:it|this|that|them|the (?:beat|song|track|music|loop|stems|midi|project|melody|notes|piece))\b/;
 const ASKS = /^(?:what|which|how|tell me|find(?: out)?|detect|analy[sz]e|explain|read|check|listen to|look at|describe)\b/;
 const ABOUT = /\b(?:key|tempo|bpm|chords?|notes|scale|fast|in (?:this|that|the|my)|explain|analy[sz]e|describe|listen|read|look)\b/;
@@ -45,16 +47,47 @@ module.exports = (ctx) => {
   const of = (p, ext, folder = '') => p.files.map((f) => f.path).find((f) => f.toLowerCase().endsWith(ext) && fs.existsSync(f) && (!folder || path.basename(path.dirname(f)) === folder));
   async function bring(p, to) {
     if (!fs.existsSync(p.folder)) return 'Its folder isn’t where I put it any more.';
+    ctx.parts.craft?.use?.(p.id); // from now on a program may have its files in a project
     if (to.key === 'project') {
-      const file = of(p, to.ext);
+      const file = of(p, to.ext) || (to.ext === '.dawproject' && await asDaw(p));
       if (!file) return `There is no project for ${to.name} beside it. Tell me to make the beat again with projects.`;
       const problem = await open(file);
       return problem ? `I couldn’t open it: ${problem}. The file is ${path.basename(file)}, in Bob\\${path.basename(p.folder)}.` : `I’ve opened “${p.title}” for ${to.name}.${to.ext === '.dawproject' ? ` If another program came up, use Open in ${to.name}.` : ''}`;
     }
     if (to.key === 'fl') return intoFL(p);
-    await open(p.folder);
+    const wavs = to.key === 'bandlab' ? await asWav(p) : '';
+    await open(wavs || p.folder);
     if (to.key === 'live') return [`I’ve opened its folder. In Live, set the tempo to ${tempoOf(p)}, press Tab, and drag all the stems in at bar one while you hold Ctrl.`, STEPS.ableton.map((s, i) => `${i + 1}. ${s}`).join('\n')].join('\n\n');
-    return [`I’ve opened its folder. In BandLab’s Studio, set the tempo to ${tempoOf(p)}, then drag the stems or the MIDI files into it.`, 'On the New Track page the button is called **Import Audio/MIDI**. Take the files in the folder MIDI one at a time, so that each gets its own track. BandLab doesn’t take the tempo from them for certain, so set it first.'].join('\n\n');
+    return [`I’ve opened its folder. In BandLab’s Studio, set the tempo to ${tempoOf(p)}, then drag ${wavs ? 'these stems in, which I’ve written as WAV for it, or the files from its folder MIDI' : 'the MIDI files into it'}.`, 'On the New Track page the button is called **Import Audio/MIDI**. Take the files in the folder MIDI one at a time, so that each gets its own track. BandLab doesn’t take the tempo from them for certain, so set it first.'].join('\n\n');
+  }
+  /** A DAWproject holds all stems once more, so it is made only when one of its programs is asked for. @returns the file, or '' */
+  async function asDaw(p) {
+    const to = path.join(p.folder, `${path.basename(p.folder)}${p.version > 1 ? ` v${p.version}` : ''}.dawproject`), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-daw-'));
+    try {
+      if (!fs.existsSync(to)) fs.copyFileSync((await tool.make({ source: p.source, title: p.title, options: { ...p.options, give: 'projects dawproject' }, dir })).files.find((f) => f.path.endsWith('.dawproject')).path, to);
+      return to;
+    } catch (e) { console.error('DAWproject:', e.message); return ''; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  /** The stems are kept as FLAC, which BandLab doesn't take, so they are played once more into WAV files. @returns their folder, or '' */
+  async function asWav(p) {
+    const into = path.join(p.folder, `Stems for BandLab${p.version > 1 ? ` v${p.version}` : ''}`), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-stems-'));
+    try {
+      if (fs.existsSync(into)) return into;
+      const made = await tool.make({ source: p.source, title: p.title, options: { ...p.options, give: 'stems', stems: 'wav' }, dir });
+      fs.mkdirSync(into);
+      for (const f of made.files) fs.copyFileSync(f.path, path.join(into, path.basename(f.path)));
+      return into;
+    } catch (e) { console.error('Stems for BandLab:', e.message); return ''; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  /** “Clean up the old versions of my beat”: nothing of a song goes without this order and a yes. */
+  async function cleanUp(p) {
+    const { craft } = ctx.parts, { spare, kept } = craft.spare(p.id), of = (list) => `version${list.length > 1 ? `s ${list.slice(0, -1).join(', ')} and` : ''} ${list.at(-1)}`, mb = Math.max(1, Math.round(spare.reduce((a, s) => a + s.size, 0) / 1048576));
+    const left = kept.length ? ` I’m leaving ${of(kept)}, as another program may be using ${kept.length > 1 ? 'them' : 'it'}.` : '';
+    if (!spare.length) return `There is nothing to clean up in “${p.title}”.${left}`;
+    const all = spare.map((s) => s.version), { yes } = await agent.consent(`May I delete the separate tracks, the WAV and the REAPER project of ${of(all)} of “${p.title}”? That frees ${mb} MB. If you dragged them into a music program yourself, they would be missing there.`);
+    if (!yes) return 'Then everything stays.';
+    const went = craft.sweep(p.id, all);
+    return went.length ? `Done. ${of(went).replace(/^v/, 'V')} of “${p.title}” can be made again: say “bring back version ${went.at(-1)}”.${went.length < all.length ? ' Another program is holding the rest.' : ''}${left}` : 'Another program is holding those files, so I left them.';
   }
   const tempoOf = (p) => /[\d.]+/.exec(p.facts?.tempo || '')?.[0] || 'the one on the sheet';
 
@@ -89,6 +122,10 @@ module.exports = (ctx) => {
       const s = plain(text), name = fileIn(text);
       if (name && /\.(?:wav|wave|midi?|mp3|m4a|flac|ogg)$/i.test(name) && ASKS.test(s) && ABOUT.test(s) && !/\b(?:make|create|turn|build|produce|beat (?:that|to|for))\b|\bkey (?:points|facts|ideas|words|people|takeaways|messages)\b|\b(?:summar|transcri|translat|say|says|said|spoken|speak)/.test(s)) return { care: 'certain', run: async () => ({ answer: await tellOf(name) }) };
       if (!name && !last() && HEARD.test(s) && wants(text) && (/\b(?:humming|whistling|beat ?boxing|hummed)\b/.test(s) || (ASKS.test(s) && ABOUT.test(s)))) return { care: 'certain', run: async () => ({ answer: 'Which file is it? Say it again with its name, such as “hum.wav”. I can listen to recordings and MIDI files.' }) };
+      if (CLEAN.test(s)) {
+        const songs = (ctx.parts.craft?.list() || []).filter((x) => x.tool === 'music'), p = songs.find((x) => x.title.length > 3 && s.includes(plain(x.title))) || (/\b(?:beat|song|track|music|stems)\b/.test(s) && songs[0]);
+        if (p) return { care: 'certain', run: async () => ({ answer: await cleanUp(p) }) };
+      }
       if (!BRING.test(s) || !THIS.test(s) || name) return null;
       const to = INTO.find((x) => x.said.test(s)), p = to && last();
       return p ? { care: 'certain', run: async () => ({ answer: await bring(p, to) }) } : null;

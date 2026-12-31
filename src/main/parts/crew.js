@@ -32,6 +32,7 @@ const packs = { office: require('../packs/office'), photoshop: require('../packs
 const KEPT = 24; // cards of jobs that are over
 const MOVE_MS = 2600; // so long the user has to be at the mouse before the job makes room for them
 const SPLIT_MS = 15000;
+const LEANING = /^(?:(?:and|then|also|please) )*(?:loop|name|call|title|keep|make|save|export|render|colou?r|resize) (?:it|this|that|the (?:project|file|track|song|beat|loop))\b/i;
 const LOOKS_UP = /^(?:find|look (?:up|for|into)|search|check|compare|research|get me|investigate)\b/i;
 const CLOSE_LOOK_MS = 700; // between two pictures of the job that is watched
 const GLANCE_MS = 3600; // and of the others
@@ -579,9 +580,20 @@ module.exports = (ctx) => {
     for (const p of local) if (parts.some((x) => x.after.includes(p.n))) {
       gates.set(p.n, { id: `local-${jobs.next++}`, title: 'An earlier shortcut', delegated: true });
     }
+    // One of them may need a program that is not here, or a file that nobody has named: that is asked, and the others go on.
+    let lack = null, without = null;
+    for (const p of parts) {
+      if (!p.kind.startsWith('craft:') || p.after?.length || parts.some((x) => x.after?.includes(p.n))) continue;
+      const rest = parts.filter((x) => x !== p), tool = ctx.parts.craft?.craft.tools.get(p.kind.slice(6)), lead = rest.length ? `I’ll do the rest: ${rest.map((x) => `“${short(x.title || x.text, 44)}”`).join(', ')}.` : '';
+      if (!tool || !(lack = await ctx.parts.lacking?.before(tool, p.text, p.title, lead))) continue;
+      without = p;
+      break;
+    }
+    if (epoch !== talk.epoch || !talk.active) return Object.assign([], { said: [] });
     // A local split must keep “while I work” even when a step falls back to the mouse.
-    const list = dispatch(parts.filter((p) => p.kind !== 'now'), text, !background, gates, group);
+    const list = dispatch(parts.filter((p) => p.kind !== 'now' && p !== without), text, !background, gates, group);
     list.said = [];
+    list.lack = lack;
     for (const p of local) {
       if (epoch !== talk.epoch || !talk.active) break;
       const gate = gates.get(p.n);
@@ -606,6 +618,7 @@ module.exports = (ctx) => {
   }
 
   function reportStart(list, describe) {
+    if (list.lack && !list.blocked) return { ...done(list.lack.answer), ...list.lack };
     if (!list.blocked) return done(describe(list));
     const reason = 'I couldn’t confirm a step. I stopped the work that depended on it.';
     return { ...done(reason), ok: false, reason, retryBlocked: true };
@@ -867,7 +880,7 @@ module.exports = (ctx) => {
     const inner = [...new Set(list.map((j) => j.group).filter(Boolean))].flatMap((g) => jobs.kin(g)).filter((j) => j.data?.tool && j.ended === 'done' && !list.includes(j));
     const own = inner.length ? list.filter((j) => !list.some((x) => x !== j && x.after?.includes(j))) : list, shown = [...own, ...inner];
     if (inner.length) list = shown;
-    const items = list.map((j) => past.find((p) => p.id === j.id)).filter(Boolean).slice(0, 4).map((p) => ({ title: p.title, kind: p.kind, state: p.state, lines: p.show ? gist(p.show, list.length === 1).slice(0, list.length > 1 ? 1 : 3) : [] }));
+    const items = list.map((j) => past.find((p) => p.id === j.id)).filter(Boolean).slice(0, 4).map((p) => ({ id: p.id, title: p.title, kind: p.kind, state: p.state, lines: p.show ? gist(p.show, list.length === 1).slice(0, list.length > 1 ? 1 : 3) : [] }));
     if (!items.length || (items.length === 1 && !items[0].lines.length)) return null;
     const one = list.length === 1 && past.find((p) => p.id === list[0].id), doc = one && (one.show?.documents.find((d) => d.file) || (one.show?.files.length === 1 && one.show.files[0].file && one.show.files[0]));
     // Writing with headings and rows are of use in their program; a letter too.
@@ -1267,11 +1280,13 @@ module.exports = (ctx) => {
     return free.length > 1 || (free.length && (now.length || chain)) ? { parts } : null;
   }
 
+  /** "A drill beat, then loop it, and name the project night bus": one thing, and what is to be done with it. The one who makes it, or the hands in the program in front, take it whole. */
+  const oneThing = (parts) => !LEANING.test(parts[0].text) && parts.slice(1).every((p) => LEANING.test(p.text));
   /** Three things or more in one breath, of which the words alone do not tell how they hang together: one small question to the model does. */
   function tangled(text, said) {
     if (placed()) return false;
     const made = !agent.running && (!said || said.act === 'study') && madeOf(text);
-    if (made?.whole) return !made.sure && made.parts.length > 1 && !made.parts.some((p) => p.kind === 'front');
+    if (made?.whole) return !made.sure && made.parts.length > 1 && !made.parts.some((p) => p.kind === 'front') && !oneThing(made.parts);
     if (agent.running || (said && said.act !== 'study') || FRONT.test(text) || /\battach(?:ed|ment)/i.test(text)) return false;
     const { parts, sure } = apartIn(text, { known: atOnce, several: true });
     return !sure && parts.length > 2 && parts.filter((p) => ['web', 'think', 'pc'].includes(p.kind)).length > 1 && !parts.some((p) => ['now', 'front'].includes(p.kind) || (p.kind === 'hands' && !needsWork(p, parts)))

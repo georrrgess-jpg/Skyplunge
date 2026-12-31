@@ -20,7 +20,7 @@ const LATEST = new RegExp(`\\b(?:latest|newest|last|most recent)(?: (\\d+|${Obje
 const FOLDER = new RegExp(`\\b(?:in|from|inside|on)(?: (?:the|my))? (?:folder (?:called |named )?["“]?([\\w -]{2,60}?)["”]?(?=$|[,.!?]| (?:and|into|to|with|for|as)\\b)|["“]?([\\p{L}\\p{N}][\\p{L}\\p{N} _-]{1,60}?)["”]? folder\\b|(desktop|documents|downloads|pictures|videos|music)\\b)`, 'iu');
 const THEIRS = new RegExp(`\\b(?:this|these|my|our|the (?:open|selected)) (?:[\\p{L}\\p{N}'-]+ ){0,2}(?:${FILM}|${AUDIO})\\b`, 'iu');
 const HERE = /\b(?:in|from) (?:this|the open|the current) folder\b/i;
-const no = (message) => Object.assign(new Error(message), { said: true });
+const no = (message) => Object.assign(new Error(message), { said: true, which: true });
 
 async function list(dir, ext) { return (await inside(dir).catch(() => [])).filter((f) => !f.dir && ext.test(f.name) && !/\.(?:crdownload|part|tmp|partial)$/i.test(f.name)); }
 const there = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
@@ -83,4 +83,7 @@ async function named({ request, found = null, kind = 'film', most = 40, guess = 
   return out.slice(0, most);
 }
 
-module.exports = { pick, kindOf, VIDEO, SOUND, IMAGE, ALL };
+/** Whether he can't tell which one they mean, before anything is promised. */
+const lacks = async (kind, { request, files }) => (await pick({ request, found: files, kind }).then(() => '', (e) => { if (e.which) return { kind, line: /^I can’t find/.test(e.message) ? `${e.message} Which file is it?` : '' }; throw e; }));
+
+module.exports = { pick, lacks, kindOf, VIDEO, SOUND, IMAGE, ALL };

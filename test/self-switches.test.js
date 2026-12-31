@@ -112,6 +112,7 @@ const SWITCHES = [
   ['follow', 'keep your plan open while you work', 'stop showing the plan while you work', kit('follow')],
   ['sounds', 'turn on your little sounds', 'turn off your little sounds', (b) => b.heard.signalSounds && b.heard.wakeSound],
   ['craftOpen', 'open what you’ve made as soon as it’s ready', 'don’t open what you’ve made by yourself', (b) => b.heard.craftOpen],
+  ['claudeCode', 'you may start Claude Code yourself', 'don’t start Claude Code any more', (b) => b.heard.claudeCode],
   ['guard', 'turn on your scam guard', 'turn off your scam guard', (b) => b.parts.guard.enabled()],
 ];
 

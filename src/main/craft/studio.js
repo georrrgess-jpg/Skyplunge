@@ -10,6 +10,7 @@ const { cover } = require('./cover');
 const { openMade } = require('./opened');
 const { createHash } = require('crypto');
 const { read, writeSync } = require('../safe-file');
+const { alone } = require('./shelf');
 
 const VERSIONS = 16, PAGES = 12; // kept for one thing
 const SIZES = { small: 520, middle: 960, large: 1600 };
@@ -69,7 +70,11 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   const room = path.join(shelf.dir, 'looks'), file = path.join(shelf.dir, 'looks.json');
   let looks = null;
   const kept = () => (looks ||= read(file) || {});
-  const save = () => { fs.mkdirSync(shelf.dir, { recursive: true }); writeSync(file, JSON.stringify(kept())); };
+  const save = () => { fs.mkdirSync(shelf.dir, { recursive: true }); writeSync(file, JSON.stringify(Object.fromEntries(Object.entries(kept()).map(([id, k]) => [id, shelf.get(id)?.passing
+    ? { ...k, rounds: k.rounds.map((r) => ({ ...r, asked: '', findings: [] })) } : k])))); }; // off the record nothing of what was said, see ../off-record.js
+  /** They keep no history from now on. */
+  const withdraw = () => { shelf.withdraw(); if (Object.keys(kept()).length) alone(file), save(); };
+  talk.on('prefer', (patch) => patch?.keepUndo === 0 && withdraw());
 
   /** What a version looks like. Of a sound the tools draw a sheet for the critic; its face is its own wave, see ./cover.js. */
   const WAV = /\.wav$/i;
@@ -363,8 +368,10 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       await ready();
       if (!chosen) return await home().ask('crew', 'start', { text: said }), { elsewhere: !jobs.asides.some((j) => j.kind === 'craft'), ...(await view()) };
       await craft.program(chosen);
+      const whole = from ? said : await (ctx.parts.lacking?.onPage(chosen, said) ?? said);
+      if (!whole) return view(); // they closed the window for the file
       if (like) start(chosen.key, `${sentence(from.brief || from.request)}\n${said}`, { carry: `[It should be in the manner of “${from.title}”, which was made before, but a new thing of its own. The source of that one:\n${String(from.source || '').slice(0, 24000)}\n]` });
-      else follow(start(chosen.key, said, { project: project ? from.id : '' }), said, tool);
+      else follow(start(chosen.key, whole, { project: project ? from.id : '', ...(whole !== said && { title: cut(said, 60) }) }), said, tool);
       return view();
     },
     /** Another round for something that is not perfect yet, with what was found wrong and as strict as it goes. */
@@ -401,12 +408,14 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     },
     async open({ id, name, older } = {}) {
       const p = known(id), where = older ? here(path.join(p.folder, 'Earlier versions', path.basename(String(older)))) : name ? here(fileOf(p, name)) : '';
+      shelf.use(p.id);
       const said = where ? await openMade(ctx, where) : await open(p.id);
       if (typeof said === 'string' && said) throw new Error(said);
       return true;
     },
     show({ id, name } = {}) {
       const p = known(id), where = name ? fileOf(p, name) : p.files.map((f) => f.path).find((f) => fs.existsSync(f));
+      shelf.use(p.id);
       ctx.shell.showItemInFolder(here(where || p.folder));
       return true;
     },

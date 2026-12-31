@@ -14,7 +14,7 @@ const STAND = path.join(__dirname, 'aides-stand-ins', 'aide.js');
 const CHATGPT = { id: 5, title: 'ChatGPT - Google Chrome', exe: 'chrome', front: true }, CLAUDE = { id: 6, title: 'Claude - Google Chrome', exe: 'chrome', front: true }, WORD = { id: 7, title: 'Letter.docx - Word', exe: 'winword', front: true };
 /** @param o { state: of the stand-in, here: which programs are on this PC, yes: the answer to questions, key: a key for the model */
 async function rigged(t, o = {}) {
-  const b = await bob(t), { ctx } = b, more = { aidesOk: [], aidesPrefer: {}, ...o.settings }, { settings } = ctx, { get } = settings, asked = [], here = o.here || [];
+  const b = await bob(t), { ctx } = b, more = { aidesOk: [], aidesPrefer: {}, claudeCode: true, claudeCodeTold: false, ...o.settings }, { settings } = ctx, { get } = settings, asked = [], here = o.here || [];
   const names = { 'claude-code': 'claude', codex: 'codex', 'gemini-cli': 'gemini' };
   Object.assign(settings, { get: (k) => (k in more ? more[k] : get(k)), set: (p) => Object.assign(more, p), key: () => (o.key ? 'k' : '') });
   ctx.aideTools = new Tools({ env: {}, look: (key) => (here.includes(key) ? { file: process.execPath, args: [STAND], key } : null), run: (f, args, how) => run(f, args, { ...how, env: { ...how.env, AIDE_STANDS: o.state || '', AIDE_WHICH: names[here[0]] } }) });
@@ -410,4 +410,36 @@ test('a project planned beside a private window stays until Bob is closed, and i
   b.agent.assistPrivate = () => false;
   assert.equal((await b.aides.view()).projects.length, 1);
   assert.doesNotMatch(fs.existsSync(path.join(b.dir, 'ai-projects.json')) ? fs.readFileSync(path.join(b.dir, 'ai-projects.json'), 'utf8') : '', /volunteer/i);
+});
+
+test('Claude Code is started by himself only once its switch is on', async (t) => {
+  const { DEFAULTS } = require('../src/main/settings'), { CLAUDE_CODE_AT_FIRST } = require('../src/main/aides/terms');
+  assert.equal(DEFAULTS.claudeCode, CLAUDE_CODE_AT_FIRST);
+  assert.equal(CLAUDE_CODE_AT_FIRST, false, 'off until the user switches it on');
+  // Even a yes from before does not start it.
+  const b = await rigged(t, { here: ['claude-code'], settings: { claudeCode: false, aidesOk: ['claude-code:change:plan'] } }), d = sums(b), before = fs.readFileSync(path.join(d, 'sum.js'), 'utf8');
+  const first = await b.aides.handOver('claude-code', 'fix the failing test', { dir: d, sure: true });
+  assert.match(first.answer, /on the clipboard.*paste it\. If I’m to start it myself, there is a switch for that under AI projects\.$/);
+  assert.ok(!first.job);
+  assert.match(await b.clip(), /failing test/);
+  assert.doesNotMatch((await b.aides.handOver('claude-code', 'fix the failing test', { dir: d, sure: true })).answer, /switch/, 'said once');
+  assert.equal(fs.readFileSync(path.join(d, 'sum.js'), 'utf8'), before);
+  assert.deepEqual(b.asked, []);
+  const shown = (await b.aides.view()).tools.find((s) => s.key === 'claude-code');
+  assert.deepEqual([shown.allowed, shown.off], [false, true]);
+});
+
+test('switched off while the question for the folder stands there, it does not begin', async (t) => {
+  const b = await rigged(t, { here: ['claude-code'], yes: () => { b.more.claudeCode = false; return true; } }), d = sums(b), before = fs.readFileSync(path.join(d, 'sum.js'), 'utf8');
+  const { job } = await b.aides.handOver('claude-code', 'fix the failing test', { dir: d, sure: true });
+  await until(() => !b.talk.jobs.asides.includes(job) || !['background', 'waiting'].includes(job.state), 15000);
+  assert.equal(b.asked.length, 1);
+  assert.equal(fs.readFileSync(path.join(d, 'sum.js'), 'utf8'), before);
+});
+
+test('“start Claude Code” is no word about the switch', () => {
+  const e = require('../src/main/self/catalogue').catalogue().by.get('claudeCode'), on = (s) => e.wants.find(([re]) => re.test(s))?.[1];
+  assert.deepEqual(['you may start claude code yourself', "don't start claude code any more", 'start claude code', "don't start claude code, just tell me what is wrong"].map(on), [true, false, undefined, undefined]);
+  assert.match(e.risk(false, true), /your own sign-in, and Anthropic has terms/);
+  assert.equal(e.risk(true, false), '');
 });

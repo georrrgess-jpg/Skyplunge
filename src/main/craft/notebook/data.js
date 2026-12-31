@@ -4,12 +4,14 @@
 const fs = require('fs');
 const path = require('path');
 const { readCsv, readXlsx, number, commaOf } = require('../../toolkit/sheets');
+const { bare } = require('../../aides/private');
 
 const ROWS = 4, COLUMNS = 40;
 const GAP = /^(?:|na|n\/a|nan|null|none|-|--|\?|\.|missing|unknown|#n\/a|k\. ?a\.?|n\.? ?d\.?|n\. ?a\.|s\/?d)$/i;
 const DAY = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})(?:[ T]\d{1,2}:\d{2}.*)?$/;
-const PRIVATE = /\b(?:e-?mail|phone|telephone|mobile|address|street|surname|last ?name|first ?name|full ?name|birth|ssn|passport|iban|password)\b|^name$/i;
-const cut = (s, n = 24) => { const t = String(s ?? '').replace(/[\r\n\t|]+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
+const PRIVATE = /\b(?:pass(?:wort|wd|code|phrase)|pwd|pin|cvv|cvc|secret|token|(?:api|access|private|secret) ?key|(?:card|account|konto) ?(?:number|no|nr|nummer)|(?:credit|debit) ?card|e-?mail|phone|telephone|mobile|address|street|surname|last ?name|first ?name|full ?name|birth|ssn|passport|iban|password)\b|^name$/i;
+const personal = (name) => PRIVATE.test(name) || PRIVATE.test(String(name).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_.-]+/g, ' ')); // user_password, cardNumber
+const cut = (s, n = 24) => { const t = bare(s).replace(/[\r\n\t|]+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
 const short = (x) => String(Number(Number(x).toPrecision(5)));
 
 function column(name, values) {
@@ -30,11 +32,12 @@ function column(name, values) {
     const same = new Map();
     for (const v of kinds.keys()) { const k = v.toLowerCase().replace(/[\s._-]+/g, ' ').trim(); same.set(k, [...(same.get(k) || []), v]); }
     const spelled = [...same.values()].filter((v) => v.length > 1).slice(0, 4);
-    if (spelled.length && !PRIVATE.test(name)) tell.push(`written in several ways: ${spelled.map((v) => v.map((x) => `“${cut(x)}”`).join(' and ')).join(', ')}`);
-    if (!PRIVATE.test(name)) tell.unshift(kinds.size <= 12 ? [...kinds].sort((a, b) => b[1] - a[1]).map(([v, n]) => `${cut(v)} (${n})`).join(', ') : `${kinds.size} different ones`);
-    else tell.unshift('personal, values not shown');
+    if (spelled.length && !personal(name)) tell.push(`written in several ways: ${spelled.map((v) => v.map((x) => `“${cut(x)}”`).join(' and ')).join(', ')}`);
+    if (!personal(name)) tell.unshift(kinds.size <= 12 ? [...kinds].sort((a, b) => b[1] - a[1]).map(([v, n]) => `${cut(v)} (${n})`).join(', ') : `${kinds.size} different ones`);
   }
-  return { name: String(name), kind, tell: tell.filter(Boolean).join('; '), private: PRIVATE.test(name), comma: /decimal commas/.test(tell.join()) };
+  const decimal = /decimal commas/.test(tell.join());
+  if (personal(name)) tell.splice(0, tell.length, 'personal, values not shown', gaps && `${gaps} missing`); // whatever the kind: a PIN is a number too
+  return { name: String(name), kind, tell: tell.filter(Boolean).join('; '), private: personal(name), comma: decimal };
 }
 
 /** @returns { name, file, rows, columns: [name], given: what the model is told } */

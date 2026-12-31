@@ -43,7 +43,7 @@ function front(ctx, { picture, reader }) {
   async function ofWindow(kind, signal) {
     if (ctx.critic?.window) return ctx.critic.window(kind, signal);
     const w = front();
-    if (!w || !ctx.isWin) throw oops('Tell me what to judge: open it, select the words, or drop the file on me.');
+    if (!w || !ctx.isWin || (/^explorer$/i.test(w.exe || '') && /^(?:program manager)?$/i.test(w.title || ''))) throw Object.assign(oops('Tell me what to judge: open it, select the words, or drop the file on me.'), { which: true });
     // A file that is open is better than its window: then it is the whole of it.
     const file = await Promise.resolve(ctx.parts.spaces?.look?.shown?.({ id: w.id, title: w.title, exe: w.exe })).catch(() => ''), is = file ? byFile(file) : '';
     if (file && ['text', 'slides', 'sheet', 'picture', 'program'].includes(is) && (kind === 'any' || kind === is || (['design', 'photo'].includes(kind) && is === 'picture'))) {
@@ -70,9 +70,10 @@ function front(ctx, { picture, reader }) {
 
   /** @param wish see ./ask.js  @param made what Bob made last: { id, title, kind, … } or null */
   return async function find(wish, { made = null, signal } = {}) {
+    if (wish.file) return { ...(await ofFile(wish.file, wish.kind, signal)), where: 'file' };
     if (wish.name) {
       const hit = (await ctx.files.find(wish.name).catch(() => []))[0]?.file;
-      if (!hit) throw oops(`I couldn’t find “${wish.name}”. Open it, or drop it on me.`);
+      if (!hit) throw Object.assign(oops(`I couldn’t find “${wish.name}”. Open it, or drop it on me.`), { which: true });
       return { ...(await ofFile(hit, wish.kind, signal)), where: 'file' };
     }
     if (['text', 'any', 'program'].includes(wish.kind)) {

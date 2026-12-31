@@ -30,6 +30,7 @@ const { busyMap, wordsAt } = require('./busy');
 const { Files } = require('./files');
 const { appOf, IDEAS } = require('./guides');
 const { loadParts } = require('./parts');
+const { warm } = require('./talk/warm');
 const { makeHome } = require('./home');
 const { trayTip, trayMenu, barMenu } = require('./tray');
 const { barBounds } = require('./bar-place');
@@ -384,8 +385,8 @@ function wire() {
   });
   // Screen labels are transient. Keep them out of conversation history,
   // the "repeat" command, and the paid speech and live conversation paths.
-  talk.on('local-caption', ({ kind, text, read }) => {
-    send(island, 'caption', { kind, text, voice: '', local: true });
+  talk.on('local-caption', ({ kind, text, read, acts }) => {
+    send(island, 'caption', { kind, text, voice: '', local: true, acts });
     if (read && speaker.mode() !== 'off' && !talk.live?.line) speaker.say(text, { as: 'windows' });
   });
   talk.on('approval', (a) => {
@@ -630,8 +631,9 @@ function wireSettings() {
 // ------------------------------------------------------------------- boot ---
 // A stray error must not freeze Bob behind a system dialog. Log it, let go of
 // the mouse and keyboard, and tell the user in his own bar.
+// What went wrong may quote what was being read, so keys are left out of the log.
 function note(what) {
-  const line = `${new Date().toISOString()} ${what}\n`, file = path.join(app.getPath('userData'), 'bob.log');
+  const line = `${new Date().toISOString()} ${require('./aides/private').bare(what)}\n`, file = path.join(app.getPath('userData'), 'bob.log');
   console.error(line);
   try {
     if (fs.statSync(file, { throwIfNoEntry: false })?.size > LOG_BYTES) fs.renameSync(file, `${file}.old`);
@@ -834,6 +836,7 @@ app.whenReady().then(async () => {
     eyes.covered = require('./game-display').gameDisplay(input.raw, (w) => parts.sidekick.isGame(w));
     speaker.muted = () => typingInMatch || (parts.sidekick.isGame() && parts.sidekick.competitive());
   }
+  setTimeout(() => void warm(talk, { still: () => powerMonitor.getSystemIdleTime() >= 2 }), 3000); // when the windows are up, and before they wake him with the first sentence
   let nextFocusCheck = 0;
   // Less often while he rests and the pointer is far from his bar, as this is all that goes on then.
   const track = () => {

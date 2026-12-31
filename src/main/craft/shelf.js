@@ -5,7 +5,7 @@
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
-const { read, writeSync } = require('../safe-file');
+const { read, writeSync, forget } = require('../safe-file');
 
 const MOST = 60;
 const EARLIER = 'Earlier versions'; // in the folder of the thing
@@ -15,10 +15,29 @@ const INPUTS = 60 << 20; // what lay beside a source is copied as long as it is 
 const nameOf = (title) => String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '').replace(/^(?:con|prn|aux|nul|com\d|lpt\d)(?=\s*(?:\.|$))/i, '$& from Bob') || 'Made by Bob';
 const stamp = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
 
+/** The copy beside a file holds what was said as well. */
+const alone = (file) => { try { forget(file); } catch (e) { console.error('Shelf:', e.message); } };
+
+/** What may be written of a thing that was made off the record: what lies on the disk anyway, and nothing of what was said. */
+const bare = (p) => ({
+  id: p.id, tool: p.tool, title: path.basename(p.folder) || nameOf(''), brief: '', request: '', source: p.source, options: p.options, folder: p.folder,
+  files: p.files.map((f) => ({ path: f.path, what: path.basename(f.path), stamp: f.stamp, ...(f.stay && { stay: true }), ...(f.again && { again: true }) })), picture: p.picture, score: p.score, findings: [], at: p.at, version: p.version,
+  facts: Object.fromEntries(Object.entries(p.facts || {}).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')),
+  ...(p.inputs ? { inputs: p.inputs.map((i) => ({ name: i.name, path: i.path, what: i.name, kind: i.kind })) } : {}), ...(p.used && { used: true }), passing: true,
+});
+
+/** Whether another program has it open: Windows then refuses to let anybody else write to it. */
+const held = (file) => { try { fs.closeSync(fs.openSync(file, 'r+')); return false; } catch { return true; } };
+/** Whether nothing lies in a folder but what Bob put there: Live and REAPER lay files of their own beside the sound that they use. */
+const only = (dir, known) => { try { return fs.readdirSync(dir).every((n) => known.has(path.join(dir, n).toLowerCase())); } catch { return false; } };
+
 class Shelf {
-  /** @param dir where the list and the sources are kept  @param home () => the folder for finished things */
-  constructor({ dir, home, now = Date.now }) {
-    Object.assign(this, { dir, home, now, file: path.join(dir, 'made.json') });
+  /**
+   * @param dir where the list and the sources are kept  @param home () => the folder for finished things
+   * @param unsaid () => whether nothing of what they say may be written down now, see ../off-record.js
+   */
+  constructor({ dir, home, now = Date.now, unsaid = () => false }) {
+    Object.assign(this, { dir, home, now, unsaid, file: path.join(dir, 'made.json') });
     this.all = null;
   }
 
@@ -31,7 +50,17 @@ class Shelf {
     }));
   }
   get(id) { return this.list().find((p) => p.id === id) || null; }
-  save() { fs.mkdirSync(this.dir, { recursive: true }); writeSync(this.file, JSON.stringify({ made: this.list() })); }
+  save() { fs.mkdirSync(this.dir, { recursive: true }); writeSync(this.file, JSON.stringify({ made: this.list().map((p) => (p.passing ? bare(p) : p)) })); }
+  /** They keep no history from now on: what was said about the things that are here goes from the disk, and stays known until he is closed. */
+  withdraw() {
+    const said = this.list().filter((p) => !p.passing);
+    for (const p of said) {
+      p.passing = true;
+      const old = this.before(p.id);
+      if (old.length) alone(path.join(this.own(p.id), 'before.json')), this.writeBefore(p.id, old, true);
+    }
+    if (said.length) alone(this.file), this.save();
+  }
 
   /** The entry with what the user has changed in its files since, so that going on with it keeps their work. */
   newest(id, reread) {
@@ -87,13 +116,14 @@ class Shelf {
     for (const f of files) {
       going();
       const { name, ext } = path.parse(f.name ? f.name.replace(/[\\/]+/g, ' ') : f.path), base = nameOf(name.replace(project && !whole ? / v\d+$/ : /$^/, '')), sub = String(f.folder || '').split(/[\\/]/).filter(Boolean).map(nameOf).join(path.sep);
-      const at = path.join(sub, `${base}${ext}`), into = path.join(folder, sub), before = project?.files.find((x) => path.relative(project.folder, x.path).toLowerCase() === at.toLowerCase()), about = { what: f.what || '', ...(f.kind && { kind: f.kind }) };
+      const at = path.join(sub, `${base}${ext}`), into = path.join(folder, sub), before = project?.files.find((x) => path.relative(project.folder, x.path).toLowerCase() === at.toLowerCase()), about = { what: f.what || '', ...(f.kind && { kind: f.kind }), ...(f.again && { again: true }), ...((f.stay || f.again) && { stay: true }) };
       let to = path.join(folder, at);
       if (sub) room(into);
       const same = () => { try { return fs.readFileSync(to).equals(fs.readFileSync(f.path)); } catch (e) { throw HELD.has(e.code) ? Object.assign(e, { held: true }) : e; } };
-      if (whole && fs.existsSync(to) && same()) { out.push({ path: to, ...about, stamp: stamp(to) }); continue; }
+      const alike = () => { try { return same(); } catch { return false; } };
+      if ((whole && fs.existsSync(to) && same()) || (about.stay && fs.existsSync(to) && alike())) { out.push({ path: to, ...about, stamp: stamp(to) }); continue; }
       if (fs.existsSync(to)) {
-        if (before && stamp(to) === known(before)) { // still as Bob made it, or what they changed is in the new one: the old one is kept beside it
+        if (!about.stay && before && stamp(to) === known(before)) { // still as Bob made it, or what they changed is in the new one: the old one is kept beside it
           const old = path.join(folder, EARLIER, sub, `${base} v${project.version}${ext}`);
           room(path.dirname(old));
           if (!fs.existsSync(old)) await fsp.rename(to, old).then(() => back.push(() => fs.renameSync(old, to)), (e) => {
@@ -121,12 +151,13 @@ class Shelf {
       fs.copyFileSync(pictures[0], to);
       return to;
     })) || '';
-    if (project) own(() => this.keepBefore(project));
-    const entry = { id, tool, title: project?.title || title, brief: project?.brief || request, request, source, options, folder, files: out, picture, facts, score: score ?? null, findings: findings || [], at: this.now(), version };
+    const passing = !!project?.passing || this.unsaid();
+    if (project) own(() => this.keepBefore(project, passing));
+    const entry = { id, tool, title: project?.title || title, brief: project?.brief || request, request, source, options, folder, files: out, picture, facts, score: score ?? null, findings: findings || [], at: this.now(), version, ...(passing ? { passing } : {}) };
     const lay = own(() => this.keepInputs(id, inputs)) || [];
     if (lay.length) entry.inputs = lay;
     // Of a first version the drafts are what can still be chosen between.
-    if (!project && versions.length > 1) own(() => this.writeBefore(id, versions.slice(0, BEFORE).map((v) => ({ draft: v.n, source: v.source, options: v.options, facts: v.facts, score: v.score }))));
+    if (!project && versions.length > 1) own(() => this.writeBefore(id, versions.slice(0, BEFORE).map((v) => ({ draft: v.n, source: v.source, options: v.options, facts: v.facts, score: v.score })), passing));
     const all = [entry, ...this.list().filter((p) => p.id !== id)];
     this.all = all.slice(0, MOST);
     own(() => this.save());
@@ -139,12 +170,59 @@ class Shelf {
 
   /** @returns [{ version, … }] or [{ draft, … }], each with its source, the oldest first */
   before(id) { const all = read(path.join(this.own(id), 'before.json'))?.versions; return (Array.isArray(all) ? all : []).filter((v) => v && (v.version || v.draft)); }
-  writeBefore(id, versions) {
+  /** @param passing what was asked for with each of them is not written down */
+  writeBefore(id, versions, passing = false) {
     fs.mkdirSync(this.own(id), { recursive: true });
-    writeSync(path.join(this.own(id), 'before.json'), JSON.stringify({ versions }));
+    writeSync(path.join(this.own(id), 'before.json'), JSON.stringify({ versions: passing ? versions.map((v) => ({ ...v, ...(v.request ? { request: '' } : {}), ...(v.files ? { files: v.files.map((f) => ({ ...f, what: path.basename(f.path) })) } : {}), facts: {} })) : versions }));
   }
-  keepBefore({ id, version, request, source, options, facts, score, files }) {
-    this.writeBefore(id, [...this.before(id).filter((v) => v.version && v.version !== version), { version, request, source, options, facts, score, files: files.map((f) => ({ ...f })) }].slice(-BEFORE));
+  keepBefore({ id, version, request, source, options, facts, score, files, at }, passing = false) {
+    const used = !!this.get(id)?.used; // asked now: it may have been opened while the new version was being made
+    this.writeBefore(id, [...this.before(id).filter((v) => v.version && v.version !== version), { version, request, source, options, facts, score, at, ...(used && { used }), files: files.map((f) => ({ ...f })) }].slice(-BEFORE), passing);
+  }
+
+  /**
+   * Something of it was opened, shown, put into a program or handed on: whoever did so may have its files in a project of their own,
+   * so the versions that are there now keep all of theirs for good.
+   * @param what the id of a thing, or a file or folder that was opened
+   */
+  use(what) {
+    const at = String(what || ''), low = (x) => path.resolve(x).toLowerCase(), inside = (a, b) => a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
+    if (!at) return;
+    for (const p of this.list()) {
+      if (p.id !== at && !(path.isAbsolute(at) && p.folder && (inside(low(at), low(p.folder)) || inside(low(p.folder), low(at))))) continue;
+      const old = this.before(p.id);
+      if (old.some((v) => v.version && !v.used)) this.writeBefore(p.id, old.map((v) => (v.version ? { ...v, used: true } : v)), p.passing);
+      if (!p.used) { p.used = true; this.save(); }
+    }
+  }
+
+  /**
+   * The large files of earlier versions that can be made again (`again`). They go only when the user asks for it, see ../parts/producer.js,
+   * and even then not where something says that a program may have them in a project: a song without its sounds is worse than a full disk.
+   * @returns { spare: [{ version, files, size }], kept: [the versions that may be in use] }
+   */
+  spare(id) {
+    const p = this.get(id), old = p ? this.before(id) : [], spare = [], kept = [];
+    for (const v of old) {
+      const there = v.version && !v.gone ? (v.files || []).filter((f) => f.again && fs.existsSync(f.path)) : [], others = new Set([p, ...old.filter((x) => x !== v)].flatMap((x) => (x.files || []).map((f) => f.path.toLowerCase())));
+      const files = there.map((f) => f.path).filter((f) => !others.has(f.toLowerCase())), rooms = [...new Set(files.map((f) => path.dirname(f)))].filter((d) => path.resolve(d) !== path.resolve(p.folder));
+      if (!files.length) continue;
+      // One file that was changed, moved or taken away, and they are at work with it.
+      const inUse = v.used || v.files.some((f) => !this.whereIs(p, v, f)) || !rooms.every((d) => only(d, new Set([...others, ...files.map((f) => f.toLowerCase())]))) || files.some(held);
+      if (inUse) kept.push(v.version); else spare.push({ version: v.version, files, size: files.reduce((a, f) => a + fs.statSync(f).size, 0) });
+    }
+    return { spare, kept };
+  }
+  /** Takes those of the versions named away that are still spare now. @returns the versions that went */
+  sweep(id, versions) {
+    const old = this.before(id), went = [];
+    for (const s of this.spare(id).spare.filter((x) => versions.includes(x.version))) {
+      for (const f of s.files) try { fs.rmSync(f); old.find((v) => v.version === s.version).gone = true; } catch {} // held after all: it stays
+      for (const d of new Set(s.files.map((f) => path.dirname(f)))) try { fs.rmdirSync(d); } catch {} // only when nothing is left in it
+      if (s.files.every((f) => !fs.existsSync(f))) went.push(s.version);
+    }
+    if (went.length || old.some((v) => v.gone)) this.writeBefore(id, old, this.get(id)?.passing);
+    return went;
   }
 
   keepInputs(id, inputs) {
@@ -196,4 +274,4 @@ class Shelf {
   }
 }
 
-module.exports = { Shelf, nameOf };
+module.exports = { Shelf, nameOf, alone };

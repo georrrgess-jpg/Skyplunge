@@ -27,6 +27,7 @@ const { LUNA } = require('../thrift');
 const planner = require('../crew/plan');
 const { called, unpraised } = require('../crew/made');
 const { voice } = require('../daily/common');
+const offRecord = require('../off-record');
 
 const LOOK_MS = 25e3; // after the start, when nobody waits for anything
 const ON = /^(?:(?:please|now|ok(?:ay)?|and|also|then|bob|(?:can|could) you),? )*(?:in(?! \d| an? | \w+ (?:min|hour|day|week))|as|with(?:out)?|square|an?(?= (?:\w+ )?version| bit| little)|another|different|make|give|add|remove|take|change|turn|put|move|scale|rotate|try|use|swap|replace|fix|let|more|less|the|it|now|bigger|larger|smaller|darker|brighter|lighter|simpler|faster|slower|shorter|longer|louder|quieter|fewer|dark|light|notes|speaker notes|insert|delete|drop|shorten|simplify|rewrite|translate|cut|split|merge|combine)\b/i;
@@ -56,7 +57,13 @@ const OPEN_IT = /^(?:please |now |ok(?:ay)?,? |can you |could you )*(?:open|show
 module.exports = (ctx) => {
   const { app, agent, talk, settings } = ctx, { jobs } = talk, { thrift } = agent;
   const craft = ctx.craft || new Craft({ finder: new Finder({ known: settings.get('craftPlaces') || {} }) });
-  const dir = path.join(app.getPath('userData'), 'craft'), shelf = new Shelf({ dir, home: () => path.join(app.getPath('documents'), 'Bob') });
+  const dir = path.join(app.getPath('userData'), 'craft'), shelf = new Shelf({ dir, home: () => path.join(app.getPath('documents'), 'Bob'), unsaid: offRecord(ctx) });
+  if (settings.get('keepUndo') === 0) shelf.withdraw();
+  // Whatever way something is opened or shown, it goes through these: from then on its files may be in use elsewhere.
+  for (const [on, name] of [[ctx.shell, 'openPath'], [ctx.shell, 'showItemInFolder'], [ctx.files, 'open']]) {
+    const go = on?.[name];
+    if (typeof go === 'function') try { on[name] = function opened(file, ...more) { try { shelf.use(file); } catch (e) { console.error('Shelf:', e.message); } return go.call(this, file, ...more); }; } catch {}
+  }
   const work = path.join(app.getPath('temp') || dir, 'bob-craft');
   // Bob was closed or the PC went off in the middle of a job: the copies of their files that lay there are not left lying.
   try { for (const n of fs.readdirSync(work)) fs.rm(path.join(work, n), { recursive: true, force: true, maxRetries: 3 }, () => {}); } catch {}
@@ -144,6 +151,9 @@ module.exports = (ctx) => {
       // What others have made, what they named, and what lay beside it the last time.
       // What lay there keeps its name, as the source calls it by that.
       const inputs = collect([...(entryOf?.inputs || []), ...jobs.handed(job), ...files], path.join(into, 'in'));
+      // A film with “my beat” finds the file by itself, so in doubt every song counts as used.
+      for (const i of [...jobs.handed(job), ...files]) if (i?.path) shelf.use(i.path);
+      for (const p of shelf.list()) if (p.tool !== tool.key && (job.text.toLowerCase().includes(p.title.toLowerCase()) || (p.tool === 'music' && /\b(?:beats?|songs?|music|tracks?|stems?|tunes?|melod(?:y|ies)|soundtrack|audio|wav)\b/i.test(job.text)))) shelf.use(p.id);
       // Some look first at what the user named, a table or their notes. What they find may also change the question, or spare it.
       const look = looking(job, signal, into, ask, { program, request: job.text, project: entryOf, given: jobs.givenTo(job), after: inputs.map((i) => i.was || i.path), inputs }), ready = (await tool.prepare?.(look)) || {};
       const asks = { ...tool, asks: ready.asks ?? tool.asks }, always = settings.get('approval') === 'always';
@@ -344,6 +354,7 @@ module.exports = (ctx) => {
     const p = shelf.get(id), tool = p && craft.tools.get(p.tool), file = p && (tool?.open?.(p) || p.files[0]?.path);
     if (!file || !fs.existsSync(file)) return 'That file isn’t where I put it any more.';
     opened = { id: p.id, at: Date.now() };
+    shelf.use(p.id);
     return openMade(ctx, file);
   };
 
@@ -409,7 +420,12 @@ module.exports = (ctx) => {
   }
   async function begin(tool, text, project = null, title = '') {
     if (settings.key && !settings.key()) return { answer: 'I need your OpenAI key before I can make anything. You add it in Settings; it takes about three minutes.' };
-    try { await craft.program(tool); } catch (e) { return { answer: e.message }; }
+    // "It isn't on this PC", with its window in front: found or not, it is there, and he can do it by hand in it as before.
+    const infront = !project && !!tool.name && String(agent.front?.()?.title || '').toLowerCase().includes(tool.name.toLowerCase());
+    if (project || infront) { try { await craft.program(tool); } catch (e) { return infront ? null : { answer: e.message }; } }
+    // One question before any promise: for a program that is not here, or a file that he can't tell.
+    const lacking = !project && (await ctx.parts.lacking?.before(tool, text, title));
+    if (lacking) return lacking;
     text = text.replace(/^(?:and )?(?:meanwhile|in the meantime|at the same time|while you(?:’|')re at it)[, ]+/i, '');
     // "And also a flyer": for what, stands in the wish before.
     const near = !project && ALSO.test(text) && last(), context = near ? short(`Just before that they asked for: ${near.request || near.title}`, 300) : '';
@@ -466,6 +482,6 @@ module.exports = (ctx) => {
     },
   });
 
-  const api = { canMake, start, begin, fits, helping, bring, asJob, open, last, tools: () => craft.here(), list: () => shelf.list(), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
+  const api = { canMake, start, begin, fits, helping, bring, asJob, open, last, tools: () => craft.here(), list: () => shelf.list(), use: (what) => shelf.use(what), spare: (id) => shelf.spare(id), sweep: (id, versions) => shelf.sweep(id, versions), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
   return api;
 };

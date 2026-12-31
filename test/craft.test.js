@@ -43,6 +43,9 @@ test('a source is read whole or as changes, and a change has to fit in one place
   assert.throws(() => amend('x\nx', [['x', 'y']]), /more than once/);
   assert.throws(() => amend('x', [['z', 'y']]), (e) => e.mend && /not in the source/.test(e.message));
   assert.equal(read('done Your fox is ready.').done, 'Your fox is ready.');
+  assert.equal(read('points: wish 4\ndone: no').done, '');
+  assert.equal(read('done: not yet.').done, '');
+  assert.equal(read('done No screw is missing now.').done, 'No screw is missing now.');
   assert.equal(read('cannot There is no such thing.').cannot, 'There is no such thing.');
   assert.equal(read('```js\ndone = true\n```').done, '');
 });

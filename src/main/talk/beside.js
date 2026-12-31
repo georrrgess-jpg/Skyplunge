@@ -22,4 +22,17 @@ function beside(text, question, sky = false) {
   return !!kind && !kind[0].test(question);
 }
 
-module.exports = { beside };
+// "Who is it going to?", "okay, but how much is it?", "what does it say?"
+const ASKS = /^(?:(?:yes|yeah|sure|okay|ok|well|wait|and|but|so|bob|sorry)[\s,.]+)*(?:who|whom|whose|what|which|where|when|why|how|is|are|does|do|did|will|was)\b/i;
+const POINTS = /\b(?:it|its|that|this|they|them|these|those|which|subject|total|price|cost|address|recipient|message|mail|email|file|attachment)\b/i;
+const words = (s) => new Set(String(s || '').toLowerCase().match(/[\p{L}\p{N}]{4,}/gu));
+
+/** Whether they ask about what he waits for a yes to: with "it" or "that", or with a word of his own question. */
+function asksAbout(text, question) {
+  const t = String(text).trim().replace(/[‘’]/g, "'").slice(0, 200);
+  if (!ASKS.test(t)) return false;
+  const his = words(question);
+  return POINTS.test(t) || [...words(t)].some((w) => his.has(w));
+}
+
+module.exports = { beside, asksAbout };

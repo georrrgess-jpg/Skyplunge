@@ -22,7 +22,7 @@ const { mend, heardDestination, plainly, madeUp, bare, script, alike } = require
 const { chatter } = require('./chatter');
 const { labelOf, SITES } = require('./phrases');
 const { VERBS } = require('./asked');
-const { beside } = require('./talk/beside');
+const { beside, asksAbout } = require('./talk/beside');
 const { During } = require('./talk/during');
 const { Answers } = require('./talk/answers');
 const { begun: rightAtTheStart, noNoise } = require('./language');
@@ -37,6 +37,7 @@ const { SENTENCE } = require('./chat');
 const { readings, pieces, onward, switched, refused, pardon } = require('./plainer');
 const dialect = require('./dialect');
 const { mended } = require('./talk/changed');
+const { loses } = require('./sense/kept');
 const { halves, alarms } = require('./talk/halves');
 const { heard: heardAll, all: allOf, here: partsHere, does: hasDeeds } = require('./sense/covers');
 const { spelled } = require('./sense/refs');
@@ -272,12 +273,40 @@ class Session extends EventEmitter {
    */
   weigh(decide) {
     if (this.weighed) return decide();
-    this.weighed = new Map();
+    this.weighed = this.thought(); // from a moment ago, about the same sentence
     try {
       return decide();
     } finally {
       this.weighed = null;
     }
+  }
+
+  /**
+   * He makes up his mind about one sentence in several steps: what was really said, whether it is over, whether it was for
+   * him. As long as he has done nothing about it, all of them may use what the first has found.
+   */
+  onOne(sentence) {
+    const outer = this.mulls;
+    this.mulls = { map: new Map(), as: this.stands() };
+    try {
+      return sentence();
+    } finally {
+      this.mulls = outer;
+    }
+  }
+
+  /** What an answer of the parts may depend on, and what can change while one sentence is dealt with. */
+  stands() {
+    const { agent } = this;
+    return [agent.running, agent.approval, agent.offered, agent.goal, this.asked, this.held, this.scribe?.on, this.request, this.epoch, this.passing, this.lastLine, this.busy];
+  }
+
+  thought() {
+    const { mulls } = this;
+    if (!mulls) return new Map();
+    const now = this.stands();
+    if (now.some((x, i) => x !== mulls.as[i])) Object.assign(mulls, { map: new Map(), as: now });
+    return mulls.map;
   }
 
   /** @param what kind of question it is  @param text the words  @param find the answer, when it is not known yet */
@@ -466,11 +495,11 @@ class Session extends EventEmitter {
     // "At 7, wait, no, 7:30": what they ended up with comes first, or somebody takes "wait, no" for a part of it.
     // "Draw a dog. No saving." describes a constraint on the drawing.
     if (this.agent.studio?.paintAsSaid?.(text)) return as;
-    const meant = mended(text).find((t) => this.knows(t));
+    const meant = mended(text).find((t) => this.knows(t) && !loses(text, t));
     if (meant) return { text: meant };
     // "With eggs and, uh, bread", "can you like merge these". What is to be written down as it stands is known already.
     const quiet = noNoise(text).replace(/\b((?:can|could|would) you|and|to) like,? (?=\w)/gi, '$1 ');
-    if (quiet !== text && !this.knows(text) && this.knows(quiet)) return { text: quiet };
+    if (quiet !== text && !this.knows(text) && this.knows(quiet) && !loses(text, quiet)) return { text: quiet };
     // "Unmute it", right after the microphone was muted, is not about the sound.
     const it = this.said && Date.now() - this.said.at < ONWARD_MS && switched(text, this.said.text);
     if (it && this.knows(it)) return { text: it };
@@ -688,9 +717,14 @@ class Session extends EventEmitter {
       warm.push(this.listen());
       this.voice?.warm();
     }
-    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t), (t) => hums(t), (t) => meant(t), (t) => judge({ text: t }), (t) => mended(t), (t) => mend(t, { names: this.namesHere(), knows: () => false }), (t) => aloud(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
+    this.rehearse();
     const failed = (await Promise.allSettled(warm)).find((r) => r.status === 'rejected');
     if (failed && this.active) this.fail(failed.reason);
+  }
+
+  /** Once: the first sentences take long otherwise. See local.js, and talk/warm.js for the parts. */
+  rehearse() {
+    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t), (t) => hums(t), (t) => meant(t), (t) => judge({ text: t }), (t) => mended(t), (t) => mend(t, { names: this.namesHere(), knows: () => false }), (t) => aloud(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
   }
 
   async listen() {
@@ -984,12 +1018,20 @@ class Session extends EventEmitter {
 
   /** These requests have their own handlers. Neither a guess nor a live voice may act on them. */
   personal(text) {
+    return this.weigh(() => this.ponder('personal', text, () => this.isPersonal(text)));
+  }
+
+  isPersonal(text) {
     return this.compose?.match(text, { direct: null }) || this.paperwork?.match(text) || (this.daily && require('./daily/common').direct(this,text)) || this.lens?.match(text) || this.play?.match(text) || this.sidekick?.match(text, { direct: null }) ||
       this.translation?.match(text, { running: this.agent.running, wasAsked: this.asked, direct: null });
   }
 
   /** @param all whether that is everything they have said so far, for certain */
   onPartial(text, all = false) {
+    return this.onOne(() => this.halfSaid(text, all));
+  }
+
+  halfSaid(text, all) {
     if (this.compose?.on || (this.spoken[0] || this.heard)?.compose) return this.ahead.over();
     if (!this.active || this.muted || this.waitForSpeech) return;
     if (text && !this.scribe?.on && madeUp(text, { languages: this.languages?.() || [], hint: this.hint, known: () => true }) && !this.tongues.has(script(text))) return;
@@ -1041,6 +1083,10 @@ class Session extends EventEmitter {
 
   /** @param turn this utterance; its `outcome` tells a later correction what became of it */
   onFinal(text, turn = {}) {
+    return this.onOne(() => this.allSaid(text, turn));
+  }
+
+  allSaid(text, turn) {
     if (this.muted || this.waitForSpeech) {
       turn.outcome = this.halfStopped ? 'stopped' : 'dropped';
       return;
@@ -1207,6 +1253,7 @@ class Session extends EventEmitter {
   /** They are done, and somebody gets it. */
   begin(what, personal = false) {
     const { text, during, turn, ended } = what;
+    this.mulls = null; // from here on something happens
     this.listens(false);
     if (what.maybe) return this.inDoubt(what, personal);
     if (what.ask) return this.askWhich(text, what.ask);
@@ -1224,7 +1271,9 @@ class Session extends EventEmitter {
   whose(text, heard, begun) {
     if (this.live?.line || (isStop(text) && (this.agent.running || this.agent.approval || this.busy > 0 || heard.overBob))) return 'do'; // a stop from anybody, however far away
     if (this.agent.approval && MURMUR.test(text)) return 'show'; // too little for a yes, and too much to say nothing to
-    return this.ears.hear(text, heard, begun);
+    const whose = this.ears.hear(text, heard, begun);
+    // An answer gives nothing away and is no yes, so a question about what he waits for needs less certainty than the yes itself.
+    return whose === 'show' && this.agent.approval && asksAbout(text, this.agent.approval.question) ? 'do' : whose;
   }
 
   /** It may have been for him. He says nothing and shows that he has heard it; one word or a click, and he does it. */
@@ -1465,7 +1514,7 @@ class Session extends EventEmitter {
       if (epoch !== this.epoch || request !== this.request || !this.active) return interrupted();
       if (unsuccessful(result)) outcome = interrupted('I couldn’t confirm the result of that local request.');
       if (kind === 'lens' && result?.answer) this.emit('local-caption', { kind: 'done', text: result.answer, read: skill.read });
-      else if (result?.answer) this.emit('caption', { kind: 'done', text: result.answer, voice: result.voice });
+      else if (result?.answer) this.emit('caption', { kind: 'done', text: result.answer, voice: result.voice, ...(result.acts?.length && { acts: result.acts }) });
     } catch {
       if (epoch !== this.epoch || request !== this.request || !this.active) return interrupted();
       outcome = interrupted('I couldn’t complete that local request.');
@@ -1586,11 +1635,16 @@ class Session extends EventEmitter {
         this.emit('caption', { kind: 'ask', text: 'Please answer the open question first. Then ask me to preview the request again.', voice: '' });
         return;
       }
+      // "Yes?" and "send it?" may ask back, or be a yes in a rising voice, which is written down with a question mark. He asks once,
+      // and the yes that comes next counts with or without one. Aloud without a "yes" of his own, which would drown out theirs.
+      const open = this.agent.approval, sure = open.unsure && a === 'yes';
+      open.unsure = a === 'yes' && !sure && /\?\s*$/.test(text);
+      if (open.unsure) return void this.emit('caption', { kind: 'ask', text: 'Is that a yes?', voice: 'Do you want me to?' });
       // A "yeah" that began before the question appeared was meant for something else, spoken or typed.
       // What is typed as an answer comes with the number of its question instead (island:answer).
       if ((!spoken || during === this.agent.approval) && this.agent.approval.each?.(text)) return; // several on one card, see crew/asking.js
       if (a === 'yes' && during !== this.agent.approval) return;
-      if ((a === 'yes' || THANKS.test(text.trim())) && this.doubt(text, spoken && this.heard?.began)) return;
+      if (!sure && (a === 'yes' || THANKS.test(text.trim())) && this.doubt(text, spoken && this.heard?.began)) return;
       if (a === 'yes') return this.agent.answer(true);
       // "No, to Anna" is more than a no.
       if (a === 'no') return /^\W*(?:no+|nope|nah|wait|not|don['’]?t)\b\W+(?:\S+\s+)*\S/i.test(text) && ['fix', 'add', 'swap'].includes(this.during.sort(text).kind) && this.agent.running ? void this.agent.send(text, { how: 'fix', strong: true }) : this.agent.answer(false);

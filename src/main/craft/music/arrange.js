@@ -10,7 +10,10 @@ const { nameOf } = require('./piece');
 
 const isMap = (x) => x && typeof x === 'object' && !Array.isArray(x);
 /** A sketch has no parts with what plays in them, and says at least one of the things that only a sketch has. */
-const isSketch = (s) => isMap(s) && !(Array.isArray(s.sections) && s.sections.length) && (!s.tracks || ['motif', 'mood', 'length', 'form', 'seed', 'sounds', 'without', 'only', 'parts'].some((k) => s[k] !== undefined));
+const MARKS = ['motif', 'mood', 'length', 'form', 'seed', 'sounds', 'without', 'only', 'parts'];
+const someParts = (s) => Array.isArray(s.sections) && s.sections.length > 0, written = (t) => (Array.isArray(t) ? t : Object.values(t || {})).some((x) => x?.patterns || x?.pattern);
+/** With a sketch and no pattern written, "sections" can only mean what is special in some parts: one of them must not become the whole song. */
+const isSketch = (s) => isMap(s) && (someParts(s) ? !written(s.tracks) && MARKS.some((k) => s[k] !== undefined) : !s.tracks || MARKS.some((k) => s[k] !== undefined));
 
 // What a mood does: how much energy, which mode, which sounds are taken first, and how the melody lies.
 const MOODS = [
@@ -113,8 +116,12 @@ function evened(text, grid) {
 function arrange(s, { line, progression, title = '' }) {
   // All of it is worked out before the score is measured, so what is endless is sent back here.
   const size = (x) => (typeof x === 'string' ? x : JSON.stringify(x) || '').length;
-  for (const [k, most] of [['motif', 3000], ['chords', 6000], ['form', 1500], ['parts', 20000], ['sounds', 4000], ['mood', 500], ['seed', 500], ['without', 1000], ['only', 1000], ['meter', 8]]) if (s[k] !== undefined && size(s[k]) > most) throw no(`“${k}” is far too long; a few words or bars are enough.`);
+  for (const [k, most] of [['motif', 3000], ['chords', 6000], ['form', 1500], ['parts', 20000], ['sections', 20000], ['sounds', 4000], ['mood', 500], ['seed', 500], ['without', 1000], ['only', 1000], ['meter', 8]]) if (s[k] !== undefined && size(s[k]) > most) throw no(`“${k}” is far too long; a few words or bars are enough.`);
   if (s.meter && !/^(?:[2-9]|1[0-2])\/(?:4|8)$/.test(String(s.meter).trim())) throw no(`The meter “${s.meter}” is not possible; use 4/4, 3/4 or 6/8.`);
+  if (someParts(s)) {
+    const { sections, ...rest } = s, named = sections.filter((x) => isMap(x) && x.name);
+    s = { ...rest, parts: { ...Object.fromEntries(named.map(({ name, bars, ...x }) => [name, x])), ...(isMap(s.parts) ? s.parts : {}) }, ...(!s.form && named.length > 2 ? { form: named.map((x) => `${String(x.name).replace(/\s*\d+$/, '')} ${x.bars || ''}`).join(', ') } : {}) };
+  }
   const mood = `${s.mood || ''} ${s.genre || ''}`.toLowerCase(), moods = MOODS.filter((m) => m.is.test(mood)), genre = genreOf(s.genre || s.mood), family = FAMILY[genre.key] || 'back', soft = ['none', 'jazz'].includes(family) || genre.key === 'lofi';
   const seed = String((/^<|^$/.test(s.seed ?? '') ? '' : s.seed) || (s.title || title || genre.key));
   // Each choice has dice of its own, so that a change in one place leaves all the others as they were.
@@ -146,17 +153,22 @@ function arrange(s, { line, progression, title = '' }) {
 
   // The parts
   const loop = /\bloop\b/i.test(`${s.form || ''} ${s.length || ''}`), asked = s.bars ? Number(s.bars) : seconds(s.length) ? Math.max(2, ((seconds(s.length) - 2) * tempo) / 60 / perBar) : loop ? 8 : ((genre.key === 'ambient' ? 110 : 80) * tempo) / 60 / perBar;
+  /** What is left over goes to the longest parts, what is too much comes off them. */
+  const sum = (f) => f.reduce((a, x) => a + x.bars, 0), evenOut = (near4) => {
+    for (let i = 0, by = near4 < 14 ? 2 : 4; i < 40 && Math.abs(sum(form) - near4) >= by; i++) { const more = sum(form) < near4, order = more ? ['verse', 'hook', 'bridge'] : ['build', 'intro', 'verse', 'hook', 'outro'], f = order.map((p) => form.filter((x) => x.part === p && (more ? x.bars < 16 : x.bars > (p === 'hook' ? by : 2)))).find((x) => x.length)?.sort((a, b) => (more ? a.bars - b.bars : b.bars - a.bars))[0]; if (!f) break; f.bars += more ? by : -by; }
+  };
   let form = [...String(Array.isArray(s.form) ? s.form.map((f) => (isMap(f) ? `${f.name} ${f.bars || ''}` : f)).join(' ') : s.form || '').toLowerCase().matchAll(/\b([a-z]+)[\s-]*(\d+)?\b/g)].map((m) => ({ part: Object.hasOwn(PART, m[1]) ? PART[m[1]] : /^(?:bars?|and|then|of|x|the|loop|with|a)$/.test(m[1]) ? '' : 'verse', bars: Number(m[2]) || 0 })).filter((x) => x.part);
   if (loop && !form.length) form = [{ part: 'hook', bars: Math.max(4, Math.round(asked / 4) * 4) }];
   if (form.length) { // sizes that are not said come from the length, if there is one
     const open = form.filter((f) => !f.bars), said = form.reduce((a, f) => a + f.bars, 0), usually = open.reduce((a, f) => a + SIZE[f.part], 0), k = s.length || s.bars ? Math.max(0.5, (asked - said) / Math.max(1, usually)) : 1;
     for (const f of open) f.bars = Math.max(2, Math.round((SIZE[f.part] * k) / 4) * 4);
+    // Bars that they counted wrong for the length that was asked for.
+    if (s.length && !loop && Math.abs(sum(form) - asked) > asked * 0.2) evenOut(Math.round(asked / 2) * 2);
   } else {
-    const forms = FORMS.map((f) => f.split(' ').map((x) => ({ part: x.replace(/\d+/, ''), bars: Number(/\d+/.exec(x)[0]) }))), sum = (f) => f.reduce((a, x) => a + x.bars, 0), near4 = asked < 14 ? Math.max(2, Math.round(asked / 2) * 2) : Math.round(asked / 4) * 4;
+    const forms = FORMS.map((f) => f.split(' ').map((x) => ({ part: x.replace(/\d+/, ''), bars: Number(/\d+/.exec(x)[0]) }))), near4 = asked < 14 ? Math.max(2, Math.round(asked / 2) * 2) : Math.round(asked / 4) * 4;
     const least = Math.min(...forms.map((f) => Math.abs(sum(f) - near4)));
     form = pick('form', forms.filter((f) => Math.abs(sum(f) - near4) <= (near4 >= 32 ? Math.max(4, least) : least))).map((x) => ({ ...x }));
-    // What is left over goes to the longest parts, what is too much comes off them.
-    for (let i = 0, by = near4 < 14 ? 2 : 4; i < 40 && Math.abs(sum(form) - near4) >= by; i++) { const more = sum(form) < near4, order = more ? ['verse', 'hook', 'bridge'] : ['build', 'intro', 'verse', 'hook', 'outro'], f = order.map((p) => form.filter((x) => x.part === p && (more ? x.bars < 16 : x.bars > (p === 'hook' ? by : 2)))).find((x) => x.length)?.sort((a, b) => (more ? a.bars - b.bars : b.bars - a.bars))[0]; if (!f) break; f.bars += more ? by : -by; }
+    evenOut(near4);
   }
   if (form.length > 60 || form.reduce((n, f) => n + f.bars, 0) > 400) throw no('The form is too long: at most 400 bars and 60 parts.');
 
@@ -166,7 +178,7 @@ function arrange(s, { line, progression, title = '' }) {
   const wishes = {}, extra = {};
   for (const [k, v] of Object.entries(isMap(s.sounds) ? s.sounds : {})) { const r = roleOf(k); if (r) wishes[r] = { ...(isMap(v) ? v : { [r === 'drums' ? 'kit' : 'sound']: String(v) }) }; else extra[k] = isMap(v) ? v : { sound: String(v) }; }
   for (const x of Array.isArray(s.sounds) || typeof s.sounds === 'string' ? listOf(s.sounds) : []) { const found = soundOf(x); if (!found) throw no(`There is no sound “${x}”; there are ${Object.keys(SOUNDS).join(', ')}`); const r = [found.group === 'bass' ? 'bass' : found.group === 'lead' ? 'lead' : found.group === 'fx' ? 'texture' : /pad|strings|choir/.test(found.name) ? 'pad' : 'chords', 'answer', 'arp'].find((q) => !wishes[q]); if (r) wishes[r] = { sound: found.name }; else extra[x] = { sound: x }; }
-  for (const [k, v] of Object.entries(given2)) { const r = roleOf(k); if (r) wishes[r] = { ...wishes[r], ...(isMap(v) ? v : { sound: String(v) }) }; else extra[k] = v; }
+  for (const [k, v] of Object.entries(given2)) { const r = roleOf(k); if (r) wishes[r] = { ...wishes[r], ...(isMap(v) ? v : { sound: String(v) }) }; else if (drumOf(k) && !v?.sound) { const { patterns: _q, pattern: _q1, ...how } = isMap(v) ? v : {}; wishes.drums = { ...wishes.drums, mix: { ...wishes.drums?.mix, [drumOf(k)]: how } }; } else extra[k] = v; }
   const out = new Set(listOf(s.without).flatMap((x) => [roleOf(x), drumOf(x), x.toLowerCase()]).filter(Boolean));
   if (s.only) { // "only piano": that instrument plays the chords and the tune; "only drums and bass": just these
     const say = String(Array.isArray(s.only) ? s.only.join(',') : s.only).split(/\s*(?:,|\+|&|\band\b)\s*/).filter(Boolean), stay = new Set(say.map((x) => roleOf(x)).filter(Boolean)), them = say.filter((x) => !roleOf(x)).map((x) => soundOf(x)).filter(Boolean);
@@ -390,6 +402,8 @@ function arrange(s, { line, progression, title = '' }) {
       if (a) sec.auto = { ...sec.auto, ...a };
       for (const [t, v] of Object.entries(isMap(p) ? p : {})) { const q = roleOf(t) || t; if (v === false || v === null || v === 'off') { delete play[q]; continue; }
         // "auto", true, or a name that does not exist: what that player usually does in such a part
+        // or notes right here
+        if (tracks[q] && q !== 'drums' && typeof v === 'string' && /^auto \w|:\d/.test(v)) { tracks[q].patterns[`${f.part} own`.replace(' ', '')] = v; play[q] = `${f.part}own`; continue; }
         const names = Object.keys(tracks[q]?.patterns || {}), usual = [play[q], f.part, `${f.part}${k}`, 'verse', 'hook', 'long', 'arp'].find((y) => y && (y === play[q] || names.includes(y)));
         play[q] = q in tracks && !String(v).split(/[\s,]+/).filter((y) => !/^[-+]/.test(y)).every((y) => names.includes(y)) ? usual || names[0] : v;
       }

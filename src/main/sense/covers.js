@@ -69,7 +69,7 @@ function asker(skill, text, about) {
 }
 
 /** Whether the skill that has found something in a sentence may have it. Those that are about his own things on the screen know what they hear. */
-const heard = (skill, text, about, found) => skill.own === true || skill.all === true || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, asker(skill, text, about), skill.heeds).length);
+const heard = (skill, text, about, found) => skill.own === true || skill.all === true || found?.whole === true || (found?.all && !skill.heeds) || skill.heeds === 'words' || (!torn(text) && !unheard(text, asker(skill, text, about), skill.heeds).length);
 /** The same for what answers before all of them: one that says whether a sentence is his. */
 const all = (text, match) => { const found = match(text); return found && !torn(text) && !unheard(text, match).length ? found : null; };
 
@@ -82,6 +82,7 @@ function here(text, known) {
   const w = wish(text);
   if (w.hint || w.unsure || w.pending || w.keep.length || w.context.length || (w.parts.length < 2 && !w.turned)) return null;
   if (!w.parts.length || w.parts.some((p) => p.not.length || p.when.length || p.under)) return null;
+  if (w.turned && !w.off.length && w.parts.length < 2) return null; // "Google? No, Bing.": they changed their mind, and nothing was found that they took back
   const texts = w.parts.map((p) => known(p.text));
   return texts.every(Boolean) ? texts : null;
 }

@@ -139,6 +139,15 @@ const SETTINGS = {
     wants: [['(?:always )?(?:open|show me) (?:what|the things|everything) you(?:\'ve| have)? ?(?:made|make) (?:as soon as|when|once) (?:it\'s|it is|they\'re|they are) (?:ready|done|finished)', true], ['(?:don\'t|do not|never|stop) open(?:ing)? (?:what|the things) you(?:\'ve| have)? ?(?:made|make)(?: by yourself)?', false]],
     now: onOff('I open what I’ve made as soon as it’s ready.', 'I leave what I’ve made in your documents, and you open it.'),
   },
+  claudeCode: {
+    is: 'starting Claude Code by myself', own: true, say: '(?:start(?:ing)?|run(?:ning)?|us(?:e|ing)) claude code (?:(?:by |all by )?yourself|on your own)',
+    risk: (now, next) => (next ? 'Let me start Claude Code by myself? It uses your own sign-in, and Anthropic has terms for this. I still ask before its first job.' : ''),
+    wants: [
+      ['(?:from now on )?(?:you (?:may|can|are allowed to)|(?:i )?(?:let|allow) you(?: to)?|feel free to) (?:start|run|use) claude code(?: (?:by |all by )?yourself| on your own| without me)(?: (?:from now on|again))?', true],
+      ['(?:please )?(?:don\'t|do not|never|stop|no longer|you (?:may not|must not|can\'t|cannot|mustn\'t)) (?:start(?:ing)?|run(?:ning)?) claude code(?: (?:by |all by )?yourself| on your own)?(?: (?:any ?more|again|from now on))?', false],
+    ],
+    now: onOff('I may start Claude Code by myself now, and I still ask before its first job. Say “don’t start Claude Code any more” to change that back.', 'I don’t start Claude Code any more. I prepare the job, and you start it.'),
+  },
   forward: {
     is: 'thinking ahead', wants: [
       ['(?:stop|don\'t|do not|no more|quit|never) (?:(?:make|making|give|giving|offer|offering)(?: me)? )?(?:suggest(?:ions?|ing)?|offers?|offering|ideas)(?: (?:me|things|anything|stuff|help|something|all the time|so much|so often|by yourself))*', 'quiet'],
@@ -238,7 +247,7 @@ const SETTINGS = {
     brief: (v) => (v ? 'my bar on a monitor of its own' : 'my bar where your mouse is'), now: (v) => (v ? 'I stay on that monitor now.' : 'I go where your mouse is again.'),
     tells: (v) => (v ? 'My bar stays on the monitor that you sent it to. Say “come here” to have it back.' : 'I’m on the monitor where your mouse is when you call me.'),
   },
-  keepUndo: { is: 'history', wants: [['keep no (?:undo )?history|(?:don\'t|do not|stop) (?:keep|keeping) (?:a |any |your )?(?:undo )?history', 0]], say: '(?:how long you keep )?(?:the |your )?(?:undo )?history(?: (?:for|days))?', named: true, at: 'history', values: { 0: 'none|no|off|not at all|never', 1: 'one day|a day|1 days?', 7: '(?:a|one) week|7 days|seven days', 30: '(?:a|one) month|30 days|thirty days' }, verbs: 'for', risk: (now, next) => (next < now ? 'Keep less of my history? What is older goes at once, and can’t be undone any more.' : ''), brief: (v) => (v ? `my history for ${v} day${v === 1 ? '' : 's'}` : 'no history'), now: (v) => (v ? `I keep my history for ${v} day${v === 1 ? '' : 's'}.` : 'I keep no history any more.') },
+  keepUndo: { is: 'history', wants: [['keep no (?:undo )?history|(?:don\'t|do not|stop) (?:keep|keeping) (?:a |any |your )?(?:undo )?history', 0]], say: '(?:how long you keep )?(?:the |your )?(?:undo )?history(?: (?:for|days))?', named: true, at: 'history', values: { 0: 'none|no|off|not at all|never', 1: 'one day|a day|1 days?', 7: '(?:a|one) week|7 days|seven days', 30: '(?:a|one) month|30 days|thirty days' }, verbs: 'for', risk: (now, next) => (next < now ? 'Keep less of my history? What is older goes at once, and can’t be undone any more.' : ''), brief: (v) => (v ? `my history for ${v} day${v === 1 ? '' : 's'}` : 'no history'), now: (v) => (v ? `I keep my history for ${v} day${v === 1 ? '' : 's'}.` : 'I keep no history any more. The things I made for you stay.') },
   memory: { is: 'memory', own: true, say: '(?:memory|remember(?:ing)?(?: (?:things|what you learn))?(?: about me)?)', at: 'memory', now: onOff('I remember what I learn about you, on this PC.', 'I learn nothing new about you now. What I know already stays, until you delete it.') },
   fileSearch: { is: 'searching inside your files', say: '(?:file|document) (?:search|index)(?:ing)?|(?:search(?:ing)?|index(?:ing)?|look(?:ing)?) (?:in(?:side)?|through) my (?:files|documents)', at: 'files', named: true, task: true, risk: (now, next) => (next ? 'Keep the words of your documents in an index on this PC, so that I can find them?' : ''), now: onOff('I keep the words of your documents in an index on this PC, so that I can find them.', 'I no longer look inside your documents.') },
   photoSearch: { is: 'photo search', say: 'photo search(?:ing)?|(?:searching|looking (?:through|at)|going through) my photos', own: true, at: 'photos', hand: 'Photo search is switched on and off here, since it needs a download.' },
@@ -304,6 +313,7 @@ const MORE = {
 /** In the settings, but nothing a person sets: what he notes for himself, or what has a place of its own that is not a setting. */
 const INSIDE = {
   craftOk: 'programs he may start: asked for each one, and on the Studio page', craftPlaces: 'where a program is, shown by hand on the Studio page',
+  claudeCodeTold: 'whether he has said where the switch for Claude Code is',
   aidesOk: 'asked once for each program, taken back on the AI projects page', aidesPrefer: 'said in words, listed on the AI projects page',
   scholarTold: 'whether he has said what goes out when he looks for papers',
   ringSets: 'arranged by dragging, in Settings under “At your mouse”',  costWas: 'what comes back when Cheapest ends', costToday: 'chosen for one day, on the Cost page',  homeAt: 'where his window was', penAt: 'where the typing controls were put', liveOwn: 'set in the typing controls', liveSpeed: 'taken over by liveStyle', liveSlips: 'taken over by liveStyle', shortcutTold: 'a note', misheard: 'taught by words, on the Memory page', spellings: 'taught by words, on the Memory page', styleKit: 'taken apart, see KIT', desktopTools: 'its own page, Desktop tools',

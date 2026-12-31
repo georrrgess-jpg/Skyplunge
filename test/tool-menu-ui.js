@@ -25,7 +25,7 @@ test.after(() => browser.close());
 test('Filter the Everyday tools and change layout without losing a search or keyboard focus', async (t) => {
   for (const width of [540, 1280]) {
     const page = await browser.page(t);
-    const settings = { ...DEFAULTS, usual: DEFAULTS, browsers: [], version: '8.3.0', look: width < 600 ? 'light' : 'dark', motion: 'less', onboarded: true, hasKey: true };
+    const settings = { ...DEFAULTS, usual: DEFAULTS, browsers: [], version: '9.0.0', look: width < 600 ? 'light' : 'dark', motion: 'less', onboarded: true, hasKey: true };
     await page.open('home', width, 780, preload, { settings, ease: easeOf(settings, {}, { zoomed: true }) });
     await page.waitFor(() => document.querySelector('.overview .tools-bar input'));
     const visible = () => page.evaluate(() => [...document.querySelectorAll('.overview .k-tool')].filter(t => t.checkVisibility()).length);

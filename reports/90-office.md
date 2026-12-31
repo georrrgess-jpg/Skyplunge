@@ -64,7 +64,7 @@ Two parts of 9.0 had a command `cite`; the joint branch had settled that already
 - **Updating**: with the older extension everything goes on as before. Bob says once for each version, when he has nothing else to do: "I've been updated. Chrome still has my old extension, which goes on working. For the new one say 'reload the browser link', and I'll press Reload." Before, he said it at every start.
 - **No permission was added or widened** since 2c679feb; only the version changed.
 - One test each in `test/real-extension.test.js`, in the real browser: nothing without a yes for the site; password, card and one-time code never read nor sent, also not in rows; banks, health and sign-in pages; sites on "Never"; private windows; nothing kept after the job; no website and no other page can give it orders.
-- Reload needs Developer mode, or the browser switches the extension off. Whoever turned that off is not yet led there by "reload the browser link".
+- **"Show me how"** stands under that notice: he opens the extensions page, names the two steps (Developer mode, then Reload) in the words of Chrome or Edge, lights each up there, and says once when the new one runs, also if they do it alone or after a restart of Bob. In the real browser: Reload while Developer mode is off switches the extension off, and turning it on brings it back, so the switch comes first, and he never presses it himself here. Whether closing and opening the browser is enough could not be tried (an extension loaded by a test does not survive that), so he does not say it.
 
 ## Tried, and how
 
@@ -92,7 +92,7 @@ Two parts of 9.0 had a command `cite`; the joint branch had settled that already
 
 ## Changes outside own files
 
-- Second job: `browser-link/host.js`, `host-setup.js`, `checkup.js`, `parts/browserlink.js` (said once), `clip.js` (the mark), `packs/scholar.js` (2 lines), `agent.js` (1 line), `windows.yml` (1 name).
+- Second job: `browser-link/host.js`, `host-setup.js`, `checkup.js`, `parts/browserlink.js` (said once), `clip.js` (the mark), `packs/scholar.js` (2 lines), `main.js` (2 lines: buttons under such a notice), `agent.js` (1 line), `windows.yml` (1 name).
 - `src/main/agent.js`, about 30 lines: hooks for the check of a draft (before a question to send), for sure writing (before and after `write`, `paste` and `done`), and no picture after a browser step that was told in words.
 - `src/main/packs/live-typing.js`, 1 line: text put in at once is checked too. `src/main/web/helper.js`, 5 lines: days and numbers in the form that a box wants.
 - `test/extension-63-ui.js` was changed on purpose in two places: his own words in a box may be replaced, and the Stop frame now lies over an open dialog, where before the page was refused. Both have stricter checks beside them. `test/extension-70.test.js`: the version.

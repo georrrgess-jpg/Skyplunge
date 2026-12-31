@@ -179,6 +179,7 @@ function controller(setup, callbacks = {}, open = launch) {
     gives: (on) => { for (const browser of connected) links.get(browser)?.session.gives(on); },
     place: (browser) => setup?.place(browser) || null,
     first(browser) { try { return !!setup?.first(browser); } catch { return false; } }, // rather not at all than at every start
+    renewed(browser) { try { return !!setup?.renewed(browser); } catch { return false; } },
     setup: (browser) => change(browser, false),
     remove: (browser) => change(browser, true),
   };

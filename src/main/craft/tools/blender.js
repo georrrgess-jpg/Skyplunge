@@ -189,6 +189,10 @@ module.exports = {
     exe: ['blender.exe'], path: ['blender'], linux: ['/usr/bin/blender', '/snap/bin/blender'],
   },
   missing: 'Blender isn’t on this PC. It’s free at blender.org; once it’s there I can make that.',
+  without: (text, { subject, part }) => [
+    ...(subject ? [{ label: 'Show a hologram', can: 'shall I show it as a hologram', words: /\bhologram\b/i, say: `Show me ${subject} as a hologram` }] : []),
+    ...(part ? [{ label: 'Make a part to print', can: 'make a plain part to print', words: /\b(?:part|print\w*)\b/i, tool: 'shape', text: /\bprint/i.test(text) ? text.replace(/,? (?:in|with|using) blender\b/i, '') : `${text.replace(/,? (?:in|with|using) blender\b/i, '').replace(/[.!?\s]+$/, '')}, as a part to 3D-print` }] : []),
+  ],
   asks: 'May I start Blender out of sight to make 3D things? Your own files stay as they are.',
   wants: wish.wants, follows: wish.follows,
   brief, more, check, make, prepare, finish, critic: 'model',
