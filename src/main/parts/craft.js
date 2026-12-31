@@ -460,8 +460,8 @@ module.exports = (ctx) => {
     .map((w) => new RegExp(`\\b${MAKING}\\b${/^edits\b/.test(tool.makes) ? '' : '(?!.*\\b(?:the|this|that|these|those|all|every|each) (?:\\S+ )?' + w + ')'}.*${w}|\\b${GETTING}\\b(?!.*\\bon\\W*$).*\\b(?:an?|some|another|new|two|three|\\d+) (?:[\\w'-]+ ){0,3}?${w}`))).get(tool);
   function fits(text) {
     const t = String(text).toLowerCase(), parts = [text, ...String(text).split(/[,;.\n]|\b(?:and|then|for)\b/i).map((p) => p.trim()).filter((p) => p.length > 5)];
-    const making = new RegExp(`\\b(?:${MAKING}|${GETTING})\\b`).test(t);
-    return craft.here().filter((tool) => parts.some((p) => { try { return tool.wants?.(p); } catch { return false; } })
+    const making = new RegExp(`\\b(?:${MAKING}|${GETTING})\\b`).test(t), by = new Set(parts.map((p) => craft.product(p)?.key).filter(Boolean)); // the table of things, see ../craft/parts.js
+    return craft.here().filter((tool) => by.has(tool.key) || parts.some((p) => { try { return tool.wants?.(p); } catch { return false; } })
       || (making && made(tool).some((re) => re.test(t))));
   }
   /** For the hand behind the windows: a tool makes the file that it needs, and it goes on with that. */
@@ -481,7 +481,7 @@ module.exports = (ctx) => {
       return `Ready: ${(inner.data?.files || []).join(', ') || inner.line}`;
     } } : null;
   }
-  require('../packs/craft').craft = { here: () => craft.here(), fits, start };
+  require('../packs/craft').craft = { here: () => craft.here(), fits, start, unknown: require('../craft/parts').unknown };
   // "What can you make?", "which programs can you use?": what is here is known on this PC, and a model would have to guess.
   const canMake = () => {
     const here = craft.here(), away = [...craft.tools.values()].filter((t) => !here.includes(t)).map((t) => t.name), list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);

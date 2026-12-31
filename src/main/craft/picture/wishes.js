@@ -49,6 +49,9 @@ const POINTS = new RegExp(`\\b(?:this|these|those)\\b(?! ${TIME}\\b)|\\b(?:of|fr
 const DO = '(?:send|hang (?!up)|e-?mail|print|open|post|upload|publish|share|attach|put|save|set|find|search|look up|write|book|order|buy|remind|call|play|turn|start|close|delete|translate|move|copy|insert|add it|paste|show me|tell|text|message|make|create|design|build|draw|research|check|schedule|download|rename|explain|calculate|summari[sz]e|plan|get)';
 const THEN = new RegExp(`\\b(?:and|then|plus|also|after that|afterwards)(?: (?:then|also|please|maybe|you can|afterwards))* ${DO}\\b|\\bthen\\b|\\b(?:and|plus|as well as) (?:an?|some|the|two|three|my) (?:[\\w-]+ ){0,3}?(?:${THING}|playlists?|(?:\\w+ )?lists?|essays?|songs?|beats?|presentations?|slide ?shows?|slides|decks?|e-?mails?|letters?|web ?sites?|models?|videos?|spreadsheets?|sheets?|tables?|reports?|reminders?|budgets?|speech|poems?|stor(?:y|ies)|plans?|recipes?|timers?|quiz)\\b`);
 const THEN_SAID = new RegExp(`\\band (?:then )?${DO} (?:it|them|that|this|me)\\b|\\bthen ${DO}\\b`);
+/** Said of a program of theirs, of what only the screen can tell, or with a second errand: no maker begins such a thing by itself. */
+const ELSEWHERE_TOO = new RegExp(ELSEWHERE.source.replace('|gifs?|animated|animation|code for|template', ''));
+const elsewhere = (text, after = '') => { const t = plain(text); return ELSEWHERE_TOO.test(t) || POINTS.test(after) || THEN.test(after); };
 /** Words that say nothing about what it is for: with these alone the question is still open. */
 const BLANK = /\b(?:really|very|super|nice|cool|new|good|great|awesome|amazing|beautiful|pretty|simple|quick|small|little|big|large|professional|modern|cute|fancy|colou?rful|clean|minimal(?:ist)?|elegant|custom|proper|decent|whole|own|better|different|printable|printed|digital|short|a[2-6]|size|sized|design|designs|ideas|landscape|portrait|square|red|blue|green|yellow|black|white|pink|purple|orange|please|and|or|a|an|one|some|it|to|print|for|me|us|with|in|on|by|today|tomorrow|tonight|something|nothing|maybe|not|too|very|the|my|our|image|quality|high)\b|\d+/g;
 
@@ -187,6 +190,7 @@ function brings(text) {
     if (m) size = typeof name === 'string' ? name : name(m, t);
     if (size) break;
   }
+  size ||= (() => { const p = require('../parts').madeBy(text); return p?.key === 'picture' ? p.size : ''; })(); // a calendar lies on its side, a T-shirt print is square
   if (/^(?:a[2-6]|letter|tabloid|poster)$/.test(size)) {
     if (/\ba ?[2-6] landscape\b|\blandscape (?:a ?[2-6]|format|mode|poster|fl[iy]er)\b|\bin landscape\b|\bsideways\b/.test(t)) size += ' landscape';
   }
@@ -197,4 +201,4 @@ function brings(text) {
   return { size, print, count };
 }
 
-module.exports = { wants, follows, brings, plain };
+module.exports = { wants, follows, brings, plain, elsewhere, MAKE, NEED };

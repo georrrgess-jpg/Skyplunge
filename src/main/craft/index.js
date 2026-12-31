@@ -64,7 +64,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Finder } = require('./find');
-const { partOf } = require('./parts');
+const { partOf, madeBy } = require('./parts');
 const { run } = require('./run');
 
 /** One with handles to move, on the Discover page: that is for ../lab, which draws it as well when it is not there yet. */
@@ -104,10 +104,15 @@ class Craft {
     if (!said.has(text)) {
       if (said.size >= 40) said.clear();
       const plain = String(text).replace(SAVED, '');
-      said.set(text, [...this.tools.values()].filter((t) => t.wants?.(text) || (plain !== text && t.wants?.(plain))));
+      const own = [...this.tools.values()].filter((t) => t.wants?.(text) || (plain !== text && t.wants?.(plain)));
+      // Nobody knows it by his own rules: then by the name of the thing, see ./parts.js.
+      const by = own.length ? null : [plain, text].map((t) => this.product(t)).find((p) => p?.sure);
+      said.set(text, by ? [this.tools.get(by.key)] : own);
     }
     return said.get(text);
   }
+  /** What the table of things says of it: { key, size, sure } or null, see ./parts.js. */
+  product(text) { return madeBy(text, (key) => this.tools.has(key)); }
   /** The tool for a wish that plainly is for one, whether its program is here or not. Named by the user, it is that one. */
   wanted(text) {
     const all = this.wanting(text);
@@ -126,7 +131,7 @@ class Craft {
 
   /** The tool for one part of a larger wish, where less has to be said, see ./parts.js. Only what is here is thought of. */
   part(text) {
-    const own = this.wanted(text), key = own ? '' : partOf(text);
+    const own = this.wanted(text), key = own ? '' : partOf(text, (k) => this.tools.has(k));
     return own || (key && this.there.get(key) ? this.tools.get(key) : null) || null;
   }
 
