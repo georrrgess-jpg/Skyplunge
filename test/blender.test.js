@@ -155,3 +155,19 @@ test('with a real Blender: the live window builds what carries the word, and ref
   assert.match(said[1].error, /not from Bob/);
   assert.match(said[2].error, /os/);
 });
+
+test('with a real Blender: the whole things of the kit stand right, and what hangs a little off is put against it', real, async (t) => {
+  const file = dressed(process.env.BOB_BPY, folder(t)), all = "import bob\nx = 0\nfor f in (bob.donut, bob.burger, bob.fries, bob.sneakers, bob.sword, bob.skateboard, bob.snowman, bob.desk, bob.house, bob.boat, bob.treehouse, bob.building):\n  f(at=(x, 0, 0))\n  x += 12\nbob.robot(1, pose='wave', at=(-3, 0, 0))\nbob.monster(1, at=(-6, 0, 0))\nbob.animal('dragon', 2, at=(-10, 0, 0))\nbob.bike(at=(-13, 0, 0))\nbob.studio()";
+  const a = await direct(file, { mode: 'quick', source: all, samples: 1, sheet: false }, folder(t));
+  assert.equal(a.error, undefined);
+  assert.deepEqual([a.facts.floating, a.facts.flipped, a.facts.empty], [[], [], []]);
+  const off = await direct(file, { source: "import bob\nbob.box((1, 1, 1), at=(0, 0, 1.55), name='Body')\nfor x in (-.4, .4):\n  bob.box((.1, .1, 1), at=(x, 0, .5), name='Leg')\nbob.sphere(.1, at=(0, 0, 2.15), name='Knob')\nbob.studio()", samples: 1, film: false, sheet: false }, folder(t));
+  assert.match(off.notes.join(' '), /did not touch/);
+  assert.deepEqual(off.facts.floating, []);
+});
+
+test('with a real Blender: a campfire that is moved takes its flames and its light along', real, async (t) => {
+  const file = dressed(process.env.BOB_BPY, folder(t));
+  const r = await direct(file, { source: "import bob\nf = bob.campfire(1)\nbob.move(f, to=(5, 0))\nb = bob.bounds(f)\nif b.centre.x < 4.5 or b.size.x > 2:\n  raise ValueError('something stayed behind')\nbob.studio()", samples: 1, film: false, sheet: false }, folder(t));
+  assert.equal(r.error, undefined);
+});

@@ -1,4 +1,5 @@
 import bob
-bob.car('sedan', '#b3141c')
-bob.studio('product')
-bob.camera('three quarter')
+
+car = bob.car('sport', '#c22530')
+bob.outdoor('sunset', ground='wet asphalt')
+bob.camera('three quarter', focus=[car])

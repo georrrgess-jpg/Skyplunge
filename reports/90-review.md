@@ -1,0 +1,65 @@
+# Review of the whole of Bob 9.0 (branch `claude/bob90-engineer`)
+
+Four reviewers looked at one area each, without being told what the authors think: files that 8.3 already had, the making of things with all 13 tools, where sentences go, and settings and privacy. Compared with 8.3 (`5e44ba2f`). Each fault under "wrong and mended" was shown by a test or a run before the mend. No real key was used, and Bob's own model was never asked.
+
+## Wrong and mended, worst first
+**What was sent or kept though it should not be**
+- Keys and passwords in a text or in a program Bob made went to the model with critic mode, flash cards, LaTeX and changes to that program. They are hidden now, and put back in the file. `24f9d5ec`, `3ef77358`, `9e6a598e`
+- "Keep no history" still wrote the critic's verdicts to the disk, and taste was learned from speech not meant for Bob. `24f9d5ec`, `3ef77358`, `7ee65017`
+- A commit, push or Drive upload that was cut off counted as "can simply go on", so it could have been done twice. `a2349bc4`
+- Copies of the user's files stayed in the temp folder after a crash. `24f9d5ec`
+
+**What did something else than was said**
+- "Yes" to an approval ran a half-heard sentence instead, when "was that for me?" was showing. `264f3b94`
+- **The rest of a wish was lost without a word**: "do the table again every Monday and email it to Dana" left out the mail. The joined code asks skills "only for practice", and skills that say nothing to that counted as having heard everything. Many files leave early like this. `75489502`
+- "To Jonas and Mira, no, just Mira" reached the model as "not to be done: Mira". `3dc8d34b`
+- After something was made, everyday sentences ("turn the music up", "make this a heading") began a paid change of that thing: 105 of about 1,300 tried. `41e7ef1d`, `48ec8554`, `1656e57e`
+- "Now add a hat" changed the older thing instead of the one in the making. `77c5fed7`
+- "Close that tab, no, the other one" closed all the others. With several open Bob asks which one. `cbc9e0cb`, `01ae9e05`
+
+**What was lost or stopped working**
+- One damaged entry in the list of made things left Bob deaf to every sentence. `ad92be20`
+- A good first version was lost when the net, the limit or the disk failed in round two; a full disk left half things behind. `8a1abac8`
+- A link to another site ended the browser part of a job as if the user had said no. `0b23983f`
+- A taught job with a step left out went to the model. `b57e1b22`
+- Two commands were called `cite`, so an essay's list of sources failed. Now `cite` and `reference`. `9e9b1b96`, `75489502`
+- Several recordings as separate files always failed (`e0ca5b65`). Nonsense from the model froze Bob for up to 15 seconds (`704bb8d0`).
+- Results were told up to 6 minutes late, or too early. `f6a6d181`
+
+**What cost more than it should**
+- A way that had proven itself went to the model again when the wish had "both" or "all" in it. `75489502`
+- "Disk full" went back to the model five times, paid each time. `2392ff6b`
+- One wish became two jobs: "a presentation, 8 slides, with notes", "a beat and make it an MP3", "analyze sales.xlsx and tell me what stands out". `a4dbdf06`, `c5ffc11b`
+- Seven kinds of sentences that 8.3 did by itself went to the model. `92a52933`
+
+**Smaller**: a false warning about an attachment (`e6bb690b`), "put the essay into Word" when the essay was worked over or made into slides (`75489502`), "model of bicycle gears" (`204a6557`), about nine more in the making of things.
+
+## Shown, for the owner to decide
+- **Critic mode is on by default.** People who come from 8.3 pay for at least one more request on longer texts, and more rounds on things that are made.
+- With "keep no history" the Studio still writes the wish into `craft/made.json` and `craft/looks.json`, and keeps the list of code projects.
+- During an open approval "Who is it going to?" was answered in 8.3. Now: "Was that an answer? Say yes or no."
+- 60,000 backticks in an answer hold Bob for about 2.7 seconds.
+- `fz1.json`, `fz22.json`, `fz333.json`, `fz4444.json` and `fz5.json` in the main folder are left-over test music, used nowhere. They came with `624733a2`. Not deleted, as they are not ours.
+
+## Suspected, not shown
+- "Only your search words go to those sites" is said only after the first search in the catalogues.
+- "1.234" in a number box is typed as it stands; a German user may mean 1234.
+- On Windows: a program's children that outlive the stop, a thing titled "CON", time asleep counted against a tool's limit.
+
+## Matters of taste
+- After something was made, "make the song louder", "remove the background" or "add the date" go to the PC, not to that thing.
+- "A game about circuits" goes to the circuit tool. "Check my deck" and "what is due in Canvas?" need the right window in front.
+
+## Looked at and fine
+- A profile from 8.3 opens in 9.0 and again in 8.3 with nothing lost. "Ask before every step" holds.
+- About 3,900 sentences compared side by side with 8.3. No two skills share a place in the order.
+- A kept test sends 415 sentences through all of Bob (`test/review-routes.test.js`, under a minute).
+
+## Not checked
+- Real Windows, Office and browsers, and what the real model answers. There was no Windows run after these mends.
+- Hidden instructions in files were only looked for by reading. Connections that hang, and quitting Bob while a program runs, were not tried.
+- "Ask before every step" was not tried tool by tool, nor a change of key in the middle of a job.
+- Most of the guides in `know/`, parts of `crew/` and the CSS were only skimmed.
+
+## Tests
+NUMBERS

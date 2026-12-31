@@ -13,7 +13,7 @@ NOTE = {}
 
 def clear():
   NOTE.clear()
-  NOTE.update(light=None, camera=None, extra=[], turn=None, fly=None, look=None)
+  NOTE.update(light=None, camera=None, extra=[], tied={}, turn=None, fly=None, look=None)
 
 
 clear()
@@ -40,14 +40,21 @@ SKIES = {  # sun height, sun strength, sun colour, size of the sun, zenith, hori
 def studio(mood='soft', floor=None, wall=True):
   """Light and backdrop of a photo studio. mood: soft, product, warm, cool, dramatic, dark, colorful. floor: a colour or material, False for none."""
   mood = {'bright': 'soft', 'white': 'product', 'clean': 'product', 'neutral': 'soft', 'colourful': 'colorful', 'cosy': 'warm', 'night': 'dark'}.get(mood, mood)
+  if mood in SKIES:  # what somebody means who asks for a studio of that name
+    return outdoor(mood, ground=floor)
   if mood not in STUDIO:
     raise ValueError(f'mood is one of {", ".join(STUDIO)}')
+  wood = {'oak': '#b98d5c', 'wood': '#b98d5c', 'walnut': '#6b4630', 'pine': '#d9b37c', 'birch': '#dcc096', 'cherry': '#94532f', 'teak': '#9a673c', 'mahogany': '#6d3323'}.get(floor) if isinstance(floor, str) else None
+  if wood:  # the grain of one board would be as wide as the room
+    from .materials import make as made
+    floor = made('planks', wood)
   NOTE['light'] = ('studio', mood, floor, wall)
 
 
 def outdoor(time='noon', sun=None, ground=None, clouds=0.35):
   """Sun and sky. time: noon, morning, sunset, overcast, night, space. sun: the side it comes from in degrees, 0 is behind the viewer, 90 right.
   ground: a material for a wide plain, such as 'grass'; leave it out when there is a terrain."""
+  time = {'day': 'noon', 'midday': 'noon', 'sunny': 'noon', 'sunrise': 'morning', 'dawn': 'morning', 'evening': 'sunset', 'dusk': 'sunset', 'golden hour': 'sunset', 'cloudy': 'overcast', 'rain': 'overcast', 'rainy': 'overcast', 'midnight': 'night'}.get(time, time)
   if time not in SKIES:
     raise ValueError(f'time is one of {", ".join(SKIES)}')
   NOTE['light'] = ('outdoor', time, sun, ground, clouds)
@@ -65,6 +72,7 @@ def camera(view='three quarter', lens=None, fill=0.82, focus=None, blur=0.0, tur
   """Where it is seen from. The distance is worked out so that all of it is in the picture. view: front, three quarter, side, back, top,
   low, hero, iso, high, portrait, or (degrees around from the front, degrees up). fill: how much of the picture it takes.
   focus: only these things; blur 0 to 1: soft background; follow: goes along with this thing when it moves."""
+  view = {'front right': 'three quarter', 'perspective': 'three quarter', '3/4': 'three quarter', 'front left': (-35, 16), 'close': 'portrait', 'close up': 'portrait', 'wide': 'three quarter', 'bird': 'high', 'above': 'high'}.get(view.lower().replace('-', ' ').replace('_', ' '), view) if isinstance(view, str) else view
   if isinstance(view, str) and view.lower().replace('-', ' ').replace('_', ' ') not in VIEWS:
     raise ValueError(f'view is one of {", ".join(VIEWS)}, or two angles')
   a = VIEWS[view.lower().replace('-', ' ').replace('_', ' ')] if isinstance(view, str) else tuple(view)
@@ -84,6 +92,22 @@ def fly(views, seconds=6):
 def light(kind='area', at=(0, 0, 2), to=None, power=1.0, size=0.5, color='white'):
   """A light of its own besides the general one. power 1 lights well what is near; kind: area, point, spot. to: where it shines."""
   NOTE['extra'].append((kind, vec(at), vec(to) if to is not None else None, power, size, color))
+
+
+def carry(thing):
+  """The light that was asked for last belongs to this thing and goes where it is moved."""
+  NOTE['tied'][len(NOTE['extra']) - 1] = (thing, base.world(thing).inverted())
+
+
+def _carried(i, at, to):
+  if i in NOTE['tied']:
+    thing, was = NOTE['tied'][i]
+    try:
+      m = base.world(thing) @ was
+      return m @ at, m @ to if to is not None else None
+    except ReferenceError:  # the thing was joined to another or taken away
+      pass
+  return at, to
 
 
 def exposure(stops=0.0, contrast=None):
@@ -250,7 +274,8 @@ def build(ratio=4 / 3, live=False):
   az = c['angle'][0]
   kind, *how = NOTE['light']
   {'studio': _studio, 'outdoor': _outdoor, 'interior': _interior}[kind](b, R, az, *how)
-  for kind, at, to, power, size, color in NOTE['extra']:
+  for i, (kind, at, to, power, size, color) in enumerate(NOTE['extra']):
+    at, to = _carried(i, at, to)
     if kind == 'window':
       evening = NOTE['light'][0] == 'interior' and NOTE['light'][1] != 'day'
       _lamp('Window light', 'AREA', at, to, (90 if not evening else 12) * power, size, '#fff3df' if not evening else '#8fb0ff')
@@ -428,6 +453,13 @@ def _outdoor(b, R, az, time, sun, ground, clouds):
   o.location = _around(b, R, a, high, 5)
   o.rotation_euler = (b.centre - o.location).to_track_quat('-Z', 'Y').to_euler()
   o['bob_light'] = True
+  if time == 'space':  # there is no sky that brightens the side in shadow, and half of a ship would be black
+    l = bpy.data.lights.new('Fill', 'SUN')
+    l.energy, l.color, l.angle = 1.5, rgb('#b8ccff'), math.radians(20)
+    o = base.link(bpy.data.objects.new('Fill', l))
+    o.location = _around(b, R, az + 28, 34, 5)
+    o.rotation_euler = (b.centre - o.location).to_track_quat('-Z', 'Y').to_euler()
+    o['bob_light'] = True
   if ground:
     _plain(b, R, ground, low)
 

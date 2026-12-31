@@ -79,7 +79,8 @@ const more = [
 const CITING = 'refs.bib lies there already: do not write it, only name it (\\bibliographystyle{…} with \\bibliography{refs} and natbib, or \\addbibresource{refs.bib} with \\printbibliography and biblatex, style as they asked: APA is biblatex style=authoryear, natbib plainnat or apalike; numbers are plain, unsrt or IEEEtran). Cite only these keys, and only for what the abstract or title supports; never quote words that you do not see. Its keys: ';
 
 // --- beforehand -------------------------------------------------------------------------------------------------
-const safeName = (n) => { const { name, ext } = path.parse(n); return `${name.normalize('NFKD').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'picture'}${ext.toLowerCase()}`; };
+// The same names as in ../inputs.js: two spellings of one picture, and the text asks for the one that is not there.
+const safeName = (n) => { const { name, ext } = path.parse(n); return `${name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'picture'}${ext.toLowerCase()}`; };
 let scholar = null; // for tests
 
 async function prepare({ ctx, request, project, after = [], signal, step = () => {} }) {
@@ -175,7 +176,7 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
   if (open.length) tells.push(`Only you can fill in: ${open.slice(0, 8).join(', ')}${open.length > 8 ? ` and ${open.length - 8} more` : ''}. They stand in double brackets.`);
   if (p.cites.length && ready.works?.length) tells.push(`I found the ${p.cites.length === 1 ? 'source' : `${p.cites.length} sources`} in open catalogues; only the search words went there. I know their abstracts at most, so read them before you hand it in.`);
   return {
-    files, pictures, tells, notes: made ? [] : [lacking ? `It was not made into a PDF, as their TeX lacks ${lacking}.` : 'It was not made into a PDF, as there is no TeX here.'], look: p, warnings: made?.warnings || [], pages: made?.pages || 0, open, kind: options.kind,
+    files, pictures, tells, ...(!made && { unseen: true }), notes: made ? [] : [lacking ? `It was not made into a PDF, as their TeX lacks ${lacking}.` : 'It was not made into a PDF, as there is no TeX here.'], look: p, warnings: made?.warnings || [], pages: made?.pages || 0, open, kind: options.kind,
     facts: { ...(made ? { pages: made.pages } : {}), words: p.words, ...(p.cites.length ? { sources: p.cites.length } : {}), ...(p.labels.some((l) => /^fig/i.test(l)) ? { figures: p.labels.filter((l) => /^fig/i.test(l)).length } : {}) },
   };
 }

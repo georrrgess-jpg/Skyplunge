@@ -27,6 +27,8 @@ const GO_ON = new RegExp(`^${HEY}(?:resume|unpause|continue|carry on with|go on 
 const STOP = new RegExp(`^${HEY}(?:stop|cancel|drop|forget|abort|kill|scrap) ${NAMED}$`, 'i');
 const SOONER = new RegExp(`^${HEY}(?:do |start |finish )?${NAMED} (?:first|before the (?:others?|rest)|is (?:more|most) (?:important|urgent))$`, 'i');
 const RETRY = new RegExp(`^${HEY}(?:(?:re)?try|have another go at|give) (?:(?:it|that) (?:again|another (?:go|try))|${NAMED} (?:again|once more|another (?:go|try)))$`, 'i');
+/** What they stopped a moment ago, and want after all. */
+const AFTER_ALL = new RegExp(`^${HEY}(?:(?:actually|no|wait|sorry|never ?mind|hmm)[, ]+)*(?:(?:make|build|do|draw|write|start|create) (?:it|that)(?: again| anyway| after all)+|(?:go on|carry on|continue)(?: with (?:it|that))?(?: please)?|(?:the )?same again)$`, 'i');
 const KEEP = new RegExp(`^${HEY}(?:save|open|put|turn|export|make|get|give me|show me|store|keep|download) (?:me )?(?:(that|it|this)(?: (?:report|one))?|(?:the|that|this|my|your) (.+?)) (?:as|in|into|to)(?: (?:a|an|my|the))? ?(?:(?:microsoft |ms )?(word|excel|powerpoint)(?: (?:document|doc|file|sheet|workbook|spreadsheet))?|(document|doc|spreadsheet|sheet|workbook|pdf|text file))(?: (?:file|document))?(?: for me)?$`, 'i');
 const MAKE = new RegExp(`^${HEY}(?:make|create|give me|get me)(?: me)? (?:an? |my )?(?:(?:microsoft |ms )?(word|excel)(?: (?:document|doc|file|sheet|workbook|spreadsheet))|(document|doc|spreadsheet|workbook|pdf|text file)) (?:of|out of|from|with) (?:(that|it|this)|the (results?|report|research|comparison|findings))(?: for me)?$`, 'i');
 const TELL = /^(?:(?:ok(?:ay)?|hey|and|so|now|bob|please|can you|could you)[, ]+)*(?:tell|ask) (?:the |that )?(.+?) (?:job|task|one|search|research)(?: to)?[, ]+(.+)$/i;
@@ -50,7 +52,7 @@ const STUDY = new RegExp(`^${HEY}(?:i(?:'d| would) like you to |i (?:want|need) 
 // Something that is here, that was talked about, or that has to be done with it afterwards is not for the web alone.
 const HERE = /\b(?:this|that|these|those|it|them|here|ours?|my|mine|your?|we|ones?|others?|last|latter|screen|page|tab|window|files?|folders?|documents?|docs?|(?:spread)?sheets?|slides?|inbox|calendar|clipboard|meeting|attached|selected|open|click|excel|word|powerpoint|outlook)\b|[,;]? (?:and|then|,) (?:then |also )?(?:e-?mail|send|put|save|book|buy|order|add|schedule|post|text|call|message|print|remind|upload|fill|set|play|type|paste|insert|draw|show|make|create|build)\b/i;
 
-const plain = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/,? (?:please|bob|thanks|thank you)$/i, '').trim();
+const plain = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|bob|thanks|thank you)$/i, '').trim();
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** How many things to do are in these words: "sort my downloads, find a hotel and write a letter" has three. */
@@ -85,6 +87,7 @@ function read(text) {
   if (as) return { act: 'save', name: keep[2] || '', this: /^this$/i.test(keep[1] || ''), told: !!keep[1] || (!made && /\b(?:that|this) (?:table|list|summary|answer)\b/i.test(keep[0])), as };
   const retry = RETRY.exec(t);
   if (retry) return { act: 'again', name: !retry[1] || /^(?:it|that)$/i.test(retry[1]) ? '' : retry[1] };
+  if (AFTER_ALL.test(t)) return { act: 'again', name: '', stopped: true };
   for (const [act, re] of [['first', SOONER], ['pause', HOLD], ['resume', GO_ON], ['drop', STOP]]) {
     const m = re.exec(t);
     if (m) return about(act, m);
@@ -108,7 +111,8 @@ function meant(name, jobs) {
   const score = (j) => {
     const title = words(j.title).map(stem), all = words(`${j.title} ${j.text}`).map(stem);
     if (!want.every((w) => all.includes(w))) return 0;
-    return 1 + want.filter((w) => title.includes(w)).length;
+    const was = words(/^(.+?) into /i.exec(j.title)?.[1] || '').map(stem); // “essay into slides” is slides, and the essay itself comes before it
+    return 1 + want.filter((w) => title.includes(w)).length - (want.every((w) => was.includes(w)) ? 0.5 : 0);
   };
   const rated = jobs.map((j) => ({ j, s: score(j) })).filter((r) => r.s).sort((a, b) => b.s - a.s);
   return rated.length && rated[0].s > (rated[1]?.s || 0) ? rated[0].j : null;

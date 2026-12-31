@@ -144,8 +144,18 @@ def euler(rot):
   return Euler([math.radians(a) for a in rot], 'XYZ')
 
 
+def seat(on):
+  """Where one sits on it, in the world, if it is made for that."""
+  o = on[0] if isinstance(on, (list, tuple)) and len(on) == 1 else on
+  s = o.get('bob_seat') if isinstance(o, bpy.types.Object) else None
+  return world(o) @ Vector(s) if s is not None else None
+
+
 def level(on):
-  return bounds(on).top if not isinstance(on, (int, float)) else float(on)
+  if isinstance(on, (int, float)):
+    return float(on)
+  s = seat(on)
+  return s.z if s is not None else bounds(on).top
 
 
 def link(o):

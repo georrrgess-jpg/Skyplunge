@@ -11,6 +11,8 @@ const LISTED = new Set([T.item, T.tree, T.row, 50035]);
 const EMPTY = new Set([0, T.words, T.doc, 50006, 50025, 50026, 50032, 50033, T.bar]); // text, pictures, panes: pressing them mostly does nothing
 const NAMED_BOX = new Set([T.edit, T.drop, 50016]);
 const SHEETS = /^(?:excel|soffice\S*|calc|et)$/;
+const FILES = /^explorer(?:\.exe)?$/i;
+const plainly = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 80);
 const ADDRESS_BOX = /\b(?:address and search|search or enter address|enter address|address bar|adress- und suchleiste|barre d.adresse|barra de direcciones)\b/i;
 const TO_ADDRESS = /^(?:ctrl\+l|alt\+d|f6|ctrl\+t)$/;
 const UNDO = /^(?:ctrl\+z|alt\+backspace)$/, LEAVE = /^(?:alt\+left|browserback|ctrl\+w|ctrl\+f4|alt\+f4)$/, BACK_NAME = /^(?:back|go back|close|cancel|close tab)$/i;
@@ -256,6 +258,14 @@ class Distiller {
       this.put(`set ${boxName(name)}: ${escape(nameFor(next.name))}`, { text: nameFor(next.name), field: name, choice: true, hints: [...(a.hints || []), ...(next.hints || [])] });
       return i + 2;
     }
+    // The open list of a web page is a window of its own that says nothing. What stands in the box afterwards was chosen.
+    const chosen = a.type === T.drop && name && this.chosen(a, i);
+    if (chosen) {
+      this.put(`set ${boxName(name)}: ${escape(chosen)}`, { text: chosen, field: name, choice: true, hints: a.hints || [] });
+      let end = i + 1;
+      while (this.acts[end] && ((this.acts[end].k === 'click' && (EMPTY.has(this.acts[end].type) || !this.acts[end].name)) || (this.acts[end].k === 'text' && !this.acts[end].whole && (!this.acts[end].field?.name || this.acts[end].field.name === a.name)) || /^(?:up|down|enter|home|end)$/.test(combo(this.acts[end])))) end++;
+      return end;
+    }
     if (!name) return this.eye(`Click ${this.what(a)}`, a);
     if ((a.type === T.check || a.type === T.radio) && a.on !== undefined && !(a.type === T.radio && a.on)) return this.put(`set ${boxName(name)}: ${a.on ? 'off' : 'on'}`), i + 1;
     if (a.double && LISTED.has(a.type)) {
@@ -299,10 +309,24 @@ class Distiller {
     return i + 1;
   }
 
+  /** What a drop-down shows after it was opened, if that is something else than before. */
+  chosen(a, i) {
+    const shows = (x) => x.was?.items?.find((it) => it.type === T.drop && plainly(it.name) === plainly(a.name))?.value?.trim(), before = shows(a);
+    let now = '';
+    for (const x of this.acts.slice(i + 1)) {
+      if (x.k === 'screen' || (x.k === 'click' && x.type === T.drop && x.name === a.name)) break; // opened once more: the later one counts
+      if (x.was) now = shows(x) || now;
+    }
+    return now && now !== before && now.length <= 80 ? now : '';
+  }
+
   copy(a, i) {
     // What was selected for it goes along: it only matters if the text is wanted again, and then it is asked about.
     while (this.steps.at(-1) && /^key ctrl\+a$/.test(this.steps.at(-1).line)) this.steps.pop();
-    if (a.cut) this.put('key ctrl+x');
+    // Files that are copied leave no words behind; the same two keys do it again.
+    const files = !a.text && FILES.test(this.screen?.exe || '');
+    if (a.cut || files) this.put(a.cut ? 'key ctrl+x' : 'key ctrl+c');
+    if (files) this.carried = true;
     (this.copies ||= []).push({ text: a.text, title: this.screen?.title || '', at: this.steps.length });
     return i + 1;
   }
@@ -310,6 +334,7 @@ class Distiller {
   paste(a, i, went) {
     if (a.secret) return this.yours(a, i);
     const from = (this.copies || []).findLast((c) => c.text && c.text === a.text);
+    if (!a.text && this.carried && FILES.test(this.screen?.exe || '')) { this.put('key ctrl+v'); return i + 1; }
     if (!a.text) return this.eye(`Paste what belongs in ${a.field?.name ? `“${nameFor(a.field.name)}”` : 'there'}; what it was when it was shown can’t be told`, a);
     return this.text({ ...a, k: 'text', copied: from ? from.title || 'another window' : 'the clipboard' }, i, went);
   }
@@ -486,4 +511,4 @@ function settle({ lines, gaps }, answers = {}, { soft = false } = {}) {
   return { lines, params: params.sort((a, b) => order(a) - order(b)) };
 }
 
-module.exports = { distil, settle, tidy, lasting, open, keyOf, labelFor };
+module.exports = { questionFor, distil, settle, tidy, lasting, open, keyOf, labelFor };
