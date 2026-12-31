@@ -13,7 +13,7 @@ test.before(() => {
 });
 test.after(() => browser?.close());
 
-const CALM = /^(?:tasks|widget|teach|video)-/;
+const CALM = /^(?:tasks|widget|teach|video|guide)-/;
 const GOES_ON = /-(?:delete|clear|job-.*|rings)$/; // a clock or the time to undo runs on in it
 const PASSES = /-(?:job-ends|look|look-ends)$/; // a card goes over the others to its new place, a sheet is uncovered row by row
 const names = Object.keys(CASES).filter((n) => CALM.test(n));

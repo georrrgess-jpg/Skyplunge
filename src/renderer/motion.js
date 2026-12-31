@@ -688,6 +688,8 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
         if (!n || leaving.some((l) => l?.node === g.node)) continue;
         const lay = g.lay.get(n.el), was = seen(n.id), hung = hangs(n.el), wide = hung * old.get(n.id).w;
         const from = { x: was.x + wide - lay.x - hung * lay.w, y: was.y - lay.y, s: 0 }, to = { x: n.x - lay.x + hung * (n.w - lay.w), y: n.y - lay.y, s: 0 };
+        const r = root.contains(g.node) && [...now.values()].find((r) => r.el === root), at = r && old.has(r.id) && (g.lay.get(root) || seen(r.id)); // when all of it goes somewhere, they lie on that already
+        if (at) for (const k of ['x', 'y']) from[k] -= seen(r.id)[k] - at[k], to[k] -= r[k] - at[k];
         if (['x', 'y'].some((k) => !small(from[k]) || !small(to[k]))) travel(g.node, from, { to: { ...to, y: to.y + g.y }, by });
       }
       quieten(calmed, by.time);

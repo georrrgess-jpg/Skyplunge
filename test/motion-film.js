@@ -60,6 +60,8 @@ function clockAndEyes() {
   };
   const ids = new WeakMap(), like = (s) => s.replace(/\d/g, '0');
   let count = 0, last = {};
+  /** How far apart, in the page or on the card that carries them: what stands still on a card that travels has not gone anywhere. */
+  const apart = (a, b) => Math.min(Math.abs(a.x - b.x) + Math.abs(a.y - b.y), Math.abs(a.x - a.on.x - b.x + b.on.x) + Math.abs(a.y - a.on.y - b.y + b.on.y));
   window.film = {
     hold: () => hold(),
     freeze() { at = real.now(); frozen = true; hold(null); last = {}; },
@@ -91,18 +93,19 @@ function clockAndEyes() {
         if (!ids.has(el)) ids.set(el, ++count);
         const cls = String(el.className?.baseVal ?? el.className).trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.');
         const kind = el.tagName.toLowerCase() + (el.id ? `#${el.id}` : ''), text = own(el);
-        const one = { ...v, el: () => el, box, kind, text, name: `${kind}${cls && `.${cls}`}${text && ` “${text.slice(0, 24)}”`}` };
+        const on = el.closest('[data-leaving]')?.getBoundingClientRect();
+        const one = { ...v, on: { x: on?.x || 0, y: on?.y || 0 }, el: () => el, box, kind, text, name: `${kind}${cls && `.${cls}`}${text && ` “${text.slice(0, 24)}”`}` };
         if (el.closest('.parting')) {
           one.copy = text.length < 2; // a figure that rolls
           if (!last[ids.get(el)]) { copies.push([el, one]); continue; }
         } else if (!last[ids.get(el)]) { // drawn anew where it stood: nobody sees that
-          const same = Object.entries(last).find(([id, l]) => !seen[id] && !l.taken && l.kind === kind && like(l.text) === like(text) && Math.abs(l.x - one.x) + Math.abs(l.y - one.y) < 3 && !document.contains(l.el()));
+          const same = Object.entries(last).find(([id, l]) => !seen[id] && !l.taken && l.kind === kind && like(l.text) === like(text) && apart(l, one) < 3 && !document.contains(l.el()));
           if (same) (same[1].taken = true), ids.set(el, +same[0]);
         }
         seen[ids.get(el)] = one;
       }
       for (const [el, one] of copies) {
-        const was = Object.entries(last).find(([id, l]) => (!seen[id] || seen[id].text !== l.text) && l.kind === one.kind && l.text === one.text && !l.taken && Math.abs(l.x - one.x) + Math.abs(l.y - one.y) < 24);
+        const was = Object.entries(last).find(([id, l]) => (!seen[id] || seen[id].text !== l.text) && l.kind === one.kind && l.text === one.text && !l.taken && apart(l, one) < 24);
         if (was && !seen[was[0]]) ids.set(el, +was[0]);
         one.copy = !was || ids.get(el) !== +was[0] || one.copy; // the words that something had which is still there
         seen[ids.get(el)] = one;

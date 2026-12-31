@@ -16,9 +16,10 @@ function resting(panel, fn) {
  * @param panel its look is drawn by an element of its own, which this puts in: give it with .sheet-glass in the style sheet
  * @param o.rows, o.frame, o.key, o.row as for flows() in motion.js  @param o.scroll the box in it that scrolls when there is too much.
  *   As long as all of it fits, the class "loose" lets it cut nothing off that is still on its way
- * @param o.moves it also goes to other places, and then as a whole. What is in it is seen no further than its glass reaches
+ * @param o.moves it also goes to other places, and then as a whole. What is in it is seen no further than its glass reaches,
+ *   but for what is o.free
  */
-export function sheet(panel, { scroll = null, moves = false, ...how }) {
+export function sheet(panel, { scroll = null, moves = false, free = () => false, ...how }) {
   const works = typeof panel.animate === 'function', glass = document.createElement('i');
   glass.className = 'sheet-glass rim';
   glass.setAttribute('aria-hidden', 'true');
@@ -75,7 +76,7 @@ export function sheet(panel, { scroll = null, moves = false, ...how }) {
         round = cornersOf(glass);
         unstretch(glass);
         const off = old && Object.fromEntries(SIDES.map((k) => [k, (moves && 'xy'.includes(k) ? 0 : old[k] - now[k]) + (on?.[k] || 0)]));
-        const parts = moves ? [...panel.children].filter((k) => k !== glass && !k.classList.contains('parting')).map((k) => [k, rectOf(k)]) : [];
+        const parts = moves ? [...panel.children].filter((k) => k !== glass && !k.classList.contains('parting') && !free(k)).map((k) => [k, rectOf(k)]) : [];
         inside.go({ by, ...o });
         if (!off || !stretch(glass, now, off, on, { by, corners })) return;
         const layer = panel.querySelector(':scope > .parting');

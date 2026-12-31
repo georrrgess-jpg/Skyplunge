@@ -47,7 +47,7 @@ const card = (kind, more) => `tell('signs:card', ${json({ id: kind, kind, ...mor
 
 const PAGES = {
   tasks: { size: [420, 640], over: 'section#panel' }, widgets: { size: [900, 460] }, teach: { size: [420, 520], over: 'section#panel' }, video: { size: [420, 560], over: 'section#panel' },
-  overlay: { size: [900, 520] }, canvas: { size: [1200, 760], ignore: '.aurora, .aurora *' }, 'writing-card': { size: [420, 380] },
+  overlay: { size: [900, 520], ignore: '#veil, .veil, .glint, .wave' }, canvas: { size: [1200, 760], ignore: '.aurora, .aurora *' }, 'writing-card': { size: [420, 380] },
 };
 /** name: [page, before, change, { again: [picture, change] }] */
 const CASES = {
