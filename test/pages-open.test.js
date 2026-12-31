@@ -72,12 +72,13 @@ Object.assign(globalThis, {
   requestAnimationFrame: () => 1, cancelAnimationFrame() {}, IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, ResizeObserver: class { observe() {} disconnect() {} }, OffscreenCanvas: class extends El { constructor() { super('canvas'); } },
 });
 
+const PAGES = require('fs').readdirSync(require('path').join(__dirname, '../src/renderer/home')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)); // as home.js hands them to each page
 /** Opens a page. `say` are the answers of its part, and what it was asked is in `asked`. */
 async function open(t, name, say) {
   const ui = await import(at('home/kit.js')), { mount } = await import(at(`home/${name}.js`)), el = new El('div'), asked = [], ears = [];
   const give = (what, data) => (typeof say[what] === 'function' ? say[what](data) : structuredClone(say[what] ?? null));
   doc.body.append(el);
-  const leave = await mount(el, { call: async (what, data) => (asked.push([what, data]), give(what, data)), on: (fn) => ears.push(fn), ui, go() {}, ask: async () => null });
+  const leave = await mount(el, { call: async (what, data) => (asked.push([what, data]), give(what, data)), on: (fn) => ears.push(fn), ui, go() {}, ask: async () => null, pages: PAGES });
   await new Promise((r) => setTimeout(r, 5));
   t.after(() => leave?.());
   const button = (words) => el.all().find((e) => e.tag === 'button' && e.textContent === words);
