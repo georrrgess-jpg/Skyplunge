@@ -255,6 +255,21 @@ def _big_tree(o):
   return BIG[key]
 
 
+def _sit(things, on):
+  """What was made in the middle of a sofa, or on its back, goes to the front of the seat. What stands to the left stays left."""
+  s = base.seat(on)
+  if s is None:
+    return False
+  b, m = bounds(things), base.world(on[0] if isinstance(on, (list, tuple)) else on)
+  c = m.inverted() @ b.centre
+  half = bounds(on).most / 2 - 0.2
+  if abs(c.x) > half or abs(c.y) > 0.6:
+    return False
+  q = m @ Vector((c.x, -0.17, 0))
+  move(things, (q.x - b.centre.x, q.y - b.centre.y, s.z - b.bottom))
+  return True
+
+
 def rest(things, on=0.0, at=None):
   """Lets it down until it lies on something: a height or another thing, also a hilly one. at: (x, y) of its middle."""
   objs = flat(things)
@@ -264,6 +279,8 @@ def rest(things, on=0.0, at=None):
   b = bounds(objs)
   if isinstance(on, (int, float)):
     move(objs, (0, 0, on - b.bottom))
+    return things
+  if at is None and _sit(objs, on):
     return things
   ground, best = _tree_of(on), None
   high = bounds(on).top + 1 + b.size.z
@@ -280,6 +297,8 @@ def rest(things, on=0.0, at=None):
 def stick(things, onto, way=(0, 0, -1), sink=0.0):
   """Moves it along `way` until it touches the other, and `sink` deeper: buttons, handles, eyes that must not float."""
   d, other = vec(way).normalized(), _tree_of(onto)
+  if d.z < -0.99 and _sit(things, onto):
+    return things
   best, far = None, d * bounds(onto).most * 4
   for p in base.corners(things, 300):
     hit = other.ray_cast(p - far, d)

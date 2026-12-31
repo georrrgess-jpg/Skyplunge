@@ -62,4 +62,11 @@ async function below(file, n, parts) {
 /** The number of the first free row. */
 async function next(file) { const t = await table(file).catch(() => null); return t ? t.rows.length + 2 : 0; }
 
-module.exports = { below, next, table, columns, given, origin, LIST, name: (f) => path.basename(f) };
+/** What a cell is about: the word at the left of its row, where the first column holds words. */
+async function beside(file, column, n) {
+  if (/^a$/i.test(column)) return '';
+  const t = await table(file).catch(() => null), side = t && (n === 1 ? t.head : t.rows[n - 2])?.[0];
+  return side && /\p{L}{2}/u.test(side) && side.length <= 40 ? side : '';
+}
+
+module.exports = { beside, below, next, table, columns, given, origin, LIST, name: (f) => path.basename(f) };

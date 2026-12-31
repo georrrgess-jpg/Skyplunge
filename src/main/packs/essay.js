@@ -27,7 +27,7 @@ const pack = (module.exports = {
 - Sources: open and \`read\` each one you cite. Never one you have not opened, never a made-up author, page or quotation. Quote word for word from what you read; give a page only if you saw it.
 - \`write\` section by section into the same document, each once, headings only where the kind has them. It is compared by itself, no need to read it back. A claim, its evidence, what follows from it; the counter-argument taken seriously.
 - Their own voice: go by what they have written or told you. Leave what only they can know to them and say so.
-- \`cite STYLE author=Last, First; ...\` for each source: \`cite mla author=Baron, Naomi S. & Lee, Ann; title=...; container=Journal, site or book it is in; editor=; edition=; volume=; number=; publisher=; date=2013-01-15; pages=; doi=; url=; accessed=\`. STYLE: ${Object.keys(STYLES).join(', ')}. A group has no comma. What \`reference\` has found is noted by itself. At the end \`citelist\` writes the finished list with its heading, on a new page.
+- \`cite STYLE author=Last, First; ...\` for each source: \`cite mla author=Baron, Naomi S. & Lee, Ann; title=...; container=Journal, site or book it is in; editor=; edition=; volume=; number=; publisher=; date=2013-01-15; pages=; doi=; url=; accessed=\`. STYLE: ${Object.keys(STYLES).join(', ')}. A group has no comma. What was cited by its number is noted, too. At the end \`citelist\` writes the finished list with its heading, on a new page.
 - Length, citations against list, quotations and leftovers are checked before \`done\`.`,
   ops: {
     cite: {

@@ -2,7 +2,9 @@
 patterns is set at the end by the size of the thing, see fit(), so that a mug and a house both look right."""
 import math
 
+import bmesh
 import bpy
+from mathutils import Vector
 
 from . import base
 from .base import rgb
@@ -485,8 +487,9 @@ def color_of(m):
   return tuple(m.diffuse_color[:3]) if m else rgb('#b0b0b0')
 
 
-def paint(things, mat, where=None, **k):
-  """Gives things a material: a name ('oak'), a colour or one from mat(). where(centre, normal) picks only some faces, in the world."""
+def paint(things, mat, where=None, clean=True, **k):
+  """Gives things a material: a name ('oak'), a colour or one from mat(). where(place, normal) picks only a part, in the world: on round
+  things the faces are cut along the border, so that it is a clean line; clean=False takes whole faces."""
   m = make(mat, **k)
   for o in base.meshes(things):
     if where is None:
@@ -504,16 +507,248 @@ def paint(things, mat, where=None, **k):
       if i < 0:
         o.data.materials.append(m)
         i = len(o.data.materials) - 1
-      for f in o.data.polygons:
-        if where(w @ f.center, (r @ f.normal).normalized()):
-          f.material_index = i
+      picked = [bool(where(w @ f.center, (r @ f.normal).normalized())) for f in o.data.polygons]
+      if not any(picked) and not len(picked):
+        continue
+      if clean and _can_cut(o, picked):
+        test = lambda p, n: bool(where(w @ p, (r @ n).normalized()))
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        for f, yes in cut_along(bm, test, picked):
+          if yes:
+            f.material_index = i
+        bm.to_mesh(o.data)
+        bm.free()
+        o.data.update()
+      else:
+        for f, yes in zip(o.data.polygons, picked):
+          if yes:
+            f.material_index = i
   return things
+
+
+def _can_cut(o, picked):
+  """Only what is one of a kind, smooth and not bent by something else can get new points without a surprise."""
+  me = o.data
+  if me.shape_keys or me.users > 1 or any(x.type != 'BEVEL' for x in o.modifiers) or len(picked) > 300000 or not any(picked) or all(picked):
+    return False
+  if getattr(me, 'has_custom_normals', False):
+    return False
+  flat_ = sum(1 for f in me.polygons if not f.use_smooth)
+  return flat_ * 2 < len(picked)
+
+
+STEEP = math.cos(math.radians(40))
+
+
+def cut_along(bm, test, picked=None, most=40000, fine=100):
+  """Cuts the faces where test(place, normal) changes from yes to no, on round parts only. Gives back all faces with their answer.
+  An edge between two faces of the same rounding is where a border would look like stairs; flat sides and hard edges stay whole."""
+  bm.normal_update()
+  bm.faces.ensure_lookup_table()
+  if picked is None:
+    picked = [test(f.calc_center_median(), f.normal) for f in bm.faces]
+  answer = dict(zip(bm.faces, picked))
+  if not len(bm.verts):
+    return []
+  size = max(max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts) for i in range(3))
+  goal, long_, room = size / fine, size * 0.3, min(most, max(0, 200000 - len(bm.faces)))
+  normals = {}
+
+  def normal(f, v):
+    """The smooth direction at a corner: only faces that go on round from this one count."""
+    n = normals.get(v)
+    if n is None:
+      n = v.normal.copy()
+      n = normals[v] = n if n.length > 0.5 and all(g.normal.dot(n) > STEEP for g in v.link_faces) else False
+    if n:
+      return n
+    n = Vector()
+    for g in v.link_faces:
+      if g.normal.dot(f.normal) > STEEP:
+        n += g.normal
+    return n.normalized() if n.length > 1e-9 else f.normal
+
+  def soft(e):
+    fs = e.link_faces
+    return len(fs) == 2 and e.smooth and fs[0].normal.dot(fs[1].normal) > STEEP
+
+  def may(f):
+    return f.smooth and max(e.calc_length() for e in f.edges) < long_
+
+  signs = {}
+
+  def sign(f, v):
+    n = normal(f, v)
+    if normals[v]:
+      if v not in signs:
+        signs[v] = test(v.co, n)
+      return signs[v]
+    return test(v.co, n)
+
+  def border(seeds):
+    """The faces that the line runs through, followed from face to face."""
+    todo, seen, out = list(seeds), set(seeds), []
+    while todo:
+      f = todo.pop()
+      if not f.is_valid or not may(f):
+        continue
+      at = {v: sign(f, v) for v in f.verts}
+      if len(set(at.values())) < 2:
+        continue
+      out.append(f)
+      for e in f.edges:
+        if at[e.verts[0]] != at[e.verts[1]] and soft(e):
+          for g in e.link_faces:
+            if g not in seen:
+              seen.add(g)
+              todo.append(g)
+    return out
+
+  def bow(a, b, na, nb, t):
+    """A place on the round line from a to b, not on the straight one, so that light does not show the new points."""
+    d = b - a
+    return a + d * t + (nb * d.dot(nb) - na * d.dot(na)) * (0.5 * t * (1 - t))
+
+  def split(e, t, a, f):
+    b = e.other_vert(a)
+    na, nb = normal(f, a), normal(f, b)
+    round_ = soft(e)
+    p = bow(a.co, b.co, na, nb, t) if round_ else a.co.lerp(b.co, t)
+    v = bmesh.utils.edge_split(e, a, t)[1]
+    v.co = p
+    if round_:
+      normals[v] = (na * (1 - t) + nb * t).normalized()
+    return v
+
+  seeds = set()
+  for e in bm.edges:
+    if soft(e) and answer[e.link_faces[0]] != answer[e.link_faces[1]]:
+      seeds.update(e.link_faces)
+  if not seeds:
+    return list(answer.items())
+  touched = set()
+
+  def inherit(old, new):
+    for f in new:
+      answer[f] = answer.get(old, False)
+      touched.add(f)
+
+  def ear(vs, i):
+    """How good the triangle at corner i is: 0 is a line, and so is one that leaves only a line behind."""
+    def good(a, b, c):
+      return (b.co - a.co).cross(c.co - a.co).length / max((b.co - a.co).length_squared, (c.co - b.co).length_squared, (a.co - c.co).length_squared, 1e-20)
+    n = len(vs)
+    q = good(vs[i - 1], vs[i], vs[(i + 1) % n])
+    return min(q, good(vs[(i + 1) % n], vs[(i + 2) % n], vs[i - 1])) if n == 4 else q
+
+  def triangles(faces):
+    # By hand: the ready-made operation looks at the whole mesh each time and does not say what came from which face.
+    for f in faces:
+      if not f.is_valid:
+        continue
+      while len(f.verts) > 3:
+        vs = f.verts[:]
+        i = max(range(len(vs)), key=lambda j: ear(vs, j) if bm.edges.get((vs[j - 1], vs[(j + 1) % len(vs)])) is None else -1)
+        made = bmesh.utils.face_split(f, vs[i - 1], vs[(i + 1) % len(vs)])
+        if not made or made[0] is None:
+          break
+        g = made[0]
+        inherit(f, [g])
+        touched.add(f)
+        if len(g.verts) > len(f.verts):
+          f = g
+
+  for level in range(5):
+    line = border(seeds)
+    if not line:
+      break
+    around = {g for f in line for v in f.verts for g in v.link_faces}
+    big = [f for f in line if max(e.calc_length() for e in f.edges) > goal]
+    if level == 4 or len(big) * 20 < len(line) or len(big) * 6 > room:
+      break
+    count = len(bm.faces)
+    corners = {v for f in line for v in f.verts}
+    triangles(line)
+    inner = {f for v in corners if v.is_valid for f in v.link_faces if len(f.verts) == 3 and may(f)}
+    work = [f for f in inner if len({sign(f, v) for v in f.verts}) > 1]
+    edges = {}
+    for f in work:
+      for e in f.edges:
+        edges.setdefault(e, f)
+    # The places are worked out from the old points before any edge is cut.
+    beside = {g for e in edges for g in e.link_faces}
+    mids = {split(e, 0.5, e.verts[0], f) for e, f in list(edges.items())}
+    for f in beside:
+      if not f.is_valid:
+        continue
+      new = [v for v in f.verts if v in mids]
+      if len(new) == 3 and len(f.verts) == 6:
+        face = f
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+          if new[a] in face.verts and new[b] in face.verts and bm.edges.get((new[a], new[b])) is None:
+            g = bmesh.utils.face_split(face, new[a], new[b])[0]
+            inherit(face, [g])
+            touched.add(face)
+            # The middle one goes on being split: it holds all three.
+            if all(v in g.verts for v in new):
+              face = g
+      else:
+        touched.add(f)
+        triangles([f])
+    for v in mids:
+      around.update(v.link_faces)
+    bm.normal_update()
+    room -= len(bm.faces) - count
+    seeds = {f for f in around if f.is_valid} | {f for v in mids for f in v.link_faces}
+  line = border(seeds)
+  if len(line) * 3 < room:
+    corners = {v for f in line for v in f.verts}
+    triangles(line)
+    work = [f for f in {f for v in corners for f in v.link_faces} if len(f.verts) == 3 and may(f)]
+    cuts, zero = {}, set()
+    for f in work:
+      at = {v: sign(f, v) for v in f.verts}
+      for e in f.edges:
+        a, b = e.verts
+        if at[a] == at[b] or e in cuts:
+          continue
+        na, nb, lo, hi = normal(f, a), normal(f, b), 0.0, 1.0
+        for _ in range(12):
+          t = (lo + hi) / 2
+          if test(bow(a.co, b.co, na, nb, t) if soft(e) else a.co.lerp(b.co, t), (na * (1 - t) + nb * t).normalized()) == at[a]:
+            lo = t
+          else:
+            hi = t
+        t = (lo + hi) / 2
+        if t < 0.04 or t > 0.96:
+          zero.add(a if t < 0.5 else b)
+        else:
+          cuts[e] = (t, a, f)
+    beside = {g for e in cuts for g in e.link_faces}
+    for e, (t, a, f) in cuts.items():
+      zero.add(split(e, t, a, f))
+    for f in beside:
+      on = [l.vert for l in f.loops if l.vert in zero]
+      touched.add(f)
+      for a, b in [(a, b) for i, a in enumerate(on) for b in on[i + 1:]]:
+        if bm.edges.get((a, b)) is None:
+          inherit(f, [bmesh.utils.face_split(f, a, b)[0]])
+          break
+    bm.normal_update()
+  for f in touched | set(line):
+    if f.is_valid:
+      f.smooth = True
+      n = Vector()
+      for v in f.verts:
+        n += normals.get(v) or f.normal
+      answer[f] = test(f.calc_center_median(), n.normalized() if n.length > 1e-9 else f.normal)
+  return [(f, yes) for f, yes in answer.items() if f.is_valid]
 
 
 def fit():
   """At the end: patterns get the right size, grain runs along the long side, bumps and glass know how big the things are."""
   import statistics
-  from mathutils import Vector
   uses = {}
   for o in bpy.context.scene.objects:
     if o.type != 'MESH':

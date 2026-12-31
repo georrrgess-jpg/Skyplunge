@@ -29,6 +29,27 @@ async function snapshot(dirs, deep = DEEP) {
 
 const alike = (a, b) => a.dir === b.dir && a.size === b.size && Math.abs(a.time - b.time) < 2;
 
+/** The files in a folder, however deep, by their names from there. */
+function inside(dir, most = 400) {
+  const out = new Map(), into = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (PRIVATE.test(e.name) || e.isSymbolicLink() || out.size > most) continue;
+      const f = path.join(d, e.name);
+      e.isDirectory() ? into(f) : out.set(path.relative(dir, f), fs.statSync(f).size);
+    }
+  };
+  try { into(dir); } catch { return new Map(); }
+  return out;
+}
+/** The folder that this new one is a copy of: the same files under the same names. The looks do not go that deep, so it is read here. */
+function twinOf(dir, was, now) {
+  const mine = inside(dir);
+  if (!mine.size || mine.size > 400) return '';
+  const same = (from) => { const theirs = inside(from); return theirs.size === mine.size && [...mine].every(([f, size]) => theirs.get(f) === size); };
+  const all = [...was].filter(([f, o]) => o.dir && now.has(f) && f !== dir && !dir.startsWith(f + path.sep)).map(([f]) => f);
+  return all.sort((a, b) => (path.basename(b) === path.basename(dir)) - (path.basename(a) === path.basename(dir))).slice(0, 60).find(same) || '';
+}
+
 /** What is different between two looks. @returns [{ what: 'made'|'changed'|'renamed'|'moved'|'copied'|'folder'|'gone', file, to }] */
 function difference(was, now) {
   const fresh = [...now].filter(([f]) => !was.has(f)), lost = new Map([...was].filter(([f]) => !now.has(f))), out = [];
@@ -44,7 +65,12 @@ function difference(was, now) {
       out.push({ what: path.dirname(from) === path.dirname(file) ? 'renamed' : 'moved', file: from, to: file });
       continue;
     }
-    if (about.dir) { out.push({ what: 'folder', to: file }); continue; }
+    if (about.dir) {
+      // One that is there with everything that lies in another one is a copy of it, and no new folder.
+      const like = twinOf(file, was, now);
+      if (like) { moved.push(file); out.push({ what: 'copied', file: like, to: file, dir: true }); } else out.push({ what: 'folder', to: file });
+      continue;
+    }
     // A copy keeps its time in File Explorer, though not everywhere; one of the same name and size is a copy as well.
     const twin = about.size > 0 && [...was].find(([f, o]) => now.has(f) && !o.dir && o.size === about.size && (path.basename(f) === path.basename(file) || (alike(o, about) && path.extname(f) === path.extname(file))));
     out.push(twin ? { what: 'copied', file: twin[0], to: file } : { what: 'made', to: file });

@@ -104,6 +104,15 @@ def _moves(o):
   return False
 
 
+def _alive(o):
+  """Part of an animal or a person, whose pieces are where they belong."""
+  while o:
+    if o.get('bob_being') or o.get('bob_key'):
+      return True
+    o = o.parent
+  return False
+
+
 def _touch(a, b, near):
   for i in range(3):
     if a['b'].lo[i] - near > b['b'].hi[i] or b['b'].lo[i] - near > a['b'].hi[i]:
@@ -156,7 +165,8 @@ def _floating(lumps, R, b, whole=False):
   for g in groups.values():
     if any(_touch(x, l, near) for x in g for l in land):
       continue
-    if g is most or any(x['air'] or x['moves'] for x in g) or min(x['b'].bottom for x in g) <= low + near * 2:
+    # The biggest piece is what the rest belongs to; when gaps are closed, it too is let down onto the legs it hovers over.
+    if g is most and not whole or any(x['air'] or x['moves'] for x in g) or min(x['b'].bottom for x in g) <= low + near * 2:
       continue
     if whole:
       out.append(g)
@@ -185,7 +195,7 @@ def close_gaps():
       if not vs or not len(e.data.polygons):
         continue
       points += vs[:: max(1, len(vs) // 200)]
-      still = o.get('bob_air') or o.get('bob_flies') or o.get('bob_room') or _moves(o)
+      still = o.get('bob_air') or o.get('bob_flies') or o.get('bob_room') or _moves(o) or _alive(o)
       lumps.append(dict(name=o.name, o=o, b=base.Bounds(vs), verts=vs, polys=[tuple(p.vertices) for p in e.data.polygons], air=bool(still), tree=None, moves=False, flat=False))
     if len(lumps) < 2:
       return []
@@ -205,8 +215,14 @@ def close_gaps():
             hit = y['tree'].find_nearest(v)
             if hit[0] is not None and (best is None or hit[3] < best[0]):
               best = (hit[3], hit[0] - v, y['name'])
+          # A large flat piece has its corners far away: the small one below it is asked as well.
+          x['tree'] = x['tree'] or BVHTree.FromPolygons(x['verts'], x['polys'])
+          for v in y['verts'][:: max(1, len(y['verts']) // 120)]:
+            hit = x['tree'].find_nearest(v)
+            if hit[0] is not None and (best is None or hit[3] < best[0]):
+              best = (hit[3], v - hit[0], y['name'])
       size = max(x['b'].size.length for x in g)
-      if not best or best[0] > min(R * 0.09, max(size * 0.75, R * 0.02)):
+      if not best or best[0] > min(R * 0.06, max(size * 0.3, R * 0.02)):
         continue
       way = best[1] * (1 + min(0.5, size * 0.03 / max(best[0], 1e-9)))  # a little into it, as things are that are joined
       from . import combine

@@ -79,7 +79,8 @@ const more = [
 const CITING = 'refs.bib lies there already: do not write it, only name it (\\bibliographystyle{…} with \\bibliography{refs} and natbib, or \\addbibresource{refs.bib} with \\printbibliography and biblatex, style as they asked: APA is biblatex style=authoryear, natbib plainnat or apalike; numbers are plain, unsrt or IEEEtran). Cite only these keys, and only for what the abstract or title supports; never quote words that you do not see. Its keys: ';
 
 // --- beforehand -------------------------------------------------------------------------------------------------
-const safeName = (n) => { const { name, ext } = path.parse(n); return `${name.normalize('NFKD').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'picture'}${ext.toLowerCase()}`; };
+// The same names as in ../inputs.js: two spellings of one picture, and the text asks for the one that is not there.
+const safeName = (n) => { const { name, ext } = path.parse(n); return `${name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'picture'}${ext.toLowerCase()}`; };
 let scholar = null; // for tests
 
 async function prepare({ ctx, request, project, after = [], signal, step = () => {} }) {

@@ -41,6 +41,7 @@ function assign(rest, params, about) {
   /** Shares out what is left among those that have to be told. */
   const share = (text, to) => {
     const parts = to.length > 1 ? splitUp(text, to) : [text];
+    if (parts.length === 1 && to.length > 1) to = [alike(text, to), ...to];
     parts.forEach((v, i) => (values[to[i].key] = v.trim()));
   };
   const must = () => (open().filter((p) => p.kind !== 'date' && p.ask));
@@ -67,7 +68,14 @@ function assign(rest, params, about) {
   const to = must().length ? must() : choice ? [choice] : free.some((p) => p.kind !== 'choice') ? free.filter((p) => p.kind !== 'choice') : free;
   if (!to.length) return null;
   share(s, to);
-  return values;
+  // "garden.png as Garden web" is no width.
+  return params.some((p) => p.kind === 'amount' && values[p.key] !== undefined && (!/\d/.test(values[p.key]) || values[p.key].length > 30)) ? null : values;
+}
+/** Which of several values a lone one is meant for: "6 boxes of envelopes" is the text that had "20 boxes of paper" in it, "17:30" the time. Else the first. */
+function alike(text, to) {
+  const form = (s) => s.replace(/\d/g, '0'), words = (s) => new Set(s.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 1)), mine = words(text);
+  const like = to.map((p) => ({ p, n: !p.value ? 0 : form(p.value) === form(text) && /\d/.test(text) ? 9 : [...words(p.value)].filter((w) => mine.has(w)).length })).sort((a, b) => b.n - a.n);
+  return like[0].n > (like[1]?.n || 0) ? like[0].p : to[0];
 }
 /** "Sam about lunch" is two values, if the words between them say so. Otherwise all of it is the first, and he asks for the others. */
 function splitUp(s, to) {

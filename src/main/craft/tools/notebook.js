@@ -236,7 +236,7 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
     fs.writeFileSync(file, language !== 'r' ? `${source}\n` : plain ? plainR(cells) : rmd(cells, { title: title.replace(/`/g, '’'), date: new Date().toISOString().slice(0, 10) }));
     files.push({ path: file, what: `the ${ext === 'Rmd' ? 'report for RStudio: press Knit' : `${NAME[language]} script`}` }, ...beside());
     tells.push(read ? `${language === 'r' ? 'R' : 'Octave'} has read it and found no mistake in the writing. I haven’t run it.` : `I haven’t run it, and there was no ${NAME[language]} here to check it with.`);
-    return { files, pictures: [], facts: { lines: own.split('\n').length }, notes: ['It was not run, so there are no results to describe.'], tells, words: '', language, cells, ran: null, read };
+    return { files, pictures: [], facts: { lines: own.split('\n').length }, notes: ['It was not run, so there are no results to describe.'], tells, words: '', language, cells, ran: null, read, unseen: true };
   }
   const cells = split(source), needs = [...new Set([...codeOf(cells).matchAll(/^\s*(?:import|from)\s+(\w+)/gm)].map((m) => m[1]))].filter((m) => m in programs.LIBS);
   let ran = null;
@@ -264,7 +264,7 @@ async function make({ source, title, options = {}, dir, ready = {}, run, step = 
     files.push({ path: file, folder: 'Charts', what: `chart ${i + 1} as a picture`, kind: 'picture' });
   });
   if (ran) notes.push('Write what depends on the results from the outputs below, and only from them.');
-  return { files, pictures, facts: { cells: cells.length, charts: ran ? ran.figures.length : 'not run', ...(ran ? { 'run in': `${(ran.ms / 1000).toFixed(1)} s` } : {}) }, notes, tells, words: ran ? told(ran) : '', text: `${cells.filter((c) => c.kind === 'text').map((c) => c.text.trim()).join('\n\n').slice(0, 6000)}${ran ? `\n\nThe outputs:\n${told(ran)}` : ''}`, language, cells, ran };
+  return { files, pictures, facts: { cells: cells.length, charts: ran ? ran.figures.length : 'not run', ...(ran ? { 'run in': `${(ran.ms / 1000).toFixed(1)} s` } : {}) }, notes, tells, words: ran ? told(ran) : '', text: `${cells.filter((c) => c.kind === 'text').map((c) => c.text.trim()).join('\n\n').slice(0, 6000)}${ran ? `\n\nThe outputs:\n${told(ran)}` : ''}`, language, cells, ran, ...(!ran && { unseen: true }) };
 }
 
 module.exports = {

@@ -25,8 +25,8 @@ const SAYS = [
   [/\b(?:slides?|presentations?|decks?)\b/i, ['Make eight slides on how volcanoes work', 'Make a pitch for a neighborhood bike repair shop', 'Make slides that sum up a book I name']],
   [/\b(?:circuits?|Arduino|wiring)\b/i, ['Make a night light that turns on in the dark', 'Make a traffic light with three LEDs', 'Make a thermometer that beeps when it’s hot']],
   [/\b(?:printed?|printing|STL|parts?|solid)\b/i, ['Make a phone stand with a slot for the cable', 'Make a box, 80 by 50 by 30 mm, with a lid', 'Make a wall hook that holds 3 kg']],
-  [/\b(?:videos?|films?|clips?|subtitles?)\b/i, ['Make a one-minute video from my vacation photos', 'Cut the pauses out of a recording', 'Make a title that fades in over a dark picture']],
-  [/\b(?:audio|podcasts?|recordings?|sounds?)\b/i, ['Clean up a noisy voice recording', 'Make a podcast intro with music under my voice', 'Make a notification sound like a small bell']],
+  [/\b(?:videos?|films?|clips?|subtitles?)\b/i, ['Make a one-minute video from my vacation photos', 'Cut the pauses out of a recording', 'Put subtitles on a recording of a talk']],
+  [/\b(?:audio|podcasts?|recordings?|sounds?)\b/i, ['Clean up a noisy voice recording', 'Make a podcast intro with music under my voice', 'Make a quiet recording louder and more even']],
   [/\b(?:edits? of (?:your |the user’s )?(?:photos?|pictures?)|(?:photo|picture) edit(?:s|ing)?|cutouts?)\b/i, ['Make a vacation photo warmer and a little brighter', 'Cut the person out of a photo', 'Crop all photos in a folder to a square']],
   [/\b(?:pictures?|posters?|photos?|logos?|images?)\b/i, ['Make a poster for a summer street party', 'Make a simple logo for a bakery called Crumb', 'Make a birthday card with a paper-cut look']],
   [/\b(?:notebooks?|data|charts?|statistics)\b/i, ['Make a notebook that plots a pendulum', 'Make a chart that compares three savings plans', 'Work through a t-test step by step']],
@@ -40,6 +40,9 @@ function sayings(tool) {
   const makes = String(tool.makes || ''), hit = SAYS.map(([re, list]) => ({ at: makes.search(re), list })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at)[0];
   return hit ? hit.list : [];
 }
+// A sentence that speaks of something of theirs cannot start at a click: nobody has said yet which photos or which recording.
+const THEIRS = /^(?!Make a program\b).*\b(?:my|recordings?|a photo|photos|vacation photo|a book I name)\b/i;
+const startsAtOnce = (text) => !THEIRS.test(text);
 /** The kind of a file or a tool, for its sign. */
 const KINDS = [[SOUND, 'sound'], [/\.mid$/i, 'sound'], [/\.(?:glb|gltf|blend|stl|3mf|obj|step|scad)$/i, 'model'], [/\.(?:pptx|odp)$/i, 'slides'], [/\.(?:mp4|mov|webm|srt|vtt|edl|fcpxml)$/i, 'film'],
   [/\.(?:png|jpe?g|svg|psd|xcf|webp)$/i, 'picture'], [/\.(?:ino|kicad_\w+|cir)$/i, 'circuit'], [/\.(?:py|ipynb|js|html|r|m|c|cpp|sql|ps1)$/i, 'code'], [/\.(?:apkg|csv|xlsx)$/i, 'cards'], [/\.(?:pdf|docx|tex|md|txt)$/i, 'page']];
@@ -254,10 +257,10 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     return Promise.all([...craft.tools.values()].map(async (t) => {
       const found = t.find ? await craft.finder.where(t).catch(() => null) : null;
       craft.there.set(t.key, !t.find || !!found);
-      return { key: t.key, name: nameOf(t), makes: cut(plainly(t.makes), 200), kind: kindOfTool(t), needs: !!t.find, here: !t.find || !!found, file: found?.file || '', named: !!places[t.key], asks: !!t.asks, allowed: !t.asks || ok.includes(t.key), missing: found || !t.find ? '' : cut(t.missing || `${t.name} isn’t on this PC.`, 300), says: sayings(t) };
+      return { key: t.key, name: nameOf(t), makes: cut(plainly(t.makes), 200), kind: kindOfTool(t), needs: !!t.find, here: !t.find || !!found, file: found?.file || '', named: !!places[t.key], asks: !!t.asks, allowed: !t.asks || ok.includes(t.key), missing: found || !t.find ? '' : cut(t.missing || `${t.name} isn’t on this PC.`, 300), says: sayings(t), starts: sayings(t).filter(startsAtOnce) };
     }));
   }
-  const view = async () => ({ making: await making(), made: shelf.list().map(line), tools: await programs(), critic: settings.get('critic') || 'auto', opens: !!settings.get('craftOpen'), hasKey: !!settings.key?.(), going: jobs.asides.length });
+  const view = async () => ({ failed, making: await making(), made: shelf.list().map(line), tools: await programs(), critic: settings.get('critic') || 'auto', opens: !!settings.get('craftOpen'), hasKey: !!settings.key?.(), going: jobs.asides.length });
 
   // --- what the page asks for --------------------------------------------------------------------
   const known = (id) => { const p = shelf.get(String(id)); if (!p) throw new Error('I don’t have that any more.'); return p; };
@@ -331,6 +334,17 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
   const away = () => { gone = null; try { fs.rmSync(aside, { recursive: true, force: true }); } catch {} };
   away(); // from the last time he was running
 
+  // A wish from the page that came to nothing says so there, too: who looks at the page may not hear him, and the wish would just be gone.
+  let failed = null;
+  function follow(job, text, tool) {
+    failed = null;
+    Promise.resolve(job?.over).then(() => {
+      if (job?.ended !== 'failed') return;
+      failed = { id: job.id, text: cut(text, TEXT_MOST), tool, why: cut(job.problem || job.line || 'That came to nothing.', 400) };
+      changed(true);
+    }).catch(() => {});
+  }
+
   const handlers = {
     view, one, making,
     picture: (what) => pictureOf(what || {}),
@@ -350,7 +364,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
       if (!chosen) return await home().ask('crew', 'start', { text: said }), { elsewhere: !jobs.asides.some((j) => j.kind === 'craft'), ...(await view()) };
       await craft.program(chosen);
       if (like) start(chosen.key, `${sentence(from.brief || from.request)}\n${said}`, { carry: `[It should be in the manner of “${from.title}”, which was made before, but a new thing of its own. The source of that one:\n${String(from.source || '').slice(0, 24000)}\n]` });
-      else start(chosen.key, said, { project: project ? from.id : '' });
+      else follow(start(chosen.key, said, { project: project ? from.id : '' }), said, tool);
       return view();
     },
     /** Another round for something that is not perfect yet, with what was found wrong and as strict as it goes. */

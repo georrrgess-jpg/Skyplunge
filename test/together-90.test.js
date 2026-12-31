@@ -261,6 +261,20 @@ on('a piece says which thing is meant: the last slide, the drums, the headline',
   assert.equal(last(w), 'I’ll change “poster for my yard sale”.', 'a beat has no date');
 });
 
+on('what they have in front themselves is not mixed up with what he made', {}, async (w) => {
+  const { minds } = w.ctx.parts.crew, front = (title, exe) => { w.input.windows = [{ id: 78, title, exe, front: true }]; };
+  await w.tell('make a poster for my yard sale and slides about owls');
+  await w.over();
+  for (const s of ['the time is wrong on my watch', 'the wifi is too slow', 'my address is wrong', 'rewrite this paragraph', 'translate this page into Spanish', 'turn it back on', 'next slide', 'how do I write a good essay']) assert.equal(minds(s), false, s);
+  assert.ok(minds('the date is wrong'), 'nothing else is there that has a date');
+  await w.pass(() => false, 90e3);
+  front('Letter.docx - Word', 'WINWORD');
+  assert.equal(minds('the font is too small'), false, 'that of the letter');
+  assert.ok(minds('the last slide is wrong'), 'a letter has no slides');
+  front('Trip.pptx - PowerPoint', 'POWERPNT');
+  assert.equal(minds('delete the last slide'), false, 'that of their own slides');
+});
+
 on('“undo that” right after a change brings back the version before, and presses no key in another window', {}, async (w) => {
   await w.tell('make a poster for my yard sale');
   await w.over();

@@ -54,6 +54,7 @@ jobs:
         shell: bash
         env:
           BOB_TEST: test/${{ matrix.script }}.js
+          BOB_API_BASE: ${{ matrix.script == 'windows-master-more' && 'ws://127.0.0.1:9' || '' }}
           BOB_OPENAI_KEY: not-a-real-key
         run: |
           node node_modules/electron/install.js

@@ -111,7 +111,8 @@ function meant(name, jobs) {
   const score = (j) => {
     const title = words(j.title).map(stem), all = words(`${j.title} ${j.text}`).map(stem);
     if (!want.every((w) => all.includes(w))) return 0;
-    return 1 + want.filter((w) => title.includes(w)).length;
+    const was = words(/^(.+?) into /i.exec(j.title)?.[1] || '').map(stem); // “essay into slides” is slides, and the essay itself comes before it
+    return 1 + want.filter((w) => title.includes(w)).length - (want.every((w) => was.includes(w)) ? 0.5 : 0);
   };
   const rated = jobs.map((j) => ({ j, s: score(j) })).filter((r) => r.s).sort((a, b) => b.s - a.s);
   return rated.length && rated[0].s > (rated[1]?.s || 0) ? rated[0].j : null;
