@@ -64,10 +64,11 @@ for (const [set, answers] of [['blind', 'answers.json'], ['blind2', 'answers-2.j
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-letters-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const out = path.join(dir, 'result.json');
-  await new Promise((done, no) => execFile(process.execPath, [path.join(__dirname, 'master-bench.js'), '--set', set, '--run', 'xyz', '--jobs', '4', '--letters', dir, '--answers', path.join(__dirname, 'blind/master', answers), '--json', out], (e) => (e ? no(e) : done())));
+  await new Promise((done, no) => execFile(process.execPath, [path.join(__dirname, 'master-bench.js'), '--set', set, '--run', 'xyz', '--jobs', '4', '--letters', dir, '--answers', path.join(__dirname, 'blind/master', answers), '--json', out, '--verbose'], { maxBuffer: 1e8 }, (e, so) => ((global.SO = so), e ? no(e) : done())));
   const runs = JSON.parse(fs.readFileSync(out, 'utf8')).demos.flatMap((d) => d.runs.map((r) => ({ ...r, name: d.name })));
   assert.equal(runs.length, 30);
   const wrong = runs.filter((r) => !r.ok).map((r) => `${r.name} ${r.id}: ${r.why}`);
+  if (set === 'blind2') console.log('PROBE\n' + global.SO.split('\n').filter((l) => /^\[flyer/.test(l)).join('\n').slice(0, 60000));
   assert.ok(wrong.length <= 3, wrong.join('\n'));
   assert.ok(!wrong.some((w) => (w.match(/"subject"/g) || []).length > 1), wrong.join('\n'));
 });

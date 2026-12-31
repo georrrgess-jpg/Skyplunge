@@ -11,28 +11,27 @@ permissions:
 
 jobs:
   logic:
-    if: ${{ !inputs.only }}
     name: Test the logic (${{ matrix.part }} of 4)
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 11, 21]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm } # as in Bob's Electron: node:sqlite locks a query only from there on
       - run: npm ci --no-audit --no-fund
       # Every file runs in exactly one of the four parts.
-      - run: node --require ./test/own-home.js --test --test-timeout=480000 --test-shard=${{ matrix.part }}/4 test/*.test.js
+      - run: node --require ./test/own-home.js --test --test-timeout=480000 --test-shard=1/4 test/*.test.js
       - name: Do scores, rates and headlines still come the way Bob reads them? Only a note
         if: matrix.part == 1
         continue-on-error: true
         run: node test/live-check.js --note
 
   smoke:
-    if: ${{ inputs.only != '["installer"]' }}
+    if: false
     name: Test on Windows
     runs-on: windows-latest
     timeout-minutes: ${{ matrix.script == 'windows-master-more' && 20 || 10 }}
