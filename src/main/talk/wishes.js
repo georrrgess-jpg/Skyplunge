@@ -57,6 +57,9 @@ const FACT = /^(?:please )?(?:remember|keep in mind|know that|note that)\b/i;
 const LIST = /^(?:add|put|write|stick|chuck|pop|throw|get)\b/i;
 const SEARCH = /^(?:google|search|look (?:up|for)|find|youtube|show me (?:videos?|pictures?|photos?|images?))\b/i;
 const PLAYS = /^(?:play|put on|listen to)\b/i;
+/** Its name is theirs: "a timer for the laundry" would be called "laundry and what's the capital of Norway". */
+const NAMED_TIMER = /\btimer (?:for|called|named|to) (?!\d)(?:the |my )?\p{L}/iu;
+const LENGTH = /\bfor .*\b(?:seconds?|secs?|minutes?|mins?|hours?)$/i;
 /** Something for later or for each time: what follows would happen then too. */
 const RULE = /\b(?:every|each|whenever|daily|weekly|weekdays|weekends)\b|\b(?:when|once|as soon as|if|after|until|unless)\b|\b(?:in|after) (?:an?|half an?|\d+|\w+)(?: and a half)? (?:seconds?|minutes?|mins?|hours?|days?)\b|\bat (?:\d|noon|midnight|half|quarter|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)|\b(?:tomorrow|tonight|later)\b/i;
 /** "At 9 open Word", "mute the sound in 10 minutes": a deed, and when. "What's on tomorrow" has no deed. */
@@ -74,6 +77,7 @@ function kindOf(t) {
   if (SEARCH.test(t)) return HOW_TO.test(t) ? 'how' : 'search';
   if (PLAYS.test(t)) return 'play';
   if (LIST.test(t) && /\blists?\b/i.test(t)) return 'list';
+  if (NAMED_TIMER.test(t)) return 'timer';
   if (LATER.test(t) && !TIMED.test(t) && RULE.test(t)) return 'rule';
   return '';
 }
@@ -87,6 +91,7 @@ function verdict(kind, sort, tail, { strong, stop }, own) {
   const named = sort === 'opens' && !hangs(tail);
   if (kind === 'rule') return own && stop ? 'cut' : 'keep';
   if (kind === 'dictated' || kind === 'typed') return (KEY.test(tail) && kind === 'dictated') || (sort === 'clock' && (strong || own || kind === 'typed')) || (own && strong && named) ? 'cut' : 'keep';
+  if (kind === 'timer' && !own && (hangs(tail) || (sort !== 'clock' && LENGTH.test(tail)))) return 'keep'; // "for the oven and turn it off", "called read and write for 10 minutes"
   if (kind === 'how') return sort === 'clock' || ((strong || own) && sort !== 'other' && !hangs(tail)) ? 'cut' : 'keep';
   if (kind === 'reminder' || kind === 'note') {
     if (sort === 'question') return strong || own ? 'cut' : 'question';
@@ -100,7 +105,6 @@ function verdict(kind, sort, tail, { strong, stop }, own) {
   return 'cut';
 }
 
-/** "Scratch that, open Notepad" is one wish: the first half only takes back what was said before it. */
 /**
  * "What's the capital of Peru, and set a timer for 3 minutes": a plain question about the world, which has its own lane. Nothing
  * that hangs on theirs, and none that names a deed: "what's the shortcut to open Word and close it".
@@ -109,6 +113,7 @@ const WORLD = /^(?:(?:what|who|when|where)(?:'s| is| are| was| were| did| does)|
 const NOT_WORLD = /\b(?:to|if|command|shortcut|keys?|button|way|open|close|press|mute|set|turn|i|i'm|me|my|mine|you|your|we|us|our)\b/i;
 const ofTheWorld = (p) => (WORLD.test(p) && !NOT_WORLD.test(p) && !hangs(p) && p.split(' ').length > 2 && p.split(' ').length < 14 ? p : '');
 
+/** "Scratch that, open Notepad" is one wish: the first half only takes back what was said before it. */
 const TAKES_BACK = /^(?:(?:no|oh|wait|actually|sorry)[\s,]+)*(?:scratch|strike|forget|never ?mind|ignore|leave)(?: (?:that|it|this|about (?:that|it)))?\s*[,.;]/i;
 
 /** The places where a sentence may be cut, with what is said there. */
@@ -139,10 +144,10 @@ function wishes(text, { known }) {
   const ends = [...at, { from: t.length, to: t.length }], asks = [];
   const plain = (s) => s.replace(POLITE, '').replace(TAIL, '').trim();
   const understood = (s) => { const p = plain(s); return p && (known(p) || (p !== s.trim() && known(s.trim())) || ''); };
-  /** The wishes from here on, or null when a piece of it is nobody's. */
-  const from = (start) => {
+  /** The wishes from here on, or null when a piece of it is nobody's. `alone`: a question about the world that ends it is no part of what stands before. */
+  const from = (start, alone) => {
     for (let i = ends.findIndex((j) => j.from > start); i < ends.length; i++) {
-      const head = t.slice(start, ends[i].from).trim(), it = understood(head) || (i < ends.length - 1 && ORDER.test(plain(t.slice(ends[i].to))) && ofTheWorld(plain(head)));
+      const head = t.slice(start, ends[i].from).trim(), it = understood(head) || (i < ends.length - 1 && ORDER.test(plain(t.slice(ends[i].to))) && ofTheWorld(plain(head))) || (i === ends.length - 1 && alone && ofTheWorld(plain(head)));
       if (!it) continue;
       if (i === ends.length - 1) return [it];
       if (LIST.test(plain(head)) && !/\blists?\b/i.test(head) && ENDS_ON_LIST.test(plain(t.slice(ends[i].to, ends[i + 1].from))) && !LIST.test(plain(t.slice(ends[i].to)))) continue; // "add milk, get-well cards and tape to my list"
@@ -151,7 +156,7 @@ function wishes(text, { known }) {
       const own = TO_HIM.test(next) || (kind !== 'dictated' && / please$/i.test(t.slice(ends[i].to, ends[i + 1].from))), sort = sortOf(tail), says = kind ? verdict(kind, sort === 'other' ? sortOf(last) : sort, tail, ends[i], own) : hangs(tail) && !own && sort !== 'clock' ? 'leave' : 'cut';
       if (says === 'keep' || (says === 'question' && ASKS.test(head))) continue;
       if (says === 'leave') return null;
-      const rest = from(ends[i].to) || (TO_HIM.test(next) && kind && !start && !hangs(last) && last.split(' ').length > 1 ? [last] : null); // "..., and can you open the second tab": whoever that is for, it is no part of the reminder
+      const rest = from(ends[i].to, !kind || kind === 'timer' || kind === 'play' || (ends[i].strong && !ASKS.test(head))) || (TO_HIM.test(next) && kind && !start && !hangs(last) && last.split(' ').length > 1 ? [last] : null); // "..., and can you open the second tab": whoever that is for, it is no part of the reminder
       if (!rest) continue;
       if (says === 'ask') {
         if (rest.length === 1 && !start) asks.push(rest[0]);

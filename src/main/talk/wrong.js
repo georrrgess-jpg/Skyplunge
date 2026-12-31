@@ -18,7 +18,7 @@ const REPLY_MS = 90e3;
 const AIM = /^(to|for|in|from|at|with|near|by) \S/i;
 
 const LINE = /^(?:add|put) ((?:(?! and |,).)+) (?:to|on) (?:my|the) .*\blist$/i;
-const ABOUT = /^(?:please )?remind me (?:(?!to\b).*? )?to (?!(?:in|at|on|by) )((?:(?! (?:and|at|on|in|by|tomorrow|tonight|today|every|next) ).)+)$/i;
+const ABOUT = /^(?:please )?remind me (?:(?!to\b).*? )?to (?!(?:in|at|on|by) )((?:(?! (?:and|at|on|in|by|tomorrow|tonight|today|every|next)(?: |$)).)+)(?: (?:tomorrow|tonight|today))?$/i; // the words of it, without the day
 const DATE = /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|tonight|noon|midnight)\b/i;
 
 const START = /^(?:(?:no+|nope|nah|hey|oh|oops|whoops|ugh|bob|but|sorry|wait|hang on|um+|uh+)[\s,.!]+)*/i;

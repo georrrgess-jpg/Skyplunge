@@ -108,7 +108,7 @@ const USUAL = [
   // The thing and what it should be, without a verb: "dark mode on", "the sound off". Whoever has such a switch knows its name.
   [/^(?!(?:go|come|hold|carry|move|keep|log|sign|get|take|put|turn|switch|shut|set|cut|call|back|play|leave|day|time|what|is|are|how|why|who|not|no|i|we|you)\b)((?:[\w'-]+ ){1,3})(on|off)(?: please)?$/i, (m) => `turn ${m[2]} ${m[1].trim()}`],
   // Words at the end that say nothing more: "how much space do I have left on this thing", "lock this thing".
-  [/^(.{8,}?) (?:on|of|in) (?:this|the) (?:thing|machine|box)$/i, (m) => m[1]],
+  [/^(.{8,}?) (?:on|of|in) this (?:thing|machine|box)$/i, (m) => m[1]],
   [/^((?:lock|restart|reboot|shut down|turn off|switch off|clean up|speed up) )(?:this|the) (?:thing|machine)$/i, (m) => `${m[1]}this computer`],
   [/^(.{6,}?),? (?:but|and) only (on|at|in|for|until|during) (.+)$/i, (m) => `${m[1]} ${m[2]} ${m[3]}`],
   [/^(play|put on) (?:something|anything) (?!(?:else|new|different|on|from|by|for|like|similar|good|nice|that|to|about|i)\b)([a-z][a-z-]{2,20})(?: (?:and|&) ([a-z-]{3,20}))?(?: please| for me| now)?$/i, (m) => `${m[1]} some ${m[2]}${m[3] ? ` ${m[3]}` : ''} music`],

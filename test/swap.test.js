@@ -67,3 +67,14 @@ test('what was not said before cannot be put right', () => {
   assert.equal(instead('set a timer for 5 hours', 'minutes, not hours'), 'set a timer for 5 minutes');
   assert.equal(instead('buy a carpet', 'not car, bus'), '');
 });
+
+test('another day for a reminder moves it, and another name leaves its day alone', async (t) => {
+  const x = await someone(t);
+  await x.turn('remind me to pay Dana back tonight');
+  assert.match((await x.turn('not tonight, tomorrow')).said, /tomorrow/);
+  assert.match(x.tasks(), /"title":"Pay Dana back"/);
+  const y = await someone(t);
+  await y.turn('remind me to call Lisa tomorrow');
+  await y.turn('no, Laura');
+  assert.match(y.tasks(), /"title":"Call Laura"/);
+});

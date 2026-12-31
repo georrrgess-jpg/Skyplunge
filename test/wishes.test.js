@@ -130,3 +130,13 @@ test('a page of his own stands beside another wish', async (t) => {
   assert.deepEqual(x.lists(), [['Packing list', 'Sunscreen']]);
   assert.match(r.said, /packing list.*Calendar/i);
 });
+
+test('the name of a timer ends where a question begins, and a question asked for somebody stays with its reminder', async (t) => {
+  const x = await someone(t), r = await x.turn('start a 20 minute timer for the laundry and what’s the capital of Norway');
+  assert.deepEqual(r.handed, ['what\'s the capital of Norway']);
+  assert.match(x.tasks(), /Laundry timer/);
+  await x.turn('remind me to look up who wrote Dracula and what’s the capital of Norway');
+  await x.turn('remind me to tell Dana the answer, what’s the capital of Peru');
+  assert.match(x.tasks(), /look up who wrote Dracula and what.s the capital of Norway/i);
+  assert.match(x.tasks(), /the answer, what.s the capital of Peru/i);
+});
