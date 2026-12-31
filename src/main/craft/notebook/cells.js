@@ -8,7 +8,7 @@
 // In MATLAB and Octave a cell begins with “%% Title”, as their own editors have it.
 const HEAD = /^#\s*%%\s*(\[markdown\]|\[md\])?\s*(?:shows?:\s*)?(.*)$/i;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const trim = (s) => s.replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '');
+const trim = (s) => s.replace(/^(?:[ \t]*\n)+/, '').trimEnd(); // a pattern for the end takes seconds with a long gap
 const bare = (s) => String(s).replace(/\u001b\[[\d;]*m/g, '');
 
 /** @returns [{ n, kind: 'text' | 'code', text, shows }], n counted over all cells from 1 */
