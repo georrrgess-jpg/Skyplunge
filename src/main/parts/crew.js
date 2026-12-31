@@ -271,6 +271,7 @@ module.exports = (ctx) => {
   // --- beginning ---------------------------------------------------------------------------------
   /** @param options { own, after: [jobs], carry, group } @returns the job */
   function start({ kind, title = '', text, opening = '' }, options = {}) {
+    if (options.after?.some((j) => j?.goal)) throw new Error('a goal starts nothing in their window'); // what a tool leaves to do there is told instead
     if (isCraft(kind)) {
       const { craft } = ctx.parts, tool = kind.slice(6);
       if (craft?.craft.tools.has(tool)) return craft.start(tool, text, { title, ...options });
@@ -367,7 +368,7 @@ module.exports = (ctx) => {
   const aboutOf = (c) => c.items.map((i) => `${i.title} ${i.text}`).join(' ');
   function lookInto(text) {
     // Of a thing that was changed several times only the newest counts.
-    const near = [...jobs.asides.filter((j) => !j.own), ...(jobs.results || []).filter((j) => j.ended === 'done' && !j.own).reverse()].filter((j, i, all) => !j.made || all.findIndex((x) => x.made === j.made) === i);
+    const near = [...jobs.asides.filter((j) => !j.own && !j.goal), ...(jobs.results || []).filter((j) => j.ended === 'done' && !j.own).reverse()].filter((j, i, all) => !j.made || all.findIndex((x) => x.made === j.made) === i);
     const { craft } = ctx.parts, shelf = craft.list().filter((p) => Date.now() - p.at < LATELY_MS && !near.some((j) => j.made === p.id || j.project === p.id)).slice(0, 12).reverse().map((p) => craft.asJob?.(p)).filter(Boolean);
     return madeIn(text, { known: atOnce, others: [...shelf, ...near.reverse()], changes: (p) => {
       const c = aware(p, around());
@@ -387,7 +388,7 @@ module.exports = (ctx) => {
   }
   function around() {
     const { craft } = ctx.parts, of = (j) => ({ n: `job:${j.id}`, kind: j.kind === 'craft' ? `craft:${j.tool || ''}` : j.kind || 'hands', text: j.text || '', title: j.title || '', job: j, wish: j.group ? `g${j.group}` : '' });
-    const live = [...jobs.asides.filter((j) => !j.own && !j.ended), ...jobs.queue].map(of), busy = new Set(live.map((x) => x.job.project).filter(Boolean));
+    const live = [...jobs.asides.filter((j) => !j.own && !j.goal && !j.ended), ...jobs.queue].map(of), busy = new Set(live.map((x) => x.job.project).filter(Boolean));
     const made = (craft?.list() || []).filter((p) => Date.now() - p.at < LATELY_MS && !busy.has(p.id)).slice(0, 20).reverse().map((p) => ({ n: `made:${p.id}`, kind: `craft:${p.tool}`, text: p.brief || p.request || '', title: p.title, entry: p, wish: past.find((x) => x.made === p.id && x.wishAt)?.wishAt || '' }));
     // What was written for them can be worked over as well. The newest of the same name counts, and it stands where it belongs in time.
     const texts = past.filter((p, i) => p.state === 'done' && p.kind === 'think' && p.result && Date.now() - p.over < TEXT_MS && /\b(?:write|draft|compose|rewrite|translate)\b/i.test(p.ask || '') && past.findIndex((x) => x.title === p.title && x.state === 'done') === i).map((p) => ({ n: `past:${p.id}`, kind: 'think', text: p.ask, title: p.title, past: p, wish: p.wishAt || '' }));
@@ -646,7 +647,7 @@ module.exports = (ctx) => {
     if (!agent.running) return null;
     const job = [agent.wish, jobs.current?.text].filter(Boolean).join(' ');
     // Something that a tool makes needs nothing of what is in front, unless it is about the same thing.
-    const made = ctx.parts.craft && jobs.room ? madeIn(marked(text).text, { known: atOnce, others: jobs.asides.filter((j) => !j.own) }) : null;
+    const made = ctx.parts.craft && jobs.room ? madeIn(marked(text).text, { known: atOnce, others: jobs.asides.filter((j) => !j.own && !j.goal) }) : null;
     if (made?.sure && made.parts.every((p) => p.kind !== 'hands' || needsWork(p, made.parts)) && (sure || marked(text).how === 'strong' || !made.parts.some((p) => akin(job, p.text)))) return made;
     // "Meanwhile make slides about it": "it" is what he is at, and the slides are not that.
     if (made && !made.sure && marked(text).how === 'strong' && made.parts.length === 1 && isCraft(made.parts[0].kind) && !made.said.length) {
@@ -777,6 +778,7 @@ module.exports = (ctx) => {
   jobs.whenOver.push((job, state) => {
     forgetFrame(job.id);
     if (job.delegated) return; // the workers have their own result cards
+    if (job.goal) return; // the goal keeps what it brought
     under = under.filter((entry) => entry.id !== job.id);
     const usd = job.spent?.usd ?? 0;
     const said = short((state === 'failed' && job.problem) || job.line || job.problem || '', 300), web = job.card?.id ? ctx.parts.web.results().find((r) => r.id === job.card.id) : null;
@@ -836,7 +838,7 @@ module.exports = (ctx) => {
     // Only a queued request has a source. Never save a direct conversation or a reply here.
     const live = [jobs.current?.source, ...pending()];
     if (settings.get('keepUndo') === 0) for (const j of live) if (j) temporary.add(j);
-    const now = live.filter((j) => j?.kind && !j.ended && !j.noReplay && !temporary.has(j)).map((j) => ({
+    const now = live.filter((j) => j?.kind && !j.goal && !j.ended && !j.noReplay && !temporary.has(j)).map((j) => ({
       id: j.id, title: j.title, ask: j.text, kind: j.kind, at: j.at || j.since,
       // Context and private receipts stay in memory. A title alone cannot recreate them.
       ...((j.after?.length || j.carry || j.own || jobs.reviews.get(j)?.review) && { retryBlocked: true }),
@@ -911,7 +913,7 @@ module.exports = (ctx) => {
     const state = answer ? 'answer' : starting ? 'working' : j.paused ? 'paused' : waiting ? 'yours' : j.asks ? 'asking' : now ? 'working' : j.resume ? 'resume' : j.state === 'background' ? 'working' : blocked ? 'after' : j.polite ? 'polite' : 'waiting';
     const recent = now ? mood : '';
     return {
-      id: j.id, title: j.title, ask: j.text, kind: now ? 'hands' : j.kind || 'hands', state: drawing ? 'working' : now && agent.approval ? 'asking' : recent === 'yielding' ? 'polite' : state,
+      id: j.id, title: j.goal && j.context ? `${j.context}: ${j.title}` : j.title, ask: j.text, kind: now ? 'hands' : j.kind || 'hands', state: drawing ? 'working' : now && agent.approval ? 'asking' : recent === 'yielding' ? 'polite' : state,
       step: drawing ? 'Drawing' : answer ? 'Answer my question by voice or in the bar to continue.' : waiting || j.asks || (before && `Waits for “${short(before.title || 'another job', 40)}”, which is at the same place`) || (now ? jobs.detail || j.steps?.at(-1)?.text : j.detail) || '',
       steps: (j.steps || []).slice(-12).map((s) => s.text), after, sharedWith: before?.id || '', again: !!j.retried, question: question?.id || 0, group: j.group || 0,
       usd: j.spent?.usd || 0, at: j.at || 0, spot: j.spot || null, place: run?.win?.title || (web?.helper?.page && 'My own browser') || '', program: run?.program || '',

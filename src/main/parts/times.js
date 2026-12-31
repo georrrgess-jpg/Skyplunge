@@ -37,7 +37,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
   const unknown = (job) => { const n = seen(job); return `I can’t tell yet. ${n ? `I’ve done that kind of job only ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`}.` : 'I haven’t done that kind of job before.'}`; };
 
   const current = () => (jobs.current && !jobs.current.moved ? jobs.current : null);
-  const active = () => [...(current() ? [current()] : []), ...jobs.asides.filter((j) => !j.own && !j.ended), ...jobs.queue].filter((j) => !j.paused);
+  const active = () => [...(current() ? [current()] : []), ...jobs.asides.filter((j) => !j.own && !j.goal && !j.ended), ...jobs.queue].filter((j) => !j.paused);
   const same = (job) => job.source || job; // the agent works on a copy of what stood in the queue
   /** Which jobs "that" are: all of what is going on. What goes on in one wish belongs together, and of the rest nobody says which. */
   const meant = () => active();
@@ -238,7 +238,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
     return true;
   };
   jobs.begun = (job) => {
-    if (job.own || (!settings.get('sayTimes') && now() - wanted > 20e3)) return;
+    if (job.own || job.goal || (!settings.get('sayTimes') && now() - wanted > 20e3)) return;
     clearTimeout(gathered);
     gathered = setTimeout(() => {
       const list = active(), forced = now() - wanted <= 20e3;
@@ -268,6 +268,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
     return true;
   };
   jobs.whenOver.push((job, state) => {
+    if (job.goal) return;
     over = { job, state, at: now(), took: jobs.worked(job), usd: job.spent?.usd || 0 };
     if (!asked?.jobs.has(same(job))) return;
     waited.add(same(job));

@@ -265,5 +265,13 @@ module.exports = (ctx) => {
       drop(id);
       if (edge.active()) home.tell('calendar', { refresh: true });
     },
+    /** When their day begins and ends, for whoever looks for room in it. */
+    hours: () => { try { const { start, end } = read().prefs; return { start, end }; } catch { return null; } },
+    /** An event that another part puts in because they asked for it there. Without an alert, whatever it says. @returns its id */
+    add(data) {
+      const { id } = save({ ...data, id: undefined, alert: null });
+      if (edge.active()) home.tell('calendar', { refresh: true });
+      return id;
+    },
   };
 };

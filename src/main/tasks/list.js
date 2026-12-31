@@ -12,6 +12,8 @@
 //   pauses  optional future [start, end] skips, so "not tomorrow" leaves today alone
 //   again   one extra moment, for "remind me again in 10 minutes", or 0
 //   foreign true when its words are not the user's own: Bob wrote them down, maybe from a page
+//   by      'YYYY-MM-DD', a day to be shown and nothing more: such a task has no `when`, so that nothing rings
+//   goal    the id of the goal whose step it stands for, see ../goals/chores.js
 //   seen    for one that waits for something, what the last look found: { url, print, at } or { mails, at }, see ./news
 //   last    { at, how: 'done' | 'failed' | 'asked' | 'unanswered' | 'stopped' | 'skipped' | 'missed' | 'limit', text, usd }
 const EventEmitter = require('events');
@@ -20,6 +22,7 @@ const path = require('path');
 const { hurt } = require('../safe-file');
 const { valid, nextAfter, repeats, isOver, sameSchedule, dayKey } = require('./when');
 const { isAlarm } = require('./words');
+const { isDay } = require('../connect/days');
 
 const MOST = 300;
 const KEEP_DONE_MS = 30 * 86400e3; // finished ones clear themselves away after a month
@@ -61,6 +64,9 @@ const looked = (s) => {
   return (s.print === '' || isPrint(s.print)) && typeof s.url === 'string' && s.url.length < 2000 ? { url: s.url, print: s.print, at: s.at } : null;
 };
 
+const byOf = (day) => (typeof day === 'string' && isDay(day) ? day : '');
+const goalOf = (id) => (typeof id === 'string' && /^[\w-]{1,40}$/.test(id) ? id : '');
+
 /** A task as it may be, whatever the file or a caller says. Null when there is nothing to save. */
 function sound(t, now) {
   const title = line(t?.title, 140);
@@ -84,6 +90,8 @@ function sound(t, now) {
     made: moment(t.made) || now,
     ...(t.foreign ? { foreign: true } : {}),
     ...(looked(t.seen) ? { seen: looked(t.seen) } : {}),
+    ...(!when && byOf(t.by) ? { by: t.by } : {}),
+    ...(goalOf(t.goal) ? { goal: t.goal } : {}),
   };
 }
 
@@ -236,11 +244,12 @@ class TaskList extends EventEmitter {
   }
 
   /** An open task that is the same as this one. Two timers may well be alike. */
-  twin({ title, prompt = '', when = null, alarm = false }) {
+  twin({ title, prompt = '', when = null, alarm = false, goal = '' }) {
     if (when?.type === 'timer') return null;
     const now = this.now(), name = line(title, 140).toLowerCase(), work = String(prompt ?? '').trim().slice(0, 2000);
     const wake = isAlarm({ title: name, prompt: work, alarm });
-    return this.items.find((x) => !x.done && x.title.toLowerCase() === name && x.prompt === work && isAlarm(x) === wake && sameSchedule(x.when, when, now)) || null;
+    return this.items.find((x) => !x.done && x.title.toLowerCase() === name && x.prompt === work && isAlarm(x) === wake && sameSchedule(x.when, when, now) &&
+      (!goal || x.goal === goal)) || null; // what they wrote down themselves never becomes a step of a goal, and does not go with it
   }
 
   // --- changing -----------------------------------------------------------
@@ -250,9 +259,9 @@ class TaskList extends EventEmitter {
   }
 
   /** @returns the new task, or the one that was already there */
-  add({ title, prompt = '', when = null, on = true, foreign = false, alarm = false }) {
+  add({ title, prompt = '', when = null, on = true, foreign = false, alarm = false, by = '', goal = '' }) {
     const now = this.now();
-    const t = sound({ title, prompt, when, on, foreign, alarm, from: now, made: now }, now);
+    const t = sound({ title, prompt, when, on, foreign, alarm, by, goal, from: now, made: now }, now);
     if (!t) throw new Error('a task needs a title');
     if (when && !t.when) throw new Error('that time makes no sense');
     const twin = this.twin(t);
@@ -279,9 +288,14 @@ class TaskList extends EventEmitter {
       delete t.seen;
     }
     if ('prompt' in patch || 'when' in patch) this.keepLocal(t);
+    if ('by' in patch) {
+      if (byOf(patch.by) && !t.when) t.by = patch.by;
+      else delete t.by;
+    }
     if ('when' in patch) {
       delete t.skip;
       delete t.pauses;
+      if (patch.when) delete t.by; // from now on it is an hour that counts
       // Changing the time of a disabled action is not permission to run it.
       let when = patch.when;
       if (!t.on && when?.type === 'timer' && when.ends) when = { ...when, ends: null, left: Math.max(1000, when.ends - now) };
@@ -380,7 +394,7 @@ class TaskList extends EventEmitter {
   restore(copies) {
     const now = this.now();
     for (const copy of copies) {
-      const { id, title, prompt, when, on, done, rang, again, foreign } = copy;
+      const { id, title, prompt, when, on, done, rang, again, foreign, by } = copy;
       const t = this.get(id);
       if (!t) continue;
       delete t.skip;
@@ -389,6 +403,8 @@ class TaskList extends EventEmitter {
       else delete t.foreign;
       if (copy.localOnly) t.localOnly = true;
       else delete t.localOnly;
+      if (by && !when) t.by = by;
+      else delete t.by;
       Object.assign(t, { title, prompt, when, on, done, from: now, rang: rang || 0, again: again > now ? again : 0, ...exception(copy, now) });
     }
     this.changed();

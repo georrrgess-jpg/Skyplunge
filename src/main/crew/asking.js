@@ -126,6 +126,7 @@ class Asking {
   }
   async put(question, signal, job) {
     const { agent, talk, times } = this, q = { id: this.next++, job, question, at: Date.now(), told: 0, after: 0 };
+    if (job?.goal && !job.goal.pressed) return (job.unanswered = question), false; // a goal asks nothing out of the blue, see goals/run.js
     if (job) job.asks = question;
     this.open.push(q);
     this.changed();

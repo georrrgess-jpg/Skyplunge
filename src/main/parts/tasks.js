@@ -164,6 +164,7 @@ module.exports = (ctx) => {
       when: spoken(t.when), repeats: repeats(t.when), next: list.next(t), offer: skill.offered === t.id && !t.prompt,
       timer: t.when?.type === 'timer' ? { ms: t.when.ms, ends: t.when.ends, left: t.when.left } : null,
       last: t.last, live: live || null,
+      ...(t.by && { by: t.by }), ...(t.goal && { goal: t.goal, goalTitle: ctx.parts?.goals?.get?.(t.goal)?.title || '' }), // a step of a goal, and the day by which it is good
     };
   }
   let told = 0, soonTold = null;
