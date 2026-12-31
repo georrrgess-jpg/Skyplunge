@@ -32,6 +32,7 @@ class Master {
   constructor(deps) {
     Object.assign(this, { explorer: async () => [], beside_: null, aside: null }, deps);
     this.made = new Set(); // files that came of his runs
+    this.over = new WeakMap(); // a wish => what was done for it, see within()
     this.play = new Play({ agent: this.agent, straight: this.straight, places: this.places });
     this.asks = async (question) => (await this.agent.askApproval(question, { local: true })).yes;
   }
@@ -271,13 +272,17 @@ class Master {
     if (got.answer) throw new Error(got.answer);
     const { items } = got, [it] = items, run = this.play.begin({ ...skill, grade: grade(skill.master.runs).grade }, items, { first: !grade(skill.master.runs).tried });
     Object.assign(run, { id: skill.id, text: `do my ${skill.name}` });
+    // One wish, one mail: a check that has a doubt afterwards is no reason to send, buy or delete the same thing again.
+    const { goal } = this.agent, key = JSON.stringify([skill.id || skill.name, it.values]), had = (goal && this.over.get(goal)) || new Set();
+    if (had.has(key) && skill.master.stages.some((x) => x.risky)) throw new Error(`“${skill.name}” was done a moment ago with just these values. It is not done twice for one request. Tell the user with done`);
+    const over = () => { if (it.ok && goal) { this.over.set(goal, had.add(key)); this.covered(goal, skill, it); } return batch.notes.push(this.told(run, skill)); };
     if (!(await this.room(skill, items))) return void (this.agent.refused = true);
     if (this.whole(skill)) {
       const r = await this.play.besides(it, batch.signal);
       Object.assign(it, { ok: r.ok, why: r.why || '', file: r.file || '', did: r.did });
       if (r.file) this.made.add(r.file);
       if (!r.ok && (r.did || !this.canShow(skill, it))) { this.told(run, skill); throw new Error(`the skill didn't work: ${it.why}`); }
-      if (r.ok) return void batch.notes.push(this.told(run, skill));
+      if (r.ok) return void over();
       it.ok = null;
     }
     for (const line of this.play.lines()) {
@@ -286,7 +291,15 @@ class Master {
       run.following = true; // the model does what is left of it, and finished() sees what came of that
       return undefined;
     }
-    return void batch.notes.push(this.told(run, skill));
+    return void over();
+  }
+
+  /** What this job was asked for with needs no further proof: “send the shopping mail to dana@example.com” after the shopping mail went there. */
+  covered(goal, skill, item) {
+    if (!goal.raised || !goal.open) return;
+    const words = (t) => String(t).toLowerCase().split(/[^\p{L}\p{N}@.]+/u).filter((x) => x.length > 2), name = words(skill.name), values = Object.values(item.given || item.values).map((v) => String(v).trim().toLowerCase()).filter((v) => v.length > 3);
+    const before = new Set(goal.raised), { parts } = goal.open(this.agent.trail, '', this.agent.doneSoFar);
+    for (const x of [...goal.raised]) if (!before.has(x) && !(parts.includes(x) && (name.every((n) => words(x).includes(n)) || values.some((v) => x.toLowerCase().includes(v))))) goal.raised.delete(x);
   }
 
   /** Whether the way it was shown does the same for this file: it has to name it, or it is the very one. */
