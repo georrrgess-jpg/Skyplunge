@@ -88,16 +88,19 @@ test('private queries, context, moves, time-only edits, locations and duration c
     b.say('Rename it to Private session'),
   ];
   assert.ok(lines.every(Boolean), JSON.stringify(lines));
-  assert.match(lines[1].answer, /One local event/);
-  assert.match(lines[2].answer, /busy/);
-  assert.match(lines[3].answer, /open/);
+  assert.equal(lines[1].answer, 'Tomorrow: 10 AM Private appointment.');
+  assert.equal(lines[2].answer, 'No, tomorrow at 10:15 AM you have Private appointment, until 10:45 AM.');
+  assert.match(lines[3].answer, /You’re free tomorrow from 10:45 AM to 5 PM|free tomorrow from/);
   const state = b.view();
   assert.equal(state.items.length, 1);
   const item = state.items[0];
   assert.deepEqual([item.day, item.time, item.minutes, item.title, item.place], ['2026-12-29', '16:00', 60, 'Private session', 'Private room']);
-  assert.doesNotMatch(JSON.stringify([lines, b.messages]), /private/i);
-  t.mock.timers.tick(91000);
-  assert.equal(b.say('move it to Wednesday'), undefined);
+  assert.doesNotMatch(JSON.stringify(b.messages), /private/i);
+  t.mock.timers.tick(4 * 60000);
+  b.focus(false);
+  assert.equal(b.say('move it to Wednesday').answer, 'Private session is Wednesday at 4 PM now.');
+  t.mock.timers.tick(5 * 60000 + 1);
+  assert.equal(b.say('move it to Thursday'), undefined);
 });
 
 test('ambiguous, stale, recurring, unfocused, unavailable and rejected changes have no side effects', async (t) => {
@@ -114,14 +117,9 @@ test('ambiguous, stale, recurring, unfocused, unavailable and rejected changes h
   let result = pending();
   assert.equal(asks.length, 1);
   assert.equal(asks[0].options.local, true);
-  assert.doesNotMatch(asks[0].q, /private/i);
+  assert.match(asks[0].q, /^Delete Private appointment, tomorrow at 10 AM/, 'the question says what it is about');
   resolve({ yes: false });
   assert.match((await result).answer, /kept/);
-  result = pending();
-  b.focus(false);
-  resolve({ yes: true });
-  assert.match((await result).answer, /Nothing was deleted/);
-  b.focus(true);
   result = pending();
   b.call('color', { revision: b.view().revision, color: 'teal' });
   resolve({ yes: true });
@@ -132,8 +130,10 @@ test('ambiguous, stale, recurring, unfocused, unavailable and rejected changes h
   assert.match((await result).answer, /Nothing was deleted/);
   assert.equal(b.view().items.length, 3);
   result = pending();
+  b.focus(false); // the yes may come from the bar, with another window in front; what counts is that the event is the same
   resolve({ yes: true });
-  assert.match((await result).answer, /Deleted/);
+  assert.equal((await result).answer, 'Deleted Private appointment and its reminder.');
+  b.focus(true);
   assert.equal(b.view().items.length, 2);
   b.allow(false);
   assert.doesNotMatch(b.say('Move my private appointment to next Thursday').answer, /Moved/);
@@ -165,7 +165,7 @@ test('linked calendars retain their own lookup and edit routes', (t) => {
   for (const s of ['What’s on my calendar today?', 'Show me my calendar for tomorrow', 'Am I free tomorrow?', 'Move the dentist to Friday', 'Cancel my next appointment',
     'Open Outlook Calendar', 'Add tea to Google Calendar tomorrow', 'Add a task tomorrow at 3 pm', 'Email my calendar to someone'])
     assert.equal(b.say(s), undefined, s);
-  assert.match(b.say('What’s on my local calendar today?').answer, /No events/);
+  assert.match(b.say('What’s on my local calendar today?').answer, /Nothing in your calendar on this PC/);
   assert.equal(command('Delete the appointment file'), undefined);
   assert.equal(command('Move my meeting notes to Friday'), undefined);
 });

@@ -3,9 +3,7 @@
 // said about all of them.
 const { preferences, tools, available, command, target, shoppingTitle } = require('../daily/desktop');
 const { guideFor } = require('../daily/guide');
-const { listQuestion } = require('../daily/dinner-commands');
 const { which } = require('../widgets/shopping');
-const { tidy } = require('../language');
 const { wayfinding, pages } = require('../daily/wayfinder');
 
 module.exports = (ctx) => {
@@ -171,6 +169,8 @@ module.exports = (ctx) => {
     const here = inFront(win) ? active() || (owner === win && pageName) || 'home' : '';
     const intent = command(text,here);
     if (!intent) return navigate(text, source);
+    // A list that stands there already tells what is on it, see ../widgets/shopping.js. The dinners have the rest.
+    if (intent.act === 'shopping' && here !== 'dinner' && !intent.frame && ctx.parts.widgets?.inside?.lists?.match(text)) return;
     return {care:'soon',run:() => {
       if (source !== 'typed' && source !== 'spoken') return {answer:'Ask me directly for that.',voice:''};
       if (intent.act === 'guide' && source === 'typed') intent.quiet = true; // who types reads it, too
@@ -180,8 +180,7 @@ module.exports = (ctx) => {
         // original checks, undo and follow-ups such as “add eggs” still work.
         const title = shoppingTitle(text);
         const list = title && which(store()?.items || [], title);
-        // Asked what is on it, he tells it; asked to see it, he shows it.
-        if (list) return ctx.parts.widgets.inside.skill.act(listQuestion.test(tidy(text).toLowerCase()) ? {act:'left',id:list.id} : {act:'show',ids:[list.id]});
+        if (list) return ctx.parts.widgets.inside.skill.act({act:'show',ids:[list.id]});
       }
       if (act === 'openScreen') {
         home.open();

@@ -4,6 +4,8 @@
 const path = require('path');
 const { Library } = require('../library/library');
 const { filesSkill } = require('../library/ask');
+const { worked, title } = require('../library/find');
+const { namedSkills } = require('../library/named');
 const pack = require('../packs/library');
 
 const START_MS = 20e3; // Bob's own start comes first, and that of Windows
@@ -36,6 +38,7 @@ module.exports = ({ app, agent, talk, settings, home, files, shell, parts, onSet
   };
   const skill = filesSkill({ library, on, own, open, reveal, page, request: () => talk.request || 0, noted: (found, act) => parts.hand?.told(found, act) });
   talk.use(skill);
+  namedSkills({ library: { search: (q, o) => (on() ? library.search(q, o) : []) }, source: () => (on() ? skill.source() : null), tools: () => parts.toolkit?.inside, journal: () => parts.undo?.inside.journal, talk, open: (file) => files.open(file), reveal: (file) => shell.showItemInFolder(file) }).forEach((s) => talk.use(s));
   talk.on('caption', (c) => c.text && !['clear', 'stream'].includes(c.kind) && skill.heard(c.text));
   const service = (pack.library = { library, on, open, reveal, about: skill.about });
   library.on('invalidate', () => {
@@ -156,5 +159,15 @@ module.exports = ({ app, agent, talk, settings, home, files, shell, parts, onSet
     },
     switch: (next) => void talk.emit('prefer', { fileSearch: next === true }),
   });
-  return { library, skill };
+  /** What the dates of their files say about a time, for whoever has nothing better to go by. */
+  const past = async (w) => {
+    if (!on()) return null;
+    const got = await worked(w, (q, o) => library.search(q, o), { fresh: () => library.fresh() });
+    if (!got) return null;
+    skill.about(got.found);
+    if (!got.open) return { answer: got.answer, voice: got.voice };
+    await open(got.open.path);
+    return { answer: `Here is “${title(got.open)}”.`, voice: 'Here you go.' };
+  };
+  return { library, skill, past };
 };

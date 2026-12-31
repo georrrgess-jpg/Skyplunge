@@ -12,6 +12,7 @@ const THING = '(?:(?:web ?)?sites?|websites?|pages?|web ?pages?|articles?|videos
 const I = '(?:i|we)', THE = '(?:the |that |those |this |my |some )', WHO = '(?:what|which)(?:\'s|s| was| is| were|\'re)?';
 const WHAT = new RegExp(`^(?:so )?(?:do you (?:remember|know) )?${WHO} ${THE}?(?:name of ${THE}|url (?:of|for) ${THE})?(?:[\\w'-]+ ){0,5}?${THING}\\b.{0,80}\\b(?:${I} (?:${HAD})|did ${I} (?:just |last )?(?:have (?:it )?(?:open|up)|visit|look at|read|watch|use|work on|close|go to))`, 'i');
 const LISTS = new RegExp(`^(?:what|which) (?:all |other |else )?(?:sites?|websites?|pages?|web ?pages?|tabs?|articles?|videos?|documents?|files?|apps?|programs?|things?)? ?(?:did|have|had|was|were) ${I} (?:been )?(?:have (?:open|up)|visit(?:ed)?|on|open(?:ed)?|read(?:ing)?|look(?:ed|ing)? at|use(?:d)?|using|working on|worked on|watch(?:ed|ing)?|had open)\\b|^(?:list|show(?: me)?|tell me) (?:everything|all(?: the (?:pages|sites|tabs|documents))?|what|the (?:pages|sites|tabs|documents|articles|videos)) ${I} (?:${HAD})`, 'i');
+const CHANGED = /^(?:what|which|show(?: me)?|list)(?: are)? (?:the |my )?(?:documents?|docs?|files?|spreadsheets?|presentations?) (?:that )?(?:(?:did|have) )?i (?:last |just )?(?:changed?|edit(?:ed)?|saved?|updated?|touch(?:ed)?|work(?:ed)? on)\b/i;
 const DOING = new RegExp(`^what (?:was i|were we|have i been|have we been) (?:just |last |busy )?(?:doing|up to|on|busy with|in the middle of|${DOING_IT})\\b|^what (?:did|had|have) ${I} (?:just |last |all )?(?:have (?:open|up|on (?:my|the) screen)|had open|look(?:ed)? at|read|do on (?:my|the|this) (?:pc|computer|laptop)|work(?:ed)? on)\\b|^what was (?:on|up on) (?:my|the) screen\\b`, 'i');
 const FIND = new RegExp(`^(?:find|show(?: me)?|open|reopen|bring(?: me)?(?: back| up)?|pull up|get(?: me)?(?: back)?(?: to)?|go(?: back)? to|take me(?: back)? to|look for|search for|dig (?:up|out)|remind me (?:of|about)|give me(?: back)?|i (?:need|want|can't find|cannot find|lost)|where(?:'s| is| was|'d)) (?:me )?(?:back )?(?:up )?(?:again )?(?:the |that |those |this |my |an? )(.{0,80}?)\\b(?:that |which )?${I} (?:${HAD})\\b`, 'i');
 // "Where did I read about whales?", "I was reading something about whales yesterday, what was it?", "did I look at any flats in Lisbon?"
@@ -79,11 +80,11 @@ function understand(text, now = Date.now()) {
   if ((m = LAST.exec(t)) && !OTHERS.test(m[1])) return { act: 'last', ...asking(m[1]), weak: LOOSE.test(t) && !new RegExp(`\\b${THING}\\b`, 'i').test(m[1]) };
   if (TAB_BACK.test(t) || BRING_BACK.test(t) || PAGE_BACK.test(t)) return null;
   const time = past(t, now);
-  const strong = WHAT.test(t) || DOING.test(t) || LISTS.test(t) || (FIND.test(t) && !OTHERS.test(t)) || (REWIND.test(t) && time);
+  const strong = WHAT.test(t) || CHANGED.test(t) || DOING.test(t) || LISTS.test(t) || (FIND.test(t) && !OTHERS.test(t)) || (REWIND.test(t) && time);
   // These may be about something else as well, so they count only when something fits.
   const left = LEFT.exec(t), weak = !strong && !OTHERS.test(t) && !!(left || WHERE.test(t) || TOLD.test(t) || (DID.test(t) && !/\b(?:message|mail|say|tell|eat|answer)\b/i.test(t)) || (FROM.test(t) && time) || FREE.test(t));
   if (!strong && !weak) return null;
-  const rest = (time?.rest || t).replace(ABOUT_IT, ' '), what = { ...asking(rest), ...(time && { from: time.from, to: time.to, at: time.at ?? null, label: time.label }) };
+  const rest = (time?.rest || t).replace(ABOUT_IT, ' ').replace(CHANGED.test(t) ? /\b(?:chang|edit|sav|updat|touch)\w*/gi : /$^/, ' '), what = { ...asking(rest), ...(time && { from: time.from, to: time.to, at: time.at ?? null, label: time.label }) };
   if (left) return { act: 'find', weak: true, ...what, words: wordsOf(left[1] || ''), opens: /^take/i.test(t), latest: true };
   if (!time && !what.words.length && !what.kind && !(DOING.test(t) || LISTS.test(t))) return null;
   if (/\b(?:you|he|she|they|bob)\b/i.test(rest) && !/\b(?:i|we)\b/i.test(rest)) return null;
@@ -110,10 +111,10 @@ const whereFrom = (e) => (e.url ? ` on ${hostOf(e.url)}` : e.app ? ` in ${e.app}
 const seenAt = (e, from = 0, to = Infinity) => Math.max(from, (e.spans.findLast(([a, b]) => a <= to && b >= from) || e.spans.at(-1))[0]);
 
 /**
- * @param deps { store, watcher, on(), able(), prefer(patch), page(), open(entry), agent, own(), now }
+ * @param deps { store, watcher, on(), able(), prefer(patch), page(), open(entry), agent, own(), now, files(what): what the dates of their files say, or null }
  * @returns something for session.use()
  */
-function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open, own = () => true, now = Date.now }) {
+function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open, own = () => true, now = Date.now, files = async () => null }) {
   let shown = null; // { list, at: which one was named, time }
   const does = (run, care = 'soon') => ({ care, run });
   const fresh = () => shown && now() - shown.time < FRESH_MS;
@@ -255,7 +256,9 @@ function rewindSkill({ store, watcher, on, able = () => true, prefer, page, open
       if (!on() && !store.list().length) {
         if (!['find', 'last'].includes(w.act)) return /rewind/i.test(t) ? does(async () => ({ answer: 'Rewind is off, and nothing is kept.' })) : null;
         if ((running && !other?.()) || w.weak) return null;
-        return does(async () => ({ answer: 'I can’t say, because Rewind is off and I kept nothing. Say “turn on Rewind” and from then on I’ll remember which pages and documents you had open, on this PC only.', voice: 'I can’t say, because Rewind is off. Say turn on Rewind, and I’ll remember from then on.' }));
+        // The dates of their own files tell a good deal of it without anything having been noted.
+        const { act, ...what } = w;
+        return does(async () => (await files({ ...what, last: act === 'last' }).catch(() => null)) || ({ answer: 'I can’t say, because Rewind is off and I kept nothing. Say “turn on Rewind” and from then on I’ll remember which pages and documents you had open, on this PC only.', voice: 'I can’t say, because Rewind is off. Say turn on Rewind, and I’ll remember from then on.' }));
       }
       if (w.act === 'pause') return does(async () => (watcher.pause(w.ms), { answer: `I’ll look away until ${clock(now() + w.ms)}.` }));
       if (w.act === 'resume') return does(async () => (watcher.pause(0), { answer: 'Rewind goes on.' }));

@@ -41,6 +41,15 @@ P.add(['<open> {name} in (a|another) [new] tab', '[<open>] [(a|another)] [new] t
   const found = !NOT_A_NAME.test(name) && opener(name, c), site = found && (found.target?.startsWith('http') ? found.target : siteFor(name));
   return site ? openStep(titled(bare(name)), { target: site }) : null;
 });
+// The browser they use: its window when there is one, else a new one with a page to begin at.
+P.add('(<open>|<goto>|<show>) [(the|my|a|an)] [(web|internet|default|usual|normal|own)] (browser|internet|web|world wide web)', (_, c) => {
+  const w = c.windows?.().find(isBrowser);
+  return w ? { ...focusOn({ w, name: 'your browser' }), starts: true } : openStep('your browser', { target: 'https://www.google.com', starts: true });
+});
+P.add('(<open>|<goto>) [(the|my)] maps', (_, c) => {
+  const app = c.findApp('maps');
+  return openStep(app ? 'Maps' : 'Google Maps', app ? { target: 'maps', app } : { target: siteFor('google maps') });
+});
 P.add(['<open> {name}', '(start|fire|boot|open|load) {name} up', "(get|have|need|want|i need|i want|i'd like|let's have) {name} (open|opened|open up|up and running|running)"], ({ name }, c, t) => {
   if ((/^(?:get|have|need|want|i |let)/i.test(t) && NOT_A_NAME.test(name)) || /^give me (?:the|my|some|an?|your) /i.test(t)) return null; // "give me the news" is not for the News app
   // Most programs have settings of their own.
@@ -176,6 +185,7 @@ function context(env, before = []) {
   c.at = () => {
     const s = c.before?.at(-1);
     if (s?.kind === 'open' && s.app && keyFor(s.app.name)) return { where: 'google', about: { browser: keyFor(s.app.name) } };
+    if (s?.starts) return { where: 'google', about: {} };
     const last = !s && env.last?.(), here = s || last?.steps.at(-1), where = siteOf(here);
     if (!where || (!s && !(last.page ? stillThere(last, front(env)) : onSite(front(env), where)))) return null;
     const browser = here.browser || last?.page?.browser;
@@ -465,6 +475,7 @@ function merged(steps) {
   return out.filter((s, k) => {
     const next = out[k + 1];
     if (!site(next)) return true;
+    if (s.starts) return false; // “open the browser and go to YouTube”: the page brings it
     if (next.query && site(s) && !s.query && [next.where, 'google'].includes(siteName(s.orOpen || s.target)) && (next.where === siteName(s.orOpen || s.target))) return false; // the search page is that site
     return !(s.combo === 'ctrl+t' || (browser(s) && browser(s) === next.browser));
   });

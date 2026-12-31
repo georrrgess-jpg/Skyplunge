@@ -3,7 +3,7 @@
 const { understand, answers, mentions, named, FRESH_MS } = require('./phrases');
 const { lookWords, change } = require('./look');
 const { cap, spanText } = require('../tasks/when');
-const { isShopping, which, offer, join } = require('./shopping');
+const { isShopping, which, told, offer, join } = require('./shopping');
 
 const ASK_MS = 45000; // how long an answer to his question is an answer
 
@@ -86,7 +86,7 @@ class WidgetSkill {
   async act(r) {
     const was = UNDONE.has(r.act) ? { at: this.now(), turn: this.turn(), items: this.store.kept() } : null;
     const done = await this[`do_${r.act}`](r);
-    if (r.act !== 'left') this.before = was;
+    if (!['left', 'read', 'buy'].includes(r.act)) this.before = was;
     return typeof done === 'string' ? { answer: done } : done;
   }
 
@@ -136,9 +136,9 @@ class WidgetSkill {
     return done ? 'All ticked.' : `${cap(this.name(w))} starts afresh.`;
   }
   do_read({ id }) {
-    const left = this.store.get(id).data.items.filter((i) => !i.done).map((i) => i.text);
+    const w = this.store.edit(id, { open: true }), open = left(w).map((i) => small(i.text));
     this.touch(id);
-    return left.length ? `${say(left, 12)}.` : 'There is nothing on it yet.';
+    return open.length ? `${cap(say(open, 12))}.` : w.data.items.length ? 'Everything on it is done.' : 'There is nothing on it yet.';
   }
   do_drop({ id, items }) {
     const names = this.store.get(id).data.items.filter((i) => items.includes(i.id)).map((i) => i.text);
@@ -174,7 +174,7 @@ class WidgetSkill {
   /** Two lists for the shop: he asks once whether they should be one. */
   also(id, answer) {
     const question = isShopping(this.store.get(id)?.title) && this.offer && offer(this.store, id);
-    if (question) this.offer(question, 'join my shopping lists');
+    if (question) this.offer(question, 'join my shopping lists'), (this.asksJoin = this.now());
     return question ? `${answer} ${question}` : answer;
   }
   do_join() {
@@ -183,13 +183,15 @@ class WidgetSkill {
     this.touch(done.id);
     return `It’s all on ${this.name(this.store.get(done.id))} now, ${things(left(this.store.get(done.id)).length)}.`;
   }
-  /** "What do I need to buy?", and there is no list. */
-  do_buy() {
-    const n = this.dinner?.().length || 0;
-    if (!n) return 'You have no shopping list yet. Say “add milk to my shopping list” to begin one.';
-    const question = `Your dinner plan needs ${things(n)}. Should I put them on a shopping list?`;
+  /** "What do I need to buy?": what is on the list, and how much the planned dinners need. Not what: the plan is private, and this goes into the history. */
+  do_buy({ id, only = false } = {}) {
+    const w = id ? this.store.get(id) : which(this.store.items), n = only ? 0 : this.dinner?.().length || 0;
+    if (!w && !n) return 'You have no shopping list yet. Say “add milk to my shopping list” to begin one.';
+    if (!n) return this.also(w.id, this.do_left({ id: w.id }));
+    const question = w ? 'Should I put them on it?' : 'Should I put them on a shopping list?';
     this.offer?.(question, 'add the dinner groceries to my shopping list');
-    return question;
+    this.asksDinner = this.now();
+    return w ? `${this.do_left({ id: w.id })} And for your dinners you need ${things(n)}. ${question}` : `Your dinner plan needs ${things(n)}. ${question}`;
   }
   /** What the week's dinners need, on the list they shop with. */
   do_dinner() {
@@ -202,10 +204,8 @@ class WidgetSkill {
     return added.length ? `Added ${things(added.length)} for your dinners to ${this.name(shop)}.` : `It’s all on ${this.name(shop)} already.`;
   }
   do_left({ id }) {
-    const w = this.store.edit(id, { open: true }), open = left(w);
     this.touch(id);
-    if (!w.data.items.length) return 'It’s empty.';
-    return open.length ? `${open.length === 1 ? 'Just' : `${cap(things(open.length))}:`} ${say(open.map((i) => small(i.text)), open.length > 7 ? 6 : 7)}.` : 'Nothing, it’s all done.';
+    return told(this.store.edit(id, { open: true }));
   }
 
   // --- the stopwatch ----------------------------------------------------------------------

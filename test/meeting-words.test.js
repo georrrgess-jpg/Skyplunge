@@ -36,6 +36,6 @@ test('time for another day starts no focus timer', async (t) => {
   const x = await someone(t), r = await x.turn('block an hour tomorrow at 3 for deep work');
   assert.ok(!x.b.widgets.inside.store.items.some((w) => w.kind === 'focus'), r.said);
   // A calendar account that is connected has its own way with such a sentence; without one it goes into the calendar on this PC.
-  assert.deepEqual(command('block an hour tomorrow at 3 for deep work'), { words: 'deep work tomorrow at 3 for an hour' });
+  assert.deepEqual(command('block an hour tomorrow at 3 for deep work'), { words: 'deep work tomorrow at 3 for an hour', told: true });
   assert.equal(command('block an hour tomorrow at 3 for deep work', { connected: true }), undefined);
 });

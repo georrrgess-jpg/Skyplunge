@@ -125,6 +125,8 @@ function filesSkill({ library, on, own = () => true, open, reveal, page, request
     order: 62,
     /** The document that "open it" is about. */
     about,
+    /** The one that was last found, opened or named: { path, name, at: the number of that request }. */
+    source: () => source,
     /** Bob has answered: the document that he names is the one that he means. */
     heard(text) {
       const named = others.find((o) => text.toLowerCase().includes(o.name.replace(/\.\w+$/, '').toLowerCase()));

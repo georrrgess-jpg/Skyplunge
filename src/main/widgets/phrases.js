@@ -6,7 +6,7 @@ const { readWhen, readSpan, spanIn, toNumber, NUMBER, cap } = require('../tasks/
 const { readLook, COLOUR, FONT, fontOf, colourOf } = require('./look');
 const { rx, rxi } = require('../patterns');
 const { ANOTHER_TIME } = require('../sense/kind');
-const { isShopping, which, understand: shopping } = require('./shopping');
+const { isShopping, which } = require('./shopping');
 
 const FRESH_MS = 120000; // for this long "it" may be the widget they just talked about
 const BARE_MS = 45000; // ...and "make it blue", which could be about a document, only for this long
@@ -146,11 +146,6 @@ const zoneWords = { utc: 'UTC', gmt: 'UTC', eastern: 'America/New_York', pacific
 function understand(raw, c) {
   const text = clean(String(raw).replace(/[‘’]/g, "'")).replace(/[“”]/g, '"');
   if (!text || text.length > 600) return null;
-  const buy = shopping(text), shop = buy && which(c.items);
-  if (buy && (buy.act !== 'join' || shop)) return buy.act === 'buy' && shop ? { act: 'left', id: shop.id, care: care.soon } : { ...buy, care: buy.act === 'buy' ? care.soon : care.certain };
-  const asked = /^(?:(?:tell me |show me )?what(?:'s| is| do i have| have i got) (?:still )?on|read(?: me)?(?: out)?(?: what(?:'s| is) on)?|go through) (?:the|my|our) ((?:[\w'-]+ ){0,4}?(?:check ?list|list)|groceries)(?: (?:out|to me|aloud|out loud|now|again))?$/i.exec(text), ids = asked && !/^(?:to-?do|task|check) ?list$|^list$/i.test(asked[1]) && refer(asked[1], c, { put: true, kinds: ['list'] });
-  if (ids?.length === 1) return { act: 'left', id: ids[0], care: care.soon };
-  if (asked && isShopping(asked[1])) return { act: 'buy', care: care.soon };
   for (const read of [meeting, setup, tickOff, stopwatch, counting, sticky, picks, clocks, habits, days, countdown, shelf, list, looks, screens]) {
     const got = read(text, c);
     if (got) return { care: care.certain, ...got };

@@ -14,7 +14,8 @@ const hash = (s) => createHash('sha256').update(s).digest('hex');
 const names = { folder: 'Folder', code: 'Code project', notes: 'All notes', research: 'Research pages', chapters: 'Chapters' };
 function command(text, active) {
   const s = text.trim().toLowerCase().replace(/^(?:bob[ ,]+)?(?:please )?/, '').replace(/[.?!]*$/, '');
-  if (/^(?:open|show(?: me)?) (?:my |the )?(?:local |file )?maps?$/.test(s)) return { open: true };
+  // Bare “maps” are those of the streets: a program or a site.
+  if (/^(?:open|show(?: me)?) (?:(?:my|the|your|bob's) )?(?:local |file )?maps?(?: page)?$/.test(s) && !/^\w+(?: me)? maps$/.test(s)) return { open: true };
   const match = /^(?:map |(?:show me |make )?a map of )(?:(?:all|my|a|this|the) )*(folder|notes|code project|research(?: job| pages)?|manuscript|chapters|long text)$/.exec(s);
   if (match) return { open: true, mode: match[1].startsWith('research') ? 'research' :
     match[1] === 'code project' ? 'code' : /manuscript|chapters|long text/.test(match[1]) ? 'chapters' : match[1] };

@@ -108,6 +108,9 @@ const OWN = /^(?:your|bob's|bobs|bob|your own) |\b(?:in|inside|on) (?:your (?:wi
 /** Names that a program or a folder may have as well. Alone they are not taken: “open settings” may be those of Windows. */
 const ELSEWHERE = /^(?:documents?|programs?|learn(?:ing)?|every ?day|automation|pictures?|play|settings|preferences|options|configuration|control panel|calendar|agenda|schedule|appointments?|diary|planner|files?|camera|webcam|photos?|tasks?|reminders|timers|alarms|history|activity|log|start|home|overview|movies?|films?|news|headlines|forms?|accounts?|mail .*|money|bill|costs?|expenses|usage|data|security|models?|recipes?|meals|summaries|work ?sheets?|flash ?cards|browser(?! (?:link|connection)s?$) .*|extensions?|documents? .*|skills|routines|rules|layouts?|lessons?|quiz.*|decks?|photos? .*|snippets|games?.*|differences|chapters|privacy|study|discover|translat.*|gadgets|connections?|integrations?|memor(?:y|ies)|dashboard|jobs|main menu|dinner|mistakes|newspaper|what's new|new features|appearance|personali[sz]e|customi[sz]e|themes|my details|setups?|workspaces?|lab|triggers|macros|timeline|to-?dos?|to-?do list|task list|writing|paperwork)$/i;
 
+/** Names that everybody knows as something else: a browser, a site, the folder Videos. They are his only with “your”, “Bob's” or “page”. */
+const ANYBODYS = /^(?:(?:web |internet )?browsers?|(?:world wide )?web|internet|maps?|google (?:maps|drive)|videos?)$/i;
+
 /** @param how { here: his window is in front, so that a plain name means his  } @returns { place, name, page } where in his window it is, or null when no page is named or it may not be his */
 function pageFor(s, { here = false } = {}) {
   if (/^what(?:'s| is) new(?: (?:in|with|about) (?:you|bob|(?:bob )?\d(?:\.\d)?))?\??$/.test(s)) return { place: 'news', page: 'news', name: 'What’s new' }; // a model knows nothing of his newest version; “in this version” is for ../parts/updates.js, which tells it
@@ -132,7 +135,7 @@ function pageFor(s, { here = false } = {}) {
     return null;
   }
   const page = pages.find((p) => p.say.test(bare)) || pages.find((p) => p.say.test(words));
-  if (page && (owned || kind || !ELSEWHERE.test(bare))) return { place: page.name, page: page.name, name: page.title };
+  if (page && (owned || kind || !(ELSEWHERE.test(bare) || ANYBODYS.test(bare)))) return { place: page.name, page: page.name, name: page.title };
   const part = parts.find((p) => p.say.test(bare));
   return part && (owned || kind || part.tab || /^(?:accessibility|ease of access)$/.test(bare)) ? { place: part.place, part: part.id || part.tab, name: part.title || titleOf(part.id) } : null;
 }

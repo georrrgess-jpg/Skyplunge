@@ -42,6 +42,8 @@ class Hand {
   /** Everything there is, the newest first. `at` is 0 for what has not come up lately. */
   all(kinds) {
     const now = this.now(), standing = this.live().map((e) => ({ items: [], can: {}, before: null, ...e, live: true, at: Math.max(e.at || 0, this.times.get(e.id) || 0) })), ids = new Set(standing.map((e) => e.id));
+    // Who made it says what can be done with it, who told of it what can be asked: one thing all the same.
+    for (const e of standing) Object.assign(e, { can: { ...this.noted.find((x) => x.id && x.id === e.id && x.kind === e.kind)?.can, ...e.can } });
     return [...this.noted.filter((e) => now - e.at < FRESH_MS && !(e.id && ids.has(e.id))), ...standing]
       .filter((e) => !kinds || [].concat(kinds).includes(e.kind)).sort((a, b) => b.at - a.at);
   }

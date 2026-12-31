@@ -130,6 +130,13 @@ module.exports = (ctx) => {
       pin: (on) => panel.pin(on),
     },
   });
+  // “What do I have to do today” is also what stands in the calendar.
+  const lists = skill.do_list.bind(skill);
+  skill.do_list = (r) => {
+    const told = lists(r), also = r.day && !r.kind && told?.answer ? ctx.parts?.calendar?.along?.(r.day) : '';
+    const both = (words) => (!words ? told : { ...told, answer: /^Nothing /.test(told.answer) ? words : `${told.answer} ${words}` });
+    return also?.then ? also.then(both) : both(also);
+  };
   talk.use(skill);
   // "Never mind" right after a new task takes it back. The session has already dealt with the stop itself.
   talk.on('transcript', ({ text, final }) => {

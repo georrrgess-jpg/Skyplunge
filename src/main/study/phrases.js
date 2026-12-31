@@ -158,7 +158,9 @@ function understand(text, { now = Date.now(), h24 = false, monthFirst = true } =
     if (NO_STUDY.test(said) || /^(?:(?:about|on|in) )?(?:something|anything|a question|questions|if|whether|when|that(?!$)|later|tomorrow|for|to)\b/i.test(said)) return null;
     const about = what(said), plain = /^(?:quiz|test|examine|drill|time|study time|ask me (?:my|the|questions|some|a few)|ready|cram|start|begin|do|have|continue|go|resume)/i.test(t) && /quiz|test|exam|drill|study|studying|cards|notes|cram/i.test(t);
     // "Review this", "learn French", "practise": only with cards of that name, or when they speak of notes.
-    return { act: 'quiz', ...about, sure: plain || /^(?:study|revise)$/i.test(t) || (about.notes && !!said && !about.here && new RegExp(`\\b${NOTES}\\b`, 'i').test(said) && /^(?:study|revise|practi[cs]e|learn)/i.test(t)) };
+    // Asked in so many words about a subject of the world, and not about something that is on the screen or theirs.
+    const asks = !about.notes && /^(?:quiz|test|drill) me on /i.test(t) && !GREETING.test(about.name) && !/^(?:this|that|these|those|his|her|their|what|how|who|which|where|why)\b|\b(?:e-?mails?|page|tab|screen|website|article|video|document|file|pdf|calendar|chapter|slides?|here|above|below)\b/i.test(said.replace(/^on /i, ''));
+    return { act: 'quiz', ...about, ...(asks && { asks, asked: said.replace(/^(?:on|about) /i, '') }), sure: plain || /^(?:study|revise)$/i.test(t) || (about.notes && !!said && !about.here && new RegExp(`\\b${NOTES}\\b`, 'i').test(said) && /^(?:study|revise|practi[cs]e|learn)/i.test(t)) };
   }
   return null;
 }

@@ -152,7 +152,7 @@ function meant(on, t) {
   if (m && KIND.test(m[1])) return () => on.one(m[1], 'who');
   m = /^what(?:'s| is) (?:my|the|our) (.+?) (?:about|for)$/.exec(t);
   if (m && KIND.test(m[1])) return () => on.one(m[1], 'about');
-  m = /^(?:how long|how much time|how many minutes)(?: do i have| have i got| is it| is there| left)*(?: left)? (?:until|till|before|to) (?:my |the |our )?(.+?)(?: (?:starts?|begins?))?$/.exec(t);
+  m = /^(?:how long|how much time|how many (?:minutes|hours|days))(?: do i have| have i got| is it| is there| left)*(?: left)? (?:until|till|before|to) (?:my |the |our )?(.+?)(?: (?:starts?|begins?))?$/.exec(t);
   if (m && KIND.test(m[1])) return () => on.one(m[1], 'until');
   m = /^what(?:'s| is| do i have| have i got)(?: on)? (?:right )?(after|before) (?:(that|it|this)|(?:my |the )?(.+))$/.exec(t);
   if (m && (m[2] || KIND.test(m[3]) || minutes(m[3]) !== null || m[3] === 'lunch')) return m[2] && !on.recentEvent() ? null : () => on.beside(m[1], m[2] ? null : m[3]);
@@ -290,6 +290,7 @@ const answers = {
 
   of(e) {
     this.spoken = { at: this.now(), event: e };
+    this.calendars.spoken?.(e);
     return e;
   },
 
@@ -528,7 +529,7 @@ const answers = {
       who: () => (e.others?.length ? `${name}, ${when}: ${and(e.others.slice(0, 5).map(person))}${e.others.length > 5 ? ` and ${count(e.others.length - 5)} more` : ''}.` : `Nobody else is on the invitation for ${name}, ${when}.`),
       about: () => (e.text?.trim() ? `${name}, ${when}: ${e.text.replace(/https?:\/\/\S+/g, '(a link)').replace(/\s+/g, ' ').trim().slice(0, 280)}` : `The calendar only says ${name}, ${when}.`),
       ends: () => (e.allDay ? `${name} takes all day.` : `${name} ends at ${clock(e.end)}${dayName(e.end, now) === 'today' ? '' : ` ${onDay(e.end, now)}`}.`),
-      until: () => (e.start <= now ? `${name} is on already, until ${clock(e.end)}.` : `${cap(e.start - now < 20 * 3600e3 ? length(e.start - now) : `until ${when}`)}, then ${name}${e.start - now < 20 * 3600e3 ? ` at ${clock(e.start)}` : ''}.`),
+      until: () => (e.start <= now ? `${name} is on already, until ${clock(e.end)}.` : `${cap(e.start - now < 20 * 3600e3 ? length(e.start - now) : daysBetween(now, e.start) < 2 ? 'one day' : `${daysBetween(now, e.start)} days`)}, then ${name}${e.start - now < 20 * 3600e3 ? ` at ${clock(e.start)}` : ` ${when}`}.`),
     };
     return { answer: lines[ask]() + this.but(got), known };
   },
@@ -553,8 +554,9 @@ const answers = {
     return { answer: question };
   },
 
-  async approve(account, question, go) {
-    const answer = await this.consent?.(`${label(account)}. ${question}`);
+  async approve(account, question, go, always = false) {
+    if (account.local && !always) return go(); // on this PC nobody is told, and it can be taken back
+    const answer = await this.consent?.(account.local ? question : `${label(account)}. ${question}`);
     if (!answer?.yes) return { answer: 'Okay, I left your calendar alone.' };
     return go();
   },
@@ -619,7 +621,7 @@ const answers = {
       this.spoken = null;
       return { answer: `${title(e.title)} is off your calendar.` };
     };
-    if (this.consent || e.account.cal.pass) return this.approve(e.account, question + ' Undo restores one copy without guests.', go);
+    if (this.consent || e.account.cal.pass) return this.approve(e.account, question + (e.account.local ? '' : ' Undo restores one copy without guests.'), go, true);
     return this.ask(question, go);
   },
 

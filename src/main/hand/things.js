@@ -4,6 +4,7 @@
 // that it is remembered for "undo" and shown on its card as ever.
 const { pull, spanText, repeats, shift, cap, inline, whenText } = require('../tasks/when');
 const { kindOf } = require('../tasks/list');
+const { isShopping } = require('../widgets/shopping');
 const { isAlarm, yours, lower, aloud } = require('../tasks/words');
 const { bare } = require('./hand');
 const { rhythm } = require('./words');
@@ -88,13 +89,11 @@ function things({ tasks = () => undefined, cards = () => undefined, now = Date.n
     const of = (text) => store.get(id)?.data.items.filter((i) => i.text === text).map((i) => i.id) || [];
     if (kind === 'list') {
       const open = w.data.items.filter((i) => !i.done).map((i) => i.text), whose = () => skill.name(store.get(id));
-      return { ...e, kind, items: w.data.items.map((i) => i.text), open: w.open, state: () => `${open.length} of ${w.data.items.length} to do`, ticked: (text) => w.data.items.some((i) => i.text === text && i.done),
+      // The one list for the shop is meant by each of its names, see ../widgets/shopping.js.
+      const words = isShopping(w.title) && store.items.filter((x) => x.kind === 'list' && isShopping(x.title)).length === 1 ? 'shopping grocery groceries food supermarket' : '';
+      return { ...e, kind, words, items: w.data.items.map((i) => i.text), open: w.open, state: () => `${open.length} of ${w.data.items.length} to do`, ticked: (text) => w.data.items.some((i) => i.text === text && i.done),
         can: {
-          ask: async () => {
-            store.edit(id, { open: true });
-            skill.touch(id);
-            return open.length ? `${cap(listed([...open.slice(0, 12).map(small), ...(open.length > 12 ? [`${open.length - 12} more`] : [])]))}.` : w.data.items.length ? 'Everything on it is done.' : 'There is nothing on it yet.';
-          },
+          ask: () => act({ act: 'read' }),
           more: (texts) => act({ act: 'put', texts }),
           drop: (text) => act({ act: 'drop', items: of(text) }).then((x) => x?.replace(/^Took (.+) off the list\.$/, (_, what) => `Took ${small(what)} off ${whose()}.`)),
           done: (text) => act({ act: 'tick', items: of(text), done: true }),

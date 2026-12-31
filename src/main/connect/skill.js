@@ -353,6 +353,7 @@ class Skill {
     const time = `${label} at ${clock(start)}`;
     if (!hit.length) return { answer: `Yes, you’re free ${time}.${this.but(got)}`, known: known(`Bob told them that they are free ${time}`) };
     const [e] = hit;
+    if (hit.length === 1) this.of(e); // “move it to 5” is about this one
     const answer = e.start <= start ? `No, ${time} you have ${title(e.title)}, until ${clock(e.end)}.` : `Only until ${clock(e.start)}. Then you have ${title(e.title)}.`;
     return { answer: answer + this.but(got), known: known(`Bob told them that event ${e.n} “${cut(e.title, 60)}” is on ${time}`) };
   }

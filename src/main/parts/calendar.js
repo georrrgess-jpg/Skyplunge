@@ -1,17 +1,23 @@
 'use strict';
 // Bob's local calendar. A connected calendar or Tasks can be shown alongside
 // it by choice, but neither receives a local event, reminder, or edit.
+// Whoever wants to know what is on asks whole(): it knows both, see ../calendar/whole.js.
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { record, page, voice } = require('../daily/common');
 const { forget } = require('../safe-file');
 const { dayKey, MINUTE } = require('../tasks/when');
 const { event, range, reminder, colors, at, modes, preferences, defaults } = require('../calendar/events');
-const { intervals, conflicts, openings } = require('../calendar/planner');
+const { intervals, conflicts, openings, named, upcoming } = require('../calendar/planner');
+const { Whole, between } = require('../calendar/whole');
+const { clock, dayName } = require('../connect/days');
 const { command } = require('../calendar/voice');
+const { period } = require('../calendar/dates');
 const { respond } = require('../calendar/requests');
 const { wish } = require('../sense/wish');
+const { told } = require('../hand/told');
 
+const AFTER_MS = 5 * 60e3; // so long “move it to 6” is about the event of just now
 const PROVIDER = { google: 'Google', outlook: 'Outlook', microsoft: 'Outlook', apple: 'iCloud', icloud: 'iCloud' };
 
 module.exports = (ctx) => {
@@ -22,7 +28,7 @@ module.exports = (ctx) => {
   // This lookup key lives only inside the Windows-encrypted record. Do not
   // keep the API key, give it to the renderer, or make it part of a filename.
   const account = () => createHash('sha256').update(settings.key?.() || '').digest('hex');
-  let owner = account(), generation = 0, revision = 0, visit = 0, book, pending, timer, stopped = false, recent;
+  let owner = account(), generation = 0, revision = 0, visit = 0, book, pending, timer, stopped = false, recent, back = null;
   const locale = new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale);
   const weekStart = (locale.getWeekInfo?.() || locale.weekInfo)?.firstDay === 1 ? 1 : 0;
   const notices = new Set();
@@ -45,7 +51,9 @@ module.exports = (ctx) => {
     if (removing) forget(file);
   }
   function change(value, removing = false) {
+    const before = read();
     write(value, removing);
+    back = { at: Date.now(), items: before.items, revision: revision + 1 };
     recent = null;
     pending = null;
     revision++;
@@ -60,6 +68,7 @@ module.exports = (ctx) => {
     const saved = { ...item, id: was?.id || randomUUID(), at: Date.now(), rang: was?.rang || 0 };
     if (was && (was.day !== item.day || was.time !== item.time || was.alert !== item.alert)) saved.rang = 0;
     change({ ...current, items: [...current.items.filter((x) => x !== was), saved] });
+    if (byVoice) noted();
     return saved;
   }
   function drop(id) {
@@ -74,15 +83,19 @@ module.exports = (ctx) => {
     if (request.full) home.fullScreen?.(true);
   }
 
-  // The alarm remains local even when natural speech is enabled. Nothing in
-  // an event title can become a task prompt, spoken command or lock-screen text.
+  // The alarm remains local even when natural speech is enabled. It names the event, as “an event” helps nobody; while
+  // Windows is locked it does not. An event title can never become a task prompt or a spoken command.
+  function locked() {
+    try { return (ctx.powerMonitor || electron.powerMonitor)?.getSystemIdleState?.(1) === 'locked'; } catch { return false; }
+  }
   function ring(item, due) {
-    const seen = generation, day = dayKey(new Date(due + item.alert * MINUTE));
-    const body = 'Open Calendar in Bob to see your event.';
+    const seen = generation, start = due + item.alert * MINUTE, day = dayKey(new Date(start));
+    const closed = locked(), title = closed ? 'Calendar reminder' : item.title.slice(0, 80);
+    const body = closed ? 'Open Calendar in Bob to see your event.' : (item.time ? dayName(start) + ' at ' + clock(start) : dayName(start) + ', all day').replace(/^./, (c) => c.toUpperCase()) + (item.place ? ', at ' + item.place.slice(0, 60) : '') + '.';
     if (edge.active()) home.tell('calendar', { reminder: day });
     try {
       if (electron.Notification?.isSupported()) {
-        const n = new electron.Notification({ title: 'Calendar reminder', body });
+        const n = new electron.Notification({ title, body });
         notices.add(n);
         n.on('close', () => notices.delete(n));
         n.on('click', () => {
@@ -92,7 +105,7 @@ module.exports = (ctx) => {
         return;
       }
     } catch {}
-    parts.tasks?.inside?.tell?.(body, '', true);
+    parts.tasks?.inside?.tell?.(closed ? body : title + ': ' + body, '', true);
   }
   function arm() {
     clearTimeout(timer);
@@ -198,52 +211,134 @@ module.exports = (ctx) => {
     },
     preferences({ revision, prefs }) { check(revision); change({ ...read(), prefs: preferences(prefs) }); },
     clear({ revision }) { check(revision); change({ color: 'blue', items: [], prefs: defaults }, true); },
-  }, () => { visit++; recent = null; });
+  }, () => { visit++; });
 
-  async function cancel(item, when) {
-    const seen = generation, before = revision, opened = visit, expires = Date.now() + 90000;
+  async function cancel(item, called) {
+    const seen = generation, then = revision, before = JSON.stringify(item), expires = Date.now() + 90000;
     if (!ctx.agent?.askApproval) {
       open({ day: item.day, mode: 'day', cancelId: item.id });
       return { answer: 'Confirm the deletion in Calendar. Nothing has been deleted yet.' };
     }
-    const reply = await ctx.agent.askApproval('Delete the local calendar event for ' + when + ' and its reminder?', { local: true });
-    if (!reply?.yes) return { answer: 'I kept the event.' };
-    if (seen !== generation || before !== revision || opened !== visit || Date.now() >= expires ||
-        stopped || owner !== account() || !edge.active() ||
-        !ctx.home.window()?.isVisible() || !ctx.home.window()?.isFocused())
-      return { answer: 'The calendar or window changed. Nothing was deleted.' };
-    try { drop(item.id); }
+    const reply = await ctx.agent.askApproval('Delete ' + called + ' and its reminder from your calendar?', { local: true });
+    if (!reply?.yes) return { answer: 'I kept it.' };
+    // The yes was for this very event, as it was named in the question.
+    if (seen !== generation || then !== revision || Date.now() >= expires || stopped || owner !== account() || JSON.stringify(read().items.find((x) => x.id === item.id)) !== before)
+      return { answer: 'The calendar changed in the meantime. Nothing was deleted.' };
+    try { drop(item.id); noted(); }
     catch { return { answer: 'I couldn’t delete that event on this PC.' }; }
-    open({ day: item.day, mode: 'day' });
-    return { answer: 'Deleted the local calendar event and its reminder.' };
+    if (edge.active()) home.tell('calendar', { refresh: true });
+    return { answer: 'Deleted ' + item.title.slice(0, 70) + ' and its reminder.' };
+  }
+
+  /** What one change did: the event before it and after it, null where there was none. */
+  function step({ items: was }) {
+    const now = read().items, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const [is] = now.filter((x) => !was.some((y) => same(x, y))), old = was.find((x) => (is ? x.id === is.id : !now.some((y) => y.id === x.id)));
+    return is || old ? { was: old || null, is: is || null } : null;
+  }
+  /** An event goes back to what it was, or the other way round, if nobody has changed it since. @returns what he says, or null */
+  function turn({ was, is }) {
+    const { items } = read(), here = items.find((x) => x.id === (is || was).id), face = (x) => x && JSON.stringify({ ...x, rang: 0 });
+    if (face(here) !== face(is || undefined)) return null;
+    change({ ...read(), items: [...items.filter((x) => x !== here), ...(was ? [was] : [])] }, !was);
+    back = null;
+    if (edge.active()) home.tell('calendar', { refresh: true });
+    const title = (was || is).title.slice(0, 70);
+    return !was ? 'Took ' + title + ' out of your calendar again.' : !is ? title + ' is back in your calendar.' : title + ' is as it was: ' + placed(was) + (was.time ? ', until ' + clock(+new Date(was.day + 'T' + was.time) + was.minutes * MINUTE) : '') + '.';
+  }
+  const placed = (x) => dayName(+new Date(x.day + 'T' + (x.time || '00:00'))) + (x.time ? ' at ' + clock(+new Date(x.day + 'T' + x.time)) : ', all day');
+  /** The last change here goes back, if nothing came after it. @returns what he says, or null */
+  function undo() {
+    if (!back || back.revision !== revision || Date.now() - back.at > AFTER_MS) return null;
+    const one = step(back);
+    return one && turn(one);
+  }
+  /** What he has just done here for them stands in the one order of “undo that”, see last.js. */
+  function noted() {
+    const one = step(back), title = one && (one.was || one.is).title.slice(0, 50);
+    if (one) parts.last?.note?.({
+      label: !one.was ? 'take ' + title + ' out of your calendar' : !one.is ? 'put ' + title + ' back in your calendar' : 'put ' + title + ' back to ' + placed(one.was),
+      back: async () => turn(one) || 'You’ve changed that event since, so I left it.', again: async () => turn({ was: one.is, is: one.was }) && 'Done again.',
+    });
+  }
+
+  // --- one calendar for all of Bob ------------------------------------------------------------
+  const linked = () => !!parts.connections?.has?.('calendar');
+  const mine = { items: () => { try { return read().items; } catch { return []; } }, save: (item) => save(item, true), drop(id) { drop(id); noted(); if (edge.active()) home.tell('calendar', { refresh: true }); } };
+  /** An event that another part of Bob has just told of, or a list of them: what is said next is about that one, not about one of before. */
+  function spoken(e) {
+    const own = e?.account?.local && mine.items().find((x) => x.id === e.id);
+    recent = own ? { rows: [{ id: own.id, start: e.start }], kind: 'lookup', told: 0, at: Date.now(), turn: talk.request || 0, expires: Date.now() + AFTER_MS } : null;
+    if (own) onHand(recent.rows[0]);
+  }
+  const whole = new Whole({ book: mine, remote: () => (linked() ? parts.connections.calendars : null), spoken });
+  /** What else is on at that time. On this PC it is known at once; a connected calendar gets a second and a half. @returns names, or a promise of them */
+  function beside(start, end, id = null, title = '') {
+    const over = (events) => {
+      const hit = events.filter((e) => !e.allDay && e.busy !== false && e.id !== id && e.start < end && e.end > start);
+      const names = [...new Set(hit.map((e) => String(e.title || 'something').replace(/\s+/g, ' ').slice(0, 60)))];
+      names.same = !!title && events.some((e) => e.start === start && String(e.title || '').trim().toLowerCase() === title.trim().toLowerCase());
+      return names;
+    };
+    if (!linked()) return over(between(mine.items(), start, end));
+    return Promise.race([whole.list(start, end, { interactive: false }).then((r) => over(r.events), () => over(between(mine.items(), start, end))), new Promise((r) => setTimeout(r, 1500).unref?.()).then(() => over(between(mine.items(), start, end)))]);
+  }
+  /** For what is on hand, see BOB-10-PLAN.md: the event that was just made, moved or told of. */
+  function onHand(row, before) {
+    const item = row && mine.items().find((x) => x.id === row.id);
+    if (!item) return;
+    const then = (request) => { const r = act({ name: 'it', ...request }, { rows: [row], kind: 'lookup' }); return r?.then ? r.then((x) => x?.answer || null) : r?.answer || null; };
+    parts.hand?.note?.({ kind: 'event', name: item.title, id: item.id, at: Date.now(), ...(before && { before }), can: {
+      answer: told.event({ ...item, start: row.start, end: row.start + item.minutes * MINUTE, allDay: !item.time }).can.answer,
+      remove: () => then({ kind: 'cancel' }), rename: (to) => then({ kind: 'rename', value: String(to) }), change: (to) => then({ kind: 'move', value: String(to) }), open: () => { open({ day: dayKey(new Date(row.start)), mode: 'day', focusId: item.id }); return 'Here is ' + item.title + '.'; }, undo,
+    } });
+  }
+  function act(request, context) {
+    const current = read(), first = current.prefs.first < 0 ? weekStart : current.prefs.first;
+    return respond(request, { current, first, recent: context, now: Date.now(), open, save, cancel, more: { beside, undo, on: linked(), reminders: (from, to) => parts.tasks?.inside?.skill?.during?.(from, to) },
+      remember(value) {
+        recent = value && { ...value, told: 0, at: Date.now(), turn: talk.request || 0, expires: Date.now() + AFTER_MS };
+        if (value?.rows.length === 1) onHand(value.rows[0]);
+      } });
+  }
+  // His answer about the event is the first thing he says after it. With a second one, of whatever it was, “it” may be something else.
+  talk.on?.('caption', (c) => { if (recent && c?.text && c.kind !== 'ask') recent.told++; });
+  /** What was just spoken of here, as long as nothing else came in between. */
+  function fresh() {
+    if (!recent || recent.expires <= Date.now()) return null;
+    if ((talk.request || 0) - recent.turn <= 1 && recent.told <= 1) return recent;
+    const [newest] = [parts.hand?.latest?.()].flat();
+    return newest?.kind === 'event' && recent.rows.some((r) => r.id === newest.id) ? recent : null;
   }
 
   // Beside another wish only what stands by itself: "put it all in my calendar once I've said it's okay" is about what comes before.
   voice(talk, 'calendar', { order: 7.11, briefly: true, match(text, info = {}) {
-    if (info.practice) return;
-    const connected = !!parts.connections?.has?.('calendar');
-    const context = recent && recent.expires > Date.now() && edge.active() && home.window()?.isFocused() ? recent : null;
-    const request = command(text, { connected, recent: !!context }), seen = generation, before = revision;
+    if (info.practice || info.wasAsked) return;
+    const connected = linked(), context = fresh();
+    const known = (name) => { try { return named(upcoming(read().items, Date.now()), read().items, name.replace(/ (?:on|at|from) .*$/i, '')).length > 0; } catch { return false; } };
+    const request = command(text, { connected, recent: context?.rows.length === 1 || context?.kind === 'list' || context?.kind === 'free', several: context?.choice, known }), seen = generation, before = revision;
     if (!request) return;
+    // The exam of a subject that they learn with him is for the study plan. And what is only told is taken from themselves alone.
+    if (request.told && (info.direct === null || ctx.parts.study?.skill?.match(text, info))) return;
+    if (request.kind === 'undo' && (parts.last || !(back && back.revision === revision && Date.now() - back.at < AFTER_MS))) return;
     // The reminder that ends the sentence is read as well, and is no second thing to do.
     const alone = text.replace(/,?(?: and)? remind me (?:an?|\w+|\d+) (?:minutes?|hours?|days?) (?:before|earlier|ahead)(?: it| that)?[.!\s]*$/i, '');
     return { care: 'soon', brief: !!request.words && !/\b(?:it|this|that|them|these|those) (?:all )?(?:in|into|to|on)\b|\b(?:once|when|if|after|until|unless) (?:i|we|you|it)\b/i.test(text), all: alone !== text && wish(alone).parts.length < 2, run() {
-      if (!['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() || info.wasAsked || ctx.agent?.approval ||
+      if (!['typed', 'spoken'].includes(info.direct) || seen !== generation || stopped || owner !== account() || ctx.agent?.approval ||
           talk.jobs?.starting || talk.jobs?.submitting?.()) return { answer: 'Ask me directly to use Calendar.', voice: '' };
-      if (before !== revision || connected !== !!parts.connections?.has?.('calendar') ||
-          context && (recent !== context || context.expires <= Date.now() || !edge.active() || !home.window()?.isFocused()))
-        return { answer: 'Your calendar changed. Ask me again.' };
+      if (before !== revision || connected !== linked() || context && recent !== context) return { answer: 'Your calendar changed. Ask me again.' };
       try {
-        const current = read(), first = current.prefs.first < 0 ? weekStart : current.prefs.first;
-        return respond(request, { current, first, recent: context, now: Date.now(), open, save, cancel,
-          remember(value) { recent = value && { ...value, expires: Date.now() + 90000 }; } });
-      } catch { return { answer: 'I couldn’t confirm that calendar request on this PC.' }; }
+        return act(request, context);
+      } catch (e) {
+        console.error('Calendar:', e.message);
+        return { answer: 'I couldn’t confirm that calendar request on this PC.' };
+      }
     } };
   } });
   function reset() {
     generation++;
     revision++;
-    pending = book = recent = null;
+    pending = book = recent = back = null;
     given.clear();
     clearTimeout(timer);
     for (const notice of notices) notice.close?.();
@@ -259,6 +354,28 @@ module.exports = (ctx) => {
   timer = setTimeout(arm, 1500);
   timer.unref?.();
   return {
+    /** What is on between two moments, on this PC alone. */
+    between: (from, to) => between(mine.items(), from, to),
+    /** Everything that is on, here and in the connected calendars, asked and changed in one way. */
+    whole: () => whole,
+    /** Whether there is anything to ask: a connected calendar, or an event on this PC. */
+    any: () => linked() || mine.items().length > 0,
+    /** The same, for whoever only wants the events and can do without what could not be read. */
+    events: (from, to) => whole.list(from, to, { interactive: false }).then((r) => r.events, () => between(mine.items(), from, to)),
+    undo,
+    /** What is still to come on that day or part of it, as a sentence that goes along with the tasks; '' for nothing, a promise with a connected calendar. */
+    along(day) {
+      let p = null;
+      try { p = period(String(day), Date.now(), weekStart); } catch {}
+      if (!p) return '';
+      const [from, to] = p.window ? [p.window.from, p.window.to].map((n) => p.from + n * MINUTE) : [p.from, p.to];
+      const say = (events) => {
+        const left = events.filter((e) => e.end > Math.max(Date.now(), from) && e.start < to && (e.allDay || e.start >= from)), some = left.slice(0, 3).map((e) => (e.allDay ? '' : clock(e.start) + ' ') + String(e.title || 'something').replace(/\s+/g, ' ').slice(0, 60) + (e.allDay ? ' all day' : ''));
+        return some.length ? 'In your calendar: ' + (some.length < 2 ? some[0] : some.slice(0, -1).join(', ') + (left.length > 3 ? ', ' : ' and ') + some.at(-1)) + (left.length > 3 ? ', and ' + (left.length - 3) + ' more' : '') + '.' : '';
+      };
+      if (!linked()) return say(between(mine.items(), from, to));
+      return Promise.race([whole.list(from, to, { interactive: false }).then((r) => say(r.events), () => ''), new Promise((r) => setTimeout(r, 2000, null).unref?.()).then(() => say(between(mine.items(), from, to)))]);
+    },
     /** What is in it, for the gaps of a template. */
     items: () => { try { return read().items.map((x) => ({ ...x })); } catch { return []; } },
     list: () => read().items.map(({ id, at }) => ({ id, at, name: 'Calendar event' })),

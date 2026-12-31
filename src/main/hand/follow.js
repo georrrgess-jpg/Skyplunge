@@ -173,9 +173,8 @@ function follow(text, c) {
       const e = hand.latest(), open = e.items.filter((i) => !e.ticked?.(i)).length;
       return { first: true, run: () => (e.items.length === open ? `${open === 1 ? 'One thing' : `${open} things`}.` : `${e.items.length}, and ${open} of them still to do.`) };
     }
-    const all = hand.all('list'), now = hand.latest('list'), shopping = (only) => all.find((e) => /shop|grocer/i.test(e.name) && (!only || e.items.length));
-    // "What do I need to buy", "what's on the packing list", "read the whole thing"
-    if (/^what (?:do|else do) (?:i|we)(?: still)? (?:need|have) to (?:buy|get)(?: from the (?:shop|store|supermarket))?$|^what do (?:i|we)(?: still)? need (?:from|at) the (?:shop|shops|store|supermarket)$|^what(?:'s| is) (?:there )?to (?:buy|get)$/i.test(s) && shopping(true)) return { first: true, run: () => shopping(true).can.ask() };
+    const all = hand.all('list'), now = hand.latest('list');
+    // "What's on the packing list", "read the whole thing". What there is to buy: see ../widgets/shopping.js.
     m = /^(?:what(?: else)?(?:'s| is| do i have| have i got| did i put)|read(?: me| out)?|tell me what(?:'s| is)) (?:left |still |written )?(?:on )?(.+?)(?: (?:again|now|so far|out|out loud|to me|back))*$/i.exec(s);
     if (m && /\blist\b/i.test(m[1]) && !/\b(?:to[- ]?dos?|tasks?|today)\b/i.test(m[1]) && (f = which(m[1], ['list']))) return on(f, does('ask'));
     if (now && c.now() - now.at < 3 * 60e3 && hand.latest()?.id === now.id && /^what(?: else)?(?:'s| is) (?:on (?:it|there)|there)(?: (?:now|so far|already|again))*$/i.test(s)) return { run: () => now.can.ask() };

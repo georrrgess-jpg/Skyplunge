@@ -71,7 +71,7 @@ module.exports = (ctx, more = {}) => {
     const list = (ctx.parts.tasks?.list?.() || []).filter((t) => !t.done && t.when && t.when.type !== 'timer').map((t) => ({ title: t.title, at: nextAfter(t.when, Date.now()) || 0 }));
     const due = dueSoon(text, list);
     if (once(due)) return mention(due, { still });
-    const at = hourOf(text), calendars = ctx.parts.connections?.has?.('calendar') && ctx.parts.connections.calendars;
+    const at = hourOf(text), linked = ctx.parts.connections?.has?.('calendar'), calendars = linked || ctx.parts.calendar?.any?.() ? ctx.parts.calendar?.whole?.() || ctx.parts.connections.calendars : null;
     if (!at || !calendars) return;
     const { events } = await calendars.list(at - 4 * 3600e3, at + 4 * 3600e3), line = taken(events || [], at);
     if (!once(line)) return;

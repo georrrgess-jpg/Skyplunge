@@ -54,7 +54,7 @@ const areas = {
 const normalize = (s) => s.toLowerCase().replaceAll('’', "'").replace(/[,\-]/g,' ').replace(/\s+/g,' ').trim();
 const index = (groups) => new Map(Object.entries(groups).flatMap(([k, names]) => names.map((s) => [normalize(s), k])));
 const routes = index(pages), styles = index(areas);
-const localOnly = new Set(['start','history','memory','settings','preferences','options','privacy','themes','tasks','working','spending','appearance','home','dashboard','jobs','costs','widgets','connections','tutorials','skills','discover','corrections','automations','documents','learn','everyday','automate','automation','play','cost']);
+const localOnly = new Set(['maps','google drive','start','history','memory','settings','preferences','options','privacy','themes','tasks','working','spending','appearance','home','dashboard','jobs','costs','widgets','connections','tutorials','skills','discover','corrections','automations','documents','learn','everyday','automate','automation','play','cost']);
 function wayfinding(text, here, guiding) {
   if (typeof text !== 'string' || text.length > 150) return;
   const s = normalize(text.replace(/[.!?]+$/, '')).replace(/^(?:(?:hey|ok|okay|bob|please|could you|can you|would you|just) )+/, '').replace(/ please$/, '');
