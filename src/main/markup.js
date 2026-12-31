@@ -116,7 +116,7 @@ function toBlocks(source) {
 
 /** Rows for a spreadsheet: tabs between cells, or | when there are no tabs. */
 function toCells(source) {
-  const rows = source.replace(/\r/g, '').replace(/\n+$/, '').split('\n').filter((r) => !(r.includes('|') && RULE.test(r)));
+  const rows = source.replace(/\r/g, '').replace(/(?<!\n)\n+$/, '').split('\n').filter((r) => !(r.includes('|') && RULE.test(r)));
   return rows.map((r) => (r.includes('\t') || !/\s\|\s|^\|.*\|$/.test(r) ? r : cells(r).join('\t'))).join('\n');
 }
 
