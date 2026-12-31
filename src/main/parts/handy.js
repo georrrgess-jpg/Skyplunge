@@ -45,7 +45,7 @@ module.exports = (ctx) => {
     try {
       if (await one.where()) return false;
       await one.turn(() => one.put(text));
-      ctx.parts.last?.typed();
+      ctx.parts?.last?.typed();
       return true;
     } finally {
       await one.end();
