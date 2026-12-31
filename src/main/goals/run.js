@@ -46,7 +46,7 @@ const TIMES = {
 const STOPPED = 'You stopped it', PRESS = 'press';
 const ONLY = 'You only prepare. Never book, buy, order, send or sign in; if it needs that, say what they have to do.';
 // The line, the account or a busy service: nothing that a step is to blame for, so it counts as no try.
-const CODES = new Set(['network', 'rate', 'busy', 'auth', 'quota', 'permission', 'region']), AWAY = /\bOpenAI\b.*\b(?:reach|connection|busy|responding|too long)\b|\b(?:reach|connection to) OpenAI\b/i;
+const CODES = new Set(['network', 'rate', 'busy', 'auth', 'quota', 'permission', 'region']), AWAY = /\bOpenAI\b.*\b(?:reach|connection|busy|responding|too long)\b|\b(?:reach|connection to) OpenAI\b|\binternet didn[’']t come back\b/i;
 const elsewhere = (e) => CODES.has(e?.code) || AWAY.test(e?.problem || e?.message || '');
 const SPENT = /\bleft of the (?:session )?limit\b/i, NO_USE = /needs your hands|isn[’']t on this PC|not on this PC|not possible here/i;
 
@@ -432,7 +432,7 @@ function runner(ctx, { store, chores = null, ask = null, now = Date.now, times =
   }
   /** What the job of each step does just now, a line as the Workshop has it. */
   const seen = (id) => Object.fromEntries([...live.values()].filter((r) => r.id === id && r.job).map((r) => [r.step, line(r.job.steps?.at(-1)?.text || r.job.detail, 120)]).filter(([, text]) => text));
-  const offline = () => !!jobs.line.down || now() < offTill;
+  const offline = () => !!jobs.line.down || now() < offTill || jobs.asides.some((j) => j.goal && j.offline);
   const doing = (id) => [...live.values()].filter((r) => r.id === id).map((r) => r.step);
   function left(id) {
     const goal = store.get(id);

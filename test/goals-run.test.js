@@ -445,16 +445,20 @@ test('nothing runs and no clock ticks without a goal that is on', async (t) => {
 test('the line goes away in the middle: it waits without a word, and goes on where it was', async (t) => {
   const r = await desk(t, { times: { minute: 20 } }), id = r.goal([plain('s1', 'Write a page'), plain('s2', 'Write another', { needs: ['s1'] })]);
   let down = true, tries = 0;
+  Object.assign(r.talk.jobs.line.times, { first: 20, most: 40, say: 60, tries: 4 }); // it gives up soon, as after a night without a line
   const { ready } = r.agent.socket;
   r.agent.socket.ready = async () => { if (down) throw Object.assign(new Error('no line'), { code: 'network' }); return ready?.call(r.agent.socket); };
   r.reply(/The job/, () => { tries++; if (down) throw Object.assign(new Error('Can’t reach OpenAI. Check your internet connection.'), { code: 'network' }); return GOOD; });
   r.run.begin(id);
-  await until(() => tries >= 1);
+  await until(() => r.run.offline());
+  await until(() => r.state(id, 's1').state === 'open', 8000);
   await r.sleep(150);
   assert.equal(r.store.get(id).steps.filter((s) => s.state === 'failed' || s.tries).length, 0);
   assert.ok(tries < 6, String(tries));
   assert.equal(r.run.offline(), true);
   assert.deepEqual(r.silent(), QUIET);
+  const [{ steps }, at] = [r.store.get(id), tries];
+  assert.deepEqual([steps[0].tries, steps[0].why, at < 6], [0, '', true]);
   down = false;
   r.clock.at += 20 * 60e3;
   await until(() => r.store.get(id).state === 'done', 20000);
