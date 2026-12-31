@@ -67,7 +67,9 @@ function values(request) {
   return [...new Set([...quotes, ...names])].slice(0, 12);
 }
 
-const SWAPS = /\b(?:change|replace|instead|rather than|convert|from \d|between \d)\b/i;
+const SWAPS = /\b(?:change (?:the )?[$€£]?\d|replace|instead|rather than|convert|from [$€£]?\d|between \d)/i;
+// A format always leaves its name behind: in a list, in a menu, or at the end of the file's name.
+const UNIT = '(?:degrees|percent|minutes|euros?|dollars?)', FORMAT = /\bas (?:an? )?(?:new )?(pdf|png|jpe?g|svg|gif|webp|csv|docx|xlsx|pptx|mp3|mp4|wav)\b/i;
 const OWNS = /\b(?:not|couldn.t|can.?t|didn.t|missing|instead|without|left out|already|only)\b/i;
 /** "In my Pennywise budget rename Fun to …", "tell Slack to …": where it is to be done, which nobody types. */
 function isPlace(v, request, titles) {
@@ -98,12 +100,15 @@ const unwritten = (stage, trail) => /\b(?:write|note|jot|type|fill|enter)\b/i.te
  * as then it is plain that they were to be put in, and that one was forgotten.
  */
 function unsaid(request, trail, said = '', titles = '') {
-  if (!request || request.length > 600 || !ENTERS.test(request) || DEPENDS.test(request.replace(/[‘’]/g, "'"))) return [];
+  if (!request || request.length > 600 || DEPENDS.test(request.replace(/[‘’]/g, "'"))) return [];
+  const format = FORMAT.exec(request)?.[1];
+  if (format && !new RegExp(`\\b${format}\\b`, 'i').test(`${trail.text()}\n${titles}`) && !OWNS.test(said)) return [format];
+  if (!ENTERS.test(request)) return [];
   const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   const all = bare(`${trail.text()} ${said}`), wanted = values(request);
   // "Both are in: 42.90 and 18", and only the first of them was ever typed: what he says is no proof of an amount.
   // "Change 120 to 150" leaves only one of them behind, and rightly so.
-  const did = (trail.text().match(/\d+(?:[.,]\d+)?/g) || []).map((n) => Number(n.replace(',', '.'))), sums = (SWAPS.test(request) ? [] : wanted).filter((v) => /^\d+(?:[.,]\d{1,2})?$/.test(v) && new RegExp(`(?:\\b(?:and|add|put|enter|type)|,) [$€£]?${v.replace('.', '\\.')}[€$]? (?:for|on|to|in|under|as)\\b`, 'i').test(request)).map((v) => [v, Number(v.replace(',', '.'))]);
+  const did = (trail.text().match(/\d+(?:[.,]\d+)?/g) || []).map((n) => Number(n.replace(',', '.'))), sums = (SWAPS.test(request) ? [] : wanted).filter((v) => /^\d+(?:[.,]\d{1,2})?$/.test(v) && new RegExp(`(?:\\b(?:and|add|put|enter|type)|,) [$€£]?${v.replace('.', '\\.')}[€$]?(?: ${UNIT})? (?:for|on|to|in|at|under|as)\\b|\\b${v.replace('.', '\\.')} ${UNIT}\\b`, 'i').test(request)).map((v) => [v, Number(v.replace(',', '.'))]);
   const absent = sums.filter(([, n]) => !did.includes(n)).map(([v]) => v);
   if (absent.length === 1 && sums.length > 1 && !OWNS.test(said)) return absent;
   const missing = wanted.filter((v) => !isPlace(v, request, titles)).filter((v) => !v.split(/\s+/).every((w) => all.includes(bare(w))));

@@ -25,6 +25,15 @@ class Qualms {
     this.list = [...this.list.filter((x) => x !== old), { about, at, says, sure, before, times: (old?.times || 0) + 1 }].slice(-6);
   }
 
+  /** What a second look has found and nobody has gone into yet. */
+  open(at) {
+    return this.list.find((x) => x.at === at && x.times === 1 && !x.sure && !x.before) || null;
+  }
+
+  settle(x) {
+    this.list = this.list.filter((y) => y !== x);
+  }
+
   /** The question once more after such a look, with nothing done in between: then they should know what was seen before they say yes. */
   ask(question, at) {
     const x = this.list.find((s) => s.before === question && s.at === at);

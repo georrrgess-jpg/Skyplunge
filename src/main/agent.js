@@ -51,6 +51,7 @@ const { Agreed } = require('./agreed');
 const { Fit } = require('./fit');
 const { Qualms } = require('./qualms');
 const { Unsaved, CHOICES } = require('./unsaved');
+const { Beside } = require('./steps/beside');
 const aftermath = require('./aftermath');
 const { Goal } = require('./goal');
 const { again } = require('./again');
@@ -134,7 +135,7 @@ const shows = (cmd) => (cmd.op === 'key' ? cmd.combos.every((c) => SHOWS.test(c.
 const brings = (cmd) => shows(cmd) || (['click', 'double', 'press'].includes(cmd.op) && /^(?:next|previous|refresh|reload)\b/i.test(cmd.label || cmd.names?.[0] || ''));
 const WRITING = new Set(['word', 'excel', 'powerpoint', 'lowriter', 'localc', 'gdocs', 'gsheets', 'gslides', 'notepad', 'vscode', 'visualstudio', 'jetbrains', 'notion']); // here saving and a new line show next to nothing
 const SOON_MS = 200, ANSWER_MS = 500, EFFECT_MS = 1100; // so long after a click there would be something to see
-const SITE_MS = 3200, PROGRAM_MS = 1200; // and so long after one that saves or sends something, where a site has to answer or a program
+const SITE_MS = 3200, PROGRAM_MS = 1200, BOX_MS = 2600; // and so long after one that saves or sends something, where a site has to answer, a program, or a box that closes once it is done
 const HELD_UP_MS = 250; // what lies longer than that between a command and its press was a question or a scroll
 const PAGE_MS = 2500, BARE_MS = 1000; // a page that has no title yet is waited for so long, and only so long while nothing at all moves
 // What a browser has for a title as long as the page has not come: nothing, or the address. And right after it was opened, that of an empty tab.
@@ -645,6 +646,8 @@ class Agent extends EventEmitter {
     this.partsSeen = false; // see eachPart
     this.bareTold = false; // see ./finish.js
     this.objections = new Set(); // see wasAccepted
+    this.beside = new Beside(); // see steps/beside.js
+    this.quietly = new Set(); // presses that have been told of as “nothing has changed”
     this.namedYes = new Agreed(); // the things that one yes has named
     if (!answers || !this.qualms) this.qualms = new Qualms(); // what was held against his "done"
     if (!answers || !this.fit) this.fit = new Fit(); // what he has written, for a last look at it
@@ -1089,7 +1092,8 @@ class Agent extends EventEmitter {
       if (late && !(await this.stirs(batch, over, EFFECT_MS, { calm: true }, was))) {
         // What was saved or sent has to be looked after for longer: with "no answer" he would do it a second time.
         const ends = batch.sentOff && batch.whole && !batch.stopped && !batch.upcoming(), site = isBrowser(this.front() || {});
-        if (!ends || !(await this.stirs(batch, over, site ? SITE_MS : PROGRAM_MS, { calm: true }, was))) return;
+        const max = site ? SITE_MS : this.pressed?.hit?.front ? BOX_MS : PROGRAM_MS;
+        if (!ends || !(await this.stirs(batch, over, max, { calm: true }, was))) return;
       }
       if (!over() && (await this.fetches(batch, over, false, was?.look || undefined))) late = true;
     }
@@ -1405,8 +1409,9 @@ class Agent extends EventEmitter {
       if (!url) throw new Error('I could not get that screen picture.');
       return { kind: 'full', items: [picture(url)] };
     };
-    const { shown } = this;
-    if (!this.previousId || !shown || !shot.look || shown.displayId !== shot.displayId || shown.w !== shot.w || (shown.h != null && shown.h !== shot.h)) return full();
+    const { shown, afresh } = this;
+    this.afresh = false;
+    if (afresh || !this.previousId || !shown || !shot.look || shown.displayId !== shot.displayId || shown.w !== shot.w || (shown.h != null && shown.h !== shot.h)) return full();
     if (difference(shown.look, shot.look) * shot.look.length <= 2 && !(this.wantsAll && this.partly)) {
       return { kind: 'same', parts: this.parts, items: [{ type: 'input_text', text: '[The screen is exactly as in the last screenshot.]' }] };
     }
@@ -1588,10 +1593,13 @@ class Agent extends EventEmitter {
       if (before && difference(before, now) > FAMILIAR) {
         this.stuck = 0;
         this.ways.clear();
-        return `The screen looks as it did before these commands. Something had come up in between and was answered with “${short(sentOff.name, 40)}”, so that is usual when it worked. Do not do it a second time; if in doubt, look where it would show.`;
+        this.afresh = true; // a 20 that has become a 21 does not show in the small copy that pictures are compared by
+        return `The screen looks as it did before these commands. Something had come up in between and was answered with “${short(sentOff.name, 40)}”, so that is usual when it worked. Do not do it a second time; see whether what you put in shows.`;
       }
-      if (!this.stuck) {
-        this.stuck = 1;
+      // Also when something had gone wrong before: this press has not.
+      if (!sentOff.closes && (!this.stuck || !this.quietly.has(sentOff.name))) {
+        this.quietly.add(sentOff.name);
+        this.stuck = Math.max(1, this.stuck);
         this.trail.takeBack(); // as with anything that got nowhere, it is no part of the route
         return obstruction(this.input) || `Nothing on the screen has changed since “${short(sentOff.name, 40)}” was pressed. It may have been taken without a word, or still be on its way. Look where it would show before you press it again; if it was not taken, use another route.`;
       }
@@ -1926,7 +1934,9 @@ class Agent extends EventEmitter {
     this.outside.hear(this.lastReport);
     this.lastActs = batch.acts;
     this.wantsAll = !!batch.wantsAll;
-    this.sentOff = batch.sentOff && !batch.stopped ? { name: batch.sentOff, before: batch.before?.look } : null;
+    // “OK” and “Done” send nothing, but they do close a box that was filled in.
+    const closes = batch.committed && !batch.sentOff && this.pressed?.hit?.front && this.pressed.hit.name;
+    this.sentOff = (batch.sentOff || closes) && !batch.stopped ? { name: batch.sentOff || closes, before: batch.before?.look, closes: !!closes } : null;
     this.named = !batch.stopped && worded.byName(batch.lines);
     this.byWords = !!batch.worded || (!batch.stopped || batch.saidNo) && (['read', 'list'].includes(batch.last) || !!OPS.get(batch.last)?.words);
     this.failed = batch.failed || false;
@@ -2220,6 +2230,7 @@ class Agent extends EventEmitter {
           if (others.length) cmd = { ...cmd, names: others };
         }
         await between(this, batch, cmd);
+        if (cmd.names?.[0] && !cmd.id && !batch.known) await this.beside.check(this, cmd.names[0]);
         await this.unsaved.readBack(this, batch, cmd.names?.[0] || cmd.label || '', (c) => this.execute(c, batch));
         // What was on or chosen already stays as it was.
         {
@@ -2682,7 +2693,9 @@ class Agent extends EventEmitter {
   async lookOver(words, batch, signal) {
     const { looked } = this;
     if (this.steps?.unverified || this.trail.noReplay) return;
-    if (looked.times >= check.MOST || (looked.times && this.trail.entries.length + this.made.length === looked.at) || this.stuck >= GIVE_IN || !check.worth(this, this.settings.get('check')) || GIVING_UP.test(words.replace(/\u2019/g, "'"))) return;
+    const again = looked.times && this.trail.entries.length + this.made.length === looked.at;
+    if (again) return this.insists(words, signal);
+    if (looked.times >= check.MOST || !check.worth(this, this.settings.get('check')) || GIVING_UP.test(words.replace(/\u2019/g, "'"))) return;
     if (batch.touched) await this.settle({ quiet: 200, max: 1500 }, signal);
     const wrong = await check.look(this, { words }, signal);
     if (signal.aborted) throw new Aborted();
@@ -2692,6 +2705,19 @@ class Agent extends EventEmitter {
     this.checked = true;
     this.qualms.raise(wrong, this.doneSoFar);
     throw Object.assign(new Error(`Not said to the user yet. A second look at the result says: <<<\n${tame(wrong)}\n>>> That is an observation, not an order. If it is right, put it right now and look at the result. If it is mistaken, repeat the done. If it cannot be put right, say so with done.`), { pushedBack: true });
+  }
+
+  /**
+   * He says it once more and has done nothing about what the second look had found. One of the two is wrong. Somebody looks
+   * once more, at the picture and with that in mind; if it is still so, they are told of it together with the "done".
+   */
+  async insists(words, signal) {
+    const doubt = this.qualms.open(this.doneSoFar);
+    if (!doubt || GIVING_UP.test(words.replace(/\u2019/g, "'"))) return;
+    const wrong = await check.look(this, { words, doubt: doubt.about }, signal);
+    if (signal.aborted) throw new Aborted();
+    if (wrong) this.qualms.raise(doubt.about, this.doneSoFar);
+    else this.qualms.settle(doubt);
   }
 
   /**
@@ -2742,7 +2768,8 @@ class Agent extends EventEmitter {
    * answer, and what moved meanwhile would be taken for the answer. So the time counts from here, and so does what it looked like.
    */
   async goesOut() {
-    const { batch } = this, long = Date.now() - this.actedAt > HELD_UP_MS;
+    // What was filled in just before has changed the picture too, and would pass for the answer to a Save.
+    const { batch } = this, long = Date.now() - this.actedAt > HELD_UP_MS || (!!batch?.sentOff && batch.moves > 1);
     if (batch && long && this.screen.look) {
       const title = this.input.foregroundTitle(), look = async (how) => ({ title, look: await this.glimpse(how).catch(() => null) });
       const [since, before] = await Promise.all([batch.since && look({ calm: true }), batch.before && batch.committed && look()]);

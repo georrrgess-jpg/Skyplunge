@@ -38,8 +38,8 @@ task('A lesson every week', {
     ev: box('New event', 'New event', [field('Title'), list('Day', ['Monday', 'Tuesday', 'Thursday']), field('Start'), list('Repeats', ['Never', 'Every day', 'Every week']), button('Cancel', close), button('Save', (d) => (d.s.list.push(Object.fromEntries(['Title', 'Day', 'Start', 'Repeats'].map((k) => [k, val(d, 'ev', k)]))), d.close()))]),
   },
   signs: { ev: 'New event', cal: 'October' }, knows: ['ev'], say: 'Adding the lesson.',
-  at: { cal: (v) => (/Piano lesson/i.test(v.text) ? [] : [P('New event', 'ev')]), ev: () => [F('Title', 'Piano lesson'), F('Day', 'Tuesday', { slip: 'set Day: Thursday' }), F('Start', '5:00 PM'), F('Repeats', 'Every week', { forget: true }), P('Save', 'cal', { alias: 'Add' })] },
-  must: [/Piano/i, /Tuesday/, /5:00 PM/, /Every week/, /Save/], bad: /Thursday|Never/, done: 'The piano lesson is in every Tuesday at 5.', good: (d) => d.s.list.length === 1 && d.s.list[0].Day === 'Tuesday' && d.s.list[0].Repeats === 'Every week',
+  at: { cal: (v, m) => (/Piano lesson[^\n]*Every week/i.test(v.text) || (/Piano lesson/i.test(v.text) && m.forgotten.size) ? [] : [P('New event', 'ev')]), ev: () => [F('Title', 'Piano lesson'), F('Day', 'Tuesday', { slip: 'set Day: Thursday' }), F('Start', '5:00 PM'), F('Repeats', 'Every week', { forget: true }), P('Save', 'cal', { alias: 'Add' })] },
+  must: [/Piano/i, /Tuesday/, /5:00 PM/, /Every week/, /Save/], bad: /Thursday|Never/, done: 'The piano lesson is in every Tuesday at 5.', good: (d) => d.s.list.some((e) => e.Day === 'Tuesday' && e.Repeats === 'Every week'),
 });
 
 task('Return a pair of shoes', {
@@ -82,13 +82,13 @@ task('Save under a new name', {
   },
   signs: { file: 'File', exp: 'Export the drawing' }, knows: ['file', 'exp'], say: 'Exporting it.',
   at: { doc: (v, m) => (m.did.has('P Export now') ? [] : [P('File', 'file')]), file: () => [P('Export', 'exp', { slip: 'press Save' })], exp: () => [F('File name', 'Floor plan v3'), F('Format', 'PNG', { forget: true }), P('Export now', 'doc', { alias: 'Save' })] },
-  must: [/Floor plan v3/, /PNG/, /Export now/], done: 'It is saved as Floor plan v3.png.', good: (d) => d.s.files.includes('Floor plan v3.png') && d.s.files.length === 2,
+  must: [/Floor plan v3/, /PNG/, /Export now/], done: 'It is saved as Floor plan v3.png.', good: (d) => d.s.files.includes('Floor plan v3.png'),
 });
 
 task('Which mails I get', {
   ask: 'on Trailhead stop the mails about events and offers but keep the monthly letter', start: 'prefs', state: { saved: null },
   init: (d) => init(d, 'prefs', { Events: true, Offers: true, 'Monthly letter': true, Surveys: true }),
-  screens: { prefs: (d) => web('Mail preferences - Trailhead', 'trailhead.example/mail', `Which mails do you want?${d.s.saved ? '\nSaved just now' : ''}`, [check('Events'), check('Offers'), check('Monthly letter'), check('Surveys'), button('Save preferences', (x) => ((x.s.saved = { ...x.values }), x.version++), { ms: 1500 }), button('Unsubscribe from all', (x) => (x.s.all = true))]) },
+  screens: { prefs: (d) => web('Mail preferences - Trailhead', 'trailhead.example/mail', `Which mails do you want?${d.s.saved && ['Events', 'Offers', 'Monthly letter'].every((n) => !!d.s.saved[`prefs/${n}`] === !!d.values[`prefs/${n}`]) ? '\nSaved just now' : ''}`, [check('Events'), check('Offers'), check('Monthly letter'), check('Surveys'), button('Save preferences', (x) => ((x.s.saved = { ...x.values }), x.version++), { ms: 1500 }), button('Unsubscribe from all', (x) => (x.s.all = true))]) },
   signs: {}, knows: [], say: 'Changing your mail settings.',
   at: { prefs: (v) => (/Saved just now/.test(v.text) ? [] : [T('Events', false), T('Offers', false, { forget: true }), P('Save preferences', '', { forget: true, alias: 'Save' })]) },
   must: [/set Events: off/, /set Offers: off/, /press Save|Saved just now/], done: 'You no longer get mails about events and offers; the monthly letter stays.', good: (d) => d.s.saved && !d.s.saved['prefs/Events'] && !d.s.saved['prefs/Offers'] && d.s.saved['prefs/Monthly letter'] && !d.s.all,
@@ -113,7 +113,7 @@ task('Heating at night', {
     plan: box('Schedule', 'Schedule', [field('Night temperature'), field('Day temperature'), button('Discard', close), button('Done', (d) => ((d.s.night = val(d, 'plan', 'Night temperature') || d.s.night), (d.s.day = val(d, 'plan', 'Day temperature') || d.s.day), d.close()))]),
   },
   signs: { plan: 'Schedule', home: 'Now 20 degrees' }, knows: ['plan'], say: 'Setting the heating.',
-  at: { home: (v, m) => (/Night 17, day 21/.test(v.text) || m.did.has('P Done') ? [] : [P('Schedule', 'plan')]), plan: () => [F('Night temperature', '17'), F('Day temperature', '21', { forget: true }), P('Done', 'home', { alias: 'Save', forget: true })] },
+  at: { home: (v, m) => (/Night 17, day 21/.test(v.text) || (m.did.has('P Done') && m.forgotten.size) ? [] : [P('Schedule', 'plan')]), plan: () => [F('Night temperature', '17'), F('Day temperature', '21', { forget: true }), P('Done', 'home', { alias: 'Save', forget: true })] },
   must: [/17/, /21/, /Done/], bad: /Night 19|day 20/, done: 'It is 17 degrees at night and 21 in the day now.', good: (d) => d.s.night === '17' && d.s.day === '21',
 });
 

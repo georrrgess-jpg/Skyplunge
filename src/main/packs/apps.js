@@ -141,6 +141,7 @@ async function setBox(bob, cmd, batch, at) {
     if (!active) box = await field(bob, cmd, signal, !cmd.id || box.type === CHECK || box.type === RADIO);
   }
   let inside = false; // the text went in without the cursor, see steps/stay.js
+  await bob.beside?.check(bob, text.trim(), { into: box.name || cmd.names[0] });
   const agreed = () => always && (bob.granted = true);
   const hit = (find) => (agreed(), hitIt(bob, find, 'click', batch));
   try {
