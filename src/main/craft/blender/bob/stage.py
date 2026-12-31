@@ -37,8 +37,11 @@ SKIES = {  # sun height, sun strength, sun colour, size of the sun, zenith, hori
 }
 
 
-def studio(mood='soft', floor=None, wall=True):
+def studio(mood='soft', floor=None, wall=True, ground=None):
   """Light and backdrop of a photo studio. mood: soft, product, warm, cool, dramatic, dark, colorful. floor: a colour or material, False for none."""
+  floor = ground if floor is None else floor
+  if mood in ('outdoor', 'outside', 'outdoors', 'garden', 'nature'):
+    return outdoor(ground=floor or 'grass')
   mood = {'bright': 'soft', 'white': 'product', 'clean': 'product', 'neutral': 'soft', 'colourful': 'colorful', 'cosy': 'warm', 'night': 'dark'}.get(mood, mood)
   if mood in SKIES:  # what somebody means who asks for a studio of that name
     return outdoor(mood, ground=floor)

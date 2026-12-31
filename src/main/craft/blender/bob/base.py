@@ -42,6 +42,8 @@ def shade(color, light=1.0, sat=1.0):
 
 
 def vec(p, z=0.0):
+  if isinstance(p, bpy.types.Object):  # “about=shaft” means where the shaft is
+    return bounds(p).centre
   p = tuple(p)
   return Vector((*p, z)) if len(p) == 2 else Vector(p)
 

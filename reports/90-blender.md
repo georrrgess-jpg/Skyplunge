@@ -43,7 +43,7 @@ Bob makes 3D things in the user's own Blender, out of sight, from one sentence. 
 
 **Ten more, all unknown to the kit** (camera, grand piano, submarine, wishing well, telescope, hot dog cart, cuckoo clock, coffee machine, catapult, birdhouse), to find a general remedy. As Bob stands: 1 good, 7 passable, 2 weak. With a brief a fifth longer (a written plan of parts and measures, three sizes of detail, a richer example): 0 good, 5 passable, 5 weak. More parts came, but not in the right places, so that brief was left out. So was a measured finding “only 8 parts, it looks like toy blocks”: the one test of it failed for another reason, so its use is not shown.
 
-The last eight also showed two faults, both put right: a moved campfire left its flames behind, and a cat “on the sofa” sat on its back instead of the seat.
+**Placing a part by its neighbour, tried and left out.** The kit got `in_front_of=body, spot=(.8,.8)`, corners, rings, lines and a finding for hidden parts; it did what it should, and the helpers used it at once. Fifteen wishes (the ten above, sewing machine, typewriter, toy train, fire hydrant, wheelbarrow), each way run once, two answers each: as Bob stands 3 good, 8 passable, 4 weak; with the new words 0, 6, 9; with a list of parts and a richer example besides (brief at 2,210 tokens, over its limit of 1,900) 2, 6, 5 and 2 without a picture. The bar was 4 good and at most 2 weak. The judge was the maker: the first comparison was shuffled and unlabelled, in the second the old pictures were already known. Those 45 runs showed one thing worth mending: six answers were lost, five to a material such as “stainless” or “hemp” and one to `ground=` in the studio. Both are now understood, and an unknown one gives plain grey and a note; what that brings was not measured blind.
 
 What helped most: whole things that are right as they are; reading `bob.` words without `bob.`, questions like `hasattr(bob, …)`, moods and views by other names; and pieces that hang a little off are put against what they belong to (Bob tells the maker so).
 
@@ -65,7 +65,7 @@ What helped most: whole things that are right as they are; reading `bob.` words 
 
 ## Open points
 
-- What the small model builds freely is still often plain or crooked. What is wrong is mostly where parts sit, not how many there are: a next try could be words that place a part by its neighbour (on top of, in front of, between) instead of by numbers. More rules did not help. Next in line after the last eight: windmill, treasure chest, cupcake, space suit, and a sleeping pose for animals.
+- What the small model builds freely is still often plain or crooked. Neither a longer brief nor words that place a part by its neighbour helped: parts then touch, but the form is as poor, and with the easier words the sources got shorter (4 to 13 parts instead of 7 to 40). What did help each time was a whole thing that is right as it is, so a next try could be half-finished forms to change (a body on wheels, a case with a front, a thing on a stand). More rules did not help. Next in line after the last eight: windmill, treasure chest, cupcake, space suit, and a sleeping pose for animals.
 - That a Blender is too old shows only when the first source is run, after one request was paid.
 - Cars have dark, closed windows, and doors that do not open; the bus is plain. Under a vest or dress the shirt stretches when an arm goes up; a coat on a sitting figure ends open on the lap.
 - An endless loop in a source is only ended by the time limit of six minutes.

@@ -166,6 +166,21 @@ test('with a real Blender: the whole things of the kit stand right, and what han
   assert.deepEqual(off.facts.floating, []);
 });
 
+test('with a real Blender: a name that the kit does not know is no reason to lose the picture', real, async (t) => {
+  const file = dressed(process.env.BOB_BPY, folder(t));
+  const source = `import bob
+post = bob.box(0.3, on=0, mat='stainless', name='Post')
+bob.box(0.3, at=(1, 0, 0.15), mat='hemp', name='Rope')
+bob.box(0.3, at=(2, 0, 0.15), mat='unobtainium', name='Thing')
+bob.ring(bob.sphere(0.1, at=(0, -0.4, 0.1), mat='red'), 4, about=post)
+bob.studio('outdoor', ground='grass')`;
+  const r = await direct(file, { source, samples: 1, film: false, sheet: false }, folder(t));
+  assert.equal(r.error, undefined);
+  const told = r.notes.filter((n) => /no material/.test(n));
+  assert.equal(told.length, 1);
+  assert.match(told[0], /unobtainium.*plain grey/);
+});
+
 test('with a real Blender: a long thing is seen from its side, and a point is no reason to stop', real, async (t) => {
   const file = dressed(process.env.BOB_BPY, folder(t)), source = (size) => `import bob\nbob.box(${size}, name='Hull')\nbob.studio()\nbob.camera('three quarter', focus=[(0, 0, 0)])`;
   const long = await direct(file, { source: source('(1, 8, 1)'), samples: 1, film: false, sheet: false }, folder(t));
