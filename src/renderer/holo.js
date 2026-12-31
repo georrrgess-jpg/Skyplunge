@@ -592,7 +592,7 @@ function act(m) {
 
 /** What stands there now stays as a picture for a moment and fades over what comes. @param all with its names and their lines */
 function parting(all) {
-  if (!body || holo.hidden || calm() || !(getComputedStyle(holo).opacity > 0.05)) return;
+  if (!body || holo.hidden || calm() || holo.querySelector('.ghost') || !(getComputedStyle(holo).opacity > 0.05)) return;
   const g = document.createElement('div'), p = document.createElement('canvas'), k = Math.min(1, 1200 / canvas.width); // it is only seen while it fades
   Object.assign(p, { width: Math.round(canvas.width * k), height: Math.round(canvas.height * k) });
   p.style.cssText = `position:absolute;left:${canvas.style.left};top:${canvas.style.top};width:${canvas.clientWidth}px;height:${canvas.clientHeight}px`;
