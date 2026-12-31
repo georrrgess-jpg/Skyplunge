@@ -30,6 +30,18 @@ def _lumps(o, bm):
   return out
 
 
+def _plain(m):
+  """A material without a colour of its own: no pattern, no tint, and neither metal nor glass nor light."""
+  p = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None) if m.node_tree else None
+  if not p or p.inputs['Base Color'].is_linked:
+    return not p and not m.node_tree
+  read = lambda *names: next((p.inputs[n].default_value for n in names if n in p.inputs), 0)
+  if read('Metallic') > 0.5 or read('Transmission Weight', 'Transmission') > 0.3 or m.get('bob_glow') or m.get('bob_volume'):
+    return False
+  c = p.inputs['Base Color'].default_value[:3]
+  return max(c) - min(c) < 0.08 * max(max(c), 1e-6)
+
+
 def scene(picture=None, printing=False):
   sc = bpy.context.scene
   bpy.context.view_layer.update()
@@ -87,6 +99,8 @@ def scene(picture=None, printing=False):
     out['floating'] = [] if stage.NOTE['light'] and stage.NOTE['light'][1] == 'space' else _floating(lumps, R, b)
   out['twins'] = _twins(lumps, R)
   out['materials'] = len({s.material.name for o in objs for s in o.material_slots if s.material})
+  worn = {s.material for o in objs for s in o.material_slots if s.material}
+  out['plain'] = bool(worn) and all(_plain(m) for m in worn)
   out['frames'] = sc.frame_end if stage.NOTE.get('moves') or stage.NOTE['turn'] or stage.NOTE['fly'] else 1
   if sc.camera:
     only = (stage.NOTE.get('camera') or {}).get('focus')

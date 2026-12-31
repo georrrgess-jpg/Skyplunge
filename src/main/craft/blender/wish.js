@@ -272,7 +272,7 @@ function purpose(text) {
   return {
     for: use, formats, faces: faces >= 4 ? faces : 0, size: sizeOf(rest), seconds,
     clear: /\btransparent (?:back ?ground|png|backdrop)|\b(?:no|without(?: an?| any| the)?) (?:back ?ground|backdrop)|\b(?:back ?ground|backdrop) (?:should be |is |to be )?transparent|\balpha(?: channel| background)?\b(?! (?:romeo|male|version))|\bcut ?-?out\b/.test(rest),
-    watch: /\b(?:let me|i (?:want|would like|'d like) to|can i|so i can) (?:watch|see (?:you|it (?:being|while|as)|how you))\b|\bwatch (?:you|it (?:being|grow|happen|come))|\b(?:show me|do it|make it|build it|work|live) (?:live |it )?in blender\b.*\b(?:as you|while|live|step by step)|\blive in blender\b|\bin blender\b.*\b(?:as you go|while you|live\b|so i can see|in front of me)|\bin front of me\b|\bas you (?:go|make|build|model)|\bwhile you (?:make|build|model|work|do|create)\b/.test(t),
+    watch: /\b(?:let me|i (?:want|would like|'d like) to|can i|so i can) (?:watch|see (?:you|it (?:being|while|as)|how you))\b|\bwatch (?:you|it (?:being|grow|happen|come))|\b(?:show me|do it|make it|build it|work|live) (?:live |it )?in blender\b.*\b(?:as you|while|live|step by step)|\blive in blender\b|\bin blender\b.*\b(?:as you go|while you|live\b|so i can see|in front of me)|\bin front of me\b|\bon[- ](?:(?:the|my) )?screen\b|\bas you (?:go|make|build|model)|\bwhile you (?:make|build|model|work|do|create)\b/.test(t),
     file, engine: /\b(?:in|with|using|use|via) (?:the )?cycles\b|\bcycles (?:render|engine)/.test(rest) ? 'cycles' : /\bee?vee?e?\b/.test(rest) ? 'eevee' : '',
   };
 }

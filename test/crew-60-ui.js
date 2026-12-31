@@ -91,6 +91,10 @@ test('the last live job keeps its earlier steps visible and unsafe retries are a
   });
   assert.equal(await p.evaluate(() => document.querySelector('.cw-all').hidden), false);
   await p.evaluate(() => update(3, [], null, past));
+  assert.equal(await p.evaluate(() => document.querySelectorAll('.rs-card').length), 0, 'what is over lies folded away');
+  assert.match(await p.evaluate(() => document.querySelector('.cw-over summary').innerText), /3 finished jobs/);
+  await p.evaluate(() => document.querySelector('.cw-over > summary').click());
+  await p.waitFor(() => document.querySelectorAll('.rs-card').length === 3);
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.rs-card')].filter((c) => c.innerText.includes('Try again')).map((c) => c.dataset.id)), ['Retryable']);
 });
 
@@ -100,10 +104,13 @@ test('a draft needing a final press and a partial report are labelled and open t
     const result = { group: 7, over: Date.now(), ms: 88, wish: 'Review my options' };
     update(2, [], null, [job('Browser', 'done', { ...result, ready: true, web: 'page-12' }), job('Report', 'done', { ...result, partial: true })]);
   });
-  const results = await p.evaluate(() => document.querySelector('.rs-group').innerText);
-  assert.doesNotMatch(results, /Both done/);
-  assert.match(results, /partial/i);
-  assert.match(results, /needs you/i);
+  const words = () => p.evaluate(() => [...document.querySelectorAll('.rs-group')].map((e) => e.innerText).join('\n'));
+  assert.match(await words(), /needs you/i, 'that one is in the open');
+  assert.doesNotMatch(await words(), /partial/i);
+  await p.evaluate(() => document.querySelector('.cw-over > summary').click());
+  await p.waitFor(() => document.querySelectorAll('.rs-card').length === 2);
+  assert.doesNotMatch(await words(), /Both done/);
+  assert.match(await words(), /partial/i);
   await p.evaluate(() => [...document.querySelectorAll('.rs-card button')].find((x) => x.textContent === 'View').click());
   assert.deepEqual(await p.evaluate(() => calls), [['show', 'page-12']]);
 });

@@ -361,6 +361,13 @@ module.exports = (ctx) => {
   // While Bob starts, he practises on a few sentences, see rehearse() in ../local.js. One tool for each of them, as all at once
   // would hold him up: else the first sentence of the day waited until thirteen tools had been read and asked.
   let warmed = 0;
+  /** "Make an apple", with Blender in front: that is where they look, and there he makes it before their eyes. Not a cube, which is a step of
+   * their own work in the open file, nor what a computer is asked for in any program. */
+  const inBlender = (text) => {
+    const tool = craft.tools.get('blender');
+    if (!tool || !/^(?:(?:please|now|ok(?:ay)?|hey|bob|(?:can|could|would) you)[, ]+)*(?:make|create|model|build|sculpt|design)(?: me| us)? (?:an?|some|two|three|four|five) /i.test(text) || /\b(?:back ?up|cop(?:y|ies)|duplicate|screen ?shots?|recording|playlist|payment|purchase|booking|reservation|decision|mistake|account|password|plan|summary|quiz|table|chart|video|song|beat|poster)\b/i.test(text) || DAILY.test(text)) return null;
+    return require('../know/studio').active(agent.input?.front?.()) === 'blender' && tool.wants(`${text.replace(/[.!\s]+$/, '')} in Blender`) ? tool : null;
+  };
   const warm = (text) => { const all = [...craft.tools.values()]; all[warmed++ % all.length]?.wants?.(text); };
 
   voice(talk, 'craft', {
@@ -385,12 +392,12 @@ module.exports = (ctx) => {
       // What is being made or changed just now is what they mean, and not the thing before it: that would be changed, and paid for, by mistake.
       const live = jobs.asides.filter((j) => j.kind === 'craft' && j.tool && !j.own && !j.ended), at = (p) => live.findLast((j) => (p ? j.project === p.id : true)), newest = at();
       const making = newest && !newest.project && newest.since > (last() ? since(last()) : 0) ? { job: newest, tool: newest.tool, title: newest.title, brief: newest.text, request: newest.text, source: '', options: {}, facts: {}, files: [] } : null;
-      const known = craft.wanted(text), one = !known && MADE_TWICE.test(text) ? ctx.parts.crew?.alone?.(text) : null;
+      const known = craft.wanted(text) || inBlender(text), one = !known && MADE_TWICE.test(text) ? ctx.parts.crew?.alone?.(text) : null;
       const tool = known || craft.tools.get(one?.kind.slice(6)), latest = making || last(), called_ = named(text), about = new Set([called_, latest].filter(Boolean));
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
-      if (tool) return { care: 'certain', passes: true, run: () => begin(tool, text, null, one?.title) };
+      if (tool) return { care: 'certain', passes: true, run: () => (known && !craft.wanted(text) ? begin(tool, `${text.replace(/[.!\s]+$/, '')}${/\bscreen\b/i.test(text) ? '' : ' on screen'} in Blender`, null, called(text)) : begin(tool, text, null, one?.title)) };
       if (ANEW.test(text) || DAILY.test(text)) return null;
       const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
       for (const p of about) {

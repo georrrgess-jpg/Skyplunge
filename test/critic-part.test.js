@@ -140,7 +140,7 @@ test('with nothing to judge he says what he needs, and pays nothing', async (t) 
 });
 
 test('a thing that he makes brings its points, its pictures and its rounds', async (t) => {
-  const b = await withCritic(t, { set: { pace: 'best' } });
+  const b = await withCritic(t, { set: { pace: 'best', ends: 'all' } });
   b.answers.push({ re: /outside examiner/, replies: [POSTER(5), POSTER(9, ['nothing'], { than: 'better' })] }, { re: /expert for Pretender/, replies: [WHOLE('Jazz', 'poster 1'), CHANGE('poster 1', 'poster 2')] });
   await b.talk.submit('make me a pretend thing for a jazz night');
   await until(() => b.last());

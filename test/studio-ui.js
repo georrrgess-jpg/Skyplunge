@@ -294,6 +294,7 @@ test('the Workshop shows the picture of what is made, and the result is one with
   await clean(w, 'workshop making');
   await p.getByRole('button', { name: 'Resume', exact: true }).first().click();
   await job.over;
+  await p.locator('.cw-over > summary').click(); // what is over lies folded away
   const card = p.locator('.rs-card').first();
   await card.locator('.rs-look img').waitFor();
   await clean(w, 'workshop made');

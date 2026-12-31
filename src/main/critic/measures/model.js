@@ -1,6 +1,8 @@
 'use strict';
 // A 3D thing as Blender measured it (../../craft/blender/bob/measure.py), and what somebody who has judged models for years looks at.
 const PRINT = /\b(?:3-?d[- ]?)?print(?:s|ed|ing|able|er)?\b|\bstl\b/i, GAME = /\b(?:game|unity|unreal|godot|roblox)\b/i, DARK = /\b(?:dark|night|dramatic|horror|moody|space|noir|cave|midnight|planets?|galaxy|saturn|asteroid)\b/i;
+// Things that are white, grey or black by nature, or were asked for without colour.
+const PALE = /\b(?:white|gr[ae]y|black|silver\w*|ivory|clay|plaster|chalk|marble|stone|concrete|cement|granite|rocks?|steel|iron|snow\w*|ice|icy|ghosts?|moons?|asteroids?|skulls?|skeletons?|bones?|t(?:oo|ee)th|sheep|lambs?|polar|swans?|pandas?|zebras?|penguins?|paper|porcelain|clouds?|eggs?|salt|sugar|milk|tofu|statues?|busts?|sculptures?|pianos?|chess|dominoe?s?|dice|un(?:painted|textured|colou?red)|colou?rless|mono\w*|without (?:any )?(?:colou?rs?|materials?|textures?)|no (?:colou?rs?|materials?|textures?)|(?:only|just) the (?:shape|form|mesh)|block-?out|base ?mesh|for sculpting)\b/i;
 const some = (list) => `${list.slice(0, 4).map((x) => `“${x}”`).join(', ')}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`;
 const TRIANGLES = 1.2e6, GAME_TRIANGLES = 60000;
 
@@ -16,7 +18,7 @@ function measure({ request = '', made }) {
     if (f.print && Math.max(...f.print.mm) > 320) no(`It would be ${Math.round(Math.max(...f.print.mm))} mm big, more than most printers can do`, 'Make it smaller unless they asked for that size', true);
     if (f.print?.overhang > 0.12) no(`${Math.round(f.print.overhang * 100)} % of the surface hangs over so steeply that it needs support`, 'Lay it differently or slope it by 45 degrees');
   } else if (f.holes) no(`${f.holes} open edges in what should be solid`, 'Give thin sheets a thickness, close what is open');
-  if (f.bare?.length) no(`No material on ${some(f.bare)}`, 'Give each its mat=');
+  if (f.bare?.length) no(`No colour or material on ${some(f.bare)}, so it stands there grey`, 'Give each its mat=, as the real thing has it', !print);
   if (f.empty?.length) no(`${some(f.empty)} came out empty`, 'Check the numbers there, or leave it out', true);
   if (f.twins?.length) no(`Faces in the very same place flicker: ${f.twins.slice(0, 3).map(([a, b]) => `“${a}” and “${b}”`).join('; ')}`, 'Shift one by a hair');
   if (f.stretched?.length) no(`The scale of ${some(f.stretched)} is uneven`, 'Use resize or the real size instead of scale');
@@ -27,6 +29,7 @@ function measure({ request = '', made }) {
     if (f.view.cut > 0.03) no(`${Math.round(f.view.cut * 100)} % of it is outside the picture`, 'Leave out focus= and lens=, camera() frames all by itself', f.view.cut > 0.2);
     if (f.view.fill < 0.35) no('It is lost in the picture', 'Raise fill=, or set focus= on what matters', f.view.fill < 0.15);
   }
+  if (f.plain && !f.bare?.length && !print && !PALE.test(request)) no('All of it is grey, black or white', 'Give each part the colour and surface that the real thing has', true);
   const p = f.picture;
   if (p) {
     if (p.spread < 0.012) no('The picture is empty', 'See that something stands before the camera and is lit', true);
@@ -34,6 +37,7 @@ function measure({ request = '', made }) {
     else if (p.mean > 0.9 || p.burnt > 0.3) no('The picture is burnt out', 'Less light, a floor that is not white, or exposure(-1)');
   }
   if (f.materials === 1 && f.objects > 5 && !print) no('Everything is made of one material', 'Tell the parts apart by colour and surface');
+  else if (f.materials === 1 && f.objects === 1 && !print && !GAME.test(request)) no('It is one piece in one material', 'Add what belongs to a real one: the small parts one knows it by, a second tone, signs of use');
   return out;
 }
 

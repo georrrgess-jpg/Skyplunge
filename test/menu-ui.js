@@ -354,25 +354,17 @@ test('The answer to a sum stands on the bar once: in words, not on a sign under 
   assert.ok((await signs({ name: 'calendar' })).includes(String(new Date().getDate())), 'other signs are drawn as ever');
 });
 
-test('Only a transition from a live job to Done gets a fresh mark in the toolbar list', async (t) => {
+test('What is over leaves the toolbar list at once, whether it worked or not', async (t) => {
   const p = await open(t, 'island', 620, 560, { motion: 'auto' });
-  const result = await p.evaluate(() => {
+  const rows = (states) => p.evaluate((states) => {
     tell('state', { state: 'acting', detail: 'Reading' });
-    const jobs = [
-      { id: 1, title: 'Prepare a reading list', state: 'background' },
-      { id: 2, title: 'Check the diagrams', state: 'running' },
-      { id: 3, title: 'Print the notes', state: 'done' },
-    ];
-    tell('jobs', { items: jobs });
-    const initial = !!document.querySelector('.just-done');
-    window.reportJobs = () => tell('jobs', { items: jobs.map((j) => ({ ...j, state: j.id === 2 ? 'failed' : 'done' })) });
-    reportJobs();
-    return [initial, ...[...document.querySelectorAll('.just-done .title')].map((el) => el.dataset.job)];
-  });
-  assert.deepEqual(result, [false, '1']);
-  await p.waitFor(() => !document.querySelector('.just-done'));
-  await p.evaluate(() => reportJobs());
-  assert.equal(await p.evaluate(() => !!document.querySelector('.just-done')), false);
+    tell('jobs', { items: ['Prepare a reading list', 'Check the diagrams', 'Print the notes'].map((title, i) => ({ id: i + 1, title, state: states[i] })) });
+    return [...document.querySelectorAll('#jobList .title')].map((el) => el.textContent);
+  }, states);
+  assert.deepEqual(await rows(['background', 'running', 'done']), ['Check the diagrams', 'Prepare a reading list']);
+  assert.deepEqual(await rows(['background', 'failed', 'done']), ['Prepare a reading list']);
+  assert.deepEqual(await rows(['done', 'failed', 'done']), []);
+  assert.equal(await p.evaluate(() => document.getElementById('jobsSum').textContent), '');
 });
 
 for (const mode of ['auto', 'less', 'system']) {

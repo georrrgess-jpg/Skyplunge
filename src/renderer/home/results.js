@@ -22,7 +22,7 @@ const ago = (at) => {
 };
 
 /** @param act { call, draw, tried } from crew.js  @returns { el, draw(past, hidden) } */
-export function results(ui, { call, draw: redraw, tried, studio = async () => null, go = () => {} }) {
+export function results(ui, { call, draw: redraw, tried, studio = async () => null, go = () => {}, title = 'Results' }) {
   const { h, icon, toast, button } = ui, el = h('div', { class: 'rs' });
   const whole = new Set(), made = new Map(); // shown to the end; job id -> its card
   let laid = '', first = true, last = [];
@@ -187,7 +187,7 @@ export function results(ui, { call, draw: redraw, tried, studio = async () => nu
     for (const g of groups) {
       if (g.length > 1) blocks.push(h('section', { class: 'rs-group' }, wishOf(g), h('div', { class: 'rs-cards' }, ...g.reverse().map(card))));
       else if (blocks.at(-1)?.dataset.single) blocks.at(-1).lastElementChild.append(card(g[0]));
-      else blocks.push(h('section', { class: 'rs-group' }, h('h2', { class: 'h2' }, blocks.length ? 'Earlier' : 'Results', h('small', {}, ago(g[0].over))), h('div', { class: 'rs-cards' }, card(g[0])))), (blocks.at(-1).dataset.single = '1');
+      else blocks.push(h('section', { class: 'rs-group' }, h('h2', { class: 'h2' }, blocks.length ? 'Earlier' : title, h('small', {}, ago(g[0].over))), h('div', { class: 'rs-cards' }, card(g[0])))), (blocks.at(-1).dataset.single = '1');
     }
     // Half a row with nothing beside it is a hole: such a one takes the whole of it.
     for (const cards of blocks.map((b) => [...b.lastElementChild.children])) {

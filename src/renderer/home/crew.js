@@ -463,8 +463,8 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
   }
 
   // --- putting it together --------------------------------------------------------------------------
-  const cards = () => results(ui, { call, draw: (s) => draw(s), tried, studio: (name, data) => other('studio', name, data), go: leadTo });
-  const calmLine = h('div', { class: 'cw-line' }), wanting = cards(), brought = cards(), clear = h('div', { class: 'cw-clear' }, ui.sure('Clear finished jobs', 'The files I made stay where they are.', 'Clear them', () => ask('clear'), { kind: 'quiet' })), none = h('div', {}), title = h('h2', { class: 'h2' });
+  const resultsBox = (title) => results(ui, { title, call, draw: (s) => draw(s), tried, studio: (name, data) => other('studio', name, data), go: leadTo });
+  const calmLine = h('div', { class: 'cw-line' }), wanting = resultsBox('Needs you'), brought = resultsBox(), clear = h('div', { class: 'cw-clear' }, ui.sure('Clear finished jobs', 'The files I made stay where they are.', 'Clear them', () => ask('clear'), { kind: 'quiet' })), none = h('div', {}), title = h('h2', { class: 'h2' });
   const boardBox = h('section', { class: 'cw-all' }, title, board);
   // What is over is only drawn once somebody opens it.
   const overBox = ui.fold('Finished jobs', brought.el, clear), overSum = overBox.querySelector('summary');

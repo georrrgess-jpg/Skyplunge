@@ -630,6 +630,7 @@ class Agent extends EventEmitter {
     this.wantsAll = false; // the model asked for the full picture
     this.doubted = false; // see tookEffect
     this.partsSeen = false; // see eachPart
+    this.bareTold = false; // see ./finish.js
     this.objections = new Set(); // see wasAccepted
     this.empty = 0; // replies without a command, see noCommand
     this.wordy = false; // what did not work last had nothing to do with the screen
@@ -2433,6 +2434,13 @@ class Agent extends EventEmitter {
         if (cmd.op === 'done') await this.wasAccepted(cmd.text, batch, signal);
         if (cmd.op === 'done' && this.steps && !this.refused && !this.proven) this.proven = await this.prove(this.steps.list.length, signal, true);
         if (cmd.op === 'done') this.eachPart(batch);
+        if (cmd.op === 'done' && !this.bareTold && !this.refused && this.stuck < GIVE_IN && !GIVING_UP.test(cmd.text.replace(/’/g, "'"))) {
+          const bare = require('./finish').unfinished({ wish: this.goal.text, entries: this.trail.entries, front: batch.shot?.front || this.input.front?.() });
+          if (bare) {
+            this.bareTold = true;
+            throw Object.assign(new Error(`Not said to the user yet: ${bare}.`), { pushedBack: true });
+          }
+        }
         // The original request may still name items the user unchecked.
         // Never ask the model to put them back as "missing" work.
         if (cmd.op === 'done' && !this.refused && !this.trail.noReplay && this.request && this.tried) {

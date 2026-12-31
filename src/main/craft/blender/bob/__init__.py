@@ -5,6 +5,7 @@ from .base import bounds, flat_shaded, hang, shade, spline, vec
 from .beings import act, animal, anchor, person, pose, rig, wear
 from .combine import array, copy, cut, decimate, group, join, mirror, move, overlap, remove, resize, rest, ring, row, scatter, solidify, stick, turn, union
 from .creatures import monster, robot
+from .fruit import fruit
 from .materials import paint
 from .motion import animate, fall, glow_pulse, grow, hover, settle, spin, travel
 from .nature import bush, cloud, flower, grass, island, mushroom, palm, pine, rock, terrain, tree, water
@@ -81,7 +82,7 @@ NAMES = '''box cylinder cone sphere torus lathe tube capsule loft plate circle r
 blob fuse skin shape rough refine bend twist taper drape
 cut union overlap join group copy mirror row ring array scatter move turn resize size_to rest stick hang remove solidify decimate mend
 mat paint shade flat_shaded materials_list bounds spline units air scenery got all_objects
-tree pine palm bush rock terrain island grass flower mushroom cloud water
+tree pine palm bush rock terrain island grass flower mushroom fruit cloud water
 person animal robot monster wear anchor pose act rig
 car bike wheel plant books sofa lamp curtain steam flame
 balloon boat building burger campfire desk donut finger_ring fries guitar house ice_cream rain shoe skateboard sneakers snowman spaceship street_lamp sword tent treehouse
@@ -116,7 +117,7 @@ def _kindly(make):
   return one
 
 
-READY = 'tree pine palm bush terrain island flower mushroom cloud water person animal robot monster car bike wheel plant books sofa lamp curtain steam flame balloon boat building burger campfire desk donut finger_ring fries guitar house ice_cream shoe skateboard sneakers snowman spaceship street_lamp sword tent treehouse birdhouse espresso_machine grand_piano lighthouse photo_camera submarine telescope wishing_well'.split()
+READY = 'tree pine palm bush terrain island flower mushroom fruit cloud water person animal robot monster car bike wheel plant books sofa lamp curtain steam flame balloon boat building burger campfire desk donut finger_ring fries guitar house ice_cream shoe skateboard sneakers snowman spaceship street_lamp sword tent treehouse birdhouse espresso_machine grand_piano lighthouse photo_camera submarine telescope wishing_well'.split()
 
 # Other words for the same thing, as those who know Blender itself or another kit write them.
 SAME = {'radius': 'r', 'height': 'h', 'depth': 'h', 'width': 'w', 'thickness': 'thick', 'color': 'mat', 'colour': 'color', 'material': 'mat', 'location': 'at', 'loc': 'at', 'position': 'at', 'pos': 'at', 'center': 'at',
