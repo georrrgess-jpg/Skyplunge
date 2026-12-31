@@ -125,6 +125,21 @@ test('Money in words, and steps by theirs', () => {
   assert.deepEqual(within(going, 'dragons'), []);
 });
 
+test('Large wishes in other words are heard or offered, and have a title without “I have”', () => {
+  const { titled, maybe } = require('../src/main/goals/says'), at = +new Date(2027, 1, 18, 9, 30);
+  assert.equal(understand('my group presentation is on March 12 help me get it done', { now: at })?.do, 'new');
+  assert.equal(understand('Can you help me clean the kitchen', { now: at }), null);
+  for (const [wish, title] of [['I have an essay due on 9 March, help me with it', 'Essay'], ['We are moving offices in June, help me plan it', 'Moving offices'], ['I’m going to Lisbon in March, get me ready', 'Going to Lisbon']]) assert.equal(titled(wish, at), title);
+  for (const [text, yes] of [['I’ve got this science project due the 14th', true], ['I have surgery on 20 March, help me get ready', true], ['The report is due tomorrow', false], ['What is due on the 14th?', false]]) assert.equal(maybe(text, at), yes, text);
+});
+
+test('The way back is the end of the trip, and no other day to leave', () => {
+  const at = +new Date(2027, 1, 18, 9, 30), trip = { id: 'lisbonab', title: 'Trip to Lisbon', names: ['lisbon'], kind: 'trip', state: 'on', due: { day: '2027-03-09', sure: true, is: 'flight', from: 'said' }, facts: [], steps: [] };
+  const hear = (text) => understand(text, { goals: [trip], current: { id: trip.id, at }, now: at })?.ops?.[0];
+  for (const text of ['We fly back on the 14th', 'we stay until the 14th', 'we come home on the 14th']) assert.deepEqual([hear(text)?.day, hear(text)?.last], ['2027-03-09', '2027-03-14'], text);
+  assert.deepEqual([hear('We leave on the 14th')?.day, hear('We leave on the 14th')?.last], ['2027-03-14', undefined]);
+});
+
 test('Long and strange sentences are read quickly', () => {
   const from = process.hrtime.bigint();
   for (const x of ['help me plan '.repeat(40), 'a '.repeat(290), `Help me plan ${'very '.repeat(100)}trip`, 'the budget for the '.repeat(30), 'and '.repeat(140), `I need to ${'x'.repeat(500)}`]) understand(x, near(going));

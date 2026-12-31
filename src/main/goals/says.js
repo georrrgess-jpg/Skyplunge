@@ -133,7 +133,7 @@ function alone(rest, kind, frame) {
 }
 
 const cutOut = (text, said) => (said ? text.replace(said, ' ').replace(/\s+/g, ' ').replace(/\s+([,.;])/g, '$1').trim() : text);
-const parts = (t) => t.split(/\s*[,;.!?]\s+|\s+(?:and|so|but)\s+(?=(?:i|we|please|can|could|help|get)\b)/i).map((p) => bare(p)).filter(Boolean);
+const parts = (t) => t.split(/\s*[,;.!?]\s+|\s+(?:and|so|but)\s+(?=(?:i|we|please|can|could|help|get)\b)|(?<!\b(?:you|to|please|and|so|but|not|will|just|that)) (?=help (?:me|us)\b)/i).map((p) => bare(p)).filter(Boolean);
 
 /** @returns null | { kind, wish } of a sentence that is not about a goal which is there */
 function large(t, due, now) {
@@ -170,7 +170,7 @@ function large(t, due, now) {
 
 /** "Trip to Lisbon", until the plan has a title. */
 function titled(wish, now) {
-  const t = bare(wish), due = deadlineIn(t, now), all = parts(cutOut(t, due?.said)), clean = (s) => { const x = s.replace(/^(?:to |for |with |my |our |the |a |an )+/i, '').replace(/[\s,]+(?:in|on|by|for|at|before|the|is|are|it|is due|it's|due|this)*$/i, '').trim(); return x ? x[0].toUpperCase() + x.slice(1, 60) : ''; };
+  const t = bare(wish), due = deadlineIn(t, now), all = parts(cutOut(t, due?.said)), clean = (s) => { const x = s.replace(/^(?:i|we)(?:'m| am|'re| are|'ve got| have got| have|'ve)(?: (?:going on|having))? /i, '').replace(/^(?:to |for |with |my |our |the |a |an )+/i, '').replace(/[\s,]+(?:in|on|by|for|at|before|the|is|are|it|is due|it's|due|this)*$/i, '').trim(); return x ? x[0].toUpperCase() + x.slice(1, 60) : ''; };
   for (const p of all) {
     if (HELP.test(p)) continue;
     for (const [re] of FRAMES) { const rest = re.exec(p)?.at(1); if (rest && kindOf(rest)) return clean(rest); }
@@ -670,7 +670,7 @@ function understand(text, { goals = [], lost = [], current = null, pending = nul
 const FRAME = /\b(?:help|ready|host|throw|set up|work with|plan|planning|organi[sz]\w*|prepar\w+|arrang\w+|let's|let us|lets|want|wanna|need|have to|has to|like to|love to|must|goal)\b/i;
 /** They want help with something that is a week or more ahead, in words that nothing here knows: worth it to let the model offer a goal. */
 function maybe(text, now) {
-  const t = bare(text), due = /\b(?:help|plan|organi[sz]e|prepare|arrange|get (?:me|us|everything|it|all of it) (?:ready|done|sorted))\b/i.test(t) && !QUESTION.test(t) && !NEVER.test(t) && t.length < 400 ? deadlineIn(t, now) : null;
+  const t = bare(text), due = /\b(?:help|plan|organi[sz]e|prepare|arrange|get (?:me|us|everything|it|all of it) (?:ready|done|sorted))\b|\b(?:project|essay|paper|assignment|presentation|thesis|report|application)\b.* due\b/i.test(t) && !QUESTION.test(t) && !NEVER.test(t) && t.length < 400 ? deadlineIn(t, now) : null;
   return !!due && between(today(now), due.day) >= 7;
 }
 /** Whether a sentence is worth a closer look at all, when there is no goal and no question open. */
