@@ -38,6 +38,7 @@ const CASES = {
   wakes: [STATE('off'), STATE('ready')],
   'goes-off': [NEAR + jobs(A, B), `${AWAY} ${STATE('off')}`, { again: [6, `${STATE('ready')} ${NEAR}`] }],
   'ask-later': [`${NEAR} ${WORK('Book the hall', 'Looking')} ${steps(HALL, 2)}`, STATE('asking'), { again: [9, ASK] }],
+  'job-leaves-early': ['', NEAR + jobs(A, B, C), { again: [18, jobs(A, C)] }], // while the drawer is still opening
   'job-last': [NEAR + jobs(A), jobs()],
   interrupted: ['', NEAR, { again: [6, AWAY] }],
 };

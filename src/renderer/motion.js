@@ -610,7 +610,7 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
   };
 
   /** Boxes that have room for all that is in them: they neither cut off what is still on its way, nor show their bar for a moment. */
-  const roomy = () => [...scrolls.keys()].filter((s) => s.scrollHeight <= s.clientHeight + 1 && (loose.includes(s) || ['auto', 'scroll'].includes(getComputedStyle(s).overflowY) || stills.get(s)?.playState === 'running'));
+  const roomy = () => [...scrolls.keys()].filter((s) => s.scrollHeight <= s.clientHeight + 1 && (loose.includes(s) || ['auto', 'scroll'].includes(getComputedStyle(s).overflowY) || ['running', 'paused'].includes(stills.get(s)?.playState)));
   const quieten = (boxes, time) => {
     for (const s of boxes) {
       stills.get(s)?.cancel();
