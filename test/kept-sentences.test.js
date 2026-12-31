@@ -13,6 +13,7 @@ const HIS = [
   ['make a powerpoint, well, a word thing I mean, one page, about our holiday rules, plain, no logo'],
   ['make a kahoot, no what\'s it called, a quizlet set from my Spanish list and share it with Lena and Paul'],
   ['record enable the midi track, count me in with one bar, better two, and as soon as I\'ve stopped playing quantize it to sixteenths', ['Track 4 - Ableton Live 12']],
+  ['yo I need a drill beat, one forty, keep it to eight bars for now, then loop it, and name the project night bus or something so I find it again', ['Untitled - FL Studio']],
   ['fade out the music at the end, brighten the forest clip, scrap the intro, no wait, don\'t scrap it, just shorten it to five seconds', ['Bike trip - Premiere Pro']],
 ];
 for (const [say, windows] of HIS) test(`goes to the model in their own words: ${say.slice(0, 60)}`, async () => assert.equal((await goes(say, windows)).model, say));
