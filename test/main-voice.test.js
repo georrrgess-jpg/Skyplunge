@@ -331,5 +331,5 @@ test('what lies below his card can be clicked while somebody shows him a job, an
   assert.equal(await goes(20), true);
   here = { x: b.x + 300, y: b.y + 200 };
   await pause(200);
-  assert.equal(bar.clicks.at(-1), false, 'they came to the card from the bar');
+  assert.equal(bar.clicks.at(-1), true, 'a pointer that only came past the bar still means what is below');
 });
