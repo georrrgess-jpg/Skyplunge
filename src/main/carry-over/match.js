@@ -33,7 +33,7 @@ function fits(want, have) {
   return false;
 }
 // What says nearly the same. It is offered, and always as a doubt.
-const ALIKE = { person: ['customer'], customer: ['person', 'company'], vendor: ['company', 'person'], company: ['vendor', 'customer'], net: ['sub'], title: ['item'], item: ['title'], note: ['reference'], address: [], total: ['open'], reference: ['order'], order: ['reference'] };
+const ALIKE = { person: ['customer'], customer: ['person', 'company'], vendor: ['company', 'person'], company: ['vendor', 'customer'], net: ['sub'], title: ['item'], item: ['title'], note: ['reference'], address: [], total: ['open'], from: ['date'], reference: ['order'], order: ['reference'] };
 const BY_KIND = new Set(['date', 'time', 'amount', 'mail', 'phone', 'link']);
 const NO_LABEL = '@';
 /** What a way remembers of a value: its label, or its meaning where it has none. No figure of a rate, or next year's would not fit. */
@@ -109,12 +109,29 @@ function outOfPlace(field, v, target, vendor) {
   return forms.size === 1 && !forms.has(figures(v.value)) ? 'It looks different from the ones above it.' : '';
 }
 
+/** Of two firms on the paper, and of one that only stands at its top: whoever has rows in the sheet already is the one who sends papers. */
+function met(v, field, target) {
+  if (!v || (v.value && !v.doubt)) return v;
+  const known = new Set((target.known || []).slice(-1000).map((r) => vendorKey(r.cells[field.key] || '')).filter(Boolean)), some = (v.value ? [v.value] : v.options).filter((n) => known.has(vendorKey(n)));
+  return some.length === 1 ? { ...v, value: some[0], options: [], doubt: '', proof: [...v.proof, 'known'] } : v;
+}
+/** A column "Where" with the shop of this slip in it is the column of the shops, whatever its heading says. */
+function shopColumn(fields, infos, values, target) {
+  const vendor = values.find((v) => v.role === 'vendor' && (v.value || v.options.length));
+  if (!vendor || infos.some((x) => x.role === 'vendor')) return;
+  const mine = new Set((vendor.value ? [vendor.value] : vendor.options).map(vendorKey)), free = (i) => ['text', 'name'].includes(fields[i].type) && !fields[i].yours && !fields[i].formula && !values.some((v) => v.role && v.role === infos[i].role && v.role !== 'vendor');
+  const at = fields.findIndex((f, i) => free(i) && (target.known || []).slice(-1000).some((r) => mine.has(vendorKey(r.cells[f.key] || ''))));
+  if (at < 0) return;
+  infos[at] = { role: 'vendor', type: 'name', weak: false, of: '' };
+  fields[at] = { ...fields[at], type: 'name' };
+}
 const show = (v, field) => shape({ ...v, type: v.type }, field);
 function empty(field, more = {}) {
   return { key: field.key, label: field.label, type: field.type || 'text', state: 'empty', value: '', show: '', put: '', options: [], from: null, by: 'pc', why: '', was: field.was || '', ...more };
 }
 // Whoever made the target, a box for a password or a bank number is never his to fill in.
 const YOURS = 'This one is yours to fill in.', secretLabel = (label) => isPrivate(`${label}: `) || codeColumn(label);
+const TWICE = new Set(['birth', 'person', 'first', 'last', 'mail', 'phone', 'company', 'address', 'street', 'zip', 'town']);
 const PROVEN = new Set(['amount', 'date', 'number', 'code']);
 
 function match(values, target, { way = null, row = 0 } = {}) {
@@ -122,14 +139,22 @@ function match(values, target, { way = null, row = 0 } = {}) {
   const all = derived(values.slice(0, LIMITS.fields * 5), infos), names = new Set(all.map(nameOf));
   // A label that was confirmed once and is not on this paper says nothing about it, and must not keep another one out.
   if (way) way = { ...way, pairs: Object.fromEntries(Object.entries(way.pairs || {}).filter(([, l]) => names.has(l))) };
-  const { byField, byValue, all: could } = assign(fields, infos, all, way);
-  const vendorAt = infos.findIndex((x) => x.role === 'vendor'), vendor = vendorAt < 0 ? null : { key: fields[vendorAt].key, value: all[byField.get(vendorAt)?.j]?.value || '' };
+  shopColumn(fields, infos, all, target);
+  const { byField, byValue, all: could } = assign(fields, infos, all, way), proven = all.some((v) => v.role === 'total' && v.value && v.proof.includes('sum') && !v.doubt);
+  const vendorAt = infos.findIndex((x) => x.role === 'vendor'), seller = vendorAt < 0 ? null : met(all[byField.get(vendorAt)?.j], fields[vendorAt], target), vendor = vendorAt < 0 ? null : { key: fields[vendorAt].key, value: seller?.value || '' };
+  /** A form can ask for the same thing twice: "Date of birth" on its first page, and "DOB" on the next. */
+  const again = (i) => {
+    const first = ['form', 'document'].includes(target.kind) && TWICE.has(infos[i].role) && fields.findIndex((f, k) => k !== i && byField.has(k) && infos[k].role === infos[i].role && infos[k].of === infos[i].of && byField.get(k).s > 40), v = first >= 0 && first !== false && all[byField.get(first).j];
+    if (!v || !v.value || v.doubt) return null;
+    const { show: seen, put } = show(v, fields[i]);
+    return empty(fields[i], { state: 'doubt', value: v.value, show: seen, put, from: { ...v.from }, why: `The same as in “${fields[first].label}”.`.slice(0, 90) });
+  };
   return fields.map((field, i) => {
     if (field.yours) return empty(field, { state: 'yours', why: field.yours });
     if (field.formula) return empty(field, { why: 'The sheet works this out by itself.' });
     const hit = byField.get(i);
-    if (!hit) return fixed(field, way) || habit(field, target, vendor) || empty(field);
-    let v = all[hit.j];
+    if (!hit) return fixed(field, way) || habit(field, target, vendor) || again(i) || empty(field);
+    let v = i === vendorAt ? seller : all[hit.j];
     const there = field.type === 'name' ? (target.known || []).slice(-1000).map((r) => r.cells[field.key]) : [], known = v.value && field.type === 'name' && spelled(v.value, there);
     if (known) v = { ...v, value: known };
     const rivals = could.filter((x) => x.i === i && x.j !== hit.j && x.s === hit.s && !byValue.has(x.j) && all[x.j].value !== v.value).map((x) => all[x.j]);
@@ -146,9 +171,10 @@ function match(values, target, { way = null, row = 0 } = {}) {
       (!v.proof.length ? 'Nothing proves this one.' : '') ||
       outOfPlace(field, v, target, vendor) ||
       (also ? `It could also belong in “${fields[also.i].label}”.` : '') ||
-      (v.scan && PROVEN.has(v.type) && !v.proof.some((p) => p === 'sum' || p === 'twice') ? 'I read it off a picture, and nothing else confirms it.' : '');
+      // Where the sum of a slip adds up, the picture was sharp enough for its one date too.
+      (v.scan && PROVEN.has(v.type) && !v.proof.some((p) => p === 'sum' || p === 'twice') && !(proven && v.type === 'date' && v.role === 'date') ? 'I read it off a picture, and nothing else confirms it.' : '');
     const over = field.was && !same(back(field.was, field), v.value, field.type);
-    return { ...cell, state: why || over ? 'doubt' : 'sure', value: v.value, show: seen, put, why: (why || (over ? 'Something else stands in it already.' : '')).slice(0, 90) };
+    return { ...cell, ...(v.turned && { turned: true }), state: why || over ? 'doubt' : 'sure', value: v.value, show: seen, put, why: (why || (over ? 'Something else stands in it already.' : '')).slice(0, 90) };
   });
 }
 
@@ -179,6 +205,8 @@ const KIND = [
 function typeOf(field, known = []) {
   const cells = known.map((r) => r.cells[field.key]).filter((c) => c !== undefined && c !== '').slice(-LOOK).map(String), said = infoOf(field.label).type || field.type || '';
   const out = { form: {}, choices: [], was: '', need: false, yours: '', formula: false, ...field, type: said || 'text' };
+  // "Date of birth (MM/DD/YYYY)": the box says itself how it wants the day.
+  if (out.type === 'date' && !out.form.order) out.form = { ...out.form, ...formOf(/[([\s]([dmytj]{1,4}[./ -]+[dmtj]{1,4}[./ ,-]+[dmytja]{1,4})[\])]?\s*[:*]?\s*$/i.exec(field.label || '')?.[1] || '', 'date') };
   if (cells.length < 2) return out;
   const most = Math.ceil(cells.length * 0.8), of = (t) => cells.filter(KIND.find(([k]) => k === t)[1]).length, amounts = of('amount'), numbers = cells.filter((s) => KIND[2][1](s) || KIND[3][1](s)).length;
   if (of('date') >= most) out.type = 'date';

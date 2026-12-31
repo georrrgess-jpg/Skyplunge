@@ -384,7 +384,7 @@ Bäckerei Morgenstern
 12.03.2026  09:40
 SUMME\tEUR 4,60
 BAR\tEUR 5,00
-ZURÜCK\tEUR 0,40`, { total: ['4.60'], date: '2026-03-12' });
+ZURÜCK\tEUR 0,40`, { total: '4.60', date: '2026-03-12' });
 scan('scan-de-punkt', 'de', `
 Papier Kraus GmbH
 Rechnung 1311
@@ -408,7 +408,7 @@ scan('scan-fr-ticket', 'fr', `
 CAFE DES TILLEULS
 TOTAL\t9,90
 ESPECES\t10,00
-RENDU\t0,10`, { total: ['9.90'] });
+RENDU\t0,10`, { total: '9.90' });
 scan('scan-es-sumas', 'es', `
 IMPRENTA DEL MUELLE S.L.
 Factura\t2026/91
@@ -420,7 +420,7 @@ scan('scan-es-recibo', 'es', `
 Cafetería La Encina
 TOTAL\t7,20 €
 EFECTIVO\t10,00
-CAMBIO\t2,80`, { total: ['7.20'] });
+CAMBIO\t2,80`, { total: '7.20' });
 scan('scan-it-somme', 'it', `
 TIPOGRAFIA DEL MOLO
 Fattura n.\t102
@@ -432,7 +432,7 @@ scan('scan-it-scontrino', 'it', `
 BAR GIRASOLE
 TOTALE EURO\t4,20
 CONTANTI\t5,00
-RESTO\t0,80`, { total: ['4.20'] });
+RESTO\t0,80`, { total: '4.20' });
 scan('scan-nl-som', 'nl', `
 DRUKKERIJ DE KADE
 Factuurnummer\t20260081
@@ -444,7 +444,7 @@ scan('scan-nl-bon', 'nl', `
 Bakkerij Zonnig
 Totaal\t3,15
 Contant\t5,00
-Wisselgeld\t1,85`, { total: ['3.15'] });
+Wisselgeld\t1,85`, { total: '3.15' });
 scan('scan-en-columns', 'en', `
 Willow Garden Services
 Invoice no.\tDate\tOrder no.

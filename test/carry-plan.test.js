@@ -104,7 +104,7 @@ test('nothing becomes a formula, and nothing private stands on the card', () => 
 
 test('the card has what the design says and nothing more', () => {
   const c = Plan.card(plan(text(invoice())));
-  assert.deepEqual(Object.keys(c).sort(), ['asked', 'counts', 'from', 'gone', 'id', 'kind', 'missing', 'no', 'note', 'others', 'place', 'rows', 'stage', 'title', 'to', 'what', 'yes'].sort());
+  assert.deepEqual(Object.keys(c).sort(), ['asked', 'counts', 'from', 'gone', 'id', 'kind', 'missing', 'no', 'note', 'others', 'parts', 'place', 'rows', 'short', 'sort', 'stage', 'title', 'to', 'what', 'yes'].sort());
   assert.deepEqual(Object.keys(c.rows[0].cells[0]).sort(), ['by', 'key', 'label', 'options', 'quote', 'show', 'state', 'type', 'was', 'where', 'why'].sort());
   assert.equal(c.yes, 'Put them in');
   assert.ok(!JSON.stringify(c).includes('/papers/'), 'no path of a file');

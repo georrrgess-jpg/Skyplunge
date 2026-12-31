@@ -46,7 +46,7 @@ function days(cells, values, against, notes, now) {
     if (c.type !== 'date' || !c.value || c.by === 'you') continue;
     const v = values.find((x) => x.type === 'date' && x.value === c.value), day = v ? weekdayBeside(v.from.quote, v.raw) : 0;
     if (day && weekdayOf(c.value) !== day) against[c.key] ||= 'The weekday beside it is another one.';
-    else if (Math.abs(new Date(`${c.value}T12:00:00Z`) - now) > FAR && infoOf(c.label).role !== 'birth') against[c.key] ||= 'That is more than a year away.';
+    else if (Math.abs(new Date(`${c.value}T12:00:00Z`) - now) > FAR && !['birth', 'from', 'until'].includes(infoOf(c.label).role)) against[c.key] ||= 'That is more than a year away.';
   }
 }
 
@@ -57,7 +57,7 @@ function twinOf(cells, target) {
   const mine = (roles, type) => cells.find((c) => c.value && roles.includes(infoOf(c.label).role) && (!type || c.type === type)), number = mine(['number']), vendor = mine(['vendor']), date = mine(['date']), total = mine(['total']), mail = mine(['mail'], 'mail'), person = mine(['person', 'customer']), title = mine(['title', 'item']), start = mine(['start']);
   const [first, last] = [mine(['first']), mine(['last'])];
   const is = (r, c) => same(r.cells[c.key], c.value, c.type), who = (r) => vendorKey(r.cells[vendor.key] || '') === vendorKey(vendor.value);
-  let hit = null;
+  let hit = null, text = '';
   const find = (fn) => { for (let i = known.length - 1; i >= 0 && !hit; i--) if (fn(known[i])) hit = known[i]; };
   if (number && number.type !== 'amount') {
     if (vendor) find((r) => is(r, number) && who(r));
@@ -65,12 +65,17 @@ function twinOf(cells, target) {
     else if (date || total) find((r) => is(r, number) && ((date && is(r, date)) || (total && is(r, total))));
   } else if (date && total && vendor) find((r) => is(r, date) && is(r, total) && who(r));
   else if (mail) find((r) => is(r, mail));
-  else if (date && title) find((r) => is(r, date) && plain(r.cells[title.key] || '') === plain(title.value) && (!start || !r.cells[start.key] || is(r, start)));
+  else if (date && title) {
+    const alike = (r) => is(r, date) && plain(r.cells[title.key] || '') === plain(title.value);
+    find((r) => alike(r) && (!start || !r.cells[start.key] || is(r, start)));
+    // The same on the same day at another time: it was moved, or somebody has typed it in wrong. Only they know.
+    if (!hit && start) { find(alike); if (hit) text = `The same is there that day already, at ${hit.cells[start.key]}.`; }
+  }
   else if (person && !total) find((r) => plain(r.cells[person.key] || '') === plain(person.value));
   else if (first && last && !total) find((r) => is(r, first) && is(r, last));
   if (!hit) return null;
   const carried = cells.filter((c) => c.value && c.by !== 'habit' && c.state !== 'yours');
-  return { at: hit.at, same: carried.every((c) => (vendor && c.key === vendor.key ? who(hit) : is(hit, c))) };
+  return { at: hit.at, ...(text && { text }), same: carried.every((c) => (vendor && c.key === vendor.key ? who(hit) : is(hit, c))) };
 }
 
 function check(row, values, target, { now = Date.now() } = {}) {

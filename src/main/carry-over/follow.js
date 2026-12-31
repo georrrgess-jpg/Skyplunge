@@ -8,6 +8,7 @@
 //   Change = { act: 'set', key, text } | { act: 'pick', key, n } | { act: 'order', order } | { act: 'clear', key } | { act: 'swap', a, b }
 //          | { act: 'row', id, on } | { act: 'twin', id, how } | { act: 'over', key, yes } | { act: 'why', key } | { act: 'show', at }
 //          | { act: 'fine', key }           it is right as it is: a doubt is settled, and nothing is changed
+//          | { act: 'sign:plus' } or 'sign:minus'     whether money back is written with a minus
 //          | { act: 'back', key }           as it was before they changed it; without a key the last change
 //          | { act: 'look', key }           a question about one box: it is marked on the card
 //          | { act: 'tell', text }          it is about the card, and what they want cannot be read out of it: he says what he needs
@@ -150,6 +151,13 @@ function one(s, card, { near = '', values = [], show = null, asking = false } = 
     if (/^(?:add|put|enter|write|take) (?:it|this(?: one)?|that(?: one)?|them)(?: in)?(?: (?:anyway|again|all the same|once more|a second time|as well|too|regardless|as a new (?:row|one|entry)|twice|in a new row))+$|^(?:i want|i'd like|i need) it (?:twice|again|anyway|a second time)$|^(?:anyway|all the same)$|^it's (?:a different|another|a new) (?:one|invoice|receipt|entry)$/i.test(s)) return { act: 'twin', id, how: 'add' };
     if (/^(?:(?:leave|skip|ignore) (?:it|this(?: one)?|that(?: one)?)(?: out| alone| then)?|drop (?:it|this one|that one))$|^(?:don't|do not) (?:add|put|enter|write) (?:it|this|that)(?: (?:again|in|twice))*$|^(?:leave|keep) it (?:as it is|out)$/i.test(s)) return { act: 'twin', id, how: 'leave' };
     if (/^(?:update|replace|change|overwrite|correct) (?:it|that|the (?:old|existing) (?:one|row|entry)|(?:the |that )?row(?: (\d+))?)(?: with (?:it|this|that|these))?$/i.test(s)) { const n = /(\d+)/.exec(s)?.[1]; return !n || Number(n) === twin.twin.at ? { act: 'twin', id, how: 'update' } : null; }
+  }
+
+  // --- the minus of a paper that gives money back
+  if (card.others?.some((o) => /^sign:/.test(o.act))) {
+    const it = "(?:it|them|that|these|the (?:amounts?|total|sum|numbers?|figures?))";
+    if (new RegExp(`^(?:without|no|leave out|leave off|skip|drop|remove|take (?:out|off|away)) (?:the |a |that )?minus(?: sign)?$|^(?:put |make |write |with |as |it's |it is |that's )?(?:${it} )?(?:should be |is |are |in )?(?:as |with )?(?:a )?(?:plus|positive)(?:,? not (?:a )?(?:minus|negative))?$|^take the minus (?:off|out|away)$`, 'i').test(s)) return { act: 'sign:plus' };
+    if (new RegExp(`^(?:put |make |write |with |as |it's |it is |that's )?(?:${it} )?(?:should be |is |are |in )?(?:as |with )?(?:a |the )?(?:minus|negative)(?: (?:after all|again))?$`, 'i').test(s)) return { act: 'sign:minus' };
   }
 
   // --- rows of the card
@@ -321,6 +329,7 @@ function read(text, card, about = {}) {
   const parts = s.split(/\s*(?:;|,(?!\d| not\b)|\band\b)\s*(?:and )?/i).map((x) => x.replace(LEAD, '').trim()).filter(Boolean);
   if (parts.length > 1 && parts.length <= 6) { const all = parts.map((p) => one(p, card, about)); if (all.every(Boolean) && !all.some((c) => c.act === 'which') && new Set(all.map((c) => c.key + (c.id || ''))).size === all.length) return joined(all.flatMap(({ more = [], ...c }) => [c, ...more])); }
   // "Not Print": the "no" at its head belongs to it when the rest alone says nothing.
+  if (/^no minus/i.test(full)) return one(full, card, about); // here the "no" is what it says
   return one(s, card, about) || (s !== full ? one(full, card, about) : null);
 }
 

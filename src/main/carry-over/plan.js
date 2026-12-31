@@ -23,6 +23,7 @@ const { isPrivate } = require('./values');
 const dates = require('./dates');
 const { LIMITS } = require('./types');
 const { shortName } = require('../rules/papers');
+const Paper = require('./paper');
 
 const hidden = new WeakMap(); // plan -> { source, found, target, way, now, only, rows: Map(id -> { base, values, how }), changes }
 const inner = (plan) => hidden.get(plan) || null;
@@ -40,10 +41,17 @@ function nameOfRow(cells, values, source) {
 }
 
 const rowed = (at) => (/^\d+$/.test(String(at)) ? `row ${at}` : '');
+/** What kind of paper it is, where the target is made for others: a quotation among invoices is said, and never goes in unseen. */
+const oddly = (p) => (p.found.sort && !Paper.wantedAs(p.found.sort, p.target) ? Paper.says(p.found.sort) : null);
+const TURNED = new Set(['total', 'net', 'tax', 'sub', 'sum', 'open', 'paid', 'shipping', 'tip']);
+/** Money back is written with a minus, as it lowers what was spent. The paper itself prints it without one. */
+const turn = (v) => (v.type !== 'amount' || !TURNED.has(v.role) ? v : { ...v, turned: true, value: v.value && Number(v.value) > 0 ? `-${v.value}` : v.value, options: v.options.map((o) => (Number(o) > 0 ? `-${o}` : o)), doubt: v.doubt || (Number(v.value) > 0 ? Paper.says('credit').why : '') });
 /** The rows as they are shown, out of what is known and what they have changed. */
 function build(p, more = {}) {
-  const rows = [...p.rows].map(([id, r]) => {
-    const { notes, twin, against } = check({ cells: r.base }, r.values, p.target, { now: p.now }), known = twin && p.target.known.find((k) => k.at === twin.at), update = r.how === 'update' && twin;
+  const odd = oddly(p), rows = [...p.rows].map(([id, r]) => {
+    const { notes, twin, against } = check({ cells: r.base }, r.values, p.target, { now: p.now }), sum = odd && p.found.sort !== 'credit' && (r.base.find((c) => infoOf(c.label).role === 'total' && c.value) || r.base.find((c) => infoOf(c.label).role === 'number' && c.value) || r.base.find((c) => c.value)), known = twin && p.target.known.find((k) => k.at === twin.at), update = r.how === 'update' && twin;
+    if (sum) against[sum.key] ||= odd.why;
+    if (odd) notes.push({ kind: 'paper', text: r.plus ? 'This is money back, and you wanted it without a minus.' : odd.note });
     let cells = judged(r.base, against);
     if (update) cells = cells.map((c) => { const was = known?.cells[c.key] || ''; return c.value && was && !same(was, c.value, c.type) ? { ...c, was } : c; });
     if (p.held && cells.some((c) => c.state === 'yours')) notes.push({ kind: 'held', text: 'Private numbers stay in the document. Those boxes are yours.' });
@@ -52,7 +60,7 @@ function build(p, more = {}) {
   });
   const s = p.source, plan = {
     id: p.id, at: p.now, state: 'ready',
-    source: { kind: s.kind, name: s.name || '', what: p.found.what || s.what || '', scanned: !!s.scanned, cut: s.cut || '', held: p.held },
+    source: { kind: s.kind, name: s.name || '', what: p.found.what || s.what || '', scanned: !!s.scanned, cut: s.cut || '', held: p.held, sort: p.found.sort || '', parts: p.found.parts || 0 },
     target: { kind: p.target.kind, name: p.target.name || '', place: p.target.place || '', note: p.target.note || '', many: !!p.target.many },
     rows, way: p.way ? { id: p.way.id, name: p.way.name } : null, asked: p.asked, result: null, ...more,
   };
@@ -64,12 +72,12 @@ function build(p, more = {}) {
 const wanted = (label, only) => { const f = fold(label), role = roleOf(label).role; return only.some((o) => { const g = fold(o); return g === f || (role && roleOf(o).role === role) || (g.length > 3 && ` ${f} `.includes(` ${g} `)); }); };
 
 function make(source, found, target, { way = null, now = Date.now(), only = [], id = '', blank = false } = {}) {
-  const rows = new Map(), one = target.many === false ? 1 : LIMITS.rows;
+  const back = found.sort === 'credit' && !Paper.wantedAs('credit', target), rows = new Map(), one = target.many === false ? 1 : LIMITS.rows;
   // `blank`: a paper without any label that he knows still gets its row, so that the one small question can be asked about it.
   for (const values of (blank && !found.rows.length ? [[]] : found.rows).slice(0, one)) {
-    let read = values;
+    let read = back ? values.map(turn) : values;
     // The order of the dates was settled for this sender once.
-    if (way?.order) read = values.map((v) => { const got = v.type === 'date' && v.options.length ? dates.readings(v.raw, { order: way.order }) : null; return got?.value ? { ...v, value: got.value, options: [], proof: [...v.proof, 'order'], doubt: v.doubt === dates.TWO ? '' : v.doubt } : v; });
+    if (way?.order) read = read.map((v) => { const got = v.type === 'date' && v.options.length ? dates.readings(v.raw, { order: way.order }) : null; return got?.value ? { ...v, value: got.value, options: [], proof: [...v.proof, 'order'], doubt: v.doubt === dates.TWO ? '' : v.doubt } : v; });
     let base = match(read, target, { way, row: rows.size });
     if (only.length && base.some((c) => wanted(c.label, only))) base = base.map((c) => (c.state === 'yours' || wanted(c.label, only) ? c : empty(fieldOf({ target }, c.key), { label: c.label, type: c.type, by: 'you' })));
     if ((blank && found.rows.length <= 1) || base.some((c) => c.value || c.options.length)) rows.set(`r${rows.size + 1}`, { base, values: read });
@@ -139,6 +147,21 @@ function change(plan, what) {
       return done('Changed.');
     }
     case 'order': return order(p, what.order) ? done(what.order === 'dmy' ? 'Day first.' : 'Month first.') : none('No date here can be read in two ways.');
+    // "Without the minus", and back again: all of the amounts of a paper that gives money back, as they belong together.
+    case 'sign': {
+      let n = 0;
+      for (const r of p.rows.values()) {
+        if (what.id && r !== row) continue;
+        r.base = r.base.map((c) => {
+          if (!c.turned || !c.value) return c;
+          n++;
+          const value = c.value.replace(/^-/, ''), now = what.how === 'plus' || !Number(value) ? value : `-${value}`, { show, put } = shape({ type: c.type, value: now, currency: r.values.find((v) => v.value === c.value && v.currency)?.currency || '' }, { form: {}, choices: [], ...fieldOf(p, c.key), type: c.type });
+          return { ...c, value: now, show, put, state: 'sure', why: '', by: 'you' };
+        });
+        r.plus = what.how === 'plus';
+      }
+      return n ? done(what.how === 'plus' ? 'Without the minus.' : 'With a minus.') : none();
+    }
     // "The total is right": a doubt is settled by that, and nothing else is changed.
     case 'fine': {
       if (!cell) return none();
@@ -308,6 +331,13 @@ function moved(result, out) {
 /** The same plan in another state, such as 'writing' or 'undone'. */
 function as(plan, state) { const next = { ...plan, state }; hidden.set(next, inner(plan)); return next; }
 
+/** Why not everything is on the card, or '' */
+function short(p) {
+  if (!p?.found.all) return '';
+  const from = p.found.skip || 0, n = p.found.rows.length, rest = p.found.all - from - n;
+  return rest > 0 ? `${from ? `Rows ${from + 1} to ${from + n}` : `Only the first ${n}`} of ${p.found.all} fit into one go.` : `These are the last ${n} of ${p.found.all}.`;
+}
+
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const STAGE = { look: 'ready', ready: 'ready', writing: 'writing', done: 'done', undone: 'done', failed: 'trouble' };
 const place = (at) => (typeof at === 'number' || /^\d+$/.test(at) ? `row ${at}` : String(at || ''));
@@ -323,6 +353,8 @@ function card(plan, { stage = '' } = {}) {
       others.push({ act: 'show', at: r.twin.at, text: rowed(r.twin.at) ? `Show row ${r.twin.at}` : 'Show it' });
     }
     const filled = on.flatMap((r) => (r.how === 'update' ? [] : r.cells.filter((c) => c.was && c.value && !c.over && !same(back(c.was, { type: c.type, form: {} }), c.value, c.type))));
+    const money = on.find((r) => r.cells.some((c) => c.turned && c.value));
+    if (money) others.push(inner(plan)?.rows.get(money.id)?.plus ? { act: 'sign:minus', text: 'With a minus' } : { act: 'sign:plus', text: 'Without the minus' });
     if (filled.length) others.push({ act: 'over', text: filled.length === 1 ? 'Replace 1 box' : `Replace ${filled.length} boxes` });
   }
   const rows = plan.rows.map((r) => ({ id: r.id, name: r.name, on: r.on, how: r.how, at: r.at, twin: r.twin, notes: r.notes.map((n) => ({ ...n })), cells: r.cells.map((c) => {
@@ -334,8 +366,8 @@ function card(plan, { stage = '' } = {}) {
     place: plan.state === 'undone' ? `Not in ${plan.target.name || 'it'} any more` : ended && single && one.at !== '' ? place(one.at) : single && one?.how === 'update' ? place(one.at) : plan.target.place, note: [plan.target.note, plan.source.cut && `I read ${plan.source.cut.replace(/^i read /i, '')}.`.replace(/\.\.$/, '.')].filter(Boolean).join(' '),
     rows, counts: { sure: all.sure, doubt: all.doubt, empty: all.empty, yours: all.yours }, asked: { lines: plan.asked.lines },
     yes: !on.length && twins.length ? (twins.length > 1 ? 'Add them' : 'Add it') : single && one?.how === 'update' ? `Update row ${one.at}` : 'Put them in', no: !on.length && twins.length ? (twins.length > 1 ? 'Leave them out' : 'Leave it out') : '', others,
-    what: plan.source.what, kind: plan.target.kind, missing: ended ? [] : missing(plan), gone: plan.state === 'undone',
+    what: plan.source.what, sort: plan.source.sort, parts: plan.source.parts, short: ended ? '' : short(inner(plan)), kind: plan.target.kind, missing: ended ? [] : missing(plan), gone: plan.state === 'undone',
   };
 }
 
-module.exports = { open, make, change, card, counts, rowsToWrite, bare, again, alike, written, moved, as, put, inner, showDate, wanted, moves, carriedOn, keyed, wayOn };
+module.exports = { odd: (plan) => { const p = inner(plan); return !!p && !!oddly(p); }, open, make, change, card, counts, rowsToWrite, bare, again, alike, written, moved, as, put, inner, showDate, wanted, moves, carriedOn, keyed, wayOn };

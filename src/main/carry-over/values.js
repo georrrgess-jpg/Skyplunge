@@ -1,21 +1,24 @@
 'use strict';
 // Finds the values of a source on this PC, without the model: each with its label, its kind, the line it stands in and
 // what proves its reading. Rather no value than a wrong one: what can be read in two ways keeps both readings.
-//   find(source, { want, near }) -> { rows: [[Value]], what, held }
+//   find(source, { want, near, skip }) -> { rows: [[Value]], what, held, all, sort, parts }
 //     want: 'one' one record, 'people' a row for each person, 'dates' one for each date with its title, 'rows' the lines of its table
 //     near: today (YYYY-MM-DD), for dates without a year; held: lines left out because they hold a private number
+//     all: how many rows there are in it, where that is more than fits into one go; skip: so many have been taken already
+//     sort: 'credit', 'offer'… (see paper.js); parts: how many invoices stand in this one file
 //   labelsOf(source) -> [text]     the labels that this source has, folded (see labels.js), for recognising its like
 //   linesOf(source) -> [{ n, text, where }]     its lines without the private ones; ask.js sends some of them
 //   splitName(name) -> { first, last, why }     "Fox, Dana" and "Dr. Dana Fox"; why: '' or the reason why it stays whole
 // A Value has, beyond the design: scan (it was read off a picture), weak (its label can mean something else as well) and
 // of ('vendor' | 'customer' | 'sender' | '', whose address or phone it is). The parse of a source is kept as long as the source is.
 const papers = require('../rules/papers');
+const Paper = require('./paper');
 const { codeColumn } = require('../evidence/sensitive');
 const { isPrivate, follows, FIRM_TAX } = require('./private');
 const { blot } = require('../memory/secrets');
 const { amountsIn, decOf, currencyOf, cents } = require('./numbers');
 const dates = require('./dates');
-const { roleOf, leading, fold, typeOfRole, TITLES } = require('./labels');
+const { roleOf, leading, fold, typeOfRole, vendorKey, TITLES } = require('./labels');
 const { LIMITS } = require('./types');
 
 const flat = (s) => String(s ?? '').replace(/[\s\u00a0\u202f]+/g, ' ').trim();
@@ -119,7 +122,7 @@ function behind(line, label, info, rest, { how, near, strict }) {
   if (type === 'amount' || (!type && amountsIn(r, how)[0]?.at === 0 && /^(?:\S+\s){0,2}\S+$/.test(r) && /[.,]\d\d(?!\d)|[$€£]|\b(?:EUR|USD|GBP|CHF)\b/.test(r))) {
     const rate = Number((/(\d{1,2}(?:[.,]\d{1,2})?)\s?%/.exec(`${label} ${r}`)?.[1] || '').replace(',', '.')), { one, base, proven } = amountBehind(r, how, role === 'tax' && rate);
     if (role === 'tax' && rate) add('number', 'rate', /\d{1,2}(?:[.,]\d{1,2})?(?=\s?%)/.exec(`${label} ${r}`)[0], String(rate), { proof: ['one-reading'] });
-    if (!one || (strict && !/^[^\p{L}\d]*(?:(?:EUR|USD|GBP|CHF|\p{Sc}|\(?\d{1,2}(?:[.,]\d+)?\s?%\)?|incl\.?|inkl\.?|due|of|on|von|auf|sur|de)[\s:]*)*[^\p{L}\d]*$/iu.test(r.slice(0, one.at)))) return out.filter((v) => v.role === 'rate');
+    if (!one || (strict && !/^[^\p{L}\d]*(?:(?:EUR|USD|GBP|CHF|\p{Sc}|\(?\d{1,2}(?:[.,]\d+)?\s?%\)?|\(?\d{1,3} (?:items?|articles?|artikel|positionen|art[íi]culos|articoli|pcs)\)?|incl\.?|inkl\.?|due|of|on|von|auf|sur|de)[\s:]*)*[^\p{L}\d]*$/iu.test(r.slice(0, one.at)))) return out.filter((v) => v.role === 'rate');
     const next = r.slice(one.end), fine = one.value || one.options.length;
     if (fine) add('amount', role, one.raw, one.value, { options: one.options, currency: one.currency || currencyOf(label), proof: one.value ? ['one-reading', ...(proven ? ['sum'] : [])] : [], doubt: one.why || '' });
     if (base) add('amount', 'net', base.raw, base.value, { currency: base.currency, proof: ['one-reading', 'sum'] });
@@ -290,7 +293,12 @@ function pairsIn(lines, how, near) {
         const own = OWN_TAX.test(seg.split(/\s/)[0]) && /^\S+\s+tax(?:es)?(?!\p{L})/iu.exec(seg), lead = own ? { label: own[0], end: own[0].length, role: '', type: 'amount', weak: false } : leading(seg);
         if (!lead) {
           // A label that he does not know, and its value in the next cell: two cells in all, or a table of pairs.
-          if (queue.length === 1 && segs.length === 2 && /\p{L}{2}/u.test(seg) && !/\d{3}/.test(seg) && seg.length < 48 && (line.table !== undefined || amountsIn(queue[0], how).length)) out.push(...behind(line, seg, roleOf(seg), queue.shift(), { how, near }));
+          if (queue.length === 1 && segs.length === 2 && /\p{L}{2}/u.test(seg) && !/\d{3}/.test(seg) && seg.length < 48 && (line.table !== undefined || amountsIn(queue[0], how).length)) {
+            // "Milk    1.20": an article of a receipt as well. It counts in its sum, and stays a pair for whoever asks for it by name.
+            const [a] = amountsIn(queue[0], how);
+            if (line.table === undefined && a?.value && !a.whole && a.end >= queue[0].trimEnd().length - 2) items.push({ line, text: '', amount: a });
+            out.push(...behind(line, seg, roleOf(seg), queue.shift(), { how, near }));
+          }
           else if (segs.length === 1) {
             // "Lamp 12.00" on a receipt: an article, or something that has no label that he knows.
             const sums = amountsIn(seg, how), last = sums.at(-1);
@@ -359,6 +367,7 @@ const TWO_TOTALS = 'More than one line could be the total.';
 /** Which amount is the total, and what adds up with what. */
 /** What may come on top of net and tax: the discount is often in the net amount already. */
 const extras = (shipping, tip, discount) => new Set([shipping, tip, discount, shipping + tip, shipping + discount, shipping + tip + discount]);
+const CHANGE = /^(?:change|change due|ruckgeld|rueckgeld|wechselgeld|zuruck|zurueck|rendu|monnaie rendue|cambio|vuelto|resto|wisselgeld|terug)$/, GIVEN = /^(?:cash|cash tendered|tendered|amount tendered|bar|gegeben|bar gegeben|especes|efectivo|entregado|contanti|contant|ontvangen)$/;
 function settleSums(pairs, items, how) {
   const of = (role) => pairs.filter((v) => v.role === role && v.type === 'amount'), out = pairs.filter((v) => !['total', 'net', 'tax', 'sub'].includes(v.role) || v.type !== 'amount');
   let totals = of('total');
@@ -385,7 +394,10 @@ function settleSums(pairs, items, how) {
     const fits = some.filter((v) => made(v));
     if (fits.length === 1) [mine] = fits;
   }
-  if (mine) proof = made(mine) || (items.length && [0, ...adds].some((e) => near2(lines + e, cents(mine))) ? { net: '', tax: 0 } : null);
+  // What was given less the change is what it cost.
+  const given = paid.filter((v) => GIVEN.test(fold(v.label))), change = paid.filter((v) => CHANGE.test(fold(v.label)));
+  const handed = (total) => given.some((g) => change.some((c) => near2(abs(g.value) - abs(c.value), cents(total))));
+  if (mine) proof = made(mine) || (handed(mine) ? { net: '', tax: 0 } : null) || (items.length && [0, ...adds].some((e) => near2(lines + e, cents(mine))) ? { net: '', tax: 0 } : null);
   if (totals.length) {
     const own = mine ? totals.filter((v) => v.value === mine || v.options.includes(mine)) : totals, [best] = [...own].sort((a, b) => (b.value ? 1 : 0) - (a.value ? 1 : 0));
     if (mine) {
@@ -455,8 +467,8 @@ function whatIs(source, text) {
 }
 
 const PAY_BY = /(?:(?:pay|transfer|payable|payment|settle)\b.{0,40}\b(?:by|before|until)|(?:zahl|[üu]berweis|begleich|betrag)\p{L}*\b.{0,40}\bbis(?: zum| sp[äa]testens(?: zum)?)?|(?:pay|r[ée]gl)\p{L}*\b.{0,40}\bavant le|(?:pag|abon)\p{L}*\b.{0,40}\bantes del?|(?:pag|vers)\p{L}*\b.{0,40}\bentro il|beta\p{L}*\b.{0,40}\bv[óo]{1,2}r)\s*$/iu;
-function one(source, near) {
-  const { lines, text } = linesIn(source), how = { dec: decOf(text) }, { pairs, items } = pairsIn(lines, how, near), what = whatIs(source, text);
+function one(source, near, { lines, text } = linesIn(source)) {
+  const how = { dec: decOf(text) }, { pairs, items } = pairsIn(lines, how, near), title = pairs.some((v) => v.role === 'total' || v.role === 'net') ? Paper.sortOf(lines) : '', told = whatIs(source, text), what = title && !['invoice', 'receipt'].includes(told) ? 'invoice' : told;
   // "To: Dana Fox" is the end of something in a calendar, and the customer on an invoice.
   if (what === 'invoice' || what === 'receipt') for (const l of lines) {
     const name = /^\s*to\s*:\s*(\p{Lu}[^\d:]{2,50})$/iu.exec(l.text)?.[1];
@@ -499,6 +511,7 @@ function one(source, near) {
   values.push(...loose.slice(0, 20));
 
   // Who made it out.
+  const places = blocks(lines, values);
   if (!values.some((v) => v.role === 'vendor' && !v.weak) && ['invoice', 'receipt', ''].includes(what)) {
     const paper = what === 'invoice' || what === 'receipt' || values.some((v) => v.role === 'total' && !v.weak), name = paper && (read.vendor || papers.vendorOf(text)), at = name && lines.find((l) => l.text.toLowerCase().includes(name.toLowerCase()));
     if (name) {
@@ -510,7 +523,8 @@ function one(source, near) {
       if (head) { const n = firmIn(head.text.trim()); values.push(make(head, 'name', 'vendor', '', n, n, { doubt: 'It stands at the top, but nothing says that it is the sender.' })); }
     }
   }
-  values.push(...blocks(lines, values));
+  whose(values, places, lines);
+  values.push(...places);
   // Addresses for mail and phones that stand alone.
   const loner = (type, find) => {
     const have = new Set(values.filter((v) => v.type === type).map((v) => v.value.replace(/[^\p{L}\d@.]/gu, '')));
@@ -521,7 +535,12 @@ function one(source, near) {
   };
   loner('mail', (s) => s.match(MAIL) || []);
   if (!values.some((v) => v.type === 'phone')) loner('phone', (s) => (/\+\d|\b(?:tel|phone|mob)/i.test(s) ? [phoneOf(s)].filter(Boolean) : []));
-  for (const x of items.slice(0, 60)) values.push(make(x.line, 'amount', 'sum', x.text, x.amount.raw, x.amount.value, { currency: x.amount.currency, proof: ['one-reading'] }));
+  // "Dana Fox" right above her address is whose it is.
+  if (!['invoice', 'receipt'].includes(what) && !values.some((v) => ['person', 'first', 'last'].includes(v.role))) {
+    const mails = values.filter((v) => v.type === 'mail'), above = mails.length === 1 && lines[lines.findIndex((l) => l.n === mails[0].n) - 1], name = above ? above.text.trim().replace(/[,;.]$/, '') : '';
+    if (name && isName(name)) values.push(make(above, 'name', 'person', '', name, name, { proof: ['one-reading', 'mail'] }));
+  }
+  for (const x of items.filter((i) => i.text).slice(0, 60)) values.push(make(x.line, 'amount', 'sum', x.text, x.amount.raw, x.amount.value, { currency: x.amount.currency, proof: ['one-reading'] }));
   if (items.length === 1 && items[0].text) values.push(make(items[0].line, 'text', 'item', '', items[0].text, items[0].text, { proof: ['one-reading'] }));
 
   values = dates.settle(values);
@@ -530,7 +549,29 @@ function one(source, near) {
     // One currency on the whole paper is the currency of all its amounts.
     if (coins.size === 1) for (const v of values) if (v.type === 'amount') v.currency = coin;
   }
-  return { rows: values.length ? [seenTwice(values, source, lines).slice(0, 200)] : [], what };
+  return { rows: values.length ? [seenTwice(values, source, lines).slice(0, 200)] : [], what, sort: title };
+}
+
+const TWO_FIRMS = 'More than one firm stands on it, and nothing says which one sent it.';
+/** Two firms on one paper: one has sent it, and the other is the one who reads it, perhaps the user. */
+function whose(values, places, lines) {
+  const at = values.findIndex((v) => v.role === 'vendor' && !v.label), old = values[at];
+  if (!old) return;
+  const { names, sure } = Paper.senderOf(lines, [...values, ...places].filter((v) => v.role === 'customer' && v.value).map((v) => v.value)), [best] = names;
+  const same = (a, b) => vendorKey(a) === vendorKey(b);
+  if (!best) return;
+  if (names.length < 2) {
+    // It stands at the top, and its own numbers or its site speak for it.
+    if (same(best.name, old.value) && best.points && old.doubt) Object.assign(old, { doubt: '', proof: ['paper'] });
+    return;
+  }
+  const others = names.some((n) => same(n.name, old.value)) || old.doubt ? names : [{ name: old.value, line: lines.find((l) => l.n === old.n) || lines[0], points: 0 }, ...names];
+  // What was told by "Receipt from" stays, unless another one has more to say for itself.
+  if (sure) values[at] = make(best.line, 'name', 'vendor', '', best.name, best.name, { proof: ['paper'] });
+  else values[at] = make(others[0].line, 'name', 'vendor', '', others[0].name, '', { options: others.slice(0, 4).map((n) => n.name), doubt: TWO_FIRMS });
+  // The address at the top belongs to whoever stands above it.
+  const head = names.reduce((a, b) => (b.at < a.at ? b : a));
+  if (!sure || !same(head.name, best.name)) for (const v of places) if (v.of === 'vendor') v.of = '';
 }
 
 /** For a scan: what stands there more than once, and what the recognition was not sure of. */
@@ -639,7 +680,7 @@ function people(source) {
     if (!isPrivate(line.text)) rows.push(...peopleIn(line, clean(f.value)));
   }
   const seen = new Set();
-  return rows.filter((r) => { const k = (r.find((v) => v.type === 'mail') || r[0]).value.toLowerCase(); return !seen.has(k) && seen.add(k); }).slice(0, LIMITS.rows);
+  return rows.filter((r) => { const k = (r.find((v) => v.type === 'mail') || r[0]).value.toLowerCase(); return !seen.has(k) && seen.add(k); });
 }
 
 /** The end of a line that goes on with a date in the next one. A line of a list begins with its date. */
@@ -691,7 +732,7 @@ function withDates(source, near) {
     });
   }
   const flatRows = dates.settle(rows.flatMap((r, i) => r.map((v) => ({ ...v, row: i })))), out = rows.map((_, i) => flatRows.filter((v) => v.row === i).map(({ row, ...v }) => v)), seen = new Set();
-  return out.filter((r) => { const k = r.map((v) => v.value || v.options.join()).join('|').toLowerCase(); return !seen.has(k) && seen.add(k); }).slice(0, LIMITS.rows);
+  return out.filter((r) => { const k = r.map((v) => v.value || v.options.join()).join('|').toLowerCase(); return !seen.has(k) && seen.add(k); });
 }
 /** What it is about: the words before the date, else those behind it. They are taken from the line as they stand. */
 function titleOf(line, before, after) {
@@ -732,7 +773,7 @@ function tableOf(source, fits = () => true) {
 }
 function asRows(source, table) {
   const how = { dec: decOf(table.rows.map((r) => r.cells.join(' ; ')).join('\n')) }, heads = table.heads.map((h) => ({ h, info: roleOf(h), hidden: isPrivate(`${h}: `) || codeColumn(h) })), out = [];
-  for (const r of table.rows.slice(0, LIMITS.rows + 1)) {
+  for (const r of table.rows.slice(0, LIMITS.known)) {
     const filled = r.cells.filter(Boolean);
     if (!filled.length || (['total', 'sub', 'net', 'tax'].includes(leading(filled[0])?.role) && filled.length < table.heads.length)) continue; // the sums at its foot
     const line = { text: r.cells.join('  '), where: r.where, n: out.length };
@@ -750,16 +791,26 @@ function asRows(source, table) {
   return out;
 }
 
-function find(source, { want = 'one', near = '' } = {}) {
+/** Several invoices in one file, each with its number and its total: a row for each. */
+function several(source, near) {
+  const { lines, text } = linesIn(source), heads = pairsIn(lines, { dec: decOf(text) }, near).pairs.filter((v) => v.role === 'number' && !v.weak && v.value && lines[v.n]?.table === undefined), cut = Paper.parts(lines, heads);
+  if (!cut.length) return null;
+  const all = cut.slice(0, LIMITS.rows).map((part) => one({ ...source, fields: [] }, near, { lines: part, text: part.map((l) => l.text).join('\n') }));
+  return { rows: all.flatMap((x) => x.rows), what: all[0].what, sort: all.every((x) => x.sort === all[0].sort) ? all[0].sort : '', parts: cut.length };
+}
+
+function find(source, { want = 'one', near = '', skip = 0 } = {}) {
   const today = near || new Date().toISOString().slice(0, 10), { held, text } = linesIn(source), strip = (rows) => rows.map((r) => r.map(({ n, row, ...v }) => v));
-  if (want === 'people') return { rows: strip(people(source)), what: whatIs(source, text), held };
-  if (want === 'dates') return { rows: strip(withDates(source, today)), what: whatIs(source, text), held };
+  // More than fits is not dropped in silence: how many there are goes along.
+  const some = (rows, what) => ({ rows: strip(rows.slice(skip, skip + LIMITS.rows)), what, held, ...(rows.length > LIMITS.rows && { all: rows.length, skip }) });
+  if (want === 'people') return some(people(source), whatIs(source, text));
+  if (want === 'dates') return some(withDates(source, today), whatIs(source, text));
   if (want === 'rows') {
     const table = tableOf(source), rows = table ? asRows(source, table) : [];
-    return { rows: strip(dates.settle(rows.flat()).reduce((all, v) => { (all[v.row] ||= []).push(v); return all; }, []).filter(Boolean)), what: whatIs(source, text) || 'table', held };
+    return some(dates.settle(rows.flat()).reduce((all, v) => { (all[v.row] ||= []).push(v); return all; }, []).filter(Boolean), whatIs(source, text) || 'table');
   }
-  const { rows, what } = one(source, today);
-  return { rows: strip(rows), what, held };
+  const { rows, ...more } = several(source, today) || one(source, today);
+  return { rows: strip(rows), held, ...more };
 }
 
 const labelled = new WeakMap();

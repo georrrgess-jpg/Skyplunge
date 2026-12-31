@@ -103,7 +103,7 @@ Net
 VAT
 9.00
 Total
-54.00`, { vendor: 'Ashby Print Works Ltd', net: '45.00', tax: '9.00', total: '54.00' }, { scan: true });
+54.00`, { vendor: 'Ashby Print Works Ltd', net: '45.00', tax: '9.00', total: '54.00', date: '2026-05-11' }, { scan: true });
 paper('f-scan-seven', 'de', `
 Gartenbau Weide GmbH
 Rechnung Nr. 97/2026

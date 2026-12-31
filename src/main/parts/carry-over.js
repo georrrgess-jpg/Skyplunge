@@ -259,7 +259,8 @@ module.exports = (ctx) => {
       case 'stop': return halt();
       case 'pause': if (job) talk.jobs.pause?.(job.id, true); return e.pause(true) ? { answer: 'I’ve paused it. Say “go on” when you want the rest.' } : e.batch ? S.status(e.batch.view()) : { answer: 'Nothing is being carried over.' };
       case 'go': {
-        const v = e.batch?.view();
+        const v = e.batch?.view(), next = !e.batch?.left() && e.further();
+        if (next) return utter(await one(next), wish, at);
         if (v && !v.running && !v.left) return v.wait ? { answer: `None is ready yet. ${S.doubts(v).answer}` } : S.status(v);
         const no = onward(); return no ? utter(no, wish, at) : { answer: 'I go on with them.' }; }
       case 'status': return e.batch ? S.status({ ...e.batch.view(), paused: !!(e.paused || job?.paused) }) : null;
@@ -267,7 +268,7 @@ module.exports = (ctx) => {
       case 'all': return allOf(e);
       case 'write': return utter(await (['typed', 'spoken'].includes(info.direct) && !(e.plan && require('../carry-over/plan').open(e.plan).length > 1) ? e.write() : e.only((s) => e.agree(s))), wish, at);
       default: {
-        const out = await (wish.act === 'many' ? many(wish) : one(wish));
+        const next = wish.act === 'many' && !wish.folder && !wish.from.name && e.further(), out = await (next ? one(next) : wish.act === 'many' ? many(wish) : one(wish));
         // Neither the paper nor the place is anywhere, so it may be meant another way. The longer one sees more.
         if (out.data?.both && !wish.from.ref && !wish.to.ref) { rest(); return null; }
         return utter(out, wish, at);
@@ -278,7 +279,7 @@ module.exports = (ctx) => {
   async function allOf(e) {
     const v = e.batch?.view();
     if (!v?.wait) return v ? S.status(v) : null;
-    const { yes } = await agent.askApproval(`${S.doubts(v).answer.replace(/ (?:They’re|It’s) on the page.*$/, '')} Shall I put in all ${S.number(v.wait)} as I read them?`);
+    const { yes } = await agent.askApproval(`${S.doubts(v).answer.replace(/ (?:They’re|It’s) on the page.*$/, '')} ${v.wait === 1 ? 'Shall I put it in as I read it?' : `Shall I put in all ${S.number(v.wait)} as I read them?`}`);
     if (!yes) return { answer: 'Okay, they wait on the page “Carry over”.' };
     const n = await e.putAll({});
     if (!n) return { answer: 'Each of them still has something open. They’re on the page “Carry over”.' };

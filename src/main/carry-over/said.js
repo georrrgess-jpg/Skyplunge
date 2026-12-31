@@ -13,6 +13,7 @@ const count = (n, one, many = `${one}s`) => `${number(n)} ${n === 1 ? one : many
 const and = (list, word = 'and') => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${word} ${list.at(-1)}`);
 const short = (s, n = 48) => ((s = String(s || '').replace(/\s+/g, ' ').trim()), s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const rowAt = (at) => (typeof at === 'number' || /^\d+$/.test(String(at)) ? `row ${at}` : '');
+const SORT = { credit: 'credit note', offer: 'quotation', proforma: 'pro forma invoice', reminder: 'reminder' };
 const PAPER = { invoice: 'invoice', receipt: 'receipt', letter: 'letter', mail: 'mail', form: 'form', table: 'table' };
 /** "receipts", as a batch is called by. */
 const papers = (n, what) => `${n} ${n === 1 ? PAPER[what] && what !== 'table' ? PAPER[what] : 'file' : { invoice: 'invoices', receipt: 'receipts', letter: 'letters', mail: 'mails', form: 'forms' }[what] || 'files'}`;
@@ -30,14 +31,15 @@ function question(card, { second = false } = {}) {
   const on = card.rows.filter((r) => r.on), twins = card.rows.filter((r) => r.twin), all = on.flatMap((r) => r.cells), full = all.filter((c) => c.show && !c.options.length && c.state !== 'yours'), open = all.filter((c) => c.options.length), doubts = all.filter((c) => c.state === 'doubt' && !c.options.length), to = place(card.to);
   const [twin] = twins;
   if (!on.length && twin) {
-    if (twins.length > 1) return `All ${number(twins.length)} are in ${to} already. Add them anyway?`;
+    const other = twins.filter((r) => !r.twin.same).length;
+    if (twins.length > 1) return `All ${number(twins.length)} are in ${to} already${other ? `, ${other === twins.length ? 'but' : number(other)} with other values` : ''}. Add them anyway?`;
     const row = rowAt(twin.twin.at);
     return twin.twin.same ? `This one is in ${row || to} already. Add it anyway?` : `${row ? upper(row) : `One in ${to}`} looks like the same one, with other values. Add this one as well?`;
   }
   const [one] = on, update = on.length === 1 && one.how === 'update', many = card.rows.length > 1, rest = twins.filter((r) => !r.on).length, yours = all.filter((c) => c.state === 'yours'), notes = [];
   if (!full.length && open.length) return `${upper(names(open))} ${open.length === 1 ? 'has more than one reading. Which one is right?' : 'have more than one reading. Which ones are right?'}`;
   if (second) return `${upper(names(open))} would stay empty. Shall I still put in the others?`;
-  const what = many ? `${upper(plural(on.length, kindOf(on)))} for ${to}` : update ? `${upper(rowAt(one.at) || 'the old entry')} of ${to} gets ${count(full.length, 'new value')}` : PAPER[card.what] && card.what !== 'table' ? `The ${PAPER[card.what]} goes into ${to}: ${count(full.length, 'value')}` : `${upper(count(full.length, 'value'))} for ${to}`;
+  const what = many && card.parts > 1 ? `I found ${number(card.parts)} invoices in this file, and ${on.length === card.parts ? 'each gets a row' : `${number(on.length)} of them go`} in ${to}` : many ? `${upper(plural(on.length, kindOf(on)))} for ${to}` : update ? `${upper(rowAt(one.at) || 'the old entry')} of ${to} gets ${count(full.length, 'new value')}` : PAPER[card.what] && card.what !== 'table' ? `The ${SORT[card.sort] || PAPER[card.what]} goes into ${to}${card.sort === 'credit' && full.some((c) => c.type === 'amount' && /^-/.test(c.show)) ? ' with a minus' : ''}: ${count(full.length, 'value')}` : `${upper(count(full.length, 'value'))} for ${to}`;
   if (many && rest) notes.push(rest === 1 ? 'one is there already' : `${number(rest)} are there already`);
   if (doubts.length) notes.push(doubts.length === 1 ? 'one to look at' : `${number(doubts.length)} to look at`);
   const sum = on.some((r) => r.notes.some((n) => n.kind === 'sum')) ? ' The sum on the paper doesn’t add up, so look at that.' : '', own = yours.length ? ` ${yours.length === 1 ? `“${short(yours[0].label, 30)}” is yours to fill in.` : `${upper(number(yours.length))} are yours to fill in.`}` : '';
@@ -54,8 +56,9 @@ const plural = (n, word) => (word === 'entry' ? count(n, 'entry', 'entries') : c
 const SAYS = {
   written(d) {
     if (d.kind === 'form') return `Done. ${upper(count(d.cells, 'box is', 'boxes are'))} filled and checked.${still(d)} I haven’t sent it.`;
-    if (d.kind === 'calendar') return `Done. ${upper(count(d.rows, 'date is', 'dates are'))} in your calendar.${left(d)}${still(d)}`;
+    if (d.kind === 'calendar') return `Done. ${upper(count(d.rows, 'date is', 'dates are'))} in your calendar.${left(d)}${d.all > d.upto ? ` ${d.all - d.upto} of the ${d.all} are still to do: say “do the rest”.` : ''}${still(d)}`;
     if (d.kind === 'document') return `Done. ${upper(count(d.cells, 'blank is', 'blanks are'))} filled in a copy of ${place(d.to)}, and the original is as it was.${still(d)}`;
+    if (d.all) return `${d.upto < d.all ? '' : 'Done. '}${upper(plural(d.rows, 'entry'))} are in ${place(d.to)}, and I read them back.${left(d)}${d.upto < d.all ? ` ${d.all - d.upto} of the ${d.all} are still to do: say “do the rest”.` : ` That was the last of the ${d.all}.`}${still(d)}`;
     if (d.rows > 1) return `Done. ${upper(plural(d.rows, 'entry'))} are in ${place(d.to)}, and I read them back.${left(d)}${still(d)}`;
     const row = rowAt(d.at);
     if (d.how === 'update') return `Done. I changed ${row || 'it'}, and I read it back.${still(d)}`;

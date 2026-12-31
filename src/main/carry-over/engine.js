@@ -158,7 +158,7 @@ class Engine extends EventEmitter {
   }
 
   async make({ source, target, want }, wish, signal) {
-    const near = new Date(this.now()).toISOString().slice(0, 10), found = Values.find(source, { want, near }), who = found.rows[0]?.find((v) => v.role === 'vendor' && v.value)?.value || '', way = want === 'one' ? this.ways.find(source, target, { who }) : null;
+    const near = new Date(this.now()).toISOString().slice(0, 10), found = Values.find(source, { want, near, skip: wish.skip || 0 }), who = found.rows[0]?.find((v) => v.role === 'vendor' && v.value)?.value || '', way = want === 'one' ? this.ways.find(source, target, { who }) : null;
     let plan = Plan.make(source, found, target, { way, now: this.now(), only: wish.only || [], blank: want === 'one' });
     if (!plan.rows.length) return plan;
     this.plan = plan;
@@ -344,7 +344,7 @@ class Engine extends EventEmitter {
   }
   over(before, result) {
     const good = result.rows.filter((r) => r.ok), wrong = result.rows.filter((r) => !r.ok), label = (key) => before.rows.flatMap((r) => r.cells).find((c) => c.key === key)?.label || '', { target } = Plan.inner(before);
-    const written = Plan.rowsToWrite(before).filter((r) => good.some((g) => g.id === r.id)), data = { to: target.name, kind: target.kind, what: before.source.what, by: result.by, rows: good.length, of: result.rows.length, cells: written.reduce((n, r) => n + r.cells.length, 0), at: good[0]?.at ?? '', wrong: [...new Set(wrong.flatMap((r) => (r.wrong || []).map((w) => label(w.key))).filter(Boolean))], how: before.rows.find((r) => r.on)?.how || 'add', left: before.rows.filter((r) => !r.on).length, open: [...new Set([...Plan.open(before).map((c) => c.label), ...(good.length ? Plan.card(before).missing : [])])], ...(result.stuck && { stuck: true }) };
+    const written = Plan.rowsToWrite(before).filter((r) => good.some((g) => g.id === r.id)), data = { to: target.name, kind: target.kind, what: before.source.what, by: result.by, rows: good.length, of: result.rows.length, cells: written.reduce((n, r) => n + r.cells.length, 0), at: good[0]?.at ?? '', wrong: [...new Set(wrong.flatMap((r) => (r.wrong || []).map((w) => label(w.key))).filter(Boolean))], how: before.rows.find((r) => r.on)?.how || 'add', ...(Plan.inner(before).found.all && { all: Plan.inner(before).found.all, upto: (Plan.inner(before).found.skip || 0) + before.rows.length }), left: before.rows.filter((r) => !r.on).length, open: [...new Set([...Plan.open(before).map((c) => c.label), ...(good.length ? Plan.card(before).missing : [])])], ...(result.stuck && { stuck: true }) };
     this.plan = Plan.written(before, result);
     if (good.length) {
       if (result.by !== 'none') this.learnt = this.ways.learn(this.plan);
@@ -387,6 +387,12 @@ class Engine extends EventEmitter {
     const plan = this.plan || this.done?.plan, target = plan && Plan.inner(plan).target;
     if (target) await this.to.show(target, at);
     return !!target;
+  }
+
+  /** A list that was too long for one go: the wish for its next part, or null. */
+  further() {
+    const p = this.fresh() && Plan.inner(this.done.plan), next = p && p.found.all ? (p.found.skip || 0) + p.found.rows.length : 0, { refs, want, only } = this.done || {};
+    return next && next < p.found.all ? { from: { kind: '', what: '', name: '', ref: refs.from }, to: { kind: '', name: '', sheet: '', ref: refs.to }, want, only, folder: '', skip: next } : null;
   }
 
   // --- many ----------------------------------------------------------------------------------------------
