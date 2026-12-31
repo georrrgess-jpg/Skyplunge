@@ -49,9 +49,10 @@ Written before the rules that they led to, and counted at the first try. The scr
 | 3, 20 wishes | 7 | 9 | 17 |
 | 4, 20 wishes | 9 | 13 | 17 |
 | 5, 10 wishes | 1 | 2 | 8 |
-| 6, 20 wishes, last | 9 | **14** | 17 |
+| 6, 20 wishes, after all of these | 9 | **14** | 17 |
+| 7, 10 wishes, at the very end | 3 | **7** | not mended |
 
-**The honest number for something new is 14 of 20 (70 %), not the 80 % that were the aim.** The column on the right is no proof: the rules were mended with those wishes in view. In set 1 two are marked wrong by a slip in my own list: the model of the tower does need its height, and the bass and the drums were mixed. Of the sentences during work that I wrote myself, 16 of 20 were right at first, 19 after mending.
+**The honest number for something new is 21 of 30 (70 %, sets 6 and 7), not the 80 % that were the aim.** In set 7 the three misses are strictness of the count (a search done by the thinking hand, a tool under its other name, a comparison answered at once); read by hand all ten are right, and 5 of the old Bob's. The column on the right is no proof: the rules were mended with those wishes in view. In set 1 two are marked wrong by a slip in my own list: the model of the tower does need its height, and the bass and the drums were mixed. Of the sentences during work that I wrote myself, 16 of 20 were right at first, 19 after mending.
 
 ## What still goes wrong
 - "Write a script, then make the video from it": a film needs something to show, so it goes whole to the screen.
@@ -75,4 +76,11 @@ Written before the rules that they led to, and counted at the first try. The scr
 
 ## Tests changed
 - `together-parts`: a story or a slogan about a model no longer waits for it (two lines). The show notes after a recording and a cover wait for both, and are no longer asked about.
+- `corpus/parts.js`: "look into electric cars and write me a report" is begun as two jobs by its words, the report after the reading; before, the model was asked.
 - `study-who`: "a letter in LaTeX and one in Word" is now two letters, each with its own tool. Before, the LaTeX tool got the whole sentence.
+
+## Tests run
+- `together-*` 51 of 51, `crew*` 179 of 179, `routes`, `understood` and `review-routes` 38 of 38, all after the last change to the code.
+- Before that, all 94 files that use the whole of Bob: four failed. Two were mine and are mended (a sentence that begins with "when I say done" was taken apart; the report above). Two only ran out of time on a PC with a load of 30 to 40 and passed alone: `addressed` (88 s of its 90; the old Bob took 53 s in the next run) and `altogether` (failed once in two runs with the old Bob as well).
+- `crew-many`, "five wishes mixed", has a limit in milliseconds and failed twice under that load; side by side it is as fast as before (470 to 541 ms, before 546 to 580).
+- Not run: the whole suite, and anything on Windows.
