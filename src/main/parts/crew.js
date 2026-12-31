@@ -547,6 +547,8 @@ module.exports = (ctx) => {
     const p = past[0], entry = p?.state === 'done' && p.made && Date.now() - p.over < FRESH_MS ? ctx.parts.craft.get(p.made) : null, one = entry && made.find((x) => x.entry?.id === entry.id);
     return one && (entry.versions?.length || entry.version || 1) > 1 && toldLast(p) ? { act: 'version', items: [one], which: 'before' } : null;
   }
+  /** Whether it is about something that a tool makes, and not only about a search or a text. */
+  const aboutMade = (list, now) => list.some((x) => x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.act === 'place' || x.over || x.both || (x.act === 'change' && (now.live.some((l) => isCraft(l.kind)) || x.items.some((i) => i.past))) || x.items.some((i) => isCraft(i.kind)));
   const minding = {
     order: 5.95, heeds: 'all', yields: true,
     brief: true,
@@ -570,7 +572,7 @@ module.exports = (ctx) => {
       if (list.every((x) => x.act === 'change') && talk.others?.(text, list.map(aboutOf).join(' '))) return null;
       // The mouse is at work on something of that name: what is said now is about that. And what is no making is dealt with below as before.
       if (agent.running && list.some((x) => x.act === 'change') && akin([agent.wish, jobs.current?.text].filter(Boolean).join(' '), text)) return null;
-      if (!list.some((x) => x.act === 'cost' || x.act === 'list' || x.act === 'where' || x.act === 'later' || x.act === 'place' || x.over || x.both || (x.act === 'change' && (now.live.some((l) => isCraft(l.kind)) || x.items.some((i) => i.past))) || x.items.some((i) => isCraft(i.kind)))) return null;
+      if (!aboutMade(list, now)) return null;
       const asks = ['cost', 'list', 'where', 'place', 'how', 'open'].includes(found.act);
       return { care: asks ? 'now' : 'certain', ...(asks && { weak: true }), run: () => heeding(found) }; // asked twice is not said again because it was wrong
     },
@@ -591,8 +593,8 @@ module.exports = (ctx) => {
     const now = whoseNow(), found = whose(text, now);
     if (!found) return null;
     // What is said about things that are made is heard by the one below, which knows more about them.
-    const plain = ctx.parts.craft && found.act !== 'again' ? aware(text, around()) : null;
-    if (plain && !(found.act === 'pause' && plain.act === 'change') && (plain.act === 'several' || plain.items.length === 1)) return null;
+    const made = around(), plain = ctx.parts.craft && found.act !== 'again' ? aware(text, made) : null;
+    if (plain && aboutMade(plain.act === 'several' ? plain.list : [plain], made) && !(found.act === 'pause' && plain.act === 'change') && (plain.act === 'several' || plain.items.length === 1)) return null;
     const [one] = found.items || [], { act } = found;
     // Slides of their own are in front: "no pictures on the slides" is about those, for all he knows.
     if (['change', 'more', 'unclear'].includes(act) && now.theirs && found.items.some((x) => x.kind === now.theirs)) return null;
