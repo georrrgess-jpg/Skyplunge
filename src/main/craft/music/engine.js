@@ -123,6 +123,8 @@ function sweep(x, m, per, piece) {
 }
 
 // The worker: plays tracks as long as there are some, keeps their sum, and one of them makes the master of all sums.
+/** A WAV as FLAC, the same to the bit, see ./flac.js. */
+function pack(file) { const to = file.replace(/\.wav$/, '.flac'); require('./flac').fromWav(file, to); fs.rmSync(file); return to; }
 function work() {
   const { piece, dir } = workerData, n = Math.ceil(piece.seconds * RATE), sum = [new Float32Array(n), new Float32Array(n)];
   parentPort.on('message', (m) => {
@@ -133,13 +135,15 @@ function work() {
         for (let i = 0; i < n; i++) { sum[0][i] += x[0][i]; sum[1][i] += x[1][i]; }
         const heard = hear(x, RATE); let same = true; for (let i = 0; i < n; i += 7) if (Math.abs(x[0][i] - x[1][i]) > 2e-5) { same = false; break; }
         let file = '';
-        if (dir) { file = path.join(dir, `${m.name}.wav`); const top = heard.peak > -0.3 ? fx.gain(-0.3 - heard.peak) : 1; if (top < 1) for (const c of x) for (let i = 0; i < n; i++) c[i] *= top; wav.write(file, same ? [x[0]] : x, { rate: RATE, bits: 16 }); }
+        if (dir) { file = path.join(dir, `${m.name}.wav`); const top = heard.peak > -0.3 ? fx.gain(-0.3 - heard.peak) : 1; if (top < 1) for (const c of x) for (let i = 0; i < n; i++) c[i] *= top; const hush = (c) => { for (let i = 0; i < n; i += 1024) { let p = 0; for (let j = i; j < Math.min(n, i + 1024); j++) p = Math.max(p, Math.abs(c[j])); if (p < 4e-6) c.fill(0, i, Math.min(n, i + 1024)); } }; x.forEach(hush); // far below what 16 bits can say: silence
+          wav.write(file, same ? [x[0]] : x, { rate: RATE, bits: 16 }); if (workerData.pack) file = pack(file); }
         parentPort.postMessage({ track: m.track, stem: { id: track.id, name: track.name, group: track.group, sound: track.sound, path: file, seconds: n / RATE, channels: same ? 1 : 2, rate: RATE, bits: 16, lufs: heard.lufs, momentary: heard.momentary, peak: heard.peak, crest: heard.crest, bands: heard.bands, centroid: heard.centroid } });
       } else if (m.sum) parentPort.postMessage({ sum }, sum.map((s) => s.buffer));
       else if (m.master) {
         const x = m.master[0]; for (const other of m.master.slice(1)) for (const c of [0, 1]) for (let i = 0; i < n; i++) x[c][i] += other[c][i];
         const g = GENRES[piece.genre] || GENRES.pop, done = fx.master(x, RATE, { target: piece.target, tilt: g.tilt, drive: g.drive });
         wav.write(m.path, x, { rate: RATE, bits: 24 });
+        if (workerData.pack) { const small = m.path.replace(/\.wav$/, ' small.wav'); done.small = m.path.replace(/\.wav$/, '.flac'); fs.renameSync(pack(wav.write(small, x, { rate: RATE, bits: 16 })), done.small); }
         if (m.picture) try { require('./picture').draw({ piece, channels: x, rate: RATE, heard: done.heard, path: m.picture }); } catch (e) { done.picture = e.message; }
         parentPort.postMessage({ done });
       }
@@ -148,10 +152,10 @@ function work() {
 }
 
 const fileName = (s) => String(s).replace(/[^\p{L}\p{N} ()&+-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Track';
-/** @param o { piece, dir: for the files, stems: where the stems go, name: of the mix, picture: a PNG to draw, hands: how many workers } */
-async function render({ piece, dir, name = 'Mix', picture = '', signal, step = () => {}, hands = clamp(Math.floor(os.cpus().length / 2), 1, 4) }) {
+/** @param o { piece, dir: for the files, stems: where the stems go, name: of the mix, folder: for the stems, pack: the stems as FLAC and one of the mix too, picture: a PNG to draw, hands: how many workers } */
+async function render({ piece, dir, name = 'Mix', picture = '', pack = true, folder = 'Stems', signal, step = () => {}, hands = clamp(Math.floor(os.cpus().length / 2), 1, 4) }) {
   if (signal?.aborted) throw new Error('stopped');
-  const into = path.join(dir, 'Stems'), used = new Set(), list = piece.own ? [...piece.tracks, { name: path.parse(piece.own.path).name, notes: [], sound: '' }] : piece.tracks, names = list.map((t) => { let s = fileName(t.name), k = 2; while (used.has(s.toLowerCase())) s = `${fileName(t.name)} ${k++}`; used.add(s.toLowerCase()); return s; });
+  const into = path.join(dir, folder), used = new Set(), list = piece.own ? [...piece.tracks, { name: path.parse(piece.own.path).name, notes: [], sound: '' }] : piece.tracks, names = list.map((t) => { let s = fileName(t.name), k = 2; while (used.has(s.toLowerCase())) s = `${fileName(t.name)} ${k++}`; used.add(s.toLowerCase()); return s; });
   fs.mkdirSync(into, { recursive: true });
   const count = Math.min(hands, list.length), workers = [], stems = [], sums = [];
   let stop = () => {};
@@ -161,7 +165,7 @@ async function render({ piece, dir, name = 'Mix', picture = '', signal, step = (
       stop = () => reject(new Error('stopped')); signal?.addEventListener('abort', stop, { once: true });
       const go = (w) => { if (next < order.length) { const i = order[next++]; w.postMessage({ track: i, name: names[i] }); } else w.postMessage({ sum: true }); };
       for (let k = 0; k < count; k++) {
-        const w = new Worker(__filename, { workerData: { bobMusic: true, piece, dir: into }, resourceLimits: { maxOldGenerationSizeMb: 2048 } }); workers.push(w);
+        const w = new Worker(__filename, { workerData: { bobMusic: true, piece, dir: into, pack }, resourceLimits: { maxOldGenerationSizeMb: 2048 } }); workers.push(w);
         w.on('error', reject); w.on('exit', (code) => reject(new Error(`the sound engine stopped (${code})`)));
         w.on('message', (m) => {
           if (m.error) return reject(new Error(`The sound engine: ${m.error.split('\n').slice(0, 2).join(' ')}`));

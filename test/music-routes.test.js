@@ -20,5 +20,7 @@ test('wishes for music, words about the beat, and what only sounds like it', asy
   shelf.push({ id: 'p1', tool: 'music', title: 'Night Drive', at: Date.now(), files: [], folder: '/nowhere', facts: {}, source: '{}' });
   for (const said of ['make the drums harder', 'without the melody', 'only the stems', 'transpose to A minor']) assert.match((await matches(said)).answer, /change “Night Drive”/, said);
   for (const said of ['put it into FL Studio', 'open the beat in Reaper']) assert.equal((await matches(said)).producer, true, said);
+  for (const said of ['clean up the old versions of my beat', 'delete the earlier versions of Night Drive', 'remove the old stems of my song']) { const r = await matches(said); assert.ok(r.producer && /nothing to clean up/.test(r.answer), `${said}: ${r.answer}`); }
+  for (const said of ['delete the old versions of my essay', 'delete my beat', 'clean up my desktop']) assert.equal((await matches(said)).producer, false, said);
   for (const said of ['turn it down', 'next', 'add milk to the list']) assert.doesNotMatch((await matches(said)).answer, /Night Drive/, said);
 });

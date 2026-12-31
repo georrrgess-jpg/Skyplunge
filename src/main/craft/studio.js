@@ -408,12 +408,14 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     },
     async open({ id, name, older } = {}) {
       const p = known(id), where = older ? here(path.join(p.folder, 'Earlier versions', path.basename(String(older)))) : name ? here(fileOf(p, name)) : '';
+      shelf.use(p.id);
       const said = where ? await openMade(ctx, where) : await open(p.id);
       if (typeof said === 'string' && said) throw new Error(said);
       return true;
     },
     show({ id, name } = {}) {
       const p = known(id), where = name ? fileOf(p, name) : p.files.map((f) => f.path).find((f) => fs.existsSync(f));
+      shelf.use(p.id);
       ctx.shell.showItemInFolder(here(where || p.folder));
       return true;
     },
