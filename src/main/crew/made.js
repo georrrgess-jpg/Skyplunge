@@ -350,7 +350,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
       if (few) return after.push(...few.map(use).filter((n) => !after.includes(n))), true;
       const last = parts.at(-1), it = /^(?:it|that|this|them|these|those)$/i.test(phrase);
       // "Slides from it and speaker notes for them": the slides. "A poster about them" is about what was looked up.
-      let found = /^about$/i.test(how) && it && about?.n === last?.n ? about.found
+      let found = /^about$/i.test(how) && it && about && about.n === last?.n ? about.found
         : /^(?:them|these|those)$/i.test(phrase) && last && !/^(?:about|on)$/i.test(how) && !looksUp(last) && /s$/.test(headOf(last.text).trim()) ? last
           : ALL.test(phrase) && last && !it ? last : meantBy(phrase, parts) ?? meantBy(phrase, before);
       if (found && it && /^about$/i.test(how)) about = { n: parts.length + 1, found };

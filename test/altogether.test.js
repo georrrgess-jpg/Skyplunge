@@ -64,7 +64,7 @@ async function bob(t, page, options = {}) {
   const answers = [], { create } = b.agent.socket;
   b.agent.socket.create = (body, how) => {
     if (how.aside) {
-      const hit = answers.find((a) => a.re.test(JSON.stringify(body.input).slice(-110))); // what is asked stands at the end
+      const hit = answers.find((a) => a.re.test(JSON.stringify(body.input).replace(/\\n\[They named only the main thing[^\]]*\]/, '').slice(-110))); // what is asked stands at the end, before what else a good one has
       b.chats.unshift(hit ? hit.reply : 'done Nothing.');
     }
     return create.call(b.agent.socket, body, how);

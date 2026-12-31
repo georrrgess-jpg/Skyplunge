@@ -56,7 +56,7 @@ test('a yes to the next step does it, a no is the end of it', async (t) => {
   b.talk.submit('yes please');
   await sleep(30);
   await b.idle();
-  assert.match(JSON.stringify(b.requests[1].input), /Yes, add the trip to your calendar/);
+  assert.match(JSON.stringify(b.requests[1].input), /Yes, add the trip to my calendar/);
   b.script.push({ text: 'key f5\noffer Print it\ndone Ready.\n' });
   b.talk.submit('refresh the panel with the trip in it');
   await sleep(30);

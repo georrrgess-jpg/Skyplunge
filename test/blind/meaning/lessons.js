@@ -36,7 +36,7 @@ module.exports = [
     // One of the two was made, and "done" came with it.
     why: '“and the same on Saturday” is asked about before he says done', say: 'new appointment, gym, Thursday at eighteen hundred, reminder, and the same on Saturday but at ten and without one', front: 'calendar',
     answers: ['press New appointment\nset Appointment: Gym\nset Day: Thursday\nset Time: 18:00\nset Reminder: on\npress Save appointment\ndone The gym is set for Thursday at 18:00 with a reminder.', 'press New appointment\nset Appointment: Gym\nset Day: Saturday\nset Time: 10:00\npress Save appointment\nlook', 'done Both are in.'],
-    next: [/They asked for: .*the same on Saturday/],
+    next: [/(?:They asked for: .*|they also asked “)the same on Saturday/],
     parts: [(d) => Object.values(d.s.appts).filter((a) => a[0] === 'Gym').length === 2], never: [],
   },
   {
