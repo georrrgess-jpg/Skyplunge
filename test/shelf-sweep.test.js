@@ -52,3 +52,15 @@ test('it stays, without a word, while another program holds a file of it', async
   assert.ok(s.there()); assert.equal(said.mock.callCount(), 0);
 });
 test('it stays when it can not be made again', async (t) => { const s = await song(t, false); for (let i = 0; i < 3; i++) await s.next(); ask(s); assert.ok(s.there()); });
+
+test('they keep no history: what a program may be using is still known after a restart, and nothing that was said is', async (t) => {
+  const s = await song(t);
+  s.shelf.withdraw();
+  await s.next();
+  s.shelf.use(s.one.id);
+  const { dir, home } = s.shelf, again = new Shelf({ dir, home });
+  assert.deepEqual([again.spare(s.one.id).spare.length, again.spare(s.one.id).kept], [0, [1]]);
+  assert.ok(again.get(s.one.id).used && again.get(s.one.id).passing);
+  const written = fs.readdirSync(dir, { recursive: true }).map((f) => path.join(dir, f)).filter((f) => f.endsWith('.json')).map((f) => fs.readFileSync(f, 'utf8')).join();
+  assert.doesNotMatch(written, /a beat/);
+});
