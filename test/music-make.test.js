@@ -134,14 +134,24 @@ test('“make a trap beat”, then “without the bells”, then “put it into 
   await b.talk.submit('without the bells');
   await until(() => b.ctx.parts.craft.list()[0].version === 2, 20000);
   const two = b.ctx.parts.craft.list()[0];
-  assert.ok(!two.files.some((f) => /Bell/.test(f.path)) && !fs.existsSync(path.join(two.folder, 'Stems', 'Bell.flac')));
+  assert.ok(!two.files.some((f) => /Bell/.test(f.path)) && two.files.some((f) => /Stems v2.Kick\.flac$/.test(f.path)) && fs.existsSync(path.join(two.folder, 'Stems', 'Bell.flac')));
   const old = fs.readdirSync(path.join(two.folder, 'Earlier versions'));
-  assert.ok(old.includes('Night Drive v1.flac') && !old.some((n) => /^Stems$|\.wav$|\.dawproject$/.test(n)), `of an earlier version only what is small is kept: ${old}`);
+  assert.ok(one.files.filter((f) => f.stay).every((f) => fs.existsSync(f.path)) && old.some((n) => n.endsWith('.mid')), `sound and project of version 1 stay in their places: ${old}`);
+  assert.match(fs.readFileSync(two.files.find((f) => f.path.endsWith('.rpp')).path, 'utf8'), /Stems v2\\Kick\.flac/);
   await b.talk.submit('put it into BandLab');
   const plain = path.join(two.folder, 'Stems for BandLab v2');
   assert.ok(fs.readdirSync(plain).includes('Kick.wav') && wav.read(path.join(plain, 'Kick.wav')).bits === 16, 'BandLab gets WAV');
   await b.talk.submit('open it in Bitwig');
   assert.ok(fs.readdirSync(two.folder).some((n) => n.endsWith('.dawproject')), 'made when it is asked for');
+  const { craft } = b.ctx.parts;
+  assert.ok(craft.get(two.id).used, 'what was put into a program counts as used');
+  for (const f of one.files.filter((x) => x.again)) fs.rmSync(f.path); // as if they had gone long ago
+  craft.bring(two.id, 1);
+  await until(() => craft.get(two.id).version === 3, 20000);
+  const three = craft.get(two.id);
+  assert.ok(!three.used && ['Bell.flac', 'Kick.flac'].every((n) => three.files.some((f) => f.path.endsWith(path.join('Stems v3', n)) && fs.existsSync(f.path))), three.files.map((f) => f.path).join());
+  await b.ctx.shell.openPath(three.folder);
+  assert.ok(craft.get(two.id).used, 'however it is opened');
   const data = path.join(b.dir, 'Image-Line', 'FL Studio');
   fs.mkdirSync(data, { recursive: true });
   const said = b.talk.submit('put it into FL Studio');

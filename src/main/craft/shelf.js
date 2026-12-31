@@ -15,6 +15,12 @@ const INPUTS = 60 << 20; // what lay beside a source is copied as long as it is 
 const nameOf = (title) => String(title).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '').replace(/^(?:con|prn|aux|nul|com\d|lpt\d)(?=\s*(?:\.|$))/i, '$& from Bob') || 'Made by Bob';
 const stamp = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return ''; } };
 
+const DAY = 864e5;
+/** Whether another program has it open: Windows then refuses to let anybody else write to it. */
+const held = (file) => { try { fs.closeSync(fs.openSync(file, 'r+')); return false; } catch { return true; } };
+/** Whether nothing lies in a folder but what Bob put there: Live and REAPER lay files of their own beside the sound that they use. */
+const only = (dir, known) => { try { return fs.readdirSync(dir).every((n) => known.has(path.join(dir, n).toLowerCase())); } catch { return false; } };
+
 class Shelf {
   /** @param dir where the list and the sources are kept  @param home () => the folder for finished things */
   constructor({ dir, home, now = Date.now }) {
@@ -83,20 +89,21 @@ class Shelf {
       const at = path.join(this.home(), n === 1 ? nameOf(title) : `${nameOf(title)} ${n}`);
       if (!fs.existsSync(at)) room((folder = at));
     }
-    const version = (project?.version || 0) + 1, out = [], added = [], spare = []; // spare: large files of the version before that can be made again from its source
+    const version = (project?.version || 0) + 1, out = [], added = [];
     for (const f of files) {
       going();
       const { name, ext } = path.parse(f.name ? f.name.replace(/[\\/]+/g, ' ') : f.path), base = nameOf(name.replace(project && !whole ? / v\d+$/ : /$^/, '')), sub = String(f.folder || '').split(/[\\/]/).filter(Boolean).map(nameOf).join(path.sep);
-      const at = path.join(sub, `${base}${ext}`), into = path.join(folder, sub), before = project?.files.find((x) => path.relative(project.folder, x.path).toLowerCase() === at.toLowerCase()), about = { what: f.what || '', ...(f.kind && { kind: f.kind }), ...(f.again && { again: true }) };
+      const at = path.join(sub, `${base}${ext}`), into = path.join(folder, sub), before = project?.files.find((x) => path.relative(project.folder, x.path).toLowerCase() === at.toLowerCase()), about = { what: f.what || '', ...(f.kind && { kind: f.kind }), ...(f.again && { again: true }), ...((f.stay || f.again) && { stay: true }) };
       let to = path.join(folder, at);
       if (sub) room(into);
       const same = () => { try { return fs.readFileSync(to).equals(fs.readFileSync(f.path)); } catch (e) { throw HELD.has(e.code) ? Object.assign(e, { held: true }) : e; } };
-      if (whole && fs.existsSync(to) && same()) { out.push({ path: to, ...about, stamp: stamp(to) }); continue; }
+      const alike = () => { try { return same(); } catch { return false; } };
+      if ((whole && fs.existsSync(to) && same()) || (about.stay && fs.existsSync(to) && alike())) { out.push({ path: to, ...about, stamp: stamp(to) }); continue; }
       if (fs.existsSync(to)) {
-        if (before && stamp(to) === known(before)) { // still as Bob made it, or what they changed is in the new one: the old one is kept beside it
+        if (!about.stay && before && stamp(to) === known(before)) { // still as Bob made it, or what they changed is in the new one: the old one is kept beside it
           const old = path.join(folder, EARLIER, sub, `${base} v${project.version}${ext}`);
           room(path.dirname(old));
-          if (!fs.existsSync(old)) await fsp.rename(to, old).then(() => { back.push(() => fs.renameSync(old, to)); if (before.again) spare.push(old); }, (e) => {
+          if (!fs.existsSync(old)) await fsp.rename(to, old).then(() => back.push(() => fs.renameSync(old, to)), (e) => {
             if (!HELD.has(e.code)) throw e;
             if (whole) throw Object.assign(e, { held: true }); // its files belong together, so none may go by another name
           }); // else the new one lies beside it, as when they had changed it
@@ -125,15 +132,14 @@ class Shelf {
     const entry = { id, tool, title: project?.title || title, brief: project?.brief || request, request, source, options, folder, files: out, picture, facts, score: score ?? null, findings: findings || [], at: this.now(), version };
     const lay = own(() => this.keepInputs(id, inputs)) || [];
     if (lay.length) entry.inputs = lay;
-    // One that the new version no longer has goes as well, unless they have changed it.
-    for (const f of (project && !lost && project.files) || []) if (f.again && !out.some((x) => x.path.toLowerCase() === f.path.toLowerCase()) && stamp(f.path) === known(f)) spare.push(f.path);
-    for (const f of spare) { own(() => fs.rmSync(f, { force: true })); try { fs.rmdirSync(path.dirname(f)); } catch {} } // the folder only when nothing is left in it
+
     // Of a first version the drafts are what can still be chosen between.
     if (!project && versions.length > 1) own(() => this.writeBefore(id, versions.slice(0, BEFORE).map((v) => ({ draft: v.n, source: v.source, options: v.options, facts: v.facts, score: v.score }))));
     const all = [entry, ...this.list().filter((p) => p.id !== id)];
     this.all = all.slice(0, MOST);
     own(() => this.save());
     for (const p of all.slice(MOST)) this.wipe(p); // nobody could find it any more, to delete it
+    own(() => this.sweep());
     return { entry, fresh: added };
   }
 
@@ -146,8 +152,52 @@ class Shelf {
     fs.mkdirSync(this.own(id), { recursive: true });
     writeSync(path.join(this.own(id), 'before.json'), JSON.stringify({ versions }));
   }
-  keepBefore({ id, version, request, source, options, facts, score, files }) {
-    this.writeBefore(id, [...this.before(id).filter((v) => v.version && v.version !== version), { version, request, source, options, facts, score, files: files.map((f) => ({ ...f })) }].slice(-BEFORE));
+  keepBefore({ id, version, request, source, options, facts, score, files, at }) {
+    const used = !!this.get(id)?.used; // asked now: it may have been opened while the new version was being made
+    this.writeBefore(id, [...this.before(id).filter((v) => v.version && v.version !== version), { version, request, source, options, facts, score, at, ...(used && { used }), files: files.map((f) => ({ ...f })) }].slice(-BEFORE));
+  }
+
+  /**
+   * Something of it was opened, shown, put into a program or handed on: whoever did so may have its files in a project of their own,
+   * so the versions that are there now keep all of theirs for good.
+   * @param what the id of a thing, or a file or folder that was opened
+   */
+  use(what) {
+    const at = String(what || ''), low = (x) => path.resolve(x).toLowerCase(), inside = (a, b) => a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
+    if (!at) return;
+    for (const p of this.list()) {
+      if (p.id !== at && !(path.isAbsolute(at) && p.folder && (inside(low(at), low(p.folder)) || inside(low(p.folder), low(at))))) continue;
+      const old = this.before(p.id);
+      if (old.some((v) => v.version && !v.used)) this.writeBefore(p.id, old.map((v) => (v.version ? { ...v, used: true } : v)));
+      if (!p.used) { p.used = true; this.save(); }
+    }
+  }
+
+  /**
+   * The large files of old versions that can be made again (`again`) go, but only where nobody can miss them: two newer versions
+   * have been handed over, it is more than a day old, and nothing says that it was used. In doubt they stay.
+   */
+  sweep() {
+    for (const p of this.list()) {
+      const old = this.before(p.id);
+      let some = false;
+      for (const v of old) {
+        if (!v.version || v.gone || v.used || v.version > p.version - 2 || !(this.now() - v.at >= DAY) || !v.files?.some((f) => f.again)) continue;
+        // One file that was changed, moved or taken away, and they are at work with it.
+        if (v.files.some((f) => !this.whereIs(p, v, f))) continue;
+        const others = new Set([p, ...old.filter((x) => x !== v)].flatMap((x) => (x.files || []).map((f) => f.path.toLowerCase())));
+        const spare = v.files.filter((f) => f.again && !others.has(f.path.toLowerCase())).map((f) => f.path), rooms = [...new Set(spare.map((f) => path.dirname(f)))].filter((d) => path.resolve(d) !== path.resolve(p.folder));
+        if (!spare.length || !rooms.every((d) => only(d, new Set([...others, ...spare.map((f) => f.toLowerCase())]))) || spare.some(held)) continue;
+        for (const f of spare) try { fs.rmSync(f); some = v.gone = true; } catch {} // held after all: it stays
+        for (const d of rooms) try { fs.rmdirSync(d); } catch {}
+      }
+      if (some) this.writeBefore(p.id, old);
+    }
+  }
+  /** What is to be said of old versions whose large files went, or ''. */
+  goneOf(id) {
+    const n = this.before(id).filter((v) => v.gone).map((v) => v.version);
+    return n.length ? `The separate tracks of version${n.length > 1 ? `s ${n.slice(0, -1).join(', ')} and` : ''} ${n.at(-1)} can be made again: say “bring back version ${n.at(-1)}”.` : '';
   }
 
   keepInputs(id, inputs) {

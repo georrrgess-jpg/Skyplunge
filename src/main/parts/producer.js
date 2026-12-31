@@ -46,6 +46,7 @@ module.exports = (ctx) => {
   const of = (p, ext, folder = '') => p.files.map((f) => f.path).find((f) => f.toLowerCase().endsWith(ext) && fs.existsSync(f) && (!folder || path.basename(path.dirname(f)) === folder));
   async function bring(p, to) {
     if (!fs.existsSync(p.folder)) return 'Its folder isn’t where I put it any more.';
+    ctx.parts.craft?.use?.(p.id); // from now on a program may have its files in a project
     if (to.key === 'project') {
       const file = of(p, to.ext) || (to.ext === '.dawproject' && await asDaw(p));
       if (!file) return `There is no project for ${to.name} beside it. Tell me to make the beat again with projects.`;

@@ -152,10 +152,10 @@ function work() {
 }
 
 const fileName = (s) => String(s).replace(/[^\p{L}\p{N} ()&+-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Track';
-/** @param o { piece, dir: for the files, stems: where the stems go, name: of the mix, pack: the stems as FLAC and one of the mix too, picture: a PNG to draw, hands: how many workers } */
-async function render({ piece, dir, name = 'Mix', picture = '', pack = true, signal, step = () => {}, hands = clamp(Math.floor(os.cpus().length / 2), 1, 4) }) {
+/** @param o { piece, dir: for the files, stems: where the stems go, name: of the mix, folder: for the stems, pack: the stems as FLAC and one of the mix too, picture: a PNG to draw, hands: how many workers } */
+async function render({ piece, dir, name = 'Mix', picture = '', pack = true, folder = 'Stems', signal, step = () => {}, hands = clamp(Math.floor(os.cpus().length / 2), 1, 4) }) {
   if (signal?.aborted) throw new Error('stopped');
-  const into = path.join(dir, 'Stems'), used = new Set(), list = piece.own ? [...piece.tracks, { name: path.parse(piece.own.path).name, notes: [], sound: '' }] : piece.tracks, names = list.map((t) => { let s = fileName(t.name), k = 2; while (used.has(s.toLowerCase())) s = `${fileName(t.name)} ${k++}`; used.add(s.toLowerCase()); return s; });
+  const into = path.join(dir, folder), used = new Set(), list = piece.own ? [...piece.tracks, { name: path.parse(piece.own.path).name, notes: [], sound: '' }] : piece.tracks, names = list.map((t) => { let s = fileName(t.name), k = 2; while (used.has(s.toLowerCase())) s = `${fileName(t.name)} ${k++}`; used.add(s.toLowerCase()); return s; });
   fs.mkdirSync(into, { recursive: true });
   const count = Math.min(hands, list.length), workers = [], stems = [], sums = [];
   let stop = () => {};

@@ -314,7 +314,7 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     let older = [];
     try { older = fs.readdirSync(path.join(p.folder, 'Earlier versions')).slice(0, 60); } catch {}
     return {
-      ...line(p), brief: cut(p.brief || p.request, TEXT_MOST), request: cut(p.request, TEXT_MOST), folder: path.basename(p.folder), pages: was ? 0 : k?.pages?.length || 0, files, older, sound: sound ? path.basename(sound.path) : '', sheet: !was && !!k?.sheet,
+      ...line(p), brief: cut(p.brief || p.request, TEXT_MOST), request: cut(p.request, TEXT_MOST), folder: path.basename(p.folder), pages: was ? 0 : k?.pages?.length || 0, files, older, gone: shelf.goneOf(p.id), sound: sound ? path.basename(sound.path) : '', sheet: !was && !!k?.sheet,
       facts: Object.entries(p.facts || {}).map(([name, value]) => [cut(name, 60), cut(value, 200)]).slice(0, 24), findings: words(was?.findings || judged?.findings || p.findings),
       points: pointsOf(!was && judged?.points?.length ? judged.points : now?.points),
       rounds: list.map(({ picture, file: _, points: __, mark: ___, ...r }) => ({ ...r, now: r.n === now?.n, asked: cut(r.asked, 400), pictured: !!picture, back: whichOf(p, r) })), usd: k?.usd || 0, canChange: !!tool, slides: [...craft.tools.values()].some((t) => t.key !== p.tool && kindOfTool(t) === 'slides' && craft.there.get(t.key)),
@@ -401,12 +401,14 @@ module.exports = (ctx, { craft, shelf, start, open }) => {
     },
     async open({ id, name, older } = {}) {
       const p = known(id), where = older ? here(path.join(p.folder, 'Earlier versions', path.basename(String(older)))) : name ? here(fileOf(p, name)) : '';
+      shelf.use(p.id);
       const said = where ? await openMade(ctx, where) : await open(p.id);
       if (typeof said === 'string' && said) throw new Error(said);
       return true;
     },
     show({ id, name } = {}) {
       const p = known(id), where = name ? fileOf(p, name) : p.files.map((f) => f.path).find((f) => fs.existsSync(f));
+      shelf.use(p.id);
       ctx.shell.showItemInFolder(here(where || p.folder));
       return true;
     },

@@ -67,9 +67,12 @@ A wish and its follow-up count as two pieces of work. "Before" is the first roun
 
 ## The room on the disk (00:21 to 00:30 UTC)
 
-- **A song of 80 seconds now takes 49 to 56 MB, before 162 to 243; each further version adds 7 to 9 MB.** Measured on an orchestral piece with 11 stems and a trap beat with 17; longer songs take more.
+- **A song of 80 seconds now takes 49 to 56 MB, before 162 to 243; of an old version 7 to 9 MB are left once its large files have gone, see below.** Measured on an orchestral piece with 11 stems and a trap beat with 17; longer songs take more.
 - Stems are FLAC, by an encoder of our own (`craft/music/flac.js`). ffmpeg decodes all 28 stems of the two songs to the same bits as the WAV. The song itself is WAV 24 bit, and FLAC 16 bit as the small file; there is no MP3 or M4A yet.
-- Of earlier versions the small FLAC, MIDI, sheet and scripts stay. Their stems, WAV and REAPER project are taken away if nobody has changed them; "bring back version 1" makes them again from the source. Songs with a recording of the user's in them keep everything.
+- **No file that somebody may be using is taken away.** Each version has a stems folder of its own (`Stems`, `Stems v2`); sound and projects of earlier versions stay in their places under their names. Before, version 2 took the paths of version 1.
+- The stems, WAV and REAPER project of an old version go only if all of this holds: two newer versions were handed over, it is over a day old, Bob never opened, showed, exported or handed on that song while it was there, no file of it was changed or moved, no program has laid a file beside the stems, and none is held open. Songs with a recording of the user's in them keep everything. The card and the page then say "The separate tracks of version 1 can be made again: say “bring back version 1”". Each condition has a test (`test/shelf-sweep.test.js`).
+- So ten versions in one day keep all their stems: about 50 MB each until the next thing is made a day later.
+- **What Bob can not know**: somebody opens the folder in Explorer by themselves and drags the stems into a program that leaves nothing beside them, as FL Studio may. After a day and two newer versions these would go.
 - "Put it into BandLab" writes the stems as WAV first; the project for Bitwig, Studio One and Cubase is made when one of them is asked for. Both play the song once more and leave their files in its folder.
 - It costs time: about 12 seconds more per song here, on a busy machine. FL Studio, Live, REAPER and Bitwig themselves have not opened these FLAC files.
 

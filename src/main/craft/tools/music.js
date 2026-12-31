@@ -92,7 +92,9 @@ const more = [
 const wants = (o) => { const s = String(o.give || 'all').toLowerCase(), all = /all|^$/.test(s); return { mix: all || /mix|wav|master|song|beat/.test(s), stems: all || /stem/.test(s), midi: all || /midi/.test(s), projects: all || /project|ableton|fl|reaper|lmms|daw/.test(s) }; };
 const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-async function make({ source, title, options = {}, dir, signal, step }) {
+async function make({ source, title, options = {}, dir, project = null, signal, step }) {
+  // Each version has a folder of its own: whoever has the stems of the first one in a project must not find others under their names.
+  const folder = project ? `Stems v${project.version + 1}` : 'Stems';
   const { piece, wrong } = compile(source, { title });
   if (!piece) throw no(wrong.join('\n'));
   if (piece.own) {
@@ -102,10 +104,10 @@ async function make({ source, title, options = {}, dir, signal, step }) {
   }
   const give = wants(options), name = title.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').trim().slice(0, 50) || 'Song', picture = path.join(dir, 'look.png');
   let played;
-  try { played = await render({ piece, dir, name, picture, pack: options.stems !== 'wav', signal, step }); } finally { if (piece.own) drop(piece.own.path); }
+  try { played = await render({ piece, dir, name, picture, pack: options.stems !== 'wav', folder, signal, step }); } finally { if (piece.own) drop(piece.own.path); }
   const { mix, stems, heard, moved, held, small } = played;
   step?.('Writing the MIDI and project files');
-  const files = give.mix ? [{ path: mix.path, what: `the finished ${piece.seconds > 45 ? 'track' : 'loop'}, mixed and mastered` }, ...(small ? [{ path: small, what: 'the same in a small file, also without loss' }] : [])] : [], notes = [];
+  const files = give.mix ? [{ path: mix.path, what: `the finished ${piece.seconds > 45 ? 'track' : 'loop'}, mixed and mastered` }, ...(small ? [{ path: small, what: 'the same in a small file, also without loss', stay: true }] : [])] : [], notes = [];
   if (give.projects || give.midi) {
     // Something for another program must never cost the user the music itself.
     try {
@@ -116,10 +118,11 @@ async function make({ source, title, options = {}, dir, signal, step }) {
   }
   // Projects point at the stems, so these come along with them.
   if (piece.arranged) notes.push(told(piece.arranged));
-  if (give.stems || give.projects) for (const s of stems) files.push({ path: s.path, what: s.sound, folder: 'Stems' });
+  if (give.stems || give.projects) for (const s of stems) files.push({ path: s.path, what: s.sound, folder });
   if (!give.mix) files.sort((a, b) => !!b.folder - !!a.folder);
-  // What is large comes from the score again at any time, so of earlier versions only the small file is kept; not where a recording of theirs is in it, which may be gone by then.
-  if (!piece.own) for (const f of files) if (f.folder === 'Stems' || /\.(?:wav|dawproject|rpp)$/i.test(f.path)) f.again = true;
+  // These stay in their places when a newer version comes. What is large comes from the score again at any time, so ../shelf.js may
+  // take it away once nobody can miss it; not where a recording of theirs is in it, which may be gone by then.
+  for (const f of files) if (f.folder === folder || /\.(?:wav|dawproject|rpp)$/i.test(f.path)) f[piece.own ? 'stay' : 'again'] = true;
   const melody = piece.tracks.filter((t) => !t.drum && t.group !== 'fx').map((t) => { const p = t.notes.map((x) => x.pitch); return `${t.name} ${nameOf(Math.min(...p), piece.key.flats)}-${nameOf(Math.max(...p), piece.key.flats)}`; });
   notes.push(`Ranges: ${melody.join(', ')}.`, `The master moved 40 Hz, 100, 250, 1 k, 3.5 k and 10 k by ${moved.join(', ')} dB and held the peaks back by up to ${held} dB; much of that means that the balance of the tracks is off there.`);
   return {
