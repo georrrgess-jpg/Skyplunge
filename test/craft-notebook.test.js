@@ -107,7 +107,8 @@ test('a notebook is run, shows its results, and its chart is measured', only, as
   const data = [preview(path.join(FIX, 'penguins.csv'))];
   const m = await make(t, `${SMALL}# %% shows: a chart\nimport pandas as pd\nimport matplotlib.pyplot as plt\ndf = pd.read_csv("penguins.csv")\nfig, ax = plt.subplots()\nax.bar(["a", "b"], [10, 11])\nax.set_ylim(9, 12)\nplt.show()\n# %%\ndf.groupby("species")["body_mass_g"].mean()`, { ready: { data } });
   assert.equal(m.ran.figures.length, 1);
-  assert.deepEqual(m.files.map((f) => path.extname(f.path)), ['.ipynb', '.html', '.csv']);
+  assert.deepEqual(m.files.map((f) => path.extname(f.path)), ['.ipynb', '.html', '.csv', '.png']);
+  assert.deepEqual([m.files[3].folder, m.files[3].kind], ['Charts', 'picture'], 'the chart by itself, for a paper or slides');
   assert.match(m.words, /Gentoo\s+5076/);
   const bad = measure({ made: m, ready: { data } }).map((f) => f.what).join('\n');
   assert.match(bad, /do not begin at zero/);
