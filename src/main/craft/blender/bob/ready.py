@@ -942,7 +942,7 @@ def building(width=10, depth=8, floors=4, color='#b5674a', shop='', lit=0.5, see
 
 def street_lamp(height=4.5, color='#ffd39a', at=(0, 0, 0), rot=None, on=0.0):
   """An old street lamp that really lights what is below it."""
-  from .stage import light
+  from .stage import carry, light
   I, H = make('matte plastic', '#1a2422'), 1.0
   parts = [lathe([(0, 0), (0.050, 0), (0.050, 0.015), (0.034, 0.030), (0.026, 0.10), (0.016, 0.13), (0.012, 0.20), (0.010, 0.76), (0.018, 0.775), (0.012, 0.79), (0, 0.79)], curve=False, mat=I, name='Post'), torus(0.017, 0.005, at=(0, 0, 0.20), mat=I, name='Post ring'), lathe([(0, 0.79), (0.024, 0.79), (0.040, 0.90), (0, 0.90)], curve=False, sides=6, mat=make('lamp', color, glow=6), name='Lamp glass'), lathe([(0, 0.90), (0.050, 0.90), (0.046, 0.912), (0.020, 0.945), (0.008, 0.955), (0.006, 0.985), (0, 0.99)], curve=False, sides=24, mat=I, name='Lamp roof')]
   parts += [tube([(0.0245 * math.cos(a), 0.0245 * math.sin(a), 0.79), (0.041 * math.cos(a), 0.041 * math.sin(a), 0.902)], 0.0022, curve=False, sides=6, mat=I, name='Lamp bar') for a in [math.pi / 3 * i for i in range(6)]]
@@ -950,6 +950,7 @@ def street_lamp(height=4.5, color='#ffd39a', at=(0, 0, 0), rot=None, on=0.0):
   p = V(base.vec(at)) + V((0, 0, height * 0.84))
   try:
     light('point', at=tuple(p + V((0, -height * 0.05, -height * 0.02))), power=0.22, size=height * 0.03, color=color)
+    carry(g)
   except Exception:
     pass
   return g
@@ -1167,9 +1168,10 @@ def tent(width=2.4, color='#e07a3f', lit=True, at=(0, 0, 0), rot=None, on=0.0):
     parts += [cylinder(0.035, 0.075, at=(0.14, -0.20, 0.055), mat=make('lamp', '#ffc46b', glow=9), name='Lantern'), cylinder(0.040, 0.016, at=(0.14, -0.20, 0.100), mat=make('gunmetal'), name='Lantern top')]
   g = _whole('Tent', parts, at, rot, on, width)
   if lit:
-    from .stage import light
+    from .stage import carry, light
     try:
       light('point', at=tuple(V(base.vec(at)) + V((0.12, -0.1, 0.40)) * width), power=0.10, size=0.05 * width, color='#ffb765')
+      carry(g)
     except Exception:
       pass
   return g
@@ -1193,14 +1195,15 @@ def campfire(size=1.0, lit=True, at=(0, 0, 0), rot=None, on=0.0, seed=1):
   parts += [sphere(rnd.uniform(0.016, 0.030), at=(rnd.uniform(-0.16, 0.16), rnd.uniform(-0.16, 0.16), 0.035), detail=2, mat=make('glow', '#ff6a1f', glow=4), name='Ember') for _ in range(16)] if lit else []
   g = _whole('Campfire', parts, at, rot, on, size)
   if lit:
-    from .stage import light
+    from .stage import carry, light
     p = V(base.vec(at))
     if on is not None and not isinstance(on, (int, float)):
       p.z = base.level(on)
     for dx, dy, f in ((0, 0, 1.0), (0.09, 0.05, 0.66), (-0.09, 0.03, 0.70), (0.02, -0.09, 0.52)):
-      flame(at=tuple(p + V((dx, dy, 0.10)) * size), height=0.62 * f * size, width=0.26 * f * size)
+      flame(at=tuple(p + V((dx, dy, 0.10)) * size), height=0.62 * f * size, width=0.26 * f * size, parent=g)
     try:
       light('point', at=tuple(p + V((0, -0.05, 0.55)) * size), power=0.35, size=0.25 * size, color='#ff9a4a')
+      carry(g)
     except Exception:
       pass
   return g

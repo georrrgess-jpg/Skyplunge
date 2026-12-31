@@ -149,7 +149,9 @@ def sofa(width=2.0, color='#7d8f8a', at=(0, 0, 0), seats=2, mat='linen', legs='w
   for sx in (-1, 1):
     for sy in (-1, 1):
       out.append(cone(0.024, 0.15, at=(sx * (W / 2 - 0.12), sy * (D / 2 - 0.12), 0.075), mat=legs, rot=(180, 0, 0), tip=0.016))
-  return combine.group('Sofa', out, at=at, rot=rot)
+  g = combine.group('Sofa', out, at=at, rot=rot)
+  g['bob_seat'] = (0.0, -0.17, 0.53)  # “on the sofa” is there, and not on top of its back
+  return g
 
 
 def lamp(height=1.5, at=(0, 0, 0), kind='floor', color='#f3e8d2', metal='brass', on=None, lit=True):
@@ -162,6 +164,7 @@ def lamp(height=1.5, at=(0, 0, 0), kind='floor', color='#f3e8d2', metal='brass',
     lit and stage.light('point', at=b, power=0.0, size=0.1) and None
     if lit:
       stage.NOTE['extra'][-1:] = [('point', b, b + Vector((0, 0, -1)), 1.2, 0.12, '#ffd9a0')]
+      stage.carry(g)
     return g
   r = H * (0.13 if kind == 'floor' else 0.36)
   sh = H * (0.19 if kind == 'floor' else 0.42)
@@ -177,6 +180,7 @@ def lamp(height=1.5, at=(0, 0, 0), kind='floor', color='#f3e8d2', metal='brass',
   if lit:
     p = base.world(g).translation + Vector((0, 0, H - sh * 0.5))
     stage.NOTE['extra'].append(('point', p, p + Vector((0, 0, -1)), 0.55, 0.1, '#ffd9a0'))
+    stage.carry(g)
   return g
 
 
