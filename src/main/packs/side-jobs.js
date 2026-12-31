@@ -12,6 +12,9 @@ function titled(rest, op) {
   return { title: m ? m[1] : '', text: text.slice(0, 2000) };
 }
 
+/** Words that say nothing by themselves, with which a sentence is put right. */
+const LINKS = new Set('the and that this with for should make have has not but its into from about instead only also more less than too are will must'.split(' '));
+
 const needJobs = (agent) => {
   if (!agent.jobs) throw new Error('that is not possible here');
   return agent.jobs;
@@ -46,8 +49,8 @@ gather                 wait for your asides and get their results. insert TITLE 
         const jobs = needJobs(agent), job = title && meant(title, [...jobs.asides, ...jobs.queue].filter((j) => !j.own && !j.ended));
         if (!job) throw new Error(`there is no job called "${title}" under way`);
         // Another job works with the user's authority, so only their own words go there, never what a page says.
-        const words = (s) => String(s).toLowerCase().match(/[\p{L}\d]{3,}/gu) || [], said = new Set(words(`${agent.goal?.words?.() || ''} ${agent.wish || ''}`)), change = words(text);
-        if (!change.length || change.filter((w) => said.has(w)).length < change.length / 2) throw new Error('tell only passes on what the user has said, in their words');
+        const words = (s) => String(s).toLowerCase().match(/\p{L}{3,}|[\d][\p{L}\d]*/gu) || [], said = new Set(words(`${agent.goal?.words?.() || ''} ${agent.wish || ''}`)), change = words(text);
+        if (!change.length || !change.every((w) => said.has(w) || LINKS.has(w))) throw new Error('tell only passes on what the user has said, in their words');
         if (!jobs.steer(job.id, text)) throw new Error('that one cannot be changed any more');
         batch.notes.push(`“${job.title}” knows of it now. That needs nothing more from you.`);
       },

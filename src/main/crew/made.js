@@ -22,7 +22,7 @@ const IT_IN = /^((?:please )?(?:model|render|build|make|recreate|draw|design|scu
 /** Names that are plain only among other things to make: "a card for Leo" alone may be a letter, "flashcards" alone are for the study page. */
 const AMONG = [
   ['cards', /\b(?:flash ?cards|cloze cards|study cards)$/], ['music', /\b(?:sounds?|sound effects?|ring ?tones?|theme tunes?|music|melod(?:y|ies)|(?:piano|guitar|violin|orchestral|jazz|rock|techno|lo-?fi|acoustic|8-?bit|metal|reggae|christmas) (?:versions?|covers?|remix(?:es)?|pieces?|arrangements?)|intro music|audio logos?)$/],
-  ['picture', /\b(?:(?:birthday|greeting|christmas|valentine'?s?|thank[- ]you|anniversary|wedding|get[- ]well|place|name|gift|holiday|easter|mother'?s day|father'?s day) cards?|cards?|(?:timeline|title|cover|header|hero|front|background|promo) (?:pictures?|images?|graphics?)|timelines?|brochures?|certificates?|stickers?|menus?|tickets?|bookmarks?|badges?|coupons?|gift tags?|signs?|diagrams?|infographics?|illustrations?|templates?|(?!(?:web|website|interior|garden|room|game|level|sound|app|ui)\b)(?:[\w-]+ )+(?:pictures?|images?|graphics?|illustrations?|designs?|labels?|tags?)|pictures?|images?)$/],
+  ['picture', /\b(?:(?:birthday|greeting|christmas|valentine'?s?|thank[- ]you|anniversary|wedding|get[- ]well|place|name|gift|holiday|easter|mother'?s day|father'?s day) cards?|cards?|(?:timeline|title|cover|header|hero|front|background|promo) (?:pictures?|images?|graphics?)|timelines?|brochures?|leaflets?|handouts?|diplomas?|certificates?|stickers?|menus?|tickets?|bookmarks?|badges?|coupons?|gift tags?|signs?|diagrams?|infographics?|illustrations?|templates?|(?!(?:web|website|interior|garden|room|game|level|sound|app|ui)\b)(?:[\w-]+ )+(?:pictures?|images?|graphics?|illustrations?|designs?|labels?|tags?)|pictures?|images?)$/],
 ];
 const MAKING = /^(?:please )?(?:make|compose|create|build|design|draw|produce|generate|prepare|come up with|put together|do)(?: me| us)? (?:(?:an?|the|some|one|two|three|four|five|ten|twenty|\d+|my|our|another) )?/i;
 const among = (p) => {
@@ -65,6 +65,10 @@ const THING = new RegExp(`^(?:${A} \\S|(?:slides|lyrics|flash ?cards|subtitles|c
 const WRITING = new RegExp(`^${A} (?:(?!(?:of|for|about|on|with|in)\\b)[\\w-]+ ){0,4}?(?:essay|article|report|story|short story|poem|letter|e-?mail|summary|review|paragraph|text|speech|blog post|caption|description|script|paper|abstract|introduction|titles?|headlines?|slogan|rhyme|quiz|message|tagline|press release|show notes|list|check-?list|plan|agenda|schedule|itinerary|recipe|guide|idea)s?\\b`, 'i');
 const WRITE = /^(?:write|draft|compose)(?: me| us)? /i;
 const HOLDS = /\b(?:with|without|showing|including|includes|featuring|containing|that has|which has|who has|wearing|holding|between|both)\b/i;
+/** "With ten slides" says how long it is, and not what is on it. */
+const holds = (t) => HOLDS.test(t.replace(/\bwith (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty) (?:[\w-]+ )?(?:slides?|pages?|cards?|questions?|minutes?|verses?|bars?|scenes?)\b/gi, ' '));
+/** "A seating plan picture" is a picture. */
+const DRAWN = /\b(?:pictures?|images?|graphics?|posters?|cards?|covers?|diagrams?|banners?|logos?)$/i, wrote = (p) => WRITING.test(p) && !DRAWN.test(p.split(/ (?:about|on|of|for|with|in|from|that|which|to)\b/i)[0]);
 const NEW = /^(?:make|create|build|design|model|render|compose|produce|develop|write|draft|draw|animate|generate|prepare|record|code|program|put together|come up with)\b/i;
 
 // What is said in other words: of the things in one row "the render" can be the one that was called a model.
@@ -210,17 +214,17 @@ function pieces(text) {
     if (begins(p) || (!out.length && list.length > 2 && ASKED.test(p)) || INTO.test(p) || (!THING.test(p) && !!tool(p)) || ((NEW.test(p) || /^(?:3-?d[- ]?print|set|cut|clean up|edit|master|trim|plot|wire) /i.test(p)) && !!called(p))) { out.push({ text: p, next }); continue; }
     // "Find a gift for my dad, a card for him and a restaurant for Saturday": all of it is looked for.
     const sought = before && !next && THING.test(p) && !MADE_FROM.test(p) && SEEK.exec(before.text)?.[0];
-    if (sought && !HOLDS.test(before.text)) { out.push({ text: `${sought}${p}`, next }); continue; }
-    const named = THING.test(p) && (WRITING.test(p) ? `write ${p}` : called(`make ${p}`) || (films() && WITH.test(p) && FILMED.test(`make ${p}`)) ? `make ${p}` : '');
+    if (sought && !holds(before.text)) { out.push({ text: `${sought}${p}`, next }); continue; }
+    const named = THING.test(p) && (wrote(p) ? `write ${p}` : called(`make ${p}`) || (films() && WITH.test(p) && FILMED.test(`make ${p}`)) ? `make ${p}` : '');
     if (named) {
       const mine = called(named), same = mine && mine === was && SCENES.has(mine.slice(6)) && !words(headOf(p)).some((w) => words(headOf(before.text)).includes(w) && w.length > 2 && !EMPTY.has(w));
       // "A poster with a fox and a song on it": what stands in a list of what is on it is a part of it.
-      if (before && !same && !(HOLDS.test(before.text) && !/\bfor\b|\b(?:uses?|from|with|about|of|under) (?:it|them)\b/i.test(p) && !out.some((o) => namesOf(o).is.has(singular(/\b(?:from|with|of|under|using) (?:the|my|our) ([\w-]+)/i.exec(p)?.[1] || '-'))))) { out.push({ text: named, next }); continue; }
+      if (before && !same && !(holds(before.text) && !/\bfor\b|\b(?:uses?|from|with|about|of|under) (?:it|them)\b/i.test(p) && !out.some((o) => namesOf(o).is.has(singular(/\b(?:from|with|of|under|using) (?:the|my|our) ([\w-]+)/i.exec(p)?.[1] || '-'))))) { out.push({ text: named, next }); continue; }
       if (!before) { out.push({ text: named, next }); continue; }
       if (!same) before.doubt = true;
     // Beside a model a drawing or a parts list of it is another thing, and no object in the scene.
-    } else if (before && THING.test(p) && !HOLDS.test(before.text) && SCENES.has(was.slice(6)) && ON_PAPER.test(headOf(p).trim())) { out.push({ text: `make ${p}`, next }); continue;
-    } else if (before && THING.test(p) && !HOLDS.test(before.text) && !SCENES.has(was.slice(6))) before.doubt = true; // "a poster and a short trailer": who makes that is not known
+    } else if (before && THING.test(p) && !holds(before.text) && SCENES.has(was.slice(6)) && ON_PAPER.test(headOf(p).trim())) { out.push({ text: `make ${p}`, next }); continue;
+    } else if (before && THING.test(p) && !holds(before.text) && !SCENES.has(was.slice(6))) before.doubt = true; // "a poster and a short trailer": who makes that is not known
     if (!before) return [];
     before.text += joint + raw;
   }

@@ -115,7 +115,7 @@ function cut(text) {
 const FRONT = /\b(?:this(?! (?:year|month|week|weekend|morning|afternoon|evening|spring|summer|autumn|fall|winter|season)\b)|these(?! days\b)|here|(?:the|that|current|open) (?:document|page|sheet|slide|window|tab|form|cell(?! (?:cycles?|division|membranes?|biology|walls?|nucleus|theory|growth|phones?|counts?|structures?)\b)|text|picture|image|file|selection|screen|title|table|paragraph|column|row|button|field|box|link|list|inbox|e?mail|message))\b/i;
 /** Small things that everybody can look up, of which one word is the answer: what is "about it" afterwards is about the thing, and not about the answer. */
 const FACT = /\b(?:capital|population|height|age|size|currency|area|meaning|distance|exchange rate|birthday|founder|inventor)\b|\bhow (?:tall|old|big|far|long|deep|high|heavy|many people)\b/i;
-const TELL_FACT = /^tell me (?:the (?:capital|population|height|age|size|currency|area|meaning|distance|exchange rate|founder|inventor)|how (?:tall|old|big|far|long|deep|high|heavy|many people)|who (?:invented|wrote|won|discovered|painted|founded|built)|when (?:was|did|is|does))\b(?!.*\b(?:my|our|i|we)\b)/i;
+const TELL_FACT = /^tell me (?:the (?:capital|population|height|age|size|currency|area|meaning|distance|exchange rate|founder|inventor)|how (?:tall|old|big|far|long|deep|high|heavy|many people)|who (?:invented|wrote|won|discovered|painted|founded|built)|when (?:was|did|is|does)|(?:an?|some|one|two|three|five) (?:[\w-]+ )?(?:facts?|jokes?|riddles?))\b(?!.*\b(?:my|our|i|we)\b)/i;
 /** "Check the bus times to the airport" is on a page, "check my schedule" is not. */
 const TIMES = /^check (?:the |for )?(?!.*\b(?:my|our|calendar|inbox|mail)\b)(?:[\w-]+ ){0,3}?(?:times?|timetable|schedule|hours|prices?|rates?|scores?|results|departures|arrivals|traffic|availability)\b(?= (?:of|for|to|from|in|at|on) )/i;
 /** "Put the ingredients into a list": of the recipe that was looked for, which is not named again. */
@@ -148,7 +148,7 @@ const HANDS = /(?:^(?:(?:please|then|also|now) )*|\b(?:to|and|then|you|me) )(?:d
 /** "Write the text for the about page": the text that is meant is yet to be written. */
 const TO_WRITE = /^(?:write|draft|compose)(?: me| us)? (?:the|some) (?=(?:text|title|words|lyrics|copy|intro|introduction)s? (?:for|of|to|on|about)\b)/i, MAKES_IT = /^(?:make|create|design|build|prepare|produce)\b(?!.*\b(?:online|(?:on|from) the (?:web|internet))\b)/i;
 
-const OF_THEIRS = /\b(?:summary of|summari[sz]e|translate|proofread|review|rewrite|shorten|edit|reply to|answer) (?:my|our|his|her|the(?! (?:words?|phrase|expression|terms?|names?|saying) (?!(?:in|on|from|doc|file|that|here)\b)[\p{L}“"']| (?:latest |newest |main |recent )?(?:news|history|plot|rules|life|weather)\b))\b/iu;
+const OF_THEIRS = /\b(?:summary of|summari[sz]e|translate|proofread|review|rewrite|shorten|edit|reply to|answer) (?:my|our|his|her|the(?! (?:words?|phrase|expression|terms?|names?|saying) (?!(?:in|on|from|doc\w*|files?|that|here)\b)[\p{L}“"']| (?:latest |newest |main |recent )?(?:news|history|plot|rules|life|weather)\b))\b/iu;
 
 /** "The report" and "my letter" are theirs; "the French Revolution" is a thing that everybody knows. */
 const theirs = (p) => { const m = OF_THEIRS.exec(p); return !!m && !(/ the$/i.test(m[0]) && /^ \p{Lu}/u.test(p.slice(m.index + m[0].length))); };
@@ -162,7 +162,7 @@ function place(p) {
   // Written about something that he would have to read first. Where that is may be said: "the report in my documents folder".
   if (theirs(p)) return /\b(?:in|from|on) (?:my|the) (?:[\w-]+ )?(?:documents|downloads|desktop|pictures)\b(?: folder)?/i.test(p) ? 'pc' : '';
   if (MY_FILE.test(p) || NAMED_FILE.test(p)) return 'pc';
-  if (/^translate the (?:words?|phrase|expression|terms?|saying)\b/i.test(p)) return 'think'; // and not the program of that name
+  if (/^translate the (?:words?|phrase|expression|terms?|saying)\b(?! (?:doc\w*|files?)\b)/i.test(p)) return 'think'; // and not the program of that name
   if ((SKY.test(p) && LOOKUP.test(p)) || TELL_FACT.test(p)) return 'think';
   if (TIMES.test(p)) return 'web';
   if (/^check (?:which|if|whether|what|when|how)\b(?!.*\b(?:my|our|calendar|inbox|mail)\b)/i.test(p)) return 'web';
@@ -235,7 +235,8 @@ function wishes(text, { known = () => false, several = false } = {}) {
     // "The hotel" of a later part is the one of an earlier part.
     const nouns = (s) => (s.toLowerCase().match(/\p{L}{4,}/gu) || []).map((w) => w.replace(/s$/, ''));
     const known1 = new Map(looked.flatMap((x) => [...nouns(x.text), ...(BRINGS[x.text.split(' ')[0].toLowerCase()] || [])].map((w) => [w, x.n])));
-    const instruction = unquoted(p).replace(PLAIN_TIME, 'a').replace(ITSELF, 'a').replace(IT_DESK, 'the desk').replace(WHO_DOES, ' '), told = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' '))// "The weather in Rome" is no answer to "a hotel in Rome": a name says where, and points at nothing.
+    // "Find the cheapest white paint" is a search of its own; "find the cheapest" and "book the cheapest direct flight" go on from one.
+    const instruction = (LOOKUP.test(p) ? unquoted(p).replace(/\bthe (?:best|[\w-]+est) (?!ones? |of |among )(?=[\w-]+ [\w-])/gi, 'a ') : unquoted(p)).replace(PLAIN_TIME, 'a').replace(ITSELF, 'a').replace(IT_DESK, 'the desk').replace(WHO_DOES, ' '), told = [...instruction.toLowerCase().matchAll(/\bthe ((?:\p{L}+ ?){1,3})/gu)].flatMap((m) => m[1].trim().split(' '))// "The weather in Rome" is no answer to "a hotel in Rome": a name says where, and points at nothing.
       .filter((w) => !new RegExp(`(?:in|at|near|of|to|from|for|about|around) (?:the )?${w}`, 'i').exec(instruction)?.[0].match(/\p{Lu}\p{Ll}/u))
       .filter((w) => ![near, where].some((x) => x && x.toLowerCase().includes(w)));
     const again = told.map((w) => known1.get(w.replace(/s$/, ''))).find(Boolean);
@@ -268,6 +269,8 @@ function wishes(text, { known = () => false, several = false } = {}) {
     // "Write a letter, find three cafes and make a list of them": of the cafes.
     if (many && !all && LOOKUP.test(before?.text || '') && /\b(?:list|table|comparison|overview|chart|map) of (?:them|these|those|both)\b/i.test(instruction)) after = after.filter((n) => LOOKUP.test(parts[n - 1].text));
     if (!after.length && !alone && before && before === parts.at(-1) && ['web', 'think'].includes(before.kind) && OF_IT.test(instruction)) after = [before.n];
+    // "A birthday speech and a shorter version for a card": of the speech.
+    if (!after.length && !alone && before && before === parts.at(-1) && ['web', 'think'].includes(before.kind) && /^write an? (?:[\w-]+ )?versions?\b(?! of\b)/i.test(instruction)) after = [before.n];
     if (next && before && after.length && !after.includes(before.n)) after.push(before.n);
     // "Add it to the spreadsheet": to the one, and what was found after it was begun.
     if (again && !all && !alone && before && before.n !== again && !after.includes(before.n) && /^\S+ (?:it|them|that|those|both|everything)\b/i.test(instruction)) after.push(before.n);

@@ -44,7 +44,7 @@ function elliptic(text) {
 }
 
 // Things that are asked for by their names alone, and what is done to get one.
-const WRITTEN = /^(?:an?|the|my|some|two|three|\d) (?:(?!(?:of|for|about|on|with|to|from|in)\b)[\p{L}\d'-]+ ){0,4}?(?:lists?|messages?|notes?|letters?|e-?mails?|texts?|poems?|stor(?:y|ies)|speech(?:es)?|essays?|plans?|recipes?|schedules?|agendas?|scripts?|captions?|descriptions?|summar(?:y|ies)|names?|ideas?|slogans?|invitation text|toasts?|bios?|posts?)(?= |$)/iu;
+const WRITTEN = /^(?:an?|the|my|some|two|three|\d) (?:(?!(?:of|for|about|on|with|to|from|in)\b)[\p{L}\d'-]+ ){0,4}?(?:lists?|messages?|notes?|letters?|e-?mails?|texts?|poems?|stor(?:y|ies)|speech(?:es)?|essays?|plans?|recipes?|schedules?|agendas?|scripts?|captions?|descriptions?|summar(?:y|ies)|names?|ideas?|slogans?|invitation text|toasts?|bios?|posts?|versions?)(?= |$)/iu;
 const LOOKED = /^(?:the|a|some|my) (?:(?!(?:of|for|about|on|with|to|from|in)\b)[\p{L}\d'-]+ ){0,3}?(?:weather|forecast|prices?|scores?|news|opening hours|hours|address|phone number|rules|directions|times?|results|exchange rate|population|date|cost|restaurants?|hotels?|flights?|trains?|gifts?|videos?|tickets?)(?= |$)/iu;
 const VERBS = new RegExp(`^(?:${MAKING}|look|check|compare|research|translate|summari[sz]e|remind|set|tell|send|put|add|save|open|play|turn|sort|rename|zip|tidy|clean|email|text|call|order|buy|explain|show|give|start|come up|think of|work out|figure out|plan|what|who|when|where|how) `, 'i');
 const LISTED = /^((?:(?:please|ok(?:ay)?|so|hey|bob)[, ]+)*)(?:i(?:'d| would)? (?:need|want|like)(?: you to (?:do|make|get))?|(?:can|could) (?:i|you) (?:get|have|give me)|give me|get me|bring me)(?: (?:two|three|four|five|six|a few|several|some|these|the following|\d)(?: \w+)? (?:things|items|jobs|tasks|favou?rs))?(?: (?:please|for (?:me|tomorrow|today)))?\s*[:,-]?\s+(?=(?:an?|the|my|some|two|three)\b)/i;
@@ -74,11 +74,14 @@ function listed(text) {
 }
 
 /** "Write a poem about my cat, a short bio of me as a poet", "find a train to Ottawa, the opening hours of the museum": what stands there without a verb has the same one. */
-const SAME = new RegExp(`(${START}(?:write|draft|compose|find|look up|check|get)(?: me| us)? (?:(?!${VERBS.source.slice(1)})[^,;:.])*? (?:about|for|of|to|on|in|from) [^,;:.]*?)((?:,| and |, and )[^;:.]*)$`, 'i'), GOES = /^(?:an?|the) [^,]*? (?:about|for|of|to|in|at|near) \S/i;
+const SAME = new RegExp(`(${START}(?:write|draft|compose|find|look up|check|get)(?: me| us)? (?:(?!${VERBS.source.slice(1)})[^,;:.])*? (?:about|for|of|to|on|in|from) [^,;:.]*?)((?:,| and |, and )[^;:.]*)$`, 'i'), GOES = /^(?:an?|the) [^,]*? (?:about|for|of|to|in|at|near|with|that|which) \S/i;
 function same(text) {
   const m = SAME.exec(text);
   if (!m) return text;
   const looks = /(?:find|look up|check|get)(?: me| us)? (?!.*(?:^|[ ,])(?:write|draft|compose) )/i.test(m[1]), one = looks && /\bfind(?: me| us)? /i.test(m[1]) && !/\b(?:with|without|between|like|that|which|has|have)\b/i.test(m[1]);
+  // Nothing but things to be found, all said alike, is taken apart where that is known, see eachSought in ./wishes.js.
+  const items = m[2].split(/, and |, | and /).filter(Boolean);
+  if (looks && items.length > 1 && items.every((p) => /^(?:an?|some|two|three) /i.test(p))) return text;
   const fits = (p) => GOES.test(p) && (/^an? /i.test(p) && looks ? one : (looks ? LOOKED : WRITTEN).test(p)), verb = (p) => (!looks ? 'write' : /^an? /i.test(p) ? 'find' : 'look up');
   return m[1] === undefined ? text : text.slice(0, m.index) + m[1] + m[2].replace(/(, and |, | and )(?=(?:an?|the) )([^,]*?)(?=,| and |$)/gi, (all, joint, p) => (fits(p) ? `${joint}${verb(p)} ${p}` : all));
 }

@@ -292,6 +292,8 @@ module.exports = (ctx) => {
     return jobs.aside(text, { title, ...options, ...(kind === 'pc' ? { work, kind: 'pc' } : {}) });
   }
 
+  /** "Write a quiz with ten questions", "find a shop near there": about what, stands elsewhere in the wish. A part that says all of it costs no word more. */
+  const vague = ({ kind, text, after }) => ['web', 'think'].includes(kind) && !after.length && (/\b(?:his|her|hers|him|she|he|their|theirs|them|they|its|it|there|one|that|those|these)\b/i.test(text) || /^\w+(?: me| us)? the \w/i.test(text) || (/^(?:write|make|draft|create|prepare)\b/i.test(text) && !/ (?:about|on|of|for|to|from|in) \S/i.test(text)));
   let groups = Date.now(); // none of an earlier day is the same
   /** @param whole the wish as it was said, for those who make a part of it in a program and never see the rest */
   function dispatch(list, text, now, local = new Map(), of = 0, whole = '') {
@@ -302,7 +304,7 @@ module.exports = (ctx) => {
       const crafty = list.length > 1 && kinds.some(isCraft);
       for (const [i, p] of list.entries()) {
         const after = [...new Set(p.after.map((n) => made.get(n) || local.get(n)).filter(Boolean))];
-        made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.project && { project: p.project }), ...(p.carry && { carry: p.carry }), ...((crafty && isCraft(kinds[i]) || p.leans) && { context: short(whole || text, 600) }) }));
+        made.set(p.n, start({ ...p, kind: kinds[i] }, { after, group, now, ...(p.project && { project: p.project }), ...(p.carry && { carry: p.carry }), ...((crafty && isCraft(kinds[i]) || p.leans || (list.length > 1 && vague(p))) && { context: short(whole || text, 600) }) }));
       }
       return Object.assign([...new Set(made.values())], { of: made });
     });
