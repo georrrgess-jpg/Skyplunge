@@ -294,7 +294,7 @@ function jobs(tools) {
     }
     if (left.length) {
       const which = left.length === 1 ? `row ${left[0]} of “${ctx.doc.get('Name')}” has` : `rows ${left.sort((a, b) => a - b).slice(0, 6).join(', ')} of “${ctx.doc.get('Name')}” have`;
-const why = `${which} been changed since, so I left ${left.length === 1 ? 'it' : 'them'}`;
+      const why = `${which} been changed since, so I left ${left.length === 1 ? 'it' : 'them'}`;
       if (!out.length) throw new ComError('nothing', why);
       return { done: true, stays: why, note: `the other ${out.length === 1 ? 'row is' : `${out.length} rows are`} out of “${ctx.doc.get('Name')}” again` };
     }

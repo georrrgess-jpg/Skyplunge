@@ -37,11 +37,13 @@ const open = (lines) => lines.filter((l, i) => !isPersonal(l.text) && !(i && isP
 
 // "Dear Dana," and "Best regards" say nothing that a box asks for.
 const POLITE = /^\s*(?:dear|hello|hi|hey|sehr geehrte\p{L}*|liebe[rs]?|hallo|guten tag|chère?|bonjour|estimad\p{L}+|hola|gentile|egregio|geachte|beste|(?:kind |best |warm )?regards|best wishes|yours|sincerely|thanks?|thank you|many thanks|cheers|see you|mit freundlichen|viele gr[üu]|liebe gr[üu]|cordialement|saludos|cordiali saluti|met vriendelijke)(?!\p{L})[^\d]{0,40}$/iu;
+// A category or a remark is what the user makes of a paper. Where the paper does not name it with a label, no line of it does.
+const OWN = new Set(['category', 'note']);
 const seen = new WeakSet(), secret = new WeakMap(); // sources that were asked about; packet -> { id, keys }
 function unclear(plan, source) {
   const p = Plan.inner(plan), row = plan.rows[0];
   if (!p || !row || plan.rows.length !== 1 || seen.has(source)) return null;
-  const wanting = row.cells.filter((c) => c.state === 'empty' && c.by !== 'you' && !p.target.fields.find((f) => f.key === c.key)?.formula && c.label && !isPrivate(`${c.label}: `) && !isPersonal(c.label) && usual(p.target.fields.find((f) => f.key === c.key) || {}, p.target));
+  const wanting = row.cells.filter((c) => c.state === 'empty' && c.by !== 'you' && !p.target.fields.find((f) => f.key === c.key)?.formula && c.label && !isPrivate(`${c.label}: `) && !isPersonal(c.label) && !OWN.has(infoOf(c.label).role) && usual(p.target.fields.find((f) => f.key === c.key) || {}, p.target));
   if (!wanting.length) return null;
   const used = new Set(row.cells.flatMap((c) => [c.from?.quote, ...c.options.map((o) => o.from?.quote)]).filter(Boolean)), free = open(linesOf(source)).filter((l) => l.text.length > 1 && !POLITE.test(l.text) && !used.has(blot(l.text)));
   const wanted = wanting.filter((c) => free.some((l) => holds(c.type, l.text))).slice(0, FIELDS);

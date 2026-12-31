@@ -664,4 +664,12 @@ Three reviewers tried the finished feature with people's own words, odd papers a
 - Papers whose sums do not add up have "Open" first; "Put in 2 as printed" is the quiet button.
 - The bar says once that a value can be pressed, or said again.
 
+**After the last look** (`test/carry-unseen.test.js`, cases that nobody had listed)
+- "Total inkl. MwSt" is a total and "Total exkl. MwSt" a net, in whatever language the tax is named. Several rates of tax are added up when only their sum with the nets makes the total; the quote on the card names all of them.
+- A period ("from 20 July to 31 July", "20.–22. Juni 2026") is one row: `date` is its first day, `until` its last, and `note` holds the words of the paper. The calendar gets the first day, with the period in its notes. "On 5 and 12 June at 18:00" gives two rows with the same title and time.
+- A date in a letter is the letter's own only when a greeting follows or it is not in the future. A day that is over is one to look at when it goes into a calendar.
+- A sheet with a price for one and a sum for the line gets each where it belongs. A column for the currency is filled when the paper names exactly one.
+- The model is not asked for a category or a remark: no paper names them, and it was asked for 59 of the 86 test papers instead of 37.
+- "The invoice details" are the details of the invoice, in every sentence.
+
 **Left as it is**: a wish like "move it to the other sheet instead" after it has gone in, and "put it back in" after an undo, go to the model.
