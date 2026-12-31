@@ -30,6 +30,7 @@ const { REVIEW_AGAIN, unsuccessful } = require('../jobs');
 const packs = { office: require('../packs/office'), photoshop: require('../packs/photoshop'), disk: require('../packs/disk'), crew: require('../packs/crew') };
 
 const KEPT = 24; // cards of jobs that are over
+const BRIEF_MS = 86400e3; // so long one stays that did not work, or that left nothing to look at
 const MOVE_MS = 2600; // so long the user has to be at the mouse before the job makes room for them
 const SPLIT_MS = 15000;
 const LEANING = /^(?:(?:and|then|also|please) )*(?:loop|name|call|title|keep|make|save|export|render|colou?r|resize) (?:it|this|that|the (?:project|file|track|song|beat|loop))\b/i;
@@ -50,6 +51,8 @@ const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 const cutId = (j) => `cut-${j.id}-${j.at}`.slice(0, 80); // a card of a job that was cut off
+
+const CLEAR = /^(?:(?:please|bob|hey bob|ok(?:ay)?|can you|could you),? )*(?:clear|remove|delete|hide|clean up|tidy(?: up)?|get rid of|forget|dismiss)(?: away)? (?:all )?(?:(?:of )?(?:the|your|my|those|these) )?(?:(?:finished|completed|done|old|past|previous|failed|ended) (?:background )?(?:jobs?|tasks?|results?)|(?:background )?(?:jobs?|tasks?) (?:that|which) (?:are|have) (?:finished|over|done|completed|failed)|results? (?:in|from) the workshop|(?:the )?workshop)(?: (?:list|from the (?:list|workshop|bar)))?(?: please)?[.!]*$/i;
 
 module.exports = (ctx) => {
   const { app, agent, talk, home, input, settings } = ctx, { jobs } = talk;
@@ -800,7 +803,10 @@ module.exports = (ctx) => {
 
   /** Results stay from one day to the next, on this PC only. */
   let writing = Promise.resolve();
-  const recent = (p) => !temporary.has(p) && Number.isFinite(p.over) && p.over <= Date.now() && Date.now() - p.over < (settings.get('keepUndo') ?? 7) * 86400e3;
+  const recent = (p) => !temporary.has(p) && Number.isFinite(p.over) && p.over <= Date.now() && Date.now() - p.over < Math.min((settings.get('keepUndo') ?? 7) * 86400e3, slight(p) ? BRIEF_MS : Infinity);
+  // Those of this session that nobody will look for again leave by themselves.
+  const slight = (p) => !p.ready && (p.state !== 'done' || !p.book) && (p.state !== 'done' || (!p.show && !p.made && (!p.result || p.result === p.line)));
+  const sweep = () => { for (const p of past.filter((x) => slight(x) && Date.now() - x.over >= BRIEF_MS)) past.splice(past.indexOf(p), 1), frames.delete(p.id); };
   // Several jobs can settle together. Write the latest snapshot once per turn.
   let queued = false;
   function save() {
@@ -886,7 +892,7 @@ module.exports = (ctx) => {
     const one = list.length === 1 && past.find((p) => p.id === list[0].id), doc = one && (one.show?.documents.find((d) => d.file) || (one.show?.files.length === 1 && one.show.files[0].file && one.show.files[0]));
     // Writing with headings and rows are of use in their program; a letter too.
     const kept = one?.state === 'done' && !doc && (['report', 'letter'].includes(one.show?.type) || one.show?.table?.rows.length > 1) && ctx.listen ? (one.show.table && !['report', 'letter'].includes(one.show.type) ? 'Excel' : 'Word') : '';
-    const acts = [...(kept ? [{ label: `Open in ${kept}`, send: 'island:paper', data: one.id, said: 'Opening' }] : []), { label: 'See it all', send: 'island:home', data: 'crew' }, ...(doc ? [{ label: 'Open', send: 'island:open', data: doc.file }] : []), ...(one && undoable(one) ? [{ label: 'Undo', send: 'island:undo', data: one.book }] : [])];
+    const acts = [...(kept ? [{ label: `Open in ${kept}`, send: 'island:paper', data: one.id, said: 'Opening' }] : []), { label: 'See it all', send: 'island:home', data: one ? `crew#${one.id}` : 'crew' }, ...(doc ? [{ label: 'Open', send: 'island:open', data: doc.file }] : []), ...(one && undoable(one) ? [{ label: 'Undo', send: 'island:undo', data: one.book }] : [])];
     return { type: 'jobs', items, acts };
   };
   const undoable = (p) => {
@@ -916,6 +922,7 @@ module.exports = (ctx) => {
 
   let revision = 0;
   function view() {
+    sweep();
     // The approval belongs to its own job, even while the user is editing a different one.
     const owner = asking.open.find((q) => q.up && !q.answered)?.job || jobs.current || jobs.starting || jobs.rendering;
     const ask = agent.approval && owner ? { id: agent.approval.id, question: agent.approval.question, job: owner.id } : null;
@@ -1206,7 +1213,7 @@ module.exports = (ctx) => {
     if (p) handlers.save({ id: p.id, as: require('../crew/save').fitting(p.show || {}), show: true }).catch((e) => ctx.parts.web.say(e.message));
   });
   ctx.listen?.(() => ctx.windows().island, 'island:helper', ({ id, yes } = {}) => void asking.answer(id, yes === true));
-  const openPage = () => home?.open('crew');
+  const openPage = (id = '') => home?.open(id ? `crew#${id}` : 'crew');
 
   // --- by voice --------------------------------------------------------------------------------------------
   const mine = () => [...jobs.asides, ...jobs.queue];
@@ -1376,7 +1383,7 @@ module.exports = (ctx) => {
         // "The results" may be those of a match on the screen; the last thing that he told is certain.
         const p = said.name ? past.find((x) => x.state === 'done' && meant(said.name, [x])) : toSave(/^(?:results?|)$/.test(said.what) ? '' : said.what);
         return p ? { care: 'soon', run: async () => {
-          if (said.how === 'show') return openPage(), done('Here you go.');
+          if (said.how === 'show') return openPage(p.id), done('Here you go.');
           if (said.how === 'copy') return handlers.copy(p.id).then(() => done('Copied. Paste it anywhere.'), (e) => { if (!e.held) throw e; return done(e.message); });
           const days = Math.floor((Date.now() - p.over) / 86400e3), more = p.show?.type === 'report' ? gist(p.show).map((g) => g.text.replace(/[.…]*$/, '.')).filter((g) => !p.line.includes(g.slice(0, 30))).join(' ') : '';
           return done(`${days ? `${days === 1 ? 'A day' : `${days} days`} ago I found: ` : ''}${p.line}${more ? ` ${more}` : ''}`);
@@ -1390,6 +1397,16 @@ module.exports = (ctx) => {
     order: 14,
     brief: true,
     match: (text) => /^(?:please |bob,? )*(?:forget|delete|clear|reset) (?:how long (?:your|my|the) jobs (?:usually )?take|(?:the |your |my )?(?:learned )?job times)(?: please)?[.!]*$/i.test(text.trim()) ? { care: 'certain', run: async () => (pace.forget(), done('Forgotten. I’ll learn it afresh.')) } : null,
+  });
+  // "Clear the finished jobs": the list and nothing else, the files stay.
+  talk.use({
+    order: 14.0005,
+    brief: true,
+    match: (text) => CLEAR.test(text.trim().replace(/[‘’]/g, "'")) ? { care: 'certain', run: async () => {
+      const n = past.length;
+      if (n) handlers.clear(), changed();
+      return done(n ? 'Cleared. The files I made are still where they were.' : 'There are no finished jobs in the list.');
+    } } : null,
   });
   // "Go on with the jobs from before", also as a yes to his question after a start.
   talk.use({

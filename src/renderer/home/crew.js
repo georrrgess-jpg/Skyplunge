@@ -1,7 +1,7 @@
 // The page "Workshop": every job that is going on, as it goes on. Above, the large job as a line of stages with what was asked
 // meanwhile (crew-flow.js), as in the full view; each job has its own colour there and here. On the stage is the window that one of them works in, with
 // Bob at the very place where he presses and types; below it all of them, each with a small view of its own window, tied
-// together where one waits for another; and below those what they have brought (results.js).
+// together where one waits for another; and below those what they have brought (results.js), folded away, except for what waits for a last step of theirs.
 // Everything from windows and pages goes in as text or as a picture.
 import { ICONS } from '../icons.js';
 import { Bob } from '../bob.js';
@@ -463,8 +463,27 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
   }
 
   // --- putting it together --------------------------------------------------------------------------
-  const calmLine = h('div', { class: 'cw-line' }), brought = results(ui, { call, draw: (s) => draw(s), tried, studio: (name, data) => other('studio', name, data), go: leadTo }), clear = h('div', { class: 'cw-clear' }, ui.sure('Clear all results', 'The files I made stay where they are.', 'Clear them', () => ask('clear'), { kind: 'quiet' })), none = h('div', {}), title = h('h2', { class: 'h2' });
+  const cards = () => results(ui, { call, draw: (s) => draw(s), tried, studio: (name, data) => other('studio', name, data), go: leadTo });
+  const calmLine = h('div', { class: 'cw-line' }), wanting = cards(), brought = cards(), clear = h('div', { class: 'cw-clear' }, ui.sure('Clear finished jobs', 'The files I made stay where they are.', 'Clear them', () => ask('clear'), { kind: 'quiet' })), none = h('div', {}), title = h('h2', { class: 'h2' });
   const boardBox = h('section', { class: 'cw-all' }, title, board);
+  // What is over is only drawn once somebody opens it.
+  const overBox = ui.fold('Finished jobs', brought.el, clear), overSum = overBox.querySelector('summary');
+  overBox.classList.add('cw-over');
+  overBox.addEventListener('toggle', () => now && drawOver());
+  let ledTo = open || '';
+  function drawOver() {
+    const busy = new Set(now.jobs.map((j) => j.group).filter(Boolean)), list = now.past.filter((p) => !busy.has(p.group)), asks = list.filter((p) => p.ready), rest = list.filter((p) => !p.ready);
+    if (ledTo && rest.some((p) => p.id === ledTo)) overBox.open = true;
+    const bad = rest.filter((p) => p.state !== 'done').length;
+    wanting.draw(asks);
+    overBox.hidden = !rest.length;
+    overSum.replaceChildren(h('b', {}, `${rest.length} finished job${rest.length === 1 ? '' : 's'}`), h('small', {}, bad ? `${bad === rest.length ? 'None' : bad} of them ${bad === rest.length ? 'worked' : 'didn’t work'}` : ''));
+    if (!overBox.open) return;
+    brought.draw(rest);
+    const one = ledTo && brought.el.querySelector(`[data-id="${CSS.escape(ledTo)}"]`);
+    if (one) one.scrollIntoView({ block: 'center' });
+    ledTo = '';
+  }
 
   function top() {
     const { jobs, lanes, saved = 0 } = now;
@@ -552,9 +571,8 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
     boardBox.hidden = total < 2;
     title.textContent = previous ? `${total} jobs · ${state.jobs.length} still open` : `${total} jobs`;
     drawStage();
-    none.replaceChildren(...(state.jobs.length || state.past.length ? [] : [h('div', { class: 'cw-none' }, ...examples())]));
-    brought.draw(state.past, new Set(state.jobs.map((j) => j.group).filter(Boolean)));
-    clear.hidden = !state.past.length || state.jobs.length > 0;
+    none.replaceChildren(...(state.jobs.length || state.past.some((p) => p.ready) ? [] : [h('div', { class: 'cw-none' }, ...examples())]));
+    drawOver();
   }
 
   const examples = () => [
@@ -568,7 +586,7 @@ export async function mount(el, { call, on, ui, go: leadTo, open, ask: other }) 
       wish.focus();
     }))];
 
-  el.append(head('Workshop', 'Every job I am on, side by side, while you get on with your own work.'), desk, calmLine, left, flowing.el, stage, boardBox, none, brought.el, clear, slow);
+  el.append(head('Workshop', 'Every job I am on, side by side, while you get on with your own work.'), desk, calmLine, left, flowing.el, stage, boardBox, wanting.el, none, overBox, slow);
   on(draw);
   const resize = new ResizeObserver(() => now && (drawStage(), (wires.dataset.of = ''), drawBoard()));
   resize.observe(board);

@@ -84,7 +84,7 @@ test('the second job on a folder waits for the first, and says for what', async 
 });
 
 test('five wishes mixed: all end in a result, in one short telling, and in far less time than one after another', async (t) => {
-  const b = await bob(t), { jobs } = b.talk;
+  const b = await bob(t, { ends: 'all' }), { jobs } = b.talk;
   Object.assign(jobs.times, { together: 3000, near: 60, anew: 10 });
   const ms = 150, { create } = b.agent.socket;
   b.agent.socket.create = async (body, how) => {
@@ -149,7 +149,7 @@ test('what they agreed to may have happened, so a job with a yes in it is not ru
 });
 
 test('results wait while they speak or type, and in a call they are only shown', async (t) => {
-  const b = await bob(t), { jobs } = b.talk, voices = [];
+  const b = await bob(t, { ends: 'all' }), { jobs } = b.talk, voices = [];
   b.talk.on('caption', (c) => voices.push(c));
   jobs.times.typing = 400;
   const job = (n) => ({ id: n, title: n, text: n, line: `${n} is done.`, result: 'x', spent: {}, steps: [] });

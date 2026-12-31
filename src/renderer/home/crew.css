@@ -151,6 +151,9 @@
 .cw-scene.cw-sheet { gap: 9px; padding: 14px 16px; }
 .cw-clear { display: flex; align-items: center; justify-content: flex-end; margin: -8px 0 28px; }
 .cw-clear[hidden] { display: none; }
+.cw-over { margin-bottom: 30px; }
+.cw-over > summary small { margin-left: 10px; color: var(--dust); font-weight: var(--w-1, 400); }
+.cw-over .cw-clear { margin: 8px 0 0; }
 .cw-pick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px 4px; border-radius: var(--r-2); text-align: left; cursor: pointer; }
 .cw-pick:disabled { cursor: default; opacity: 1; }
 .cw-pick canvas { flex: none; margin: -4px 0; }

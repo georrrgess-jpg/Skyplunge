@@ -35,6 +35,7 @@ function make(root, { call, tried }) {
   const fits = () => { const W = asked.parentNode.clientWidth; return W > 620 ? Math.max(2, Math.min(MOST, Math.floor((W + GAP) / (least() + GAP)))) : MOST; }, least = () => LEAST * Math.min(1.5, ease().text);
   const tiles = new Map(), size = new ResizeObserver(() => state && (fits() === shown ? lay() : draw(state)));
   let all = null, clock = null, state = null, shown = 0;
+  const since = Date.now();
   size.observe(root);
   const does = {
     act: tried((id, action, value) => call('thread', { id, action, value })), job: tried((what, data) => call(what, data)), answer() {}, pick() {},
@@ -44,7 +45,7 @@ function make(root, { call, tried }) {
   function draw(now) {
     state = now;
     const byJob = Object.fromEntries((now.jobs || []).filter((j) => j.question).map((j) => [j.id, { question: j.step }]));
-    all = joined({ ...now, asks: byJob, now: Date.now() });
+    all = joined({ ...now, asks: byJob, now: Date.now(), since });
     const { questions } = all, main = now.main && all.main?.id === now.main ? all.main : null;
     all.main = main;
     root.hidden = !main && !questions.length;

@@ -85,6 +85,7 @@ module.exports = (ctx) => {
   });
   const runner = new Runner({
     list, agent, talk, settings, presence, notify, tell, costs, news,
+    ends: () => settings.get('ends'),
     holdNotice: (show) => ctx.parts?.movies?.hold?.(show),
     h12: () => !h24,
     chime: (kind) => {

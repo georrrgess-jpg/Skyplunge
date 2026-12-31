@@ -259,6 +259,7 @@ module.exports = (ctx, { times = {}, now = Date.now } = {}) => {
   const waited = new WeakSet(); // those that they had asked about, still when all is over and nobody asks any more
   /** What came of it is told when they are back, if they had asked for it. */
   jobs.away = (list) => list.some((j) => waited.has(same(j))) && !here();
+  jobs.waits = (job) => waited.has(same(job)); // they had asked about it, so its end is told, see crew/endings.js
   /** With a sound or a light in place of words: what came of it stands on the bar all the same. */
   jobs.calls = (list) => {
     const how = mode();

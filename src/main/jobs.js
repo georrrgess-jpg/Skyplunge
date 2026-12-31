@@ -22,6 +22,7 @@ const { claims, clash, byTurn, URGENT, LENGTH } = require('./crew/claims');
 const { given, handed } = require('./crew/given');
 const { Line, Beat } = require('./crew/line');
 const { telling } = require('./crew/telling');
+const { worthAWord } = require('./crew/endings');
 const { Pace, kindOf: paceOf, programOf, sizeOf, countOf, about: roughly } = require('./crew/pace');
 const { sureOf } = require('./self/sure');
 
@@ -1611,6 +1612,7 @@ class Jobs {
 
   /** What came of one job or of several, in one breath, when nobody talks or types. What comes in meanwhile is told along with it. */
   tellOf(jobs) {
+    jobs = this.aloud(jobs);
     if (!jobs.length) return;
     this.out.push(...jobs);
     if (this.saying) return;
@@ -1627,13 +1629,25 @@ class Jobs {
     say();
   }
 
+  /**
+   * Those of them that are worth a word, see crew/endings.js. The others end in silence: he only keeps in mind what came of
+   * them, so that "did it work?" has an answer, and the Workshop has the rest.
+   */
+  aloud(jobs) {
+    const how = this.talk.settings?.get('ends') || 'answers';
+    const say = jobs.filter((j) => worthAWord(j, { how, finished, waited: !!this.waits?.(j) })), still = jobs.filter((j) => !say.includes(j));
+    if (still.length) this.agent.remember('bob', `(Not said aloud, as they want no word about each job that ends: ${telling(this.sorted(still), { all: still, finished }).text})`);
+    for (const j of still) j.quiet = true;
+    return say;
+  }
+
   /** @param hushed it is shown and not spoken */
   speakOf(jobs, hushed = false) {
     const { agent, talk } = this;
     if (this.calls?.(jobs)) hushed = true; // with a sound or a light in place of words, as they like it
     const whole = (s) => `${s.replace(/[.\s]+$/, '')}${/[!?…]$/.test(s) ? '' : '.'}`;
     // Those that others went on from are not told one by one, and still they count.
-    const kin = [...new Set(jobs.map((j) => j.group).filter(Boolean))].flatMap((g) => this.kin(g)), all = kin.filter((j) => j.ended);
+    const kin = [...new Set(jobs.map((j) => j.group).filter(Boolean))].flatMap((g) => this.kin(g)).filter((j) => !j.quiet), all = kin.filter((j) => j.ended);
     const { text: told, title } = telling(jobs, { all: all.length ? all : jobs, open: kin.length - all.length, finished });
     const more = this.remark?.(jobs) || '', offer = (!agent.running && !hushed && !agent.offered && this.nextStep?.(jobs)) || null;
     const line = [more || offer ? whole(told) : told, more, offer?.question].filter(Boolean).join(' ');

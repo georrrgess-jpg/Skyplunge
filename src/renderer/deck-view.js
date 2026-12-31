@@ -13,7 +13,7 @@ import { startTips } from './tooltips.js';
 const api = window.bobApi, $ = (id) => document.getElementById(id), body = document.body, send = (name, data) => api.send(`deck:${name}`, data);
 const NS = 'http://www.w3.org/2000/svg', FEW = 10; // so many things besides the large job are shown
 const K = () => ease().text * (ease().typeface === 'easy' ? 1.06 : 1);
-let state = null, all = null, shown = false, flow = false, focus = '', shots = new Map(), clock = null, accent = '#FFB020', dragging = null, saidAt = null;
+let state = null, all = null, shown = false, flow = false, focus = '', shots = new Map(), clock = null, accent = '#FFB020', dragging = null, saidAt = null, since = 0;
 const tiles = new Map(), ties = new Map(), rows = new Map(); // by id: { thing, x, y, s, o }, lines, and those that wait
 
 // --- the large one -----------------------------------------------------------------------------------------
@@ -85,7 +85,7 @@ function sums() {
 /** In front stands the first that needs a yes. The large one has its question there as well. */
 function draw() {
   if (!state) return;
-  all = joined(state);
+  all = joined({ ...state, since });
   const { main, questions, beside, waits, needs } = all, first = needs[0] || null;
   drawMain();
   // Those that are long over make room for the rest.
@@ -392,6 +392,7 @@ api.on('settings', (s) => {
 api.on('deck:show', ({ focus: id, state: now }) => {
   focus = id || '';
   state = now;
+  since = Date.now();
   shown = true;
   opened = false;
   body.classList.add('shown');

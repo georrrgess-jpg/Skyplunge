@@ -146,7 +146,7 @@ test('what a job brought, by its kind', () => {
 
 // --- with the real session ----------------------------------------------------------------------
 test('several jobs of one wish are told in one go, with a card, and kept for the next day', async (t) => {
-  const r = await bob(t, { desk: orders() }), cards = [];
+  const r = await bob(t, { desk: orders(), ends: 'all' }), cards = [];
   r.talk.on('caption', (c) => c.kind === 'done' && cards.push(c));
   r.answers.push(
     { re: /The job: Fill in the first order/, replies: ['fill 1 Ada\ndone The order is filled in.'] },

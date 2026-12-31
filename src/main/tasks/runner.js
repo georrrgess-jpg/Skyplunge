@@ -6,6 +6,7 @@ const { kindOf } = require('./list');
 const { repeats, isOver, nextAfter, clockText, list: listed, MINUTE } = require('./when');
 const { toUrl } = require('../apps');
 const { unsuccessful } = require('../jobs');
+const { asksToBeTold } = require('../crew/endings');
 const { timeFor, yours, lower, isAlarm, isVerb, short, aloud, money } = require('./words');
 
 const ANNOUNCE_MS = 10000; // to say "not now"
@@ -620,7 +621,10 @@ class Runner extends EventEmitter {
     this.list.mark(job.id, patch);
     const seen = how === 'done' && this.news?.keep(t, { text, pages: job.pages, found: job.found });
     if (seen) this.list.mark(job.id, { seen });
-    if (this.presence() !== 'here' && ['done', 'failed', 'asked', 'unanswered'].includes(how)) {
+    // What needs them always reaches them. That one went as planned, or did not, is only told where that is what they want:
+    // a task that watches for something was set so that he speaks up.
+    const wants = ['asked', 'unanswered'].includes(how) || this.ends?.() === 'all' || (this.ends?.() !== 'none' && how === 'done' && (seen || asksToBeTold(t.prompt)));
+    if (this.presence() !== 'here' && wants) {
       const show = () => this.notify(how === 'done' ? t.title : `${t.title}: ${how === 'asked' ? 'Bob has a question' : 'not finished'}`, text || 'Done.', job.id);
       if (how !== 'done' || !this.holdNotice?.(show)) show();
     }

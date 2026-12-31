@@ -199,18 +199,22 @@ export function handovers(jobs) {
 }
 
 // --- everything at once ------------------------------------------------------------------------------------
+const ANSWER_MS = 5 * 60e3; // so long an answer stays in the full view
 const AS = { working: 'working', waiting: 'waiting', after: 'waiting', polite: 'waiting', resume: 'waiting', paused: 'waiting', asking: 'asking', yours: 'asking', answer: 'asking' };
 /**
  * What the full view and the Workshop show, out of the two lists there are: what he has going (threads) and what the jobs
  * know of themselves (jobs, see main/parts/crew.js). A job that stands only in the second is shown all the same.
+ * Jobs that were over before anybody looked are left out, they lie in the Workshop; and so are answers after a few minutes.
+ * @param since when the view was opened
  * @returns { main, stages, questions, beside, waits, needs }, each thing with `job`, what the job knows of itself, and `ask`, what it wants to know
  */
-export function joined({ threads = [], jobs = [], main: lead = '', plan = null, began = [], asks = {}, ask = null, now = Date.now() } = {}) {
+export function joined({ threads = [], jobs = [], main: lead = '', plan = null, began = [], asks = {}, ask = null, now = Date.now(), since = now } = {}) {
   const card = new Map(jobs.map((j) => [j.id, j])), known = new Set(threads.map((t) => t.id));
   const wants = (id) => (ask?.job === id ? { question: ask.question } : asks[id] ? { question: asks[id].question } : null);
   const all = [...threads, ...jobs.filter((j) => !known.has(j.id)).map((j) => ({ id: j.id, kind: 'job', title: j.title, state: AS[j.state] || 'working', text: '', note: j.step, progress: null, started: j.at || 0, ended: 0, cost: j.usd || 0, free: false, sources: [], parent: null, said: false, actions: ['stop'] }))]
     .map((t) => ({ ...t, job: card.get(t.id) || null, ask: wants(t.id), paused: card.get(t.id)?.state === 'paused' }))
-    .map((t) => (t.ask && !isOver(t) ? { ...t, state: 'asking' } : t));
+    .map((t) => (t.ask && !isOver(t) ? { ...t, state: 'asking' } : t))
+    .filter((t) => !isOver(t) || !t.ended || t.ended >= since || (t.kind === 'answer' && now - t.ended < ANSWER_MS));
   const work = all.filter((t) => t.kind === 'job'), first = mainOf(all, { id: lead }) || work.filter(isOver).find((t) => /^job/.test(t.id)) || null;
   const byTime = (a, b) => a.started - b.started || (a.id < b.id ? -1 : 1), place = new Map(jobs.map((j, i) => [j.id, i]));
   const waits = work.filter((t) => t !== first && t.state === 'waiting' && !t.paused).sort((a, b) => (place.get(a.id) ?? 99) - (place.get(b.id) ?? 99));

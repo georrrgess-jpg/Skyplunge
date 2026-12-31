@@ -219,19 +219,11 @@ function tick() {
   }, 1000);
 }
 
-const SAYS = { running: 'Now', waiting: 'Next', background: 'Under way', done: 'Done', failed: 'Didn’t work',
+const SAYS = { running: 'Now', waiting: 'Next', background: 'Under way',
   paused: 'Paused', attention: 'Needs you', resume: 'Ready to resume', blocked: 'Waiting' };
 const KIND = { web: 'globe', think: 'page', hands: 'hand', craft: 'studio' }; // anything else goes on in windows behind the others
-const RANK = { attention: -4, resume: -3, running: 0, background: 1, waiting: 2, failed: 3, paused: 4, blocked: 4, done: 5 };
+const RANK = { attention: -4, resume: -3, running: 0, background: 1, waiting: 2, paused: 4, blocked: 4 }, OVER = new Set(['done', 'failed']);
 const dropped = new Map(); // taken off by hand, until it is no longer told of
-const ends = { ids: new Set(), last: null }; // the jobs that have ended, and the one of them that did so last
-function noteEnds() {
-  const now = new Set(jobs.filter((j) => j.state === 'done' || j.state === 'failed').map((j) => j.id)), news = [...now].filter((id) => !ends.ids.has(id));
-  if (news.length) ends.last = news.at(-1);
-  if (news.length && plan) $('jobList').scrollTop = 0; // there it stands first; without a plan it does not, and the list stays where it is
-  ends.ids = now;
-  if (!now.has(ends.last)) ends.last = null; // it was tried again, or is gone from the list
-}
 // A row that is redrawn between press and release loses the click, and a job under way is told of again and again. So the list waits for the release.
 let pressed = false, owed = false, jobKey = '';
 addEventListener('pointerdown', (e) => (pressed = !!e.target?.closest?.('#jobList')));
@@ -239,13 +231,11 @@ for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () =
   pressed = false;
   if (owed) renderJobs(), render();
 }));
-function renderJobs(previous) {
+function renderJobs() {
   if (pressed) return void (owed = true);
   owed = false;
-  // The one he is doing is the plan above, if there is one. What is over stands below what goes on.
-  // Decisions come first. Under a plan there is room for two or three,
-  // so the most recent result and any failures follow immediately.
-  const rank = (j) => plan && j.id === ends.last ? -2 : plan && j.state === 'failed' ? -1 : RANK[jobStatus(j)] ?? 2;
+  // The one he is doing is the plan above, if there is one. Decisions come first.
+  const rank = (j) => RANK[jobStatus(j)] ?? 2;
   const list = jobs.filter((j) => !(plan && j.state === 'running')).sort((a, b) => rank(a) - rank(b));
   // A step can send several updates with only a new timestamp. Preserve the
   // keyboard and scroll position when nothing on the displayed list changed.
@@ -272,14 +262,8 @@ function renderJobs(previous) {
     const title = Object.assign(document.createElement('button'), { type: 'button', textContent: j.title, title: `Open “${j.title}” in Workshop` });
     title.className = 'title';
     title.dataset.job = String(j.id);
-    const doing = Object.assign(document.createElement('small'), { textContent: j.detail || '', className: known === 'failed' ? 'bad' : '' });
+    const doing = Object.assign(document.createElement('small'), { textContent: j.detail || '' });
     const when = document.createElement('em');
-    if (known === 'done' && ['running', 'background'].includes(previous?.get(j.id)) && !$('jobs').hidden && !calm()) {
-      li.classList.add('just-done');
-      when.onanimationend = when.onanimationcancel = (e) => {
-        if (e.target === when) li.classList.remove('just-done');
-      };
-    }
     if (known === 'paused') when.innerHTML = svg('pause');
     else if (known === 'resume') when.innerHTML = svg('play');
     else if (known !== 'waiting') when.append(sign({ running: 'now', background: 'now', attention: 'failed' }[known] || known));
@@ -288,9 +272,9 @@ function renderJobs(previous) {
     title.onclick = forAccount(() => bobApi.send('island:home', `crew#${j.id}`));
     li.dataset.kind = j.kind || 'hands';
     li.append(kind, title, when);
-    if (j.detail && !['done', 'paused', 'resume', 'attention'].includes(known)) li.append(doing);
-    const over = known === 'done' || known === 'failed', x = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', innerHTML: svg('close'), title: over ? 'Take it off the list' : 'Drop this job' });
-    x.setAttribute('aria-label', `${over ? 'Remove' : 'Drop'} “${j.title}”`);
+    if (j.detail && !['paused', 'resume', 'attention'].includes(known)) li.append(doing);
+    const x = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', innerHTML: svg('close'), title: 'Drop this job' });
+    x.setAttribute('aria-label', `Drop “${j.title}”`);
     x.dataset.job = String(j.id);
     x.onclick = forAccount(() => {
       // It is gone at once, whatever becomes of it elsewhere.
@@ -683,7 +667,7 @@ function render() {
   island.classList.toggle('lit', listening || busy || now < happyUntil);
 
   const live = !!transcript && (listening || (state === 'ready' && canHearNow()));
-  const watchable = !!plan || jobs.some((j) => !['done', 'failed'].includes(j.state));
+  const watchable = !!plan || jobs.length > 0;
   const available = watchable && state !== 'off';
   if (!available) following = false;
   else if (!wasWatchable) following = appearance.follow;
@@ -1240,10 +1224,9 @@ bobApi.on('jobs', ({ items = [], ring: left = null } = {}) => {
   ring = left;
   renderLeft();
   const was = new Map(jobs.map((j) => [j.id, j.state]));
-  jobs = items.filter((j) => !dropped.has(j.id));
+  jobs = items.filter((j) => !dropped.has(j.id) && !OVER.has(j.state)); // what is over is in the Workshop, and not in the way here
   for (const [id, at] of dropped) if (performance.now() - at > 15e3 && !items.some((j) => j.id === id)) dropped.delete(id); // one that is being stopped may be told of once more
-  noteEnds();
-  renderJobs(was); // also when there is none left, or the last one would stay on the bar for good
+  renderJobs(); // also when there is none left, or the last one would stay on the bar for good
   // A job that joins the queue is shown for a moment, so that you know he heard you.
   if (jobs.length > 1 && jobs.some((j) => !was.has(j.id))) {
     jobsUntil = performance.now() + 2800;

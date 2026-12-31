@@ -1,6 +1,6 @@
 // What hangs from the bar while he does several things: each question that is asked meanwhile, and each job beside the
 // large one, is a small Bob of its own colour on a fine thread. He is seen thinking, looking or searching, and when he is
-// done his glass opens into a card with the answer. Cards lie on one another like cards in a hand, the newest in front;
+// done his glass opens into a card with the answer. A job that is over opens none: it goes up into the bar and lies in the Workshop. Cards lie on one another like cards in a hand, the newest in front;
 // a pointer on them, or the keyboard in them, lays them side by side. Once read, a card folds itself into a small counter,
 // from which it can be fetched back. All of it moves on real springs, which take on a new goal with the speed they have,
 // and all of it is drawn by one loop that ends as soon as everything stands still. Nothing at all runs without threads.
@@ -162,6 +162,7 @@ export function strip(host) {
     for (const t of [...list].reverse()) {
       let one = all.get(t.id), came = false;
       const mine = t === main || t.state === 'waiting'; // the bar shows the large one, and what only waits is seen in the full view
+      if (one ? one.as === 'gone' : isOver(t) && t.kind === 'job') continue;
       if (!one) {
         if (mine) continue;
         if (isOver(t) && (led.has(t.id) || now - t.ended > LONG_AGO)) { // the bar itself says how the large one went
@@ -179,6 +180,10 @@ export function strip(host) {
       }
       const was = one.t, news = was !== t && (was.state !== t.state || was.note !== t.note);
       one.t = t;
+      if (one.as === 'card' && isOver(t) && t.kind === 'job' && !one.pinned) {
+        go(one);
+        continue;
+      }
       if (one.as === 'folded') {
         if (needsYou(t)) unfold(one);
         else if (!isOver(t) && isOver(was)) all.delete(one.id), one.el && (all.set(one.id, one), go(one)); // tried again: it hangs there anew
@@ -503,8 +508,9 @@ export function strip(host) {
       const left = (calm() ? 60 : HAPPY_MS) - (now - one.doneAt);
       if (left > 0) wait.push(left);
       else {
-        become(one, 'card');
-        if (calmly) fold(one);
+        if (one.t.kind === 'job') go(one);
+        else become(one, 'card');
+        if (calmly && one.as === 'card') fold(one);
         changed = true;
       }
     }

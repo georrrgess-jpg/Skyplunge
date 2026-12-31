@@ -72,7 +72,7 @@ test('the steps of a job itself count for more with every one, and a rise says w
 
 /** Bob with the part, some jobs behind him, and an evening's news of what he says and shows. */
 async function timed(t, { kept = {}, idle = 10000 } = {}) {
-  const b = await bob(t), { settings } = b.agent, { get } = settings, values = {};
+  const b = await bob(t, { ends: 'all' }), { settings } = b.agent, { get } = settings, values = {};
   settings.get = (k) => (k in values ? values[k] : ['callMe', 'askOverMinutes', 'askOverCents', 'sayTimes'].includes(k) ? undefined : get(k));
   b.talk.on('prefer', (p) => Object.assign(values, p));
   b.input.userIdleFor = () => b.still;

@@ -85,7 +85,7 @@ test('a total is only written when the figures can be added up for certain', () 
 });
 
 test('“compare them in a sheet” is a file without the model, with every row and link, and it can be opened', async (t) => {
-  const b = await bob(t);
+  const b = await bob(t, { ends: 'all' });
   b.answers.push({ re: /three hotels in Rome/, replies: [`done Three hotels, from 80 dollars.\n${HOTELS}`] });
   b.talk.submit('Find three hotels in Rome and compare them in a sheet');
   await until(() => !b.talk.jobs.busy && b.crew.past.length === 2);
@@ -192,7 +192,7 @@ test('a helper that has pressed something is not sent a second time', async (t) 
 });
 
 test('what could not begin because of another job is told along with that one, and the rest goes on', async (t) => {
-  const b = await bob(t), { jobs } = b.talk;
+  const b = await bob(t, { ends: 'all' }), { jobs } = b.talk;
   jobs.times.anew = 1;
   b.answers.push({ re: /hotels in Rome/, replies: ['done I couldn’t get in there.', 'done I couldn’t get in there either.'] }, { re: /poem/, replies: ['The poem is ready.\n\nRain falls on the roof.'] });
   const find = b.crew.start({ kind: 'web', title: 'Hotels', text: 'Find three hotels in Rome' }, { group: 7 });

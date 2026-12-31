@@ -89,7 +89,7 @@ test('what hangs there keeps its words as long as there is room, and then only t
 test('the whole minute: the large job leads, each thing is in one place, and what needs a yes is found', async () => {
   const { joined } = await code;
   for (let s = 0.2; s < 62; s += 0.4) {
-    const m = minute(s, { at0: 0 }), all = joined({ ...m, main: 'job-1', began: [0], asks: s >= 26 && s < 33 ? { 'side-4': { question: 'May I?' } } : {}, now: s * 1000 });
+    const m = minute(s, { at0: 0 }), all = joined({ ...m, main: 'job-1', began: [0], asks: s >= 26 && s < 33 ? { 'side-4': { question: 'May I?' } } : {}, now: s * 1000, since: 0 });
     const ids = [all.main, ...all.questions, ...all.beside, ...all.waits].filter(Boolean).map((t) => t.id);
     assert.equal(new Set(ids).size, ids.length, `twice at ${s}`);
     assert.equal(ids.length, new Set([...m.threads, ...m.jobs].map((t) => t.id)).size, `one is missing at ${s}`);

@@ -32,6 +32,7 @@ const DEFAULTS = {
   aidesPrefer: {}, // which AI they want for what: { writing: 'claude' }
   quicker: false, // count which buttons with keys of their own are pressed, and show the keys; see parts/quicker.js
   callMe: 'word', // how he tells that a job is done: 'word', 'sound' or 'light'; see parts/times.js
+  ends: 'answers', // whether he says that a background job is over: 'answers' (only what they asked to know, and what needs them), 'all' or 'none'; see crew/endings.js
   askOverMinutes: 0, askOverCents: 0, // above this he waits for a yes before a job, 0 never
   sayTimes: false, // say before a long job how long it will take, without being asked
   learning: true, // what they correct is kept, on this PC, and done right the next time

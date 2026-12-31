@@ -84,6 +84,7 @@ module.exports = (ctx) => {
   });
   let news = [], soon = null;
   rules.on('did', (rule, run) => {
+    if (ctx.settings.get('ends') !== 'all') return; // it stands on the page; see crew/endings.js
     news.push({ rule, run });
     soon ||= setTimeout(() => {
       const [{ rule: r, run: u }] = news, n = news.length;
