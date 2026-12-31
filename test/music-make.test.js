@@ -152,6 +152,8 @@ test('“make a trap beat”, then “without the bells”, then “put it into 
   assert.ok(!three.used && ['Bell.flac', 'Kick.flac'].every((n) => three.files.some((f) => f.path.endsWith(path.join('Stems v3', n)) && fs.existsSync(f.path))), three.files.map((f) => f.path).join());
   await b.ctx.shell.openPath(three.folder);
   assert.ok(craft.get(two.id).used, 'however it is opened');
+  assert.match(String((await b.talk.submit('clean up the old versions of my beat')) || b.captions.at(-1)), /./);
+  assert.ok(!b.agent.approval && two.files.every((f) => !f.again || fs.existsSync(f.path)), 'what was opened is not even asked about');
   const data = path.join(b.dir, 'Image-Line', 'FL Studio');
   fs.mkdirSync(data, { recursive: true });
   const said = b.talk.submit('put it into FL Studio');

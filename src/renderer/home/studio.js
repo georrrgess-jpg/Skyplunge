@@ -353,7 +353,6 @@ export async function mount(el, { call, on, ui, go, ask, detail = () => {}, open
       files.length > few ? ui.fold(`${files.length - few} more files`, h('div', { class: 'card' }, ...files.slice(few))) : null,
       p.sheet ? ui.section('How I looked it over', { text: 'What I check before I call it finished: the parts, how loud it is, and the tones.' }, h('div', { class: 'st-sheet' }, photo({ id: p.id, v: `${p.version}:${p.at}`, sheet: true }, p.kind, 'The song as curves and bars'))) : null,
       older.length ? ui.fold(`Earlier versions (${older.length})`, h('div', { class: 'card' }, ...older)) : null,
-      p.gone ? h('p', { class: 'st-brief' }, p.gone) : null,
       ui.fold('What you asked for', h('div', { class: 'card k-free' }, h('p', { class: 'st-brief' }, p.brief), p.request !== p.brief ? h('p', { class: 'st-brief' }, p.request) : null)),
       h('div', { class: 'acts st-foot' }, button('Forget it', tried(async () => {
         const made = await call('forget', p.id);

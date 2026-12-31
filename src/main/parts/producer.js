@@ -25,6 +25,7 @@ const INTO = [
   { key: 'project', ext: '.dawproject', name: 'Cubase', said: /\bcubase\b/ },
 ];
 const BRING = /^(?:open|put|bring|send|take|import|load|move|drop|get|show|transfer|continue|go on)\b/;
+const CLEAN = /^(?:clean up|tidy up|clear out|delete|remove|get rid of|throw away) (?:all |all of )?(?:the |my )?(?:old|older|earlier|previous) (?:versions?|stems|tracks) of\b/;
 const THIS = /\b(?:it|this|that|them|the (?:beat|song|track|music|loop|stems|midi|project|melody|notes|piece))\b/;
 const ASKS = /^(?:what|which|how|tell me|find(?: out)?|detect|analy[sz]e|explain|read|check|listen to|look at|describe)\b/;
 const ABOUT = /\b(?:key|tempo|bpm|chords?|notes|scale|fast|in (?:this|that|the|my)|explain|analy[sz]e|describe|listen|read|look)\b/;
@@ -78,6 +79,16 @@ module.exports = (ctx) => {
       return into;
     } catch (e) { console.error('Stems for BandLab:', e.message); return ''; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
+  /** “Clean up the old versions of my beat”: nothing of a song goes without this order and a yes. */
+  async function cleanUp(p) {
+    const { craft } = ctx.parts, { spare, kept } = craft.spare(p.id), of = (list) => `version${list.length > 1 ? `s ${list.slice(0, -1).join(', ')} and` : ''} ${list.at(-1)}`, mb = Math.max(1, Math.round(spare.reduce((a, s) => a + s.size, 0) / 1048576));
+    const left = kept.length ? ` I’m leaving ${of(kept)}, as another program may be using ${kept.length > 1 ? 'them' : 'it'}.` : '';
+    if (!spare.length) return `There is nothing to clean up in “${p.title}”.${left}`;
+    const all = spare.map((s) => s.version), { yes } = await agent.consent(`May I delete the separate tracks, the WAV and the REAPER project of ${of(all)} of “${p.title}”? That frees ${mb} MB. If you dragged them into a music program yourself, they would be missing there.`);
+    if (!yes) return 'Then everything stays.';
+    const went = craft.sweep(p.id, all);
+    return went.length ? `Done. ${of(went).replace(/^v/, 'V')} of “${p.title}” can be made again: say “bring back version ${went.at(-1)}”.${went.length < all.length ? ' Another program is holding the rest.' : ''}${left}` : 'Another program is holding those files, so I left them.';
+  }
   const tempoOf = (p) => /[\d.]+/.exec(p.facts?.tempo || '')?.[0] || 'the one on the sheet';
 
   /** FL reads scripts for its piano roll from one folder in Documents; putting one there is a change to FL, so it is asked first. */
@@ -111,6 +122,10 @@ module.exports = (ctx) => {
       const s = plain(text), name = fileIn(text);
       if (name && /\.(?:wav|wave|midi?|mp3|m4a|flac|ogg)$/i.test(name) && ASKS.test(s) && ABOUT.test(s) && !/\b(?:make|create|turn|build|produce|beat (?:that|to|for))\b|\bkey (?:points|facts|ideas|words|people|takeaways|messages)\b|\b(?:summar|transcri|translat|say|says|said|spoken|speak)/.test(s)) return { care: 'certain', run: async () => ({ answer: await tellOf(name) }) };
       if (!name && !last() && HEARD.test(s) && wants(text) && (/\b(?:humming|whistling|beat ?boxing|hummed)\b/.test(s) || (ASKS.test(s) && ABOUT.test(s)))) return { care: 'certain', run: async () => ({ answer: 'Which file is it? Say it again with its name, such as “hum.wav”. I can listen to recordings and MIDI files.' }) };
+      if (CLEAN.test(s)) {
+        const songs = (ctx.parts.craft?.list() || []).filter((x) => x.tool === 'music'), p = songs.find((x) => x.title.length > 3 && s.includes(plain(x.title))) || (/\b(?:beat|song|track|music|stems)\b/.test(s) && songs[0]);
+        if (p) return { care: 'certain', run: async () => ({ answer: await cleanUp(p) }) };
+      }
       if (!BRING.test(s) || !THIS.test(s) || name) return null;
       const to = INTO.find((x) => x.said.test(s)), p = to && last();
       return p ? { care: 'certain', run: async () => ({ answer: await bring(p, to) }) } : null;

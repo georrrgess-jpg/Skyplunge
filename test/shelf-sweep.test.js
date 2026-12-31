@@ -1,5 +1,5 @@
 'use strict';
-// The large files of an old version go only where nobody can miss them. A project in FL Studio or Live that has lost its sounds is
+// The large files of old versions go only when the user asks, and even then only where nobody can miss them. A project in FL Studio or Live that has lost its sounds is
 // far worse than a full disk, so each reason to keep them has a test.
 require('./own-home');
 const { test } = require('node:test');
@@ -10,6 +10,7 @@ const path = require('path');
 const { Shelf } = require('../src/main/craft/shelf');
 
 const DAY = 864e5;
+const ask = (s) => s.shelf.sweep(s.one.id, s.shelf.spare(s.one.id).spare.map((v) => v.version));
 /** A shelf with a clock of its own; `next` hands over one more version of a song. */
 async function song(t, again = true) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-sweep-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
@@ -26,27 +27,28 @@ async function song(t, again = true) {
   return s;
 }
 
-test('what nobody has used goes after two newer versions and a day, and it is said how to have it again', async (t) => {
-  const s = await song(t);
-  await s.next(); assert.ok(s.there(), 'one newer version is not enough'); assert.equal(s.shelf.goneOf(s.one.id), '');
-  await s.next(); assert.ok(!fs.existsSync(s.kick) && !fs.existsSync(path.dirname(s.kick)) && !fs.existsSync(path.join(s.one.folder, 'Night.wav')));
-  assert.ok(fs.readFileSync(path.join(s.one.folder, 'Night.flac'), 'utf8') === 'Night.flac of 1' && fs.existsSync(path.join(s.one.folder, 'Earlier versions', 'Night v1.mid')), 'the small ones stay');
-  assert.ok(fs.existsSync(path.join(s.one.folder, 'Stems v2', 'Kick.flac')) && fs.existsSync(path.join(s.one.folder, 'Stems v3', 'Kick.flac')));
-  assert.equal(s.shelf.goneOf(s.one.id), 'The separate tracks of version 1 can be made again: say “bring back version 1”.');
-  assert.equal(s.shelf.versionOf(s.one.id, 1).source, '1');
+test('nothing ever goes by itself', async (t) => { const s = await song(t); for (let i = 0; i < 5; i++) await s.next(30 * DAY); assert.ok(s.there() && fs.existsSync(path.join(s.one.folder, 'Stems v5', 'Kick.flac'))); });
+test('when it is asked for, the large files of the earlier versions go, and those of the newest and all small ones stay', async (t) => {
+  const s = await song(t); await s.next(); await s.next();
+  const { spare, kept } = s.shelf.spare(s.one.id);
+  assert.deepEqual([spare.map((v) => v.version), kept, spare[0].size], [[1, 2], [], 'Night.wav of 1Kick.flac of 1'.length]);
+  assert.deepEqual(ask(s), [1, 2]);
+  assert.ok(!fs.existsSync(path.dirname(s.kick)) && !fs.existsSync(path.join(s.one.folder, 'Night.wav')) && !fs.existsSync(path.join(s.one.folder, 'Stems v2')));
+  assert.ok(fs.existsSync(path.join(s.one.folder, 'Night.flac')) && fs.existsSync(path.join(s.one.folder, 'Earlier versions', 'Night v1.mid')) && fs.existsSync(path.join(s.one.folder, 'Stems v3', 'Kick.flac')));
+  assert.equal(s.shelf.versionOf(s.one.id, 1).source, '1', 'it can be made again');
+  assert.deepEqual(s.shelf.spare(s.one.id), { spare: [], kept: [] });
 });
-test('nothing goes within a day', async (t) => { const s = await song(t); await s.next(6e4); await s.next(DAY - 12e4); assert.ok(s.there()); });
 for (const [why, what] of Object.entries({ 'its file was opened': (s) => s.kick, 'its folder was shown': (s) => s.one.folder, 'the folder above was opened': (s) => path.dirname(s.one.folder), 'it was put into a program or handed on': (s) => s.one.id })) {
-  test(`it stays for good when ${why}`, async (t) => { const s = await song(t); s.shelf.use(what(s)); for (let i = 0; i < 4; i++) await s.next(); assert.ok(s.there()); });
+  test(`it stays for good when ${why}`, async (t) => { const s = await song(t); s.shelf.use(what(s)); for (let i = 0; i < 4; i++) await s.next(); ask(s); assert.ok(s.there()); assert.ok(s.shelf.spare(s.one.id).kept.includes(1)); });
 }
-test('it stays when it was opened only after a newer version was there', async (t) => { const s = await song(t); await s.next(); s.shelf.use(s.kick); await s.next(); await s.next(); assert.ok(s.there()); });
-test('something else that was opened does not count', async (t) => { const s = await song(t); s.shelf.use(`${s.one.folder} 2`); await s.next(); await s.next(); assert.ok(!s.there()); });
-test('it stays when one file of it was changed', async (t) => { const s = await song(t); fs.appendFileSync(path.join(s.one.folder, 'Night.flac'), 'x'); await s.next(); await s.next(); assert.ok(s.there()); });
-test('it stays when a program has laid something beside the stems', async (t) => { const s = await song(t); fs.writeFileSync(`${s.kick}.asd`, 'x'); await s.next(); await s.next(); assert.ok(s.there()); });
+test('it stays when it was opened only after a newer version was there', async (t) => { const s = await song(t); await s.next(); s.shelf.use(s.kick); await s.next(); await s.next(); ask(s); assert.ok(s.there()); assert.ok(s.shelf.spare(s.one.id).kept.includes(1)); });
+test('something else that was opened does not count', async (t) => { const s = await song(t); s.shelf.use(`${s.one.folder} 2`); await s.next(); await s.next(); ask(s); assert.ok(!s.there()); });
+test('it stays when one file of it was changed', async (t) => { const s = await song(t); fs.appendFileSync(path.join(s.one.folder, 'Night.flac'), 'x'); await s.next(); await s.next(); ask(s); assert.ok(s.there()); assert.ok(s.shelf.spare(s.one.id).kept.includes(1)); });
+test('it stays when a program has laid something beside the stems', async (t) => { const s = await song(t); fs.writeFileSync(`${s.kick}.asd`, 'x'); await s.next(); await s.next(); ask(s); assert.ok(s.there()); assert.ok(s.shelf.spare(s.one.id).kept.includes(1)); });
 test('it stays, without a word, while another program holds a file of it', async (t) => {
   const s = await song(t), { openSync } = fs, said = t.mock.method(console, 'error', () => {});
   await s.next(); fs.openSync = (f, ...more) => { if (f === s.kick) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return openSync(f, ...more); };
-  try { await s.next(); } finally { fs.openSync = openSync; }
-  assert.ok(s.there()); assert.equal(said.mock.callCount(), 0); assert.equal(s.shelf.goneOf(s.one.id), '');
+  await s.next(); try { assert.deepEqual(ask(s), [2]); } finally { fs.openSync = openSync; }
+  assert.ok(s.there()); assert.equal(said.mock.callCount(), 0);
 });
-test('it stays when it can not be made again', async (t) => { const s = await song(t, false); for (let i = 0; i < 3; i++) await s.next(); assert.ok(s.there()); });
+test('it stays when it can not be made again', async (t) => { const s = await song(t, false); for (let i = 0; i < 3; i++) await s.next(); ask(s); assert.ok(s.there()); });

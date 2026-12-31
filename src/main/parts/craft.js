@@ -273,7 +273,7 @@ module.exports = (ctx) => {
     const untried = (made.tells || []).map((t) => /^[^.]+\./.exec(t)?.[0] || '').find((t) => UNTRIED.test(t)) || '';
     return [`${line} It’s in Documents, in Bob\\${path.basename(entry.folder)}.${untried && ` ${untried}`}`, `**${entry.title}**${tool.find ? `, made with ${tool.name}` : ''}${entry.version > 1 ? `, version ${entry.version}` : ''}\n${entry.files.slice(0, SHOWN).map((f) => `- ${path.relative(entry.folder, f.path)}${f.what ? `: ${f.what}` : ''}`).join('\n')}${entry.files.length > SHOWN ? `\n- and ${entry.files.length - SHOWN} more` : ''}`,
       facts && `Measured: ${facts}.`, ctx.parts.critic?.of(entry.id) ? ctx.parts.critic.course(entry.id) : made.turns ? `I looked it over ${made.turns === 1 ? 'once' : `${made.turns} times`}${made.score !== null && made.score !== undefined ? ` and give it ${made.score} out of 10` : ''}.` : '',
-      shelf.goneOf(entry.id), ...(made.tells || []), made.findings?.length ? `Still not perfect: ${made.findings.slice(0, 3).join('; ')}.` : ''].filter(Boolean).join('\n\n');
+      ...(made.tells || []), made.findings?.length ? `Still not perfect: ${made.findings.slice(0, 3).join('; ')}.` : ''].filter(Boolean).join('\n\n');
   }
 
   /**
@@ -475,6 +475,6 @@ module.exports = (ctx) => {
     },
   });
 
-  const api = { canMake, start, begin, fits, helping, bring, asJob, open, last, tools: () => craft.here(), list: () => shelf.list(), use: (what) => shelf.use(what), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
+  const api = { canMake, start, begin, fits, helping, bring, asJob, open, last, tools: () => craft.here(), list: () => shelf.list(), use: (what) => shelf.use(what), spare: (id) => shelf.spare(id), sweep: (id, versions) => shelf.sweep(id, versions), get: (id) => shelf.get(id), drop: (id) => { ctx.parts.critic?.drop(id); return studio.drop(id); }, traces: () => traces.list(settings.get('craftOk') || []), dropTrace, craft, shelf, sparing, studio };
   return api;
 };

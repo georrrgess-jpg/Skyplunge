@@ -121,7 +121,7 @@ async function make({ source, title, options = {}, dir, project = null, signal, 
   if (give.stems || give.projects) for (const s of stems) files.push({ path: s.path, what: s.sound, folder });
   if (!give.mix) files.sort((a, b) => !!b.folder - !!a.folder);
   // These stay in their places when a newer version comes. What is large comes from the score again at any time, so ../shelf.js may
-  // take it away once nobody can miss it; not where a recording of theirs is in it, which may be gone by then.
+  // take it away when they ask for that; not where a recording of theirs is in it, which may be gone by then.
   for (const f of files) if (f.folder === folder || /\.(?:wav|dawproject|rpp)$/i.test(f.path)) f[piece.own ? 'stay' : 'again'] = true;
   const melody = piece.tracks.filter((t) => !t.drum && t.group !== 'fx').map((t) => { const p = t.notes.map((x) => x.pitch); return `${t.name} ${nameOf(Math.min(...p), piece.key.flats)}-${nameOf(Math.max(...p), piece.key.flats)}`; });
   notes.push(`Ranges: ${melody.join(', ')}.`, `The master moved 40 Hz, 100, 250, 1 k, 3.5 k and 10 k by ${moved.join(', ')} dB and held the peaks back by up to ${held} dB; much of that means that the balance of the tracks is off there.`);
