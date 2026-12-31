@@ -291,6 +291,8 @@ def street(land, plain, time):
   while x < end:
     w = rnd.uniform(7.5, 10.5)
     h = building(w, 7, rnd.choice((3, 4, 4, 5)), colors[i % 7], shop=shops[i % 7], lit=lit, seed=i + 2)
+    if time == 'night':  # the windows are not what the picture is about
+      for q in {o.name: q for o in base.meshes(h) for q in o.data.materials if q and q.name.lower().startswith('lamp')}.values(): _dim(q, 0.45)
     if lit < 0.2:  # by day a shop window mirrors the street instead of shining into it
       from .materials import make, paint
       for o in base.meshes(h):
@@ -302,6 +304,32 @@ def street(land, plain, time):
     base.tag(h, 'bob_set')
     x += (w + 0.05) * m
     i += 1
+  if time == 'night': _lamps(land, spot, m, half, s0)
+
+
+def _dim(m, share):
+  if m.get('bob_dim') or not m.use_nodes: return
+  for n in m.node_tree.nodes:
+    if 'Emission Strength' in n.inputs: n.inputs['Emission Strength'].default_value *= share
+  m['bob_dim'] = True
+
+
+def _lamps(land, spot, m, half, s0):
+  """By night the lamps of the street light the thing: one is seen on the far side, the other stands behind the viewer. Without them it is black before bright windows."""
+  from . import stage
+  from .ready import street_lamp
+  b, extra = land.b, stage.NOTE['extra']
+  high = max(4.6 * m, b.size.z * 1.9)
+  for s in (-1, 1):
+    foot, had = spot(s * s0 * (b.size.x + b.size.y) * 0.5 + s * 3.4 * m, half + 0.5 * m, 0.1 * m), len(extra)
+    base.tag(street_lamp(high, at=tuple(foot)), 'bob_set')
+    del extra[had:]  # its own light would be asked for again each time the picture is made
+    stage.NOTE['tied'].pop(had, None)
+    top = foot + Vector((0, 0, high * 0.8))
+    stage._lamp('Street light', 'POINT', top, b.centre, 0.30 * 30 * (top - b.centre).length_squared, high * 0.05, '#ffcf92')
+  side = Vector((land.away.y, -land.away.x, 0))
+  top = b.centre - land.away * high * 1.0 - side * high * 0.75 + Vector((0, 0, high * 0.8))
+  stage._lamp('Street light', 'AREA', top, b.centre, 0.55 * 30 * (top - b.centre).length_squared, high * 0.22, '#ffd9a8')
 
 
 def _sized(name, color, size):

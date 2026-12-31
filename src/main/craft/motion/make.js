@@ -53,16 +53,19 @@ if(matchMedia('(prefers-reduced-motion: reduce)').matches){on=false;t=Math.min(f
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta http-equiv="Content-Security-Policy" content="${CSP}; script-src 'unsafe-inline'"><style>${css}</style></head><body><div id="room"><div id="fit">${made.html}</div></div><div id="bar"><button id="go" aria-label="Pause"></button><input id="line" type="range" min="0" max="${film.seconds}" step="0.01" value="0" aria-label="Moment"><span id="now"></span><button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></svg></button></div>${sound ? `<audio id="snd" src="data:audio/wav;base64,${sound}"${film.loop ? ' loop' : ''}></audio>` : ''}<script>${run}</script></body></html>`;
 }
 
+// For a page that plays, each thing is a layer of its own, which is quick. A frame that is kept is drawn afresh instead: layers keep the
+// place between two pixels that they had when they were painted, and the same moment would look a little different each time.
+const STILL = '<style>*{will-change:auto!important}</style>';
 /** A hidden window in which the film stands, ready to be asked for any moment. */
 async function open(film, made, { signal, ms }) {
   const stage = await stages.open({ signal, ms });
   try {
-    await stage.show(html(made), { w: film.size[0], h: film.size[1] });
+    await stage.show(html(made, STILL), { w: film.size[0], h: film.size[1] });
     if (!made.cropped) { // the same drawings stand in every window and in the page, already cut to their edges
       const boxes = await stage.ask(`(${cropped})()`);
       made.html = made.html.replace(/data-crop ([^>]*?)viewBox="[^"]*"/g, (_, rest) => `${rest}viewBox="${boxes.shift()}"`);
       made.cropped = true;
-      await stage.show(html(made), { w: film.size[0], h: film.size[1] });
+      await stage.show(html(made, STILL), { w: film.size[0], h: film.size[1] });
     }
     await stage.ask('Promise.all([...[...document.fonts].map((f) => f.load().catch(() => {})), ...[...document.images].map((i) => i.decode().catch(() => {}))]).then(() => 1)');
     await stage.ask(`globalThis.bobFilm = (${player})(${JSON.stringify(times(film))}); 1`);
@@ -147,19 +150,21 @@ async function mp4({ film, made, out, dir, program, run, signal, step, sound }) 
   const colour = ['-vf', 'scale=in_color_matrix=bt601:out_color_matrix=bt709:in_range=full:out_range=limited,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
   let encoder = 'libx264';
   const pack = () => (encoder === 'libx264' ? ['-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-profile:v', 'high'] : ['-c:v', encoder, '-b:v', '12M']);
-  await reel(film, made, { count, fps: film.fps, shot: { jpeg: 95 }, signal, step, piece: async (p, shots) => {
-    const raw = path.join(work, `${p}.mjpeg`), to = path.join(work, `${String(p).padStart(4, '0')}.mp4`), join = () => ff.go(program, ['-f', 'mjpeg', '-framerate', String(film.fps), '-i', raw, ...colour, ...pack(), '-an', '-video_track_timescale', '30000', to], run, { signal });
-    fs.writeFileSync(raw, Buffer.concat(shots));
-    try { await join(); } catch (e) { if (encoder !== 'libx264' || !/Unknown encoder 'libx264'/i.test(e.err || '')) throw e; encoder = process.platform === 'win32' ? 'h264_mf' : 'mpeg4'; await join(); }
-    fs.rmSync(raw, { force: true });
-    parts[p] = to;
-  } });
-  step('Joining it');
-  const list = path.join(work, 'list.txt');
-  fs.writeFileSync(list, parts.map((f) => `file '${path.basename(f)}'`).join('\n'));
-  const fade = Math.min(1.6, film.seconds / 4);
-  await ff.go(program, ['-f', 'concat', '-safe', '0', '-i', list, ...(sound ? ['-i', sound, '-map', '0:v', '-map', '1:a', '-af', `afade=t=in:d=0.15,afade=t=out:st=${(film.seconds - fade).toFixed(2)}:d=${fade.toFixed(2)}`, '-c:a', 'aac', '-b:a', '192k'] : []), '-c:v', 'copy', '-t', String(film.seconds), '-map_metadata', '-1', '-movflags', '+faststart', out], run, { signal });
-  fs.rmSync(work, { recursive: true, force: true });
+  try {
+    await reel(film, made, { count, fps: film.fps, shot: { jpeg: 95 }, signal, step, piece: async (p, shots) => {
+      const raw = path.join(work, `${p}.mjpeg`), to = path.join(work, `${String(p).padStart(4, '0')}.mp4`), join = () => ff.go(program, ['-f', 'mjpeg', '-framerate', String(film.fps), '-i', raw, ...colour, ...pack(), '-an', '-video_track_timescale', '30000', to], run, { signal });
+      fs.writeFileSync(raw, Buffer.concat(shots));
+      // The other window may have changed the encoder meanwhile: what counts is the one that this piece was tried with.
+      try { await join(); } catch (e) { if (!/Unknown encoder 'libx264'/i.test(e.err || '')) throw e; encoder = process.platform === 'win32' ? 'h264_mf' : 'mpeg4'; await join(); }
+      fs.rmSync(raw, { force: true });
+      parts[p] = to;
+    } });
+    step('Joining it');
+    const list = path.join(work, 'list.txt');
+    fs.writeFileSync(list, parts.map((f) => `file '${path.basename(f)}'`).join('\n'));
+    const fade = Math.min(1.6, film.seconds / 4);
+    await ff.go(program, ['-f', 'concat', '-safe', '0', '-i', list, ...(sound ? ['-i', sound, '-map', '0:v', '-map', '1:a', '-af', `afade=t=in:d=0.15,afade=t=out:st=${(film.seconds - fade).toFixed(2)}:d=${fade.toFixed(2)}`, '-c:a', 'aac', '-b:a', '192k'] : []), '-c:v', 'copy', '-t', String(film.seconds), '-map_metadata', '-1', '-movflags', '+faststart', out], run, { signal });
+  } finally { fs.rmSync(work, { recursive: true, force: true }); } // also when it was stopped: the frames take hundreds of megabytes
   return out;
 }
 

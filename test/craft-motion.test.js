@@ -210,7 +210,8 @@ test('any moment can be drawn in any order, and looks the same each time', { ski
   // The page plays by itself in a browser, and stands at the same place for the same moment.
   const s = await stages.open();
   try {
-    await s.show(html.replace(/<script>[^]*<\/script>/, ''), { w: 1080, h: 1080 });
+    // As it is drawn for a film: without layers, which keep the place between two pixels that they were painted at.
+    await s.show(html.replace(/<script>[^]*<\/script>/, '<style>*{will-change:auto!important}</style>'), { w: 1080, h: 1080 });
     await s.ask('Promise.all([...document.fonts].map((f) => f.load())).then(() => 1)');
     const { player } = require('../src/main/craft/motion/play'), f = make.understood(o);
     await s.ask(`globalThis.p = (${player})(${JSON.stringify(times(f.film))}); 1`);
