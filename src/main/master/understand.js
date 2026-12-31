@@ -346,6 +346,7 @@ async function study(found, raw, { places, name = '' }) {
   for (const s of steps) for (const part of s.parts || [s]) if (part.copied) { const g = gaps.find((x) => x.value === part.text?.trim()), src = g && (await rows.origin(part.text, part.copied, places)); if (src) g.src = src; }
   // A file that the job writes into is always the same one; one that something is made of is another one each time.
   for (const s of steps) if (opOf(s.line) === 'file' && stages.some((x) => x.proof.some((p) => p.is === 'changed' && p.text.endsWith(`/${s.text}`)))) { const g = gaps.findIndex((x) => x.value === s.text); if (g >= 0) gaps.splice(g, 1); s.fixed = true; }
+  topics(steps, gaps, name);
   const taken = new Set(gaps.map((g) => g.key).filter(Boolean));
   for (const g of gaps) if (!g.key) g.key = keyFor(g.label, taken);
   // A file that something was made of is another one next time, and there is nothing to ask about that.
@@ -400,6 +401,21 @@ function cores(steps, gaps, name) {
   const taken = new Set(gaps.map((g) => g.key).filter(Boolean));
   for (const g of gaps) if (!g.key && (fresh.includes(g) || /^Line \d$/.test(g.label))) g.key = keyFor(g.label, taken);
   return fresh;
+}
+/**
+ * "We meet on 01/21/2027 and talk about Quiet Rivers.": where one part of a sentence is another one each time, a name in it
+ * can be too. It stays as it was unless they say another one, and nothing is asked about it.
+ */
+function topics(steps, gaps, name) {
+  const job = new Set(keysOf(name)), texts = steps.flatMap((s) => s.parts || [s]).map((x) => x.text?.trim()).filter((t) => t && t.length < 300);
+  for (const text of texts) {
+    if (!gaps.some((g) => !g.stays && g.value !== text && text.includes(g.value))) continue;
+    for (const [run] of text.matchAll(/(?<=\p{Ll}\s)\p{Lu}[\p{L}\p{N}'’-]+(?: \p{Lu}[\p{L}\p{N}'’-]+){1,3}(?![\p{L}\p{N}])/gu)) {
+      if (gaps.some((g) => g.value !== text && (g.value.includes(run) || run.includes(g.value))) || keysOf(run).every((w) => job.has(w))) continue;
+      gaps.push({ value: run, kind: 'text', label: 'Topic', score: 3, key: '' });
+      for (const g of gaps) if (g.value === text) Object.assign(g, { stays: true, changes: false, score: 0 });
+    }
+  }
 }
 const keysOf = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const within = (text, run) => new RegExp(`(?<![\\p{L}\\p{N}])${run.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(text);
