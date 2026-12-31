@@ -159,6 +159,8 @@ const TOGETHER = new RegExp(`^(?:then )?(?:put|combine|merge|join|mix|edit|cut|t
 const joined = (p) => { const m = TOGETHER.exec(p); return m ? `make ${m[2]} ${/ with /i.test(m[2]) ? 'and use' : 'with'} ${m[1]}` : ''; };
 /** A film needs something to show: with a picture or a model from the same wish the film tool can make one. */
 const FILMED = /^(?:make|create|edit|cut|produce)(?: me| us)? (?:an? |the )?(?:[\w-]+ ){0,4}?(?:videos?|clips?|films?|movies?|trailers?|teasers?|reels?|slide ?shows?|montages?)\b/i, SHOWN = /^craft:(?:blender|picture|photo|photoshop|film|notebook|shape|slides)$/;
+/** What is made of things that are there by then is cut together from them. “motion” makes its pictures out of nothing. */
+const OF_THEM = /\b(?:with|from|of|using|out of) (?:it|them|both|these|those|everything|all of (?:it|them))\b/i;
 const films = () => !!planner.maker?.tools?.().some((t) => t.key === 'film');
 const WITH = new RegExp(`\\b(?:with|from|of|using|out of|has|have|holds|shows|uses|contains) (?:it|them|both|these|those|everything|all|(?:the|my) [\\w-]+)\\b`, 'i');
 
@@ -305,7 +307,7 @@ function made(text, { known = () => false, others = [], changes = null } = {}) {
       parts.push({ n: parts.length + 1, kind: 'pc', title: capital(`Document with ${fresh[1]}`).slice(0, 60), text: simple ? `Put ${fresh[1]} into ${wrote ? 'the text' : 'a new document'}, and save it as a ${as}` : `${capital(raw.replace(WHEN, ''))}, and save it`, after: [...(wrote ? [parts.length] : []), use(goes)] });
       continue;
     }
-    const on = goes ? `make ${fresh[2]} with ${fresh[1]}` : '', p = on && (part(on) || (FILMED.test(on) && films())) ? on : raw.replace(WHEN, ''), itself = bare === raw ? p : bare, plain = unquoted(itself), own = tool(itself) || (list.length > 1 || refers(plain) ? among(itself) : bare !== raw ? part(itself) : ''), film = !own && FILMED.test(p) && films();
+    const on = goes ? `make ${fresh[2]} with ${fresh[1]}` : '', p = on && (part(on) || (FILMED.test(on) && films())) ? on : raw.replace(WHEN, ''), itself = bare === raw ? p : bare, plain = unquoted(itself), makes = tool(itself) || (list.length > 1 || refers(plain) ? among(itself) : bare !== raw ? part(itself) : ''), own = makes === 'craft:motion' && FILMED.test(p) && OF_THEM.test(p) && films() ? '' : makes, film = !own && FILMED.test(p) && films();
     const open = INTO.exec(plain), it = open && (meantBy(open[1], parts) ?? meantBy(open[1], before));
     if (it === false) { unclear(); continue; }
     if (it && isCraft(it.kind)) {

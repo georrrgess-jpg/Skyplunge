@@ -621,7 +621,7 @@ module.exports = (ctx) => {
   }
   // Before "no, I mean Tuesday" of ./speech.js: "no, skip the helmet" is about the helmet.
   talk.use({
-    order: 4.97, heeds: 'all', yields: true, brief: true,
+    order: 4.97, heeds: 'all', yields: true, brief: true, fickle: true, // which parts there are may be found out while they are still speaking
     match(text, { practice } = {}) {
       if (practice || placed() || within || talk.passing || agent.approval || (asked && Date.now() - asked.at < WHICH_MS && picked(text, asked.items))) return null;
       return aimed(text);

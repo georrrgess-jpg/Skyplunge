@@ -430,8 +430,8 @@ exports.SAID = {
     'why can\'t I hear you', 'are you broken', 'why aren\'t you working', 'my microphone isn\'t working', 'I can\'t hear you', 'why are you not listening',
     'is my microphone working',
   ],
-  // two wishes: the timer runs at once, and the quiz is made by the model as there are no cards about biology yet
-  'sense|widgets|agent': ['quiz me on biology and set a timer for 20 minutes'],
+  // two wishes, and both are done: the timer runs at once, and the cards about biology are written for the quiz
+  'sense+study': ['quiz me on biology and set a timer for 20 minutes'],
   'around|trouble': ['the sound isn\'t working', 'I can\'t hear anything'],
   'trouble|agent|question': [
     'why did that not work', 'um why did you stop', 'why didn\'t you do it', 'why did it fail',

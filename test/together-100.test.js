@@ -95,7 +95,7 @@ test('wishes that were said the way people say them, each part with its own tool
   for (const [text, want] of Object.entries({
     'check the bus times to the airport, write a packing list for a weekend in Boston and make a luggage tag picture': 'sure web think picture',
     'look for a used kayak, a paddle and a life jacket, and tell me the total': 'sure web web web think<1,2,3',
-    'write a cover letter for a barista job, find three cafes hiring in Toronto and make a list of them in Excel': 'sure think web pc<2',
+    'write a cover letter for a barista job, find three cafes hiring in Toronto and make a list of them in Excel': 'sure document web pc<2', // a letter to print or attach, not only its text
     'tell me the capital of Mongolia, find a documentary about it and write three quiz questions on it': 'sure think web think',
     'find the lyrics of the Canadian anthem, translate them into French and make a poster with the French version': 'sure web think<1 picture<2',
     'find out how tall the CN Tower is and how old it is, and model it in Blender': 'sure think blender<1',

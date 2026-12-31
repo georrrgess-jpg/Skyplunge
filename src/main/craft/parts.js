@@ -108,7 +108,7 @@ const WHOLE = [
 // meant in many ways. Between an essay and a beat "a logo for the band" is plainly a thing to be made, so there the name is enough.
 const NAMES = {
   slides: /\b(?:slides?|slide ?shows?|(?:slide |pitch )?decks?|presentations?|power ?points?)$/,
-  picture: /\b(?:posters?|flyers?|logos?|banners?|(?:(?:book|album|front|title) )?covers?|cover (?:pictures?|images?|art)|thumbnails?|invitations?|business cards?|letterheads?|labels?|infographics?)$/,
+  picture: /\b(?:posters?|flyers?|logos?|banners?|(?:(?:book|album|front|title) )?covers?|cover (?:pictures?|images?|art)|thumbnails?|invitations?|business cards?|labels?|infographics?)$/,
   music: /\b(?:beats?|songs?|tracks?|melod(?:y|ies)|jingles?|loops?|soundtracks?|tunes?|bass ?lines?|theme songs?|background music)$/,
   blender: /\b(?:3-?d (?:models?|scenes?|renders?|animations?|characters?|figures?))$/,
   circuit: /\b(?:circuits?|breadboards?(?: layouts?)?|wiring diagrams?)$/,

@@ -299,7 +299,8 @@ module.exports = (ctx) => {
     }
   };
 
-  const skill = { order: 7.105, brief: 'put what stands in one place into another', match(text, info = {}) {
+  // What he waits for, or has just read, may be there a moment later: a no from before counts for nothing then.
+  const skill = { order: 7.105, fickle: true, brief: 'put what stands in one place into another', match(text, info = {}) {
     if (info.practice || typeof text !== 'string') return null;
     lapsed();
     // Just after he was started: what waited since the last time is known as soon as somebody asks about it.

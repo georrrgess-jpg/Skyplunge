@@ -131,6 +131,8 @@ function onIt(words, now) {
 /** “I have a haircut Saturday at ten”, “put dinner with Tom on Friday at 7”, “block an hour tomorrow at 3 for deep work”: only when all of it is a day, an hour and a name. */
 function stated(words, now, connected = false) {
   if (words.length > 140 || /[?;]|, (?:can|could|so|but|what|which|please|and)\b| (?:so|because|but|which|if|unless|or) |\b(?:last|yesterday|ago|did|had)\b/i.test(words)) return;
+  // “I have a meeting in ten minutes, get everything out of the way” is the reason for something, and too late to be written down.
+  if (/\bin (?:an?|half an?|\w+|\d+) (?:minutes?|mins?|hours?)\b/i.test(words)) return;
   let m = /^(?:block|reserve|set aside|keep|hold)(?: off| out)? (.+)$/i.exec(words);
   if (m) {
     if (connected) return; // a calendar that is connected has its own way with it
