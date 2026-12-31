@@ -140,3 +140,10 @@ test('the name of a timer ends where a question begins, and a question asked for
   assert.match(x.tasks(), /look up who wrote Dracula and what.s the capital of Norway/i);
   assert.match(x.tasks(), /the answer, what.s the capital of Peru/i);
 });
+
+test('what hangs on the first wish, or on a tab, is not taken out of the sentence', async (t) => {
+  const x = await someone(t), r = await x.turn('plan my revision, four subjects, Sundays off, and put it all in my calendar once I’ve said it’s okay');
+  assert.match(r.handed.join(' '), /calendar once I.ve said it.s okay/);
+  assert.equal(x.b.talk.inBrief('go to the calendar'), '', 'that may be a tab');
+  assert.equal(x.b.talk.inBrief('open my calendar'), 'open my calendar');
+});
