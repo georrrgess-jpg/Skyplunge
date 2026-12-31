@@ -272,12 +272,40 @@ class Session extends EventEmitter {
    */
   weigh(decide) {
     if (this.weighed) return decide();
-    this.weighed = new Map();
+    this.weighed = this.thought(); // from a moment ago, about the same sentence
     try {
       return decide();
     } finally {
       this.weighed = null;
     }
+  }
+
+  /**
+   * He makes up his mind about one sentence in several steps: what was really said, whether it is over, whether it was for
+   * him. As long as he has done nothing about it, all of them may use what the first has found.
+   */
+  onOne(sentence) {
+    const outer = this.mulls;
+    this.mulls = { map: new Map(), as: this.stands() };
+    try {
+      return sentence();
+    } finally {
+      this.mulls = outer;
+    }
+  }
+
+  /** What an answer of the parts may depend on, and what can change while one sentence is dealt with. */
+  stands() {
+    const { agent } = this;
+    return [agent.running, agent.approval, agent.offered, agent.goal, this.asked, this.held, this.scribe?.on, this.request, this.epoch, this.passing, this.lastLine, this.busy];
+  }
+
+  thought() {
+    const { mulls } = this;
+    if (!mulls) return new Map();
+    const now = this.stands();
+    if (now.some((x, i) => x !== mulls.as[i])) Object.assign(mulls, { map: new Map(), as: now });
+    return mulls.map;
   }
 
   /** @param what kind of question it is  @param text the words  @param find the answer, when it is not known yet */
@@ -688,9 +716,14 @@ class Session extends EventEmitter {
       warm.push(this.listen());
       this.voice?.warm();
     }
-    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t), (t) => hums(t), (t) => meant(t), (t) => judge({ text: t }), (t) => mended(t), (t) => mend(t, { names: this.namesHere(), knows: () => false }), (t) => aloud(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
+    this.rehearse();
     const failed = (await Promise.allSettled(warm)).find((r) => r.status === 'rejected');
     if (failed && this.active) this.fail(failed.reason);
+  }
+
+  /** Once: the first sentences take long otherwise. See local.js, and talk/warm.js for the parts. */
+  rehearse() {
+    rehearse(this.env, [smallTalk, sums, weatherQuestion, isQuestion, isUnfinished, (t) => facts(t), (t) => hums(t), (t) => meant(t), (t) => judge({ text: t }), (t) => mended(t), (t) => mend(t, { names: this.namesHere(), knows: () => false }), (t) => aloud(t)], this.skills.map((s) => (t) => s.match(t, { running: false, wasAsked: false, practice: true })));
   }
 
   async listen() {
@@ -984,12 +1017,20 @@ class Session extends EventEmitter {
 
   /** These requests have their own handlers. Neither a guess nor a live voice may act on them. */
   personal(text) {
+    return this.weigh(() => this.ponder('personal', text, () => this.isPersonal(text)));
+  }
+
+  isPersonal(text) {
     return this.compose?.match(text, { direct: null }) || this.paperwork?.match(text) || (this.daily && require('./daily/common').direct(this,text)) || this.lens?.match(text) || this.play?.match(text) || this.sidekick?.match(text, { direct: null }) ||
       this.translation?.match(text, { running: this.agent.running, wasAsked: this.asked, direct: null });
   }
 
   /** @param all whether that is everything they have said so far, for certain */
   onPartial(text, all = false) {
+    return this.onOne(() => this.halfSaid(text, all));
+  }
+
+  halfSaid(text, all) {
     if (this.compose?.on || (this.spoken[0] || this.heard)?.compose) return this.ahead.over();
     if (!this.active || this.muted || this.waitForSpeech) return;
     if (text && !this.scribe?.on && madeUp(text, { languages: this.languages?.() || [], hint: this.hint, known: () => true }) && !this.tongues.has(script(text))) return;
@@ -1041,6 +1082,10 @@ class Session extends EventEmitter {
 
   /** @param turn this utterance; its `outcome` tells a later correction what became of it */
   onFinal(text, turn = {}) {
+    return this.onOne(() => this.allSaid(text, turn));
+  }
+
+  allSaid(text, turn) {
     if (this.muted || this.waitForSpeech) {
       turn.outcome = this.halfStopped ? 'stopped' : 'dropped';
       return;
@@ -1207,6 +1252,7 @@ class Session extends EventEmitter {
   /** They are done, and somebody gets it. */
   begin(what, personal = false) {
     const { text, during, turn, ended } = what;
+    this.mulls = null; // from here on something happens
     this.listens(false);
     if (what.maybe) return this.inDoubt(what, personal);
     if (what.ask) return this.askWhich(text, what.ask);

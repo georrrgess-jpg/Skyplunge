@@ -63,8 +63,11 @@ const fieldsOf = (title) => Object.entries(FIELDS).filter(([, [re]]) => re.test(
 /** Words to listen for with this window in front, likeliest first: for vocabulary({ trade }) in ./hearing.js. */
 const expects = (title = '') => [...new Set(fieldsOf(title).flatMap((f) => FIELDS[f][1]))].slice(0, LISTENED);
 
+const looks = new Map(); // how each word is looked for, made once
+const lookFor = (w) => looks.get(w) || looks.set(w, new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`, 'i')).get(w);
+
 /** Whether a word of that trade, written as it should be, stands in the sentence: then the work is plain without a window. */
-const speaksOf = (text, [re, list, slips]) => re.test(text) || slips.filter(([slip, right]) => { const m = slip.exec(text); return m && m[0].toLowerCase() !== String(right).toLowerCase(); }).length > 1 || list.some((w) => w.length > 4 && new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`, 'i').test(text));
+const speaksOf = (text, [re, list, slips]) => re.test(text) || slips.filter(([slip, right]) => { const m = slip.exec(text); return m && m[0].toLowerCase() !== String(right).toLowerCase(); }).length > 1 || list.some((w) => w.length > 4 && lookFor(w).test(text));
 
 /**
  * Puts right what a transcriber makes of these words.
