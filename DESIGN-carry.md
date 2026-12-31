@@ -526,3 +526,41 @@ Tried here, with the code of this branch:
 Read, not run: the job `row` in Excel starts from the active cell; `undo.done()` does not look at the group of `beside()` while the agent rests; `evidence/reader` refuses synced folders; the bar gets `items` with a question but does not draw them; `preload.js` lets no channel `carry` through; `approval` is sent again to a reloaded bar without `items`, so there the plain question stands.
 
 Not known, and to be found out early by the builder it concerns: whether browsers tell the new value of a box in the same moment (REACH: wait for up to 600 ms before a box counts as wrong), and whether Excel answers `lines` for 5,000 rows within its time (REACH: read in parts of 500 if not).
+
+## 14. Notes of CORE: where the code differs from the sections above
+
+The head of each file in `carry-over/` says exactly what goes in and out. Where the two differ, this section holds.
+
+**New files.** `numbers.js` (amounts, signs, currency) and `labels.js` (what a label means in six languages: `fold`, `roleOf`, `leading`). Test helpers: `test/carry-over/pieces.js` has a sheet of expenses, `world()` with a pretend `from` and `to` in memory, and `record()`.
+
+**For REACH**
+- `takeOut(target, rows)` gets **all** wrong rows in one call, each with its `at` and `how`. Take them out **from the last to the first**, or the second one hits somebody else's row. A row with `how: 'update'` must get its old contents back and is never deleted.
+- `write` gives `at` as a number for rows of a sheet. A row without an entry in `Written.rows` counts as not written.
+- `match.fieldsOf({ heads, rows: [{ n, cells }], formats, formulas, keys }) → { fields, known }` makes the fields of a sheet with types, `form`, `choices` and known rows. A cell is a text, a number or `{ date }`. `excel.js` and `sheet-file.js` need nothing of their own for that; `form.js` can use `match.typeOf` and `match.infoOf`.
+- `Field.form` is `{ order, dec, places, currency, year, group, pad, month, clock, number }`, all optional. `order` is three letters and the separator: `'dmy.'`, `'mdy/'`. `number: true` on a code means that the column holds numbers.
+- Leave lines with secrets **in** the Source. `values.find` leaves them out, counts them (`held`) and never quotes them. A box whose label asks for one is `yours` even if `form.js` does not say so.
+- `read` throws a `Trouble`. The codes `scan-bad`, `no-source`, `no-target`, `locked`, `open-elsewhere`, `changed`, `closed`, `cloud-sheet` go on as they are, any other becomes `trouble` with its sentence. `find` may also throw `which-source` or `which-target` with `options`.
+- `open` is called with `like: null` for a batch. `has` compares by value (`shape.same`).
+
+**For VOICE**
+- `many()` only prepares: the outcome is `batch`, or `too-many` when some stay behind, with `data.id`. The part then starts `engine.goOn(id, { job: { hold: (signal) => talk.jobs.hold(job, signal) }, signal })` as its job beside; that ends in `batch-over`, `stopped` or a trouble.
+- Events of the engine: `change` (for the page), `card` (card or `null`, for the bar), `said` (an outcome during the question: `asked` with `data.said`, or `changed`), `later` (a wish that had to wait because a batch was running: call `many` with it).
+- After `which-source` or `which-target`: `engine.chosen(id)` gives the wish to call `begin` or `many` with. A wish may carry `from.ref` or `to.ref`, so the dialog of Windows works the same way.
+- `follow.js` exports `read(text, card)`, `said.js` exports `question(card)`; the engine loads both by itself when they are there. `dates.spoken(text, { near, order })` reads "the fifth". A Change may carry `id`, the row, on a card with several. A `pick` counts `n` from 1.
+- The buttons of a card (`others[].act`: `twin:add`, `twin:update`, `twin:leave`, `over`, `show`) can be handed to `engine.change` as they are.
+- More data in outcomes: `partly` has `stuck: true` when the wrong row could **not** be taken out again, so do not say that it was; `nothing` has `unasked: 'off' | 'limit'` when the small question was not possible; `twin` has `at` and `count`; `busy` has `single: true` when it is no batch; `asked` ends quietly, the card stays on the page.
+- `engine.forget(id)` gives a function that brings a way back within "Undo", or `null`. More for the page: `open(id)` (the card of one that waits), `take`, `putAll({ why })` (then `goOn`), `retry`, `leave`, `pause(on)`, `show(at)`, `undone()`, `rename`, `sent()` (the lines for OpenAI).
+
+**For FACE**
+- `view()` is `{ stage, trouble, names: { from, to }, card, batch, ways, waiting, kept, choose, sent, fresh }`. `stage`: `empty` `reading` `ready` `writing` `done` `trouble` `batch` `batch-done`. `kept: false`: nothing can be encrypted here, say so.
+- `batch`: `{ name, to, total, done, running, in, there, wait, left, ready, last: [{ id, name, state, at }], waiting, failed, broken, why }`. Here `failed` is the list and `broken` the number. `waiting`: `[{ why, kind, text, items: [{ id, name, why, open }] }]`; `why` is what `putAll` takes.
+- `ways`: `[{ id, name, from, to, used, at, order, fields: [[from, to]] }]`. A card has `yes: 'Leave it out'` for an entry that is there.
+
+**In CORE itself**
+- `Value` has three more fields: `scan`, `weak` (a label such as "Amount", which can mean something else) and `of` (whose address it is). Roles beyond section 4 stand in the head of `labels.js`.
+- `values.find` takes `near` (today) and gives `held` as well. `dates.readings` gives `why`. An option of a Cell has its own `from`. `check` takes `{ now }`. `plan.make` takes `only` and `blank`.
+- A vendor keeps its full name in the letters of the paper ("Harbour Print Ltd"); if the column has another spelling of the same firm, that one is taken.
+- The result of a batch says `there`, not `twin`. A way of one sender gives another sender only which goes where, not his category and not the order of his dates.
+- An amount with the proof `sum` counts shipping, tip and discount in the ways that papers do.
+
+**How well it reads.** 60 papers in `sources.js` were used while building: 257 of 258 values, none sure and wrong. 26 in `fresh.js` were written afterwards, in two rounds. First run of the first 12: 44 of 49 values, and one sure and wrong ("City tax" taken for VAT). First run of the other 14, after mending: about 78 % of the values, which is below the 85 % aimed at; the rest stayed empty or a doubt, and none was sure and wrong (on a reminder he took the date of the invoice that it is about, which the key first counted as open). After mending both all are right, so they no longer count as unseen. All papers are made up; real ones, real scans and real answers of the model are untried.
