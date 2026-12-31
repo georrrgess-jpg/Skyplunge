@@ -413,8 +413,8 @@ function along(by) {
   if (!over) return step(by);
   if (over.dispatchEvent(new Event('cancel', { cancelable: true })) && over.open) over.close();
 }
-/** A page tells what is open on it. */
-function detail(name, d) {
+/** A page tells what is open on it. @param still whoever calls lets it move */
+function detail(name, d, still = false) {
   const { here } = trail;
   if (d) {
     if (here?.name === name && here.key === d.key) return void (Object.assign(here, d, { detail: d.title }), where());
@@ -425,6 +425,7 @@ function detail(name, d) {
   } else if (here?.name === name && here.detail) {
     if (trail.peek(-1)?.name === name) trail.step(-1);
     else trail.all[trail.at] = { name };
+    if (!still) arrive(shown(), { x: -14 });
     if (trail.here.keep) restore(trail.here.keep);
   }
   where();
@@ -438,7 +439,7 @@ function up(index) {
   if (!trail.here?.detail || (index === 0 && parent)) return go(parent || current);
   const goes = turn({ old: shown(), next: shown(), from: current, to: current });
   trail.here.close();
-  detail(current, null);
+  detail(current, null, true);
   goes({ x: -14 });
 }
 const draw = strip($('strip'), { trail, step, title: nameFor, up });

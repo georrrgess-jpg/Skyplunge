@@ -12,7 +12,7 @@ function preload({ ease, settings }) {
   const listeners = {}, fire = (name, data) => (listeners[name] || []).forEach((fn) => fn(data));
   const folders = [{ dir: 'C:\\Users\\test\\Documents', name: 'Documents', count: 14, on: true }];
   const view = { on: true, folders, status: { state: 'idle', done: 0, total: 0, files: 14, scans: 0 } };
-  window.field = () => document.querySelector('[aria-label="Search your files"]');
+  window.field = () => document.querySelector('[aria-label="Search your files"]:not(.parting *)');
   window.input = (text) => {
     field().focus();
     field().value = text;

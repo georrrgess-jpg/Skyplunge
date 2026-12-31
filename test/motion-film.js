@@ -42,7 +42,8 @@ function clockAndEyes() {
   const SIGN = /^(?:BUTTON|INPUT|TEXTAREA|SELECT|IMG|CANVAS|KBD)$/;
   const own = (el) => [...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join('').trim(); // its own words, without those of what is in it
   const leaf = (el) => SIGN.test(el.tagName) || el.tagName === 'svg' || !!own(el);
-  const drawn = (el) => { if (el.classList.contains('ground')) return true; const s = getComputedStyle(el); return +(/[,/] ?([\d.]+)\)$/.exec(/^rgb\(/.test(s.backgroundColor) ? '' : s.backgroundColor)?.[1] ?? 1) > 0.2 || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || s.borderLeftWidth !== '0px'; };
+  // The window's own film also follows the grounds that ::before draws; the one of the bar, which came first, does not yet.
+  const drawn = (el) => { if (window.film.grounds && el.classList.contains('ground')) return true; const s = getComputedStyle(el); return +(/[,/] ?([\d.]+)\)$/.exec(/^rgb\(/.test(s.backgroundColor) ? '' : s.backgroundColor)?.[1] ?? 1) > 0.2 || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || s.borderLeftWidth !== '0px'; };
   /** The place of what is seen: for words the words, and not the empty room their element takes. */
   // A row that is chosen gets a ground, and is the same row all the same: how it was measured first, it is measured on.
   const bare = new WeakMap(), empty = (el) => (bare.has(el) ? bare : bare.set(el, el.tagName === 'BUTTON' && !drawn(el))).get(el);
@@ -111,7 +112,7 @@ function clockAndEyes() {
           one.copy = text.length < 2; // a figure that rolls
           if (!last[ids.get(el)]) { copies.push([el, one]); continue; }
         } else if (!last[ids.get(el)]) { // drawn anew where it stood: nobody sees that
-          const same = Object.entries(last).find(([id, l]) => !seen[id] && !l.taken && l.kind === kind && like(l.text) === like(text) && Math.abs(l.x - one.x) + Math.abs(l.y - one.y) < 12 && !document.contains(l.el()));
+          const same = Object.entries(last).find(([id, l]) => !seen[id] && !l.taken && l.kind === kind && like(l.text) === like(text) && Math.abs(l.x - one.x) + Math.abs(l.y - one.y) < (text.length > 1 ? 12 : 3) && !document.contains(l.el()));
           if (same) (same[1].taken = true), ids.set(el, +same[0]);
         }
         seen[ids.get(el)] = one;
