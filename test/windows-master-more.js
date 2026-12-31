@@ -136,7 +136,7 @@ module.exports = async (ctx) => {
       }, { changes: [was.customer, was.size, was.note] });
       told(l);
       check('1 web form: shown once', same(web.got, [was]) && l.skill.master && free(l), { ...l, want: `${JSON.stringify(was)} once, and a skill that is understood`, saw: { got: web.got, acts: l.acts.slice(0, 900) } });
-      check('1 web form: he knows what was chosen in the drop-down', JSON.stringify([l.skill.lines, l.skill.params]).includes(was.size), { want: `${was.size} in a step or as a value`, saw: { lines: l.skill.lines, params: l.skill.params.map((p) => p.value) } });
+      check('1 web form: he knows what was chosen in the drop-down', JSON.stringify([l.skill.lines, l.skill.params]).includes(was.size), { want: `${was.size} in a step or as a value`, saw: { lines: l.skill.lines, params: l.skill.params.map((p) => p.value), seen: l.acts.match(/\{"name":"[^"]*","type":50003[^}]*\}|"k":"[a-z]+","[a-z]+":"?[^",]*/g)?.slice(0, 40) } });
       for (const [look, what, frame, customer, size, text] of [
         ['', 'other values in a smaller window', { x: 260, y: 90, w: 720, h: 600 }, 'Baker', 'Large', 'The door is late'],
         ['dialog', 'a “Not now” dialog in the page', undefined, 'Carter', 'Large', 'The wall is dry'],

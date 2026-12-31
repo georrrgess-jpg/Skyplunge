@@ -312,7 +312,6 @@ class Distiller {
   /** What a drop-down shows after it was opened, if that is something else than before. */
   chosen(a, i) {
     const shows = (x) => x.was?.items?.find((it) => it.type === T.drop && plainly(it.name) === plainly(a.name))?.value?.trim(), before = shows(a);
-    if (!before) return '';
     let now = '';
     for (const x of this.acts.slice(i + 1)) {
       if (x.k === 'screen' || (x.k === 'click' && x.type === T.drop && x.name === a.name)) break; // opened once more: the later one counts
