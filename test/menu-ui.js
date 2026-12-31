@@ -359,7 +359,8 @@ test('What is over leaves the toolbar list at once, whether it worked or not', a
   const rows = (states) => p.evaluate((states) => {
     tell('state', { state: 'acting', detail: 'Reading' });
     tell('jobs', { items: ['Prepare a reading list', 'Check the diagrams', 'Print the notes'].map((title, i) => ({ id: i + 1, title, state: states[i] })) });
-    return [...document.querySelectorAll('#jobList .title')].map((el) => el.textContent);
+    if ([...document.querySelectorAll('.parting')].some((e) => !e.inert || e.getAttribute('aria-hidden') !== 'true')) throw Error('what fades can still be pressed or read out');
+    return [...document.querySelectorAll('#jobList .title')].filter((el) => !el.closest('.parting')).map((el) => el.textContent);
   }, states);
   assert.deepEqual(await rows(['background', 'running', 'done']), ['Check the diagrams', 'Prepare a reading list']);
   assert.deepEqual(await rows(['background', 'failed', 'done']), ['Prepare a reading list']);

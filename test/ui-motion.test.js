@@ -305,3 +305,18 @@ test('a box that has other corners than before gets them on the way, and they ar
   assert.ok(Math.abs(all[0][2] - 24) < 1 && all.at(-1)[2] === 0);
   steady(all.map((c) => c[2]), 24 * 0.17);
 });
+
+test('a row that is only drawn again stays where it is: by its key, or by saying which one it stands for', async (t) => {
+  const p = await page(t);
+  if (!p) return;
+  const r = await p.evaluate(async () => {
+    const busy = () => [...$('list').children].filter((li) => li.getAnimations().length).map((li) => li.id);
+    m.flow($('list'), () => $('list').replaceChildren(...[1, 2, 3, 4, 5].map((n) => row(n))), { key: (li) => li.id });
+    const byKey = busy(), old = $('r3'), next = row(3);
+    m.glide($('list'), () => old.replaceWith(next), new Map([[next, old]]));
+    const said = busy();
+    m.glide($('list'), () => $('list').prepend(row(0)));
+    return { byKey, said, all: busy(), copies: document.querySelectorAll('.parting li').length };
+  });
+  assert.deepEqual(r, { byKey: [], said: [], all: ['r0', 'r1', 'r2', 'r3', 'r4', 'r5'], copies: 0 });
+});

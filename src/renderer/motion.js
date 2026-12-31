@@ -23,6 +23,8 @@
 //   ::before, which can be stretched while the words stand still. Set --ground and --ground-shade for another look.
 // - More than 12 new and gone rows, or somebody typing: the rows cross-fade in place instead of travelling.
 // - Less motion: nothing travels, things cross-fade in 100 ms. That is decided here; callers do nothing for it.
+// - While things travel, the browser cannot tell well what holds a scrolled page in its place: whatever is put in above them
+//   within that third of a second also has to go through flow() or flows(), or the page may shift under the reader.
 import { calm } from './ease.js';
 
 // --- springs ---------------------------------------------------------------------------------------
