@@ -265,31 +265,61 @@ class Input extends EventEmitter {
     if (Math.hypot(p.x - want.x, p.y - want.y) > 1) throw new Aborted('The pointer could not reach that control.');
   }
 
-  async drag(x, y, x2, y2, signal) {
+  /**
+   * @param more { mods: keys held meanwhile, sure: asked before the button goes down, landing: asked over the target while it still is
+   * down, which gives another place, or throws; then esc takes it back before the button is let go }
+   */
+  async drag(x, y, x2, y2, signal, more) {
     this.moved = {};
-    return this.share ? this.share.during(() => this.dragNow(x, y, x2, y2, signal), signal) : this.dragNow(x, y, x2, y2, signal);
+    return this.share ? this.share.during(() => this.dragNow(x, y, x2, y2, signal, more), signal) : this.dragNow(x, y, x2, y2, signal, more);
   }
-  async dragNow(x, y, x2, y2, signal) {
+  async dragNow(x, y, x2, y2, signal, { mods = [], sure, landing } = {}) {
     this.permitPoint(x2, y2);
     await this.glide(x, y, signal);
+    if (signal?.aborted) throw new Aborted();
+    await sure?.();
     if (signal?.aborted) throw new Aborted();
     await this.onSpot(x, y);
     if (signal?.aborted) throw new Aborted();
     this.permitPoint();
-    backend.button('left', true);
-    try {
-      await sleep(60);
-      const speed = this.speed;
-      this.speed = speed === 'instant' ? 'fast' : speed; // drop targets need to see movement
-      try {
-        await this.glide(x2, y2, signal);
-      } finally {
-        this.speed = speed;
-      }
-      await sleep(60);
-    } finally {
-      backend.button('left', false);
+    await this.withMods(mods, async () => {
       this.mark();
+      backend.button('left', true);
+      try {
+        await sleep(60);
+        const speed = this.speed;
+        this.speed = speed === 'instant' ? 'fast' : speed; // drop targets need to see movement
+        try {
+          await this.glide(x2, y2, signal);
+          for (let i = 0; landing && i < 2; i++) {
+            const next = await landing();
+            if (signal?.aborted) throw new Aborted();
+            if (!next) break;
+            this.permitPoint(next.x, next.y);
+            await this.glide(next.x, next.y, signal);
+          }
+        } catch (e) {
+          if (landing) this.letGo(); // else it would be dropped on whatever lies there
+          throw e;
+        } finally {
+          this.speed = speed;
+        }
+        await sleep(60);
+      } finally {
+        backend.button('left', false);
+        this.mark();
+      }
+    });
+  }
+
+  /** Esc, which ends a drag without a drop. Bob's own, so that nobody takes it for the user's. */
+  letGo() {
+    this.ownEscAt = Date.now();
+    try {
+      backend.keyEvent('esc', true);
+      backend.keyEvent('esc', false);
+    } catch (e) {
+      console.error('The drag could not be taken back:', e.message);
     }
   }
 

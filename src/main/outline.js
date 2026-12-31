@@ -383,6 +383,10 @@ function likeliest(hits, kinds) {
   return hits.filter((r, i) => !hits.slice(0, i).some((o) => o.layer === r.layer && (holds(o, r) || holds(r, o))));
 }
 
+const COUNT = /\s*(?:[([]\s*\d[\d.,]*\+?(?:\s+\p{L}+){0,2}\s*[)\]]|,\s*\d[\d.,]*\+?\s+(?:unread|new|ungelesen\p{L}*|neue?|non lus?|sin leer|items?|messages?))\s*$/iu;
+/** "Inbox (1.204 unread)" is the Inbox, as a name that is only followed by a count is that name. '' when there is none */
+const uncounted = (name) => (COUNT.test(name) ? plain(name.replace(COUNT, '')) : '');
+
 /**
  * The item that goes by one of these names, in order of preference.
  * @param exact only the whole name counts
@@ -400,13 +404,14 @@ function pick(items, names, { exact = false, types = null } = {}) {
   const ways = [
     ({ name }, r) => r.name === name,
     ({ bare, kinds }, r) => bare && r.name === bare && kinds.includes(r.item.type),
+    ({ name }, r) => r.item.name && uncounted(r.item.name) === name,
     ({ name }, r) => name.length > 1 && r.name.length < 60 && within(name, r.name),
     ({ bare, kinds }, r) => bare?.length > 1 && r.name.length < 60 && kinds.includes(r.item.type) && within(bare, r.name),
   ];
   for (const [i, way] of (exact ? ways.slice(0, 1) : ways).entries()) {
     for (const w of wanted) {
       const hits = likeliest(named.filter((r) => way(w, r)).map((r) => r.item), w.kinds);
-      if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: i > 1 };
+      if (hits.length) return { ...(hits.length === 1 ? { item: hits[0] } : { many: hits }), wanted: w.n, near: i > 2 };
     }
   }
   return exact ? null : inOtherWords(named, wanted) || bySign(named, wanted);

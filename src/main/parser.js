@@ -6,8 +6,7 @@ const { pullStyle } = require('./ink');
 const { isRange, isCell } = require('./markup');
 const { OPS } = require('./ops');
 const { stepOf } = require('./showme/steps');
-
-const MODIFIERS = new Set(['ctrl', 'shift', 'alt', 'win']);
+const pointing = require('./pointing');
 
 function num(token) {
   const n = Number(token);
@@ -22,18 +21,6 @@ function splitArgs(rest, count) {
   // Re-find the tail so that labels keep their original spacing.
   const tail = rest.trim().replace(new RegExp(`^(?:[^\\s,]+[\\s,]*){${count}}`), '').trim();
   return { nums, tail };
-}
-
-function pullModifiers(tail) {
-  const mods = [];
-  let text = tail;
-  for (;;) {
-    const m = /^\+?(ctrl|shift|alt|win)\b\s*/i.exec(text);
-    if (!m || !MODIFIERS.has(m[1].toLowerCase()) || !text.startsWith('+')) break;
-    mods.push(m[1].toLowerCase());
-    text = text.slice(m[0].length);
-  }
-  return { mods, text };
 }
 
 const namesOf = (s) => s.split('|').map((n) => n.trim().replace(/^["'“]|["'”]$/g, '')).filter(Boolean);
@@ -98,7 +85,7 @@ function scrollOf(rest) {
 /** Other names for a few commands, where the rest of the line leaves no doubt. */
 function otherName(op, rest) {
   if (/^(?:goto|navigate|go|visit)$/.test(op) && /^(?:to\s+)?(?:https?:\/\/\S+|[\w-]+(?:\.[\w-]+)+(?:\/\S*)?)$/i.test(rest.trim())) return `open ${rest.trim().replace(/^to\s+/i, '')}`;
-  if (op === 'hover' && /^\s*[([]?\s*-?\d/.test(rest)) return `move ${rest}`;
+  if (op === 'hover' && rest.trim()) return `move ${rest.replace(/^\s*(?:over|on)\s+(?=\S)/i, '')}`;
   if (op === 'sleep' && /^\s*\d/.test(rest)) return `wait ${rest}`;
   if (/^(?:refresh|reload)$/.test(op) && !rest.trim()) return 'key f5';
   if (op === 'back' && !rest.trim()) return 'key alt+left';
@@ -126,22 +113,25 @@ function parseLine(raw) {
     case 'right':
     case 'middle':
     case 'move': {
-      const m = op !== 'move' && NUMBERED.exec(rest);
-      if (m) return { op: 'press', id: Number(m[1]), names: [m[0].trim()], how: op };
-      const placed = barePlace(rest);
-      // "click Save": what is written on it will do.
-      if (op !== 'move' && /^\s*["'“]?\p{L}/u.test(placed) && !/^\s*[xy]\s*[=:]?\s*\d/i.test(placed) && !NOWHERE.test(placed)) return { op: 'press', names: namesOf(placed.replace(/^\s*on\s+(?=\S)/i, '')), how: op };
-      const { nums, tail } = splitArgs(placed, 2);
-      const { mods, text } = pullModifiers(tail);
-      return { op, x: nums[0], y: nums[1], mods, label: text.replace(/^["']|["']$/g, '') };
+      const { mods, text } = pointing.pullKeys(rest), held = mods.length ? { mods } : {};
+      const m = NUMBERED.exec(text);
+      if (m) return op === 'move' ? { op, id: Number(m[1]), names: [m[0].trim()] } : { op: 'press', id: Number(m[1]), names: [m[0].trim()], how: op, ...held };
+      const placed = barePlace(text);
+      // "click Save": what is written on it will do. So will "7 Tage" and "+ Add file", which are no place.
+      if ((/^\s*["'“]?\p{L}/u.test(placed) || (/\p{L}/u.test(placed) && !/^\s*-?[\d.]+[\s,]+-?[\d.]+(?=\s|$)/.test(placed))) && !/^\s*[xy]\s*[=:]?\s*\d/i.test(placed) && !NOWHERE.test(placed)) {
+        const names = namesOf(placed.replace(/^\s*on\s+(?=\S)/i, ''));
+        return op === 'move' ? { op, names: names.slice(0, 5) } : { op: 'press', names, how: op, ...held };
+      }
+      const { nums, tail } = splitArgs(placed, 2), after = pointing.pullKeys(tail);
+      return { op, x: nums[0], y: nums[1], mods: [...new Set([...mods, ...after.mods])], label: after.text.replace(/^["']|["']$/g, '') };
     }
-    case 'drag': {
-      const { nums, tail } = splitArgs(rest.replace(/^([^a-z]*?\d)\s*(?:to|->|→)\s*(?=\d)/i, '$1 '), 4);
-      return { op, x: nums[0], y: nums[1], x2: nums[2], y2: nums[3], label: tail };
-    }
+    case 'drag':
+      return { op, ...pointing.drag(rest) };
     case 'scroll': {
       const [, words] = /^\s*(?:down\s+|up\s+)?(?:to|until)\s+(?![-\d])(.+)$/i.exec(rest) || [], end = /^(?:the\s+)?(?:very\s+)?(top|start|beginning|bottom|end)(?:\s+of\b.*)?$/i.exec(words?.trim() || '');
       if (words && !end) return { op, to: words.split('|').map((n) => n.trim().replace(/^["“]|["”]$/g, '')).filter(Boolean).slice(0, 4), x: null, y: null, amount: 0 };
+      const inside = !end && pointing.scrolled(rest);
+      if (inside) return { op, x: null, y: null, ...inside, amount: Math.max(-50, Math.min(50, inside.amount)) };
       const how = end ? { ...scrollOf('down'), amount: /^[tsb](?!ottom)/i.test(end[1]) ? -50 : 50 } : scrollOf(rest);
       if (!how) throw new Error('scroll needs X Y and how many notches, or a direction such as "scroll down 5"');
       return { op, ...how, amount: Math.max(-50, Math.min(50, how.amount)) };
@@ -204,6 +194,8 @@ function parseLine(raw) {
       if (!rest.trim()) throw new Error(`nothing to ${op}`);
       return { op, target: rest.trim().replace(/^["']|["']$/g, '') };
     case 'press': {
+      const keys = /^\s*\+|\s\+\s?\w+\s*$/.test(rest) ? pointing.pullKeys(rest) : { mods: [], text: rest };
+      if (keys.mods.length) return parseLine(`click ${keys.mods.map((k) => `+${k}`).join(' ')} ${keys.text}`);
       const names = namesOf(rest);
       if (!names.length) throw new Error('press needs the name of a button');
       // "press enter" means the key.
@@ -336,7 +328,9 @@ function goesOn(line, writing) {
   const [, first, rest] = /^(\S+)\s*([^]*)$/.exec(line), op = first.toLowerCase().replace(/^done[.!:]$/, 'done');
   if (/^(?:say|done|ask|confirm)$/.test(op) && (first === op || first === first.toUpperCase() || spoken(op, rest.trim()))) return false;
   if (!isCommand(first, first)) return true;
+  if (first === 'change' && !line.includes('=>')) return true; // "change the date if you like" in a letter
   if (writing !== 'paste' || !IN_CODE.test(first)) return false;
+  if (/^(?:move|drag)$/.test(first) && !/^\s*[([#\d]/.test(rest)) return true; // "move left" in a script
   try {
     return !parseLine(line);
   } catch {
@@ -358,7 +352,8 @@ class LineStream {
     if (!/^type ./.test(this.buffer) || this.buffer.length < 45) return;
     // Hold back the last few characters: they may be half of an escape or an emoji.
     const cut = this.buffer.length - 4;
-    const at = this.buffer.lastIndexOf(' ', cut);
+    let at = this.buffer.lastIndexOf(' ', cut);
+    if (/\\n$/.test(this.buffer.slice(0, at))) at = this.buffer.lastIndexOf(' ', at - 1); // a break at the end of a piece would be the Enter that sends it
     if (at < 30) return;
     this.onLine(this.buffer.slice(0, at));
     this.buffer = `type ${this.buffer.slice(at)}`;

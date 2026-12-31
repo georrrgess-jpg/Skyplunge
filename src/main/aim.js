@@ -6,12 +6,15 @@ const { Aborted, sleep } = require('./input');
 const { split, choose, called, inARow, mark, anchor, texted, saying } = require('./which');
 const { reference, resolve, position } = require('./relative');
 const { needless } = require('./needless');
+const { almost } = require('./almost');
+const { further, worth } = require('./further');
 const { runOK } = require('./active-field');
 const { watch } = require('./slipped');
 const { onTop: onTopOf } = require('./steps/box');
 
 const FRESH_MS = 1200; // a list older than this may no longer be true
 const PATIENCE_MS = 1300; // a page may still be drawing the button
+const OTHERWISE_MS = 350; // by then what has the very name would most likely be there, and the same in other letters will do
 
 const DROPDOWN = 50003, PAGE = 50030, MENU = 50011;
 const OPENS_MS = 450; // a menu that he has just pressed may take this long to come open
@@ -166,17 +169,20 @@ async function bring(bob, names, signal) {
       if (hit.away) await reach(bob, hwnd, hit, null, signal);
       return `“${name}” is in view${hit.away ? ' now' : ' already'}.`;
     }
-    if (Date.now() >= end) throw missing(`nothing here says ${quoted(names)}; it may be on another page, or only load further down`, { waited: true });
+    if (Date.now() < end) continue;
+    const { hit: found, told } = await further(bob, hwnd, names, () => uia.find(hwnd, names, { exact: true }).then((r) => (r?.away ? null : r)), { signal, list: await uia.outline?.(hwnd, { patience: 700 }), words: true });
+    if (found && !found.many) return `“${short(found.name, 60)}” is in view now.`;
+    throw missing(`nothing here says ${quoted(names)}; ${told || 'it may be on another page'}`, { waited: true });
   }
 }
 
 /**
  * The thing in the front window that goes by one of these names. Waits a moment for it to appear.
  * @param exact only the whole name counts  @param types only things of these kinds  @param again don't go by the last list
- * @param fits a test for where it has to be; then only what is in the list counts
+ * @param fits a test for where it has to be; then only what is in the list counts  @param on a list that makes only what is in view is turned further for it
  */
-async function locate(bob, names, signal, { exact = false, types = null, patience = PATIENCE_MS, again = false, fits = null } = {}) {
-  const { uia } = bob;
+async function locate(bob, names, signal, { exact = false, types = null, patience = PATIENCE_MS, again = false, fits = null, on = false } = {}) {
+  const { uia } = bob, begun = Date.now();
   let list = null, tied = '', moved = false;
   for (let i = 0, end = Date.now() + patience; ; i++) {
     if (signal?.aborted) throw new Aborted();
@@ -212,6 +218,9 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
         tied = at?.tied || '';
       }
     }
+    // Nothing has that name. It may be written another way, or be nearly that.
+    const over = Date.now() >= end;
+    if (!hit && !exact && !fits && !tied && list && (over || Date.now() - begun >= OTHERWISE_MS) && !(over && !types && bob.knownWay?.(names))) hit = almost(list.items, names, { types, close: over });
     if (signal?.aborted) throw new Aborted();
     // He has just pressed a menu, and what has this name was there before: the one in the menu is on its way.
     if (hit && !fits && comingUp(bob, hit.many || [hit.item])) {
@@ -230,6 +239,13 @@ async function locate(bob, names, signal, { exact = false, types = null, patienc
   if (tied) throw missing(tied, { waited: true });
   const way = types ? null : bob.knownWay?.(names);
   if (way) throw missing(`nothing called ${quoted(names)} is in view, but it was in a menu here before: \`menu ${way.join(' > ')}\``, { waited: true });
+  if (on && !again && !types && worth(list, names)) {
+    const hwnd = workIn(bob), { hit, told } = await further(bob, hwnd, names, () => uia.find(hwnd, names, { exact: true }).then((r) => (r?.away ? null : r)), { signal, list });
+    if (hit?.many) throw missing(`${hit.many} things here are called "${hit.wanted}"; press the right one by its position`, { waited: true });
+    const there = hit && (await atRest(bob, hwnd, hit, null, signal));
+    if (there) return { ...there, wanted: hit.wanted };
+    if (told) throw missing(`nothing called ${quoted(names)} was found by name; ${told}`, { waited: true });
+  }
   const close = list ? nearby(types ? list.items.filter((r) => types.has(r.type)) : list.items, names) : [];
   if (close.length) uia.numbered = list;
   throw missing(`nothing called ${quoted(names)} was found by name${close.length ? `; there is ${numbered(close)}. Press one of those by its number, or click it by its position instead` : '; click it by its position instead'}`);
@@ -311,8 +327,8 @@ async function uncover({ input }, p) {
 /** Clicks what goes by a name or a number: `press Save`, `press #14`, `double #3`. */
 async function press(bob, cmd, batch) {
   const byId = isNumber(bob, cmd);
-  const find = (again) => (byId ? byNumber(bob, cmd.id, batch.signal, { again }) : locate(bob, cmd.names, batch.signal, { again }));
-  return hitIt(bob, find, cmd.how || 'click', batch);
+  const find = (again) => (byId ? byNumber(bob, cmd.id, batch.signal, { again }) : locate(bob, cmd.names, batch.signal, { again, on: true }));
+  return hitIt(bob, find, cmd.how || 'click', batch, { mods: cmd.mods });
 }
 
 /** The small picture of the screen, and when it was there. */
@@ -403,9 +419,10 @@ async function sameSpot({ uia, input }, spot, was, top) {
  * Clicks what `find` finds, after making sure that nothing lies on top and that no approval is needed.
  * @param find (again) => the thing; `again` when the last list was not to be trusted
  * @param how 'click', 'double', 'right' or 'middle'
+ * @param mods keys that are held meanwhile: then it takes the mouse, and once more would undo it  @param unless (hit) => whether it is as wished already
  */
-async function hitIt(bob, find, how, { signal, notes = [] }) {
-  const { uia, input } = bob, hwnd = workIn(bob);
+async function hitIt(bob, find, how, { signal, notes = [] }, { mods = [], unless = null } = {}) {
+  const { uia, input } = bob, hwnd = workIn(bob), held = mods.length > 0;
   let agreed = ''; // the question that has been answered with yes
   let original;
   const sameWindow = () => {
@@ -427,7 +444,8 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
         throw missing(`"${short(original.name, 60)}" changed before the press. Look again`, { waited: true, keep: true });
       }
       original ||= hit;
-      if (!i && !turn && how === 'click') {
+      if (!i && !turn && unless?.(hit)) return { ...hit, on: true };
+      if (!i && !turn && how === 'click' && !held) {
         const spare = await needless(bob, hit, hit.name || hit.wanted || '', bob.batch, { named: true });
         if (spare) {
           notes.push(spare);
@@ -437,8 +455,8 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
         }
       }
       await uncover(bob, hit);
-      const target = { op: how === 'double' ? 'double' : 'click', mods: [], label: hit.name || hit.wanted || '' };
-      quiet = how === 'click' && !hit.byMouse && !!uia.canPress?.(hit);
+      const target = { op: how === 'double' ? 'double' : 'click', mods, label: hit.name || hit.wanted || '' };
+      quiet = how === 'click' && !held && !hit.byMouse && !!uia.canPress?.(hit);
       // The pointer is on its way while the checks are made, so they cost no time.
       [over, question] = await Promise.all([onTop(bob, hit), bob.risk(target, () => hit), quiet ? null : input.glide(hit.x, hit.y, signal)]);
       spot = hit;
@@ -452,11 +470,12 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
     }
     // Of several with that name the user is told which one it is.
     if (!bob.batch?.going) question = saying(question, hit.mark);
+    if (held && !spot) throw missing(`"${name}" is covered by "${short(over, 60)}"; deal with that first`, { waited: true });
     const submit = how !== 'right' && runOK(input, name);
     const asks = submit || (question && question !== agreed && !bob.granted);
     let verifyRun;
     if (submit) {
-      if (!spot || how !== 'click') throw missing('Use one click on the visible OK button in Run.', { waited: true, keep: true });
+      if (!spot || held || how !== 'click') throw missing('Use one click on the visible OK button in Run.', { waited: true, keep: true });
       verifyRun = await bob.guardRunSubmit(signal);
     } else if (question !== agreed) await bob.permit(question, signal);
     if (asks && spot && (await onTop(bob, hit, spot))) throw new Error('the screen changed while the user was asked; look again');
@@ -472,15 +491,16 @@ async function hitIt(bob, find, how, { signal, notes = [] }) {
       sameWindow();
       if (quiet && !over && (await fromInside(bob, hwnd, hit, name, { signal, notes, once: submit || !!question, verifyRun }))) return told();
       if (spot) {
-        noted(bob, hit, 'mouse', { spot, how, asked: !!question });
+        if (held) bob.pressed = null; // see to it that nobody presses it a second time
+        else noted(bob, hit, 'mouse', { spot, how, asked: !!question });
         const sure = async () => {
           await stillThere(bob, hit, spot, hit.by);
           if (verifyRun) await verifyRun();
           sameWindow();
         };
         await bob.goesOut?.();
-        await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), signal, sure });
-        if (how === 'click' && !question && !submit) watch(bob, hit, spot, false);
+        await input.click(spot.x, spot.y, { ...(how === 'double' ? { count: 2 } : { button: how === 'click' ? 'left' : how }), ...(held ? { mods } : {}), signal, sure });
+        if (how === 'click' && !held && !question && !submit) watch(bob, hit, spot, false);
       }
     } catch (e) {
       if (!e.moved) throw e;

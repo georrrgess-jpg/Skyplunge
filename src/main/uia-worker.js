@@ -58,6 +58,7 @@ const Give = koffi.proto('int32 __stdcall UiaGive(void *self, int32 value)');
 const Hand = koffi.proto('int32 __stdcall UiaHand(void *self, void *value)');
 const Do = koffi.proto('int32 __stdcall UiaDo(void *self)');
 const Percent = koffi.proto('int32 __stdcall UiaPercent(void *self, double across, double down)');
+const Amount = koffi.proto('int32 __stdcall UiaAmount(void *self, double value)');
 const Shift = koffi.proto('int32 __stdcall UiaShift(void *self, int32 end, int32 unit, int32 by, _Out_ int32 *moved)');
 const Seek = koffi.proto('int32 __stdcall UiaSeek(void *self, void *words, int32 backward, int32 ignoreCase, _Out_ void **found)');
 const Against = koffi.proto('int32 __stdcall UiaAgainst(void *self, int32 end, void *range, int32 itsEnd, _Out_ int32 *off)');
@@ -669,7 +670,7 @@ function links(hwnd, words, most = 400) {
   return out;
 }
 
-const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, scrolls: 10004, scroll: 10017, legacy: 10018, holds: 10019, virtual: 10020 };
+const PATTERNS = { invoke: 10000, value: 10002, expand: 10005, select: 10010, text: 10014, toggle: 10015, range: 10003, scrolls: 10004, scroll: 10017, legacy: 10018, holds: 10019, virtual: 10020 };
 const pattern = (el, id) => get(el, ELEMENT.CurrentPattern, GetPattern, id);
 
 /** Runs `use` on this element or the one around it that `target` tells of. @returns { value }, or null when it is none of them */
@@ -806,6 +807,22 @@ function put(hwnds, target, words, add) {
 
 const CAN_SCROLL = 30034, NO_SCROLL = -1; // "leave this direction as it is"
 /** Scrolls what is at a place of a window by so many dots, down when they are more than none. @returns { from, to } in percent, or null */
+/**
+ * Moves a slider (IUIAutomationRangeValuePattern). Without `to` it only tells where it stands.
+ * @returns { was, value, min, max, step, fixed }, or null when it does not tell
+ */
+function slide(hwnds, target, to) {
+  return seek(hwnds, target, (el) => using(pattern(el, PATTERNS.range), (p) => {
+    const read = () => readDouble(p, 4), was = read(), it = { was, value: was, fixed: !!readInt(p, 5), max: readDouble(p, 6), min: readDouble(p, 7), step: readDouble(p, 9) };
+    if (to === undefined || it.fixed || !(it.max > it.min)) return it;
+    const goal = Math.max(it.min, Math.min(it.max, to));
+    if (method(p, 3, Amount)(p, goal) !== 0) return it;
+    const near = Math.max(it.step, (it.max - it.min) / 200) / 2;
+    for (let i = 0; i < 8 && Math.abs(it.value - goal) > near; i++) pause(25), (it.value = read());
+    return it;
+  }));
+}
+
 function scroll(hwnd, x, y, by) {
   return using(window(hwnd), (root) => {
     let best = null;
@@ -1680,6 +1697,33 @@ function caretOf(range, box, text) {
 
 // A broken provider may ignore maxLength or return only the first part of
 // a range. Neither is a reliable suffix at the caret.
+/**
+ * The text that the cursor is in, up to `most`. With `text` it also selects these words, which `lead` stands before and `tail`
+ * behind, when all of that together is there just once. @returns { text, readonly, done }, or null when it does not tell
+ */
+function reword({ most, text, lead = '', tail = '' }) {
+  const at = chosen((_, p) => using(get(p, TEXT.DocumentRange, GetObject), (doc) => {
+    const all = wordsOf(doc, most + 1);
+    if (text === undefined || all.length > most) return { text: all, readonly: readOnly(doc), done: false };
+    const words = SysAllocString(lead + text + tail), one = [null], two = [null], off = [1], moved = [0], size = (s) => [...new Intl.Segmenter().segment(s)].length;
+    try {
+      const seek = method(doc, RANGE_OF.FindText, Seek);
+      const same = seek(doc, words, 0, 0, one) === 0 && one[0] && seek(doc, words, 1, 0, two) === 0 && two[0] && method(one[0], RANGE_OF.CompareEnds, Against)(one[0], START, two[0], START, off) === 0 && !off[0];
+      if (!same) return { text: all, readonly: null, done: false };
+      const r = one[0], move = method(r, RANGE_OF.MoveEnd, Shift);
+      if (lead) move(r, START, ONE_LETTER, size(lead), moved);
+      if (tail) move(r, END, ONE_LETTER, -size(tail), moved);
+      const readonly = readOnly(r);
+      return { text: all, readonly, done: readonly !== true && wordsOf(r, text.length + 40) === text && method(r, RANGE_OF.Select, Do)(r) === 0 };
+    } finally {
+      SysFreeString(words);
+      for (const r of [one[0], two[0]]) if (r) release(r);
+    }
+  }));
+  if (!at) return null;
+  return at.password ? { password: true } : at.found && { ...at.found, type: at.type, name: at.name };
+}
+
 function limitedText(range, max) {
   const s = get(range, RANGE_OF.GetText, GetText, max + 1);
   if (!s) return null;
@@ -2137,6 +2181,7 @@ const JOBS = {
   before: (m) => before(m.text, m.letters, m.select),
   again: (m) => again(m.text, m.letters, m.after),
   behind: (m) => behind(m.letters, m.after),
+  reword,
   tabs: (m) => tabs(m.hwnd, m.bottom, m.identity),
   closeTab: (m) => tabs(m.hwnd, m.bottom, true, m),
   address: (m) => m.privacy ? privateAddress(m.hwnd, m.top) : address(m.hwnd, m.bottom),
@@ -2153,6 +2198,7 @@ const JOBS = {
   act: (m) => act(m.hwnds, m.target, m.how),
   press: (m) => press(m.hwnds, m.target),
   put: (m) => put(m.hwnds, m.target, m.text, m.add),
+  slide: (m) => slide(m.hwnds, m.target, m.to),
   scroll: (m) => scroll(m.hwnd, m.x, m.y, m.by),
   picture: (m) => picture(m.hwnds, m.area, m.width, m.single, m.expected),
   launch: (m) => launch(m.file, m.args),

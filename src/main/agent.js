@@ -26,7 +26,8 @@ const { needless } = require('./needless');
 const fields = require('./active-field');
 const { activeField, verify: verifyField, confirmRun, obstruction, isRun, runField, runOK } = fields;
 const { watch } = require('./slipped');
-const { aim, hold } = require('./marksman');
+const { aim } = require('./marksman');
+const pointer = require('./pointer');
 const { dismiss, isCloser, shutWindow } = require('./closing');
 const { toEditor } = require('./office/editor');
 const { Drafts } = require('./office/draft-check');
@@ -57,6 +58,7 @@ const { Goal } = require('./goal');
 const { again } = require('./again');
 const { saying } = require('./which');
 const { typeInto } = require('./typing');
+const { SENDS, oneMessage, typeMessage } = require('./chats');
 const meantField = require('./meant-field');
 const sureTabs = require('./desk/sure-tabs');
 const { turn } = require('./wheel');
@@ -89,7 +91,7 @@ const INPUT_OPS = new Set([...POINTER_OPS, 'type', 'key', 'focus', 'open', 'pres
 const KEYBOARD_OPS = new Set(['type', 'key', 'cell', 'fill', 'write', 'paste', 'read', 'stroke']);
 const LOOKS = new Set(['expect', 'until', 'read', 'list']); // after these he knows which window is in front
 // What may bring another window to the front. Letters and moving about do not.
-const STAYS = new Set(['type', 'write', 'live', 'paste', 'fill', 'cell', 'scroll', 'move', 'wait']);
+const STAYS = new Set(['type', 'write', 'live', 'paste', 'fill', 'cell', 'change', 'scroll', 'move', 'wait']);
 const moves = (cmd) => (cmd.op === 'type' ? /\n/.test(cmd.text) : !STAYS.has(cmd.op) && (INPUT_OPS.has(cmd.op) || !!OPS.get(cmd.op)?.hands));
 const SHEETS = new Set(['excel', 'excelweb', 'gsheets', 'localc']);
 
@@ -180,7 +182,7 @@ function describe(cmd) {
     case 'move': return 'Hovering';
     case 'press': return `Pressing ${short(cmd.label || cmd.names[0])}`;
     case 'stroke': return 'Drawing';
-    case 'drag': return 'Dragging';
+    case 'drag': return cmd.ways ? `Dragging ${short(cmd.label)}` : 'Dragging';
     case 'scroll': return 'Scrolling';
     case 'type': return `Typing “${short(cmd.text.replace(/\s+/g, ' '), 32)}”`;
     case 'key': return `Pressing ${cmd.combos.map((c) => c.join(' + ')).join(', ')}`;
@@ -2092,12 +2094,13 @@ class Agent extends EventEmitter {
       if (took && (await this.beforeStep?.(cmd, batch))) return; // what they did was this
       if (took && batch.ran) throw new Aborted('user');
       if (POINTER_OPS.has(cmd.op)) {
-        if (this.blind && cmd.op !== 'scroll') {
+        const spots = [cmd, ...(cmd.ways ? [cmd.ways[0].from, cmd.ways[0].to] : [])].filter((p) => Number.isFinite(p.x)); // none when it goes by a name or a number
+        if (this.blind && cmd.op !== 'scroll' && spots.length) {
           batch.wantsAll = true;
           throw Object.assign(new Error('you have not seen this screen yet, so a position means nothing. It comes now; otherwise press by name'), { missing: true, waited: true });
         }
-        inside(cmd.x, cmd.y);
-        if (cmd.op === 'drag') inside(cmd.x2, cmd.y2);
+        spots.forEach((p) => inside(p.x, p.y));
+        if (cmd.op === 'drag' && !cmd.ways) inside(cmd.x2, cmd.y2);
         if (BUTTON[cmd.op]) await this.aimed(cmd, batch);
       }
       cmd.points?.forEach((p) => inside(p.x, p.y));
@@ -2117,7 +2120,7 @@ class Agent extends EventEmitter {
         } else if (cmd.op !== 'key') batch.activeField = null;
       } else if (moves(cmd) && cmd.op !== 'type') batch.activeField = null;
       if (textInput || cmd.op === 'key') await fields.prepareInput(this, batch, cmd);
-      const later = ['click', 'double', 'press', 'set'].includes(cmd.op) || (cmd.op === 'type' && cmd.text.includes('\n')) || (cmd.op === 'key' && this.settings.get('approval') !== 'always'); // these check at the last moment
+      const later = ['click', 'double', 'press', 'set', 'drag'].includes(cmd.op) || (cmd.op === 'type' && cmd.text.includes('\n')) || (cmd.op === 'key' && this.settings.get('approval') !== 'always'); // these check at the last moment
       if (!later) {
         const submitting = cmd.op === 'key' && cmd.combos.some(fields.enterKey);
         const search = submitting && fields.searchWindow(input, batch.activeField);
@@ -2222,7 +2225,11 @@ class Agent extends EventEmitter {
         break;
       }
       case 'press':
-        if (cmd.names && !cmd.id && isCloser(cmd.names[0])) {
+        if (cmd.mods?.includes('ctrl') && cmd.names.length > 1) {
+          await pointer.markAll(this, cmd, batch);
+          break;
+        }
+        if (cmd.names && !cmd.id && !cmd.mods && isCloser(cmd.names[0])) {
           // "Close" is on many things, so which one is meant has rules of its own.
           const others = cmd.names.filter((n) => !isCloser(n));
           const done = await dismiss(this, { signal, notes: batch.notes }, { own: false, name: cmd.names[0] }).catch((e) => {
@@ -2254,23 +2261,22 @@ class Agent extends EventEmitter {
         break;
       }
       case 'move': {
-        const p = at(cmd.x, cmd.y);
-        await input.glide(p.x, p.y, signal);
+        const p = cmd.names ? null : at(cmd.x, cmd.y);
+        if (p) await input.glide(p.x, p.y, signal);
+        else await pointer.hover(this, cmd, batch);
         batch.touched = true;
         break;
       }
-      case 'drag': {
-        const b = at(cmd.x2, cmd.y2), a = await hold(this, at(cmd.x, cmd.y));
-        await input.drag(a.x, a.y, b.x, b.y, signal);
+      case 'drag':
+        await pointer.drag(this, cmd, batch, at);
         break;
-      }
       case 'scroll': {
         if (cmd.to) {
           batch.notes.push(await bring(this, cmd.to, signal));
           break;
         }
         // Without a place it is the middle of the window in front.
-        const w = cmd.x === null && input.area?.(input.foreground()), p = w ? { x: w.x + w.w / 2, y: w.y + w.h / 2 } : at(cmd.x ?? shot.w / 2, cmd.y ?? shot.h / 2);
+        const w = cmd.x === null && !cmd.names && input.area?.(input.foreground()), p = cmd.names ? await pointer.over(this, cmd, batch) : w ? { x: w.x + w.w / 2, y: w.y + w.h / 2 } : at(cmd.x ?? shot.w / 2, cmd.y ?? shot.h / 2);
         batch.slid = true; // no position in the picture holds any longer, see marksman.js
         await turn(this, p, cmd, { signal, notes: batch.notes, shot });
         break;
@@ -2941,6 +2947,17 @@ class Agent extends EventEmitter {
     const app = appOf(this.front()), writing = WRITING.has(app);
     // Keep ordinary documents intact, including blank lines, tabs and indentation.
     const document = writing && !assess({ op: 'type', text }, { app, windowTitle: this.input.foregroundTitle(), elementName: name, typed: this.typed });
+    if (multiline && !document && !batch.activeField && SENDS.has(app) && oneMessage(app, text, (await this.uia.focused?.())?.name)) {
+      const send = text.endsWith('\n'), cmd = { op: 'type', text: send ? text : text.replace(/\n/g, ' '), name: send ? name : '' };
+      const record = send && replay.keyboard(this, cmd, name, writing);
+      await this.guard(cmd, at, signal); // one question, with all of it
+      checkWindow();
+      await typeMessage(this, text, { signal, check: checkWindow, type: (part) => typeInto(this, part, { signal, notes, shot, once: !!record }) });
+      if (record) record();
+      if (send) this.granted = false, (this.typed = '');
+      this.lastTyped = text.trim();
+      return;
+    }
     const pieces = document || !multiline ? [text] : text.match(/[^\n\t]*[\n\t]|[^\n\t]+$/g);
     for (const [i, part] of pieces.entries()) {
       if (i) checkWindow();

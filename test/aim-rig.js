@@ -61,7 +61,7 @@ async function desk(t, things, options) {
       if ((e?.old ? keys === 'shift+end' && e.home : keys === 'ctrl+a') && e) (e.all = true), e.onSelect?.(); // `old`: a box of an older program, which knows no ctrl+a
       if (e) e.home = keys === 'home';
       if (keys === 'delete' && e?.all) e.value = '';
-      if (keys === 'backspace' && e) (e.value = e.all ? '' : (e.value || '').slice(0, -1)), (e.all = false);
+      if (keys === 'backspace' && e) (e.value = e.all ? '' : [...new Intl.Segmenter().segment(e.value || '')].slice(0, -1).map((k) => k.segment).join('')), (e.all = false);
       if (keys === 'ctrl+v') write(r.pasted.at(-1)['text/plain']);
     });
   };

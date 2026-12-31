@@ -38,6 +38,10 @@ const ABROAD = [
   ['continue', 'weiter|fortfahren|continuer|continuar|continua|doorgaan'], ['back', 'zuruck|retour|precedent|atras|volver|indietro|terug|voltar|wstecz'], ['new', 'neu|nouveau|nuevo|nuovo|nieuw|novo|nowy'], ['edit', 'bearbeiten|modifier|editar|modifica|bewerken|edytuj'], ['print', 'drucken|imprimer|imprimir|stampa|afdrukken|drukuj'],
   ['file', 'datei|fichier|archivo|bestand|arquivo|ficheiro|plik'], ['delete', 'loschen|supprimer|eliminar|elimina|verwijderen|excluir|usun'], ['send', 'senden|envoyer|enviar|invia|verzenden|wyslij'], ['add', 'hinzufugen|ajouter|anadir|agregar|aggiungi|toevoegen|adicionar|dodaj'], ['log in', 'anmelden|se connecter|connexion|iniciar sesion|accedi|inloggen|entrar|zaloguj'],
   ['download', 'herunterladen|telecharger|descargar|scarica|downloaden|baixar|pobierz'], ['apply', 'ubernehmen|appliquer|aplicar|applica|toepassen|zastosuj'], ['home', 'startseite|start|accueil|inicio'], ['help', 'hilfe|aide|ayuda|aiuto|help|ajuda|pomoc'], ['yes', 'ja|oui|si|sim|tak'], ['no', 'nein|non|nee|nao|nie'], ['accept', 'akzeptieren|accepter|aceptar|accetta|accepteren|aceitar'],
+  ['copy', 'kopieren|copier|copiar|copia|kopieren|kopiuj'], ['paste', 'einfugen|coller|pegar|incolla|plakken|colar|wklej'], ['insert', 'einfugen|insertion|inserer|insertar|inserisci|invoegen|inserir|wstaw'], ['share', 'teilen|freigeben|partager|compartir|condividi|delen|compartilhar|udostepnij'],
+  ['upload', 'hochladen|televerser|importer|subir|carica|uploaden|przeslij'], ['more', 'mehr|plus|mas|altro|meer|mais|wiecej'], ['today', 'heute|aujourd hui|hoy|oggi|vandaag|hoje|dzisiaj'], ['view', 'ansicht|affichage|vista|visualizza|beeld|exibir|widok'], ['rename', 'umbenennen|renommer|renombrar|rinomina|hernoemen|renomear'],
+  ['save as', 'speichern unter|enregistrer sous|guardar como|salva con nome|opslaan als|salvar como|zapisz jako'], ['select all', 'alles auswahlen|alles markieren|tout selectionner|seleccionar todo|seleziona tutto|alles selecteren|selecionar tudo'], ['log out|sign out', 'abmelden|se deconnecter|cerrar sesion|esci|afmelden|sair|wyloguj'],
+  ['new folder', 'neuer ordner|nouveau dossier|nueva carpeta|nuova cartella|nieuwe map|nova pasta'], ['finish|done', 'fertig|fertigstellen|terminer|finalizar|fine|gereed|concluir|gotowe'], ['previous', 'zuruck|vorherige|precedent|anterior|precedente|vorige|poprzedni'], ['refresh', 'aktualisieren|actualiser|actualizar|aggiorna|vernieuwen|atualizar|odswiez'], ['filter', 'filtern|filtrer|filtrar|filtra|filteren|filtruj'], ['sort', 'sortieren|trier|ordenar|ordina|sorteren|sortuj'],
 ].map(([en, more]) => [en.split('|'), more.split('|')]);
 const abroad = (a, b) => ABROAD.some(([en, more]) => (en.includes(a) && more.includes(b)) || (en.includes(b) && more.includes(a)));
 
@@ -99,4 +103,4 @@ function stands(label, name) {
   return said.some((w) => words.some((n) => near(w, n))) ? 'part' : 'other';
 }
 
-module.exports = { WAVES, named, wantsOut, stands, telling, bare, turned, dares, near };
+module.exports = { WAVES, named, wantsOut, stands, telling, bare, turned, dares, near, abroad, opposite };

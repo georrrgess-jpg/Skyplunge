@@ -69,7 +69,7 @@ const cached = (e, id) => {
 };
 const flag = (id) => int((e) => (cached(e, id) ? 1 : 0));
 const PATTERNS = {
-  10000: (t) => t.invokes ?? [50000, 50005].includes(t.type), 10002: (t) => t.value !== undefined, 10005: (t) => t.open !== undefined, 10004: (t) => t.scrolls !== undefined, 10010: (t) => t.selected !== undefined, 10015: (t) => t.toggle !== undefined, 10017: (t) => !t.fixed, 10019: (t) => !!t.holds, 10020: (t) => !!t.virtual,
+  10000: (t) => t.invokes ?? [50000, 50005].includes(t.type), 10002: (t) => t.value !== undefined, 10005: (t) => t.open !== undefined, 10003: (t) => t.type === 50015 && t.value !== undefined && !t.shy, 10004: (t) => t.scrolls !== undefined, 10010: (t) => t.selected !== undefined, 10015: (t) => t.toggle !== undefined, 10017: (t) => !t.fixed, 10019: (t) => !!t.holds, 10020: (t) => !!t.virtual,
 };
 function work(p) {
   const { id, t } = p;
@@ -85,6 +85,11 @@ function work(p) {
   return 0;
 }
 const percent = (n) => (p, buf) => (buf.writeDoubleLE(n(p), 0), 0);
+/** A slider from `min` to `max`, 0 to 100 unless told otherwise. One that is `deaf` says that it has moved and has not, and a `shy` one has no such thing. */
+const SLIDING = table({
+  3: (p, to) => (pretend.did.push(`slide ${p.t.name} to ${to}`), p.t.deaf || (p.t.value = String(to), p.t.onSlide?.()), 0),
+  4: (p, buf) => (buf.writeDoubleLE(Number(p.t.value) || 0, 0), 0), 5: int((p) => (p.t.fixed ? 1 : 0)), 6: (p, buf) => (buf.writeDoubleLE(p.t.max ?? 100, 0), 0), 7: (p, buf) => (buf.writeDoubleLE(p.t.min ?? 0, 0), 0), 9: (p, buf) => (buf.writeDoubleLE(p.t.step ?? 1, 0), 0),
+});
 /** `scrolls` is how far down something is, in percent; a quarter of it is in view. */
 const SCROLLING = table({
   4: (p, _across, down) => (pretend.did.push(`scroll to ${Math.round(down)}`), (p.t.scrolls = down), 0),
@@ -124,6 +129,11 @@ const RANGE = table({
     r.to = coarse || next < 0 ? words.length : next + 1;
     return 0;
   },
+  8: (r, words, back, _fold, out) => {
+    const s = strings.get(words), i = r.t.words[back ? 'lastIndexOf' : 'indexOf'](s, back ? r.to - s.length : r.from);
+    out[0] = i >= r.from && i + s.length <= r.to ? make(RANGE, { t: r.t, from: i, to: i + s.length }) : null;
+    return 0;
+  },
   9: (r, id, buf) => (buf.fill(0), r.t.mixed ? hand(buf, 13) : id === 40015 && r.t.fixedText !== undefined && (buf.writeUInt16LE(11, 0), buf.writeInt16LE(r.t.fixedText ? -1 : 0, 8)), 0),
   10: (r, out) => (pretend.arrays++, give(out, new Float64Array(r.t.grid && r.to === r.from + 1 ? letterBox(r.t, r.from) : (r.from === r.to ? r.t.caret : r.t.lastRect) || []))),
   12: (r, max, out) => {
@@ -160,7 +170,7 @@ const ELEMENT = table({
     else buf.writeUInt16LE(3, 0), buf.writeInt32LE(v, 8);
     return 0;
   },
-  16: (e, id, out) => (e.request && !e.request.live ? E_FAIL : id === 10014 ? give(out, e.t.words !== undefined && make(TEXT_PATTERN, { t: e.t })) : give(out, PATTERNS[id]?.(e.t) && make(id === 10004 ? SCROLLING : PATTERN, { id, t: e.t }))),
+  16: (e, id, out) => (e.request && !e.request.live ? E_FAIL : id === 10014 ? give(out, e.t.words !== undefined && make(TEXT_PATTERN, { t: e.t })) : give(out, PATTERNS[id]?.(e.t) && make(id === 10004 ? SCROLLING : id === 10003 ? SLIDING : PATTERN, { id, t: e.t }))),
   23: (e, buf) => (buf.writeBigUInt64LE(bstr(e.t.name || ''), 0), 0),
   53: int((e) => cached(e, 30003)), 55: (e, buf) => (buf.writeBigUInt64LE(bstr(cached(e, 30005)), 0), 0), 58: flag(30008), 60: flag(30010), 67: flag(30019), 70: flag(30022),
   75: (e, buf) => (cached(e, 30001), [e.t.x - e.t.w / 2, e.t.y - e.t.h / 2, e.t.x + e.t.w / 2, e.t.y + e.t.h / 2].forEach((n, i) => buf.writeInt32LE(Math.round(n), i * 4)), 0),

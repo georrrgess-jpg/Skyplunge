@@ -8,6 +8,8 @@ const { stirred } = require('./again');
 const { ready, moved, wrote, zoneOf, front, read, back, gone: covered, covers, EDIT, LONG } = require('./meant-field');
 const { isBrowser } = require('./apps');
 const { arrivals, missingBefore, bare } = require('./arrivals');
+const { count, joined, edge } = require('./graphemes');
+const { asTyped } = require('./as-typed');
 
 const PIECE = 12, IN_BROWSER = 4, IN_DOCUMENT = 8; // so many letters go out at once: fewer where a bar of the browser's own can take the cursor
 const LOOK_MS = 700, BLIND_MS = 1500; // how long a busy program gets for one look, and how long he waits until one tells something
@@ -258,7 +260,7 @@ async function takeOut(bob, other, typed, w, signal) {
   if (!isBox(it) || it.type !== other.type || !covers(it, other) || !it.value) return 0;
   let n = 0;
   for (let i = Math.min(typed.length, it.value.length); i > 0 && !n; i--) if (it.value === typed.slice(-i)) n = i;
-  if (n) await bob.input.taps('backspace', n, signal);
+  if (n) await rubOut(bob, it, it.value, it.value.length - n, signal);
   return n;
 }
 
@@ -358,7 +360,7 @@ async function goBack(bob, box, before, line, sent, it, { signal, notes, enter, 
   const rest = want.slice(home.value.length), astray = rest.slice(0, Math.max(0, rest.length - (line.length - sent)));
   if (other && astray && other.value.endsWith(astray) && (astray.length > 1 || other.value === astray)) {
     if (!(await back(bob, other, signal))) throw left();
-    await input.taps('backspace', astray.length, signal);
+    await rubOut(bob, other, other.value, other.value.length - astray.length, signal);
     home = await back(bob, box, signal);
     if (!home) throw left();
   }
@@ -454,20 +456,59 @@ async function typeInto(bob, text, { signal, notes = [], shot, once = false, exp
   if (state.unsure && web && enter) throw new Error(`“${name}” no longer tells what is in it, so Enter was not pressed; look before going on`);
   if (state.unsure) notes.push(`“${name}” does not tell what is in it now. Check that the text is there.`);
   if (state.silent && !known) bob.mute = { name: box.name, until: Date.now() + 60e3 };
-  if (!state.right && !state.silent && !state.lost && typeof state.it?.value === 'string') notes.push(`“${short(box.name || 'The box', 40)}” now reads “${short(state.it.value, 60)}” and not what was typed. Check it.`);
+  const reads = !state.right && !state.silent && !state.lost && typeof state.it?.value === 'string';
+  if (reads && enter && !asTyped(state.it.value, before + line, { stood: state.it.value === seen })) {
+    bob.filled = place(bob, box);
+    throw Object.assign(new Error(`“${name}” reads “${short(state.it.value, 60)}” and not “${short(before + line, 60)}”, so Enter was not pressed; put it right, or press enter if that is meant`), { missing: true, waited: true });
+  }
+  if (reads) notes.push(`“${short(box.name || 'The box', 40)}” now reads “${short(state.it.value, 60)}” and not what was typed. Check it.`);
   bob.filled = place(bob, box);
   if (!enter) wrote(bob, box);
   if (enter) await submit(bob, box, before + line, state.it, { signal, notes, shot, empty, searches });
+}
+
+/**
+ * Takes the end of a text away, letter by letter. Programs differ in how much of a joined emoji goes with one backspace, so
+ * where there are some the box is read again, and it goes on from what it says.
+ * @param keep so much stays  @returns what is left, or null when that was not looked at
+ */
+async function rubOut(bob, box, value, keep, signal) {
+  const { input } = bob, end = value.slice(keep), rest = value.slice(0, keep);
+  await input.taps('backspace', count(end), signal);
+  if (!joined(end)) return null;
+  let left = value;
+  for (let i = 0, same = 0, until = Date.now() + LATE_MS; left !== rest && i < 24 && Date.now() < until; ) {
+    await sleep(20);
+    const it = await now(bob, signal, { most: ALL });
+    if (!it || it.type !== EDIT || typeof it.value !== 'string' || !covers(box, it)) return null;
+    same = it.value === left ? same + 1 : 0;
+    left = it.value;
+    if (same < 3 || left === value || left.length <= keep || !left.startsWith(rest)) {
+      if (same >= 6 && left !== value) break;
+      continue;
+    }
+    await input.taps('backspace', 1, signal); // a part of one is still there
+    i++;
+    same = 0;
+  }
+  return left;
 }
 
 /** Takes out from where it goes wrong and types the rest again. @returns how many are out now: { sent }, or false when that is no matter of a few letters */
 async function mend(bob, it, before, line, signal) {
   const { input } = bob, want = before + line, value = it?.value;
   if (typeof value !== 'string') return false;
-  const p = common(value, want), wrong = value.length - p;
+  let p = common(value, want);
+  p = Math.min(edge(value, p), edge(want, p)); // never half an emoji
+  const wrong = value.length - p;
   if (p < before.length || wrong > 80 || (!p && !before)) return false;
   await input.combo(['end'], signal);
-  if (wrong) await input.taps('backspace', wrong, signal);
+  if (wrong) {
+    const left = await rubOut(bob, it, value, p, signal);
+    // More went than was meant: it goes on from what is there, if that is still the beginning of it.
+    if (left !== null && (!want.startsWith(left) || left.length < before.length || left !== want.slice(0, edge(want, left.length)))) return false;
+    if (left !== null) p = left.length;
+  }
   return { sent: p - before.length + (await send(bob, { ...it, value: want.slice(0, p) }, want.slice(0, p), want.slice(p), signal)).sent };
 }
 

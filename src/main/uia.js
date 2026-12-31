@@ -522,6 +522,12 @@ class Uia {
     return r?.took ? { quiet: true, was: r.was, ...(add ? { value: r.value } : {}) } : { ...mouse(r?.readonly ? 'it does not take text that way' : 'it did not take the text'), ...(r && r.value !== r.was ? { was: r.was, value: r.value } : {}) };
   }
 
+  /** Where a slider stands and from where to where it goes, and with `to` moves it there. @returns { was, value, min, max, step, fixed }, or null */
+  async slider(hwnd, target, to) {
+    const r = await this.scout.ask({ kind: 'slide', hwnds: this.layers(hwnd), target: bare(target), ...(to === undefined ? {} : { to }) }, 1500);
+    return r && !r.error && r.max > r.min ? r : null;
+  }
+
   /** Scrolls what is at a place in physical pixels, by so many of them; more than none is down. @returns as above, with { from, to } in percent */
   async scrollIn(hwnd, { x, y }, by) {
     const r = this.quiet ? await this.scout.ask({ kind: 'scroll', hwnd, x, y, by }, 1500) : null;
@@ -697,6 +703,15 @@ class Uia {
   /** Selects words that were selected before, when they stand in the text just once. @returns whether they are now */
   async again(text) {
     return (await this.scout.ask({ kind: 'again', text, letters: text.length }, 900)) === true;
+  }
+
+  /**
+   * The text that the cursor is in, and with `text` these words in it selected; `lead` and `tail` stand around them and tell them
+   * from others. @returns { text, readonly, done, password }, or null when the program does not say
+   */
+  async reword(words = {}, most = 120000) {
+    const r = await this.scout.ask({ kind: 'reword', most, ...words }, 1500);
+    return r && !r.error ? r : null;
   }
 
   /** What stands behind such words, without selecting them. @returns null when they are not there just once or the program does not say */

@@ -9,9 +9,9 @@
 // Each stroke also says what it stands for in the text as it was written (`md`), so that what is left can
 // be shown, changed and kept as a text at any moment.
 const { toBlocks } = require('../markup');
+const { SENDS } = require('../chats');
 
 const LINES = new Set(['notepad', 'notepadpp']);
-const SENDS = new Set(['whatsapp', 'discord', 'slack', 'teams', 'telegram', 'signal', 'messenger', 'chatgpt', 'claude', 'gemini', 'copilot', 'perplexity', 'notebooklm', 'midjourney', 'suno', 'runway', 'v0', 'cursor', 'huggingface', 'zoom', 'steam', 'instagram', 'facebook', 'x', 'linkedin']); // there enter sends it
 const PAGES = new Set(['gdocs', 'gmail', 'outlookweb', 'notion', 'word']); // in the browser, and made for writing
 const WRITES = new Set(['word', 'gdocs', 'notepad', 'notepadpp', 'lowriter', 'outlook', 'outlookweb', 'gmail', 'notion', 'obsidian', 'powerpoint', 'gslides']);
 const WRITERS = /^(?:wordpad|write|onenote\w*|notepad\+\+|notepad[23]|evernote|joplin|typora|thunderbird|scrivener|focuswriter|soffice.*|hxoutlook|olk|stikynot|microsoft\.notes|wps|bear|simplenote)$/i;
