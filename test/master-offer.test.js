@@ -60,15 +60,16 @@ test('a name that was given a capital gets one again', () => {
 });
 
 // Thirty sentences in other words, each with what somebody who knew only the letter answered to it.
-test('nine in ten jobs that are asked for in other words are done right with the answers of a small model', { timeout: 240000 }, async (t) => {
+for (const [set, answers] of [['blind', 'answers.json'], ['blind2', 'answers-2.json']]) test(`nine in ten jobs that are asked for in other words are done right with the answers of a small model, and nothing is sent twice: ${set}`, { timeout: 240000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-letters-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const out = path.join(dir, 'result.json');
-  await new Promise((done, no) => execFile(process.execPath, [path.join(__dirname, 'master-bench.js'), '--set', 'blind', '--run', 'xyz', '--jobs', '4', '--letters', dir, '--answers', path.join(__dirname, 'blind/master/answers.json'), '--json', out], (e) => (e ? no(e) : done())));
+  await new Promise((done, no) => execFile(process.execPath, [path.join(__dirname, 'master-bench.js'), '--set', set, '--run', 'xyz', '--jobs', '4', '--letters', dir, '--answers', path.join(__dirname, 'blind/master', answers), '--json', out], (e) => (e ? no(e) : done())));
   const runs = JSON.parse(fs.readFileSync(out, 'utf8')).demos.flatMap((d) => d.runs.map((r) => ({ ...r, name: d.name })));
   assert.equal(runs.length, 30);
   const wrong = runs.filter((r) => !r.ok).map((r) => `${r.name} ${r.id}: ${r.why}`);
   assert.ok(wrong.length <= 3, wrong.join('\n'));
+  assert.ok(!wrong.some((w) => (w.match(/"subject"/g) || []).length > 1), wrong.join('\n'));
 });
 
 test('what was chosen in the list of a web page is seen in its box afterwards', () => {

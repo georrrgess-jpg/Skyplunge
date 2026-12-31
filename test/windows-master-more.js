@@ -194,7 +194,7 @@ module.exports = async (ctx) => {
     const named = (f) => [f, f.replace(/\.[a-z0-9]+$/, '')];
     const folder = async (dir, title) => { start('explorer.exe', [dir]); const w = await bring(/^explorer$/i, title); win.unfold(w.id); win.setFrame(w.id, { x: 20, y: 20, w: 860, h: 520 }); await sleep(1200); return w; };
     /** Says whether the user's click will reach the file, or something lies over it. */
-    const reach = async (file, w) => { const p = await hands.find(named(file), ITEM), over = win.windowAt(p.x, p.y); note(`${file} is at ${p.x},${p.y}; there is ${String(over) === String(w.id) ? 'its folder' : `something over it: “${win.titleOf(over)}” of ${win.exeOfWindow(over)}${win.ownWindow(over) ? ', which is Bob’s own' : ''}`}`); };
+    const reach = async (file, w) => { const p = await hands.find(named(file), ITEM), over = win.windowAt(p.x, p.y); note(`${file} is at ${p.x},${p.y}; there is ${String(over) === String(w.id) ? 'its folder' : `something over it: “${win.titleOf(over)}” of ${win.exeOfWindow(over)}${win.ownWindow(over) ? `, which is Bob’s own, ${JSON.stringify({ frame: win.frame(over), watching: ctx.parts.skills?.teacher.watching, below: !!ctx.parts.deck?.shown(), question: !!ctx.agent.approval, moving: !!ctx.parts.bar?.moving(), windows: require('electron').BrowserWindow.getAllWindows().filter((x) => x.isVisible()).map((x) => [x.getTitle(), x.getBounds()]) })}` : ''}`}`); };
 
     await part('3 rename a folder', async () => {
       put('Pictures/Site one/roof.jpg', 'the roof');
