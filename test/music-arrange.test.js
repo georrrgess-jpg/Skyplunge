@@ -35,6 +35,7 @@ test('the same sketch is the same song, another seed another one', () => {
 test('length, form, only, without and parts do what they say', () => {
   for (const [length, least, most] of [[15, 9, 20], ['0:30', 24, 37], [60, 52, 69], ['2:30', 135, 165], ['3 min', 160, 200]]) for (const genre of ['pop', 'techno', 'lofi']) { const s = made({ genre, length }).seconds; assert.ok(s >= least && s <= most, `${genre} ${length}: ${s}`); }
   assert.deepEqual(names(made({ genre: 'pop', form: 'hook 8, verse 8, hook 8' })), ['Hook', 'Verse', 'Hook']);
+  assert.deepEqual(names(made({ genre: 'jazz', form: 'intro 4, head 8, wandering 8, head 8, coda 4' })), ['Intro', 'Theme', 'Solo', 'Theme', 'Outro']);
   assert.equal(made({ genre: 'lofi', form: 'loop' }).sections.length, 1);
   const piano = made({ genre: 'orchestral', only: 'piano' });
   assert.ok(piano.tracks.filter((t) => t.group !== 'fx').every((t) => t.sound === 'piano'), piano.tracks.map((t) => t.sound).join());
