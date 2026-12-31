@@ -49,6 +49,7 @@ const { trouble } = require('./talk/troubles');
 const { Wrong } = require('./talk/wrong');
 const { Missing, waves } = require('./talk/missing');
 const { HeadStart } = require('./talk/head-start');
+const { Notes } = require('./talk/notes');
 const { addressed } = require('./talk/addressed');
 const { ForHim } = require('./talk/for-him');
 const { directAfterName } = require('./wake-words');
@@ -102,6 +103,7 @@ const LEANS = /\b(?:again|same|another|continue|carry on|go on|keep going|resume
 const THIS_ONE = /\b(?:this|these) (?:list|text|paragraph|sentence|e-?mail|letter|message|note|document|page|table|word|line|title|heading|article)s?\b/i;
 const MURMUR = /^\W*(?:m+-?h+m+|mm+|uh-?huh|hm+|huh)\W*$/i;
 
+const STAYS = new Set(['read', 'known', 'known in brief']); // what was read in the words stays the same until he acts, unlike what is to be done about them
 const SURELY = new Set(['whole', 'writes', 'costly', 'asks', 'known']), MAYBE_MS = 1000; // when it is likely enough that nothing follows, see over.js
 const PASSED = Symbol('passed'); // a part that took a sentence at once saw that it is for somebody else after all
 
@@ -209,6 +211,7 @@ class Session extends EventEmitter {
     this.answers = new Answers(this);
     this.threads = this.answers.threads; // all that he has going, for those who show it
     this.ears = new ForHim(this); // was that said to him?
+    this.notes = new Notes(() => this.footing()); // what the skills have said no to, for one sentence
     this.head = new HeadStart(this); // what can begin while he waits to be sure that they are done
     this.phrase = phrase;
     this.opener = new Opener();
@@ -308,6 +311,12 @@ class Session extends EventEmitter {
     return [agent.running, agent.approval, agent.offered, agent.goal, this.asked, this.held, this.scribe?.on, this.request, this.epoch, this.passing, this.lastLine, this.busy];
   }
 
+  /** The same for what a skill has said no to. That is kept longer, until he acts, so it also counts what is on the screen. */
+  footing() {
+    const { agent } = this, front = agent.front?.(), windows = this.windows();
+    return [agent.running, agent.approval, agent.offered, agent.goal, this.asked, this.scribe?.on, this.epoch, this.passing, this.lastLine, this.busy, this.last, this.jobs?.current, front?.id, front?.title, windows.length];
+  }
+
   thought() {
     const { mulls } = this;
     if (!mulls) return new Map();
@@ -318,9 +327,9 @@ class Session extends EventEmitter {
 
   /** @param what kind of question it is  @param text the words  @param find the answer, when it is not known yet */
   ponder(what, text, find) {
-    if (!this.weighed) return find();
-    const id = `${what}:${text}`;
-    if (!this.weighed.has(id)) this.weighed.set(id, find());
+    const id = `${what}:${text}`, get = STAYS.has(what) ? () => this.notes.fact(id, find) : find;
+    if (!this.weighed) return get();
+    if (!this.weighed.has(id)) this.weighed.set(id, get());
     return this.weighed.get(id);
   }
 
@@ -358,10 +367,14 @@ class Session extends EventEmitter {
 
   /** Those that understand it, one after the other: the next is only asked when the one before passes it on. `own`: it is about his own things on the screen, and nothing to a job in hand. */
   *skillsFor(text, about = {}) {
+    const { notes } = this;
+    notes.settle();
     for (const s of this.skills) {
       if (this.passing && s.yields && (s.yields !== 'it' || !THIS_ONE.test(text))) continue;
-      const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief) && s.match(text, now);
-      if (found && (now.running || now.wasAsked || heardAll(s, text, now, found))) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
+      const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief) && notes.ask(s, text, now);
+      if (!found || !(now.running || now.wasAsked || heardAll(notes.double(s), text, now, found))) continue;
+      yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
+      notes.close(); // it was tried, and passed on: whatever it has done, the others look anew
     }
   }
 
@@ -907,6 +920,7 @@ class Session extends EventEmitter {
   /** Somebody may be about to go on, which takes a moment to be sure of. */
   stirs() {
     this.stirred = Date.now();
+    this.head.stirs();
     if (this.held && !this.speaking && this.holdTill - Date.now() < STIRS_MS) this.waitForMore(this.held, STIRS_MS);
   }
 
@@ -921,6 +935,7 @@ class Session extends EventEmitter {
     if (generation !== this.micGeneration || !this.active || this.dozing || this.muted) return;
     this.waitForSpeech = false;
     this.speaking = true;
+    this.head.stirs();
     this.hearsVoice = undefined;
     this.how = null;
     this.ahead.start();
@@ -1095,6 +1110,7 @@ class Session extends EventEmitter {
   }
 
   allSaid(text, turn) {
+    this.notes.open(!!this.held);
     if (this.muted || this.waitForSpeech) {
       turn.outcome = this.halfStopped ? 'stopped' : 'dropped';
       return;
@@ -1568,7 +1584,10 @@ class Session extends EventEmitter {
       if (epoch !== this.epoch) return interrupted();
     }
     const localOnly = !!(options.localOnly || options.by?.localOnly || this.localTask());
-    return this.requests.run({ account: this.account, localOnly }, () => this.accept(text, options, route));
+    this.notes.open(!!options.turn);
+    const going = this.requests.run({ account: this.account, localOnly }, () => this.accept(text, options, route)), close = () => this.notes.close();
+    going.then(close, close);
+    return going;
   }
 
   async accept(text, { spoken = false, during = null, turn = null, by = null, whole = false, reviewed = false, direct = null, heard = (direct && !whole) || (spoken && !!turn), anchor = null, onDrawing, localOnly = false } = {}, route) {

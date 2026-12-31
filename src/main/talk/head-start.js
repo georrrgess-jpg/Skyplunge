@@ -108,7 +108,7 @@ class HeadStart {
   }
 
   send(it, body) {
-    if (it.ctl.signal.aborted || it.sent) return;
+    if (it.ctl.signal.aborted || it.sent || it.stirred) return;
     const { talk } = this;
     Object.assign(it, { sent: Date.now(), key: keyOf(body), body });
     this.told.early++;
@@ -119,6 +119,11 @@ class HeadStart {
       onLate: (r) => (it.onLate ? it.onLate(r) : this.pay(it, r)),
     });
     it.reply.then((r) => { it.whole = r; }, () => { it.dead = true; }); // then it is asked in the ordinary way
+  }
+
+  /** There is a sound again, which may be a cough or the rest of the sentence: what has not been sent yet waits with him. */
+  stirs() {
+    if (this.now) this.now.stirred = true;
   }
 
   // --- wanted or not --------------------------------------------------------------------------------

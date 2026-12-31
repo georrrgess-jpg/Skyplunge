@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { rig, sleep } = require('./rig');
 
-const HOW = { quiet: 256, held: 0, bends: 0, sinks: 0, loud: 0, tone: 0 };
+const HOW = { quiet: 40, held: 0, bends: 0, sinks: 0, loud: 0, tone: 0 };
 const TELL = 'Tell me about the tallest mountain in Africa.', DESK = 'Turn these notes into a neat table.', WRITE = 'Reply to Dana that Thursday works.';
 
 async function ready(t, { often = 0, ...options } = {}) {
@@ -20,7 +20,9 @@ async function ready(t, { often = 0, ...options } = {}) {
   for (const e of ['caption', 'speak', 'asked', 'plan', 'approval']) talk.on(e, (x) => (x?.text || x?.kind !== 'clear') && seen.push([e, x?.text || x]));
   /** One turn of the microphone, with how it sounded, so that he waits. */
   const turn = (text, at = HOW) => (talk.speechStart(), talk.sounded(at), talk.speechEnd(true), talk.onFinal(text));
-  return { ...b, seen, turn };
+  /** As soon as this is so, however busy the PC is. */
+  const until = async (fn) => { for (let i = 0; i < 400 && !fn(); i++) await sleep(4); };
+  return { ...b, seen, turn, until };
 }
 
 test('a question is asked while he still waits, and nothing of it shows before he is sure', async (t) => {
@@ -28,7 +30,7 @@ test('a question is asked while he still waits, and nothing of it shows before h
   b.chats.push('Kilimanjaro is the tallest. It is in Tanzania.');
   b.turn(TELL);
   assert.ok(b.talk.held, 'he waits');
-  await sleep(60);
+  await b.until(() => b.asides.length || !b.talk.held);
   assert.equal(b.asides.length, 1, 'and has asked already');
   assert.ok(b.talk.held);
   assert.deepEqual(b.seen, []);
@@ -45,7 +47,7 @@ test('whoever goes on gets an answer to all of it, and what was begun is gone wi
   const b = await ready(t);
   b.chats.push('Kilimanjaro.', 'Kilimanjaro, and in Europe Mont Blanc.');
   b.turn(TELL);
-  await sleep(60);
+  await b.until(() => b.asides.length);
   assert.equal(b.asides.length, 1);
   const cost = b.talk.cost;
   b.turn('And in Europe.');
@@ -62,7 +64,8 @@ test('a job is thought about early, and none of its commands runs before he is s
   b.script.push({ text: 'key ctrl+b\ndone That’s a table now.\n', ms: 40 });
   b.turn(WRITE);
   assert.ok(b.talk.held);
-  await sleep(90);
+  await b.until(() => b.requests.length);
+  await sleep(50);
   assert.equal(b.requests.length, 1, 'asked');
   assert.ok(b.talk.held && !b.agent.running);
   assert.deepEqual(b.log.filter((l) => /key|click|type/.test(l)), []);
@@ -80,7 +83,7 @@ test('they go on: the first half of a wish is never done', async (t) => {
   const b = await ready(t);
   b.script.push({ text: 'key delete\ndone Deleted.\n', ms: 10 }, { text: 'key ctrl+b\ndone Bold.\n' });
   b.turn('Delete the second paragraph.');
-  await sleep(60);
+  await b.until(() => b.requests.length);
   assert.equal(b.requests.length, 1);
   b.turn('No, make it bold instead.');
   for (let i = 0; i < 200 && (b.talk.held || !b.captions.length); i++) await sleep(10);
@@ -93,7 +96,7 @@ test('another window came to the front meanwhile: he looks again and asks again'
   const b = await ready(t);
   b.script.push({ text: 'key ctrl+b\ndone First.\n' }, { text: 'key ctrl+i\ndone Second.\n' });
   b.turn(DESK);
-  await sleep(60);
+  await b.until(() => b.requests.length);
   assert.equal(b.requests.length, 1);
   b.input.windows = [{ id: 5, title: 'Budget - Excel', exe: 'excel', front: true }];
   for (let i = 0; i < 120 && b.talk.held; i++) await sleep(10);
