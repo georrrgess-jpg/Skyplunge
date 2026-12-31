@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { cases, play } = require('./hands-world');
 const { parseLine } = require('../src/main/parser');
 
-const DONE = ['drag', 'several', 'hover', 'press', 'aim', 'typing', 'set'];
+const DONE = ['drag', 'several', 'hover', 'press', 'aim', 'typing', 'set', 'words'];
 for (const group of DONE) {
   test(`the hands: ${group}`, async (t) => {
     for (const c of cases.filter((k) => k.group === group)) {
@@ -78,4 +78,26 @@ test('dates for boxes of their own', () => {
   assert.deepEqual(['14 March 1990', 'March 14, 1990', '14. März 1990', '1990-03-14', '3/14/1990', '14/3/1990', 'the 14th of March 1990', '3/4/1990'].map((t) => say(t)), [...Array(7).fill('14.3.1990'), '4.3.1990']);
   assert.equal(say('3/4/1990', ['day', 'month', 'year']), '3.4.1990');
   for (const t of ['tomorrow', '14', 'March', '45 March 1990', 'around 14 March 1990']) assert.equal(say(t), null, t);
+});
+
+test('only what differs between two texts is changed', () => {
+  const { differences } = require('../src/main/reword');
+  const was = 'Dear Mr Baker, we meet on Tuesday at noon.\nBring samples, please. 😀 Bye';
+  for (const neu of ['Dear Ms Baker, we meet on Friday at one.\nBring samples, please. 😀 Bye', was.replace('samples', 'the samples'), was.replace(', please', ''), was + ' now', 'Oh, ' + was, was.replace('😀', '👍🏽'), was]) {
+    let text = was;
+    const some = differences(was, neu);
+    for (const d of [...some].reverse()) { assert.ok(d.n > 0); text = text.slice(0, d.i) + d.neu + text.slice(d.i + d.n); }
+    assert.equal(text, neu);
+    assert.ok(some.reduce((n, d) => n + d.n, 0) < 30);
+  }
+});
+
+test('the order that changes words, and when the model hears of it', () => {
+  const pack = require('../src/main/packs/change'), { parse } = pack.ops.change, plain = (s) => s;
+  assert.deepEqual(parse('Tuesday => Thursday', plain), { old: 'Tuesday', text: 'Thursday', every: false });
+  assert.deepEqual(parse('"a => b" => c +all', plain).every, true);
+  assert.deepEqual(parse('really =>', plain).text, '');
+  assert.throws(() => parse('Tuesday', plain), /=>/);
+  for (const t of ['change Tuesday to Thursday in the letter', 'replace the car with a bike', 'fix the typo in the second line', 'take out the word really']) assert.ok(pack.when.test(t), t);
+  for (const t of ['open the mail from Anna', 'turn it up', 'what is the weather', 'write a letter to my landlord', 'remove the file from the desktop', 'play some music']) assert.ok(!pack.when.test(t), t);
 });

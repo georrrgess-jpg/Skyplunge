@@ -1697,6 +1697,33 @@ function caretOf(range, box, text) {
 
 // A broken provider may ignore maxLength or return only the first part of
 // a range. Neither is a reliable suffix at the caret.
+/**
+ * The text that the cursor is in, up to `most`. With `text` it also selects these words, which `lead` stands before and `tail`
+ * behind, when all of that together is there just once. @returns { text, readonly, done }, or null when it does not tell
+ */
+function reword({ most, text, lead = '', tail = '' }) {
+  const at = chosen((_, p) => using(get(p, TEXT.DocumentRange, GetObject), (doc) => {
+    const all = wordsOf(doc, most + 1);
+    if (text === undefined || all.length > most) return { text: all, readonly: readOnly(doc), done: false };
+    const words = SysAllocString(lead + text + tail), one = [null], two = [null], off = [1], moved = [0], size = (s) => [...new Intl.Segmenter().segment(s)].length;
+    try {
+      const seek = method(doc, RANGE_OF.FindText, Seek);
+      const same = seek(doc, words, 0, 0, one) === 0 && one[0] && seek(doc, words, 1, 0, two) === 0 && two[0] && method(one[0], RANGE_OF.CompareEnds, Against)(one[0], START, two[0], START, off) === 0 && !off[0];
+      if (!same) return { text: all, readonly: null, done: false };
+      const r = one[0], move = method(r, RANGE_OF.MoveEnd, Shift);
+      if (lead) move(r, START, ONE_LETTER, size(lead), moved);
+      if (tail) move(r, END, ONE_LETTER, -size(tail), moved);
+      const readonly = readOnly(r);
+      return { text: all, readonly, done: readonly !== true && wordsOf(r, text.length + 40) === text && method(r, RANGE_OF.Select, Do)(r) === 0 };
+    } finally {
+      SysFreeString(words);
+      for (const r of [one[0], two[0]]) if (r) release(r);
+    }
+  }));
+  if (!at) return null;
+  return at.password ? { password: true } : at.found && { ...at.found, type: at.type, name: at.name };
+}
+
 function limitedText(range, max) {
   const s = get(range, RANGE_OF.GetText, GetText, max + 1);
   if (!s) return null;
@@ -2154,6 +2181,7 @@ const JOBS = {
   before: (m) => before(m.text, m.letters, m.select),
   again: (m) => again(m.text, m.letters, m.after),
   behind: (m) => behind(m.letters, m.after),
+  reword,
   tabs: (m) => tabs(m.hwnd, m.bottom, m.identity),
   closeTab: (m) => tabs(m.hwnd, m.bottom, true, m),
   address: (m) => m.privacy ? privateAddress(m.hwnd, m.top) : address(m.hwnd, m.bottom),

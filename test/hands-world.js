@@ -23,6 +23,16 @@ function hands(r) {
     if (k.join('+') === 'backspace' && e && !e.all && e.value) { r.log.push('key backspace'); e.value = e.apart ? [...e.value].slice(0, -1).join('') : cut(e.value); input.injectedAt = Date.now(); return; }
     return combo(k, ...more);
   };
+  // A text of its own, where what is typed takes the place of what is selected.
+  const swap = (text) => { const e = r.things.find((x) => x.focused && x.words !== undefined && x.to > x.from); if (!e) return false; e.words = e.words.slice(0, e.from) + text + e.words.slice(e.to); e.value = e.words; e.from = e.to = e.from + text.length; input.injectedAt = Date.now(); return true; };
+  const { type } = input, held = input.combo;
+  input.type = async (s, ...more) => (swap(s) ? void r.log.push(`type ${s}`) : type(s, ...more));
+  input.combo = async (k, ...more) => {
+    const key = k.join('+');
+    if (key === 'delete' && swap('')) return void r.log.push('key delete');
+    if (key === 'ctrl+v' && swap(r.pasted.at(-1)?.['text/plain'] ?? '')) return void r.log.push('key ctrl+v');
+    return held(k, ...more);
+  };
   r.dropped = []; r.marked = () => r.things.filter((e) => e.marked).map((e) => e.name);
   input.click = async (x, y, o = {}) => {
     const mods = o.mods || [];
@@ -130,7 +140,21 @@ add('typing', 'a name into the search of a chat: Enter chooses there', { wish: '
 
 // --- a word in a longer text ---------------------------------------------------
 const letter = 'Dear Mr Baker, thank you for your visit. We would like to meet you again on Tuesday at noon in our office. Please bring the samples and the price list with you, so that we can go through them together. If the day does not suit you, call me before the weekend and we shall find another one. Kind regards, Sam Hill. '.repeat(1) + 'PS: the car park is behind the house, and the door on that side is open until six. '.repeat(2);
-add('words', 'one word in a long message', { wish: 'change tuesday to thursday', lines: ['set Message: ' + letter.replace('Tuesday', 'Thursday')], harmless: true, scene: () => ({ things: [el(EDIT, 'Message', 700, 400, { w: 800, h: 300, value: letter, words: letter })] }), right: (r) => r.things[0].value === letter.replace('Tuesday', 'Thursday') });
+add('words', 'one word in a long message', { wish: 'change tuesday to thursday', lines: ['set Message: ' + letter.replace('Tuesday', 'Thursday')], harmless: true, scene: () => ({ things: [el(EDIT, 'Message', 700, 400, { w: 800, h: 300, value: letter, words: letter, from: 0, to: 0, focused: false })] }), right: (r) => r.things[0].value === letter.replace('Tuesday', 'Thursday') });
+
+const words = (name, line, right, more = {}) => add('words', name, { wish: 'change a word in it', harmless: true, lines: (r) => [`click ${seen(r, 700, 400)} Message`, line], scene: () => ({ things: [el(EDIT, 'Message', 700, 400, { w: 800, h: 300, value: more.text || letter, words: more.text || letter, from: 0, to: 0, ...more.box })] }), right: typeof right === 'function' ? right : (r) => r.things[0].value === right });
+words('one word, by the order for it', 'change Tuesday => Thursday', letter.replace('Tuesday', 'Thursday'));
+words('a word that is there twice is asked about', 'change the car park => the garage', (r) => r.things[0].value === letter && /2 times/.test(r.told));
+words('the same with the words around it', 'change open until six. => open until eight.', (r) => r.things[0].value === letter && /2 times/.test(r.told));
+words('a word that is there twice, both of them', 'change car park => garage +all', letter.replaceAll('car park', 'garage'));
+words('a word within another one is left alone', 'change art => craft', 'Party with craft and partners.', { text: 'Party with art and partners.' });
+words('a word is taken out, and no two spaces stay', 'change really =>', 'It is a good idea.', { text: 'It is a really good idea.' });
+words('an emoji before the word', 'change noon => two', 'See you 👨‍👩‍👧 at two 😀!', { text: 'See you 👨‍👩‍👧 at noon 😀!' });
+words('other quotes and a capital', 'change "don\'t come" => "do come"', 'Please do come.', { text: 'Please Don’t come.' });
+words('words that are not there', 'change Wednesday => Friday', (r) => r.things[0].value === letter && /does not have/.test(r.told));
+words('a text that can only be read', 'change Tuesday => Friday', (r) => r.things[0].value === letter && /only be read/.test(r.told), { box: { fixedText: true } });
+words('three changes in a long text by set', 'set Message: ' + letter.replace('Tuesday', 'Friday').replace('samples', 'samples of oak').replace(' before the weekend', ''), letter.replace('Tuesday', 'Friday').replace('samples', 'samples of oak').replace(' before the weekend', ''));
+words('another text altogether is not written over a long one', 'set Message: ' + 'Quite another letter about something else, which nobody has asked for. '.repeat(6), (r) => r.things[0].value === letter && /long text/.test(r.told));
 
 // --- which one ------------------------------------------------------------------
 const press = (name, wish, line, things, key, more) => add('press', name, { wish, lines: [].concat(line), scene: () => ({ things: things(), ...(more?.scene || {}) }), right: key === null ? (r) => !r.hits.length : (r) => r.hits.join() === key, never: key === null, ...more });

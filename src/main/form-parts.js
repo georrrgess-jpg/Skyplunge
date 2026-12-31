@@ -91,5 +91,6 @@ function dateParts(list, names, text) {
   return kin.map(({ kind, box }) => ({ box, text: kind === 'month' && box.type === LIST && !/^\d*$/.test((box.value || '').trim()) ? MONTHS[date.month - 1].replace(/^./, (c) => c.toUpperCase()) : String(date[kind]) }));
 }
 
-const isSwitch = (r) => state(r) !== undefined && (TICKS.has(r.type) || SWITCHES.has(r.type));
+/** Whether it is switched and not typed into. One that has not said yet whether it is on is looked at again, see tick(). */
+const isSwitch = (r) => TICKS.has(r.type) || SWITCHES.has(r.type);
 module.exports = { switchOf, withLabel, halfNamed, dateParts, spread, readDate, isSwitch, ON, OFF };

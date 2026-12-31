@@ -10,6 +10,7 @@ const { Aborted, sleep } = require('../input');
 const { written, told: inPicture } = require('../menus/written');
 const { switchOf, withLabel, halfNamed, dateParts, spread, isSwitch, ON: SAYS_ON, OFF: SAYS_OFF } = require('../form-parts');
 const { setSlider } = require('../slider');
+const { revise } = require('../reword');
 
 const CHECK = 50002, LIST = 50003, EDIT = 50004, ITEM = 50007, RADIO = 50013, SLIDER = 50015;
 const TYPED = new Set([50004, LIST, 50016]); // a text box, a drop-down and a number box take typing
@@ -211,7 +212,11 @@ async function setBox(bob, cmd, batch, at) {
       if (!now) throw new Error(`the cursor did not go into "${name}"; click it by its position and use type`);
     }
     bob.landing = null; // the cursor has been seen there
-    if (now.long || (now.value || '').length > LONG) throw new Error(`"${name}" already holds a long text; use write to add to it`);
+    if (now.long || (now.value || '').length > LONG) {
+      agreed();
+      if (text.length > LONG / 2 && (await revise(bob, now.value, text, { signal, notes: batch.notes, at, name }))) return;
+      throw new Error(`"${name}" already holds a long text; use change OLD => NEW for a few words of it, or write to add to it`);
+    }
     agreed();
     await bob.guard({ op: 'type', text }, at, signal); // this also stops at password boxes
 

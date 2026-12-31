@@ -129,6 +129,11 @@ const RANGE = table({
     r.to = coarse || next < 0 ? words.length : next + 1;
     return 0;
   },
+  8: (r, words, back, _fold, out) => {
+    const s = strings.get(words), i = r.t.words[back ? 'lastIndexOf' : 'indexOf'](s, back ? r.to - s.length : r.from);
+    out[0] = i >= r.from && i + s.length <= r.to ? make(RANGE, { t: r.t, from: i, to: i + s.length }) : null;
+    return 0;
+  },
   9: (r, id, buf) => (buf.fill(0), r.t.mixed ? hand(buf, 13) : id === 40015 && r.t.fixedText !== undefined && (buf.writeUInt16LE(11, 0), buf.writeInt16LE(r.t.fixedText ? -1 : 0, 8)), 0),
   10: (r, out) => (pretend.arrays++, give(out, new Float64Array(r.t.grid && r.to === r.from + 1 ? letterBox(r.t, r.from) : (r.from === r.to ? r.t.caret : r.t.lastRect) || []))),
   12: (r, max, out) => {

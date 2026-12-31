@@ -705,6 +705,15 @@ class Uia {
     return (await this.scout.ask({ kind: 'again', text, letters: text.length }, 900)) === true;
   }
 
+  /**
+   * The text that the cursor is in, and with `text` these words in it selected; `lead` and `tail` stand around them and tell them
+   * from others. @returns { text, readonly, done, password }, or null when the program does not say
+   */
+  async reword(words = {}, most = 120000) {
+    const r = await this.scout.ask({ kind: 'reword', most, ...words }, 1500);
+    return r && !r.error ? r : null;
+  }
+
   /** What stands behind such words, without selecting them. @returns null when they are not there just once or the program does not say */
   async beside(text, letters) {
     const r = await this.scout.ask({ kind: 'again', text, letters: text.length, after: letters }, 900);
