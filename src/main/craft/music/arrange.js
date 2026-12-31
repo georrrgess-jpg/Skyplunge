@@ -171,7 +171,7 @@ function arrange(s, { line, progression, title = '' }) {
     if (stay.size) for (const r of [...ROLES, 'drums']) if (!stay.has(r) && !wishes[r]) out.add(r);
   }
   for (const w of Object.values(wishes)) if (w.sound) used.add(soundOf(w.sound)?.name);
-  const LEVEL = { bass: { vol: ['hip', 'afro', 'back', 'jazz'].includes(family) ? 1.5 : 0 }, lead: { vol: 1.5, reverb: 0.26, delay: soft ? 0.1 : 0.2 }, chords: {}, pad: { vol: -1.5, width: 1.3, open: true, voices: 3 }, answer: { vol: -1, pan: -0.32, reverb: 0.3 }, arp: { vol: -3, pan: 0.36, delay: 0.2 }, texture: {} };
+  const LEVEL = { bass: { vol: ['hip', 'afro', 'jazz'].includes(family) ? 1 : 0 }, lead: { vol: 1.5, reverb: 0.26, delay: soft ? 0.1 : 0.2 }, chords: {}, pad: { vol: -1.5, width: 1.3, open: true, voices: 3 }, answer: { vol: -1, pan: -0.32, reverb: 0.3 }, arp: { vol: -3, pan: 0.36, delay: 0.2 }, texture: {} };
   for (const r of ROLES) {
     const all = players[r].split(/,\s*/).filter(Boolean);
     if (out.has(r) || (!all.length && !wishes[r])) continue;
@@ -197,17 +197,23 @@ function arrange(s, { line, progression, title = '' }) {
       return p;
     };
     const extras = Object.keys(D.more).filter((v) => !(family === 'film' && v === 'snare' && energy < 0.65)), first = family === 'film' && extras.includes('snare') ? 'snare' : extras.length ? pick('extra', extras) : '', others = extras.filter((v) => v !== first && !(v === 'ride' && energy < 0.6)), v0 = kit(kickB, hatB, [], {}), roll = perBar === 4 ? 'x...x...x...x...|x...x...x...x...|x.x.x.x.x.x.x.x.|xxxxxxxxx2x2x3x4' : 'x...x...x...|x...x...x...|x.x.x.x.x.x.|xxxxxxx2x3x4';
-    const patterns = { hook: kit(kickA, hatA, [first]), full: kit(kickA, hatA, [first, ...others.slice(0, 2)], { ghosts: true }), verse: v0, verse2: kit(kickB, hatA, [pick('verse extra', extras.length ? extras : [''])], { ghosts: true }), sparse: Object.fromEntries(Object.entries(D.sparse).map(([v, t]) => [v, fit(t)])), build: { ...(D.back.tomlow ? { tomlow: roll } : { snare: roll.replace(/x/g, 'o').replace(/^[^|]*\|[^|]*/, fit('................|............o...')) }), ...(hatB ? { hat: hatB } : {}), ...(family === 'four' ? { kick: `${fit('X...X...X...X...')}|${fit('X...X...X...X...')}|${fit('X...X...X...X...')}|${'.'.repeat(grid)}` } : {}) } };
+    const hatC = hatA && hatB ? `${hatB.split('|')[0]}|${hatA.split('|').at(-1)}` : hatA, kickC = kickA && kickB && family !== 'four' ? `${kickA.split('|')[0]}|${kickB.split('|').at(-1)}` : kickA;
+    const patterns = { hook: kit(kickA, hatA, [first]), hook2: kit(kickC, hatC, [first], { ghosts: true }), full: kit(kickA, hatA, [first, ...others.slice(0, 2)], { ghosts: true }), verse: v0, verse3: kit(kickC, hatC, [], { ghosts: true }), verse2: kit(kickB, hatA, [pick('verse extra', extras.length ? extras : [''])], { ghosts: true }), sparse: Object.fromEntries(Object.entries(D.sparse).map(([v, t]) => [v, fit(t)])), build: { ...(D.back.tomlow ? { tomlow: roll } : { snare: roll.replace(/x/g, 'o').replace(/^[^|]*\|[^|]*/, fit('................|............o...')) }), ...(hatB ? { hat: hatB } : {}), ...(family === 'four' ? { kick: `${fit('X...X...X...X...')}|${fit('X...X...X...X...')}|${fit('X...X...X...X...')}|${'.'.repeat(grid)}` } : {}) } };
+    if (family === 'film') { // drums that wait for the theme, and stay soft when the scene is
+      const wait = { tomlow: `${fit('X...............')}|${fit('X.......x.......')}|${fit('X...............')}|${fit('X.....x.x...x...')}` };
+      patterns.verse = patterns.verse3 = wait; patterns.verse2 = { ...wait, tommid: `${fit('....x.....x.....')}|${fit('......x.........')}` };
+      if (energy < 0.6) { patterns.hook = patterns.hook2 = patterns.verse2; patterns.full = { ...patterns.verse2, ...(D.more.crash ? { crash: fit(D.more.crash) } : {}) }; }
+    }
     for (const p of Object.values(patterns)) for (const v of Object.keys(p)) if (out.has(v)) delete p[v];
     const { patterns: mine, pattern, ...rest } = wishes.drums || {};
     // What is written for the drums is the hook's and the verse's; one of these names replaces just that.
     const m = isMap(mine) ? mine : mine || pattern ? { hook: mine || pattern } : {}, flat = Object.keys(m).some((k) => drumOf(k)) && !Object.values(m).some(isMap) ? { hook: m } : m, names = Object.keys(flat), known = names.filter((k) => patterns[k]);
-    if (names.length && !known.length) { patterns.hook = patterns.full = flat[names[0]]; patterns.verse = patterns.verse2 = flat[names[1] || names[0]]; } else for (const k of names) {
+    if (names.length && !known.length) { patterns.hook = patterns.full = flat[names[0]]; patterns.verse = patterns.verse2 = patterns.verse3 = flat[names[1] || names[0]]; patterns.hook2 = patterns.hook; } else for (const k of names) {
       // With a kick in it, it is a groove of their own; hats alone only take the place of the hats.
       const v = flat[k], whole = !isMap(v) || !patterns[k] || Object.keys(v).some((x) => drumOf(x) === 'kick'), mine2 = isMap(v) ? Object.fromEntries(Object.entries(v).map(([x, t]) => [drumOf(x) || x, t])) : v;
       patterns[k] = whole ? mine2 : { ...patterns[k], ...mine2 };
       // A bar or two that go round for a minute get a small turn at the end of each four.
-      if (isMap(mine2) && typeof mine2.hat === 'string' && !/%/.test(mine2.hat)) { const b = mine2.hat.split('|').map((x) => x.replace(/\s/g, '')); if (b.length < 3 && b.every((x) => x.length === grid)) { const f = barsOf(b.join('|'), 4); f[3] = `${f[3].slice(0, grid - 2)}${soft ? 'o.' : 'xx'}`; patterns[k] = { ...patterns[k], hat: f.join('|') }; } } if (k === 'hook') patterns.full = flat.full || (isMap(patterns.hook) ? { ...Object.fromEntries(others.slice(0, 2).filter((v) => D.more[v] && !out.has(v)).map((v) => [v, fit(D.more[v])])), ...patterns.hook } : flat[k]); if (k === 'verse') patterns.verse2 = flat.verse2 || flat[k]; }
+      if (isMap(mine2) && typeof mine2.hat === 'string' && !/%/.test(mine2.hat)) { const b = mine2.hat.split('|').map((x) => x.replace(/\s/g, '')); if (b.length < 3 && b.every((x) => x.length === grid)) { const f = barsOf(b.join('|'), 4); f[3] = `${f[3].slice(0, grid - 2)}${soft ? 'o.' : 'xx'}`; patterns[k] = { ...patterns[k], hat: f.join('|') }; } } if (k === 'hook' && !flat.hook2) patterns.hook2 = patterns.hook; if (k === 'verse' && !flat.verse3) patterns.verse3 = patterns.verse; if (k === 'hook') patterns.full = flat.full || (isMap(patterns.hook) ? { ...Object.fromEntries(others.slice(0, 2).filter((v) => D.more[v] && !out.has(v)).map((v) => [v, fit(D.more[v])])), ...patterns.hook } : flat[k]); if (k === 'verse') patterns.verse2 = flat.verse2 || flat[k]; }
     tracks.drums = { kit: genre.kit, ...rest, patterns };
   }
 
@@ -221,7 +227,10 @@ function arrange(s, { line, progression, title = '' }) {
     at.forEach((a, i) => { const end = at[i + 1] ?? grid, room = end - a, len = Math.max(1, Math.min(room, long ? 7 : room > 4 ? room - 2 : room)), last = i === at.length - 1 && i > 0, tone = !i ? '1' : last ? (b === 3 ? '5' : ['8', '5', '1', '7'][Math.floor(rnd() * 4)]) : ['1', '1', '5', '1', '8'][Math.floor(rnd() * 5)]; t += ` ${tone}${last && b % 2 ? slide : ''}${room <= 2 && !last ? '*' : ''}:${len}${room > len ? ` .:${room - len}` : ''}`; });
     return t.trim();
   }).join(' | ');
-  if (tracks.bass && !written.bass) {
+  if (tracks.bass && !written.bass && tracks.bass.sound && soundOf(tracks.bass.sound)?.name === 'timpani') {
+    // Timpani mark the bars, they do not walk.
+    tracks.bass.patterns = { verse: `1!:4 .:${grid - 4} | .:${grid}`, hook: `1!:4 .:${grid - 8} 1:4 | 1!:4 .:${grid - 8} 1:2 1:2`, long: `1!:4 .:${grid - 4}` };
+  } else if (tracks.bass && !written.bass) {
     const eights = '1!:2 1:2 1:2 1:2 1!:2 1:2 1:2 8:2 | 1!:2 1:2 1:2 1:2 1!:2 1:2 5:2 7:2';
     const B = three ? ['1:12', '1:4 5:4 8:4 | 1:8 5:4'] : { four: [pick('bass line', ['auto offbeat', '.:2 1:2* .:2 1:2* .:2 1:2* 8:1* 1:1* 5:2*', '1:3* .:3 1:2* .:2 5:2* .:2 8:2*']), pick('bass drop', ['1:1* .:1 1:2* .:1 1:1* 8:2* .:2 1:2* 5:2* 7:2* | 1:1* .:1 1:2* .:1 1:1* 8:2* .:2 5:2* 8:2* .:2', 'auto octaves', '.:2 1:2 .:1 1:1* .:2 .:2 1:2 8:2* 5:2*'])], jazz: ['auto walking', 'auto walking'], film: ['auto root', '1:4! 1:2* 1:2* 1:4 5:4 | 1:4! 1:2* 1:2* 8:4 5:4'], none: ['auto root', 'auto root'] }[family] || (genre.key === 'synthwave' ? ['1:2* 1:2* 1:2* 1:2* 1:2* 1:2* 1:2* 1:2*', eights] : genre.key === 'rock' ? [onKicks(kickB, 'verse'), eights] : kickA ? [onKicks(kickB, 'verse'), onKicks(kickA, 'hook')] : ['auto root', 'auto root']);
     tracks.bass.patterns = { verse: B[0], hook: B[1], long: 'auto root' };
@@ -232,12 +241,12 @@ function arrange(s, { line, progression, title = '' }) {
   if (tracks.chords && !written.chords) { const still = /pad|strings$|choir/.test(tracks.chords.sound); tracks.chords.patterns = { verse: still ? held : pick('comping', comp[0]), hook: still ? held : pick('hook comping', comp[1]), long: held }; }
   if (tracks.pad && !written.pad) tracks.pad.patterns = { long: held };
   if (tracks.arp && !written.arp) tracks.arp.patterns = { arp: three ? '1:2 5:2 8:2 10:2 8:2 5:2' : pick('arpeggio', ['1:2 5:2 8:2 10:2 12:2 10:2 8:2 5:2', '.:2 8:1* 5:1* .:2 10:2 .:2 8:1* 5:1* 3:2 .:2', '8:3* 5:3* 3:2* 8:3* 5:3* 10:2*', '5:1* 8:1* 10:1* 8:1* .:4 5:1* 8:1* 12:1* 10:1* .:4', '10:2* .:2 8:2* 5:2* .:2 8:2* .:2 5:2*']) };
-  if (tracks.texture && !written.texture) tracks.texture.patterns = { long: soundOf(tracks.texture.sound)?.group === 'fx' || three ? `c4:${grid}` : '.:4 8:2* .:4 5:2* .:2 3:2* | .:6 5:2* .:4 8:2* .:2' };
+  if (tracks.texture && !written.texture) tracks.texture.patterns = { long: soundOf(tracks.texture.sound)?.group === 'fx' || three ? `c4:${grid}` : soundOf(tracks.texture.sound)?.group === 'chords' ? `5?:${grid}` : '.:4 8:2* .:4 5:2* .:2 3:2* | .:6 5:2* .:4 8:2* .:2' };
 
   const has2 = (r) => !!tracks[r];
 
   // The melody
-  const centreOf = (r) => { const x = soundOf(tracks[r].sound); return (x?.group === 'lead' ? x.centre : (x?.centre || 60) + 12) + (r === 'answer' && x?.centre > 60 ? -3 : 0); };
+  const centreOf = (r) => { const x = soundOf(tracks[r].sound); if (x?.name === 'cello') return r === 'lead' ? 60 : 55; return (x?.group === 'lead' ? x.centre : (x?.centre || 60) + 12) + (r === 'answer' && x?.centre > 60 ? -3 : 0); };
   const progOf = (name) => progression(chords[name], key, `chords “${name}”`), chordIn = (prog, beat) => { const set = prog[Math.floor(beat / perBar + 1e-6) % prog.length]; return set[Math.min(set.length - 1, Math.floor(((beat % perBar) / perBar) * set.length + 1e-6))]; };
   const tones = (c) => c.pitches.map((x) => mod(c.root + x));
   /** The nearest tone of the chord when it would grate: long, or on the beat, and a half step above one of its tones. */
@@ -323,7 +332,7 @@ function arrange(s, { line, progression, title = '' }) {
       if (big) sec.fx = 'riser';
       if (has('drums') && !big) sec.fill = true;
     } else if (f.part === 'verse') {
-      on('drums', k > 1 ? 'verse2 verse' : 'verse'); on('bass', 'verse'); on('chords', k > 1 ? 'hook' : 'verse');
+      on('drums', k > 1 ? 'verse2 verse' : 'verse verse3'); on('bass', 'verse'); on('chords', k > 1 ? 'hook' : 'verse');
       if (k > 1) { on(has('arp') ? 'arp' : 'pad', has('arp') ? 'arp' : 'long'); if (has('answer')) sing('answer', `verse${k}`, hint(f.bars, 'verse', centreOf('answer'), 2)); } else if (has('answer')) sing('answer', 'verse1', hint(f.bars, 'verse', centreOf('answer')));
       if (!has('answer') && has('lead')) sing('lead', `verse${k}`, hint(f.bars, 'verse', centreOf('lead')));
       if (next && next.part !== 'build') { sec.fill = has('drums'); if (big) sec.fx = 'riser1'; }
@@ -333,7 +342,7 @@ function arrange(s, { line, progression, title = '' }) {
       if (has('arp')) sec.auto.arp = { cutoff: [900, 11000] };
       sec.fx = big ? 'riser4 stop' : 'stop';
     } else if (f.part === 'hook') {
-      on('drums', last ? 'full' : 'hook'); on('bass', 'hook'); on('chords', 'hook'); if (energy > 0.3 || last) on('pad', 'long');
+      on('drums', last ? 'full hook2' : 'hook hook2'); on('bass', 'hook'); on('chords', 'hook'); if (energy > 0.3 || last) on('pad', 'long');
       const t = has('lead') ? tune(f.bars, 'hook', centreOf('lead'), { more: k > 1 }) : null;
       if (t) sing('lead', `hook${k}`, t);
       const lots = last || (many === 1 && energy > 0.7);
@@ -352,7 +361,7 @@ function arrange(s, { line, progression, title = '' }) {
       if (has('lead')) { const prog = progOf('verse'), a = over(first, 0, prog); sing('lead', `outro${k}`, place([...a, { at: Math.max(1, f.bars - 1) * perBar, length: perBar * 0.9, pitch: key.root + 12 * Math.round(((high + low) / 2 - key.root) / 12), vel: 0.6 }], centreOf('lead'))); }
       if (family !== 'four' && has('bass')) on('bass', 'long');
       sec.chords = Array.from({ length: f.bars }, (_, b) => (b === f.bars - 1 ? tonic : chords.outro ? split(chords.outro)[b % split(chords.outro).length] : home[b % home.length])).join(' | ');
-      if (soft) sec.auto.all = { vol: [-2, -6] };
+      sec.auto.all = { vol: soft ? [-2, -6] : [-2, -8] };
     }
     if (end && f.part !== 'outro' && !loop && f.bars >= 4) { const p = split(chords[sec.chords]); sec.chords = Array.from({ length: f.bars }, (_, b) => (b === f.bars - 1 ? tonic : p[b % p.length])).join(' | '); }
     for (const [name, t] of Object.entries(own3)) { const where = listOf(t.in).map((x) => PART[x.toLowerCase()]).filter(Boolean); if (where.length ? where.includes(f.part) : ['hook', 'bridge'].includes(f.part) || (f.part === 'verse' && k > 1)) play[name] = true; }
@@ -360,7 +369,7 @@ function arrange(s, { line, progression, title = '' }) {
     if (play.drums) for (const v of out) if (Object.hasOwn(DRUMS, v)) play.drums = `${play.drums} -${v}`;
     if (!Object.keys(play).length) for (const r of ['chords', 'pad', 'lead', 'drums', 'bass']) if (has(r)) { play[r] = true; break; }
     // The hook is the loudest because the others hold back.
-    const back = { intro: -4, verse: -2.6, build: -2.6, bridge: -4, outro: soft ? 0 : -3 }[f.part];
+    const back = { intro: -4, verse: -2.6, build: -2.6, bridge: -4, outro: 0 }[f.part];
     if (back && many && !sec.auto.all) sec.auto.all = { vol: [back, f.part === 'build' ? -0.4 : back] };
     // What they want to be special in this part, by its name or by its kind.
     for (const [name, x] of Object.entries(isMap(s.parts) ? s.parts : {})) {
@@ -387,13 +396,14 @@ function arrange(s, { line, progression, title = '' }) {
   const all = { ...tracks, ...own3 };
   for (const k of Object.keys(all)) if (!sections.some((x) => x.play[k])) delete all[k];
   const { motif: _m, mood: _o, length: _l, form: _f, seed: _s, sounds: _u, without: _w, bars: _b, only: _y, parts: _p, ...rest } = s;
-  return { ...rest, genre: genre.key, tempo, key: keyName, meter, chords, tracks: all, sections };
+  // A little quieter than the loudest records, so that the hook can still stand out from the verse.
+  return { loudness: genre.target <= -14 ? genre.target : Math.max(-14, genre.target - (energy > 0.8 ? 1 : 2)), ...rest, genre: genre.key, tempo, key: keyName, meter, chords, tracks: all, sections };
 }
 
 /** What was made of a sketch, in few words, so that a change can name it. */
 function told(full) {
-  const tune = full.sections.map((x) => full.tracks.lead?.patterns?.[x.play.lead]).filter(Boolean).sort((a, b) => b.length - a.length)[0], kick = full.tracks.drums?.patterns?.hook?.kick;
-  return `Arranged from the sketch: ${full.sections.map((x) => `${x.name} ${x.bars} (${Object.keys(x.play).join(', ')})`).join('; ')}. Sounds: ${Object.entries(full.tracks).map(([k, t]) => `${k} ${t.sound || t.kit}`).join(', ')}.${typeof tune === 'string' ? ` The tune of the hook: ${tune.split(' | ').slice(0, 8).join(' | ')}.` : ''}${typeof kick === 'string' ? ` Kick: ${kick.split('|').slice(0, 2).join('|')}.` : ''}`;
+  const tune = full.sections.map((x) => full.tracks.lead?.patterns?.[x.play.lead]).filter(Boolean).sort((a, b) => b.length - a.length)[0], of = full.tracks.drums?.patterns?.hook, drums = isMap(of) ? Object.entries(of).slice(0, 5).map(([v, t]) => `${v} ${String(t).split('|').slice(0, 2).join('|')}`).join(', ') : '';
+  return `Arranged from the sketch: ${full.sections.map((x) => `${x.name} ${x.bars} (${Object.keys(x.play).join(', ')})`).join('; ')}. Sounds: ${Object.entries(full.tracks).map(([k, t]) => `${k} ${t.sound || t.kit}`).join(', ')}.${typeof tune === 'string' ? ` The tune of the hook: ${tune.split(' | ').slice(0, 8).join(' | ')}.` : ''}${drums ? ` Drums of the hook, first bars: ${drums}.` : ''}`;
 }
 
 module.exports = { arrange, told, isSketch, FORMS, PLAYERS };
