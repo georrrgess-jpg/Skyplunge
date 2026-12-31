@@ -4,6 +4,13 @@ Bob lives at the top of your Windows screen. Press **Ctrl+Shift+Space**, say wha
 
 ![Bob's own window while he looks for a flight: the step he is on, what comes next, today's tasks and what he did lately](assets/screenshot.png)
 
+## Bob 9.2
+
+- **A step beyond the wish**: *“Make an apple in Blender”* gives an apple with skin in several colours, stalk, leaf and light. A bare or grey model is sent back before Bob calls it done, also when he works by hand in your Blender window. The same rule holds for music, slides, pictures and films.
+- **Before your eyes**: with Blender in front, or with *“on screen”*, the thing is made in a Blender window you can watch.
+- **A tidy small window**: under the bar there is only what is going on or needs you. Finished jobs lie folded away in the Workshop; *“Clear the finished jobs”* empties that list and leaves your files alone.
+- **No alerts when a background job ends**, whether it worked or not. Bob still speaks up with an answer you asked for, with a question, for a sign-in, and when you said *“Tell me when it’s done”*. Settings → “When a background job ends” brings the old way back.
+
 ## Bob 9.1
 
 - **Taught jobs** check the result you demonstrated. Bob can recover document focus or repeat a search after an interruption. If he can’t confirm a send, check the app’s history before trying again.

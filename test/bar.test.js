@@ -401,7 +401,7 @@ test('a background job can be pinned without a plan and unpinned from the keyboa
   assert.deepEqual(p.messages, []);
 });
 
-test('a job that the answer shows is not listed a second time above it', async (t) => {
+test('a job that the answer shows is not listed above it, nor after it', async (t) => {
   const p = await open(t);
   ready(p);
   const over = [{ id: 1, title: 'Essay', state: 'done' }, { id: 2, title: 'Castle', state: 'failed', detail: 'Blender is missing' }];
@@ -415,8 +415,8 @@ test('a job that the answer shows is not listed a second time above it', async (
   assert.deepEqual(p.byId.jobList.kids.filter((r) => !r.hidden).map((r) => r.kids[1].textContent), ['Beat']);
   p.tell('jobs', { items: over });
   p.press(sign(p, 'Close'));
-  assert.ok(!p.shown('caption') && p.shown('jobs'), 'without the answer the list is there again');
-  assert.equal(p.byId.jobList.kids.filter((r) => !r.hidden).length, 2);
+  assert.ok(!p.shown('caption') && !p.shown('jobs'), 'what is over does not come back when the answer goes');
+  assert.equal(p.byId.jobList.kids.length, 0);
 });
 
 test('the list of jobs: what goes on first, what each one does under it, and a line that counts', async (t) => {
@@ -429,10 +429,11 @@ test('the list of jobs: what goes on first, what each one does under it, and a l
   p.tell('jobs', { items });
   near(p);
   const rows = p.byId.jobList.kids;
-  assert.deepEqual(rows.map((r) => r.kids[1].textContent), ['Worksheet', 'Laptops', 'Mail', 'Call', 'Paper', 'Summary']);
-  assert.deepEqual(rows.map((r) => r.kids[2].textContent.trim()), ['Now', 'Under way', 'Next', 'Later', 'Didn’t work', 'Done']);
+  assert.deepEqual(rows.map((r) => r.kids[1].textContent), ['Worksheet', 'Laptops', 'Mail', 'Call'], 'neither the one that failed nor the one that is done');
+  assert.deepEqual(rows.map((r) => r.kids[2].textContent.trim()), ['Now', 'Under way', 'Next', 'Later']);
   assert.equal(rows[1].kids[3].textContent, 'Reading bestbuy.com, step 4');
-  assert.deepEqual(p.byId.jobTrack.kids.map((el, i) => el.classList.contains(['running', 'background', 'waiting', 'waiting', 'failed', 'done'][i])), [true, true, true, true, true, true]);
+  assert.deepEqual(p.byId.jobTrack.kids.map((el, i) => el.classList.contains(['running', 'background', 'waiting', 'waiting'][i])), [true, true, true, true]);
+  assert.equal(p.byId.jobsSum.textContent, '2 under way, 2 waiting');
   rows[1].kids[1].focus();
   p.tell('jobs', { items: items.map((j) => ({ ...j, beat: 45 })) });
   assert.equal(p.byId.jobList.kids[1], rows[1], 'an update to a timestamp alone leaves the original row in place');
@@ -456,7 +457,9 @@ test('a job that is over leaves the bar, and the cross takes off any of them at 
   assert.deepEqual(rows(), ['Worksheet', 'Laptops']);
   p.tell('jobs', { items: [] }); // the last one is over: it used to stand there for good, with a cross that did nothing
   assert.deepEqual([rows(), p.shown('jobs')], [[], false]);
-  const items = [{ id: 3, title: 'Mail', state: 'done' }, { id: 4, title: 'Paper', state: 'background' }];
+  p.tell('jobs', { items: [{ id: 2, title: 'Laptops', state: 'failed' }, { id: 8, title: 'Summary', state: 'done' }] });
+  assert.deepEqual([rows(), p.shown('jobs')], [[], false], 'told of or not, whether it worked or not');
+  const items = [{ id: 3, title: 'Mail', state: 'waiting' }, { id: 4, title: 'Paper', state: 'background' }];
   p.tell('jobs', { items });
   assert.deepEqual(rows(), ['Paper', 'Mail']);
   p.press(cross(1));
@@ -477,7 +480,7 @@ test('a job that is over leaves the bar, and the cross takes off any of them at 
   assert.deepEqual(p.own.last.jobs, [], 'Bob knows what stands there');
 });
 
-test('under a plan the job that ended last comes first, for there is little room below it', async (t) => {
+test('under a plan a job that ends goes without moving the others, and one that needs them comes first', async (t) => {
   const p = await open(t), names = () => p.byId.jobList.kids.map((r) => r.kids[1].textContent);
   ready(p);
   p.tell('state', { state: 'acting', detail: 'Typing' });
@@ -486,24 +489,19 @@ test('under a plan the job that ended last comes first, for there is little room
   p.tell('plan', { steps: ['Open it', 'Fill it in'], at: 1 });
   now(1, 'running');
   near(p);
-  assert.deepEqual(names(), ['Summary', 'Laptops', 'Paper', 'Mail']);
+  assert.deepEqual(names(), ['Laptops', 'Paper', 'Mail']);
   p.byId.jobList.scrollTop = 60;
   now(5, 'failed');
-  assert.deepEqual(names(), ['Paper', 'Laptops', 'Mail', 'Summary'], 'what went wrong is seen without scrolling');
-  assert.equal(p.byId.jobList.scrollTop, 0);
+  assert.deepEqual(names(), ['Laptops', 'Mail'], 'it is in the Workshop, not here');
+  assert.equal(p.byId.jobList.scrollTop, 60, 'whoever scrolls is left alone');
   now(3, 'done');
-  assert.deepEqual(names(), ['Mail', 'Paper', 'Laptops', 'Summary'], 'one that ends after it does not push it out of sight');
-  now(3, 'waiting');
-  p.byId.jobList.scrollTop = 60;
-  now(3, 'waiting');
-  assert.equal(p.byId.jobList.scrollTop, 60, 'nothing new has ended: whoever scrolls is left alone');
+  assert.deepEqual(names(), ['Laptops']);
   now(5, 'background');
-  assert.deepEqual(names(), ['Laptops', 'Paper', 'Mail', 'Summary'], 'it is tried again');
+  assert.deepEqual(names(), ['Laptops', 'Paper'], 'it is tried again');
+  now(5, 'attention');
+  assert.deepEqual(names(), ['Paper', 'Laptops'], 'that one waits for them');
   p.tell('plan', null);
-  p.byId.jobList.scrollTop = 60;
-  now(5, 'done');
-  assert.equal(p.byId.jobList.scrollTop, 60, 'it is not at the top then, so nobody is taken there');
-  assert.deepEqual(names(), ['Worksheet', 'Laptops', 'Mail', 'Summary', 'Paper'], 'without a plan there is room for all, in their usual order');
+  assert.deepEqual(names(), ['Paper', 'Worksheet', 'Laptops']);
 });
 
 // ------------------------------------------------------------------ tooltips ---

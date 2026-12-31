@@ -156,7 +156,7 @@ test('two are asked the same, one after the other, and compared', async (t) => {
 });
 
 test('Claude Code does a job: one question, the files, the project’s own tests, and no question the next time', async (t) => {
-  const b = await rigged(t, { here: ['claude-code'] }), d = sums(b);
+  const b = await rigged(t, { here: ['claude-code'], settings: { ends: 'all' } }), d = sums(b);
   b.ctx.app.getPath = () => b.dir;
   assert.match(await b.say('let Claude Code fix the tests in my sums project'), /Claude Code gets that, in “sums”/);
   await until(() => b.aides.inside.tools && fs.readFileSync(path.join(d, 'sum.js'), 'utf8').includes('+') && b.captions.some((c) => /test/i.test(c) && /pass/i.test(c)), 15000);

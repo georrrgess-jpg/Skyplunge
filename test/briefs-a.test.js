@@ -40,6 +40,7 @@ const NEEDS = {
     'brighten them all a little': ['A WHOLE FOLDER'],
   },
   blender: {
+    'make an apple and a pear on a plate in Blender': ['FRUIT'],
     'make a cute 3D fox': ['ANIMALS'],
     'make it wave': ['MOVEMENT'],
     'two penguins, one with a red scarf': ['ANIMALS', 'wear('],

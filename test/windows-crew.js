@@ -124,7 +124,7 @@ module.exports = async ({ app, socket, agent, talk, wake, parts, input, eyes, se
   try {
     fs.mkdirSync(dir);
     for (let i = 1; i <= 12; i++) fs.writeFileSync(path.join(dir, `IMG_${String(i).padStart(2, '0')}.jpg`), `${i}`);
-    settings.set({ onboarded: true, check: 'off', learning: false, voice: 'off' });
+    settings.set({ onboarded: true, check: 'off', learning: false, voice: 'off', ends: 'all' }); // the summary at the end is part of what is tried here
     home.window()?.close();
     for (const w of raw.listWindows()) input.showForeground('minimize', w.id);
     run(ORDER('First order', 20, false));

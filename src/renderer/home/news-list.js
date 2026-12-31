@@ -2,6 +2,14 @@
 //   { icon: from icons.js, title, text: a sentence or two, page: the page it lives on | say: what he does when it is tried, does: the word on the button }
 // `small` ones stand below them, to be read only. What needs a page that is not there is left out.
 export const NEWS = [
+  { icon: 'spark', page: 'studio', title: 'I go a step beyond what you ask', text: '“Make an apple in Blender” gets its colors, stalk, leaf and light. A bare gray shape no longer counts as done. Music, slides and films get their finish too.', does: 'Open Studio' },
+  { icon: 'flow', page: 'crew', title: 'A tidy small window', text: 'Under my bar you only see what is going on or needs you. Finished jobs are folded away in the Workshop. Say “Clear the finished jobs” to empty that list.', does: 'Open Workshop' },
+  { icon: 'bell', page: 'settings', title: 'No more alerts when a job ends', text: 'Background jobs end quietly. I still give you answers and speak up when I need you. Say “Tell me when it’s done” for one job, or change it in Settings.', does: 'Open Settings' },
+  { icon: 'eye', small: true, title: 'Blender, before your eyes', text: 'With Blender in front, or when you say “on screen”, you watch the thing grow in a Blender window.' },
+  { icon: 'gift', small: true, title: 'Seven kinds of fruit, ready at once', text: 'Apple, pear, orange, lemon, cherries, strawberry and bananas start on this PC, without asking the model.' },
+];
+
+export const NINE_ONE = [
   { icon: 'teach', page: 'skills', title: 'I check how a job ended', text: 'I look for the result you showed me, like the value in a cell or a confirmation after sending. If I can’t verify it, I tell you.', does: 'See taught jobs' },
   { icon: 'spark', page: 'studio', title: 'Eight new Blender models', text: 'Try “Make a teal film camera in Blender”. I can start with editable parts on this PC and check the geometry before showing you the result.', does: 'Open Studio' },
   { icon: 'sound', say: 'Where is the mixer in FL Studio?', title: 'Find your way around an editor', text: 'Ask where to find the mixer in FL Studio, export in Ableton Live or modifiers in Blender. I can give directions right away.', does: 'Find the mixer' },

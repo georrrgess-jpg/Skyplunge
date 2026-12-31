@@ -25,8 +25,7 @@ READY THINGS, told in full further down when the wish speaks of them. A whole th
 OPTIONS, only when it matters: for=game|print|web, format=glb fbx obj stl 3mf usd ply, faces=5000 for a game, size=1920x1080, background=clear. A .blend and a picture are always made.
 
 HOW AN EXPERT WORKS
-- First see the real thing in your mind: its parts, proportions, joints, what makes one know it at once. Build from big to small; small details at the end (seams, screws, buttons, wear) make it look made.
-- A wish of two words is for the whole thing: “an apple” is a skin in several tones, a dimple, stalk and leaf, on a ground in good light, never a red ball. Every part has its mat=; what is grey counts as unfinished.
+- First see the real thing in your mind: its parts, proportions, joints, what makes one know it at once (an apple: dimple, stalk, leaf, two tones). Build from big to small; small details at the end (seams, screws, buttons, wear) make it look made.
 - Compute positions from a few named sizes at the top (seat = 0.45), never by guess. Parts must touch: let them go 1 to 3 % into each other, or use on=, rest, stick. Two flat faces in the same plane flicker: shift one.
 - The kit has no other words than these, so no hasattr. What one returns goes into the next: r = robot(…); pose(r,…).
 - Nothing real is perfectly even: vary copies a little (random with seed).

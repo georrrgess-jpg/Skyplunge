@@ -25,9 +25,18 @@ If "backups stay local" and "push so that others can see it" pull in different d
 | | |
 | --- | --- |
 | Published version | 9.1.0, from commit `c82c5c0d` (Windows run 52900145532, 66 of 66, three jobs repeated) |
-| Version in this checkout | 9.1.0, as published. The following commit updates these notes. |
+| Version in this checkout | 9.2.0, not published. It needs the owner’s yes. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
+
+### Changes in 9.2.0
+
+- **Endings.** `src/main/crew/endings.js` decides whether the end of a background job is worth a word. By default (`ends: 'answers'`) only answers in words, jobs they asked to be told about and troubles that only they can put right are spoken; the rest, failures too, ends quietly and stands in the Workshop. `'all'` is the old way, `'none'` says nothing. Tests of the wording take `ends: 'all'` (`test/crew-rig.js`).
+- **The list under the bar** never holds what is over (`OVER` in `src/renderer/island.js`, `joined` in `deck-logic.js`). In the Workshop it lies in a closed fold (`.cw-over`), except for a draft that waits for their last press.
+- **A step beyond the wish.** One line in `COMMON` of `craft/maker.js` for all makers, `packs/beyond.js` for work by hand, and `src/main/finish.js`, which sends Bob back once when a thing made by hand in Blender has no colour. `critic/measures/model.js` calls bare or all-grey models a grave fault, unless they are pale by nature or by wish (`PALE`).
+- **Fruit** is in `craft/blender/bob/fruit.py`; a plain wish for one is made without the model (`workshop.js`). `test/blender-workshop.py` checks it in a real Blender.
+- With Blender in front, “make a …” goes to the maker with the live window (`inBlender` in `parts/craft.js`). Plain bodies such as a cube and changes to what is open stay with the hands.
+- The browser extension stays at 9.0.0.
 
 ### Changes in 9.1.0
 
