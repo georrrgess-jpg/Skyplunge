@@ -8,7 +8,8 @@
 //   A cell is `sure` only when every condition of section 5 of the design holds; each that fails gives its own reason.
 const { shape, back, same, formOf, spelled, plain } = require('./shape');
 const { fold, core, roleOf, vendorKey } = require('./labels');
-const { splitName } = require('./values');
+const { splitName, isPrivate } = require('./values');
+const { codeColumn } = require('../evidence/sensitive');
 const { LIMITS } = require('./types');
 
 const LOOK = 30, HABIT = 3; // cells that tell how a column is filled; rows that make a habit
@@ -112,10 +113,12 @@ const show = (v, field) => shape({ ...v, type: v.type }, field);
 function empty(field, more = {}) {
   return { key: field.key, label: field.label, type: field.type || 'text', state: 'empty', value: '', show: '', put: '', options: [], from: null, by: 'pc', why: '', was: field.was || '', ...more };
 }
+// Whoever made the target, a box for a password or a bank number is never his to fill in.
+const YOURS = 'This one is yours to fill in.', secretLabel = (label) => isPrivate(`${label}: `) || codeColumn(label);
 const PROVEN = new Set(['amount', 'date', 'number', 'code']);
 
 function match(values, target, { way = null, row = 0 } = {}) {
-  const fields = target.fields.slice(0, LIMITS.fields).map((f) => ({ form: {}, choices: [], was: '', ...f, type: f.type || infoOf(f.label).type || 'text' })), infos = fields.map((f) => infoOf(f.label));
+  const fields = target.fields.slice(0, LIMITS.fields).map((f) => ({ form: {}, choices: [], was: '', ...f, type: f.type || infoOf(f.label).type || 'text', yours: f.yours || (f.label && secretLabel(f.label) ? YOURS : '') })), infos = fields.map((f) => infoOf(f.label));
   const all = derived(values.slice(0, LIMITS.fields * 5), infos), { byField, byValue, all: could } = assign(fields, infos, all, way);
   const vendorAt = infos.findIndex((x) => x.role === 'vendor'), vendor = vendorAt < 0 ? null : { key: fields[vendorAt].key, value: all[byField.get(vendorAt)?.j]?.value || '' };
   return fields.map((field, i) => {

@@ -91,6 +91,8 @@ const make = (line, type, role, label, raw, value, more = {}) => ({ id: `v${++co
 /** The one that was meant among several amounts behind a label. "VAT 19% on 1,000.00 190.00" proves itself. */
 function amountBehind(rest, how, rate) {
   let list = amountsIn(rest, how);
+  // "21% VAT on 150.00   31.50": the first one is what it was reckoned from.
+  if (list.length === 2 && /^\s*(?:on|of|over|auf|von|aus|sur|de|sobre|su|di)\s*$/i.test(rest.slice(0, list[0].at).replace(/[$€£]|\b(?:EUR|USD|GBP|CHF)\b/g, ''))) return { one: list[1], base: list[0] };
   const said = list.filter((a) => !a.whole || a.currency);
   if (said.length) list = said; // "3 items 129.00"
   if (list.length < 2) return { one: list[0], base: null };
@@ -263,7 +265,7 @@ function pairsIn(lines, how, near) {
       const under = pieces(next.text);
       return under.length === segs.length && !under.some((s) => isLabel(s) || COLON.test(s)) && under.some((s) => /\d|\p{L}{2}/u.test(s)) ? { j, under, next } : null;
     };
-    const bare = segs.every((s) => !/\d{2}/.test(s) && (isLabel(s) || (segs.length > 1 && s.length <= 30))) && segs.some((s) => isLabel(s)), under = bare && (segs.length === 1 || roles.filter((r) => r.role).length * 2 >= segs.length) && !(line.table !== undefined && !line.head && segs.length === 2) && below();
+    const bare = segs.every((s) => !/\d{2}/.test(s) && !(/\s\d$/.test(s) && !/(?:line|address|zeile|ligne)\s\d$/i.test(s)) && (isLabel(s) || (segs.length > 1 && s.length <= 30))) && segs.some((s) => isLabel(s)), under = bare && (segs.length === 1 || roles.filter((r) => r.role).length * 2 >= segs.length) && !(line.table !== undefined && !line.head && segs.length === 2) && below();
     if (under && (segs.length > 1 || /[:：]$/.test(segs[0]) || (!roles[0].weak && under.next.text.trim().length < 60))) {
       segs.forEach((s, k) => {
         const label = s.replace(/\s*[:：]$/, ''), info = lastLabel(label).info;
@@ -309,6 +311,7 @@ function pairsIn(lines, how, near) {
         info = lead;
         rest = seg.slice(lead.end);
         strict = true;
+        if (info.type === 'amount' && queue.length && /^\s*(?:on|over|auf|von|aus|sur|sobre|su)\s+[^\p{L}]*(?:EUR|USD|GBP|CHF)?[^\p{L}]*$/iu.test(rest)) rest = '';
         if (!rest.trim()) {
           const right = queue.length && !isLabel(queue[0]) && !COLON.test(queue[0]);
           if (!right) continue;
@@ -453,7 +456,7 @@ function whatIs(source, text) {
   if (source.what) return source.what;
   const t = text.slice(0, 6000);
   if (/\b(?:receipt|quittung|kassenbon|kassenzettel|ticket de caisse|re[çc]u|scontrino|ricevuta|kassabon|kwitantie|recibo)\b/i.test(t)) return 'receipt';
-  if (/\b(?:invoice|rechnung|facture|factura|fattura|factuur|faktura)\b/i.test(t)) return 'invoice';
+  if (/\b(?:invoice|rechnung|facture|factura|fattura|factuur|faktura|rechnungs-?(?:nr|nummer|datum)|factuur-?(?:nr|nummer|datum))\b/i.test(t)) return 'invoice';
   if (source.kind === 'mail') return 'mail';
   if (t.split('\n').some((l) => GREETING.test(l.trim()))) return 'letter';
   if (source.fields?.length > 2) return 'form';

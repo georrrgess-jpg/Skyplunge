@@ -20,7 +20,7 @@ Due date: 13 April 2026
 Subtotal    165.50
 VAT 20%    33.10
 Total due    £198.60
-Thank you for your business`, { vendor: 'Harbour Print Ltd', number: 'HP-2041', date: '2026-03-14', due: '2026-04-13', net: '165.50', tax: '33.10', total: '198.60' });
+Thank you for your business`, { vendor: 'Harbour Print Ltd', number: 'HP-2041', date: '2026-03-14', due: '2026-04-13', net: '165.50', tax: '33.10', total: '198.60', town: 'Northwick', zip: 'NW9 9ZZ' });
 paper('en-us-invoice', 'en', `
 BLUE LAMP ELECTRIC LLC
 INVOICE #88210
@@ -124,7 +124,7 @@ Best regards
 Dana Fox
 Copper Kettle Ltd
 dana.fox@example.com
-+44 20 5550 1234`, { number: '1200-B', total: '75.50', due: '2026-06-12', mail: 'dana.fox@example.com' });
++44 20 5550 1234`, { number: '1200-B', total: '75.50', due: '2026-06-12', mail: 'dana.fox@example.com', phone: '+44 20 5550 1234' });
 paper('en-utility', 'en', `
 Brightwater Utilities
 Your bill
@@ -147,7 +147,7 @@ Kundennummer: 5512
 Nettobetrag    1.000,00 €
 19 % MwSt.    190,00 €
 Gesamtbetrag    1.190,00 €
-Zahlbar bis 28.03.2026`, { vendor: 'Hafendruck GmbH', number: '2026-0341', date: '2026-03-14', due: '2026-03-28', net: '1000.00', tax: '190.00', total: '1190.00' });
+Zahlbar bis 28.03.2026`, { vendor: 'Hafendruck GmbH', number: '2026-0341', date: '2026-03-14', due: '2026-03-28', net: '1000.00', tax: '190.00', total: '1190.00', town: 'Nordhafen', zip: '99999' });
 paper('de-bon', 'de', `
 Bäckerei Morgenstern
 Datum: 03.04.2026  Uhrzeit: 08:12
@@ -341,7 +341,7 @@ Invoice No\tHP-2077
 Date\t17 March 2026
 Net\t80.00
 VAT 20%\t16.00
-TOTAL\t96.00`, { number: 'HP-2077', date: '2026-03-17', net: '80.00', tax: '16.00', total: '96.00' });
+TOTAL\t96.00`, { vendor: 'HARBOUR PRINT LTD', number: 'HP-2077', date: '2026-03-17', net: '80.00', tax: '16.00', total: '96.00' });
 scan('scan-en-single', 'en', `
 Corner Cafe
 21/02/2026
@@ -352,7 +352,7 @@ lnvoice 7O11
 Date 23/01/2026
 Net\t50.00
 VAT\t1O.00
-Total\t60.00`, { net: ['50.00'], tax: '', total: ['60.00'], number: '' }, { unsure: ['1O.00', '7O11'] });
+Total\t60.00`, { vendor: 'Grey Heron Tools Ltd', net: ['50.00'], tax: '', total: ['60.00'], number: '' }, { unsure: ['1O.00', '7O11'] });
 scan('scan-en-unsure', 'en', `
 Quill Office Supply
 Invoice 455
@@ -378,7 +378,7 @@ Rechnungsnummer\t2026-0412
 Rechnungsdatum\t22.05.2026
 Nettobetrag\t300,00 €
 MwSt. 19 %\t57,00 €
-Gesamtbetrag\t357,00 €`, { net: '300.00', tax: '57.00', total: '357.00', date: '2026-05-22' });
+Gesamtbetrag\t357,00 €`, { vendor: 'Hafendruck GmbH', net: '300.00', tax: '57.00', total: '357.00', date: '2026-05-22' });
 scan('scan-de-bon', 'de', `
 Bäckerei Morgenstern
 12.03.2026  09:40
@@ -389,7 +389,7 @@ scan('scan-de-punkt', 'de', `
 Papier Kraus GmbH
 Rechnung 1311
 Datum 19.02.2026
-Gesamtbetrag\t1.19O,00 €`, { total: '' }, { unsure: ['1.19O,00'] });
+Gesamtbetrag\t1.19O,00 €`, { vendor: 'Papier Kraus GmbH', total: '' }, { unsure: ['1.19O,00'] });
 scan('scan-de-komma-weg', 'de', `
 Lampenhaus Blau
 Rechnung 209
@@ -415,7 +415,7 @@ Factura\t2026/91
 Fecha\t18/04/2026
 Base imponible\t200,00
 IVA 21%\t42,00
-TOTAL\t242,00 €`, { net: '200.00', tax: '42.00', total: '242.00', date: '2026-04-18' });
+TOTAL\t242,00 €`, { vendor: 'IMPRENTA DEL MUELLE S.L.', net: '200.00', tax: '42.00', total: '242.00', date: '2026-04-18' });
 scan('scan-es-recibo', 'es', `
 Cafetería La Encina
 TOTAL\t7,20 €
@@ -458,7 +458,7 @@ Credit note CN-204
 Date 28 May 2026
 Net\t-10.00
 VAT\t-2.00
-Total\t-12.00`, { net: '-10.00', tax: '-2.00', total: '-12.00', date: '2026-05-28' });
+Total\t-12.00`, { vendor: 'Harbour Print Ltd', net: '-10.00', tax: '-2.00', total: '-12.00', date: '2026-05-28' });
 
 const PEOPLE = [
   { name: 'signatures', want: 'people', text: `Hello,\nplease add these two to the list:\nDana Fox, dana.fox@example.com, 020 5550 1234\nFrank Paul <frank.paul@example.com>\nThanks\nMara`, people: [['Dana', 'Fox', 'dana.fox@example.com'], ['Frank', 'Paul', 'frank.paul@example.com']] },
