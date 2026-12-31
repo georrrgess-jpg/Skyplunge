@@ -342,6 +342,11 @@ async function study(found, raw, { places, name = '' }) {
     const from = stages.findIndex((s) => s.files.some((e) => e.what === 'made' && path.basename(e.to) === g.value) && s.proof.some((p) => p.is === 'any'));
     if (from >= 0 && from < stages.length - 1) Object.assign(g, { made: stages[from].id, source: false, label: 'File' });
   }
+  // One that was fetched under a name with a number in it that was typed for it is found by that number again.
+  for (const g of [...gaps]) if (g.kind === 'file') {
+    const from = stages.findIndex((s) => s.files.some((e) => e.what === 'made' && path.basename(e.to) === g.value && places.short(e.to)?.startsWith('Downloads/')) && s.proof.some((p) => p.is === 'file'));
+    if (from >= 0 && from < stages.length - 1 && gaps.some((y) => y !== g && y.kind !== 'file' && y.value.length > 2 && within(g.value, y.value))) gaps.splice(gaps.indexOf(g), 1);
+  }
   // What was pasted out of a sheet has a column there.
   for (const s of steps) for (const part of s.parts || [s]) if (part.copied) { const g = gaps.find((x) => x.value === part.text?.trim()), src = g && (await rows.origin(part.text, part.copied, places)); if (src) g.src = src; }
   // A file that the job writes into is always the same one; one that something is made of is another one each time.
@@ -372,7 +377,7 @@ async function study(found, raw, { places, name = '' }) {
  * Ottawa" as its name are both about Ottawa. Then only that is another one each time. The lines of a longer text can be told one by one.
  */
 function cores(steps, gaps, name) {
-  const typed = gaps.filter((g) => g.kind === 'text' && !g.stays && !g.copied && g.value.length > 2 && !HOLDER.test(g.value)), fresh = [], job = new Set(keysOf(name));
+  const typed = gaps.filter((g) => (g.kind === 'text' || (g.kind === 'file' && !g.source && !g.made)) && !g.stays && !g.copied && g.value.length > 2 && !HOLDER.test(g.value)), fresh = [], job = new Set(keysOf(name));
   for (const [i, a] of typed.entries()) for (const b of typed.slice(i + 1)) {
     if (a.stays || b.stays || a.value.includes(b.value) || b.value.includes(a.value)) continue;
     const first = (s) => s.trim().split(/\s+/)[0].toLowerCase(), words = a.value.split(/[\s,;:]+/).filter(Boolean);
@@ -380,8 +385,12 @@ function cores(steps, gaps, name) {
     for (let from = 0; from < words.length; from++) for (let to = from + 1; to <= Math.min(words.length, from + 4); to++) {
       const run = words.slice(from, to).join(' ').replace(/[.!?]+$/, '');
       if (run.length < 3 || run.length <= best.length || !/^[\p{Lu}\d]/u.test(run) || !within(a.value, run) || !within(b.value, run)) continue;
-      // What both begin with is what they are called: "Packing …", "Certificate …"
-      if (first(run) === first(a.value) && first(run) === first(b.value)) continue;
+      // “30 to 17” out of “from 8:30 to 17:00” is a piece of two times.
+      if ([a.value, b.value].some((s) => /\d[:.,/]$/.test(s.slice(0, s.indexOf(run))) || /^[:.,/]\d/.test(s.slice(s.indexOf(run) + run.length)))) continue;
+      // What both begin with is what they are called: "Packing …", "Certificate …". But “Harbor Street 12 before” and “… after” are of one place.
+      const tail = (s) => s.slice(s.indexOf(run) + run.length).replace(/\.\w{2,5}$/, '').trim(), place = to - from > 1 && [a.value, b.value].every((s) => s.startsWith(run) && /^\p{Ll}[\p{Ll}\s]*$/u.test(tail(s)));
+      if (!place && (a.kind === 'file' || b.kind === 'file')) continue;
+      if (!place && first(run) === first(a.value) && first(run) === first(b.value)) continue;
       if (keysOf(run).every((w) => job.has(w))) continue;
       best = run;
     }
@@ -408,6 +417,12 @@ function cores(steps, gaps, name) {
  */
 function topics(steps, gaps, name) {
   const job = new Set(keysOf(name)), texts = steps.flatMap((s) => s.parts || [s]).map((x) => x.text?.trim()).filter((t) => t && t.length < 300);
+  // “Open from 8:30 to 17:00”: the hours in a sentence are others one day, and nothing is asked about them until then.
+  for (const text of texts) for (const [t] of text.matchAll(/(?<![\d:.,/])\d{1,2}:\d{2}(?![\d:])/g)) {
+    if (t === text || !/\p{Ll}{2,}/u.test(text) || gaps.some((g) => !texts.includes(g.value) && !/^Line \d$/.test(g.label) && g.value.includes(t)) || gaps.some((g) => g.value === t)) continue;
+    gaps.push({ value: t, kind: 'text', label: ['Time', 'Second time', 'Third time'][gaps.filter((g) => /time$/i.test(g.label)).length] || 'Other time', score: 3, key: '' });
+    for (const g of gaps) if (g.value === text) Object.assign(g, { stays: true, changes: false, score: 0 });
+  }
   for (const text of texts) {
     if (!gaps.some((g) => !g.stays && g.value !== text && text.includes(g.value))) continue;
     for (const [run] of text.matchAll(/(?<=\p{Ll}\s)\p{Lu}[\p{L}\p{N}'’-]+(?: \p{Lu}[\p{L}\p{N}'’-]+){1,3}(?![\p{L}\p{N}])/gu)) {

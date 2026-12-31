@@ -12,11 +12,13 @@ const proof = require('./proof');
 const heal = require('./heal');
 const { follows } = require('./relate');
 const { ACTS } = require('./straight');
+const account = require('./account');
 
 const WAIT_MS = 4500, LONG_MS = 20000; // for a stage to show that it worked; for one that makes a file
 const PRESS = new Set(['press', 'set']), BLIND = new Set(['key', 'type', 'write', 'cell']), BOXED = new Set([50002, 50013]);
 const stopped = (e) => e instanceof Aborted;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const SENDS = /^(?:click|press|send|submit|post|share|publish|buy|order|pay|delete|remove|i do this for the first time)\b/i;
 
 /** The folder of the file that it is about. */
 const homeOf = (skill, item) => { const p = skill.params.find((x) => x.source), f = p && item.paths?.[p.key]; return f ? path.dirname(f) : ''; };
@@ -33,10 +35,94 @@ class Play {
    * @param how { trial: stop before anything that sends, buys, deletes or overwrites; first: it has never run }
    */
   begin(skill, items, { trial = false, first = false } = {}) {
-    const run = (this.run = { skill, items, trial, first, helped: [], since: this.now(), lost: null, done: [], fails: 0, unsure: [], stopped: '', learned: [] });
+    const run = (this.run = { skill, items, trial, first, helped: [], since: this.now(), lost: null, done: [], fails: 0, unsure: [], stopped: '', learned: [], looked: new Set(), saw: false, text: '' });
+    this.telling();
     for (const [n, it] of items.entries()) Object.assign(it, { n, was: {}, ok: null, why: '', home: homeOf(skill, it) }); // where it lay before anything moved it
     return run;
   }
+
+  /** The question before something goes out shows what goes out: "Click “Send”? To: kim@example.com · Subject: …" */
+  telling() {
+    const { agent } = this, self = this;
+    if (!agent || agent.beforeAsking?.taught) return;
+    const was = agent.beforeAsking, tell = (question) => [was?.(question), SENDS.test(question) ? agent.trail?.unseen ? 'I can’t see anything in the boxes.' : this.run?.text : ''].filter(Boolean).join(' ');
+    agent.beforeAsking = Object.assign(tell, { taught: true });
+    // The model does the rest of a stage with its own steps. Nothing that belongs in one box goes out standing in another.
+    const consent = agent.consent;
+    if (consent) agent.consent = async function (question, ...more) { await self.fit(question); return consent.call(this, question, ...more); };
+  }
+
+  /** Throws when the boxes do not hold what they should, before the model may send them off. */
+  async fit(question) {
+    const { run } = this, lost = run?.following && run.items.length === 1 && run.lost;
+    if (!SENDS.test(question)) return;
+    if (!lost) return this.empty();
+    const stage = this.stages().find((s) => s.id === lost.stage), item = run.items[0], from = stage.from + (lost.i ?? 0), { lines } = run.skill;
+    // The model may go on beyond the stage: which of the steps that send something is it at?
+    const sends = lines.flatMap((l, i) => (i >= from && opOf(l) === 'press' && labelRisk(presses(l)[0] || '') && !run.sent?.has(i) ? [i] : [])), at = sends.find((i) => heal.plain(question).includes(heal.plain(presses(fill(lines[i], item.values))[0]))) ?? sends[0];
+    const wants = this.wants(lines.slice(0, at ?? stage.to), item), scene = wants.length ? await this.look(this.agent) : null;
+    if (!scene || scene.bare) return;
+    const { wrong: [w], seen } = account.inBoxes(wants, scene.items), cut = (s) => s.replace(/\s+/g, ' ').slice(0, 120);
+    const boxes = scene.items.filter((x) => (x.value !== undefined || x.type === 50004) && wants.some((y) => heal.plain(y.box) === heal.plain(x.name)));
+    if (!w && boxes.length > 1 && boxes.every((x) => !x.value?.trim()) && !run.bare) { run.bare = true; throw new Error('Not pressed: there is nothing in the boxes yet. Something may have been in the way when it was typed. Fill them in first'); }
+    run.held = w ? `“${w.box}” held “${cut(w.holds)}”` : '';
+    if (w) throw new Error(`Not pressed: “${w.box}” holds “${cut(w.holds)}”, and only “${cut(w.value)}” belongs there. Put each box right first`);
+    for (const b of seen) run.looked.add(b);
+    if (at !== undefined) (run.sent ||= new Map()).set(at, seen.length > 0);
+    if (seen.length) run.text = this.sum(wants);
+  }
+
+  /** What was just typed is in no box: something was in the way and swallowed it. An empty mail is nothing anybody wants sent. */
+  async empty() {
+    const { agent } = this, { entries = [] } = agent.trail || {}, from = entries.findLastIndex((e) => e.op === 'press');
+    if (this.run?.following && !this.run.model) return; // his own steps have looked already
+    const typed = entries.slice(from + 1).filter((e) => ['type', 'write', 'paste'].includes(e.op)).map((e) => String(e.line || '').slice(e.op.length + 1));
+    if (!typed.some((t) => t.length > 15)) return;
+    const scene = await this.look(agent), boxes = scene?.items.filter((x) => x.type === 50004) || []; // an empty box comes without a value
+    if (boxes.length < 2) return;
+    if (boxes.some((x) => x.value?.trim())) {
+      // Typed from box to box with Tab: one box too far, and everything stands in the wrong one. The text below is no box here.
+      const lost = typed.flatMap((t) => t.split('\\t').slice(0, -1)).find((t) => t.trim() && !boxes.some((x) => account.stands(t, x.value || '')));
+      if (lost) throw new Error(`Not pressed: “${lost.slice(0, 80)}” is in none of the boxes. ${boxes.slice(0, 4).map((x) => `“${x.name}” holds “${(x.value || '').slice(0, 60)}”`).join(', ')}. Put each right with \`set\` first`);
+      const all = typed.flatMap((t) => t.split('\\t')).map(heal.plain).filter((t) => t.length > 4), two = boxes.find((x) => all.filter((t) => heal.plain(x.value || '').includes(t) && !all.some((o) => o !== t && o.includes(t))).length > 1);
+      if (two) throw new Error(`Not pressed: “${two.name}” holds two things in one: “${two.value.slice(0, 100)}”. Put each box right with \`set\` first`);
+      return;
+    }
+    // There are programs that never say what is in a box: the third time it goes on, and he says what he could not see.
+    const { trail } = agent, times = (trail.emptied = (trail.emptied || 0) + 1);
+    trail.unseen = times > 2;
+    if (times < 3) throw new Error(`Not pressed: there is nothing in the boxes yet. Something may have been in the way when it was typed${times > 1 ? ', and the cursor may be in none of them: use `set` for each box' : ''}. Fill them in first`);
+  }
+
+  /** The files that the stages are to bring or change, as they are before anything is done. */
+  async base(item) {
+    const later = (k, text) => this.stages().slice(k + 1).some((s) => s.proof.some((p) => p.is === 'nofile' && p.text === text));
+    return Promise.all(this.stages().map(async (s, k) => { const proofs = this.proofs(s, item).filter((p) => p.file && p.is !== 'nofile' && !s.proof.some((x) => this.words(x.text, item) === p.text && later(k, x.text))); return { id: s.id, proofs, was: await proof.before(proofs) }; }));
+  }
+
+  /** The stages that the model did after one had stopped. @returns { lost: what is not so, blind: what nobody could see } */
+  async after(item, signal) {
+    const { run } = this, { lines } = run.skill;
+    let blind = '';
+    for (const s of this.stages()) {
+      if (s.skip || run.passed?.has(s.id)) continue;
+      const { proofs = [], was } = run.base?.find((b) => b.id === s.id) || {};
+      if (proofs.length) {
+        const seen = await proof.shown(proofs, was, { ms: 1200, signal });
+        if (!seen.ok) return { lost: proof.words(seen.missing[0]) };
+        const lacks = await this.inside(s, item, proofs);
+        if (lacks) return { lost: `everything is in it: ${lacks}` };
+      } else if (s.risky) {
+        const i = lines.findIndex((l, k) => k >= s.from && k < s.to && opOf(l) === 'press' && labelRisk(presses(l)[0] || ''));
+        const words = this.proofs(s, item).filter((p) => p.is === 'word' || p.is === 'title');
+        if (i >= 0 && !run.sent?.get(i) && !(words.length && (await proof.shown(words, [], { ms: 400, signal, uia: this.agent.uia, input: this.agent.input })).ok)) blind ||= `whether “${this.words(gapWords(s.name, run.skill.params), item)}” worked`;
+      }
+    }
+    return { lost: '', blind };
+  }
+
+  /** What is about to go out, for the question about it. */
+  sum(wants) { return wants.map((w) => `${w.box}: ${w.value.replace(/\s+/g, ' ').slice(0, 160)}`).join(' · ').slice(0, 420); }
 
   stages() { return this.run.skill.master.stages; }
 
@@ -73,6 +159,7 @@ class Play {
       return { ok: false, did, why: e.message, gone: !!e.gone };
     }
     const seen = await proof.shown(proofs, was, { ms: 1500, signal });
+    if (seen.ok && proofs.length) this.run.saw = true;
     return seen.ok || !proofs.length ? { ok: true, file, did } : { ok: false, did, why: `${cap(proof.words(seen.missing[0]))}: that is not so`, file };
   }
 
@@ -128,6 +215,7 @@ class Play {
     // A page that has just been sent off is on its way: going somewhere else at once would stop it.
     if (how === 'shown' && stage.risky && !proofs.length && n < run.items.length - 1) await agent.settle({ quiet: 500, max: 4000, expectChange: true }, batch.signal);
     run.done.push(`${n}.${id}`);
+    (run.passed ||= new Set()).add(id);
     if (stage === this.stages().filter((s) => !s.skip).at(-1)) item.ok = true;
   }
 
@@ -212,7 +300,10 @@ class Play {
         if (t === 'no') return false;
         if (t) continue;
       }
+      const goes = op === 'press' && (labelRisk(presses(line)[0] || '') || !lines.slice(i + 1).some((l) => PRESS.has(opOf(l)) || BLIND.has(opOf(l))));
+      if (goes) { const bad = await this.boxes(skill.lines.slice(0, stage.from + i), item, batch); if (bad === 'no') return false; if (bad) return this.toModel(stage, item, batch, bad, i, n); }
       const r = await this.line(this.known(line), batch);
+      if (goes) this.run.text = '';
       if (r.fine) continue;
       if (r.no) return false;
       const did = await this.mend(line, raw, stage, item, batch, r);
@@ -221,6 +312,71 @@ class Play {
       return this.toModel(stage, item, batch, r.why, i, n);
     }
     return true;
+  }
+
+  /** What the steps fill in, box by box, since the last thing that went out. @returns [{ box, value, line, op }] */
+  wants(lines, item) {
+    const wants = [];
+    for (const [i, raw] of lines.entries()) {
+      const line = fill(raw, item.values), op = opOf(line);
+      if (op === 'press' && !['write', 'type'].includes(opOf(lines[i + 1] || ''))) { wants.length = labelRisk(presses(line)[0] || '') ? 0 : wants.length; continue; }
+      const box = op === 'set' ? boxOf(line) : ['write', 'type'].includes(op) && opOf(lines[i - 1] || '') === 'press' ? presses(fill(lines[i - 1], item.values))[0] : '';
+      const value = op === 'set' ? line.slice(line.indexOf(':', line.indexOf(box) + box.length) + 1).trim() : line.slice(op.length + 1);
+      if (!box || !value || /^(?:on|off)$/.test(value)) continue;
+      // Filled in a second time: the last one counts.
+      const twice = wants.findIndex((w) => w.box === box);
+      if (twice >= 0) wants.splice(twice, 1);
+      wants.push({ box, value: value.replace(/\\n/g, '\n').replace(/\\t/g, '\t').trim(), line, op });
+    }
+    return wants;
+  }
+
+  /**
+   * Before a page or a mail is sent off: whether each value stands in its box, and only there. One that does not is put in once more.
+   * @returns '' when all is well, 'no' after a no, or what is wrong in words for the model
+   */
+  async boxes(lines, item, batch) {
+    const { run, agent } = this, wants = this.wants(lines, item);
+    if (!wants.length) return '';
+    for (let round = 0; ; round++) {
+      const scene = await this.look(agent);
+      this.halt(batch);
+      if (!scene || scene.bare) return '';
+      const { wrong, seen } = account.inBoxes(wants, scene.items);
+      if (!wrong.length) {
+        for (const b of seen) run.looked.add(b);
+        run.text = this.sum(wants);
+        return '';
+      }
+      const [w] = wrong;
+      if (round > 1) return `“${w.box}” holds “${w.holds.replace(/\s+/g, ' ').slice(0, 120)}”, and “${w.value.replace(/\s+/g, ' ').slice(0, 120)}” belongs there. Put that right before anything is sent`;
+      const way = await this.clear(batch);
+      if (way === 'no') return 'no';
+      for (const x of wrong) {
+        const again = x.line || wants.find((y) => y.box === x.box);
+        if (again.op !== 'set') { await this.line(`press ${x.box.replace(/\|/g, ' ')}`, batch); await this.line('key ctrl+a', batch); }
+        if ((await this.line(again.line, batch)).no) return 'no';
+      }
+    }
+  }
+
+  /** Whether what was written into a file is in it now that it is saved. @returns what is missing, in words for the model, or '' */
+  async inside(stage, item, proofs) {
+    const { run } = this, all = this.stages(), k = all.indexOf(stage), before = all.slice(0, k).findLast((s) => s.proof.some((p) => p.is !== 'word' && p.is !== 'title')), lines = run.skill.lines.slice(before?.to ?? 0, stage.to);
+    // What was typed to look for something or to go somewhere stands in no file.
+    const wrote = lines.filter((l, i) => !/^key (?:.* )?(?:ctrl\+[fgh]|f2|f5)\b/.test(lines[i - 1] || '')), wants = account.written(wrote, item.values);
+    if (!wants.length) return '';
+    // A stage may write into two files, and not everything into both.
+    let lack = null, name = '';
+    for (const p of proofs.filter((x) => x.file && (x.is === 'changed' || x.is === 'file'))) {
+      const { missing, seen } = await account.inFile(p.file, wants);
+      if (!seen) return '';
+      lack = lack ? lack.filter((m) => missing.includes(m)) : missing;
+      name ||= path.basename(p.file);
+      run.looked.add(path.basename(p.file));
+    }
+    if (lack?.length) return `the file “${name}” was saved, but ${lack.slice(0, 3).map((m) => `“${m.replace(/\s+/g, ' ').slice(0, 80)}”`).join(' and ')} ${lack.length > 1 ? 'are' : 'is'} not in it`;
+    return '';
   }
 
   /** The first free row of the sheet, where the one of the demonstration was. */
@@ -351,7 +507,10 @@ class Play {
       const came = p.made === stage.id && proofs.find((x) => x.found)?.found;
       if (came) item.values = follows(skill.params, { ...item.given, ...Object.fromEntries(skill.params.filter((x) => !x.of).map((x) => [x.key, item.values[x.key]])), [p.key]: path.basename(came) });
     }
+    if (seen.ok) run.saw = true;
     if (seen.ok || seen.sure) {
+      const lacks = files ? await this.inside(stage, item, proofs) : '';
+      if (lacks) return this.toModel(stage, item, batch, lacks, null, n);
       if (last || files) batch.acts.length = 0; // it has been seen: whether the picture is another one no longer matters
       return true;
     }

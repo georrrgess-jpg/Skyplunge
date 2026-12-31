@@ -4,9 +4,9 @@
 // something unexpected in between. Whether it worked is read off the pretend desk (see master-desk.js), never from what
 // he says. The model is scripted: it sees the screen as it is and does the sensible next steps.
 //
-//   node test/master-bench.js [--root DIR] [--set unseen|blind|blind2] [--only NAME] [--json FILE] [--compare OLDJSON] [--jobs N] [--list] [--verbose]
+//   node test/master-bench.js [--root DIR] [--set unseen|blind|blind2|blind3] [--only NAME] [--json FILE] [--compare OLDJSON] [--jobs N] [--list] [--verbose]
 //
-// --set unseen takes the demonstrations of master-unseen.js, which nobody tuned him for, --set blind those of blind/master/demos.js, blind2 of more.js there.
+// --set unseen takes the demonstrations of master-unseen.js, which nobody tuned him for, --set blind those of blind/master/demos.js, blind2 of more.js and blind3 of third.js there.
 // --letters FOLDER [--answers answers.json] has somebody else play the model, see blind/master/letters.js; --others RESULT.json puts the jobs of another run beside.
 // BOB_ROOT or --root is the version of Bob to measure. Not part of `npm test`, as it takes minutes.
 const fs = require('node:fs');
@@ -216,7 +216,7 @@ const KNOWN = [
     goal: (v) => ({ files: { [`Documents/${v.who} backup.zip`]: (b) => b.toString('latin1').startsWith('PK') && b.toString('latin1').includes('a.txt') } }),
   },
 ];
-const DEMOS = opt('set') === 'unseen' ? require('./master-unseen') : opt('set') === 'blind' ? require('./blind/master/demos') : opt('set') === 'blind2' ? require('./blind/master/more') : KNOWN;
+const DEMOS = opt('set') === 'unseen' ? require('./master-unseen') : opt('set') === 'blind' ? require('./blind/master/demos') : opt('set') === 'blind2' ? require('./blind/master/more') : opt('set') === 'blind3' ? require('./blind/master/third') : KNOWN;
 
 const RUNS = [
   ...(opt('letters') ? [{ id: 'x', what: 'first sentence' }, { id: 'y', what: 'second sentence' }, { id: 'z', what: 'third sentence' }, { id: 'm', what: 'the model does it' }] : []),
@@ -248,7 +248,7 @@ async function child(demo) {
     b.approvals = [];
     b.talk.on('approval', (a) => {
       if (!a || b.approvals.some((x) => x.id === a.id && x.question === a.question)) return;
-      const fine = !/replace|delete|overwrit|without saving|bin\b/i.test(a.question);
+      const fine = !/replace|delete|overwrit|without saving|\bbin\b/i.test(a.question);
       b.approvals.push({ id: a.id, question: a.question, yes: fine });
       setTimeout(() => b.agent.answer(fine), 5);
     });
@@ -411,7 +411,7 @@ async function child(demo) {
       row.ok = !row.why;
       const last = m.heard.filter((c) => c.kind !== 'ask').at(-1);
       row.said = last?.text || '';
-      row.claimed = !!last && last.kind === 'done' && !/\b(?:can(?:’|')?t|cannot|couldn(?:’|')?t|didn(?:’|')?t|stopp?ed|not |failed|need)\b/i.test(last.text.replace(/“[^”]*”/g, ''));
+      row.claimed = !!last && last.kind === 'done' && !/\b(?:can(?:’|')?t|cannot|couldn(?:’|')?t|didn(?:’|')?t|stopp?ed|not |isn(?:’|')?t finished|failed|need)\b/i.test(last.text.replace(/“[^”]*”/g, ''));
       Object.assign(row, { calls: m.calls, usd: m.usd, s: (over - begun) / 1000 + m.calls * CALL_S, hands: (over - begun) / 1000, approvals: m.approvals.map((a) => `${a.question}${a.yes ? '' : ' -> no'}`), dismissed: m.desk.log.dismissed, better: m.part.store.items[0]?.better?.lines });
       if (!row.ok) row.log = m.log.slice(-14);
       if (m.letters) Object.assign(row, { asked_for: said, letters: m.letters, values: m.part.store.items[0]?.master?.runs?.at(-1)?.what });

@@ -8,7 +8,9 @@ const { wanted, ready, ask, linesOf, repaired, fitting, straight } = require('./
 const { valueOf } = require('./lines');
 const { guarded, stop } = require('./checkpoint');
 const wants = require('../master/wants');
-const { crowded, offer } = require('../master/offer');
+const { keyOf } = require('./store');
+const { crowded, offer, shaped } = require('../master/offer');
+const { loose, places } = require('../master/account');
 const { gapWords, exampled } = require('../master/understand');
 const covers = require('../sense/covers');
 
@@ -79,7 +81,9 @@ class SkillTalk extends EventEmitter {
     if (parts) return { care: 'certain', run: () => this.several(parts, running) };
     const { rest, stage } = wants.once(asked);
     // "For all files in Downloads" is no name of a customer, so what says how many and as what is looked at first.
-    const more = this.master && wants.read(rest, this.store.items, known), hit = (more && (more.list || more.scale || more.size || more.as) ? more : wanted(rest, this.store.items, this.about())) || more;
+    const more = this.master && wants.read(rest, this.store.items, known);
+    let hit = (more && (more.list || more.scale || more.size || more.as) ? more : wanted(rest, this.store.items, this.about())) || more;
+    if (this.master && !stage && (!hit || (this.master.takes(hit.skill) && crowded(hit.skill, hit.values)))) hit = shaped(rest, this.store.items.filter((x) => this.master.takes(x))) || hit;
     if (!hit || (this.master?.takes(hit.skill) && crowded(hit.skill, hit.values))) return null; // the model takes it apart, see ../master/offer.js
     if (this.master?.takes(hit.skill)) {
       if (running && !this.master.beside(hit)) return { care: 'certain', run: () => (this.talk.enqueue(asked, { title: hit.skill.name, said: true }), { answer: 'That’s next, as soon as I’m done here.' }) };
@@ -203,6 +207,14 @@ class SkillTalk extends EventEmitter {
         return { answer: yes === 'yes' ? 'Good, I’ll do it like that from now on.' : 'Okay, it stays as it was.' };
       };
     }
+    if (p.kind === 'place') {
+      const yes = classifyAnswer(s), t = keyOf(s), at = p.free.find((f) => ` ${t} `.includes(` ${keyOf(f.label)} `)) || (p.free.length === 1 && yes === 'yes' ? p.free[0] : null);
+      const go = (values, more) => () => ((this.pending = null), this.goMaster({ ...p.hit, told: true, values }, p.text, { ...p.how, ...more }));
+      if (at) return go({ ...p.hit.values, [at.key]: p.lost });
+      if (/\b(?:without|leave (?:it|that) out|skip (?:it|that)|ignore (?:it|that)|never mind (?:it|that))\b/i.test(s) || (!p.free.length && yes === 'yes')) return go(p.hit.values, { placed: true });
+      if (yes === 'no') return () => ((this.pending = null), { answer: 'Okay, I left it.' });
+      return null;
+    }
     const { missing } = p;
     if (p.hit) {
       const answer = this.valueFor(p, s);
@@ -253,6 +265,13 @@ class SkillTalk extends EventEmitter {
       return true;
     }
     if (got.answer) return { answer: got.answer };
+    // Nothing of what they said may fall under the table: what has no place in the job is named before anything is done.
+    const [lost] = how.placed ? [] : loose(text, skill, got.items[0].values, { list: hit.list, as: hit.as, scale: hit.scale, size: hit.size, names: got.items.length > 1 ? got.items.map((i) => i.name) : undefined, stage: how.without });
+    if (lost) {
+      const free = places(lost, skill, hit.values || {}).slice(0, 3);
+      this.ask(free.length ? `I don’t know where “${lost}” goes. ${free.length > 1 ? `In ${free.map((p) => `“${p.label}”`).join(' or ')}` : `In “${free[0].label}”, instead of “${String(free[0].value || '').replace(/\s+/g, ' ').slice(0, 40)}”`}, or without it?` : `“${lost}” has no place in “${skill.name}”. Shall I do it without that?`, { kind: 'place', skill, lost, free, text, hit, how });
+      return true;
+    }
     this.pending = null;
     this.latest = { id: skill.id, values: got.items.at(-1).given, at: Date.now() };
     this.emit('ran', skill);
