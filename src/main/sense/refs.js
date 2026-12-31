@@ -60,15 +60,17 @@ function namedBehind(text, windows = []) {
   return front && hit.length === 1 ? { words: `the ${hit[0].word}`, to: nameOf(title(hit[0].f.w)), front: nameOf(title(front)) } : null;
 }
 
+/** A title is somebody else's words: it stays within its quotes and in its line. */
+const quoted = (s) => `“${String(s).replace(/[“”"`\x00-\x1f]+/g, ' ').trim()}”`;
 /** One line for the model, or nothing: only when something points elsewhere, and he could take it for the wrong one. */
 function lineOf(text, windows) {
   const p = pointsTo(text, windows);
   if (!p) {
     const n = namedBehind(text, windows);
-    return n ? `“${n.words}” is “${n.to}”, open behind “${n.front}”, which is in front. \`focus\` it for what is about it` : '';
+    return n ? `“${n.words}” is ${quoted(n.to)}, open behind ${quoted(n.front)}, which is in front. \`focus\` it for what is about it` : '';
   }
-  if (p.sure) return `By “${p.words}” they mean “${p.to}”, not what is in front`;
-  const some = p.likely.slice(0, 3).map((n) => `“${n}”`).join(', ');
+  if (p.sure) return `By “${p.words}” they mean ${quoted(p.to)}, not what is in front`;
+  const some = p.likely.slice(0, 3).map(quoted).join(', ');
   return costs(text) ? `“${p.words}” may be ${some}. A wrong guess here cannot be taken back: unless the screen or what was said tells, ask which, in one short question` : `“${p.words}” may be ${some}. Take the likeliest and say in a few words which it was; no question`;
 }
 

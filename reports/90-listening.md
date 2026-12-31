@@ -13,7 +13,7 @@ Branch `claude/bob90-listening`, with `claude/bob90-join` merged in. Nothing pub
 Try: “What do you think of the sea?” then “What do you think of mountains then?” · in a call: “Hang on, Mum. Open my calendar.” · “Mum, where are my shoes?” · “Copy the first three rows and” (and stop) · “I wasn’t talking to you” · “Forget what you learned about when I talk to you”.
 
 ## How it works
-One decision in one place: `src/main/addressed.js` weighs about 75 signs (words, open question, job, last exchange, call, video, game, music, loudness, pitch, echo, habits) to a chance, then do / show / leave. On the PC, about 6 ms, no model, no cost. Weights come from `test/addressed-train.js`. Loudness and pitch are compared with the last few requests, in memory only: no voice print, nothing recorded, nothing new sent. What he learns from the user is a dozen numbers in one file, listed and deletable (`KEPT.ears`).
+One decision in one place: `src/main/addressed.js` weighs about 75 signs (words, open question, job, last exchange, call, video, game, music, loudness, pitch, echo, habits) to a chance, then do / show / leave. On the PC, 7 to 10 ms, no model, no cost. Weights come from `test/addressed-train.js`. Loudness and pitch are compared with the last few requests, in memory only: no voice print, nothing recorded, nothing new sent. What he learns from the user is a dozen numbers in one file, listed and deletable (`KEPT.ears`).
 
 ## Numbers: is it for him?
 Each moment goes through the whole of Bob; the models are stand-ins (`test/addressed-bench.js`, `--final`, `--unseen`). “Last set”: 340 moments by a helper who had not seen the code, run once, before the last small changes; run again on the final code it gives the same (0 silent, 40 shown; 7 reacted, 49 shown).
@@ -39,18 +39,18 @@ Last set by situation, 9.0 (reacted + shown of all that was for others | shown o
 in a call 0+12 of 23 | 7 of 11 · video 0+3 of 6 | 2 of 7 · music 0+0 of 3 | 2 of 8 · game 0+0 of 3 | 0 of 3 · his question open 0+3 of 4 | 3 of 22 · yes or no open 0+5 of 5 | 2 of 12 · at work 1+9 of 11 | 2 of 27 · he speaks 2+0 of 4 | 0 of 6 · otherwise 4+17 of 61 | 23 of 124
 
 ## Numbers: is the sentence over?
-`test/turns-bench.js`, share of people cut off, and usual wait; thrifty / live words. “Fresh” is a set of 151 by somebody who did not know the code. Measured before the merge.
+`test/turns-bench.js`, share of people cut off, and usual wait; thrifty / live words. “Fresh” is a set of 151 by somebody who did not know the code. First two rows before the merge, the last after it.
 
 | | 8.3 | 9.0 |
 |---|---|---|
 | known | 6% / 1%, 530 / 610 ms | 6% / 1%, 542 / 622 ms |
 | kept away (its failures were looked at) | 14% / 7%, 528 / 610 ms | 11% / 2%, 556 / 610 ms |
-| fresh | 15% / 8%, 740 / 830 ms | 11% / 8%, 660 / 766 ms |
+| fresh | 15% / 8%, 740 / 830 ms | 13% / not measured again, 702 ms (before the merge 11% / 8%, 660 / 766 ms) |
 
 Half a sentence and nothing follows (fresh): he asked for the rest 0 of 8 → 6 of 8 (looked at).
 
 ## Speed and cost
-- End of the voice to the deed: middle MS83 ms (8.3), MS90 ms (9.0), measured one after the other on a quiet machine before the merge.
+- End of the sentence to the deed, few at a time (`addressed-bench`, 19 plain requests): middle 122 ms (8.3), **193 ms** (this branch), 205 ms (the joined 9.0 without this round). So 9.0 got slower by about 70 ms, not through this decision (7 to 10 ms) but through the many new parts that are asked about each sentence. `reaction-bench`: middle 260 ms on the usual line, 243 live.
 - Cents an hour of listening (`test/ears-bench.js`), 8.3 → 9.0: TV 1.20 → 1.58 (more, since he goes on listening longer) · TV with a command every 6 minutes 9.17 → 6.42 (not heard while dozing: 576 → 451 of 600) · call of 20 minutes 0.84 → 0.61 · 40 commands 0.56 → 0.56 · dictation 11.28 → 11.28.
 - Said during a job (`test/during-bench.js`): 100 of 100 where they belong.
 
@@ -58,8 +58,8 @@ Half a sentence and nothing follows (fresh): he asked for the rest 0 of 8 → 6 
 - **Real microphones, above all.** How loudness and pitch behave behind the automatic gain, real voices, real rooms, echo: nothing of it. The sentences are written, not recorded.
 - How loud programs are and who has the microphone was only asked on a Windows PC without a sound card, never answered there. Try once with a video and a call.
 - No real key: what the big model makes of a sentence.
-- Windows run of `windows-pc`, `windows-talk`, `windows-wake` was green after the merge and the new balance, but before the last four small changes to `addressed.js`.
-- SUITE
+- Windows run of `windows-pc`, `windows-talk`, `windows-wake` is green on the final code (run 52866786972).
+- Whole suite (8537 tests, without `detective` and `proof-live`, which cannot run here): what this branch broke is mended and those files were run again. What still fails also fails on `claude/bob90-join`: `briefs-a` (2), `during` (“what they ask for right after a stop”), `quiet` (Google Docs), `together-parts` (Blender), `proof-worker-lifetime` (3). `over`, `conversation`, `video-part` and one more in `during` failed once under load and passed alone.
 
 ## Open
 - Weakest: talking to oneself and to somebody beside him right after a talk with Bob; children’s requests are mostly shown, not done.

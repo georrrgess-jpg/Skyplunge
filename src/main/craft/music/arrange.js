@@ -111,6 +111,10 @@ function evened(text, grid) {
 
 /** @param s the sketch @param o { line, progression } of ./score.js, which reads the same words @returns a score as if it had been written out */
 function arrange(s, { line, progression, title = '' }) {
+  // All of it is worked out before the score is measured, so what is endless is sent back here.
+  const size = (x) => (typeof x === 'string' ? x : JSON.stringify(x) || '').length;
+  for (const [k, most] of [['motif', 3000], ['chords', 6000], ['form', 1500], ['parts', 20000], ['sounds', 4000], ['mood', 500], ['seed', 500], ['without', 1000], ['only', 1000], ['meter', 8]]) if (s[k] !== undefined && size(s[k]) > most) throw no(`“${k}” is far too long; a few words or bars are enough.`);
+  if (s.meter && !/^(?:[2-9]|1[0-2])\/(?:4|8)$/.test(String(s.meter).trim())) throw no(`The meter “${s.meter}” is not possible; use 4/4, 3/4 or 6/8.`);
   const mood = `${s.mood || ''} ${s.genre || ''}`.toLowerCase(), moods = MOODS.filter((m) => m.is.test(mood)), genre = genreOf(s.genre || s.mood), family = FAMILY[genre.key] || 'back', soft = ['none', 'jazz'].includes(family) || genre.key === 'lofi';
   const seed = String((/^<|^$/.test(s.seed ?? '') ? '' : s.seed) || (s.title || title || genre.key));
   // Each choice has dice of its own, so that a change in one place leaves all the others as they were.
@@ -154,6 +158,7 @@ function arrange(s, { line, progression, title = '' }) {
     // What is left over goes to the longest parts, what is too much comes off them.
     for (let i = 0, by = near4 < 14 ? 2 : 4; i < 40 && Math.abs(sum(form) - near4) >= by; i++) { const more = sum(form) < near4, order = more ? ['verse', 'hook', 'bridge'] : ['build', 'intro', 'verse', 'hook', 'outro'], f = order.map((p) => form.filter((x) => x.part === p && (more ? x.bars < 16 : x.bars > (p === 'hook' ? by : 2)))).find((x) => x.length)?.sort((a, b) => (more ? a.bars - b.bars : b.bars - a.bars))[0]; if (!f) break; f.bars += more ? by : -by; }
   }
+  if (form.length > 60 || form.reduce((n, f) => n + f.bars, 0) > 400) throw no('The form is too long: at most 400 bars and 60 parts.');
 
   // Who plays
   const players = PLAYERS[genre.key] || PLAYERS.pop, given2 = Array.isArray(s.tracks) ? Object.fromEntries(s.tracks.map((t, i) => [t?.name || `track ${i + 1}`, t])) : { ...(s.tracks || {}) }, tracks = {}, used = new Set(), ROLES = ['bass', 'lead', 'chords', 'pad', 'answer', 'arp', 'texture'];
