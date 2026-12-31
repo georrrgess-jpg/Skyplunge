@@ -386,7 +386,7 @@ module.exports = (ctx) => {
       if (!tool && !about.size) return null; // nearly all that is said in a day: nobody has to take it apart
       // "A model of a fox and an essay about them" is two things, and the first tool that knows one of them must not take all.
       if (ctx.parts.crew?.several?.(text)) return null;
-      if (tool) return { care: 'certain', run: () => begin(tool, text, null, one?.title) };
+      if (tool) return { care: 'certain', passes: true, run: () => begin(tool, text, null, one?.title) };
       if (ANEW.test(text) || DAILY.test(text)) return null;
       const into = (job) => ({ care: 'certain', run: () => (jobs.steer(job.id, text.charAt(0).toUpperCase() + text.slice(1)) ? { answer: `Okay, I’ll work that into “${short(job.title, 40)}”.` } : null) });
       for (const p of about) {

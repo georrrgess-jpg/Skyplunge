@@ -19,6 +19,7 @@ const HIS = [
 for (const [say, windows] of HIS) test(`goes to the model in their own words: ${say.slice(0, 60)}`, async () => assert.equal((await goes(say, windows)).model, say));
 
 const WHOLE = [
+  ['put the jingle in front, fade it under my voice for four seconds at most, and add the length of the episode to the show notes', ['Podcast ep 12 - Audacity']],
   ['get the hum out of this recording first, then cut the silences, and in the end bring it all to the same loudness', ['interview_raw.wav - Audacity']],
   ['grade all the clips so they match the first one, apart from the night shots', ['skate_edit.prproj - Adobe Premiere Pro']],
   ['Google? No, Bing.'],
