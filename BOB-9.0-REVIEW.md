@@ -1,6 +1,6 @@
 # Bob 9.0 · what is new, what was measured, what is open
 
-Put together from the reports of all streams (`reports/90-*.md`) as of 00:20 UTC on 31 December 2026, and checked against the joined code where they differed. **No real key, no account and no real model of Bob's was used, and no person has tried it.** Sources and prompts were written by hand or by other models standing in for his. So how good his first try is, and what it really costs, is not known.
+Put together from the reports of all streams (`reports/90-*.md`) as of 00:45 UTC on 31 December 2026, and checked against the joined code where they differed. **No real key, no account and no real model of Bob's was used, and no person has tried it.** Sources and prompts were written by hand or by other models standing in for his. So how good his first try is, and what it really costs, is not known.
 
 ## What is new
 
@@ -26,15 +26,16 @@ Put together from the reports of all streams (`reports/90-*.md`) as of 00:20 UTC
 | Not meant for him: the quiet line “was that for me?” | 0 % | **41 %** | the price of it, in hard moments; about 5 times in an hour of TV |
 | Meant for him, and he stays silent | 1 of 219 | 0 of 220 | as above; in 19 % he shows the quiet line first |
 | Cut off in the middle of a sentence | 15 % | 13 % | fresh set of 151, pauses drawn from recordings |
-| From the end of a sentence to the deed | 122 ms | **193 ms** | slower, as more parts are asked about each sentence |
+| From the end of a sentence to the deed | 35 to 39 ms | **82 ms** | one Bob, warmed up; slowest twentieth 104 to 108 ms. Started cold, six at once: 98 → 179 ms. 9.0 is slower |
 | Wishes done wholly right by a stand-in model | 104 of 120 | 107 of 120 | 60 unseen wishes, twice; the report says itself that this may be chance |
-| Sentences that go the right way, without a model | 194 of 200 | **189 of 200** | `meaning-bench`: a little worse since all was joined, cause open |
-| Taught jobs, 40 runs of unseen ones | 33 right, 7 wrongly “done” | 34 to 35 right, 0 to 1 | `master-bench`, pretend windows, first try. After mending 40 of 40, which proves less |
+| Sentences that go the right way, without a model | 194 of 200 | 194 of 200 | `meaning-bench`. The 200 were read while mending, so they are no longer unseen: nothing is lost, no more. Of 98 new everyday sentences none goes elsewhere than in 8.3 |
+| Taught jobs somebody else thought up, first try | not measured on this set | **37 of 50 right, 8 wrongly “done”** | `master-bench`, pretend windows. The first such set gave only 23 of 50. After mending 49 of 50 on both, which proves less |
+| The same, asked for in a sentence never tried | – | **18 of 30 right, 8 wrongly “done”** | a small stand-in model; 28 of 30 after mending |
 | 37 pretend pages in the browser: done / tokens | 13 / 122,590 | 37 / 7,810 | the real extension in a real browser. Pages and code were made side by side; of 8 later pages 2 before, 7 now |
-| Things made that ran by the second answer | – | 212 of 216 | small models playing Bob's, 137 wishes, after mending. “Ran” does not mean beautiful: Bob's own score lies around 6 to 7 of 10 |
-| Blender, eight new wishes at the end | – | 1 good, 3 passable, 4 weak | judged by the stream that made it; what the kit was built for (20 wishes) came out good |
+| Things made that ran by the second answer | – | 214 of 218 | small models playing Bob's, 141 wishes, after mending. “Ran” does not mean beautiful: Bob's own score lies around 6 to 7 of 10 |
+| Blender, 18 wishes the kit did not know | – | 2 good, 10 passable, 6 weak | two rounds, judged by the stream that made it; what the kit was built for (20 wishes) came out good. A longer brief was tried and made it worse |
 | Prompts for other AIs, strangers' wishes, of 10 | – | 7.3 | ten unseen wishes, graded by a helper; one would have done harm |
-| Size of the installer | 139.5 MB | 141.7 MB | measured |
+| Size of the installer | 139.5 MB | 141.8 MB | measured |
 
 ## Which real programs were used
 
@@ -52,6 +53,7 @@ Put together from the reports of all streams (`reports/90-*.md`) as of 00:20 UTC
 | Claude Code 2.1.358, Codex 0.180.0, Gemini CLI 0.74.1 | Linux, Windows | found and stopped; whole jobs only for Claude Code, against a made-up server |
 | VS Code, git, PowerShell, Python 3.12 | Windows | git and scripts yes; of about 63 checks 52 to 57 in one run, each passed at least once |
 | Notepad, File Explorer, Paint | Windows | taught jobs, 22 checks |
+| Edge, LibreOffice Calc, File Explorer | Windows | more taught jobs, 22 of 22 in four runs, after a fault of Bob's had been mended |
 | Chrome and Edge with the extension 9.0.0 | Windows | 44 of 45 pretend pages in each |
 | Bob with all 13 tools, out of the packed archive | Windows | 80 of 80 checks, model played |
 | The installer: 8.3.0, this one over it, used, removed | Windows | settings kept, one song made, documents left alone |
@@ -76,6 +78,7 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 **Taken while the owner was away**
 - **Claude Code is not started by Bob until the user switches it on**: a switch under AI projects and in Settings, off at first, or “you may start Claude Code yourself” and a yes. Until then he writes the job and the user starts it.
 - Bob never presses send in other AIs, and does not read their answers off the page: the user marks or copies them.
+- When a program is missing he asks first and offers what goes without it: for “make me a 3D fox” a hologram. When he doesn't know which file is meant he asks for it.
 - Codex and Gemini CLI start only with the user's own API key; the terms for private plans are not clear or forbid it.
 - No Ableton set and no KiCad or Fritzing files are written, as nothing here could prove that they open.
 - On learning platforms he does not answer graded tests. A real person's picture is not changed to mislead or degrade.
@@ -86,8 +89,6 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 - **Claude Code in a published version.** Anthropic asks for its Commercial Terms when it runs inside a product. The switch is off at first, which may not settle that question for those who turn it on. The default is one line, `CLAUDE_CODE_AT_FIRST` in `src/main/aides/terms.js`.
 - **Are the guards for Python enough?** They are no sandbox: script and guard share one process with the user's rights. A real wall would be a restricted process or a container.
 - **Critic mode is on by default.** Whoever comes from 8.3 pays for at least one more request on longer texts and more rounds on what is made. Keep it, or start with it off?
-- **“Make me a 3D fox” without Blender** ends with a hint where to get it. He could offer a hologram or a part to print.
-- **“Keep no history”**: the Studio still writes the wish into its list of made things. Is that right?
 - The quiet “was that for me?” comes often in talk with others. Too often?
 - The extension 9.0.0 has to be reloaded by everybody, or go through the stores.
 - And, as always, the yes to publish this version.
@@ -96,14 +97,15 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 
 - A guard for scripts or notebooks may still have a hole. After a coding helper's job Bob runs the project's tests, which the helper may have written; nothing confines them. A page that Bob made can put a network address together while it runs, once the user opens it.
 - Free modelling in Blender is often plain or crooked when no ready piece fits. Slides and papers without facts are mostly blanks to fill in.
-- “Cut the silence out of my recording”, with no file chosen, fails instead of asking which one.
-- A beat takes about 217 MB on the disk, and earlier versions are kept whole.
+- On a busy PC a taught job now and then notes “the roof” for “The roof”. A notice that opens while he types can swallow what he types, and he may still say “done”.
+- A song of 80 seconds takes about 50 MB on the disk, and each further version as much again. Nothing is removed by itself; “clean up the old versions of my beat” asks one question first.
+- “Keep no history” holds for the Studio too, but the source of a made thing stays on the disk, or it could not be changed later.
 - Music under 45 minutes of sound needs 2.3 GB of memory (0.6 GB without music). Without a graphics card a few seconds of 3D film take minutes.
 - Free DaVinci Resolve from 21.1 on takes no scripts for sure; the timeline file remains. Without ffmpeg there is no finished film and no MP3.
 - New typefaces and engraved letters are Latin only. The print PDF is RGB. Words in a PSD are pixels.
 - Many menu names in the guides come from search results or from memory, since makers' sites were blocked here.
 - The references for MLA, APA and Chicago were partly checked from memory; APA titles keep their capitals.
-- **Tests:** the last Windows run of the joined code that has ended (52867218695, `e38aeb71`) had 63 of 66 jobs green, the installer among them. Red: one logic test (what somebody new hears without Blender and LaTeX), filling tables into the right cells of a sheet, and a taught job that would overwrite a file. A trial of the guards on `adfa8889` had one red notebook test. The run of `456d44ab` was still waiting. **No state of 9.0 has been green in every job yet.**
+- **Tests:** Windows: see the end of this file.
 
 ## Privacy and safety
 
@@ -116,11 +118,11 @@ After that: Tinkercad and DaVinci Resolve, a printed part and a wired circuit, G
 | ffmpeg, MiKTeX packages | downloaded | one question each |
 | Audacity, Resolve, FL Studio | a switch or script is put there | a question; Audacity and Resolve can be undone by a sentence |
 | Google Slides, Photopea | the deck or picture goes to their site | a question each time |
-| Papers | search words go to five catalogues | no question; he says so with the first answer, so after the first search |
+| Papers | search words go to five catalogues | no question; he names them before the first search |
 | Zotero, Anki | something is added | a question each time |
 | Claude Code, Codex, Gemini CLI | what it reads goes to its maker | one for each tool, for reading and changing apart; a switch for Claude Code, off at first; again for a folder that Bob found by himself, and every time when the model worded the job |
 | Prompts for other AIs | nothing until the user sends | the user reads and sends; private details are hidden by patterns, which miss some |
 | Is he meant? | names of programs that play sound or use the microphone are looked at; a dozen numbers are kept | none |
 
 New things that he keeps and that can be listed and deleted by voice: what he made, verdicts, taste, projects with AIs, known code projects, what he learned about being spoken to, what he put into other programs.
-The attack review (`reports/90-safety.md`) and the general one (`reports/90-review.md`) found and closed many holes, among them sent projects that started programs without a question, and keys in a text that went to the model with critic mode. On a real Windows 110 of 112 attack tests passed and 2 were left out, before the last join.
+The attack review (`reports/90-safety.md`) and the general one (`reports/90-review.md`) found and closed many holes, among them sent projects that started programs without a question, and keys in a text that went to the model with critic mode. Still open: a program that is let into a folder reads its `.env` itself, pictures are not searched for keys, and a secret without a known form is not found. On a real Windows 110 of 112 attack tests passed and 2 were left out, before the last join.

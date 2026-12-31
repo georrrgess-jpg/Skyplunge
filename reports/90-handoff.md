@@ -18,7 +18,7 @@
 **What to look at**
 - Bob starts Claude Code only when the switch `claudeCode` is on. It is off at first (`CLAUDE_CODE_AT_FIRST` in `src/main/aides/terms.js`, beside the makers' terms). Whether the terms allow it in a published version is the owner's to settle.
 - The browser extension is 9.0.0 and has to be reloaded.
-- No Windows run of the joined code was green in every job as of 00:20 UTC on 31 December. The review names what was red. A release needs one that is.
+- How the last Windows runs went stands at the end of the review. A release needs one of exactly its commit that is green in every job. The whole logic suite has not been run to its end on the last commit either.
 - The page “What's new” and the version still speak of 8.3. The Studio has to be the first thing there, as an update tells nobody of it otherwise.
 - `reports/90-first-quarter.md` and `90-review.md` list what is known and not mended, worst first.
 - The briefs were shortened late (`90-costs.md`) and nobody has tried them with Bob's own model: one job for each tool with a real key before publishing.
