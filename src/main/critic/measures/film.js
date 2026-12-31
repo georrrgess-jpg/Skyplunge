@@ -18,6 +18,9 @@ function measure({ made, request = '' }) {
   if (twice.length) add(`The same moment is shown twice, again at ${some(twice, (v) => at(sec(v.at)))}`, 'Take another part of the clip', twice.length > 1);
   const jump = cut.video.filter((v, i) => { const w = cut.video[i - 1]; return w && !v.cross && w.media === v.media && v.clip !== w.clip && cut.media[v.media].kind === 'video' && Math.abs(v.zoom[0] - w.zoom[1]) < 0.08 && v.from - (w.from + sec(w.frames) * w.speed) < 20 && v.from >= w.from && !cut.over.some((o) => o.at < v.at && o.at + o.frames > v.at); });
   if (jump.length) add(`The picture jumps at ${some(jump, (v) => at(sec(v.at)))}: two pieces of the same shot follow each other`, 'Put another picture over it, or zoom [1.15, 1.15] on the second one');
+  // One shot from beginning to end, where they wanted something made of it.
+  const same = cut.video.length === 1 && !cut.over.length && cut.media[cut.video[0].media].kind === 'video' && total > 10, more = /\b(?:film|movie|cinema\w*|shorts?|reel|tik ?tok|trailer|teaser|promo|vlog|montage|highlights?|edit)\b/i.test(request) && !/\b(?:trim|cut (?:off|out|the)|remove|silences?|convert|compress|crop|rotate|stabili[sz]e|louder|subtitles?|captions?)\b/i.test(request);
+  if (same && more) add(`It is one single shot of ${total.toFixed(0)} seconds, in which the picture never changes`, '"angles": {"every": 5} for somebody who speaks, or its best moments as clips of their own, every second one nearer');
   const slow = cut.video.filter((v) => v.speed < 0.75 && cut.media[v.media].kind === 'video' && (cut.media[v.media].rate[0] / cut.media[v.media].rate[1]) * v.speed < Math.min(fps, 24) * 0.8);
   if (slow.length) add(`The slow motion at ${some(slow, (v) => at(sec(v.at)))} stutters, as the clip has too few pictures a second`, 'Less slow, or as it is');
   const wish = asked(request);

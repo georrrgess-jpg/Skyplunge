@@ -44,13 +44,32 @@ function spelled(text, windows) {
   return p?.sure ? text.replace(p.words, p.to) : null;
 }
 
+// Words in titles that name no document of their own, and kinds that somebody may well mean in general.
+const PLAIN = /^(?:the|a|an|and|of|for|to|in|on|my|new|untitled|document|dokument|book|presentation|copy|final|draft|version|page|tab|home|start|inbox|window|file|files|folder|calendar|settings|mail|google|microsoft|chrome|edge|firefox|word|excel|\d+)$/i;
+/**
+ * "Print the speech", with the report in front and the speech behind it: the open document that they name, which is not the one
+ * in front. Easily taken for what is in front, as the rest of the sentence ("the title", "the font") fits that as well.
+ * @returns { words, to, front } or null
+ */
+function namedBehind(text, windows = []) {
+  const said = String(text || '').replace(/[‘’]/g, "'").toLowerCase(), open = windows.filter((w) => title(w) && !isPrivate(title(w))), front = open.find((w) => w.front) || open[0];
+  const files = open.map((w) => ({ w, words: /\.\w{2,5}(?:\s|$)|\s[-–—]\s(?:word|excel|powerpoint|writer|calc|impress|google docs|google sheets|google slides|notepad|paint)\b/i.test(title(w)) ? nameOf(title(w)).replace(/\.\w{2,5}$/, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((x) => x.length > 2 && !PLAIN.test(x)) : [] }));
+  const own = (f) => f.words.filter((x) => !files.some((o) => o !== f && o.words.includes(x)));
+  // "The speech", "my speech", "in both speech and report" is left to him.
+  const hit = files.filter((f) => f.w !== front).map((f) => ({ f, word: own(f).find((x) => new RegExp(`\\b(?:the|my|our|that) (?:\\p{L}+ )?${x}\\b`, 'u').test(said)) })).filter((x) => x.word);
+  return front && hit.length === 1 ? { words: `the ${hit[0].word}`, to: nameOf(title(hit[0].f.w)), front: nameOf(title(front)) } : null;
+}
+
 /** One line for the model, or nothing: only when something points elsewhere, and he could take it for the wrong one. */
 function lineOf(text, windows) {
   const p = pointsTo(text, windows);
-  if (!p) return '';
+  if (!p) {
+    const n = namedBehind(text, windows);
+    return n ? `“${n.words}” is “${n.to}”, open behind “${n.front}”, which is in front. \`focus\` it for what is about it` : '';
+  }
   if (p.sure) return `By “${p.words}” they mean “${p.to}”, not what is in front`;
   const some = p.likely.slice(0, 3).map((n) => `“${n}”`).join(', ');
   return costs(text) ? `“${p.words}” may be ${some}. A wrong guess here cannot be taken back: unless the screen or what was said tells, ask which, in one short question` : `“${p.words}” may be ${some}. Take the likeliest and say in a few words which it was; no question`;
 }
 
-module.exports = { pointsTo, spelled, lineOf, costs };
+module.exports = { pointsTo, namedBehind, spelled, lineOf, costs };

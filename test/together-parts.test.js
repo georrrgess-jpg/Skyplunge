@@ -153,15 +153,32 @@ test('several made things are heard before a page that knows only the first of t
 test('two sentences about one thing are one wish, and right after an app a timer is still a timer', { timeout: 60000 }, async (t) => {
   const b = await everyone(t), { craft, shelf } = b.ctx.parts.craft;
   all(craft);
+  const where = async () => ({ file: '/pretended' }); // whatever is on this computer
+  craft.finder.where = where;
   for (const s of ['make a poster and put a fox on it', 'design a logo and make it blue', 'build a castle in Blender and put a dragon on it']) {
     const r = await b.route(s);
     assert.ok(r.all.includes('craft') && /^I’ll make it/.test(r.said), `${s}: ${r.all} ${r.said}`);
   }
+  // Without the program it is still one wish, and gets one answer.
+  craft.finder.where = async () => null;
+  b.talk.jobs.asides.length = 0;
+  const none = await b.route('build a castle in Blender and put a dragon on it');
+  assert.ok(!none.all.includes('crew') && /^Blender isn’t on this PC\.[^]{0,90}$/.test(none.said), `${none.all} ${none.said}`);
+  assert.equal(b.talk.jobs.asides.filter((j) => !j.ended).length, 0, 'and nothing of it goes on');
+  craft.finder.where = where;
+  all(craft);
   await shelf.put({ tool: 'program', title: 'Bakery app', request: 'an app for a bakery', source: 'a', options: {}, files: [] });
   const says = async (s) => { b.talk.jobs.asides.length = 0; return (await b.route(s)).said || ''; };
   for (const s of ['make a timer for 5 minutes', 'put on some music', 'make a phone call', 'make a folder and put the photos in it']) assert.doesNotMatch(await says(s), /Bakery app/, s);
   assert.equal(await says('add a timer to the app'), 'I’ll change “Bakery app”.');
   b.talk.jobs.asides.length = 0;
+});
+
+test('right after a stop he knows what was stopped, and says so without a model', { timeout: 60000 }, async (t) => {
+  const b = await everyone(t), { jobs } = b.talk, was = Date.now() - 20e3;
+  jobs.gone = [{ at: was, job: { id: 'j1', kind: 'craft', tool: 'picture', title: 'Logo', text: 'make a logo' } }];
+  assert.equal((await b.route('how far are you?')).said, 'Nothing is running. “Logo” was stopped a moment ago. Say “go on” and I start again.');
+  jobs.gone = [];
 });
 
 test('a plan that makes no sense is asked for once, and the wish is done as one thing', { timeout: 60000 }, async (t) => {

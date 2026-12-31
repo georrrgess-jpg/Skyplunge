@@ -95,6 +95,8 @@ const labelsOf = (steps) => steps.map((s) => [s.kind, s.app?.name || s.target ||
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const interrupted = (reason = 'This request was interrupted. Check what changed before asking again.') => ({ ok: false, reason, retryBlocked: true });
 
+/** "This list", "these words" are in front of them, and nothing that Bob has made. */
+const THIS_ONE = /\b(?:this|these) (?:list|text|paragraph|sentence|e-?mail|letter|message|note|document|page|table|word|line|title|heading|article)s?\b/i;
 const MURMUR = /^\W*(?:m+-?h+m+|mm+|uh-?huh|hm+|huh)\W*$/i;
 
 class Session extends EventEmitter {
@@ -321,6 +323,7 @@ class Session extends EventEmitter {
   /** Those that understand it, one after the other: the next is only asked when the one before passes it on. `own`: it is about his own things on the screen, and nothing to a job in hand. */
   *skillsFor(text, about = {}) {
     for (const s of this.skills) {
+      if (this.passing && s.yields && (s.yields !== 'it' || !THIS_ONE.test(text))) continue;
       const now = { running: this.agent.running, wasAsked: this.asked, beside: () => this.answers.elsewhere(text), ...about }, found = (!about.brief || s.brief) && s.match(text, now);
       if (found && (now.running || now.wasAsked || heardAll(s, text, now, found))) yield s.own || s.spot ? { ...found, own: !!s.own, spot: !!s.spot } : found;
     }
@@ -421,6 +424,23 @@ class Session extends EventEmitter {
     const skill = this.skillFor(text, brief ? { brief } : {});
     if (brief && !skill && this.skillFor(text)) return false;
     return !!((skill && !skill.weak) || smallTalk(text) || sums(text) || facts(text) || (this.weather && weatherQuestion(text)) || (!this.agent.running && this.understand(text).complete));
+  }
+
+  /**
+   * Whether anybody but the makers (`yields`, or 'it' for those who only have what is plainly in front) does this as it stands. “Turn off the music” a minute after a beat was made is no wish for
+   * another beat, and with a film in the works “make this a heading” is still about the page in front.
+   * @param about what was made: a word of it means it, as “the timer” does in an app that is one
+   */
+  others(text, about = '') {
+    const word = (t) => (String(t).toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !/^(?:make|made|with|this|that|from|into|some|game|music|songs?|video|film|movie|picture|photo|document|page|file|slides?|screen|window)$/.test(w));
+    if (this.passing || (!/^(?:please )?turn .*\b(?:on|off|up|down)\b/i.test(text) && word(text).some((w) => word(about).includes(w)))) return false;
+    const { weighed } = this;
+    Object.assign(this, { passing: true, weighed: new Map() }); // what is found without the makers is only true in here
+    try {
+      return this.sense(text);
+    } finally {
+      Object.assign(this, { passing: false, weighed });
+    }
   }
 
   /**
@@ -1842,6 +1862,8 @@ class Session extends EventEmitter {
     if (clicks.length) return agent.follow({ text, lines: clicks.map((n) => `press ${n}`), done: clicks.length > 1 ? 'All clicked.' : `Clicked ${clicks[0]}.`, how: 'by the names they gave' });
     const hint = !reply && (this.jobs.pauseNote(text) || agent.routines.hint(text, last));
     if (hint) agent.note(hint);
+    const jobs = !reply && agent.taught?.(text); // which of the jobs they have shown him it may be
+    if (jobs) agent.note(jobs);
     agent.send(text, { goingOn: reply || this.jobs.carriesOn(text), before: had });
   }
 

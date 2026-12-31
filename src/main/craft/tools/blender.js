@@ -51,6 +51,7 @@ async function blender({ program, run, dir, step }, job, { ms = BUILD_MS, name =
   let r = null;
   try { r = JSON.parse(await fsp.readFile(answer, 'utf8')); } catch {}
   if (!r) throw Object.assign(new Error(`Blender ended without a result (${ended.code}). ${`${ended.err}\n${ended.out}`.split('\n').filter((l) => /error|exception|cannot|failed|memory|OpenGL|Vulkan/i.test(l)).slice(-3).join(' ').slice(0, 400)}`), { crashed: true });
+  if (r.old) throw Object.assign(new Error(`Your Blender is version ${r.old}. I need 4.0 or newer. The newest one is free at blender.org.`), { cannot: true });
   if (r.error) throw r.mend ? mend(r.error) : Object.assign(new Error(r.error), { trace: r.trace });
   return { ...r, said: notes };
 }

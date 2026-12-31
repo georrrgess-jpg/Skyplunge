@@ -12,7 +12,7 @@ const { run } = require('../src/main/craft/run');
 const programs = require('../src/main/craft/notebook/programs');
 
 const NOTE = path.join(__dirname, '..', 'src', 'main', 'craft', 'notebook'), PY = programs.python(process.env.BOB_TEST_PYTHON || ''), only = { skip: PY ? false : 'no Python here' };
-const folder = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const folder = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 const { modules, names } = JSON.parse(fs.readFileSync(path.join(NOTE, 'names.json'), 'utf8'));
 
 /** Runs cells as the notebook tool does, in a folder of their own beside `out`, the place where nothing may be written. */

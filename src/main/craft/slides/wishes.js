@@ -107,6 +107,7 @@ function wants(text) {
   if (!said || !/slide|deck|presentation|power ?point|pptx?\b|poster/i.test(said)) return false;
   const t = bare(said);
   if (DROPPED.test(t) || STANDING.test(t)) return false;
+  if (/\b(?:from|with|using|in|on) (?:this|that|the|my|our) (?:[\w-]+ ){0,2}?template\b/i.test(t)) return false; // it is theirs, and has to be opened in its program
   // What was dictated at length may still end with something else to do; behind a colon stands what the slides are about.
   if (said.length === MOST && !/:/.test(said) && SECOND_SURE.test(plain(text).split('\n')[0])) return false;
   if (PAPER_POSTER.test(t)) return !several(t) && !OPEN.test(t);
