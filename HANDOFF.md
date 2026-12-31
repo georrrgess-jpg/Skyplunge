@@ -24,8 +24,8 @@ If "backups stay local" and "push so that others can see it" pull in different d
 
 | | |
 | --- | --- |
-| Published version | 9.0.0, from commit `11167328` (Windows run 52883732194, 66 of 66, four jobs only when repeated) |
-| Version in this checkout | 9.1.0, pending Windows checks and publication |
+| Published version | 9.1.0, from commit `c82c5c0d` (Windows run 52900145532, 66 of 66, three jobs repeated) |
+| Version in this checkout | 9.1.0, as published. The following commit updates these notes. |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -239,9 +239,10 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Next step:
 ```
 
-### 2026-12-31, taught job verification and creative editors
+### 2026-12-31, Bob 9.1.0 is published
 
-- Local development on `claude/next-update-6d2f` through `15547da3`, based on 9.0.0. No release or version change.
+- [Windows run 52900145532](https://github.com/georrrgess-jpg/Skyplunge/actions/runs/52900145532) passed on `c82c5c0d`. Chrome startup, the Workshop preview and timing checks, and the quicker.json test passed on retry without changes.
+- [Release run 52902575136](https://github.com/georrrgess-jpg/Skyplunge/actions/runs/52902575136) published that installer. The public download matched GitHub at 141,789,415 bytes with SHA-256 `a440f715624004a7436856c0e6895244bdc7d8489c727bd0d2ad14b664681673`.
 - [Checks, examples and limitations](reports/90-goals-and-editors.md) cover the replay results, Blender assemblies, local menu directions and music handoffs.
 - Previously learned incorrect file choices may require a fresh demonstration. Live music editor imports and Windows menu interaction remain to be checked on installed apps.
 
