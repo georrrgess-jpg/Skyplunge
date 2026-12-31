@@ -96,7 +96,7 @@ function understand(raw, c) {
  * A name that still holds half of when: "Take pills at 8 and". One of the times was not understood, and a reminder at the
  * wrong hour that sounds agreed is the worst that can come of it, so somebody else reads the sentence.
  */
-const torn = (title = '') => /(?:\s(?:and|or|then|again|at)|,)$/i.test(title) || /\b(?:mornings?|afternoons?|evenings?|nights?|noon|midnight|daily|every ?day) at \d|\bat \d[\d:]*(?: ?[ap]\.?m\.?)?(?: in the \w+| at night)?(?:,| and\b)/i.test(title);
+const torn = (title = '') => /(?:\s(?:and|or|then|at|(?:and|then) again)|,)$/i.test(title) || /\b(?:mornings?|afternoons?|evenings?|nights?|noon|midnight|daily|every ?day) at \d|\bat \d[\d:]*(?: ?[ap]\.?m\.?)?(?: in the \w+| at night)?(?:,| and\b)/i.test(title);
 
 /** Asked to cancel or snooze what is not there. All the others have looked first, so saying so takes no model. */
 function absent(text, c) {

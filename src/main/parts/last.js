@@ -132,7 +132,7 @@ module.exports = (ctx) => {
 
   // --- what was done at once ----------------------------------------------------------------------
   talk.on('instant', ({ text, steps = [] } = {}) => {
-    if (!steps.length || turning || steps.every((s) => s.answer || s.kind === 'nothing')) return; // he only told them something
+    if (!steps.length || turning || steps.every((s) => s.answer || s.kind === 'nothing' || s.kind === 'clear')) return; // he only told them something, or took his drawing away
     const sound = steps.find((s) => s.kind === 'volume' || /^volume(?:up|down)$/.test(s.combo || '')), was = sound && ctx.parts.hand?.latest('volume')?.before;
     if (sound && Number.isFinite(was) && was >= 0) return void last.push({ label: `set the volume back to ${was}%`, back: () => louder(was), again: sound.kind === 'volume' ? () => louder(sound.level) : null });
     const mute = steps.length === 1 && steps[0].combo === 'volumemute' && (() => talk.run([{ ...steps[0], doing: '' }]).then(({ error }) => (error ? 'I couldn’t switch the sound.' : 'I’ve switched the sound back.')));

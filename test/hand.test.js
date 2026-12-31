@@ -334,3 +334,11 @@ test('"delete that" after something else, and another thing with a name, are not
   await say('remind me at 5 to call Ana');
   assert.equal(await say('rename this column to Price'), 'MODEL');
 });
+
+test('a reminder to look at something again is one, and "the other thing, bread" is bread', async (t) => {
+  const { b, say } = await ready(t);
+  assert.notEqual(await say('remind me at 5 to look at the letter again'), 'MODEL');
+  assert.equal(b.parts.tasks.inside.list.items.filter((x) => /letter again/i.test(x.title)).length, 1);
+  await say('add milk to my shopping list');
+  assert.equal(await say('and the other thing, bread'), 'Added bread.');
+});

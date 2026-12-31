@@ -82,7 +82,7 @@ function answer(text, { before = null, answered = null, zoneOf = () => null, sou
   if (!s || s.length > 80) return null;
   if (/^(?:how loud is (?:it|the (?:sound|volume|pc|computer))|what(?:'s| is) the volume(?: (?:at|on|set to))?|how (?:high|low) is the volume|what volume (?:is it|am i|are we) (?:at|on)|is the sound (?:on|off))(?: (?:now|right now|at the moment))?$/i.test(s)) return { run: async () => {
     const got = await Promise.resolve(sound()).catch(() => null), level = got && Number.isFinite(got.level) ? Math.round(got.level) : before?.kind === 'volume' && Number.isFinite(before.level) ? before.level : null;
-    return level === null ? null : `${got?.muted ? 'It’s muted, and set to' : 'It’s at'} ${level}%.`;
+    return level === null ? null : `${got?.muted ? 'The sound is off, and set to' : 'The volume is at'} ${level}%.`;
   } };
   if (before?.kind === 'volume' && !(before.before >= 0) && /^(?:like|as|back to (?:what|how)|the way) (?:it was )?(?:before|it was)$|^put it back(?: (?:to )?(?:how|where|what) it was)?$/i.test(s)) return { run: async () => 'I don’t know what the volume was before. Give me a number, such as 40.' };
   let m = /^(?:what(?:'s| is) the time difference (?:with|to|between here and|from here to)|how (?:far|many hours) (?:ahead|behind)(?: of (?:us|me))? (?:is|are)) (?!(?:that|it|this|they|there)$)(.{2,40})$/i.exec(s), place = m?.[1].replace(/^(?:the|they in|people in) /i, '');

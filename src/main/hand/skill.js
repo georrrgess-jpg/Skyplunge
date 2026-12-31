@@ -15,7 +15,7 @@ class HandSkill {
    */
   constructor(deps) {
     Object.assign(this, { now: Date.now, own: () => true, others: () => false, told: () => null, named: () => false, justNow: () => true, extra: () => null }, deps);
-    this.order = 8.4; this.brief = true; this.heeds = 'all';
+    this.order = 8.41; this.brief = true; this.heeds = 'all';
     this.missing = null; // { add, entry, at } what was not on the list they asked about
   }
 

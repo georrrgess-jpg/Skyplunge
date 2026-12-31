@@ -222,7 +222,7 @@ function follow(text, c) {
     m = /^(?:add|put|stick|write|throw|pop|get) (.+?) (?:on|to|onto|in|down)(?: (?:there|it|that|this|the list))?(?: as well| too| also)*$/i.exec(s);
     const added = m || (soon && (/^(?:(?:oh|ah|and|also),? )*don't forget (?:the |some )?(.+)$/i.exec(s) || /^(?:(?:oh|ah),? )?(?:and|plus|also)(?: also)? (?:some |the )?(.+)$/i.exec(t) || /^(?:we|i) (?:also|still) need (?:some )?(.+)$/i.exec(s) || (ALSO.test(s) && /^(?:add )?(.+)$/i.exec(s)) || (c.now() - now.at < 60e3 && hand.latest()?.id === now.id && !PROGRAM.test(s) && !/ (?:to|into|onto|in|on|from|at|under|after|before|over|of) /i.test(s) && /^add (?!(?:it|that|this|them|these|those|me|my|your|an?|the|another|one|two|up|in|on|to)\b)((?:[\p{L}'-]+,? ?){1,5})$/iu.exec(s))));
     if (added) {
-      const what = added[1].replace(ALSO, '').replace(ALSO, '').trim(), texts = thing(what, c, now) && answers(what);
+      const what = added[1].replace(/^(?:the )?other (?:thing|one)[ ,:]+(?:is )?/i, '').replace(ALSO, '').replace(ALSO, '').trim(), texts = thing(what, c, now) && answers(what);
       if (texts?.length) return { run: () => now.can.more(texts) };
     }
     return null;

@@ -25,6 +25,8 @@ exports.SAID = {
   ],
   // Since 10.0: "undo that" has one order for all that he did, and what is there already is changed by its name.
   last: [
+    '[after: turn on dark mode] undo that',
+    '[moved] put it back',
     '[moved] undo that',
     '[moved] [quiz] undo what you just did',
     '[after: make a packing list with socks and a charger] undo that',
@@ -321,9 +323,9 @@ exports.SAID = {
   ],
   undo: [
     'undo everything you just did', 'undo everything since two o\'clock', 'what can you undo?', 'what did you just do', 'show me what you did', 'um undo all of that please',
-    'show me your history', '[moved] put it back', '[moved] what did you just move', '[moved] move them back', '[busy] what have you done so far',
+    'show me your history', '[moved] what did you just move', '[moved] move them back', '[busy] what have you done so far',
     'undo what you did to my files',
-    '[after: turn on dark mode] undo that', 'undo it all',
+    'undo it all',
   ],
   'here|undo': [
     'undo the last three things',
