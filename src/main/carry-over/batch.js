@@ -3,7 +3,7 @@
 // wholly sure in blocks, and lets the doubtful ones wait together at the end instead of stopping the others.
 //   new Batch({ files, plan, way, from, to, ref, ask, store, note, now, name, want, only })
 //     files: Refs of from.files; plan: the card that was confirmed; ref: the Ref of the target; ask(plan, source, signal) -> Plan, the one small question;
-//     store: { put(data), clear() }; note(): something has changed
+//     known(source, target, who) -> Way | null, the confirmed one of this sender; store: { put(data), clear() }; note(): something has changed
 //   Batch.back(data, { from, to, ask, store, note, now })  one that was stored, or null
 //   run(job, signal) -> { in, there, wait, failed, left, stopped, why, code }      job may have hold(signal), waited for before each step
 //   view() -> what the page shows; card(id) -> the Card of one that waits (it may have to be read again: await open(id) first)
@@ -25,8 +25,8 @@ const senderOf = (plan) => vendorKey(plan?.rows[0]?.cells.find((c) => infoOf(c.l
 const TEXT = { order: 'dates that can be read in two ways', habit: 'values taken over from earlier rows', twin: 'entries that are there already with other values', empty: 'papers without a value that is needed', arrive: 'rows that did not arrive as they should', nothing: 'papers in which I found nothing that fits', sum: 'papers whose sums don’t add up', scan: 'values read off a picture', label: 'values whose label I don’t know', other: 'values to look at' };
 
 class Batch {
-  constructor({ id = randomUUID(), files = [], items = null, plan = null, way = null, from, to, ref, ask = null, store = null, note = () => {}, now = Date.now, name = '', want = 'one', only = [], at = now(), confirmed = null, more = 0 }) {
-    Object.assign(this, { id, from, to, ref, way, ask, store, note, now, name, want, only, at, more, running: false, why: '', code: '', bad: 0 });
+  constructor({ id = randomUUID(), files = [], items = null, plan = null, way = null, from, to, ref, ask = null, known = null, store = null, note = () => {}, now = Date.now, name = '', want = 'one', only = [], at = now(), confirmed = null, more = 0 }) {
+    Object.assign(this, { id, from, to, ref, way, ask, known, store, note, now, name, want, only, at, more, running: false, why: '', code: '', bad: 0 });
     this.items = items || files.slice(0, LIMITS.files).map((r, i) => ({ id: `f${i + 1}`, ref: r, name: r.name, state: 'waiting', why: '', reasons: [], changes: [], rows: [], at: '' }));
     this.plans = new Map();
     this.confirmed = confirmed || this.lessons(plan);
@@ -70,7 +70,7 @@ class Batch {
     this.note();
     try {
       const source = await this.from.read(item.ref, { signal }), found = Values.find(source, { want: this.want, near: new Date(this.now()).toISOString().slice(0, 10) });
-      let plan = Plan.make(source, found, this.target, { way: this.way, now: this.now(), only: this.only, blank: !!this.ask && this.want === 'one' });
+      let plan = Plan.make(source, found, this.target, { way: this.wayFor(source, found), now: this.now(), only: this.only, blank: !!this.ask && this.want === 'one' });
       if (this.ask && plan.rows.length === 1) plan = await this.ask(plan, source, signal) || plan;
       const sender = senderOf(plan), order = this.confirmed.order[sender];
       if (order) plan = Plan.change(plan, { act: 'order', order }).plan;
@@ -82,6 +82,12 @@ class Batch {
       this.fail(item, e);
     }
     this.note();
+  }
+  /** The confirmed way of this sender. Of another one only which goes where, and neither his category nor his order of the date. */
+  wayFor(source, found) {
+    const who = found.rows[0]?.find((v) => v.role === 'vendor' && v.value)?.value || '', own = this.known?.(source, this.target, who);
+    if (own || !this.way) return own || null;
+    return who && this.way.from?.who && vendorKey(who) === vendorKey(this.way.from.who) ? this.way : { ...this.way, fixed: {}, order: '' };
   }
   fail(item, e) {
     if (!e?.short) console.error('Carry over, one of many:', e?.message);

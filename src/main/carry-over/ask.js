@@ -30,13 +30,15 @@ const HOLDS = {
 };
 const holds = (type, s) => (HOLDS[type] || ((x) => /\p{L}{3}/u.test(x)))(s);
 
+// "Dear Dana," and "Best regards" say nothing that a box asks for.
+const POLITE = /^\s*(?:dear|hello|hi|hey|sehr geehrte\p{L}*|liebe[rs]?|hallo|guten tag|chère?|bonjour|estimad\p{L}+|hola|gentile|egregio|geachte|beste|(?:kind |best |warm )?regards|best wishes|yours|sincerely|thanks?|thank you|many thanks|cheers|see you|mit freundlichen|viele gr[üu]|liebe gr[üu]|cordialement|saludos|cordiali saluti|met vriendelijke)(?!\p{L})[^\d]{0,40}$/iu;
 const seen = new WeakSet(), secret = new WeakMap(); // sources that were asked about; packet -> { id, keys }
 function unclear(plan, source) {
   const p = Plan.inner(plan), row = plan.rows[0];
   if (!p || !row || plan.rows.length !== 1 || seen.has(source)) return null;
   const open = row.cells.filter((c) => c.state === 'empty' && c.by !== 'you' && !p.target.fields.find((f) => f.key === c.key)?.formula && c.label && !isPrivate(`${c.label}: `) && usual(p.target.fields.find((f) => f.key === c.key) || {}, p.target));
   if (!open.length) return null;
-  const used = new Set(row.cells.flatMap((c) => [c.from?.quote, ...c.options.map((o) => o.from?.quote)]).filter(Boolean)), free = linesOf(source).filter((l) => l.text.length > 1 && !used.has(blot(l.text)));
+  const used = new Set(row.cells.flatMap((c) => [c.from?.quote, ...c.options.map((o) => o.from?.quote)]).filter(Boolean)), free = linesOf(source).filter((l) => l.text.length > 1 && !POLITE.test(l.text) && !used.has(blot(l.text)));
   const wanted = open.filter((c) => free.some((l) => holds(c.type, l.text))).slice(0, FIELDS);
   if (!wanted.length) return null;
   const fields = wanted.map((c, i) => ({ n: i + 1, label: c.label.slice(0, 60), type: c.type })), lines = [], known = new Set();

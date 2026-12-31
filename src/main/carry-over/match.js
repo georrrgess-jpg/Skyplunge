@@ -119,7 +119,10 @@ const PROVEN = new Set(['amount', 'date', 'number', 'code']);
 
 function match(values, target, { way = null, row = 0 } = {}) {
   const fields = target.fields.slice(0, LIMITS.fields).map((f) => ({ form: {}, choices: [], was: '', ...f, type: f.type || infoOf(f.label).type || 'text', yours: f.yours || (f.label && secretLabel(f.label) ? YOURS : '') })), infos = fields.map((f) => infoOf(f.label));
-  const all = derived(values.slice(0, LIMITS.fields * 5), infos), { byField, byValue, all: could } = assign(fields, infos, all, way);
+  const all = derived(values.slice(0, LIMITS.fields * 5), infos), names = new Set(all.map(nameOf));
+  // A label that was confirmed once and is not on this paper says nothing about it, and must not keep another one out.
+  if (way) way = { ...way, pairs: Object.fromEntries(Object.entries(way.pairs || {}).filter(([, l]) => names.has(l))) };
+  const { byField, byValue, all: could } = assign(fields, infos, all, way);
   const vendorAt = infos.findIndex((x) => x.role === 'vendor'), vendor = vendorAt < 0 ? null : { key: fields[vendorAt].key, value: all[byField.get(vendorAt)?.j]?.value || '' };
   return fields.map((field, i) => {
     if (field.yours) return empty(field, { state: 'yours', why: field.yours });

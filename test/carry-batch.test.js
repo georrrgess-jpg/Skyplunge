@@ -139,6 +139,12 @@ test('somebody types into the sheet meanwhile: he looks again and goes on', asyn
   const got = await batch(locked).run();
   assert.deepEqual([got.code, got.left, locked.rows.length], ['open-elsewhere', 3, 4]);
 });
+test('the way of one sender says nothing about another: neither his category nor his labels', async () => {
+  const w = world({ 'a.pdf': 'Copper Kettle Ltd\nInvoice 88\nDate 14 March 2026\nTotal 12.00 EUR', 'b.pdf': invoice(3001) });
+  const way = { id: 'w', name: 'x', from: { what: 'invoice', labels: ['rechnungsdatum'], who: 'Harbour Print' }, to: { key: 'x' }, pairs: { c1: 'rechnungsdatum', c6: 'gesamtbetrag' }, fixed: { c7: 'Print things' }, order: 'dmy' }, b = batch(w, { way });
+  assert.equal((await b.run()).in, 2);
+  assert.deepEqual(w.rows.slice(4).map((r) => [r[0].date, r[5], r[6]]), [['2026-03-14', 12, ''], ['2026-03-14', 226.1, 'Print things']]);
+});
 test('leave, retry, and what waits is let go of after seven days', async () => {
   const w = world({ 'a.pdf': slash(81), 'b.pdf': new Trouble('In use.', 'no') }), s = store(), b = batch(w, { store: s });
   await b.run();

@@ -56,7 +56,7 @@ class Engine extends EventEmitter {
   hold() {
     // The values are in memory only, and not for longer than they are of use.
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => { if (this.asking || this.stage === 'writing') return this.hold(); this.plan = this.source = this.done = this.entry = null; this.at('empty', { names: null }); }, LIMITS.fresh);
+    this.timer = setTimeout(() => { if (this.asking || this.stage === 'writing') return this.hold(); this.plan = this.source = this.done = this.entry = null; this.at(this.batch ? 'batch' : 'empty', { names: null }); }, LIMITS.fresh);
     this.timer.unref?.();
   }
   fresh() { return !!this.done && this.now() - this.done.at < LIMITS.fresh; }
@@ -320,7 +320,7 @@ class Engine extends EventEmitter {
   }
   /** Everything within is one entry in the history, with one undo. */
   async beside(text, work) {
-    const { beside } = this.ctx.parts?.undo?.inside || {};
+    const { beside, journal } = this.ctx.parts?.undo?.inside || {};
     if (!beside) return work();
     const group = beside(text);
     this.entry = group.job || null;
@@ -330,6 +330,8 @@ class Engine extends EventEmitter {
       return got;
     } catch (e) {
       group.over({ said: '', outcome: 'stopped' });
+      // Where nothing was written there is nothing to take back, and no entry that says so.
+      if (group.job && !group.job.steps?.length) journal?.drop?.(group.job);
       throw e;
     }
   }
@@ -396,6 +398,7 @@ class Engine extends EventEmitter {
     return {
       now: this.now, note: () => this.tell(),
       ask: async (plan, source, signal) => this.small(plan, source, signal),
+      known: (source, target, who) => this.ways.find(source, target, { who }),
       store: record && {
         put: (data) => { try { record.put({ batch: data }); this.unkept = false; } catch (e) { this.unkept = true; console.error('Carry over keeps no batch:', e.message); } },
         clear: () => { try { for (const r of record.list()) record.drop(r.id); } catch (e) { console.error('Carry over could not let a batch go:', e.message); } },
