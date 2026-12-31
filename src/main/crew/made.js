@@ -9,7 +9,7 @@ const { clauses, unquoted } = require('./clauses');
 const planner = require('./plan');
 const { SCENES } = require('../craft/parts');
 const { unfold } = require('./unfold');
-const { MEANS, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
+const { MEANS, PROVIDED, OWN_IT, REWORKED, PAPER: FILES, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, place, theirs, LEANS, FRONT, NAMED_FILE, PLAIN_TIME } = require('./wishes');
 
 const straight = (t) => String(t).trim().replace(/[‘’]/g, "'").replace(/[ \t]+/g, ' ').replace(/[.!?\s]+$/, '').replace(/(?<!\b(?:say|says|saying|read|reads|write|with|a|an|big|add|the words?)),? (?:please|thanks|thank you)$/i, '');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -196,7 +196,7 @@ const ON_PAPER = /\b(?:drawings?|sketch(?:es)?|diagrams?|pictures?|photos?|instr
 /** @returns [{ text, next, bare: the same without what is only more about the thing itself }] in the order they were said */
 function pieces(text) {
   const t = unpraised(straight(unfold(straight(text).replace(UM, '$1')))).replace(/^(?:(?:ok(?:ay)?|hey|hi|so|and|now)[, ]+)*(?:bob[, ]+)?(?=\S)/i, '').replace(AT_IT, ' and also ').replace(MEANWHILE, ' and also ').replace(/^((?:make|create|design|draw|do)(?: me| us)?) both (?=an? )/i, '$1 ').replace(WHILE, (_, v) => ` and also ${plainly(v)}`).replace(LEAD, '').replace(WISHED, ''), list = clauses(t, JOINT), out = [];
-  if (MEANS.test(t)) return [];
+  if (MEANS.test(t) || PROVIDED.test(t)) return [];
   const called = list.length > 1 ? among : part;
   for (let i = 0; i < list.length; i += 2) {
     const joint = list[i - 1] || '', raw = (list[i] || '').trim();

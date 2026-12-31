@@ -38,7 +38,7 @@ const COUNTED = /^(?:(?:and|then)[, ]+)?(?:(?:first|second|third|fourth|fifth|la
 const JOINT = /(\s*[;\n]\s*|(?<!\b(?:a\.?m|p\.?m|st|dr|mr|mrs|ms|no|vs|etc)|\b\p{Lu})[.!?]\s+(?=\p{Lu})|\s*,\s*(?:(?:and|also|then|plus|as well as)\s+)*|\s+(?:and|plus)\s+(?:(?:also|then)\s+)*|\s+then\s+(?:also\s+)?)/iu;
 const MAKES = /^(?:make|create|prepare|put together|give me|build|plan)(?: me)? (?:an?|the) (?:[\w-]+ )?(?:plan|itinerary|summary|comparison|overview|table|list|recommendation|budget|report|check-?list|agenda|outline|schedule|menu|quiz)\b/i;
 /** What sums up all that was found before it, however it is asked for. */
-const SUMS_UP = /^(?:write|draft|make|create|prepare|put together|give me|tell me)\b.*\b(?:recommendation|summary|overview|comparison|conclusion|itinerary|verdict)\b(?! of (?:the|my|our|his|her) )|^(?:tell me|give me|work out|figure out|calculate|add up) (?:the|what the) (?:(?:grand|overall|rough) )?(?:totals?|sum|average|difference|total (?:cost|price)|(?:costs?|prices?)(?: together| in total)?)(?: (?:is|comes to|would be))?$/i;
+const SUMS_UP = /^(?:write|draft|make|create|prepare|put together|give me|tell me)\b.*\b(?:recommendation|summary|overview|comparison|conclusion|itinerary|verdict)\b(?! of (?:the|my|our|his|her) )|^(?:tell me|give me|work out|figure out|calculate|add up) (?:the|what the) (?:(?:grand|overall|rough) )?(?:totals?|sum|average|difference|total (?:cost|price)|(?:costs?|prices?)(?: together| in total)?)(?: (?:is|comes to|would be))?$|^(?:write|draft|make|prepare)(?: me| us)? an? (?:(?:short|long|one[- ]page|brief|quick|small|detailed) )?(?:report|essay|article|briefing|paragraph|blog post)$/i;
 // A list of what to pack or to do stands by itself, whatever was looked for before it.
 const OWN_LIST = /\b(?:(?:packing|to-?do|guest|reading|wish|play) list|check-?list|agenda|quiz)\b/i;
 const begins = (p) => ORDER.test(p) || MAKES.test(p) || /^(?:tell|show|let) (?:me|\p{Lu})/iu.test(p) || /^(?:plan|suggest|recommend|collect|gather|investigate|figure out|summari[sz]e|proofread|rename|zip|tidy|sort|come up with|think of|brainstorm|explain|translate|list|text|email)\b/i.test(p);
@@ -83,10 +83,12 @@ function things(text) {
 
 /** "What does come out and play mean?": one question, whatever stands in the words that it is about. */
 const MEANS = /^(?:(?:so|and|hey|bob|ok(?:ay)?)[, ]+)*(?:what (?:do|does|did)|what(?:'s| is) meant by) .+? mean(?:s|t)?\b/i;
+/** "When I say done, write dear sir": all that follows hangs on it, and none of it may begin by itself. */
+const PROVIDED = /^(?:(?:so|and|hey|bob|ok(?:ay)?|please)[, ]+)*(?:when(?:ever)?|if|once|as soon as|every time|unless|until) (?!(?:is|are|was|were|does|do|did|will|can|could|should|would|has|have|had|am|upon)\b)\w[^,]*,/i;
 /** The things to do, each with whether it was said to come after the one before. "Milk, bread and pears" stay together. */
 function cut(text) {
   const out = [], pieces = clauses(straight(unfold(straight(text))).replace(LEAD, ''), JOINT);
-  if (MEANS.test(straight(text))) return [];
+  if (MEANS.test(straight(text)) || PROVIDED.test(straight(text))) return [];
   for (let i = 0; i < pieces.length; i += 2) {
     const joint = pieces[i - 1] || '';
     let p = pieces[i].trim().replace(POLITE, '');
@@ -362,4 +364,4 @@ function onlyNamed(command, said) {
   return from > 0 && LEANS.test(was) && lost < 2 && is.length > 0 && is.length <= NAME && !/[“”";!?\n]|:(?!\d)|(?<!\b\p{Lu}\p{L}{0,2})\.(?=\s|$)/u.test(is.join(' ')) && cut(said).length === cut(command).length && !is.some((w, i) => /^(?:and|then|or|&)$|[.,]$/i.test(w) && begins(is.slice(i + 1).join(' ')));
 }
 
-module.exports = { MEANS, OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };
+module.exports = { MEANS, PROVIDED, OWN_IT, REWORKED, PAPER, begins, ASKED, JOINT, POLITE, LEAD, COUNTED, marked, cut, wishes, apart, akin, thing, place, theirs, NAMED_FILE, PLAIN_TIME, needsWork, onlyNamed, LEANS, FRONT };

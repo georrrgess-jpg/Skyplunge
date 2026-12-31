@@ -170,3 +170,11 @@ test('a part that does not say what it is about hears the whole wish, and one th
   assert.equal(of(/tea shops/).context || '', '');
   await sleep(20);
 });
+
+test('what hangs on a condition is not begun by itself, and a question about a word is one question', async (t) => {
+  const { parts } = await require('./all-parts').everyone(t);
+  for (const said of ['when I say done, write dear sir or madam', 'when the download is done, close the browser and write a poem', 'if it is cheap, book it and write a poem', 'what does come out and play mean?']) assert.ok(parts.crew.partsOf(said).parts.length < 2, said);
+  const report = parts.crew.partsOf('look into electric cars and write me a report').parts;
+  assert.deepEqual(report.map((p) => p.after), [[], [1]]);
+  assert.deepEqual(parts.crew.partsOf('remove the silences from my tutorial video and give me a timeline for Resolve').parts.map((p) => p.kind), ['craft:film']);
+});

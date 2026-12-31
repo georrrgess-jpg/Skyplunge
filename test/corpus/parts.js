@@ -460,8 +460,9 @@ exports.SAID = {
     'in the background, find me a quiet dishwasher under 600 dollars', 'while I work find a cheap flight to Rome in May', 'compare prices for the Sony headphones in the background',
     'um while I work find me a hotel in Vienna',
   ],
+  'crew|alongside': ['look into electric cars and write me a report'], // two jobs by its words: the crew takes it, and the first begins alongside
   'crew|agent': [
-    'write a report on whales', 'look into electric cars and write me a report',
+    'write a report on whales',
     'show me what you\'re doing',
   ],
   // Taken apart on this PC, so that the search begins at once and not after a request for the plan.
