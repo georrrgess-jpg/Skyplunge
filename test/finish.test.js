@@ -198,3 +198,24 @@ test('the same question is not put to them twice for what it has named, and a th
   assert.equal(other.asked.length, 2);
   assert.match(other.asked[1].question || other.asked[1], /Unsubscribe Garden Club/);
 });
+
+test('that one of three could not be done does not hide that another was forgotten', async () => {
+  const books = ['Circe', 'Deep Work', 'The Salt Path'], loans = (d) => ({ title: 'Loans', exe: 'shelf', id: 8, text: `Loans\nRenewed: ${d.s.on.join(', ') || 'none'}`, items: books.map((b) => button(`Renew ${b}`, (x) => (x.s.on.push(b), x.version++), { grey: d.s.on.includes(b) })) });
+  const task = () => ({ ask: 'renew my three library books', start: 'p', state: { on: [] }, screens: { p: loans } }), two = 'press Renew Deep Work\npress Renew The Salt Path';
+  const r = await scene(task(), [two, 'done The Salt Path and Circe are renewed. Deep Work could not be.', 'press Renew Circe', 'done The Salt Path and Circe are renewed. Deep Work could not be.']);
+  assert.match(r.told[2], /2 of these were pressed, and “Renew Circe” is still there/);
+  assert.ok(r.d.s.on.includes('Circe'));
+  const said = await scene(task(), [two, 'done Two are renewed. Circe could not be renewed.']);
+  assert.equal(said.told.length, 2);
+});
+
+test('a box that is filled in again on the way to Print does not make a failure of the Print', async () => {
+  const task = { ask: 'print this on both sides', start: 'doc', state: {}, screens: {
+    doc: () => ({ title: 'Report', exe: 'reader', id: 5, text: 'Report', items: [button('Print options', (d) => d.show('p'))] }),
+    p: box('Print', 'Print', [['list', 'Printer', { choices: ['Hall', 'Office'], does: (d) => { d.values['p/Sides'] = 'One side'; } }], ['list', 'Sides', { choices: ['One side', 'Both sides'] }], button('Cancel', close), button('Print now', (d) => ((d.s.out = d.values['p/Sides']), d.close()), { ms: 900 })]),
+  } };
+  const r = await scene(task, ['press Print options\nset Sides: Both sides\nset Printer: Hall\npress Print now', 'done It is printing.', 'done It is printing.']);
+  assert.doesNotMatch(r.told[1], /probably did nothing/);
+  assert.match(r.told[1], /“Sides” had gone back to “One side”.*Something had come up in between and was answered with “Print now”/);
+  assert.equal(r.d.s.out, 'Both sides');
+});

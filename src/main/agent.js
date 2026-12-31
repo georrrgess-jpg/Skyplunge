@@ -2233,7 +2233,12 @@ class Agent extends EventEmitter {
         }
         await between(this, batch, cmd);
         if (cmd.names?.[0] && !cmd.id && !batch.known) await this.beside.check(this, cmd.names[0]);
-        await this.unsaved.readBack(this, batch, cmd.names?.[0] || cmd.label || '', (c) => this.execute(c, batch));
+        {
+          // A box that is filled in again on the way does not make this press another one.
+          const { committed, sentOff, before, since, awaits, unseen, kind } = batch;
+          await this.unsaved.readBack(this, batch, cmd.names?.[0] || cmd.label || '', (c) => this.execute(c, batch));
+          Object.assign(batch, { committed, sentOff, before, since, awaits, unseen, kind });
+        }
         // What was on or chosen already stays as it was.
         {
           const hit = await replay.named(this, cmd, batch);

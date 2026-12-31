@@ -156,12 +156,14 @@ class Unsaved {
     const fields = here(this.fields), picks = here(this.picks), pressed = here(this.pressed);
     const says = words.replace(/[‘’]/g, "'"), asked = wish.replace(/[‘’]/g, "'");
     const onlyPays = PAYS.test(asked) && fields.length > 0; // "it waits at the payment page for you", and he is still two pages before that
-    if ((OPEN.test(says) && !onlyPays) || this.told.size > 2 || !(fields.length || picks.length || pressed.length > 1 || this.led === id)) return '';
+    const owns = OPEN.test(says) && !onlyPays; // of a form it says enough; of three books it may be about just one
+    if ((owns && pressed.length < 2) || this.told.size > 2 || !(fields.length || picks.length || pressed.length > 1 || this.led === id)) return '';
     const list = await Promise.resolve(bob.uia.outline?.(bob.input.foreground(), { patience: 500 })).catch(() => null), items = list?.items || [];
     const lies = items.some((r) => r.front), top = items.filter((r) => !lies || r.front), program = PROGRAMS.has(appOf(bob.front()));
     const there = (n) => top.some((r) => plain(r.name) === plain(n));
     const once = (key, text) => (this.told.has(key) ? '' : (this.told.add(key), text));
     const mine = [...new Set(fields.filter((f) => there(f.name)).map((f) => f.name))], chosen = picks.filter((p) => there(p.name));
+    if (owns) return this.leftOver(pressed, top, says, asked, once);
     const holds = HOLDS.test(asked), going = this.led === id && !program;
     if (holds && onlyPays && mine.length) {
       const on = top.find((r) => r.type === BUTTON && !r.off && ONWARD.test(r.name)), text = on && once(`button ${on.name}`, said(mine, on.name));
@@ -188,7 +190,9 @@ class Unsaved {
     const verb = pressed.at(-1)?.verb, own = pressed.filter((p) => p.verb === verb), many = SEVERAL.exec(wish)?.[0].toLowerCase();
     const times = new Set(own.map((p) => p.rest));
     if (!DEEDS.test(verb || '') || times.size < 2 || !many || BUT.test(wish) || times.size >= (NUMBERS[many] || Number(many) || Infinity)) return '';
-    const left = items.filter((r) => r.type === BUTTON && !r.off).map((r) => [r.name, /^(\S+) (.+)$/.exec(plain(r.name))]).filter(([, m]) => m && m[1] === verb && !times.has(m[2])).filter(([, m]) => !words.toLowerCase().includes(m[2]));
+    // “Circe could not be renewed” says so itself. “Circe is renewed” does not, when nobody has pressed for it.
+    const owned = (n) => words.toLowerCase().split(/[.;!?](?:\s|$)|, (?:but|and|while) /).some((s) => s.includes(n) && (OPEN.test(s) || /\b(?:not|no|left (?:out|as)|only|except|already)\b/.test(s)));
+    const left = items.filter((r) => r.type === BUTTON && !r.off).map((r) => [r.name, /^(\S+) (.+)$/.exec(plain(r.name))]).filter(([, m]) => m && m[1] === verb && !times.has(m[2])).filter(([, m]) => !owned(m[2]));
     if (!left.length || left.length > 3) return ''; // with many of them it is a list that he was to choose from
     return once(`left ${left.map(([n]) => n).join()}`, `${[...times].length} of these were pressed, and ${left.map(([n]) => `“${short(n, 40)}”`).join(' and ')} ${left.length > 1 ? 'are' : 'is'} still there`);
   }
