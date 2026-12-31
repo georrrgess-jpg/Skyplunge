@@ -5,6 +5,7 @@ import { svg } from './icons.js';
 import { calm } from './ease.js';
 import { isLight } from './themes.js';
 import { DEEP, faceOf, hueOf } from './deck-logic.js';
+import { arrive, flow, place, renew, swapText, vanish } from './motion.js';
 
 /** el('button', { class: 'dk-key', onclick }, 'Copy') */
 export function el(tag, props = {}, ...kids) {
@@ -29,7 +30,31 @@ export const hide = (node, away) => node.hidden !== !!away && (node.hidden = !!a
 
 /** A key with a sign, and its word unless it is `bare`. */
 export function key(name, word, onclick, { kind = '', bare = false, label = word } = {}) {
-  return el('button', { class: `dk-key ${kind}${bare ? ' bare' : ''}`.trim(), type: 'button', 'aria-label': label, title: bare ? label : undefined, onclick }, name && sign(name), !bare && el('span', {}, word));
+  const b = el('button', { class: `dk-key ${kind}${bare ? ' bare' : ''}`.trim(), type: 'button', 'aria-label': label, title: bare ? label : undefined }, el('span', { class: 'dk-signs' }, name && sign(name)), !bare && el('span', {}, word));
+  b.act = onclick;
+  b.addEventListener('click', (e) => b.act(e));
+  return b;
+}
+/** Other keys in a row, each made with key() and with its data-what. One that was there already stays the one it is, with its new word and sign: it keeps the keyboard, and nobody misses it. @param card what the row lies in */
+export function keys(row, next, card) {
+  if (!row.animate || !row.children.length) return row.replaceChildren(...next);
+  const old = new Map([...row.children].map((b) => [b.dataset.what, b]));
+  flow(row, () => place(row, next.map((n) => {
+    const b = old.get(n.dataset.what);
+    if (!b || !n.dataset.what) return n;
+    if (b.className !== n.className) b.className = n.className;
+    set(b, 'aria-label', n.getAttribute('aria-label'));
+    b.act = n.act;
+    renew(b.firstElementChild, [...n.firstElementChild.children]);
+    if (n.children[1] && b.children[1]) swapText(b.children[1], n.children[1].textContent);
+    return b;
+  })), { within: card });
+}
+/** Words that are not always there. @returns whether they are there now */
+export function words(node, text, there = !!text) {
+  if (!there && !node.hidden) vanish(node, () => (node.hidden = true), { y: 0 });
+  else if (there) node.hidden ? (put(node, text), (node.hidden = false), arrive(node, { y: 0 })) : swapText(node, text);
+  return there;
 }
 
 /** The colour of a thing as writing or as a line, on this glass. */

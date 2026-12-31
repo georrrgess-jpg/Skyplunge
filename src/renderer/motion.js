@@ -396,7 +396,7 @@ function cover(range) {
 /** Puts these nodes into the box, in this order, and does not touch what is in its place already: what is taken out loses the keyboard. */
 export function place(box, nodes) {
   if (!can(box)) return box.children.length === nodes.length && nodes.every((n, i) => n === box.children[i]) ? undefined : box.replaceChildren(...nodes);
-  for (const o of [...box.childNodes]) if (!nodes.includes(o)) o.remove();
+  for (const o of [...box.childNodes]) if (!nodes.includes(o) && !o.classList?.contains('parting')) o.remove(); // what is still fading there goes by itself
   nodes.forEach((n, i) => box.childNodes[i] === n || box.insertBefore(n, box.childNodes[i] || null));
 }
 /** The same for the parts of one row, that may have been made anew. A part that is the same as before stays as it is, and keeps the keyboard; one that is another fades in. */

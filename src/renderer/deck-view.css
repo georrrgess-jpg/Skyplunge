@@ -44,7 +44,7 @@ body:not(.flow) .all > .tg { position: absolute; left: 0; top: 0; transform-orig
 .all > .front .tg-text { font-size: var(--t-3); line-height: 1.4; }
 .all > .front .tg-view { display: none; }
 
-.next { padding: 13px 8px 8px; border-radius: 20px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); }
+.next { padding: 13px 8px 8px; border-radius: 20px; --ground: var(--fill); --ground-shade: inset 0 0 0 1px var(--line); }
 .next h2 { padding: 0 10px 6px; color: var(--dust); font-size: var(--t-1); font-weight: var(--w-2); }
 .next ol { position: relative; margin: 0; padding: 0; list-style: none; }
 .next li { position: relative; display: flex; align-items: center; border-radius: 13px; }
@@ -91,7 +91,8 @@ body:not(.flow) .all > .tg { position: absolute; left: 0; top: 0; transform-orig
 .flow .hero { order: 1; }
 .flow .next { order: 3; }
 
-:root[data-contrast='high'] :is(.all > .tg, .next, .hero .tg-view) { box-shadow: inset 0 0 0 2px var(--cream); }
+:root[data-contrast='high'] :is(.all > .tg, .hero .tg-view) { box-shadow: inset 0 0 0 2px var(--cream); }
+:root[data-contrast='high'] .next { --ground-shade: inset 0 0 0 2px var(--cream); }
 :root[data-contrast='high'] .all > .front { box-shadow: 0 0 0 3px var(--amber) !important; }
 :root[data-motion='less'] :is(body, .sheet, .all > .tg) { transition: none !important; }
 @media (forced-colors: active) {

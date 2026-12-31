@@ -51,9 +51,9 @@
 
 .dk-foot { display: flex; align-items: center; gap: 2px; padding: 8px 10px 10px 8px; }
 .dk-foot .main:first-child { margin: 0 4px 0 8px; }
-.dk[data-state='asking'] .dk-foot { gap: 8px; padding: 10px 14px 14px; }
-.dk[data-state='asking'] .dk-foot .dk-key { flex: 1; font-size: var(--t-2); }
-.dk[data-state='asking'] .dk-foot .dk-key:not(.main) { background: var(--fill-2); color: var(--cream); }
+.dk-foot.asks { gap: 8px; padding: 10px 14px 14px; }
+.dk-foot.asks .dk-key { flex: 1; font-size: var(--t-2); }
+.dk-foot.asks .dk-key:not(.main) { background: var(--fill-2); color: var(--cream); }
 .dk-close { position: absolute; right: 7px; top: calc((46px * var(--text) - var(--hit)) / 2); opacity: 0; }
 .dk:is(:hover, :focus-within) .dk-close, .spread .dk .dk-close { opacity: 1; }
 .dk-close.none, .dk.slim .dk-close { display: none; }

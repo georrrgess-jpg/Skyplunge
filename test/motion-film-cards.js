@@ -50,9 +50,22 @@ const over = (what) => `document.querySelector('${what}').dispatchEvent(new Poin
 const TITLED = video('ask', 'Your choice', 'How long shall it be?') + "document.querySelector('footer button').title = 'Stop'; document.querySelectorAll('footer button')[1].title = 'Leave this step out';";
 const card = (kind, more) => `tell('signs:card', ${json({ id: kind, kind, ...more })});`;
 
+// --- what he does meanwhile: small Bobs and cards under the bar, and all of it on one sheet ---
+const thread = (id, title, state, more = {}) => ({ id, title, state, kind: 'answer', note: '', cost: 0.004, sources: [], actions: ['copy', 'more', 'stop'], ago: 5000, ...more });
+const NOW = '.map((t) => ({ ...t, started: Date.now() - t.ago, ended: /done|failed/.test(t.state) ? Date.now() : undefined }))';
+const threads = (...l) => `tell('threads', { list: ${json(l)}${NOW} });`;
+const ONE = 'It opens at nine.', FULL = 'The museum on King Street is open until eight tonight, and the last tickets are sold at seven fifteen. On Mondays it stays closed, and children under twelve do not pay. The café inside closes one hour earlier, at seven.';
+const LOOKS = thread('q1', 'When does the museum open?', 'working', { note: 'Reading' }), HAS = (text) => ({ ...LOOKS, state: 'done', text, note: '' }), WANTS = thread('q2', 'Tidy the downloads', 'asking', { text: 'May I move 14 old installers to the Recycle Bin?', actions: ['stop'] });
+const ASKS = `tell('deck:asks', { q2: { question: 'May I move 14 old installers to the Recycle Bin?' } });`;
+const AWAKE = "tell('mode', { typing: false, voice: true, muted: false }); tell('state', { state: 'ready' });";
+const PLAN = ['Open the site', 'Pick a Friday', 'Fill in the form', 'Show you the price'], MAIN = thread('job', 'Book the hall', 'working', { kind: 'job', ago: 20000, text: '', job: { can: { pause: true } } });
+const all = (what, at, asks, ...l) => `tell('deck:${what}', ((state) => (${what === 'show' ? "{ focus: '', state }" : 'state'}))({ threads: ${json(l)}${NOW}, plan: ${json({ steps: PLAN, at })}, main: 'job', began: [Date.now() - 20000, Date.now() - 12000, Date.now() - 4000, Date.now() - 900].slice(0, ${at}), asks: ${json(asks)}, now: Date.now() }));`;
+const WAITS = (id, title) => thread(id, title, 'waiting', { kind: 'job', job: { can: { first: true } } });
+
 const PAGES = {
   tasks: { size: [420, 640], over: 'section#panel' }, widgets: { size: [900, 460] }, teach: { size: [420, 520], over: 'section#panel' }, video: { size: [420, 560], over: 'section#panel' },
   overlay: { size: [900, 520], ignore: '#veil, .veil, .glint, .wave' }, canvas: { size: [1200, 760], ignore: '.aurora, .aurora *, #dry, #wet' }, 'writing-card': { size: [420, 380] },
+  island: { size: [620, 520], ignore: '#island, #island *, .dk-head' }, 'deck-view': { size: [1200, 760] },
 };
 /** name: [page, before, change, { again: [picture, change] }] */
 const CASES = {
@@ -121,6 +134,23 @@ const CASES = {
   'tip-next': ['video', TITLED + over('footer button'), over('footer button + button')],
   'offer-comes': ['writing-card', '', card('offer', { title: 'Put this in a table?', words: 'Four names with a number each.', yes: 'Do it', no: 'Not now' })],
   'offer-goes': ['writing-card', card('offer', { title: 'Put this in a table?', words: 'Four names with a number each.', yes: 'Do it', no: 'Not now' }), "tell('signs:card', null);"],
+  'answer-hangs': ['island', AWAKE, threads(LOOKS)],
+  'answer-comes': ['island', AWAKE + threads(LOOKS), threads(HAS(ONE)), { frames: 80 }],
+  'answer-more': ['island', AWAKE + threads(HAS(FULL)), click('.dk [data-what="more"]')],
+  'answer-less': ['island', AWAKE + threads(HAS(FULL)) + 'setTimeout(() => ' + click('.dk [data-what="more"]').replace(';', '') + ', 700);', click('.dk [data-what="more"]')],
+  'answer-pinned': ['island', AWAKE + threads(HAS(FULL)), click('.dk [data-what="pin"]')],
+  'answer-second': ['island', AWAKE + threads(HAS(FULL)), threads(HAS(FULL), { ...HAS(ONE), id: 'q3', title: 'And on Sundays?' }), { frames: 80 }],
+  'answer-shut': ['island', AWAKE + threads(HAS(FULL)), click('.dk .dk-close')],
+  'question-comes': ['island', AWAKE + threads(LOOKS), ASKS + threads(LOOKS, WANTS)],
+  'question-answered': ['island', AWAKE + ASKS + threads(LOOKS, WANTS), click('.dk [data-what="yes"]') + threads(LOOKS, { ...WANTS, state: 'working', text: '', note: 'Moving' })],
+  'all-opens': ['deck-view', '', all('show', 2, {}, MAIN, LOOKS)],
+  'all-step': ['deck-view', all('show', 2, {}, MAIN, LOOKS), all('state', 3, {}, MAIN, LOOKS)],
+  'all-more': ['deck-view', all('show', 2, {}, MAIN, LOOKS), all('state', 2, {}, MAIN, LOOKS, thread('q3', 'What does a taxi cost?', 'working'))],
+  'all-answer': ['deck-view', all('show', 2, {}, MAIN, LOOKS), all('state', 2, {}, MAIN, HAS(FULL))],
+  'all-question': ['deck-view', all('show', 2, {}, MAIN, LOOKS, WANTS), all('state', 2, { q2: { question: 'May I move 14 old installers to the Recycle Bin?' } }, MAIN, LOOKS, WANTS)],
+  'all-goes': ['deck-view', all('show', 2, {}, MAIN, LOOKS, WANTS), all('state', 2, {}, MAIN, LOOKS)],
+  'all-waits': ['deck-view', all('show', 2, {}, MAIN, LOOKS, WAITS('w1', 'Print the invitations'), WAITS('w2', 'Order the cake')), all('state', 2, {}, MAIN, LOOKS, WAITS('w2', 'Order the cake'))],
+  'all-closes': ['deck-view', all('show', 2, {}, MAIN, LOOKS), "tell('deck:hide');"],
   'offer-other': ['writing-card', card('dot', { count: 3 }), card('mark', { mark: { kind: 'spelling', words: 'recieve', fix: ['receive'] } })],
 };
 
@@ -156,6 +186,7 @@ if (require.main === module) (async () => {
       let r;
       try { r = await film(browser, null, name, { sheet: process.env.SHEETS === '0' ? undefined : path.join(path.resolve(to), `${name}.png`), frames: 36 }); } catch (e) { console.log(name.padEnd(20), 'FAILED', e.message.slice(0, 300)); continue; }
       const { errors, page, ...m } = r;
+      if (errors?.length) console.log('   errors', errors.slice(0, 2));
       await page.close?.();
       for (const k of KINDS) all[k] += m[k].length;
       all.changes++;

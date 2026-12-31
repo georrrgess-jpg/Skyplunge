@@ -50,7 +50,7 @@ test('the bar at rest draws nothing over and over, not even while he works', asy
 const root = path.join(__dirname, '../src/renderer');
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /\.(?:js|css|html)$/.test(e.name) ? [path.join(dir, e.name)] : []));
 // These have curves of their own from before. The number may only go down; at 0 the line goes too.
-const OWN = { 'canvas-camera.js': 1, 'canvas-lift.css': 1, 'canvas-lift.js': 1, 'canvas-motion.js': 1, 'canvas-page.css': 2, 'canvas-scene.js': 4, 'canvas-studio.css': 2, 'canvas-studio.js': 1, 'deck-river.js': 1, 'deck-view.js': 2, 'here.js': 1, 'holo-plan.css': 1, 'home/crew.js': 1, 'home/movies.css': 3, 'overlay.html': 1, 'overlay.js': 1, 'play.js': 2, 'refs.js': 1, 'work-frame.js': 1 };
+const OWN = { 'canvas-camera.js': 1, 'canvas-lift.css': 1, 'canvas-lift.js': 1, 'canvas-motion.js': 1, 'canvas-page.css': 2, 'canvas-scene.js': 4, 'canvas-studio.css': 2, 'canvas-studio.js': 1, 'deck-river.js': 1, 'here.js': 1, 'holo-plan.css': 1, 'home/crew.js': 1, 'home/movies.css': 3, 'overlay.html': 1, 'overlay.js': 1, 'play.js': 2, 'refs.js': 1, 'work-frame.js': 1 };
 test('times and curves come from motion.js and theme.css', () => {
   const found = {};
   for (const f of files(root)) {

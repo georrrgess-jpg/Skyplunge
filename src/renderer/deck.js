@@ -7,7 +7,8 @@
 import { calm, ease, lasts, onEase } from './ease.js';
 import { say } from './live.js';
 import { SIZE, Spring, hueOf, isOver, layStrip, lineOf, mainOf, needsYou, priceOf, readMs, took, wordsOf } from './deck-logic.js';
-import { el, inkOf, key, little, put, sign } from './deck-kit.js';
+import { el, inkOf, key, keys, little, put, sign } from './deck-kit.js';
+import { renew, swapText, vanish } from './motion.js';
 
 const COUNTER_MS = 60e3; // so long the counter stays under a bar that rests
 const LONG_AGO = 20e3; // what was over before this window heard of it does not come up as news
@@ -62,11 +63,11 @@ export function strip(host) {
     one.note = el('span', { class: 'dk-note' });
     one.text = el('p', { class: 'dk-text', tabindex: '-1' });
     one.from = el('div', { class: 'dk-from', hidden: true });
-    one.foot = el('div', { class: 'dk-foot' });
+    one.foot = el('div', { class: 'dk-foot', 'data-leaving': '' });
     one.close = key('close', 'Close', () => close(one), { bare: true, kind: 'dk-close' });
     one.bar = el('i', { class: 'dk-bar', 'aria-hidden': 'true' });
     one.head = el('button', { class: 'dk-head', type: 'button', onclick: () => press(one) }, el('span', { class: 'dk-says' }, one.title, one.note));
-    one.inner = el('div', { class: 'dk-in' }, one.bob.el, one.head, one.close, one.text, one.from, one.foot);
+    one.inner = el('div', { class: 'dk-in', 'data-leaving': '' }, one.bob.el, one.head, one.close, one.text, one.from, one.foot);
     one.plate = el('div', { class: 'dk-plate rim' }, one.inner, one.bar);
     one.el = el('article', { class: 'dk', 'data-id': id, 'data-as': 'bead', 'aria-labelledby': `dk-${id}`, style: `--hue: ${hueOf(id)}` }, one.plate);
     one.path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -99,10 +100,10 @@ export function strip(host) {
     one.el.dataset.as = card ? 'card' : 'bead';
     if (card) one.el.classList.remove('slim');
     one.el.dataset.state = t.state;
-    put(one.title, t.title);
+    swapText(one.title, t.title);
     const asked = (one.asked = ask && asks[t.id]?.question); // without a question he waits for something they do themselves, such as signing in
     const about = ask ? (asked ? 'Needs your yes' : 'Needs you') : !card ? lineOf(t) : [t.state === 'failed' ? 'Didn’t work' : t.state === 'stopped' ? 'Stopped' : '', priceOf(t), t.sources?.length ? `${t.sources.length} page${t.sources.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || `${t.kind === 'job' ? 'Done' : 'Answered'} in ${took(t)}`;
-    put(one.note, about);
+    swapText(one.note, about);
     one.el.classList.toggle('free', card && !!t.free);
     one.head.setAttribute('aria-label', card ? `${t.title}. ${about}` : `${t.title}. ${lineOf(t)}. ${needsYou(t) ? 'Answer it' : 'Show everything I’m doing'}`);
     one.head.setAttribute('aria-expanded', String(card && one.whole));
@@ -112,19 +113,19 @@ export function strip(host) {
     one.close.setAttribute('aria-label', card ? `Close “${t.title}”` : `Stop “${t.title}”`);
     one.close.title = card ? 'Close' : 'Stop';
     one.close.classList.toggle('none', !card && !t.actions?.includes('stop'));
-    for (const part of [one.text, one.foot]) part.hidden = !card;
-    one.from.hidden = !card || !one.whole || !t.sources?.length;
-    if (!card) return one.bob.show(t);
+    if (!card) {
+      for (const part of [one.foot, one.from, one.text]) if (!part.hidden) vanish(part, () => (part.hidden = true), { y: 0 });
+      return one.bob.show(t);
+    }
     const words = ask ? asked || t.text || t.note || 'I need you for this one.' : wordsOf(t);
-    put(one.text, words);
-    one.text.classList.toggle('short', words.length <= 56);
-    one.text.classList.toggle('whole', one.whole);
     const of = JSON.stringify([ask, !!asked, t.actions, one.pinned, one.whole, t.sources?.length, one.copied, one.cut]);
     if (one.of !== of) {
       one.of = of;
       const has = (a) => t.actions?.includes(a), keep = root.contains(document.activeElement) && one.foot.contains(document.activeElement) && document.activeElement.dataset.what;
+      if (one.foot.hidden) one.foot.replaceChildren();
+      one.foot.classList.toggle('asks', ask);
       const named = (node, what) => (node.dataset.what = what, node);
-      one.foot.replaceChildren(...(ask && !asked ? [
+      keys(one.foot, (ask && !asked ? [
         has('open') && named(key('open', 'Show me', () => act(one, 'open')), 'open'), named(key('next', 'Carry on', () => answer(one, true), { kind: 'main' }), 'yes'),
       ].filter(Boolean) : ask ? [
         named(key('', 'No', () => answer(one, false)), 'no'), named(key('check', 'Yes', () => answer(one, true), { kind: 'main' }), 'yes'),
@@ -134,11 +135,33 @@ export function strip(host) {
         has('copy') && named(key(one.copied ? 'check' : 'copy', one.copied ? 'Copied' : 'Copy', () => copy(one), { label: one.copied ? 'Copied' : `Copy the answer to “${t.title}”` }), 'copy'),
         (one.cut || one.whole || has('more')) && named(key(one.whole ? 'up' : 'chevron', one.whole ? 'Less' : 'More', () => more(one), { label: one.whole ? 'Show less' : one.cut || t.sources?.length ? 'Show all of it' : 'Tell me more about this' }), 'more'),
         named(key('pin', one.pinned ? 'Unpin' : 'Pin', () => pin(one), { kind: one.pinned ? 'on' : '', label: one.pinned ? 'Let it fold away again' : 'Keep this card open' }), 'pin'),
-      ].filter(Boolean)));
-      one.from.replaceChildren(...(t.sources || []).slice(0, 5).map((s) => el('button', { type: 'button', class: 'dk-source', onclick: () => act(one, 'open', s.url) }, sign('globe'), el('span', {}, s.title || s.url))));
-      if (keep) one.foot.querySelector(`[data-what="${keep}"]`)?.focus();
+      ].filter(Boolean)), one.el);
+      renew(one.from, (t.sources || []).slice(0, 5).map((s) => el('button', { type: 'button', class: 'dk-source', 'data-url': s.url, onclick: () => act(one, 'open', s.url) }, sign('globe'), el('span', {}, s.title || s.url))));
+      if (keep && !one.foot.contains(document.activeElement)) one.foot.querySelector(`[data-what="${keep}"]`)?.focus();
     }
+    // The words after the keys, which are still where they were. What comes up as a card has its own way in, in the css.
+    if (one.text.hidden) put(one.text, words), (one.text.hidden = false);
+    else swapText(one.text, words);
+    one.text.classList.toggle('short', words.length <= 56);
+    one.text.classList.toggle('whole', one.whole);
+    one.foot.hidden = false;
+    one.from.hidden = !one.whole || !t.sources?.length;
     one.bob.show(t);
+  }
+
+  /** An open card gets other words or shows more of them: its words and its pages take their room step by step as the card gets its own, so that its keys are at its lower edge all the time. */
+  function resize(one, change) {
+    const tall = (part) => (part.hidden ? 0 : part.offsetHeight), was = [tall(one.text), tall(one.from)], from = one.h.at;
+    ungrow(one);
+    change();
+    const now = [tall(one.text), tall(one.from)];
+    if (now[1] === 0) (was[0] += was[1]), (was[1] = 0); // the pages have gone, and the words take their room along
+    one.grows = calm() || Math.abs(from - one.height) < 1 ? null : { from, to: one.height, was, now };
+  }
+  function ungrow(one) {
+    if (!one.grows) return;
+    one.grows = null;
+    for (const part of [one.text, one.from]) part.style.maxHeight = part.style.overflow = '';
   }
 
   /** How high the card is that its words make. Only asked after they have changed. */
@@ -146,9 +169,9 @@ export function strip(host) {
     const k = K(), w = Math.min(SIZE.card * k, innerWidth - SIZE.pad * 2);
     one.inner.style.width = `${w}px`;
     one.height = one.inner.offsetHeight;
-    const cut = !one.whole && one.text.scrollHeight - one.text.clientHeight > 4;
+    const cut = one.whole ? !!one.cut : one.text.scrollHeight - one.text.clientHeight > 4; // with all of them there it can't be seen, and is as it was
     if (cut !== !!one.cut) (one.cut = cut), (one.of = ''), fill(one), (one.height = one.inner.offsetHeight);
-    one.text.classList.toggle('cut', cut);
+    one.text.classList.toggle('cut', cut && !one.whole);
   }
 
   // --- what is told -------------------------------------------------------------------------------------
@@ -194,8 +217,8 @@ export function strip(host) {
         else if (news && one.pulses.length < 2) one.pulses.push({ u: 1, way: -1 });
         if (needsYou(t) && (came || !needsYou(was)) && !calmly) become(one, 'card');
       } else if (one.as === 'card' && !isOver(t) && !needsYou(t)) become(one, 'bead');
-      fill(one);
-      if (one.as === 'card') size(one);
+      if (one.as === 'card' && was !== t) resize(one, () => (fill(one), size(one)));
+      else fill(one), one.as === 'card' && size(one);
     }
     for (const one of [...all.values()]) if ((!there.has(one.id) && !(one.pinned && one.as === 'card')) || one.t === main || one.t.state === 'waiting') one.el ? go(one) : all.delete(one.id);
     lay();
@@ -203,6 +226,7 @@ export function strip(host) {
   }
 
   function become(one, as) {
+    ungrow(one);
     one.as = as;
     one.openedAt = performance.now();
     one.read = one.front = 0;
@@ -269,9 +293,7 @@ export function strip(host) {
   function more(one) {
     if (!one.cut && !one.whole && !one.t.sources?.length) return act(one, 'more');
     one.whole = !one.whole;
-    one.of = '';
-    fill(one);
-    size(one);
+    resize(one, () => ((one.of = ''), fill(one), size(one)));
     if (one.whole) one.text.focus({ preventScroll: true });
     lay();
   }
@@ -449,6 +471,11 @@ export function strip(host) {
       if (w !== one.drawnW || h !== one.drawnH) {
         one.plate.style.width = `${(one.drawnW = w)}px`;
         one.plate.style.height = `${(one.drawnH = h)}px`;
+      }
+      if (one.grows) {
+        const { from: a, to: b, was, now } = one.grows, done = one.h.at === one.h.to || one.h.to !== b ? 1 : (one.h.at - a) / (b - a);
+        if (done === 1) ungrow(one);
+        else [one.text, one.from].forEach((part, i) => Object.assign(part.style, { maxHeight: `${Math.max(0, mix(was[i], now[i], done)).toFixed(1)}px`, overflow: 'hidden' }));
       }
       const u = one.line.at;
       if (u <= 0.005) {
