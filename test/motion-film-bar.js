@@ -1,7 +1,7 @@
-// What the bar does in a day, for film.js: what stood there before, and what then happens.
+// What the bar does in a day, for motion-film.js: what stood there before, and what then happens.
 'use strict';
 const { easeOf } = require('../src/main/ease');
-const { filmed, shoot } = require('./film');
+const { filmed, shoot } = require('./motion-film');
 
 const steps = (list, at) => `tell('plan', { steps: ${JSON.stringify(list)}, at: ${at} });`;
 const jobs = (...list) => `tell('jobs', { items: ${JSON.stringify(list.map(([id, title, state, detail]) => ({ id, title, state, kind: 'web', detail })))} });`;

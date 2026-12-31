@@ -1,11 +1,11 @@
 // The bar in motion, filmed at sixty pictures a second: nothing pops up, vanishes, jumps or is other words from one picture
-// to the next, and no word ever stands outside of the glass. To see the pictures: node test/film.js <folder> [which]
+// to the next, and no word ever stands outside of the glass. To see the pictures: node test/motion-film.js <folder> [which]
 'use strict';
 require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-const { launch } = require('./ui-browser'), { CASES, film, bar, wait, says } = require('./film-bar');
+const { launch } = require('./ui-browser'), { CASES, film, bar, wait, says } = require('./motion-film-bar');
 
 let browser = null, why = '';
 test.before(() => {

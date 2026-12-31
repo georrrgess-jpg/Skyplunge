@@ -5,7 +5,7 @@ require('./own-home');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
-const { launch } = require('./ui-browser'), { filmed } = require('./film'), { easeOf } = require('../src/main/ease');
+const { launch } = require('./ui-browser'), { filmed } = require('./motion-film'), { easeOf } = require('../src/main/ease');
 
 const at = (f) => path.join(__dirname, '../src/renderer', f), read = (f) => fs.readFileSync(at(f), 'utf8');
 let browser = null, why = '';
