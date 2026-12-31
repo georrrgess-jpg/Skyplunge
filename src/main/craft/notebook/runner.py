@@ -390,6 +390,10 @@ if os.name == 'nt':
     for m in (nt, os, os.path, genericpath):
         for name in ('stat', 'lstat', 'access', 'readlink', '_getfinalpathname', '_getvolumepathname', '_findfirstfile', '_getdiskusage', '_path_exists', '_path_lexists', '_path_isdir', '_path_isfile', '_path_islink', '_path_isjunction', '_path_isdevdrive', 'exists', 'lexists', 'isdir', 'isfile', 'islink', 'isjunction', 'ismount', 'realpath'):
             if callable(vars(m).get(name)): setattr(m, name, asks(vars(m)[name]))
+# Before it warns of a copy, pandas looks through Python's memory, which the wall refuses, so that a plain df["a"] = … failed. Without the warning it does not look.
+if 'pandas' in sys.modules:
+    try: sys.modules['pandas'].set_option('mode.chained_assignment', None)
+    except Exception: pass
 sys.addaudithook(watch)
 allow = os.path.dirname(os.path.realpath(told))
 failed = None

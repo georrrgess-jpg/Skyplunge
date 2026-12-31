@@ -164,3 +164,9 @@ for (const [language, file, good, bad] of [['r', programs.r(), 'x <- c(1, 2)\nme
   assert.match(m.tells.join(), /has read it and found no mistake/);
   await assert.rejects(go(bad), (e) => e.mend);
 });
+
+test('a column of some of the rows can be set, although pandas would look through Python’s memory for a warning', only, async (t) => {
+  const m = await make(t, `${SMALL}# %%\nimport pandas as pd\ndf = pd.DataFrame({"group": ["a", "b", "a"], "n": [1, 2, 3]})\nsome = df[df["n"] > 1]\nsome["group"] = some["group"].str.upper()\nprint("".join(some["group"]), "".join(df["group"]))`);
+  assert.ok(JSON.stringify(JSON.parse(fs.readFileSync(m.files.find((f) => f.path.endsWith('.ipynb')).path, 'utf8'))).includes('BA aba'));
+  await assert.rejects(make(t, `${SMALL}# %%\nimport gc\ngc.get_objects()`), 'and that memory stays shut');
+});

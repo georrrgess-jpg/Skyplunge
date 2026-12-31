@@ -12,6 +12,14 @@ sys.dont_write_bytecode = True
 
 import bpy
 
+OLDEST = (4, 0)  # so far back all of it was tried; what is older has other nodes, colours and exporters
+if bpy.app.version < OLDEST and '--' in sys.argv:
+  # Said before the kit is read, which an old Blender may not even be able to do.
+  _job = json.load(open(sys.argv[sys.argv.index('--') + 1], encoding='utf-8'))
+  with open(os.path.join(_job['out'], 'result.json'), 'w', encoding='utf-8') as _f:
+    json.dump(dict(old='.'.join(str(x) for x in bpy.app.version[:2])), _f)
+  sys.exit(0)
+
 import guard
 import bob
 from bob import base, materials, measure, output, stage
@@ -169,6 +177,7 @@ def main(job):
   if not base.subjects() and not base.on_floor():
     raise Wrong('Nothing solid was made. Make things with bob.box, bob.loft and so on.')
   tidy()
+  result['notes'] += [f'{t}.' for t in measure.close_gaps()]
   materials.fit()
   size = job['size']
   try:

@@ -121,3 +121,12 @@ test('few findings, the worst first', () => {
   assert.ok(list.every((f, i) => !i || f.grave <= list[i - 1].grave));
   assert.deepEqual(Object.keys(list[0]), ['what', 'fix', 'grave']);
 });
+
+test('drums that never change, and an intro that cannot be heard', () => {
+  const stiff = piece((p, by) => { const hat = p.tracks.find((t) => t.id === 'hat'); hat.notes = Array.from({ length: 28 * 8 }, (_, i) => ({ ...hat.notes[0], beat: i / 2, vel: hat.notes[i % 8].vel })); });
+  says(find({ piece: stiff }), /hat plays the same bar 28 times out of 28/, false);
+  silent(find({ piece: piece() }), /same bar/);
+  const curve = (first, last) => Array.from({ length: 54 }, (_, s) => (s < 7 ? first : s >= 47 ? last : -9));
+  says(find({ piece: piece(), heard: heard({ curve: curve(-40, -9) }) }), /“Intro” is almost silent, 31 dB below/, false);
+  silent(find({ piece: piece(), heard: heard({ curve: curve(-20, -45) }) }), /almost silent/); // an outro may fade away
+});

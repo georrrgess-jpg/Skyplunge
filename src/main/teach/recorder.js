@@ -207,7 +207,9 @@ class Recorder extends EventEmitter {
     if (e.char) return this.typed(e);
     const { run } = this;
     if (run && e.name === 'backspace' && !e.mods.length) return void (run.keys && !run.edited ? (run.keys = [...run.keys].slice(0, -1).join('')) : (run.edited = true));
-    if (run && !e.mods.some((m) => m !== 'shift') && /^(?:left|right|up|down|home|end|delete)$/.test(e.name)) return void (run.edited = true);
+    // In a sheet an arrow puts what was typed into its cell and goes to the next one.
+    const leaves = run && !run.edited && !e.mods.length && /^(?:left|right|up|down)$/.test(e.name) && /^(?:excel|scalc|soffice(?:\.bin)?)(?:\.exe)?$/i.test(this.shown?.exe || '');
+    if (run && !leaves && !e.mods.some((m) => m !== 'shift') && /^(?:left|right|up|down|home|end|delete)$/.test(e.name)) return void (run.edited = true);
     if (run && e.name === 'enter' && (run.field?.type === DOCUMENT || e.mods.join() === 'shift')) return void (run.keys += run.secret ? '' : '\n');
     if (e.last && run) this.reads(await e.last, true);
     await this.endRun();
@@ -296,7 +298,9 @@ function clean(text) {
   try {
     const s = (text || '').trim();
     if (!s || (/^[a-z-]+:/i.test(s) && !/^https?:/i.test(s) && !/^[\w.-]+:\d+/.test(s))) return '';
-    const u = new URL(/^https?:/i.test(s) ? s : `https://${s}`);
+    // Browsers leave the beginning out. What is on this PC or in the house has no certificate, everything else has one.
+    const home = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[\w-]+\.(?:local|lan|home|box))(?::\d+)?(?:[/?#]|$)/i.test(s);
+    const u = new URL(/^https?:/i.test(s) ? s : `${home ? 'http' : 'https'}://${s}`);
     if (!u.hostname.includes('.') && u.hostname !== 'localhost') return '';
     u.username = u.password = '';
     for (const [k, v] of [...u.searchParams]) if (NOISE.test(k) || /(?=\S*\d)(?=\S*[a-z])\S{24,}/i.test(v)) u.searchParams.delete(k);

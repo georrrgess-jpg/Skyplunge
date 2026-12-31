@@ -34,11 +34,12 @@ KINDS = {
   'giraffe': dict(body=(0.36, 0.100, 0.088, 0.085), leg=(0.40, 0.038, 0.020), neck=(0.46, 0.052, 72), head=0.052, snout=(0.085, 0.040, 0.026), ears=('side', 0.055, 0.020), tail=('tuft', 0.25, 0.010), colors=('#e6b865', '#f4e3c2', '#9a5a28'), nose='#5c3b26', spots=2, eye=0.011, hoof='#3a2a1f', ossicones=1),
   'mouse': dict(body=(0.50, 0.150, 0.180, 0.185), leg=(0.16, 0.045, 0.030), neck=(0.10, 0.11, 45), head=0.185, snout=(0.14, 0.095, 0.030), ears=('round', 0.17, 0.15), tail=('thin', 0.80, 0.017), colors=('#a7a29d', '#efe9e2', '#d9a29a'), nose='#d98c8c', eye=0.028),
 }
-ALIAS = {'puppy': 'dog', 'kitten': 'cat', 'bunny': 'rabbit', 'hare': 'rabbit', 'pony': 'horse', 'teddy': 'bear', 'panda': 'bear', 'lamb': 'sheep', 'goat': 'deer', 'stag': 'deer', 'reindeer': 'deer', 'moose': 'deer', 'husky': 'wolf', 'corgi': 'dog', 'tiger': 'lion', 'bull': 'cow', 'piglet': 'pig', 'polar bear': 'bear', 'unicorn': 'horse', 'zebra': 'horse', 'rat': 'mouse'}
+ALIAS = {'puppy': 'dog', 'kitten': 'cat', 'bunny': 'rabbit', 'hare': 'rabbit', 'pony': 'horse', 'teddy': 'bear', 'panda': 'bear', 'lamb': 'sheep', 'goat': 'deer', 'stag': 'deer', 'reindeer': 'deer', 'moose': 'deer', 'tiger': 'lion', 'bull': 'cow', 'piglet': 'pig', 'polar bear': 'bear', 'unicorn': 'horse', 'zebra': 'horse', 'rat': 'mouse'}
 
 
-def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail=1.0, ears=1.0, legs=1.0, snout=1.0, head=1.0, fat=1.0, cute=0.5, eyes=1.0, detail=170, rot=None, on=0.0, seed=1):
-  """An animal, looking towards -y. kind: fox wolf dog cat rabbit bear pig horse cow sheep deer lion elephant giraffe mouse, or bird owl penguin duck fish shark whale.
+def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail=1.0, ears=1.0, legs=1.0, snout=1.0, head=1.0, fat=1.0, cute=0.5, eyes=1.0, wings=1.0, detail=170, rot=None, on=0.0, seed=1):
+  """An animal, looking towards -y. kind: fox wolf dog cat rabbit bear pig horse cow sheep deer lion elephant giraffe mouse, or bird owl penguin duck fish shark whale,
+  or dragon t-rex brontosaurus stegosaurus triceratops, or a breed: corgi dachshund husky labrador dalmatian pug poodle.
   height is to the top of the head in units. pose: stand, sit, walk. tail, ears, legs, snout, head, fat: 1 is normal, 1.5 half as much again.
   colors: (main, belly and muzzle, socks and tips). cute 0 to 1 makes head and eyes bigger."""
   k = ALIAS.get(kind.lower(), kind.lower())
@@ -46,9 +47,17 @@ def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail
     return _bird(k, height, at, colors, cute, eyes, rot, on)
   if k in ('fish', 'shark', 'whale', 'dolphin', 'goldfish'):
     return _fish(k, height, at, colors, rot, eyes)
-  if k not in KINDS:
-    raise ValueError(f'animals are {", ".join([*KINDS, "bird", "owl", "penguin", "duck", "fish", "shark", "whale"])}; build others from loft, tube and fuse')
-  d = {**KINDS[k]}
+  from . import creatures
+  breed = creatures.BREEDS.get(kind.lower())
+  if breed:
+    k = breed[0]
+  k = creatures.ALIAS.get(k, k)
+  if k in ('robot', 'monster'):
+    return getattr(creatures, k)(height, at=at, rot=rot, on=on, **({'color': colors[0]} if colors else {}))
+  if k not in KINDS and k not in creatures.KINDS:
+    raise ValueError(f'animals are {", ".join([*KINDS, *creatures.KINDS, *creatures.BREEDS, "bird", "owl", "penguin", "duck", "fish", "shark", "whale"])}; build others from loft, tube and fuse')
+  d = {**(KINDS.get(k) or creatures.KINDS[k]), **(breed[1] if breed else {})}
+  biped = d.get('biped')
   c1, c2, c3 = (tuple(colors) + tuple(d['colors'])[len(tuple(colors)):]) if colors else d['colors']
   if kind.lower() == 'panda' and not colors:
     c1, c2, c3 = '#f4f2ee', '#f4f2ee', '#1d1c1e'
@@ -100,7 +109,7 @@ def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail
   # ears
   kind_, el, ew = d['ears'][0], d['ears'][1] * ears * (0.7 + 0.3 * big), d['ears'][2] * (0.6 + 0.4 * ears) * big
   J['ears'] = []
-  for s in (-1, 1):
+  for s in (-1, 1) if kind_ != 'none' else ():
     if kind_ in ('point', 'long'):
       root = hc + V((s * hr * (0.56 if kind_ == 'point' else 0.36), hr * 0.12, hr * 0.60))
       way = V((s * (0.30 if kind_ == 'point' else 0.16), 0.10 if kind_ == 'point' else 0.22, 1)).normalized()
@@ -143,6 +152,13 @@ def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail
       sw = step * (1 if (s > 0) == front else -1) * leg
       top = (chest + V((s * rc * 0.60, 0.012, -rc * 0.15))) if front else (hip + V((s * rh * 0.60, -0.008, -rh * 0.05)))
       foot = V((top.x * 0.98, top.y + (0.0 if front else 0.035) + sw * 0.5, lr1 * 0.95))
+      if biped and front:  # two small arms before the chest instead of legs
+        a0, a1, a2 = top + V((s * rc * 0.18, -rc * 0.45, 0)), top + V((s * rc * 0.34, -rc * 0.85, -rc * 0.42)), top + V((s * rc * 0.18, -rc * 1.35, -rc * 0.40))
+        add(tube([a0, a1, a2], [rc * 0.24, rc * 0.19, rc * 0.15]), M)
+        for t in (-1, 1):
+          extra.append(cone(rc * 0.07, rc * 0.24, at=a2 + V((t * rc * 0.08, -rc * 0.12, -rc * 0.10)), rot=(125, 0, 0), tip=0.001, sides=10, mat=make('bone', d['claws']), name='Claw'))
+        J['legs'].append(('arm' + (' left' if s > 0 else ' right'), a0, a1, a2))
+        continue
       if sit and not front:
         knee = V((s * (rh * 0.92 + 0.02), hip.y - 0.13, 0.155))
         foot = V((s * (rh * 0.98 + 0.03), hip.y - 0.245, lr1 * 0.92))
@@ -171,6 +187,8 @@ def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail
         add(sphere((lr1 * 1.32, lr1 * 1.75, lr1 * 0.98), at=(foot.x, foot.y - lr1 * 0.75, lr1 * 0.92)), paw)
         for t in (-1, 0, 1):
           add(sphere((lr1 * 0.46, lr1 * 0.6, lr1 * 0.6), at=(foot.x + t * lr1 * 0.74, foot.y - lr1 * 2.05 + abs(t) * lr1 * 0.22, lr1 * 0.62)), paw)
+          if d.get('claws'):
+            extra.append(cone(lr1 * 0.26, lr1 * 0.95, at=(foot.x + t * lr1 * 0.76, foot.y - lr1 * 2.75 + abs(t) * lr1 * 0.22, lr1 * 0.42), rot=(100, 0, 0), tip=0.001, sides=10, mat=make('bone', d['claws']), name='Claw'))
       J['legs'].append((('front' if front else 'back') + (' left' if s > 0 else ' right'), top.copy(), top.lerp(foot, 0.5), foot.copy()))
   # chest, belly
   if d.get('bib'):
@@ -197,6 +215,16 @@ def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail
     else:
       a = [root, root + V((0, tl * 0.24, 0.0)), root + V((0, tl * 0.52, tl * 0.10)), root + V((0, tl * 0.78, tl * 0.28)), root + V((0, tl * 0.92, tl * 0.52))]
     tailed(a, [tr * 0.34, tr * 0.72, tr * 1.0, tr * 0.86, tr * 0.16], t_=B if d.get('tip') else None)
+  elif tk == 'thick':  # goes over from the body and thins out all the way
+    low = tr * 0.55
+    if sit:
+      a = [root, V((0.02, root.y + tl * 0.18, tr * 0.8)), V((0.10 * tl, root.y + tl * 0.42, low * 0.8)), V((tl * 0.34, root.y + tl * 0.50, low * 0.5)), V((tl * 0.55, root.y + tl * 0.34, low * 0.35))]
+    elif biped:
+      a = [root, root + V((0, tl * 0.28, -0.02)), root + V((0.02, tl * 0.58, -0.05)), root + V((0.06, tl * 0.84, -0.02)), root + V((0.12, tl, 0.06))]
+    else:
+      drop = root.z
+      a = [root, root + V((0, tl * 0.26, -drop * 0.22)), root + V((tl * 0.05, tl * 0.54, -drop * 0.60)), root + V((tl * 0.16, tl * 0.80, -drop * 0.78)), root + V((tl * 0.34, tl * 0.96, -drop * 0.72))]
+    tailed(a, [rh * 0.66, tr * 0.95, tr * 0.66, tr * 0.40, tr * 0.09])
   elif tk in ('up', 'curl', 'thin'):
     if sit:
       z = tr * 1.05
@@ -248,7 +276,7 @@ def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail
     a = [hc + V((0, -hr * 0.80, -hr * 0.20)), hc + V((0, -hr * 1.35, -hr * 0.75)), hc + V((0, -hr * 1.50, -hr * 1.75)), hc + V((0, -hr * 1.75, -hr * 2.5)), hc + V((0, -hr * 2.25, -hr * 2.55))]
     add(tube(a, [hr * 0.46, hr * 0.34, hr * 0.25, hr * 0.19, hr * 0.15]), M)
     nose = None
-  body = fuse(parts, detail=detail, soft=5, blend=0.22, name=kind.title(), mat=make('skin' if k in ('pig', 'elephant') else 'fur', color='attribute', bump=0.5))
+  body = fuse(parts, detail=detail, soft=5, blend=0.22, name=kind.title(), mat=make('skin' if k in ('pig', 'elephant') or d.get('scales') else 'fur', color='attribute', bump=0.5))
   if d.get('spots') or d.get('stripes'):
     _mark(body, base.rgb(c3), d, leg, seed)
   # what stays apart from the skin: eyes, nose, horns
@@ -262,7 +290,13 @@ def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail
     _look(e, -way.normalized())
     combine.stick(e, body, way=way, sink=er * 1.05)
     extra.append(e)
-  if nose is not None:
+  if d.get('scales'):  # nostrils and a mouth instead of a nose
+    for s in (-1, 1):
+      n = sphere((s1 * 0.16, s1 * 0.10, s1 * 0.13), at=(s * s1 * 0.42, nose.y - s1 * 2.2, nose.z + s1 * 0.42), detail=2, mat=make('matte plastic', shade(c1, 0.35)), name='Nose hole')
+      combine.stick(n, body, way=(0, 1, 0), sink=s1 * 0.09)
+      extra.append(n)
+    extra.append(_grin(body, hc, hr, nose, s1, shade(c1, 0.35)))
+  elif nose is not None:
     nr_ = s1 * (0.62 if not d.get('flatnose') else 1.0)
     if d.get('flatnose'):
       n = cylinder(nr_, s1 * 0.4, axis='y', at=nose + V((0, -s1 * 0.8, 0)), mat=make('skin', d['nose']), bevel=nr_ * 0.15)
@@ -295,8 +329,35 @@ def animal(kind='fox', height=1.0, at=(0, 0, 0), pose='stand', colors=None, tail
     for s in (-1, 1):
       p = hc + V((s * hr * 0.42, -hr * 0.72, -hr * 0.52))
       extra.append(tube([p, p + V((s * hr * 0.08, -hr * 0.5, -hr * 0.38)), p + V((s * hr * 0.05, -hr * 1.05, -hr * 0.15))], [hr * 0.10, hr * 0.085, hr * 0.02], mat='bone', name='Tusk'))
+  if d.get('scales'):
+    line = [hc + V((0, hr * 0.55, hr * 0.72)), neck1 + V((0, nr * 0.95, nr * 0.35)), neck0 + V((0, rc * 0.55, rc * 0.55)), *(V((0, p.y, p.z + r)) for p, r in ((chest, rc), (mid, rb), (hip, rh)))] if not sit else [hc + V((0, hr * 0.55, hr * 0.72)), neck1 + V((0, nr, nr * 0.3)), chest + V((0, rc * 0.95, rc * 0.4)), mid + V((0, rb * 0.95, rb * 0.35)), hip + V((0, rh * 0.95, rh * 0.45))]
+    rows = base.spline([tuple(p) for p in line], 6) + ([tuple(p + V((0, 0, tr * (0.75 - 0.6 * i / len(J['tail']))))) for i, p in enumerate(V(q[:3]) for q in base.spline([tuple(p) for p in J['tail'][1:]], 4))] if not sit else [])
+    from mathutils.bvhtree import BVHTree
+    skin_ = BVHTree.FromPolygons([v.co.copy() for v in body.data.vertices], [tuple(p.vertices) for p in body.data.polygons])
+    back, last_ = [], None
+    for i, q in enumerate(rows):
+      at_, no_, _, _ = skin_.find_nearest(V(q[:3]))
+      if at_ is None or (last_ and (at_ - last_).length < hr * (0.42 if d.get('crest') != 'plates' else 0.72)):
+        continue
+      t_, last_ = i / max(1, len(rows) - 1), at_
+      back.append((at_, no_, (0.55 + 0.45 * math.sin(math.pi * min(1, t_ * 1.25 + 0.12))) if t_ < 0.75 else max(0.15, 1.6 * (1.03 - t_))))
+    extra.extend(creatures.trims(d, dict(head=hc, chest=chest, nose=nose or hc), hr, back, (c1, c2, c3), wings))
   J.update(neck=neck0.lerp(neck1, 0.72), neck_r=nr * 1.12, neck_way=(neck1 - neck0).normalized(), head=hc, head_r=hr, hip=hip, chest=chest, neck0=neck0, neck1=neck1, nose=nose or hc)
   return _being(kind.title(), body, extra, J, height, at, rot, on)
+
+
+def _grin(body, hc, hr, nose, s1, color):
+  """A mouth line around the snout, laid onto the skin."""
+  from mathutils.bvhtree import BVHTree
+  skin = BVHTree.FromPolygons([v.co.copy() for v in body.data.vertices], [tuple(p.vertices) for p in body.data.polygons])
+  pts, mid = [], V((0, (hc.y - hr * 0.7) * 0.55 + nose.y * 0.45, nose.z - s1 * 0.16))
+  for i in range(17):
+    a = math.radians(-100 + 200 * i / 16)
+    way = V((math.sin(a), -math.cos(a), 0.06 * abs(math.sin(a)) ** 3))
+    at = skin.ray_cast(mid + V((0, 0, hr * 0.16 * abs(math.sin(a)) ** 4)) + way * hr * 4, -way)[0]
+    if at:
+      pts.append(at)
+  return tube(pts, hr * 0.022, mat=make('matte plastic', color), name='Mouth')
 
 
 def combine_twist(o, p, way):
@@ -341,6 +402,21 @@ def _eye(r, iris=None):
 ANCHORS = {}
 
 
+def _known(being):
+  """What animal, person, robot or monster has given, also by its name or as one of its parts."""
+  if isinstance(being, str):
+    found = [o for o in bpy.data.objects if o.get('bob_being') and (o.name.lower().startswith(being.lower()) or being.lower() in str(o.get('bob_key', '')).lower())]
+    being = found[0] if found else bpy.data.objects.get(being)
+  elif isinstance(being, (list, tuple)):
+    being = next((_known(b) for b in being if hasattr(b, 'name')), None)
+  o = being
+  while o is not None and o.get('bob_key', o.name) not in ANCHORS:
+    o = o.parent or next((c for c in o.children if c.get('bob_key', c.name) in ANCHORS), None) if not o.get('bob_key') else o.parent
+  if o is None:
+    raise ValueError(f'only what animal(), person(), robot() or monster() gives back has bones, clothes and hands; {"“" + being.name + "”" if hasattr(being, "name") else "this"} was built from pieces: take one of those four, or group() the arm around its joint and animate() that')
+  return o
+
+
 def _being(name, body, extra, J, height, at, rot, on):
   """Ties all together, brings it to its size and remembers where neck, head and the joints are."""
   g = combine.group(name, body, extra)
@@ -373,6 +449,7 @@ def _being(name, body, extra, J, height, at, rot, on):
 
 def anchor(being, name='neck'):
   """Where something is on an animal or a person, in the world: neck, head, nose, chest, hip, left hand, right hand, tail."""
+  being = _known(being)
   a = ANCHORS[being.get('bob_key', being.name)]['points']
   p = a.get(name.replace(' ', '_'), a.get(name))
   if isinstance(p, list):
@@ -383,7 +460,10 @@ def anchor(being, name='neck'):
 
 
 def wear(being, what='scarf', color='#c9281f', mat=None):
-  """Dresses an animal or a person: scarf, collar, bow tie, hat, top hat, cap, beanie, party hat, crown, glasses, sunglasses, backpack, cape."""
+  """Dresses an animal or a person: scarf, collar, bow tie, hat, top hat, cap, beanie, party hat, crown, glasses, sunglasses, backpack, cape.
+  Clothes for people: jacket, blazer, coat, cardigan, hoodie, vest, dress, skirt, apron, tie, boots."""
+  from . import clothes
+  being = _known(being)
   A = ANCHORS[being.get('bob_key', being.name)]
   a, body = A['points'], A['body']
   n, r, way, hc, hr = a['neck'], a['neck_r'], a['neck_way'], a['head'], a['head_r']
@@ -391,6 +471,15 @@ def wear(being, what='scarf', color='#c9281f', mat=None):
   hat_r = a.get('hat_r', hr * 0.80)
   crown_z = a.get('hat_z', hr * 0.62)
   out = []
+  piece = clothes.find(what)
+  if piece:
+    if not person_:
+      raise ValueError(f'only a person can wear a {piece}; an animal can wear scarf, collar, bow tie, a hat, glasses, backpack, cape')
+    o = clothes.dress(being, A, piece, color if color != '#c9281f' else clothes.USUAL.get(piece, color), mat)
+    o.parent = being
+    if A.get('rig'):
+      _bind(being, o, A['rig'])
+    return o
   q = way.to_track_quat('Z', 'Y')
   put = lambda o: (setattr(o, 'rotation_euler', q.to_euler()), setattr(o, 'location', n))
   k = what.lower()
@@ -464,7 +553,7 @@ def wear(being, what='scarf', color='#c9281f', mat=None):
     out += [cushion((w * 1.55, w * 0.85, w * 1.9), at=(0, y + w * 0.38, c.z), puff=0.22, mat=m), cushion((w * 1.15, w * 0.42, w * 0.85), at=(0, y + w * 0.84, c.z - w * 0.4), puff=0.25, mat=make(mat or 'canvas', shade(color, 0.8)))]
     # The straps lie on the body: from behind over the shoulder and under the arm back again.
     from mathutils.bvhtree import BVHTree
-    body = next((o for o in base.meshes(being) if o.name.startswith(('Shirt', 'Body'))), None)
+    body = next((o for o in base.meshes(being) if o.get('bob_cloth') in ('jacket', 'blazer', 'coat', 'cardigan', 'hoodie', 'vest')), None) or next((o for o in base.meshes(being) if o.name.startswith(('Shirt', 'Body'))), None)
     bm = base.world(body)
     skin = BVHTree.FromPolygons([bm @ v.co for v in body.data.vertices], [tuple(p.vertices) for p in body.data.polygons]) if body else None
     up = base.world(being)
@@ -486,11 +575,13 @@ def wear(being, what='scarf', color='#c9281f', mat=None):
     o.data.transform(Matrix.Translation((0, a.get('body_d', hr * 0.5) * 1.06 + n.y, n.z - h / 2)) @ Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1))))
     out.append(finish(o, edge=0, angle=180, mat=make(mat or 'velvet', color)))
   else:
-    raise ValueError('it can wear scarf, collar, bow tie, hat, top hat, cap, beanie, party hat, santa hat, wizard hat, crown, glasses, sunglasses, backpack, cape')
+    raise ValueError('it can wear scarf, collar, bow tie, hat, top hat, cap, beanie, party hat, santa hat, wizard hat, crown, glasses, sunglasses, backpack, cape, and a person also ' + ', '.join(clothes.NAMES))
   o = combine.join(out, name=what.title())
   m = o.matrix_basis.copy()
   o.parent = being
   o.matrix_basis = m
+  if A.get('rig'):
+    _bind(being, o, A['rig'])
   return o
 
 
@@ -842,6 +933,7 @@ def _hair(kind, color, hc, hr, shz, head, beard):
 
 def rig(being):
   """Gives an animal or a person a skeleton. Every bone can then be turned with pose() and moved with act()."""
+  being = _known(being)
   A = ANCHORS[being.get('bob_key', being.name)]
   if A.get('rig'):
     return A['rig']
@@ -873,57 +965,74 @@ def rig(being):
   bpy.ops.object.mode_set(mode='OBJECT')
   for b in o.pose.bones:
     b.rotation_mode = 'XYZ'
-  import numpy as np
-  segs = [(n, np.array(p), np.array(q)) for n, p, q, _ in B]
-  size = a['head_r']
-  for m in [x for x in base.meshes(being)]:
+  for m in base.meshes(being):
     base.apply(m)
-    w = m.matrix_parent_inverse @ m.matrix_basis
-    vs = np.array([w @ v.co for v in m.data.vertices])
+    _bind(being, m, o)
+  A['rig'] = o
+  return o
+
+
+def _bind(being, m, o):
+  """Ties one part to the skeleton o. Clothes go with what is under them, so that nothing comes through when it moves."""
+  import numpy as np
+  A = ANCHORS[being.get('bob_key', being.name)]
+  a, size = A['points'], A['points']['head_r']
+  segs = [(b.name, np.array(b.head_local), np.array(b.tail_local)) for b in o.data.bones]
+  names = [s[0] for s in segs]
+  w = base.world(being).inverted() @ base.world(m)
+  vs = np.array([w @ v.co for v in m.data.vertices])
+  cloth, legs = m.get('bob_cloth'), m.name.startswith(('Trousers', 'Skirt', 'Boots'))
+
+  def weigh(vs):
     dist = np.empty((len(vs), len(segs)))
     for i, (_, p, q) in enumerate(segs):
       d = q - p
       u = np.clip(((vs - p) @ d) / max(d @ d, 1e-12), 0, 1)
       dist[:, i] = np.linalg.norm(vs - (p + u[:, None] * d), axis=1)
-    names = [s[0] for s in segs]
-    rigid = len(m.data.vertices) and m is not A['body'] and not m.name.startswith(('Trousers', 'Skirt', 'Cape'))
-    if rigid:  # eyes, hat, shoes follow one bone, or they would be bent
-      mid = dist.mean(axis=0)
-      if m.name.startswith(('Head', 'Eye', 'Nose', 'Hair', 'Brow', 'Mouth', 'Beard', 'Beak', 'Horn', 'Antler', 'Tusk', 'Hat', 'Top Hat', 'Cap', 'Crown', 'Glasses', 'Beanie', 'Party')):
-        i = names.index('head')
-      else:
-        i = int(mid.argmin())
-      m.vertex_groups.new(name=names[i]).add(list(range(len(vs))), 1.0, 'REPLACE')
+    return dist
+
+  def share(vs, legs):
+    dist = weigh(vs)
+    for i, n in enumerate(names):  # a leg does not pull at the one beside it
+      if ' left' in n:
+        dist[:, i] += np.where(vs[:, 0] < -size * 0.02, size * 2, 0)
+      if ' right' in n:
+        dist[:, i] += np.where(vs[:, 0] > size * 0.02, size * 2, 0)
+    for name, p, q, r in a.get('arms', []):  # an arm that hangs down does not pull at the flank beside it
+      u = np.clip((p[2] - vs[:, 2]) / max(p[2] - q[2], 1e-9), 0, 1) if p[2] > q[2] else np.zeros(len(vs))
+      inside = abs(p[0]) + (abs(q[0]) - abs(p[0])) * u - size * 0.30 - np.abs(vs[:, 0])
+      far = np.full(len(vs), size * 2) if legs else np.clip(inside * 6, 0, None)
+      dist[:, names.index(f'{name} upper')] += far
+      dist[:, names.index(f'{name} lower')] += far
+    k = np.exp(-((dist - dist.min(axis=1, keepdims=True)) / (size * 0.28)) ** 2)
+    k[k < 0.02] = 0
+    return k / k.sum(axis=1, keepdims=True)
+
+  if not len(vs):
+    return
+  if cloth:
+    from .clothes import weights
+    k = weights(being, m, vs, names, share, cloth)
+  elif m is not A['body'] and not legs and not m.name.startswith(('Cape', 'Arm')):  # eyes, hat, shoes follow one bone, or they would be bent
+    k = np.zeros((len(vs), len(segs)))
+    if m.name.startswith(('Head', 'Eye', 'Nose', 'Hair', 'Brow', 'Mouth', 'Beard', 'Beak', 'Horn', 'Antler', 'Tusk', 'Hat', 'Top Hat', 'Cap', 'Crown', 'Glasses', 'Beanie', 'Party')):
+      k[:, names.index('head')] = 1
     else:
-      left = vs[:, 0] > 0
-      for i, n in enumerate(names):  # a leg does not pull at the one beside it
-        if ' left' in n:
-          dist[:, i] += np.where(vs[:, 0] < -size * 0.02, size * 2, 0)
-        if ' right' in n:
-          dist[:, i] += np.where(vs[:, 0] > size * 0.02, size * 2, 0)
-      for name, p, q, r in a.get('arms', []):  # an arm that hangs down does not pull at the flank beside it
-        u = np.clip((p[2] - vs[:, 2]) / max(p[2] - q[2], 1e-9), 0, 1) if p[2] > q[2] else np.zeros(len(vs))
-        inside = abs(p[0]) + (abs(q[0]) - abs(p[0])) * u - size * 0.30 - np.abs(vs[:, 0])
-        far = np.full(len(vs), size * 2) if m.name.startswith(('Trousers', 'Skirt')) else np.clip(inside * 6, 0, None)
-        dist[:, names.index(f'{name} upper')] += far
-        dist[:, names.index(f'{name} lower')] += far
-      k = np.exp(-((dist - dist.min(axis=1, keepdims=True)) / (size * 0.28)) ** 2)
-      k[k < 0.02] = 0
-      k /= k.sum(axis=1, keepdims=True)
-      for i, n in enumerate(names):
-        ids = np.nonzero(k[:, i] > 0)[0]
-        if len(ids):
-          g = m.vertex_groups.new(name=n)
-          for j in ids.tolist():
-            g.add([j], float(k[j, i]), 'REPLACE')
-    mod = m.modifiers.new('Skeleton', 'ARMATURE')
-    mod.object = o
-    bw = base.world(m)
-    m.parent = o
-    m.matrix_parent_inverse = base.world(o).inverted()
-    m.matrix_basis = bw
-  A['rig'] = o
-  return o
+      k[:, int(weigh(vs).mean(axis=0).argmin())] = 1
+  else:
+    k = share(vs, legs)
+  for i, n in enumerate(names):
+    ids = np.nonzero(k[:, i] > 0)[0]
+    if len(ids):
+      g = m.vertex_groups.new(name=n)
+      for j in ids.tolist():
+        g.add([j], float(k[j, i]), 'REPLACE')
+  mod = m.modifiers.new('Skeleton', 'ARMATURE')
+  mod.object = o
+  bw = base.world(m)
+  m.parent = o
+  m.matrix_parent_inverse = base.world(o).inverted()
+  m.matrix_basis = bw
 
 
 def _turn(o, name, rot, frame=None):
@@ -940,6 +1049,7 @@ def _turn(o, name, rot, frame=None):
 
 def pose(being, turns, at=None):
   """Turns bones: pose(fox, {'head': (0, 0, 25), 'front left upper': (-20, 0, 0)}); at: the second, to animate from pose to pose."""
+  being = _known(being)
   o = rig(being)
   for name, rot in turns.items():
     _turn(o, name, rot, None if at is None else 1 + at * bpy.context.scene.render.fps)
@@ -951,6 +1061,7 @@ def pose(being, turns, at=None):
 
 def act(being, what='idle', seconds=4, to=None, speed=1.0):
   """Lets it live: idle, walk, run, wave, nod, look around, jump, dance, wag. walk and run go from where it is to `to`, or on the spot."""
+  being = _known(being)
   from .motion import _until, travel
   o = rig(being)
   fps, bones = bpy.context.scene.render.fps, set(o.pose.bones.keys())

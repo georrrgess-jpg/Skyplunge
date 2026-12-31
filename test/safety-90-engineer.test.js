@@ -29,7 +29,7 @@ const GIT = has('git'), PY = has(isWin ? 'python' : 'python3');
 const noGit = GIT ? false : 'needs git', noPy = PY ? false : 'no Python here';
 for (const k of Object.keys(process.env)) if (/^GIT_CONFIG/.test(k)) delete process.env[k];
 Object.assign(process.env, { GIT_CONFIG_GLOBAL: isWin ? 'NUL' : '/dev/null', GIT_CONFIG_SYSTEM: isWin ? 'NUL' : '/dev/null' });
-const folder = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const folder = (t) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 
 // --- a project that somebody has sent, with its .git -----------------------------------------------------------------
 function sent(t) {

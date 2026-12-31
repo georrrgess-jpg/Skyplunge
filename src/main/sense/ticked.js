@@ -29,6 +29,9 @@ const LEFT = {
 const COUNT = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = { 20: 'twenty', 30: 'thirty', 40: 'forty', 50: 'fifty', 60: 'sixty', 70: 'seventy', 80: 'eighty', 90: 'ninety', 100: 'hundred' };
 const numbers = (s) => (s.match(/\d+/g) || []).flatMap((n) => telling(COUNT[+n] || TENS[+n] || ''));
 
+/** "And the same on Saturday but at ten" is a second thing to do in one breath with the first. What it is for or when has to turn up. */
+const SAME = /\b(?:and|but|then)(?: then| also)? (the same (?:thing )?(?:on|for|with|to|in|at) (?:the |my |our )?[\w'’-]+(?: [\w'’-]+)?)/i;
+
 /**
  * @param request their words  @param trail what was done  @param said with which he wants to finish
  * @returns { missing: parts without a sign, broken: limits that were not kept }
@@ -38,8 +41,11 @@ function ticked(request, trail, said = '') {
   if (!request || request.length > 1500 || !did) return none;
   const w = wish(request);
   const broken = [...w.keep, ...w.parts.flatMap((p) => p.not)].filter((k) => { const m = FORBIDS.exec(k); return m && LEFT[m[1].toLowerCase()]?.test(did) && !w.parts.some((p) => p.text.toLowerCase().startsWith(m[1].toLowerCase())); });
-  if (w.hint || w.unsure || w.parts.length < 2) return { missing: [], broken };
+  if (w.hint || w.unsure) return { missing: [], broken };
   const seen = new Set([...telling(`${did}\n${said}`), ...numbers(`${did}\n${said}`)]);
+  const again = SAME.exec(request)?.[1].replace(/ (?:but|and|at|with|as|just|only)\b.*$/i, ''), also = again && telling(again.replace(/^the same(?: thing)?/i, ''));
+  if (also?.length && !also.some((x) => seen.has(x))) return { missing: [again], broken };
+  if (w.parts.length < 2) return { missing: [], broken };
   const own = w.parts.map((p, i) => { const others = new Set(w.parts.flatMap((q, n) => (n === i ? [] : telling(q.text)))); return telling(p.text).filter((x) => !others.has(x)); });
   const shows = own.map((list) => list.some((x) => seen.has(x)));
   // Most parts do not show: what was done does not speak in their words, and says nothing about what is missing.

@@ -18,11 +18,14 @@ function relate(params) {
   out.forEach((p, i) => {
     if (p.kind === 'date' || !p.value || p.src) return; // what stands in a list of its own is looked up there
     // Only from what was there earlier: the file that was opened, the name that was typed first.
-    for (const src of out.slice(0, i)) {
+    // The one that explains the most of it: a certificate for “Dana Miller” is called after her, and not after the template “Certificate”.
+    const long = (s) => (s.kind === 'file' ? base(s.value || '') : s.value || '').length;
+    for (const src of out.slice(0, i).sort((a, b) => long(b) - long(a))) {
       if (src.of || src.kind === 'choice' || src.kind === 'date' || !src.value) continue;
       const v = src.kind === 'file' ? base(src.value) : src.value;
       if (v.length < 3 || !new RegExp(`(?<![\\p{L}\\p{N}])${safe(v)}(?![\\p{L}\\p{N}])`, 'iu').test(p.value) || p.value === src.value) continue;
-      Object.assign(p, { of: src.key, like: p.value.replace(new RegExp(safe(v), 'i'), '{}'), ask: false, ...(p.ask && !src.source ? { was: true } : {}) });
+      const as = new RegExp(safe(v), 'i').exec(p.value)[0]; // "garden.png" became "Garden web"
+      Object.assign(p, { of: src.key, like: p.value.replace(as, '{}'), ...(as !== v && as.charAt(0) !== v.charAt(0) && as.slice(1) === v.slice(1) ? { cap: true } : {}), ask: false, ...(p.ask && !src.source ? { was: true } : {}) });
       if (p.was) { src.ask = true; delete p.was; } // what was surely another one each time is told by the one that it follows from
       break;
     }
@@ -54,7 +57,7 @@ function follows(params, given) {
   const out = { ...given };
   for (const p of params) {
     const src = p.of && params.find((x) => x.key === p.of);
-    if (src && out[p.key] === undefined && out[src.key] !== undefined) out[p.key] = p.like.replace('{}', () => (src.kind === 'file' ? base(out[src.key]) : String(out[src.key])));
+    if (src && out[p.key] === undefined && out[src.key] !== undefined) out[p.key] = p.like.replace('{}', () => { const v = src.kind === 'file' ? base(out[src.key]) : String(out[src.key]); return p.cap ? v.charAt(0).toUpperCase() + v.slice(1) : v; });
     const f = p.ends && params.find((x) => x.key === p.ends);
     if (!f) continue;
     const v = out[p.key] ?? p.value, now = endingIn(out[f.key] ?? f.value);

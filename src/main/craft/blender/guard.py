@@ -154,12 +154,40 @@ def _chain(node, brought):
   return (brought.get(node.id, [node.id]) + out[::-1]) if isinstance(node, ast.Name) else []
 
 
+def _asks(node, kit):
+  """`hasattr(bob, 'rot')`: answered here, by the list of the kit alone. @returns True, False or None when it is something else"""
+  if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'hasattr' and len(node.args) == 2 and not node.keywords \
+      and isinstance(node.args[0], ast.Name) and node.args[0].id == 'bob' and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str):
+    return node.args[1].value in kit
+  return None
+
+
+class _Settle(ast.NodeTransformer):
+  """Takes the way that such a question leaves open, so that the other one, with words that do not exist, is not there any more."""
+  def __init__(self, kit):
+    self.kit = kit
+
+  def visit_IfExp(self, node):
+    self.generic_visit(node)
+    yes = _asks(node.test, self.kit)
+    return node if yes is None else node.body if yes else node.orelse
+
+  def visit_If(self, node):
+    self.generic_visit(node)
+    yes = _asks(node.test, self.kit)
+    return node if yes is None else (node.body if yes else node.orelse) or ast.copy_location(ast.Pass(), node)
+
+
+def _parsed(source, kit):
+  return _Settle(set(kit)).visit(ast.parse(source, 'source.py'))
+
+
 def check(source, kit=()):
   """All that is wrong with a source, as (line, text). @param kit the names in bob"""
   if len(source) > 200000:
     return [(0, 'the source is too long')]
   try:
-    tree = ast.parse(source, 'source.py')
+    tree = _parsed(source, kit)
   except SyntaxError as e:
     return [(e.lineno or 0, f'syntax: {e.msg}')]
   except (ValueError, RecursionError, MemoryError) as e:
@@ -347,7 +375,7 @@ def build(source, kit, say=print):
   wrong = check(source, kit)
   if wrong:
     raise Refused('\n'.join(f'line {line}: {text}' for line, text in wrong), wrong[0][0])
-  code = compile(ast.fix_missing_locations(_Look().visit(ast.parse(source, 'source.py'))), 'source.py', 'exec')
+  code = compile(ast.fix_missing_locations(_Look().visit(_parsed(source, kit))), 'source.py', 'exec')
   views = {name: _listed(name, thing, MODULES[name]) for name, thing in REAL.items()}
   views['bpy'] = View('bpy', lambda k: {'data': _listed('bpy.data', bpy.data, DATA), 'context': _listed('bpy.context', bpy.context, CONTEXT), 'ops': _ops()}[k] if k in ('data', 'context', 'ops') else (_ for _ in ()).throw(AttributeError(f'bpy.{k} is not allowed')))
   views['bob'] = types.SimpleNamespace(**kit)
@@ -366,5 +394,6 @@ def build(source, kit, say=print):
 
   safe = {n: getattr(builtins, n) for n in BUILTINS}
   safe.update(print=lambda *a, **_k: say(' '.join(' '.join(str(x)[:300].split()) for x in a)), __import__=bring)
-  space = {'__builtins__': safe, '__name__': 'source', '.new': _new_of, '.told': _told, 'bob': views['bob'], 'bpy': views['bpy'], 'math': views['math'], 'random': views['random'], 'Vector': mathutils.Vector}
+  # A word of the kit without its `bob.` in front is the same word; what the source calls so itself takes its place.
+  space = {**{n: f for n, f in kit.items() if n not in safe}, '__builtins__': safe, '__name__': 'source', '.new': _new_of, '.told': _told, 'bob': views['bob'], 'bpy': views['bpy'], 'math': views['math'], 'random': views['random'], 'Vector': mathutils.Vector}
   return lambda: exec(code, space)
