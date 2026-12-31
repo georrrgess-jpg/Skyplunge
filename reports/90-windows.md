@@ -38,5 +38,5 @@ The first two on 9a51aa3d, my merge of the join a94ffbc1. The mends for several 
 - What the real model writes. Slow antivirus programs, and paths longer than 260 letters.
 
 ## The whole Windows list
-Run 52868179460 on 2f8860a7 (the join of 00:10 UTC): 65 of 66 jobs green, all four parts of the logic tests and the installer job among them. Red: `windows-master-more`, part “4 overwrite”: in the Explorer F2 was pressed, but the file kept its old name. It is running once more, unchanged. Not from here and not touched.
+Run 52868179460 on 2f8860a7 (the join of 00:10 UTC): 65 of 66 jobs green, all four parts of the logic tests and the installer job among them. Red: `windows-master-more`, part “4 overwrite”: in the Explorer F2 was pressed, but the file kept its old name. The second try went the same way, so it is no chance. The log says that a window of Bob's own lay over the file when it was to be clicked, and among what he recorded there is no click. Left to the stream `master`, which is at it.
 Of the red logic tests that I had named on a94ffbc1, none is left there.
