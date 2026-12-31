@@ -54,7 +54,7 @@ test('he gets ready mostly while nobody types, and gives up once he is spoken to
   let still = false, waits = 0;
   const done = warm(talk, { said: SAID.slice(0, 1), still: () => still, pause: () => (waits++, new Promise((r) => setImmediate(r))) });
   while (waits < 20) await new Promise((r) => setImmediate(r));
-  assert.ok(seen.calls < talk.skills.length, `they are typing: ${seen.calls}`); // a little now and then all the same, or the first sentence would take two seconds
+  assert.ok(seen.calls < talk.skills.length / 2, `they are typing: ${seen.calls}`); // a little now and then all the same, or the first sentence would take two seconds
   still = true;
   assert.ok(await done >= talk.skills.length);
   still = false;

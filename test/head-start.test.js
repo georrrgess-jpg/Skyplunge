@@ -204,3 +204,32 @@ test('what a part has put around the questions is not asked by the stand-in', as
   await b.answered();
   assert.deepEqual([times, b.asides.length], [1, 1]);
 });
+
+test('an early reply that wants to send something still has to ask first', async (t) => {
+  const b = await ready(t);
+  b.talk.lastTalk = Date.now() - 1000;
+  let clicks = 0;
+  const { click } = b.input;
+  b.input.click = async (x) => (clicks++, click(x));
+  b.script.push({ text: 'click 5 5 | Send\n' }, { text: 'done ok\n' });
+  b.turn(WRITE);
+  await b.until(() => b.agent.approval);
+  assert.equal(b.talk.head.told.used, 1);
+  assert.ok(b.agent.approval);
+  assert.equal(clicks, 0);
+});
+
+test('a question that was asked early costs what it would have cost, once', async (t) => {
+  const cost = [];
+  for (const early of [true, false]) {
+    const b = await ready(t), before = b.talk.cost;
+    if (!early) b.talk.head.may = () => false;
+    b.chats.push('Kilimanjaro.');
+    b.turn(TELL);
+    await b.until(() => b.captions.length);
+    await sleep(60);
+    assert.equal(b.talk.head.told.used, early ? 1 : 0);
+    cost.push(b.talk.cost - before);
+  }
+  assert.ok(cost[0] > 0 && Math.abs(cost[0] - cost[1]) < 1e-9, cost.join(' '));
+});
