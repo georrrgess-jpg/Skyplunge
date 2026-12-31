@@ -24,8 +24,8 @@ If "backups stay local" and "push so that others can see it" pull in different d
 
 | | |
 | --- | --- |
-| Published version | 8.3.0, from commit `5ad9b9e` (Windows run 52799251875, 62 of 62, one job only when repeated) |
-| Version in this checkout | 9.0.0, not published: it waits for the owner's yes. Windows run 52883732194 on `11167328` is green in every job |
+| Published version | 9.0.0, from commit `11167328` (Windows run 52883732194, 66 of 66, four jobs only when repeated) |
+| Version in this checkout | 9.0.0, as published; later commits change only notes |
 | Shared branch | `claude/dazzling-ritchie-sf1bvx` (also the default branch) |
 | Download | <https://github.com/georrrgess-jpg/skyplunge/releases/latest/download/Bob-Setup.exe> |
 
@@ -34,7 +34,7 @@ If "backups stay local" and "push so that others can see it" pull in different d
 [BOB-9.0-REVIEW.md](BOB-9.0-REVIEW.md) says what is new, what was measured, what was not tried and what is left to the owner. The reports of the streams are in `reports/90-*.md`; the plan they shared is [BOB-9.0-PLAN.md](BOB-9.0-PLAN.md). What the next session should know:
 
 **State**
-- Not published. The shared branch holds all of it; the streams' branches (`claude/bob90-<name>`) and `claude/bob90-join` are merged into it. Whether a branch still has something of its own: `git log origin/claude/dazzling-ritchie-sf1bvx..origin/claude/bob90-<name>`.
+- Published on 2026-12-31 UTC. The shared branch holds all of it; the streams' branches (`claude/bob90-<name>`) and `claude/bob90-join` are merged into it. Whether a branch still has something of its own: `git log origin/claude/dazzling-ritchie-sf1bvx..origin/claude/bob90-<name>`.
 - Nothing was tried with a real key, account or model of Bob's, nor by a person. The ten things to try first are in the review.
 
 **How the new parts hang together**
@@ -235,14 +235,17 @@ The newest first. Keep about ten; older ones are in the Git history. Copy this:
 - Next step:
 ```
 
-### 2026-12-31, Bob 9.0.0 is ready for the owner's yes
+### 2026-12-31, Bob 9.0.0 is published
 
 - Branch: the shared one. Sixteen streams worked on branches of their own (`claude/bob90-<name>`), all merged.
 - Done: what [the review](BOB-9.0-REVIEW.md) lists, with numbers, decisions, known faults and what to try first.
 - Tested: Windows run 52883732194 on `11167328`, 66 of 66, four of them only when repeated; see “Tests on Windows” at the end of the review. A release takes that run and that commit; later commits change only notes.
 - Not checked: anything with a real key, account or model of Bob's, a microphone, a graphics card, or the real Photoshop, FL Studio, Ableton Live, BandLab, DaVinci Resolve, Canva, Tinkercad and Google pages.
 - Watch out for: two switches with a price or a risk, Critic mode (on) and Claude Code (off at first).
-- Next step: the owner's yes, then “Publishing” in [CLAUDE.md](CLAUDE.md); the browser extension 9.0.0 goes to `bob-browser-source`.
+- Published after the owner's yes from Windows run 52883732194. The installer of the latest release was downloaded: 141,778,759 bytes, and size and SHA-256 are what GitHub shows. Not installed on a PC of a user.
+- `bob-browser-source` holds the extension 9.0.0 since then. What that builds is byte for byte what this source builds.
+- `claude/bob90-probe` was only for finding a fault and must not be merged. It can go once the owner says so.
+- Next step: what people report from real programs with a real key, then the points under “Known faults and limits” in the review. `windows-master` is the shakiest Windows script.
 
 ### 2026-12-30, Bob 8.3.0 is published
 
