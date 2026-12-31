@@ -83,11 +83,11 @@ class Shelf {
       const at = path.join(this.home(), n === 1 ? nameOf(title) : `${nameOf(title)} ${n}`);
       if (!fs.existsSync(at)) room((folder = at));
     }
-    const version = (project?.version || 0) + 1, out = [], added = [];
+    const version = (project?.version || 0) + 1, out = [], added = [], spare = []; // spare: large files of the version before that can be made again from its source
     for (const f of files) {
       going();
       const { name, ext } = path.parse(f.name ? f.name.replace(/[\\/]+/g, ' ') : f.path), base = nameOf(name.replace(project && !whole ? / v\d+$/ : /$^/, '')), sub = String(f.folder || '').split(/[\\/]/).filter(Boolean).map(nameOf).join(path.sep);
-      const at = path.join(sub, `${base}${ext}`), into = path.join(folder, sub), before = project?.files.find((x) => path.relative(project.folder, x.path).toLowerCase() === at.toLowerCase()), about = { what: f.what || '', ...(f.kind && { kind: f.kind }) };
+      const at = path.join(sub, `${base}${ext}`), into = path.join(folder, sub), before = project?.files.find((x) => path.relative(project.folder, x.path).toLowerCase() === at.toLowerCase()), about = { what: f.what || '', ...(f.kind && { kind: f.kind }), ...(f.again && { again: true }) };
       let to = path.join(folder, at);
       if (sub) room(into);
       const same = () => { try { return fs.readFileSync(to).equals(fs.readFileSync(f.path)); } catch (e) { throw HELD.has(e.code) ? Object.assign(e, { held: true }) : e; } };
@@ -96,7 +96,7 @@ class Shelf {
         if (before && stamp(to) === known(before)) { // still as Bob made it, or what they changed is in the new one: the old one is kept beside it
           const old = path.join(folder, EARLIER, sub, `${base} v${project.version}${ext}`);
           room(path.dirname(old));
-          if (!fs.existsSync(old)) await fsp.rename(to, old).then(() => back.push(() => fs.renameSync(old, to)), (e) => {
+          if (!fs.existsSync(old)) await fsp.rename(to, old).then(() => { back.push(() => fs.renameSync(old, to)); if (before.again) spare.push(old); }, (e) => {
             if (!HELD.has(e.code)) throw e;
             if (whole) throw Object.assign(e, { held: true }); // its files belong together, so none may go by another name
           }); // else the new one lies beside it, as when they had changed it
@@ -125,6 +125,9 @@ class Shelf {
     const entry = { id, tool, title: project?.title || title, brief: project?.brief || request, request, source, options, folder, files: out, picture, facts, score: score ?? null, findings: findings || [], at: this.now(), version };
     const lay = own(() => this.keepInputs(id, inputs)) || [];
     if (lay.length) entry.inputs = lay;
+    // One that the new version no longer has goes as well, unless they have changed it.
+    for (const f of (project && !lost && project.files) || []) if (f.again && !out.some((x) => x.path.toLowerCase() === f.path.toLowerCase()) && stamp(f.path) === known(f)) spare.push(f.path);
+    for (const f of spare) { own(() => fs.rmSync(f, { force: true })); try { fs.rmdirSync(path.dirname(f)); } catch {} } // the folder only when nothing is left in it
     // Of a first version the drafts are what can still be chosen between.
     if (!project && versions.length > 1) own(() => this.writeBefore(id, versions.slice(0, BEFORE).map((v) => ({ draft: v.n, source: v.source, options: v.options, facts: v.facts, score: v.score }))));
     const all = [entry, ...this.list().filter((p) => p.id !== id)];

@@ -101,9 +101,11 @@ test('a score becomes a mix, stems, MIDI and projects, all of the same length an
   const dir = folder(t), made = await tool.make({ source: JSON.stringify(small()), title: 'Night: Drive?', dir });
   const names = made.files.map((f) => path.relative(dir, f.path).split(path.sep).join('/'));
   assert.equal(names[0], 'Night Drive.wav');
-  for (const n of ['Night Drive.mid', 'Night Drive.rpp', 'Stems/Kick.wav', 'Stems/808.wav', 'MIDI/Bell.mid']) assert.ok(names.includes(n), `${n} in ${names}`);
+  for (const n of ['Night Drive.mid', 'Night Drive.rpp', 'Night Drive.flac', 'Stems/Kick.flac', 'Stems/808.flac', 'MIDI/Bell.mid']) assert.ok(names.includes(n), `${n} in ${names}`);
   for (const f of made.files) assert.ok(fs.statSync(f.path).size > 60 && (f.folder || '.') === path.dirname(path.relative(dir, f.path)), f.path);
-  const mix = wav.read(made.files[0].path), kick = wav.read(path.join(dir, 'Stems', 'Kick.wav'));
+  const as = await tool.make({ source: JSON.stringify(small()), title: 'x', dir: folder(t), options: { give: 'stems', stems: 'wav' } });
+  const mix = wav.read(made.files[0].path), kick = wav.read(as.files.find((f) => /Kick\.wav$/.test(f.path)).path);
+  assert.match(fs.readFileSync(path.join(dir, 'Night Drive.rpp'), 'utf8'), /<SOURCE FLAC\s+FILE "?Stems\\Kick\.flac/);
   assert.deepEqual([mix.rate, mix.bits, mix.channels.length, kick.channels[0].length], [44100, 24, 2, mix.channels[0].length]);
   assert.ok(Math.abs(made.heard.lufs - -8.5) < 1.6 && made.heard.truePeak <= -0.9 && made.heard.clipped === 0, JSON.stringify(made.heard.lufs));
   assert.deepEqual(midi.read(fs.readFileSync(path.join(dir, 'MIDI', 'Bell.mid'))).tracks.flatMap((x) => x.notes).slice(0, 3).map((x) => x.pitch), [72, 68, 65]);
@@ -127,12 +129,19 @@ test('“make a trap beat”, then “without the bells”, then “put it into 
   await b.talk.submit('make me a dark trap beat');
   await until(() => b.ctx.parts.craft.list().length, 20000);
   const [one] = b.ctx.parts.craft.list();
-  assert.ok(one.files.some((f) => /Stems.Bell\.wav$/.test(f.path)), one.files.map((f) => f.path).join());
+  assert.ok(one.files.some((f) => /Stems.Bell\.flac$/.test(f.path)), one.files.map((f) => f.path).join());
   b.answers.push({ re: /Go on with/, replies: [`\`\`\`json\n${JSON.stringify({ ...small(), tracks: { drums: small().tracks.drums, 808: small().tracks[808] } })}\n\`\`\``, 'done Without the bells now.'] });
   await b.talk.submit('without the bells');
   await until(() => b.ctx.parts.craft.list()[0].version === 2, 20000);
   const two = b.ctx.parts.craft.list()[0];
-  assert.ok(!two.files.some((f) => /Bell/.test(f.path)) && fs.existsSync(path.join(two.folder, 'Earlier versions', 'Stems', 'Kick v1.wav')));
+  assert.ok(!two.files.some((f) => /Bell/.test(f.path)) && !fs.existsSync(path.join(two.folder, 'Stems', 'Bell.flac')));
+  const old = fs.readdirSync(path.join(two.folder, 'Earlier versions'));
+  assert.ok(old.includes('Night Drive v1.flac') && !old.some((n) => /^Stems$|\.wav$|\.dawproject$/.test(n)), `of an earlier version only what is small is kept: ${old}`);
+  await b.talk.submit('put it into BandLab');
+  const plain = path.join(two.folder, 'Stems for BandLab v2');
+  assert.ok(fs.readdirSync(plain).includes('Kick.wav') && wav.read(path.join(plain, 'Kick.wav')).bits === 16, 'BandLab gets WAV');
+  await b.talk.submit('open it in Bitwig');
+  assert.ok(fs.readdirSync(two.folder).some((n) => n.endsWith('.dawproject')), 'made when it is asked for');
   const data = path.join(b.dir, 'Image-Line', 'FL Studio');
   fs.mkdirSync(data, { recursive: true });
   const said = b.talk.submit('put it into FL Studio');
@@ -166,12 +175,12 @@ test('a voice of theirs plays along from the bar where it belongs, and is in the
   tool.own.find = async (n) => (n === 'voice.wav' ? file : '');
   t.after(() => (tool.own.find = find));
   const score = { genre: 'house', tempo: 120, key: 'A minor', own: { file: 'voice.wav', bar: 2, from: 0.25, reverb: 0 }, tracks: { drums: { kit: '909', patterns: { a: 'auto' } } }, sections: [{ name: 'A', bars: 4 }] };
-  const made = await tool.make({ source: JSON.stringify(score), title: 'Voice', dir }), stem = made.stems.find((s) => s.sound === 'their recording');
+  const made = await tool.make({ source: JSON.stringify(score), title: 'Voice', dir, options: { stems: 'wav' } }), stem = made.stems.find((s) => s.sound === 'their recording');
   assert.ok(stem, 'it has a stem of its own');
   const heard = wav.read(stem.path), first = heard.channels[0].findIndex((v) => Math.abs(v) > 0.02) / heard.rate;
   assert.ok(Math.abs(first - 2) < 0.02, `bar 2 at 120 is second 2, and it began at ${first}`);
   assert.match(fs.readFileSync(made.files.find((f) => f.path.endsWith('.rpp')).path, 'utf8'), /voice\.wav/);
-  await assert.rejects(tool.make({ source: JSON.stringify({ ...score, own: { file: 'gone.wav' } }), title: 'Gone', dir }), /can’t find “gone\.wav”/);
+  await assert.rejects(tool.make({ source: JSON.stringify({ ...score, own: { file: 'gone.wav' } }), title: 'Gone', dir, options: { stems: 'wav' } }), /can’t find “gone\.wav”/);
   assert.match(tool.check(JSON.stringify({ ...score, own: { file: 'x.txt' } }))[0], /only a recording/);
 });
 
@@ -195,6 +204,6 @@ test('a recording of a phone is made a WAV for as long as it is needed', async (
   t.after(() => { listening.decode = decode; tool.own.find = find; });
   assert.match((await tool.prepare({ request: 'make a beat that fits idea.m4a' })).given, /“idea\.m4a”[^]*"own": \{"file": "idea\.m4a"/);
   const song = await tool.make({ source: JSON.stringify(small({ own: { file: 'idea.m4a' } })), title: 'Idea', dir });
-  assert.equal(path.basename(song.stems.at(-1).path), 'idea.wav');
+  assert.equal(path.basename(song.stems.at(-1).path), 'idea.flac');
   assert.ok(made.length === 2 && made.every((f) => !fs.existsSync(f)), 'and gone afterwards');
 });

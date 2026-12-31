@@ -65,6 +65,14 @@ A wish and its follow-up count as two pieces of work. "Before" is the first roun
 - A single added "sections" line once turned a whole song into a 20-second bridge (2.2 points). In a sketch it now changes only that part. That fix is tested, but no blind talk has tried it.
 - Nobody has listened. The measures found nothing grave in the 18 sketches that I rendered, and the few light things they named are mended. Films from a single clip were not begun.
 
+## The room on the disk (00:21 to 00:30 UTC)
+
+- **A song of 80 seconds now takes 49 to 56 MB, before 162 to 243; each further version adds 7 to 9 MB.** Measured on an orchestral piece with 11 stems and a trap beat with 17; longer songs take more.
+- Stems are FLAC, by an encoder of our own (`craft/music/flac.js`). ffmpeg decodes all 28 stems of the two songs to the same bits as the WAV. The song itself is WAV 24 bit, and FLAC 16 bit as the small file; there is no MP3 or M4A yet.
+- Of earlier versions the small FLAC, MIDI, sheet and scripts stay. Their stems, WAV and REAPER project are taken away if nobody has changed them; "bring back version 1" makes them again from the source. Songs with a recording of the user's in them keep everything.
+- "Put it into BandLab" writes the stems as WAV first; the project for Bitwig, Studio One and Cubase is made when one of them is asked for. Both play the song once more and leave their files in its folder.
+- It costs time: about 12 seconds more per song here, on a busy machine. FL Studio, Live, REAPER and Bitwig themselves have not opened these FLAC files.
+
 ## For whoever goes on
 
 - 27 answers that taught something lie in `test/blind/<tool>/`; `test/blind.test.js` plays them again without any model. `test/blind/run.js` runs a new talk: it lays each letter in a folder and waits for the answer.
