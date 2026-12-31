@@ -17,7 +17,7 @@
 //     brief: '…',                     // what an expert at it has to know, and how the answer is written (one fenced block)
 //     check: (source, { options, ready, inputs, request, project }) => ['what is wrong, in words that help to mend it'],     // before anything runs
 //     make: async ({ source, title, options, dir, program, signal, step, run, project, request, given, ready, inputs, ask, hear }) =>
-//             ({ files: [{ path, what, kind, folder }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'] }),
+//             ({ files: [{ path, what, kind, folder }], pictures: [png files], facts: {…}, notes: ['… for the model'], tells: ['… for the user'], unseen: true when it could not be tried: then no score is claimed }),
 //             // writes into `dir` only. What is wrong with the source is thrown as Object.assign(new Error(…), { mend: true }).
 //             // `folder` is where a file goes within that of the thing, “Stems” or “src/pages”. With words: true, `words` is
 //             // what the thing says, for the model to read
@@ -67,11 +67,17 @@ const { Finder } = require('./find');
 const { partOf } = require('./parts');
 const { run } = require('./run');
 
+/** One with handles to move, on the Discover page: that is for ../lab, which draws it as well when it is not there yet. */
+const EXPLAINS = /\binteractive (?:model|picture)s? (?:of|about|on|for)\b/i;
+
 const dir = path.join(__dirname, 'tools');
 const TOOLS = new Map((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith('.js')).sort()
   .map((f) => require(path.join(dir, f))).filter((t) => t.key).map((t) => [t.key, t]));
 const HEAVY = 2; // so many programs work at a time; more would only slow each other and the user down
 const literally = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** "… and save it as a PDF" says how they want it, and nothing of who makes it. */
+const SAVED = /,? (?:and|then|and then) (?:save|export|store|give me) (?:it|them|that|this)(?: (?:as|to|in))? (?:an? )?(?:pdf|png|jpe?g|svg|mp3|mp4|wav|midi|pptx)s?(?: file)?(?: please)?[.!\s]*$/i;
 
 class Craft {
   /** @param tools Map of key -> tool, for tests  @param finder see ./find.js  @param run see ./run.js */
@@ -97,15 +103,17 @@ class Craft {
     const said = (this.asked ||= new Map());
     if (!said.has(text)) {
       if (said.size >= 40) said.clear();
-      said.set(text, [...this.tools.values()].filter((t) => t.wants?.(text)));
+      const plain = String(text).replace(SAVED, '');
+      said.set(text, [...this.tools.values()].filter((t) => t.wants?.(text) || (plain !== text && t.wants?.(plain))));
     }
     return said.get(text);
   }
   /** The tool for a wish that plainly is for one, whether its program is here or not. Named by the user, it is that one. */
   wanted(text) {
     const all = this.wanting(text);
-    if (all.length < 2) return all[0] || null;
     const named = all.filter((t) => new RegExp(`\\b${literally(t.name)}\\b`, 'i').test(text));
+    if (!named.length && EXPLAINS.test(text)) return null;
+    if (all.length < 2) return all[0] || null;
     if (named.length) return named[0];
     // What is made stands first and what it is about after it: "a poster of a drum kit" is a poster.
     const words = text.split(/\s+/), here = (list) => list.find((t) => this.there.get(t.key)) || list[0];

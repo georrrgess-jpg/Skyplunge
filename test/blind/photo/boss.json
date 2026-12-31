@@ -1,0 +1,6 @@
+{
+ "wish": "put the word Boss at the bottom",
+ "learned": "The word Boss on a cat picture was taken for a person",
+ "before": "open \"C:\\Users\\me\\Pictures\\cat.jpg\"\ncopy layer=Photo to=\"Blurred\"\npick \"Blurred\"\nblur radius=14 kind=gaussian layer=Blurred\nselect what=ellipse x=6% y=0% width=88% height=100% feather=40\nmask layer=Blurred from=selection feather=0 invert=yes\nselect what=none\nexport \"Cat with soft background\" as=jpg quality=90",
+ "answer": "```change\n<<<<\nselect what=none\n====\nselect what=none\ntext \"Boss\" font=\"Segoe UI Semibold\" size=90 color=#1a1a1a align=center at=bottom margin=40\n>>>>\n```\n"
+}

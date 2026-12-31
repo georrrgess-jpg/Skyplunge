@@ -10,6 +10,7 @@ const { Pace } = require('./pace');
 const { outlineOf } = require('./sense/outline');
 const { changes, cuts, enough, imageTokens, readOff } = require('./sight');
 const { Aborted, sleep } = require('./input');
+const BLIND = new Set(['click', 'double', 'right', 'drag', 'key', 'type', 'paste']); // see eachPart
 const { loading } = require('./loading');
 const { siteFor } = require('./local');
 const { toUrl, isBrowser, findWindow, pickTab, fits, ofSite } = require('./apps');
@@ -233,6 +234,7 @@ class Batch {
     this.completed = []; // expanded lines that ran, including a fallback instead of the line that failed
     this.title = agent.input.foregroundTitle(); // to tell whether something else has come to the front
     this.unseen = false; // it did something that may leave the screen as it is
+    this.blind = 0; // how many of them went to a place or a key, where nothing tells whether they reached what they were meant for
     this.proof = false; // it has seen words that it waited for
     this.committed = false; // the last thing it did may have been turned down, see aftermath.js
     landed.looked(agent);
@@ -627,6 +629,7 @@ class Agent extends EventEmitter {
     this.strong = false; // the small model is out of its depth here
     this.wantsAll = false; // the model asked for the full picture
     this.doubted = false; // see tookEffect
+    this.partsSeen = false; // see eachPart
     this.objections = new Set(); // see wasAccepted
     this.empty = 0; // replies without a command, see noCommand
     this.wordy = false; // what did not work last had nothing to do with the screen
@@ -2079,6 +2082,7 @@ class Agent extends EventEmitter {
         batch.settled = false;
         batch.moves = (batch.moves || 0) + 1;
         if (!leavesNoTrace(cmd)) batch.acts.push(cmd.op);
+        if (BLIND.has(cmd.op)) batch.blind++;
         const box = !/\s[-–—]\s/.test(this.front()?.title || ''); // the "Save As" of a program is no document
         const writing = cmd.op !== 'scroll' && !box && WRITING.has(appOf(this.front())), typing = writing && ['key', 'type'].includes(cmd.op);
         batch.awaits = (brings(cmd) || (cmd.op === 'type' && /\n$/.test(cmd.text))) && !writing; // an address or a search, with Enter
@@ -2406,6 +2410,7 @@ class Agent extends EventEmitter {
         await this.yieldToUser(signal); // reaching for the Yes button isn't taking over
         this.granted = true;
         this.grantedFor = cmd.text;
+        batch.notes.push(`They said yes to “${short(cmd.text || 'going ahead', 80)}”.`); // or he wonders later whether he ever got an answer
         break;
       }
       case 'done':
@@ -2427,6 +2432,7 @@ class Agent extends EventEmitter {
         if (cmd.op === 'done') await this.tookEffect(batch, signal);
         if (cmd.op === 'done') await this.wasAccepted(cmd.text, batch, signal);
         if (cmd.op === 'done' && this.steps && !this.refused && !this.proven) this.proven = await this.prove(this.steps.list.length, signal, true);
+        if (cmd.op === 'done') this.eachPart(batch);
         // The original request may still name items the user unchecked.
         // Never ask the model to put them back as "missing" work.
         if (cmd.op === 'done' && !this.refused && !this.trail.noReplay && this.request && this.tried) {
@@ -2528,6 +2534,21 @@ class Agent extends EventEmitter {
     }
     this.doubted = true;
     throw Object.assign(new Error('Not said to the user yet: nothing on the screen has changed since. If what they wanted is there to see, repeat the done.'), { pushedBack: true });
+  }
+
+  /**
+   * He calls it done in the same breath as clicks and keys, has not seen what came of them, and a part of the wish has left no
+   * trace in what he did: "and the same on Saturday". Or all was wanted but one, and what he hit blindly may have been that one.
+   * He looks once before they hear that it is done. “Both” alone, an answered question or going on after a pause is no reason,
+   * a route that has proven itself is checked by followRoute(), and a longer job gets its second look from lookOver().
+   */
+  eachPart(batch) {
+    if (this.partsSeen || batch.known || !batch.acts.length || batch.proof || this.refused || this.trail.noReplay || this.stuck >= GIVE_IN || check.worth(this, this.settings.get('check'))) return;
+    const missing = this.goal.unseen(this.trail), but = batch.blind > 1 && !this.goal.said.length && /\b(?:all|every\w*|each|both)\b.*\b(?:except|but not|apart from|but the)\b/i.test(this.goal.text);
+    if (!missing.length && !but) return;
+    this.partsSeen = true;
+    const { parts } = this.outlineFor(this.goal.text), list = parts.length > 1 ? parts.map((p, i) => `${i + 1}. ${short(p.text, 60)}`).join('  ') : short(this.goal.text, 160);
+    throw Object.assign(new Error(`Not said to the user yet, as you have not seen what came of the last steps. They asked for: ${list}. Is each of it there now, and nothing else changed? If so, repeat the done. Otherwise do what is missing.`), { pushedBack: true });
   }
 
   /** Nobody has looked since the last button was pressed: whether what is there now says that it went wrong. */

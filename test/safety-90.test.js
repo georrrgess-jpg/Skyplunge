@@ -15,7 +15,7 @@ const critic = require('../src/main/critic');
 const slides = require('../src/main/craft/tools/slides');
 const { build } = require('../src/main/craft/slides/deck');
 
-const folder = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const folder = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-safe-')); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return d; };
 const quick = (what, most, work) => { const from = Date.now(); work(); const ms = Date.now() - from; assert.ok(ms < most, `${what} held everything up for ${ms} ms`); };
 
 test('a program that is started hears of no password, however its setting is called', () => {

@@ -52,10 +52,12 @@ Before he writes, Bob makes sure of the document (its address and tab), the titl
 
 For essays there is a short note that comes only with such a wish: outline first, section by section, sources only if they were opened. `cite` and `citelist` write references in MLA 9, APA 7 and Chicago. Before "done", code checks quotations against what was read, citations against the list, the length, placeholders and repeats.
 
-**An essay in a pretend Google Docs** (`test/docs-essay.test.js`: a real browser, text on a canvas, a hidden frame for the keys, tabs, slow saving, somebody else typing; Bob's own keyboard and his way of sharing a PC with two screens): about 1,150 words, five headings, four sources with citations and Works Cited, while the user writes in another window. Whole and in order after 22 s and 6 replies, no key in the wrong window. Also right when they click elsewhere in the document between two parts or during his check, and when the page stands still for 3 s, loses a paste or takes half of one. Three faults came out and are mended:
+**An essay in a pretend Google Docs** (`test/docs-essay.test.js`: a real browser, text on a canvas, a hidden frame for the keys, tabs, slow saving, somebody else typing; Bob's own keyboard and his way of sharing a PC with two screens): about 1,150 words, five headings, four sources with citations and Works Cited, while the user writes in another window. Whole and in order after 22 s and 6 replies, no key in the wrong window. Also right when they click elsewhere in the document between two parts or during his check, and when the page stands still for 3 s, loses a paste or takes half of one. Four faults came out and are mended:
 - After one click of theirs into the document **the rest of the essay went into the middle of a heading**, and he called it done. Now he goes back behind his own last words, or writes nothing and says why (when text of others follows there).
 - When Docs was busy for longer than half a second he pasted again, and a mark of his own could end up in the text. Now he waits up to 4 s, and the mark is invisible and taken out.
-- Two parts of 9.0 had a command `cite`. The joint branch had settled that already; sources found by DOI now also stand in the finished list.
+- Before the list of sources he pressed ctrl+enter for a new page and stopped with "Send this?". `citelist` now begins the page itself, once the cursor is known to be in the text; the rule for sending is as it was.
+
+Two parts of 9.0 had a command `cite`; the joint branch had settled that already. Sources found by DOI now also stand in the finished list.
 
 ## The extension, looked at strictly
 
@@ -66,8 +68,11 @@ For essays there is a short note that comes only with such a wish: outline first
 
 ## Tried, and how
 
-- All of `test/*.test.js` on the merged code: 7,366 tests, 7,318 pass, 23 fail, 20 are cancelled, 5 skipped. The same 43 do not pass on 2c679feb here either: 22 in `detective*.test.js` (the SQLite of this Node), 20 in `proof-live` and `proof-worker-lifetime`, 1 in `self`.
-- The Chromium checks of the link and the extension: `extension-63-ui` 10 of 10, `extension-70-ui` 8 of 8, `browser-link-63-ui` 4 of 4. The other UI scripts (`npm run test:home`) and the Windows run were not started.
+- All of `test/*.test.js` with the joint branch (fbeeb60f) merged in: 8,569 tests, 8,451 pass, 37 fail, 20 are cancelled, 61 skipped. Not from this stream: 22 in `detective*` (the SQLite of this Node) and the 20 cancelled in `proof-live`, as on 2c679feb; **14 fail on the joint branch by itself too**: `aftermath`, `blind-wishes`, `blind`, `during`, `jobs` (3), `learned`, `many`, `music-critic`, `call`, `together*` (3). One in `pdf-page` ran over midnight and passes alone. The last change to `office/landed.js` came during that run; `landed`, `essay`, `quiet` and two of the essays in Docs were run again after it.
+- Windows, last state (7186af27): `windows-office`, `windows-extension`, `windows-write` green. Two faults had shown there: the second of two tables was not put in when the sheet changed its own title (mended), and the check of Reload did not wait for an answer (the test, mended; green three times since).
+- Windows, everything, one state earlier (45d0e72a), looked at before it was over: `windows-master-more` and all four logic parts red as well (`windows-master-more` also on the master stream's branch, partly in other checks; that branch has part of this stream in it, so the cause is open); `windows-music` red there, green twice after.
+- The Chromium checks of the link and the extension: `extension-63-ui` 10 of 10, `extension-70-ui` 8 of 8, `browser-link-63-ui` 4 of 4. The other UI scripts (`npm run test:home`) were not started.
+
 ## Not tried
 
 - The real Google Docs, Gmail, Outlook, Canvas and so on, Firefox, a restart of the browser with the extension in it, two real screens, and a real model. Google's and most help pages were blocked here, so many button names come from search results. Names that no source confirmed: Gmail's `#settings/filters`, `#snoozed`, `#scheduled`; some Docs and Sheets shortcuts; Outlook's Clean Up path; Slack's `/remind`; Confluence and Dropbox menus; button places in Blackboard, Brightspace and Schoology.
