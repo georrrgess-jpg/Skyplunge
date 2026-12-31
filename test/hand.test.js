@@ -204,3 +204,18 @@ test('several times a day are one reminder, and its name is only what to do', as
     assert.deepEqual(list.items.map((x) => [x.title, x.when.times]), [['Take my pills', times]], text);
   }
 });
+
+test('a sentence that points back and goes to the model takes one short line along, and no other does', async (t) => {
+  const b = await everyone(t, { real: true }), told = [], { note } = b.agent;
+  b.agent.note = (text) => (told.push(text), note.call(b.agent, text));
+  const newest = () => told.filter((x) => /^Newest things/.test(x));
+  await b.talk.submit('add basil to my shopping list');
+  await sleep(20);
+  for (const text of ['write a poem about spring', 'mail it to Ana']) {
+    b.agent.send(text);
+    b.talk.stopEverything();
+    await sleep(20);
+  }
+  assert.equal(newest().length, 1);
+  assert.ok(newest()[0].length < 340 && /list "Shopping list"/.test(newest()[0]), newest()[0]);
+});
