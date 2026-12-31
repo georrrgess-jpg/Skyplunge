@@ -611,17 +611,22 @@ class TaskSkill {
     if (day && !time) return this.ask(`Which date do you mean by “${day}”?`, { ask: 'day', kind });
     if (part) Object.assign(time, { to: new Date(time.from).setHours(part[1], 0, 0, 0), from: new Date(time.from).setHours(part[0], 0, 0, 0), label: day });
     const due = (t) => this.list.next(t, time ? time.from - 1 : t.from);
+    // A step of a goal has a day and no hour: it is for today when that has come, and not before.
+    const by = (t) => (t.by && !t.when ? +new Date(`${t.by}T12:00:00`) : null), here = new Date(now).setHours(23, 59, 59, 999);
     const on = (t) => {
+      if (by(t)) return by(t) < time.to && (by(t) >= time.from || (time.from <= here && time.to > now));
       const next = due(t);
       return next && time && next >= time.from && next < time.to;
     };
     const matching = this.list.open().filter((t) => ofKind(t, kind));
     if (!day && kind && kind !== 'timer' && matching.length && matching.every((t) => !t.on)) return this.do_whenIs({ ids: matching.map((t) => t.id) });
-    const all = matching.filter((t) => t.on && (kind !== 'alarm' || due(t) !== null) && (!day || on(t) || (day === 'today' && kindOf(t) === 'todo')));
+    const all = matching.filter((t) => t.on && (kind !== 'alarm' || due(t) !== null) && (!day || on(t) || (day === 'today' && kindOf(t) === 'todo' && !by(t))));
     if (!all.length) return { answer: `${kind ? `No ${kind}s` : 'Nothing'}${day ? ` for ${time?.label || day}` : kind ? ' set' : ' on your list'}.` };
     // What comes first in time is said first; things without a time keep the user's order.
-    const soon = [...all].sort((a, b) => (due(a) ?? Infinity) - (due(b) ?? Infinity));
-    const say = (t) => (kind === 'alarm' ? this.at(t.when).replace(/^on /, '') : kindOf(t) === 'timer' ? `your ${/timer$/i.test(t.title) ? t.title.toLowerCase() : `timer for “${t.title}”`}` : `${aloud(yours(lower(t.title)), 44)}${t.when ? ` ${this.at(t.when)}` : ''}`);
+    const soon = [...all].sort((a, b) => (by(a) ?? due(a) ?? Infinity) - (by(b) ?? due(b) ?? Infinity));
+    const dayOf = (t) => this.at({ type: 'at', at: by(t) }).replace(/^on /, '').replace(/ at .*$/, '');
+    const byDay = (t) => (!by(t) || (day && time.to - time.from <= 25 * 3600e3 && by(t) >= time.from) ? '' : by(t) > here ? ` by ${dayOf(t)}` : by(t) > here - 864e5 ? ' today' : `, which was for ${dayOf(t)}`);
+    const say = (t) => (kind === 'alarm' ? this.at(t.when).replace(/^on /, '') : kindOf(t) === 'timer' ? `your ${/timer$/i.test(t.title) ? t.title.toLowerCase() : `timer for “${t.title}”`}` : `${aloud(yours(lower(t.title)), 44)}${byDay(t)}${t.when ? ` ${this.at(t.when)}` : ''}`);
     this.toldOf = { at: now, ids: soon.map((t) => t.id) };
     if (kind === 'alarm' && all.length === 1) return { answer: `Your alarm is set for ${this.at(all[0].when).replace(/^on /, '')}.` };
     if (all.length === 1) return { answer: `One thing: ${say(all[0])}.` };

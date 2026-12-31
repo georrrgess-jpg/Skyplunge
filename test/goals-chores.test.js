@@ -61,7 +61,7 @@ test('what they take off the list stays off, and the step stays', async (t) => {
 });
 
 test('a new day, a new name, another hand: the list follows, but not over what they wrote themselves', async (t) => {
-  const r = await put(t, [you('s1', 'Buy seeds', '2027-02-20'), you('s2', 'Write the cards', '2027-02-21')]);
+  const r = await put(t, [you('s1', 'Buy seeds', '2027-02-20'), you('s2', 'Write the cards', '2027-02-21')], { due: { day: '2027-02-28', is: 'departure' } });
   r.change({ op: 'move', step: 's1', day: '2027-02-23' });
   assert.equal(r.of('s1').by, '2027-02-23');
   r.change({ op: 'edit', step: 's1', title: 'Buy bean seeds' });
@@ -155,4 +155,33 @@ test('a task keeps its day and its goal in the file, and an hour takes the place
   a.edit(x.id, { when: { type: 'at', at: NOW + 3600e3 } });
   assert.deepEqual([a.get(x.id).by, a.get(x.id).goal], [undefined, 'abcdefgh']);
   a.stop?.();
+});
+
+test('the beginning was undone: what it had put on the list goes, and comes with the next one', async (t) => {
+  const r = await put(t, [you('s1', 'Check your passport', '2027-02-19'), you('s2', 'Buy a plug', '2027-02-20')], { due: { day: '2027-02-28', is: 'departure' } }), own = r.list.add({ title: 'Milk' });
+  r.store.put({ ...r.store.get(r.id), state: 'draft' });
+  r.chores.sync(r.store.get(r.id));
+  assert.deepEqual([r.tasks(), r.state(r.id, 's1').task], [['Milk'], '']);
+  r.store.put({ ...r.store.get(r.id), state: 'on' });
+  r.chores.sync(r.store.get(r.id));
+  assert.equal(r.tasks().length, 3);
+  assert.ok(r.list.get(own.id));
+});
+
+test('ticked on the page, and Bob ended before the list could follow: the tick stands', async (t) => {
+  const r = await put(t, [you('s1', 'Check your passport', '2027-02-19'), you('s2', 'Buy a plug', '2027-02-20')]);
+  r.clock.at += 60e3;
+  r.store.mark(r.id, 's1', { state: 'done', at: r.clock.at });
+  const next = require('../src/main/goals/chores')(r.ctx, { store: r.store, now: () => r.clock.at });
+  t.after(() => next.stop());
+  next.sync(r.store.get(r.id));
+  assert.equal(r.state(r.id, 's1').state, 'done');
+  assert.ok(r.list.items.find((x) => x.title === 'Check your passport').done);
+});
+
+test('“book the hotel” ticked on the list settles the choice before it', async (t) => {
+  const r = await put(t, [step('s1', 'Which hotel do you take?', 'decide', { options: [{ label: 'Alfama Rooms', why: '' }, { label: 'Baixa House', why: '' }], pick: 0, tries: 1 }), you('s2', 'Book the hotel', '2027-02-20', { needs: ['s1'] }), you('s3', 'Pack', '2027-04-19')]), x = r.list.add({ title: 'Book the hotel', goal: r.id, by: '2027-02-20', foreign: true });
+  r.store.mark(r.id, 's2', { task: x.id });
+  r.list.tick(x.id, true);
+  assert.deepEqual([r.state(r.id, 's2').state, r.state(r.id, 's1').state], ['done', 'skipped']);
 });

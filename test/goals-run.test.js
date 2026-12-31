@@ -522,3 +522,15 @@ test('at the start of Bob the file is left alone for a moment, and then what was
   assert.equal(r.sent.length, 1);
   assert.deepEqual(r.silent(), QUIET);
 });
+
+test('never more than the limit, however dear the answers get, and what is paid for is kept', async (t) => {
+  for (const tokens of [20000, 38000, 60000]) {
+    const r = await desk(t, { places: 5 }), id = r.goal([plain('s1', 'Research hotels'), plain('s2', 'Research trams'), plain('s3', 'Research museums')], { limit: 0.35 });
+    r.reply(/The job/, { say: GOOD, tokens });
+    r.run.begin(id);
+    await until(() => r.run.left(id) && !r.run.doing(id).length, 4000);
+    const g = r.store.get(id);
+    assert.ok(g.spent <= g.limit, `${tokens}: ${g.spent}`);
+    assert.ok(g.steps.every((s) => ['done', 'open'].includes(s.state)) && g.steps[0].state === 'done', g.steps.map((s) => s.state).join());
+  }
+});

@@ -1023,3 +1023,15 @@ test('with two timers running, cancelling one says which one went', async () => 
   assert.equal(b.list.open().length, 1);
   assert.equal(await b.say('cancel the timer'), 'Timer canceled.');
 });
+
+test('a step of a goal belongs to its day: today is what is due by today, and the day of anything else is said', async () => {
+  const b = bob();
+  b.list.add({ title: 'Check your passport', by: '2026-12-22', goal: 'abcdefgh' });
+  b.list.add({ title: 'Book the hotel', by: '2026-12-28', goal: 'abcdefgh' });
+  b.list.add({ title: 'Buy milk' });
+  assert.equal(await b.say('what do I need to do today?'), 'Two things: check my passport and buy milk.');
+  assert.equal(await b.say('what is on my list?'), 'Three things: check my passport today, book the hotel by Monday and buy milk.');
+  assert.match(await b.say('what do I have to do on Monday?'), /^One thing: book the hotel\.$/);
+  b.pass(2 * 864e5);
+  assert.match(await b.say('what do I need to do today?'), /check my passport, which was for/);
+});

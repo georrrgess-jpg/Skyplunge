@@ -352,7 +352,7 @@ function read(clause, about) {
         if (!found.sure && !found.took) return is ? { id: here, day: when(is), sure: true } : null;
         if (is || all.length === 1) {
           // Only the kind of it was named, and nothing says that a day has changed: “the party is on Saturday” may be any party.
-          const doubt = !is && !byName.length && !rest.some((w) => CHANGED.has(w)) && left.some((w) => SORTS[one(w)] === g.kind);
+          const doubt = !is && !byName.length && !rest.some((w) => CHANGED.has(w)) && left.some((w) => SORTS[one(w)] === g.kind && (g.kind !== 'event' || ANY_EVENT.has(one(w))));
           return { ids: [g.id], ops: [op(g)], sure: true, ...(doubt && { doubt }) };
         }
         return { ids: all.map((x) => x.id), by: Object.fromEntries(all.map((x) => [x.id, [op(x)]])), sure: true };
@@ -394,6 +394,8 @@ const DONE_IT = /^(?:(?:(?:that|this|it)(?:'s| is| has been| was)? |i(?:'m| am) 
 const SKIP_IT = /^(?:(?:skip|leave out|drop) (?:it|that|this)(?: one| step)?|leave (?:it|that) out|(?:i|we) (?:don't|do not|won't) (?:need|have|want) (?:that|it|this|to(?: do (?:that|it))?)|(?:that|it)(?:'s| is) not (?:needed|necessary))$/i;
 const NOT_NOW = /^(?:(?:i|we) (?:can't|cannot|can not|won't|couldn't|don't have time)(?: (?:do|manage|make|get to|for))?(?: (?:that|it|this))?(?: (?:today|now|right now|yet|this (?:morning|afternoon|evening)))|(?:do|move|put) (?:that|it) (?:off|(?:to|until|till) tomorrow|tomorrow)|not (?:today|now))(?: (?:please|sorry))?$/i;
 const MONTH_ONLY = /^(?:(?:to|in|until|till|into) )?(?:next |this )?(?:january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+/** What any celebration can be called: a wedding is not somebody's birthday. */
+const ANY_EVENT = new Set('party event celebration dinner day'.split(' '));
 const CHANGED = new Set('now moved instead actually postponed pushed brought changed rescheduled delayed later earlier set move change shift put'.split(' '));
 /** “The flight is one day later”, “a week earlier”, “it’s been put back two weeks”. */
 const SHIFTED = new RegExp(`^(?:(?:the |my |our )?(?:(\\p{L}+)(?: (?:is|was|leaves|starts|has been|got|has|goes|been|moved|put back|pushed back|postponed|delayed|by|now))+|we(?:'re| are)? (?:leave|leaving|go|going|fly|flying)|it(?:'s| is| was| has been| got)?(?: (?:moved|put back|pushed back|postponed|delayed|by|been))*|make it|let's go) )?(\\d{1,2}|a|an|one|two|three|four|five|six) (days?|weeks?) (later|earlier|sooner|after|before)(?: than (?:planned|that))?(?: now)?$`, 'iu');
