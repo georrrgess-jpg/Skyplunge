@@ -44,7 +44,7 @@ module.exports = (ctx) => {
     const all = deeds.cards(was, now, nameOf);
     if (!all.length) return;
     const label = all.length > 2 ? `put those ${all.length} cards back` : all.map((c) => c.label).join(' and ');
-    last.push({ label, back: async () => deeds.turnCards(cards().store, all), again: async () => deeds.turnCards(cards().store, all, true) });
+    last.push({ label, adds: all.length === 1 && !!all[0].adds, back: async () => deeds.turnCards(cards().store, all), again: async () => deeds.turnCards(cards().store, all, true) });
   };
   // --- the task list ----------------------------------------------------------------------------
   const nameTask = (t) => {
@@ -127,6 +127,9 @@ module.exports = (ctx) => {
     };
   };
 
+  const typed = () => void (mine() && last.push({ keys: true })); // dictated: the program in front takes that back
+  talk.on('wrote', typed);
+
   // --- what was done at once ----------------------------------------------------------------------
   talk.on('instant', ({ text, steps = [] } = {}) => {
     if (!steps.length || turning || steps.every((s) => s.answer || s.kind === 'nothing')) return; // he only told them something
@@ -201,6 +204,17 @@ module.exports = (ctx) => {
       }
     }
     if (d.there !== undefined) return { answer: await keys() };
+    if (want.kind === 'off') {
+      // This was a wish of its own, so "undo that" after it puts the thing back on the list.
+      const [e] = d.back, told = await take(d.back), put = e.label.replace(/^take (.+) off (.+?)$/, 'put $1 back on $2');
+      last.push({ label: put, back: async () => {
+        if ((await e.again()) !== 'Done again.') return 'You’ve changed that since, so I left it.';
+        e.gone = false; // it is there again, and the next to be taken back
+        if (!last.own.includes(e)) last.own.push(e);
+        return `Okay, ${put.replace(/^put (.+) back on (.+)$/, '$1 back on $2')}.`;
+      }, again: () => e.back() });
+      return { answer: told };
+    }
     const n = d.back.length, few = want.kind === 'n' && n < want.n ? ` That was all I did${n === 1 ? '' : ` in the last few minutes`}.` : '';
     if (!d.ask) return { answer: `${await take(d.back)}${few}` };
     const what = n > 1 ? d.back.slice(0, 4).map((e) => e.label).join('; ') + (n > 4 ? `; and ${n - 4} more` : '') : d.back[0].label;
@@ -245,5 +259,5 @@ module.exports = (ctx) => {
   });
   setTimeout(() => (hook(), watchMemory()), 0);
 
-  return { last, note: (e) => last.push(e) };
+  return { last, typed, note: (e) => last.push(e) };
 };

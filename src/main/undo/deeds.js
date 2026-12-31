@@ -33,7 +33,7 @@ function told(o, w, name) {
     const a = o.data.items, b = w.data.items, more = texts(b.filter((i) => !a.some((x) => x.id === i.id))), less = texts(a.filter((i) => !b.some((x) => x.id === i.id)));
     const ticked = texts(b.filter((i) => i.done && a.some((x) => x.id === i.id && !x.done))), open = texts(b.filter((i) => !i.done && a.some((x) => x.id === i.id && x.done)));
     const word = b.find((i) => a.some((x) => x.id === i.id && x.text !== i.text));
-    if (more.length && !less.length) return { label: `take ${some(more)} off ${name}`, told: `Took ${some(more)} off ${name}.` };
+    if (more.length && !less.length) return { adds: true, label: `take ${some(more)} off ${name}`, told: `Took ${some(more)} off ${name}.` };
     if (less.length && !more.length) return { label: `put ${some(less)} back on ${name}`, told: `${cap(some(less))} ${are(less)} back on ${name}.` };
     if (ticked.length) return { label: `untick ${some(ticked)}`, told: `${cap(some(ticked))} ${are(ticked)} open again on ${name}.` };
     if (open.length) return { label: `tick ${some(open)} again`, told: `${cap(some(open))} ${are(open)} ticked again on ${name}.` };

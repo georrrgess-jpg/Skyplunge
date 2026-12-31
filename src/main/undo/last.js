@@ -13,17 +13,19 @@ const THAT = /^(?:(?:no|oh no|oops|whoops|wait|sorry|hmm)[ ,]+)?(?:(?:undo|rever
 const BACK = /^(?:(?:no|oh no|oops|whoops|wait|sorry)[ ,]+)?(?:put|bring|change|get) (?:it|that|them|those) back(?: (?:the way|how|where|like|as|to how|to where) (?:it|they|that) (?:was|were)(?: before)?)?$/i;
 const MINE = /^(?:(?:undo|reverse|revert|take back) (?:the last thing (?:that )?you(?:'ve)? (?:just )?(?:did|done|changed|made)|your last (?:action|change|step|thing)|(?:what|that thing) you(?:'ve)? (?:just )?(?:did|done))|take (?:what you (?:just )?did|your last (?:change|step)) back)$/i;
 const MORE = /^(?:and )?(?:(?:undo |take back )?(?:the one before(?: that)?|the (?:one|thing) before (?:that|it)|one more(?: back)?|another one)(?: too| as well)?|again|once more|one more time|keep going)$/i;
+const OFF = /^(?:(?:no|oh no|oops|wait|sorry)[ ,]+)?(?:(?:delete|remove|drop|scrap|cross) (?:it|that|them|those)(?: off)?|(?:take|get|cross) (?:it|that|them|those) (?:off|out|away)(?: (?:the list|there))?)(?: again| please| then)*$/i;
 const REDO = /^(?:redo(?: (?:that|it|this))?|(?:no[ ,]+)?(?:put|bring) (?:it|that) back(?: again)?|undo (?:the|that) undo|(?:no[ ,]+)?do (?:it|that) again|(?:no[ ,]+)?i (?:did )?want(?:ed)? (?:it|that)(?: after all)?)$/i;
 const THERE = /^undo (?:(?:that|it|this|the last (?:thing|change|edit|step)|what i (?:just )?(?:did|typed|wrote)|my (?:last )?(?:change|edit|typing))? ?)?(?:in|on) (?:the |my |this )?(.{2,40})$/i;
 const TYPING = /^undo (?:my (?:last )?(?:typing|sentence|words?|paragraph)|what i (?:just )?(?:typed|wrote))$/i;
 
-/** @returns { kind: 'that' | 'back' | 'mine' | 'more' | 'redo' | 'there' | 'n' | 'n?', n, place } or null */
+/** @returns { kind: 'that' | 'off' | 'back' | 'mine' | 'more' | 'redo' | 'there' | 'n' | 'n?', n, place } or null */
 function wish(text) {
   const t = plain(text);
   if (!t || t.length > 90) return null;
   if (THAT.test(t)) return { kind: 'that', n: 1 };
   if (MINE.test(t)) return { kind: 'mine', n: 1 };
   if (BACK.test(t)) return { kind: 'back', n: 1 };
+  if (OFF.test(t)) return { kind: 'off', n: 1 };
   if (MORE.test(t)) return { kind: 'more', n: 1 };
   if (REDO.test(t)) return { kind: 'redo', n: 1 };
   if (TYPING.test(t)) return { kind: 'there', place: '' };
@@ -41,7 +43,7 @@ function wish(text) {
 class Last {
   /**
    * @param deps { now, request() the number of the request that is being answered, others() → more entries, kept elsewhere }
-   * An entry: { at, request, label: "take milk off your shopping list", back() → what he says, again() likewise or null,
+   * An entry: { at, request, label: "take milk off your shopping list", back() → what he says, again() likewise or null, adds: it put something on a list,
    *   only: what to say when there is nothing in it to take back, keys: it was done in the program in front, closed: nobody can take it back }
    */
   constructor({ now = Date.now, request = () => 0, others = () => [] } = {}) {
@@ -76,6 +78,11 @@ function decide(want, last, { typedAt = 0, writing = false } = {}) {
   // Straight after an undo, "put it back" is about that.
   if (want.kind === 'redo' || (want.kind === 'back' && chain)) return chain && last.undone.entry.again ? { again: last.undone.entry } : null;
   if (want.kind === 'more' && !chain) return null;
+  // "Delete it", said of the eggs that were put on the list a moment ago, is not about the whole list.
+  if (want.kind === 'off') {
+    const [e] = last.all(SOON_MS);
+    return e?.adds && !chain && last.since(e) <= 1 && !(writing && typedAt > e.at + 1500) ? { back: [e], ask: '' } : null;
+  }
   const all = last.all(want.kind === 'mine' || want.sure ? OWN_MS : LATELY_MS), [top] = all;
   // All of his is taken back, and what they wrote themselves is not to go next.
   if (!top && chain && !(writing && typedAt > last.undone.at + 1500)) return { tell: 'There’s nothing before that, from me.' };

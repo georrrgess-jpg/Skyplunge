@@ -127,3 +127,18 @@ test('the words for it', () => {
   last.push({ keys: true });
   assert.equal(decide(wish('undo that'), last), null, 'he typed there himself, so ctrl+z is right');
 });
+
+test('"delete it" is about the eggs that were just put on the list, and not about the list', async (t) => {
+  const b = await everyone(t), lists = () => b.widgets.inside.store.items.filter((w) => w.kind === 'list').map((w) => w.data.items.map((i) => i.text));
+  const say = async (text) => { const r = await b.route(text, { spoken: true, direct: 'spoken' }); await sleep(5); return r.said; };
+  await say('add milk to my shopping list');
+  await say('add eggs to my shopping list');
+  assert.match(await say('delete it'), /Took eggs off/);
+  assert.deepEqual(lists(), [['Milk']]);
+  assert.match(await say('undo that'), /eggs back on your shopping list/);
+  assert.deepEqual(lists(), [['Milk', 'Eggs']]);
+  // Later on, or about a list as a whole, it goes on being the list.
+  await say('what time is it');
+  await say('delete the shopping list');
+  assert.deepEqual(lists(), []);
+});

@@ -13,9 +13,10 @@ const name = (s) => s.trim().replace(/^(?:the same |same )?(?:for|to|in|near) /i
  *   { kind: 'picture' } | { kind: 'file', asked } | { kind: 'event', name } | { kind: 'switch', what, on }, or null
  *   { kind: 'open', from: the program that was in front }; { kind: 'timer' } a timer that was just set
  * @param answered { kind, text } the question he has just answered himself, or null
+ * @param program (name) → whether that is a program or a site: "and Word" opens it
  * @returns sentences to try, best first
  */
-function again(text, { last = null, answered = null } = {}) {
+function again(text, { last = null, answered = null, program = () => false } = {}) {
   const t = plain(text), s = t.replace(/^(?:(?:no|nope|oh|wait|actually|sorry)[\s,.]+)+/i, ''), out = [];
   if (!t || t.length > 90) return out;
   let m;
@@ -42,7 +43,7 @@ function again(text, { last = null, answered = null } = {}) {
       const kind = /^(?!.*\b(?:in|at|to|from|near)\b)[^\s].* (tutorials?|recipes?|reviews?|lessons?|songs?|music|trailers?|courses?|tips|ideas|instructions|prices?|jobs|images|videos)$/i.exec(q), what = other[1].replace(/^(?:some |the )/i, '');
       out.push(go(kind && !new RegExp(`\\b${kind[1]}\\b`, 'i').test(what) ? `${what} ${kind[1]}` : what));
     }
-    if (m) out.push(go(w ? `${w[1]} ${w[2]} ${name(m[1])}` : `${q} ${name(m[1])}`));
+    if (m && !program(name(m[1]))) out.push(go(w ? `${w[1]} ${w[2]} ${name(m[1])}` : `${q} ${name(m[1])}`));
     if (/^(?:and |just |now )*(?:show me |i want |give me |only |as |the )*(?:pictures?|images?|photos?)(?: (?:of (?:it|that|them)|instead|only|please|then))*$/i.test(s)) out.push(`search for pictures of ${q}`);
     if (/^(?:and |just |now )*(?:show me |i want |give me |only |as |the )*(?:videos?|clips?)(?: (?:of (?:it|that|them)|instead|only|about (?:it|that)))*$/i.test(s)) out.push(`search youtube for ${q}`);
   }

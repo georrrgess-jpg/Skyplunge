@@ -7,12 +7,13 @@ const { again, instantly, switched } = require('../hand/again');
 const { HandSkill, ChoiceSkill } = require('../hand/skill');
 const { told } = require('../hand/told');
 const { zoneOf } = require('../facts');
+const { siteFor } = require('../local');
 
 // "This" and "here" are mostly what they are looking at, which he sees for himself.
 const POINTS = /\b(?:it|that|them|those|the (?:first|second|third|last|other|same|earlier|later)(?: one)?|that one)\b/i;
 
 module.exports = (ctx) => {
-  const { talk } = ctx, tasks = () => ctx.parts.tasks?.inside, cards = () => ctx.parts.widgets?.inside;
+  const { talk, agent } = ctx, tasks = () => ctx.parts.tasks?.inside, cards = () => ctx.parts.widgets?.inside;
   // What was put in line by Bob himself, perhaps after reading a page, is not the user's word.
   const own = () => !talk.jobs?.starting || talk.jobs.starting.said;
   const request = () => talk.request || 0;
@@ -100,7 +101,7 @@ module.exports = (ctx) => {
   talk.use(skill);
   /** Half a sentence written out in full, see ../hand/again.js. For readAs() of the session. */
   talk.onHand = (text) => {
-    const now = switched(text), all = again(text, { last: before(), answered: talk.answered && talk.answered.request === request() ? talk.answered : null });
+    const now = switched(text), all = again(text, { last: before(), program: (name) => !!(siteFor(name) || ctx.apps?.find?.(name, 90) || agent?.apps?.find?.(name, 90)), answered: talk.answered && talk.answered.request === request() ? talk.answered : null });
     inFront = front();
     if (now) turned = { ...now, at: Date.now(), request: request() + 1 };
     return all;
@@ -112,7 +113,6 @@ module.exports = (ctx) => {
   }
   // What goes to the model after all, and points back: one line of what "it" may be. Nothing of it otherwise.
   // The marks around it say that others may have written it, as with the subject of a mail.
-  const { agent } = ctx;
   if (agent?.send) {
     const send = agent.send.bind(agent);
     agent.send = (text, ...more) => {

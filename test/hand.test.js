@@ -243,3 +243,22 @@ test('a reminder whose times he only half understood is not set to one of them',
   fresh();
   assert.match(await say('remind me at 5 to take the 6:30 train'), /at 5 PM to take the 6:30 train/);
 });
+
+test('what only sounds like more of it is left alone', async (t) => {
+  const { say, fresh, things, store } = await ready(t);
+  for (const text of ['add salt to the recipe', 'add Tom to the call', 'add borders', 'add a page number']) {
+    fresh();
+    await say('add stamps to my shopping list');
+    assert.equal(await say(text), 'MODEL', text);
+    assert.deepEqual(things().map((i) => i.text), ['Stamps'], text);
+  }
+  for (const text of ['add a signature to it', 'also write a letter to my landlord']) {
+    fresh();
+    await say('sticky note: buy glue');
+    assert.equal(await say(text), 'MODEL', text);
+    assert.equal(store.items.find((w) => w.kind === 'note').data.text, 'Buy glue', text);
+  }
+  const last = { kind: 'search', query: 'cheap flights to Rome', where: 'google' };
+  assert.deepEqual(again('and Word', { last, program: (n) => n === 'Word' }), []);
+  assert.equal(again('and Milan', { last, program: (n) => n === 'Word' })[0], 'google cheap flights to Milan');
+});

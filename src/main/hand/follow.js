@@ -202,7 +202,7 @@ function follow(text, c) {
     // "And mozzarella too", "put coffee on there as well", "oh and eggs", "don't forget the bin bags"
     const soon = c.now() - now.at < 2 * 60e3;
     m = /^(?:add|put|stick|write|throw|pop|get) (.+?) (?:on|to|onto|in|down)(?: (?:there|it|that|this|the list))?(?: as well| too| also)*$/i.exec(s);
-    const added = m || (soon && (/^(?:(?:oh|ah|and|also),? )*don't forget (?:the |some )?(.+)$/i.exec(s) || /^(?:(?:oh|ah),? )?(?:and|plus|also)(?: also)? (?:some |the )?(.+)$/i.exec(t) || /^(?:we|i) (?:also|still) need (?:some )?(.+)$/i.exec(s) || (ALSO.test(s) && /^(?:add )?(.+)$/i.exec(s)) || (c.now() - now.at < 60e3 && hand.latest()?.id === now.id && !PROGRAM.test(s) && /^add (?!(?:it|that|this|them|these|those|me|my|your|an?|the|another|one|two|up|in|on|to)\b)((?:[\p{L}'-]+,? ?){1,5})$/iu.exec(s))));
+    const added = m || (soon && (/^(?:(?:oh|ah|and|also),? )*don't forget (?:the |some )?(.+)$/i.exec(s) || /^(?:(?:oh|ah),? )?(?:and|plus|also)(?: also)? (?:some |the )?(.+)$/i.exec(t) || /^(?:we|i) (?:also|still) need (?:some )?(.+)$/i.exec(s) || (ALSO.test(s) && /^(?:add )?(.+)$/i.exec(s)) || (c.now() - now.at < 60e3 && hand.latest()?.id === now.id && !PROGRAM.test(s) && !/ (?:to|into|onto|in|on|from|at|under|after|before|over|of) /i.test(s) && /^add (?!(?:it|that|this|them|these|those|me|my|your|an?|the|another|one|two|up|in|on|to)\b)((?:[\p{L}'-]+,? ?){1,5})$/iu.exec(s))));
     if (added) {
       const what = added[1].replace(ALSO, '').replace(ALSO, '').trim(), texts = thing(what, c, now) && answers(what);
       if (texts?.length) return { run: () => now.can.more(texts) };
@@ -219,7 +219,7 @@ function follow(text, c) {
     }
     // "Add his number 555 to it", "also write bring cash"
     m = near1?.kind === 'note' && (/^(?:add|put|write|jot down|stick) (.{2,120}?) (?:to|on|onto|in) (?:it|that|there|the note|my note|that note)(?: too| as well)?$/i.exec(s) || /^(?:and )?(?:also |then )+(?:write|add|put|note)(?: down| on it| there)? (.{2,120})$/i.exec(s));
-    if (m) return { run: () => near1.can.more([m[1]]) };
+    if (m && !/^(?:an?|some|any|all|more|the|this|that|these|those|it)\b/i.test(m[1])) return { run: () => near1.can.more([m[1]]) }; // "a signature" is nothing they dictate
     m = /^(?:what does (?:the|my|that) note say|read (?:me )?(?:the|my|that) note|what(?:'s| is) on (?:the|my) note)$/i.exec(s);
     if (m && note) return { first: !!note.open, run: () => note.can.ask() };
     const near2 = hand.latest(), swap = near2?.kind === 'note' && change(s);
