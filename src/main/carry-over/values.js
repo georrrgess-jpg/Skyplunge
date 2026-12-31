@@ -544,7 +544,12 @@ function one(source, near, { lines, text } = linesIn(source)) {
   // "Dana Fox" right above her address is whose it is.
   if (!['invoice', 'receipt'].includes(what) && !values.some((v) => ['person', 'first', 'last'].includes(v.role))) {
     const mails = values.filter((v) => v.type === 'mail'), above = mails.length === 1 && lines[lines.findIndex((l) => l.n === mails[0].n) - 1], name = above ? above.text.trim().replace(/[,;.]$/, '') : '';
+    // On a business card the name is at the top, and the address for mail says that it is hers.
+    const card = !isName(name) && mails.length === 1 && lines.length <= 14 && lines.find((l) => isName(l.text.trim()) && fold(l.text).split(' ').some((w) => w.length > 2 && mails[0].value.split('@')[0].split(/[._+-]/).includes(w))), firm = card && papers.vendorOf(text);
     if (name && isName(name)) values.push(make(above, 'name', 'person', '', name, name, { proof: ['one-reading', 'mail'] }));
+    else if (card) values.push(make(card, 'name', 'person', '', card.text, flat(card.text), { proof: ['one-reading', 'mail'] }));
+    const at = firm && lines.find((l) => l.text.includes(firm));
+    if (at && !values.some((v) => ['company', 'vendor'].includes(v.role))) values.push(make(at, 'name', 'company', '', firmIn(at.text.trim()), firmIn(at.text.trim()), { proof: ['paper'] }));
   }
   if (!['invoice', 'receipt'].includes(what) && !values.some((v) => ['person', 'first', 'last', 'customer'].includes(v.role))) {
     const [home, other] = places.filter((v) => v.role === 'street'), above = home && !other && lines[home.n - 1], name = above?.text.trim() || '';
@@ -567,8 +572,10 @@ const TWO_FIRMS = 'More than one firm stands on it, and nothing says which one s
 function whose(values, places, lines) {
   const at = values.findIndex((v) => v.role === 'vendor' && !v.label), old = values[at];
   if (!old) return;
-  const { names, sure } = Paper.senderOf(lines, [...values, ...places].filter((v) => v.role === 'customer' && v.value).map((v) => v.value)), [best] = names;
+  const customers = [...values, ...places].filter((v) => v.role === 'customer' && v.value).map((v) => v.value), { names, sure } = Paper.senderOf(lines, customers), [best] = names;
   const same = (a, b) => vendorKey(a) === vendorKey(b);
+  // The one it is billed to stands at the top, and the firm below its sums.
+  if (old.doubt && customers.some((c) => same(c, old.value))) return void values.splice(at, 1, ...(best ? [make(best.line, 'name', 'vendor', '', best.name, best.name, { doubt: sure ? '' : 'Nothing says for certain that it is the sender.', proof: sure ? ['paper'] : [] })] : []));
   if (!best) return;
   if (names.length < 2) {
     // It stands at the top, and its own numbers or its site speak for it.
@@ -704,9 +711,9 @@ function sentences(lines) {
   let open = null;
   for (const l of lines) {
     if (l.table !== undefined) { out.push(l); continue; }
-    const t = l.text.trim(), goesOn = open && !GREETING.test(open.text) && !/[.!?:;]$/.test(open.text) && (/^[\p{Ll}\d(]/u.test(t) || open.text.length > 55) && (dates.all(t)[0]?.at !== 0 || AWAITS.test(open.text)) && !/^(?:[-*•·–]|\d{1,2}[.)])\s/.test(t) && pieces(l.text).length === 1 && open.where === l.where && open.plain;
+    const t = l.text.trim(), goesOn = open && !GREETING.test(open.text) && !/[.!?:;]$/.test(open.text) && (/^[\p{Ll}\d(]/u.test(t) || open.text.length > 55) && !(open.dated && STREETS.some((s) => s.test(t.split(/\s*[,;]/)[0]))) && (dates.all(t)[0]?.at !== 0 || AWAITS.test(open.text)) && !/^(?:[-*•·–]|\d{1,2}[.)])\s/.test(t) && pieces(l.text).length === 1 && open.where === l.where && open.plain;
     if (goesOn) open.text += ` ${t}`;
-    else out.push((open = { text: t, where: l.where, n: l.n, plain: pieces(l.text).length === 1 }));
+    else out.push((open = { text: t, where: l.where, n: l.n, plain: pieces(l.text).length === 1, dated: dates.all(t).length > 0 }));
   }
   return out.flatMap((l) => (l.table !== undefined ? [l] : l.text.split(/(?<=\p{L}{3}[.!?]|\d{4}[.!?]|\d\d:\d\d[.!?])\s+(?=\p{Lu})/u).map((text) => ({ ...l, text }))));
 }
