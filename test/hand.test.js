@@ -213,11 +213,13 @@ test('a sentence that points back and goes to the model takes one short line alo
   await b.talk.submit('add basil to my shopping list');
   await sleep(20);
   for (const text of ['write a poem about spring', 'mail it to Ana']) {
+    b.script.push({ text: 'done ok\n' });
     b.agent.send(text);
-    b.talk.stopEverything();
-    await sleep(20);
+    for (let i = 0; i < 100 && (b.agent.running || i < 5); i++) await sleep(20);
   }
   assert.equal(newest().length, 1);
+  assert.match(newest()[0], /<<<\n[^]+\n>>>$/); // what others may have written, see outside.js
+  assert.match(JSON.stringify(b.requests.at(-1)?.input || ''), /Newest things of theirs/);
   assert.ok(newest()[0].length < 340 && /list "Shopping list"/.test(newest()[0]), newest()[0]);
 });
 
