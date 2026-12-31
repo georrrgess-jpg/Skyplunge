@@ -45,6 +45,9 @@ function trend(xs, ys) {
 
 // --- For PowerPoint ----------------------------------------------------------------------------------------------------------
 const letter = (i) => String.fromCharCode(65 + i);
+/** How many decimals a number has, at most two. */
+const needs = (v) => Math.min(2, (/\.(\d+)$/.exec(String(Math.round(v * 100) / 100))?.[1] || '').length);
+
 /** @param clr writes a colour, see ./pptx.js  @returns { xml, book } */
 function chartXml(e, clr) {
   const p = plan(e), { cats, names, series } = e, rows = cats.length, xs = e.xy ? cats.map((c) => Number(String(c).replace(',', '.'))) : null, fill = (c) => `<a:solidFill>${clr(c)}</a:solidFill>`, stroke = (c, w) => `<a:ln w="${Math.round(w * 12700)}" cap="rnd">${fill(c)}<a:round/></a:ln>`, none = '<a:ln><a:noFill/></a:ln>';
@@ -52,6 +55,8 @@ function chartXml(e, clr) {
   const flags = (val, cat = 0, pct = 0) => `<c:showLegendKey val="0"/><c:showVal val="${val}"/><c:showCatName val="${cat}"/><c:showSerName val="0"/><c:showPercent val="${pct}"/><c:showBubbleSize val="0"/>`;
   const strings = (ref, all) => `<c:strRef><c:f>${ref}</c:f><c:strCache><c:ptCount val="${all.length}"/>${all.map((t, i) => `<c:pt idx="${i}"><c:v>${esc(t)}</c:v></c:pt>`).join('')}</c:strCache></c:strRef>`;
   const numbers = (ref, all) => `<c:numRef><c:f>${ref}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${all.length}"/>${all.map((v, i) => (v === null || Number.isNaN(v) ? '' : `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`)).join('')}</c:numCache></c:numRef>`;
+  // Where only the ends of a line are named, each has the decimals that it needs: "100 mg" at the start and "12.5 mg" at the end.
+  const own = (v) => `<c:numFmt formatCode="${esc(p.code.replace(/0\.0+/, (z) => (needs(v) ? z.slice(0, 2 + needs(v)) : '0')))}" sourceLinked="0"/><c:spPr><a:noFill/>${none}</c:spPr>`;
   const format = `<c:numFmt formatCode="${esc(p.code)}" sourceLinked="0"/><c:spPr><a:noFill/>${none}</c:spPr>`;
   const ser = series.map((v, i) => {
     const c = p.ofSeries[i], look = p.lines ? `<c:spPr>${stroke(c, i === e.mark || p.n === 1 ? 3.5 : 2.5)}</c:spPr>` : e.xy ? `<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>` : p.round ? '' : `<c:spPr>${fill(p.kind === 'area' ? { ...c, alpha: c.alpha * (p.n > 1 ? 0.92 : 0.85) } : c)}${none}</c:spPr>`;
@@ -61,7 +66,7 @@ function chartXml(e, clr) {
     if (p.kind === 'pie') labels = `<c:dLbls>${format}${words(e.c.ink, e.size)}<c:dLblPos val="outEnd"/>${flags(1, 1)}<c:separator>\n</c:separator><c:showLeaderLines val="0"/></c:dLbls>`;
     else if (p.kind === 'doughnut') labels = `<c:dLbls>${p.ofPoint.map((q, k) => `<c:dLbl><c:idx val="${k}"/>${format}${words(over(e, q), e.size, 1)}${flags(1)}</c:dLbl>`).join('')}${format}${words(e.c.ink)}${flags(1)}<c:showLeaderLines val="0"/></c:dLbls>`;
     else if (p.labels) labels = `<c:dLbls>${format}${words(p.stacked ? over(e, c) : e.c.ink, e.size, p.stacked ? 0 : 1)}<c:dLblPos val="${p.stacked ? 'ctr' : 'outEnd'}"/>${flags(1)}</c:dLbls>`;
-    else if (p.ends) { const last = v.findLastIndex((x) => x !== null), first = v.findIndex((x) => x !== null); labels = `<c:dLbls>${[...new Set(p.begin ? [first, last] : [last])].sort((a, b) => a - b).map((k) => `<c:dLbl><c:idx val="${k}"/>${format}${words(c.alpha < 1 ? e.c.soft : c, e.size, 1)}<c:dLblPos val="t"/>${flags(1)}</c:dLbl>`).join('')}${flags(0)}</c:dLbls>`; }
+    else if (p.ends) { const last = v.findLastIndex((x) => x !== null), first = v.findIndex((x) => x !== null); labels = `<c:dLbls>${[...new Set(p.begin ? [first, last] : [last])].sort((a, b) => a - b).map((k) => `<c:dLbl><c:idx val="${k}"/>${own(v[k])}${words(c.alpha < 1 ? e.c.soft : c, e.size, 1)}<c:dLblPos val="t"/>${flags(1)}</c:dLbl>`).join('')}${flags(0)}</c:dLbls>`; }
     const line = p.trend ? `<c:trendline><c:spPr>${stroke(e.c.a2, 2)}</c:spPr><c:trendlineType val="linear"/><c:dispRSqr val="0"/><c:dispEq val="0"/></c:trendline>` : '';
     const col = letter(i + 1), at = `$A$2:$A$${rows + 1}`, vals = `$${col}$2:$${col}$${rows + 1}`;
     return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx>${strings(`Sheet1!$${col}$1`, [names[i] || 'Value'])}</c:tx>${look}${p.bars ? '<c:invertIfNegative val="0"/>' : ''}${mark}${pts}${labels}${line}${e.xy ? `<c:xVal>${numbers(`Sheet1!${at}`, xs)}</c:xVal><c:yVal>${numbers(`Sheet1!${vals}`, v)}</c:yVal><c:smooth val="0"/>` : `<c:cat>${strings(`Sheet1!${at}`, cats)}</c:cat><c:val>${numbers(`Sheet1!${vals}`, v)}</c:val>${p.kind === 'line' ? '<c:smooth val="0"/>' : ''}`}</c:ser>`;
@@ -159,7 +164,7 @@ function chartSvg(e, css) {
     if (p.lines) out.push(`<path d="${d}" fill="none" stroke="${css(c)}" stroke-width="${k === e.mark || p.n === 1 ? 3.5 : 2.5}" stroke-linejoin="round" stroke-linecap="round"/>`);
     if (e.xy || e.cats.length <= 14) for (const q of there) out.push(`<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${e.xy && !p.lines ? 4.5 : 3.5}" fill="${css(c)}"/>`);
     if (p.trend) { const [m, b] = trend(xs, s), lo = Math.min(...xs), hi = Math.max(...xs), at = (x) => left + ((x - xt.from) / (xt.to - xt.from)) * (right - left); line(at(lo), Y(m * lo + b), at(hi), Y(m * hi + b), e.c.a2, 2); }
-    if (p.ends) for (const q of new Set(p.begin ? [there[0], there.at(-1)] : [there.at(-1)])) text(p.show(q[2]), q[0], q[1] - 9, { a: 'middle', c: c.alpha < 1 ? e.c.soft : c, b: true });
+    if (p.ends) for (const q of new Set(p.begin ? [there[0], there.at(-1)] : [there.at(-1)])) text(p.show(q[2], needs(q[2])), q[0], q[1] - 9, { a: 'middle', c: c.alpha < 1 ? e.c.soft : c, b: true });
   });
   line(left, e.xy ? bottom : zero, right, e.xy ? bottom : zero, { ...e.c.soft, alpha: 0.7 });
   return svg(e, out);

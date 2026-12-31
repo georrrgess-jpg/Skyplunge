@@ -1,13 +1,13 @@
 'use strict';
 // The strict look at a deck: what a designer sees at once and a ruler can prove. The deck is laid out once more from its source,
 // so that every box, size and colour is known. What only an eye and an ear can tell stands in the rubric.
-const { build } = require('../../craft/slides/deck');
+const { build, filled } = require('../../craft/slides/deck');
 const { plain } = require('../../craft/slides/source');
 const { contrast, mix } = require('../../craft/slides/themes');
 
 const TOPIC = /^(?:(?:the|our|a|an|die|der|das|unser[e]?|le|la|les|el|los|las)\s+)?(?:introduction|intro|overview|background|agenda|contents?|motivation|problem|solution|market|team|product|results?|findings|methods?|methodology|data|analysis|discussion|conclusions?|summary|outlook|costs?|numbers|figures|timeline|history|facts|advantages|disadvantages|pros and cons|next steps|goals?|status|einleitung|überblick|übersicht|hintergrund|inhalt|ergebnisse?|methoden?|methodik|fazit|zusammenfassung|ausblick|kosten|zahlen|geschichte|fakten|ziele?|vorteile|nachteile|vor- und nachteile|markt|lösung|introducción|resumen|resultados|conclusión|conclusiones|résultats|contexte|méthode)$/i;
 const FREE = new Set(['cover', 'section', 'agenda', 'team', 'sources', 'close', 'quote', 'picture', 'poster', 'plan', 'formula', 'quiz', 'statement']); // here a short title is right
-const QUIET = new Set(['foot', 'source', 'mark', 'axis', 'art', 'icon', 'small']);
+const QUIET = new Set(['foot', 'source', 'mark', 'axis', 'art', 'icon', 'small', 'credit']);
 const THANKS = /^(?:thank(?:s| you)\b.{0,30}|(?:any )?questions\??|vielen dank.{0,30}|danke.{0,30}|fragen\??|merci.{0,30}|(?:muchas )?gracias.{0,30}|the end)[!.?]*$/i;
 
 const count = (t) => plain(t).split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
@@ -42,8 +42,8 @@ function texts(s) {
 
 function measure({ request = '', source = '', made = null } = {}) {
   let deck;
-  try { deck = build(source, { allowed: `${request}\n${source}` }); } catch { return []; } // what does not build is told by the tool
-  const out = [], { slides, source: read } = deck, seen = { over: [], tiny: [], small: [], many: [], pale: [], out: [], meet: [], off: [], topic: [], long: [], source: [], label: [], points: [], empty: [], same: [] };
+  try { deck = made?.deck?.slides ? made.deck : build(source, { allowed: `${request}\n${source}` }); } catch { return []; } // what does not build is told by the tool
+  const out = [], { slides, source: read } = deck, seen = { over: [], tiny: [], small: [], many: [], pale: [], out: [], meet: [], off: [], topic: [], long: [], source: [], label: [], points: [], empty: [], same: [], half: [] };
   const poster = read[0]?.layout === 'poster', least = poster ? slides[0].W / 100 * 0.95 : 14;
   slides.forEach((s, i) => {
     const n = i + 1, d = read[i], all = texts(s), body = all.filter((t) => !QUIET.has(t.role) && t.role !== 'place');
@@ -54,12 +54,12 @@ function measure({ request = '', source = '', made = null } = {}) {
     const words = body.reduce((k, t) => k + count(t.text), 0);
     if (!poster && !['sources', 'table', 'code'].includes(d.layout) && words > (d.layout === 'plan' ? 85 : 65)) seen.many.push([n, words]);
     for (const t of all) {
-      if (t.e.t !== 'text' || t.role === 'art') continue;
+      if (t.e.t !== 'text' || t.role === 'art' || t.role === 'credit') continue;
       const back = under(s, t.e, t.at), c = t.e.color, front = mix(back, c.hex, c.alpha ?? 1);
       if (contrast(front, back) < (t.size >= 24 ? 2.9 : 4.4)) { seen.pale.push(n); break; }
     }
     if (s.all.some((e) => e.role !== 'art' && e.w !== undefined && !e.turn && (e.x < -1 || e.y < -1 || e.x + e.w > s.W + 1 || e.y + e.h > s.H + 1))) seen.out.push(n);
-    const boxes = all.filter((t) => t.e.t === 'text' && !t.e.turn && t.role !== 'mark').map((t) => ink(t.e)).concat(s.all.filter((e) => e.t === 'chart' || e.t === 'table'));
+    const boxes = all.filter((t) => t.e.t === 'text' && !t.e.turn && t.role !== 'mark' && t.role !== 'credit').map((t) => ink(t.e)).concat(s.all.filter((e) => e.t === 'chart' || e.t === 'table'));
     if (boxes.some((a, k) => boxes.slice(k + 1).some((b) => meet(a, b)))) seen.meet.push(n);
     // Two left edges that nearly agree look like a slip.
     const lefts = [...new Set(s.all.filter((e) => e.t === 'text' && e.align !== 'c' && e.align !== 'r' && !e.turn && e.role !== 'mark').map((e) => Math.round(e.x)))].sort((a, b) => a - b);
@@ -67,6 +67,7 @@ function measure({ request = '', source = '', made = null } = {}) {
     const title = plain(d.title || ''), t = s.all.find((e) => e.role === 'title');
     if (title && !FREE.has(d.layout) && (TOPIC.test(title.replace(/[:.!]$/, '')) || (count(title) <= 2 && !/[?!]$/.test(title)))) seen.topic.push(n);
     if (title.length > 80 || (t?.lines > 2 && !['cover', 'statement', 'close', 'quote', 'section'].includes(d.layout))) seen.long.push(n);
+    if (['points', 'columns', 'compare', 'figures', 'steps', 'timeline', 'plan', 'table', 'chart'].includes(d.layout) && filled(s) < 0.42) seen.half.push(n);
     const charts = d.layout === 'chart' ? [d] : [];
     if (charts.length && !d.source) seen.source.push(n);
     if (charts.length && d.rows.length > 1 && (!/pie|doughnut/.test(d.kind || '') && !d.unit && !d.y && d.rows[0].length < 3 && !plain(d.rows[0][1] || ''))) seen.label.push(n);
@@ -83,6 +84,7 @@ function measure({ request = '', source = '', made = null } = {}) {
   put(seen.small, `text under ${Math.round(least)} points`, 'Use fewer words or fewer items');
   if (seen.many.length) put(seen.many.map(([n]) => n), `${Math.max(...seen.many.map(([, w]) => w))} words are too many to read while somebody speaks`, 'Keep up to 30 words, the rest goes into notes:', seen.many.some(([, w]) => w > 90));
   put(seen.empty, 'nothing stands there but a title', 'Show the evidence, or make it a statement slide', true);
+  put(seen.half, 'half of the slide is empty', 'Give each point its reason or an example, or make it one large sentence', seen.half.length > 2);
   put(seen.topic, 'the title names only the topic', 'Say the message in a short sentence with a verb', seen.topic.length > Math.max(1, slides.length / 3));
   put(seen.long, 'the title is too long', 'Up to 9 words');
   put(seen.same, 'the title has been there before', 'Each slide has its own message');
@@ -114,7 +116,6 @@ function measure({ request = '', source = '', made = null } = {}) {
   const spoken = read.reduce((n, d) => n + count(d.notes || ''), 0), minutes = Number(/\b(\d{1,2})[- ]?min/i.exec(request)?.[1] || 0);
   if (/\bnotes?\b|\bnotizen\b/i.test(request) && !/\bnotes? (?:from|in|of|below|i|we)\b/i.test(request) && !spoken) whole('They asked for speaker notes, and there are none', 'Add notes: to each slide', true);
   else if (minutes && spoken > 60 && /note|speak|talk|say/i.test(request) && Math.abs(spoken / 130 - minutes) > minutes * 0.3) whole(`The notes last about ${Math.max(1, Math.round(spoken / 130))} minutes, they asked for ${minutes}`, `About ${minutes * 130} words in all`);
-  void made;
   return out;
 }
 

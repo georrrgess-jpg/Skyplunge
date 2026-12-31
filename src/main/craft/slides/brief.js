@@ -85,7 +85,7 @@ CHARTS. kind: column (few things, or steps in time), bar (long names, or a ranki
 The first column holds the names, each other one a series; figures bare or with the same unit; unit: %, €, km. mark: the row or series that the title speaks about, the rest turns grey. say: why it is so, not what can be seen. figure: the one number to remember.
 
 PICTURES
-- picture: describes a photograph ("A commuter speaking on a full train, seen from the side"); the slide keeps its place, and they put their own in. Only where something real has to be seen, at most on a third of the slides; say in "done" that they are waiting.
+- picture: what it shows, in a few plain words ("fox in snow", "night market in Hanoi"): the PC finds a free photograph, or draws it. "draw: bee" is always a drawing. For their own team, shop or product it keeps a place open. Only where something real has to be seen, at most on a third of the slides.
 - art: an abstract picture in the colours of the theme: tiles, peaks, waves, sea, rings, field, contours, arcs, blocks, net. For section, statement, points, close; the cover has one by itself.
 - icon: one plain word: clock, calendar, people, person, money, chart, growth, target, idea, book, school, science, health, leaf, water, fire, sun, home, city, food, car, train, plane, truck, phone, mail, globe, map, star, heart, check, warning, shield, lock, tool, gear, code, cloud, camera, music, chat, trophy, rocket. No animals.
 `;
@@ -95,6 +95,8 @@ const more = [
     when: /\bposters?\b|\bplakat|\ba[01]\b|\bconference\b|\bcongress\b|\bsymposium\b|\bexhibit|\bscience fair\b/i,
     text: `A POSTER is one slide "== poster": title, by, sub: institute, say: the finding in one sentence, 5 to 8 groups "# Heading" with text, "- " lines, figure: 2.1× | what, or rows with kind:, unit:, mark:, y:. source: funding, data. Among the lines about the deck, size: a1, a0, "a1 upright" or "a0 upright". The 30 words of a slide do not count here, but it is read from two metres: half as much text as in a paper.`,
   },
+  { when: /\b(?:animat\w*|transitions?|motion|moving|effects?|one (?:by|after) (?:one|another|the other)|step by step|fly in|fade)\b/i,
+    text: 'MOTION. The deck line motion: calm (a soft change of slides, always there without it), build (the parts of each slide come in one after another by themselves), press (one part for each press, for a speaker who explains as they go) or none.' },
   { // their own pictures and brand, and slides as pictures
     when: /\b(?:photos?|photographs?|pictures?|images?|logo|brand\w*|corporate|screenshots?|png|jpe?g|colou?rs?|instagram|carousel|export\w*)\b|\.(?:png|jpe?g)\b|#[0-9a-f]{6}\b/i,
     text: 'THEIR PICTURES. A path that they gave: picture: C:\\Pictures\\mill.jpg | what it shows. The line "options: pictures=yes" when they want each slide as a picture too.',

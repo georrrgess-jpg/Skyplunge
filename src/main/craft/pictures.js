@@ -43,6 +43,7 @@ function thing(text, { people = false } = {}) {
   for (let i = 0; i < all.length; i++) {
     const two = readItem(`${all[i]}${all[i + 1] || ''}`).name, one = BREEDS[all[i]] || readItem(all[i]).name, box = boxes();
     const name = all[i + 1] && Object.hasOwn(box, two) ? two : one;
+    if (name === 'bowl' && all[i + 1] === 'of' && !/^(?:fruits?|apples?|oranges?|cherries|grapes|berries)$/.test(all[i + 2] || '')) continue; // the drawing is one of fruit, and that is no soup
     if (!Object.hasOwn(box, name) || NOT_ALONE.has(name) || (!people && (PEOPLE.test(name) || PEOPLE.test(all[i])))) continue;
     // "a dog park", "a coffee table": the thing itself is the word behind it.
     const next = name === one && all[i + 1] ? readItem(all[i + 1]).name : '';
@@ -86,7 +87,9 @@ function instead(words, size = {}) {
   const flat = (size.w || 16) / (size.h || 9), land = SEA.test(text) ? 'sea 62' : TOWN.test(text) ? 'city 66 | street 80' : HIGH.test(text) ? 'mountains 56 | hills 68 | ground 76' : GREEN.test(text) ? 'hills 60 | ground 70 | grass 82' : time === 'winter' ? 'mountains 56 | ground 70 #eef4fb' : t?.name === 'lighthouse' ? 'sea 62' : time === 'sunset' && t && OUT.test(t.name) ? 'hills 62 | ground 74' : '';
   if (t && !/^(?:sea|city)$/.test(t.name)) {
     const [, , w, h] = boxes()[t.name], fits = Math.min(62, (62 * flat * 100) / ((w / h) * 100)), dry = /^(?:whale|boat|fish|shark|dolphin|octopus|jellyfish|seahorse|seal|seaturtle|submarine|mermaid)$/.test(t.name);
-    return scene(dry ? `${sky} | sea 56 | ${t.name} 50 84 ${Math.round(fits)}` : land ? `${sky} | ${land} | ${t.name} 50 90 ${Math.round(fits)}` : `paper ${paper} | circle 50 50 38 ${spot} | ${t.name} 50 82 ${Math.round(fits)}`, size);
+    // On nothing: in the middle of a round field, as large as that allows. The box says where it lies when it is drawn 60 high at 84.
+    const [, top, , tall] = boxes()[t.name], r = 40 * Math.min(1, flat), k = (1.42 * r) / Math.max(w, tall), foot = 50 + (tall * k) / 2 - (top + tall - 84) * k;
+    return scene(dry ? `${sky} | sea 56 | ${t.name} 50 84 ${Math.round(fits)}` : land ? `${sky} | ${land} | ${t.name} 50 90 ${Math.round(fits)}` : `paper ${paper} | circle 50 50 ${r.toFixed(1)} ${spot} | ${t.name} 50 ${foot.toFixed(1)} ${(60 * k).toFixed(1)}`, size);
   }
   return land || NIGHT.test(text) || EVENING.test(text) ? scene(`${sky} | ${land || 'mountains 60 | hills 74'}${GREEN.test(text) ? ' | scatter 7 tree 5 74 90 14 22' : HIGH.test(text) ? ' | scatter 9 pine 4 78 92 14 20' : SEA.test(text) ? ' | boat 34 74 14' : ''}`, size) : null;
 }
@@ -132,7 +135,7 @@ function meant(line) {
  */
 async function gather(places, { ctx, ask, signal, step = () => {}, inputs = [], dir = '', paper = '', spot = '' } = {}) {
   const got = [], tells = [], taken = new Set();
-  let may = null, failed = 0;
+  let may = null, failed = 0, without = 0;
   const allowed = async () => (may ??= ctx?.parts?.refs?.inside && ctx.settings?.get?.('offline') !== true ? (ask ? !!(await ask(QUESTION, { key: 'photos' })) : false) : false);
   for (const p of places) {
     const { how, what } = meant(p.line), size = { w: p.w || 16, h: p.h || 9, paper, spot };
@@ -143,11 +146,12 @@ async function gather(places, { ctx, ask, signal, step = () => {}, inputs = [], 
       if (!one) tells.push(`I couldn’t find ${path.basename(what)}, so I drew something for its place.`);
     } else if (how === 'draw') one = drawn(what) || instead(what, size);
     else if (how === 'scene') one = scene(what, size) || instead(what, size);
-    else if (await allowed()) { step(`Looking for a photo: ${what}`); one = await photo(what, { ctx, signal, wide: size.w >= size.h, taken }); if (!one) failed++; }
+    else if (await allowed()) { step(`Looking for a photo: ${what}`); one = await photo(what, { ctx, signal, wide: size.w >= size.h, taken }); if (!one) failed++; } else without++;
     if (!one) one = (p.alone && drawn(what)) || instead(what, size);
     got.push(one && { ...one, drawn: !!one.svg });
   }
   if (failed) tells.push(failed === 1 ? 'I found no good photo for one place, so there is a drawing instead.' : `I found no good photo for ${failed} places, so there are drawings instead.`);
+  if (without) tells.push(`${without === 1 ? 'One place has a drawing' : `${without} places have drawings`} instead of a photo${ctx?.settings?.get?.('offline') === true ? ', as I’m offline' : ''}.`);
   return { got, tells };
 }
 

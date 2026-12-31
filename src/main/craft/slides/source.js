@@ -9,7 +9,7 @@
 //   | a | b                 a row of a table or of a chart, the first one is the head
 //   notes: …                what is said, up to the next slide
 
-const DECK = ['title', 'theme', 'mode', 'accent', 'second', 'size', 'lang', 'footer', 'by', 'date', 'minutes'];
+const DECK = ['title', 'theme', 'mode', 'accent', 'second', 'size', 'lang', 'footer', 'by', 'date', 'minutes', 'motion'];
 const FIELDS = ['title', 'sub', 'kicker', 'by', 'date', 'text', 'say', 'figure', 'source', 'notes', 'picture', 'art', 'kind', 'unit', 'mark', 'x', 'y', 'center', 'answer', 'look', 'number', 'caption'];
 
 const cells = (s) => s.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim());
