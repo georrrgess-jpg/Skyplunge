@@ -96,7 +96,7 @@ const STATES = {
   over: { view: view({ stage: 'batch-done', batch: batchOf({ done: 23, in: 22, there: 1 }) }) },
   halted: { view: view({ stage: 'batch', batch: batchOf({ done: 8, in: 8, left: 15, ready: 0, why: 'Expenses.xlsx is open on another PC.', code: 'open-elsewhere', more: 40 }) }) },
 };
-const LOOKS = { dark: { theme: 'dark' }, light: { theme: 'light' }, high: { theme: 'high' }, narrow: { width: 460, height: 900, theme: 'light' }, large: { width: 1180, height: 860, theme: 'dark', ease: { textSize: 200 } } };
+const LOOKS = { dark: { theme: 'dark' }, light: { theme: 'light' }, high: { theme: 'high' }, narrow: { width: 460, height: 900, theme: 'light' }, large: { width: 1180, height: 860, theme: 'dark', ease: { textSize: 200 } }, least: { width: 560, height: 700, theme: 'light', ease: { textSize: 200 } } };
 
 for (const [look, more] of Object.entries(LOOKS)) {
   if (process.env.BOB_CARRY_ONLY && process.env.BOB_CARRY_ONLY !== look) continue;
