@@ -26,7 +26,7 @@ Try: “make a low poly island with a hut”, “make a phone stand I can 3D pri
 | | before | now |
 |---|---|---|
 | Things Bob could make in Blender | none | 16 kinds of wish tried blind, see below |
-| Ways out of the allow-list tried | – | 115, all refused; 20 honest sources run |
+| Ways out of the allow-list tried | – | 118, all refused; 22 honest sources run |
 | Wishes for `wants` | – | 141 that are for it, 199 that are not, all right |
 | Follow-ups | – | 99 and 115, all right |
 | Building a meadow / letting nine fruits fall | 127 s / 48 s | 3.6 s / under 1 s |
@@ -51,7 +51,7 @@ What helped most: whole things that are right as they are; reading `bob.` words 
 - The real Blender 4.0.2 from Ubuntu: 12 samples, the escapes, all whole things and the live script out of sight. That build has no denoiser, so its pictures take more samples and stay a little grainy. Older than 4.0, Bob says which version there is and that he needs 4.0 (the sentence was tried with a pretended 3.6).
 - The real Blender 5.3.0 from Chocolatey on Windows (`programs.yml`, `only=blender`): found by itself, escapes refused, crate as FBX and GLB, stand to print, fox, island, fruit, film, the live script out of sight. All passed; a crate with its textures took about 100 seconds there.
 - `test/blender.test.js`, `blender-guard.test.js`, `blender-wish.test.js`. Set `BOB_BPY` to a Python with `bpy` to run the real part; without it that part is skipped.
-- `npm test` on Linux: 2,177 of 2,200 pass. 22 failures are the spreadsheet detective's, whose lock this PC's SQLite is too old for (checked: it fails the same before this stream). One, about how far a job is, missed by 0.0001 while the PC was busy and passes alone.
+- `npm test` on Linux, first job: 2,177 of 2,200 pass. 22 failures are the spreadsheet detective's, whose lock this PC's SQLite is too old for (checked: it fails the same before this stream). One, about how far a job is, missed by 0.0001 while the PC was busy and passes alone.
 - Every picture in `docs/90/blender` was looked at. Their sources, and more, are in `test/programs/blender`.
 
 ## Not tried
