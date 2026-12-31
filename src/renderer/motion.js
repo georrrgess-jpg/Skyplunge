@@ -670,9 +670,11 @@ export function flows(root, { rows, key = (el) => el, hangs = () => 0, frame = (
         if (!inView(n, 200)) return;
         const next = pushed.filter((m) => m.up === n.up && m.y >= n.y + n.h - 1 && m.x < n.x + n.w && m.x + m.w > n.x).sort((a, b) => a.y - b.y)[0];
         if (next) opened(n.el, n.y + n.h - next.y, next, by); // it is seen as far as the gap is open
+        const box = now.get(n.up), grown = !next && !less && box?.ground && old.has(box.id) && stretched(box.el, '::before')?.h < -4;
         const on = at.get(n.el)?.on, still = less || (cross && row(n.el)), delay = still || on ? 0 : opens ? 40 + Math.min(120, i * 25) : 40;
         if (!still) travel(n.el, { x: 0, y: opens ? 8 : -6, s: 0 }, { delay, base: newBase.get(n) });
         fade(n.el, on?.o ?? 0, null, { time: still ? 130 : 160, delay });
+        if (grown) within(n.el, n, box.el, box, { pseudo: '::before', only: 'h' }); // and no lower than the ground it stands on
       });
       for (const g of leaving) away(g, { time: 120 });
       // Words that were changed a moment ago fade where they were: on something that moves they go along with it.
