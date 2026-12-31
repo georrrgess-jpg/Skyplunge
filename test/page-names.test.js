@@ -59,11 +59,11 @@ test('whatever leads somewhere in his window leads to a page', async () => {
   const add = (where, ...names) => names.forEach((n) => n && to.set(n.split('#')[0], where));
   const all = (code, re) => [...code.matchAll(re)].map((m) => m[1]);
   for (const code of files('main')) {
-    add('home.open', ...all(code, /\bhome\??\.open\??\.?\('([a-z]+)/g));
-    add('go', ...all(code, /\bgo: \[?'([a-z]+)/g));
+    add('home.open', ...all(code, /\bhome\??\.open\??\.?\('([a-z-]+)/g));
+    add('go', ...all(code, /\bgo: \[?'([a-z-]+)/g));
   }
-  for (const code of files('renderer')) add('visit', ...all(code, /\bvisit\('([a-z]+)/g), ...all(code, /'island:home', (?:data: )?[`']([a-z-]+)/g));
-  add('go', ...all(read('renderer', 'home.js'), /\bgo\('([a-z]+)/g));
+  for (const code of files('renderer')) add('visit', ...all(code, /\bvisit\('([a-z-]+)/g), ...all(code, /'island:home', (?:data: )?[`']([a-z-]+)/g));
+  add('go', ...all(read('renderer', 'home.js'), /\bgo\('([a-z-]+)/g));
   add('features', ...require('../src/main/features').FEATURES.map((f) => f.page));
   add('wayfinder', ...Object.keys(require('../src/main/daily/wayfinder').pages));
   add('by word', ...require('../src/main/self/pages').all().pages.map((p) => p.name));

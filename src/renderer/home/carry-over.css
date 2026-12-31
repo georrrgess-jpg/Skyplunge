@@ -1,7 +1,5 @@
 /* "Carry over": from what into what, the card with every value and its place in the source, and those that wait for a look.
    What a value itself looks like stands in ../carry-card.css. */
-[data-page='carry-over'], [data-area='carry-over'] { --area: #96baff; --s1: #87e1fd; --s2: #5882ee; --s3: #6048ba; }
-:root[data-look='light'] :is([data-page='carry-over'], [data-area='carry-over']) { --area: #2256a9; }
 .cv-now, .cv-below { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-5); min-width: 0; container-type: inline-size; }
 .cv-below > * { margin: 0; }
 .cv-below:not(:empty) { margin-top: 32px; }
