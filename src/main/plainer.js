@@ -164,6 +164,7 @@ const USUAL = [
   [/^((?:add|put|stick|chuck|pop|throw|get|write) (?!(?:it|this|that|these|those|them)\b).{2,120}? )(?:to|on|onto|in) (?:the|my|our) (?:groceries|shopping|food shop(?:ping)?)$/i, (m) => `${m[1]}to my shopping list`],
   [/^(?:i|we)(?:'ll)? (?:also )?need (?!to\b|(?:it|this|that|these|those|them)\b)(.{2,120}?) (?:on|added to) (?:the|my|our) ((?:shopping|grocery) list|groceries|shopping)$/i, (m) => `add ${m[1]} to my shopping list`],
   [/^(?:jot|scribble|get|put) (?:this |it )?down that (.{4,})$/i, (m) => `write down that ${m[1]}`],
+  [/^(?:(?:set|add|make|create|give me|i need) )?(?:me )?(?:an? )?reminder (?:for |on )?((?:(?:on|this|next) )?(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:(?:,? at)? [\w:.' ]{1,16}?)?) to (.{3,120})$/i, (m) => `remind me ${/^(?:mon|tues|wednes|thurs|fri|satur|sun)day/i.test(m[1]) ? 'on ' : ''}${m[1]} to ${m[2]}`],
   // "I have to call the dentist tomorrow morning, don't let me forget"
   [/^(?:i|we) (?:have to|need to|must|should|have got to|got to|ought to|'ve got to) (.{4,120}?)[,.;]?(?: and| so)? (?:don't let me forget|don't forget(?: to remind me)?|remind me(?: (?:of|about) (?:it|that))?)$/i, (m) => `remind me to ${m[1]}`],
   [/^(?:it's|its|it is) (?:(?:way|far|much|a bit|really|so|too|very) )*(?:bright|dark|dim)(?: in here| here)?[,;]? (?:so )?(?:can you )?(?:turn|make) (?:the |my )?(?:screen|display|it) (up|down|brighter|darker)$/i, (m) => `turn the brightness ${/up|bright/i.test(m[1]) ? 'up' : 'down'}`],

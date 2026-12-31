@@ -535,7 +535,7 @@ class Session extends EventEmitter {
 
   /** The words in which a piece that stands beside others is understood here and over at once, or nothing. */
   inBrief(p) {
-    return this.ponder('in brief', p, () => (this.knows(p, true) ? p : [...readings(p, { named: (n) => this.named(n) }), ...dialect.readings(p, { terms: this.terms?.() || [] })].find((t) => this.knows(t, true)) || ''));
+    return this.ponder('in brief', p, () => (this.knows(p, true) ? p : [...readings(p, { named: (n) => this.named(n) }), ...dialect.readings(p, { terms: this.terms?.() || [] })].find((t) => this.knows(t, true)) || (/^(?:open|show(?: me)?|go to|pull up|bring up) \S/i.test(p) && this.desktopCommand?.(p, null) ? p : ''))); // a page of his own is no skill
   }
 
   /**

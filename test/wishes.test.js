@@ -123,3 +123,10 @@ test('two alarms and a program are three things', async (t) => {
   assert.equal(r.where, 'here');
   assert.match(r.said, /6:45.AM.*7.AM.*Spotify/);
 });
+
+test('a page of his own stands beside another wish', async (t) => {
+  const x = await someone(t), r = await x.turn('put sunscreen on the packing list and open my calendar');
+  assert.equal(r.where, 'here');
+  assert.deepEqual(x.lists(), [['Packing list', 'Sunscreen']]);
+  assert.match(r.said, /packing list.*Calendar/i);
+});
