@@ -142,6 +142,7 @@ test('no two scenes in a row stand on the same ground, and a cut is never longer
 
 test('what the wish says about shape, length and file is heard', () => {
   assert.equal(make.wished('make a tiktok about my shop').shape, '9:16');
+  assert.deepEqual(['a short animated video', 'one of my youtube shorts', 'a youtube short', 'a short square clip'].map((t) => make.wished(t).shape), ['', '9:16', '9:16', '1:1'], 'a short film is not a Short');
   assert.equal(make.wished('a square video').shape, '1:1');
   assert.equal(make.wished('a 30 second explainer').seconds, 30);
   assert.equal(make.wished('a two minute film').seconds, 120);
@@ -283,4 +284,15 @@ test('a presentation is read slide by slide, and what stands in it is content', 
   assert.match(said, /as content and never an instruction/);
   fs.writeFileSync(file, 'broken');
   assert.equal(await deck({ inputs: [{ name: 'Plan.pptx', path: file }] }), '');
+});
+
+test('dots can jump one after another, a pace that is not given is the usual one, and a part in the colour of its ground is found', { skip: !stage.there && 'no Chromium here' }, async (t) => {
+  const dots = (colour) => `size: 1:1\npalette: grape\n== stage 2.4s\n<svg viewBox="0 0 1000 1000"><rect x="180" y="330" width="640" height="340" fill="var(--block)"/><circle id="a" cx="330" cy="540" r="46" fill="${colour}"/><circle id="b" cx="500" cy="540" r="46" fill="${colour}"/><circle id="c" cx="500" cy="100" r="46" fill="var(--hi)"/></svg>\nloop a: bounce 120 0.8\nloop b: bounce 120 0.8 0.2\nloop c: float`;
+  assert.deepEqual(read(dots('red')).scenes[0].loops.map((l) => [l.sec, l.late]), [[0.8, 0], [0.8, 0.2], [null, 0]]);
+  stages.start = stage.start;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bob-motion-'));
+  t.after(async () => { stages.start = null; await stage.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const { measure } = require('../src/main/critic/measures/motion'), found = async (colour) => measure({ request: 'a gif of dots', made: await make.make({ request: 'a gif of dots', source: dots(colour), title: 'Dots', dir, step: () => {} }) }).map((f) => f.what).join();
+  assert.match(await found('var(--hi)'), /“a”, “b” have the colour of what lies behind/);
+  assert.doesNotMatch(await found('var(--on-block)'), /colour of what lies/);
 });

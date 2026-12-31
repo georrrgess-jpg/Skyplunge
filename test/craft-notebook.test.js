@@ -177,6 +177,12 @@ test('charts get their look from a first cell that the user has as well, and onl
   assert.deepEqual(all.map((c) => [c.n, c.kind]), [[1, 'text'], [0, 'code'], [2, 'code']]); assert.match(all[1].text, /axes\.titlelocation/);
   // The others keep their numbers, so what the model is told about cell 2 is about its cell 2.
   assert.equal(new Set(JSON.parse(ipynb(all, null, {})).cells.map((c) => c.id)).size, 3);
+  // No lines of the grid across a map of colours.
+  const maps = (code) => styled(split(`# %% shows: a map\nimport matplotlib.pyplot as plt\n${code}`)).at(-1).text.split('\n').slice(1).join('\n');
+  assert.equal(maps('im = ax.imshow(g(1, ")"), aspect="auto")\nax.set_title("A")'), 'im = ax.imshow(g(1, ")"), aspect="auto"); ax.grid(False)\nax.set_title("A")');
+  assert.equal(maps('for a, d in both: a[0].pcolormesh(d)  # each'), 'for a, d in both: a[0].pcolormesh(d); a[0].grid(False)  # each');
+  assert.equal(maps('sns.heatmap(\n  t,\n  ax=axs[0, 1],\n)'), 'sns.heatmap(\n  t,\n  ax=axs[0, 1],\n); axs[0, 1].grid(False)');
+  for (const same of ['bars = [a.imshow(x) for a in b]', 'ax.imshow(x)\nax.grid(True)', 'ax.plot(x)']) assert.equal(maps(same), same);
   assert.equal(styled(split(SMALL)).length, 2); assert.equal(styled(split(`${text}plt.rcParams["font.size"] = 9\n`)).length, 2); assert.equal(styled(split(text.replace('import matplotlib', 'import seaborn as sns\nsns.set_theme()\nimport matplotlib'))).length, 2);
 });
 

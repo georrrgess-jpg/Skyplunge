@@ -96,7 +96,7 @@ function move(line) {
 function loop(line) {
   const m = /^([\w-]+)\s*:\s*([a-z]+)((?:\s+-?[\d.]+s?)*)$/i.exec(line.trim()), n = (m?.[3].match(/-?[\d.]+/g) || []).map(Number);
   if (!m || !LOOPS.includes(m[2].toLowerCase())) return { wrong: `write it as “loop ID: ${LOOPS.join('|')} HOW-FAR SECONDS”` };
-  return { id: m[1], kind: m[2].toLowerCase(), far: n[0] ?? null, sec: Math.max(0.1, n[1] || 0) || null };
+  return { id: m[1], kind: m[2].toLowerCase(), far: n[0] ?? null, sec: n[1] ? Math.max(0.1, n[1]) : null, late: n[2] || 0 };
 }
 
 /** Every drawing is read as a design is: nothing in it can run or load anything. */

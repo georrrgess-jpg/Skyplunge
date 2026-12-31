@@ -43,11 +43,25 @@ plt.rcParams.update({
     'boxplot.patchartist': True, 'boxplot.boxprops.color': '#0072B2', 'boxplot.whiskerprops.color': '#8a93a3', 'boxplot.capprops.color': '#8a93a3', 'boxplot.medianprops.color': 'white',
     'boxplot.medianprops.linewidth': 2, 'boxplot.flierprops.marker': '.', 'boxplot.flierprops.markersize': 3, 'boxplot.flierprops.markeredgecolor': '#aab2bf',
 })`;
+/** Lines of a grid would run across a map of colours: behind each picture that is drawn into a chart the grid is taken away, unless they set it themselves. */
+function calm(text) {
+  if (!/\.(?:imshow|matshow|pcolormesh|pcolor|hist2d|contourf|heatmap)\(/.test(text) || /\.grid\(/.test(text)) return text;
+  const call = /(?<![\w.])([A-Za-z_]\w*(?:\[[^\]\n]*\])*)\.(imshow|matshow|pcolormesh|pcolor|hist2d|contourf|heatmap)\(/g;
+  let out = '', from = 0;
+  for (let m; (m = call.exec(text));) {
+    let i = call.lastIndex, deep = 1;
+    for (let quote = ''; i < text.length && deep; i++) { const c = text[i]; if (quote) { if (c === '\\') i++; else if (c === quote || c === '\n') quote = ''; } else if (c === '"' || c === "'") quote = c; else if ('([{'.includes(c)) deep++; else if (')]}'.includes(c)) deep--; }
+    if (deep || !/^[ \t]*(?:[;#\n]|$)/.test(text.slice(i))) continue; // in the middle of something longer
+    const on = m[2] === 'heatmap' ? /\bax\s*=\s*([A-Za-z_]\w*(?:\[[^\]\n]*\])*)/.exec(text.slice(m.index, i))?.[1] || 'plt' : m[1];
+    out += `${text.slice(from, i)}; ${on}.grid(False)`; from = i; call.lastIndex = i;
+  }
+  return out + text.slice(from);
+}
 /** The cells with that look in front of the first code, unless there are no charts or the notebook has a look of its own. Its number is 0, so that the others keep theirs. */
 function styled(cells) {
   const code = codeOf(cells), at = cells.findIndex((c) => c.kind === 'code');
   if (at < 0 || !/\b(?:matplotlib|seaborn|plotnine)\b|\.(?:plot|hist|boxplot)\s*[.(]/.test(code) || /\brcParams\b|\bstyle\.(?:use|context)\b|\bset_(?:theme|style|context|palette)\b/.test(code)) return cells;
-  return [...cells.slice(0, at), { n: 0, kind: 'code', shows: 'the look of the charts', text: LOOK }, ...cells.slice(at)];
+  return [...cells.slice(0, at), { n: 0, kind: 'code', shows: 'the look of the charts', text: LOOK }, ...cells.slice(at).map((c) => (c.kind === 'code' ? { ...c, text: calm(c.text) } : c))];
 }
 
 const lines = (s) => s.split(/(?<=\n)/);

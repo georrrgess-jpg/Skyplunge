@@ -19,6 +19,7 @@ function scene(s, wide) {
     if (!a.rail && !b.rail && x > 1.5 && y > Math.min(a.size, b.size) * 0.45) { hit = 1; add(`${quote(a.text)} and ${quote(b.text)} run into each other`, a.svg || b.svg ? 'Move one of them in the drawing' : 'Fewer words', true); }
   }
   if (s.kind === 'stage' && !s.moving) add('nothing in the drawing moves', 'Give its parts an id, and move and loop lines', true);
+  if (s.lost?.length) add(`${s.lost.slice(0, 4).map((x) => `“${x}”`).join(', ')} ha${s.lost.length > 1 ? 've' : 's'} the colour of what lies behind, so nobody sees it`, 'Another colour for it: on var(--block) it is var(--on-block) or var(--bg), on var(--bg) it is var(--hi) or var(--fg)', true);
   if (s.kind !== 'words' && live.length && s.used < 0.16 && s.kind !== 'logo') add('most of the picture is empty', 'A drawing (art:) or larger words');
   return out;
 }

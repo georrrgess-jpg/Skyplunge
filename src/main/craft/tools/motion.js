@@ -68,9 +68,9 @@ const more = [
   },
   { // something moves that the scenes do not know
     when: /\b(?:bounc\w*|ball|gifs?|loops?|looping|loader|loading|spin\w*|roll\w*|fly\w*|flies|walk\w*|swing\w*|pendulum|orbit\w*|planets?|gears?|wheels?|works?|explain\w*|how|draw\w*|cartoon|character|logo|icon|animat\w*|moves?|moving)\b/i,
-    text: `STAGE, a drawing whose parts move: “== stage 4s”, then <svg viewBox="0 0 1600 900"> (1000 1000 for 1:1, 900 1600 for 9:16) with an id for each part, colours as var(--fg) var(--hi) var(--other) var(--block) var(--soft) var(--mid) var(--bg) or plain ones; then lines
+    text: `STAGE, a drawing whose parts move: “== stage 4s”, then <svg viewBox="0 0 1600 900"> (1000 1000 for 1:1, 900 1600 for 9:16) with an id for each part, colours as var(--fg) var(--hi) var(--other) var(--block) with var(--on-block) on it, var(--soft) var(--mid) var(--bg) or plain ones; then lines
 move ID: 0.2-1.4 x -900 0 turn -180 0 out   (from-to in seconds; x y turn size wide high show draw, each from and to; draw 0 1 draws the lines; then in out both line spring or bounce)
-loop ID: bounce 420 0.9   (bounce float spin swing pulse wiggle orbit blink shadow; how far; seconds for one round)
+loop ID: bounce 420 0.9   (bounce float spin swing pulse wiggle orbit blink shadow; how far; seconds for one round; a third number starts it later: bounce 90 0.8 0.15 for a wave of dots)
 x and y are added to where the part stands, turn and size go round its middle, a swing hangs from its top, a bounce stands on its bottom. What bounces has a flat ellipse under it with “loop ID: shadow 45 0.9”, at the same pace. Large simple shapes, ground under their feet, 3 to 8 moving parts, and one that surprises. head: stands above it; side: yes puts it beside. For a GIF: loop: yes, one stage, only loops whose seconds divide its length.`,
   },
 ];
