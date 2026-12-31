@@ -1996,7 +1996,13 @@ class Agent extends EventEmitter {
     // Never type into Bob's own text box.
     if (this.composer.focused()) {
       this.composer.close();
-      await sleep(90);
+      // The program behind it gets the keyboard back, mostly within a few ms: seen twice in a row is enough.
+      for (let end = Date.now() + 90, was = null; Date.now() < end; ) {
+        await sleep(12);
+        const w = this.composer.focused() ? null : this.front(), now = w && !this.input.raw?.ownWindow?.(w.bubble || w.id) ? this.inFrontNow() : null;
+        if (now && now === was) break;
+        was = now;
+      }
     }
     return waited;
   }
@@ -3291,8 +3297,8 @@ class Agent extends EventEmitter {
       if (copied) text = this.clip ? await this.copyAll(app, selection, signal) : '';
       else {
         const page = isBrowser(this.front() || {}), end = Date.now() + (page ? 4000 : 0);
-        for (let i = 0; (i < 3 || Date.now() < end) && !text && !signal.aborted; i++) {
-          if (i) await sleep(300); // a browser prepares this when first asked
+        for (let i = 0; (i < 4 || Date.now() < end) && !text && !signal.aborted; i++) {
+          if (i) await sleep(Math.min(300, 100 * i)); // a browser prepares this when first asked
           hwnd = readable(this.input.foreground(), since);
           text = await this.uia.text(hwnd, { tail: newest, page });
         }
